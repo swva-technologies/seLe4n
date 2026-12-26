@@ -266,12 +266,12 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[c.toObjId]? = some (.tcb ct) ∧
       ct.ipcState = .blockedOnReply ep0 ∧ ct.replyObject = some rid ∧
       replyWakesInPlace st c ct rid = true ∧ tid ≠ c ∧
-      st.objects[epId]? = some (.endpoint ep) ∧ ep.sendQ.head = none ∧
+      st.objects[epId]? = some (.endpoint ep) ∧ ep.sendHead = none ∧
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
-      enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
+      enqueuesInPlace st epId tid = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.consumed.isFree = true ∧
       st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true ∧
-      receiveQueueTailCode st epId = ep.recvTailCode := by
+      endpointHeadCode st epId = ep.waitHeadCode := by
   unfold replyRecvBlocksFast at h
   simp -iota only [Bool.and_eq_true] at h
   obtain ⟨⟨⟨hNe, hC⟩, hE⟩, hRp⟩ := h
@@ -315,8 +315,8 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, (Reply.consumedIsFree_eq rp).symm.trans hFree,
     hStash, hRecR, ?_⟩
   · exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
-  · simp only [receiveQueueTailCode, hEp]
+  · exact hEnq
+  · simp only [endpointHeadCode, hEp]
 
 theorem replyRecvReplyInertW_spec {st : SystemState} {tid c : SeLe4n.ThreadId} {grant : Bool}
     {ct : TCB} (h : replyRecvReplyInertW st tid c grant = true)
@@ -333,12 +333,12 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[c.toObjId]? = some (.tcb ct) ∧
       ct.ipcState = .blockedOnReply ep0 ∧ ct.replyObject = some rid ∧
       replyUnheldPopsInPlace st c rid = true ∧ tid ≠ c ∧
-      st.objects[epId]? = some (.endpoint ep) ∧ ep.sendQ.head = none ∧
+      st.objects[epId]? = some (.endpoint ep) ∧ ep.sendHead = none ∧
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
-      enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
+      enqueuesInPlace st epId tid = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
       st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true ∧
-      receiveQueueTailCode st epId = ep.recvTailCode := by
+      endpointHeadCode st epId = ep.waitHeadCode := by
   unfold replyRecvUnheldBlocks at h
   simp -iota only [Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨hNe, hC⟩, hU⟩, hE⟩, hRp⟩ := h
@@ -381,8 +381,8 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
   · exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
-  · simp only [receiveQueueTailCode, hEp]
+  · exact hEnq
+  · simp only [endpointHeadCode, hEp]
 
 /-- **A nonzero arm code admits its arm**, the context the pop returns or
 keeps and the caller's home read on the pre-state, with the checks every arm
@@ -394,15 +394,15 @@ theorem replyRecvBlockArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
       (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid)).Admits
         ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c rid ct rt rp ∧
       st.objects[c.toObjId]? = some (.tcb ct) ∧ ct.replyObject = some rid ∧
-      st.objects[epId]? = some (.endpoint ep) ∧ ep.sendQ.head = none ∧
+      st.objects[epId]? = some (.endpoint ep) ∧ ep.sendHead = none ∧
       st.objects[tid.toObjId]? = some (.tcb rt) ∧
-      enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
+      enqueuesInPlace st epId tid = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧ st.replyStashedAt rid rp = false ∧
       replyRecordsInPlace st rid.word = true ∧
-      receiveQueueTailCode st epId = ep.recvTailCode := by
+      endpointHeadCode st epId = ep.waitHeadCode := by
   have tailOf : ∀ {ep : Endpoint}, st.objects[epId]? = some (.endpoint ep) →
-      receiveQueueTailCode st epId = ep.recvTailCode := fun hE => by
-    simp only [receiveQueueTailCode, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE]
+      endpointHeadCode st epId = ep.waitHeadCode := fun hE => by
+    simp only [endpointHeadCode, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE]
   unfold replyRecvBlockArmCode at h ⊢
   by_cases h1 : replyRecvBlocksFast st epId tid c rid = true
   · obtain ⟨ct, ep0, rt, ep, rp, hT, hIpc, hRO, hW, hNe, hE, hS, hR, hA, hEnq, hRp, hFree,
@@ -494,7 +494,7 @@ theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
         ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c rid ct ∧
       st.objects[c.toObjId]? = some (.tcb ct) ∧ ct.replyObject = some rid ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.getEndpoint? epId = some ep ∧ ep.sendQ.head = some s ∧ st.getTcb? s = some sTcb ∧
+      st.getEndpoint? epId = some ep ∧ ep.sendHead = some s ∧ st.getTcb? s = some sTcb ∧
       s ≠ c ∧ sTcb.ipcFaultSend = false ∧ receiveTakesInPlace st epId tid s sTcb = true := by
   unfold replyRecvTakeArmCode at h ⊢
   cases hTc : st.getTcb? c with
@@ -517,7 +517,7 @@ theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
             rid ct' ∧
           st.objects[c.toObjId]? = some (.tcb ct') ∧ ct'.replyObject = some rid ∧
           st.objects[rid.toObjId]? = some (.reply rp) ∧
-          st.getEndpoint? epId = some ep ∧ ep.sendQ.head = some s ∧ st.getTcb? s = some sTcb ∧
+          st.getEndpoint? epId = some ep ∧ ep.sendHead = some s ∧ st.getTcb? s = some sTcb ∧
           s ≠ c ∧ sTcb.ipcFaultSend = false ∧ receiveTakesInPlace st epId tid s sTcb = true :=
       fun _ hA => ⟨ct, rp, ep, s, sTcb, ReplyRecvArm.legGuard_spec hA,
         (SystemState.getTcb?_eq_some_iff _ _ _).mp hTc, hRO',
@@ -660,7 +660,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
         s sTcb rid ∧
       st.objects[c.toObjId]? = some (.tcb ct) ∧ ct.replyObject = some rid ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.getEndpoint? epId = some ep ∧ ep.sendQ.head = some s ∧ st.getTcb? s = some sTcb ∧
+      st.getEndpoint? epId = some ep ∧ ep.sendHead = some s ∧ st.getTcb? s = some sTcb ∧
       s ≠ c ∧ sTcb.ipcFaultSend = false ∧
       Architecture.RegisterDecode.registerRoutedSyscallOf
         (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
@@ -690,7 +690,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
           arm.CallAdmitsAt lends st epId tid s sTcb rid ∧
           st.objects[c.toObjId]? = some (.tcb ct') ∧ ct'.replyObject = some rid ∧
           st.objects[rid.toObjId]? = some (.reply rp) ∧
-          st.getEndpoint? epId = some ep ∧ ep.sendQ.head = some s ∧ st.getTcb? s = some sTcb ∧
+          st.getEndpoint? epId = some ep ∧ ep.sendHead = some s ∧ st.getTcb? s = some sTcb ∧
           s ≠ c ∧ sTcb.ipcFaultSend = false ∧
           Architecture.RegisterDecode.registerRoutedSyscallOf
             (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
@@ -1282,9 +1282,9 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ hT,
             joinTaintAt_toWords_of_decode _ _ hn]
       | some ep =>
-        simp -iota only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
+        simp -iota only [Option.bind_some, ← Endpoint.ofLinkCode_headCodeOf_send]
         dsimp only
-        generalize ep.sendHeadCode = hc
+        generalize (ep.headCodeOf false) = hc
         by_cases hs : sc = 0 <;> by_cases hh : hc = 0 <;> by_cases hk : k = 0 <;> intro h hn <;>
           (try dsimp only at h hn ⊢) <;>
           simp only [threadObjOfCode, notifObjOfCode] at h hn <;>

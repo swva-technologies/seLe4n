@@ -7,10 +7,11 @@ import SeLe4n.Kernel.IPC.DualQueue.Core
 /-!
 # An endpoint queue's head popped in place
 
-WS-ZA ZA4.7: the pop of an endpoint queue's head (`endpointQueuePopHead`),
-written as one rewrite of each object it touches where that object stands
-(`storePopHead`), and proven equal to the specification's pop whenever every
-store stays in its slot (`sendWakesInPlace`, `popHead_inPlace`).  The send, the
+WS-ZA ZA4.7, WS-WQ: the pop of an endpoint ring's first waiter
+(`endpointQueuePopHead`), written as one rewrite of each object it touches where
+that object stands (`storePopHead`): the endpoint's word, then the ring's link
+writes (`detachNtfnHead`), and proven equal to the specification's pop whenever
+the endpoint's store stays in its slot (`sendWakesInPlace`, `popHead_inPlace`).  The send, the
 call and the receive rendezvous each pop a head this way, and so does the final
 delete's cancellation of an endpoint's waiters, which is why the pop sits below
 all of them rather than inside the send.
@@ -46,168 +47,96 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- WS-ZA ZA4.7: the endpoint a pop leaves: its receive queue
-(`isReceiveQ`) or its send queue starts at the popped head's successor, given
-as its link word (`SeLe4n.ThreadId.linkCode`), so a caller holding the successor's
-link code passes it without building an `Option`. -/
-@[inline] def popEndpoint (isReceiveQ : Bool) (nextCode : UInt64) :
-    KernelObject → KernelObject
-  | .endpoint e =>
-      -- the queue ends are codes in the endpoint, rewritten in its cell
-      -- (`Endpoint.withReceiveQ_head`, `Endpoint.withSendQ_head`)
-      match isReceiveQ, nextCode with
-      | true, 0 => .endpoint { e with recvHeadCode := 0, recvTailCode := 0 }
-      | true, c => .endpoint { e with recvHeadCode := c }
-      | false, 0 => .endpoint { e with sendHeadCode := 0, sendTailCode := 0 }
-      | false, c => .endpoint { e with sendHeadCode := c }
+/-- WS-WQ: the endpoint a pop leaves: its ring's word is `w`, the word
+`WaitRing.removeHead` answers for the popped waiter.  The direction bit stays:
+a ring that empties names no waiter whatever the bit says. -/
+@[inline] def popEndpoint (w : UInt64) : KernelObject → KernelObject
+  | .endpoint e => .endpoint { e with waitHeadCode := w }
   | o => o
 
-/-- WS-ZA ZA4.7: a thread taken off an endpoint queue: its three link codes
-cleared (`tcbWithQueueLinks t none none none` by definition). -/
+/-- WS-WQ: a thread taken off every ring: its four ring links `0`, as
+`WaitRing.clearOwnO` leaves them. -/
 @[inline] def tcbOffQueue (t : TCB) : TCB :=
-  { t with queuePrevCode := 0, queuePPrevTag := .detached, queueNextCode := 0 }
+  { t with waitNextCode := 0, waitPrevCode := 0, runLeadNextCode := 0, runLeadPrevCode := 0 }
 
-/-- WS-ZA ZA4.7: a queue's new head: no predecessor, its back-pointer the
-queue head, as codes (`tcbAsQueueHead_eq`). -/
-@[inline] def tcbAsQueueHead (t : TCB) : TCB :=
-  { t with queuePrevCode := 0, queuePPrevTag := .endpointHead }
+/-- WS-WQ: the removal leaves the removed thread's record as it was, its four
+ring links `0`: the splice rewrites at most its links, and the clear zeroes
+them. -/
+theorem removeLinks_get_self (o : ObjectStore) (h t : WaitRing.Word) (ht0 : t ≠ 0) {x : TCB}
+    (hx : o[WaitRing.keyOf t]? = some (.tcb x)) :
+    (WaitRing.removeLinks o h t)[WaitRing.keyOf t]? = some (.tcb (tcbOffQueue x)) := by
+  have e0 : t ≠ 0 ∧ t = t := ⟨ht0, rfl⟩
+  unfold WaitRing.removeLinks WaitRing.clearOwnO
+  rw [WaitRing.writeTcb_get, ite_eq_left e0]
+  rcases (WaitRing.LinkRewrite.spliceOutO o h t).2.2 (WaitRing.keyOf t) with
+    e | ⟨t1, t2, h1, h2, ⟨a, b, c, d, rfl⟩⟩
+  · rw [e, hx]; rfl
+  · rw [hx] at h1; cases h1
+    rw [h2]; rfl
 
-theorem tcbAsQueueHead_eq (t : TCB) :
-    tcbAsQueueHead t = tcbWithQueueLinks t none (some .endpointHead) t.queueNext := by
-  simp only [tcbAsQueueHead, tcbWithQueueLinks, TCB.linkCode_queueNext]
-  rfl
-
-/-- WS-ZA ZA4.7: **the send rendezvous writes only its slots** — the endpoint,
-the popped receiver and its successor each rewritten where it stands
-(`ObjectStore.findsKey`), each store changing only `objects`
-(`storeLeavesIndexAndTypes`), the receiver and its successor distinct,
-unreserved TCBs. -/
+/-- WS-ZA ZA4.7, WS-WQ: **the pop writes the endpoint in its slot** — the
+popped thread an unreserved id, the endpoint's store changing only `objects`
+(`storeLeavesIndexAndTypes`) and rewriting it where it stands
+(`ObjectStore.findsKey`).  The ring's writes need no guard: each maps one TCB
+cell where it stands (`WaitRing.LinkRewrite`). -/
 @[inline] def sendWakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) : Bool :=
+    (head : SeLe4n.ThreadId) : Bool :=
   !head.isReserved &&
   storeLeavesIndexAndTypes st endpointId .endpoint &&
-  st.objects.findsKey endpointId &&
-  storeLeavesIndexAndTypes st head.toObjId .tcb &&
-  st.objects.findsKey head.toObjId &&
-  (match next with
-   | none => true
-   | some n => !n.isReserved && n != head &&
-       storeLeavesIndexAndTypes st n.toObjId .tcb &&
-       st.objects.findsKey n.toObjId &&
-       (st.getTcb? n).isSome)
+  st.objects.findsKey endpointId
 
-/-- `sendWakesInPlace` asked of the successor's link **code**, as a compiled
-guard reads it: decoded by a match, so no `some` cell is built for a head that
-has a successor (`sendWakesInPlaceCode_eq`). -/
-@[inline] def sendWakesInPlaceCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : UInt64) : Bool :=
-  !head.isReserved &&
-  storeLeavesIndexAndTypes st endpointId .endpoint &&
-  st.objects.findsKey endpointId &&
-  storeLeavesIndexAndTypes st head.toObjId .tcb &&
-  st.objects.findsKey head.toObjId &&
-  (match nextCode with
-   | 0 => true
-   | c =>
-       let n : SeLe4n.ThreadId := ⟨c⟩
-       !n.isReserved && n != head &&
-       storeLeavesIndexAndTypes st n.toObjId .tcb &&
-       st.objects.findsKey n.toObjId &&
-       (st.getTcb? n).isSome)
+/-- The pop of an endpoint ring's first waiter `head`, each write in its slot:
+the endpoint's word moves to the waiter after it (or `0`), then the rings close
+over `head`, which holds no link afterwards. -/
+@[inline] def storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (head : SeLe4n.ThreadId) : SystemState :=
+  detachNtfnHead
+    (st.modifyObject endpointId (popEndpoint (WaitRing.removeHead st.objects head.word head.word)))
+    head
 
-theorem sendWakesInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : UInt64) :
-    sendWakesInPlaceCode st endpointId head nextCode =
-      sendWakesInPlace st endpointId head (SeLe4n.ThreadId.ofLinkCode nextCode) := by
-  unfold sendWakesInPlaceCode
-  rcases nextCode with _ | c <;> rfl
-
-/-- A third thread `t` is not the popped head's successor, asked of the
-successor's link **code** (`queueSuccessorDiffers_eq`). -/
-@[inline] def queueSuccessorDiffers (t : SeLe4n.ThreadId) (nextCode : UInt64) : Bool :=
-  match nextCode with
-  | 0 => true
-  | c => t != (⟨c⟩ : SeLe4n.ThreadId)
-
-theorem queueSuccessorDiffers_eq (t : SeLe4n.ThreadId) (nextCode : UInt64) :
-    queueSuccessorDiffers t nextCode =
-      (match SeLe4n.ThreadId.ofLinkCode nextCode with
-       | none => true
-       | some n => t != n) := by
-  rcases nextCode with _ | c <;> rfl
-
-/-- The pop of an endpoint queue's head (the receive queue when
-`isReceiveQ`, else the send queue), each write in its slot: the endpoint's
-queue starts at the head's successor, the successor becomes the head, the head
-is unlinked. -/
-@[inline] def storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) : SystemState :=
-  let s1 := st.modifyObject endpointId (popEndpoint isReceiveQ (ThreadId.linkCode next))
-  let s2 := match next with
-    | none => s1
-    | some n => s1.updateTcb n tcbAsQueueHead
-  s2.updateTcb head tcbOffQueue
-
-/-- `storePopHead` behind the successor's link **code**, decoded by a match so
-no `some` cell is built for a head that has a successor
-(`storePopHeadCode_eq`). -/
-@[inline] def storePopHeadCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (head : SeLe4n.ThreadId) (nextCode : UInt64) : SystemState :=
-  let s1 := st.modifyObject endpointId (popEndpoint isReceiveQ nextCode)
-  let s2 := match nextCode with
-    | 0 => s1
-    | c => s1.updateTcb ⟨c⟩ tcbAsQueueHead
-  s2.updateTcb head tcbOffQueue
-
-theorem storePopHeadCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (head : SeLe4n.ThreadId) (nextCode : UInt64) :
-    storePopHeadCode st endpointId isReceiveQ head nextCode =
-      storePopHead st endpointId isReceiveQ head (SeLe4n.ThreadId.ofLinkCode nextCode) := by
-  rcases nextCode with _ | c <;> rfl
-
-/-- What a pop written in place leaves: the head unlinked, every key found where
-it was, every store still local, and every key other than the endpoint, the head
-and its successor untouched. -/
+/-- What a pop written in place leaves: the head off every ring, every key found
+where it was, every store still local, and every key other than the endpoint
+holding what it held or a TCB with only its ring links rewritten. -/
 structure PopHeadFrame (st s : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (ht : TCB) : Prop where
+    (head : SeLe4n.ThreadId) (ht : TCB) : Prop where
   head_tcb : s.getTcb? head = some (tcbOffQueue ht)
   keepsFinds : s.objectsKeepFinds st
   leaves : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
     storeLeavesIndexAndTypes s id ty = true
-  other : ∀ x, endpointId ≠ x → head.toObjId ≠ x → (∀ n, next = some n → n.toObjId ≠ x) →
-    s.objects[x]? = st.objects[x]?
+  other : ∀ x, endpointId ≠ x → s.objects[x]? = st.objects[x]? ∨
+    ∃ t t', st.objects[x]? = some (.tcb t) ∧ s.objects[x]? = some (.tcb t') ∧
+      tcbNtfnLinkRewrite t' t
 
-/-- **The pop of an endpoint queue's head, in place**: under
+/-- **The pop of an endpoint ring's first waiter, in place**: under
 `sendWakesInPlace` the specification's pop succeeds with `storePopHead`'s
 state, which keeps the pop's frame. -/
 theorem popHead_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (ep : Endpoint) (head : SeLe4n.ThreadId) (ht : TCB)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
-    (hH : (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some head)
+    (hH : ep.headOf isReceiveQ = some head)
     (hT : st.objects[head.toObjId]? = some (.tcb ht))
-    (hG : sendWakesInPlace st endpointId head ht.queueNext = true) :
+    (hG : sendWakesInPlace st endpointId head = true) :
     endpointQueuePopHead endpointId isReceiveQ st =
-        .ok (head, ht, storePopHead st endpointId isReceiveQ head ht.queueNext) ∧
-      PopHeadFrame st (storePopHead st endpointId isReceiveQ head ht.queueNext) endpointId head
-        ht.queueNext ht := by
+        .ok (head, ht, storePopHead st endpointId head) ∧
+      PopHeadFrame st (storePopHead st endpointId head) endpointId head ht := by
   simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-  obtain ⟨⟨⟨⟨⟨hRes, hLE⟩, hFE⟩, hLH⟩, hFH⟩, hNx⟩ := hG
+  obtain ⟨⟨hRes, hLE⟩, hFE⟩ := hG
   have hNeEH : endpointId ≠ head.toObjId := by
     intro h; rw [h, hT] at hE; cases hE
   have hLook : lookupTcb st head = some ht := by
     simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
     exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hW0 : head.word ≠ 0 := by
+    intro h; simp [SeLe4n.ThreadId.isReserved, h] at hRes
+  let w := WaitRing.removeHead st.objects head.word head.word
   obtain ⟨S1, hS1⟩ : ∃ S1 : SystemState, S1 = { st with objects :=
-      (st.objects.insert endpointId
-        (popEndpoint isReceiveQ (ThreadId.linkCode ht.queueNext) (.endpoint ep))) } :=
-    ⟨_, rfl⟩
-  have hMo : st.modifyObject endpointId
-      (popEndpoint isReceiveQ (ThreadId.linkCode ht.queueNext)) = S1 := by
+      (st.objects.insert endpointId (.endpoint { ep with waitHeadCode := w })) } := ⟨_, rfl⟩
+  have hMo : st.modifyObject endpointId (popEndpoint w) = S1 := by
     rw [hS1]; unfold SystemState.modifyObject
-    rw [ObjectStore.modify_of_getElem? hE]
+    rw [ObjectStore.modify_of_getElem? hE]; rfl
   have hNotV : ∀ o, st.objects[endpointId]? = some o → o.objectType =
-      (popEndpoint isReceiveQ (ThreadId.linkCode ht.queueNext) (.endpoint ep)).objectType := by
-    intro o ho; rw [hE] at ho; cases ho; simp only [popEndpoint]; split <;> rfl
+      (KernelObject.endpoint { ep with waitHeadCode := w }).objectType := by
+    intro o ho; rw [hE] at ho; cases ho; rfl
   have hLE' : ∀ e : Endpoint, storeLeavesIndexAndTypes st endpointId
       (KernelObject.endpoint e).objectType = true := fun _ => by
     simpa only [KernelObject.objectType] using hLE
@@ -218,105 +147,33 @@ theorem popHead_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiv
   have hL1 : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
       storeLeavesIndexAndTypes S1 id ty = true := fun h => by
     rw [hS1]; exact storeLeavesIndexAndTypes_insert_inPlace hFE hNotV h
-  have hT1 : S1.getTcb? head = some ht :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mpr ((hG1 _ hNeEH).trans hT)
+  have hSt : storeObject endpointId (.endpoint { ep with waitHeadCode := w }) st =
+      .ok ((), S1) := by
+    rw [storeObject_eq_of_leaves (hLE' _), hS1]
+  have hRL := WaitRing.LinkRewrite.removeLinks S1.objects head.word head.word
   unfold endpointQueuePopHead storePopHead
   simp only [SystemState.getObject?, hE, hH, hLook]
-  rw [hMo]
-  cases hN : ht.queueNext with
-  | none =>
-    have hSt : storeObject endpointId (.endpoint (if isReceiveQ then ep.withReceiveQ {}
-        else ep.withSendQ {})) st = .ok ((), S1) := by
-      rw [storeObject_eq_of_leaves (hLE' _), hS1, hN]; cases isReceiveQ <;> rfl
-    simp only [hSt]
-    have hQ : storeTcbQueueLinks S1 head none none none =
-        .ok (S1.updateTcb head tcbOffQueue) :=
-      modifyTcb_eq_updateTcb _ hRes hT1 (hL1 hLH)
-    rw [hQ]
-    have hFH1 : S1.objects.findsKey head.toObjId = true := (hF1 _).trans hFH
-    exact ⟨rfl,
-      { head_tcb := updateTcb_getTcb?_self_of_findsKey _ hT1 hFH1
-        keepsFinds := fun k => (updateTcb_findsKey _ hT1 hFH1 k).trans (hF1 k)
-        leaves := fun h => updateTcb_storeLeaves _ hT1 hFH1 (hL1 h)
-        other := fun x hEx hHx _ =>
-          (updateTcb_get?_ne_of_findsKey _ hT1 hFH1 hHx).trans (hG1 x hEx) }⟩
-  | some n =>
-    rw [hN] at hNx
-    simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hNx
-    obtain ⟨⟨⟨⟨hRn, hNeH⟩, hLN⟩, hFN⟩, hTnB⟩ := hNx
-    obtain ⟨nt, hTn⟩ := Option.isSome_iff_exists.mp hTnB
-    have hNeEN : endpointId ≠ n.toObjId := by
-      intro h; rw [h, (SystemState.getTcb?_eq_some_iff _ _ _).mp hTn] at hE; cases hE
-    have hNeNH : n.toObjId ≠ head.toObjId := fun h =>
-      hNeH (SeLe4n.ThreadId.toObjId_injective _ _ h)
-    have hSt : storeObject endpointId
-        (.endpoint (if isReceiveQ then
-          ep.withReceiveQ ⟨some n, (if isReceiveQ then ep.receiveQ else ep.sendQ).tail⟩
-          else ep.withSendQ ⟨some n, (if isReceiveQ then ep.receiveQ else ep.sendQ).tail⟩))
-        st = .ok ((), S1) := by
-      rw [storeObject_eq_of_leaves (hLE' _), hS1, hN]
-      cases isReceiveQ
-      · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.withSendQ_head]
-        rcases n with ⟨_ | _⟩ <;> first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
-      · simp only [↓reduceIte, Endpoint.withReceiveQ_head]
-        rcases n with ⟨_ | _⟩ <;> first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
-    simp only [hSt]
-    have hTn1 : S1.getTcb? n = some nt :=
-      (SystemState.getTcb?_eq_some_iff _ _ _).mpr
-        ((hG1 _ hNeEN).trans ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTn))
-    have hLookN : lookupTcb S1 n = some nt := by
-      simp only [lookupTcb, hRn, Bool.false_eq_true, ↓reduceIte]; exact hTn1
-    rw [hLookN]
-    simp only
-    let g := tcbAsQueueHead
-    have hQn : storeTcbQueueLinks S1 n none (some .endpointHead) nt.queueNext =
-        .ok (S1.updateTcb n g) := by
-      have := modifyTcb_eq_updateTcb (fun t => tcbWithQueueLinks t none (some .endpointHead)
-        nt.queueNext) hRn hTn1 (hL1 hLN)
-      rw [show storeTcbQueueLinks S1 n none (some .endpointHead) nt.queueNext =
-        modifyTcb S1 n (fun t => tcbWithQueueLinks t none (some .endpointHead) nt.queueNext)
-        from rfl, this, SystemState.updateTcb_eq_of_some hTn1, SystemState.updateTcb_eq_of_some hTn1]
-      simp only [g, tcbAsQueueHead_eq]
-    rw [hQn]
-    simp only
-    obtain ⟨S2, hS2⟩ : ∃ S2 : SystemState, S2 = S1.updateTcb n g := ⟨_, rfl⟩
-    rw [← hS2]
-    have hFn1 : S1.objects.findsKey n.toObjId = true := (hF1 _).trans hFN
-    have hT2 : S2.getTcb? head = some ht := by
-      rw [hS2, SystemState.getTcb?_eq_some_iff,
-        updateTcb_get?_ne_of_findsKey g hTn1 hFn1 hNeNH]
-      exact (SystemState.getTcb?_eq_some_iff _ _ _).mp hT1
-    have hF2 : ∀ k, S2.objects.findsKey k = st.objects.findsKey k := fun k => by
-      rw [hS2, updateTcb_findsKey g hTn1 hFn1, hF1]
-    have hL2 : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
-        storeLeavesIndexAndTypes S2 id ty = true := fun h => by
-      rw [hS2]; exact updateTcb_storeLeaves g hTn1 hFn1 (hL1 h)
-    have hQ : storeTcbQueueLinks S2 head none none none =
-        .ok (S2.updateTcb head tcbOffQueue) :=
-      modifyTcb_eq_updateTcb _ hRes hT2 (hL2 hLH)
-    rw [hQ]
-    have hFH2 : S2.objects.findsKey head.toObjId = true := (hF2 _).trans hFH
-    exact ⟨rfl,
-      { head_tcb := updateTcb_getTcb?_self_of_findsKey _ hT2 hFH2
-        keepsFinds := fun k => (updateTcb_findsKey _ hT2 hFH2 k).trans (hF2 k)
-        leaves := fun h => updateTcb_storeLeaves _ hT2 hFH2 (hL2 h)
-        other := fun x hEx hHx hNx' => by
-          rw [updateTcb_get?_ne_of_findsKey _ hT2 hFH2 hHx, hS2,
-            updateTcb_get?_ne_of_findsKey g hTn1 hFn1 (hNx' n rfl)]
-          exact hG1 x hEx }⟩
-
+  rw [hMo, hSt]
+  refine ⟨rfl, ?_⟩
+  unfold detachNtfnHead
+  exact
+    { head_tcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr
+        (removeLinks_get_self S1.objects head.word head.word hW0 ((hG1 _ hNeEH).trans hT))
+      keepsFinds := fun k => (hRL.findsKey k).trans (hF1 k)
+      leaves := fun h => by rw [storeLeavesIndexAndTypes_of_linkRewrite hRL]; exact hL1 h
+      other := fun x hEx => by
+        rcases hRL.2.2 x with e | ⟨t, t', h1, h2, r⟩
+        · exact Or.inl (e.trans (hG1 x hEx))
+        · exact Or.inr ⟨t, t', (hG1 x hEx) ▸ h1, h2, r⟩ }
 
 /-- **A pop that succeeds is the pop written in place**: the head it returns is
-the thread stored at the head, and the state it leaves is `storePopHead`'s.  No
-guard is asked: every store the pop makes is over a present object of the
-same kind, so it changes only `objects`, and the writes run in the
-specification's order, so a successor that aliases the head is written as the
-specification writes it. -/
+the thread stored at the ring's head, and the state it leaves is
+`storePopHead`'s.  No guard is asked: the endpoint's store is over a present
+endpoint, so it changes only `objects`. -/
 theorem popHead_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : SystemState}
     {head : SeLe4n.ThreadId} {ht : TCB}
     (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (head, ht, s)) :
-    st.getTcb? head = some ht ∧
-      s = storePopHead st endpointId isReceiveQ head ht.queueNext := by
+    st.getTcb? head = some ht ∧ s = storePopHead st endpointId head := by
   unfold endpointQueuePopHead at hPop
   cases hO : st.getObject? endpointId with
   | none => rw [hO] at hPop; cases hPop
@@ -325,8 +182,7 @@ theorem popHead_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : Sy
     cases o with
     | endpoint ep =>
       simp only [] at hPop
-      generalize hq : (if isReceiveQ then ep.receiveQ else ep.sendQ) = q at hPop
-      cases hH : q.head with
+      cases hH : ep.headOf isReceiveQ with
       | none => rw [hH] at hPop; cases hPop
       | some tid =>
         rw [hH] at hPop; simp only [] at hPop
@@ -344,73 +200,50 @@ theorem popHead_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : Sy
             unfold lookupTcb at hL; cases h : tid.isReserved <;> simp_all
           have hT : st.getTcb? tid = some t := by
             unfold lookupTcb at hL; simpa only [hR, Bool.false_eq_true, ↓reduceIte] using hL
-          cases hN : t.queueNext with
-          | none =>
-            rw [hN] at hPop; simp only [] at hPop
-            split at hPop
-            · cases hPop
-            · rename_i st3 hQ
-              cases hPop
-              refine ⟨hT, ?_⟩
-              rw [modifyTcb_ok_eq hQ]
-              unfold storePopHead
-              simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hE]
-              have hOff : (fun tcb => tcbWithQueueLinks tcb none none none) = tcbOffQueue :=
-                rfl
-              rw [hN, hOff]
-              subst hq; cases isReceiveQ <;> rfl
-          | some n =>
-            rw [hN] at hPop; simp only [] at hPop
-            split at hPop
-            · cases hPop
-            · rename_i st2 h2
-              split at h2
-              · cases h2
-              · rename_i nt hLn
-                split at hPop
-                · cases hPop
-                · rename_i st3 hQ
-                  cases hPop
-                  refine ⟨hT, ?_⟩
-                  rw [modifyTcb_ok_eq hQ, modifyTcb_ok_eq h2]
-                  have hRn : n.isReserved = false := by
-                    unfold lookupTcb at hLn; cases h : n.isReserved <;> simp_all
-                  unfold lookupTcb at hLn
-                  simp only [hRn, Bool.false_eq_true, ↓reduceIte] at hLn
-                  have hOff : (fun tcb => tcbWithQueueLinks tcb none none none) = tcbOffQueue :=
-                    rfl
-                  rw [hOff, SystemState.updateTcb_eq_of_some hLn]
-                  unfold storePopHead
-                  have hEp : popEndpoint isReceiveQ (ThreadId.linkCode (some n)) (.endpoint ep) =
-                      .endpoint (if isReceiveQ then ep.withReceiveQ ⟨some n, q.tail⟩
-                        else ep.withSendQ ⟨some n, q.tail⟩) := by
-                    subst hq
-                    cases isReceiveQ
-                    · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.withSendQ_head]
-                      rcases n with ⟨_ | _⟩ <;>
-                        first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
-                    · simp only [↓reduceIte, Endpoint.withReceiveQ_head]
-                      rcases n with ⟨_ | _⟩ <;>
-                        first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
-                  simp only [hN, SystemState.modifyObject, ObjectStore.modify_of_getElem? hE, hEp]
-                  rw [SystemState.updateTcb_eq_of_some (t := nt) hLn, tcbAsQueueHead_eq]
+          cases hPop
+          refine ⟨hT, ?_⟩
+          unfold storePopHead
+          simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hE]
+          rfl
     | _ => cases hPop
 
-
-/-- The thread a successful pop returns is the queue's head. -/
+/-- The thread a successful pop returns is the ring's head on the side asked. -/
 theorem popHead_ok_head {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : SystemState}
     {ep : Endpoint} {head : SeLe4n.ThreadId} {ht : TCB}
     (hE : st.getObject? endpointId = some (.endpoint ep))
     (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (head, ht, s)) :
-    (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some head := by
+    ep.headOf isReceiveQ = some head := by
   unfold endpointQueuePopHead at hPop
   rw [hE] at hPop
   simp only [] at hPop
-  generalize (if isReceiveQ then ep.receiveQ else ep.sendQ) = q at hPop ⊢
-  cases hH : q.head with
+  cases hH : ep.headOf isReceiveQ with
   | none => rw [hH] at hPop; cases hPop
   | some tid =>
     rw [hH] at hPop; simp only [] at hPop
     repeat' (first | split at hPop | (cases hPop; rfl) | cases hPop)
+
+/-- **An endpoint's word rewritten in its slot, then ring links rewritten**, is an
+endpoint ring write: the rewrite is the store of the endpoint with its new word. -/
+theorem modifyEndpointWord_ringWrite {st : SystemState} {endpointId : SeLe4n.ObjId} {ep : Endpoint}
+    (w : UInt64) {o : ObjectStore} (hE : st.objects[endpointId]? = some (.endpoint ep))
+    (hL : WaitRing.LinkRewrite (st.modifyObject endpointId (popEndpoint w)).objects o) :
+    EndpointRingWrite st { st.modifyObject endpointId (popEndpoint w) with objects := o }
+      endpointId := by
+  have hLE : storeLeavesIndexAndTypes st endpointId
+      (KernelObject.endpoint { ep with waitHeadCode := w }).objectType = true := by
+    unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hE]; rfl
+  have hSt : storeObject endpointId (.endpoint { ep with waitHeadCode := w }) st =
+      .ok ((), st.modifyObject endpointId (popEndpoint w)) := by
+    rw [storeObject_eq_of_leaves hLE]
+    simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hE]
+    rfl
+  exact EndpointRingWrite.of_store hE hSt hL
+
+/-- **The in-place pop is an endpoint ring write.** -/
+theorem storePopHead_ringWrite {st : SystemState} {endpointId : SeLe4n.ObjId} {ep : Endpoint}
+    (head : SeLe4n.ThreadId) (hE : st.objects[endpointId]? = some (.endpoint ep)) :
+    EndpointRingWrite st (storePopHead st endpointId head) endpointId := by
+  unfold storePopHead detachNtfnHead
+  exact modifyEndpointWord_ringWrite _ hE (WaitRing.LinkRewrite.removeLinks _ _ _)
 
 end SeLe4n.Kernel

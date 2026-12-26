@@ -38,100 +38,151 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 -- ============================================================================
--- §1  The pop of a queue's head relaxes the bundle at the popped thread
+-- §1  A waiter's IPC ended
 -- ============================================================================
 
-/-- A kind-preserving write keeps every scheduling context present. -/
-theorem schedContext_fwd_of_kindPreservingWrite {st st' : SystemState}
-    (h : kindPreservingWrite st st') {o : SeLe4n.ObjId} {sc : SeLe4n.Kernel.SchedContext}
-    (hO : st.objects[o]? = some (.schedContext sc)) :
-    ∃ sc', st'.objects[o]? = some (.schedContext sc') := by
-  rcases h o with e | ⟨pre, post, hp, hq, ht, -⟩
-  · exact ⟨sc, e.trans hO⟩
-  · rw [hO] at hp; cases hp
-    cases post <;> simp [KernelObject.objectType] at ht
-    exact ⟨_, hq⟩
+/-- A record whose state word is below `5` is blocked on no reply. -/
+theorem TCB.not_blockedOnReply_of_code_lt (t : TCB) (h : t.ipcStateCode < 5)
+    (e : SeLe4n.ObjId) : t.ipcState ≠ .blockedOnReply e := by
+  intro he
+  have := (TCB.ipcState_eq_iff_codes t _).mp he
+  simp only [ThreadIpcState.codesAre, Bool.and_eq_true, decide_eq_true_eq] at this
+  exact absurd this.1 (UInt64.not_le.mpr h)
 
-/-- **The pop of an endpoint queue's head takes the bundle to the bundle with
-the membership conjunct relaxed at the popped thread** — the splice's
-`endpointQueueRemoveDual_establishes_ipcInvariantFullExceptMembership` for the
-head, conjunct by conjunct from the pop's own preservation theorems. -/
-theorem endpointQueuePopHead_establishes_ipcInvariantFullExceptMembership
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (st st' : SystemState)
-    (tid : SeLe4n.ThreadId) (headTcb : TCB) (ep : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some tid)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb headTcb))
-    (hInv : ipcInvariantFull st)
-    (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st')) :
-    ipcInvariantFullExceptMembership st' tid := by
-  obtain ⟨hIpc, hDual, hBnd, hBadge, hPend, hNoDup, hMem, hQNB, hQHB, hTimeout,
-    _hAcyc, hOwner, hBudget, hReplyLink, hStash, hUnique, hTail,
-    hQNT, hNBR, hLinks⟩ := hInv
-  have hDual' := endpointQueuePopHead_preserves_dualQueueSystemInvariant endpointId isReceiveQ
-    st st' tid hObjInv hStep hDual
-  have hHeadBlocked : if isReceiveQ
-      then headTcb.ipcState = .blockedOnReceive endpointId
-      else headTcb.ipcState = .blockedOnSend endpointId ∨
-           headTcb.ipcState = .blockedOnCall endpointId := by
-    have hQ := hQHB endpointId ep tid headTcb hObj hTcb
-    cases isReceiveQ
-    · exact hQ.2 hHead
-    · exact hQ.1 hHead
-  have hSame := endpointQueuePopHead_sameSchedContextBindings endpointId isReceiveQ st st' tid
-    headTcb hObjInv hStep
-  have hOwner' : donationOwnerValid st' :=
-    donationOwnerValid_of_frames hSame
-      (endpointQueuePopHead_donationOwnerFrame endpointId isReceiveQ st st' tid headTcb hObjInv
-        hStep) hOwner
-  have hKind := endpointQueuePopHead_kindPreservingWrite hObjInv hStep
-  have hTimeout' : blockedThreadTimeoutConsistent st' := by
-    refine blockedThreadTimeoutConsistent_of_rewrites hTimeout (fun t tcb' scId hT hB => ?_)
-      (fun o sc hO => schedContext_fwd_of_kindPreservingWrite hKind hO)
-    obtain ⟨tcb, h0, hb⟩ := endpointQueuePopHead_timeoutBudgetFrame endpointId isReceiveQ st st'
-      tid headTcb hObjInv hStep t tcb' hT
-    obtain ⟨tcb2, h2, hi⟩ := endpointQueuePopHead_tcb_ipcState_backward endpointId isReceiveQ st
-      st' tid t tcb' hObjInv hStep hT
-    rw [h0] at h2; cases h2
-    exact ⟨tcb, h0, hb.trans hB, hi⟩
-  exact ⟨endpointQueuePopHead_preserves_ipcInvariant endpointId isReceiveQ st st' tid hIpc
-      hObjInv hStep,
-    hDual',
-    endpointQueuePopHead_preserves_allPendingMessagesBounded endpointId isReceiveQ st st' tid
-      headTcb hObjInv hStep hBnd,
-    endpointQueuePopHead_preserves_badgeWellFormed endpointId isReceiveQ st st' tid headTcb
-      hObjInv hStep hBadge,
-    endpointQueuePopHead_preserves_blockedThreadsPendingMessageConsistent endpointId isReceiveQ
-      st st' tid headTcb hObjInv hPend hStep,
-    endpointQueuePopHead_preserves_endpointQueueNoDup endpointId isReceiveQ st st' tid headTcb
-      hNoDup hDual hDual' hObjInv hStep,
-    endpointQueuePopHead_preserves_ipcStateQueueMembershipConsistent_except_head endpointId
-      isReceiveQ st st' tid headTcb ep hMem hObjInv hQNB hObj hHeadBlocked hStep,
-    endpointQueuePopHead_preserves_queueNextBlockingConsistent endpointId isReceiveQ st st' tid
-      headTcb hObjInv hQNB hStep,
-    endpointQueuePopHead_preserves_queueHeadBlockedConsistent endpointId isReceiveQ st st' tid
-      headTcb ep hObjInv hObj hQHB hQNT hStep,
-    hTimeout',
-    donationOwnerValid_implies_donationChainAcyclic st' hOwner',
-    hOwner',
-    donationBudgetTransfer_of_sameSchedContextBindings hSame hBudget,
-    ⟨replyCallerLinkageReciprocal_of_frame
-        (endpointQueuePopHead_replyLinkageFrame endpointId isReceiveQ st st' tid headTcb hObjInv
-          hStep) hReplyLink.1,
-      endpointQueuePopHead_preserves_blockedOnReplyHasReplyObject endpointId isReceiveQ st st'
-        tid headTcb hObjInv hReplyLink.2 hStep⟩,
-    endpointQueuePopHead_preserves_pendingReceiveReplyWellFormed endpointId isReceiveQ st st' tid
-      headTcb hObjInv hStash hStep,
-    donationOwnerUnique_of_sameSchedContextBindings hSame hUnique,
-    endpointQueuePopHead_preserves_endpointQueueTailBlockedConsistent endpointId isReceiveQ st
-      st' tid headTcb hObjInv hTail hStep,
-    endpointQueuePopHead_preserves_queueNextTargetBlocked endpointId isReceiveQ st st' tid
-      headTcb hObjInv hQNT hStep,
-    notificationBindingReciprocal.of_kindPreservingWrite hKind hNBR,
-    endpointQueuePopHead_preserves_endpointQueueLinksOnlyBlocked endpointId isReceiveQ st st' tid
-      headTcb hObjInv hLinks hStep,
-    endpointQueuePopHead_popped_next_none endpointId isReceiveQ st st' tid headTcb hObjInv hStep⟩
+/-- **A waiter's IPC ended keeps the bundle**: one thread `v`, held at `x`,
+blocked on no reply and holding no timeout budget, rewritten to a `.ready`
+record that holds no message and no stashed reply, with its bindings, budget,
+reply link, slots and notification binding as they were.  No conjunct reads
+anything else of it. -/
+theorem updateTcb_endedWaiter_preserves_ipcInvariantFull (s : SystemState) (v : SeLe4n.ThreadId)
+    (f : TCB → TCB) (x : TCB) (hInv : s.objects.invExt)
+    (hT : s.objects[v.toObjId]? = some (.tcb x))
+    (hNotReply : ∀ ep, x.ipcState ≠ .blockedOnReply ep) (hNoBudget : x.timeoutBudget = none)
+    (hIpc : (f x).ipcState = .ready) (hStash : (f x).pendingReceiveReply = none)
+    (hMsg : (f x).pendingMessage = none)
+    (hBind : (f x).schedContextBinding = x.schedContextBinding)
+    (hBudget : (f x).timeoutBudget = x.timeoutBudget)
+    (hReply : (f x).replyObject = x.replyObject) (hCells : (f x).spaceCells = x.spaceCells)
+    (hBnc : (f x).boundNotificationCode = x.boundNotificationCode)
+    (h : ipcInvariantFull s) : ipcInvariantFull (s.updateTcb v f) := by
+  have hG : s.getTcb? v = some x := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hEq : s.updateTcb v f = { s with objects := s.objects.insert v.toObjId (.tcb (f x)) } :=
+    SystemState.updateTcb_eq_of_some hG f
+  have hSelf : (s.updateTcb v f).objects[v.toObjId]? = some (.tcb (f x)) := by
+    rw [hEq]; exact ObjectStore.getElem?_insert_self _ _ _ hInv
+  have hNe : ∀ k, k ≠ v.toObjId → (s.updateTcb v f).objects[k]? = s.objects[k]? := by
+    intro k hk; rw [hEq]; exact ObjectStore.getElem?_insert_ne _ _ hk hInv
+  have hPull : ∀ (k : SeLe4n.ObjId) (tA : TCB), (s.updateTcb v f).objects[k]? = some (.tcb tA) →
+      (k ≠ v.toObjId ∧ s.objects[k]? = some (.tcb tA)) ∨ (k = v.toObjId ∧ tA = f x) := by
+    intro k tA hA
+    by_cases hk : k = v.toObjId
+    · subst hk; rw [hSelf] at hA; cases hA; exact Or.inr ⟨rfl, rfl⟩
+    · exact Or.inl ⟨hk, (hNe k hk).symm.trans hA⟩
+  have hOther : ∀ (k : SeLe4n.ObjId) (o : KernelObject), (∀ t, o ≠ .tcb t) →
+      ((s.updateTcb v f).objects[k]? = some o ↔ s.objects[k]? = some o) := by
+    intro k o hO
+    by_cases hk : k = v.toObjId
+    · subst hk; rw [hSelf, hT]
+      exact ⟨fun e => absurd (Option.some.inj e).symm (hO _),
+        fun e => absurd (Option.some.inj e).symm (hO _)⟩
+    · rw [hNe k hk]
+  have hUnlinked : x.replyObject = none :=
+    replyObject_none_of_not_blockedOnReply s h.replyCallerLinkage v x hT hNotReply
+  have hBack : ∀ (tid : SeLe4n.ThreadId) (tA : TCB),
+      (s.updateTcb v f).objects[tid.toObjId]? = some (.tcb tA) →
+      ∃ t0, s.objects[tid.toObjId]? = some (.tcb t0) ∧
+        t0.schedContextBinding = tA.schedContextBinding ∧ t0.timeoutBudget = tA.timeoutBudget ∧
+        t0.replyObject = tA.replyObject ∧
+        (∀ m, tA.pendingMessage = some m → t0.pendingMessage = some m) := by
+    intro tid tA hA
+    rcases hPull tid.toObjId tA hA with ⟨_, h0⟩ | ⟨hk, rfl⟩
+    · exact ⟨tA, h0, rfl, rfl, rfl, fun _ e => e⟩
+    · exact ⟨x, hk ▸ hT, hBind.symm, hBudget.symm, hReply.symm,
+        fun m e => by rw [hMsg] at e; cases e⟩
+  have hFwd : ∀ (tid : SeLe4n.ThreadId) (t0 : TCB), tid.toObjId ≠ v.toObjId →
+      s.objects[tid.toObjId]? = some (.tcb t0) →
+      (s.updateTcb v f).objects[tid.toObjId]? = some (.tcb t0) := fun tid t0 hk h0 =>
+    (hNe _ hk).trans h0
+  have hSame : sameSchedContextBindings s (s.updateTcb v f) := fun tid tA hA => by
+    obtain ⟨t0, h0, e, -⟩ := hBack tid tA hA
+    exact ⟨t0, h0, e⟩
+  have hNotV : ∀ (tid : SeLe4n.ThreadId) (t0 : TCB), s.objects[tid.toObjId]? = some (.tcb t0) →
+      t0.replyObject ≠ none → tid.toObjId ≠ v.toObjId := by
+    intro tid t0 h0 hR e
+    rw [e, hT] at h0; cases h0; exact hR hUnlinked
+  have hOwner : donationOwnerFrame s (s.updateTcb v f) := by
+    refine ⟨fun scId sc hsc => ⟨sc, (hOther _ _ (by simp)).mpr hsc, rfl⟩, ?_⟩
+    intro owner ownerTcb hO hUnbound hBlocked
+    have hne : owner.toObjId ≠ v.toObjId := by
+      intro e
+      rw [e, hT] at hO; cases hO
+      obtain ⟨ep, hb⟩ := hBlocked
+      exact hNotReply ep hb
+    exact ⟨ownerTcb, hFwd owner ownerTcb hne hO, hUnbound, hBlocked⟩
+  have hDOV := donationOwnerValid_of_frames hSame hOwner h.donationOwnerValid
+  refine ⟨fun oid n hN => h.ipcInvariant oid n ((hOther _ _ (by simp)).mp hN), ?_, ?_, ?_,
+    ?_, donationOwnerValid_implies_donationChainAcyclic _ hDOV, hDOV,
+    donationBudgetTransfer_of_sameSchedContextBindings hSame h.donationBudgetTransfer, ?_, ?_,
+    donationOwnerUnique_of_sameSchedContextBindings hSame h.donationOwnerUnique, ?_⟩
+  · intro tid tA msg hA hM
+    obtain ⟨t0, h0, -, -, -, e⟩ := hBack tid tA hA
+    exact h.allPendingMessagesBounded tid t0 msg h0 (e msg hM)
+  · refine ⟨fun oid n badge hN hB => h.badgeWellFormed.1 oid n badge
+      ((hOther _ _ (by simp)).mp hN) hB, ?_⟩
+    intro oid o slot cap badge hC hL hB
+    cases o with
+    | tcb tA =>
+      rcases hPull oid tA hC with ⟨_, h0⟩ | ⟨rfl, rfl⟩
+      · exact h.badgeWellFormed.2 oid (.tcb tA) slot cap badge h0 hL hB
+      · refine h.badgeWellFormed.2 v.toObjId (.tcb x) slot cap badge hT ?_ hB
+        simpa [KernelObject.slotCap, TCB.spaceSlotCap, hCells] using hL
+    | _ =>
+      exact h.badgeWellFormed.2 oid _ slot cap badge ((hOther _ _ (by simp)).mp hC) hL hB
+  · intro tid tA hA
+    rcases hPull tid.toObjId tA hA with ⟨_, h0⟩ | ⟨_, rfl⟩
+    · exact h.blockedThreadsPendingMessageConsistent tid tA h0
+    · rw [hIpc]; simp only
+  · refine blockedThreadTimeoutConsistent_of_rewrites h.blockedThreadTimeoutConsistent
+      (fun tid tA scId hA hB => ?_) (fun o sc hO => ⟨sc, (hOther _ _ (by simp)).mpr hO⟩)
+    rcases hPull tid.toObjId tA hA with ⟨_, h0⟩ | ⟨_, rfl⟩
+    · exact ⟨tA, h0, hB, rfl⟩
+    · rw [hBudget, hNoBudget] at hB; cases hB
+  · refine ⟨⟨?_, ?_⟩, ?_⟩
+    · intro tid tA rid hA hRO
+      obtain ⟨t0, h0, -, -, e, -⟩ := hBack tid tA hA
+      obtain ⟨r, hr, hrc⟩ := h.replyCallerLinkage.1.1 tid t0 rid h0 (e.trans hRO)
+      exact ⟨r, (hOther _ _ (by simp)).mpr hr, hrc⟩
+    · intro rid r tid hr hrc
+      obtain ⟨t0, h0, hRO, hBlk⟩ :=
+        h.replyCallerLinkage.1.2 rid r tid ((hOther _ _ (by simp)).mp hr) hrc
+      exact ⟨t0, hFwd tid t0 (hNotV tid t0 h0 (by rw [hRO]; simp)) h0, hRO, hBlk⟩
+    · intro tid tA ep hA hBlk
+      rcases hPull tid.toObjId tA hA with ⟨_, h0⟩ | ⟨_, rfl⟩
+      · exact h.replyCallerLinkage.2 tid tA ep h0 hBlk
+      · rw [hIpc] at hBlk; cases hBlk
+  · have hPRR : ∀ (tid : SeLe4n.ThreadId) (tA : TCB) (rid : SeLe4n.ReplyId),
+        (s.updateTcb v f).getTcb? tid = some tA →
+        tA.pendingReceiveReply = some rid → s.getTcb? tid = some tA := by
+      intro tid tA rid hA hS
+      rcases hPull tid.toObjId tA ((SystemState.getTcb?_eq_some_iff _ tid tA).mp hA) with
+        ⟨_, h0⟩ | ⟨_, rfl⟩
+      · exact (SystemState.getTcb?_eq_some_iff _ tid tA).mpr h0
+      · rw [hStash] at hS; cases hS
+    have hRep : ∀ rid r, (s.updateTcb v f).getReply? rid = some r ↔ s.getReply? rid = some r :=
+      fun rid r => (SystemState.getReply?_eq_some_iff _ rid r).trans
+        ((hOther _ _ (by simp)).trans (SystemState.getReply?_eq_some_iff s rid r).symm)
+    refine ⟨fun tid tA rid hA hS => ?_, fun t1' t2 u1 u2 rid h1 h2 s1 s2 =>
+      h.pendingReceiveReplyWellFormed.2.1 t1' t2 u1 u2 rid (hPRR _ _ _ h1 s1) (hPRR _ _ _ h2 s2)
+        s1 s2, fun tid tA rid hA hS => ?_⟩
+    · obtain ⟨hEp, r, hr, hrc⟩ := h.pendingReceiveReplyWellFormed.1 tid tA rid (hPRR _ _ _ hA hS) hS
+      exact ⟨hEp, r, (hRep rid r).mpr hr, hrc⟩
+    · obtain ⟨r, hr, hrc⟩ := h.pendingReceiveReplyWellFormed.2.2 tid tA rid (hPRR _ _ _ hA hS) hS
+      exact ⟨r, (hRep rid r).mpr hr, hrc⟩
+  · refine notificationBindingReciprocal.of_codes (fun k => ?_) h.notificationBindingReciprocal
+    by_cases hk : k = v.toObjId
+    · subst hk; rw [hSelf, hT]
+      simp only [notificationBindingCodes, KernelObject.bindingCodes, hBnc]
+    · rw [hNe k hk]
 
 -- ============================================================================
 -- §2  An endpoint waiter's cancel
@@ -141,9 +192,9 @@ theorem endpointQueuePopHead_establishes_ipcInvariantFullExceptMembership
 theorem endpointWaiterCancellable_parts {st : SystemState} {endpointId : SeLe4n.ObjId}
     {t : SeLe4n.ThreadId} {tcb : TCB} (h : endpointWaiterCancellable st endpointId t tcb = true) :
     cancelledWaiterWakeable st t tcb = true ∧ tcb.timeoutBudget = none ∧
-      sendWakesInPlace st endpointId t tcb.queueNext = true := by
+      sendWakesInPlace st endpointId t = true := by
   simp only [endpointWaiterCancellable, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-  exact ⟨h.1.1.1, h.1.1.2, h.1.2⟩
+  exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2⟩
 
 /-- **A cancellable endpoint waiter is blocked in an IPC.** -/
 theorem endpointWaiterCancellable_blocked {st : SystemState} {endpointId : SeLe4n.ObjId}
@@ -151,155 +202,61 @@ theorem endpointWaiterCancellable_blocked {st : SystemState} {endpointId : SeLe4
     tcb.ipcState ≠ .ready := by
   simp only [endpointWaiterCancellable, Bool.and_eq_true, Bool.not_eq_true',
     beq_eq_false_iff_ne] at h
-  exact fun hR => h.2 ((TCB.ipcState_eq_ready_iff tcb).mp hR)
+  exact fun hR => h.1.2 ((TCB.ipcState_eq_ready_iff tcb).mp hR)
 
-/-- The receive completion with no message, the first of the two stores a
-cancelled waiter's TCB write is read as. -/
-@[reducible] noncomputable def endedWaiterTcb (x : TCB) : TCB :=
-  TCB.setIpcState { x with pendingMessage := none, pendingReceiveReplyCode := 0 } .ready
+/-- **A cancellable endpoint waiter is blocked on no reply.** -/
+theorem endpointWaiterCancellable_notReply {st : SystemState} {endpointId : SeLe4n.ObjId}
+    {t : SeLe4n.ThreadId} {tcb : TCB} (h : endpointWaiterCancellable st endpointId t tcb = true) :
+    ∀ e, tcb.ipcState ≠ .blockedOnReply e := by
+  simp only [endpointWaiterCancellable, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact TCB.not_blockedOnReply_of_code_lt tcb h.2
 
-/-- **A detached waiter whose IPC is ended closes the bundle**: a thread `t`,
-held at `x`, that heads, ends and follows nothing in any endpoint queue, holds
-no timeout budget and is blocked on no reply, made a cancelled waiter
-(`cancelledEndpointWaiterTcb`), takes the bundle with membership relaxed at `t`
-to the bundle.  Read as two stores — the receive completion with no message,
-which closes the bundle (`storeTcbReceiveComplete_closes_exceptMembership`),
-then the restart, which moves only the saved PC and the thread state
-(`writeReturnFrameToTcb_preserves_ipcInvariantFull`) — that agree key by key
-with the one store the cancel commits. -/
-theorem cancelledEndpointWaiter_closes (f : TCB → TCB) (s1 : SystemState) (t : SeLe4n.ThreadId)
-    (x : TCB) (hI1 : s1.objects.invExt) (hNotRes : ¬ t.isReserved)
-    (hT1 : s1.objects[t.toObjId]? = some (.tcb x)) (hNoBudget : x.timeoutBudget = none)
-    (hNotReply : ∀ e, x.ipcState ≠ .blockedOnReply e)
-    (hNotHead : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint), s1.objects[epId]? = some (.endpoint ep) →
-      ep.receiveQ.head ≠ some t ∧ ep.sendQ.head ≠ some t)
-    (hNotTail : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint), s1.objects[epId]? = some (.endpoint ep) →
-      ep.receiveQ.tail ≠ some t ∧ ep.sendQ.tail ≠ some t)
-    (hNoInc : ∀ (a : SeLe4n.ThreadId) (tcbA : TCB),
-      s1.objects[a.toObjId]? = some (.tcb tcbA) → tcbA.queueNext ≠ some t)
-    (hEx : ipcInvariantFullExceptMembership s1 t)
-    (hIpc : (f x).ipcState = (endedWaiterTcb x).ipcState := by rfl)
-    (hMsg : (f x).pendingMessage = (endedWaiterTcb x).pendingMessage := by rfl)
-    (hNext : (f x).queueNext = (endedWaiterTcb x).queueNext := by rfl)
-    (hPrev : (f x).queuePrev = (endedWaiterTcb x).queuePrev := by rfl)
-    (hPPrev : (f x).queuePPrev = (endedWaiterTcb x).queuePPrev := by rfl)
-    (hBudget : (f x).timeoutBudget = (endedWaiterTcb x).timeoutBudget := by rfl)
-    (hReply : (f x).replyObject = (endedWaiterTcb x).replyObject := by rfl)
-    (hStash : (f x).pendingReceiveReply = (endedWaiterTcb x).pendingReceiveReply := by rfl)
-    (hBind : (f x).schedContextBinding = (endedWaiterTcb x).schedContextBinding := by rfl)
-    (hBnc : (f x).boundNotificationCode = (endedWaiterTcb x).boundNotificationCode := by rfl) :
-    ipcInvariantFull (s1.updateTcb t f) := by
-  have hG1 : s1.getTcb? t = some x := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1
-  have hNotReply1 : ∀ (tcbX : TCB), s1.objects[t.toObjId]? = some (.tcb tcbX) →
-      ∀ e, tcbX.ipcState ≠ .blockedOnReply e := by
-    intro tcbX hX e r
-    rw [hT1] at hX; cases hX
-    exact hNotReply e r
-  -- The two-store reading: the receive completion, then the restart.
-  let rc : TCB := endedWaiterTcb x
-  obtain ⟨sRc, hStoreRc⟩ : ∃ s, storeObject t.toObjId (.tcb rc) s1 = .ok ((), s) := ⟨_, rfl⟩
-  have hRc : storeTcbReceiveComplete s1 t none = .ok sRc := by
-    unfold storeTcbReceiveComplete modifyTcb
-    rw [lookupTcb_of_objects_of_not_reserved s1 t _ hT1 hNotRes]
-    simp only []
-    rw [hStoreRc]
-  have hFullRc : ipcInvariantFull sRc :=
-    storeTcbReceiveComplete_closes_exceptMembership s1 sRc t none hI1 (fun _ hm => by cases hm)
-      (fun tcbX hX => by rw [hT1] at hX; cases hX; exact hNoBudget)
-      hNotReply1 hNotHead hNotTail hNoInc hEx hRc
-  have hIRc : sRc.objects.invExt :=
-    storeObject_preserves_objects_invExt s1 sRc t.toObjId _ hI1 hStoreRc
-  have hRcAt : sRc.objects[t.toObjId]? = some (.tcb rc) :=
-    storeObject_objects_eq s1 sRc t.toObjId _ hI1 hStoreRc
-  have hRcG : sRc.getTcb? t = some rc := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hRcAt
-  -- WS-SX SX4: the restart, a second store of fields no conjunct reads — the
-  -- saved PC moved back to the restart PC, `.Restart`, and (WS-ZA ZA6.22) the
-  -- fault record retired.
-  have hFullClr : ipcInvariantFull (sRc.updateTcb t fun _ => f x) := by
-    rw [SystemState.updateTcb_eq_of_some hRcG]
-    exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull sRc t rc _ hIRc hFullRc
-      hRcAt hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
-  have hAgree : objectStoreAgrees (sRc.updateTcb t fun _ => f x)
-      (s1.updateTcb t f) := by
-    intro k
-    rw [SystemState.updateTcb_eq_of_some hG1, SystemState.updateTcb_eq_of_some hRcG]
-    show (s1.objects.insert t.toObjId _)[k]? = (sRc.objects.insert t.toObjId _)[k]?
-    by_cases hk : k = t.toObjId
-    · subst hk
-      rw [ObjectStore.getElem?_insert_self _ _ _ hI1,
-        ObjectStore.getElem?_insert_self _ _ _ hIRc]
-    · rw [ObjectStore.getElem?_insert_ne _ _ hk hI1,
-        ObjectStore.getElem?_insert_ne _ _ hk hIRc]
-      exact (storeObject_objects_ne s1 sRc t.toObjId k _ hk hI1 hStoreRc).symm
-  exact ipcInvariantFull_of_storeAgrees hAgree hFullClr
-
-/-- **An endpoint waiter's cancel keeps the bundle.**  The pop relaxes it at the
-waiter (`endpointQueuePopHead_establishes_ipcInvariantFullExceptMembership`) and
-leaves the waiter out of every queue (`endpointQueuePopHead_popped_not_head`,
-`_not_tail`, `_no_incoming`); the receive-completing store with no message closes
-it (`storeTcbReceiveComplete_closes_exceptMembership`) — the waiter, a queue's
-head, is blocked on a send, a call or a receive, so not on a reply, and the walk
-admitted it with no timeout budget; the restart moves only its saved PC, its
-`threadState` and its fault record (WS-SX SX4), and the one store
-the cancel commits agrees with that two-store reading key by key; the wake is of
-a `.ready` thread (`enqueueRunnableOnCore_preserves_ipcInvariantFull`). -/
+/-- **An endpoint waiter's cancel keeps the bundle**: the pop is an endpoint ring
+write (`storePopHead_ringWrite`), which no conjunct reads; the waiter's IPC is
+then ended (`updateTcb_endedWaiter_preserves_ipcInvariantFull`), the walk having
+admitted it blocked on no reply and with no timeout budget; the wake is of a
+`.ready` thread (`enqueueRunnableOnCore_preserves_ipcInvariantFull`). -/
 theorem storeEndpointWaiterCancelled_preserves_ipcInvariantFull
-    (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (ep : Endpoint)
+    (st : SystemState) (endpointId : SeLe4n.ObjId) (ep : Endpoint)
     (t : SeLe4n.ThreadId) (tcb : TCB)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hE : st.getEndpoint? endpointId = some ep)
-    (hH : (endpointWaitQueue ep isReceiveQ).head = some t)
     (hT : st.getTcb? t = some tcb)
     (hC : endpointWaiterCancellable st endpointId t tcb = true) (faulted : Bool) :
-    ipcInvariantFull
-      (storeEndpointWaiterCancelled st endpointId isReceiveQ t tcb.queueNext faulted) := by
-  obtain ⟨-, hNoBudget, hG⟩ := endpointWaiterCancellable_parts hC
-  have hNotRes : ¬ t.isReserved := by
-    simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-    simp [hG.1.1.1.1.1]
+    ipcInvariantFull (storeEndpointWaiterCancelled st endpointId t faulted) := by
+  obtain ⟨-, hNoBudget, -⟩ := endpointWaiterCancellable_parts hC
+  have hNotReply := endpointWaiterCancellable_notReply hC
   have hEo := (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
-  have hH' : (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some t := hH
-  obtain ⟨hPop, hFr⟩ := popHead_inPlace st endpointId isReceiveQ ep t tcb hEo hH' hTo hG
+  have w := storePopHead_ringWrite (st := st) t hEo
+  have hFull1 := w.ipcInvariantFull hObjInv hInv
+  have hI1 := (w.objects hObjInv).1
+  have hNeTE : t.toObjId ≠ endpointId := by
+    intro e; rw [e, hEo] at hTo; cases hTo
+  obtain ⟨t1, hT1, hr⟩ : ∃ t1, (storePopHead st endpointId t).objects[t.toObjId]? =
+      some (.tcb t1) ∧ tcbNtfnLinkRewrite t1 tcb := by
+    rcases (w.objects hObjInv).2.2 _ hNeTE with e | ⟨t0, t1, h0, h1, r⟩
+    · exact ⟨tcb, e.trans hTo, tcbNtfnLinkRewrite.refl tcb⟩
+    · rw [hTo] at h0; cases h0; exact ⟨t1, h1, r⟩
+  obtain ⟨np, nn, lp, ln, hEq⟩ := hr
+  have hIpc1 : t1.ipcState = tcb.ipcState := by rw [hEq]
+  have hBud1 : t1.timeoutBudget = tcb.timeoutBudget := by rw [hEq]
+  have hNR1 : ∀ e, t1.ipcState ≠ .blockedOnReply e := fun e => hIpc1 ▸ hNotReply e
   unfold storeEndpointWaiterCancelled storeEndpointWaiterFaulted storeEndpointWaiterRestarted
-  generalize storePopHead st endpointId isReceiveQ t tcb.queueNext = s1 at hPop hFr ⊢
-  have hI1 : s1.objects.invExt :=
-    endpointQueuePopHead_preserves_objects_invExt endpointId isReceiveQ st s1 t tcb hObjInv hPop
-  have hEx := endpointQueuePopHead_establishes_ipcInvariantFullExceptMembership endpointId
-    isReceiveQ st s1 t tcb ep hObjInv hEo hH' hTo hInv hPop
-  have hNotHead := endpointQueuePopHead_popped_not_head endpointId isReceiveQ st s1 t tcb ep
-    hObjInv hEo hInv.dualQueueSystemInvariant hInv.queueHeadBlockedConsistent hPop
-  have hNotTail := endpointQueuePopHead_popped_not_tail endpointId isReceiveQ st s1 t tcb ep
-    hObjInv hEo hInv.dualQueueSystemInvariant hInv.queueHeadBlockedConsistent
-    hInv.endpointQueueTailBlockedConsistent hPop
-  have hNoInc := endpointQueuePopHead_popped_no_incoming endpointId isReceiveQ st s1 t tcb
-    hObjInv hInv.dualQueueSystemInvariant hPop
-  have hT1 : s1.objects[t.toObjId]? = some (.tcb (tcbOffQueue tcb)) :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mp hFr.head_tcb
-  have hBlk : tcb.ipcState = .blockedOnReceive endpointId ∨
-      tcb.ipcState = .blockedOnSend endpointId ∨ tcb.ipcState = .blockedOnCall endpointId := by
-    have hQ := hInv.queueHeadBlockedConsistent endpointId ep t tcb hEo hTo
-    cases isReceiveQ
-    · exact Or.inr (hQ.2 (by simpa using hH'))
-    · exact Or.inl (hQ.1 (by simpa using hH'))
-  have hNotReply : ∀ e, (tcbOffQueue tcb).ipcState ≠ .blockedOnReply e :=
-    fun e hEq => by rcases hBlk with h | h | h <;> rw [show (tcbOffQueue tcb).ipcState =
-      tcb.ipcState from rfl, h] at hEq <;> cases hEq
-  -- A faulted waiter: the same receive completion, then `Inactive` with its fault.
+  generalize storePopHead st endpointId t = s1 at hFull1 hI1 hT1
   split
-  · exact cancelledEndpointWaiter_closes faultedEndpointWaiterTcb s1 t (tcbOffQueue tcb) hI1
-      hNotRes hT1 hNoBudget hNotReply hNotHead hNotTail hNoInc hEx
-  have hFull2 := cancelledEndpointWaiter_closes cancelledEndpointWaiterTcb s1 t (tcbOffQueue tcb)
-    hI1 hNotRes hT1 hNoBudget hNotReply hNotHead hNotTail hNoInc hEx
+  · exact updateTcb_endedWaiter_preserves_ipcInvariantFull s1 t faultedEndpointWaiterTcb t1 hI1
+      hT1 hNR1 (hBud1.trans hNoBudget) rfl rfl rfl rfl rfl rfl rfl rfl hFull1
+  have hFull2 := updateTcb_endedWaiter_preserves_ipcInvariantFull s1 t cancelledEndpointWaiterTcb
+    t1 hI1 hT1 hNR1 (hBud1.trans hNoBudget) (by simp [cancelledEndpointWaiterTcb]) rfl rfl rfl rfl
+    rfl rfl rfl hFull1
   have hI2 : (s1.updateTcb t cancelledEndpointWaiterTcb).objects.invExt :=
     SystemState.updateTcb_preserves_objects_invExt _ _ _ hI1
   refine enqueueRunnableOnCore_preserves_ipcInvariantFull _ _ t hI2 (fun tcbX hX => ?_) hFull2
-  rw [SystemState.updateTcb_getTcb?_self _ _ _ hI1, hFr.head_tcb] at hX
+  rw [SystemState.updateTcb_getTcb?_self _ _ _ hI1,
+    (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1] at hX
   cases hX
-  exact TCB.ipcState_setIpcState
-    (TCB.setPendingFault { tcbOffQueue tcb with
-        pendingMessage := none
-        pendingReceiveReplyCode := 0 } none) .ready
+  simp [cancelledEndpointWaiterTcb]
 
 -- ============================================================================
 -- §3  A notification waiter's cancel, and the unbind
@@ -315,13 +272,11 @@ theorem notificationWaiterCancel_preserves_ipcInvariantFull
     (hT : st.getTcb? t = some tcb)
     (hC : notificationWaiterCancellable st notificationId t tcb = true) :
     ipcInvariantFull (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking st t tcb) t) := by
-  obtain ⟨hNotRes, hB, hP, hN, -⟩ := notificationWaiterCancellable_parts hC
+  obtain ⟨hNotRes, hB, -⟩ := notificationWaiterCancellable_parts hC
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
   have hLookup : lookupTcb st t = some tcb := lookupTcb_of_objects_of_not_reserved st t tcb hTo hNotRes
-  have hOff : sweptThreadOffQueueChains st t := by
-    intro tcbX hX; rw [hLookup] at hX; cases hX; exact ⟨hP, hN⟩
   have h1 := cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull st t tcb notificationId
-    hObjInv hLookup hB hInv hOff
+    hObjInv hLookup hB hInv
   have hI1 := (FinaliseFrame.notificationCancel st t tcb notificationId hObjInv hB).invExt
   refine enqueueRunnableOnCore_preserves_ipcInvariantFull _ _ t hI1 (fun tcbX hX => ?_) h1
   exact cancelIpcBlocking_victim_ready st t tcb hObjInv hLookup tcbX
@@ -552,15 +507,13 @@ the run links (`cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks`); and the le
 fact itself (`finaliseReplyStep_keepsLentContextHeads`). -/
 theorem finaliseReplyStep_keepsIpcInvariantFull : FinaliseReplyStep finaliseLoanBundle := by
   intro s x r c t h hX _ hT hF
-  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, -, hN, hP, hBud⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, -, -, -, hBud⟩ := replyCallerFinalisable_parts hF
   obtain ⟨hResolves, hOwed, hHolder, hStack⟩ :=
     finaliseReply_armPremises h.2.1 h.1 h.2.2 hX hT hF
   have hTo := (SystemState.getTcb?_eq_some_iff s c t).mp hT
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
-  have hOff : sweptThreadOffQueueChains s c := by
-    intro tcbX e; rw [hLk] at e; cases e; exact ⟨hP, hN⟩
   have h0 := cancelIpcBlocking_replyArm_preserves_ipcInvariantFull s c t ep h.2.1 hLk hB h.1
-    hResolves hBud hOff hOwed hHolder hStack
+    hResolves hBud hOwed hHolder hStack
   have h1 := ipcInvariantFull_of_objectsAgreeOffRunLinks
     (cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks c t s)
     (ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
@@ -574,13 +527,11 @@ thread waits in the queue. -/
 theorem finaliseNotificationCancelStep_keepsIpcInvariantFull :
     FinaliseNotificationCancelStep (fun s => ipcInvariantFull s ∧ s.objects.invExt) := by
   intro s n t tcb _ h hT hI _ hC
-  obtain ⟨hNotRes, -, hP, hN, -⟩ := notificationWaiterCancellable_parts hC
+  obtain ⟨hNotRes, -, -⟩ := notificationWaiterCancellable_parts hC
   have hTo := (SystemState.getTcb?_eq_some_iff s t tcb).mp hT
   have hLookup : lookupTcb s t = some tcb := lookupTcb_of_objects_of_not_reserved s t tcb hTo hNotRes
-  have hOff : sweptThreadOffQueueChains s t := by
-    intro tcbX hX; rw [hLookup] at hX; cases hX; exact ⟨hP, hN⟩
-  exact ⟨cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull s t tcb n h.2 hLookup hI h.1
-    hOff, (FinaliseFrame.notificationCancel s t tcb n h.2 hI).invExt⟩
+  exact ⟨cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull s t tcb n h.2 hLookup hI h.1,
+    (FinaliseFrame.notificationCancel s t tcb n h.2 hI).invExt⟩
 
 -- ============================================================================
 -- §4  A thread's endpoint cancel
@@ -591,104 +542,47 @@ theorem endpointBlockedCancellable_parts {st : SystemState} {e : SeLe4n.ObjId} {
     {t : SeLe4n.ThreadId} {ep : Endpoint} {tcb : TCB}
     (h : endpointBlockedCancellable st e q t ep tcb = true) :
     blockedOnQueueSide q e tcb = true ∧ tcb.timeoutBudget = none ∧
-      queueRemoveInPlace st e q t ep tcb = true ∧
-      (∀ p, tcb.queueNext = none → tcb.queuePPrev = some (.tcbNext p) →
-        ∀ pt, st.getTcb? p = some pt → blockedOnQueueSide q e pt = true) := by
-  simp only [endpointBlockedCancellable, tailPredecessorBlocked, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-  refine ⟨h1, h2, h3, fun p hN hP pt hpt => ?_⟩
-  rw [hN, hP] at h4; simp only [hpt] at h4; exact h4
-
-/-- **The removal detaches the removed thread**, on either side: no endpoint's
-queue starts or ends at it and no thread links to it — the receive side's
-`endpointQueueRemoveDual_removed_detached`, and the send side's from the same
-three facts. -/
-theorem endpointQueueRemoveDual_removed_detached_side
-    (st st' : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
-    (hDual : dualQueueSystemInvariant st)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st'))
-    (tcbPost : TCB) (hTid : st'.objects[tid.toObjId]? = some (.tcb tcbPost))
-    (hState : spliceSideBlocked isReceiveQ endpointId tcbPost.ipcState)
-    (hQHB : queueHeadBlockedConsistent st') (hQTB : endpointQueueTailBlockedConsistent st')
-    (hLink : tcbQueueLinkIntegrity st') :
-    (∀ (e : SeLe4n.ObjId) (ep : Endpoint), st'.objects[e]? = some (.endpoint ep) →
-        ep.receiveQ.head ≠ some tid ∧ ep.sendQ.head ≠ some tid) ∧
-    (∀ (e : SeLe4n.ObjId) (ep : Endpoint), st'.objects[e]? = some (.endpoint ep) →
-        ep.receiveQ.tail ≠ some tid ∧ ep.sendQ.tail ≠ some tid) ∧
-    (∀ (a : SeLe4n.ThreadId) (tcbA : TCB),
-        st'.objects[a.toObjId]? = some (.tcb tcbA) → tcbA.queueNext ≠ some tid) := by
-  cases isReceiveQ with
-  | true =>
-    exact endpointQueueRemoveDual_removed_detached st st' endpointId tid hObjInv hDual hStep
-      tcbPost hTid (hState.1 rfl) hQHB hQTB hLink
-  | false =>
-    have hS := hState.2 rfl
-    have hB := endpointQueueRemoveDual_removed_not_boundary st st' endpointId false tid hObjInv
-      hDual hStep
-    have hSame : ∀ e, (tcbPost.ipcState = .blockedOnSend e ∨ tcbPost.ipcState = .blockedOnCall e) →
-        endpointId = e := by
-      intro e he
-      rcases hS with h | h <;> rcases he with h' | h' <;> rw [h] at h' <;> cases h' <;> rfl
-    refine ⟨fun e ep hEp => ⟨fun hHd => ?_, fun hHd => ?_⟩,
-      fun e ep hEp => ⟨fun hTl => ?_, fun hTl => ?_⟩,
-      endpointQueueRemoveDual_removed_no_incoming st st' endpointId false tid hObjInv hLink hStep⟩
-    · have hIpc := (hQHB e ep tid tcbPost hEp hTid).1 hHd
-      rcases hS with h | h <;> rw [h] at hIpc <;> cases hIpc
-    · obtain rfl := hSame e ((hQHB e ep tid tcbPost hEp hTid).2 hHd)
-      exact (hB ep hEp).1 (by simpa [spliceQueue] using hHd)
-    · have hIpc := (hQTB e ep tid tcbPost hEp hTid).1 hTl
-      rcases hS with h | h <;> rw [h] at hIpc <;> cases hIpc
-    · obtain rfl := hSame e ((hQTB e ep tid tcbPost hEp hTid).2 hTl)
-      exact (hB ep hEp).2 (by simpa [spliceQueue] using hTl)
+      queueRemoveInPlace st e q t ep tcb = true := by
+  simp only [endpointBlockedCancellable, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+  exact ⟨h.1.1, h.1.2, h.2⟩
 
 /-- **A thread's endpoint cancel keeps the bundle**, wherever the thread waits
-in its queue.  The removal (`endpointQueueRemoveDual`, which
-`storeQueueRemove` is under the check, `queueRemove_inPlace`) relaxes the
-bundle at the thread
-(`endpointQueueRemoveDual_establishes_ipcInvariantFullExceptMembership`, whose
-predecessor premise the check read) and detaches it
-(`endpointQueueRemoveDual_removed_detached_side`); the thread, blocked sending,
-calling or receiving and holding no timeout budget, is made a cancelled waiter,
-which closes the bundle (`cancelledEndpointWaiter_closes`). -/
+in its ring.  The removal is an endpoint ring write (`storeQueueRemove_ringWrite`),
+which no conjunct reads; the thread, blocked sending, calling or receiving and
+holding no timeout budget, then has its IPC ended
+(`updateTcb_endedWaiter_preserves_ipcInvariantFull`). -/
 theorem storeEndpointBlockedCancelled_preserves_ipcInvariantFull
     (st : SystemState) (e : SeLe4n.ObjId) (q : Bool) (t : SeLe4n.ThreadId) (ep : Endpoint)
     (tcb : TCB) (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hT : st.getTcb? t = some tcb) (hE : st.getEndpoint? e = some ep)
     (hC : endpointBlockedCancellable st e q t ep tcb = true) :
-    ipcInvariantFull (storeEndpointBlockedCancelled st e q t ep tcb) := by
-  obtain ⟨hSide, hNoBudget, hG, hPredG⟩ := endpointBlockedCancellable_parts hC
-  have hNotRes : ¬ t.isReserved := by
-    have h := hG
-    simp only [queueRemoveInPlace, Bool.and_eq_true, Bool.not_eq_true'] at h
-    simp [h.1.1.1.1.1.1]
+    ipcInvariantFull (storeEndpointBlockedCancelled st e q t ep) := by
+  obtain ⟨hSide, hNoBudget, -⟩ := endpointBlockedCancellable_parts hC
   have hEo := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
-  have hLookup := lookupTcb_of_objects_of_not_reserved st t tcb hTo hNotRes
-  obtain ⟨hRem, hFr⟩ := queueRemove_inPlace st e q t ep tcb hEo hTo hG
-  have hPred : splicePredecessorBlocked q e st t := by
-    intro tcb' hL hN p hP pTcb hLp
-    rw [hLookup] at hL; cases hL
-    exact blockedOnQueueSide_ipcState (hPredG p hN hP pTcb (getTcb?_of_lookupTcb st p pTcb hLp))
-  have hSideS : spliceSideBlocked q e (tcbOffQueue tcb).ipcState :=
-    blockedOnQueueSide_ipcState hSide
+  have w := storeQueueRemove_ringWrite (st := st) (isReceiveQ := q) (tid := t) hEo
+  have hFull1 := w.ipcInvariantFull hObjInv hInv
+  have hI1 := (w.objects hObjInv).1
+  have hNeTE : t.toObjId ≠ e := by
+    intro h; rw [h, hEo] at hTo; cases hTo
+  obtain ⟨t1, hT1, hr⟩ : ∃ t1, (storeQueueRemove st e q t ep).objects[t.toObjId]? =
+      some (.tcb t1) ∧ tcbNtfnLinkRewrite t1 tcb := by
+    rcases (w.objects hObjInv).2.2 _ hNeTE with h | ⟨t0, t1, h0, h1, r⟩
+    · exact ⟨tcb, h.trans hTo, tcbNtfnLinkRewrite.refl tcb⟩
+    · rw [hTo] at h0; cases h0; exact ⟨t1, h1, r⟩
+  obtain ⟨np, nn, lp, ln, hEq⟩ := hr
+  have hIpc1 : t1.ipcState = tcb.ipcState := by rw [hEq]
+  have hBud1 : t1.timeoutBudget = tcb.timeoutBudget := by rw [hEq]
+  have hSideS := blockedOnQueueSide_ipcState hSide
+  have hNR1 : ∀ e', t1.ipcState ≠ .blockedOnReply e' := by
+    intro e' hEq; rw [hIpc1] at hEq
+    cases q
+    · rcases hSideS.2 rfl with h | h <;> rw [h] at hEq <;> cases hEq
+    · rw [hSideS.1 rfl] at hEq; cases hEq
   unfold storeEndpointBlockedCancelled
-  generalize storeQueueRemove st e q t ep tcb = s1 at hRem hFr ⊢
-  have hI1 := endpointQueueRemoveDual_preserves_objects_invExt st s1 e q t hObjInv hRem
-  have hEx := endpointQueueRemoveDual_establishes_ipcInvariantFullExceptMembership st s1 e q t
-    hObjInv hRem hInv hPred
-  have hT1 : s1.objects[t.toObjId]? = some (.tcb (tcbOffQueue tcb)) :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mp hFr.removed_tcb
-  have hEx' := hEx
-  obtain ⟨-, hDual1, -, -, -, -, -, -, hQHB1, -, -, -, -, -, -, -, hQTB1, -⟩ := hEx'
-  obtain ⟨hNotHead, hNotTail, hNoInc⟩ := endpointQueueRemoveDual_removed_detached_side st s1 e q
-    t hObjInv hInv.dualQueueSystemInvariant hRem _ hT1 hSideS hQHB1 hQTB1 hDual1.2.1
-  refine cancelledEndpointWaiter_closes cancelledEndpointWaiterTcb s1 t (tcbOffQueue tcb) hI1
-    hNotRes hT1 hNoBudget
-    (fun e' hEq => ?_) hNotHead hNotTail hNoInc hEx
-  cases q
-  · rcases hSideS.2 rfl with h | h <;> rw [h] at hEq <;> cases hEq
-  · rw [hSideS.1 rfl] at hEq; cases hEq
+  exact updateTcb_endedWaiter_preserves_ipcInvariantFull _ t cancelledEndpointWaiterTcb t1 hI1
+    hT1 hNR1 (hBud1.trans hNoBudget) (by simp [cancelledEndpointWaiterTcb]) rfl rfl rfl rfl rfl
+    rfl rfl hFull1
 
 /-- **A thread's endpoint cancel keeps the bundle and the table's
 well-formedness**, as the closure asks it. -/
@@ -696,7 +590,7 @@ theorem finaliseEndpointCancelStep_keepsIpcInvariantFull :
     FinaliseEndpointCancelStep (fun s => ipcInvariantFull s ∧ s.objects.invExt) :=
   fun s e q t ep tcb h hT hE hC =>
     ⟨storeEndpointBlockedCancelled_preserves_ipcInvariantFull s e q t ep tcb h.2 h.1 hT hE hC,
-      (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.2).invExt⟩
+      (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep h.2).invExt⟩
 
 /-- **The suspend's mark keeps the bundle**: `threadState` is a field the bundle
 does not read, and the message of a ready thread is one it asks nothing of
@@ -721,7 +615,7 @@ theorem finalisedSuspendMark_keepsIpcInvariantFull (s : SystemState) (t : SeLe4n
         tcb.pendingMessage := by
       rw [hReady tcb hT]; exact pendingMessageReadAgrees_ready_none _
     exact ⟨ipcInvariantFull_of_tcbFieldUpdateAgree s _ t.toObjId tcb (finalisedSuspendMark tcb)
-        h.1 hPre hAt hFrame rfl hMsg rfl rfl rfl rfl rfl rfl rfl
+        h.1 hPre hAt hFrame rfl hMsg rfl rfl rfl rfl
         ,
       SystemState.updateTcb_preserves_objects_invExt s t _ h.2⟩
 
@@ -871,7 +765,7 @@ theorem updateTcb_ownerCleared_preserves_ipcInvariantFull (st : SystemState)
     fun oid hne => insertObjects_getElem_ne st h.toObjId _ oid hne hObjInv
   have hAgree := donationReadAgreement_of_tcbFieldUpdateAgree st _ h.toObjId ht
     { ht with scBindingOwnerCode := 0 } hPre hAt hFrame rfl (pendingMessageReadAgrees_refl _)
-    rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl
   have hNoLoan : ∀ s' o', ({ ht with scBindingOwnerCode := 0 } : TCB).schedContextBinding ≠
       .donated s' o' := TCB.ownerCleared_not_donated ht
   -- A post-state loan is a pre-state loan of another thread.
@@ -1126,9 +1020,9 @@ theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : UInt64) (st :
     (h : finaliseLoanBundle st) (hL : schedContextLinkInvariant st) :
     finaliseLoanBundle (finaliseFinalObject target st) :=
   (finaliseFinalObject_closed_linked finaliseLoanBundle
-    (fun e q s ep t tcb h hE hH hT hC =>
-      h.of_frame (storeEndpointWaiterCancelled_preserves_ipcInvariantFull s e q ep t tcb h.2.1 h.1
-        hE hH hT hC _) (FinaliseFrame.storeEndpointWaiterCancelled s e q t _ _ h.2.1))
+    (fun e s ep t tcb h hE _ hT hC =>
+      h.of_frame (storeEndpointWaiterCancelled_preserves_ipcInvariantFull s e ep t tcb h.2.1 h.1
+        hE hT hC _) (FinaliseFrame.storeEndpointWaiterCancelled s e t _ h.2.1))
     (fun n s _ t tcb h _ _ hT hC =>
       have F := FinaliseFrame.notificationCancel s t tcb n h.2.1
         (notificationWaiterCancellable_blocked hC)
@@ -1148,7 +1042,7 @@ theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : UInt64) (st :
         hI hN hC).1 (FinaliseFrame.notificationCancel s t tcb n h.2.1 hI))
     (fun s e q t ep tcb h hT hE hC =>
       h.of_frame (finaliseEndpointCancelStep_keepsIpcInvariantFull s e q t ep tcb ⟨h.1, h.2.1⟩ hT hE
-        hC).1 (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.2.1))
+        hC).1 (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep h.2.1))
     (fun s t tcb h hT hS hI hId =>
       h.of_frame (finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hI hId).1
         (FinaliseFrame.suspend s t h.2.1))

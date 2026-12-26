@@ -16,7 +16,7 @@ Split per AN3-D (IPC-M03 / Theme 4.7):
 * `Signal` — `ipcInvariant`, `schedulerInvariantBundle`,
   `ipcSchedulerContractPredicates` preservation for
   `notificationSignal`/`notificationWait`
-* `Wait` — `badgeWellFormed`, `notificationWaiterConsistent`,
+* `Wait` — `badgeWellFormed`, `waitRingsConsistent`,
   `blockedThreadsPendingMessageConsistent` preservation + frame lemmas
 
 All theorems preserved unchanged; no renames, no reorderings.

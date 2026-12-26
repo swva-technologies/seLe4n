@@ -74,34 +74,27 @@ private theorem storeObject_tcb_placement_frame {st st' : SystemState} {k : SeLe
   · unfold SystemState.getTcb?
     rw [storeObject_objects_ne st st' k x.toObjId (.tcb t') hk hInv hStore]
 
-/-- WS-RR RR8.11: the guarded endpoint-queue removal patches queue links only, in
-**both** directions — the `FieldRefines` pair WS-OD OD1.4 built, whose backward half
-is what says the removal materialises no thread. -/
+/-- WS-RR RR8.11, WS-WQ: the guarded endpoint-queue removal rewrites ring links
+only, in **both** directions (`EndpointRingWrite.getTcb_map`): it materialises
+no thread and drops none. -/
 theorem endpointQueueRemove_map_frame {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn : UInt64),
-      f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
+    (hLinkFree : ∀ (t : TCB) np nn lp ln,
+      f { t with
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
     {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
     (hInv : st.objects.invExt)
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') (x : SeLe4n.ThreadId) :
-    (st'.getTcb? x).map f = (st.getTcb? x).map f := by
-  refine SystemState.map_tcbField_eq_of_refines f (fun t0 hT0 => ?_) (fun t' hT' => ?_)
-  · obtain ⟨ot', hL', hAff'⟩ := endpointQueueRemove_getTcb_upToField f hLinkFree endpointId
-      isReceiveQ tid st st' hInv h x.toObjId t0
-      (by exact (SystemState.getTcb?_eq_some_iff st x t0).mp hT0)
-    exact ⟨ot', (SystemState.getTcb?_eq_some_iff _ x ot').mpr
-      hL', hAff'.symm⟩
-  · obtain ⟨ot, hL, _⟩ := endpointQueueRemove_getTcb_backward_upToField f hLinkFree
-      endpointId isReceiveQ tid st st' hInv h x.toObjId t'
-      ((SystemState.getTcb?_eq_some_iff _ x t').mp hT')
-    exact ⟨ot, (SystemState.getTcb?_eq_some_iff st x ot).mpr hL⟩
+    (st'.getTcb? x).map f = (st.getTcb? x).map f :=
+  (endpointQueueRemove_ringWrite h).getTcb_map hInv f
+    (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; exact (hLinkFree _ _ _ _ _).symm) x
 
 private theorem endpointQueueRemove_placement_frame {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
     (hInv : st.objects.invExt)
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') (x : SeLe4n.ThreadId) :
     (st'.getTcb? x).map TCB.placement = (st.getTcb? x).map TCB.placement :=
-  endpointQueueRemove_map_frame TCB.placement (fun _ _ _ _ => rfl) hInv h x
+  endpointQueueRemove_map_frame TCB.placement (fun _ _ _ _ _ => rfl) hInv h x
 
 /-- The queue removal writes queue links alone: every thread's state fields
 stay. -/
@@ -111,7 +104,7 @@ theorem endpointQueueRemove_stateMono {endpointId : SeLe4n.ObjId}
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
     SystemState.StateMono st st' :=
   SystemState.StateMono.of_stateFields
-    (endpointQueueRemove_map_frame (fun x => (x.ipcState, x.threadState, x.cpuAffinity)) (fun _ _ _ _ => rfl)
+    (endpointQueueRemove_map_frame (fun x => (x.ipcState, x.threadState, x.cpuAffinity)) (fun _ _ _ _ _ => rfl)
       hInv h)
 
 /-- The IPC abort a timeout or a reclaim runs: the queue removal patches queue
@@ -177,7 +170,7 @@ theorem abortPendingIpcOnEndpoint_refillViewsKept {epId : SeLe4n.ObjId} {isRecei
     (.of_schedContexts_backward (endpointQueueRemove_schedContext_backward _ _ _ _ _ hInv hRem)
       fun a t ha hA => by
         obtain ⟨t0, h0, e⟩ := endpointQueueRemove_getTcb_backward_upToField TCB.threadState
-          (fun _ _ _ _ => rfl) _ _ _ _ _ hInv hRem a t ha
+          (fun _ _ _ _ _ => rfl) _ _ _ _ _ hInv hRem a t ha
         exact ⟨t0, h0, e ▸ hA⟩)
 
 /-- WS-ZA ZA6.6: the queue splice keeps every slot's yield codes: it writes
@@ -188,10 +181,10 @@ theorem endpointQueueRemove_yieldLinksKept (endpointId : SeLe4n.ObjId) (isReceiv
   .of_frames
     (fun a t ha => by
       obtain ⟨t', h', e⟩ := endpointQueueRemove_getTcb_upToField TCB.yieldToCode
-        (fun _ _ _ _ => rfl) endpointId isReceiveQ tid st st' hInv h a t ha
+        (fun _ _ _ _ _ => rfl) endpointId isReceiveQ tid st st' hInv h a t ha
       exact ⟨t', by exact h', e⟩)
     (fun a t' ha => endpointQueueRemove_getTcb_backward_upToField TCB.yieldToCode
-      (fun _ _ _ _ => rfl) endpointId isReceiveQ tid st st' hInv h a t' ha)
+      (fun _ _ _ _ _ => rfl) endpointId isReceiveQ tid st st' hInv h a t' ha)
     (fun a sc ha => endpointQueueRemove_schedContext_forward endpointId isReceiveQ tid st st'
       hInv h a sc ha)
     (fun a sc ha => endpointQueueRemove_schedContext_backward endpointId isReceiveQ tid st st'
@@ -446,10 +439,9 @@ theorem cancelIpcBlocking_stateMono (st : SystemState) (v : SeLe4n.ThreadId)
     (tcbV : TCB) (hInv : st.objects.invExt) :
     SystemState.StateMono st (Lifecycle.Suspend.cancelIpcBlocking st v tcbV) := by
   have hQ : ∀ e, SystemState.StateMono st (removeFromBlockingEndpoint st v e) := fun e =>
-    SystemState.StateMono.of_stateFields fun t => by
-      rw [removeFromBlockingEndpoint_getTcb?_eq_splice st v e hInv t]
-      exact spliceOutMidQueueNode_tcbField_frame (fun x => (x.ipcState, x.threadState, x.cpuAffinity))
-        (fun _ _ _ _ _ _ _ => rfl) st v hInv t
+    SystemState.StateMono.of_stateFields fun t =>
+      (removeFromBlockingEndpoint_reach st v e hInv).tcbField_frame
+        (fun x => (x.ipcState, x.threadState, x.cpuAffinity)) (fun _ _ _ _ _ => rfl) t
   unfold Lifecycle.Suspend.cancelIpcBlocking Lifecycle.Suspend.restoreToReadyCancelled
   cases hIp : tcbV.ipcState with
   | ready => exact SystemState.StateMono.refl _
@@ -459,7 +451,7 @@ theorem cancelIpcBlocking_stateMono (st : SystemState) (v : SeLe4n.ThreadId)
   | blockedOnNotification _ =>
     exact (SystemState.StateMono.of_stateFields fun t =>
       removeFromNotificationWaitQueue_tcbField_frame (fun x => (x.ipcState, x.threadState, x.cpuAffinity))
-        (fun _ _ _ _ _ _ _ => rfl) st v hInv t).trans
+        (fun _ _ _ _ _ => rfl) st v hInv t).trans
       (restoreToReadyStaging_stateMono _ v _
         (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv))
   | blockedOnReply ep =>

@@ -136,7 +136,6 @@ theorem cspaceMove_savedRegsKept {st st' : SystemState} {src dst : CSpaceAddr}
               (savedRegsKept.of_withCdt_linkReach (SystemState.cdtMove_reach st3 src dst)
                 (cspaceDeleteSlotCore_invExt st2 st3 src i2 hDel))
 
-
 /-- **A reply holder's cancel writes only the holder's saved registers**
 (WS-SX SX4), and the holder was blocked, so no other core held it. -/
 theorem cancelReplyHolder_savedRegsWrittenFree {e : CoreId} {st : SystemState}
@@ -158,10 +157,9 @@ theorem cancelReplyHolder_savedRegsWrittenFree {e : CoreId} {st : SystemState}
 cancel's start: it is blocked after the cancel, so it was before. -/
 theorem offCoreFree_of_waitHead_cancelReplyHolder {e : CoreId} {st : SystemState}
     {holder : SeLe4n.ThreadId} {epId : SeLe4n.ObjId} {w : SeLe4n.ThreadId}
-    (q : Bool) (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique)
+    (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique)
     (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident) (F : QueueHeadCancelFacts st)
-    (h : ((cancelReplyHolder st holder).getEndpoint? epId).bind
-      (fun ep => (endpointWaitQueue ep q).head) = some w) :
+    (h : ((cancelReplyHolder st holder).getEndpoint? epId).bind (·.waitHead) = some w) :
     offCoreFree e st w := by
   have hQ := cancelReplyHolder_queueHeadBlockedConsistent st holder hInv F
   refine offCoreFree_of_notReady hD hRT hBNR
@@ -170,27 +168,39 @@ theorem offCoreFree_of_waitHead_cancelReplyHolder {e : CoreId} {st : SystemState
   | none => rw [hE] at h; cases h
   | some ep =>
     rw [hE] at h
-    exact fun x hx => endpointWaiter_notReady (q := q) hQ hE h hx
+    exact fun x hx => endpointWaiter_notReady hQ hE h hx
 
 /-- A woken send head after a reply holder's cancel. -/
 theorem offCoreFree_of_sendHead_cancelReplyHolder {e : CoreId} {st : SystemState}
     {holder : SeLe4n.ThreadId} {epId : SeLe4n.ObjId} {w : SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique) (hRT : st.residentsHaveTcbs)
     (hBNR : st.blockedNotResident) (F : QueueHeadCancelFacts st)
-    (h : ((cancelReplyHolder st holder).getEndpoint? epId).bind (·.sendQ.head) = some w) :
+    (h : ((cancelReplyHolder st holder).getEndpoint? epId).bind (·.sendHead) = some w) :
     offCoreFree e st w :=
-  offCoreFree_of_waitHead_cancelReplyHolder false hInv hD hRT hBNR F
-    (by simpa [endpointWaitQueue] using h)
+  offCoreFree_of_waitHead_cancelReplyHolder (holder := holder) (epId := epId) hInv hD hRT hBNR F
+    (by
+      cases hE : (cancelReplyHolder st holder).getEndpoint? epId with
+      | none => rw [hE] at h; cases h
+      | some ep =>
+        rw [hE] at h
+        simp only [Option.bind_some, Endpoint.sendHead] at h ⊢
+        split at h <;> first | exact h | cases h)
 
 /-- A woken receive head after a reply holder's cancel. -/
 theorem offCoreFree_of_receiveHead_cancelReplyHolder {e : CoreId} {st : SystemState}
     {holder : SeLe4n.ThreadId} {epId : SeLe4n.ObjId} {w : SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique) (hRT : st.residentsHaveTcbs)
     (hBNR : st.blockedNotResident) (F : QueueHeadCancelFacts st)
-    (h : ((cancelReplyHolder st holder).getEndpoint? epId).bind (·.receiveQ.head) = some w) :
+    (h : ((cancelReplyHolder st holder).getEndpoint? epId).bind (·.recvHead) = some w) :
     offCoreFree e st w :=
-  offCoreFree_of_waitHead_cancelReplyHolder true hInv hD hRT hBNR F
-    (by simpa [endpointWaitQueue] using h)
+  offCoreFree_of_waitHead_cancelReplyHolder (holder := holder) (epId := epId) hInv hD hRT hBNR F
+    (by
+      cases hE : (cancelReplyHolder st holder).getEndpoint? epId with
+      | none => rw [hE] at h; cases h
+      | some ep =>
+        rw [hE] at h
+        simp only [Option.bind_some, Endpoint.recvHead] at h ⊢
+        split at h <;> first | exact h | cases h)
 
 /-- Freeness from other cores reads only the current threads and the residents. -/
 theorem offCoreFree_of_frame {e : CoreId} {a b : SystemState} {t : SeLe4n.ThreadId}
@@ -249,7 +259,7 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
           (cancelRecvBusyReply ctx tid gate decoded st) ∧
         (cancelRecvBusyReply ctx tid gate decoded st).objects.invExt ∧
         ∀ w, ((cancelRecvBusyReply ctx tid gate decoded st).getEndpoint? epId).bind
-          (·.sendQ.head) = some w → offCoreFree ec st w := by
+          (·.sendHead) = some w → offCoreFree ec st w := by
       rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, -, e⟩ <;> rw [e]
       · exact ⟨.refl _, hInv, fun _ h => offCoreFree_of_sendHead P.dequeued P.queueHeads hRT hBNR h⟩
       · exact ⟨cancelReplyHolder_savedRegsWrittenFree hInv P.blocked hBNR,
@@ -305,7 +315,7 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
       have hIR := receiveReturnSchedContext_objects_invExt
         (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC
       have hHR : ∀ w, ((receiveReturnSchedContext (Syscall.wordReceiveBlocks
-          (callerSyscallWord stC tid)) stC tid).getEndpoint? epId).bind (·.sendQ.head) = some w →
+          (callerSyscallWord stC tid)) stC tid).getEndpoint? epId).bind (·.sendHead) = some w →
           offCoreFree ec st w := by
         intro w hw
         rw [receiveReturnSchedContext_getEndpoint? _ stC tid hIC] at hw
@@ -474,7 +484,6 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
       exact hW (declassifySignalArm_savedRegsWrittenFree P hRT hBNR hSig)
     · cases h
 
-
 /-! ### The yield -/
 
 /-- **The yield's charge moves no core's current thread**: the slice reset and
@@ -582,7 +591,6 @@ theorem yieldOnCore_savedRegsWrittenFree {st st' : SystemState} {e : CoreId}
   cases ht
   exact offCoreFree_of_current hCur hU hN
 
-
 /-! ### The taint pass and the checked dispatch -/
 
 /-- **A write of taint words alone keeps every saved context**: a thread's TCB
@@ -643,7 +651,6 @@ theorem dispatchSyscallChecked_savedRegsKeptOffCore {ctx : LabelingContext}
   exact dispatchWithCapChecked_savedRegsKeptOffCore P hRT hN hB hBNR hYA hYN hD
     hC.currentKept hC.residentKept
 
-
 /-! ### The entry -/
 
 /-- WS-ZA ZA6.26: **the checked syscall entry writes the saved registers of no
@@ -679,7 +686,6 @@ theorem syscallEntryChecked_savedRegsKeptOffCore {ctx : LabelingContext}
     hRT (CurrentNotResidentElsewhere.of_frame hN rfl rfl)
     (finalisingDeleteBundle.of_objects_scheduler_eq (s := st) rfl rfl hB) hBNR hYA hYN
     hPlaced (fun t ht c => hAwayCur t ht c) h
-
 
 /-! ### What a register-only write keeps -/
 
@@ -749,7 +755,6 @@ theorem currentNotResidentElsewhere_updateTcb (h : st.currentNotResidentElsewher
 
 end registerWrite
 
-
 /-! ### The capability-fault delivery and the ABI dispatch -/
 
 /-- The fault record writes a thread's pending fault and its fault-send bit. -/
@@ -768,7 +773,7 @@ handler endpoint's receive head, which `hHead` gives free at `base`. -/
 theorem faultDeliverOnCoreChecked_savedRegsWrittenFree {ctx : LabelingContext}
     {e c : CoreId} {base s : SystemState} {tid : SeLe4n.ThreadId} {f : Fault}
     {fctx : FaultContext} (hInv : s.objects.invExt)
-    (hHead : ∀ ep t, (s.getEndpoint? ep).bind (·.receiveQ.head) = some t → offCoreFree e base t) :
+    (hHead : ∀ ep t, (s.getEndpoint? ep).bind (·.recvHead) = some t → offCoreFree e base t) :
     savedRegsWrittenFree e base s (faultDeliverOnCoreChecked ctx s tid f fctx c).1 := by
   have hSusp : savedRegsWrittenFree e base s
       (recordPendingFault (faultSuspendOnCore s tid c) tid { fault := f, context := fctx }) := by
@@ -803,7 +808,6 @@ theorem faultDeliverOnCoreChecked_savedRegsWrittenFree {ctx : LabelingContext}
       exact (h1.writtenFree.trans w).trans (.of_kept
         (recordPendingFault_savedRegsKeptExcept _ tid _ i) fun _ h => h.elim)
   · exact hSusp
-
 
 /-- WS-ZA ZA6.26: **the ABI syscall dispatch writes the saved registers of no
 thread another core holds.**  The argument spill writes the caller, the
@@ -933,7 +937,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
           some f →
         ∀ ep t, ((cancelReceiveBusyReply ctx e
             (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
-          ).getEndpoint? ep).bind (·.receiveQ.head) = some t → offCoreFree e st t := by
+          ).getEndpoint? ep).bind (·.recvHead) = some t → offCoreFree e st t := by
       intro f hF
       rcases cancelReceiveBusyReply_cases_of_fault iW hCur1 hE hF with
         hX | ⟨_, hd, -, -, hX⟩ | hB
@@ -950,7 +954,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
       have hBack : ∀ s : SystemState, (∀ (x : SeLe4n.ObjId) (ep : Endpoint), s.objects[x]? = some (.endpoint ep) →
             (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects[x]? =
               some (.endpoint ep)) →
-          ∀ ep t, (s.getEndpoint? ep).bind (·.receiveQ.head) = some t → offCoreFree e st t := by
+          ∀ ep t, (s.getEndpoint? ep).bind (·.recvHead) = some t → offCoreFree e st t := by
         intro s hEB ep t ht
         refine hBase _ (offCoreFree_of_receiveHead (epId := ep) E1.dequeued E1.queueHeads hRT1 hBNR1 ?_)
         unfold SystemState.getEndpoint? at ht ⊢
@@ -961,7 +965,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
           rw [hEB _ _ hO]; exact ht
       rcases hB.fault_stop iW hCur1 hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant, st1, hR,
           hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop, hX, hS⟩⟩ <;>
-        refine hTS (fun x => ∀ ep t, (x.getEndpoint? ep).bind (·.receiveQ.head) = some t →
+        refine hTS (fun x => ∀ ep t, (x.getEndpoint? ep).bind (·.recvHead) = some t →
             offCoreFree e st t)
           (fun _ _ x hx ep t ht => hx ep t (by
             rwa [SystemState.objectsAgreeOffTaint.getEndpoint?_eq

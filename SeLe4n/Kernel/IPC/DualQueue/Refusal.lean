@@ -8,7 +8,7 @@ import SeLe4n.Model.StoredState
 /-!
 # An endpoint queue operation's refusal, read before it writes
 
-WS-SX SX53.3 (checks-first): the refusal each dual-queue primitive answers,
+WS-SX SX53.3 (checks-first): the refusal each wait-ring primitive answers,
 read off the state it is handed, before any write.  A transition built from
 these steps decides whether it refuses before its first write, and the write
 that follows cannot fail, so no entry state is kept alive across it and no
@@ -20,21 +20,18 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- **The refusal `endpointQueuePopHead` answers**, read off the state it is
-handed: no endpoint, an empty queue, a head that is no thread, or a successor
-that is no thread; `none` when the pop succeeds. -/
+handed: no endpoint, no waiter on the side named, or a first waiter that is no
+thread; `none` when the pop succeeds. -/
 def popHeadRefusal? (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (st : SystemState) :
     Option KernelError :=
   match st.getObject? endpointId with
   | some (.endpoint ep) =>
-      match (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
+      match ep.headOf isReceiveQ with
       | none => some .endpointQueueEmpty
       | some tid =>
           match lookupTcb st tid with
           | none => some .objectNotFound
-          | some headTcb =>
-              match headTcb.queueNext with
-              | none => none
-              | some n => if (lookupTcb st n).isSome then none else some .objectNotFound
+          | some _ => none
   | some _ => some (.invalidCapability 0)
   | none => some .objectNotFound
 
@@ -53,12 +50,6 @@ theorem lookupTcb_storeObject_nonTcb {st st' : SystemState} {id : SeLe4n.ObjId}
     simp only [beq_self_eq_true, ↓reduceIte, h0]
     cases o <;> cases o0 <;> first | rfl | exact absurd rfl (hO _) | exact absurd rfl (hO0 _)
   · simp only [beq_iff_eq, hE, ↓reduceIte]
-
-/-- A thread lookup after storing an endpoint over an endpoint is the lookup before. -/
-theorem lookupTcb_storedState_endpoint {st : SystemState} {id : SeLe4n.ObjId} {e0 : Endpoint}
-    (h0 : st.objects[id]? = some (.endpoint e0)) (e : Endpoint) (n : SeLe4n.ThreadId) :
-    lookupTcb (storedState id (.endpoint e) st) n = lookupTcb st n :=
-  lookupTcb_storeObject_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) h0 (storeObject_eq_storedState _ _ _) n
 
 /-- A TCB write on a thread is the store of the written TCB. -/
 theorem modifyTcb_eq_stored {s : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
@@ -86,56 +77,25 @@ theorem endpointQueuePopHead_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
      | .error e => some e
      | .ok _ => none) = popHeadRefusal? endpointId isReceiveQ st := by
   unfold endpointQueuePopHead popHeadRefusal?
-  cases hO : st.getObject? endpointId with
+  cases st.getObject? endpointId with
   | none => rfl
   | some o =>
     cases o with
     | endpoint ep =>
       dsimp only
-      cases (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
+      cases ep.headOf isReceiveQ with
       | none => rfl
       | some tid =>
         dsimp only
-        cases hT : lookupTcb st tid with
+        cases lookupTcb st tid with
         | none => rfl
-        | some headTcb =>
-          dsimp only
-          have hEp : st.objects[endpointId]? = some (.endpoint ep) := by
-            unfold SystemState.getObject? at hO; exact hO
-          rw [(storeObject_eq_storedState _ _ _)]
-          dsimp only
-          cases hN : headTcb.queueNext with
-          | none =>
-            dsimp only
-            unfold storeTcbQueueLinks
-            rw [modifyTcb_eq_stored _ (by rw [lookupTcb_storedState_endpoint hEp]; exact hT)]
-          | some n =>
-            dsimp only
-            rw [lookupTcb_storedState_endpoint hEp]
-            cases hNT : lookupTcb st n with
-            | none => rfl
-            | some nTcb =>
-              dsimp only
-              unfold storeTcbQueueLinks
-              rw [modifyTcb_eq_stored _ (by rw [lookupTcb_storedState_endpoint hEp]; exact hNT)]
-              dsimp only
-              rw [modifyTcb_eq_stored (t := if n.toObjId = tid.toObjId then
-                  tcbWithQueueLinks nTcb none (some .endpointHead) nTcb.queueNext else headTcb) _
-                (by
-                  rw [lookupTcb_storedState_tcb, lookupTcb_storedState_endpoint hEp]
-                  have hR : tid.isReserved = false := by
-                    unfold lookupTcb at hT; split at hT
-                    · cases hT
-                    · next hR => simpa using hR
-                  simp only [hR, Bool.false_eq_true, ↓reduceIte]
-                  split <;> simp_all)]
-              rfl
+        | some headTcb => rw [storeObject_eq_storedState]
     | _ => rfl
 
 /-- **The refusal `endpointQueueEnqueue` answers**, read off the state it is
 handed: no endpoint, an enqueued thread that is no thread, is not ready or
-still carries queue links, or a queue tail that is no thread; `none` when the
-enqueue succeeds. -/
+still holds a ring link, or an endpoint the other side waits on; `none` when
+the enqueue succeeds. -/
 def enqueueRefusal? (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st : SystemState) : Option KernelError :=
   match st.getObject? endpointId with
@@ -144,12 +104,9 @@ def enqueueRefusal? (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4
       | none => some .objectNotFound
       | some tcb =>
           if tcb.ipcState ≠ .ready then some .alreadyWaiting
-          else if tcb.queuePPrev.isSome || tcb.queuePrev.isSome || tcb.queueNext.isSome then
-            some .illegalState
-          else
-            match (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none => none
-            | some tailTid => if (lookupTcb st tailTid).isSome then none else some .objectNotFound
+          else if tcb.waitNextCode ≠ 0 then some .illegalState
+          else if ep.waitHeadCode ≠ 0 ∧ ep.receiversWait ≠ isReceiveQ then some .illegalState
+          else none
   | some _ => some (.invalidCapability 0)
   | none => some .objectNotFound
 
@@ -160,53 +117,25 @@ theorem endpointQueueEnqueue_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
      | .error e => some e
      | .ok _ => none) = enqueueRefusal? endpointId isReceiveQ tid st := by
   unfold endpointQueueEnqueue enqueueRefusal?
-  cases hO : st.getObject? endpointId with
+  cases st.getObject? endpointId with
   | none => rfl
   | some o =>
     cases o with
     | endpoint ep =>
-      have hEp : st.objects[endpointId]? = some (.endpoint ep) := by
-        unfold SystemState.getObject? at hO; exact hO
       dsimp only
-      cases hT : lookupTcb st tid with
+      cases lookupTcb st tid with
       | none => rfl
       | some tcb =>
         dsimp only
-        have hR : tid.isReserved = false := by
-          unfold lookupTcb at hT; split at hT
-          · cases hT
-          · next hR => simpa using hR
         by_cases hS : tcb.ipcState ≠ .ready
         · rw [ite_eq_left hS, ite_eq_left hS]
         rw [ite_eq_right hS, ite_eq_right hS]
-        by_cases hL : (tcb.queuePPrev.isSome || tcb.queuePrev.isSome || tcb.queueNext.isSome) = true
+        by_cases hL : tcb.waitNextCode ≠ 0
         · rw [ite_eq_left hL, ite_eq_left hL]
         rw [ite_eq_right hL, ite_eq_right hL]
-        cases (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-        | none =>
-          dsimp only
-          rw [(storeObject_eq_storedState _ _ _)]
-          dsimp only
-          unfold storeTcbQueueLinks
-          rw [modifyTcb_eq_stored _ (by rw [lookupTcb_storedState_endpoint hEp]; exact hT)]
-        | some tailTid =>
-          dsimp only
-          cases hTT : lookupTcb st tailTid with
-          | none => rfl
-          | some tailTcb =>
-            dsimp only
-            rw [(storeObject_eq_storedState _ _ _)]
-            dsimp only
-            unfold storeTcbQueueLinks
-            rw [modifyTcb_eq_stored _ (by rw [lookupTcb_storedState_endpoint hEp]; exact hTT)]
-            dsimp only
-            rw [modifyTcb_eq_stored (t := if tailTid.toObjId = tid.toObjId then
-                tcbWithQueueLinks tailTcb tailTcb.queuePrev tailTcb.queuePPrev (some tid) else tcb) _
-              (by
-                rw [lookupTcb_storedState_tcb, lookupTcb_storedState_endpoint hEp]
-                simp only [hR, Bool.false_eq_true, ↓reduceIte]
-                split <;> simp_all)]
-            rfl
+        by_cases hW : ep.waitHeadCode ≠ 0 ∧ ep.receiversWait ≠ isReceiveQ
+        · rw [ite_eq_left hW, ite_eq_left hW]
+        rw [ite_eq_right hW, ite_eq_right hW, storeObject_eq_storedState]
     | _ => rfl
 
 /-- A TCB read after storing a non-thread object over a non-thread object is

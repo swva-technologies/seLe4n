@@ -266,7 +266,7 @@ def applyReplyDonation (st : SystemState) (rid : SeLe4n.ReplyId)
 --
 -- The core IPC functions (endpointCall, endpointReply, endpointReplyRecv)
 -- do NOT modify TCB.schedContextBinding fields. They only modify:
--- - ipcState, pendingMessage, queuePrev/Next/PPrev (IPC state)
+-- - ipcState, pendingMessage, wait-ring links (IPC state)
 -- - scheduler.runQueue, scheduler.current (scheduler state)
 -- - objects (endpoint queue metadata)
 --
@@ -315,7 +315,7 @@ theorem returnDonatedSchedContext_server_unbound
 --
 -- The core IPC functions (endpointCall, endpointReply, endpointReplyRecv)
 -- do NOT modify TCB.schedContextBinding fields. They only modify:
--- - ipcState, pendingMessage, queuePrev/Next/PPrev (IPC state)
+-- - ipcState, pendingMessage, wait-ring links (IPC state)
 -- - scheduler.runQueue, scheduler.current (scheduler state)
 -- - objects (endpoint queue metadata)
 --

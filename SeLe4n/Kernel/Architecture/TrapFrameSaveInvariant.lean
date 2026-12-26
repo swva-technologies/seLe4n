@@ -55,7 +55,7 @@ theorem saveTrapFrameOnCore_preserves_ipcInvariantFull (st : SystemState) (c : C
     have hSched := SystemState.updateTcb_scheduler st tid fun t => { t with registerContext := rf }
     have h1 : ipcInvariantFull (st.updateTcb tid fun t => { t with registerContext := rf }) :=
       ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb { tcb with registerContext := rf }
-        hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl
     exact ipcInvariantFull_of_objects_eq
       (st := st.updateTcb tid fun t => { t with registerContext := rf }) rfl h1
 
@@ -127,7 +127,7 @@ theorem updateTcbContext_preserves_ipcInvariantFull (st : SystemState) (tid : Se
         fun oid hNe => SystemState.updateTcb_objects_ne st tid _ oid (fun h => hNe h.symm) hObjInv
       exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb
         { tcb with registerContext := g tcb.registerContext }
-        hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl
 
 /-- **WS-BP BP7.4: staging the caller's result preserves the IPC bundle** — it
 is `writeReturnFrameToTcb`, followed by a bank write while the caller is

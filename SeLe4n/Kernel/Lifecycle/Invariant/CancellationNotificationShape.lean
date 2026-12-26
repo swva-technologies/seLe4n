@@ -10,41 +10,17 @@
 import SeLe4n.Kernel.Lifecycle.Invariant.CancellationQueueShape
 
 /-!
-# WS-RR RR7.22 (residual) — the cancellation purge's notification shape
+# WS-RR RR7.22 (residual) — the cancellation's notification arm
 
 `cancelIpcBlocking`'s blocked-on-notification arm is
-`restoreToReadyCancelled (removeFromNotificationWaitQueue st v) v`.  It is the
-second of the operation's three sweeping arms, and it needs its own engine for
-the same reason the endpoint arm did: the purge is a fold over the whole object
-store, not a splice, so no result about either of the other arms applies to it.
-
-## What is easier here, and what is harder
-
-**Easier**: the purge writes *only notifications*.  Away from the swept thread
-every TCB survives verbatim — there is no splice, so no neighbour is relinked —
-which is why this module's pullback is an equality where the endpoint arm's is a
-record rewrite, and why acyclicity transports path-for-path rather than by an
-argument about what the operation added.  `ipcInvariant` itself was already
-proved of the purge (`removeFromNotificationWaitQueue_preserves_ipcInvariant`);
-what is new is carrying it through the restore, and the other nineteen conjuncts.
-
-**Harder**: there is no splice to repair the swept thread's *neighbours*.  The
-restore clears its `queuePrev` / `queueNext`, and a thread linked into an
-endpoint chain while blocked on a notification would leave a dangling link
-behind.  `ipcInvariantFull` does not forbid that — `ipcStateQueueMembershipConsistent`'s
-`.blockedOnNotification` arm is `True`, `queueNextBlockingMatch`'s catch-all
-admits a notification-blocked source, and `queueNextTargetBlocked` constrains a
-successor only when the *source* is endpoint-blocked.  So the fact is **stated**,
-as `sweptThreadOffQueueChains`, in exactly the way this arm's sibling states its
-three (see `CancellationQueueShape`'s header): a caller discharges it from the
-notification wait list it is cancelling out of.
-
-What is *not* a hypothesis here is that the swept thread bounds no endpoint
-queue: the two boundary conjuncts demand a blocking state a notification-blocked
-thread does not have, so
-`purgedAndRestored_victim_off_endpoint_boundaries` derives it.  Nor is "holds no
-Reply object" — `replyObject_none_of_not_blockedOnReply` derives that from the
-bundle's own reciprocity.
+`restoreToReadyCancelled (removeFromNotificationWaitQueue st v) v`: the
+constant-time ring unlink (WS-WQ), then the restore.  The unlink rewrites ring
+links and the notification's head word, so away from the swept thread every
+TCB is the pre-state's up to its ring links (`tcbNtfnLinkRewrite`), and the
+composite's readings below follow from that pullback.  The swept thread bounds
+nothing once it is off the ring, so the arm needs no hypothesis beyond the
+bundle; "holds no Reply object" is derived from the bundle's own reciprocity
+(`replyObject_none_of_not_blockedOnReply`).
 -/
 
 namespace SeLe4n.Kernel
@@ -81,7 +57,7 @@ theorem removeFromNotificationWaitQueue_placement_frame (st : SystemState)
     ((removeFromNotificationWaitQueue st tid).getTcb? x).map TCB.placement
       = (st.getTcb? x).map TCB.placement :=
   removeFromNotificationWaitQueue_tcbField_frame TCB.placement
-    (fun _ _ _ _ _ _ _ => rfl) st tid hInv x
+    (fun _ _ _ _ _ => rfl) st tid hInv x
 
 /-- A notification reading after the unlink came from one at the same key, with
 its `pendingBadge` untouched — the unlink rewrites only the queue ends and the
@@ -186,20 +162,8 @@ theorem purgedAndRestored_scheduler_eq (st : SystemState) (v : SeLe4n.ThreadId)
     removeFromNotificationWaitQueue_scheduler_eq]
 
 -- ============================================================================
--- §3  The coherence hypothesis, and the TCB pullback it licenses
+-- §3  The TCB pullback
 -- ============================================================================
-
-/-- **WS-RR RR7.22 (residual)**: the swept thread is off every `queueNext` chain.
-
-The notification arm has no splice: the restore clears the swept thread's links
-and nothing repairs its neighbours, so a thread linked into an endpoint chain
-while blocked on a *notification* would leave a dangling `queueNext` behind.
-`ipcInvariantFull` does not forbid that — `ipcStateQueueMembershipConsistent`'s
-`.blockedOnNotification` arm is `True`, and `queueNextBlockingMatch`'s catch-all
-admits a `.ready` or notification-blocked source — so the fact is stated, as the
-three queue-coherence clauses of the endpoint arm are. -/
-def sweptThreadOffQueueChains (st : SystemState) (tid : SeLe4n.ThreadId) : Prop :=
-  ∀ tcb, lookupTcb st tid = some tcb → tcb.queuePrev = none ∧ tcb.queueNext = none
 
 /-- The composite's TCB pullback: away from the swept thread the pre-state's TCB
 up to its notification-queue links, at the swept thread the restored one. -/
@@ -230,69 +194,6 @@ theorem purgedAndRestored_tcb_forward (st : SystemState) (v : SeLe4n.ThreadId)
   rw [restoreToReadyStaging_objects_ne _ v restart k hExt hkv]
   exact removeFromNotificationWaitQueue_tcb_forward st v k t0 hInv h
 
-/-- **The composite writes no queue link.**  Away from the swept thread the TCB
-is the pre-state's; at the swept thread the restore writes `none` over fields the
-hypothesis already says are `none`. -/
-theorem purgedAndRestored_tcb_links (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    (k : SeLe4n.ObjId) (tA : TCB)
-    (h : (purgedAndRestored st v restart).objects[k]? = some (.tcb tA)) :
-    ∃ t0, st.objects[k]? = some (.tcb t0) ∧
-      tA.queuePrev = t0.queuePrev ∧ tA.queueNext = t0.queueNext := by
-  rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup k tA h with
-    ⟨_, t0, h0, np, nn, lp, ln, rfl⟩ | ⟨hk, t1, ⟨np, nn, lp, ln, rfl⟩, rfl⟩
-  · exact ⟨t0, h0, rfl, rfl⟩
-  · obtain ⟨hp, hn⟩ := hOff tcbV hLookup
-    exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
-      by rw [restoredTcb_queuePrev, hp], by rw [restoredTcb_queueNext, hn]⟩
-
-/-- ...and the reading is an equivalence, so a pre-state link reappears
-unchanged. -/
-theorem purgedAndRestored_tcb_links_forward (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    (k : SeLe4n.ObjId) (t0 : TCB)
-    (h : st.objects[k]? = some (.tcb t0)) :
-    ∃ tA, (purgedAndRestored st v restart).objects[k]? = some (.tcb tA) ∧
-      tA.queuePrev = t0.queuePrev ∧ tA.queueNext = t0.queueNext := by
-  by_cases hk : k = v.toObjId
-  · subst hk
-    have hx : t0 = tcbV := by
-      rw [lookupTcb_some_objects st v tcbV hLookup] at h
-      exact (KernelObject.tcb.inj (Option.some.inj h)).symm
-    obtain ⟨hp, hn⟩ := hOff tcbV hLookup
-    obtain ⟨t1, ⟨np, nn, lp, ln, rfl⟩, hV⟩ := purgedAndRestored_victim_tcb st v restart tcbV hInv hLookup
-    exact ⟨_, hV, by rw [restoredTcb_queuePrev, hx, hp],
-      by rw [restoredTcb_queueNext, hx, hn]⟩
-  · obtain ⟨tA, hA, np, nn, lp, ln, rfl⟩ := purgedAndRestored_tcb_forward st v restart hInv k t0 hk h
-    exact ⟨_, hA, rfl, rfl⟩
-
--- ============================================================================
--- §4  The dual-queue system invariant
--- ============================================================================
-
-/-- **WS-RR RR7.22 (residual)**: reachability in the composite is reachability in
-the pre-state — indeed the *same* path, since no `queueNext` field moves. -/
-theorem purgedAndRestored_path_transport
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    {x y : SeLe4n.ThreadId} (h : QueueNextPath (purgedAndRestored st v restart) x y) :
-    QueueNextPath st x y := by
-  induction h with
-  | single a b tcb hA hN =>
-    obtain ⟨t0, h0, _, hn⟩ :=
-      purgedAndRestored_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcb hA
-    exact .single a b t0 h0 (by rw [← hn]; exact hN)
-  | cons a b c tcb hA hN _ ih =>
-    obtain ⟨t0, h0, _, hn⟩ :=
-      purgedAndRestored_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcb hA
-    exact .cons a b c t0 h0 (by rw [← hn]; exact hN) ih
-
 /-- A notification-queue unlink keeps every slot's binding codes: it rewrites a
 notification's queue and a thread's notification links, never a binding. -/
 theorem ntfnUnlinkSlotRel_bindingCodes {o o' : Option KernelObject}
@@ -322,104 +223,6 @@ theorem purgedAndRestored_sameNotificationBindings
       exact restoreToReadyStaging_objects_ne _ v restart k hExt hkv
     rw [hNe]
     exact ntfnUnlinkSlotRel_bindingCodes ((removeFromNotificationWaitQueue_reach st v hInv).2 k)
-
-/-- **WS-RR RR7.22 (residual)**: the composite preserves the dual-queue system
-invariant.
-
-Every component reduces to the same two facts: endpoints are untouched (the purge
-writes notifications, the restore writes one TCB), and no `queueNext`/`queuePrev`
-field changes anywhere — away from the swept thread because the TCB is the
-pre-state's, and at the swept thread because the restore writes `none` over
-fields `sweptThreadOffQueueChains` already says are `none`.  Acyclicity therefore
-transports by a path-for-path correspondence rather than by an argument about
-what the operation added. -/
-theorem purgedAndRestored_dualQueueSystemInvariant
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    -- **PR #897 review (`v0.35.106`)**: the strengthened head boundary carries the
-    -- head's back-pointer, and the restore clears the swept thread's — so a queue
-    -- that still named it as head would be left with a head that has none.  The
-    -- swept thread is blocked on a *notification*, so it bounds no endpoint queue
-    -- (`purgedAndRestored_victim_off_endpoint_boundaries`), but that is
-    -- `queueHeadBlockedConsistent`'s fact rather than this bundle's, so it is stated
-    -- here and supplied by the composite.
-    (hOffEp : ∀ (k : SeLe4n.ObjId) (e : Endpoint), st.objects[k]? = some (.endpoint e) →
-      e.sendQ.head ≠ some v ∧ e.receiveQ.head ≠ some v)
-    (hDual : dualQueueSystemInvariant st) :
-    dualQueueSystemInvariant (purgedAndRestored st v restart) := by
-  obtain ⟨hEps, hLink, hAcyc, hPPair, hHD⟩ := hDual
-  have hEpIff : ∀ (k : SeLe4n.ObjId) (ep : Endpoint),
-      ((purgedAndRestored st v restart).objects[k]? = some (.endpoint ep)) ↔
-        (st.objects[k]? = some (.endpoint ep)) :=
-    fun k ep => purgedAndRestored_nonNotification st v restart tcbV hInv hLookup k (.endpoint ep)
-      (by simp) (by simp)
-  have hWF : ∀ (q : IntrusiveQueue), intrusiveQueueWellFormed q st → q.head ≠ some v →
-      intrusiveQueueWellFormed q (purgedAndRestored st v restart) := by
-    intro q hq hqHead
-    refine ⟨hq.1, ?_, ?_⟩
-    · intro hd hHd
-      obtain ⟨t0, h0, hp, hpp⟩ := hq.2.1 hd hHd
-      have hNeV : hd.toObjId ≠ v.toObjId := by
-        intro hEq
-        rw [(@ThreadId.toObjId_injective _ _) hEq] at hHd
-        exact absurd hHd hqHead
-      obtain ⟨tA, hA, hpA, _⟩ :=
-        purgedAndRestored_tcb_links_forward st v restart tcbV hInv hLookup hOff hd.toObjId t0 h0
-      -- Away from the swept thread the record is the pre-state's **verbatim**, so
-      -- the head's back-pointer carries with the rest of it.
-      rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup hd.toObjId tA hA with
-        ⟨-, t0', h0', np, nn, lp, ln, rfl⟩ | ⟨hv, -⟩
-      · rw [h0] at h0'
-        obtain rfl : t0' = t0 := (KernelObject.tcb.inj (Option.some.inj h0')).symm
-        exact ⟨_, hA, hp, hpp⟩
-      · exact absurd hv hNeV
-    · intro tl hTl
-      obtain ⟨t0, h0, hn⟩ := hq.2.2 tl hTl
-      obtain ⟨tA, hA, _, hnA⟩ :=
-        purgedAndRestored_tcb_links_forward st v restart tcbV hInv hLookup hOff tl.toObjId t0 h0
-      exact ⟨tA, hA, by rw [hnA]; exact hn⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro epId ep hEp
-    have hEp0 : st.objects[epId]? = some (.endpoint ep) := (hEpIff epId ep).mp hEp
-    have h0 := hEps epId ep hEp0
-    unfold dualQueueEndpointWellFormed at h0 ⊢
-    rw [hEp0] at h0
-    rw [hEp]
-    obtain ⟨hNeS, hNeR⟩ := hOffEp epId ep hEp0
-    exact ⟨hWF ep.sendQ h0.1 hNeS, hWF ep.receiveQ h0.2 hNeR⟩
-  · refine ⟨?_, ?_⟩
-    · intro a tcbA hA b hNext
-      obtain ⟨t0a, h0a, _, hnA⟩ :=
-        purgedAndRestored_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcbA hA
-      obtain ⟨t0b, h0b, hpB⟩ := hLink.1 a t0a h0a b (by rw [← hnA]; exact hNext)
-      obtain ⟨tB, hB, hpBA, _⟩ :=
-        purgedAndRestored_tcb_links_forward st v restart tcbV hInv hLookup hOff b.toObjId t0b h0b
-      exact ⟨tB, hB, by rw [hpBA]; exact hpB⟩
-    · intro b tcbB hB a hPrev
-      obtain ⟨t0b, h0b, hpB, _⟩ :=
-        purgedAndRestored_tcb_links st v restart tcbV hInv hLookup hOff b.toObjId tcbB hB
-      obtain ⟨t0a, h0a, hnA⟩ := hLink.2 b t0b h0b a (by rw [← hpB]; exact hPrev)
-      obtain ⟨tA, hA, _, hnAA⟩ :=
-        purgedAndRestored_tcb_links_forward st v restart tcbV hInv hLookup hOff a.toObjId t0a h0a
-      exact ⟨tA, hA, by rw [hnAA]; exact hnA⟩
-  · exact fun x hPath => hAcyc x
-      (purgedAndRestored_path_transport st v restart tcbV hInv hLookup hOff hPath)
-  · -- WS-RR RR8.3: the pairing.  The pullback is exact here -- away from the
-    -- swept thread the record is the pre-state's verbatim, and the swept thread
-    -- has BOTH back-pointers cleared by the restore (`v0.35.99`: the `none` arm
-    -- claims the thread is on no queue, so `queuePrev` is part of the claim).
-    intro tid tcb hTcb
-    rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb hTcb with
-      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, _, rfl⟩
-    · exact hPPair tid t0 h0
-    · exact TCB.queuePPrevAgreesWithPrev_of_pprev_none (restoredTcb_queuePPrev t1 restart)
-        (restoredTcb_queuePrev t1 restart)
-  · -- **PR #897 review**: the notification purge writes notifications and the
-    -- restore a TCB; neither writes an endpoint, so the fifth conjunct transports.
-    exact endpointQueueHeadDisjoint_of_endpointBackward
-      (fun epId ep hEp => (hEpIff epId ep).mp hEp) hHD
 
 -- ============================================================================
 -- §5  The reusable frames
@@ -670,274 +473,30 @@ theorem purgedAndRestored_replyCallerLinkage
     · rw [restoredTcb_ipcState] at hBlk
       cases hBlk
 
-/-- The swept thread bounds no endpoint queue: both boundary conjuncts demand a
-blocking state the notification-blocked thread does not have.
-
-**WS-RR RR8.7**: this arm's instance of `notQueueBlocked_bounds_no_endpoint_queue`,
-which is where the argument now lives — the reply arm asks the identical question
-of a `.blockedOnReply` victim, and the discriminating fact is a parameter there so
-that the two cannot answer it differently. -/
-theorem purgedAndRestored_victim_off_endpoint_boundaries
-    (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB) (nId : SeLe4n.ObjId)
-    (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
-    (hHead : queueHeadBlockedConsistent st) (hTail : endpointQueueTailBlockedConsistent st)
-    (epId : SeLe4n.ObjId) (ep : Endpoint) (hEp : st.objects[epId]? = some (.endpoint ep)) :
-    ep.sendQ.head ≠ some v ∧ ep.receiveQ.head ≠ some v ∧
-    ep.sendQ.tail ≠ some v ∧ ep.receiveQ.tail ≠ some v :=
-  notQueueBlocked_bounds_no_endpoint_queue st v tcbV hLookup
-    (fun _ h => by rw [hBlocked] at h; cases h)
-    (fun _ h => by rw [hBlocked] at h; cases h)
-    (fun _ h => by rw [hBlocked] at h; cases h)
-    hHead hTail epId ep hEp
-
-theorem purgedAndRestored_queueHeadBlockedConsistent
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB) (nId : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
-    (hHead : queueHeadBlockedConsistent st) (hTail : endpointQueueTailBlockedConsistent st) :
-    queueHeadBlockedConsistent (purgedAndRestored st v restart) := by
-  intro epId ep hd tcbHd hEp hHd
-  have hEp0 : st.objects[epId]? = some (.endpoint ep) :=
-    (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup epId (.endpoint ep)
-      (by simp) (by simp)).mp hEp
-  obtain ⟨hSH, hRH, _, _⟩ := purgedAndRestored_victim_off_endpoint_boundaries st v tcbV nId
-    hLookup hBlocked hHead hTail epId ep hEp0
-  constructor
-  · intro hx
-    have hdv : hd.toObjId ≠ v.toObjId := fun hEq =>
-      hRH (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup hd.toObjId tcbHd hHd with
-      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-    · exact (hHead epId ep hd _ hEp0 h0).1 hx
-    · exact absurd hk hdv
-  · intro hx
-    have hdv : hd.toObjId ≠ v.toObjId := fun hEq =>
-      hSH (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup hd.toObjId tcbHd hHd with
-      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-    · exact (hHead epId ep hd _ hEp0 h0).2 hx
-    · exact absurd hk hdv
-
-theorem purgedAndRestored_endpointQueueTailBlockedConsistent
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB) (nId : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
-    (hHead : queueHeadBlockedConsistent st) (hTail : endpointQueueTailBlockedConsistent st) :
-    endpointQueueTailBlockedConsistent (purgedAndRestored st v restart) := by
-  intro epId ep tl tcbTl hEp hTl
-  have hEp0 : st.objects[epId]? = some (.endpoint ep) :=
-    (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup epId (.endpoint ep)
-      (by simp) (by simp)).mp hEp
-  obtain ⟨_, _, hST, hRT⟩ := purgedAndRestored_victim_off_endpoint_boundaries st v tcbV nId
-    hLookup hBlocked hHead hTail epId ep hEp0
-  constructor
-  · intro hx
-    have htv : tl.toObjId ≠ v.toObjId := fun hEq =>
-      hRT (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tl.toObjId tcbTl hTl with
-      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-    · exact (hTail epId ep tl _ hEp0 h0).1 hx
-    · exact absurd hk htv
-  · intro hx
-    have htv : tl.toObjId ≠ v.toObjId := fun hEq =>
-      hST (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tl.toObjId tcbTl hTl with
-      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-    · exact (hTail epId ep tl _ hEp0 h0).2 hx
-    · exact absurd hk htv
-
-/-- No `queueNext` edge in the composite touches the swept thread: it points at
-nothing (the restore cleared its link) and nothing points at it (link integrity
-would give it a `queuePrev`, which the hypothesis denies). -/
-theorem purgedAndRestored_edge_avoids_victim
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (a b : SeLe4n.ThreadId) (tcbA : TCB)
-    (hA : (purgedAndRestored st v restart).objects[a.toObjId]? = some (.tcb tcbA))
-    (hNext : tcbA.queueNext = some b) :
-    a.toObjId ≠ v.toObjId ∧ b.toObjId ≠ v.toObjId := by
-  obtain ⟨hp, hn⟩ := hOff tcbV hLookup
-  have hav : a.toObjId ≠ v.toObjId := by
-    intro hEq
-    obtain ⟨t1, -, hV⟩ := purgedAndRestored_victim_tcb st v restart tcbV hInv hLookup
-    rw [hEq, hV] at hA
-    have hx : tcbA = restoredTcb t1 restart := (KernelObject.tcb.inj (Option.some.inj hA)).symm
-    rw [hx, restoredTcb_queueNext] at hNext
-    cases hNext
-  refine ⟨hav, ?_⟩
-  intro hEq
-  obtain ⟨t0, h0, _, hnA⟩ :=
-    purgedAndRestored_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcbA hA
-  obtain ⟨tB, hB, hpB⟩ := hLink.1 a t0 h0 b (by rw [← hnA]; exact hNext)
-  rw [hEq, lookupTcb_some_objects st v tcbV hLookup] at hB
-  have hy : tB = tcbV := (KernelObject.tcb.inj (Option.some.inj hB)).symm
-  rw [hy, hp] at hpB
-  cases hpB
-
-theorem purgedAndRestored_queueNextTargetBlocked
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hTgt : queueNextTargetBlocked st) :
-    queueNextTargetBlocked (purgedAndRestored st v restart) := by
-  intro a b tcbA tcbB hA hB hNext
-  obtain ⟨hav, hbv⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
-    hOff a b tcbA hA hNext
-  rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup a.toObjId tcbA hA with
-    ⟨_, t0a, h0a, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-  · rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup b.toObjId tcbB hB with
-      ⟨_, t0b, h0b, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-    · exact hTgt a b t0a t0b h0a h0b hNext
-    · exact absurd hk hbv
-  · exact absurd hk hav
-
-/-- WS-ZA ZA5.4 part 27: the purge keeps every thread with a queue successor
-blocked on an endpoint — a post-state edge avoids the victim, so its source is a
-pre-state thread with its IPC state unchanged. -/
-theorem purgedAndRestored_endpointQueueLinksOnlyBlocked
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hTgt : endpointQueueLinksOnlyBlocked st) :
-    endpointQueueLinksOnlyBlocked (purgedAndRestored st v restart) := by
-  intro a tcbA hA hNext
-  cases hNb : tcbA.queueNext with
-  | none => exact absurd hNb hNext
-  | some b =>
-  obtain ⟨hav, -⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
-    hOff a b tcbA hA hNb
-  rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup a.toObjId tcbA hA with
-    ⟨_, t0a, h0a, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-  · exact hTgt a t0a h0a hNext
-  · exact absurd hk hav
-
-theorem purgedAndRestored_queueNextBlockingConsistent
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hQNB : queueNextBlockingConsistent st) :
-    queueNextBlockingConsistent (purgedAndRestored st v restart) := by
-  intro a b tcbA tcbB hA hB hNext
-  obtain ⟨hav, hbv⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
-    hOff a b tcbA hA hNext
-  rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup a.toObjId tcbA hA with
-    ⟨_, t0a, h0a, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-  · rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup b.toObjId tcbB hB with
-      ⟨_, t0b, h0b, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-    · exact hQNB a b t0a t0b h0a h0b hNext
-    · exact absurd hk hbv
-  · exact absurd hk hav
-
-theorem purgedAndRestored_endpointQueueNoDup
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hNoDup : endpointQueueNoDup st) :
-    endpointQueueNoDup (purgedAndRestored st v restart) := by
-  intro oid ep hEp
-  have hEp0 : st.objects[oid]? = some (.endpoint ep) :=
-    (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup oid (.endpoint ep)
-      (by simp) (by simp)).mp hEp
-  refine ⟨?_, (hNoDup oid ep hEp0).2⟩
-  intro tid tcb hTcb hSelf
-  obtain ⟨hav, _⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
-    hOff tid tid tcb hTcb hSelf
-  rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb hTcb with
-    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
-  · exact (hNoDup oid ep hEp0).1 tid _ h0 hSelf
-  · exact absurd hk hav
-
-theorem purgedAndRestored_ipcStateQueueMembershipConsistent
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    (hMem : ipcStateQueueMembershipConsistent st) :
-    ipcStateQueueMembershipConsistent (purgedAndRestored st v restart) := by
-  obtain ⟨_, hvn⟩ := hOff tcbV hLookup
-  intro tid tcb' hTcb'
-  rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
-  · have hPre := hMem tid t0 h0
-    have hFwd : ∀ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-        st.objects[prev.toObjId]? = some (.tcb prevTcb) → TCB.queueNext prevTcb = some tid →
-        ∃ (p : SeLe4n.ThreadId) (pTcb : TCB),
-          (purgedAndRestored st v restart).objects[p.toObjId]? = some (.tcb pTcb) ∧
-          TCB.queueNext pTcb = some tid := by
-      intro prev prevTcb hPrev hPN
-      have hpv : prev.toObjId ≠ v.toObjId := by
-        intro hEq
-        rw [hEq, lookupTcb_some_objects st v tcbV hLookup] at hPrev
-        have hx : prevTcb = tcbV := (KernelObject.tcb.inj (Option.some.inj hPrev)).symm
-        rw [hx, hvn] at hPN
-        cases hPN
-      obtain ⟨tA, hA, _, _, _, _, rfl⟩ :=
-        purgedAndRestored_tcb_forward st v restart hInv prev.toObjId prevTcb hpv hPrev
-      exact ⟨prev, _, hA, hPN⟩
-    cases hI : t0.ipcState with
-    | blockedOnSend epId =>
-      rw [hI] at hPre
-      obtain ⟨ep, hEp, hW⟩ := hPre
-      refine ⟨ep, (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup epId
-        (.endpoint ep) (by simp) (by simp)).mpr hEp, ?_⟩
-      rcases hW with hHd | ⟨prev, prevTcb, hPrev, hPN⟩
-      · exact Or.inl hHd
-      · exact Or.inr (hFwd prev prevTcb hPrev hPN)
-    | blockedOnCall epId =>
-      rw [hI] at hPre
-      obtain ⟨ep, hEp, hW⟩ := hPre
-      refine ⟨ep, (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup epId
-        (.endpoint ep) (by simp) (by simp)).mpr hEp, ?_⟩
-      rcases hW with hHd | ⟨prev, prevTcb, hPrev, hPN⟩
-      · exact Or.inl hHd
-      · exact Or.inr (hFwd prev prevTcb hPrev hPN)
-    | blockedOnReceive epId =>
-      rw [hI] at hPre
-      obtain ⟨ep, hEp, hW⟩ := hPre
-      refine ⟨ep, (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup epId
-        (.endpoint ep) (by simp) (by simp)).mpr hEp, ?_⟩
-      rcases hW with hHd | ⟨prev, prevTcb, hPrev, hPN⟩
-      · exact Or.inl hHd
-      · exact Or.inr (hFwd prev prevTcb hPrev hPN)
-    | _ => trivial
-  · rw [restoredTcb_ipcState]
-    trivial
-
 -- ============================================================================
 -- §7  The keystone, and the live arm it covers
 -- ============================================================================
 
 /-- **WS-RR RR7.22 (residual) — the notification arm's keystone**: the
-purge-then-restore composite preserves the whole of `ipcInvariantFull`.
+purge-then-restore composite preserves the whole of `ipcInvariantFull`, from the
+bundle alone.
 
-One hypothesis beyond the bundle, `hOff`, this arm's one queue-coherence fact.
 The operation makes a thread `.ready`, which would falsify
 `blockedThreadTimeoutConsistent` for a thread with a timeout budget; a thread
 blocked on a notification carries none (the conjunct's own blocked states omit
 `.blockedOnNotification`), so the conjunct carries from the pre-state
-(`blockedThreadTimeoutConsistent_of_rewrites`) with no budget premise.  `hNotReply` — which the reply-linkage and donation-owner
-frames need — is *derived* from the blocking state, not taken. -/
+(`blockedThreadTimeoutConsistent_of_rewrites`) with no budget premise.
+`hNotReply` — which the reply-linkage and donation-owner frames need — is
+*derived* from the blocking state, not taken. -/
 theorem purgedAndRestored_preserves_ipcInvariantFull
     (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) (tcbV : TCB) (nId : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
     (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
-    (hBundle : ipcInvariantFull st)
-    (hOff : sweptThreadOffQueueChains st v) :
+    (hBundle : ipcInvariantFull st) :
     ipcInvariantFull (purgedAndRestored st v restart) := by
-  obtain ⟨hIpc, hDual, hBnd, hBadge, hBlkMsg, hNoDup, hMem, hQNB, hQHB, hTimeout,
-    hDonAcyc, hDonOwner, hDonBudget, hReplyLink, hStash,
-    hDonUnique, hTailBlk, hTgt, hNBR, hLinks⟩ := hBundle
-  have hLink : tcbQueueLinkIntegrity st := hDual.2.1
+  obtain ⟨hIpc, hBnd, hBadge, hBlkMsg, hTimeout, hDonAcyc, hDonOwner, hDonBudget, hReplyLink,
+    hStash, hDonUnique, hNBR⟩ := hBundle
   have hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep := by
     intro ep hEq
     rw [hBlocked] at hEq
@@ -966,19 +525,9 @@ theorem purgedAndRestored_preserves_ipcInvariantFull
       exact ⟨sc, (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup o _
         (by simp) (by simp)).mpr hO⟩
   exact ⟨purgedAndRestored_ipcInvariant st v restart tcbV hInv hLookup hIpc,
-    purgedAndRestored_dualQueueSystemInvariant st v restart tcbV hInv hLookup hOff
-      (fun k e hE =>
-        let o := purgedAndRestored_victim_off_endpoint_boundaries st v tcbV nId hLookup hBlocked
-          hQHB hTailBlk k e hE
-        ⟨o.1, o.2.1⟩) hDual,
     purgedAndRestored_allPendingMessagesBounded st v restart tcbV hInv hLookup hBnd,
     purgedAndRestored_badgeWellFormed st v restart tcbV hInv hLookup hBadge,
     purgedAndRestored_blockedThreadsPendingMessageConsistent st v restart tcbV hInv hLookup hBlkMsg,
-    purgedAndRestored_endpointQueueNoDup st v restart tcbV hInv hLookup hLink hOff hNoDup,
-    purgedAndRestored_ipcStateQueueMembershipConsistent st v restart tcbV hInv hLookup hOff hMem,
-    purgedAndRestored_queueNextBlockingConsistent st v restart tcbV hInv hLookup hLink hOff hQNB,
-    purgedAndRestored_queueHeadBlockedConsistent st v restart tcbV nId hInv hLookup hBlocked
-      hQHB hTailBlk,
     hTimeout',
     purgedAndRestored_donationChainAcyclic st v restart tcbV hInv hLookup hDonAcyc,
     donationOwnerValid_of_frames hBind
@@ -987,13 +536,8 @@ theorem purgedAndRestored_preserves_ipcInvariantFull
     purgedAndRestored_replyCallerLinkage st v restart tcbV hInv hLookup hNotReply hReplyLink,
     purgedAndRestored_pendingReceiveReplyWellFormed st v restart tcbV hInv hLookup hStash,
     donationOwnerUnique_of_sameSchedContextBindings hBind hDonUnique,
-    purgedAndRestored_endpointQueueTailBlockedConsistent st v restart tcbV nId hInv hLookup
-      hBlocked hQHB hTailBlk,
-    purgedAndRestored_queueNextTargetBlocked st v restart tcbV hInv hLookup hLink hOff hTgt,
     notificationBindingReciprocal.of_codes
-      (purgedAndRestored_sameNotificationBindings st v restart tcbV hInv hLookup) hNBR,
-    purgedAndRestored_endpointQueueLinksOnlyBlocked st v restart tcbV hInv hLookup hLink hOff
-      hLinks⟩
+      (purgedAndRestored_sameNotificationBindings st v restart tcbV hInv hLookup) hNBR⟩
 
 /-- The cancellation's notification arm **is** the purge-then-restore composite —
 `rfl` up to the branch, so the two cannot drift. -/
@@ -1034,11 +578,10 @@ theorem cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull
     (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB) (nId : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
     (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
-    (hBundle : ipcInvariantFull st)
-    (hOff : sweptThreadOffQueueChains st v) :
+    (hBundle : ipcInvariantFull st) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st v tcbV) := by
   rw [cancelIpcBlocking_notification_arm_eq st v tcbV nId hBlocked]
   exact purgedAndRestored_preserves_ipcInvariantFull st v _ tcbV nId hInv hLookup hBlocked
-    hBundle hOff
+    hBundle
 
 end SeLe4n.Kernel

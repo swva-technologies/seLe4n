@@ -123,7 +123,7 @@ def currentNotEndpointQueueHead_perCore (st : SystemState) (c : CoreId) : Prop :
   | some tid =>
     ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
       st.getEndpoint? oid = some ep →
-      ep.receiveQ.head ≠ some tid ∧ ep.sendQ.head ≠ some tid
+      ep.recvHead ≠ some tid ∧ ep.sendHead ≠ some tid
 
 /-- SM4.D: per-core form of `currentNotOnNotificationWaitList`.  Core `c`'s
 current thread is not on any notification wait list.  Lookups route

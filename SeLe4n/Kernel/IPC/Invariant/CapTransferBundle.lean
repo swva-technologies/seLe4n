@@ -26,34 +26,24 @@ WithCaps bundle theorem re-derived it inline and a per-core WithCaps bundle
 would have had to re-derive it again.
 
 Stating it once is what makes the cross-core `.send` and `.call` bundles
-(RR2.14, RR2.6) a two-line composition instead of a second copy of an
-eighteen-conjunct proof.
+(RR2.14, RR2.6) a two-line composition instead of a second copy of the
+conjunct-by-conjunct proof.
 
 ## Nothing is threaded
 
-All nineteen conjuncts are **established** from the pre-state — including
+Every conjunct is **established** from the pre-state — including
 `blockedThreadsPendingMessageConsistent` and both halves of `replyCallerLinkage`,
-which the single-core WithCaps bundles thread, because the transfer touches no
-TCB and no Reply object at all.
+because the transfer touches no TCB field they read and no Reply object at all.
 
-`dualQueueSystemInvariant` and `badgeWellFormed` are established too, from the
-preservation lemmas the tree already had
-(`ipcUnwrapCaps_preserves_dualQueueSystemInvariant`,
-`…_preserves_badgeWellFormed`).  Each needs a side condition, and both are
-conditions on the operation's *inputs* rather than on its result: a CNode at the
-receiver's CSpace root, and badge validity of the capabilities carried in the
-message.  Neither can be satisfied by the transition they constrain, which is the
-distinction that makes them preconditions rather than threading.
-
-So this module removes two of the eight sites **WS-RR RR3.11** ("de-thread
-`dualQueueSystemInvariant` / `badgeWellFormed` at the eight remaining sites")
-inherits, rather than adding a ninth.
+`badgeWellFormed` needs one side condition, badge validity of the capabilities
+carried in the message: a condition on the operation's *input*, which the
+transition cannot satisfy for itself, and so a precondition rather than
+threading.
 -/
 
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-
 
 -- WS-RR RR3.3 / RR3.8: `ipcUnwrapCaps_preserves_blockedThreadsPendingMessageConsistent`,
 -- `ipcUnwrapCaps_preserves_replyCallerLinkageReciprocal` and the
@@ -89,15 +79,10 @@ theorem ipcUnwrapCaps_preserves_blockedThreadTimeoutConsistent
     slot? st st' summary scId.toObjId sc hSc hObjInv hStep⟩,
     TCB.of_withoutLinks_eq hw (fun _ => Iff.rfl) hBlk⟩
 
-
 /-- **WS-RR RR2.14 / RR2.6: the capability transfer preserves `ipcInvariantFull`.**
 
-All nineteen conjuncts are established from the pre-state.  The two that a first
-cut threaded — `dualQueueSystemInvariant` and `badgeWellFormed` — already had
-their own preservation theorems in the tree
-(`ipcUnwrapCaps_preserves_dualQueueSystemInvariant`,
-`ipcUnwrapCaps_preserves_badgeWellFormed`); what they need is not a post-state
-hypothesis but two *pre*-state side conditions, so they are taken as such:
+Every conjunct is established from the pre-state.  `badgeWellFormed` needs
+one *pre*-state side condition, taken as such:
 
 * `hCaps` — every badge carried in the message is valid.  This is a property of
   the syscall's *argument*, not of the state: `badgeWellFormed` constrains
@@ -129,9 +114,6 @@ theorem ipcUnwrapCaps_preserves_ipcInvariantFull
     (hStep : ipcUnwrapCaps caps endpointId rtcb slot? st
              = .ok (summary, st')) :
     ipcInvariantFull st' := by
-  have hDualQueue' : dualQueueSystemInvariant st' :=
-    ipcUnwrapCaps_preserves_dualQueueSystemInvariant caps endpointId rtcb
-      slot? st st' summary hInv.dualQueueSystemInvariant hObjInv hStep
   have hBadge' : badgeWellFormed st' :=
     ipcUnwrapCaps_preserves_badgeWellFormed caps endpointId rtcb slot?
       st st' summary hInv.badgeWellFormed hObjInv hCaps hStep
@@ -143,20 +125,11 @@ theorem ipcUnwrapCaps_preserves_ipcInvariantFull
     hInv.donationOwnerValid
   exact ⟨ipcUnwrapCaps_preserves_ipcInvariant caps endpointId rtcb slot?
       st st' summary hInv.ipcInvariant hObjInv hStep,
-    hDualQueue',
     ipcUnwrapCaps_preserves_allPendingMessagesBounded caps endpointId rtcb
       slot? st st' summary hObjInv hInv.allPendingMessagesBounded hStep,
     hBadge',
     ipcUnwrapCaps_preserves_blockedThreadsPendingMessageConsistent caps endpointId
       rtcb slot? st st' summary hObjInv hInv.blockedThreadsPendingMessageConsistent hStep,
-    ipcUnwrapCaps_preserves_endpointQueueNoDup caps endpointId rtcb slot?
-      st st' summary hObjInv hInv.endpointQueueNoDup hStep,
-    ipcUnwrapCaps_preserves_ipcStateQueueMembershipConsistent caps endpointId
-      rtcb slot? st st' summary hObjInv hInv.ipcStateQueueMembershipConsistent hStep,
-    ipcUnwrapCaps_preserves_queueNextBlockingConsistent caps endpointId rtcb
-      slot? st st' summary hObjInv hInv.queueNextBlockingConsistent hStep,
-    ipcUnwrapCaps_preserves_queueHeadBlockedConsistent caps endpointId rtcb
-      slot? st st' summary hObjInv hInv.queueHeadBlockedConsistent hStep,
     ipcUnwrapCaps_preserves_blockedThreadTimeoutConsistent caps endpointId rtcb
       slot? st st' summary hObjInv hInv.blockedThreadTimeoutConsistent hStep,
     donationOwnerValid_implies_donationChainAcyclic st' hDOV', hDOV',
@@ -168,14 +141,8 @@ theorem ipcUnwrapCaps_preserves_ipcInvariantFull
     ipcUnwrapCaps_preserves_pendingReceiveReplyWellFormed caps endpointId rtcb
       slot? st st' summary hObjInv hInv.pendingReceiveReplyWellFormed hStep,
     donationOwnerUnique_of_sameSchedContextBindings hSame hInv.donationOwnerUnique,
-    ipcUnwrapCaps_preserves_endpointQueueTailBlockedConsistent caps endpointId
-      rtcb slot? st st' summary hObjInv hInv.endpointQueueTailBlockedConsistent hStep,
-    ipcUnwrapCaps_preserves_queueNextTargetBlocked caps endpointId rtcb
-      slot? st st' summary hObjInv hInv.queueNextTargetBlocked hStep,
     notificationBindingReciprocal.of_codes
       (ipcUnwrapCaps_sameNotificationBindings caps endpointId rtcb slot? st st'
-        summary hObjInv hStep) hInv.notificationBindingReciprocal,
-    ipcUnwrapCaps_preserves_endpointQueueLinksOnlyBlocked caps endpointId rtcb
-      slot? st st' summary hObjInv hInv.endpointQueueLinksOnlyBlocked hStep⟩
+        summary hObjInv hStep) hInv.notificationBindingReciprocal⟩
 
 end SeLe4n.Kernel

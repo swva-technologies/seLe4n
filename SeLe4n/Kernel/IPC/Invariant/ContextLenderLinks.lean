@@ -92,6 +92,46 @@ theorem of_objectsAgreeOffRunLinks {st st' : SystemState}
   ⟨fun _ _ hx => h.get_reply_iff.mp hx, fun _ _ hx => h.get_schedContext_iff.mp hx,
    bindingViewsShrink_of_objects fun x => .of_eq (objBindingWords_of_withoutRunLinks (h x))⟩
 
+/-- **A ring rewrite** writes only ring links: every reply object, context and
+binding word stays. -/
+theorem of_linkRewrite {st st' : SystemState}
+    (h : WaitRing.LinkRewrite st.objects st'.objects) : chainObjectsKept st st' := by
+  refine ⟨fun x r hx => ?_, fun x sc hx => ?_, bindingViewsShrink_of_objects fun x => .of_eq ?_⟩
+  · rcases h.2.2 x with e | ⟨t, t', h1, h2, -⟩
+    · rw [← e]; exact hx
+    · rw [h2] at hx; cases hx
+  · rcases h.2.2 x with e | ⟨t, t', h1, h2, -⟩
+    · rw [← e]; exact hx
+    · rw [h2] at hx; cases hx
+  · rcases h.2.2 x with e | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
+    · rw [e]
+    · rw [h1, h2]; rfl
+
+/-- **A ring write at one endpoint** writes no reply object, no context and no
+binding word: the endpoint is rewritten as an endpoint, every other slot keeps
+its object or rewrites only a thread's ring links. -/
+theorem of_endpointRingWrite {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) : chainObjectsKept st st' := by
+  obtain ⟨_, ⟨ep', hE'⟩, hO⟩ := w.objects hInv
+  obtain ⟨ep, hE⟩ := w.ep
+  refine ⟨fun x r hx => ?_, fun x sc hx => ?_, bindingViewsShrink_of_objects fun x => ?_⟩
+  · by_cases hk : x = e
+    · subst hk; rw [hE'] at hx; cases hx
+    · rcases hO x hk with h | ⟨t, t', h1, h2, -⟩
+      · rw [← h]; exact hx
+      · rw [h2] at hx; cases hx
+  · by_cases hk : x = e
+    · subst hk; rw [hE'] at hx; cases hx
+    · rcases hO x hk with h | ⟨t, t', h1, h2, -⟩
+      · rw [← h]; exact hx
+      · rw [h2] at hx; cases hx
+  · refine .of_eq ?_
+    by_cases hk : x = e
+    · subst hk; rw [hE, hE']; rfl
+    · rcases hO x hk with h | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
+      · rw [h]
+      · rw [h1, h2]; rfl
+
 /-- **One slot written with an object of neither kind.** -/
 theorem of_slot {st st' : SystemState} (k : SeLe4n.ObjId)
     (hNe : ∀ x, x ≠ k → st'.objects[x]? = st.objects[x]?)
@@ -232,11 +272,6 @@ theorem modifyTcb {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TC
       exact storeObject_other hInv hS (fun _ e => by cases e) (fun _ e => by cases e)
         (.ofTcb (lookupTcb_some_objects st tid t hL) (.inr (hf t)))
 
-theorem storeTcbQueueLinks {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev} {next : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (h : SeLe4n.Kernel.storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    chainObjectsKept st st' := modifyTcb hInv h
-
 theorem storeTcbIpcStateAndMessage {st st' : SystemState} {tid : SeLe4n.ThreadId}
     {s : ThreadIpcState} {msg : Option IpcMessage} (hInv : st.objects.invExt)
     (h : SeLe4n.Kernel.storeTcbIpcStateAndMessage st tid s msg = .ok st') :
@@ -319,55 +354,35 @@ theorem modifyObject {st : SystemState} {k : SeLe4n.ObjId} {f : KernelObject →
         rw [hPre, (hf v hPre).2.1 sc this]
       · exact (hNe x hk) ▸ hx
 
-/-- **The in-place pop** writes the endpoint and two thread records. -/
-theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (isRecv : Bool) (h : SeLe4n.ThreadId)
-    (n : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    chainObjectsKept st (SeLe4n.Kernel.storePopHead st e isRecv h n) := by
-  unfold SeLe4n.Kernel.storePopHead; dsimp only
-  have h1 : chainObjectsKept st (st.modifyObject e (popEndpoint isRecv (SeLe4n.ThreadId.linkCode n))) :=
+/-- **The in-place pop** writes the endpoint and the ring links. -/
+theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (h : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) :
+    chainObjectsKept st (SeLe4n.Kernel.storePopHead st e h) := by
+  unfold SeLe4n.Kernel.storePopHead
+  have h1 : chainObjectsKept st
+      (st.modifyObject e (popEndpoint (WaitRing.removeHead st.objects h.word h.word))) :=
     modifyObject hInv (fun o _ => by
-      cases o <;> simp only [popEndpoint] <;> (try split) <;> simp [objBindingWords])
-  have hI1 := modifyObject_preserves_objects_invExt (k := e)
-    (f := popEndpoint isRecv (SeLe4n.ThreadId.linkCode n)) hInv
-  cases n with
-  | none => exact h1.trans (updateTcb _ _ _ hI1)
-  | some m =>
-    exact h1.trans ((updateTcb _ m _ hI1).trans
-      (updateTcb _ _ _ (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI1)))
+      cases o <;> simp only [popEndpoint] <;> simp [objBindingWords])
+  exact h1.trans (of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _))
 
 end chainObjectsKept
 
 namespace chainObjectsKept
 
-/-- **The queue pop** writes the endpoint and queue-link thread records. -/
+/-- **The ring pop** writes the endpoint and the ring links. -/
 theorem endpointQueuePopHead {st st' : SystemState} {eid : SeLe4n.ObjId} {isRecv : Bool}
     {t : SeLe4n.ThreadId} {tcb : TCB} (hInv : st.objects.invExt)
     (h : SeLe4n.Kernel.endpointQueuePopHead eid isRecv st = .ok (t, tcb, st')) :
     chainObjectsKept st st' := by
   unfold SeLe4n.Kernel.endpointQueuePopHead SystemState.getObject? at h
   split at h <;> try cases h
-  rename_i ep _
   dsimp only at h
   split at h <;> try cases h
   split at h <;> try cases h
-  split at h <;> try cases h
-  rename_i st1 hS
-  have hI1 := storeObject_preserves_objects_invExt st st1 _ _ hInv hS
-  have hK1 := storeObject_other hInv hS (fun _ e => by cases e) (fun _ e => by cases e)
-  split at h <;> try cases h
-  rename_i st2 hR2
-  have hK2 : chainObjectsKept st1 st2 ∧ st2.objects.invExt := by
-    split at hR2
-    · cases hR2; exact ⟨refl _, hI1⟩
-    · split at hR2
-      · cases hR2
-      · exact ⟨storeTcbQueueLinks hI1 hR2,
-          storeTcbQueueLinks_preserves_objects_invExt _ _ _ _ _ _ hI1 hR2⟩
-  split at h <;> try cases h
-  rename_i st3 hS3
-  exact hK1.trans (hK2.1.trans (storeTcbQueueLinks hK2.2 hS3))
+  exact (storeObject_other (o := .endpoint _) hInv rfl (fun _ e => by cases e)
+    (fun _ e => by cases e)).trans (of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _))
 
-/-- **The queue append** writes the endpoint and queue-link thread records. -/
+/-- **The ring join** writes the endpoint and the ring links. -/
 theorem endpointQueueEnqueue {st st' : SystemState} {eid : SeLe4n.ObjId} {isRecv : Bool}
     {t : SeLe4n.ThreadId} (hInv : st.objects.invExt)
     (h : SeLe4n.Kernel.endpointQueueEnqueue eid isRecv t st = .ok st') :
@@ -377,21 +392,9 @@ theorem endpointQueueEnqueue {st st' : SystemState} {eid : SeLe4n.ObjId} {isRecv
   split at h <;> try cases h
   split at h <;> try cases h
   split at h <;> try cases h
-  dsimp only at h
-  split at h
-  · split at h <;> try cases h
-    rename_i st1 hS
-    exact (storeObject_other hInv hS (fun _ e => by cases e) (fun _ e => by cases e)).trans
-      (storeTcbQueueLinks (storeObject_preserves_objects_invExt st st1 _ _ hInv hS) h)
-  · split at h <;> try cases h
-    split at h <;> try cases h
-    rename_i st1 hS
-    have hI1 := storeObject_preserves_objects_invExt st st1 _ _ hInv hS
-    split at h <;> try cases h
-    rename_i st2 hS2
-    exact (storeObject_other hInv hS (fun _ e => by cases e) (fun _ e => by cases e)).trans
-      ((storeTcbQueueLinks hI1 hS2).trans (storeTcbQueueLinks
-        (storeTcbQueueLinks_preserves_objects_invExt _ _ _ _ _ _ hI1 hS2) h))
+  split at h <;> try cases h
+  exact (storeObject_other (o := .endpoint _) hInv rfl (fun _ e => by cases e)
+    (fun _ e => by cases e)).trans (of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _))
 
 end chainObjectsKept
 
@@ -524,31 +527,26 @@ theorem modifyObject_replyWithCaller_linksShrinkOff (st : SystemState) (rid : Se
       rw [hO] at ho; cases ho)).linksShrink
 
 theorem storePopHead_preserves_objects_invExt' (st : SystemState) (e : SeLe4n.ObjId)
-    (isRecv : Bool) (h : SeLe4n.ThreadId) (n : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    (storePopHead st e isRecv h n).objects.invExt := by
-  unfold storePopHead; dsimp only
-  have hI1 := modifyObject_preserves_objects_invExt (k := e)
-    (f := popEndpoint isRecv (SeLe4n.ThreadId.linkCode n)) hInv
-  cases n with
-  | none => exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hI1
-  | some m =>
-    exact SystemState.updateTcb_preserves_objects_invExt _ _ _
-      (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI1)
+    (h : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    (storePopHead st e h).objects.invExt := by
+  unfold storePopHead
+  exact (WaitRing.LinkRewrite.removeLinks _ _ _).1
+    (modifyObject_preserves_objects_invExt (k := e) (f := popEndpoint _) hInv)
 
 /-- **The lenders across the in-place call rendezvous** (`storeCallRendezvous`):
 the caller is linked on a reply object free at the pre-state, which is what
 `callWakesInPlace` / `callTakesReplyInPlace` check. -/
 theorem storeCallRendezvous_preserves_lendingLabelsEqual {ctx : LabelingContext}
     {st : SystemState} {endpointId : SeLe4n.ObjId} {caller r : SeLe4n.ThreadId}
-    {next : Option SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {msg : IpcMessage}
+    {rid : SeLe4n.ReplyId} {msg : IpcMessage}
     {core : Concurrency.CoreId} {rep : Reply} (hInv : st.objects.invExt)
     (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st)
     (hR : st.getReply? rid = some rep) (hFree : rep.isFree = true) :
-    lendingLabelsEqual ctx (storeCallRendezvous st endpointId caller r next rid msg core) := by
+    lendingLabelsEqual ctx (storeCallRendezvous st endpointId caller r rid msg core) := by
   unfold storeCallRendezvous; dsimp only
-  have hI0 := storePopHead_preserves_objects_invExt' st endpointId true r next hInv
-  have hK0 := chainObjectsKept.storePopHead st endpointId true r next hInv
-  generalize storePopHead st endpointId true r next = s0 at hI0 hK0
+  have hI0 := storePopHead_preserves_objects_invExt' st endpointId r hInv
+  have hK0 := chainObjectsKept.storePopHead st endpointId r hInv
+  generalize storePopHead st endpointId r = s0 at hI0 hK0
   have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 r (callReceiverTcb msg) hI0)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 r (callReceiverTcb msg) hI0
   generalize s0.updateTcb r (callReceiverTcb msg) = s1 at hI1 hK1
@@ -573,19 +571,6 @@ theorem storeCallRendezvous_preserves_lendingLabelsEqual {ctx : LabelingContext}
   exact lendingLabelsEqual_of_linksShrinkOff hChain hFlow hR ((Reply.isFree_iff rep).mp hFree).2.2
     (hOff.trans_shrink hK7.linksShrink)
 
-/-- The lenders across the call rendezvous with the endpoint's next waiter
-passed as its link word (`storeCallRendezvousCode_eq`). -/
-theorem storeCallRendezvousCode_preserves_lendingLabelsEqual {ctx : LabelingContext}
-    {st : SystemState} {endpointId : SeLe4n.ObjId} {caller r : SeLe4n.ThreadId}
-    {nextCode : UInt64} {rid : SeLe4n.ReplyId} {msg : IpcMessage}
-    {core : Concurrency.CoreId} {rep : Reply} (hInv : st.objects.invExt)
-    (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st)
-    (hR : st.getReply? rid = some rep) (hFree : rep.isFree = true) :
-    lendingLabelsEqual ctx
-      (storeCallRendezvousCode st endpointId caller r nextCode rid msg core) := by
-  rw [storeCallRendezvousCode_eq]
-  exact storeCallRendezvous_preserves_lendingLabelsEqual hInv hChain hFlow hR hFree
-
 /-- **The in-place link between writers of neither kind**: the lenders across a
 step that writes no reply object and no context, links a caller in place on a
 reply object free at the pre-state, and again writes neither kind. -/
@@ -604,16 +589,15 @@ theorem lendingLabelsEqual_of_inPlaceLink {ctx : LabelingContext} {st s st' : Sy
 with the receiver holding no message. -/
 theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingContext}
     {st : SystemState} {endpointId : SeLe4n.ObjId} {caller r : SeLe4n.ThreadId}
-    {nextCode : UInt64} {rid : SeLe4n.ReplyId} {core : Concurrency.CoreId} {rep : Reply}
+    {rid : SeLe4n.ReplyId} {core : Concurrency.CoreId} {rep : Reply}
     (hInv : st.objects.invExt) (hChain : donationChainWellFormed st)
     (hFlow : lendingLabelsEqual ctx st) (hR : st.getReply? rid = some rep)
     (hFree : rep.isFree = true) :
-    lendingLabelsEqual ctx (storeCallRendezvousReady st endpointId caller r nextCode rid core) := by
+    lendingLabelsEqual ctx (storeCallRendezvousReady st endpointId caller r rid core) := by
   unfold storeCallRendezvousReady; dsimp only
-  have hI0 := storePopHead_preserves_objects_invExt' st endpointId true r
-    (ThreadId.ofLinkCode nextCode) hInv
-  have hK0 := chainObjectsKept.storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode) hInv
-  generalize storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode) = s0 at hI0 hK0
+  have hI0 := storePopHead_preserves_objects_invExt' st endpointId r hInv
+  have hK0 := chainObjectsKept.storePopHead st endpointId r hInv
+  generalize storePopHead st endpointId r = s0 at hI0 hK0
   have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 r receiverReady hI0)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 r receiverReady hI0
   generalize s0.updateTcb r receiverReady = s1 at hI1 hK1
@@ -637,17 +621,16 @@ theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingCon
 /-- **The lenders across the receive's in-place take of a queued caller**
 (`storeReceiveCallReady`). -/
 theorem storeReceiveCallReady_preserves_lendingLabelsEqual {ctx : LabelingContext}
-    {st : SystemState} {endpointId : SeLe4n.ObjId} {s : SeLe4n.ThreadId} {nextCode : UInt64}
+    {st : SystemState} {endpointId : SeLe4n.ObjId} {s : SeLe4n.ThreadId}
     {receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {rep : Reply}
     (hInv : st.objects.invExt) (hChain : donationChainWellFormed st)
     (hFlow : lendingLabelsEqual ctx st) (hR : st.getReply? rid = some rep)
     (hFree : rep.isFree = true) :
-    lendingLabelsEqual ctx (storeReceiveCallReady st endpointId s nextCode receiver rid) := by
+    lendingLabelsEqual ctx (storeReceiveCallReady st endpointId s receiver rid) := by
   unfold storeReceiveCallReady; dsimp only
-  have hI0 := storePopHead_preserves_objects_invExt' st endpointId false s
-    (ThreadId.ofLinkCode nextCode) hInv
-  have hK0 := chainObjectsKept.storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) hInv
-  generalize storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) = s0 at hI0 hK0
+  have hI0 := storePopHead_preserves_objects_invExt' st endpointId s hInv
+  have hK0 := chainObjectsKept.storePopHead st endpointId s hInv
+  generalize storePopHead st endpointId s = s0 at hI0 hK0
   have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 s (callCallerTcb endpointId) hI0)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 s (callCallerTcb endpointId) hI0
   generalize s0.updateTcb s (callCallerTcb endpointId) = s1 at hI1 hK1
@@ -671,9 +654,9 @@ theorem receiveCallTakeState_preserves_lendingLabelsEqual {ctx : LabelingContext
     (hFree : rep.isFree = true) :
     lendingLabelsEqual ctx (receiveCallTakeState st endpointId s sTcb receiver rid) := by
   unfold receiveCallTakeState
-  have hI0 := storePopHead_preserves_objects_invExt' st endpointId false s sTcb.queueNext hInv
-  have hK0 := chainObjectsKept.storePopHead st endpointId false s sTcb.queueNext hInv
-  generalize storePopHead st endpointId false s sTcb.queueNext = s0 at hI0 hK0
+  have hI0 := storePopHead_preserves_objects_invExt' st endpointId s hInv
+  have hK0 := chainObjectsKept.storePopHead st endpointId s hInv
+  generalize storePopHead st endpointId s = s0 at hI0 hK0
   have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 s (callCallerTcb endpointId) hI0)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 s (callCallerTcb endpointId) hI0
   generalize s0.updateTcb s (callCallerTcb endpointId) = s1 at hI1 hK1

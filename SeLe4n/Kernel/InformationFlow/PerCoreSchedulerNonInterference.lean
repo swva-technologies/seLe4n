@@ -2394,11 +2394,11 @@ def perCoreOperationNiTheorem : PerCoreOperation → String
   | .kernel op => kernelOperationPerCoreNiTheorem op
   | .scheduler op => perCoreSchedulerNiTheorem op
 
-/-- **Forty-four distinct per-core theorem names**: the twenty-eight single-core
+/-- **Forty-three distinct per-core theorem names**: the twenty-seven single-core
 operations' lifts and the sixteen per-core scheduler steps, counted over the
 enumeration (`PerCoreOperation.mem_all` ties it to the type). -/
 theorem niStepCoverage_perCore_count :
-    (PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 44 := by
+    (PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 43 := by
   decide
 
 /-- The per-core theorem names are pairwise distinct. -/

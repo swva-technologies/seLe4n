@@ -44,11 +44,7 @@ theorem storeTcbIpcStateAndMessage_ledger (st : SystemState) (t) (s) (m) :
     storeTcbIpcStateAndMessage (recordPhysicalWrites st ws) t s m =
       (storeTcbIpcStateAndMessage st t s m).map (recordPhysicalWrites · ws) :=
   modifyTcb_ledger ws st t _
-theorem storeTcbQueueLinks_ledger (st : SystemState) (t) (p pp n) :
-    storeTcbQueueLinks (recordPhysicalWrites st ws) t p pp n =
-      (storeTcbQueueLinks st t p pp n).map (recordPhysicalWrites · ws) :=
-  modifyTcb_ledger ws st t _
-/-- The send queue's pop commutes with a recording. -/
+/-- The pop commutes with a recording: the ring's writes rewrite only objects. -/
 theorem endpointQueuePopHead_ledger (st : SystemState) (k : SeLe4n.ObjId) (b : Bool) :
     endpointQueuePopHead k b (recordPhysicalWrites st ws) =
       (endpointQueuePopHead k b st).map (fun p => (p.1, p.2.1, recordPhysicalWrites p.2.2 ws)) := by
@@ -66,34 +62,10 @@ theorem endpointQueuePopHead_ledger (st : SystemState) (k : SeLe4n.ObjId) (b : B
         cases lookupTcb st _ with
         | none => rfl
         | some h =>
-          dsimp only
-          rw [storeObject_ledger]
-          cases storeObject k _ st with
-          | error e => rfl
-          | ok p =>
-            obtain ⟨⟨⟩, S1⟩ := p
-            dsimp only [Except.map]
-            cases h.queueNext with
-            | none =>
-              dsimp only
-              rw [storeTcbQueueLinks_ledger]
-              cases storeTcbQueueLinks S1 _ none none none <;> rfl
-            | some nx =>
-              dsimp only
-              rw [lookupTcb_ledger]
-              cases lookupTcb S1 nx with
-              | none => rfl
-              | some nt =>
-                dsimp only
-                rw [storeTcbQueueLinks_ledger]
-                cases storeTcbQueueLinks S1 nx none (some .endpointHead) nt.queueNext with
-                | error e => rfl
-                | ok S2 =>
-                  dsimp only [Except.map]
-                  rw [storeTcbQueueLinks_ledger]
-                  cases storeTcbQueueLinks S2 _ none none none <;> rfl
+          unfold storeObject
+          rfl
     | _ => rfl
-/-- The receive queue's enqueue commutes with a recording. -/
+/-- The enqueue commutes with a recording. -/
 theorem endpointQueueEnqueue_ledger (st : SystemState) (k : SeLe4n.ObjId) (b : Bool) (t : SeLe4n.ThreadId) :
     endpointQueueEnqueue k b t (recordPhysicalWrites st ws) =
       (endpointQueueEnqueue k b t st).map (recordPhysicalWrites · ws) := by
@@ -115,25 +87,9 @@ theorem endpointQueueEnqueue_ledger (st : SystemState) (k : SeLe4n.ObjId) (b : B
         split
         · rfl
         split
-        · rw [storeObject_ledger]
-          cases storeObject k _ st with
-          | error e => rfl
-          | ok p => obtain ⟨⟨⟩, S1⟩ := p; exact storeTcbQueueLinks_ledger ws S1 t _ _ _
-        · rw [lookupTcb_ledger]
-          cases lookupTcb st _ with
-          | none => rfl
-          | some tl =>
-            dsimp only
-            rw [storeObject_ledger]
-            cases storeObject k _ st with
-            | error e => rfl
-            | ok p =>
-              obtain ⟨⟨⟩, S1⟩ := p
-              dsimp only [Except.map]
-              rw [storeTcbQueueLinks_ledger]
-              cases storeTcbQueueLinks S1 _ _ _ _ with
-              | error e => rfl
-              | ok S2 => exact storeTcbQueueLinks_ledger ws S2 t _ _ _
+        · rfl
+        · unfold storeObject
+          rfl
     | _ => rfl
 theorem linkReply_ledger (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId) :
     SystemState.linkReply rid c (recordPhysicalWrites st ws) =
@@ -437,7 +393,7 @@ theorem endpointReceiveDualOnCore_ledger (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId
   | none => dsimp only; rw [getObject?_ledger]; split <;> rfl
   | some ep =>
     dsimp only
-    cases ep.sendQ.head with
+    cases ep.sendHead with
     | some _ =>
       dsimp only
       rw [endpointQueuePopHead_ledger]

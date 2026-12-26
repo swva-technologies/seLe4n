@@ -17,7 +17,7 @@ The `storeTcbIpcState_*` / `storeTcbIpcStateAndMessage_*` /
 preservation of `ipcInvariant` specifically (an invariant about
 notifications, not TCB fields). A companion "field-preservation"
 lemma set — `storeObject_nonTcb_preserves_tcb_ipcState`,
-`storeObject_nonTcb_preserves_tcb_queueNext`, etc. — has been derived
+`storeObject_nonTcb_preserves_tcb_pendingMessage`, etc. — has been derived
 via `storeObject_objects_ne` at each call site in `Structural/*.lean`
 rather than lifted to a named helper per field. Rationale: the
 derivation is a one-liner at every call site (`rw [storeObject_objects_ne]`)
@@ -261,17 +261,17 @@ theorem endpointReply_preserves_ipcInvariant
 -- call sites here resolve it unchanged through the `Defs` import.
 
 -- ============================================================================
--- WS-F1: Dual-queue endpoint invariant preservation (F-10 remediation)
+-- WS-F1: Wait-ring endpoint invariant preservation (F-10 remediation)
 --
--- TPI-D08: Dual-queue preservation proof infrastructure
+-- TPI-D08: Wait-ring preservation proof infrastructure
 --
 -- Architecture: endpointSendDual/endpointReceiveDual compose
 -- endpointQueuePopHead/endpointQueueEnqueue (private, multi-step storeObject
 -- chains) with storeTcbIpcStateAndMessage + removeRunnable/ensureRunnable.
 --
 -- Structural argument (verified by construction):
--- 1. endpointQueuePopHead/Enqueue modify ONLY sendQ/receiveQ intrusive fields
--- on the target endpoint (using `(ep.withSendQ q')` / `(ep.withReceiveQ q')`).
+-- 1. endpointQueuePopHead/Enqueue modify ONLY the ring word and side bit of the
+-- target endpoint and the ring links of the threads they relink.
 -- Notification objects are UNCHANGED. Therefore ipcInvariant
 -- (notification well-formedness) is preserved.
 -- 2. All intermediate storeObject calls target either the endpoint ID or
@@ -293,15 +293,6 @@ theorem endpointReply_preserves_ipcInvariant
 -- ============================================================================
 -- WS-F1: Compositional ipcInvariant preservation helpers
 -- ============================================================================
-
-/-- storeTcbQueueLinks preserves ipcInvariant (pure backward transport). -/
-theorem storeTcbQueueLinks_preserves_ipcInvariant
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
-    (hInv : ipcInvariant st) (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    ipcInvariant st' := by
-  exact fun oid ntfn h => hInv oid ntfn (storeTcbQueueLinks_notification_backward st st' tid prev pprev next oid ntfn hObjInv hStep h)
 
 /-- Storing an endpoint preserves ipcInvariant (which only checks notifications).
     Endpoints are a different object kind, so storing an endpoint cannot affect notifications. -/
@@ -359,9 +350,9 @@ theorem storeTcbPendingMessage_preserves_ipcInvariant
     ipcInvariant st' := by
   exact fun oid ntfn h => hInv oid ntfn (storeTcbPendingMessage_notification_backward st st' tid msg oid ntfn hObjInv hStep h)
 
-/-- endpointQueuePopHead preserves ipcInvariant. PopHead modifies only sendQ/receiveQ
-    on the target endpoint and stores TCBs via storeTcbQueueLinks. ipcInvariant checks
-    notification well-formedness, which is unchanged by sendQ/receiveQ updates. -/
+/-- endpointQueuePopHead preserves ipcInvariant. PopHead modifies only the target
+    endpoint's ring word and its waiters' ring links. ipcInvariant checks
+    notification well-formedness, which neither write changes. -/
 theorem endpointQueuePopHead_preserves_ipcInvariant
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (st st' : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : ipcInvariant st) (hObjInv : st.objects.invExt)
@@ -370,7 +361,7 @@ theorem endpointQueuePopHead_preserves_ipcInvariant
   exact fun oid ntfn hObjPost => hInv oid ntfn (endpointQueuePopHead_notification_backward endpointId isReceiveQ st st' tid oid ntfn hObjInv hStep hObjPost)
 
 /-- endpointQueueEnqueue preserves ipcInvariant. Same structural argument as PopHead:
-    only sendQ/receiveQ fields and TCB queue links are modified. -/
+    only the endpoint's ring word and side bit and TCB ring links are modified. -/
 theorem endpointQueueEnqueue_preserves_ipcInvariant
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (enqueueTid : SeLe4n.ThreadId)
     (st st' : SystemState)
@@ -455,8 +446,8 @@ theorem contracts_of_same_scheduler_ipcState
     (schedulerEqExceptReschedule_of_eq hSched) hIpc hContract
 
 /-- WS-F1/TPI-D08: endpointSendDual preserves ipcInvariant.
-Dual-queue operations modify only sendQ/receiveQ intrusive queue pointers
-and TCB queue links; notification objects are unchanged. See TPI-D08
+Endpoint ring operations modify only the endpoint's ring word and side bit
+and TCB ring links; notification objects are unchanged. See TPI-D08
 structural argument above. -/
 theorem endpointSendDual_preserves_ipcInvariant
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
@@ -471,7 +462,7 @@ theorem endpointSendDual_preserves_ipcInvariant
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- Handshake path: PopHead → storeTcbIpcStateAndMessage → ensureRunnable
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -554,7 +545,7 @@ theorem endpointSendDual_preserves_schedulerInvariantBundle
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- Handshake: PopHead → storeTcbIpcStateAndMessage(.ready) → ensureRunnable
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -589,7 +580,7 @@ theorem endpointSendDual_preserves_schedulerInvariantBundle
                   have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
                 have hNe : x ≠ pair.1 := by
                   have hHeadEq := endpointQueuePopHead_returns_head endpointId true st ep pair.1 pair.2.2 hObj hPop
-                  simp at hHeadEq
+                  simp only [Endpoint.headOf, ↓reduceIte] at hHeadEq
                   intro hEq; rw [hEq] at hCurr
                   have := hCurrNotHead; simp [currentNotEndpointQueueHead, hCurr] at this
                   exact (this endpointId ep hObj).1 hHeadEq
@@ -788,7 +779,7 @@ theorem endpointSendDual_preserves_ipcSchedulerContractPredicates
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- Handshake: PopHead → storeTcbIpcStateAndMessage(.ready) → ensureRunnable
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -917,7 +908,7 @@ theorem endpointReceiveDual_preserves_ipcInvariant
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         -- Handshake: PopHead → senderWasCall check → storeTcbIpcStateAndMessage → ...
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -1355,7 +1346,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         -- Handshake: PopHead → senderWasCall check → storeTcbIpcStateAndMessage → ...
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -1490,7 +1481,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                       have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
                     have hNe : x ≠ pair.1 := by
                       have hHeadEq := endpointQueuePopHead_returns_head endpointId false st ep pair.1 pair.2.2 hObj hPop
-                      simp at hHeadEq
+                      simp only [Endpoint.headOf, ↓reduceIte, Bool.false_eq_true] at hHeadEq
                       intro hEq; rw [hEq] at hCurr
                       have := hCurrNotHead; simp [currentNotEndpointQueueHead, hCurr] at this
                       exact (this endpointId ep hObj).2 hHeadEq
@@ -1743,7 +1734,7 @@ theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         -- Handshake: PopHead → senderWasCall check → storeTcbIpcStateAndMessage → ...
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -2108,26 +2099,26 @@ theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
                   have ⟨hRunSt2, _⟩ := (removeRunnable_runnable_mem Sbase receiver tid).mp hRun'
                   exact hBlockNotif' tid tcb' nid hTcbPre hIpcState' (show tid ∈ st1.scheduler.runnable by rwa [← hSchedBaseEq])
 
-/-- WS-F1/TPI-D08: endpointQueueRemoveDual preserves ipcInvariant.
-Arbitrary O(1) removal only modifies TCB queue links and endpoint head/tail pointers
-(sendQ/receiveQ); it does not change notification objects. -/
-theorem endpointQueueRemoveDual_preserves_ipcInvariant
+/-- WS-F1/TPI-D08: endpointQueueRemoveStep preserves ipcInvariant.
+Removal from anywhere in the ring only modifies TCB ring links and the endpoint's
+ring word; it does not change notification objects. -/
+theorem endpointQueueRemoveStep_preserves_ipcInvariant
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isSendQ : Bool) (tid : SeLe4n.ThreadId)
     (hInv : ipcInvariant st) (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isSendQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isSendQ tid st = .ok ((), st')) :
     ipcInvariant st' := by
-  exact fun oid ntfn hObjPost => hInv oid ntfn (endpointQueueRemoveDual_notification_backward st st' endpointId isSendQ tid oid ntfn hObjInv hStep hObjPost)
+  exact fun oid ntfn hObjPost => hInv oid ntfn (endpointQueueRemoveStep_notification_backward st st' endpointId isSendQ tid oid ntfn hObjInv hStep hObjPost)
 
-/-- WS-F1/TPI-D08: endpointQueueRemoveDual preserves schedulerInvariantBundle. -/
-theorem endpointQueueRemoveDual_preserves_schedulerInvariantBundle
+/-- WS-F1/TPI-D08: endpointQueueRemoveStep preserves schedulerInvariantBundle. -/
+theorem endpointQueueRemoveStep_preserves_schedulerInvariantBundle
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isSendQ : Bool) (tid : SeLe4n.ThreadId)
     (hInv : schedulerInvariantBundle st) (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isSendQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isSendQ tid st = .ok ((), st')) :
     schedulerInvariantBundle st' := by
   rcases hInv with ⟨hQCC, hRQU, hCTV⟩
-  have hSchedEq := endpointQueueRemoveDual_scheduler_eq st st' endpointId isSendQ tid hStep
+  have hSchedEq := endpointQueueRemoveStep_scheduler_eq st st' endpointId isSendQ tid hStep
   refine ⟨hSchedEq ▸ hQCC, hSchedEq ▸ hRQU, ?_⟩
   unfold currentThreadValid
   rw [hSchedEq]
@@ -2137,22 +2128,22 @@ theorem endpointQueueRemoveDual_preserves_schedulerInvariantBundle
     have hCTV' : ∃ tcb', st.objects[ctid.toObjId]? = some (.tcb tcb') := by
       simp [currentThreadValid, hCurr] at hCTV; exact hCTV
     rcases hCTV' with ⟨tcbC, hTcbC⟩
-    exact endpointQueueRemoveDual_tcb_forward st st' endpointId isSendQ tid ctid.toObjId tcbC hObjInv hStep hTcbC
+    exact endpointQueueRemoveStep_tcb_forward st st' endpointId isSendQ tid ctid.toObjId tcbC hObjInv hStep hTcbC
 
-/-- WS-F1/TPI-D08: endpointQueueRemoveDual preserves ipcSchedulerContractPredicates.
-endpointQueueRemoveDual only modifies queue link fields via storeObject (endpoint)
+/-- WS-F1/TPI-D08: endpointQueueRemoveStep preserves ipcSchedulerContractPredicates.
+endpointQueueRemoveStep only modifies queue link fields via storeObject (endpoint)
 and storeTcbQueueLinks. The scheduler is unchanged and all TCB ipcStates are
 preserved, so the contract predicates are maintained via
 contracts_of_same_scheduler_ipcState. -/
-theorem endpointQueueRemoveDual_preserves_ipcSchedulerContractPredicates
+theorem endpointQueueRemoveStep_preserves_ipcSchedulerContractPredicates
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isSendQ : Bool) (tid : SeLe4n.ThreadId)
     (hContract : ipcSchedulerContractPredicates st) (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isSendQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isSendQ tid st = .ok ((), st')) :
     ipcSchedulerContractPredicates st' :=
   contracts_of_same_scheduler_ipcState st st'
-    (endpointQueueRemoveDual_scheduler_eq st st' endpointId isSendQ tid hStep)
-    (fun anyTid tcb' h => endpointQueueRemoveDual_tcb_ipcState_backward st st' endpointId isSendQ tid anyTid tcb' hObjInv hStep h)
+    (endpointQueueRemoveStep_scheduler_eq st st' endpointId isSendQ tid hStep)
+    (fun anyTid tcb' h => endpointQueueRemoveStep_tcb_ipcState_backward st st' endpointId isSendQ tid anyTid tcb' hObjInv hStep h)
     hContract
 
 -- ============================================================================
@@ -2193,7 +2184,7 @@ theorem endpointSendDual_preserves_objects_invExt
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- PR #873 round 17: the rendezvous arm resolves the sender before
         -- popping. It never did, so a send naming a nonexistent thread
@@ -2249,7 +2240,7 @@ theorem endpointReceiveDual_preserves_objects_invExt
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         cases hPop : endpointQueuePopHead endpointId false st with
         | error e => simp [hHead, hPop] at hStep
@@ -2419,7 +2410,6 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariant
 theorem endpointReceiveDualWithCaps_preserves_ipcInvariant
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
-
 
     (st st' : SystemState) (senderId : SeLe4n.ThreadId)
     (summary : CapTransferSummary)

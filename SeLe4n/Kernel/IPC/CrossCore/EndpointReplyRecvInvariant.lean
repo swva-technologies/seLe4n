@@ -953,7 +953,7 @@ theorem endpointReceiveDualWithCapsOnCore_dequeuedNotOwner
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : Concurrency.CoreId) (st st' : SystemState) (dequeued : SeLe4n.ThreadId)
     (summary : CapTransferSummary) (sgi : Option (Concurrency.CoreId × Concurrency.SgiKind))
-    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
+    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) (hRings : waitRingsConsistent st)
     (hRecvNotOwner : ∀ (s : SeLe4n.ThreadId) (sTcb : TCB) (sc0 : SeLe4n.SchedContextId),
       st'.getTcb? s = some sTcb → sTcb.schedContextBinding ≠ .donated sc0 receiver)
     (hStep : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st =
@@ -971,7 +971,7 @@ theorem endpointReceiveDualWithCapsOnCore_dequeuedNotOwner
     | none => rw [hEp] at hS; cases hS
     | some ep =>
       rw [hEp] at hS
-      have hHead : ep.sendQ.head = some sender := hS
+      have hHead : ep.sendHead = some sender := hS
       rw [endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head endpointId receiver replyId
         executingCore st st' dequeued summary sgi ep sender hEp hHead hStep]
       have hBnd := endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous
@@ -979,7 +979,7 @@ theorem endpointReceiveDualWithCapsOnCore_dequeuedNotOwner
       rw [hStep] at hBnd
       refine notDonationOwner_of_notBlockedOnReply hInv.donationOwnerValid hBnd ?_
       intro tcb hT ep' hR
-      have hQ := (hInv.queueHeadBlockedConsistent endpointId ep sender tcb
+      have hQ := (hRings.queueHeadBlockedConsistent endpointId ep sender tcb
         ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).2 hHead
       rcases hQ with h | h <;> rw [h] at hR <;> cases hR
@@ -1286,7 +1286,7 @@ theorem schedLockSet_endpointReplyRecvOnCore_covers_preReturnMigration
     (hPop : replyRecvPopDonation replyId prevCaller st1 = .ok (returned?, st1q))
     (hX : replyRecvReplyTransfer none st receiver prevCaller grant st1q = .ok (xs, st1p))
     (hObjInv : (receiveReturnSchedContext true (replyRecvAnswerCaller none st1p prevCaller xs.capInfo) receiver).objects.invExt)
-    (hEp : (receiveReturnSchedContext true (replyRecvAnswerCaller none st1p prevCaller xs.capInfo) receiver).getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : (receiveReturnSchedContext true (replyRecvAnswerCaller none st1p prevCaller xs.capInfo) receiver).getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none)
     (hDon : preReceiveDonation? (receiveReturnSchedContext true (replyRecvAnswerCaller none st1p prevCaller xs.capInfo) receiver) receiver = some (scId, owner))
     (hClean : cleanupPreReceiveDonationChecked (receiveReturnSchedContext true (replyRecvAnswerCaller none st1p prevCaller xs.capInfo) receiver)
       receiver = .ok stClean) :
@@ -1430,7 +1430,7 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_no_preReturn
         endpointReceiveDualOnCore_state_of_no_endpoint endpointId receiver replyId executingCore
           st hEp]
   | some ep =>
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some sender =>
           exact endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_rendezvous endpointId
             receiver replyId executingCore st ep sender hEp
@@ -1561,7 +1561,6 @@ theorem replyRecvPostReceiveDonation_replenishQueueOnCore_ne
       rw [← hEq,
         descheduleAtPlacement_replenishQueueOnCore]
 
-
 /-- ...and keeps object-store integrity, on a pop that returned nothing. -/
 theorem replyRecvPostReceiveDonation_preserves_objects_invExt_of_none
     (tid nextThread : SeLe4n.ThreadId)
@@ -1622,7 +1621,6 @@ theorem replyRecvPostReceiveDonation_preserves_objects_invExt
         ((Prod.mk.inj (Except.ok.inj h)).2)
       rw [← hEq]
       exact (descheduleAtPlacement_preserves_objects_invExt st holder hObjInv)
-
 
 /-- **WS-RR RR8.12 Cut C2 (the exactness licence)**: where the segment is empty —
 the pop handed nothing back and the receive leg's block path returns no loan — the
@@ -1706,7 +1704,6 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_of_no_donation
       (by rw [hDecl]; simp)
   rw [← hOut]
   rw [hR3, hR2, hR1]
-
 
 /-- **WS-RR RR8.12 Cut C6e (the exactness frame)**: the live `.replyRecv` arm
 writes no replenish queue outside `replyRecvHandoffReplenishCores` — the
@@ -1821,7 +1818,6 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_ne
               rw [← hOut]
               rw [hR3, hR2, hR1p, hR1]
 
-
 /-- **WS-RR RR8.12 Cut C6f (the exactness frame)**: the `.receive` arm's leg and
 WS-OD OD3.6 donation write no replenish queue outside
 `endpointReceiveHandoffReplenishCores` — the FOOTPRINT's own segment, keyed on it
@@ -1876,7 +1872,7 @@ theorem endpointReceiveLegAndDonation_replenishQueueOnCore_ne (endpointId : SeLe
   | some sender =>
     -- The RENDEZVOUS paths: the leg reports the send queue's head.
     obtain ⟨ep, hEp, hHead⟩ : ∃ ep, st.getEndpoint? endpointId = some ep ∧
-        ep.sendQ.head = some sender := by
+        ep.sendHead = some sender := by
       unfold receiveRendezvousSender? at hSender
       cases hE : st.getEndpoint? endpointId with
       | none => rw [hE] at hSender; simp at hSender
@@ -1974,7 +1970,6 @@ theorem endpointReceiveLegAndDonation_replenishQueueOnCore_ne (endpointId : SeLe
         simp only [Bool.false_eq_true, ite_false] at hDon
         rw [(Except.ok.inj hDon).symm]
 
-
 -- ============================================================================
 -- Audit IPC-2 (`v0.36.49`): object-store integrity and observer atomicity of the
 -- live ReplyRecv
@@ -2069,7 +2064,7 @@ theorem endpointReplyRecvOnCore_observer_atomic
     (observed : SeLe4n.ThreadId) (installsCaps : Bool)
     (redonatedSc? : Option SeLe4n.SchedContextId)
     (belowHeadReply? : Option SeLe4n.ReplyId) (outerCaller? : Option SeLe4n.ThreadId)
-    (queueNeighbour? : Option SeLe4n.ThreadId)
+    (queueNeighbour : RingNeighbours)
     (redonationOldHead? donatedHead? : Option SeLe4n.ReplyId)
     (preReturnSc? : Option SeLe4n.SchedContextId) (preReturnOwner? : Option SeLe4n.ThreadId)
     (preReturnHead? preReturnBelowHead? : Option SeLe4n.ReplyId)
@@ -2081,7 +2076,7 @@ theorem endpointReplyRecvOnCore_observer_atomic
     (s : LockedSystemState) :
     let S := lockSet_replyRecv receiver cnRoot prevCaller endpointId newSender? donatedSc?
       donatedOwner? (some replyId) installsCaps redonatedSc?
-      belowHeadReply? outerCaller? queueNeighbour? redonationOldHead? donatedHead?
+      belowHeadReply? outerCaller? queueNeighbour redonationOldHead? donatedHead?
       preReturnSc? preReturnOwner? preReturnHead? preReturnBelowHead?
       preReturnOuterCaller? answeredFrameAbove? answeredFrameBelow? senderRoot?
     let action : SystemState → SystemState × Except KernelError CapTransferSummary :=
@@ -2093,8 +2088,6 @@ theorem endpointReplyRecvOnCore_observer_atomic
       = threadIpcStateObserver observed (action s.kernel).1 := by
   intro S action
   exact lockSet_observer_atomic S executingCore action s _
-
-
 
 -- ============================================================================
 -- WS-SX SX33: the donation pop's admission, read before the reply leg

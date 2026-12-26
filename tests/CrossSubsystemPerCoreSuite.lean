@@ -153,7 +153,7 @@ open SeLe4n.Kernel.Concurrency
 #check @endpointReplyRecv_preserves_ipcSchedulerContractPredicates_smp
 #check @notificationSignal_preserves_ipcSchedulerContractPredicates_smp
 #check @notificationWait_preserves_ipcSchedulerContractPredicates_smp
-#check @endpointQueueRemoveDual_preserves_ipcSchedulerContractPredicates_smp
+#check @endpointQueueRemoveStep_preserves_ipcSchedulerContractPredicates_smp
 #check @advanceTimerState_preserves_registerDecodeConsistent_smp
 #check @writeRegisterState_preserves_registerDecodeConsistent_smp
 #check @timerTick_preserves_schedContextRunQueueConsistent_smp
@@ -581,7 +581,7 @@ private def runModifiedFieldsChecks : IO Unit := do
 
 /-- Elaboration pins for the write-set surface: the completeness theorem that
 holds `StateField` to `SystemState`, and one honesty theorem per declared list —
-four lists, the dual-queue and capability composites included. -/
+four lists, the wait-ring and capability composites included. -/
 private def writeSetSurfaceElaborates : Bool :=
   have _ := @SystemState.eq_of_fieldEq_all
   have _ := @storeObject_preservesFieldsOutside

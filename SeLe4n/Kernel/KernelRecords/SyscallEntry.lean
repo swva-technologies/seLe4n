@@ -47,9 +47,6 @@ theorem RecordsArmPremises.of_objects_scheduler_eq {s s' : SystemState}
   rw [hG] at ht
   have Q := P.inactiveQuiescent t tcb ht hI
   exact ⟨fun x hx => Q.ready x (by rw [← hG]; exact hx),
-    fun x hx => Q.noNext x (by rw [← hG]; exact hx),
-    fun x hx => Q.noPrev x (by rw [← hG]; exact hx),
-    fun x hx => Q.noPPrev x (by rw [← hG]; exact hx),
     fun x hx => Q.noStash x (by rw [← hG]; exact hx),
     fun x hx => Q.noPendingMsg x (by rw [← hG]; exact hx),
     fun x hx => Q.noBudget x (by rw [← hG]; exact hx)⟩
@@ -59,8 +56,7 @@ every `.Inactive` thread quiescent. -/
 theorem inactiveQuiescent_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
     (hInv : st.objects.invExt)
     (hf : ∀ x, (f x).threadState = x.threadState ∧ (f x).ipcState = x.ipcState ∧
-      (f x).queueNext = x.queueNext ∧ (f x).queuePrev = x.queuePrev ∧
-      (f x).queuePPrev = x.queuePPrev ∧ (f x).pendingReceiveReply = x.pendingReceiveReply ∧
+      (f x).pendingReceiveReply = x.pendingReceiveReply ∧
       (f x).pendingMessage = x.pendingMessage ∧ (f x).timeoutBudget = x.timeoutBudget)
     (hQ : ∀ t tcb, st.getTcb? t = some tcb → tcb.threadState = .Inactive →
       threadIpcFieldsQuiescent st t) :
@@ -75,23 +71,18 @@ theorem inactiveQuiescent_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {
     | some x =>
       rw [hx, Option.map_some] at hG
       cases hG
-      obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := hf x
+      obtain ⟨h0, h1, h5, h6, h7⟩ := hf x
       have Q := hQ t x hx (by rw [← h0]; exact hI)
       have E : ∀ y, (st.updateTcb tid f).getTcb? t = some y → y = f x := fun y hy =>
         Option.some.inj (hy.symm.trans ht)
       exact ⟨fun y hy => by rw [E y hy]; exact h1.trans (Q.ready x hx),
-        fun y hy => by rw [E y hy]; exact h2.trans (Q.noNext x hx),
-        fun y hy => by rw [E y hy]; exact h3.trans (Q.noPrev x hx),
-        fun y hy => by rw [E y hy]; exact h4.trans (Q.noPPrev x hx),
         fun y hy => by rw [E y hy]; exact h5.trans (Q.noStash x hx),
         fun y hy => by rw [E y hy]; exact h6.trans (Q.noPendingMsg x hx),
         fun y hy => by rw [E y hy]; exact h7.trans (Q.noBudget x hx)⟩
   · have Q := hQ t tcb hG.symm hI
     have E : ∀ y, (st.updateTcb tid f).getTcb? t = some y → st.getTcb? t = some y :=
       fun y hy => by rw [← hy, ht]; exact hG.symm
-    exact ⟨fun y hy => Q.ready y (E y hy), fun y hy => Q.noNext y (E y hy),
-      fun y hy => Q.noPrev y (E y hy), fun y hy => Q.noPPrev y (E y hy),
-      fun y hy => Q.noStash y (E y hy), fun y hy => Q.noPendingMsg y (E y hy),
+    exact ⟨fun y hy => Q.ready y (E y hy), fun y hy => Q.noStash y (E y hy), fun y hy => Q.noPendingMsg y (E y hy),
       fun y hy => Q.noBudget y (E y hy)⟩
 
 /-- The ABI argument spill writes one thread's registers alone, so it keeps
@@ -105,7 +96,7 @@ theorem RecordsArmPremises.writeFfiRegistersToTcb {st : SystemState} (tid : SeLe
     P.deletes.2
   unfold Platform.FFI.writeFfiRegistersToTcb at F ⊢
   refine ⟨⟨ipcReachable_of_bundle F ?_, F⟩,
-    inactiveQuiescent_updateTcb hInv (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    inactiveQuiescent_updateTcb hInv (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩)
       P.inactiveQuiescent, P.ready.updateTcb _ _⟩
   refine ReachLinkFrame.preserves (st := st) ?_ P.deletes.1.reachQueueInvariant
   exact ReachLinkFrame.updateTcb st tid _ hInv fun _ => rfl
@@ -340,7 +331,6 @@ theorem replyRecvNothingReceivedAfterReply_facts
   have K := K1.trans (K2.trans (K3.trans (K4.trans K5)))
   exact ⟨B.queueHeadBlocked hQp, hC.of_kind K.kind (B.ready hRp)⟩
 
-
 /-- **The ABI dispatch keeps the records**: the argument spill (a register
 write, which keeps the premises), then the checked entry, a capability-fault
 delivery for the running caller, or a refusal record. -/
@@ -374,6 +364,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
     rename_i ke hE
     have hInv1 := P1.deletes.2.1.2.1
     have hIpc1 := P1.deletes.2.1.1
+    have hQH1 := P1.deletes.1.waitRingsConsistent.queueHeadBlockedConsistent
     -- WS-SX SX34: a reply-receive's stopped state keeps the records; it raises a
     -- capability fault only where it stopped where it started
     -- (`cancelReceiveBusyReply_cases_of_fault`), so the fault's delivery reads
@@ -416,9 +407,9 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
       intro f hF
       rcases cancelReceiveBusyReply_cases_of_fault hInv1 hCur1 hE hF with
         hEq | ⟨t', hd, hC', hne, hEq⟩ | hB
-      · rw [hEq]; exact hIpc1.queueHeadBlockedConsistent
+      · rw [hEq]; exact hQH1
       · rw [hEq]; rw [hCur1] at hC'; cases hC'
-        exact cancelReplyHolder_queueHeadBlockedConsistent _ hd hInv1 (.of_ipcInvariantFull hIpc1)
+        exact cancelReplyHolder_queueHeadBlockedConsistent _ hd hInv1 (.of_waitRingsConsistent P1.deletes.1.waitRingsConsistent)
       · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
         -- state the signal arm's reply left, or on the nothing-received state
         rcases hB.fault_stop hInv1 hCur1 hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant,
@@ -429,10 +420,10 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
               (ipcReadViewAgreement.of_objectsAgreeOffTaint
                 (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx) ?_ <;>
           rw [hS]
-        · exact hIpc1.queueHeadBlockedConsistent
+        · exact hQH1
         · exact (replyTransferOnCoreChecked_receiveLegFacts hInv1
-            hIpc1.queueHeadBlockedConsistent (hR1 e tid hCur1).ready hR).1
-        · exact (replyRecvNothingReceivedAfterReply_facts hInv1 hIpc1.queueHeadBlockedConsistent
+            hQH1 (hR1 e tid hCur1).ready hR).1
+        · exact (replyRecvNothingReceivedAfterReply_facts hInv1 hQH1
             (hR1 e tid hCur1) hR hPop hX).1
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR at h hS hFF

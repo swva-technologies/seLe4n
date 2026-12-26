@@ -570,7 +570,6 @@ theorem configuredSchedContext_boundThread (budget period : UInt64) (extraRefill
   unfold SchedContext.boundThread
   rw [(configuredSchedContext_binding budget period extraRefills badge flags timer keep sc).1]
 
-
 /-- **WS-RR RR8.12 Cut B2 (`v0.35.182`)**: a thread a bind must PLACE.
 
 seL4-MCS's `schedContext_bindTCB` ends in
@@ -794,7 +793,6 @@ def schedContextConfigure (vScId : ValidObjId) (budget period : UInt64) (extraRe
             | none => .ok ((), stStored)  -- bound thread's TCB missing: leave as-is
       | none => .error .objectNotFound
 
-
 /-- **WS-ZA ZA5.2**: `schedContextConfigure`'s checks, read before any write:
 the parameters, the context and a store that changes only the object table.  When they pass the configure's state is
 `schedContextConfigurePerform` (`schedContextConfigure_of_admitted`). -/
@@ -880,7 +878,6 @@ across it). -/
     | some b =>
       dsimp only
 
-
 /-- **WS-ZA ZA5.2**: an admitted configure succeeds, and its state is the
 perform's. -/
 theorem schedContextConfigure_of_admitted (st : SystemState) (vScId : ValidObjId)
@@ -939,7 +936,6 @@ theorem schedContextConfigure_of_admitted (st : SystemState) (vScId : ValidObjId
 -- only to a caller that holds no context (`reply_pop`'s held arm,
 -- `keepDonatedSchedContext`), so a lender that is bound here keeps the context
 -- it is bound to and the loaned one stays with its holder.
-
 
 /-- A thread the bind places is no idle thread: an idle thread is never queued. -/
 theorem bindPlacesParkedThread_not_idle {st : SystemState} {tid : SeLe4n.ThreadId}
@@ -1963,7 +1959,6 @@ theorem schedContextBind_leaves_unplaced_of_exhausted
       · exact absurd h (by simp)
   · exact absurd h (by simp)
 
-
 -- ============================================================================
 -- The unbind's run-queue agreement and current placement (WS-ZA ZA4.5)
 -- ============================================================================
@@ -2222,7 +2217,6 @@ theorem schedContextUnbind_runQueueStage_of_dequeued (vScId : SeLe4n.ValidObjId)
               (hR := fun _ => by rw [show st.objects[vScId.val]? = _ from hScRaw]; rfl)
               (hY := by rw [show st.objects[vScId.val]? = _ from hScRaw]; rfl)
   · contradiction
-
 
 /-- The unbind keeps the run queues in agreement with the links: the current
 slot and the flag are not read by it, the two object writes move no link, and

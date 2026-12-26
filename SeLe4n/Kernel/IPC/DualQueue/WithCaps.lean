@@ -13,7 +13,7 @@ import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
 /-! # IPC Dual-Queue WithCaps Wrappers (M-D01 / WS-M3)
 
-Wrapper operations that compose the dual-queue IPC operations with the
+Wrapper operations that compose the wait-ring IPC operations with the
 capability transfer of a rendezvous (seL4's `transferCaps`).
 
 The transfer only occurs when a rendezvous happens.  When the sender is
@@ -64,7 +64,7 @@ receiver with no receive slot. -/
 def rendezvousCapsDestination? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) : Option SeLe4n.ObjId :=
   if (sendCapRequest st endpointId sender payload).isNone then none
-  else (((st.getEndpoint? endpointId).bind (·.receiveQ.head)).bind
+  else (((st.getEndpoint? endpointId).bind (·.recvHead)).bind
     (receiverCapSlot? st)).map (·.cnode)
 
 /-- WS-ZA ZA4.7: a frame sent without the grant right asks to transfer nothing,
@@ -198,7 +198,7 @@ noncomputable def endpointSendDualWithCaps
     (payload : SendPayload) : Kernel CapTransferSummary :=
   fun st =>
     let req := sendCapRequest st endpointId sender payload
-    let recv? := (st.getEndpoint? endpointId).bind (·.receiveQ.head)
+    let recv? := (st.getEndpoint? endpointId).bind (·.recvHead)
     let target? := recv?.bind (receiverCapTarget? st)
     match endpointSendDual endpointId sender payload st with
     | .error e => .error e
@@ -263,7 +263,7 @@ noncomputable def endpointCallWithCaps
     (payload : SendPayload) : Kernel CapTransferSummary :=
   fun st =>
     let req := sendCapRequest st endpointId caller payload
-    let recv? := (st.getEndpoint? endpointId).bind (·.receiveQ.head)
+    let recv? := (st.getEndpoint? endpointId).bind (·.recvHead)
     let target? := recv?.bind (receiverCapTarget? st)
     match endpointCall endpointId caller payload st with
     | .error e => .error e
@@ -338,7 +338,7 @@ theorem endpointSendDualWithCaps_writes_destination
     exact .of_eq (by rw [hStep.2])
   | some r =>
     simp only [hReq] at hStep
-    cases hR : (st.getEndpoint? endpointId).bind (·.receiveQ.head) with
+    cases hR : (st.getEndpoint? endpointId).bind (·.recvHead) with
     | none => simp [hR] at hStep
     | some rid =>
       simp only [hR, Option.bind_some] at hStep
@@ -367,7 +367,7 @@ theorem endpointCallWithCaps_writes_destination
     exact .of_eq (by rw [hStep.2])
   | some r =>
     simp only [hReq] at hStep
-    cases hR : (st.getEndpoint? endpointId).bind (·.receiveQ.head) with
+    cases hR : (st.getEndpoint? endpointId).bind (·.recvHead) with
     | none => simp [hR] at hStep
     | some rid =>
       simp only [hR, Option.bind_some] at hStep

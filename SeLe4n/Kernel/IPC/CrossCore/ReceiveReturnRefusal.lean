@@ -46,12 +46,8 @@ theorem popHeadRefusal?_of_receiveReadsKept {s' s : SystemState} (h : receiveRea
       · next tid _ =>
         have hT := h.lookupTcb_off tid
         cases hs' : lookupTcb s' tid <;> cases hs : lookupTcb s tid <;> rw [hs', hs] at hT <;>
-          simp only [Option.map_some, Option.map_none, Option.some.injEq, reduceCtorEq] at hT
-        all_goals try rfl
-        next t' t =>
-          have e4 : t'.queueNext = t.queueNext :=
-            (congrArg TCB.queueNext hT : (tcbOffBinding t').queueNext = (tcbOffBinding t).queueNext)
-          simp only [e4, h.kinds.lookupTcb]
+          simp only [Option.map_some, Option.map_none, reduceCtorEq] at hT
+        all_goals rfl
 
 theorem replyReadsKept.getReply? {s' s : SystemState} (h : replyReadsKept s' s)
     (rid : SeLe4n.ReplyId) : s'.getReply? rid = s.getReply? rid := by
@@ -139,7 +135,7 @@ theorem dualReceiveRefusal?_returned {R S : SystemState} (hR : receiveReadsKept 
     rw [this]
   | some ep =>
     dsimp only
-    cases ep.sendQ.head with
+    cases ep.sendHead with
     | some sender =>
       dsimp only
       rw [popHeadRefusal?_of_receiveReadsKept hR]
@@ -285,7 +281,7 @@ theorem handoffRefusal?_returned {R S : SystemState} (hR : receiveReadsKept R S)
   | none => rfl
   | some ep =>
   dsimp only
-  cases ep.sendQ.head with
+  cases ep.sendHead with
   | none => rfl
   | some sender =>
   dsimp only

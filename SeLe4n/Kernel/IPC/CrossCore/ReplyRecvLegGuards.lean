@@ -236,7 +236,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   have hG' := hG
   simp only [receiveCallDonatesPastPop, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩, hRidRes⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩, hRidRes⟩ := hG'
   obtain ⟨k, hk, hk0⟩ : ∃ k, sTcb.scBindingScCode = k ∧ ¬k = 0 :=
     ⟨_, rfl, fun h => by simp only [callerContextReady, h, ↓reduceIte, Bool.false_eq_true] at hCtx⟩
   have hCtx' := hCtx
@@ -364,7 +364,6 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   have hBind : sTcb1.scBindingScCode = sTcb.scBindingScCode := wl TCB.scBindingScCode (fun _ => rfl)
   have hAff : sTcb1.cpuAffinity = sTcb.cpuAffinity := wl TCB.cpuAffinity (fun _ => rfl)
   have hROc : sTcb1.replyObjectCode = sTcb.replyObjectCode := wl TCB.replyObjectCode (fun _ => rfl)
-  have hQ : sTcb1.queueNext = sTcb.queueNext := by simp only [TCB.queueNext, hKept.queueNext]
   have hDs : determineTargetCore P s = determineTargetCore st s := by
     unfold determineTargetCore
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hsP, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS]
@@ -396,7 +395,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
     have := congrArg SchedContext.scReply ekP
     exact this
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
-  have hSWP := sendWakesInPlace_of_frame epId s sTcb.queueNext hKP hV hTcbP hSW
+  have hSWP := sendWakesInPlace_of_frame epId s hKP hV hSW
   have hLRtP := hSL hLRt
   have hFRtP := (hKP _).trans hFRt
   have hLRP := hSL hLR
@@ -404,7 +403,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   have hLscP := hSL hLsc
   have hFscP := (hKP _).trans hFsc
   unfold receiveCallDonatesInPlace receiveCallTakesReplyInPlace
-  rw [hPtG, hPrG, hQ, hRO', hKept.ipcState]
+  rw [hPtG, hPrG, hRO', hKept.ipcState]
   simp only [callDonationReady_eq_callerContextReady, callerContextReady, hBind, hk, hk0, ↓reduceIte, hkPG, hBT,
     hSRp, hB0, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true, Bool.not_eq_true',
     bne_iff_ne, ne_eq, beq_self_eq_true, Option.isSome_some, Bool.true_and]
@@ -425,7 +424,6 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
       obtain ⟨oR', hoR', _⟩ := popAgreeAt_reply (hComb _ hoc hor) hoRo
       exact ⟨⟨⟨hOR, hSL hOL⟩, (hKP _).trans hOF⟩, oR',
         (SystemState.getReply?_eq_some_iff _ _ _).mpr hoR'⟩
-
 
 /-- **The own-context take's guard across the reply leg, the unheld pop and its
 settle**: the pop returns the context to the caller and never writes the
@@ -474,7 +472,7 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
   have hG' := hG
   simp only [receiveCallTakesPastPop, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩ := hG'
   -- the reply leg
   have hKS := storeReplyLegReady_keepsSendCaps st c rid
   rw [storeReplyLeg_eq_hold _ _ _ _] at hP
@@ -563,7 +561,6 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
   have hBind : sTcb1.scBindingScCode = sTcb.scBindingScCode := wl TCB.scBindingScCode (fun _ => rfl)
   have hAff : sTcb1.cpuAffinity = sTcb.cpuAffinity := wl TCB.cpuAffinity (fun _ => rfl)
   have hROc : sTcb1.replyObjectCode = sTcb.replyObjectCode := wl TCB.replyObjectCode (fun _ => rfl)
-  have hQ : sTcb1.queueNext = sTcb.queueNext := by simp only [TCB.queueNext, hKept.queueNext]
   have hDs : determineTargetCore P s = determineTargetCore st s := by
     unfold determineTargetCore
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hsP, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS]
@@ -586,7 +583,7 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
   have hPrG : P.getReply? rid = some { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr'
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
-  have hSWP := sendWakesInPlace_of_frame epId s sTcb.queueNext hKP hV hTcbP hSW
+  have hSWP := sendWakesInPlace_of_frame epId s hKP hV hSW
   have hLRtP := hSL hLRt
   have hFRtP := (hKP _).trans hFRt
   have hLRP := hSL hLR
@@ -597,7 +594,7 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
   refine ⟨popAgreeAt_endpoint (hComb _ hEc hEr) hE, sTcb1, hsP, hKept, hBind, hDs, hDt, ?_, rtT,
     hPtG, hBN⟩
   unfold receiveCallTakesInPlace
-  rw [hPtG, hPrG, hQ, hRO', hKept.ipcState]
+  rw [hPtG, hPrG, hRO', hKept.ipcState]
   simp only [callDonatesNothing_of_bound sTcb1 rtT hB0, hFree, hKept.canGrant,
     hKept.canGrantReply, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq,
     Bool.and_true]
@@ -654,7 +651,7 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hG' := hG
   simp only [receiveCallTakesPastPop, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩ := hG'
   have hst : s.toObjId ≠ tid.toObjId := fun e =>
     hRS (SeLe4n.ThreadId.toObjId_injective _ _ e).symm
   -- the reply leg
@@ -731,7 +728,6 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hBind : sTcb1.scBindingScCode = sTcb.scBindingScCode := wl TCB.scBindingScCode (fun _ => rfl)
   have hAff : sTcb1.cpuAffinity = sTcb.cpuAffinity := wl TCB.cpuAffinity (fun _ => rfl)
   have hROc : sTcb1.replyObjectCode = sTcb.replyObjectCode := wl TCB.replyObjectCode (fun _ => rfl)
-  have hQ : sTcb1.queueNext = sTcb.queueNext := by simp only [TCB.queueNext, hKept.queueNext]
   have hDs : determineTargetCore P s = determineTargetCore st s := by
     unfold determineTargetCore
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hsP, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS]
@@ -767,13 +763,13 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     · rw [ite_eq_left ho]
     · rw [ite_eq_right ho]
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
-  have hSWP := sendWakesInPlace_of_frame epId s sTcb.queueNext hKP hV hTcbP hSW
+  have hSWP := sendWakesInPlace_of_frame epId s hKP hV hSW
   have hLRtP := hSL hLRt
   have hFRtP := (hKP _).trans hFRt
   have hLRP := hSL hLR
   have hFRP := (hKP _).trans hFR
   unfold receiveCallTakesInPlace
-  rw [hPtG, hPrG, hQ, hRO', hKept.ipcState]
+  rw [hPtG, hPrG, hRO', hKept.ipcState]
   simp only [hNothing, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true,
     Bool.not_eq_true', bne_iff_ne, ne_eq]
   have hRidRes : rid.isReserved = false := by

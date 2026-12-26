@@ -60,39 +60,6 @@ the trail.  The frames below say it once per building block and then once for
 the signal, which is what lets §8's headline theorems talk about entries
 appended to **the pre-state's** trail. -/
 
-/-- WS-SM SM9.C.1: a queue-link store leaves the audit trail alone — it is one
-`storeObject`. -/
-theorem storeTcbQueueLinks_declassificationAuditLog_eq (st st' : SystemState)
-    (tid : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (h : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    st'.declassificationAuditLog = st.declassificationAuditLog := by
-  unfold storeTcbQueueLinks modifyTcb at h
-  split at h
-  · exact absurd h (by simp)
-  · split at h
-    · exact absurd h (by simp)
-    · rename_i pair hStore
-      simp only [Except.ok.injEq] at h
-      subst h
-      exact storeObject_declassificationAuditLog_eq st _ _ ((), pair) hStore
-
-/-- WS-SM SM9.C.1: …and the epoch. -/
-theorem storeTcbQueueLinks_declassificationAuditEpoch_eq (st st' : SystemState)
-    (tid : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (h : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    st'.declassificationAuditEpoch = st.declassificationAuditEpoch := by
-  unfold storeTcbQueueLinks modifyTcb at h
-  split at h
-  · exact absurd h (by simp)
-  · split at h
-    · exact absurd h (by simp)
-    · rename_i pair hStore
-      simp only [Except.ok.injEq] at h
-      subst h
-      exact storeObject_declassificationAuditEpoch_eq st _ _ ((), pair) hStore
-
 /-- WS-SM SM9.C.1: an IPC-state-and-message store leaves the trail alone. -/
 theorem storeTcbIpcStateAndMessage_declassificationAuditLog_eq (st st' : SystemState)
     (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) (msg : Option IpcMessage)
@@ -170,16 +137,13 @@ object store and the scheduler, and neither is the trail. -/
   unfold wakeThread
   exact enqueueRunnableOnCore_declassificationAuditLog_eq st _ tid
 
-/-- WS-SM SM9.C.1: the queue-dequeue leaves the trail alone — the
-`endpointQueueRemoveDual_frame` instance at the trail. -/
-theorem endpointQueueRemoveDual_declassificationAuditLog_eq (st st' : SystemState)
+/-- WS-SM SM9.C.1: the queue-dequeue leaves the trail alone — an endpoint ring
+write changes the object table alone (`endpointQueueRemoveStep_ringWrite`). -/
+theorem endpointQueueRemoveStep_declassificationAuditLog_eq (st st' : SystemState)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
-    st'.declassificationAuditLog = st.declassificationAuditLog :=
-  endpointQueueRemoveDual_frame (fun s => s.declassificationAuditLog)
-    (fun s s' oid obj h => storeObject_declassificationAuditLog_eq s oid obj ((), s') h)
-    (fun s s' t qp qpp qn h => storeTcbQueueLinks_declassificationAuditLog_eq s s' t qp qpp qn h)
-    st st' endpointId isReceiveQ tid hStep
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
+    st'.declassificationAuditLog = st.declassificationAuditLog := by
+  rw [(endpointQueueRemoveStep_ringWrite hStep).rest]
 
 /-- WS-SM SM9.C.1: **the cross-core signal leaves the audit trail alone.**
 
@@ -233,7 +197,7 @@ theorem notificationSignalBoundOnCore_declassificationAuditLog_eq
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only []
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => rfl
     | ok u =>
       obtain ⟨_, st1⟩ := u
@@ -244,7 +208,7 @@ theorem notificationSignalBoundOnCore_declassificationAuditLog_eq
         simp only []
         rw [wakeThread_declassificationAuditLog_eq st2 t executingCore,
           storeTcbSignalBoundWoken_declassificationAuditLog_eq st1 st2 t _ hStore,
-          endpointQueueRemoveDual_declassificationAuditLog_eq st st1 epId true t hRemove]
+          endpointQueueRemoveStep_declassificationAuditLog_eq st st1 epId true t hRemove]
 
 
 /-- WS-SM SM9.C.1: a failed cross-core signal returns the **pre-state** — every
@@ -288,7 +252,7 @@ theorem notificationSignalBoundOnCore_error_state (notificationId : SeLe4n.ObjId
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only [hTarget] at h ⊢
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e' => rfl
     | ok u =>
       simp only [hRemove] at h ⊢
@@ -351,7 +315,7 @@ theorem notificationSignalBoundOnCore_currentOnCore_eq (notificationId : SeLe4n.
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only []
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => rfl
     | ok u =>
       obtain ⟨_, st1⟩ := u
@@ -364,7 +328,7 @@ theorem notificationSignalBoundOnCore_currentOnCore_eq (notificationId : SeLe4n.
         unfold wakeThread
         rw [enqueueRunnableOnCore_currentOnCore st2 _ t c,
           storeTcbSignalBoundWoken_scheduler_eq st1 st2 t _ hStore,
-          endpointQueueRemoveDual_scheduler_eq st st1 epId true t hRemove]
+          endpointQueueRemoveStep_scheduler_eq st st1 epId true t hRemove]
 
 -- ============================================================================
 -- §1  WS-SM SM9.C.1 — the resolved destination
@@ -1592,9 +1556,8 @@ That gives the section its shape: each result comes in two forms — an
 bundle transfers from the delivery's post-state
 (`notificationSignalDeclassifiedOnCore_ipcInvariantFull_transfer`), and the
 delivery's own bundle is the bound-aware signal's
-(`notificationSignalBoundOnCore_preserves_ipcInvariantFull`), whose one
-non-bundle premise is the bound receiver's splice predecessor
-(`splicePredecessorBlocked`). -/
+(`notificationSignalBoundOnCore_preserves_ipcInvariantFull`), whose
+non-bundle premises are the wait rings and the empty timeout budgets. -/
 
 /-- WS-SM SM9.C.4: the whole `proofLayerInvariantBundle` across the audit fold
 at any accumulator — each append is a trail write, and the SM8.C.8 carriage
@@ -1722,24 +1685,21 @@ both delivery paths.  The delivery is the bound-aware signal
 (`notificationSignalBoundOnCore`): off the bound path it is
 `notificationSignalOnCore`, and on it the bound receiver is spliced off its
 endpoint's receive queue, which keeps the bundle when that receiver's queue
-predecessor is blocked on the same side (`splicePredecessorBlocked`). -/
+ring is an endpoint ring write, which keeps the bundle. -/
 theorem notificationSignalDeclassifiedOnCore_preserves_ipcInvariantFull
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (c : CoreId)
     (st st' : SystemState) (sgi : Option (CoreId × SgiKind))
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hPred : ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st notificationId = some (t, epId) →
-      splicePredecessorBlocked true epId st t)
     (hStep : notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge c st =
       (st', .ok sgi)) :
     ipcInvariantFull st' :=
   notificationSignalDeclassifiedOnCore_ipcInvariantFull_transfer ctx declPolicy
     notificationId badge c st st' sgi
     (notificationSignalBoundOnCore_preserves_ipcInvariantFull notificationId badge c st hInv
-      hObjInv hNWC hAllBudgetsNone hPred) hStep
+      hObjInv hNWC hAllBudgetsNone) hStep
 
 /-- WS-SM SM9.C.3: **the per-core bundle**, from the whole-bundle form. -/
 theorem notificationSignalDeclassifiedOnCore_ipcInvariantFull_perCore_transfer

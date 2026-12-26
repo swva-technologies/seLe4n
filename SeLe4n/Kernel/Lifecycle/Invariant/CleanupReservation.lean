@@ -26,7 +26,7 @@ was `private` in a module the composite's own module cannot see.
 
 `lifecyclePreRetypeCleanup` lives in `Lifecycle/Operations/CleanupPreservation.lean`.
 Its `.tcb` arm's reference sweep (`cleanupTcbReferences`) runs two
-whole-store folds — `removeFromAllEndpointQueues` and
+whole-store folds — `removeFromEndpointWaitQueue` and
 `removeFromNotificationWaitQueue` — whose `getSchedContext?` and `cpuAffinity`
 frames WS-RR RR8.11 wrote `private` in `IPC/Invariant/CancellationBundle.lean`,
 which is **downstream of both**.  So the cleanup's own module could not state a
@@ -78,7 +78,7 @@ theorem cleanupTcbReferences_preserves_objects_invExt (st : SystemState)
     (cleanupTcbReferences st tid).objects.invExt := by
   unfold cleanupTcbReferences
   refine removeFromNotificationWaitQueue_preserves_objects_invExt _ tid ?_
-  refine removeFromAllEndpointQueues_preserves_objects_invExt _ tid ?_
+  refine removeFromEndpointWaitQueue_preserves_objects_invExt _ tid ?_
   exact removeRunnableFromAllCores_objects_invExt st tid hInv
 
 /-- `v0.35.166`: the reference sweep moves no replenish entry.
@@ -105,14 +105,14 @@ theorem cleanupTcbReferences_boundThread_frame (st : SystemState)
       = (st.getSchedContext? scId).map (·.boundThread) := by
   have h0 : (removeRunnableFromAllCores st tid).objects.invExt := by
     exact removeRunnableFromAllCores_objects_invExt st tid hInv
-  have h1 : (removeFromAllEndpointQueues (removeRunnableFromAllCores st tid) tid).objects.invExt :=
-    removeFromAllEndpointQueues_preserves_objects_invExt _ tid h0
+  have h1 : (removeFromEndpointWaitQueue (removeRunnableFromAllCores st tid) tid).objects.invExt :=
+    removeFromEndpointWaitQueue_preserves_objects_invExt _ tid h0
   have hRun : (removeRunnableFromAllCores st tid).getSchedContext? scId
       = st.getSchedContext? scId :=
     (removeRunnableFromAllCores_objectsAgreeOffRunLinks st tid).getSchedContext? scId
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_getSchedContext?_eq _ tid h1 scId,
-    removeFromAllEndpointQueues_getSchedContext?_eq _ tid h0 scId, hRun]
+    removeFromEndpointWaitQueue_getSchedContext?_eq _ tid h0 scId, hRun]
 
 /-- **`v0.35.183` (register row 63): the reference sweep moves no thread's
 scheduling-context binding.**
@@ -127,12 +127,12 @@ theorem cleanupTcbReferences_binding_frame (st : SystemState)
       = (st.getTcb? x).map (·.schedContextBinding) := by
   have h0 : (removeRunnableFromAllCores st tid).objects.invExt := by
     exact removeRunnableFromAllCores_objects_invExt st tid hInv
-  have h1 : (removeFromAllEndpointQueues (removeRunnableFromAllCores st tid) tid).objects.invExt :=
-    removeFromAllEndpointQueues_preserves_objects_invExt _ tid h0
+  have h1 : (removeFromEndpointWaitQueue (removeRunnableFromAllCores st tid) tid).objects.invExt :=
+    removeFromEndpointWaitQueue_preserves_objects_invExt _ tid h0
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_tcbField_frame (·.schedContextBinding)
-      (fun _ _ _ _ _ _ _ => rfl) _ tid h1 x,
-    removeFromAllEndpointQueues_binding_frame _ tid h0,
+      (fun _ _ _ _ _ => rfl) _ tid h1 x,
+    removeFromEndpointWaitQueue_binding_frame _ tid h0,
     TCB.map_proj_eq_of_map_withoutRunLinks_eq (·.schedContextBinding)
       ((removeRunnableFromAllCores_objectsAgreeOffRunLinks st tid).getTcb? x)]
 
@@ -163,12 +163,12 @@ theorem cleanupTcbReferences_affinity_frame (st : SystemState)
       = (st.getTcb? x).map (·.cpuAffinity) := by
   have h0 : (removeRunnableFromAllCores st tid).objects.invExt := by
     exact removeRunnableFromAllCores_objects_invExt st tid hInv
-  have h1 : (removeFromAllEndpointQueues (removeRunnableFromAllCores st tid) tid).objects.invExt :=
-    removeFromAllEndpointQueues_preserves_objects_invExt _ tid h0
+  have h1 : (removeFromEndpointWaitQueue (removeRunnableFromAllCores st tid) tid).objects.invExt :=
+    removeFromEndpointWaitQueue_preserves_objects_invExt _ tid h0
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_tcbField_frame (·.cpuAffinity)
-      (fun _ _ _ _ _ _ _ => rfl) _ tid h1 x,
-    TCB.map_cpuAffinity_of_placement (removeFromAllEndpointQueues_placement_frame _ tid h0 x),
+      (fun _ _ _ _ _ => rfl) _ tid h1 x,
+    TCB.map_cpuAffinity_of_placement (removeFromEndpointWaitQueue_placement_frame _ tid h0 x),
     TCB.map_proj_eq_of_map_withoutRunLinks_eq (·.cpuAffinity)
       ((removeRunnableFromAllCores_objectsAgreeOffRunLinks st tid).getTcb? x)]
 

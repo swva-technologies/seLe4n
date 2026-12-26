@@ -1773,6 +1773,10 @@ OBJECTS_FIELD_OWNERS = {
     "rescheduleEntryHidden": ("st.objects.invExt", False),
     # WS-ZA ZA6.32: the interrupt entry's bundle, the same shape.
     "interruptEntryHidden": ("st.objects.invExt", False),
+    # WS-WQ: the `Prop`-valued summary of an endpoint ring write, whose
+    # `objects` field says what the write leaves in the object table; it
+    # indexes nothing.
+    "EndpointRingWrite": ("st.objects.invExt", False),
     # **A live ambiguity, not a hypothetical one.**  `List` has a `GetElem?`
     # instance, so `builder.objects[0]?` in the test state builder would be
     # counted as a kernel-state read and refused by the enforced zero.  There
@@ -2076,46 +2080,6 @@ def indirect_accesses(view: Path):
 #: one it records, is a NEW evasion of the two enforced zeros; a key the tree no
 #: longer has is a stale entry, which reads exactly like coverage.
 INDIRECT_BASELINE = {
-    # The queue-remove path binds the table and writes four neighbours and the
-    # endpoint through the binding, reading two of them first.
-    ("SeLe4n/Kernel/IPC/DualQueue/Core.lean",
-     "endpointQueueRemove", "alias", "read"): 2,
-    ("SeLe4n/Kernel/IPC/DualQueue/Core.lean",
-     "endpointQueueRemove", "alias", "write"): 4,
-    # The mid-queue splice binds it and patches both neighbours.
-    ("SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean",
-     "spliceOutMidQueueNode", "alias", "read"): 2,
-    ("SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean",
-     "spliceOutMidQueueNode", "alias", "write"): 2,
-    # ...and the helper those two splices are stated over is handed the table
-    # itself, which is the second spelling of the same indirection.
-    ("SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean",
-     "queueNeighbourPatch", "param", "read"): 1,
-    ("SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean",
-     "queueNeighbourPatch", "param", "write"): 1,
-    # ...and a FOURTH, visible only since `v0.35.153` made `_TABLE_TYPE` tolerate a
-    # qualified name: this walk's parameter is spelled
-    # `SeLe4n.Kernel.RobinHood.RHTable SeLe4n.ObjId KernelObject`, and the
-    # predecessor pattern accepted a qualifier on `ObjId` alone -- so it was in
-    # neither the direct nor the indirect census.  (PR #897's review reported the
-    # pattern; the site is what running it found.)
-    #
-    # Unlike the three above it is NOT scheduled for removal, and the measurement
-    # is why.  Taking the table rather than the state is a stated design decision
-    # at the declaration, and it is load-bearing: the predicate it serves
-    # (`noStaleEndpointQueueReferences`) is a conjunct of a 12-conjunct bundle
-    # whose transports across a non-object state update are `rfl` PRECISELY
-    # because the walk cannot mention a non-object field.  Migrating it to
-    # `st.getTcb?` was implemented and measured rather than argued: the walk and
-    # its six theorems port cleanly -- `getTcb?` is definitionally the
-    # discrimination the body performs by hand, and the two CX-M01 proofs SHRINK,
-    # their eight-constructor `KernelObject` splits collapsing to two arms -- and
-    # then `SeLe4n/Kernel/Architecture/Invariant.lean` alone fails seven bundle
-    # transports that had been definitional, against 320+ mentions of that bundle
-    # across twelve files.  A machine-checked `_objects_congr` replaces a
-    # definitional equality with an explicit rewrite at every one of them, which
-    # is a worse trade than recording the site.
-    ("SeLe4n/Kernel/CrossSubsystem.lean", "collectQueueMembers", "param", "read"): 1,
     # The compiled object writes of the run-queue, release-queue and reply-waiter
     # link and unlink steps: each is handed the object store apart from the
     # scheduler state, so the store is written while it is the only reference
@@ -2932,8 +2896,8 @@ def self_test() -> int:
     live_code, live_spec, live_prim, _ = indirect_accesses(code_view(REPO))
     saved_baseline = dict(INDIRECT_BASELINE)
     saved_prims = dict(INDIRECT_PRIMITIVES)
-    a_key = ("SeLe4n/Kernel/IPC/DualQueue/Core.lean",
-             "endpointQueueRemove", "alias", "write")
+    a_key = ("SeLe4n/Kernel/IPC/WaitRing/Store.lean",
+             "writeTcb", "param", "write")
     for case, mutate, expect in [
         ("the live tree reconciles both ways", None, False),
         # A NEW indirect access -- the thing this census exists to refuse.  The

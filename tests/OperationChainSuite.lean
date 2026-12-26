@@ -350,7 +350,7 @@ private def chain8IpcInterleavedSendOrdering : IO Unit := do
   let fifoEndpointObj := st6.objects[epId]?
   expect "chain8: endpoint send queue drained after FIFO receives"
     (match fifoEndpointObj with
-     | some (.endpoint ep) => ep.sendQ.head = none && ep.sendQ.tail = none
+     | some (.endpoint ep) => ep.waitHead = none
      | _ => false)
   assertInvariants "chain8: three-sender FIFO ordering" st6
 
@@ -364,8 +364,7 @@ private def chain8IpcInterleavedSendOrdering : IO Unit := do
   expect "chain8: endpoint queues empty after interleaved receive"
     (match interleavedEndpointObj with
      | some (.endpoint ep) =>
-         ep.sendQ.head = none && ep.sendQ.tail = none &&
-         ep.receiveQ.head = none && ep.receiveQ.tail = none
+         ep.waitHead = none
      | _ => false)
   assertInvariants "chain8: interleaved send/receive queue integrity" st10
 
@@ -616,7 +615,7 @@ private def chain10RegisterDecodeMultiSyscall : IO Unit := do
   -- Verify sender queued on endpoint
   match stAfterSend.objects[epId]? with
   | some (.endpoint ep) =>
-      expect "chain10 sender queued on endpoint" (ep.sendQ.head.isSome)
+      expect "chain10 sender queued on endpoint" (ep.sendHead.isSome)
   | _ => throw <| IO.userError "chain10: endpoint not found after send"
 
   -- Verify sender's TCB is blocked on send
@@ -631,10 +630,10 @@ private def chain10RegisterDecodeMultiSyscall : IO Unit := do
   let stRecv := { stDeq with scheduler := stDeq.scheduler.setCurrentOnCore bootCoreId (some ⟨301⟩) }
   let stFinal ← match syscallEntryOnBoot stRecv with
   | .ok (_, stAfterRecv) =>
-      -- After receive, endpoint sendQ should be empty (sender was dequeued)
+      -- After receive, endpoint send side should be empty (sender was dequeued)
       match stAfterRecv.objects[epId]? with
       | some (.endpoint ep) =>
-          expect "chain10 endpoint empty after receive" ep.sendQ.head.isNone
+          expect "chain10 endpoint empty after receive" ep.sendHead.isNone
       | _ => throw <| IO.userError "chain10: endpoint not found after receive"
       pure stAfterRecv
   | .error err =>
@@ -682,7 +681,7 @@ private def chain11RegisterDecodeIpcTransfer : IO Unit := do
       -- Verify sender queued on endpoint
       match stAfter.objects[epId]? with
       | some (.endpoint ep) =>
-          expect "chain11 sender queued on endpoint" ep.sendQ.head.isSome
+          expect "chain11 sender queued on endpoint" ep.sendHead.isSome
       | _ => throw <| IO.userError "chain11: endpoint not found"
       -- The badge from the cap is kept on the blocked sender's TCB (seL4's
       -- `blockingIPCBadge`); the message itself stays in its registers.

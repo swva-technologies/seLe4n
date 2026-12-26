@@ -48,53 +48,39 @@ theorem modifyTcb {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TC
   exact SchedLinkFrame.storeObject hInv hS (by rw [hPre]; simp [tcbSchedAuxOf, h3, h4])
     (by rw [hPre]; simp [schedBindingLinksOf, h1, h2]) (by rw [hPre]; rfl)
 
-/-- A thread's endpoint-queue links written. -/
-theorem storeTcbQueueLinks {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev} {next : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (h : SeLe4n.Kernel.storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    SchedLinkFrame st st' :=
-  modifyTcb hInv h
-
-/-- An endpoint stored over an endpoint. -/
-theorem storeObject_endpoint {st st' : SystemState} {k : SeLe4n.ObjId} {ep ep' : Endpoint}
-    (hInv : st.objects.invExt) (hPre : st.objects[k]? = some (.endpoint ep))
-    (hS : SeLe4n.Model.storeObject k (.endpoint ep') st = .ok ((), st')) : SchedLinkFrame st st' :=
-  SchedLinkFrame.storeObject hInv hS (by rw [hPre]; rfl) (by rw [hPre]; rfl) (by rw [hPre]; rfl)
-
 /-- A notification stored over a notification. -/
 theorem storeObject_notification {st st' : SystemState} {k : SeLe4n.ObjId} {n n' : Notification}
     (hInv : st.objects.invExt) (hPre : st.objects[k]? = some (.notification n))
     (hS : SeLe4n.Model.storeObject k (.notification n') st = .ok ((), st')) : SchedLinkFrame st st' :=
   SchedLinkFrame.storeObject hInv hS (by rw [hPre]; rfl) (by rw [hPre]; rfl) (by rw [hPre]; rfl)
 
-/-- A rewrite of notification-ring links alone, the scheduler untouched. -/
-theorem of_linkRewrite {st st' : SystemState} (h : WaitRing.LinkRewrite st.objects st'.objects)
-    (hS : st'.scheduler = st.scheduler) : SchedLinkFrame st st' := by
-  have key := h.2.2
-  refine ⟨fun k => ?_, fun k => ?_, fun k => ?_, by rw [hS]⟩ <;>
-  · rcases key k with e | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
-    · rw [e]
-    · rw [h1, h2]; rfl
-
-/-- A head leaving its notification queue: its four ring links cleared and its
-ring neighbours spliced around it. -/
-theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
-    SchedLinkFrame st (SeLe4n.Kernel.detachNtfnHead st head) :=
-  of_linkRewrite (WaitRing.LinkRewrite.removeLinks st.objects head.word head.word) rfl
-
 /-- The wake: the thread placed on its home core's run queue. -/
 theorem wakeThread (st : SystemState) (t : SeLe4n.ThreadId) (c : CoreId)
     (hInv : st.objects.invExt) : SchedLinkFrame st (SeLe4n.Kernel.wakeThread st t c).1 :=
   enqueueRunnableOnCore st _ t hInv
 
-/-- An endpoint-queue removal: endpoint stores and queue-link writes. -/
-theorem endpointQueueRemoveDual {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+/-- An endpoint ring write: the endpoint's word and ring links, nothing a
+scheduling frame reads. -/
+theorem of_endpointRingWrite {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+    (hInv : st.objects.invExt) (w : EndpointRingWrite st st' endpointId) :
+    SchedLinkFrame st st' := by
+  obtain ⟨_, hE', key⟩ := w.objects hInv
+  obtain ⟨ep, hE⟩ := w.ep
+  obtain ⟨ep', hE'⟩ := hE'
+  have hS : st'.scheduler = st.scheduler := by rw [w.rest]
+  refine ⟨fun k => ?_, fun k => ?_, fun k => ?_, by rw [hS]⟩ <;>
+  · by_cases hk : k = endpointId
+    · subst hk; rw [hE, hE']; rfl
+    · rcases key k hk with e | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
+      · rw [e]
+      · rw [h1, h2]; rfl
+
+/-- An endpoint-queue removal: the endpoint's word and ring links. -/
+theorem endpointQueueRemoveStep {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (h : SeLe4n.Kernel.endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (h : SeLe4n.Kernel.endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     SchedLinkFrame st st' :=
-  endpointQueueRemoveDual_carry (P := fun s => SchedLinkFrame st s) endpointId isReceiveQ tid st st'
-    (fun _ _ _ _ hE hI hS hP => hP.trans (storeObject_endpoint hI hE hS))
-    (fun _ _ _ _ _ _ hI hS hP => hP.trans (storeTcbQueueLinks hI hS)) hInv h (.refl st)
+  of_endpointRingWrite hInv (endpointQueueRemoveStep_ringWrite h)
 
 end SchedLinkFrame
 
@@ -148,8 +134,8 @@ theorem notificationSignalBoundOnCore_schedLinkFrame (n : SeLe4n.ObjId) (badge :
   · split
     · exact .refl st
     · rename_i st1 hR
-      have F1 := SchedLinkFrame.endpointQueueRemoveDual hInv hR
-      have I1 := endpointQueueRemoveDual_preserves_objects_invExt _ _ _ _ _ hInv hR
+      have F1 := SchedLinkFrame.endpointQueueRemoveStep hInv hR
+      have I1 := endpointQueueRemoveStep_preserves_objects_invExt _ _ _ _ _ hInv hR
       split
       · exact .refl st
       · rename_i st2 hT
@@ -197,7 +183,7 @@ theorem sendSignalOnCore_preserves_objects_invExt
 /-- **The thread a signal wakes is blocked on a receive or on the notification**,
 never on a reply, so it owns no donation. -/
 theorem signalWokenThread?_not_blockedOnReply {st : SystemState} {n : SeLe4n.ObjId}
-    {t : SeLe4n.ThreadId} (hNWC : notificationWaiterConsistent st)
+    {t : SeLe4n.ThreadId} (hNWC : waitRingsConsistent st)
     (h : signalWokenThread? st n = some t) :
     ∀ tcb, st.objects[t.toObjId]? = some (.tcb tcb) → ∀ ep,
       tcb.ipcState ≠ .blockedOnReply ep := by
@@ -218,7 +204,7 @@ theorem signalWokenThread?_not_blockedOnReply {st : SystemState} {n : SeLe4n.Obj
     | none => rw [hN] at h; cases h
     | some ntfn =>
       rw [hN] at h
-      obtain ⟨tcb', hT', hI⟩ := waitHead_blocked_of_notificationWaiterConsistent hNWC
+      obtain ⟨tcb', hT', hI⟩ := waitHead_blocked_of_waitRingsConsistent hNWC
         ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN) h
       rw [hT'] at hT
       cases hT

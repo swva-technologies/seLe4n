@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Testing.Helpers
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReply
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
@@ -191,7 +192,7 @@ example (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPa
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -318,7 +319,7 @@ private def recvRead (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : Option
     (core : CoreId) (st : SystemState) :
     SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
   let head : Option SeLe4n.ThreadId := match st.objects[epId]? with
-    | some (.endpoint ep) => ep.sendQ.head
+    | some (.endpoint ep) => ep.sendHead
     | _ => none
   match SeLe4n.Testing.receiveOnCore epId tid rid core st with
   | (s, .error e) => (s, .error e)
@@ -612,7 +613,7 @@ private def runClientFirstChecks : IO Unit := do
       (!(stCall.queuedOn c0 clientA))
     assertBool "the blocked caller joins the endpoint's send queue"
       (match stCall.objects[epAB]? with
-       | some (.endpoint ep) => ep.sendQ.head == some clientA
+       | some (.endpoint ep) => ep.sendHead == some clientA
        | _ => false)
     -- The server's later receive (from core 1) completes the SAME rendezvous:
     -- the queued Call sender becomes blockedOnReply linked to the supplied reply.
@@ -1613,10 +1614,10 @@ private def runSuspendArmChecks : IO Unit := do
           assertBool "the suspend descheds the victim from its home core 1"
             (stSusp.scheduler.currentOnCore c1 != some donServer
               && !(stSusp.queuedOn c1 donServer))
-          assertBool "the suspend clears the victim's IPC state and queue links"
+          assertBool "the suspend clears the victim's IPC state and ring links"
             (match stSusp.getTcb? donServer with
              | some t => decide (t.ipcState = ThreadIpcState.ready)
-                 && decide (t.queueNext = none) && decide (t.queuePrev = none)
+                 && decide (t.waitNext = none) && decide (t.waitPrev = none)
              | none => false)
           -- RR2.17's subject: the suspend's stages write TCBs and scheduler slots
           -- only, so no notification object moves.  The held context leaves
@@ -1918,7 +1919,6 @@ private def runDonationChainStructureChecks : IO Unit := do
   assertBool "...and the structural comparator does distinguish the head"
     (!(KernelObject.schedContext { SchedContext.empty chainSc with scReplyCode := chainHeadReply.word }
         == KernelObject.schedContext (SchedContext.empty chainSc)))
-
 
 /-! §3.16 — the donation return as a reply-stack pop (WS-OD OD3, inert).
 
@@ -2972,7 +2972,6 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
            | some t => t.schedContextBinding == .donated loopCaller2Sc loopCaller2
            | none => false)
 
-
 -- ============================================================================
 -- WS-OD OD3.14 — a receive rendezvous with a server on its own context
 -- ============================================================================
@@ -3594,7 +3593,7 @@ private def stOrphanHeadReplyRecv : SystemState :=
     |>.withObject cnRoot (.cnode
         (SeLe4n.Model.CNode.ofSlots 4 ([])))
     |>.withObject orphanEp (.endpoint
-        (Endpoint.ofQueues ({ head := some orphanSender, tail := some orphanSender } : IntrusiveQueue) {}))
+        ({ waitHeadCode := orphanSender.word } : Endpoint))
     |>.withObject orphanReply.toObjId (.reply
         { replyId := orphanReply, callerCode := SeLe4n.ThreadId.linkCode (some orphanClient),
           nextFrameCode := 0, headOfCode := orphanSc.word })
@@ -3606,10 +3605,10 @@ private def stOrphanHeadReplyRecv : SystemState :=
         scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound orphanS1Sc), scBindingOwnerCode := 0 })
     |>.withObject orphanHolder.toObjId (.tcb { mkTcb 863 50 (some c3) with
         scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated orphanSc orphanClient), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated orphanSc orphanClient) })
-    |>.withObject orphanSender.toObjId (.tcb (TCB.setIpcState { mkTcb 864 20 (some c0) with
-        threadState := .BlockedSend,
-        queuePPrevTag := .endpointHead,
-        pendingMessage := some IpcMessage.empty } (.blockedOnSend orphanEp)))
+    |>.withObject orphanSender.toObjId (.tcb (TCB.setIpcState
+        (SeLe4n.Testing.aloneOnRing { mkTcb 864 20 (some c0) with
+          threadState := .BlockedSend,
+          pendingMessage := some IpcMessage.empty }) (.blockedOnSend orphanEp)))
     |>.withObject orphanDelegate.toObjId (.tcb { mkTcb 865 25 (some c0) with
         scBindingScCode := 0, scBindingOwnerCode := 0 })
     |>.withObject orphanSc.toObjId (.schedContext { SchedContext.empty orphanSc with
@@ -4255,7 +4254,7 @@ private def schedContextBindingConsistentB (st : SystemState) : Bool :=
     | _ => true
 
 /-- The replacement object: an empty endpoint, well-formed in any store. -/
-private def retypeReplacement : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+private def retypeReplacement : KernelObject := .endpoint (({} : Endpoint))
 
 /-- The RETIRED reading of the pipeline's TCB arm, followed by the same sweep and
 the same store the live pipeline performs: the bare donated-context return, the
@@ -4561,8 +4560,6 @@ private def runCarveIdentityChecks : IO Unit := do
     (donEp != SeLe4n.ObjId.sentinel
       && !(KernelObject.schedContext (SchedContext.empty SchedContextId.sentinel)).embeddedIdentityMatches donEp)
 
-
-
 -- ============================================================================
 -- §3.36 the OBJECT-domain donation members follow the donation's own guard
 --        (WS-RR RR8.16, `v0.35.189`; register row 56 — the sweep Cut C1 owed)
@@ -4709,7 +4706,6 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
       assertBool "(g) EXACT: the transition donates nothing -- the server stays unbound"
         (match stRecv.getTcb? donServer with
          | some t => t.schedContextBinding == SchedContextBinding.unbound | none => false)
-
 
 -- ============================================================================
 -- The live paths against their declared footprints

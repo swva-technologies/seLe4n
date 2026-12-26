@@ -655,7 +655,7 @@ initializer, never by hand. A new instance of a kernel type that only proofs
 use is `noncomputable` (`decEqVia` for equality), its computable copy in
 `SeLe4n.Testing.ObjectComparison` if a suite runs it.
 
-### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194)
+### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194; WQ2.1 v0.37.199)
 
 The endpoint and notification wait queues become seL4 MCS's: waiters by base
 priority, first-come within a priority, re-sorted on a priority change
@@ -664,11 +664,14 @@ queue will share. The queue is a ring, so the object stores one word (its
 head), and the insert walks only the first waiter of each priority run, at
 most 256 steps. WQ1.1 built the ring library (`SeLe4n/Kernel/IPC/WaitRing/`)
 and WQ1.2 moved notifications onto it, priority change included
-(`reprioritiseThread`). Endpoints (WQ2.1), the run queue on the shared pair
+(`reprioritiseThread`). WQ2.1 moved endpoints onto the same pair: one word
+and a side bit, the dual queue deleted, a priority change re-sorting an
+endpoint waiter too (`requeueEpWaiter`), and the endpoint bounded-wait
+corollary (`endpoint_waits_served_within`). The run queue on the shared pair
 (WQ3.1) and the closure (WQ3.2) follow. Plan:
 [`WAIT_QUEUE_PLAN.md`](../planning/WAIT_QUEUE_PLAN.md).
 **Standing constraints for new code until it lands:** a thread off every
-notification ring holds no wait or run-leader links; any write that changes
+wait ring (endpoint or notification) holds no wait or run-leader links; any write that changes
 the priority of a thread that may be waiting goes through
 `reprioritiseThread`; every SMP lock footprint that relinks a ring names the
 ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).

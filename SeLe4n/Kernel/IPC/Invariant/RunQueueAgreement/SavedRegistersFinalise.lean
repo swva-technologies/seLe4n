@@ -246,18 +246,6 @@ namespace savedRegsKeptExcept
 
 variable {W : SeLe4n.ThreadId → Prop}
 
-/-- An endpoint rewritten in its slot. -/
-theorem modifyEndpoint (st : SystemState) (k : SeLe4n.ObjId) (f : KernelObject → KernelObject)
-    (hInv : st.objects.invExt) (hE : ∀ ep, ∃ ep', f (.endpoint ep) = .endpoint ep')
-    (hO : ∀ o, (∀ ep, o ≠ .endpoint ep) → f o = o) :
-    savedRegsKeptExcept W st (st.modifyObject k f) :=
-  modifyObject st k f hInv (fun x => ⟨x, hO _ (fun _ h => by cases h), rfl⟩) (fun o ho x hx => by
-    by_cases he : ∃ ep, o = .endpoint ep
-    · obtain ⟨ep, rfl⟩ := he
-      obtain ⟨ep', h'⟩ := hE ep
-      rw [h'] at hx; cases hx
-    · rw [hO o (fun ep h => he ⟨ep, h⟩)] at hx; exact ho x hx)
-
 /-- A notification rewritten in its slot. -/
 theorem modifyNotification (st : SystemState) (k : SeLe4n.ObjId) (g : Notification → Notification)
     (hInv : st.objects.invExt) :
@@ -286,38 +274,31 @@ theorem savedRegs_enqueueRunnableOnCore (st : SystemState) (c : CoreId) (tid : S
   · exact TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.registerContext
       (enqueueRunnableOnCore_getTcb?_ne st c tid t hInv h)
 
-/-- The in-place pop of an endpoint queue's head writes queue links alone. -/
-theorem storePopHead_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (storePopHead st endpointId isReceiveQ head next) ∧
-      (storePopHead st endpointId isReceiveQ head next).objects.invExt := by
-  unfold storePopHead
-  have k1 := savedRegsKeptExcept.modifyEndpoint (W := W) st endpointId
-    (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) hInv
-    (fun ep => by simp only [popEndpoint]; split <;> exact ⟨_, rfl⟩)
-    (fun o ho => by cases o <;> first | rfl | exact absurd rfl (ho _))
-  have i1 := modifyObject_preserves_objects_invExt
-    (f := popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) (k := endpointId) hInv
-  generalize st.modifyObject endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) = s1
-    at k1 i1
-  have k2 : savedRegsKeptExcept W s1 (match next with | none => s1 | some n => s1.updateTcb n tcbAsQueueHead) ∧
-      (match next with | none => s1 | some n => s1.updateTcb n tcbAsQueueHead).objects.invExt := by
-    cases next with
-    | none => exact ⟨.refl _, i1⟩
-    | some n => exact ⟨.updateTcb s1 n _ i1 (fun _ => rfl), SystemState.updateTcb_preserves_objects_invExt _ _ _ i1⟩
-  exact ⟨(k1.trans k2.1).trans (.updateTcb _ head _ k2.2 (fun _ => rfl)),
-    SystemState.updateTcb_preserves_objects_invExt _ _ _ k2.2⟩
+/-- **An endpoint ring write writes no saved register**: it rewrites the
+endpoint and threads' ring links alone. -/
+theorem savedRegsKeptExcept.of_endpointRingWrite {W : SeLe4n.ThreadId → Prop} {st st' : SystemState}
+    {e : SeLe4n.ObjId} (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) :
+    savedRegsKeptExcept W st st' ∧ st'.objects.invExt :=
+  ⟨fun x _ => w.getTcb_map hInv TCB.registerContext
+    (fun _ _ h => (h.field TCB.registerContext (fun _ _ _ _ _ => rfl)).symm) x,
+    (w.objects hInv).1⟩
 
-/-- **An endpoint waiter's cancel writes the waiter alone**: the pop writes queue
+/-- The in-place pop of an endpoint ring's first waiter writes ring links alone. -/
+theorem storePopHead_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (head : SeLe4n.ThreadId) {ep : Endpoint}
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hInv : st.objects.invExt) :
+    savedRegsKeptExcept W st (storePopHead st endpointId head) ∧
+      (storePopHead st endpointId head).objects.invExt :=
+  savedRegsKeptExcept.of_endpointRingWrite (storePopHead_ringWrite head hE) hInv
+
+/-- **An endpoint waiter's cancel writes the waiter alone**: the pop writes ring
 links; a waiter with no fault is set to restart and woken, the wake writing
 none, and a faulted waiter is left `Inactive` with its registers kept. -/
 theorem storeEndpointWaiterCancelled_savedRegsKeptExcept (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (t : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (faulted : Bool) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept (· = t) st
-      (storeEndpointWaiterCancelled st endpointId isReceiveQ t next faulted) := by
-  obtain ⟨k1, i1⟩ := storePopHead_savedRegsKeptExcept (W := (· = t)) st endpointId isReceiveQ t next hInv
+    (endpointId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (faulted : Bool) {ep : Endpoint}
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hInv : st.objects.invExt) :
+    savedRegsKeptExcept (· = t) st (storeEndpointWaiterCancelled st endpointId t faulted) := by
+  obtain ⟨k1, i1⟩ := storePopHead_savedRegsKeptExcept (W := (· = t)) st endpointId t hE hInv
   unfold storeEndpointWaiterCancelled
   split
   · unfold storeEndpointWaiterFaulted
@@ -327,86 +308,24 @@ theorem storeEndpointWaiterCancelled_savedRegsKeptExcept (st : SystemState)
     exact (k1.trans (.updateTcb_written _ t _ i1 rfl)).trans
       (.of_eq (savedRegs_enqueueRunnableOnCore _ _ t i2))
 
-/-- The in-place removal of a thread from an endpoint queue writes queue links
+/-- The in-place removal of a thread from an endpoint ring writes ring links
 alone. -/
 theorem storeQueueRemove_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : SystemState)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint)
-    (tcb : TCB) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (storeQueueRemove st endpointId isReceiveQ tid ep tcb) ∧
-      (storeQueueRemove st endpointId isReceiveQ tid ep tcb).objects.invExt := by
-  have hEp : ∀ (s : SystemState) (f : KernelObject → KernelObject), s.objects.invExt →
-      (∀ ep, ∃ ep', f (.endpoint ep) = .endpoint ep') → (∀ o, (∀ ep, o ≠ .endpoint ep) → f o = o) →
-      savedRegsKeptExcept W s (s.modifyObject endpointId f) ∧
-        (s.modifyObject endpointId f).objects.invExt := fun s f hI hE hO =>
-    ⟨.modifyEndpoint s endpointId f hI hE hO, modifyObject_preserves_objects_invExt hI⟩
-  have hTcb : ∀ (s : SystemState) (w : SeLe4n.ThreadId) (f : TCB → TCB), s.objects.invExt →
-      (∀ x, (f x).registerContext = x.registerContext) →
-      savedRegsKeptExcept W s (s.updateTcb w f) ∧ (s.updateTcb w f).objects.invExt :=
-    fun s w f hI hf => ⟨.updateTcb s w f hI hf, SystemState.updateTcb_preserves_objects_invExt _ _ _ hI⟩
-  have hHead : ∀ s : SystemState, s.objects.invExt →
-      savedRegsKeptExcept W s (s.modifyObject endpointId
-        (headAdvancedEndpoint isReceiveQ tcb.queueNextCode)) ∧
-      (s.modifyObject endpointId (headAdvancedEndpoint isReceiveQ tcb.queueNextCode)).objects.invExt :=
-    fun s hI => hEp s _ hI (fun ep => by simp only [headAdvancedEndpoint]; exact ⟨_, rfl⟩)
-      (fun o ho => by cases o <;> first | rfl | exact absurd rfl (ho _))
-  have hEnds : ∀ s : SystemState, s.objects.invExt →
-      savedRegsKeptExcept W s (s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))) ∧
-      (s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).objects.invExt :=
-    fun s hI => hEp s _ hI (fun ep => by simp only [endsSetEndpoint]; exact ⟨_, rfl⟩)
-      (fun o ho => by cases o <;> first | rfl | exact absurd rfl (ho _))
-  have hFin : ∀ s : SystemState, savedRegsKeptExcept W st s → s.objects.invExt →
-      savedRegsKeptExcept W st ((s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
-          tid tcbOffQueue) ∧
-      ((s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
-          tid tcbOffQueue).objects.invExt := fun s k hI =>
-    let E := hEnds s hI
-    let T := hTcb _ tid tcbOffQueue E.2 (fun _ => rfl)
-    ⟨(k.trans E.1).trans T.1, T.2⟩
-  have hNext : ∀ s : SystemState, savedRegsKeptExcept W st s → s.objects.invExt →
-      savedRegsKeptExcept W st (match tcb.queueNext with
-        | some n => s.updateTcb n (queueUnlinkSuccessor tcb) | none => s) ∧
-      (match tcb.queueNext with
-        | some n => s.updateTcb n (queueUnlinkSuccessor tcb) | none => s).objects.invExt :=
-    fun s k hI => by
-      cases tcb.queueNext with
-      | some n =>
-        obtain ⟨k1, i1⟩ := hTcb s n (queueUnlinkSuccessor tcb) hI (fun _ => rfl)
-        exact ⟨k.trans k1, i1⟩
-      | none => exact ⟨k, hI⟩
-  unfold storeQueueRemove
-  dsimp only
-  cases hP : tcb.queuePPrev with
-  | none =>
-    obtain ⟨k2, i2⟩ := hNext st (.refl _) hInv
-    exact hFin _ k2 i2
-  | some pp =>
-    cases pp with
-    | endpointHead =>
-      obtain ⟨k1, i1⟩ := hHead st hInv
-      obtain ⟨k2, i2⟩ := hNext _ k1 i1
-      exact hFin _ k2 i2
-    | tcbNext p =>
-      obtain ⟨k1, i1⟩ := hTcb st p (queueUnlinkPredecessor tcb) hInv (fun _ => rfl)
-      obtain ⟨k2, i2⟩ := hNext _ k1 i1
-      exact hFin _ k2 i2
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hInv : st.objects.invExt) :
+    savedRegsKeptExcept W st (storeQueueRemove st endpointId isReceiveQ tid ep) ∧
+      (storeQueueRemove st endpointId isReceiveQ tid ep).objects.invExt :=
+  savedRegsKeptExcept.of_endpointRingWrite (storeQueueRemove_ringWrite hE) hInv
 
 /-- **A blocked thread's endpoint cancel writes the thread alone**: the removal
-writes queue links, and the thread's rewrite sets it to restart. -/
+writes ring links, and the thread's rewrite sets it to restart. -/
 theorem storeEndpointBlockedCancelled_savedRegsKeptExcept (st : SystemState)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (ep : Endpoint)
-    (tcb : TCB) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept (· = t) st (storeEndpointBlockedCancelled st endpointId isReceiveQ t ep tcb) := by
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hInv : st.objects.invExt) :
+    savedRegsKeptExcept (· = t) st (storeEndpointBlockedCancelled st endpointId isReceiveQ t ep) := by
   unfold storeEndpointBlockedCancelled
   obtain ⟨k1, i1⟩ := storeQueueRemove_savedRegsKeptExcept (W := (· = t)) st endpointId isReceiveQ t
-    ep tcb hInv
+    ep hE hInv
   exact k1.trans (.updateTcb_written _ t _ i1 rfl)
 
 /-- The notification unbind writes a thread's binding code and a notification. -/
@@ -469,16 +388,14 @@ theorem of_map {pre post : SystemState}
 /-- The endpoint-queue removal writes queue links alone. -/
 theorem of_removeFromBlockingEndpoint (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
     (hInv : st.objects.invExt) : savedRegsKeptExcept W st (removeFromBlockingEndpoint st tid e) :=
-  of_map fun x => by
-    rw [removeFromBlockingEndpoint_getTcb?_eq_splice st tid e hInv x]
-    exact spliceOutMidQueueNode_tcbField_frame TCB.registerContext (fun _ _ _ _ _ _ _ => rfl) st tid
-      hInv x
+  of_map ((removeFromBlockingEndpoint_reach st tid e hInv).tcbField_frame TCB.registerContext
+    (fun _ _ _ _ _ => rfl))
 
 /-- The notification-queue removal writes queue links alone. -/
 theorem of_removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : savedRegsKeptExcept W st (removeFromNotificationWaitQueue st tid) :=
   of_map (removeFromNotificationWaitQueue_tcbField_frame TCB.registerContext
-    (fun _ _ _ _ _ _ _ => rfl) st tid hInv)
+    (fun _ _ _ _ _ => rfl) st tid hInv)
 
 /-- The loan's return writes contexts and binding codes alone. -/
 theorem of_returnDonationToCancelledCaller (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
@@ -609,19 +526,19 @@ theorem blockedOnQueueSide_notReady {q : Bool} {e : SeLe4n.ObjId} {t : TCB}
   · rcases h'.2 rfl with x | x <;> rw [x] <;> exact fun y => by cases y
   · rw [h'.1 rfl]; exact fun y => by cases y
 
-/-- **An endpoint queue's head is blocked** (`queueHeadBlockedConsistent`). -/
-theorem endpointWaiter_notReady {s : SystemState} {e : SeLe4n.ObjId} {ep : Endpoint} {q : Bool}
+/-- **An endpoint's first waiter is blocked** (`queueHeadBlockedConsistent`),
+whichever side waits. -/
+theorem endpointWaiter_notReady {s : SystemState} {e : SeLe4n.ObjId} {ep : Endpoint}
     {t : SeLe4n.ThreadId} {tcb : TCB} (hQ : queueHeadBlockedConsistent s)
-    (hE : s.getEndpoint? e = some ep) (hH : (endpointWaitQueue ep q).head = some t)
+    (hE : s.getEndpoint? e = some ep) (hH : ep.waitHead = some t)
     (hT : s.getTcb? t = some tcb) : tcb.ipcState ≠ .ready := by
   have h := hQ e ep t tcb ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE)
     ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
-  unfold endpointWaitQueue at hH
-  cases q
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hH
-    rcases h.2 hH with x | x <;> rw [x] <;> exact fun y => by cases y
-  · simp only [↓reduceIte] at hH
-    rw [h.1 hH]; exact fun y => by cases y
+  cases hr : ep.receiversWait
+  · have hS : ep.sendHead = some t := by simp only [Endpoint.sendHead, hr]; exact hH
+    rcases h.2 hS with x | x <;> rw [x] <;> exact fun y => by cases y
+  · have hR : ep.recvHead = some t := by simp only [Endpoint.recvHead, hr]; exact hH
+    rw [h.1 hR]; exact fun y => by cases y
 
 /-- **The notification unbind writes no saved register**: it writes a context's
 slot and a notification's. -/
@@ -704,13 +621,14 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
     subst hu; exact offCoreFree_of_blockedSince B h.1.2 hT hS
   refine (finaliseFinalObject_closed_linked P ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ target s
     ⟨hR, hL.1, .refl s⟩ hL.1.2.1 hL.2).1.2.2
-  · intro en q s ep t tcb h hE hH hT hC
+  · intro en s ep t tcb h hE hH hT hC
     have R := h.1; have L := h.2.1
     exact step h (storeEndpointWaiterCancelled_readyEntry R hE hH hT hC _)
-      (L.of_frame (storeEndpointWaiterCancelled_preserves_ipcInvariantFull s en q ep t tcb L.2.1 L.1
-        hE hH hT hC _) (FinaliseFrame.storeEndpointWaiterCancelled s en q t _ _ L.2.1))
-      (storeEndpointWaiterCancelled_savedRegsKeptExcept s en q t tcb.queueNext _ L.2.1)
-      (blocked h hT (endpointWaiter_notReady L.1.queueHeadBlockedConsistent hE hH hT))
+      (L.of_frame (storeEndpointWaiterCancelled_preserves_ipcInvariantFull s en ep t tcb L.2.1 L.1
+        hE hT hC _) (FinaliseFrame.storeEndpointWaiterCancelled s en t _ L.2.1))
+      (storeEndpointWaiterCancelled_savedRegsKeptExcept s en t _
+        ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) L.2.1)
+      (blocked h hT (endpointWaiterCancellable_blocked hC))
   · intro n s _ t tcb h _ _ hT hC
     have R := h.1; have L := h.2.1
     have F := FinaliseFrame.notificationCancel s t tcb n L.2.1 (notificationWaiterCancellable_blocked hC)
@@ -753,8 +671,9 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
     have R := h.1; have L := h.2.1
     exact step h (readyEntry_stage R (storeEndpointBlockedCancelled_runQueueStage s en q t ep tcb hT hE hC))
       (L.of_frame (finaliseEndpointCancelStep_keepsIpcInvariantFull s en q t ep tcb ⟨L.1, L.2.1⟩ hT
-        hE hC).1 (FinaliseFrame.storeEndpointBlockedCancelled s en q t ep tcb L.2.1))
-      (storeEndpointBlockedCancelled_savedRegsKeptExcept s en q t ep tcb L.2.1)
+        hE hC).1 (FinaliseFrame.storeEndpointBlockedCancelled s en q t ep L.2.1))
+      (storeEndpointBlockedCancelled_savedRegsKeptExcept s en q t ep
+        ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) L.2.1)
       (blocked h hT (blockedOnQueueSide_notReady (endpointBlockedCancellable_parts hC).1))
   · intro s t tcb h hT hS hI hId
     have R := h.1; have L := h.2.1

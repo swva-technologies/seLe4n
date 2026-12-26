@@ -451,6 +451,47 @@ theorem detachNtfnHead_preserves_projection (ctx : LabelingContext) (observer : 
       (fun t ht e => by have h := hRing t ht; rw [e, hObs] at h; cases h)]
   · rfl
 
+/-- WS-WQ: **the write set of a ring removal**: a key that is neither the
+removed thread nor one of its four ring neighbours holds what it held. -/
+theorem removeLinks_objects_off (o : SeLe4n.Model.ObjectStore) (h : UInt64) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) (hT : o[tid.toObjId]? = some (.tcb tcb)) (h0 : tid.word ≠ 0)
+    (k : SeLe4n.ObjId) (hV : tid.toObjId ≠ k)
+    (hR : ∀ t : SeLe4n.ThreadId, tcb.ringNeighbours.Names t → t.toObjId ≠ k) :
+    (WaitRing.removeLinks o h tid.word)[k]? = o[k]? := by
+  show (WaitRing.removeLinks o h tid.word)[WaitRing.keyOf k.word]? = o[WaitRing.keyOf k.word]?
+  by_cases hk0 : k.word = 0
+  · rw [hk0]; exact WaitRing.removeLinks_get_zero _ _ _
+  have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt o f tid.word = f tcb := by
+    intro f; unfold WaitRing.tcbWordAt
+    rw [show WaitRing.keyOf tid.word = tid.toObjId from rfl, hT]
+  refine WaitRing.removeLinks_get_off ⟨h0, tcb, hT⟩
+    (fun e => hV (by cases k; cases e; rfl)) ?_ ?_ ?_ ?_ <;> rw [hw] <;>
+    refine SeLe4n.ThreadId.word_ne_of_ofLinkCode hk0 fun t hS => hR t ?_
+  · exact Or.inr (Or.inl hS)
+  · exact Or.inl hS
+  · exact Or.inr (Or.inr (Or.inr hS))
+  · exact Or.inr (Or.inr (Or.inl hS))
+
+/-- WS-WQ: a ring removal writes the removed thread and the four ring
+neighbours its links name, each only in its ring links; with all of them high
+the projection is unchanged. -/
+theorem removeLinks_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
+    (st : SystemState) (h : UInt64) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) (h0 : tid.word ≠ 0)
+    (hTid : objectObservable ctx observer tid.toObjId = false)
+    (hRing : ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false) :
+    projectState ctx observer { st with objects := WaitRing.removeLinks st.objects h tid.word } =
+      projectState ctx observer st := by
+  refine projectState_of_objects_only ctx observer rfl ?_
+  funext o
+  unfold projectObjects SystemState.getObject?
+  split
+  · rename_i hObs
+    rw [removeLinks_objects_off st.objects h tid tcb hT h0 o
+      (fun e => by rw [e, hObs] at hTid; cases hTid)
+      (fun t ht e => by have h := hRing t ht; rw [e, hObs] at h; cases h)]
+  · rfl
+
 /-- Removing a non-observable thread preserves low-equivalence projection. -/
 theorem removeRunnable_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)

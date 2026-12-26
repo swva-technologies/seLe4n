@@ -283,61 +283,40 @@ theorem completeYieldFrom_mappingStage (st : SystemState) (s : SeLe4n.SchedConte
 
 /-! ### The suspend's teardown -/
 
-/-- One queue neighbour's links patched, its space slots kept. -/
-theorem queueNeighbourPatch_mappingStage (st : SystemState) (nid? : Option SeLe4n.ThreadId)
-    (upd : TCB → TCB) (hU : ∀ t, (upd t).spaceCells = t.spaceCells ∧ (upd t).spaceLinks = t.spaceLinks) :
-    MappingStage st { st with objects := queueNeighbourPatch st.objects nid? upd } := by
-  unfold queueNeighbourPatch
-  split
-  · exact MappingStage.of_objects_eq rfl
-  · split
-    · rename_i t h
-      exact MappingStage.insert rfl h rfl (by simp [KernelObject.objectType])
-        (by simp only [KernelObject.tcbSlots, (hU t).1, (hU t).2]) rfl
-    · exact MappingStage.of_objects_eq rfl
+/-- WS-WQ: a run of ring-link writes keeps every mapping fact. -/
+theorem linkRewrite_mappingStage (st : SystemState) {o : ObjectStore}
+    (hL : WaitRing.LinkRewrite st.objects o) : MappingStage st { st with objects := o } :=
+  MappingStage.of_kindPreservingWrite (fun h => hL.1 h) fun h =>
+    ((ntfnLinksRewritten.refl h).ofLinkRewrite hL).kindPreserving (Nat.le_of_eq hL.2.1.symm)
 
-/-- The mid-queue splice patches the removed thread's two neighbours' links. -/
-theorem spliceOutMidQueueNode_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
-    MappingStage st (spliceOutMidQueueNode st tid) := by
-  rw [spliceOutMidQueueNode_eq_patches]
-  split
-  · exact MappingStage.refl _
-  · rename_i tcb _
-    exact (queueNeighbourPatch_mappingStage st tcb.queuePrev (queueUnlinkPredecessor tcb)
-      fun _ => ⟨rfl, rfl⟩).trans
-      (queueNeighbourPatch_mappingStage _ tcb.queueNext (queueUnlinkSuccessor tcb) fun _ => ⟨rfl, rfl⟩)
-
-/-- The endpoint sweep: the splice, then each endpoint whose queue ends name the
-thread rewritten in place. -/
-theorem removeFromAllEndpointQueues_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
-    MappingStage st (removeFromAllEndpointQueues st tid) := by
-  rw [removeFromAllEndpointQueues_eq_fold]
-  refine (spliceOutMidQueueNode_mappingStage st tid).trans ?_
-  refine ObjectStore.fold_preserves _ _ _ (MappingStage (spliceOutMidQueueNode st tid))
-    (MappingStage.refl _) fun acc k v hA => hA.trans ?_
-  unfold endpointSweepBody
-  cases v with
-  | endpoint _ =>
-    simp only
-    split
-    · rename_i ep hEp _
-      have hRaw := (SystemState.getEndpoint?_eq_some_iff acc k ep).mp hEp
-      split
-      · exact MappingStage.rewriteObject _ _ _ (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)
-          (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)
-      · exact MappingStage.refl _
-    · exact MappingStage.refl _
-  | _ => exact MappingStage.refl _
-
-/-- The targeted dequeue: the splice, then the one endpoint whose queue ends
-name the thread rewritten in place. -/
+/-- The targeted dequeue: the rings closed over the thread, then the one
+endpoint rewritten in place. -/
 theorem removeFromBlockingEndpoint_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (e : SeLe4n.ObjId) : MappingStage st (removeFromBlockingEndpoint st tid e) := by
-  refine (spliceOutMidQueueNode_mappingStage st tid).trans ?_
-  rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc]
+  unfold removeFromBlockingEndpoint
+  split
+  · rename_i ep hEp _
+    have hRaw := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hEp
+    have hRaw' : (WaitRing.removeLinks st.objects ep.waitHeadCode tid.word)[e]? =
+        some (.endpoint ep) := by
+      rw [(WaitRing.LinkRewrite.removeLinks _ _ _).non_tcb fun x h => by rw [hRaw] at h; cases h]
+      exact hRaw
+    exact (linkRewrite_mappingStage st (WaitRing.LinkRewrite.removeLinks _ _ _)).trans
+      (MappingStage.rewriteObject _ _ _ (fun old hOld => by rw [hRaw'] at hOld; cases hOld; rfl)
+        (fun old hOld => by rw [hRaw'] at hOld; cases hOld; rfl))
   · exact MappingStage.refl _
-  · exact MappingStage.rewriteObject _ _ _ (fun old hOld => by rw [hE] at hOld; cases hOld; rfl)
-      (fun old hOld => by rw [hE] at hOld; cases hOld; rfl)
+
+/-- The endpoint dequeue of a thread blocked on an endpoint. -/
+theorem removeFromEndpointWaitQueue_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
+    MappingStage st (removeFromEndpointWaitQueue st tid) := by
+  unfold removeFromEndpointWaitQueue
+  split
+  · split
+    · exact removeFromBlockingEndpoint_mappingStage _ _ _
+    · exact removeFromBlockingEndpoint_mappingStage _ _ _
+    · exact removeFromBlockingEndpoint_mappingStage _ _ _
+    · exact MappingStage.refl _
+  · exact MappingStage.refl _
 
 theorem restoreToReadyCancelled_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
     MappingStage st (Lifecycle.Suspend.restoreToReadyCancelled st tid) := by
@@ -463,12 +442,6 @@ theorem resumeThreadOnCore_mappingStage {st st' : SystemState}
 
 /-! ### Priorities -/
 
-/-- WS-WQ: a run of ring-link writes keeps every mapping fact. -/
-theorem linkRewrite_mappingStage (st : SystemState) {o : ObjectStore}
-    (hL : WaitRing.LinkRewrite st.objects o) : MappingStage st { st with objects := o } :=
-  MappingStage.of_kindPreservingWrite (fun h => hL.1 h) fun h =>
-    ((ntfnLinksRewritten.refl h).ofLinkRewrite hL).kindPreserving (Nat.le_of_eq hL.2.1.symm)
-
 /-- WS-WQ: a notification rewritten in place keeps every mapping fact. -/
 theorem rewriteNotification_mappingStage (st : SystemState) (n : SeLe4n.ObjId)
     (ntfn : Notification) (hA : st.rewriteAdmissible n (.notification ntfn)) :
@@ -507,6 +480,20 @@ theorem requeueNtfnWaiter_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId
         (linkRewrite_mappingStage _ (WaitRing.LinkRewrite.insertLinks _ _ _ _))
   · exact MappingStage.refl _
 
+/-- WS-WQ: the endpoint re-queue keeps every mapping fact: the endpoint
+rewritten in place, then link-only writes. -/
+theorem requeueEpWaiter_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) :
+    MappingStage st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+  unfold SchedContext.PriorityManagement.requeueEpWaiter
+  split
+  · rename_i ep hEp _
+    have hRaw := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hEp
+    exact (MappingStage.rewriteObject _ _ _ (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)
+        (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)).trans
+      (linkRewrite_mappingStage _ (WaitRing.LinkRewrite.insertLinks _ _ _ _))
+  · exact MappingStage.refl _
+
 /-- The priority's source write: the thread's priority, in place. -/
 theorem updatePrioritySource_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (p : SeLe4n.Priority) :
@@ -524,6 +511,12 @@ theorem reprioritiseThread_mappingStage (st : SystemState) (tid : SeLe4n.ThreadI
     · exact ((removeFromNotificationWaitQueue_mappingStage st tid).trans
         (updatePrioritySource_mappingStage _ tid tcb p)).trans
         (requeueNtfnWaiter_mappingStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_mappingStage st tid _).trans
+        (updatePrioritySource_mappingStage _ tid tcb p)).trans (requeueEpWaiter_mappingStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_mappingStage st tid _).trans
+        (updatePrioritySource_mappingStage _ tid tcb p)).trans (requeueEpWaiter_mappingStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_mappingStage st tid _).trans
+        (updatePrioritySource_mappingStage _ tid tcb p)).trans (requeueEpWaiter_mappingStage _ tid _)
     · exact updatePrioritySource_mappingStage st tid tcb p
   · exact updatePrioritySource_mappingStage st tid tcb p
 
@@ -811,15 +804,11 @@ theorem setThreadCpuAffinityOnCore_mappingStage {st st' : SystemState}
     MappingStage st st' :=
   setThreadCpuAffinityWithMigration_mappingStage h
 
-/-- **The queue removal's writes**: the two neighbours patched, the endpoint and
-the removed thread rewritten. -/
-theorem endpointQueueRemove_objects_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
+/-- The ring removal keeps the mappings recorded: an endpoint rewrite and ring
+links. -/
+theorem endpointQueueRemove_mappingStage {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    ∃ ep ep' tcb, st.objects[endpointId]? = some (.endpoint ep) ∧ lookupTcb st tid = some tcb ∧
-      st' = { st with objects := ((queueNeighbourPatch (queueNeighbourPatch st.objects tcb.queuePrev
-        (queueUnlinkPredecessor tcb)) tcb.queueNext (queueUnlinkSuccessor tcb)).insert endpointId
-          (.endpoint ep')).insert tid.toObjId (.tcb (tcbWithQueueLinks tcb none none none)) } := by
+    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') : MappingStage st st' := by
   unfold endpointQueueRemove SystemState.getObject? at h
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at h
@@ -828,50 +817,16 @@ theorem endpointQueueRemove_objects_eq {endpointId : SeLe4n.ObjId} {isReceiveQ :
     | pageTable _ | asidPool _ => simp [hObj] at h
     | endpoint ep =>
       simp only [hObj] at h
-      cases hTcb : lookupTcb st tid with
-      | none => simp [hTcb] at h
-      | some tcb =>
-        simp only [hTcb, Except.ok.injEq] at h
-        exact ⟨ep, _, tcb, rfl, rfl, h.symm⟩
-
-/-- The queue removal keeps the mappings recorded: two thread patches, an
-endpoint rewrite and a thread rewrite, none touching a space slot. -/
-theorem endpointQueueRemove_mappingStage {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') : MappingStage st st' := by
-  obtain ⟨ep, ep', tcb, hEp, hT, rfl⟩ := endpointQueueRemove_objects_eq h
-  refine MappingStage.of_invExt fun hI => ?_
-  have hTo := lookupTcb_some_objects st tid tcb hT
-  let A1 := queueNeighbourPatch st.objects tcb.queuePrev (queueUnlinkPredecessor tcb)
-  let A2 := queueNeighbourPatch A1 tcb.queueNext (queueUnlinkSuccessor tcb)
-  have hI1 : A1.invExt := queueNeighbourPatch_invExt _ _ _ hI
-  have hI2 : A2.invExt := queueNeighbourPatch_invExt _ _ _ hI1
-  have hEp2 : A2[endpointId]? = some (.endpoint ep) :=
-    (queueNeighbourPatch_nonTcb _ _ _ hI1 _ _ (fun _ h => by cases h)).2
-      ((queueNeighbourPatch_nonTcb _ _ _ hI _ _ (fun _ h => by cases h)).2 hEp)
-  have hNe : ¬(endpointId == tid.toObjId) = true := by
-    intro hb; rw [eq_of_beq hb, hTo] at hEp; cases hEp
-  obtain ⟨t1, h1, e1⟩ := queueNeighbourPatch_tcb_forward st.objects tcb.queuePrev
-    (queueUnlinkPredecessor tcb) hI _ _ hTo
-  obtain ⟨t2, h2, e2⟩ := queueNeighbourPatch_tcb_forward A1 tcb.queueNext
-    (queueUnlinkSuccessor tcb) hI1 _ _ h1
-  have hS2 : t2.spaceCells = tcb.spaceCells ∧ t2.spaceLinks = tcb.spaceLinks := by
-    rcases e1 with rfl | rfl <;> rcases e2 with rfl | rfl <;> exact ⟨rfl, rfl⟩
-  have hT3 : (A2.insert endpointId (.endpoint ep'))[tid.toObjId]? = some (.tcb t2) :=
-    (ObjectStore.getElem?_insert_ne _ _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hI2).trans h2
-  have s1 : MappingStage st { st with objects := A2 } :=
-    (queueNeighbourPatch_mappingStage st tcb.queuePrev (queueUnlinkPredecessor tcb)
-      fun _ => ⟨rfl, rfl⟩).trans (queueNeighbourPatch_mappingStage _ tcb.queueNext
-      (queueUnlinkSuccessor tcb) fun _ => ⟨rfl, rfl⟩)
-  have s2 : MappingStage { st with objects := A2 }
-      { st with objects := A2.insert endpointId (.endpoint ep') } :=
-    MappingStage.insert rfl hEp2 rfl (by simp [KernelObject.objectType])
-  have s3 : MappingStage { st with objects := A2.insert endpointId (.endpoint ep') }
-      { st with objects := ((A2.insert endpointId (.endpoint ep')).insert tid.toObjId
-        (.tcb (tcbWithQueueLinks tcb none none none))) } :=
-    MappingStage.insert rfl hT3 rfl (by simp [KernelObject.objectType])
-      (by simp only [KernelObject.tcbSlots, tcbWithQueueLinks, hS2.1, hS2.2])
-  exact s1.trans (s2.trans s3)
+      split at h
+      · cases h
+      · split at h
+        · cases h
+        · split at h
+          · cases h
+          · rename_i st1 hS
+            cases h
+            exact (MappingStage.storeObject hS hObj rfl (by simp [KernelObject.objectType])).trans
+              (linkRewrite_mappingStage _ (WaitRing.LinkRewrite.removeLinks _ _ _))
 
 /-- The IPC abort: the queue removal, then the aborted thread rewritten. -/
 theorem abortPendingIpcOnEndpoint_mappingStage {epId : SeLe4n.ObjId} {isReceiveQ : Bool}

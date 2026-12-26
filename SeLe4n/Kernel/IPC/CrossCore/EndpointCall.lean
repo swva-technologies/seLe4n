@@ -93,7 +93,7 @@ TCB write lock is present iff a receiver is waiting). -/
 def endpointCallReceiver? (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option SeLe4n.ThreadId :=
   match st.getEndpoint? endpointId with
-  | some ep => ep.receiveQ.head
+  | some ep => ep.recvHead
   | none => none
 
 /-- SM8.B.2, relocated to production at **WS-RR RR8.12 Cut C3a**: **the cores a
@@ -145,38 +145,18 @@ theorem executingCore_mem_endpointCallWriteSet (st : SystemState) (endpointId : 
   unfold endpointCallWriteSet
   split <;> simp
 
-/-- **WS-OD OD3.11**: the `.send` / `.call` instance of the queue-structure
-neighbour -- those arms pop the **receive** queue and block on the **send**
-queue.
+/-- **WS-OD OD3.11, WS-WQ**: the `.send` / `.call` instance of the ring
+neighbours -- those arms pop the first **receiver** or park the caller as a
+**sender**.
 
 Derived from `endpointCallReceiver?` above, the resolver the arm's receiver
 member already comes from, so the footprint and the transition cannot disagree
 about which branch this call takes: a receiver resolved is a rendezvous, none is
-a block. -/
-def sendSideQueueStructureNeighbor? (st : SystemState) (endpointId : SeLe4n.ObjId) :
-    Option SeLe4n.ThreadId :=
-  endpointQueueStructureNeighbor? st (endpointCallReceiver? st endpointId)
-    ((st.getEndpoint? endpointId).bind (·.sendQ.tail))
-
-/-- **WS-OD OD3.11**: with a receiver waiting, the neighbour is that receiver's
-successor -- the thread the pop promotes to head. -/
-theorem sendSideQueueStructureNeighbor?_rendezvous (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (tcb : TCB)
-    (hRecv : endpointCallReceiver? st endpointId = some receiver)
-    (hTcb : st.getTcb? receiver = some tcb) :
-    sendSideQueueStructureNeighbor? st endpointId = tcb.queueNext := by
-  unfold sendSideQueueStructureNeighbor?
-  rw [hRecv]
-  exact endpointQueueStructureNeighbor?_rendezvous st receiver tcb _ hTcb
-
-/-- **WS-OD OD3.11**: with none, it is the send queue's old tail -- the thread
-the enqueue relinks. -/
-theorem sendSideQueueStructureNeighbor?_block (st : SystemState)
-    (endpointId : SeLe4n.ObjId)
-    (hNone : endpointCallReceiver? st endpointId = none) :
-    sendSideQueueStructureNeighbor? st endpointId
-      = (st.getEndpoint? endpointId).bind (·.sendQ.tail) := by
-  unfold sendSideQueueStructureNeighbor?; rw [hNone]; rfl
+a park. -/
+def sendSideQueueStructureNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller : SeLe4n.ThreadId) : RingNeighbours :=
+  endpointQueueStructureNeighbours st (endpointCallReceiver? st endpointId)
+    (endpointJoinNeighbours st endpointId caller)
 
 /-- WS-SM SM6.A.5: the SchedContext the caller would donate on this call — the
 context it *effectively holds*, bound or donated, if any.  Only an `.unbound`
@@ -258,7 +238,7 @@ def lockSet_endpointCallOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (rendezvousCapsDestination? st endpointId caller payload)
     -- **WS-OD OD3.11**: and the queue-structure neighbour, resolved from the
     -- same branch the transition takes.
-    (sendSideQueueStructureNeighbor? st endpointId)
+    (sendSideQueueStructureNeighbours st endpointId caller)
     -- **WS-OD (`v0.35.4`)**: and the old head of the donated context -- the
     -- frame the push rewrites below the one it adds -- read off the very
     -- context `endpointCallDonatedSc?` resolves, so the footprint and the push
@@ -283,7 +263,7 @@ theorem lockSet_endpointCallOnCore_capless (st : SystemState)
           -- **WS-OD OD3.11**: "capless" is about the *message*, not about the
           -- queue.  A call that carries no capabilities still pops or enqueues,
           -- so the neighbour member is resolved here rather than `none`.
-          (sendSideQueueStructureNeighbor? st endpointId)
+          (sendSideQueueStructureNeighbours st endpointId caller)
           -- **WS-OD (`v0.35.4`)**: and the old head, for the same reason.
           (ifCallLinks (endpointCallLinksReply st endpointId (.frame badge false grantReply))
             ((endpointCallDonatedSc? st endpointId caller).bind (replyStackHead? st))) := by
@@ -304,7 +284,7 @@ def lockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (endpointCallReceiver? st endpointId)
     (rendezvousCapsDestination? st endpointId sender payload)
     -- **WS-OD OD3.11**: and the queue-structure neighbour.
-    (sendSideQueueStructureNeighbor? st endpointId)
+    (sendSideQueueStructureNeighbours st endpointId sender)
 
 -- ============================================================================
 -- §3 WithCaps lock-set (plan §3.1)
@@ -339,7 +319,7 @@ def lockSet_endpointCallWithCaps (callerTid : SeLe4n.ThreadId)
     -- **WS-OD OD3.11**: and the queue-structure neighbour, threaded through for
     -- the same reason -- the caps footprint *is* the base footprint at `some
     -- destCnodeObjId`, so every member the base declares it declares too.
-    (queueNeighbour : Option SeLe4n.ThreadId := none)
+    (queueNeighbour : RingNeighbours := {})
     -- **WS-OD (`v0.35.4`)**: and the old head the donation push rewrites.
     (donationOldHeadReplyId : Option SeLe4n.ReplyId := none) : LockSet :=
   lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid donatedScId
@@ -353,7 +333,7 @@ theorem lockSet_endpointCallWithCaps_eq_call_some (callerTid : SeLe4n.ThreadId)
     (receiverTid : Option SeLe4n.ThreadId)
     (donatedScId : Option SeLe4n.SchedContextId)
     (replyId : Option SeLe4n.ReplyId)
-    (queueNeighbour : Option SeLe4n.ThreadId)
+    (queueNeighbour : RingNeighbours)
     (donationOldHeadReplyId : Option SeLe4n.ReplyId) :
     lockSet_endpointCallWithCaps callerTid cnodeRootObjId destCnodeObjId endpointObjId
         receiverTid donatedScId replyId queueNeighbour donationOldHeadReplyId
@@ -386,7 +366,7 @@ noncomputable def endpointCallOnCore (endpointId : SeLe4n.ObjId) (caller : SeLe4
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.receiveQ.head with
+      match ep.recvHead with
       | some r =>
         -- seL4's `sendIPC`, `EPState_Recv`, `do_call`: the caller is linked
         -- to the receiver's reply object only when the receiver stashed one and
@@ -471,7 +451,7 @@ theorem endpointCallOnCore_rendezvous_eq
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -499,7 +479,7 @@ theorem endpointCallOnCore_noReply_eq
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hLinks : callRendezvousLinks st receiver payload = false)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbReceiveComplete st' receiver (some (sendPayloadMessage st caller payload))
@@ -521,7 +501,7 @@ theorem endpointCallOnCore_noReceiver_eq
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint) (st' st'' : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = none)
+    (hHead : ep.recvHead = none)
     (hEnq : endpointQueueEnqueue endpointId false caller st = .ok st')
     (hStore : storeTcbIpcStateAndMessage st' caller (.blockedOnCall endpointId) none
         = .ok st'') :
@@ -554,7 +534,7 @@ theorem endpointCallOnCore_replenishQueueOnCore (endpointId : SeLe4n.ObjId)
   | none => simp only []; split <;> rfl
   | some ep =>
     simp only []
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       simp only []
       cases hEnq : endpointQueueEnqueue endpointId false caller st with
@@ -630,7 +610,7 @@ theorem endpointCallOnCore_emits_sgi_if_remote_receiver
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 recvTcb'' : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -655,7 +635,7 @@ theorem endpointCallOnCore_no_sgi_if_local_receiver
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -677,7 +657,7 @@ theorem endpointCallOnCore_noReceiver_no_sgi
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint) (st' st'' : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = none)
+    (hHead : ep.recvHead = none)
     (hEnq : endpointQueueEnqueue endpointId false caller st = .ok st')
     (hStore : storeTcbIpcStateAndMessage st' caller (.blockedOnCall endpointId) none
         = .ok st'') :
@@ -723,7 +703,7 @@ theorem lockSet_endpointCallOnCore_correct
     (ifCallLinks (endpointCallLinksReply st endpointId payload)
       (endpointCallServerFirstReply? st endpointId))
     (rendezvousCapsDestination? st endpointId caller payload)
-    (sendSideQueueStructureNeighbor? st endpointId)
+    (sendSideQueueStructureNeighbours st endpointId caller)
     (ifCallLinks (endpointCallLinksReply st endpointId payload)
       ((endpointCallDonatedSc? st endpointId caller).bind (replyStackHead? st)))
 
@@ -737,7 +717,7 @@ theorem lockSet_endpointSendOnCore_correct
   lockSet_consistent_send sender cnodeRootObjId endpointId
     (endpointCallReceiver? st endpointId)
     (rendezvousCapsDestination? st endpointId sender payload)
-    (sendSideQueueStructureNeighbor? st endpointId)
+    (sendSideQueueStructureNeighbours st endpointId sender)
 
 -- ============================================================================
 -- §7b WS-RR RR7.8 — the capability transfer's write set is declared
@@ -768,8 +748,8 @@ theorem lockSet_endpointCallOnCore_covers_capsDestination
       ∈ (lockSet_endpointCallOnCore st endpointId caller cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointCallOnCore lockSet_endpointCall
   rw [hDest]
-  -- WS-OD OD3.11: one more extension outside (the queue-structure neighbour).
-  exact mem_write_lockSetExtendOpt _ _ _
+  -- WS-OD OD3.11: one more extension outside (the queue-structure neighbours).
+  exact mem_write_lockSetExtendRing _ _ _
     (mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _))
 
 /-- **WS-RR RR7.8**: …and the state-level lock, for the CDT structure the
@@ -783,7 +763,7 @@ theorem lockSet_endpointCallOnCore_covers_cdt
       ∈ (lockSet_endpointCallOnCore st endpointId caller cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointCallOnCore lockSet_endpointCall
   rw [hDest]
-  exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
+  exact mem_write_lockSetExtendRing _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
 /-- **WS-RR RR7.8**: the same two members on the send arm — the same transfer,
 so the same write set, so the same declaration. -/
@@ -795,8 +775,8 @@ theorem lockSet_endpointSendOnCore_covers_capsDestination
       ∈ (lockSet_endpointSendOnCore st endpointId sender cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointSendOnCore lockSet_endpointSend
   rw [hDest]
-  -- WS-OD OD3.11: one more extension outside (the queue-structure neighbour).
-  exact mem_write_lockSetExtendOpt _ _ _
+  -- WS-OD OD3.11: one more extension outside (the queue-structure neighbours).
+  exact mem_write_lockSetExtendRing _ _ _
     (mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _))
 
 /-- **WS-OD OD3.11**: the queue-structure neighbour is a declared **write**
@@ -815,12 +795,11 @@ it from the same expression the transition branches on. -/
 theorem lockSet_endpointCallOnCore_covers_queueNeighbour
     (st : SystemState) (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (payload : SendPayload) (q : SeLe4n.ThreadId)
-    (hq : sendSideQueueStructureNeighbor? st endpointId = some q) :
+    (hq : (sendSideQueueStructureNeighbours st endpointId caller).Names q) :
     (tcbLock q, AccessMode.write)
       ∈ (lockSet_endpointCallOnCore st endpointId caller cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointCallOnCore lockSet_endpointCall
-  rw [hq]
-  exact LockSet.mem_insertOrMerge_write_self _ _
+  exact lockSetExtendRing_covers _ _ _ hq
 
 /-- **WS-OD OD4.7 / `v0.35.4`: the resolved `.call` footprint declares every
 object the donation push writes.**
@@ -901,7 +880,7 @@ the rendezvous branches on, read from the same pre-state, so the members the
 footprint gates on it are declared exactly when the transition writes them. -/
 theorem endpointCallLinksReply_eq_of_head {st : SystemState} {endpointId : SeLe4n.ObjId}
     {ep : Endpoint} {receiver : SeLe4n.ThreadId} (payload : SendPayload)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.receiveQ.head = some receiver) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.recvHead = some receiver) :
     endpointCallLinksReply st endpointId payload = callRendezvousLinks st receiver payload := by
   unfold endpointCallLinksReply endpointCallReceiver?
   rw [hEp]
@@ -919,9 +898,8 @@ theorem lockSet_endpointCallOnCore_of_noLink (st : SystemState)
       = lockSet_endpointCall caller cnodeRootObjId endpointId
           (endpointCallReceiver? st endpointId) none none
           (rendezvousCapsDestination? st endpointId caller payload)
-          (sendSideQueueStructureNeighbor? st endpointId) none := by
+          (sendSideQueueStructureNeighbours st endpointId caller) none := by
   simp only [lockSet_endpointCallOnCore, ifCallLinks, hNo, Bool.false_eq_true, ↓reduceIte]
-
 
 /-- **WS-RR RR8.16 (`v0.35.189`)**: the member is `none` on the arm that donates
 nothing because there is nobody to donate to.
@@ -987,12 +965,11 @@ same neighbour and the same declaration. -/
 theorem lockSet_endpointSendOnCore_covers_queueNeighbour
     (st : SystemState) (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (payload : SendPayload) (q : SeLe4n.ThreadId)
-    (hq : sendSideQueueStructureNeighbor? st endpointId = some q) :
+    (hq : (sendSideQueueStructureNeighbours st endpointId sender).Names q) :
     (tcbLock q, AccessMode.write)
       ∈ (lockSet_endpointSendOnCore st endpointId sender cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointSendOnCore lockSet_endpointSend
-  rw [hq]
-  exact LockSet.mem_insertOrMerge_write_self _ _
+  exact lockSetExtendRing_covers _ _ _ hq
 
 /-- **WS-RR RR7.8**: and the send arm's state-level member. -/
 theorem lockSet_endpointSendOnCore_covers_cdt
@@ -1003,7 +980,7 @@ theorem lockSet_endpointSendOnCore_covers_cdt
       ∈ (lockSet_endpointSendOnCore st endpointId sender cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointSendOnCore lockSet_endpointSend
   rw [hDest]
-  exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
+  exact mem_write_lockSetExtendRing _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
 /-- **WS-RR RR7.8, the capstone: every object a caps-carrying send changes is
 declared write-mode in the footprint its bracket acquires.**
@@ -1186,7 +1163,7 @@ theorem endpointCallOnCore_atomic_under_lockSet
 -- **Relocated to production at `v0.35.104`** from
 -- `InformationFlow/NonInterferenceCrossCore.lean`, which is staged and imports
 -- `Kernel.API`.  These eight facts are about **production** primitives -- the
--- object store, the IPC stores, the dual-queue removals -- and the question they
+-- object store, the IPC stores, the wait-ring removals -- and the question they
 -- answer is *is this step a migration?*, which every production scheduler
 -- footprint has to ask before it may name a core at the pre-state.  Living in a
 -- staged module made that answer unreachable from the asker, which is this
@@ -1301,36 +1278,15 @@ theorem storeTcbIpcStateAndMessage_fromTcb_determineTargetCore_eq (st st' : Syst
     exact storeObject_tcb_determineTargetCore_eq st st1 tid tcb
       (TCB.setIpcState { tcb with pendingMessage := msg } ipc) x hOld rfl hObjInv hStore
 
-/-- SM8.B.2: a queue-link store is not a migration. -/
-theorem storeTcbQueueLinks_determineTargetCore_eq (st st' : SystemState)
-    (tid : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId) (x : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    determineTargetCore st' x = determineTargetCore st x := by
-  unfold storeTcbQueueLinks modifyTcb at hStep
-  split at hStep
-  · exact absurd hStep (by simp)
-  · next tcb hLk =>
-    split at hStep
-    · exact absurd hStep (by simp)
-    · next st1 hStore =>
-      simp only [Except.ok.injEq] at hStep
-      subst hStep
-      exact storeObject_tcb_determineTargetCore_eq st st1 tid tcb
-        (tcbWithQueueLinks tcb prev pprev next) x
-        ((SystemState.getTcb?_eq_some_iff st tid tcb).mpr
-          (lookupTcb_some_objects st tid tcb hLk)) rfl hObjInv hStore
-
-/-- SM8.B.2: `endpointQueueRemoveDual` is not a migration — the mid-queue splice
+/-- SM8.B.2: `endpointQueueRemoveStep` is not a migration — the mid-queue splice
 rewrites the endpoint, the removed thread's links and its neighbours', never an
 affinity. Composed from the two directions of the transition's own TCB
 transport: backward gives affinity agreement where the post-state has a TCB,
 forward rules out a TCB appearing or vanishing. -/
-theorem endpointQueueRemoveDual_determineTargetCore_eq (st st' : SystemState)
+theorem endpointQueueRemoveStep_determineTargetCore_eq (st st' : SystemState)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid x : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     determineTargetCore st' x = determineTargetCore st x := by
   refine determineTargetCore_congr st st' x ?_
   cases hPost : st'.getTcb? x with
@@ -1339,13 +1295,13 @@ theorem endpointQueueRemoveDual_determineTargetCore_eq (st st' : SystemState)
     | none => simp
     | some tcb =>
       -- A TCB cannot vanish: the forward transport produces one at the same key.
-      obtain ⟨tcb', hTcb'⟩ := endpointQueueRemoveDual_tcb_forward st st' endpointId
+      obtain ⟨tcb', hTcb'⟩ := endpointQueueRemoveStep_tcb_forward st st' endpointId
         isReceiveQ tid x.toObjId tcb hObjInv hStep
         ((SystemState.getTcb?_eq_some_iff st x tcb).mp hPre)
       rw [(SystemState.getTcb?_eq_some_iff st' x tcb').mpr hTcb'] at hPost
       exact absurd hPost (by simp)
   | some tcb' =>
-    obtain ⟨tcb, hPreRaw, hAff⟩ := endpointQueueRemoveDual_tcb_cpuAffinity_backward st st'
+    obtain ⟨tcb, hPreRaw, hAff⟩ := endpointQueueRemoveStep_tcb_cpuAffinity_backward st st'
       endpointId isReceiveQ tid x tcb' hObjInv hStep
       ((SystemState.getTcb?_eq_some_iff st' x tcb').mp hPost)
     rw [(SystemState.getTcb?_eq_some_iff st x tcb).mpr hPreRaw]
@@ -1401,67 +1357,12 @@ theorem endpointQueuePopHead_determineTargetCore_eq (endpointId : SeLe4n.ObjId)
     (x : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (rTid, rTcb, st')) :
     determineTargetCore st' x = determineTargetCore st x := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _
-    | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep; revert hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp
-      | some headTid =>
-        simp only []
-        cases hLookup : lookupTcb st headTid with
-        | none => simp
-        | some headTcb =>
-          simp only []
-          cases hStore : storeObject endpointId
-              (.endpoint (if isReceiveQ
-                then (ep.withReceiveQ _) else (ep.withSendQ _))) st with
-          | error e => simp
-          | ok pair =>
-            have hInv1 : pair.2.objects.invExt :=
-              storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-            have hT1 : determineTargetCore pair.2 x = determineTargetCore st x :=
-              storeObject_endpoint_determineTargetCore_eq st pair.2 endpointId ep _ x hObj
-                hObjInv (by rw [hStore])
-            simp only []
-            cases hNext : headTcb.queueNext with
-            | none =>
-              simp only []
-              cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, hEq⟩; subst hEq
-                rw [storeTcbQueueLinks_determineTargetCore_eq pair.2 st3 headTid none none none
-                      x hInv1 hFinal, hT1]
-            | some nextTid =>
-              simp only []
-              cases hLookupNext : lookupTcb pair.2 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only []
-                cases hLink : storeTcbQueueLinks pair.2 nextTid none
-                    (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  have hInv2 : st2.objects.invExt :=
-                    storeTcbQueueLinks_preserves_objects_invExt pair.2 st2 nextTid none
-                      (some QueuePPrev.endpointHead) nextTcb.queueNext hInv1 hLink
-                  have hT2 : determineTargetCore st2 x = determineTargetCore st x := by
-                    rw [storeTcbQueueLinks_determineTargetCore_eq pair.2 st2 nextTid none
-                          (some QueuePPrev.endpointHead) nextTcb.queueNext x hInv1 hLink, hT1]
-                  simp only []
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, hEq⟩; subst hEq
-                    rw [storeTcbQueueLinks_determineTargetCore_eq st2 st3 headTid none none
-                          none x hInv2 hFinal, hT2]
+  have h := (endpointQueuePopHead_ringWrite hStep).getTcb_map hObjInv (·.cpuAffinity)
+    (fun _ _ ⟨_, _, _, _, e⟩ => by rw [e]) x
+  unfold determineTargetCore
+  rcases h1 : st'.getTcb? x with _ | t1 <;> rcases h2 : st.getTcb? x with _ | t2 <;>
+    rw [h1, h2] at h <;> simp only [Option.map_none, Option.map_some] at h <;>
+    first | rfl | cases h | (dsimp only; rw [Option.some.inj h])
 
 /-- **WS-RR RR8.12**: storing a **Reply** preserves every thread's home core.
 
@@ -1503,81 +1404,12 @@ theorem endpointQueueEnqueue_determineTargetCore_eq (endpointId : SeLe4n.ObjId)
     (x : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
     determineTargetCore st' x = determineTargetCore st x := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _
-    | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep; revert hStep
-      cases hLk : lookupTcb st tid with
-      | none => simp
-      | some tcb =>
-        simp only []
-        split
-        · simp
-        · split
-          · simp
-          · cases hTail : (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-                simp only
-                cases hStore : storeObject endpointId
-                    (.endpoint (if isReceiveQ
-                      then (ep.withReceiveQ { head := some tid, tail := some tid })
-                      else (ep.withSendQ { head := some tid, tail := some tid }))) st with
-                | error e => simp
-                | ok pair =>
-                  simp only
-                  have hInv1 : pair.2.objects.invExt :=
-                    storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                  have hT1 : determineTargetCore pair.2 x = determineTargetCore st x :=
-                    storeObject_endpoint_determineTargetCore_eq st pair.2 endpointId ep _ x hObj
-                      hObjInv (by rw [hStore])
-                  cases hLinks : storeTcbQueueLinks pair.2 tid none (some .endpointHead) none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq]
-                    intro hEq; subst hEq
-                    rw [storeTcbQueueLinks_determineTargetCore_eq pair.2 st3 tid none
-                          (some .endpointHead) none x hInv1 hLinks, hT1]
-            | some tailTid =>
-                simp only
-                cases hLkT : lookupTcb st tailTid with
-                | none => simp
-                | some tailTcb =>
-                  simp only
-                  cases hStore : storeObject endpointId
-                      (.endpoint (if isReceiveQ
-                        then (ep.withReceiveQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid })
-                        else (ep.withSendQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid }))) st with
-                  | error e => simp
-                  | ok pair =>
-                    simp only
-                    have hInv1 : pair.2.objects.invExt :=
-                      storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                    have hT1 : determineTargetCore pair.2 x = determineTargetCore st x :=
-                      storeObject_endpoint_determineTargetCore_eq st pair.2 endpointId ep _ x hObj
-                        hObjInv (by rw [hStore])
-                    cases hLink1 : storeTcbQueueLinks pair.2 tailTid tailTcb.queuePrev
-                        tailTcb.queuePPrev (some tid) with
-                    | error e => simp
-                    | ok st2 =>
-                      simp only
-                      have hInv2 : st2.objects.invExt :=
-                        storeTcbQueueLinks_preserves_objects_invExt pair.2 st2 tailTid _ _ _
-                          hInv1 hLink1
-                      have hT2 : determineTargetCore st2 x = determineTargetCore st x := by
-                        rw [storeTcbQueueLinks_determineTargetCore_eq pair.2 st2 tailTid
-                          tailTcb.queuePrev tailTcb.queuePPrev (some tid) x hInv1 hLink1, hT1]
-                      cases hLink2 : storeTcbQueueLinks st2 tid (some tailTid)
-                          (some (.tcbNext tailTid)) none with
-                      | error e => simp
-                      | ok st3 =>
-                        simp only [Except.ok.injEq]
-                        intro hEq; subst hEq
-                        rw [storeTcbQueueLinks_determineTargetCore_eq st2 st3 tid (some tailTid)
-                          (some (.tcbNext tailTid)) none x hInv2 hLink2, hT2]
+  have h := (endpointQueueEnqueue_ringWrite hStep).getTcb_map hObjInv (·.cpuAffinity)
+    (fun _ _ ⟨_, _, _, _, e⟩ => by rw [e]) x
+  unfold determineTargetCore
+  rcases h1 : st'.getTcb? x with _ | t1 <;> rcases h2 : st.getTcb? x with _ | t2 <;>
+    rw [h1, h2] at h <;> simp only [Option.map_none, Option.map_some] at h <;>
+    first | rfl | cases h | (dsimp only; rw [Option.some.inj h])
 
 /-- `storeTcbIpcStateAndMessage` preserves every thread's `cpuAffinity` (it writes
 only `ipcState` / `pendingMessage`), hence preserves `determineTargetCore`. -/
@@ -1741,18 +1573,6 @@ theorem storeObject_tcb_getSchedContext?_eq (st st' : SystemState)
       exact KernelObject.noConfusion (Option.some.inj h))
     (fun _ h => KernelObject.noConfusion h) hObjInv hStore scId
 
-/-- `v0.35.161`: storing an endpoint over an endpoint frames every SchedContext
-resolution. -/
-theorem storeObject_endpoint_getSchedContext?_eq (st st' : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep ep' : Endpoint) (scId : SeLe4n.SchedContextId)
-    (hPre : st.objects[endpointId]? = some (.endpoint ep))
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject endpointId (.endpoint ep') st = .ok ((), st')) :
-    st'.getSchedContext? scId = st.getSchedContext? scId :=
-  storeObject_getSchedContext?_eq_of_nonSchedContext st st' endpointId (.endpoint ep')
-    (fun _ h => by rw [hPre] at h; exact KernelObject.noConfusion (Option.some.inj h))
-    (fun _ h => KernelObject.noConfusion h) hObjInv hStore scId
-
 /-- `v0.35.161`: storing a Reply over a Reply frames every SchedContext resolution. -/
 theorem storeObject_reply_getSchedContext?_eq (st st' : SystemState)
     (replyObjId : SeLe4n.ObjId) (r r' : SeLe4n.Kernel.Reply) (scId : SeLe4n.SchedContextId)
@@ -1764,28 +1584,6 @@ theorem storeObject_reply_getSchedContext?_eq (st st' : SystemState)
     (fun _ h => by rw [hPre] at h; exact KernelObject.noConfusion (Option.some.inj h))
     (fun _ h => KernelObject.noConfusion h) hObjInv hStore scId
 
-/-- `v0.35.161`: `storeTcbQueueLinks` rewrites one TCB's three link fields; the slot
-is a TCB before and after. -/
-theorem storeTcbQueueLinks_getSchedContext?_eq (st st' : SystemState)
-    (tid : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    st'.getSchedContext? scId = st.getSchedContext? scId := by
-  unfold storeTcbQueueLinks modifyTcb at hStep
-  split at hStep
-  · exact absurd hStep (by simp)
-  · next tcb hLk =>
-    split at hStep
-    · exact absurd hStep (by simp)
-    · next st1 hStore =>
-      simp only [Except.ok.injEq] at hStep
-      subst hStep
-      exact storeObject_tcb_getSchedContext?_eq st st1 tid tcb
-        (tcbWithQueueLinks tcb prev pprev next) scId
-        ((SystemState.getTcb?_eq_some_iff st tid tcb).mpr
-          (lookupTcb_some_objects st tid tcb hLk)) hObjInv hStore
-
 /-- `v0.35.161`: `endpointQueuePopHead` rewrites the endpoint's queue and two threads'
 link fields, and no SchedContext — the sibling of
 `endpointQueuePopHead_determineTargetCore_eq`, walked the same way. -/
@@ -1794,68 +1592,7 @@ theorem endpointQueuePopHead_getSchedContext?_eq (endpointId : SeLe4n.ObjId)
     (scId : SeLe4n.SchedContextId) (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (rTid, rTcb, st')) :
     st'.getSchedContext? scId = st.getSchedContext? scId := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _
-    | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep; revert hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp
-      | some headTid =>
-        simp only []
-        cases hLookup : lookupTcb st headTid with
-        | none => simp
-        | some headTcb =>
-          simp only []
-          cases hStore : storeObject endpointId
-              (.endpoint (if isReceiveQ
-                then (ep.withReceiveQ _) else (ep.withSendQ _))) st with
-          | error e => simp
-          | ok pair =>
-            have hInv1 : pair.2.objects.invExt :=
-              storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-            have hT1 : pair.2.getSchedContext? scId = st.getSchedContext? scId :=
-              storeObject_endpoint_getSchedContext?_eq st pair.2 endpointId ep _ scId hObj
-                hObjInv (by rw [hStore])
-            simp only []
-            cases hNext : headTcb.queueNext with
-            | none =>
-              simp only []
-              cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, hEq⟩; subst hEq
-                rw [storeTcbQueueLinks_getSchedContext?_eq pair.2 st3 headTid none none none
-                      scId hInv1 hFinal, hT1]
-            | some nextTid =>
-              simp only []
-              cases hLookupNext : lookupTcb pair.2 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only []
-                cases hLink : storeTcbQueueLinks pair.2 nextTid none
-                    (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  have hInv2 : st2.objects.invExt :=
-                    storeTcbQueueLinks_preserves_objects_invExt pair.2 st2 nextTid none
-                      (some QueuePPrev.endpointHead) nextTcb.queueNext hInv1 hLink
-                  have hT2 : st2.getSchedContext? scId = st.getSchedContext? scId := by
-                    rw [storeTcbQueueLinks_getSchedContext?_eq pair.2 st2 nextTid none
-                          (some QueuePPrev.endpointHead) nextTcb.queueNext scId hInv1 hLink,
-                      hT1]
-                  simp only []
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, hEq⟩; subst hEq
-                    rw [storeTcbQueueLinks_getSchedContext?_eq st2 st3 headTid none none
-                          none scId hInv2 hFinal, hT2]
+  exact (endpointQueuePopHead_ringWrite hStep).getSchedContext?_eq hObjInv scId
 
 /-- `v0.35.161`: `endpointQueueEnqueue` rewrites the endpoint's queue boundary and one
 or two threads' link fields, and no SchedContext — the sibling of
@@ -1865,81 +1602,7 @@ theorem endpointQueueEnqueue_getSchedContext?_eq (endpointId : SeLe4n.ObjId)
     (scId : SeLe4n.SchedContextId) (hObjInv : st.objects.invExt)
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
     st'.getSchedContext? scId = st.getSchedContext? scId := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _
-    | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep; revert hStep
-      cases hLk : lookupTcb st tid with
-      | none => simp
-      | some tcb =>
-        simp only []
-        split
-        · simp
-        · split
-          · simp
-          · cases hTail : (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-                simp only
-                cases hStore : storeObject endpointId
-                    (.endpoint (if isReceiveQ
-                      then (ep.withReceiveQ { head := some tid, tail := some tid })
-                      else (ep.withSendQ { head := some tid, tail := some tid }))) st with
-                | error e => simp
-                | ok pair =>
-                  simp only
-                  have hInv1 : pair.2.objects.invExt :=
-                    storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                  have hT1 : pair.2.getSchedContext? scId = st.getSchedContext? scId :=
-                    storeObject_endpoint_getSchedContext?_eq st pair.2 endpointId ep _ scId hObj
-                      hObjInv (by rw [hStore])
-                  cases hLinks : storeTcbQueueLinks pair.2 tid none (some .endpointHead) none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq]
-                    intro hEq; subst hEq
-                    rw [storeTcbQueueLinks_getSchedContext?_eq pair.2 st3 tid none
-                          (some .endpointHead) none scId hInv1 hLinks, hT1]
-            | some tailTid =>
-                simp only
-                cases hLkT : lookupTcb st tailTid with
-                | none => simp
-                | some tailTcb =>
-                  simp only
-                  cases hStore : storeObject endpointId
-                      (.endpoint (if isReceiveQ
-                        then (ep.withReceiveQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid })
-                        else (ep.withSendQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid }))) st with
-                  | error e => simp
-                  | ok pair =>
-                    simp only
-                    have hInv1 : pair.2.objects.invExt :=
-                      storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                    have hT1 : pair.2.getSchedContext? scId = st.getSchedContext? scId :=
-                      storeObject_endpoint_getSchedContext?_eq st pair.2 endpointId ep _ scId
-                        hObj hObjInv (by rw [hStore])
-                    cases hLink1 : storeTcbQueueLinks pair.2 tailTid tailTcb.queuePrev
-                        tailTcb.queuePPrev (some tid) with
-                    | error e => simp
-                    | ok st2 =>
-                      simp only
-                      have hInv2 : st2.objects.invExt :=
-                        storeTcbQueueLinks_preserves_objects_invExt pair.2 st2 tailTid _ _ _
-                          hInv1 hLink1
-                      have hT2 : st2.getSchedContext? scId = st.getSchedContext? scId := by
-                        rw [storeTcbQueueLinks_getSchedContext?_eq pair.2 st2 tailTid
-                          tailTcb.queuePrev tailTcb.queuePPrev (some tid) scId hInv1 hLink1, hT1]
-                      cases hLink2 : storeTcbQueueLinks st2 tid (some tailTid)
-                          (some (.tcbNext tailTid)) none with
-                      | error e => simp
-                      | ok st3 =>
-                        simp only [Except.ok.injEq]
-                        intro hEq; subst hEq
-                        rw [storeTcbQueueLinks_getSchedContext?_eq st2 st3 tid (some tailTid)
-                          (some (.tcbNext tailTid)) none scId hInv2 hLink2, hT2]
+  exact (endpointQueueEnqueue_ringWrite hStep).getSchedContext?_eq hObjInv scId
 
 /-- `v0.35.161`: `storeTcbIpcStateAndMessage` writes one TCB's `ipcState` and
 `pendingMessage`, and no SchedContext. -/
@@ -2044,7 +1707,7 @@ theorem endpointCallOnCore_perCore_blocking
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -2083,7 +1746,6 @@ theorem storeTcbIpcStateAndMessage_getTcb?_ipcState
   exact ⟨tcb', (SystemState.getTcb?_eq_some_iff st' tid tcb').mpr hTcb',
          storeTcbIpcStateAndMessage_ipcState_eq st st' tid ipc msg hObjInv hStep tcb' hTcb'⟩
 
-
 /-- The thread a signal wakes is ready after its store (`TCB.signalWoken`). -/
 theorem storeTcbSignalWoken_getTcb?_ipcState
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
@@ -2116,7 +1778,7 @@ theorem endpointCallOnCore_preserves_objects_invExt
   | none => simp only; split <;> exact hObjInv
   | some ep =>
     simp only
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       simp only
       cases hEnq : endpointQueueEnqueue endpointId false caller st with
@@ -2199,7 +1861,7 @@ theorem endpointCallOnCore_kindPreservingWrite
   | none => simp only; split <;> exact kindPreservingWrite.refl st
   | some ep =>
     simp only
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       simp only
       cases hEnq : endpointQueueEnqueue endpointId false caller st with
@@ -2316,7 +1978,7 @@ theorem endpointCallOnCore_link_missingCaller
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver r : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' : SystemState)
     (hObjInv : st.objects.invExt)
-    (hObj : st.getEndpoint? endpointId = some ep) (hHead : ep.receiveQ.head = some r)
+    (hObj : st.getEndpoint? endpointId = some ep) (hHead : ep.recvHead = some r)
     (hLinks : callRendezvousLinks st r payload = true)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready
@@ -2345,7 +2007,7 @@ theorem endpointCallOnCore_noLink_missingCaller
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver r : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' : SystemState)
-    (hObj : st.getEndpoint? endpointId = some ep) (hHead : ep.receiveQ.head = some r)
+    (hObj : st.getEndpoint? endpointId = some ep) (hHead : ep.recvHead = some r)
     (hLinks : callRendezvousLinks st r payload = false)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbReceiveComplete st' receiver
@@ -2361,7 +2023,7 @@ enqueue asks for the caller's TCB first. -/
 theorem endpointCallOnCore_block_missingCaller
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
-    (hObj : st.getEndpoint? endpointId = some ep) (hHead : ep.receiveQ.head = none)
+    (hObj : st.getEndpoint? endpointId = some ep) (hHead : ep.recvHead = none)
     (hC : lookupTcb st caller = none) :
     endpointCallOnCore endpointId caller payload executingCore st
       = (st, .error .objectNotFound) := by
@@ -2393,7 +2055,7 @@ theorem endpointCallOnCore_refuses_missingCaller
     · exact ⟨_, rfl⟩
     · exact ⟨_, rfl⟩
   | some ep =>
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       exact ⟨_, endpointCallOnCore_block_missingCaller endpointId caller payload executingCore
         st ep hEp hHead hC⟩
@@ -2438,7 +2100,7 @@ theorem endpointCallOnCore_cdt_eq
   | none => simp only; split <;> rfl
   | some ep =>
     simp only
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       simp only
       cases hEnq : endpointQueueEnqueue endpointId false caller st with
@@ -2578,7 +2240,7 @@ theorem endpointCallOnCore_sameSchedContextBindings
   | none => simp only; split <;> exact sameSchedContextBindings.refl st
   | some ep =>
     simp only
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       simp only
       cases hEnq : endpointQueueEnqueue endpointId false caller st with
@@ -2670,7 +2332,7 @@ theorem endpointCallOnCore_reply_linkage_under_lockSet
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -2743,7 +2405,7 @@ theorem lockSet_endpointCall_caller_tcb_write_mem
     (tcbLock caller, AccessMode.write)
       ∈ (lockSet_endpointCall caller cnRoot endpointId receiver? donatedSc?).pairs :=
   lockSet_endpointCall_caller_tcb_write_mem_unconditional caller cnRoot endpointId
-    receiver? donatedSc? none none none none
+    receiver? donatedSc? none none {} none
 
 -- ============================================================================
 -- §9 WS-RR RR2.4 — the scheduler-domain footprint of the cross-core `.call`
@@ -2880,7 +2542,6 @@ theorem endpointCallCrossCoreDispatchLockSet_covers_donation
       p ∈ endpointCallCrossCoreDispatchLockSet executingCore receiverHome donorHome doneeHome :=
   schedFootprintOfCores_subset (fun _ h => absurd h (by simp)) (fun _ h => h)
 
-
 -- ============================================================================
 -- WS-RR RR8.16 (`v0.35.200`) — the Call leg's two cross-subsystem bundles
 -- ============================================================================
@@ -2912,7 +2573,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
     (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt)
     (hNotCur : ∀ ep, st.getEndpoint? endpointId = some ep →
-      ∀ r, ep.receiveQ.head = some r →
+      ∀ r, ep.recvHead = some r →
         st.scheduler.currentOnCore (determineTargetCore st r) ≠ some r)
     (h : schedulerInvariantBase_smp st) :
     schedulerInvariantBase_smp (endpointCallOnCore endpointId caller payload executingCore st).1 := by
@@ -2921,7 +2582,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
   | none => simp only; split <;> exact h
   | some ep =>
     simp only
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       -- The blocking branch: the caller is enqueued and descheduled, nothing woken.
       simp only
@@ -2962,7 +2623,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
           have hIsHead : pair.1 = headTid :=
             endpointQueuePopHead_popped_eq_head endpointId true st pair.2.2 ep pair.1 headTid
               pair.2.1 ((SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp)
-              (by simpa using hHead) hPop'
+              hHead hPop'
           have h1 : schedulerInvariantBase_smp pair.2.2 :=
             schedulerInvariantBase_smp_of_kindPreserving h
               (endpointQueuePopHead_scheduler_eq endpointId true st pair.2.2 pair.1 hPop')
@@ -3010,7 +2671,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
         have hIsHead : pair.1 = headTid :=
           endpointQueuePopHead_popped_eq_head endpointId true st pair.2.2 ep pair.1 headTid
             pair.2.1 ((SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp)
-            (by simpa using hHead) hPop'
+            hHead hPop'
         have h1 : schedulerInvariantBase_smp pair.2.2 :=
           schedulerInvariantBase_smp_of_kindPreserving h
             (endpointQueuePopHead_scheduler_eq endpointId true st pair.2.2 pair.1 hPop')
@@ -3085,7 +2746,7 @@ tree states `currentThreadIpcReady` at the boot core alone.  A per-core form
 retires this predicate outright. -/
 def endpointReceiveHeadsNotCurrent (st : SystemState) : Prop :=
   ∀ (epId : SeLe4n.ObjId) (ep : Endpoint), st.getEndpoint? epId = some ep →
-    ∀ r, ep.receiveQ.head = some r →
+    ∀ r, ep.recvHead = some r →
       st.scheduler.currentOnCore (determineTargetCore st r) ≠ some r
 
 /-- **WS-RR RR8.16** (`v0.35.200`): ...and its projection at one endpoint, which
@@ -3093,7 +2754,7 @@ is the shape every rendezvous lift takes. -/
 theorem endpointReceiveHeadsNotCurrent_at {st : SystemState}
     (h : endpointReceiveHeadsNotCurrent st) (epId : SeLe4n.ObjId) :
     ∀ ep, st.getEndpoint? epId = some ep →
-      ∀ r, ep.receiveQ.head = some r →
+      ∀ r, ep.recvHead = some r →
         st.scheduler.currentOnCore (determineTargetCore st r) ≠ some r := h epId
 
 /-- **WS-RR RR8.16** (`v0.35.200`): ...and the **capability invariant bundle**,

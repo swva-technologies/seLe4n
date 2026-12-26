@@ -495,10 +495,13 @@ def removeLinks (o : ObjectStore) (h t : Word) : ObjectStore :=
   clearOwnO (spliceOutO o h t) t
 
 /-- The queue's word once `t` leaves it.  An empty queue (`h = 0`) stays empty,
-whatever `t` names: a queue word never moves off `0` but by an insertion. -/
+whatever `t` names: a queue word never moves off `0` but by an insertion.  Only
+the first waiter leaving moves the word: to its successor, or to `0` when it
+waited alone.  Any other thread leaving leaves the word as it was, whatever its
+links say, so a removal from one queue never writes another queue's word. -/
 @[inline] def removeHead (o : ObjectStore) (h t : Word) : Word :=
   let n := tcbWordAt o TCB.waitNextCode t
-  if h = 0 then 0 else if n = t then 0 else if t = h then n else h
+  if h = 0 then 0 else if t = h then (if n = t then 0 else n) else h
 
 theorem live_removeLeaderO {o : ObjectStore} {t y : Word} :
     Live (removeLeaderO o t) y ↔ Live o y := by
@@ -556,9 +559,13 @@ theorem Agrees.removeLink {o : ObjectStore} {s : St} (ha : Agrees o s) {t : Word
   rw [ha.pv t ht, ha.nx t ht]
   exact (ha.setNx _ _).setPv _ _
 
+/-- The table's removal agrees with the model's, and so does the queue's word,
+once a thread that waits alone is known to be the first waiter (`hs`), which
+the queue's invariant says. -/
 theorem Agrees.remove {o : ObjectStore} {h t : Word} (ht : Live o t) :
     Agrees (spliceOutO o h t) (WaitRing.remove (WaitRing.view o h) t) ∧
-      (WaitRing.remove (WaitRing.view o h) t).head = removeHead o h t := by
+      ((tcbWordAt o TCB.waitNextCode t = t → h ≠ 0 → t = h) →
+        (WaitRing.remove (WaitRing.view o h) t).head = removeHead o h t) := by
   have hv := Agrees.view o h
   unfold WaitRing.remove spliceOutO removeHead
   show Agrees (if tcbWordAt o TCB.waitNextCode t = t then _ else _)
@@ -566,7 +573,10 @@ theorem Agrees.remove {o : ObjectStore} {h t : Word} (ht : Live o t) :
   by_cases hn : tcbWordAt o TCB.waitNextCode t = t
   · have hn' : (WaitRing.view o h).nx t = t := hn
     simp only [hn, hn', ite_true]
-    exact ⟨hv.withHead 0, by simp⟩
+    refine ⟨hv.withHead 0, fun hs => ?_⟩
+    by_cases h0 : h = 0
+    · simp [h0]
+    · simp [h0, hs trivial h0]
   · have hn' : ¬ (WaitRing.view o h).nx t = t := hn
     simp only [hn, hn', ite_false]
     have hhead : (if t = (WaitRing.view o h).head then (WaitRing.view o h).nx t
@@ -577,7 +587,7 @@ theorem Agrees.remove {o : ObjectStore} {h t : Word} (ht : Live o t) :
         show (if t = h then _ else h) = _
         rw [ite_eq_right this, ite_eq_left h0, h0]
       · simp only [h0, ite_false]; rfl
-    refine ⟨?_, hhead⟩
+    refine ⟨?_, fun _ => hhead⟩
     refine Agrees.withHead ?_ _
     have hfix : Agrees (leaderFixO o h t) (WaitRing.leaderFix (WaitRing.view o h) t) := by
       unfold leaderFixO WaitRing.leaderFix
@@ -740,6 +750,20 @@ theorem remove_inv {o : ObjectStore} {h t : Word} {q : List Word} (hi : Inv (vie
       Inv (view (removeLinks o h t) (removeHead o h t)) (l1 ++ l2) := by
   obtain ⟨l1, l2, hq', hinv⟩ := remove_spec (view o h) q t hi htq
   obtain ⟨ha, hhd⟩ := Agrees.remove (h := h) (hq t htq)
+  -- A thread that waits alone is the queue's only member, so its first.
+  have hhd := hhd fun hn h0 => by
+    have hR := hinv.head
+    have hn' : (WaitRing.view o h).nx t = t := hn
+    simp only [WaitRing.remove, hn', ite_true] at hR
+    have hE : l1 ++ l2 = [] := by
+      rcases hl : l1 ++ l2 with _ | ⟨a, l⟩
+      · rfl
+      · rw [hl] at hR
+        exact absurd (hR ▸ List.mem_cons_self) (hl ▸ hinv.nonzero)
+    obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp hE
+    have := hi.head
+    simp only [hq', List.nil_append, List.headD_cons] at this
+    exact this.symm
   have hmem : ∀ x ∈ l1 ++ l2, x ∈ q := fun x hx => by
     rw [hq']; simp only [List.mem_append, List.mem_cons] at hx ⊢
     rcases hx with hx | hx

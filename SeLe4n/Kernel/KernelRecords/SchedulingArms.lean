@@ -67,16 +67,18 @@ theorem updatePrioritySource (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB
   unfold SchedContext.PriorityManagement.updatePrioritySource
   exact updateTcb _ t hInv fun _ => rfl
 
-/-- A step that moves ring links and notification queue words alone
-(`ntfnUnlinkReach`) keeps every core view: only the queue label facts read
+/-- A step that moves ring links and ring holders' queue words alone
+(`ringRewriteReach`) keeps every core view: only the queue label facts read
 those. -/
-theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.of_ntfnUnlinkReach {st s : SystemState}
-    (R : ntfnUnlinkReach st s) (hA : s.asidPools = st.asidPools)
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.of_ringRewriteReach {st s : SystemState}
+    (R : ringRewriteReach st s) (hA : s.asidPools = st.asidPools)
     (hW : s.machine.physicalAddressWidth = st.machine.physicalAddressWidth) :
     RecordsCoreFrame st s := by
   refine ⟨fun k => ?_, hA, R.1, hW⟩
-  rcases R.2 k with e | ⟨n, n', h0, h1, -⟩ | ⟨x, x', h0, h1, ⟨np, nn, lp, ln, rfl⟩⟩
+  rcases R.2 k with e | ⟨n, n', h0, h1, -⟩ | ⟨ep, c, h0, h1⟩ |
+    ⟨x, x', h0, h1, ⟨np, nn, lp, ln, rfl⟩⟩
   · rw [e]
+  · rw [h0, h1]; rfl
   · rw [h0, h1]; rfl
   · rw [h0, h1]; rfl
 
@@ -85,8 +87,9 @@ theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.requeueNtfnWaiter (st : SystemStat
     (t : SeLe4n.ThreadId) (n : SeLe4n.ObjId) (hInv : st.objects.invExt) :
     RecordsCoreFrame st (SchedContext.PriorityManagement.requeueNtfnWaiter st t n) := by
   obtain ⟨objs, hE⟩ := SchedContext.PriorityManagement.requeueNtfnWaiter_eq_objects st t n
-  exact RecordsCoreFrame.of_ntfnUnlinkReach
-    (SchedContext.PriorityManagement.requeueNtfnWaiter_reach st t n hInv) (by rw [hE]) (by rw [hE])
+  exact RecordsCoreFrame.of_ringRewriteReach
+    (SchedContext.PriorityManagement.requeueNtfnWaiter_reach st t n hInv).toRing (by rw [hE])
+    (by rw [hE])
 
 /-- WS-WQ: a priority write that re-sorts a notification waiter on its ring:
 the waiters' ring links move, which only the queue label facts read, so the
@@ -98,7 +101,7 @@ theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.reprioritiseThread (st : SystemSta
   obtain ⟨objs', hE'⟩ :=
     SchedContext.PriorityManagement.updatePrioritySource_only_modifies_objects st t tcb p
   exact (updatePrioritySource st t tcb p hInv).core.trans
-    (RecordsCoreFrame.of_ntfnUnlinkReach
+    (RecordsCoreFrame.of_ringRewriteReach
       (SchedContext.PriorityManagement.reprioritiseThread_reach st t tcb p hInv)
       (by rw [hE, hE']) (by rw [hE, hE']))
 

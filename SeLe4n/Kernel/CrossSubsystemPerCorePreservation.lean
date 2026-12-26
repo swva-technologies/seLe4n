@@ -286,15 +286,15 @@ theorem notificationWait_preserves_ipcSchedulerContractPredicates_smp
       result (ipcSchedulerContractPredicates_smp_to_singleCore st hPre) hObjInv hStep)
     hNonBootIdle
 
-theorem endpointQueueRemoveDual_preserves_ipcSchedulerContractPredicates_smp
+theorem endpointQueueRemoveStep_preserves_ipcSchedulerContractPredicates_smp
     (st st' : SystemState) (endpointId : SeLe4n.ObjId) (isSendQ : Bool) (tid : SeLe4n.ThreadId)
     (hPre : ipcSchedulerContractPredicates_smp st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isSendQ tid st = .ok ((), st'))
+    (hStep : endpointQueueRemoveStep endpointId isSendQ tid st = .ok ((), st'))
     (hNonBootIdle : ∀ c, c ≠ bootCoreId → (st'.scheduler.runQueueOnCore c).toList = []) :
     ipcSchedulerContractPredicates_smp st' :=
   ipcSchedulerContractPredicates_smp_of_singleCore_and_idle
-    (endpointQueueRemoveDual_preserves_ipcSchedulerContractPredicates st st' endpointId isSendQ
+    (endpointQueueRemoveStep_preserves_ipcSchedulerContractPredicates st st' endpointId isSendQ
       tid (ipcSchedulerContractPredicates_smp_to_singleCore st hPre) hObjInv hStep)
     hNonBootIdle
 

@@ -328,15 +328,12 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rotate_left
       · rcases he with he | he | he <;>
         exact (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceLinksClear he).trans (hC t rfl)
-      obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12⟩ := h4 t rfl
+      obtain ⟨t1, t2, t6, t7, t8, t9, t10, t11, t12⟩ := h4 t rfl
       -- The start writes the thread's state, its IPC state (to `.ready`) and
       -- its run-queue links; every shape field reads past all three.
       rcases he with he | he | he <;>
       exact ⟨(TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage he).trans t1,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState he).trans (by first | exact t2 | rfl),
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.queueNext he).trans t3,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.queuePrev he).trans t4,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.queuePPrev he).trans t5,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget he).trans t6,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he).trans t7,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject he).trans t8,
@@ -411,7 +408,6 @@ theorem startInitialThreadOnCore_objectPresent (st : SystemState) (tid : SeLe4n.
   ⟨startInitialThreadOnCore_objects_ne_none st tid hInv k h.1,
     SystemState.irqNodeIssued_of_lines (SystemState.irqSignalLines_of_cdt
       (startInitialThreadOnCore_cdt st tid)) k h.2⟩
-
 
 /-- **WS-ZA ZA5.4 part 18**: the starts keep every capability naming a live
 object: they write no capability slot and remove no object. -/
@@ -1136,7 +1132,7 @@ theorem bindingFreeObject_of_bootObjectShapeOffLinks {o : KernelObject}
     (h : bootObjectShapeOffLinks o) : bindingFreeObject o := by
   cases o with
   | tcb t =>
-    have hU := ((h.2.2.2.1 t rfl).2.2.2.2.2.2.1 : t.schedContextBinding = .unbound)
+    have hU := ((h.2.2.2.1 t rfl).2.2.2.1 : t.schedContextBinding = .unbound)
     show t.scBindingScCode = 0
     unfold TCB.schedContextBinding SchedContextBinding.ofCodes at hU
     split at hU
@@ -1202,13 +1198,7 @@ theorem bootFromPlatformCheckedStartedFor_endpointQueueLabelsAgree
   have hS := (bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h).1 k o hk
   cases o with
   | endpoint ep =>
-    obtain ⟨hSH, hST, hRH, hRT⟩ := hS.1 ep rfl
-    exact ⟨⟨fun t ht => (by rw [hSH] at ht; cases ht), fun t ht => (by rw [hST] at ht; cases ht)⟩,
-      ⟨fun t ht => (by rw [hRH] at ht; cases ht), fun t ht => (by rw [hRT] at ht; cases ht)⟩⟩
-  | tcb t =>
-    have hT := hS.2.2.2.1 t rfl
-    exact ⟨fun u hu => (by rw [hT.2.2.2.1] at hu; cases hu),
-      fun u hu => (by rw [hT.2.2.1] at hu; cases hu)⟩
+    exact fun t ht => (by rw [hS.1 ep rfl] at ht; cases ht)
   | _ => trivial
 
 /-- WS-ZA ZA6.8: **the state the started boot installs keeps no linked thread

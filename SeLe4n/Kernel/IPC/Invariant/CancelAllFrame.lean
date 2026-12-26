@@ -40,14 +40,12 @@ open SeLe4n.Model
 
 /-- **A property every endpoint cancel keeps holds after the walk.** -/
 theorem cancelEndpointQueue_closed (P : SystemState → Prop) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool)
     (hStep : ∀ (s : SystemState) (ep : Endpoint) (t : SeLe4n.ThreadId) (tcb : TCB), P s →
-      s.getEndpoint? endpointId = some ep → (endpointWaitQueue ep isReceiveQ).head = some t →
+      s.getEndpoint? endpointId = some ep → ep.waitHead = some t →
       s.getTcb? t = some tcb → endpointWaiterCancellable s endpointId t tcb = true →
-      P (storeEndpointWaiterCancelled s endpointId isReceiveQ t tcb.queueNext
-        tcb.pendingFault.isSome)) :
+      P (storeEndpointWaiterCancelled s endpointId t tcb.pendingFault.isSome)) :
     ∀ (fuel : Nat) (st : SystemState), P st →
-      P (cancelEndpointQueue endpointId isReceiveQ fuel st) := by
+      P (cancelEndpointQueue endpointId fuel st) := by
   intro fuel
   induction fuel with
   | zero => intro st h; exact h
@@ -131,7 +129,7 @@ def FinaliseEndpointCancelStep (P : SystemState → Prop) : Prop :=
   ∀ (s : SystemState) (e : SeLe4n.ObjId) (q : Bool) (t : SeLe4n.ThreadId) (ep : Endpoint)
     (tcb : TCB), P s → s.getTcb? t = some tcb → s.getEndpoint? e = some ep →
     endpointBlockedCancellable s e q t ep tcb = true →
-    P (storeEndpointBlockedCancelled s e q t ep tcb)
+    P (storeEndpointBlockedCancelled s e q t ep)
 
 /-- **The suspend step a thread's finalisation takes**: a ready thread that is
 not suspended, or holds a message, and is no core's idle thread leaves the
@@ -267,14 +265,14 @@ theorem FinaliseYieldStep.schedContextCleanup {P : SystemState → Prop} (h : Fi
 /-- **What the reply finalisation's check admits**, read off its codes: the
 head pop commits (or the reply heads no stack), the caller is no reserved or
 idle thread and is held and queued nowhere, is blocked on this reply and linked
-into no endpoint queue, and has no timeout budget.  What the cancel hands back
+into no ring, and has no timeout budget.  What the cancel hands back
 is `replyCallerFinalisable_cases`. -/
 theorem replyCallerFinalisable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (h : replyCallerFinalisable st x r c t = true) :
     replyHeadPopCommits st x r c = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
       t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       (∃ ep, t.ipcState = .blockedOnReply ep) ∧ t.replyObject = some ⟨x.word⟩ ∧
-      t.queueNext = none ∧ t.queuePrev = none ∧ t.timeoutBudget = none := by
+      t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.timeoutBudget = none := by
   simp only [replyCallerFinalisable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
     beq_iff_eq, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩ := h
@@ -282,8 +280,8 @@ theorem replyCallerFinalisable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : 
     unfold TCB.ipcState; exact ThreadIpcState.ofCodes_of_five_le hSt
   have hRO' : t.replyObject = some ⟨x.word⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
-  · simp [TCB.queueNext, hQN]
-  · simp [TCB.queuePrev, hQP]
+  · exact hQN
+  · exact hQP
 
 /-- **What the thread-side cut's check admits**, read off its codes: a head
 reply is named back by its context, and the caller is as
@@ -293,7 +291,7 @@ theorem replyCallerCuttable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Rep
     replyHeadNamedBack st x r = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
       t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       (∃ ep, t.ipcState = .blockedOnReply ep) ∧ t.replyObject = some ⟨x.word⟩ ∧
-      t.queueNext = none ∧ t.queuePrev = none ∧ t.timeoutBudget = none := by
+      t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.timeoutBudget = none := by
   simp only [replyCallerCuttable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
     beq_iff_eq, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩ := h
@@ -301,8 +299,8 @@ theorem replyCallerCuttable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Rep
     unfold TCB.ipcState; exact ThreadIpcState.ofCodes_of_five_le hSt
   have hRO' : t.replyObject = some ⟨x.word⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
-  · simp [TCB.queueNext, hQN]
-  · simp [TCB.queuePrev, hQP]
+  · exact hQN
+  · exact hQP
 
 /-- **The thread-side cut is the reply's finalisation check with the head
 named back in place of the pop's commit**: every other conjunct is shared. -/
@@ -310,8 +308,8 @@ theorem replyCallerCuttable_iff {st : SystemState} {x : SeLe4n.ObjId} {r : Reply
     {c : SeLe4n.ThreadId} {t : TCB} {st' : SystemState} {r' : Reply} {t' : TCB}
     (hHd : replyHeadPopCommits st' x r' c = true)
     (hG : t'.runCoreCode = t.runCoreCode ∧ t'.ipcStateCode = t.ipcStateCode ∧
-      t'.replyObjectCode = t.replyObjectCode ∧ t'.queueNextCode = t.queueNextCode ∧
-      t'.queuePrevCode = t.queuePrevCode ∧ t'.timeoutBudget = t.timeoutBudget)
+      t'.replyObjectCode = t.replyObjectCode ∧ t'.waitNextCode = t.waitNextCode ∧
+      t'.waitPrevCode = t.waitPrevCode ∧ t'.timeoutBudget = t.timeoutBudget)
     (h : replyCallerCuttable st x r c t = true) :
     replyCallerFinalisable st' x r' c t' = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hG
@@ -837,8 +835,8 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
       Lifecycle.Suspend.cutThreadHeadFrameKeepingContext
     rw [hB]; dsimp only; rw [hRO]
   have hM := cutCancelledCallerHead_getTcb?_map s t
-    (fun t => (t.runCoreCode, t.ipcStateCode, t.replyObjectCode, t.queueNextCode,
-      t.queuePrevCode, t.timeoutBudget)) (fun _ => rfl) hInv c
+    (fun t => (t.runCoreCode, t.ipcStateCode, t.replyObjectCode, t.waitNextCode,
+      t.waitPrevCode, t.timeoutBudget)) (fun _ => rfl) hInv c
   rw [hT] at hM
   obtain ⟨t1, hT1, hG⟩ := Option.map_eq_some_iff.mp hM
   simp only [Prod.mk.injEq] at hG
@@ -1174,12 +1172,11 @@ theorem finaliseReply_closed (P : SystemState → Prop) (hRep : FinaliseReplySte
 /-- **A property every cancel, unbind and suspend keeps holds after the
 finalisation.** -/
 theorem finaliseFinalObject_closed (P : SystemState → Prop)
-    (hEp : ∀ (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (s : SystemState) (ep : Endpoint)
+    (hEp : ∀ (endpointId : SeLe4n.ObjId) (s : SystemState) (ep : Endpoint)
       (t : SeLe4n.ThreadId) (tcb : TCB), P s →
-      s.getEndpoint? endpointId = some ep → (endpointWaitQueue ep isReceiveQ).head = some t →
+      s.getEndpoint? endpointId = some ep → ep.waitHead = some t →
       s.getTcb? t = some tcb → endpointWaiterCancellable s endpointId t tcb = true →
-      P (storeEndpointWaiterCancelled s endpointId isReceiveQ t tcb.queueNext
-        tcb.pendingFault.isSome))
+      P (storeEndpointWaiterCancelled s endpointId t tcb.pendingFault.isSome))
     (hNtfn : ∀ (notificationId : SeLe4n.ObjId) (s : SystemState) (n : Notification)
       (t : SeLe4n.ThreadId) (tcb : TCB), P s →
       s.getNotification? notificationId = some n → n.waitHead = some t →
@@ -1199,8 +1196,7 @@ theorem finaliseFinalObject_closed (P : SystemState → Prop)
   · exact h
   dsimp only
   split
-  · exact cancelEndpointQueue_closed P _ true (hEp _ true) _ _
-      (cancelEndpointQueue_closed P _ false (hEp _ false) _ _ h)
+  · exact cancelEndpointQueue_closed P _ (hEp _) _ _ h
   · exact cancelNotificationQueue_closed P _ (hNtfn _) _ _
       (unbindMaybeNotification_closed P _ (hUnbind _) _
         (unbindNotificationSchedContext_closed P hLink st _ h))
@@ -1300,16 +1296,6 @@ theorem roots_iff {st st' : SystemState} (h : finaliseWrite st st') (oid : SeLe4
     st'.objects[oid]? = some (.vspaceRoot r) ↔ st.objects[oid]? = some (.vspaceRoot r) := by
   have hN : ¬ finaliseWritable (.vspaceRoot r) := fun hw => hw.not_vspaceRoot rfl
   exact ⟨fun hO => h.keeps' hO hN, fun hO => h.keeps hO hN⟩
-
-/-- WS-SX SX53.2 part 8: **the finalisation writes no ASID pool**: it writes
-threads, endpoints, notifications and contexts, each over its like. -/
-theorem asidPoolAt? {st st' : SystemState} (h : finaliseWrite st st') (oid : SeLe4n.ObjId) :
-    st'.asidPoolAt? oid = st.asidPoolAt? oid := by
-  rcases h oid with e | ⟨pre, post, hp, hq, ht, -, -, hw⟩
-  · unfold SystemState.asidPoolAt?; rw [e]
-  · have hK : pre.objectType ≠ .asidPool := by
-      rcases hw with h | h | h | h <;> rw [h] <;> decide
-    rw [SystemState.asidPoolAt?_of_kind hp hK, SystemState.asidPoolAt?_of_kind hq (ht ▸ hK)]
 
 /-- **A write that keeps the kinds and every object it may not write is a
 finalisation write.** -/
@@ -1824,35 +1810,40 @@ theorem wakeCancelledWaiter (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : FinaliseFrame st (SeLe4n.Kernel.wakeCancelledWaiter st t) :=
   enqueueRunnableOnCore st _ t hInv
 
-/-- The pop of an endpoint queue's head, each write in its slot. -/
-theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    FinaliseFrame st (SeLe4n.Kernel.storePopHead st endpointId isReceiveQ head next) := by
-  have h1 := modifyObject st endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next))
-    hInv (fun o => by
-      cases o with
-      | endpoint e =>
-        right
-        simp only [popEndpoint]
-        split <;> exact ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
-      | _ => exact Or.inl rfl)
-  cases next with
-  | none =>
-    simp only [SeLe4n.Kernel.storePopHead]
-    exact h1.trans (updateTcb _ _ _ h1.invExt)
-  | some n =>
-    simp only [SeLe4n.Kernel.storePopHead]
-    have h2 := h1.trans (updateTcb _ n tcbAsQueueHead h1.invExt)
-    exact h2.trans (updateTcb _ _ _ h2.invExt)
+/-- WS-WQ: a ring-link write — thread records rewritten in their ring links
+alone, each in its slot. -/
+theorem ofLinkRewrite (st : SystemState) {o : ObjectStore} (hInv : st.objects.invExt)
+    (hL : WaitRing.LinkRewrite st.objects o) : FinaliseFrame st { st with objects := o } := by
+  have hR := ntfnUnlinkReach_ofLinkRewrite hInv hL
+  exact ⟨rfl, hR.1, finaliseWrite.of_ntfnUnlinkReach hR, loanWrite.of_ntfnUnlinkReach hR,
+    by rw [hL.2.1]; exact Nat.le_refl _⟩
+
+/-- An endpoint's word rewritten in its slot. -/
+theorem modifyEndpointWord (st : SystemState) (endpointId : SeLe4n.ObjId) (w : UInt64)
+    (hInv : st.objects.invExt) :
+    FinaliseFrame st (st.modifyObject endpointId (popEndpoint w)) :=
+  modifyObject st endpointId (popEndpoint w) hInv (fun o => by
+    cases o with
+    | endpoint e =>
+      right
+      exact ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
+    | _ => exact Or.inl rfl)
+
+/-- The pop of an endpoint ring's first waiter, each write in its slot. -/
+theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (head : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    FinaliseFrame st (SeLe4n.Kernel.storePopHead st endpointId head) := by
+  have h1 := modifyEndpointWord st endpointId
+    (WaitRing.removeHead st.objects head.word head.word) hInv
+  unfold SeLe4n.Kernel.storePopHead detachNtfnHead
+  exact h1.trans (ofLinkRewrite _ h1.invExt (WaitRing.LinkRewrite.removeLinks _ _ _))
 
 /-- An endpoint waiter's cancel: the pop, the thread's IPC ended, the wake of a
 waiter with no fault. -/
 theorem storeEndpointWaiterCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (faulted : Bool)
-    (hInv : st.objects.invExt) :
-    FinaliseFrame st
-      (SeLe4n.Kernel.storeEndpointWaiterCancelled st endpointId isReceiveQ t next faulted) := by
-  have h1 := storePopHead st endpointId isReceiveQ t next hInv
+    (t : SeLe4n.ThreadId) (faulted : Bool) (hInv : st.objects.invExt) :
+    FinaliseFrame st (SeLe4n.Kernel.storeEndpointWaiterCancelled st endpointId t faulted) := by
+  have h1 := storePopHead st endpointId t hInv
   unfold SeLe4n.Kernel.storeEndpointWaiterCancelled
   split
   · unfold SeLe4n.Kernel.storeEndpointWaiterFaulted
@@ -1861,60 +1852,24 @@ theorem storeEndpointWaiterCancelled (st : SystemState) (endpointId : SeLe4n.Obj
     have h2 := h1.trans (updateTcb _ t cancelledEndpointWaiterTcb h1.invExt)
     exact h2.trans (wakeCancelledWaiter _ t h2.invExt)
 
-/-- The removal of a waiter from anywhere in an endpoint queue, each write in
-its slot: the endpoint's ends, the neighbours' links and the waiter's. -/
+/-- The removal of a waiter from anywhere in an endpoint ring, each write in its
+slot: the endpoint's word, then the ring links. -/
 theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : st.objects.invExt) :
-    FinaliseFrame st (SeLe4n.Kernel.storeQueueRemove st endpointId isReceiveQ tid ep tcb) := by
-  have hHead : ∀ (s : SystemState) (c : UInt64), s.objects.invExt →
-      FinaliseFrame s (s.modifyObject endpointId (headAdvancedEndpoint isReceiveQ c)) :=
-    fun s c hI => modifyObject s endpointId _ hI (fun o => by
-      cases o with
-      | endpoint e =>
-        right; simp only [headAdvancedEndpoint]
-        split <;> exact ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
-      | _ => exact Or.inl rfl)
-  have hEnds : ∀ (s : SystemState) (h t : UInt64), s.objects.invExt →
-      FinaliseFrame s (s.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)) :=
-    fun s h t hI => modifyObject s endpointId _ hI (fun o => by
-      cases o with
-      | endpoint e =>
-        right; simp only [endsSetEndpoint]
-        split <;> exact ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
-      | _ => exact Or.inl rfl)
-  have h1 : FinaliseFrame st (match tcb.queuePPrev with
-      | some .endpointHead =>
-        st.modifyObject endpointId (headAdvancedEndpoint isReceiveQ tcb.queueNextCode)
-      | some (.tcbNext p) => st.updateTcb p (queueUnlinkPredecessor tcb)
-      | none => st) := by
-    split
-    · exact hHead st _ hInv
-    · exact updateTcb st _ _ hInv
-    · exact .refl hInv
-  have hFin : ∀ (s2 : SystemState) (h t : UInt64), FinaliseFrame st s2 →
-      FinaliseFrame st ((s2.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)).updateTcb
-        tid tcbOffQueue) := fun s2 h t h2 =>
-    have h3 := h2.trans (hEnds s2 h t h2.invExt)
-    h3.trans (updateTcb _ tid tcbOffQueue h3.invExt)
-  have hNext : ∀ (s1 : SystemState), FinaliseFrame st s1 →
-      FinaliseFrame st (match tcb.queueNext with
-        | some n => s1.updateTcb n (queueUnlinkSuccessor tcb)
-        | none => s1) := by
-    intro s1 h1
-    split
-    · exact h1.trans (updateTcb s1 _ _ h1.invExt)
-    · exact h1
+    (tid : SeLe4n.ThreadId) (ep : Endpoint) (hInv : st.objects.invExt) :
+    FinaliseFrame st (SeLe4n.Kernel.storeQueueRemove st endpointId isReceiveQ tid ep) := by
+  have h1 := modifyEndpointWord st endpointId
+    (WaitRing.removeHead st.objects (ep.headCodeOf isReceiveQ) tid.word) hInv
   unfold SeLe4n.Kernel.storeQueueRemove
-  exact hFin _ _ _ (hNext _ h1)
+  exact h1.trans (ofLinkRewrite _ h1.invExt (WaitRing.LinkRewrite.removeLinks _ _ _))
 
 /-- A thread's endpoint cancel: the removal, then its IPC ended. -/
 theorem storeEndpointBlockedCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint)
     (hInv : st.objects.invExt) :
     FinaliseFrame st
-      (SeLe4n.Kernel.storeEndpointBlockedCancelled st endpointId isReceiveQ tid ep tcb) := by
+      (SeLe4n.Kernel.storeEndpointBlockedCancelled st endpointId isReceiveQ tid ep) := by
   unfold SeLe4n.Kernel.storeEndpointBlockedCancelled
-  have h1 := storeQueueRemove st endpointId isReceiveQ tid ep tcb hInv
+  have h1 := storeQueueRemove st endpointId isReceiveQ tid ep hInv
   exact h1.trans (updateTcb _ tid cancelledEndpointWaiterTcb h1.invExt)
 
 /-- The notification dequeue: the waiter's links and the notification's queue
@@ -2111,46 +2066,6 @@ theorem unbindSchedContextNotification (st : SystemState) (s : SeLe4n.SchedConte
         | _ => exact Or.inl rfl
       · exact h1
 
-/-- One queue neighbour's links patched in its slot. -/
-theorem queueNeighbourPatch (st : SystemState) (nid? : Option SeLe4n.ThreadId)
-    (upd : TCB → TCB) (hInv : st.objects.invExt)
-    (hU : ∀ t, (upd t).spaceCells = t.spaceCells ∧ (upd t).spaceLinks = t.spaceLinks)
-    (hL : ∀ t, TCB.loanKept (upd t) t) :
-    FinaliseFrame st { st with objects := SeLe4n.Kernel.queueNeighbourPatch st.objects nid? upd } := by
-  cases nid? with
-  | none => exact .refl hInv
-  | some nid =>
-    have hKeep : SeLe4n.Kernel.queueNeighbourPatch st.objects (some nid) upd = st.objects →
-        FinaliseFrame st
-          { st with objects := SeLe4n.Kernel.queueNeighbourPatch st.objects (some nid) upd } :=
-      fun e => by rw [e]; exact .refl hInv
-    cases h : st.objects[nid.toObjId]? with
-    | none => exact hKeep (by simp only [SeLe4n.Kernel.queueNeighbourPatch, h])
-    | some o =>
-      cases o
-      case tcb t =>
-        have hG : st.getTcb? nid = some t := (SystemState.getTcb?_eq_some_iff st nid t).mpr h
-        have e : { st with objects := SeLe4n.Kernel.queueNeighbourPatch st.objects (some nid) upd }
-            = st.updateTcb nid upd := by
-          rw [SystemState.updateTcb_eq_of_some hG]
-          simp only [SeLe4n.Kernel.queueNeighbourPatch, h]
-        rw [e]
-        exact updateTcb st nid upd hInv hU hL
-      all_goals exact hKeep (by simp only [SeLe4n.Kernel.queueNeighbourPatch, h])
-
-/-- The mid-queue splice: the removed thread's two neighbours' links patched. -/
-theorem spliceOutMidQueueNode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
-    FinaliseFrame st (SeLe4n.Kernel.spliceOutMidQueueNode st tid) := by
-  rw [spliceOutMidQueueNode_eq_patches]
-  split
-  · exact .refl hInv
-  · rename_i tcb _
-    have h1 := queueNeighbourPatch st tcb.queuePrev (queueUnlinkPredecessor tcb) hInv
-      (fun _ => ⟨rfl, rfl⟩) (fun _ => ⟨rfl, fun _ _ h => h⟩)
-    exact h1.trans (queueNeighbourPatch _ tcb.queueNext (queueUnlinkSuccessor tcb) h1.invExt
-      (fun _ => ⟨rfl, rfl⟩) (fun _ => ⟨rfl, fun _ _ h => h⟩))
-
 /-- An endpoint rewritten in its slot. -/
 theorem rewriteEndpoint (s : SystemState) (e : SeLe4n.ObjId) (ep ep' : Endpoint)
     (hInv : s.objects.invExt) (hE : s.objects[e]? = some (.endpoint ep))
@@ -2167,15 +2082,22 @@ theorem rewriteEndpoint (s : SystemState) (e : SeLe4n.ObjId) (ep ep' : Endpoint)
       exact Or.inr ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
     | _ => exact Or.inl rfl)
 
-/-- The targeted dequeue (seL4's `tcbEPDequeue`): the splice, then the one
-endpoint whose queue ends name the thread rewritten in its slot. -/
+/-- The targeted dequeue (seL4's `tcbEPDequeue`): the ring links closed over the
+thread, then the endpoint's word rewritten in its slot. -/
 theorem removeFromBlockingEndpoint (st : SystemState) (tid : SeLe4n.ThreadId)
     (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
     FinaliseFrame st (SeLe4n.Kernel.removeFromBlockingEndpoint st tid e) := by
-  have h1 := spliceOutMidQueueNode st tid hInv
-  rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc]
-  · exact h1
-  · exact h1.trans (rewriteEndpoint _ e ep _ h1.invExt hE hA)
+  unfold SeLe4n.Kernel.removeFromBlockingEndpoint
+  split
+  · next ep hE _ =>
+    have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word
+    have h1 := ofLinkRewrite st hInv hL
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    have hE1 : (WaitRing.removeLinks st.objects ep.waitHeadCode tid.word)[e]? =
+        some (.endpoint ep) := by
+      rw [hL.non_tcb fun x h => by rw [hE'] at h; cases h]; exact hE'
+    exact h1.trans (rewriteEndpoint _ e ep _ h1.invExt hE1 _)
+  · exact .refl hInv
 
 end FinaliseFrame
 
@@ -2289,43 +2211,36 @@ theorem wakeCancelledWaiter (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.
     bindingWordsKeptOrCleared st (SeLe4n.Kernel.wakeCancelledWaiter st t) :=
   enqueueRunnableOnCore st _ t hInv
 
-/-- The pop of an endpoint queue's head. -/
-theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    bindingWordsKeptOrCleared st (SeLe4n.Kernel.storePopHead st endpointId isReceiveQ head next) := by
-  have hP : ∀ o, objBindingWords (some (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next) o)) =
-      objBindingWords (some o) := fun o => by
-    cases o with
-    | endpoint e => simp only [popEndpoint]; split <;> rfl
-    | _ => rfl
-  have h1 := modifyObject st endpointId _ hInv (fun o => .inl (hP o))
-  have hI1 : (st.modifyObject endpointId
-      (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next))).objects.invExt := by
-    unfold SystemState.modifyObject
-    cases hG : st.objects[endpointId]? with
-    | none =>
-      have e : st.objects.modify endpointId
-          (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) = st.objects := by
-        exact ObjectStore.modify_of_getElem?_none hG _
-      rw [e]; exact hInv
-    | some o => rw [ObjectStore.modify_of_getElem? hG]; exact ObjectStore.invExt_insert _ _ _ hInv
-  cases next with
-  | none =>
-    simp only [SeLe4n.Kernel.storePopHead]
-    exact h1.trans (updateTcb _ _ _ hI1)
-  | some n =>
-    simp only [SeLe4n.Kernel.storePopHead]
-    have h2 := h1.trans (updateTcb _ n tcbAsQueueHead hI1)
-    exact h2.trans (updateTcb _ _ _ (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI1))
+/-- WS-WQ: a ring-link write keeps every slot's binding words. -/
+theorem ofLinkRewrite (st : SystemState) {o : ObjectStore} (hInv : st.objects.invExt)
+    (hL : WaitRing.LinkRewrite st.objects o) :
+    bindingWordsKeptOrCleared st { st with objects := o } :=
+  of_words (ntfnUnlinkReach_ofLinkRewrite hInv hL).objBindingWords
+
+/-- An endpoint's word rewritten in its slot. -/
+theorem modifyEndpointWord (st : SystemState) (endpointId : SeLe4n.ObjId) (w : UInt64)
+    (hInv : st.objects.invExt) :
+    bindingWordsKeptOrCleared st (st.modifyObject endpointId (popEndpoint w)) :=
+  modifyObject st endpointId _ hInv (fun o => by cases o <;> exact .inl rfl)
+
+/-- The pop of an endpoint ring's first waiter. -/
+theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (head : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    bindingWordsKeptOrCleared st (SeLe4n.Kernel.storePopHead st endpointId head) := by
+  have F := FinaliseFrame.modifyEndpointWord st endpointId
+    (WaitRing.removeHead st.objects head.word head.word) hInv
+  have h1 := modifyEndpointWord st endpointId
+    (WaitRing.removeHead st.objects head.word head.word) hInv
+  unfold SeLe4n.Kernel.storePopHead detachNtfnHead
+  exact h1.trans (ofLinkRewrite _ F.invExt (WaitRing.LinkRewrite.removeLinks _ _ _))
 
 /-- An endpoint waiter's cancel: the pop, the thread's IPC ended, the wake. -/
 theorem storeEndpointWaiterCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (faulted : Bool)
-    (hInv : st.objects.invExt) :
+    (t : SeLe4n.ThreadId) (faulted : Bool) (hInv : st.objects.invExt) :
     bindingWordsKeptOrCleared st
-      (SeLe4n.Kernel.storeEndpointWaiterCancelled st endpointId isReceiveQ t next faulted) := by
-  have h1 := storePopHead st endpointId isReceiveQ t next hInv
-  have i1 := (FinaliseFrame.storePopHead st endpointId isReceiveQ t next hInv).invExt
+      (SeLe4n.Kernel.storeEndpointWaiterCancelled st endpointId t faulted) := by
+  have h1 := storePopHead st endpointId t hInv
+  have i1 := (FinaliseFrame.storePopHead st endpointId t hInv).invExt
   unfold SeLe4n.Kernel.storeEndpointWaiterCancelled
   split
   · unfold SeLe4n.Kernel.storeEndpointWaiterFaulted
@@ -2335,86 +2250,27 @@ theorem storeEndpointWaiterCancelled (st : SystemState) (endpointId : SeLe4n.Obj
     exact h2.trans (wakeCancelledWaiter _ t
       (SystemState.updateTcb_preserves_objects_invExt _ _ _ i1))
 
-/-- The removal of a waiter from anywhere in an endpoint queue. -/
+/-- The removal of a waiter from anywhere in an endpoint ring. -/
 theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : st.objects.invExt) :
+    (tid : SeLe4n.ThreadId) (ep : Endpoint) (hInv : st.objects.invExt) :
     bindingWordsKeptOrCleared st
-      (SeLe4n.Kernel.storeQueueRemove st endpointId isReceiveQ tid ep tcb) := by
-  have hHead : ∀ (s : SystemState) (c : UInt64), s.objects.invExt →
-      bindingWordsKeptOrCleared s (s.modifyObject endpointId (headAdvancedEndpoint isReceiveQ c)) :=
-    fun s c hI => modifyObject s endpointId _ hI (fun o => by
-      cases o with
-      | endpoint e => simp only [headAdvancedEndpoint]; split <;> exact .inl rfl
-      | _ => exact .inl rfl)
-  have hEnds : ∀ (s : SystemState) (h t : UInt64), s.objects.invExt →
-      bindingWordsKeptOrCleared s (s.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)) :=
-    fun s h t hI => modifyObject s endpointId _ hI (fun o => by
-      cases o with
-      | endpoint e => simp only [endsSetEndpoint]; split <;> exact .inl rfl
-      | _ => exact .inl rfl)
-  have F := FinaliseFrame.storeQueueRemove st endpointId isReceiveQ tid ep tcb hInv
-  have h1 : bindingWordsKeptOrCleared st (match tcb.queuePPrev with
-      | some .endpointHead =>
-        st.modifyObject endpointId (headAdvancedEndpoint isReceiveQ tcb.queueNextCode)
-      | some (.tcbNext p) => st.updateTcb p (queueUnlinkPredecessor tcb)
-      | none => st) := by
-    split
-    · exact hHead st _ hInv
-    · exact updateTcb st _ _ hInv
-    · exact refl _
-  have i1 : (match tcb.queuePPrev with
-      | some .endpointHead =>
-        st.modifyObject endpointId (headAdvancedEndpoint isReceiveQ tcb.queueNextCode)
-      | some (.tcbNext p) => st.updateTcb p (queueUnlinkPredecessor tcb)
-      | none => st).objects.invExt := by
-    split
-    · exact (FinaliseFrame.modifyObject st endpointId _ hInv (fun o => by
-        cases o with
-        | endpoint e =>
-          right; simp only [headAdvancedEndpoint]
-          split <;> exact ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
-        | _ => exact Or.inl rfl)).invExt
-    · exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv
-    · exact hInv
-  clear F
-  have hFin : ∀ (s2 : SystemState) (h t : UInt64), s2.objects.invExt →
-      bindingWordsKeptOrCleared st s2 →
-      bindingWordsKeptOrCleared st
-        ((s2.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)).updateTcb tid tcbOffQueue) :=
-    fun s2 h t hI h2 =>
-      have i3 := (FinaliseFrame.modifyObject s2 endpointId (endsSetEndpoint isReceiveQ h t) hI
-        (fun o => by
-          cases o with
-          | endpoint e =>
-            right; simp only [endsSetEndpoint]
-            split <;> exact ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
-          | _ => exact Or.inl rfl)).invExt
-      (h2.trans (hEnds s2 h t hI)).trans (updateTcb _ tid tcbOffQueue i3)
-  have hNext : ∀ (s1 : SystemState), s1.objects.invExt → bindingWordsKeptOrCleared st s1 →
-      (match tcb.queueNext with
-        | some n => s1.updateTcb n (queueUnlinkSuccessor tcb)
-        | none => s1).objects.invExt ∧
-      bindingWordsKeptOrCleared st (match tcb.queueNext with
-        | some n => s1.updateTcb n (queueUnlinkSuccessor tcb)
-        | none => s1) := by
-    intro s1 hI h1
-    split
-    · exact ⟨SystemState.updateTcb_preserves_objects_invExt _ _ _ hI,
-        h1.trans (updateTcb s1 _ _ hI)⟩
-    · exact ⟨hI, h1⟩
+      (SeLe4n.Kernel.storeQueueRemove st endpointId isReceiveQ tid ep) := by
+  have F := FinaliseFrame.modifyEndpointWord st endpointId
+    (WaitRing.removeHead st.objects (ep.headCodeOf isReceiveQ) tid.word) hInv
+  have h1 := modifyEndpointWord st endpointId
+    (WaitRing.removeHead st.objects (ep.headCodeOf isReceiveQ) tid.word) hInv
   unfold SeLe4n.Kernel.storeQueueRemove
-  have hN := hNext _ i1 h1
-  exact hFin _ _ _ hN.1 hN.2
+  exact h1.trans (ofLinkRewrite _ F.invExt (WaitRing.LinkRewrite.removeLinks _ _ _))
 
 /-- A thread's endpoint cancel: the removal, then its IPC ended. -/
 theorem storeEndpointBlockedCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint)
     (hInv : st.objects.invExt) :
     bindingWordsKeptOrCleared st
-      (SeLe4n.Kernel.storeEndpointBlockedCancelled st endpointId isReceiveQ tid ep tcb) := by
+      (SeLe4n.Kernel.storeEndpointBlockedCancelled st endpointId isReceiveQ tid ep) := by
   unfold SeLe4n.Kernel.storeEndpointBlockedCancelled
-  exact (storeQueueRemove st endpointId isReceiveQ tid ep tcb hInv).trans (updateTcb _ tid _
-    (FinaliseFrame.storeQueueRemove st endpointId isReceiveQ tid ep tcb hInv).invExt)
+  exact (storeQueueRemove st endpointId isReceiveQ tid ep hInv).trans (updateTcb _ tid _
+    (FinaliseFrame.storeQueueRemove st endpointId isReceiveQ tid ep hInv).invExt)
 
 /-- A notification waiter's cancel: it leaves the queue and is restored. -/
 theorem notificationCancel (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
@@ -2856,18 +2712,15 @@ theorem unstackStep (st : SystemState) : FinaliseUnstackStep (FinaliseFrameAny s
 end FinaliseFrameAny
 
 /-- **What a notification waiter's cancel admits**: the waiter is no reserved
-thread, is blocked on the notification, is linked into no endpoint queue, and a
-cancel may wake it. -/
+thread, is blocked on the notification, and a cancel may wake it. -/
 theorem notificationWaiterCancellable_parts {st : SystemState} {n : SeLe4n.ObjId}
     {t : SeLe4n.ThreadId} {tcb : TCB} (h : notificationWaiterCancellable st n t tcb = true) :
-    ¬ t.isReserved ∧ tcb.ipcState = .blockedOnNotification n ∧ tcb.queuePrev = none ∧
-      tcb.queueNext = none ∧ cancelledWaiterWakeable st t tcb = true := by
+    ¬ t.isReserved ∧ tcb.ipcState = .blockedOnNotification n ∧
+      cancelledWaiterWakeable st t tcb = true := by
   simp only [notificationWaiterCancellable, Bool.and_eq_true, decide_eq_true_eq,
-    Bool.not_eq_true', beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨hR, hB⟩, hP⟩, hN⟩, hW⟩ := h
-  refine ⟨by simp [hR], hB, ?_, ?_, hW⟩
-  · simp [TCB.queuePrev, hP]
-  · simp [TCB.queueNext, hN]
+    Bool.not_eq_true'] at h
+  obtain ⟨⟨hR, hB⟩, hW⟩ := h
+  exact ⟨by simp [hR], hB, hW⟩
 
 theorem notificationWaiterCancellable_blocked {st : SystemState} {n : SeLe4n.ObjId}
     {t : SeLe4n.ThreadId} {tcb : TCB} (h : notificationWaiterCancellable st n t tcb = true) :
@@ -2896,8 +2749,8 @@ theorem notificationCancelStep (st : SystemState) :
 
 /-- A thread's endpoint cancel, as the closure asks it. -/
 theorem endpointCancelStep (st : SystemState) : FinaliseEndpointCancelStep (FinaliseFrameAny st) :=
-  fun s e q t ep tcb h _ _ _ =>
-    h.trans (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.invExt).any
+  fun s e q t ep _ h _ _ _ =>
+    h.trans (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep h.invExt).any
 
 /-- A finalised thread's suspend, as the closure asks it. -/
 theorem suspendStep (st : SystemState) : FinaliseSuspendStep (FinaliseFrameAny st) :=
@@ -2993,11 +2846,10 @@ theorem step {st s s' : SystemState} (h : FinaliseBindingShrink st s)
 
 /-- An endpoint waiter's cancel. -/
 theorem endpointWaiter {st s : SystemState} (h : FinaliseBindingShrink st s)
-    (e : SeLe4n.ObjId) (q : Bool) (t : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
-    (faulted : Bool) :
-    FinaliseBindingShrink st (storeEndpointWaiterCancelled s e q t next faulted) :=
-  h.step (bindingWordsKeptOrCleared.storeEndpointWaiterCancelled s e q t next faulted h.invExt)
-    (FinaliseFrame.storeEndpointWaiterCancelled s e q t next faulted h.invExt).invExt
+    (e : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (faulted : Bool) :
+    FinaliseBindingShrink st (storeEndpointWaiterCancelled s e t faulted) :=
+  h.step (bindingWordsKeptOrCleared.storeEndpointWaiterCancelled s e t faulted h.invExt)
+    (FinaliseFrame.storeEndpointWaiterCancelled s e t faulted h.invExt).invExt
 
 /-- A notification waiter's cancel and wake. -/
 theorem notificationWaiter {st s : SystemState} (h : FinaliseBindingShrink st s)
@@ -3029,9 +2881,9 @@ theorem notificationCancelStep (st : SystemState) :
 
 theorem endpointCancelStep (st : SystemState) :
     FinaliseEndpointCancelStep (FinaliseBindingShrink st) :=
-  fun s e q t ep tcb h _ _ _ => h.step
-    (bindingWordsKeptOrCleared.storeEndpointBlockedCancelled s e q t ep tcb h.invExt)
-    (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.invExt).invExt
+  fun s e q t ep _ h _ _ _ => h.step
+    (bindingWordsKeptOrCleared.storeEndpointBlockedCancelled s e q t ep h.invExt)
+    (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep h.invExt).invExt
 
 theorem suspendStep (st : SystemState) : FinaliseSuspendStep (FinaliseBindingShrink st) :=
   fun s t _ h _ _ _ _ => h.step (bindingWordsKeptOrCleared.suspend s t h.invExt)
@@ -3073,7 +2925,7 @@ end FinaliseBindingShrink
 theorem finaliseFinalObject_frame (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     FinaliseFrameAny st (finaliseFinalObject target st) :=
   finaliseFinalObject_closed (FinaliseFrameAny st)
-    (fun _ _ _ _ _ _ h _ _ _ _ => h.trans (FinaliseFrame.storeEndpointWaiterCancelled _ _ _ _ _ _ h.invExt).any)
+    (fun _ _ _ _ _ h _ _ _ _ => h.trans (FinaliseFrame.storeEndpointWaiterCancelled _ _ _ _ h.invExt).any)
     (fun _ s _ t tcb h _ _ _ hC =>
       have h1 := FinaliseFrame.notificationCancel s t tcb _ h.invExt
         (notificationWaiterCancellable_blocked hC)
@@ -3097,15 +2949,9 @@ theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
     intro s t f; unfold SystemState.updateTcb; split <;> rfl
   have hM : ∀ (s : SystemState) (k : SeLe4n.ObjId) (f : KernelObject → KernelObject),
       onlyObjectsSchedulerCoreHoldsDiffer (s.modifyObject k f) s := fun _ _ _ => rfl
-  have hP : ∀ (s : SystemState) (e : SeLe4n.ObjId) (q : Bool) (h : SeLe4n.ThreadId)
-      (n : Option SeLe4n.ThreadId),
-      onlyObjectsSchedulerCoreHoldsDiffer (SeLe4n.Kernel.storePopHead s e q h n) s := by
-    intro s e q h n
-    cases n with
-    | none => simp only [SeLe4n.Kernel.storePopHead]; exact (hU _ _ _).trans (hM _ _ _)
-    | some m =>
-      simp only [SeLe4n.Kernel.storePopHead]
-      exact (hU _ _ _).trans ((hU _ _ _).trans (hM _ _ _))
+  have hP : ∀ (s : SystemState) (e : SeLe4n.ObjId) (h : SeLe4n.ThreadId),
+      onlyObjectsSchedulerCoreHoldsDiffer (SeLe4n.Kernel.storePopHead s e h) s :=
+    fun _ _ _ => rfl
   have hS : ∀ (s : SystemState) (k : SeLe4n.SchedContextId) (f : SchedContext → SchedContext),
       onlyObjectsSchedulerCoreHoldsDiffer (s.updateSchedContext k f) s := by
     intro s k f; unfold SystemState.updateSchedContext; split <;> rfl
@@ -3132,33 +2978,23 @@ theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
       rw [e]; rfl
     exact (hU _ _ _).trans hR
   have hQR : ∀ (s : SystemState) (e : SeLe4n.ObjId) (q : Bool) (t : SeLe4n.ThreadId)
-      (ep : Endpoint) (tcb : TCB), onlyObjectsSchedulerCoreHoldsDiffer
-        (SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep tcb) s := by
-    intro s e q t ep tcb
-    unfold SeLe4n.Kernel.storeEndpointBlockedCancelled SeLe4n.Kernel.storeQueueRemove
-    refine (hU _ _ _).trans ((hU _ _ _).trans ((hM _ _ _).trans ?_))
-    split
-    · refine (hU _ _ _).trans ?_
-      split
-      · exact hM _ _ _
-      · exact hU _ _ _
-      · rfl
-    · split
-      · exact hM _ _ _
-      · exact hU _ _ _
-      · rfl
+      (ep : Endpoint), onlyObjectsSchedulerCoreHoldsDiffer
+        (SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep) s := by
+    intro s e q t ep
+    unfold SeLe4n.Kernel.storeEndpointBlockedCancelled
+    exact (hU _ _ _).trans rfl
   have hC : ∀ {a b : SystemState}, onlyObjectsSchedulerCoreHoldsDiffer a b → a.cdt = b.cdt := by
     intro a b e; unfold onlyObjectsSchedulerCoreHoldsDiffer at e; rw [e]
   have hSt : ∀ {a b : SystemState} {k : SeLe4n.ObjId} {o : KernelObject},
       SeLe4n.Model.storeObject k o a = .ok ((), b) → b.cdt = a.cdt :=
     fun e => storeObject_cdt_eq _ _ _ _ e
   refine finaliseFinalObject_closed (fun s => s.cdt = st.cdt)
-    (fun _ _ s _ t _ h _ _ _ _ => ?_) (fun _ s _ t tcb h _ _ _ hC' => ?_)
+    (fun _ s _ t _ h _ _ _ _ => ?_) (fun _ s _ t tcb h _ _ _ hC' => ?_)
     (fun _ s _ t h _ _ _ _ => ?_)
     (fun s t _ h _ _ _ => (hC (onlyObjectsSchedulerCoreHoldsDiffer.of_onlyObjectsSchedulerDiffer (descheduleAtPlacement_onlyObjectsSchedulerDiffer s t))).trans h)
     (fun s s' t tcb _ x h _ _ _ _ hOk => ?_)
     (fun s n t tcb _ h _ hI _ _ => (hC (hNc s t tcb n hI)).trans h)
-    (fun s e q t ep tcb h _ _ _ => (hC (hQR s e q t ep tcb)).trans h)
+    (fun s e q t ep _ h _ _ _ => (hC (hQR s e q t ep)).trans h)
     (fun s t _ h _ _ _ _ => (hC ((hU _ t _).trans
       (onlyObjectsSchedulerCoreHoldsDiffer.of_onlyObjectsSchedulerDiffer (descheduleAtPlacement_onlyObjectsSchedulerDiffer s t)))).trans h)
     (fun s t h => (onlyObjectsSchedulerCoreHoldsDiffer.releaseCores s t).cdt.trans h)
@@ -3201,10 +3037,10 @@ theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
   · unfold storeEndpointWaiterCancelled
     split
     · unfold storeEndpointWaiterFaulted
-      exact (hC ((hU _ _ _).trans (hP _ _ _ _ _))).trans h
+      exact (hC ((hU _ _ _).trans (hP _ _ _))).trans h
     · unfold storeEndpointWaiterRestarted wakeCancelledWaiter
       exact (hC ((onlyObjectsSchedulerCoreHoldsDiffer.of_onlyObjectsSchedulerDiffer (enqueueRunnableOnCore_onlyObjectsSchedulerDiffer _ _ _)).trans
-        ((hU _ _ _).trans (hP _ _ _ _ _)))).trans h
+        ((hU _ _ _).trans (hP _ _ _)))).trans h
   · have hEq : Lifecycle.Suspend.cancelIpcBlocking s t tcb =
         Lifecycle.Suspend.restoreToReadyCancelled (removeFromNotificationWaitQueue s t) t := by
       unfold Lifecycle.Suspend.cancelIpcBlocking; rw [notificationWaiterCancellable_blocked hC']

@@ -11,9 +11,6 @@ import SeLe4n.Kernel.IPC.Invariant.Defs
 import SeLe4n.Kernel.IPC.Invariant.EndpointPreservation
 import SeLe4n.Kernel.IPC.Invariant.CallReplyRecv
 import SeLe4n.Kernel.IPC.Invariant.NotificationPreservation
-import SeLe4n.Kernel.IPC.Invariant.QueueNoDup
-import SeLe4n.Kernel.IPC.Invariant.QueueMembership
-import SeLe4n.Kernel.IPC.Invariant.QueueNextBlocking
 import SeLe4n.Kernel.IPC.Invariant.Structural
 import SeLe4n.Kernel.IPC.Invariant.QueueSplicePreservation
 import SeLe4n.Kernel.IPC.Invariant.TimeoutAbortPreservation
@@ -22,24 +19,20 @@ import SeLe4n.Kernel.IPC.Invariant.TimeoutAbortPreservation
 
 Decomposed into:
 - **Defs**: Core invariant definitions (ipcInvariant, ipcInvariantFull,
-  dualQueueSystemInvariant, ipcSchedulerContractPredicates, notification
-  well-formedness, notification waiter consistency).
+  ipcSchedulerContractPredicates, notification well-formedness, the wait
+  rings `waitRingsConsistent`).
 - **EndpointPreservation**: endpointReply, endpointSendDual, endpointReceiveDual,
-  and endpointQueueRemoveDual invariant preservation proofs.
+  and endpointQueueRemoveStep invariant preservation proofs.
 - **CallReplyRecv**: endpointCall and endpointReplyRecv compound operation
   invariant preservation proofs.
 - **NotificationPreservation**: notificationSignal and notificationWait
   invariant preservation proofs.
-- **Structural**: WS-H5 intrusive dual-queue structural invariants,
-  contextMatchesCurrent preservation, allPendingMessagesBounded preservation,
-  and ipcInvariantFull composition theorems.
+- **Structural**: contextMatchesCurrent preservation,
+  allPendingMessagesBounded preservation, and ipcInvariantFull composition
+  theorems.
 - **QueueSplicePreservation**: the mid-queue endpoint splice
-  (`endpointQueueRemoveDual`) decomposed once as `SpliceShape`, and every
-  `ipcInvariantFull` conjunct carried across it — nineteen unconditionally,
-  the membership conjunct relaxed at the removed thread.  Since WS-OD OD1.3 it
-  also carries the *other* removal: `endpointQueueRemove_agrees_with_dual` is
-  the theorem OD1.1's comment stood in for, and it transfers the whole surface
-  pointwise.
+  (`endpointQueueRemoveStep`) decomposed once as `SpliceShape`, and every
+  `ipcInvariantFull` conjunct carried across it.
 - **TimeoutAbortPreservation**: `abortPendingIpcOnEndpoint`'s bundle carriage —
   the splice's half composed with the receive-completing store's, plus the
   timeout increment staged on top.  Apart from both because it is the first

@@ -385,7 +385,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
         savedRegsWrittenFree e' st st (cancelRecvBusyReply ctx tid gate decoded st) ∧
         (cancelRecvBusyReply ctx tid gate decoded st).objects.invExt ∧
         ∀ w, ((cancelRecvBusyReply ctx tid gate decoded st).getEndpoint? epId).bind
-          (·.sendQ.head) = some w → offCoreFree e' st w := by
+          (·.sendHead) = some w → offCoreFree e' st w := by
       rcases cancelRecvBusyReply_cases ctx tid gate decoded st with x | ⟨hd, -, x⟩ <;> rw [x]
       · exact ⟨stepCovers_refl e' st, .refl _, hInv,
           fun _ h => offCoreFree_of_sendHead P.dequeued P.queueHeads hRT hBNR h⟩
@@ -505,7 +505,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
       obtain ⟨hS, hSInv⟩ := stepCovers_of_pair_eq
         (endpointCallCrossCoreDispatchChecked_stepCovers e' hInv) hCall
       have hC := (stepCoversInv_trans hS
-        (stageWokenDelivery_keyFrame s1 ((st.getEndpoint? epId).bind (·.receiveQ.head))
+        (stageWokenDelivery_keyFrame s1 ((st.getEndpoint? epId).bind (·.recvHead))
           summ.capInfo hSInv).stepCoversInv).1
       -- WS-SX SX45: the call may write its caller's saved registers (a call
       -- that links no reply moves its program counter to its restart PC), and

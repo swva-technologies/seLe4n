@@ -6,6 +6,7 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
+import SeLe4n.Testing.Helpers
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTimerTick
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Kernel.Architecture.SyscallReturn
@@ -797,14 +798,14 @@ private def mkTimeoutWakeState (aff : Option CoreId) : SystemState :=
   let scW : SeLe4n.SchedContextId := ⟨90⟩
   let epW : SeLe4n.ObjId := ⟨91⟩
   let tcbCur : TCB := { mkTcb 320 15 0 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scW), scBindingOwnerCode := 0 }
-  let tcbW : TCB := (TCB.setIpcState { mkTcb 321 12 0 with
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scW), scBindingOwnerCode := 0, cpuAffinity := aff,
-    queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .endpointHead } (.blockedOnSend epW))
+  let tcbW : TCB := (TCB.setIpcState (SeLe4n.Testing.aloneOnRing { mkTcb 321 12 0 with
+    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scW), scBindingOwnerCode := 0,
+    cpuAffinity := aff }) (.blockedOnSend epW))
   let scObj : SchedContext :=
     { (default : SchedContext) with
         boundThreadCode := SeLe4n.ThreadId.linkCode (some tidW),
         budget := ⟨5⟩, period := ⟨10⟩, budgetRemaining := ⟨1⟩ }
-  let epObj : Endpoint := (Endpoint.ofQueues { head := some tidW, tail := some tidW } {})
+  let epObj : Endpoint := { waitHeadCode := tidW.word }
   let stBase : SystemState :=
     ((((BootstrapBuilder.empty.withObject tidCur.toObjId (.tcb tcbCur)).withObject
         tidW.toObjId (.tcb tcbW)).withObject

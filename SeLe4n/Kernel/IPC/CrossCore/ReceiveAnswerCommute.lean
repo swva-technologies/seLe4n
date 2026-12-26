@@ -319,40 +319,24 @@ theorem endpointQueueEnqueue_answer (Z : SystemState) (k : SeLe4n.ObjId) (isRecv
         dsimp only
         have hI : (if r = t then TCB.withAnswerSlots ρ μ id κ tcb else tcb).ipcState = tcb.ipcState := by
           split <;> rfl
-        have hQ : (if r = t then TCB.withAnswerSlots ρ μ id κ tcb else tcb).queuePPrev = tcb.queuePPrev ∧
-            (if r = t then TCB.withAnswerSlots ρ μ id κ tcb else tcb).queuePrev = tcb.queuePrev ∧
-            (if r = t then TCB.withAnswerSlots ρ μ id κ tcb else tcb).queueNext = tcb.queueNext := by
-          split <;> exact ⟨rfl, rfl, rfl⟩
-        simp only [hI, hQ.1, hQ.2.1, hQ.2.2]
+        have hN : (if r = t then TCB.withAnswerSlots ρ μ id κ tcb else tcb).waitNextCode =
+            tcb.waitNextCode := by
+          split <;> rfl
+        have hHA : WaitRing.headAfterInsert (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)).objects
+            ep.waitHeadCode t.word = WaitRing.headAfterInsert Z.objects ep.waitHeadCode t.word :=
+          WaitRing.headAfterInsert_mapValueAt (withAnswerSlots_ringBlind ρ μ id κ) _ _ _ _
+        simp only [hI, hN, hHA]
         split
         · rfl
         · split
           · rfl
           · split
+            · rfl
             · rw [storeObject_mapTcbInPlace_of_fixed r Z k _ _ hk rfl rfl (hL _),
                 storeObject_eq_of_leaves (hL _)]
-              exact storeTcbQueueLinks_answer r ρ μ id κ _ t _ _ _
-            · rename_i tailTid _
-              rw [lookupTcb_answer]
-              cases hTl : lookupTcb Z tailTid with
-              | none => simp only [Option.map_none, ite_self]; rfl
-              | some tl =>
-                have hEq2 : (if r = tailTid then (some tl).map (TCB.withAnswerSlots ρ μ id κ) else some tl) =
-                    some (if r = tailTid then TCB.withAnswerSlots ρ μ id κ tl else tl) := by split <;> rfl
-                rw [hEq2]
-                dsimp only
-                have hQ2 : (if r = tailTid then TCB.withAnswerSlots ρ μ id κ tl else tl).queuePPrev = tl.queuePPrev ∧
-                    (if r = tailTid then TCB.withAnswerSlots ρ μ id κ tl else tl).queuePrev = tl.queuePrev := by
-                  split <;> exact ⟨rfl, rfl⟩
-                rw [hQ2.1, hQ2.2, storeObject_mapTcbInPlace_of_fixed r Z k _ _ hk rfl rfl (hL _),
-                  storeObject_eq_of_leaves (hL _)]
-                dsimp only
-                rw [storeTcbQueueLinks_answer r ρ μ id κ _ tailTid _ _ _]
-                cases hS : storeTcbQueueLinks { Z with objects := Z.objects.insert k (.endpoint _) } tailTid
-                    tl.queuePrev tl.queuePPrev (some t) with
-                | error e => rfl
-                | ok Zb =>
-                  exact storeTcbQueueLinks_answer r ρ μ id κ Zb t _ _ _
+              dsimp only
+              rw [linkNtfnWaiter_answer]
+              rfl
     | _ =>
       unfold SystemState.getObject? at hO ⊢
       rw [SystemState.objects_mapTcbInPlace, hO]
@@ -960,7 +944,7 @@ variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile
 thread that is neither the receiver nor the sender. -/
 theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId) (ep : Endpoint)
-    (s : SeLe4n.ThreadId) (hE : Z.getEndpoint? k = some ep) (hS : ep.sendQ.head = some s)
+    (s : SeLe4n.ThreadId) (hE : Z.getEndpoint? k = some ep) (hS : ep.sendHead = some s)
     (hs : s ≠ r) (ht : tid ≠ r) :
     endpointReceiveDualOnCore k tid rid ec (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
       ((endpointReceiveDualOnCore k tid rid ec Z).1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ),
@@ -971,13 +955,13 @@ theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n
   dsimp only
   rw [hS]
   dsimp only
-  rw [endpointQueuePopHead_answer r ρ μ id κ Z k false ep hk (by simp [hS, hs])]
+  rw [endpointQueuePopHead_answer r ρ μ id κ Z k false ep hk (by simp only [Endpoint.headOf, Bool.false_eq_true, ↓reduceIte, hS]; exact fun h => hs (Option.some.inj h))]
   cases hP : endpointQueuePopHead k false Z with
   | error e => rfl
   | ok p =>
     obtain ⟨sender, stcb, Za⟩ := p
     have hsend : sender = s := endpointQueuePopHead_popped_eq_head k false Z Za ep sender s stcb hk
-      (by simp [hS]) hP
+      (by simp only [Endpoint.headOf, Bool.false_eq_true, ↓reduceIte, hS]) hP
     subst hsend
     dsimp only
     rw [blockedSenderMessage_answer r ρ μ κ Za sender stcb hs]
@@ -1046,7 +1030,7 @@ theorem endpointReceiveDualOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
     rw [getObject?_isSome_answer]
     split <;> rfl
   | some ep =>
-    cases hS : ep.sendQ.head with
+    cases hS : ep.sendHead with
     | some s =>
       have hs : s ≠ r := fun e => hHead (by unfold receiveRendezvousSender?; rw [hE]; simp [hS, e])
       exact endpointReceiveDualOnCore_answer_of_sender r ρ μ κ Z k tid rid ec ep s hE hS hs ht

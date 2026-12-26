@@ -820,7 +820,7 @@ private def row_endpointQueueEmpty_pop_empty : KernelErrorRejection :=
                      " an invalid result"
     runScenario   := fun _ =>
       let endpointId : ObjId := ObjId.ofNat 900
-      let ep : Endpoint := {}  -- empty sendQ + receiveQ by default
+      let ep : Endpoint := {}  -- empty ring by default
       let st : SystemState := { (default : SystemState) with
         objects := (default : SystemState).objects.insert endpointId
           (.endpoint ep) }

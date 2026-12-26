@@ -78,7 +78,7 @@ theorem lockSet_endpointCallWithCaps_size_le (callerTid : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     -- **WS-OD OD3.11**: and over the queue-structure neighbour, for the same
     -- reason the reply optional is stated rather than defaulted.
-    (queueNeighbour : Option SeLe4n.ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and over the old head the donation push rewrites.
     (donationOldHeadReplyId : Option SeLe4n.ReplyId) :
     (lockSet_endpointCallWithCaps callerTid cnodeRootObjId destCnodeObjId
@@ -214,12 +214,14 @@ figure moves by one, to twenty-four; and that install's CDT lock
 as resolved after that transfer (`receiveInstallCNodeAfterReply?`), counted as
 a member of its own although it coincides with the pre-state resolution
 whenever the reply installs nothing, moves it to twenty-six.  Dropping the reply-waiter lists takes the rendezvous
-branch's four members and the blocking branch's three back: `4 + 19 = 23`. -/
+branch's four members and the blocking branch's three back: `4 + 19 = 23`.
+**WS-WQ** names the receive leg's ring neighbours (up to four, against the one
+queue neighbour they replace): `4 + 22 = 26`. -/
 theorem lockSet_endpointReplyRecvOnCore_size_le_onEveryState (st : SystemState)
     (replier : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     (target : SeLe4n.ThreadId) (endpointObjId : SeLe4n.ObjId) :
     (lockSet_endpointReplyRecvOnCore st replier cnodeRootObjId target endpointObjId).size
-      ≤ 23 := by
+      ≤ 26 := by
   unfold lockSet_endpointReplyRecvOnCore
   refine Nat.le_trans (lockSetExtendOpt_size_le _ _) (Nat.succ_le_succ ?_)
   refine Nat.le_trans (lockSetExtendOpt_size_le _ _) (Nat.succ_le_succ ?_)
@@ -237,14 +239,14 @@ theorem lockSet_endpointReplyRecvOnCore_size_le_onEveryState (st : SystemState)
             receivePreReturnStack?_of_sender st endpointObjId replier sender hS]
           simp only [Option.map_none]
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_eighteen_of_no_preReturn ..)
+            (lockSet_replyRecv_size_le_twentyone_of_no_preReturn ..)
             (by decide)
       | none =>
           rw [receiveRendezvousDonatedSc?_of_no_queued_sender st endpointObjId replier true hS,
                 receiveCapRequest_of_no_queued_sender st endpointObjId hS]
           simp only [Option.bind_none]
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_nineteen_of_no_sender ..)
+            (lockSet_replyRecv_size_le_twentytwo_of_no_sender ..)
             (by decide)
   | some scId =>
       simp only [Option.bind_some]
@@ -254,14 +256,14 @@ theorem lockSet_endpointReplyRecvOnCore_size_le_onEveryState (st : SystemState)
             receivePreReturnStack?_of_sender st endpointObjId replier sender hS]
           simp only [Option.map_none]
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_eighteen_of_no_preReturn ..)
+            (lockSet_replyRecv_size_le_twentyone_of_no_preReturn ..)
             (by decide)
       | none =>
           rw [receiveRendezvousDonatedSc?_of_no_queued_sender st endpointObjId replier true hS,
             receiveCapRequest_of_no_queued_sender st endpointObjId hS]
           simp only [Option.bind_none]
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_nineteen_of_no_sender ..)
+            (lockSet_replyRecv_size_le_twentytwo_of_no_sender ..)
             (by decide)
 
 /-- **WS-RM (`v0.35.6`): eighteen — and since WS-HP HP6.2 (`v0.35.44`) with **no
@@ -290,7 +292,7 @@ tombstone above.
 **WS-ZA ZA4.7**: the dequeued sender's CSpace root is live on the rendezvous
 branches only, and each of them already has two members it provably lacks — the
 below-head pair where no context heads a stack, the splice's
-pair where one does (`lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_frameAbove`)
+pair where one does (`lockSet_replyRecv_size_le_nineteen_of_no_preReturn_of_no_frameAbove`)
 — so the new member fits under the same figure.
 
 **`v0.37.6`**: the CNode the reply leg's capability transfer installs into
@@ -299,12 +301,13 @@ figure moves by one, to twenty-three; and that install's CDT lock
 (`replyInstallCdtLock?`), counted as a member of its own, moves it to
 twenty-four; and the receive leg's install CNode as resolved after that
 transfer (`receiveInstallCNodeAfterReply?`), to twenty-five.  Without the
-reply-waiter lists it is `4 + 17 = 21`. -/
+reply-waiter lists it is `4 + 17 = 21`, and with the receive leg's ring
+neighbours (WS-WQ) `4 + 20 = 24`. -/
 theorem lockSet_endpointReplyRecvOnCore_size_le_sharp (st : SystemState)
     (replier : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     (target : SeLe4n.ThreadId) (endpointObjId : SeLe4n.ObjId) :
     (lockSet_endpointReplyRecvOnCore st replier cnodeRootObjId target endpointObjId).size
-      ≤ 21 := by
+      ≤ 24 := by
   unfold lockSet_endpointReplyRecvOnCore
   refine Nat.le_trans (lockSetExtendOpt_size_le _ _) (Nat.succ_le_succ ?_)
   refine Nat.le_trans (lockSetExtendOpt_size_le _ _) (Nat.succ_le_succ ?_)
@@ -323,14 +326,14 @@ theorem lockSet_endpointReplyRecvOnCore_size_le_sharp (st : SystemState)
           -- below-head pair is not (no context heads a stack), so the bound
           -- stated with that pair absent covers it.
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_belowHead ..)
+            (lockSet_replyRecv_size_le_nineteen_of_no_preReturn_of_no_belowHead ..)
             (by decide)
       | none =>
           rw [receiveRendezvousDonatedSc?_of_no_queued_sender st endpointObjId replier true hS,
                 receiveCapRequest_of_no_queued_sender st endpointObjId hS]
           simp only [Option.bind_none]
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_sixteen_of_no_sender_of_no_head ..)
+            (lockSet_replyRecv_size_le_nineteen_of_no_sender_of_no_head ..)
             (by decide)
   | some scId =>
       -- **WS-HP HP6.2**: the exclusion is structural under this trigger.  A
@@ -348,14 +351,14 @@ theorem lockSet_endpointReplyRecvOnCore_size_le_sharp (st : SystemState)
           -- **WS-ZA ZA4.7**: the sender's CSpace root is live here, and the
           -- splice's two members are not (rewritten away above).
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_frameAbove ..)
+            (lockSet_replyRecv_size_le_nineteen_of_no_preReturn_of_no_frameAbove ..)
             (by decide)
       | none =>
           rw [receiveRendezvousDonatedSc?_of_no_queued_sender st endpointObjId replier true hS,
             receiveCapRequest_of_no_queued_sender st endpointObjId hS]
           simp only [Option.bind_none]
           exact Nat.le_trans
-            (lockSet_replyRecv_size_le_seventeen_of_no_sender_of_no_frameAbove ..)
+            (lockSet_replyRecv_size_le_twenty_of_no_sender_of_no_frameAbove ..)
             (by decide)
 
 /-! **WS-HP HP6.2 (`v0.35.44`): `lockSet_endpointReplyRecvOnCore_size_le_seventeen`
@@ -398,14 +401,14 @@ theorem lockSet_endpointReceiveOnCore_size_le (st : SystemState)
   refine Nat.le_trans (lockSetExtendOpt_size_le _ _) ?_
   exact Nat.succ_le_of_lt (lockSet_endpointReceive_size_lt ..)
 
-/-- …and at most sixteen members, its receive slot's CNode beside the fifteen. -/
-theorem lockSet_endpointReceiveOnCore_size_le_sixteen (st : SystemState)
+/-- …and at most nineteen members, its receive slot's CNode beside the eighteen. -/
+theorem lockSet_endpointReceiveOnCore_size_le_nineteen (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (replyId : Option SeLe4n.ReplyId) :
-    (lockSet_endpointReceiveOnCore st endpointId receiver cnodeRootObjId replyId).size ≤ 16 := by
+    (lockSet_endpointReceiveOnCore st endpointId receiver cnodeRootObjId replyId).size ≤ 19 := by
   unfold lockSet_endpointReceiveOnCore
   exact Nat.le_trans (lockSetExtendOpt_size_le _ _)
-    (Nat.add_le_add_right (lockSet_endpointReceive_size_le_fifteen ..) 1)
+    (Nat.add_le_add_right (lockSet_endpointReceive_size_le_eighteen ..) 1)
 
 -- ============================================================================
 -- §2  The notification footprints
@@ -422,7 +425,7 @@ theorem lockSet_notificationSignalOnCore_size_le (st : SystemState)
     (lockSet_notificationSignalOnCore st notificationId signaller cnodeRootObjId).size
       ≤ maxLockSetSize := by
   unfold lockSet_notificationSignalOnCore
-  split <;> exact lockSet_notificationSignal_size_le _ _ _ _ _ _ _ _
+  split <;> exact lockSet_notificationSignal_size_le ..
 
 /-- The **wait** footprint: the base at the queue tail it resolves from `st`. -/
 theorem lockSet_notificationWaitOnCore_size_le (st : SystemState)
@@ -522,20 +525,11 @@ theorem lockSet_cancelIpcBlocking_noDonation_size_le (victimTid : SeLe4n.ThreadI
   simp only [List.length_cons, List.length_nil]
   omega
 
-/-- Two extensions over a set -- the resolved cancellation footprint's outer
-layers (the arm-selected neighbours). -/
-private theorem size_le_2_over (S : LockSet) (o₁ o₂ : Option (LockKey × AccessMode)) :
-    (lockSetExtendOpt (lockSetExtendOpt S o₁) o₂).size ≤ S.size + 2 := by
-  have h1 := lockSetExtendOpt_size_le S o₁
-  have h2 := lockSetExtendOpt_size_le (lockSetExtendOpt S o₁) o₂
-  omega
-
 /-- WS-OD (`v0.35.4`), WS-HP HP3.1, WS-WQ: **the resolved cancellation footprint
 on a victim owed no donation is at most ten** — the victim, its own blocked
 object, its consumed reply and the two frames the removal re-links (the one
-above the cut and the one below it), then either the endpoint arm's two queue
-neighbours or the notification arm's four ring neighbours, never both (the two
-arms key on one `ipcState`).
+above the cut and the one below it), then the four ring neighbours of the queue
+it leaves, endpoint or notification.
 Every donation-derived member is `none` here, each by its own `_of_no_donation`
 reading of the resolver this branch has found to be `none`. -/
 theorem lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation (st : SystemState)
@@ -551,18 +545,7 @@ theorem lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation (st : SystemState
   simp only [hRes, Option.map_none,
     cancelBelowHeadReads?_of_no_donation st victimTid tcb hRes,
     cancelReclaimHead?_of_no_donation st victimTid tcb hRes]
-  cases hN : cancelBlockedNotification? tcb with
-  | some n =>
-    rw [cancelArmSpliceNeighbors?_of_blockedNotification tcb n hN]
-    refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
-    simp only [Option.map_none, lockSetExtendOpt_none]
-    rw [hN] at hBase
-    omega
-  | none =>
-    rw [cancelArmRingNeighbours_of_none tcb hN, lockSetExtendRing_empty]
-    refine Nat.le_trans (size_le_2_over _ _ _) ?_
-    rw [hN] at hBase
-    omega
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _) (by omega)
 
 /-- WS-OD (`v0.35.4`), WS-HP HP3.1: **…and on a victim owed a donation, at most
 ten** (sixteen before `v0.36.136`) — the reply arm, whose own endpoint and
@@ -581,11 +564,8 @@ theorem lockSet_cancelIpcBlockingOnCore_size_le_of_donation (st : SystemState)
     unfold cancelBlockedNotification?; rw [hIp]
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
-  have hNb : cancelArmSpliceNeighbors? tcb = (none, none) :=
-    cancelArmSpliceNeighbors?_of_unqueued tcb hE
   dsimp only
-  rw [hE, hN, hNb, cancelArmRingNeighbours_of_none tcb hN, lockSetExtendRing_empty]
-  simp only [Option.map_none, lockSetExtendOpt_none]
+  rw [hE, hN, cancelArmRingNeighbours_of_none tcb hN hE, lockSetExtendRing_empty]
   exact lockSet_cancelIpcBlocking_reply_size_le ..
 
 /-- **The bound over all argument values of the footprint the cancellation
@@ -638,13 +618,13 @@ theorem lockSet_cancelIpcBlockingOnCore_size_le (st : SystemState)
     (by unfold maxLockSetSize; omega)
 
 /-- **The cancelling receive's footprint is inside the ceiling**: the receive's
-sixteen members, the cancel's ten, the receiver's bound notification and
+nineteen members, the cancel's ten, the receiver's bound notification and
 the context its completion donates or its blocking return returns. -/
 theorem Concurrency.lockSet_receiveCancellingHolder_size_le (st : SystemState) (endpointId : ObjId)
     (receiver : ThreadId) (cnodeRootObjId : ObjId) (replyId : Option ReplyId) :
     (lockSet_receiveCancellingHolder st endpointId receiver cnodeRootObjId replyId).size
       ≤ maxLockSetSize := by
-  have hR := lockSet_endpointReceiveOnCore_size_le_sixteen
+  have hR := lockSet_endpointReceiveOnCore_size_le_nineteen
     (SeLe4n.Kernel.receiveLegState st receiver) endpointId receiver cnodeRootObjId replyId
   unfold Concurrency.lockSet_receiveCancellingHolder maxLockSetSize
   refine Nat.le_trans (lockSetExtendOpt_size_le _ _) ?_

@@ -274,20 +274,14 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
   unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState at hStep
   generalize hS4 : S3.updateTcb vtid.val (fun tcb => { tcb with
       pendingMessage := none
-      timeoutBudget := none
-      queuePrevCode := 0
-      queueNextCode := 0
-      queuePPrevTag := .detached }) = S4 at hStep
+      timeoutBudget := none }) = S4 at hStep
   have hI4 : S4.objects.invExt := hS4 ▸ SystemState.updateTcb_preserves_objects_invExt S3 vtid.val _ hL3.1
   have hP4 : projectState ctx observer S4 = projectState ctx observer S2 :=
     hS4 ▸ (updateTcb_high_preserves_projection ctx observer S3 vtid.val _ hObjHigh hL3.1).trans hP3
   have hL4 : S4.objects.invExt ∧ S4.runQueueRefined :=
     hS4 ▸ (SystemState.RunQueueLinkStage.updateTcb S3 vtid.val (f := fun tcb => { tcb with
       pendingMessage := none
-      timeoutBudget := none
-      queuePrevCode := 0
-      queueNextCode := 0
-      queuePPrevTag := .detached }) (fun _ _ => rfl)).links hL3.1 hL3.2
+      timeoutBudget := none }) (fun _ _ => rfl)).links hL3.1 hL3.2
   have hF4 : LendersFrame S2 S4 := hS4 ▸ hF3.andThen fun h => LendersFrame.updateTcb S3 vtid.val _ h
   have hK4 : schedulingPointShrink ec S2 S4 := hS4 ▸ hK3.trans (schedulingPointShrink.updateTcb ec S3 _ _)
   clear hS4 hP3 hL3 hF3 hK3
@@ -362,16 +356,26 @@ theorem cancelIpcKeepingContexts_preserves_projection_of_hidden {st : SystemStat
     {t : SeLe4n.ThreadId} {tcb : TCB} (hValid : LabelingContextValid ctx)
     (hHigh : threadObservable ctx observer t = false) (hInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hIdx : objectIndexSetComplete st)
+    (hIdx : objectIndexSetComplete st) (hT : st.getTcb? t = some tcb)
     (hRh : replyHeadContextHidden ctx observer st tcb) :
     projectState ctx observer (Lifecycle.Suspend.cancelIpcKeepingContexts st t tcb) =
       projectState ctx observer st := by
   unfold Lifecycle.Suspend.cancelIpcKeepingContexts
   have hC := cutCancelledCallerHead_hidden ctx observer st tcb hInv hRh.frameHead
   obtain ⟨hIC, hCC⟩ := cutCancelledCallerHead_objectIndexFacts st tcb hInv hIdx
-  have F := QueueLabelsFrame.of_frame (RecordsFrame.cutCancelledCallerHead st tcb hInv)
+  have R := RecordsFrame.cutCancelledCallerHead st tcb hInv
+  have F := QueueLabelsFrame.of_frame R
+  have hT1 : ∃ x, (Lifecycle.Suspend.cutCancelledCallerHead st tcb).getTcb? t = some x := by
+    have hv := R.views t.toObjId
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hT, recordViewOf_tcb] at hv
+    cases hO : (Lifecycle.Suspend.cutCancelledCallerHead st tcb).objects[t.toObjId]? with
+    | none => rw [hO] at hv; cases hv
+    | some o =>
+      rw [hO] at hv
+      cases o <;> try (cases hv; done)
+      next x => exact ⟨x, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO⟩
   refine (cancelIpcBlocking_preserves_projection_high ctx observer _ t tcb hValid hHigh hIC
-    (F.endpointQueue ctx hQ) (F.ntfn ctx hN) hCC
+    (F.endpointQueue ctx hN hQ) (F.ntfn ctx hN) hT1 hCC
     (cancelledDonationContextHigh_of_no_donation ctx observer _ t tcb
       (Lifecycle.Suspend.cancelledCallerDonation?_cutCancelledCallerHead st t tcb hInv))
     ?_).trans hC
@@ -410,7 +414,7 @@ theorem suspendThreadOnCore_projection_schedulingPoint {st st' : SystemState}
     · rw [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.1]
       exact ⟨rfl, hSched, hRefined⟩
     have hP1 := cancelIpcKeepingContexts_preserves_projection_of_hidden (t := vtid.val) hValid
-      hVictimHigh hInv hQ hN hIdx (hRh tcb hT)
+      hVictimHigh hInv hQ hN hIdx hT (hRh tcb hT)
     have hL1 := (cancelIpcKeepingContexts_runQueueStage st vtid.val tcb).1.links hInv hRefined
     have hF1 := LendersFrame.cancelIpcKeepingContexts st vtid.val tcb hInv
     have hK1 := schedulingPointShrink.cancelIpcKeepingContexts executingCore st vtid.val tcb

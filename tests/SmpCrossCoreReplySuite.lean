@@ -330,7 +330,7 @@ private def runLockSetChecks : IO Unit := do
   -- SM6.C.5: the replyRecv lock-set is hierarchically correct.
   assertBool "replyRecv lock-set kinds all permitted"
     (decide (∀ p ∈ (lockSet_replyRecv serverTid cnRoot clientLocalTid epId none none none
-          none false none none none none none none none none none none none none none
+          none false none none none {} none none none none none none none none none
           (senderCnodeRootObjId := none)).pairs,
         p.fst.kind ∈ permittedKinds .replyRecv))
   -- SM6.C.1: the state-resolved reply lock-set is hierarchically correct.

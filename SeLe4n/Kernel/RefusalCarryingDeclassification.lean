@@ -1946,7 +1946,6 @@ noncomputable def auditReadFastRefusal (ctx : LabelingContext) (reader : Securit
       else .invalidArgument auditReadChunkWord
   | _ => .invalidSyscallArgument
 
-
 /-- An opcode from 30 names no read, and is refused as the decode refuses it. -/
 theorem auditReadFastRefusal_of_ge {ctx : LabelingContext} {reader : SecurityDomain}
     {st : SystemState} {opcode : Nat} (h : 30 ≤ opcode) (index chunk : Nat) :
@@ -3498,29 +3497,27 @@ stash itself (`TCB.signalBoundWoken`).  The removal is given the words it reads
 record across the writes. -/
 @[inline] def declassifySignalBoundWrites (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (headCode tailCode : UInt64)
-    (tag : QueuePPrevTag) (pprev next prev : UInt64)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (h headCode : UInt64)
     (badge : SeLe4n.Badge) (hop : Bool) (st : SystemState) : SystemState :=
   maybeDonateSchedContextFast
     (declassifySignalRecord c tid actorDomain notifDomain nid hop
-      (wakeThread ((storeQueueRemoveWords st epId true t headCode tailCode tag pprev next
-        prev).updateTcb t (TCB.signalBoundWoken badge)) t c).1) nid.word t.word
+      (wakeThread ((storeQueueRemoveWords st epId t h headCode).updateTcb t
+        (TCB.signalBoundWoken badge)) t c).1) nid.word t.word
 
 /-- **A bound `.declassifySignal`'s writes**: the bound delivery with the
 actor's record (`declassifySignalBoundWrites`), then the fused taint step over
 the caller's and the notification's words captured before the signal. -/
 @[noinline] def declassifySignalBoundPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (headCode tailCode : UInt64)
-    (tag : QueuePPrevTag) (pprev next prev : UInt64)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (h headCode : UInt64)
     (badge : SeLe4n.Badge) (hop : Bool) (epoch len : UInt64)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool) (st : SystemState) :
     SystemState :=
   declassifySignalTaintStep (.toBound t) nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
-    (declassifySignalBoundWrites c actor actorDomain notifDomain nid t epId headCode
-      tailCode tag pprev next prev badge hop st)
+    (declassifySignalBoundWrites c actor actorDomain notifDomain nid t epId h headCode
+      badge hop st)
 
 /-- A notification with a bound-delivery target has no waiter. -/
 theorem notificationSignalWaiter?_of_boundDeliveryTarget (st : SystemState) (nid : SeLe4n.ObjId)
@@ -3706,9 +3703,6 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
           recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
           hRoom1, hRoom, AuditRing.hasRoom_eq, Bool.not_false, decide_false, Bool.true_and, Bool.not_false]
 
-
-
-
 /-- Whether a `.declassifySignal`'s hop is a downgrade the trail has no room to
 record: the refusal the specification answers after a signal that succeeds. -/
 @[inline] def declassifySignalAuditFull (ctx : LabelingContext) (st : SystemState)
@@ -3763,7 +3757,6 @@ theorem declassifySignalGeneralR_of_signal_error (ctx : LabelingContext) (tid : 
   rw [auditedArmSpec_declassifySignal_authorized ctx executingCore cap st nid signaler ntfn
     hT hCur hN hR, hS]
 
-
 /-- **`.declassifySignal` on the notification capability it signals**, extra
 capability 0's, written for every shape: the capability's and the plan's
 refusals; then a wake of the head waiter in place (`signalWakesInPlace`; a wake
@@ -3810,7 +3803,7 @@ specification (`declassifySignalTargetArmR_eq`). -/
               | some (.endpoint ep) =>
                 match st.getTcb? t with
                 | some tcb =>
-                  let r := queueRemoveRefusal st true t ep tcb
+                  let r := queueRemoveRefusal true t ep tcb
                   if r = 0 then
                     if declassifySignalAuditFull ctx st signaler nid then
                       .error (.auditLogCapacityExceeded, st)
@@ -3820,10 +3813,9 @@ specification (`declassifySignalTargetArmR_eq`). -/
                       .ok ((), declassifySignalBoundPerform executingCore tid signaler
                         (embedLegacyLabel (ctx.threadLabelOf signaler))
                         (embedLegacyLabel (ctx.objectLabelOf nid)) nid t epId
-                        (removedEndCode (ep.headCodeOf true) t tcb.queueNextCode)
-                        (removedEndCode (ep.tailCodeOf true) t tcb.queuePrevCode)
-                        tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode
-                        tcb.queuePrevCode cap.signalBadge
+                        (ep.headCodeOf true)
+                        (WaitRing.removeHead st.objects (ep.headCodeOf true) t.word)
+                        cap.signalBadge
                         (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
                         st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
                         a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
@@ -3847,7 +3839,6 @@ specification (`declassifySignalTargetArmR_eq`). -/
         | none => .error (.objectNotFound, st)
     | .object _, none => .error (.illegalState, st)
     | _, _ => .error (.invalidCapability 0, st)
-
 
 set_option maxHeartbeats 1600000 in
 /-- The written arm on the notification capability is the general form, for
@@ -3962,11 +3953,12 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                   unfold notificationSignalBoundOnCore
                   rw [hBT]
                   dsimp only
-                  unfold endpointQueueRemoveDual
-                  rw [hO]
                   cases o with
                   | endpoint ep => exact absurd rfl (hNotEp ep)
-                  | _ => rfl
+                  | _ =>
+                    simp only [SystemState.getObject?] at hO
+                    simp only [endpointQueueRemoveStep, endpointQueueRemove, SystemState.getObject?, hO,
+                      Except.map]
                 rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
                   signaler ntfn hT hCur hN hR' _ _ hS]
               · next hO =>
@@ -3975,8 +3967,9 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                   unfold notificationSignalBoundOnCore
                   rw [hBT]
                   dsimp only
-                  unfold endpointQueueRemoveDual
-                  rw [hO]
+                  simp only [SystemState.getObject?] at hO
+                  simp only [endpointQueueRemoveStep, endpointQueueRemove, SystemState.getObject?, hO,
+                    Except.map]
                 rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
                   signaler ntfn hT hCur hN hR' _ _ hS]
             · next hBT =>

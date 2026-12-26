@@ -45,7 +45,7 @@ theorem sliceExpireOnCore_preserves_ipcInvariantFull (st : SystemState) (c : Cor
       (st.rewriteObject tid.toObjId _ hAdm).objects[oid]? = st.objects[oid]? :=
     fun oid hNe => rewriteObject_objects_ne st tid.toObjId oid _ hAdm (Ne.symm hNe) hObjInv
   have h1 := ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb _ hInv hPre hAt hFrame
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl
   unfold sliceExpireOnCore; dsimp only
   exact ipcInvariantFull_runEnqueueOnCore _ c tid _ h1
 
@@ -97,7 +97,7 @@ theorem saveOutgoingContextOnCore_preserves_ipcInvariantFull (st : SystemState) 
             st.objects[oid]? :=
         fun oid hNe => SystemState.updateTcb_objects_ne st outTid _ oid (Ne.symm hNe) hObjInv
       exact ipcInvariantFull_of_tcbFieldUpdate st _ outTid.toObjId tcb _ hInv hPre hAt hFrame
-        rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl rfl rfl
 
 /-- The scheduling point preserves the bundle: the save rewrites
 `registerContext` only, and the dispatch moves one queued thread into `current`

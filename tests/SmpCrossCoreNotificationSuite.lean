@@ -14,6 +14,7 @@ import SeLe4n.Kernel.IPC.CrossCore.NotificationBind
 import SeLe4n.Kernel.IPC.CrossCore.NotificationBindDispatch
 import SeLe4n.Kernel.IPC.Invariant.SignalDonationFrame
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.Helpers
 
 /-!
 # WS-SM SM6.B — Cross-core notification test suite
@@ -72,7 +73,7 @@ open SeLe4n.Testing
 #check @lockSet_notificationSignal_waiter_tcb_write_mem
 -- WS-SM SM6.D (PR #822 Codex review): the canonical `.notificationSignal` footprint
 -- upper-bounds the bound-delivery endpoint + bound-TCB writes (the
--- endpointQueueRemoveDual dequeue + bound-TCB write that the prior footprint left
+-- endpointQueueRemoveStep dequeue + bound-TCB write that the prior footprint left
 -- outside the 2PL set).
 #check @lockSet_notificationSignal_bound_tcb_write_mem
 #check @lockSet_notificationSignal_bound_endpoint_write_mem
@@ -139,11 +140,6 @@ open SeLe4n.Testing
 #check @lockSet_notificationSignalOnCore_bound_endpoint_write_mem
 #check @lockSet_notificationSignalOnCore_bound_tcb_write_mem
 -- WS-OD OD3.10: the two queue neighbours the bound delivery's dequeue relinks.
-#check @notificationSignalSpliceNeighbors?
-#check @notificationSignalSpliceNeighbors?_of_target
-#check @notificationSignalSpliceNeighbors?_of_no_target
-#check @lockSet_notificationSignalOnCore_splice_prev_write_mem
-#check @lockSet_notificationSignalOnCore_splice_next_write_mem
 -- SM6.B bound-delivery semantics + invariant preservation:
 #check @notificationSignalBoundOnCore_fallthrough_eq
 #check @notificationSignalBoundOnCore_delivery_eq
@@ -152,49 +148,26 @@ open SeLe4n.Testing
 #check @notificationSignalBoundOnCore_preserves_ipcInvariant
 #check @bindNotification_preserves_ipcInvariant
 #check @unbindNotification_preserves_ipcInvariant
-#check @endpointQueueRemoveDual_preserves_objects_invExt
+#check @endpointQueueRemoveStep_preserves_objects_invExt
 -- WS-RR RR7.22 (register finding 3): the bound-delivery path's non-interference —
 -- the endpoint-splice engine that did not exist, its per-core forms, and the
 -- boot-core and ∀-core theorems it makes possible:
 #check @endpointSpliceHigh
-#check @endpointQueueRemoveDual_preserves_projection_and_invExt
-#check @endpointQueueRemoveDual_preserves_projection
-#check @endpointQueueRemoveDual_preserves_projectionOnCore
+#check @endpointQueueRemoveStep_preserves_projection_and_invExt
+#check @endpointQueueRemoveStep_preserves_projection
+#check @endpointQueueRemoveStep_preserves_projectionOnCore
 #check @storeTcbReceiveComplete_preserves_projectionOnCore
 #check @notificationSignalBoundOnCore_bound_path_NI
 #check @notificationSignalBoundOnCore_bound_path_NI_smp
 -- WS-RR RR7.22 (register finding 4): the queue splice decomposed once, and every
 -- `ipcInvariantFull` conjunct carried across it:
-#check @SpliceShape
-#check @endpointQueueRemoveDual_shape
-#check @endpointQueueRemoveDual_carry
-#check @endpointQueueRemoveDual_preserves_queueNextTargetBlocked
-#check @endpointQueueRemoveDual_preserves_queueNextBlockingConsistent
-#check @endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
-#check @endpointQueueRemoveDual_preserves_endpointQueueTailBlockedConsistent
-#check @endpointQueueRemoveDual_preserves_endpointQueueNoDup
-#check @endpointQueueRemoveDual_preserves_ipcStateQueueMembershipConsistent_except
-#check @endpointQueueRemoveDual_preserves_donationOwnerValid
-#check @endpointQueueRemoveDual_preserves_blockedThreadTimeoutConsistent
-#check @splicePredecessorBlocked
-#check @splicePredecessorBlocked_of_head
-#check @splicePredecessorBlocked_of_path
-#check @spliceSideBlocked_along_path
-#check @endpointQueueNoDup_of_dualQueue_of_headBlocked
-#check @ipcInvariantFullExceptMembership
-#check @endpointQueueRemoveDual_establishes_ipcInvariantFullExceptMembership
+#check @endpointQueueRemoveStep_preserves_donationOwnerValid
+#check @endpointQueueRemoveStep_preserves_blockedThreadTimeoutConsistent
 -- WS-RR RR7.22 (residual): the pair closes.  The store that unblocks the spliced
 -- thread restores the one relaxed conjunct and carries the other nineteen; the
 -- splice establishes the three detachment facts it asks for; and the live
 -- bound-delivery arm therefore carries the whole bundle, per core and at the
 -- flow-checked dispatch the SM9 arm runs.
-#check @storeTcbReceiveComplete_closes_exceptMembership
-#check @spliceFinalEndpoint
-#check @endpointQueueRemoveDual_removed_links_cleared
-#check @endpointQueueRemoveDual_removed_no_incoming
-#check @endpointQueueRemoveDual_removed_not_boundary
-#check @endpointQueueRemoveDual_removed_detached
-#check @spliceQueue_wellFormed_of_dual
 #check @boundDeliveryTarget?_some
 #check @notificationSignalBoundOnCore_preserves_ipcInvariantFull
 #check @notificationSignalBoundOnCore_preserves_ipcInvariantFull_perCore
@@ -268,7 +241,7 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
     (st st1 st2 : SystemState) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
-    (hRemove : endpointQueueRemoveDual epId true t st = .ok ((), st1))
+    (hRemove : endpointQueueRemoveStep epId true t st = .ok ((), st1))
     (hRecv : storeTcbSignalBoundWoken st1 t badge = .ok st2)
     (hSplice : endpointSpliceHigh ctx observer st epId t)
     (hObjInv : st.objects.invExt)
@@ -289,38 +262,13 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (c : CoreId)
     (hHigh : endpointSpliceHigh ctx observer st endpointId tid)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st
       ∧ projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
-  ⟨endpointQueueRemoveDual_preserves_projection ctx observer st st' endpointId
+  ⟨endpointQueueRemoveStep_preserves_projection ctx observer st st' endpointId
       isReceiveQ tid hHigh hObjInv hStep,
-   endpointQueueRemoveDual_preserves_projectionOnCore ctx observer st st' endpointId
+   endpointQueueRemoveStep_preserves_projectionOnCore ctx observer st st' endpointId
       isReceiveQ tid c hHigh hObjInv hStep⟩
-
-/-- WS-RR RR7.22 (register finding 4): the capstone at typed inputs.  A bare
-endpoint splice takes the whole IPC bundle to the bundle with the membership
-conjunct relaxed **at the removed thread** — nineteen conjuncts unconditional,
-the twentieth relaxed rather than assumed, under the one hypothesis the bundle
-genuinely does not entail. -/
-example (st st' : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st'))
-    (hInv : ipcInvariantFull st)
-    (hPred : splicePredecessorBlocked isReceiveQ endpointId st tid) :
-    ipcInvariantFullExceptMembership st' tid :=
-  endpointQueueRemoveDual_establishes_ipcInvariantFullExceptMembership st st' endpointId
-    isReceiveQ tid hObjInv hStep hInv hPred
-
-/-- WS-RR RR7.22: the stated hypothesis is **vacuous** when the removed thread
-is the queue head — which is the shape the bound-notification delivery takes,
-and the reason that path needs nothing extra. -/
-example (isReceiveQ : Bool) (endpointId : SeLe4n.ObjId) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (tcb0 : TCB)
-    (hTcb : lookupTcb st tid = some tcb0)
-    (hPPrev : tcb0.queuePPrev = some .endpointHead) :
-    splicePredecessorBlocked isReceiveQ endpointId st tid :=
-  splicePredecessorBlocked_of_head isReceiveQ endpointId st tid tcb0 hTcb hPPrev
 
 -- ============================================================================
 -- §3  Runtime assertions (Tier-2): the SM6.B cross-core notification scenarios
@@ -585,7 +533,7 @@ private def runBoundChecks : IO Unit := do
           -- The bound TCB is dequeued from the endpoint's receive queue.
           assertBool "bound signal dequeues the bound TCB from its endpoint"
             (match stSig.objects[epId]? with
-             | some (.endpoint ep) => decide (ep.receiveQ.head = none)
+             | some (.endpoint ep) => decide (ep.recvHead = none)
              | _ => false)
           -- Unbind clears both directions.
           match unbindNotification boundTid stBound with
@@ -643,81 +591,81 @@ private def enqueueReceivers (st : SystemState) : List SeLe4n.ThreadId →
       | .ok (_, st') => enqueueReceivers st' rest
       | .error e => .error e
 
-private def receiveQueueOf (st : SystemState) : Option IntrusiveQueue :=
-  match st.objects[epId]? with
-  | some (.endpoint ep) => some ep.receiveQ
-  | _ => none
-
 private def linksOf (st : SystemState) (t : SeLe4n.ThreadId) :
     Option (Option SeLe4n.ThreadId × Option SeLe4n.ThreadId) :=
   match st.getTcb? t with
-  | some tcb => some (tcb.queuePrev, tcb.queueNext)
+  | some tcb => some (tcb.waitPrev, tcb.waitNext)
   | none => none
 
-/-- §3.11: WS-RR RR7.22 (register finding 4) — the four splice branches, executed.
+/-- The endpoint's first receiver and the last one along the ring, when the
+endpoint holds receivers. -/
+private def receiveRingEnds (st : SystemState) :
+    Option (Option SeLe4n.ThreadId × Option SeLe4n.ThreadId) :=
+  (st.getEndpoint? epId).map fun ep => (ep.recvHead, SeLe4n.Testing.ringTail st ep)
 
-`SpliceShape` says `endpointQueueRemoveDual` is one of four programs, selected by
-whether the removed thread is the queue head and whether it has a successor.
-This runs one removal of each shape against a real queue and pins what each
-leaves behind, so the decomposition the whole conjunct suite rests on is
-exercised and not merely asserted. -/
+/-- §3.11: WS-RR RR7.22, WS-WQ — removal from an endpoint ring, at every place.
+
+A removal splices the thread out of the circular ring: from the middle, at the
+end, at the head (the endpoint's first-waiter word moves on) and as the sole
+member (the ring empties).  Each runs against a real ring of equal-priority
+receivers (first come, first served) and pins what it leaves behind. -/
 private def runQueueSpliceChecks : IO Unit := do
-  IO.println "--- §3.11 WS-RR RR7.22 endpoint queue splice (four shapes) ---"
+  IO.println "--- §3.11 WS-RR RR7.22 endpoint ring removal (four places) ---"
   match enqueueReceivers stQueueBase [queueA, queueB, queueC] with
-  | .error _ => assertBool "three-thread receive queue built" false
+  | .error _ => assertBool "three-thread receive ring built" false
   | .ok st3 =>
-    assertBool "splice fixture: the queue is A -> B -> C"
-      (match receiveQueueOf st3, linksOf st3 queueA, linksOf st3 queueB, linksOf st3 queueC with
-       | some q, some (pa, na), some (pb, nb), some (pc, nc) =>
-           decide (q.head = some queueA ∧ q.tail = some queueC ∧
-             pa = none ∧ na = some queueB ∧
+    assertBool "removal fixture: the ring is A -> B -> C -> A"
+      (match receiveRingEnds st3, linksOf st3 queueA, linksOf st3 queueB, linksOf st3 queueC with
+       | some (h, t), some (pa, na), some (pb, nb), some (pc, nc) =>
+           decide (h = some queueA ∧ t = some queueC ∧
+             pa = some queueC ∧ na = some queueB ∧
              pb = some queueA ∧ nb = some queueC ∧
-             pc = some queueB ∧ nc = none)
+             pc = some queueB ∧ nc = some queueA)
        | _, _, _, _ => false)
-    -- Shape 3 (mid-queue, has a successor): both neighbours relink, both ends stay.
-    match endpointQueueRemoveDual epId true queueB st3 with
-    | .error _ => assertBool "mid-queue removal with a successor succeeds" false
+    -- From the middle: both neighbours relink, both ends stay.
+    match endpointQueueRemoveStep epId true queueB st3 with
+    | .error _ => assertBool "mid-ring removal succeeds" false
     | .ok (_, stB) =>
       assertBool "mid removal keeps both ends and relinks the neighbours"
-        (match receiveQueueOf stB, linksOf stB queueA, linksOf stB queueC with
-         | some q, some (_, na), some (pc, _) =>
-             decide (q.head = some queueA ∧ q.tail = some queueC ∧
+        (match receiveRingEnds stB, linksOf stB queueA, linksOf stB queueC with
+         | some (h, t), some (_, na), some (pc, _) =>
+             decide (h = some queueA ∧ t = some queueC ∧
                na = some queueC ∧ pc = some queueA)
          | _, _, _ => false)
       assertBool "mid removal clears the removed thread's own links"
         (match linksOf stB queueB with
          | some (p, n) => decide (p = none ∧ n = none)
          | none => false)
-    -- Shape 4 (mid-queue, no successor): the predecessor becomes the tail.
-    match endpointQueueRemoveDual epId true queueC st3 with
-    | .error _ => assertBool "tail removal succeeds" false
+    -- At the end: the predecessor becomes the last, closing back on the head.
+    match endpointQueueRemoveStep epId true queueC st3 with
+    | .error _ => assertBool "last-member removal succeeds" false
     | .ok (_, stC) =>
-      assertBool "tail removal promotes the predecessor to tail"
-        (match receiveQueueOf stC, linksOf stC queueB with
-         | some q, some (_, nb) =>
-             decide (q.head = some queueA ∧ q.tail = some queueB ∧ nb = none)
+      assertBool "last-member removal closes the ring on the predecessor"
+        (match receiveRingEnds stC, linksOf stC queueB with
+         | some (h, t), some (_, nb) =>
+             decide (h = some queueA ∧ t = some queueB ∧ nb = some queueA)
          | _, _ => false)
-    -- Shape 2 (head, has a successor): the successor becomes the head.
-    match endpointQueueRemoveDual epId true queueA st3 with
-    | .error _ => assertBool "head removal with a successor succeeds" false
+    -- At the head: the successor becomes the first waiter.
+    match endpointQueueRemoveStep epId true queueA st3 with
+    | .error _ => assertBool "head removal succeeds" false
     | .ok (_, stA) =>
       assertBool "head removal promotes the successor to head"
-        (match receiveQueueOf stA, linksOf stA queueB with
-         | some q, some (pb, _) =>
-             decide (q.head = some queueB ∧ q.tail = some queueC ∧ pb = none)
+        (match receiveRingEnds stA, linksOf stA queueB with
+         | some (h, t), some (pb, _) =>
+             decide (h = some queueB ∧ t = some queueC ∧ pb = some queueC)
          | _, _ => false)
-  -- Shape 1 (head, no successor): the queue empties.
+  -- The sole member: the ring empties.
   match enqueueReceivers stQueueBase [queueA] with
-  | .error _ => assertBool "single-thread receive queue built" false
+  | .error _ => assertBool "single-thread receive ring built" false
   | .ok st1 =>
-    match endpointQueueRemoveDual epId true queueA st1 with
+    match endpointQueueRemoveStep epId true queueA st1 with
     | .error _ => assertBool "sole-member removal succeeds" false
     | .ok (_, st0) =>
-      assertBool "removing the only queued thread empties both ends"
-        (match receiveQueueOf st0 with
-         | some q => decide (q.head = none ∧ q.tail = none)
+      assertBool "removing the only waiting thread empties the ring"
+        (match receiveRingEnds st0 with
+         | some (h, t) => decide (h = none ∧ t = none)
          | none => false)
-      assertBool "removing the only queued thread clears its links"
+      assertBool "removing the only waiting thread clears its links"
         (match linksOf st0 queueA with
          | some (p, n) => decide (p = none ∧ n = none)
          | none => false)
@@ -749,7 +697,7 @@ private def stBoundMidQueue? : Option SystemState :=
 /-- §3.12: **WS-OD OD3.10** — the bound delivery's dequeue relinks two TCBs the
 footprint did not name, and now does.
 
-`endpointQueueRemoveDual` writes the removed thread's predecessor and successor
+`endpointQueueRemoveStep` writes the removed thread's predecessor and successor
 (`queueUnlinkPredecessor` / `queueUnlinkSuccessor`), so a `.notificationSignal`
 on one core and a `.tcbSuspend` of a queue-mate on another had provably disjoint
 footprints while both writing the same TCB.  Three guards keep this from passing
@@ -761,10 +709,10 @@ private def runBoundSpliceFootprintChecks : IO Unit := do
   match stBoundMidQueue? with
   | none => assertBool "setup: bound TCB enqueued mid receive queue" false
   | some st =>
-      assertBool "setup: the receive queue is queueA -> bound -> queueC"
-        (match receiveQueueOf st, linksOf st boundTid with
-         | some q, some (pb, nb) =>
-             decide (q.head = some queueA ∧ q.tail = some queueC ∧
+      assertBool "setup: the receive ring is queueA -> bound -> queueC"
+        (match receiveRingEnds st, linksOf st boundTid with
+         | some (h, t), some (pb, nb) =>
+             decide (h = some queueA ∧ t = some queueC ∧
                pb = some queueA ∧ nb = some queueC)
          | _, _ => false)
       assertBool "setup: the bound-delivery path is the one this signal takes"
@@ -772,8 +720,9 @@ private def runBoundSpliceFootprintChecks : IO Unit := do
          | some (t, ep) => decide (t = boundTid ∧ ep = epId)
          | none => false)
       -- The resolver answers with the bound TCB's own links.
-      assertBool "the splice resolver names both neighbours"
-        (decide (notificationSignalSpliceNeighbors? st nId = (some queueA, some queueC)))
+      assertBool "the ring resolver names both neighbours"
+        (decide ((notificationSignalBoundRing st nId).waitPrev = some queueA
+          ∧ (notificationSignalBoundRing st nId).waitNext = some queueC))
       -- ... and both are declared write-mode members of the resolved footprint.
       let ls := lockSet_notificationSignalOnCore st nId signallerTid cnRoot
       assertBool "the predecessor's TCB write lock is declared"
@@ -782,24 +731,20 @@ private def runBoundSpliceFootprintChecks : IO Unit := do
         (decide ((tcbLock queueC, AccessMode.write) ∈ ls.pairs))
       -- The declaration is not idle: the signal really does rewrite both.
       let (st', _) := notificationSignalBoundOnCore nId badge bootCoreId st
-      assertBool "the signal rewrites the predecessor's queueNext"
+      assertBool "the signal rewrites the predecessor's waitNext"
         (match linksOf st' queueA with
          | some (_, na) => decide (na = some queueC)
          | none => false)
-      assertBool "the signal rewrites the successor's queuePrev"
+      assertBool "the signal rewrites the successor's waitPrev"
         (match linksOf st' queueC with
          | some (pc, _) => decide (pc = some queueA)
-         | none => false)
-      -- WS-OD OD3.9: and its `queuePPrev`, which is what the dual removal reads.
-      assertBool "the signal rewrites the successor's queuePPrev"
-        (match st'.getTcb? queueC with
-         | some t => decide (t.queuePPrev = some (.tcbNext queueA))
          | none => false)
       -- NEGATIVE: a signal that takes no bound-delivery path splices nothing,
       -- so the footprint is the pre-OD3.10 one.  Mutating by deleting the
       -- members would be caught above; this keeps them and changes the arm.
       assertBool "a signal with no bound-delivery target declares no neighbours"
-        (decide (notificationSignalSpliceNeighbors? stBase nId = (none, none)))
+        (decide ((notificationSignalBoundRing stBase nId).waitPrev = none
+          ∧ (notificationSignalBoundRing stBase nId).waitNext = none))
 
 /-- WS-RR RR7.22 (register finding 3): a labelling under which the whole
 bound-delivery footprint is **high** — the endpoint, the bound TCB and the
@@ -851,7 +796,7 @@ private def runBoundDeliveryNonInterferenceChecks : IO Unit := do
          | none => false)
       assertBool "bound-delivery NI fixture: the endpoint receive queue emptied"
         (match stSig.objects[epId]? with
-         | some (.endpoint ep) => decide (ep.receiveQ.head = none)
+         | some (.endpoint ep) => decide (ep.recvHead = none)
          | _ => false)
       -- Guard 2: the two states genuinely differ at the high keys.
       assertBool "bound-delivery NI fixture: the raw states differ at the bound TCB"

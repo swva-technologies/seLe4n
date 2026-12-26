@@ -62,8 +62,9 @@ the same TCB shape:
 
   * `ipcState := .ready` (no longer blocked on an endpoint, notification,
     or reply slot)
-  * `queuePrev`, `queueNext`, `queuePPrev` all `none` (no stale intrusive
-    queue links pointing at a freed slot)
+  * the wait-ring links are left alone: the removal that took the thread off
+    its ring already cleared them (`WaitRing.removeLinks`), so no stale link
+    points at a freed slot
 
 Only modifies the `objects` field. Idempotent on a TCB whose IPC fields
 are already cleared (record-update of `none ← none` is a no-op).
@@ -1242,7 +1243,6 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
               simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
       | _ => rfl
 
-
 /-- WS-ZA ZA6.33: the head cut keyed on a thread's own reply object. -/
 noncomputable def cutThreadHeadFrameKeepingContext (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.replyObject with
@@ -1668,16 +1668,14 @@ theorem releaseRemoveThread_replenishQueueOnCore_ne (st : SystemState) (tid : Se
 -- D1-F: clearPendingState
 -- ============================================================================
 
-/-- D1-F: Clear transient state on a TCB being suspended. Zeroes out
-pending message, timeout budget, and queue link fields to ensure clean
-state when the thread is Inactive. -/
+/-- D1-F: Clear transient state on a TCB being suspended. Zeroes out the
+pending message and the timeout budget, so the thread is clean when it is
+Inactive.  Its wait links are already `0`: the cancel before it took the
+thread off its ring (`WaitRing.removeLinks`). -/
 def clearPendingState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   st.updateTcb tid fun tcb => { tcb with
     pendingMessage := none
-    timeoutBudget := none
-    queuePrevCode := 0
-    queueNextCode := 0
-    queuePPrevTag := .detached }
+    timeoutBudget := none }
 
 -- ============================================================================
 -- AN10 residual closure (H1–H4): typed entry-points for lifecycle handlers
