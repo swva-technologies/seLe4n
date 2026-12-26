@@ -563,7 +563,9 @@ def _type_members(toks: list[Tok], k: int, end: int, d: Decl) -> list[Decl]:
     if k >= end:
         return out
     body_kind = toks[k].text
-    is_inductive = d.kind == "inductive" or any(t.text == "|" for _, t in _depth0(toks, k, end))
+    # A structure's `|` is a tactic alternative in a default (`by first | rfl | …`).
+    is_inductive = d.kind == "inductive" or (
+        d.kind == "class" and any(t.text == "|" and t.first for _, t in _depth0(toks, k, end)))
     if is_inductive:
         for x, t in _depth0(toks, k, end):
             if t.kind == "id" and t.text == "deriving":
@@ -673,6 +675,8 @@ def _where_helpers(toks: list[Tok], j: int, end: int, d: Decl) -> list[Decl]:
 _BINDER_INTRO = {"fun", "λ", "∀", "∃", "∃!", "Σ", "Π", "intro", "intros", "rintro", "obtain", "rcases",
                  "let", "have", "with", "case", "next", "generalizing", "at", "induction", "cases",
                  "for", "suffices", "set"}
+# Words a `⟨…⟩` pattern follows.
+_PATTERN_INTRO = {"fun", "λ", "intro", "rintro", "obtain", "rcases", "let", "have", "with"}
 _WRAPPER_TYPES = {"Option", "Except", "List", "Array", "IO", "BaseIO", "Id", "StateM", "ReaderM"}
 
 
@@ -698,6 +702,8 @@ class Corpus:
         self._module = ""
         self._visible: frozenset[str] = frozenset()
         self._cache: dict = {}
+        self._limit = 1 << 60
+        self._limited = False
 
     def add_file(self, module: str, decls: list[Decl], imports: list[str]) -> None:
         self.imports[module] = imports
@@ -740,27 +746,46 @@ class Corpus:
         self._module = module
         self._visible = self.closure(module)
         self._cache = {}
+        self._limit = 1 << 60
+        self._limited = False
 
-    def get(self, name: str) -> Decl | None:
+    def limit(self, line: int) -> None:
+        """Resolve as from a declaration starting at `line` of the module
+        entered: a later declaration of the same module is not yet in scope."""
+        self._limit = line
+
+    def get(self, name: str, exclude: Decl | None = None) -> Decl | None:
         for d in self.by_name.get(name, ()):
-            if d.module == self._module or (not d.private and d.module in self._visible):
+            if d is exclude:
+                continue
+            if d.module == self._module:
+                if d.line <= self._limit:
+                    return d
+                self._limited = True
+            elif not d.private and d.module in self._visible:
                 return d
         return None
 
-    def resolve(self, ident: str, ctx: tuple[str, ...], opens: tuple[str, ...]) -> tuple[Decl | None, list[str]]:
+    def resolve(self, ident: str, ctx: tuple[str, ...], opens: tuple[str, ...],
+                exclude: Decl | None = None) -> tuple[Decl | None, list[str]]:
         """Resolve `ident` as Lean would without types: the longest prefix of
         it that names a visible declaration, through each namespace of `ctx`
         (innermost first, then its parents), then through `opens`.  Returns the
         declaration and the trailing components (field accesses)."""
-        key = (ident, ctx, opens)
+        key = (ident, ctx, opens, id(exclude) if exclude is not None else None)
         hit = self._cache.get(key)
-        if hit is not None:
+        # A cached answer computed without passing over a not-yet-declared
+        # candidate stays right for any later position, unless the answer is
+        # itself one of those.
+        if hit is not None and (hit[0] is None or hit[0].module != self._module
+                                or hit[0].line <= self._limit):
             return hit
+        self._limited = False
         ident = _unquote(ident)
         parts = ident.split(".")
         result: tuple[Decl | None, list[str]] = (None, parts)
         if parts[0] == "_root_":
-            d = self.get(".".join(parts[1:]))
+            d = self.get(".".join(parts[1:]), exclude)
             result = (d, []) if d else (None, parts)
         else:
             for cut in range(len(parts), 0, -1):
@@ -768,23 +793,30 @@ class Corpus:
                 found = None
                 for ns in ctx:
                     for p in _prefixes(ns):
-                        found = self.get(_join(p, head))
+                        found = self.get(_join(p, head), exclude)
                         if found:
                             break
                     if found:
                         break
                 if not found:
+                    # Two opened namespaces declaring the name are an overload
+                    # Lean settles by type; the text cannot, so it is left out.
+                    hits: list[Decl] = []
                     for o in opens:
                         for p in _prefixes(ctx[-1] if ctx else ""):
-                            found = self.get(_join(p, o, head))
-                            if found:
+                            c = self.get(_join(p, o, head), exclude)
+                            if c:
+                                if all(c is not h for h in hits):
+                                    hits.append(c)
                                 break
-                        if found:
-                            break
+                    if len(hits) > 1:
+                        break
+                    found = hits[0] if hits else None
                 if found:
                     result = (found, parts[cut:])
                     break
-        self._cache[key] = result
+        if not self._limited:
+            self._cache[key] = result
         return result
 
     def type_of(self, d: Decl) -> Decl | None:
@@ -797,14 +829,37 @@ class Corpus:
         return t if t is not None and not rest and t.kind in TYPE_KINDS else None
 
 
-def _owner(d: Decl) -> str:
-    """Constructors and fields stand for their type in the reference graph."""
-    return d.parent if d.kind in ("ctor", "field") else d.full_name
+def _ref_name(d: Decl) -> str:
+    """The name a reference to `d` is recorded under: a constructor or field
+    stands for its type, and a private declaration goes by the name Lean gives
+    it, `_private.<Module>.0.<full name>`, so two private declarations that
+    share a full name in different modules stay two targets."""
+    full = d.parent if d.kind in ("ctor", "field") else d.full_name
+    return f"_private.{d.module}.0.{full}" if d.private and full else full
 
 
-def references(toks: list[Tok], d: Decl, corpus: Corpus) -> list[str]:
-    """The declarations `d`'s text refers to, by full name, sorted."""
+def references(toks: list[Tok], d: Decl, corpus: Corpus,
+               sites: list[tuple[int, int, str]] | None = None) -> list[str]:
+    """The declarations `d`'s text refers to, sorted, each resolved to the
+    declaration Lean resolves it to or left out.
+
+    Generalized field notation (`x.f`) is resolved by the type its receiver is
+    stated to have: a binder's written type (`(x : T)`, `fun (x : T) =>`,
+    `have x : T`), or a declaration's stated type.  Lean resolves `x.f` as
+    `T.f` for the head `T` of that type when the tree declares it.  Where the
+    receiver's type is not written (a pattern variable, `(e).f`) and for a dot
+    shorthand (`.ctor`, `.of_eq`), whose namespace comes from the expected
+    type, the text does not decide the answer and nothing is recorded: a
+    guess from the names around it would be an edge the elaborator need not
+    make (WS-SX SX57, D77; `check_codebase_map_references.py` holds the map to
+    the elaborator's own index).
+
+    With `sites`, each reference is also appended to it as
+    `(line, column, name)`: where in the source the resolved identifier (or
+    field component) starts, 1-based line and 0-based column, which is what
+    the gate compares occurrence by occurrence with Lean's index."""
     start, end = d.span
+    corpus.limit(d.line)
     ctx = (d.namespace,)
     if "." in d.name and d.kind not in ("ctor", "field"):
         # `def A.b` elaborates its body with `A` as the current namespace.
@@ -812,45 +867,34 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus) -> list[str]:
     opens = d.opens
     refs: set[str] = set()
     bound: set[str] = set()
+    # The written type head of each bound name, or None when it is not written.
+    local_types: dict[str, Decl | None] = {}
 
-    # Types the declaration names: `x.f` and `.ctor` are resolved against them.
-    context_types: set[str] = set()
-    for k in range(start, end):
-        t = toks[k]
-        if t.kind == "id":
-            target, _ = corpus.resolve(t.text, ctx, opens)
-            if target is None:
-                continue
-            if target.kind in TYPE_KINDS:
-                context_types.add(target.full_name)
-            elif target.parent or "." in target.full_name:
-                owner = corpus.get(target.parent or target.full_name.rsplit(".", 1)[0])
-                if owner is not None and owner.kind in TYPE_KINDS:
-                    context_types.add(owner.full_name)
+    def type_at(m: int) -> Decl | None:
+        """The declaration a type written from token `m` has as its head."""
+        if m < end and toks[m].kind == "id":
+            ty, rest = corpus.resolve(toks[m].text, ctx, opens)
+            if ty is not None and not rest:
+                return ty
+        return None
 
-    def method(leaf: str) -> Decl | None:
-        hits = []
-        for c in corpus.by_leaf.get(_unquote(leaf), ()):
-            dd = corpus.get(c)
-            if dd is not None and "." in c and c.rsplit(".", 1)[0] in context_types:
-                hits.append(dd)
-        return hits[0] if len(hits) == 1 else None
+    def record(name: str, line: int, col: int) -> None:
+        refs.add(name)
+        if sites is not None:
+            sites.append((line, col, name))
 
-    def chain(prev: Decl | None, comps: list[str]) -> None:
+    def chain(ty: Decl | None, comps: list[str], tok: Tok, col: int) -> None:
+        """`v.c₁.c₂…` for a value `v` whose type has head `ty`; the first
+        component starts at column `col` of `tok`'s line."""
         for comp in comps:
-            if not comp or comp[0].isdigit():
+            if ty is None or not comp or comp[0].isdigit():
                 return
-            nxt = None
-            if prev is not None:
-                ty = corpus.type_of(prev)
-                if ty is not None:
-                    nxt = corpus.get(_join(ty.full_name, _unquote(comp)))
-            if nxt is None:
-                nxt = method(comp)
+            nxt = corpus.get(_join(ty.full_name, _unquote(comp)))
             if nxt is None:
                 return
-            refs.add(_owner(nxt))
-            prev = nxt
+            record(_ref_name(nxt), tok.line, col)
+            col += len(comp) + 1
+            ty = corpus.type_of(nxt)
 
     stack: list[str] = []
     name_seen = False
@@ -858,6 +902,65 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus) -> list[str]:
     while k < end:
         t = toks[k]
         if t.kind == "sym":
+            if t.text == ":=" and stack and stack[-1] == "(" and k < d.header[1] \
+                    and k + 1 < end and toks[k + 1].text == "by":
+                # An auto-param `(h : P := by tac)`: the tactic is stored as
+                # syntax and run at each use site, so nothing in it is resolved
+                # here.  Skip to the binder's closing parenthesis.
+                m, depth = k + 1, 0
+                while m < end:
+                    if toks[m].kind == "sym" and toks[m].text in OPEN_BRACKETS:
+                        depth += 1
+                    elif toks[m].kind == "sym" and toks[m].text in CLOSE_BRACKETS:
+                        if depth == 0:
+                            break
+                        depth -= 1
+                    m += 1
+                k = m
+                continue
+            if t.text == "⟨" and k > start and toks[k - 1].kind == "id" and toks[k - 1].text in _PATTERN_INTRO:
+                # `obtain ⟨x, hx⟩`, `fun ⟨a, b⟩`, `rcases h with ⟨…⟩`: a pattern,
+                # whose plain names are new variables.
+                m, depth = k, 0
+                while m < end:
+                    if toks[m].text == "⟨":
+                        depth += 1
+                    elif toks[m].text == "⟩":
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    elif toks[m].kind == "id" and "." not in toks[m].text:
+                        bound.add(toks[m].text)
+                        local_types.setdefault(toks[m].text, None)
+                    m += 1
+            if t.text == "|" and (t.first or (k > start and toks[k - 1].text == "with")):
+                # An alternative `| pat₁, pat₂ => …`.  In a `match` a pattern's
+                # identifier is a constructor if it names one and a new variable
+                # otherwise; in a `cases`/`induction` alternative the first is a
+                # tag, the scrutinee type's constructor by its bare name.  The
+                # text does not say which, so a bare name is taken as bound and
+                # only a qualified name that resolves to a constructor
+                # (`KernelObject.tcb`) is a reference.
+                m = k + 1
+                while m < end and toks[m].line == t.line and toks[m].text != "=>":
+                    m += 1
+                if m < end and toks[m].text == "=>":
+                    for x in range(k + 1, m):
+                        px = toks[x]
+                        if px.kind != "id":
+                            continue
+                        if toks[x - 1].kind == "sym" and toks[x - 1].text == "." \
+                                and toks[x - 1].col + 1 == px.col:
+                            continue   # `.ctor`: resolved by the expected type
+                        if "." in px.text:
+                            target, rest = corpus.resolve(px.text, ctx, opens)
+                            if target is not None and target.kind == "ctor" and not rest:
+                                record(_ref_name(target), px.line, px.col)
+                        else:
+                            bound.add(px.text)
+                            local_types[px.text] = None
+                    k = m + 1
+                    continue
             if t.text in OPEN_BRACKETS:
                 stack.append(t.text)
             elif t.text in CLOSE_BRACKETS and stack:
@@ -890,13 +993,24 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus) -> list[str]:
             opens = opens + tuple(extra)
             k = m
             continue
+        if d.kind in TYPE_KINDS and not stack and "." not in text and (
+                (prev is not None and prev.kind == "sym" and prev.text == "|")
+                or (t.first and nxt is not None and nxt.kind == "sym" and nxt.text in (":", "::"))):
+            k += 1                 # a constructor or field being declared, not a reference
+            continue
         if nxt is not None and nxt.kind == "sym" and nxt.text == ":=" and "." not in text and (stack or t.first):
             k += 1                 # a field name in `{ f := v }`, `(f := v)` or a `where` entry
             continue
+        if d.kind == "instance" and t.first and not stack and "." not in text:
+            m = k + 1              # `where f x y := …`: the class's field, binders after it
+            while m < end and toks[m].line == t.line and toks[m].kind == "id":
+                m += 1
+            if m < end and toks[m].line == t.line and toks[m].text == ":=":
+                k = m
+                continue
         if prev is not None and prev.kind == "sym" and prev.text == "." and prev.line == t.line \
                 and prev.col + 1 == t.col:
-            chain(None, text.split("."))   # `.ctor`, or `(e).f`
-            k += 1
+            k += 1                 # `.ctor`, or `(e).f`: resolved by a type the text does not state
             continue
         if stack and stack[-1] in ("(", "{", "⦃", "[") and prev is not None and prev.kind == "sym" \
                 and prev.text in ("(", "{", "⦃", "["):
@@ -907,8 +1021,20 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus) -> list[str]:
                 m += 1
             if m < end and toks[m].kind == "sym" and toks[m].text == ":":
                 bound.update(names)        # a binder group `(x y : T)`
+                ty = type_at(m + 1)
+                for nm in names:
+                    local_types[nm] = ty
                 k = m
                 continue
+        if prev is not None and prev.kind == "id" and prev.text in ("case", "next"):
+            m = k                  # `case tag.sub x y =>`: a goal's tag, then its new names
+            while m < end and toks[m].kind == "id" and toks[m].line == t.line:
+                if "." not in toks[m].text and m > k:
+                    bound.add(toks[m].text)
+                    local_types[toks[m].text] = None
+                m += 1
+            k = m
+            continue
         if prev is not None and prev.text in _BINDER_INTRO and "." not in text:
             m = k
             while m < end and toks[m].kind == "id" and "." not in toks[m].text \
@@ -916,22 +1042,30 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus) -> list[str]:
                 bound.add(toks[m].text)
                 m += 1
             if m > k:
+                written = m < end and toks[m].kind == "sym" and toks[m].text == ":"
+                ty = type_at(m + 1) if written else None
+                for x in range(k, m):
+                    local_types[toks[x].text] = ty
                 k = m
                 continue
         head, _, tail = text.partition(".")
         if head in bound:
-            chain(None, tail.split(".") if tail else [])   # `x.f.g` on a local
+            chain(local_types.get(head), tail.split(".") if tail else [],   # `x.f.g` on a local
+                  t, t.col + len(head) + 1)
             k += 1
             continue
         target, rest = corpus.resolve(text, ctx, opens)
+        if target is d and k < d.header[1]:
+            # A declaration's own name is not in scope in its own type, so the
+            # name there is whatever it would be without the declaration.
+            target, rest = corpus.resolve(text, ctx, opens, exclude=d)
         if target is not None:
-            refs.add(_owner(target))
+            record(_ref_name(target), t.line, t.col)
             if rest:
-                chain(target, rest)
-        elif tail:
-            chain(None, tail.split(".")[1:] if head and head[0].isupper() else tail.split("."))
+                chain(corpus.type_of(target), rest, t, t.col + len(text) - len(".".join(rest)))
         k += 1
     refs.discard(d.full_name)
+    refs.discard(_ref_name(d))
     refs.discard("")
     return sorted(refs)
 
@@ -961,6 +1095,7 @@ def instance_name(header: list[Tok], d: Decl, corpus: Corpus, project_root: str)
             names.append(_unquote(t.text))
         elif not (t.kind == "sym" and t.text in ("(", ")")):
             return ""
+    corpus.limit(d.line)
     seen: set[str] = {p for p in _prefixes(d.namespace)[:-1] if corpus.get(p)}
     local = bool(seen)
     out = ""
