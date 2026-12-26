@@ -72,11 +72,6 @@ theorem tcb_ring_of_map_withoutRunLinks {a b : Option KernelObject} {t : TCB}
 theorem WaitRing.SameRingFields.refl (t : TCB) : WaitRing.SameRingFields t t :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-theorem WaitRing.SameRingFields.trans {a b c : TCB} (h1 : WaitRing.SameRingFields a b)
-    (h2 : WaitRing.SameRingFields b c) : WaitRing.SameRingFields a c :=
-  ⟨h1.1.trans h2.1, h1.2.1.trans h2.2.1, h1.2.2.1.trans h2.2.2.1, h1.2.2.2.1.trans h2.2.2.2.1,
-    h1.2.2.2.2.trans h2.2.2.2.2⟩
-
 /-- A link rewrite keeps a TCB's IPC state. -/
 theorem tcbNtfnLinkRewrite.ipcState {a b : TCB} (h : tcbNtfnLinkRewrite a b) :
     a.ipcState = b.ipcState := by
@@ -1439,12 +1434,6 @@ theorem waitRingsConsistent.sendHead_onRing {st : SystemState} (hR : waitRingsCo
   obtain ⟨tcb, hT', -, h2⟩ := hR.epHead_waits hE (isReceiveQ := false) (by simpa [Endpoint.headOf] using hH)
   rw [hT] at hT'; cases hT'
   rcases h2 rfl with h | h <;> rw [h] <;> trivial
-
-/-- WS-WQ: two TCBs with the same ring fields name the same ring neighbours. -/
-theorem WaitRing.SameRingFields.ringNeighbours {t' t : TCB} (h : WaitRing.SameRingFields t' t) :
-    t'.ringNeighbours = t.ringNeighbours := by
-  obtain ⟨h1, h2, h3, h4, _⟩ := h
-  unfold TCB.ringNeighbours; rw [h1, h2, h3, h4]
 
 /-- WS-WQ: a TCB of the later table is a TCB of the earlier with the same ring
 fields. -/

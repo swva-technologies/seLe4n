@@ -294,9 +294,6 @@ readiness of each thread a write enqueues. -/
 
 namespace RecordsCoreFrame
 
-theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : RecordsCoreFrame st st' :=
-  F.core
-
 theorem refl {st : SystemState} (hInv : st.objects.invExt) : RecordsCoreFrame st st :=
   (RecordsFrame.refl hInv).core
 

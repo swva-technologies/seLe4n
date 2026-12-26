@@ -477,26 +477,6 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueStage.then_wake {st st1 : System
     fun h r => let ⟨h1, _⟩ := pre.1 h r
       (pre.mono h r).trans (enqueueRunnableOnCore_stateMono st1 _ w h1)⟩
 
-/-- **The steps up to a wake, then the wake, inside a scheduling point other
-than a block**: there every current thread is runnable, so a thread blocked when
-the steps began is no core's current thread; the steps keep it off every core. -/
-theorem _root_.SeLe4n.Model.SystemState.RunQueueWindowStage.then_wake {p : SchedPoint}
-    (hp : ∀ c, p ≠ .block c) {st st1 : SystemState} {w : SeLe4n.ThreadId}
-    (pre : RunQueueStage st st1) (c : Concurrency.CoreId)
-    (hC : ∀ c', st1.scheduler.currentOnCore c' = some w → st.scheduler.currentOnCore c' = some w)
-    (hB : blockedAt st w) : SystemState.RunQueueWindowStage p st (wakeThread st1 w c).1 :=
-  ⟨pre.1.trans (enqueueRunnableOnCore_runQueueLinkStage st1 _ w), fun h r r'' d => by
-    have hNC : st.currentNowhere w := fun c' hc => by
-      rcases (d.current c' w hc).2.2 with hb | hr
-      · exact hp c' (Option.some.inj hb)
-      · obtain ⟨x, hx, hb⟩ := hB
-        obtain ⟨y, hy, hry⟩ := hr
-        rw [hx] at hy; cases hy; exact hb hry.1
-    exact (RunQueueStage.then_wake pre c (fun c' h => hNC c' (hC c' h)) hB).2.1 (some p) h r
-      r'' d,
-    fun _ _ h r => let ⟨h1, _⟩ := pre.1 h r
-      (pre.2.2 h r).trans (enqueueRunnableOnCore_stateMono st1 _ w h1)⟩
-
 /-- **The block of core `c`'s current thread `t`**: stages, the IPC-state store
 that blocks `t`, more stages, then `t`'s deschedule — a scheduling point opened
 and closed, `t` being current on `c` throughout and no idle thread. -/

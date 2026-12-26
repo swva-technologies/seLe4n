@@ -675,14 +675,14 @@ private def runEndpointCancelChecks : IO Unit := do
 
 -- ----------------------------------------------------------------------------
 -- Scenario B: victim blocked on a notification (driven through the real
--- `notificationWaitOnCore` block path), homed on core 1.
+-- `notificationWaitOnCore` block path), homed on core 1.  A thread runs when it
+-- waits, so it is on no run queue: the fixtures leave every waiter unqueued.
 -- ----------------------------------------------------------------------------
 
 private def stNtfnBase : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject nId (.notification { state := .idle })
     |>.withObject victimTid.toObjId (.tcb (mkTcb 710 30 (some core1)))
-    |>.withRunnable [victimTid]
     |>.build)
 
 private def stNtfnBlocked? : Option SystemState :=
@@ -1011,7 +1011,6 @@ private def stNtfnTwoWaiters? : Option SystemState :=
       |>.withObject nId (.notification { state := .idle })
       |>.withObject victimTid.toObjId (.tcb (mkTcb 710 30 (some core1)))
       |>.withObject bystanderTid.toObjId (.tcb (mkTcb 712 20 none))
-      |>.withRunnable [victimTid, bystanderTid]
       |>.build)
   match notificationWaitOnCore nId victimTid bootCoreId base with
   | (st1, .ok none) =>
@@ -1585,7 +1584,6 @@ private def stNtfnBlockedStale? : Option SystemState :=
     (BootstrapBuilder.empty
       |>.withObject nId (.notification { state := .idle })
       |>.withObject victimTid.toObjId (.tcb (mkTcbWithStaleRegs 710 30 (some core1)))
-      |>.withRunnable [victimTid]
       |>.build)
   match notificationWaitOnCore nId victimTid bootCoreId base with
   | (st, .ok none) => some st

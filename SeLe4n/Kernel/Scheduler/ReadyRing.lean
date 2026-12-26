@@ -54,11 +54,6 @@ def IsRing (nx pv : ThreadId → UInt64) (head : UInt64) (l : List ThreadId) : P
 theorem IsRing.ne_zero {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
     (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : x.val ≠ 0 := (h.2.2 x hx).1
 
-/-- A member's code fits a packed 32-bit link. -/
-theorem IsRing.fits {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
-    (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : (code x).toNat < 2 ^ 32 :=
-  (h.2.2 x hx).2
-
 theorem isRing_nil (nx pv : ThreadId → UInt64) : IsRing nx pv 0 [] :=
   ⟨rfl, ⟨trivial, fun h => absurd rfl h⟩, fun _ h => by cases h⟩
 

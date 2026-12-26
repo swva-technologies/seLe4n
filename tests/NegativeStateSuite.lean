@@ -137,6 +137,9 @@ private def expectOkVal
     (actual : Except KernelError α) : IO α :=
   SeLe4n.Testing.expectOk label actual (msgPrefix := "positive check")
 
+/-- A thread's two wait-ring links as its ring holds them (`TCB.ringHeld`): a
+thread on a run queue holds that queue's links in the shared pair, so it holds
+no ring link whatever the pair says. -/
 private def expectThreadRingLinks
     (label : String)
     (st : SystemState)
@@ -144,11 +147,14 @@ private def expectThreadRingLinks
     (expectedPrev expectedNext : Option SeLe4n.ThreadId) : IO Unit :=
   match (st.objects[tid.toObjId]? : Option KernelObject) with
   | some (.tcb tcb) =>
-      if tcb.waitPrev = expectedPrev ∧ tcb.waitNext = expectedNext then
+      let queued := decide (tcb.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+      let prev := if queued then none else tcb.waitPrev
+      let next := if queued then none else tcb.waitNext
+      if prev = expectedPrev ∧ next = expectedNext then
         IO.println s!"positive check passed [{label}]"
       else
         throw <| IO.userError
-          s!"{label}: expected waitPrev={toString expectedPrev} waitNext={toString expectedNext}, got prev={toString tcb.waitPrev} next={toString tcb.waitNext}"
+          s!"{label}: expected waitPrev={toString expectedPrev} waitNext={toString expectedNext}, got prev={toString prev} next={toString next}"
   | _ =>
       throw <| IO.userError s!"{label}: expected TCB object"
 
@@ -639,8 +645,12 @@ private def runEndpointWaitRingNegativeChecks : IO Unit := do
     throw <| IO.userError s!"endpoint ring remove expected [7,9], got [{toString rmFirst},{toString rmSecond}]"
 
   -- A removal from an empty ring is refused, whatever the thread's own links say.
+  -- The thread is taken off its run queue first, so the pair it claims is no
+  -- run queue's (a queued thread's pair is its run queue's).
   let stDetached ← expectOkVal "endpoint ring detached thread claiming links"
-    (corruptThreadRingLinks baseState (t 7) (some (t 7)) (some (t 7)))
+    (corruptThreadRingLinks
+      (SeLe4n.Kernel.removeRunnableOnCore baseState (t 7) SeLe4n.Kernel.Concurrency.bootCoreId)
+      (t 7) (some (t 7)) (some (t 7)))
   expectErr "endpoint ring removal from an empty ring is refused"
     (SeLe4n.Kernel.endpointQueueRemoveStep endpointId false (t 7) stDetached)
     .endpointQueueEmpty

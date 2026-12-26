@@ -374,26 +374,6 @@ def runQueueRefinedOnCore (st : SystemState) (c : CoreId) : Prop :=
 /-- WS-ZA ZA4.5: every core's run queue agrees with the threads. -/
 def runQueueRefined (st : SystemState) : Prop := ∀ c, st.runQueueRefinedOnCore c
 
-/-- WS-WQ WQ3.3: **a queued thread holds a nonzero successor in the shared
-pair**: it sits on its core's ring, whose links name members.  So a thread whose
-pair's successor reads `0` is on no run queue. -/
-theorem runQueueRefined.waitNextCode_ne_zero {st : SystemState} (h : st.runQueueRefined)
-    {t : SeLe4n.ThreadId} {x : TCB} (hT : st.objects[t.toObjId]? = some (.tcb x))
-    (hq : x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) : x.waitNextCode ≠ 0 := by
-  let c : CoreId := ⟨x.runCoreCode, hq⟩
-  have hl : st.runLinkOn c t = x.runLink := by
-    unfold runLinkOn getTcb?; rw [hT]; simp [TCB.runLinkOn, c]
-  have hc : (st.scheduler.runQueueOnCore c).contains t = true := by
-    cases e : (st.scheduler.runQueueOnCore c).contains t with
-    | true => rfl
-    | false =>
-      have := (h c).link t e
-      rw [hl] at this
-      exact absurd (congrArg RunQueueLink.queued this) (by simp [TCB.runLink, RunQueueLink.none])
-  have := (h c).next_ne_zero hc
-  rw [hl] at this
-  exact this
-
 /-- A transition that leaves every thread's entry, every queue and every queue's
 ends as they were keeps the agreement. -/
 theorem runQueueRefined_of_frame {st st' : SystemState}

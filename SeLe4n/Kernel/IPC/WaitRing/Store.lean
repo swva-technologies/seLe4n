@@ -107,38 +107,6 @@ theorem tcbWordAt_congr {o o' : ObjectStore} {f : TCB → UInt64} (k : Word)
         | some b => cases a <;> cases b <;> intro h1 h2 <;>
             first | exact absurd rfl (h1 _) | exact absurd rfl (h2 _) | rfl
 
-/-- Two tables holding the same thread at a key read its priority alike. -/
-theorem prioAt_congr {o o' : ObjectStore} (k : Word)
-    (hA : ∀ t, o[keyOf k]? = some (.tcb t) ↔ o'[keyOf k]? = some (.tcb t)) :
-    prioAt o' k = prioAt o k := by
-  unfold prioAt
-  by_cases hT : ∃ t, o[keyOf k]? = some (.tcb t)
-  · obtain ⟨t, h1⟩ := hT
-    rw [h1, (hA t).mp h1]
-  · have h1 : ∀ t, o[keyOf k]? ≠ some (.tcb t) := fun t e => hT ⟨t, e⟩
-    have h2 : ∀ t', o'[keyOf k]? ≠ some (.tcb t') := fun t' e => h1 t' ((hA t').mpr e)
-    revert h1 h2
-    cases o[keyOf k]? with
-    | none =>
-        cases o'[keyOf k]? with
-        | none => intros; rfl
-        | some b => cases b <;> intro _ h2 <;> first | exact absurd rfl (h2 _) | rfl
-    | some a =>
-        cases o'[keyOf k]? with
-        | none => cases a <;> intro h1 _ <;> first | exact absurd rfl (h1 _) | rfl
-        | some b => cases a <;> cases b <;> intro h1 h2 <;>
-            first | exact absurd rfl (h1 _) | exact absurd rfl (h2 _) | rfl
-
-/-- WS-WQ WQ3.3: **two tables holding the same threads read as the same
-queue**: the model's view reads thread records alone. -/
-theorem view_congr {o o' : ObjectStore}
-    (hA : ∀ (k : SeLe4n.ObjId) (t : TCB), o[k]? = some (.tcb t) ↔ o'[k]? = some (.tcb t))
-    (h : Word) : view o' h = view o h := by
-  have hW : ∀ f : TCB → UInt64, tcbWordAt o' f = tcbWordAt o f := fun f => funext fun k =>
-    tcbWordAt_congr k (fun t e => ⟨t, (hA _ t).mp e, rfl⟩) (fun t e => ⟨t, (hA _ t).mpr e⟩)
-  have hP : prioAt o' = prioAt o := funext fun k => prioAt_congr k (fun t => hA _ t)
-  simp only [view, hW, hP]
-
 theorem waitPrevCode_lt (x : TCB) : x.waitPrevCode.toNat < 2 ^ 32 := by
   simpa [TCB.waitPrevCode] using x.waitPrevWord.toNat_lt
 theorem waitNextCode_lt (x : TCB) : x.waitNextCode.toNat < 2 ^ 32 := by
@@ -864,9 +832,6 @@ def OnRing : ThreadIpcState → Prop
   | .blockedOnNotification _ | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ => True
   | _ => False
 
-/-- A ready thread waits on no ring. -/
-theorem not_onRing_ready : ¬ OnRing .ready := id
-
 /-- WS-WQ WQ3.3: **one TCB replaced by another keeping what the rings read of
 it**: the run-leader pair and the priority, which no run-queue write touches,
 and, while the thread waits on a ring, its IPC state and its wait pair.  The
@@ -886,11 +851,6 @@ theorem RingFieldsKept.trans {t1 t2 t3 : TCB} (h₂ : RingFieldsKept t3 t2)
     let ⟨hI, hN, hP⟩ := h₁.2.2.2 hr
     let ⟨hI', hN', hP'⟩ := h₂.2.2.2 (hI ▸ hr)
     ⟨hI'.trans hI, hN'.trans hN, hP'.trans hP⟩⟩
-
-/-- A write keeping the ring fields and, on a ring, the IPC state. -/
-theorem RingFieldsKept.of_same {t' t : TCB} (h : SameRingFields t' t)
-    (hI : OnRing t.ipcState → t'.ipcState = t.ipcState) : RingFieldsKept t' t :=
-  ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2, fun hr => ⟨hI hr, h.1, h.2.1⟩⟩
 
 /-- On a ring, the kept fields are the ring fields. -/
 theorem RingFieldsKept.same {t' t : TCB} (h : RingFieldsKept t' t) (hr : OnRing t.ipcState) :
@@ -922,33 +882,12 @@ theorem RingFieldsAgree.tcbWordAt_of {o o' : ObjectStore} (hA : RingFieldsAgree 
     rw [z u' _ _ h2, z u _ _ h1]
   · rw [h1, h2]; exact hf t t' h1 hs
 
-/-- Every read of a field every kept TCB keeps answers alike. -/
-theorem RingFieldsAgree.tcbWordAt {o o' : ObjectStore} (hA : RingFieldsAgree o o')
-    {f : TCB → UInt64} (hf : ∀ t t', RingFieldsKept t' t → f t' = f t) (x : Word) :
-    WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x :=
-  hA.tcbWordAt_of x fun t t' _ hs => hf t t' hs
-
 /-- A wait-pair read at a thread waiting on a ring answers alike. -/
 theorem RingFieldsAgree.tcbWordAt_onRing {o o' : ObjectStore} (hA : RingFieldsAgree o o')
     {f : TCB → UInt64} (hf : ∀ t t', SameRingFields t' t → f t' = f t) (x : Word)
     (hx : ∀ t, o[keyOf x]? = some (.tcb t) → OnRing t.ipcState) :
     WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x :=
   hA.tcbWordAt_of x fun t t' ht hs => hf t t' (hs.same (hx t ht))
-
-/-- …and so does every priority read. -/
-theorem RingFieldsAgree.prioAt {o o' : ObjectStore} (hA : RingFieldsAgree o o') (x : Word) :
-    WaitRing.prioAt o' x = WaitRing.prioAt o x := by
-  unfold WaitRing.prioAt
-  rcases hA (keyOf x) with ⟨h1, h2⟩ | ⟨t, t', h1, h2, hs⟩
-  · generalize o'[keyOf x]? = u' at h2 ⊢
-    generalize o[keyOf x]? = u at h1 ⊢
-    have z : ∀ {β : Type} (v : Option KernelObject) (g : TCB → β) (d : β), (∀ t, v ≠ some (.tcb t)) →
-        (match v with | some (.tcb y) => g y | _ => d) = d := by
-      intro _ v g d hv; rcases v with _ | v
-      · rfl
-      · cases v <;> first | rfl | exact absurd rfl (hv _)
-    rw [z u' _ _ h2, z u _ _ h1]
-  · rw [h1, h2]; exact congrArg (·.val) hs.2.2.1
 
 /-- WS-WQ WQ3.3: **two tables whose threads keep their run-leader links and
 priorities**: everything an insertion's walk reads.  A write of a thread's state

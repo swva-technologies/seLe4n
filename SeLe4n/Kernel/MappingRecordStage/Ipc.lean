@@ -93,65 +93,6 @@ theorem notificationSignalOnCore_objects_capacity_le
           exact Nat.le_trans (Nat.le_trans hC1 hC2)
             (wakeThread_kindPreservingWrite _ waiter executingCore hObj2).ghosts.objectsCapacity
 
-/-- WS-UC UC3: the cross-core wait shrinks no object table. -/
-theorem notificationWaitOnCore_objects_capacity_le
-    (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
-    (st : SystemState) (hObjInv : st.objects.invExt) :
-    st.objects.capacity ≤
-      (notificationWaitOnCore notificationId waiter executingCore st).1.objects.capacity := by
-  unfold notificationWaitOnCore
-  cases hObjN : st.getNotification? notificationId with
-  | none => simp only; split <;> exact Nat.le_refl _
-  | some ntfn =>
-    simp only
-    cases hBadge : ntfn.pendingBadge with
-    | some badge =>
-      simp only
-      cases hStore : storeObject notificationId _ st with
-      | error e => simp only; exact Nat.le_refl _
-      | ok pair =>
-        simp only
-        have hObj1 := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
-        cases hTcb : storeTcbIpcState pair.2 waiter .ready with
-        | error e => simp only; exact Nat.le_refl _
-        | ok st'' =>
-          simp only
-          exact Nat.le_trans (storeObject_capacity_le hStore)
-            (storeTcbIpcState_kindPreservingWrite hObj1 hTcb).ghosts.objectsCapacity
-    | none =>
-      simp only
-      cases hLk : lookupTcb st waiter with
-      | none => simp only; exact Nat.le_refl _
-      | some tcb =>
-        simp only
-        split
-        · exact Nat.le_refl _
-        · cases hStore : storeObject notificationId _ st with
-          | error e => simp only; exact Nat.le_refl _
-          | ok pair =>
-            simp only
-            have hC1 := (storeObject_capacity_le hStore)
-            have hObj1 := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
-            cases hTcb : storeTcbIpcStateAndMessage_fromTcb pair.2 waiter tcb
-                (.blockedOnNotification notificationId) none with
-            | error e => simp only; exact Nat.le_refl _
-            | ok st2 =>
-              simp only
-              have hObj2 : st2.objects.invExt ∧ pair.2.objects.capacity ≤ st2.objects.capacity := by
-                unfold storeTcbIpcStateAndMessage_fromTcb at hTcb
-                cases hSO : storeObject waiter.toObjId
-                    (.tcb (TCB.setIpcState { tcb with pendingMessage := none } (.blockedOnNotification notificationId)))
-                    pair.2 with
-                | error e => simp [hSO] at hTcb
-                | ok p =>
-                  simp only [hSO] at hTcb
-                  have hE := Except.ok.inj hTcb; subst hE
-                  exact ⟨storeObject_preserves_objects_invExt' pair.2 waiter.toObjId _ p hObj1 hSO,
-                    (storeObject_capacity_le hSO)⟩
-              have hL : (linkNtfnWaiter st2 waiter ntfn.waitHeadCode).objects.capacity =
-                  st2.objects.capacity := (WaitRing.LinkRewrite.insertLinks _ _ _ _).2.1
-              simpa [hL] using Nat.le_trans hC1 hObj2.2
-
 /-- WS-UC UC3: the cross-core reply shrinks no object table. -/
 theorem endpointReplyOnCore_objects_capacity_le
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
@@ -667,19 +608,6 @@ theorem notificationSignalBoundOnCore_mappingStage {notificationId : SeLe4n.ObjI
           (fun h => storeTcbSignalBoundWoken_kindPreservingWrite h hT)
         exact (h1.trans h2).trans (wakeThread_mappingStage _ _ executingCore)
   · exact notificationSignalOnCore_mappingStage
-
-/-- The single-core wait is a kind-preserving write: the park, then the waiter's
-queue links. -/
-theorem notificationWait_kindPreservingWrite {notifId : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId}
-    {st st' : SystemState} {r : Option SeLe4n.Badge} (hInv : st.objects.invExt)
-    (h : notificationWait notifId waiter st = .ok (r, st')) : kindPreservingWrite st st' := by
-  rcases notificationWait_ok_cases h with ⟨_, -, hP⟩ | ⟨-, stP, hP, hL⟩
-  · exact notificationWaitPark_kindPreservingWrite _ _ _ _ _ hInv hP
-  · have hIP := notificationWaitPark_preserves_objects_invExt hInv hP
-    subst hL
-    exact (notificationWaitPark_kindPreservingWrite _ _ _ _ _ hInv hP).trans
-      ((linkNtfnWaiter_linksRewritten stP waiter _ hIP).kindPreserving
-        (Nat.le_of_eq (WaitRing.LinkRewrite.insertLinks _ _ _ _).2.1.symm))
 
 open SeLe4n.Model.SystemState in
 /-- The cross-core wait is a kind-preserving write: the notification's store,

@@ -190,10 +190,6 @@ theorem of_views {st st' : SystemState}
 theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : EndpointQueueLabelsKept st st' :=
   of_views F.views
 
-/-- A kept step is a growth at any member. -/
-theorem growAt {st st' : SystemState} (h : EndpointQueueLabelsKept st st') (w : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) : EndpointQueueLabelsGrowAt w e st st' := fun ctx _ H => h ctx H
-
 /-- **One slot rewritten**: the other slots kept, and the rewritten object's
 share read off the pre-state's. -/
 theorem of_slot {st st' : SystemState} {k : SeLe4n.ObjId}
@@ -206,12 +202,6 @@ theorem of_slot {st st' : SystemState} {k : SeLe4n.ObjId}
     · rw [hNe _ hk] at hO; exact H oid obj' hO
 
 end EndpointQueueLabelsKept
-
-/-- A growth that keeps the first-waiter labels outright keeps them under
-labelled links. -/
-theorem EndpointQueueLabelsGrowAt.linked {w : SeLe4n.ThreadId} {e : SeLe4n.ObjId}
-    {st st' : SystemState} (h : EndpointQueueLabelsGrowAt w e st st') :
-    EndpointHeadLabelsGrowAt w e st st' := fun ctx hW _ H => h ctx hW H
 
 namespace EndpointQueueLabelsGrowAt
 
@@ -606,14 +596,6 @@ theorem thenFrame {a b c : SystemState} (G : QueueLabelsGrowFrame w e a b) (F : 
 theorem andThen {a b c : SystemState} (G : QueueLabelsGrowFrame w e a b)
     (F : b.objects.invExt → QueueLabelsFrame b c) : QueueLabelsGrowFrame w e a c := G.thenFrame (F G.invExt)
 
-/-- Two growths at one pair are a growth at it. -/
-theorem trans {a b c : SystemState} (G : QueueLabelsGrowFrame w e a b) (G' : QueueLabelsGrowFrame w e b c) :
-    QueueLabelsGrowFrame w e a c :=
-  ⟨G.grow.trans G'.grow,
-    fun ctx hW hQ hL => G'.ntfn ctx hW (G.endpointQueue ctx hW hL hQ) (G.ntfn ctx hW hQ hL),
-    fun ctx hW hL H => G'.endpointQueue ctx hW (G.ntfn ctx hW H hL) (G.endpointQueue ctx hW hL H),
-    G'.invExt, G.asid.trans G'.asid⟩
-
 theorem refl {st : SystemState} (h : st.objects.invExt) : QueueLabelsGrowFrame w e st st :=
   (QueueLabelsFrame.refl h).growAt w e
 
@@ -963,24 +945,5 @@ theorem storeTcbReceiveComplete {st st' : SystemState} {t : SeLe4n.ThreadId}
   modifyTcb hInv h (fun _ => TcbWaitsKept.of_noWait (by simp)) hN
 
 end QueueLabelsFrame
-
-/-- **The write that creates an endpoint waiter**: the IPC-state store of a
-state waiting on `e0`, a growth at its thread and that endpoint. -/
-theorem QueueLabelsGrowFrame.storeTcbIpcStateAndMessage {st st' : SystemState} {t : SeLe4n.ThreadId}
-    {s : ThreadIpcState} {m : Option IpcMessage} {e0 : SeLe4n.ObjId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.storeTcbIpcStateAndMessage st t s m = .ok st')
-    (hs : ∀ e, ipcWaitsOnEndpoint s e → e = e0)
-    (hN : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
-      TcbNtfnKept x (TCB.setIpcState { x with pendingMessage := m } s) := by tcb_ntfn_kept) :
-    QueueLabelsGrowFrame t e0 st st' := by
-  obtain ⟨tcb, hL, hSt⟩ := modifyTcb_ok_decompose h
-  have hO := lookupTcb_some_objects st t tcb hL
-  refine ⟨?_, (NtfnLabelsKept.storeObject_tcb hInv hO hSt (hN tcb hO)).endpointGrowAt _ _,
-    ((EndpointQueueLabelsKept.storeObject_tcb hInv hSt).growAt _ _).linked,
-    storeObject_preserves_objects_invExt st st' _ _ hInv hSt, by asid_bindings_kept⟩
-  refine EndpointWaitersGrowAt.of_slot (fun k hk => storeObject_objects_ne st st' _ k _ hk hInv hSt) fun y hy e hW => ?_
-  rw [storeObject_objects_eq st st' _ _ hInv hSt] at hy
-  cases hy
-  exact .inr (hs e (by simpa using hW))
 
 end SeLe4n.Kernel

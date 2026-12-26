@@ -690,39 +690,6 @@ theorem endpointQueueRemove_unwritten_kind_forward
   · subst hk; obtain ⟨ep, hE⟩ := w.ep; rw [hE] at hPre; cases hPre; exact absurd hP (hEp ep)
   · exact (w.non_tcb hInv hk fun t e => by rw [hPre] at e; cases e; exact hTcb t hP).trans hPre
 
-theorem endpointQueueRemove_notification_backward
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (ntfn : Notification)
-    (hPost : st'.objects[oid]? = some (.notification ntfn)) :
-    st.objects[oid]? = some (.notification ntfn) :=
-  (endpointQueueRemove_ringWrite h).notification_backward hInv hPost
-
-theorem endpointQueueRemove_schedContext_backward
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (sc : SchedContext)
-    (hPost : st'.objects[oid]? = some (.schedContext sc)) :
-    st.objects[oid]? = some (.schedContext sc) :=
-  endpointQueueRemove_unwritten_kind_backward (fun o => ∃ c, o = .schedContext c)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    endpointId isReceiveQ tid st st' hInv h oid _ ⟨sc, rfl⟩ hPost
-
-theorem endpointQueueRemove_schedContext_forward
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (sc : SchedContext)
-    (hPre : st.objects[oid]? = some (.schedContext sc)) :
-    st'.objects[oid]? = some (.schedContext sc) :=
-  endpointQueueRemove_unwritten_kind_forward (fun o => ∃ c, o = .schedContext c)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    endpointId isReceiveQ tid st st' hInv h oid _ ⟨sc, rfl⟩ hPre
-
 theorem endpointQueueRemove_objects_present_backward
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
@@ -753,16 +720,6 @@ theorem endpointQueueRemove_tableReferenceFrame
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
     SystemState.TableReferenceFrame st st' :=
   (endpointQueueRemove_ringWrite h).tableReferenceFrame hInv
-
-theorem endpointQueueRemove_releaseStateAgree
-    {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    SystemState.releaseStateAgree st' st :=
-  .of_schedContexts
-    (endpointQueueRemove_schedContext_forward endpointId isReceiveQ tid st st' hInv h)
-    (endpointQueueRemove_schedContext_backward endpointId isReceiveQ tid st st' hInv h)
-    (by rw [endpointQueueRemove_scheduler_eq endpointId isReceiveQ tid st st' h])
 
 theorem endpointQueueRemove_objectIndexSet_eq
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)

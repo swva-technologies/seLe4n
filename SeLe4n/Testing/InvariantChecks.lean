@@ -361,7 +361,9 @@ on the holder on the side it marks, whose successor links back to it;
 priorities never rise along the ring (seL4 MCS order); the first waiter of each
 priority run is linked into the run-leader ring, which the insert walks; each
 TCB waiting on an object finds a ring holder there that fits it and is reached
-by its walk; and a TCB waiting on nothing holds none of its four ring links. -/
+by its walk and is on no run queue (the shared pair is the ring's while it
+waits); and a TCB waiting on nothing holds neither run-leader link, nor its
+shared pair unless a run queue holds it. -/
 private def waitRingsConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   let fuel := objectIds.length + 1
   objectIds.foldr (fun oid acc =>
@@ -387,13 +389,15 @@ private def waitRingsConsistentChecks (objectIds : List SeLe4n.ObjId) (st : Syst
           let ok := match ringHolderB st n with
             | some (obj, head) =>
                 ringHolderFitsB tcb.ipcState obj && tcb.waitNext.isSome && tcb.waitPrev.isSome &&
+                decide (SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode) &&
                 head.any fun h => (ringWalk st h fuel h).contains tid
             | none => false
           (s!"ring waiter linked consistently: tid={oid}", ok) :: acc
         | none =>
           (s!"thread waiting on nothing holds no ring link: tid={oid}",
-            tcb.waitPrevCode == 0 && tcb.waitNextCode == 0 && tcb.runLeadPrevCode == 0 &&
-              tcb.runLeadNextCode == 0) :: acc
+            (decide (tcb.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) ||
+              (tcb.waitPrevCode == 0 && tcb.waitNextCode == 0)) &&
+              tcb.runLeadPrevCode == 0 && tcb.runLeadNextCode == 0) :: acc
       | none => acc) []
 
 /-- WS-G4: RunQueue internal consistency — every thread the boot core's queue

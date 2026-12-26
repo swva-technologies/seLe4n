@@ -195,17 +195,6 @@ theorem of_agreeOffReleaseLinks {s s' : SystemState}
     (h : SystemState.objectsAgreeOffReleaseLinks s' s) : tcbProjKept g s' s :=
   fun y => by rw [h.getTcb? y]
 
-/-- ...and an in-place write of one thread that keeps the projection. -/
-theorem mapTcbInPlace (s : SystemState) (w : SeLe4n.ThreadId) {f : TCB → TCB}
-    (hg : ∀ u, g (f u) = g u) : tcbProjKept g (s.mapTcbInPlace w f) s := fun y => by
-  by_cases hy : w.toObjId = y.toObjId
-  · rw [← SeLe4n.ThreadId.toObjId_injective _ _ hy, SystemState.mapTcbInPlace_getTcb?_self,
-      Option.map_map]
-    cases s.getTcb? w with
-    | none => rfl
-    | some u => exact congrArg some (hg u)
-  · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hy]
-
 /-- **The cancelled caller's donation return keeps every thread but its binding
 codes.** -/
 theorem returnDonationToCancelledCaller (s : SystemState) (w : SeLe4n.ThreadId) (t : TCB)

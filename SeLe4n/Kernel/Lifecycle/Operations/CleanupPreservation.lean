@@ -412,16 +412,6 @@ theorem removeFromBlockingEndpoint_placement_frame {st : SystemState} {tid : SeL
     (fun _ _ h => let ⟨t0, h0, _⟩ := hR.tcb_backward h; ⟨t0, h0⟩)
     (fun _ _ h hQ => removeFromBlockingEndpoint_queued_kept hInv hRings hT hB h hQ) x
 
-/-- The destroy path's endpoint dequeue frames every thread's placement. -/
-theorem removeFromEndpointWaitQueue_placement_frame {st : SystemState} {tid : SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (x : SeLe4n.ThreadId) :
-    ((removeFromEndpointWaitQueue st tid).getTcb? x).map TCB.placement
-      = (st.getTcb? x).map TCB.placement :=
-  have hR := removeFromEndpointWaitQueue_reach st tid hInv
-  placement_frame_of_queued_kept (fun _ _ h => hR.tcb_forward h)
-    (fun _ _ h => let ⟨t0, h0, _⟩ := hR.tcb_backward h; ⟨t0, h0⟩)
-    (fun _ _ h hQ => removeFromEndpointWaitQueue_queued_kept hInv hRings h hQ) x
-
 theorem removeFromBlockingEndpoint_tcb_lookup
     (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (k : SeLe4n.ObjId) (t0 : TCB)
     (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)

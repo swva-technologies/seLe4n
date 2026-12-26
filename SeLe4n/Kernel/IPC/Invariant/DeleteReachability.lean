@@ -535,15 +535,6 @@ theorem exchange (a b : SlotRef) (s : SystemState) (h : deleteChainRunQueueCarri
 
 end deleteChainRunQueueCarried
 
-theorem cspaceDeleteSlotFinalising_runQueueEntryStage {ec : CoreId}
-    {addr : CSpaceAddr} {st st' : SystemState}
-    (h : cspaceDeleteSlotFinalising ec addr st = .ok ((), st'))
-    (hRings : waitRingsConsistent st) :
-    SystemState.RunQueueEntryStage st st' :=
-  SystemState.RunQueueEntryStage.of_refined fun hInv hR =>
-    (deleteChainRunQueueCarried.delete hInv hR addr st st'
-      (deleteChainRunQueueCarried.start hRings) h).2
-
 theorem cspaceRevokeCdtFinalising_runQueueEntryStage {ec : CoreId}
     {addr : CSpaceAddr} {st st' : SystemState}
     (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st'))

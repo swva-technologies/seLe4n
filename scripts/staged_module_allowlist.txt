@@ -140,6 +140,7 @@ SeLe4n.Kernel.QueueLabels.IpcNotification # infra (WS-SX SX11.2: the signal arms
 SeLe4n.Kernel.QueueLabels.Finalise # infra (WS-SX SX11.2: the finalisation cascade cancels, orphans and suspends, moving no thread onto an endpoint)
 SeLe4n.Kernel.QueueLabels.Timer # infra (WS-SX SX11.2: the timeout makes its thread .ready off its queue; the tick moves no thread onto an endpoint)
 SeLe4n.Kernel.QueueLabels.Capability # infra (WS-SX SX11.2: every capability-only arm is a waiters' frame; the address-space, carve, delete-chain, space-set and handler arms by their own decompositions)
+SeLe4n.Kernel.QueueLabels.SchedulingFrames # infra (WS-WQ WQ3.3: the scheduling-context unbind, configure, affinity and yield arms keep the full record views under the run queues' agreement, the run links sharing the wait pair; read by QueueLabels.Capability)
 SeLe4n.Kernel.QueueLabels.Dispatch # infra (WS-SX SX11.2: the checked capability and syscall dispatch keep endpointWaitersLabelsEqual; the receive and reply-receive arms from the gate the dispatch checks)
 SeLe4n.Kernel.QueueLabels.Entry # infra (WS-SX SX11.2: the seven committed entry states keep endpointWaitersLabelsEqual)
 SeLe4n.Kernel.IPC.Invariant.ReplyHolderCancelBundle # infra (WS-SX SX4: a busy reply's holder cancel keeps ipcInvariantFull and frees the reply, so the receive's reply resolution refuses nothing after the cancel; reads the staged run-queue readiness facts)

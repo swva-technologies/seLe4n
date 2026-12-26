@@ -615,20 +615,6 @@ theorem Layout.contains_of_neighbour {lk e rq} (h : Layout lk e rq) {t y : Threa
     (hy : code y = (lk t).prev ∨ code y = (lk t).next) : rq.contains y = true :=
   (rq.mem_toList_iff_mem y).mp (List.mem_filter.mp (h.neighbour_mem hc hy)).1
 
-/-- WS-WQ WQ3.3: a queued thread's successor link is never `0`: it names a
-member of its bucket's ring. -/
-theorem Layout.next_ne_zero {lk e rq} (h : Layout lk e rq) {t : ThreadId}
-    (hc : rq.contains t = true) : (lk t).next ≠ 0 := by
-  have htb : t ∈ rq.toList.filter (inBucket lk (lk t).dom.val (lk t).prio.val) :=
-    List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem t).mpr hc, by simp [inBucket]⟩
-  have hq := h.bucket _ _ (lk t).dom.val_lt (lk t).prio.val_lt
-  obtain ⟨z, hz, e⟩ := hq.next_mem htb
-  intro h0
-  apply hq.ne_zero hz
-  have : code z = 0 := e.symm.trans h0
-  simp [code] at this
-  simp [ThreadId.val, this]
-
 /-- The last thread of a nonempty queue is in that queue. -/
 theorem Layout.lastOf_mem {lk e rq} (h : Layout lk e rq) {d : DomainId} {p : Priority}
     (hf : e.first d p ≠ 0) {y : ThreadId} (hy : code y = lastOf lk e d p) :

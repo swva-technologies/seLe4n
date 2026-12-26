@@ -668,9 +668,10 @@ thread. -/
   | none => false
 
 /-- **Whether the finalisation's cancel admits the IPC state of the thread
-`tid`**, read from its two codes: ready, holding no ring link or stashed
-reply (a message delivered to it is dropped by the suspend's mark,
-`finalisedSuspendMark`); or blocked on a notification, which the notification
+`tid`**, read from its two codes: ready, holding no stashed reply (a message
+delivered to it is dropped by the suspend's mark, `finalisedSuspendMark`) and
+no link in its shared pair unless a run queue holds it there (the suspend's
+dequeue takes it out, WS-WQ WQ3.3); or blocked on a notification, which the notification
 cancel admits (`notificationWaiterCancellable`), holding no stashed reply;
 or blocked sending, calling or receiving on an endpoint, which the endpoint
 cancel admits (`endpointCancelAdmitted`) — that cancel ends the message and the
@@ -680,7 +681,9 @@ stash; or blocked on a reply, which the reply cancel admits
     Bool :=
   let c := t.ipcStateCode
   if c = 0 then
-    t.pendingReceiveReplyCode == 0 && t.waitNextCode == 0 && t.waitPrevCode == 0
+    t.pendingReceiveReplyCode == 0 &&
+      (decide (t.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) ||
+        t.waitNextCode == 0 && t.waitPrevCode == 0)
   else if c = 1 then endpointCancelAdmitted st ⟨t.ipcObjectCode⟩ true tid t
   else if c = 2 then
     t.pendingReceiveReplyCode == 0 &&

@@ -566,9 +566,6 @@ theorem refl (st : SystemState) : RecordsStage st st := id
 theorem trans {a b c : SystemState} (h₁ : RecordsStage a b) (h₂ : RecordsStage b c) :
     RecordsStage a c := h₂ ∘ h₁
 
-theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : RecordsStage st st' :=
-  F.preserves
-
 theorem of_coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') : RecordsStage st st' :=
   F.preserves
 

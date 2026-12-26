@@ -117,17 +117,6 @@ theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.reprioritiseThread (st : SystemSta
       (SchedContext.PriorityManagement.reprioritiseThread_reach st t tcb p hInv)
       (by rw [hE, hE']) (by rw [hE, hE']))
 
-/-- The re-bucket of a ready thread, over queues that agree with the links. -/
-theorem migrateRunQueueBucketOnCore (st : SystemState) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (home : CoreId) (hR : st.runQueueRefined)
-    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → x.ipcState = .ready)
-    (hInv : st.objects.invExt) :
-    RecordsFrame st (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore st t p home) := by
-  unfold SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-  split
-  · exact runRequeueOnCore _ _ _ _ hR hT hInv
-  · exact refl hInv
-
 theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.migrateRunQueueBucketOnCore (st : SystemState)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) (home : CoreId) (hInv : st.objects.invExt) :
     RecordsCoreFrame st (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore st t p home) := by
@@ -397,9 +386,9 @@ theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.schedContextBindPerform (st : Syst
   split
   · refine RecordsCoreFrame.chain (RecordsCoreFrame.chain ?_ (RecordsCoreFrame.runEnqueueOnCore _ _ _ _))
       (fun h => (markReschedulePendingOnCore _ _ h).core)
-    intro h; apply RecordsCoreFrame.of_frame
+    intro h; apply RecordsFrame.core
     exact chain (rewriteObject_schedContext hSc _ _) (fun h => updateTcb _ _ h fun _ => rfl) h
-  · intro h; apply RecordsCoreFrame.of_frame
+  · intro h; apply RecordsFrame.core
     exact chain (rewriteObject_schedContext hSc _ _) (fun h => updateTcb _ _ h fun _ => rfl) h
 
 /-- The bind is its writes (`schedContextBind_ok_donate`). -/
@@ -506,7 +495,7 @@ theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.schedContextUnbind {vScId : SeLe4n
         refine RecordsCoreFrame.chain ?_ (fun h => (markCandidacyGainFor _ _ _ h).core)
         refine RecordsCoreFrame.chain ?_ (fun h => (purgeReplenishment _ _ h).core)
         refine RecordsCoreFrame.chain ?_ (RecordsCoreFrame.schedContextUnbindQueueStage _ _ _ _ _)
-        intro h; apply RecordsCoreFrame.of_frame
+        intro h; apply RecordsFrame.core
         refine chain (chain (withScheduler _ _) fun h => rewriteObject _ h ?_) (fun h =>
           updateTcb _ _ h fun _ => rfl) h
         refine Eq.trans ?_ (congrArg recordViewOf

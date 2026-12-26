@@ -321,15 +321,6 @@ theorem mapTcbInPlace (s : SystemState) (w : SeLe4n.ThreadId) (f : TCB → TCB) 
     rw [SeLe4n.ThreadId.toObjId_injective w y h] at hw; exact hy hw
   rw [SystemState.mapTcbInPlace_getTcb?_ne s w f y hne]
 
-/-- A write by code of what quiescence does not read keeps every thread. -/
-theorem updateTcbAtCode (s : SystemState) (k : UInt64) (f : TCB → TCB)
-    (hf : ∀ u, (f u).quiescentView = u.quiescentView) :
-    quiescentKeptOff E s (s.updateTcbAtCode k f) := by
-  unfold SystemState.updateTcbAtCode
-  split
-  · exact refl s
-  · exact of_proj (tcbProjKept.mapTcbInPlace s _ hf)
-
 /-- A write by code of a queued thread keeps every thread when the write
 keeps what quiescence reads of a queued thread. -/
 theorem updateTcbAtCode_queued (s : SystemState) (k : UInt64) (f : TCB → TCB)

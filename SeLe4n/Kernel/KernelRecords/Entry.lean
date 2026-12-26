@@ -60,7 +60,7 @@ theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.object
     · cases h
     · cases h
       have F := requeueOutgoingOnCore st c hInv
-      exact F.trans (of_frame (RecordsFrame.of_objects_eq F.invExt rfl rfl))
+      exact F.trans (RecordsFrame.core (RecordsFrame.of_objects_eq F.invExt rfl rfl))
 
 theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.scheduleDomainOnCore st c = .ok st') : RecordsCoreFrame st st' := by
@@ -74,7 +74,7 @@ theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.obje
         have F := switchDomainOnCore hInv hD
         exact F.trans (scheduleEffectiveOnCore F.invExt h)
     · cases h
-      exact of_frame (RecordsFrame.of_objects_eq hInv rfl rfl)
+      exact RecordsFrame.core (RecordsFrame.of_objects_eq hInv rfl rfl)
 
 /-- The reschedule interrupt's step. -/
 theorem perCoreRescheduleStep (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :

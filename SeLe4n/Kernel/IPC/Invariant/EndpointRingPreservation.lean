@@ -229,17 +229,6 @@ theorem waitRingsConsistent_of_endpointPopWrite {st s st2 : SystemState}
       · rw [hO2 k hk, SystemState.updateTcb_objects_ne _ _ _ k (Ne.symm hk) hI1]
     | _ => unfold endpointQueuePopHead at hPop; rw [hO] at hPop; cases hPop
 
-/-- Two threads agreeing off their run-queue fields, one a run write of the
-other, agree on everything a ring reads of them (WS-WQ WQ3.3: the run queue
-shares the wait pair). -/
-theorem ringStep_of_withoutRunLinks_eq {t t' : TCB} (e : t'.withoutRunLinks = t.withoutRunLinks)
-    (hS : t'.RunPairStep t) :
-    ringStateAgree t'.ipcState t.ipcState ∧ t'.RingLinksStep t ∧ t'.priority = t.priority :=
-  ⟨.of_eq (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState e),
-    .of_runPairStep hS (TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevWord e)
-      (TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextWord e),
-    TCB.proj_eq_of_withoutRunLinks_eq TCB.priority e⟩
-
 /-- A run-link write keeps every thread's IPC state, so a thread waiting on no
 ring before it waits on none after it. -/
 theorem offRing_of_objectsAgreeOffRunLinks {st st' : SystemState}
@@ -256,37 +245,6 @@ theorem tcbCodesFit_of_objectsAgreeOffRunLinks {st st' : SystemState}
   intro k tx hx
   obtain ⟨t, ht, -⟩ := h.get_tcb' hx
   exact hK k t ht
-
-/-- A step that writes only scheduler links — run-queue fields and context
-release fields — as a run write keeps the rings: a release field is read by
-none, and a run write leaves a waiter's pair. -/
-theorem waitRingsConsistent_of_objectsAgreeOffSchedulerLinks {st st' : SystemState}
-    (h : st'.objectsAgreeOffSchedulerLinks st) (hS : st'.objectsRunStep st)
-    (hInv : waitRingsConsistent st) :
-    waitRingsConsistent st' := by
-  refine waitRingsConsistent_of_ringStepFrame hInv ?_ ?_ ?_ ?_
-  · intro k obj' hO' hH'
-    rcases h.pointwise k with e | ⟨t, t', -, ht', -⟩ | ⟨sc, sc', -, hs', -⟩
-    · exact e ▸ hO'
-    · rw [ht'] at hO'; cases hO'; simp [KernelObject.isRingHolder] at hH'
-    · rw [hs'] at hO'; cases hO'; simp [KernelObject.isRingHolder] at hH'
-  · intro k obj hO hH
-    rcases h.pointwise k with e | ⟨t, t', ht, -, -⟩ | ⟨sc, sc', hs, -, -⟩
-    · exact e ▸ hO
-    · rw [ht] at hO; cases hO; simp [KernelObject.isRingHolder] at hH
-    · rw [hs] at hO; cases hO; simp [KernelObject.isRingHolder] at hH
-  · intro k ty hT
-    rcases h.pointwise k with e | ⟨t, t', ht, ht', eT⟩ | ⟨sc, sc', hs, -, -⟩
-    · exact ⟨ty, e ▸ hT, .refl _, .refl ty, rfl⟩
-    · rw [ht] at hT; cases hT; exact ⟨t', ht', ringStep_of_withoutRunLinks_eq eT (hS k t' _ ht' ht)⟩
-    · rw [hs] at hT; cases hT
-  · intro k tx hT
-    rcases h.pointwise k with e | ⟨t, t', ht, ht', eT⟩ | ⟨sc, sc', -, hs', -⟩
-    · exact ⟨tx, e ▸ hT, .refl _, .refl tx⟩
-    · rw [ht'] at hT; cases hT
-      obtain ⟨hI, hL, -⟩ := ringStep_of_withoutRunLinks_eq eT (hS k _ t ht' ht)
-      exact ⟨t, ht, hI, hL⟩
-    · rw [hs'] at hT; cases hT
 
 /-- WS-WQ WQ3.3: **the wake of a thread made ready keeps the rings**, from a state
 whose boot core's run queue is refined: the insert writes the woken thread and
@@ -330,16 +288,6 @@ theorem waitRingsConsistent_recordSendCap {s : SystemState} (t : SeLe4n.ThreadId
     waitRingsConsistent (recordSendCap s t badge grant grantReply) :=
   waitRingsConsistent_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _)
     (recordSendCap_objectsRunStep _ _ _ _ _) hC
-
-/-- The receive-completing store leaves its thread ready. -/
-theorem storeTcbReceiveComplete_ready {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {m : Option IpcMessage} (hInv : st.objects.invExt)
-    (h : storeTcbReceiveComplete st tid m = .ok st') :
-    ∀ x, st'.objects[tid.toObjId]? = some (.tcb x) → x.ipcState = .ready := by
-  intro x hx
-  unfold storeTcbReceiveComplete at h
-  obtain ⟨t0, -, -, hT1, -⟩ := modifyTcb_objects hInv h
-  rw [hT1] at hx; cases hx; exact TCB.ipcState_setIpcState _ _
 
 /-- The receive-completing store leaves the thread waiting on nothing and its
 ring links where they were. -/
@@ -392,7 +340,7 @@ theorem endpointSendDual_preserves_waitRingsConsistent
                   (receiveComplete_ringFacts _) hS)
                 ((((endpointQueuePopHead_runQueueStage hPop hRings).trans
                   (storeTcbReceiveComplete_runQueueStage hS)).1.links hObjInv hRQ).2 _)
-                (storeTcbReceiveComplete_ready hI1 hS)
+                (storeTcbReceiveComplete_ipcState_eq _ _ _ _ hI1 hS)
       | none =>
         rw [hR] at hStep
         cases hE : endpointQueueEnqueue endpointId false sender st with
@@ -879,7 +827,7 @@ theorem endpointCall_preserves_waitRingsConsistent
                 have hC3 : waitRingsConsistent (removeRunnable (ensureRunnable s2 receiver) caller) :=
                   waitRingsConsistent_removeRunnable _
                     (waitRingsConsistent_ensureRunnable_of_ready hC2 (R2 _)
-                      (storeTcbReceiveComplete_ready hI1 hS2))
+                      (storeTcbReceiveComplete_ipcState_eq _ _ _ _ hI1 hS2))
                     (ensureRunnable_runQueueRefined receiver R2 _)
                 have hI3 := removeRunnable_objects_invExt _ caller
                   (ensureRunnable_objects_invExt s2 receiver hI2)
@@ -1350,7 +1298,7 @@ theorem endpointSendDualOnCore_preserves_waitRingsConsistent
                 (receiveComplete_ringFacts _) hS2) hI2
               (((endpointQueuePopHead_runQueueStage hPop hRings).trans
                 (storeTcbReceiveComplete_runQueueStage hS2)).1.links hObjInv hRQ).2
-              (storeTcbReceiveComplete_ready hI1 hS2)
+              (storeTcbReceiveComplete_ipcState_eq _ _ _ _ hI1 hS2)
 
 /-- The migrated pre-receive cleanup stores threads only at keys that held
 threads. -/

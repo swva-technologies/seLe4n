@@ -122,10 +122,6 @@ theorem HeldAt.writeTcb {o : ObjectStore} {j k : Word} (hH : HeldAt o j) {g : TC
       | _ => simp only [Option.map_some, Option.some.injEq, reduceCtorEq] at hx
   · exact hH x hx
 
-theorem HeldAt.setNx {o : ObjectStore} {j k v : Word} (hH : HeldAt o j) : HeldAt (setNx o k v) j :=
-  hH.writeTcb fun _ => ⟨rfl, rfl⟩
-theorem HeldAt.setPv {o : ObjectStore} {j k v : Word} (hH : HeldAt o j) : HeldAt (setPv o k v) j :=
-  hH.writeTcb fun _ => ⟨rfl, rfl⟩
 theorem HeldAt.setGn {o : ObjectStore} {j k v : Word} (hH : HeldAt o j) : HeldAt (setGn o k v) j :=
   hH.writeTcb fun _ => ⟨rfl, rfl⟩
 theorem HeldAt.setGp {o : ObjectStore} {j k v : Word} (hH : HeldAt o j) : HeldAt (setGp o k v) j :=

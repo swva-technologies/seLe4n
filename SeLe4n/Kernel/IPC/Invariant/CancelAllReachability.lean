@@ -549,8 +549,6 @@ def tcbReachFieldsKept (tx ty : TCB) : Prop :=
   tx.ipcState = ty.ipcState ∧ tx.RingLinksStep ty ∧ tx.priority = ty.priority ∧
     tx.timeoutBudget = ty.timeoutBudget
 
-theorem tcbReachFieldsKept.refl (t : TCB) : tcbReachFieldsKept t t := ⟨rfl, .refl t, rfl, rfl⟩
-
 theorem tcbReachFieldsKept.trans {x y z : TCB} (h₂ : tcbReachFieldsKept x y)
     (h₁ : tcbReachFieldsKept y z) : tcbReachFieldsKept x z :=
   ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1 (by rw [h₁.1]), h₂.2.2.1.trans h₁.2.2.1,
@@ -807,16 +805,6 @@ theorem trans {a b c : TCB} (h₁ : tcbNtfnFieldsKept a b) (h₂ : tcbNtfnFields
 
 theorem of_reach {tx ty : TCB} (h : tcbReachFieldsKept tx ty) : tcbNtfnFieldsKept tx ty :=
   ⟨.of_eq h.1, h.2.1, h.2.2.1, h.2.2.2⟩
-
-/-- Two threads agreeing off their run-queue fields, one a run write of the
-other, keep the fields. -/
-theorem of_withoutRunLinks {tx ty : TCB} (h : tx.withoutRunLinks = ty.withoutRunLinks)
-    (hS : tx.RunPairStep ty) : tcbNtfnFieldsKept tx ty :=
-  ⟨.of_eq (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState h),
-    .of_runPairStep hS (TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevWord h)
-      (TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextWord h),
-    TCB.proj_eq_of_withoutRunLinks_eq TCB.priority h,
-    TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget h⟩
 
 end tcbNtfnFieldsKept
 
