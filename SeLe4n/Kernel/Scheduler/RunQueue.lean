@@ -588,11 +588,6 @@ theorem Layout.contains_of_head {lk e rq} (h : Layout lk e rq) {d p : Nat} (hd :
   obtain ⟨a, b⟩ := List.mem_filter.mp hm
   exact ⟨(rq.mem_toList_iff_mem t).mp a, b⟩
 
-/-- A thread off the queue is at no queue's head. -/
-theorem Layout.code_ne_head {lk e rq} (h : Layout lk e rq) {d p : Nat} (hd : d < 16) (hp : p < 256)
-    {t : ThreadId} (hn : rq.contains t = false) (h0 : t.val ≠ 0) : code t ≠ e.headOf d p :=
-  fun hc => Bool.false_ne_true (hn.symm.trans (h.contains_of_head hd hp h0 hc).1)
-
 /-- The word a queued thread's link holds names a thread of the same ready
 queue. -/
 theorem Layout.neighbour_mem {lk e rq} (h : Layout lk e rq) {t y : ThreadId}

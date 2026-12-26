@@ -30,10 +30,10 @@ open SeLe4n
 open SeLe4n.Kernel.WaitRing (Ring Chain upd)
 
 /-- A link function on threads, read on the words that name them. -/
-@[reducible] def onWords (f : ThreadId → UInt64) : UInt64 → UInt64 := fun w => f (decode w)
+@[reducible] noncomputable def onWords (f : ThreadId → UInt64) : UInt64 → UInt64 := fun w => f (decode w)
 
 /-- The first word of `l`: its first thread's id, `0` when `l` is empty. -/
-def headCode (l : List ThreadId) : UInt64 := (l.head?.map code).getD 0
+noncomputable def headCode (l : List ThreadId) : UInt64 := (l.head?.map code).getD 0
 
 @[simp] theorem headCode_nil : headCode [] = 0 := rfl
 @[simp] theorem headCode_cons (x : ThreadId) (l : List ThreadId) :
