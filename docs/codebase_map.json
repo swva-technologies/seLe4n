@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "rh-retire",
-      "commit_sha": "bd55d879981f0519edad23d7441508d7b33758d5",
-      "tree_sha": "ed95bb39cdc3c03cda8b3cc0a6068ecbe9e4ea7c",
-      "committed_at_utc": "2026-12-26T00:06:48+00:00"
+      "branch": "main",
+      "commit_sha": "9dc916d167038c1cab3596d62a76de0d37e431c0",
+      "tree_sha": "a269f76dff8c30cd94f25d2e9a6227346b800508",
+      "committed_at_utc": "2026-12-25T20:11:38-05:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "ea5b9398f455b4d5f1302746e15e664048b2c8edbe4cfff7f20b1f3a1c5d2b40"
+    "source_digest": "51414fa8bad44438d505da8674deff27d1d2b7c9e44b8def330947dc6ff83a7b"
   },
   "summary": {
     "module_count": 844,
