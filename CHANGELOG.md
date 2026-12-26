@@ -1,3 +1,40 @@
+## v0.37.204 — The remaining workstream plans refreshed against v0.37.202 (docs only)
+
+Every plan still to run was read against the tree and brought up to date.
+No code changes.
+
+### Untyped-backed cells (`docs/planning/UNTYPED_BACKED_CELLS_PLAN.md`)
+
+- Facts, decisions and rows re-measured. Rows renumbered UC6–UC12: kernel
+  writes reach no growing store write (UC6, the design chosen 2026-12-26,
+  9 census sites), honest sizes with sizes, windows and object ids as words
+  (UC7; ids become 32-bit words and take the store's four wide-id arms),
+  seL4's preemptible clear at the reset (UC8, taken from WS-VZ VZ3.20),
+  carving the kernel kinds into their range (UC9), page kinds with one copy
+  of a table's descriptors, the walked page (UC10, the owner's decision D1),
+  retiring the heap check (UC11), lifetime evidence and closure (UC12).
+- §6 states each kind's charged size and splits the 130 untyped census sites
+  between the rows. Citations in the debt register, workstream context,
+  claim index, spec and the seL4 ABI plan follow the renumbering.
+
+### Queue and merged workstreams
+
+- WS-CK's CK1 and WS-FZ's FZ1 and FZ2 merge into WS-PK, whose plan is new
+  (`docs/planning/INVARIANT_ACROSS_ENTRIES_PLAN.md`, PK1–PK3); FZ3 moves to
+  WS-KI. The CK and FZ plans say so at the top and are archived later. The
+  queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, WS-VZ, in the registers, the
+  time-bound plan and the hypervisor plan.
+- `SEL4_ABI_FIDELITY_PLAN.md`: the history header becomes a short status,
+  the landed rows SX1–SX52 a table, SX78 is recorded as done in SX53.2, the
+  service-registry text deleted at `v0.37.198` goes, and SX55 states the
+  lock bounds PR's share and its follow-up.
+- The older SMP plans (lock state, boot path, context by value, fine locks,
+  the multicore overview, the release closure, the unfinished-work register)
+  each say where their live rows go: fine-lock Track D after WS-CB and before
+  WS-ET, LS3.2–LS3.4 as one PR after WS-WQ's shared links (the owner's
+  placement, 2026-12-26), BP8.6 with the v1.0 closure (SM10), CV1.2 and CV5.2
+  in SX82. The register's §2 residual is recorded closed (`v0.37.53`).
+
 ## v0.37.203 — Ready queues close into rings; ring links pack into 32-bit codes (WS-WQ WQ3.1–WQ3.2)
 
 The fourth and fifth rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`).
