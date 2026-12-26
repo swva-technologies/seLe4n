@@ -112,7 +112,7 @@ canonical boundary uses (`cspaceDelete` names `cspaceDeleteSlot`, not a
 authority is derived on the path that reaches it.  Stated here because
 `.policyGated "endpointReceiveDualWithCapsOnCore"` would otherwise read as a claim that
 the function gates, which it does not. -/
-def crossCoreEnforcementEntries : List EnforcementClass :=
+noncomputable def crossCoreEnforcementEntries : List EnforcementClass :=
   [ .policyGated "endpointCallCrossCoreDispatchChecked"
   , .policyGated "endpointReplyCrossCoreDispatchChecked"
   , .policyGated "replyRecvTransferOnCore"
@@ -169,7 +169,7 @@ The canonical entries are **kept**, not replaced: the canonical list is the
 one `enforcementBoundaryComplete` maps every `SyscallId` against, and the
 single-core wrappers it names are still in the tree, so both surfaces are
 classified. -/
-def enforcementBoundaryPerCore : List EnforcementClass :=
+noncomputable def enforcementBoundaryPerCore : List EnforcementClass :=
   enforcementBoundaryExtended ++ crossCoreEnforcementEntries
 
 /-- SM8.B.6: the per-core boundary has 67 entries — the live canonical 53 (39
@@ -244,7 +244,7 @@ the canonical list still names the single-core wrappers.
 
 Decided rather than argued, and with `decide` rather than `native_decide` — the
 Lean runtime evaluator stays out of the trusted computing base (AF4-A). -/
-def enforcementBoundaryPerCoreComplete : Bool :=
+noncomputable def enforcementBoundaryPerCoreComplete : Bool :=
   SyscallId.all.all (fun sid =>
     let name := syscallIdToEnforcementName sid
     enforcementBoundaryPerCore.any (fun ec =>
@@ -264,7 +264,7 @@ priority-control arms from round 12; every other syscall
 reaches the same operation it did before SMP, so it falls through to the
 canonical mapping rather than being restated (a second full copy would be a
 second thing to keep in sync). -/
-def syscallIdToEnforcementNamePerCore : SyscallId → String
+noncomputable def syscallIdToEnforcementNamePerCore : SyscallId → String
   | .call                => "endpointCallCrossCoreDispatchChecked"
   | .reply               => "endpointReplyCrossCoreDispatchChecked"
   | .replyRecv           => "replyRecvTransferOnCore"
@@ -289,7 +289,7 @@ the canonical table, whose `.call` entry is the single-core `endpointCallChecked
 — so it could return `true` with no entry corresponding to the operation the
 live SMP dispatch actually reaches.  This one is built from the live cross-core
 wrapper names, so that hole is closed. -/
-def enforcementBoundaryPerCoreCompleteCrossCore : Bool :=
+noncomputable def enforcementBoundaryPerCoreCompleteCrossCore : Bool :=
   SyscallId.all.all (fun sid =>
     let name := syscallIdToEnforcementNamePerCore sid
     enforcementBoundaryPerCore.any (fun ec =>
@@ -443,7 +443,7 @@ stated against the **raw** scheduler reads, so it is evidence about the
 channel's content rather than merely about two clearances agreeing.  Under SMP
 each core carries its own `activeDomain` / `domainTimeRemaining` /
 `domainScheduleIndex`, so the channel exists once per core. -/
-def acceptedCovertChannel_scheduling_perCore : CovertChannel :=
+noncomputable def acceptedCovertChannel_scheduling_perCore : CovertChannel :=
   { channelId := 1
     name := "scheduling state"
     description :=
@@ -476,7 +476,7 @@ def acceptedCovertChannel_scheduling_perCore : CovertChannel :=
 `ObservableState`; `onCore_machineTimer` restates the exclusion per core.  It
 stays in the inventory because the exclusion is a statement about the model — a
 real observer reads `CNTVCT_EL0`. -/
-def acceptedCovertChannel_machineTimer : CovertChannel :=
+noncomputable def acceptedCovertChannel_machineTimer : CovertChannel :=
   { channelId := 2
     name := "machine timer"
     description :=
@@ -491,7 +491,7 @@ def acceptedCovertChannel_machineTimer : CovertChannel :=
 
 /-- CC-3 (V6-L): TCB metadata (priority, IPC state) of a thread the observer can
 already see.  Model-visible by construction — the projection carries the TCB. -/
-def acceptedCovertChannel_tcbMetadata : CovertChannel :=
+noncomputable def acceptedCovertChannel_tcbMetadata : CovertChannel :=
   { channelId := 3
     name := "TCB metadata"
     description :=
@@ -506,7 +506,7 @@ def acceptedCovertChannel_tcbMetadata : CovertChannel :=
 
 /-- CC-4 (V6-L): object-store metadata — which object ids exist, filtered by
 label.  Model-visible: `projectObjectIndex` is part of the projection. -/
-def acceptedCovertChannel_objectStoreMetadata : CovertChannel :=
+noncomputable def acceptedCovertChannel_objectStoreMetadata : CovertChannel :=
   { channelId := 4
     name := "object store metadata"
     description :=
@@ -534,7 +534,7 @@ a **state** channel: `RwLockState` carries `writerHeld`, `readers` and
 read off which cores are operating on it — the placement channel WS-SM SM5.B
 closed on `TCB.cpuAffinity`, re-opened through another field.  What remains is
 timing, and timing only. -/
-def acceptedCovertChannel_lockContention : CovertChannel :=
+noncomputable def acceptedCovertChannel_lockContention : CovertChannel :=
   { channelId := 5
     name := "lock-contention timing"
     description :=
@@ -553,7 +553,7 @@ def acceptedCovertChannel_lockContention : CovertChannel :=
 /-- SM8.B.8: **CC-6 — per-core TLB residency** (registered at the SM8.A cut).
 `onCore_perCoreTlb` proves the SM7.C view outside the observable read set, so
 there is no model-level flow; a real observer times its own accesses. -/
-def acceptedCovertChannel_tlbResidency : CovertChannel :=
+noncomputable def acceptedCovertChannel_tlbResidency : CovertChannel :=
   { channelId := 6
     name := "per-core TLB residency"
     description :=
@@ -569,7 +569,7 @@ def acceptedCovertChannel_tlbResidency : CovertChannel :=
 /-- SM8.B.8: **CC-7 — per-core instruction-cache residency** (registered at the
 SM8.A cut).  The structural sibling of CC-6; `onCore_perCoreICache` is its
 exclusion theorem. -/
-def acceptedCovertChannel_icacheResidency : CovertChannel :=
+noncomputable def acceptedCovertChannel_icacheResidency : CovertChannel :=
   { channelId := 7
     name := "per-core instruction-cache residency"
     description :=
@@ -616,7 +616,7 @@ registered and bounded rather than half-closed a third time.
 the carrier is not `ObservableState` but the caller's **own syscall
 outcome** (WS-RA's error frame) — still the honest side of the split, since
 the model alone transmits and no hardware instrument is involved. -/
-def acceptedCovertChannel_auditOccupancy : CovertChannel :=
+noncomputable def acceptedCovertChannel_auditOccupancy : CovertChannel :=
   { channelId := 8
     name := "audit-trail occupancy"
     description :=
@@ -663,7 +663,7 @@ carve's cells in its untyped's memory (`docs/REGISTERED_DEBT.md` table C).
 
 `modelVisible := true` with CC-8's caveat: the carrier is the caller's own
 syscall outcome, not `ObservableState`; the model alone transmits. -/
-def acceptedCovertChannel_heapAdmission : CovertChannel :=
+noncomputable def acceptedCovertChannel_heapAdmission : CovertChannel :=
   { channelId := 9
     name := "retype heap admission"
     description :=
@@ -690,7 +690,7 @@ the SM9.A PR #870 round-7 cut, when the audit trail's capacity refusal was
 recognised as the occupancy channel's irreducible receiver surface; CC-9 at
 `v0.37.115`, when the retype's heap refusal stopped carrying the heap's free
 bytes and its admission bit was registered. -/
-def acceptedCovertChannelsPerCore : List CovertChannel :=
+noncomputable def acceptedCovertChannelsPerCore : List CovertChannel :=
   [ acceptedCovertChannel_scheduling_perCore
   , acceptedCovertChannel_machineTimer
   , acceptedCovertChannel_tcbMetadata
@@ -1191,7 +1191,7 @@ theorem schedulingObservation_changes_on_domain_tick (ctx : LabelingContext)
 enumerated.  The observer's whole run of observations is one element of this
 list, and the list's length is exactly `a ^ n` — which is the capacity statement
 without a logarithm, and without Mathlib's cardinality machinery. -/
-def boundedCodeTraces (alphabet : Nat) : Nat → List (List Nat)
+noncomputable def boundedCodeTraces (alphabet : Nat) : Nat → List (List Nat)
   | 0 => [[]]
   | n + 1 =>
       (List.range alphabet).flatMap (fun x => (boundedCodeTraces alphabet n).map (x :: ·))
@@ -1408,7 +1408,7 @@ inductive CovertChannelId where
   | heapAdmission
   deriving DecidableEq
 
-def CovertChannelId.all : List CovertChannelId :=
+noncomputable def CovertChannelId.all : List CovertChannelId :=
   [.schedulingState, .machineTimer, .tcbMetadata, .objectStoreMetadata, .lockContention,
    .tlbResidency, .icacheResidency, .auditOccupancy, .heapAdmission]
 
@@ -1432,7 +1432,7 @@ rather than repetitions. -/
 theorem CovertChannelId.all_nodup : CovertChannelId.all.Nodup := by decide
 
 /-- SM8.B.8: the entry each id names. -/
-def covertChannelEntry : CovertChannelId → CovertChannel
+noncomputable def covertChannelEntry : CovertChannelId → CovertChannel
   | .schedulingState => acceptedCovertChannel_scheduling_perCore
   | .machineTimer => acceptedCovertChannel_machineTimer
   | .tcbMetadata => acceptedCovertChannel_tcbMetadata
@@ -1605,7 +1605,7 @@ projection breaks the witness, not just this string.
 
 Kept for the count theorems and the Tier-3 anchors, which need a comparable
 value; `covertChannelEvidence` above is the obligation that actually binds. -/
-def covertChannelEvidenceName : CovertChannelId → String
+noncomputable def covertChannelEvidenceName : CovertChannelId → String
   | .schedulingState => niName! acceptedCovertChannel_scheduling_is_model_visible
   | .machineTimer => niName! acceptedCovertChannel_machineTimer_excluded_from_view
   | .tcbMetadata => niName! acceptedCovertChannel_tcbMetadata_is_model_visible
@@ -1687,7 +1687,7 @@ it has to, because the *subject* of a flow is whoever is running.  Introducing i
 is what makes the state-independence claim below a theorem rather than a
 tautology — a claim about `endpointFlowCheck` itself could only ever be `rfl`,
 since that function takes neither a state nor a core. -/
-def endpointFlowCheckAtCore (ctx : GenericLabelingContext) (epPolicy : EndpointFlowPolicy)
+noncomputable def endpointFlowCheckAtCore (ctx : GenericLabelingContext) (epPolicy : EndpointFlowPolicy)
     (endpointId : SeLe4n.ObjId) (st : SystemState) (c : CoreId) : Bool :=
   match st.scheduler.currentOnCore c with
   | none => false

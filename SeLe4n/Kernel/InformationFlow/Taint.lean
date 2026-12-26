@@ -319,7 +319,7 @@ def top : DeclassificationTaint := ⟨true, [], by simp, trivial, by simp⟩
 
 `true` for every `t` on a saturated value — that is what "tainted by everything"
 means, and it is the direction that keeps the detector free of false negatives. -/
-def contains (T : DeclassificationTaint) (t : Nat) : Bool :=
+noncomputable def contains (T : DeclassificationTaint) (t : Nat) : Bool :=
   T.saturated || decide (t ∈ T.tags)
 
 /-- WS-SM SM9.D.1: the empty taint carries nothing. -/

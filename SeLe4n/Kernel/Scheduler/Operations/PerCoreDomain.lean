@@ -63,7 +63,7 @@ theorems are stated over `s.scheduler.activeDomainOnCore c` (the form the SM4.B
 store/load `@[simp]` algebra targets), and the `@[simp]` bridge
 `SystemState.activeDomainOnCore_eq` reduces this wrapper to that form so every
 existing lemma keeps firing. -/
-def SeLe4n.Model.SystemState.activeDomainOnCore (s : SeLe4n.Model.SystemState)
+noncomputable def SeLe4n.Model.SystemState.activeDomainOnCore (s : SeLe4n.Model.SystemState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) : SeLe4n.DomainId :=
   s.scheduler.activeDomainOnCore c
 
@@ -104,7 +104,7 @@ Single-domain mode is a no-op: when `domainSchedule = []`, the lookup index `(id
 and the rotation returns `st` unchanged (the `none` arm) — exactly mirroring
 `switchDomainOnCore`'s `[] => .ok st`.  The single `Option`-lookup match subsumes
 the empty-schedule case, so no separate `| [] =>` arm is needed. -/
-def advanceDomainOnCore (st : SystemState) (c : CoreId) : SystemState :=
+noncomputable def advanceDomainOnCore (st : SystemState) (c : CoreId) : SystemState :=
   match st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
       st.scheduler.domainSchedule.length]? with
   | none => st
@@ -235,7 +235,7 @@ theorem advanceDomainOnCore_index_lt (st : SystemState) (c : CoreId)
 /-- WS-SM SM5.G.2: `k`-fold per-core domain rotation — apply `advanceDomainOnCore
 · c` to `st` exactly `k` times.  The recursive helper the cyclic theorem iterates
 over (the core-only toolchain has no `Function.iterate`). -/
-def advanceDomainOnCoreN (st : SystemState) (c : CoreId) : Nat → SystemState
+noncomputable def advanceDomainOnCoreN (st : SystemState) (c : CoreId) : Nat → SystemState
   | 0 => st
   | k + 1 => advanceDomainOnCore (advanceDomainOnCoreN st c k) c
 
@@ -449,7 +449,7 @@ run-queue WRITE lock.  This footprint structurally pins the rotation to core `c`
 disjoint cores have disjoint footprints
 (`advanceDomainOnCoreLockSet_disjoint_of_ne`), the structural counterpart of the
 `advanceDomainOnCore_independent_of_other_core` semantic frame. -/
-def advanceDomainOnCoreLockSet (c : CoreId) :
+noncomputable def advanceDomainOnCoreLockSet (c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.runQueue c, .write) ]
 

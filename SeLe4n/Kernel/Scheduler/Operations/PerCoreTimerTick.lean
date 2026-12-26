@@ -119,7 +119,7 @@ id alone, and `numCores + 2` locks against a `maxLockSetSize` of nine.
 The cross-domain acquisition order is certified by `timerTickOnCoreLockSet_pairwise_le`
 (static) / `timerTickOnCoreCompleteLockSet_pairwise_le` (complete); the runtime
 acquisition is `SeLe4n/Kernel/SchedLockBracket.lean` (RR7.39). -/
-def timerTickOnCoreLockSet (c : CoreId) :
+noncomputable def timerTickOnCoreLockSet (c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.objStore, .write)
   , (LockKey.runQueue c, .write)

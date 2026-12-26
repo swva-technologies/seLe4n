@@ -37,7 +37,7 @@ theorem toNat_bucketW {d p : Nat} (hd : d < 16) (hp : p < 256) :
   omega
 
 /-- The code of bucket `(d, p)`'s first thread. -/
-@[reducible] def headAt (a : WordArray) (d p : Nat) : UInt64 := a.get ((d * 256 + p) * 2)
+@[reducible] noncomputable def headAt (a : WordArray) (d p : Nat) : UInt64 := a.get ((d * 256 + p) * 2)
 
 /-- The code of bucket `(d, p)`'s last thread. -/
 @[reducible] noncomputable def tailAt (a : WordArray) (d p : Nat) : UInt64 := a.get ((d * 256 + p) * 2 + 1)
@@ -107,7 +107,7 @@ def empty : RunQueueEnds where
 
 /-- The code of the first thread queued at domain `d` and priority `p`, 0 when
 none is. -/
-def headOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=
+noncomputable def headOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=
   if d < 16 ∧ p < 256 then headAt e.arr d p else 0
 
 /-- The code of the last thread queued at domain `d` and priority `p`, 0 when

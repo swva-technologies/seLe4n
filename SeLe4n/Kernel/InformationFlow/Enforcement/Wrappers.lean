@@ -409,7 +409,7 @@ def enforcementBoundary : List EnforcementClass :=
     boundary entry. This bridges the typed `SyscallId` inductive to the
     string-based `EnforcementClass` list, enabling compile-time completeness
     verification. -/
-def syscallIdToEnforcementName : SyscallId → String
+noncomputable def syscallIdToEnforcementName : SyscallId → String
   | .send => "endpointSendDualChecked"
   | .receive => "endpointReceiveDualChecked"
   | .call => "endpointCallChecked"

@@ -1724,7 +1724,7 @@ frame mapping?**  Destroying such a capability owes the unmapping of what it
 mapped (`cspaceDeleteSlotFinalising`), which a CNode's destruction by retype does
 not perform, so the retype refuses a CNode for which this holds — delete those
 capabilities first. -/
-def holdsFrameMappingRecord (node : CNode) : Bool :=
+noncomputable def holdsFrameMappingRecord (node : CNode) : Bool :=
   node.caps.view.any fun e => e.any (·.mapping.isSome)
 
 /-- A CNode's slot count is within the word. -/
@@ -1739,7 +1739,7 @@ abbrev revokeTargetLocalKeeps (sourceSlot : SeLe4n.Slot) (target : CapTarget)
   s == sourceSlot || !(c.target == target)
 
 /-- WS-ZA ZA5.3: keep the slots whose capability satisfies `f`. -/
-def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode :=
+noncomputable def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode :=
   let caps := node.caps.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i))
   { node with
     caps := caps
@@ -1766,7 +1766,7 @@ theorem cells_filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Boo
 /-- WS-ZA ZA5.3 part 4: the CNode with every derivation link cleared.  The
 information-flow projection reads a CNode through this, so the links, like the
 derivation tree they encode, are never observable. -/
-def withoutLinks (node : CNode) : CNode :=
+noncomputable def withoutLinks (node : CNode) : CNode :=
   { node with
     links := WordArray.zeros (slotLinkWords * 2 ^ node.radixWidth)
     links_size := WordArray.bytes_size_zeros _ }
@@ -1815,7 +1815,7 @@ seL4's `cteRevoke` (read at `13.0.0`).  What still calls this is the local
 `cspaceRevoke`, an internal operation.
 
 WS-G5/F-P03: Inherently O(m) (filter-by-target), over the slot array (`filterSlots`). -/
-def revokeTargetLocal (node : CNode) (sourceSlot : SeLe4n.Slot) (target : CapTarget) : CNode :=
+noncomputable def revokeTargetLocal (node : CNode) (sourceSlot : SeLe4n.Slot) (target : CapTarget) : CNode :=
   node.filterSlots (revokeTargetLocalKeeps sourceSlot target)
 
 -- ============================================================================

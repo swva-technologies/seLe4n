@@ -3436,7 +3436,7 @@ theorem storeObject_capacity_safe_of_existing
   exact Nat.le_trans (ObjectStore.size_insert_le_of_getElem? st.objects id obj w hObjInv
     hExists) hBound
 
-def setCurrentThread (tid : Option SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def setCurrentThread (tid : Option SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     let sched := st.scheduler.setCurrentOnCore bootCoreId tid
     .ok ((), { st with scheduler := sched })
@@ -7482,7 +7482,7 @@ executable reading of the ghost index, in the table's slot order.  On a state
 whose bookkeeping agrees it is a permutation of the index
 (`SystemState.bookkeepingAgrees.objectIds_perm`), so a walk whose result does
 not depend on order may read either. -/
-def SystemState.objectIds (st : SystemState) : List SeLe4n.ObjId :=
+noncomputable def SystemState.objectIds (st : SystemState) : List SeLe4n.ObjId :=
   st.objects.toList.map Prod.fst
 
 theorem SystemState.bookkeepingAgreesUnbounded.objectIds_perm {st : SystemState}

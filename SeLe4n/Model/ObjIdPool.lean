@@ -51,7 +51,7 @@ theorem length_le_of_nodup_mem {α : Type} [BEq α] [LawfulBEq α] :
   if h : i < n then ⟨v.get ⟨i, h⟩⟩ else ⟨0⟩
 
 /-- The first `c` entries of the stack `v`, as ids (a proof view). -/
-def stackIds {n : Nat} (v : WordVec n) (c : Nat) : Array SeLe4n.ObjId :=
+noncomputable def stackIds {n : Nat} (v : WordVec n) (c : Nat) : Array SeLe4n.ObjId :=
   Array.ofFn (n := c) fun i => stackId v i.val
 
 @[simp] theorem size_stackIds {n : Nat} (v : WordVec n) (c : Nat) : (stackIds v c).size = c := by
@@ -168,7 +168,7 @@ structure ObjIdPool where
 namespace ObjIdPool
 
 /-- The free ids, the top last (a proof view of the stack's words). -/
-def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
+noncomputable def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
 
 theorem free_size (p : ObjIdPool) : p.free.size = p.count := size_stackIds _ _
 

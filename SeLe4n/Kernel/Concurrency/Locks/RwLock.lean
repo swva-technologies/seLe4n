@@ -2629,7 +2629,7 @@ def readerMask : Nat := writerBit - 1
 /-- **WS-SM SM2.C.16**: encode the abstract (writer-held, reader-count) state
 to the bit-packed Nat.  The reader count is bounded by `numCores` ≤
 2^63 - 1, so no overflow occurs in practice. -/
-def encodeRwLock (writerHeld : Bool) (readerCount : Nat) : RwLockEncoded :=
+noncomputable def encodeRwLock (writerHeld : Bool) (readerCount : Nat) : RwLockEncoded :=
   (if writerHeld then writerBit else 0) + readerCount
 
 /-- **WS-SM SM2.C.16**: decode the bit-packed Nat back to (writer-held,
@@ -2973,7 +2973,7 @@ theorem RwLockExecution.initial_wf (e : RwLockExecution) : e.initial.wf :=
 
 /-- **WS-SM SM2.C-defer D-1.1**: the state after the first `k` operations
 of an execution. -/
-def RwLockExecution.stateAt (e : RwLockExecution) (k : Nat) : RwLockState :=
+noncomputable def RwLockExecution.stateAt (e : RwLockExecution) (k : Nat) : RwLockState :=
   (e.ops.take k).foldl RwLockState.applyOp e.initial
 
 /-- **WS-SM SM2.C-defer D-1.1**: the final state of an execution. -/
@@ -3245,7 +3245,7 @@ fixtures.
 Re-derives `DecidableEq RwLockState` from its `deriving` clause so
 the instance is available in the deferred-completion namespace
 unambiguously. -/
-instance : DecidableEq RwLockState := inferInstance
+noncomputable instance : DecidableEq RwLockState := inferInstance
 
 /-- **WS-SM SM2.C-defer helper**: `List.idxOf` of a member is bounded by
 `length - 1`.
@@ -3919,7 +3919,7 @@ def RwLockExecution.holderAt (e : RwLockExecution) (k : Nat) (core : CoreId) : P
   core ∈ (e.stateAt k).readers ∨ (e.stateAt k).writerHeld = some core
 
 /-- `holderAt` is decidable. -/
-instance RwLockExecution.decidableHolderAt (e : RwLockExecution) (k : Nat) (core : CoreId) :
+noncomputable instance RwLockExecution.decidableHolderAt (e : RwLockExecution) (k : Nat) (core : CoreId) :
     Decidable (e.holderAt k core) := by
   unfold RwLockExecution.holderAt
   exact inferInstance
@@ -5086,7 +5086,7 @@ sev, wfe), `succeeded` is always `true`.
 Rust impl's `fetch_sub` / `fetch_and` behaviour on a `u64` field —
 including underflow (`0 - 1 = u64::MAX`) and bitmask composition
 (closes audit finding M-4). -/
-def concreteApplyOp (state : UInt64) (op : ConcreteRwLockOp) :
+noncomputable def concreteApplyOp (state : UInt64) (op : ConcreteRwLockOp) :
     UInt64 × Bool :=
   match op with
   | .load _ => (state, true)
@@ -7758,7 +7758,7 @@ holder **after** step `kEnq` — the smallest `k > kEnq` with `holderAt k core`.
 No transition-edge conjunct is needed: a core queued at `kEnq` is not a holder
 there (INV-R4, waiters disjoint from holders), so the first later step at which
 it holds *is* an edge. -/
-def RwLockExecution.admissionStepAfter (e : RwLockExecution) (core : CoreId)
+noncomputable def RwLockExecution.admissionStepAfter (e : RwLockExecution) (core : CoreId)
     (kEnq : Nat) : Option Nat :=
   (List.range (e.ops.length + 1)).find? fun k =>
     decide (kEnq < k) && decide (e.holderAt k core)

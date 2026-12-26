@@ -957,7 +957,7 @@ theorem TCB.spaceCells_put (t : TCB) (i : Nat) (o : Option Capability) :
   Vector.toArray_inj.mp (t.spaceCaps.view_put i o)
 
 /-- The record with only its CSpace root slot written (`spaceCellOf c`). -/
-@[reducible] def TCB.withCSpaceRoot (t : TCB) (c : SeLe4n.ObjId) : TCB :=
+@[reducible] noncomputable def TCB.withCSpaceRoot (t : TCB) (c : SeLe4n.ObjId) : TCB :=
   { t with spaceCaps := t.spaceCaps.put 0 (TCB.spaceCellOf c TCB.cspaceRootRights) }
 
 /-- The record with only its VSpace root slot written (`spaceCellOf v`). -/
@@ -1519,7 +1519,7 @@ update that leaves the code alone reads the old value by `rfl`.  Written as
 /-- WS-ZA ZA4.4, WS-WQ: the thread a notification names itself — its first
 waiter.  The others are reached through the waiters' own links (`TCB.waitNext` /
 `TCB.waitPrev`), not through the notification. -/
-def Notification.queueEnds (n : Notification) : List SeLe4n.ThreadId :=
+noncomputable def Notification.queueEnds (n : Notification) : List SeLe4n.ThreadId :=
   n.waitHead.toList
 
 @[simp] theorem Notification.mem_queueEnds (n : Notification) (tid : SeLe4n.ThreadId) :
@@ -2128,7 +2128,7 @@ def encodingBound : Nat := 51
     and `11` to `13`, the service registry's register, revoke and query: the
     kernel keeps no service registry, and naming is user space's, as in
     seL4. -/
-def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
+noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
 
 /-- Decode a natural number to a syscall identifier.
     Returns `none` for values outside the modeled set. -/
@@ -2184,7 +2184,7 @@ def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
     boundary completeness witness to ensure every syscall is classified. The
     `all_length` theorem provides a compile-time check that this list stays in
     sync with the `count` constant. -/
-def all : List SyscallId :=
+noncomputable def all : List SyscallId :=
   [ .send, .receive, .call, .reply
   , .cspaceMint, .cspaceCopy, .cspaceMove, .cspaceDelete
   , .vspaceMap, .vspaceUnmap
@@ -2729,7 +2729,7 @@ def wellFormed (mi : MessageInfo) : Prop :=
   mi.extraCaps ≤ maxExtraCaps ∧
   mi.label ≤ maxLabel ∧
   mi.capsUnwrapped ≤ maxCapsUnwrapped
-instance (mi : MessageInfo) : Decidable mi.wellFormed :=
+noncomputable instance (mi : MessageInfo) : Decidable mi.wellFormed :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 /-- AK7-D (F-M02): Output of `mkChecked` is well-formed. -/

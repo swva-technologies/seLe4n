@@ -665,7 +665,7 @@ without disturbing any sibling core's registers.  This is what makes
 `contextMatchesCurrentOnCore` (which reads `regsOnCore c`) a genuine ∀-core
 invariant: see `schedulerInvariantStructuralReg_smp` in
 `Scheduler/Invariant/PerCoreInvariantSuite.lean`. -/
-def switchToThreadOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
+noncomputable def switchToThreadOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match st.getTcb? tid with
   | some tidTcb =>

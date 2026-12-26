@@ -90,7 +90,7 @@ noncomputable def cspaceLookupSlot (addr : CSpaceAddr) : Kernel Capability :=
 reused for nothing; inlined, the compiler reused it for the lookup's result
 pair, taking the capability out of the CNode's slot into it, and reused the
 slot's own `some` cell as the result. -/
-@[noinline] def lookupSlotCapOut (st : SystemState) (addr : CSpaceAddr) : Option Capability :=
+@[noinline] noncomputable def lookupSlotCapOut (st : SystemState) (addr : CSpaceAddr) : Option Capability :=
   SystemState.lookupSlotCap st addr
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -98,7 +98,7 @@ set_option compiler.extract_closed false in
 /-- WS-UC UC4: `cspaceLookupSlot` as compiled: the slot is read out of line
 (`lookupSlotCapOut`), so no cell taken from the address or the slot holds the
 result. -/
-def cspaceLookupSlotImpl (addr : CSpaceAddr) : Kernel Capability :=
+noncomputable def cspaceLookupSlotImpl (addr : CSpaceAddr) : Kernel Capability :=
   fun st =>
     match lookupSlotCapOut st addr with
     | some cap => .ok (cap, st)
@@ -761,7 +761,7 @@ end. -/
 set_option compiler.extract_closed false in
 /-- The guard size of the caller's CSpace root capability (its first space
 cell), 0 when it holds none. -/
-def rootCapGuardSize (tcb : TCB) : Nat :=
+noncomputable def rootCapGuardSize (tcb : TCB) : Nat :=
   match tcb.cspaceRootCap with
   | some root => root.cnodeGuardSize.toNat
   | none => 0
@@ -2275,7 +2275,7 @@ theorem cspaceDeleteSlot_scheduler_machine (addr : CSpaceAddr) (st st' : SystemS
 slot `revokeTargetLocal` drops (every slot but the source naming its target)
 is spliced out (`spliceDeletedCdtNode`), so no capability the revoke destroyed
 stays in the tree. -/
-def detachRevokedSlots (st : SystemState) (cnodeId : SeLe4n.ObjId) (cn : CNode)
+noncomputable def detachRevokedSlots (st : SystemState) (cnodeId : SeLe4n.ObjId) (cn : CNode)
     (sourceSlot : SeLe4n.Slot) (target : CapTarget) : SystemState :=
   cn.foldCells st (fun acc slot cap =>
     if CNode.revokeTargetLocalKeeps sourceSlot target slot cap then acc
@@ -2345,7 +2345,7 @@ proportional to the removed node's children.
 The derivation-tree revocation (`cspaceRevokeCdtFinalising`) deletes one
 descendant per step, each splice removing one edge, so it takes at most the
 tree's edge count of steps. -/
-def cspaceRevoke (addr : CSpaceAddr) : Kernel Unit :=
+noncomputable def cspaceRevoke (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceLookupSlot addr st with
     | .error e => .error e

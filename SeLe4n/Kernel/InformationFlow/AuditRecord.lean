@@ -411,7 +411,7 @@ the record type can check it without the per-core module.
 `true` exactly when the later event's recorded snapshot carries the earlier
 event's identity.  Both operands come from the event list, which is what
 `chainCausal_is_history_local` turns into a property of the trail. -/
-def declassificationEventNames (later earlier : DeclassificationEvent) : Bool :=
+noncomputable def declassificationEventNames (later earlier : DeclassificationEvent) : Bool :=
   later.predecessorTags.contains earlier.timestamp
 
 /-- V6-H: An audit log is a list of declassification events, ordered by
@@ -525,7 +525,7 @@ def auditLogBounded (log : DeclassificationAuditLog) : Prop :=
   log.length ≤ maxDeclassificationAuditEntries
 
 /-- WS-SM SM8.C.8: decidable form of the capacity invariant. -/
-instance (log : DeclassificationAuditLog) : Decidable (auditLogBounded log) :=
+noncomputable instance (log : DeclassificationAuditLog) : Decidable (auditLogBounded log) :=
   inferInstanceAs (Decidable (log.length ≤ _))
 
 /-- WS-SM SM8.C.8: the empty trail is bounded — the boot witness. -/

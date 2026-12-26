@@ -360,7 +360,7 @@ distinct ids off the three object ids above will do for the predicate. -/
 def donationChainWitnessOuterCaller : SeLe4n.ThreadId := ⟨14⟩
 
 /-- The inner call's caller — the intermediate server, calling onward. -/
-def donationChainWitnessInnerCaller : SeLe4n.ThreadId := ⟨15⟩
+noncomputable def donationChainWitnessInnerCaller : SeLe4n.ThreadId := ⟨15⟩
 
 /-- The witness's scheduling context, heading the inner call's reply.  Public
 because a consumer of the witness needs its objects: WS-OD OD3.8 pops this stack
@@ -372,7 +372,7 @@ def witnessChainSchedContext : SchedContext :=
 
 /-- The witness's inner (head) reply: heads the context (`next := .head`), links
 down to the outer one.  Public for the same reason as `witnessChainSchedContext`. -/
-def witnessChainInnerReply : Reply :=
+noncomputable def witnessChainInnerReply : Reply :=
   { replyId := donationChainWitnessInner,
     callerCode := SeLe4n.ThreadId.linkCode (some donationChainWitnessInnerCaller),
     prevCode := donationChainWitnessOuter.word,
@@ -400,7 +400,7 @@ private def chainWitnessSt2 : SystemState :=
 /-- WS-OD OD2.4: the state a depth-2 Call chain leaves — the context heads the
 inner call's reply, which links down to the outer call's, and every link is
 answered by the object it names. -/
-def donationChainWitness : SystemState :=
+noncomputable def donationChainWitness : SystemState :=
   chainWitnessSt2.withObjectStored donationChainWitnessInner.toObjId
     (.reply witnessChainInnerReply)
 

@@ -1443,7 +1443,7 @@ open Architecture.SyscallArgDecode
 /-- WS-J1-C: Extract the current thread's saved register context from its TCB.
 Returns `objectNotFound` if the thread ID does not correspond to any object,
 or `illegalState` if the object is not a TCB. -/
-def lookupThreadRegisterContext (tid : SeLe4n.ThreadId) : Kernel SeLe4n.RegisterFile :=
+noncomputable def lookupThreadRegisterContext (tid : SeLe4n.ThreadId) : Kernel SeLe4n.RegisterFile :=
   fun st =>
     match st.getObject? tid.toObjId with
     | some (.tcb tcb) => .ok (tcb.registerContext, st)

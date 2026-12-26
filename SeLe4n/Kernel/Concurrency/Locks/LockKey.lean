@@ -103,7 +103,7 @@ instance decLe (a b : LockKey) : Decidable (LockKey.le a b) := by
 noncomputable instance : LE LockKey := ⟨LockKey.le⟩
 noncomputable instance : LT LockKey := ⟨fun a b => a ≤ b ∧ a ≠ b⟩
 instance (a b : LockKey) : Decidable (a ≤ b) := decLe a b
-instance (a b : LockKey) : Decidable (a < b) :=
+noncomputable instance (a b : LockKey) : Decidable (a < b) :=
   inferInstanceAs (Decidable (a ≤ b ∧ a ≠ b))
 
 /-- **LS1.1**: reflexivity, from each arm's own. -/

@@ -105,11 +105,11 @@ structure ObservableState where
   asidPools : Nat → Option SeLe4n.ObjId
 
 /-- Object observability gate under a labeling context. -/
-def objectObservable (ctx : LabelingContext) (observer : IfObserver) (oid : SeLe4n.ObjId) : Bool :=
+noncomputable def objectObservable (ctx : LabelingContext) (observer : IfObserver) (oid : SeLe4n.ObjId) : Bool :=
   securityFlowsTo (ctx.objectLabelOf oid) observer.clearance
 
 /-- Thread observability gate under a labeling context. -/
-def threadObservable (ctx : LabelingContext) (observer : IfObserver) (tid : SeLe4n.ThreadId) : Bool :=
+noncomputable def threadObservable (ctx : LabelingContext) (observer : IfObserver) (tid : SeLe4n.ThreadId) : Bool :=
   securityFlowsTo (ctx.threadLabelOf tid) observer.clearance
 
 -- ============================================================================
@@ -120,7 +120,7 @@ def threadObservable (ctx : LabelingContext) (observer : IfObserver) (tid : SeLe
 is observable iff the referenced entity is within the observer's clearance.
 This prevents CNode projections from leaking the identity of high-domain
 objects through capability slot contents. -/
-def capTargetObservable (ctx : LabelingContext) (observer : IfObserver) (target : CapTarget) : Bool :=
+noncomputable def capTargetObservable (ctx : LabelingContext) (observer : IfObserver) (target : CapTarget) : Bool :=
   match target with
   | .object oid => objectObservable ctx observer oid
   -- WS-SM SM6.D: a reply cap now references a `Reply` object by `ReplyId`; the
@@ -154,7 +154,7 @@ observer that can see that context, and erased (`0`) for one that cannot.  The
 empty word (`0`) answers `false`: erasing it changes nothing, and "the word is
 hidden" then holds of every unbound thread, which the old-word side of each
 binding store needs. -/
-def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
+noncomputable def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
   match SeLe4n.SchedContextId.ofLinkCode k with
   | some s => objectObservable ctx observer s.toObjId
   | none => false
@@ -162,7 +162,7 @@ def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : B
 /-- WS-SX SX9.1 (D34): a word naming a thread is shown to an observer that can
 see that thread, and erased (`0`) for one that cannot; the empty word answers
 `false`, as for `scWordShown`. -/
-def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
+noncomputable def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
   match SeLe4n.ThreadId.ofLinkCode k with
   | some t => threadObservable ctx observer t
   | none => false
@@ -210,7 +210,7 @@ For CNode objects, removes capability slots whose targets are not observable
 by the given observer. All other object types pass through unchanged.
 
 WS-G5: Uses `HashMap.filter` for O(m) filtering on HashMap-backed CNode slots. -/
-def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : KernelObject) : KernelObject :=
+noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : KernelObject) : KernelObject :=
   match obj with
   | .cnode cn =>
       -- WS-ZA ZA5.3 part 4: the derivation links are cleared, as the tree they
@@ -713,7 +713,7 @@ theorem projectKernelObject_schedContext_donationWrite_invariant
 
 WS-F3/F-22: Objects are now filtered through `projectKernelObject` to redact
 CNode slot contents that reference high-domain targets. -/
-def projectObjects (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
+noncomputable def projectObjects (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
     SeLe4n.ObjId → Option KernelObject :=
   fun oid =>
     if objectObservable ctx observer oid then
@@ -741,14 +741,14 @@ noncomputable def projectActiveDomain (_ctx : LabelingContext) (_observer : IfOb
 /-- WS-ZA ZA6.32: Project each interrupt line's state through the label of the
 line's interrupt node: an observer that cannot see the node sees every line it
 names inactive. -/
-def projectIrqSignalLines (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
+noncomputable def projectIrqSignalLines (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
     SeLe4n.Irq → Bool :=
   fun irq => objectObservable ctx observer (irqNodeId irq.toNat) && st.irqSignalLines.mem irq.toNat
 
 /-- WS-UC UC2: object identifiers in ascending order — the one order a list of
 identifiers is shown in, so a view of a set of objects does not depend on the
 order something walked them in. -/
-def sortObjIds (l : List SeLe4n.ObjId) : List SeLe4n.ObjId :=
+noncomputable def sortObjIds (l : List SeLe4n.ObjId) : List SeLe4n.ObjId :=
   l.mergeSort fun a b => decide (a.toNat ≤ b.toNat)
 
 /-- WS-UC UC2: two lists of the same identifiers sort to the same list. -/
@@ -798,7 +798,7 @@ noncomputable def projectObjectIndex (ctx : LabelingContext) (observer : IfObser
 /-- WS-UC UC2: `projectObjectIndex`, read off the object table's keys.  Equal to
 it wherever the bookkeeping agrees with the table
 (`projectObjectIndexByTable_eq`). -/
-def projectObjectIndexByTable (ctx : LabelingContext) (observer : IfObserver)
+noncomputable def projectObjectIndexByTable (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) : List SeLe4n.ObjId :=
   sortObjIds ((st.objects.toList.map Prod.fst).filter (objectObservable ctx observer))
 
@@ -817,7 +817,7 @@ noncomputable def projectDomainTimeRemaining (_ctx : LabelingContext) (_observer
   (st.scheduler.domainTimeRemainingOnCore bootCoreId)
 
 /-- WS-H8/A-36: Project domain schedule (scheduling transparency — always visible). -/
-def projectDomainSchedule (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
+noncomputable def projectDomainSchedule (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
     List DomainScheduleEntry :=
   st.scheduler.domainSchedule
 
@@ -856,7 +856,7 @@ noncomputable def memoryAddressObservable (ctx : LabelingContext) (observer : If
 see**, pool by pool: the range's extent, its free list and its stranded mark
 where the range's first id is observable, nothing where it is not.  A range carries one label
 (`idPoolsLabelled`), so its first id's is every id's. -/
-def projectFreeIds (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
+noncomputable def projectFreeIds (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
     Nat → Option (Nat × Nat × List SeLe4n.ObjId × Bool) :=
   fun k => (st.idPools[k]?).bind fun p =>
     if objectObservable ctx observer (SeLe4n.ObjId.ofNat p.base) then
@@ -869,7 +869,7 @@ label of its own: its label is its pool object's
 (`LabelingContext.asidPoolLabelOf`, l4v's `pasASIDAbs` read at the pool), and a
 free slot, which names no object, shows nothing, so whether a slot is free is
 seen only through the pool objects (`projectObjects`). -/
-def asidPoolObservable (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
+noncomputable def asidPoolObservable (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (k : Nat) : Bool :=
   match st.asidPools.poolAt? k with
   | some oid => objectObservable ctx observer oid
@@ -905,7 +905,7 @@ entries is a write to an object, seen exactly where the pool is.  A pool's
 bindings are its label's state: every binding names a root labelled as its
 pool (`asidBindingsLabelled`), so the roots a visible pool names are
 visible. -/
-def projectAsidPools (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
+noncomputable def projectAsidPools (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
     Nat → Option SeLe4n.ObjId :=
   fun k => if asidPoolObservable ctx observer st k then st.asidPools.poolAt? k else none
 

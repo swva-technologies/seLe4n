@@ -125,7 +125,7 @@ def rwLockSim (abstract : RwLockState) (concrete : RwLockEncoded) : Prop :=
   concrete = encodeRwLock abstract.writerHeld.isSome abstract.readers.length
 
 /-- **WS-SM SM2.C.20**: `rwLockSim` is decidable. -/
-instance decidableRwLockSim (abstract : RwLockState) (concrete : RwLockEncoded) :
+noncomputable instance decidableRwLockSim (abstract : RwLockState) (concrete : RwLockEncoded) :
     Decidable (rwLockSim abstract concrete) := by
   unfold rwLockSim
   exact inferInstance
@@ -400,7 +400,7 @@ final UInt64 state.
 This is the canonical "execute the Rust trace" semantics.  The bisim
 relates the abstract `applyOp` fold to this concrete fold via
 `rwLockSim` after a `.toNat` conversion (UInt64 → Nat). -/
-def concreteFoldBlock (initial_conc : UInt64)
+noncomputable def concreteFoldBlock (initial_conc : UInt64)
     (conc_block : List ConcreteRwLockOp) : UInt64 :=
   conc_block.foldl (fun s op => (concreteApplyOp s op).1) initial_conc
 
@@ -961,7 +961,7 @@ theorem blockBisim_releaseWrite_with_sev_empty_queue
 /-- **WS-RR RR6.16**: the concrete ops a promoted run of readers
 performs as it re-acquires — one `[load, CAS]` pair per admitted core,
 each CAS taking the state the previous one left. -/
-def casPromoteReaderOps (conc : UInt64) : List CoreId → List ConcreteRwLockOp
+noncomputable def casPromoteReaderOps (conc : UInt64) : List CoreId → List ConcreteRwLockOp
   | [] => []
   | c :: rest =>
       [.load c, .casAcquireRead c conc (conc + 1)] ++ casPromoteReaderOps (conc + 1) rest
@@ -970,7 +970,7 @@ def casPromoteReaderOps (conc : UInt64) : List CoreId → List ConcreteRwLockOp
 promotion, mirroring `promoteWaitersOnWriterRelease`'s three cases —
 nothing queued, a writer at the head admitted alone, or a contiguous run
 of readers admitted together. -/
-def casPromoteOps (conc : UInt64) (waiters : List (CoreId × AccessMode)) :
+noncomputable def casPromoteOps (conc : UInt64) (waiters : List (CoreId × AccessMode)) :
     List ConcreteRwLockOp :=
   match waiters with
   | [] => []
@@ -981,7 +981,7 @@ def casPromoteOps (conc : UInt64) (waiters : List (CoreId × AccessMode)) :
 /-- **WS-RR RR6.16**: the packed word after a run of `n` admissions
 from `conc`.  Written as a recursion so the no-wrap side condition is
 discharged where it is needed rather than assumed in the statement. -/
-def casPromotePost (conc : UInt64) : Nat → UInt64
+noncomputable def casPromotePost (conc : UInt64) : Nat → UInt64
   | 0 => conc
   | n + 1 => casPromotePost (conc + 1) n
 

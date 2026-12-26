@@ -126,7 +126,7 @@ def integrityFlowsTo : Integrity → Integrity → Bool
     — so `bibaIntegrity_underLockSet` is a statement about standard BIBA and
     `authorityIntegrity_underLockSet` its twin about the order above.
     `writeRules_differ` is the witness that those are two claims. -/
-def bibaIntegrityFlowsTo : Integrity → Integrity → Bool
+noncomputable def bibaIntegrityFlowsTo : Integrity → Integrity → Bool
   | .trusted, .trusted => true
   | .trusted, .untrusted => false
   | .untrusted, .untrusted => true
@@ -463,7 +463,7 @@ noncomputable def none : DeclassificationPolicy :=
 /-- Declassification is authorized iff: the base policy does NOT allow the
 flow (otherwise it's not declassification) AND the declassification policy
 explicitly permits it. -/
-def isDeclassificationAuthorized
+noncomputable def isDeclassificationAuthorized
     (basePolicy : DomainFlowPolicy)
     (declPolicy : DeclassificationPolicy)
     (src dst : SecurityDomain) : Bool :=
@@ -667,7 +667,7 @@ end LabelMap
 
 /-- Whether a mask admits `a → b` over the four legacy domains (bit
 `4 * a + b` of its low sixteen); no other domain is admitted. -/
-def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
+noncomputable def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
   decide (a.word < 4) && decide (b.word < 4) &&
     ((mask >>> (a.word * 4 + b.word)) &&& 1) == 1
 
@@ -749,7 +749,7 @@ tables hold it, else the mask past the tables, so no number is formed. -/
 
 /-- The override an endpoint carries: none where every flow is admitted, else
 the flows its mask admits. -/
-def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option DomainFlowPolicy :=
+noncomputable def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option DomainFlowPolicy :=
   let m := p.maskAt oid
   if m == 0xFFFF then none else some ⟨legacyMaskAllows m⟩
 
@@ -2020,14 +2020,14 @@ structure GenericLabelingContext where
 
 /-- WS-E5/H-04: Check whether information may flow from a source entity's
 domain to a destination entity's domain under a generic labeling context. -/
-def genericFlowCheck (ctx : GenericLabelingContext)
+noncomputable def genericFlowCheck (ctx : GenericLabelingContext)
     (srcDomain dstDomain : SecurityDomain) : Bool :=
   domainFlowsTo ctx.policy srcDomain dstDomain
 
 
 /-- Check flow with per-endpoint override: if the endpoint has a custom policy,
 use it; otherwise fall back to the global context policy. -/
-def endpointFlowCheck (ctx : GenericLabelingContext)
+noncomputable def endpointFlowCheck (ctx : GenericLabelingContext)
     (epPolicy : EndpointFlowPolicy)
     (endpointId : SeLe4n.ObjId)
     (srcDomain dstDomain : SecurityDomain) : Bool :=

@@ -322,7 +322,7 @@ def vacant : RefusalSlot :=
     requestedTarget := SeLe4n.CPtr.ofNat 0, receiverNamed := false, receiver := ⟨0⟩ }
 
 /-- The slot holding refusal `r`. -/
-def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
+noncomputable def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
   { occupied := true, originatingCore := r.originatingCore, subject := r.subject,
     subjectDomain := r.subjectDomain, syscall := r.syscall,
     reasonCode := r.reason.toDiscriminant, reasonW0 := r.reason.payloadWord 0,
@@ -498,7 +498,7 @@ consequence at the seam.
 Eviction is counted: overwriting an occupied slot advances `droppedCount`, so a
 monitor reading a nonzero drop count knows records are missing rather than
 believing it has seen everything. -/
-def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLedger :=
+noncomputable def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLedger :=
   { attemptCount := saturatingSucc L.attemptCount
     slots := L.slots.set L.nextSlot.val (RefusalSlot.ofRefusal r) L.nextSlot.isLt
     nextSlot := refusalSlotSucc L.nextSlot

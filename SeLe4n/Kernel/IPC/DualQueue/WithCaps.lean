@@ -61,7 +61,7 @@ transfer reads it from (`receiverCapTarget?` of the pre-state).
 `none` covers the shapes that install nothing: a send asking to transfer no
 capabilities (`sendCapRequest`), an endpoint with no waiting receiver, and a
 receiver with no receive slot. -/
-def rendezvousCapsDestination? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def rendezvousCapsDestination? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) : Option SeLe4n.ObjId :=
   if (sendCapRequest st endpointId sender payload).isNone then none
   else (((st.getEndpoint? endpointId).bind (·.recvHead)).bind

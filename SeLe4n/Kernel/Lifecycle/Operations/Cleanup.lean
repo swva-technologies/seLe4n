@@ -287,7 +287,7 @@ IPC state names (sending, calling or receiving there); a thread waiting on no
 endpoint is on no endpoint ring, and nothing is written.  The destroy path's
 dequeue: the thread's own state names the one ring to edit, so nothing sweeps
 the store. -/
-def removeFromEndpointWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def removeFromEndpointWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
     match tcb.ipcState with
@@ -445,7 +445,7 @@ table's `insert` on a key that is present, which is `modify`. -/
     lifecycle metadata and `cleanupTcbReferences` must preserve lifecycle for
     its proofs.
     This prevents dangling-reference scenarios after a TCB is retyped. -/
-def cleanupTcbReferences (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def cleanupTcbReferences (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   -- WS-SM SM8.B (PR #861 review round 15): sweep **every** core, not the boot
   -- core alone.  This runs on the destroy path (`lifecyclePreRetypeCleanup`),
   -- and a retype of a TCB queued on a secondary core used to leave that queue
@@ -493,7 +493,7 @@ remains.
 
 Relocated from `Cancellation.lean` at `v0.35.164` so the destroy path can run
 it — see the section note above. -/
-def cancelBoundDonationOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def cancelBoundDonationOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) :
     Except KernelError SystemState :=
   match tcb.schedContextBinding with
@@ -783,7 +783,7 @@ unheld context is on no release queue.
 So the arm never refuses on a `.donated` binding
 (`cancelDonatedDonationOnCore_ok_of_donated`); it returns `.error .illegalState`
 on any other binding, exactly like the bound arm. -/
-def cancelDonatedDonationOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def cancelDonatedDonationOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) : Except KernelError SystemState :=
   match tcb.schedContextBinding with
   | .donated _ _ => cancelBoundDonationOnCore st tid { tcb with scBindingOwnerCode := 0 }
@@ -846,7 +846,7 @@ every proof that splits on G3's match.
 Called by `lifecyclePreRetypeCleanup`'s TCB arm (the destroy path) since
 `v0.35.164`: a thread is destroyed with its reservation ended the way a
 suspended thread's is — seL4's `finaliseCap` → `unbindFromSc`. -/
-def cancelDonationArmOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def cancelDonationArmOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     Except KernelError SystemState :=
   match tcb.schedContextBinding with
   | .unbound => .ok st
@@ -923,7 +923,7 @@ scId owner` on a donee are the two bindings a context's `boundThread` can name,
 and both lose the reservation when the object is destroyed.  A donee's context
 is **not** returned to its owner here: the owner is already `.unbound`
 (`donationOwnerValid`) and the object it would receive no longer exists. -/
-def releaseSchedContextBinding (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def releaseSchedContextBinding (st : SystemState) (scId : SeLe4n.SchedContextId)
     (sc : SeLe4n.Kernel.SchedContext) : SystemState :=
   match sc.boundThread with
   | none => st

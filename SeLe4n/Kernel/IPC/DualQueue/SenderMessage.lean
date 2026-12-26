@@ -779,7 +779,7 @@ makes (`sendPayloadMessage_frame_eq_blockedSenderMessage`). -/
 /-- WS-ZA ZA4.7: **the capabilities a send transfers** to a waiting receiver:
 the frame's request (`senderFrameCapRequest`) under the capability's grant
 right, none for a fault. -/
-def sendPayloadCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def sendPayloadCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     SendPayload → Option (Capability × Array SeLe4n.CPtr)
   | .frame _ g _ => senderFrameCapRequest st sender tcb g
   | .fault _ _ _ _ => none

@@ -145,7 +145,7 @@ must forget provenance.  The **eight** content-moving arms are the seven-strong 
 declassifying signal (PR #873 round 8: the count said seven, from before
 `.declassifySignal` joined them — the arm whose whole point is that it moves
 content, omitted from the inventory that says which arms do). -/
-def contentFlowClass : SyscallId → ContentFlowClass
+noncomputable def contentFlowClass : SyscallId → ContentFlowClass
   -- The IPC surface: a message or a badge crosses between objects.
   | .send => .movesContent
   | .receive => .movesContent
@@ -433,7 +433,7 @@ The planner needs the object the caller named, and the entry has only the raw
 `CPtr`.  This is the same resolution `syscallResolveCap` performs — caller's
 TCB, its CSpace root capability, `lookupSlot` at 64 bits, then the slot — so the plan is keyed
 on the object the arm acts on rather than on a second reading of the operand. -/
-def syscallOperandCap? (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def syscallOperandCap? (st : SystemState) (tid : SeLe4n.ThreadId)
     (capPtr : SeLe4n.CPtr) : Option Capability :=
   match st.getTcb? tid with
   | none => none
@@ -448,7 +448,7 @@ dispatch resolves it (`syscallOperandCap?` at extra capability 0's address).  A
 declassification invokes the audit-trail capability at `capAddr`; when that
 resolves to no capability the call is refused before its arm, and the plan
 reads none. -/
-def declassifyPlanOperand? (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def declassifyPlanOperand? (st : SystemState) (tid : SeLe4n.ThreadId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) : Option Capability :=
   match syscallOperandCap? st tid capAddr with
   | none => none
@@ -865,7 +865,7 @@ the commit holding no badge and its taint must not outlive that content.
 Delivery to a *bound* TCB writes into that thread's `pendingMessage` and leaves
 the notification untouched — so whatever badge it already held is still there,
 and so is that badge's provenance.  Only the first ordering clears. -/
-def signalClearedNotification (st : SystemState) (nid : SeLe4n.ObjId) :
+noncomputable def signalClearedNotification (st : SystemState) (nid : SeLe4n.ObjId) :
     List SeLe4n.ObjId :=
   match signalDelivery st nid with
   | .toWaiter _ => [nid]
@@ -1122,7 +1122,7 @@ discards a stale `pendingMessage` the same way and is not a clear for the same
 reason; the only thing that may clear a TCB's taint is its own destruction,
 the final delete's retire (`withTaintCleared`), which runs before its id can be
 carved again. -/
-def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List SeLe4n.ObjId :=
   match syscallOperandCap? st tid decoded.capAddr with
   | none => []

@@ -417,13 +417,13 @@ spelling is now `LockKey.objStore` itself. -/
 pairs by folding `insertOrMerge` over the empty set.  Duplicate
 keys are merged via `AccessMode.lub` (write dominates read), so
 the result is well-formed by construction. -/
-def lockSetOfList (pairs : List (LockKey × AccessMode)) : LockSet :=
+noncomputable def lockSetOfList (pairs : List (LockKey × AccessMode)) : LockSet :=
   pairs.foldl (init := LockSet.empty)
     (fun acc p => acc.insertOrMerge p.fst p.snd)
 
 /-- WS-SM SM3.B: extend a `LockSet` with an optional pair.  `none`
 leaves it unchanged; `some (l, m)` does `insertOrMerge`. -/
-def lockSetExtendOpt (S : LockSet) (p : Option (LockKey × AccessMode)) :
+noncomputable def lockSetExtendOpt (S : LockSet) (p : Option (LockKey × AccessMode)) :
     LockSet :=
   match p with
   | none => S
@@ -442,7 +442,7 @@ theorem mem_write_lockSetExtendOpt (S : LockSet)
 
 /-- WS-WQ: a footprint extended by a TCB write lock for each ring neighbour a
 ring write relinks. -/
-def lockSetExtendRing (S : LockSet) (r : RingNeighbours) : LockSet :=
+noncomputable def lockSetExtendRing (S : LockSet) (r : RingNeighbours) : LockSet :=
   lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt S
     (r.waitPrev.map fun t => (tcbLock t, .write)))
     (r.waitNext.map fun t => (tcbLock t, .write)))
@@ -562,7 +562,7 @@ and `some` adds **two** members rather than one:
 `none` is the capless shape and is definitionally the identity
 (`lockSetExtendOpt _ none = _`), so every pin taken before this member
 existed survives by `rfl`. -/
-def lockSet_endpointSend (callerTid : ThreadId)
+noncomputable def lockSet_endpointSend (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (endpointObjId : ObjId)
     (receiverTid : Option ThreadId)
     (destCnodeObjId : Option ObjId := none)
@@ -786,7 +786,7 @@ The receiver's currently-unbound-vs-bound status determines
 whether the actual donation runs; but the lockSet declares the
 upper-bound footprint regardless, so the SC lock is included
 whenever the caller HAS an active SC to potentially donate. -/
-def lockSet_endpointCall (callerTid : ThreadId)
+noncomputable def lockSet_endpointCall (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (endpointObjId : ObjId)
     (receiverTid : Option ThreadId)
     (donatedScId : Option SchedContextId)
@@ -1026,7 +1026,7 @@ recorded there: since WS-HP HP6.2 (`v0.35.44`) the resolved footprints read it
 off `answeredFrameHeadContext?`, so `donatedScHolderTid` is the thread the pop
 sets `.unbound` — `sc.boundThread` of the context the answered frame heads — and
 not the thread that receives the context, which is `replyTargetTid`. -/
-def lockSet_replyRecv (callerTid : ThreadId)
+noncomputable def lockSet_replyRecv (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (replyTargetTid : ThreadId)
     (endpointObjId : ObjId) (newSenderTid : Option ThreadId)
     (donatedScId : Option SchedContextId)
@@ -1216,7 +1216,7 @@ caller's perspective) — but we conservatively include it in read
 mode since the signal path inspects the caller's identity for
 badge attribution.  The notification mutates (waiter dequeue or
 badge merge); the optional waiter TCB mutates (wake-up). -/
-def lockSet_notificationSignal (callerTid : ThreadId)
+noncomputable def lockSet_notificationSignal (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
     (waiterTid : Option ThreadId)
     (boundEndpoint : Option ObjId := none)
@@ -1262,7 +1262,7 @@ caller joins the queue by priority (the waiters link through their TCBs): the
 waiter it joins before, that waiter's predecessor and, when the caller starts a
 run, the run leader before it.  Empty when the queue is empty or the wait
 consumes a badge; the state-resolved instance is `lockSet_notificationWaitOnCore`. -/
-def lockSet_notificationWait (callerTid : ThreadId)
+noncomputable def lockSet_notificationWait (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
     (ring : RingNeighbours) : LockSet :=
   lockSetExtendRing
@@ -1304,7 +1304,7 @@ noncomputable def lockSet_cspaceMint (callerTid : ThreadId)
 including WS-RR RR7.9's state-level member — it mints the same two CDT nodes
 and adds the same edge — and WS-ZA ZA5.4 part 13's source write: copying a
 capability naming an untyped sets the source capability full. -/
-def lockSet_cspaceCopy (callerTid : ThreadId)
+noncomputable def lockSet_cspaceCopy (callerTid : ThreadId)
     (srcCnodeObjId dstCnodeObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
@@ -1320,7 +1320,7 @@ write, and the CDT through `stateLevelLock`.  Its source names a Reply, never an
 untyped, so unlike `cspaceCopy` (WS-ZA ZA5.4 part 13) nothing sets the source
 full and the source CNode is only read.  It does **not** write the Reply object itself
 (only the dst CNode slot), so no `.reply` lock is in the footprint. -/
-def lockSet_mintReplyCap (callerTid : ThreadId)
+noncomputable def lockSet_mintReplyCap (callerTid : ThreadId)
     (srcCnodeObjId dstCnodeObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
@@ -1333,7 +1333,7 @@ def lockSet_mintReplyCap (callerTid : ThreadId)
 Both source and destination CNodes are mutated (cap removed from
 src, inserted to dst), and — WS-RR RR7.9 — the CDT, exactly as `mint` and
 `copy` do. -/
-def lockSet_cspaceMove (callerTid : ThreadId)
+noncomputable def lockSet_cspaceMove (callerTid : ThreadId)
     (srcCnodeObjId dstCnodeObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
@@ -3854,7 +3854,7 @@ noncomputable def lockSet_irqHandlerClear (callerTid : ThreadId) (cnodeRootObjId
 /-- WS-SM SM6.B: `lockSet` for `tcbBindNotification`.  The bound TCB (write —
 `boundNotification`) and the notification (write — `boundTCB`) both mutate; the
 caller TCB is read (identity) and the CSpace root read (cap resolution). -/
-def lockSet_tcbBindNotification (callerTid : ThreadId) (cnodeRootObjId : ObjId)
+noncomputable def lockSet_tcbBindNotification (callerTid : ThreadId) (cnodeRootObjId : ObjId)
     (notificationObjId : ObjId) (targetTcbTid : ThreadId)
     (queueOwner : Option QueueOwner) : LockSet :=
   lockSetExtendOpt
@@ -3867,7 +3867,7 @@ def lockSet_tcbBindNotification (callerTid : ThreadId) (cnodeRootObjId : ObjId)
 
 /-- WS-SM SM6.B: `lockSet` for `tcbUnbindNotification` — same footprint as bind
 (both ends of the binding cleared under write locks). -/
-def lockSet_tcbUnbindNotification (callerTid : ThreadId) (cnodeRootObjId : ObjId)
+noncomputable def lockSet_tcbUnbindNotification (callerTid : ThreadId) (cnodeRootObjId : ObjId)
     (notificationObjId : ObjId) (targetTcbTid : ThreadId)
     (queueOwner : Option QueueOwner) : LockSet :=
   lockSetExtendOpt
@@ -3975,7 +3975,7 @@ target's own TCB, the object the priority is read from.
 
 The caller pre-resolves `targetTcb.schedContextBinding.ownScId?`
 identically to `lockSet_tcbSetPriority`. -/
-def lockSet_tcbSetMCPriority (callerTid authorityTid : ThreadId)
+noncomputable def lockSet_tcbSetMCPriority (callerTid authorityTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (boundSchedContextId : Option SchedContextId)
     (queueOwner : Option QueueOwner) (leaving joining : RingNeighbours) : LockSet :=
@@ -4030,7 +4030,7 @@ kind check.  The caller pre-resolves the capability's `.object` target the way
 `setIPCBufferOp` does; `none` when the lookup fails or the address is zero,
 since the operation then reads no frame.  No VSpace is read: the buffer's
 reads go through the slot's frame capability, as seL4's do. -/
-def lockSet_tcbSetIPCBuffer (callerTid : ThreadId)
+noncomputable def lockSet_tcbSetIPCBuffer (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (bufferFrameObjId : Option ObjId)
     (queueOwner : Option QueueOwner) : LockSet :=
@@ -4057,7 +4057,7 @@ conservative kernel-object footprint — matching `lockSet_tcbSetPriority`'s sha
 The caller pre-resolves `targetTcb.schedContextBinding.scId?` identically to
 `lockSet_tcbSetPriority`; `boundSchedContextId = none` covers the unbound target
 (no replenishments to migrate). -/
-def lockSet_tcbSetAffinity (callerTid : ThreadId)
+noncomputable def lockSet_tcbSetAffinity (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (boundSchedContextId : Option SchedContextId)
     (queueOwner : Option QueueOwner) : LockSet :=
@@ -4156,7 +4156,7 @@ this for every declared `lockSet_<τ>`.
 Returns the list of kinds that *could* appear in the transition's
 lockSet (over all argument values, including all possible
 `Option` cases). -/
-def permittedKinds (sid : SyscallId) : List LockKind :=
+noncomputable def permittedKinds (sid : SyscallId) : List LockKind :=
   match sid with
   -- IPC syscalls.  `.call`, `.reply`, `.replyRecv` may traverse a
   -- SchedContext-donation path (per audit-pass-3 extension).
@@ -4425,7 +4425,7 @@ Total, with no wildcard, so a new syscall decides this at elaboration rather
 than inheriting a default; and it is what `lockSet_consistent_aggregate_covers_every_syscall`
 is stated over, so the inventory's coverage claim names the set it actually
 covers instead of an off-by-one against `SyscallId.count`. -/
-def declaresStaticLockFootprint : SyscallId → Bool
+noncomputable def declaresStaticLockFootprint : SyscallId → Bool
   | .cspaceRevoke => false
   -- **WS-ZA ZA4.3**: a yield that exhausts a budget times out every IPC wait the
   -- SchedContext bounded (`timeoutBlockedThreads`, the timer tick's own arm),
@@ -4469,7 +4469,7 @@ theorem permittedKinds_declassify_admits_every_kind (k : LockKind)
   cases k <;> first | decide | exact absurd hObj (by decide)
 
 /-- WS-SM SM3.B.4 helper: `Decidable` `kind ∈ permittedKinds τ`. -/
-instance (k : LockKind) (sid : SyscallId) :
+noncomputable instance (k : LockKind) (sid : SyscallId) :
     Decidable (k ∈ permittedKinds sid) := by
   unfold permittedKinds
   cases sid <;> exact inferInstance

@@ -2437,7 +2437,7 @@ namespace LinkView
 
 /-- The slots reached from `cur` along next links up to the parent `p`, at most
 `fuel` of them: the executable reading of `p`'s children. -/
-def walk (L : LinkView) (p : SlotRef) : Nat → Option SlotRef → List SlotRef
+noncomputable def walk (L : LinkView) (p : SlotRef) : Nat → Option SlotRef → List SlotRef
   | 0, _ => []
   | _ + 1, none => []
   | n + 1, some w => if w = p then [] else w :: walk L p n (L w .next)

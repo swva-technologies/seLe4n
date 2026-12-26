@@ -133,7 +133,7 @@ structure TicketLockState where
 Every counter is zero; the pending queue is empty; no holder.  This
 is the state every reachable trace begins in (the operational-
 semantics seed for `ticketLock_reachability`). -/
-def TicketLockState.unheld : TicketLockState where
+noncomputable def TicketLockState.unheld : TicketLockState where
   nextTicket := 0
   serving    := 0
   pending    := []
@@ -188,20 +188,20 @@ INV-T2 is encoded via `List.all` (Bool form) plus `= true` so the
 inner bounded quantifier is decidable without appealing to
 `Mathlib.Data.List.Forall`.  The `pendingInRange` helper exposes the
 Bool predicate for downstream use. -/
-def TicketLockState.pendingInRange (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.pendingInRange (s : TicketLockState) : Bool :=
   s.pending.all (fun p => decide (s.serving < p.2 ∧ p.2 < s.nextTicket))
 
 /-- **WS-SM SM2.B.3**: helper Bool encoding for the holder's
 "present" bit — `1` if a holder is set, `0` otherwise.  Used by the
 in-flight-count invariant (INV-T8) below. -/
-def TicketLockState.heldCount (s : TicketLockState) : Nat :=
+noncomputable def TicketLockState.heldCount (s : TicketLockState) : Nat :=
   match s.held with
   | none => 0
   | some _ => 1
 
 /-- **WS-SM SM2.B.3**: helper Bool predicate for INV-T3 — the
 holder's ticket equals `serving` (vacuously true when no holder). -/
-def TicketLockState.holderTicketIsServing (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.holderTicketIsServing (s : TicketLockState) : Bool :=
   match s.held with
   | none => true
   | some h => decide (h.2 = s.serving)
@@ -209,7 +209,7 @@ def TicketLockState.holderTicketIsServing (s : TicketLockState) : Bool :=
 /-- **WS-SM SM2.B.3**: helper Bool predicate for INV-T5 — the
 holder's ticket is not in the pending list (vacuously true when no
 holder). -/
-def TicketLockState.holderTicketDisjointFromPending (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.holderTicketDisjointFromPending (s : TicketLockState) : Bool :=
   match s.held with
   | none => true
   | some h => decide (h.2 ∉ s.pending.map Prod.snd)
@@ -217,7 +217,7 @@ def TicketLockState.holderTicketDisjointFromPending (s : TicketLockState) : Bool
 /-- **WS-SM SM2.B.3**: helper Bool predicate for INV-T7 — the
 holder's core is not in the pending list (vacuously true when no
 holder). -/
-def TicketLockState.holderCoreDisjointFromPending (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.holderCoreDisjointFromPending (s : TicketLockState) : Bool :=
   match s.held with
   | none => true
   | some h => decide (h.1 ∉ s.pending.map Prod.fst)
@@ -394,7 +394,7 @@ All seven conjuncts are decidable:
 
 The `unfold` + `inferInstance` pattern matches the SM2.A
 `MemoryTrace.wellFormed` decidability proof. -/
-instance (s : TicketLockState) : Decidable s.wf := by
+noncomputable instance (s : TicketLockState) : Decidable s.wf := by
   unfold TicketLockState.wf
   exact inferInstance
 
@@ -448,7 +448,7 @@ The function is total and computable; the `core` parameter is
 informational (it identifies which core is observing, useful when
 the spec is lifted to a `MemoryTrace` and an Acquire-load event
 needs to be tagged with the observing core). -/
-def TicketLockState.observeServing (s : TicketLockState) : Nat := s.serving
+noncomputable def TicketLockState.observeServing (s : TicketLockState) : Nat := s.serving
 
 /-- **Witness (SM2.B.6)**: `observeServing` returns the current
 `serving` counter exactly.
@@ -537,7 +537,7 @@ By INV-T4 there is at most one such pending entry; by INV-T6 we
 can identify it uniquely by its `core` field as well, so the
 `filter (fun p => p.1 ≠ c)` correctly removes exactly the
 promoted entry. -/
-def TicketLockState.promotePending (s : TicketLockState) :
+noncomputable def TicketLockState.promotePending (s : TicketLockState) :
     TicketLockState :=
   match s.held, s.pending.find? (fun p => p.2 = s.serving) with
   | none, some (c, t) =>
@@ -552,7 +552,7 @@ Releases the lock from `core` and immediately promotes the next
 pending entry (if any).  This is the "complete" release operation
 the kernel-level release path performs; the SM2.B Rust impl's
 `release()` function refines this composed step. -/
-def TicketLockState.releaseAndPromote (s : TicketLockState) (core : CoreId) :
+noncomputable def TicketLockState.releaseAndPromote (s : TicketLockState) (core : CoreId) :
     TicketLockState :=
   (s.applyOp (.release core)).promotePending
 

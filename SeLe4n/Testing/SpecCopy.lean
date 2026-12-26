@@ -53,16 +53,25 @@ def unfoldBody (n : Name) : MetaM Expr := do
       | throwError "test_copy: {eqn} is not an equation"
     mkLambdaFVars xs rhs
 
+/-- Whether compiled code that names `c` runs anything: the compiler puts the
+right-hand side of `c`'s `@[csimp]` equation, or its `implemented_by`
+target, in its place, and otherwise runs `c` itself. -/
+def compiledForm (env : Environment) (c : Name) : Bool :=
+  match (Compiler.CSimp.ext.getState env).map.find? c with
+  | some e => !isNoncomputable env e.toDeclName
+  | none => match Compiler.getImplementedBy? env c with
+    | some i => !isNoncomputable env i
+    | none => !isNoncomputable env c
+
 /-- Whether `c` is a definition of the seLe4n package, outside the testing
-framework, that has no compiled code. -/
+framework, that compiled code cannot run: it is `noncomputable`, or the fast
+form the compiler swaps in for it is. -/
 def needsCopy (env : Environment) (c : Name) : Bool :=
-  (`SeLe4n).isPrefixOf c && !(`SeLe4n.Testing).isPrefixOf c &&
-    isNoncomputable env c && (env.find? c matches some (.defnInfo _)) &&
-    -- a specification the compiler already replaces by compiled code
-    -- (`@[csimp]`, `implemented_by`) runs that fast form, so it needs no copy
-    !((Compiler.CSimp.ext.getState env).map.find? c).any
-      (fun e => (IR.findEnvDecl env e.toDeclName).isSome) &&
-    !((Compiler.getImplementedBy? env c).any fun i => (IR.findEnvDecl env i).isSome)
+  -- a `private` definition is copied too: its name is the user name inside
+  -- `_private.<module>.0`
+  let u := (privateToUserName? c).getD c
+  (`SeLe4n).isPrefixOf u && !(`SeLe4n.Testing).isPrefixOf u &&
+    (env.find? c matches some (.defnInfo _)) && !compiledForm env c
 
 /-- The mutual block `n` belongs to (`n` alone when it is not mutual). -/
 def blockOf (env : Environment) (n : Name) : List Name :=

@@ -126,7 +126,7 @@ def pageTableInstallLive (st : SystemState) (tableId : SeLe4n.ObjId) : Bool :=
   | none => false
 
 /-- **Does a capability name an installed page table?** -/
-def capabilityNamesInstalledPageTable (st : SystemState) (cap : Capability) : Bool :=
+noncomputable def capabilityNamesInstalledPageTable (st : SystemState) (cap : Capability) : Bool :=
   match cap.target with
   | .object id => pageTableInstallLive st id
   | _ => false
@@ -137,7 +137,7 @@ space (`finaliseDestroyedCapabilities`), which a CNode's destruction by retype
 does not perform — so the retype refuses a CNode for which this holds, as it
 refuses one holding a frame capability's mapping record.  Delete those
 capabilities first. -/
-def cnodeHoldsInstalledPageTableCap (st : SystemState) (cn : CNode) : Bool :=
+noncomputable def cnodeHoldsInstalledPageTableCap (st : SystemState) (cn : CNode) : Bool :=
   !(cn.allSlots fun _ cap => !capabilityNamesInstalledPageTable st cap)
 
 /-- WS-SX SX53.2 part 7: **whether the root at `rootId` is the address space its

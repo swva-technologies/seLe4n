@@ -327,7 +327,7 @@ theorem isQueue_unlink {nx pv nx' pv' : ThreadId → UInt64} {head tail : UInt64
 
 /-- The threads read from code `c` forward along `nx`, at most `fuel` of them;
 reading stops at a `0` link. -/
-def walk (nx : ThreadId → UInt64) : Nat → UInt64 → List ThreadId
+noncomputable def walk (nx : ThreadId → UInt64) : Nat → UInt64 → List ThreadId
   | 0, _ => []
   | n + 1, c => if c = 0 then [] else ⟨c⟩ :: walk nx n (nx ⟨c⟩)
 

@@ -1182,7 +1182,7 @@ def return_shapes() -> dict[str, str]:
     """`syscallReturnShape`'s own arms — the WS-RA total map from syscall to
     the shape of the value it hands back."""
     src = code_view(SHAPE)
-    m = re.search(r"^def syscallReturnShape", src, re.M)
+    m = re.search(r"^(?:noncomputable )?def syscallReturnShape", src, re.M)
     if m is None:
         raise RuntimeError("`syscallReturnShape` not found in SyscallReturn.lean")
     body = src[m.end():]
@@ -1285,7 +1285,7 @@ def recording_classification() -> dict[str, bool]:
     the 31 non-recording syscalls are actually written.
     """
     src = code_view(TAINT)
-    m = re.search(r"^def syscallRecordsDeclassification : SyscallId → Bool$", src, re.M)
+    m = re.search(r"^(?:noncomputable )?def syscallRecordsDeclassification : SyscallId → Bool$", src, re.M)
     if m is None:
         raise RuntimeError(
             "`syscallRecordsDeclassification` not found in TaintPropagation.lean")
@@ -1306,7 +1306,7 @@ def recording_classification() -> dict[str, bool]:
 def classification() -> dict[str, str]:
     """`contentFlowClass`'s own arms, read off its source."""
     src = code_view(TAINT)
-    m = re.search(r"^def contentFlowClass : SyscallId → ContentFlowClass$", src, re.M)
+    m = re.search(r"^(?:noncomputable )?def contentFlowClass : SyscallId → ContentFlowClass$", src, re.M)
     if m is None:
         raise RuntimeError("`contentFlowClass` not found in TaintPropagation.lean")
     body = src[m.end():]

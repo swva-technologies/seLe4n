@@ -2706,7 +2706,7 @@ structure MachineConfig where
     - `maxASID := 65536` (16-bit ASID, ARM64)
     - `memoryMap := []` (no regions by default)
     - `registerCount := 32` (ARM64 GPR count) -/
-noncomputable def defaultMachineConfig : MachineConfig where
+def defaultMachineConfig : MachineConfig where
   registerWidth        := 64
   virtualAddressWidth  := 48
   physicalAddressWidth := 48

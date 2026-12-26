@@ -1028,7 +1028,7 @@ def empty (scId : SeLe4n.SchedContextId) : SchedContext :=
     budgetRemaining := Budget.zero }
 
 /-- Default instance uses sentinel ID and zero budget. -/
-instance : Inhabited SchedContext where
+noncomputable instance : Inhabited SchedContext where
   default := empty ⟨0⟩
 
 end SchedContext

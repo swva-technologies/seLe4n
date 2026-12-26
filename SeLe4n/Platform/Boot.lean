@@ -3754,7 +3754,7 @@ theorem bootFromPlatform_smp_witness
     `setCurrentOnCore` update does not touch `objects` / `cdt` / `lifecycle`,
     so the `IntermediateState` invariant witnesses forward unchanged (the
     `applyMachineConfig` pattern — they do not depend on scheduler fields). -/
-def installIdleThread (ist : IntermediateState)
+noncomputable def installIdleThread (ist : IntermediateState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) : IntermediateState :=
   let withTcb : IntermediateState :=
     Builder.createObject ist (idleThreadId c).toObjId
@@ -4358,7 +4358,7 @@ theorem foldl_storeIdleThread_installs
     (`bootFromPlatformCheckedWithIdleThreads_rejects_invalid`).  A second
     `PlatformConfig` validator would be the `trap.rs` two-classifiers defect in
     miniature. -/
-def bootFromPlatformCheckedWithIdleThreads (config : PlatformConfig) :
+noncomputable def bootFromPlatformCheckedWithIdleThreads (config : PlatformConfig) :
     Except String IntermediateState :=
   (bootFromPlatformChecked config).map fun ist =>
     SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist

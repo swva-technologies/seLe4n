@@ -87,7 +87,7 @@ at most one core, so there is no second core to miss.
 
 Factored out so the dispatch theorems reference it by name (the single object-store
 read site). -/
-def crossCoreSgiBody (pre post : SystemState) (execCore : CoreId) (oid : ObjId)
+noncomputable def crossCoreSgiBody (pre post : SystemState) (execCore : CoreId) (oid : ObjId)
     : Option (CoreId × SgiKind) :=
   match post.getObject? oid with
   | some (KernelObject.tcb tpost) =>

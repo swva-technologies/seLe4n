@@ -548,7 +548,7 @@ def signalWakeDonationCores (st : SystemState) (n : SeLe4n.ObjId) : List CoreId 
 (`signalWakeDonationCores`), both read on the state the signal is handed.  The
 write set of the live `.notificationSignal` arm and of the declassifying
 signal's dispatch. -/
-def sendSignalWriteSet (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
+noncomputable def sendSignalWriteSet (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
   notificationSignalBoundWriteSet st n ++ signalWakeDonationCores st n
 
 /-- **The context seL4's `sendSignal` donation writes**, read on the state the

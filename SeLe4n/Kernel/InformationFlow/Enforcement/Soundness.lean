@@ -607,7 +607,7 @@ The operation checks:
 
 Returns `flowDenied` if normal flow is allowed (use normal checked ops instead).
 Returns `declassificationDenied` if declassification is not authorized. -/
-def declassifyStore
+noncomputable def declassifyStore
     (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy)
     (srcDomain dstDomain : SecurityDomain)

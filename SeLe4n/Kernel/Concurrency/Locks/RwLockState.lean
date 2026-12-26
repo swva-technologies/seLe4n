@@ -92,7 +92,12 @@ structure RwLockState where
   readers    : List CoreId
   /-- The FIFO queue of (waiter core, requested mode) pairs. -/
   waiters    : List (CoreId × AccessMode)
-  deriving DecidableEq
+
+/-- `RwLockState` equality, for proofs: no kernel code compares two lock
+states, so it compiles to nothing. -/
+noncomputable instance : DecidableEq RwLockState :=
+  SeLe4n.decEqVia (fun s => (s.writerHeld, s.readers, s.waiters)) fun a b h => by
+    cases a; cases b; simp only [Prod.mk.injEq] at h; obtain ⟨_, _, _⟩ := h; subst_vars; rfl
 
 /-- `RwLockState`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/

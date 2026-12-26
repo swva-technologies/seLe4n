@@ -217,7 +217,7 @@ footprint members come from, so the declared footprint and the executed pop
 cannot name different frames -- and everything the pop *decides* (which context
 the frame heads, which thread holds it, which caller is outer) is read from this
 operation's own state. -/
-def applyReplyDonation (st : SystemState) (rid : SeLe4n.ReplyId)
+noncomputable def applyReplyDonation (st : SystemState) (rid : SeLe4n.ReplyId)
     (targetVtid : SeLe4n.ValidThreadId)
     : Except KernelError SystemState :=
   let target : SeLe4n.ThreadId := targetVtid.val

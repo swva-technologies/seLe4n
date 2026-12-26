@@ -700,7 +700,7 @@ disagree about *whether* this signal unlinks.
 
 Every other path takes no thread off an endpoint ring: the ring neighbours a wake
 relinks are `notificationSignalRing`'s. -/
-def notificationSignalBoundRing (st : SystemState) (notificationId : SeLe4n.ObjId) :
+noncomputable def notificationSignalBoundRing (st : SystemState) (notificationId : SeLe4n.ObjId) :
     RingNeighbours :=
   match boundDeliveryTarget? st notificationId with
   | some (boundTcb, _) =>
@@ -733,7 +733,7 @@ racing concurrent endpoint receive/cancel paths.  Off the bound path it is exact
 the base footprint (`lockSet_notificationSignal` with the waiter pre-resolved via
 `notificationSignalWaiter?`).  This is the footprint the runtime `withLockSet`
 bracket acquires before invoking the signal. -/
-def lockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
+noncomputable def lockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
     (signaller : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId) : LockSet :=
   match boundDeliveryTarget? st notificationId with
   | some (boundTcb, epId) =>
@@ -757,7 +757,7 @@ on state `st` acquires — `lockSet_notificationWait` (caller TCB write, CNode
 read, notification write), and (**WS-ZA ZA4.4, WS-WQ**) the TCB writes of the
 ring neighbours a blocking wait relinks as the caller joins by priority
 (`notificationWaitRing`). -/
-def lockSet_notificationWaitOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
+noncomputable def lockSet_notificationWaitOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId) : LockSet :=
   lockSet_notificationWait caller cnodeRootObjId notificationId
     (notificationWaitRing st notificationId caller)

@@ -726,7 +726,7 @@ def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n) : CapA
 
 /-- Every slot rewritten by `g` at its index (a whole-CNode filter, off the
 syscall path): the slots read out, then written into empty words. -/
-def mapIdx (a : CapArray n) (g : Nat → Option Capability → Option Capability) : CapArray n :=
+noncomputable def mapIdx (a : CapArray n) (g : Nat → Option Capability → Option Capability) : CapArray n :=
   ofCells (a.view.mapIdx g) (by simp)
 
 @[simp] theorem view_mapIdx (a : CapArray n)

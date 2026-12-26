@@ -272,7 +272,7 @@ def smpPhaseEntry? (p : SmpCompletionPhase) : Option PhaseTheoremEntry :=
 /-- **Entries** `p` registers — every declaration in its inventories, whatever
     its type.  Zero for a phase whose inventories are an assumption ledger or
     absent. -/
-def smpPhaseEntryCount (p : SmpCompletionPhase) : Nat :=
+noncomputable def smpPhaseEntryCount (p : SmpCompletionPhase) : Nat :=
   match smpPhaseEntry? p with
   | some e => if e.kind == PhaseInventoryKind.theoremInventory then e.entryCount else 0
   | none   => 0
@@ -287,7 +287,7 @@ def smpPhaseTheoremCount (p : SmpCompletionPhase) : Nat :=
 /-- Entries registered in a machine-checked inventory across every SMP
     completion phase — the sum of the per-phase entries, never a literal
     written beside them. -/
-def smpInventoriedEntryCount : Nat :=
+noncomputable def smpInventoriedEntryCount : Nat :=
   (SmpCompletionPhase.all.map smpPhaseEntryCount).sum
 
 /-- **Theorems** registered in a machine-checked inventory across every SMP

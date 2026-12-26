@@ -118,7 +118,7 @@ all** — in its run queue, or as its current thread?
 The sweep's guard, and therefore the sweep's write set.  Reading it from the
 pre-state is what lets the destroy path declare the cores it touches instead of
 declaring all of them. -/
-def threadOccupiesCore (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def threadOccupiesCore (st : SystemState) (tid : SeLe4n.ThreadId)
     (c : SeLe4n.Kernel.Concurrency.CoreId) : Bool :=
   st.queuedOn c tid
     || (st.scheduler.currentOnCore c == some tid)
@@ -139,7 +139,7 @@ Same discipline as the v0.32.65 cancellation sweeps (insert-only-on-change).
 Proving the unguarded form inert instead would need "erasing an absent key from
 the object store is the identity", a theorem that is not on file and that
 nothing else wants. -/
-def removeRunnableStepOnCore (tid : SeLe4n.ThreadId) (st : SystemState)
+noncomputable def removeRunnableStepOnCore (tid : SeLe4n.ThreadId) (st : SystemState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) : SystemState :=
   if threadOccupiesCore st tid c then
     -- The same body as `removeRunnableOnCore` (WS-ZA ZA4.5).
@@ -183,7 +183,7 @@ A destroy has no home core to speak of — the object is going away — so this
 sweeps `allCores` rather than resolving one.  That also covers the SM6.E
 review-4 divergence, where a thread is current on a core that is not the one
 `determineTargetCore` names. -/
-def removeRunnableFromAllCores (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def removeRunnableFromAllCores (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   SeLe4n.Kernel.Concurrency.allCores.foldl (removeRunnableStepOnCore tid) st
 
 /-- WS-SM SM8.B: a step at another core leaves this core's run queue alone, so a
@@ -3920,7 +3920,7 @@ so it widened no live footprint — it declared ahead of the code, which is the
 order the plan's own numbering rule requires.  OD4.1 (`v0.35.2`) writes the
 `scReply`, so the declaration is now load-bearing at depth ≥ 2 and inert below
 it, exactly as intended. -/
-def replyStackBelowHead? (st : SystemState) (scId : SeLe4n.SchedContextId) :
+noncomputable def replyStackBelowHead? (st : SystemState) (scId : SeLe4n.SchedContextId) :
     Option SeLe4n.ReplyId × Option SeLe4n.ThreadId :=
   match st.getSchedContext? scId with
   | none => (none, none)
@@ -4074,7 +4074,7 @@ invariants supply rather than one the operation checks, and a declared footprint
 is the union over all argument values -- so the reply footprints name it through
 this resolver too and let `insertOrMerge`'s key merge collapse the two where they
 coincide. -/
-def replyStackHead? (st : SystemState) (scId : SeLe4n.SchedContextId) :
+noncomputable def replyStackHead? (st : SystemState) (scId : SeLe4n.SchedContextId) :
     Option SeLe4n.ReplyId :=
   (st.getSchedContext? scId).bind (·.scReply)
 
@@ -6125,7 +6125,7 @@ theorem cutReplyFrameOut_of_unreciprocated_below (st : SystemState) (rid : SeLe4
 the same two fields the splice reads, so the member a cancellation declares for
 the splice (`cancelSplicedFrameAbove?`) and the object the splice stores cannot
 disagree: `replyFrameAbove?_of_splice_store` is the relation. -/
-def replyFrameAbove? (st : SystemState) (rid : SeLe4n.ReplyId) : Option SeLe4n.ReplyId :=
+noncomputable def replyFrameAbove? (st : SystemState) (rid : SeLe4n.ReplyId) : Option SeLe4n.ReplyId :=
   match st.getReply? rid with
   | none => none
   | some r =>
@@ -6336,7 +6336,7 @@ refusals the splice adds (`above = below`, and a frame below that does not link
 back) leave this `some` while it writes nothing, which over-approximates in the
 sound direction -- a declared-but-unwritten lock costs contention, never soundness,
 where a written object no lock names is a false footprint. -/
-def replyFrameBelow? (st : SystemState) (rid : SeLe4n.ReplyId) : Option SeLe4n.ReplyId :=
+noncomputable def replyFrameBelow? (st : SystemState) (rid : SeLe4n.ReplyId) : Option SeLe4n.ReplyId :=
   match st.getReply? rid with
   | none => none
   | some r =>
@@ -11041,7 +11041,7 @@ rewrite of the store (`WaitRing.insertByPriority`). -/
 /-- WS-ZA ZA4.4, WS-WQ: the first waiter of the ring a blocking wait joins,
 read before the park: `0` when the wait consumes a pending badge (no block) or
 the queue is empty. -/
-def notificationWaitHeadCode (st : SystemState) (notificationId : SeLe4n.ObjId) : UInt64 :=
+noncomputable def notificationWaitHeadCode (st : SystemState) (notificationId : SeLe4n.ObjId) : UInt64 :=
   match st.getNotification? notificationId with
   | some ntfn =>
       match ntfn.pendingBadge with
@@ -11064,7 +11064,7 @@ matches the head where it reads it and the `some` is never built. -/
 first waiter -- the four that waiter's own links name (`TCB.ringNeighbours`),
 read before any write, exactly as the wake's removal reads them.  Empty when
 the signal wakes no waiter. -/
-def notificationSignalRing (st : SystemState) (notificationId : SeLe4n.ObjId) : RingNeighbours :=
+noncomputable def notificationSignalRing (st : SystemState) (notificationId : SeLe4n.ObjId) : RingNeighbours :=
   match notificationSignalWaiter? st notificationId with
   | some waiter =>
       match lookupTcb st waiter with
@@ -11078,7 +11078,7 @@ ring whose first waiter is `h`, read before the join: the waiter it joins before
 waiter's predecessor, and the run leader before it when the newcomer starts a
 run (`WaitRing.insertLinks`).  Empty when the ring is empty.  The notification
 wait and the endpoint block both join a ring this way. -/
-def ringJoinNeighbours (o : ObjectStore) (h : UInt64) (waiter : SeLe4n.ThreadId) :
+noncomputable def ringJoinNeighbours (o : ObjectStore) (h : UInt64) (waiter : SeLe4n.ThreadId) :
     RingNeighbours :=
   if h = 0 then {}
   else
@@ -11094,7 +11094,7 @@ def ringJoinNeighbours (o : ObjectStore) (h : UInt64) (waiter : SeLe4n.ThreadId)
 /-- WS-ZA ZA4.4, WS-WQ: the ring neighbours a blocking wait relinks
 (`ringJoinNeighbours`), read before the park.  Empty when the queue is empty or
 the wait consumes a badge. -/
-def notificationWaitRing (st : SystemState) (notificationId : SeLe4n.ObjId)
+noncomputable def notificationWaitRing (st : SystemState) (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : RingNeighbours :=
   ringJoinNeighbours st.objects (notificationWaitHeadCode st notificationId) waiter
 

@@ -332,7 +332,7 @@ downgrade is authorized and the record is not written — which is what
 The only state this writes is the trail
 (`authorizeDeclassificationOnCore_frame`), which is what makes the invariant
 obligations a one-conjunct affair. -/
-def authorizeDeclassificationOnCore
+noncomputable def authorizeDeclassificationOnCore
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (c : CoreId) (actor : DeclassificationActor) (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) : Kernel Unit :=
@@ -539,7 +539,7 @@ the target.
 Fails closed three ways: an idle core has no subject (`.illegalState`), an
 absent target has no domain to resolve (`.objectNotFound`), and a full trail
 refuses the downgrade (`.auditLogCapacityExceeded`, from §3). -/
-def declassifyObjectFromCore
+noncomputable def declassifyObjectFromCore
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (c : CoreId) (targetId : SeLe4n.ObjId) : Kernel Unit :=
   fun st =>
