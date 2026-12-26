@@ -733,10 +733,7 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
           ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
             (f := fun tcb => { tcb with
               pendingMessage := none
-              timeoutBudget := none
-              queuePrevCode := 0
-              queueNextCode := 0
-              queuePPrevTag := .detached })
+              timeoutBudget := none })
             (fun _ _ => rfl)).trans
             (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
               (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -751,10 +748,7 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
           SystemState.RunQueueEntryStage M
             (((descheduleAt M vtid.val p).updateTcb vtid.val fun tcb => { tcb with
                 pendingMessage := none
-                timeoutBudget := none
-                queuePrevCode := 0
-                queueNextCode := 0
-                queuePPrevTag := .detached }).updateTcb vtid.val
+                timeoutBudget := none }).updateTcb vtid.val
               fun t => { t with threadState := .Inactive }) := by
         intro M p hp hRun
         subst hp
@@ -1017,6 +1011,44 @@ theorem removeFromNotificationWaitQueue_runQueueStage (st : SystemState) (tid : 
     · exact RunQueueStage.of_eq rfl
   · exact RunQueueStage.of_eq rfl
 
+/-- WS-WQ: an endpoint rewritten over an endpoint keeps the run-queue
+agreement: no run-queue fact reads an endpoint. -/
+theorem rewriteEndpointOver_runQueueStage {st : SystemState} {k : SeLe4n.ObjId}
+    {e e' : Endpoint} (hOld : st.objects[k]? = some (.endpoint e))
+    (hA : st.rewriteAdmissible k (.endpoint e')) :
+    RunQueueStage st (st.rewriteObject k (.endpoint e') hA) :=
+  RunQueueStage.insert rfl rfl rfl (fun c => by rw [hOld]; rfl)
+    (by rw [hOld]; exact SystemState.objStateMono_nonTcb rfl rfl)
+    (hR := fun c => by rw [hOld]; rfl) (hV := by rw [hOld]; rfl) (hY := by rw [hOld]; rfl)
+    (hN := by rw [hOld]; rfl)
+
+/-- WS-WQ: the endpoint unlink keeps the run-queue agreement: ring links, then
+the endpoint's word. -/
+theorem removeFromBlockingEndpoint_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) : RunQueueStage st (removeFromBlockingEndpoint st tid e) := by
+  unfold removeFromBlockingEndpoint
+  split
+  · next ep hE _ =>
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word
+    exact (runQueueStage_of_ntfnLinksRewritten fun hInv =>
+        (ntfnLinksRewritten.refl hInv).ofLinkRewrite hL).trans
+      (rewriteEndpointOver_runQueueStage (e := ep)
+        (by rw [hL.non_tcb fun x h => by rw [hE'] at h; cases h]; exact hE') _)
+  · exact RunQueueStage.of_eq rfl
+
+/-- WS-WQ: the endpoint re-queue keeps the run-queue agreement. -/
+theorem requeueEpWaiter_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) :
+    RunQueueStage st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+  unfold SchedContext.PriorityManagement.requeueEpWaiter
+  split
+  · next ep hE _ =>
+    exact (rewriteEndpointOver_runQueueStage (e := ep)
+      ((SystemState.getEndpoint?_eq_some_iff st e ep).mp hE) _).trans
+      (linkNtfnWaiter_runQueueStage rfl)
+  · exact RunQueueStage.of_eq rfl
+
 /-- WS-WQ: the re-queue keeps the run-queue agreement. -/
 theorem requeueNtfnWaiter_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (n : SeLe4n.ObjId) :
@@ -1046,6 +1078,15 @@ theorem reprioritiseThread_runQueueStage (st : SystemState) (tid : SeLe4n.Thread
     · exact ((removeFromNotificationWaitQueue_runQueueStage st tid).trans
         (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
         (requeueNtfnWaiter_runQueueStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
+        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+        (requeueEpWaiter_runQueueStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
+        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+        (requeueEpWaiter_runQueueStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
+        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+        (requeueEpWaiter_runQueueStage _ tid _)
     · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
   · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
 
@@ -1983,7 +2024,6 @@ theorem schedContextUnbindOnCore_runQueueEntryStage {vScId : SeLe4n.ValidObjId}
   SchedContextOps.schedContextUnbind_runQueueEntryStage vScId st st'
     (SchedContextOps.schedContextUnbindOnCore_ok h).2.1
 
-
 /-! ## The yieldTo invocation (WS-ZA ZA6.29) -/
 
 /-- **The resume's placement of a bound context is a stage**: free for core
@@ -2023,7 +2063,6 @@ theorem yieldToRequeue_runQueueEntryStage (st : SystemState) (home : Concurrency
       exact hNot (he ▸ h')
     · exact (SystemState.StateMono.of_agreeOffRunLinks
         (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks st home t)).homedOn hRun.activeAt hHome
-
 
 /-- **The linked branch is a kernel entry that links its caller alone**: the
 link set with both ends clear (`setYieldLink_runQueueEntryStageOn`), the target
@@ -2097,7 +2136,6 @@ theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : Syste
       simpa only [SchedulerState.currentOnCore, SystemState.runRemoveOnCore_current] using h
     obtain ⟨x, hx, -⟩ := hRunS
     exact hc ((d.currentHome c' t h' x hx).symm.trans (hHomeS x hx))
-
 
 /-- WS-ZA ZA6.29 (**the yieldTo invocation is a kernel entry that links the
 executing core's current thread alone**): the completion of the context's
@@ -2182,7 +2220,6 @@ theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
               hHome2 (fun _ => ⟨sc, cT, hSc, hF2 sc hSc, hCT, hY2 cT hCT⟩)
         · exact hSet _
 
-
 /-- The requeue writes run-queue links and core `home`'s flag alone: every
 thread keeps its state fields. -/
 theorem yieldToRequeue_stateMono (S : SystemState) (home : Concurrency.CoreId)
@@ -2251,6 +2288,5 @@ theorem yieldToLinkPrefix_links (st : SystemState) (c : Concurrency.CoreId)
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks _ c caller pC))).trans
     (SystemState.StateMono.of_agreeOffRunLinks
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks _ c t pT)))
-
 
 end SeLe4n.Kernel

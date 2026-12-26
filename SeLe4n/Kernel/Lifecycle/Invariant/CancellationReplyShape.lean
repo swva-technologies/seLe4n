@@ -467,7 +467,6 @@ theorem restoreToReadyStaging_sameSchedContextBindings (st : SystemState)
   · rw [restoreToReadyStaging_objects_ne st tid restart k.toObjId hInv hk] at hTcb'
     exact ⟨tcb', hTcb', rfl⟩
 
-
 /-- **WS-RR RR7.22 (residual, remediation) — the payoff**: after the corrected
 reply arm, **no** thread holds a SchedContext donated by the cancelled caller.
 
@@ -545,10 +544,9 @@ theorem consumeReplyLink_other_tcb_eq (st : SystemState) (tid : SeLe4n.ThreadId)
 the reclaim is inert.
 
 This is what licenses the arm-selected cancellation footprint
-(`cancelArmSpliceNeighbors?`) to stop declaring the victim's `queuePrev` /
-`queueNext` TCB write locks on the reply arm.  A `.blockedOnReply` victim is on
-no endpoint queue, so the arm runs no `spliceOutMidQueueNode` and relinks
-nothing; here that is *checked* rather than read off the definition, by showing
+(`cancelArmRingNeighbours`) to stop declaring the victim's ring neighbours'
+TCB write locks on the reply arm.  A `.blockedOnReply` victim is on no wait
+ring, so the arm runs no ring removal and relinks nothing; here that is *checked* rather than read off the definition, by showing
 every TCB but the victim's survives verbatim.
 
 Confined to `cancelledCallerDonation? = none`, and the general form is
@@ -584,59 +582,6 @@ theorem cancelIpcBlocking_replyArm_noDonation_tcb_frame (st : SystemState)
   rw [restoreToReadyStaging_objects_ne _ v _ k hInvD hNe]
   exact cutThreadReplyFrameOut_tcb_eq st tcbV hInv k t0 hPre
 
--- **WS-RR RR8.8 (`v0.35.193`) — RELOCATED.**  `endpointQueueRemove_ok_getEndpoint?`
--- and `endpointQueueRemove_eq_patches` now live in
--- `SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean`, beside
--- `queueNeighbourPatch` and `spliceOutMidQueueNode_eq_patches` — the definitions
--- they are stated over and the *sibling* answer to the same question ("what does
--- this removal write, named").  They moved because a second asker could not reach
--- them: the single removal's projection lemma
--- (`endpointQueueRemove_preserves_projection`) is stated over `endpointSpliceHigh`
--- and built from `objects_insert_preserves_projection_high`, both of which live in
--- `InformationFlow/Invariant/Operations.lean`, and that module is not in this
--- one's import closure nor this one in its.  One question with one owner and an
--- asker that cannot see it means the owner is in the wrong layer; the two pins
--- are now in the module *both* askers import.
-
-/-- **WS-OD OD3.5: the removal writes four keys and no others** — the endpoint it
-splices, the removed thread, and the two queue neighbours whose links it patches.
-
-The tree had only `endpointQueueRemove_objects_present_backward` (the removal
-occupies no key the pre-state did not), and "some object is still there" is not
-"the object is unchanged", which is what a declared-write-set argument needs.
-The neighbour hypotheses are quantified over the resolution rather than taking
-two threads, so a caller that knows the victim has no successor discharges the
-second by `simp`. -/
-theorem endpointQueueRemove_objects_ne
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (tcb : TCB)
-    (hInv : st.objects.invExt)
-    (hTcb : lookupTcb st tid = some tcb)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (k : SeLe4n.ObjId)
-    (hkEp : k ≠ endpointId) (hkTid : k ≠ tid.toObjId)
-    (hkPrev : ∀ p, tcb.queuePrev = some p → k ≠ p.toObjId)
-    (hkNext : ∀ n, tcb.queueNext = some n → k ≠ n.toObjId) :
-    st'.objects[k]? = st.objects[k]? := by
-  obtain ⟨ep, hEp⟩ :=
-    endpointQueueRemove_ok_getEndpoint? endpointId isReceiveQ tid st st' hStep
-  rw [endpointQueueRemove_eq_patches endpointId isReceiveQ tid st ep tcb hEp hTcb] at hStep
-  simp only [Except.ok.injEq] at hStep
-  subst hStep
-  have hI1 : (queueNeighbourPatch st.objects tcb.queuePrev
-      (queueUnlinkPredecessor tcb)).invExt :=
-    queueNeighbourPatch_invExt _ _ _ hInv
-  have hI2 : (queueNeighbourPatch
-      (queueNeighbourPatch st.objects tcb.queuePrev (queueUnlinkPredecessor tcb))
-      tcb.queueNext (queueUnlinkSuccessor tcb)).invExt :=
-    queueNeighbourPatch_invExt _ _ _ hI1
-  rw [ObjectStore.getElem?_insert_ne _ _ hkTid (ObjectStore.invExt_insert _ _ _ hI2)]
-  rw [ObjectStore.getElem?_insert_ne _ _ hkEp hI2]
-  rw [queueNeighbourPatch_at_other _ tcb.queueNext _ hI1 k
-    (fun n hn h => hkNext n hn h.symm)]
-  exact queueNeighbourPatch_at_other _ tcb.queuePrev _ hInv k
-    (fun p hp h => hkPrev p hp h.symm)
-
 /-- **WS-OD OD3.5: the reply arm writes no TCB the footprint does not name** —
 the general form, with the reclaim live.
 
@@ -647,8 +592,7 @@ the holder and the cancelled caller (`v0.36.136` retired the OD1.4 abort prefix,
 whose splice also rewrote the holder's two queue neighbours).  Both are declared
 members of `lockSet_cancelIpcBlockingOnCore` (the donation holder, the victim),
 which is what licenses the arm-selected footprint to declare no *victim* splice
-neighbour on this arm: the victim's own `queuePrev` / `queueNext` are stale links
-to threads this arm never touches. -/
+neighbour on this arm: the victim, off every ring, holds no ring links. -/
 theorem cancelIpcBlocking_replyArm_tcb_frame (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (ep : SeLe4n.ObjId)
     (scId : SeLe4n.SchedContextId)
@@ -2163,7 +2107,6 @@ theorem removeCallerReplyFrame_preserves_donationChainWellFormed (st st' : Syste
     (fun r hR => cutReplyFrameOutOrSelf_cut_prev_none st rid hInv hChain r hR
       (fun sc => hNotHead' r sc hR)) hStep
 
-
 /-- **WS-RM (`v0.35.6`): on a stack *head* the removal leaves the chain relaxed at
 exactly one key** — the frame it answered.
 
@@ -2233,9 +2176,8 @@ one link with no bundle result at all, so the arm could not be composed.
 It is **not** a third answer to a question the other two cancellation arms
 already answer.  Those prove their *composites* — `sweptAndRestored`,
 `purgedAndRestored` — and neither composite is separable: on the endpoint arm the
-field clear is what repairs the swept thread's own dangling links
-(`sweptAndRestored_tcbQueueLinkIntegrity` holds over the composite and not over
-the sweep), and on the notification arm the purge leaves the victim
+restore is what returns the swept thread to `.ready` after the ring removal,
+and on the notification arm the purge leaves the victim
 `.blockedOnNotification` with its waiter entry gone until the restore makes it
 `.ready`.  The reply arm's four steps *are* separable, because nothing before the
 restore needs the restore to repair it, so the restore's own contribution is
@@ -2255,26 +2197,6 @@ reciprocal one reads only untouched fields, and the `.blockedOnReply ⇒
 replyObject` one loses its antecedent at the restored thread.
 -/
 
-/-- The restore's TCB pullback: away from the restored thread the pre-state's
-record **verbatim**, at the restored thread `restoredTcb`.
-
-The counterpart of `purgedAndRestored_tcb_pullback` at the bare rewrite. -/
-theorem restoreToReadyStaging_tcb_pullback (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (k : SeLe4n.ObjId) (tA : TCB)
-    (h : (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[k]? = some (.tcb tA)) :
-    (k ≠ v.toObjId ∧ st.objects[k]? = some (.tcb tA)) ∨
-      (k = v.toObjId ∧ tA = restoredTcb tcbV restart) := by
-  have hGet : st.getTcb? v = some tcbV := by
-    rw [SystemState.getTcb?_eq_some_iff]; exact lookupTcb_some_objects st v tcbV hLookup
-  by_cases hk : k = v.toObjId
-  · subst hk
-    rw [restoreToReadyStaging_objects_self st v restart tcbV hInv hGet] at h
-    exact Or.inr ⟨rfl, (KernelObject.tcb.inj (Option.some.inj h)).symm⟩
-  · rw [restoreToReadyStaging_objects_ne st v restart k hInv hk] at h
-    exact Or.inl ⟨hk, h⟩
-
 /-- ...and forwards, away from the restored thread. -/
 theorem restoreToReadyStaging_tcb_forward (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool)
@@ -2283,191 +2205,13 @@ theorem restoreToReadyStaging_tcb_forward (st : SystemState) (v : SeLe4n.ThreadI
     (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[k]? = some (.tcb t0) := by
   rw [restoreToReadyStaging_objects_ne st v restart k hInv hk]; exact h
 
-/-- **The restore writes a TCB and nothing else**, so every reading of an object
-of another kind agrees in both directions.
-
-At the restored thread's own key the post-state holds a `.tcb`, and the pre-state
-did too (the rewrite is the identity where the lookup fails), so a non-TCB
-reading is never at that key. -/
-theorem restoreToReadyStaging_nonTcb (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (k : SeLe4n.ObjId) (o : KernelObject) (hNotTcb : ∀ t : TCB, o ≠ .tcb t) :
-    ((Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[k]? = some o) ↔
-      (st.objects[k]? = some o) := by
-  have hGet : st.getTcb? v = some tcbV := by
-    rw [SystemState.getTcb?_eq_some_iff]; exact lookupTcb_some_objects st v tcbV hLookup
-  by_cases hk : k = v.toObjId
-  · subst hk
-    constructor
-    · intro h
-      rw [restoreToReadyStaging_objects_self st v restart tcbV hInv hGet] at h
-      exact absurd (Option.some.inj h).symm (hNotTcb _)
-    · intro h
-      rw [lookupTcb_some_objects st v tcbV hLookup] at h
-      exact absurd (Option.some.inj h).symm (hNotTcb _)
-  · rw [restoreToReadyStaging_objects_ne st v restart k hInv hk]
-
-/-- **The restore writes no queue link.**  Away from the restored thread the TCB
-is the pre-state's; at the restored thread it writes `none` over fields
-`sweptThreadOffQueueChains` already says are `none`. -/
-theorem restoreToReadyStaging_tcb_links (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    (k : SeLe4n.ObjId) (tA : TCB)
-    (h : (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[k]? = some (.tcb tA)) :
-    ∃ t0, st.objects[k]? = some (.tcb t0) ∧
-      tA.queuePrev = t0.queuePrev ∧ tA.queueNext = t0.queueNext := by
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup k tA h with
-    ⟨_, h0⟩ | ⟨hk, rfl⟩
-  · exact ⟨tA, h0, rfl, rfl⟩
-  · obtain ⟨hp, hn⟩ := hOff tcbV hLookup
-    exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
-      by rw [restoredTcb_queuePrev, hp], by rw [restoredTcb_queueNext, hn]⟩
-
-/-- ...and the reading is an equivalence, so a pre-state link reappears
-unchanged. -/
-theorem restoreToReadyStaging_tcb_links_forward (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    (k : SeLe4n.ObjId) (t0 : TCB)
-    (h : st.objects[k]? = some (.tcb t0)) :
-    ∃ tA, (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[k]? = some (.tcb tA) ∧
-      tA.queuePrev = t0.queuePrev ∧ tA.queueNext = t0.queueNext := by
-  have hGet : st.getTcb? v = some tcbV := by
-    rw [SystemState.getTcb?_eq_some_iff]; exact lookupTcb_some_objects st v tcbV hLookup
-  by_cases hk : k = v.toObjId
-  · subst hk
-    have hx : t0 = tcbV := by
-      rw [lookupTcb_some_objects st v tcbV hLookup] at h
-      exact (KernelObject.tcb.inj (Option.some.inj h)).symm
-    obtain ⟨hp, hn⟩ := hOff tcbV hLookup
-    exact ⟨restoredTcb tcbV restart,
-      restoreToReadyStaging_objects_self st v restart tcbV hInv hGet,
-      by rw [restoredTcb_queuePrev, hx, hp], by rw [restoredTcb_queueNext, hx, hn]⟩
-  · exact ⟨t0, restoreToReadyStaging_tcb_forward st v restart hInv k t0 hk h, rfl, rfl⟩
-
-/-- Reachability through the restore is reachability in the pre-state — indeed the
-**same** path, no `queueNext` field having moved. -/
-theorem restoreToReadyStaging_path_transport (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    {x y : SeLe4n.ThreadId}
-    (h : QueueNextPath (Lifecycle.Suspend.restoreToReadyStaging st v restart) x y) :
-    QueueNextPath st x y := by
-  induction h with
-  | single a b tcb hA hN =>
-    obtain ⟨t0, h0, _, hn⟩ :=
-      restoreToReadyStaging_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcb hA
-    exact .single a b t0 h0 (by rw [← hn]; exact hN)
-  | cons a b c tcb hA hN _ ih =>
-    obtain ⟨t0, h0, _, hn⟩ :=
-      restoreToReadyStaging_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcb hA
-    exact .cons a b c t0 h0 (by rw [← hn]; exact hN) ih
-
-/-- The restore preserves the dual-queue system invariant.
-
-Endpoints are untouched (it writes one TCB), no `queueNext` / `queuePrev` field
-moves anywhere, so acyclicity transports path for path; and the restored thread's
-own `queuePPrev` is cleared, which satisfies the RR8.3 pairing outright. -/
-theorem restoreToReadyStaging_dualQueueSystemInvariant (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    -- **PR #897 review (`v0.35.106`)**: the strengthened head boundary carries the
-    -- head's back-pointer, and the restore clears the restored thread's — so a queue
-    -- still naming it as head would be left with a head that has none.  A
-    -- `.blockedOnReply` thread bounds no endpoint queue
-    -- (`notQueueBlocked_bounds_no_endpoint_queue`), but that is
-    -- `queueHeadBlockedConsistent`'s fact rather than this bundle's, so it is stated
-    -- here and supplied by the composite.
-    (hOffEp : ∀ (k : SeLe4n.ObjId) (e : Endpoint), st.objects[k]? = some (.endpoint e) →
-      e.sendQ.head ≠ some v ∧ e.receiveQ.head ≠ some v)
-    (hDual : dualQueueSystemInvariant st) :
-    dualQueueSystemInvariant (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  obtain ⟨hEps, hLink, hAcyc, hPPair, hHD⟩ := hDual
-  have hEpIff : ∀ (k : SeLe4n.ObjId) (ep : Endpoint),
-      ((Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[k]?
-          = some (.endpoint ep)) ↔ (st.objects[k]? = some (.endpoint ep)) :=
-    fun k ep => restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup k (.endpoint ep)
-      (by simp)
-  have hWF : ∀ (q : IntrusiveQueue), intrusiveQueueWellFormed q st → q.head ≠ some v →
-      intrusiveQueueWellFormed q (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-    intro q hq hqHead
-    refine ⟨hq.1, ?_, ?_⟩
-    · intro hd hHd
-      obtain ⟨t0, h0, hp, hpp⟩ := hq.2.1 hd hHd
-      have hNeV : hd.toObjId ≠ v.toObjId := by
-        intro hEq
-        rw [(@ThreadId.toObjId_injective _ _) hEq] at hHd
-        exact absurd hHd hqHead
-      obtain ⟨tA, hA, hpA, _⟩ :=
-        restoreToReadyStaging_tcb_links_forward st v restart tcbV hInv hLookup hOff
-          hd.toObjId t0 h0
-      -- Away from the restored thread the record is the pre-state's verbatim, so
-      -- the head's back-pointer carries with the rest of it.
-      rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-          hd.toObjId tA hA with ⟨-, h0'⟩ | ⟨hv, -⟩
-      · rw [h0] at h0'
-        obtain rfl : tA = t0 := (KernelObject.tcb.inj (Option.some.inj h0')).symm
-        exact ⟨tA, hA, hp, hpp⟩
-      · exact absurd hv hNeV
-    · intro tl hTl
-      obtain ⟨t0, h0, hn⟩ := hq.2.2 tl hTl
-      obtain ⟨tA, hA, _, hnA⟩ :=
-        restoreToReadyStaging_tcb_links_forward st v restart tcbV hInv hLookup hOff
-          tl.toObjId t0 h0
-      exact ⟨tA, hA, by rw [hnA]; exact hn⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro epId ep hEp
-    have hEp0 : st.objects[epId]? = some (.endpoint ep) := (hEpIff epId ep).mp hEp
-    have h0 := hEps epId ep hEp0
-    unfold dualQueueEndpointWellFormed at h0 ⊢
-    rw [hEp0] at h0
-    rw [hEp]
-    obtain ⟨hNeS, hNeR⟩ := hOffEp epId ep hEp0
-    exact ⟨hWF ep.sendQ h0.1 hNeS, hWF ep.receiveQ h0.2 hNeR⟩
-  · refine ⟨?_, ?_⟩
-    · intro a tcbA hA b hNext
-      obtain ⟨t0a, h0a, _, hnA⟩ :=
-        restoreToReadyStaging_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcbA hA
-      obtain ⟨t0b, h0b, hpB⟩ := hLink.1 a t0a h0a b (by rw [← hnA]; exact hNext)
-      obtain ⟨tB, hB, hpBA, _⟩ :=
-        restoreToReadyStaging_tcb_links_forward st v restart tcbV hInv hLookup hOff
-          b.toObjId t0b h0b
-      exact ⟨tB, hB, by rw [hpBA]; exact hpB⟩
-    · intro b tcbB hB a hPrev
-      obtain ⟨t0b, h0b, hpB, _⟩ :=
-        restoreToReadyStaging_tcb_links st v restart tcbV hInv hLookup hOff b.toObjId tcbB hB
-      obtain ⟨t0a, h0a, hnA⟩ := hLink.2 b t0b h0b a (by rw [← hpB]; exact hPrev)
-      obtain ⟨tA, hA, _, hnAA⟩ :=
-        restoreToReadyStaging_tcb_links_forward st v restart tcbV hInv hLookup hOff
-          a.toObjId t0a h0a
-      exact ⟨tA, hA, by rw [hnAA]; exact hnA⟩
-  · exact fun x hPath => hAcyc x
-      (restoreToReadyStaging_path_transport st v restart tcbV hInv hLookup hOff hPath)
-  · intro tid tcb hTcb
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-      tid.toObjId tcb hTcb with ⟨_, h0⟩ | ⟨_, rfl⟩
-    · exact hPPair tid tcb h0
-    · -- `v0.35.99`: both back-pointers, the restore clearing each.
-      exact TCB.queuePPrevAgreesWithPrev_of_pprev_none (restoredTcb_queuePPrev tcbV restart)
-        (restoredTcb_queuePrev tcbV restart)
-  · -- **PR #897 review**: the restore writes one TCB, so no endpoint moves and the
-    -- fifth conjunct transports.
-    exact endpointQueueHeadDisjoint_of_endpointBackward
-      (fun epId ep hEp => (hEpIff epId ep).mp hEp) hHD
-
 /-- The restore frames the timeout budget: it writes no `timeoutBudget`. -/
 theorem restoreToReadyStaging_timeoutBudgetFrame (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) (tcbV : TCB)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV) :
     timeoutBudgetFrame st (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
   intro tid tcb' hTcb'
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
+  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
     tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨hk, rfl⟩
   · exact ⟨tcb', h0, rfl⟩
   · exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
@@ -2479,7 +2223,7 @@ theorem restoreToReadyStaging_allPendingMessagesBounded (st : SystemState)
     (h : allPendingMessagesBounded st) :
     allPendingMessagesBounded (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
   intro tid tcb' msg hTcb' hMsg
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
+  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
     tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨hk, rfl⟩
   · exact h tid tcb' msg h0 hMsg
   · exact h tid tcbV msg (by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup)
@@ -2493,12 +2237,12 @@ theorem restoreToReadyStaging_badgeWellFormed (st : SystemState) (v : SeLe4n.Thr
   refine ⟨?_, ?_⟩
   · intro oid ntfn badge hN hB
     exact h.1 oid ntfn badge
-      ((restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup oid (.notification ntfn)
+      ((restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) oid (.notification ntfn)
         (by simp)).mp hN) hB
   · intro oid o slot cap badge hC hL hB
     cases o with
     | tcb tA =>
-      rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup oid tA hC with
+      rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) oid tA hC with
         ⟨_, h0⟩ | ⟨hk, rfl⟩
       · exact h.2 oid (.tcb tA) slot cap badge h0 hL hB
       · refine h.2 oid (.tcb tcbV) slot cap badge
@@ -2508,7 +2252,7 @@ theorem restoreToReadyStaging_badgeWellFormed (st : SystemState) (v : SeLe4n.Thr
         simpa [KernelObject.slotCap, TCB.spaceSlotCap, hCells] using hL
     | _ =>
       exact h.2 oid _ slot cap badge
-        ((restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup oid _
+        ((restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) oid _
           (by simp)).mp hC) hL hB
 
 theorem restoreToReadyStaging_blockedThreadsPendingMessageConsistent (st : SystemState)
@@ -2518,7 +2262,7 @@ theorem restoreToReadyStaging_blockedThreadsPendingMessageConsistent (st : Syste
     blockedThreadsPendingMessageConsistent
       (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
   intro tid tcb' hTcb'
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
+  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
     tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨_, rfl⟩
   · exact h tid tcb' h0
   · rw [restoredTcb_eq]
@@ -2546,7 +2290,7 @@ theorem restoreToReadyStaging_pendingReceiveReplyWellFormed (st : SystemState)
     intro tid tcb' rid hTcb' hStash
     have hObj : (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[tid.toObjId]?
         = some (.tcb tcb') := (SystemState.getTcb?_eq_some_iff _ tid tcb').mp hTcb'
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
+    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
       tid.toObjId tcb' hObj with ⟨_, h0⟩ | ⟨_, rfl⟩
     · exact (SystemState.getTcb?_eq_some_iff _ tid tcb').mpr h0
     · rw [restoredTcb_pendingReceiveReply] at hStash
@@ -2556,7 +2300,7 @@ theorem restoreToReadyStaging_pendingReceiveReplyWellFormed (st : SystemState)
     obtain ⟨hEp, r, hr, hrc⟩ := h.1 tid tcb' rid (hPull tid tcb' rid hTcb' hStash) hStash
     refine ⟨hEp, r, ?_, hrc⟩
     exact (SystemState.getReply?_eq_some_iff _ rid r).mpr
-      ((restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup rid.toObjId (.reply r)
+      ((restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) rid.toObjId (.reply r)
         (by simp)).mpr ((SystemState.getReply?_eq_some_iff st rid r).mp hr))
   · intro tid₁ tid₂ tcb₁ tcb₂ rid h1 h2 hs1 hs2
     exact h.2.1 tid₁ tid₂ tcb₁ tcb₂ rid (hPull tid₁ tcb₁ rid h1 hs1)
@@ -2565,233 +2309,8 @@ theorem restoreToReadyStaging_pendingReceiveReplyWellFormed (st : SystemState)
     obtain ⟨r, hr, hrc⟩ := h.2.2 tid tcb' rid (hPull tid tcb' rid hTcb' hStash) hStash
     refine ⟨r, ?_, hrc⟩
     exact (SystemState.getReply?_eq_some_iff _ rid r).mpr
-      ((restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup rid.toObjId (.reply r)
+      ((restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) rid.toObjId (.reply r)
         (by simp)).mpr ((SystemState.getReply?_eq_some_iff st rid r).mp hr))
-
-/-- No `queueNext` edge in the restored state touches the restored thread: it
-points at nothing (the restore cleared its link) and nothing points at it (link
-integrity would give it a `queuePrev`, which `sweptThreadOffQueueChains`
-denies). -/
-theorem restoreToReadyStaging_edge_avoids_victim (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (a b : SeLe4n.ThreadId) (tcbA : TCB)
-    (hA : (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[a.toObjId]?
-      = some (.tcb tcbA))
-    (hNext : tcbA.queueNext = some b) :
-    a.toObjId ≠ v.toObjId ∧ b.toObjId ≠ v.toObjId := by
-  obtain ⟨hp, hn⟩ := hOff tcbV hLookup
-  have hGet : st.getTcb? v = some tcbV := by
-    rw [SystemState.getTcb?_eq_some_iff]; exact lookupTcb_some_objects st v tcbV hLookup
-  have hav : a.toObjId ≠ v.toObjId := by
-    intro hEq
-    rw [hEq, restoreToReadyStaging_objects_self st v restart tcbV hInv hGet] at hA
-    have hx : tcbA = restoredTcb tcbV restart := (KernelObject.tcb.inj (Option.some.inj hA)).symm
-    rw [hx, restoredTcb_queueNext] at hNext
-    cases hNext
-  refine ⟨hav, ?_⟩
-  intro hEq
-  obtain ⟨t0, h0, _, hnA⟩ :=
-    restoreToReadyStaging_tcb_links st v restart tcbV hInv hLookup hOff a.toObjId tcbA hA
-  obtain ⟨tB, hB, hpB⟩ := hLink.1 a t0 h0 b (by rw [← hnA]; exact hNext)
-  rw [hEq, lookupTcb_some_objects st v tcbV hLookup] at hB
-  have hy : tB = tcbV := (KernelObject.tcb.inj (Option.some.inj hB)).symm
-  rw [hy, hp] at hpB
-  cases hpB
-
-theorem restoreToReadyStaging_queueNextTargetBlocked (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hTgt : queueNextTargetBlocked st) :
-    queueNextTargetBlocked (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  intro a b tcbA tcbB hA hB hNext
-  obtain ⟨hav, hbv⟩ := restoreToReadyStaging_edge_avoids_victim st v restart tcbV hInv hLookup
-    hLink hOff a b tcbA hA hNext
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-    a.toObjId tcbA hA with ⟨_, h0a⟩ | ⟨hk, _⟩
-  · rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-      b.toObjId tcbB hB with ⟨_, h0b⟩ | ⟨hk, _⟩
-    · exact hTgt a b tcbA tcbB h0a h0b hNext
-    · exact absurd hk hbv
-  · exact absurd hk hav
-
-/-- WS-ZA ZA5.4 part 27: the staging restore keeps every thread with a queue
-successor blocked on an endpoint — a post-state edge avoids the victim, whose
-neighbours keep their records. -/
-theorem restoreToReadyStaging_endpointQueueLinksOnlyBlocked (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hTgt : endpointQueueLinksOnlyBlocked st) :
-    endpointQueueLinksOnlyBlocked (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  intro a tcbA hA hNext
-  cases hNb : tcbA.queueNext with
-  | none => exact absurd hNb hNext
-  | some b =>
-  obtain ⟨hav, -⟩ := restoreToReadyStaging_edge_avoids_victim st v restart tcbV hInv hLookup
-    hLink hOff a b tcbA hA hNb
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-    a.toObjId tcbA hA with ⟨_, h0a⟩ | ⟨hk, _⟩
-  · exact hTgt a tcbA h0a hNext
-  · exact absurd hk hav
-
-theorem restoreToReadyStaging_queueNextBlockingConsistent (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hQNB : queueNextBlockingConsistent st) :
-    queueNextBlockingConsistent (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  intro a b tcbA tcbB hA hB hNext
-  obtain ⟨hav, hbv⟩ := restoreToReadyStaging_edge_avoids_victim st v restart tcbV hInv hLookup
-    hLink hOff a b tcbA hA hNext
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-    a.toObjId tcbA hA with ⟨_, h0a⟩ | ⟨hk, _⟩
-  · rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-      b.toObjId tcbB hB with ⟨_, h0b⟩ | ⟨hk, _⟩
-    · exact hQNB a b tcbA tcbB h0a h0b hNext
-    · exact absurd hk hbv
-  · exact absurd hk hav
-
-theorem restoreToReadyStaging_endpointQueueNoDup (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hLink : tcbQueueLinkIntegrity st) (hOff : sweptThreadOffQueueChains st v)
-    (hNoDup : endpointQueueNoDup st) :
-    endpointQueueNoDup (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  intro oid ep hEp
-  have hEp0 : st.objects[oid]? = some (.endpoint ep) :=
-    (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup oid (.endpoint ep)
-      (by simp)).mp hEp
-  refine ⟨?_, (hNoDup oid ep hEp0).2⟩
-  intro tid tcb hTcb hSelf
-  obtain ⟨hav, _⟩ := restoreToReadyStaging_edge_avoids_victim st v restart tcbV hInv hLookup
-    hLink hOff tid tid tcb hTcb hSelf
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-    tid.toObjId tcb hTcb with ⟨_, h0⟩ | ⟨hk, _⟩
-  · exact (hNoDup oid ep hEp0).1 tid tcb h0 hSelf
-  · exact absurd hk hav
-
-theorem restoreToReadyStaging_ipcStateQueueMembershipConsistent (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hOff : sweptThreadOffQueueChains st v)
-    (hMem : ipcStateQueueMembershipConsistent st) :
-    ipcStateQueueMembershipConsistent
-      (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  obtain ⟨_, hvn⟩ := hOff tcbV hLookup
-  intro tid tcb' hTcb'
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-    tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨_, rfl⟩
-  · have hPre := hMem tid tcb' h0
-    have hFwd : ∀ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-        st.objects[prev.toObjId]? = some (.tcb prevTcb) → TCB.queueNext prevTcb = some tid →
-        ∃ (p : SeLe4n.ThreadId) (pTcb : TCB),
-          (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[p.toObjId]?
-            = some (.tcb pTcb) ∧ TCB.queueNext pTcb = some tid := by
-      intro prev prevTcb hPrev hPN
-      have hpv : prev.toObjId ≠ v.toObjId := by
-        intro hEq
-        rw [hEq, lookupTcb_some_objects st v tcbV hLookup] at hPrev
-        have hx : prevTcb = tcbV := (KernelObject.tcb.inj (Option.some.inj hPrev)).symm
-        rw [hx, hvn] at hPN
-        cases hPN
-      exact ⟨prev, prevTcb,
-        restoreToReadyStaging_tcb_forward st v restart hInv prev.toObjId prevTcb hpv hPrev, hPN⟩
-    cases hI : tcb'.ipcState with
-    | blockedOnSend epId =>
-      rw [hI] at hPre
-      obtain ⟨ep, hEp, hW⟩ := hPre
-      refine ⟨ep, (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup epId
-        (.endpoint ep) (by simp)).mpr hEp, ?_⟩
-      rcases hW with hHd | ⟨prev, prevTcb, hPrev, hPN⟩
-      · exact Or.inl hHd
-      · exact Or.inr (hFwd prev prevTcb hPrev hPN)
-    | blockedOnCall epId =>
-      rw [hI] at hPre
-      obtain ⟨ep, hEp, hW⟩ := hPre
-      refine ⟨ep, (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup epId
-        (.endpoint ep) (by simp)).mpr hEp, ?_⟩
-      rcases hW with hHd | ⟨prev, prevTcb, hPrev, hPN⟩
-      · exact Or.inl hHd
-      · exact Or.inr (hFwd prev prevTcb hPrev hPN)
-    | blockedOnReceive epId =>
-      rw [hI] at hPre
-      obtain ⟨ep, hEp, hW⟩ := hPre
-      refine ⟨ep, (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup epId
-        (.endpoint ep) (by simp)).mpr hEp, ?_⟩
-      rcases hW with hHd | ⟨prev, prevTcb, hPrev, hPN⟩
-      · exact Or.inl hHd
-      · exact Or.inr (hFwd prev prevTcb hPrev hPN)
-    | _ => trivial
-  · rw [restoredTcb_ipcState]
-    trivial
-
-theorem restoreToReadyStaging_queueHeadBlockedConsistent (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (epV : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
-    (hHead : queueHeadBlockedConsistent st)
-    (hTail : endpointQueueTailBlockedConsistent st) :
-    queueHeadBlockedConsistent (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  intro epId ep hd tcbHd hEp hHd
-  have hEp0 : st.objects[epId]? = some (.endpoint ep) :=
-    (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup epId (.endpoint ep)
-      (by simp)).mp hEp
-  obtain ⟨hSH, hRH, _, _⟩ := notQueueBlocked_bounds_no_endpoint_queue st v tcbV hLookup
-    (fun _ h => by rw [hBlocked] at h; cases h)
-    (fun _ h => by rw [hBlocked] at h; cases h)
-    (fun _ h => by rw [hBlocked] at h; cases h) hHead hTail epId ep hEp0
-  constructor
-  · intro hx
-    have hdv : hd.toObjId ≠ v.toObjId := fun hEq =>
-      hRH (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-      hd.toObjId tcbHd hHd with ⟨_, h0⟩ | ⟨hk, _⟩
-    · exact (hHead epId ep hd tcbHd hEp0 h0).1 hx
-    · exact absurd hk hdv
-  · intro hx
-    have hdv : hd.toObjId ≠ v.toObjId := fun hEq =>
-      hSH (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-      hd.toObjId tcbHd hHd with ⟨_, h0⟩ | ⟨hk, _⟩
-    · exact (hHead epId ep hd tcbHd hEp0 h0).2 hx
-    · exact absurd hk hdv
-
-theorem restoreToReadyStaging_endpointQueueTailBlockedConsistent (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (epV : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
-    (hHead : queueHeadBlockedConsistent st)
-    (hTail : endpointQueueTailBlockedConsistent st) :
-    endpointQueueTailBlockedConsistent
-      (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  intro epId ep tl tcbTl hEp hTl
-  have hEp0 : st.objects[epId]? = some (.endpoint ep) :=
-    (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup epId (.endpoint ep)
-      (by simp)).mp hEp
-  obtain ⟨_, _, hST, hRT⟩ := notQueueBlocked_bounds_no_endpoint_queue st v tcbV hLookup
-    (fun _ h => by rw [hBlocked] at h; cases h)
-    (fun _ h => by rw [hBlocked] at h; cases h)
-    (fun _ h => by rw [hBlocked] at h; cases h) hHead hTail epId ep hEp0
-  constructor
-  · intro hx
-    have htv : tl.toObjId ≠ v.toObjId := fun hEq =>
-      hRT (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-      tl.toObjId tcbTl hTl with ⟨_, h0⟩ | ⟨hk, _⟩
-    · exact (hTail epId ep tl tcbTl hEp0 h0).1 hx
-    · exact absurd hk htv
-  · intro hx
-    have htv : tl.toObjId ≠ v.toObjId := fun hEq =>
-      hST (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
-      tl.toObjId tcbTl hTl with ⟨_, h0⟩ | ⟨hk, _⟩
-    · exact (hTail epId ep tl tcbTl hEp0 h0).2 hx
-    · exact absurd hk htv
 
 /-- **The restore's donation-owner conjunct, and the one hypothesis it needs.**
 
@@ -2816,7 +2335,7 @@ theorem restoreToReadyStaging_donationOwnerValid (st : SystemState)
     intro hEqO
     exact hNotOwner tid t0 scId h0
       (by rw [hEq.trans hBind, SeLe4n.ThreadId.toObjId_injective _ _ hEqO])
-  refine ⟨⟨sc, (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup
+  refine ⟨⟨sc, (restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
     scId.toObjId (.schedContext sc) (by simp)).mpr hSc, hBound⟩, oTcb,
     restoreToReadyStaging_tcb_forward st v restart hInv owner.toObjId oTcb hOv hO,
     hUnb, hBlk⟩
@@ -2837,11 +2356,11 @@ theorem restoreToReadyStaging_replyCallerLinkageExcept (st : SystemState)
   have hRep : ∀ (rid : SeLe4n.ReplyId) (r : Reply),
       ((Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[rid.toObjId]?
           = some (.reply r)) ↔ (st.objects[rid.toObjId]? = some (.reply r)) :=
-    fun rid r => restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup
+    fun rid r => restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
       rid.toObjId (.reply r) (by simp)
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · intro tid tcb' rid hTcb' hRO
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
+    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
       tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨hk, rfl⟩
     · obtain ⟨r, hr, hrc⟩ := h.1.1 tid tcb' rid h0 hRO
       exact ⟨r, (hRep rid r).mpr hr, hrc⟩
@@ -2866,7 +2385,7 @@ theorem restoreToReadyStaging_replyCallerLinkageExcept (st : SystemState)
       exact ⟨t0, restoreToReadyStaging_tcb_forward st v restart hInv tid.toObjId t0 hne h0,
         hRO, Or.inr ⟨ep, hBlk⟩⟩
   · intro tid tcb' ep hTcb' hBlk
-    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
+    rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
       tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨_, rfl⟩
     · exact h.2 tid tcb' ep h0 hBlk
     · rw [restoredTcb_ipcState] at hBlk
@@ -2884,9 +2403,9 @@ theorem restoreToReadyStaging_blockedThreadTimeoutConsistent (st : SystemState)
     (hVBudget : tcbV.timeoutBudget = none) (h : blockedThreadTimeoutConsistent st) :
     blockedThreadTimeoutConsistent (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
   refine blockedThreadTimeoutConsistent_of_rewrites h (fun t tcb' scId hT hB => ?_)
-    (fun o sc hO => ⟨sc, (restoreToReadyStaging_nonTcb st v restart tcbV hInv hLookup o _
+    (fun o sc hO => ⟨sc, (restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) o _
       (fun _ e => by cases e)).mpr hO⟩)
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup t.toObjId tcb' hT with
+  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) t.toObjId tcb' hT with
     ⟨_, h0⟩ | ⟨hk, -⟩
   · exact ⟨tcb', h0, hB, rfl⟩
   · obtain ⟨tcb0, h0, hEq⟩ := restoreToReadyStaging_timeoutBudgetFrame st v restart tcbV hInv
@@ -2900,57 +2419,34 @@ theorem restoreToReadyStaging_blockedThreadTimeoutConsistent (st : SystemState)
 establishes `ipcInvariantFull` with the reply linkage relaxed at the thread it
 wakes.
 
-Four hypotheses beyond the bundle, and each is a fact about a different way the
+Two hypotheses beyond the bundle, and each is a fact about a different way the
 step could break a conjunct.  `hVBudget` — the woken thread holds no timeout
 budget — is the timeout conjunct's: it says a budget-carrying thread is blocked,
 and this step makes one `.ready`; only the woken thread's budget is asked for, so
 a caller holding the system-wide `allTimeoutBudgetsNone` reads it off at the
-victim.  `hOff` is the queue-coherence fact —
-the step clears the woken thread's links with nothing to repair a neighbour, and
-`ipcInvariantFull` carries no connectivity.  `hNotOwner` is what the reclaim
-establishes.  And the blocking state is what puts the thread off every endpoint
-queue boundary.
+victim.  `hNotOwner` is what the reclaim establishes.  A reply-blocked thread
+waits on no ring (WS-WQ), so the step touches no wait queue.
 
 The one conjunct it cannot carry is the sixteenth, which is why the conclusion is
 the relaxed bundle: see `ipcInvariantFullExceptReplyLinkage`. -/
 theorem restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage
     (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) (tcbV : TCB)
-    (epV : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hBundle : ipcInvariantFull st)
     (hVBudget : tcbV.timeoutBudget = none)
-    (hOff : sweptThreadOffQueueChains st v)
     (hNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.schedContextBinding ≠ .donated scId v) :
     ipcInvariantFullExceptReplyLinkage
       (Lifecycle.Suspend.restoreToReadyStaging st v restart) v := by
-  obtain ⟨hIpc, hDual, hBnd, hBadge, hBlkMsg, hNoDup, hMem, hQNB, hQHB, hTimeout,
-    hDonAcyc, hDonOwner, hDonBudget, hReplyLink, hStash,
-    hDonUnique, hTailBlk, hTgt, hNBR, hLinks⟩ := hBundle
-  have hLink : tcbQueueLinkIntegrity st := hDual.2.1
+  obtain ⟨hIpc, hBnd, hBadge, hBlkMsg, hTimeout, hDonAcyc, hDonOwner, hDonBudget, hReplyLink,
+    hStash, hDonUnique, hNBR⟩ := hBundle
   have hBind := restoreToReadyStaging_sameSchedContextBindings st v restart hInv
   exact ⟨Lifecycle.Suspend.restoreToReadyStaging_preserves_ipcInvariant st v restart hInv hIpc,
-    restoreToReadyStaging_dualQueueSystemInvariant st v restart tcbV hInv hLookup hOff
-      (fun k e hE =>
-        let o := notQueueBlocked_bounds_no_endpoint_queue st v tcbV hLookup
-          (fun _ h => by rw [hBlocked] at h; cases h)
-          (fun _ h => by rw [hBlocked] at h; cases h)
-          (fun _ h => by rw [hBlocked] at h; cases h)
-          hQHB hTailBlk k e hE
-        ⟨o.1, o.2.1⟩) hDual,
     restoreToReadyStaging_allPendingMessagesBounded st v restart tcbV hInv hLookup hBnd,
     restoreToReadyStaging_badgeWellFormed st v restart tcbV hInv hLookup hBadge,
     restoreToReadyStaging_blockedThreadsPendingMessageConsistent st v restart tcbV hInv
       hLookup hBlkMsg,
-    restoreToReadyStaging_endpointQueueNoDup st v restart tcbV hInv hLookup hLink hOff hNoDup,
-    restoreToReadyStaging_ipcStateQueueMembershipConsistent st v restart tcbV hInv hLookup
-      hOff hMem,
-    restoreToReadyStaging_queueNextBlockingConsistent st v restart tcbV hInv hLookup hLink
-      hOff hQNB,
-    restoreToReadyStaging_queueHeadBlockedConsistent st v restart tcbV epV hInv hLookup
-      hBlocked hQHB hTailBlk,
     restoreToReadyStaging_blockedThreadTimeoutConsistent st v restart tcbV hInv hLookup hVBudget
       hTimeout,
     restoreToReadyStaging_donationChainAcyclic st v restart hInv hDonAcyc,
@@ -2959,13 +2455,8 @@ theorem restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage
     restoreToReadyStaging_replyCallerLinkageExcept st v restart tcbV hInv hLookup hReplyLink,
     restoreToReadyStaging_pendingReceiveReplyWellFormed st v restart tcbV hInv hLookup hStash,
     donationOwnerUnique_of_sameSchedContextBindings hBind hDonUnique,
-    restoreToReadyStaging_endpointQueueTailBlockedConsistent st v restart tcbV epV hInv
-      hLookup hBlocked hQHB hTailBlk,
-    restoreToReadyStaging_queueNextTargetBlocked st v restart tcbV hInv hLookup hLink hOff hTgt,
     notificationBindingReciprocal.of_codes
-      (restoreToReadyStaging_sameNotificationBindings st v restart hInv) hNBR,
-    restoreToReadyStaging_endpointQueueLinksOnlyBlocked st v restart tcbV hInv hLookup hLink hOff
-      hLinks⟩
+      (restoreToReadyStaging_sameNotificationBindings st v restart hInv) hNBR⟩
 
 /-- **WS-RR RR8.7 — the teardown closes the relaxation it was opened for.**
 
@@ -3038,18 +2529,14 @@ noncomputable def restoredAndConsumed (st : SystemState) (v : SeLe4n.ThreadId) (
 
 /-- **WS-RR RR8.7 — the teardown pair's keystone**: it preserves `ipcInvariantFull`.
 
-The hypotheses are the restore's: the victim resolves and is reply-blocked, the
-timeout-budget discipline, this arm's queue-coherence fact, and the no-donation
-fact the reclaim establishes.  The teardown needs nothing further — everything it
+The hypotheses are the restore's: the victim resolves, the timeout-budget
+discipline, and the no-donation fact the reclaim establishes.  The teardown needs nothing further — everything it
 asks of its own pre-state is read off `restoredTcb`. -/
 theorem restoredAndConsumed_preserves_ipcInvariantFull (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (restart : Bool)
-    (epV : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hBundle : ipcInvariantFull st)
     (hVBudget : tcbV.timeoutBudget = none)
-    (hOff : sweptThreadOffQueueChains st v)
     (hNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.schedContextBinding ≠ .donated scId v) :
     ipcInvariantFull (restoredAndConsumed st v tcbV restart) := by
@@ -3062,8 +2549,7 @@ theorem restoredAndConsumed_preserves_ipcInvariantFull (st : SystemState)
     (restoredTcb_replyObject tcbV restart)
     (fun ep => by rw [restoredTcb_ipcState]; intro hc; cases hc)
     (restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage st v restart tcbV
-      epV hInv hLookup hBlocked hBundle hVBudget hOff hNotOwner)
-
+      hInv hLookup hBundle hVBudget hNotOwner)
 
 -- ============================================================================
 -- WS-RR RR8.7 — §12  The reclaim's bundle carriage
@@ -3264,10 +2750,7 @@ the first, and a binding with no frame satisfies the first vacuously.  Neither
 follows from `ipcInvariantFull` either — `donationOwnerValid` relates a donation to
 no reply object and `donationChainWellFormed` carries no binding clause at all,
 which is WS-HP HP7's own reason for keeping `replyFrameHeadHolderDonation` stated.
-
-`hOff` is the arm's queue-coherence fact, exactly as the notification arm takes it:
-the restore clears the victim's links with nothing to repair a neighbour, and the
-bundle carries no connectivity. -/
+ -/
 theorem cancelIpcBlocking_replyArm_preserves_ipcInvariantFull
     (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
     (epV : SeLe4n.ObjId)
@@ -3276,7 +2759,6 @@ theorem cancelIpcBlocking_replyArm_preserves_ipcInvariantFull
     (hBundle : ipcInvariantFull st)
     (hResolves : cancelDonationResolves st v tcbV)
     (hBud : tcbV.timeoutBudget = none)
-    (hOff : sweptThreadOffQueueChains st v)
     (hOwed : ∀ rid, tcbV.replyObject = some rid → replyFrameHeadHolderDonation st rid v)
     (hHolder : donatedContextIsOwnerFrameHead st v)
     (hStack : cancelDonationStackValid st v tcbV) :
@@ -3308,18 +2790,10 @@ theorem cancelIpcBlocking_replyArm_preserves_ipcInvariantFull
     exact returnDonationToCancelledCaller_no_donation_to_victim st v tcbV hObjInv hLookup
       hBundle.donationOwnerValid hBundle.replyCallerLinkage.1 hResolves hHolder hStack tid tcb scId
       (cutThreadReplyFrameOut_tcb_backward _ tcbV hInvR tid.toObjId tcb hAt)
-  -- And the queue-coherence fact, which survives because only the binding moved.
-  have hOffS : sweptThreadOffQueueChains (cutThreadReplyFrameOut
-      (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV) v := by
-    intro t hLk
-    obtain rfl : t = tcbR := Option.some.inj (hLk.symm.trans hLkS)
-    rw [hEqR]
-    exact hOff tcbV hLookup
   -- Steps 3 and 4: the teardown pair, at the TCB the state actually holds.
   rw [cancelIpcBlocking_reply_arm_eq st v tcbV epV hBlocked,
     restoredAndConsumed_congr _ v tcbV tcbR _ (by rw [hEqR])]
-  exact restoredAndConsumed_preserves_ipcInvariantFull _ v tcbR _ epV hInvS hLkS
-    (by rw [hEqR]; exact hBlocked) hBundleS
-    (by rw [hEqR]; exact hBud) hOffS hNotOwnerS
+  exact restoredAndConsumed_preserves_ipcInvariantFull _ v tcbR _ hInvS hLkS hBundleS
+    (by rw [hEqR]; exact hBud) hNotOwnerS
 
 end SeLe4n.Kernel

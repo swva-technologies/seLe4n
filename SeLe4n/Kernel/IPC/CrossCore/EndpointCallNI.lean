@@ -170,7 +170,7 @@ theorem endpointCallOnCore_call_path_NI
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -187,8 +187,8 @@ theorem endpointCallOnCore_call_path_NI
     (hReceiverObjHigh : objectObservable ctx observer receiver.toObjId = false)
     (hCallerHigh : threadObservable ctx observer caller = false)
     (hCallerObjHigh : objectObservable ctx observer caller.toObjId = false)
-    (hNextHigh : ∀ nextTid, recvTcb0.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false) :
+    (hRingHigh : ∀ t, recvTcb0.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false) :
     projectState ctx observer (endpointCallOnCore endpointId caller payload executingCore st).1
       = projectState ctx observer st := by
   have hInv' : st'.objects.invExt :=
@@ -225,6 +225,6 @@ theorem endpointCallOnCore_call_path_NI
       storeTcbIpcStateAndMessage_preserves_projection ctx observer st' st'' receiver .ready
         (some (sendPayloadMessage st caller payload)) hReceiverObjHigh hInv' hStore]
   exact endpointQueuePopHead_preserves_projection ctx observer endpointId true st st' receiver
-    recvTcb0 hEndpointHigh hReceiverObjHigh hNextHigh hObjInv hPop
+    recvTcb0 hEndpointHigh hReceiverObjHigh hRingHigh hObjInv hPop
 
 end SeLe4n.Kernel

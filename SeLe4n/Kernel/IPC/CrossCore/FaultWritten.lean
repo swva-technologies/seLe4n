@@ -39,14 +39,12 @@ it ready, and no later write of the rendezvous touches its IPC state. -/
 theorem storeCallRendezvousReady_ready_of_tcb (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) (core : CoreId)
     (hT : st.getTcb? r = some rt) (hCR : caller ≠ r) :
-    ipcStateHolds (storeCallRendezvousReady st endpointId caller r rt.queueNextCode rid core) r
+    ipcStateHolds (storeCallRendezvousReady st endpointId caller r rid core) r
       (· = .ready) := by
   unfold storeCallRendezvousReady
   dsimp only
-  rw [TCB.ofLinkCode_queueNextCode]
-  have hM := getTcb?_storePopHead_map (fun _ => ()) st endpointId true r rt.queueNext r
-    (fun _ => rfl) (fun _ => rfl)
-  generalize storePopHead st endpointId true r rt.queueNext = S1 at hM
+  have hM := getTcb?_storePopHead_map (fun _ => ()) st endpointId r r (fun _ _ _ => rfl)
+  generalize storePopHead st endpointId r = S1 at hM
   rw [hT] at hM
   obtain ⟨t1, hT1⟩ : ∃ t1, S1.getTcb? r = some t1 := by
     cases h : S1.getTcb? r with
@@ -86,12 +84,12 @@ IPC buffer. -/
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
   if rt.scBindingScCode == 0 && (callerScId st caller).word != 0 then
-    performFaultCallDonatingDelivered st endpointId caller r rt.queueNextCode rid
+    performFaultCallDonatingDelivered st endpointId caller r rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) badgeWord
       badged
       k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 core
   else
-    performFaultCallDelivered st endpointId caller r rt.queueNextCode rid badgeWord
+    performFaultCallDelivered st endpointId caller r rid badgeWord
       badged
       k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 core
 
@@ -113,18 +111,14 @@ theorem faultCallLinkDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
         (ThreadFaultWords.ofFault f ctx).x5 (ThreadFaultWords.ofFault f ctx).x6
         (ThreadFaultWords.ofFault f ctx).x7 core =
       Architecture.stageWokenDelivery
-        (callLinkWritten st endpointId caller r rt.queueNext rid
+        (callLinkWritten st endpointId caller r rid
           (faultMessage f ctx cap.badge) core) (some r) 0 := by
   have hRdy := storeCallRendezvousReady_ready_of_tcb st endpointId caller r rt rid core hT hNe
-  rw [← TCB.linkCode_queueNext] at hRdy
   unfold faultCallLinkDelivered callLinkWritten
   rw [callDonationSchedContext?_eq_code hT hRR hCR]
-  rw [← TCB.linkCode_queueNext]
   split
-  · exact performFaultCallDonatingDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ _ hNe hRdy
-      (TCB.queueNext_ne_reserved _)
-  · exact performFaultCallDelivered_eq _ _ _ _ _ _ _ _ _ _ hNe hRdy
-      (TCB.queueNext_ne_reserved _)
+  · exact performFaultCallDonatingDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ hNe hRdy
+  · exact performFaultCallDelivered_eq _ _ _ _ _ _ _ _ _ hNe hRdy
 
 /-- **The admitted delivery, handed words**: the fault's Call to the handler,
 every shape written in place, its refusal read off the entry state.  A handler
@@ -145,19 +139,18 @@ refusal suspends the faulting thread, the fault recorded as its words
   let w := faultWordsOf k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
   match st.getEndpoint? epId with
   | some ep =>
-    match ep.receiveQ.head with
+    match ep.recvHead with
     | some r =>
       match st.getTcb? r with
       | some rt =>
         if callLinksNoReply link rt then
-          if (lookupTcb st tid).isSome && !r.isReserved &&
-              sendNextWritableCode st rt.queueNextCode then
+          if (lookupTcb st tid).isSome && !r.isReserved then
             recordFaultWords
-              (performFaultCallNoReplyDelivered st epId tid r rt.queueNextCode badgeWord badged k flag w0 w1
+              (performFaultCallNoReplyDelivered st epId tid r badgeWord badged k flag w0 w1
                 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 c) tid w
           else recordFaultWords (faultSuspendOnCore st tid c) tid w
         else
-          match callDispatchLinkRefusal? st tid r rt ⟨rt.pendingReceiveReplyCode⟩ with
+          match callDispatchLinkRefusal? st tid r ⟨rt.pendingReceiveReplyCode⟩ with
           | some _ => recordFaultWords (faultSuspendOnCore st tid c) tid w
           | none =>
             recordFaultWords
@@ -168,8 +161,8 @@ refusal suspends the faulting thread, the fault recorded as its words
       if !tid.isReserved then
         match st.getTcb? tid with
         | some t =>
-          if enqueueAdmits t && sendTailWritableCode st ep.sendTailCode then
-            recordFaultWords (performFaultCallBlock st epId tid ep.sendTailCode badgeWord badged link
+          if enqueueAdmits t then
+            recordFaultWords (performFaultCallBlock st epId tid ep.waitHeadCode badgeWord badged link
               c) tid w
           else recordFaultWords (faultSuspendOnCore st tid c) tid w
         | none => recordFaultWords (faultSuspendOnCore st tid c) tid w
@@ -207,7 +200,7 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
     rfl
   | some ep =>
     simp only [Option.bind_some]
-    cases hH : ep.receiveQ.head with
+    cases hH : ep.recvHead with
     | some r =>
       simp only
       cases hT : st.getTcb? r with
@@ -222,27 +215,24 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
         · rw [ite_eq_left hNL]
           have hLinks := callRendezvousLinks_false_of
             (payload := .fault f ctx tgt.cap.badge tgt.cap.canLinkReply) hT hNL
-          cases hW : ((lookupTcb st tid).isSome && !r.isReserved &&
-              sendNextWritableCode st rt.queueNextCode) with
+          cases hW : ((lookupTcb st tid).isSome && !r.isReserved) with
           | false =>
             rw [endpointCallCrossCoreDispatch_of_error
               (endpointCallOnCore_noLink_refused st _ ep tid r _ c hE hH hLinks
-                (by simpa [hT, sendNextWritableCode_eq, TCB.ofLinkCode_queueNextCode] using hW))]
+                (by simpa [hT] using hW))]
             rfl
           | true =>
             simp only [↓reduceIte]
             simp only [Bool.and_eq_true, Bool.not_eq_true'] at hW
-            obtain ⟨⟨hS, hRsv⟩, hNx⟩ := hW
-            rw [sendNextWritableCode_eq, TCB.ofLinkCode_queueNextCode] at hNx
+            obtain ⟨hS, hRsv⟩ := hW
             rw [endpointCallCrossCoreDispatch_noLink_writable st _ ep tid r rt _ c
-              hReq hE hH hT hLinks hRsv hNx hS]
+              hReq hE hH hT hLinks hRsv hS]
             simp only [SendPayload.rewindsCaller]
             rw [recordPendingFault_eq_words, hMsg]
             have hIC : CapTransferSummary.capInfo { results := #[] } = 0 := rfl
             have hRdy := storeCallNoReplyReady_ready_of_tcb st tgt.endpoint tid r rt false c hT
-            rw [← TCB.linkCode_queueNext] at hRdy
-            rw [hIC, ← performFaultCallNoReplyDelivered_eq st tgt.endpoint tid r rt.queueNext
-              tgt.cap f ctx c hRdy (TCB.queueNext_ne_reserved _), TCB.linkCode_queueNext]
+            rw [hIC, ← performFaultCallNoReplyDelivered_eq st tgt.endpoint tid r
+              tgt.cap f ctx c hRdy]
         · rw [ite_eq_right hNL]
           have hLR : tgt.cap.canLinkReply = true ∧ rt.pendingReceiveReplyCode ≠ 0 := by
             unfold callLinksNoReply at hNL
@@ -278,12 +268,11 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
     | none =>
       simp only
       have hNoRecv : (match st.getEndpoint? tgt.endpoint with
-          | some ep => ep.receiveQ.head | none => none) = none := by
+          | some ep => ep.recvHead | none => none) = none := by
         rw [hE]; exact hH
       rw [endpointCallCrossCoreDispatch_no_receiver _ _ _ _ _ hNoRecv,
         endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq]
-      have hTl : SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail := rfl
-      by_cases hW : sendBlockWritable st tid ep.sendQ.tail = true
+      by_cases hW : sendBlockWritable st tid = true
       · unfold sendBlockWritable at hW
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at hW
         obtain ⟨hRsv, hW⟩ := hW
@@ -291,14 +280,10 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
         | none => rw [hT] at hW; cases hW
         | some t =>
           rw [hT] at hW
-          simp only [Bool.and_eq_true] at hW
-          obtain ⟨hA, hTlW⟩ := hW
-          rw [← hTl, ← sendTailWritableCode_eq] at hTlW
-          simp only [hRsv, Bool.not_false, ↓reduceIte, hA, hTlW, Bool.and_self]
+          simp only [hRsv, Bool.not_false, ↓reduceIte, hW]
           rw [callBlock_writable_eq _ _ _ _ _ ep t
               ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-              ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hA hRsv
-              (by rw [← hTl, ← sendTailWritableCode_eq]; exact hTlW)]
+              ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hW hRsv]
           simp only [Except.map, Architecture.stageWokenDelivery_none]
           rw [recordPendingFault_eq_words]
           unfold performFaultCallBlock
@@ -317,7 +302,6 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
           | some t =>
             rw [hT] at hW
             simp only
-            rw [← hTl, ← sendTailWritableCode_eq] at hW
             rw [ite_eq_right (by simpa using hW)]
             rfl
 

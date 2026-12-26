@@ -169,11 +169,12 @@ theorem schedLockSet_priorityControlOnCore_no_replenishQueue (st : SystemState)
 
 open SeLe4n.Kernel.SchedContext.PriorityManagement in
 /-- WS-WQ: **the ring neighbours a priority write relinks**: for a thread
-blocked on a notification, first the four its own record names (the removal
-relinks them), then the ones it joins beside once its new priority is written
-(`notificationWaitRing` at that state, the insertion's walk).  Both are empty
-for any other thread.  These are the TCB locks `lockSet_tcbSetPriority` and
-`lockSet_tcbSetMCPriority` take as `leaving` and `joining`. -/
+blocked on a notification or an endpoint, first the four its own record names
+(the removal relinks them), then the ones it joins beside once its new
+priority is written (`notificationWaitRing` / `endpointJoinNeighbours` at that
+state, the insertion's walk).  Both are empty for any other thread.  These are
+the TCB locks `lockSet_tcbSetPriority` and `lockSet_tcbSetMCPriority` take as
+`leaving` and `joining`. -/
 def reprioritiseRings (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (p : SeLe4n.Priority) : RingNeighbours × RingNeighbours :=
   match st.getTcb? tid with
@@ -182,21 +183,76 @@ def reprioritiseRings (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
       | .blockedOnNotification n =>
           (t.ringNeighbours, notificationWaitRing
             (updatePrioritySource (removeFromNotificationWaitQueue st tid) tid tcb p) n tid)
+      | .blockedOnSend e | .blockedOnReceive e | .blockedOnCall e =>
+          (t.ringNeighbours, endpointJoinNeighbours
+            (updatePrioritySource (removeFromBlockingEndpoint st tid e) tid tcb p) e tid)
       | _ => ({}, {})
   | none => ({}, {})
 
 open SeLe4n.Kernel.SchedContext.PriorityManagement in
+/-- WS-WQ: the endpoint re-join writes the endpoint, the joining thread and the
+neighbours it joins beside (`endpointJoinNeighbours`), and no other slot. -/
+theorem requeueEpWaiter_objects_off (S : SystemState) (tid : SeLe4n.ThreadId)
+    (e k : SeLe4n.ObjId) (hInv : S.objects.invExt) (hkT : tid.toObjId ≠ k) (hkE : e ≠ k)
+    (hR : ∀ u, (endpointJoinNeighbours S e tid).Names u → u.toObjId ≠ k) :
+    (requeueEpWaiter S tid e).objects[k]? = S.objects[k]? := by
+  unfold requeueEpWaiter
+  split
+  · next ep hE _ =>
+    dsimp only
+    have hO := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
+    have hA := ringFieldsAgree_insert_endpoint
+      (ep' := { ep with waitHeadCode := WaitRing.headAfterInsert S.objects ep.waitHeadCode tid.word })
+      hO hInv
+    have hL := linkNtfnWaiter_objects_off_ring (o := S.objects) (h := ep.waitHeadCode)
+      (stP := SystemState.rewriteObject S e _ (SystemState.rewriteAdmissible_endpoint hE _))
+      hA k hkT (fun u hu => hR u (by unfold endpointJoinNeighbours; rw [hE]; exact hu))
+    rw [hL]
+    exact SystemState.rewriteObject_objects_ne _ _ _ _ _ hkE hInv
+  · rfl
+
+open SeLe4n.Kernel.SchedContext.PriorityManagement in
 /-- WS-WQ: **the write set of the priority write**, a waiter's re-sort
-included: the thread itself, the notification it waits on, and the ring
-neighbours `reprioritiseRings` names; every other nonzero key holds what it
-held. -/
+included: the thread itself, the notification or endpoint it waits on, and the
+ring neighbours `reprioritiseRings` names; every other nonzero key holds what
+it held. -/
 theorem reprioritiseThread_objects_off (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) (h0 : tid.word ≠ 0) (k : SeLe4n.ObjId)
     (hk0 : k.word ≠ 0) (hkT : tid.toObjId ≠ k)
-    (hkN : ∀ t n, st.getTcb? tid = some t → t.ipcState = .blockedOnNotification n → n ≠ k)
+    (hkN : ∀ t n, st.getTcb? tid = some t → t.ipcState.ringWait? = some n → n ≠ k)
     (hR : ∀ t, ((reprioritiseRings st tid tcb p).1.Names t ∨
       (reprioritiseRings st tid tcb p).2.Names t) → t.toObjId ≠ k) :
     (reprioritiseThread st tid tcb p).objects[k]? = st.objects[k]? := by
+  have hW : ∀ (t : TCB), (∀ u, t.ringNeighbours.Names u → u.toObjId ≠ k) →
+      ∀ w ∈ [t.waitPrevCode, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode],
+        (⟨w⟩ : SeLe4n.ObjId) ≠ k := by
+    intro t hN w hw
+    have hW1 : ∀ w, (∀ u, SeLe4n.ThreadId.ofLinkCode w = some u → t.ringNeighbours.Names u) →
+        (⟨w⟩ : SeLe4n.ObjId) ≠ k := fun w hw e => by
+      by_cases hw0 : w = 0
+      · exact hk0 (by rw [← e]; exact hw0)
+      · exact hN ⟨w⟩ (hw ⟨w⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, hw0])) (by rw [← e]; rfl)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl | rfl | rfl
+    · exact hW1 _ fun u h => Or.inl h
+    · exact hW1 _ fun u h => Or.inr (Or.inl h)
+    · exact hW1 _ fun u h => Or.inr (Or.inr (Or.inl h))
+    · exact hW1 _ fun u h => Or.inr (Or.inr (Or.inr h))
+  have epArm : ∀ (t : TCB) (e : SeLe4n.ObjId), st.getTcb? tid = some t →
+      t.ipcState.ringWait? = some e →
+      (∀ u, (t.ringNeighbours.Names u ∨ (endpointJoinNeighbours
+        (updatePrioritySource (removeFromBlockingEndpoint st tid e) tid tcb p) e tid).Names u) →
+        u.toObjId ≠ k) →
+      (requeueEpWaiter (updatePrioritySource (removeFromBlockingEndpoint st tid e) tid tcb p)
+        tid e).objects[k]? = st.objects[k]? := by
+    intro t e hT hB hR'
+    have hI1 := removeFromBlockingEndpoint_preserves_objects_invExt st tid e hInv
+    have hI2 := updatePrioritySource_preserves_objects_invExt _ tid tcb p hI1
+    rw [requeueEpWaiter_objects_off _ tid e k hI2 hkT (hkN t e hT hB) (fun u hu => hR' u (.inr hu))]
+    unfold updatePrioritySource
+    rw [SystemState.updateTcb_objects_ne _ tid _ k hkT hI1]
+    exact removeFromBlockingEndpoint_objects_off st tid e hInv t hT h0 k (hkN t e hT hB) hkT
+      (hW t fun u hu => hR' u (.inl hu))
   unfold reprioritiseThread
   split
   · next t hT =>
@@ -230,25 +286,23 @@ theorem reprioritiseThread_objects_off (st : SystemState) (tid : SeLe4n.ThreadId
               hA k hkT (fun u hu => hR' u (.inr hu))
             rw [notificationWaitHeadCode_of_objects hO hPB'] at hL
             rw [hL]
-            exact SystemState.rewriteObject_objects_ne _ _ _ _ _ (hkN t n hT hB) hI2
+            exact SystemState.rewriteObject_objects_ne _ _ _ _ _ (hkN t n hT (by rw [hB]; rfl)) hI2
         · rfl
       rw [e3]
       unfold updatePrioritySource
       rw [SystemState.updateTcb_objects_ne _ tid _ k hkT hI1]
-      have hW : ∀ w, (∀ u, SeLe4n.ThreadId.ofLinkCode w = some u → t.ringNeighbours.Names u) →
-          (⟨w⟩ : SeLe4n.ObjId) ≠ k := fun w hw e => by
-        by_cases hw0 : w = 0
-        · exact hk0 (by rw [← e]; exact hw0)
-        · exact hR' ⟨w⟩ (.inl (hw ⟨w⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, hw0]))) (by rw [← e]; rfl)
-      refine removeFromNotificationWaitQueue_objects_off st tid hInv t hT h0 k
-        (fun oid h => by rw [hB] at h; cases h; exact hkN t n hT hB) hkT ?_
-      intro w hw
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with rfl | rfl | rfl | rfl
-      · exact hW _ fun u h => Or.inl h
-      · exact hW _ fun u h => Or.inr (Or.inl h)
-      · exact hW _ fun u h => Or.inr (Or.inr (Or.inl h))
-      · exact hW _ fun u h => Or.inr (Or.inr (Or.inr h))
+      exact removeFromNotificationWaitQueue_objects_off st tid hInv t hT h0 k
+        (fun oid h => by rw [hB] at h; cases h; exact hkN t n hT (by rw [hB]; rfl)) hkT
+        (hW t fun u hu => hR' u (.inl hu))
+    · next e hB =>
+      exact epArm t e hT (by rw [hB]; rfl)
+        (fun u hu => hR u (by unfold reprioritiseRings; rw [hT]; dsimp only; rw [hB]; exact hu))
+    · next e hB =>
+      exact epArm t e hT (by rw [hB]; rfl)
+        (fun u hu => hR u (by unfold reprioritiseRings; rw [hT]; dsimp only; rw [hB]; exact hu))
+    · next e hB =>
+      exact epArm t e hT (by rw [hB]; rfl)
+        (fun u hu => hR u (by unfold reprioritiseRings; rw [hT]; dsimp only; rw [hB]; exact hu))
     · unfold updatePrioritySource
       exact SystemState.updateTcb_objects_ne _ tid _ k hkT hInv
   · unfold updatePrioritySource

@@ -637,61 +637,102 @@ theorem objectHigh_of_threadLabel_eq {ctx : LabelingContext} {observer : IfObser
   hValid.coherenceImpliesObjectHigh observer u (by
     unfold threadObservable at hVictimHigh ⊢; rw [h]; exact hVictimHigh)
 
-/-- **The mid-queue splice of a hidden thread** is invisible: both neighbours
-it patches carry the thread's label. -/
-theorem spliceOutMidQueueNode_preserves_projection_high (ctx : LabelingContext)
-    (observer : IfObserver) (st : SystemState) (victim : SeLe4n.ThreadId)
-    (hValid : LabelingContextValid ctx)
-    (hVictimHigh : threadObservable ctx observer victim = false)
-    (hQ : endpointQueueLabelsAgree ctx st) (hObjInv : st.objects.invExt) :
-    projectState ctx observer (spliceOutMidQueueNode st victim)
-      = projectState ctx observer st := by
-  rw [spliceOutMidQueueNode_eq_patches]
-  split
-  · rfl
-  · rename_i tcb hL
-    obtain ⟨hP, hN⟩ := endpointQueueLabelsAgree.links hQ (lookupTcb_some_objects st victim tcb hL)
-    rw [queueNeighbourPatch_preserves_projection_high ctx observer st _ tcb.queueNext
-      (queueUnlinkSuccessor tcb) (fun n hn => objectHigh_of_threadLabel_eq hValid hVictimHigh
-        (hN n hn)) (queueNeighbourPatch_invExt _ _ _ hObjInv)]
-    exact queueNeighbourPatch_preserves_projection_high ctx observer st st.objects tcb.queuePrev
-      (queueUnlinkPredecessor tcb)
-      (fun p hp => objectHigh_of_threadLabel_eq hValid hVictimHigh (hP p hp)) hObjInv
-
 /-- **The targeted dequeue of a hidden thread** (`removeFromBlockingEndpoint`) is
-invisible: the splice, and an endpoint rewritten only when an end names the
-thread, so it carries the thread's label. -/
+invisible.  The ring writes reach the thread and the four neighbours its links
+name, each of its label (`notificationLabelsAgree`'s link clause, which holds of
+every thread's shared links); the endpoint's word moves only when the thread is
+the ring's first waiter (`WaitRing.removeHead`), and the first waiter carries
+the endpoint's label (`endpointQueueLabelsAgree`), so the endpoint is hidden
+whenever it changes. -/
 theorem removeFromBlockingEndpoint_preserves_projection_high (ctx : LabelingContext)
     (observer : IfObserver) (st : SystemState) (victim : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
     (hValid : LabelingContextValid ctx)
     (hVictimHigh : threadObservable ctx observer victim = false)
-    (hQ : endpointQueueLabelsAgree ctx st) (hObjInv : st.objects.invExt) :
+    (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
+    (hT : ∃ x, st.getTcb? victim = some x) (hObjInv : st.objects.invExt) :
     projectState ctx observer (removeFromBlockingEndpoint st victim e)
       = projectState ctx observer st := by
-  have hS := spliceOutMidQueueNode_preserves_projection_high ctx observer st victim hValid
-    hVictimHigh hQ hObjInv
-  have hI := spliceOutMidQueueNode_preserves_objects_invExt st victim hObjInv
-  have hQS := endpointQueueLabelsAgree.spliceOutMidQueueNode victim hObjInv hQ
-  unfold removeFromBlockingEndpoint
-  dsimp only
-  split
-  · rename_i ep hEp hW
+  obtain ⟨x, hTx⟩ := hT
+  have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTx
+  cases hE : st.getEndpoint? e with
+  | none =>
+    unfold removeFromBlockingEndpoint
+    rw [SystemState.getEndpointWitnessed?_eq_none hE]
+  | some ep =>
+    have hEo := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
+    unfold removeFromBlockingEndpoint
+    rw [SystemState.getEndpointWitnessed?_eq_some hE]
+    dsimp only
+    obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2
+    have hR := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode victim.word
+    have hI1 := hR.1 hObjInv
+    -- A word the victim's record names is `0` or of the victim's label.
+    have hid : ∀ (k : SeLe4n.ObjId) (v : UInt64),
+        WaitRing.LinkIn (threadWordLabel ctx) victim.word v →
+        objectObservable ctx observer k = true → k.word ≠ v ∨ v = 0 := by
+      intro k v hv hk
+      rcases hv with h0 | hl
+      · exact .inr h0
+      · refine .inl fun e => ?_
+        have hHigh := objectHigh_of_threadLabel_eq hValid hVictimHigh
+          (u := SeLe4n.ThreadId.ofObjId k) (by
+            show ctx.threadLabelOf ⟨k.word⟩ = ctx.threadLabelOf victim
+            rw [e]; exact hl)
+        change objectObservable ctx observer k = false at hHigh
+        rw [hHigh] at hk; cases hk
+    have hP1 : projectState ctx observer
+        ({ st with objects := WaitRing.removeLinks st.objects ep.waitHeadCode victim.word } :
+          SystemState) = projectState ctx observer st := by
+      refine projectState_of_objects_only ctx observer rfl (funext fun k => ?_)
+      unfold projectObjects SystemState.getObject?
+      split
+      · next hk =>
+        by_cases hk0 : k.word = 0
+        · have e0 : k = WaitRing.keyOf 0 := by cases k; cases hk0; rfl
+          rw [e0]; exact congrArg _ (WaitRing.removeLinks_get_zero _ _ _)
+        · have hne : ∀ v, WaitRing.LinkIn (threadWordLabel ctx) victim.word v → k.word ≠ v :=
+            fun v hv => (hid k v hv hk).elim id fun h0 => h0 ▸ hk0
+          have hkv : k.word ≠ victim.word := fun e => by
+            have hHigh := objectHigh_of_threadLabel_eq hValid hVictimHigh
+              (u := SeLe4n.ThreadId.ofObjId k) (by
+                show ctx.threadLabelOf ⟨k.word⟩ = ctx.threadLabelOf victim
+                rw [e])
+            change objectObservable ctx observer k = false at hHigh
+            rw [hHigh] at hk; cases hk
+          exact congrArg _ (WaitRing.removeLinks_get_off_of_tcb (y := k.word) hTo hkv
+            (hne _ lN) (hne _ lP) (hne _ lGn) (hne _ lGp))
+      · rfl
+    -- The endpoint: rewritten as it was unless the victim was its first waiter.
+    have hEo1 : (WaitRing.removeLinks st.objects ep.waitHeadCode victim.word)[e]? =
+        some (.endpoint ep) := by
+      rw [hR.non_tcb fun x e' => by rw [hEo] at e'; cases e']; exact hEo
+    refine (projectState_of_objects_only ctx observer rfl (funext fun k => ?_)).trans hP1
+    unfold projectObjects SystemState.getObject?
     split
-    · rename_i hG
-      obtain ⟨hSnd, hRcv⟩ := endpointQueueLabelsAgree.ends hQS
-        ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
-      have hLab : ctx.threadLabelOf victim = ctx.endpointLabelOf e := by
-        simp only [Bool.or_eq_true, beq_iff_eq] at hG
-        rcases hG with ((h | h) | h) | h
-        · exact hSnd.1 _ h
-        · exact hSnd.2 _ h
-        · exact hRcv.1 _ h
-        · exact hRcv.2 _ h
-      have hEHigh := endpointObjectHigh_of_admittedThreadHigh ctx observer e victim hValid
-        (by rw [hLab]; exact securityFlowsTo_refl _) hVictimHigh
-      exact (objects_insert_preserves_projection_high ctx observer _ e _ hEHigh hI).trans hS
-    · exact hS
-  · exact hS
+    · next hk =>
+      by_cases hke : e = k
+      · subst hke
+        rw [SystemState.rewriteObject_objects_self _ _ _ _ hI1, hEo1]
+        have hSame : WaitRing.removeHead st.objects ep.waitHeadCode victim.word =
+            ep.waitHeadCode := by
+          unfold WaitRing.removeHead
+          by_cases h0 : ep.waitHeadCode = 0
+          · simp [h0]
+          · by_cases hvh : victim.word = ep.waitHeadCode
+            · exfalso
+              have hW : ep.waitHead = some victim := by
+                show SeLe4n.ThreadId.ofLinkCode ep.waitHeadCode = some victim
+                rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff]
+                simp [SeLe4n.ThreadId.linkIs, h0, hvh]
+              have hLab : ctx.threadLabelOf victim = ctx.endpointLabelOf e :=
+                (hQ _ _ hEo) victim hW
+              have hEHigh := endpointObjectHigh_of_admittedThreadHigh ctx observer e victim hValid
+                (by rw [hLab]; exact securityFlowsTo_refl _) hVictimHigh
+              rw [hEHigh] at hk; cases hk
+            · simp [h0, hvh]
+        rw [hSame]
+      · rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hke hI1]
+    · rfl
 
 /-- **A hidden thread taken out of its notification's ring** is invisible: the
 notification admitted it under the two-way gate, so the notification carries
@@ -773,6 +814,7 @@ theorem cancelIpcBlocking_preserves_projection_high (ctx : LabelingContext)
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
+    (hT : ∃ x, st.getTcb? victim = some x)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
     (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
@@ -787,7 +829,7 @@ theorem cancelIpcBlocking_preserves_projection_high (ctx : LabelingContext)
     exact (restoreToReadyCancelled_preserves_projection_high ctx observer _ victim hObjHigh
       (removeFromBlockingEndpoint_preserves_objects_invExt st victim e hObjInv)).trans
       (removeFromBlockingEndpoint_preserves_projection_high ctx observer st victim e hValid
-        hVictimHigh hQ hObjInv)
+        hVictimHigh hQ hN hT hObjInv)
   | blockedOnReply ep =>
     exact cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer st victim tcb ep
       hB hValid hVictimHigh hObjInv hIdxComplete hCtxHigh (hOwed ep hB)
@@ -811,6 +853,7 @@ theorem cancelIpcBlocking_preserves_projectionOnCore_high (ctx : LabelingContext
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
+    (hT : ∃ x, st.getTcb? victim = some x)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
     (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
@@ -822,7 +865,7 @@ theorem cancelIpcBlocking_preserves_projectionOnCore_high (ctx : LabelingContext
   have hM := cancelIpcBlocking_machine_eq st victim tcb
   exact projectStateOnCore_congr ctx observer
     (cancelIpcBlocking_preserves_projection_high ctx observer st victim tcb hValid hVictimHigh
-      hObjInv hQ hN hIdxComplete hCtxHigh hOwed)
+      hObjInv hQ hN hT hIdxComplete hCtxHigh hOwed)
     (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl)
     (by rw [hM])
 
@@ -850,6 +893,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
+    (hT : ∃ x, st.getTcb? victim = some x)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hHolderHigh : descheduledHolderHigh ctx observer st victim tcb)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
@@ -864,7 +908,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI
   rw [descheduleUnboundHolder_preserves_projection ctx observer st victim tcb hHolderHigh,
       cancelIpcBlockingMigrated_preserves_projection ctx observer victim tcb st hCtxHigh]
   exact cancelIpcBlocking_preserves_projection_high ctx observer st victim tcb hValid hVictimHigh
-    hObjInv hQ hN hIdxComplete hCtxHigh hOwed
+    hObjInv hQ hN hT hIdxComplete hCtxHigh hOwed
 
 /-- **WS-SM SM6.E (∀-core form): the cross-core cancellation of a hidden victim
 is invisible on every core**, on every arm — the per-core teardown is
@@ -877,6 +921,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI_smp
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
+    (hT : ∃ x, st.getTcb? victim = some x)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hHolderHigh : descheduledHolderHigh ctx observer st victim tcb)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
@@ -896,7 +941,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI_smp
         hHolderHigh,
       cancelIpcBlockingMigrated_preserves_projectionOnCore ctx observer victim tcb st c hCtxHigh]
   exact cancelIpcBlocking_preserves_projectionOnCore_high ctx observer st victim tcb hValid
-    hVictimHigh hObjInv hQ hN hIdxComplete hCtxHigh hOwed c
+    hVictimHigh hObjInv hQ hN hT hIdxComplete hCtxHigh hOwed c
 
 -- ============================================================================
 -- §6  WS-RR RR8.9 — the deschedule obligation, discharged from the labelling

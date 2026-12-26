@@ -1017,7 +1017,7 @@ private def runLubMergeChecks : IO Unit := do
   -- WS-OD OD3.5: seven, not six — the state-level lock joins for the same reason.
   let donReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                        (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                       none none none none none none none none none none none none none
+                       none none none {} none none none none none none none none none
                        (senderCnodeRootObjId := none)
   assertBool "replyRecv (sender + donation + owner=target=7 collapse) has 7 locks"
     (decide (donReplyRecv.size = 7))
@@ -1025,7 +1025,7 @@ private def runLubMergeChecks : IO Unit := do
   -- footprint false — is an eighth, distinct from the returned context.
   let redonatingReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                               (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                              (some ⟨43⟩) none none none none none none none none none none none none
+                              (some ⟨43⟩) none none {} none none none none none none none none none
                               (senderCnodeRootObjId := none)
   assertBool "replyRecv that also re-donates has 8 locks (the second hand-off's SC)"
     (decide (redonatingReplyRecv.size = 8))
@@ -1034,13 +1034,13 @@ private def runLubMergeChecks : IO Unit := do
   -- the raise look unnecessary while the footprint stayed false.
   let belowHeadReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                              (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                             (some ⟨43⟩) (some ⟨44⟩) none none none none none none none none none none none
+                             (some ⟨43⟩) (some ⟨44⟩) none {} none none none none none none none none none
                              (senderCnodeRootObjId := none)
   assertBool "replyRecv that reads the Reply below the head has 9 locks"
     (decide (belowHeadReplyRecv.size = 9))
   let outerCallerReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                                (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                               (some ⟨43⟩) none (some ⟨12⟩) none none none none none none none none none none
+                               (some ⟨43⟩) none (some ⟨12⟩) {} none none none none none none none none none
                                (senderCnodeRootObjId := none)
   assertBool "replyRecv that also validates the outer caller's TCB has 9 locks"
     (decide (outerCallerReplyRecv.size = 9))
@@ -1058,7 +1058,7 @@ private def runLubMergeChecks : IO Unit := do
   let widestReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                           (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨11⟩)
                           (some ⟨60⟩) true (some ⟨43⟩)
-                          (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
+                          (some ⟨44⟩) (some ⟨12⟩) { waitPrev := some ⟨13⟩ }
                           (some ⟨45⟩) (some ⟨46⟩)
                           (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
                           (some ⟨15⟩) (some ⟨50⟩) (some ⟨51⟩)
@@ -1104,7 +1104,7 @@ private def runLubMergeChecks : IO Unit := do
     (decide ((lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                 (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨11⟩)
                 (some ⟨60⟩) true (some ⟨43⟩)
-                (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
+                (some ⟨44⟩) (some ⟨12⟩) { waitPrev := some ⟨13⟩ }
                 (some ⟨45⟩) (some ⟨46⟩)
                 (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
                 (some ⟨15⟩) (some ⟨50⟩) none (senderCnodeRootObjId := none)).size = 21))
@@ -1129,7 +1129,7 @@ private def runLubMergeChecks : IO Unit := do
   let blockingReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                             (ObjId.ofNat 20) none (some ⟨42⟩) (some ⟨11⟩)
                             (some ⟨60⟩) true none
-                            (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
+                            (some ⟨44⟩) (some ⟨12⟩) { waitPrev := some ⟨13⟩ }
                             none (some ⟨46⟩)
                             (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
                             (some ⟨15⟩) none none (senderCnodeRootObjId := none)
@@ -1145,7 +1145,7 @@ private def runLubMergeChecks : IO Unit := do
   let blockingReplyRecvSplicing := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                             (ObjId.ofNat 20) none (some ⟨42⟩) (some ⟨11⟩)
                             (some ⟨60⟩) true none
-                            none none (some ⟨13⟩)
+                            none none { waitPrev := some ⟨13⟩ }
                             none none
                             (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
                             (some ⟨15⟩) (some ⟨50⟩) (some ⟨51⟩) (senderCnodeRootObjId := none)
@@ -1159,7 +1159,7 @@ private def runLubMergeChecks : IO Unit := do
   let rendezvousReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                               (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨11⟩)
                               (some ⟨60⟩) true (some ⟨43⟩)
-                              (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
+                              (some ⟨44⟩) (some ⟨12⟩) { waitPrev := some ⟨13⟩ }
                               (some ⟨45⟩) (some ⟨46⟩)
                               none none none none none (some ⟨50⟩) (some ⟨51⟩) (senderCnodeRootObjId := none)
   assertBool "the widest UNMERGED rendezvous .replyRecv shape has 17 locks"
@@ -1180,7 +1180,7 @@ private def runLubMergeChecks : IO Unit := do
     (decide ((lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                 (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩)
                 (some ⟨60⟩) true (some ⟨43⟩)
-                (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
+                (some ⟨44⟩) (some ⟨12⟩) { waitPrev := some ⟨13⟩ }
                 (some ⟨45⟩) (some ⟨46⟩)
                 none none none none none (some ⟨50⟩) (some ⟨51⟩) (senderCnodeRootObjId := none)).size + 1
              = rendezvousReplyRecv.size))
@@ -1356,9 +1356,9 @@ private def runDonationPushFootprintChecks : IO Unit := do
   let rid : ReplyId := ⟨71⟩
   let oldHead : ReplyId := ⟨72⟩
   let donating := lockSet_endpointCall caller (ObjId.ofNat 10) (ObjId.ofNat 20)
-    (some receiver) (some scId) (some rid) none none (some oldHead)
+    (some receiver) (some scId) (some rid) none {} (some oldHead)
   let undonating := lockSet_endpointCall caller (ObjId.ofNat 10) (ObjId.ofNat 20)
-    (some receiver) none (some rid) none none none
+    (some receiver) none (some rid) none {} none
   assertBool "the donated SchedContext is a declared WRITE member"
     (donating.pairs.any (fun p => decide (p = (schedContextLock scId, AccessMode.write))))
   assertBool "...so is the Reply the pushed frame IS"

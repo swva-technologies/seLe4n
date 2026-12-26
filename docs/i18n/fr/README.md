@@ -166,9 +166,9 @@ points ci-dessous y renvoient.
 |----------|--------|
 | **Version** | `0.37.200` |
 | **Chaîne d'outils Lean** | `v4.37.1` |
-| **LoC Lean de production** | 716 062 réparties sur 779 fichiers |
-| **LoC Lean de test** | 86 178 réparties sur 66 suites de tests |
-| **Déclarations prouvées** | 27 545 déclarations theorem/lemma (zéro sorry/axiom) |
+| **LoC Lean de production** | 671 727 réparties sur 778 fichiers |
+| **LoC Lean de test** | 85 419 réparties sur 66 suites de tests |
+| **Déclarations prouvées** | 26 662 déclarations theorem/lemma (zéro sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (enveloppes en espace utilisateur), `sele4n-hal` (la couche matérielle du noyau), `sele4n-lean-runtime` (le runtime Lean que lient le noyau et les programmes utilisateur), et le test hôte `sele4n-lean-boundary` |
 | **Matériel cible** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Voies de démarrage** | Chaque voie QEMU démarre d'abord l'image Raspberry Pi 5 sur la machine `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine), puis l'image `virt` sur la machine `virt` de QEMU |
@@ -250,7 +250,7 @@ exécutables et des preuves de préservation d'invariants vérifiées par machin
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

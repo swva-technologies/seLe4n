@@ -92,7 +92,7 @@ donation return carries every pre-state TCB's `TCB.placement`.
 The statement is the one its single consumer (`cancelIpcBlocking_tcb_lookup`)
 actually needs — placement (home core and run-queue links), which the hand-back
 does not touch.  The three-step chain in that consumer
-reads exactly this shape from `removeFromAllEndpointQueues_tcb_lookup` and
+reads exactly this shape from `removeFromEndpointWaitQueue_tcb_lookup` and
 `restoreToReadyCancelled_tcb_lookup`, so the reply arm now matches its
 siblings. -/
 theorem returnDonationToCancelledCaller_tcb_lookup (st : SystemState)
@@ -148,7 +148,7 @@ theorem cutThreadReplyFrameOut_preserves_ipcInvariant (st : SystemState) (tcb : 
 /-- D1-I: cancelIpcBlocking only modifies `objects`, preserving the scheduler
     except the reschedule flags (the donation return's KSC-1 key-change hook).
     Each IPC state branch either (a) is a no-op, (b) uses
-    removeFromAllEndpointQueues (which preserves scheduler) then inserts into
+    removeFromEndpointWaitQueue (which preserves scheduler) then inserts into
     objects, or (c) uses removeFromNotificationWaitQueue then inserts. -/
 theorem cancelIpcBlocking_scheduler_eq
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :

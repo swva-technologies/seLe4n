@@ -259,7 +259,6 @@ theorem schedLockSet_replyRecvArmOnCore_coversTransfer {receiveRefused : Bool} (
   exact schedLockSet_replyRecvTransferOnCore_subset_arm endpointId receiver replyId prevCaller
     label msg grant receiveRefused e st _ hl
 
-
 -- ----------------------------------------------------------------------------
 -- The refused reply-receive's stopped state (WS-SX SX34)
 -- ----------------------------------------------------------------------------
@@ -404,7 +403,7 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
 theorem endpointReceiveDualOnCore_blocked_error_state (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st s : SystemState) (e : KernelError) (ep : Endpoint)
-    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
     (h : endpointReceiveDualOnCore epId receiver replyId ec st = (s, .error e)) : s = st := by
   unfold endpointReceiveDualOnCore at h
   rw [hEp] at h
@@ -424,7 +423,7 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne_any (epId : Se
   cases hEp : st.getEndpoint? epId with
   | none => rw [endpointReceiveDualOnCore_state_of_no_endpoint epId receiver replyId ec st hEp]
   | some ep =>
-    cases hHead : ep.sendQ.head with
+    cases hHead : ep.sendHead with
     | some sender =>
       exact endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous epId receiver replyId ec
         st ep sender hEp hHead c

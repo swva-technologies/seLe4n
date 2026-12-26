@@ -53,7 +53,7 @@ theorem endpointSendCrossCoreDispatchChecked {ctx : LabelingContext} {endpointId
     RecordsStage st (_root_.SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked ctx endpointId
       sender payload c st).1 :=
   RecordsStage.of_step (RecordsStep.endpointSendCrossCoreDispatchChecked hR.objects_invExt
-    hR.ipcInvariantFull.queueHeadBlockedConsistent hC.notParked)
+    hR.waitRingsConsistent.queueHeadBlockedConsistent hC.notParked)
 
 /-- **The receive keeps the records**, its receiver the running thread.  It
 reads the endpoint heads blocked and nothing else of the IPC bundle: the head
@@ -73,7 +73,7 @@ theorem endpointCallCrossCoreDispatchChecked {ctx : LabelingContext} {endpointId
     RecordsStage st (_root_.SeLe4n.Kernel.endpointCallCrossCoreDispatchChecked ctx endpointId
       caller payload c st).1 :=
   RecordsStage.of_step (RecordsStep.endpointCallCrossCoreDispatchChecked hR.objects_invExt
-    hR.ipcInvariantFull.queueHeadBlockedConsistent)
+    hR.waitRingsConsistent.queueHeadBlockedConsistent)
 
 /-- **The checked reply keeps the records**: the fault reply, or the reply and
 the delivered frame. -/
@@ -90,7 +90,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
     {st : SystemState} (hR : ipcReachable st) :
     RecordsStage st (_root_.SeLe4n.Kernel.notificationSignalBoundOnCore nid badge c st).1 :=
   RecordsStage.of_step (RecordsStep.notificationSignalBoundOnCore hR.objects_invExt
-    hR.notificationWaiterConsistent)
+    hR.waitRingsConsistent)
 
 /-- **The checked wait keeps the records**, its waiter the running thread. -/
 theorem notificationWaitCrossCoreDispatchChecked {ctx : LabelingContext} {nid : SeLe4n.ObjId}
@@ -109,7 +109,7 @@ theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
     RecordsStage st (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore ctx declPolicy nid
       badge c st).1 :=
   RecordsStage.of_step (RecordsStep.notificationSignalDeclassifiedOnCore hR.objects_invExt
-    hR.notificationWaiterConsistent)
+    hR.waitRingsConsistent)
 
 end RecordsStage
 

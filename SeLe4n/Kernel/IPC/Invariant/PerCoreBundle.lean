@@ -98,120 +98,6 @@ def threadHomeCore (tcb : TCB) : CoreId :=
 -- §1  Per-core structural conjunct forms (SM6.D.3–D.6 + companions)
 -- ============================================================================
 
-/-- SM6.D.3: per-core form of `ipcStateQueueMembershipConsistent` (V3-J
-reachability).  Every thread homed on core `c` that is blocked on an
-endpoint is reachable from that endpoint's corresponding queue head via
-the TCB linkage chain.  The reachability witness (`prev`) is *not*
-affinity-restricted: queue interiors may interleave threads homed on
-different cores. -/
-def ipcStateQueueMembershipConsistent_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.getTcb? tid = some tcb →
-    threadHomeCore tcb = c →
-    match tcb.ipcState with
-    | .blockedOnSend epId =>
-        ∃ ep, st.objects[epId]? = some (KernelObject.endpoint ep) ∧
-          (ep.sendQ.head = some tid ∨
-           ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-             st.getTcb? prev = some prevTcb ∧
-             TCB.queueNext prevTcb = some tid)
-    | .blockedOnReceive epId =>
-        ∃ ep, st.objects[epId]? = some (KernelObject.endpoint ep) ∧
-          (ep.receiveQ.head = some tid ∨
-           ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-             st.getTcb? prev = some prevTcb ∧
-             TCB.queueNext prevTcb = some tid)
-    | .blockedOnCall epId =>
-        ∃ ep, st.objects[epId]? = some (KernelObject.endpoint ep) ∧
-          (ep.sendQ.head = some tid ∨
-           ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-             st.getTcb? prev = some prevTcb ∧
-             TCB.queueNext prevTcb = some tid)
-    | _ => True
-
-/-- SM6.D.4: per-core form of `endpointQueueNoDup` (V3-K).  The self-loop
-prohibition is restricted to threads homed on core `c`; the head
-disjointness clause is a shared-object property of the endpoint itself and
-is carried whole in every core's view. -/
-def endpointQueueNoDup_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
-    st.objects[oid]? = some (.endpoint ep) →
-    (∀ (tid : SeLe4n.ThreadId) (tcb : TCB), st.getTcb? tid = some tcb →
-      threadHomeCore tcb = c → TCB.queueNext tcb ≠ some tid) ∧
-    (ep.sendQ.head = none ∨ ep.receiveQ.head = none ∨
-     ep.sendQ.head ≠ ep.receiveQ.head)
-
-/-- SM6.D.5: per-core form of `queueNextBlockingConsistent` (V3-J-cross).
-Restricted on the link *source* `a` (every `queueNext` link is owned by
-the thread it leaves from); the target `b` is a witness position. -/
-def queueNextBlockingConsistent_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (a b : SeLe4n.ThreadId) (tcbA tcbB : TCB),
-    st.getTcb? a = some tcbA → threadHomeCore tcbA = c →
-    st.getTcb? b = some tcbB →
-    tcbA.queueNext = some b →
-    queueNextBlockingMatch tcbA.ipcState tcbB.ipcState
-
-/-- SM6.D.6: per-core form of `queueHeadBlockedConsistent` (V3-J-head).
-Restricted on the *head thread* (the subject whose blocking state the
-conjunct pins); the endpoint is a shared object. -/
-def queueHeadBlockedConsistent_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (hd : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[epId]? = some (.endpoint ep) →
-    st.getTcb? hd = some tcb → threadHomeCore tcb = c →
-    (ep.receiveQ.head = some hd → tcb.ipcState = .blockedOnReceive epId) ∧
-    (ep.sendQ.head = some hd →
-      tcb.ipcState = .blockedOnSend epId ∨ tcb.ipcState = .blockedOnCall epId)
-
-/-- SM6.D: per-core form of `tcbQueueLinkIntegrity` (WS-H5/C-04).  Forward
-integrity restricted on the link source `a`; reverse integrity restricted
-on the back-link source `b`. -/
-def tcbQueueLinkIntegrity_perCore (st : SystemState) (c : CoreId) : Prop :=
-  (∀ (a : SeLe4n.ThreadId) (tcbA : TCB),
-    st.getTcb? a = some tcbA → threadHomeCore tcbA = c →
-    ∀ (b : SeLe4n.ThreadId), tcbA.queueNext = some b →
-      ∃ tcbB, st.getTcb? b = some tcbB ∧ tcbB.queuePrev = some a) ∧
-  (∀ (b : SeLe4n.ThreadId) (tcbB : TCB),
-    st.getTcb? b = some tcbB → threadHomeCore tcbB = c →
-    ∀ (a : SeLe4n.ThreadId), tcbB.queuePrev = some a →
-      ∃ tcbA, st.getTcb? a = some tcbA ∧ tcbA.queueNext = some b)
-
-/-- SM6.D: per-core form of `tcbQueueChainAcyclic` (WS-H5 / AN5-B).  No
-thread homed on core `c` reaches itself via `queueNext`.  The ∀-core
-aggregate recovers the global form because every cycle starts at *some*
-thread, whose TCB the cycle's first edge exhibits
-(`QueueNextPath.firstEdge`). -/
-def tcbQueueChainAcyclic_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.getTcb? tid = some tcb → threadHomeCore tcb = c →
-    ¬ QueueNextPath st tid tid
-
-/-- **WS-RR RR8.3**: per-core form of `queuePPrevAgreesWithPrev`.  The pairing is
-a property of one TCB's own two fields and carries no core dimension of its own,
-so the lift restricts the quantifier exactly as its two siblings do and the
-∀-core aggregate recovers the global form with no side condition — every thread
-is homed on *some* core. -/
-def queuePPrevAgreesWithPrev_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.getTcb? tid = some tcb → threadHomeCore tcb = c →
-    tcb.queuePPrevAgreesWithPrev
-
-/-- SM6.D: per-core form of `dualQueueSystemInvariant` (WS-H5).  The
-per-endpoint dual-queue well-formedness clause asserts head/tail TCB
-*existence* on a shared object and is carried whole; the two system-wide
-TCB-link clauses restrict to threads homed on core `c`. -/
-def dualQueueSystemInvariant_perCore (st : SystemState) (c : CoreId) : Prop :=
-  (∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-    st.objects[epId]? = some (.endpoint ep) →
-    dualQueueEndpointWellFormed epId st) ∧
-  tcbQueueLinkIntegrity_perCore st c ∧
-  tcbQueueChainAcyclic_perCore st c ∧
-  queuePPrevAgreesWithPrev_perCore st c ∧
-  -- **PR #897 review (`v0.35.106`)**: the fifth conjunct is carried whole, like
-  -- the first: it is a fact about *shared* endpoint objects and mentions no TCB,
-  -- so there is nothing in it to restrict to a core.
-  endpointQueueHeadDisjoint st
-
-/-- SM6.D: per-core form of `allPendingMessagesBounded` (WS-H12d/A-09). -/
 def allPendingMessagesBounded_perCore (st : SystemState) (c : CoreId) : Prop :=
   ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (msg : IpcMessage),
     st.getTcb? tid = some tcb → threadHomeCore tcb = c →
@@ -341,105 +227,9 @@ def donationOwnerUnique_perCore (st : SystemState) (c : CoreId) : Prop :=
     tcb2.schedContextBinding = .donated scId2 owner →
     tid1 = tid2
 
-/-- SM6.D: per-core form of `endpointQueueTailBlockedConsistent` (D4 /
-F-2).  Restricted on the *tail thread* (mirroring the head form
-`queueHeadBlockedConsistent_perCore`). -/
-def endpointQueueTailBlockedConsistent_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (tl : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[epId]? = some (.endpoint ep) →
-    st.getTcb? tl = some tcb → threadHomeCore tcb = c →
-    (ep.receiveQ.tail = some tl → tcb.ipcState = .blockedOnReceive epId) ∧
-    (ep.sendQ.tail = some tl →
-      tcb.ipcState = .blockedOnSend epId ∨ tcb.ipcState = .blockedOnCall epId)
-
-/-- SM6.D: per-core form of `queueNextTargetBlocked` (D4 Slice 2c).
-Restricted on the link source `a` (matching
-`queueNextBlockingConsistent_perCore`). -/
-def queueNextTargetBlocked_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (a b : SeLe4n.ThreadId) (tcbA tcbB : TCB),
-    st.getTcb? a = some tcbA → threadHomeCore tcbA = c →
-    st.getTcb? b = some tcbB →
-    tcbA.queueNext = some b →
-    (∀ ep, tcbA.ipcState = .blockedOnReceive ep → tcbB.ipcState = .blockedOnReceive ep) ∧
-    (∀ ep, (tcbA.ipcState = .blockedOnSend ep ∨ tcbA.ipcState = .blockedOnCall ep) →
-      (tcbB.ipcState = .blockedOnSend ep ∨ tcbB.ipcState = .blockedOnCall ep))
-
-
 -- ============================================================================
 -- §2  Restriction bridges: the global conjunct weakens to every core's slice
 -- ============================================================================
-
-theorem ipcStateQueueMembershipConsistent_perCore_of_global {st : SystemState}
-    (h : ipcStateQueueMembershipConsistent st) (c : CoreId) :
-    ipcStateQueueMembershipConsistent_perCore st c := by
-  intro tid tcb hTcb _
-  have hG := h tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb)
-  cases hIpc : tcb.ipcState with
-  | blockedOnSend epId =>
-      simp only [hIpc] at hG
-      obtain ⟨ep, hEp, hReach⟩ := hG
-      refine ⟨ep, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPrev, hNext⟩
-  | blockedOnReceive epId =>
-      simp only [hIpc] at hG
-      obtain ⟨ep, hEp, hReach⟩ := hG
-      refine ⟨ep, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPrev, hNext⟩
-  | blockedOnCall epId =>
-      simp only [hIpc] at hG
-      obtain ⟨ep, hEp, hReach⟩ := hG
-      refine ⟨ep, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPrev, hNext⟩
-  | ready => trivial
-  | blockedOnNotification nid => trivial
-  | blockedOnReply ep => trivial
-
-theorem endpointQueueNoDup_perCore_of_global {st : SystemState}
-    (h : endpointQueueNoDup st) (c : CoreId) :
-    endpointQueueNoDup_perCore st c := by
-  intro oid ep hEp
-  obtain ⟨hSelf, hDisj⟩ := h oid ep hEp
-  exact ⟨fun tid tcb hTcb _ => hSelf tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb), hDisj⟩
-
-theorem queueNextBlockingConsistent_perCore_of_global {st : SystemState}
-    (h : queueNextBlockingConsistent st) (c : CoreId) :
-    queueNextBlockingConsistent_perCore st c :=
-  fun a b tcbA tcbB hA _ hB hNext =>
-    h a b tcbA tcbB ((SystemState.getTcb?_eq_some_iff _ _ _).mp hA) ((SystemState.getTcb?_eq_some_iff _ _ _).mp hB) hNext
-
-theorem queueHeadBlockedConsistent_perCore_of_global {st : SystemState}
-    (h : queueHeadBlockedConsistent st) (c : CoreId) :
-    queueHeadBlockedConsistent_perCore st c :=
-  fun epId ep hd tcb hEp hTcb _ =>
-    h epId ep hd tcb hEp ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb)
-
-theorem tcbQueueLinkIntegrity_perCore_of_global {st : SystemState}
-    (h : tcbQueueLinkIntegrity st) (c : CoreId) :
-    tcbQueueLinkIntegrity_perCore st c := by
-  refine ⟨fun a tcbA hA _ b hNext => ?_, fun b tcbB hB _ a hPrev => ?_⟩
-  · obtain ⟨tcbB, hB, hBack⟩ := h.1 a tcbA ((SystemState.getTcb?_eq_some_iff _ _ _).mp hA) b hNext
-    exact ⟨tcbB, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hB, hBack⟩
-  · obtain ⟨tcbA, hA, hFwd⟩ := h.2 b tcbB ((SystemState.getTcb?_eq_some_iff _ _ _).mp hB) a hPrev
-    exact ⟨tcbA, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hA, hFwd⟩
-
-theorem tcbQueueChainAcyclic_perCore_of_global {st : SystemState}
-    (h : tcbQueueChainAcyclic st) (c : CoreId) :
-    tcbQueueChainAcyclic_perCore st c :=
-  fun tid _ _ _ => h tid
-
-theorem dualQueueSystemInvariant_perCore_of_global {st : SystemState}
-    (h : dualQueueSystemInvariant st) (c : CoreId) :
-    dualQueueSystemInvariant_perCore st c :=
-  ⟨h.endpointsWellFormed, tcbQueueLinkIntegrity_perCore_of_global h.linkIntegrity c,
-   tcbQueueChainAcyclic_perCore_of_global h.chainAcyclic c,
-   fun tid tcb hTcb _ => h.pprevAgrees tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb),
-   h.headDisjoint⟩
 
 theorem allPendingMessagesBounded_perCore_of_global {st : SystemState}
     (h : allPendingMessagesBounded st) (c : CoreId) :
@@ -513,18 +303,6 @@ theorem donationOwnerUnique_perCore_of_global {st : SystemState}
   fun tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 _ h2 hB1 hB2 =>
     h tid1 tid2 tcb1 tcb2 scId1 scId2 owner ((SystemState.getTcb?_eq_some_iff _ _ _).mp h1) ((SystemState.getTcb?_eq_some_iff _ _ _).mp h2) hB1 hB2
 
-theorem endpointQueueTailBlockedConsistent_perCore_of_global {st : SystemState}
-    (h : endpointQueueTailBlockedConsistent st) (c : CoreId) :
-    endpointQueueTailBlockedConsistent_perCore st c :=
-  fun epId ep tl tcb hEp hTcb _ =>
-    h epId ep tl tcb hEp ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb)
-
-theorem queueNextTargetBlocked_perCore_of_global {st : SystemState}
-    (h : queueNextTargetBlocked st) (c : CoreId) :
-    queueNextTargetBlocked_perCore st c :=
-  fun a b tcbA tcbB hA _ hB hNext =>
-    h a b tcbA tcbB ((SystemState.getTcb?_eq_some_iff _ _ _).mp hA) ((SystemState.getTcb?_eq_some_iff _ _ _).mp hB) hNext
-
 -- ============================================================================
 -- §3  Recovery bridges: the ∀-core slices jointly recover the global conjunct
 -- ============================================================================
@@ -533,84 +311,6 @@ theorem queueNextTargetBlocked_perCore_of_global {st : SystemState}
 -- home core (`threadHomeCore tcb`), so no assumption about the core
 -- topology is needed — the slices form an exact cover of the thread
 -- domain.
-
-theorem ipcStateQueueMembershipConsistent_of_forall_perCore {st : SystemState}
-    (h : ∀ c, ipcStateQueueMembershipConsistent_perCore st c) :
-    ipcStateQueueMembershipConsistent st := by
-  intro tid tcb hRaw
-  have hPC := h (threadHomeCore tcb) tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRaw) rfl
-  cases hIpc : tcb.ipcState with
-  | blockedOnSend epId =>
-      simp only [hIpc] at hPC
-      obtain ⟨ep, hEp, hReach⟩ := hPC
-      refine ⟨ep, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hPrev, hNext⟩
-  | blockedOnReceive epId =>
-      simp only [hIpc] at hPC
-      obtain ⟨ep, hEp, hReach⟩ := hPC
-      refine ⟨ep, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hPrev, hNext⟩
-  | blockedOnCall epId =>
-      simp only [hIpc] at hPC
-      obtain ⟨ep, hEp, hReach⟩ := hPC
-      refine ⟨ep, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hPrev, hNext⟩
-  | ready => trivial
-  | blockedOnNotification nid => trivial
-  | blockedOnReply ep => trivial
-
-theorem endpointQueueNoDup_of_forall_perCore {st : SystemState}
-    (h : ∀ c, endpointQueueNoDup_perCore st c) :
-    endpointQueueNoDup st := by
-  intro oid ep hEp
-  refine ⟨fun tid tcb hRaw => ?_, (h bootCoreId oid ep hEp).2⟩
-  exact (h (threadHomeCore tcb) oid ep hEp).1 tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRaw) rfl
-
-theorem queueNextBlockingConsistent_of_forall_perCore {st : SystemState}
-    (h : ∀ c, queueNextBlockingConsistent_perCore st c) :
-    queueNextBlockingConsistent st :=
-  fun a b tcbA tcbB hA hB hNext =>
-    h (threadHomeCore tcbA) a b tcbA tcbB ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hA) rfl ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hB) hNext
-
-theorem queueHeadBlockedConsistent_of_forall_perCore {st : SystemState}
-    (h : ∀ c, queueHeadBlockedConsistent_perCore st c) :
-    queueHeadBlockedConsistent st :=
-  fun epId ep hd tcb hEp hTcb =>
-    h (threadHomeCore tcb) epId ep hd tcb hEp ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hTcb) rfl
-
-theorem tcbQueueLinkIntegrity_of_forall_perCore {st : SystemState}
-    (h : ∀ c, tcbQueueLinkIntegrity_perCore st c) :
-    tcbQueueLinkIntegrity st := by
-  refine ⟨fun a tcbA hA b hNext => ?_, fun b tcbB hB a hPrev => ?_⟩
-  · obtain ⟨tcbB, hB, hBack⟩ :=
-      (h (threadHomeCore tcbA)).1 a tcbA ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hA) rfl b hNext
-    exact ⟨tcbB, (SystemState.getTcb?_eq_some_iff _ _ _).mp hB, hBack⟩
-  · obtain ⟨tcbA, hA, hFwd⟩ :=
-      (h (threadHomeCore tcbB)).2 b tcbB ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hB) rfl a hPrev
-    exact ⟨tcbA, (SystemState.getTcb?_eq_some_iff _ _ _).mp hA, hFwd⟩
-
-theorem tcbQueueChainAcyclic_of_forall_perCore {st : SystemState}
-    (h : ∀ c, tcbQueueChainAcyclic_perCore st c) :
-    tcbQueueChainAcyclic st := by
-  intro tid hPath
-  obtain ⟨mid, tcb, hObj, _⟩ := hPath.firstEdge
-  exact h (threadHomeCore tcb) tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hObj) rfl hPath
-
-theorem dualQueueSystemInvariant_of_forall_perCore {st : SystemState}
-    (h : ∀ c, dualQueueSystemInvariant_perCore st c) :
-    dualQueueSystemInvariant st :=
-  ⟨(h bootCoreId).1,
-   tcbQueueLinkIntegrity_of_forall_perCore (fun c => (h c).2.1),
-   tcbQueueChainAcyclic_of_forall_perCore (fun c => (h c).2.2.1),
-   (fun tid tcb hRaw =>
-     (h (threadHomeCore tcb)).2.2.2.1 tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRaw) rfl),
-   (h bootCoreId).2.2.2.2⟩
 
 theorem allPendingMessagesBounded_of_forall_perCore {st : SystemState}
     (h : ∀ c, allPendingMessagesBounded_perCore st c) :
@@ -695,48 +395,9 @@ theorem donationOwnerUnique_of_forall_perCore {st : SystemState}
     h (threadHomeCore tcb1) tid1 tid2 tcb1 tcb2 scId1 scId2 owner
       ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h1) rfl ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h2) hB1 hB2
 
-theorem endpointQueueTailBlockedConsistent_of_forall_perCore {st : SystemState}
-    (h : ∀ c, endpointQueueTailBlockedConsistent_perCore st c) :
-    endpointQueueTailBlockedConsistent st :=
-  fun epId ep tl tcb hEp hTcb =>
-    h (threadHomeCore tcb) epId ep tl tcb hEp ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hTcb) rfl
-
-theorem queueNextTargetBlocked_of_forall_perCore {st : SystemState}
-    (h : ∀ c, queueNextTargetBlocked_perCore st c) :
-    queueNextTargetBlocked st :=
-  fun a b tcbA tcbB hA hB hNext =>
-    h (threadHomeCore tcbA) a b tcbA tcbB ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hA) rfl ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hB) hNext
-
 -- ============================================================================
 -- §4  Exactness: per-conjunct ∀-core ↔ global equivalences (SM6.D.3–D.6)
 -- ============================================================================
-
-/-- SM6.D.3 exactness: the ∀-core family of per-core queue-membership
-slices is *equivalent* to the global conjunct — the restriction loses
-nothing. -/
-theorem ipcStateQueueMembershipConsistent_smp_iff (st : SystemState) :
-    (∀ c, ipcStateQueueMembershipConsistent_perCore st c) ↔
-      ipcStateQueueMembershipConsistent st :=
-  ⟨ipcStateQueueMembershipConsistent_of_forall_perCore,
-   fun h c => ipcStateQueueMembershipConsistent_perCore_of_global h c⟩
-
-/-- SM6.D.4 exactness. -/
-theorem endpointQueueNoDup_smp_iff (st : SystemState) :
-    (∀ c, endpointQueueNoDup_perCore st c) ↔ endpointQueueNoDup st :=
-  ⟨endpointQueueNoDup_of_forall_perCore,
-   fun h c => endpointQueueNoDup_perCore_of_global h c⟩
-
-/-- SM6.D.5 exactness. -/
-theorem queueNextBlockingConsistent_smp_iff (st : SystemState) :
-    (∀ c, queueNextBlockingConsistent_perCore st c) ↔ queueNextBlockingConsistent st :=
-  ⟨queueNextBlockingConsistent_of_forall_perCore,
-   fun h c => queueNextBlockingConsistent_perCore_of_global h c⟩
-
-/-- SM6.D.6 exactness. -/
-theorem queueHeadBlockedConsistent_smp_iff (st : SystemState) :
-    (∀ c, queueHeadBlockedConsistent_perCore st c) ↔ queueHeadBlockedConsistent st :=
-  ⟨queueHeadBlockedConsistent_of_forall_perCore,
-   fun h c => queueHeadBlockedConsistent_perCore_of_global h c⟩
 
 -- ============================================================================
 -- §5  SM6.D.1: the per-core IPC invariant bundle aggregate
@@ -764,14 +425,9 @@ clauses) are carried whole in every core's view.  Declared as a `structure` so c
 the AN3-B lesson applied from day one. -/
 structure ipcInvariantFull_perCore (st : SystemState) (c : CoreId) : Prop where
   ipcInvariant : ipcInvariant st
-  dualQueueSystemInvariant : dualQueueSystemInvariant_perCore st c
   allPendingMessagesBounded : allPendingMessagesBounded_perCore st c
   badgeWellFormed : badgeWellFormed st
   blockedThreadsPendingMessageConsistent : blockedThreadsPendingMessageConsistent_perCore st c
-  endpointQueueNoDup : endpointQueueNoDup_perCore st c
-  ipcStateQueueMembershipConsistent : ipcStateQueueMembershipConsistent_perCore st c
-  queueNextBlockingConsistent : queueNextBlockingConsistent_perCore st c
-  queueHeadBlockedConsistent : queueHeadBlockedConsistent_perCore st c
   blockedThreadTimeoutConsistent : blockedThreadTimeoutConsistent_perCore st c
   donationChainAcyclic : donationChainAcyclic_perCore st c
   donationOwnerValid : donationOwnerValid_perCore st c
@@ -779,11 +435,8 @@ structure ipcInvariantFull_perCore (st : SystemState) (c : CoreId) : Prop where
   replyCallerLinkage : replyCallerLinkage_perCore st c
   pendingReceiveReplyWellFormed : pendingReceiveReplyWellFormed_perCore st c
   donationOwnerUnique : donationOwnerUnique_perCore st c
-  endpointQueueTailBlockedConsistent : endpointQueueTailBlockedConsistent_perCore st c
-  queueNextTargetBlocked : queueNextTargetBlocked_perCore st c
   /-- The binding pair is a shared-object clause, carried whole. -/
   notificationBindingReciprocal : notificationBindingReciprocal st
-  endpointQueueLinksOnlyBlocked : endpointQueueLinksOnlyBlocked st
 
 /-- WS-SM SM6.D.1: the ∀-core SMP aggregate — every core's view of the
 IPC invariant bundle holds. -/
@@ -798,18 +451,10 @@ theorem ipcInvariantFull_perCore_of_full {st : SystemState} {c : CoreId}
     (h : ipcInvariantFull st) :
     ipcInvariantFull_perCore st c where
   ipcInvariant := h.ipcInvariant
-  dualQueueSystemInvariant := dualQueueSystemInvariant_perCore_of_global h.dualQueueSystemInvariant c
   allPendingMessagesBounded := allPendingMessagesBounded_perCore_of_global h.allPendingMessagesBounded c
   badgeWellFormed := h.badgeWellFormed
   blockedThreadsPendingMessageConsistent :=
     blockedThreadsPendingMessageConsistent_perCore_of_global h.blockedThreadsPendingMessageConsistent c
-  endpointQueueNoDup := endpointQueueNoDup_perCore_of_global h.endpointQueueNoDup c
-  ipcStateQueueMembershipConsistent :=
-    ipcStateQueueMembershipConsistent_perCore_of_global h.ipcStateQueueMembershipConsistent c
-  queueNextBlockingConsistent :=
-    queueNextBlockingConsistent_perCore_of_global h.queueNextBlockingConsistent c
-  queueHeadBlockedConsistent :=
-    queueHeadBlockedConsistent_perCore_of_global h.queueHeadBlockedConsistent c
   blockedThreadTimeoutConsistent :=
     blockedThreadTimeoutConsistent_perCore_of_global h.blockedThreadTimeoutConsistent c
   donationChainAcyclic := donationChainAcyclic_perCore_of_global h.donationChainAcyclic c
@@ -819,27 +464,17 @@ theorem ipcInvariantFull_perCore_of_full {st : SystemState} {c : CoreId}
   pendingReceiveReplyWellFormed :=
     pendingReceiveReplyWellFormed_perCore_of_global h.pendingReceiveReplyWellFormed c
   donationOwnerUnique := donationOwnerUnique_perCore_of_global h.donationOwnerUnique c
-  endpointQueueTailBlockedConsistent :=
-    endpointQueueTailBlockedConsistent_perCore_of_global h.endpointQueueTailBlockedConsistent c
-  queueNextTargetBlocked := queueNextTargetBlocked_perCore_of_global h.queueNextTargetBlocked c
   notificationBindingReciprocal := h.notificationBindingReciprocal
-  endpointQueueLinksOnlyBlocked := h.endpointQueueLinksOnlyBlocked
 
 /-- SM6.D.1 recovery: the ∀-core SMP aggregate recovers the full global
 bundle (each restricted conjunct instantiated at its subject's home core). -/
 theorem ipcInvariantFull_of_smp {st : SystemState}
     (h : ipcInvariantFull_smp st) : ipcInvariantFull st :=
   ⟨(h bootCoreId).ipcInvariant,
-   dualQueueSystemInvariant_of_forall_perCore (fun c => (h c).dualQueueSystemInvariant),
    allPendingMessagesBounded_of_forall_perCore (fun c => (h c).allPendingMessagesBounded),
    (h bootCoreId).badgeWellFormed,
    blockedThreadsPendingMessageConsistent_of_forall_perCore
      (fun c => (h c).blockedThreadsPendingMessageConsistent),
-   endpointQueueNoDup_of_forall_perCore (fun c => (h c).endpointQueueNoDup),
-   ipcStateQueueMembershipConsistent_of_forall_perCore
-     (fun c => (h c).ipcStateQueueMembershipConsistent),
-   queueNextBlockingConsistent_of_forall_perCore (fun c => (h c).queueNextBlockingConsistent),
-   queueHeadBlockedConsistent_of_forall_perCore (fun c => (h c).queueHeadBlockedConsistent),
    blockedThreadTimeoutConsistent_of_forall_perCore
      (fun c => (h c).blockedThreadTimeoutConsistent),
    donationChainAcyclic_of_forall_perCore (fun c => (h c).donationChainAcyclic),
@@ -849,10 +484,7 @@ theorem ipcInvariantFull_of_smp {st : SystemState}
    pendingReceiveReplyWellFormed_of_forall_perCore
      (fun c => (h c).pendingReceiveReplyWellFormed),
    donationOwnerUnique_of_forall_perCore (fun c => (h c).donationOwnerUnique),
-   endpointQueueTailBlockedConsistent_of_forall_perCore
-     (fun c => (h c).endpointQueueTailBlockedConsistent),
-   queueNextTargetBlocked_of_forall_perCore (fun c => (h c).queueNextTargetBlocked),
-   (h bootCoreId).notificationBindingReciprocal, (h bootCoreId).endpointQueueLinksOnlyBlocked⟩
+   (h bootCoreId).notificationBindingReciprocal⟩
 
 /-- SM6.D.1 recovery to the plan's fifteen-conjunct structural core
 (`ipcInvariantCore` — the "15 conjuncts post-R4" the plan names). -/
@@ -885,27 +517,11 @@ theorem default_ipcInvariantFull_perCore (c : CoreId) :
     ipcInvariantFull_perCore (default : SystemState) c where
   ipcInvariant := fun oid ntfn h => by
     rw [SystemState.default_objects_getElem?] at h; cases h
-  dualQueueSystemInvariant :=
-    ⟨fun epId ep h => (by rw [SystemState.default_objects_getElem?] at h; cases h),
-     ⟨fun a tcbA hA _ b _ => absurd hA default_no_tcb,
-      fun b tcbB hB _ a _ => absurd hB default_no_tcb⟩,
-     fun tid tcb hTcb _ _ => default_no_tcb hTcb,
-     -- **WS-RR RR8.3**: vacuous on the boot state, which holds no TCB at all.
-     (fun tid tcb hTcb _ => absurd hTcb default_no_tcb),
-     -- **PR #897 review**: ...and the fifth conjunct is vacuous for the dual
-     -- reason — the boot state holds no *endpoint* either.
-     fun epA _ eA _ _ _ _ hEpA _ _ _ => by
-       rw [SystemState.default_objects_getElem?] at hEpA; cases hEpA⟩
   allPendingMessagesBounded := fun tid tcb msg hTcb _ _ => absurd hTcb default_no_tcb
   badgeWellFormed :=
     ⟨fun oid ntfn badge h _ => (by rw [SystemState.default_objects_getElem?] at h; cases h),
      fun oid cn slot cap badge h _ _ => (by rw [SystemState.default_objects_getElem?] at h; cases h)⟩
   blockedThreadsPendingMessageConsistent := fun tid tcb hTcb _ => absurd hTcb default_no_tcb
-  endpointQueueNoDup := fun oid ep h => by rw [SystemState.default_objects_getElem?] at h; cases h
-  ipcStateQueueMembershipConsistent := fun tid tcb hTcb _ => absurd hTcb default_no_tcb
-  queueNextBlockingConsistent := fun a b tcbA tcbB hA _ _ _ => absurd hA default_no_tcb
-  queueHeadBlockedConsistent := fun epId ep hd tcb hEp _ _ => by
-    rw [SystemState.default_objects_getElem?] at hEp; cases hEp
   blockedThreadTimeoutConsistent := fun tid tcb scId hTcb _ _ => absurd hTcb default_no_tcb
   donationChainAcyclic := fun tid1 tid2 tcb1 tcb2 scId1 scId2 h1 _ _ _ _ =>
     default_no_tcb h1
@@ -924,11 +540,7 @@ theorem default_ipcInvariantFull_perCore (c : CoreId) :
      fun tid tcb rid hTcb _ _ => absurd hTcb default_no_tcb⟩
   donationOwnerUnique := fun tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 _ _ _ _ =>
     absurd h1 default_no_tcb
-  endpointQueueTailBlockedConsistent := fun epId ep tl tcb hEp _ _ => by
-    rw [SystemState.default_objects_getElem?] at hEp; cases hEp
-  queueNextTargetBlocked := fun a b tcbA tcbB hA _ _ _ => absurd hA default_no_tcb
   notificationBindingReciprocal := .of_objects_none SystemState.default_objects_getElem?
-  endpointQueueLinksOnlyBlocked := fun _ _ hT _ => absurd ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT) default_no_tcb
 
 /-- WS-SM SM6.D: the default state satisfies the ∀-core SMP aggregate. -/
 theorem default_ipcInvariantFull_smp : ipcInvariantFull_smp (default : SystemState) :=

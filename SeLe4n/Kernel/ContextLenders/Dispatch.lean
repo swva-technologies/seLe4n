@@ -44,13 +44,13 @@ theorem endpointReceiveDualWithCapsOnCore_dequeued_cases {epId : SeLe4n.ObjId}
     {dequeued : SeLe4n.ThreadId} {summ : CapTransferSummary} {sgi : Option (CoreId × Concurrency.SgiKind)}
     (h : endpointReceiveDualWithCapsOnCore epId tid r ec s = (st1, .ok (dequeued, summ, sgi))) :
     dequeued = tid ∨ ∃ ep tcb, s.objects[epId]? = some (.endpoint ep) ∧
-      ep.sendQ.head = some dequeued ∧ lookupTcb s dequeued = some tcb := by
+      ep.sendHead = some dequeued ∧ lookupTcb s dequeued = some tcb := by
   cases hEp : s.getEndpoint? epId with
   | none =>
     exact .inl (endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked epId tid r ec
       s st1 dequeued summ sgi (by simp [receiveRendezvousSender?, hEp]) h)
   | some ep =>
-    cases hH : ep.sendQ.head with
+    cases hH : ep.sendHead with
     | none =>
       exact .inl (endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked epId tid r
         ec s st1 dequeued summ sgi (by simp [receiveRendezvousSender?, hEp, hH]) h)
@@ -64,8 +64,10 @@ theorem endpointReceiveDualWithCapsOnCore_dequeued_cases {epId : SeLe4n.ObjId}
       | none =>
         exfalso
         have hPop : endpointQueuePopHead epId false s = .error .objectNotFound := by
+          have hH' : ep.headOf false = some dequeued := by
+            rw [← hH]; simp [Endpoint.sendHead, Endpoint.headOf]
           unfold endpointQueuePopHead SystemState.getObject?
-          simp [hEpObj, hH, hT]
+          simp [hEpObj, hH', hT]
         unfold endpointReceiveDualWithCapsOnCore endpointReceiveDualOnCore at h
         simp [hEp, hH, hPop] at h
 
@@ -106,7 +108,7 @@ the receive's admission, whose label equation the receive gate (`hG`) and the
 waiters at the dispatcher's state (`hW`, carried to the rendezvous) give. -/
 theorem receiveResolvedArm_lendersStage (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (ec : CoreId) (gate : SyscallGate) (epId : SeLe4n.ObjId)
-    (st st' : SystemState) (hInv : st.objects.invExt) (hIpc : ipcInvariantFull st)
+    (st st' : SystemState) (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hCaller : CallerReady st tid) (hW : endpointWaitersLabelsEqual ctx st)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hP : ReceiveLendersPremises (cancelRecvBusyReply ctx tid gate decoded st) tid gate
@@ -119,9 +121,9 @@ theorem receiveResolvedArm_lendersStage (ctx : LabelingContext) (decoded : Sysca
       queueHeadBlockedConsistent (cancelRecvBusyReply ctx tid gate decoded st) ∧
       CallerReady (cancelRecvBusyReply ctx tid gate decoded st) tid := by
     rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;> rw [e]
-    · exact ⟨.refl hInv, hIpc.queueHeadBlockedConsistent, hCaller⟩
+    · exact ⟨.refl hInv, hRings.queueHeadBlockedConsistent, hCaller⟩
     · exact ⟨LendersStep.cancelReplyHolder st hd hInv,
-        cancelReplyHolder_queueHeadBlockedConsistent st hd hInv (.of_ipcInvariantFull hIpc),
+        cancelReplyHolder_queueHeadBlockedConsistent st hd hInv (.of_waitRingsConsistent hRings),
         hCaller.cancelReplyHolder hInv (Ne.symm hne)⟩
   obtain ⟨hS, hQC, hCC⟩ := hSC
   have hIC := hS.invExt

@@ -114,78 +114,41 @@ theorem storeUnbindNotification (s : SystemState) (t : SeLe4n.ThreadId) (n : SeL
       | _ => exact ho t')).trans
     (updateTcb s t hInv hg)
 
-/-- **The endpoint cancel, split at its last two writes**: the queue removal's
-neighbour and endpoint writes (which keep every thread but its queue links),
-then the cancelled thread taken off the queue and made a cancelled waiter. -/
+/-- **The endpoint cancel, split at its last write**: the endpoint given the
+ring's new first waiter, then the ring's link writes (which keep every thread
+up to its ring links, the cancelled thread's own cleared among them), then the
+cancelled thread made a cancelled waiter. -/
 theorem storeEndpointBlockedCancelled_split (s : SystemState) (e : SeLe4n.ObjId) (q : Bool)
-    (t : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : s.objects.invExt)
-    (hP : ∀ r u : TCB, g (queueUnlinkPredecessor r u) = g u)
-    (hS : ∀ r u : TCB, g (queueUnlinkSuccessor r u) = g u) :
+    (t : SeLe4n.ThreadId) (ep : Endpoint) (hInv : s.objects.invExt)
+    (hg : ∀ a b : TCB, tcbNtfnLinkRewrite a b → g a = g b) :
     ∃ X : SystemState, X.objects.invExt ∧ tcbProjKept g X s ∧
-      SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep tcb =
-        (X.updateTcb t tcbOffQueue).updateTcb t cancelledEndpointWaiterTcb := by
-  have hMod : ∀ (S : SystemState) (f : KernelObject → KernelObject), S.objects.invExt →
-      (∀ u, f (.tcb u) = .tcb u) → (∀ o, (∀ u, o ≠ .tcb u) → ∀ u, f o ≠ .tcb u) →
-      tcbProjKept g (S.modifyObject e f) S ∧ (S.modifyObject e f).objects.invExt :=
-    fun S f hI hT hN => ⟨modifyObject S e hI hT hN, modifyObject_preserves_objects_invExt hI⟩
-  have hEnd : ∀ (b : Bool) (h tl : UInt64) (o : KernelObject), (∀ u, o ≠ .tcb u) →
-      ∀ u, endsSetEndpoint b h tl o ≠ .tcb u := by
-    intro b h tl o ho u
-    cases o with
-    | tcb w => exact (ho w rfl).elim
-    | endpoint _ => intro hc; cases hc
-    | _ => exact ho u
-  have hHead : ∀ (b : Bool) (c : UInt64) (o : KernelObject), (∀ u, o ≠ .tcb u) →
-      ∀ u, headAdvancedEndpoint b c o ≠ .tcb u := by
-    intro b c o ho u
-    cases o with
-    | tcb w => exact (ho w rfl).elim
-    | endpoint _ => intro hc; cases hc
-    | _ => exact ho u
-  have fin : ∀ (S : SystemState) (b : Bool) (h tl : UInt64), tcbProjKept g S s → S.objects.invExt →
-      ∃ X : SystemState, X.objects.invExt ∧ tcbProjKept g X s ∧
-        ((S.modifyObject e (endsSetEndpoint b h tl)).updateTcb t tcbOffQueue).updateTcb t
-          cancelledEndpointWaiterTcb =
-        (X.updateTcb t tcbOffQueue).updateTcb t cancelledEndpointWaiterTcb := by
-    intro S b h tl k i
-    obtain ⟨k3, i3⟩ := hMod S (endsSetEndpoint b h tl) i (fun _ => rfl) (hEnd b h tl)
-    exact ⟨_, i3, k3.trans k, rfl⟩
-  have h1 : tcbProjKept g (match tcb.queuePPrev with
-      | some .endpointHead => s.modifyObject e (headAdvancedEndpoint q tcb.queueNextCode)
-      | some (.tcbNext p) => s.updateTcb p (queueUnlinkPredecessor tcb)
-      | none => s) s ∧ (match tcb.queuePPrev with
-      | some .endpointHead => s.modifyObject e (headAdvancedEndpoint q tcb.queueNextCode)
-      | some (.tcbNext p) => s.updateTcb p (queueUnlinkPredecessor tcb)
-      | none => s).objects.invExt := by
-    split
-    · exact hMod s _ hInv (fun _ => rfl) (hHead q _)
-    · exact ⟨updateTcb s _ hInv (hP tcb), SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
-    · exact ⟨refl s, hInv⟩
-  have h2 : ∀ S : SystemState, tcbProjKept g S s → S.objects.invExt →
-      tcbProjKept g (match tcb.queueNext with
-        | some n => S.updateTcb n (queueUnlinkSuccessor tcb)
-        | none => S) s ∧ (match tcb.queueNext with
-        | some n => S.updateTcb n (queueUnlinkSuccessor tcb)
-        | none => S).objects.invExt := by
-    intro S k i
-    split
-    · exact ⟨(updateTcb S _ i (hS tcb)).trans k, SystemState.updateTcb_preserves_objects_invExt _ _ _ i⟩
-    · exact ⟨k, i⟩
-  have h3 := h2 _ h1.1 h1.2
-  exact fin _ q _ _ h3.1 h3.2
+      SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep =
+        X.updateTcb t cancelledEndpointWaiterTcb := by
+  unfold SeLe4n.Kernel.storeEndpointBlockedCancelled
+  rw [storeQueueRemove_eq_words]
+  unfold storeQueueRemoveWords
+  generalize WaitRing.removeHead s.objects (ep.headCodeOf q) t.word = c
+  have i1 := modifyObject_preserves_objects_invExt (f := popEndpoint c) (k := e) hInv
+  have k1 : tcbProjKept g (s.modifyObject e (popEndpoint c)) s :=
+    modifyObject s e hInv (fun _ => rfl) (fun o ho u => by
+      cases o with
+      | tcb w => exact (ho w rfl).elim
+      | endpoint _ => intro hc; cases hc
+      | _ => exact ho u)
+  have hL := WaitRing.LinkRewrite.removeLinks (s.modifyObject e (popEndpoint c)).objects
+    (ep.headCodeOf q) t.word
+  exact ⟨_, hL.1 i1, (of_linkRewrite hL hg).trans k1, rfl⟩
 
-/-- The endpoint cancel keeps every thread but its queue links and the
+/-- The endpoint cancel keeps every thread but its ring links and the
 cancelled thread's IPC fields. -/
 theorem storeEndpointBlockedCancelled (s : SystemState) (e : SeLe4n.ObjId) (q : Bool)
-    (t : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : s.objects.invExt)
-    (hP : ∀ r u : TCB, g (queueUnlinkPredecessor r u) = g u)
-    (hS : ∀ r u : TCB, g (queueUnlinkSuccessor r u) = g u)
-    (hO : ∀ u : TCB, g (tcbOffQueue u) = g u) (hC : ∀ u : TCB, g (cancelledEndpointWaiterTcb u) = g u) :
-    tcbProjKept g (SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep tcb) s := by
-  obtain ⟨X, i, k, hEq⟩ := storeEndpointBlockedCancelled_split s e q t ep tcb hInv hP hS
+    (t : SeLe4n.ThreadId) (ep : Endpoint) (hInv : s.objects.invExt)
+    (hg : ∀ a b : TCB, tcbNtfnLinkRewrite a b → g a = g b)
+    (hC : ∀ u : TCB, g (cancelledEndpointWaiterTcb u) = g u) :
+    tcbProjKept g (SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep) s := by
+  obtain ⟨X, i, k, hEq⟩ := storeEndpointBlockedCancelled_split s e q t ep hInv hg
   rw [hEq]
-  exact (updateTcb _ t (SystemState.updateTcb_preserves_objects_invExt _ t tcbOffQueue i) hC).trans
-    ((updateTcb _ t i hO).trans k)
+  exact (updateTcb _ t i hC).trans k
 
 /-- A kept projection is kept of a thread present on the earlier state. -/
 theorem get {s s' : SystemState} (h : tcbProjKept g s' s) {y : SeLe4n.ThreadId} {t : TCB}
@@ -402,8 +365,8 @@ theorem endpointCancelStep : FinaliseEndpointCancelStep (finaliseCarried st y) :
       finaliseEndpointCancelStep_runQueueEntryStage st s e q t ep tcb hR hT hE hC,
       FinaliseFrameAny.endpointCancelStep st s e q t ep tcb hF hT hE hC,
       runCodeBounded.of_runCoresAgree
-        (tcbProjKept.storeEndpointBlockedCancelled s e q t ep tcb hI.2.1 (fun _ _ => rfl)
-          (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl)) hB⟩
+        (tcbProjKept.storeEndpointBlockedCancelled s e q t ep hI.2.1
+          (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl) (fun _ => rfl)) hB⟩
 
 theorem suspendStep : FinaliseSuspendStep (finaliseCarried st y) :=
   fun s t tcb ⟨hI, hR, hF, hB⟩ hT hS hIn hId =>
@@ -527,17 +490,16 @@ def _root_.SeLe4n.Model.TCB.bindKey (t : TCB) : UInt64 × SeLe4n.ThreadId := (t.
 
 /-- **What the finalisation's cancel leaves of a thread**, compared: its IPC
 state tag (a ready thread's object word is unread, as seL4 leaves it), its
-endpoint-queue links, its bound-notification code and its id. -/
-def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) :
-    UInt64 × UInt64 × UInt64 × QueuePPrevTag × UInt64 × SeLe4n.ThreadId :=
-  (t.ipcStateCode, t.queueNextCode, t.queuePrevCode, t.queuePPrevTag,
-    t.boundNotificationCode, t.tid)
+bound-notification code and its id.  Its ring links need no place here: a
+ready thread holds none (`readyThread_unlinked`). -/
+def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) : UInt64 × UInt64 × SeLe4n.ThreadId :=
+  (t.ipcStateCode, t.boundNotificationCode, t.tid)
 
-/-- **The key of a thread the cancel has quieted**: ready, linked into no
-endpoint queue, with the bound-notification code and id `b` names. -/
+/-- **The key of a thread the cancel has quieted**: ready, with the
+bound-notification code and id `b` names. -/
 def _root_.SeLe4n.Model.TCB.quietKey (b : UInt64 × SeLe4n.ThreadId) :
-    UInt64 × UInt64 × UInt64 × QueuePPrevTag × UInt64 × SeLe4n.ThreadId :=
-  (0, 0, 0, .detached, b.1, b.2)
+    UInt64 × UInt64 × SeLe4n.ThreadId :=
+  (0, b.1, b.2)
 
 /-- **The notification cancel, split at its last write**: the notification, the
 waiter's links and its neighbours' links (which keep every thread's
@@ -568,20 +530,19 @@ theorem cancelEndpointBlocked_quiets {s : SystemState} {e : SeLe4n.ObjId} {q : B
     ∃ t2, (cancelEndpointBlocked s e q x t1).getTcb? x = some t2 ∧
       t2.cancelKey = TCB.quietKey t1.bindKey := by
   unfold endpointCancelAdmitted at hA
-  have hM := ((Bool.and_eq_true _ _).mp hA).2
   unfold cancelEndpointBlocked
   cases hE : s.getEndpoint? e with
-  | none => rw [hE] at hM; cases hM
+  | none => rw [hE] at hA; cases hA
   | some ep =>
-    rw [hE] at hM
+    rw [hE] at hA
+    have hM := hA
     dsimp only at hM ⊢
     rw [ite_eq_left hM]
     obtain ⟨X, i, k, hEq⟩ := tcbProjKept.storeEndpointBlockedCancelled_split (g := TCB.bindKey)
-      s e q x ep t1 hInv (fun _ _ => rfl) (fun _ _ => rfl)
+      s e q x ep hInv (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl)
     rw [hEq]
     obtain ⟨u, hu, ku⟩ := k.get hX
-    have i1 := SystemState.updateTcb_preserves_objects_invExt X x tcbOffQueue i
-    rw [SystemState.updateTcb_getTcb?_self _ x _ i1, SystemState.updateTcb_getTcb?_self _ x _ i, hu]
+    rw [SystemState.updateTcb_getTcb?_self _ x _ i, hu]
     refine ⟨_, rfl, ?_⟩
     show TCB.quietKey u.bindKey = _
     rw [ku]
@@ -701,8 +662,7 @@ theorem finaliseThreadCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t1 
   · simp only [h0, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hA
     have hR : t1.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr h0
     rw [hR]
-    obtain ⟨⟨⟨⟨⟨hN, hP⟩, hPP⟩, -⟩, -⟩, -⟩ := hA
-    exact ⟨t1, hX, by simp only [TCB.cancelKey, TCB.quietKey, TCB.bindKey, h0, hN, hP, hPP]⟩
+    exact ⟨t1, hX, by simp only [TCB.cancelKey, TCB.quietKey, TCB.bindKey, h0]⟩
   simp only [h0, ↓reduceIte] at hA
   by_cases h1 : t1.ipcStateCode = 1
   · have hR : t1.ipcState = .blockedOnReceive ⟨t1.ipcObjectCode⟩ := by
@@ -822,8 +782,8 @@ theorem finaliseThreadSuspend_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t4
 -- ============================================================================
 
 /-- **A ready thread nothing waits on holds no link the invariant ties to a
-blocked state**: linked into no notification queue
-(`notificationWaiterConsistent`), holding no reply link (`replyCallerLinkage`), no
+blocked state**: linked into no wait ring
+(`waitRingsConsistent`), holding no reply link (`replyCallerLinkage`), no
 stashed reply (`pendingReceiveReplyWellFormed`) and no timeout budget
 (`blockedThreadTimeoutConsistent`). -/
 theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
@@ -833,8 +793,8 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
   have hR : t.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr hS
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hX
   obtain ⟨hFull, -, hNtfn, -, -⟩ := h
-  obtain ⟨-, -, -, -, -, -, -, -, -, hTB, -, -, -, hLink, hPend, -, -, -⟩ := hFull
-  have hN := hNtfn.2.2 x t hTo (fun oid e => by rw [hR] at e; cases e)
+  obtain ⟨-, -, -, -, hTB, -, -, -, hLink, hPend, -, -⟩ := hFull
+  have hN := hNtfn.offRing hTo (by rw [hR]; rfl)
   have hRO : t.replyObjectCode = 0 := by
     refine Classical.byContradiction fun hc => ?_
     have hr : t.replyObject = some ⟨t.replyObjectCode⟩ := by

@@ -36,7 +36,7 @@ open SeLe4n.Kernel.Concurrency
 
 /-- WS-SM SM6.B: the canonical cross-core notification signal.  On the
 bound-delivery path the bound TCB is dequeued from its endpoint
-(`endpointQueueRemoveDual`), delivered the badge, and woken cross-core
+(`endpointQueueRemoveStep`), delivered the badge, and woken cross-core
 (`wakeThread`, surfacing the optional `.reschedule` SGI); otherwise the unchanged
 cross-core `notificationSignalOnCore` runs. -/
 @[inline] def notificationSignalBoundOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
@@ -44,7 +44,7 @@ cross-core `notificationSignalOnCore` runs. -/
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match boundDeliveryTarget? st notificationId with
   | some (t, epId) =>
-      match endpointQueueRemoveDual epId true t st with
+      match endpointQueueRemoveStep epId true t st with
       | .error e => (st, .error e)
       | .ok ((), st1) =>
           -- IPC de-threading D3 (Finding F-1): the bound TCB was
@@ -77,7 +77,7 @@ theorem notificationSignalBoundOnCore_delivery_eq
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
     (st : SystemState) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (st1 st2 : SystemState)
     (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
-    (hRemove : endpointQueueRemoveDual epId true t st = .ok ((), st1))
+    (hRemove : endpointQueueRemoveStep epId true t st = .ok ((), st1))
     (hStore : storeTcbSignalBoundWoken st1 t badge = .ok st2) :
     notificationSignalBoundOnCore notificationId badge executingCore st
       = ((wakeThread st2 t executingCore).1, .ok (wakeThread st2 t executingCore).2) := by
@@ -96,7 +96,7 @@ theorem notificationSignalBoundOnCore_delivery_remote_wake
     (st : SystemState) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     (tTcb2 : TCB) (st1 st2 : SystemState)
     (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
-    (hRemove : endpointQueueRemoveDual epId true t st = .ok ((), st1))
+    (hRemove : endpointQueueRemoveStep epId true t st = .ok ((), st1))
     (hStore : storeTcbSignalBoundWoken st1 t badge = .ok st2)
     (hTcb2 : st2.getTcb? t = some tTcb2)
     (hRemote : determineTargetCore st2 t ≠ executingCore) :
@@ -113,7 +113,7 @@ theorem notificationSignalBoundOnCore_delivery_no_sgi_if_local
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
     (st : SystemState) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (st1 st2 : SystemState)
     (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
-    (hRemove : endpointQueueRemoveDual epId true t st = .ok ((), st1))
+    (hRemove : endpointQueueRemoveStep epId true t st = .ok ((), st1))
     (hStore : storeTcbSignalBoundWoken st1 t badge = .ok st2)
     (hLocal : determineTargetCore st2 t = executingCore) :
     (notificationSignalBoundOnCore notificationId badge executingCore st).2 = .ok none := by
@@ -128,7 +128,7 @@ theorem notificationSignalBoundOnCore_delivery_no_sgi_if_local
 
 /-- WS-SM SM6.B: the bound-aware cross-core signal preserves `objects.invExt`.
 Fall-through reuses `notificationSignalOnCore_preserves_objects_invExt`; the
-delivery path chains the (new) `endpointQueueRemoveDual` / TCB-store / wake invExt
+delivery path chains the (new) `endpointQueueRemoveStep` / TCB-store / wake invExt
 frames. -/
 theorem notificationSignalBoundOnCore_preserves_objects_invExt
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
@@ -142,11 +142,11 @@ theorem notificationSignalBoundOnCore_preserves_objects_invExt
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => simp only; exact hObjInv
     | ok p =>
       simp only
-      have hInv1 := endpointQueueRemoveDual_preserves_objects_invExt st p.2 epId true t hObjInv hRemove
+      have hInv1 := endpointQueueRemoveStep_preserves_objects_invExt st p.2 epId true t hObjInv hRemove
       cases hStore : storeTcbSignalBoundWoken p.2 t badge with
       | error e => simp only; exact hObjInv
       | ok st2 =>
@@ -156,7 +156,7 @@ theorem notificationSignalBoundOnCore_preserves_objects_invExt
         exact wakeThread_preserves_objects_invExt st2 t executingCore hInv2
 
 /-- WS-SM SM6.B: the bound-aware cross-core signal preserves the `ipcInvariant`
-notification well-formedness.  Delivery path: `endpointQueueRemoveDual` preserves
+notification well-formedness.  Delivery path: `endpointQueueRemoveStep` preserves
 it (queue links only), the TCB store does not write a notification, and the wake
 is invisible off run-queue links on the just-`.ready` bound TCB. -/
 theorem notificationSignalBoundOnCore_preserves_ipcInvariant
@@ -171,12 +171,12 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariant
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => simp only; exact hInv
     | ok p =>
       simp only
-      have hInv1 := endpointQueueRemoveDual_preserves_ipcInvariant st p.2 epId true t hInv hObjInv hRemove
-      have hObj1 := endpointQueueRemoveDual_preserves_objects_invExt st p.2 epId true t hObjInv hRemove
+      have hInv1 := endpointQueueRemoveStep_preserves_ipcInvariant st p.2 epId true t hInv hObjInv hRemove
+      have hObj1 := endpointQueueRemoveStep_preserves_objects_invExt st p.2 epId true t hObjInv hRemove
       cases hStore : storeTcbSignalBoundWoken p.2 t badge with
       | error e => simp only; exact hInv
       | ok st2 =>
@@ -191,42 +191,22 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariant
             hObj2).get_notification_iff.mp h)
 
 open SeLe4n.Model.SystemState in
-/-- **WS-RR RR7.22 (residual)**: the bound-aware cross-core signal preserves the
-**whole nineteen-conjunct bundle**.
+/-- **WS-RR RR7.22 (residual), WS-WQ**: the bound-aware cross-core signal
+preserves the whole IPC bundle.
 
-This is one of the two consumers RR7.22's splice engine was built for, and the
-reason the engine relaxes exactly one conjunct: the bound delivery is
-`splice; receive-complete; wake`, and the three legs divide the bundle cleanly.
-
-* The **splice** hands over `ipcInvariantFullExceptMembership` at the delivered
-  thread — nineteen conjuncts unconditional, membership relaxed there because
-  the splice deliberately leaves that thread's `ipcState` alone.
-* The **receive-completing store** is the step that writes it: `.ready` restores
-  the relaxed conjunct and carries the other nineteen
-  (`storeTcbReceiveComplete_closes_exceptMembership`).  Its three detachment
-  premises are what the splice has just established
-  (`endpointQueueRemoveDual_removed_detached`) — which is why this pair composes
-  and an arbitrary `.ready` rewrite does not.
-* The **wake** of an already-`.ready` thread is object-lookup-invisible, so the
-  nineteen lookup-only conjuncts transport by congruence and the one
-  scheduler-reading conjunct rides the per-core frame at the boot core.
-
-`hPred` is the splice's own `splicePredecessorBlocked` obligation, stated rather
-than assumed away: the bundle genuinely does not entail that a predecessor
-promoted to tail is blocked on the endpoint, and a caller discharges it from a
-reachability witness (`splicePredecessorBlocked_of_head` when the delivered
-thread heads the queue, `splicePredecessorBlocked_of_path` otherwise).  Every
-other hypothesis is the fall-through path's, unchanged. -/
+The bound delivery is `remove; receive-complete; wake`.  The removal is a ring
+write, which keeps every conjunct (`EndpointRingWrite.ipcInvariantFull`); the
+receive-completing store keeps them for a thread with no timeout budget that is
+not blocked on a reply (the delivered thread is blocked receiving); and the wake
+of an already-`.ready` thread is object-lookup-invisible.  Every hypothesis is
+the fall-through path's. -/
 theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
     (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hPred : ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st notificationId = some (t, epId) →
-      splicePredecessorBlocked true epId st t) :
+    (hNWC : waitRingsConsistent st)
+    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
     ipcInvariantFull (notificationSignalBoundOnCore notificationId badge executingCore st).1 := by
   unfold notificationSignalBoundOnCore
   cases hTarget : boundDeliveryTarget? st notificationId with
@@ -237,53 +217,36 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => simp only; exact hInv
     | ok p =>
       simp only
       obtain ⟨tcb0, hTcb0, hState0⟩ := boundDeliveryTarget?_some st notificationId t epId hTarget
-      have hObj1 := endpointQueueRemoveDual_preserves_objects_invExt st p.2 epId true t hObjInv
-        hRemove
-      have hExcept := endpointQueueRemoveDual_establishes_ipcInvariantFullExceptMembership
-        st p.2 epId true t hObjInv hRemove hInv (hPred t epId hTarget)
-      obtain ⟨hIpc1, hDual1, hBounded1, hBadge1, hPend1, hNoDup1, hMem1, hQNB1, hQHB1,
-        hTimeout1, hAcyc1, hOwner1, hBudget1, hRLink1, hStash1, hUniq1,
-        hQTB1, hQNT1⟩ := hExcept
-      -- The delivered thread survives the splice with its `ipcState` untouched:
-      -- still `.blockedOnReceive epId`, which is what the detachment argument reads.
-      obtain ⟨tcbPost, hTidPost, _, _, _⟩ :=
-        endpointQueueRemoveDual_removed_links_cleared st p.2 epId true t hObjInv hRemove
-      obtain ⟨tcbPre, hTcbPre, hStateEq⟩ :=
-        endpointQueueRemoveDual_ipcStateFrame st p.2 epId true t hObjInv hRemove t tcbPost hTidPost
-      have hStatePost : tcbPost.ipcState = .blockedOnReceive epId := by
-        rw [← hStateEq]
-        rw [(getTcb?_eq_some_iff st t tcb0).mp hTcb0] at hTcbPre
-        obtain rfl : tcbPre = tcb0 := (KernelObject.tcb.inj (Option.some.inj hTcbPre)).symm
-        exact hState0
-      obtain ⟨hNotHead1, hNotTail1, hNoIncoming1⟩ :=
-        endpointQueueRemoveDual_removed_detached st p.2 epId t hObjInv
-          hInv.dualQueueSystemInvariant hRemove tcbPost hTidPost hStatePost hQHB1 hQTB1 hDual1.2.1
-      have hAllNone1 : allTimeoutBudgetsNone p.2 :=
-        allTimeoutBudgetsNone_of_frame
-          (endpointQueueRemoveDual_timeoutBudgetFrame st p.2 epId true t hObjInv hRemove)
-          hAllBudgetsNone
+      have hW := endpointQueueRemoveStep_ringWrite hRemove
+      have hObj1 := (hW.objects hObjInv).1
+      have hFull1 := hW.ipcInvariantFull hObjInv hInv
+      have hNoBudget1 : ∀ (tcb : TCB), p.2.objects[t.toObjId]? = some (.tcb tcb) →
+          tcb.timeoutBudget = none := by
+        intro tcb hTcb
+        obtain ⟨t0, h0, e⟩ := hW.tcb_field_backward hObjInv TCB.timeoutBudget
+          (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl) hTcb
+        exact e ▸ hAllBudgetsNone t t0 h0
       have hNotReply1 : ∀ (tcb : TCB), p.2.objects[t.toObjId]? = some (.tcb tcb) →
           ∀ ep, tcb.ipcState ≠ .blockedOnReply ep := by
         intro tcb hTcb ep hEq
-        rw [hTidPost] at hTcb
-        obtain rfl : tcb = tcbPost := (KernelObject.tcb.inj (Option.some.inj hTcb)).symm
-        rw [hStatePost] at hEq
+        obtain ⟨t0, h0, e⟩ := hW.tcb_field_backward hObjInv TCB.ipcState
+          (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl) hTcb
+        rw [(getTcb?_eq_some_iff st t tcb0).mp hTcb0] at h0
+        cases h0
+        rw [← e, hState0] at hEq
         cases hEq
       cases hStore : storeTcbSignalBoundWoken p.2 t badge with
       | error e => simp only; exact hInv
       | ok st2 =>
         simp only
         have hFull2 : ipcInvariantFull st2 :=
-          storeTcbSignalBoundWoken_closes_exceptMembership p.2 st2 t _ hObj1
-            (fun tcbX hX => hAllNone1 t tcbX hX) hNotReply1 hNotHead1 hNotTail1 hNoIncoming1
-            ⟨hIpc1, hDual1, hBounded1, hBadge1, hPend1, hNoDup1, hMem1, hQNB1, hQHB1,
-              hTimeout1, hAcyc1, hOwner1, hBudget1, hRLink1, hStash1, hUniq1,
-              hQTB1, hQNT1⟩ hStore
+          storeTcbSignalBoundWoken_preserves_ipcInvariantFull p.2 st2 t _ hObj1 hNoBudget1
+            hNotReply1 hFull1 hStore
         have hObj2 := storeTcbSignalBoundWoken_preserves_objects_invExt p.2 st2 t _ hObj1 hStore
         obtain ⟨tr, hTrGet, hTrReady⟩ :=
           storeTcbSignalBoundWoken_getTcb?_ipcState p.2 st2 t _ hObj1 hStore
@@ -302,17 +265,14 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull_perCore
     (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hPred : ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st notificationId = some (t, epId) →
-      splicePredecessorBlocked true epId st t)
     (c : CoreId) :
     ipcInvariantFull_perCore
       (notificationSignalBoundOnCore notificationId badge executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (notificationSignalBoundOnCore_preserves_ipcInvariantFull notificationId badge executingCore
-      st (ipcInvariantFull_of_smp hInv) hObjInv hNWC hAllBudgetsNone hPred)
+      st (ipcInvariantFull_of_smp hInv) hObjInv hNWC hAllBudgetsNone)
 
 -- ============================================================================
 -- §5  Bind / unbind invariant preservation
@@ -495,11 +455,11 @@ theorem lockSet_notificationSignalOnCore_bound_tcb_write_mem
   rw [hTarget]
   exact lockSet_notificationSignal_bound_tcb_write_mem signaller cnodeRootObjId notificationId
     (notificationSignalWaiter? st notificationId) (some epId) t
-    (notificationSignalSpliceNeighbors? st notificationId)
+    (notificationSignalBoundRing st notificationId)
 
 /-- WS-SM SM6.B / PR #822 review (coverage): on the bound-delivery path the **endpoint
 write lock** is a declared member of the canonical signal footprint — the lock under
-which the bound TCB is dequeued from its endpoint (`endpointQueueRemoveDual`). -/
+which the bound TCB is dequeued from its endpoint (`endpointQueueRemoveStep`). -/
 theorem lockSet_notificationSignalOnCore_bound_endpoint_write_mem
     (st : SystemState) (notificationId : SeLe4n.ObjId) (signaller : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
@@ -510,7 +470,7 @@ theorem lockSet_notificationSignalOnCore_bound_endpoint_write_mem
   rw [hTarget]
   exact lockSet_notificationSignal_bound_endpoint_write_mem signaller cnodeRootObjId notificationId
     (notificationSignalWaiter? st notificationId) epId t
-    (notificationSignalSpliceNeighbors? st notificationId)
+    (notificationSignalBoundRing st notificationId)
 
 /-- **WS-RR RR8.12 (frame)**: the bound-aware signal — the transition the live
 `.notificationSignal` arm runs — touches **no** core's replenish queue.
@@ -531,7 +491,7 @@ theorem notificationSignalBoundOnCore_replenishQueueOnCore (nid : SeLe4n.ObjId)
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only []
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => rfl
     | ok u =>
       obtain ⟨_, st1⟩ := u
@@ -542,7 +502,7 @@ theorem notificationSignalBoundOnCore_replenishQueueOnCore (nid : SeLe4n.ObjId)
         simp only []
         rw [wakeThread_replenishQueueOnCore,
           storeTcbSignalBoundWoken_scheduler_eq st1 st2 _ _ hRecv,
-          endpointQueueRemoveDual_scheduler_eq st st1 epId true t hRemove]
+          endpointQueueRemoveStep_scheduler_eq st st1 epId true t hRemove]
 
 /-- WS-SM SM8.B.2, relocated to production at **WS-RR RR8.12**: **the cores a
 bound-aware cross-core signal may write** — the bound TCB's home core when the

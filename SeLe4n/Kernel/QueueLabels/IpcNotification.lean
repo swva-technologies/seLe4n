@@ -83,15 +83,6 @@ theorem NtfnLabelsKept.storeQueueEmptied {st st1 : SystemState} {nid : SeLe4n.Ob
     (fun u hu => hB0 u (by simpa [Notification.boundTCB, hB] using hu))
     (fun u hu => by simp [Notification.waitHead, hHd] at hu))
 
-/-- **The removal.** -/
-theorem QueueLabelsFrame.endpointQueueRemoveDual {st st' : SystemState} {endpointId : SeLe4n.ObjId}
-    {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
-    QueueLabelsFrame st st' :=
-  .of_endpointFrame (RecordsEndpointFrame.endpointQueueRemoveDual hInv hStep)
-    (EndpointQueueLabelsKept.endpointQueueRemoveDual hInv hStep)
-
-
 namespace QueueLabelsFrame
 
 theorem storeTcbSignalWoken {st st' : SystemState} {t : SeLe4n.ThreadId} {b : SeLe4n.Badge}
@@ -132,7 +123,7 @@ theorem notificationSignalOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c 
             rw [hx] at hy; cases hy; simp [TCB.signalWoken])
           exact (of_coreFrame (F0.trans F1) (NtfnLabelsKept.detachStoreHeadPopped hInv hG hH hS)
             ((EndpointQueueLabelsKept.detachNtfnHead st w).trans
-              (EndpointQueueLabelsKept.storeNotification F0.invExt hS))).trans
+              (EndpointQueueLabelsKept.storeNotification F0.invExt hS)).linked).trans
             (S2.trans (of_frame F4))
     · dsimp only
       cases hS : SeLe4n.Model.storeObject nid _ st with
@@ -141,7 +132,7 @@ theorem notificationSignalOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c 
         obtain ⟨⟨⟩, st1⟩ := p
         exact of_coreFrame (RecordsCoreFrame.storeNotificationAt hInv hG hS)
           (NtfnLabelsKept.storeQueueEmptied hInv hG hS rfl rfl)
-          (EndpointQueueLabelsKept.storeNotification hInv hS)
+          (EndpointQueueLabelsKept.storeNotification hInv hS).linked
   · split <;> exact refl hInv
 
 theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId}
@@ -153,7 +144,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
     split
     · exact refl hInv
     · rename_i st1 hRm
-      have F1 := RecordsEndpointFrame.endpointQueueRemoveDual hInv hRm
+      have F1 := QueueLabelsFrame.endpointQueueRemoveStep hInv hRm
       split
       · exact refl hInv
       · rename_i st2 hC
@@ -161,7 +152,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
         obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hC
         have F3 := RecordsFrame.wakeThread st2 t c S2.invExt (fun y hy => by
           rw [hx] at hy; cases hy; simp [TCB.signalBoundWoken])
-        exact (QueueLabelsFrame.endpointQueueRemoveDual hInv hRm).trans (S2.trans (of_frame F3))
+        exact (QueueLabelsFrame.endpointQueueRemoveStep hInv hRm).trans (S2.trans (of_frame F3))
   · exact notificationSignalOnCore hInv
 
 theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
@@ -207,7 +198,7 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
         · rename_i st2 hT
           exact ((QueueLabelsFrame.of_coreFrame F1
             (NtfnLabelsKept.storeQueueEmptied hInv hG hS rfl rfl)
-            (EndpointQueueLabelsKept.storeNotification hInv hS)).trans
+            (EndpointQueueLabelsKept.storeNotification hInv hS).linked).trans
             (QueueLabelsFrame.storeTcbIpcState F1.invExt hT)).ntfnGrowAt _ _
     · split
       · exact refl hInv
@@ -240,10 +231,9 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                 have I2 := storeObject_preserves_objects_invExt _ _ _ _ F1.invExt hSt
                 have F3 := RecordsCoreFrame.linkNtfnWaiter s waiter ntfn.waitHeadCode I2
                 have F4 := RecordsFrame.removeRunnableOnCore _ waiter c F3.invExt
-                refine ⟨?_, fun ctx hGate H => ?_, ((EndpointQueueLabelsKept.storeNotification
-                  hInv hS).trans ((EndpointQueueLabelsKept.storeObject_tcb F1.invExt hO1 hSt
-                  (by tcb_endpoint_links_kept)).trans ((EndpointQueueLabelsKept.linkNtfnWaiter _ _
-                  _).trans (.of_frame F4)))), F4.invExt,
+                refine ⟨?_, fun ctx hGate H => ?_, fun ctx _ _ => ((EndpointQueueLabelsKept.storeNotification
+                  hInv hS).trans ((EndpointQueueLabelsKept.storeObject_tcb F1.invExt hSt).trans ((EndpointQueueLabelsKept.linkNtfnWaiter _ _
+                  _).trans (.of_frame F4)))) ctx, F4.invExt,
                   F1.bindingsSub.trans ((SystemState.asidBindingsSub.of_pools_eq
                     (SeLe4n.Model.storeObject_asidPools hSt)
                     (SeLe4n.Model.storeObject_asidPoolView hSt F1.invExt

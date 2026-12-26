@@ -160,9 +160,9 @@ seLe4n — мікроядро, побудоване з нуля на Lean 4. К�
 |---------|----------|
 | **Версія** | `0.37.200` |
 | **Тулчейн Lean** | `v4.37.1` |
-| **Продуктовий код (Lean LoC)** | 716 062 рядки у 779 файлах |
-| **Тестовий код (Lean LoC)** | 86 178 рядків у 66 тест-сьютах |
-| **Доведені декларації** | 27 545 декларацій theorem/lemma (нуль sorry/axiom) |
+| **Продуктовий код (Lean LoC)** | 671 727 рядків у 778 файлах |
+| **Тестовий код (Lean LoC)** | 85 419 рядків у 66 тест-сьютах |
+| **Доведені декларації** | 26 662 декларації theorem/lemma (нуль sorry/axiom) |
 | **Крейти Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (обгортки простору користувача), `sele4n-hal` (апаратний шар ядра), `sele4n-lean-runtime` (середовище виконання Lean, яке компонують ядро й програми користувача) і хостовий тест `sele4n-lean-boundary` |
 | **Цільове обладнання** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Лінії завантаження** | Кожна лінія QEMU спершу завантажує образ Raspberry Pi 5 на машині `raspi5b` з [rpi5_machine](https://github.com/hatter6822/rpi5_machine), потім образ `virt` на машині `virt` QEMU |
@@ -244,7 +244,7 @@ seLe4n організовано як багаторівневі контракт
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

@@ -57,7 +57,7 @@ theorem endpointSendDualOnCore_sameSchedContextBindings
   | none => simp only []; split <;> exact sameSchedContextBindings.refl st
   | some ep =>
     simp only []
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       simp only []
       cases hEnq : endpointQueueEnqueue endpointId false sender st with
@@ -280,7 +280,7 @@ theorem rendezvousReceiverFlow {ctx : LabelingContext} {st : SystemState}
     (hGate : securityFlowsTo (ctx.threadLabelOf caller)
       (ctx.endpointLabelOf endpointId) = true)
     (hEp : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiverTid)
+    (hHead : ep.recvHead = some receiverTid)
     (hTcb : lookupTcb st receiverTid = some rTcb) :
     securityFlowsTo (ctx.threadLabelOf caller) (ctx.threadLabelOf receiverTid) = true :=
   donationFlowToBlockedReceiver hBlockedReceivers hGate hTcb

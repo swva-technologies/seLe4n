@@ -284,7 +284,7 @@ line, so the carve's new cells are built here alone. -/
   | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRoot ut idx)).unshareFresh
   | 3 => .pageTable (untypedNextPageTable ut idx)
   | 4 => (KernelObject.tcb (carvedTcb childId dom core)).unshareFresh
-  | 5 => (KernelObject.endpoint (Endpoint.ofQueues {} {})).unshareFresh
+  | 5 => (KernelObject.endpoint (({} : Endpoint))).unshareFresh
   | 6 => (KernelObject.notification ({ state := .idle } : Notification)).unshareFresh
   | 7 => .cnode (carvedCNode (min n maxCSpaceDepth))
   | 8 => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))

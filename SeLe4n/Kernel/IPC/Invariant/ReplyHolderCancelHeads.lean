@@ -37,28 +37,30 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- The five conjuncts of `ipcInvariantFull` a reply holder's cancel reads to
-keep the endpoint heads blocked. -/
+/-- What a reply holder's cancel reads to keep the endpoint heads blocked: the
+wait rings, whose first waiters wait on their side
+(`waitRingsConsistent.queueHeadBlockedConsistent`) and whose every member waits
+on the ring's object (`waitRingsConsistent.link_waits`). -/
 structure QueueHeadCancelFacts (st : SystemState) : Prop where
-  heads : queueHeadBlockedConsistent st
-  tails : endpointQueueTailBlockedConsistent st
-  links : tcbQueueLinkIntegrity st
-  acyclic : tcbQueueChainAcyclic st
-  targets : queueNextTargetBlocked st
+  rings : waitRingsConsistent st
 
-/-- The facts are conjuncts of the bundle. -/
-theorem QueueHeadCancelFacts.of_ipcInvariantFull {st : SystemState} (h : ipcInvariantFull st) :
-    QueueHeadCancelFacts st :=
-  ⟨h.queueHeadBlockedConsistent, h.endpointQueueTailBlockedConsistent, h.2.1.2.1,
-    h.2.1.chainAcyclic, h.queueNextTargetBlocked⟩
+/-- The facts the wait rings carry. -/
+theorem QueueHeadCancelFacts.of_waitRingsConsistent {st : SystemState}
+    (h : waitRingsConsistent st) : QueueHeadCancelFacts st :=
+  ⟨h⟩
+
+/-- Every endpoint's first waiter waits there, on its side. -/
+theorem QueueHeadCancelFacts.heads {st : SystemState} (F : QueueHeadCancelFacts st) :
+    queueHeadBlockedConsistent st :=
+  F.rings.queueHeadBlockedConsistent
 
 /-- **A step that keeps every endpoint head and every thread's IPC state but
 `v`'s**: each endpoint it leaves stood where it does with the same two heads,
 and each thread but `v` it leaves stood where it does in the same IPC state. -/
 def HeadFrameExcept (v : SeLe4n.ThreadId) (st st' : SystemState) : Prop :=
   (∀ (k : SeLe4n.ObjId) (ep' : Endpoint), st'.objects[k]? = some (.endpoint ep') →
-    ∃ ep, st.objects[k]? = some (.endpoint ep) ∧ ep.sendQ.head = ep'.sendQ.head ∧
-      ep.receiveQ.head = ep'.receiveQ.head) ∧
+    ∃ ep, st.objects[k]? = some (.endpoint ep) ∧ ep.sendHead = ep'.sendHead ∧
+      ep.recvHead = ep'.recvHead) ∧
   (∀ (y : SeLe4n.ThreadId) (t' : TCB), y ≠ v → st'.objects[y.toObjId]? = some (.tcb t') →
     ∃ t, st.objects[y.toObjId]? = some (.tcb t) ∧ t.ipcState = t'.ipcState)
 
@@ -90,12 +92,12 @@ theorem of_frames (hE : ∀ (k : SeLe4n.ObjId) (ep : Endpoint), st'.objects[k]? 
 thread's that heads no endpoint queue keeps every head blocked. -/
 theorem heads (hF : HeadFrameExcept v st st') (hQ : queueHeadBlockedConsistent st)
     (hNot : ∀ (k : SeLe4n.ObjId) (ep : Endpoint), st.objects[k]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some v ∧ ep.receiveQ.head ≠ some v) :
+      ep.sendHead ≠ some v ∧ ep.recvHead ≠ some v) :
     queueHeadBlockedConsistent st' := by
   intro k ep' hd t' hE hT
   obtain ⟨ep, hE0, hs, hr⟩ := hF.1 k ep' hE
   obtain ⟨hNs, hNr⟩ := hNot k ep hE0
-  have hdv : ∀ q : IntrusiveQueue, q.head = some hd → q.head ≠ some v → hd ≠ v :=
+  have hdv : ∀ o : Option SeLe4n.ThreadId, o = some hd → o ≠ some v → hd ≠ v :=
     fun _ h1 h2 e => h2 (e ▸ h1)
   constructor
   · intro hh
@@ -113,7 +115,7 @@ theorem notEndpointHead_of_notQueueBlocked {st : SystemState} {v : SeLe4n.Thread
     (hNE : ∀ e, t.ipcState ≠ .blockedOnSend e ∧ t.ipcState ≠ .blockedOnReceive e ∧
       t.ipcState ≠ .blockedOnCall e) :
     ∀ (k : SeLe4n.ObjId) (ep : Endpoint), st.objects[k]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some v ∧ ep.receiveQ.head ≠ some v := fun k ep hE =>
+      ep.sendHead ≠ some v ∧ ep.recvHead ≠ some v := fun k ep hE =>
   ⟨fun h => by
     rcases (hQ k ep v t hE hT).2 h with h' | h'
     · exact (hNE k).1 h'
@@ -236,9 +238,147 @@ theorem purgedAndRestored (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
 
 end HeadFrameExcept
 
-/-- **seL4-MCS `cancelIPC`'s teardown keeps every endpoint head blocked**: on an
-endpoint arm the dequeue promotes a successor that waits as the holder did, and
-on every other arm the holder headed no queue and nothing else moved. -/
+/-- A step that keeps every endpoint head and every thread's IPC state keeps
+every head blocked. -/
+theorem HeadFrameExcept.heads_of_ipcStateFrame {v : SeLe4n.ThreadId} {st st' : SystemState}
+    (hF : HeadFrameExcept v st st') (hT : ipcStateFrame st st')
+    (hQ : queueHeadBlockedConsistent st) : queueHeadBlockedConsistent st' := by
+  intro k ep' hd t' hE hTd
+  obtain ⟨ep, hE0, hs, hr⟩ := hF.1 k ep' hE
+  obtain ⟨t, hT0, he⟩ := hT hd t' hTd
+  rw [← he]
+  exact ⟨fun hh => (hQ k ep hd t hE0 hT0).1 (hr.trans hh),
+    fun hh => (hQ k ep hd t hE0 hT0).2 (hs.trans hh)⟩
+
+/-- A TCB write that keeps the IPC state frames every IPC state. -/
+theorem ipcStateFrame_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
+    (hInv : st.objects.invExt) (hf : ∀ x, (f x).ipcState = x.ipcState) :
+    ipcStateFrame st (st.updateTcb tid f) := fun w t' h => by
+  obtain ⟨t, ht, he⟩ := updateTcb_getTcb?_back hInv hf
+    ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h)
+  exact ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mp ht, he⟩
+
+/-- **WS-WQ: the ring's new first waiter waits on its object.**  Removing a
+waiter `v` of `e` leaves the ring's word `0`, the old first waiter (when `v` was
+not it) or `v`'s successor, and each of the last two waits on `e`; neither is
+`v`. -/
+theorem removeHead_waits {st : SystemState} (hR : waitRingsConsistent st) {e : SeLe4n.ObjId}
+    {ep : Endpoint} (hE : st.objects[e]? = some (.endpoint ep)) {v : SeLe4n.ThreadId} {tv : TCB}
+    (hV : st.objects[v.toObjId]? = some (.tcb tv)) (hW : tv.ipcState.ringWait? = some e) :
+    let c := WaitRing.removeHead st.objects ep.waitHeadCode v.word
+    c ≠ v.word ∧ (c = 0 ∨ ∃ t, st.objects[WaitRing.keyOf c]? = some (.tcb t) ∧
+      t.ipcState.ringWait? = some e) := by
+  obtain ⟨q, hq⟩ := hR.epRing hE
+  have hV' : st.objects[WaitRing.keyOf v.word]? = some (.tcb tv) := hV
+  have hn : WaitRing.tcbWordAt st.objects TCB.waitNextCode v.word = tv.waitNextCode := by
+    simp only [WaitRing.tcbWordAt, hV']
+  have hNm := (hq.links_mem hV hW).1
+  intro c
+  simp only [c, WaitRing.removeHead, hn]
+  split
+  · exact ⟨fun h => hq.1.nonzero (h ▸ hq.mem_of_waits hV hW), .inl rfl⟩
+  · rename_i h0
+    split
+    · split
+      · exact ⟨fun h => hq.1.nonzero (h ▸ hq.mem_of_waits hV hW), .inl rfl⟩
+      · rename_i hnv
+        exact ⟨hnv, .inr ((hq.2 _).mp hNm)⟩
+    · rename_i hvh
+      exact ⟨fun h => hvh h.symm, .inr ((hq.2 _).mp (hq.word_mem h0))⟩
+
+/-- **WS-WQ: the endpoint dequeue keeps every endpoint head blocked, and the
+dequeued thread heads nothing after it.**  It writes ring links and the
+endpoint's word (`removeFromBlockingEndpoint_ringWrite`), so every thread keeps
+its IPC state, and the ring's new first waiter waits on the endpoint
+(`removeHead_waits`), on the ring's side (`waitRingsConsistent.epWaiter`). -/
+theorem removeFromBlockingEndpoint_heads (st : SystemState) (v : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) (tv : TCB) (ep : Endpoint) (hInv : st.objects.invExt)
+    (hR : waitRingsConsistent st) (hO : st.objects[e]? = some (.endpoint ep))
+    (hV : st.objects[v.toObjId]? = some (.tcb tv)) (hW : tv.ipcState.ringWait? = some e) :
+    queueHeadBlockedConsistent (removeFromBlockingEndpoint st v e) ∧
+      ∀ (k : SeLe4n.ObjId) (ep : Endpoint),
+        (removeFromBlockingEndpoint st v e).objects[k]? = some (.endpoint ep) →
+          ep.sendHead ≠ some v ∧ ep.recvHead ≠ some v := by
+  have hQ := hR.queueHeadBlockedConsistent
+  have hEg : st.getEndpoint? e = some ep := (SystemState.getEndpoint?_eq_some_iff st e ep).mpr hO
+  have RW := removeFromBlockingEndpoint_ringWrite st v e hO
+  obtain ⟨-, -, hOff⟩ := RW.objects hInv
+  have hReach := removeFromBlockingEndpoint_reach st v e hInv
+  obtain ⟨hcv, hc⟩ := removeHead_waits hR hO hV hW
+  have hSelf : (removeFromBlockingEndpoint st v e).objects[e]? = some (.endpoint
+      { ep with waitHeadCode := WaitRing.removeHead st.objects ep.waitHeadCode v.word }) := by
+    unfold removeFromBlockingEndpoint
+    rw [SystemState.getEndpointWitnessed?_eq_some hEg]
+    exact SystemState.rewriteObject_objects_self _ _ _ _
+      ((WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode v.word).1 hInv)
+  -- every endpoint off `e` is untouched
+  have hEoff : ∀ k ep', k ≠ e → (removeFromBlockingEndpoint st v e).objects[k]? = some (.endpoint ep') →
+      st.objects[k]? = some (.endpoint ep') := fun k ep' hk h => by
+    rcases hOff k hk with h' | ⟨_, _, _, h1, _⟩
+    · rwa [h'] at h
+    · rw [h1] at h; cases h
+  have hHeadOf : ∀ (b : Bool) (hd : SeLe4n.ThreadId), ep.receiversWait = b →
+      ({ ep with waitHeadCode := WaitRing.removeHead st.objects ep.waitHeadCode v.word } :
+        Endpoint).headOf b = some hd →
+      hd ≠ v ∧ ∃ t, st.objects[hd.toObjId]? = some (.tcb t) ∧ t.ipcState.ringWait? = some e := by
+    intro b hd hb hh
+    have hb' : ({ ep with waitHeadCode := WaitRing.removeHead st.objects ep.waitHeadCode v.word } :
+        Endpoint).receiversWait = b := hb
+    rw [Endpoint.headOf_of_code hb'] at hh
+    unfold SeLe4n.ThreadId.ofLinkCode at hh
+    split at hh
+    · cases hh
+    · rename_i h0
+      cases hh
+      rcases hc with h0' | ⟨t, hT, hTw⟩
+      · exact absurd h0' h0
+      · exact ⟨fun h => hcv (congrArg SeLe4n.ThreadId.word h), t, hT, hTw⟩
+  refine ⟨fun k ep' hd t' hE' hT' => ?_, fun k ep' hE' => ?_⟩
+  · obtain ⟨t0, hT0, hRw⟩ := hReach.tcb_backward hT'
+    have hIpc : t'.ipcState = t0.ipcState := by obtain ⟨_, _, _, _, rfl⟩ := hRw; rfl
+    rw [hIpc]
+    by_cases hk : k = e
+    · subst hk
+      rw [hSelf] at hE'; cases hE'
+      refine ⟨fun hh => ?_, fun hh => ?_⟩
+      · obtain ⟨-, t, hT, hTw⟩ := hHeadOf true hd (by
+          cases hr : ep.receiversWait <;> simp_all [Endpoint.recvHead]) (by
+            simpa [Endpoint.headOf] using hh)
+        rw [hT0] at hT; cases hT
+        rcases hR.epWaiter hO hT0 hTw with ⟨h1, -⟩ | ⟨-, h2⟩
+        · exact h1
+        · simp [Endpoint.recvHead, h2] at hh
+      · obtain ⟨-, t, hT, hTw⟩ := hHeadOf false hd (by
+          cases hr : ep.receiversWait <;> simp_all [Endpoint.sendHead]) (by
+            simpa [Endpoint.headOf] using hh)
+        rw [hT0] at hT; cases hT
+        rcases hR.epWaiter hO hT0 hTw with ⟨-, h1⟩ | ⟨h2, -⟩
+        · simp [Endpoint.sendHead, h1] at hh
+        · exact h2
+    · exact hQ k ep' hd t0 (hEoff k ep' hk hE') hT0
+  · by_cases hk : k = e
+    · subst hk
+      rw [hSelf] at hE'; cases hE'
+      refine ⟨fun hh => ?_, fun hh => ?_⟩
+      · exact (hHeadOf false v (by cases hr : ep.receiversWait <;> simp_all [Endpoint.sendHead])
+          (by simpa [Endpoint.headOf] using hh)).1 rfl
+      · exact (hHeadOf true v (by cases hr : ep.receiversWait <;> simp_all [Endpoint.recvHead])
+          (by simpa [Endpoint.headOf] using hh)).1 rfl
+    · have hE0 := hEoff k ep' hk hE'
+      have hQv := hQ k ep' v tv hE0 hV
+      have hne : ∀ s : ThreadIpcState, s.ringWait? = some e →
+          s ≠ .blockedOnReceive k ∧ s ≠ .blockedOnSend k ∧ s ≠ .blockedOnCall k := by
+        intro s hs
+        refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> subst h <;>
+          simp [ThreadIpcState.ringWait?] at hs <;> exact hk hs
+      obtain ⟨n1, n2, n3⟩ := hne _ hW
+      exact ⟨fun hh => by rcases hQv.2 hh with h | h <;> contradiction,
+        fun hh => n1 (hQv.1 hh)⟩
+
+/-- **A reply holder's cancel teardown keeps every endpoint head blocked**: on
+the endpoint arm the dequeue (`removeFromBlockingEndpoint_heads`) and the
+restore of the thread it took off every ring; on the notification and reply
+arms every endpoint keeps its heads and every other thread its IPC state. -/
 theorem cancelIpcKeepingContexts_queueHeadBlockedConsistent (st : SystemState)
     (v : SeLe4n.ThreadId) (tcb : TCB) (hInv : st.objects.invExt)
     (hLookup : lookupTcb st v = some tcb) (F : QueueHeadCancelFacts st) :
@@ -256,10 +396,16 @@ theorem cancelIpcKeepingContexts_queueHeadBlockedConsistent (st : SystemState)
     intro e hB
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts
     rw [hCutId (fun e' h => by rcases hB with h' | h' | h' <;> rw [h'] at h <;> cases h),
-      cancelIpcBlocking_endpoint_arm_eq st v tcb e hB hInv
-        (endpointBoundariesOnly_of_blocked st v tcb e hT hB F.heads F.tails)]
-    exact sweptAndRestored_queueHeadBlockedConsistent st v true tcb hInv F.links F.acyclic
-      hLookup F.heads F.targets
+      cancelIpcBlocking_endpoint_arm_eq st v tcb e hB]
+    have hW : tcb.ipcState.ringWait? = some e := by
+      rcases hB with h | h | h <;> rw [h] <;> rfl
+    obtain ⟨obj, hO, hFit⟩ := F.rings.holder hT hW
+    obtain ⟨ep, rfl⟩ : ∃ ep, obj = .endpoint ep := by
+      cases obj <;> first | exact ⟨_, rfl⟩ | (rcases hB with h | h | h <;> rw [h] at hFit <;>
+        simp [ThreadIpcState.ringHolderFits] at hFit)
+    obtain ⟨hQ1, hNot⟩ := removeFromBlockingEndpoint_heads st v e tcb ep hInv F.rings hO hT hW
+    have hI1 := (removeFromBlockingEndpoint_reach st v e hInv).1
+    exact (HeadFrameExcept.restoreToReadyCancelled _ v hI1).heads hQ1 hNot
   cases hIp : tcb.ipcState with
   | ready =>
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts Lifecycle.Suspend.cancelIpcBlocking
@@ -286,32 +432,11 @@ theorem cancelIpcKeepingContexts_queueHeadBlockedConsistent (st : SystemState)
       rw [← hC]; exact Lifecycle.Suspend.cutCancelledCallerHead_preserves_objects_invExt st tcb hInv
     have hI2 := cutThreadReplyFrameOut_preserves_objects_invExt _ tcb hI1
     have hI3 := Lifecycle.Suspend.restoreToReadyCancelled_invExt _ v hI2
-    have hI4 := Lifecycle.Suspend.consumeReplyLink_preserves_objects_invExt _ v tcb hI3
     refine ((((h1.trans (HeadFrameExcept.cutThreadReplyFrameOut v _ tcb hI1)).trans
       (HeadFrameExcept.restoreToReadyCancelled _ v hI2)).trans
       (HeadFrameExcept.consumeReplyLink v _ v tcb hI3))).heads F.heads
       (notEndpointHead_of_notQueueBlocked F.heads hT fun _ => by
         rw [hIp]; refine ⟨?_, ?_, ?_⟩ <;> intro h <;> cases h)
-
-/-- A step that keeps every endpoint head and every thread's IPC state keeps
-every head blocked. -/
-theorem HeadFrameExcept.heads_of_ipcStateFrame {v : SeLe4n.ThreadId} {st st' : SystemState}
-    (hF : HeadFrameExcept v st st') (hT : ipcStateFrame st st')
-    (hQ : queueHeadBlockedConsistent st) : queueHeadBlockedConsistent st' := by
-  intro k ep' hd t' hE hTd
-  obtain ⟨ep, hE0, hs, hr⟩ := hF.1 k ep' hE
-  obtain ⟨t, hT0, he⟩ := hT hd t' hTd
-  rw [← he]
-  exact ⟨fun hh => (hQ k ep hd t hE0 hT0).1 (hr.trans hh),
-    fun hh => (hQ k ep hd t hE0 hT0).2 (hs.trans hh)⟩
-
-/-- A TCB write that keeps the IPC state frames every IPC state. -/
-theorem ipcStateFrame_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (hf : ∀ x, (f x).ipcState = x.ipcState) :
-    ipcStateFrame st (st.updateTcb tid f) := fun w t' h => by
-  obtain ⟨t, ht, he⟩ := updateTcb_getTcb?_back hInv hf
-    ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h)
-  exact ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mp ht, he⟩
 
 /-- **A reply holder's cancel keeps every endpoint head blocked** (WS-SX SX4):
 the IPC teardown (`cancelIpcKeepingContexts_queueHeadBlockedConsistent`), then
@@ -336,10 +461,7 @@ queue links (the dequeue), the binding's owner code (the head cut), the
 run-queue links (the suspend's deschedule); a reading blind to all of them reads every other thread alike across
 it (`cancelReplyHolder_tcbReadingKeptExcept`). -/
 structure TcbReadingCancelBlind {β : Type} (g : TCB → β) : Prop where
-  queueLinks : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
-      g { t with
-        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = g t
+  ringLinks : ∀ (t t' : TCB), tcbNtfnLinkRewrite t' t → g t' = g t
   ownerCode : ∀ t : TCB, g { t with scBindingOwnerCode := 0 } = g t
   runLinks : ∀ t : TCB, g t.withoutRunLinks = g t
 
@@ -356,7 +478,7 @@ abbrev IpcStateKeptExcept (v : SeLe4n.ThreadId) (st st' : SystemState) : Prop :=
 
 /-- The IPC state is a reading the cancel cannot move on another thread. -/
 theorem ipcState_cancelBlind : TcbReadingCancelBlind TCB.ipcState :=
-  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ ⟨_, _, _, _, e⟩ => by rw [e], fun _ => rfl, fun _ => rfl⟩
 
 namespace TcbReadingKeptExcept
 
@@ -407,7 +529,7 @@ theorem purgedAndRestored (hg : TcbReadingCancelBlind g) (st : SystemState) (v :
   refine TcbReadingKeptExcept.trans (of_back_fwd (fun y t' h => ?_) (fun y t h => ?_))
     (updateTcb_self _ v _ hI)
   · obtain ⟨t0, h0, np, nn, lp, ln, rfl⟩ := removeFromNotificationWaitQueue_tcb_backward st v _ t' hInv h
-    exact ⟨t0, h0, (hg.queueLinks t0 t0.queuePrevCode (t0.queuePPrevTag, t0.queuePPrevThread) t0.queueNextCode np nn (lp, ln)).symm⟩
+    exact ⟨t0, h0, (hg.ringLinks t0 _ ⟨np, nn, lp, ln, rfl⟩).symm⟩
   · obtain ⟨t', h', -⟩ := removeFromNotificationWaitQueue_tcb_forward st v _ t hInv h
     exact ⟨t', h'⟩
 
@@ -438,8 +560,12 @@ theorem cancelIpcKeepingContexts_tcbReadingKeptExcept {β : Type} {g : TCB → �
     rw [hEq]
     refine TcbReadingKeptExcept.trans (st' := removeFromBlockingEndpoint st v e)
       (.of_all fun y => ?_) ?_
-    · rw [removeFromBlockingEndpoint_getTcb?_eq_splice st v e hInv y]
-      exact spliceOutMidQueueNode_tcbField_frame g hg.queueLinks st v hInv y
+    · have hR := (removeFromBlockingEndpoint_reach st v e hInv).2 y.toObjId
+      unfold SystemState.getTcb?
+      rcases hR with h | ⟨_, _, h1, h2⟩ | ⟨t, t', h1, h2, hr⟩
+      · rw [h]
+      · rw [h1, h2]
+      · rw [h1, h2]; exact congrArg some (hg.ringLinks t t' hr)
     · unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
       exact TcbReadingKeptExcept.updateTcb_self _ v _ hI2
   cases hIp : tcb.ipcState with
@@ -491,6 +617,5 @@ theorem cancelReplyHolder_ipcStateKeptExcept (st : SystemState) (holder : SeLe4n
     (hInv : st.objects.invExt) :
     IpcStateKeptExcept holder st (cancelReplyHolder st holder) :=
   cancelReplyHolder_tcbReadingKeptExcept ipcState_cancelBlind st holder hInv
-
 
 end SeLe4n.Kernel

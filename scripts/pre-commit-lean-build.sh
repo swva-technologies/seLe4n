@@ -161,7 +161,7 @@ echo "[1/2] Checking for sorry in staged Lean files..."
 for file in "${STAGED_LEAN_FILES[@]}"; do
     # Check the staged content (not working tree) for sorry
     # Use git show :file to get staged version
-    if git show ":$file" 2>/dev/null | grep -n '^\([^-].*\)\?\bsorry\b' | grep -v '^\([^-].*\)\?--.*sorry' | grep -v '^\([^-].*\)\?/-' | grep -qv '^\([^-].*\)\?".*sorry'; then
+    if grep -qv '^\([^-].*\)\?".*sorry' < <(git show ":$file" 2>/dev/null | grep -n '^\([^-].*\)\?\bsorry\b' | grep -v '^\([^-].*\)\?--.*sorry' | grep -v '^\([^-].*\)\?/-'); then
         # More precise check: exclude comments and strings
         SORRY_LINES=$(git show ":$file" 2>/dev/null | grep -n '\bsorry\b' | grep -v '\-\-.*sorry' | grep -v '".*sorry.*"' | grep -v "doc comment" || true)
         if [ -n "$SORRY_LINES" ]; then

@@ -135,9 +135,9 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 |-------|--------|
 | **الإصدار** | `0.37.200` |
 | **سلسلة أدوات Lean** | `v4.37.1` |
-| **أسطر Lean الإنتاجية** | 716,062 عبر 779 ملفًا |
-| **أسطر Lean للاختبارات** | 86,178 عبر 66 مجموعة اختبار |
-| **الإعلانات المُبرهَنة** | 27,545 إعلانًا theorem/lemma (صفر sorry/axiom) |
+| **أسطر Lean الإنتاجية** | 671,727 عبر 778 ملفًا |
+| **أسطر Lean للاختبارات** | 85,419 عبر 66 مجموعة اختبار |
+| **الإعلانات المُبرهَنة** | 26,662 إعلانًا theorem/lemma (صفر sorry/axiom) |
 | **حزم Rust** | `sele4n-types` و`sele4n-abi` و`sele4n-sys` (أغلفة فضاء المستخدم) و`sele4n-hal` (طبقة عتاد النواة) و`sele4n-lean-runtime` (بيئة تشغيل Lean التي تربطها النواة وبرامج المستخدم)، واختبار المضيف `sele4n-lean-boundary` |
 | **العتاد المستهدف** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **مسارات الإقلاع** | كل مسار QEMU يُقلع أولًا صورة Raspberry Pi 5 على الآلة `raspi5b` من [rpi5_machine](https://github.com/hatter6822/rpi5_machine)، ثم صورة `virt` على آلة `virt` في QEMU |
@@ -214,7 +214,7 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh  # + Tier 4: nightly det
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

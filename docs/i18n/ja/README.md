@@ -154,9 +154,9 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 |------|-----|
 | **バージョン** | `0.37.200` |
 | **Lean ツールチェーン** | `v4.37.1` |
-| **本番 Lean コード行数** | 779 ファイルにわたる 716,062 行 |
-| **テスト Lean コード行数** | 66 テストスイートにわたる 86,178 行 |
-| **証明済み宣言数** | 27,545 件の定理/補題宣言（sorry/axiom ゼロ） |
+| **本番 Lean コード行数** | 778 ファイルにわたる 671,727 行 |
+| **テスト Lean コード行数** | 66 テストスイートにわたる 85,419 行 |
+| **証明済み宣言数** | 26,662 件の定理/補題宣言（sorry/axiom ゼロ） |
 | **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、`sele4n-lean-runtime`（カーネルとユーザープログラムがリンクする Lean ランタイム）、およびホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
@@ -236,7 +236,7 @@ seLe4n は層状の契約として構成され、それぞれが実行可能な�
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

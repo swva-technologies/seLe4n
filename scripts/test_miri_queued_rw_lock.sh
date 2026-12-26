@@ -32,7 +32,7 @@ if ! command -v rustup >/dev/null 2>&1; then
     exit "${SELE4N_SKIP_EXIT:-77}"
 fi
 
-if ! rustup toolchain list | grep -q '^nightly'; then
+if ! grep -q '^nightly' < <(rustup toolchain list); then
     echo "miri: installing the nightly toolchain..."
     rustup toolchain install nightly --profile minimal --component miri >/dev/null 2>&1 || {
         echo "miri: SKIP (NOT RUN) — nightly toolchain unavailable"

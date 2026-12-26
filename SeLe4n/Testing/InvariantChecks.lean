@@ -20,58 +20,6 @@ private def lookupQueueTcbB (st : SystemState) (tid : SeLe4n.ThreadId) : Option 
   -- AK7-F.reader.hygiene: delegate to AL2-A typed helper.
   st.getTcb? tid
 
-/-- V8-E: Fuel-bounded intrusive queue reachability check.
-    Replaces `partial` with structural recursion on `fuel : Nat`.
-    Returns `true` iff every node from `cursor` to `tail` is reachable
-    with consistent prev/pprev links and no cycles. -/
-private def intrusiveQueueReachable
-    (st : SystemState)
-    (tail : SeLe4n.ThreadId)
-    (expectedPrev : Option SeLe4n.ThreadId)
-    (expectedPPrev : Option QueuePPrev)
-    (cursor : Option SeLe4n.ThreadId)
-    (visited : List SeLe4n.ThreadId)
-    (fuel : Nat) : Bool :=
-  match fuel with
-  | 0 => false
-  | fuel + 1 =>
-      match cursor with
-      | none => false
-      | some tid =>
-          if tid ∈ visited then
-            false
-          else
-            match lookupQueueTcbB st tid with
-            | none => false
-            | some tcb =>
-                if tcb.queuePrev != expectedPrev || tcb.queuePPrev != expectedPPrev then
-                  false
-                else if tid == tail then
-                  tcb.queueNext.isNone
-                else
-                  match tcb.queueNext with
-                  | none => false
-                  | some nextTid =>
-                      intrusiveQueueReachable st tail (some tid) (some (.tcbNext tid)) (some nextTid) (tid :: visited) fuel
-
-private def intrusiveQueueWellFormedB (st : SystemState) (q : IntrusiveQueue) : Bool :=
-  match q.head, q.tail with
-  | none, none => true
-  | some head, some tail =>
-      match lookupQueueTcbB st head, lookupQueueTcbB st tail with
-      | some headTcb, some tailTcb =>
-          headTcb.queuePrev.isNone
-            && headTcb.queuePPrev = some .endpointHead
-            && tailTcb.queueNext.isNone
-            && intrusiveQueueReachable st tail none (some .endpointHead) (some head) [] (st.objects.size + 1)
-      | _, _ => false
-  | _, _ => false
-
-/-- WS-H12a: Dual-queue endpoint well-formedness check (Boolean).
-Verifies head/tail consistency for both sendQ and receiveQ. -/
-private def endpointDualQueueWellFormedB (st : SystemState) (ep : Endpoint) : Bool :=
-  intrusiveQueueWellFormedB st ep.sendQ && intrusiveQueueWellFormedB st ep.receiveQ
-
 private def notificationQueueWellFormedB (ntfn : Notification) : Bool :=
   match ntfn.state with
   | .idle => ntfn.waitHead.isNone && !ntfn.pendingBadge.isSome
@@ -140,107 +88,6 @@ inferred={reprStr inferred}",
 want to assert it of a state directly. -/
 def threadInactiveFlagConsistentBool (st : SystemState) : Bool :=
   (threadInactiveFlagConsistentChecks st.objectIds st).all (·.2)
-
-/-- **WS-RR RR8.3**: `queuePPrevAgreesWithPrev`, the fourth conjunct of
-`dualQueueSystemInvariant`, as a runtime check.
-
-`queuePPrev` carries exactly one bit beyond `queuePrev` — whether the node is
-linked into a queue at all — and every other bit of it must agree with
-`queuePrev`.  Nothing checked that before RR8.3, and *that* is why WS-OD OD1.1
-and OD3.9 each found a removal writing `queuePrev` without its partner: no
-`ipcInvariantFull` conjunct read the field, so a stranded successor was invisible
-to both the proofs and the harness. -/
-def queuePPrevAgreesWithPrevChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
-    List (String × Bool) :=
-  objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.word⟩ with
-    | some tcb =>
-        let ok : Bool :=
-          match tcb.queuePPrev with
-          -- `v0.35.99`: `none` says the thread is on no queue, so it claims
-          -- `queuePrev = none` rather than nothing.  It read `true` here and in
-          -- the Prop-level predicate, which admitted a queued thread carrying no
-          -- back-pointer -- one the dual removal refuses outright and can never
-          -- dequeue.
-          | none => tcb.queuePrev.isNone
-          | some .endpointHead => tcb.queuePrev.isNone
-          | some (.tcbNext p) => tcb.queuePrev == some p
-        (s!"queuePPrev agrees with queuePrev: oid={oid} prev={reprStr tcb.queuePrev} \
-pprev={reprStr tcb.queuePPrev}", ok) :: acc
-    | none => acc) []
-
-/-- **WS-RR RR8.3**: the same relation as a single boolean, for suites that assert
-it of a state directly — and for the witnesses that show a corrupted back-pointer
-fails it. -/
-def queuePPrevAgreesWithPrevBool (st : SystemState) : Bool :=
-  (queuePPrevAgreesWithPrevChecks st.objectIds st).all (·.2)
-
-/-- **PR #897 review (`v0.35.108`)**: the FIFTH `dualQueueSystemInvariant`
-conjunct — a thread heads at most one endpoint queue, counting a send queue and a
-receive queue as different queues.
-
-`v0.35.106` added the conjunct and added no runtime check, one cut after RR8.3
-had recorded the rule that a conjunct is *checked at runtime, not only proved*.
-The gap was not narrow: **nothing** in `stateInvariantChecksFor` is cross-endpoint
-(`endpointDualQueueWellFormedB` is literally the two per-queue checks of one
-endpoint) and nothing ties an endpoint queue's head to its own `ipcState`.  So two
-endpoints each holding `{head := some t, tail := some t}`, with `t` carrying
-`(queuePrev := none, queuePPrev := some .endpointHead, queueNext := none)`, passed
-every check while the proof bundle refuses the state — and popping either queue
-then clears `t`'s links and strands the other.
-
-The check is per occupied head and asks whether any **other** `(endpoint, kind)`
-claims the same one, so it is robust to a repeated object id in `objectIds`
-(comparing against "exactly one" would mis-report a duplicated index entry as a
-violation).  It says which two queues collide, because the whole content of a
-disjointness failure is *which* pair. -/
-def endpointQueueHeadDisjointChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
-    List (String × Bool) :=
-  let heads : List (SeLe4n.ObjId × Bool × SeLe4n.ThreadId) :=
-    objectIds.foldr (fun oid acc =>
-      match st.getEndpoint? oid with
-      | some ep =>
-          let withSend :=
-            match ep.sendQ.head with
-            | some hd => (oid, false, hd) :: acc
-            | none    => acc
-          match ep.receiveQ.head with
-          | some hd => (oid, true, hd) :: withSend
-          | none    => withSend
-      | none => acc) []
-  heads.foldr (fun e acc =>
-    let others := heads.filter (fun f => f.2.2 == e.2.2 && !(f.1 == e.1 && f.2.1 == e.2.1))
-    (s!"endpoint queue heads disjoint: head={e.2.2.toNat} ep={e.1.toNat} \
-recvQ={e.2.1} collides={others.map (fun f => (f.1.toNat, f.2.1))}", others.isEmpty) :: acc) []
-
-/-- **PR #897 review (`v0.35.108`)**: the same relation as a single boolean, for
-suites that assert it of a state directly — and for the witness that shows a
-shared singleton head fails it while every queue stays well formed. -/
-def endpointQueueHeadDisjointBool (st : SystemState) : Bool :=
-  (endpointQueueHeadDisjointChecks st.objectIds st).all (·.2)
-
-/-- **WS-ZA ZA5.4 part 27**: `endpointQueueLinksOnlyBlocked`, the 21st
-`ipcInvariantFull` conjunct, as a runtime check: a thread with an endpoint-queue
-successor is blocked on an endpoint (send, receive or call).
-
-seL4's `valid_objs` / `sym_refs` hold an unqueued TCB's endpoint links null; the
-proof bundle states it next-only, and the final delete reads a thread's own
-links on that strength.  It reports the thread and its state, because the whole
-content of a failure is which thread kept a link it had no queue for. -/
-def endpointQueueLinksOnlyBlockedChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
-    List (String × Bool) :=
-  objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.word⟩ with
-    | some tcb =>
-        (s!"endpoint queue links only on blocked threads: oid={oid} \
-next={reprStr tcb.queueNext} ipcState={reprStr tcb.ipcState}",
-          tcb.queueNext.isNone || SeLe4n.Kernel.ipcStateEndpointQueued tcb.ipcState) :: acc
-    | none => acc) []
-
-/-- **WS-ZA ZA5.4 part 27**: the same relation as a single boolean, for the
-witness that shows a ready thread carrying a queue successor fails it. -/
-def endpointQueueLinksOnlyBlockedBool (st : SystemState) : Bool :=
-  (endpointQueueLinksOnlyBlockedChecks st.objectIds st).all (·.2)
 
 /-- **WS-ZA ZA5.4 part 27**: `donationChainWellFormed.nextLinkReciprocal` as a
 runtime check: a reply frame linking up to a frame above is answered by that
@@ -439,22 +286,43 @@ private def asidBindingConsistencyChecks (objectIds : List SeLe4n.ObjId) (st : S
     | none => none
   completenessChecks ++ soundnessChecks
 
-/-- WS-G7, WS-ZA ZA4.4: is `t` a TCB blocked on notification `oid`? -/
-private def blockedOnNotificationB (st : SystemState) (oid : SeLe4n.ObjId)
+/-- WS-WQ: whether a waiter in IPC state `w` may sit on the ring `obj` holds:
+a notification for a thread waiting on a notification, an endpoint whose word
+marks its waiters as senders for a thread sending or calling, and one marking
+them as receivers for a thread receiving (`ThreadIpcState.ringHolderFits`). -/
+private def ringHolderFitsB : ThreadIpcState → KernelObject → Bool
+  | .blockedOnNotification _, .notification _ => true
+  | .blockedOnSend _, .endpoint e => !e.receiversWait
+  | .blockedOnCall _, .endpoint e => !e.receiversWait
+  | .blockedOnReceive _, .endpoint e => e.receiversWait
+  | _, _ => false
+
+/-- WS-G7, WS-ZA ZA4.4, WS-WQ: is `t` a TCB waiting on `oid`, on the side the
+holder `obj` marks? -/
+private def waitsOnRingB (st : SystemState) (oid : SeLe4n.ObjId) (obj : KernelObject)
     (t : SeLe4n.ThreadId) : Bool :=
   match st.getTcb? t with
-  | some tcb => tcb.ipcState == .blockedOnNotification oid
+  | some tcb => tcb.ipcState.ringWait? == some oid && ringHolderFitsB tcb.ipcState obj
   | none => false
 
-/-- WS-ZA ZA4.4, WS-WQ: walk a notification's ring from its first waiter `head`
-along the successor links until the ring closes, at most `fuel` steps. -/
-private def notificationRingWalk (st : SystemState) (head : SeLe4n.ThreadId) :
+/-- WS-ZA ZA4.4, WS-WQ: walk a wait ring from its first waiter `head` along the
+successor links until the ring closes, at most `fuel` steps. -/
+private def ringWalk (st : SystemState) (head : SeLe4n.ThreadId) :
     Nat → SeLe4n.ThreadId → List SeLe4n.ThreadId
   | 0, _ => []
   | fuel + 1, t => t ::
       match (st.getTcb? t).bind (·.waitNext) with
-      | some n => if n == head then [] else notificationRingWalk st head fuel n
+      | some n => if n == head then [] else ringWalk st head fuel n
       | none => []
+
+/-- WS-WQ: the ring holder at `oid` and its first waiter: a notification or an
+endpoint, each holding one ring. -/
+private def ringHolderB (st : SystemState) (oid : SeLe4n.ObjId) :
+    Option (KernelObject × Option SeLe4n.ThreadId) :=
+  match st.getObject? oid with
+  | some (.notification n) => some (.notification n, n.waitHead)
+  | some (.endpoint e) => some (.endpoint e, e.waitHead)
+  | _ => none
 
 /-- A thread's priority, `0` for a word naming no thread. -/
 private def threadPrioB (st : SystemState) (t : SeLe4n.ThreadId) : Nat :=
@@ -486,45 +354,44 @@ private def leaderRingB (st : SystemState) (ls : List SeLe4n.ThreadId) : Bool :=
         | some t => t.runLeadNextCode == n.word && t.runLeadPrevCode == p.word
         | none => false
 
-/-- WS-G7, WS-ZA ZA4.4, WS-WQ: runtime check for `notificationWaiterConsistent`,
-clause by clause.  Each notification's ring, walked from its first waiter,
-closes back on it; every member is a TCB blocked on the notification whose
-successor links back to it; priorities never rise along the ring (seL4 MCS
-order); the first waiter of each priority run is linked into the run-leader
-ring, which the insert walks; each TCB blocked on a notification is reached by
-the walk; and a TCB
-blocked on no notification holds none of its four ring links. -/
-private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
+/-- WS-G7, WS-ZA ZA4.4, WS-WQ: runtime check for `waitRingsConsistent`,
+clause by clause.  Each ring holder's ring (a notification's or an endpoint's),
+walked from its first waiter, closes back on it; every member is a TCB waiting
+on the holder on the side it marks, whose successor links back to it;
+priorities never rise along the ring (seL4 MCS order); the first waiter of each
+priority run is linked into the run-leader ring, which the insert walks; each
+TCB waiting on an object finds a ring holder there that fits it and is reached
+by its walk; and a TCB waiting on nothing holds none of its four ring links. -/
+private def waitRingsConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   let fuel := objectIds.length + 1
   objectIds.foldr (fun oid acc =>
-    -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getNotification? oid with
-    | some ntfn =>
-        let ringOk := match ntfn.waitHead with
+    match ringHolderB st oid with
+    | some (obj, head) =>
+        let ringOk := match head with
           | none => true
           | some h =>
-              let q := notificationRingWalk st h fuel h
+              let q := ringWalk st h fuel h
               (q.getLast?.any fun l => ((st.getTcb? l).bind (·.waitNext)) == some h) &&
-              q.all (fun x => blockedOnNotificationB st oid x &&
+              q.all (fun x => waitsOnRingB st oid obj x &&
                 ((st.getTcb? x).bind (·.waitNext)).any fun n =>
                   ((st.getTcb? n).bind (·.waitPrev)) == some x) &&
               (q.zip q.tail).all (fun (a, b) => threadPrioB st b ≤ threadPrioB st a) &&
               leaderRingB st (ringLeadersB st q)
-        (s!"notification ring consistent: oid={oid}", ringOk) :: acc
+        (s!"wait ring consistent: oid={oid}", ringOk) :: acc
     | none =>
       match st.getTcb? (⟨oid.word⟩ : SeLe4n.ThreadId) with
       | some tcb =>
-        match tcb.ipcState with
-        | .blockedOnNotification n =>
+        match tcb.ipcState.ringWait? with
+        | some n =>
           let tid := (⟨oid.word⟩ : SeLe4n.ThreadId)
-          let ok := match st.getNotification? n with
-            | some ntfn =>
-                tcb.waitNext.isSome && tcb.waitPrev.isSome &&
-                ntfn.waitHead.any fun h => (notificationRingWalk st h fuel h).contains tid
+          let ok := match ringHolderB st n with
+            | some (obj, head) =>
+                ringHolderFitsB tcb.ipcState obj && tcb.waitNext.isSome && tcb.waitPrev.isSome &&
+                head.any fun h => (ringWalk st h fuel h).contains tid
             | none => false
-          (s!"notification waiter linked consistently: tid={oid}", ok) :: acc
-        | _ =>
-          (s!"unblocked thread holds no notification link: tid={oid}",
+          (s!"ring waiter linked consistently: tid={oid}", ok) :: acc
+        | none =>
+          (s!"thread waiting on nothing holds no ring link: tid={oid}",
             tcb.waitPrevCode == 0 && tcb.waitNextCode == 0 && tcb.runLeadPrevCode == 0 &&
               tcb.runLeadNextCode == 0) :: acc
       | none => acc) []
@@ -616,24 +483,20 @@ private def currentThreadInActiveDomainB (st : SystemState) : Bool :=
       | some tcb => tcb.domain == (st.scheduler.activeDomainOnCore bootCoreId)
       | none => true  -- missing TCB caught by currentThreadValidB
 
-/-- WS-F7/D1c, WS-ZA ZA4.4: no thread appears twice across the notification
-rings, walked from each first waiter along the TCB links until the ring closes.
-A thread on two rings, or a ring that loops back short of its first waiter,
-could be double-woken.  The walk is bounded by the object count, so a loop
-shows up as a repeat. -/
+/-- WS-F7/D1c, WS-ZA ZA4.4, WS-WQ: no thread appears twice across the wait
+rings, notifications' and endpoints' alike, walked from each first waiter along
+the TCB links until the ring closes.  A thread on two rings, or a ring that loops
+back short of its first waiter, could be double-woken.  The walk is bounded by
+the object count, so a loop shows up as a repeat. -/
 private def uniqueWaitersCheck (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
-  -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
   let allWaiters : List SeLe4n.ThreadId := objectIds.foldr (fun oid acc =>
-    match st.getNotification? oid with
-    | some ntfn =>
-        (match ntfn.waitHead with
-          | some h => notificationRingWalk st h (objectIds.length + 1) h
-          | none => []) ++ acc
-    | none => acc) []
+    match ringHolderB st oid with
+    | some (_, some h) => ringWalk st h (objectIds.length + 1) h ++ acc
+    | _ => acc) []
   if allWaiters.isEmpty then []
   else
     let hasDuplicates := !allWaiters.Nodup
-    [("notification waiters globally unique", !hasDuplicates)]
+    [("wait-ring waiters globally unique", !hasDuplicates)]
 
 /-- **Every slot whose links the store holds**: each CNode's slots (one per
 `slotLinkWords` link words) and each thread's three space slots.  It walks the
@@ -810,20 +673,14 @@ def stateInvariantChecksFor (objectIds : List SeLe4n.ObjId) (st : SystemState) :
         | some tcb => tcb.ipcState == .ready
         | none => false
       (label, ok)
-  let endpointAndNotificationChecks : List (String × Bool) :=
+  let notificationChecks : List (String × Bool) :=
     -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
     objectIds.foldr (fun oid acc =>
-      match st.getEndpoint? oid with
-      | some ep =>
-          (s!"endpoint dual-queue invariant: oid={oid}", endpointDualQueueWellFormedB st ep) ::
-          (s!"endpoint intrusive sendQ invariant: oid={oid}", intrusiveQueueWellFormedB st ep.sendQ) ::
-          (s!"endpoint intrusive receiveQ invariant: oid={oid}", intrusiveQueueWellFormedB st ep.receiveQ) :: acc
-      | none =>
-          match st.getNotification? oid with
-          | some ntfn =>
-              (s!"notification queue/state invariant: oid={oid}", notificationQueueWellFormedB ntfn) :: acc
-          | none => acc) []
-  schedulerChecks ++ runnableChecks ++ endpointAndNotificationChecks
+      match st.getNotification? oid with
+      | some ntfn =>
+          (s!"notification queue/state invariant: oid={oid}", notificationQueueWellFormedB ntfn) :: acc
+      | none => acc) []
+  schedulerChecks ++ runnableChecks ++ notificationChecks
     ++ cspaceSlotCoherencyChecks objectIds st
     ++ cspaceSlotAddressableChecks objectIds st
     ++ capabilityRightsStructuralChecks objectIds st
@@ -831,7 +688,7 @@ def stateInvariantChecksFor (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     ++ vspaceAsidUniquenessChecks objectIds st
     ++ asidBindingConsistencyChecks objectIds st
     ++ untypedFreeIndexChecks objectIds st
-    ++ notificationWaiterConsistentChecks objectIds st
+    ++ waitRingsConsistentChecks objectIds st
     ++ cdtLinksConsistentCheck st
     ++ blockedOnSendNotRunnableChecks objectIds st
     ++ blockedThreadPendingMessageChecks objectIds st
@@ -843,18 +700,6 @@ def stateInvariantChecksFor (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     -- earns its place because `stateInvariantChecksFor` is also the surface
     -- `assertStateInvariantsWithoutSync` runs, where the two differ.
     ++ threadInactiveFlagConsistentChecks objectIds st
-    -- WS-RR RR8.3: the fourth `dualQueueSystemInvariant` conjunct.  It is what
-    -- `endpointQueueRemoveDual`'s guard asks for, and until RR8.3 no conjunct and
-    -- no runtime check read `queuePPrev` at all.
-    ++ queuePPrevAgreesWithPrevChecks objectIds st
-    -- PR #897 review (`v0.35.108`): and the FIFTH.  `v0.35.106` added the conjunct
-    -- without its runtime check, one cut after RR8.3 recorded the rule that a
-    -- conjunct is checked at runtime and not only proved -- and no other check in
-    -- this list is cross-endpoint, so a head shared by two queues passed the whole
-    -- surface while the bundle refuses it.
-    ++ endpointQueueHeadDisjointChecks objectIds st
-    -- WS-ZA ZA5.4 part 27: the 21st `ipcInvariantFull` conjunct.
-    ++ endpointQueueLinksOnlyBlockedChecks objectIds st
     -- WS-ZA ZA5.4 part 27: the chain invariant's upward reciprocity.
     ++ replyNextLinkReciprocalChecks objectIds st
     -- WS-ZA ZA6.4: the release queues strand no bound context's pending refill.
@@ -932,41 +777,16 @@ def assertLiveThreadStateInvariants (label : String) (st : SystemState) : IO Uni
 -- runtime checker had remained at 10 until this remediation.
 -- ============================================================================
 
-/-- AG1-F audit: Collect queue members by following queueNext pointers.
-Mirrors the private `collectQueueMembers` in CrossSubsystem.lean.
-Returns `none` on fuel exhaustion (invariant violation signal). -/
-private def collectQueueMembersB
-    (st : SystemState) (start : Option SeLe4n.ThreadId) (fuel : Nat)
-    : Option (List SeLe4n.ThreadId) :=
-  match fuel, start with
-  | 0, some _ => none
-  | _, none => some []
-  | fuel + 1, some tid =>
-    -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getTcb? tid with
-    | some tcb => (collectQueueMembersB st tcb.queueNext fuel).map (tid :: ·)
-    | none => some [tid]
-
-/-- AG1-F-i: Check noStaleEndpointQueueReferences — every thread ID in
-endpoint queues (head, tail, AND interior members) has a live TCB. -/
+/-- AG1-F-i, WS-WQ: Check noStaleEndpointQueueReferences — every thread on an
+endpoint's ring, its first waiter and every member its walk reaches, has a live
+TCB. -/
 private def checkNoStaleEndpointQueueRefs (st : SystemState) : Bool :=
   st.objectIds.all fun oid =>
-    -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
     match st.getEndpoint? oid with
     | some ep =>
-      let checkTid := fun tid => (st.getTcb? tid).isSome
-      let headTailOk :=
-        (ep.sendQ.head.all checkTid) && (ep.sendQ.tail.all checkTid) &&
-        (ep.receiveQ.head.all checkTid) && (ep.receiveQ.tail.all checkTid)
-      -- T5-I: Interior member validation via queueNext traversal
-      let fuel := st.objects.size
-      let sendInteriorOk := match collectQueueMembersB st ep.sendQ.head fuel with
-        | some members => members.all fun tid => (st.getTcb? tid).isSome
-        | none => false  -- fuel exhaustion signals invariant violation
-      let recvInteriorOk := match collectQueueMembersB st ep.receiveQ.head fuel with
-        | some members => members.all fun tid => (st.getTcb? tid).isSome
-        | none => false
-      headTailOk && sendInteriorOk && recvInteriorOk
+      match ep.waitHead with
+      | some h => (ringWalk st h (st.objects.size + 1) h).all fun tid => (st.getTcb? tid).isSome
+      | none => true
     | none => true
 
 /-- AG1-F-i: Check noStaleNotificationWaitReferences — each end of every

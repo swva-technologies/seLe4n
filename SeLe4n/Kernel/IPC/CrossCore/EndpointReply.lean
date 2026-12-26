@@ -683,7 +683,7 @@ noncomputable def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receive
     SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some _ =>
           match endpointQueuePopHead endpointId false st with
           | .error e => (st, .error e)
@@ -804,9 +804,8 @@ stands and a store to it changes only `objects`. -/
 (`enqueuesInPlace`), the reply object it stashes admissible, and that Reply's
 stasher record in its slot (`replyRecordsInPlace`). -/
 @[inline] def receiveBlocksInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (tail? : Option SeLe4n.ThreadId)
-    (replyId : Option SeLe4n.ReplyId) : Bool :=
-  enqueuesInPlace st endpointId receiver tail? && st.replyStashValid replyId &&
+    (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) : Bool :=
+  enqueuesInPlace st endpointId receiver && st.replyStashValid replyId &&
     replyRecordsInPlace st (SeLe4n.ReplyId.linkCode replyId)
 
 /-- `SystemState.replyStashValid` asked of the reply object's **code**
@@ -829,21 +828,20 @@ theorem replyStashValidCode_eq (st : SystemState) (replyCode : UInt64) :
     have hb : (replyCode == 0) = false := by simpa using hk
     cases st.getReply? ⟨replyCode⟩ <;> simp [hb]
 
-/-- `receiveBlocksInPlace` asked of the receive queue's tail **code** and the
-reply object's code, as the compiled guard reads them: each is decoded by a
-match, so no `some` cell is built for either (WS-ZA ZA4.7). -/
+/-- `receiveBlocksInPlace` asked of the reply object's code, as the compiled
+guard reads it: decoded by a match, so no `some` cell is built for it (WS-ZA
+ZA4.7). -/
 @[inline] def receiveBlocksInPlaceCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (tailCode : UInt64) (replyCode : UInt64) : Bool :=
-  enqueuesInPlaceCode st endpointId receiver tailCode && replyStashValidCode st replyCode &&
+    (receiver : SeLe4n.ThreadId) (replyCode : UInt64) : Bool :=
+  enqueuesInPlace st endpointId receiver && replyStashValidCode st replyCode &&
     replyRecordsInPlace st replyCode
 
 theorem receiveBlocksInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (tailCode replyCode : UInt64) :
-    receiveBlocksInPlaceCode st endpointId receiver tailCode replyCode =
-      receiveBlocksInPlace st endpointId receiver (SeLe4n.ThreadId.ofLinkCode tailCode)
-        (SeLe4n.ReplyId.ofLinkCode replyCode) := by
+    (receiver : SeLe4n.ThreadId) (replyCode : UInt64) :
+    receiveBlocksInPlaceCode st endpointId receiver replyCode =
+      receiveBlocksInPlace st endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) := by
   unfold receiveBlocksInPlaceCode receiveBlocksInPlace
-  rw [replyStashValidCode_eq, enqueuesInPlaceCode_eq, SeLe4n.ReplyId.linkCode_ofLinkCode]
+  rw [replyStashValidCode_eq, SeLe4n.ReplyId.linkCode_ofLinkCode]
 
 /-- WS-ZA ZA4.7: the receiver may block: it may be enqueued (`enqueueAdmits`)
 and holds no loaned scheduling context to return first. -/
@@ -854,24 +852,29 @@ and holds no loaned scheduling context to return first. -/
    | _ => true)
 
 /-- WS-ZA ZA4.7: the guarded enqueue of a blocking receive is the
-specification's (`endpointEnqueue_inPlace_eq` on the receive queue). -/
+specification's (`endpointEnqueue_inPlace_eq` on the receive side), and leaves
+the receiver's TCB in its slot. -/
 theorem receiveEnqueue_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rt : TCB) (replyId : Option SeLe4n.ReplyId)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
+    (hS : ep.sendHead = none)
     (hR : st.objects[receiver.toObjId]? = some (.tcb rt))
     (hA : receiveBlockAdmits rt = true)
-    (hG : receiveBlocksInPlace st endpointId receiver ep.receiveQ.tail replyId = true) :
+    (hG : receiveBlocksInPlace st endpointId receiver replyId = true) :
     endpointQueueEnqueue endpointId true receiver st =
-        .ok (storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail) ∧
-      (storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail).getTcb? receiver =
-        some (enqueueLinks ep.receiveQ.tail rt) ∧
-      (storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail).objects.findsKey
+        .ok (storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode) ∧
+      (∃ rt', (storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode).getTcb? receiver =
+        some rt') ∧
+      (storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode).objects.findsKey
         receiver.toObjId = true ∧
-      storeLeavesIndexAndTypes (storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail)
+      storeLeavesIndexAndTypes (storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode)
         receiver.toObjId .tcb = true := by
   simp only [receiveBlocksInPlace, Bool.and_eq_true] at hG
   simp only [receiveBlockAdmits, Bool.and_eq_true] at hA
-  exact endpointEnqueue_inPlace_eq st endpointId ep true receiver rt _ hE rfl hR hA.1 hG.1.1
+  obtain ⟨hEnq, ⟨rt', hT, -⟩, hF, hL⟩ := endpointEnqueue_inPlace_eq st endpointId ep true
+    receiver rt hE hR hA.1 (enqueueSideAdmits_receive_of_sendHead_none hS) hG.1.1
+  refine ⟨hEnq, ⟨rt', hT⟩, hF.trans (ObjectStore.findsKey_of_getElem? hR), hL ?_⟩
+  exact storeLeavesIndexAndTypes_of_getTcb? ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hR)
 
 /-- **The stashed Reply stands in its slot after the enqueue and the block**: the
 guard names it present (`replyStashValid`) and in place (`replyRecordsInPlace`),
@@ -880,11 +883,11 @@ theorem receiveBlock_replySlotInPlace (st : SystemState) (endpointId : SeLe4n.Ob
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (f : TCB → TCB)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
-    (hFR : (storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail).objects.findsKey
+    (hFR : (storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode).objects.findsKey
         receiver.toObjId = true)
-    (hG : receiveBlocksInPlace st endpointId receiver ep.receiveQ.tail replyId = true) :
+    (hG : receiveBlocksInPlace st endpointId receiver replyId = true) :
     SeLe4n.ReplyId.linkCode replyId ≠ 0 → ∃ r, replySlotInPlace
-      ((storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail).updateTcb receiver f)
+      ((storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode).updateTcb receiver f)
       (⟨SeLe4n.ReplyId.linkCode replyId⟩ : SeLe4n.ReplyId).toObjId r := by
   intro hk
   simp only [receiveBlocksInPlace, Bool.and_eq_true] at hG
@@ -967,9 +970,9 @@ then the receiver blocked with no message, the reply object it names recording i
 as its stasher (`storeReplyStasher`), and the receiver stashing that reply.
 Compiled as its own function so each update is specialised in. -/
 @[noinline] def storeReceiveBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (tailCode replyCode : UInt64) : SystemState :=
-  (storeReplyStasher ((storeEndpointEnqueueCode st endpointId true receiver
-      tailCode).updateTcb receiver
+    (receiver : SeLe4n.ThreadId) (headCode replyCode : UInt64) : SystemState :=
+  (storeReplyStasher ((storeEndpointEnqueue st endpointId true receiver
+      headCode).updateTcb receiver
       (fun t => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId))))
     replyCode receiver).updateTcb receiver (fun t => { t with pendingReceiveReplyCode := replyCode })
 
@@ -979,21 +982,21 @@ theorem receiveBlock_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rt : TCB) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
-    (hS : ep.sendQ.head = none)
+    (hS : ep.sendHead = none)
     (hR : st.objects[receiver.toObjId]? = some (.tcb rt))
     (hA : receiveBlockAdmits rt = true)
-    (hG : receiveBlocksInPlace st endpointId receiver ep.receiveQ.tail replyId = true) :
+    (hG : receiveBlocksInPlace st endpointId receiver replyId = true) :
     endpointReceiveDualOnCore endpointId receiver replyId executingCore st =
-      (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.recvTailCode
+      (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.waitHeadCode
         (SeLe4n.ReplyId.linkCode replyId))
         receiver executingCore, .ok (receiver, none)) := by
-  obtain ⟨hEnq, hT, hF, hL⟩ := receiveEnqueue_inPlace_eq st endpointId ep receiver rt replyId
-    hE hR hA hG
+  obtain ⟨hEnq, ⟨_, hT⟩, hF, hL⟩ := receiveEnqueue_inPlace_eq st endpointId ep receiver rt
+    replyId hE hS hR hA hG
   have hSlot := receiveBlock_replySlotInPlace st endpointId ep receiver replyId
     (fun t : TCB => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId)))
     hE hF hG
   simp only [receiveBlocksInPlace, enqueuesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-  obtain ⟨⟨⟨⟨⟨⟨⟨hRes, _⟩, _⟩, _⟩, _⟩, _⟩, hV⟩, _⟩ := hG
+  obtain ⟨⟨⟨⟨hRes, _⟩, _⟩, hV⟩, _⟩ := hG
   have hNoDon : preReceiveDonation? st receiver = none := by
     have hLook : lookupTcb st receiver = some rt := by
       simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
@@ -1005,10 +1008,9 @@ theorem receiveBlock_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     revert hB
     cases h : rt.schedContextBinding <;> simp [h]
   unfold endpointReceiveDualOnCore storeReceiveBlock
-  rw [storeEndpointEnqueueCode_eq, Endpoint.ofLinkCode_recvTailCode]
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hS,
     cleanupPreReceiveDonationMigrated_of_no_donation st receiver hNoDon, hEnq]
-  generalize storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail = S at hT hF hL hSlot ⊢
+  generalize storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode = S at hT hF hL hSlot ⊢
   let g2 := fun t : TCB => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId))
   have h1 : storeTcbIpcStateAndMessage S receiver (.blockedOnReceive endpointId) none =
       .ok (S.updateTcb receiver g2) := modifyTcb_eq_updateTcb _ hRes hT hL
@@ -1030,20 +1032,21 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
     (executingCore : CoreId)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
     (hR : st.objects[receiver.toObjId]? = some (.tcb rt))
-    (hA : receiveBlockAdmits rt = true)
-    (hG : receiveBlocksInPlace st endpointId receiver ep.receiveQ.tail replyId = true) :
-    ∃ t, (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.recvTailCode
+    (hG : receiveBlocksInPlace st endpointId receiver replyId = true) :
+    ∃ t, (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.waitHeadCode
         (SeLe4n.ReplyId.linkCode replyId))
         receiver executingCore).getTcb? receiver = some t ∧
       t.ipcState = .blockedOnReceive endpointId := by
-  obtain ⟨_, hT, hF, _⟩ := receiveEnqueue_inPlace_eq st endpointId ep receiver rt replyId
-    hE hR hA hG
+  have hG' := hG
+  simp only [receiveBlocksInPlace, Bool.and_eq_true] at hG'
+  obtain ⟨⟨rt', hT, -⟩, hF, -⟩ := storeEndpointEnqueue_tcbFrame st endpointId ep true receiver rt
+    ep.waitHeadCode hE hR hG'.1.1
+  replace hF := hF.trans (ObjectStore.findsKey_of_getElem? hR)
   have hSlot := receiveBlock_replySlotInPlace st endpointId ep receiver replyId
     (fun t : TCB => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId)))
     hE hF hG
   unfold storeReceiveBlock
-  rw [storeEndpointEnqueueCode_eq, Endpoint.ofLinkCode_recvTailCode]
-  generalize storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail = S at hT hF hSlot ⊢
+  generalize storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode = S at hT hF hSlot ⊢
   let g2 := fun t : TCB => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId))
   have hT2 := updateTcb_getTcb?_self_of_findsKey g2 hT hF
   have hF2 : (S.updateTcb receiver g2).objects.findsKey receiver.toObjId = true := by
@@ -1058,7 +1061,6 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
   refine ⟨t', h', ?_⟩
   have := congrArg TCB.ipcState e
   simpa [TCB.withoutRunLinks, g2] using this
-
 
 /-- **A receive's stash that succeeds is the written stash**: the receiver's
 pending reply word written in its slot after the Reply records it, on any
@@ -1086,12 +1088,12 @@ refusal reads none, so this is all it needs. -/
 theorem receiveBlock_ok_eq {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
     {replyId : Option SeLe4n.ReplyId} {core : CoreId} {st S : SystemState}
     {d : SeLe4n.ThreadId} {sgi : Option (CoreId × SgiKind)} {ep : Endpoint}
-    (hE : st.getEndpoint? endpointId = some ep) (hS : ep.sendQ.head = none)
+    (hE : st.getEndpoint? endpointId = some ep) (hS : ep.sendHead = none)
     (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
     ∃ stC ep', cleanupPreReceiveDonationMigrated st receiver = .ok stC ∧
       stC.getEndpoint? endpointId = some ep' ∧ d = receiver ∧ sgi = none ∧
       S = removeRunnableOnCore (storeReceiveBlock stC endpointId receiver
-        ep'.recvTailCode (SeLe4n.ReplyId.linkCode replyId)) receiver core ∧
+        ep'.waitHeadCode (SeLe4n.ReplyId.linkCode replyId)) receiver core ∧
       receiver.isReserved = false ∧
       ∃ t, S.getTcb? receiver = some t ∧ t.ipcState = .blockedOnReceive endpointId := by
   unfold endpointReceiveDualOnCore at hD
@@ -1102,23 +1104,22 @@ theorem receiveBlock_ok_eq {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.Thread
     split at hD
     · simp at hD
     · rename_i st1 hEnq
-      obtain ⟨ep', rt, hE', hLk, hA, rfl⟩ := endpointQueueEnqueue_ok_eq hEnq
+      obtain ⟨ep', rt, hE', hLk, hA, -, rfl⟩ := endpointQueueEnqueue_ok_eq hEnq
       split at hD
       · simp at hD
       · rename_i st2 h2
-        simp only [↓reduceIte] at h2 hD
         have hY : ∃ u, (storeEndpointEnqueue stC endpointId true receiver
-            ep'.receiveQ.tail).getTcb? receiver = some u := by
+            ep'.waitHeadCode).getTcb? receiver = some u := by
           unfold storeTcbIpcStateAndMessage modifyTcb at h2
           cases hu : lookupTcb (storeEndpointEnqueue stC endpointId true receiver
-              ep'.receiveQ.tail) receiver with
+              ep'.waitHeadCode) receiver with
           | none => rw [hu] at h2; cases h2
           | some u => exact ⟨u, getTcb?_of_lookupTcb _ _ _ hu⟩
         obtain ⟨u, hu⟩ := hY
         have e2 := modifyTcb_ok_eq h2
         subst e2
         refine ⟨stC, ep', hC, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE', ?_⟩
-        generalize hYd : storeEndpointEnqueue stC endpointId true receiver ep'.receiveQ.tail = Y at hu hD
+        generalize hYd : storeEndpointEnqueue stC endpointId true receiver ep'.waitHeadCode = Y at hu hD
         have hX : (Y.updateTcb receiver (fun tcb => TCB.setIpcState { tcb with pendingMessage := none }
             (.blockedOnReceive endpointId))).getTcb? receiver =
             some (TCB.setIpcState { u with pendingMessage := none } (.blockedOnReceive endpointId)) := by
@@ -1141,7 +1142,7 @@ theorem receiveBlock_ok_eq {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.Thread
             refine ⟨rfl, rfl, ?_, hRes, ?_⟩
             · congr 1
               unfold storeReceiveBlock
-              rw [storeEndpointEnqueueCode_eq, Endpoint.ofLinkCode_recvTailCode, hYd]
+              rw [hYd]
               exact hSt
             · have hZ := storeReplyStasher_getTcb? (Y.updateTcb receiver (fun tcb =>
                 TCB.setIpcState { tcb with pendingMessage := none } (.blockedOnReceive endpointId)))
@@ -1714,7 +1715,7 @@ theorem receiveRendezvousLinkedCaller?_eq_sender (st : SystemState)
 block path, where the arm donates nothing. -/
 theorem receiveRendezvousLinkedCaller?_of_blocked (st : SystemState)
     (endpointId : SeLe4n.ObjId) (suppliesReply : Bool) (ep : Endpoint)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none) :
     receiveRendezvousLinkedCaller? st endpointId suppliesReply = none := by
   unfold receiveRendezvousLinkedCaller? receiveRendezvousSender?
   rw [hEp]
@@ -1726,7 +1727,7 @@ rendezvous -- the case this cut exists to close. -/
 theorem receiveRendezvousLinkedCaller?_of_blockedOnSend (st : SystemState)
     (endpointId : SeLe4n.ObjId) (suppliesReply : Bool) (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     receiveRendezvousLinkedCaller? st endpointId suppliesReply = none := by
@@ -1742,7 +1743,7 @@ replenishment. -/
 theorem receiveRendezvousLinkedCaller?_of_blockedOnCall (st : SystemState)
     (endpointId : SeLe4n.ObjId) (suppliesReply : Bool) (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (senderTcb : TCB) (callEp : SeLe4n.ObjId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hGrant : (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) = true)
@@ -1762,7 +1763,7 @@ donation. -/
 theorem receiveRendezvousLinkedCaller?_of_noLink (st : SystemState)
     (endpointId : SeLe4n.ObjId) (suppliesReply : Bool) (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (senderTcb : TCB)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hNoLink : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && suppliesReply) = false) :
     receiveRendezvousLinkedCaller? st endpointId suppliesReply = none := by
@@ -1788,7 +1789,7 @@ same question ("what would this thread donate"), applied to the thread the
 receive leg will dequeue — `receiveRendezvousSender?`, which is the resolver
 `receiveInstallsCaps` and the `newSenderTid` member beside it already use, so
 "which thread does this receive dequeue" is answered once for the whole
-receiving family rather than by a second `sendQ.head` read that can drift from
+receiving family rather than by a second ring-head read that can drift from
 it.  Reading the head from the pre-state over-approximates in the safe
 direction: the head may turn out to be a plain sender that donates nothing, and
 a declared-but-unwritten lock costs contention, never soundness.
@@ -2036,7 +2037,7 @@ noncomputable def lockSet_endpointReplyRecvOnCore (st : SystemState) (replier : 
     belowHead.1 belowHead.2
     -- **WS-OD OD3.13**: and the receive leg's queue-structure neighbour, through
     -- the same resolver `.receive` uses -- it is the same transition.
-    (receiveSideQueueStructureNeighbor? st endpointObjId)
+    (receiveSideQueueStructureNeighbours st endpointObjId replier)
     -- **WS-OD (`v0.35.4`)**: the old head of the re-donated context -- the frame
     -- the receive leg's push rewrites -- and the head of the returned context's
     -- stack, which the reply leg's pop clears.  Both resolved by
@@ -2083,7 +2084,6 @@ noncomputable def lockSet_endpointReplyRecvOnCore (st : SystemState) (replier : 
     -- (`replyInstallCdtLock?`, the `.reply` footprint's own member).
     (replyInstallCdtLock? st replier target)
 
-
 /-- **WS-RR RR7.11: the concrete lock-set a cross-core `.receive` acquires.**
 
 The one receive-shaped arm that had no resolved footprint.  `.call`, `.send`,
@@ -2125,7 +2125,7 @@ def lockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiveRendezvousDonatedSc? st endpointId receiver replyId.isSome)
     -- **WS-OD OD3.12**: and the queue-structure neighbour, through the same
     -- resolver again.
-    (receiveSideQueueStructureNeighbor? st endpointId)
+    (receiveSideQueueStructureNeighbours st endpointId receiver)
     -- **WS-OD (`v0.35.4`)**: the old head the rendezvous donation's push
     -- rewrites, and the five objects of the receiver's own pre-receive return
     -- -- each through the resolver it is derived from.
@@ -2478,7 +2478,7 @@ theorem endpointReplyRecv_lockSet_correct
     -- WS-OD OD3.7: and over the two below-head reads, for the same reason.
     (belowHeadReply? : Option SeLe4n.ReplyId) (outerCaller? : Option SeLe4n.ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour? : Option SeLe4n.ThreadId)
+    (queueNeighbour? : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHead? donatedHead? : Option SeLe4n.ReplyId)
     -- **PR #894 review**: and over the invoking receiver's own pre-receive
@@ -2530,19 +2530,15 @@ wide one. -/
 theorem lockSet_endpointReplyRecvOnCore_covers_queueNeighbour
     (st : SystemState) (replier : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     (target : SeLe4n.ThreadId) (endpointObjId : SeLe4n.ObjId) (q : SeLe4n.ThreadId)
-    (hq : receiveSideQueueStructureNeighbor? st endpointObjId = some q) :
+    (hq : (receiveSideQueueStructureNeighbours st endpointObjId replier).Names q) :
     (tcbLock q, AccessMode.write)
       ∈ (lockSet_endpointReplyRecvOnCore st replier cnodeRootObjId target
            endpointObjId).pairs := by
   unfold lockSet_endpointReplyRecvOnCore lockSet_replyRecv
-  rw [hq]
-  -- WS-RM (`v0.35.6`) / WS-HP HP3.1: two extensions sit above it — the frame
-  -- above the cut and the frame below it that the splice re-links.
-  -- WS-ZA ZA4.7: and the sender's CSpace root above both; then the receive slot's
-  -- CNode (pre- and post-reply-transfer) and the reply install's, and the
-  -- reply install's CDT lock.
-  iterate 7 apply mem_write_lockSetExtendOpt
-  exact LockSet.mem_insertOrMerge_write_self _ _
+  -- WS-WQ: the ring neighbours are the outermost extension of the base
+  -- footprint, under the members the resolved footprint adds above it.
+  dsimp only
+  repeat (first | exact lockSetExtendRing_covers _ _ _ hq | refine mem_write_lockSetExtendOpt _ _ _ ?_)
 
 /-- **WS-ZA ZA4.7**: the resolved `.replyRecv` footprint holds the CSpace root
 of the sender its receive leg dequeues, whenever that sender asks for a
@@ -2832,7 +2828,7 @@ theorem lockSet_endpointReceive_reply_write_mem
     (senderTid : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (installsCaps : Bool) (donatedScId : Option SeLe4n.SchedContextId)
     -- **WS-OD OD3.12**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option SeLe4n.ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option SeLe4n.ReplyId)
     (preReturnScId : Option SeLe4n.SchedContextId)
@@ -2851,8 +2847,9 @@ theorem lockSet_endpointReceive_reply_write_mem
   -- this member and the state-level lock.  WS-OD OD3.12: and one deeper again.
   -- WS-OD (`v0.35.4`): and six deeper still -- the push's old head and the five
   -- pre-receive-return members -- nine layers in all.  WS-ZA ZA4.7: and the
-  -- sender's CSpace root above those.
-  iterate 10 apply mem_write_lockSetExtendOpt
+  -- sender's CSpace root above those.  WS-WQ: and the ring neighbours outermost.
+  apply mem_write_lockSetExtendRing
+  iterate 9 apply mem_write_lockSetExtendOpt
   exact LockSet.mem_insertOrMerge_write_self _ (replyLock rid)
 
 /-- **WS-SM SM3.B (PR #873 round 8): a capability-installing receive holds the
@@ -2874,7 +2871,7 @@ theorem lockSet_endpointReceive_capsInstall_write_mem
     (senderTid : Option SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (donatedScId : Option SeLe4n.SchedContextId)
     -- **WS-OD OD3.12**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option SeLe4n.ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option SeLe4n.ReplyId)
     (preReturnScId : Option SeLe4n.SchedContextId)
@@ -2907,7 +2904,7 @@ theorem lockSet_replyRecv_capsInstall_write_mem
     (redonatedSc? : Option SeLe4n.SchedContextId)
     (belowHeadReply? : Option SeLe4n.ReplyId) (outerCaller? : Option SeLe4n.ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour? : Option SeLe4n.ThreadId)
+    (queueNeighbour? : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHead? donatedHead? : Option SeLe4n.ReplyId)
     -- **PR #894 review**: and at the invoker's pre-receive-return arity.
@@ -2934,6 +2931,7 @@ theorem lockSet_replyRecv_capsInstall_write_mem
   -- The optional extensions are peeled by count rather than by a hand-nested
   -- tower, so a member added to this footprint cannot leave a nesting depth
   -- silently wrong (WS-OD OD3.7).
+  apply mem_write_lockSetExtendRing
   repeat apply mem_write_lockSetExtendOpt
   exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
     (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
@@ -2952,7 +2950,7 @@ theorem lockSet_endpointReceiveOnCore_covers_cdt
   exact mem_write_lockSetExtendOpt _ _ _ <| lockSet_endpointReceive_stateLevel_write_mem receiver cnodeRootObjId endpointId
     (receiveRendezvousSender? st endpointId) replyId
     (receiveRendezvousDonatedSc? st endpointId receiver replyId.isSome)
-    (receiveSideQueueStructureNeighbor? st endpointId)
+    (receiveSideQueueStructureNeighbours st endpointId receiver)
     _ _ _ _ _ _ _
 
 /-- **The reply footprint declares the CNode its capability transfer
@@ -3114,7 +3112,7 @@ theorem lockSet_endpointReceiveOnCore_covers_capsDestination
   exact mem_write_lockSetExtendOpt _ _ _ <| lockSet_endpointReceive_capsInstall_write_mem receiver cnodeRootObjId endpointId
     (receiveRendezvousSender? st endpointId) replyId
     (receiveRendezvousDonatedSc? st endpointId receiver replyId.isSome)
-    (receiveSideQueueStructureNeighbor? st endpointId)
+    (receiveSideQueueStructureNeighbours st endpointId receiver)
     _ _ _ _ _ _ _
 
 /-- **WS-OD OD3.12**: the queue-structure neighbour is a declared **write**
@@ -3130,13 +3128,14 @@ theorem lockSet_endpointReceiveOnCore_covers_queueNeighbour
     (st : SystemState) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (replyId : Option SeLe4n.ReplyId)
     (q : SeLe4n.ThreadId)
-    (hq : receiveSideQueueStructureNeighbor? st endpointId = some q) :
+    (hq : (receiveSideQueueStructureNeighbours st endpointId receiver).Names q) :
     (tcbLock q, AccessMode.write)
       ∈ (lockSet_endpointReceiveOnCore st endpointId receiver cnodeRootObjId replyId).pairs := by
   unfold lockSet_endpointReceiveOnCore lockSet_endpointReceive
-  rw [hq]
-  -- WS-ZA ZA4.7: the sender's CSpace root is outside it.
-  repeat (first | exact LockSet.mem_insertOrMerge_write_self _ _ | refine mem_write_lockSetExtendOpt _ _ _ ?_)
+  -- WS-WQ: the ring neighbours are the outermost extension of the base
+  -- footprint, under the members the resolved footprint adds above it.
+  dsimp only
+  repeat (first | exact lockSetExtendRing_covers _ _ _ hq | refine mem_write_lockSetExtendOpt _ _ _ ?_)
 
 /-- **WS-ZA ZA4.7**: the resolved `.receive` footprint holds the CSpace root of
 the sender it dequeues, whenever that sender asks for a capability transfer --
@@ -3174,7 +3173,7 @@ theorem lockSet_endpointReceiveOnCore_covers_donatedSc
   rw [hSc]
   exact mem_write_lockSetExtendOpt _ _ _ <| lockSet_endpointReceive_donated_sc_write_mem receiver cnodeRootObjId endpointId
     (receiveRendezvousSender? st endpointId) replyId (receiveInstallsCaps st endpointId) scId
-    (receiveSideQueueStructureNeighbor? st endpointId)
+    (receiveSideQueueStructureNeighbours st endpointId receiver)
     _ _ _ _ _ _ _
 
 /-- WS-OD OD3.6: and the state-level lock, on the donating path — which is the
@@ -3191,7 +3190,7 @@ theorem lockSet_endpointReceiveOnCore_covers_donationIndex
   rw [hSc]
   exact mem_write_lockSetExtendOpt _ _ _ <| lockSet_endpointReceive_donation_stateLevel_write_mem receiver cnodeRootObjId endpointId
     (receiveRendezvousSender? st endpointId) replyId (receiveInstallsCaps st endpointId) scId
-    (receiveSideQueueStructureNeighbor? st endpointId)
+    (receiveSideQueueStructureNeighbours st endpointId receiver)
     _ _ _ _ _ _ _
 
 /-- **WS-RR RR7.11**: and `.replyRecv`'s resolved footprint declares the same
@@ -3564,7 +3563,7 @@ theorem lockSet_endpointCallWithCaps_reply_write_mem
       ∈ (lockSet_endpointCallWithCaps callerTid cnRoot destCnode endpointObjId
             receiverTid donatedScId (some rid)).pairs :=
   Concurrency.lockSet_endpointCall_reply_write_mem callerTid cnRoot endpointObjId receiverTid
-    donatedScId rid (some destCnode) none none
+    donatedScId rid (some destCnode) {} none
 
 -- ============================================================================
 -- §7  SM6.C.7 — Reply-replay protection
@@ -3844,7 +3843,7 @@ theorem endpointReplyCrossCoreDispatchLockSet_covers_donation
 cross-core endpoint receive may write** — the woken sender's home core on a
 rendezvous, the receiver's own core when it blocks.
 
-Read from the pre-state through the same `sendQ.head` the transition resolves,
+Read from the pre-state through the same ring head the transition resolves,
 so the declared set and the transition name the same sender. The two arms are
 genuinely exclusive: a receive that rendezvouses does not block, and a receive
 that blocks wakes nobody.
@@ -3857,7 +3856,7 @@ def endpointReceiveDualWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
     (executingCore : CoreId) : List CoreId :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some sender => [determineTargetCore st sender]
       | none => [executingCore]
   | none => []
@@ -3890,7 +3889,7 @@ theorem endpointReceiveDualWriteSet_of_sender (st : SystemState)
 receiver's own deschedule writes. -/
 theorem endpointReceiveDualWriteSet_of_blocked (st : SystemState)
     (endpointId : SeLe4n.ObjId) (executingCore : CoreId) (ep : Endpoint)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none) :
     endpointReceiveDualWriteSet st endpointId executingCore = [executingCore] := by
   unfold endpointReceiveDualWriteSet
   rw [hEp]
@@ -3923,7 +3922,7 @@ theorem endpointReceiveDualOnCore_preserves_objects_invExt
   | none => simp only; split <;> exact hObjInv
   | some ep =>
     simp only
-    cases hHead : ep.sendQ.head with
+    cases hHead : ep.sendHead with
     | some sender0 =>
       simp only
       cases hPop : endpointQueuePopHead endpointId false st with
@@ -4048,7 +4047,7 @@ theorem endpointReceiveDualOnCore_objects_capacity_le
   | none => simp only; split <;> exact Nat.le_refl _
   | some ep =>
     simp only
-    cases hHead : ep.sendQ.head with
+    cases hHead : ep.sendHead with
     | some sender0 =>
       simp only
       cases hPop : endpointQueuePopHead endpointId false st with
@@ -4193,7 +4192,7 @@ theorem endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender x : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     determineTargetCore
         (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 x
       = determineTargetCore st x := by
@@ -4307,7 +4306,7 @@ theorem endpointReceiveDualWithCapsOnCore_determineTargetCore_eq_of_rendezvous
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender x : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     determineTargetCore
         (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 x
       = determineTargetCore st x := by
@@ -4345,7 +4344,7 @@ theorem endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1.getSchedContext?
         scId
       = st.getSchedContext? scId := by
@@ -4460,7 +4459,7 @@ theorem endpointReceiveDualWithCapsOnCore_getSchedContext?_eq_of_rendezvous
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1.getSchedContext? scId
       = st.getSchedContext? scId := by
   have hLeg := endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous endpointId
@@ -4504,7 +4503,7 @@ theorem endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     sameSchedContextBindings st
       (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
   unfold endpointReceiveDualOnCore
@@ -4649,7 +4648,7 @@ theorem endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender) :
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     sameSchedContextBindings st
       (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
   have hLeg := endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous endpointId
@@ -4688,7 +4687,7 @@ arm is `…_of_blocked` (its replenish queues are the pre-receive return's) and
 theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st : SystemState) (ep : Endpoint) (sender : SeLe4n.ThreadId)
-    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendQ.head = some sender) (c : CoreId) :
+    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = some sender) (c : CoreId) :
     (endpointReceiveDualOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
   unfold endpointReceiveDualOnCore
@@ -4753,7 +4752,7 @@ are discarded with it. -/
 theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_blocked (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st st' : SystemState) (r : SeLe4n.ThreadId × Option (CoreId × SgiKind)) (ep : Endpoint)
-    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
     (hStep : endpointReceiveDualOnCore epId receiver replyId ec st = (st', .ok r)) :
     ∃ stClean, cleanupPreReceiveDonationMigrated st receiver = .ok stClean ∧
       ∀ c, st'.scheduler.replenishQueueOnCore c = stClean.scheduler.replenishQueueOnCore c := by
@@ -4797,7 +4796,7 @@ shape it was ever true of.  The licence for the footprint's empty segment there
 theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_no_donation (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st : SystemState) (ep : Endpoint)
-    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
     (hNoDon : preReceiveDonation? st receiver = none) (c : CoreId) :
     (endpointReceiveDualOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
@@ -4833,7 +4832,7 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_rendezvous
     (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (ec : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId)
-    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendQ.head = some sender) (c : CoreId) :
+    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = some sender) (c : CoreId) :
     (endpointReceiveDualWithCapsOnCore epId receiver replyId ec
         st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
@@ -4849,7 +4848,7 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_blocked
     (ec : CoreId) (st st' : SystemState)
     (senderId : SeLe4n.ThreadId) (summary : CapTransferSummary)
     (sgi : Option (CoreId × SgiKind)) (ep : Endpoint)
-    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
     (hStep : endpointReceiveDualWithCapsOnCore epId receiver replyId ec st
       = (st', .ok (senderId, summary, sgi))) :
     ∃ stClean, cleanupPreReceiveDonationMigrated st receiver = .ok stClean ∧
@@ -4879,7 +4878,7 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_no_donation
     (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (ec : CoreId) (st : SystemState)
     (ep : Endpoint)
-    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
     (hNoDon : preReceiveDonation? st receiver = none) (c : CoreId) :
     (endpointReceiveDualWithCapsOnCore epId receiver replyId ec
         st).1.scheduler.replenishQueueOnCore c
@@ -4912,14 +4911,13 @@ theorem endpointReceiveDualOnCore_ok_dequeued_eq_head (endpointId : SeLe4n.ObjId
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st st' : SystemState) (dequeued : SeLe4n.ThreadId) (sgi : Option (CoreId × SgiKind))
     (ep : Endpoint) (sender : SeLe4n.ThreadId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hStep : endpointReceiveDualOnCore endpointId receiver replyId executingCore st
       = (st', .ok (dequeued, sgi))) :
     dequeued = sender := by
   have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
     (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-  have hHeadQ : (if (false : Bool) then ep.receiveQ else ep.sendQ).head = some sender := by
-    simpa using hHead
+  have hHeadQ : ep.headOf false = some sender := hHead
   unfold endpointReceiveDualOnCore at hStep
   rw [hEp] at hStep
   simp only [hHead] at hStep
@@ -4960,7 +4958,7 @@ theorem endpointReceiveDualOnCore_ok_dequeued_eq_receiver_of_blocked (endpointId
     simp only [] at hStep
     split at hStep <;> exact absurd hStep (by simp)
   | some ep =>
-    have hHead : ep.sendQ.head = none := by
+    have hHead : ep.sendHead = none := by
       unfold receiveRendezvousSender? at hNoSender
       rw [hEp] at hNoSender
       exact hNoSender
@@ -5009,7 +5007,7 @@ theorem endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head (endpointId : SeLe
     (executingCore : CoreId) (st st' : SystemState) (dequeued : SeLe4n.ThreadId)
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (ep : Endpoint) (sender : SeLe4n.ThreadId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hStep : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st = (st', .ok (dequeued, summary, sgi))) :
     dequeued = sender := by
   unfold endpointReceiveDualWithCapsOnCore at hStep
@@ -5068,7 +5066,7 @@ theorem endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp
       st hEp]
     exact hCons
   | some ep =>
-    cases hHead : ep.sendQ.head with
+    cases hHead : ep.sendHead with
     | some sender =>
       exact (replenishQueueAffinityConsistent_smp_congr
         (fun c => endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous endpointId
@@ -5384,7 +5382,7 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_blockedOnSend
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     rendezvousDequeuedCall
@@ -5401,8 +5399,7 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_blockedOnSend
   | ok triple =>
       obtain ⟨popTid, popTcb, st1⟩ := triple
       simp only []
-      have hHeadQ : (if (false : Bool) then ep.receiveQ else ep.sendQ).head = some sender := by
-        simpa using hHead
+      have hHeadQ : ep.headOf false = some sender := hHead
       have hPopId : popTid = sender :=
         endpointQueuePopHead_popped_eq_head endpointId false st st1 ep popTid sender popTcb
           hEpObj hHeadQ hPop
@@ -5478,7 +5475,7 @@ theorem endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     rendezvousDequeuedCall
@@ -5528,7 +5525,7 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_noLink
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (callEp : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hNoLink : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = false) :
@@ -5546,8 +5543,7 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_noLink
   | ok triple =>
       obtain ⟨popTid, popTcb, st1⟩ := triple
       simp only []
-      have hHeadQ : (if (false : Bool) then ep.receiveQ else ep.sendQ).head = some sender := by
-        simpa using hHead
+      have hHeadQ : ep.headOf false = some sender := hHead
       have hPopId : popTid = sender :=
         endpointQueuePopHead_popped_eq_head endpointId false st st1 ep popTid sender popTcb
           hEpObj hHeadQ hPop
@@ -5607,7 +5603,7 @@ theorem endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_noLink
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (callEp : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hNoLink : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = false) :
@@ -5662,7 +5658,7 @@ theorem receiveRendezvousDonatedSc?_some_of_post
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (senderTcb : TCB) (scId : SeLe4n.SchedContextId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hShape : senderTcb.ipcState = .blockedOnSend endpointId ∨
       senderTcb.ipcState = .blockedOnCall endpointId)
@@ -5881,7 +5877,7 @@ def endpointReceiveHandoffReplenishCores (st : SystemState) (endpointId : SeLe4n
 /-- The base sender resolver on the block path: an endpoint the store resolves with an
 empty send queue names no sender. -/
 theorem receiveRendezvousSender?_of_blocked (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (ep : Endpoint) (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none) :
+    (ep : Endpoint) (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none) :
     receiveRendezvousSender? st endpointId = none := by
   unfold receiveRendezvousSender?
   rw [hEp]
@@ -5913,7 +5909,7 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne
     rw [hStep] at hSched
     rw [hSched, endpointReceiveDualOnCore_state_of_no_endpoint epId receiver replyId ec st hEp]
   | some ep =>
-    cases hHead : ep.sendQ.head with
+    cases hHead : ep.sendHead with
     | some sender =>
       have hFrame := endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_rendezvous epId
         receiver replyId ec st ep sender hEp hHead c
@@ -5937,7 +5933,7 @@ cores its pre-receive return migrates between
 (`endpointReceiveHandoffReplenishCores_of_blocked_returning`). -/
 theorem endpointReceiveHandoffReplenishCores_of_blocked (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) (ep : Endpoint)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none)
     (hNoDon : endpointReplyDonation? st receiver = none) :
     endpointReceiveHandoffReplenishCores st endpointId receiver suppliesReply = [] := by
   unfold endpointReceiveHandoffReplenishCores
@@ -5954,7 +5950,7 @@ return through (`lockSet_endpointReplyRecvOnCore_covers_preReturn`). -/
 theorem endpointReceiveHandoffReplenishCores_of_blocked_returning (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) (ep : Endpoint)
     (scId : SeLe4n.SchedContextId) (owner : SeLe4n.ThreadId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none)
     (hDon : endpointReplyDonation? st receiver = some (scId, owner)) :
     endpointReceiveHandoffReplenishCores st endpointId receiver suppliesReply
       = [determineTargetCore st receiver, determineTargetCore st owner] := by
@@ -5976,7 +5972,7 @@ theorem endpointReceiveHandoffReplenishCores_of_blocked_returning_covers_migrati
     (suppliesReply : Bool)
     (ep : Endpoint) (scId : SeLe4n.SchedContextId) (owner : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none)
     (hDon : preReceiveDonation? st receiver = some (scId, owner))
     (hClean : cleanupPreReceiveDonationChecked st receiver = .ok stClean) :
     determineTargetCore st receiver
@@ -5999,7 +5995,7 @@ Declaring two cores there is not conservatism but contention nobody needs. -/
 theorem endpointReceiveHandoffReplenishCores_of_blockedOnSend (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) (ep : Endpoint)
     (sender : SeLe4n.ThreadId) (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     endpointReceiveHandoffReplenishCores st endpointId receiver suppliesReply = [] := by
@@ -6021,7 +6017,7 @@ is the donation step being the identity there. -/
 theorem endpointReceiveHandoffReplenishCores_of_no_donation (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) (ep : Endpoint)
     (sender : SeLe4n.ThreadId) (senderTcb : TCB) (callEp : SeLe4n.ObjId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hNone : callDonationSchedContext? st sender receiver = none) :
@@ -6050,7 +6046,7 @@ caller is left `Inactive` holding its own context and no replenish queue moves
 theorem endpointReceiveHandoffReplenishCores_of_noLink (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) (ep : Endpoint)
     (sender : SeLe4n.ThreadId) (senderTcb : TCB)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hNoLink : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && suppliesReply) = false) :
     endpointReceiveHandoffReplenishCores st endpointId receiver suppliesReply = [] := by
@@ -6090,7 +6086,7 @@ theorem endpointReceiveHandoffReplenishCores_of_donating_call_rendezvous (st : S
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (callEp : SeLe4n.ObjId)
     (scId : SeLe4n.SchedContextId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hGrant : (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) = true)
@@ -6144,7 +6140,7 @@ way. -/
 theorem schedLockSet_endpointReceiveOnCore_contains_executing_runQueue_write (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId)
-    (ep : Endpoint) (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none) :
+    (ep : Endpoint) (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none) :
     (LockKey.runQueue executingCore, Concurrency.AccessMode.write)
       ∈ schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore := by
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ _).mpr ?_
@@ -6162,7 +6158,7 @@ the transition writes none on this shape. -/
 theorem schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_blocked (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId)
-    (ep : Endpoint) (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none)
+    (ep : Endpoint) (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none)
     (hNoDon : endpointReplyDonation? st receiver = none) (c : CoreId) :
     (LockKey.replenishQueue c, Concurrency.AccessMode.write)
       ∉ schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore := by
@@ -6187,7 +6183,7 @@ theorem applyReceiveRendezvousDonation_eq_self_of_blockedOnSend
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     applyReceiveRendezvousDonation
@@ -6209,7 +6205,7 @@ theorem schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_blockedOnSend
     (st : SystemState) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) (c : CoreId) :
     (LockKey.replenishQueue c, Concurrency.AccessMode.write)
@@ -6234,7 +6230,7 @@ theorem endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hNone : callDonationSchedContext? st sender receiver = none) :
     callDonationSchedContext?
         (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender receiver
@@ -6257,7 +6253,7 @@ theorem applyReceiveRendezvousDonation_eq_self_of_no_donation
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb receiverTcb : TCB)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hRecv : lookupTcb st receiver = some receiverTcb)
     (hNone : callDonationSchedContext? st sender receiver = none) :
@@ -6280,7 +6276,7 @@ theorem schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_no_donation
     (st : SystemState) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (senderTcb : TCB) (callEp : SeLe4n.ObjId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hNone : callDonationSchedContext? st sender receiver = none) (c : CoreId) :
@@ -6328,7 +6324,7 @@ theorem schedLockSet_endpointReceiveOnCore_covers_donation (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (callEp : SeLe4n.ObjId)
     (scId : SeLe4n.SchedContextId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hDq : rendezvousDequeuedCall
@@ -6369,7 +6365,7 @@ theorem schedLockSet_endpointReceiveOnCore_contains_preReturn_replenish_writes
     (st : SystemState) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (ep : Endpoint) (scId : SeLe4n.SchedContextId)
     (owner : SeLe4n.ThreadId)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none)
     (hDon : endpointReplyDonation? st receiver = some (scId, owner)) :
     (LockKey.replenishQueue (determineTargetCore st receiver), Concurrency.AccessMode.write)
         ∈ schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore ∧
@@ -6401,7 +6397,7 @@ theorem schedLockSet_endpointReceiveOnCore_covers_preReturnMigration
     (executingCore : CoreId) (ep : Endpoint) (scId : SeLe4n.SchedContextId)
     (owner : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = none)
+    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none)
     (hDon : preReceiveDonation? st receiver = some (scId, owner))
     (hClean : cleanupPreReceiveDonationChecked st receiver = .ok stClean) :
     ∀ p ∈ migrateSchedContextReplenishmentLockSet (determineTargetCore st receiver)

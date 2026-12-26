@@ -856,10 +856,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
         ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
           (f := fun tcb => { tcb with
             pendingMessage := none
-            timeoutBudget := none
-            queuePrevCode := 0
-            queueNextCode := 0
-            queuePPrevTag := .detached })
+            timeoutBudget := none })
           (fun _ _ => rfl)).trans
           (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
             (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -867,29 +864,20 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
         ((readyKeptStage.of_stage hD3).trans hD3.1 fun hI _ =>
           (readyKeptExcept_updateTcb _ vtid.val (fun tcb => { tcb with
                 pendingMessage := none
-                timeoutBudget := none
-                queuePrevCode := 0
-                queueNextCode := 0
-                queuePPrevTag := .detached }) hI fun _ h => h).trans
+                timeoutBudget := none }) hI fun _ h => h).trans
             (readyKeptExcept_updateTcb _ vtid.val (fun t => { t with threadState := .Inactive })
               (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) fun _ h => h))
       have hRR := releaseRemoveThread_runQueueFrameStage
         (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
               pendingMessage := none
-              timeoutBudget := none
-              queuePrevCode := 0
-              queueNextCode := 0
-              queuePPrevTag := .detached }).updateTcb vtid.val
+              timeoutBudget := none }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) vtid.val
       have hY := SystemState.cancelYieldTo_runQueueStage (releaseRemoveThread
         (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
               pendingMessage := none
-              timeoutBudget := none
-              queuePrevCode := 0
-              queueNextCode := 0
-              queuePPrevTag := .detached }).updateTcb vtid.val
+              timeoutBudget := none }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) vtid.val) vtid.val
       unfold clearPendingStateValid clearPendingState at hStep
       exact r.trans L ((readyKeptStage.of_frame hRR).transFrame hRR
@@ -908,26 +896,24 @@ theorem readyEntry_stage {S : SeLe4n.ThreadId → Prop} {st s s' : SystemState}
 waiter with no fault, a stage, or the faulted waiter's head pop, a stage, then
 its `.ready` and `Inactive` write, which keeps every ready thread ready. -/
 theorem storeEndpointWaiterCancelled_readyEntry {S : SeLe4n.ThreadId → Prop}
-    {st s : SystemState} {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {ep : Endpoint}
+    {st s : SystemState} {endpointId : SeLe4n.ObjId} {ep : Endpoint}
     {t : SeLe4n.ThreadId} {tcb : TCB}
     (h : SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s)
     (hE : s.getEndpoint? endpointId = some ep)
-    (hH : (endpointWaitQueue ep isReceiveQ).head = some t) (hT : s.getTcb? t = some tcb)
+    (hH : ep.waitHead = some t) (hT : s.getTcb? t = some tcb)
     (hC : endpointWaiterCancellable s endpointId t tcb = true) (faulted : Bool) :
-    SystemState.RunQueueEntryStage st
-        (storeEndpointWaiterCancelled s endpointId isReceiveQ t tcb.queueNext faulted) ∧
-      readyKeptStage S st
-        (storeEndpointWaiterCancelled s endpointId isReceiveQ t tcb.queueNext faulted) := by
-  have hX := storeEndpointWaiterCancelled_runQueueEntryStage s endpointId isReceiveQ ep t tcb
+    SystemState.RunQueueEntryStage st (storeEndpointWaiterCancelled s endpointId t faulted) ∧
+      readyKeptStage S st (storeEndpointWaiterCancelled s endpointId t faulted) := by
+  have hX := storeEndpointWaiterCancelled_runQueueEntryStage s endpointId ep t tcb
     hE hH hT hC faulted
   refine ⟨h.1.trans hX, h.2.trans h.1.1 ?_⟩
   unfold storeEndpointWaiterCancelled
   split
-  · have P := storePopHead_runQueueStage_of_cancellable s endpointId isReceiveQ ep t tcb hE hH hT hC
+  · have P := storePopHead_runQueueStage_of_cancellable s endpointId ep t tcb hE hH hT hC
     unfold storeEndpointWaiterFaulted
     exact (readyKeptStage.of_stage P).trans P.1
       (.updateTcb _ t faultedEndpointWaiterTcb (fun x _ => faultedEndpointWaiterTcb_ipcState x))
-  · exact .of_stage (storeEndpointWaiterRestarted_runQueueStage s endpointId isReceiveQ ep t tcb
+  · exact .of_stage (storeEndpointWaiterRestarted_runQueueStage s endpointId ep t tcb
       hE hH hT hC)
 
 /-- **A finalisation blocks no thread**: every cancel makes its thread ready or
@@ -938,7 +924,7 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
     SystemState.RunQueueEntryStage st (finaliseFinalObject target s) ∧
       readyKeptStage S st (finaliseFinalObject target s) :=
   finaliseFinalObject_closed (fun s => SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s)
-    (fun e q s ep t tcb h hE hH hT hC =>
+    (fun e s ep t tcb h hE hH hT hC =>
       storeEndpointWaiterCancelled_readyEntry h hE hH hT hC _)
     (fun n s _ t tcb h _ _ hT hC =>
       readyEntry_stage h (notificationWaiterCancel_runQueueStage s n t tcb hT hC))

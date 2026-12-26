@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInPlace
 import SeLe4n.Kernel.Scheduler.TcbWriteCommute
+import SeLe4n.Kernel.IPC.WaitRing.Commute
 
 /-!
 # A delivery commutes with the rendezvous's other writes
@@ -355,6 +356,40 @@ theorem updateTcb_answer (st : SystemState) (x : SeLe4n.ThreadId) (f : TCB → T
     SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
   exact SystemState.mapTcbInPlace_swap st _ f hc
 
+/-- The answer is blind to the rings: it keeps every ring link and the
+priority, and every link write commutes with it. -/
+theorem withAnswerSlots_ringBlind :
+    WaitRing.RingBlind (KernelObject.mapTcb (TCB.withAnswerSlots ρ μ π κ))
+      (TCB.withAnswerSlots ρ μ π κ) where
+  tcb _ := rfl
+  notTcb o h t e := by cases o <;> first | exact h _ rfl | cases e
+  nx _ := rfl
+  pv _ := rfl
+  gn _ := rfl
+  gp _ := rfl
+  prio _ := rfl
+  setNx _ _ := rfl
+  setPv _ _ := rfl
+  setGn _ _ := rfl
+  setGp _ _ := rfl
+  clear _ := rfl
+
+/-- A head leaving its rings commutes with the answer. -/
+theorem detachNtfnHead_answer (Z : SystemState) (tid : SeLe4n.ThreadId) :
+    detachNtfnHead (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid =
+      (detachNtfnHead Z tid).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
+  unfold detachNtfnHead SystemState.mapTcbInPlace
+  rw [WaitRing.removeLinks_mapValueAt (withAnswerSlots_ringBlind ρ μ π κ)]
+
+/-- A thread joining a ring commutes with the answer. -/
+theorem linkNtfnWaiter_answer (Z : SystemState) (tid : SeLe4n.ThreadId) (h : UInt64) :
+    linkNtfnWaiter (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid h =
+      (linkNtfnWaiter Z tid h).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
+  unfold linkNtfnWaiter SystemState.mapTcbInPlace
+  dsimp only
+  rw [WaitRing.insertPoint_mapValueAt (withAnswerSlots_ringBlind ρ μ π κ),
+    WaitRing.insertLinks_mapValueAt (withAnswerSlots_ringBlind ρ μ π κ)]
+
 end AnswerSlots
 
 /-! ## The message-slot write
@@ -504,6 +539,20 @@ theorem updateTcb_msg (st : SystemState) (x : SeLe4n.ThreadId) (f : TCB → TCB)
       (st.updateTcb x f).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply updateTcb_answer <;> assumption
+
+/-- A thread joining a ring commutes with the delivery. -/
+theorem linkNtfnWaiter_msg (st : SystemState) (tid : SeLe4n.ThreadId) (h : UInt64) :
+    linkNtfnWaiter (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid h =
+      (linkNtfnWaiter st tid h).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
+  rw [TCB.withMessageSlots_eq_answerSlots]
+  exact linkNtfnWaiter_answer (Z := st) (tid := tid) (h := h) ..
+
+/-- A head leaving its rings commutes with the delivery. -/
+theorem detachNtfnHead_msg (st : SystemState) (tid : SeLe4n.ThreadId) :
+    detachNtfnHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid =
+      (detachNtfnHead st tid).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
+  rw [TCB.withMessageSlots_eq_answerSlots]
+  exact detachNtfnHead_answer (Z := st) (tid := tid) ..
 
 end MessageSlots
 

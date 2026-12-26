@@ -420,7 +420,7 @@ private def runBoundDeliveryChecks : IO Unit := do
       (ipcStateIs stSig boundT .ready && deliveredBadgeIs stSig boundT badge1)
     assertBool "the bound delivery dequeues the bound TCB from its endpoint"
       (match stSig.objects[epId]? with
-       | some (.endpoint ep) => ep.receiveQ.head == none
+       | some (.endpoint ep) => ep.recvHead == none
        | _ => false)
     assertBool "the woken bound TCB is enqueued on core 1 (its home core)"
       ((stSig.queuedOn c1 boundT))

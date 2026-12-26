@@ -57,7 +57,6 @@ Runs at elaboration: `lake build SeLe4n.Testing.IpcDethreadingEnvironmentCensus`
 (wired into `scripts/test_tier1_build.sh` beside the staged surface).
 -/
 
-
 namespace SeLe4n.Testing.IpcDethreadingEnvironmentCensus
 
 open Lean Meta Elab
@@ -327,7 +326,7 @@ private theorem censusWitnessOrTrue (st st' : SeLe4n.Model.SystemState)
 private theorem censusWitnessOrMixed (st st' : SeLe4n.Model.SystemState)
     (hInv : SeLe4n.Kernel.ipcInvariantFull st)
     (_hMixed : SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st' ∨
-      SeLe4n.Kernel.endpointQueueNoDup st')
+      SeLe4n.Kernel.badgeWellFormed st')
     (hStep : st = st') :
     SeLe4n.Kernel.ipcInvariantFull st' := hStep ▸ hInv
 

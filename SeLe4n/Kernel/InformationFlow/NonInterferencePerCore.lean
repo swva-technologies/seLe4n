@@ -54,7 +54,7 @@ that decomposition applied to a different premise:
   the shared fragment of the global projection
   (`onCore_sharedFragment_eq_globalProjection`).  The boot core is the global
   projection itself; every other core is §2 at `c' = bootCoreId`.
-* §4 lifts all twenty-eight `KernelOperation` variants.
+* §4 lifts all twenty-seven `KernelOperation` variants.
 * §6 carries the result through the SM3 two-phase-locking bracket.
 
 ## On the plan's proof sketch
@@ -465,7 +465,7 @@ theorem trace_preserves_projectionOnCore (ctx : LabelingContext) (observer : IfO
       (trace_preserves_projection ctx observer st st' hTrace))
 
 -- ============================================================================
--- §4  SM8.B.3 — the twenty-eight per-operation lifts
+-- §4  SM8.B.3 — the twenty-seven per-operation lifts
 -- ============================================================================
 --
 -- §4a proves the confinement premise of §3 for each kernel operation the
@@ -538,15 +538,6 @@ theorem storeTcbSignalWoken_confinedToCore (st st' : SystemState)
   observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
     (storeTcbSignalWoken_scheduler_eq st st' tid badge hStep)
     (storeTcbSignalWoken_machine_eq st st' tid badge hStep)
-
-theorem storeTcbQueueLinks_confinedToCore (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId) (c₀ : CoreId)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    observableSlotsConfinedToCore st st' c₀ :=
-  observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
-    (storeTcbQueueLinks_scheduler_eq st st' tid prev pprev next hStep)
-    (storeTcbQueueLinks_machine_eq st st' tid prev pprev next hStep)
 
 /-- `storeTcbReceiveComplete` is a TCB write routed through `storeObject`, so it
 frames the scheduler and the machine.  Proved here rather than composed from a
@@ -826,7 +817,7 @@ theorem endpointSendDual_confinedToBootCore (st st' : SystemState)
     cases obj with
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         simp only [hHead] at hStep
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -935,7 +926,7 @@ theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
     cases obj with
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         simp only [hHead] at hStep
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -1099,7 +1090,7 @@ theorem endpointCall_confinedToBootCore (st st' : SystemState)
     cases obj with
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         simp only [hHead] at hStep
         split at hStep
@@ -1463,7 +1454,7 @@ theorem vspaceLookup_confinedToCore (st st' : SystemState) (asid : SeLe4n.ASID)
     observableSlotsConfinedToCore st st' c₀ :=
   observableSlotsConfinedToCore_of_eq c₀ (vspaceLookup_preserves_state st asid vaddr paddr st' hStep)
 
-/-! ### §4b  The twenty-eight per-operation non-interference theorems
+/-! ### §4b  The twenty-seven per-operation non-interference theorems
 
 One theorem per `KernelOperation` variant.  Each takes exactly the hypotheses
 its `NonInterferenceStep` constructor takes — no more — and concludes
@@ -1493,17 +1484,17 @@ theorem nonInterference_perCore_endpointSendDual (ctx : LabelingContext) (observ
       objectObservable ctx observer tid.toObjId = false)
     (hStep : endpointSendDual eid sender payload st = .ok ((), st'))
     (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[eid]? = some (.endpoint ep) →
-      ep.receiveQ.head = some receiver → threadObservable ctx observer receiver = false)
-    (hRecvQueueNextHigh : ∀ ep receiver recvTcb nextTid,
-      st.objects[eid]? = some (.endpoint ep) → ep.receiveQ.head = some receiver →
-      st.objects[receiver.toObjId]? = some (.tcb recvTcb) → recvTcb.queueNext = some nextTid →
-      objectObservable ctx observer nextTid.toObjId = false)
-    (hSendQueueTailHigh : ∀ ep tailTid, st.objects[eid]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false) :
+      ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
+    (hRecvRingHigh : ∀ ep receiver recvTcb t,
+      st.objects[eid]? = some (.endpoint ep) → ep.recvHead = some receiver →
+      st.objects[receiver.toObjId]? = some (.tcb recvTcb) → recvTcb.ringNeighbours.Names t →
+      objectObservable ctx observer t.toObjId = false)
+    (hSendJoinHigh : ∀ t, (endpointJoinNeighbours st eid sender).Names t →
+      objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.endpointSendDual eid sender payload hEndpointHigh hSenderHigh hSenderObjHigh hCoherent hStep
-      hRecvQueueHeadHigh hRecvQueueNextHigh hSendQueueTailHigh)
+      hRecvQueueHeadHigh hRecvRingHigh hSendJoinHigh)
     (endpointSendDual_confinedToBootCore st st' eid sender payload hStep)
 
 theorem nonInterference_perCore_cspaceMint (ctx : LabelingContext) (observer : IfObserver)
@@ -1670,17 +1661,17 @@ theorem nonInterference_perCore_endpointReceiveDual (ctx : LabelingContext)
       objectObservable ctx observer tid.toObjId = false)
     (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (sender, st'))
     (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.head = some sender → threadObservable ctx observer sender = false)
-    (hSendQueueNextHigh : ∀ ep sender senderTcb nextTid,
-      st.objects[endpointId]? = some (.endpoint ep) → ep.sendQ.head = some sender →
-      st.objects[sender.toObjId]? = some (.tcb senderTcb) → senderTcb.queueNext = some nextTid →
-      objectObservable ctx observer nextTid.toObjId = false)
-    (hRecvQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false) :
+      ep.sendHead = some sender → threadObservable ctx observer sender = false)
+    (hSendRingHigh : ∀ ep sender senderTcb t,
+      st.objects[endpointId]? = some (.endpoint ep) → ep.sendHead = some sender →
+      st.objects[sender.toObjId]? = some (.tcb senderTcb) → senderTcb.ringNeighbours.Names t →
+      objectObservable ctx observer t.toObjId = false)
+    (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId receiver).Names t →
+      objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.endpointReceiveDualHigh endpointId receiver sender replyId hEndpointHigh hReceiverHigh
-      hReceiverObjHigh hCoherent hStep hSendQueueHeadHigh hSendQueueNextHigh hRecvQueueTailHigh)
+      hReceiverObjHigh hCoherent hStep hSendQueueHeadHigh hSendRingHigh hRecvJoinHigh)
     (endpointReceiveDual_confinedToBootCore st st' endpointId receiver sender replyId hStep)
 
 theorem nonInterference_perCore_endpointCall (ctx : LabelingContext) (observer : IfObserver)
@@ -1695,17 +1686,17 @@ theorem nonInterference_perCore_endpointCall (ctx : LabelingContext) (observer :
       objectObservable ctx observer tid.toObjId = false)
     (hStep : endpointCall endpointId caller payload st = .ok ((), st'))
     (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.head = some receiver → threadObservable ctx observer receiver = false)
-    (hRecvQueueNextHigh : ∀ ep receiver recvTcb nextTid,
-      st.objects[endpointId]? = some (.endpoint ep) → ep.receiveQ.head = some receiver →
-      st.objects[receiver.toObjId]? = some (.tcb recvTcb) → recvTcb.queueNext = some nextTid →
-      objectObservable ctx observer nextTid.toObjId = false)
-    (hSendQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false) :
+      ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
+    (hRecvRingHigh : ∀ ep receiver recvTcb t,
+      st.objects[endpointId]? = some (.endpoint ep) → ep.recvHead = some receiver →
+      st.objects[receiver.toObjId]? = some (.tcb recvTcb) → recvTcb.ringNeighbours.Names t →
+      objectObservable ctx observer t.toObjId = false)
+    (hSendJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId caller).Names t →
+      objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.endpointCallHigh endpointId caller payload hEndpointHigh hCallerHigh hCallerObjHigh hCoherent
-      hStep hRecvQueueHeadHigh hRecvQueueNextHigh hSendQueueTailHigh)
+      hStep hRecvQueueHeadHigh hRecvRingHigh hSendJoinHigh)
     (endpointCall_confinedToBootCore st st' endpointId caller payload hStep)
 
 theorem nonInterference_perCore_endpointReplyRecv (ctx : LabelingContext) (observer : IfObserver)
@@ -1724,18 +1715,18 @@ theorem nonInterference_perCore_endpointReplyRecv (ctx : LabelingContext) (obser
     (hStep : endpointReplyRecv endpointId replierReceiver replyTarget replyMsg replyId st
       = .ok ((), st'))
     (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.head = some sender → threadObservable ctx observer sender = false)
-    (hSendQueueNextHigh : ∀ ep sender senderTcb nextTid,
-      st.objects[endpointId]? = some (.endpoint ep) → ep.sendQ.head = some sender →
-      st.objects[sender.toObjId]? = some (.tcb senderTcb) → senderTcb.queueNext = some nextTid →
-      objectObservable ctx observer nextTid.toObjId = false)
-    (hRecvQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false) :
+      ep.sendHead = some sender → threadObservable ctx observer sender = false)
+    (hSendRingHigh : ∀ ep sender senderTcb t,
+      st.objects[endpointId]? = some (.endpoint ep) → ep.sendHead = some sender →
+      st.objects[sender.toObjId]? = some (.tcb senderTcb) → senderTcb.ringNeighbours.Names t →
+      objectObservable ctx observer t.toObjId = false)
+    (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId replierReceiver).Names t →
+      objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.endpointReplyRecvHigh endpointId replierReceiver replyTarget replyMsg replyId hEndpointHigh
       hReceiverHigh hReceiverObjHigh hReplyTargetHigh hReplyTargetObjHigh hCoherent hStep
-      hSendQueueHeadHigh hSendQueueNextHigh hRecvQueueTailHigh)
+      hSendQueueHeadHigh hSendRingHigh hRecvJoinHigh)
     (endpointReplyRecv_confinedToBootCore st st' endpointId replierReceiver replyTarget replyMsg
       replyId hStep)
 
@@ -1797,18 +1788,6 @@ theorem nonInterference_perCore_storeTcbIpcStateAndMessage (ctx : LabelingContex
     (.storeTcbIpcStateAndMessageHigh tid ipc msg hTidObjHigh hStep)
     (storeTcbIpcStateAndMessage_confinedToCore st st' tid ipc msg bootCoreId hStep)
 
-theorem nonInterference_perCore_storeTcbQueueLinks (ctx : LabelingContext) (observer : IfObserver)
-    (st st' : SystemState) (tid : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId)
-    (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hTidObjHigh : objectObservable ctx observer tid.toObjId = false)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.storeTcbQueueLinksHigh tid prev pprev next hTidObjHigh hStep)
-    (storeTcbQueueLinks_confinedToCore st st' tid prev pprev next bootCoreId hStep)
-
 theorem nonInterference_perCore_cspaceMutate (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (addr : CSpaceAddr) (rights : AccessRightSet)
     (badge : Option SeLe4n.Badge)
@@ -1838,7 +1817,7 @@ projection hypothesis instead of an operational one, so nothing about their
 per-core write set can be derived — and under SMP the dispatch they stand for
 genuinely writes a remote core (the cross-core wake).  Each therefore takes the
 confinement premise; `perCoreConfinementDerived_count` records that this
-is exactly four of the twenty-eight. -/
+is exactly four of the twenty-seven. -/
 
 theorem nonInterference_perCore_syscallDispatch (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState)
@@ -1922,7 +1901,7 @@ The match is exhaustive, so a new `KernelOperation` variant fails to compile
 until it is given a per-core theorem — the same tripwire the single-core
 mapping carries, one layer up.  `niStepCoverage_perCore_injective` makes the
 correspondence 1:1; the coverage count over the whole per-core taxonomy, these
-twenty-eight and the per-core scheduler steps beside them, is
+twenty-seven and the per-core scheduler steps beside them, is
 `niStepCoverage_perCore_count` in `PerCoreSchedulerNonInterference.lean`
 (WS-ZA ZA6.30). -/
 def kernelOperationPerCoreNiTheorem : KernelOperation → String
@@ -1947,7 +1926,6 @@ def kernelOperationPerCoreNiTheorem : KernelOperation → String
   | .ensureRunnableHigh             => niName! nonInterference_perCore_ensureRunnable
   | .removeRunnableHigh             => niName! nonInterference_perCore_removeRunnable
   | .storeTcbIpcStateAndMessageHigh => niName! nonInterference_perCore_storeTcbIpcStateAndMessage
-  | .storeTcbQueueLinksHigh         => niName! nonInterference_perCore_storeTcbQueueLinks
   | .cspaceMutateHigh               => niName! nonInterference_perCore_cspaceMutate
   | .syscallDecodeError             => niName! nonInterference_perCore_syscallDecodeError
   | .syscallDispatchHigh            => niName! nonInterference_perCore_syscallDispatch
@@ -1973,7 +1951,7 @@ hypothesis and no operational one.
 silently classified any future `KernelOperation` variant as "derived" — a
 wildcard cannot be an exhaustiveness tripwire, and only
 `perCoreConfinementDerived_count` breaking would have caught it, one step
-removed from the cause.  Spelling all twenty-eight arms out makes a new variant a
+removed from the cause.  Spelling all twenty-seven arms out makes a new variant a
 *compile* error here, at the table that would have mis-described it. -/
 def perCoreConfinementDerived : KernelOperation → Bool
   | .syscallDispatchHigh | .endpointCallWithDonationHigh
@@ -1985,10 +1963,10 @@ def perCoreConfinementDerived : KernelOperation → Bool
   | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
   | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
   | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
-  | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
+  | .storeTcbIpcStateAndMessageHigh
   | .cspaceMutateHigh | .syscallDecodeError => true
 
-/-- SM8.B.5: twenty-four of the twenty-eight operations discharge the confinement
+/-- SM8.B.5: twenty-three of the twenty-seven operations discharge the confinement
 premise from their own semantics; exactly four — the catch-alls — do not.
 
 **Stated over `KernelOperation.all`** (WS-SM SM8.E.2), as the coverage count
@@ -1997,7 +1975,7 @@ not notice an operation added to the type.  The complement is stated
 too, so the two numbers are checked against the same enumeration rather than
 against each other's arithmetic. -/
 theorem perCoreConfinementDerived_count :
-    (KernelOperation.all.filter perCoreConfinementDerived).length = 24 := by decide
+    (KernelOperation.all.filter perCoreConfinementDerived).length = 23 := by decide
 
 /-- SM8.B.5: …and exactly four do not, so the split is total over the
 enumeration.  A future operation added to `KernelOperation.all` without a
@@ -2014,7 +1992,7 @@ post-state is `lowEquivalent_smp` to the pre-state.
 Like its single-core counterpart `niStepConstructorCoverage`, this witnesses
 *discoverability* over the operation taxonomy, not per-op semantics: the
 universal witness is the state-identity step.  The per-op semantic content is
-§4b's twenty-eight theorems, indexed by `kernelOperationPerCoreNiTheorem`.  The
+§4b's twenty-seven theorems, indexed by `kernelOperationPerCoreNiTheorem`.  The
 exhaustive match is the tripwire — a new `KernelOperation` variant makes this
 proof non-exhaustive and the build fails. -/
 theorem niStepCoverage_perCore (ctx : LabelingContext) (observer : IfObserver)
@@ -2032,7 +2010,7 @@ theorem niStepCoverage_perCore (ctx : LabelingContext) (observer : IfObserver)
     | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
-    | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
+    | .storeTcbIpcStateAndMessageHigh
     | .cspaceMutateHigh
     | .syscallDecodeError | .syscallDispatchHigh
     | .endpointCallWithDonationHigh | .endpointReplyWithReversionHigh

@@ -192,7 +192,7 @@ inventory was written:
 
 - `SeLe4n/Model/Object.lean` (re-export hub)
   - `Object/Types.lean` — capability rights/targets, TCB structure + IPC state +
-    intrusive queue link hooks (`queuePrev`/`queuePPrev`/`queueNext`), endpoint
+    wait-ring links (`waitPrev`/`waitNext`, `runLeadPrev`/`runLeadNext`), endpoint
     protocol fields, Notification, UntypedObject, `SyscallId` inductive (34
     modeled syscalls — 13 at WS-J1 — with round-trip/injectivity proofs), `MessageInfo` structure
     (seL4 message-info bit-field layout), `SyscallDecodeResult` with `msgRegs : Array RegValue` field (WS-J1-B; extended WS-K-A v0.16.0).
@@ -286,11 +286,11 @@ inventory was written:
   - `Operations/Endpoint.lean` — core endpoint/notification transition ops.
   - `Operations/SchedulerLemmas.lean` — scheduler preservation + store lemmas.
 - `SeLe4n/Kernel/IPC/DualQueue.lean` (re-export hub)
-  - `DualQueue/Core.lean` — intrusive dual-queue operations (`sendDual`, `receiveDual`, `call`, `reply`, `replyRecv`),
-    queue link infrastructure (`PopHead`, `Enqueue`, `RemoveDual`),
+  - `DualQueue/Core.lean` — endpoint operations on the wait ring (`sendDual`, `receiveDual`, `call`, `reply`, `replyRecv`; the directory keeps its historical name),
+    ring infrastructure (`endpointQueuePopHead`, `endpointQueueEnqueue`, `endpointQueueRemoveStep`),
     `blockedOnCall` state for call/reply semantics (WS-H1),
     reply-target scoping in `endpointReply`/`endpointReplyRecv` (WS-H1/M-02).
-  - `DualQueue/Transport.lean` — transport/preservation theorems for dual-queue operations.
+  - `DualQueue/Transport.lean` — transport/preservation theorems for the endpoint operations.
 - `SeLe4n/Kernel/IPC/Invariant.lean` (re-export hub)
   - `Invariant/Defs.lean` — endpoint + IPC invariant definitions,
     5-conjunct scheduler-coherence contract predicates (`ipcSchedulerContractPredicates`),
@@ -298,13 +298,11 @@ inventory was written:
   - `Invariant/EndpointPreservation.lean` — endpoint preservation proofs.
   - `Invariant/CallReplyRecv.lean` — call/replyRecv compound preservation proofs.
   - `Invariant/NotificationPreservation.lean` — notification preservation proofs.
-  - `Invariant/QueueNoDup.lean` — V3-K: no self-loops, send/receive head disjointness.
-  - `Invariant/QueueMembership.lean` — V3-J: queue membership consistency proofs.
-  - `Invariant/QueueNextBlocking.lean` — V3-J-cross: queueNext blocking consistency proofs.
-  - `Invariant/Structural.lean` — `dualQueueSystemInvariant` with `intrusiveQueueWellFormed`,
-    `tcbQueueLinkIntegrity` (WS-H5), `ipcStateQueueConsistent` (WS-L3),
-    `ipcInvariantFull` composition theorems (9 conjuncts at WS-L3; 20 today,
-    the first 15 forming `ipcInvariantCore` — `IPC/Invariant/Defs.lean`).
+  - `Invariant/EndpointRingPreservation.lean` — every endpoint operation keeps the
+    wait rings (`waitRingsConsistent`); the endpoint bounded-wait corollary.
+  - `Invariant/Structural.lean` — `ipcInvariantFull` composition theorems (12
+    conjuncts since WS-WQ WQ2.1 deleted the dual queue's; the wait rings are
+    carried beside it, in `ipcReachable`).
 
 **WS-RR RR4 fault IPC** (v0.34.44) — a fault is delivered, never returned:
 

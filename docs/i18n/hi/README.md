@@ -141,9 +141,9 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 |---------|-----|
 | **संस्करण** | `0.37.200` |
 | **Lean टूलचेन** | `v4.37.1` |
-| **उत्पादन Lean LoC** | 779 फ़ाइलों में 716,062 |
-| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 86,178 |
-| **प्रमाणित घोषणाएँ** | 27,545 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
+| **उत्पादन Lean LoC** | 778 फ़ाइलों में 671,727 |
+| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 85,419 |
+| **प्रमाणित घोषणाएँ** | 26,662 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
 | **Rust क्रेट** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (उपयोगकर्ता-स्थान रैपर), `sele4n-hal` (कर्नेल की हार्डवेयर परत), `sele4n-lean-runtime` (Lean रनटाइम जिसे कर्नेल और उपयोगकर्ता प्रोग्राम लिंक करते हैं), और होस्ट परीक्षण `sele4n-lean-boundary` |
 | **लक्ष्य हार्डवेयर** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **बूट लेन** | हर QEMU लेन पहले [rpi5_machine](https://github.com/hatter6822/rpi5_machine) की `raspi5b` मशीन पर Raspberry Pi 5 इमेज बूट करती है, फिर QEMU की `virt` पर `virt` इमेज |
@@ -222,7 +222,7 @@ seLe4n स्तरित अनुबंधों के रूप में �
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

@@ -75,11 +75,11 @@ else
       continue
     fi
     if command -v rg >/dev/null 2>&1; then
-      if rg -n '\bsorry\b' "${target}" | grep -v 'TPI-D[0-9]' | grep -v '^--' | grep -v '/-' | head -5 | grep -q '.'; then
+      if grep -q '.' < <(rg -n '\bsorry\b' "${target}" | grep -v 'TPI-D[0-9]' | grep -v '^--' | grep -v '/-'); then
         log_section "HYGIENE" "L-08 FAIL: sorry found in ${target}"
         L08_FAIL=1
       fi
-      if rg -n 'theorem.*preserves.*:=\s*(by\s+)?rfl\s*$' "${target}" | head -5 | grep -q '.'; then
+      if grep -q '.' < <(rg -n 'theorem.*preserves.*:=\s*(by\s+)?rfl\s*$' "${target}"); then
         log_section "HYGIENE" "L-08 FAIL: trivial rfl-only preservation theorem in ${target}"
         L08_FAIL=1
       fi

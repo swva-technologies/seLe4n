@@ -311,35 +311,34 @@ theorem ipcBufferReadsAgree_of_offRunLinks {X X' : SystemState}
   simp only [Option.bind_map, Function.comp_def, hv] at hx
   exact hx
 
-theorem ipcBufferViewOf_popEndpoint (isReceiveQ : Bool) (nextCode : UInt64) (o : KernelObject) :
-    ipcBufferViewOf (popEndpoint isReceiveQ nextCode o) = ipcBufferViewOf o := by
-  cases o with
-  | endpoint e => simp only [popEndpoint]; split <;> rfl
-  | _ => rfl
+theorem ipcBufferViewOf_popEndpoint (w : UInt64) (o : KernelObject) :
+    ipcBufferViewOf (popEndpoint w o) = ipcBufferViewOf o := by
+  cases o <;> rfl
 
-/-- **The send rendezvous keeps every read**: it pops the endpoint's queue and
-writes queue links and the receiver's message slots, never a buffer slot or a
+/-- A ring rewrite keeps every read: it writes only ring links. -/
+theorem ipcBufferReadsAgree_of_linkRewrite {X X' : SystemState}
+    (h : WaitRing.LinkRewrite X.objects X'.objects) (hM : X'.machine = X.machine) :
+    ipcBufferReadsAgree X' X := by
+  refine ⟨fun x => ?_, hM⟩
+  rcases h.2.2 x with e | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
+  · rw [e]
+  · rw [h1, h2]; rfl
+
+/-- **The send rendezvous keeps every read**: it pops the endpoint's ring and
+writes ring links and the receiver's message slots, never a buffer slot or a
 buffer address. -/
 theorem ipcBufferReadsAgree_storeSendRendezvousWith (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
+    (endpointId : SeLe4n.ObjId) (head : SeLe4n.ThreadId)
     (g : TCB → TCB) (hg : ∀ t, (g t).ipcBufferCap = t.ipcBufferCap ∧ (g t).ipcBuffer = t.ipcBuffer) :
-    ipcBufferReadsAgree (storeSendRendezvousWith st endpointId head next g) st := by
-  unfold storeSendRendezvousWith
-  dsimp only
+    ipcBufferReadsAgree (storeSendRendezvousWith st endpointId head g) st := by
+  unfold storeSendRendezvousWith storePopHead
   have a1 := ipcBufferReadsAgree_modifyObject st endpointId
-    (popEndpoint true (ThreadId.linkCode next)) (ipcBufferViewOf_popEndpoint _ _)
-  generalize st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode next)) = s1 at a1
-  cases next with
-  | none =>
-    dsimp only
-    have a3 := ipcBufferReadsAgree_updateTcb s1 head tcbOffQueue (fun _ => ⟨rfl, rfl⟩)
-    exact (ipcBufferReadsAgree_updateTcb _ head g hg).trans (a3.trans a1)
-  | some n =>
-    dsimp only
-    have a2 := ipcBufferReadsAgree_updateTcb s1 n tcbAsQueueHead (fun _ => ⟨rfl, rfl⟩)
-    have a3 := ipcBufferReadsAgree_updateTcb (s1.updateTcb n tcbAsQueueHead) head tcbOffQueue
-      (fun _ => ⟨rfl, rfl⟩)
-    exact (ipcBufferReadsAgree_updateTcb _ head g hg).trans (a3.trans (a2.trans a1))
+    (popEndpoint (WaitRing.removeHead st.objects head.word head.word)) (ipcBufferViewOf_popEndpoint _)
+  generalize st.modifyObject endpointId
+    (popEndpoint (WaitRing.removeHead st.objects head.word head.word)) = s1 at a1
+  have a2 : ipcBufferReadsAgree (detachNtfnHead s1 head) s1 :=
+    ipcBufferReadsAgree_of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _) rfl
+  exact (ipcBufferReadsAgree_updateTcb _ head g hg).trans (a2.trans a1)
 
 /-- **A wake keeps every read**: it marks the thread ready and writes run-queue
 links. -/
@@ -371,13 +370,13 @@ theorem ipcBufferReadsAgree_wakeThread (st : SystemState) (t : SeLe4n.ThreadId)
 
 /-- …so the receiver woken by a send reads every buffer where the send found it. -/
 theorem ipcBufferReadsAgree_sendWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : UInt64) (core : Concurrency.CoreId) :
+    (r : SeLe4n.ThreadId) (core : Concurrency.CoreId) :
     ipcBufferReadsAgree
-      (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1 st := by
+      (wakeThread (storeSendRendezvousReady st endpointId r) r core).1 st := by
   unfold storeSendRendezvousReady
   exact (ipcBufferReadsAgree_wakeThread _ r core
     ).trans
-    (ipcBufferReadsAgree_storeSendRendezvousWith _ _ _ _ _ (fun _ => ⟨rfl, rfl⟩))
+    (ipcBufferReadsAgree_storeSendRendezvousWith _ _ _ _ (fun _ => ⟨rfl, rfl⟩))
 
 theorem ipcBufferReadsAgree_recordPhysicalWrite (S : SystemState) (w : Architecture.PhysicalWrite) :
     ipcBufferReadsAgree (S.recordPhysicalWrite w) S := .of_eq rfl rfl
@@ -667,11 +666,11 @@ overflow words copied from the sender's buffer into its own
 (`deliverLongSendFrame`).  The message is built only where the receiver is,
 unexpectedly, not ready. -/
 @[noinline] def performSendDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : UInt64)
+    (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
-  deliverLongSendFrame (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1 r
+  deliverLongSendFrame (wakeThread (storeSendRendezvousReady st endpointId r) r core).1 r
     layout rf len s badgeWord badged 0
 
 /-! ## The sender's overflow words, as the decode reads them -/

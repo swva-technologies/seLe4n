@@ -47,7 +47,7 @@ theorem modifyTcb_getTcb?_self {st st' : SystemState} {t : SeLe4n.ThreadId} {f :
 /-- The head of a receive queue is not fault-blocked. -/
 theorem receiveHead_notParked {st : SystemState} (hQ : queueHeadBlockedConsistent st)
     {eid : SeLe4n.ObjId} {ep : Endpoint} {r : SeLe4n.ThreadId}
-    (hE : st.objects[eid]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r) :
+    (hE : st.objects[eid]? = some (.endpoint ep)) (hH : ep.recvHead = some r) :
     ∀ x, st.getTcb? r = some x → ¬ ipcParked x.ipcState := fun x hx => by
   rw [(hQ eid ep r x hE ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx)).1 hH]; simp
 
@@ -82,9 +82,9 @@ theorem endpointSendDualOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.Thre
           · exact refl hInv
           · rename_i st2 hRecv
             have hRh : receiver = hd := endpointQueuePopHead_popped_eq_head _ true _ _ ep _ _ _
-              hEpO (by simpa using hHead) hPop
+              hEpO hHead hPop
             subst hRh
-            have F1 := (RecordsEndpointFrame.endpointQueuePopHead hInv hPop).core
+            have F1 := RecordsCoreFrame.endpointQueuePopHead hInv hPop
             have S2 := storeTcbReceiveComplete F1.invExt hRecv
               (F1.notParked (receiveHead_notParked hQ hEpO hHead))
             obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hRecv
@@ -97,7 +97,7 @@ theorem endpointSendDualOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.Thre
         split
         · exact refl hInv
         · rename_i st2 hBlk
-          have F1 := (RecordsEndpointFrame.endpointQueueEnqueue hInv hEnq).core
+          have F1 := RecordsCoreFrame.endpointQueueEnqueue hInv hEnq
           have S2 := storeTcbIpcStateAndMessage F1.invExt hBlk
             (fun x hx => .inl (F1.notParked hSnd x hx))
           have F3 := RecordsFrame.removeRunnableOnCore st2 sender c S2.invExt

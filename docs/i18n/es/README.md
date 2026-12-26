@@ -168,9 +168,9 @@ los puntos siguientes remiten a ella.
 |----------|-------|
 | **Versión** | `0.37.200` |
 | **Toolchain de Lean** | `v4.37.1` |
-| **LoC de producción en Lean** | 716.062 en 779 archivos |
-| **LoC de pruebas en Lean** | 86.178 en 66 suites de pruebas |
-| **Declaraciones demostradas** | 27.545 declaraciones theorem/lemma (cero sorry/axiom) |
+| **LoC de producción en Lean** | 671.727 en 778 archivos |
+| **LoC de pruebas en Lean** | 85.419 en 66 suites de pruebas |
+| **Declaraciones demostradas** | 26.662 declaraciones theorem/lemma (cero sorry/axiom) |
 | **Crates de Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (envoltorios en espacio de usuario), `sele4n-hal` (la capa de hardware del núcleo), `sele4n-lean-runtime` (el entorno de ejecución de Lean que enlazan el núcleo y los programas de usuario) y la prueba de host `sele4n-lean-boundary` |
 | **Hardware objetivo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Carriles de arranque** | Cada carril de QEMU arranca primero la imagen de Raspberry Pi 5 en la máquina `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine) y después la imagen `virt` en la máquina `virt` de QEMU |
@@ -252,7 +252,7 @@ ejecutables y pruebas de preservación de invariantes verificadas por máquina:
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

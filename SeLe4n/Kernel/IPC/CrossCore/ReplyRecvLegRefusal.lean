@@ -121,7 +121,7 @@ theorem endpointReceiveDualOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
   | some ep =>
     rw [hE] at h
     (try dsimp only at h ⊢)
-    cases hH : ep.sendQ.head with
+    cases hH : ep.sendHead with
     | none =>
       rw [hH] at h
       (try dsimp only at h ⊢)

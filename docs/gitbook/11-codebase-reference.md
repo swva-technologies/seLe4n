@@ -71,17 +71,16 @@ Machine-readable mirror: [`docs/codebase_map.json`](../../docs/codebase_map.json
   - `Operations/Endpoint.lean` — core endpoint/notification transition ops.
   - `Operations/SchedulerLemmas.lean` — scheduler preservation + store lemmas.
 - `SeLe4n/Kernel/IPC/DualQueue.lean` (re-export hub)
-  - `DualQueue/Core.lean` — dual-queue operations.
+  - `DualQueue/Core.lean` — endpoint wait-ring operations (the directory keeps its historical name).
   - `DualQueue/Transport.lean` — transport/preservation lemmas.
 - `SeLe4n/Kernel/IPC/Invariant.lean` (re-export hub)
   - `Invariant/Defs.lean` — core IPC invariant definitions, contract predicates.
   - `Invariant/EndpointPreservation.lean` — endpoint preservation proofs.
   - `Invariant/CallReplyRecv.lean` — call/replyRecv preservation proofs.
   - `Invariant/NotificationPreservation.lean` — notification preservation proofs.
-  - `Invariant/QueueNoDup.lean` — no self-loops, send/receive head disjointness (V3-K).
-  - `Invariant/QueueMembership.lean` — queue membership consistency (V3-J).
-  - `Invariant/QueueNextBlocking.lean` — queueNext blocking consistency (V3-J-cross).
-  - `Invariant/Structural.lean` — structural invariants, `ipcInvariantFull` composition (20 conjuncts; the first 15 form `ipcInvariantCore` — `IPC/Invariant/Defs.lean`).
+  - `Invariant/EndpointRingPreservation.lean` — endpoint operations keep the wait rings; endpoint bounded wait (WS-WQ).
+  - `Invariant/Structural.lean` — structural invariants, `ipcInvariantFull` composition (12 conjuncts — `IPC/Invariant/Defs.lean`).
+- `SeLe4n/Kernel/IPC/WaitRing.lean` (re-export hub) — the wait ring every endpoint and notification queue is (WS-WQ): the ring and its leader walk (`Ring`, `Leaders`), the list model and its insert, remove and pop specifications (`Model`), the per-priority bounded wait (`BoundedWait`), the object-store instance (`Store`, `StoreWaits`, `Commute`) and the link labels (`Labels`).
   - `Operations/CapTransfer.lean` — IPC capability transfer (WS-M3).
   - `Operations/Timeout.lean` — budget-driven IPC timeout unblocking (WS-Z6).
   - `Operations/Donation.lean` — SchedContext donation wrappers + preservation (WS-Z7). `applyCallDonation`/`applyReplyDonation` return `Except KernelError SystemState` with error propagation (AH2-A/B). Note: `cleanupPreReceiveDonation` moved to `Endpoint.lean` (AI4-A) to break import cycle.

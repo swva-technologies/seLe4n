@@ -27,7 +27,7 @@ import SeLe4n.Kernel.SchedContext.Operations
 AN4-G.5 (LIF-M05) child module extracted from
 `SeLe4n.Kernel.Lifecycle.Operations`. Contains the cleanup-primitive
 defs (`lifecycleRetypeAuthority`, `removeThreadFromQueue`,
-`spliceOutMidQueueNode`, `removeFromAllEndpointQueues`,
+`spliceOutMidQueueNode`, `removeFromEndpointWaitQueue`,
 `removeFromNotificationWaitQueue`,
 `cleanupTcbReferences`, and since `v0.35.164` the per-core
 donation-cancellation arms `cancelBoundDonationOnCore` /
@@ -202,358 +202,99 @@ theorem threadCurrentOnSomeCore_iff (st : SystemState) (tid : SeLe4n.ThreadId) :
     exact List.any_eq_true.mpr
       ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, by simp [hc]⟩
 
-
 -- ============================================================================
 -- WS-H2: Lifecycle Safety Guards
 -- ============================================================================
 
-/-- R4-A.1: Remove a ThreadId from an intrusive queue's head/tail pointers.
-    If the head points to `tid`, advances to the TCB's `queueNext` successor
-    (preserving queue accessibility for remaining threads). If `tid` is the
-    tail, retreats to the TCB's `queuePrev` predecessor.
+/-- WS-WQ: the ring writes rewrite TCB links alone, so every endpoint is where
+it was. -/
+theorem removeLinks_keeps_endpoint {st : SystemState} {oid : SeLe4n.ObjId}
+    {e : Endpoint} {h t : UInt64} (hE : st.getEndpoint? oid = some e) :
+    ({ st with objects := WaitRing.removeLinks st.objects h t } : SystemState).getEndpoint? oid =
+      some e := by
+  rw [SystemState.getEndpoint?_eq_some_iff] at hE ⊢
+  rw [(WaitRing.LinkRewrite.removeLinks st.objects h t).non_tcb fun x e' => by rw [hE] at e'; cases e']
+  exact hE
 
-    **W6-A (M-7): TCB existence invariant.** The `none` branch of `lookupTcb`
-    should never be taken during normal cleanup: `lifecyclePreRetypeCleanup`
-    calls `cleanupTcbReferences` *before* the TCB is retyped, so the TCB
-    is still present in `st.objects`. The `(none, none)` fallback is
-    defensive-safe — it clears both head and tail pointers for this endpoint
-    when `tid` matches, which is sound (no dangling pointers remain) but
-    loses queue structure. If this branch is reached, it indicates a
-    programming error in the cleanup call order, not a data corruption risk.
-    The `tcbQueueChainAcyclic` invariant (from `dualQueueSystemInvariant`)
-    guarantees that queued threads have valid TCB entries.
+/-- **Dequeue a thread from the endpoint it waits on** (seL4's `tcbEPDequeue`,
+which `cancelIPC` runs on the endpoint the thread state names), in constant
+time:
 
-    **AN4-G.1 (LIF-M01)**: The fallback is formally characterised by
-    `removeThreadFromQueue_tcb_present` below — callers that can witness a
-    TCB at `tid` obtain the principled queue-advance semantics, and the
-    branch's exit-when-TCB-is-absent behaviour is clamped to the
-    no-dangling-pointers invariant (`head` and `tail` both cleared if either
-    pointed at `tid`). The absurdity of the branch under real cleanup call
-    chains is recorded as a fact consumers can derive; a full
-    signature-tightening (wrapping the function in `Except` with a
-    `.ipcInvariantViolated` error for the absent case) is tracked for AN6
-    cross-subsystem composition once `dualQueueSystemInvariant` is threaded
-    through every caller. -/
-def removeThreadFromQueue (st : SystemState) (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) : IntrusiveQueue :=
-  match lookupTcb st tid with
-  -- **WS-RR RR8.4**: `queueRemoveBoundary` (`Model/Object/Types.lean`), the one
-  -- definition of what a removal writes to a queue's boundaries, shared with
-  -- `endpointQueueRemove` and `endpointQueueRemoveDual`.  This was the **fourth**
-  -- asker of that question: RR8.4's plan row said "the two endpoint-queue
-  -- removals", WS-OD OD3.9 had already established there are *three*, and the
-  -- third asks it here rather than in `spliceOutMidQueueNode`, which writes only
-  -- the two neighbour TCBs.  Unifying two of four would have left the class open
-  -- and read as closed.
-  --
-  -- It already asked the **fact** (`q.tail = some tid`) rather than the proxy
-  -- (`queueNext = none`) the dual removal used, so this is a de-duplication and
-  -- not a behaviour change: `removeThreadFromQueue_tcb_present` is the
-  -- definitional reading, and the boundary it writes is byte-for-byte what it
-  -- wrote before.
-  | some tcb => queueRemoveBoundary q tid tcb
-  -- Defensive (see W6-A / AN4-G.1 doc above): with no TCB there is no removed
-  -- thread whose links a boundary could inherit, so a boundary naming `tid` is
-  -- cleared rather than advanced.  Deliberately *not* spelled through
-  -- `queueRemoveBoundary`: that definition is "the boundary a removal writes"
-  -- and this branch is the absence of one, so routing it through a synthetic
-  -- link-free TCB would make the shared definition describe a case it is not
-  -- about.
-  | none =>
-    { head := if q.head = some tid then none else q.head,
-      tail := if q.tail = some tid then none else q.tail }
+* the ring and the ring of run leaders close over the thread
+  (`WaitRing.removeLinks`), and the thread's own four links go to `0`;
+* the endpoint's word names the ring's first waiter once the thread has left
+  (`WaitRing.removeHead`): its successor when it was first, nothing when it
+  waited alone, the same first waiter otherwise.  The direction bit is kept: an
+  empty ring has no direction to read.
 
-/-- A removal's boundaries name the reserved id only if the queue's did. -/
-@[simp] theorem removeThreadFromQueue_head_ne_reserved (st : SystemState) {q : IntrusiveQueue}
-    (tid : SeLe4n.ThreadId) (h : q.head ≠ some ⟨0⟩) :
-    (removeThreadFromQueue st q tid).head ≠ some ⟨0⟩ := by
-  unfold removeThreadFromQueue; split
-  · exact queueRemoveBoundary_head_ne_reserved h
-  · dsimp only; split <;> simp_all
-
-@[simp] theorem removeThreadFromQueue_tail_ne_reserved (st : SystemState) {q : IntrusiveQueue}
-    (tid : SeLe4n.ThreadId) (h : q.tail ≠ some ⟨0⟩) :
-    (removeThreadFromQueue st q tid).tail ≠ some ⟨0⟩ := by
-  unfold removeThreadFromQueue; split
-  · exact queueRemoveBoundary_tail_ne_reserved h
-  · dsimp only; split <;> simp_all
-
-/-- AN4-G.1 (LIF-M01): When `lookupTcb st tid = some tcb` (the cleanup-ordering
-invariant guarantees this at every call site), `removeThreadFromQueue`
-reduces to the principled "advance past `tid`" semantics: if the queue
-head points at `tid`, replace with the TCB's `queueNext`; if the tail
-points at `tid`, replace with `queuePrev`. The `(none, none)` defensive
-fallback is therefore formally unreachable whenever the witness holds. -/
-theorem removeThreadFromQueue_tcb_present
-    (st : SystemState) (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hTcb : lookupTcb st tid = some tcb) :
-    removeThreadFromQueue st q tid =
-      { head := if q.head = some tid then tcb.queueNext else q.head,
-        tail := if q.tail = some tid then tcb.queuePrev else q.tail } := by
-  simp [removeThreadFromQueue, queueRemoveBoundary, hTcb]
-
-/-- **WS-RR RR8.4**: and the same fact stated over the shared definition — the
-relation that keeps this removal's boundary write and the other two's from
-drifting.  The two theorems are not a duplication: this one names the definition
-and the one above unfolds it, and a consumer that needs the record form should
-not have to know which module the definition lives in. -/
-theorem removeThreadFromQueue_eq_queueRemoveBoundary
-    (st : SystemState) (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hTcb : lookupTcb st tid = some tcb) :
-    removeThreadFromQueue st q tid = queueRemoveBoundary q tid tcb := by
-  simp [removeThreadFromQueue, hTcb]
-
-/-- T5-E (M-LCS-1): Splice a mid-queue node out of the intrusive doubly-linked list.
-    When a TCB `tid` is deleted, its predecessor's `queueNext` must point to `tid`'s
-    successor, and `tid`'s successor's `queuePrev` must point to `tid`'s predecessor.
-    This patches the interior links that `removeThreadFromQueue` does not handle.
-
-    The splice reads the removed TCB's links from the **original** state (before
-    mutations) to ensure consistent predecessor/successor identification. -/
-noncomputable def spliceOutMidQueueNode (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
-  match lookupTcb st tid with
-  | none => st
-  | some tcb =>
-    -- Compute the new objects table with predecessor/successor patches.
-    -- Each patch reads from the current `objs` (not original `st.objects`)
-    -- so that the successor sees the predecessor's patch when prevTid == nextTid.
-    let objs := st.objects
-    -- Patch predecessor's queueNext to skip over tid
-    let objs := match tcb.queuePrev with
-      | none => objs
-      | some prevTid =>
-        match objs[prevTid.toObjId]? with
-        | some (.tcb prevTcb) =>
-          objs.insert prevTid.toObjId (.tcb (queueUnlinkPredecessor tcb prevTcb))
-        | _ => objs
-    -- Patch successor's `queuePrev` **and `queuePPrev`** to skip over tid
-    -- (reads patched objs).
-    --
-    -- WS-OD OD3.9: `queuePPrev` was omitted here, and that stranded the
-    -- successor -- the same defect OD1.1 closed in `endpointQueueRemove`, live
-    -- on this third removal for eight more cuts.  A successor left carrying
-    -- `.tcbNext tid` fails `endpointQueueRemoveDual`'s `pprevConsistent` check
-    -- in *every* case it has a successor at all (as the new head, because that
-    -- arm requires `q.head != some it`; as an interior node, because its
-    -- `queuePrev` now names its new predecessor and not `tid`), so it can never
-    -- leave the endpoint queue again and every later bound-notification
-    -- delivery to it fails `.illegalState`.  `.tcbSuspend` of the thread ahead
-    -- of a passive server was therefore an authority-crossing denial of service
-    -- on that server, and no `ipcInvariantFull` conjunct reads `queuePPrev`, so
-    -- nothing caught it.
-    --
-    -- Both patches are now `queueUnlinkPredecessor` / `queueUnlinkSuccessor`,
-    -- the definitions the other two removals use, so the three cannot disagree
-    -- about what unlinking writes (`spliceOutMidQueueNode_successor_agrees_with_removals`).
-    let objs := match tcb.queueNext with
-      | none => objs
-      | some nextTid =>
-        match objs[nextTid.toObjId]? with
-        | some (.tcb nextTcb) =>
-          objs.insert nextTid.toObjId (.tcb (queueUnlinkSuccessor tcb nextTcb))
-        | _ => objs
-    { st with objects := objs }
-
-
-/-- **The interior splice, each write in its slot**: the predecessor's next
-link and the successor's back links rewritten where they stand
-(`SystemState.updateTcb`), from the removed thread's three link words read
-once.  It is `spliceOutMidQueueNode` (`spliceOutMidQueueNode_eq_impl`). -/
-@[inline] def spliceOutMidQueueNodeImpl (st : SystemState) (tid : SeLe4n.ThreadId) :
-    SystemState :=
-  match lookupTcb st tid with
-  | none => st
-  | some tcb =>
-    let nextC := tcb.queueNextCode
-    let prevC := tcb.queuePrevCode
-    let pprevTag := tcb.queuePPrevTag
-    let pprevThread := tcb.queuePPrevThread
-    let s1 := match SeLe4n.ThreadId.ofLinkCode prevC with
-      | some p => st.updateTcb p (fun t => { t with queueNextCode := nextC })
-      | none => st
-    match SeLe4n.ThreadId.ofLinkCode nextC with
-    | some n => s1.updateTcb n (fun t => t.withQueuePrevCodes prevC pprevTag pprevThread)
-    | none => s1
-
-/-- A patch of a table at a key that holds a TCB, and no write elsewhere, is
-`updateTcb` at that key on the state holding the table: the splice's patches,
-each of the table the one before it left. -/
-private theorem objectsTcbPatch_eq_updateTcb (s : SystemState)
-    (objs : ObjectStore) (p : SeLe4n.ThreadId)
-    (f : TCB → TCB) :
-    { s with objects := match objs[p.toObjId]? with
-        | some (.tcb t) => objs.insert p.toObjId (.tcb (f t))
-        | _ => objs } = ({ s with objects := objs } : SystemState).updateTcb p f := by
-  cases hx : objs[p.toObjId]? with
-  | none =>
-    rw [SystemState.updateTcb_eq_self_of_none (by simp [SystemState.getTcb?, hx])]
-  | some o =>
-    cases o with
-    | tcb t => rw [SystemState.updateTcb_eq_of_some (t := t) (by simp [SystemState.getTcb?, hx])]
-    | _ => rw [SystemState.updateTcb_eq_self_of_none (by simp [SystemState.getTcb?, hx])]
-
-@[csimp] theorem spliceOutMidQueueNode_eq_impl :
-    @spliceOutMidQueueNode = @spliceOutMidQueueNodeImpl := by
-  funext st tid
-  unfold spliceOutMidQueueNode spliceOutMidQueueNodeImpl
-  simp only [queueUnlinkSuccessor_eq_impl, queueUnlinkSuccessorImpl]
-  cases lookupTcb st tid with
-  | none => rfl
-  | some tcb =>
-    simp only [TCB.queuePrev, TCB.queueNext]
-    generalize SeLe4n.ThreadId.ofLinkCode tcb.queuePrevCode = op
-    generalize SeLe4n.ThreadId.ofLinkCode tcb.queueNextCode = on
-    cases op <;> cases on <;> dsimp only <;>
-      simp only [objectsTcbPatch_eq_updateTcb] <;> rfl
-
-/-- R4-A.1 (M-12) + T5-E (M-LCS-1): Remove a ThreadId from all endpoint send/receive
-    queues. First splices the mid-queue node out by patching predecessor/successor
-    links, then adjusts head/tail pointers in each endpoint queue.
-
-    Iterates over all endpoint objects in `st.objects` and advances any
-    head/tail references to `tid` in both `sendQ` and `receiveQ` to the
-    TCB's queue successor/predecessor. TCB queue links are read from the
-    original state (before any fold mutations) to ensure consistent reads.
-    This prevents dangling queue references after a TCB is retyped. -/
-def removeFromAllEndpointQueues (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
-  -- T5-E: First splice out mid-queue links, then adjust head/tail pointers
-  let stSpliced := spliceOutMidQueueNode st tid
-  stSpliced.objects.fold stSpliced fun acc oid obj =>
-    match obj with
-    | .endpoint _ =>
-      -- `v0.35.74`: the enumeration selects the kind; the record is read from
-      -- the accumulator through the witnessed lookup, so the guard and the
-      -- rewrite decide on ONE record and the write is `rewriteObject` under
-      -- the store's own proof.  The accumulator's record at a key the fold
-      -- reaches is the enumerated one -- each key is visited once and only
-      -- its own key is written -- so the fold computes what it always did.
-      match acc.getEndpointWitnessed? oid with
-      | some ⟨ep, hEp⟩ =>
-        -- PR #831 review 4 (write-set honesty): rewrite ONLY the endpoints the
-        -- victim's removal actually changes — `removeThreadFromQueue` is the
-        -- identity unless a head/tail slot holds the victim, so re-inserting an
-        -- untouched endpoint was a spurious store write outside the declared
-        -- cancellation footprint (the interior links are the separate
-        -- `spliceOutMidQueueNode` step, which writes only the two neighbour
-        -- TCBs).
-        if ep.sendQ.head == some tid || ep.sendQ.tail == some tid
-            || ep.receiveQ.head == some tid || ep.receiveQ.tail == some tid then
-          let ep' : Endpoint := (ep.withSendQ (removeThreadFromQueue stSpliced ep.sendQ tid)).withReceiveQ (removeThreadFromQueue stSpliced ep.receiveQ tid)
-          acc.rewriteObject oid (.endpoint ep') (SystemState.rewriteAdmissible_endpoint hEp ep')
-        else acc
-      | none => acc
-    | _ => acc
-
-/-- **Dequeue a thread from the one endpoint it waits on** (seL4's
-`tcbEPDequeue`, which `cancelIPC` runs on the endpoint the thread state names):
-the thread's interior queue links are spliced out (`spliceOutMidQueueNode`), and
-when the thread is a boundary of that endpoint's send or receive queue the
-endpoint's head or tail moves to its neighbour, as one rewrite of that one
-endpoint.  This is `removeFromAllEndpointQueues` with the sweep over the store
-replaced by the one endpoint a blocked thread can be a boundary of; the two agree
-on every state where no other endpoint names the thread at a boundary.  It
-writes the thread's two neighbours and that endpoint, nothing else. -/
+It writes the thread, its ring neighbours and the endpoint, nothing else. -/
 noncomputable def removeFromBlockingEndpoint (st : SystemState) (tid : SeLe4n.ThreadId)
     (endpointId : SeLe4n.ObjId) : SystemState :=
-  let stSpliced := spliceOutMidQueueNode st tid
-  match stSpliced.getEndpointWitnessed? endpointId with
+  match st.getEndpointWitnessed? endpointId with
   | some ⟨ep, hEp⟩ =>
-    if ep.sendQ.head == some tid || ep.sendQ.tail == some tid
-        || ep.receiveQ.head == some tid || ep.receiveQ.tail == some tid then
-      let ep' : Endpoint := (ep.withSendQ (removeThreadFromQueue stSpliced ep.sendQ tid)).withReceiveQ (removeThreadFromQueue stSpliced ep.receiveQ tid)
-      stSpliced.rewriteObject endpointId (.endpoint ep') (SystemState.rewriteAdmissible_endpoint hEp ep')
-    else stSpliced
-  | none => stSpliced
+    let ep' : Endpoint :=
+      { ep with waitHeadCode := WaitRing.removeHead st.objects ep.waitHeadCode tid.word }
+    let st1 : SystemState :=
+      { st with objects := WaitRing.removeLinks st.objects ep.waitHeadCode tid.word }
+    st1.rewriteObject endpointId (.endpoint ep')
+      (SystemState.rewriteAdmissible_endpoint (removeLinks_keeps_endpoint hEp) ep')
+  | none => st
 
-/-- **`removedEndCode` out of line**: the end code a removal leaves at one queue
-boundary, computed by a call that takes and returns words.  The endpoint update
-below reads its four ends through it, so the update has no branch between taking
-the endpoint's cell apart and rebuilding it, and the compiled code rewrites the
-cell in place. -/
-@[noinline] def removedEndWord (endCode : UInt64) (tid : SeLe4n.ThreadId) (replacement : UInt64) :
-    UInt64 :=
-  removedEndCode endCode tid replacement
+/-- The writes of `removeFromBlockingEndpoint`, each in its slot, with the
+ring's new first waiter `headCode` already read: the rings closed over `tid`,
+then the endpoint's cell rewritten where it stands (`popEndpoint`).  Out of
+line, so the read is an argument: it is made before the store is written, and
+the store reaches the writes unshared. -/
+@[noinline] def removeEpWaiterWrites (st : SystemState) (oid : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) (h headCode : UInt64) : SystemState :=
+  let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h tid.word }
+  st1.modifyObject oid (popEndpoint headCode)
 
-/-- **The endpoint with each queue end that names the removed thread moved to
-its neighbour**: a head to `nextCode`, a tail to `prevCode` (`removedEndWord`,
-which is `queueRemoveBoundary` on link words), the other ends kept. -/
-@[inline] def endpointEndsRemoved (tid : SeLe4n.ThreadId) (nextCode prevCode : UInt64) :
-    KernelObject → KernelObject
-  | .endpoint e => .endpoint { e with
-      sendHeadCode := removedEndWord e.sendHeadCode tid nextCode,
-      sendTailCode := removedEndWord e.sendTailCode tid prevCode,
-      recvHeadCode := removedEndWord e.recvHeadCode tid nextCode,
-      recvTailCode := removedEndWord e.recvTailCode tid prevCode }
-  | o => o
-
-/-- **`removeFromBlockingEndpoint`, each write in its slot**: the neighbours'
-link words (`spliceOutMidQueueNodeImpl`), then, when one of the endpoint's four
-ends names the thread, the endpoint's ends rewritten where it stands
-(`endpointEndsRemoved`, through `ObjectStore.modify`).  The guard and the ends are
-read as codes, so no queue record and no `some` cell is built. -/
-@[inline] def removeFromBlockingEndpointImpl (st : SystemState) (tid : SeLe4n.ThreadId)
+/-- The compiled dequeue: the new first waiter read off the store before any
+write. -/
+def removeFromBlockingEndpointCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (endpointId : SeLe4n.ObjId) : SystemState :=
-  let s := spliceOutMidQueueNodeImpl st tid
-  match s.getEndpoint? endpointId with
-  | some ep =>
-    if SeLe4n.ThreadId.linkIs ep.sendHeadCode tid || SeLe4n.ThreadId.linkIs ep.sendTailCode tid
-        || SeLe4n.ThreadId.linkIs ep.recvHeadCode tid
-        || SeLe4n.ThreadId.linkIs ep.recvTailCode tid then
-      match lookupTcb s tid with
-      | some t => s.modifyObject endpointId (endpointEndsRemoved tid t.queueNextCode t.queuePrevCode)
-      | none => s.modifyObject endpointId (endpointEndsRemoved tid 0 0)
-    else s
-  | none => s
+  match st.getEndpointWitnessed? endpointId with
+  | some ⟨ep, _⟩ =>
+    removeEpWaiterWrites st endpointId tid ep.waitHeadCode
+      (WaitRing.removeHead st.objects ep.waitHeadCode tid.word)
+  | none => st
 
-/-- A queue end read through its code, compared with a thread, is its code
-compared with the thread's. -/
-private theorem ofLinkCode_beq_some (c : UInt64) (tid : SeLe4n.ThreadId) :
-    (SeLe4n.ThreadId.ofLinkCode c == some tid) = SeLe4n.ThreadId.linkIs c tid := by
-  rw [Bool.eq_iff_iff, beq_iff_eq]
-  exact SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid
-
-/-- The code of the end a removal leaves, read back from its views. -/
-private theorem linkCode_removedEnd (c n : UInt64) (tid : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId.linkCode
-        (if SeLe4n.ThreadId.ofLinkCode c = some tid then SeLe4n.ThreadId.ofLinkCode n
-         else SeLe4n.ThreadId.ofLinkCode c) = removedEndCode c tid n := by
-  have := linkCode_removedBoundary c tid (SeLe4n.ThreadId.ofLinkCode n)
-  rwa [SeLe4n.ThreadId.linkCode_ofLinkCode] at this
-
-/-- The code of the end a removal with no thread to inherit from leaves. -/
-private theorem linkCode_clearedEnd (c : UInt64) (tid : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId.linkCode
-        (if SeLe4n.ThreadId.ofLinkCode c = some tid then none else SeLe4n.ThreadId.ofLinkCode c) =
-      removedEndCode c tid 0 :=
-  linkCode_removedBoundary c tid none
-
-@[csimp] theorem removeFromBlockingEndpoint_eq_impl :
-    @removeFromBlockingEndpoint = @removeFromBlockingEndpointImpl := by
+/-- The compiled dequeue is the dequeue: the endpoint's rewrite is the table's
+`insert` on a key that is present, which is `modify`. -/
+@[csimp] theorem removeFromBlockingEndpoint_eq_code :
+    @removeFromBlockingEndpoint = @removeFromBlockingEndpointCode := by
   funext st tid endpointId
-  unfold removeFromBlockingEndpoint removeFromBlockingEndpointImpl
-  rw [spliceOutMidQueueNode_eq_impl]
-  generalize spliceOutMidQueueNodeImpl st tid = s
-  dsimp only
-  obtain ⟨o, hE⟩ : ∃ o, s.getEndpoint? endpointId = o := ⟨_, rfl⟩
-  cases o with
-  | none => simp only [SystemState.getEndpointWitnessed?_eq_none hE, hE]
-  | some ep =>
-    simp only [SystemState.getEndpointWitnessed?_eq_some hE, hE]
+  unfold removeFromBlockingEndpoint removeFromBlockingEndpointCode
+  cases hW : st.getEndpointWitnessed? endpointId with
+  | none => rfl
+  | some p =>
+    obtain ⟨ep, hE⟩ := p
+    dsimp only
+    unfold removeEpWaiterWrites SystemState.rewriteObject SystemState.modifyObject
     have hEo := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
-    simp only [Endpoint.sendQ, Endpoint.receiveQ, ofLinkCode_beq_some]
-    split
-    · unfold removeThreadFromQueue SystemState.rewriteObject SystemState.modifyObject
-      cases lookupTcb s tid with
-      | some t =>
-        simp only [queueRemoveBoundary, TCB.queueNext, TCB.queuePrev, Endpoint.withSendQ,
-          Endpoint.withReceiveQ, linkCode_removedEnd]
-        rw [ObjectStore.modify_of_getElem? hEo]
-        rfl
-      | none =>
-        simp only [Endpoint.withSendQ, Endpoint.withReceiveQ, linkCode_clearedEnd]
-        rw [ObjectStore.modify_of_getElem? hEo]
-        rfl
-    · rfl
+    have hEo' : (WaitRing.removeLinks st.objects ep.waitHeadCode tid.word)[endpointId]? =
+        some (.endpoint ep) := by
+      rw [(WaitRing.LinkRewrite.removeLinks _ _ _).non_tcb fun x e => by
+        rw [hEo] at e; cases e]
+      exact hEo
+    dsimp only
+    rw [ObjectStore.modify_of_getElem? hEo']
+    rfl
 
+/-- **Take a thread off the endpoint ring it waits on**, whichever endpoint its
+IPC state names (sending, calling or receiving there); a thread waiting on no
+endpoint is on no endpoint ring, and nothing is written.  The destroy path's
+dequeue: the thread's own state names the one ring to edit, so nothing sweeps
+the store. -/
+def removeFromEndpointWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+  match st.getTcb? tid with
+  | some tcb =>
+    match tcb.ipcState with
+    | .blockedOnSend e | .blockedOnReceive e | .blockedOnCall e =>
+      removeFromBlockingEndpoint st tid e
+    | _ => st
+  | none => st
 
 /-- WS-WQ: the ring writes rewrite TCB links alone, so every notification is
 where it was. -/
@@ -696,7 +437,7 @@ table's `insert` on a key that is present, which is `modify`. -/
 /-- WS-H2/H-05, R4-A.3 (M-12): Clean up external references to a TCB being retyped away.
     Removes the ThreadId from:
     1. The scheduler run queue (`removeRunnable`)
-    2. All endpoint send/receive queues (`removeFromAllEndpointQueues`)
+    2. All endpoint send/receive queues (`removeFromEndpointWaitQueue`)
     3. All notification waiting lists (`removeFromNotificationWaitQueue`)
     Note: the thread's reservation is ended separately in
     `lifecyclePreRetypeCleanup` BEFORE this function is called
@@ -711,7 +452,7 @@ def cleanupTcbReferences (st : SystemState) (tid : SeLe4n.ThreadId) : SystemStat
   -- holding an ObjId that no longer resolves to a `.tcb`, which failed that
   -- core's selection forever.
   let st := removeRunnableFromAllCores st tid
-  let st := removeFromAllEndpointQueues st tid
+  let st := removeFromEndpointWaitQueue st tid
   removeFromNotificationWaitQueue st tid
 
 -- ============================================================================

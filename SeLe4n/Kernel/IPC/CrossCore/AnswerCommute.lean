@@ -134,102 +134,18 @@ theorem lookupTcb_answer (Z : SystemState) (t : SeLe4n.ThreadId) :
   rw [SystemState.getTcb?_mapTcbInPlace]
   split <;> split <;> rfl
 
-theorem storeTcbQueueLinks_answer (Z : SystemState) (t : SeLe4n.ThreadId) (p : Option SeLe4n.ThreadId)
-    (pp : Option QueuePPrev) (n : Option SeLe4n.ThreadId) :
-    storeTcbQueueLinks (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) t p pp n =
-      (storeTcbQueueLinks Z t p pp n).map (·.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) := by
-  unfold storeTcbQueueLinks
-  exact modifyTcb_mapTcbInPlace r Z t _ (fun _ _ => rfl)
-
 theorem getObject?_answer_endpoint (Z : SystemState) (k : SeLe4n.ObjId) (ep : Endpoint)
     (h : Z.getObject? k = some (.endpoint ep)) :
     (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).getObject? k = some (.endpoint ep) := by
   unfold SystemState.getObject? at h ⊢
   rw [SystemState.objects_mapTcbInPlace, h]; split <;> rfl
 
-/-- The pop's tail, after the endpoint store: the successor's links, then the
-head's. -/
-
-theorem popTail_answer (st1 : SystemState) (tid : SeLe4n.ThreadId) (headTcb : TCB) :
-    (match (match headTcb.queueNext with
-      | none => Except.ok (st1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ))
-      | some nextTid =>
-          match lookupTcb (st1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) nextTid with
-          | none => Except.error KernelError.objectNotFound
-          | some nextTcb => storeTcbQueueLinks (st1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ))
-              nextTid none (some .endpointHead) nextTcb.queueNext) with
-     | .error e => Except.error e
-     | .ok st2 =>
-        match storeTcbQueueLinks st2 tid none none none with
-        | .error e => Except.error e
-        | .ok st3 => Except.ok (tid, headTcb, st3)) =
-    (match (match (match headTcb.queueNext with
-      | none => Except.ok st1
-      | some nextTid =>
-          match lookupTcb st1 nextTid with
-          | none => Except.error KernelError.objectNotFound
-          | some nextTcb => storeTcbQueueLinks st1 nextTid none (some .endpointHead) nextTcb.queueNext) with
-     | .error e => Except.error e
-     | .ok st2 =>
-        match storeTcbQueueLinks st2 tid none none none with
-        | .error e => Except.error e
-        | .ok st3 => Except.ok (tid, headTcb, st3)) with
-     | .ok (t, tcb, Z') => Except.ok (t, tcb, Z'.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ))
-     | .error e => Except.error e) := by
-  have hTail : ∀ st2 : SystemState,
-      (match storeTcbQueueLinks (st2.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid none none none with
-        | .error e => Except.error e
-        | .ok st3 => Except.ok (tid, headTcb, st3)) =
-      (match (match storeTcbQueueLinks st2 tid none none none with
-        | .error e => Except.error e
-        | .ok st3 => Except.ok (tid, headTcb, st3)) with
-       | .ok (t, tcb, Z') => Except.ok (t, tcb, Z'.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ))
-       | .error e => Except.error e) := by
-    intro st2
-    rw [storeTcbQueueLinks_answer r ρ μ π κ st2 tid none none none]
-    cases storeTcbQueueLinks st2 tid none none none <;> rfl
-  cases hN : headTcb.queueNext with
-  | none => exact hTail st1
-  | some n =>
-    dsimp only
-    rw [lookupTcb_answer]
-    cases hL : lookupTcb st1 n with
-    | none => simp only [Option.map_none, ite_self]
-    | some nT =>
-      have hQ : ∀ y : TCB, (if r = n then some (TCB.withAnswerSlots ρ μ π κ y) else some y).isSome := by
-        intro y; split <;> rfl
-      have hStep : ∀ nT' : TCB, nT'.queueNext = nT.queueNext →
-          (match storeTcbQueueLinks (st1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) n none
-              (some .endpointHead) nT'.queueNext with
-            | .error e => Except.error e
-            | .ok st2 => match storeTcbQueueLinks st2 tid none none none with
-                | .error e => Except.error e
-                | .ok st3 => Except.ok (tid, headTcb, st3)) =
-          (match (match storeTcbQueueLinks st1 n none (some .endpointHead) nT.queueNext with
-              | .error e => Except.error e
-              | .ok st2 => match storeTcbQueueLinks st2 tid none none none with
-                  | .error e => Except.error e
-                  | .ok st3 => Except.ok (tid, headTcb, st3)) with
-            | .ok (t, tcb, Z') => Except.ok (t, tcb, Z'.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ))
-            | .error e => Except.error e) := by
-        intro nT' hq
-        rw [hq, storeTcbQueueLinks_answer r ρ μ π κ st1 n _ _ _]
-        cases hS : storeTcbQueueLinks st1 n none (some .endpointHead) nT.queueNext with
-        | error e => rfl
-        | ok st2 => exact hTail st2
-      by_cases hrn : r = n
-      · rw [ite_eq_left hrn, Option.map_some]
-        exact hStep _ rfl
-      · rw [ite_eq_right hrn]
-        exact hStep _ rfl
-
 /-- **The pop commutes with the answer** when the popped head is not the
-answered thread: the answered thread may be the head's successor, whose queue
-links the pop rewrites and the answer leaves alone. -/
-
+answered thread: the answered thread may be a ring neighbour of the head, whose
+ring links the pop rewrites and the answer leaves alone. -/
 theorem endpointQueuePopHead_answer (Z : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (ep : Endpoint) (hEp : Z.getObject? endpointId = some (.endpoint ep))
-    (hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head ≠ some r) :
+    (hHead : ep.headOf isReceiveQ ≠ some r) :
     endpointQueuePopHead endpointId isReceiveQ (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) =
       match endpointQueuePopHead endpointId isReceiveQ Z with
       | .ok (t, tcb, Z') => .ok (t, tcb, Z'.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ))
@@ -239,7 +155,7 @@ theorem endpointQueuePopHead_answer (Z : SystemState) (endpointId : SeLe4n.ObjId
   unfold endpointQueuePopHead
   rw [hEp, hEp']
   dsimp only
-  cases hH : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
+  cases hH : ep.headOf isReceiveQ with
   | none => rfl
   | some tid =>
     have htid : tid ≠ r := fun h => hHead (by rw [hH, h])
@@ -252,10 +168,13 @@ theorem endpointQueuePopHead_answer (Z : SystemState) (endpointId : SeLe4n.ObjId
       have hL : ∀ e : Endpoint, storeLeavesIndexAndTypes Z endpointId
           (KernelObject.endpoint e).objectType = true := fun e => by
         unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hk]; rfl
-      rw [storeObject_mapTcbInPlace_of_fixed r Z endpointId _ _ hk rfl rfl (hL _),
+      have hRH : WaitRing.removeHead (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).objects
+          tid.word tid.word = WaitRing.removeHead Z.objects tid.word tid.word :=
+        WaitRing.removeHead_mapValueAt (withAnswerSlots_ringBlind ρ μ π κ) _ _ _ _
+      rw [hRH, storeObject_mapTcbInPlace_of_fixed r Z endpointId _ _ hk rfl rfl (hL _),
         storeObject_eq_of_leaves (hL _)]
       dsimp only
-      exact popTail_answer r ρ μ π κ _ tid headTcb
+      rw [detachNtfnHead_answer]
 
 end Pop
 

@@ -314,9 +314,9 @@ them to the rendezvous arm's guard (`replyRecvBlockArmCode_spec`). -/
    | none => false) &&
   (match st.getEndpoint? epId with
    | some ep =>
-       ep.sendQ.head.isNone &&
+       ep.sendHead.isNone &&
        (match st.getTcb? tid with
-        | some rt => receiveBlockAdmits rt && enqueuesInPlaceCode st epId tid ep.recvTailCode
+        | some rt => receiveBlockAdmits rt && enqueuesInPlace st epId tid
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
@@ -512,9 +512,9 @@ read is a code. -/
   replyUnheldPopsInPlace st c rid &&
   (match st.getEndpoint? epId with
    | some ep =>
-       ep.sendQ.head.isNone &&
+       ep.sendHead.isNone &&
        (match st.getTcb? tid with
-        | some rt => receiveBlockAdmits rt && enqueuesInPlaceCode st epId tid ep.recvTailCode
+        | some rt => receiveBlockAdmits rt && enqueuesInPlace st epId tid
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
@@ -578,7 +578,7 @@ specification's path (`replyRecvCapsArmR_eq`). -/
                   .ok ((), performReplyRecvArmCapsDelivered
                     (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
                     ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-                    (receiveQueueTailCode st epId) layout rf len badge executingCore
+                    (endpointHeadCode st epId) layout rf len badge executingCore
                     stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
                     stcb.rootNode stcb.rootGuard stcb.rootGuardSize
                     (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
@@ -636,7 +636,7 @@ ahead of this arm (`replyRecvArmCallTakeR`); otherwise the capability arm
         replyRecvTakeArmCode st epId tid c rid != 0 then
       match st.getEndpoint? epId with
       | some ep =>
-        match ep.sendQ.head with
+        match ep.sendHead with
         | some s =>
           match st.getTcb? s with
           | some sTcb =>
@@ -650,7 +650,7 @@ ahead of this arm (`replyRecvArmCallTakeR`); otherwise the capability arm
                 .ok ((), performReplyRecvArmTakeDelivered
                   (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                   ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-                  sTcb.queueNextCode executingCore layout rf len badge f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
+                  executingCore layout rf len badge f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
               else
                 match st.getTcb? tid with
                 | some stcb =>
@@ -666,7 +666,7 @@ ahead of this arm (`replyRecvArmCallTakeR`); otherwise the capability arm
                         .ok ((), performReplyRecvArmTakeCapsDelivered
                           (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                           ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
-                          epId s sTcb.queueNextCode executingCore layout rf len badge
+                          epId s executingCore layout rf len badge
                           f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
                           stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights
                           ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize)
@@ -720,7 +720,7 @@ compiled once for every answer and length that reads them. -/
           replyRecvCallerQueued st epId c then
         match st.getEndpoint? epId with
         | some ep =>
-          match ep.sendQ.head with
+          match ep.sendHead with
           | some s =>
             match st.getTcb? s with
             | some sTcb =>
@@ -779,7 +779,7 @@ when the server's frame is written. -/
     (st : SystemState) : SystemState :=
   match st.getEndpoint? epId with
   | some ep =>
-    match ep.sendQ.head with
+    match ep.sendHead with
     | some s =>
       match st.getTcb? s with
       | some sTcb =>
@@ -792,7 +792,7 @@ when the server's frame is written. -/
               (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid))
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-              sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
+              ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
               (determineTargetCore st tid) layout len badge m0 m1 m2 m3
               sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
               sTcb.ipcBadged
@@ -805,7 +805,7 @@ when the server's frame is written. -/
                   (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid))
                   (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
                   ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
-                  epId s sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩
+                  epId s ⟨sTcb.scBindingScCode⟩
                   (determineTargetCore st s) (determineTargetCore st tid)
                   layout len badge m0 m1 m2 m3 sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -860,13 +860,13 @@ its TCB is not held across them. -/
           .ok ((), performReplyRecvArmFaultAnswer
             (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
             ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-            (receiveQueueTailCode st epId) executingCore ct.faultKind label ct.faultIp ct.faultSp
+            (endpointHeadCode st epId) executingCore ct.faultKind label ct.faultIp ct.faultSp
             ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
             ct.faultX6 ct.faultX7 layout rf len)
         else if replyRecvTakeArmCode st epId tid c rid != 0 then
           match st.getEndpoint? epId with
           | some ep =>
-            match ep.sendQ.head with
+            match ep.sendHead with
             | some s =>
               match st.getTcb? s with
               | some sTcb =>
@@ -880,7 +880,7 @@ its TCB is not held across them. -/
                   .ok ((), performReplyRecvArmFaultTakeDelivered
                     (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                     ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-                    sTcb.queueNextCode executingCore ct.faultKind label ct.faultIp ct.faultSp
+                    executingCore ct.faultKind label ct.faultIp ct.faultSp
                     ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
                     ct.faultX6 ct.faultX7 layout rf len f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
                 | _ => replyRecvRendezvousW epId tid c rid badge grant layout rf len label
@@ -911,7 +911,7 @@ when the server's frame is written. -/
   | some ct =>
     match st.getEndpoint? epId with
     | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some s =>
         match st.getTcb? s with
         | some sTcb =>
@@ -923,7 +923,7 @@ when the server's frame is written. -/
               (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid))
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-              sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
+              ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
               (determineTargetCore st tid) ct.faultKind label ct.faultIp
               ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
               ct.faultX5 ct.faultX6 ct.faultX7 layout len m0 m1 m2 m3 sTcb.registerContext
@@ -1016,7 +1016,7 @@ completes the replier's bound notification (`receiveCompletesSignal`) runs
         .ok ((), performReplyRecvArmDelivered
           (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
           ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-          (receiveQueueTailCode st epId) layout rf len badge executingCore)
+          (endpointHeadCode st epId) layout rf len badge executingCore)
       else replyRecvArmCallTakeR epId tid c rid badge grant layout rf len label executingCore st
 
 /-- The general reply-receive arm on a message read in registers: the reply
@@ -1305,7 +1305,7 @@ specification's path (`replyRecvLongTakeArmR_eq`). -/
     if replyRecvLongTakeAdmits st epId tid c rid then
       match st.getEndpoint? epId with
       | some ep =>
-        match ep.sendQ.head with
+        match ep.sendHead with
         | some s =>
           match st.getTcb? s with
           | some sTcb =>
@@ -1319,7 +1319,7 @@ specification's path (`replyRecvLongTakeArmR_eq`). -/
                 .ok ((), performReplyRecvArmTakeDeliveredLong
                   (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                   ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-                  sTcb.queueNextCode executingCore rf len badge f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
+                  executingCore rf len badge f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
               else if grant then
                 match st.getTcb? tid with
                 | some stcb =>
@@ -1328,7 +1328,7 @@ specification's path (`replyRecvLongTakeArmR_eq`). -/
                     .ok ((), performReplyRecvArmTakeCapsDeliveredLong
                       (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                       ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
-                      epId s sTcb.queueNextCode executingCore rf len badge f.x0 f.x1 f.x2 f.x3 f.x4 f.x5
+                      epId s executingCore rf len badge f.x0 f.x1 f.x2 f.x3 f.x4 f.x5
                       stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
                       stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps rf)
                       ct.bufferFrame ct.bufferRights ct.ipcBuffer
@@ -1373,7 +1373,7 @@ when the server's frame is written. -/
     (st : SystemState) : SystemState :=
   match st.getEndpoint? epId with
   | some ep =>
-    match ep.sendQ.head with
+    match ep.sendHead with
     | some s =>
       match st.getTcb? s with
       | some sTcb =>
@@ -1386,7 +1386,7 @@ when the server's frame is written. -/
               (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid))
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-              sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
+              ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
               (determineTargetCore st tid) len badge m0 m1 m2 m3
               sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
               sTcb.ipcBadged
@@ -1399,7 +1399,7 @@ when the server's frame is written. -/
                   (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid))
                   (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
                   ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
-                  epId s sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩
+                  epId s ⟨sTcb.scBindingScCode⟩
                   (determineTargetCore st s) (determineTargetCore st tid)
                   len badge m0 m1 m2 m3 sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -1456,7 +1456,7 @@ builds. -/
               .ok ((), performReplyRecvArmCapsDeliveredLong
                 (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
                 ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-                (receiveQueueTailCode st epId) rf len badge executingCore stcb.bufferFrame stcb.bufferRights
+                (endpointHeadCode st epId) rf len badge executingCore stcb.bufferFrame stcb.bufferRights
                 stcb.ipcBuffer stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps rf)
                 ct.bufferFrame ct.bufferRights ct.ipcBuffer
                 ct.rootNode ct.rootGuard ct.rootGuardSize)
@@ -1484,13 +1484,13 @@ and its TCB is not held across them. -/
           .ok ((), performReplyRecvArmFaultAnswerLong
             (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
             ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-            (receiveQueueTailCode st epId) executingCore ct.faultKind label ct.faultIp ct.faultSp
+            (endpointHeadCode st epId) executingCore ct.faultKind label ct.faultIp ct.faultSp
             ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
             ct.faultX6 ct.faultX7 rf len)
         else if replyRecvTakeArmCode st epId tid c rid != 0 then
           match st.getEndpoint? epId with
           | some ep =>
-            match ep.sendQ.head with
+            match ep.sendHead with
             | some s =>
               match st.getTcb? s with
               | some sTcb =>
@@ -1504,7 +1504,7 @@ and its TCB is not held across them. -/
                   .ok ((), performReplyRecvArmFaultTakeDeliveredLong
                     (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                     ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-                    sTcb.queueNextCode executingCore ct.faultKind label ct.faultIp ct.faultSp
+                    executingCore ct.faultKind label ct.faultIp ct.faultSp
                     ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
                     ct.faultX6 ct.faultX7 rf len f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
                 | _ => replyRecvLongRendezvousW epId tid c rid badge grant rf len label executingCore st
@@ -1532,7 +1532,7 @@ when the server's frame is written. -/
   | some ct =>
     match st.getEndpoint? epId with
     | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some s =>
         match st.getTcb? s with
         | some sTcb =>
@@ -1544,7 +1544,7 @@ when the server's frame is written. -/
               (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid))
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
-              sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
+              ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
               (determineTargetCore st tid) ct.faultKind label ct.faultIp
               ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
               ct.faultX5 ct.faultX6 ct.faultX7 len m0 m1 m2 m3 sTcb.registerContext mi.length
@@ -1616,7 +1616,7 @@ specification's path. -/
         .ok ((), performReplyRecvArmDeliveredLong
           (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
           ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-          (receiveQueueTailCode st epId) rf len badge executingCore)
+          (endpointHeadCode st epId) rf len badge executingCore)
       else replyRecvLongCapsR epId tid c rid badge grant rf len label executingCore st
 
 /-- The long reply-receive's general arm, its words read where it runs. -/

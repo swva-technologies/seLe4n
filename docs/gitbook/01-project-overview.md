@@ -19,8 +19,8 @@ works forward: executable semantics and proofs are developed together, and the
 kernel *is* the specification. This eliminates the verification gap between
 specification and implementation.
 
-Current state (as of v0.37.200): 716,062 lines of production Lean across 779 files, 86,178 lines across 66 Lean test suites,
-27,545 theorem/lemma declarations, zero unsound constructs.
+Current state (as of v0.37.200): 671,727 lines of production Lean across 778 files, 85,419 lines across 66 Lean test suites,
+26,662 theorem/lemma declarations, zero unsound constructs.
 Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` key).
 
 ## 3. Architectural improvements over seL4
@@ -28,7 +28,7 @@ Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` 
 | Area | seL4 | seLe4n |
 |------|------|--------|
 | **CDT** | Mutable doubly-linked list | Node-stable with O(1) slot transfer |
-| **IPC queuing** | Intrusive linked list | Dual-queue with O(1) arbitrary removal |
+| **IPC queuing** | Intrusive priority queue, insert walks every waiter (seL4 MCS) | One-word priority ring, insert walks at most 256 run leaders; proved bounded wait |
 | **Information flow** | Binary partition | Parameterized N-domain labels |
 | **Scheduling** | Priority round-robin | Priority + EDF with domain partitioning |
 | **Revocation** | Silent error handling | Strict variant with failure context reporting |

@@ -21,7 +21,6 @@ Contains `endpointReplyRecv` preservation for `ipcInvariant`,
 preservation cluster.
 -/
 
-
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
@@ -35,37 +34,34 @@ theorem ipcSchedulerContractPredicates_of_schedulerEq_of_tcbIpcState
     (st st' : SystemState)
     (hSched : st'.scheduler = st.scheduler)
     (hFwd : ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
-      ∃ ty, st.objects[s]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
-        tx.pendingMessage = ty.pendingMessage ∧ tx.queueNext = ty.queueNext ∧
-        tx.queuePrev = ty.queuePrev ∧ tx.queuePPrev = ty.queuePPrev ∧
-        tx.schedContextBinding = ty.schedContextBinding ∧ tx.timeoutBudget = ty.timeoutBudget)
+      ∃ ty, st.objects[s]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState)
     (hContract : ipcSchedulerContractPredicates st) :
     ipcSchedulerContractPredicates st' := by
   obtain ⟨hReady, hBlockSend, hBlockRecv, hBlockCall, hBlockReply, hBlockNotif⟩ := hContract
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro tid tcb hT hMem
-    obtain ⟨ty, hSt, hIS, _⟩ := hFwd tid.toObjId tcb hT
+    obtain ⟨ty, hSt, hIS⟩ := hFwd tid.toObjId tcb hT
     rw [hSched] at hMem
     rw [hIS]
     exact hReady tid ty hSt hMem
   · intro tid tcb epId hT hIpc
-    obtain ⟨ty, hSt, hIS, _⟩ := hFwd tid.toObjId tcb hT
+    obtain ⟨ty, hSt, hIS⟩ := hFwd tid.toObjId tcb hT
     rw [hSched]
     exact hBlockSend tid ty epId hSt (hIS ▸ hIpc)
   · intro tid tcb epId hT hIpc
-    obtain ⟨ty, hSt, hIS, _⟩ := hFwd tid.toObjId tcb hT
+    obtain ⟨ty, hSt, hIS⟩ := hFwd tid.toObjId tcb hT
     rw [hSched]
     exact hBlockRecv tid ty epId hSt (hIS ▸ hIpc)
   · intro tid tcb epId hT hIpc
-    obtain ⟨ty, hSt, hIS, _⟩ := hFwd tid.toObjId tcb hT
+    obtain ⟨ty, hSt, hIS⟩ := hFwd tid.toObjId tcb hT
     rw [hSched]
     exact hBlockCall tid ty epId hSt (hIS ▸ hIpc)
   · intro tid tcb epId hT hIpc
-    obtain ⟨ty, hSt, hIS, _⟩ := hFwd tid.toObjId tcb hT
+    obtain ⟨ty, hSt, hIS⟩ := hFwd tid.toObjId tcb hT
     rw [hSched]
     exact hBlockReply tid ty epId hSt (hIS ▸ hIpc)
   · intro tid tcb nid hT hIpc
-    obtain ⟨ty, hSt, hIS, _⟩ := hFwd tid.toObjId tcb hT
+    obtain ⟨ty, hSt, hIS⟩ := hFwd tid.toObjId tcb hT
     rw [hSched]
     exact hBlockNotif tid ty nid hSt (hIS ▸ hIpc)
 
@@ -80,7 +76,9 @@ theorem consumeCallerReply_preserves_ipcSchedulerContractPredicates
     ipcSchedulerContractPredicates st' :=
   ipcSchedulerContractPredicates_of_schedulerEq_of_tcbIpcState st st'
     (SystemState.consumeCallerReply_scheduler_eq st st' caller rid hStep)
-    (SystemState.consumeCallerReply_tcb_forward st st' caller rid hObjInv hStep) hContract
+    (fun k tx hx => let ⟨ty, hy, hI, _⟩ :=
+      SystemState.consumeCallerReply_tcb_forward st st' caller rid hObjInv hStep k tx hx
+      ⟨ty, hy, hI⟩) hContract
 
 /-- **WS-RM (`v0.35.6`)**: and the removal preserves it — the splice it runs
 first writes only Reply objects, touching neither the scheduler nor a TCB. -/
@@ -92,7 +90,9 @@ theorem removeCallerReplyFrame_preserves_ipcSchedulerContractPredicates
     ipcSchedulerContractPredicates st' :=
   ipcSchedulerContractPredicates_of_schedulerEq_of_tcbIpcState st st'
     (removeCallerReplyFrame_scheduler_eq st st' caller rid hStep)
-    (removeCallerReplyFrame_tcb_forward st st' caller rid hObjInv hStep) hContract
+    (fun k tx hx => let ⟨ty, hy, hI, _⟩ :=
+      removeCallerReplyFrame_tcb_forward st st' caller rid hObjInv hStep k tx hx
+      ⟨ty, hy, hI⟩) hContract
 
 /-- WS-H12a: endpointReplyRecv preserves ipcInvariant.
 Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceiveDual preservation. -/
@@ -588,7 +588,7 @@ theorem endpointCall_preserves_objects_invExt
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some r =>
         simp only [hHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's

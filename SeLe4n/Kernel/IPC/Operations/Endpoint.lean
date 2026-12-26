@@ -1210,6 +1210,26 @@ theorem detachNtfnHead_getNotification? (st : SystemState) (head : SeLe4n.Thread
   · rw [show ({ st with objects := WaitRing.removeLinks st.objects head.word head.word } :
       SystemState).objects[nid]? = _ from h1, h0]
 
+/-- WS-WQ: a link rewrite of the table keeps every kind answer a store check
+reads. -/
+theorem storeLeavesIndexAndTypes_of_linkRewrite {st : SystemState} {o : ObjectStore}
+    (h : WaitRing.LinkRewrite st.objects o) (id : SeLe4n.ObjId) (ty : KernelObjectType) :
+    storeLeavesIndexAndTypes { st with objects := o } id ty = storeLeavesIndexAndTypes st id ty := by
+  have e := h.objectType id
+  unfold storeLeavesIndexAndTypes storeKeepsKind
+  dsimp only
+  cases h1 : st.objects[id]? <;> cases h2 : o[id]? <;> rw [h1, h2] at e <;> simp_all
+
+/-- WS-WQ: a link rewrite of the table keeps which keys hold a TCB. -/
+theorem getTcb?_isSome_of_linkRewrite {st : SystemState} {o : ObjectStore}
+    (h : WaitRing.LinkRewrite st.objects o) (tid : SeLe4n.ThreadId) :
+    (({ st with objects := o } : SystemState).getTcb? tid).isSome = (st.getTcb? tid).isSome := by
+  unfold SystemState.getTcb?
+  dsimp only
+  rcases h.2.2 tid.toObjId with e | ⟨_, _, h1, h2, _⟩
+  · rw [e]
+  · rw [h1, h2]; rfl
+
 @[simp] theorem le_detachNtfnHead_objects_capacity {n : Nat} (st : SystemState)
     (head : SeLe4n.ThreadId) (h : n ≤ st.objects.capacity) :
     n ≤ (detachNtfnHead st head).objects.capacity := by
@@ -1275,16 +1295,6 @@ theorem ntfnLinksRewritten.field_bwd {α : Type} {st s : SystemState}
     ∃ t, st.objects[k]? = some (.tcb t) ∧ f t' = f t := by
   obtain ⟨t, ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_bwd hT
   exact ⟨t, ht, hf t np nn lp ln⟩
-
-/-- ...read forwards. -/
-theorem ntfnLinksRewritten.field_fwd {α : Type} {st s : SystemState}
-    (h : ntfnLinksRewritten st s) (f : TCB → α)
-    (hf : ∀ (t : TCB) np nn lp ln,
-      f { t with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
-    {k : SeLe4n.ObjId} {t : TCB} (hT : st.objects[k]? = some (.tcb t)) :
-    ∃ t', s.objects[k]? = some (.tcb t') ∧ f t' = f t := by
-  obtain ⟨t', ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_fwd hT
-  exact ⟨_, ht, hf t np nn lp ln⟩
 
 /-- A notification-link rewrite is a `kindPreservingWrite`: each key holds
 what it held, or a thread with only its two notification links rewritten. -/
@@ -7529,8 +7539,8 @@ theorem removeCallerReplyFrame_tcb_forward (st st' : SystemState)
     ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.queueNext = ty.queueNext ∧ tx.queuePrev = ty.queuePrev ∧
-        tx.queuePPrev = ty.queuePPrev ∧ tx.schedContextBinding = ty.schedContextBinding ∧
+        tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
+        tx.schedContextBinding = ty.schedContextBinding ∧
         tx.timeoutBudget = ty.timeoutBudget := by
   intro s tx hx
   rw [removeCallerReplyFrame_eq] at hStep
@@ -7544,8 +7554,8 @@ theorem removeCallerReplyFrame_tcb_backward (st st' : SystemState)
     ∀ (s : SeLe4n.ObjId) (ty : TCB), st.objects[s]? = some (.tcb ty) →
       ∃ tx, st'.objects[s]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.queueNext = ty.queueNext ∧ tx.queuePrev = ty.queuePrev ∧
-        tx.queuePPrev = ty.queuePPrev ∧ tx.schedContextBinding = ty.schedContextBinding ∧
+        tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
+        tx.schedContextBinding = ty.schedContextBinding ∧
         tx.timeoutBudget = ty.timeoutBudget := by
   intro s ty hy
   rw [removeCallerReplyFrame_eq] at hStep
@@ -10436,19 +10446,10 @@ state and pending message unchanged. -/
 theorem tcb_queue_backward (h : donationPopFrame st st') (tid : SeLe4n.ObjId) (tcb' : TCB)
     (hTcb' : st'.objects[tid]? = some (.tcb tcb')) :
     ∃ tcb, st.objects[tid]? = some (.tcb tcb) ∧
-      tcb.queueNext = tcb'.queueNext ∧ tcb.queuePrev = tcb'.queuePrev ∧
+      tcb.waitNext = tcb'.waitNext ∧ tcb.waitPrev = tcb'.waitPrev ∧
       tcb.ipcState = tcb'.ipcState ∧ tcb.pendingMessage = tcb'.pendingMessage := by
   obtain ⟨tcb, hPre, _, _, rfl⟩ := h.tcbBack tid tcb' hTcb'
   exact ⟨tcb, hPre, rfl, rfl, rfl, rfl⟩
-
-/-- And forward. -/
-theorem tcb_queue_forward (h : donationPopFrame st st') (tid : SeLe4n.ObjId) (tcb : TCB)
-    (hTcb : st.objects[tid]? = some (.tcb tcb)) :
-    ∃ tcb', st'.objects[tid]? = some (.tcb tcb') ∧
-      tcb'.queueNext = tcb.queueNext ∧ tcb'.queuePrev = tcb.queuePrev ∧
-      tcb'.ipcState = tcb.ipcState ∧ tcb'.pendingMessage = tcb.pendingMessage := by
-  obtain ⟨tcb', hPost, _, _, rfl⟩ := h.tcbFwd tid tcb hTcb
-  exact ⟨_, hPost, rfl, rfl, rfl, rfl⟩
 
 /-- **A pop frame moves no thread's view that ignores its binding codes.** -/
 theorem getTcb?_map_eq {β : Type} (h : donationPopFrame st st') (p : TCB → β)
@@ -10889,7 +10890,7 @@ theorem returnDonatedSchedContext_tlbShootdown_eq
 the wake path creates a badge-only `IpcMessage` and stores it in the waiter's
 `pendingMessage` field via `storeTcbIpcStateAndMessage`. This unconditionally
 overwrites any previous `pendingMessage` value. This is safe because:
-1. `notificationWaiterConsistent` guarantees threads in the wait queue have
+1. `waitRingsConsistent` guarantees threads in the wait queue have
    `ipcState = .blockedOnNotification oid` — they entered via `notificationWait`
    which transitions from `.ready` without modifying `pendingMessage`.
 2. The `storeTcbIpcStateAndMessage` call atomically sets both `ipcState := .ready`
@@ -11071,18 +11072,16 @@ def notificationSignalRing (st : SystemState) (notificationId : SeLe4n.ObjId) : 
       | none => {}
   | none => {}
 
-/-- WS-ZA ZA4.4, WS-WQ: the ring neighbours a blocking wait relinks as `waiter`
-joins the queue by priority, read before the park: the waiter it joins before
+/-- WS-WQ: the ring neighbours `waiter` relinks as it joins, by priority, the
+ring whose first waiter is `h`, read before the join: the waiter it joins before
 (`WaitRing.insertPoint`, or the first waiter when it joins at the back), that
 waiter's predecessor, and the run leader before it when the newcomer starts a
-run (`WaitRing.insertLinks`).  Empty when the queue is empty or the wait
-consumes a badge. -/
-def notificationWaitRing (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) : RingNeighbours :=
-  let h := notificationWaitHeadCode st notificationId
+run (`WaitRing.insertLinks`).  Empty when the ring is empty.  The notification
+wait and the endpoint block both join a ring this way. -/
+def ringJoinNeighbours (o : ObjectStore) (h : UInt64) (waiter : SeLe4n.ThreadId) :
+    RingNeighbours :=
   if h = 0 then {}
   else
-    let o := st.objects
     let b := WaitRing.insertPoint o h waiter.word
     let c := if b ≠ 0 then b else h
     let pc := WaitRing.tcbWordAt o TCB.waitPrevCode c
@@ -11091,6 +11090,13 @@ def notificationWaitRing (st : SystemState) (notificationId : SeLe4n.ObjId)
       waitNext := SeLe4n.ThreadId.ofLinkCode c
       leadPrev := if startsRun then
           SeLe4n.ThreadId.ofLinkCode (WaitRing.tcbWordAt o TCB.runLeadPrevCode c) else none }
+
+/-- WS-ZA ZA4.4, WS-WQ: the ring neighbours a blocking wait relinks
+(`ringJoinNeighbours`), read before the park.  Empty when the queue is empty or
+the wait consumes a badge. -/
+def notificationWaitRing (st : SystemState) (notificationId : SeLe4n.ObjId)
+    (waiter : SeLe4n.ThreadId) : RingNeighbours :=
+  ringJoinNeighbours st.objects (notificationWaitHeadCode st notificationId) waiter
 
 /-- **A notification bound to a thread other than `waiter`** (seL4's
 `handleRecv`, `boundTCB && boundTCB != ksCurThread`): a wait on it is refused

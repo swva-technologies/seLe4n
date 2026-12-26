@@ -149,11 +149,8 @@ unbound, are not asked here: on the pre-state neither holds
 The reply id itself is asked to be unreserved, as the link's guard asks it. -/
 @[inline] def receiveCallDonatesPastPop (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) (popCode : UInt64) : Bool :=
-  sendWakesInPlace st endpointId s sTcb.queueNext &&
+  sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
-  (match sTcb.queueNext with
-   | none => true
-   | some n => receiver != n) &&
   storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
   st.objects.findsKey receiver.toObjId &&
   sTcb.replyObject.isNone &&
@@ -163,55 +160,20 @@ The reply id itself is asked to be unreserved, as the link's guard asks it. -/
   sTcb.scBindingScCode != popCode &&
   callerContextReady st s sTcb rid &&
   !rid.isReserved
-
-/-- `receiveCallDonatesPastPop` as it is compiled: the caller's successor asked
-of its link code. -/
-@[inline] def receiveCallDonatesPastPopImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) (popCode : UInt64) : Bool :=
-  sendWakesInPlaceCode st endpointId s sTcb.queueNextCode &&
-  !receiver.isReserved && receiver != s &&
-  queueSuccessorDiffers receiver sTcb.queueNextCode &&
-  storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
-  st.objects.findsKey receiver.toObjId &&
-  sTcb.replyObject.isNone &&
-  (match sTcb.ipcState with
-   | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
-   | _ => false) &&
-  sTcb.scBindingScCode != popCode &&
-  callerContextReady st s sTcb rid &&
-  !rid.isReserved
-
-@[csimp] theorem receiveCallDonatesPastPop_eq_impl :
-    @receiveCallDonatesPastPop = @receiveCallDonatesPastPopImpl := by
-  funext st endpointId receiver s sTcb rid popCode
-  unfold receiveCallDonatesPastPop receiveCallDonatesPastPopImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
-  rfl
 
 /-- The send rendezvous's in-place guard carries over to a state with every key
 found where it was, every key holding an object of the same kind and every
 thread still a thread. -/
 theorem sendWakesInPlace_of_frame {s s' : SystemState} (epId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
+    (head : SeLe4n.ThreadId)
     (hK : s'.objectsKeepFinds s)
     (hV : ∀ x, s'.getObjectType? x = s.getObjectType? x)
-    (hTcb : ∀ p : SeLe4n.ThreadId, (s.getTcb? p).isSome = true → (s'.getTcb? p).isSome = true)
-    (h : sendWakesInPlace s epId head next = true) :
-    sendWakesInPlace s' epId head next = true := by
-  have hS : ∀ {id ty}, storeLeavesIndexAndTypes s id ty = true →
-      storeLeavesIndexAndTypes s' id ty = true :=
-    fun h => storeLeavesIndexAndTypes_of_frame hV h
+    (h : sendWakesInPlace s epId head = true) :
+    sendWakesInPlace s' epId head = true := by
   unfold sendWakesInPlace at h ⊢
   simp only [Bool.and_eq_true] at h ⊢
-  obtain ⟨⟨⟨⟨⟨a1, a2⟩, a3⟩, a4⟩, a5⟩, a6⟩ := h
-  refine ⟨⟨⟨⟨⟨a1, hS a2⟩, (hK _).trans a3⟩, hS a4⟩, (hK _).trans a5⟩, ?_⟩
-  revert a6
-  cases next with
-  | none => exact id
-  | some n =>
-    simp only [Bool.and_eq_true]
-    rintro ⟨⟨⟨⟨c1, c2⟩, c3⟩, c4⟩, c5⟩
-    exact ⟨⟨⟨⟨c1, c2⟩, hS c3⟩, (hK _).trans c4⟩, hTcb _ c5⟩
+  obtain ⟨⟨a1, a2⟩, a3⟩ := h
+  exact ⟨⟨a1, storeLeavesIndexAndTypes_of_frame hV a2⟩, (hK _).trans a3⟩
 
 end PastPopGuard
 
@@ -265,7 +227,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hG' := hG
   simp only [receiveCallDonatesPastPop, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩, hRidRes⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩, hRidRes⟩ := hG'
   have hst : s.toObjId ≠ tid.toObjId := fun e =>
     hRS (SeLe4n.ThreadId.toObjId_injective _ _ e).symm
   obtain ⟨k, hk, hk0⟩ : ∃ k, sTcb.scBindingScCode = k ∧ ¬k = 0 :=
@@ -393,7 +355,6 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hBind : sTcb1.scBindingScCode = sTcb.scBindingScCode := wl TCB.scBindingScCode (fun _ => rfl)
   have hAff : sTcb1.cpuAffinity = sTcb.cpuAffinity := wl TCB.cpuAffinity (fun _ => rfl)
   have hROc : sTcb1.replyObjectCode = sTcb.replyObjectCode := wl TCB.replyObjectCode (fun _ => rfl)
-  have hQ : sTcb1.queueNext = sTcb.queueNext := by simp only [TCB.queueNext, hKept.queueNext]
   have hDs : determineTargetCore P s = determineTargetCore st s := by
     unfold determineTargetCore
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hsP, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS]
@@ -426,7 +387,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
     have := congrArg SchedContext.scReply ekP
     exact this
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
-  have hSWP := sendWakesInPlace_of_frame epId s sTcb.queueNext hKP hV hTcbP hSW
+  have hSWP := sendWakesInPlace_of_frame epId s hKP hV hSW
   have hLRtP := hSL hLRt
   have hFRtP := (hKP _).trans hFRt
   have hLRP := hSL hLR
@@ -434,7 +395,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hLscP := hSL hLsc
   have hFscP := (hKP _).trans hFsc
   unfold receiveCallDonatesInPlace receiveCallTakesReplyInPlace
-  rw [hPtG, hPrG, hQ, hRO', hKept.ipcState]
+  rw [hPtG, hPrG, hRO', hKept.ipcState]
   simp only [callDonationReady_eq_callerContextReady, callerContextReady, hBind, hk, hk0, ↓reduceIte, hkPG, hBT,
     hSRp, hB0, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq, beq_self_eq_true,
     Option.isSome_some, Bool.true_and]
@@ -465,15 +426,15 @@ caller it takes and the receiver. -/
 theorem storeReceiveCallReady_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
     (π : UInt64 → UInt64) (st : SystemState) (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (hS : r ≠ s) (hR : r ≠ receiver) :
-    storeReceiveCallReady (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) endpointId s nextCode
+    storeReceiveCallReady (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) endpointId s
         receiver rid =
-      (storeReceiveCallReady st endpointId s nextCode receiver rid).mapTcbInPlace r
+      (storeReceiveCallReady st endpointId s receiver rid).mapTcbInPlace r
         (TCB.withMessageSlots ρ μ π) := by
   unfold storeReceiveCallReady
   dsimp only
-  rw [storePopHead_msg r ρ μ π st endpointId false s _,
+  rw [storePopHead_msg r ρ μ π st endpointId s,
     updateTcb_msg r ρ μ π _ s _ (fun h => absurd h.symm hS),
     modifyObject_msg r ρ μ _ rid.toObjId _ (fun o => by cases o <;> rfl),
     updateTcb_msg r ρ μ π _ s _ (fun h => absurd h.symm hS),
@@ -561,38 +522,14 @@ asked here: it frees the reply object and leaves the server holding the context
 it keeps, so the take donates nothing (`keepHeldPop_callTakeGuard`). -/
 @[inline] def receiveCallTakesPastPop (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) : Bool :=
-  sendWakesInPlace st endpointId s sTcb.queueNext &&
+  sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
-  (match sTcb.queueNext with
-   | none => true
-   | some n => receiver != n) &&
   storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
   st.objects.findsKey receiver.toObjId &&
   sTcb.replyObject.isNone &&
   (match sTcb.ipcState with
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
    | _ => false)
-
-/-- `receiveCallTakesPastPop` as it is compiled: the caller's successor asked
-of its link code. -/
-@[inline] def receiveCallTakesPastPopImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver s : SeLe4n.ThreadId) (sTcb : TCB) : Bool :=
-  sendWakesInPlaceCode st endpointId s sTcb.queueNextCode &&
-  !receiver.isReserved && receiver != s &&
-  queueSuccessorDiffers receiver sTcb.queueNextCode &&
-  storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
-  st.objects.findsKey receiver.toObjId &&
-  sTcb.replyObject.isNone &&
-  (match sTcb.ipcState with
-   | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
-   | _ => false)
-
-@[csimp] theorem receiveCallTakesPastPop_eq_impl :
-    @receiveCallTakesPastPop = @receiveCallTakesPastPopImpl := by
-  funext st endpointId receiver s sTcb
-  unfold receiveCallTakesPastPop receiveCallTakesPastPopImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
-  rfl
 
 /-- A call donates nothing to a receiver bound to a context: seL4-MCS's
 `reply_push` donates only to a receiver holding none. -/
@@ -613,11 +550,8 @@ carries the rest and proves that one), and the return clears the receiver's
 binding (`receiveReturnSchedContext_callDonationGuard`). -/
 @[inline] def receiveCallDonatesPastReply (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlace st endpointId s sTcb.queueNext &&
+  sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
-  (match sTcb.queueNext with
-   | none => true
-   | some n => receiver != n) &&
   storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
   st.objects.findsKey receiver.toObjId &&
   sTcb.replyObject.isNone &&
@@ -628,31 +562,6 @@ binding (`receiveReturnSchedContext_callDonationGuard`). -/
    | some rt => (rt.scBindingScCode == 0 || receiveReturnFires true st receiver) &&
        callerContextReady st s sTcb rid
    | none => false)
-
-/-- `receiveCallDonatesPastReply` as it is compiled: the caller's successor
-asked of its link code. -/
-@[inline] def receiveCallDonatesPastReplyImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlaceCode st endpointId s sTcb.queueNextCode &&
-  !receiver.isReserved && receiver != s &&
-  queueSuccessorDiffers receiver sTcb.queueNextCode &&
-  storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
-  st.objects.findsKey receiver.toObjId &&
-  sTcb.replyObject.isNone &&
-  (match sTcb.ipcState with
-   | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
-   | _ => false) &&
-  (match st.getTcb? receiver with
-   | some rt => (rt.scBindingScCode == 0 || receiveReturnFires true st receiver) &&
-       callerContextReady st s sTcb rid
-   | none => false)
-
-@[csimp] theorem receiveCallDonatesPastReply_eq_impl :
-    @receiveCallDonatesPastReply = @receiveCallDonatesPastReplyImpl := by
-  funext st endpointId receiver s sTcb rid
-  unfold receiveCallDonatesPastReply receiveCallDonatesPastReplyImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
-  rfl
 
 /-- **The reply leg carries the receive leg's donating take**: on the state the
 reply leg leaves (the caller `c` woken holding `msg`, its reply object
@@ -702,7 +611,7 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hTc' : tid.toObjId ≠ c.toObjId := fun e => hNe (SeLe4n.ThreadId.toObjId_injective _ _ e)
   have hG' := hG
   simp only [receiveCallTakesPastPop, Bool.and_eq_true] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩ := hG'
   have hRtO : st.objects[tid.toObjId]? = some (.tcb rt) :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hRtT
   have hTr : tid.toObjId ≠ rid.toObjId := fun e => by rw [e, hRp] at hRtO; cases hRtO
@@ -763,7 +672,6 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hBind : sTcb1.scBindingScCode = sTcb.scBindingScCode := wl TCB.scBindingScCode (fun _ => rfl)
   have hAff : sTcb1.cpuAffinity = sTcb.cpuAffinity := wl TCB.cpuAffinity (fun _ => rfl)
   have hROc : sTcb1.replyObjectCode = sTcb.replyObjectCode := wl TCB.replyObjectCode (fun _ => rfl)
-  have hQ : sTcb1.queueNext = sTcb.queueNext := by simp only [TCB.queueNext, hKept.queueNext]
   obtain ⟨rt1, hRt1, e2⟩ := agreeAt_tcb (hView _ hTc' hTr) hRtO
   have hB2 : rt1.scBindingScCode = rt.scBindingScCode := by
     have := congrArg TCB.scBindingScCode e2; exact this
@@ -785,7 +693,7 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hRtG : T.getTcb? tid = some rt1 := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hRt1
   have hRpG : T.getReply? rid = some rp.consumed := (SystemState.getReply?_eq_some_iff _ _ _).mpr hTR
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
-  have hSWT := sendWakesInPlace_of_frame epId s sTcb.queueNext hKF hV hTcb hSW
+  have hSWT := sendWakesInPlace_of_frame epId s hKF hV hSW
   have hLRtT := hSL hLRt
   have hFRtT := (hKF _).trans hFRt
   have hLRT := hSL hLR
@@ -838,9 +746,9 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
         TCB.schedContextBinding, hB2, hO2])]
   refine ⟨agreeAt_of_not_tcb (hView _ hEc hEr) (fun _ e => by cases e) hE, sTcb1, hsT, hKept,
     hBind, hDs, hDt, ?_, ?_, rt1, hRtG, hB2, hFires⟩
-  · simp only [Bool.not_eq_true', bne_iff_ne, ne_eq] at hRS hRN hRRes
+  · simp only [Bool.not_eq_true', bne_iff_ne, ne_eq] at hRS hRRes
     unfold receiveCallTakesReplyInPlace
-    rw [hRpG, hQ, hRO', hKept.ipcState]
+    rw [hRpG, hRO', hKept.ipcState]
     simp only [hRtG, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true,
       Bool.not_eq_true', bne_iff_ne, ne_eq, Option.isSome_some]
     have hRidRes : rid.isReserved = false := by
@@ -972,7 +880,7 @@ theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : Se
   have hst : s ≠ tid := by
     have h := hTk
     simp only [receiveCallTakesReplyInPlace, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-    exact fun e => h.1.1.1.1.1.1.1.1.1.2 e.symm
+    exact fun e => h.1.1.1.1.1.1.1.1.2 e.symm
   have hsT : s.toObjId ≠ tid.toObjId := fun e => hst (SeLe4n.ThreadId.toObjId_injective _ _ e)
   obtain ⟨rt', hRt', hRtR⟩ := receiveReturnSchedContext_getTcb?_self_of_fires hF
   rw [hRt] at hRt'
@@ -1049,11 +957,10 @@ theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : Se
   have hSL : ∀ id ty, storeLeavesIndexAndTypes R id ty = storeLeavesIndexAndTypes T id ty :=
     fun _ _ => Bool.eq_iff_iff.mpr ⟨fun h => storeLeavesIndexAndTypes_of_frame (fun x => (hV x).symm) h,
       fun h => storeLeavesIndexAndTypes_of_frame hV h⟩
-  have hSW : ∀ n, sendWakesInPlace R epId s n = sendWakesInPlace T epId s n :=
-    fun n => Bool.eq_iff_iff.mpr
-      ⟨fun h => sendWakesInPlace_of_frame epId s n (fun k => (hKF k).symm) (fun x => (hV x).symm)
-          (fun p hp => (hTcb p).symm.trans hp) h,
-        fun h => sendWakesInPlace_of_frame epId s n hKF hV (fun p hp => (hTcb p).trans hp) h⟩
+  have hSW : sendWakesInPlace R epId s = sendWakesInPlace T epId s :=
+    Bool.eq_iff_iff.mpr
+      ⟨fun h => sendWakesInPlace_of_frame epId s (fun k => (hKF k).symm) (fun x => (hV x).symm) h,
+        fun h => sendWakesInPlace_of_frame epId s hKF hV h⟩
   have hKF' : ∀ k, R.objects.findsKey k = T.objects.findsKey k := hKF
   refine ⟨hER, hsR, ?_, ?_, ?_⟩
   · unfold determineTargetCore

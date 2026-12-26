@@ -74,7 +74,7 @@ private theorem restoreVictimReady (v : SeLe4n.ThreadId)
     ∀ t', (Lifecycle.Suspend.restoreToReadyStaging s v restart).objects[v.toObjId]? = some (.tcb t') →
       t'.ipcState = ThreadIpcState.ready := by
   intro t' h
-  rcases restoreToReadyStaging_tcb_pullback s v restart tV hI hL v.toObjId t' h with ⟨hne, _⟩ | ⟨_, rfl⟩
+  rcases restoreToReadyStaging_tcb_pullback s v restart tV hI (lookupTcb_some_objects s v tV hL) v.toObjId t' h with ⟨hne, _⟩ | ⟨_, rfl⟩
   · exact absurd rfl hne
   · unfold restoredTcb
     cases restart <;> rfl
@@ -192,20 +192,18 @@ theorem cancelIpcBlocking_victim_ready
 -- §2  The four-arm composite over the pure teardown
 -- ============================================================================
 
-/-- **WS-RR RR8.10**: the reply arm's five premises, named.
+/-- **WS-RR RR8.10**: the reply arm's four premises, named.
 
-They are cited together everywhere — the arm keystone takes all five — so they
-get one name rather than five positional hypotheses threaded through the
+They are cited together everywhere — the arm keystone takes all four — so they
+get one name rather than four positional hypotheses threaded through the
 composite.  None is entailed by `ipcInvariantFull`: the reply-stack resolution
 (`cancelDonationResolves`) follows from `donationChainWellFormed`, a separate
-predicate, or from a pre-state commit check, `sweptThreadOffQueueChains` is the queue-connectivity fact
-the bundle carries nowhere, and the last three are the local coherence facts
-WS-HP HP7 measured as stated rather than derived.  (`v0.36.136` retired a sixth,
-the queue coherence of a holder the reclaim used to pull off its endpoint: the
-reclaim no longer touches the holder's queue.) -/
+predicate, or from a pre-state commit check, and the last three are the local
+coherence facts WS-HP HP7 measured as stated rather than derived.  (WS-WQ
+retired a fifth, the victim's queue connectivity: a thread off every ring holds
+no link, which the ring invariant states.) -/
 structure cancelReplyArmPremises (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB) : Prop where
   resolves : cancelDonationResolves st v tcbV
-  offQueue : sweptThreadOffQueueChains st v
   owed : ∀ rid, tcbV.replyObject = some rid → replyFrameHeadHolderDonation st rid v
   holder : donatedContextIsOwnerFrameHead st v
   stack : cancelDonationStackValid st v tcbV
@@ -213,23 +211,15 @@ structure cancelReplyArmPremises (st : SystemState) (v : SeLe4n.ThreadId) (tcbV 
 /-- **WS-RR RR8.10**: the teardown's premises, **gated on the arm that needs
 them**.
 
-Three fields, one per non-identity arm, each an implication from that arm's own
-`ipcState` equation.  The `.ready` arm appears nowhere, which is the point: it
-commits no write, so it owes nothing, and an unconditional pack would have made
-it carry the reply arm's five facts to prove that the identity preserves the
-bundle.
+WS-WQ: only the reply arm owes anything.  The endpoint and notification arms
+remove the victim from its ring, which needs no premise beyond the bundle (the
+ring removal closes the gap from the victim's own links), and the `.ready` arm
+commits no write.
 
 The gate is the `ipcState` equation rather than a re-spelled arm classifier,
-because that equation is exactly what each arm theorem already takes — so a
-caller that has the equation has the gate, and no second reading of "which arm is
-this" enters the tree. -/
+because that equation is exactly what the arm theorem already takes. -/
 structure cancelIpcBlockingArmPremises (st : SystemState) (v : SeLe4n.ThreadId)
     (tcbV : TCB) : Prop where
-  endpointArm : ∀ epId, (tcbV.ipcState = ThreadIpcState.blockedOnSend epId ∨
-      tcbV.ipcState = ThreadIpcState.blockedOnReceive epId ∨
-      tcbV.ipcState = ThreadIpcState.blockedOnCall epId) → sweptThreadQueueCoherent st v
-  notificationArm : ∀ nId, tcbV.ipcState = ThreadIpcState.blockedOnNotification nId →
-    sweptThreadOffQueueChains st v
   replyArm : ∀ epV, tcbV.ipcState = ThreadIpcState.blockedOnReply epV →
     cancelReplyArmPremises st v tcbV
 
@@ -258,21 +248,21 @@ theorem cancelIpcBlocking_preserves_ipcInvariantFull
     exact hBundle
   | blockedOnSend ep =>
     exact cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
-      (Or.inl hIp) hBundle hAllBudgetsNone (hArms.endpointArm ep (Or.inl hIp))
+      (Or.inl hIp) hBundle hAllBudgetsNone
   | blockedOnReceive ep =>
     exact cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
-      (Or.inr (Or.inl hIp)) hBundle hAllBudgetsNone (hArms.endpointArm ep (Or.inr (Or.inl hIp)))
+      (Or.inr (Or.inl hIp)) hBundle hAllBudgetsNone
   | blockedOnCall ep =>
     exact cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
-      (Or.inr (Or.inr hIp)) hBundle hAllBudgetsNone (hArms.endpointArm ep (Or.inr (Or.inr hIp)))
+      (Or.inr (Or.inr hIp)) hBundle hAllBudgetsNone
   | blockedOnNotification nId =>
     exact cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull st v tcbV nId hObjInv
-      hLookup hIp hBundle (hArms.notificationArm nId hIp)
+      hLookup hIp hBundle
   | blockedOnReply ep =>
     have hR := hArms.replyArm ep hIp
     exact cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
       hIp hBundle hR.resolves (hAllBudgetsNone v tcbV (lookupTcb_some_objects st v tcbV hLookup))
-      hR.offQueue hR.owed hR.holder hR.stack
+      hR.owed hR.holder hR.stack
 
 -- ============================================================================
 -- §4  The lift to the cross-core composite
@@ -320,9 +310,9 @@ theorem cancelIpcBlockingOnCore_preserves_ipcInvariantFull
 --     invariants read, so their owner is the accessor, not this bundle.
 --   * `spliceOutMidQueueNode_placement_frame` → `CleanupPreservation.lean`,
 --     beside `spliceOutMidQueueNode_tcb_lookup` / `_tcb_backward`.
---   * `removeFromAllEndpointQueues_getSchedContext?_eq` / `_placement_frame` →
+--   * `removeFromEndpointWaitQueue_getSchedContext?_eq` / `_placement_frame` →
 --     `Lifecycle/Invariant/CancellationQueueShape.lean`, beside
---     `removeFromAllEndpointQueues_nonEndpoint`.
+--     `removeFromEndpointWaitQueue_nonEndpoint`.
 --   * `removeFromNotificationWaitQueue_getSchedContext?_eq` /
 --     `_placement_frame` (and the `Option`-level `_getTcb?_eq` the second is one
 --     consequence of) → `Lifecycle/Invariant/CancellationNotificationShape.lean`,
@@ -632,10 +622,9 @@ theorem cancelIpcBlocking_refillViewsKept_of_return (st : SystemState) (v : SeLe
     fun e => (restoreToReadyStaging_refillViewsKept _ v _
       (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv)).trans
       (.of_getSchedContext?_eq (removeFromBlockingEndpoint_getSchedContext?_eq st v e hInv)
-        fun t => tcbRefillView_bind_of_threadState (by
-          rw [removeFromBlockingEndpoint_getTcb?_eq_splice st v e hInv t]
-          exact spliceOutMidQueueNode_tcbField_frame TCB.threadState
-            (fun _ _ _ _ _ _ _ => rfl) st v hInv t))
+        fun t => tcbRefillView_bind_of_threadState
+          ((removeFromBlockingEndpoint_reach st v e hInv).tcbField_frame TCB.threadState
+            (fun _ _ _ _ _ => rfl) t))
   unfold Lifecycle.Suspend.cancelIpcBlocking Lifecycle.Suspend.restoreToReadyCancelled
   cases hIp : tcbV.ipcState with
   | ready =>
@@ -649,7 +638,7 @@ theorem cancelIpcBlocking_refillViewsKept_of_return (st : SystemState) (v : SeLe
       (.of_getSchedContext?_eq (removeFromNotificationWaitQueue_getSchedContext?_eq st v hInv)
         fun t => tcbRefillView_bind_of_threadState
           (removeFromNotificationWaitQueue_tcbField_frame TCB.threadState
-            (fun _ _ _ _ _ _ _ => rfl) st v hInv t))
+            (fun _ _ _ _ _ => rfl) st v hInv t))
   | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st v tcbV hInv
@@ -749,10 +738,8 @@ theorem cancelIpcBlocking_yieldLinksKept (st : SystemState) (v : SeLe4n.ThreadId
     (tcbV : TCB) (hInv : st.objects.invExt) :
     YieldLinksKept (Lifecycle.Suspend.cancelIpcBlocking st v tcbV) st := by
   have hEp : ∀ e, YieldLinksKept (removeFromBlockingEndpoint st v e) st := fun e =>
-    .of_tcbMap (fun t => by
-        rw [removeFromBlockingEndpoint_getTcb?_eq_splice st v e hInv t]
-        exact spliceOutMidQueueNode_tcbField_frame TCB.yieldToCode
-          (fun _ _ _ _ _ _ _ => rfl) st v hInv t)
+    .of_tcbMap (fun t => (removeFromBlockingEndpoint_reach st v e hInv).tcbField_frame
+        TCB.yieldToCode (fun _ _ _ _ _ => rfl) t)
       (removeFromBlockingEndpoint_getSchedContext?_eq st v e hInv)
   have hEpR := fun e => (restoreToReadyStaging_yieldLinksKept _ v true
     (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv)).trans (hEp e)
@@ -766,7 +753,7 @@ theorem cancelIpcBlocking_yieldLinksKept (st : SystemState) (v : SeLe4n.ThreadId
     exact (restoreToReadyStaging_yieldLinksKept _ v _
       (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv)).trans
       (.of_tcbMap (fun t => removeFromNotificationWaitQueue_tcbField_frame TCB.yieldToCode
-          (fun _ _ _ _ _ _ _ => rfl) st v hInv t)
+          (fun _ _ _ _ _ => rfl) st v hInv t)
         (removeFromNotificationWaitQueue_getSchedContext?_eq st v hInv))
   | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
@@ -874,23 +861,12 @@ link, never a link word. -/
 theorem cancelIpcBlocking_notificationLinksKept (st : SystemState) (v : SeLe4n.ThreadId)
     (tcbV : TCB) (hInv : st.objects.invExt) :
     NotificationLinksKept (Lifecycle.Suspend.cancelIpcBlocking st v tcbV) st := by
-  have hEp : ∀ e, NotificationLinksKept (removeFromBlockingEndpoint st v e) st := fun e =>
-    have hExt := spliceOutMidQueueNode_preserves_objects_invExt st v hInv
-    .of_kindFrames
-      (fun a n ha => ((removeFromBlockingEndpoint_nonEndpoint st v e hExt a _
-          (fun _ hc => KernelObject.noConfusion hc)).mpr
-        ((spliceOutMidQueueNode_nonTcb st v hInv a _ (fun _ hc => KernelObject.noConfusion hc)).mpr ha)))
-      (fun a n ha => (spliceOutMidQueueNode_nonTcb st v hInv a _
-          (fun _ hc => KernelObject.noConfusion hc)).mp
-        ((removeFromBlockingEndpoint_nonEndpoint st v e hExt a _
-          (fun _ hc => KernelObject.noConfusion hc)).mp ha))
-      (fun a sc ha => ((removeFromBlockingEndpoint_nonEndpoint st v e hExt a _
-          (fun _ hc => KernelObject.noConfusion hc)).mpr
-        ((spliceOutMidQueueNode_nonTcb st v hInv a _ (fun _ hc => KernelObject.noConfusion hc)).mpr ha)))
-      (fun a sc ha => (spliceOutMidQueueNode_nonTcb st v hInv a _
-          (fun _ hc => KernelObject.noConfusion hc)).mp
-        ((removeFromBlockingEndpoint_nonEndpoint st v e hExt a _
-          (fun _ hc => KernelObject.noConfusion hc)).mp ha))
+  have hEp : ∀ e, NotificationLinksKept (removeFromBlockingEndpoint st v e) st := fun e k => by
+    rcases (removeFromBlockingEndpoint_reach st v e hInv).2 k with
+      h | ⟨e0, e1, he, he'⟩ | ⟨t, t', ht, ht', _⟩
+    · rw [h]
+    · rw [he, he']; rfl
+    · rw [ht, ht']; rfl
   have hEpR := fun e => (restoreToReadyStaging_notificationLinksKept _ v true
     (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv)).trans (hEp e)
   unfold Lifecycle.Suspend.cancelIpcBlocking Lifecycle.Suspend.restoreToReadyCancelled
@@ -940,53 +916,6 @@ theorem cancelIpcBlocking_determineTargetCore_eq (st : SystemState)
   determineTargetCore_congr st _ x
     (TCB.map_cpuAffinity_of_placement (cancelIpcBlocking_placement_frame st victim tcb hInv x))
 
-/-- The mid-queue splice rewrites threads only. -/
-theorem spliceOutMidQueueNode_tableReferenceFrame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
-    SystemState.TableReferenceFrame st (spliceOutMidQueueNode st tid) :=
-  SystemState.TableReferenceFrame.of_offTcb
-    (fun k o hNot => spliceOutMidQueueNode_nonTcb st tid hInv k o hNot)
-    (spliceOutMidQueueNode_sameTaintWords st tid hInv)
-
-/-- WS-ZA ZA6.33: the targeted dequeue rewrites one endpoint's queue ends only,
-so it keeps every endpoint's registration flag. -/
-theorem removeFromBlockingEndpoint_tableReferenceFrame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
-    SystemState.TableReferenceFrame st (removeFromBlockingEndpoint st tid e) := by
-  have hS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-  refine (spliceOutMidQueueNode_tableReferenceFrame st tid hInv).trans ?_
-  rcases removeFromBlockingEndpoint_cases st tid e with h | ⟨ep, hA, hE, h⟩ <;> rw [h]
-  · exact .refl _
-  · exact SystemState.TableReferenceFrame.rewriteObject _ hS (by rw [hE]; rfl)
-
-/-- The endpoint sweep rewrites queue ends only, so it keeps every endpoint's
-registration flag. -/
-theorem removeFromAllEndpointQueues_tableReferenceFrame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    SystemState.TableReferenceFrame st (removeFromAllEndpointQueues st tid) := by
-  have hS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-  rw [removeFromAllEndpointQueues_eq_fold]
-  refine (spliceOutMidQueueNode_tableReferenceFrame st tid hInv).trans
-    (ObjectStore.fold_preserves_of_lookup (spliceOutMidQueueNode st tid).objects
-      (spliceOutMidQueueNode st tid) (endpointSweepBody (spliceOutMidQueueNode st tid) tid)
-      (fun acc => acc.objects.invExt ∧
-        SystemState.TableReferenceFrame (spliceOutMidQueueNode st tid) acc)
-      hS ⟨hS, .refl _⟩ ?_).2
-  rintro acc k' v' _ ⟨hE, hA⟩
-  unfold endpointSweepBody
-  cases v' with
-  | endpoint _ =>
-    simp only
-    split
-    · next ep hEp _ =>
-      split
-      · exact ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hE,
-          hA.trans (.rewriteObject _ hE (by
-            rw [(SystemState.getEndpoint?_eq_some_iff acc k' ep).mp hEp]; rfl))⟩
-      · exact ⟨hE, hA⟩
-    · exact ⟨hE, hA⟩
-  | _ => exact ⟨hE, hA⟩
-
 /-- WS-WQ: a ring's link writes keep every object's back-links: each key holds
 what it held or a TCB with only its ring links rewritten, and a thread's only
 back-link is its taint words. -/
@@ -998,6 +927,36 @@ theorem tableReferenceFrame_of_linkRewrite {st : SystemState} {o : ObjectStore}
   · obtain ⟨np, nn, lp, ln, rfl⟩ := r
     show objTableBackLinks o[k]? = _
     rw [ht', objTableBackLinks_some]; exact SystemState.TableReferenceFrame.tcb_over ht
+
+/-- WS-ZA ZA6.33, WS-WQ: the targeted dequeue rewrites one endpoint's ring word
+and threads' ring links only, so it keeps every endpoint's registration flag. -/
+theorem removeFromBlockingEndpoint_tableReferenceFrame (st : SystemState)
+    (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    SystemState.TableReferenceFrame st (removeFromBlockingEndpoint st tid e) := by
+  unfold removeFromBlockingEndpoint
+  split
+  · next ep hE _ =>
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word
+    dsimp only
+    refine (tableReferenceFrame_of_linkRewrite hL).trans
+      (SystemState.TableReferenceFrame.rewriteObject _ (hL.1 hInv) ?_)
+    show _ = objTableBackLinks (WaitRing.removeLinks st.objects _ _)[_]?
+    rw [hL.non_tcb (k := _) (fun x h => by rw [hE'] at h; cases h), hE']; rfl
+  · exact .refl _
+
+/-- The endpoint dequeue of a destroyed thread keeps every endpoint's
+registration flag. -/
+theorem removeFromEndpointWaitQueue_tableReferenceFrame (st : SystemState)
+    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    SystemState.TableReferenceFrame st (removeFromEndpointWaitQueue st tid) := by
+  unfold removeFromEndpointWaitQueue
+  split
+  · split
+    all_goals first
+      | exact removeFromBlockingEndpoint_tableReferenceFrame st tid _ hInv
+      | exact .refl _
+  · exact .refl _
 
 /-- The notification unlink keeps the notification's interrupt flag and
 rewrites threads' links. -/

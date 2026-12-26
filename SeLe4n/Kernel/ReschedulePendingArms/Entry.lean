@@ -117,7 +117,7 @@ theorem faultDeliverOnCore_stepCovers (e : CoreId) {st : SystemState} {tid : SeL
     | ok p =>
       obtain ⟨summary, sgi?⟩ := p
       dsimp only
-      have hS := stageWokenDelivery_keyFrame st1 ((st.getEndpoint? tgt.endpoint).bind (·.receiveQ.head))
+      have hS := stageWokenDelivery_keyFrame st1 ((st.getEndpoint? tgt.endpoint).bind (·.recvHead))
         summary.capInfo hCInv
       have hR := recordPendingFault_keyFrame _ tid { fault := f, context := ctx } hS.2.2
       exact ⟨stepCovers_trans (stepCovers_trans hC hS.stepCovers) hR.stepCovers, hR.2.2⟩
@@ -166,7 +166,7 @@ theorem finalisingDeleteBundle_writeFfiRegistersToTcb {st : SystemState} (tid : 
   | some x =>
     rw [SystemState.updateTcb_eq_of_some hG]
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st tid x _ hInv hB.1.1
-      ((SystemState.getTcb?_eq_some_iff st tid x).mp hG) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      ((SystemState.getTcb?_eq_some_iff st tid x).mp hG) rfl rfl rfl rfl rfl rfl
 
 /-- A TCB update keeps every placed thread's TCB. -/
 theorem placedThreadsHaveTcbs_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId}

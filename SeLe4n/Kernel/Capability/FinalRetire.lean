@@ -454,7 +454,7 @@ notification, a reply or a CNode. -/
   | _ => false
 
 /-- **Whether the passive object at `x` is quiescent**, so seL4's `finaliseCap`
-on its last capability has nothing to cancel: an endpoint whose two queues are
+on its last capability has nothing to cancel: an endpoint whose ring is
 empty (`cancelAllIPC` wakes nobody); a notification with no waiter, no bound
 thread and no bound scheduling context (`unbindMaybeNotification`,
 `cancelAllSignals` and seL4-MCS's `schedContext_unbindNtfn` do nothing); a reply
@@ -468,14 +468,13 @@ whole test: under the reachable invariants no object names a quiescent
 passive object (`passiveObjectQuiescent.namedByNone`). -/
 @[inline] def passiveObjectQuiescent (st : SystemState) (x : SeLe4n.ObjId) : Bool :=
   match st.getObject? x with
-  | some (.endpoint ep) => ep.sendHeadCode == 0 && ep.recvHeadCode == 0
+  | some (.endpoint ep) => ep.waitHeadCode == 0
   | some (.notification n) =>
     n.waitHeadCode == 0 && n.boundTCBCode == 0 && n.schedContextCode == 0
   | some (.reply r) =>
     r.callerCode == 0 && !st.replyStashedAt ⟨x.word⟩ r && r.prev.isNone && r.next.isNone
   | some (.cnode cn) => cn.occHead == 0
   | _ => false
-
 
 -- ============================================================================
 -- §3b  The thread and the scheduling context
@@ -505,15 +504,12 @@ reachable invariants and the binding pair no object names a retirable thread
 @[inline] def objectNamesThread (o : KernelObject) (v : UInt64) : Bool :=
   match o with
   | .tcb t =>
-    SeLe4n.ThreadId.linkIs t.queueNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.queuePrevCode ⟨v⟩ ||
-      (t.queuePPrevTag == .tcbNext && t.queuePPrevThread == v) ||
-      SeLe4n.ThreadId.linkIs t.waitNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.waitPrevCode ⟨v⟩ ||
+    SeLe4n.ThreadId.linkIs t.waitNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.waitPrevCode ⟨v⟩ ||
       (decide (t.runCoreCode < Concurrency.numCores) &&
         (SeLe4n.ThreadId.linkIs t.runNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.runPrevCode ⟨v⟩)) ||
       (t.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs t.scBindingOwnerCode ⟨v⟩)
   | .endpoint ep =>
-    SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨v⟩ ||
-      SeLe4n.ThreadId.linkIs ep.recvHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.recvTailCode ⟨v⟩
+    SeLe4n.ThreadId.linkIs ep.waitHeadCode ⟨v⟩
   | .notification n => SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨v⟩
   | .reply r => SeLe4n.ThreadId.linkIs r.callerCode ⟨v⟩
@@ -534,8 +530,7 @@ compiled dequeue), so no invariant holds them at zero and
 the guard does not read them; the retire erases the record with them. -/
 @[inline] def threadLinksQuiescent (t : TCB) : Bool :=
   t.threadState == .Inactive && t.ipcStateCode == 0 &&
-    t.pendingMessage.isNone && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
-    t.queuePPrevTag == .detached && t.waitNextCode == 0 && t.waitPrevCode == 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores &&
+    t.pendingMessage.isNone && t.waitNextCode == 0 && t.waitPrevCode == 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores &&
     t.scBindingScCode == 0 && t.scBindingOwnerCode == 0 &&
     t.boundNotificationCode == 0 && t.replyObjectCode == 0 && t.pendingReceiveReplyCode == 0 &&
     t.timeoutBudget.isNone && t.yieldToCode == 0
@@ -1361,15 +1356,13 @@ theorem passiveObjectQuiescent.slotCap {st : SystemState} {x : SeLe4n.ObjId}
   | cnode cn => exact CNode.lookup_none_of_occHead_zero h s
   | _ => first | rfl | (simp at h)
 
-/-- **A quiescent endpoint's own links**: both queues empty. -/
+/-- **A quiescent endpoint's own link**: its ring is empty. -/
 theorem passiveObjectQuiescent_endpoint {st : SystemState} {x : SeLe4n.ObjId} {ep : Endpoint}
     (h : passiveObjectQuiescent st x = true) (hE : st.objects[x]? = some (.endpoint ep)) :
-    ep.sendQ.head = none ∧ ep.receiveQ.head = none := by
+    ep.waitHeadCode = 0 := by
   unfold passiveObjectQuiescent at h
   rw [SystemState.getObject?_eq_getElem, hE] at h
-  simp only [Bool.and_eq_true, beq_iff_eq] at h
-  simp only [Endpoint.sendQ, Endpoint.receiveQ, h.1, h.2]
-  exact ⟨rfl, rfl⟩
+  simpa only [beq_iff_eq] using h
 
 /-- **A quiescent notification's own links**: no waiter, no bound thread and no
 bound scheduling context. -/
@@ -1530,8 +1523,7 @@ theorem retireFinalObject_touched (ec : Concurrency.CoreId) (target named : UInt
 `threadQuiescent` reads them. -/
 theorem threadQuiescent_codes {t : TCB} (h : threadQuiescent t = true) :
     t.threadState = .Inactive ∧ t.ipcStateCode = 0 ∧
-    t.pendingMessage = none ∧ t.queueNextCode = 0 ∧ t.queuePrevCode = 0 ∧
-    t.queuePPrevTag = .detached ∧ t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
+    t.pendingMessage = none ∧ t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     t.scBindingScCode = 0 ∧ t.scBindingOwnerCode = 0 ∧
     t.boundNotificationCode = 0 ∧ t.replyObjectCode = 0 ∧ t.pendingReceiveReplyCode = 0 ∧
     t.timeoutBudget = none ∧ t.yieldToCode = 0 ∧ t.cspaceRootCap = none ∧
@@ -1546,19 +1538,12 @@ theorem threadQuiescent_ipcState {t : TCB} (h : threadQuiescent t = true) :
   obtain ⟨-, h1, -⟩ := threadQuiescent_codes h
   unfold TCB.ipcState; rw [h1]; rfl
 
-/-- A quiescent thread links to no queue successor. -/
-theorem threadQuiescent_queueNext {t : TCB} (h : threadQuiescent t = true) :
-    t.queueNext = none := by
-  obtain ⟨-, -, -, h1, -⟩ := threadQuiescent_codes h
-  unfold TCB.queueNext; rw [h1]; rfl
-
 /-- **What a thread quiescent on its links has for codes**, flattened in the
 order `threadLinksQuiescent` reads them: the thread a finalisation leaves, its
 space slots aside. -/
 theorem threadLinksQuiescent_codes {t : TCB} (h : threadLinksQuiescent t = true) :
     t.threadState = .Inactive ∧ t.ipcStateCode = 0 ∧
-    t.pendingMessage = none ∧ t.queueNextCode = 0 ∧ t.queuePrevCode = 0 ∧
-    t.queuePPrevTag = .detached ∧ t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
+    t.pendingMessage = none ∧ t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     t.scBindingScCode = 0 ∧ t.scBindingOwnerCode = 0 ∧
     t.boundNotificationCode = 0 ∧ t.replyObjectCode = 0 ∧ t.pendingReceiveReplyCode = 0 ∧
     t.timeoutBudget = none ∧ t.yieldToCode = 0 := by
@@ -2233,7 +2218,7 @@ theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target named
         obtain ⟨t', hT', -, -, hQ, -⟩ :=
           threadRetirable_parts (schedulingObjectRetirable_tcb hR hP)
         rw [hP] at hT'; cases hT'
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h0, -⟩ :=
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h0, -⟩ :=
           threadQuiescent_codes hQ
         simp [objYieldCodes, h0]
       | schedContext sc =>
@@ -2341,7 +2326,7 @@ theorem retireFinalObject_tcb_kept_or_quiescent (ec : Concurrency.CoreId) (targe
 /-- A quiescent thread links into no core's run queue. -/
 theorem threadQuiescent_runLinkOn {t : TCB} (h : threadQuiescent t = true) (c : Concurrency.CoreId) :
     t.runCoreCode ≠ c.val := by
-  obtain ⟨-, -, -, -, -, -, -, -, h0, -⟩ := threadQuiescent_codes h
+  obtain ⟨-, -, -, -, -, h0, -⟩ := threadQuiescent_codes h
   omega
 
 /-- **The retire keeps every run-queue link**: a thread it keeps keeps its

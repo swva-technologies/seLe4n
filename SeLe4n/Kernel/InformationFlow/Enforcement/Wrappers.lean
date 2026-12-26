@@ -17,7 +17,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- WS-G7/F-P04: Policy-checked endpoint send using O(1) dual-queue with
+/-- WS-G7/F-P04: Policy-checked endpoint send using the wait ring with
 capability transfer.
 
 Verifies that information may flow from the sender's security domain to the
@@ -68,7 +68,7 @@ def cspaceMintChecked
 -- Enforcement correctness theorems
 -- ============================================================================
 
-/-- WS-G7/AH1-C-1: When the policy allows flow, the dual-queue checked send
+/-- WS-G7/AH1-C-1: When the policy allows flow, the wait-ring checked send
 behaves identically to the unchecked WithCaps send (with capability transfer).
 AH1: Updated from `endpointSendDual` to `endpointSendDualWithCaps` target. -/
 theorem endpointSendDualChecked_eq_endpointSendDualWithCaps_when_allowed
@@ -92,7 +92,7 @@ theorem endpointSendDualChecked_eq_endpointSendDualWithCaps_when_allowed
   -- is a real premise rather than decoration.
   simp only [endpointSendDualChecked, hGate, ↓reduceIte]
 
-/-- WS-G7/AH1-C-2: When the policy denies flow, the dual-queue checked send
+/-- WS-G7/AH1-C-2: When the policy denies flow, the wait-ring checked send
 returns `flowDenied` without modifying state.  WS-ZA ZA4.7: the send carries
 no message to bound -- its words are its frame's, cut to at most
 `maxMessageRegisters` -- so the flow gate is its first check. -/

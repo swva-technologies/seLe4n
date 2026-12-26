@@ -44,14 +44,6 @@ theorem updateTcb_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId) {f : TCB �
   ⟨keyInputsEq_updateTcb hInv hF hR, SystemState.updateTcb_scheduler _ _ _,
    SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
 
-theorem storeTcbQueueLinks_keyFrame {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev} {next : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (h : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    capabilityKeyFrame st st' := by
-  unfold storeTcbQueueLinks at h
-  exact modifyTcb_keyFrame (f := fun tcb => tcbWithQueueLinks tcb prev pprev next)
-    (fun _ => rfl) hInv h
-
 /-- The IPC writes keep the machine (`machine_chain`), so they set no core's
 resident thread (`resident_frame`). -/
 macro_rules | `(tactic| machine_chain) => `(tactic|
@@ -143,7 +135,7 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (removeCallerReplyFrame_machine_eq _ _ _ _ (by assumption)).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine (endpointQueueRemoveDual_machine_eq _ _ _ _ _ (by assumption)).trans ?_; machine_chain))
+  (with_reducible refine (endpointQueueRemoveStep_machine_eq _ _ _ _ _ (by assumption)).trans ?_; machine_chain))
 
 /-- A rewrite of notification ring links alone moves no key input: links are
 no key input. -/
@@ -160,120 +152,31 @@ theorem linkNtfnWaiter_keyFrame {st : SystemState} (waiter : SeLe4n.ThreadId)
     capabilityKeyFrame st (linkNtfnWaiter st waiter headCode) :=
   .of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st waiter headCode hInv)
 
-/-- A store over a slot no key reads, of an object no key reads. -/
-theorem storeObject_endpoint_keyFrame {st : SystemState} {oid : SeLe4n.ObjId}
-    {ep ep' : Endpoint} (hInv : st.objects.invExt)
-    (hPre : st.objects[oid]? = some (.endpoint ep))
-    {pair : Unit × SystemState}
-    (h : storeObject oid (.endpoint ep') st = .ok pair) : capabilityKeyFrame st pair.2 :=
-  storeObject_inert_keyFrame hInv h (by rw [hPre]; rfl) rfl
+/-- WS-WQ: an endpoint ring write moves no key input: it rewrites an endpoint,
+which feeds no key, and ring links, which are no key input. -/
+theorem capabilityKeyFrame.of_endpointRingWrite {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) : capabilityKeyFrame st st' := by
+  obtain ⟨hI', ⟨ep', hE'⟩, hOff⟩ := w.objects hInv
+  refine ⟨fun oid => ?_, w.scheduler_eq, hI'⟩
+  by_cases hk : oid = e
+  · subst hk; obtain ⟨ep, hE⟩ := w.ep; rw [hE, hE']; rfl
+  · rcases hOff oid hk with h | ⟨t0, t1, h0, h1, _, _, _, _, rfl⟩
+    · rw [h]
+    · rw [h0, h1]; rfl
 
-/-- Popping an endpoint queue's head rewrites the endpoint and two queue links. -/
+/-- Popping an endpoint ring's first waiter is an endpoint ring write. -/
 theorem endpointQueuePopHead_keyFrame {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {st st' : SystemState} {rTid : SeLe4n.ThreadId} {rTcb : TCB} (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (rTid, rTcb, st')) :
-    capabilityKeyFrame st st' := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-        simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some tcb =>
-          simp only [hLookup] at hStep
-          revert hStep
-          cases hStore : storeObject endpointId _ st with
-          | error e => simp
-          | ok pair =>
-            have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-            have hS1 : capabilityKeyFrame st pair.2 := storeObject_endpoint_keyFrame hObjInv hObj hStore
-            cases hNext : tcb.queueNext with
-            | none =>
-              simp only []
-              cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, rfl⟩
-                exact hS1.trans (storeTcbQueueLinks_keyFrame hInv1 hFinal)
-            | some nextTid =>
-              simp only []
-              cases hLookupNext : lookupTcb pair.2 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only []
-                cases hLink : storeTcbQueueLinks pair.2 nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  simp only []
-                  have hInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ nextTid _ _ _ hInv1 hLink
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, rfl⟩
-                    exact (hS1.trans (storeTcbQueueLinks_keyFrame hInv1 hLink)).trans
-                      (storeTcbQueueLinks_keyFrame hInv2 hFinal)
+    capabilityKeyFrame st st' :=
+  .of_endpointRingWrite (endpointQueuePopHead_ringWrite hStep) hObjInv
 
-/-- Enqueueing on an endpoint rewrites the endpoint and at most two queue links. -/
+/-- Parking on an endpoint ring is an endpoint ring write. -/
 theorem endpointQueueEnqueue_keyFrame {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hObjInv : st.objects.invExt)
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
-    capabilityKeyFrame st st' := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-        simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hLookup : lookupTcb st tid with
-      | none => simp [hLookup] at hStep
-      | some tcb =>
-        simp only [hLookup] at hStep
-        split at hStep
-        · simp at hStep
-        · split at hStep
-          · simp at hStep
-          · revert hStep
-            cases (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-              cases hStore : storeObject endpointId _ st with
-              | error e => simp
-              | ok pair =>
-                simp only []
-                have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                intro hStep
-                exact (storeObject_endpoint_keyFrame hObjInv hObj hStore).trans
-                  (storeTcbQueueLinks_keyFrame hInv1 hStep)
-            | some tailTid =>
-              cases hLookupT : lookupTcb st tailTid
-              · simp [hLookupT]
-              · rename_i tailTcb
-                simp only [hLookupT]
-                cases hStore : storeObject endpointId _ st
-                · simp
-                · rename_i pair
-                  simp only []
-                  have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                  cases hLink1 : storeTcbQueueLinks pair.2 tailTid _ _ (some tid)
-                  · simp
-                  · rename_i st2
-                    simp only []
-                    have hInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ tailTid _ _ _ hInv1 hLink1
-                    intro hStep
-                    exact ((storeObject_endpoint_keyFrame hObjInv hObj hStore).trans
-                      (storeTcbQueueLinks_keyFrame hInv1 hLink1)).trans
-                      (storeTcbQueueLinks_keyFrame hInv2 hStep)
+    capabilityKeyFrame st st' :=
+  .of_endpointRingWrite (endpointQueueEnqueue_ringWrite hStep) hObjInv
 
 theorem storeTcbIpcStateAndMessage_keyFrame {st st' : SystemState} {tid : SeLe4n.ThreadId}
     {ipc : ThreadIpcState} {msg : Option IpcMessage} (hInv : st.objects.invExt)
@@ -314,8 +217,6 @@ theorem wakeThread_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.Thre
   exact ⟨enqueueRunnableOnCore_covers e _ st tid hInv, enqueueRunnableOnCore_monotone e _ st tid, enqueueRunnableOnCore_currentKept e _ _ _,
     residentKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]), banksKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]),
     (tcbsKept_enqueueRunnableOnCore _ _ _ hInv).residentTcbKept⟩
-
-
 
 /-- WS-ZA ZA4.7: the send-cap record of a blocking sender writes a badge word and
 two flags, none a key input. -/
@@ -1264,139 +1165,12 @@ theorem capabilityKeyFrame_refl {st : SystemState} (hInv : st.objects.invExt) :
     capabilityKeyFrame st st :=
   capabilityKeyFrame_of_objects_scheduler_eq hInv rfl rfl
 
-/-- An endpoint store over a slot that held an endpoint at the start. -/
-theorem keyFrame_storeObject_endpoint {st s : SystemState} {oid : SeLe4n.ObjId}
-    {ep ep' : Endpoint} {pair : Unit × SystemState}
-    (hObj : st.objects[oid]? = some (.endpoint ep)) (hF : capabilityKeyFrame st s)
-    (h : storeObject oid (.endpoint ep') s = .ok pair) : capabilityKeyFrame st pair.2 := by
-  obtain ⟨⟨⟩, s'⟩ := pair
-  exact hF.trans (storeObject_inert_keyFrame hF.2.2 h (by rw [hF.1 oid, hObj]; rfl) rfl)
-
-/-- Removing a thread from an endpoint queue rewrites the endpoint and queue
-links only. -/
-theorem endpointQueueRemoveDual_keyFrame {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+/-- Removing a thread from an endpoint ring is an endpoint ring write. -/
+theorem endpointQueueRemoveStep_keyFrame {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
-    capabilityKeyFrame st st' := by
-  have epStore := @keyFrame_storeObject_endpoint
-  unfold endpointQueueRemoveDual dualQueueRemovalEnabled dualQueueRemovalGuard SystemState.getObject? at hStep; revert hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp
-    | endpoint ep =>
-      simp only []
-      cases hLookup : lookupTcb st tid with
-      | none => simp
-      | some tcb =>
-        simp only []
-        cases hPPrev : tcb.queuePPrev with
-        | none => simp
-        | some pprev =>
-          simp only []
-          generalize (if isReceiveQ then ep.receiveQ else ep.sendQ) = q
-          -- `v0.35.59`: `cases pprev` precedes the `split`.  With the two
-          -- preconditions collapsed into `dualQueueRemovalEnabled`, unfolding the
-          -- guard exposes the guard's own `match pprev` *inside* the `if`
-          -- condition, and `split` takes that before the `if` -- so the
-          -- constructor split has to come first.
-          cases pprev with
-            | endpointHead =>
-              simp only []
-              split
-              · simp
-              · cases hStore1 : storeObject endpointId _ st with
-                | error e => simp
-                | ok pair1 =>
-                simp only []; cases hNext : tcb.queueNext with
-                | none =>
-                  simp only []
-                  cases hStore2 : storeObject endpointId _ pair1.2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    have f1 := epStore hObj (capabilityKeyFrame_refl hInv) hStore1
-                    have f2 := epStore hObj f1 hStore2
-                    exact f2.trans (storeTcbQueueLinks_keyFrame f2.2.2 hFinal)
-                | some nextTid =>
-                  simp only []
-                  cases hLookupN : lookupTcb pair1.2 nextTid with
-                  | none => simp
-                  | some nextTcb =>
-                  simp only []; cases hLink : storeTcbQueueLinks pair1.2 nextTid _ _ nextTcb.queueNext with
-                  | error e => simp
-                  | ok st2 =>
-                  simp only []; cases hStore2 : storeObject endpointId _ st2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    have f1 := epStore hObj (capabilityKeyFrame_refl hInv) hStore1
-                    have f2 := f1.trans (storeTcbQueueLinks_keyFrame f1.2.2 hLink)
-                    have f3 := epStore hObj f2 hStore2
-                    exact f3.trans (storeTcbQueueLinks_keyFrame f3.2.2 hFinal)
-            | tcbNext prevTid =>
-              dsimp only
-              split
-              · simp
-              · cases hLookupP : lookupTcb st prevTid with
-                | none => simp
-                | some prevTcb =>
-                dsimp only [hLookupP]; split
-                · simp
-                · -- split introduced heq✝ : (if ... then .error else match storeTcbQueueLinks ... with ...) = .ok st''✝
-                  -- and the goal uses st''✝. Resolve heq✝ to extract the actual state.
-                  rename_i _ _ stAp heqAp
-                  split at heqAp
-                  · simp at heqAp
-                  · cases hLink0 : storeTcbQueueLinks st prevTid prevTcb.queuePrev prevTcb.queuePPrev tcb.queueNext with
-                    | error e => simp [hLink0] at heqAp
-                    | ok stPrev =>
-                    simp [hLink0] at heqAp; subst heqAp
-                    -- Now stAp = stPrev, goal uses stPrev
-                    cases hNext : tcb.queueNext with
-                    | none =>
-                      dsimp only [hNext]
-                      cases hStore2 : storeObject endpointId _ stPrev with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        have f1 := storeTcbQueueLinks_keyFrame hInv hLink0
-                        have f2 := epStore hObj f1 hStore2
-                        exact f2.trans (storeTcbQueueLinks_keyFrame f2.2.2 hFinal)
-                    | some nextTid =>
-                      dsimp only [hNext]
-                      cases hLookupN : lookupTcb stPrev nextTid with
-                      | none => simp
-                      | some nextTcb =>
-                      dsimp only [hLookupN]; cases hLink1 : storeTcbQueueLinks stPrev nextTid _ _ nextTcb.queueNext with
-                      | error e => simp
-                      | ok st2 =>
-                      dsimp only [hLink1]; cases hStore2 : storeObject endpointId _ st2 with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        have f1 := storeTcbQueueLinks_keyFrame hInv hLink0
-                        have f2 := f1.trans (storeTcbQueueLinks_keyFrame f1.2.2 hLink1)
-                        have f3 := epStore hObj f2 hStore2
-                        exact f3.trans (storeTcbQueueLinks_keyFrame f3.2.2 hFinal)
-
-
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
+    capabilityKeyFrame st st' :=
+  .of_endpointRingWrite (endpointQueueRemoveStep_ringWrite hStep) hInv
 
 /-- A store over a slot that fed no key at the start, of an object that feeds
 none, after a key-preserving prefix. -/
@@ -1482,7 +1256,7 @@ theorem notificationSignalBoundOnCore_stepCovers (e : CoreId) {notificationId : 
   · split
     · exact ⟨stepCovers_refl e st, hInv⟩
     · rename_i st1 hR
-      have hF1 := endpointQueueRemoveDual_keyFrame hInv hR
+      have hF1 := endpointQueueRemoveStep_keyFrame hInv hR
       split
       · exact ⟨stepCovers_refl e st, hInv⟩
       · rename_i st2 hT

@@ -74,7 +74,7 @@ theorem recordPendingFault_preserves_ipcInvariantFull
       exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st tid tcb
         { tcb.setPendingFault (some tf) with ipcFaultSend := true } hObjInv hInv
         ((SystemState.getTcb?_eq_some_iff st tid tcb).mp hT)
-        rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl rfl rfl
 
 /-- WS-RR RR4.9/RR4.17: **the fail-closed suspend preserves the bundle.**
 
@@ -101,7 +101,7 @@ theorem faultSuspendOnCore_preserves_ipcInvariantFull
           (removeRunnableOnCore st tid c) tid tcb
           { tcb with threadState := .Inactive } (removeRunnableOnCore_objects_invExt st tid c hObjInv) hInvR
           ((SystemState.getTcb?_eq_some_iff _ tid tcb).mp hT)
-          rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          rfl rfl rfl rfl rfl rfl
 
 /-- WS-RR RR4.18: the reply-declined disposition preserves the bundle — it
 adds only the `pendingFault` clear to the suspend's writes, and that field is
@@ -122,7 +122,7 @@ theorem faultAbandonOnCore_preserves_ipcInvariantFull
           (removeRunnableOnCore st tid c) tid tcb
           { tcb.setPendingFault none with threadState := .Inactive } (removeRunnableOnCore_objects_invExt st tid c hObjInv) hInvR
           ((SystemState.getTcb?_eq_some_iff _ tid tcb).mp hT)
-          rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          rfl rfl rfl rfl rfl rfl
 
 /-- WS-RR RR4.16/RR4.18: **installing a restart frame preserves the bundle.**
 
@@ -143,7 +143,7 @@ theorem applyFaultRestart_preserves_ipcInvariantFull
       exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st tid tcb
         ((tcb.withRestartFrame frame).setPendingFault none) hObjInv hInv
         ((SystemState.getTcb?_eq_some_iff st tid tcb).mp hT)
-        rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl rfl rfl
 
 -- **WS-RR RR8.16 (`v0.35.200`) — RELOCATED**: the four fault-path
 -- `_preserves_objects_invExt` frames (`recordPendingFault`, `applyFaultRestart`,
@@ -168,8 +168,6 @@ theorem applyFaultRestart_preserves_ipcInvariantFull
 -- §2 The Call and Reply chains preserve the object-store invariant
 -- ============================================================================
 
-
-
 /-- WS-RR RR4.17 (**the delivery payoff**): `faultDeliverOnCore` preserves
 `ipcInvariantFull`, on both dispositions.
 
@@ -189,23 +187,11 @@ theorem faultDeliverOnCore_preserves_ipcInvariantFull
     (st : SystemState) (tid : SeLe4n.ThreadId) (f : Fault) (ctx : FaultContext)
     (c : CoreId)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshCaller : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some tid ∧ ep.sendQ.tail ≠ some tid ∧
-      ep.receiveQ.head ≠ some tid ∧ ep.receiveQ.tail ≠ some tid)
-    (hSendTailFresh : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ epId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = epId → ep'.receiveQ.tail ≠ some tailTid))
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? tid = some tcb → tcb.ipcState = .ready)
     (hNotSelf : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (receiverTid : SeLe4n.ThreadId),
-      st.getEndpoint? epId = some ep → ep.receiveQ.head = some receiverTid →
+      st.getEndpoint? epId = some ep → ep.recvHead = some receiverTid →
       tid ≠ receiverTid) :
     ipcInvariantFull (faultDeliverOnCore st tid f ctx c).1 := by
   have hNotRecv : ∀ (tcb : TCB), st.getTcb? tid = some tcb →
@@ -221,8 +207,7 @@ theorem faultDeliverOnCore_preserves_ipcInvariantFull
       (faultSuspendOnCore_preserves_ipcInvariantFull st tid c hObjInv hInv)
   · have hCall := endpointCallCrossCoreDispatch_preserves_ipcInvariantFull tgt.endpoint tid
       (SendPayload.fault f ctx tgt.cap.badge tgt.cap.canLinkReply)
-      c st hInv hObjInv hAllBudgetsNone
-      hFreshCaller (hSendTailFresh tgt.endpoint) hNotRecv hCallerReady hNotReply
+      c st hInv hObjInv hRings hAllBudgetsNone hNotRecv hNotReply
       (fun ep r hEp hHead => hNotSelf tgt.endpoint ep r hEp hHead)
     have hCallObj := endpointCallCrossCoreDispatch_preserves_objects_invExt tgt.endpoint tid
       (SendPayload.fault f ctx tgt.cap.badge tgt.cap.canLinkReply)
@@ -284,23 +269,11 @@ theorem faultDeliverOnCoreChecked_preserves_ipcInvariantFull
     (lctx : LabelingContext) (st : SystemState) (tid : SeLe4n.ThreadId) (f : Fault)
     (ctx : FaultContext) (c : CoreId)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshCaller : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some tid ∧ ep.sendQ.tail ≠ some tid ∧
-      ep.receiveQ.head ≠ some tid ∧ ep.receiveQ.tail ≠ some tid)
-    (hSendTailFresh : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ epId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = epId → ep'.receiveQ.tail ≠ some tailTid))
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? tid = some tcb → tcb.ipcState = .ready)
     (hNotSelf : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (receiverTid : SeLe4n.ThreadId),
-      st.getEndpoint? epId = some ep → ep.receiveQ.head = some receiverTid →
+      st.getEndpoint? epId = some ep → ep.recvHead = some receiverTid →
       tid ≠ receiverTid) :
     ipcInvariantFull (faultDeliverOnCoreChecked lctx st tid f ctx c).1 := by
   have hSusp : ipcInvariantFull
@@ -316,7 +289,7 @@ theorem faultDeliverOnCoreChecked_preserves_ipcInvariantFull
           (lctx.endpointLabelOf tgt.endpoint) = true
       · simp only [hGate, ite_true]
         exact faultDeliverOnCore_preserves_ipcInvariantFull st tid f ctx c hInv hObjInv
-          hAllBudgetsNone hFreshCaller hSendTailFresh hCallerReady hNotSelf
+          hRings hAllBudgetsNone hCallerReady hNotSelf
       · simp only [Bool.not_eq_true] at hGate
         simpa only [hRes, hGate, Bool.false_eq_true, ite_false] using hSusp
 
@@ -620,6 +593,5 @@ theorem replyTransferOnCore_preserves_donationChainWellFormed
             (donationChainWellFormed_of_frame (receiveTransferCaps_donationChainFrame hObjR hX)
               hChainR)
           exact stageDeliveredMessage_donationChainFrame stX callerTid summary.capInfo hObjX
-
 
 end SeLe4n.Kernel

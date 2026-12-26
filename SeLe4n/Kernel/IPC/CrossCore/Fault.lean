@@ -276,7 +276,7 @@ noncomputable def faultDeliverOnCore (st : SystemState) (tid : SeLe4n.ThreadId) 
       -- `x1`/`x2`-`x5` stayed whatever its receive syscall left there, and
       -- once the context restore installs it the handler would resume with
       -- neither the fault tag nor `MR0`-`MR3` — the frame the ABI promises.
-      let wokenReceiver? := (st.getEndpoint? tgt.endpoint).bind (·.receiveQ.head)
+      let wokenReceiver? := (st.getEndpoint? tgt.endpoint).bind (·.recvHead)
       match endpointCallCrossCoreDispatch tgt.endpoint tid
           (.fault f ctx tgt.cap.badge tgt.cap.canLinkReply) executingCore st with
       | (_, .error _) =>
@@ -342,7 +342,7 @@ theorem faultDeliverOnCore_delivered_eq (st : SystemState) (tid : SeLe4n.ThreadI
     faultDeliverOnCore st tid f ctx c =
       (recordPendingFault
          (Architecture.stageWokenDelivery st'
-           ((st.getEndpoint? tgt.endpoint).bind (·.receiveQ.head)) summary.capInfo)
+           ((st.getEndpoint? tgt.endpoint).bind (·.recvHead)) summary.capInfo)
          tid { fault := f, context := ctx },
        { disposition := .delivered tgt.endpoint, sgi := sgi? }) := by
   unfold faultDeliverOnCore; rw [hRes]; simp only; rw [hCall]
@@ -667,7 +667,7 @@ theorem abortPendingIpcOnEndpoint_faultRecordParked {endpointId : SeLe4n.ObjId}
     cases hF
   · rw [storeObject_objects_ne st1 st' tid.toObjId t.toObjId _ hEq hInv1 hStore] at hO
     obtain ⟨ot, hot, hf⟩ := endpointQueueRemove_getTcb_backward_upToField
-      (fun x : TCB => (x.pendingFault, x.threadState, x.ipcState)) (fun _ _ _ _ => rfl)
+      (fun x : TCB => (x.pendingFault, x.threadState, x.ipcState)) (fun _ _ _ _ _ => rfl)
       _ _ _ st st1 hInv hRem _ tcb hO
     simp only [Prod.mk.injEq] at hf
     obtain ⟨hPf, hTs, hIs⟩ := hf

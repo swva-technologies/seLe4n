@@ -504,7 +504,7 @@ def receiveOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
 receive at `epId` takes. -/
 def sendQueueHead? (st : SystemState) (epId : SeLe4n.ObjId) : Option SeLe4n.ThreadId :=
   match st.getObject? epId with
-  | some (.endpoint ep) => ep.sendQ.head
+  | some (.endpoint ep) => ep.sendHead
   | _ => none
 
 /-- **The kernel's receive, read as a `Kernel` step**: `receiveOnCoreUnder` on

@@ -293,7 +293,7 @@ theorem abortPendingIpcOnEndpoint_binding_backward
           exact ⟨t', hPost, rfl⟩
       obtain ⟨t1, h1, hb1⟩ := hMid
       obtain ⟨t0, h0, hb0⟩ := endpointQueueRemove_getTcb_backward_upToField
-        (fun t => t.schedContextBinding) (fun _ _ _ _ => rfl) epId isReceiveQ tid st st1 hInv hER
+        (fun t => t.schedContextBinding) (fun _ _ _ _ _ => rfl) epId isReceiveQ tid st st1 hInv hER
         k t1 h1
       exact ⟨t0, h0, hb0.trans hb1⟩
 
@@ -333,7 +333,7 @@ theorem abortPendingIpcOnEndpoint_scBindingWords_backward
           exact ⟨t', hPost, rfl⟩
       obtain ⟨t1, h1, hb1⟩ := hMid
       obtain ⟨t0, h0, hb0⟩ := endpointQueueRemove_getTcb_backward_upToField
-        (fun t => (t.scBindingScCode, t.scBindingOwnerCode)) (fun _ _ _ _ => rfl) epId isReceiveQ
+        (fun t => (t.scBindingScCode, t.scBindingOwnerCode)) (fun _ _ _ _ _ => rfl) epId isReceiveQ
         tid st st1 hInv hER k t1 h1
       exact ⟨t0, h0, hb0.trans hb1⟩
 
@@ -358,10 +358,10 @@ theorem abortPendingIpcOnEndpoint_tcb_forward_of_ne
   · rename_i st1 hER
     have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hER
     obtain ⟨t1, h1, hI1⟩ := endpointQueueRemove_getTcb_upToField (fun x => x.ipcState)
-      (fun _ _ _ _ => rfl) epId isReceiveQ tid st st1 hInv hER k t
+      (fun _ _ _ _ _ => rfl) epId isReceiveQ tid st st1 hInv hER k t
       hPre
     obtain ⟨t1', h1', hB1⟩ := endpointQueueRemove_getTcb_upToField (fun x => x.schedContextBinding)
-      (fun _ _ _ _ => rfl) epId isReceiveQ tid st st1 hInv hER k t
+      (fun _ _ _ _ _ => rfl) epId isReceiveQ tid st st1 hInv hER k t
       hPre
     rw [h1] at h1'
     have hEqT : t1' = t1 := (KernelObject.tcb.inj (Option.some.inj h1')).symm
@@ -511,8 +511,8 @@ This operation:
    `affinityAdmitsCore` gate) — stranding the timed-out thread.
 
 The `isReceiveQ` parameter indicates which queue the thread is blocked on:
-- `true`: thread was in `blockedOnReceive` on the endpoint's receiveQ
-- `false`: thread was in `blockedOnSend`/`blockedOnCall` on the endpoint's sendQ
+- `true`: thread was in `blockedOnReceive` on the endpoint's receive side
+- `false`: thread was in `blockedOnSend`/`blockedOnCall` on the endpoint's send side
 
 **Precondition (AUD-Z6-2):** The caller must ensure `tid` refers to a thread
 in a blocking IPC state (`blockedOnSend`, `blockedOnReceive`, `blockedOnCall`,
@@ -590,12 +590,13 @@ theorem timeoutThread_succeeds_under_preconditions
     (executingCore : Concurrency.CoreId) (st : SystemState) (ep : Endpoint) (tcb : TCB)
     (hEp : st.objects[endpointId]? = some (.endpoint ep))
     (hLk : lookupTcb st tid = some tcb)
+    (hH : ep.headCodeOf isReceiveQ ≠ 0) (hN : tcb.waitNextCode ≠ 0)
     (hLk1 : ∀ st1, endpointQueueRemove endpointId isReceiveQ tid st = .ok st1 →
       ∃ tcb1, lookupTcb st1 tid = some tcb1) :
     ∃ r, timeoutThread endpointId isReceiveQ tid executingCore st = .ok r := by
   -- Destructure the first step via the AK1-H endpointQueueRemove composition.
   obtain ⟨st1, hRemove⟩ :=
-    endpointQueueRemove_succeeds_under_forwardBackward endpointId isReceiveQ tid st ep tcb hEp hLk
+    endpointQueueRemove_succeeds endpointId isReceiveQ tid st ep tcb hEp hLk hH hN
   unfold timeoutThread abortPendingIpcOnEndpoint
   rw [hRemove]
   -- Discharge lookupTcb st1 via the `hLk1` hypothesis supplied by the caller.

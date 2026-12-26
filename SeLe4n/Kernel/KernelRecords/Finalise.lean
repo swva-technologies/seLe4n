@@ -38,55 +38,32 @@ namespace RecordsFrame
 
 end RecordsFrame
 
-namespace RecordsEndpointFrame
+namespace RecordsCoreFrame
 
-/-- An object rewritten in its slot by an update keeping every core view and the
-notification-queue reads. -/
+/-- An object rewritten in its slot by an update keeping every core view. -/
 theorem modifyObject (st : SystemState) (k : SeLe4n.ObjId) {f : KernelObject → KernelObject}
-    (hInv : st.objects.invExt) (hV : ∀ o, recordCoreViewOf (some (f o)) = recordCoreViewOf (some o))
-    (hN : ∀ o, recordNtfnViewOf (some (f o)) = recordNtfnViewOf (some o)) :
-    RecordsEndpointFrame st (st.modifyObject k f) := by
-  refine ⟨⟨fun x => ?_, rfl, modifyObject_preserves_objects_invExt hInv, rfl⟩, fun x => ?_⟩ <;>
-  rw [modifyObject_objects_getElem hInv] <;> split
+    (hInv : st.objects.invExt) (hV : ∀ o, recordCoreViewOf (some (f o)) = recordCoreViewOf (some o)) :
+    RecordsCoreFrame st (st.modifyObject k f) := by
+  refine ⟨fun x => ?_, rfl, modifyObject_preserves_objects_invExt hInv, rfl⟩
+  rw [modifyObject_objects_getElem hInv]; split
   · rename_i h; subst h
     cases st.objects[k]? with
     | none => rfl
     | some o => exact hV o
   · rfl
-  · rename_i h; subst h
-    cases st.objects[k]? with
-    | none => rfl
-    | some o => exact hN o
-  · rfl
 
-/-- **An endpoint's queue head popped in place** keeps every core view and the
-notification queues: the endpoint, the successor's and the head's queue links. -/
-theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (q : Bool) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    RecordsEndpointFrame st (SeLe4n.Kernel.storePopHead st e q head next) := by
+/-- **An endpoint's first waiter popped in place** keeps every core view: the
+endpoint's word, then the rings closed over the waiter. -/
+theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (head : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (SeLe4n.Kernel.storePopHead st e head) := by
   unfold SeLe4n.Kernel.storePopHead
-  dsimp only
-  have F1 := modifyObject st e (f := popEndpoint q (SeLe4n.ThreadId.linkCode next)) hInv
-    (fun o => by
-      cases o <;> try rfl
-      unfold popEndpoint
-      repeat' split
-      all_goals rfl)
-    (fun o => by
-      cases o <;> try rfl
-      unfold popEndpoint
-      repeat' split
-      all_goals rfl)
-  cases next with
-  | none => exact F1.trans (updateTcb _ head (f := tcbOffQueue) F1.invExt (fun _ => rfl)
-      fun _ => rfl)
-  | some n =>
-    have F2 := F1.trans (updateTcb _ n (f := tcbAsQueueHead) F1.invExt (fun _ => rfl)
-      fun _ => rfl)
-    exact F2.trans (updateTcb _ head (f := tcbOffQueue) F2.invExt (fun _ => rfl)
-      fun _ => rfl)
+  have F1 := modifyObject st e
+    (f := popEndpoint (WaitRing.removeHead st.objects head.word head.word)) hInv
+    (fun o => by cases o <;> rfl)
+  exact F1.trans (detachNtfnHead _ head F1.invExt)
 
-end RecordsEndpointFrame
+end RecordsCoreFrame
 
 /-- **The notification unbind keeps the records**: neither link word is in a
 record view. -/
@@ -116,23 +93,22 @@ namespace RecordsStep
 
 /-- **An endpoint waiter's cancel**: the pop, its fault record retired with its
 IPC, and the wake. -/
-theorem storeEndpointWaiterCancelled (st : SystemState) (e : SeLe4n.ObjId) (q : Bool)
-    (t : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (faulted : Bool)
-    (hInv : st.objects.invExt) :
-    RecordsStep st (SeLe4n.Kernel.storeEndpointWaiterCancelled st e q t next faulted) := by
-  have F1 := (RecordsEndpointFrame.storePopHead st e q t next hInv).core
+theorem storeEndpointWaiterCancelled (st : SystemState) (e : SeLe4n.ObjId)
+    (t : SeLe4n.ThreadId) (faulted : Bool) (hInv : st.objects.invExt) :
+    RecordsStep st (SeLe4n.Kernel.storeEndpointWaiterCancelled st e t faulted) := by
+  have F1 := RecordsCoreFrame.storePopHead st e t hInv
   unfold SeLe4n.Kernel.storeEndpointWaiterCancelled
   split
   · -- A faulted waiter is left `Inactive` with its fault, which parks the record.
     unfold SeLe4n.Kernel.storeEndpointWaiterFaulted
     exact (of_coreFrame F1).trans (updateTcb _ t (f := faultedEndpointWaiterTcb) F1.invExt
       (fun _ _ => TcbStaysParked.of_parked (.inl rfl)))
-  unfold SeLe4n.Kernel.storeEndpointWaiterRestarted
+  unfold SeLe4n.Kernel.storeEndpointWaiterRestarted wakeCancelledWaiter
   have S2 := (of_coreFrame F1).trans (updateTcb _ t (f := cancelledEndpointWaiterTcb) F1.invExt
     (fun _ _ => TcbStaysParked.of_noFault (TCB.pendingFault_setPendingFault _ none)))
   refine S2.trans (of_frame (RecordsFrame.enqueueRunnableOnCore _ _ t S2.invExt fun x hx => ?_))
   rw [SystemState.updateTcb_getTcb?_self _ _ _ F1.invExt] at hx
-  cases hT : (SeLe4n.Kernel.storePopHead st e q t next).getTcb? t with
+  cases hT : (SeLe4n.Kernel.storePopHead st e t).getTcb? t with
   | none => rw [hT] at hx; cases hx
   | some y =>
     rw [hT] at hx; cases hx
@@ -201,19 +177,17 @@ theorem finaliseSuspend (s : SystemState) (t : SeLe4n.ThreadId) (hInv : s.object
 /-- **An endpoint-blocked thread's cancel**: off the queue, its fault record
 retired with its IPC. -/
 theorem storeEndpointBlockedCancelled (s : SystemState) (e : SeLe4n.ObjId) (q : Bool)
-    (t : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : s.objects.invExt) :
-    RecordsStep s (SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep tcb) := by
-  have F := FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb hInv
+    (t : SeLe4n.ThreadId) (ep : Endpoint) (hInv : s.objects.invExt) :
+    RecordsStep s (SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep) := by
+  have F := FinaliseFrame.storeEndpointBlockedCancelled s e q t ep hInv
   refine ⟨rootViews_of_roots_iff F.any.write.roots_iff, F.asidPools, F.any.write.asidPoolAt?,
     F.invExt, ?_, by rw [F.rest]⟩
   obtain ⟨X, i, k, hEq⟩ := tcbProjKept.storeEndpointBlockedCancelled_split (g := faultFields)
-    s e q t ep tcb hInv (fun _ _ => rfl) (fun _ _ => rfl)
+    s e q t ep hInv (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl)
   rw [hEq] at F ⊢
-  have i' := SystemState.updateTcb_preserves_objects_invExt _ t tcbOffQueue i
-  exact (FaultsStayParked.of_kept k).trans ((FaultsStayParked.of_kept
-    (tcbProjKept.updateTcb _ t (f := tcbOffQueue) i fun _ => rfl)).trans (updateTcb _ t i'
+  exact (FaultsStayParked.of_kept k).trans (updateTcb _ t i
       (f := cancelledEndpointWaiterTcb)
-      fun _ _ => TcbStaysParked.of_noFault (TCB.pendingFault_setPendingFault _ none)).faults)
+      fun _ _ => TcbStaysParked.of_noFault (TCB.pendingFault_setPendingFault _ none)).faults
 
 end RecordsStep
 
@@ -239,7 +213,7 @@ parked.** -/
 theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     RecordsStep st (SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (RecordsStep st)
-    (fun e q s _ t tcb h _ _ _ _ => h.trans (storeEndpointWaiterCancelled s e q t _ _ h.invExt))
+    (fun e s _ t _ h _ _ _ _ => h.trans (storeEndpointWaiterCancelled s e t _ h.invExt))
     (fun n s _ t tcb h _ _ hT hC => h.trans (notificationWaiterCancelled s n t tcb h.invExt hT hC))
     (fun n s _ t h _ _ _ _ => h.trans (of_finaliseFrame
       (FinaliseFrame.storeUnbindNotification s t n h.invExt)
@@ -247,7 +221,7 @@ theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.obje
     (fun s t _ h _ _ _ => h.trans (of_frame (RecordsFrame.descheduleAtPlacement s t h.invExt)))
     (fun _ _ _ _ _ _ h _ _ _ _ hOk => h.trans (of_frame (RecordsFrame.cancelBoundDonationOnCore h.invExt hOk)))
     (fun s _ t tcb _ h _ _ _ _ => h.trans (cancelIpcBlocking s t tcb h.invExt))
-    (fun s e q t ep tcb h _ _ _ => h.trans (storeEndpointBlockedCancelled s e q t ep tcb h.invExt))
+    (fun s e q t ep _ h _ _ _ => h.trans (storeEndpointBlockedCancelled s e q t ep h.invExt))
     (fun s t _ h _ _ _ _ => h.trans (finaliseSuspend s t h.invExt))
     (fun s t h => h.trans (of_finaliseFrame (FinaliseFrame.releaseCores s t h.invExt)
       (tcbProjKept.of_objects (finaliseThreadReleaseCores_objects s t))))

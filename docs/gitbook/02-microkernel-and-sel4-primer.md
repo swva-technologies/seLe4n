@@ -22,7 +22,7 @@ Everything else — drivers, filesystems, networking, user services — runs in 
 
 ### Trade-offs
 
-- **IPC overhead.** Operations that would be function calls inside a monolithic kernel become cross-address-space messages. Careful design (like seLe4n's O(1) dual-queue) mitigates this.
+- **IPC overhead.** Operations that would be function calls inside a monolithic kernel become cross-address-space messages. Careful design (like seLe4n's bounded-insert wait rings) mitigates this.
 - **System composition complexity.** Boot order, service dependencies, and capability distribution require explicit management (seLe4n's service orchestration layer addresses this).
 - **Verification effort.** Proving correctness properties is labor-intensive, though Lean 4's tactic language and type inference help significantly compared to Isabelle/HOL.
 
@@ -74,7 +74,7 @@ seLe4n does not replicate seL4's proof corpus. Instead, it takes a fundamentally
 | Area | seL4 | seLe4n | Rationale |
 |------|------|--------|-----------|
 | **Proof language** | Isabelle/HOL (post-hoc refinement) | Lean 4 (co-located, same-language) | Eliminates spec-implementation gap |
-| **IPC queues** | Single linked list per endpoint | Intrusive dual-queue with `queuePPrev` | O(1) mid-queue removal |
+| **IPC queues** | One intrusive queue per endpoint, by priority in MCS | One-word circular ring through one shared thread link pair, by priority | Insert bounded by the 256 priorities; per-priority bounded wait proved |
 | **Information flow** | Binary high/low partition | N-domain configurable flow policy | Richer security policies |
 | **CDT** | Mutable doubly-linked list | Links in the slots (parent, first child, siblings), proven to agree with an edge-list tree | Eliminates dangling pointers |
 | **Scheduler** | Priority round-robin | Priority-bucketed + EDF with domain partitioning | O(1) operations, temporal isolation |
