@@ -98,11 +98,11 @@ theorem size_words (e : RunQueueEnds) : e.arr.size = 8256 := by
 
 /-- The table with every queue empty. -/
 def empty : RunQueueEnds where
-  arr := WordArray.zerosW 66048 66048
-  size_eq := by rw [WordArray.zerosW_eq (n := 8256) _ (by decide), WordArray.bytes_size_zeros]
+  arr := WordArray.zerosW 66048 66048 (WordArray.fits_of_lt (by decide))
+  size_eq := by rw [WordArray.zerosW_eq (n := 8256) _ (WordArray.fits_of_lt (by decide)) (by decide), WordArray.bytes_size_zeros]
   bits := by
     intro d p _ _
-    rw [WordArray.zerosW_eq (n := 8256) _ (by decide)]
+    rw [WordArray.zerosW_eq (n := 8256) _ (WordArray.fits_of_lt (by decide)) (by decide)]
     simp [bitAt]
 
 /-- The code of the first thread queued at domain `d` and priority `p`, 0 when
@@ -208,12 +208,12 @@ noncomputable def setEnds (e : RunQueueEnds) (d p : Nat) (h t : UInt64) : RunQue
 theorem headOf_empty (d p : Nat) : empty.headOf d p = 0 := by
   unfold headOf empty headAt
   dsimp only
-  rw [WordArray.zerosW_eq (n := 8256) _ (by decide)]; simp
+  rw [WordArray.zerosW_eq (n := 8256) _ (WordArray.fits_of_lt (by decide)) (by decide)]; simp
 
 theorem tailOf_empty (d p : Nat) : empty.tailOf d p = 0 := by
   unfold tailOf empty tailAt
   dsimp only
-  rw [WordArray.zerosW_eq (n := 8256) _ (by decide)]; simp
+  rw [WordArray.zerosW_eq (n := 8256) _ (WordArray.fits_of_lt (by decide)) (by decide)]; simp
 
 theorem headOf_setEnds (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
     (hp : p < 256) (h t : UInt64) (d' p' : Nat) :

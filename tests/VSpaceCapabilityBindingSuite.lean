@@ -2336,7 +2336,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
   -- table names another pool at.
   let stray : SystemState :=
     match storeObject assignStrayPool (.asidPool
-        { slot := assignPoolSlot, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }) st with
+        { slot := assignPoolSlot, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }) st with
     | .ok ((), s) => s
     | .error _ => st
   assertBool "NEGATIVE: a pool the table does not name at its base is refused (invalidCapability 0)"
@@ -2351,7 +2351,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
     | some oid =>
       match storeObject oid (.asidPool
           { slot := assignPoolSlot,
-            entries := SeLe4n.WordVec.ofFn (fun _ => asidEntryWord assignNamed) (by decide) }) st with
+            entries := SeLe4n.WordVec.ofFn (fun _ => asidEntryWord assignNamed) (SeLe4n.WordVec.fits_of_le (by decide)) }) st with
       | .ok ((), s) => s
       | .error _ => st
     | none => st

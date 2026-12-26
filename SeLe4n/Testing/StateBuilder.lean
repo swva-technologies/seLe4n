@@ -146,7 +146,7 @@ def builderAsidPoolObjects (objects : List (SeLe4n.ObjId × KernelObject)) :
       { slot := k
         entries := roots.foldl (fun e (a, oid) =>
             if a.poolSlot = k then e.write a (asidEntryWord oid) else e)
-          (AsidPoolTable.freshPool asidPoolSize (by decide)) })
+          (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide))) })
 
 /-- The pool table naming each pool object among the objects in its slot. -/
 def builderAsidPools (objects : List (SeLe4n.ObjId × KernelObject)) : AsidPoolTable :=
@@ -163,7 +163,7 @@ def withAsidPoolSlots (st : SystemState) (slots : List Nat) : SystemState :=
   slots.foldl (fun st k =>
     if (st.asidPools.poolAt? k).isSome || asidPoolCount ≤ k then st else
       let oid := builderAsidPoolId k
-      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) })
+      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) })
           st with
       | .ok ((), st') => { st' with asidPools := st'.asidPools.makePool k oid }
       | .error _ => st) st
@@ -1019,7 +1019,8 @@ it here.  An id an object holds is never free (the store's bookkeeping,
 checking its ids), so seeding one leaves the range with no free id.  A state with
 a stranded object keeps it: the seeded range is marked as the old ones were. -/
 def withNextObjId (st : SystemState) (id : Nat) (bound : Nat := 0x1_0000) : SystemState :=
-  { st with idPools := #[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) (fun x =>
+  { st with idPools := #[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x1000_0000) (by omega)
+      (SeLe4n.WordVec.fits_of_le (by omega)) (fun x =>
       x.toNat != id || (st.getObject? x).isSome) with stranded := st.idPools.any (·.stranded) }] }
 
 /-- Queue `entries` on core `c`, in order, through the kernel's own enqueue

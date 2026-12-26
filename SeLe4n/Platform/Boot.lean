@@ -250,7 +250,7 @@ def bootEntryBind (k : Nat) (e : AsidPoolEntries) (entry : ObjectEntry) : AsidPo
     fresh array (`AsidPoolTable.freshPool`) with each configured address space
     of a valid ASID of slot `k` written into its ASID's entry. -/
 def bootPoolEntries (objs : List ObjectEntry) (k : Nat) : AsidPoolEntries :=
-  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide))
+  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)))
 
 /-- **The configured pool object of slot `k` at `id`** over the objects
     `objs`: it binds exactly `objs`' address spaces of slot `k`
@@ -1884,7 +1884,7 @@ theorem bootPoolsBound_withBootAsidPools (objs : List ObjectEntry)
     intro k
     unfold bootPoolEntries withBootAsidPools
     rw [List.foldl_append]
-    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide)) = acc
+    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide))) = acc
     induction pools generalizing acc with
     | nil => rfl
     | cons p ps ih => exact ih acc
@@ -7869,9 +7869,9 @@ theorem asid_poolSlot_lt (a : SeLe4n.ASID) : a.poolSlot < asidPoolCount := by
 
 /-- A boot pool past the table binds nothing: no ASID's pool lies there. -/
 theorem bootPoolEntries_of_ge {objs : List ObjectEntry} {k : Nat} (hk : asidPoolCount ≤ k) :
-    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize (by decide) := by
+    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) := by
   unfold bootPoolEntries
-  generalize AsidPoolTable.freshPool asidPoolSize (by decide) = e0
+  generalize AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) = e0
   induction objs generalizing e0 with
   | nil => rfl
   | cons x xs ih =>
@@ -9019,7 +9019,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ _ c)
+    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
     (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
     (fun c s => by
       unfold SystemState.releaseQueuedOn SystemState.getSchedContext?

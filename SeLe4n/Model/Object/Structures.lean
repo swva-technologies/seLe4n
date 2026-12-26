@@ -1744,14 +1744,15 @@ def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode
   { node with
     caps := caps
     occ := SlotOccupancy.buildWordsW caps.view node.slotCount
-      (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0
+      (WordArray.zeros (2 * 2 ^ node.radixWidth) (by have := node.fits; omega)) 0
     occ_size := by rw [SlotOccupancy.bytes_size_buildWordsW, WordArray.bytes_size_zeros]
     occHead := SlotOccupancy.buildHeadW caps.view node.slotCount 0
     occ_agree := by
       have hlt : node.slotCount < 2 ^ 63 :=
         Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) node.radixWidth_le) (by decide)
       have hb := SlotOccupancy.buildWordsW_view caps.view
-        node.slotCount (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0 hlt
+        node.slotCount (WordArray.zeros (2 * 2 ^ node.radixWidth) (by have := node.fits; omega))
+        0 hlt
         (by rw [WordArray.bytes_size_zeros]; omega)
       rw [hb.1, hb.2, SlotOccupancy.view_zeros]
       have := SlotOccupancy.build_encodes caps.view
@@ -1769,7 +1770,8 @@ derivation tree they encode, are never observable. -/
 def withoutLinks (node : CNode) : CNode :=
   { node with
     links := WordArray.zeros (slotLinkWords * 2 ^ node.radixWidth)
-    links_size := WordArray.bytes_size_zeros _ }
+      (by have := node.fits; unfold slotLinkWords; omega)
+    links_size := WordArray.bytes_size_zeros _ _ }
 
 @[simp] theorem slots_withoutLinks (node : CNode) : node.withoutLinks.slots = node.slots := rfl
 

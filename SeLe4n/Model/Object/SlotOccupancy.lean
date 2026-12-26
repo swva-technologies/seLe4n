@@ -659,13 +659,14 @@ theorem view_unlinkWordsW (occ : WordArray) (h8 : occ.bytes.size % 8 = 0) (s : U
       toNat_sub_one hn]
 
 /-- The zero words view as zero numbers. -/
-theorem view_zeros (n : Nat) : view (WordArray.zeros n) = Array.replicate n 0 := by
+theorem view_zeros (n : Nat) (h : 8 * n < USize.size) :
+    view (WordArray.zeros n h) = Array.replicate n 0 := by
   apply Array.ext
   · simp [size_view]
   · intro k h1 h2
-    have e1 := getD_view (WordArray.zeros n) (by simp) k
+    have e1 := getD_view (WordArray.zeros n h) (by simp) k
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h1] at e1
-    rw [show (view (WordArray.zeros n))[k] = _ from e1, WordArray.get_zeros]; simp
+    rw [show (view (WordArray.zeros n h))[k] = _ from e1, WordArray.get_zeros]; simp
 
 /-- **The links of an empty cell array**: all words zero, head `0`. -/
 theorem encodes_empty {α : Type} (cells : Array (Option α)) (h : ∀ i, occupied cells i = false)

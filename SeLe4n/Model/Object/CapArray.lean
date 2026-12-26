@@ -267,15 +267,19 @@ def put (a : CapArray n) (i : Nat) (o : Option Capability) : CapArray n where
       · rw [capAt_putCapAt_ne _ _ hij, ite_eq_right hij]
     · rw [ite_eq_right hi, ite_eq_right (by omega)]
 
-/-- `n` empty slots. -/
-def empty (n : Nat) : CapArray n where
-  words := WordArray.zeros (8 * n)
+/-- Every slot array fits the machine's address space: its words are a
+`WordArray`, whose bytes do. -/
+theorem fits (a : CapArray n) : 8 * (8 * n) < USize.size := a.size_eq ▸ a.words.size_lt
+
+/-- `n` empty slots, for a slot count whose words fit the address space. -/
+def empty (n : Nat) (h : 8 * (8 * n) < USize.size) : CapArray n where
+  words := WordArray.zeros (8 * n) h
   size_eq := by simp
   canon := by
     intro i _ k _
     simp [capAt]
 
-@[simp] theorem view_empty (n : Nat) : (empty n).view = Array.replicate n none := by
+@[simp] theorem view_empty (n : Nat) (h) : (empty n h).view = Array.replicate n none := by
   apply Array.ext
   · simp
   · intro j h1 h2
@@ -283,13 +287,15 @@ def empty (n : Nat) : CapArray n where
 
 /-- The empty slots over words already known to be zeros: a carve computes its
 byte count as a shift (`WordArray.zerosW`). -/
-def ofZeros (words : WordArray) (h : words = WordArray.zeros (8 * n)) : CapArray n where
+def ofZeros (words : WordArray) (hz : 8 * (8 * n) < USize.size)
+    (h : words = WordArray.zeros (8 * n) hz) : CapArray n where
   words := words
-  size_eq := by rw [h]; exact (empty n).size_eq
-  canon := by rw [h]; exact (empty n).canon
+  size_eq := by rw [h]; exact (empty n hz).size_eq
+  canon := by rw [h]; exact (empty n hz).canon
 
-theorem ofZeros_eq (words : WordArray) (h : words = WordArray.zeros (8 * n)) :
-    ofZeros words h = empty n := by subst h; rfl
+theorem ofZeros_eq (words : WordArray) (hz : 8 * (8 * n) < USize.size)
+    (h : words = WordArray.zeros (8 * n) hz) :
+    ofZeros words hz h = empty n hz := by subst h; rfl
 
 /-- Slot `i` rewritten by `f`; nothing past the end (the specification). -/
 noncomputable def modify (a : CapArray n) (i : Nat) (f : Option Capability → Option Capability) : CapArray n :=
@@ -646,43 +652,45 @@ theorem setFreeWord_eq (a : CapArray n) (s : Slot) (w : UInt64) :
     a.setFreeWord s w = a.modify s.toNat (capWithFreeWord w) := by
   simp only [setFreeWord, setFreeWordAt_eq]
 
-theorem get_slotsBytes (l : List (Option Capability)) {i : Nat} (hi : i < l.length) {k : Nat}
+theorem get_slotsBytes (l : List (Option Capability)) (hw) {i : Nat} (hi : i < l.length) {k : Nat}
     (hk : k < 8) :
-    WordArray.get ⟨⟨(slotsBytes l).toArray⟩⟩ (8 * i + k) = capSlotWord l[i] k := by
+    WordArray.get ⟨⟨(slotsBytes l).toArray⟩, hw⟩ (8 * i + k) = capSlotWord l[i] k := by
   rw [WordArray.get_eq_headOf, show 8 * (8 * i + k) = 64 * i + 8 * k by omega, ← List.drop_drop,
     drop_slotsBytes l i hi]
   exact headOf_slotBytes _ _ hk
 
-theorem capAt_slotsBytes (l : List (Option Capability)) {i : Nat} (hi : i < l.length) :
-    capAt ⟨⟨(slotsBytes l).toArray⟩⟩ i = l[i] := by
-  have g0 := get_slotsBytes l hi (k := 0) (by decide)
+theorem capAt_slotsBytes (l : List (Option Capability)) (hw) {i : Nat} (hi : i < l.length) :
+    capAt ⟨⟨(slotsBytes l).toArray⟩, hw⟩ i = l[i] := by
+  have g0 := get_slotsBytes l hw hi (k := 0) (by decide)
   rw [Nat.add_zero] at g0
   unfold capAt
-  rw [g0, get_slotsBytes l hi (by decide), get_slotsBytes l hi (by decide),
-    get_slotsBytes l hi (by decide), get_slotsBytes l hi (by decide),
-    get_slotsBytes l hi (by decide), get_slotsBytes l hi (by decide)]
+  rw [g0, get_slotsBytes l hw hi (by decide), get_slotsBytes l hw hi (by decide),
+    get_slotsBytes l hw hi (by decide), get_slotsBytes l hw hi (by decide),
+    get_slotsBytes l hw hi (by decide), get_slotsBytes l hw hi (by decide)]
   exact ofSlotWords_capSlotWord _
 
 /-- **The slots holding the capabilities of `cells`**, the bytes written in one
 pass (`slotsBytes`): what a configured CNode is built from. -/
-noncomputable def ofCells (cells : Array (Option Capability)) (h : cells.size = n) :
-    CapArray n where
-  words := ⟨⟨(slotsBytes cells.toList).toArray⟩⟩
+noncomputable def ofCells (cells : Array (Option Capability)) (h : cells.size = n)
+    (hw : 8 * (8 * n) < USize.size) : CapArray n where
+  words := ⟨⟨(slotsBytes cells.toList).toArray⟩, by
+    show (slotsBytes cells.toList).length < _
+    rw [length_slotsBytes, Array.length_toList, h]; omega⟩
   size_eq := by
     show (slotsBytes cells.toList).length = _
     rw [length_slotsBytes, Array.length_toList, h]; omega
   canon := by
     intro i hi k hk
     have hl : i < cells.toList.length := by rw [Array.length_toList, h]; exact hi
-    rw [get_slotsBytes _ hl hk, capAt_slotsBytes _ hl]
+    rw [get_slotsBytes _ _ hl hk, capAt_slotsBytes _ _ hl]
 
-@[simp] theorem view_ofCells (cells : Array (Option Capability)) (h : cells.size = n) :
-    (ofCells cells h).view = cells := by
+@[simp] theorem view_ofCells (cells : Array (Option Capability)) (h : cells.size = n) (hw) :
+    (ofCells cells h hw).view = cells := by
   apply Array.ext
   · simp [h]
   · intro i h1 h2
     rw [getElem_view]
-    exact capAt_slotsBytes cells.toList h2
+    exact capAt_slotsBytes cells.toList _ h2
 
 /-- `cells` written over the slots below `k`, from the last down. -/
 def fillBelow (cells : Array (Option Capability)) : Nat → CapArray n → CapArray n
@@ -710,11 +718,12 @@ theorem view_fillBelow (cells : Array (Option Capability)) (k : Nat) (a : CapArr
       · rw [ite_eq_right h2, ite_eq_right (by omega)]
 
 /-- `ofCells` as compiled: each slot of empty words written in place. -/
-def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n) : CapArray n :=
-  fillBelow cells n (empty n)
+def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n)
+    (hw : 8 * (8 * n) < USize.size) : CapArray n :=
+  fillBelow cells n (empty n hw)
 
 @[csimp] theorem ofCells_eq_impl : @ofCells = @ofCellsImpl := by
-  funext n cells h
+  funext n cells h hw
   apply ext_view
   rw [view_ofCells]
   apply Array.ext
@@ -727,17 +736,20 @@ def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n) : CapA
 /-- Every slot rewritten by `g` at its index (a whole-CNode filter, off the
 syscall path): the slots read out, then written into empty words. -/
 def mapIdx (a : CapArray n) (g : Nat → Option Capability → Option Capability) : CapArray n :=
-  ofCells (a.view.mapIdx g) (by simp)
+  ofCells (a.view.mapIdx g) (by simp) a.fits
 
 @[simp] theorem view_mapIdx (a : CapArray n)
     (g : Nat → Option Capability → Option Capability) : (a.mapIdx g).view = a.view.mapIdx g :=
-  view_ofCells _ _
+  view_ofCells _ _ _
 
-/-- The slots holding what a vector's entries do. -/
-def ofVector (v : Vector (Option Capability) n) : CapArray n := ofCells v.toArray v.size_toArray
+/-- The four slots holding what a vector's entries do: a thread's space slots
+(`TCB.spaceCaps`), whose 256 bytes fit every machine. -/
+def ofVector (v : Vector (Option Capability) 4) : CapArray 4 :=
+  ofCells v.toArray v.size_toArray (WordArray.fits_of_lt (by decide))
 
-@[simp] theorem view_ofVector (v : Vector (Option Capability) n) : (ofVector v).view = v.toArray :=
-  view_ofCells _ _
+@[simp] theorem view_ofVector (v : Vector (Option Capability) 4) :
+    (ofVector v).view = v.toArray :=
+  view_ofCells _ _ _
 
 /-- A copy that shares nothing (`WordArray.unshare`). -/
 @[inline] def unshare (a : CapArray n) : CapArray n where

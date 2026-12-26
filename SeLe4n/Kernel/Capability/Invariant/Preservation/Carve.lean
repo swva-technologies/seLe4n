@@ -441,7 +441,7 @@ theorem CarveRequest.object_linkAt (childId : SeLe4n.ObjId) (ut : UntypedObject)
     exact CNode.linkAt_of_linksClear (by simp [CNode.linksClear, carvedCNode, CNode.ofSlots]) s f
   case tcb dom core =>
     exact TCB.spaceLinkAt_of_spaceLinksClear
-      (by simp [TCB.spaceLinksClear, carvedTcb, WordArray.zerosW_eq 256 (n := 32) (count := 256) rfl]) s f
+      (by simp [TCB.spaceLinksClear, carvedTcb, WordArray.zerosW_eq 256 (n := 32) (count := 256) WordArray.fits_256 rfl]) s f
   all_goals rfl
 
 /-- **The untyped carve preserves the capability bundle** (WS-ZA ZA5.4 part 17),

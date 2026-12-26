@@ -1008,25 +1008,31 @@ per-slot function is built or called (`carvedCNode_eq_impl`).  The slots and the
 links are the same zero words, which the compiler makes once; `unshare` gives the
 slots their own copy, so the first capability stored writes in place. -/
 def carvedCNodeImpl (radixBits : Nat) : CNode :=
-  let radixWidth := min radixBits 57
+  let radixWidth := cnodeRadixFor radixBits
+  have hle : radixWidth ≤ 57 := cnodeRadixFor_le radixBits
+  have hf : 64 * 2 ^ radixWidth < USize.size := cnodeRadixFor_fits radixBits
+  have hl : ((64 : UInt64) <<< radixWidth.toUInt64).toNat < USize.size := by
+    rw [carveLinkBytes_toNat _ hle]; unfold slotLinkWords; omega
+  have ho : ((16 : UInt64) <<< radixWidth.toUInt64).toNat < USize.size := by
+    rw [carveOccBytes_toNat _ hle]; omega
   { radixWidth := radixWidth
     caps := CapArray.ofZeros (WordArray.zerosW (64 * 2 ^ radixWidth)
-        ((64 : UInt64) <<< radixWidth.toUInt64)).unshare
+        ((64 : UInt64) <<< radixWidth.toUInt64) hl).unshare (by omega)
       ((WordArray.unshare_eq _).trans
-        (WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))))
-    radixWidth_le := Nat.min_le_right _ _
+        (WordArray.zerosW_eq _ hl (carveLinkBytes_toNat _ hle)))
+    radixWidth_le := hle
     links := WordArray.zerosW (64 * 2 ^ radixWidth)
-      ((64 : UInt64) <<< radixWidth.toUInt64)
+      ((64 : UInt64) <<< radixWidth.toUInt64) hl
     links_size := by
-      rw [WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))]
-      exact WordArray.bytes_size_zeros _
-    occ := WordArray.zerosW (16 * 2 ^ radixWidth) ((16 : UInt64) <<< radixWidth.toUInt64)
+      rw [WordArray.zerosW_eq _ hl (carveLinkBytes_toNat _ hle)]
+      exact WordArray.bytes_size_zeros _ _
+    occ := WordArray.zerosW (16 * 2 ^ radixWidth) ((16 : UInt64) <<< radixWidth.toUInt64) ho
     occ_size := by
-      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
-      exact WordArray.bytes_size_zeros _
+      rw [WordArray.zerosW_eq _ ho (carveOccBytes_toNat _ hle)]
+      exact WordArray.bytes_size_zeros _ _
     occHead := 0
     occ_agree := by
-      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _)),
+      rw [WordArray.zerosW_eq _ ho (carveOccBytes_toNat _ hle),
         CapArray.ofZeros_eq, CapArray.view_empty]
       exact ⟨[], SlotOccupancy.encodes_empty _
         (fun i => by
@@ -1038,11 +1044,11 @@ def carvedCNodeImpl (radixBits : Nat) : CNode :=
   funext rw
   unfold carvedCNode CNode.ofSlots carvedCNodeImpl
   simp only [slotArrayOf_nil, CapArray.ofZeros_eq,
-    WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57)),
-    WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)), WordArray.unshare_eq,
+    WordArray.zerosW_eq _ _ (carveLinkBytes_toNat _ (cnodeRadixFor_le rw)),
+    WordArray.zerosW_eq _ _ (carveOccBytes_toNat _ (cnodeRadixFor_le rw)), WordArray.unshare_eq,
     SlotOccupancy.buildWordsW_replicate_none, SlotOccupancy.buildHeadW_replicate_none]
   refine CNode.ext_of_fields rfl ?_ rfl rfl rfl
-  exact (CapArray.view_ofCells _ (by simp)).trans (CapArray.view_empty _).symm
+  exact (CapArray.view_ofCells _ (by simp) (by have := cnodeRadixFor_fits rw; dsimp only; omega)).trans (CapArray.view_empty _ _).symm
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14:
 what a carve can make.**
@@ -1152,7 +1158,7 @@ noncomputable def CarveRequest.object (childId : SeLe4n.ObjId) (ut : UntypedObje
   | .reply => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
   | .schedContext _ =>
       .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
-  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
+  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -1183,7 +1189,7 @@ def CarveRequest.objectImpl (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx :
   | .reply => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
   | .schedContext _ =>
       .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
-  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
+  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
 
 @[csimp] theorem CarveRequest.object_eq_impl :
     @CarveRequest.object = @CarveRequest.objectImpl := by
@@ -2457,7 +2463,7 @@ theorem untypedRetypeObject_ok_tcb
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.runCoreCode) hW
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.pendingMessage) hW
     · exact (TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.spaceCells) hW).trans
-        (Vector.toArray_inj.mp (CapArray.view_empty 4))
+        (Vector.toArray_inj.mp (CapArray.view_empty 4 _))
 
 /-- A carved thread is queued on no core. -/
 theorem untypedRetypeObject_ok_tcb_notQueued

@@ -3278,7 +3278,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
         (.vspaceRoot { asid := boundaryAsid })).insert ⟨501⟩
         (.asidPool
           { slot := boundaryAsid.poolSlot,
-            entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (by decide)) boundaryAsid
+            entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide))) boundaryAsid
               (asidEntryWord rootOid) })
       asidPools := AsidPoolTable.withPools [(boundaryAsid.poolSlot, ⟨501⟩)] }
   let resultReject := SeLe4n.Kernel.Architecture.vspaceMapPageCheckedWithFlushFromState

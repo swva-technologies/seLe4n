@@ -92,10 +92,10 @@ theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n
     · rw [ite_eq_right (by omega), ite_eq_right hc, ite_eq_right hi]
 
 /-- The stack with room for `n` ids holding those of `a`, from the bottom. -/
-def stackOf (n : Nat) (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) : WordVec n :=
+def stackOf (n : Nat) (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) : WordVec n :=
   WordVec.ofFn (fun i => (a.getD i.val ⟨0⟩).word) h
 
-theorem stackIds_stackOf {n : Nat} (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
+theorem stackIds_stackOf {n : Nat} (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
     stackIds (stackOf n h a) a.size = a := by
   apply Array.ext_getElem?
   intro i
@@ -490,15 +490,15 @@ theorem rangeMember_agrees {base size : Nat} {present : SeLe4n.ObjId → Bool}
 /-- **The pool of the range `[base, base + size)`**, its stack and its bytes
 handed in, each equal to the range's ids that `present` does not hold
 (`rangeFreeIds`, `rangeMember`): what lets a builder compute them in loops. -/
-def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4n.ObjId → Bool)
-    (free : Array SeLe4n.ObjId) (member : ByteArray)
+def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
+    (present : SeLe4n.ObjId → Bool) (free : Array SeLe4n.ObjId) (member : ByteArray)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) : ObjIdPool where
   base := base
   size := size
   count := free.size
   fits := fits
-  stack := stackOf size (by omega) free
+  stack := stackOf size hw free
   member := member
   inRange x hx := rangeFreeIds_inRange (by
     rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)] at hx
@@ -511,18 +511,18 @@ def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4
     rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
     subst hF hM; rw [rangeMember_agrees h1 h2, List.toList_toArray]
 
-theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32)
+theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
     (present : SeLe4n.ObjId → Bool) (free : Array SeLe4n.ObjId) (member : ByteArray)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) :
-    (ofRangeWith base size fits present free member hF hM).free = free :=
+    (ofRangeWith base size fits hw present free member hF hM).free = free :=
   stackIds_stackOf (n := size) _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
-def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4n.ObjId → Bool) :
-    ObjIdPool :=
-  ofRangeWith base size fits present _ _ rfl rfl
+def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
+    (present : SeLe4n.ObjId → Bool) : ObjIdPool :=
+  ofRangeWith base size fits hw present _ _ rfl rfl
 
 private theorem peek_injective_aux {p : ObjIdPool} {i j : Nat} {x : SeLe4n.ObjId}
     (hI : i < p.free.size) (hJ : j < p.free.size)
