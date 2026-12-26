@@ -1196,7 +1196,7 @@ theorem Capability.toNonNull?_of_not_null
 `NonNullCap` values without explicit `.val` or `Capability.ofNonNull`
 calls. The coercion is safe because the subtype projection is injective:
 two distinct `NonNullCap`s have distinct underlying capabilities. -/
-instance : CoeHead NonNullCap Capability where
+noncomputable instance : CoeHead NonNullCap Capability where
   coe := Subtype.val
 
 /-- WS-H12d/A-09: Maximum number of message registers per IPC message.

@@ -731,7 +731,7 @@ remaining budget.
 
 This is the refill and the wake; `processOneReplenishmentOnCore` is this step
 under the refill's key hook (`markRefillKeyChange`). -/
-def refillWakeOnCore (st : SystemState) (execCore : CoreId)
+noncomputable def refillWakeOnCore (st : SystemState) (execCore : CoreId)
     (scId : SeLe4n.SchedContextId) (now : UInt64) : SystemState :=
   let refilled := refillSchedContext st scId now
   match replenishWakeTarget st refilled scId with
@@ -755,7 +755,7 @@ whose queue holds the thread when its key moved or it gained candidacy, and the
 core it runs on when its key weakened, as seL4's refill path re-sorts the
 released thread and calls `possibleSwitchTo`.  A context with no bound thread,
 or none at all, stales nothing. -/
-def markRefillKeyChange (pre post : SystemState) (scId : SeLe4n.SchedContextId) :
+noncomputable def markRefillKeyChange (pre post : SystemState) (scId : SeLe4n.SchedContextId) :
     SystemState :=
   match pre.getSchedContext? scId with
   | some sc =>

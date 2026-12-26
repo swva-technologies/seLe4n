@@ -48,7 +48,7 @@ theorem eq_reserved {t : ThreadId} (h : t.val = 0) : t = ⟨0⟩ := by
   cases t; simp_all
 
 /-- The code of `l`'s last element, `pre` when `l` is empty. -/
-def lastCode (pre : UInt64) (l : List ThreadId) : UInt64 := l.foldl (fun _ x => code x) pre
+noncomputable def lastCode (pre : UInt64) (l : List ThreadId) : UInt64 := l.foldl (fun _ x => code x) pre
 
 @[simp] theorem lastCode_nil (pre : UInt64) : lastCode pre [] = pre := rfl
 

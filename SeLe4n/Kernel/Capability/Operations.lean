@@ -1725,7 +1725,7 @@ derivation makes to its untyped source (the index set full, seL4's
 holding nothing, or an address naming no CNode, is left as it is
 (`CNode.setFreeIndex`, `storeCNodeWith`), so the write is total and every
 operation that makes it has already read the capability it rewrites. -/
-@[inline] def setCapFreeIndex (st : SystemState) (addr : CSpaceAddr) (idx : Nat) :
+@[inline] noncomputable def setCapFreeIndex (st : SystemState) (addr : CSpaceAddr) (idx : Nat) :
     SystemState :=
   st.storeCNodeWith addr.cnode (·.setFreeIndex addr.slot idx)
 

@@ -357,7 +357,7 @@ instance of `WCRTHypothesesOnCore`.  Every field type is `rfl`-defeq (the
 run-queue / band predicates agree at `bootCoreId` via the TraceModel bridges), so
 the converter copies fields directly — the single-core R5 surface flows into the
 per-core bound unchanged. -/
-def WCRTHypotheses.toOnCore {st : SystemState} {tid : ThreadId}
+noncomputable def WCRTHypotheses.toOnCore {st : SystemState} {tid : ThreadId}
     (h : WCRTHypotheses st tid) : WCRTHypothesesOnCore st tid bootCoreId :=
   { threadRunnable := h.threadRunnable
     threadHasBudget := h.threadHasBudget

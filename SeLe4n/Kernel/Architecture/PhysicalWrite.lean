@@ -218,7 +218,7 @@ def decodeLedger (b : ByteArray) : Nat → List (UInt64 × UInt64 × UInt64)
     le64At b (ledgerEntryBytes * i + 16))
 
 /-- The `k` entries of a ledger buffer from entry `i`, in order. -/
-def decodeLedgerFrom (b : ByteArray) : Nat → Nat → List (UInt64 × UInt64 × UInt64)
+noncomputable def decodeLedgerFrom (b : ByteArray) : Nat → Nat → List (UInt64 × UInt64 × UInt64)
   | _, 0 => []
   | i, k + 1 => ledgerEntryAt b i :: decodeLedgerFrom b (i + 1) k
 

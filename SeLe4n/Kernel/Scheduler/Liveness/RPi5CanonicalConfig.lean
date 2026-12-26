@@ -80,7 +80,7 @@ structure DeploymentSchedulingConfig where
 
 /-- AN5-E.1: Decidable well-formedness of a deployment scheduling config.
 All four positivity conditions plus the utilisation ceiling. -/
-def DeploymentSchedulingConfig.wellFormed (c : DeploymentSchedulingConfig) : Prop :=
+noncomputable def DeploymentSchedulingConfig.wellFormed (c : DeploymentSchedulingConfig) : Prop :=
   c.timerFrequencyHz > 0 ∧
   c.cbsPeriodTicks > 0 ∧
   c.configDefaultTimeSlice > 0 ∧

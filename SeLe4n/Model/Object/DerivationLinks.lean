@@ -284,17 +284,17 @@ end CNode
 namespace SlotList
 
 /-- The element after `w` in `l`. -/
-def succIn : List SlotRef → SlotRef → Option SlotRef
+noncomputable def succIn : List SlotRef → SlotRef → Option SlotRef
   | [], _ => none
   | a :: l, w => if a = w then l.head? else succIn l w
 
 /-- The element before `w` in `l`, given the one before `l` (`prev`). -/
-def predAux : Option SlotRef → List SlotRef → SlotRef → Option SlotRef
+noncomputable def predAux : Option SlotRef → List SlotRef → SlotRef → Option SlotRef
   | _, [], _ => none
   | prev, a :: l, w => if a = w then prev else predAux (some a) l w
 
 /-- The element before `w` in `l`. -/
-def predIn (l : List SlotRef) (w : SlotRef) : Option SlotRef := predAux none l w
+noncomputable def predIn (l : List SlotRef) (w : SlotRef) : Option SlotRef := predAux none l w
 
 theorem succIn_of_not_mem : ∀ {l : List SlotRef} {w : SlotRef}, w ∉ l → succIn l w = none
   | [], _, _ => rfl

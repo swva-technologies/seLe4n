@@ -597,13 +597,13 @@ list. -/
   simp [SchedContext.refillTail, h]
 
 /-- WS-ZA ZA6.3: the slots from `i` on written with `l`, one slot each. -/
-def SchedContext.writeTail (sc : SchedContext) : Nat → List ReplenishmentEntry → SchedContext
+noncomputable def SchedContext.writeTail (sc : SchedContext) : Nat → List ReplenishmentEntry → SchedContext
   | _, [] => sc
   | i, e :: l => (sc.setTailSlot i e).writeTail (i + 1) l
 
 /-- WS-ZA ZA5.2: the context with `rs` as its pending replenishments, the first
 entry written into its fields and the rest into its slots (ZA6.3). -/
-@[inline] def SchedContext.withReplenishments (sc : SchedContext)
+noncomputable def SchedContext.withReplenishments (sc : SchedContext)
     (rs : List ReplenishmentEntry) : SchedContext :=
   { sc.writeTail 0 rs.tail with
     refillHeadPresent := !rs.isEmpty

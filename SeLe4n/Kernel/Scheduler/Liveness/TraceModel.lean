@@ -109,7 +109,7 @@ inductive ValidTrace : SystemState → SchedulerTrace → Prop where
 -- ============================================================================
 
 /-- D5-B: Extract the state at trace index `k`. -/
-def traceStateAt (trace : SchedulerTrace) (k : Nat) : Option SystemState :=
+noncomputable def traceStateAt (trace : SchedulerTrace) (k : Nat) : Option SystemState :=
   match trace.drop k with
   | (_, st) :: _ => some st
   | [] => none

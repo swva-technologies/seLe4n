@@ -106,17 +106,17 @@ structure MmioRegionDesc where
 namespace MmioRegionDesc
 
 /-- End address of the MMIO region (exclusive). -/
-def endAddr (r : MmioRegionDesc) : Nat := r.base.toNat + r.size
+noncomputable def endAddr (r : MmioRegionDesc) : Nat := r.base.toNat + r.size
 
 /-- Check whether a physical address falls within this MMIO region. -/
-def contains (r : MmioRegionDesc) (addr : PAddr) : Bool :=
+noncomputable def contains (r : MmioRegionDesc) (addr : PAddr) : Bool :=
   r.base.toNat ≤ addr.toNat && addr.toNat < r.endAddr
 
 end MmioRegionDesc
 
 /-- U6-A: Check whether a physical address falls within any declared
     `MmioRegionDesc`. This is the formal MMIO boundary check. -/
-def inMmioRegion (regions : List MmioRegionDesc) (addr : PAddr) : Bool :=
+noncomputable def inMmioRegion (regions : List MmioRegionDesc) (addr : PAddr) : Bool :=
   regions.any fun r => r.contains addr
 
 /-- U6-A: Declared MMIO region descriptors for RPi5 peripherals.

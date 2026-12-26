@@ -51,13 +51,13 @@ theorem ext_entries {a b : RunQueue} (h : a.entries = b.entries) : a = b := by
 noncomputable def empty : RunQueue := ⟨[], List.nodup_nil, by simp⟩
 
 /-- The queued threads, in the order they joined the queue. -/
-def toList (rq : RunQueue) : List ThreadId := rq.entries.map Prod.fst
+noncomputable def toList (rq : RunQueue) : List ThreadId := rq.entries.map Prod.fst
 
 set_option compiler.extract_closed false in
 /-- Whether the thread is queued. -/
-def contains (rq : RunQueue) (tid : ThreadId) : Bool := decide (tid ∈ rq.toList)
+noncomputable def contains (rq : RunQueue) (tid : ThreadId) : Bool := decide (tid ∈ rq.toList)
 
-instance : Membership ThreadId RunQueue where
+noncomputable instance : Membership ThreadId RunQueue where
   mem rq tid := rq.contains tid = true
 noncomputable instance (tid : ThreadId) (rq : RunQueue) : Decidable (tid ∈ rq) :=
   inferInstanceAs (Decidable (rq.contains tid = true))
@@ -138,7 +138,7 @@ theorem find_append_single {l : List (ThreadId × Priority)} {t x : ThreadId} {p
 
 /-- Join the back of the queue at priority `prio`; a queue that already holds
 the thread, and the reserved id, are left as they are. -/
-def insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
+noncomputable def insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
   if hc : rq.contains tid = true ∨ tid.val = 0 then rq
   else
     { entries := rq.entries ++ [(tid, prio)]
@@ -157,7 +157,7 @@ def insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
 
 /-- Join the front of the queue at priority `prio` (seL4's `tcbSchedEnqueue`;
 `insert` is `tcbSchedAppend`); a thread already queued is left where it is. -/
-def insertHead (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
+noncomputable def insertHead (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
   if hc : rq.contains tid = true ∨ tid.val = 0 then rq
   else
     { entries := (tid, prio) :: rq.entries
@@ -170,7 +170,7 @@ def insertHead (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
         · exact rq.nonzero t ht }
 
 /-- Leave the queue. -/
-def remove (rq : RunQueue) (tid : ThreadId) : RunQueue where
+noncomputable def remove (rq : RunQueue) (tid : ThreadId) : RunQueue where
   entries := rq.entries.filter (fun e => decide (e.1 ≠ tid))
   nodup := List.Pairwise.sublist (List.filter_sublist.map _) rq.nodup
   nonzero := fun t ht => rq.nonzero t ((List.filter_sublist.map _).subset ht)
@@ -183,7 +183,7 @@ noncomputable def rotateToBack (rq : RunQueue) (tid : ThreadId) : RunQueue :=
 
 /-- Re-key `tid` at priority `prio` when the queue holds it (remove, then insert
 at the new bucket's tail); a queue that does not hold `tid` is left as is. -/
-def rekey (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
+noncomputable def rekey (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
   if rq.contains tid then (rq.remove tid).insert tid prio else rq
 
 theorem insert_of_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority) (h : tid ∈ rq) :

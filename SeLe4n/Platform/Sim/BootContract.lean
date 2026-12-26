@@ -46,7 +46,7 @@ open SeLe4n.Model
     SPIs (32–319).
     The simulation platform uses the same IRQ range as RPi5 to ensure test
     coverage of interrupt routing bounds. -/
-def simMaxIrqId : Nat := 320
+@[inline] def simMaxIrqId : Nat := 320
 
 /-- AI5-A (H-01): Simulation boot contract with substantive predicates.
 

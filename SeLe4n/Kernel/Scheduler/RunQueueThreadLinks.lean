@@ -2706,11 +2706,11 @@ theorem RunQueueLinkFrame.trans {P : SeLe4n.SchedContextId → Prop} {st st' st'
       h2.notificationLinks h' r' (h1.notificationLinks h r n),
     fun h r => let ⟨h', r'⟩ := h1.links h r; (h2.live h' r').trans (h1.live h r)⟩
 
-instance {st st' : SystemState} : CoeFun (RunQueueLinkStage st st')
+noncomputable instance {st st' : SystemState} : CoeFun (RunQueueLinkStage st st')
     (fun _ => st.objects.invExt → st.runQueueRefined →
       st'.objects.invExt ∧ st'.runQueueRefined) := ⟨RunQueueLinkStage.links⟩
 
-instance {P : SeLe4n.SchedContextId → Prop} {st st' : SystemState} :
+noncomputable instance {P : SeLe4n.SchedContextId → Prop} {st st' : SystemState} :
     CoeFun (RunQueueLinkFrame P st st')
     (fun _ => st.objects.invExt → st.runQueueRefined →
       st'.objects.invExt ∧ st'.runQueueRefined) := ⟨RunQueueLinkFrame.links⟩

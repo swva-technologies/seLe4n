@@ -3359,7 +3359,7 @@ def decodeAuditReadOp (opcode index chunk : Nat) : Option AuditReadOp :=
 /-- WS-SM SM9.A.10: the number of `.auditRead` opcodes.  Pinned in the Rust
 mirror, so a divergence is a conformance failure rather than a silent
 `.invalidSyscallArgument` on a valid request. -/
-def auditReadOpcodeCount : Nat := 30
+@[inline] def auditReadOpcodeCount : Nat := 30
 
 /-- WS-SM SM9.A.10: encode a sub-operation back to its operand triple. -/
 def encodeAuditReadOp : AuditReadOp → Nat × Nat × Nat

@@ -102,7 +102,7 @@ names none, where every step reading it reads nothing there
 
 /-- The `n` events of the ring from position `i`, in order — the window a commit
 recorded, as the specification reads it (`AuditRing.entriesFrom`). -/
-def AuditRing.window (r : AuditRing) (i n : Nat) : List DeclassificationEvent :=
+noncomputable def AuditRing.window (r : AuditRing) (i n : Nat) : List DeclassificationEvent :=
   (List.range n).map fun j => r.entry (i + j)
 
 @[simp] theorem AuditRing.window_zero (r : AuditRing) (i : Nat) : r.window i 0 = [] := rfl

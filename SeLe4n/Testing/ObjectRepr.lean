@@ -475,7 +475,7 @@ end SeLe4n.Testing
 
 namespace SeLe4n.Kernel.RunQueue
 
-instance : Repr RunQueue where reprPrec rq _ := repr rq.toList
+instance : Repr RunQueue where reprPrec rq _ := repr (rq.entries.map Prod.fst)
 
 end SeLe4n.Kernel.RunQueue
 

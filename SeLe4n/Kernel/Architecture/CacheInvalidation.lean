@@ -78,12 +78,12 @@ def pageBytes : Nat := SeLe4n.pageBytes
 /-- **WS-SM SM7.D.1**: Cortex-A76 instruction/data cache line size, in bytes
 (from `CTR_EL0`).  Pinned against `rust/sele4n-hal/src/cache.rs`'s
 `CACHE_LINE_SIZE`. -/
-def cacheLineBytes : Nat := 64
+@[inline] def cacheLineBytes : Nat := 64
 
 /-- **WS-SM SM7.D.1**: how many `IC IVAU` instructions the HAL must issue to
 cover one page.  The expansion factor between the model's page-granular operand
 and the architecture's line-granular instruction. -/
-def icacheLinesPerPage : Nat := pageBytes / cacheLineBytes
+@[inline] def icacheLinesPerPage : Nat := pageBytes / cacheLineBytes
 
 /-- **WS-SM SM7.D.1** (the granularity contract, machine-checked): the HAL's
 per-page `IC IVAU` loop covers exactly one page — no line of the page is

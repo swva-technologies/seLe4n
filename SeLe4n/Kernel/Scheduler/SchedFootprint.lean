@@ -446,7 +446,7 @@ noncomputable def schedLockSet_capabilityDestroyOnCore (cores : List CoreId) :
 
 /-- WS-SM SM5.H.4 (lock-set): `migrateSchedContextReplenishment fromCore toCore`
 writes both cores' replenish-queue slots. -/
-def migrateSchedContextReplenishmentLockSet (fromCore toCore : CoreId) :
+noncomputable def migrateSchedContextReplenishmentLockSet (fromCore toCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.replenishQueue fromCore, .write)
   , (LockKey.replenishQueue toCore, .write) ]
@@ -504,7 +504,7 @@ theorem migrateSchedContextReplenishmentLockSet_size_le_maxLockSetSize (fromCore
 
 /-- WS-SM SM5.H.4 (lock-set): `migrateRunQueueOnAffinityChange fromCore toCore`
 writes both cores' run-queue slots. -/
-def migrateRunQueueOnAffinityChangeLockSet (fromCore toCore : CoreId) :
+noncomputable def migrateRunQueueOnAffinityChangeLockSet (fromCore toCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.runQueue fromCore, .write)
   , (LockKey.runQueue toCore, .write) ]

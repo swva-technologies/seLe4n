@@ -285,10 +285,6 @@ def chainNeutralConstructors : List (Name × String) :=
     -- vocabulary, like the theorems they list.
   , (`SeLe4n.Kernel.kernelOperationPerCoreNiTheorem,
       "an inventory of non-interference theorem statements; performs no store")
-  , (`SeLe4n.Kernel.perCoreInvariantSuiteTheorems,
-      "an inventory of per-core invariant theorem statements; performs no store")
-  , (`SeLe4n.Kernel.perCoreCbsTheorems,
-      "an inventory of per-core CBS theorem statements; performs no store")
     -- ---------------------------------------------------------------------
     -- WS-ZA ZA6.3: reached through the release queue's link edits, which build
     -- `{ sc with releaseNextCode := _, releaseCoreCode := _, releaseAt := _ }`

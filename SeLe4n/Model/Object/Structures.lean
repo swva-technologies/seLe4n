@@ -1528,7 +1528,7 @@ theorem clearMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) :
 index `idx`** — the write a carve makes to the capability it was invoked
 through, and the write that sets a derivation's untyped source full; a slot
 holding nothing is left as it is. -/
-def setFreeIndex (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) : CNode :=
+noncomputable def setFreeIndex (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) : CNode :=
   match node.lookup slot with
   | some cap => node.insert slot (cap.withFreeIndex idx)
   | none => node

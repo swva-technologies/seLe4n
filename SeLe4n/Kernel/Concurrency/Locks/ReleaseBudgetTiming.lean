@@ -69,7 +69,7 @@ suggests.  Reusing the timer model's conversion rather than writing the
 division again is deliberate: a second spelling of the same conversion is a
 second answer to one question, and the two would drift the first time the
 timer model's rounding changed. -/
-def releaseBudgetTicks (cfg : HardwareTimerConfig) (maxDelay tCs : Nat) : Nat :=
+noncomputable def releaseBudgetTicks (cfg : HardwareTimerConfig) (maxDelay tCs : Nat) : Nat :=
   cfg.hardwareDurationToModelTicks (releaseBudgetCycles maxDelay tCs)
 
 /-- **WS-LC LC5.5**: a longer budget is never fewer ticks.

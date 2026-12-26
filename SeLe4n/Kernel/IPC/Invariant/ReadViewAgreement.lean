@@ -93,7 +93,7 @@ conjunct (they classify a thread by its `ipcState`), and no IPC conjunct reads
 a thread's saved registers (WS-SX SX45), so a thread made `Inactive` -- a call
 that links no reply, its program counter at its restart PC, a fault suspension
 -- stays inside the frame. -/
-def _root_.SeLe4n.Model.TCB.ipcReadView (t : TCB) : TCB :=
+noncomputable def _root_.SeLe4n.Model.TCB.ipcReadView (t : TCB) : TCB :=
   TCB.withoutLinks { TCB.withoutRunLinks t with
     threadState := .Inactive, registerContext := default, boundNotificationCode := 0, taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0, taintTag4 := 0,
     taintTag5 := 0, taintTag6 := 0, taintTag7 := 0, taintCount := 0, taintSaturated := false }
