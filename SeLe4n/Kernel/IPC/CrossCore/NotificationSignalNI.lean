@@ -69,13 +69,13 @@ theorem storeObject_preserves_projectionOnCore (ctx : LabelingContext)
 the pop rewrites only TCB links, never a scheduler slot or the machine. -/
 theorem detachNtfnHead_preserves_projectionOnCore (ctx : LabelingContext)
     (observer : IfObserver) (c : CoreId) (st : SystemState) (head : SeLe4n.ThreadId)
-    (tcb : TCB) (hT : st.objects[head.toObjId]? = some (.tcb tcb)) (h0 : head.word ≠ 0)
+    (tcb : TCB) (hT : st.objects[head.toObjId]? = some (.tcb tcb))
     (hHead : objectObservable ctx observer head.toObjId = false)
     (hRing : ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false) :
     projectStateOnCore ctx observer (detachNtfnHead st head) c =
       projectStateOnCore ctx observer st c :=
   projectStateOnCore_congr ctx observer
-    (detachNtfnHead_preserves_projection ctx observer st head tcb hT h0 hHead hRing)
+    (detachNtfnHead_preserves_projection ctx observer st head tcb hT hHead hRing)
     (by rw [detachNtfnHead_scheduler]) (by rw [detachNtfnHead_scheduler])
     (by rw [detachNtfnHead_scheduler]) (by rw [detachNtfnHead_scheduler])
     (by rw [detachNtfnHead_scheduler]) (by rw [detachNtfnHead_machine])
@@ -127,7 +127,7 @@ theorem notificationSignalOnCore_signal_path_NI
       storeTcbSignalWoken_preserves_projection ctx observer st' st'' waiter _
         hWaiterObjHigh hInv' hMsg,
       storeObject_preserves_projection ctx observer _ st' notificationId _ hNtfnHigh hD.2.1 hStore,
-      detachNtfnHead_preserves_projection ctx observer st waiter wtcb hW h0 hWaiterObjHigh
+      detachNtfnHead_preserves_projection ctx observer st waiter wtcb hW hWaiterObjHigh
         hRingHigh]
 
 -- ============================================================================
@@ -184,7 +184,7 @@ theorem notificationSignalOnCore_signal_path_NI_smp
         hWaiterObjHigh hInv' hMsg,
       storeObject_preserves_projectionOnCore ctx observer _ st' notificationId _ c
         hNtfnHigh hD.2.1 hStore,
-      detachNtfnHead_preserves_projectionOnCore ctx observer c st waiter wtcb hW h0
+      detachNtfnHead_preserves_projectionOnCore ctx observer c st waiter wtcb hW
         hWaiterObjHigh hRingHigh]
 
 -- ============================================================================

@@ -547,9 +547,10 @@ theorem updateTcbAtCode_objectsAgreeOffRunLinks (st : SystemState) (k : UInt64)
 theorem runAppendLinks_objectsAgreeOffRunLinks (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     objectsAgreeOffRunLinks (st.runAppendLinks c t p) st := by
-  unfold runAppendLinks
+  unfold runAppendLinks runSpliceLinks
   exact .trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-    (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
+    (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
+      (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))
 
 theorem runEnqueueAdmitted_objects (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) :
@@ -677,8 +678,8 @@ end onlyObjectsSchedulerDiffer
 theorem runAppendLinks_onlyObjectsSchedulerDiffer (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     onlyObjectsSchedulerDiffer (st.runAppendLinks c t p) st := by
-  unfold runAppendLinks
-  exact .trans (.updateTcbAtCode _ _ _) (.mapTcbInPlace _ _ _)
+  unfold runAppendLinks runSpliceLinks
+  exact .trans (.updateTcbAtCode _ _ _) (.trans (.updateTcbAtCode _ _ _) (.mapTcbInPlace _ _ _))
 
 theorem runEnqueueAdmitted_onlyObjectsSchedulerDiffer (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
@@ -752,7 +753,7 @@ noncomputable def runEnqueueEnds (st : SystemState) (c : CoreId) (t : SeLe4n.Thr
 noncomputable def runRemoveEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueEnds :=
   let L := st.runLinkOn c t
   if L.queued then
-    (st.scheduler.runQueueEndsOnCore c).unlink L.dom L.prio L.prev L.next
+    (st.scheduler.runQueueEndsOnCore c).unlink L.dom L.prio t L.next
   else st.scheduler.runQueueEndsOnCore c
 
 theorem runEnqueueAdmitted_scheduler (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)

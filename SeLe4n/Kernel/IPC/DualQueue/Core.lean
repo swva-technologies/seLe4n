@@ -407,8 +407,8 @@ end EndpointRingWrite
 /-- WS-WQ: a link rewrite of the thread records keeps every field but the four
 ring links. -/
 theorem tcbNtfnLinkRewrite_field {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) (a b c d : UInt64),
-      f { t with waitPrevCode := a, waitNextCode := b, runLeadPrevCode := c, runLeadNextCode := d } =
+    (hf : ∀ (t : TCB) (a b c d : UInt32),
+      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
         f t) :
     ∀ t t', tcbNtfnLinkRewrite t' t → f t = f t' := by
   rintro t t' ⟨a, b, c, d, rfl⟩; exact (hf t a b c d).symm
@@ -626,8 +626,8 @@ theorem endpointQueueEnqueue_cdt_eq
 
 /-- A field the removal's ring writes leave alone reads after it as before. -/
 theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (a b c d : UInt64),
-      f { t with waitPrevCode := a, waitNextCode := b, runLeadPrevCode := c, runLeadNextCode := d } =
+    (hLinkFree : ∀ (t : TCB) (a b c d : UInt32),
+      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
         f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
@@ -642,8 +642,8 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
     · rw [ha] at h1; cases h1; exact ⟨_, h2, (hLinkFree ot np nn lp ln).symm⟩
 
 theorem endpointQueueRemove_getTcb_backward_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (a b c d : UInt64),
-      f { t with waitPrevCode := a, waitNextCode := b, runLeadPrevCode := c, runLeadNextCode := d } =
+    (hLinkFree : ∀ (t : TCB) (a b c d : UInt32),
+      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
         f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)

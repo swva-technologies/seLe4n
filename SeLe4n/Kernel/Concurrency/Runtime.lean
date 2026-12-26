@@ -221,7 +221,7 @@ healthy core.  Across cores the Rust side pairs the subtype increments'
 `Release` with the subtype loads' `Acquire` (`per_cpu_stats.rs`), so the same
 order holds for a slot read from another PE.  `syscalls` is read last and is
 constrained by nothing. -/
-def perCoreStats (core : CoreId) : BaseIO PerCoreStatsSnapshot := do
+@[inline] def perCoreStats (core : CoreId) : BaseIO PerCoreStatsSnapshot := do
   let timerTicks ← perCoreTimerTickCount core
   let sgis ← perCoreSgiCount core
   let irqs ← perCoreIrqCount core
@@ -247,7 +247,7 @@ release/acquire pairing on the Rust side: under them the containment holds of
 caught mid-count (PR #892 review round 2).  `true` means only that nothing is
 provably wrong: the four loads are still independent, so a snapshot torn across
 a burst is plausible and still not a consistent instant. -/
-def perCoreStatsPlausible (s : PerCoreStatsSnapshot) : Bool :=
+@[inline] def perCoreStatsPlausible (s : PerCoreStatsSnapshot) : Bool :=
   s.timerTicks ≤ s.irqs && s.sgis ≤ s.irqs - s.timerTicks
 
 /-- The containment `perCoreStatsPlausible` decides, on the counters' numbers:
@@ -1279,7 +1279,7 @@ The selectors are literals here and mirrored as named constants on the Rust
 side (`STATS_IRQS` and siblings), pinned to each other by Tier 3.  The
 selector is tested on its word before it is made a number, so one at or above
 `2 ^ 63` is refused without building a heap number. -/
-def perCoreStatsSelect (s : PerCoreStatsSnapshot) (selector : UInt64) : UInt64 :=
+@[inline] def perCoreStatsSelect (s : PerCoreStatsSnapshot) (selector : UInt64) : UInt64 :=
   if selector = 0 then s.irqs
   else if selector = 1 then s.timerTicks
   else if selector = 2 then s.sgis

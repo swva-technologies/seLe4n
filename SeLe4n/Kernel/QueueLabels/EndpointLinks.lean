@@ -113,7 +113,7 @@ theorem removeHead_label {ctx : LabelingContext} {st : SystemState}
         unfold WaitRing.tcbWordAt at hu
         split at hu
         · rename_i x hT
-          obtain ⟨-, hNx, -, -, -⟩ := H _ _ hT
+          obtain ⟨-, ⟨hNx, -, -, -⟩, -⟩ := H _ _ hT
           exact (LinkIn.label hNx hu).trans htl
         · simp [SeLe4n.ThreadId.ofLinkCode] at hu
     · simp only [h0, ht, ↓reduceIte] at hu
@@ -126,8 +126,10 @@ namespace NtfnLabelsKept
 /-- An endpoint stored over its slot: no notification share reads it. -/
 theorem storeEndpoint {st st' : SystemState} {e : SeLe4n.ObjId} {ep : Endpoint}
     (hInv : st.objects.invExt)
-    (h : SeLe4n.Model.storeObject e (.endpoint ep) st = .ok ((), st')) : NtfnLabelsKept st st' :=
-  fun _ H => notificationLabelsAgree.storeObject hInv h H trivial
+    (h : SeLe4n.Model.storeObject e (.endpoint ep) st = .ok ((), st'))
+    (hF : ∀ ctx, notificationLabelsAgree ctx st → WaitRing.Fits ep.waitHeadCode) :
+    NtfnLabelsKept st st' :=
+  fun ctx H => notificationLabelsAgree.storeObject hInv h H (hF ctx H)
 
 /-- **The pop**: the endpoint's word, then the first waiter's detach. -/
 theorem endpointQueuePopHead {eid : SeLe4n.ObjId} {isRecv : Bool} {st st' : SystemState}
@@ -136,14 +138,18 @@ theorem endpointQueuePopHead {eid : SeLe4n.ObjId} {isRecv : Bool} {st st' : Syst
     NtfnLabelsKept st st' := by
   unfold _root_.SeLe4n.Kernel.endpointQueuePopHead SystemState.getObject? at hStep
   split at hStep <;> try (cases hStep; done)
+  rename_i ep hE
   split at hStep <;> try (cases hStep; done)
+  rename_i t hH
   split at hStep <;> try (cases hStep; done)
   try dsimp only at hStep
   split at hStep
   · cases hStep
   · rename_i st1 hS
     cases hStep
-    exact (storeEndpoint hInv hS).trans (detachNtfnHead st1 _)
+    obtain ⟨hw, -, -⟩ := Endpoint.headOf_some hH
+    exact (storeEndpoint hInv hS fun _ H => WaitRing.removeHead_fits _ _
+      (hw ▸ H.fits_epHead hE)).trans (detachNtfnHead st1 _)
 
 /-- **The removal**: the endpoint's word, then the rings closed over the
 removed thread. -/
@@ -153,6 +159,7 @@ theorem endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.T
     NtfnLabelsKept st st' := by
   unfold _root_.SeLe4n.Kernel.endpointQueueRemove SystemState.getObject? at hStep
   split at hStep <;> try (cases hStep; done)
+  rename_i ep hE
   split at hStep <;> try (cases hStep; done)
   try dsimp only at hStep
   split at hStep
@@ -162,7 +169,10 @@ theorem endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.T
   · cases hStep
   · rename_i st1 hS
     cases hStep
-    exact (storeEndpoint hInv hS).trans fun _ H =>
+    exact (storeEndpoint hInv hS fun _ H => WaitRing.removeHead_fits _ _
+      (by unfold Endpoint.headCodeOf; split
+          · exact H.fits_epHead hE
+          · exact WaitRing.fits_zero)).trans fun _ H =>
       notificationLabelsAgree.of_linkRewrite H (WaitRing.LinkRewrite.removeLinks _ _ _)
         (H.linksLabelled.removeLinks _ _)
 
@@ -244,6 +254,7 @@ theorem endpointQueueEnqueue_labels {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : 
   split at h <;> try (cases h; done)
   rename_i ep hE
   split at h <;> try (cases h; done)
+  rename_i tcb hL
   try dsimp only at h
   split at h
   · cases h
@@ -260,8 +271,12 @@ theorem endpointQueueEnqueue_labels {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : 
     cases h
     have hh : ∀ u, SeLe4n.ThreadId.ofLinkCode ep.waitHeadCode = some u →
         ctx.threadLabelOf u = ctx.endpointLabelOf eid := HQ _ _ hE
-    refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.storeObject hInv hS HN trivial)
-      fun h0 => (hh ⟨ep.waitHeadCode⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, h0])).trans hW.symm, ?_⟩
+    have hwF := notificationLabelsAgree.fits_of_lookupTcb HN hL
+    have hhF := HN.fits_epHead hE
+    refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.storeObject hInv hS HN
+        (WaitRing.headAfterInsert_fits _ hhF hwF))
+      (fun h0 => (hh ⟨ep.waitHeadCode⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, h0])).trans hW.symm)
+      hwF hhF, ?_⟩
     refine EndpointQueueLabelsKept.of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _) ctx
       (endpointQueueLabelsAgree.storeObject hInv hS HQ fun u hu => ?_)
     change SeLe4n.ThreadId.ofLinkCode (WaitRing.headAfterInsert st.objects ep.waitHeadCode tid.word)

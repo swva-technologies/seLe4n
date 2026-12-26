@@ -52,8 +52,8 @@ shared kernel objects.  Per-object lock proofs cite:
 
 * `rwLock_writer_readers_exclusion` — for state-visibility lemmas:
   writer-protected fields are not concurrently observable by readers.
-* `rwLock_release_acquire_pairing_read/write` — for happens-before
-  edges across release-acquire boundaries.
+* `rwLock_release_happensBefore_next_admission` — for happens-before
+  edges from a release to the admission that reads it.
 * `rwLock_bounded_wait_read/write` — for WCRT analysis.
 
 SM3 does NOT rely on `rwLock_fifo_admission`.  Kernel paths that require

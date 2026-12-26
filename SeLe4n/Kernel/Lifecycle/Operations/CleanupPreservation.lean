@@ -300,7 +300,7 @@ theorem epUnlinkReach.notification_eq {st s : SystemState} (h : epUnlinkReach st
 theorem epUnlinkReach.tcbField_frame {α : Type} (f : TCB → α)
     (hf : ∀ (t : TCB) np nn lp ln,
       f { t with
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+        waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } = f t)
     {st s : SystemState} (h : epUnlinkReach st s) (x : SeLe4n.ThreadId) :
     (s.getTcb? x).map f = (st.getTcb? x).map f := by
   refine SystemState.map_tcbField_eq_of_refines f (fun t0 hT0 => ?_) (fun t' hT' => ?_)
@@ -663,7 +663,7 @@ on, the victim itself (its wait links cleared), its two ring neighbours and its
 two run-leader neighbours, and no other slot. -/
 theorem removeFromNotificationWaitQueue_objects_off (st : SystemState)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (tcb : TCB)
-    (hT : st.getTcb? tid = some tcb) (h0 : tid.word ≠ 0) (k : SeLe4n.ObjId)
+    (hT : st.getTcb? tid = some tcb) (k : SeLe4n.ObjId)
     (hOff : ∀ oid, tcb.ipcState = .blockedOnNotification oid → oid ≠ k)
     (hV : tid.toObjId ≠ k)
     (hLinks : ∀ w ∈ [tcb.waitPrevCode, tcb.waitNextCode, tcb.runLeadPrevCode,
@@ -684,7 +684,7 @@ theorem removeFromNotificationWaitQueue_objects_off (st : SystemState)
         ((WaitRing.LinkRewrite.removeLinks _ _ _).1 hInv)]
       show (WaitRing.removeLinks st.objects _ tid.word)[WaitRing.keyOf k.word]? =
         st.objects[WaitRing.keyOf k.word]?
-      refine WaitRing.removeLinks_get_off ⟨h0, tcb, hObj⟩
+      refine WaitRing.removeLinks_get_off
         (fun e => hV (by cases k; cases e; rfl)) ?_ ?_ ?_ ?_ <;> rw [hw]
       · exact hne _ (hLinks _ (by simp))
       · exact hne _ (hLinks _ (by simp))
@@ -698,7 +698,7 @@ wait links cleared), its two ring neighbours and its two run-leader
 neighbours, and no other slot. -/
 theorem removeFromBlockingEndpoint_objects_off (st : SystemState)
     (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (tcb : TCB)
-    (hT : st.getTcb? tid = some tcb) (h0 : tid.word ≠ 0) (k : SeLe4n.ObjId)
+    (hT : st.getTcb? tid = some tcb) (k : SeLe4n.ObjId)
     (hE : e ≠ k) (hV : tid.toObjId ≠ k)
     (hLinks : ∀ w ∈ [tcb.waitPrevCode, tcb.waitNextCode, tcb.runLeadPrevCode,
       tcb.runLeadNextCode], (⟨w⟩ : SeLe4n.ObjId) ≠ k) :
@@ -715,7 +715,7 @@ theorem removeFromBlockingEndpoint_objects_off (st : SystemState)
       ((WaitRing.LinkRewrite.removeLinks _ _ _).1 hInv)]
     show (WaitRing.removeLinks st.objects _ tid.word)[WaitRing.keyOf k.word]? =
       st.objects[WaitRing.keyOf k.word]?
-    refine WaitRing.removeLinks_get_off ⟨h0, tcb, hObj⟩
+    refine WaitRing.removeLinks_get_off
       (fun e => hV (by cases k; cases e; rfl)) ?_ ?_ ?_ ?_ <;> rw [hw]
     · exact hne _ (hLinks _ (by simp))
     · exact hne _ (hLinks _ (by simp))
@@ -823,7 +823,7 @@ through `getTcb?` after the unlink. -/
 theorem removeFromNotificationWaitQueue_tcbField_frame {α : Type} (f : TCB → α)
     (hf : ∀ (t : TCB) np nn lp ln,
       f { t with
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+        waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } = f t)
     (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (x : SeLe4n.ThreadId) :
     ((removeFromNotificationWaitQueue st tid).getTcb? x).map f = (st.getTcb? x).map f := by

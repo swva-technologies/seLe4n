@@ -61,11 +61,13 @@ namespace NtfnLabelsKept
 before.** -/
 theorem of_back {st st' : SystemState}
     (h : ∀ (k : SeLe4n.ObjId) (o : KernelObject), st'.objects[k]? = some o →
-      (∃ t, o = .tcb t) ∨ (∃ n, o = .notification n) → st.objects[k]? = some o) :
+      (∃ t, o = .tcb t) ∨ (∃ n, o = .notification n) ∨ (∃ e, o = .endpoint e) →
+      st.objects[k]? = some o) :
     NtfnLabelsKept st st' := fun _ H k o hO => by
   cases o with
   | tcb t => exact H k _ (h k _ hO (.inl ⟨t, rfl⟩))
-  | notification n => exact H k _ (h k _ hO (.inr ⟨n, rfl⟩))
+  | notification n => exact H k _ (h k _ hO (.inr (.inl ⟨n, rfl⟩)))
+  | endpoint e => exact H k _ (h k _ hO (.inr (.inr ⟨e, rfl⟩)))
   | _ => trivial
 
 /-- A write of VSpace roots and page-table entries alone. -/
@@ -74,8 +76,8 @@ theorem of_vspaceObjectOnlyWrite {st st' : SystemState} (h : vspaceObjectOnlyWri
   of_back fun k o hO hK => by
     rcases h k with e | ⟨-, r', hr'⟩ | ⟨_, _, -, hr', -⟩
     · rw [← e]; exact hO
-    · rw [hr'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
-    · rw [hr'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
+    · rw [hr'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
+    · rw [hr'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
 
 /-- WS-SX SX53.2 part 8: a write of VSpace roots and ASID pools alone. -/
 theorem of_addressSpaceOnlyWrite {st st' : SystemState} (h : addressSpaceOnlyWrite st st') :
@@ -83,8 +85,8 @@ theorem of_addressSpaceOnlyWrite {st st' : SystemState} (h : addressSpaceOnlyWri
   of_back fun k o hO hK => by
     rcases h k with e | ⟨-, r', hr'⟩ | ⟨-, p', hp'⟩
     · rw [← e]; exact hO
-    · rw [hr'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
-    · rw [hp'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
+    · rw [hr'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
+    · rw [hp'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
 
 /-- **A store of an object whose share holds under every labelling.** -/
 theorem storeObject {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
@@ -365,7 +367,7 @@ theorem storeObject_asidBindingsSub {st st' : SystemState} {k : SeLe4n.ObjId} {o
 every link the walk writes names a thread of the waiter's label, and the
 notification's first waiter is the waiter or the old first waiter. -/
 theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
-    (n : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    (n : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word) :
     QueueLabelsNtfnGrowFrame tid n st
       (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
   have F := RecordsCoreFrame.requeueNtfnWaiter st tid n hInv
@@ -378,11 +380,12 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
       · exact H
       · dsimp only
         obtain ⟨hBd, hHd⟩ := notificationLabelsAgree_notification H hN
+        have hhF := H.fits_ntfnHead ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)
         refine notificationLabelsAgree.linkNtfnWaiter
           (notificationLabelsAgree.insert hInv H (notificationLabelsAgree.ntfn_entry
             (fun u hu => hBd u (by
               simpa [SchedContext.PriorityManagement.notificationRejoined] using hu))
-            (fun u hu => ?_))) fun h0 => ?_
+            (fun u hu => ?_) (WaitRing.headAfterInsert_fits _ hhF hwF))) (fun h0 => ?_) hwF hhF
         · simp only [SchedContext.PriorityManagement.notificationRejoined, Notification.waitHead,
             WaitRing.headAfterInsert] at hu
           split at hu
@@ -409,7 +412,7 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
 /-- WS-WQ: **an endpoint waiter put back on its ring** by its priority: a
 growth at the waiter and its endpoint, as the block that first queued it. -/
 theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word) :
     QueueLabelsGrowFrame tid e st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
   cases hE : st.getEndpoint? e with
   | none =>
@@ -431,8 +434,11 @@ theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.Th
       unfold SchedContext.PriorityManagement.requeueEpWaiter
       rw [SystemState.getEndpointWitnessed?_eq_some hE]
       dsimp only
-      refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.insert hInv HN trivial)
-        fun h0 => (hh ⟨ep.waitHeadCode⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, h0])).trans hW.symm, ?_⟩
+      have hhF := HN.fits_epHead hE'
+      refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.insert hInv HN
+          (WaitRing.headAfterInsert_fits _ hhF hwF))
+        (fun h0 => (hh ⟨ep.waitHeadCode⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, h0])).trans hW.symm)
+        hwF hhF, ?_⟩
       refine EndpointQueueLabelsKept.of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _) ctx
         (endpointQueueLabelsAgree.insert hInv HQ fun u hu => ?_)
       change SeLe4n.ThreadId.ofLinkCode (WaitRing.headAfterInsert st.objects ep.waitHeadCode tid.word)
@@ -469,6 +475,7 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
     have F2 := F1.trans
       (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
     have G := QueueLabelsGrowFrame.requeueEpWaiter _ tid e F2.invExt
+      (H.2.1.fits_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT))
     have hL : ctx.threadLabelOf tid = ctx.endpointLabelOf e :=
       H.1.label (lookupTcb_of_objects_of_not_reserved st tid t
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by simp [hR])) hB
@@ -481,8 +488,9 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
       have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv
       have F2 := F1.trans
         (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
-      have G := QueueLabelsNtfnGrowFrame.requeueNtfnWaiter _ tid n F2.invExt
       intro H
+      have G := QueueLabelsNtfnGrowFrame.requeueNtfnWaiter _ tid n F2.invExt
+        (H.2.1.fits_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT))
       have hG : notificationFlowGate ctx n tid = true :=
         (H.2.1 _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB
       exact G.stage hG (F2.stage H)
@@ -601,7 +609,7 @@ theorem retireFinalObject (ec : CoreId) (target finalWord : UInt64) (st : System
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalObject ec target finalWord st) :=
   of_tcb_back (fun _ _ hT => retireFinalObject_tcb_back ec target finalWord st hInv hT)
     (NtfnLabelsKept.of_back fun _ _ hO hK => retireFinalObject_back ec target finalWord st hInv hO
-      (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e))
+      (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e))
     (EndpointQueueLabelsKept.of_back fun _ _ hO hK => retireFinalObject_back ec target finalWord st hInv
       hO (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e))
     (retireFinalObject_frame ec target finalWord st hInv).1
@@ -748,12 +756,15 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
   have F2 := storeObject_noWait hInv hStCh (fun t ht e => by
     cases req <;> simp only [CarveRequest.object, KernelObject.tcb.injEq, reduceCtorEq] at ht
     subst ht; simp [carvedTcb_ipcState]) (fun _ => by
-    cases req <;> simp only [CarveRequest.object, notificationEntryLabelsAgree] <;> try trivial
-    · refine ⟨fun _ h => ?_, .inl rfl, .inl rfl, .inl rfl, .inl rfl⟩
-      rw [carvedTcb_ipcState] at h; cases h
-    · refine ⟨fun _ h => ?_, fun _ h => ?_⟩
-      · simp [Notification.boundTCB] at h
-      · simp at h) (fun _ => by
+    cases req <;> simp only [CarveRequest.object, notificationEntryLabelsAgree] <;>
+      first
+      | trivial
+      | exact WaitRing.fits_zero
+      | refine ⟨fun _ h => ?_, ⟨.inl rfl, .inl rfl, .inl rfl, .inl rfl⟩, hIdFresh.2.2.2⟩
+        rw [carvedTcb_ipcState] at h; cases h
+      | refine ⟨fun _ h => ?_, fun _ h => ?_, WaitRing.fits_zero⟩
+        · simp [Notification.boundTCB] at h
+        · simp at h) (fun _ => by
     cases req <;> simp only [CarveRequest.object, endpointQueueEntryLabelsAgree] <;> try trivial
     · exact fun _ h => by simp at h)
     (fun p hp a => by

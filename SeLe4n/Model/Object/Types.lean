@@ -26,14 +26,14 @@ structure TCB where
       through the `TCB.spaceCells` view and written in place, so filling,
       emptying or copying a slot builds nothing.  An empty root slot reads as
       the sentinel root, an empty fault-handler slot as no handler. -/
-  spaceCaps : CapArray 4 := CapArray.empty 4
+  spaceCaps : CapArray 4 := CapArray.empty 4 (SeLe4n.WordArray.fits_of_lt (by decide))
   /-- The derivation links of the four slots, `slotLinkWords` words per slot in
       the layout of a CNode's `links` (parent, first child, next and previous
       sibling, each an object word and a slot word, a word of 0 meaning no
       link), unboxed (`WordArray`).  The default is made at its full size by
       the carve's zero fill (`WordArray.zerosW`). -/
   spaceLinks : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)} :=
-    ⟨WordArray.zerosW 256 256, WordArray.zerosW_spaceLinks_size⟩
+    ⟨WordArray.zerosW 256 256 SeLe4n.WordArray.fits_256, WordArray.zerosW_spaceLinks_size⟩
   ipcBuffer : SeLe4n.VAddr
   /-- WS-ZA ZA4.7: the object word of the thread's IPC state, read with
       `ipcStateCode` through `TCB.ipcState` and written with it through
@@ -226,10 +226,10 @@ structure TCB where
       priority (seL4-MCS's `tcbAppend`): its owner keeps one word, the first
       waiter, and the first waiter's predecessor is the last.  Meaningful only
       while the thread's IPC state names the queue it is on. -/
-  waitPrevCode : UInt64 := 0
+  waitPrevWord : UInt32 := 0
   /-- The successor in the wait queue (see `waitPrevCode`); the last waiter's
       successor is the first. -/
-  waitNextCode : UInt64 := 0
+  waitNextWord : UInt32 := 0
   /-- WS-ZA ZA4.5: the run queue this thread is on, as a word: core `c`'s
       index `c.val` while it is on `c`'s queue, and `numCores` (one past the
       last core) on none.  Core 0 is a core, so the word for none lies past
@@ -307,9 +307,33 @@ structure TCB where
       of each run is its leader, and the leaders are linked in a ring of their
       own so an insert walks at most one leader a priority (WS-WQ,
       `WaitRing.insert`).  Meaningful only while the thread leads a run. -/
-  runLeadPrevCode : UInt64 := 0
+  runLeadPrevWord : UInt32 := 0
   /-- The next run leader in the wait queue (see `runLeadPrevCode`). -/
-  runLeadNextCode : UInt64 := 0
+  runLeadNextWord : UInt32 := 0
+
+/-! ### The wait-queue links as words
+
+WS-WQ WQ3.2: each wait-queue link is stored as a 32-bit thread code, so a
+prev/next pair fills one 8-byte slot of the TCB record.  The kernel reads a
+link as the 64-bit word every queue routine works in: the code widened.  A
+code is a thread id, and every thread id is below `maxObjects` (`2^16`), well
+inside 32 bits, so the narrowing write loses nothing for a thread the store
+holds (`TCB.waitWord_roundTrip`). -/
+
+/-- The wait-queue predecessor's code, as a word. -/
+@[inline] def TCB.waitPrevCode (t : TCB) : UInt64 := t.waitPrevWord.toUInt64
+/-- The wait-queue successor's code, as a word. -/
+@[inline] def TCB.waitNextCode (t : TCB) : UInt64 := t.waitNextWord.toUInt64
+/-- The previous run leader's code, as a word. -/
+@[inline] def TCB.runLeadPrevCode (t : TCB) : UInt64 := t.runLeadPrevWord.toUInt64
+/-- The next run leader's code, as a word. -/
+@[inline] def TCB.runLeadNextCode (t : TCB) : UInt64 := t.runLeadNextWord.toUInt64
+
+/-- A word below `2^32` narrowed to a code and widened back is itself. -/
+theorem TCB.waitWord_roundTrip {v : UInt64} (h : v.toNat < 2 ^ 32) :
+    v.toUInt32.toUInt64 = v := by
+  apply UInt64.toNat_inj.mp
+  simp [Nat.mod_eq_of_lt h]
 
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
 Reducible, so a record update that leaves the fault
@@ -891,10 +915,10 @@ a written link as the value written and an untouched link as the old view. -/
   SeLe4n.ThreadId.ofLinkCode t.waitNextCode
 
 @[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44.toUInt64 := rfl
 
 @[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45.toUInt64 := rfl
 
 /-- WS-WQ: the threads a ring write relinks beside the thread it moves: its two
 neighbours in the ring of waiters and its two in the ring of run leaders.  A
@@ -1050,16 +1074,16 @@ neighbours).  Every other field, the endpoint-queue links and the priority
 included, is `b`'s. -/
 def tcbNtfnLinkRewrite (a b : TCB) : Prop :=
   ∃ np nn lp ln,
-    a = { b with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln }
+    a = { b with waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln }
 
 theorem tcbNtfnLinkRewrite.refl (a : TCB) : tcbNtfnLinkRewrite a a :=
-  ⟨a.waitPrevCode, a.waitNextCode, a.runLeadPrevCode, a.runLeadNextCode, rfl⟩
+  ⟨a.waitPrevWord, a.waitNextWord, a.runLeadPrevWord, a.runLeadNextWord, rfl⟩
 
 /-- Every field the ring links do not carry agrees across a ring-link rewrite. -/
 theorem tcbNtfnLinkRewrite.field {α : Type} (f : TCB → α)
     (hf : ∀ (t : TCB) np nn lp ln,
       f { t with
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+        waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } = f t)
     {a b : TCB} (h : tcbNtfnLinkRewrite a b) : f a = f b := by
   obtain ⟨np, nn, lp, ln, rfl⟩ := h
   exact hf b np nn lp ln
@@ -1251,10 +1275,14 @@ theorem TCB.ext {a b : TCB}
     (hLPrev : a.runLeadPrevCode = b.runLeadPrevCode)
     (hLNext : a.runLeadNextCode = b.runLeadNextCode) :
     a = b := by
-  have hNPrevC : a.waitPrevCode = b.waitPrevCode := by
-    rw [← TCB.linkCode_waitPrev a, ← TCB.linkCode_waitPrev b, hNPrev]
-  have hNNextC : a.waitNextCode = b.waitNextCode := by
-    rw [← TCB.linkCode_waitNext a, ← TCB.linkCode_waitNext b, hNNext]
+  have hNPrevC : a.waitPrevWord = b.waitPrevWord := UInt32.toUInt64_inj.mp (by
+    show a.waitPrevCode = b.waitPrevCode
+    rw [← TCB.linkCode_waitPrev a, ← TCB.linkCode_waitPrev b, hNPrev])
+  have hNNextC : a.waitNextWord = b.waitNextWord := UInt32.toUInt64_inj.mp (by
+    show a.waitNextCode = b.waitNextCode
+    rw [← TCB.linkCode_waitNext a, ← TCB.linkCode_waitNext b, hNNext])
+  replace hLPrev : a.runLeadPrevWord = b.runLeadPrevWord := UInt32.toUInt64_inj.mp hLPrev
+  replace hLNext : a.runLeadNextWord = b.runLeadNextWord := UInt32.toUInt64_inj.mp hLNext
   clear hNPrev hNNext
   have hReplyC : a.replyObjectCode = b.replyObjectCode := by
     rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.replyObjectCode,
@@ -1744,6 +1772,11 @@ noncomputable def CNode.cells (cn : CNode) : Array (Option Capability) := cn.cap
 theorem CNode.cells_size (cn : CNode) : cn.cells.size = 2 ^ cn.radixWidth :=
   cn.caps.size_view
 
+/-- A CNode's slots fit the machine's address space, eight words each: its
+capability words are a `WordArray`, whose bytes do. -/
+theorem CNode.fits (cn : CNode) : 64 * 2 ^ cn.radixWidth < USize.size := by
+  have := cn.caps.fits; omega
+
 /-- Every slot below a CNode's width is a slot word. -/
 theorem CNode.lt_word_of_lt_slots (cn : CNode) {i : Nat} (h : i < 2 ^ cn.radixWidth) :
     i < 2 ^ 64 :=
@@ -1763,29 +1796,105 @@ noncomputable def CNode.slots (cn : CNode) : SeLe4n.GhostMap SeLe4n.Slot Capabil
 theorem CNode.slots_agree (cn : CNode) (s : SeLe4n.Slot) :
     cn.slots.get? s = slotArrayGet cn.cells s := rfl
 
+/-- The byte count of `2 ^ r` slots, eight words each, as the word shift
+compiled code computes it. -/
+theorem cnodeSlotBytes_toNat (r : Nat) (h : r ≤ 57) :
+    ((64 : UInt64) <<< r.toUInt64).toNat = 64 * 2 ^ r := by
+  have hr : r.toUInt64.toNat = r := by
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  rw [UInt64.toNat_shiftLeft, hr, Nat.mod_eq_of_lt (by omega : r < 64), Nat.shiftLeft_eq]
+  have : 2 ^ r ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) h
+  show 64 * 2 ^ r % 2 ^ 64 = 64 * 2 ^ r
+  exact Nat.mod_eq_of_lt (by omega)
+
+/-- **The radix a CNode takes on this machine**: the one asked for, no wider than a
+slot word reaches (57 bits) and no wider than the machine's address space holds
+its slots, eight words each.  On a 64-bit machine every radix up to 57 fits
+(`64 * 2 ^ 57 = 2 ^ 63` bytes), so the radix is `min radix 57` there; a 32-bit
+machine holds at most `2 ^ 25` slots.  A radix up to 25 fits every machine, which
+the first test says without reading the address space. -/
+noncomputable def cnodeRadixFor (radix : Nat) : Nat :=
+  if radix ≤ 25 then radix
+  else if 64 * 2 ^ min radix 57 < USize.size then min radix 57 else 25
+
+/-- `cnodeRadixFor` as compiled: the address-space test is a word converted to the
+platform's index word and back (`WordArray.roundtrip_iff`), so it makes no
+number and reads no platform constant. -/
+def cnodeRadixForImpl (radix : Nat) : Nat :=
+  if radix ≤ 25 then radix
+  else
+    let r := min radix 57
+    let b : UInt64 := (64 : UInt64) <<< r.toUInt64
+    if b.toUSize.toUInt64 = b then r else 25
+
+@[csimp] theorem cnodeRadixFor_eq_impl : @cnodeRadixFor = @cnodeRadixForImpl := by
+  funext radix
+  unfold cnodeRadixFor cnodeRadixForImpl
+  split
+  · rfl
+  · simp only [SeLe4n.WordArray.roundtrip_iff, cnodeSlotBytes_toNat _ (Nat.min_le_right _ _)]
+
+/-- A carved radix reaches no further than a slot word. -/
+theorem cnodeRadixFor_le (radix : Nat) : cnodeRadixFor radix ≤ 57 := by
+  unfold cnodeRadixFor
+  split
+  · omega
+  · split
+    · exact Nat.min_le_right _ _
+    · decide
+
+/-- A carved radix's slots fit the machine's address space. -/
+theorem cnodeRadixFor_fits (radix : Nat) : 64 * 2 ^ cnodeRadixFor radix < USize.size := by
+  unfold cnodeRadixFor
+  split
+  · rename_i h
+    exact SeLe4n.WordArray.fits_of_lt
+      (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_right (by decide) h))
+        (by decide))
+  · split
+    · assumption
+    · exact SeLe4n.WordArray.fits_of_lt (by decide)
+
+/-- A radix up to 25 is taken as asked. -/
+theorem cnodeRadixFor_of_le {radix : Nat} (h : radix ≤ 25) : cnodeRadixFor radix = radix := by
+  unfold cnodeRadixFor; rw [ite_eq_left h]
+
+/-- On a 64-bit machine the radix is the one asked for, up to 57. -/
+theorem cnodeRadixFor_of_numBits (h : System.Platform.numBits = 64) (radix : Nat) :
+    cnodeRadixFor radix = min radix 57 := by
+  unfold cnodeRadixFor
+  have hs : 64 * 2 ^ min radix 57 < USize.size := by
+    rw [USize.size, h]
+    have : 2 ^ min radix 57 ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _)
+    omega
+  by_cases hSmall : radix ≤ 25
+  · rw [ite_eq_left hSmall]; omega
+  · rw [ite_eq_right hSmall, ite_eq_left hs]
+
 /-- WS-ZA ZA5.3: the CNode of the given geometry holding, at each slot below
 `2 ^ rw`, the capability `xs` gives it (the last pair at a repeated slot); a
 slot at or past it holds nothing. -/
 def CNode.ofSlots (radix : Nat)
     (xs : List (SeLe4n.Slot × Capability)) : CNode :=
-  let radixWidth := min radix 57
+  let radixWidth := cnodeRadixFor radix
+  have hf : 64 * 2 ^ radixWidth < USize.size := cnodeRadixFor_fits radix
   { radixWidth := radixWidth
-    caps := CapArray.ofCells (slotArrayOf radixWidth xs) (slotArrayOf_size _ _)
-    radixWidth_le := Nat.min_le_right _ _
-    links := WordArray.zeros (slotLinkWords * 2 ^ radixWidth)
-    links_size := WordArray.bytes_size_zeros _
+    caps := CapArray.ofCells (slotArrayOf radixWidth xs) (slotArrayOf_size _ _) (by omega)
+    radixWidth_le := cnodeRadixFor_le radix
+    links := WordArray.zeros (slotLinkWords * 2 ^ radixWidth) (by unfold slotLinkWords; omega)
+    links_size := WordArray.bytes_size_zeros _ _
     occ := SlotOccupancy.buildWordsW (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
-      (WordArray.zeros (2 * 2 ^ radixWidth)) 0
+      (WordArray.zeros (2 * 2 ^ radixWidth) (by omega)) 0
     occ_size := by rw [SlotOccupancy.bytes_size_buildWordsW, WordArray.bytes_size_zeros]
     occHead := SlotOccupancy.buildHeadW (slotArrayOf radixWidth xs)
       (slotArrayOf radixWidth xs).size 0
     occ_agree := by
       have hlt : (slotArrayOf radixWidth xs).size < 2 ^ 63 := by
         rw [slotArrayOf_size]
-        exact Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _))
+        exact Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) (cnodeRadixFor_le radix))
           (by decide)
       have hb := SlotOccupancy.buildWordsW_view (slotArrayOf radixWidth xs)
-        (slotArrayOf radixWidth xs).size (WordArray.zeros (2 * 2 ^ radixWidth)) 0 hlt
+        (slotArrayOf radixWidth xs).size (WordArray.zeros (2 * 2 ^ radixWidth) (by omega)) 0 hlt
         (by rw [WordArray.bytes_size_zeros]; omega)
       rw [hb.1, hb.2, SlotOccupancy.view_zeros, CapArray.view_ofCells]
       exact SlotOccupancy.build_encodes _ _ (by rw [Array.size_replicate, slotArrayOf_size]) }
@@ -1793,16 +1902,17 @@ def CNode.ofSlots (radix : Nat)
 /-- The built CNode's radix: the one asked for, no wider than a slot word
 reaches. -/
 @[simp] theorem CNode.ofSlots_radixWidth (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) :
-    (CNode.ofSlots rw xs).radixWidth = min rw 57 := rfl
+    (CNode.ofSlots rw xs).radixWidth = cnodeRadixFor rw := rfl
 
 /-- The built CNode's slot map: what `xs` gives each slot below `2 ^ rw`, and
 nothing past. -/
 theorem CNode.slots_ofSlots (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) (s : SeLe4n.Slot) :
     (CNode.ofSlots rw xs).slots.get? s =
-      if s.toNat < 2 ^ min rw 57 then slotListGet xs s else none := by
-  show slotArrayGet (CapArray.ofCells (slotArrayOf (min rw 57) xs) (slotArrayOf_size _ _)).view s = _
+      if s.toNat < 2 ^ cnodeRadixFor rw then slotListGet xs s else none := by
+  show slotArrayGet (CapArray.ofCells (slotArrayOf (cnodeRadixFor rw) xs) (slotArrayOf_size _ _)
+    (by have := cnodeRadixFor_fits rw; omega)).view s = _
   rw [CapArray.view_ofCells]
-  exact slotArrayGet_slotArrayOf (min rw 57) xs s
+  exact slotArrayGet_slotArrayOf (cnodeRadixFor rw) xs s
 
 /-- Maximum CSpace address width (matching ARM64 word size). -/
 def maxCSpaceDepth : Nat := 64

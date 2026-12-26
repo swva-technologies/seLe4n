@@ -1332,7 +1332,7 @@ theorem rpi5DeploymentBootStateAt_witnessesInstalled (v : BCM2712Config)
 /-- Every configured object is notification-inert: the deployment queues no
     thread on its notification and binds none to it. -/
 private theorem rpi5InitialObjectsFor_notificationInert (v : BCM2712Config) :
-    ∀ e ∈ rpi5InitialObjectsFor v, notificationInertObject e.obj = true := by
+    ∀ e ∈ rpi5InitialObjectsFor v, notificationInertObject e.id e.obj = true := by
   intro e he
   unfold rpi5InitialObjectsFor withBootAsidPools at he
   rcases List.mem_append.mp he with he | he

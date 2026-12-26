@@ -1290,7 +1290,7 @@ theorem ntfnLinksRewritten.obj_iff {st s : SystemState} (h : ntfnLinksRewritten 
 theorem ntfnLinksRewritten.field_bwd {α : Type} {st s : SystemState}
     (h : ntfnLinksRewritten st s) (f : TCB → α)
     (hf : ∀ (t : TCB) np nn lp ln,
-      f { t with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+      f { t with waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } = f t)
     {k : SeLe4n.ObjId} {t' : TCB} (hT : s.objects[k]? = some (.tcb t')) :
     ∃ t, st.objects[k]? = some (.tcb t) ∧ f t' = f t := by
   obtain ⟨t, ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_bwd hT
@@ -1418,7 +1418,7 @@ theorem detachNtfnHead_linksRewritten (st : SystemState) (head : SeLe4n.ThreadId
 woken thread nor one of its four ring neighbours (`TCB.ringNeighbours`) holds
 what it held. -/
 theorem detachNtfnHead_objects_off (st : SystemState) (head : SeLe4n.ThreadId) (tcb : TCB)
-    (hT : st.objects[head.toObjId]? = some (.tcb tcb)) (h0 : head.word ≠ 0)
+    (hT : st.objects[head.toObjId]? = some (.tcb tcb))
     (k : SeLe4n.ObjId) (hV : head.toObjId ≠ k)
     (hR : ∀ t : SeLe4n.ThreadId, tcb.ringNeighbours.Names t → t.toObjId ≠ k) :
     (detachNtfnHead st head).objects[k]? = st.objects[k]? := by
@@ -1429,7 +1429,7 @@ theorem detachNtfnHead_objects_off (st : SystemState) (head : SeLe4n.ThreadId) (
   have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt st.objects f head.word = f tcb := by
     intro f; unfold WaitRing.tcbWordAt
     rw [show WaitRing.keyOf head.word = head.toObjId from rfl, hT]
-  refine WaitRing.removeLinks_get_off ⟨h0, tcb, hT⟩
+  refine WaitRing.removeLinks_get_off
     (fun e => hV (by cases k; cases e; rfl)) ?_ ?_ ?_ ?_ <;> rw [hw] <;>
     refine SeLe4n.ThreadId.word_ne_of_ofLinkCode hk0 fun t hS => hR t ?_
   · exact Or.inr (Or.inl hS)

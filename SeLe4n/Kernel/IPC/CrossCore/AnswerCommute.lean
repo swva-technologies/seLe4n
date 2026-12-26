@@ -234,7 +234,7 @@ theorem updateTcb_ledger (st : SystemState) (x : SeLe4n.ThreadId) (f : TCB → T
 
 theorem runAppendLinks_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     (recordPhysicalWrites st ws).runAppendLinks c t p = recordPhysicalWrites (st.runAppendLinks c t p) ws := by
-  unfold SystemState.runAppendLinks
+  unfold SystemState.runAppendLinks SystemState.runSpliceLinks
   simp only [recordPhysicalWrites_scheduler, mapTcbInPlace_ledger, updateTcbAtCode_ledger]
   rfl
 

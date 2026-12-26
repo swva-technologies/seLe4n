@@ -9,11 +9,16 @@ Outputs JSON with:
   structure/inductive/class, and `where` helpers), each under the name it is
   declared with and its namespace-qualified `full_name`
 - `called`: the declarations each one's text refers to, by full name, resolved
-  the way Lean resolves names (see `scripts/lean_declarations.py`); `sorry` is
-  recorded as `sorryAx`, the core constant Lean elaborates it to
+  the way Lean resolves names (see `scripts/lean_declarations.py`); a name the
+  text does not decide (a dot shorthand `.ctor`, a field of a value whose type
+  is not written) is left out rather than guessed.  A private target is
+  written under Lean's own name for it, `_private.<Module>.0.<full name>`, so
+  two private declarations sharing a full name stay two targets (schema
+  2.1.0).  `sorry` is recorded as `sorryAx`, the core constant Lean elaborates
+  it to.  `scripts/check_codebase_map_references.py` holds every resolution to
+  the elaborator's `.ilean` index.
 - `private: true` on a private declaration (absent otherwise): only its own
-  module can refer to it, which is how a `called` name shared by two private
-  declarations in different modules is told apart
+  module can refer to it
 
 This lets consumers invalidate stale local caches whenever Lean declaration
 surface changes, while avoiding branch/merge-only churn.
@@ -35,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lean_declarations import Corpus, LexError, instance_name, parse_file, references  # noqa: E402,F401
 
-SCHEMA_VERSION = "2.0.0"
+SCHEMA_VERSION = "2.1.0"
 PROJECT_ROOT = "SeLe4n"
 # Constructors and structure fields resolve references; they are not entries.
 _MEMBER_KINDS = {"ctor", "field"}
@@ -48,9 +53,8 @@ class Decl:
     full_name: str | None
     line: int
     called: list[str]
-    # Serialized only when true (`decl_json`): 13 private names repeat across
-    # modules, and a consumer resolving a `called` full name needs to know
-    # which declarer another module cannot see.
+    # Serialized only when true (`decl_json`).  A `called` entry naming a
+    # private declaration carries its module itself (`_private.<M>.0.<name>`).
     private: bool = False
 
 
@@ -107,6 +111,23 @@ def _resolve_module(module: str) -> tuple[str, list[Decl]]:
     ]
 
 
+def _resolve_sites(module: str) -> tuple[str, list[tuple[str, bool, int, list]]]:
+    """Where in the module each declaration's references are written: per
+    declaration its full name, privacy, line and `(line, column, name)`
+    sites, for `check_codebase_map_references.py`."""
+    corpus = _SHARED["corpus"]
+    toks = parse_file(_SHARED["sources"][module], module).toks
+    corpus.enter(module)
+    out = []
+    for d in corpus.files[module]:
+        if d.kind in _MEMBER_KINDS or not d.full_name:
+            continue
+        sites: list = []
+        references(toks, d, corpus, sites)
+        out.append((d.full_name, d.private, d.line, sites))
+    return module, out
+
+
 def _map(fn, items: list[str], jobs: int) -> list:
     """`map`, across forked processes when there is more than one job.
 
@@ -119,12 +140,14 @@ def _map(fn, items: list[str], jobs: int) -> list:
     return [fn(item) for item in items]
 
 
-def build_declarations(sources: dict[str, str], jobs: int = 1) -> dict[str, list[Decl]]:
+def build_declarations(sources: dict[str, str], jobs: int = 1, sites: bool = False) -> dict:
     """Declarations per module, with references resolved across the corpus.
 
     `sources` maps module name to source text.  Two passes: every file is read
     into the corpus first, so that a reference resolves against declarations
-    later in the walk as well as earlier ones.
+    later in the walk as well as earlier ones.  With `sites`, each module maps
+    instead to where its declarations' references are written
+    (`_resolve_sites`).
     """
     modules = list(sources)
     _SHARED["sources"] = sources
@@ -146,7 +169,7 @@ def build_declarations(sources: dict[str, str], jobs: int = 1) -> dict[str, list
                         corpus.add(d)
 
         _SHARED["corpus"] = corpus
-        return dict(_map(_resolve_module, modules, jobs))
+        return dict(_map(_resolve_sites if sites else _resolve_module, modules, jobs))
     finally:
         _SHARED.clear()
 

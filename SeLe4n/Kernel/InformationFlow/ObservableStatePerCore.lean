@@ -1195,7 +1195,7 @@ theorem projectCNode_radixWidth (ctx : LabelingContext) (observer : IfObserver) 
 /-- The projection's derivation links are the cleared ones, whoever observes. -/
 theorem projectCNode_links (ctx : LabelingContext) (observer : IfObserver) (cn : CNode) :
     (projectCNode ctx observer cn).links =
-      WordArray.zeros (slotLinkWords * 2 ^ cn.radixWidth) := rfl
+      WordArray.zeros (slotLinkWords * 2 ^ cn.radixWidth) (by have := cn.fits; unfold slotLinkWords; omega) := rfl
 
 /-- Definition-pinning: `projectKernelObject`'s `.cnode` arm **is**
 `projectCNode`, so the slot lemmas below are statements about the live

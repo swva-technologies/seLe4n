@@ -2307,7 +2307,10 @@ SM9.B falsifies.  Both halves are load-bearing and neither implies the other:
   "no attempts" from "many attempts, all denied", and can say which subject
   made them, in which domain, against which capability and why the kernel
   refused.  The version stamp is what makes a multi-call reconstruction of the
-  record safe (`refusalRead_bracketed_detects_overwrite`).
+  record safe (`refusalRead_bracketed_detects_overwrite`).  It advances on
+  every record from any version the status read serves (below `2 ^ 59`); it
+  is a word that saturates at its top, far past that bound, where the read is
+  refused, so it never wraps to a version a monitor has seen.
 * *Costs the trail nothing* is the security half.  The trail's capacity bound
   is fail-closed, so a caller able to append there on refusal could exhaust the
   `maxDeclassificationAuditEntries` entries and deny every subsequent
@@ -2329,9 +2332,10 @@ theorem declassificationRefusals_are_counted_and_attributed
                reason := ke
                requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                refusedReceiver := none } ∧
-    st.declassificationRefusals.version
-      < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
-          st).declassificationRefusals.version ∧
+    (st.declassificationRefusals.version.toNat < 2 ^ 59 →
+      st.declassificationRefusals.version
+        < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+            st).declassificationRefusals.version) ∧
     (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
         st).declassificationAuditLog = st.declassificationAuditLog ∧
     (recordDeclassificationChecked
@@ -2342,7 +2346,8 @@ theorem declassificationRefusals_are_counted_and_attributed
     sid hDecode hRecords hKe
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hLedger]; exact recordRefusal_writes_selected_slot _ _
-  · rw [hLedger, refusalLedger_version_advances_on_record]; omega
+  · intro hServed
+    rw [hLedger, UInt64.lt_iff_toNat_lt, refusalLedger_version_advances_on_record]; omega
   · exact (SeLe4n.Platform.FFI.refusalWrite_declassificationAuditLog_eq ctx c syscallId tid ke
       x0 st).1
   · exact SeLe4n.Platform.FFI.refusalWrite_cannot_exhaust_trail ctx c syscallId tid ke x0 st e
@@ -2714,9 +2719,10 @@ def DeclassificationRuleId.evidenceProp : DeclassificationRuleId → Prop
                    reason := ke
                    requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                    refusedReceiver := none } ∧
-        st.declassificationRefusals.version
-          < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
-              st).declassificationRefusals.version ∧
+        (st.declassificationRefusals.version.toNat < 2 ^ 59 →
+          st.declassificationRefusals.version
+            < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+                st).declassificationRefusals.version) ∧
         (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
             st).declassificationAuditLog = st.declassificationAuditLog ∧
         (recordDeclassificationChecked
