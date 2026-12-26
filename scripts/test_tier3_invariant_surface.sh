@@ -19678,7 +19678,7 @@ run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_faultRec
 # entered from the HAL in ZA3.1's form, with its entry-level carries.
 run_check "INVARIANT" rg -n '^(@\[inline\] )?def deviceInterruptLine \(' SeLe4n/Kernel/Architecture/InterruptMask.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?def setInterruptLineMask \(' SeLe4n/Kernel/Architecture/InterruptMask.lean
-run_check "INVARIANT" rg -n '^(@\[inline\] )?def irqHandlerAck \(' SeLe4n/Kernel/Architecture/InterruptMask.lean
+run_check "INVARIANT" rg -n '^(@\[inline\] )?noncomputable def irqHandlerAck \(' SeLe4n/Kernel/Architecture/InterruptMask.lean
 # The device-line range is the board's: one owner, the board's line count,
 # carried by the machine configuration into the live state and read by the
 # entry and the acknowledge before any write (seL4's Arch_checkIRQ / maxIRQ).
