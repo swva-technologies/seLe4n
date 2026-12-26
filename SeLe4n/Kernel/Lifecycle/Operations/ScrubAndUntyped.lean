@@ -515,12 +515,6 @@ theorem retypeFreeIndex_cases {st : SystemState} {authority : CSpaceAddr} {cap :
     exact Or.inr ⟨rfl, h, rfl⟩
   · exact Or.inl ⟨rfl, rfl⟩
 
-/-- WS-UC UC6: the object table with `obj` at `id`, written without growing it
-(`ObjectStore.insertNoResize`), out of line as `withObjectInserted` is. -/
-@[noinline] def withObjectWritten (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject) :
-    SystemState :=
-  { st with objects := st.objects.insertNoResize id obj }
-
 /-- WS-ZA ZA5.4: `storedState` as compiled: `storeObjectImpl`'s branches read as
 states, so the store's result is never built. -/
 @[inline] def storedStateImpl (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState) :
@@ -544,14 +538,16 @@ states, so the store's result is never built. -/
 
 /-- WS-UC UC6: **`storedState` at an id with a slot** (`id.val <
 st.objects.capacity`): `storeObjectImpl`'s branches, each writing the object
-table without growing it, so a carve, which holds the slot from its admission
+table without growing it (a present id through `storeObjectPresent`), so a
+carve, which holds the slot from its admission
 (`CarveRequest.heapAdmitted_room`), reaches no growing write
 (`storedState_eq_room`). -/
 @[inline] def storedStateRoom (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
     (_h : id.val < st.objects.capacity) : SystemState :=
   if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
-  else if storeIsFresh st id then withFreshBookkeeping (withObjectWritten st id obj) id obj.objectType
-  else match storeObjectImpl id obj st with
+  else if hF : storeIsFresh st id then
+    withFreshBookkeeping (withObjectWritten st id obj) id obj.objectType
+  else match storeObjectPresent id obj st (isSome_of_not_storeIsFresh hF) with
     | .ok ((), st') => st'
     | .error _ => st
 
@@ -566,8 +562,9 @@ theorem storedState_eq_room {id : SeLe4n.ObjId} {obj : KernelObject} {st : Syste
   by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
   · simp only [h1, ↓reduceIte]
   · by_cases h2 : storeIsFresh st id = true
-    · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, storeFresh, hW]
-    · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+    · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, dite_true, storeFresh, hW]
+    · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, dite_false, storeObjectPresent_eq,
+        storeObject_eq_impl]
 
 /-- WS-ZA ZA5.4: **the carve's refusals** for an untyped `ut` at
 `untypedId`, the authority capability `authCap` already read from the slot

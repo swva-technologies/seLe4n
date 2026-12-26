@@ -108,8 +108,8 @@ constant time: its neighbours close the gap, the endpoint's word moves only
 when `tid` was the first waiter, and `tid` holds no link afterwards.
 
 Refused with `endpointQueueEmpty` when the side named has no waiter or `tid`
-holds no ring link (it is on no queue). -/
-def endpointQueueRemove
+holds no ring link (it is on no queue).  Compiled as `endpointQueueRemoveImpl`. -/
+noncomputable def endpointQueueRemove
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -131,6 +131,44 @@ def endpointQueueRemove
                 .ok { st1 with objects := WaitRing.removeLinks st1.objects h tid.word }
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
+
+/-- WS-UC UC6: `endpointQueueRemove` as compiled: the endpoint was read where
+it is stored, so its word is written over it in place (`storeObjectPresent`). -/
+def endpointQueueRemoveImpl
+    (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId)
+    (st : SystemState) : Except KernelError SystemState :=
+  match hO : st.getObject? endpointId with
+  | some o =>
+    match o with
+    | .endpoint ep =>
+      match lookupTcb st tid with
+      | none => .error .objectNotFound
+      | some tcb =>
+          let h := ep.headCodeOf isReceiveQ
+          if h = 0 ∨ tcb.waitNextCode = 0 then
+            .error .endpointQueueEmpty
+          else
+            let ep' : Endpoint :=
+              { ep with waitHeadCode := WaitRing.removeHead st.objects h tid.word }
+            match storeObjectPresent endpointId (.endpoint ep') st
+                (by rw [← SystemState.getObject?_eq_getElem, hO]; rfl) with
+            | .error e => .error e
+            | .ok ((), st1) =>
+                .ok { st1 with objects := WaitRing.removeLinks st1.objects h tid.word }
+    | _ => .error (.invalidCapability 0)
+  | none => .error .objectNotFound
+
+@[csimp] theorem endpointQueueRemove_eq_impl : @endpointQueueRemove = @endpointQueueRemoveImpl := by
+  funext endpointId isReceiveQ tid st
+  unfold endpointQueueRemove endpointQueueRemoveImpl
+  symm
+  split
+  · next o hO =>
+    simp only [hO]
+    cases o <;> simp only [storeObjectPresent_eq]
+  · next hO => simp only [hO]
 
 /-- The removal as a kernel step (the cancellation and rendezvous paths). -/
 def endpointQueueRemoveStep

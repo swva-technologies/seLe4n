@@ -132,7 +132,7 @@ theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedC
     cases donationHeadOf? st scId sc with
     | error e => rfl
     | ok head? =>
-      simp only [storeReturnedContextWords, hS]
+      simp only [storeReturnedContextWords_eq, hS]
       generalize storeObject scId.toObjId _ st = r1
       rcases r1 with e | ⟨⟨⟩, st1⟩
       · rfl
@@ -141,7 +141,7 @@ theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedC
       rcases r2 with e | st2
       · rfl
       simp only
-      unfold storeTcbBindingWords
+      simp only [storeTcbBindingWords_eq]
       cases lookupTcb st2 owner with
       | none => rfl
       | some ot =>
@@ -176,19 +176,41 @@ Refused, before any write, on a context bound to a thread and a head that does
 not name the context back. -/
 def severUnheldSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
     (_newOwner? : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
-  match st.getSchedContext? scId with
+  match h : st.getSchedContext? scId with
   | some sc =>
     if sc.boundThreadCode != 0 then .error .illegalState
     else
     match donationHeadOf? st scId sc with
     | .error e => .error e
     | .ok head? =>
-      match storeObject scId.toObjId
+      match storeObjectPresent scId.toObjId
           (.schedContext (donationSeverSchedContext sc (head?.bind (fun p => p.2.prev))))
-          st with
+          st (SystemState.isSome_of_getSchedContext? h) with
       | .error e => .error e
       | .ok ((), st1) => storeDonationHeadPop scId head? st1
   | none => .error .objectNotFound
+
+/-- The sever written as the store it is (`storeObjectPresent_eq`). -/
+theorem severUnheldSchedContext_eq_store (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (newOwner? : Option SeLe4n.ThreadId) :
+    severUnheldSchedContext st scId newOwner? =
+      match st.getSchedContext? scId with
+      | some sc =>
+        if sc.boundThreadCode != 0 then .error .illegalState
+        else
+        match donationHeadOf? st scId sc with
+        | .error e => .error e
+        | .ok head? =>
+          match storeObject scId.toObjId
+              (.schedContext (donationSeverSchedContext sc (head?.bind (fun p => p.2.prev))))
+              st with
+          | .error e => .error e
+          | .ok ((), st1) => storeDonationHeadPop scId head? st1
+      | none => .error .objectNotFound := by
+  unfold severUnheldSchedContext
+  split
+  · next sc h => simp only [h, storeObjectPresent_eq]
+  · next h => simp only [h]
 
 /-- **The sever, its outer caller resolved off the reply stack**
 (`replyStackOuterCaller?`), as the donation pop resolves it. -/
@@ -487,7 +509,8 @@ theorem severUnheldSchedContext_ok_storeChain {st st' : SystemState}
         (.schedContext (donationSeverSchedContext sc (head?.bind (fun p => p.2.prev))))
         st = .ok ((), s1) ∧
       storeDonationHeadPop scId head? s1 = .ok st' := by
-  unfold severUnheldSchedContext SystemState.getSchedContext? at h
+  rw [severUnheldSchedContext_eq_store] at h
+  unfold SystemState.getSchedContext? at h
   revert h
   cases hObj : st.objects[scId.toObjId]? with
   | none => intro h; cases h
@@ -542,7 +565,7 @@ theorem severUnheldSchedContextResolved_ok_of_commits {st : SystemState}
     | some sc =>
       rw [hSc] at h
       simp only [beq_iff_eq] at h
-      unfold severUnheldSchedContext
+      rw [severUnheldSchedContext_eq_store]
       rw [hSc]
       simp only [h, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
       have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc

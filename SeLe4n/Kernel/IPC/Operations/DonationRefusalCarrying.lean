@@ -347,7 +347,8 @@ theorem severUnheldSchedContextR_eq (scId : SeLe4n.SchedContextId)
     (newOwner? : Option SeLe4n.ThreadId) (st : SystemState) :
     (severUnheldSchedContextR scId st).mapError Prod.fst =
       severUnheldSchedContext st scId newOwner? := by
-  unfold severUnheldSchedContextR severUnheldSchedContext
+  unfold severUnheldSchedContextR
+  rw [severUnheldSchedContext_eq_store]
   simp only [SystemState.storeObject_eq_withObjectStored, ← storeDonationHeadPopR_eq]
   repeat' (first | rfl | (split <;> (try (rename_i h; simp only [h, refusalCarrying_mapError_error]))))
 

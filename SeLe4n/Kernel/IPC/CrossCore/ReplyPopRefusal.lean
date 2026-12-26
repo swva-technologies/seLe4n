@@ -174,7 +174,8 @@ noncomputable def severUnheldRefusal? (st : SystemState) (scId : SeLe4n.SchedCon
 theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedContextId)
     (newOwner? : Option SeLe4n.ThreadId) :
     refusalOf (severUnheldSchedContext st scId newOwner?) = severUnheldRefusal? st scId := by
-  unfold severUnheldSchedContext severUnheldRefusal?
+  rw [severUnheldSchedContext_eq_store]
+  unfold severUnheldRefusal?
   cases hSc : st.getSchedContext? scId with
   | none => rfl
   | some sc =>

@@ -124,7 +124,7 @@ theorem severUnheldSchedContext_linksShrink {st st' : SystemState}
     {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
     (hObjInv : st.objects.invExt) (h : severUnheldSchedContext st scId newOwner? = .ok st') :
     contextStackLinksShrink st st' := by
-  unfold severUnheldSchedContext at h
+  rw [severUnheldSchedContext_eq_store] at h
   cases hS : st.getSchedContext? scId with
   | none => rw [hS] at h; cases h
   | some sc =>

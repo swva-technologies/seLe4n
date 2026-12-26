@@ -840,7 +840,7 @@ theorem notificationWaitOnCore_pending_refused (nid : SeLe4n.ObjId) (waiter : Se
       rw [hT, storeLeavesIndexAndTypes_of_getTcb? hT] at hC
       left; simpa using hC
   rw [notificationWaitOnCore_eq_impl]
-  unfold notificationWaitOnCoreImpl
+  rw [notificationWaitOnCoreImpl_eq_store]
   simp only [hN, hB, hC, Bool.false_eq_true, ↓reduceIte, storeObject_eq_storedState,
     storeTcbIpcState, modifyTcb, lookupTcb_storedState_ntfn_none hW]
 /-- **The checked wait past its non-blocking test** (`completeSignalArm`), refusing
@@ -913,7 +913,7 @@ theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId
         split
         · next hG =>
           rw [notificationWaitOnCore_eq_impl]
-          simp only [notificationWaitOnCoreImpl, hN, hB, hG, ↓reduceIte,
+          simp only [notificationWaitOnCoreImpl_eq_store, hN, hB, hG, ↓reduceIte,
             stageBadgeReturn_eq, maybeDonateSchedContextFast_eq]
         · next hG =>
           rw [notificationWaitOnCore_pending_refused notifId tid executingCore st ntfn badge hN hB
@@ -924,17 +924,17 @@ theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId
           split
           · next hW =>
             rw [notificationWaitOnCore_eq_impl]
-            simp only [notificationWaitOnCoreImpl, hN, hB, hLk, hW, ↓reduceIte]
+            simp only [notificationWaitOnCoreImpl_eq_store, hN, hB, hLk, hW, ↓reduceIte]
           · next hNotW =>
             rw [notificationWaitOnCore_eq_impl]
-            simp only [notificationWaitOnCoreImpl, hN, hB, hLk, hNotW, ↓reduceIte,
+            simp only [notificationWaitOnCoreImpl_eq_store, hN, hB, hLk, hNotW, ↓reduceIte,
               maybeReturnSchedContextFast_eq]
         · next hLk =>
           rw [notificationWaitOnCore_eq_impl]
-          simp only [notificationWaitOnCoreImpl, hN, hB, hLk]
+          simp only [notificationWaitOnCoreImpl_eq_store, hN, hB, hLk]
     · next hN =>
       rw [notificationWaitOnCore_eq_impl]
-      simp only [notificationWaitOnCoreImpl, hN]
+      simp only [notificationWaitOnCoreImpl_eq_store, hN]
       split <;> rfl
   · simp only [hFlow, Bool.false_eq_true, ↓reduceIte]
 
