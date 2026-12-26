@@ -25,6 +25,30 @@ pools became word arrays.  The library goes now.  Compiled-reach pins:
 - Debt rows 18, 29 and 30 of the TPI-D table and the unique-slot wrapper row
   close.
 
+### KI4 step 2: unreached pins 177 → 46
+
+Kernel-reached code is unchanged at 3,699 declarations.
+
+- About 150 definitions no compiled root reaches, which only proofs or
+  specifications name, are `noncomputable`; nullary constants the compiler
+  folds into their users (`maxLabel`, `syscallAbiVersion`, the fault labels,
+  the platform base addresses) are `@[inline]`, which is what the compiler
+  already did with them; inline helpers used only by `@[csimp]`-replaced
+  specifications follow those specifications.
+- The theorem inventories name each listed theorem in the type of their
+  elaboration check rather than in a compiled `let`, so an inventory compiles
+  no reference to the theorems it lists (and two reply-stack census
+  exemptions for inventories that no longer build a record go with it).
+- A new reach-gate class: the constructor-index decoder `T.ofNat` that Lean's
+  `DecidableEq` derivation compiles for an enumeration type, read from the
+  theorem `T.ofNat_ctorIdx` the derivation adds beside it.  A witness holds the
+  classification (and fails when it is broken), and the image check refuses
+  any decoder that survives the link.  19 pins.
+- The 46 left are kernel definitions the suites run through inlining or as
+  closed constants: the gate reads only the test executables' compiled code,
+  where those uses are already gone, so it cannot yet tell them from code
+  nothing runs.  They are the next step, with the suite-only list.
+
 ## v0.37.197 — The duplicate frozen stack is deleted; specifications only proofs name stop compiling (WS-KI KI4, WS-FZ FZ2 retirement)
 
 Measured against main at `v0.37.196`, the compiled-reach pins go from 548

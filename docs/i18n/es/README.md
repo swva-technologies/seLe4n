@@ -168,8 +168,8 @@ los puntos siguientes remiten a ella.
 |----------|-------|
 | **Versión** | `0.37.198` |
 | **Toolchain de Lean** | `v4.37.1` |
-| **LoC de producción en Lean** | 715.909 en 778 archivos |
-| **LoC de pruebas en Lean** | 86.148 en 66 suites de pruebas |
+| **LoC de producción en Lean** | 715.924 en 778 archivos |
+| **LoC de pruebas en Lean** | 86.156 en 66 suites de pruebas |
 | **Declaraciones demostradas** | 27.545 declaraciones theorem/lemma (cero sorry/axiom) |
 | **Crates de Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (envoltorios en espacio de usuario), `sele4n-hal` (la capa de hardware del núcleo), `sele4n-lean-runtime` (el entorno de ejecución de Lean que enlazan el núcleo y los programas de usuario) y la prueba de host `sele4n-lean-boundary` |
 | **Hardware objetivo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |

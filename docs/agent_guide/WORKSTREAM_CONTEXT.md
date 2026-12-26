@@ -623,7 +623,7 @@ and FZ3 gates that no builder operation is reachable after boot. Plan:
 **Standing constraint for new code:** no frozen operation and no second
 representation; a kernel transition is written once, over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
 `SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
@@ -642,8 +642,10 @@ instances only proofs name `noncomputable`, with computable copies for the
 suites in the testing module). KI3 (v0.37.196) gave the gate a class for the
 code Lean marks compile-time (`isMarkedMeta`: autoParam scripts, tactic syntax,
 macro rules), and KI4's first step exempted the eliminators Lean generates for
-every inductive (`isAuxRecursor`); both are refused in reached code and in the
-image. KI4 clears the rest of both compiled-reach lists. Plan:
+every inductive (`isAuxRecursor`); its second step did the same for the
+enumeration decoders the `DecidableEq` derivation compiles (`T.ofNat`, read
+from the theorem `T.ofNat_ctorIdx` beside it); all are refused in reached code
+and in the image. KI4 clears the rest of both compiled-reach lists. Plan:
 [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
 **Standing constraints for new code:** a new compiled declaration of the
 kernel image is reached from its roots or is on a pin with its reason; the

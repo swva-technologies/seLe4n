@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "rh-retire",
-      "commit_sha": "e174cb09b4c0c04b5bffc522c6b2c8b77062ff6d",
-      "tree_sha": "111fd72ad9704f265c3a3d2f462d9cc646fbd198",
-      "committed_at_utc": "2026-12-25T21:38:47+00:00"
+      "commit_sha": "bd55d879981f0519edad23d7441508d7b33758d5",
+      "tree_sha": "ed95bb39cdc3c03cda8b3cc0a6068ecbe9e4ea7c",
+      "committed_at_utc": "2026-12-26T00:06:48+00:00"
     }
   },
   "source_sync": {
@@ -17,19 +17,19 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "95141f4b3c28cd4ac587673e7f3d3e6486bd6560bbc0ec9a1441ef7c0546e4f1"
+    "source_digest": "ea5b9398f455b4d5f1302746e15e664048b2c8edbe4cfff7f20b1f3a1c5d2b40"
   },
   "summary": {
     "module_count": 844,
-    "declaration_count": 41483
+    "declaration_count": 41484
   },
   "readme_sync": {
     "version": "0.37.198",
     "lean_toolchain": "v4.37.1",
     "production_files": 778,
-    "production_loc": 715909,
+    "production_loc": 715924,
     "test_files": 66,
-    "test_loc": 86148,
+    "test_loc": 86156,
     "proved_theorem_lemma_decls": 27545,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
@@ -44699,7 +44699,7 @@
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 2649,
+          "line": 2650,
           "called": []
         },
         {
@@ -598565,7 +598565,7 @@
     {
       "module": "SeLe4n.Testing.CompiledReachAnalysis",
       "path": "SeLe4n/Testing/CompiledReachAnalysis.lean",
-      "declaration_count": 17,
+      "declaration_count": 18,
       "declarations": [
         {
           "kind": "def",
@@ -598622,16 +598622,23 @@
         },
         {
           "kind": "def",
+          "name": "isEnumDecoder",
+          "full_name": "SeLe4n.Testing.CompiledReachAnalysis.isEnumDecoder",
+          "line": 125,
+          "called": []
+        },
+        {
+          "kind": "def",
           "name": "codeConsts",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.codeConsts",
-          "line": 120,
+          "line": 133,
           "called": []
         },
         {
           "kind": "def",
           "name": "namedBeforeOptimisation",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.namedBeforeOptimisation",
-          "line": 135,
+          "line": 148,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.codeConsts"
           ]
@@ -598640,14 +598647,14 @@
           "kind": "def",
           "name": "rootsOfEntries",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.rootsOfEntries",
-          "line": 150,
+          "line": 163,
           "called": []
         },
         {
           "kind": "def",
           "name": "envModuleRoots",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.envModuleRoots",
-          "line": 156,
+          "line": 169,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.rootsOfEntries"
           ]
@@ -598656,7 +598663,7 @@
           "kind": "def",
           "name": "readExeModule",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.readExeModule",
-          "line": 165,
+          "line": 178,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.rootsOfEntries"
           ]
@@ -598665,7 +598672,7 @@
           "kind": "structure",
           "name": "Classified",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.Classified",
-          "line": 177,
+          "line": 190,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.Compiled"
           ]
@@ -598674,13 +598681,14 @@
           "kind": "def",
           "name": "classify",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.classify",
-          "line": 211,
+          "line": 227,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.Classified",
             "SeLe4n.Testing.CompiledReachAnalysis.Compiled",
             "SeLe4n.Testing.CompiledReachAnalysis.allIRDecls",
             "SeLe4n.Testing.CompiledReachAnalysis.baseOf",
             "SeLe4n.Testing.CompiledReachAnalysis.irReach",
+            "SeLe4n.Testing.CompiledReachAnalysis.isEnumDecoder",
             "SeLe4n.Testing.CompiledReachAnalysis.isInlineCopy",
             "SeLe4n.Testing.CompiledReachAnalysis.namedBeforeOptimisation"
           ]
@@ -598689,7 +598697,7 @@
           "kind": "def",
           "name": "symbolsOf",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.symbolsOf",
-          "line": 240,
+          "line": 257,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.Compiled"
           ]
@@ -598698,14 +598706,14 @@
           "kind": "def",
           "name": "reconcile",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.reconcile",
-          "line": 250,
+          "line": 267,
           "called": []
         },
         {
           "kind": "def",
           "name": "readPins",
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.readPins",
-          "line": 264,
+          "line": 281,
           "called": []
         }
       ]
@@ -598791,42 +598799,42 @@
           "kind": "inductive",
           "name": "Shape",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.Shape",
-          "line": 57,
+          "line": 58,
           "called": []
         },
         {
           "kind": "opaque",
           "name": "foreignWitness",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.foreignWitness",
-          "line": 67,
+          "line": 69,
           "called": []
         },
         {
           "kind": "syntax",
           "name": "compileTimeSyntax",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeSyntax",
-          "line": 70,
+          "line": 72,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "compileTimeScript",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeScript",
-          "line": 74,
+          "line": 76,
           "called": []
         },
         {
           "kind": "def",
           "name": "compileTimeHelper",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeHelper",
-          "line": 77,
+          "line": 79,
           "called": []
         },
         {
           "kind": "def",
           "name": "compileTimeCaller",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeCaller",
-          "line": 81,
+          "line": 83,
           "called": [
             "SeLe4n.Testing.CompiledReachWitnesses.compileTimeHelper"
           ]
@@ -607672,7 +607680,7 @@
           "kind": "def",
           "name": "primitiveCoverageViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.primitiveCoverageViolations",
-          "line": 399,
+          "line": 395,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainWritePrimitives"
           ]
@@ -607681,28 +607689,28 @@
           "kind": "def",
           "name": "isProjectConstant",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant",
-          "line": 419,
+          "line": 415,
           "called": []
         },
         {
           "kind": "def",
           "name": "isAuxiliary",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isAuxiliary",
-          "line": 451,
+          "line": 447,
           "called": []
         },
         {
           "kind": "def",
           "name": "usesDirectly",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly",
-          "line": 456,
+          "line": 452,
           "called": []
         },
         {
           "kind": "def",
           "name": "storesVia",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.storesVia",
-          "line": 488,
+          "line": 484,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant",
             "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly"
@@ -607712,7 +607720,7 @@
           "kind": "def",
           "name": "storesObject",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.storesObject",
-          "line": 496,
+          "line": 492,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.objectStoreSpellings",
             "SeLe4n.Testing.ReplyStackWriteCensus.storesVia"
@@ -607722,14 +607730,14 @@
           "kind": "def",
           "name": "chainWriteFrontier",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.chainWriteFrontier",
-          "line": 500,
+          "line": 496,
           "called": []
         },
         {
           "kind": "def",
           "name": "directWriteCandidates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.directWriteCandidates",
-          "line": 520,
+          "line": 516,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.chainWritePrimitives",
@@ -607742,7 +607750,7 @@
           "kind": "def",
           "name": "constructsChainRecord",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.constructsChainRecord",
-          "line": 532,
+          "line": 528,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainRecordConstructors",
             "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly"
@@ -607752,7 +607760,7 @@
           "kind": "def",
           "name": "reachesChainConstructor",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.reachesChainConstructor",
-          "line": 553,
+          "line": 549,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainRecordConstructors",
             "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant"
@@ -607762,7 +607770,7 @@
           "kind": "def",
           "name": "recordConstructingStoreCandidates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.recordConstructingStoreCandidates",
-          "line": 574,
+          "line": 570,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.constructsChainRecord",
@@ -607778,28 +607786,28 @@
           "kind": "inductive",
           "name": "ChainDiscipline",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
-          "line": 592,
+          "line": 588,
           "called": []
         },
         {
           "kind": "def",
           "name": "isChainForm",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isChainForm",
-          "line": 618,
+          "line": 614,
           "called": []
         },
         {
           "kind": "def",
           "name": "conclusionOf",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
-          "line": 624,
+          "line": 620,
           "called": []
         },
         {
           "kind": "def",
           "name": "isPredicate",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isPredicate",
-          "line": 631,
+          "line": 627,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf"
           ]
@@ -607808,7 +607816,7 @@
           "kind": "def",
           "name": "isChainPredicate",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isChainPredicate",
-          "line": 642,
+          "line": 638,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isChainForm",
             "SeLe4n.Testing.ReplyStackWriteCensus.isPredicate"
@@ -607818,7 +607826,7 @@
           "kind": "def",
           "name": "resultViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.resultViolations",
-          "line": 651,
+          "line": 647,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
             "SeLe4n.Testing.ReplyStackWriteCensus.isChainPredicate"
@@ -607828,14 +607836,14 @@
           "kind": "def",
           "name": "lenderPredicates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderPredicates",
-          "line": 679,
+          "line": 675,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderResultViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderResultViolations",
-          "line": 688,
+          "line": 684,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
             "SeLe4n.Testing.ReplyStackWriteCensus.lenderPredicates"
@@ -607845,7 +607853,7 @@
           "kind": "def",
           "name": "chainWriteRegistry",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.chainWriteRegistry",
-          "line": 711,
+          "line": 707,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
             "SeLe4n.Testing.ReplyStackWriteCensus.privateIn"
@@ -607855,7 +607863,7 @@
           "kind": "def",
           "name": "halfStepResolves",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves",
-          "line": 964,
+          "line": 960,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline"
           ]
@@ -607864,14 +607872,14 @@
           "kind": "def",
           "name": "halfStepResolves.go",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves.go",
-          "line": 967,
+          "line": 963,
           "called": []
         },
         {
           "kind": "def",
           "name": "disciplineViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.disciplineViolations",
-          "line": 980,
+          "line": 976,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
             "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves",
@@ -607884,35 +607892,35 @@
           "kind": "def",
           "name": "reconciliationViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.reconciliationViolations",
-          "line": 1024,
+          "line": 1020,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderFields",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderFields",
-          "line": 1068,
+          "line": 1064,
           "called": []
         },
         {
           "kind": "def",
           "name": "isFieldCopy",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isFieldCopy",
-          "line": 1074,
+          "line": 1070,
           "called": []
         },
         {
           "kind": "def",
           "name": "isEmptyFieldValue",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isEmptyFieldValue",
-          "line": 1081,
+          "line": 1077,
           "called": []
         },
         {
           "kind": "def",
           "name": "writesLenderField",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.writesLenderField",
-          "line": 1089,
+          "line": 1085,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isEmptyFieldValue",
             "SeLe4n.Testing.ReplyStackWriteCensus.isFieldCopy",
@@ -607923,14 +607931,14 @@
           "kind": "def",
           "name": "computationalConstants",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.computationalConstants",
-          "line": 1106,
+          "line": 1102,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderFieldWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderFieldWriter",
-          "line": 1118,
+          "line": 1114,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.computationalConstants",
@@ -607942,14 +607950,14 @@
           "kind": "inductive",
           "name": "LenderRecord",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord",
-          "line": 1135,
+          "line": 1131,
           "called": []
         },
         {
           "kind": "def",
           "name": "neutralLenderRecords",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.neutralLenderRecords",
-          "line": 1142,
+          "line": 1138,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord"
           ]
@@ -607958,7 +607966,7 @@
           "kind": "def",
           "name": "lenderRecordViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderRecordViolations",
-          "line": 1172,
+          "line": 1168,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord",
             "SeLe4n.Testing.ReplyStackWriteCensus.lenderResultViolations"
@@ -607968,7 +607976,7 @@
           "kind": "def",
           "name": "censusWitnessBareConsume",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessBareConsume",
-          "line": 1200,
+          "line": 1196,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.SystemState.consumeCallerReply",
@@ -607981,7 +607989,7 @@
           "kind": "def",
           "name": "censusWitnessDirectLinkWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDirectLinkWrite",
-          "line": 1211,
+          "line": 1207,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -607994,7 +608002,7 @@
           "kind": "def",
           "name": "censusWitnessRawTableWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessRawTableWrite",
-          "line": 1230,
+          "line": 1226,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -608008,7 +608016,7 @@
           "kind": "def",
           "name": "censusWitnessSplitHelper",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessSplitHelper",
-          "line": 1240,
+          "line": 1236,
           "called": [
             "SeLe4n.Kernel.Reply"
           ],
@@ -608018,7 +608026,7 @@
           "kind": "def",
           "name": "censusWitnessSplitWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessSplitWriter",
-          "line": 1247,
+          "line": 1243,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -608032,7 +608040,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedStoreHelper",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedStoreHelper",
-          "line": 1260,
+          "line": 1256,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.KernelObject",
@@ -608045,7 +608053,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedStoreWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedStoreWriter",
-          "line": 1264,
+          "line": 1260,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.ReplyId",
@@ -608058,7 +608066,7 @@
           "kind": "def",
           "name": "eq_censusWitnessUserNamed",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.eq_censusWitnessUserNamed",
-          "line": 1276,
+          "line": 1272,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -608071,7 +608079,7 @@
           "kind": "def",
           "name": "eq_1",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.eq_1",
-          "line": 1291,
+          "line": 1287,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -608084,7 +608092,7 @@
           "kind": "def",
           "name": "censusWitnessNoWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessNoWrite",
-          "line": 1298,
+          "line": 1294,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.SystemState",
@@ -608097,7 +608105,7 @@
           "kind": "def",
           "name": "censusWitnessCallerLink",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessCallerLink",
-          "line": 1304,
+          "line": 1300,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -608111,7 +608119,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedCallerLink",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedCallerLink",
-          "line": 1313,
+          "line": 1309,
           "called": [
             "SeLe4n.Kernel.replyWithCaller",
             "SeLe4n.Model.SystemState",
@@ -608125,7 +608133,7 @@
           "kind": "def",
           "name": "censusWitnessStasherOnly",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessStasherOnly",
-          "line": 1319,
+          "line": 1315,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -618828,21 +618836,21 @@
           "kind": "def",
           "name": "coreCtx",
           "full_name": "coreCtx",
-          "line": 49,
+          "line": 53,
           "called": []
         },
         {
           "kind": "def",
           "name": "witnessModule",
           "full_name": "witnessModule",
-          "line": 51,
+          "line": 55,
           "called": []
         },
         {
           "kind": "def",
           "name": "runWitnesses",
           "full_name": "runWitnesses",
-          "line": 57,
+          "line": 61,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.classify",
             "SeLe4n.Testing.CompiledReachAnalysis.compiledIn",
@@ -618856,14 +618864,14 @@
           "kind": "def",
           "name": "argsAfter",
           "full_name": "argsAfter",
-          "line": 99,
+          "line": 105,
           "called": []
         },
         {
           "kind": "def",
           "name": "main",
           "full_name": "main",
-          "line": 102,
+          "line": 108,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.Compiled",
             "SeLe4n.Testing.CompiledReachAnalysis.allIRDecls",
