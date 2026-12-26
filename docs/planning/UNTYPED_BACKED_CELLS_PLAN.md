@@ -105,12 +105,19 @@ Each fact is stated once, here, and the rows cite it by its letter.
 
 - **D1. Where the records of page kinds live.** *Owner card open (refreshed
   at `v0.37.202`).* A frame's or a child untyped's range is user memory, so its
-  record (64 B today) cannot live in it. A page table's, a VSpace root's and an
-  ASID pool's records are larger than their 4 KiB objects: each holds an
-  8 KiB entry array (`TableEntries`, 512 entries of two words; the pool's
-  array), served as a three-page run. *Default:* **a table carries its record
-  in its own range**: a page table, a VSpace root and an ASID pool are 16 KiB
-  objects, the walked page first and the record range after it. **Frame and
+  record (64 B today) cannot live in it. A page table's and a VSpace root's
+  records are larger than their 4 KiB objects: each holds an 8 KiB entry array
+  (`TableEntries`, 512 entries of a descriptor and a second word), and the
+  descriptors are written a second time into the walked page. An ASID pool
+  is one word per entry (4 KiB) plus its headers. *Default:* **a table
+  carries its record in its own range, and its descriptors once**: the entry
+  array splits into a page-aligned descriptor array, which is the page the
+  MMU walks, and a side array of second words, so a map writes its
+  descriptor once and the table's descriptor mirror writes retire. A page
+  table and a VSpace root are 16 KiB objects, an ASID pool 8 KiB. This needs
+  the descriptor array never shared (a copy would leave the hardware on the
+  old page), proved by the copy-if-shared uniqueness analysis and checked at
+  run time by the array's address equalling the table's page. **Frame and
   child-untyped records go in a metadata page per untyped**, carved from the
   untyped's free index on the first such carve and modelled in Lean, so
   `canAllocate` charges it. Device untypeds have no RAM to hold one, so their
@@ -282,9 +289,11 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 ### UC10 — Page kinds and device untypeds (D1)
 
 - **Work** (the default of D1; the card's other answer changes only this row).
-  - A page table, a VSpace root and an ASID pool are carved as one range
-    holding the record and, last, the walked page; the allocator's bump stops
-    before the page.
+  - A page table and a VSpace root are carved as one range holding the
+    header, the record and the side array, then the descriptor array the MMU
+    walks, page aligned; the allocator's bump stops before it. The table's
+    descriptor stores leave the physical-write ledger. An ASID pool is carved
+    into its own range.
   - A frame's and a child untyped's record, their store slots and their entry
     cells are built in the untyped's metadata page, carved from the free index
     when the first such carve needs it and held in the model, so
@@ -365,7 +374,7 @@ sizes are its AArch64 MCS object sizes, to be re-read from its source at UC7.
 | frame | 3 / 64 | 4096 | 4096 + record in the metadata page | 4096 |
 | page table | 4 / 12376 | 4096 | 16384 | 4096 |
 | VSpace root | 4 / 12352 | 4096 | 16384 | 4096 |
-| ASID pool | 4 / 8248 | 4096 | 16384 | 4096 |
+| ASID pool | 4 / 8248 | 4096 | 8192 | 4096 |
 | child untyped (size 12) | 3 / 64 | 4096 | 4096 + record in the metadata page | 4096 |
 
 A CNode slot is 144 B of arrays (a capability's eight words, its link words
