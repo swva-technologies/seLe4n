@@ -1,5 +1,7 @@
 # WS-CV — The register context by value
 
+> **Where this stands (2026-12-26, `v0.37.202`).** Left: CV1.2 and CV5.2, both folded into WS-SX SX82 ([`SEL4_ABI_FIDELITY_PLAN.md`](SEL4_ABI_FIDELITY_PLAN.md)), which closes WS-CV and archives this plan. No row here is worked on its own any more.
+
 > **Workstream**: WS-CV (one fixed-width register context, stored by value,
 > handed over by reference)
 > **Status**: **IN FLIGHT** — registered at `v0.36.50`; CV0 landed at `v0.36.59`, CV1.1 at `v0.36.61`, CV2.1 at `v0.36.73`; CV3.1–CV3.5 and the save-and-stage half of CV4.3 at `v0.36.74`.  Re-read against the tree at `v0.36.205` (WS-ZA ZA6.36): CV4.1, CV4.2 and the rest of CV4.3 had landed by other constructions and are recorded so; WS-ZA made the word carrier and the measured difference unnecessary, so the old CV4.3 and CV5.1 are deleted and the rows after them renumbered (CHANGELOG entries before `v0.36.205` cite the old numbers: CV4.4 there is CV4.3 here, CV4.5 is CV4.4, CV5.2 is CV5.1, CV5.3 is CV5.2; CV2.2 is merged into CV2.1).  CV4.4 landed in WS-ZA ZA3 at `v0.36.75`, with no commit record.  **Open**: CV1.2, then the closure CV5.2.

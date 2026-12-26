@@ -574,52 +574,29 @@ marked by `invocationPreemptible`; a page table is found by walking the entries
 from its root (`walkTable`), the only record of it, and new code
 adds no list whose length a user program sets.
 
-### WS-PK The reachable pack across a trace — PLANNED (registered v0.37.36 by WS-SX SX8, owner decision D29; opens right after WS-SX closes, before any other workstream)
+### WS-PK The invariant across entries — PLANNED (registered v0.37.36 by WS-SX SX8, owner decision D29; opens after WS-KI; WS-CK's CK1 and WS-FZ's FZ1 and FZ2 merged into it, the owner's decision of 2026-12-26)
 
 `ipcReachable` (the IPC bundle, `objects.invExt`, the donation-chain facts,
 `replyCallerLinkageReciprocal` among them) is proved across one transition but
 concluded at no entry's committed state, so the per-entry theorems that read
-the chain facts, `contextLendersLabelsEqual`'s first, take them as entry premises.
-WS-PK adds a stage family for the pack on the `KernelRecords/` template and
-re-states those theorems to read it from the previous entry. It owns the two
+the chain facts, `contextLendersLabelsEqual`'s first, take them as entry
+premises. WS-PK closes that: the object table carries `objects.invExt` in its
+type (PK1, was CK1), every committing entry concludes the runtime invariant
+(PK2, with FZ1), and the runtime state carries the pack with each export's
+generated C unchanged (PK3, FZ2's switch). It owns the two
 `docs/REGISTERED_DEBT.md` table C rows "`ipcReachable` is not carried across a
 trace of kernel entries" and "The dispatch payoff's per-arm inhabitation stops
-at the `.reply` arm's caller premise". No plan file yet. **Standing constraints
-for new code until it lands:** a per-entry theorem that needs a chain fact
-takes it as a premise read off the state the step runs from (at a compound
-arm's mid state, a field of the dispatch pack, as `replyRecvStage` does) and
-cites the first of those rows.
-
-### WS-CK Checks first: no state held across a write — PLANNED (registered v0.37.58 by WS-SX SX29, owner decision D51; opens after WS-SX closes, after WS-PK, which runs first, D29 kept: the owner's ruling, 2026-11-26)
-
-A caller that keeps the `SystemState` live across a call that would write it
-in place makes the callee copy it, the object store's 1 MB table included.
-WS-SX SX29.1 derived the holds from the Lean IR (1,548 holds over 147
-functions); SX29 to SX34 remove ReplyRecv's, SX39 gates the rest against a pinned
-list that may only shrink, and WS-CK removes that list: first the object
-table carries `objects.invExt` in its type (CK1), then by class refusals
-after a write in specification bodies and their wrappers (CK2), invocations
-decoded before they perform (CK3), and pre-state reads and fields held
-across a write (CK4). The boot's holds are out of scope. Plan:
-[`REFUSAL_CHECKS_FIRST_PLAN.md`](../planning/REFUSAL_CHECKS_FIRST_PLAN.md).
-**Standing constraints for new code until it lands:** a new refusal on a
-committing entry is checked before the first write, and a new read of the
-state goes before the write it would follow; SX39's gate refuses a new hold.
-
-### WS-FZ The frozen execute phase — PLANNED (registered v0.37.68; opens after WS-CB, the owner's decision D2, 2026-11-28)
-
-The build → freeze → execute architecture never ran its execute phase. The
-old frozen copy (a second representation and a hand-written second
-implementation of 23 live transitions, with the radix tree) was deleted at
-`v0.37.197`, ahead of the workstream, on the owner's decision of 2026-12-25;
-`kernelStateRef` holds a `SystemState`. WS-FZ makes `FrozenSystemState` the runtime type, a `SystemState` carrying
-WS-PK's invariant pack: FZ1 proves every committing export's step preserves
-the pack, FZ2 compiles `freeze` and installs its result with each export's generated C
-unchanged,
-and FZ3 gates that no builder operation is reachable after boot. Plan:
-[`FROZEN_EXECUTE_PHASE_PLAN.md`](../planning/FROZEN_EXECUTE_PHASE_PLAN.md).
-**Standing constraint for new code:** no frozen operation and no second
-representation; a kernel transition is written once, over `SystemState`.
+at the `.reply` arm's caller premise". Plan:
+[`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../planning/INVARIANT_ACROSS_ENTRIES_PLAN.md).
+WS-CK's other rows (CK2–CK4) close when the state-hold pin reaches 0, and
+FZ3 (no builder operation reachable after boot) moved to WS-KI.
+**Standing constraints for new code until it lands:** a per-entry theorem that
+needs a chain fact takes it as a premise read off the state the step runs from
+(at a compound arm's mid state, a field of the dispatch pack, as
+`replyRecvStage` does) and cites the first of those rows; a new refusal on a
+committing entry is checked before the first write, and the state-hold gate
+refuses a new hold; no frozen operation and no second representation, so a
+kernel transition is written once, over `SystemState`.
 
 ### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202)
 
@@ -677,7 +654,7 @@ the priority of a thread that may be waiting goes through
 `reprioritiseThread`; every SMP lock footprint that relinks a ring names the
 ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).
 
-### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-FZ and before WS-VZ, the owner's placement, 2026-12-24)
+### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-CB and before WS-VZ, the owner's placement, 2026-12-24)
 
 seL4's caveats name kernel operations that cannot be preempted and leave
 worst-case execution time to each deployment. WS-ET turns the loop census
