@@ -1048,6 +1048,13 @@ private def vaddrPage : SeLe4n.VAddr := fixtureUserVAddr 0x1000
 private def opUnmapTarget : TlbInvalidation :=
   encodePageInvalidation asid5 vaddrPage
 
+-- The vmalle1-dominance collapse (the Rust mailbox's; the kernel runs none
+-- of it): a vmalle1-free operand list is returned unchanged, a vmalle1-carrying
+-- one collapses to the single full flush (`collapseShootdownOps_effect_eq` is
+-- its effect).
+example : collapseShootdownOps [opUnmapTarget] = [opUnmapTarget] := by decide
+example : collapseShootdownOps [opUnmapTarget, .vmalle1] = [.vmalle1] := by decide
+
 private def entryTarget : SeLe4n.Model.TlbEntry :=
   { asid := asid5, vaddr := vaddrPage,
     paddr := SeLe4n.PAddr.ofNat 0x2000,
@@ -1306,15 +1313,9 @@ private def runCompletionCutChecks : IO Unit := do
     (!(shootdownPostedBy final core0))
   assertBool "the live coalescing round returns the lanes to boot"
     (lanesEmpty final)
-  -- (d) the vmalle1-dominance operand collapse
-  assertBool "a vmalle1-free operand list is returned unchanged"
-    (collapseShootdownOps [opUnmapTarget] == [opUnmapTarget])
-  assertBool "a vmalle1-carrying list collapses to the single full flush"
-    (collapseShootdownOps [opUnmapTarget, .vmalle1] == [.vmalle1])
-  assertBool "the collapse is effect-exact on the seeded view"
-    (let retireAll := fun ops => ops.foldl (fun es op => Board.retire op es) seededTlb
-     let collapsed := retireAll (collapseShootdownOps [opUnmapTarget, .vmalle1])
-     collapsed == retireAll [opUnmapTarget, .vmalle1] && collapsed.isEmpty)
+  -- (d) the vmalle1-dominance operand collapse is the Rust mailbox's, and
+  -- the kernel runs none of it: its samples are the examples beside the
+  -- `collapseShootdownOps` anchors above.
   -- (e) round-lock CAS model walks
   assertBool "the CAS acquires a free round lock" (roundLockTryAcquire false).1
   assertBool "a held round lock rejects the CAS" (!(roundLockTryAcquire true).1)

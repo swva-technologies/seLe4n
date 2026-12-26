@@ -60,6 +60,12 @@ def owedOps (o : IcacheOwed) : List ICacheInvalidation :=
 theorem owedOps_eq (o : IcacheOwed) : owedOps o = o.ops := by
   unfold owedOps IcacheOwed.ops; simp only [beq_iff_eq]
 
+/-- The suites compare invalidations on their slot words, which name exactly
+one invalidation (`TlbInvalidation.ofWords_encode`): the kernel compares none,
+so the derived equality would be compiled for the tests alone. -/
+instance (priority := high) instBEqTlbInvalidationWords : BEq TlbInvalidation :=
+  ⟨fun a b => a.headWord == b.headWord && a.toVaddr == b.toVaddr⟩
+
 /-- What initiator `i` owes core `c`, computed for the suites: the lane's own
 reading `ShootdownLanes.view` is proof-only (`laneOps_eq`). -/
 def laneOps (L : ShootdownLanes) (c i : CoreId) : List TlbInvalidation :=

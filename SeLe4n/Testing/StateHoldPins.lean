@@ -55,7 +55,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
       callee := "SeLe4n.Kernel.markKeyChangeParts", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.completeShootdownRounds",
-      callee := "SeLe4n.Kernel.Architecture.shootdownCatchUpStashingOps", count := 1 }
+      callee := "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFromOnce", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",

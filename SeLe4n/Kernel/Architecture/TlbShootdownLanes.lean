@@ -44,7 +44,7 @@ def laneWords : Nat := 1 + 2 * laneSlots
 def laneTableWords : Nat := numCores * numCores * laneWords
 
 /-- The pending entries one target can hold: one lane's worth per initiator. -/
-def lanePendingCapacity : Nat := numCores * laneSlots
+noncomputable def lanePendingCapacity : Nat := numCores * laneSlots
 
 /-- Where the lane of target `t` and initiator `c` begins. -/
 @[inline] def laneBase (t c : CoreId) : Nat := (t.val * numCores + c.val) * laneWords
@@ -155,6 +155,58 @@ theorem word_setWord (L : ShootdownLanes) (t c t' c' : CoreId) (k k' : Nat) (x :
       ⟨laneBase t' c' + k', laneBase_add_lt t' c' hk'⟩ x (fun heq => hne
         (laneBase_add_inj hk' hk (congrArg Fin.val heq).symm))
 
+/-- The word index of word `k` of the lane of target `t` and initiator `c`,
+computed in words (`laneWordIndex_toNat`). -/
+@[inline] def laneWordIndex (t c : CoreId) (k : UInt64) : UInt64 :=
+  (t.val.toUInt64 * 4 + c.val.toUInt64) * 9 + k
+
+theorem laneWordIndex_toNat (t c : CoreId) {k : UInt64} (hk : k.toNat < laneWords) :
+    (laneWordIndex t c k).toNat = laneBase t c + k.toNat := by
+  have ht := t.isLt; have hc := c.isLt
+  unfold laneWordIndex laneBase
+  unfold laneWords laneSlots at hk
+  unfold numCores at ht hc ⊢
+  have e1 : t.val.toUInt64.toNat = t.val := WordVec.toUInt64_toNat_of_lt (by omega)
+  have e2 : c.val.toUInt64.toNat = c.val := WordVec.toUInt64_toNat_of_lt (by omega)
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, e1, e2]
+  unfold laneWords laneSlots
+  show ((t.val * 4 % 2 ^ 64 + c.val) % 2 ^ 64 * 9 % 2 ^ 64 + k.toNat) % 2 ^ 64 = _
+  omega
+
+/-- `word` as it runs: the index computed in words. -/
+@[inline] def wordImpl (L : ShootdownLanes) (t c : CoreId) (k : Nat) (hk : k < laneWords) : UInt64 :=
+  L.words.getW (laneWordIndex t c k.toUInt64) (by
+    have hk' : k.toUInt64.toNat < laneWords := by
+      rw [WordVec.toUInt64_toNat_of_lt (by unfold laneWords laneSlots at hk; omega)]; exact hk
+    rw [laneWordIndex_toNat t c hk']; exact laneBase_add_lt t c hk')
+
+@[csimp] theorem word_eq_impl : @word = @wordImpl := by
+  funext L t c k hk
+  have hk' : k.toUInt64.toNat = k :=
+    WordVec.toUInt64_toNat_of_lt (by unfold laneWords laneSlots at hk; omega)
+  unfold word wordImpl
+  rw [WordVec.getW_eq]
+  congr 1; apply Fin.ext
+  show _ = (laneWordIndex t c k.toUInt64).toNat
+  rw [laneWordIndex_toNat t c (by rw [hk']; exact hk), hk']
+
+/-- `setWord` as it runs: the index computed in words. -/
+@[inline] def setWordImpl (L : ShootdownLanes) (t c : CoreId) (k : Nat) (x : UInt64)
+    (hk : k < laneWords) : ShootdownLanes :=
+  ⟨L.words.setW (laneWordIndex t c k.toUInt64) x (by
+    have hk' : k.toUInt64.toNat < laneWords := by
+      rw [WordVec.toUInt64_toNat_of_lt (by unfold laneWords laneSlots at hk; omega)]; exact hk
+    rw [laneWordIndex_toNat t c hk']; exact laneBase_add_lt t c hk')⟩
+
+@[csimp] theorem setWord_eq_impl : @setWord = @setWordImpl := by
+  funext L t c k x hk
+  have hk' : k.toUInt64.toNat = k :=
+    WordVec.toUInt64_toNat_of_lt (by unfold laneWords laneSlots at hk; omega)
+  unfold setWord setWordImpl
+  rw [WordVec.setW_eq]
+  congr 2
+  rw [laneWordIndex_toNat t c (by rw [hk']; exact hk), hk']
+
 /-- The count word of a lane: how many of its slots hold an invalidation. -/
 @[inline] def count (L : ShootdownLanes) (t c : CoreId) : UInt64 := L.word t c 0 (by decide)
 
@@ -176,13 +228,66 @@ noncomputable def view (L : ShootdownLanes) (t c : CoreId) : List TlbInvalidatio
 
 /-- The lane list after a posting: appended while there is room, else one full
 flush in place of everything (the specification's per-initiator coalescing). -/
-def pushOwed (l : List TlbInvalidation) (op : TlbInvalidation) : List TlbInvalidation :=
+noncomputable def pushOwed (l : List TlbInvalidation) (op : TlbInvalidation) : List TlbInvalidation :=
   if l.length < laneSlots then l ++ [op] else [.vmalle1]
 
 /-- Write invalidation `op` into slot `i` of a lane. -/
 @[inline] def setSlotWords (L : ShootdownLanes) (t c : CoreId) (i : Nat) (hi : i < laneSlots)
     (h v : UInt64) : ShootdownLanes :=
   (L.setWord t c (1 + 2 * i) h (slotHead_lt hi)).setWord t c (2 + 2 * i) v (slotAddr_lt hi)
+
+theorem slotHeadOffset_toNat {i : Nat} (hi : i < laneSlots) :
+    (1 + 2 * i.toUInt64).toNat = 1 + 2 * i := by
+  unfold laneSlots at hi
+  have e1 : i.toUInt64.toNat = i := WordVec.toUInt64_toNat_of_lt (by omega)
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, e1]
+  show (1 + 2 * i % 2 ^ 64) % 2 ^ 64 = _
+  omega
+
+theorem slotAddrOffset_toNat {i : Nat} (hi : i < laneSlots) :
+    (2 + 2 * i.toUInt64).toNat = 2 + 2 * i := by
+  unfold laneSlots at hi
+  have e1 : i.toUInt64.toNat = i := WordVec.toUInt64_toNat_of_lt (by omega)
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, e1]
+  show (2 + 2 * i % 2 ^ 64) % 2 ^ 64 = _
+  omega
+
+/-- `setSlotWords` as it runs: the slot's word offsets computed in words, so a
+slot index read off the count word takes no `Nat` arithmetic. -/
+@[inline] def setSlotWordsImpl (L : ShootdownLanes) (t c : CoreId) (i : Nat) (hi : i < laneSlots)
+    (h v : UInt64) : ShootdownLanes :=
+  have hh : (laneWordIndex t c (1 + 2 * i.toUInt64)).toNat < laneTableWords := by
+    rw [laneWordIndex_toNat t c (by rw [slotHeadOffset_toNat hi]; exact slotHead_lt hi),
+      slotHeadOffset_toNat hi]
+    exact laneBase_add_lt t c (slotHead_lt hi)
+  have hv : (laneWordIndex t c (2 + 2 * i.toUInt64)).toNat < laneTableWords := by
+    rw [laneWordIndex_toNat t c (by rw [slotAddrOffset_toNat hi]; exact slotAddr_lt hi),
+      slotAddrOffset_toNat hi]
+    exact laneBase_add_lt t c (slotAddr_lt hi)
+  ⟨(L.words.setW (laneWordIndex t c (1 + 2 * i.toUInt64)) h hh).setW
+    (laneWordIndex t c (2 + 2 * i.toUInt64)) v hv⟩
+
+@[csimp] theorem setSlotWords_eq_impl : @setSlotWords = @setSlotWordsImpl := by
+  funext L t c i hi h v
+  unfold setSlotWords setSlotWordsImpl
+  simp only [setWord_eq_impl]
+  unfold setWordImpl
+  simp only [WordVec.setW_eq]
+  have eh : (laneWordIndex t c (1 + 2 * i.toUInt64)).toNat
+      = (laneWordIndex t c (1 + 2 * i).toUInt64).toNat := by
+    rw [laneWordIndex_toNat t c (by rw [slotHeadOffset_toNat hi]; exact slotHead_lt hi),
+      laneWordIndex_toNat t c (by
+        rw [WordVec.toUInt64_toNat_of_lt (by unfold laneSlots at hi; omega)]; exact slotHead_lt hi),
+      slotHeadOffset_toNat hi,
+      WordVec.toUInt64_toNat_of_lt (by unfold laneSlots at hi; omega)]
+  have ev : (laneWordIndex t c (2 + 2 * i.toUInt64)).toNat
+      = (laneWordIndex t c (2 + 2 * i).toUInt64).toNat := by
+    rw [laneWordIndex_toNat t c (by rw [slotAddrOffset_toNat hi]; exact slotAddr_lt hi),
+      laneWordIndex_toNat t c (by
+        rw [WordVec.toUInt64_toNat_of_lt (by unfold laneSlots at hi; omega)]; exact slotAddr_lt hi),
+      slotAddrOffset_toNat hi,
+      WordVec.toUInt64_toNat_of_lt (by unfold laneSlots at hi; omega)]
+  simp only [eh, ev]
 
 /-- Write `op`'s two words into slot `i` of a lane. -/
 @[inline] def setSlot (L : ShootdownLanes) (t c : CoreId) (i : Nat) (hi : i < laneSlots)
@@ -200,6 +305,38 @@ the loop, so no invalidation value crosses it. -/
       h v).setWord t c 0 (n + 1) (by decide)
   else
     (L.setSlot t c 0 (by decide) .vmalle1).setWord t c 0 1 (by decide)
+
+/-- `enqueueWords` as it runs: the slot index is the count word itself, so
+nothing converts it to a `Nat`. -/
+@[inline] def enqueueWordsImpl (L : ShootdownLanes) (t c : CoreId) (h v : UInt64) :
+    ShootdownLanes :=
+  let n := L.count t c
+  if hn : n < 4 then
+    have hi : n.toNat < laneSlots := UInt64.lt_iff_toNat_lt.mp hn
+    have hh : (laneWordIndex t c (1 + 2 * n)).toNat < laneTableWords := by
+      have e := slotHeadOffset_toNat hi
+      rw [WordVec.toNat_toUInt64_self] at e
+      rw [laneWordIndex_toNat t c (by rw [e]; exact slotHead_lt hi), e]
+      exact laneBase_add_lt t c (slotHead_lt hi)
+    have hv : (laneWordIndex t c (2 + 2 * n)).toNat < laneTableWords := by
+      have e := slotAddrOffset_toNat hi
+      rw [WordVec.toNat_toUInt64_self] at e
+      rw [laneWordIndex_toNat t c (by rw [e]; exact slotAddr_lt hi), e]
+      exact laneBase_add_lt t c (slotAddr_lt hi)
+    (⟨(L.words.setW (laneWordIndex t c (1 + 2 * n)) h hh).setW
+      (laneWordIndex t c (2 + 2 * n)) v hv⟩ : ShootdownLanes).setWord t c 0 (n + 1) (by decide)
+  else
+    (L.setSlot t c 0 (by decide) .vmalle1).setWord t c 0 1 (by decide)
+
+@[csimp] theorem enqueueWords_eq_impl : @enqueueWords = @enqueueWordsImpl := by
+  funext L t c h v
+  unfold enqueueWords enqueueWordsImpl
+  dsimp only
+  split
+  · rw [setSlotWords_eq_impl]
+    unfold setSlotWordsImpl
+    simp only [WordVec.toNat_toUInt64_self]
+  · rfl
 
 /-- **Post `op` from initiator `c` to target `t`** (`enqueueWords` on `op`'s
 slot words). -/
@@ -352,7 +489,7 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
 
 /-- **Empty every lane of target `t`**: the target serviced everything
 queued for it. -/
-def clearTarget (L : ShootdownLanes) (t : CoreId) : ShootdownLanes :=
+noncomputable def clearTarget (L : ShootdownLanes) (t : CoreId) : ShootdownLanes :=
   (List.finRange numCores).foldl (fun L c => L.clear t c) L
 
 private theorem view_foldl_clear (t t' c' : CoreId) :

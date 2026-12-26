@@ -260,7 +260,7 @@ that posts before this commit's catch-up (see the module header's
 capacity-bound section).  `enqueueShootdown` fails closed at this
 bound; `enqueueShootdownOrCoalesce` collapses to a covering
 `.vmalle1`. -/
-def maxPendingPerCore : Nat := lanePendingCapacity
+noncomputable def maxPendingPerCore : Nat := lanePendingCapacity
 
 /-- **WS-SM SM7.A.6**: the capacity bound admits at least one pending
 descriptor — `drainShootdowns` followed by `enqueueShootdown` on the
@@ -648,7 +648,7 @@ def pendingBounded (st : TlbShootdownState) : Prop :=
     st.lanes.view t c = ((st.pendingOnCore t).filter (·.initiator = c)).map (·.op)
 
 /-- The descriptors initiator `c` has queued on a target, in order. -/
-def owedBy (c : CoreId) (q : List TlbShootdownDescriptor) : List TlbShootdownDescriptor :=
+noncomputable def owedBy (c : CoreId) (q : List TlbShootdownDescriptor) : List TlbShootdownDescriptor :=
   q.filter (·.initiator = c)
 
 theorem owedBy_def (c : CoreId) (q : List TlbShootdownDescriptor) :
@@ -865,7 +865,7 @@ replaces and the new request alike, so none is lost
 initiators: what other cores posted stays queued as it was, so their own
 catch-ups still find it, and each initiator's descriptors stay in the lane
 only that initiator writes. -/
-def pushOwedFor (q : List TlbShootdownDescriptor) (d : TlbShootdownDescriptor) :
+noncomputable def pushOwedFor (q : List TlbShootdownDescriptor) (d : TlbShootdownDescriptor) :
     List TlbShootdownDescriptor :=
   if (q.filter (·.initiator = d.initiator)).length < laneSlots then q ++ [d]
   else q.filter (·.initiator ≠ d.initiator) ++ [{ d with op := .vmalle1 }]
@@ -1726,7 +1726,7 @@ posting fold stamps every descriptor of the round with the resulting
 value.  The counter is monotone (nothing in this module decreases it),
 so generations are allocated `1, 2, 3, …` in commit order and a
 descriptor's generation totally orders it against every other round. -/
-def beginShootdownRound (st : TlbShootdownState) (initiator : CoreId) :
+noncomputable def beginShootdownRound (st : TlbShootdownState) (initiator : CoreId) :
     TlbShootdownState :=
   ((st.withRoundGeneration (st.roundGeneration + 1)).setAckedGenOnCore
     initiator (st.roundGeneration + 1)).setOpenedThroughOnCore initiator (st.roundGeneration + 1)
@@ -1911,22 +1911,6 @@ noncomputable def beginShootdownRoundFor (st : TlbShootdownState) (initiator : C
         s.setAckedGenOnCore c (st.roundGeneration + 1))
       (st.withRoundGeneration (st.roundGeneration + 1))).setAckedGenOnCore
     initiator (st.roundGeneration + 1)).setOpenedThroughOnCore initiator (st.roundGeneration + 1)
-
-/-- Whether `c` is in `cs`, compared on core indices: the membership test as a
-first-order loop, with no equality closure. -/
-def coreListed : List CoreId → CoreId → Bool
-  | [], _ => false
-  | d :: ds, c => d.val == c.val || coreListed ds c
-
-theorem coreListed_eq_decide : ∀ (cs : List CoreId) (c : CoreId),
-    coreListed cs c = decide (c ∈ cs)
-  | [], _ => rfl
-  | d :: ds, c => by
-    simp only [coreListed, coreListed_eq_decide ds c, List.mem_cons]
-    by_cases h : c = d
-    · subst h; simp
-    · have : ¬ d.val = c.val := fun e => h (Fin.ext e).symm
-      simp [h, this]
 
 theorem foldl_setAckedGen_lanes (l : List CoreId) (g : Nat) (st : TlbShootdownState) :
     (l.foldl (fun s c => s.setAckedGenOnCore c g) st).lanes = st.lanes := by

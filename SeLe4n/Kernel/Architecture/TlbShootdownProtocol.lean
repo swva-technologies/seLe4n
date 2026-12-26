@@ -273,30 +273,6 @@ theorem collapseShootdownOps_effect_eq (ops : List TlbInvalidation)
           applyTlbInvalidations_of_mem_vmalle1 (List.mem_singleton.mpr rfl) t]
   · rfl
 
-/-- Whether `ops` holds a full flush: the collapse's test as a first-order
-loop, with no closure. -/
-def holdsFullFlush : List TlbInvalidation → Bool
-  | [] => false
-  | TlbInvalidation.vmalle1 :: _ => true
-  | _ :: rest => holdsFullFlush rest
-
-theorem holdsFullFlush_eq_any : ∀ ops : List TlbInvalidation,
-    holdsFullFlush ops = ops.any (fun op => match op with
-      | TlbInvalidation.vmalle1 => true
-      | _ => false)
-  | [] => rfl
-  | op :: rest => by
-    cases op <;> simp [holdsFullFlush, holdsFullFlush_eq_any rest]
-
-/-- `collapseShootdownOps` with its test as `holdsFullFlush`. -/
-def collapseShootdownOpsImpl (ops : List TlbInvalidation) : List TlbInvalidation :=
-  if holdsFullFlush ops then [TlbInvalidation.vmalle1] else ops
-
-@[csimp] theorem collapseShootdownOps_eq_impl :
-    @collapseShootdownOps = @collapseShootdownOpsImpl := by
-  funext ops
-  simp only [collapseShootdownOps, collapseShootdownOpsImpl, holdsFullFlush_eq_any]
-
 /-- **WS-SM SM7.B**: a collapse-free list is returned unchanged. -/
 theorem collapseShootdownOps_no_vmalle1 {ops : List TlbInvalidation}
     (h : TlbInvalidation.vmalle1 ∉ ops) :
@@ -339,13 +315,13 @@ carrying the FFI-encoded fields.  Matching is performed on encodings
 (`tlbEntryMatches`), so the encoded operand covers the caller's own
 `(asid, vaddr)` entry unconditionally
 (`encodePageInvalidation_matches`). -/
-def encodePageInvalidation (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
+@[inline] def encodePageInvalidation (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     TlbInvalidation :=
   .vae1 (UInt16.ofNat asid.toNat) vaddr.word
 
 /-- **WS-SM SM7.B.10**: the shootdown operand for an ASID retirement —
 a `.aside1` (full-ASID) invalidation. -/
-def encodeAsidInvalidation (asid : SeLe4n.ASID) : TlbInvalidation :=
+@[inline] def encodeAsidInvalidation (asid : SeLe4n.ASID) : TlbInvalidation :=
   .aside1 (UInt16.ofNat asid.toNat)
 
 /-- **WS-SM SM7.B.9**: the encoded page operand covers every entry at
@@ -1385,7 +1361,7 @@ shootdown-aware kernel operations (`vspaceUnmapPageWithShootdown` and
 friends) commit.  The runtime seam recovers the emitted SGI set from
 the committed state (`shootdownPostedTargets`), so no SGI list is
 returned here. -/
-def tlbShootdownBroadcastCoalescing (st : SystemState) (initiator : CoreId)
+@[inline] def tlbShootdownBroadcastCoalescing (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (op : TlbInvalidation) : SystemState :=
   { st with tlbShootdown :=
       postShootdownRoundCoalescing st.tlbShootdown initiator targets op }

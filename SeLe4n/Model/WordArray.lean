@@ -943,6 +943,39 @@ theorem zero_arr (n : Nat) (h : 8 * n < USize.size) : (zero n h).arr = WordArray
 @[simp] theorem unshare_eq (v : WordVec n) : v.unshare = v := by
   cases v; simp [unshare, WordArray.unshare_eq]
 
+/-- Word `i` of the array at a word index, out of line (see `readAt`): a caller
+that computes the index in words does no `Nat` arithmetic. -/
+@[noinline] def readAtWord (a : WordArray) (i : UInt64) : UInt64 :=
+  a.getRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i
+
+/-- Word `i` of the array written in place at a word index (see `readAtWord`). -/
+@[noinline] def writeAtWord (a : WordArray) (i : UInt64) (x : UInt64) : WordArray :=
+  a.setRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i x
+
+/-- Word `i`, read in place at a word index. -/
+@[inline] def getW (v : WordVec n) (i : UInt64) (_h : i.toNat < n) : UInt64 :=
+  readAtWord v.arr i
+
+theorem toNat_toUInt64_self (i : UInt64) : i.toNat.toUInt64 = i :=
+  UInt64.toNat_inj.mp (toUInt64_toNat_of_lt i.toNat_lt)
+
+theorem getW_eq (v : WordVec n) (i : UInt64) (h : i.toNat < n) :
+    v.getW i h = v.get ⟨i.toNat, h⟩ := by
+  unfold getW get readAt readAtWord
+  rw [show (⟨i.toNat, h⟩ : Fin n).val.toUInt64 = i from toNat_toUInt64_self i]
+
+/-- Write word `i` in place at a word index. -/
+@[inline] def setW (v : WordVec n) (i : UInt64) (x : UInt64) (h : i.toNat < n) : WordVec n :=
+  ⟨writeAtWord v.arr i x, by
+    have e : writeAtWord v.arr i x = writeAt v.arr i.toNat x := by
+      unfold writeAt writeAtWord; rw [toNat_toUInt64_self]
+    rw [e]; have hs := (v.set i.toNat x h).size_eq; unfold set at hs; exact hs⟩
+
+theorem setW_eq (v : WordVec n) (i : UInt64) (x : UInt64) (h : i.toNat < n) :
+    v.setW i x h = v.set i.toNat x h := by
+  unfold setW set writeAt writeAtWord
+  simp only [toNat_toUInt64_self]
+
 set_option compiler.extract_closed false in
 instance : GetElem (WordVec n) Nat UInt64 (fun _ i => i < n) where
   getElem v i h := v.get ⟨i, h⟩
