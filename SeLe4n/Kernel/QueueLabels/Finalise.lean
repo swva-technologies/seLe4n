@@ -48,24 +48,35 @@ namespace NtfnLabelsKept
 
 /-- An endpoint's word rewritten in its cell: no notification share reads it. -/
 theorem modifyObject_popEndpoint (st : SystemState) (e : SeLe4n.ObjId) (w : UInt64)
-    (hInv : st.objects.invExt) : NtfnLabelsKept st (st.modifyObject e (popEndpoint w)) :=
-  modifyObject_endpoint hInv fun o => by
+    (hInv : st.objects.invExt)
+    (hw : ∀ x : Endpoint, st.objects[e]? = some (.endpoint x) → WaitRing.Fits x.waitHeadCode →
+      WaitRing.Fits w) : NtfnLabelsKept st (st.modifyObject e (popEndpoint w)) :=
+  modifyObject_endpoint hInv fun o hO => by
     cases o with
-    | endpoint x => exact Or.inr ⟨x, _, rfl, rfl⟩
+    | endpoint x => exact Or.inr ⟨x, _, rfl, rfl, hw x hO⟩
     | _ => exact Or.inl rfl
 
 /-- **The pop in place**: the endpoint's word, then the first waiter's detach. -/
 theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : NtfnLabelsKept st (SeLe4n.Kernel.storePopHead st e t) :=
-  (modifyObject_popEndpoint st e _ hInv).trans (detachNtfnHead _ t)
+  (modifyObject_popEndpoint st e _ hInv fun _ _ _ => WaitRing.removeHead_self_fits _ _).trans
+    (detachNtfnHead _ t)
 
 /-- **The removal in place**: the endpoint's word, then the rings closed over
 the thread. -/
 theorem storeQueueRemove (st : SystemState) (e : SeLe4n.ObjId) (q : Bool) (t : SeLe4n.ThreadId)
-    (ep : Endpoint) (hInv : st.objects.invExt) :
+    (ep : Endpoint) (hInv : st.objects.invExt) (hE : st.objects[e]? = some (.endpoint ep)) :
     NtfnLabelsKept st (SeLe4n.Kernel.storeQueueRemove st e q t ep) := by
   unfold SeLe4n.Kernel.storeQueueRemove
-  exact (modifyObject_popEndpoint st e _ hInv).trans fun _ H =>
+  have hw : ∀ x : Endpoint, st.objects[e]? = some (.endpoint x) → WaitRing.Fits x.waitHeadCode →
+      WaitRing.Fits (WaitRing.removeHead st.objects (ep.headCodeOf q) t.word) := by
+    intro x hx hF
+    rw [hE] at hx; cases hx
+    refine WaitRing.removeHead_fits _ _ ?_
+    unfold Endpoint.headCodeOf; split
+    · exact hF
+    · exact WaitRing.fits_zero
+  exact (modifyObject_popEndpoint st e _ hInv hw).trans fun _ H =>
     notificationLabelsAgree.of_linkRewrite H (WaitRing.LinkRewrite.removeLinks _ _ _)
       (H.linksLabelled.removeLinks _ _)
 
@@ -132,7 +143,9 @@ theorem storeQueueRemove {st : SystemState} {e : SeLe4n.ObjId} {q : Bool} {t : S
     QueueLabelsFrame st (SeLe4n.Kernel.storeQueueRemove st e q t ep) :=
   of_coreFrame (RecordsCoreFrame.of_endpointRingWrite (storeQueueRemove_ringWrite (isReceiveQ := q)
     (tid := t) ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE)) hInv)
-    (NtfnLabelsKept.storeQueueRemove st e q t ep hInv) (EndpointHeadLabelsKept.storeQueueRemove hInv hE)
+    (NtfnLabelsKept.storeQueueRemove st e q t ep hInv
+      ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE))
+    (EndpointHeadLabelsKept.storeQueueRemove hInv hE)
 
 /-- **An endpoint waiter's cancel**: the pop, the restore or the fault mark,
 and the wake. -/

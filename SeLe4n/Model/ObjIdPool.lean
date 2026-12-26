@@ -873,6 +873,17 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]; rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]
 
+/-- WS-WQ WQ3.3: **every window id bound fits a 32-bit code**: a pool's range
+ends below `2^32` (`ObjIdPool.fits`). -/
+theorem windowIdBound_lt_two_pow_32 (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) :
+    windowIdBound pools untypedId < 2 ^ 32 := by
+  unfold windowIdBound
+  split
+  · decide
+  · split
+    · decide
+    · next p _ => have := p.fits; omega
+
 /-- **`windowIdBound` as compiled.** -/
 @[inline] def windowIdBoundCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
   let k := poolIndexWord pools untypedId pools.size 0
