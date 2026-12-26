@@ -367,7 +367,7 @@ private def pm_configureWritesContextAlone : IO Unit := do
 /-- AK2-F-01: Two replenishments at the SAME eligibility time — the first
 inserted appears BEFORE the second in the queue (FIFO). Prior to AK2-F
 the `≤` comparator placed the later insertion first (LIFO). -/
-private def pm_ak2f_01_replenishFifoOnTie : IO Unit := do
+private def pm_replenishFifoOnTie : IO Unit := do
   let sc1 : SeLe4n.SchedContextId := ⟨101⟩
   let sc2 : SeLe4n.SchedContextId := ⟨102⟩
   let q0 : SeLe4n.Kernel.ReplenishQueue := SeLe4n.Kernel.ReplenishQueue.empty
@@ -387,7 +387,7 @@ private def pm_ak2f_01_replenishFifoOnTie : IO Unit := do
         s!"unexpected queue shape: {repr q2.entries}"
 
 /-- AK2-F-02: Insertion maintains sorted order across distinct times. -/
-private def pm_ak2f_02_replenishSortedAcrossTimes : IO Unit := do
+private def pm_replenishSortedAcrossTimes : IO Unit := do
   let sc1 : SeLe4n.SchedContextId := ⟨201⟩
   let sc2 : SeLe4n.SchedContextId := ⟨202⟩
   let sc3 : SeLe4n.SchedContextId := ⟨203⟩
@@ -404,7 +404,7 @@ private def pm_ak2f_02_replenishSortedAcrossTimes : IO Unit := do
 
 /-- AK8-D-02: `setPriorityOnCore` accepts priority exactly `maxHardwarePriority`
 (255) when the caller's MCP permits it. -/
-private def pm_ak8d_02_maxHardwarePriorityAccepts : IO Unit := do
+private def pm_maxHardwarePriorityAccepts : IO Unit := do
   let callerTid : SeLe4n.ThreadId := ⟨1⟩
   let targetTid : SeLe4n.ThreadId := ⟨2⟩
   let st := mkState [
@@ -833,10 +833,10 @@ def main : IO Unit := do
   pm_bindKeepsThreadPriorityAndDomain
   pm_configureWritesContextAlone
   IO.println "--- AK2-F: ReplenishQueue FIFO within tie ---"
-  pm_ak2f_01_replenishFifoOnTie
-  pm_ak2f_02_replenishSortedAcrossTimes
+  pm_replenishFifoOnTie
+  pm_replenishSortedAcrossTimes
   IO.println "--- AK8-D: hardware priority ceiling ---"
-  pm_ak8d_02_maxHardwarePriorityAccepts
+  pm_maxHardwarePriorityAccepts
   IO.println "--- WS-OD (v0.35.3): a donee runs at its OWN priority ---"
   pm_od_01_prioritySourceClassifier
   pm_od_02_donatedReadsPreferTheTcb

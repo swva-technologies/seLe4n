@@ -139,18 +139,18 @@ root = "tests.ModelIntegritySuite"
 
 # AK9 platform regression suite — Phase AK9 Boot/DTB/MMIO audit remediation.
 [[lean_exe]]
-name = "ak9_platform_suite"
-root = "tests.Ak9PlatformSuite"
+name = "platform_boot_suite"
+root = "tests.PlatformBootSuite"
 
 # AN9 hardware-binding regression suite — Phase AN9 audit remediation.
 [[lean_exe]]
-name = "an9_hardware_binding_suite"
-root = "tests.An9HardwareBindingSuite"
+name = "hardware_binding_suite"
+root = "tests.HardwareBindingSuite"
 
 # AN10 cascade closure suite — Phase AN10 (DEF-AK7-E / DEF-AK7-F).
 [[lean_exe]]
-name = "an10_cascade_suite"
-root = "tests.An10CascadeSuite"
+name = "typed_helper_suite"
+root = "tests.TypedHelperSuite"
 
 # AN11-A KernelError variant cross-syscall coverage matrix (H-20).
 [[lean_exe]]
@@ -159,8 +159,8 @@ root = "tests.KernelErrorMatrixSuite"
 
 # AN11-E.1 (TST-M01) AK8 sub-item coverage suite.
 [[lean_exe]]
-name = "ak8_coverage_suite"
-root = "tests.Ak8CoverageSuite"
+name = "checked_store_coverage_suite"
+root = "tests.CheckedStoreCoverageSuite"
 
 # WS-RC R2.C (DEEP-TEST-03): hardware syscall dispatch FFI bridge suite.
 # Exercises `suspendThreadInner`, `syscallDispatchInner`,

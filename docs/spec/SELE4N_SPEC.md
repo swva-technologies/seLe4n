@@ -183,7 +183,7 @@ for ARM SoC platforms with nested bus hierarchies (`simple-bus`, `i2c`,
   first; that function propagates `DeviceTreeParseError.fuelExhausted`
   explicitly (AJ3-A).
 
-**Regression coverage**: `tests/Ak9PlatformSuite.lean` includes 8
+**Regression coverage**: `tests/PlatformBootSuite.lean` includes 8
 runtime tests (`an7d5_01..04`) exercising:
 
 - Depth-3 peripheral discovery (`level1-bus` → `level2-controller` →
@@ -206,9 +206,9 @@ never behaviour.  BP0 makes a divergence fail a gate:
 
 | Pair | Shared artefact | Consumers |
 |------|-----------------|-----------|
-| Rust `cmdline` structure walk / Lean `DeviceTree` parser — *is this structure block readable at all?* (and, until BP2.6, *which `/memory` extents does it declare?*) | `tests/fixtures/dtb/` — 59 blobs and a hand-written `MANIFEST` (structure verdict; `/memory` regions, read by the Lean parser alone since BP2.6), rendered by `scripts/generate_dtb_corpus.py` | `cmdline::dtb_corpus_tests`, `tests/Ak9PlatformSuite.lean`; Tier 0 `check_dtb_corpus_consumers.py` |
+| Rust `cmdline` structure walk / Lean `DeviceTree` parser — *is this structure block readable at all?* (and, until BP2.6, *which `/memory` extents does it declare?*) | `tests/fixtures/dtb/` — 59 blobs and a hand-written `MANIFEST` (structure verdict; `/memory` regions, read by the Lean parser alone since BP2.6), rendered by `scripts/generate_dtb_corpus.py` | `cmdline::dtb_corpus_tests`, `tests/PlatformBootSuite.lean`; Tier 0 `check_dtb_corpus_consumers.py` |
 | `sele4n-abi` encoder / kernel decoder — *which bits and registers carry which field, within which bounds?* | `tests/fixtures/abi_layout.expected`, emitted from `MessageInfo.decode`/`encode`, `arm64DefaultLayout` and the ABI constants | `tests/SyscallReturnAbiSuite.lean`, `rust/sele4n-abi/tests/conformance.rs` |
-| `mmu::boot_mapping_for` / `rpi5MemoryMapForConfig` — *what does the boot map install at this address?* | `tests/fixtures/boot_map.expected`, the Lean map's kind at every boundary probe of every RAM variant | `tests/Ak9PlatformSuite.lean`, `mmu::boot_map_tests` |
+| `mmu::boot_mapping_for` / `rpi5MemoryMapForConfig` — *what does the boot map install at this address?* | `tests/fixtures/boot_map.expected`, the Lean map's kind at every boundary probe of every RAM variant | `tests/PlatformBootSuite.lean`, `mmu::boot_map_tests` |
 
 The corpus's first run found **thirteen** divergences on the Rust side and
 **eight** on the Lean side; each was fixed on the side that was wrong, so the
@@ -823,7 +823,7 @@ deployment's IRQ table and objects.
   the retired config-taking call are refused witnesses.  The link gate holds the
   Rust declaration `fn lean_kernel_main(dtb: Obj) -> LeanBaseIoUnit` to the C the
   Lean compiler generated.
-- **Measured on boards.**  `tests/Ak9PlatformSuite.lean` runs the entry's pure
+- **Measured on boards.**  `tests/PlatformBootSuite.lean` runs the entry's pure
   half on 1, 2, 3, 4 and 8 GiB device trees — each boots on its own variant with
   both witnesses installed — and refuses a short board, a board without the
   binding's MMIO, and the empty blob.
@@ -960,7 +960,7 @@ configuration.
   kernel's reserved extent and below its extension's region map lies in some
   root-task untyped, on every board.
   `rpi5DeploymentBootStateAt_untypedInstalled` says the boot installs each.
-  `tests/Ak9PlatformSuite.lean` runs this on 1, 2, 3, 4 and 8 GiB device trees.
+  `tests/PlatformBootSuite.lean` runs this on 1, 2, 3, 4 and 8 GiB device trees.
 
 ### 6.2.13 The kernel image (WS-BP BP5.1, BP5.2, BP5.3, BP5.4, v0.36.2)
 
@@ -1258,7 +1258,7 @@ memory had the board been accepted.
 - **One list.**  The extensions are clipped at the kernel's extent and the root
   task holds one untyped per extension (`rpi5RootTaskUntypeds`), so the
   withheld top of the gigabyte is in neither the model, the boot map, the
-  cacheable window nor any untyped.  `tests/Ak9PlatformSuite.lean`'s
+  cacheable window nor any untyped.  `tests/PlatformBootSuite.lean`'s
   `realFirmwareAccountBindsTheReportedRam` boots the real account end to end.
 
 ### 6.2.18 The kernel under QEMU (WS-BP BP8.1–BP8.2, v0.36.24–v0.36.27)
@@ -1430,7 +1430,7 @@ speculative walk may fetch into the cache over memory the secure world owns.
   512 KiB), so the Lean memory map equals the HAL's Normal window on both boards
   and the shared fixtures hold each to the other.
 - **The corpus carries the reservation**: `eight_gib_rpi5_firmware` has the
-  `atf@0` node, and `tests/Ak9PlatformSuite.lean` boots it end to end, with a
+  `atf@0` node, and `tests/PlatformBootSuite.lean` boots it end to end, with a
   witness that the retired reach from `0` answers `0` on it.
 
 ### 6.2.20 The boot builds the root task's IPC buffer (WS-SX SX5, v0.37.31)
@@ -1486,7 +1486,7 @@ the tables that map it). seLe4n's boot does the same on every deployment.
   dropped. The bundle theorems are stated on that drained
   state. The HAL counts the writes it performs before the boot map is sealed,
   and prints the count after the install. `qemu_lean_boot_expected.txt` pins
-  eight on both platforms, and `tests/Ak9PlatformSuite.lean` pins the model's
+  eight on both platforms, and `tests/PlatformBootSuite.lean` pins the model's
   eight on every deployment, with zero for a configuration without a
   reservation.
 - **Thread memory admits it.** Every thread-memory decode takes
@@ -8991,7 +8991,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   (`bootStartShape`, `bootToRuntime_invariantBridge_installed`), and the full
   thread-state classification survives every start
   (`startInitialThreadOnCore_preserves_threadStateConsistent`).  Witness:
-  `tests/Ak9PlatformSuite.lean`.
+  `tests/PlatformBootSuite.lean`.
 
 ### 8.10.3 seL4 Divergence: CNode Intermediate Rights
 `resolveCapAddress` (Operations.lean) does NOT check `Read` rights

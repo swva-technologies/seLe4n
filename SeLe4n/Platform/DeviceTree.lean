@@ -897,7 +897,7 @@ one unit per entry and one more observing the property's end, an entry is at
 least one 4-byte cell, and `fdtWholeEntryCount` has already required the
 property to be a whole number of entries — so `bytes.size / 4 + 1` always
 reaches the end.  The arm is therefore a contract on callers passing less, and
-`Ak9PlatformSuite`'s `rangesWalkStarvedOfFuelRefuses` drives it directly. -/
+`PlatformBootSuite`'s `rangesWalkStarvedOfFuelRefuses` drives it directly. -/
 def parseFdtRanges (bytes : ByteArray) (childAddressCells parentAddressCells childSizeCells : Nat)
     (fuel : Nat := bytes.size / 4 + 1) : Option (List FdtRangeEntry) :=
   match fdtWholeEntryCount bytes ((childAddressCells + parentAddressCells + childSizeCells) * 4) with

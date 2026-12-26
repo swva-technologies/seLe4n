@@ -14,9 +14,8 @@ parse_common_args "$@"
 cd "${REPO_ROOT}"
 
 # Scan for forbidden markers (axiom, sorry, TODO, native_decide) in the
-# production proof surface.  Lines annotated with a TPI-D* reference are
-# explicitly tracked proof obligations and are excluded from this check (see
-# AUDIT_v0.11.0_TRACKED_PROOF_ISSUES.md).
+# production proof surface.  There are no exceptions: no line is excused by an
+# annotation.
 #
 # **WS-RR RR7.34 (register finding 77) added `native_decide`.**  The SM0 plan's
 # §6.3 said Tier 0 "verifies SM0 doesn't introduce `sorry`, `axiom`, or
@@ -33,10 +32,10 @@ cd "${REPO_ROOT}"
 # explain why `decide` is used *instead of* `native_decide` are invisible to it
 # — the reason those docstrings can say so plainly.
 if command -v rg >/dev/null 2>&1; then
-  run_check "HYGIENE" bash -lc 'if rg -n -w "axiom|sorry|TODO|native_decide" SeLe4n Main.lean | grep -v "TPI-D[0-9]"; then echo "Forbidden markers found in tracked proof surface." >&2; exit 1; fi'
+  run_check "HYGIENE" bash -lc 'if rg -n -w "axiom|sorry|TODO|native_decide" SeLe4n Main.lean; then echo "Forbidden markers found in tracked proof surface." >&2; exit 1; fi'
 else
   log_section "HYGIENE" "ripgrep (rg) not found; using grep fallback for marker scan."
-  run_check "HYGIENE" bash -lc 'if (find SeLe4n -name "*.lean" -print0; printf "Main.lean\0") | xargs -0 grep -nwE "axiom|sorry|TODO|native_decide" | grep -v "TPI-D[0-9]"; then echo "Forbidden markers found in tracked proof surface." >&2; exit 1; fi'
+  run_check "HYGIENE" bash -lc 'if (find SeLe4n -name "*.lean" -print0; printf "Main.lean\0") | xargs -0 grep -nwE "axiom|sorry|TODO|native_decide"; then echo "Forbidden markers found in tracked proof surface." >&2; exit 1; fi'
 fi
 
 
@@ -75,7 +74,7 @@ else
       continue
     fi
     if command -v rg >/dev/null 2>&1; then
-      if grep -q '.' < <(rg -n '\bsorry\b' "${target}" | grep -v 'TPI-D[0-9]' | grep -v '^--' | grep -v '/-'); then
+      if grep -q '.' < <(rg -n '\bsorry\b' "${target}" | grep -v '^--' | grep -v '/-'); then
         log_section "HYGIENE" "L-08 FAIL: sorry found in ${target}"
         L08_FAIL=1
       fi

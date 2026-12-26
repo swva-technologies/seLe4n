@@ -45,7 +45,7 @@ open SeLe4n.Model
 open SeLe4n.Kernel
 open SeLe4n.Testing
 
-namespace SeLe4n.Testing.An10Cascade
+namespace SeLe4n.Testing.TypedHelper
 
 /-- Helper: construct a minimal test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 10) : TCB :=
@@ -81,13 +81,13 @@ private def mkEmptySchedContext (id : Nat := 200) : Kernel.SchedContext :=
 -- ============================================================================
 
 /-- AN10-B.1 — `getTcb?` returns `none` on the empty state. -/
-def an10_b_getTcb_empty : IO Bool := do
+def getTcb_empty : IO Bool := do
   let st : SystemState := default
   let tid : ThreadId := ThreadId.ofNat 100
   return st.getTcb? tid == none
 
 /-- AN10-B.2 — `getTcb?` returns the stored TCB on a populated state. -/
-def an10_b_getTcb_populated : IO Bool := do
+def getTcb_populated : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 100
   let tcb : TCB := { mkTcb 100 with tid := tid }
   let st : SystemState := { (default : SystemState) with
@@ -98,7 +98,7 @@ def an10_b_getTcb_populated : IO Bool := do
 
 /-- AN10-B.3 — `getTcb?` returns `none` for a wrong-variant store at the
 same ObjId (kind discrimination). -/
-def an10_b_getTcb_wrong_kind : IO Bool := do
+def getTcb_wrong_kind : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 100
   -- Store an Endpoint at the ObjId that the ThreadId would index — the
   -- typed helper must not return a TCB.
@@ -108,7 +108,7 @@ def an10_b_getTcb_wrong_kind : IO Bool := do
   return st.getTcb? tid == none
 
 /-- AN10-B.4 — `getSchedContext?` round-trips. -/
-def an10_b_getSchedContext_populated : IO Bool := do
+def getSchedContext_populated : IO Bool := do
   let scId : SchedContextId := SchedContextId.ofNat 200
   let sc : Kernel.SchedContext := mkEmptySchedContext
   let st : SystemState := { (default : SystemState) with
@@ -116,7 +116,7 @@ def an10_b_getSchedContext_populated : IO Bool := do
   return st.getSchedContext? scId |>.isSome
 
 /-- AN10-B.5 — `getEndpoint?` rejects non-endpoint variants. -/
-def an10_b_getEndpoint_wrong_kind : IO Bool := do
+def getEndpoint_wrong_kind : IO Bool := do
   let id : ObjId := ObjId.ofNat 300
   let tcb : TCB := mkTcb 100
   let st : SystemState := { (default : SystemState) with
@@ -124,7 +124,7 @@ def an10_b_getEndpoint_wrong_kind : IO Bool := do
   return st.getEndpoint? id == none
 
 /-- AN10-B.6 — `getNotification?` round-trips. -/
-def an10_b_getNotification_populated : IO Bool := do
+def getNotification_populated : IO Bool := do
   let id : ObjId := ObjId.ofNat 400
   let ntfn : Notification := mkEmptyNotification
   let st : SystemState := { (default : SystemState) with
@@ -132,7 +132,7 @@ def an10_b_getNotification_populated : IO Bool := do
   return st.getNotification? id |>.isSome
 
 /-- AN10-B.7 — `getUntyped?` round-trips. -/
-def an10_b_getUntyped_populated : IO Bool := do
+def getUntyped_populated : IO Bool := do
   let id : ObjId := ObjId.ofNat 500
   let ut : UntypedObject := { regionBase := PAddr.ofNat 0, regionSizeWord := 4096 }
   let st : SystemState := { (default : SystemState) with
@@ -141,7 +141,7 @@ def an10_b_getUntyped_populated : IO Bool := do
 
 /-- AN10-B.8 (audit-pass-3) — `getCNode?` round-trips on a populated
     CNode. -/
-def an10_b_getCNode_populated : IO Bool := do
+def getCNode_populated : IO Bool := do
   let id : ObjId := ObjId.ofNat 600
   let cn : CNode :=
     (SeLe4n.Model.CNode.ofSlots 8 [])
@@ -151,7 +151,7 @@ def an10_b_getCNode_populated : IO Bool := do
 
 /-- AN10-B.9 (audit-pass-3) — `getCNode?` rejects a wrong-variant store
     at the same ObjId (kind discrimination). -/
-def an10_b_getCNode_wrong_kind : IO Bool := do
+def getCNode_wrong_kind : IO Bool := do
   let id : ObjId := ObjId.ofNat 600
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert id
@@ -160,13 +160,13 @@ def an10_b_getCNode_wrong_kind : IO Bool := do
 
 /-- AN10-B.10 (audit-pass-3) — `getCNode?` returns `none` on the empty
     state. -/
-def an10_b_getCNode_empty : IO Bool := do
+def getCNode_empty : IO Bool := do
   let id : ObjId := ObjId.ofNat 600
   return (default : SystemState).getCNode? id == none
 
 /-- AN10-B.11 (audit-pass-3) — `getVSpaceRoot?` round-trips on a
     populated VSpaceRoot. -/
-def an10_b_getVSpaceRoot_populated : IO Bool := do
+def getVSpaceRoot_populated : IO Bool := do
   let id : ObjId := ObjId.ofNat 700
   let root : VSpaceRoot :=
     { asid     := SeLe4n.ASID.mk 1
@@ -177,7 +177,7 @@ def an10_b_getVSpaceRoot_populated : IO Bool := do
 
 /-- AN10-B.12 (audit-pass-3) — `getVSpaceRoot?` rejects a wrong-variant
     store at the same ObjId (kind discrimination). -/
-def an10_b_getVSpaceRoot_wrong_kind : IO Bool := do
+def getVSpaceRoot_wrong_kind : IO Bool := do
   let id : ObjId := ObjId.ofNat 700
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert id
@@ -186,7 +186,7 @@ def an10_b_getVSpaceRoot_wrong_kind : IO Bool := do
 
 /-- AN10-B.13 (audit-pass-3) — `getVSpaceRoot?` returns `none` on the
     empty state. -/
-def an10_b_getVSpaceRoot_empty : IO Bool := do
+def getVSpaceRoot_empty : IO Bool := do
   let id : ObjId := ObjId.ofNat 700
   return (default : SystemState).getVSpaceRoot? id == none
 
@@ -195,24 +195,24 @@ def an10_b_getVSpaceRoot_empty : IO Bool := do
 -- ============================================================================
 
 /-- AN10-A.1 — `ValidObjId.toValid?` rejects the sentinel. -/
-def an10_a_validObjId_rejects_sentinel : IO Bool := do
+def validObjId_rejects_sentinel : IO Bool := do
   return ObjId.toValid? ObjId.sentinel == none
 
 /-- AN10-A.2 — `ValidObjId.toValid?` accepts a non-sentinel ObjId. -/
-def an10_a_validObjId_accepts_nonzero : IO Bool := do
+def validObjId_accepts_nonzero : IO Bool := do
   return (ObjId.toValid? (ObjId.ofNat 42)).isSome
 
 /-- AN10-A.3 — `ValidThreadId.toValid?` rejects the sentinel. -/
-def an10_a_validThreadId_rejects_sentinel : IO Bool := do
+def validThreadId_rejects_sentinel : IO Bool := do
   return ThreadId.toValid? ThreadId.sentinel == none
 
 /-- AN10-A.4 — `ValidSchedContextId.toValid?` rejects the sentinel. -/
-def an10_a_validSchedContextId_rejects_sentinel : IO Bool := do
+def validSchedContextId_rejects_sentinel : IO Bool := do
   return SchedContextId.toValid? SchedContextId.sentinel == none
 
 /-- AN10-A.5 — Round-trip a `ValidThreadId` through `toValid` /
 `ofValid`. -/
-def an10_a_validThreadId_roundtrip : IO Bool := do
+def validThreadId_roundtrip : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 7
   -- toValid? returns Some when tid ≠ sentinel; round-trip via ofValid.
   match ThreadId.toValid? tid with
@@ -225,7 +225,7 @@ def an10_a_validThreadId_roundtrip : IO Bool := do
 
 /-- AN10-C.1 — `storeObjectKindChecked` on a fresh ObjId reduces to
 `storeObject`. -/
-def an10_c_storeObjectKindChecked_fresh : IO Bool := do
+def storeObjectKindChecked_fresh : IO Bool := do
   let id : ObjId := ObjId.ofNat 1000
   let tcb : TCB := mkTcb 100
   let st : SystemState := default
@@ -235,7 +235,7 @@ def an10_c_storeObjectKindChecked_fresh : IO Bool := do
 
 /-- AN10-C.2 — `storeObjectKindChecked` rejects a cross-variant write at
 an existing slot (TCB → Endpoint).  The post-state must remain unchanged. -/
-def an10_c_storeObjectKindChecked_rejects_cross_variant : IO Bool := do
+def storeObjectKindChecked_rejects_cross_variant : IO Bool := do
   let id : ObjId := ObjId.ofNat 1001
   let tcb : TCB := mkTcb 100
   let ep  : Endpoint := mkEmptyEndpoint
@@ -248,7 +248,7 @@ def an10_c_storeObjectKindChecked_rejects_cross_variant : IO Bool := do
   | .ok _    => return false
 
 /-- AN10-C.3 — `storeObjectKindChecked` accepts a same-variant write. -/
-def an10_c_storeObjectKindChecked_accepts_same_variant : IO Bool := do
+def storeObjectKindChecked_accepts_same_variant : IO Bool := do
   let id : ObjId := ObjId.ofNat 1002
   let tcb1 : TCB := mkTcb 100
   let tcb2 : TCB := { mkTcb 100 with priority := ⟨7⟩ }
@@ -268,7 +268,7 @@ def an10_c_storeObjectKindChecked_accepts_same_variant : IO Bool := do
 /-- AN10-D.1 — DEF-AK7-E baseline: `validateThreadIdArg` /
 `validateSchedContextIdArg` /  `validateObjIdArg` are reachable from the
 production dispatch surface (compile-time witness via `#check`). -/
-def an10_d_dispatch_validators_reachable : IO Bool := do
+def dispatch_validators_reachable : IO Bool := do
   -- The `validateThreadIdArg` symbol is private to `Kernel.API`; presence
   -- of the AL7-introduced `KernelError.invalidArgument` rejection arm
   -- proves the validator is wired. We re-derive the rejection here on a
@@ -281,7 +281,7 @@ def an10_d_dispatch_validators_reachable : IO Bool := do
 confirms the AN10-B migration is semantics-preserving: every site that
 the cascade migrated produces the same observable behaviour as the raw
 form.  -/
-def an10_d_typed_helper_equivalence : IO Bool := do
+def typed_helper_equivalence : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 99
   let tcb : TCB := mkTcb 99
   let st : SystemState := { (default : SystemState) with
@@ -306,7 +306,7 @@ def an10_d_typed_helper_equivalence : IO Bool := do
 /-- AN10-D.9 — `hasSufficientBudget` (post-migration via
 `getSchedContext?`) accepts a bound TCB whose SchedContext has a
 positive remaining budget. -/
-def an10_d_hasSufficientBudget_positive : IO Bool := do
+def hasSufficientBudget_positive : IO Bool := do
   let scId : SchedContextId := SchedContextId.ofNat 400
   let sc : Kernel.SchedContext :=
     { mkEmptySchedContext 400 with budgetRemaining := { word := 50 } }
@@ -318,7 +318,7 @@ def an10_d_hasSufficientBudget_positive : IO Bool := do
 
 /-- AN10-D.10 — `hasSufficientBudget` rejects a bound TCB whose
 SchedContext has zero remaining budget. -/
-def an10_d_hasSufficientBudget_zero : IO Bool := do
+def hasSufficientBudget_zero : IO Bool := do
   let scId : SchedContextId := SchedContextId.ofNat 401
   let sc : Kernel.SchedContext :=
     { mkEmptySchedContext 401 with budgetRemaining := { word := 0 } }
@@ -331,7 +331,7 @@ def an10_d_hasSufficientBudget_zero : IO Bool := do
 /-- AN10-D.11 — `clearPendingState` (post-migration via `getTcb?`)
 clears the pending message and the timeout budget on a populated TCB, and
 leaves its wait links to the ring removal before it (WS-WQ). -/
-def an10_d_clearPendingState_populated : IO Bool := do
+def clearPendingState_populated : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 56
   let tcb : TCB :=
     { mkTcb 56 with
@@ -371,7 +371,7 @@ queue's threadPriority map, applies BOTH the wrapper and the raw form,
 and asserts that the resulting scheduler.current pointer agrees and the
 threadPriority maps observably match (lookups for the removed tid yield
 `none` in both). -/
-def an10_e_removeRunnableValid_reduces_to_raw : IO Bool := do
+def removeRunnableValid_reduces_to_raw : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 7
   let vtid : ValidThreadId := ⟨tid, by decide⟩
   -- Seed scheduler with current=tid so that removeRunnable's `current`
@@ -389,7 +389,7 @@ def an10_e_removeRunnableValid_reduces_to_raw : IO Bool := do
 /-- AN10-E.H7.2 — `removeRunnableValid` is a no-op on a state where the
 thread is not in the run queue (the empty default state has an empty
 queue, so removing any thread is structurally a no-op). -/
-def an10_e_removeRunnableValid_no_op_on_empty_queue : IO Bool := do
+def removeRunnableValid_no_op_on_empty_queue : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 99
   let vtid : ValidThreadId := ⟨tid, by decide⟩
   let st : SystemState := default
@@ -401,7 +401,7 @@ def an10_e_removeRunnableValid_no_op_on_empty_queue : IO Bool := do
 on a populated state with a TCB carrying a non-default `pendingMessage`.
 This exercises the substantive path: the wrapper must invoke the same
 TCB-mutation effect as the raw form. -/
-def an10_e_clearPendingStateValid_reduces : IO Bool := do
+def clearPendingStateValid_reduces : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 5
   let vtid : ValidThreadId := ⟨tid, by decide⟩
   -- Seed state with a TCB carrying a non-empty pendingMessage so the
@@ -425,7 +425,7 @@ def an10_e_clearPendingStateValid_reduces : IO Bool := do
 on a TCB that is `.blockedOnSend`.  This forces the function to the
 substantive `restoreToReadyCancelled` arm rather than the `.ready` no-op
 fallback, exercising the wrapper's effect path. -/
-def an10_e_cancelIpcBlockingValid_reduces : IO Bool := do
+def cancelIpcBlockingValid_reduces : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 5
   let vtid : ValidThreadId := ⟨tid, by decide⟩
   let epId : ObjId := ObjId.ofNat 99
@@ -449,7 +449,7 @@ slot with `.objectNotFound`. After the AN10-residual migration, the
 absent-arm uses `getCNode?` which returns `none` for both wrong-variant
 and absent — semantically equivalent to the prior catch-all `_` case
 that yielded `.objectNotFound`. -/
-def an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound : IO Bool := do
+def cspaceLookupSlot_wrong_variant_is_objectNotFound : IO Bool := do
   let cnodeAddr : ObjId := ObjId.ofNat 100
   let slotAddr : SeLe4n.Slot := SeLe4n.Slot.ofNat 0
   let addr : CSpaceAddr := { cnode := cnodeAddr, slot := slotAddr }
@@ -463,7 +463,7 @@ def an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound : IO Bool := do
 
 /-- AN10-E.R1.2 — `cspaceLookupSlot` returns `.invalidCapability` when
 the cnode is present but the slot is empty. -/
-def an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability : IO Bool := do
+def cspaceLookupSlot_cnode_no_slot_is_invalidCapability : IO Bool := do
   let cnodeAddr : ObjId := ObjId.ofNat 200
   let slotAddr : SeLe4n.Slot := SeLe4n.Slot.ofNat 99
   let addr : CSpaceAddr := { cnode := cnodeAddr, slot := slotAddr }
@@ -503,7 +503,7 @@ def resolveAddressBits_missing_root_is_invalidRoot : IO Bool := do
 /-- AN10-E.H5 — `donateSchedContextValid` reduces to `donateSchedContext`
 on both the missing-SC error path and the success path.  This exercises
 the wrapper across both branches of the underlying function. -/
-def an10_e_donateSchedContextValid_reduces : IO Bool := do
+def donateSchedContextValid_reduces : IO Bool := do
   let clientTid : ThreadId := ThreadId.ofNat 1
   let serverTid : ThreadId := ThreadId.ofNat 2
   let clientVtid : ValidThreadId := ⟨clientTid, by decide⟩
@@ -550,7 +550,7 @@ def an10_e_donateSchedContextValid_reduces : IO Bool := do
 /-- AN10-E.H6 — `returnDonatedSchedContextValid` reduces to
 `returnDonatedSchedContext` on the missing-SC error path and the
 success path. -/
-def an10_e_returnDonatedSchedContextValid_reduces : IO Bool := do
+def returnDonatedSchedContextValid_reduces : IO Bool := do
   let serverTid : ThreadId := ThreadId.ofNat 1
   let originalOwnerTid : ThreadId := ThreadId.ofNat 2
   let serverVtid : ValidThreadId := ⟨serverTid, by decide⟩
@@ -609,7 +609,7 @@ is reachable from the IPC dispatch chain.
 
 AN10-residual-1 deep-audit: signature now requires `ValidThreadId`,
 making the wiring type-enforced rather than runtime-conditional. -/
-def an10_e_applyCallDonation_wires_h5 : IO Bool := do
+def applyCallDonation_wires_h5 : IO Bool := do
   let callerTid : ThreadId := ThreadId.ofNat 10
   let receiverTid : ThreadId := ThreadId.ofNat 20
   let callerVtid : ValidThreadId := ⟨callerTid, by decide⟩
@@ -651,7 +651,7 @@ AN10-residual-1 deep-audit: signature now requires `ValidThreadId`.
 the owner's Reply heads the context and the context names it back — and the
 argument is the owner rather than the holder.  The pre-flip state had no reply
 stack at all, which no live path produces. -/
-def an10_e_applyReplyDonation_wires_h6 : IO Bool := do
+def applyReplyDonation_wires_h6 : IO Bool := do
   let replierTid : ThreadId := ThreadId.ofNat 10
   let originalOwnerTid : ThreadId := ThreadId.ofNat 20
   let ownerVtid : ValidThreadId := ⟨originalOwnerTid, by decide⟩
@@ -687,49 +687,49 @@ def an10_e_applyReplyDonation_wires_h6 : IO Bool := do
 
 def runAll : IO Bool := do
   let tests : List (String × IO Bool) := [
-    ("an10_b_getTcb_empty", an10_b_getTcb_empty),
-    ("an10_b_getTcb_populated", an10_b_getTcb_populated),
-    ("an10_b_getTcb_wrong_kind", an10_b_getTcb_wrong_kind),
-    ("an10_b_getSchedContext_populated", an10_b_getSchedContext_populated),
-    ("an10_b_getEndpoint_wrong_kind", an10_b_getEndpoint_wrong_kind),
-    ("an10_b_getNotification_populated", an10_b_getNotification_populated),
-    ("an10_b_getUntyped_populated", an10_b_getUntyped_populated),
-    ("an10_b_getCNode_populated", an10_b_getCNode_populated),
-    ("an10_b_getCNode_wrong_kind", an10_b_getCNode_wrong_kind),
-    ("an10_b_getCNode_empty", an10_b_getCNode_empty),
-    ("an10_b_getVSpaceRoot_populated", an10_b_getVSpaceRoot_populated),
-    ("an10_b_getVSpaceRoot_wrong_kind", an10_b_getVSpaceRoot_wrong_kind),
-    ("an10_b_getVSpaceRoot_empty", an10_b_getVSpaceRoot_empty),
-    ("an10_a_validObjId_rejects_sentinel", an10_a_validObjId_rejects_sentinel),
-    ("an10_a_validObjId_accepts_nonzero", an10_a_validObjId_accepts_nonzero),
-    ("an10_a_validThreadId_rejects_sentinel", an10_a_validThreadId_rejects_sentinel),
-    ("an10_a_validSchedContextId_rejects_sentinel", an10_a_validSchedContextId_rejects_sentinel),
-    ("an10_a_validThreadId_roundtrip", an10_a_validThreadId_roundtrip),
-    ("an10_c_storeObjectKindChecked_fresh", an10_c_storeObjectKindChecked_fresh),
-    ("an10_c_storeObjectKindChecked_rejects_cross_variant", an10_c_storeObjectKindChecked_rejects_cross_variant),
-    ("an10_c_storeObjectKindChecked_accepts_same_variant", an10_c_storeObjectKindChecked_accepts_same_variant),
-    ("an10_d_dispatch_validators_reachable", an10_d_dispatch_validators_reachable),
-    ("an10_d_typed_helper_equivalence", an10_d_typed_helper_equivalence),
-    ("an10_d_hasSufficientBudget_positive", an10_d_hasSufficientBudget_positive),
-    ("an10_d_hasSufficientBudget_zero", an10_d_hasSufficientBudget_zero),
-    ("an10_d_clearPendingState_populated", an10_d_clearPendingState_populated),
-    ("an10_e_removeRunnableValid_reduces_to_raw", an10_e_removeRunnableValid_reduces_to_raw),
-    ("an10_e_removeRunnableValid_no_op_on_empty_queue", an10_e_removeRunnableValid_no_op_on_empty_queue),
-    ("an10_e_clearPendingStateValid_reduces", an10_e_clearPendingStateValid_reduces),
-    ("an10_e_cancelIpcBlockingValid_reduces", an10_e_cancelIpcBlockingValid_reduces),
-    ("an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound",
-      an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound),
-    ("an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability",
-      an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability),
+    ("getTcb_empty", getTcb_empty),
+    ("getTcb_populated", getTcb_populated),
+    ("getTcb_wrong_kind", getTcb_wrong_kind),
+    ("getSchedContext_populated", getSchedContext_populated),
+    ("getEndpoint_wrong_kind", getEndpoint_wrong_kind),
+    ("getNotification_populated", getNotification_populated),
+    ("getUntyped_populated", getUntyped_populated),
+    ("getCNode_populated", getCNode_populated),
+    ("getCNode_wrong_kind", getCNode_wrong_kind),
+    ("getCNode_empty", getCNode_empty),
+    ("getVSpaceRoot_populated", getVSpaceRoot_populated),
+    ("getVSpaceRoot_wrong_kind", getVSpaceRoot_wrong_kind),
+    ("getVSpaceRoot_empty", getVSpaceRoot_empty),
+    ("validObjId_rejects_sentinel", validObjId_rejects_sentinel),
+    ("validObjId_accepts_nonzero", validObjId_accepts_nonzero),
+    ("validThreadId_rejects_sentinel", validThreadId_rejects_sentinel),
+    ("validSchedContextId_rejects_sentinel", validSchedContextId_rejects_sentinel),
+    ("validThreadId_roundtrip", validThreadId_roundtrip),
+    ("storeObjectKindChecked_fresh", storeObjectKindChecked_fresh),
+    ("storeObjectKindChecked_rejects_cross_variant", storeObjectKindChecked_rejects_cross_variant),
+    ("storeObjectKindChecked_accepts_same_variant", storeObjectKindChecked_accepts_same_variant),
+    ("dispatch_validators_reachable", dispatch_validators_reachable),
+    ("typed_helper_equivalence", typed_helper_equivalence),
+    ("hasSufficientBudget_positive", hasSufficientBudget_positive),
+    ("hasSufficientBudget_zero", hasSufficientBudget_zero),
+    ("clearPendingState_populated", clearPendingState_populated),
+    ("removeRunnableValid_reduces_to_raw", removeRunnableValid_reduces_to_raw),
+    ("removeRunnableValid_no_op_on_empty_queue", removeRunnableValid_no_op_on_empty_queue),
+    ("clearPendingStateValid_reduces", clearPendingStateValid_reduces),
+    ("cancelIpcBlockingValid_reduces", cancelIpcBlockingValid_reduces),
+    ("cspaceLookupSlot_wrong_variant_is_objectNotFound",
+      cspaceLookupSlot_wrong_variant_is_objectNotFound),
+    ("cspaceLookupSlot_cnode_no_slot_is_invalidCapability",
+      cspaceLookupSlot_cnode_no_slot_is_invalidCapability),
     ("resolveAddressBits_wrong_variant_is_invalidRoot",
       resolveAddressBits_wrong_variant_is_invalidRoot),
     ("resolveAddressBits_missing_root_is_invalidRoot",
       resolveAddressBits_missing_root_is_invalidRoot),
-    ("an10_e_donateSchedContextValid_reduces", an10_e_donateSchedContextValid_reduces),
-    ("an10_e_returnDonatedSchedContextValid_reduces",
-      an10_e_returnDonatedSchedContextValid_reduces),
-    ("an10_e_applyCallDonation_wires_h5", an10_e_applyCallDonation_wires_h5),
-    ("an10_e_applyReplyDonation_wires_h6", an10_e_applyReplyDonation_wires_h6)
+    ("donateSchedContextValid_reduces", donateSchedContextValid_reduces),
+    ("returnDonatedSchedContextValid_reduces",
+      returnDonatedSchedContextValid_reduces),
+    ("applyCallDonation_wires_h5", applyCallDonation_wires_h5),
+    ("applyReplyDonation_wires_h6", applyReplyDonation_wires_h6)
   ]
   let mut allOk : Bool := true
   for (name, action) in tests do
@@ -741,10 +741,10 @@ def runAll : IO Bool := do
       allOk := false
   return allOk
 
-end SeLe4n.Testing.An10Cascade
+end SeLe4n.Testing.TypedHelper
 
 def main : IO UInt32 := do
-  let ok ← SeLe4n.Testing.An10Cascade.runAll
+  let ok ← SeLe4n.Testing.TypedHelper.runAll
   if ok then
     IO.println "AN10 cascade suite: ALL PASS"
     return 0

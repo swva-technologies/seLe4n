@@ -29,7 +29,7 @@
 # the RR7 audit round made the device window a relation to the Lean memory map
 # computed by parsing `Board.lean` with a regular expression.  WS-BP BP0.4
 # retired that parse: the boot map is now DRIVEN through the Lean map rather
-# than compared against its text — `tests/Ak9PlatformSuite.lean` emits
+# than compared against its text — `tests/PlatformBootSuite.lean` emits
 # `rpi5MemoryMapForConfig`'s regions and its kind at every boundary probe into
 # `tests/fixtures/boot_map.expected`, and `mmu.rs`'s
 # `the_boot_map_agrees_with_the_lean_map` pushes the same probes (and its own

@@ -409,7 +409,7 @@ rewrites it there.
     holds forged headers. They also cover the QEMU reservation layout and each
     refusal, a lookup over every granule of the covered RAM with the map in
     the reservation, and reservations excluded from thread RAM and from each
-    other. The heap's own test covers the routing. `ak9_platform_suite` checks
+    other. The heap's own test covers the routing. `platform_boot_suite` checks
     that every board's untypeds stop at their region maps.
   - **Readings.** Every QEMU reading is unchanged, and the boot census is
     unchanged. Readings and the census: CHANGELOG `v0.37.18`.

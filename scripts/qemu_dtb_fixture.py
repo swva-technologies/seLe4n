@@ -9,7 +9,7 @@ Each fixture is the emulator's blob, not a hand-written one: the board checks
 `SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb`) are tested against exactly
 what the machine hands the kernel in `x0`, so an emulator release that moves a
 device or the RAM is caught by regenerating the fixture and running
-`lake exe ak9_platform_suite`, not by the first boot.
+`lake exe platform_boot_suite`, not by the first boot.
 
 `virt` pads the blob it dumps to 1 MiB of zeros, and the header's `totalsize`
 says so.  The render keeps every byte the header's blocks name — the header,

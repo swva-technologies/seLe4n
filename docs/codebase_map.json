@@ -593272,14 +593272,14 @@
       ]
     },
     {
-      "module": "tests.Ak8CoverageSuite",
-      "path": "tests/Ak8CoverageSuite.lean",
+      "module": "tests.CheckedStoreCoverageSuite",
+      "path": "tests/CheckedStoreCoverageSuite.lean",
       "declaration_count": 12,
       "declarations": [
         {
           "kind": "def",
           "name": "stateWith",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.stateWith",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.stateWith",
           "line": 66,
           "called": [
             "SeLe4n.Model.KernelObject",
@@ -593293,7 +593293,7 @@
         {
           "kind": "def",
           "name": "plainTcb",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.plainTcb",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.plainTcb",
           "line": 70,
           "called": [
             "SeLe4n.Model.TCB",
@@ -593307,12 +593307,12 @@
         {
           "kind": "def",
           "name": "test_AK8_G_storeTcbChecked_same_kind_ok",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeTcbChecked_same_kind_ok",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeTcbChecked_same_kind_ok",
           "line": 78,
           "called": [
             "SeLe4n.Model.storeObjectKindChecked",
-            "SeLe4n.Testing.Ak8Coverage.plainTcb",
-            "SeLe4n.Testing.Ak8Coverage.stateWith",
+            "SeLe4n.Testing.CheckedStoreCoverage.plainTcb",
+            "SeLe4n.Testing.CheckedStoreCoverage.stateWith",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toObjId"
@@ -593321,13 +593321,13 @@
         {
           "kind": "def",
           "name": "test_AK8_G_storeTcbChecked_cross_variant_rejected",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeTcbChecked_cross_variant_rejected",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeTcbChecked_cross_variant_rejected",
           "line": 86,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.storeObjectKindChecked",
-            "SeLe4n.Testing.Ak8Coverage.plainTcb",
-            "SeLe4n.Testing.Ak8Coverage.stateWith",
+            "SeLe4n.Testing.CheckedStoreCoverage.plainTcb",
+            "SeLe4n.Testing.CheckedStoreCoverage.stateWith",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toObjId"
@@ -593336,35 +593336,35 @@
         {
           "kind": "def",
           "name": "test_AK8_G_storeEndpointChecked_cross_variant_rejected",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeEndpointChecked_cross_variant_rejected",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeEndpointChecked_cross_variant_rejected",
           "line": 95,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.storeObjectKindChecked",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.Ak8Coverage.stateWith"
+            "SeLe4n.Testing.CheckedStoreCoverage.stateWith"
           ]
         },
         {
           "kind": "def",
           "name": "test_AK8_G_storeNotificationChecked_cross_variant_rejected",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeNotificationChecked_cross_variant_rejected",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeNotificationChecked_cross_variant_rejected",
           "line": 103,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.storeObjectKindChecked",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.Ak8Coverage.plainTcb",
-            "SeLe4n.Testing.Ak8Coverage.stateWith",
+            "SeLe4n.Testing.CheckedStoreCoverage.plainTcb",
+            "SeLe4n.Testing.CheckedStoreCoverage.stateWith",
             "SeLe4n.ThreadId.ofNat"
           ]
         },
         {
           "kind": "def",
           "name": "test_AK8_H_unbind_happy_path",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.test_AK8_H_unbind_happy_path",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_H_unbind_happy_path",
           "line": 116,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -593377,8 +593377,8 @@
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.SchedContextId.ofObjId",
-            "SeLe4n.Testing.Ak8Coverage.plainTcb",
-            "SeLe4n.Testing.Ak8Coverage.stateWith",
+            "SeLe4n.Testing.CheckedStoreCoverage.plainTcb",
+            "SeLe4n.Testing.CheckedStoreCoverage.stateWith",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
             "SeLe4n.ThreadId.ofNat"
@@ -593387,7 +593387,7 @@
         {
           "kind": "def",
           "name": "test_cnode_reads_its_slots",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.test_cnode_reads_its_slots",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.test_cnode_reads_its_slots",
           "line": 145,
           "called": [
             "SeLe4n.Model.AccessRightSet.empty",
@@ -593403,7 +593403,7 @@
         {
           "kind": "def",
           "name": "test_phantom_key_insert_is_dropped",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.test_phantom_key_insert_is_dropped",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.test_phantom_key_insert_is_dropped",
           "line": 158,
           "called": [
             "SeLe4n.Model.AccessRightSet.empty",
@@ -593418,26 +593418,26 @@
         },
         {
           "kind": "def",
-          "name": "ak8Tests",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.ak8Tests",
+          "name": "checkedStoreTests",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.checkedStoreTests",
           "line": 173,
           "called": [
-            "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeEndpointChecked_cross_variant_rejected",
-            "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeNotificationChecked_cross_variant_rejected",
-            "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeTcbChecked_cross_variant_rejected",
-            "SeLe4n.Testing.Ak8Coverage.test_AK8_G_storeTcbChecked_same_kind_ok",
-            "SeLe4n.Testing.Ak8Coverage.test_AK8_H_unbind_happy_path",
-            "SeLe4n.Testing.Ak8Coverage.test_cnode_reads_its_slots",
-            "SeLe4n.Testing.Ak8Coverage.test_phantom_key_insert_is_dropped"
+            "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeEndpointChecked_cross_variant_rejected",
+            "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeNotificationChecked_cross_variant_rejected",
+            "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeTcbChecked_cross_variant_rejected",
+            "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_G_storeTcbChecked_same_kind_ok",
+            "SeLe4n.Testing.CheckedStoreCoverage.test_AK8_H_unbind_happy_path",
+            "SeLe4n.Testing.CheckedStoreCoverage.test_cnode_reads_its_slots",
+            "SeLe4n.Testing.CheckedStoreCoverage.test_phantom_key_insert_is_dropped"
           ]
         },
         {
           "kind": "def",
           "name": "runAll",
-          "full_name": "SeLe4n.Testing.Ak8Coverage.runAll",
+          "full_name": "SeLe4n.Testing.CheckedStoreCoverage.runAll",
           "line": 189,
           "called": [
-            "SeLe4n.Testing.Ak8Coverage.ak8Tests"
+            "SeLe4n.Testing.CheckedStoreCoverage.checkedStoreTests"
           ]
         },
         {
@@ -593446,20 +593446,20 @@
           "full_name": "main",
           "line": 207,
           "called": [
-            "SeLe4n.Testing.Ak8Coverage.runAll"
+            "SeLe4n.Testing.CheckedStoreCoverage.runAll"
           ]
         }
       ]
     },
     {
-      "module": "tests.Ak9PlatformSuite",
-      "path": "tests/Ak9PlatformSuite.lean",
+      "module": "tests.PlatformBootSuite",
+      "path": "tests/PlatformBootSuite.lean",
       "declaration_count": 169,
       "declarations": [
         {
           "kind": "def",
           "name": "tag",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.tag",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.tag",
           "line": 60,
           "called": [],
           "private": true
@@ -593467,10 +593467,10 @@
         {
           "kind": "def",
           "name": "expect",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.expect",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.expect",
           "line": 62,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.tag",
+            "SeLe4n.Testing.PlatformBootSuite.tag",
             "SeLe4n.Testing.expectCond"
           ],
           "private": true
@@ -593478,7 +593478,7 @@
         {
           "kind": "def",
           "name": "ak9a_01_mmioRead32_rejects_unaligned",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9a_01_mmioRead32_rejects_unaligned",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9a_01_mmioRead32_rejects_unaligned",
           "line": 77,
           "called": [
             "SeLe4n.PAddr",
@@ -593486,13 +593486,13 @@
             "SeLe4n.PAddr.toNat",
             "SeLe4n.Platform.RPi5.gicDistributorBase",
             "SeLe4n.Platform.RPi5.mmioReadRefusal?",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9a_02_mmioRead64_rejects_unaligned",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9a_02_mmioRead64_rejects_unaligned",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9a_02_mmioRead64_rejects_unaligned",
           "line": 85,
           "called": [
             "SeLe4n.PAddr",
@@ -593500,48 +593500,48 @@
             "SeLe4n.PAddr.toNat",
             "SeLe4n.Platform.RPi5.gicDistributorBase",
             "SeLe4n.Platform.RPi5.mmioReadRefusal?",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9a_03_mmioRead32_rejects_ram",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9a_03_mmioRead32_rejects_ram",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9a_03_mmioRead32_rejects_ram",
           "line": 91,
           "called": [
             "SeLe4n.PAddr",
             "SeLe4n.PAddr.ofNat",
             "SeLe4n.Platform.RPi5.mmioReadRefusal?",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9a_04_mmioRead32_accepts_gic",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9a_04_mmioRead32_accepts_gic",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9a_04_mmioRead32_accepts_gic",
           "line": 98,
           "called": [
             "SeLe4n.PAddr",
             "SeLe4n.Platform.RPi5.gicDistributorBase",
             "SeLe4n.Platform.RPi5.mmioReadRefusal?",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9d_01_range_within_gic_dist",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9d_01_range_within_gic_dist",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9d_01_range_within_gic_dist",
           "line": 108,
           "called": [
             "SeLe4n.Platform.RPi5.gicDistributorBase",
             "SeLe4n.Platform.RPi5.isDeviceRangeWithinRegion",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9d_02_range_crosses_boundary",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9d_02_range_crosses_boundary",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9d_02_range_crosses_boundary",
           "line": 117,
           "called": [
             "SeLe4n.PAddr",
@@ -593550,37 +593550,37 @@
             "SeLe4n.Platform.RPi5.isDeviceRangeWithinRegion",
             "SeLe4n.Platform.RPi5.socPeripheralBase",
             "SeLe4n.Platform.RPi5.socPeripheralSize",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9b_01_sim_objectStoreEmptyAtBoot",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9b_01_sim_objectStoreEmptyAtBoot",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9b_01_sim_objectStoreEmptyAtBoot",
           "line": 128,
           "called": [
             "SeLe4n.Kernel.Architecture.BootBoundaryContract",
             "SeLe4n.Platform.Sim.simBootContract",
             "SeLe4n.Platform.Sim.simBootContract_objectStoreEmptyAtBoot_holds",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9b_02_rpi5_objectStoreEmptyAtBoot",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9b_02_rpi5_objectStoreEmptyAtBoot",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9b_02_rpi5_objectStoreEmptyAtBoot",
           "line": 135,
           "called": [
             "SeLe4n.Kernel.Architecture.BootBoundaryContract",
             "SeLe4n.Platform.RPi5.rpi5BootContract",
             "SeLe4n.Platform.RPi5.rpi5BootContract_objectStoreEmptyAtBoot_holds",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "minimalNotif",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.minimalNotif",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.minimalNotif",
           "line": 144,
           "called": [
             "SeLe4n.Model.Notification"
@@ -593590,19 +593590,19 @@
         {
           "kind": "def",
           "name": "mkNotifObjectEntry",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.mkNotifObjectEntry",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.mkNotifObjectEntry",
           "line": 147,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.Platform.Boot.ObjectEntry",
-            "SeLe4n.Testing.Ak9PlatformSuite.minimalNotif"
+            "SeLe4n.Testing.PlatformBootSuite.minimalNotif"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "mkHandlerCNodeEntry",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.mkHandlerCNodeEntry",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.mkHandlerCNodeEntry",
           "line": 154,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
@@ -593618,284 +593618,284 @@
         {
           "kind": "def",
           "name": "bootHandlerCheckAcceptsEmptyConfig",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootHandlerCheckAcceptsEmptyConfig",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootHandlerCheckAcceptsEmptyConfig",
           "line": 162,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootIssuesNoInterruptHandler",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "bootHandlerCheckAcceptsNotification",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootHandlerCheckAcceptsNotification",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootHandlerCheckAcceptsNotification",
           "line": 168,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootIssuesNoInterruptHandler",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkNotifObjectEntry"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkNotifObjectEntry"
           ]
         },
         {
           "kind": "def",
           "name": "bootHandlerCheckRefusesHandlerCapability",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootHandlerCheckRefusesHandlerCapability",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootHandlerCheckRefusesHandlerCapability",
           "line": 174,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootIssuesNoInterruptHandler",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkHandlerCNodeEntry"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkHandlerCNodeEntry"
           ]
         },
         {
           "kind": "def",
           "name": "ak9f_01_classify_empty_map",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9f_01_classify_empty_map",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9f_01_classify_empty_map",
           "line": 185,
           "called": [
             "SeLe4n.Platform.FdtMemoryRegion",
             "SeLe4n.Platform.classifyMemoryRegionChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9f_02_classify_unmapped",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9f_02_classify_unmapped",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9f_02_classify_unmapped",
           "line": 191,
           "called": [
             "SeLe4n.MemoryRegion",
             "SeLe4n.PAddr.ofNat",
             "SeLe4n.Platform.FdtMemoryRegion",
             "SeLe4n.Platform.classifyMemoryRegionChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9f_03_classify_mapped",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9f_03_classify_mapped",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9f_03_classify_mapped",
           "line": 199,
           "called": [
             "SeLe4n.MemoryRegion",
             "SeLe4n.PAddr.ofNat",
             "SeLe4n.Platform.FdtMemoryRegion",
             "SeLe4n.Platform.classifyMemoryRegionChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9f_04_applyMachineConfigChecked_rejects_zero_pa",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9f_04_applyMachineConfigChecked_rejects_zero_pa",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9f_04_applyMachineConfigChecked_rejects_zero_pa",
           "line": 208,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.mkEmptyIntermediateState",
             "SeLe4n.Platform.Boot.applyMachineConfigChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
             "SeLe4n.defaultMachineConfig"
           ]
         },
         {
           "kind": "def",
           "name": "ak9f_05_applyMachineConfigChecked_rejects_pa_over_52",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9f_05_applyMachineConfigChecked_rejects_pa_over_52",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9f_05_applyMachineConfigChecked_rejects_pa_over_52",
           "line": 216,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.mkEmptyIntermediateState",
             "SeLe4n.Platform.Boot.applyMachineConfigChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
             "SeLe4n.defaultMachineConfig"
           ]
         },
         {
           "kind": "def",
           "name": "ak9f_06_applyMachineConfigChecked_accepts_default",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9f_06_applyMachineConfigChecked_accepts_default",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9f_06_applyMachineConfigChecked_accepts_default",
           "line": 224,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.mkEmptyIntermediateState",
             "SeLe4n.Platform.Boot.applyMachineConfigChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
             "SeLe4n.defaultMachineConfig"
           ]
         },
         {
           "kind": "def",
           "name": "ak9g_01_enables_interrupts",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9g_01_enables_interrupts",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9g_01_enables_interrupts",
           "line": 235,
           "called": [
             "SeLe4n.Platform.Boot.bootEnableInterruptsOp",
             "SeLe4n.Platform.Boot.bootFromPlatform",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9g_02_default_disabled",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9g_02_default_disabled",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9g_02_default_disabled",
           "line": 242,
           "called": [
             "SeLe4n.Platform.Boot.bootFromPlatform",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9g_03_withInterrupts_enables",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9g_03_withInterrupts_enables",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9g_03_withInterrupts_enables",
           "line": 248,
           "called": [
             "SeLe4n.Platform.Boot.bootFromPlatformWithInterrupts",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "checkedBootRefusesHandlerCapability",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.checkedBootRefusesHandlerCapability",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.checkedBootRefusesHandlerCapability",
           "line": 261,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootFromPlatformChecked",
             "SeLe4n.Platform.Boot.bootInterruptHandlerBootError",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkHandlerCNodeEntry"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkHandlerCNodeEntry"
           ]
         },
         {
           "kind": "def",
           "name": "ak9fe_01_checked_boot_rejects_pa_over_52",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9fe_01_checked_boot_rejects_pa_over_52",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9fe_01_checked_boot_rejects_pa_over_52",
           "line": 270,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootFromPlatformChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
             "SeLe4n.defaultMachineConfig"
           ]
         },
         {
           "kind": "def",
           "name": "ak9fe_02_checked_boot_rejects_malformed_machine_config",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9fe_02_checked_boot_rejects_malformed_machine_config",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9fe_02_checked_boot_rejects_malformed_machine_config",
           "line": 281,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootFromPlatformChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
             "SeLe4n.defaultMachineConfig"
           ]
         },
         {
           "kind": "def",
           "name": "ak9ge_01_checked_boot_enables_interrupts",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9ge_01_checked_boot_enables_interrupts",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9ge_01_checked_boot_enables_interrupts",
           "line": 292,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootFromPlatformChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9a_05_mmioReadByte_accepts_uart",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9a_05_mmioReadByte_accepts_uart",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9a_05_mmioReadByte_accepts_uart",
           "line": 305,
           "called": [
             "SeLe4n.PAddr",
             "SeLe4n.Platform.RPi5.mmioReadByteRefusal?",
             "SeLe4n.Platform.RPi5.uart0Base",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9a_07_mmioRead32_positive_success",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9a_07_mmioRead32_positive_success",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9a_07_mmioRead32_positive_success",
           "line": 317,
           "called": [
             "SeLe4n.PAddr",
             "SeLe4n.Platform.RPi5.gicDistributorBase",
             "SeLe4n.Platform.RPi5.mmioReadRefusal?",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9a_08_mmioRead64_positive_success",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9a_08_mmioRead64_positive_success",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9a_08_mmioRead64_positive_success",
           "line": 323,
           "called": [
             "SeLe4n.PAddr",
             "SeLe4n.Platform.RPi5.gicCpuInterfaceBase",
             "SeLe4n.Platform.RPi5.mmioReadRefusal?",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9h_01_readCStringChecked_rejects_oob",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9h_01_readCStringChecked_rejects_oob",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9h_01_readCStringChecked_rejects_oob",
           "line": 333,
           "called": [
             "SeLe4n.Platform.readCStringChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9h_02_readCStringChecked_rejects_fuel_zero",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9h_02_readCStringChecked_rejects_fuel_zero",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9h_02_readCStringChecked_rejects_fuel_zero",
           "line": 342,
           "called": [
             "SeLe4n.Platform.readCStringChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9h_03_readCStringChecked_ok",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9h_03_readCStringChecked_ok",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9h_03_readCStringChecked_ok",
           "line": 351,
           "called": [
             "SeLe4n.Platform.readCStringChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated",
           "line": 360,
           "called": [
             "SeLe4n.Platform.readCStringChecked",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "an7d2_01_rpi5BootVSpaceRoot_wellFormed",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.an7d2_01_rpi5BootVSpaceRoot_wellFormed",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.an7d2_01_rpi5BootVSpaceRoot_wellFormed",
           "line": 376,
           "called": [
             "SeLe4n.ASID.val",
             "SeLe4n.Model.VSpaceRoot",
             "SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
@@ -593929,7 +593929,7 @@
         {
           "kind": "def",
           "name": "an7d2_04_rpi5BootVSpaceRoot_paddrBounded",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.an7d2_04_rpi5BootVSpaceRoot_paddrBounded",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.an7d2_04_rpi5BootVSpaceRoot_paddrBounded",
           "line": 432,
           "called": [
             "SeLe4n.PAddr.toNat",
@@ -593939,13 +593939,13 @@
             "SeLe4n.Platform.RPi5.gicCpuInterfaceBase",
             "SeLe4n.Platform.RPi5.gicDistributorBase",
             "SeLe4n.Platform.RPi5.uart0Base",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "mkRegProperty",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.mkRegProperty",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.mkRegProperty",
           "line": 455,
           "called": [],
           "private": true
@@ -593953,28 +593953,28 @@
         {
           "kind": "def",
           "name": "mkPeripheral",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.mkPeripheral",
           "line": 477,
           "called": [
             "SeLe4n.Platform.FdtNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRegProperty"
+            "SeLe4n.Testing.PlatformBootSuite.mkRegProperty"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "mkRangesProperty",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.mkRangesProperty",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.mkRangesProperty",
           "line": 487,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRegProperty"
+            "SeLe4n.Testing.PlatformBootSuite.mkRegProperty"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "mkCellProperty",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.mkCellProperty",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.mkCellProperty",
           "line": 492,
           "called": [],
           "private": true
@@ -593982,19 +593982,19 @@
         {
           "kind": "def",
           "name": "mkBus",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.mkBus",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.mkBus",
           "line": 507,
           "called": [
             "SeLe4n.Platform.FdtNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkCellProperty",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRegProperty"
+            "SeLe4n.Testing.PlatformBootSuite.mkCellProperty",
+            "SeLe4n.Testing.PlatformBootSuite.mkRegProperty"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "withStatus",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.withStatus",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.withStatus",
           "line": 519,
           "called": [
             "SeLe4n.Platform.FdtNode"
@@ -594004,123 +594004,123 @@
         {
           "kind": "def",
           "name": "an7d5_01_extractPeripherals_depth3_discovery",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.an7d5_01_extractPeripherals_depth3_discovery",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.an7d5_01_extractPeripherals_depth3_discovery",
           "line": 539,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkBus",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRangesProperty"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkBus",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral",
+            "SeLe4n.Testing.PlatformBootSuite.mkRangesProperty"
           ]
         },
         {
           "kind": "def",
           "name": "review5_bus_without_ranges_hides_its_children",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review5_bus_without_ranges_hides_its_children",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review5_bus_without_ranges_hides_its_children",
           "line": 580,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral"
           ]
         },
         {
           "kind": "def",
           "name": "review5_empty_ranges_is_the_identity",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review5_empty_ranges_is_the_identity",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review5_empty_ranges_is_the_identity",
           "line": 596,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkBus",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkBus",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral"
           ]
         },
         {
           "kind": "def",
           "name": "review7_partial_ranges_tuple_maps_nothing",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review7_partial_ranges_tuple_maps_nothing",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review7_partial_ranges_tuple_maps_nothing",
           "line": 616,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkBus",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRangesProperty",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRegProperty"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkBus",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral",
+            "SeLe4n.Testing.PlatformBootSuite.mkRangesProperty",
+            "SeLe4n.Testing.PlatformBootSuite.mkRegProperty"
           ]
         },
         {
           "kind": "def",
           "name": "review5_untranslatable_address_is_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review5_untranslatable_address_is_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review5_untranslatable_address_is_refused",
           "line": 637,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkBus",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRangesProperty"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkBus",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral",
+            "SeLe4n.Testing.PlatformBootSuite.mkRangesProperty"
           ]
         },
         {
           "kind": "def",
           "name": "review5_disabled_peripheral_is_not_discovered",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review5_disabled_peripheral_is_not_discovered",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review5_disabled_peripheral_is_not_discovered",
           "line": 652,
           "called": [
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral",
-            "SeLe4n.Testing.Ak9PlatformSuite.withStatus"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral",
+            "SeLe4n.Testing.PlatformBootSuite.withStatus"
           ]
         },
         {
           "kind": "def",
           "name": "an7d5_02_extractPeripherals_zero_fuel_collapses",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.an7d5_02_extractPeripherals_zero_fuel_collapses",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.an7d5_02_extractPeripherals_zero_fuel_collapses",
           "line": 673,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral"
           ]
         },
         {
           "kind": "def",
           "name": "an7d5_03_extractPeripherals_skips_incomplete_nodes",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.an7d5_03_extractPeripherals_skips_incomplete_nodes",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.an7d5_03_extractPeripherals_skips_incomplete_nodes",
           "line": 687,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "an7d5_04_extractPeripherals_excludes_reserved_names",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.an7d5_04_extractPeripherals_excludes_reserved_names",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.an7d5_04_extractPeripherals_excludes_reserved_names",
           "line": 697,
           "called": [
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRegProperty"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral",
+            "SeLe4n.Testing.PlatformBootSuite.mkRegProperty"
           ]
         },
         {
           "kind": "def",
           "name": "be32",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.be32",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.be32",
           "line": 735,
           "called": [],
           "private": true
@@ -594128,17 +594128,17 @@
         {
           "kind": "def",
           "name": "be64",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.be64",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.be64",
           "line": 742,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32"
+            "SeLe4n.Testing.PlatformBootSuite.be32"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "fdtString",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.fdtString",
           "line": 746,
           "called": [],
           "private": true
@@ -594146,58 +594146,58 @@
         {
           "kind": "def",
           "name": "fdtProp",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.fdtProp",
           "line": 753,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32"
+            "SeLe4n.Testing.PlatformBootSuite.be32"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "fdtBeginNode",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
           "line": 758,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString"
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "fdtEndNodeTok",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
           "line": 761,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32"
+            "SeLe4n.Testing.PlatformBootSuite.be32"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "fdtEndTok",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
           "line": 762,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32"
+            "SeLe4n.Testing.PlatformBootSuite.be32"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "stringsBlock",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.stringsBlock",
           "line": 765,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString"
+            "SeLe4n.Testing.PlatformBootSuite.fdtString"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "regNameOff",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.regNameOff",
           "line": 769,
           "called": [],
           "private": true
@@ -594205,598 +594205,598 @@
         {
           "kind": "def",
           "name": "deviceTypeNameOff",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
           "line": 770,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString"
+            "SeLe4n.Testing.PlatformBootSuite.fdtString"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "compatibleNameOff",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.compatibleNameOff",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.compatibleNameOff",
           "line": 771,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString"
+            "SeLe4n.Testing.PlatformBootSuite.fdtString"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "statusNameOff",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.statusNameOff",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.statusNameOff",
           "line": 775,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString"
+            "SeLe4n.Testing.PlatformBootSuite.fdtString"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "addressCellsNameOff",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
           "line": 778,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.statusNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.statusNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "sizeCellsNameOff",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff",
           "line": 779,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString"
+            "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "rootCellProperties",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.rootCellProperties",
           "line": 789,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "peripheralNode",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
           "line": 794,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.compatibleNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.compatibleNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "emptyRsvBlock",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.emptyRsvBlock",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.emptyRsvBlock",
           "line": 809,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be64"
+            "SeLe4n.Testing.PlatformBootSuite.be64"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "assembleDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
           "line": 813,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.emptyRsvBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock"
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.emptyRsvBlock",
+            "SeLe4n.Testing.PlatformBootSuite.stringsBlock"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "boardDtbRegions",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions",
           "line": 828,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties",
-            "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties",
+            "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "boardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.boardDtb",
           "line": 861,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "assembleDtbReserving",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbReserving",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.assembleDtbReserving",
           "line": 872,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.emptyRsvBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock"
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.emptyRsvBlock",
+            "SeLe4n.Testing.PlatformBootSuite.stringsBlock"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "assembleDtbWithoutRsvBlock",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbWithoutRsvBlock",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.assembleDtbWithoutRsvBlock",
           "line": 894,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock"
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.stringsBlock"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "assembleDtbAtOffsets",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbAtOffsets",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.assembleDtbAtOffsets",
           "line": 912,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.emptyRsvBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock"
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.emptyRsvBlock",
+            "SeLe4n.Testing.PlatformBootSuite.stringsBlock"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "assembleDtbVersioned",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbVersioned",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.assembleDtbVersioned",
           "line": 925,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.emptyRsvBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock"
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.emptyRsvBlock",
+            "SeLe4n.Testing.PlatformBootSuite.stringsBlock"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "assembleDtbDeclaring",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbDeclaring",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.assembleDtbDeclaring",
           "line": 943,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.emptyRsvBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock"
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.emptyRsvBlock",
+            "SeLe4n.Testing.PlatformBootSuite.stringsBlock"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "canonicalStructBlock",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.canonicalStructBlock",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.canonicalStructBlock",
           "line": 956,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "terminatorOutsideStructBlockDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.terminatorOutsideStructBlockDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.terminatorOutsideStructBlockDtb",
           "line": 977,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbDeclaring",
-            "SeLe4n.Testing.Ak9PlatformSuite.canonicalStructBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.stringsBlock"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbDeclaring",
+            "SeLe4n.Testing.PlatformBootSuite.canonicalStructBlock",
+            "SeLe4n.Testing.PlatformBootSuite.stringsBlock"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "nameOutsideStringsBlockDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.nameOutsideStringsBlockDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.nameOutsideStringsBlockDtb",
           "line": 989,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbDeclaring",
-            "SeLe4n.Testing.Ak9PlatformSuite.canonicalStructBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbDeclaring",
+            "SeLe4n.Testing.PlatformBootSuite.canonicalStructBlock",
+            "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "memoryNamedRootDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.memoryNamedRootDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.memoryNamedRootDtb",
           "line": 998,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "twoRootDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.twoRootDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.twoRootDtb",
           "line": 1006,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "overlappingMemoryDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.overlappingMemoryDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.overlappingMemoryDtb",
           "line": 1026,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "unterminatedBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.unterminatedBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.unterminatedBoardDtb",
           "line": 1037,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "unknownTokenBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.unknownTokenBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.unknownTokenBoardDtb",
           "line": 1051,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "boardDtbWithMemoryStatus",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.boardDtbWithMemoryStatus",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.boardDtbWithMemoryStatus",
           "line": 1061,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties",
-            "SeLe4n.Testing.Ak9PlatformSuite.statusNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties",
+            "SeLe4n.Testing.PlatformBootSuite.statusNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "singleGicNodeBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.singleGicNodeBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.singleGicNodeBoardDtb",
           "line": 1079,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.compatibleNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.compatibleNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "canonicalBodyWithMemory",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.canonicalBodyWithMemory",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.canonicalBodyWithMemory",
           "line": 1096,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "headerReservedBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.headerReservedBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.headerReservedBoardDtb",
           "line": 1109,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbReserving",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.canonicalBodyWithMemory"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbReserving",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.canonicalBodyWithMemory"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "reservedMemoryNodeBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.reservedMemoryNodeBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.reservedMemoryNodeBoardDtb",
           "line": 1115,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties",
-            "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties",
+            "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "futureVersionBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.futureVersionBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.futureVersionBoardDtb",
           "line": 1136,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbReserving",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.canonicalBodyWithMemory"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbReserving",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.canonicalBodyWithMemory"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "latePropertyBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.latePropertyBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.latePropertyBoardDtb",
           "line": 1142,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "duplicateStatusBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.duplicateStatusBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.duplicateStatusBoardDtb",
           "line": 1155,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties",
-            "SeLe4n.Testing.Ak9PlatformSuite.statusNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties",
+            "SeLe4n.Testing.PlatformBootSuite.statusNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "wrongDevicesAtRightWindowsDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.wrongDevicesAtRightWindowsDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.wrongDevicesAtRightWindowsDtb",
           "line": 1172,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "twoMemoryNodeDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.twoMemoryNodeDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.twoMemoryNodeDtb",
           "line": 1188,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "singleCellBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.singleCellBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.singleCellBoardDtb",
           "line": 1206,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.peripheralNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff"
+            "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.peripheralNode",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "truncatedRegBoardDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.truncatedRegBoardDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.truncatedRegBoardDtb",
           "line": 1222,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "emptyUnitAddressDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.emptyUnitAddressDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.emptyUnitAddressDtb",
           "line": 1233,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "reservedMemoryOnlyDtb",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.reservedMemoryOnlyDtb",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.reservedMemoryOnlyDtb",
           "line": 1244,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties"
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "boundMapOf",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
           "line": 1256,
           "called": [
             "SeLe4n.MachineConfig",
@@ -594810,7 +594810,7 @@
         {
           "kind": "def",
           "name": "variantMap",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.variantMap",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.variantMap",
           "line": 1260,
           "called": [
             "SeLe4n.MemoryRegion",
@@ -594821,7 +594821,7 @@
         {
           "kind": "def",
           "name": "kernelEntryBoot?",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.kernelEntryBoot?",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.kernelEntryBoot?",
           "line": 1267,
           "called": [
             "SeLe4n.Model.IntermediateState",
@@ -594838,67 +594838,67 @@
         {
           "kind": "def",
           "name": "deviceTreeBridge_01_fixture_blob_parses",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_01_fixture_blob_parses",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_01_fixture_blob_parses",
           "line": 1280,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.DeviceTree",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_02_matching_board_accepted",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_02_matching_board_accepted",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_02_matching_board_accepted",
           "line": 1293,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_03_short_ram_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_03_short_ram_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_03_short_ram_refused",
           "line": 1314,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MemoryMapForConfig",
             "SeLe4n.Platform.RPi5.rpi5SmallestVariant",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_04_missing_mmio_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_04_missing_mmio_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_04_missing_mmio_refused",
           "line": 1329,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_05_unparseable_blob_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_05_unparseable_blob_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_05_unparseable_blob_refused",
           "line": 1337,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_06_coverage_is_refusable",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_06_coverage_is_refusable",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_06_coverage_is_refusable",
           "line": 1346,
           "called": [
             "SeLe4n.MachineConfig",
@@ -594907,95 +594907,95 @@
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.RPi5.requiredMmioWindows",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_07_small_variants_bind_their_own_map",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_07_small_variants_bind_their_own_map",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_07_small_variants_bind_their_own_map",
           "line": 1361,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.variantMap"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.variantMap"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_08_canonical_board_binds_canonical_map",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_08_canonical_board_binds_canonical_map",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_08_canonical_board_binds_canonical_map",
           "line": 1380,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_09_eight_gib_two_banks",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_09_eight_gib_two_banks",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_09_eight_gib_two_banks",
           "line": 1392,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.variantMap"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.variantMap"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_10_between_variants_binds_largest_covered",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_10_between_variants_binds_largest_covered",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_10_between_variants_binds_largest_covered",
           "line": 1405,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.variantMap"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.variantMap"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_11_foreign_base_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_11_foreign_base_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_11_foreign_base_refused",
           "line": 1416,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_12_split_aperture_binds_canonical_map",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_12_split_aperture_binds_canonical_map",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_12_split_aperture_binds_canonical_map",
           "line": 1425,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.variantMap"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.variantMap"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_13_direct_path_fallback_is_smallest",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_13_direct_path_fallback_is_smallest",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_13_direct_path_fallback_is_smallest",
           "line": 1449,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595007,15 +595007,15 @@
             "SeLe4n.Platform.RPi5.rpi5MemoryMapForConfig",
             "SeLe4n.Platform.RPi5.rpi5SmallestVariant",
             "SeLe4n.Platform.RPi5.rpi5Variants",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
             "SeLe4n.defaultMachineConfig"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_22_every_register_block_is_a_window",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_22_every_register_block_is_a_window",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_22_every_register_block_is_a_window",
           "line": 1473,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595023,27 +595023,27 @@
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.singleGicNodeBoardDtb"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.singleGicNodeBoardDtb"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_23_extent_past_the_window_is_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_23_extent_past_the_window_is_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_23_extent_past_the_window_is_refused",
           "line": 1493,
           "called": [
             "SeLe4n.Platform.extractPeripherals",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkBus",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRangesProperty",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRegProperty"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.mkBus",
+            "SeLe4n.Testing.PlatformBootSuite.mkRangesProperty",
+            "SeLe4n.Testing.PlatformBootSuite.mkRegProperty"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_18_every_memory_node_contributes",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_18_every_memory_node_contributes",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_18_every_memory_node_contributes",
           "line": 1522,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595052,16 +595052,16 @@
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.twoMemoryNodeDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.variantMap"
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.twoMemoryNodeDtb",
+            "SeLe4n.Testing.PlatformBootSuite.variantMap"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_19_root_cell_widths_are_honoured",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_19_root_cell_widths_are_honoured",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_19_root_cell_widths_are_honoured",
           "line": 1541,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595069,95 +595069,95 @@
             "SeLe4n.Platform.DeviceTree",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.singleCellBoardDtb"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.singleCellBoardDtb"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_20_partial_reg_pair_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_20_partial_reg_pair_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_20_partial_reg_pair_refused",
           "line": 1553,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.truncatedRegBoardDtb"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.truncatedRegBoardDtb"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_21_empty_unit_address_is_not_memory",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_21_empty_unit_address_is_not_memory",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_21_empty_unit_address_is_not_memory",
           "line": 1560,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.emptyUnitAddressDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.emptyUnitAddressDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_14_unterminated_blob_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_14_unterminated_blob_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_14_unterminated_blob_refused",
           "line": 1572,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.unterminatedBoardDtb"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.unterminatedBoardDtb"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_15_unknown_token_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_15_unknown_token_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_15_unknown_token_refused",
           "line": 1585,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.unknownTokenBoardDtb"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.unknownTokenBoardDtb"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_16_disabled_memory_refused",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_16_disabled_memory_refused",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_16_disabled_memory_refused",
           "line": 1594,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbWithMemoryStatus",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbWithMemoryStatus",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "deviceTreeBridge_17_reserved_memory_child_is_not_ram",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_17_reserved_memory_child_is_not_ram",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_17_reserved_memory_child_is_not_ram",
           "line": 1609,
           "called": [
             "SeLe4n.MachineConfig",
             "SeLe4n.Platform.DeviceTree.fromDtbFull",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.reservedMemoryOnlyDtb"
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.reservedMemoryOnlyDtb"
           ]
         },
         {
           "kind": "def",
           "name": "review8_mmio_windows_require_the_right_devices",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review8_mmio_windows_require_the_right_devices",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review8_mmio_windows_require_the_right_devices",
           "line": 1617,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595167,39 +595167,39 @@
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.requiredMmioWindows",
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.wrongDevicesAtRightWindowsDtb"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.wrongDevicesAtRightWindowsDtb"
           ]
         },
         {
           "kind": "def",
           "name": "uartWindowIsTheDeviceTreesRegisterBlock",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.uartWindowIsTheDeviceTreesRegisterBlock",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.uartWindowIsTheDeviceTreesRegisterBlock",
           "line": 1659,
           "called": [
             "SeLe4n.Platform.FFI.rpi5PlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.requiredMmioWindows",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "rangesWalkStarvedOfFuelRefuses",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.rangesWalkStarvedOfFuelRefuses",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.rangesWalkStarvedOfFuelRefuses",
           "line": 1685,
           "called": [
             "SeLe4n.Platform.FdtRangeEntry",
             "SeLe4n.Platform.parseFdtRanges",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "bootRefusesConfiguredFrames",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootRefusesConfiguredFrames",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootRefusesConfiguredFrames",
           "line": 1714,
           "called": [
             "SeLe4n.Model.FrameObject",
@@ -595208,13 +595208,13 @@
             "SeLe4n.Platform.Boot.bootSafeObjectCheck",
             "SeLe4n.Platform.RPi5.rpi5InitialObjectsFor",
             "SeLe4n.Platform.RPi5.rpi5Variants",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "bootRefusesUntypedOverKernelDevice",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootRefusesUntypedOverKernelDevice",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootRefusesUntypedOverKernelDevice",
           "line": 1735,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595233,13 +595233,13 @@
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
             "SeLe4n.Platform.RPi5.socPeripheralBase",
             "SeLe4n.Platform.RPi5.uart0Base",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "realFirmwareAccountBindsTheReportedRam",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.realFirmwareAccountBindsTheReportedRam",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.realFirmwareAccountBindsTheReportedRam",
           "line": 1774,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595263,16 +595263,16 @@
             "SeLe4n.Platform.regionMapBaseOf",
             "SeLe4n.Platform.rootServerBaseOf",
             "SeLe4n.Platform.untypedExtentsOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.kernelEntryBoot?"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.kernelEntryBoot?"
           ]
         },
         {
           "kind": "def",
           "name": "ramUntypedCount",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.ramUntypedCount",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.ramUntypedCount",
           "line": 1833,
           "called": [],
           "private": true
@@ -595280,7 +595280,7 @@
         {
           "kind": "def",
           "name": "kernelEntry_boots_the_deployment_on_every_variant",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.kernelEntry_boots_the_deployment_on_every_variant",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.kernelEntry_boots_the_deployment_on_every_variant",
           "line": 1843,
           "called": [
             "SeLe4n.Model.AccessRightSet.mem",
@@ -595304,19 +595304,19 @@
             "SeLe4n.Platform.untypedExtentsOf",
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtbRegions",
-            "SeLe4n.Testing.Ak9PlatformSuite.boundMapOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.kernelEntryBoot?",
-            "SeLe4n.Testing.Ak9PlatformSuite.ramUntypedCount",
-            "SeLe4n.Testing.Ak9PlatformSuite.variantMap"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.boardDtbRegions",
+            "SeLe4n.Testing.PlatformBootSuite.boundMapOf",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.kernelEntryBoot?",
+            "SeLe4n.Testing.PlatformBootSuite.ramUntypedCount",
+            "SeLe4n.Testing.PlatformBootSuite.variantMap"
           ]
         },
         {
           "kind": "def",
           "name": "review7_declared_block_extents_are_enforced",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review7_declared_block_extents_are_enforced",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review7_declared_block_extents_are_enforced",
           "line": 1927,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595326,19 +595326,19 @@
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
             "SeLe4n.Platform.parseAndValidateFdtHeader",
             "SeLe4n.Platform.parseFdtNodes",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.memoryNamedRootDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.nameOutsideStringsBlockDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.overlappingMemoryDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.terminatorOutsideStructBlockDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.twoRootDtb"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.memoryNamedRootDtb",
+            "SeLe4n.Testing.PlatformBootSuite.nameOutsideStringsBlockDtb",
+            "SeLe4n.Testing.PlatformBootSuite.overlappingMemoryDtb",
+            "SeLe4n.Testing.PlatformBootSuite.terminatorOutsideStructBlockDtb",
+            "SeLe4n.Testing.PlatformBootSuite.twoRootDtb"
           ]
         },
         {
           "kind": "def",
           "name": "review9_parser_conformance_and_reservations",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review9_parser_conformance_and_reservations",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review9_parser_conformance_and_reservations",
           "line": 1987,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595350,41 +595350,41 @@
             "SeLe4n.Platform.RPi5.rpi5MachineConfig",
             "SeLe4n.Platform.extractPeripherals",
             "SeLe4n.Platform.parseAndValidateFdtHeader",
-            "SeLe4n.Testing.Ak9PlatformSuite.addressCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbAtOffsets",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbReserving",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbVersioned",
-            "SeLe4n.Testing.Ak9PlatformSuite.assembleDtbWithoutRsvBlock",
-            "SeLe4n.Testing.Ak9PlatformSuite.be32",
-            "SeLe4n.Testing.Ak9PlatformSuite.be64",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.canonicalBodyWithMemory",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTypeNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.duplicateStatusBoardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtBeginNode",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndNodeTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtEndTok",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtProp",
-            "SeLe4n.Testing.Ak9PlatformSuite.fdtString",
-            "SeLe4n.Testing.Ak9PlatformSuite.futureVersionBoardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.headerReservedBoardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.latePropertyBoardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkBus",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkPeripheral",
-            "SeLe4n.Testing.Ak9PlatformSuite.mkRangesProperty",
-            "SeLe4n.Testing.Ak9PlatformSuite.regNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.reservedMemoryNodeBoardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.rootCellProperties",
-            "SeLe4n.Testing.Ak9PlatformSuite.sizeCellsNameOff",
-            "SeLe4n.Testing.Ak9PlatformSuite.withStatus"
+            "SeLe4n.Testing.PlatformBootSuite.addressCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtb",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbAtOffsets",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbReserving",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbVersioned",
+            "SeLe4n.Testing.PlatformBootSuite.assembleDtbWithoutRsvBlock",
+            "SeLe4n.Testing.PlatformBootSuite.be32",
+            "SeLe4n.Testing.PlatformBootSuite.be64",
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.canonicalBodyWithMemory",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTypeNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.duplicateStatusBoardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.fdtBeginNode",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndNodeTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtEndTok",
+            "SeLe4n.Testing.PlatformBootSuite.fdtProp",
+            "SeLe4n.Testing.PlatformBootSuite.fdtString",
+            "SeLe4n.Testing.PlatformBootSuite.futureVersionBoardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.headerReservedBoardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.latePropertyBoardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.mkBus",
+            "SeLe4n.Testing.PlatformBootSuite.mkPeripheral",
+            "SeLe4n.Testing.PlatformBootSuite.mkRangesProperty",
+            "SeLe4n.Testing.PlatformBootSuite.regNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.reservedMemoryNodeBoardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.rootCellProperties",
+            "SeLe4n.Testing.PlatformBootSuite.sizeCellsNameOff",
+            "SeLe4n.Testing.PlatformBootSuite.withStatus"
           ]
         },
         {
           "kind": "def",
           "name": "review9_runtime_contract_follows_the_installed_map",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.review9_runtime_contract_follows_the_installed_map",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.review9_runtime_contract_follows_the_installed_map",
           "line": 2202,
           "called": [
             "SeLe4n.Kernel.Architecture.RuntimeBoundaryContract",
@@ -595397,13 +595397,13 @@
             "SeLe4n.Platform.RPi5.rpi5RuntimeContract",
             "SeLe4n.Platform.RPi5.rpi5RuntimeContractRestrictive",
             "SeLe4n.Platform.RPi5.rpi5SmallestVariant",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "dtbCorpusDir",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.dtbCorpusDir",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.dtbCorpusDir",
           "line": 2237,
           "called": [],
           "private": true
@@ -595411,7 +595411,7 @@
         {
           "kind": "def",
           "name": "corpusHexDigit?",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.corpusHexDigit?",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.corpusHexDigit?",
           "line": 2239,
           "called": [],
           "private": true
@@ -595419,37 +595419,37 @@
         {
           "kind": "def",
           "name": "parseCorpusHex",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusHex",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.parseCorpusHex",
           "line": 2247,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.corpusHexDigit?"
+            "SeLe4n.Testing.PlatformBootSuite.corpusHexDigit?"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "parseCorpusNat?",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusNat?",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.parseCorpusNat?",
           "line": 2262,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.corpusHexDigit?"
+            "SeLe4n.Testing.PlatformBootSuite.corpusHexDigit?"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "parseCorpusRegions?",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusRegions?",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.parseCorpusRegions?",
           "line": 2272,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusNat?"
+            "SeLe4n.Testing.PlatformBootSuite.parseCorpusNat?"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "corpusDeclaredRegions",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.corpusDeclaredRegions",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.corpusDeclaredRegions",
           "line": 2290,
           "called": [
             "SeLe4n.Platform.fdtRoot?",
@@ -595461,7 +595461,7 @@
         {
           "kind": "def",
           "name": "corpusStructureReadable",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.corpusStructureReadable",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.corpusStructureReadable",
           "line": 2305,
           "called": [
             "SeLe4n.Platform.fdtRoot?",
@@ -595472,21 +595472,21 @@
         {
           "kind": "def",
           "name": "dtbCorpus_every_fixture_agrees_with_the_manifest",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.dtbCorpus_every_fixture_agrees_with_the_manifest",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.dtbCorpus_every_fixture_agrees_with_the_manifest",
           "line": 2313,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.corpusDeclaredRegions",
-            "SeLe4n.Testing.Ak9PlatformSuite.corpusStructureReadable",
-            "SeLe4n.Testing.Ak9PlatformSuite.dtbCorpusDir",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
-            "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusHex",
-            "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusRegions?"
+            "SeLe4n.Testing.PlatformBootSuite.corpusDeclaredRegions",
+            "SeLe4n.Testing.PlatformBootSuite.corpusStructureReadable",
+            "SeLe4n.Testing.PlatformBootSuite.dtbCorpusDir",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.parseCorpusHex",
+            "SeLe4n.Testing.PlatformBootSuite.parseCorpusRegions?"
           ]
         },
         {
           "kind": "def",
           "name": "bootMapHex",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMapHex",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMapHex",
           "line": 2375,
           "called": [],
           "private": true
@@ -595494,7 +595494,7 @@
         {
           "kind": "def",
           "name": "bootMapKindName",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMapKindName",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMapKindName",
           "line": 2378,
           "called": [
             "SeLe4n.MemoryKind"
@@ -595504,7 +595504,7 @@
         {
           "kind": "def",
           "name": "bootMapFarProbe",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMapFarProbe",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMapFarProbe",
           "line": 2385,
           "called": [],
           "private": true
@@ -595512,20 +595512,20 @@
         {
           "kind": "def",
           "name": "bootMapProbes",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMapProbes",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMapProbes",
           "line": 2387,
           "called": [
             "SeLe4n.MemoryRegion",
             "SeLe4n.MemoryRegion.endAddr",
             "SeLe4n.PAddr.toNat",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapFarProbe"
+            "SeLe4n.Testing.PlatformBootSuite.bootMapFarProbe"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "bootMapConfigurations",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMapConfigurations",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMapConfigurations",
           "line": 2399,
           "called": [
             "SeLe4n.Platform.RPi5.BCM2712Config",
@@ -595538,18 +595538,18 @@
         {
           "kind": "theorem",
           "name": "bootMapConfigurations_admissible",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMapConfigurations_admissible",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMapConfigurations_admissible",
           "line": 2407,
           "called": [
             "SeLe4n.Platform.RPi5.rpi5Variants_admissible",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapConfigurations"
+            "SeLe4n.Testing.PlatformBootSuite.bootMapConfigurations"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "bootMapTableLines",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMapTableLines",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMapTableLines",
           "line": 2416,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595567,17 +595567,17 @@
             "SeLe4n.Platform.regionMapBaseOf",
             "SeLe4n.Platform.rootServerReserveBytes",
             "SeLe4n.Platform.untypedExtentsOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapConfigurations",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapHex",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapKindName",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapProbes"
+            "SeLe4n.Testing.PlatformBootSuite.bootMapConfigurations",
+            "SeLe4n.Testing.PlatformBootSuite.bootMapHex",
+            "SeLe4n.Testing.PlatformBootSuite.bootMapKindName",
+            "SeLe4n.Testing.PlatformBootSuite.bootMapProbes"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "deployment_roots_own_distinct_pool_pages",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deployment_roots_own_distinct_pool_pages",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deployment_roots_own_distinct_pool_pages",
           "line": 2491,
           "called": [
             "SeLe4n.Platform.Boot.bootRootTablesPlaced",
@@ -595592,17 +595592,17 @@
         {
           "kind": "def",
           "name": "bootMap_the_lean_map_is_the_shared_table",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMap_the_lean_map_is_the_shared_table",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMap_the_lean_map_is_the_shared_table",
           "line": 2502,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapTableLines",
+            "SeLe4n.Testing.PlatformBootSuite.bootMapTableLines",
             "SeLe4n.Testing.checkSharedFixture"
           ]
         },
         {
           "kind": "def",
           "name": "deployment_starts_both_initial_threads",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.deployment_starts_both_initial_threads",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.deployment_starts_both_initial_threads",
           "line": 2515,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -595625,7 +595625,7 @@
         {
           "kind": "def",
           "name": "boot_refuses_unstartable_initial_threads",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.boot_refuses_unstartable_initial_threads",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.boot_refuses_unstartable_initial_threads",
           "line": 2562,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -595644,7 +595644,7 @@
         {
           "kind": "def",
           "name": "qemuVirtBootMapTableLines",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.qemuVirtBootMapTableLines",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.qemuVirtBootMapTableLines",
           "line": 2606,
           "called": [
             "SeLe4n.MachineConfig",
@@ -595662,26 +595662,26 @@
             "SeLe4n.Platform.regionMapBaseOf",
             "SeLe4n.Platform.rootServerReserveBytes",
             "SeLe4n.Platform.untypedExtentsOf",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapHex",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapKindName",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMapProbes"
+            "SeLe4n.Testing.PlatformBootSuite.bootMapHex",
+            "SeLe4n.Testing.PlatformBootSuite.bootMapKindName",
+            "SeLe4n.Testing.PlatformBootSuite.bootMapProbes"
           ],
           "private": true
         },
         {
           "kind": "def",
           "name": "bootMap_the_qemu_virt_map_is_the_shared_table",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.bootMap_the_qemu_virt_map_is_the_shared_table",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.bootMap_the_qemu_virt_map_is_the_shared_table",
           "line": 2631,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.qemuVirtBootMapTableLines",
+            "SeLe4n.Testing.PlatformBootSuite.qemuVirtBootMapTableLines",
             "SeLe4n.Testing.checkSharedFixture"
           ]
         },
         {
           "kind": "def",
           "name": "qemuVirt_board_check_on_qemus_own_device_tree",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.qemuVirt_board_check_on_qemus_own_device_tree",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.qemuVirt_board_check_on_qemus_own_device_tree",
           "line": 2645,
           "called": [
             "SeLe4n.Platform.Boot.machineConfigCovers",
@@ -595689,27 +595689,27 @@
             "SeLe4n.Platform.QemuVirt.qemuVirtInitialObjects",
             "SeLe4n.Platform.QemuVirt.qemuVirtMachineConfig",
             "SeLe4n.Platform.QemuVirt.qemuVirtPlatformConfigFromDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.boardDtb",
-            "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusHex"
+            "SeLe4n.Testing.PlatformBootSuite.boardDtb",
+            "SeLe4n.Testing.PlatformBootSuite.parseCorpusHex"
           ]
         },
         {
           "kind": "def",
           "name": "rpi5_board_check_on_rpi5_machines_device_tree",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.rpi5_board_check_on_rpi5_machines_device_tree",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.rpi5_board_check_on_rpi5_machines_device_tree",
           "line": 2684,
           "called": [
             "SeLe4n.Platform.QemuVirt.qemuVirtPlatformConfigFromDtb",
             "SeLe4n.Platform.RPi5.rpi5LowRamTopFor",
             "SeLe4n.Platform.RPi5.rpi5VariantFor",
-            "SeLe4n.Testing.Ak9PlatformSuite.kernelEntryBoot?",
-            "SeLe4n.Testing.Ak9PlatformSuite.parseCorpusHex"
+            "SeLe4n.Testing.PlatformBootSuite.kernelEntryBoot?",
+            "SeLe4n.Testing.PlatformBootSuite.parseCorpusHex"
           ]
         },
         {
           "kind": "def",
           "name": "qemuVirt_deployment_boots",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.qemuVirt_deployment_boots",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.qemuVirt_deployment_boots",
           "line": 2708,
           "called": [
             "SeLe4n.CPtr.ofNat",
@@ -595749,7 +595749,7 @@
         {
           "kind": "def",
           "name": "root_server_builds_the_ipc_buffer_at_boot",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.root_server_builds_the_ipc_buffer_at_boot",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.root_server_builds_the_ipc_buffer_at_boot",
           "line": 2780,
           "called": [
             "SeLe4n.ASID.invalid",
@@ -595782,13 +595782,13 @@
             "SeLe4n.Platform.RPi5.RPi5Platform",
             "SeLe4n.Platform.RPi5.rpi5BoundPlatformConfigAt",
             "SeLe4n.Platform.RPi5.rpi5Variants",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "boot_untypeds_are_labelled",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.boot_untypeds_are_labelled",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.boot_untypeds_are_labelled",
           "line": 2917,
           "called": [
             "SeLe4n.InterruptLineSet.capacity",
@@ -595812,13 +595812,13 @@
             "SeLe4n.Platform.RPi5.RPi5Platform",
             "SeLe4n.Platform.RPi5.rpi5BoundPlatformConfigAt",
             "SeLe4n.Platform.RPi5.rpi5Variants",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect"
+            "SeLe4n.Testing.PlatformBootSuite.expect"
           ]
         },
         {
           "kind": "def",
           "name": "boot_takes_one_asid_pool_per_label",
-          "full_name": "SeLe4n.Testing.Ak9PlatformSuite.boot_takes_one_asid_pool_per_label",
+          "full_name": "SeLe4n.Testing.PlatformBootSuite.boot_takes_one_asid_pool_per_label",
           "line": 3008,
           "called": [
             "SeLe4n.ASID.invalid",
@@ -595861,7 +595861,7 @@
             "SeLe4n.Platform.RPi5.rpi5Variants",
             "SeLe4n.Platform.confinedUpperAsidPool",
             "SeLe4n.Slot.ofNat",
-            "SeLe4n.Testing.Ak9PlatformSuite.expect",
+            "SeLe4n.Testing.PlatformBootSuite.expect",
             "SeLe4n.asidPoolCount"
           ]
         },
@@ -595871,106 +595871,106 @@
           "full_name": "main",
           "line": 3112,
           "called": [
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9a_01_mmioRead32_rejects_unaligned",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9a_02_mmioRead64_rejects_unaligned",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9a_03_mmioRead32_rejects_ram",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9a_04_mmioRead32_accepts_gic",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9a_05_mmioReadByte_accepts_uart",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9a_07_mmioRead32_positive_success",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9a_08_mmioRead64_positive_success",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9b_01_sim_objectStoreEmptyAtBoot",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9b_02_rpi5_objectStoreEmptyAtBoot",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9d_01_range_within_gic_dist",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9d_02_range_crosses_boundary",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9f_01_classify_empty_map",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9f_02_classify_unmapped",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9f_03_classify_mapped",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9f_04_applyMachineConfigChecked_rejects_zero_pa",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9f_05_applyMachineConfigChecked_rejects_pa_over_52",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9f_06_applyMachineConfigChecked_accepts_default",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9fe_01_checked_boot_rejects_pa_over_52",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9fe_02_checked_boot_rejects_malformed_machine_config",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9g_01_enables_interrupts",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9g_02_default_disabled",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9g_03_withInterrupts_enables",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9ge_01_checked_boot_enables_interrupts",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9h_01_readCStringChecked_rejects_oob",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9h_02_readCStringChecked_rejects_fuel_zero",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9h_03_readCStringChecked_ok",
-            "SeLe4n.Testing.Ak9PlatformSuite.ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated",
-            "SeLe4n.Testing.Ak9PlatformSuite.an7d2_01_rpi5BootVSpaceRoot_wellFormed",
-            "SeLe4n.Testing.Ak9PlatformSuite.an7d2_04_rpi5BootVSpaceRoot_paddrBounded",
-            "SeLe4n.Testing.Ak9PlatformSuite.an7d5_01_extractPeripherals_depth3_discovery",
-            "SeLe4n.Testing.Ak9PlatformSuite.an7d5_02_extractPeripherals_zero_fuel_collapses",
-            "SeLe4n.Testing.Ak9PlatformSuite.an7d5_03_extractPeripherals_skips_incomplete_nodes",
-            "SeLe4n.Testing.Ak9PlatformSuite.an7d5_04_extractPeripherals_excludes_reserved_names",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootHandlerCheckAcceptsEmptyConfig",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootHandlerCheckAcceptsNotification",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootHandlerCheckRefusesHandlerCapability",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMap_the_lean_map_is_the_shared_table",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootMap_the_qemu_virt_map_is_the_shared_table",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootRefusesConfiguredFrames",
-            "SeLe4n.Testing.Ak9PlatformSuite.bootRefusesUntypedOverKernelDevice",
-            "SeLe4n.Testing.Ak9PlatformSuite.boot_refuses_unstartable_initial_threads",
-            "SeLe4n.Testing.Ak9PlatformSuite.boot_takes_one_asid_pool_per_label",
-            "SeLe4n.Testing.Ak9PlatformSuite.boot_untypeds_are_labelled",
-            "SeLe4n.Testing.Ak9PlatformSuite.checkedBootRefusesHandlerCapability",
-            "SeLe4n.Testing.Ak9PlatformSuite.deployment_roots_own_distinct_pool_pages",
-            "SeLe4n.Testing.Ak9PlatformSuite.deployment_starts_both_initial_threads",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_01_fixture_blob_parses",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_02_matching_board_accepted",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_03_short_ram_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_04_missing_mmio_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_05_unparseable_blob_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_06_coverage_is_refusable",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_07_small_variants_bind_their_own_map",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_08_canonical_board_binds_canonical_map",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_09_eight_gib_two_banks",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_10_between_variants_binds_largest_covered",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_11_foreign_base_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_12_split_aperture_binds_canonical_map",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_13_direct_path_fallback_is_smallest",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_14_unterminated_blob_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_15_unknown_token_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_16_disabled_memory_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_17_reserved_memory_child_is_not_ram",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_18_every_memory_node_contributes",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_19_root_cell_widths_are_honoured",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_20_partial_reg_pair_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_21_empty_unit_address_is_not_memory",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_22_every_register_block_is_a_window",
-            "SeLe4n.Testing.Ak9PlatformSuite.deviceTreeBridge_23_extent_past_the_window_is_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.dtbCorpus_every_fixture_agrees_with_the_manifest",
-            "SeLe4n.Testing.Ak9PlatformSuite.kernelEntry_boots_the_deployment_on_every_variant",
-            "SeLe4n.Testing.Ak9PlatformSuite.qemuVirt_board_check_on_qemus_own_device_tree",
-            "SeLe4n.Testing.Ak9PlatformSuite.qemuVirt_deployment_boots",
-            "SeLe4n.Testing.Ak9PlatformSuite.rangesWalkStarvedOfFuelRefuses",
-            "SeLe4n.Testing.Ak9PlatformSuite.realFirmwareAccountBindsTheReportedRam",
-            "SeLe4n.Testing.Ak9PlatformSuite.review5_bus_without_ranges_hides_its_children",
-            "SeLe4n.Testing.Ak9PlatformSuite.review5_disabled_peripheral_is_not_discovered",
-            "SeLe4n.Testing.Ak9PlatformSuite.review5_empty_ranges_is_the_identity",
-            "SeLe4n.Testing.Ak9PlatformSuite.review5_untranslatable_address_is_refused",
-            "SeLe4n.Testing.Ak9PlatformSuite.review7_declared_block_extents_are_enforced",
-            "SeLe4n.Testing.Ak9PlatformSuite.review7_partial_ranges_tuple_maps_nothing",
-            "SeLe4n.Testing.Ak9PlatformSuite.review8_mmio_windows_require_the_right_devices",
-            "SeLe4n.Testing.Ak9PlatformSuite.review9_parser_conformance_and_reservations",
-            "SeLe4n.Testing.Ak9PlatformSuite.review9_runtime_contract_follows_the_installed_map",
-            "SeLe4n.Testing.Ak9PlatformSuite.root_server_builds_the_ipc_buffer_at_boot",
-            "SeLe4n.Testing.Ak9PlatformSuite.rpi5_board_check_on_rpi5_machines_device_tree",
-            "SeLe4n.Testing.Ak9PlatformSuite.uartWindowIsTheDeviceTreesRegisterBlock"
+            "SeLe4n.Testing.PlatformBootSuite.ak9a_01_mmioRead32_rejects_unaligned",
+            "SeLe4n.Testing.PlatformBootSuite.ak9a_02_mmioRead64_rejects_unaligned",
+            "SeLe4n.Testing.PlatformBootSuite.ak9a_03_mmioRead32_rejects_ram",
+            "SeLe4n.Testing.PlatformBootSuite.ak9a_04_mmioRead32_accepts_gic",
+            "SeLe4n.Testing.PlatformBootSuite.ak9a_05_mmioReadByte_accepts_uart",
+            "SeLe4n.Testing.PlatformBootSuite.ak9a_07_mmioRead32_positive_success",
+            "SeLe4n.Testing.PlatformBootSuite.ak9a_08_mmioRead64_positive_success",
+            "SeLe4n.Testing.PlatformBootSuite.ak9b_01_sim_objectStoreEmptyAtBoot",
+            "SeLe4n.Testing.PlatformBootSuite.ak9b_02_rpi5_objectStoreEmptyAtBoot",
+            "SeLe4n.Testing.PlatformBootSuite.ak9d_01_range_within_gic_dist",
+            "SeLe4n.Testing.PlatformBootSuite.ak9d_02_range_crosses_boundary",
+            "SeLe4n.Testing.PlatformBootSuite.ak9f_01_classify_empty_map",
+            "SeLe4n.Testing.PlatformBootSuite.ak9f_02_classify_unmapped",
+            "SeLe4n.Testing.PlatformBootSuite.ak9f_03_classify_mapped",
+            "SeLe4n.Testing.PlatformBootSuite.ak9f_04_applyMachineConfigChecked_rejects_zero_pa",
+            "SeLe4n.Testing.PlatformBootSuite.ak9f_05_applyMachineConfigChecked_rejects_pa_over_52",
+            "SeLe4n.Testing.PlatformBootSuite.ak9f_06_applyMachineConfigChecked_accepts_default",
+            "SeLe4n.Testing.PlatformBootSuite.ak9fe_01_checked_boot_rejects_pa_over_52",
+            "SeLe4n.Testing.PlatformBootSuite.ak9fe_02_checked_boot_rejects_malformed_machine_config",
+            "SeLe4n.Testing.PlatformBootSuite.ak9g_01_enables_interrupts",
+            "SeLe4n.Testing.PlatformBootSuite.ak9g_02_default_disabled",
+            "SeLe4n.Testing.PlatformBootSuite.ak9g_03_withInterrupts_enables",
+            "SeLe4n.Testing.PlatformBootSuite.ak9ge_01_checked_boot_enables_interrupts",
+            "SeLe4n.Testing.PlatformBootSuite.ak9h_01_readCStringChecked_rejects_oob",
+            "SeLe4n.Testing.PlatformBootSuite.ak9h_02_readCStringChecked_rejects_fuel_zero",
+            "SeLe4n.Testing.PlatformBootSuite.ak9h_03_readCStringChecked_ok",
+            "SeLe4n.Testing.PlatformBootSuite.ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated",
+            "SeLe4n.Testing.PlatformBootSuite.an7d2_01_rpi5BootVSpaceRoot_wellFormed",
+            "SeLe4n.Testing.PlatformBootSuite.an7d2_04_rpi5BootVSpaceRoot_paddrBounded",
+            "SeLe4n.Testing.PlatformBootSuite.an7d5_01_extractPeripherals_depth3_discovery",
+            "SeLe4n.Testing.PlatformBootSuite.an7d5_02_extractPeripherals_zero_fuel_collapses",
+            "SeLe4n.Testing.PlatformBootSuite.an7d5_03_extractPeripherals_skips_incomplete_nodes",
+            "SeLe4n.Testing.PlatformBootSuite.an7d5_04_extractPeripherals_excludes_reserved_names",
+            "SeLe4n.Testing.PlatformBootSuite.bootHandlerCheckAcceptsEmptyConfig",
+            "SeLe4n.Testing.PlatformBootSuite.bootHandlerCheckAcceptsNotification",
+            "SeLe4n.Testing.PlatformBootSuite.bootHandlerCheckRefusesHandlerCapability",
+            "SeLe4n.Testing.PlatformBootSuite.bootMap_the_lean_map_is_the_shared_table",
+            "SeLe4n.Testing.PlatformBootSuite.bootMap_the_qemu_virt_map_is_the_shared_table",
+            "SeLe4n.Testing.PlatformBootSuite.bootRefusesConfiguredFrames",
+            "SeLe4n.Testing.PlatformBootSuite.bootRefusesUntypedOverKernelDevice",
+            "SeLe4n.Testing.PlatformBootSuite.boot_refuses_unstartable_initial_threads",
+            "SeLe4n.Testing.PlatformBootSuite.boot_takes_one_asid_pool_per_label",
+            "SeLe4n.Testing.PlatformBootSuite.boot_untypeds_are_labelled",
+            "SeLe4n.Testing.PlatformBootSuite.checkedBootRefusesHandlerCapability",
+            "SeLe4n.Testing.PlatformBootSuite.deployment_roots_own_distinct_pool_pages",
+            "SeLe4n.Testing.PlatformBootSuite.deployment_starts_both_initial_threads",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_01_fixture_blob_parses",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_02_matching_board_accepted",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_03_short_ram_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_04_missing_mmio_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_05_unparseable_blob_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_06_coverage_is_refusable",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_07_small_variants_bind_their_own_map",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_08_canonical_board_binds_canonical_map",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_09_eight_gib_two_banks",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_10_between_variants_binds_largest_covered",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_11_foreign_base_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_12_split_aperture_binds_canonical_map",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_13_direct_path_fallback_is_smallest",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_14_unterminated_blob_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_15_unknown_token_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_16_disabled_memory_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_17_reserved_memory_child_is_not_ram",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_18_every_memory_node_contributes",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_19_root_cell_widths_are_honoured",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_20_partial_reg_pair_refused",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_21_empty_unit_address_is_not_memory",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_22_every_register_block_is_a_window",
+            "SeLe4n.Testing.PlatformBootSuite.deviceTreeBridge_23_extent_past_the_window_is_refused",
+            "SeLe4n.Testing.PlatformBootSuite.dtbCorpus_every_fixture_agrees_with_the_manifest",
+            "SeLe4n.Testing.PlatformBootSuite.kernelEntry_boots_the_deployment_on_every_variant",
+            "SeLe4n.Testing.PlatformBootSuite.qemuVirt_board_check_on_qemus_own_device_tree",
+            "SeLe4n.Testing.PlatformBootSuite.qemuVirt_deployment_boots",
+            "SeLe4n.Testing.PlatformBootSuite.rangesWalkStarvedOfFuelRefuses",
+            "SeLe4n.Testing.PlatformBootSuite.realFirmwareAccountBindsTheReportedRam",
+            "SeLe4n.Testing.PlatformBootSuite.review5_bus_without_ranges_hides_its_children",
+            "SeLe4n.Testing.PlatformBootSuite.review5_disabled_peripheral_is_not_discovered",
+            "SeLe4n.Testing.PlatformBootSuite.review5_empty_ranges_is_the_identity",
+            "SeLe4n.Testing.PlatformBootSuite.review5_untranslatable_address_is_refused",
+            "SeLe4n.Testing.PlatformBootSuite.review7_declared_block_extents_are_enforced",
+            "SeLe4n.Testing.PlatformBootSuite.review7_partial_ranges_tuple_maps_nothing",
+            "SeLe4n.Testing.PlatformBootSuite.review8_mmio_windows_require_the_right_devices",
+            "SeLe4n.Testing.PlatformBootSuite.review9_parser_conformance_and_reservations",
+            "SeLe4n.Testing.PlatformBootSuite.review9_runtime_contract_follows_the_installed_map",
+            "SeLe4n.Testing.PlatformBootSuite.root_server_builds_the_ipc_buffer_at_boot",
+            "SeLe4n.Testing.PlatformBootSuite.rpi5_board_check_on_rpi5_machines_device_tree",
+            "SeLe4n.Testing.PlatformBootSuite.uartWindowIsTheDeviceTreesRegisterBlock"
           ]
         }
       ]
     },
     {
-      "module": "tests.An10CascadeSuite",
-      "path": "tests/An10CascadeSuite.lean",
+      "module": "tests.TypedHelperSuite",
+      "path": "tests/TypedHelperSuite.lean",
       "declaration_count": 45,
       "declarations": [
         {
           "kind": "def",
           "name": "mkTcb",
-          "full_name": "SeLe4n.Testing.An10Cascade.mkTcb",
+          "full_name": "SeLe4n.Testing.TypedHelper.mkTcb",
           "line": 51,
           "called": [
             "SeLe4n.Model.TCB",
@@ -595984,7 +595984,7 @@
         {
           "kind": "def",
           "name": "mkEmptyEndpoint",
-          "full_name": "SeLe4n.Testing.An10Cascade.mkEmptyEndpoint",
+          "full_name": "SeLe4n.Testing.TypedHelper.mkEmptyEndpoint",
           "line": 57,
           "called": [
             "SeLe4n.Model.Endpoint"
@@ -595994,7 +595994,7 @@
         {
           "kind": "def",
           "name": "mkEmptyNotification",
-          "full_name": "SeLe4n.Testing.An10Cascade.mkEmptyNotification",
+          "full_name": "SeLe4n.Testing.TypedHelper.mkEmptyNotification",
           "line": 60,
           "called": [
             "SeLe4n.Model.Notification",
@@ -596005,7 +596005,7 @@
         {
           "kind": "def",
           "name": "mkLinkedReply",
-          "full_name": "SeLe4n.Testing.An10Cascade.mkLinkedReply",
+          "full_name": "SeLe4n.Testing.TypedHelper.mkLinkedReply",
           "line": 66,
           "called": [
             "SeLe4n.Kernel.Reply",
@@ -596019,7 +596019,7 @@
         {
           "kind": "def",
           "name": "mkEmptySchedContext",
-          "full_name": "SeLe4n.Testing.An10Cascade.mkEmptySchedContext",
+          "full_name": "SeLe4n.Testing.TypedHelper.mkEmptySchedContext",
           "line": 70,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -596030,7 +596030,7 @@
         {
           "kind": "def",
           "name": "an10_b_getTcb_empty",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getTcb_empty",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getTcb_empty",
           "line": 84,
           "called": [
             "SeLe4n.Model.SystemState",
@@ -596042,14 +596042,14 @@
         {
           "kind": "def",
           "name": "an10_b_getTcb_populated",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getTcb_populated",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getTcb_populated",
           "line": 90,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toObjId"
@@ -596058,14 +596058,14 @@
         {
           "kind": "def",
           "name": "an10_b_getTcb_wrong_kind",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getTcb_wrong_kind",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getTcb_wrong_kind",
           "line": 101,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
-            "SeLe4n.Testing.An10Cascade.mkEmptyEndpoint",
+            "SeLe4n.Testing.TypedHelper.mkEmptyEndpoint",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toObjId"
@@ -596074,7 +596074,7 @@
         {
           "kind": "def",
           "name": "an10_b_getSchedContext_populated",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getSchedContext_populated",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getSchedContext_populated",
           "line": 111,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -596084,13 +596084,13 @@
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
             "SeLe4n.SchedContextId.toObjId",
-            "SeLe4n.Testing.An10Cascade.mkEmptySchedContext"
+            "SeLe4n.Testing.TypedHelper.mkEmptySchedContext"
           ]
         },
         {
           "kind": "def",
           "name": "an10_b_getEndpoint_wrong_kind",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getEndpoint_wrong_kind",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getEndpoint_wrong_kind",
           "line": 119,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
@@ -596099,13 +596099,13 @@
             "SeLe4n.Model.TCB",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkTcb"
+            "SeLe4n.Testing.TypedHelper.mkTcb"
           ]
         },
         {
           "kind": "def",
           "name": "an10_b_getNotification_populated",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getNotification_populated",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getNotification_populated",
           "line": 127,
           "called": [
             "SeLe4n.Model.Notification",
@@ -596114,13 +596114,13 @@
             "SeLe4n.Model.SystemState.getNotification?",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptyNotification"
+            "SeLe4n.Testing.TypedHelper.mkEmptyNotification"
           ]
         },
         {
           "kind": "def",
           "name": "an10_b_getUntyped_populated",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getUntyped_populated",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getUntyped_populated",
           "line": 135,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
@@ -596135,7 +596135,7 @@
         {
           "kind": "def",
           "name": "an10_b_getCNode_populated",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getCNode_populated",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getCNode_populated",
           "line": 144,
           "called": [
             "SeLe4n.Model.CNode",
@@ -596150,7 +596150,7 @@
         {
           "kind": "def",
           "name": "an10_b_getCNode_wrong_kind",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getCNode_wrong_kind",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getCNode_wrong_kind",
           "line": 154,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
@@ -596158,13 +596158,13 @@
             "SeLe4n.Model.SystemState.getCNode?",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptyEndpoint"
+            "SeLe4n.Testing.TypedHelper.mkEmptyEndpoint"
           ]
         },
         {
           "kind": "def",
           "name": "an10_b_getCNode_empty",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getCNode_empty",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getCNode_empty",
           "line": 163,
           "called": [
             "SeLe4n.Model.SystemState",
@@ -596176,7 +596176,7 @@
         {
           "kind": "def",
           "name": "an10_b_getVSpaceRoot_populated",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getVSpaceRoot_populated",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getVSpaceRoot_populated",
           "line": 169,
           "called": [
             "SeLe4n.ASID",
@@ -596191,7 +596191,7 @@
         {
           "kind": "def",
           "name": "an10_b_getVSpaceRoot_wrong_kind",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getVSpaceRoot_wrong_kind",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getVSpaceRoot_wrong_kind",
           "line": 180,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
@@ -596199,13 +596199,13 @@
             "SeLe4n.Model.SystemState.getVSpaceRoot?",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptyEndpoint"
+            "SeLe4n.Testing.TypedHelper.mkEmptyEndpoint"
           ]
         },
         {
           "kind": "def",
           "name": "an10_b_getVSpaceRoot_empty",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_b_getVSpaceRoot_empty",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_b_getVSpaceRoot_empty",
           "line": 189,
           "called": [
             "SeLe4n.Model.SystemState",
@@ -596217,7 +596217,7 @@
         {
           "kind": "def",
           "name": "an10_a_validObjId_rejects_sentinel",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_a_validObjId_rejects_sentinel",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_a_validObjId_rejects_sentinel",
           "line": 198,
           "called": [
             "SeLe4n.ObjId.sentinel",
@@ -596227,7 +596227,7 @@
         {
           "kind": "def",
           "name": "an10_a_validObjId_accepts_nonzero",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_a_validObjId_accepts_nonzero",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_a_validObjId_accepts_nonzero",
           "line": 202,
           "called": [
             "SeLe4n.ObjId.ofNat",
@@ -596237,7 +596237,7 @@
         {
           "kind": "def",
           "name": "an10_a_validThreadId_rejects_sentinel",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_a_validThreadId_rejects_sentinel",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_a_validThreadId_rejects_sentinel",
           "line": 206,
           "called": [
             "SeLe4n.ThreadId.sentinel",
@@ -596247,7 +596247,7 @@
         {
           "kind": "def",
           "name": "an10_a_validSchedContextId_rejects_sentinel",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_a_validSchedContextId_rejects_sentinel",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_a_validSchedContextId_rejects_sentinel",
           "line": 210,
           "called": [
             "SeLe4n.SchedContextId.sentinel",
@@ -596257,7 +596257,7 @@
         {
           "kind": "def",
           "name": "an10_a_validThreadId_roundtrip",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_a_validThreadId_roundtrip",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_a_validThreadId_roundtrip",
           "line": 215,
           "called": [
             "SeLe4n.ThreadId",
@@ -596269,7 +596269,7 @@
         {
           "kind": "def",
           "name": "an10_c_storeObjectKindChecked_fresh",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_c_storeObjectKindChecked_fresh",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_c_storeObjectKindChecked_fresh",
           "line": 228,
           "called": [
             "SeLe4n.Model.SystemState",
@@ -596277,13 +596277,13 @@
             "SeLe4n.Model.storeObjectKindChecked",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkTcb"
+            "SeLe4n.Testing.TypedHelper.mkTcb"
           ]
         },
         {
           "kind": "def",
           "name": "an10_c_storeObjectKindChecked_rejects_cross_variant",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_c_storeObjectKindChecked_rejects_cross_variant",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_c_storeObjectKindChecked_rejects_cross_variant",
           "line": 238,
           "called": [
             "SeLe4n.Model.Endpoint",
@@ -596293,14 +596293,14 @@
             "SeLe4n.Model.storeObjectKindChecked",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptyEndpoint",
-            "SeLe4n.Testing.An10Cascade.mkTcb"
+            "SeLe4n.Testing.TypedHelper.mkEmptyEndpoint",
+            "SeLe4n.Testing.TypedHelper.mkTcb"
           ]
         },
         {
           "kind": "def",
           "name": "an10_c_storeObjectKindChecked_accepts_same_variant",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_c_storeObjectKindChecked_accepts_same_variant",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_c_storeObjectKindChecked_accepts_same_variant",
           "line": 251,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
@@ -596310,13 +596310,13 @@
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.Priority.val",
-            "SeLe4n.Testing.An10Cascade.mkTcb"
+            "SeLe4n.Testing.TypedHelper.mkTcb"
           ]
         },
         {
           "kind": "def",
           "name": "an10_d_dispatch_validators_reachable",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_d_dispatch_validators_reachable",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_d_dispatch_validators_reachable",
           "line": 271,
           "called": [
             "SeLe4n.SchedContextId.sentinel",
@@ -596328,14 +596328,14 @@
         {
           "kind": "def",
           "name": "an10_d_typed_helper_equivalence",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_d_typed_helper_equivalence",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_d_typed_helper_equivalence",
           "line": 284,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toObjId"
@@ -596344,7 +596344,7 @@
         {
           "kind": "def",
           "name": "an10_d_hasSufficientBudget_positive",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_d_hasSufficientBudget_positive",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_d_hasSufficientBudget_positive",
           "line": 309,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -596357,14 +596357,14 @@
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
             "SeLe4n.SchedContextId.toObjId",
-            "SeLe4n.Testing.An10Cascade.mkEmptySchedContext",
-            "SeLe4n.Testing.An10Cascade.mkTcb"
+            "SeLe4n.Testing.TypedHelper.mkEmptySchedContext",
+            "SeLe4n.Testing.TypedHelper.mkTcb"
           ]
         },
         {
           "kind": "def",
           "name": "an10_d_hasSufficientBudget_zero",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_d_hasSufficientBudget_zero",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_d_hasSufficientBudget_zero",
           "line": 321,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -596377,14 +596377,14 @@
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
             "SeLe4n.SchedContextId.toObjId",
-            "SeLe4n.Testing.An10Cascade.mkEmptySchedContext",
-            "SeLe4n.Testing.An10Cascade.mkTcb"
+            "SeLe4n.Testing.TypedHelper.mkEmptySchedContext",
+            "SeLe4n.Testing.TypedHelper.mkTcb"
           ]
         },
         {
           "kind": "def",
           "name": "an10_d_clearPendingState_populated",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_d_clearPendingState_populated",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_d_clearPendingState_populated",
           "line": 334,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState",
@@ -596396,7 +596396,7 @@
             "SeLe4n.Model.TCB.waitPrev",
             "SeLe4n.RegValue",
             "SeLe4n.SchedContextId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat"
           ]
@@ -596404,7 +596404,7 @@
         {
           "kind": "def",
           "name": "an10_e_removeRunnableValid_reduces_to_raw",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_removeRunnableValid_reduces_to_raw",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_removeRunnableValid_reduces_to_raw",
           "line": 374,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -596422,7 +596422,7 @@
         {
           "kind": "def",
           "name": "an10_e_removeRunnableValid_no_op_on_empty_queue",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_removeRunnableValid_no_op_on_empty_queue",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_removeRunnableValid_no_op_on_empty_queue",
           "line": 392,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -596437,7 +596437,7 @@
         {
           "kind": "def",
           "name": "an10_e_clearPendingStateValid_reduces",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_clearPendingStateValid_reduces",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_clearPendingStateValid_reduces",
           "line": 404,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState",
@@ -596446,7 +596446,7 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.RegValue",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toObjId",
@@ -596456,7 +596456,7 @@
         {
           "kind": "def",
           "name": "an10_e_cancelIpcBlockingValid_reduces",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_cancelIpcBlockingValid_reduces",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_cancelIpcBlockingValid_reduces",
           "line": 428,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
@@ -596468,7 +596468,7 @@
             "SeLe4n.Model.TCB.setIpcState",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toObjId",
@@ -596478,7 +596478,7 @@
         {
           "kind": "def",
           "name": "an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound",
           "line": 452,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
@@ -596491,13 +596491,13 @@
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkTcb"
+            "SeLe4n.Testing.TypedHelper.mkTcb"
           ]
         },
         {
           "kind": "def",
           "name": "an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability",
           "line": 466,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
@@ -596516,7 +596516,7 @@
         {
           "kind": "def",
           "name": "resolveAddressBits_wrong_variant_is_invalidRoot",
-          "full_name": "SeLe4n.Testing.An10Cascade.resolveAddressBits_wrong_variant_is_invalidRoot",
+          "full_name": "SeLe4n.Testing.TypedHelper.resolveAddressBits_wrong_variant_is_invalidRoot",
           "line": 480,
           "called": [
             "SeLe4n.CPtr.ofNat",
@@ -596528,14 +596528,14 @@
             "SeLe4n.Model.TCB",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.Testing.resolveAddressBitsCompiled"
           ]
         },
         {
           "kind": "def",
           "name": "resolveAddressBits_missing_root_is_invalidRoot",
-          "full_name": "SeLe4n.Testing.An10Cascade.resolveAddressBits_missing_root_is_invalidRoot",
+          "full_name": "SeLe4n.Testing.TypedHelper.resolveAddressBits_missing_root_is_invalidRoot",
           "line": 495,
           "called": [
             "SeLe4n.CPtr",
@@ -596551,7 +596551,7 @@
         {
           "kind": "def",
           "name": "an10_e_donateSchedContextValid_reduces",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_donateSchedContextValid_reduces",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_donateSchedContextValid_reduces",
           "line": 506,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -596569,9 +596569,9 @@
             "SeLe4n.ReplyId.ofNat",
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptySchedContext",
-            "SeLe4n.Testing.An10Cascade.mkLinkedReply",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkEmptySchedContext",
+            "SeLe4n.Testing.TypedHelper.mkLinkedReply",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
             "SeLe4n.ThreadId.ofNat",
@@ -596581,7 +596581,7 @@
         {
           "kind": "def",
           "name": "an10_e_returnDonatedSchedContextValid_reduces",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_returnDonatedSchedContextValid_reduces",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_returnDonatedSchedContextValid_reduces",
           "line": 553,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -596599,8 +596599,8 @@
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptySchedContext",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkEmptySchedContext",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
             "SeLe4n.ThreadId.ofNat",
@@ -596610,7 +596610,7 @@
         {
           "kind": "def",
           "name": "an10_e_applyCallDonation_wires_h5",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_applyCallDonation_wires_h5",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_applyCallDonation_wires_h5",
           "line": 612,
           "called": [
             "SeLe4n.Kernel.SchedContext",
@@ -596625,9 +596625,9 @@
             "SeLe4n.ReplyId.ofNat",
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptySchedContext",
-            "SeLe4n.Testing.An10Cascade.mkLinkedReply",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkEmptySchedContext",
+            "SeLe4n.Testing.TypedHelper.mkLinkedReply",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
             "SeLe4n.ThreadId.ofNat",
@@ -596637,7 +596637,7 @@
         {
           "kind": "def",
           "name": "an10_e_applyReplyDonation_wires_h6",
-          "full_name": "SeLe4n.Testing.An10Cascade.an10_e_applyReplyDonation_wires_h6",
+          "full_name": "SeLe4n.Testing.TypedHelper.an10_e_applyReplyDonation_wires_h6",
           "line": 654,
           "called": [
             "SeLe4n.Kernel.Reply",
@@ -596654,8 +596654,8 @@
             "SeLe4n.ReplyId.linkCode",
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
-            "SeLe4n.Testing.An10Cascade.mkEmptySchedContext",
-            "SeLe4n.Testing.An10Cascade.mkTcb",
+            "SeLe4n.Testing.TypedHelper.mkEmptySchedContext",
+            "SeLe4n.Testing.TypedHelper.mkTcb",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
             "SeLe4n.ThreadId.ofNat",
@@ -596665,47 +596665,47 @@
         {
           "kind": "def",
           "name": "runAll",
-          "full_name": "SeLe4n.Testing.An10Cascade.runAll",
+          "full_name": "SeLe4n.Testing.TypedHelper.runAll",
           "line": 688,
           "called": [
-            "SeLe4n.Testing.An10Cascade.an10_a_validObjId_accepts_nonzero",
-            "SeLe4n.Testing.An10Cascade.an10_a_validObjId_rejects_sentinel",
-            "SeLe4n.Testing.An10Cascade.an10_a_validSchedContextId_rejects_sentinel",
-            "SeLe4n.Testing.An10Cascade.an10_a_validThreadId_rejects_sentinel",
-            "SeLe4n.Testing.An10Cascade.an10_a_validThreadId_roundtrip",
-            "SeLe4n.Testing.An10Cascade.an10_b_getCNode_empty",
-            "SeLe4n.Testing.An10Cascade.an10_b_getCNode_populated",
-            "SeLe4n.Testing.An10Cascade.an10_b_getCNode_wrong_kind",
-            "SeLe4n.Testing.An10Cascade.an10_b_getEndpoint_wrong_kind",
-            "SeLe4n.Testing.An10Cascade.an10_b_getNotification_populated",
-            "SeLe4n.Testing.An10Cascade.an10_b_getSchedContext_populated",
-            "SeLe4n.Testing.An10Cascade.an10_b_getTcb_empty",
-            "SeLe4n.Testing.An10Cascade.an10_b_getTcb_populated",
-            "SeLe4n.Testing.An10Cascade.an10_b_getTcb_wrong_kind",
-            "SeLe4n.Testing.An10Cascade.an10_b_getUntyped_populated",
-            "SeLe4n.Testing.An10Cascade.an10_b_getVSpaceRoot_empty",
-            "SeLe4n.Testing.An10Cascade.an10_b_getVSpaceRoot_populated",
-            "SeLe4n.Testing.An10Cascade.an10_b_getVSpaceRoot_wrong_kind",
-            "SeLe4n.Testing.An10Cascade.an10_c_storeObjectKindChecked_accepts_same_variant",
-            "SeLe4n.Testing.An10Cascade.an10_c_storeObjectKindChecked_fresh",
-            "SeLe4n.Testing.An10Cascade.an10_c_storeObjectKindChecked_rejects_cross_variant",
-            "SeLe4n.Testing.An10Cascade.an10_d_clearPendingState_populated",
-            "SeLe4n.Testing.An10Cascade.an10_d_dispatch_validators_reachable",
-            "SeLe4n.Testing.An10Cascade.an10_d_hasSufficientBudget_positive",
-            "SeLe4n.Testing.An10Cascade.an10_d_hasSufficientBudget_zero",
-            "SeLe4n.Testing.An10Cascade.an10_d_typed_helper_equivalence",
-            "SeLe4n.Testing.An10Cascade.an10_e_applyCallDonation_wires_h5",
-            "SeLe4n.Testing.An10Cascade.an10_e_applyReplyDonation_wires_h6",
-            "SeLe4n.Testing.An10Cascade.an10_e_cancelIpcBlockingValid_reduces",
-            "SeLe4n.Testing.An10Cascade.an10_e_clearPendingStateValid_reduces",
-            "SeLe4n.Testing.An10Cascade.an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability",
-            "SeLe4n.Testing.An10Cascade.an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound",
-            "SeLe4n.Testing.An10Cascade.an10_e_donateSchedContextValid_reduces",
-            "SeLe4n.Testing.An10Cascade.an10_e_removeRunnableValid_no_op_on_empty_queue",
-            "SeLe4n.Testing.An10Cascade.an10_e_removeRunnableValid_reduces_to_raw",
-            "SeLe4n.Testing.An10Cascade.an10_e_returnDonatedSchedContextValid_reduces",
-            "SeLe4n.Testing.An10Cascade.resolveAddressBits_missing_root_is_invalidRoot",
-            "SeLe4n.Testing.An10Cascade.resolveAddressBits_wrong_variant_is_invalidRoot"
+            "SeLe4n.Testing.TypedHelper.an10_a_validObjId_accepts_nonzero",
+            "SeLe4n.Testing.TypedHelper.an10_a_validObjId_rejects_sentinel",
+            "SeLe4n.Testing.TypedHelper.an10_a_validSchedContextId_rejects_sentinel",
+            "SeLe4n.Testing.TypedHelper.an10_a_validThreadId_rejects_sentinel",
+            "SeLe4n.Testing.TypedHelper.an10_a_validThreadId_roundtrip",
+            "SeLe4n.Testing.TypedHelper.an10_b_getCNode_empty",
+            "SeLe4n.Testing.TypedHelper.an10_b_getCNode_populated",
+            "SeLe4n.Testing.TypedHelper.an10_b_getCNode_wrong_kind",
+            "SeLe4n.Testing.TypedHelper.an10_b_getEndpoint_wrong_kind",
+            "SeLe4n.Testing.TypedHelper.an10_b_getNotification_populated",
+            "SeLe4n.Testing.TypedHelper.an10_b_getSchedContext_populated",
+            "SeLe4n.Testing.TypedHelper.an10_b_getTcb_empty",
+            "SeLe4n.Testing.TypedHelper.an10_b_getTcb_populated",
+            "SeLe4n.Testing.TypedHelper.an10_b_getTcb_wrong_kind",
+            "SeLe4n.Testing.TypedHelper.an10_b_getUntyped_populated",
+            "SeLe4n.Testing.TypedHelper.an10_b_getVSpaceRoot_empty",
+            "SeLe4n.Testing.TypedHelper.an10_b_getVSpaceRoot_populated",
+            "SeLe4n.Testing.TypedHelper.an10_b_getVSpaceRoot_wrong_kind",
+            "SeLe4n.Testing.TypedHelper.an10_c_storeObjectKindChecked_accepts_same_variant",
+            "SeLe4n.Testing.TypedHelper.an10_c_storeObjectKindChecked_fresh",
+            "SeLe4n.Testing.TypedHelper.an10_c_storeObjectKindChecked_rejects_cross_variant",
+            "SeLe4n.Testing.TypedHelper.an10_d_clearPendingState_populated",
+            "SeLe4n.Testing.TypedHelper.an10_d_dispatch_validators_reachable",
+            "SeLe4n.Testing.TypedHelper.an10_d_hasSufficientBudget_positive",
+            "SeLe4n.Testing.TypedHelper.an10_d_hasSufficientBudget_zero",
+            "SeLe4n.Testing.TypedHelper.an10_d_typed_helper_equivalence",
+            "SeLe4n.Testing.TypedHelper.an10_e_applyCallDonation_wires_h5",
+            "SeLe4n.Testing.TypedHelper.an10_e_applyReplyDonation_wires_h6",
+            "SeLe4n.Testing.TypedHelper.an10_e_cancelIpcBlockingValid_reduces",
+            "SeLe4n.Testing.TypedHelper.an10_e_clearPendingStateValid_reduces",
+            "SeLe4n.Testing.TypedHelper.an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability",
+            "SeLe4n.Testing.TypedHelper.an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound",
+            "SeLe4n.Testing.TypedHelper.an10_e_donateSchedContextValid_reduces",
+            "SeLe4n.Testing.TypedHelper.an10_e_removeRunnableValid_no_op_on_empty_queue",
+            "SeLe4n.Testing.TypedHelper.an10_e_removeRunnableValid_reduces_to_raw",
+            "SeLe4n.Testing.TypedHelper.an10_e_returnDonatedSchedContextValid_reduces",
+            "SeLe4n.Testing.TypedHelper.resolveAddressBits_missing_root_is_invalidRoot",
+            "SeLe4n.Testing.TypedHelper.resolveAddressBits_wrong_variant_is_invalidRoot"
           ]
         },
         {
@@ -596714,14 +596714,14 @@
           "full_name": "main",
           "line": 746,
           "called": [
-            "SeLe4n.Testing.An10Cascade.runAll"
+            "SeLe4n.Testing.TypedHelper.runAll"
           ]
         }
       ]
     },
     {
-      "module": "tests.An9HardwareBindingSuite",
-      "path": "tests/An9HardwareBindingSuite.lean",
+      "module": "tests.HardwareBindingSuite",
+      "path": "tests/HardwareBindingSuite.lean",
       "declaration_count": 4,
       "declarations": [
         {
@@ -599202,8 +599202,8 @@
         },
         {
           "kind": "def",
-          "name": "runAk4aTests",
-          "full_name": "SeLe4n.Testing.DecodingSuite.runAk4aTests",
+          "name": "runIpcBufferMergeTests",
+          "full_name": "SeLe4n.Testing.DecodingSuite.runIpcBufferMergeTests",
           "line": 892,
           "called": [
             "SeLe4n.Testing.DecodingSuite.ak4a01_shortPathNoOverflow",
@@ -599259,7 +599259,7 @@
           "full_name": "main",
           "line": 943,
           "called": [
-            "SeLe4n.Testing.DecodingSuite.runAk4aTests",
+            "SeLe4n.Testing.DecodingSuite.runIpcBufferMergeTests",
             "SeLe4n.Testing.DecodingSuite.runRegisterDecodeTests",
             "SeLe4n.Testing.DecodingSuite.runSyscallArgDecodeTests"
           ]
@@ -602128,8 +602128,8 @@
         },
         {
           "kind": "def",
-          "name": "ak6Tests",
-          "full_name": "SeLe4n.Testing.ak6Tests",
+          "name": "schedContextFlowTests",
+          "full_name": "SeLe4n.Testing.schedContextFlowTests",
           "line": 365,
           "called": [
             "SeLe4n.Testing.test_configuredSchedContext_post_state_shape",
@@ -602144,11 +602144,11 @@
         },
         {
           "kind": "def",
-          "name": "runAk6Suite",
-          "full_name": "SeLe4n.Testing.runAk6Suite",
+          "name": "runSchedContextFlowSuite",
+          "full_name": "SeLe4n.Testing.runSchedContextFlowSuite",
           "line": 378,
           "called": [
-            "SeLe4n.Testing.ak6Tests"
+            "SeLe4n.Testing.schedContextFlowTests"
           ]
         },
         {
@@ -602501,7 +602501,7 @@
           "full_name": "main",
           "line": 1820,
           "called": [
-            "SeLe4n.Testing.runAk6Suite",
+            "SeLe4n.Testing.runSchedContextFlowSuite",
             "SeLe4n.Testing.runEnforcementBridgeChecks",
             "SeLe4n.Testing.runInformationFlowChecks",
             "SeLe4n.Testing.runTwoWayGateChecks"
@@ -606340,8 +606340,8 @@
         },
         {
           "kind": "def",
-          "name": "al1bStateWithNullCapSlot",
-          "full_name": "SeLe4n.Testing.ModelIntegritySuite.al1bStateWithNullCapSlot",
+          "name": "stateWithNullCapSlot",
+          "full_name": "SeLe4n.Testing.ModelIntegritySuite.stateWithNullCapSlot",
           "line": 257,
           "called": [
             "SeLe4n.Model.CNode",
@@ -606365,7 +606365,7 @@
             "SeLe4n.Kernel.cspaceMint",
             "SeLe4n.Model.AccessRightSet.empty",
             "SeLe4n.Slot.ofNat",
-            "SeLe4n.Testing.ModelIntegritySuite.al1bStateWithNullCapSlot",
+            "SeLe4n.Testing.ModelIntegritySuite.stateWithNullCapSlot",
             "SeLe4n.Testing.ModelIntegritySuite.expect"
           ]
         },
@@ -606452,7 +606452,7 @@
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.cspaceCopy",
             "SeLe4n.Slot.ofNat",
-            "SeLe4n.Testing.ModelIntegritySuite.al1bStateWithNullCapSlot",
+            "SeLe4n.Testing.ModelIntegritySuite.stateWithNullCapSlot",
             "SeLe4n.Testing.ModelIntegritySuite.expect"
           ]
         },
@@ -606465,7 +606465,7 @@
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.cspaceMove",
             "SeLe4n.Slot.ofNat",
-            "SeLe4n.Testing.ModelIntegritySuite.al1bStateWithNullCapSlot",
+            "SeLe4n.Testing.ModelIntegritySuite.stateWithNullCapSlot",
             "SeLe4n.Testing.ModelIntegritySuite.expect"
           ]
         },
@@ -606479,7 +606479,7 @@
             "SeLe4n.Kernel.cspaceMutate",
             "SeLe4n.Model.AccessRightSet.empty",
             "SeLe4n.Slot.ofNat",
-            "SeLe4n.Testing.ModelIntegritySuite.al1bStateWithNullCapSlot",
+            "SeLe4n.Testing.ModelIntegritySuite.stateWithNullCapSlot",
             "SeLe4n.Testing.ModelIntegritySuite.expect"
           ]
         },
@@ -609275,8 +609275,8 @@
         },
         {
           "kind": "def",
-          "name": "runZ8SchedContextNegativeChecks",
-          "full_name": "SeLe4n.Testing.runZ8SchedContextNegativeChecks",
+          "name": "runSchedContextNegativeChecks",
+          "full_name": "SeLe4n.Testing.runSchedContextNegativeChecks",
           "line": 3417,
           "called": [
             "SeLe4n.Kernel.SchedContext.empty",
@@ -609301,8 +609301,8 @@
         },
         {
           "kind": "def",
-          "name": "runAC1BudgetFailClosedChecks",
-          "full_name": "SeLe4n.Testing.runAC1BudgetFailClosedChecks",
+          "name": "runBudgetFailClosedChecks",
+          "full_name": "SeLe4n.Testing.runBudgetFailClosedChecks",
           "line": 3485,
           "called": [
             "SeLe4n.Kernel.SchedContext.empty",
@@ -609321,8 +609321,8 @@
         },
         {
           "kind": "def",
-          "name": "runAC1CdtTrackingChecks",
-          "full_name": "SeLe4n.Testing.runAC1CdtTrackingChecks",
+          "name": "runMintCdtTrackingChecks",
+          "full_name": "SeLe4n.Testing.runMintCdtTrackingChecks",
           "line": 3541,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
@@ -609833,8 +609833,8 @@
           "full_name": "main",
           "line": 4134,
           "called": [
-            "SeLe4n.Testing.runAC1BudgetFailClosedChecks",
-            "SeLe4n.Testing.runAC1CdtTrackingChecks",
+            "SeLe4n.Testing.runBudgetFailClosedChecks",
+            "SeLe4n.Testing.runMintCdtTrackingChecks",
             "SeLe4n.Testing.runAuditCoverageChecks",
             "SeLe4n.Testing.runDeepNestingDeleteChecks",
             "SeLe4n.Testing.runL13CapTransferShortCircuitChecks",
@@ -609863,7 +609863,7 @@
             "SeLe4n.Testing.runWSRR8CSpaceSlotRangeChecks",
             "SeLe4n.Testing.runWideFamilyLinkChecks",
             "SeLe4n.Testing.runX2RuntimeInvariantTests",
-            "SeLe4n.Testing.runZ8SchedContextNegativeChecks",
+            "SeLe4n.Testing.runSchedContextNegativeChecks",
             "SeLe4n.Testing.runZombieDeleteCompletesChecks"
           ]
         }
@@ -619555,8 +619555,8 @@
         },
         {
           "kind": "def",
-          "name": "runSm5hCompletionScenarios",
-          "full_name": "SeLe4n.Testing.SmpCbs.runSm5hCompletionScenarios",
+          "name": "runAffinityMigrationScenarios",
+          "full_name": "SeLe4n.Testing.SmpCbs.runAffinityMigrationScenarios",
           "line": 756,
           "called": [
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -619583,8 +619583,8 @@
         },
         {
           "kind": "def",
-          "name": "runSm5iTickCbsChecks",
-          "full_name": "SeLe4n.Testing.SmpCbs.runSm5iTickCbsChecks",
+          "name": "runTickCbsInvariantChecks",
+          "full_name": "SeLe4n.Testing.SmpCbs.runTickCbsInvariantChecks",
           "line": 816,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -620115,8 +620115,8 @@
             "SeLe4n.Testing.SmpCbs.runReplenishScenarios",
             "SeLe4n.Testing.SmpCbs.runRunQueueMigrationScenarios",
             "SeLe4n.Testing.SmpCbs.runSchedContextFootprintScenarios",
-            "SeLe4n.Testing.SmpCbs.runSm5hCompletionScenarios",
-            "SeLe4n.Testing.SmpCbs.runSm5iTickCbsChecks"
+            "SeLe4n.Testing.SmpCbs.runAffinityMigrationScenarios",
+            "SeLe4n.Testing.SmpCbs.runTickCbsInvariantChecks"
           ]
         },
         {

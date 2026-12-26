@@ -2864,7 +2864,7 @@ mod tests {
 /// module's structure walk.
 ///
 /// `tests/fixtures/dtb/` holds blobs the Lean parser's suite
-/// (`tests/Ak9PlatformSuite.lean`) consumes too, against one hand-written
+/// (`tests/PlatformBootSuite.lean`) consumes too, against one hand-written
 /// manifest (`scripts/generate_dtb_corpus.py` renders both).  **WS-BP BP2.6**
 /// retired this module's `/memory` walk, so the question the two sides still
 /// share is the one the bootargs reader asks first: *is this structure block

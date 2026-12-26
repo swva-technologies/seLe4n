@@ -83,7 +83,7 @@ def rpi5ExerciserBoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
 /-- **The configuration the exerciser measures on**: rpi5_machine's `raspi5b`
     with `-m 1G` reports the first gigabyte less the VideoCore's 4 MiB, as a
     1 GiB Pi 5's firmware does (`tests/fixtures/rpi5_machine_dtb.hex`, which
-    `tests/Ak9PlatformSuite.lean` holds the bridge to binding at this top). -/
+    `tests/PlatformBootSuite.lean` holds the bridge to binding at this top). -/
 def rpi5ExerciserMeasuredVariant : BCM2712Config :=
   { ramSize := 1 * 1024 * 1024 * 1024, lowRamTop := 0x3FC0_0000 }
 

@@ -254,7 +254,7 @@ def capability_toNonNull_roundtrip : IO Unit := do
 
 /-- Build a SystemState with `Capability.null` in slot 0 of a CNode for the
 NonNullCap end-to-end tests. -/
-private def al1bStateWithNullCapSlot : SystemState :=
+private def stateWithNullCapSlot : SystemState :=
   let srcCnode : CNode := (SeLe4n.Model.CNode.ofSlots 0 ([((SeLe4n.Slot.ofNat 0), Capability.null)]))
   let dstCnode : CNode := (SeLe4n.Model.CNode.ofSlots 0 (([] : List (Slot × Capability))))
   let base : SystemState := default
@@ -266,7 +266,7 @@ private def al1bStateWithNullCapSlot : SystemState :=
 (type-level rejection via `toNonNull?` inside `cspaceMint` → `mintDerivedCap`
 signature requires `NonNullCap`). -/
 def cspaceMint_from_null_rejected : IO Unit := do
-  let st := al1bStateWithNullCapSlot
+  let st := stateWithNullCapSlot
   let src : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨10⟩, slot := (SeLe4n.Slot.ofNat 0) }
   let dst : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨11⟩, slot := (SeLe4n.Slot.ofNat 0) }
   let result := SeLe4n.Kernel.cspaceMint src dst AccessRightSet.empty none st
@@ -333,7 +333,7 @@ def cspaceMint_cnode_guard : IO Unit := do
 
 /-- `cspaceCopy` from a null-cap source returns `.nullCapability`. -/
 def cspaceCopy_from_null_rejected : IO Unit := do
-  let st := al1bStateWithNullCapSlot
+  let st := stateWithNullCapSlot
   let src : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨10⟩, slot := (SeLe4n.Slot.ofNat 0) }
   let dst : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨11⟩, slot := (SeLe4n.Slot.ofNat 0) }
   match SeLe4n.Kernel.cspaceCopy src dst .full st with
@@ -346,7 +346,7 @@ def cspaceCopy_from_null_rejected : IO Unit := do
 
 /-- `cspaceMove` from a null-cap source returns `.nullCapability`. -/
 def cspaceMove_from_null_rejected : IO Unit := do
-  let st := al1bStateWithNullCapSlot
+  let st := stateWithNullCapSlot
   let src : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨10⟩, slot := (SeLe4n.Slot.ofNat 0) }
   let dst : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨11⟩, slot := (SeLe4n.Slot.ofNat 0) }
   match SeLe4n.Kernel.cspaceMove src dst st with
@@ -364,7 +364,7 @@ exercised; the structural witness theorems
 `Capability/Invariant/Preservation/CopyMoveMutate.lean`) prove that this
 behaviour holds across all inputs. -/
 def cspaceMutate_from_null_rejected : IO Unit := do
-  let st := al1bStateWithNullCapSlot
+  let st := stateWithNullCapSlot
   let addr : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨10⟩, slot := (SeLe4n.Slot.ofNat 0) }
   match SeLe4n.Kernel.cspaceMutate addr AccessRightSet.empty none st with
   | .error .nullCapability =>
@@ -1427,7 +1427,7 @@ def pagePermissions_toNat_ofNat_roundtrip : IO Unit := do
 /-- AK8-A-01: The default `SystemState` satisfies `untypedRegionsDisjoint`
 (vacuous: empty object store, no untypeds). Runtime witness of the
 corresponding Prop-level theorem `default_untypedRegionsDisjoint`. -/
-def ak8a_01_default_satisfies_untypedRegionsDisjoint : IO Unit := do
+def default_satisfies_untypedRegionsDisjoint : IO Unit := do
   -- Runtime check: default state's untypedRegionsDisjoint holds for every pair.
   -- We verify by enumerating all objects in the default state (which is empty).
   let st : SystemState := default
@@ -1437,7 +1437,7 @@ def ak8a_01_default_satisfies_untypedRegionsDisjoint : IO Unit := do
 /-- AK8-A-02: Two disjoint top-level untypeds satisfy the predicate pairwise.
 Runtime check that builds a state with untypeds at non-overlapping addresses
 and verifies the pairwise disjointness predicate semantics hold. -/
-def ak8a_02_disjoint_untypeds_satisfy_predicate : IO Unit := do
+def disjoint_untypeds_satisfy_predicate : IO Unit := do
   let ut1 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
     regionSizeWord := 0x1000
@@ -1456,7 +1456,7 @@ def ak8a_02_disjoint_untypeds_satisfy_predicate : IO Unit := do
 /-- AK8-A-03: Two overlapping top-level untypeds do NOT satisfy the
 disjointness predicate. Runtime check asserting the predicate would be
 violated (audit §C-M01 concern). -/
-def ak8a_03_overlapping_untypeds_violate_predicate : IO Unit := do
+def overlapping_untypeds_violate_predicate : IO Unit := do
   let ut1 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
     regionSizeWord := 0x3000   -- ends at 0x4000
@@ -1474,7 +1474,7 @@ def ak8a_03_overlapping_untypeds_violate_predicate : IO Unit := do
 /-- AK8-A-04: an untyped carved from another lies inside it.  The invariant's
 "not carved from" side-conditions (`CarveRecords.CarvedFrom`) leave the pair
 out, so it asks nothing of the two regions. -/
-def ak8a_04_parent_child_containment_allowed : IO Unit := do
+def parent_child_containment_allowed : IO Unit := do
   let parentId : ObjId := ⟨41⟩
   let childId : ObjId := ⟨42⟩
   -- the carve's record puts the child under its parent, and the pair is left out
@@ -1499,7 +1499,7 @@ def ak8a_04_parent_child_containment_allowed : IO Unit := do
 
 /-- AK8-A-07: `PlatformConfig.untypedRegionsDisjoint_empty` runtime witness —
 empty configs satisfy the disjointness predicate vacuously. -/
-def ak8a_07_empty_config_disjoint : IO Unit := do
+def empty_config_disjoint : IO Unit := do
   let emptyConfig : SeLe4n.Platform.Boot.PlatformConfig :=
     { initialObjects := [] }
   expect "empty config initialObjects is empty"
@@ -1807,7 +1807,7 @@ def bootFromPlatform_smp_witness_reachable : IO Unit := do
     type-ascribed to the AG5-G signature, not just `saveOutgoing`. Any
     future refactor that removes one of the 7 component theorems will
     fail to type-ascribe the corresponding field reference. -/
-def an6f_cxm04_interruptsEnabled_bundle_inhabited : IO Unit := do
+def interruptsEnabled_bundle_inhabited : IO Unit := do
   let st : SystemState := default
   let bundle :=
     SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_bundle st
@@ -1846,7 +1846,7 @@ def an6f_cxm04_interruptsEnabled_bundle_inhabited : IO Unit := do
     bundle-reordering regression), and the `crossSubsystemInvariant`
     witness is type-ascribed so any future widening/narrowing of the
     bundle fails at elaboration. -/
-def an6f_cxm05_crossSubsystemInvariant_positive : IO Unit := do
+def crossSubsystemInvariant_positive : IO Unit := do
   let st : SystemState := default
   -- Type-ascribe the witness so any future signature drift is caught.
   let bundle : SeLe4n.Kernel.crossSubsystemInvariant st :=
@@ -1893,7 +1893,7 @@ def carved_child_untyped_region_at_parent_free_index : IO Unit := do
     theorem surfaces as an elaboration failure HERE. Four in-module
     guards live in `Architecture/Invariant.lean`; the IRQ guard is
     exercised below since `Platform.Boot` already imports this file. -/
-def an6b_architecture_assumptions_index_total : IO Unit := do
+def architecture_assumptions_index_total : IO Unit := do
   let _ := @SeLe4n.Kernel.Architecture.architecture_assumptions_index
   let _ := @SeLe4n.Kernel.Architecture.archAssumptionConsumer
   let _ := @SeLe4n.Kernel.Architecture.archAssumptionConsumer_distinct
@@ -2032,11 +2032,11 @@ def main : IO Unit := do
   -- Permission round-trip + sentinel convention
   pagePermissions_toNat_ofNat_roundtrip
   -- AK8-A (WS-AK / C-M01) audit remediation: untypedRegionsDisjoint regression
-  ak8a_01_default_satisfies_untypedRegionsDisjoint
-  ak8a_02_disjoint_untypeds_satisfy_predicate
-  ak8a_03_overlapping_untypeds_violate_predicate
-  ak8a_04_parent_child_containment_allowed
-  ak8a_07_empty_config_disjoint
+  default_satisfies_untypedRegionsDisjoint
+  disjoint_untypeds_satisfy_predicate
+  overlapping_untypeds_violate_predicate
+  parent_child_containment_allowed
+  empty_config_disjoint
   -- Donation primitive signatures reachable from the Operations hub.
   donation_primitives_reachable_via_operations_hub
   -- Named-projection refactor for ipcInvariantFull.
@@ -2044,13 +2044,13 @@ def main : IO Unit := do
   ipc_invariant_full_named_projection_signatures
   ipc_invariant_full_dot_notation_dispatch
   -- AN6-B (H-08): Architecture assumption consumer index
-  an6b_architecture_assumptions_index_total
+  architecture_assumptions_index_total
   -- AN6 post-audit: AK8-A `True := trivial` → substantive theorems
   carved_child_untyped_region_at_parent_free_index
   -- AN6-F (CX-M01/M03/M04/M05): CrossSubsystem MEDIUM batch
   bootFromPlatform_smp_witness_reachable
-  an6f_cxm04_interruptsEnabled_bundle_inhabited
-  an6f_cxm05_crossSubsystemInvariant_positive
+  interruptsEnabled_bundle_inhabited
+  crossSubsystemInvariant_positive
   -- WS-UC UC4: a copy writes into the spare's cell across every shape change
   IO.println ""
   IO.println "=== All model integrity tests passed ==="

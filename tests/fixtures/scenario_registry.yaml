@@ -856,46 +856,76 @@ scenarios:
     function: runTimeoutEndpointTrace
     subsystem: IPC
     description: "timeoutBlockedThreads one context: tid1_ready=true tid2_still_blocked=true"
-  Z7D-001:
+  SCD-001:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "donateSchedContext: server_bound=true sc_points_server=true"
-  Z7D-002:
+  SCD-002:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "returnDonatedSchedContext: server_unbound=true caller_rebound=true sc_points_cal"
-  Z7D-003:
+  SCD-003:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "applyCallDonation passive: server_got_sc=true"
-  Z7D-004:
+  SCD-004:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "applyCallDonation active-server: scheduler_unchanged=true"
-  Z7D-005:
+  SCD-005:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "applyReplyDonation: caller_got_back=true server_passive=true"
-  Z7D-006:
+  SCD-006:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "applyReplyDonation non-donated: unchanged=true"
-  Z7D-007:
+  SCD-007:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "cancelDonationArmOnCore donated: ok=true context_unheld=true caller_recovered=fa"
-  Z7D-008:
+  SCD-008:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
     subsystem: SchedContext
     description: "cleanupPreReceiveDonation: caller_back=true"
+  SCB-001:
+    source: SeLe4n/Testing/MainTraceHarness.lean
+    function: runBudgetLifecycleTrace
+    subsystem: SchedContext
+    description: "SchedContext create+configure: budget=5 period=100 remaining=5"
+  SCB-002:
+    source: SeLe4n/Testing/MainTraceHarness.lean
+    function: runBudgetLifecycleTrace
+    subsystem: SchedContext
+    description: "SchedContext bind: bound=true"
+  SCB-003:
+    source: SeLe4n/Testing/MainTraceHarness.lean
+    function: runBudgetLifecycleTrace
+    subsystem: SchedContext
+    description: "budget after 1 tick: remaining=4 preempted=false"
+  SCB-004:
+    source: SeLe4n/Testing/MainTraceHarness.lean
+    function: runBudgetLifecycleTrace
+    subsystem: SchedContext
+    description: "budget after 4 ticks: remaining=1 preempted=false"
+  SCB-005:
+    source: SeLe4n/Testing/MainTraceHarness.lean
+    function: runBudgetLifecycleTrace
+    subsystem: SchedContext
+    description: "budget exhausted: remaining=0 preempted=true"
+  SCB-006:
+    source: SeLe4n/Testing/MainTraceHarness.lean
+    function: runBudgetLifecycleTrace
+    subsystem: SchedContext
+    description: "after replenishment: remaining=5 restored=true"
   SCN-DONATION-PUSH-DEPTH-TWO:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace

@@ -219,7 +219,7 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     crate::kprintln!("[boot] Initializing the GICv2...");
     crate::gic::init_gic();
     crate::kprintln!(
-        "[boot] GICv2 initialized (distributor {:#x}, CPU interface {:#x})",
+        "[boot] GIC initialized (distributor {:#x}, CPU interface {:#x})",
         crate::gic::GICD_BASE,
         crate::gic::GICC_BASE
     );
