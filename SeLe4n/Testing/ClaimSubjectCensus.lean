@@ -147,11 +147,6 @@ def operationOverArbitraryState : List (Name × String) := [
   (``SeLe4n.Kernel.nonInterference_perCore_endpointReplyWithReversion, "(a)"),
   (``SeLe4n.Kernel.nonInterference_perCore_handleInterrupt, "(a)")]
 
-/-- Class (b): a lock-named statement that is an instance of the generic synchronizes-with definition at the lock's location, with no lock operation in it.  WS-SX SX55 proves the lock's real ordering guarantee and retires them (D80). -/
-def genericDefinitionInstances : List (Name × String) := [
-  (``SeLe4n.Kernel.Concurrency.rwLock_release_acquire_pairing_read, "(b)"),
-  (``SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_pairing, "(b)")]
-
 /-- Class (d): a statement about a kernel entry's committed state that spells the composition out, with no constant naming it (the `…EntryState` and `…EntryCommitted` families and the settle-and-activate tail).  WS-SX SX56 gives each entry's committed state a definition and restates them over it. -/
 def committedStateSpelledOut : List (Name × String) := [
   (``SeLe4n.Kernel.fpAccessEntryState_lendersStage, "(d)"),
@@ -470,7 +465,7 @@ def otherStatementsUnstated : List (Name × String) := [
 class each falls in.  Shrinks only: an entry that comes to state its subject
 fails as stale, and an entry is added only by a recorded decision. -/
 def unstatedSubjects : List (Name × String) :=
-  operationOverArbitraryState ++ genericDefinitionInstances ++ committedStateSpelledOut ++
+  operationOverArbitraryState ++ committedStateSpelledOut ++
     lockStatementsUnstated ++ otherStatementsUnstated
 
 run_cmd liftTermElabM do

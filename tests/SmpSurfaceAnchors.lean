@@ -113,6 +113,11 @@ and then exactly one of `ffiRwLockCompleteRead`, `ffiRwLockCompleteWrite` or
 #check @SeLe4n.Kernel.Concurrency.RwLockHandle.isValid
 #check @SeLe4n.Kernel.Concurrency.mkRwLockHandle
 #check @SeLe4n.Kernel.Concurrency.mkRwLockHandle_raw_toNat
+#check @SeLe4n.Kernel.Concurrency.TicketLockHandle.locations
+#check @SeLe4n.Kernel.Concurrency.RwLockHandle.location
+#check @SeLe4n.Kernel.Concurrency.ticketLock_locations_disjoint
+#check @SeLe4n.Kernel.Concurrency.rwLock_location_injective
+#check @SeLe4n.Kernel.Concurrency.ticketLock_rwLock_locations_disjoint
 
 -- Inhabited instances (audit-pass-5).
 #check (default : SeLe4n.Kernel.Concurrency.TicketLockHandle)

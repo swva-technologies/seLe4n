@@ -50,7 +50,7 @@ namespace SeLe4n.Kernel.Concurrency
 `applyOp .tryAcquire`, a release the composed `releaseAndPromote` (the raw
 `applyOp .release` does not preserve wf and is no kernel step), an observation
 `applyOp .observeServing`.  The function form of `KernelStep`. -/
-def TicketLockState.kernelStep (s : TicketLockState) : TicketLockOp → TicketLockState
+noncomputable def TicketLockState.kernelStep (s : TicketLockState) : TicketLockOp → TicketLockState
   | .tryAcquire core => s.applyOp (.tryAcquire core)
   | .release core => s.releaseAndPromote core
   | .observeServing core observed => s.applyOp (.observeServing core observed)
@@ -226,7 +226,7 @@ structure TicketLockExecution where
 
 /-- The state after the first `k` operations of an execution (the final state
 for every `k` past the end). -/
-def TicketLockExecution.stateAt (e : TicketLockExecution) (k : Nat) : TicketLockState :=
+noncomputable def TicketLockExecution.stateAt (e : TicketLockExecution) (k : Nat) : TicketLockState :=
   (e.ops.take k).foldl TicketLockState.kernelStep e.initial
 
 /-- The state before any operation is the initial state. -/
@@ -411,5 +411,210 @@ theorem ticketLock_cycle_budget_at_unit_cost
     elapsedBetween_ge e.stepCost 1 (fun k => by rw [hUnit]; exact Nat.le_refl 1) k k_admit
   rw [Nat.mul_one] at h₃
   omega
+
+-- ============================================================================
+-- Ordering: a release happens before the next holder's admission (D80)
+-- ============================================================================
+
+/-- Outside a critical section `serving` does not move: with no holder, no
+kernel step changes it (only a holder's release does). -/
+theorem TicketLockState.kernelStep_serving_of_unheld {s : TicketLockState}
+    (h : s.held = none) (op : TicketLockOp) : (s.kernelStep op).serving = s.serving := by
+  cases op with
+  | observeServing core observed => rfl
+  | tryAcquire core =>
+    simp only [TicketLockState.kernelStep, TicketLockState.applyOp]
+    split
+    · rfl
+    · split
+      · rfl
+      · split <;> rfl
+  | release core =>
+    simp only [TicketLockState.kernelStep, TicketLockState.releaseAndPromote,
+      TicketLockState.applyOp, h]
+    unfold TicketLockState.promotePending
+    split <;> rfl
+
+/-- The memory events a step of the ticket lock whose locations start at
+`base` emits as the `k`-th event block, read off the change of holder it
+makes.  A holder that leaves has run the release, `serving.fetch_add(1,
+Release)`: its store of the new `serving` (the Rust `release`). A holder
+that arrives has passed the admitting load, `serving.load(Acquire)` reading
+its own ticket, which is the new `serving` (the spin in `acquire`).  When one
+step does both (a release that promotes the next waiter), the store comes
+first.  A step that changes no holder emits no event on `serving`: the ticket
+capture's `fetch_add` on `nextTicket` orders nothing between critical
+sections and is not modelled here. -/
+noncomputable def TicketLockState.transitionEvents (base k : Nat) (s s' : TicketLockState) :
+    List MemoryEvent :=
+  if s'.held = s.held then [] else
+    (match s.held with
+     | some (c, _) => [⟨c, .servingOf base, true, .release, s'.serving, k⟩]
+     | none => []) ++
+    (match s'.held with
+     | some (c, _) => [⟨c, .servingOf base, false, .acquire, s'.serving, k⟩]
+     | none => [])
+
+/-- Every event of a step's block carries the step's index. -/
+theorem TicketLockState.seqNum_of_mem_transitionEvents {base k : Nat} {s s' : TicketLockState}
+    {x : MemoryEvent} (hx : x ∈ TicketLockState.transitionEvents base k s s') : x.seqNum = k := by
+  unfold TicketLockState.transitionEvents at hx
+  split at hx
+  · simp at hx
+  · rcases List.mem_append.mp hx with hx | hx
+    · split at hx
+      · simp only [List.mem_singleton] at hx; subst hx; rfl
+      · simp at hx
+    · split at hx
+      · simp only [List.mem_singleton] at hx; subst hx; rfl
+      · simp at hx
+
+/-- The memory events of an execution's first `n` steps, in order, on the
+ticket lock whose locations start at `base`. -/
+noncomputable def TicketLockExecution.eventsUpTo (e : TicketLockExecution) (base : Nat) :
+    Nat → List MemoryEvent
+  | 0 => []
+  | n + 1 => e.eventsUpTo base n ++
+      TicketLockState.transitionEvents base n (e.stateAt n) (e.stateAt (n + 1))
+
+/-- The memory trace of an execution's first `n` steps. -/
+noncomputable def TicketLockExecution.trace (e : TicketLockExecution) (base n : Nat) :
+    MemoryTrace :=
+  ⟨e.eventsUpTo base n⟩
+
+/-- The first `n` steps' events carry indices below `n`. -/
+theorem TicketLockExecution.seqNum_lt_of_mem_eventsUpTo (e : TicketLockExecution) (base : Nat) :
+    ∀ {n : Nat} {x : MemoryEvent}, x ∈ e.eventsUpTo base n → x.seqNum < n
+  | 0, _, hx => by simp [TicketLockExecution.eventsUpTo] at hx
+  | n + 1, x, hx => by
+    simp only [TicketLockExecution.eventsUpTo, List.mem_append] at hx
+    rcases hx with hx | hx
+    · exact Nat.lt_succ_of_lt (e.seqNum_lt_of_mem_eventsUpTo base hx)
+    · rw [TicketLockState.seqNum_of_mem_transitionEvents hx]; exact Nat.lt_succ_self n
+
+/-- A longer prefix of the events extends a shorter one. -/
+theorem TicketLockExecution.eventsUpTo_prefix (e : TicketLockExecution) (base : Nat) {m n : Nat}
+    (h : m ≤ n) : ∃ rest, e.eventsUpTo base n = e.eventsUpTo base m ++ rest := by
+  induction n with
+  | zero => exact ⟨[], by rw [Nat.le_zero.mp h]; simp⟩
+  | succ n ih =>
+    rcases Nat.lt_or_eq_of_le h with h | h
+    · obtain ⟨rest, hr⟩ := ih (Nat.le_of_lt_succ h)
+      exact ⟨rest ++ _, by rw [TicketLockExecution.eventsUpTo, hr, List.append_assoc]⟩
+    · exact ⟨[], by rw [h]; simp⟩
+
+/-- Of two events of a list split as `L ++ R`, one in `L` and one not, the
+first comes first. -/
+private theorem idxOf_lt_of_split {L R : List MemoryEvent} {x y : MemoryEvent}
+    (hx : x ∈ L) (hy : y ∉ L) : (L ++ R).idxOf x < (L ++ R).idxOf y := by
+  rw [List.idxOf_append, List.idxOf_append]
+  simp only [hx, hy, ↓reduceIte]
+  exact Nat.lt_of_lt_of_le (List.idxOf_lt_length_of_mem hx) (Nat.le_add_left _ _)
+
+/-- With no holder from step `a` to step `b`, `serving` is the same at both. -/
+theorem TicketLockExecution.serving_const (e : TicketLockExecution) {a : Nat} :
+    ∀ {b : Nat}, a ≤ b → (∀ k, a ≤ k → k < b → (e.stateAt k).held = none) →
+      (e.stateAt b).serving = (e.stateAt a).serving
+  | 0, hab, _ => by rw [Nat.le_zero.mp hab]
+  | b + 1, hab, hNone => by
+    rcases Nat.lt_or_eq_of_le hab with hlt | heq
+    · have ih := e.serving_const (Nat.le_of_lt_succ hlt)
+        (fun k hk hkb => hNone k hk (Nat.lt_succ_of_lt hkb))
+      rw [← ih]
+      rcases e.stateAt_succ_cases b with h | ⟨op, h⟩
+      · rw [h]
+      · rw [h]
+        exact TicketLockState.kernelStep_serving_of_unheld
+          (hNone b (Nat.le_of_lt_succ hlt) (Nat.lt_succ_self b)) op
+    · rw [heq]
+
+/-- **A ticket-lock release happens before the next holder's admission (D80).**
+In an execution of the ticket lock whose locations start at `base`, let core
+`c` hold the lock in the state `s` before step `i` and not in the state `s'`
+after it, and let `(c', t')`
+be the next holder, admitted in step `j ≥ i` with no holder in between.  In
+the trace of any prefix that contains step `j`, `c`'s release store to
+`serving` synchronises with `c'`'s admitting load of it, so `c`'s critical
+section happens before `c'`'s.  Stated over the lock's own executions and
+the events its steps emit (`transitionEvents`), not over two arbitrary
+events at a location. -/
+theorem ticketLock_release_happensBefore_next_admission (e : TicketLockExecution) (base : Nat)
+    {i j n : Nat} {c c' : CoreId} {t t' : Nat} {s s' : TicketLockState}
+    (hPre : e.stateAt i = s) (hPost : e.stateAt (i + 1) = s')
+    (hHeld : s.held = some (c, t)) (hLeaves : s'.held ≠ some (c, t))
+    (hij : i ≤ j)
+    (hNone : ∀ k, i < k → k ≤ j → (e.stateAt k).held = none)
+    (hAdmit : (e.stateAt (j + 1)).held = some (c', t'))
+    (hn : j < n) :
+    ∃ eR eA : MemoryEvent,
+      eR.core = c ∧ eR.loc = .servingOf base ∧ eR.seqNum = i ∧
+      eA.core = c' ∧ eA.loc = .servingOf base ∧ eA.seqNum = j ∧
+      synchronizesWith (e.trace base n) eR eA ∧ happensBefore (e.trace base n) eR eA := by
+  subst hPre hPost
+  let eR : MemoryEvent :=
+    ⟨c, .servingOf base, true, .release, (e.stateAt (i + 1)).serving, i⟩
+  let eA : MemoryEvent :=
+    ⟨c', .servingOf base, false, .acquire, (e.stateAt (j + 1)).serving, j⟩
+  -- The value read is the value released: no holder, so no release, between.
+  have hVal : (e.stateAt (j + 1)).serving = (e.stateAt (i + 1)).serving :=
+    e.serving_const (by omega) (fun k hk hkj => hNone k (by omega) (by omega))
+  -- Step `i`'s block holds the store; step `j`'s holds the load.
+  have hBlockI : TicketLockState.transitionEvents base i (e.stateAt i) (e.stateAt (i + 1)) =
+      eR :: (match (e.stateAt (i + 1)).held with
+             | some (c, _) => [⟨c, .servingOf base, false, .acquire,
+                                 (e.stateAt (i + 1)).serving, i⟩]
+             | none => []) := by
+    unfold TicketLockState.transitionEvents
+    have hD : ¬ (e.stateAt (i + 1)).held = (e.stateAt i).held := by rw [hHeld]; exact hLeaves
+    simp only [hD, ↓reduceIte]
+    rw [hHeld]
+    rfl
+  have hAinJ : eA ∈ TicketLockState.transitionEvents base j (e.stateAt j) (e.stateAt (j + 1)) := by
+    unfold TicketLockState.transitionEvents
+    have hDiff : (e.stateAt (j + 1)).held ≠ (e.stateAt j).held := by
+      rcases Nat.lt_or_eq_of_le hij with hlt | heq
+      · rw [hNone j hlt (Nat.le_refl j), hAdmit]; simp
+      · subst heq; rw [hHeld]; exact hLeaves
+    simp only [hDiff, ↓reduceIte]
+    rw [hAdmit]
+    exact List.mem_append_right _ (List.mem_singleton_self _)
+  -- Both are in the trace, the store first.
+  obtain ⟨rest, hRest⟩ := e.eventsUpTo_prefix base (show j + 1 ≤ n by omega)
+  have hPos : (e.trace base n).eventPos eR < (e.trace base n).eventPos eA ∧
+      eR ∈ (e.trace base n).events ∧ eA ∈ (e.trace base n).events := by
+    simp only [TicketLockExecution.trace, MemoryTrace.eventPos]
+    rcases Nat.lt_or_eq_of_le hij with hlt | heq
+    · -- `eR` is among the first `i + 1` steps' events, `eA` is not.
+      obtain ⟨mid, hMid⟩ := e.eventsUpTo_prefix base (show i + 1 ≤ j + 1 by omega)
+      have hR : eR ∈ e.eventsUpTo base (i + 1) := by
+        rw [TicketLockExecution.eventsUpTo, hBlockI]
+        exact List.mem_append_right _ (List.mem_cons_self ..)
+      have hA : eA ∉ e.eventsUpTo base (i + 1) := fun h =>
+        absurd (e.seqNum_lt_of_mem_eventsUpTo base h) (by simp [eA]; omega)
+      have hAJ : eA ∈ e.eventsUpTo base (j + 1) := by
+        rw [TicketLockExecution.eventsUpTo]; exact List.mem_append_right _ hAinJ
+      rw [hRest, hMid, List.append_assoc]
+      refine ⟨idxOf_lt_of_split hR hA, List.mem_append_left _ hR, ?_⟩
+      rw [← List.append_assoc, ← hMid]; exact List.mem_append_left _ hAJ
+    · -- One step does both: its block is the store, then the load.
+      subst heq
+      have hBlock : TicketLockState.transitionEvents base i (e.stateAt i) (e.stateAt (i + 1)) =
+          [eR, eA] := by
+        rw [hBlockI, hAdmit]
+      have hA : eA ∉ e.eventsUpTo base i ++ [eR] := by
+        intro h
+        rcases List.mem_append.mp h with h | h
+        · exact absurd (e.seqNum_lt_of_mem_eventsUpTo base h) (by simp [eA])
+        · simp [eA, eR] at h
+      have hSplit : e.eventsUpTo base n = (e.eventsUpTo base i ++ [eR]) ++ (eA :: rest) := by
+        rw [hRest, TicketLockExecution.eventsUpTo, hBlock]; simp
+      rw [hSplit]
+      exact ⟨idxOf_lt_of_split (List.mem_append_right _ (List.mem_singleton_self _)) hA,
+        List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _)),
+        List.mem_append_right _ (List.mem_cons_self ..)⟩
+  have hSync : synchronizesWith (e.trace base n) eR eA :=
+    ⟨hPos.2.1, hPos.2.2, rfl, rfl, rfl, rfl, rfl, hVal.symm, hPos.1⟩
+  exact ⟨eR, eA, rfl, rfl, rfl, rfl, rfl, rfl, hSync,
+    synchronizesWith_implies_happensBefore _ hSync⟩
 
 end SeLe4n.Kernel.Concurrency

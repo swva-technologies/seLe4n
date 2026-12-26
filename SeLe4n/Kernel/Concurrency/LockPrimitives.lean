@@ -16,6 +16,7 @@ import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
+import SeLe4n.Kernel.Concurrency.Locks.RwLockOrdering
 import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 
@@ -162,8 +163,8 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "TicketLock queue occupancy: at most numCores tickets issued and not yet served (nextTicket ≤ serving + numCores); an occupancy bound, not a wait time",
     identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_bounded_wait,
     category    := .ticketLock },
-  { description := "TicketLock release-acquire pairing (RA synchronizes-with)",
-    identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_pairing,
+  { description := "TicketLock ordering: in an execution's own trace, a holder's release store to serving synchronizes with the next holder's admitting load, so consecutive critical sections are happens-before ordered",
+    identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_release_happensBefore_next_admission,
     category    := .ticketLock },
   { description := "TicketLock wf invariant preserved by every applyOp",
     identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_wf_invariant,
@@ -193,8 +194,8 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "RwLock queue occupancy: readers, waiters and writer together number at most numCores; an occupancy bound, not a wait time",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_bounded_wait_read,
     category    := .rwLock },
-  { description := "RwLock release-acquire pairing for read",
-    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_release_acquire_pairing_read,
+  { description := "RwLock ordering: in an execution's own trace, a release store to the lock word synchronizes with the admitting load of the next core admitted with no release between, so those critical sections are happens-before ordered",
+    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_release_happensBefore_next_admission,
     category    := .rwLock },
   { description := "RwLock wf invariant preserved by every applyOp",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_wf_invariant,

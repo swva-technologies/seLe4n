@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
+import SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission
 import SeLe4n.Kernel.Concurrency.Types
 
 /-!
@@ -139,9 +140,8 @@ open SeLe4n.Kernel.Concurrency
 /-! ## SM2.B.11 — bounded wait -/
 #check @SeLe4n.Kernel.Concurrency.ticketLock_bounded_wait
 
-/-! ## SM2.B.12 — release-acquire pairing -/
-#check @SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_pairing
-#check @SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_happensBefore
+/-! ## Ordering of consecutive critical sections (WS-SX SX55.3) -/
+#check @SeLe4n.Kernel.Concurrency.ticketLock_release_happensBefore_next_admission
 
 /-! ## SM2.B.13 — reachability -/
 #check @SeLe4n.Kernel.Concurrency.KernelStep
