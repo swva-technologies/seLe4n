@@ -292,6 +292,24 @@ theorem countW_pred_toNat (p : ObjIdPool) (h : p.count ≠ 0) :
     show 1 ≤ p.countW.toNat; unfold count at h; omega)
   rw [UInt32.toNat_sub_of_le _ _ h1]; rfl
 
+/-- **The stack index of entry `i` below the top, on words**: the count less
+one less `i`, read in 32 bits, so no number is made. -/
+@[inline] def topIndexW (p : ObjIdPool) (i : Nat) : Nat := (p.countW - 1 - i.toUInt32).toNat
+
+/-- Below the count, the word index is the stack index. -/
+theorem topIndexW_eq (p : ObjIdPool) {i : Nat} (h : i < p.count) :
+    p.topIndexW i = p.count - 1 - i := by
+  have hc : p.countW.toNat = p.count := rfl
+  have hlt : p.count < 2 ^ 32 := by have := p.countW.toNat_lt; omega
+  have h1 : (1 : UInt32) ≤ p.countW := UInt32.le_iff_toNat_le.mpr (by
+    rw [UInt32.toNat_one, hc]; omega)
+  have hi : i.toUInt32.toNat = i := by
+    rw [Nat.toUInt32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+  have h2 : i.toUInt32 ≤ p.countW - 1 := UInt32.le_iff_toNat_le.mpr (by
+    rw [hi, UInt32.toNat_sub_of_le _ _ h1, UInt32.toNat_one, hc]; omega)
+  unfold topIndexW
+  rw [UInt32.toNat_sub_of_le _ _ h2, UInt32.toNat_sub_of_le _ _ h1, hi, UInt32.toNat_one, hc]
+
 /-- A pool with room's count plus one, on words: a range holds fewer than
 `2 ^ 32` ids. -/
 theorem countW_succ_toNat (p : ObjIdPool) (h : p.count < p.size) :
@@ -961,7 +979,7 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   let k := poolIndexWord pools untypedId pools.size 0
   if hk : k < pools.size then
     let p := pools[k]
-    if i < p.count then stackId p.stack (p.count - 1 - i) else SeLe4n.ObjId.sentinel
+    if i < p.count then stackId p.stack (p.topIndexW i) else SeLe4n.ObjId.sentinel
   else SeLe4n.ObjId.sentinel
 
 @[csimp] theorem windowObjId_eq_code : @windowObjId = @windowObjIdCode := by
@@ -970,7 +988,9 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
   · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk, ObjIdPool.peek]
-    split <;> rfl
+    split
+    · next hi => rw [ObjIdPool.topIndexW_eq _ hi]; rfl
+    · rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]; rfl
 
 /-- **`drawableObjIds` as compiled.** -/
