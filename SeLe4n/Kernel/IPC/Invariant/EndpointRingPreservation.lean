@@ -13,6 +13,9 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointSendInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
 import SeLe4n.Kernel.IPC.DualQueue.Core
 import SeLe4n.Kernel.IPC.WaitRing.Commute
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInvariant
+import SeLe4n.Kernel.IPC.Invariant.UnheldContextPop
 
 /-! # The endpoint rings across a block and a rendezvous
 
@@ -1109,5 +1112,153 @@ theorem endpointCallOnCore_preserves_waitRingsConsistent
                 (f := TCB.inactiveAfterCall payload.rewindsCaller) hI3
                 (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, rfl, rfl, rfl⟩)).parts
                 hC3).1
+
+/-! ## The reply step of a reply-receive
+
+The reply leg, the donation pop, the reply's capability transfer and the
+caller's answer each write scheduling-context bindings, replies, a thread's
+saved frame or run-queue links, and none of what a ring reads: each is a
+`NtfnFrame`, so the rings the receive leg reads are the rings of the entry. -/
+
+/-- A step that keeps the object store is a frame. -/
+theorem NtfnFrame.ofObjectsEq {st st' : SystemState} (h : st'.objects = st.objects) :
+    NtfnFrame st st' :=
+  .of_reach (.of_objects_eq h)
+
+/-- **WS-WQ WQ2.1**: the per-core reply keeps the wait rings — it agrees with
+the reference reply off the scheduler links (`endpointReplyOnCore_post_agrees`). -/
+theorem endpointReplyOnCore_preserves_waitRingsConsistent
+    (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : Concurrency.CoreId)
+    (st : SystemState) (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt) :
+    waitRingsConsistent (endpointReplyOnCore replier target msg executingCore st).1 := by
+  rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hObjInv with
+    hPre | ⟨r1, hStep1, hAgree⟩
+  · rw [hPre]; exact hRings
+  · exact waitRingsConsistent_of_objectsAgreeOffSchedulerLinks hAgree.objects
+      (endpointReply_preserves_waitRingsConsistent st r1 _ _ _ hRings hObjInv hStep1)
+
+/-- The pop of a context no thread holds: a context, replies and the
+recipient's binding. -/
+theorem NtfnFrame.ofReturnUnheld {st st' : SystemState} {s : SeLe4n.SchedContextId}
+    {c : SeLe4n.ThreadId} {n : Option SeLe4n.ThreadId} (hInv : st.objects.invExt)
+    (hPop : returnUnheldSchedContext st s c n = .ok st') : NtfnFrame st st' := by
+  obtain ⟨tF, tB⟩ := returnUnheldSchedContext_tcb_rewrite hInv hPop
+  exact ⟨fun k o hH => returnUnheldSchedContext_holder_iff hInv hPop k o hH,
+    fun k ty hy => let ⟨tx, hx, hR⟩ := tF k ty hy; ⟨tx, hx, .of_bindingRewrite hR⟩,
+    fun k tx hx => let ⟨ty, hy, hR⟩ := tB k tx hx; ⟨ty, hy, .of_bindingRewrite hR⟩⟩
+
+/-- The sever: a context and replies, no thread. -/
+theorem NtfnFrame.ofSeverUnheld {st st' : SystemState} {s : SeLe4n.SchedContextId}
+    {n : Option SeLe4n.ThreadId} (hInv : st.objects.invExt)
+    (hPop : severUnheldSchedContext st s n = .ok st') : NtfnFrame st st' := by
+  obtain ⟨-, -, -, -, -, -, tBwd, tFwd, -, -⟩ := severUnheldSchedContext_objects hInv hPop
+  exact ⟨fun k o hH => severUnheldSchedContext_holder_iff hInv hPop k o hH,
+    fun k ty hy => ⟨ty, tFwd k ty hy, .refl ty⟩, fun k tx hx => ⟨tx, tBwd k tx hx, .refl tx⟩⟩
+
+/-- The settle of a returned context: release fields and queues alone. -/
+theorem NtfnFrame.ofSettle (st : SystemState) (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
+    NtfnFrame st (SchedContextOps.settleReturnedContext st c s) :=
+  .of_reach (.of_agreeOffReleaseLinks (SchedContextOps.settleReturnedContext_agree st c s))
+
+/-- The pop at a head no thread holds, and its settle. -/
+theorem NtfnFrame.ofPopUnheld {st st' : SystemState} {rid : SeLe4n.ReplyId}
+    {target : SeLe4n.ThreadId} {home : Concurrency.CoreId} (hInv : st.objects.invExt)
+    (h : popUnheldReplyHead st rid target home = .ok st') : NtfnFrame st st' := by
+  rcases popUnheldReplyHead_objects_frame h with ⟨-, rfl⟩ | ⟨_, _, _, -, -, hP, rfl⟩ |
+      ⟨_, _, -, -, hS⟩
+  · exact .refl _
+  · exact (ofReturnUnheld hInv hP).trans (ofSettle _ _ _)
+  · exact ofSeverUnheld hInv hS
+
+/-- The held pop, its outer caller resolved: a pop frame. -/
+theorem NtfnFrame.ofKeepResolved {st st' : SystemState} {holder : SeLe4n.ThreadId}
+    {scId : SeLe4n.SchedContextId} (hInv : st.objects.invExt)
+    (h : keepDonatedSchedContextResolved st holder scId = .ok st') : NtfnFrame st st' := by
+  obtain ⟨_, -, hK⟩ := keepDonatedSchedContextResolved_ok_decompose h
+  exact .of_donationPopFrame (keepDonatedSchedContext_donationPopFrame hInv hK)
+
+/-- The donation return, its outer caller resolved: a pop frame. -/
+theorem NtfnFrame.ofReturnResolved {st st' : SystemState} {holder : SeLe4n.ThreadId}
+    {scId : SeLe4n.SchedContextId} {target : SeLe4n.ThreadId} (hInv : st.objects.invExt)
+    (h : returnDonatedSchedContextResolved st holder scId target = .ok st') : NtfnFrame st st' := by
+  obtain ⟨_, -, hR⟩ := returnDonatedSchedContextResolved_ok_decompose h
+  exact .of_donationPopFrame (returnDonatedSchedContext_donationPopFrame hInv hR)
+
+/-- A delivered frame staged in a thread's saved registers. -/
+theorem NtfnFrame.ofDeliveredFrame (S : SystemState) (p : SeLe4n.ThreadId)
+    (fr : Architecture.SyscallReturnFrame) (ws : List Architecture.PhysicalWrite) (hInv : S.objects.invExt) :
+    NtfnFrame S (Architecture.recordPhysicalWrites (Architecture.writeDeliveredFrameToTcb S p fr) ws) :=
+  (updateTcbKeeping (tid := p) (f := (·.withDeliveredFrame fr)) hInv
+    (fun _ => ⟨.refl _, rfl, rfl, rfl⟩)).trans (ofObjectsEq rfl)
+
+/-- **The reply-receive's donation pop** (seL4-MCS's `reply_pop`): a pop frame,
+with the returned context settled, or the pop at an unheld head. -/
+theorem NtfnFrame.ofReplyRecvPop {rid : SeLe4n.ReplyId} {target : SeLe4n.ThreadId}
+    {st st' : SystemState} {r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
+    (hInv : st.objects.invExt) (h : replyRecvPopDonation rid target st = .ok (r, st')) :
+    NtfnFrame st st' := by
+  unfold replyRecvPopDonation at h
+  split at h
+  case h_2 =>
+    split at h
+    · cases h
+    · rename_i hPop; cases h; exact ofPopUnheld hInv hPop
+  repeat' (first | split at h | dsimp only at h)
+  all_goals first
+    | (cases h; exact .refl _)
+    | (cases h; done)
+    | (cases h; exact ofKeepResolved hInv (by assumption))
+    | (cases h; exact (ofReturnResolved hInv (by assumption)).trans (ofSettle _ _ _))
+
+/-- **The caller's answer** (seL4's `doReplyTransfer` tail): the staged frame and
+the restart rewrite the caller's saved registers; the abandon deschedules it and
+marks it inactive.  None moves a ring field. -/
+theorem NtfnFrame.ofAnswerCaller (answer : Option Architecture.FaultReplyOutcome)
+    (S : SystemState) (p : SeLe4n.ThreadId) (capInfo : Nat) (hInv : S.objects.invExt) :
+    NtfnFrame S (replyRecvAnswerCaller answer S p capInfo) := by
+  cases answer with
+  | none =>
+    show NtfnFrame S (Architecture.stageDeliveredMessage S p capInfo)
+    unfold Architecture.stageDeliveredMessage
+    split
+    · split
+      · split
+        · exact NtfnFrame.ofDeliveredFrame _ _ _ _ hInv
+        · exact .refl _
+      · exact .refl _
+    · exact .refl _
+  | some o =>
+    cases o with
+    | restart frame =>
+      exact NtfnFrame.updateTcbKeeping (tid := p) hInv (fun _ => ⟨.refl _, rfl, rfl, rfl⟩)
+    | abandon =>
+      show NtfnFrame S (faultAbandonOnCore S p (faultAbandonCore S p))
+      unfold faultAbandonOnCore
+      exact (NtfnFrame.of_agreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)).trans
+        (NtfnFrame.updateTcbKeeping (tid := p)
+          (removeRunnableOnCore_objects_invExt S p _ hInv) (fun _ => ⟨.refl _, rfl, rfl, rfl⟩))
+
+/-- **WS-WQ WQ2.1: the receive leg of a reply-receive reads the rings of the
+entry.**  The reply leg, the donation pop, the reply's capability transfer and the
+caller's answer keep them; `replyRecvReceiveLegState` then hands over to
+`receiveReturnSchedContext`, whose own preservation the caller applies. -/
+theorem replyRecvAnswerState_waitRingsConsistent
+    (answer : Option Architecture.FaultReplyOutcome) (pre : SystemState)
+    (replier target : SeLe4n.ThreadId) (grant : Bool) (rid : SeLe4n.ReplyId)
+    (st1 st1q st1p : SystemState) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
+    (xs : CapTransferSummary) (hRings : waitRingsConsistent st1) (hObjInv : st1.objects.invExt)
+    (hPop : replyRecvPopDonation rid target st1 = .ok (r, st1q))
+    (hX : replyRecvReplyTransfer answer pre replier target grant st1q = .ok (xs, st1p)) :
+    waitRingsConsistent (replyRecvAnswerCaller answer st1p target xs.capInfo) ∧
+      (replyRecvAnswerCaller answer st1p target xs.capInfo).objects.invExt := by
+  have F1 := NtfnFrame.ofReplyRecvPop hObjInv hPop
+  have hI1 := replyRecvPopDonation_preserves_objects_invExt rid target st1 st1q r hObjInv hPop
+  have hX' := hX
+  rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX'
+  have F2 := NtfnFrame.receiveTransferCaps hI1 hX'
+  have hI2 := replyRecvReplyTransfer_objects_invExt hI1 hX
+  exact ⟨(((F1.trans F2).trans (NtfnFrame.ofAnswerCaller answer st1p target xs.capInfo hI2)).parts
+      hRings).1,
+    replyRecvAnswerCaller_preserves_objects_invExt answer st1p target xs.capInfo hI2⟩
 
 end SeLe4n.Kernel

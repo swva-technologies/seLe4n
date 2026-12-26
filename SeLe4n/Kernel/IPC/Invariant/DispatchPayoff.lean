@@ -14,6 +14,7 @@ import SeLe4n.Kernel.IPC.Invariant.FaultPreservation
 import SeLe4n.Kernel.IPC.Invariant.Reachability
 import SeLe4n.Kernel.IPC.Invariant.YieldPreservation
 import SeLe4n.Kernel.IPC.Invariant.ReplyBindingPairFrame
+import SeLe4n.Kernel.IPC.Invariant.EndpointRingPreservation
 
 /-!
 # The dispatch-tier `ipcInvariantFull` payoffs
@@ -371,10 +372,6 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
     (hBudgets1 : allTimeoutBudgetsNone
       (replyRecvReceiveLegState answer st tid grant rid prevCaller
         (endpointReplyOnCore tid prevCaller msg ec st).1))
-    -- **WS-WQ**: the receive leg reads the wait rings at the state it runs on.
-    (hRings1 : waitRingsConsistent
-      (replyRecvReceiveLegState answer st tid grant rid prevCaller
-        (endpointReplyOnCore tid prevCaller msg ec st).1))
     (hReplyIdValid1 : replyIdEstablishFresh
       (replyRecvReceiveLegState answer st tid grant rid prevCaller
         (endpointReplyOnCore tid prevCaller msg ec st).1) rid)
@@ -404,6 +401,10 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
     hReach.objects_invExt
   have hInv1 : ipcInvariantFull (endpointReplyOnCore tid prevCaller msg ec st).1 :=
     ipcInvariantFull_of_exceptDonationOwner_of_no_edge _ prevCaller hExc1 hNoEdge1
+  -- **WS-WQ**: the wait rings the receive leg reads are the entry's, carried
+  -- through the reply leg, the pop, the transfer and the answer.
+  have hRings1 := endpointReplyOnCore_preserves_waitRingsConsistent tid prevCaller msg ec st
+    hReach.waitRingsConsistent hReach.objects_invExt
   cases hReply : endpointReplyOnCore tid prevCaller msg ec st with
   | mk st1 res1 =>
       rw [hReply] at hStep hInv1 hObjInv1 hHolderDonation1 hStackValid1 hNoEdge1 hUnheldBound1 hCleanupStack1 hReceiverReady1 hBudgets1 hRings1 hReplyIdValid1 hReturnStage
@@ -423,7 +424,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
             obtain ⟨⟨xs, st1p⟩, hX⟩ := replyRecvReplyTransfer_ok answer st tid prevCaller grant st1q
             rw [hX] at hStep
             simp only at hStep
-            rw [replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ st1 st1q st1p returnedSc? xs hPop hX] at hCleanupStack1 hReceiverReady1 hBudgets1 hRings1 hReplyIdValid1 hReturnStage
+            rw [replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ st1 st1q st1p returnedSc? xs hPop hX] at hCleanupStack1 hReceiverReady1 hBudgets1 hReplyIdValid1 hReturnStage
             rw [replyRecvPoppedDonation_eq_of_ok _ _ st1 st1q returnedSc? hPop] at hReturnStage
             have hInv1q : ipcInvariantFull st1q :=
               replyRecvPopDonation_preserves_ipcInvariantFull
@@ -441,20 +442,24 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
               replyRecvReplyTransfer_objects_invExt hObjInv1q hX
             -- The caller is answered in the reply step (WS-SX SX32), before the
             -- receive leg.
+            have hRingsA := (replyRecvAnswerState_waitRingsConsistent answer st tid prevCaller grant
+              rid st1 st1q st1p returnedSc? xs hRings1 hObjInv1 hPop hX).1
             have hInv1a := replyRecvAnswerCaller_preserves_ipcInvariantFull answer st1p
               prevCaller xs.capInfo hObjInv1p0 hInv1p0
             have hObjInv1a := replyRecvAnswerCaller_preserves_objects_invExt answer st1p
               prevCaller xs.capInfo hObjInv1p0
-            generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hInv1a hObjInv1a hStep hCleanupStack1 hReceiverReady1 hBudgets1 hRings1 hReplyIdValid1 hReturnStage
+            generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hInv1a hObjInv1a hRingsA hStep hCleanupStack1 hReceiverReady1 hBudgets1 hReplyIdValid1 hReturnStage
             -- seL4-MCS `receiveIPC`'s `maybeReturnSchedContext`, before the
             -- receive leg; the leg's obligations are stated at its post-state.
             obtain ⟨hInv1p, hObjInv1p⟩ :=
               receiveReturnSchedContext_preserves_ipcInvariantFull true st1a tid hObjInv1a hInv1a
+            have hRingsP := receiveReturnSchedContext_preserves_waitRingsConsistent true st1a tid
+              hObjInv1a hRingsA
             obtain ⟨tcbR, hT1, hReadyR⟩ := hReceiverReady1
             have hT1obj := (SystemState.getTcb?_eq_some_iff _ tid tcbR).mp hT1
             have hInv2 := endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
               epId tid (some rid) ec (receiveReturnSchedContext true st1a tid)
-              hInv1p hObjInv1p hRings1 hCleanupStack1 hBudgets1
+              hInv1p hObjInv1p hRingsP hCleanupStack1 hBudgets1
               (fun r hr => by obtain rfl := Option.some.inj hr; exact hReplyIdValid1)
               (fun tcb hTcb => by
                 rw [hT1] at hTcb
@@ -486,7 +491,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
                           tid nextThread
                           returnedSc? st2 st3 () hObjInv2 hInv2 hNotOwner2
                           (endpointReceiveDualWithCapsOnCore_dequeuedNotOwner epId tid (some rid) ec
-                            _ st2 nextThread summary2 sgi2 hObjInv1p hInv1p hRings1 hNotOwner2 hRecv) hRet
+                            _ st2 nextThread summary2 sgi2 hObjInv1p hInv1p hRingsP hNotOwner2 hRecv) hRet
                         have hObjInv3 := hObjInv3f st3 hRet
                         rw [← hOut]
                         exact ⟨hInv3, hObjInv3⟩
@@ -629,12 +634,6 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
           executingCore st).1).getTcb? tid = some tcb ∧
       tcb.ipcState = .ready) ∧
     allTimeoutBudgetsNone (replyRecvReceiveLegState
-        (replyRecvArmAnswer decoded st prevCaller replyBadge) st tid replyGrant rid prevCaller
-      (endpointReplyOnCore tid prevCaller
-        (replyRecvArmLegMessage decoded st prevCaller replyBadge)
-        executingCore st).1) ∧
-    -- **WS-WQ**: the wait rings at the state the receive leg runs on.
-    waitRingsConsistent (replyRecvReceiveLegState
         (replyRecvArmAnswer decoded st prevCaller replyBadge) st tid replyGrant rid prevCaller
       (endpointReplyOnCore tid prevCaller
         (replyRecvArmLegMessage decoded st prevCaller replyBadge)
@@ -1391,7 +1390,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                       hInv.donationOwnerValid) hRF hFP hRP hB1 hStep
                 rw [ite_eq_right hSigR] at hStep
                 obtain ⟨hNoEdge1, hHolderDon1, hStackValid1, hUnheldB1,
-                    hCleanupStack1, hReady1, hBudgets1, hRings1, hRidFresh1, hRetStage⟩ :=
+                    hCleanupStack1, hReady1, hBudgets1, hRidFresh1, hRetStage⟩ :=
                   hPack.replyRecvStage rid prevCaller replyBadge replyGrant epId hSy hTgt hRR
                 cases hBody : replyRecvTransferOnCore epId tid rid prevCaller decoded.msgInfo.label
                     { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
@@ -1405,7 +1404,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                       epId tid rid prevCaller _ replyGrant
                       executingCore st stB summary
                       hPack.reachable hNoEdge1 hHolderDon1 hStackValid1
-                      hUnheldB1 hCleanupStack1 hReady1 hBudgets1 hRings1 hRidFresh1
+                      hUnheldB1 hCleanupStack1 hReady1 hBudgets1 hRidFresh1
                       hRetStage
                       (replyRecvTransferOnCore_ok hBody).2
                     rw [← hStep]

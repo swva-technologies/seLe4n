@@ -64,6 +64,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.endpointSendDualOnCore_preserves_waitRingsConsistent,
   ``SeLe4n.Kernel.endpointReceiveDualOnCore_preserves_waitRingsConsistent,
   ``SeLe4n.Kernel.endpointCallOnCore_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointReplyOnCore_preserves_waitRingsConsistent,
   ``SeLe4n.Kernel.WaitRing.waits_served_within,
   ``SeLe4n.Kernel.WaitRing.waits_insert_of_spec,
   ``SeLe4n.Kernel.WaitRing.popHead_spec,
