@@ -45,7 +45,7 @@ theorem waitRingsConsistent_of_getElem_eq {st st' : SystemState}
     (fun tid tx hT hNB => .inr ⟨tx, by rw [← h]; exact hT, hNB, rfl, rfl⟩)
 
 /-- The object rewrite a TCB write applies: `f` at a TCB, nothing elsewhere. -/
-def tcbObjectMap (f : TCB → TCB) : KernelObject → KernelObject
+noncomputable def tcbObjectMap (f : TCB → TCB) : KernelObject → KernelObject
   | .tcb t => .tcb (f t)
   | o => o
 

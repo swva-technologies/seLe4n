@@ -14,6 +14,7 @@ import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Platform.Boot
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # VSpace capability-binding suite (PR #845 review, P1)

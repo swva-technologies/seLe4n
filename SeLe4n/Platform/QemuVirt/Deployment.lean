@@ -334,7 +334,7 @@ noncomputable def qemuVirtPlatformConfigFor (board : SeLe4n.MachineConfig) : Pla
     machineConfig := board }
 
 /-- The configuration the `virt` boot checks, whatever the account. -/
-def qemuVirtBoundPlatformConfig : PlatformConfig :=
+noncomputable def qemuVirtBoundPlatformConfig : PlatformConfig :=
   { initialObjects := qemuVirtInitialObjects
     machineConfig := qemuVirtMachineConfig
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := QemuVirtPlatform)

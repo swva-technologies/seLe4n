@@ -1297,7 +1297,7 @@ noncomputable instance : DecidableEq KernelOperation :=
     true however many constructors the type gains.  The exhaustiveness
     tripwires were `niStepConstructorCoverage`'s match and
     `perCoreConfinementDerived`'s arms, never the counts. -/
-def KernelOperation.all : List KernelOperation :=
+noncomputable def KernelOperation.all : List KernelOperation :=
   [.endpointSendDual, .cspaceMint,
    .cspaceRevoke,
    .notificationSignal, .notificationWait, .cspaceInsertSlot,
@@ -1409,7 +1409,7 @@ theorem niStepConstructorCoverage
     Batch 4 (remaining): vspaceMapPage, vspaceUnmapPage, vspaceLookup,
       syscallDecodeError, syscallDispatchHigh, endpointCallWithDonationHigh, endpointReplyWithReversionHigh,
       handleInterrupt -/
-def kernelOperationNiConstructor : KernelOperation → String
+noncomputable def kernelOperationNiConstructor : KernelOperation → String
   | .endpointSendDual               => "endpointSendDual"
   | .cspaceMint                     => "cspaceMint"
   | .cspaceRevoke                   => "cspaceRevoke"

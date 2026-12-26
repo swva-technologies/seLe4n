@@ -20,6 +20,7 @@ import SeLe4n.Kernel.IPC.Invariant.Defs
 import SeLe4n.Platform.Boot
 import SeLe4n.Kernel.Architecture.ExceptionModel
 import SeLe4n.Kernel.Architecture.Assumptions
+import SeLe4n.Testing.SpecCopies
 
 /-! # Model Integrity Suite — Foundational Kernel Model Safety
 

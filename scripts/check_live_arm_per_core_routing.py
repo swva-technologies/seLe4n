@@ -446,7 +446,7 @@ private def routeReachesPerCoreSlot (env : Environment)
 the scheduler through `scheduleEffectiveOnCore` rather than through a field
 setter directly.  Detected only if the reach test above is live, so the fix for
 round 37 cannot silently regress into the hand-list it replaced. -/
-def routeSelfTestComposite (st : SeLe4n.Model.SystemState) :
+noncomputable def routeSelfTestComposite (st : SeLe4n.Model.SystemState) :
     Except SeLe4n.Model.KernelError SeLe4n.Model.SystemState :=
   SeLe4n.Kernel.scheduleEffectiveOnCore st SeLe4n.Kernel.Concurrency.bootCoreId
 

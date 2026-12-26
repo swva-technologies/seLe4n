@@ -304,7 +304,7 @@ theorem pageMappingAligned_of_mapPage {root root' : VSpaceRoot} {vaddr : SeLe4n.
 set_option compiler.extract_closed false in
 /-- **`mapPage` onto a free leaf entry**: `none` when the descriptor `d` the
 address's leaf entry holds is valid (the address is mapped), else `mapPage`. -/
-@[inline] def _root_.SeLe4n.Model.VSpaceRoot.mapPageFresh (root : VSpaceRoot) (d : UInt64)
+@[inline] noncomputable def _root_.SeLe4n.Model.VSpaceRoot.mapPageFresh (root : VSpaceRoot) (d : UInt64)
     (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions) : Option VSpaceRoot :=
   if d != 0 then none else root.mapPage vaddr paddr perms
 
@@ -335,7 +335,7 @@ entries on ARM64 (use-after-unmap vulnerability).
 
 V4-E/M-HW-4: Proof-accessible but not for direct dispatch — use
 `vspaceMapPageWithFlush` or `vspaceMapPageCheckedWithFlush` instead. -/
-def vspaceMapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
+noncomputable def vspaceMapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>
     match resolveAsidRoot st asid with
@@ -374,7 +374,7 @@ for production paths. See `vspaceMapPage` for rationale.
 
 V4-E/M-HW-4: Proof-accessible but not for direct dispatch — use
 `vspaceMapPageCheckedWithFlush` instead. -/
-def vspaceMapPageChecked (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
+noncomputable def vspaceMapPageChecked (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>
     if !vaddr.isCanonical then .error .addressOutOfBounds
@@ -402,7 +402,7 @@ production paths. Direct use without TLB flush creates stale entries on ARM64.
 
 V4-E/M-HW-4: Proof-accessible but not for direct dispatch — use
 `vspaceUnmapPageWithFlush` instead. -/
-def vspaceUnmapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
+noncomputable def vspaceUnmapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match resolveAsidRoot st asid with
     | none => .error .asidNotBound
@@ -520,7 +520,7 @@ theorem leafTranslationsAgree_of_objects_eq {st st' : SystemState}
   exact h asid rootId root hR' v
 
 /-- WS-H11: Deterministic VSpace translation helper returning physical address and permissions. -/
-def vspaceLookupFull (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
+noncomputable def vspaceLookupFull (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     Kernel (SeLe4n.PAddr × PagePermissions) :=
   fun st =>
     match resolveAsidRoot st asid with
@@ -532,7 +532,7 @@ def vspaceLookupFull (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
 
 /-- Deterministic VSpace translation helper with explicit failure on unresolved mappings.
 Returns only the physical address for backward compatibility. -/
-def vspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel SeLe4n.PAddr :=
+noncomputable def vspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel SeLe4n.PAddr :=
   fun st =>
     match resolveAsidRoot st asid with
     | none => .error .asidNotBound
@@ -562,7 +562,7 @@ def vspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel SeLe4n.PAd
 
     All production dispatch paths (syscall API, platform adapters) must use this
     function or `vspaceMapPageCheckedWithFlush`. -/
-def vspaceMapPageWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
+noncomputable def vspaceMapPageWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>
     match vspaceMapPage asid vaddr paddr perms st with
@@ -581,7 +581,7 @@ def vspaceMapPageWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : 
     only erases the mapping at `vaddr`. The targeted flush removes any stale TLB
     entries at `(asid, vaddr)`. Remaining entries are unaffected by HashMap erase
     frame (`getElem?_erase_ne`). -/
-def vspaceUnmapPageWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
+noncomputable def vspaceUnmapPageWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match vspaceUnmapPage asid vaddr st with
     | .error e => .error e
@@ -626,7 +626,7 @@ set_option compiler.extract_closed false in
     using `physicalAddressWidth` stored in `SystemState.machine`.
     This avoids requiring a separate `MachineConfig` at the API dispatch site;
     the width is read directly from the live machine state set during boot. -/
-def vspaceMapPageCheckedWithFlushFromState (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
+noncomputable def vspaceMapPageCheckedWithFlushFromState (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (paddr : SeLe4n.PAddr) (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>
     if !vaddr.isCanonical then .error .addressOutOfBounds

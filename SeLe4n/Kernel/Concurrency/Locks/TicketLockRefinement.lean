@@ -157,7 +157,7 @@ structure TicketLockConcrete where
 
 /-- **WS-SM SM2.D**: the unheld concrete state — both counters at
     zero.  Matches `TicketLock::new` in Rust. -/
-def TicketLockConcrete.unheld : TicketLockConcrete :=
+noncomputable def TicketLockConcrete.unheld : TicketLockConcrete :=
   { nextTicket := 0, serving := 0 }
 
 /-- **WS-SM SM2.D**: the simulation relation φ between the abstract
@@ -181,7 +181,7 @@ def ticketLockSim (abstract : TicketLockState) (concrete : TicketLockConcrete) :
 /-- **WS-SM SM2.D**: `ticketLockSim` is decidable.  Used by tests
     that need to check the simulation holds at a specific abstract
     + concrete state pair. -/
-instance decidableTicketLockSim (abstract : TicketLockState)
+noncomputable instance decidableTicketLockSim (abstract : TicketLockState)
     (concrete : TicketLockConcrete) : Decidable (ticketLockSim abstract concrete) := by
   unfold ticketLockSim
   exact inferInstance
@@ -317,7 +317,7 @@ def TicketLockConcrete.applyOp (s : TicketLockConcrete)
 
 /-- **WS-RR RR6.12**: an op is *observation-only* when it moves neither
 counter — the two loads and the two hints. -/
-def ConcreteTicketLockOp.isObservation : ConcreteTicketLockOp → Bool
+noncomputable def ConcreteTicketLockOp.isObservation : ConcreteTicketLockOp → Bool
   | .servingLoad _ | .nextTicketLoad _ | .sev _ | .wfeWait _ => true
   | _ => false
 
@@ -326,7 +326,7 @@ theorem TicketLockConcrete.applyOp_observation (s : TicketLockConcrete)
   cases op <;> simp_all [TicketLockConcrete.applyOp, ConcreteTicketLockOp.isObservation]
 
 /-- **WS-RR RR6.13**: execute a block of concrete ops. -/
-def ticketFoldBlock (conc : TicketLockConcrete)
+noncomputable def ticketFoldBlock (conc : TicketLockConcrete)
     (blk : List ConcreteTicketLockOp) : TicketLockConcrete :=
   blk.foldl TicketLockConcrete.applyOp conc
 
@@ -471,7 +471,7 @@ def TicketLockState.callerContract (s : TicketLockState) : TicketLockOp → Prop
   | .observeServing _ _ => True
 
 /-- `callerContract` is decidable, so a fixture can `decide` it. -/
-instance TicketLockState.decidableCallerContract (s : TicketLockState) (op : TicketLockOp) :
+noncomputable instance TicketLockState.decidableCallerContract (s : TicketLockState) (op : TicketLockOp) :
     Decidable (s.callerContract op) := by
   cases op <;> simp only [TicketLockState.callerContract] <;> exact inferInstance
 

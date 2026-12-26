@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Architecture.PerCoreCacheModel
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # A board with TLBs and instruction caches, for the test suites

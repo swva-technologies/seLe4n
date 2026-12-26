@@ -18,6 +18,7 @@ import SeLe4n.Platform.Boot
 import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Platform.RPi5.VSpaceBoot
 import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # AN9 Hardware Binding regression suite

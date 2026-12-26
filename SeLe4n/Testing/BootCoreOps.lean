@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n
 import SeLe4n.Kernel.Architecture.ExceptionModel
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # The live scheduler operations on the boot core, for the suites

@@ -211,7 +211,7 @@ def zero : SyscallReturnFrame := {}
 
 /-- Encode a frame as the raw register array in register order — the shape
 the trap layer writes back and the conformance vectors compare. -/
-def toRegs (f : SyscallReturnFrame) : Array UInt64 :=
+noncomputable def toRegs (f : SyscallReturnFrame) : Array UInt64 :=
   #[f.x0, f.x1, f.x2, f.x3, f.x4, f.x5]
 
 /-- Decode a raw register array (missing entries read as zero, matching a
@@ -1269,7 +1269,7 @@ discriminant `label - errorLabelBase`, unknown discriminants failing closed.
 An internal code (`KernelError.isInternal`, at or above
 `kernelErrorAbiBound`) is no status a caller can read, so its label fails
 closed too. -/
-def ofErrorLabel? (label : Nat) : Option KernelError :=
+noncomputable def ofErrorLabel? (label : Nat) : Option KernelError :=
   if errorLabelBase ≤ label then
     if label - errorLabelBase < KernelError.kernelErrorAbiBound then
       KernelError.ofDiscriminant? (label - errorLabelBase)
@@ -1862,7 +1862,7 @@ own capability pointer and request label, which is the §1.2 defect — and
 `x2`-`x5` are the caller's own, as seL4 leaves them.  Value shapes read what
 the arm staged (`dispatchArm_matches_returnShape` is what makes that read
 safe). -/
-def frameForShape (shape : ReturnShape) (staged : SyscallReturnFrame) :
+noncomputable def frameForShape (shape : ReturnShape) (staged : SyscallReturnFrame) :
     SyscallReturnFrame :=
   match shape with
   | .unit => emptyReplyFrame staged

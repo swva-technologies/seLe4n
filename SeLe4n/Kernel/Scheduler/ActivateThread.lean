@@ -149,7 +149,7 @@ back, building nothing. -/
 id names no core, as the verified steps commit nothing for such an id
 (`CoreDispatch.settleResidencyAt`'s guard).  Out of line, as
 `activateThreadOnCoreImpl` is, so its branch makes no join point in an entry. -/
-@[noinline] def activateThreadAt (st : SystemState) (coreId : UInt64) : SystemState :=
+@[noinline] noncomputable def activateThreadAt (st : SystemState) (coreId : UInt64) : SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | some c => activateThreadOnCore st c
   | none => st

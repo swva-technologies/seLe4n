@@ -43,14 +43,14 @@ set_option compiler.extract_closed false in
 when it has an IPC buffer the kernel may write (seL4's `doNormalTransfer`
 passes `transferCaps` the receiver's buffer, and a receiver with none receives
 no capabilities); `none` for a receiver that receives none. -/
-def receiverCapTarget? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def receiverCapTarget? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option (TCB × Option CSpaceAddr) :=
   match st.getTcb? receiver with
   | none => none
   | some rtcb => if receiverHasBuffer st rtcb then some (rtcb, receiveSlot? st rtcb) else none
 
 /-- **The receive slot of a receiver, if it can take a capability.** -/
-@[inline] def receiverCapSlot? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+@[inline] noncomputable def receiverCapSlot? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option CSpaceAddr :=
   (receiverCapTarget? st receiver).bind (·.2)
 
@@ -61,7 +61,7 @@ transfer reads it from (`receiverCapTarget?` of the pre-state).
 `none` covers the shapes that install nothing: a send asking to transfer no
 capabilities (`sendCapRequest`), an endpoint with no waiting receiver, and a
 receiver with no receive slot. -/
-def rendezvousCapsDestination? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def rendezvousCapsDestination? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) : Option SeLe4n.ObjId :=
   if (sendCapRequest st endpointId sender payload).isNone then none
   else (((st.getEndpoint? endpointId).bind (·.recvHead)).bind
@@ -105,7 +105,7 @@ frame makes (`senderFrameCapRequest`, read from its saved registers and IPC
 buffer as a sender's is) under the reply capability's grant right `grant`
 (seL4's `cap_reply_cap_get_capReplyCanGrant`, which `doReplyTransfer` passes
 to `doIPCTransfer`).  A replier without that right transfers nothing. -/
-def replyCapRequest (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool) :
+noncomputable def replyCapRequest (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match st.getTcb? replier with
   | none => none

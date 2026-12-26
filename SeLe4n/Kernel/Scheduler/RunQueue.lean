@@ -27,7 +27,7 @@ structure RunQueueLink where
 
 set_option compiler.extract_closed false in
 /-- The link of a thread with no place in the queue. -/
-def RunQueueLink.none : RunQueueLink := {}
+noncomputable def RunQueueLink.none : RunQueueLink := {}
 
 /-- **One core's run queue, as the proofs see it**: the queued threads in the
 order they joined, each with the priority it is queued at.  It is ghost state

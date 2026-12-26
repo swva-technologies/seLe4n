@@ -12,6 +12,7 @@ import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.Helpers
 import SeLe4n.Platform.Boot
 import SeLe4n.Kernel.InformationFlow.ProjectionPerCore
+import SeLe4n.Testing.SpecCopies
 
 set_option maxRecDepth 1024
 

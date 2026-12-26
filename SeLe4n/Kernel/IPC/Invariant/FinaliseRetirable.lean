@@ -290,12 +290,12 @@ def threadRecordQuiesced (st : SystemState) (x : SeLe4n.ObjId) : Prop :=
 
 /-- **The state a thread's finalisation ends its own IPC on**: its notification
 unbound, then its blocked IPC cancelled. -/
-abbrev finaliseThreadAfterCancel (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable abbrev finaliseThreadAfterCancel (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   finaliseThreadCancel (finaliseThreadUnbindNotification st tid) tid
 
 /-- **The state a thread's finalisation unbinds its context on**: its IPC
 ended, then suspended and released by every core. -/
-abbrev finaliseThreadAfterRelease (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable abbrev finaliseThreadAfterRelease (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   finaliseThreadReleaseCores (cancelYieldTo (finaliseThreadSuspend
     (finaliseThreadAfterCancel st tid) tid) tid) tid
 

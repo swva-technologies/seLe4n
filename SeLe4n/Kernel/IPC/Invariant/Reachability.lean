@@ -360,7 +360,7 @@ distinct ids off the three object ids above will do for the predicate. -/
 def donationChainWitnessOuterCaller : SeLe4n.ThreadId := ⟨14⟩
 
 /-- The inner call's caller — the intermediate server, calling onward. -/
-def donationChainWitnessInnerCaller : SeLe4n.ThreadId := ⟨15⟩
+noncomputable def donationChainWitnessInnerCaller : SeLe4n.ThreadId := ⟨15⟩
 
 /-- The witness's scheduling context, heading the inner call's reply.  Public
 because a consumer of the witness needs its objects: WS-OD OD3.8 pops this stack
@@ -372,7 +372,7 @@ def witnessChainSchedContext : SchedContext :=
 
 /-- The witness's inner (head) reply: heads the context (`next := .head`), links
 down to the outer one.  Public for the same reason as `witnessChainSchedContext`. -/
-def witnessChainInnerReply : Reply :=
+noncomputable def witnessChainInnerReply : Reply :=
   { replyId := donationChainWitnessInner,
     callerCode := SeLe4n.ThreadId.linkCode (some donationChainWitnessInnerCaller),
     prevCode := donationChainWitnessOuter.word,
@@ -389,18 +389,18 @@ def witnessChainOuterReply : Reply :=
 -- The three stores are the pure store (`withObjectStored`, `v0.35.73`): each
 -- key held nothing in the boot state, and the witness the pop is run on now
 -- carries the store's own bookkeeping.
-private def chainWitnessSt1 : SystemState :=
+private noncomputable def chainWitnessSt1 : SystemState :=
   (default : SystemState).withObjectStored donationChainWitnessContext.toObjId
     (.schedContext witnessChainSchedContext)
 
-private def chainWitnessSt2 : SystemState :=
+private noncomputable def chainWitnessSt2 : SystemState :=
   chainWitnessSt1.withObjectStored donationChainWitnessOuter.toObjId
     (.reply witnessChainOuterReply)
 
 /-- WS-OD OD2.4: the state a depth-2 Call chain leaves — the context heads the
 inner call's reply, which links down to the outer call's, and every link is
 answered by the object it names. -/
-def donationChainWitness : SystemState :=
+noncomputable def donationChainWitness : SystemState :=
   chainWitnessSt2.withObjectStored donationChainWitnessInner.toObjId
     (.reply witnessChainInnerReply)
 

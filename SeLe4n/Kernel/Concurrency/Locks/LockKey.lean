@@ -72,7 +72,7 @@ protected def le : LockKey → LockKey → Prop
 sits at.  The permitted-kinds consistency layer (`LockSetTransitions.lean`
 §`permittedKinds`) reads it; with the two scheduler kinds on the ladder it is
 total. -/
-def kind : LockKey → LockKind
+noncomputable def kind : LockKey → LockKind
   | .objStore => .objStore
   | .object l => l.kind
   | .runQueue _ => .runQueue
@@ -87,7 +87,7 @@ def kind : LockKey → LockKind
 /-- **LS1.2**: the object a key names, when it names one.  Two object keys at
 one `ObjId` name the same object, so a footprint that must not name an object
 twice states distinctness of this projection. -/
-def objId? : LockKey → Option SeLe4n.ObjId
+noncomputable def objId? : LockKey → Option SeLe4n.ObjId
   | .object l => some l.objId
   | _ => none
 
@@ -103,7 +103,7 @@ instance decLe (a b : LockKey) : Decidable (LockKey.le a b) := by
 noncomputable instance : LE LockKey := ⟨LockKey.le⟩
 noncomputable instance : LT LockKey := ⟨fun a b => a ≤ b ∧ a ≠ b⟩
 instance (a b : LockKey) : Decidable (a ≤ b) := decLe a b
-instance (a b : LockKey) : Decidable (a < b) :=
+noncomputable instance (a b : LockKey) : Decidable (a < b) :=
   inferInstanceAs (Decidable (a ≤ b ∧ a ≠ b))
 
 /-- **LS1.1**: reflexivity, from each arm's own. -/

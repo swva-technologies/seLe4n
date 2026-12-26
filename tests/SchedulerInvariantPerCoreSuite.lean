@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Scheduler.Invariant.PerCore
 import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM4.C — Per-core scheduler invariant migration test suite

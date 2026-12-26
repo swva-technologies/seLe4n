@@ -532,7 +532,7 @@ receives on.  Every wait queue is a ring through the same four TCB links
 (`waitPrev` / `waitNext` and the run-leader pair), as seL4 MCS threads its
 endpoint and notification queues through one `tcbEPNext` / `tcbEPPrev` pair,
 so a thread is on at most one ring and this is which. -/
-def _root_.SeLe4n.Model.ThreadIpcState.ringWait? : ThreadIpcState → Option SeLe4n.ObjId
+noncomputable def _root_.SeLe4n.Model.ThreadIpcState.ringWait? : ThreadIpcState → Option SeLe4n.ObjId
   | .blockedOnNotification o => some o
   | .blockedOnSend o => some o
   | .blockedOnReceive o => some o
@@ -2414,7 +2414,7 @@ equality of this projection at a key says both *the same kind is there* and *it
 carries the same links*.  Everything the chain walk reads of a Reply is here;
 `caller`, `replyId` and `lock` are deliberately absent, because a link is
 validated by the target's own upward link and never by who is blocked on it. -/
-def replyStackLinks? :
+noncomputable def replyStackLinks? :
     Option KernelObject → Option (Option SeLe4n.ReplyId × Option ReplyStackLink)
   | some (.reply r) => some (r.prev, r.next)
   | _ => none
@@ -2427,7 +2427,7 @@ noncomputable def schedContextStackHead? : Option KernelObject → Option (Optio
 
 /-- The reply-stack links at a reply id of a state — `replyStackLinks?` applied
 to the state's own lookup, so the walk and the frame read one projection. -/
-def replyStackLinksAt? (st : SystemState) (rid : SeLe4n.ReplyId) :
+noncomputable def replyStackLinksAt? (st : SystemState) (rid : SeLe4n.ReplyId) :
     Option (Option SeLe4n.ReplyId × Option ReplyStackLink) :=
   replyStackLinks? (st.getObject? rid.toObjId)
 
@@ -2512,7 +2512,7 @@ Three decisions, each a decision rather than a default.
 * **The chain is returned, not merely accepted.**  The list is what makes
   `donationChainFrom_mem` available, and with it the freshness fact the push
   needs — a Reply carrying no upward link is on no chain. -/
-def donationChainWalk (st : SystemState) :
+noncomputable def donationChainWalk (st : SystemState) :
     ReplyStackLink → Nat → Option SeLe4n.ReplyId → Option (List SeLe4n.ReplyId)
   | _, _, none => some []
   | _, 0, some _ => none
@@ -2526,7 +2526,7 @@ def donationChainWalk (st : SystemState) :
 
 /-- The walk of a context's stack from its head: the first frame must head this
 context, every later frame must answer the frame above it. -/
-def donationChainFrom (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def donationChainFrom (st : SystemState) (scId : SeLe4n.SchedContextId)
     (fuel : Nat) (rid? : Option SeLe4n.ReplyId) : Option (List SeLe4n.ReplyId) :=
   donationChainWalk st (.head scId) fuel rid?
 

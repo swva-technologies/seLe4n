@@ -98,11 +98,11 @@ structure DeadlockTheorem where
   category    : DeadlockCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited DeadlockTheorem :=
+noncomputable instance : Inhabited DeadlockTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def DeadlockTheorem.description (t : DeadlockTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def DeadlockTheorem.description (t : DeadlockTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def DeadlockTheorem.identifier (t : DeadlockTheorem) : String := stringOfPacked t.identifierKey

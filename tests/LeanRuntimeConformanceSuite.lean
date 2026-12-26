@@ -3,6 +3,7 @@ Copyright (c) 2026 seLe4n contributors. All rights reserved.
 Released under GPL-3.0-or-later as described in the file LICENSE.
 -/
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # Lean runtime conformance — the shared fixture (WS-BP BP2.2)

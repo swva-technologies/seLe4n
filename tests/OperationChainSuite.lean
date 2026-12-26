@@ -13,6 +13,7 @@ import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Testing.Helpers
 import SeLe4n.Platform.Boot
 import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Testing.SpecCopies
 
 set_option maxRecDepth 1024
 

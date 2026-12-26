@@ -696,7 +696,7 @@ def unknownSyscallEntry (coreId esr far : UInt64) : BaseIO Unit :=
 
 /-- **WS-BP BP7.9**: the step the FP/SIMD access entry commits — the lazy switch
 on the core the raw id names, inert for an id that names none. -/
-def fpAccessEntryStep (st : SystemState) (coreId : UInt64) (live : Option FpContext) :
+noncomputable def fpAccessEntryStep (st : SystemState) (coreId : UInt64) (live : Option FpContext) :
     Architecture.FpAccessOutcome × SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | none => (.inert, st)

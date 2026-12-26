@@ -353,7 +353,7 @@ theorem shootdown_wait_loop_terminates
 /-- **WS-SM SM7.B.6**: the fuel-bounded acquire-poll, from poll index
 `i` — returns the first index at which `allAcked` holds, or `none`
 after `fuel` polls (the timeout verdict). -/
-def waitAllAckedFrom (states : Nat → TlbShootdownState) :
+noncomputable def waitAllAckedFrom (states : Nat → TlbShootdownState) :
     Nat → Nat → Option Nat
   | _, 0 => none
   | i, fuel + 1 =>
@@ -364,7 +364,7 @@ def waitAllAckedFrom (states : Nat → TlbShootdownState) :
 `fuel` snapshots for `allAcked` (the model of
 `shootdown.rs::wait_all_acked_bounded`'s spin; one snapshot per
 iteration). -/
-def waitAllAckedBounded (fuel : Nat)
+noncomputable def waitAllAckedBounded (fuel : Nat)
     (states : Nat → TlbShootdownState) : Option Nat :=
   waitAllAckedFrom states 0 fuel
 
@@ -538,13 +538,13 @@ theorem AtomicLocation.shootdownRoundLockAt_ne_shootdownAckOf
 the model of `compare_exchange(false, true)`: succeeds exactly on an
 unheld lock, and the lock is held afterwards in either case (a failed
 CAS leaves the *other* holder's `true` in place). -/
-def roundLockTryAcquire (held : Bool) : Bool × Bool :=
+noncomputable def roundLockTryAcquire (held : Bool) : Bool × Bool :=
   if held then (false, true) else (true, true)
 
 /-- **WS-SM SM7.B.7**: the release — an unconditional `store(false)`;
 only the holder calls it (the Lean dispatch seam releases only after
 its own successful cooperative acquire). -/
-def roundLockRelease (_held : Bool) : Bool := false
+noncomputable def roundLockRelease (_held : Bool) : Bool := false
 
 /-- **WS-SM SM7.B.7**: the CAS succeeds iff the lock was free. -/
 @[simp] theorem roundLockTryAcquire_success_iff (held : Bool) :

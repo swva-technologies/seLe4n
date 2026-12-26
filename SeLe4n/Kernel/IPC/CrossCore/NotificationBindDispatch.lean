@@ -166,7 +166,7 @@ so a `.notificationWait` issued on a *non-boot* core deschedules the blocked cal
 on **its own** core rather than the boot core.  The wait analogue of
 `notificationSignalBoundCrossCoreDispatch`; a wait surfaces no cross-core SGI (it
 pokes no other core), so the result carries only the consumed badge. -/
-def notificationWaitCrossCoreDispatch (notificationId : SeLe4n.ObjId)
+noncomputable def notificationWaitCrossCoreDispatch (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=

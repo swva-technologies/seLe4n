@@ -588,7 +588,7 @@ theorem untypedRetypeWindowRefusalCode_eq_req (st : SystemState) (src dst : CSpa
 /-- **A window as compiled**: the compiled refusal, then the compiled carves
 and their ids' draw (`untypedRetypeWindowRefusalCode`,
 `untypedRetypeWindowResultCode`) at the request's own words. -/
-def untypedRetypeWindowCompiled (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
+noncomputable def untypedRetypeWindowCompiled (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
     Kernel Unit :=
   fun st =>
     match untypedRetypeWindowRefusalCode st src dst req.kindWord req.sizeWord count with

@@ -51,7 +51,7 @@ theorem length_le_of_nodup_mem {α : Type} [BEq α] [LawfulBEq α] :
   if h : i < n then ⟨v.get ⟨i, h⟩⟩ else ⟨0⟩
 
 /-- The first `c` entries of the stack `v`, as ids (a proof view). -/
-def stackIds {n : Nat} (v : WordVec n) (c : Nat) : Array SeLe4n.ObjId :=
+noncomputable def stackIds {n : Nat} (v : WordVec n) (c : Nat) : Array SeLe4n.ObjId :=
   Array.ofFn (n := c) fun i => stackId v i.val
 
 @[simp] theorem size_stackIds {n : Nat} (v : WordVec n) (c : Nat) : (stackIds v c).size = c := by
@@ -168,7 +168,7 @@ structure ObjIdPool where
 namespace ObjIdPool
 
 /-- The free ids, the top last (a proof view of the stack's words). -/
-def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
+noncomputable def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
 
 theorem free_size (p : ObjIdPool) : p.free.size = p.count := size_stackIds _ _
 
@@ -432,7 +432,7 @@ set_option compiler.extract_closed false in
 /-- The ids of `[base, base + size)` that `present` does not hold, highest
 first, so the stack's top is the lowest.  An id is a 64-bit word, so the range
 stops below `2 ^ 64`. -/
-def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
+noncomputable def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
   (((List.range (min size (2 ^ 64 - base))).reverse.map fun i =>
     SeLe4n.ObjId.ofNat (base + i)).filter fun x => !present x)
 
@@ -466,7 +466,7 @@ theorem rangeFreeIds_nodup (base size : Nat) (present : SeLe4n.ObjId → Bool) :
 
 /-- **The byte per id of `[base, base + size)`**: `1` for an id `present` does
 not hold, `0` for one it does. -/
-def rangeMember (base size : Nat) (present : SeLe4n.ObjId → Bool) : ByteArray :=
+noncomputable def rangeMember (base size : Nat) (present : SeLe4n.ObjId → Bool) : ByteArray :=
   ⟨((List.range size).map fun i =>
     if present (SeLe4n.ObjId.ofNat (base + i)) then (0 : UInt8) else 1).toArray⟩
 
@@ -520,7 +520,7 @@ theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
-def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
+noncomputable def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
     (present : SeLe4n.ObjId → Bool) : ObjIdPool :=
   ofRangeWith base size fits hw present _ _ rfl rfl
 

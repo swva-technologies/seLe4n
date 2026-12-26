@@ -33,7 +33,7 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- A register file with its return window (`x0`–`x5`) cleared. -/
-def _root_.SeLe4n.RegisterFile.offFrame (r : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
+noncomputable def _root_.SeLe4n.RegisterFile.offFrame (r : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
   { r with x0 := 0, x1 := 0, x2 := 0, x3 := 0, x4 := 0, x5 := 0 }
 
 @[simp] theorem _root_.SeLe4n.RegisterFile.offFrame_stageReturnFrame (r : SeLe4n.RegisterFile)
@@ -56,7 +56,7 @@ theorem _root_.SeLe4n.RegisterFile.stageReturnFrame_of_offFrame {a b : SeLe4n.Re
 
 /-- The part of thread `t`'s context the bank must match: all of it, but for the
 caller `c0`, whose return window the dispatch stages ahead of the bank. -/
-def maskRegs (c0 t : SeLe4n.ThreadId) (r : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
+noncomputable def maskRegs (c0 t : SeLe4n.ThreadId) (r : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
   if t = c0 then r.offFrame else r
 
 /-- WS-ZA ZA6.28: **core `e`'s bank agrees with its current thread's saved

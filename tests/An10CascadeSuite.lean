@@ -14,6 +14,7 @@ import SeLe4n.Kernel.Architecture.IpcBufferRead
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # AN10 — AK7 cascade closure regression suite

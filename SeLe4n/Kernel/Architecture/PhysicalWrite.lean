@@ -157,7 +157,7 @@ under `TCR_EL1`'s write-back, inner-shareable walk attributes), nor an ASID
 invalidation, nor a user word (a thread's own buffer: a thread that executes
 what it or the kernel wrote there unifies it itself, through
 `.vspaceUnifyInstruction`). -/
-def icacheMaintenance : PhysicalWrite → Option ICacheInvalidation
+noncomputable def icacheMaintenance : PhysicalWrite → Option ICacheInvalidation
   | .zeroPage base => some (.cleanRangeIallu base SeLe4n.pageBytes)
   | .storeDescriptor _ _ => none
   | .invalidateAsid _ => none
@@ -206,7 +206,7 @@ noncomputable def ledgerCapacityBytes : Nat := ledgerEntryBytes * ledgerCapacity
 theorem ledgerCapacityBytes_eq : ledgerCapacityBytes = 24576 := rfl
 
 /-- The first `n` entries of a ledger buffer, as the HAL reads them. -/
-def decodeLedger (b : ByteArray) : Nat → List (UInt64 × UInt64 × UInt64)
+noncomputable def decodeLedger (b : ByteArray) : Nat → List (UInt64 × UInt64 × UInt64)
   | 0 => []
   | n + 1 => decodeLedger b n ++
       [(le64At b (ledgerEntryBytes * n), le64At b (ledgerEntryBytes * n + 8),

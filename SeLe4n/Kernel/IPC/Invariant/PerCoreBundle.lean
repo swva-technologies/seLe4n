@@ -91,7 +91,7 @@ the definitional counterpart of the operational wake target
 coherence lemma `determineTargetCore_eq_threadHomeCore` (preservation
 layer) pins the two together, so the per-core invariant slices partition
 threads by exactly the core the cross-core wake path delivers them to. -/
-def threadHomeCore (tcb : TCB) : CoreId :=
+noncomputable def threadHomeCore (tcb : TCB) : CoreId :=
   tcb.cpuAffinity.getD bootCoreId
 
 -- ============================================================================

@@ -49,10 +49,10 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.207` (`lakefile.toml`) |
+| **Package version** | `0.37.208` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 674,106 across 781 Lean files |
-| **Test LoC** | 85,485 across 66 Lean test suites |
+| **Production LoC** | 675,033 across 783 Lean files |
+| **Test LoC** | 85,548 across 66 Lean test suites |
 | **Proved declarations** | 26,768 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |

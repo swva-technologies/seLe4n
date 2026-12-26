@@ -52,7 +52,7 @@ caller meets a waiter of the other side rather than queueing behind it, so one
 side waits at a time).  The endpoint's word is read before any write: the new
 first waiter is the newcomer when the ring was empty or the newcomer outranks
 the old first waiter (`WaitRing.headAfterInsert`). -/
-def endpointQueueEnqueue
+noncomputable def endpointQueueEnqueue
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -83,7 +83,7 @@ def endpointQueueEnqueue
 (`isReceiveQ`) or send side: the waiter, its record as read before the pop,
 and the state with it off the ring holding no link.  Refused with
 `endpointQueueEmpty` when that side has no waiter. -/
-def endpointQueuePopHead
+noncomputable def endpointQueuePopHead
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (st : SystemState) : Except KernelError (SeLe4n.ThreadId × TCB × SystemState) :=

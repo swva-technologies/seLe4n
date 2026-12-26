@@ -599,7 +599,7 @@ committing entry is checked before the first write, and the state-hold gate
 refuses a new hold; no frozen operation and no second representation, so a
 kernel transition is written once, over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202; KI4 step 4 v0.37.208)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
 `SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
@@ -623,8 +623,14 @@ enumeration decoders the `DecidableEq` derivation compiles (`T.ofNat`, read
 from the theorem `T.ofNat_ctorIdx` beside it); all are refused in reached code
 and in the image. Its third step (v0.37.202) emptied the `unreached` list: the
 gate reads each test executable before optimisation, so kernel code a suite
-runs only through inlining is on the suite-only list. KI4 clears that list
-next, by pointing the suites at the compiled arms. Plan:
+runs only through inlining is on the suite-only list. Its fourth step
+(v0.37.208) gave the tests generated copies: `SeLe4n.Testing.SpecCopies`
+(`test_copy_all`) copies every kernel definition with no compiled form into a
+`TestCopy` constant joined to it by an `rfl` `@[csimp]`, and the suites, the
+harness and the probes import it while no kernel module does, so about 1,300
+definitions only proofs and tests need are `noncomputable` (`classTwoOnly`
+912 → 158). KI4 step 5 takes the ghost lock brackets out of the compiled
+entries' code and replaces the derived equality instances the rest hold. Plan:
 [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
 **Standing constraints for new code:** a new compiled declaration of the
 kernel image is reached from its roots or is on a pin with its reason; the
@@ -632,7 +638,9 @@ pins only shrink; nothing the HAL names is excluded; the HAL calls no module
 initializer, and a constant kernel code reads is initialized by the builder's
 initializer, never by hand. A new instance of a kernel type that only proofs
 use is `noncomputable` (`decEqVia` for equality), its computable copy in
-`SeLe4n.Testing.ObjectComparison` if a suite runs it.
+`SeLe4n.Testing.ObjectComparison` if a suite runs it. A specification only
+proofs and tests use is `noncomputable`; tests reach it through its generated
+copy, so never keep it computable for a suite.
 
 ### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194; WQ2.1 v0.37.199)
 

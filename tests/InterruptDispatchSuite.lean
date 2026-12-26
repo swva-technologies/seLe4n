@@ -13,6 +13,7 @@ import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Platform.RPi5.Board
 import SeLe4n.Platform.QemuVirt.Board
+import SeLe4n.Testing.SpecCopies
 
 /-! # AK3-C.5 / AK3-L: Interrupt Dispatch Regression Tests
 

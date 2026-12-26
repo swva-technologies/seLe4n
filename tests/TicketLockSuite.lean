@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission
 import SeLe4n.Kernel.Concurrency.Types
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM2.B (tests) — TicketLock test suite

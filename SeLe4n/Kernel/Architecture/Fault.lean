@@ -157,7 +157,7 @@ def classifySynchronousExceptionOfEsr (esr : UInt64) : SynchronousExceptionClass
 /-- AG3-C: Classify a synchronous exception from its context — the `ESR_EL1`
     classification (`classifySynchronousExceptionOfEsr`) of the context's
     `esr`, by definition. -/
-def classifySynchronousException (ectx : ExceptionContext) : SynchronousExceptionClass :=
+noncomputable def classifySynchronousException (ectx : ExceptionContext) : SynchronousExceptionClass :=
   classifySynchronousExceptionOfEsr ectx.esr
 
 /-- Review round (PR #887): the two current-EL abort syndromes classify as a
@@ -194,7 +194,7 @@ The VM-fault payload comes from `ectx.far` / `ectx.esr`, which is the reason
 this function takes the whole `ExceptionContext` rather than the nullary
 `SynchronousExceptionClass`: a class-to-fault map has no address to report and
 could only invent one. -/
-def faultOfExceptionContext (ectx : ExceptionContext) : Option Fault :=
+noncomputable def faultOfExceptionContext (ectx : ExceptionContext) : Option Fault :=
   match classifySynchronousException ectx with
   | .svc          => none
   | .kernelAbort  => none
@@ -290,7 +290,7 @@ theorem faultOfExceptionContext_abort_prefetch_distinguishes
 delivery transition uses.  A missing TCB yields the syndrome words alone; the
 caller has already failed closed on the lookup before it gets here, so the
 arm exists for totality, not as a path. -/
-def faultContextOfThread (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def faultContextOfThread (st : SystemState) (tid : SeLe4n.ThreadId)
     (faultIP spsr : UInt64) : FaultContext :=
   match st.getTcb? tid with
   | some tcb => FaultContext.ofRegisterFile tcb.registerContext faultIP spsr
@@ -359,14 +359,14 @@ failure as `setMRs_lookup_failure` writes it (`LookupFault.wordCount` words:
 the type, then `BitsLeft`, then `BitsFound` or `GuardFound` and `BitsFound`),
 at seL4's `seL4_CapFault_*` offsets: **4** for an invalid root, 5 for a
 missing capability, 6 for a depth mismatch, 7 for a guard mismatch. -/
-def faultMessageLength : Fault → Nat
+noncomputable def faultMessageLength : Fault → Nat
   | .vmFault _ _ _        => 4
   | .capFault _ _ lf      => 3 + lf.wordCount
   | .unknownSyscall _     => 13
   | .userException _ _    => 5
 
 /-- WS-RR RR4.4: the `seL4_Fault_tag` a fault is delivered under. -/
-def faultLabel : Fault → Nat
+noncomputable def faultLabel : Fault → Nat
   | .vmFault _ _ _        => FaultLabel.vmFault
   | .capFault _ _ _       => FaultLabel.capFault
   | .unknownSyscall _     => FaultLabel.unknownSyscall
@@ -468,7 +468,7 @@ into the receiver's IPC buffer as seL4's `setMRs_fault` does
 `IpcBufferRead.ipcBufferSlotPAddr?` resolves for a writable RAM mapping), so
 an `unknownSyscall` (13 words) or `userException` (5 words) handler reads its
 whole message through `seL4_GetMR`. -/
-def encodeFault (f : Fault) (ctx : FaultContext) :
+noncomputable def encodeFault (f : Fault) (ctx : FaultContext) :
     MessageInfo × Array SeLe4n.RegValue :=
   ({ length := faultMessageLength f, extraCaps := 0, label := faultLabel f },
    match f with
@@ -508,7 +508,7 @@ be exactly the tag's layout length, and the register array must actually hold
 that many words.  A `capFault` additionally requires its lookup failure to be
 one `encodeFault` writes: a type word seL4 defines, the length its fields
 take, and each field word the one its fault re-encodes to. -/
-def decodeFault (mi : MessageInfo) (regs : Array SeLe4n.RegValue) : Option Fault :=
+noncomputable def decodeFault (mi : MessageInfo) (regs : Array SeLe4n.RegValue) : Option Fault :=
   if regs.size < mi.length then none
   else if mi.label = FaultLabel.vmFault ∧ mi.length = 4 then
     some (.vmFault (wordAt regs 1) (wordAt regs 3) (decodeFlag (wordAt regs 2)))
@@ -635,7 +635,7 @@ the outcome abandons it.  Named because it is the quantity every statement
 about "where does the thread go next" is really about — including RR4.19's,
 where the answer for an abandoned thread being `none` *is* the progress
 property. -/
-def restartPC? : FaultReplyOutcome → Option UInt64
+noncomputable def restartPC? : FaultReplyOutcome → Option UInt64
   | .restart f => some f.pc
   | .abandon   => none
 

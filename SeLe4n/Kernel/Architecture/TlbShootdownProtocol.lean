@@ -110,7 +110,7 @@ one entry per cached translation — its coverage equals `.vae1`.)
 
 Encoding collisions (two model-distinct entries with equal encodings)
 make `op` cover both — over-invalidation, always safe. -/
-def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
+noncomputable def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
   match op with
   | .vmalle1 => true
   | .vae1 a v =>
@@ -480,7 +480,7 @@ single view's transition; removal is always sound for any executing
 core because the runtime instruction is the *broadcast* (IS/OS)
 variant, which reaches the boot core's TLB from any PE in the sharing
 domain (ARM ARM C6.2.311). -/
-def tlbShootdownLocal (st : SystemState) (op : TlbInvalidation) :
+noncomputable def tlbShootdownLocal (st : SystemState) (op : TlbInvalidation) :
     SystemState :=
   { st with tlb := applyTlbInvalidation st.tlb op }
 
@@ -518,7 +518,7 @@ converts overflow into a full-flush collapse rather than an error.
 The round open is the SM7.A masked form (`beginShootdownRoundFor`):
 only the targets are waited on; non-targets (offline cores at the
 runtime seam) are born-acknowledged. -/
-def tlbShootdownBroadcast (st : SystemState) (initiator : CoreId)
+noncomputable def tlbShootdownBroadcast (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (op : TlbInvalidation) :
     Option (SystemState × List (CoreId × SgiKind)) :=
   match targets.foldlM
@@ -782,7 +782,7 @@ theorem tlbShootdownBroadcast_preserves_pendingBounded {st st' : SystemState}
 runtime to retire.  Deliberately does **not** touch the ack slot or the
 TLB view: the runtime executes the hardware TLBIs *between* this
 commit and the acknowledgment commit (the SM7.A drain/ack seam). -/
-def tlbShootdownDrainOnCore (st : SystemState) (c : CoreId) :
+noncomputable def tlbShootdownDrainOnCore (st : SystemState) (c : CoreId) :
     SystemState × List TlbShootdownDescriptor :=
   let (drained, sd') := drainShootdowns st.tlbShootdown c
   ({ st with tlbShootdown := sd' }, drained)
@@ -794,7 +794,7 @@ longer contains the retired operands".  This is the model reading the
 SM7.B.4 release-acquire pairing certifies against the hardware: the
 Rust handler release-stores the flag only after its TLBIs have
 `dsb`-completed. -/
-def tlbShootdownAckOnCore (st : SystemState) (c : CoreId)
+noncomputable def tlbShootdownAckOnCore (st : SystemState) (c : CoreId)
     (retired : List TlbShootdownDescriptor) (g : Nat) : SystemState :=
   { st with
       tlb := applyTlbInvalidations st.tlb (retired.map (·.op)),
@@ -806,7 +806,7 @@ runtime realises the same composition in two commits with the hardware
 TLBIs between them; the composed form exists for round-level
 reasoning, exactly like the SM7.A `completeShootdownOnCore` it
 projects onto. -/
-def handleTlbShootdownReqOnCore (st : SystemState) (c : CoreId) :
+noncomputable def handleTlbShootdownReqOnCore (st : SystemState) (c : CoreId) :
     SystemState :=
   let (st', drained) := tlbShootdownDrainOnCore st c
   tlbShootdownAckOnCore st' c drained st.tlbShootdown.roundGeneration
@@ -1034,7 +1034,7 @@ sound because the round-serialisation contract (`ShootdownRoundLockId`)
 admits no interleaving with another round, and the SM7.B.4
 release-acquire pairing orders each handler's effect before the
 initiator's `allAcked` observation (step 5). -/
-def shootdownRound (st : SystemState) (initiator : CoreId)
+noncomputable def shootdownRound (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (op : TlbInvalidation) : Option SystemState :=
   match tlbShootdownBroadcast st initiator targets op with
   | none => none
@@ -1303,7 +1303,7 @@ open, posting, drain, acknowledgment — is domain-independent, which
 is exactly what makes the cross-cluster port a platform-binding
 change (`PlatformBinding.sharingDomain`, WS-SM decision #6) rather
 than a protocol change. -/
-def tlbShootdownBroadcastIn (_domain : SharingDomain) (st : SystemState)
+noncomputable def tlbShootdownBroadcastIn (_domain : SharingDomain) (st : SystemState)
     (initiator : CoreId) (targets : List CoreId) (op : TlbInvalidation) :
     Option (SystemState × List (CoreId × SgiKind)) :=
   tlbShootdownBroadcast st initiator targets op
@@ -1969,7 +1969,7 @@ recovers the targets from the `(pre, post)` shootdown-state diff,
 fires the `.tlbShootdownReq` SGIs at the *online* targets, executes
 the initiator's broadcast TLBI, waits for `allAcked` (bounded,
 fail-closed), and commits the handler catch-up. -/
-def withShootdownRound (executingCore : CoreId) (op : TlbInvalidation) :
+noncomputable def withShootdownRound (executingCore : CoreId) (op : TlbInvalidation) :
     Kernel Unit :=
   fun st =>
     .ok ((), tlbShootdownBroadcastCoalescing st executingCore
@@ -1992,7 +1992,7 @@ in its established typed form) with the round posting for the same
 operand.  This is the SM7.B.9 closure of the SMP-C4 use-after-unmap
 hazard: without the round, a remote core could keep translating the
 unmapped page through its stale TLB entry indefinitely. -/
-def vspaceUnmapPageWithShootdown (executingCore : CoreId)
+noncomputable def vspaceUnmapPageWithShootdown (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match vspaceUnmapPageWithFlush asid vaddr st with
@@ -2008,7 +2008,7 @@ fresh map owes no round — ARM64 TLBs cache no negative entries, so a
 virtual address with no current translation cannot be cached anywhere
 (every earlier transition that removed one ran its own round).  Read on the
 leaf entry (`leafTranslationAt?`), the only record of a translation. -/
-def vspaceHasTranslation (st : SystemState) (asid : SeLe4n.ASID)
+noncomputable def vspaceHasTranslation (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Bool :=
   match resolveAsidRoot st asid with
   | some (rootId, _) => (leafTranslationAt? st rootId vaddr).isSome
@@ -2021,7 +2021,7 @@ the *old* one cached on remote cores exactly like an unmap does, while
 a fresh map (no prior translation, `vspaceHasTranslation` false on the
 pre-state) has nothing stale to invalidate anywhere and commits the
 base operation exactly (`…_fresh_inert`). -/
-def vspaceMapPageCheckedWithShootdownFromState (executingCore : CoreId)
+noncomputable def vspaceMapPageCheckedWithShootdownFromState (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>
@@ -2273,7 +2273,7 @@ model, and the entry recovers the target set from the committed
 `(pre, post)` pair so the dispatch signature stays unchanged).  A core whose
 queue only lost descriptors during the commit owes nothing and is not
 poked. -/
-def shootdownPostedTargets (pre post : SystemState) : List CoreId :=
+noncomputable def shootdownPostedTargets (pre post : SystemState) : List CoreId :=
   shootdownPostedTargetsFrom pre.tlbShootdown.roundGeneration post
 
 /-- **WS-SM SM7.B**: membership — exactly the cores holding a descriptor of
@@ -2317,7 +2317,7 @@ most the post-state's.  A commit that opened no round has
 recovers this pair from the same `(pre, post)` diff it already uses for
 `shootdownPostedTargets` / `shootdownPostedOps`, so the dispatch
 signature is unchanged. -/
-def shootdownRoundWindow (pre post : SystemState) : Nat × Nat :=
+noncomputable def shootdownRoundWindow (pre post : SystemState) : Nat × Nat :=
   shootdownRoundWindowFrom pre.tlbShootdown.roundGeneration post
 
 /-- **WS-SM SM7.F.3**: the window's lower bound is the pre-state's
@@ -2941,7 +2941,7 @@ acknowledgments — so re-broadcasting them here would be a (safe but
 imprecise) over-approximation that no longer matches what the model's
 catch-up retires.  Under round serialisation the filter is the
 identity, so nothing about a single-round commit changes. -/
-def shootdownPostedOps (pre post : SystemState) : List TlbInvalidation :=
+noncomputable def shootdownPostedOps (pre post : SystemState) : List TlbInvalidation :=
   shootdownPostedOpsOf (shootdownPostedTargets pre post) pre.tlbShootdown.roundGeneration post
 
 /-! ### `List.eraseDups` membership (the seam's dedup loses nothing)

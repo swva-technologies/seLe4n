@@ -9,6 +9,7 @@
 
 import SeLe4n.Prelude
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.SpecCopies
 
 /-! # AG9-E: Badge Overflow Hardware Validation Suite
 

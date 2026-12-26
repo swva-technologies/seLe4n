@@ -33,7 +33,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 
 /-- The cores a configure through core `core`'s control may write: the
 configure's, and on a move the affinity change's and the control's core. -/
-def schedControlConfigureWriteSet (st : SystemState) (core : CoreId) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedControlConfigureWriteSet (st : SystemState) (core : CoreId) (scObjId : SeLe4n.ObjId) :
     List CoreId :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId scObjId) with
   | some sc =>
@@ -44,7 +44,7 @@ def schedControlConfigureWriteSet (st : SystemState) (core : CoreId) (scObjId : 
   | none => schedContextConfigureWriteSet st scObjId
 
 /-- The replenish queues a configure through core `core`'s control may write. -/
-def schedControlConfigureReplenishCores (st : SystemState) (core : CoreId)
+noncomputable def schedControlConfigureReplenishCores (st : SystemState) (core : CoreId)
     (scObjId : SeLe4n.ObjId) : List CoreId :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId scObjId) with
   | some sc =>
@@ -55,7 +55,7 @@ def schedControlConfigureReplenishCores (st : SystemState) (core : CoreId)
   | none => schedContextConfigureReplenishCores st scObjId
 
 /-- **The live `.schedContextConfigure` arm's scheduler-domain footprint.** -/
-def schedLockSet_schedControlConfigure (st : SystemState) (core : CoreId)
+noncomputable def schedLockSet_schedControlConfigure (st : SystemState) (core : CoreId)
     (scObjId : SeLe4n.ObjId) : List (Concurrency.LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (schedControlConfigureWriteSet st core scObjId)
     (schedControlConfigureReplenishCores st core scObjId)

@@ -441,7 +441,7 @@ whose root's ASID pool was deleted — runs
 in the global address space (`globalVSpaceOperands`, seL4's `setVMRoot`
 fallback), which maps nothing at EL0.  `(0, 0)` is unambiguous because the HAL refuses a table page
 at address `0` (it is the kernel image's). -/
-def threadTranslationOperands (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 × UInt64 :=
+noncomputable def threadTranslationOperands (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 × UInt64 :=
   match st.getTcb? tid with
   | some tcb =>
     match st.getVSpaceRoot? tcb.vspaceRoot with

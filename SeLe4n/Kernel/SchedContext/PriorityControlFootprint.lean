@@ -39,7 +39,7 @@ as an SGI, so the set over-approximates by one core there.
 
 SM8.B.2's write set, moved here from the staged
 `InformationFlow/NonInterferenceCrossCore.lean` at `v0.35.167`. -/
-def priorityControlWriteSet (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def priorityControlWriteSet (st : SystemState) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : List CoreId :=
   [determineTargetCore st tid, executingCore]
 
@@ -135,7 +135,7 @@ scheduler-domain footprint.**
 `schedFootprintOfCores` of the arms' shared SM8.B write set, with an **empty**
 replenish segment: a priority change re-buckets a run queue and may take a
 scheduling point, and moves no scheduling context. -/
-def schedLockSet_priorityControlOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def schedLockSet_priorityControlOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (priorityControlWriteSet st tid executingCore) []
 
@@ -175,7 +175,7 @@ priority is written (`notificationWaitRing` / `endpointJoinNeighbours` at that
 state, the insertion's walk).  Both are empty for any other thread.  These are
 the TCB locks `lockSet_tcbSetPriority` and `lockSet_tcbSetMCPriority` take as
 `leaving` and `joining`. -/
-def reprioritiseRings (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def reprioritiseRings (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (p : SeLe4n.Priority) : RingNeighbours × RingNeighbours :=
   match st.getTcb? tid with
   | some t =>

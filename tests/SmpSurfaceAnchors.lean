@@ -25,6 +25,7 @@ import SeLe4n.Kernel.InformationFlow.DeclassificationPerCore
 import SeLe4n.Kernel.InformationFlow.FineLockFlow
 import SeLe4n.Kernel.InformationFlow.TaintPropagation
 import SeLe4n.Testing.RecordDecisions
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM2.D.6 / SM8.E.1 — Verified-lock-primitive and information-flow anchors

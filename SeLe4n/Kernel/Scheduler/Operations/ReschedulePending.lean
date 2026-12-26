@@ -446,7 +446,7 @@ write the core's run queue and current slot under a step whose lock footprint
 need not cover them; leaving the flag up would hold the reschedule to the
 core's next scheduling point and swallow the `false → true` edge a later remote
 writer needs. -/
-def rescheduleSgisFromFlags (pre post : PerCoreFlags) :
+noncomputable def rescheduleSgisFromFlags (pre post : PerCoreFlags) :
     List (CoreId × SgiKind) :=
   (allCores.filter fun c => !pre.get c && post.get c).map
     fun c => (c, SgiKind.reschedule)
@@ -455,7 +455,7 @@ def rescheduleSgisFromFlags (pre post : PerCoreFlags) :
 core in core order.  A seam hands the runtime the word
 (`PerCoreFlags.raised`) and the runtime fires from it without building this
 list; the list is how the word is read in proofs. -/
-def sgisOfRaised (m : PerCoreFlags) : List (CoreId × SgiKind) :=
+noncomputable def sgisOfRaised (m : PerCoreFlags) : List (CoreId × SgiKind) :=
   (allCores.filter m.get).map fun c => (c, SgiKind.reschedule)
 
 theorem rescheduleSgisFromFlags_eq_sgisOfRaised (pre post : PerCoreFlags) :

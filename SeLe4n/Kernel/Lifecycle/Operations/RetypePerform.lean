@@ -170,7 +170,7 @@ noncomputable def CarveRequest.ofWords (k n : Nat) (dom : SeLe4n.DomainId)
   | _ => .schedContext n
 
 /-- A request's kind code. -/
-def CarveRequest.kindWord : CarveRequest → Nat
+noncomputable def CarveRequest.kindWord : CarveRequest → Nat
   | .frame => 0
   | .untyped _ => 1
   | .vspaceRoot => 2
@@ -184,7 +184,7 @@ def CarveRequest.kindWord : CarveRequest → Nat
   | .asidPool _ => 10
 
 /-- A request's size or radix word (`0` for a fixed-size kind). -/
-def CarveRequest.sizeWord : CarveRequest → Nat
+noncomputable def CarveRequest.sizeWord : CarveRequest → Nat
   | .untyped b => b
   | .cnode r _ => r
   | .schedContext b => b
@@ -192,12 +192,12 @@ def CarveRequest.sizeWord : CarveRequest → Nat
   | _ => 0
 
 /-- A request's domain word (`dom0` for a kind other than a thread). -/
-def CarveRequest.domainWord (dom0 : SeLe4n.DomainId) : CarveRequest → SeLe4n.DomainId
+noncomputable def CarveRequest.domainWord (dom0 : SeLe4n.DomainId) : CarveRequest → SeLe4n.DomainId
   | .tcb d _ => d
   | _ => dom0
 
 /-- A request's core word (`core0` for a kind other than a thread). -/
-def CarveRequest.coreWord (core0 : SeLe4n.Kernel.Concurrency.CoreId) :
+noncomputable def CarveRequest.coreWord (core0 : SeLe4n.Kernel.Concurrency.CoreId) :
     CarveRequest → SeLe4n.Kernel.Concurrency.CoreId
   | .tcb _ c => c
   | _ => core0
@@ -586,7 +586,7 @@ theorem CarveRequest.heapAdmittedW_words (st : SystemState) (childId : SeLe4n.Ob
 `untypedRetypeRefusalCode`) at the request's own words.  A thread request's
 domain and core are its own; any other kind carries none, so the defaults
 below are never read. -/
-def untypedRetypeObjectCode (src : CSpaceAddr) (childId : SeLe4n.ObjId)
+noncomputable def untypedRetypeObjectCode (src : CSpaceAddr) (childId : SeLe4n.ObjId)
     (dst : CSpaceAddr) (req : CarveRequest) : Kernel Unit :=
   fun st =>
     if h : untypedRetypeAdmittedCode st src dst childId req.kindWord req.sizeWord = true then

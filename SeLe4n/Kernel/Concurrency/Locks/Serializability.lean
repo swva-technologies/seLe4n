@@ -118,7 +118,7 @@ actions to an initial state, in list order.  This is the *serial* semantics —
 each transition runs to completion before the next begins.  Under strict 2PL it
 also computes the net effect of an *interleaved* execution whose commit order is
 `sched` (SM3.C.7 atomicity). -/
-def applySequential (sched : List KernelTransitionInstance) (s : SystemState) :
+noncomputable def applySequential (sched : List KernelTransitionInstance) (s : SystemState) :
     SystemState :=
   sched.foldl (fun st τ => τ.action st) s
 
@@ -156,7 +156,7 @@ def ktiSharesConflictingLock (τ₁ τ₂ : KernelTransitionInstance) : Prop :=
 /-- WS-SM SM3.E.1: decidable Bool reflection of `ktiSharesConflictingLock`.  The
 existential over the (infinite) `LockId` type is bounded by membership in
 `τ₁.lockSet.pairs`, so the search is a finite double `List.any`. -/
-def ktiConflictsB (τ₁ τ₂ : KernelTransitionInstance) : Bool :=
+noncomputable def ktiConflictsB (τ₁ τ₂ : KernelTransitionInstance) : Bool :=
   τ₁.lockSet.pairs.any (fun p₁ =>
     τ₂.lockSet.pairs.any (fun p₂ =>
       decide (p₁.fst = p₂.fst) && AccessMode.conflicts p₁.snd p₂.snd))
@@ -175,7 +175,7 @@ theorem ktiConflictsB_iff (τ₁ τ₂ : KernelTransitionInstance) :
     exact ⟨(l, m₁), h₁, (l, m₂), h₂, rfl, hconf⟩
 
 /-- WS-SM SM3.E.1: `ktiSharesConflictingLock` is decidable (via the Bool form). -/
-instance (τ₁ τ₂ : KernelTransitionInstance) :
+noncomputable instance (τ₁ τ₂ : KernelTransitionInstance) :
     Decidable (ktiSharesConflictingLock τ₁ τ₂) :=
   decidable_of_iff _ (ktiConflictsB_iff τ₁ τ₂)
 
@@ -218,7 +218,7 @@ def KernelTransitionInstance.followsStrict2PL (τ : KernelTransitionInstance) :
 
 /-- WS-SM SM3.E.4: `followsStrict2PL` is decidable (a finite `∀` over the
 footprint pairs). -/
-instance (τ : KernelTransitionInstance) : Decidable (τ.followsStrict2PL) := by
+noncomputable instance (τ : KernelTransitionInstance) : Decidable (τ.followsStrict2PL) := by
   unfold KernelTransitionInstance.followsStrict2PL
   exact List.decidableBAll _ τ.lockSet.pairs
 
@@ -236,7 +236,7 @@ commit time `c` and a uniform pre-commit acquire instant `a ≤ c` (every lock
 acquired in the single growing phase), the resulting instance acquires every
 lock no later than commit — strict 2PL holds.  The hypothesis `a ≤ c` is the
 operational meaning of "the growing phase precedes the commit". -/
-def KernelTransitionInstance.ofWithLockSet (S : LockSet) (core : CoreId)
+noncomputable def KernelTransitionInstance.ofWithLockSet (S : LockSet) (core : CoreId)
     (acquireInstant commitInstant : Nat)
     (action : SystemState → SystemState) : KernelTransitionInstance :=
   { lockSet := S, core := core, commitTime := commitInstant,
@@ -395,7 +395,7 @@ def conflictPrecedes (τ₁ τ₂ : KernelTransitionInstance) : Prop :=
   ktiSharesConflictingLock τ₁ τ₂ ∧ τ₁.commitTime < τ₂.commitTime
 
 /-- WS-SM SM3.E.3: `conflictPrecedes` is decidable. -/
-instance (τ₁ τ₂ : KernelTransitionInstance) :
+noncomputable instance (τ₁ τ₂ : KernelTransitionInstance) :
     Decidable (conflictPrecedes τ₁ τ₂) := by
   unfold conflictPrecedes; exact inferInstance
 
@@ -532,7 +532,7 @@ theorem conflictOrder_implies_conflictPrecedes (τ₁ τ₂ : KernelTransitionIn
 /-- WS-SM SM3.E.3: insert a transition into a commit-sorted schedule at its
 commit-time position.  Walks past every transition with a strictly smaller
 commit time. -/
-def insertByCommitTime (τ : KernelTransitionInstance) :
+noncomputable def insertByCommitTime (τ : KernelTransitionInstance) :
     List KernelTransitionInstance → List KernelTransitionInstance
   | [] => [τ]
   | head :: rest =>
@@ -549,7 +549,7 @@ def insertByCommitTime (τ : KernelTransitionInstance) :
        else head :: insertByCommitTime τ rest) := rfl
 
 /-- WS-SM SM3.E.3: insertion sort by commit time — the serialization order. -/
-def commitSort :
+noncomputable def commitSort :
     List KernelTransitionInstance → List KernelTransitionInstance
   | [] => []
   | head :: rest => insertByCommitTime head (commitSort rest)
@@ -891,7 +891,7 @@ def conflictsCommitOrdered : List KernelTransitionInstance → Prop
 /-- WS-SM SM3.E.3: `conflictsCommitOrdered` is decidable.  The head conjunct is a
 finite `∀` over `rest` with a decidable body (`<` and `¬ ktiSharesConflictingLock`
 are both decidable); the tail is the recursive instance. -/
-instance : ∀ sched : List KernelTransitionInstance,
+noncomputable instance : ∀ sched : List KernelTransitionInstance,
     Decidable (conflictsCommitOrdered sched)
   | [] => isTrue trivial
   | head :: rest =>
@@ -969,7 +969,7 @@ theorem serializability_under_2pl_of_conflicts_ordered
 /-- WS-SM SM3.E.5: a read-only transition instance — its business action is the
 identity (it inspects state, e.g. a `cspaceRead`, but mutates nothing).  Used
 to witness that reads commute with everything. -/
-def readOnlyInstance (S : LockSet) (core : CoreId) (commitTime : Nat)
+noncomputable def readOnlyInstance (S : LockSet) (core : CoreId) (commitTime : Nat)
     (acquireTime : LockKey → Nat) : KernelTransitionInstance :=
   { lockSet := S, core := core, commitTime := commitTime,
     acquireTime := acquireTime, action := id }
@@ -1001,12 +1001,12 @@ theorem readOnlyInstance_actionsCommute_readOnly (S₁ S₂ : LockSet) (c₁ c�
 (a pure TLB-bookkeeping action).  WS-LS LS3.1 deleted the `objStoreLock`
 field this witness used to write; the TLB field is another kernel field
 disjoint from the scheduler. -/
-def setTlbAction (t : TlbState) : SystemState → SystemState :=
+noncomputable def setTlbAction (t : TlbState) : SystemState → SystemState :=
   fun s => { s with tlb := t }
 
 /-- WS-SM SM3.E.5: a transition whose action writes only the `scheduler`
 subsystem field. -/
-def setSchedulerAction (sch : SchedulerState) : SystemState → SystemState :=
+noncomputable def setSchedulerAction (sch : SchedulerState) : SystemState → SystemState :=
   fun s => { s with scheduler := sch }
 
 /-- WS-SM SM3.E.5 (disjoint-subsystem commutativity, structural): two actions that
@@ -1054,7 +1054,7 @@ built from — apply `f` to the object stored at `oid`, the identity when `oid`
 is absent.  Until WS-LS LS3.1 it lived in `Locks/WithLockSet.lean` as the body
 of the per-object lock update; the lock words are gone, and this is the only
 store write the serializability model still folds. -/
-def updateObjectAt (s : SystemState) (oid : SeLe4n.ObjId)
+noncomputable def updateObjectAt (s : SystemState) (oid : SeLe4n.ObjId)
     (f : KernelObject → KernelObject) : SystemState :=
   match s.objects[oid]? with
   | some obj => { s with objects := s.objects.insert oid (f obj) }
@@ -1200,7 +1200,7 @@ theorem withLockSet_observation_eq_action {β : Type} (S : LockSet) (core : Core
 business action inside its own bracket, the lock table threaded through.
 This is the *real* kernel execution shape (modulo the per-core seam SM5 adds);
 SM3.E proves its kernel half equals the bare `applySequential` model. -/
-def applySequentialWithLockSet (sched : List KernelTransitionInstance)
+noncomputable def applySequentialWithLockSet (sched : List KernelTransitionInstance)
     (s : LockedSystemState) : LockedSystemState :=
   sched.foldl
     (fun st τ => (withLockSet τ.lockSet τ.core (fun s' => (τ.action s', ())) st).1) s
@@ -1488,7 +1488,7 @@ theorem serializability_under_2pl_obs (interleaved : List KernelTransitionInstan
 transition instance whose business action writes object `oid` via `f`
 (`updateObjectAt`).  This is the shape every real write transition takes; the
 observational layer is built precisely so these are serializable. -/
-def objStoreWriteInstance (S : LockSet) (core : CoreId) (ct : Nat)
+noncomputable def objStoreWriteInstance (S : LockSet) (core : CoreId) (ct : Nat)
     (at_ : LockKey → Nat) (oid : SeLe4n.ObjId) (f : KernelObject → KernelObject) :
     KernelTransitionInstance :=
   ⟨S, core, ct, at_, fun s => updateObjectAt s oid f⟩

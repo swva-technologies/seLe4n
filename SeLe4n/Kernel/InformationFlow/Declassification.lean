@@ -138,7 +138,7 @@ theorem declassifyStoreEventWithTags_timestamp (c : CoreId) (actor : Declassific
 trail with this step's event recorded in the ring's next slot (WS-ZA ZA5.10).
 Below capacity its list is the pre-state's trail with the event appended
 (`declassifyStoreTrail_toList`). -/
-abbrev declassifyStoreTrail (c : CoreId) (actor : DeclassificationActor)
+noncomputable abbrev declassifyStoreTrail (c : CoreId) (actor : DeclassificationActor)
     (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (st : SystemState) : AuditRing :=
   st.declassificationAudit.append
@@ -280,7 +280,7 @@ theorem declassifyStoreEvent_singleHop_actor_domain_eq_src
 
 /-- WS-SM SM8.C.3: the subject core `c` is running, if any — the identity half
 of the attribution the domain reader above resolves. -/
-def declassificationSubjectOnCore (st : SystemState) (c : CoreId) :
+noncomputable def declassificationSubjectOnCore (st : SystemState) (c : CoreId) :
     Option SeLe4n.ThreadId :=
   st.scheduler.currentOnCore c
 
@@ -332,7 +332,7 @@ downgrade is authorized and the record is not written — which is what
 The only state this writes is the trail
 (`authorizeDeclassificationOnCore_frame`), which is what makes the invariant
 obligations a one-conjunct affair. -/
-def authorizeDeclassificationOnCore
+noncomputable def authorizeDeclassificationOnCore
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (c : CoreId) (actor : DeclassificationActor) (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) : Kernel Unit :=
@@ -539,7 +539,7 @@ the target.
 Fails closed three ways: an idle core has no subject (`.illegalState`), an
 absent target has no domain to resolve (`.objectNotFound`), and a full trail
 refuses the downgrade (`.auditLogCapacityExceeded`, from §3). -/
-def declassifyObjectFromCore
+noncomputable def declassifyObjectFromCore
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (c : CoreId) (targetId : SeLe4n.ObjId) : Kernel Unit :=
   fun st =>
@@ -830,7 +830,7 @@ Boot is the 0-anchored instance (`default_declassificationTrailWellFormed`), and
 the two writers preserve it: recording stamps `epoch + length` and leaves the
 epoch alone; draining removes `d` entries and advances the epoch by exactly `d`
 (`auditTimestampsFrom_append` / `auditTimestampsFrom_drop` are the two halves). -/
-def declassificationTrailWellFormed (st : SystemState) : Bool :=
+noncomputable def declassificationTrailWellFormed (st : SystemState) : Bool :=
   auditTimestampsFrom st.declassificationAuditEpoch st.declassificationAuditLog
 
 /-- WS-SM SM9.A.1a: at boot the epoch is `0` and the trail is empty, so the

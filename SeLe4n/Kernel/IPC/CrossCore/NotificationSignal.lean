@@ -70,7 +70,7 @@ Returns the post-state paired with `Except KernelError (Option (CoreId ×
 SgiKind))`: an error on a failed step (pre-state returned, so a `withLockSet`
 bracket still releases cleanly), or `.ok sgi?` with the optional cross-core SGI
 to emit after the state commit. -/
-def notificationSignalOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
+noncomputable def notificationSignalOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getNotification? notificationId with
@@ -393,7 +393,7 @@ a wait pokes no other core.
 Returns the post-state paired with `Except KernelError (Option Badge)`: the
 consumed badge (`some badge` on the badge path, `none` on the block path), or an
 error (pre-state returned). -/
-def notificationWaitOnCore (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
+noncomputable def notificationWaitOnCore (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=
   match st.getNotification? notificationId with
@@ -741,7 +741,7 @@ disagree about *whether* this signal unlinks.
 
 Every other path takes no thread off an endpoint ring: the ring neighbours a wake
 relinks are `notificationSignalRing`'s. -/
-def notificationSignalBoundRing (st : SystemState) (notificationId : SeLe4n.ObjId) :
+noncomputable def notificationSignalBoundRing (st : SystemState) (notificationId : SeLe4n.ObjId) :
     RingNeighbours :=
   match boundDeliveryTarget? st notificationId with
   | some (boundTcb, _) =>
@@ -774,7 +774,7 @@ racing concurrent endpoint receive/cancel paths.  Off the bound path it is exact
 the base footprint (`lockSet_notificationSignal` with the waiter pre-resolved via
 `notificationSignalWaiter?`).  This is the footprint the runtime `withLockSet`
 bracket acquires before invoking the signal. -/
-def lockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
+noncomputable def lockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
     (signaller : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId) : LockSet :=
   match boundDeliveryTarget? st notificationId with
   | some (boundTcb, epId) =>
@@ -798,7 +798,7 @@ on state `st` acquires — `lockSet_notificationWait` (caller TCB write, CNode
 read, notification write), and (**WS-ZA ZA4.4, WS-WQ**) the TCB writes of the
 ring neighbours a blocking wait relinks as the caller joins by priority
 (`notificationWaitRing`). -/
-def lockSet_notificationWaitOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
+noncomputable def lockSet_notificationWaitOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId) : LockSet :=
   lockSet_notificationWait caller cnodeRootObjId notificationId
     (notificationWaitRing st notificationId caller)

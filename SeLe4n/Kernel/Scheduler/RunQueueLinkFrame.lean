@@ -25,7 +25,7 @@ namespace SeLe4n.Model
 outside the run queue can see.  WS-ZA ZA4.7: and the
 four fields a blocked sender's capability fills in (`TCB.setSendCap`), which
 only the receive that takes its message reads (`blockedSenderMessage`). -/
-def TCB.withoutRunLinks (t : TCB) : TCB :=
+noncomputable def TCB.withoutRunLinks (t : TCB) : TCB :=
   { t with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0, runNextCode := 0,
            ipcBadge := 0, ipcBadged := false, ipcCanGrant := false, ipcCanGrantReply := false, ipcFaultSend := false }
 

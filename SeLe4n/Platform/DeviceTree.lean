@@ -415,7 +415,7 @@ theorem classifyMemoryRegionChecked_empty_none (region : FdtMemoryRegion) :
 
 /-- AG3-A (P-01): Classify a raw physical address against a platform memory map.
     Standalone address classification for use outside FDT parsing contexts. -/
-def classifyAddress (addr : PAddr) (platformMemory : List MemoryRegion) : MemoryKind :=
+noncomputable def classifyAddress (addr : PAddr) (platformMemory : List MemoryRegion) : MemoryKind :=
   match platformMemory.find? fun r => r.contains addr with
   | some r => r.kind
   | none => .reserved  -- Unmapped addresses are reserved
@@ -513,7 +513,7 @@ theorem extractMemoryRegionsGeneral_entrySize_eq :
     - `.error .fuelExhausted` — 256 bytes (default) were consumed without
       finding a null terminator. Callers may retry with a larger fuel
       budget if the string is expected to be long. -/
-def readCStringChecked (blob : ByteArray) (offset : Nat) (fuel : Nat := 256)
+noncomputable def readCStringChecked (blob : ByteArray) (offset : Nat) (fuel : Nat := 256)
     : Except DeviceTreeParseError (String × Nat) :=
   if offset ≥ blob.size then .error .malformedBlob
   else go blob offset fuel []

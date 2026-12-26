@@ -690,7 +690,7 @@ own is handed nothing, and the head is popped off the context alone
 reply heads no context; the pop's own refusal otherwise (it refuses a context
 bound to a thread, so this arm is the unheld one).  The recipient is the
 answered caller, as in `reply_pop`. -/
-def popUnheldReplyHead (st : SystemState) (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
+noncomputable def popUnheldReplyHead (st : SystemState) (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
     (home : Concurrency.CoreId) : Except KernelError SystemState :=
   match replyFrameHeadContext? st rid with
   | none => .ok st

@@ -664,7 +664,7 @@ replacing the fragile sentinel pattern (gpr x0 = 0xFFFFFFFF).
 
 AI4-C (L-05): The previously unused `endpointId` parameter has been removed.
 If future validation is needed, it can be re-added with actual usage. -/
-def timeoutAwareReceive
+noncomputable def timeoutAwareReceive
     (receiver : SeLe4n.ThreadId)
     : Kernel IpcTimeoutResult :=
   fun st =>
