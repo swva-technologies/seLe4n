@@ -1337,7 +1337,7 @@ def tracked_fields() -> list[tuple[str, str]]:
     prevent, so a mismatch is a hard failure rather than a warning.
     """
     src = code_view(TAINT)
-    m = re.search(r"^def contentTrackedFields : List \(String × String\) :=$", src, re.M)
+    m = re.search(r"^(?:noncomputable )?def contentTrackedFields : List \(String × String\) :=$", src, re.M)
     if m is None:
         raise RuntimeError("`contentTrackedFields` not found in TaintPropagation.lean")
     body = src[m.end():]

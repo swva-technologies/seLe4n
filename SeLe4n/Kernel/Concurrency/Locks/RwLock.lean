@@ -133,7 +133,7 @@ holds, the readers list is empty.
 Returns `true` if `writerHeld = none` (vacuous case) or if
 `writerHeld = some _` AND `readers = []`.  Used to keep `wf`'s decidability
 elementary. -/
-def RwLockState.writerReadersExclusion (s : RwLockState) : Bool :=
+noncomputable def RwLockState.writerReadersExclusion (s : RwLockState) : Bool :=
   match s.writerHeld with
   | none => true
   | some _ => decide (s.readers = [])
@@ -143,7 +143,7 @@ cores are disjoint from current holders (readers list ∪ writerHeld).
 
 The predicate checks, for every waiter `w`, that `w.1 ∉ readers` AND
 `writerHeld ≠ some w.1`.  Used to keep `wf`'s decidability elementary. -/
-def RwLockState.waitersDisjointFromHolders (s : RwLockState) : Bool :=
+noncomputable def RwLockState.waitersDisjointFromHolders (s : RwLockState) : Bool :=
   s.waiters.all fun w =>
     decide (w.1 ∉ s.readers) && decide (s.writerHeld ≠ some w.1)
 
@@ -157,7 +157,7 @@ wf" state with non-empty waiters and no holders, from which
 for a core that may already sit in the waiters queue.
 
 Returns `true` if waiters is empty (vacuous), or if a holder exists. -/
-def RwLockState.fifoAdmissionDiscipline (s : RwLockState) : Bool :=
+noncomputable def RwLockState.fifoAdmissionDiscipline (s : RwLockState) : Bool :=
   decide (s.waiters = []) || s.writerHeld.isSome || decide (s.readers ≠ [])
 
 /-- **WS-SM SM2.C.2**: well-formedness predicate for an RwLockState.

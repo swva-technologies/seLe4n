@@ -106,7 +106,7 @@ open SeLe4n.Kernel.Concurrency
 /-- **WS-SM SM7.D.1**: does the operand cover this cached line?  The
 hardware's comparison: `iallu` covers everything; `ivauPage p` covers exactly the
 lines tagged with the physical address `p` (PIPT identity). -/
-def icacheLineMatches (op : ICacheInvalidation) (l : ICacheLine) : Bool :=
+noncomputable def icacheLineMatches (op : ICacheInvalidation) (l : ICacheLine) : Bool :=
   match op with
   | .iallu       => true
   | .ivauPage p  => p == l.paddr

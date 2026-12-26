@@ -110,7 +110,7 @@ one entry per cached translation — its coverage equals `.vae1`.)
 
 Encoding collisions (two model-distinct entries with equal encodings)
 make `op` cover both — over-invalidation, always safe. -/
-def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
+noncomputable def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
   match op with
   | .vmalle1 => true
   | .vae1 a v =>

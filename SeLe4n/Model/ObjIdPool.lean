@@ -432,7 +432,7 @@ set_option compiler.extract_closed false in
 /-- The ids of `[base, base + size)` that `present` does not hold, highest
 first, so the stack's top is the lowest.  An id is a 64-bit word, so the range
 stops below `2 ^ 64`. -/
-def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
+noncomputable def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
   (((List.range (min size (2 ^ 64 - base))).reverse.map fun i =>
     SeLe4n.ObjId.ofNat (base + i)).filter fun x => !present x)
 
@@ -466,7 +466,7 @@ theorem rangeFreeIds_nodup (base size : Nat) (present : SeLe4n.ObjId → Bool) :
 
 /-- **The byte per id of `[base, base + size)`**: `1` for an id `present` does
 not hold, `0` for one it does. -/
-def rangeMember (base size : Nat) (present : SeLe4n.ObjId → Bool) : ByteArray :=
+noncomputable def rangeMember (base size : Nat) (present : SeLe4n.ObjId → Bool) : ByteArray :=
   ⟨((List.range size).map fun i =>
     if present (SeLe4n.ObjId.ofNat (base + i)) then (0 : UInt8) else 1).toArray⟩
 

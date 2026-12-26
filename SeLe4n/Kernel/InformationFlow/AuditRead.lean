@@ -2515,7 +2515,7 @@ the guard closes it at the transition for **any** context. -/
 
 /-- WS-SM SM9.A.3 (PR #870 review): the four legacy security labels — the
 entire subject-label space of the live kernel. -/
-def legacySubjectLabels : List SecurityLabel :=
+noncomputable def legacySubjectLabels : List SecurityLabel :=
   [{ confidentiality := .low,  integrity := .untrusted },
    { confidentiality := .low,  integrity := .trusted },
    { confidentiality := .high, integrity := .untrusted },
@@ -2556,7 +2556,7 @@ raw `LabelingContext.auditMonitorClearance`.  A deployment that configures a
 non-dominating clearance therefore has **no monitor at all**: nothing reads a
 global identity, nothing reads the epoch, nothing drains — exactly the
 unconfigured deployment's posture, rather than a "monitor" with blind spots. -/
-def validatedAuditMonitorClearance (ctx : LabelingContext) : Option SecurityDomain :=
+noncomputable def validatedAuditMonitorClearance (ctx : LabelingContext) : Option SecurityDomain :=
   match ctx.auditMonitorClearance with
   | none => none
   | some m =>
@@ -3307,7 +3307,7 @@ Fail-closed on an unrecognised opcode, exactly as `SyscallId.ofNat?` is: an ABI
 the kernel does not understand is refused, never guessed at. -/
 
 /-- WS-SM SM9.A.10: decode an `.auditRead` operand triple. -/
-def decodeAuditReadOp (opcode index chunk : Nat) : Option AuditReadOp :=
+noncomputable def decodeAuditReadOp (opcode index chunk : Nat) : Option AuditReadOp :=
   match opcode with
   | 0  => some .status
   | 1  => some (.fieldChunkCount index .srcDomain)

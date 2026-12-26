@@ -1549,7 +1549,7 @@ The explicit `isNull` guard below rejects that corner case eagerly with
 `.nullCapability`. This makes `mintDerivedCap_preserves_non_null`
 unconditional and removes the need for every downstream caller to re-check
 the mint result against the null sentinel. -/
-def mintDerivedCap (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
+noncomputable def mintDerivedCap (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
     (badge : Option SeLe4n.Badge := parent.val.badge) : Except KernelError Capability :=
   if rightsSubset rights parent.val.rights then
     if capDataRefused kind parent.val (SeLe4n.Badge.ofOption badge).word then
@@ -2147,7 +2147,7 @@ alone, as an earlier version did, left the node's edges behind, so each
 copy-and-delete round grew the tree without bound.  The object it was the last
 capability to is marked lost in the carve records, which the proofs alone read
 (`SystemState.loseCarve`). -/
-def cspaceDeleteSlot (addr : CSpaceAddr) : Kernel Unit :=
+noncomputable def cspaceDeleteSlot (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceDeleteSlotCore addr st with
     | .error e => .error e

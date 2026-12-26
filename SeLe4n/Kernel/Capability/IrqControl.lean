@@ -314,7 +314,7 @@ is refused with `illegalState`: seL4 reaches none of them (its `irq_node` slots
 are unaddressable and hold only notification capabilities or nothing), and none
 is reachable under the interrupt-node invariant
 (`irqHandlerSetNotificationInPlace_or_overFinal`). -/
-def irqHandlerSetNotification (executingCore : Concurrency.CoreId) (line : Nat)
+noncomputable def irqHandlerSetNotification (executingCore : Concurrency.CoreId) (line : Nat)
     (src : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match st.lookupSlotCap src with

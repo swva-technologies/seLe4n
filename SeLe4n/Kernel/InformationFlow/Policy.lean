@@ -800,12 +800,12 @@ structure MemoryDomainOwnership where
 namespace MemoryDomainOwnership
 
 /-- The domain owning `paddr`, if any region holds it. -/
-def regionOwner (o : MemoryDomainOwnership) (paddr : SeLe4n.PAddr) : Option SeLe4n.DomainId :=
+noncomputable def regionOwner (o : MemoryDomainOwnership) (paddr : SeLe4n.PAddr) : Option SeLe4n.DomainId :=
   (o.regions.find? (fun r => decide (r.1 ≤ paddr.toNat) && decide (paddr.toNat < r.2.1))).map
     (fun r => r.2.2)
 
 /-- A domain's label. -/
-def domainLabelOf (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) : SecurityLabel :=
+noncomputable def domainLabelOf (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) : SecurityLabel :=
   o.domainLabels.apply d.toNat
 
 end MemoryDomainOwnership
@@ -932,7 +932,7 @@ namespace LabelingContext
   ctx.endpointLabels.applyW oid.word
 
 /-- The declassification policy: the legacy pairs `declassMask` admits. -/
-def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
+noncomputable def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
   ⟨legacyMaskAllows ctx.declassMask⟩
 
 @[simp] theorem objectLabelOf_mk (o t e : LabelMap) m p d a w (oid : SeLe4n.ObjId) :
@@ -2513,7 +2513,7 @@ labeling and gets both.  What the arm supplies separately is the
 `DeclassificationPolicy`, which is its own `LabelingContext` field: the lift's
 `policy` is the *base* lattice (the one that must deny), not the downgrade
 policy. -/
-def liftLegacyContext (ctx : LabelingContext) : GenericLabelingContext :=
+noncomputable def liftLegacyContext (ctx : LabelingContext) : GenericLabelingContext :=
   {
     -- WS-SM SM8.C (PR #863 review): the **faithful** legacy relation, not the
     -- `linearOrder` over-approximation this used to carry.  The two differ on

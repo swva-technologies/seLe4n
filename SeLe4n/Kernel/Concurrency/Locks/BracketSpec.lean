@@ -207,7 +207,7 @@ def bracket (c : CoreId) (S : LockSet) (L : LockState) : LockState :=
 
 /-- The trace a bracket applies given what it declared: nothing when nothing
 was declared, `bracket` otherwise. -/
-noncomputable def bracketDeclared (c : CoreId) : Option LockSet → LockState → LockState
+def bracketDeclared (c : CoreId) : Option LockSet → LockState → LockState
   | none,   L => L
   | some S, L => bracket c S L
 
@@ -361,7 +361,7 @@ this path to be written; exclusion is the HAL's (Track D), under the guard
 /-- The proven bracket: the same step beside the ghost table, which advances
 by the bracket's lock trace (`LockState.bracketDeclared`).  The trace sits in
 the `locks` field alone, so the kernel projection is the step by `rfl`. -/
-noncomputable def runGhost (b : BracketSpec α) (c : CoreId) (s : LockedSystemState) :
+def runGhost (b : BracketSpec α) (c : CoreId) (s : LockedSystemState) :
     α × LockedSystemState :=
   let (v, k) := b.step s.kernel
   (v, ⟨k, LockState.bracketDeclared c (b.declared s.kernel) s.locks⟩)

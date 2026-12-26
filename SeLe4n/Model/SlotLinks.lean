@@ -27,7 +27,7 @@ namespace SystemState
 /-- **The derivation links the slots hold**: link `f` of slot `r`, read from the
 link words of the object holding the slot (`KernelObject.linkAt`: a CNode's
 slot, or a thread's space slot).  A slot of no such object holds none. -/
-def slotLinkAt (st : SystemState) : LinkView := fun r f =>
+noncomputable def slotLinkAt (st : SystemState) : LinkView := fun r f =>
   match st.getObject? r.cnode with
   | some o => o.linkAt r.slot f
   | none => none
@@ -1858,7 +1858,7 @@ theorem cdtSplice_agree {st : SystemState} (hInv : st.objects.invExt)
 `p`'s first-child link and the next links after it up to the one that names `p`
 again, at most the tree's edge count of them.  Equal to the tree's `childrenOf` under the links' agreement
 (`linkChildrenOf_eq`). -/
-def linkChildrenOf (st : SystemState) (p : SlotRef) : List SlotRef :=
+noncomputable def linkChildrenOf (st : SystemState) (p : SlotRef) : List SlotRef :=
   st.slotLinkAt.walk p st.cdt.edgeBound (st.slotLinkAt p .firstChild)
 
 theorem linkChildrenOf_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt)

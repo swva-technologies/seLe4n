@@ -97,7 +97,7 @@ namespace BarrierKind
 /-- AN9-C.1: The set of leaf `BarrierKind` constructors (every constructor
     that is not `sequenced`).  Useful for reasoning about which leaves
     appear in a composed term. -/
-def leaves : BarrierKind → List BarrierKind
+noncomputable def leaves : BarrierKind → List BarrierKind
   | sequenced p q => p.leaves ++ q.leaves
   | b             => [b]
 

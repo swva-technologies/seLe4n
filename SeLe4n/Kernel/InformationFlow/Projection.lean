@@ -843,7 +843,7 @@ noncomputable def projectMachineRegs (ctx : LabelingContext) (observer : IfObser
   | none => none
 
 /-- WS-I2/R-16: Address observability under optional memory-ownership metadata. -/
-def memoryAddressObservable (ctx : LabelingContext) (observer : IfObserver)
+noncomputable def memoryAddressObservable (ctx : LabelingContext) (observer : IfObserver)
     (paddr : SeLe4n.PAddr) : Bool :=
   match ctx.memoryOwnership with
   | none => false

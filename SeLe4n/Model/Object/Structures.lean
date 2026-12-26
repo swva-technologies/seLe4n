@@ -49,7 +49,7 @@ instance : LawfulBEq PagePermissions where
 /-- T6-A/M-NEW-6: Explicit read-only permissions — least-privilege default for VSpace map
 operations. Callers must explicitly request write or execute permissions.
 Fields: `read := true`, all others `false` except `cacheable := true`. -/
-def PagePermissions.readOnly : PagePermissions :=
+noncomputable def PagePermissions.readOnly : PagePermissions :=
   { read := true, write := false, execute := false, user := false, cacheable := true }
 
 /-- WS-H11/H-02: W^X policy — a page permission set must not have both write and execute. -/
@@ -1035,7 +1035,7 @@ theorem allSlots_eq_true_iff (node : CNode) (p : SeLe4n.Slot → Capability → 
   foldCells_and_eq_true_iff node p
 
 /-- WS-ZA ZA5.3: how many slots hold a capability, counted over the slot array. -/
-def occupiedCount (node : CNode) : Nat :=
+noncomputable def occupiedCount (node : CNode) : Nat :=
   node.foldCells 0 fun n _ _ => n + 1
 
 theorem foldCellsGo_count_le (node : CNode) :

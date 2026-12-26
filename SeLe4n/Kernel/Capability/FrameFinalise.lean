@@ -2889,7 +2889,7 @@ zombie delete: refused, committing nothing, as `copyThreadSpaces` refuses
 (its checks, read before any write); otherwise its writes with the old CSpace
 root's object emptied first (`copyThreadSpacesZombiePerform`, on the source
 slots' words, so the dispatcher builds no address record). -/
-def copyThreadSpacesZombie (executingCore : Concurrency.CoreId) (st : SystemState)
+noncomputable def copyThreadSpacesZombie (executingCore : Concurrency.CoreId) (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (cnSrc vrSrc : CSpaceAddr) (cnData : UInt64)
     (fhSrc : CSpaceAddr) : Except KernelError SystemState :=
   if copyThreadSpacesAdmitted st vtid cnSrc vrSrc cnData fhSrc then
@@ -2969,7 +2969,7 @@ on the source's children (`deleteLoop`), which deletes the
 source's first child, emptying a child that holds capabilities first, until the
 source has none, and stops after `deleteWorkUnitLimit` units with its writes
 committed. -/
-def cspaceRevokePerformAt (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
+noncomputable def cspaceRevokePerformAt (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) (st : SystemState) : SystemState :=
   deleteLoop executingCore cnode slot true 0 st
 
@@ -3013,7 +3013,7 @@ capability recorded and every page table that lost its last capability is
 torn down with the capability (`FinalisingDeleteChain.unmapped`).  The check
 reads the state before any write, so the dispatcher runs the step through
 `RefusalCarrying.ofCheckedRunRefusing` and the store is written in place. -/
-def cspaceRevokeCdtFinalising (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
+noncomputable def cspaceRevokeCdtFinalising (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
     Kernel Unit :=
   fun st =>
     match SystemState.lookupSlotCap st addr with

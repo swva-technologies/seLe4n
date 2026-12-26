@@ -130,14 +130,14 @@ inductive MemoryOrder where
 /-- **WS-SM SM2.A.1**: `MemoryOrder.isAcquire` — true iff the order
 synchronises an *observer* with prior release-stores.  Used by
 `synchronizesWith` to gate the acquire-load side. -/
-def MemoryOrder.isAcquire : MemoryOrder → Bool
+noncomputable def MemoryOrder.isAcquire : MemoryOrder → Bool
   | .acquire | .acqRel | .seqCst => true
   | _ => false
 
 /-- **WS-SM SM2.A.1**: `MemoryOrder.isRelease` — true iff the order
 publishes prior writes to subsequent acquire-loads.  Used by
 `synchronizesWith` to gate the release-store side. -/
-def MemoryOrder.isRelease : MemoryOrder → Bool
+noncomputable def MemoryOrder.isRelease : MemoryOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 

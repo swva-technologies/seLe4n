@@ -57,7 +57,12 @@ def unfoldBody (n : Name) : MetaM Expr := do
 framework, that has no compiled code. -/
 def needsCopy (env : Environment) (c : Name) : Bool :=
   (`SeLe4n).isPrefixOf c && !(`SeLe4n.Testing).isPrefixOf c &&
-    isNoncomputable env c && (env.find? c matches some (.defnInfo _))
+    isNoncomputable env c && (env.find? c matches some (.defnInfo _)) &&
+    -- a specification the compiler already replaces by compiled code
+    -- (`@[csimp]`, `implemented_by`) runs that fast form, so it needs no copy
+    !((Compiler.CSimp.ext.getState env).map.find? c).any
+      (fun e => (IR.findEnvDecl env e.toDeclName).isSome) &&
+    !((Compiler.getImplementedBy? env c).any fun i => (IR.findEnvDecl env i).isSome)
 
 /-- The mutual block `n` belongs to (`n` alone when it is not mutual). -/
 def blockOf (env : Environment) (n : Name) : List Name :=

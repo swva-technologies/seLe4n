@@ -6611,7 +6611,7 @@ members, the removal and the pop's trigger cannot disagree about *which* frame a
 reply answers.  It is the answered caller's own forward link -- the one
 `linkCallerReply` wrote and `consumeCallerReply` clears -- so every one of those
 sites must read it from the **pre**-state. -/
-def answeredReplyObject? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredReplyObject? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.ReplyId :=
   (st.getTcb? target).bind (·.replyObject)
 
@@ -6723,7 +6723,7 @@ theorem replyFrameHeadHolder?_congr {s1 s2 : SystemState} (rid : SeLe4n.ReplyId)
 `replyFrameHeadHolder?`.  This is the **pre**-state form -- the footprint's and
 HP2's -- and it is the composition rather than a second spelling, so the two
 entry points cannot disagree about what a frame heads. -/
-def answeredFrameHeadContext? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredFrameHeadContext? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match answeredReplyObject? st target with
   | none => none

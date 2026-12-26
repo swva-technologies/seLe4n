@@ -80,7 +80,7 @@ invariants — they are externalized hypotheses. Future work: derive
 
 /-- D5-K: The total WCRT bound. Composed of domain rotation overhead plus
 per-thread preemption interval times the number of same-or-higher priority threads. -/
-def wcrtBound (D L_max N B P : Nat) : Nat :=
+noncomputable def wcrtBound (D L_max N B P : Nat) : Nat :=
   D * L_max + N * (B + P)
 
 /-- D5-K: The WCRT bound is monotone in each parameter. -/

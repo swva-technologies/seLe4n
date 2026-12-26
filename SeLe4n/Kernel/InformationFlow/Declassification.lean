@@ -280,7 +280,7 @@ theorem declassifyStoreEvent_singleHop_actor_domain_eq_src
 
 /-- WS-SM SM8.C.3: the subject core `c` is running, if any — the identity half
 of the attribution the domain reader above resolves. -/
-def declassificationSubjectOnCore (st : SystemState) (c : CoreId) :
+noncomputable def declassificationSubjectOnCore (st : SystemState) (c : CoreId) :
     Option SeLe4n.ThreadId :=
   st.scheduler.currentOnCore c
 

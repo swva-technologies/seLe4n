@@ -76,7 +76,7 @@ def LockState : Type := LockKey → RwLockState
 namespace LockState
 
 /-- Every lock free: the state every entry starts in and ends in. -/
-def unheld : LockState := fun _ => RwLockState.unheld
+noncomputable def unheld : LockState := fun _ => RwLockState.unheld
 
 @[simp] theorem unheld_apply (k : LockKey) : unheld k = RwLockState.unheld := rfl
 

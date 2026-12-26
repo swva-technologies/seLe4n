@@ -1425,7 +1425,7 @@ end ICacheState
     requirement that it was executable.  Defined here (rather than in the
     SM7.D model module) because both types live in `SeLe4n.Model`, so
     dot-notation `l.toTranslation` resolves in every consumer. -/
-def ICacheLine.toTranslation (l : ICacheLine) : TlbEntry :=
+noncomputable def ICacheLine.toTranslation (l : ICacheLine) : TlbEntry :=
   { asid := l.asid, vaddr := l.vaddr, paddr := l.paddr, perms := l.perms }
 
 /-- **WS-SM SM7.D.1**: a cold instruction cache — no lines held. -/

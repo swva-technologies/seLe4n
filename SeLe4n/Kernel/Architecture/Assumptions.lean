@@ -118,7 +118,7 @@ theorem irqHandlerMapped_decidable_consistent
 appended; `assumptionInventory_count` (added below) pins the new
 size at build time so any future addition without inventory update
 fails the elaboration. -/
-def assumptionInventory : List ArchAssumption :=
+noncomputable def assumptionInventory : List ArchAssumption :=
   [ .deterministicTimerProgress
   , .deterministicRegisterContext
   , .memoryAccessSafety

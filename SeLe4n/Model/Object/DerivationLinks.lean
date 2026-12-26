@@ -88,7 +88,7 @@ target). -/
 
 /-- The link two words hold: none when the CNode word is 0, else the slot those
 words name. -/
-def decodeLink (c w : UInt64) : Option SlotRef :=
+noncomputable def decodeLink (c w : UInt64) : Option SlotRef :=
   if c = 0 then none else some ⟨⟨c⟩, ⟨w⟩⟩
 
 /-- A link's words read back as the link, for a target at a nonzero id. -/
@@ -209,7 +209,7 @@ theorem get_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c w :
   slotWordIn node.links s f
 
 /-- Link `f` of slot `s`, decoded from its two words (`decodeLink`). -/
-def linkAt (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
+noncomputable def linkAt (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
   decodeLink (node.linkNodeWord s f) (node.linkSlotWord s f)
 
 /-- Write link `f` of slot `s` in place, as its two words `c` and `w`. -/

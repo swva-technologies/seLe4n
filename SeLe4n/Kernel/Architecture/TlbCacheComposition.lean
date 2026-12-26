@@ -76,7 +76,7 @@ inductive CacheBarrierSequence where
 namespace CacheBarrierSequence
 
 /-- AN9-A.2: Flatten a sequence into its leaf list. -/
-def leaves : CacheBarrierSequence → List CacheBarrierKind
+noncomputable def leaves : CacheBarrierSequence → List CacheBarrierKind
   | leaf k => [k]
   | sequenced p q => p.leaves ++ q.leaves
 

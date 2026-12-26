@@ -105,7 +105,7 @@ frame makes (`senderFrameCapRequest`, read from its saved registers and IPC
 buffer as a sender's is) under the reply capability's grant right `grant`
 (seL4's `cap_reply_cap_get_capReplyCanGrant`, which `doReplyTransfer` passes
 to `doIPCTransfer`).  A replier without that right transfers nothing. -/
-def replyCapRequest (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool) :
+noncomputable def replyCapRequest (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match st.getTcb? replier with
   | none => none

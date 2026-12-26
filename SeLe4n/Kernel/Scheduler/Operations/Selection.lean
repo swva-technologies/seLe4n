@@ -83,7 +83,7 @@ set_option compiler.extract_closed false in
 /-- Core `c`'s selection: the thread `chooseThreadEffectiveOnCoreCode` names, if
 any.  A pure read of `c`'s ready-queue ends and active domain and of the picked
 thread's TCB and scheduling context; it never refuses. -/
-def chooseThreadEffectiveOnCore (st : SystemState) (c : CoreId) :
+noncomputable def chooseThreadEffectiveOnCore (st : SystemState) (c : CoreId) :
     Except KernelError (Option SeLe4n.ThreadId) :=
   if chooseThreadEffectiveOnCoreCode st c = 0 then .ok none
   else .ok (some ⟨chooseThreadEffectiveOnCoreCode st c⟩)

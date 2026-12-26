@@ -567,7 +567,7 @@ domain surfaces `.schedulerInvariantViolation` (a corrupted selection, never
 silently dispatched); the selection walks only core `c`'s queue, so — as in
 seL4's `chooseThread` — the dispatch does not re-check membership (WS-ZA ZA4.5:
 it would read the ghost queue). -/
-def scheduleEffectiveOnCore (st : SystemState) (c : CoreId) :
+noncomputable def scheduleEffectiveOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   match chooseThreadEffectiveOnCore st c with
   | .error e => .error e

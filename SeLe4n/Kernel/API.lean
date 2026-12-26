@@ -617,7 +617,7 @@ reply capability (`lookupReplyCap`, seL4-MCS's `lookupReply`: a failed lookup,
 or a slot holding anything but a reply capability) is refused `failedLookup`
 with its lookup fault, which the entry raises as the receive's capability fault
 at the reply capability's address (`receiveReplyFault?`). -/
-def resolveRecvReplyId (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def resolveRecvReplyId (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) : Except KernelError (Option SeLe4n.ReplyId) :=
   match receiveReplyAddr? decoded with
   | none => .ok none
@@ -909,7 +909,7 @@ cleared.  `receiver?` is the pre-send receive-queue head — the thread the send
 no store) when there is no woken receiver or it carries no stash, so the trace is
 byte-identical on every stash-free send.  Symmetric to the no-reply stash-clear
 folded into `endpointReceiveDual`'s no-sender path (#7.2). -/
-def clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match receiver? with
     | none => .ok ((), st)
@@ -1085,7 +1085,7 @@ caller** answers `.ok none`: seL4-MCS's `doReplyTransfer` returns with nothing
 to do when the reply's `replyTCB` is `NULL` or not blocked on reply, and the
 receive half still runs (authority flows from *holding* the reply cap, exactly
 like the `.reply` arm — no raw-thread bypass). -/
-def resolveReplyRecvReply (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def resolveReplyRecvReply (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) :
     Except KernelError (Option (SeLe4n.ReplyId × SeLe4n.ThreadId × Option SeLe4n.Badge × Bool)) :=
   -- seL4-MCS `lookupReply`: a reply capability that does not look up is
@@ -1144,7 +1144,7 @@ caller, or the caller it answers is not waiting for the reply
 gate refuses is refused as well (`replyRecvReplyAnswers`), but its receive
 then refuses on the busy reply with nothing written, so it is not a receive
 the dispatch completes. -/
-def replyRecvSkipsReply (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvSkipsReply (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (st : SystemState) : Bool :=
   (callerExtraCapsFault? st tid decoded.msgInfo.extraCaps).isSome ||
     match resolveReplyRecvReply (callerReplyGate st tid decoded) decoded st with
@@ -3219,7 +3219,7 @@ not already reach through the capability it named.  The operation checks every s
 resolver and an operation that disagreed would refuse rather than install.
 The slots are returned, not the objects: the operation copies each slot's
 capability into the thread's slot, derived from it. -/
-def resolveSetSpaceAt (callerTid : SeLe4n.ThreadId) (cnAddr vrAddr fhAddr : SeLe4n.CPtr)
+noncomputable def resolveSetSpaceAt (callerTid : SeLe4n.ThreadId) (cnAddr vrAddr fhAddr : SeLe4n.CPtr)
     (args : SeLe4n.Kernel.Architecture.SyscallArgDecode.SetSpaceArgs) (st : SystemState) :
     Except KernelError (CSpaceAddr × CSpaceAddr × CSpaceAddr) :=
   match st.getTcb? callerTid with
@@ -3248,7 +3248,7 @@ root and VSpace root are extra capabilities 0, 1 and 2 (seL4-MCS's
 `decodeSetSpace` reads `current_extra_caps.excaprefs[0..2]`), and a message
 naming fewer is `.truncatedMessage`, as seL4 refuses a null `excaprefs[i]` in
 its length check; then `resolveSetSpaceAt`. -/
-def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
+noncomputable def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
     (args : SeLe4n.Kernel.Architecture.SyscallArgDecode.SetSpaceArgs) (st : SystemState) :
     Except KernelError (CSpaceAddr × CSpaceAddr × CSpaceAddr) :=
   match callerExtraCapAddr? st callerTid xc 0, callerExtraCapAddr? st callerTid xc 1,
@@ -4213,7 +4213,7 @@ seL4's `seL4_IRQHandler_SetNotification`.  The decode, then the notification
 capability's slot resolved through the caller's own CSpace with the send right
 (`resolveCallerCapSlot … .write`, seL4's `capNtfnCanSend`), then
 `irqHandlerSetNotification`. -/
-def irqHandlerSetNotificationFromCap (tid : SeLe4n.ThreadId)
+noncomputable def irqHandlerSetNotificationFromCap (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (line : Nat)
     (args? : Except KernelError IrqHandlerSetNotificationArgs) : Kernel Unit :=
   fun st =>
@@ -5197,7 +5197,7 @@ this root (`find_ret.vspace_root != vspaceRoot`, `invalidCapability 1`); then
 the address is tested (`vspaceMapArgsOfWords`).  The answer is the root and
 the operands the map arm acts on, its ASID the root's own and its frame the
 invoked capability `frameCPtr`. -/
-def resolvePageMapOperands (tid : SeLe4n.ThreadId) (frameCPtr rootCPtr : SeLe4n.CPtr)
+noncomputable def resolvePageMapOperands (tid : SeLe4n.ThreadId) (frameCPtr rootCPtr : SeLe4n.CPtr)
     (frameCap : Capability) (words : PageMapArgs) (st : SystemState) :
     Except KernelError (SeLe4n.ObjId × VSpaceMapArgs) :=
   match resolveCallerCapObject tid rootCPtr (some .write) st with
