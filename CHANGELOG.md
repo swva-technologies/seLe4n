@@ -1,3 +1,37 @@
+## v0.37.205 — Lock admission bounds, lock ordering over operations, and the code map's call resolution matching Lean's (WS-SX SX55, SX57)
+
+**SX55.1–SX55.2: admission bounds.** The ticket lock gains an execution model
+(`TicketLockExecution`, `Locks/TicketLockAdmission.lean`) with a fairness
+assumption, and `ticketLock_admission` proves a core holding ticket `t` is
+admitted within `t - serving` releases; `ticketLock_admitted_within_cycle_budget`
+and `ticketLock_cycle_budget_at_unit_cost` state it in cycles.  The RwLock
+reader gets its three cycle-denominated admission bounds.  `lockPrimitives`
+grows from 25 to 31 entries (ticket 9, RwLock 17), with the Rust
+`LOCK_THEOREM_COUNT`, the size witnesses and the suites.
+
+**SX55.3–SX55.4: ordering over each lock's operations.**
+`ticketLock_release_happensBefore_next_admission` and
+`rwLock_release_happensBefore_next_admission` (`Locks/RwLockOrdering.lean`)
+derive a memory trace from an execution and prove the release that frees the
+lock happens before the next admission, as a release store and an acquire load
+on the instance's location.  They replace the event-level pairing lemmas
+(`ticketLock_release_acquire_pairing` and `rwLock_release_acquire_pairing_read`
+with their `_happensBefore` companions), which are deleted with the claim
+ledger's class (b).  `LockBridge.lean` places every lock handle at its own
+locations and proves distinct instances disjoint.  The suite runs a sample
+ticket lock execution through the ordering theorem.
+
+**SX57: the code map resolves references as Lean does.**
+`scripts/lean_declarations.py` resolves a name only through what is in scope
+at its line and leaves out what it cannot place rather than guessing; a private
+target is written `_private.<Module>.0.<name>` (map schema 2.1.0).  The new
+Tier 2 gate `scripts/check_codebase_map_references.py` compares every recorded
+site with the module's `.ilean` and has a `--self-test` that compiles two
+fixture modules and breaks the relation.
+
+**Left for a follow-up:** the claim-subject ledger's 32 lock entries
+(`lockStatementsUnstated`), the rest of SX55.5, after the image slimming PR.
+
 ## v0.37.204 — The remaining workstream plans refreshed against v0.37.202 (docs only)
 
 Every plan still to run was read against the tree and brought up to date.

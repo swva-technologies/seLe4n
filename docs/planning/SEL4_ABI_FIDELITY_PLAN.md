@@ -2008,7 +2008,7 @@ Moved from SX52.2 and SX52.3 by the owner's ruling on D81 (2026-12-02). It consu
 
 ### SX55 — Lock admission bounds for the ticket lock and RwLock readers (D79)
 
-> **Status (2026-12-26).** SX55.1–SX55.4, the first half of SX55.5 (the two pairing lemmas retired, replaced by the two ordering theorems over each lock's operations; the inventory stays at 31) and SX57 whole are in the PR planned as `v0.37.205`. The rest of SX55.5, emptying the claim-subject ledger's 32 lock entries (`lockStatementsUnstated`), is a follow-up PR that starts after the next image slimming PR merges: its renames reach kernel modules outside `Concurrency/`, the censuses, the tier scripts and the docs.
+> **Status (2026-12-26).** SX55.1–SX55.4, the first half of SX55.5 (the two pairing lemmas retired, replaced by the two ordering theorems over each lock's operations; the inventory stays at 31) and SX57 whole landed at `v0.37.205`. The rest of SX55.5, emptying the claim-subject ledger's 32 lock entries (`lockStatementsUnstated`), is a follow-up PR that starts after the next image slimming PR merges: its renames reach kernel modules outside `Concurrency/`, the censuses, the tier scripts and the docs.
 
 `lockPrimitives` describes `ticketLock_bounded_wait` and `rwLock_bounded_wait_read` as "WCRT ≤ (N-1) × T_cs", but each bounds queue occupancy only: `s.nextTicket ≤ s.serving + numCores` (`Kernel/Concurrency/Locks/TicketLock.lean` 1610) and `readers + waiters + writer ≤ numCores` (`Locks/RwLock.lean` 2346). The inventory's only admission bound is the writer's, under `FairTrace` (`rwLock_writer_liveness` 7595, in steps; `rwLock_writer_admitted_within_cycle_budget` 9128, in cycles; `rwLock_writer_cycle_budget_at_unit_cost` 9183).
 
@@ -2047,6 +2047,8 @@ The claim-subject census's ledger (`SeLe4n/Testing/ClaimSubjectCensus.lean`) hol
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
 | SX57.1 | A dot shorthand is resolved by the expected type, or the entry is marked unresolved instead of guessed; a private declaration's `called` entries carry its module, so two private declarations that share a name stay distinct. | none | The map's `called` set compared with the elaborated references of each declaration (the `.ilean` or the environment) over the tree, no entry the elaborator does not make; a planted pair of same-named private theorems and a planted `.of_eq` with two candidates, each resolved as Lean resolves it |
+
+> **Status (2026-12-26).** Landed at `v0.37.205`: the reader resolves only through what is in scope at the reference's line and leaves out what it cannot place; a private target is written `_private.<Module>.0.<name>`; `scripts/check_codebase_map_references.py` (Tier 2, with its `--self-test` fixtures) holds every recorded target to the module's `.ilean`.
 
 **Acceptance:** for every declaration, the code map names what the elaborated term names, and nothing it guessed.
 
