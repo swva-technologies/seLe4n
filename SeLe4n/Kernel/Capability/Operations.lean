@@ -2826,7 +2826,7 @@ theorem cnodeInvoked_of_lookupSlotCap {addr : CSpaceAddr} {st : SystemState}
 
 /-- WS-ZA ZA5.4: **`cspaceInsertSlot`'s refusals of `dst`**, with its error
 codes, for an operation that asks them before its other writes (the retype). -/
-def cspaceDstRefusal (dst : CSpaceAddr) (st : SystemState) : Except KernelError Unit :=
+noncomputable def cspaceDstRefusal (dst : CSpaceAddr) (st : SystemState) : Except KernelError Unit :=
   match st.getCNode? dst.cnode with
   | some cn =>
       if !cn.slotAddressable dst.slot then .error (.invalidArgument 0)

@@ -207,7 +207,7 @@ slot (`asidControlDstSlot`, its refusals), and the slot is empty
 free slot (`asidControlPoolSlot`).  WS-SX SX53.2 part 8: then the window's
 checks of the pool's carve (`untypedRetypeWindowRefusal`).  It reads the state
 and writes nothing. -/
-@[inline] def asidControlMakePoolChecks (parent : CSpaceAddr) (rootCap? : Option Capability)
+noncomputable def asidControlMakePoolChecks (parent : CSpaceAddr) (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) :
     Except KernelError (CSpaceAddr × Nat) :=
   if !asidTableHasFreeSlot st then .error .targetSlotOccupied else
@@ -635,5 +635,56 @@ def asidControlMakePoolRefusalAt (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe
 def asidControlMakePoolAdmittedAt (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (st : SystemState) : Bool :=
   asidControlMakePoolAdmitted ⟨parentCnode, parentSlot⟩ ⟨dstCnode, dstSlot⟩ st
+
+/-- **The checks' refusal, read in place**: what `asidControlMakePoolChecks`
+answers when it refuses, and `illegalState` when it admits.  A destination that
+resolves is answered by the admission and the refusal read off words
+(`asidControlMakePoolAdmittedAt`, `asidControlMakePoolRefusalAt`, out of line), so the window's
+refusal is its compiled form and no request is built; a destination walk that
+stops short is answered by the checks seL4 makes before it
+(`asidControlMakePoolChecksRefusal_eq`). -/
+@[inline] def asidControlMakePoolChecksRefusal (parent : CSpaceAddr)
+    (rootCap? : Option Capability) (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) :
+    KernelError :=
+  match asidControlDstSlot rootCap? index depth st with
+  | .ok dst =>
+    if asidControlMakePoolAdmittedAt parent.cnode parent.slot dst.cnode dst.slot st then
+      .illegalState
+    else asidControlMakePoolRefusalAt parent.cnode parent.slot dst.cnode dst.slot st
+  | .error e =>
+    if !asidTableHasFreeSlot st then .targetSlotOccupied else
+    match SystemState.lookupSlotCap st parent with
+    | none => .invalidCapability asidControlUntypedCapNumber
+    | some cap =>
+      if !asidPoolUntypedAdmitted st cap then .invalidCapability asidControlUntypedCapNumber
+      else if hasCdtChildren st parent then .revocationRequired
+      else e
+
+/-- **The checks' refusal read in place is the checks' answer.** -/
+theorem asidControlMakePoolChecksRefusal_eq (parent : CSpaceAddr)
+    (rootCap? : Option Capability) (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) :
+    asidControlMakePoolChecksRefusal parent rootCap? index depth st =
+      match asidControlMakePoolChecks parent rootCap? index depth st with
+      | .error e => e
+      | .ok _ => .illegalState := by
+  unfold asidControlMakePoolChecksRefusal
+  cases hD : asidControlDstSlot rootCap? index depth st with
+  | ok dst =>
+    simp only [asidControlMakePoolAdmittedAt, asidControlMakePoolRefusalAt]
+    change (if asidControlMakePoolAdmitted parent dst st = true then KernelError.illegalState
+      else asidControlMakePoolRefusal parent dst st) = _
+    cases hA : asidControlMakePoolAdmitted parent dst st with
+    | true => rw [asidControlMakePoolChecks_of_admitted hD hA]; rfl
+    | false => rw [asidControlMakePoolChecks_of_refused hD hA]; rfl
+  | error e =>
+    unfold asidControlMakePoolChecks
+    simp only [hD]
+    cases asidTableHasFreeSlot st <;> simp only [Bool.not_true, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte]
+    cases SystemState.lookupSlotCap st parent with
+    | none => rfl
+    | some cap =>
+      simp only
+      cases asidPoolUntypedAdmitted st cap <;> cases hasCdtChildren st parent <;> rfl
 
 end SeLe4n.Kernel.Architecture

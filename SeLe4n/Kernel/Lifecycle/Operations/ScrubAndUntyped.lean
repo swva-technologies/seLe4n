@@ -1253,7 +1253,7 @@ theorem CarveRequest.object_embeddedIdentityMatches (childId : SeLe4n.ObjId)
 /-- The bytes a request takes from the parent's region: a page for the page
 kinds, `2 ^ b` for a child untyped, and seL4's `getObjectSize` for a kernel
 object (`objectTypeAllocSize` for the fixed-size ones). -/
-def CarveRequest.size : CarveRequest → Nat
+noncomputable def CarveRequest.size : CarveRequest → Nat
   | .frame => SeLe4n.pageBytes
   | .untyped b => 2 ^ b
   | .vspaceRoot => objectTypeAllocSize .vspaceRoot
@@ -1460,7 +1460,7 @@ def cnodeSlotHeapBytes : Nat := 256
 
 /-- The bytes of kernel heap the object a request carves takes: a CNode's
 scale with its slot count, every other kind's are fixed. -/
-def CarveRequest.objectHeapBytes : CarveRequest → Nat
+noncomputable def CarveRequest.objectHeapBytes : CarveRequest → Nat
   | .tcb _ _ => carvedTcbHeapBytes
   | .cnode r _ => carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ r
   | .vspaceRoot => carvedVSpaceRootHeapBytes
@@ -1481,7 +1481,7 @@ unassigned, so its store inserts nothing into the ASID table.  WS-UC UC2: the
 index set and the type table are ghost state, so no insert into them allocates.
 WS-UC UC6: the object store never grows on a carve, which needs a slot for its
 id (`CarveRequest.heapAdmitted`), so the store takes no heap. -/
-def CarveRequest.heapBytes (req : CarveRequest) : Nat :=
+noncomputable def CarveRequest.heapBytes (req : CarveRequest) : Nat :=
   retypeHeapReserveBytes + req.objectHeapBytes
 
 /-- **Can the kernel hold what the carve makes?**  The request's bytes
@@ -1495,7 +1495,7 @@ halt the system instead of answering its caller.  WS-UC UC6: the slot is what
 lets the carve write the store without growing it
 (`storedStateRoom`); every id a window draws has one on a reachable state
 (`SystemState.tablesPresized`, `idPoolsPlaced.windowObjId_lt`). -/
-def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
+noncomputable def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
     Bool :=
   decide (req.heapBytes ≤ st.machine.kernelHeapFreeBytes) && st.objects.fits childId
 
@@ -1505,7 +1505,7 @@ it is handed: the kernel heap's capacity for what the carve makes
 untyped, the destination slot, and the carve's checks.  Admission is their
 conjunction; which refusal a refused carve answers is
 `untypedRetypeRefusalWith`'s order, where the heap comes last. -/
-@[inline] def untypedRetypeAdmittedAt (st : SystemState) (src dst : CSpaceAddr)
+noncomputable def untypedRetypeAdmittedAt (st : SystemState) (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (req : CarveRequest) : Bool :=
   req.heapAdmitted st childId &&
   match SystemState.lookupSlotCap st src with

@@ -68,7 +68,7 @@ over-approximated once for all of them: the reserve and `count` carved objects
 an ASID; WS-UC UC6: no carve grows the object store).  It is at least what each
 carve of the window asks (`CarveRequest.heapBytes`), so the heap admits every
 carve of an admitted window. -/
-def CarveRequest.windowHeapBytes (req : CarveRequest) (count : Nat) : Nat :=
+noncomputable def CarveRequest.windowHeapBytes (req : CarveRequest) (count : Nat) : Nat :=
   retypeHeapReserveBytes + count * req.objectHeapBytes
 
 /-- `CarveRequest.objectHeapBytes` of the words. -/
@@ -200,7 +200,7 @@ bytes, which every security label shares.
 /-- **Every refusal of a window of `count` objects `req` names**
 (`untypedRetypeWindowRefusalWith` at the request's kind and size, and its
 heap). -/
-def untypedRetypeWindowRefusal (st : SystemState) (src dst : CSpaceAddr)
+noncomputable def untypedRetypeWindowRefusal (st : SystemState) (src dst : CSpaceAddr)
     (req : CarveRequest) (count : Nat) : Option KernelError :=
   untypedRetypeWindowRefusalWith st src dst req.objectType req.size
     (decide (req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes)) count

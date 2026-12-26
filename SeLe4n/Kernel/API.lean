@@ -4510,11 +4510,10 @@ walk that stops short, so no state is held. -/
 def asidControlMakePoolWalkRefusalAt (tid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) : KernelError :=
   resolveMakePoolSlotsK tid utAddr rootAddr st id fun parent rootRef =>
-    match Architecture.asidControlMakePoolChecks parent (SystemState.lookupSlotCap st rootRef)
-        index depth st with
-    | .error e => e
-    -- Never taken on a walk that stops short (`asidControlMakePoolFromCap_of_walkRefused`).
-    | .ok _ => .illegalState
+    -- `illegalState`, the checks' answer when they admit, is never taken on a
+    -- walk that stops short (`asidControlMakePoolFromCap_of_walkRefused`).
+    Architecture.asidControlMakePoolChecksRefusal parent (SystemState.lookupSlotCap st rootRef)
+      index depth st
 
 /-- **A MakePool whose slots do not resolve is refused** with the refusal
 `asidControlMakePoolWalkRefusalAt` reads: the walk that stops short is the
@@ -4528,10 +4527,8 @@ theorem asidControlMakePoolFromCap_of_walkRefused {tid : SeLe4n.ThreadId}
       .error (asidControlMakePoolWalkRefusalAt tid utAddr rootAddr args.dstIndex args.dstDepth st) := by
   unfold asidControlMakePoolWalkRefusalAt
   rw [resolveMakePoolSlotsK_eq tid utAddr rootAddr st id (fun parent rootCap? =>
-    match Architecture.asidControlMakePoolChecks parent rootCap? args.dstIndex args.dstDepth
-        st with
-    | .error e => e
-    | .ok _ => .illegalState)]
+    Architecture.asidControlMakePoolChecksRefusal parent rootCap? args.dstIndex args.dstDepth st)]
+  simp only [Architecture.asidControlMakePoolChecksRefusal_eq]
   unfold asidControlMakePoolFromCap
   dsimp only
   cases hS : resolveMakePoolSlots tid utAddr rootAddr st with

@@ -458,7 +458,7 @@ theorem push_free (p : ObjIdPool) (x : SeLe4n.ObjId) :
   · rfl
 
 /-- Draw the top `n` ids. -/
-def popN (p : ObjIdPool) : Nat → ObjIdPool
+noncomputable def popN (p : ObjIdPool) : Nat → ObjIdPool
   | 0 => p
   | n + 1 => (p.pop).popN n
 

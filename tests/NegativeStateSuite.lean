@@ -1716,8 +1716,10 @@ def runRetypeHeapCapacityChecks : IO Unit := do
          s.machine.kernelHeapFreeBytes == low.machine.kernelHeapFreeBytes &&
          (s.objects[(⟨155⟩ : SeLe4n.ObjId)]?).isNone
      | .ok _ => false)
-  expectCond "heap" "the split carve's admission refuses it too"
-    (!SeLe4n.Kernel.untypedRetypeAdmittedAt low (slotAt 0) (slotAt 1) ⟨155⟩ .notification)
+  expectCond "heap" "the split carve's compiled admission refuses it too"
+    (!SeLe4n.Kernel.untypedRetypeAdmittedCode low (slotAt 0) (slotAt 1) ⟨155⟩
+      (SeLe4n.Kernel.CarveRequest.kindWord .notification)
+      (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
   expectCond "heap" "the carve at exactly its need succeeds"
     (match carve (roomy.withKernelHeapFreeBytes need) with
      | .ok _ => true
