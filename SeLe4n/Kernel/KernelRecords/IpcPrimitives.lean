@@ -187,6 +187,7 @@ theorem setIpcState_recordView_of_eq {x : TCB} {s : ThreadIpcState} (h : x.ipcSt
     (x.setIpcState s).recordView = x.recordView := by
   subst h
   simp only [TCB.recordView, TCB.ipcState_setIpcState]
+  rfl
 
 /-- **The wake of a thread already `.ready`** keeps every record view: its
 `.ready` mark rewrites nothing, and the enqueue writes run links. -/

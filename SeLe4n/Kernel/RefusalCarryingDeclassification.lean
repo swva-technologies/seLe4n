@@ -1496,7 +1496,7 @@ noncomputable def auditReadFastCode (ctx : LabelingContext) (reader : SecurityDo
     | j + 1 => auditCoreAndTrustWord (r.entry j) + 1
   | 10 => auditBasisCountCode ctx reader r index
   | 11 => auditBasisWordCode ctx reader r index chunk
-  | 12 => refusalStatusWord rl.nextSlot.val rl.version + 1
+  | 12 => refusalStatusWord rl.nextSlot.val rl.version.toNat + 1
   | 13 => refusalCountersWord rl.attemptCount.val rl.droppedCount.val + 1
   | 14 => refusalTagsSlotCode rl index
   | 15 => refusalScalarSlotCode rl index fun x => refusalFieldCountCode x .subject
@@ -2978,20 +2978,22 @@ theorem auditStatusWordCode_toNat (ctx : LabelingContext) (reader : SecurityDoma
 
 /-- The refusal ledger's status word, in words. -/
 @[inline] def refusalStatusWordAt (rl : RefusalLedger) : UInt64 :=
-  UInt64.ofNat rl.nextSlot.val + 32 * UInt64.ofNat rl.version
+  UInt64.ofNat rl.nextSlot.val + 32 * rl.version
 
 /-- A ledger's status word fits a register exactly when its version is below
 `2 ^ 59`, and is then the word computed in words. -/
 theorem refusalStatusWord_fits_iff (rl : RefusalLedger) :
-    refusalStatusWord rl.nextSlot.val rl.version < 2 ^ 64 ↔ rl.version < 576460752303423488 := by
+    refusalStatusWord rl.nextSlot.val rl.version.toNat < 2 ^ 64 ↔ rl.version < 576460752303423488 := by
   have h : rl.nextSlot.val < 32 := rl.nextSlot.isLt
+  rw [UInt64.lt_iff_toNat_lt, show (576460752303423488 : UInt64).toNat = 576460752303423488 from rfl]
   unfold refusalStatusWord refusalRingSize
   omega
 
 theorem refusalStatusWordAt_eq (rl : RefusalLedger) :
-    refusalStatusWordAt rl = (refusalStatusWord rl.nextSlot.val rl.version).toUInt64 := by
+    refusalStatusWordAt rl = (refusalStatusWord rl.nextSlot.val rl.version.toNat).toUInt64 := by
   have h : rl.nextSlot.val < 32 := rl.nextSlot.isLt
   apply UInt64.toNat_inj.mp
+  have hv : rl.version.toNat < 2 ^ 64 := rl.version.toNat_lt
   unfold refusalStatusWordAt refusalStatusWord refusalRingSize
   simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat', UInt64.reduceToNat,
     Nat.toUInt64_eq]
@@ -3232,7 +3234,7 @@ theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     simp only [hD] at hSpec hRef
     by_cases hTwelve : (auditedArgWord regs 0).toNat = 12
     · have hS := hSpec (refusalStatusWord st.declassificationRefusals.nextSlot.val
-        st.declassificationRefusals.version) (by rw [hTwelve]; rfl)
+        st.declassificationRefusals.version.toNat) (by rw [hTwelve]; rfl)
       simp only [hTwelve, ↓reduceIte, hS]
       by_cases hV : st.declassificationRefusals.version < 576460752303423488
       · simp only [hV, (refusalStatusWord_fits_iff _).mpr hV, ↓reduceIte, refusalStatusWordAt_eq]

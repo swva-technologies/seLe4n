@@ -633,7 +633,7 @@ theorem untypedRetypeObject_preserves_tableEntriesAgree {src dst : CSpaceAddr}
   have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInvCh hStIdx
   have r2 := tableRefsRecorded_storeFresh hRefs hInv hChildNone
     (CarveRequest.object_rootTopClear _ _ _ _) hStCh
-  have a2 := tableEntriesAgree_storeFresh hInv hRefs hA hChildNone hIdFresh.2.2
+  have a2 := tableEntriesAgree_storeFresh hInv hRefs hA hChildNone hIdFresh.2.2.1
     (fun r hr => ⟨CarveRequest.object_rootTopClear _ _ _ _ r hr, by
       cases req <;> simp only [CarveRequest.object, KernelObject.vspaceRoot.injEq,
         reduceCtorEq] at hr

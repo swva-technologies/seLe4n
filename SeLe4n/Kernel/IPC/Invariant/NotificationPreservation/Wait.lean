@@ -420,8 +420,8 @@ theorem notificationSignal_preserves_waitRingsConsistent
               rw [linkCode_ntfnSuccessor?, ntfnSuccessorCode_eq_removeHead st waiter h0]
             · refine ⟨_, hT1, ?_, ?_, ?_⟩
               · rw [storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb _ hT1]; rfl
-              · simpa [TCB.signalWoken, TCB.setIpcState] using hPv0
-              · simpa [TCB.signalWoken, TCB.setIpcState] using hNx0
+              · simpa [TCB.signalWoken, TCB.setIpcState, TCB.waitPrevCode] using hPv0
+              · simpa [TCB.signalWoken, TCB.setIpcState, TCB.waitNextCode] using hNx0
             · intro x hx hxw
               show _ = Option.map _ (WaitRing.removeLinks st.objects ntfn.waitHeadCode waiter.word)[x]?
               rw [hO1 _ hxw, storeObject_objects_ne _ pair.2 notificationId x _ hx hD.2.1 hStore, hc]
@@ -443,7 +443,7 @@ theorem notificationWait_preserves_waitRingsConsistent
     (r : Option SeLe4n.Badge)
     (hConsist : waitRingsConsistent st)
     (hIpcInv : ipcInvariant st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hBook : st.bookkeepingAgrees)
     (hWaiterNB : ∀ tcb, st.objects[waiter.toObjId]? = some (.tcb tcb) →
       tcb.ipcState.ringWait? = none)
     (hStep : notificationWait notificationId waiter st = .ok (r, st')) :
@@ -471,16 +471,17 @@ theorem notificationWait_preserves_waitRingsConsistent
     obtain ⟨tw, hTw, hTwE⟩ := hPW
     have hw0 : waiter.word ≠ 0 := fun e =>
       lookupTcb_some_link_ne hLk (by cases waiter; cases e; rfl)
-    refine waitRingsConsistent_of_ringInsert hConsist hN trivial hW0 hw0 hWNB hPN trivial rfl
+    refine waitRingsConsistent_of_ringInsert hConsist hN trivial hW0 hw0
+      (hBook.word_lt_two_pow_32 hW0) hWNB hPN trivial rfl
       (fun _ _ hk hw => hConsist.fits_notification hN hk hw _)
       ⟨tw, hTw, ?_, ?_, ?_⟩ hPO (by subst hL; rfl)
     · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE]; rfl
     · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE]; trivial
     · refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNextCode hTwE]
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrevCode hTwE]
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextCode hTwE]
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevCode hTwE]
+      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNextCode hTwE]; rfl
+      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrevCode hTwE]; rfl
+      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextCode hTwE]; rfl
+      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevCode hTwE]; rfl
       · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.priority hTwE]
 
 -- ============================================================================

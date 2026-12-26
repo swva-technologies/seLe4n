@@ -541,6 +541,25 @@ def linkMentions (st : SystemState) (r : SlotRef) : Bool :=
 def linkedSlots (st : SystemState) : List SlotRef :=
   (objectLinkSlots st).filter (linkMentions st)
 
+/-- **The children the links name**, read for a test: the walk of
+`SystemState.linkChildrenOf`, its fuel one past the slots that can hold a link
+(`objectLinkSlots`), since the tree's own edge bound is ghost state. -/
+def linkedChildren (st : SystemState) (p : SlotRef) : List SlotRef :=
+  st.slotLinkAt.walk p ((objectLinkSlots st).length + 1) (st.slotLinkAt p .firstChild)
+
+/-- **The descendants the links name**, read for a test: the breadth-first walk
+of `SystemState.linkDescendantsOf` over `linkedChildren`. -/
+def linkedDescendants (st : SystemState) (root : SlotRef) : List SlotRef :=
+  go ((objectLinkSlots st).length + 1) [root] {} []
+where
+  go : Nat → List SlotRef → Std.HashSet SlotRef → List SlotRef → List SlotRef
+    | 0, _, _, acc => acc
+    | _ + 1, [], _, acc => acc
+    | fuel + 1, node :: rest, visited, acc =>
+        let newChildren := (linkedChildren st node).filter (fun c => !visited.contains c)
+        let visited' := newChildren.foldl (fun s c => s.insert c) visited
+        go fuel (rest ++ newChildren) visited' (acc ++ newChildren)
+
 /-- Runtime check of the derivation links each slot holds (seL4's mapping
 database), read from the stored words alone: since WS-ZA ZA5.3 part 5 the tree
 they agree with (`LinksAgree`) is a ghost.  The tree is the child runs
@@ -562,9 +581,8 @@ slot of the object store, a CNode's or a thread's (`objectLinkSlots`):
   (`cdtAcyclicity`);
 - for every slot with a first child, the chain from it along the next links up
   to the slot itself repeats no slot and ends at the slot's last child, and no
-  slot lies in two such chains, so the link walk a revoke takes finds every child;
-- the tree's edge bound covers the child runs, since the link walks and the
-  revoke loop take their fuel from it. -/
+  slot lies in two such chains, so the link walk a revoke takes finds every child.
+The tree's edge bound is ghost state, so no running check reads it. -/
 private def cdtLinksConsistentCheck (st : SystemState) : List (String × Bool) :=
   let L := st.slotLinkAt
   let linked := linkedSlots st
@@ -617,8 +635,7 @@ private def cdtLinksConsistentCheck (st : SystemState) : List (String × Bool) :
    ("cdt linked slots hold capabilities", linked.all fun r => occupied r && namedOccupied r),
    ("cdt slot links form no cycle", linked.all parentChainEnds),
    ("cdt child chains list each parent's children",
-     linked.all runEnds && parentOf.size == edges.length),
-   ("cdt edge bound covers the slot links", edges.length ≤ st.cdt.edgeBound)]
+     linked.all runEnds && parentOf.size == edges.length)]
 
 /-- WS-F2, WS-ZA ZA5.4: untyped free-index validity, read from the capabilities
 (seL4's `untyped_inc`): every CNode slot naming an untyped carries a free index

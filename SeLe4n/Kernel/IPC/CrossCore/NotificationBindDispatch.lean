@@ -300,8 +300,11 @@ thread blocked on no notification is refused rather than left unexamined. -/
     KernelObject → Bool
   | .notification n =>
       (n.boundTCB.all fun t => notificationFlowGate ctx oid t) &&
-        (n.waitHead.all fun t => notificationFlowGate ctx oid t)
+        (n.waitHead.all fun t => notificationFlowGate ctx oid t) &&
+        WaitRing.fitsB n.waitHeadCode
+  | .endpoint e => WaitRing.fitsB e.waitHeadCode
   | .tcb t =>
+      WaitRing.fitsB oid.word &&
       match t.ipcState with
       | .blockedOnNotification nid =>
           notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) &&
@@ -349,7 +352,7 @@ theorem notificationLabelsCoherent_notification {st : SystemState} {ctx : Labeli
     · cases hN
   have hE := notificationLabelsCoherent_entry h hObj
   simp only [notificationEntryLabelsCoherent, Bool.and_eq_true, Option.all_eq_true] at hE
-  obtain ⟨hB, hH⟩ := hE
+  obtain ⟨⟨hB, hH⟩, -⟩ := hE
   exact ⟨fun t ht => hB t ht, fun t ht => hH t ht⟩
 
 /-- What coherence says of a thread blocked on a notification: it meets the
@@ -373,7 +376,7 @@ theorem notificationLabelsCoherent_blocked {st : SystemState} {ctx : LabelingCon
   have hE := notificationLabelsCoherent_entry h hObj
   simp only [notificationEntryLabelsCoherent, hIpc, Bool.and_eq_true,
     Option.all_eq_true] at hE
-  obtain ⟨⟨⟨⟨hSelf, hP⟩, hN⟩, hGp⟩, hGn⟩ := hE
+  obtain ⟨-, ⟨⟨⟨⟨hSelf, hP⟩, hN⟩, hGp⟩, hGn⟩⟩ := hE
   exact ⟨hSelf, fun u hu => hP u hu, fun u hu => hN u hu, fun u hu => hGp u hu,
     fun u hu => hGn u hu⟩
 
@@ -391,16 +394,24 @@ waiter meet it under the two-way gate; a thread blocked on a notification meets
 it; each of a thread's four ring links names a thread of its own label
 (`WaitRing.TcbLinksIn`).  The queue's shape (a thread blocked on no
 notification holds no links) is not a label fact and is left to the IPC
-invariants. -/
+invariants.
+
+Each entry also says that the thread codes it holds fit a ring link: a
+thread's own code, a notification's and an endpoint's first-waiter code are
+below `2^32` (`WaitRing.Fits`).  A ring write stores a thread code in a 32-bit
+link, so these are what let it read the code back unchanged, and with it the
+label. -/
 def notificationEntryLabelsAgree (ctx : LabelingContext) (oid : SeLe4n.ObjId) :
     KernelObject → Prop
   | .notification n =>
       (∀ t, n.boundTCB = some t → notificationFlowGate ctx oid t = true) ∧
-        (∀ t, n.waitHead = some t → notificationFlowGate ctx oid t = true)
+        (∀ t, n.waitHead = some t → notificationFlowGate ctx oid t = true) ∧
+        WaitRing.Fits n.waitHeadCode
   | .tcb t =>
       (∀ nid, t.ipcState = .blockedOnNotification nid →
           notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) = true) ∧
-        WaitRing.TcbLinksIn (threadWordLabel ctx) oid.word t
+        WaitRing.TcbLinksIn (threadWordLabel ctx) oid.word t ∧ WaitRing.Fits oid.word
+  | .endpoint e => WaitRing.Fits e.waitHeadCode
   | _ => True
 
 /-- **Every notification's bound thread and first waiter carry its label, every
@@ -419,7 +430,7 @@ threads of its label, the form the ring's writes are proved against
 theorem notificationLabelsAgree.linksLabelled {ctx : LabelingContext} {st : SystemState}
     (h : notificationLabelsAgree ctx st) :
     WaitRing.LinksLabelled (threadWordLabel ctx) st.objects :=
-  fun _ _ hx => (h _ _ hx).2
+  fun _ _ hx => (h _ _ hx).2.1
 
 /-- A ring link that names a thread names one of the linking thread's label. -/
 theorem linkIn_of_ofLinkCode {ctx : LabelingContext} {k v : UInt64}
@@ -447,10 +458,13 @@ theorem notificationEntryLabelsCoherent_agree {ctx : LabelingContext} {oid : SeL
   cases obj with
   | notification n =>
     simp only [notificationEntryLabelsCoherent, Bool.and_eq_true, Option.all_eq_true] at h
-    obtain ⟨hB, hH⟩ := h
-    exact ⟨fun t ht => hB t ht, fun t ht => hH t ht⟩
+    obtain ⟨⟨hB, hH⟩, hF⟩ := h
+    exact ⟨fun t ht => hB t ht, fun t ht => hH t ht, WaitRing.fits_of_fitsB hF⟩
+  | endpoint e => exact WaitRing.fits_of_fitsB h
   | tcb t =>
-    simp only [notificationEntryLabelsCoherent] at h
+    simp only [notificationEntryLabelsCoherent, Bool.and_eq_true] at h
+    obtain ⟨hF, h⟩ := h
+    have hF := WaitRing.fits_of_fitsB hF
     split at h
     · rename_i nid hI
       simp only [Bool.and_eq_true, Option.all_eq_true] at h
@@ -460,14 +474,14 @@ theorem notificationEntryLabelsCoherent_agree {ctx : LabelingContext} {oid : SeL
           ctx.threadLabelOf u = ctx.threadLabelOf ⟨oid.word⟩ := fun u hu =>
         ((twoWayLabelGate_iff_eq _ _).mp hu).symm.trans eS
       exact ⟨fun n hn => by rw [hI] at hn; cases hn; exact hS,
-        linkIn_of_ofLinkCode fun u hu => lab u (hN u hu),
+        ⟨linkIn_of_ofLinkCode fun u hu => lab u (hN u hu),
         linkIn_of_ofLinkCode fun u hu => lab u (hP u hu),
         linkIn_of_ofLinkCode fun u hu => lab u (hGn u hu),
-        linkIn_of_ofLinkCode fun u hu => lab u (hGp u hu)⟩
+        linkIn_of_ofLinkCode fun u hu => lab u (hGp u hu)⟩, hF⟩
     · rename_i hNot
       simp only [Bool.and_eq_true, beq_iff_eq] at h
       obtain ⟨⟨⟨hP0, hN0⟩, hGp0⟩, hGn0⟩ := h
-      exact ⟨fun n hn => absurd hn (hNot n), .inl hN0, .inl hP0, .inl hGn0, .inl hGp0⟩
+      exact ⟨fun n hn => absurd hn (hNot n), ⟨.inl hN0, .inl hP0, .inl hGn0, .inl hGp0⟩, hF⟩
   | _ => trivial
 
 /-- **The boot's check gives the carried form.** -/
@@ -481,7 +495,26 @@ theorem notificationLabelsAgree_notification {st : SystemState} {ctx : LabelingC
     (hN : st.getNotification? nid = some ntfn) :
     (∀ t, ntfn.boundTCB = some t → notificationFlowGate ctx nid t = true) ∧
       (∀ t, ntfn.waitHead = some t → notificationFlowGate ctx nid t = true) :=
-  h nid _ ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)
+  have e := h nid _ ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)
+  ⟨e.1, e.2.1⟩
+
+/-- A stored thread's code fits a ring link. -/
+theorem notificationLabelsAgree.fits_tcb {st : SystemState} {ctx : LabelingContext}
+    (h : notificationLabelsAgree ctx st) {k : SeLe4n.ObjId} {t : TCB}
+    (hT : st.objects[k]? = some (.tcb t)) : WaitRing.Fits k.word :=
+  (h k _ hT).2.2
+
+/-- A stored notification's first-waiter code fits a ring link. -/
+theorem notificationLabelsAgree.fits_ntfnHead {st : SystemState} {ctx : LabelingContext}
+    (h : notificationLabelsAgree ctx st) {k : SeLe4n.ObjId} {n : Notification}
+    (hN : st.objects[k]? = some (.notification n)) : WaitRing.Fits n.waitHeadCode :=
+  (h k _ hN).2.2
+
+/-- A stored endpoint's first-waiter code fits a ring link. -/
+theorem notificationLabelsAgree.fits_epHead {st : SystemState} {ctx : LabelingContext}
+    (h : notificationLabelsAgree ctx st) {k : SeLe4n.ObjId} {e : Endpoint}
+    (hE : st.objects[k]? = some (.endpoint e)) : WaitRing.Fits e.waitHeadCode :=
+  h k _ hE
 
 /-- **A coherent state's signal receiver meets the notification**: the thread a
 signal on `notificationId` delivers to — the bound thread on the bound-delivery

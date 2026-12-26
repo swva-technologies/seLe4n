@@ -56,15 +56,36 @@ theorem modifyObject {st : SystemState} {k : SeLe4n.ObjId} {f : KernelObject →
       exact hf ctx o0 (H _ _ hG)
   · exact H x o hO
 
-/-- An update that rewrites an endpoint, if anything. -/
+/-- **One object rewritten in its slot** by an update that keeps the share of
+the object stored there. -/
+theorem modifyObject_at {st : SystemState} {k : SeLe4n.ObjId} {f : KernelObject → KernelObject}
+    (hInv : st.objects.invExt)
+    (hf : ∀ ctx o, st.objects[k]? = some o → notificationEntryLabelsAgree ctx k o →
+      notificationEntryLabelsAgree ctx k (f o)) :
+    NtfnLabelsKept st (st.modifyObject k f) := fun ctx H x o hO => by
+  rw [modifyObject_objects_getElem hInv] at hO
+  split at hO
+  · rename_i hkx
+    subst hkx
+    cases hG : st.objects[k]? with
+    | none => rw [hG] at hO; cases hO
+    | some o0 =>
+      simp only [hG, Option.map_some, Option.some.injEq] at hO
+      subst hO
+      exact hf ctx o0 hG (H _ _ hG)
+  · exact H x o hO
+
+/-- An update that rewrites an endpoint, if anything, to a first waiter that
+fits a ring link when the stored one does. -/
 theorem modifyObject_endpoint {st : SystemState} {k : SeLe4n.ObjId} {f : KernelObject → KernelObject}
     (hInv : st.objects.invExt)
-    (hf : ∀ o, f o = o ∨ ∃ ep ep', o = .endpoint ep ∧ f o = .endpoint ep') :
+    (hf : ∀ o, st.objects[k]? = some o → f o = o ∨ ∃ ep ep', o = .endpoint ep ∧
+      f o = .endpoint ep' ∧ (WaitRing.Fits ep.waitHeadCode → WaitRing.Fits ep'.waitHeadCode)) :
     NtfnLabelsKept st (st.modifyObject k f) :=
-  modifyObject hInv fun _ o h => by
-    rcases hf o with e | ⟨_, _, rfl, e⟩
+  modifyObject_at hInv fun _ o hO h => by
+    rcases hf o hO with e | ⟨_, _, rfl, e, hF⟩
     · rw [e]; exact h
-    · rw [e]; trivial
+    · rw [e]; exact hF h
 
 /-- **The targeted dequeue**: the rings closed over the thread, then the
 endpoint's word. -/
@@ -81,7 +102,9 @@ theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e :
       (fun j hj => SystemState.rewriteObject_objects_ne _ _ _ _ _ (Ne.symm hj) (hL.1 hInv))
       fun o' hO => by
         rw [SystemState.rewriteObject_objects_self _ _ _ _ (hL.1 hInv)] at hO
-        cases hO; trivial
+        cases hO
+        exact WaitRing.removeHead_fits _ _
+          (H.fits_epHead ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp ‹_›))
   · exact H
 
 /-- **The donation return** pops a reply stack: a records' frame. -/
@@ -188,8 +211,8 @@ theorem restoreToReadyStaging (st : SystemState) (t : SeLe4n.ThreadId)
     cases restart <;> simp [TCB.restoredToReady, TCB.restoredToRestart]))
     (fun x _ => by
       cases restart <;> exact TcbNtfnKept.of_notBlocked (by simp [TCB.restoredToReady,
-        TCB.restoredToRestart]) (by simp [TCB.restoredToReady, TCB.restoredToRestart])
-        (by simp [TCB.restoredToReady, TCB.restoredToRestart]))
+        TCB.restoredToRestart]) (by simp [TCB.restoredToReady, TCB.restoredToRestart, TCB.waitPrevCode])
+        (by simp [TCB.restoredToReady, TCB.restoredToRestart, TCB.waitNextCode]))
 
 theorem restoreToReadyCancelled (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :

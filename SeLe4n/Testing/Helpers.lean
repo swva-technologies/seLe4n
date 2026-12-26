@@ -174,8 +174,8 @@ priority, its neighbours on the run-leader ring the insert walks (`0` for a
 thread that leads no run). -/
 def withRingLinks (t : SeLe4n.Model.TCB) (prev next : SeLe4n.ThreadId)
     (leadPrev leadNext : UInt64 := 0) : SeLe4n.Model.TCB :=
-  { t with waitPrevCode := prev.word, waitNextCode := next.word,
-           runLeadPrevCode := leadPrev, runLeadNextCode := leadNext }
+  { t with waitPrevWord := prev.word.toUInt32, waitNextWord := next.word.toUInt32,
+           runLeadPrevWord := leadPrev.toUInt32, runLeadNextWord := leadNext.toUInt32 }
 
 /-- WS-WQ: an endpoint ring's last waiter, its first waiter's predecessor. -/
 def ringTail (st : SeLe4n.Model.SystemState) (ep : SeLe4n.Model.Endpoint) :

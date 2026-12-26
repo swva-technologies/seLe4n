@@ -202,6 +202,65 @@ instance : Inhabited RwLockHandle :=
   ⟨mkRwLockHandle ⟨0, staticRwLockPoolSize_pos⟩⟩
 
 -- ============================================================================
+-- §2b — Memory-model locations of the static locks
+-- ============================================================================
+
+/-- The base of a static ticket lock's locations in the memory model
+    (`AtomicLocation`): two per instance, `nextTicketOf base` and
+    `servingOf base`, so the ticket lock at pool index `i` takes ids `2i`
+    and `2i + 1`.  Proof-only: no compiled code reads a location. -/
+noncomputable def TicketLockHandle.base (h : TicketLockHandle) : Nat := 2 * h.raw.toNat
+
+/-- The base of a static RwLock's location in the memory model: one per
+    instance, `rwLockStateOf base`, placed after every ticket lock's two. -/
+noncomputable def RwLockHandle.base (h : RwLockHandle) : Nat :=
+  2 * staticTicketLockPoolSize + h.raw.toNat
+
+/-- The memory-model locations a static ticket lock's operations touch. -/
+noncomputable def TicketLockHandle.locations (h : TicketLockHandle) : List AtomicLocation :=
+  [AtomicLocation.nextTicketOf h.base, AtomicLocation.servingOf h.base]
+
+/-- The memory-model location a static RwLock's operations touch. -/
+noncomputable def RwLockHandle.location (h : RwLockHandle) : AtomicLocation :=
+  AtomicLocation.rwLockStateOf h.base
+
+/-- An id of one of a ticket lock's locations is its base or the next one. -/
+private theorem TicketLockHandle.mem_locations_id {h : TicketLockHandle} {l : AtomicLocation}
+    (hl : l ∈ h.locations) : l.id = 2 * h.raw.toNat ∨ l.id = 2 * h.raw.toNat + 1 := by
+  simp only [TicketLockHandle.locations, List.mem_cons, List.not_mem_nil, or_false] at hl
+  rcases hl with rfl | rfl
+  · exact .inl rfl
+  · exact .inr rfl
+
+/-- **Distinct static ticket locks never alias (D80)**: two ticket locks
+    with different handles share no memory-model location. -/
+theorem ticketLock_locations_disjoint {h₁ h₂ : TicketLockHandle} (hne : h₁.raw ≠ h₂.raw) :
+    ∀ l ∈ h₁.locations, l ∉ h₂.locations := by
+  intro l hl₁ hl₂
+  have hne' : h₁.raw.toNat ≠ h₂.raw.toNat := fun h => hne (UInt64.toNat_inj.mp h)
+  rcases TicketLockHandle.mem_locations_id hl₁ with h₁' | h₁' <;>
+    rcases TicketLockHandle.mem_locations_id hl₂ with h₂' | h₂' <;> omega
+
+/-- **Distinct static RwLocks never alias (D80).** -/
+theorem rwLock_location_injective {h₁ h₂ : RwLockHandle} (hne : h₁.raw ≠ h₂.raw) :
+    h₁.location ≠ h₂.location := by
+  intro h
+  have hid := congrArg AtomicLocation.id h
+  have hne' : h₁.raw.toNat ≠ h₂.raw.toNat := fun h => hne (UInt64.toNat_inj.mp h)
+  simp only [RwLockHandle.location, RwLockHandle.base, AtomicLocation.rwLockStateOf] at hid
+  omega
+
+/-- **A ticket lock and an RwLock never alias (D80)**: every RwLock's
+    location lies past every ticket lock's two. -/
+theorem ticketLock_rwLock_locations_disjoint (t : TicketLockHandle) (r : RwLockHandle) :
+    r.location ∉ t.locations := by
+  intro hl
+  have ht := t.isValid
+  rcases TicketLockHandle.mem_locations_id hl with h | h <;>
+    simp only [RwLockHandle.location, RwLockHandle.base, AtomicLocation.rwLockStateOf] at h <;>
+    omega
+
+-- ============================================================================
 -- §3 — Typed FFI wrappers (SM2.D.1 / SM2.D.2)
 -- ============================================================================
 

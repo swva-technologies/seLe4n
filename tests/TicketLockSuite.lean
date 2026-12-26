@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
+import SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission
 import SeLe4n.Kernel.Concurrency.Types
 
 /-!
@@ -139,9 +140,38 @@ open SeLe4n.Kernel.Concurrency
 /-! ## SM2.B.11 — bounded wait -/
 #check @SeLe4n.Kernel.Concurrency.ticketLock_bounded_wait
 
-/-! ## SM2.B.12 — release-acquire pairing -/
-#check @SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_pairing
-#check @SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_happensBefore
+/-! ## Ordering of consecutive critical sections (WS-SX SX55.3) -/
+#check @SeLe4n.Kernel.Concurrency.ticketLock_release_happensBefore_next_admission
+
+/-! ## A ticket-lock execution, with its declared step cost (WS-SX SX55.1, SX55.3)
+
+An execution names its cost model: there is no default `stepCost`.  The run
+below admits core 1 in the step that releases core 0, and the ordering theorem
+gives the release-to-admission edge in its own trace. -/
+private def ticketLockSampleCore0 : CoreId := ⟨0, by decide⟩
+private def ticketLockSampleCore1 : CoreId := ⟨1, by decide⟩
+/-- A run of the ticket lock: core 0 takes it, core 1 queues, core 0 releases
+and core 1 is promoted.  Each step costs one cycle. -/
+noncomputable def ticketLockSampleExecution : TicketLockExecution where
+  initial := TicketLockState.unheld
+  ops := [.tryAcquire ticketLockSampleCore0, .tryAcquire ticketLockSampleCore1,
+    .release ticketLockSampleCore0]
+  initial_reachable := .base
+  stepCost := fun _ => 1
+example : (ticketLockSampleExecution.stateAt 1).held = some (ticketLockSampleCore0, 0) := by decide
+example : (ticketLockSampleExecution.stateAt 2).held = some (ticketLockSampleCore0, 0) := by decide
+example : (ticketLockSampleExecution.stateAt 3).held = some (ticketLockSampleCore1, 1) := by decide
+example : ticketLockSampleExecution.elapsed 0 3 = 3 := by decide
+example : ∃ eR eA : MemoryEvent,
+    eR.core = ticketLockSampleCore0 ∧ eA.core = ticketLockSampleCore1 ∧
+    synchronizesWith (ticketLockSampleExecution.trace 0 3) eR eA := by
+  obtain ⟨eR, eA, h1, -, -, h2, -, -, hS, -⟩ :=
+    ticketLock_release_happensBefore_next_admission ticketLockSampleExecution 0
+      (i := 2) (j := 2) (n := 3)
+      (c := ticketLockSampleCore0) (c' := ticketLockSampleCore1) (t := 0) (t' := 1)
+      rfl rfl (by decide) (by decide) (Nat.le_refl 2)
+      (fun k hk hk' => absurd hk' (by omega)) (by decide) (by decide)
+  exact ⟨eR, eA, h1, h2, hS⟩
 
 /-! ## SM2.B.13 — reachability -/
 #check @SeLe4n.Kernel.Concurrency.KernelStep

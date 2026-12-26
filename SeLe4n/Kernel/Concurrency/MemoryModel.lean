@@ -494,6 +494,15 @@ theorem MemoryTrace.eventPos_lt_length {t : MemoryTrace} {e : MemoryEvent}
     (h : e ∈ t.events) : t.eventPos e < t.events.length :=
   List.idxOf_lt_length_of_mem h
 
+/-- Of two events of a list split as `L ++ R`, one in `L` and one not, the
+first comes first: the position fact a trace built step by step needs to
+order an earlier step's event before a later one's. -/
+theorem idxOf_append_lt_of_mem_left {L R : List MemoryEvent} {x y : MemoryEvent}
+    (hx : x ∈ L) (hy : y ∉ L) : (L ++ R).idxOf x < (L ++ R).idxOf y := by
+  rw [List.idxOf_append, List.idxOf_append]
+  simp only [hx, hy, ↓reduceIte]
+  exact Nat.lt_of_lt_of_le (List.idxOf_lt_length_of_mem hx) (Nat.le_add_left _ _)
+
 /-- Foundational property: for an event NOT in the trace, `eventPos`
 returns the sentinel `t.events.length`.  Useful for distinguishing
 in-trace events from out-of-trace events. -/

@@ -45,8 +45,9 @@ The ten substantive theorems exported by this module are:
   ones (writers are FIFO-ordered).
 * `rwLock_bounded_wait_read` — `WCRT ≤ (N-1) × T_cs` for a reader or a
   writer (the bound is on the queue, which the two modes share).
-* `rwLock_release_acquire_pairing_read` — release-acquire pair on the
-  lock word, for a reader or a writer (both use the one packed word).
+* the ordering of a release before the admission that reads it, over an
+  execution's own trace, is `rwLock_release_happensBefore_next_admission`
+  (`RwLockOrdering.lean`, WS-SX SX55.3).
 * `rwLock_wf_invariant` — every operation preserves the five conjuncts
   of `RwLockState.wf` (INV-R1..R5).
 * `rwLock_reader_batching` — contiguous reader waiters are batch-promoted
@@ -2384,62 +2385,6 @@ theorem rwLock_bounded_wait_read (s : RwLockState) (h : s.wf) :
       nodup_corelist_length_bound _ h_combined_nodup
     simp only [List.length_cons, List.length_map] at h_bound
     omega
-
--- ============================================================================
--- SM2.C.10/11 — Release-acquire pairing
--- ============================================================================
-
-/-- **Theorem 3.3.9.1 (SM2.C.10): release-acquire pairing for RwLock readers.**
-
-If a reader-release-store event and a reader-acquire-load event in a
-well-formed memory trace satisfy the standard release-acquire pairing
-preconditions (same location on the `state` field; matching value;
-release-store positioned before acquire-load; both with the right
-ordering), then they `synchronizesWith` per the SM2.A memory model.
-
-This bridges the RwLock spec to the SM2.A memory model: release-acquire
-pairing on the packed `state` field is exactly what SM3 per-object locks
-consume for cross-core state visibility after reader release.
-
-The proof is structural: the conjuncts of `synchronizesWith` are filled
-in directly from the hypotheses. -/
-theorem rwLock_release_acquire_pairing_read
-    (t : MemoryTrace) (base : Nat)
-    (release_event acquire_event : MemoryEvent)
-    (h_release_in : release_event ∈ t.events)
-    (h_acquire_in : acquire_event ∈ t.events)
-    (h_release_loc : release_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_acquire_loc : acquire_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_release_write : release_event.isWrite = true)
-    (h_release_order : release_event.order.isRelease = true)
-    (h_acquire_load : acquire_event.isWrite = false)
-    (h_acquire_order : acquire_event.order.isAcquire = true)
-    (h_value_match : release_event.value = acquire_event.value)
-    (h_pos : t.eventPos release_event < t.eventPos acquire_event) :
-    synchronizesWith t release_event acquire_event := by
-  refine ⟨h_release_in, h_acquire_in, h_release_write, h_release_order,
-          h_acquire_load, h_acquire_order, ?_, h_value_match, h_pos⟩
-  rw [h_release_loc, h_acquire_loc]
-
-/-- **Corollary**: the release-acquire pairing lifts to `happensBefore`. -/
-theorem rwLock_release_acquire_happensBefore_read
-    (t : MemoryTrace) (base : Nat)
-    (release_event acquire_event : MemoryEvent)
-    (h_release_in : release_event ∈ t.events)
-    (h_acquire_in : acquire_event ∈ t.events)
-    (h_release_loc : release_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_acquire_loc : acquire_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_release_write : release_event.isWrite = true)
-    (h_release_order : release_event.order.isRelease = true)
-    (h_acquire_load : acquire_event.isWrite = false)
-    (h_acquire_order : acquire_event.order.isAcquire = true)
-    (h_value_match : release_event.value = acquire_event.value)
-    (h_pos : t.eventPos release_event < t.eventPos acquire_event) :
-    happensBefore t release_event acquire_event :=
-  synchronizesWith_implies_happensBefore t
-    (rwLock_release_acquire_pairing_read t base release_event acquire_event
-      h_release_in h_acquire_in h_release_loc h_acquire_loc h_release_write
-      h_release_order h_acquire_load h_acquire_order h_value_match h_pos)
 
 -- ============================================================================
 -- SM2.C.13 — Reader batching
@@ -9183,6 +9128,51 @@ theorem rwLock_writer_cycle_budget_at_unit_cost
     rwLock_writer_admitted_within_cycle_budget e maxDelay 1 h_fair h_init c k_enq
       h_queued h_within h_no_cancel (fun k => by rw [h_unit]; exact Nat.le_refl 1)
   refine ⟨a, h_eq, ?_⟩
+  rw [e.elapsed_unit_cost h_unit] at h_le
+  omega
+
+/-- **WS-SX SX55.2**: a queued reader is admitted, as a reader, within
+`readerWaitDepth × (maxDelay + 1) × tCs` **cycles** of enqueueing.
+
+The reader instance of `rwLock_queued_admitted_within_cycle_budget`, named so
+the inventory lists the reader's cycle bound beside the writer's: the admission
+is the core's own (`admissionStepAfter`, the one following its enqueue) and,
+by `rwLock_reader_liveness`, it is an admission into `readers`. -/
+theorem rwLock_reader_admitted_within_cycle_budget
+    (e : RwLockExecution) (maxDelay tCs : Nat) (h_fair : FairTrace e maxDelay)
+    (h_init : e.initial = RwLockState.unheld)
+    (c : CoreId) (k_enq : Nat)
+    (h_queued : (c, AccessMode.read) ∈ (e.stateAt k_enq).waiters)
+    (h_within : k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) <
+                e.ops.length)
+    (h_no_cancel : e.noCancelIn c k_enq
+      (k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) + 1))
+    (h_cost : e.BoundedCriticalSection tCs) :
+    ∃ a, e.admissionStepAfter c k_enq = some a ∧ k_enq < a ∧
+         e.elapsed k_enq a ≤
+           readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) * tCs :=
+  rwLock_queued_admitted_within_cycle_budget e maxDelay tCs h_fair h_init c AccessMode.read
+    k_enq h_queued h_within h_no_cancel h_cost
+
+/-- **WS-SX SX55.2**: at unit cost the reader's cycle bound is its step bound
+(`rwLock_reader_admissionStepAfter_bounded`), as
+`rwLock_writer_cycle_budget_at_unit_cost` is for the writer. -/
+theorem rwLock_reader_cycle_budget_at_unit_cost
+    (e : RwLockExecution) (maxDelay : Nat) (h_fair : FairTrace e maxDelay)
+    (h_init : e.initial = RwLockState.unheld)
+    (c : CoreId) (k_enq : Nat)
+    (h_queued : (c, AccessMode.read) ∈ (e.stateAt k_enq).waiters)
+    (h_within : k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) <
+                e.ops.length)
+    (h_no_cancel : e.noCancelIn c k_enq
+      (k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) + 1))
+    (h_unit : e.stepCost = fun _ => 1) :
+    ∃ a, e.admissionStepAfter c k_enq = some a ∧ k_enq < a ∧
+         a - k_enq ≤ readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) := by
+  obtain ⟨a, h_eq, h_gt, h_le⟩ :=
+    rwLock_reader_admitted_within_cycle_budget e maxDelay 1 h_fair h_init c k_enq
+      h_queued h_within h_no_cancel (fun k => by rw [h_unit]; exact Nat.le_refl 1)
+  refine ⟨a, h_eq, h_gt, ?_⟩
   rw [e.elapsed_unit_cost h_unit] at h_le
   omega
 

@@ -207,7 +207,7 @@ impl RwLock {
     /// The successful CAS with `Acquire` ordering synchronizes-with the
     /// prior writer's `release_write`'s `Release` store.  This
     /// `synchronizesWith` edge (per the Lean spec's
-    /// `rwLock_release_acquire_pairing_read`) propagates the prior writer's
+    /// `rwLock_release_happensBefore_next_admission`) propagates the prior writer's
     /// writes to the new reader before any reader-protected access.
     ///
     /// # Bounded wait

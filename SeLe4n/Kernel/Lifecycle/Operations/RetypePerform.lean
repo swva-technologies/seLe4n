@@ -288,7 +288,7 @@ line, so the carve's new cells are built here alone. -/
   | 6 => (KernelObject.notification ({ state := .idle } : Notification)).unshareFresh
   | 7 => .cnode (carvedCNode (min n maxCSpaceDepth))
   | 8 => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
-  | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
+  | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
   | _ => .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
 
 /-- `CarveRequest.scrubAt` of the words. -/

@@ -97,9 +97,9 @@ syscall.  The size is a parameter, so the body is not closed, and
 every pool owns its array (`ObjectStore.emptyFresh`'s shape).  Every pool object is
 built through it: the boot's and MakePool's carve. -/
 @[noinline, never_extract]
-def freshPool (size : Nat) (h : size ≤ 2 ^ 60) : SeLe4n.WordVec size := SeLe4n.WordVec.zero size h
+def freshPool (size : Nat) (h : 8 * size < USize.size) : SeLe4n.WordVec size := SeLe4n.WordVec.zero size h
 
-@[simp] theorem freshPool_eq (size : Nat) (h : size ≤ 2 ^ 60) :
+@[simp] theorem freshPool_eq (size : Nat) (h : 8 * size < USize.size) :
     freshPool size h = SeLe4n.WordVec.zero size h := rfl
 
 /-- **The word in slot `k`**: `0` for a slot that holds no pool and for a slot
@@ -127,7 +127,7 @@ def withPools (pools : List (Nat × SeLe4n.ObjId)) : AsidPoolTable :=
   SeLe4n.WordVec.ofFn (fun k =>
     match pools.lookup k.val with
     | some oid => asidEntryWord oid
-    | none => 0) (by decide)
+    | none => 0) (SeLe4n.WordVec.fits_of_le (by decide))
 
 /-- The empty table: no slot holds a pool. -/
 def empty : AsidPoolTable := withPools []
@@ -231,7 +231,7 @@ theorem AsidPoolEntries.root?_of_write_zero (e : AsidPoolEntries) (a b : SeLe4n.
   · rwa [AsidPoolEntries.root?_write_ne _ _ hi] at h
 
 @[simp] theorem AsidPoolEntries.root?_fresh (a : SeLe4n.ASID) :
-    AsidPoolEntries.root? (AsidPoolTable.freshPool asidPoolSize (by decide)) a = none := by
+    AsidPoolEntries.root? (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide))) a = none := by
   simp [AsidPoolEntries.root?, asidEntryRoot?]
 
 end SeLe4n.Model
