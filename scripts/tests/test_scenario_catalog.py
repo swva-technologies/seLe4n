@@ -568,13 +568,12 @@ class TestFragmentRelation(unittest.TestCase):
 class TestTreeState(unittest.TestCase):
     """Pins against the real tree, so losing a manifest is visible."""
 
-    def test_both_shipped_manifests_are_discovered(self) -> None:
-        """A minimum rather than an equality: a third manifest is swept with no
-        edit here, and losing one of these two fails."""
+    def test_the_shipped_manifest_is_discovered(self) -> None:
+        """A minimum rather than an equality: a second manifest is swept with no
+        edit here, and losing this one fails."""
         manifests, errors = sc.discover_manifests(FIXTURES)
         self.assertEqual(errors, [])
         found = {m.path.name: m.suite for m in manifests}
-        self.assertEqual(found.get("robin_hood_smoke.expected"), "robin_hood_suite")
         self.assertEqual(found.get("two_phase_arch_smoke.expected"),
                          "two_phase_arch_suite")
 
@@ -595,11 +594,12 @@ class TestTreeState(unittest.TestCase):
                     sc.fragment_names_scenario(scenario_id, fragment),
                     f"{manifest.path}: {scenario_id} -> {fragment!r}")
                 rows += 1
-        # 14 rows: the 19 whose fragments were ALL stale at `v0.35.109`, less
-        # the five two-phase rows that exercised the deleted frozen stack.
+        # 2 rows: the 19 whose fragments were ALL stale at `v0.35.109`, less
+        # the five two-phase rows that exercised the deleted frozen stack and
+        # the twelve Robin Hood rows whose table was retired.
         # A minimum rather than an equality, so a row added later needs no edit
         # here and losing the population entirely still fails.
-        self.assertGreaterEqual(rows, 14)
+        self.assertGreaterEqual(rows, 2)
 
     def test_no_trace_fixture_is_classified_as_a_manifest(self) -> None:
         manifests, _ = sc.discover_manifests(FIXTURES)
@@ -615,16 +615,16 @@ class TestTreeState(unittest.TestCase):
     def test_the_derived_manifest_set_is_what_Tier_0_used_to_hand_list(self) -> None:
         """The measurement that made deriving free.
 
-        `manifest_fixture_paths` must return exactly the two paths Tier 0 listed
-        by hand, so the derivation is a removal of a hole and not a change of
-        input.  Asserted as an EQUALITY: a superset would silently widen the
+        `manifest_fixture_paths` must return exactly the paths Tier 0 listed
+        by hand, less the retired Robin Hood manifest, so the derivation is a
+        removal of a hole and not a change of input.  Asserted as an EQUALITY: a superset would silently widen the
         registry's domain and a subset would narrow it.
         """
         paths, errors = sc.manifest_fixture_paths(FIXTURES)
         self.assertEqual(errors, [])
         self.assertEqual(
             sorted(p.name for p in paths),
-            ["robin_hood_smoke.expected", "two_phase_arch_smoke.expected"])
+            ["two_phase_arch_smoke.expected"])
 
     def test_the_derivation_fails_closed_on_a_discovery_error(self) -> None:
         """A partial list that reads as a clean pass is the silence `v0.35.111`
@@ -671,7 +671,7 @@ class TestTreeState(unittest.TestCase):
         self.assertEqual(run("check-fragments").returncode, 1)
         self.assertEqual(
             run("check-fragments", "--manifest",
-                "tests/fixtures/robin_hood_smoke.expected").returncode, 1)
+                "tests/fixtures/two_phase_arch_smoke.expected").returncode, 1)
 
 
 if __name__ == "__main__":

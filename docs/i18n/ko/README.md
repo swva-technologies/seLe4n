@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -104,8 +104,8 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
   할당합니다. QEMU 힙 게이트(`scripts/test_qemu_heap_allocations_per_syscall.sh`)가
   부팅된 이미지에서 모든 진입을 측정하고, 다른 값이면 실패합니다
 - **자료 구조** — 객체 저장소는 객체 ID로 색인되는 배열(`ObjectStore`)이어서
-  조회나 쓰기가 셀 하나만 건드립니다. 각 주소 공간의 매핑은 검증된 Robin Hood 해시
-  테이블(`RHTable`, `distCorrect`·`noDupKeys`·`probeChainDominant` 포함)입니다. CNode는
+  조회나 쓰기가 셀 하나만 건드립니다. 각 주소 공간의 매핑은 그
+  변환 테이블에 있으며, 커널이 이를 따라가며 제자리에서 씁니다. CNode는
   seL4와 같이 `2^radix`개 슬롯의 평면 배열입니다. 실행 큐, 엔드포인트·알림 큐, 응답
   대기자는 TCB를 통해 연결되며, 각각 링크와의 일치가 증명된 고스트 추상 큐를 가집니다
 - **슬롯으로 연결된 capability 파생 트리** — 각 슬롯은 부모, 첫 자식, 형제 링크(seL4의
@@ -140,11 +140,11 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 
 | 항목 | 값 |
 |------|-----|
-| **버전** | `0.37.197` |
+| **버전** | `0.37.198` |
 | **Lean 툴체인** | `v4.37.1` |
-| **프로덕션 Lean LoC** | 786개 파일, 721,823줄 |
-| **테스트 Lean LoC** | 67개 테스트 스위트, 86,469줄 |
-| **증명된 선언** | 27,699개 theorem/lemma 선언 (sorry/axiom 제로) |
+| **프로덕션 Lean LoC** | 778개 파일, 715,924줄 |
+| **테스트 Lean LoC** | 66개 테스트 스위트, 86,156줄 |
+| **증명된 선언** | 27,545개 theorem/lemma 선언 (sorry/axiom 제로) |
 | **Rust 크레이트** | `sele4n-types`, `sele4n-abi`, `sele4n-sys`(사용자 공간 래퍼), `sele4n-hal`(커널의 하드웨어 계층), `sele4n-lean-runtime`(커널과 사용자 프로그램이 링크하는 Lean 런타임), 호스트 테스트 `sele4n-lean-boundary` |
 | **대상 하드웨어** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **부팅 레인** | 모든 QEMU 레인은 먼저 [rpi5_machine](https://github.com/hatter6822/rpi5_machine)의 `raspi5b` 머신에서 Raspberry Pi 5 이미지를 부팅하고, 그다음 QEMU의 `virt`에서 `virt` 이미지를 부팅합니다 |
@@ -260,7 +260,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

@@ -25,7 +25,7 @@ takes of a queued caller among them.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **A receive taking a blocked sender writes only its slots**: the pop's
 (`sendWakesInPlace`, here on the send side), the receiver an unreserved thread

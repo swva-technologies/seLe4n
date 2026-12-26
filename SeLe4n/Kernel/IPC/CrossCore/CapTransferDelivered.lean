@@ -27,7 +27,7 @@ the specification reads before the rendezvous.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 open SeLe4n.Kernel.Architecture.IpcBufferRead
 
 /-! ### The transfer's reads, where the rendezvous left them -/

@@ -32,7 +32,6 @@ namespace SeLe4n.Platform.Boot
 
 open SeLe4n.Model
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 
 /-- **An object no notification label check can refuse**: a notification with
 no bound thread and an empty queue, a thread blocked on no notification and

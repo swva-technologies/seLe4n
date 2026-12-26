@@ -31,7 +31,7 @@ specification's decode read before the rendezvous.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 open Architecture.RegisterDecode
 
 /-! ## The transfer keeps every buffer's words -/

@@ -23,7 +23,6 @@ Each operation is a pure function `IntermediateState → IntermediateState`.
 
 namespace SeLe4n.Model.Builder
 
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.Concurrency (bootCoreId)
 open SeLe4n.Model
 

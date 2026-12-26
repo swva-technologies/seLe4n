@@ -94,7 +94,7 @@ inductive LockKind where
 the two per-core scheduler-queue kinds, which no `LockId` names.  The
 permitted-kinds theorems that admit "any target" admit any *object*
 kind, and this is the predicate they say it with. -/
-def LockKind.isObjectKind : LockKind → Bool
+noncomputable def LockKind.isObjectKind : LockKind → Bool
   | .runQueue | .replenishQueue => false
   | _ => true
 
@@ -180,13 +180,13 @@ structure LockId where
 
 /-- WS-SM SM0.I: lexicographic less-than-or-equal on `LockId`.
 Compare by `kind.level` first, breaking ties by `objId.val`. -/
-instance : LE LockId where
+noncomputable instance : LE LockId where
   le l₁ l₂ :=
     l₁.kind.level < l₂.kind.level ∨
     (l₁.kind.level = l₂.kind.level ∧ l₁.objId.val ≤ l₂.objId.val)
 
 /-- WS-SM SM0.I: strict less-than derived from the `LE` instance. -/
-instance : LT LockId where
+noncomputable instance : LT LockId where
   lt l₁ l₂ := l₁ ≤ l₂ ∧ l₁ ≠ l₂
 
 /-- WS-SM SM0.I: the `LE` instance is decidable.  Lifts the

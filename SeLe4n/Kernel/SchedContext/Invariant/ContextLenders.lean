@@ -96,15 +96,15 @@ theorem contextLendersLabelsEqual_of_no_stacks (ctx : LabelingContext) (st : Sys
   | lower _ _ _ ih => exact ih
 
 /-- A context's stack head. -/
-def contextStackHead (st : SystemState) (s : SeLe4n.SchedContextId) : Option SeLe4n.ReplyId :=
+noncomputable def contextStackHead (st : SystemState) (s : SeLe4n.SchedContextId) : Option SeLe4n.ReplyId :=
   (st.getSchedContext? s).bind (·.scReply)
 
 /-- A reply object's link down its stack. -/
-def replyStackPrev (st : SystemState) (r : SeLe4n.ReplyId) : Option SeLe4n.ReplyId :=
+noncomputable def replyStackPrev (st : SystemState) (r : SeLe4n.ReplyId) : Option SeLe4n.ReplyId :=
   (st.getReply? r).bind (·.prev)
 
 /-- A reply object's caller. -/
-def replyStackCaller (st : SystemState) (r : SeLe4n.ReplyId) : Option SeLe4n.ThreadId :=
+noncomputable def replyStackCaller (st : SystemState) (r : SeLe4n.ReplyId) : Option SeLe4n.ThreadId :=
   (st.getReply? r).bind (·.caller)
 
 /-- **The stack in the views**: the head, or one `prev` link below a frame on

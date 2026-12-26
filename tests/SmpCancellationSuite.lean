@@ -19,7 +19,6 @@ import SeLe4n.Kernel.Lifecycle.ResumeOnCore
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
 import SeLe4n.Kernel.SchedContext.SchedContextFootprint
 import SeLe4n.Testing.StateBuilder
@@ -161,7 +160,6 @@ open SeLe4n.Testing
 -- SM6.E completion cut: the closed-form composition, resolution frames,
 -- per-key lookup keystones, ipcInvariant preservation, observational
 -- atomicity, live per-core suspend, and the SGI deschedule rule.
-#check @SeLe4n.Kernel.RobinHood.RHTable.fold_preserves_of_lookup
 #check @removeFromEndpointWaitQueue_tcb_lookup
 #check @removeFromNotificationWaitQueue_tcb_lookup
 #check @cancelIpcBlocking_tcb_lookup
@@ -217,12 +215,6 @@ open SeLe4n.Testing
 #check @removeRunnableOnCore_preserves_currentThreadUniqueAcrossCores
 #check @descheduleThread_preserves_currentThreadUniqueAcrossCores
 #check @CoreDispatch.crossCoreSgiBody_remote_deschedule
--- WS-RR RR7.22 (residual): the object-store sweep, characterised per key.  The
--- fact the cancellation bundle needs — "afterwards no endpoint still names the
--- swept thread at a boundary" — is false of the accumulator mid-fold, so it is
--- not a fold invariant; `RHTable.fold_pointwise` is the lemma that establishes
--- a pointwise one, and the sweep body is named so a proof can quantify over it.
-#check @SeLe4n.Kernel.RobinHood.RHTable.fold_pointwise
 -- The mid-queue splice's own per-key readings: what it installs at the two
 -- neighbours, and what it leaves everywhere else.
 -- WS-RR RR7.22 (residual): the queue shape across sweep-then-restore, and the

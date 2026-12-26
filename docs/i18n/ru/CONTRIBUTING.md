@@ -128,10 +128,10 @@ cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
 source ~/.elan/env && lake build <Module.Path>
 ```
 
-Например, при изменении `SeLe4n/Kernel/RobinHood/Bridge.lean`:
+Например, при изменении `SeLe4n/Model/ObjectStore.lean`:
 
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
 **`lake build` (цель по умолчанию) недостаточен.** Цель по умолчанию собирает

@@ -320,7 +320,7 @@ wrong on both axes: the caller learned `.illegalAuthority` where the contract
 promises `.invalidCapability` for every non-audit target.  `syscallLookupCap`
 is now *defined as* this resolution followed by the rights gate, so the two
 share one resolution and cannot drift.  Read-only, like the full lookup. -/
-def syscallResolveCap (gate : SyscallGate) : Kernel Capability :=
+noncomputable def syscallResolveCap (gate : SyscallGate) : Kernel Capability :=
   fun st =>
     match gate.lookupSlot st with
     | .error f => .error (.failedLookup false f)

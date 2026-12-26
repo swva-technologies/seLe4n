@@ -11,7 +11,6 @@ import SeLe4n.Kernel.Lifecycle.Operations.CarvedObjectErase
 import SeLe4n.Model.CapabilityFinality
 import SeLe4n.Kernel.Architecture.PageTeardownClears
 import SeLe4n.Kernel.Architecture.InterruptMask
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 
 /-!
 # Retiring an object with its final capability
@@ -1755,7 +1754,6 @@ theorem retireFinalObject_getUntyped?_none (ec : Concurrency.CoreId) (target nam
 -- §6  The retire keeps the teardown's state well formed
 -- ============================================================================
 
-open SeLe4n.Kernel.RobinHood in
 /-- **Retiring a carved object keeps the teardown's state well formed and only
 shrinks roots**: every root after it was a root before it, and a retired root's
 ASID leaves the table with it — the one entry naming it, as the table and the
@@ -2383,50 +2381,3 @@ theorem retireFinalObject_stateMono (ec : Concurrency.CoreId) (target named : UI
     rw [(SystemState.getTcb?_eq_some_iff st t x').mpr
       (retireFinalObject_tcb_back ec target named st hObjInv hp)] at hn
     cases hn
-
-/-- A conjunction folded from `false` stays `false`. -/
-theorem slots_foldl_and_false {α β : Type} (p : α → β → Bool)
-    (l : List (Option (RobinHood.RHEntry α β))) :
-    l.foldl (fun acc slot => match slot with
-      | none => acc | some e => acc && p e.key e.value) false = false := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih => cases hd <;> simpa using ih
-
-theorem slots_foldl_preserves_of_and {α β γ : Type} (p : α → β → Bool)
-    (f : γ → α → β → γ) (P : γ → Prop)
-    (hStep : ∀ acc k v, p k v = true → P acc → P (f acc k v)) :
-    ∀ (l : List (Option (RobinHood.RHEntry α β))) (b : Bool) (init : γ),
-      l.foldl (fun acc slot => match slot with
-        | none => acc | some e => acc && p e.key e.value) b = true → P init →
-      P (l.foldl (fun acc slot => match slot with
-        | none => acc | some e => f acc e.key e.value) init) := by
-  intro l
-  induction l with
-  | nil => intro _ _ _ h; exact h
-  | cons hd tl ih =>
-    intro b init hFold hInit
-    cases hd with
-    | none => exact ih b init hFold hInit
-    | some e =>
-      simp only [List.foldl_cons] at hFold ⊢
-      have hb : (b && p e.key e.value) = true := by
-        cases h : (b && p e.key e.value)
-        · rw [h, slots_foldl_and_false] at hFold; cases hFold
-        · rfl
-      exact ih _ _ hFold (hStep init e.key e.value (Bool.and_eq_true _ _ |>.mp hb).2 hInit)
-
-/-- **A sweep over a table that a passing scan bounds**: a property the sweep's
-body keeps at every entry the scan accepts holds after the sweep.  The scan and
-the sweep visit the same slots, so this needs no `invExt` — what lets a
-runtime check over the store prove that a sweep over the same store has
-nothing to do. -/
-theorem RobinHood.RHTable.fold_preserves_of_fold_and {α β γ : Type} [BEq α] [Hashable α]
-    [LawfulBEq α] (t : RobinHood.RHTable α β) (p : α → β → Bool)
-    (hFold : t.fold true (fun acc k v => acc && p k v) = true)
-    (init : γ) (f : γ → α → β → γ) (P : γ → Prop) (hInit : P init)
-    (hStep : ∀ acc k v, p k v = true → P acc → P (f acc k v)) :
-    P (t.fold init f) := by
-  rw [RobinHood.RHTable.fold_eq_slots_foldl] at hFold ⊢
-  rw [← Array.foldl_toList] at hFold ⊢
-  exact slots_foldl_preserves_of_and p f P hStep _ true init hFold hInit

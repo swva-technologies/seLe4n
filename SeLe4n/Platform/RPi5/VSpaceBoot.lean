@@ -89,23 +89,23 @@ open SeLe4n.Model
 -- ============================================================================
 
 /-- Kernel text section base (Rust HAL `_start` at 0x80000). -/
-def kernelTextBase : PAddr := PAddr.ofNat 0x80000
+@[inline] def kernelTextBase : PAddr := PAddr.ofNat 0x80000
 
 /-- Approximate kernel text size (1 MiB — generous upper bound; actual kernel
     text fits well within this on a production build).  For the model this
     is one identity-mapped page whose permissions are RX; the size constant
     documents how much physical address space the kernel text occupies on
     real hardware (used by the HAL's linker script to place `.text`). -/
-def kernelTextSize : Nat := 0x100000
+@[inline] def kernelTextSize : Nat := 0x100000
 
 /-- Kernel data section base (immediately after text; 1 MiB aligned for the
     model).  RW non-executable.  Note: the base address equals
     `kernelTextBase + kernelTextSize`, anchoring the layout contract that
     kernel data immediately follows kernel text in physical memory. -/
-def kernelDataBase : PAddr := PAddr.ofNat 0x180000
+@[inline] def kernelDataBase : PAddr := PAddr.ofNat 0x180000
 
 /-- Kernel stack base (model: 64 KiB at a known offset).  RW non-executable. -/
-def kernelStackBase : PAddr := PAddr.ofNat 0x200000
+@[inline] def kernelStackBase : PAddr := PAddr.ofNat 0x200000
 
 /-- AN7-D.2.1 layout contract: the kernel data section base equals
     `kernelTextBase.toNat + kernelTextSize`.  A regression that moves

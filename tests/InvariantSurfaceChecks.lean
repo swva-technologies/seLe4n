@@ -69,7 +69,6 @@ import SeLe4n.Kernel.Concurrency.LockPrimitives
 import SeLe4n.Kernel.Concurrency.PhaseTheoremManifest
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
-import SeLe4n.Model.TableToList
 import SeLe4n.Kernel.Concurrency.LockSet
 import SeLe4n.Kernel.Concurrency.Locks.LockSet2PL
 import SeLe4n.Kernel.Concurrency.Locks.LockSet
@@ -105,7 +104,6 @@ import SeLe4n.Kernel.Lifecycle.ResumeOnCore
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDomain
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDomainInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
@@ -1725,10 +1723,6 @@ section FfiDeclarations
 #check @SeLe4n.Platform.FFI.ffiRwLockCancelCount
 end FfiDeclarations
 
-/-! ## `TableToList` -/
-section TableToList
-#check @SeLe4n.Model.get_some_of_toList_contains
-end TableToList
 
 /-! ## `LockSet` -/
 section LockSet

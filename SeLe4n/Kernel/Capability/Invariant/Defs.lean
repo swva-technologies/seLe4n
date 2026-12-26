@@ -954,7 +954,7 @@ theorem retypeTarget_implies_scrub_token_held
     SeLe4n.Kernel.ScrubToken st rt.id :=
   rt.cleanupHookDischarged.2.2
 
-instance {st : SystemState} : CoeHead (RetypeTarget st) SeLe4n.ObjId where
+noncomputable instance {st : SystemState} : CoeHead (RetypeTarget st) SeLe4n.ObjId where
   coe tgt := tgt.id
 
 -- ============================================================================

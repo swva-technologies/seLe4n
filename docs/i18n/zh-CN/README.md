@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -102,8 +102,8 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
   （`scripts/test_qemu_heap_allocations_per_syscall.sh`）在启动后的镜像上测量每
   个入口，任何其他计数都会失败
 - **数据结构** — 对象存储是按对象 ID 索引的数组（`ObjectStore`），因此一次
-  查找或写入只触及一个单元；每个地址空间的映射是经过验证的 Robin Hood 哈希表
-  （`RHTable`，带 `distCorrect`、`noDupKeys` 和 `probeChainDominant`）；CNode 与
+  查找或写入只触及一个单元；每个地址空间的映射位于
+  其转换表中，内核遍历并原地写入这些表；CNode 与
   seL4 一样是 `2^radix` 个槽位的扁平数组；运行队列、端点与通知队列以及应答等待
   者都通过 TCB 链接，每个都有一个幽灵抽象队列，并已证明链接与之一致
 - **通过槽位链接的能力派生树** — 每个槽位保存其父、首子和兄弟链接（seL4 的映射
@@ -136,11 +136,11 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 
 | 属性 | 值 |
 |------|-----|
-| **版本** | `0.37.197` |
+| **版本** | `0.37.198` |
 | **Lean 工具链** | `v4.37.1` |
-| **生产代码行数** | 721,823 行，分布于 786 个文件 |
-| **测试代码行数** | 86,469 行，分布于 67 个测试套件 |
-| **已证明的声明** | 27,699 个定理/引理声明（零 sorry/axiom） |
+| **生产代码行数** | 715,924 行，分布于 778 个文件 |
+| **测试代码行数** | 86,156 行，分布于 66 个测试套件 |
+| **已证明的声明** | 27,545 个定理/引理声明（零 sorry/axiom） |
 | **Rust crate** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（用户态封装）、`sele4n-hal`（内核硬件层）、`sele4n-lean-runtime`（内核与用户程序链接的 Lean 运行时），以及主机测试 `sele4n-lean-boundary` |
 | **目标硬件** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **启动通道** | 每条 QEMU 通道先在 [rpi5_machine](https://github.com/hatter6822/rpi5_machine) 的 `raspi5b` 机器上启动 Raspberry Pi 5 镜像，再在 QEMU 的 `virt` 上启动 `virt` 镜像 |
@@ -251,7 +251,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

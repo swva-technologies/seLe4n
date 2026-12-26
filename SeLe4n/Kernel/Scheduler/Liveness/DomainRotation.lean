@@ -18,11 +18,11 @@ open SeLe4n.Model
 -- ============================================================================
 
 /-- D5-J: Conservative upper bound on domain rotation: D × L_max ticks. -/
-def domainRotationBound (numDomains : Nat) (maxDomainLength : Nat) : Nat :=
+noncomputable def domainRotationBound (numDomains : Nat) (maxDomainLength : Nat) : Nat :=
   numDomains * maxDomainLength
 
 /-- D5-J: Maximum domain schedule entry length (recursive, avoiding foldl). -/
-def maxDomainLength : List DomainScheduleEntry → Nat
+noncomputable def maxDomainLength : List DomainScheduleEntry → Nat
   | [] => 0
   | e :: rest => Nat.max (DomainScheduleEntry.length e) (maxDomainLength rest)
 

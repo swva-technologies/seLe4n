@@ -28,7 +28,7 @@ thread where it stands (`notificationSignalBoundOnCore_bound_written`).
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **A bound delivery, written**: the bound thread `t`, blocked receiving on
 `epId`, taken off that endpoint's receive queue by the written removal, which

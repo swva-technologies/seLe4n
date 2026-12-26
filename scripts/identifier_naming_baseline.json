@@ -38,9 +38,6 @@
  "WS_B10": {
   ".github/workflows/lean_toolchain_update_proposal.yml": 2
  },
- "WS_N5": {
-  "tests/fixtures/robin_hood_smoke.expected": 1
- },
  "Z7D_001": {
   "tests/fixtures/main_trace_smoke.expected": 1,
   "tests/fixtures/scenario_registry.yaml": 1
@@ -384,9 +381,6 @@
  "h11": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6,
   "SeLe4n/Kernel/CrossSubsystem.lean": 2
- },
- "h12": {
-  "SeLe4n/Kernel/RobinHood/Invariant/Preservation.lean": 15
  },
  "h16CnodeId": {
   "tests/NegativeStateSuite.lean": 5

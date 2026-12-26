@@ -30,7 +30,7 @@ leg's transfer and the receive's context return once.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 open Architecture.RegisterDecode
 
 /-- **An in-place take of a queued caller lends nothing, as the specification

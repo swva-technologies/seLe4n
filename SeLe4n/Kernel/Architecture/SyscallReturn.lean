@@ -2157,7 +2157,7 @@ Mirrored as `SYSCALL_ABI_VERSION` in `rust/sele4n-types` at each flip, with
 each side's conformance suite pinning its own constant to the same literal —
 so a half-bumped tree fails its own suite rather than mis-decoding at
 runtime (plan §3.6). -/
-def syscallAbiVersion : Nat := 5
+@[inline] def syscallAbiVersion : Nat := 5
 
 /-- The Lean half of the version pin (RA.A.7).  The Rust conformance test
 asserts the identical literal; a bump that forgets one side fails there. -/

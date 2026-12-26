@@ -29,7 +29,6 @@ the ring holds no boundary to promote.
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-open SeLe4n.Kernel.RobinHood
 
 -- ============================================================================
 -- §1  What the restore installs

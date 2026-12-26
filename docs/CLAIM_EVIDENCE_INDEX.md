@@ -173,7 +173,7 @@ which holds the standing constraints `CLAUDE.md` used to carry.
 
 | Claim | Where it is made | Check it with | Artefact |
 |-------|------------------|---------------|----------|
-| Each address space's mappings are a verified Robin Hood hash table with proven O(1) lookup, not a benchmarked one; the object store is an array indexed by id | README, `SELE4N_SPEC.md` | `lake exe robin_hood_suite` | `RHTable.invExt`, `ObjectStore.invExt`, `SystemState.allTablesInvExtK` |
+| Each address space's mappings live in its translation tables, which the kernel walks and writes in place; the object store is an array indexed by id (the Robin Hood table library is deleted at `v0.37.198`, no kernel state holding one) | README, `SELE4N_SPEC.md` | `lake exe two_phase_arch_suite`, the QEMU heap gate | `ObjectStore.invExt`, `SystemState.allTablesInvExtK` |
 | No executable definition reads or writes an object table raw, on the live surface or the frozen one — both spellings of each, and the write patterns are derived from one classification rather than enumerated | `SELE4N_SPEC.md` §SM3.C, `WORKSTREAM_CONTEXT.md` | `python3 scripts/lean_store_read_census.py` (`STORE_READ_CODE=0`, `STORE_WRITE_CODE=0`); `--self-test` | `_TABLE_OPS`, `table_op_violations`, `branch_symmetry_violations`, `ACCESSOR_BODIES`, `WRITE_PRIMITIVE_BODIES` |
 
 ## 6. Hardware and build

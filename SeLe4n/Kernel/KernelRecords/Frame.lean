@@ -83,7 +83,7 @@ coherence reads). -/
 abbrev NtfnRecordView := UInt64 × UInt64
 
 /-- A notification's record view. -/
-def _root_.SeLe4n.Model.Notification.recordView (n : Notification) : NtfnRecordView :=
+noncomputable def _root_.SeLe4n.Model.Notification.recordView (n : Notification) : NtfnRecordView :=
   (n.boundTCBCode, n.waitHeadCode)
 
 /-- What the carried records read of one endpoint: its first waiter's link word

@@ -24,7 +24,6 @@ the pre-state stays answered along the chain (`objectsKeepFinds`).
 
 namespace SeLe4n.Model.SystemState
 
-open SeLe4n.Kernel.RobinHood
 
 /-- Every key's in-place question is answered in `st'` as in `st`. -/
 def objectsKeepFinds (st' st : SystemState) : Prop :=
@@ -46,7 +45,7 @@ end SeLe4n.Model.SystemState
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-- WS-WQ: the endpoint a pop leaves: its ring's word is `w`, the word
 `WaitRing.removeHead` answers for the popped waiter.  The direction bit stays:

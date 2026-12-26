@@ -8,7 +8,6 @@
 -/
 
 import SeLe4n.Model.State
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 import SeLe4n.Kernel.SchedContext.ReleaseChain
 import SeLe4n.Kernel.SchedContext.Budget
 import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
@@ -78,7 +77,6 @@ end SeLe4n.Kernel
 namespace SeLe4n.Model.SystemState
 
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.ReleaseChain
 open SeLe4n.Kernel.Concurrency (CoreId)
 
@@ -2083,7 +2081,7 @@ def releaseQueueKeyed (st : SystemState) : Prop :=
     ∃ sc, st.getSchedContext? e.1 = some sc ∧ sc.releaseKey? = some e.2
 
 /-- A context's place, read from the store. -/
-def releaseKeyOf (st : SystemState) (s : SeLe4n.SchedContextId) : Option UInt64 :=
+noncomputable def releaseKeyOf (st : SystemState) (s : SeLe4n.SchedContextId) : Option UInt64 :=
   (st.getSchedContext? s).bind SchedContext.releaseKey?
 
 theorem releaseKeyOf_eq_some {st : SystemState} {s : SeLe4n.SchedContextId} {t : UInt64} :
@@ -3009,7 +3007,7 @@ theorem releasePlace_noRefillStranded {st : SystemState} (h : st.releaseNoRefill
 
 /-- A scheduler's release-queue slots: the abstract queues, the heads and the
 counts. -/
-def _root_.SeLe4n.Model.SchedulerState.releaseSlots (sch : SchedulerState) :
+noncomputable def _root_.SeLe4n.Model.SchedulerState.releaseSlots (sch : SchedulerState) :
     SeLe4n.Erased (Vector SeLe4n.Kernel.ReplenishQueue SeLe4n.Kernel.Concurrency.numCores) ×
       SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores × Vector Nat SeLe4n.Kernel.Concurrency.numCores :=
   (sch.replenishQueue, sch.releaseHeadCode, sch.releaseCount)

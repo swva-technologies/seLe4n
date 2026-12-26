@@ -22,7 +22,6 @@ Every step that leaves every object's back-links as it found them is a
 
 namespace SeLe4n.Model
 
-open SeLe4n.Kernel.RobinHood
 
 /-- The table back-links an object slot holds; an empty slot holds none. -/
 @[inline] def objTableBackLinks :

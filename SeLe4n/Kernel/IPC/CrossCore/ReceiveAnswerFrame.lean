@@ -21,7 +21,7 @@ insert at a present key never resizes.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- What the stage reads off the answered thread: its IPC state and its message. -/
 noncomputable def tcbAnswerReads (t : TCB) : ThreadIpcState × Option IpcMessage := (t.ipcState, t.pendingMessage)

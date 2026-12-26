@@ -201,7 +201,7 @@ TicketLock instance.  SM2.B wires this to the Rust struct's
 `next_ticket: AtomicU64` field at the same offset; the refinement
 relation φ uses this correspondence to match Lean trace events to
 Rust atomic operations. -/
-def AtomicLocation.nextTicketOf (base : Nat) : AtomicLocation :=
+@[inline] def AtomicLocation.nextTicketOf (base : Nat) : AtomicLocation :=
   ⟨base⟩
 
 /-- **WS-SM SM2.A.2**: concrete location ID for a TicketLock's
@@ -211,7 +211,7 @@ def AtomicLocation.servingOf (base : Nat) : AtomicLocation :=
 
 /-- **WS-SM SM2.A.2**: concrete location ID for an RwLock's packed
 `state` field. -/
-def AtomicLocation.rwLockStateOf (base : Nat) : AtomicLocation :=
+@[inline] def AtomicLocation.rwLockStateOf (base : Nat) : AtomicLocation :=
   ⟨base⟩
 
 /-- Witness: distinct TicketLock fields at the same base do not
@@ -485,7 +485,7 @@ last index).
 
 This is the canonical "trace order" used by `synchronizesWith` and
 the happens-before strict-positional lemma. -/
-def MemoryTrace.eventPos (t : MemoryTrace) (e : MemoryEvent) : Nat :=
+@[inline] def MemoryTrace.eventPos (t : MemoryTrace) (e : MemoryEvent) : Nat :=
   t.events.idxOf e
 
 /-- Foundational property: for an event in the trace, `eventPos`

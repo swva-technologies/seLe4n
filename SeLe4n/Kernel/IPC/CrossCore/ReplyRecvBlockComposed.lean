@@ -28,7 +28,7 @@ it, and joined to the specification through one equality per arm
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-! ## The receive leg's guard across the caller's fault answer
 
@@ -1819,7 +1819,7 @@ end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-! ### The short message -/
 

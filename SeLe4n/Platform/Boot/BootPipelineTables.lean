@@ -37,7 +37,6 @@ namespace SeLe4n.Platform.Boot
 open SeLe4n.Model
 open SeLe4n.Kernel
 open SeLe4n.Kernel.Architecture
-open SeLe4n.Kernel.RobinHood
 
 -- ============================================================================
 -- No table before the root-server stage

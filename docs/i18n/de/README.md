@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sicherheit" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Lizenz" /></a>
 </p>
@@ -118,8 +118,8 @@ folgenden Punkte verweisen darauf.
   auf dem gebooteten Image und schlägt bei jeder anderen Zahl fehl
 - **Datenstrukturen** — der Objektspeicher ist ein nach Objekt-ID indiziertes
   Array (`ObjectStore`), ein Lesen oder Schreiben berührt also eine Zelle; die
-  Mappings jedes Adressraums sind eine verifizierte Robin-Hood-Hashtabelle
-  (`RHTable`, mit `distCorrect`, `noDupKeys` und `probeChainDominant`); ein CNode ist ein flaches Array aus `2^radix` Slots,
+  Mappings jedes Adressraums liegen in seinen Übersetzungstabellen, die der
+  Kernel durchläuft und an Ort und Stelle schreibt; ein CNode ist ein flaches Array aus `2^radix` Slots,
   wie in seL4; Run-Queues, Endpoint- und Notification-Warteschlangen und
   Reply-Wartende sind über die TCBs verkettet, jeweils mit einer abstrakten
   Geister-Warteschlange, deren Übereinstimmung mit den Verweisen bewiesen ist
@@ -162,11 +162,11 @@ folgenden Punkte verweisen darauf.
 
 | Attribut | Wert |
 |----------|------|
-| **Version** | `0.37.197` |
+| **Version** | `0.37.198` |
 | **Lean-Toolchain** | `v4.37.1` |
-| **Produktions-LoC (Lean)** | 721.823 über 786 Dateien |
-| **Test-LoC (Lean)** | 86.469 über 67 Testsuiten |
-| **Bewiesene Deklarationen** | 27.699 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
+| **Produktions-LoC (Lean)** | 715.924 über 778 Dateien |
+| **Test-LoC (Lean)** | 86.156 über 66 Testsuiten |
+| **Bewiesene Deklarationen** | 27.545 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
 | **Rust-Crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (Userspace-Wrapper), `sele4n-hal` (die Hardwareschicht des Kernels), `sele4n-lean-runtime` (die Lean-Laufzeit, die Kernel und Benutzerprogramme linken) und der Host-Test `sele4n-lean-boundary` |
 | **Zielhardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot-Lanes** | Jede QEMU-Lane bootet zuerst das Raspberry-Pi-5-Image auf der Maschine `raspi5b` von [rpi5_machine](https://github.com/hatter6822/rpi5_machine), dann das `virt`-Image auf QEMUs `virt` |
@@ -286,7 +286,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

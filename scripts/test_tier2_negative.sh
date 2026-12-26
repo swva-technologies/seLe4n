@@ -43,7 +43,7 @@ run_check "BUILD" python3 "${SCRIPT_DIR}/check_suite_c_function_size.py" "${suit
 
 run_check "BUILD" lake build "${suite_exes[@]}"
 
-# `negative_state_suite`, `information_flow_suite` and `robin_hood_suite` ran
+# `negative_state_suite`, `information_flow_suite` and a third suite ran
 # through the Lean *interpreter* (`lake env lean --run`) from the day the first
 # of them blew clang's `-fbracket-depth`; the thin-dispatcher pattern CLAUDE.md
 # records ended that, and **WS-RR RR7.35** (register finding 78) then made the
@@ -59,7 +59,6 @@ run_check "BUILD" lake build "${suite_exes[@]}"
 run_check_with_timeout "TRACE" lake exe negative_state_suite
 run_check_with_timeout "TRACE" lake exe operation_chain_suite
 run_check_with_timeout "TRACE" lake exe information_flow_suite
-run_check_with_timeout "TRACE" lake exe robin_hood_suite
 # Q9-A: Two-Phase Architecture integration tests (builder and boot).
 run_check_with_timeout "TRACE" lake exe two_phase_arch_suite
 # D1: Thread suspension/resumption tests.

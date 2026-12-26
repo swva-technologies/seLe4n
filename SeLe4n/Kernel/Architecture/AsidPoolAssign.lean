@@ -133,7 +133,7 @@ def asidFreeToAssign (st : SystemState) (a : SeLe4n.ASID) : Bool :=
 
 /-- **The first free entry of pool `slot`**, in index order as seL4's scan
 takes it; `none` when every entry is bound or is `ASID.invalid`. -/
-def asidPoolFreeAsid? (st : SystemState) (slot : Nat) : Option SeLe4n.ASID :=
+noncomputable def asidPoolFreeAsid? (st : SystemState) (slot : Nat) : Option SeLe4n.ASID :=
   (List.range asidPoolSize).findSome? fun i =>
     if asidFreeToAssign st (asidPoolEntry slot i) then some (asidPoolEntry slot i) else none
 

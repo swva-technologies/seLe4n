@@ -2234,7 +2234,6 @@ theorem lifecyclePreRetypeCleanup_tlbShootdown_eq
 
 section EndpointSweep
 
-open SeLe4n.Kernel.RobinHood
 
 -- The precise per-key readings of the two neighbour patches: what the splice
 -- installs at each key it touches, and what it leaves at every key it does not.

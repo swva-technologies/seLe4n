@@ -18,7 +18,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId
   LockKey)
 open SeLe4n.Kernel
 open SeLe4n.Kernel.SchedContext.PriorityManagement
-open SeLe4n.Kernel.RobinHood
 
 namespace SeLe4n.Testing.PriorityManagementSuite
 

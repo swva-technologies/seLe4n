@@ -24,7 +24,7 @@ which the reply and thread finalisations run, `IPC/Operations/CancelAll.lean`).
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section DonationPop
 

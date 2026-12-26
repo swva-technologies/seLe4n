@@ -39,15 +39,15 @@ structure QemuVirtPlatform where
 /-- The kernel's text base in the model boot root: `_start`, at the RAM base
     plus the Image header's `text_offset` (`0x8_0000`), where QEMU loads the
     image and the derived link script puts `ORIGIN(RAM)`. -/
-def qemuVirtKernelTextBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat (qemuVirtRamBase + 0x8_0000)
+@[inline] def qemuVirtKernelTextBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat (qemuVirtRamBase + 0x8_0000)
 
 /-- The kernel's data base in the model boot root — the text base plus the
     RPi5 layout's `kernelTextSize`. -/
-def qemuVirtKernelDataBase : SeLe4n.PAddr :=
+@[inline] def qemuVirtKernelDataBase : SeLe4n.PAddr :=
   SeLe4n.PAddr.ofNat (qemuVirtKernelTextBase.toNat + kernelTextSize)
 
 /-- The kernel stack base in the model boot root. -/
-def qemuVirtKernelStackBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat (qemuVirtRamBase + 0x20_0000)
+@[inline] def qemuVirtKernelStackBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat (qemuVirtRamBase + 0x20_0000)
 
 /-- The `virt` kernel boot root: ASID 0, six identity mappings — kernel text
     RX, data RW, stack RW, and the PL011, the GIC distributor and the GIC CPU

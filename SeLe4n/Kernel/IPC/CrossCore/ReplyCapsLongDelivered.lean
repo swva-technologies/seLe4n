@@ -24,7 +24,7 @@ after the written pop, is `LongReplyPopDelivered.lean`'s.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 open Architecture.RegisterDecode
 
 /-- The long reply's message: the replier's inline words, then its overflow

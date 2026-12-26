@@ -9,7 +9,6 @@
 
 import SeLe4n.Kernel.IPC.CrossCore.Cancellation
 import SeLe4n.Kernel.IPC.Operations.CancelAll
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 
 /-!
 # The suspend's checks, read before any write
@@ -32,7 +31,6 @@ arm runs the specification.
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.Concurrency
 
 -- ============================================================================

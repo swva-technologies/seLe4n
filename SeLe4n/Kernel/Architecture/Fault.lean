@@ -321,7 +321,7 @@ silently collide with the WS-RA success label, which is also `0`. -/
 namespace FaultLabel
 
 /-- seL4 `seL4_Fault_NullFault` — never carried by a delivered fault message. -/
-def nullFault : Nat := 0
+@[inline] def nullFault : Nat := 0
 /-- seL4 `seL4_Fault_CapFault`. -/
 def capFault : Nat := 1
 /-- seL4 `seL4_Fault_UnknownSyscall`. -/
@@ -331,10 +331,10 @@ def userException : Nat := 3
 /-- seL4 `seL4_Fault_DebugException` — reserved, never carried: this model
 delivers no debug exceptions.  Named so the gap at 4 is a documented tag and
 not an unexplained hole. -/
-def debugException : Nat := 4
+@[inline] def debugException : Nat := 4
 /-- seL4 `seL4_Fault_Timeout` (MCS) — reserved, never carried: a CBS budget's
 exhaustion is a scheduling event here, not a delivered fault. -/
-def timeout : Nat := 5
+@[inline] def timeout : Nat := 5
 /-- seL4 `seL4_Fault_VMFault` — **6**, the MCS layout's arch tag.
 
 `libsel4/arch_include/arm/sel4/arch/shared_types.bf` numbers the union in two

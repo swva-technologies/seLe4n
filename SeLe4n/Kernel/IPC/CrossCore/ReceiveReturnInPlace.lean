@@ -23,7 +23,7 @@ leg and the receive's block, so they need three facts of it:
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section ReleaseRemoveMoves
 variable (r : SeLe4n.ThreadId)

@@ -133,7 +133,6 @@ Die Quelltextdateien befinden sich im Verzeichnis `SeLe4n/`:
 | `SeLe4n/Kernel/Lifecycle/` | Objekt-Retype mit Lifecycle-Metadaten |
 | `SeLe4n/Kernel/Service/` | Service-Orchestrierung mit Abhängigkeitsgraph |
 | `SeLe4n/Kernel/InformationFlow/` | N-Domänen-Sicherheitslabels, Nichtinterferenz (Non-Interference) |
-| `SeLe4n/Kernel/RobinHood/` | Verifizierte Robin-Hood-Hashtabelle |
 | `SeLe4n/Kernel/Architecture/` | VSpace, Registerdecodierung, Architekturannahmen |
 | `SeLe4n/Kernel/API.lean` | Öffentliche Kernel-Schnittstelle |
 | `SeLe4n/Platform/` | Plattformverträge (Sim + RPi5) |

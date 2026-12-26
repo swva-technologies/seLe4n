@@ -31,7 +31,7 @@ the server bound to the context it keeps, so the take donates nothing
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section ReplyLegGuards
 

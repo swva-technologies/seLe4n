@@ -19,7 +19,7 @@ take it through `@[csimp]`.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- The owner code the held pop leaves on a holder whose owner code is `own`,
 the caller one frame below the popped head being `k`: a holder that owns the

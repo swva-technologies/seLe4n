@@ -790,7 +790,7 @@ private theorem count_of_nodup {α : Type} [DecidableEq α] {l : List α} (h : l
       simp [hab, this]
 
 /-- Two duplicate-free lists with the same members are permutations. -/
-private theorem perm_of_nodup_of_mem_iff {α : Type} [DecidableEq α] {l l' : List α}
+theorem _root_.SeLe4n.Model.perm_of_nodup_of_mem_iff {α : Type} [DecidableEq α] {l l' : List α}
     (h : l.Nodup) (h' : l'.Nodup) (hm : ∀ a, a ∈ l ↔ a ∈ l') : l.Perm l' := by
   rw [List.perm_iff_count]
   intro a

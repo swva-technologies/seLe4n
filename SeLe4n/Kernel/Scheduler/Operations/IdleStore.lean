@@ -40,7 +40,6 @@ capacity theorem reads (§3).
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 -- ============================================================================

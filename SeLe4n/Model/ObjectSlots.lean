@@ -73,7 +73,7 @@ def spaceLinkAt (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
 /-- The thread with every space-slot link cleared.  The information-flow
 projection reads a thread through this, so the links, like the derivation tree
 they encode, are never observable. -/
-def withoutLinks (t : TCB) : TCB :=
+noncomputable def withoutLinks (t : TCB) : TCB :=
   { t with spaceLinks := ⟨WordArray.zeros 32, WordArray.bytes_size_zeros _⟩ }
 
 /-- The thread with its space slot `s` emptied (the identity past slot 3). -/
@@ -461,7 +461,7 @@ theorem linkAt_setLinkWords {o : KernelObject} {s : SeLe4n.Slot} (hs : o.hasSlot
 /-- The object's link words: a CNode's `links`, a thread's `spaceLinks`; none
 for any other object.  Every link read is a read of these words at the slot's
 `CNode.linkBase` (`linkAt_eq_linkWords`). -/
-def linkWords (o : KernelObject) : WordArray :=
+noncomputable def linkWords (o : KernelObject) : WordArray :=
   match o with
   | .cnode cn => cn.links
   | .tcb t => t.spaceLinks.1
@@ -497,7 +497,7 @@ noncomputable def withoutLinks (o : KernelObject) : KernelObject :=
 
 /-- A thread's space slots and their links; none for any other object.  The
 part of a thread the capability invariants read. -/
-def tcbSlots (o : KernelObject) : Option (Vector (Option Capability) 4 ×
+noncomputable def tcbSlots (o : KernelObject) : Option (Vector (Option Capability) 4 ×
     {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) :=
   match o with
   | .tcb t => some (t.spaceCells, t.spaceLinks)
@@ -506,7 +506,7 @@ def tcbSlots (o : KernelObject) : Option (Vector (Option Capability) 4 ×
 /-- The untyped record an object is, none for any other object.  The part of
 the store the capability invariant's untyped facts read: an untyped's region,
 which bounds its capabilities' free indices, and the children it records. -/
-def untyped? (o : KernelObject) : Option UntypedObject :=
+noncomputable def untyped? (o : KernelObject) : Option UntypedObject :=
   match o with
   | .untyped u => some u
   | _ => none

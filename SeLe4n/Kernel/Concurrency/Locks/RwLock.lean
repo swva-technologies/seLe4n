@@ -4927,7 +4927,7 @@ platform fact rather than a lock fact and therefore lives with the platform
 (`Locks/ReleaseBudgetTiming.lean`).  Reading `1024` as any interval of real
 time without one of those conversions is reading a number with no
 denominator. -/
-def MAX_RELEASE_DELAY : Nat := 1024
+@[inline] def MAX_RELEASE_DELAY : Nat := 1024
 
 /-- **WS-LC LC5.5**: the release budget in **cycles**, under a
 per-critical-section ceiling of `tCs`.
@@ -4936,7 +4936,7 @@ This is the whole of the step-to-time conversion that belongs in the lock
 model: `maxDelay` steps, each costing at most `tCs`, cost at most
 `maxDelay * tCs`.  Anything further — what a cycle is worth in seconds —
 needs the counter's frequency and is not something this module can know. -/
-def releaseBudgetCycles (maxDelay tCs : Nat) : Nat := maxDelay * tCs
+noncomputable def releaseBudgetCycles (maxDelay tCs : Nat) : Nat := maxDelay * tCs
 
 /-- **WS-LC LC5.5**: and the budget really does bound the elapsed time of a
 window that many steps wide.

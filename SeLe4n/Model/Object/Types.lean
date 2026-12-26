@@ -2680,7 +2680,7 @@ namespace MessageInfo
 /-- Maximum label value — 2^52 - 1 (52 bits): seL4's 64-bit
     `seL4_MessageInfo_t` puts the label in bits 12-63, the whole word above
     `capsUnwrapped`, so every label a register can hold is a label. -/
-def maxLabel : Nat := (1 <<< 52) - 1
+@[inline] def maxLabel : Nat := (1 <<< 52) - 1
 
 /-- The largest `capsUnwrapped` field: one bit for each of the `maxExtraCaps`
     extra capabilities (seL4's 3-bit field). -/

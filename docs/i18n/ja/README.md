@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -113,8 +113,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
   エントリを計測し、それ以外の値で失敗します
 - **データ構造** — オブジェクトストアはオブジェクト ID で添字付けされた配列
   （`ObjectStore`）で、参照も書き込みも 1 セルに触れるだけです。各アドレス空間の
-  マッピングは検証済みの Robin Hood ハッシュテーブル（`RHTable`。`distCorrect`、
-  `noDupKeys`、`probeChainDominant` 付き）です。CNode は seL4 と同じく `2^radix` 個のスロット
+  マッピングはその変換テーブルにあり、カーネルがそれを辿りその場で書き込みます。CNode は seL4 と同じく `2^radix` 個のスロット
   の平坦な配列です。実行キュー、エンドポイントと通知のキュー、応答待ちは TCB を
   通じて連結され、それぞれに、リンクとの一致が証明されたゴーストの抽象キューがあ
   ります
@@ -153,11 +152,11 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.197` |
+| **バージョン** | `0.37.198` |
 | **Lean ツールチェーン** | `v4.37.1` |
-| **本番 Lean コード行数** | 786 ファイルにわたる 721,823 行 |
-| **テスト Lean コード行数** | 67 テストスイートにわたる 86,469 行 |
-| **証明済み宣言数** | 27,699 件の定理/補題宣言（sorry/axiom ゼロ） |
+| **本番 Lean コード行数** | 778 ファイルにわたる 715,924 行 |
+| **テスト Lean コード行数** | 66 テストスイートにわたる 86,156 行 |
+| **証明済み宣言数** | 27,545 件の定理/補題宣言（sorry/axiom ゼロ） |
 | **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、`sele4n-lean-runtime`（カーネルとユーザープログラムがリンクする Lean ランタイム）、およびホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
@@ -274,7 +273,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

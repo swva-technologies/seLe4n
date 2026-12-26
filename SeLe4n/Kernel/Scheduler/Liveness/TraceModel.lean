@@ -11,7 +11,6 @@ import SeLe4n.Kernel.Scheduler.Operations.Core
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.RobinHood.Bridge
 
 namespace SeLe4n.Kernel.Liveness
 
@@ -110,7 +109,7 @@ inductive ValidTrace : SystemState → SchedulerTrace → Prop where
 -- ============================================================================
 
 /-- D5-B: Extract the state at trace index `k`. -/
-def traceStateAt (trace : SchedulerTrace) (k : Nat) : Option SystemState :=
+noncomputable def traceStateAt (trace : SchedulerTrace) (k : Nat) : Option SystemState :=
   match trace.drop k with
   | (_, st) :: _ => some st
   | [] => none

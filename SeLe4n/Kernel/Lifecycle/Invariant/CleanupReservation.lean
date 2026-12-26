@@ -64,7 +64,6 @@ are kept for the finalisation a kernel object's final delete runs, seL4's
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 -- ============================================================================

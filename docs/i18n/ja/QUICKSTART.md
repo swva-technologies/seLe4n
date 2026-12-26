@@ -69,7 +69,7 @@ lake build
 ```bash
 lake build SeLe4n.Kernel.Scheduler.Operations
 lake build SeLe4n.Kernel.IPC.Operations.Endpoint
-lake build SeLe4n.Kernel.RobinHood.Core
+lake build SeLe4n.Model.ObjectStore
 ```
 
 **重要:** `.lean` ファイルを変更した場合、`lake build` だけでなく、変更したモジュールを個別にビルドして検証してください。デフォルトターゲットは `Main.lean` から到達可能なモジュールのみをビルドするため、未接続のモジュールのエラーを見逃す可能性があります。
@@ -141,7 +141,6 @@ seLe4n/
 │   │   ├── Service/           # サービスオーケストレーション
 │   │   ├── Architecture/      # VSpace、RegisterDecode
 │   │   ├── InformationFlow/   # セキュリティラベルと非干渉性証明
-│   │   ├── RobinHood/         # 検証済み Robin Hood ハッシュテーブル
 │   │   └── API.lean           # 統合公開 API
 │   ├── Platform/              # プラットフォーム抽象化
 │   │   ├── Contract.lean      # PlatformBinding 型クラス

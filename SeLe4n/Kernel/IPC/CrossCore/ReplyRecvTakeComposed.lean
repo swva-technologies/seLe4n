@@ -23,7 +23,7 @@ written once over the arm. -/
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-! ## The take's guard across the caller's fault answer
 
@@ -345,7 +345,7 @@ end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **The reply leg and the arm's pop carry the take's guard**: on the state
 they leave, the endpoint is as it was, the sender `s` is a thread keeping every
@@ -458,7 +458,7 @@ end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **The take's writes before the server's own frame, over the arm**: the
 sender popped, made ready and woken, the server made ready, the arm's

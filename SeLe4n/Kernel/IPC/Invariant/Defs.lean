@@ -2349,7 +2349,7 @@ kernel cut the frame out instead (WS-HP HP6.8), which kept a middle
 caller's reservation travelling outward; that was a divergence from upstream,
 and WS-ZA ZA6.33 removes it.  Every pop gives the context to the caller of the
 frame it answers, as seL4-MCS's `reply_pop` does (WS-SX SX12). -/
-def cancelledMiddleCallerPolicy : CancelledMiddleCallerPolicy := .severAtCut
+@[inline] def cancelledMiddleCallerPolicy : CancelledMiddleCallerPolicy := .severAtCut
 
 /-- WS-OD OD5.2: the decision is checkable, not merely declared: a cut that
 switched the policy has to change this line and the theorems that read it. -/

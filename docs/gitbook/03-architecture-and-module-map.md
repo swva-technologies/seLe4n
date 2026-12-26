@@ -149,24 +149,6 @@ inventory was written:
     (`validateRegBound_ok_iff`, `validateRegBound_error_iff`),
   - self-contained module: imports only `Model.State`, no kernel subsystem
     dependencies (WS-J1-B).
-- `SeLe4n/Kernel/RobinHood/Core.lean` — formally verified Robin Hood hash table
-  (WS-N1, v0.17.1): `RHEntry`/`RHTable` types, fuel-bounded `insertLoop`/`getLoop`/
-  `findLoop`/`backshiftLoop`, `insert`/`get?`/`erase`/`fold`/`resize` operations,
-  `empty_wf`/`insertLoop_preserves_len`/`backshiftLoop_preserves_len` proofs.
-  Re-export hub: `SeLe4n/Kernel/RobinHood.lean`.
-- `SeLe4n/Kernel/RobinHood/Invariant/` — invariant proofs (WS-N2, v0.17.2):
-  `distCorrect`/`noDupKeys`/`probeChainDominant` preservation through all ops;
-  lookup correctness (`get_after_insert_eq/ne`, `get_after_erase_eq/ne`). All 6
-  TPI-D items complete, ~4,655 LoC, zero sorry.
-  Re-export hub: `SeLe4n/Kernel/RobinHood/Invariant.lean`.
-- `SeLe4n/Kernel/RobinHood/Bridge.lean` — kernel API bridge (WS-N3, v0.17.3):
-  `Inhabited`/`BEq` typeclass instances, bridge lemmas (`getElem?_empty`,
-  `size_insert_le`, `size_erase_le`, `mem_iff_isSome_getElem?`, `getElem?_eq_some_getElem`,
-  `fold_eq_slots_foldl`), `filter` support with 2 size theorems, `ofList`
-  constructor; lookups after an insert or erase use Lookup.lean's
-  `get_after_insert_eq/ne` and `get_after_erase_eq/ne` (their bridge copies
-  were deleted in WS-SX SX50). ~358 LoC in
-  Bridge.lean + ~247 LoC additions to Lookup.lean. Zero sorry/axiom.
 - `SeLe4n/Kernel/SchedContext/` — scheduling context subsystem (WS-Z, v0.23.0–v0.23.20):
   - `Types.lean` — `SchedContextId`, `Budget`, `Period`, `Bandwidth`, `ReplenishmentEntry`, `SchedContext`, `SchedContextBinding` (unbound/bound/donated), BEq instances.
   - `Budget.lean` — seL4-MCS's refill operations: `refillBudgetCheck`, `releaseReadyHead`, `refillUnblockCheck`, `refillNew`, `refillUpdate`.
@@ -215,8 +197,8 @@ inventory was written:
     modeled syscalls — 13 at WS-J1 — with round-trip/injectivity proofs), `MessageInfo` structure
     (seL4 message-info bit-field layout), `SyscallDecodeResult` with `msgRegs : Array RegValue` field (WS-J1-B; extended WS-K-A v0.16.0).
   - `Object/Structures.lean` — CNode flat slot array (`CNode.cells`, as seL4's
-    `cte_t` array), VSpaceRoot `RHTable VAddr (PAddr × PagePermissions)`
-    mapping store with O(1) lookup/map/unmap and W^X enforcement (WS-G6/WS-H11),
+    `cte_t` array), VSpaceRoot whose mappings live in its translation tables
+    (a proof-only map records them) with W^X enforcement (WS-G6/WS-H11),
     `CdtNodeId` typed wrapper with full instance suite (WS-J1-F),
     `KernelObject` discriminated union.
   - `Object/DerivationLinks.lean` — the slot links' agreement with the
@@ -294,16 +276,7 @@ inventory was written:
   - `Invariant/Preservation/CopyMoveMutate.lean` — `cspaceCopy` / `cspaceMove` / `cspaceMintWithCdt` / `cspaceMutate` preservation.
   - `Invariant/Preservation/EndpointReplyAndLifecycle.lean` — `endpointReply` + `coreIpcInvariantBundle` preservation cluster (the in-place retype's left with it at `v0.36.125`).
   - `Invariant/Preservation/BadgeIpcCapsAndCdtMaps.lean` — Mint / Mutate badge preservation + `ipcTransferSingleCap` / `ipcUnwrapCaps` variants + CDT composition witnesses.
-- **WS-N modules** (v0.17.0–v0.17.5, **PORTFOLIO COMPLETE**):
-  - `SeLe4n/Kernel/RobinHood/Core.lean` — Robin Hood hash table types (`RHEntry`, `RHTable`), fuel-bounded operations (`insert`, `get?`, `erase`, `fold`, `resize`), `GetElem?`/`Membership` instances. 379 LoC. **N1 COMPLETED** (v0.17.1).
-  - `SeLe4n/Kernel/RobinHood/Bridge.lean` — Kernel API bridge: `Inhabited`/`BEq` instances, 12 bridge lemmas, `filter`/`ofList` support. ~860 LoC. **N3 COMPLETED** (v0.17.3).
-  - `SeLe4n/Kernel/RobinHood/Invariant/Defs.lean` — `distCorrect`/`noDupKeys`/`probeChainDominant` predicates, `invExt` bundle. 79 LoC.
-  - `SeLe4n/Kernel/RobinHood/Invariant/Preservation.lean` — WF/distCorrect/noDupKeys/PCD preservation through all ops, modular arithmetic helpers, relaxedPCD framework. ~2,400 LoC.
-  - `SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean` — Lookup correctness: `get_after_insert_eq/ne`, `get_after_erase_eq/ne`. ~2,150 LoC.
-  - `SeLe4n/Kernel/RobinHood/Invariant.lean` — Re-export hub. **N2 COMPLETED** (v0.17.2).
-  - `SeLe4n/Kernel/RobinHood.lean` — Re-export hub.
-  - `tests/RobinHoodSuite.lean` — 12 standalone + 6 integration tests. **N5 COMPLETED** (v0.17.5).
-  - See [WS-N workstream plan](../dev_history/audits/AUDIT_v0.17.0_IPC_CAPABILITY_WORKSTREAM_PLAN.md) for full architecture and 122-subtask breakdown.
+- **WS-N modules** (v0.17.0–v0.17.5): the verified Robin Hood hash table (`SeLe4n/Kernel/RobinHood/`), deleted at `v0.37.198` once no kernel state held one.
 - **WS-Q4 modules** (v0.17.10): the CNode radix tree, deleted at `v0.37.197` with the frozen stack it served.
 - **WS-M audit** (v0.16.13–v0.17.0, **PORTFOLIO COMPLETE**): end-to-end audit identified 14 findings across Operations (740 LoC), Defs (741 LoC), Authority (634 LoC), and Preservation (1,383 LoC). Phase 1 (WS-M1, v0.16.14): proof strengthening — `resolveCapAddress_guard_match`, `cdtMintCompleteness`, `addEdge_preserves_edgeWellFounded_fresh`, `cspaceRevokeCdt_swallowed_error_consistent`. Phase 2 (WS-M2, v0.16.15): performance optimization — M2-A fused revoke (`revokeAndClearRefsState` single-pass), M2-B CDT `parentMap` index for O(1) `parentOf` lookup, M2-C reply lemma extraction and new field preservation lemmas for NI proofs; `parentMapConsistent` runtime check; findings M-P01/P02/P03/P05 resolved. Phase 3 (WS-M3, v0.16.17): IPC capability transfer completed — `CapTransferResult`/`CapTransferSummary` types, `ipcTransferSingleCap`/`ipcUnwrapCaps` operations with preservation proofs, `endpointSendDualWithCaps`/`endpointReceiveDualWithCaps`/`endpointCallWithCaps` wrappers, `decodeExtraCapAddrs`/`resolveExtraCaps` API wiring, `DerivationOp.ipcTransfer` CDT variant, IPC invariant preservation proofs for all wrappers, `ipcUnwrapCaps_preserves_capabilityInvariantBundle_noGrant`, 4 test scenarios (basic, no-grant, full-CNode, badge+cap combined). Resolves M-D01/M-T03 (L-T03). Phase 4 (WS-M4, v0.16.18): test coverage expansion — 8 new test scenarios addressing M-T01/M-T02. Phase 5 (WS-M5, v0.16.19–v0.17.0): streaming BFS optimization — `processRevokeNode` shared helper (DRY), `streamingRevokeBFS`/`cspaceRevokeCdtStreaming` operations, `processRevokeNode_preserves_capabilityInvariantBundle` shared proof, 4 test scenarios; resolves M-P04. See [workstream plan](../dev_history/audits/AUDIT_v0.16.13_CAPABILITY_SUBSYSTEM_WORKSTREAM_PLAN.md).
 

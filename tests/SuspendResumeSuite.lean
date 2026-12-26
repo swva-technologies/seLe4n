@@ -17,7 +17,6 @@ import SeLe4n.Kernel.Scheduler.ActivateThread
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.RobinHood
 
 namespace SeLe4n.Testing.SuspendResumeSuite
 

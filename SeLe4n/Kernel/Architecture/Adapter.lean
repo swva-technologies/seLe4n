@@ -166,7 +166,7 @@ theorem adapterReadMemory_error_unsupportedBinding
     of the context switch path. Atomic TLB + ASID + register context switch
     coordination closes DEF-A-M06 / DEF-A-M08 / DEF-A-M09 under WS-AN AN9-C /
     AN9-D (historical record in CHANGELOG.md). -/
-def contextSwitchState (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile)
+noncomputable def contextSwitchState (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile)
     (st : SystemState) : SystemState :=
   { st with
       machine := st.machine.setRegsOnCore bootCoreId newRegs

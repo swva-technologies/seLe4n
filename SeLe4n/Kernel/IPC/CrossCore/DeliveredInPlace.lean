@@ -21,7 +21,7 @@ wake the receiver without the message and write the frame at the end
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- The write that holds a delivered message in the receiver's TCB. -/
 abbrev holdMessage (msg : IpcMessage) : TCB → TCB :=

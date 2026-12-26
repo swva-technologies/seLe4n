@@ -231,7 +231,7 @@ unchanged (unreachable under `currentThreadValid`).
 V5-E (M-DEF-5): When the TCB lookup fails, the restore is silently skipped.
 Under `currentThreadValid`, this branch is unreachable. The checked variant
 `restoreIncomingContextChecked` provides an explicit success indicator. -/
-def restoreIncomingContext (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def restoreIncomingContext (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? tid with
   | some inTcb =>
       { st with machine := st.machine.setRegsOnCore bootCoreId inTcb.registerContext }

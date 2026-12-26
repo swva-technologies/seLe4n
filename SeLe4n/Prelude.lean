@@ -9,7 +9,6 @@
 
 import Std.Data.HashMap
 import Std.Data.HashSet
-import SeLe4n.Kernel.RobinHood.Bridge
 
 namespace SeLe4n
 
@@ -1866,57 +1865,6 @@ theorem HashSet_contains_insert_self {α : Type} [BEq α] [Hashable α] [LawfulB
     (s : Std.HashSet α) (a : α) :
     (s.insert a).contains a = true := by
   rw [Std.HashSet.contains_insert]; simp
-
--- ============================================================================
--- Q2-A: RHTable bridge lemmas for universal migration
--- Re-export Bridge.lean theorems under naming conventions used by downstream
--- proofs. These provide drop-in replacements for the HashMap lemmas above.
--- ============================================================================
-
-open SeLe4n.Kernel.RobinHood in
-open SeLe4n.Kernel.RobinHood in
-/-- Q2-A: Membership is equivalent to `get?` returning `some`. -/
-theorem RHTable_contains_iff_get_some {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) :
-    t.contains k = true ↔ (t.get? k).isSome = true := by
-  simp [RHTable.contains]
-
-open SeLe4n.Kernel.RobinHood in
-/-- Q2-A: Not contained iff get? returns none. -/
-theorem RHTable_not_contains_iff_get_none {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) :
-    t.contains k = false ↔ t.get? k = none := by
-  simp [RHTable.contains]
-
-/- W6-J (LOW-01): RHTable specification surface theorems, kept for external
-   reasoning about the table (machine-checked documentation of its behaviour):
-   - `RHTable_contains_insert_self` / `_erase_self`: containment after mutation
-   - `RHTable_fold_preserves`: fold induction principle
-   See `SeLe4n/Kernel/RobinHood/Invariant/` for the proof infrastructure they
-   rest on. -/
-
-open SeLe4n.Kernel.RobinHood in
-/-- Q2-A: Contains after insert self. -/
-theorem RHTable_contains_insert_self {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (v : β) (hExt : t.invExt) :
-    (t.insert k v).contains k = true := by
-  simp [RHTable.contains, Kernel.RobinHood.RHTable.get_after_insert_eq t k v hExt]
-
-open SeLe4n.Kernel.RobinHood in
-/-- Q2-A: Contains after erase self. -/
-theorem RHTable_contains_erase_self {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (hExt : t.invExt) :
-    (t.erase k).contains k = false := by
-  simp [RHTable.contains, Kernel.RobinHood.RHTable.get_after_erase_eq t k hExt]
-
-open SeLe4n.Kernel.RobinHood in
-/-- Q2-A: Fold preserves a property through all entries. -/
-theorem RHTable_fold_preserves {α β γ : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (init : γ) (f : γ → α → β → γ)
-    (P : γ → Prop) (hInit : P init)
-    (hStep : ∀ acc k v, P acc → P (f acc k v)) :
-    P (t.fold init f) :=
-  RHTable.fold_preserves t init f P hInit hStep
 
 -- ============================================================================
 -- H-06/WS-E3: Sentinel identity theorems

@@ -703,7 +703,7 @@ every body that still reads `poolIndexOf?` runs the closure-free walk
 draws**: entry `i` below the top of the pool whose range holds the untyped's
 id, or `none` when no range holds it or the pool has fewer than `i + 1` free
 ids. -/
-def drawnObjId? (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : Nat) :
+noncomputable def drawnObjId? (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : Nat) :
     Option SeLe4n.ObjId :=
   match poolIndexOf? pools untypedId with
   | none => none
@@ -715,7 +715,7 @@ def drawnObjId? (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : Nat) :
 drawn its ids**: that pool popped `n` times, every other as it was.
 `Array.modify` takes the pool out of the array before it pops it, so a
 uniquely held array is updated in place. -/
-def drawObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :
+noncomputable def drawObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :
     Array ObjIdPool :=
   match poolIndexOf? pools untypedId with
   | none => pools
@@ -725,7 +725,7 @@ def drawObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :
 the pool whose range holds it, when it is not already free there
 (`ObjIdPool.push`, a constant-time membership read), every other pool as it
 was.  `Array.modify` updates a uniquely held array in place. -/
-def returnObjId (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
+noncomputable def returnObjId (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
   match poolIndexOf? pools x with
   | none => pools
   | some k => pools.modify k (·.push x)
@@ -763,7 +763,7 @@ theorem drawnObjId?_injective {pools : Array ObjIdPool} {untypedId x : SeLe4n.Ob
 
 /-- **How many ids a window carved out of `untypedId` can draw**: the free ids
 of the pool whose range holds the untyped's id, `0` when no range holds it. -/
-def drawableObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
+noncomputable def drawableObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
   match poolIndexOf? pools untypedId with
   | none => 0
   | some k => match pools[k]? with
@@ -786,7 +786,7 @@ noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.Ob
 /-- **The id object `i` of a window carved out of `untypedId` takes**: its draw
 (`drawnObjId?`), read only below `drawableObjIds`, where it is always some id
 (`drawnObjId?_eq_windowObjId`). -/
-def windowObjId (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : Nat) :
+noncomputable def windowObjId (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : Nat) :
     SeLe4n.ObjId :=
   (drawnObjId? pools untypedId i).getD SeLe4n.ObjId.sentinel
 

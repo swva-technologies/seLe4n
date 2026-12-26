@@ -26,7 +26,6 @@ bundle; "holds no Reply object" is derived from the bundle's own reciprocity
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-open SeLe4n.Kernel.RobinHood
 
 -- ============================================================================
 -- §1  The purge's pointwise readings

@@ -116,6 +116,19 @@ def isInlineCopy (env : Environment) (base : Name) : Bool :=
   | some .inline | some .macroInline | some .alwaysInline => true
   | _ => false
 
+/-- The decoder Lean's `DecidableEq` derivation writes for an enumeration
+type `T` (`T.ofNat`, from a constructor index back to the constructor), read
+from what the derivation itself adds beside it: the theorem
+`T.ofNat_ctorIdx`, which its decision procedure's proof rewrites with.  The
+derivation compiles the decoder whether or not any code calls it, and the
+decision procedure it derives compares indices, not decoded values. -/
+def isEnumDecoder (env : Environment) (base : Name) : Bool :=
+  match base with
+  | .str t s =>
+    s == "ofNat" && (env.find? t).any (·.isInductive) &&
+      (env.find? (t ++ `ofNat_ctorIdx)).any (·.isTheorem)
+  | _ => false
+
 /-- The constants an LCNF body names. -/
 partial def codeConsts (c : Compiler.LCNF.Code .pure) (acc : Array Name) : Array Name :=
   match c with
@@ -196,6 +209,9 @@ structure Classified where
   itself is the HAL's, and Lean emits the adapter whether or not any code
   calls `f` -/
   externAdapters : Array Name := #[]
+  /-- the constructor-index decoders Lean's `DecidableEq` derivation writes for
+  an enumeration type (`T.ofNat`, `isEnumDecoder`) -/
+  enumDecoders : Array Name := #[]
   /-- compile-time code the kernel image's roots reach, which the gate refuses -/
   compileTimeReached : Array Name := #[]
   /-- reached only from class (2), with the constant each was compiled from -/
@@ -229,6 +245,7 @@ def classify (env : Environment) (decls : Array Compiled) (imageRoots : Array Na
     else if isMarkedMeta env b then c := { c with compileTime := c.compileTime.push n }
     else if isAuxRecursor env b then c := { c with eliminators := c.eliminators.push n }
     else if isExtern env b then c := { c with externAdapters := c.externAdapters.push n }
+    else if isEnumDecoder env b then c := { c with enumDecoders := c.enumDecoders.push n }
     else if r2.contains n then c := { c with classTwoOnly := c.classTwoOnly.push (n, b) }
     else if named.contains b then c := { c with derived := c.derived.push n }
     else c := { c with unreached := c.unreached.push (n, b) }

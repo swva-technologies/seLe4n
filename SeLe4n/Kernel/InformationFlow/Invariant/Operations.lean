@@ -14,7 +14,6 @@ import SeLe4n.Kernel.IPC.Operations.Fault
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.RobinHood.Bridge
 -- AK6-F: Imports needed for per-op projection preservation theorems over
 -- the capability-only dispatch arms of the public API.
 import SeLe4n.Kernel.Architecture.IpcBufferValidation

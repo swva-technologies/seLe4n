@@ -106,25 +106,25 @@ after which every binding word was already there before it (a removal, a
 clear) carries it too (`bindingLabelsEqual_of_shrink`). -/
 
 /-- A thread's binding word: the context it holds, bound or lent. -/
-def threadContextView (st : SystemState) (t : SeLe4n.ThreadId) : UInt64 :=
+noncomputable def threadContextView (st : SystemState) (t : SeLe4n.ThreadId) : UInt64 :=
   match st.getTcb? t with
   | some tcb => tcb.scBindingScCode
   | none => 0
 
 /-- A thread's owner word: the thread its lent context goes back to. -/
-def threadOwnerView (st : SystemState) (t : SeLe4n.ThreadId) : UInt64 :=
+noncomputable def threadOwnerView (st : SystemState) (t : SeLe4n.ThreadId) : UInt64 :=
   match st.getTcb? t with
   | some tcb => tcb.scBindingOwnerCode
   | none => 0
 
 /-- A context's thread word. -/
-def contextThreadView (st : SystemState) (s : SeLe4n.SchedContextId) : UInt64 :=
+noncomputable def contextThreadView (st : SystemState) (s : SeLe4n.SchedContextId) : UInt64 :=
   match st.getSchedContext? s with
   | some sc => sc.boundThreadCode
   | none => 0
 
 /-- A notification's context word. -/
-def notificationContextView (st : SystemState) (n : SeLe4n.ObjId) : UInt64 :=
+noncomputable def notificationContextView (st : SystemState) (n : SeLe4n.ObjId) : UInt64 :=
   match st.getNotification? n with
   | some ntfn => ntfn.schedContextCode
   | none => 0
@@ -229,7 +229,7 @@ everywhere else and is judged at that slot alone (`bindingViewsShrink_of_slot`).
 /-- **A slot's binding words**: a thread's context and owner words, a context's
 thread word and a notification's context word, `0` where the slot holds no
 object of that kind. -/
-def objBindingWords : Option KernelObject → UInt64 × UInt64 × UInt64 × UInt64
+noncomputable def objBindingWords : Option KernelObject → UInt64 × UInt64 × UInt64 × UInt64
   | some (.tcb t) => (t.scBindingScCode, t.scBindingOwnerCode, 0, 0)
   | some (.schedContext sc) => (0, 0, sc.boundThreadCode, 0)
   | some (.notification n) => (0, 0, 0, n.schedContextCode)

@@ -71,9 +71,9 @@ seLe4n [GNU General Public License v3.0 या बाद के संस्क�
 source ~/.elan/env && lake build <Module.Path>
 ```
 
-उदाहरण के लिए, यदि आपने `SeLe4n/Kernel/RobinHood/Bridge.lean` को संशोधित किया:
+उदाहरण के लिए, यदि आपने `SeLe4n/Model/ObjectStore.lean` को संशोधित किया:
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
 **`lake build` (डिफ़ॉल्ट लक्ष्य) पर्याप्त नहीं है।** डिफ़ॉल्ट लक्ष्य केवल `Main.lean` और परीक्षण निष्पादनयोग्यों (test executables) से पहुँच योग्य मॉड्यूल ही बनाता है।

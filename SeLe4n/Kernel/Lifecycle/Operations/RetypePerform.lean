@@ -63,7 +63,7 @@ kind read as words, so the scrub builds no frame record. -/
 /-- WS-SX SX53.2 part 8: **the capability a request hands back, written into
 slot `slot` of `cn`** field by field (`CNode.insert`), so the carve
 builds no capability record (`insertCap_eq`). -/
-@[inline] def CarveRequest.insertCap (req : CarveRequest) (cn : CNode) (slot : SeLe4n.Slot)
+@[inline] noncomputable def CarveRequest.insertCap (req : CarveRequest) (cn : CNode) (slot : SeLe4n.Slot)
     (childId : SeLe4n.ObjId) : CNode :=
   match req with
   | .asidPool _ => cn.insert slot (Capability.of (.asidPool childId) req.rights)
@@ -154,7 +154,7 @@ the request off them, so it builds no request (`untypedRetypePerformCode_eq`,
 pool — the MakePool's, which the retype decode never names — and 9 and every
 other code scheduling context), size or radix `n` (a pool's table slot), and a
 thread's `dom` and `core`.  A CNode's radix is read below `maxCSpaceDepth`. -/
-def CarveRequest.ofWords (k n : Nat) (dom : SeLe4n.DomainId)
+noncomputable def CarveRequest.ofWords (k n : Nat) (dom : SeLe4n.DomainId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) : CarveRequest :=
   match k with
   | 0 => .frame

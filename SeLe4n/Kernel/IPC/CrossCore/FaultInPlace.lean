@@ -38,7 +38,6 @@ open SeLe4n.Kernel.Concurrency
 
 section IpcStateCarried
 
-open SeLe4n.Kernel.RobinHood
 
 theorem ipcStateCarried_refl (s : SystemState) : ipcStateCarried s s :=
   fun _ x hx => ⟨x, hx, rfl⟩
@@ -492,7 +491,7 @@ restart PC, `SP`, `LR`, `SPSR` and number, a user exception's code. -/
   else w1
 
 /-- The overflow registers `faultOverflowWord` names, `n` of them from `i`. -/
-def faultOverflowRegs (k : Nat) (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
+noncomputable def faultOverflowRegs (k : Nat) (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
     Nat → Nat → List SeLe4n.RegValue
   | _, 0 => []
   | i, n + 1 => regOf (faultOverflowWord k i w0 w1 lk ip sp lr spsr x4 x5 x6 x7) ::

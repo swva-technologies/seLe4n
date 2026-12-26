@@ -10,7 +10,6 @@
 import SeLe4n.Platform.RPi5.Board
 import SeLe4n.Kernel.Architecture.Assumptions
 import SeLe4n.Model.State
-import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # Raspberry Pi 5 — Boot Boundary Contract

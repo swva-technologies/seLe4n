@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Segurança" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="Versão" />
+  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="Versão" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licença" /></a>
 </p>
@@ -116,9 +116,8 @@ apontam para ela.
   imagem inicializada e falha em qualquer outra contagem
 - **Estruturas de dados** — o armazém de objetos é um vetor indexado pelo
   identificador do objeto (`ObjectStore`), então uma busca ou uma escrita toca
-  uma única célula; os mapeamentos de cada espaço de endereçamento são uma
-  tabela hash Robin Hood verificada (`RHTable`, com `distCorrect`, `noDupKeys` e
-  `probeChainDominant`); um CNode é um vetor plano de `2^radix`
+  uma única célula; os mapeamentos de cada espaço de endereçamento ficam
+  nas suas tabelas de tradução, que o kernel percorre e escreve no lugar; um CNode é um vetor plano de `2^radix`
   slots, como no seL4; filas de execução, filas de endpoint e de notificação e
   esperas de resposta são encadeadas pelos TCBs, cada uma com uma fila
   abstrata fantasma cuja concordância com os elos é provada
@@ -162,11 +161,11 @@ apontam para ela.
 
 | Atributo | Valor |
 |----------|-------|
-| **Versão** | `0.37.197` |
+| **Versão** | `0.37.198` |
 | **Toolchain Lean** | `v4.37.1` |
-| **LoC Lean de produção** | 721.823 em 786 arquivos |
-| **LoC Lean de testes** | 86.469 em 67 suítes de testes |
-| **Declarações provadas** | 27.699 declarações de teorema/lema (zero sorry/axiom) |
+| **LoC Lean de produção** | 715.924 em 778 arquivos |
+| **LoC Lean de testes** | 86.156 em 66 suítes de testes |
+| **Declarações provadas** | 27.545 declarações de teorema/lema (zero sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (wrappers em espaço de usuário), `sele4n-hal` (a camada de hardware do núcleo), `sele4n-lean-runtime` (o runtime Lean que o núcleo e os programas de usuário ligam) e o teste de host `sele4n-lean-boundary` |
 | **Hardware alvo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Trilhas de boot** | Cada trilha QEMU inicializa primeiro a imagem do Raspberry Pi 5 na máquina `raspi5b` do [rpi5_machine](https://github.com/hatter6822/rpi5_machine) e depois a imagem `virt` na máquina `virt` do QEMU |
@@ -285,7 +284,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

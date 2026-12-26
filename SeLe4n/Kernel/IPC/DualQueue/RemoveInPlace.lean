@@ -24,7 +24,7 @@ a scalar code written in its cell.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-- **The removal of `tid` from the ring of the endpoint `ep` at `endpointId`,
 each write in its slot**, in the specification's order: the endpoint's word

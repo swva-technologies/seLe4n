@@ -15,7 +15,6 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # WS-SM SM5.D — Per-core timer tick (forward-looking theorems)
@@ -313,7 +312,7 @@ A target-resolving footprint would buy back nothing until the object store is
 locked at finer than table granularity, which is the SM3.A.10 representation
 cut.  It is an optimisation to make *there*, not the correctness fix to make
 here. -/
-def timerTickOnCoreTimeoutDynamicLockSet :
+noncomputable def timerTickOnCoreTimeoutDynamicLockSet :
     List (LockKey × Concurrency.AccessMode) :=
   allCoreRunQueueLockSegment
 

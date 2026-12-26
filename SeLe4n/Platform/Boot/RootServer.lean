@@ -59,7 +59,6 @@ open SeLe4n.Model
 open SeLe4n.Model.Builder
 open SeLe4n.Kernel
 open SeLe4n.Kernel.Architecture
-open SeLe4n.Kernel.RobinHood
 
 -- ============================================================================
 -- §1  What the stage builds

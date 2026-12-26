@@ -184,7 +184,6 @@ end SeLe4n.Model
 
 namespace SeLe4n.Model.SystemState
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.LinkedQueue
 open SeLe4n.Kernel.Concurrency (CoreId)
 

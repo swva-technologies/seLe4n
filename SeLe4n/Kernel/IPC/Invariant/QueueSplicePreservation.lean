@@ -414,7 +414,6 @@ theorem ipcInvariantFull_of_storeAgrees {st st' : SystemState}
    donationOwnerUnique_of_storeAgrees hA h.donationOwnerUnique,
    notificationBindingReciprocal_of_storeAgrees hA h.notificationBindingReciprocal⟩
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-OD OD1.3: `invExt` survives an insert, so a chain of them can be read
 one step at a time. -/
 theorem objects_insert_invExt {t : ObjectStore}

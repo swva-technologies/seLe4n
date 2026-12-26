@@ -49,7 +49,7 @@ theorem code_inj {a b : SchedContextId} (h : code a = code b) : a = b := by
 theorem code_decode (c : UInt64) : code (decode c) = c := rfl
 
 /-- The code of `l`'s first element, `e` when `l` is empty. -/
-def firstCode (e : UInt64) : List SchedContextId → UInt64
+noncomputable def firstCode (e : UInt64) : List SchedContextId → UInt64
   | [] => e
   | x :: _ => code x
 
@@ -239,14 +239,14 @@ queue's count is the fuel, and with at least as much fuel as the chain has
 members each walk reads the chain's list. -/
 
 /-- The contexts read from code `h` forward along `nx`, at most `fuel` of them. -/
-def walk (nx : SchedContextId → UInt64) : Nat → UInt64 → List SchedContextId
+noncomputable def walk (nx : SchedContextId → UInt64) : Nat → UInt64 → List SchedContextId
   | 0, _ => []
   | f + 1, h => if h = 0 then [] else decode h :: walk nx f (nx (decode h))
 
 /-- The code of the member after which a context released at `t` is placed:
 the last member, read from `h`, released no later than `t` (`p` when there is
 none) — the place `ReplenishQueue.insertSorted` puts the entry. -/
-def predBefore (nx : SchedContextId → UInt64) (tm : SchedContextId → UInt64) (t : UInt64) :
+noncomputable def predBefore (nx : SchedContextId → UInt64) (tm : SchedContextId → UInt64) (t : UInt64) :
     Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
