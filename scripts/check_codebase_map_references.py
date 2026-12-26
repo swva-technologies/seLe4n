@@ -239,6 +239,21 @@ def 𝒜 : Nat := 2
 
 def wide : Nat := 𝒜 + 𝒜.succ
 
+def _root_.Prod.n (p : X × X) : Nat := p.1.n
+
+def pair (x : X × X) : Nat := x.n
+
+def leaf : Nat := 0
+
+namespace Inner
+
+mutual
+def caller : Nat := leaf
+def leaf : Nat := 1
+end
+
+end Inner
+
 end Fix
 """,
 }
@@ -301,6 +316,16 @@ def self_test() -> int:
                        for full, _, _, sites in decls if full == "Fix.alias" for site in sites]
         expect(not any(n == "Fix.X" for _, _, n in alias_sites),
                "a type written as a local alias was resolved to the global type it shadows")
+        def names_in(full: str) -> set[str]:
+            return {n for m, decls in by_module.items() if m == "Fix.B"
+                    for f, _, _, sites in decls if f == full for _, _, n in sites}
+
+        expect(not any(col > 20 for m, decls in by_module.items() if m == "Fix.B"
+                       for f, _, _, sites in decls if f == "Fix.pair" for _, col, _ in sites),
+               "a field of a product-typed binder was resolved against the product's first factor")
+        expect("Fix.Inner.leaf" in names_in("Fix.Inner.caller")
+               and "Fix.leaf" not in names_in("Fix.Inner.caller"),
+               "a mutual peer declared later was not in scope from an earlier one")
         wide = [(ln, col) for m, decls in by_module.items() if m == "Fix.B"
                 for full, _, _, sites in decls if full == "Fix.wide" for ln, col, _ in sites]
         index = read_index(build / "Fix" / "B.ilean", FIXTURES["Fix.B"])
@@ -334,10 +359,17 @@ def self_test() -> int:
         aliased = planted("Fix.B", "Fix.alias", lambda sites: sites + [(20, 4, "Fix.X")])
         expect(bool(compare(aliased, build, kinds, FIXTURES)["bad"]),
                "a field of a local type alias recorded as the global type passed")
+        product = planted("Fix.B", "Fix.pair", lambda sites: sites + [(28, 32, "Fix.X")])
+        expect(bool(compare(product, build, kinds, FIXTURES)["bad"]),
+               "a product's field recorded as its first factor passed")
+        outer = planted("Fix.B", "Fix.Inner.caller", lambda sites: [
+            (ln, col, "Fix.leaf" if n == "Fix.Inner.leaf" else n) for ln, col, n in sites])
+        expect(bool(compare(outer, build, kinds, FIXTURES)["bad"]),
+               "a mutual peer's reference recorded as the outer declaration passed")
     for f in failures:
         print(f"FAIL: {f}")
     if not failures:
-        print("OK: self-test (private twins, dot shorthand, both relations broken and caught)")
+        print("OK: self-test (every planted case resolved as Lean does, and each broken relation caught)")
     return 1 if failures else 0
 
 

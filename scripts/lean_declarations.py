@@ -267,6 +267,10 @@ class Decl:
     type_head: str = ""                # head identifier of the stated type
     derived: tuple[str, ...] = ()      # `deriving` classes (types only)
     header_toks: list = field(default_factory=list)  # unnamed instances: binders and type
+    # The last line whose declarations of the same module are in scope from
+    # this one: its own line, or the end of the `mutual` block it is in, where
+    # a later peer is already visible.
+    scope_line: int = 0
 
 
 def _join(*parts: str) -> str:
@@ -324,6 +328,7 @@ def parse_file(src: str, module: str = "") -> FileParse:
     # (kind, namespace components, opens) — `namespace A.B` is one entry,
     # closed by one `end A.B`.
     scopes: list[tuple[str, list[str], list[str]]] = [("file", [], [])]
+    mutual_starts: list[int] = []    # index into `decls` where each open `mutual` began
 
     def current_namespace() -> str:
         return _join(*(c for s in scopes for c in s[1]))
@@ -414,11 +419,15 @@ def parse_file(src: str, module: str = "") -> FileParse:
             continue
         if kw in ("section", "mutual"):
             scopes.append((kw, [], []))
+            if kw == "mutual":
+                mutual_starts.append(len(decls))
             i += 2 if (kw == "section" and same_line_id) else 1
             continue
         if kw == "end":
             if len(scopes) > 1:
-                scopes.pop()
+                if scopes.pop()[0] == "mutual" and mutual_starts:
+                    for peer in decls[mutual_starts.pop():]:
+                        peer.scope_line = t.line
             i += 2 if same_line_id else 1
             continue
         if kw == "open":
@@ -859,7 +868,7 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
     field component) starts, 1-based line and 0-based column, which is what
     the gate compares occurrence by occurrence with Lean's index."""
     start, end = d.span
-    corpus.limit(d.line)
+    corpus.limit(max(d.line, d.scope_line))
     ctx = (d.namespace,)
     if "." in d.name and d.kind not in ("ctor", "field"):
         # `def A.b` elaborates its body with `A` as the current namespace.
@@ -885,6 +894,24 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
         if m < end and toks[m].kind == "id":
             if toks[m].text.split(".", 1)[0] in bound:
                 return None        # a local value standing for a type: not resolved here
+            # The first identifier is the head only of an application: any
+            # other symbol at the top level (`X × X`, `A → B`, `x = y`) makes
+            # the head a notation's, which this reader does not resolve.
+            depth = 0
+            for j in range(m + 1, end):
+                tj = toks[j]
+                if tj.kind != "sym":
+                    continue
+                if tj.text in OPEN_BRACKETS:
+                    depth += 1
+                elif tj.text in CLOSE_BRACKETS:
+                    if depth == 0:
+                        break      # the binder closes: the annotation ended
+                    depth -= 1
+                elif depth == 0:
+                    if tj.text in (":=", ",", "|", "=>", ";"):
+                        break      # the annotation ended
+                    return None
             ty, rest = corpus.resolve(toks[m].text, ctx, opens)
             if ty is not None and not rest:
                 return ty
@@ -1107,7 +1134,7 @@ def instance_name(header: list[Tok], d: Decl, corpus: Corpus, project_root: str)
             names.append(_unquote(t.text))
         elif not (t.kind == "sym" and t.text in ("(", ")")):
             return ""
-    corpus.limit(d.line)
+    corpus.limit(max(d.line, d.scope_line))
     seen: set[str] = {p for p in _prefixes(d.namespace)[:-1] if corpus.get(p)}
     local = bool(seen)
     out = ""

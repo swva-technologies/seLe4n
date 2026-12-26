@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-l2665f",
-      "commit_sha": "4cf02555c8d565b58288dc44871e17291324f069",
-      "tree_sha": "a5dc3256615c3cc0aa138e45f51c9d9978381d01",
-      "committed_at_utc": "2026-12-26T16:52:32+00:00"
+      "commit_sha": "b002970803ca9f996bd5bea150f75357e20a0cf4",
+      "tree_sha": "6144feebc29cd561e34535ee3734e6fdec6aaad7",
+      "committed_at_utc": "2026-12-26T17:01:00+00:00"
     }
   },
   "source_sync": {
@@ -103763,7 +103763,6 @@
             "SeLe4n.Kernel.LendersFrame.of_kept",
             "SeLe4n.Kernel.LendersFrame.refl",
             "SeLe4n.Kernel.LendersFrame.replyRecvAnswerCaller",
-            "SeLe4n.Kernel.LendersFrame.stage",
             "SeLe4n.Kernel.LendersStep",
             "SeLe4n.Kernel.LendersStep.receiveReturnSchedContext",
             "SeLe4n.Kernel.LendersStep.replyRecvPopDonation",
@@ -103805,7 +103804,6 @@
             "SeLe4n.Kernel.LendersFrame.of_kept",
             "SeLe4n.Kernel.LendersFrame.refl",
             "SeLe4n.Kernel.LendersFrame.replyRecvAnswerCaller",
-            "SeLe4n.Kernel.LendersFrame.stage",
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Kernel.LendersStep",
             "SeLe4n.Kernel.LendersStep.receiveReturnSchedContext",
@@ -303286,7 +303284,6 @@
             "SeLe4n.Kernel.IfObserver",
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.WaitRing.RingFieldsAgree",
-            "SeLe4n.Kernel.WaitRing.RingFieldsAgree.tcb_back",
             "SeLe4n.Kernel.endpointJoinNeighbours",
             "SeLe4n.Kernel.endpointJoinNeighbours_names_of_back",
             "SeLe4n.Kernel.endpointReceiveDual",
@@ -499858,8 +499855,7 @@
           "full_name": "SeLe4n.Model.NonNullCap",
           "line": 1142,
           "called": [
-            "SeLe4n.Model.Capability",
-            "SeLe4n.Model.Capability.isNull"
+            "SeLe4n.Model.Capability"
           ]
         },
         {
@@ -554194,7 +554190,8 @@
           "full_name": "SeLe4n.Platform.FdtNode.withinDepth",
           "line": 1030,
           "called": [
-            "SeLe4n.Platform.FdtNode"
+            "SeLe4n.Platform.FdtNode",
+            "SeLe4n.Platform.fdtNodesWithinDepth"
           ]
         },
         {
@@ -580402,7 +580399,9 @@
           "name": "ping",
           "full_name": "SeLe4n.Testing.LoopWitnesses.ping",
           "line": 27,
-          "called": []
+          "called": [
+            "SeLe4n.Testing.LoopWitnesses.pong"
+          ]
         },
         {
           "kind": "def",
@@ -580418,7 +580417,9 @@
           "name": "viaClosure",
           "full_name": "SeLe4n.Testing.LoopWitnesses.viaClosure",
           "line": 38,
-          "called": []
+          "called": [
+            "SeLe4n.Testing.LoopWitnesses.handed"
+          ]
         },
         {
           "kind": "def",
@@ -586138,6 +586139,7 @@
             "SeLe4n.Testing.StateHoldAnalysis.Key",
             "SeLe4n.Testing.StateHoldAnalysis.QM",
             "SeLe4n.Testing.StateHoldAnalysis.Val",
+            "SeLe4n.Testing.StateHoldAnalysis.compute",
             "SeLe4n.Testing.StateHoldAnalysis.ounion",
             "SeLe4n.Testing.StateHoldAnalysis.why"
           ]
