@@ -51,7 +51,7 @@ def simRuntimeContractPermissive : RuntimeBoundaryContract :=
 
 /-- Restrictive runtime contract that denies all runtime operations.
     Used for error-path testing in trace harnesses. -/
-def simRuntimeContractRestrictive : RuntimeBoundaryContract :=
+noncomputable def simRuntimeContractRestrictive : RuntimeBoundaryContract :=
   {
     timerMonotonic := fun _ _ => False
     registerContextStable := fun _ _ => False

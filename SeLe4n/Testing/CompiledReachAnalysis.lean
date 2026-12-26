@@ -223,9 +223,14 @@ structure Classified where
 
 /-- Classify `universe` (the kernel image's compiled IR declarations) against
 `imageRoots` (class 1) and `others` (class 2: each a module's local IR
-declarations and its roots). -/
+declarations and its roots).  `exeNamed` is what the test executables' code
+names before optimisation (`--exe-named`, read in each executable's own
+environment): a declaration the gate's environment sees reached by nothing,
+but which a suite inlined or specialised, is kernel code reached only from
+class (2), not code nothing runs. -/
 def classify (env : Environment) (decls : Array Compiled) (imageRoots : Array Name)
-    (others : Array (Std.HashMap Name Decl × Array Name)) : CoreM Classified := do
+    (others : Array (Std.HashMap Name Decl × Array Name))
+    (exeNamed : Std.HashSet Name := {}) : CoreM Classified := do
   let all := allIRDecls env
   let r1 := irReach all {} imageRoots
   let r2 := others.foldl (fun (acc : Std.HashSet Name) (loc, rs) =>
@@ -248,6 +253,7 @@ def classify (env : Environment) (decls : Array Compiled) (imageRoots : Array Na
     else if isEnumDecoder env b then c := { c with enumDecoders := c.enumDecoders.push n }
     else if r2.contains n then c := { c with classTwoOnly := c.classTwoOnly.push (n, b) }
     else if named.contains b then c := { c with derived := c.derived.push n }
+    else if exeNamed.contains b then c := { c with classTwoOnly := c.classTwoOnly.push (n, b) }
     else c := { c with unreached := c.unreached.push (n, b) }
   return c
 

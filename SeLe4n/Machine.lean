@@ -371,7 +371,7 @@ def wellFormed (r : MemoryRegion) (physAddrWidth : Nat) : Prop :=
 
 /-- Decidable instance for `MemoryRegion.wellFormed`, enabling `decide`/`native_decide`
     and `if`-expressions over the predicate. -/
-instance (r : MemoryRegion) (w : Nat) : Decidable (r.wellFormed w) :=
+noncomputable instance (r : MemoryRegion) (w : Nat) : Decidable (r.wellFormed w) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 end MemoryRegion

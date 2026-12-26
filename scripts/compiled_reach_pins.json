@@ -1,52 +1,5 @@
 {
- "unreached": [
-  "SeLe4n.Kernel.Architecture.ShootdownQueueLockId.instDecidableLt",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeNotificationWaitArgs",
-  "SeLe4n.Kernel.Architecture.TlbShootdownLockId.instDecidableLe",
-  "SeLe4n.Kernel.Architecture.bootImageIcacheOp",
-  "SeLe4n.Kernel.Architecture.kernelCodeWriteEmitted",
-  "SeLe4n.Kernel.Architecture.roundLockRelease",
-  "SeLe4n.Kernel.Architecture.tlbShootdownBroadcastIn",
-  "SeLe4n.Kernel.Concurrency.LockId.mk'",
-  "SeLe4n.Kernel.Concurrency.LockState.instDecidableQueued",
-  "SeLe4n.Kernel.Concurrency.LockState.unheld",
-  "SeLe4n.Kernel.Concurrency.RwLockState.decidableWfPartial",
-  "SeLe4n.Kernel.DomainFlowPolicy.allowAll",
-  "SeLe4n.Kernel.Liveness.instDecidableEqDeploymentSchedulingConfig",
-  "SeLe4n.Kernel.Liveness.instDecidableEqDeploymentSchedulingConfig.decEq",
-  "SeLe4n.Kernel.SchedContext.instInhabited",
-  "SeLe4n.Kernel.contentTrackedFields",
-  "SeLe4n.Kernel.instDecidableChooseThreadEffectiveOnCoreIdleFallback",
-  "SeLe4n.Kernel.instDecidableChooseThreadEffectiveOnCoreSelects",
-  "SeLe4n.Kernel.instDecidableDonationReturnWritesKind",
-  "SeLe4n.Kernel.instDecidableHandleRescheduleSgiOnCoreSucceeds",
-  "SeLe4n.Kernel.mkRetypeTarget",
-  "SeLe4n.Kernel.notificationWaitCrossCoreDispatch",
-  "SeLe4n.MemoryRegion.instDecidableWellFormed",
-  "SeLe4n.Model.AccessRightSet.instDecidableMemAccessRight",
-  "SeLe4n.Model.instDecidableEqThreadIpcState",
-  "SeLe4n.Model.instDecidableEqThreadIpcState.decEq",
-  "SeLe4n.Model.instInhabitedMessageInfo",
-  "SeLe4n.Model.instInhabitedMessageInfo.default",
-  "SeLe4n.Model.instInhabitedPagePermissions",
-  "SeLe4n.Platform.Boot.bootFromPlatformWithInterrupts",
-  "SeLe4n.Platform.PlatformBinding.bootCoreModelId",
-  "SeLe4n.Platform.RPi5.mmioAccessAllowed_decidable",
-  "SeLe4n.Platform.Sim.simBootContract",
-  "SeLe4n.Platform.Sim.simInterruptContract",
-  "SeLe4n.Platform.Sim.simPlatformBinding",
-  "SeLe4n.Platform.Sim.simRestrictivePlatformBinding",
-  "SeLe4n.Platform.Sim.simRuntimeContractPermissive",
-  "SeLe4n.Platform.Sim.simRuntimeContractRestrictive",
-  "SeLe4n.Platform.Sim.simRuntimeContractSubstantive",
-  "SeLe4n.Platform.Sim.simSingleCorePlatformBinding",
-  "SeLe4n.Kernel.Architecture.instDecidableAckBounded",
-  "SeLe4n.Kernel.Architecture.instDecidablePendingBounded",
-  "SeLe4n.Kernel.Concurrency.LockState.instDecidableHeld",
-  "SeLe4n.Kernel.fieldsDisjoint",
-  "SeLe4n.Kernel.instDecidableAuditLogBounded",
-  "_private.SeLe4n.Platform.Sim.Contract.0.SeLe4n.Platform.Sim.simBootPerms"
- ],
+ "unreached": [],
  "classTwoOnly": [
   {
    "constant": "Array.instDecidableEqImpl",
@@ -3615,6 +3568,122 @@
   {
    "constant": "_private.Std.Data.DHashMap.Internal.Defs.0.Std.DHashMap.Internal.Raw₀.expand.go",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
+   "constant": "SeLe4n.Model.instInhabitedPagePermissions",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Sim.simPlatformBinding",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.tlbShootdownBroadcastIn",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.mkRetypeTarget",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Sim.simRuntimeContractSubstantive",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeNotificationWaitArgs",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Sim.simSingleCorePlatformBinding",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.DomainFlowPolicy.allowAll",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Sim.simInterruptContract",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Concurrency.LockId.mk'",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.instDecidablePendingBounded",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Sim.simBootContract",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Sim.simRestrictivePlatformBinding",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.fieldsDisjoint",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.instDecidableAckBounded",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.instDecidableAuditLogBounded",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Concurrency.LockState.instDecidableHeld",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.roundLockRelease",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Boot.bootFromPlatformWithInterrupts",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.bootImageIcacheOp",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.kernelCodeWriteEmitted",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.notificationWaitCrossCoreDispatch",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.Sim.simRuntimeContractPermissive",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.contentTrackedFields",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.instDecidableHandleRescheduleSgiOnCoreSucceeds",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.SchedContext.instInhabited",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.PlatformBinding.bootCoreModelId",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Concurrency.LockState.unheld",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.Architecture.ShootdownQueueLockId.instDecidableLt",
+   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
   }
  ]
 }

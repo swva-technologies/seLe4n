@@ -3542,7 +3542,11 @@ structure MessageInfo where
   extraCaps : Nat
   label     : Nat
   capsUnwrapped : Nat := 0
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
+
+/-- The empty message info, every field 0.  Only specifications and proofs
+name it, so it is never compiled. -/
+noncomputable instance : Inhabited MessageInfo := ⟨{ length := 0, extraCaps := 0, label := 0 }⟩
 
 namespace MessageInfo
 

@@ -1856,7 +1856,7 @@ private theorem witnessReachable3 : ipcReachable witnessSt3 := by
     exact SystemState.runQueueRefined_of_default_queues rfl rfl
       (fun t tcb h => by rw [witnessSt3_getTcb_unique t tcb h]; rfl)
 
-private def witnessDecoded : SyscallDecodeResult :=
+private noncomputable def witnessDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default, syscallId := .send }
 
 private def witnessCap : Capability :=
@@ -2052,7 +2052,7 @@ Coverage, and the one boundary:
 
 /-- A `.notificationSignal` decode: no registers, so every register-reading
 decoder refuses and only the signal's splice premise fires. -/
-private def witnessDecodedSignal : SyscallDecodeResult :=
+private noncomputable def witnessDecodedSignal : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default,
     syscallId := .notificationSignal }
 
@@ -2383,7 +2383,7 @@ theorem syscallDispatchQuiescence_inhabited_receive :
     simp [witnessDecodedRecv] at hSy
 
 /-- A `.call` decode: no registers, absent endpoint target. -/
-private def witnessDecodedCall : SyscallDecodeResult :=
+private noncomputable def witnessDecodedCall : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default, syscallId := .call }
 
 private def witnessGateCall : SyscallGate :=
@@ -2502,7 +2502,7 @@ theorem syscallDispatchQuiescence_inhabited_mint :
     simp [witnessDecodedMint] at hSy
 
 /-- A `.declassifySignal` decode: the checked tier's splice premise fires. -/
-private def witnessDecodedDeclassifySignal : SyscallDecodeResult :=
+private noncomputable def witnessDecodedDeclassifySignal : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default,
     syscallId := .declassifySignal }
 
@@ -2692,7 +2692,7 @@ private theorem witnessSt4_no_pendingFault (tid : SeLe4n.ThreadId) :
       · simp at hTcb
 
 /-- A `.reply` decode and the reply capability naming the stored object. -/
-private def witnessDecodedReply : SyscallDecodeResult :=
+private noncomputable def witnessDecodedReply : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default, syscallId := .reply }
 
 private def witnessGateReply : SyscallGate :=
@@ -2788,7 +2788,7 @@ conclusion is read off the stored binding under its own arm, for **every** threa
 the resolver could name, since the witness store holds no `.donated` binding at
 all.  That is why the witness needs no CSpace: the field is inhabited by its
 conclusion, not by refuting its antecedent. -/
-private def witnessDecodedBind : SyscallDecodeResult :=
+private noncomputable def witnessDecodedBind : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default,
     syscallId := .schedContextBind, msgRegs := #[⟨5⟩] }
 
@@ -2843,7 +2843,7 @@ theorem syscallDispatchQuiescence_inhabited_bind :
 /-- A `.tcbSuspend` decode with the TCB-object capability: the
 thread-quiescence field fires under its own arm and is proven of the
 present witness thread. -/
-private def witnessDecodedSuspend : SyscallDecodeResult :=
+private noncomputable def witnessDecodedSuspend : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default,
     syscallId := .tcbSuspend }
 

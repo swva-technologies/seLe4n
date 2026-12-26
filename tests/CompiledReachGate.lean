@@ -42,6 +42,15 @@ derivation writes for an enumeration type (`T.ofNat`, recognised by the theorem
 the derivation compiles it and no code calls it, since the decision procedure
 compares indices.
 
+A test executable can run kernel code without calling it: the compiler inlines
+a small definition, a decision instance or a closed constant into the suite, and
+the suite's compiled code no longer names it.  The driver therefore runs the
+gate once per executable with `--exe-named M`, in an environment of that module
+and its imports alone (no one environment imports them all, since each declares
+`main`), and collects what the code it runs names before optimisation; a
+declaration otherwise reached by nothing that a suite names this way is kernel
+code reached only from class (2) (`--exe-named-file`; a witness holds it).
+
 `scripts/check_compiled_reach.py` derives `--exe` and `--lib` from
 `lakefile.toml`.  `--symbols FILE` writes the C symbols of every kernel-image
 IR declaration outside the kernel-image roots' call graph, the exempt copies
@@ -63,6 +72,7 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   let some i := env.getModuleIdx? W | return (#[s!"{W} is not imported"], 0)
   let decls := compiledIn env (({} : Std.HashSet Name).insert W)
   let c ← classify env decls (envModuleRoots env i) #[({}, #[W ++ `classTwoRoot])]
+    (({} : Std.HashSet Name).insert (W ++ `exeInlinedHelper))
   let mut out := #[]
   let mut ran := 0
   let classOf (n : Name) : String :=
@@ -76,7 +86,7 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
     else if c.unreached.any (·.1 == n) then "unreached" else "absent"
   for (n, want) in [(`witnessRoot, "reached"), (`reachedHelper, "reached"),
       (`applyTwice, "derived"), (`weightAdd, "derived"), (`inlined, "inline"), (`classTwoRoot, "class2"),
-      (`classTwoHelper, "class2"), (`unreachedDef, "unreached"),
+      (`classTwoHelper, "class2"), (`exeInlinedHelper, "class2"), (`unreachedDef, "unreached"),
       (`compileTimeSyntax, "compileTime"), (`compileTimeScript._auto_1, "compileTime"),
       (`compileTimeCaller, "reached"), (`Shape.ctorElim, "eliminator"),
       (`Shape.line.elim, "eliminator"), (`foreignWitness._boxed, "extern"),
@@ -110,6 +120,23 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- `importModules (loadExts := true)` runs the imported modules' extension
   -- initializers, which Lean allows only once this is called.
   enableInitializersExecution
+  -- `--exe-named M`: the constants the code a test executable's root module
+  -- `M` runs names before optimisation, one per line.  The executable is no
+  -- module the gate's own environment can import beside the others (each
+  -- declares its own `main`), so the driver runs this once per executable, in
+  -- an environment of that module and its imports alone.
+  if let some m := (argsAfter args "--exe-named").head? then
+    let m := m.toName
+    let env ← importModules #[{ module := m }] {} (loadExts := true)
+    let some i := env.getModuleIdx? m
+      | IO.eprintln s!"{m}: not imported"; return 1
+    let roots := envModuleRoots env i.toNat
+    if roots.isEmpty then IO.eprintln s!"{m}: no root (main, @[export], [init]) read"; return 1
+    let r := irReach (allIRDecls env) {} roots
+    let bases := r.fold (fun (a : Array Name) n => a.push (baseOf env n)) #[]
+    let (named, _) ← (namedBeforeOptimisation bases).toIO coreCtx { env }
+    for n in named do IO.println n
+    return 0
   let exes := (argsAfter args "--exe").map String.toName
   let libs := (argsAfter args "--lib").map String.toName
   let pinPath := (argsAfter args "--pins").head?
@@ -144,7 +171,15 @@ unsafe def main (args : List String) : IO UInt32 := do
       libRoots := libRoots ++ (envModuleRoots env i).map (·, i)
   if imageRoots.isEmpty then failures := failures.push "no kernel-image root derived"
   let decls := compiledIn env image
-  let (c, _) ← (classify env decls imageRoots others).toIO coreCtx { env }
+  let mut exeNamed : Std.HashSet Name := {}
+  match (argsAfter args "--exe-named-file").head? with
+  | none => failures := failures.push "no test-executable names given (--exe-named-file)"
+  | some f =>
+    let ls := (← IO.FS.lines f).filter (· ≠ "")
+    -- a failed derivation is not an empty one
+    if ls.isEmpty then failures := failures.push s!"{f}: no test-executable name read"
+    exeNamed := ls.foldl (fun s l => s.insert l.toName) exeNamed
+  let (c, _) ← (classify env decls imageRoots others exeNamed).toIO coreCtx { env }
   let ((wf, ran), _) ← (runWitnesses env).toIO coreCtx { env }
   failures := failures ++ wf
   IO.println s!"witnesses: {ran} run, {wf.size} failed"

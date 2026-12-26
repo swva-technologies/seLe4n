@@ -1602,7 +1602,7 @@ def RwLockState.wfPartial (s : RwLockState) : Prop :=
   ∧ s.waitersDisjointFromHolders = true
 
 /-- `wfPartial` is decidable. -/
-instance RwLockState.decidableWfPartial (s : RwLockState) :
+noncomputable instance RwLockState.decidableWfPartial (s : RwLockState) :
     Decidable s.wfPartial := by
   unfold RwLockState.wfPartial
   exact inferInstance

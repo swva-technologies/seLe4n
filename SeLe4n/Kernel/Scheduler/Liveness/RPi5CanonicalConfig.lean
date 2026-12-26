@@ -76,7 +76,15 @@ structure DeploymentSchedulingConfig where
       100 % (1000 per-mille). Canonical deployments keep a safety margin
       below 1000 to leave kernel-overhead headroom. -/
   admissibleUtilisation : Nat
-  deriving DecidableEq
+
+/-- Equality of two configurations, field by field, for proofs only: the
+deployment checks compare the canonical constant, which `decide` reduces, and
+no compiled code compares configurations. -/
+noncomputable instance : DecidableEq DeploymentSchedulingConfig :=
+  SeLe4n.decEqVia
+    (fun c => (c.timerFrequencyHz, c.cbsPeriodTicks, c.maxPriorityBands, c.maxDomains,
+      c.configDefaultTimeSlice, c.admissibleUtilisation))
+    fun a b h => by cases a; cases b; simp only [Prod.mk.injEq] at h; obtain ⟨_, _, _, _, _, _⟩ := h; subst_vars; rfl
 
 /-- AN5-E.1: Decidable well-formedness of a deployment scheduling config.
 All four positivity conditions plus the utilisation ceiling. -/
