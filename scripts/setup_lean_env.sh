@@ -174,7 +174,7 @@ ensure_rust_msrv_toolchain() {
     return 0
   fi
 
-  if rustup toolchain list 2>/dev/null | grep -q "^${RUST_TOOLCHAIN_VERSION}-"; then
+  if grep -q "^${RUST_TOOLCHAIN_VERSION}-" < <(rustup toolchain list 2>/dev/null); then
     log_elapsed "Rust ${RUST_TOOLCHAIN_VERSION} toolchain already installed"
   else
     log_elapsed "installing Rust ${RUST_TOOLCHAIN_VERSION} toolchain (matches CI MSRV)"

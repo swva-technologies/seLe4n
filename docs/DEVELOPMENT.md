@@ -322,7 +322,12 @@ the image's entry and its `device_tree_address` / `device_tree_end` are
 `link.ld`'s `.dtb_window` — and `rpi5_boot_files.py check` refuses a key it
 does not set, so add a firmware option there, not by hand.  The script ends by
 printing the image's size and section map (`kernel_image_report.py`, BP5.4),
-which CI appends to the job summary and uploads with the boot files.
+which CI appends to the job summary and uploads with the boot files.  The JSON
+also carries the commit built and `lean_compiled_source`, the production
+declarations whose compiled code the image's roots reach, with their source
+lines; the archive lane's survivors check has the compiled-reach gate write
+that listing (`--source`), so run the script through
+`scripts/test_lean_aarch64_archive.sh`.
 **Both boot entries reach EL1 through `boot.S`'s `.L_enter_el1`** (BP5.5):
 the RPi5 firmware enters at EL2 and QEMU's `virt` at EL1.  The routine is pinned
 item for item by `build.rs`'s `EL1_ENTRY_ROUTINE`, so change the two together,
@@ -789,7 +794,7 @@ Copy the checklist in [`CLAUDE.md`](../CLAUDE.md) *PR checklist* into the PR bod
 | `bracket nesting level exceeded maximum of 256` | deep `do`-chain in a suite | split into per-area helpers (`CLAUDE.md`) |
 | Tier 0 naming gate passes locally, fails in CI | gate reads the git index | `git add` first, then re-run |
 | `check_version_sync.sh` fails | a version site missed | `./scripts/bump_version.sh <version>` |
-| `docs/codebase_map.json is stale` | Lean sources changed after the last sync | `python3 scripts/generate_codebase_map.py --pretty` |
+| `docs/codebase_map.json is stale` (Tier 0) | Lean sources changed after the last sync | `./scripts/sync_documentation_metrics.sh` in the same pull request |
 | `LARGE_FILES.md 'Known large files' differs` | a file crossed the 10% tolerance | `./scripts/find_large_lean_files.sh --format bullets`, replace the block in `docs/agent_guide/LARGE_FILES.md` |
 | Cross build fails but `cargo check` was clean | `check` never reaches codegen | that is the point — fix the `asm!` or the encoding |
 | A `TLBI *OS` wrapper halts the core | FEAT_TLBIOS is ARMv8.4-A; Cortex-A76 is ARMv8.2-A | use the `*IS` variant; the `*OS` path is fail-closed by design |

@@ -29,6 +29,10 @@ object defined), and it reports how many of the `extern "C"` symbols the HAL
 declares and its assembly does not define (`check_kernel_entry_exports.py`'s
 derivation) the image defines, refusing an image that defines none.
 
+`--source FILE` also has the gate write the Lean source compiled into the
+image there (`tests/CompiledReachGate.lean --source`), from the same run, for
+`kernel_image_report.py` to publish with the image's size.
+
 Exits 77 (NOT RUN) when `llvm-nm` is missing, so an absent tool is not a pass.
 """
 from __future__ import annotations
@@ -135,8 +139,12 @@ def self_test() -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--self-test"]:
         return self_test()
+    source: list[str] = []
+    if len(argv) == 5 and argv[3] == "--source":
+        source, argv = ["--source", str(Path(argv[4]).resolve())], argv[:3]
     if len(argv) != 3 or argv[0] != "--platform":
-        print("usage: check_kernel_image_survivors.py --platform rpi5|virt ELF", file=sys.stderr)
+        print("usage: check_kernel_image_survivors.py --platform rpi5|virt ELF [--source FILE]",
+              file=sys.stderr)
         return 2
     platform, elf = argv[1], Path(argv[2])
     nm = llvm_nm()
@@ -146,7 +154,7 @@ def main(argv: list[str]) -> int:
     import check_compiled_reach
     with tempfile.TemporaryDirectory() as tmp:
         sym = Path(tmp) / "symbols.tsv"
-        rc = check_compiled_reach.main(["--symbols", str(sym)])
+        rc = check_compiled_reach.main(["--symbols", str(sym), *source])
         if rc != 0:
             print("check_kernel_image_survivors: the compiled-reach gate failed", file=sys.stderr)
             return 1
