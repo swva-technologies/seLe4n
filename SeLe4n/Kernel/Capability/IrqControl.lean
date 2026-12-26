@@ -56,6 +56,55 @@ seL4's `RevokeFirst`). -/
   else if st.irqSignalLines.mem line then some .revocationRequired
   else none
 
+/-- The highest line as a word, from the board's line count capped at the
+model's (`irqControlMaxLine`): no subtraction on a number. -/
+@[inline] def irqControlMaxLineWord (c : Nat) : UInt64 :=
+  let w := c.toUInt64
+  if w = 0 then 0 else w - 1
+
+/-- `irqControlLineRefusal` with no subtraction on a number: a line is past the
+highest exactly when it is at least one and at least the capped count. -/
+@[inline] def irqControlLineRefusalImpl (st : SystemState) (line : Nat) : Option KernelError :=
+  let c := min st.machine.interruptLineCount Architecture.modelInterruptLineCount
+  if 1 ≤ line ∧ c ≤ line then some (.rangeError 0 (irqControlMaxLineWord c))
+  else if !Architecture.deviceInterruptLine st line then some .invalidIrq
+  else if (st.getCNode? (irqNodeId line)).isNone then some .invalidIrq
+  else if st.irqSignalLines.mem line then some .revocationRequired
+  else none
+
+@[csimp] theorem irqControlLineRefusal_eq_impl :
+    @irqControlLineRefusal = @irqControlLineRefusalImpl := by
+  funext st line
+  unfold irqControlLineRefusal irqControlLineRefusalImpl irqControlMaxLine
+  dsimp only
+  have hc : min st.machine.interruptLineCount Architecture.modelInterruptLineCount ≤ 320 :=
+    Nat.min_le_right _ _
+  have hiff : (min st.machine.interruptLineCount Architecture.modelInterruptLineCount - 1 < line) ↔
+      (1 ≤ line ∧ min st.machine.interruptLineCount Architecture.modelInterruptLineCount ≤ line) := by
+    omega
+  have hw : (min st.machine.interruptLineCount Architecture.modelInterruptLineCount - 1).toUInt64 =
+      irqControlMaxLineWord
+        (min st.machine.interruptLineCount Architecture.modelInterruptLineCount) := by
+    unfold irqControlMaxLineWord
+    generalize min st.machine.interruptLineCount Architecture.modelInterruptLineCount = c at hc ⊢
+    apply UInt64.toNat_inj.mp
+    have hWord : c < 2 ^ 64 := by omega
+    by_cases h0 : c = 0
+    · subst h0; rfl
+    · have hne : c.toUInt64 ≠ 0 := by
+        intro e
+        have := congrArg UInt64.toNat e
+        rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hWord] at this
+        exact h0 this
+      rw [ite_eq_right hne, UInt64.toNat_sub_of_le _ _ (by
+        rw [UInt64.le_iff_toNat_le, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hWord]
+        simp; omega)]
+      simp [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hWord,
+        Nat.mod_eq_of_lt (show c - 1 < 2 ^ 64 by omega)]
+  by_cases h : 1 ≤ line ∧ min st.machine.interruptLineCount Architecture.modelInterruptLineCount ≤ line
+  · rw [ite_eq_left h, ite_eq_left (hiff.mpr h), hw]
+  · rw [ite_eq_right h, ite_eq_right (fun e => h (hiff.mp e))]
+
 /-- **`seL4_IRQControl_Get`'s checks**, read before any write: the line
 checks (`irqControlLineRefusal`) and the destination's (`cspaceDstAdmitted`, an
 addressable empty slot of a CNode, seL4's `ensureEmptySlot`). -/
