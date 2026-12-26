@@ -1230,21 +1230,21 @@ def getKernelLabelingContext : BaseIO LabelingContext :=
 Kept as a named definition rather than an inline literal so the fail-closed
 arm has an identity a test can match on and a caller can recognise without
 string-matching on prose. -/
-def insecureLabelingContextBootError : String :=
+@[inline] def insecureLabelingContextBootError : String :=
   "boot refused: the deployment labeling context declares no verified domain \
    separation (LabelingContext.separatedThreads); build one with \
    Kernel.deploymentLabelingContext"
 
 /-- PR #889 review round 3: the refusal for a labeling whose declared separation
 witnesses are not installed threads of the boot state. -/
-def uninstalledSeparationWitnessBootError : String :=
+@[inline] def uninstalledSeparationWitnessBootError : String :=
   "boot: the labeling's declared separation witnesses are not installed threads of the boot state (PR #889 review round 3)"
 
 /-- The refusal for a boot state a notification of which has a queued waiter or
 a bound thread its label differs from (`notificationLabelsCoherent`).  The live
 Wait and bind admit a thread only at its notification's label; a configuration
 installs its objects as given, so the boot refuses one that does not. -/
-def incoherentNotificationLabelsBootError : String :=
+@[inline] def incoherentNotificationLabelsBootError : String :=
   "boot: a notification's queued waiter or bound thread has a label other than the notification's"
 
 /-- **WS-SX SX5.3 (D15)**: the refusal for a boot that owes physical writes on
@@ -1662,7 +1662,7 @@ gate never inspected the platform argument, so an entry executing
 `bootAndInitialisePlatform SimSingleCorePlatform config` — the harness labeling
 and a single idle thread, on an image whose Rust boot releases four PEs —
 satisfied it.  Here the platform cannot be chosen at all. -/
-def bootAndInitialiseRPi5 (config : PlatformConfig) : BaseIO (Except String SystemState) :=
+@[inline] def bootAndInitialiseRPi5 (config : PlatformConfig) : BaseIO (Except String SystemState) :=
   bootAndInitialisePlatform SeLe4n.Platform.RPi5.RPi5Platform (some completePhysicalWrites) config
 
 /-- PR #889 review round 7: the hardware entry is the generic one at the RPi5

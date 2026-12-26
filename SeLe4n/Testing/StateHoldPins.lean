@@ -227,11 +227,5 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.timeoutBlockedThreadStep",
       callee := "SeLe4n.Kernel.timeoutThreadImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "ST.Prim.Ref.take", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Platform.Exerciser.configuredObjects",
-      callee := "_private.SeLe4n.Platform.Exerciser.Deployment.0.SeLe4n.Platform.Exerciser.vspaceEntry", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Platform.FFI.bootAndInitialiseRPi5",
-      callee := "SeLe4n.Platform.FFI.initialiseKernelState", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Platform.QemuVirt.bootAndInitialiseQemuVirt",
-      callee := "SeLe4n.Platform.FFI.initialiseKernelState", count := 1 } ]
+      callee := "ST.Prim.Ref.take", count := 1 } ]
 end SeLe4n.Testing.StateHoldPins
