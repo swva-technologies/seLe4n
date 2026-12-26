@@ -82,6 +82,11 @@ ordered by base priority and first-come within a priority.
 - The store-read baseline is re-anchored for the deleted proofs, and the
   IPC de-threading gate's macro pin follows the retired
   `tcb_endpoint_links_kept` tactic (2 → 1).
+- Ninety-one theorems the dual queue's removal left with no consumer
+  (frames, transports and helper lemmas of the dual queue's proofs, the
+  retired cancellation sweep's pointwise fold lemma and the reply-receive
+  ring hypothesis) are deleted, seven of them with the Tier 3 anchors that
+  alone named them; the theorem-liveness gate passes with no new pin.
 
 ## v0.37.198 — The Robin Hood hash table library is deleted (WS-KI KI4)
 
