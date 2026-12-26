@@ -17,7 +17,9 @@ source the image carries, and the codebase map on `main` describes `main`.
   which folds each IR declaration to the constant it was compiled from
   (`baseOf`, as the pins fold `_redArg`, `_lam_N`, `_boxed`, `_closed_N` and
   specialisations) and then a range-less elaborator constant (`match_N`,
-  `proof_N`) to the nearest enclosing declaration with a range.  A reached
+  `proof_N`) to the nearest enclosing declaration with a range, keeping the
+  macro scopes of a hygienic name (an `initialize`'s `initFn._@…`, whose
+  closed terms carry the compiler's suffix before the scopes).  A reached
   declaration it cannot place fails the gate.  A new witness holds the fold on
   the gate's planted module.
 - The archive lane's survivors check runs the gate with `--source` and writes

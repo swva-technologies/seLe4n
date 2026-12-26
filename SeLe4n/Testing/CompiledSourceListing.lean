@@ -42,13 +42,26 @@ def irModuleIdx (env : Environment) : Std.HashMap Name (Nat × Bool) := Id.run d
       m := m.insert d.name (i, match d with | .fdecl .. => true | .extern .. => false)
   return m
 
+/-- The name enclosing `n`: its last component dropped.  A hygienic name
+(`initFn._@.M._hyg.2`, which an `initialize` declares) keeps its macro scopes
+after any suffix the compiler appends (`initFn._closed_0._@.M._hyg.2`), so its
+enclosing name drops the last component before the scopes and keeps them. -/
+def enclosingName? (n : Name) : Option Name :=
+  let drop (m : Name) : Option Name := match m with
+    | .str p _ | .num p _ => if p.isAnonymous then none else some p
+    | .anonymous => none
+  if n.hasMacroScopes then
+    let v := extractMacroScopes n
+    (drop v.name).map fun p => { v with name := p }.review
+  else drop n
+
 /-- The nearest constant at or enclosing `b` that has a source range, with
 that range. -/
 partial def rangedOwner (b : Name) : CoreM (Option (Name × DeclarationRanges)) := do
   if let some r ← findDeclarationRanges? b then return some (b, r)
-  match b with
-  | .str p _ | .num p _ => if p.isAnonymous then return none else rangedOwner p
-  | .anonymous => return none
+  match enclosingName? b with
+  | some p => rangedOwner p
+  | none => return none
 
 /-- A source declaration whose compiled code the kernel image's roots reach,
 with the 1-based, inclusive lines of its declaration in its module's file. -/
@@ -100,7 +113,12 @@ def compiledSource (env : Environment) (roots : Array Name) (reach : Std.HashSet
     let m := names[i]!
     if m.getRoot != `SeLe4n then outside := outside + 1; continue
     unless listed m && compiled do continue
-    match ← rangedOwner (baseOf env n) with
+    -- `baseOf` stops at the first constant it meets, which for a hygienic
+    -- name (its macro scopes after the compiler's suffix) is none of its own
+    let owner ← match ← rangedOwner (baseOf env n) with
+      | some o => pure (some o)
+      | none => rangedOwner n
+    match owner with
     | none => failures := failures.push s!"reached IR declaration {n} (module {m}) folds to no \
         declaration with a source range"
     | some (o, r) =>
