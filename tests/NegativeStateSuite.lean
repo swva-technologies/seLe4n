@@ -1696,7 +1696,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
       |>.buildChecked)
   let carve (st : SystemState) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) .notification st
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
+  let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
   let low := roomy.withKernelHeapFreeBytes 4096
   expectCond "heap" "the default capacity is the whole arena"
     (roomy.machine.kernelHeapFreeBytes == kernelHeapArenaBytes)
@@ -1729,19 +1729,18 @@ def runRetypeHeapCapacityChecks : IO Unit := do
      | .ok _ => true
      | .error _ => false)
   expectCond "heap" "a CNode's need grows with its slots"
-    (SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 4 (by decide)) <
-      SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 8 (by decide)))
+    ((SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.cnode 4 (by decide))) (SeLe4n.Kernel.CarveRequest.sizeWord (.cnode 4 (by decide))) 1) <
+      (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.cnode 8 (by decide))) (SeLe4n.Kernel.CarveRequest.sizeWord (.cnode 8 (by decide))) 1))
   -- WS-UC UC6: a child id with no slot of the object store is not admitted,
   -- since no kernel path grows the store; the next free id is.
   expectCond "heap" "a child id past the store's capacity is not admitted"
-    (SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification ⟨155⟩ &&
-      !SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification
-        (.ofNat (4 * roomy.objects.capacity)))
+    (SeLe4n.Kernel.CarveRequest.heapAdmittedW roomy ⟨155⟩ (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) &&
+      !SeLe4n.Kernel.CarveRequest.heapAdmittedW roomy (.ofNat (4 * roomy.objects.capacity)) (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
   -- WS-UC UC7: an ASID pool is charged 8 KiB of its untyped, while its heap
   -- cells measure 8,248 bytes until UC10 carves them into the pool's range.
   -- The heap is still asked for all of them, so a pool the heap cannot hold
   -- is refused, one byte short included, whatever its region is charged.
-  let poolNeed := SeLe4n.Kernel.CarveRequest.heapBytes (.asidPool 0)
+  let poolNeed := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.asidPool 0)) (SeLe4n.Kernel.CarveRequest.sizeWord (.asidPool 0)) 1)
   expectCond "heap" "a pool's heap need covers its measured cells, not only its charged region"
     (8248 ≤ poolNeed - SeLe4n.Kernel.retypeHeapReserveBytes)
   let carvePool (st : SystemState) :=
@@ -1782,7 +1781,7 @@ def runRetypeHeapPayloadChecks : IO Unit := do
   let carveAt (free : Nat) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨156⟩ (slotAt 2) .notification
       (carved.withKernelHeapFreeBytes free)
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
+  let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
   expectErr "heap refusal at 4096 free bytes" (carveAt 4096) (.untypedRegionExhausted left)
   expectErr "heap refusal one byte short" (carveAt (need - 1)) (.untypedRegionExhausted left)
   expectErr "heap refusal with no free bytes" (carveAt 0) (.untypedRegionExhausted left)
@@ -1791,7 +1790,7 @@ def runRetypeHeapPayloadChecks : IO Unit := do
      | .error e1, .error e2 => e1 == e2
      | _, _ => false)
   let windowAt (free : Nat) :=
-    SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 2) .notification 1
+    SeLe4n.Kernel.untypedRetypeWindowCompiled (slotAt 0) (slotAt 2) .notification 1
       ((withNextObjId carved 156).withKernelHeapFreeBytes free)
   expectErr "window heap refusal at 4096 free bytes" (windowAt 4096) (.untypedRegionExhausted left)
   expectErr "window heap refusal with no free bytes" (windowAt 0) (.untypedRegionExhausted left)
@@ -1849,7 +1848,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
       boundary.capacity == SeLe4n.Model.bootTableCapacity &&
       boundary.capacity == noResize.capacity && (boundary[(⟨155⟩ : SeLe4n.ObjId)]?).isSome &&
       (noResize[(⟨155⟩ : SeLe4n.ObjId)]?).isSome)
-  match SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 1) .notification 1
+  match SeLe4n.Kernel.untypedRetypeWindowCompiled (slotAt 0) (slotAt 1) .notification 1
       (withNextObjId padded 155) with
   | .error e => throw <| IO.userError s!"capacity: the carve at maxObjects - 1 failed: {repr e}"
   | .ok (_, full) =>
@@ -1859,7 +1858,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
     -- WS-UC UC3: the carve's own insert, at the boundary, kept the array.
     expectCond "capacity" "the carve at maxObjects - 1 does not grow the store"
       (full.objects.capacity == SeLe4n.Model.bootTableCapacity)
-    let next := SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 2) .notification 1
+    let next := SeLe4n.Kernel.untypedRetypeWindowCompiled (slotAt 0) (slotAt 2) .notification 1
     expectErr "the next carve finds its range empty" (next full) .objectStoreCapacityExceeded
     expectCond "capacity" "the refusal is answered in the state it was handed"
       (match RefusalCarrying.ofKernel next full with
@@ -2502,7 +2501,7 @@ private def runIpcBoundaryChecks : IO Unit := do
       (.pageTable, 0)] do
     match SeLe4n.Kernel.carveRequestOf? reqState bootCoreId ty bits with
     | .ok req =>
-        unless req.objectType == ty do
+        unless SeLe4n.Kernel.CarveRequest.objectTypeW req.kindWord == ty do
           throw <| IO.userError s!"K-G-NEG-18: carve request for {repr ty} names another kind"
     | .error e => throw <| IO.userError s!"K-G-NEG-18: carve request for {repr ty} failed: {toString e}"
   IO.println "negative check passed [K-G-NEG-18 a carve request forms for every kind]"

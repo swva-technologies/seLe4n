@@ -736,7 +736,7 @@ private def withTraceIdRange (st : SystemState) : SystemState :=
 kernel's, read back from the capability the carve stores at `dst`. -/
 private def carveOne (src dst : SeLe4n.Kernel.CSpaceAddr) (req : SeLe4n.Kernel.CarveRequest)
     (st : SystemState) : Except KernelError (SeLe4n.ObjId × SystemState) :=
-  match SeLe4n.Kernel.untypedRetypeWindow src dst req 1 st with
+  match SeLe4n.Kernel.untypedRetypeWindowCompiled src dst req 1 st with
   | .error e => .error e
   | .ok ((), st') =>
       match (SystemState.lookupSlotCap st' dst).map Capability.target with
@@ -1073,7 +1073,7 @@ private def runSyscallGateTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO 
   let dstSlot : SeLe4n.Kernel.CSpaceAddr := { cnode := cnodeId, slot := SeLe4n.Slot.ofNat 3 }
   match SeLe4n.Kernel.syscallInvokeTyped .untypedRetype { retypeGate with requiredRight := some .retype } none
       (fun cap => match cap.target with
-        | .object _ => SeLe4n.Kernel.untypedRetypeWindow authSlot dstSlot .endpoint 1
+        | .object _ => SeLe4n.Kernel.untypedRetypeWindowCompiled authSlot dstSlot .endpoint 1
         | _ => fun _ => .error (.invalidCapability 0)) (withTraceIdRange stLocal) with
   | .ok _ => IO.println "[SGT-009] H15e syscall gate retype: ok"
   | .error e => IO.println s!"[SGT-010] H15e syscall gate retype: {reprStr e}"

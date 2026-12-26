@@ -3454,14 +3454,14 @@ run_check "INVARIANT" rg -n -U '^              if !heapOk then\n                
 # The split carve's admission asks the kernel heap's capacity in its
 # conjunction, so the compiled dispatch never performs a carve the heap cannot
 # hold; which refusal answers is the refusal's order, where the heap is last.
-run_check "INVARIANT" rg -n -U '^@\[inline\] def untypedRetypeAdmittedAt [^\n]*\n[^\n]*\n  req\.heapAdmitted st childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes ≤ st\.machine\.kernelHeapFreeBytes\) && st\.objects\.fits childId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^(@\[inline\] |noncomputable )def untypedRetypeAdmittedAt [^\n]*\n[^\n]*\n  req\.heapAdmitted st childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^(noncomputable )?def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes ≤ st\.machine\.kernelHeapFreeBytes\) && st\.objects\.fits childId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 # The routed retype arm answers every refusal of the window from the checks'
-# words (`untypedRetypeWindowRefusalCode`) before any write, then makes the
-# carves in place (`untypedRetypeWindowCode`), so the general path (a second
+# words (`untypedRetypeWindowRefusalCodeW`) before any write, then makes the
+# carves in place (`untypedRetypeWindowResultCodeW`), so the general path (a second
 # decode) never runs for a carve; and a refusal crosses the boundary as scalar
 # words, building no frame or outcome.
-run_check "INVARIANT" rg -n -U '^            \(fun srcCnode srcSlot dstCnode dstSlot =>\n([ \t]*(--[^\n]*)?\n)*              match untypedRetypeWindowRefusalCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩\n                  k n args\.numObjects with\n              \| some e => \.error \(e, st\)\n              \| none =>\n                \.ok \(\(\), untypedRetypeWindowResultCode srcCnode srcSlot dstCnode dstSlot k n\n                  dom core args\.numObjects st\)\)\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
+run_check "INVARIANT" rg -n -U '^            \(fun srcCnode srcSlot dstCnode dstSlot =>\n([ \t]*(--[^\n]*)?\n)*              match untypedRetypeWindowRefusalCodeW st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩\n                  k n args\.numObjects \(UInt64\.ofNat args\.numObjects\) with\n              \| some e => \.error \(e, st\)\n              \| none =>\n                \.ok \(\(\), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n\n                  dom core args\.numObjects \(UInt64\.ofNat args\.numObjects\) st\)\)\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_negative_check "INVARIANT" rg -n 'fun ke s => \(\(Architecture\.SyscallOutcome\.returns \(Architecture\.errorFrame ke\)\)\.words' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n -U 'def untypedNextVSpaceRoot[^\n]*\n  \{ asid := SeLe4n\.ASID\.invalid, tableBaseWord := \(untypedNextFrame ut idx\)\.base\.word, tableBased := true \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_ok_vspaceRoot($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
@@ -3600,7 +3600,7 @@ run_check "INVARIANT" rg -n -U 'def retypeWindowRefusal[^\n]*\n  if size - 1 < o
 run_check "INVARIANT" rg -n '^theorem resolveRetypeSlotsK_eq($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_negative_check "INVARIANT" rg -n 'resolveIssuingSlots[^A]|issuingDestinationCapNumber' SeLe4n tests
 run_check "INVARIANT" rg -n -U '^(noncomputable )?def untypedRetypeObject[^\n]*\n[^\n]*\n  fun st =>\n    if untypedRetypeAdmittedAt st src dst childId req then\n      \.ok \(\(\), untypedRetypePerformAt src dst childId req st\)\n    else\n      \.error \(untypedRetypeRefusalWith st src dst childId' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def untypedRetypeAdmittedAt[^\n]*(\n([ \t][^\n]*)?)*        cspaceDstAdmitted dst st &&\n        untypedStageAdmitted st src\.cnode src\.slot utCap untypedId childId req\.objectType' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^(@\[inline\] |noncomputable )def untypedRetypeAdmittedAt[^\n]*(\n([ \t][^\n]*)?)*        cspaceDstAdmitted dst st &&\n        untypedStageAdmitted st src\.cnode src\.slot utCap untypedId childId req\.objectType' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^(noncomputable )?def untypedRetypePerformAt[^\n]*(\n([ \t][^\n]*)?)*        let st1 := untypedStageWrites src idx childId \(req\.object childId ut idx\) req\.size st\n        \(\(\(req\.scrub st1 ut idx\)\.storeCNodeWith dst\.cnode\n          \(·\.insert dst\.slot \(req\.capability childId\)\)\)\.cdtAddChild src dst \.retype\)\.recordCarve\n            untypedId \{ objId := childId, offset := idx, size := req\.size \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U 'def CarveRequest\.scrub[^\n]*\n    CarveRequest → SystemState\n  \| \.frame => carveZeroFrame st \(untypedNextFrame ut idx\)\n  \| \.untyped _ => st' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U 'def untypedNextChild[^\n]*(\n([ \t][^\n]*)?)*    isDevice := ut\.isDevice \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean

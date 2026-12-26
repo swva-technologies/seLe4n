@@ -1170,7 +1170,7 @@ def vspaceRootCapability (rootId : SeLe4n.ObjId) : Capability :=
 
 /-- The type of the object a request carves, read without building it
 (`CarveRequest.object_objectType`).  WS-ZA ZA5.4. -/
-def CarveRequest.objectType : CarveRequest → KernelObjectType
+noncomputable def CarveRequest.objectType : CarveRequest → KernelObjectType
   | .frame => .frame
   | .untyped _ => .untyped
   | .vspaceRoot => .vspaceRoot

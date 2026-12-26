@@ -150,10 +150,10 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_3._redArg"]),
   -- one turn an object of the window
   (.turns ``Concurrency.retypeFanOutLimit, [
-    "SeLe4n.Kernel.retypeWindowAddressRefusal",
-    "SeLe4n.Kernel.retypeWindowSlotsRefusal",
+    "SeLe4n.Kernel.retypeWindowAddressRefusalW",
+    "SeLe4n.Kernel.retypeWindowSlotsRefusalW",
     "SeLe4n.Kernel.untypedRetypeWindowCode",
-    "SeLe4n.Model.ObjIdPool.popN"]),
+    "SeLe4n.Model.ObjIdPool.popNW"]),
   -- one turn a pool entry, or a pool slot (`asidPoolCount`, fewer)
   (.turns ``SeLe4n.asidPoolSize, [
     "SeLe4n.Kernel.Architecture.asidFreeSlotWordLoop",

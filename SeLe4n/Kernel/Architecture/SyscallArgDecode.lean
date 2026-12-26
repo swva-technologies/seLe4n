@@ -2091,6 +2091,22 @@ words, the last two the caller's overflow slots 0 and 1 (at the entry). -/
            numObjects := windowWordOf r5 }
   | none => .error .invalidTypeTag
 
+/-- **A decoded retype's object count is below the window bound**
+(`windowWordOf`), so it is its own 64-bit word. -/
+theorem decodeUntypedRetypeArgsBy_numObjects_le {get : MsgRegReader} {args : UntypedRetypeArgs}
+    (h : decodeUntypedRetypeArgsBy get = .ok args) : args.numObjects ≤ windowWordBound := by
+  have hW : ∀ w, windowWordOf w ≤ windowWordBound := by
+    intro w; unfold windowWordOf; split
+    · next hl => exact Nat.le_of_lt ((wordLtNat_iff w windowWordBound).mp hl)
+    · exact Nat.le_refl _
+  unfold decodeUntypedRetypeArgsBy at h
+  simp only [bind, Except.bind] at h
+  repeat (split at h; · cases h)
+  split at h
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    rw [← h]; exact hW _
+  · cases h
+
 theorem decodeUntypedRetypeArgs_eq_by (layout : SyscallRegisterLayout)
     (regs : RegisterFile) (w0 w1 : UInt64) (decoded : SyscallDecodeResult)
     (h : MsgRegsAgreeBelow decoded.msgRegs

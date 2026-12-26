@@ -481,7 +481,7 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
 before any write: the table has a free slot, `parent` holds a capability to a
 8 KiB non-device untyped with no derivation child, `dst` is an admitted
 destination, and (WS-SX SX53.2 part 8) the window admits the pool's carve, read
-off its words (`untypedRetypeWindowRefusalCode` at the pool's kind code `10`).
+off its words (`untypedRetypeWindowRefusalCodeW` at the pool's kind code `10`).
 An admitted MakePool is its writes (`asidControlMakePoolChecks_of_admitted`). -/
 @[inline] def asidControlMakePoolAdmitted (parent dst : CSpaceAddr) (st : SystemState) : Bool :=
   asidTableHasFreeSlot st &&
@@ -489,14 +489,16 @@ An admitted MakePool is its writes (`asidControlMakePoolChecks_of_admitted`). -/
    | some cap => asidPoolUntypedAdmitted st cap && !hasCdtChildren st parent
    | none => false) &&
   cspaceDstAdmitted dst st &&
-  (untypedRetypeWindowRefusalCode st parent dst 10 (asidControlPoolSlot st) 1).isNone
+  (untypedRetypeWindowRefusalCodeW st parent dst 10 (asidControlPoolSlot st) 1 1).isNone
 
 /-- The window's refusal of the pool's carve, read off its words, is the
 window's refusal of the request. -/
 theorem asidControlPoolWindowRefusal_eq (st : SystemState) (parent dst : CSpaceAddr) (k : Nat) :
-    untypedRetypeWindowRefusalCode st parent dst 10 k 1 =
+    untypedRetypeWindowRefusalCodeW st parent dst 10 k 1 1 =
       untypedRetypeWindowRefusal st parent dst (.asidPool k) 1 :=
-  untypedRetypeWindowRefusalCode_eq_req st parent dst (.ofNat 0) SeLe4n.Kernel.Concurrency.bootCoreId (.asidPool k) 1
+  (untypedRetypeWindowRefusalCodeW_eq st parent dst 10 k 1 (by decide)).trans
+    (untypedRetypeWindowRefusalCode_eq_req st parent dst (.ofNat 0)
+      SeLe4n.Kernel.Concurrency.bootCoreId (.asidPool k) 1)
 
 /-- **An admitted MakePool's checks answer its destination and its slot.** -/
 theorem asidControlMakePoolChecks_of_admitted {parent dst : CSpaceAddr}
@@ -537,7 +539,7 @@ fails (`asidControlMakePoolChecks_of_refused`). -/
     else if cspaceDstAdmitted dst st then
       -- WS-SX SX53.2 part 8: the window's refusal of the pool's carve, read off
       -- its words; an admitted window is no refusal and is not reached here.
-      match untypedRetypeWindowRefusalCode st parent dst 10 (asidControlPoolSlot st) 1 with
+      match untypedRetypeWindowRefusalCodeW st parent dst 10 (asidControlPoolSlot st) 1 1 with
       | some e => e
       | none => .targetSlotOccupied
     else
@@ -605,7 +607,7 @@ noncomputable def asidControlMakePoolPerformAt (parentCnode : SeLe4n.ObjId) (par
 
 /-- WS-SX SX53.2 part 8: **a MakePool's writes as compiled**: the pool-table
 slot and the pool's id read first, then the window's carve of the pool read off
-its words (`untypedRetypeWindowResultCode` at kind code `10` and the slot as its
+its words (`untypedRetypeWindowResultCodeW` at kind code `10` and the slot as its
 size word), so no request is built, and the table write
 (`asidControlMakePoolPerformAt_eq_code`). -/
 def asidControlMakePoolPerformCode (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe4n.Slot)
@@ -613,7 +615,7 @@ def asidControlMakePoolPerformCode (parentCnode : SeLe4n.ObjId) (parentSlot : Se
   let k := asidControlPoolSlot st
   let oid := asidControlPoolObjId st ⟨parentCnode, parentSlot⟩
   withAsidPoolMade
-    (untypedRetypeWindowResultCode parentCnode parentSlot dstCnode dstSlot 10 k (.ofNat 0) SeLe4n.Kernel.Concurrency.bootCoreId 1
+    (untypedRetypeWindowResultCodeW parentCnode parentSlot dstCnode dstSlot 10 k (.ofNat 0) SeLe4n.Kernel.Concurrency.bootCoreId 1 1
       st) k oid
 
 @[csimp] theorem asidControlMakePoolPerformAt_eq_code :
@@ -621,10 +623,13 @@ def asidControlMakePoolPerformCode (parentCnode : SeLe4n.ObjId) (parentSlot : Se
   funext pc ps dc ds st
   unfold asidControlMakePoolPerformAt asidControlMakePoolPerformCode asidControlMakePoolPerform
   dsimp only
-  rw [show untypedRetypeWindowResultCode pc ps dc ds 10 (asidControlPoolSlot st) (.ofNat 0) SeLe4n.Kernel.Concurrency.bootCoreId 1 st
+  rw [show untypedRetypeWindowResultCodeW pc ps dc ds 10 (asidControlPoolSlot st) (.ofNat 0)
+        SeLe4n.Kernel.Concurrency.bootCoreId 1 1 st
       = untypedRetypeWindowResult ⟨pc, ps⟩ ⟨dc, ds⟩ (.asidPool (asidControlPoolSlot st)) 1 st from
-    untypedRetypeWindowResultCode_eq ⟨pc, ps⟩ ⟨dc, ds⟩ (.ofNat 0) SeLe4n.Kernel.Concurrency.bootCoreId
-      (.asidPool (asidControlPoolSlot st)) 1 st]
+    (untypedRetypeWindowResultCodeW_eq pc ps dc ds 10 (asidControlPoolSlot st) (.ofNat 0)
+      SeLe4n.Kernel.Concurrency.bootCoreId 1 st (by decide)).trans
+    (untypedRetypeWindowResultCode_eq ⟨pc, ps⟩ ⟨dc, ds⟩ (.ofNat 0) SeLe4n.Kernel.Concurrency.bootCoreId
+      (.asidPool (asidControlPoolSlot st)) 1 st)]
 
 /-- `asidControlMakePoolRefusal` on the slots' words. -/
 def asidControlMakePoolRefusalAt (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe4n.Slot)

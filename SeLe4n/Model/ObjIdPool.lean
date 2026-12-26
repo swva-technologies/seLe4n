@@ -292,23 +292,26 @@ theorem countW_pred_toNat (p : ObjIdPool) (h : p.count ≠ 0) :
     show 1 ≤ p.countW.toNat; unfold count at h; omega)
   rw [UInt32.toNat_sub_of_le _ _ h1]; rfl
 
-/-- **The stack index of entry `i` below the top, on words**: the count less
-one less `i`, read in 32 bits, so no number is made. -/
-@[inline] def topIndexW (p : ObjIdPool) (i : Nat) : Nat := (p.countW - 1 - i.toUInt32).toNat
+/-- **The stack index of entry `j` below the top, on words**: the count less
+one less `j`, read in 32 bits, so no number is made. -/
+@[inline] def topIndexW (p : ObjIdPool) (j : UInt32) : Nat := (p.countW - 1 - j).toNat
 
 /-- Below the count, the word index is the stack index. -/
-theorem topIndexW_eq (p : ObjIdPool) {i : Nat} (h : i < p.count) :
-    p.topIndexW i = p.count - 1 - i := by
+theorem topIndexW_eq (p : ObjIdPool) {j : UInt32} (h : j.toNat < p.count) :
+    p.topIndexW j = p.count - 1 - j.toNat := by
   have hc : p.countW.toNat = p.count := rfl
-  have hlt : p.count < 2 ^ 32 := by have := p.countW.toNat_lt; omega
   have h1 : (1 : UInt32) ≤ p.countW := UInt32.le_iff_toNat_le.mpr (by
     rw [UInt32.toNat_one, hc]; omega)
-  have hi : i.toUInt32.toNat = i := by
-    rw [Nat.toUInt32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-  have h2 : i.toUInt32 ≤ p.countW - 1 := UInt32.le_iff_toNat_le.mpr (by
-    rw [hi, UInt32.toNat_sub_of_le _ _ h1, UInt32.toNat_one, hc]; omega)
+  have h2 : j ≤ p.countW - 1 := UInt32.le_iff_toNat_le.mpr (by
+    rw [UInt32.toNat_sub_of_le _ _ h1, UInt32.toNat_one, hc]; omega)
   unfold topIndexW
-  rw [UInt32.toNat_sub_of_le _ _ h2, UInt32.toNat_sub_of_le _ _ h1, hi, UInt32.toNat_one, hc]
+  rw [UInt32.toNat_sub_of_le _ _ h2, UInt32.toNat_sub_of_le _ _ h1, UInt32.toNat_one, hc]
+
+/-- A count below a pool's count is its own 32-bit word. -/
+theorem toUInt32_toNat_of_lt_count (p : ObjIdPool) {i : Nat} (h : i < p.count) :
+    i.toUInt32.toNat = i := by
+  have hlt : p.count < 2 ^ 32 := p.countW.toNat_lt
+  rw [Nat.toUInt32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
 
 /-- A pool with room's count plus one, on words: a range holds fewer than
 `2 ^ 32` ids. -/
@@ -979,7 +982,7 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   let k := poolIndexWord pools untypedId pools.size 0
   if hk : k < pools.size then
     let p := pools[k]
-    if i < p.count then stackId p.stack (p.topIndexW i) else SeLe4n.ObjId.sentinel
+    if i < p.count then stackId p.stack (p.topIndexW i.toUInt32) else SeLe4n.ObjId.sentinel
   else SeLe4n.ObjId.sentinel
 
 @[csimp] theorem windowObjId_eq_code : @windowObjId = @windowObjIdCode := by
@@ -989,9 +992,47 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
   · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk, ObjIdPool.peek]
     split
-    · next hi => rw [ObjIdPool.topIndexW_eq _ hi]; rfl
+    · next hi =>
+      rw [ObjIdPool.topIndexW_eq _ (by rw [ObjIdPool.toUInt32_toNat_of_lt_count _ hi]; exact hi),
+        ObjIdPool.toUInt32_toNat_of_lt_count _ hi]; rfl
     · rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]; rfl
+
+/-- **`windowObjId` at a word index** (WS-UC UC7): the window's loops count in
+words, so the index is one and no number is made (`windowObjIdW_eq`). -/
+@[inline] def windowObjIdW (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId)
+    (i : UInt64) : SeLe4n.ObjId :=
+  let k := poolIndexWord pools untypedId pools.size 0
+  if hk : k < pools.size then
+    let p := pools[k]
+    if i < p.countW.toUInt64 then stackId p.stack (p.topIndexW i.toUInt32)
+    else SeLe4n.ObjId.sentinel
+  else SeLe4n.ObjId.sentinel
+
+theorem windowObjIdW_eq (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : UInt64) :
+    windowObjIdW pools untypedId i = windowObjId pools untypedId i.toNat := by
+  rw [windowObjId_eq_code]
+  unfold windowObjIdW windowObjIdCode
+  dsimp only
+  split
+  · next hk =>
+    have hc : pools[poolIndexWord pools untypedId pools.size 0].countW.toUInt64.toNat =
+        pools[poolIndexWord pools untypedId pools.size 0].count := by
+      rw [UInt32.toNat_toUInt64]; rfl
+    by_cases hi : i.toNat < pools[poolIndexWord pools untypedId pools.size 0].count
+    · have hi' : i < pools[poolIndexWord pools untypedId pools.size 0].countW.toUInt64 :=
+        UInt64.lt_iff_toNat_lt.mpr (by rw [hc]; exact hi)
+      have hj : i.toUInt32.toNat = i.toNat := by
+        have hlt : pools[poolIndexWord pools untypedId pools.size 0].count < 2 ^ 32 :=
+          UInt32.toNat_lt _
+        rw [UInt64.toNat_toUInt32, Nat.mod_eq_of_lt (by omega)]
+      have hj' : i.toNat.toUInt32 = i.toUInt32 := UInt32.toNat_inj.mp (by
+        rw [hj, ObjIdPool.toUInt32_toNat_of_lt_count _ hi])
+      rw [ite_eq_left hi', ite_eq_left hi, hj']
+    · have hi' : ¬ i < pools[poolIndexWord pools untypedId pools.size 0].countW.toUInt64 :=
+        fun h => hi (by have := UInt64.lt_iff_toNat_lt.mp h; rw [hc] at this; exact this)
+      rw [ite_eq_right hi', ite_eq_right hi]
+  · rfl
 
 /-- **`drawableObjIds` as compiled.** -/
 @[inline] def drawableObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
@@ -1005,6 +1046,21 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
   · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]; rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]
+
+/-- **`drawableObjIds` as a word** (WS-UC UC7): the pool's count word, compared
+with the window's count word. -/
+@[inline] def drawableObjIdsW (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : UInt64 :=
+  let k := poolIndexWord pools untypedId pools.size 0
+  if hk : k < pools.size then pools[k].countW.toUInt64 else 0
+
+theorem drawableObjIdsW_toNat (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) :
+    (drawableObjIdsW pools untypedId).toNat = drawableObjIds pools untypedId := by
+  rw [drawableObjIds_eq_code]
+  unfold drawableObjIdsW drawableObjIdsCode
+  dsimp only
+  split
+  · rw [UInt32.toNat_toUInt64]; rfl
+  · rfl
 
 /-- WS-WQ WQ3.2: **every window id bound fits a 32-bit code**: a pool's range
 ends below `2^32` (`ObjIdPool.fits`). -/
