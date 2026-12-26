@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.203-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.204-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -136,7 +136,7 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 
 | 属性 | 值 |
 |------|-----|
-| **版本** | `0.37.203` |
+| **版本** | `0.37.204` |
 | **Lean 工具链** | `v4.37.1` |
 | **生产代码行数** | 672,424 行，分布于 779 个文件 |
 | **测试代码行数** | 85,458 行，分布于 66 个测试套件 |

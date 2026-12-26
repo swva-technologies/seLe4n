@@ -1,5 +1,7 @@
 # WS-SM — SMP / Multi-Core Completion (pre-v1.0.0) — Overview
 
+> **Where this stands (2026-12-26, `v0.37.202`).** This is the overview of WS-SM. Every phase through SM9 has landed; what is left is SM10 ([`SMP_RELEASE_CLOSURE_PLAN.md`](SMP_RELEASE_CLOSURE_PLAN.md)) and the rows it gathers: WS-BP's BP8.6, the fine-lock Track D ([`SMP_FINE_LOCK_MIGRATION_PLAN.md`](SMP_FINE_LOCK_MIGRATION_PLAN.md)) and WS-LS's LS3.2–LS3.4 ([`LOCK_STATE_SEPARATION_PLAN.md`](LOCK_STATE_SEPARATION_PLAN.md)).
+
 > **Status**: IN EXECUTION (overview) — unified workstream closing at
 > v1.0.0. WS-RC and WS-SM are merged. SM0–SM9 and WS-RA have landed
 > (§9 per-phase table); SM10 (release closure) is the remaining phase.
