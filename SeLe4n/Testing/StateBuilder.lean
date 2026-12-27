@@ -43,7 +43,9 @@ def physicalWriteOfWords : UInt64 × UInt64 × UInt64 → Option Kernel.Architec
   | (2, a, _) => some (.invalidateAsid (SeLe4n.ASID.ofNat a.toNat))
   | (3, a, v) => some (.storeUserWord (SeLe4n.PAddr.ofNat a.toNat) v)
   | (4, a, v) => some (.storeTableDescriptor (SeLe4n.PAddr.ofNat a.toNat) v)
+  | (5, a, v) => some (.setInterruptMask a.toNat (v != 0))
   | (6, a, _) => some (.unifyPage (SeLe4n.PAddr.ofNat a.toNat))
+  | (7, a, v) => some (.zeroRange (SeLe4n.PAddr.ofNat a.toNat) v)
   | _ => none
 
 /-- The writes a ledger holds, read off its buffer as the HAL reads them. -/
@@ -435,6 +437,14 @@ and the entry agrees with it on every route (`syscallEntryCheckedR_agrees`). -/
     Except KernelError (Unit × SystemState) :=
   SeLe4n.Kernel.syscallEntryCheckedK ctx core st (fun r => r.mapError Prod.fst)
     (fun r => r.mapError Prod.fst) (fun _ _ e _ => .error e)
+
+/-- `syscallEntryCompiled` keeping the state each refusal reports: a call that
+stops at a preemption point (`KernelError.preempted`) commits the work it did,
+and the re-issued call carries on from that state, as a restarted thread's. -/
+@[noinline] def syscallEntryCompiledRefusing (ctx : SeLe4n.Kernel.LabelingContext)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
+    Except (KernelError × SystemState) (Unit × SystemState) :=
+  SeLe4n.Kernel.syscallEntryCheckedK ctx core st id id (fun _ _ e s => .error (e, s))
 
 /-- `syscallEntryCompiled`'s failed lookups, told apart: the syscall whose
 phase the entry delivers the capability fault in and the address whose lookup
