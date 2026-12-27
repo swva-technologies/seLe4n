@@ -38,10 +38,6 @@ import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 -- toolkit the `.replyRecv` composite's answer-first equality is proved with.
 -- No kernel module consumes it yet, so the root is what keeps it built.
 import SeLe4n.Kernel.IPC.CrossCore.AnswerCommute
--- The FP/SIMD trap fires only on a core that owns nobody's registers: boot
--- and every entry's exit leave the trap armed only on an owner-free core.  No
--- kernel module consumes the theorems, so the root is what keeps them built.
-import SeLe4n.Kernel.Architecture.FpTrapSoundness
 -- WS-SX SX31: the rest of the toolkit, the answer slots commuting with the
 -- whole receive leg (its body, the cap transfer and the context return).
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveAnswerCommute

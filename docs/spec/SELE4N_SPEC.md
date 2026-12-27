@@ -8958,7 +8958,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   core's registers hold.  The context crosses the Lean boundary **whole, in
   one FFI call each way** (the FFI slice after PR #912): `FpContext` is a
   structure of 66 `UInt64` fields — the 64 vector doublewords, `FPCR`,
-  `FPSR` — handed over by `ffiFpCapture` and staged by `ffiFpStageContext`
+  `FPSR` — handed over by `ffiFpCaptureInto` and staged by `ffiFpStageContext`
   before `ffiFpLoadCommit`, so a capture is one extern call where it was 67
   and a load two where it was 67; the encode/decode round trip is proved
   (`FpContext.ofWords_word`, `FpContext.word_ofWords`,
@@ -8969,10 +8969,21 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `fp_context_of_lean` at the constructor's 536 bytes, halting every PE on
   anything else — one owner for both contexts' shape, `scalar_words_of_lean`),
   and the same cross-language layout test executes it for all 66 words.  EC `0x07` from EL0 is `fpAccessOnCore` (entry
-  `lean_handle_fp_access`): the registers' live values are saved into the
-  recorded owner and the trapping thread's **own** context is loaded
-  (`fpAccessOnCore_load_eq_own_context`); a thread whose live values are on
-  another core retries (`fpAccessOnCore_retry_of_owned_elsewhere`).  Every
+  `lean_handle_fp_access`): it captures nothing.  The trapping thread's **own**
+  context is loaded when the core owns nobody's registers
+  (`fpAccessOnCore_load_eq_own_context`, `fpAccessOnCore_load_ownerFree`); an
+  owner present makes it retry with the state unchanged
+  (`fpAccessOnCore_retry_of_owner`), and so does a thread whose live values are
+  on another core (`fpAccessOnCore_retry_of_owned_elsewhere`).  The owner
+  branch is unreachable, and proved so (`Kernel/Architecture/FpTrapSoundness.lean`):
+  every exit leaves the trap armed only on a core that owns nobody's registers
+  and lifted only on one that owns nobody's or its current thread's
+  (`FpExitSound`; `fpExitSound_release` for the shared tail of every entry,
+  preempted, refused and idle exits included;
+  `bootFromPlatformCheckedStartedFor_fpExitSound` at boot), no other core makes a
+  thread this core's owner (`stepCovers.fpOwnerKept`,
+  `fpOwnerKeptOffCore_fpAccessOnCore`, `fpOwnerKeptOffCore_fpReleaseOnCore`), so
+  the owner is nobody when the trap fires (`fpOwner_none_of_trapArmed`).  Every
   restoring entry releases a switched-out owner between its commit and its
   restore (`fpReleaseOnCore`, `Concurrency.releaseSwitchedFpOwnerOnCore`), and the
   restore lifts the trap exactly while a core resumes its owner
@@ -8981,7 +8992,9 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   this kernel's placement is not fixed by affinity.  The destroy path refuses a
   thread a core's registers still hold (`threadHeldOnSomeCore`).  `FPEN` alone is
   lifted, so SVE and SME stay trapped.  Witness: `tests/FaultHandlingSuite.lean`
-  §4c.
+  §4c, and the heap gate's `fp-domains-*` readings, where the root task and an
+  upper-domain thread alternate on the registers across traps and each access
+  finds its own thread's value in `d0`, never the other's.
 - **The boot starts both initial threads, one per domain** (`v0.36.23`, WS-BP
   BP7.11).  Every configured thread is installed `.Inactive`; the stage after
   the idle enqueue (`bootFromPlatformCheckedStartedFor`,

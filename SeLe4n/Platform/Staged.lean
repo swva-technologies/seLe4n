@@ -274,6 +274,7 @@ import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Dispatch
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.YieldLinkedNotResident
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.CurrentNotResidentElsewhere
+import SeLe4n.Kernel.Architecture.FpTrapSoundness
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.EntryContextMatches
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.RemoteSave
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SavedRegisters
