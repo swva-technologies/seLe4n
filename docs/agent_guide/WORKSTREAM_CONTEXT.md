@@ -118,7 +118,7 @@ and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default take
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
 closes. UC6 landed at `v0.37.207` (no kernel path grows the object store).
-UC7 landed at `v0.37.UC7`: every kind is charged its honest size (the smallest
+UC7 landed at `v0.37.216`: every kind is charged its honest size (the smallest
 power of two, at least 512 B, holding its cells and range header), the ABI's
 size table is held to the compiled kernel by a boundary probe, and the retype
 window's and the id pools' arithmetic is words (`IdPools` carries its
