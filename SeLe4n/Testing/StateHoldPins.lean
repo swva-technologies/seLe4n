@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 90 holds in 79 entries. -/
+/-- 88 holds in 77 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.extract._redArg",
       callee := "Array.extract.loop._redArg", count := 1 }
@@ -97,9 +97,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Kernel.tickClockedState", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Kernel.timerTickOnCore", count := 1 }
+      callee := "SeLe4n.Kernel.perCoreTimerTickPost", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
       callee := "SeLe4n.Kernel.markKeyChangeFrom", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
@@ -188,8 +186,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.startInitialThreadOnCore.spec_0", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "ST.Prim.Ref.take", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.timeoutBlockedThreadStep",
-      callee := "SeLe4n.Kernel.timeoutThreadImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "ST.Prim.Ref.take", count := 1 } ]
 end SeLe4n.Testing.StateHoldPins

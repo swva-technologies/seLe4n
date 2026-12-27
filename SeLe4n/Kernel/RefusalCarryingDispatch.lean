@@ -285,7 +285,7 @@ writes, so the state on a refusal is the one the arm was handed
 rather than the decode, and its badge is the capability's
 (`Capability.signalBadge`), so it reads no message register and builds no
 message array. -/
-@[inline] def notificationSignalCheckedArmGeneralR (ctx : LabelingContext)
+@[inline] noncomputable def notificationSignalCheckedArmGeneralR (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
     RefusalCarrying Unit :=
   fun st =>

@@ -10,7 +10,11 @@
 import SeLe4n.Kernel.IPC.DualQueue.Core
 import SeLe4n.Kernel.IPC.DualQueue.Transport
 import SeLe4n.Kernel.IPC.DualQueue.WithCaps
-import SeLe4n.Kernel.IPC.Operations.Timeout
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Architecture.SyscallReturn
+import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
 /-! # IPC Dual-Queue — Re-export Hub
 

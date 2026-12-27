@@ -183,7 +183,6 @@ example (oldCore newCore : SeLe4n.Kernel.Concurrency.CoreId) :
 #check @setThreadCpuAffinityWithMigration_sgi_happensBefore
 
 -- SM5.H.2 (A2/A4, §14) the live-tick CBS bridge:
-#check @timeoutBlockedThreads_replenishQueueOnCore
 #check @timerTickBudgetOnCore_bound_exhausted_replenish_eq
 #check @timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
 
@@ -797,7 +796,6 @@ open SeLe4n.Kernel
 #check @timerTickOnCore_preserves_perCoreCbsInvariant_discharged
 #check @timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
 #check @budgetExhaustOnCore_preserves_replenishQueueAffinityConsistentOnCore
-#check @timeoutBlockedThreads_homeBindFrame
 #check @releaseFreeFor_of_boundHome
 #check @spendBudget_requeue_releaseFreeFor
 #check @currentBoundHomedOnCore_of_placement

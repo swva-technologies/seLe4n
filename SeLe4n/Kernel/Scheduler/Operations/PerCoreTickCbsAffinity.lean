@@ -316,9 +316,6 @@ def homeBindFrame (st st' : SystemState) : Prop :=
   (∀ t, determineTargetCore st' t = determineTargetCore st t) ∧
     ∀ s, (st'.getSchedContext? s).map (·.boundThread) = (st.getSchedContext? s).map (·.boundThread)
 
-theorem homeBindFrame.refl (st : SystemState) : homeBindFrame st st :=
-  ⟨fun _ => rfl, fun _ => rfl⟩
-
 theorem homeBindFrame.trans {a b d : SystemState} (h₁ : homeBindFrame a b)
     (h₂ : homeBindFrame b d) : homeBindFrame a d :=
   ⟨fun t => (h₂.1 t).trans (h₁.1 t), fun s => (h₂.2 s).trans (h₁.2 s)⟩
@@ -371,87 +368,6 @@ theorem homeBindFrame.rewriteObject_schedContext {st : SystemState} {s : SchedCo
     simp only [Option.map_some, hB]
   · rw [SystemState.rewriteObject_getSchedContext?_ne _ _ _ _ hInv _ h]
 
-/-- A run-queue placement. -/
-theorem enqueueRunnableOnCore_homeBindFrame (st : SystemState) (c : CoreId)
-    (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    homeBindFrame st (enqueueRunnableOnCore st c t) :=
-  ⟨fun x => enqueueRunnableOnCore_determineTargetCore_eq st c t x hInv,
-   fun s => enqueueRunnableOnCore_boundThread st c t hInv s⟩
-
-/-- The timeout's abort: its endpoint splice and the timed-out TCB keep every
-thread's placement, and it writes no SchedContext. -/
-theorem abortPendingIpcOnEndpoint_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') : homeBindFrame st st' := by
-  refine ⟨fun t => determineTargetCore_congr st st' t ?_, fun s => ?_⟩
-  · cases hPost : st'.getTcb? t with
-    | some t' =>
-      obtain ⟨t0, h0, -⟩ := abortPendingIpcOnEndpoint_binding_backward epId isReceiveQ tid st st'
-        hInv h _ t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp hPost)
-      obtain ⟨t'', h'', hP⟩ := abortPendingIpcOnEndpoint_tcb_lookup epId isReceiveQ tid st st'
-        hInv h _ t0 h0
-      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hPost] at h''
-      cases KernelObject.tcb.inj (Option.some.inj h'')
-      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0]
-      simp only [Option.map_some, Option.some.injEq]
-      exact hP
-    | none =>
-      cases hPre : st.getTcb? t with
-      | none => rfl
-      | some t0 =>
-        obtain ⟨t'', h'', -⟩ := abortPendingIpcOnEndpoint_tcb_lookup epId isReceiveQ tid st st'
-          hInv h _ t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hPre)
-        rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h''] at hPost
-        cases hPost
-  · cases hPost : st'.getSchedContext? s with
-    | some sc =>
-      rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
-        (abortPendingIpcOnEndpoint_schedContext_backward epId isReceiveQ tid st st' hInv h _ sc
-          ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hPost))]
-    | none =>
-      cases hPre : st.getSchedContext? s with
-      | none => rfl
-      | some sc =>
-        rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
-          (abortPendingIpcOnEndpoint_schedContext_forward epId isReceiveQ tid st st' hInv h _ sc
-            ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hPre))] at hPost
-        cases hPost
-
-/-- The timeout of one IPC-blocked thread: the abort, the wake on its home core. -/
-theorem timeoutThread_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
-    {r : SystemState × Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
-    (h : timeoutThread epId isReceiveQ tid ec st = .ok r) : homeBindFrame st r.1 := by
-  unfold timeoutThread at h
-  split at h
-  · cases h
-  · rename_i st2 hA
-    have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hA
-    have hW : homeBindFrame st (wakeThread st2 tid ec).1 :=
-      (abortPendingIpcOnEndpoint_homeBindFrame hInv hA).trans
-        (enqueueRunnableOnCore_homeBindFrame st2 _ tid hInv2)
-    rw [Except.ok.injEq] at h; subst h; exact hW
-
-/-- The exhausted context's timeout pass: its bound thread is timed out when it
-is blocked in IPC, and nothing is written otherwise. -/
-theorem timeoutBlockedThreads_homeBindFrame (st : SystemState) (scId : SchedContextId)
-    (ec : CoreId) (hInv : st.objects.invExt) :
-    homeBindFrame st (timeoutBlockedThreads st scId ec).1 := by
-  unfold timeoutBlockedThreads timeoutBlockedThreadStep
-  split
-  · split
-    · dsimp only
-      split
-      · split
-        · split
-          · rename_i hT
-            exact timeoutThread_homeBindFrame hInv hT
-          · exact .refl _
-        · exact .refl _
-      · exact .refl _
-    · exact .refl _
-  · exact .refl _
-
 /-- The context an exhausting charge writes back names the thread it named. -/
 theorem spentSchedContext_boundThread (sc : SchedContext) (now : UInt64) :
     (spentSchedContext sc now).boundThread = sc.boundThread := by
@@ -475,8 +391,6 @@ theorem budgetExhaustOnCore_preserves_replenishQueueAffinityConsistentOnCore
   have hF1 := homeBindFrame.rewriteObject_schedContext hSc
     (SystemState.rewriteAdmissible_schedContext hSc (spentSchedContext sc st.machine.timer)) hInv
     (spentSchedContext_boundThread sc st.machine.timer)
-  have hInvRw := SystemState.rewriteObject_preserves_objects_invExt _ _ _
-    (SystemState.rewriteAdmissible_schedContext hSc (spentSchedContext sc st.machine.timer)) hInv
   have hConsR := (show replenishQueueAffinityConsistentOnCore (replenishOnCore (st.rewriteObject
       scId.toObjId (.schedContext (spentSchedContext sc st.machine.timer))
       (SystemState.rewriteAdmissible_schedContext hSc _)) c scId) c' from by
@@ -491,23 +405,14 @@ theorem budgetExhaustOnCore_preserves_replenishQueueAffinityConsistentOnCore
       exact hHome t ((spentSchedContext_boundThread sc _) ▸ ht)
     · exact replenishOnCore_preserves_replenishQueueAffinityConsistentOnCore_ne _ c c' scId hcc
         (hF1.affinityConsistent rfl hCons))
-  have hInvR := SystemState.releasePlace_objects_invExt _ c scId hInvRw
-  have hTail : ∀ (s : SystemState) (p : SeLe4n.Priority), s.objects.invExt →
-      let T := timeoutBlockedThreads (markKeyChangeFor (s.runEnqueueOnCore c tid p) tid preKey) scId c
-      homeBindFrame s { T.1 with
-        scheduler := (markRescheduleTargets (T.1.scheduler.setLastTimeoutErrorsOnCore c T.2.1) T.2.2) } := by
-    intro s p hs T
-    refine (homeBindFrame.of_agreeOffRunLinks
-      (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks s c tid p)).trans ?_
-    refine (homeBindFrame.of_objects_eq (markKeyChangeFor_objects _ tid preKey)).trans ?_
-    refine (timeoutBlockedThreads_homeBindFrame _ scId c ?_).trans (homeBindFrame.of_objects_eq rfl)
-    rw [markKeyChangeFor_objects]
-    exact SystemState.runEnqueueOnCore_objects_invExt _ _ _ _ hs
+  have hTail : ∀ (s : SystemState) (p : SeLe4n.Priority),
+      homeBindFrame s (markKeyChangeFor (s.runEnqueueOnCore c tid p) tid preKey) := fun s p =>
+    (homeBindFrame.of_agreeOffRunLinks
+      (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks s c tid p)).trans
+      (homeBindFrame.of_objects_eq (markKeyChangeFor_objects _ tid preKey))
   unfold budgetExhaustOnCore spendBudgetOnCore
-  exact (hTail _ _ hInvR).affinityConsistent (by
-    simp only [markRescheduleTargets_replenishQueueOnCore,
-      SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore,
-      timeoutBlockedThreads_replenishQueueOnCore, markKeyChangeFor_replenishQueueOnCore,
+  exact (hTail _ _).affinityConsistent (by
+    simp only [markKeyChangeFor_replenishQueueOnCore,
       SystemState.runEnqueueOnCore_replenishQueueOnCore]) hConsR
 
 /-- **The budget tick keeps every core's queue affinity-consistent** when the
@@ -673,7 +578,7 @@ theorem processReplenishmentsDueOnCore_preserves_replenishQueueAffinityConsisten
   · rw [SystemState.releasePlace_replenishQueueOnCore_ne _ c scId c' hcc] at he
     exact ⟨e.2, he⟩
 
-/-- WS-SM SM5.I: the prepared (clear + replenishment) phase preserves affinity. -/
+/-- WS-SM SM5.I: the prepared (replenishment) phase preserves affinity. -/
 theorem timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore
     (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined)
     (hCons : ∀ c', replenishQueueAffinityConsistentOnCore st c') :
@@ -681,14 +586,8 @@ theorem timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore
   simp only [timerTickOnCorePrepared]
   apply processReplenishmentsDueOnCore_preserves_replenishQueueAffinityConsistentOnCore
   · exact hInv
-  · exact SystemState.releaseStateAgree.refined
-      (SystemState.releaseStateAgree.of_objects_eq (st := st) (by rfl) (by rfl)) hRef
-  · intro c'
-    have := hCons c'
-    unfold replenishQueueAffinityConsistentOnCore at this ⊢
-    intro scId t hm sc hsc tid hb
-    simp only [SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore] at hm
-    exact this scId t hm sc hsc tid hb
+  · exact hRef
+  · exact hCons
 
 /-- WS-SM SM5.I: a successful `scheduleEffectiveOnCore` preserves affinity (it frames
 every replenish queue and preserves `determineTargetCore` / `boundThread`). -/

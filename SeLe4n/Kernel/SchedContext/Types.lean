@@ -1251,15 +1251,6 @@ theorem scId?_ofCodes_word_ne_zero {sc owner : UInt64} {s : SchedContextId}
   · next h => exact h.symm
   · split <;> rfl
 
-/-- The owner word of a binding read from codes is the stored owner word, when
-the context word names a context: the one case the owner word is read in. -/
-theorem ownerCode_ofCodes_of_ne_zero {sc : UInt64} (owner : UInt64) (hs : sc ≠ 0) :
-    (ofCodes sc owner).ownerCode = owner := by
-  unfold ofCodes; rw [ite_eq_right hs]
-  split
-  · next h => exact h.symm
-  · rfl
-
 end SchedContextBinding
 
 instance : BEq SchedContextBinding where

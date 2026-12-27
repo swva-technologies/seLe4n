@@ -1025,7 +1025,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- the seam runs `stageCallerReturnFor` over the caller it captured.  Its
   -- last executed reader was the deleted refusal result.
   , `SeLe4n.Kernel.Architecture.stageCallerReturn
-  , `SeLe4n.Kernel.Architecture.stageTimeoutFrame
   , `SeLe4n.Kernel.Architecture.timerInterruptHandler
   , `SeLe4n.Kernel.Architecture.tlbFlushByPage
   , `SeLe4n.Kernel.Architecture.tlbFlushByPageWithShootdown
@@ -1345,10 +1344,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- non-interference theorem; `perCoreRescheduleEntry_commits` restates the
   -- entry, which builds the same state inline, over it.
   , `SeLe4n.Kernel.perCoreRescheduleEntryState
-  -- WS-ZA ZA6.2: the timer step's committed state, named for the theorems the
-  -- step's flag word is read against; the step and its compiled form build the
-  -- same state inline.
-  , `SeLe4n.Kernel.perCoreTimerTickPost
   , `SeLe4n.Kernel.purgedAndRestored
   , `SeLe4n.Kernel.removeRunnable
   , `SeLe4n.Kernel.removeRunnableValid
@@ -1416,7 +1411,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.syscallEntryUnderDeclaredLockSet
   , `SeLe4n.Kernel.syscallEntryUnderLockSet
   , `SeLe4n.Kernel.storeReplyLeg
-  , `SeLe4n.Kernel.timeoutAwareReceive
   , `SeLe4n.Kernel.timerTickOnCorePrepared
   -- WS-ZA ZA6.31: a specification the fault, unknown-syscall and FP/SIMD
   -- access entries no longer run: each entry runs the state-only or tagged

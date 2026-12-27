@@ -226,12 +226,12 @@ theorem of_ipcFrame (E : EntryPremises st) (hS : RunQueueStage st st') (hF : Ipc
       exact ⟨fun c => by rw [hC c]; exact hCN c, t', ht', by rw [hs]; exact hb⟩
     placeable := fun c tid tcb' scId sc hCur hT hb hS => by
       rw [hC c] at hCur
-      obtain ⟨t, ht, hip, hbd⟩ := hTB tid tcb' hT
+      obtain ⟨t, ht, -, hbd⟩ := hTB tid tcb' hT
       have hS0 : st.getSchedContext? scId = some sc :=
         (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr (hNT _ _ (fun _ h => by cases h)
           ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS))
-      obtain ⟨h1, hr, h2⟩ := E.placeable c tid t scId sc hCur ht (by rw [hbd]; exact hb) hS0
-      refine ⟨h1, hip ▸ hr, ?_⟩
+      obtain ⟨h1, h2⟩ := E.placeable c tid t scId sc hCur ht (by rw [hbd]; exact hb) hS0
+      refine ⟨h1, ?_⟩
       unfold SystemState.releaseFreeFor SystemState.releaseCoreOf at h2 ⊢
       rw [hS]; rw [hS0] at h2; exact h2
     holders := fun s sc t hs hb x hx => by

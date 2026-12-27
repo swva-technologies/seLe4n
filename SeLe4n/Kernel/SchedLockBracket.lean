@@ -83,7 +83,7 @@ at LS2.2 so that the record and its proof field sit in one module).
 
 For the timer tick the obligation reduces to one fact, because RR7.39 widened its
 footprint to every core's run-queue lock (see
-`timerTickOnCoreTimeoutDynamicLockSet`, and the finding that prompted it): the
+`timerTickOnCoreWakeDynamicLockSet`, and the finding that prompted it): the
 tick must not touch a replenish queue other than its own core's.  For the
 reschedule step it reduces to two: no sibling core's scheduling slots, and no
 core's replenish queue.
@@ -440,7 +440,6 @@ theorem perCoreRescheduleStep_coversWrites (st : SystemState) (coreId : UInt64)
 -- replenish-queue write lock, so `footprintCoversWrites` has content in exactly
 -- one clause: no core's replenish queue other than `c`'s may move.  The chain,
 -- one link per composed transition: `tickClockedState` writes `machine` only;
--- `setLastTimeoutErrorsOnCore` writes a diagnostic slot;
 -- `processReplenishmentsDueOnCore` pops core `c`'s queue and its wakes touch
 -- only run queues; `timerTickBudgetOnCore` inserts through
 -- `replenishOnCore … c`; `scheduleEffectiveOnCore`, `handleRescheduleSgiOnCore`
@@ -454,12 +453,11 @@ or write core `c`'s slot; the `hne` hypothesis discharges the latter. -/
 theorem timerTickOnCore_replenishQueueOnCore_ne (st : SystemState) (c : CoreId)
     (c' : CoreId) (hne : c ≠ c') :
     (timerTickOnCore st c).scheduler.replenishQueueOnCore c' = st.scheduler.replenishQueueOnCore c' := by
-  -- the prepared state — the diagnostic clear composed with the drain — frames `c'`
+  -- the prepared state, the drain, frames `c'`
   have hPrep : (timerTickOnCorePrepared st c).scheduler.replenishQueueOnCore c'
       = st.scheduler.replenishQueueOnCore c' := by
     simp only [timerTickOnCorePrepared]
     rw [processReplenishmentsDueOnCore_replenishQueueOnCore_ne _ c _ c' hne]
-    simp [SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore]
   refine timerTickOnCore_of
     (P := fun s => s.scheduler.replenishQueueOnCore c' = st.scheduler.replenishQueueOnCore c')
     st c hPrep ?_ ?_ ?_

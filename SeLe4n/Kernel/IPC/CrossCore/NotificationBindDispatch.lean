@@ -40,7 +40,7 @@ open SeLe4n.Kernel.Concurrency
 `sendSignal` (`sendSignalOnCore`: the bound-aware cross-core wake, then the
 donation of the notification's context to the thread it woke) at the core the
 syscall trapped on. -/
-def notificationSignalBoundCrossCoreDispatch (notificationId : SeLe4n.ObjId)
+noncomputable def notificationSignalBoundCrossCoreDispatch (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   sendSignalOnCore notificationId badge executingCore st
@@ -57,7 +57,7 @@ but denying flow to a *low* bound TCB would be bypassed (codex review #3): the b
 would leak to the low receiver.  Fail-closed with `.flowDenied` on either denial.
 A passed signal is seL4's `sendSignal` (`sendSignalOnCore`): the wake, then
 the donation of the notification's context to the thread it woke. -/
-@[inline] def notificationSignalBoundCrossCoreDispatchChecked (ctx : LabelingContext)
+@[inline] noncomputable def notificationSignalBoundCrossCoreDispatchChecked (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
     (executingCore : CoreId)
     (st : SystemState) : SystemState × Except KernelError (Option (CoreId × SgiKind)) :=

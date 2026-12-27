@@ -84,7 +84,6 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.vspaceUnmapPageWithFlush_preserves_projection,
   ``SeLe4n.Kernel.vspaceUnmapPage_preserves_lowEquivalent,
   ``SeLe4n.Kernel.vspaceUnmapPage_preserves_lowEquivalent_memoryOwnedHigh,
-  ``SeLe4n.Kernel.abortPendingIpcOnEndpoint_preserves_projection,
   ``SeLe4n.Kernel.bindTail_lowEquivalent_pair,
   ``SeLe4n.Kernel.cancelBoundDonationOnCore_hidden,
   ``SeLe4n.Kernel.cancelDonatedDonationOnCore_hidden,

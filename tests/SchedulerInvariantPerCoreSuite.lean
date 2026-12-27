@@ -109,7 +109,6 @@ open SeLe4n.Kernel.Concurrency
 #check @schedulerInvariant_perCore_independent_of_setReplenishQueueOnCore
 #check @schedulerInvariant_perCore_independent_of_setActiveDomainOnCore
 #check @schedulerInvariant_perCore_independent_of_setDomainScheduleIndexOnCore
-#check @schedulerInvariant_perCore_independent_of_setLastTimeoutErrorsOnCore
 #check @schedulerInvariant_perCore_pairwise
 #check @schedulerInvariant_smp_of_bootCore_and_idle_frame
 

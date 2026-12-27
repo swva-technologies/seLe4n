@@ -16,16 +16,15 @@ import SeLe4n.Kernel.IPC.DualQueue.RemoveInPlace
 # WS-WQ: an endpoint ring write carries the IPC bundle
 
 Every write to an endpoint's wait ring — the rendezvous pop, the enqueue, and
-the constant-time removal behind cancellation, timeout and bound-notification
-delivery — rewrites the endpoint and the ring links of at most a few threads,
+the constant-time removal behind cancellation and bound-notification delivery — rewrites the endpoint and the ring links of at most a few threads,
 and nothing else (`EndpointRingWrite`).  No conjunct of `ipcInvariantFull`
 reads a ring link, so one theorem, `EndpointRingWrite.ipcInvariantFull`, carries
 the whole bundle across every such write, and the removal's own statements are
 instances of it.
 
 A removal does not touch the removed thread's `ipcState`; the store that follows
-it does, and `storeTcbReceiveComplete_preserves_ipcInvariantFull` is that store's
-side.  Since the queue-membership conjunct went with the dual queue, the pair
+it does, and `storeTcbSignalBoundWoken_preserves_ipcInvariantFull` is that
+store's side.  Since the queue-membership conjunct went with the dual queue, the pair
 composes through the full bundle with no relaxed intermediate.
 -/
 
@@ -52,39 +51,8 @@ theorem blockedThreadTimeoutConsistent_of_rewrites {st st' : SystemState}
   obtain ⟨⟨sc, hSc0⟩, hBlk⟩ := hPre t tcb scId h0 hB0
   exact ⟨hSc _ sc hSc0, hI ▸ hBlk⟩
 
-/-- **The receive-completing store keeps `blockedThreadTimeoutConsistent`** when
-the thread it makes `.ready` carries no budget: every other thread is the
-pre-state's, and the store writes a thread, not a scheduling context. -/
-theorem storeTcbReceiveComplete_preserves_blockedThreadTimeoutConsistent
-    (st st' : SystemState) (tid : SeLe4n.ThreadId) (msg : Option IpcMessage)
-    (hObjInv : st.objects.invExt)
-    (hBudget : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.timeoutBudget = none)
-    (hPre : blockedThreadTimeoutConsistent st)
-    (hStep : storeTcbReceiveComplete st tid msg = .ok st') :
-    blockedThreadTimeoutConsistent st' := by
-  obtain ⟨tcbT, hTcbT⟩ : ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) := by
-    unfold storeTcbReceiveComplete modifyTcb at hStep
-    cases hL : lookupTcb st tid with
-    | none => simp [hL] at hStep
-    | some tcb => exact ⟨tcb, lookupTcb_some_objects st tid tcb hL⟩
-  refine blockedThreadTimeoutConsistent_of_rewrites hPre ?_ ?_
-  · intro t tcb' scId hT hB
-    by_cases hk : t.toObjId = tid.toObjId
-    · obtain ⟨tcb, h0, hb⟩ :=
-        storeTcbReceiveComplete_timeoutBudgetFrame st st' tid msg hObjInv hStep t tcb' hT
-      rw [hk] at h0
-      rw [hBudget tcb h0] at hb
-      rw [← hb] at hB
-      cases hB
-    · rw [storeTcbReceiveComplete_preserves_objects_ne st st' tid msg _ hk hObjInv hStep] at hT
-      exact ⟨tcb', hT, hB, rfl⟩
-  · intro o sc hO
-    have hk : o ≠ tid.toObjId := by intro h; rw [h, hTcbT] at hO; cases hO
-    rw [← storeTcbReceiveComplete_preserves_objects_ne st st' tid msg _ hk hObjInv hStep] at hO
-    exact ⟨sc, hO⟩
-
-/-- `storeTcbReceiveComplete_preserves_blockedThreadTimeoutConsistent` for the store of a thread a signal wakes (`storeTcbSignalBoundWoken`). -/
+/-- The store of a thread a signal wakes (`storeTcbSignalBoundWoken`) keeps
+`blockedThreadTimeoutConsistent`. -/
 theorem storeTcbSignalBoundWoken_preserves_blockedThreadTimeoutConsistent
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
     (hObjInv : st.objects.invExt)
@@ -125,12 +93,6 @@ def ipcStateFrame (st st' : SystemState) : Prop :=
   ∀ (t : SeLe4n.ThreadId) (tcb' : TCB),
     st'.objects[t.toObjId]? = some (.tcb tcb') →
     ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) ∧ tcb.ipcState = tcb'.ipcState
-
-/-- WS-WQ: an endpoint ring write frames every thread's `ipcState`. -/
-theorem EndpointRingWrite.ipcStateFrame {st st' : SystemState} {e : SeLe4n.ObjId}
-    (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt) :
-    SeLe4n.Kernel.ipcStateFrame st st' := fun _ _ h =>
-  w.tcb_field_backward hObjInv TCB.ipcState (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) h
 
 /-- WS-WQ: an endpoint ring write keeps `blockedThreadTimeoutConsistent`
 outright: it keeps every thread's budget and blocking state, and every
@@ -209,89 +171,12 @@ theorem endpointQueueRemoveStep_preserves_donationOwnerValid
 
 end Removal
 
-/-- The bare removal (the timeout path) carries the bundle the same way. -/
-theorem endpointQueueRemove_preserves_ipcInvariantFull
-    {st stS : SystemState} {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId}
-    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok stS) :
-    ipcInvariantFull stS :=
-  (endpointQueueRemove_ringWrite hStep).ipcInvariantFull hObjInv hInv
-
 -- ============================================================================
 -- The store that follows a removal
 -- ============================================================================
 
-/-- **The receive-completing store keeps the IPC bundle.**
-
-`storeTcbReceiveComplete st tid msg` rewrites exactly `tid`'s TCB (`ipcState :=
-.ready`, the delivered message, and the cleared server-first stash), and it is
-the step that follows a removal from a wait ring.
-
-* `hMsgBounded`: the delivered message is bounded.
-* `hNoBudget`: `tid` carries no timeout budget, so making it `.ready` keeps
-  `blockedThreadTimeoutConsistent`'s "is blocked" clause.
-* `hNotReply`: `tid` was not `.blockedOnReply`, so no donation owner is made
-  `.ready`.
-
-`tid` holding no reply object is derived: the bundle's
-`replyCallerLinkageReciprocal` sends a `replyObject` to a Reply whose `caller`
-is `.blockedOnReply`, which `hNotReply` forbids. -/
-theorem storeTcbReceiveComplete_preserves_ipcInvariantFull
-    (st st' : SystemState) (tid : SeLe4n.ThreadId) (msg : Option IpcMessage)
-    (hObjInv : st.objects.invExt)
-    (hMsgBounded : ∀ m, msg = some m → m.bounded)
-    (hNoBudget : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.timeoutBudget = none)
-    (hNotReply : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hInv : ipcInvariantFull st)
-    (hStep : storeTcbReceiveComplete st tid msg = .ok st') :
-    ipcInvariantFull st' := by
-  obtain ⟨hIpc, hBounded, hBadge, hPend, hTimeout, _hAcyc, hOwnerValid, hBudget,
-    hReplyLink, hStash, hUnique, hNBR⟩ := hInv
-  -- `tid` carries no reply object: a `replyObject` forces a reciprocal `caller`
-  -- back-link, and the backward clause makes that caller `.blockedOnReply` —
-  -- which `hNotReply` denies.
-  have hUnlinked : ∀ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.replyObject = none := by
-    intro tcb hTcb
-    cases hR : tcb.replyObject with
-    | none => rfl
-    | some rid =>
-      obtain ⟨r, hr, hCaller⟩ := hReplyLink.1.1 tid tcb rid hTcb hR
-      obtain ⟨tcb2, hTcb2, _, ep, hBlocked⟩ := hReplyLink.1.2 rid r tid hr hCaller
-      rw [hTcb] at hTcb2
-      have hEq : tcb2 = tcb := (KernelObject.tcb.inj (Option.some.inj hTcb2)).symm
-      exact ((hNotReply tcb hTcb ep) (by rw [← hEq]; exact hBlocked)).elim
-  have hSame := storeTcbReceiveComplete_sameSchedContextBindings st st' tid msg hObjInv hStep
-  have hOwnerFrame :=
-    storeTcbReceiveComplete_donationOwnerFrame st st' tid msg hNotReply hObjInv hStep
-  have hOwnerValid' : donationOwnerValid st' :=
-    donationOwnerValid_of_frames hSame hOwnerFrame hOwnerValid
-  exact ⟨storeTcbReceiveComplete_preserves_ipcInvariant st st' tid msg hIpc hObjInv hStep,
-    storeTcbReceiveComplete_preserves_allPendingMessagesBounded st st' tid msg hMsgBounded
-      hObjInv hStep hBounded,
-    storeTcbReceiveComplete_preserves_badgeWellFormed st st' tid msg hBadge hObjInv hStep,
-    storeTcbReceiveComplete_preserves_blockedThreadsPendingMessageConsistent st st' tid msg
-      hObjInv hStep hPend,
-    storeTcbReceiveComplete_preserves_blockedThreadTimeoutConsistent st st' tid msg hObjInv
-      hNoBudget hTimeout hStep,
-    donationOwnerValid_implies_donationChainAcyclic st' hOwnerValid',
-    hOwnerValid',
-    donationBudgetTransfer_of_sameSchedContextBindings hSame hBudget,
-    ⟨replyCallerLinkageReciprocal_of_frame
-        (storeTcbReceiveComplete_replyLinkageFrame_of_unlinked st st' tid msg hUnlinked
-          hObjInv hStep)
-        hReplyLink.1,
-      storeTcbReceiveComplete_nonBlocked_preserves_blockedOnReplyHasReplyObject st st' tid msg
-        hObjInv hReplyLink.2 hStep⟩,
-    storeTcbReceiveComplete_preserves_pendingReceiveReplyWellFormed st st' tid msg hObjInv
-      hStash hStep,
-    donationOwnerUnique_of_sameSchedContextBindings hSame hUnique,
-    notificationBindingReciprocal.of_kindPreservingWrite
-      (storeTcbReceiveComplete_kindPreservingWrite hObjInv hStep) hNBR⟩
-
-/-- `storeTcbReceiveComplete_preserves_ipcInvariantFull` for the store of a thread a signal wakes (`storeTcbSignalBoundWoken`). -/
+/-- The store of a thread a signal wakes (`storeTcbSignalBoundWoken`) keeps the
+whole IPC bundle. -/
 theorem storeTcbSignalBoundWoken_preserves_ipcInvariantFull
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
     (hObjInv : st.objects.invExt)
@@ -377,164 +262,5 @@ theorem objects_insert_invExt {t : ObjectStore}
     (hExt : t.invExt) (k : SeLe4n.ObjId) (v : KernelObject) :
     (t.insert k v).invExt :=
   ObjectStore.invExt_insert t k v hExt
-
-/-- WS-OD OD1.3: the four fields a *timeout* stages on top of a
-receive-completing rewrite.
-
-`abortPendingIpcOnEndpoint` clears the aborted thread's IPC state exactly as a
-completed receive does — `.ready`, no parked message, no stashed reply — and
-then says the four things a timeout means: the budget is gone, the thread is
-runnable, the timed-out flag is set, and the return frame carries
-`.ipcTimeout`.  It also retires the fault record (WS-ZA ZA6.22), as every
-cancellation restore does; no conjunct reads it.
-
-Naming that increment is what lets the abort **reuse**
-`storeTcbReceiveComplete_preserves_ipcInvariantFull` rather than re-prove the
-bundle conjunct by conjunct: of the four
-fields, `timeoutBudget` is the only one any bundle conjunct reads, and this
-update sets it to `none`. -/
-noncomputable def timeoutStagedTcb (tcb : TCB) : TCB :=
-  { tcb.setPendingFault none with
-    timeoutBudget := none
-    timedOut := true
-    registerContext := tcb.registerContext.stageReturnFrame Architecture.timeoutFrame }
-
-@[simp] theorem timeoutStagedTcb_ipcState (tcb : TCB) :
-    (timeoutStagedTcb tcb).ipcState = tcb.ipcState := rfl
-@[simp] theorem timeoutStagedTcb_pendingMessage (tcb : TCB) :
-    (timeoutStagedTcb tcb).pendingMessage = tcb.pendingMessage := rfl
-@[simp] theorem timeoutStagedTcb_pendingReceiveReply (tcb : TCB) :
-    (timeoutStagedTcb tcb).pendingReceiveReply = tcb.pendingReceiveReply := rfl
-@[simp] theorem timeoutStagedTcb_replyObject (tcb : TCB) :
-    (timeoutStagedTcb tcb).replyObject = tcb.replyObject := rfl
-@[simp] theorem timeoutStagedTcb_schedContextBinding (tcb : TCB) :
-    (timeoutStagedTcb tcb).schedContextBinding = tcb.schedContextBinding := rfl
-@[simp] theorem timeoutStagedTcb_timeoutBudget (tcb : TCB) :
-    (timeoutStagedTcb tcb).timeoutBudget = none := rfl
-
-/-- WS-OD OD1.3: the abort's TCB value **is** the receive-completing value with
-the timeout increment staged on top — definitionally, so the split is a way of
-reading one record update rather than a second one. -/
-theorem abortStagedTcb_eq (tcb : TCB) :
-    TCB.withReturnFrame
-        ((TCB.setIpcState (TCB.setPendingFault { tcb with
-           pendingMessage := none
-           timeoutBudget := none
-           timedOut := true
-           pendingReceiveReplyCode := 0 } none) .ready))
-        Architecture.timeoutFrame
-      = timeoutStagedTcb
-          ((TCB.setIpcState { tcb with
-             pendingMessage := none
-             pendingReceiveReplyCode := 0 } .ready)) := rfl
-
-/-- **WS-OD OD1.3 — the timeout increment preserves the whole bundle.**
-
-`abortPendingIpcOnEndpoint`'s TCB rewrite is the receive-completing rewrite with
-this increment staged on top (`abortStagedTcb_eq`), so this is the second half's
-carriage.  No conjunct but one reads the four fields it writes; that one,
-`blockedThreadTimeoutConsistent`, reads `timeoutBudget` — the one the
-increment sets to `none` — and comes from `allTimeoutBudgetsNone`, the
-discipline every bundle theorem in this family already carries.
-
-The pre-state thread is `.ready` because the receive-completing store made it
-so.  That is what makes the reply-linkage and donation-owner side conditions
-*vacuous* rather than assumed: a `.ready` thread is not `.blockedOnReply`. -/
-theorem timeoutStaging_preserves_ipcInvariantFull
-    {st st' : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
-    (hObjInv : st.objects.invExt)
-    (hPre : st.getTcb? tid = some tcb)
-    (hReady : tcb.ipcState = .ready)
-    (hAllNone : allTimeoutBudgetsNone st)
-    (hStore : storeObject tid.toObjId (.tcb (timeoutStagedTcb tcb)) st = .ok ((), st'))
-    (h : ipcInvariantFull st) : ipcInvariantFull st' := by
-  have hRaw := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hPre
-  have hAt := storeObject_objects_eq st st' tid.toObjId
-    (.tcb (timeoutStagedTcb tcb)) hObjInv hStore
-  have hOff : ∀ k, k ≠ tid.toObjId → st'.objects[k]? = st.objects[k]? :=
-    fun k hk => storeObject_objects_ne st st' tid.toObjId k _ hk hObjInv hStore
-  have hBudget : tcb.timeoutBudget = none := hAllNone tid tcb hRaw
-  -- The staged thread is `.ready`, so it is not `.blockedOnReply`.
-  have hStagedReady : (timeoutStagedTcb tcb).ipcState = .ready := by
-    rw [timeoutStagedTcb_ipcState]; exact hReady
-  -- Backward TCB view: every post-state TCB has a pre-state counterpart whose
-  -- bundle-read fields agree.
-  have hBwd : ∀ (k : SeLe4n.ObjId) (t : TCB), st'.objects[k]? = some (.tcb t) →
-      ∃ t0, st.objects[k]? = some (.tcb t0) ∧ t.ipcState = t0.ipcState ∧
-        t.pendingMessage = t0.pendingMessage := by
-    intro k t hk
-    by_cases hEq : k = tid.toObjId
-    · subst hEq; rw [hAt] at hk
-      obtain rfl := KernelObject.tcb.inj (Option.some.inj hk)
-      exact ⟨tcb, hRaw, rfl, rfl⟩
-    · rw [hOff k hEq] at hk; exact ⟨t, hk, rfl, rfl⟩
-  -- Every non-TCB kind is untouched: the store writes a TCB at a TCB key.
-  have hOtherKind : ∀ (k : SeLe4n.ObjId) (o : KernelObject), (∀ t, o ≠ .tcb t) →
-      (st'.objects[k]? = some o ↔ st.objects[k]? = some o) := by
-    intro k o hNotTcb
-    by_cases hEq : k = tid.toObjId
-    · subst hEq; rw [hAt, hRaw]
-      constructor <;> · intro hc; cases hc; exact absurd rfl (hNotTcb _)
-    · rw [hOff k hEq]
-  -- The five reusable `storeObject_modifiedTcb_*` frames, all with `rfl`-shaped
-  -- side conditions once the pre-state thread is known `.ready`.
-  have hSame := storeObject_modifiedTcb_sameSchedContextBindings st st' tid.toObjId tcb
-    (timeoutStagedTcb tcb) hRaw rfl hObjInv hStore
-  have hOwnerFrame := storeObject_modifiedTcb_donationOwnerFrame st st' tid.toObjId tcb
-    (timeoutStagedTcb tcb) hRaw (fun ep hc => by rw [hReady] at hc; cases hc)
-    hObjInv hStore
-  have hOwnerValid' : donationOwnerValid st' :=
-    donationOwnerValid_of_frames hSame hOwnerFrame h.donationOwnerValid
-  have hLinkFrame := storeObject_modifiedTcb_replyLinkageFrame st st' tid.toObjId tcb
-    (timeoutStagedTcb tcb) hRaw rfl
-    (fun _ ep hc => by rw [hReady] at hc; cases hc) hObjInv hStore
-  have hAllNone' : allTimeoutBudgetsNone st' := by
-    intro t tcbT hT
-    by_cases hEq : t.toObjId = tid.toObjId
-    · rw [hEq, hAt] at hT
-      obtain rfl := KernelObject.tcb.inj (Option.some.inj hT)
-      exact timeoutStagedTcb_timeoutBudget tcb
-    · rw [hOff t.toObjId hEq] at hT; exact hAllNone t tcbT hT
-  refine ⟨?_, ?_, ?_, ?_,
-    blockedThreadTimeoutConsistent_of_all_none st' hAllNone',
-    donationOwnerValid_implies_donationChainAcyclic st' hOwnerValid',
-    hOwnerValid',
-    donationBudgetTransfer_of_sameSchedContextBindings hSame h.donationBudgetTransfer,
-    ?_, ?_,
-    donationOwnerUnique_of_sameSchedContextBindings hSame h.donationOwnerUnique, ?_⟩
-  · exact storeObject_preserves_ipcInvariant_of_ne_notification st st' tid.toObjId _
-      (fun _ => by simp) h.ipcInvariant hObjInv hStore
-  · intro t tcbT msg hT hMsg
-    obtain ⟨t0, h0, _, hM⟩ := hBwd t.toObjId tcbT hT
-    exact h.allPendingMessagesBounded t t0 msg h0 (hM ▸ hMsg)
-  · exact ⟨fun oid ntfn badge hLk hP =>
-      h.badgeWellFormed.1 oid ntfn badge ((hOtherKind oid _ (fun _ => by simp)).mp hLk) hP,
-     capabilityBadgesWellFormed_of_slotCap_back h.badgeWellFormed.2
-       (slotCap_back_of_storeObject hObjInv hRaw hStore rfl)⟩
-  · intro t tcbT hT
-    obtain ⟨t0, h0, hI, hM⟩ := hBwd t.toObjId tcbT hT
-    have := h.blockedThreadsPendingMessageConsistent t t0 h0
-    rw [hI, hM]; exact this
-  · exact ⟨replyCallerLinkageReciprocal_of_frame hLinkFrame h.replyCallerLinkage.1,
-      storeObject_preserves_blockedOnReplyHasReplyObject st st' tid.toObjId _ hObjInv
-        h.replyCallerLinkage.2
-        (fun t ep hEq hBlk => by
-          cases hEq; rw [hStagedReady] at hBlk; cases hBlk) hStore⟩
-  · exact storeObject_tcb_preserves_pendingReceiveReplyWellFormed st st' tid tcb
-      (timeoutStagedTcb tcb) hObjInv hPre h.pendingReceiveReplyWellFormed
-      (fun rid hRid => by
-        have := h.pendingReceiveReplyWellFormed.1 tid tcb rid hPre
-          (by rw [← timeoutStagedTcb_pendingReceiveReply tcb]; exact hRid)
-        exact this)
-      (fun rid hRid t' tcb' hNe hT' hC => by
-        exact hNe (h.pendingReceiveReplyWellFormed.2.1 t' tid tcb' tcb rid hT' hPre hC
-          (by rw [← timeoutStagedTcb_pendingReceiveReply tcb]; exact hRid)))
-      (fun rid hRid => h.pendingReceiveReplyWellFormed.2.2 tid tcb rid hPre
-        (by rw [← timeoutStagedTcb_pendingReceiveReply tcb]; exact hRid))
-      hStore
-  · exact notificationBindingReciprocal.of_codes
-      (sameNotificationBindings.of_storeObject_tcb (t' := timeoutStagedTcb tcb) hObjInv hRaw
-        rfl hStore)
-      h.notificationBindingReciprocal
 
 end SeLe4n.Kernel

@@ -29,10 +29,8 @@ Seven categories matching the plan §3.4/§4.4/§5 sub-tasks:
 * `.domain` — SM5.D.6 domain accounting (`decrementDomainTimeOnCore` in-tick +
   the full `switchDomainOnCore` / `scheduleDomainOnCore` re-dispatch).
 * `.replenish` — SM5.D.4 CBS replenishment + cross-core wake.
-* `.budget` — SM5.D.5 budget tick + the IPC-timeout object-store preservation
-  chain.
-* `.tick` — SM5.D.2/.9 `timerTickOnCore` semantics / headlines + machine /
-  lastTimeoutErrors frames.
+* `.budget` — SM5.D.5 budget tick + its object-store preservation.
+* `.tick` — SM5.D.2 `timerTickOnCore` semantics / headlines + machine frames.
 * `.preservation` — §7 B1/B2/B3 per-core invariant preservation (the SM5.C-parity
   coverage: `currentThreadValidOnCore` unconditional,
   `queueCurrentConsistentOnCore` modulo the SM5.F-tracked bound-exhausted
@@ -53,9 +51,9 @@ inductive PerCoreTimerCategory where
   | domain
   /-- SM5.D.4 CBS replenishment + cross-core wake. -/
   | replenish
-  /-- SM5.D.5 budget tick + IPC-timeout preservation. -/
+  /-- SM5.D.5 budget tick + object-store preservation. -/
   | budget
-  /-- SM5.D.2/.9 tick semantics / headlines + frames. -/
+  /-- SM5.D.2 tick semantics / headlines + frames. -/
   | tick
   /-- §7 B1/B2/B3 per-core invariant preservation. -/
   | preservation
@@ -127,18 +125,18 @@ def perCoreTimerTheorems : List PerCoreTimerTheorem :=
       timerTickOnCoreLockSet_pairwise_le .lockSet,
     pctt! "timerTickOnCoreLockSet_size_le_maxLockSetSize: SM5.D.7 WCRT size bound"
       timerTickOnCoreLockSet_size_le_maxLockSetSize .lockSet,
-    pctt! "timerTickOnCoreTimeoutDynamicLockSet: SM5.D.3 bound-exhausted timeout dynamic footprint"
-      timerTickOnCoreTimeoutDynamicLockSet .lockSet,
-    pctt! "timerTickOnCoreTimeoutDynamicLockSet_eq: dynamic timeout footprint shape"
-      timerTickOnCoreTimeoutDynamicLockSet_eq .lockSet,
-    pctt! "timerTickOnCoreTimeoutDynamicLockSet_write_only: dynamic timeout footprint is WRITE-only"
-      timerTickOnCoreTimeoutDynamicLockSet_write_only .lockSet,
-    pctt! "timerTickOnCoreCompleteLockSet: complete (static + timeout) over-approximation footprint"
+    pctt! "timerTickOnCoreWakeDynamicLockSet: SM5.D.3 the replenishment wakes' dynamic footprint"
+      timerTickOnCoreWakeDynamicLockSet .lockSet,
+    pctt! "timerTickOnCoreWakeDynamicLockSet_eq: dynamic wake footprint shape"
+      timerTickOnCoreWakeDynamicLockSet_eq .lockSet,
+    pctt! "timerTickOnCoreWakeDynamicLockSet_write_only: dynamic wake footprint is WRITE-only"
+      timerTickOnCoreWakeDynamicLockSet_write_only .lockSet,
+    pctt! "timerTickOnCoreCompleteLockSet: complete (static + wake) over-approximation footprint"
       timerTickOnCoreCompleteLockSet .lockSet,
     pctt! "timerTickOnCoreCompleteLockSet_contains_static: complete footprint contains the static set"
       timerTickOnCoreCompleteLockSet_contains_static .lockSet,
-    pctt! "timerTickOnCoreCompleteLockSet_contains_timeout: complete footprint contains the timeout set"
-      timerTickOnCoreCompleteLockSet_contains_timeout .lockSet,
+    pctt! "timerTickOnCoreCompleteLockSet_contains_wake: complete footprint contains the wake set"
+      timerTickOnCoreCompleteLockSet_contains_wake .lockSet,
     pctt! "timerTickOnCoreCompleteLockSet_write_only: complete footprint is WRITE-only"
       timerTickOnCoreCompleteLockSet_write_only .lockSet,
     pctt! "timerTickOnCoreCompleteLockSet_keys_nodup: complete footprint keys duplicate-free"
@@ -190,10 +188,6 @@ def perCoreTimerTheorems : List PerCoreTimerTheorem :=
     pctt! "runningOnSomeCore: audit-pass-2 guard — is tid current on some core (no double-placement)"
       runningOnSomeCore .replenish,
     -- ── .budget ──
-    pctt! "timeoutThread_preserves_objects_invExt: timeout-thread preserves object-store invariant"
-      timeoutThread_preserves_objects_invExt .budget,
-    pctt! "timeoutBlockedThreads_preserves_objects_invExt: timeout-blocked-threads preserves object-store invariant"
-      timeoutBlockedThreads_preserves_objects_invExt .budget,
     pctt! "timerTickBudgetOnCore_preserves_objects_invExt: SM5.D.5 budget tick preserves object-store invariant"
       timerTickBudgetOnCore_preserves_objects_invExt .budget,
     pctt! "timerTickBudgetOnCore_unbound_not_preempted: unbound running thread not preempted"
@@ -215,7 +209,7 @@ def perCoreTimerTheorems : List PerCoreTimerTheorem :=
     -- ── .tick ──
     pctt! "rescheduleIfPendingOnCore: the tick's local decision, run iff the core's flag is up"
       rescheduleIfPendingOnCore .tick,
-    pctt! "timerTickOnCorePrepared: SM5.D.2 prepared (timeout-error clear + replenishment drain) state"
+    pctt! "timerTickOnCorePrepared: SM5.D.2 prepared (replenishment drain) state"
       timerTickOnCorePrepared .tick,
     pctt! "timerTickOnCore_cases: the total tick's four outcomes"
       timerTickOnCore_cases .tick,
@@ -225,32 +219,20 @@ def perCoreTimerTheorems : List PerCoreTimerTheorem :=
       timerTickOnCore_eq_prepared .tick,
     pctt! "timerTickOnCorePrepared_machine_eq: prepared state preserves the machine"
       timerTickOnCorePrepared_machine_eq .tick,
-    pctt! "timerTickOnCorePrepared_lastTimeoutErrors_eq: prepared state clears lastTimeoutErrors"
-      timerTickOnCorePrepared_lastTimeoutErrors_eq .tick,
     pctt! "timerTickOnCorePrepared_objects_invExt: prepared state preserves object-store invariant"
       timerTickOnCorePrepared_objects_invExt .tick,
     pctt! "timerTickOnCore_idle: SM5.D.2 idle path is the prepared state"
       timerTickOnCore_idle .tick,
     pctt! "timerTickOnCore_advances_per_core: SM5.D.2 headline: per-core advance, no global-timer advance"
       timerTickOnCore_advances_per_core .tick,
-    pctt! "timerTickOnCore_clears_lastTimeoutErrors: SM5.D.9 tick clears lastTimeoutErrors"
-      timerTickOnCore_clears_lastTimeoutErrors .tick,
     pctt! "timerTickOnCore_preempts_local: SM5.D.5 headline: budget exhaustion re-dispatches locally"
       timerTickOnCore_preempts_local .tick,
     pctt! "timerTickOnCore_preserves_objects_invExt: SM5.D.2 tick preserves object-store invariant"
       timerTickOnCore_preserves_objects_invExt .tick,
-    pctt! "enqueueRunnableOnCore_lastTimeoutErrorsOnCore: wake enqueue frames lastTimeoutErrors"
-      enqueueRunnableOnCore_lastTimeoutErrorsOnCore .tick,
     pctt! "processOneReplenishmentOnCore_machine_eq: one replenishment frames the machine"
       processOneReplenishmentOnCore_machine_eq .tick,
-    pctt! "processOneReplenishmentOnCore_lastTimeoutErrorsOnCore_eq: one replenishment frames lastTimeoutErrors"
-      processOneReplenishmentOnCore_lastTimeoutErrorsOnCore_eq .tick,
     pctt! "processReplenishmentsDueOnCore_machine_eq: all-replenishments frames the machine"
       processReplenishmentsDueOnCore_machine_eq .tick,
-    pctt! "processReplenishmentsDueOnCore_lastTimeoutErrorsOnCore_eq: all-replenishments frames lastTimeoutErrors"
-      processReplenishmentsDueOnCore_lastTimeoutErrorsOnCore_eq .tick,
-    pctt! "decrementDomainTimeOnCore_lastTimeoutErrorsOnCore: domain decrement frames lastTimeoutErrors"
-      decrementDomainTimeOnCore_lastTimeoutErrorsOnCore .tick,
     -- ── .preservation ──
     pctt! "decrementDomainTimeOnCore_preserves_currentThreadValidOnCore: B1: domain decrement preserves current-thread validity"
       decrementDomainTimeOnCore_preserves_currentThreadValidOnCore .preservation,
@@ -305,7 +287,7 @@ def perCoreTimerTheorems : List PerCoreTimerTheorem :=
 added 2 pure-decrement frames + 5 `currentThreadInActiveDomain` preservation theorems).
 A regression that adds a new SM5.D theorem without registering it fails this count
 witness at the Tier-3 surface check. -/
-theorem perCoreTimerTheorems_count : perCoreTimerTheorems.length = 91 := by decide
+theorem perCoreTimerTheorems_count : perCoreTimerTheorems.length = 83 := by decide
 
 theorem perCoreTimerTheorems_lockSet_count :
     (perCoreTimerTheorems.filter (fun t => t.category == .lockSet)).length = 20 := by decide
@@ -317,10 +299,10 @@ theorem perCoreTimerTheorems_replenish_count :
     (perCoreTimerTheorems.filter (fun t => t.category == .replenish)).length = 8 := by decide
 
 theorem perCoreTimerTheorems_budget_count :
-    (perCoreTimerTheorems.filter (fun t => t.category == .budget)).length = 11 := by decide
+    (perCoreTimerTheorems.filter (fun t => t.category == .budget)).length = 9 := by decide
 
 theorem perCoreTimerTheorems_tick_count :
-    (perCoreTimerTheorems.filter (fun t => t.category == .tick)).length = 19 := by decide
+    (perCoreTimerTheorems.filter (fun t => t.category == .tick)).length = 13 := by decide
 
 theorem perCoreTimerTheorems_preservation_count :
     (perCoreTimerTheorems.filter (fun t => t.category == .preservation)).length = 20 := by decide

@@ -57,7 +57,7 @@ and so copies the object store on every compiled signal; the read moves no
 write (`sendSignalOnCore_eq_impl`).  A signal that wakes nothing is the signal
 itself; the donation runs in its compiled form
 (`maybeDonateSchedContextFast_eq`). -/
-@[inline] def sendSignalOnCoreImpl (n : SeLe4n.ObjId) (badge : SeLe4n.Badge)
+@[inline] noncomputable def sendSignalOnCoreImpl (n : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match signalWokenThread? st n with

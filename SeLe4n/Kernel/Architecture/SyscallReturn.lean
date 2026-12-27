@@ -1297,16 +1297,6 @@ theorem ofErrorLabel?_none_of_lt_base (label : Nat) (h : label < errorLabelBase)
   unfold ofErrorLabel?
   rw [ite_eq_right (Nat.not_le.mpr h)]
 
-/-- RA.A.5 — every error's code survives the label round trip; the payload
-rides in the message registers (`errorFrame_payload_roundtrip`).  An
-internal code has no label a caller decodes (`ofErrorLabel?`). -/
-theorem errorLabel_roundtrip (e : KernelError) (h : e.isInternal = false) :
-    ofErrorLabel? (errorLabel e) = some e.erasePayload := by
-  unfold ofErrorLabel? errorLabel
-  rw [ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
-    ite_eq_left (KernelError.toDiscriminant_lt_abi e h)]
-  exact KernelError.ofDiscriminant?_toDiscriminant e
-
 /-- The decode side over the whole status range: the base plus
 each discriminant below `kernelErrorAbiBound` that is not retired hits
 an error and re-encodes to itself, the base plus `kernelErrorAbiBound`
@@ -1555,76 +1545,6 @@ theorem readReturnFrame_recordErrorOverflow (st : SystemState) (tid : SeLe4n.Thr
     readReturnFrame (recordErrorOverflow st tid e) t = readReturnFrame st t := by
   unfold readReturnFrame SystemState.getTcb?
   rw [recordErrorOverflow_objects]
-
--- ============================================================================
--- §5b  Staging the timeout frame for a timed-out thread (WS-RR RR7.14)
--- ============================================================================
-
-/-- **WS-RR RR7.14: the frame a timed-out thread is owed.**
-
-`timeoutThread` takes a thread out of a blocking IPC with **no value to
-deliver**.  A blocked thread's boundary crossing ended in `.blocks`, so its
-`x0`-`x5` still hold whatever the argument spill left there; the context restore
-(WS-BP BP7.6) delivers whatever `registerContext` holds, so the thread would
-resume reading its own stale request registers as a return value.  The timeout
-is the SchedContext budget expiring under a live operation, and the frame is
-`.ipcTimeout`, which the enum has carried since WS-Z Z6 for exactly this.
-
-A **cancelled** IPC is answered differently (WS-SX SX4): the operation was
-destroyed under the thread, and the thread restarts the system call, as seL4's
-`ThreadState_Restart` does — its saved program counter is moved back to the
-`SVC` (`TCB.restartPc`) and no frame is staged. -/
-def timeoutFrame : SyscallReturnFrame := errorFrame .ipcTimeout false
-
-/-- **WS-RR RR7.14**: stage the timeout frame into a thread's saved register
-context.  The state-level spelling, for a call site that holds a `SystemState`;
-a site already building the TCB record uses `TCB.withReturnFrame timeoutFrame`,
-and `stageTimeoutFrame_eq_withReturnFrame` below holds the two together so the
-two spellings cannot answer "what frame does a timeout owe" differently. -/
-noncomputable def stageTimeoutFrame (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
-  writeReturnFrameToTcb st tid timeoutFrame
-
-/-- **WS-RR RR7.14**: the state-level stager IS the TCB-level record update at
-the target, so a transition that folds the staging into a TCB record it is
-already writing commits exactly what the state-level stager would have. -/
-theorem stageTimeoutFrame_eq_withReturnFrame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb) :
-    stageTimeoutFrame st tid
-      = { st with
-          objects := st.objects.insert tid.toObjId
-              (.tcb (tcb.withReturnFrame timeoutFrame)) } := by
-  unfold stageTimeoutFrame writeReturnFrameToTcb
-  exact SystemState.updateTcb_eq_of_some hTcb _
-
-/-- **WS-RR RR7.14**: what a timed-out thread reads back is the timeout error,
-not its own stale request registers. -/
-theorem readReturnFrame_stageTimeoutFrame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (hTcb : st.getTcb? tid = some tcb) (hObjInv : st.objects.invExt) :
-    readReturnFrame (stageTimeoutFrame st tid) tid = timeoutFrame :=
-  readReturnFrame_writeReturnFrame st tid _ tcb hTcb hObjInv
-
-/-- **WS-RR RR7.14**: the timeout frame is not the success frame — a timed-out
-thread never reads back a `0` status label, which is what `x1 = 0` means on
-every other return path. -/
-theorem timeoutFrame_ne_success : timeoutFrame ≠ ({} : SyscallReturnFrame) := by
-  decide
-
-/-- **WS-RR RR7.14**: the frame decodes back to the error that names it, so a
-userspace caller reading `x1` through `ofErrorLabel?` gets the disposition, not
-an opaque word. -/
-theorem timeoutFrame_decode :
-    ofErrorLabel? (MessageInfo.decode timeoutFrame.x1.toNat).get!.label
-        = some KernelError.ipcTimeout := by
-  unfold timeoutFrame
-  rw [errorFrame_x1_decodes]
-  exact errorLabel_roundtrip _ rfl
-
-/-- **WS-RR RR7.14**: the stager touches no object but the thread's own. -/
-theorem stageTimeoutFrame_objects_ne (st : SystemState) (tid : SeLe4n.ThreadId)
-    (oid : SeLe4n.ObjId) (hNe : oid ≠ tid.toObjId) (hObjInv : st.objects.invExt) :
-    (stageTimeoutFrame st tid).objects[oid]? = st.objects[oid]? :=
-  writeReturnFrameToTcb_objects_ne st tid _ oid hNe hObjInv
-
 
 -- ============================================================================
 -- §6  SyscallOutcome — returns or blocks (RA.A.4, plan §3.5)

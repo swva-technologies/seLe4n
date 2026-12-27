@@ -285,12 +285,6 @@ open SeLe4n.Testing
 -- prefix).  The cancellation's reclaim no longer runs it on the donation's
 -- holder: as in seL4's `schedContext_donate`, a holder blocked sending or
 -- calling keeps waiting when its reservation goes back.
-#check @abortPendingIpcOnEndpoint_shape
-#check @abortPendingIpcOnEndpoint_preserves_ipcInvariantFull
-#check @abortPendingIpcOnEndpoint_preserves_donationOwnerValid
-#check @abortPendingIpcOnEndpoint_schedContext_forward
-#check @abortPendingIpcOnEndpoint_unwritten_kind_forward
-#check @abortPendingIpcOnEndpoint_preserves_objectIndexSetComplete
 #check @endpointQueueRemove_objects_present_backward
 #check @endpointQueueRemove_objectIndexSet_eq
 #check @endpointQueueRemove_preserves_objectIndexSetComplete
@@ -330,8 +324,6 @@ open SeLe4n.Testing
 #check @cancelIpcBlocking_replyArm_tcb_frame
 -- The timeout abort's own facts: the abort succeeds on a queued waiter and
 -- leaves it aborted.
-#check @abortPendingIpcOnEndpoint_ok
-#check @abortPendingIpcOnEndpoint_aborted_ipcState
 
 -- ============================================================================
 -- §2  Elaboration-time examples: headline theorems applied

@@ -11,7 +11,12 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreSwitchToThread
 import SeLe4n.Kernel.Architecture.ContextRestore
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.Lifecycle.Invariant.SuspendPreservation
-import SeLe4n.Kernel.IPC.Operations.Timeout
+import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Architecture.SyscallReturn
+import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
 /-!
 # WS-BP BP7.5 — an unblocked thread resumes reading the error it was staged
@@ -141,57 +146,5 @@ theorem restoreToReadyCancelled_then_switch_resumes_at_restartPc
   · rw [switchToThreadOnCore_delivers_readReturnFrame _ c tid _ st' hInv' hT' hNe hIdle h0 h]
     simp only [readReturnFrame, hT', hTcb]
     rfl
-
-/-- A thread whose TCB holds a frame-staged record reads back exactly that
-frame — the round trip `readReturnFrame_writeReturnFrame` states for the
-write, stated here for any record carrying it. -/
-theorem readReturnFrame_of_withReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (t : TCB) (f : SyscallReturnFrame) (h : st.getTcb? tid = some (t.withReturnFrame f)) :
-    readReturnFrame st tid = f := by
-  unfold readReturnFrame
-  rw [h]
-  simp only
-  obtain ⟨h0, h1, h2, h3, h4, h5⟩ := (t.registerContext).stageReturnFrame_reads_back f
-  simp only [SeLe4n.Model.TCB.withReturnFrame_registerContext, h0, h1, h2, h3, h4, h5]
-
-/-- **The timeout half's frame**: the thread the timeout's object prefix
-unblocks reads `.ipcTimeout` out of its own context. -/
-theorem abortPendingIpcOnEndpoint_readReturnFrame
-    (epId : SeLe4n.ObjId) (isRecvQ : Bool) (tid : SeLe4n.ThreadId) (st st' : SystemState)
-    (hInv : st.objects.invExt)
-    (hStep : abortPendingIpcOnEndpoint epId isRecvQ tid st = .ok st') :
-    readReturnFrame st' tid = timeoutFrame := by
-  unfold abortPendingIpcOnEndpoint at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st1 hEQR
-    have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hEQR
-    split at hStep
-    · simp at hStep
-    · rename_i tcb _
-      simp only [] at hStep
-      split at hStep
-      · simp at hStep
-      · rename_i st2 hStore
-        simp only [Except.ok.injEq] at hStep
-        subst hStep
-        exact readReturnFrame_of_withReturnFrame _ tid _ _
-          (storeObject_getTcb?_self _ _ tid _ hInv1 hStore)
-
-/-- **The timeout half**: a thread the timeout's object prefix unblocked, once
-switched to, resumes reading `.ipcTimeout`. -/
-theorem abortPendingIpcOnEndpoint_then_switch_delivers_timeoutFrame
-    (epId : SeLe4n.ObjId) (isRecvQ : Bool) (tid : SeLe4n.ThreadId) (c : CoreId)
-    (st st' st'' : SystemState) (tcb : TCB)
-    (hInv : st.objects.invExt)
-    (hStep : abortPendingIpcOnEndpoint epId isRecvQ tid st = .ok st')
-    (hTcb : st'.getTcb? tid = some tcb)
-    (hNe : st'.scheduler.currentOnCore c ≠ some tid)
-    (hIdle : isIdleThreadId tid = false) (h0 : tid ≠ ⟨0⟩)
-    (h : switchToThreadOnCore st' c tid = .ok st'') :
-    (restoreTargetOnCore st'' c).deliveredFrame? = some timeoutFrame := by
-  rw [switchToThreadOnCore_delivers_readReturnFrame st' c tid tcb st''
-      (abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hStep) hTcb hNe hIdle h0 h,
-    abortPendingIpcOnEndpoint_readReturnFrame epId isRecvQ tid st st' hInv hStep]
 
 end SeLe4n.Kernel
