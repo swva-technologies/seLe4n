@@ -139,7 +139,7 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 | **版本** | `0.37.210` |
 | **Lean 工具链** | `v4.37.1` |
 | **生产代码行数** | 683,513 行，分布于 785 个文件 |
-| **测试代码行数** | 85,633 行，分布于 66 个测试套件 |
+| **测试代码行数** | 85,714 行，分布于 66 个测试套件 |
 | **已证明的声明** | 27,132 个定理/引理声明（零 sorry/axiom） |
 | **Rust crate** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（用户态封装）、`sele4n-hal`（内核硬件层）、`sele4n-lean-runtime`（内核与用户程序链接的 Lean 运行时），以及主机测试 `sele4n-lean-boundary` |
 | **目标硬件** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |

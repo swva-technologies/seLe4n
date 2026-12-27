@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "pins-restart-arm",
-      "commit_sha": "d600308da6b7ed34fce59a99a997c225055de8aa",
-      "tree_sha": "abe79166d3ec763cd09c82a6bfc119f651ff8663",
-      "committed_at_utc": "2026-12-27T10:14:07+00:00"
+      "commit_sha": "9a82dfbecc6ba72ab73f1a674b727b0e86c69283",
+      "tree_sha": "49f107bb10c8b8dffee681998fb6678a5110c29e",
+      "committed_at_utc": "2026-12-27T11:47:11+00:00"
     }
   },
   "source_sync": {
@@ -17,11 +17,11 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "3aa2d40244bcad9e7eb77e3a181463d16121e78d65fce19bce250286d0b29950"
+    "source_digest": "755d41662d36132050487dd42da3a3e66719e48b019f4d0b3e77efe68d2e1c69"
   },
   "summary": {
     "module_count": 851,
-    "declaration_count": 41087
+    "declaration_count": 41088
   },
   "readme_sync": {
     "version": "0.37.210",
@@ -29,7 +29,7 @@
     "production_files": 785,
     "production_loc": 683513,
     "test_files": 66,
-    "test_loc": 85633,
+    "test_loc": 85714,
     "proved_theorem_lemma_decls": 27132,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
@@ -638449,7 +638449,7 @@
     {
       "module": "tests.SmpIpcSuite",
       "path": "tests/SmpIpcSuite.lean",
-      "declaration_count": 258,
+      "declaration_count": 259,
       "declarations": [
         {
           "kind": "example",
@@ -642565,9 +642565,45 @@
         },
         {
           "kind": "def",
+          "name": "runDeliveryPerDequeueStateChecks",
+          "full_name": "SeLe4n.Testing.SmpIpc.runDeliveryPerDequeueStateChecks",
+          "line": 4828,
+          "called": [
+            "SeLe4n.Kernel.SendPayload",
+            "SeLe4n.Kernel.handleRescheduleSgiOnCore",
+            "SeLe4n.Model.IpcMessage",
+            "SeLe4n.Testing.ipcSendAsCurrent",
+            "SeLe4n.Testing.replyArmAsCurrent",
+            "SeLe4n.Testing.replyRecvAsCurrent",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.assertBool",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.c0",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.c1",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.c2",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.callMsgA",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.callMsgC",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.clientA",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.clientC",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.deliveredInRegisters",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.epAB",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.ipcStateIs",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.okExcept",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.okPair",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.receivedIs",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.recvRead",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.replyB",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.replyMsgB",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.sendMsgE",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.sendRendezvous?",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.serverB",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.stFourCore"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
           "name": "runSmpIpcChecks",
           "full_name": "SeLe4n.Testing.SmpIpc.runSmpIpcChecks",
-          "line": 4816,
+          "line": 4896,
           "called": [
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runActiveServerReceiveChecks",
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runCallReplyFootprintChecks",
@@ -642575,6 +642611,7 @@
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runCapTransferChecks",
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runCarveIdentityChecks",
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runClientFirstChecks",
+            "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runDeliveryPerDequeueStateChecks",
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runDispatchCoherenceChecks",
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runDonationChainStructureChecks",
             "_private.tests.SmpIpcSuite.0.SeLe4n.Testing.SmpIpc.runDonationChecks",
@@ -642613,7 +642650,7 @@
           "kind": "def",
           "name": "main",
           "full_name": "main",
-          "line": 4862,
+          "line": 4943,
           "called": [
             "SeLe4n.Testing.SmpIpc.runSmpIpcChecks"
           ]
