@@ -61,9 +61,7 @@ noncomputable def performReceiveCallDonatingDelivered (st : SystemState)
         s receiver scId donorHome doneeHome true)
   writeDeliveredFrameIfReady Y receiver
     (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout rf len badgeWord badged)
-    (fun _ => Y.mapTcbInPlace receiver (holdMessage
-      { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout rf len,
-        badge := SeLe4n.Badge.opt badgeWord badged }))
+    (fun _ => Y)
 
 /-- **The receive's take of a donating caller within the inline words,
 delivered, is the specification's**: under `receiveCallDonatesInPlace`, for a
@@ -246,6 +244,11 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDonatingDelivered
     rw [receiveCallMidW_false_lend, Architecture.regMessageFrameW_eq]
+    exact writeDeliveredFrameIfReady_of_ready _ _ _
+      (ipcStateHolds.forall (ipcStateHolds.of_carried (fun t x hx => ⟨x,
+        (migrateSchedContextReplenishment_getTcb? _ _ _ _ t).trans hx, rfl⟩)
+        (ipcStateHolds.of_carried (donateSchedContextInPlace_ipcStateCarried _ _ _ _)
+          (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid s rt hRTo hRS))))
 
 /-- **A call that lends lends the caller's context**: where the donation is not
 nothing, the receiver is unbound and the caller's binding word names the
@@ -347,6 +350,9 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDonatingDelivered
     rw [Architecture.regMessageFrameW_eq]
+    exact writeDeliveredFrameIfReady_of_ready _ _ _
+      (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+        (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 rt hRTo hRS)).forall
 
 /-- **The in-place donation reads no IPC buffer**: it rewrites a context, the
 taken caller's reply frame and the frame below it, two threads' binding codes
@@ -540,7 +546,9 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
         receiver rid).trans hAP.symm))
     unfold performReceiveCallDonatingDeliveredLong
     exact (deliverLongSendFrame_eq _ _ receiver d0 SeLe4n.arm64DefaultLayout
-      sTcb.registerContext mi.length _ _ 0 hAX.words hSz (by omega)).symm
+      sTcb.registerContext mi.length _ _ 0 hAX.words hSz (by omega)
+      (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+        (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 rt hRTo hRS)).forall).symm
 
 /-- **The receive's take of a queued fault that lends, delivered**:
 `performFaultReceiveDelivered` with the caller's context lent to the receiver
@@ -668,9 +676,7 @@ false, `performReceiveCallDonatingDelivered` where it is true. -/
   let Y := (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome donating)
   writeDeliveredFrameIfReady Y receiver
     (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout rf len badgeWord badged)
-    (fun _ => Y.mapTcbInPlace receiver (holdMessage
-      { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout rf len,
-        badge := SeLe4n.Badge.opt badgeWord badged }))
+    (fun _ => Y)
 
 /-- The non-lending value of the linked take is `performReceiveCallDelivered`. -/
 theorem performReceiveCallLending_false (st : SystemState) (endpointId : SeLe4n.ObjId)

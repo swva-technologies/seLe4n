@@ -120,7 +120,9 @@ theorem replyRecvTail_inert (st : SystemState) (tid c : SeLe4n.ThreadId)
     Architecture.returnFrameOfMessage_regMessageBody]
   unfold performReplyPopDelivered
   rw [Architecture.regMessageFrameW_eq]
-  rfl
+  exact congrArg (fun S => (.ok (r, S) : ReplyStepResult))
+    (writeDeliveredFrameIfReady_of_ready _ _ _
+      ((replyRecvPopWritten_agreeOffPop _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _)))
 
 /-- The reply step's tail when the reply transfers capabilities
 (`performReplyPopCapsDelivered`). -/
@@ -158,6 +160,7 @@ theorem replyRecvTail_caps (st : SystemState) (tid c : SeLe4n.ThreadId)
   subst hMsg
   have hH := replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct
     (routedExtraCaps stcb.registerContext) hAX hSz4
+    ((replyRecvPopWritten_agreeOffPop _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _))
   rw [receiveTransferCaps_eq_done] at hH
   generalize receiveTransferCapsDone _ none _ _ = D at hH ⊢
   obtain ⟨summary, s⟩ := D
@@ -467,6 +470,7 @@ theorem replyRecvTail_capsLong (st : SystemState) (tid c : SeLe4n.ThreadId)
   simp only [longReplyRecvMessage_eq]
   have hH := replyHeldCapsLong_eq_delivered st _ c tid rf len badgeWord badged stcb ct
     (if grant then routedExtraCaps rf else 0) hAX hLen
+    ((replyRecvPopWritten_agreeOffPop _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _))
   rw [receiveTransferCaps_eq_done] at hH
   generalize receiveTransferCapsDone _ none _ _ = D at hH ⊢
   obtain ⟨summary, s⟩ := D

@@ -188,6 +188,7 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
   rw [replyCapRequest_of_routedReplyLong st replier stcb rf capAddr mi sid g hS hRf hR hRead, hTgt]
   unfold performReplyPopCapsDeliveredLong replyCapsPop replyCapsLongTail
   exact replyHeldCapsLong_eq_delivered st _ c replier rf mi.length badgeWord badged stcb ct _
-    hAX hLen
+    hAX hLen ((replyPopWritten_agreeOffPop _ _ _ _ _ _).keepsReady
+      (storeReplyLegReady_callerReady _ _ _))
 
 end SeLe4n.Kernel

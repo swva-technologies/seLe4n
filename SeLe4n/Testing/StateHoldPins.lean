@@ -32,11 +32,9 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 93 holds in 82 entries. -/
+/-- 90 holds in 79 entries. -/
 def pinnedHolds : Array PinnedHold := #[
-  { kind := "alias", caller := "Array.append._redArg",
-      callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 1 }
-  , { kind := "alias", caller := "Array.extract._redArg",
+  { kind := "alias", caller := "Array.extract._redArg",
       callee := "Array.extract.loop._redArg", count := 1 }
   , { kind := "alias", caller := "Array.extract.loop._redArg",
       callee := "Array.extract.loop._redArg", count := 1 }
@@ -102,10 +100,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.tickClockedState", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Kernel.timerTickOnCore", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong",
-      callee := "Array.append._redArg", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong",
-      callee := "Array.append._redArg", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
       callee := "SeLe4n.Kernel.markKeyChangeFrom", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",

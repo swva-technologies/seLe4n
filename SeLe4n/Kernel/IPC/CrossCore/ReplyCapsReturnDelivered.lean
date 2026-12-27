@@ -162,7 +162,8 @@ theorem replyHeldCaps_eq_delivered (st X : SystemState) (c : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (stcb ct : TCB) (count : Nat)
     (hA : ipcBufferReadsAgree X st)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4)
+    (hR : ∀ t, X.getTcb? c = some t → t.ipcState = .ready) :
     (match receiveTransferCaps (frameCapRequestOf st stcb count) none (capTargetOf st ct)
         (X.mapTcbInPlace c (holdMessage
           { registers := Architecture.regMessageBody layout rf len,
@@ -192,7 +193,9 @@ theorem replyHeldCaps_eq_delivered (st X : SystemState) (c : SeLe4n.ThreadId)
   rw [stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]
-  rfl
+  exact congrArg (fun S => (.ok ((), S) : Except KernelError (Unit × SystemState)))
+    (writeDeliveredFrameIfReady_of_ready _ _ _
+      ((receiveTransferCaps_keepsBindings _ _ _ (KeepsBindings.refl X) hT).keepsReady hR))
 
 /-- **As `replyHeldCaps_eq_delivered`, for a message of more than four words**:
 the inline words, then the words the replier's buffer holds, which the transfer
@@ -200,7 +203,8 @@ leaves where they were (`ipcWordReadsAgree_receiveTransferCaps`). -/
 theorem replyHeldCapsLong_eq_delivered (st X : SystemState) (c replier : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (stcb ct : TCB) (count : Nat)
-    (hA : ipcBufferReadsAgree X st) (hLen : 4 ≤ len) :
+    (hA : ipcBufferReadsAgree X st) (hLen : 4 ≤ len)
+    (hR : ∀ t, X.getTcb? c = some t → t.ipcState = .ready) :
     (match receiveTransferCaps (frameCapRequestOf st stcb count) none (capTargetOf st ct)
         (X.mapTcbInPlace c (holdMessage (longSendMessage SeLe4n.arm64DefaultLayout rf st replier
           len (SeLe4n.Badge.opt badgeWord badged)))) with
@@ -228,7 +232,8 @@ theorem replyHeldCapsLong_eq_delivered (st X : SystemState) (c replier : SeLe4n.
   rw [hT]
   simp only [mapStepState]
   rw [deliverLongCapsFrame_eq Y1 st c replier SeLe4n.arm64DefaultLayout rf len badgeWord badged
-    s.capInfo ((ipcWordReadsAgree_receiveTransferCaps _ _ _ hT).trans hA.words) rfl hLen]
+    s.capInfo ((ipcWordReadsAgree_receiveTransferCaps _ _ _ hT).trans hA.words) rfl hLen
+    ((receiveTransferCaps_keepsBindings _ _ _ (KeepsBindings.refl X) hT).keepsReady hR)]
 
 /-! ## The written pop keeps every read -/
 
@@ -385,6 +390,7 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
   subst hMsg
   unfold performReplyPopCapsDelivered replyCapsPop
   exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _ hAX hSz4
+    ((replyPopWritten_agreeOffPop _ _ _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _))
 
 
 /-! ## The request a routed long reply makes -/
