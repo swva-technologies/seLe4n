@@ -1,4 +1,4 @@
-## vVERSION_TBD — Image slimming: no kernel code only tests reach (WS-KI KI4 step 5)
+## v0.37.217 — Image slimming: no kernel code only tests reach (WS-KI KI4 step 5)
 
 Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:
 `classTwoOnly` 152 → 0 against main (v0.37.212), `unreached` stays 0, and the
