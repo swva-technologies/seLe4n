@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "fp-capture",
-      "commit_sha": "756b673e29a3f5cab4edcebf612483c3e87d92ce",
-      "tree_sha": "202d7485bf69dd310b2b75c222601e6dad761c65",
-      "committed_at_utc": "2026-12-27T21:47:46+00:00"
+      "commit_sha": "7784d7b4094fc44827a38d40fc42d82cfe048140",
+      "tree_sha": "c880c63e5573375157f6a196d9e45215ddbf62cf",
+      "committed_at_utc": "2026-12-27T22:16:42+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "481a0128376f821bcae8baa9e81c4aedbd55adfb0d95c52d6d0972483819c698"
+    "source_digest": "1962a18101d2cd7ae5c13c224b6b847890b04bdc3225c5471e051b31a059c3c6"
   },
   "summary": {
     "module_count": 853,
-    "declaration_count": 41004
+    "declaration_count": 41009
   },
   "readme_sync": {
     "version": "0.37.214",
     "lean_toolchain": "v4.37.1",
     "production_files": 787,
-    "production_loc": 681532,
+    "production_loc": 681642,
     "test_files": 66,
     "test_loc": 84829,
-    "proved_theorem_lemma_decls": 27111,
+    "proved_theorem_lemma_decls": 27116,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -14637,13 +14637,13 @@
     {
       "module": "SeLe4n.Kernel.Architecture.FpTrapSoundness",
       "path": "SeLe4n/Kernel/Architecture/FpTrapSoundness.lean",
-      "declaration_count": 15,
+      "declaration_count": 20,
       "declarations": [
         {
           "kind": "def",
           "name": "FpExitSound",
           "full_name": "SeLe4n.Kernel.Architecture.FpExitSound",
-          "line": 53,
+          "line": 62,
           "called": [
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -14655,7 +14655,7 @@
           "kind": "theorem",
           "name": "restoreCommitKindOnCore_lifted",
           "full_name": "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_lifted",
-          "line": 61,
+          "line": 70,
           "called": [
             "SeLe4n.Kernel.Architecture.fpLiveFor",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
@@ -14669,7 +14669,7 @@
           "kind": "theorem",
           "name": "restoreCommitKindOnCore_armed",
           "full_name": "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_armed",
-          "line": 82,
+          "line": 91,
           "called": [
             "SeLe4n.Kernel.Architecture.fpLiveFor",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
@@ -14683,7 +14683,7 @@
           "kind": "theorem",
           "name": "fpExitSound_of_ownerFree",
           "full_name": "SeLe4n.Kernel.Architecture.fpExitSound_of_ownerFree",
-          "line": 100,
+          "line": 109,
           "called": [
             "SeLe4n.Kernel.Architecture.FpExitSound",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
@@ -14695,7 +14695,7 @@
           "kind": "theorem",
           "name": "fpExitSound_release",
           "full_name": "SeLe4n.Kernel.Architecture.fpExitSound_release",
-          "line": 112,
+          "line": 121,
           "called": [
             "SeLe4n.FpContext",
             "SeLe4n.Kernel.Architecture.FpExitSound",
@@ -14714,7 +14714,7 @@
           "kind": "theorem",
           "name": "fpReleaseOnCore_lifted_owner",
           "full_name": "SeLe4n.Kernel.Architecture.fpReleaseOnCore_lifted_owner",
-          "line": 146,
+          "line": 155,
           "called": [
             "SeLe4n.FpContext",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
@@ -14730,7 +14730,7 @@
           "kind": "theorem",
           "name": "fpExitSound_commitTail",
           "full_name": "SeLe4n.Kernel.Architecture.fpExitSound_commitTail",
-          "line": 156,
+          "line": 165,
           "called": [
             "SeLe4n.FpContext",
             "SeLe4n.Kernel.Architecture.FpExitSound",
@@ -14747,7 +14747,7 @@
           "kind": "theorem",
           "name": "fpOwnerKeptOffCore_fpAccessOnCore",
           "full_name": "SeLe4n.Kernel.Architecture.fpOwnerKeptOffCore_fpAccessOnCore",
-          "line": 164,
+          "line": 173,
           "called": [
             "SeLe4n.Kernel.Architecture.fpAccessOnCore",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -14761,7 +14761,7 @@
           "kind": "theorem",
           "name": "fpOwnerKeptOffCore_fpReleaseOnCore",
           "full_name": "SeLe4n.Kernel.Architecture.fpOwnerKeptOffCore_fpReleaseOnCore",
-          "line": 178,
+          "line": 187,
           "called": [
             "SeLe4n.FpContext",
             "SeLe4n.Kernel.Architecture.fpReleaseOnCore",
@@ -14778,7 +14778,7 @@
           "kind": "theorem",
           "name": "fpOwner_none_of_trapArmed",
           "full_name": "SeLe4n.Kernel.Architecture.fpOwner_none_of_trapArmed",
-          "line": 193,
+          "line": 202,
           "called": [
             "SeLe4n.Kernel.Architecture.FpExitSound",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
@@ -14790,7 +14790,7 @@
           "kind": "theorem",
           "name": "fpOwner_none_of_trapArmed_offCore",
           "full_name": "SeLe4n.Kernel.Architecture.fpOwner_none_of_trapArmed_offCore",
-          "line": 206,
+          "line": 215,
           "called": [
             "SeLe4n.Kernel.Architecture.FpExitSound",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
@@ -14804,7 +14804,7 @@
           "kind": "theorem",
           "name": "fpAccessOnCore_load_ownerFree",
           "full_name": "SeLe4n.Kernel.Architecture.fpAccessOnCore_load_ownerFree",
-          "line": 217,
+          "line": 226,
           "called": [
             "SeLe4n.FpContext",
             "SeLe4n.Kernel.Architecture.fpAccessOnCore",
@@ -14818,7 +14818,7 @@
           "kind": "theorem",
           "name": "fpOwner_current_of_trapLifted",
           "full_name": "SeLe4n.Kernel.Architecture.fpOwner_current_of_trapLifted",
-          "line": 226,
+          "line": 235,
           "called": [
             "SeLe4n.Kernel.Architecture.FpExitSound",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
@@ -14829,9 +14829,88 @@
         },
         {
           "kind": "theorem",
+          "name": "restoreCommitKindOnCore_eq_two_iff",
+          "full_name": "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_eq_two_iff",
+          "line": 253,
+          "called": [
+            "SeLe4n.Kernel.Architecture.fpLiveFor",
+            "SeLe4n.Kernel.Architecture.fpOwnerOf",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.isIdleThreadId",
+            "SeLe4n.Model.SchedulerState.currentOnCore",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "fpExit_lifted_iff_owner",
+          "full_name": "SeLe4n.Kernel.Architecture.fpExit_lifted_iff_owner",
+          "line": 292,
+          "called": [
+            "SeLe4n.FpContext",
+            "SeLe4n.Kernel.Architecture.fpOwnerOf",
+            "SeLe4n.Kernel.Architecture.fpReleaseOnCore",
+            "SeLe4n.Kernel.Architecture.fpReleaseOnCore_of_running",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_eq_two_iff",
+            "SeLe4n.Kernel.Architecture.setFpOwner",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.isIdleThreadId",
+            "SeLe4n.Model.SchedulerState.currentOnCore",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "fpExit_lifted_owner_ne_none",
+          "full_name": "SeLe4n.Kernel.Architecture.fpExit_lifted_owner_ne_none",
+          "line": 317,
+          "called": [
+            "SeLe4n.FpContext",
+            "SeLe4n.Kernel.Architecture.fpExit_lifted_iff_owner",
+            "SeLe4n.Kernel.Architecture.fpOwnerOf",
+            "SeLe4n.Kernel.Architecture.fpReleaseOnCore",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Model.SchedulerState.currentOnCore",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "restoreCommitKindOnCore_ne_lifted_of_ownerFree",
+          "full_name": "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_ne_lifted_of_ownerFree",
+          "line": 331,
+          "called": [
+            "SeLe4n.Kernel.Architecture.fpOwnerOf",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_eq_two_iff",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "shootdownCatchUpPerCoreFrom_fpExitFrame",
+          "full_name": "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFrom_fpExitFrame",
+          "line": 338,
+          "called": [
+            "SeLe4n.Kernel.Architecture.fpOwnerOf",
+            "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFrom",
+            "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFrom_eq_once",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Model.SchedulerState.currentOnCore",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
           "name": "bootFromPlatformCheckedStartedFor_fpOwnerFree",
           "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_fpOwnerFree",
-          "line": 249,
+          "line": 354,
           "called": [
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -14852,7 +14931,7 @@
           "kind": "theorem",
           "name": "bootFromPlatformCheckedStartedFor_fpExitSound",
           "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_fpExitSound",
-          "line": 264,
+          "line": 369,
           "called": [
             "SeLe4n.Kernel.Architecture.FpExitSound",
             "SeLe4n.Kernel.Architecture.fpExitSound_of_ownerFree",
@@ -586982,6 +587061,8 @@
             "SeLe4n.Kernel.Architecture.fpAccessOnCore_retry_of_owner",
             "SeLe4n.Kernel.Architecture.fpExitSound_commitTail",
             "SeLe4n.Kernel.Architecture.fpExitSound_release",
+            "SeLe4n.Kernel.Architecture.fpExit_lifted_iff_owner",
+            "SeLe4n.Kernel.Architecture.fpExit_lifted_owner_ne_none",
             "SeLe4n.Kernel.Architecture.fpOwnerKeptOffCore_fpAccessOnCore",
             "SeLe4n.Kernel.Architecture.fpOwnerKeptOffCore_fpReleaseOnCore",
             "SeLe4n.Kernel.Architecture.fpOwner_current_of_trapLifted",
@@ -587078,6 +587159,8 @@
             "SeLe4n.Kernel.Architecture.restartAtSvc_pc_toNat",
             "SeLe4n.Kernel.Architecture.restoreAsidOnCore_eq",
             "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_eq",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_eq_two_iff",
+            "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore_ne_lifted_of_ownerFree",
             "SeLe4n.Kernel.Architecture.restoreContextOnCore_eq",
             "SeLe4n.Kernel.Architecture.restoreTableBaseOnCore_eq",
             "SeLe4n.Kernel.Architecture.restoreTargetOnCore_staleRoot",
@@ -587094,6 +587177,7 @@
             "SeLe4n.Kernel.Architecture.setIrqLineSignal_irqLineMasked",
             "SeLe4n.Kernel.Architecture.setIrqLineSignal_mem",
             "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFrom_eq_once",
+            "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFrom_fpExitFrame",
             "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFrom_preserves_ackBounded",
             "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCore_preserves_ackBounded",
             "SeLe4n.Kernel.Architecture.shootdownQuiescent_pending_nil",
@@ -587219,7 +587303,7 @@
           "kind": "def",
           "name": "capabilityGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
-          "line": 2341,
+          "line": 2346,
           "called": [
             "SeLe4n.Kernel.CNode.remove_radixWidth_eq",
             "SeLe4n.Kernel.CNode.remove_slots_sub",
@@ -587353,7 +587437,7 @@
           "kind": "def",
           "name": "lifecycleGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.lifecycleGuarantees",
-          "line": 2470,
+          "line": 2475,
           "called": [
             "SeLe4n.Kernel.CarveRequest.heapAdmittedW_words",
             "SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_local_no_sgi",
@@ -587467,7 +587551,7 @@
           "kind": "def",
           "name": "dispatchGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.dispatchGuarantees",
-          "line": 2579,
+          "line": 2584,
           "called": [
             "SeLe4n.Kernel.SecurityDomain.ext",
             "SeLe4n.Kernel.SecurityDomain.ofNat_toNat",
@@ -587578,7 +587662,7 @@
           "kind": "def",
           "name": "recordsGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.recordsGuarantees",
-          "line": 2685,
+          "line": 2690,
           "called": [
             "SeLe4n.Kernel.NoFaultAt.frame",
             "SeLe4n.Kernel.RecordsCoreFrame.perCoreRescheduleStep",
@@ -587624,7 +587708,7 @@
           "kind": "def",
           "name": "platformGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.platformGuarantees",
-          "line": 2736,
+          "line": 2741,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig.fromDeviceTree_deployment",
             "SeLe4n.Platform.Boot.PlatformConfig.wellFormed_bootIssuesNoInterruptHandler",
@@ -587874,7 +587958,7 @@
           "kind": "def",
           "name": "modelGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.modelGuarantees",
-          "line": 3007,
+          "line": 3012,
           "called": [
             "SeLe4n.ASID.ext",
             "SeLe4n.ASID.ofNat_injective",
@@ -588380,7 +588464,7 @@
           "kind": "def",
           "name": "otherGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.otherGuarantees",
-          "line": 3508,
+          "line": 3513,
           "called": [
             "SeLe4n.Kernel.footprintCoversWrites_of_table",
             "SeLe4n.Kernel.interruptBracket_run",
@@ -588392,7 +588476,7 @@
           "kind": "def",
           "name": "refusalGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.refusalGuarantees",
-          "line": 3516,
+          "line": 3521,
           "called": [
             "SeLe4n.Kernel.bindNotification_of_refusalAt",
             "SeLe4n.Kernel.copyThreadSpaces_of_refused",
@@ -588421,7 +588505,7 @@
           "kind": "def",
           "name": "guaranteeTheorems",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
-          "line": 3540,
+          "line": 3545,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.architectureGuarantees",
             "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
@@ -588441,7 +588525,7 @@
           "kind": "def",
           "name": "permittedAxioms",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.permittedAxioms",
-          "line": 3555,
+          "line": 3560,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
             "SeLe4n.Testing.TheoremLiveness.axiomsReachedFromAny",
