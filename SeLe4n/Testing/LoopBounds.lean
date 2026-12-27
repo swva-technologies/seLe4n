@@ -126,8 +126,8 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalWokenPerform.spec_2"]),
   -- one turn a refill
   (.turns ``maxReplenishments, [
-    "SeLe4n.Kernel.SchedContext.mergeOverlapping",
-    "SeLe4n.Kernel.SchedContext.releaseReadyHeadN"]),
+    "SeLe4n.Kernel.SchedContext.mergeOverlappingW",
+    "SeLe4n.Kernel.SchedContext.releaseReadyHeadW"]),
   -- one unit a turn
   (.turns ``deleteWorkUnitLimit, [
     "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopReported.spec_0"]),
