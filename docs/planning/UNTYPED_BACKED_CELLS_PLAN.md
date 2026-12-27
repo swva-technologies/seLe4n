@@ -278,7 +278,8 @@ path's returned state), which the donation path's checks-first PR clears.
     clears them (seL4 `src/kernel/boot.c`).
   - A carve no longer zeroes a frame, page table or VSpace root
     (`CarveRequest.scrubAt`, `RetypePerform.lean`); a frame's creation only
-    cleans the cache, as seL4's does. F6 is restated: every byte a new object
+    cleans it to the point of coherency, as seL4's `createObject` does, so a
+    guest that starts with its MMU off reads the zeroes (Odo X16). F6 is restated: every byte a new object
     or frame covers is zero because its range was cleared at a reset.
   - The preemption follows WS-ET's contract, so WS-ET's ET4 covers this walk.
 - **Proofs.** `frameCleared_before_capability`: every byte a new object or

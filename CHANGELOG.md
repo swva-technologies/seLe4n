@@ -1,3 +1,62 @@
+## v0.37.213 — What Odo needs from the kernel, written into the plans; rpi5_machine moves to 1d0ec36
+
+The owner's list of 2026-12-26 ("What Odo needs that seLe4n's plans do not
+have", Odo's §7 items X9–X18 and two items from Odo's test bench) is checked
+against the tree and written into the plans. Each kernel row names the Odo
+item that waits on it, and the hypervisor plan's §4 lists them all. The same
+PR moves the emulated board's pin (the owner asked for one PR). No kernel
+code changes.
+
+- **Changed rows.** `HYPERVISOR_SUPPORT_PLAN.md`: D10 and VZ4.4 leave a
+  guest's debug exceptions in the guest (`MDCR_EL2.TDE` clear unless the VM
+  is created as debugged, fixed for its life; `TDA`, `TDOSA`, `TDRA` set
+  explicitly; `MDSCR_EL1` held at 0) and set `HPMN = 1`, since 0 is
+  CONSTRAINED UNPREDICTABLE without FEAT_HPMN0, which the Cortex-A76 lacks
+  (Odo X12); VZ2.1 carries the debugged flag; D7 and VZ2.2 give an `HVC` or
+  `SMC` exit its arguments `X0`–`X3` and let its reply write `X0`; VZ6.3 adds
+  a query and a withdrawal of an injected interrupt. `UNTYPED_BACKED_CELLS_PLAN.md`:
+  UC8 cleans a cleared frame to the point of coherency at its creation (X16).
+- **New rows.** WS-PK PK4: every committing entry's two-run non-interference,
+  composed over a whole trace (X9). WS-SX SX77.2: `Untyped_Describe` and
+  `CNode_SlotOccupied`, a seLe4n extension (X17). Notes on SX74.1 (X13) and
+  SX77.1 (X16, and the SD card and USB half of X18).
+- **Labels for more than two isolated VMs.** SX53.6 first moves the flow
+  checks and non-interference theorems from the four-valued label to the
+  configured domains and `DomainFlowPolicy`, then states the authority policy
+  over them; SX53.8 takes the domains and their id ranges from one boot input
+  written from a system description (X10, X14; the owner's placement,
+  2026-12-27).
+- **WS-UR registered.** Uncached RAM for devices that do not snoop the caches
+  becomes a workstream of its own, before v1.0.0, after WS-CB and before
+  WS-ET (X18; the owner's placement, 2026-12-27). The queue is WS-SX, WS-KI,
+  WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ.
+
+### rpi5_machine moves to 1d0ec36
+
+`scripts/setup_rpi5_machine.sh` pins swva-technologies/rpi5_machine at
+`1d0ec36` (its PRs 8–12) instead of `88494fd`: QEMU v11.2.0, TF-A v2.16.0,
+the generic timer at exactly 54 MHz (QEMU had counted 18 ns per 18.52 ns
+tick, 2.9% fast against `CNTFRQ_EL0`), the RP1 behind PCIe2, the BCM2712's
+D0 stepping (C1 stays the default), a core asleep in `WFE` migrated, and no
+GIC-400 abort on a zero `GICD_SPENDSGIR` write.
+
+- `tests/fixtures/rpi5_machine_dtb.hex` is regenerated
+  (`scripts/qemu_dtb_fixture.py rpi5`): the built-in tree gains the RP1's
+  nodes, aliases and 50 MHz clock, enables the PCIe2 root complex, and adds
+  `brcm,bcm2835-pm-wdt` to the power manager. The memory, GIC, UART10,
+  `stdout-path` and CPU nodes the kernel reads are unchanged, and the RPi5
+  board check accepts the tree (`lake exe platform_boot_suite`).
+- No kernel change. The HAL reads `CNTFRQ_EL0` and kept no workaround for
+  the fast counter; the lanes still run under `-icount shift=0,sleep=off`,
+  which is about emulation speed, not the counter's rate. The kernel neither
+  writes `GICD_SPENDSGIR` nor uses the UART interrupt the D0 stepping moves.
+- Run on the new pin: `test_lean_aarch64_archive.sh` (every `raspi5b` boot,
+  the SD card through the firmware's and TF-A v2.16.0's BL31, bring-up,
+  exercisers, refusal probe), `test_qemu.sh`, and
+  `test_tier4_smp_bootcheck.sh` (heap gate, PE-withheld boot, SGI, console
+  and shootdown gates); the Lean kernel also reaches every core's first idle
+  dispatch on `raspi5b,soc-stepping=d0`. `test_full.sh` passed on that tree.
+
 ## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.211): the
