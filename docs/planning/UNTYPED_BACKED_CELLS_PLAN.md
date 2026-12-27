@@ -3,7 +3,8 @@
 > **Workstream**: WS-UC (a carved object's cells in its untyped's memory).
 > **Status**: **ACTIVE** — registered at `v0.37.1`; UC1–UC5 landed
 > (`v0.37.2`–`v0.37.18`); UC6 landed at `v0.37.207`; UC7 landed at
-> `v0.37.216`; UC8.1 landed at `v0.37.UC8`; UC8.2–UC12 to come.
+> `v0.37.216`; UC8.1 landed at `v0.37.UC8`; UC8.2's first part at
+> `v0.37.UC82`; the rest of UC8.2 and UC8.3–UC12 to come.
 > **Baseline**: refreshed against `v0.37.202` (`3b142a8`). Every `file:line`
 > and reading below was re-read there. Each row re-measures its own cells and
 > citations as its first step (the owner's rule, 2026-12-06).
@@ -290,7 +291,7 @@ path's returned state), which the donation path's checks-first PR clears.
 ### UC8 — Clearing as seL4 does it: at the reset, preemptibly
 
 Taken from WS-VZ's VZ3.20, which the hypervisor plan marks done here. Three
-sub-tasks, one PR each. UC8.2 and UC8.3 touch different code and may land in
+sub-tasks; UC8.2 takes two PRs, the others one each. UC8.2 and UC8.3 touch different code and may land in
 either order; each consumes only UC8.1.
 
 #### UC8.1 — The reset, the boot pass and the cleared fact
@@ -358,6 +359,19 @@ either order; each consumes only UC8.1.
   from the cleared fact alone.
 - **Acceptance.** A frame carve after a reset writes no zero; every heap
   reading unchanged.
+- **First part, landed at `v0.37.UC82`.** The cleared fact is stated over a
+  proof-only hardware memory (`hwView`: the ledger applied in hardware order),
+  since the model's memory never sees an IPC buffer store. Proved: the retype
+  keeps it and its new frames read zero there without the zeroing; the user
+  store step, a stale TLB entry included, keeps it; boot gives every starting
+  fact; `hwCleared_run` carries it across a run **given** (A) every other
+  entry keeps it across its recorded writes and (B) every entry keeps the TLB
+  invariant, quiescence, `mappedWritablePagesBelowFreeIndex` and the retype's
+  premises at its exit; a witness run meets both non-vacuously. Recorded: the
+  non-interference projection does not see IPC buffer stores (WS-PK).
+- **Second part (to come).** (A) proved arm by arm for the kernel's stores,
+  and (B)'s mapping facts (no writable mapping over a required byte; a
+  childless untyped capability covers no mapped page); then the zeroing goes.
 
 #### UC8.3 — Object ids as 32-bit words
 

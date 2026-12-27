@@ -8431,6 +8431,36 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   still zeroes each frame, page table and VSpace root it makes until WS-UC
   UC8.2 proves that every store lands below the free index of each untyped
   capability covering it and carries the cleared fact across every entry.
+- **The hardware memory and the user store** (`v0.37.UC82`, WS-UC UC8.2, first
+  part).  The model's own memory sees only the scrub's and the reset's writes;
+  the hardware sees every entry's ledger as well.  The proof-only hardware
+  memory `hwView M st` applies the ledger to `M` in hardware order
+  (`SeLe4n/Kernel/Lifecycle/Invariant/HardwareMemory.lean`), and `hwCleared`
+  says every byte from a covering RAM capability's free index up reads zero
+  there.  The retype keeps it, a preempted reset included
+  (`untypedRetypeInvoke_preserves_hwCleared`), and every frame a retype makes
+  reads zero in it from the cleared fact alone, not from the carve's zeroing
+  (`untypedRetypeInvoke_newFramesZeroedInHardware`).  A user store is a model
+  step (`userStore`, `HardwareRun.lean`): a write through a TLB entry for a
+  writable page.  With the TLB invariant and a quiescent shootdown state its
+  translation is the page tables' (`userStoreTranslation_consistent`, which
+  covers a thread holding a stale entry), so it lands in a mapped writable page
+  and, when no writable mapping covers a required byte
+  (`mappedWritablePagesBelowFreeIndex`), keeps `hwCleared`
+  (`userStore_preserves_hwCleared`).  After boot, with its ledger drained, all
+  of those facts hold (`bootFromPlatformCheckedStartedFor_hwRunStart`).
+  `hwCleared_run` carries `hwCleared` across any run of kernel entries and user
+  stores, and it is **conditional** on two hypotheses, which are not yet
+  proved: **(A)** every entry other than the retype keeps `hwCleared` across
+  the writes it records (no kernel store lands on a required byte, and no entry
+  but the reset newly requires a byte to read zero, `HwEntryObligation`); and
+  **(B)** every entry keeps, at its exit, the TLB invariant, quiescence,
+  `mappedWritablePagesBelowFreeIndex` and the retype's own premises
+  (`HwUserLevel` and the entry's invariant).  A concrete run (a reset, a mapping
+  store, an IPC buffer store and a user store) meets every hypothesis with a
+  byte still required at its end, so the theorem is not vacuous
+  (`HardwareRunWitness.hwRun_hypotheses_satisfiable`).  The carve keeps
+  zeroing until (A) and (B) are proved.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is

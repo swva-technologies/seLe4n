@@ -129,7 +129,10 @@ retype through a childless capability first clears the region preemptibly
 `untypedRegionsCleared` holds at boot and across the retype. New code that
 writes memory a frame or object covers must keep that fact; the carve still
 zeroes frames and tables until UC8.2 proves every store stays below the free
-index of each untyped capability covering it. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+index of each untyped capability covering it. UC8.2's first part landed at
+`v0.37.UC82`: the cleared fact over the proof-only hardware memory (`hwView`)
+and `hwCleared_run`, conditional on every entry keeping it and the TLB and
+mapping facts; new code that records a physical write must keep `hwCleared`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object
