@@ -172,7 +172,8 @@ theorem tcbResume_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sys
   have F : bankFrame e c0 st (retirePendingFaultForResume st vtid.val) :=
     bankFrame.of_offCore hne ((retirePendingFaultForResume_keyFrame _ _ hInv).stepCovers (e := e')
       (hRes := by rw [retirePendingFaultForResume_machine])
-      (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine])))
+      (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine]))
+      (hFp := by rw [retirePendingFaultForResume_machine]))
       (retirePendingFaultForResume_savedRegsKeptOffCore hInv hCur)
   obtain ⟨_, Q⟩ := resumeThreadOnCore_schedPointPrefix
     (base := retirePendingFaultForResume st vtid.val) hInv1 h
@@ -253,7 +254,8 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
     | exact hF (mintReplyCapWithCdt_savedRegsKept hInv h)
         ((mintReplyCapWithCdt_keyFrame _ _ _ _ hInv h).stepCoversInv (e := e')
           (hRes := by rw [mintReplyCapWithCdt_machine_eq h])
-          (hBank := banksKeptOffCore_of_eq (by rw [mintReplyCapWithCdt_machine_eq h])))
+          (hBank := banksKeptOffCore_of_eq (by rw [mintReplyCapWithCdt_machine_eq h]))
+          (hFp := by rw [mintReplyCapWithCdt_machine_eq h]))
     | exact hF (vspaceMapOrRemapFromFrameCap_savedRegsKept hInv h)
         ((vspaceMapOrRemapFromFrameCap_keyFrame _ _ _ _ _ hInv h).stepCoversInv (e := e'))
     | exact hF (vspaceUnmapFrameCap_savedRegsKept hInv h)
@@ -264,7 +266,8 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
           (Architecture.vspaceUnifyInstructionPage_frame h).2.2.1).stepCoversInv (e := e')
           (hRes := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])
           (hBank := banksKeptOffCore_of_eq
-            (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])))
+            (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
+            (hFp := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
     | exact hF (pageTableMap_savedRegsKept hInv h)
         ((pageTableMap_keyFrame _ _ _ _ _ hInv h).stepCoversInv (e := e'))
     | exact hF (pageTableUnmap_savedRegsKept hInv h)
@@ -291,7 +294,8 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
           (schedContextBindNotification_slots hInv h oid).imp id (·.1))
         ((schedContextBindNotification_keyFrame hInv h).stepCoversInv (e := e')
           (hRes := by rw [schedContextBindNotification_machine h])
-          (hBank := banksKeptOffCore_of_eq (by rw [schedContextBindNotification_machine h])))
+          (hBank := banksKeptOffCore_of_eq (by rw [schedContextBindNotification_machine h]))
+          (hFp := by rw [schedContextBindNotification_machine h]))
     | exact hF (untypedRetypeFromCap_savedRegsKept hInv P.ready h)
          (untypedRetypeFromCap_stepCovers e' hInv hBi hPlaced P.ready h)
     | exact hX (schedContextUnbindNotificationObject_savedRegsKeptExcept hInv h)
@@ -307,7 +311,8 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
         | exact hX (unbindNotification_savedRegsKeptExcept hInv hS)
             ((unbindNotification_keyFrame _ _ _ hInv hS).stepCoversInv (e := e')
               (hRes := by rw [unbindNotification_machine_eq hS])
-              (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hS])))
+              (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hS]))
+              (hFp := by rw [unbindNotification_machine_eq hS]))
         | exact hP (suspendThreadOnCore_schedPointPrefix hInv P.toEntryPremises.blocked hBNR hS)
         | exact tcbRestart_bankAgree hne hInv P.refined P.dequeued P.toEntryPremises.blocked hBNR P.rings
             (validateThreadIdArg_ok_val_not_idle (by assumption)) hA hS
@@ -540,7 +545,8 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
       · exact hF (cspaceMintWithCdt_savedRegsKept hInv h)
           ((cspaceMintWithCdt_keyFrame _ _ _ _ _ _ hInv h).stepCoversInv (e := e')
             (hRes := by rw [cspaceMintWithCdt_machine_eq h])
-            (hBank := banksKeptOffCore_of_eq (by rw [cspaceMintWithCdt_machine_eq h])))
+            (hBank := banksKeptOffCore_of_eq (by rw [cspaceMintWithCdt_machine_eq h]))
+            (hFp := by rw [cspaceMintWithCdt_machine_eq h]))
       · cases h
   case none.cspaceCopy.object cnodeId =>
     repeat' split at h
@@ -551,7 +557,8 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
     · exact hF (cspaceCopy_savedRegsKept hInv h)
         ((cspaceCopy_keyFrame _ _ _ _ _ hInv h).stepCoversInv (e := e')
           (hRes := by rw [cspaceCopy_machine_eq h])
-          (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq h])))
+          (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq h]))
+          (hFp := by rw [cspaceCopy_machine_eq h]))
     · cases h
   case none.cspaceMove.object cnodeId =>
     repeat' split at h
@@ -562,7 +569,8 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
     · exact hF (cspaceMove_savedRegsKept hInv h)
         ((cspaceMove_keyFrame _ _ _ _ hInv h).stepCoversInv (e := e')
           (hRes := by rw [cspaceMove_machine_eq h])
-          (hBank := banksKeptOffCore_of_eq (by rw [cspaceMove_machine_eq h])))
+          (hBank := banksKeptOffCore_of_eq (by rw [cspaceMove_machine_eq h]))
+          (hFp := by rw [cspaceMove_machine_eq h]))
     · cases h
   case none.notificationSignal.object notifId =>
     try dsimp only at h

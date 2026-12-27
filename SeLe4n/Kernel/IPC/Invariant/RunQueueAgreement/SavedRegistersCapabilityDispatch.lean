@@ -1615,7 +1615,8 @@ theorem irqHandlerSetNotification_savedRegsKeptOffCore {e ec : CoreId} {line : N
   have C : stepCovers e st1 st' :=
     ((cspaceCopy_keyFrame _ _ _ _ _ hInv1 hC).stepCoversInv
       (hRes := by rw [cspaceCopy_machine_eq hC])
-      (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq hC]))).1
+      (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq hC]))
+      (hFp := by rw [cspaceCopy_machine_eq hC])).1
   have hK : savedRegsKept st1 st' := by
     obtain ⟨_, st2, -, -, hIns, -, rfl⟩ := cspaceCopy_ok_decompose hC
     have i2 := cspaceInsertSlot_preserves_objects_invExt _ _ _ _ hInv1 hIns

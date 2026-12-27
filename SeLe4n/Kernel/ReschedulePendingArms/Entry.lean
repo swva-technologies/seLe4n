@@ -70,6 +70,11 @@ theorem activateThreadOnCore_residentCode (st : SystemState) (c : CoreId) :
   rcases activateThreadOnCore_machine st c with h | ⟨w, h⟩ <;> rw [h]
   exact MachineState.modifyRegsOnCore_residentCode _ _ _
 
+theorem activateThreadOnCore_fpOwnerCode (st : SystemState) (c : CoreId) :
+    (activateThreadOnCore st c).machine.fpOwnerCode = st.machine.fpOwnerCode := by
+  rcases activateThreadOnCore_machine st c with h | ⟨w, h⟩ <;> rw [h]
+  exact MachineState.modifyRegsOnCore_fpOwnerCode _ _ _
+
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (recordPendingFault_machine _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
@@ -84,6 +89,9 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
    machine_chain))
 macro_rules | `(tactic| resident_frame) => `(tactic|
   (rw [activateThreadOnCore_residentCode]))
+
+macro_rules | `(tactic| fp_owner_frame) => `(tactic|
+  (rw [activateThreadOnCore_fpOwnerCode]))
 
 /-- The suspend-and-record disposition covers. -/
 theorem faultSuspendRecord_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.ThreadId)
