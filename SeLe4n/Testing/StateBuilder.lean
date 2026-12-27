@@ -509,13 +509,17 @@ the suites call it where they name the endpoint rather than a capability to it.
 The receiver is the thread running on `core`, so it is first taken off that
 core's run queue, as the dispatcher took it off when it switched to it: the run
 queue shares the wait pair, and a receive that parks the receiver links that
-pair into the endpoint's ring.  The state is the one the receive left, or on a
-refusal the caller's own (`refusalStateFor`). -/
+pair into the endpoint's ring.  The dequeue keeps `core`'s current thread as
+it was, so a receive that completes at once leaves the receiver running.  The
+state is the one the receive left, or on a refusal the caller's own
+(`refusalStateFor`). -/
 @[noinline] def receiveOnCoreUnder (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
     SystemState × Except KernelError Unit :=
-  let st1 := SeLe4n.Kernel.removeRunnableOnCore st tid core
+  let st1 :=
+    let s := SeLe4n.Kernel.removeRunnableOnCore st tid core
+    { s with scheduler := s.scheduler.setCurrentOnCore core (st.scheduler.currentOnCore core) }
   match SeLe4n.Kernel.endpointReceiveResolvedR ctx epId tid
       (SeLe4n.ReplyId.linkCode rid) core st1 with
   | .ok ((), s) => (s, .ok ())
