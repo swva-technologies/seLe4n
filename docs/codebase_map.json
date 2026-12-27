@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "ki5-postboot",
-      "commit_sha": "e7c99402bb3ac44bb831a8cab5883b7f932e68f6",
-      "tree_sha": "111849c72ebf33b70309a21f31f288c291fee491",
-      "committed_at_utc": "2026-12-27T10:12:14+00:00"
+      "branch": "ki4-step5",
+      "commit_sha": "b83bafbc7ff8620259a3e7e856078c27813af4ca",
+      "tree_sha": "f77d35d5f8553554a65be05aa948c39390db1312",
+      "committed_at_utc": "2026-12-27T10:17:26+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "4b4f3e1b3d5591211afffc41b2f93f82a6f3985068fc7c4936df2fa10369b58d"
+    "source_digest": "a82fbf164269079cd25ccb351a90d5c093888bcc6a8499287194ca395933a633"
   },
   "summary": {
     "module_count": 852,

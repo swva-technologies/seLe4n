@@ -59,7 +59,25 @@ post-boot fails the gate on 106 builders; a planted witness (a post-boot
 root routed through a builder of a witness boot-state type) is refused, the
 same builder under a boot entry is not.
 
-CLOSURE_PLACEHOLDER
+**WS-KI closes.**  Every row landed; nothing moved elsewhere.  The context
+section and `KERNEL_IMAGE_PLAN.md` move to `docs/dev_history/planning/`, the
+standing constraints join the live list, and the queue reads WS-SX, WS-PK,
+WS-CB, WS-ET, WS-VZ.  Measured on the Raspberry Pi 5 Lean image against main
+`7658450c` (`v0.37.190`, before KI1; the tree between includes other
+workstreams):
+
+| Measured on the Raspberry Pi 5 Lean image | Before (main `7658450c`, `v0.37.190`) | After (`v0.37.217`) |
+|---|---:|---:|
+| `kernel8.img` (loaded extent) | 7,030,080 B (6.70 MiB) | 4,097,000 B (3.91 MiB) |
+| `.text` | 6,643,712 | 4,022,272 |
+| `.rodata` | 360,448 | 49,152 |
+| `.data` | 17,728 | 17,376 |
+| `.bss` | 233,120 | 88,032 |
+| instructions in the image | 1,661,043 | 1,005,218 |
+| symbols defined (the Lean kernel's) | 46,862 (12,512) | 5,542 (3,308) |
+| archive: modules, compiled IR declarations | 554, 41,682 | 537, 30,232 |
+| IR declarations reached from the roots | 3,707 | 3,482 |
+| pins: `unreached`, `classTwoOnly`, survivors per board | 2,289, 1,161, 980 | 0, 0, none (the survivor pin retired) |
 
 ## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
 

@@ -3539,7 +3539,10 @@ the call graph again from every kernel-image `@[export]` but the
 `lean_kernel_main*` boot entries and fails on any declaration whose type names
 `IntermediateState` or `PlatformConfig` (none is reached today). Plan:
 [`KERNEL_IMAGE_PLAN.md`](KERNEL_IMAGE_PLAN.md).
-CLOSURE_FIGURES
+The closure measured the Raspberry Pi 5 Lean image against main `7658450c`:
+`kernel8.img` 6.70 → 3.91 MiB, `.text` 6.34 → 3.84 MiB, `.rodata` 352 → 48 KiB,
+symbols 46,862 → 5,542, every pin empty (the whole tree between, not WS-KI
+alone; the table is in the plan).
 **Standing constraints it left** (now in the live context's standing constraints): a new compiled declaration of the
 kernel image is reached from its roots or is on a pin with its reason; no
 entry other than boot reaches code typed over boot state; the

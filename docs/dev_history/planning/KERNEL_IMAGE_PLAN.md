@@ -5,7 +5,40 @@
 opened 2026-12-25 beside the wait-queue replacement, by the owner's choice).
 Every row landed; no row stays open and none moved elsewhere.
 
-PLAN_CLOSURE_FIGURES
+**Closing measurement.**  Both images were built by
+`scripts/test_lean_aarch64_archive.sh`, the "before" one from a worktree at
+main `7658450c` (`v0.37.190`, the measurement this plan opened on), the "after"
+one from the closing tree; the sizes are `llvm-size -A` and the archive
+script's own counts.  The QEMU `virt` image has the same section sizes as the
+Raspberry Pi 5 image at the close.  The difference is the whole tree between
+the two commits, so it also holds the other workstreams that landed meanwhile
+(the wait queues, the zero-target pins); WS-KI's own share is not separated.
+
+| Measured on the Raspberry Pi 5 Lean image | Before (main `7658450c`, `v0.37.190`) | After (`v0.37.217`) |
+|---|---:|---:|
+| `kernel8.img` (loaded extent) | 7,030,080 B (6.70 MiB) | 4,097,000 B (3.91 MiB) |
+| `.text` | 6,643,712 | 4,022,272 |
+| `.rodata` | 360,448 | 49,152 |
+| `.data` | 17,728 | 17,376 |
+| `.bss` | 233,120 | 88,032 |
+| instructions in the image | 1,661,043 | 1,005,218 |
+| symbols defined (the Lean kernel's) | 46,862 (12,512) | 5,542 (3,308) |
+| archive: modules, compiled IR declarations | 554, 41,682 | 537, 30,232 |
+| IR declarations reached from the roots | 3,707 | 3,482 |
+| pins: `unreached`, `classTwoOnly`, survivors per board | 2,289, 1,161, 980 | 0, 0, none (the survivor pin retired) |
+
+Every row's acceptance holds on the closing tree: the survivor check finds no
+constant outside the roots' call graph on either board (KI1); both
+compiled-reach lists are empty, so no derived instance, `_auto` constant or
+tactic declaration is on them (KI2, KI3, KI4); the post-boot reach holds no
+boot builder and the witness that routes a post-boot root through one fails
+(KI5).  Nothing was moved elsewhere.  How KI4 met "kernel code only a suite
+calls is driven through the compiled arm instead" is the owner's choice of
+2026-12-26: the suites run generated copies of the specifications
+(`test_copy_all`), so the specifications stay out of the image while tests
+still evaluate them.  Not part of this plan, and left open: the reached kernel
+code itself (about 4 MB of text, each routed syscall arm 100–156 KB) is a code
+size question for a later workstream.
 
 ## Why
 

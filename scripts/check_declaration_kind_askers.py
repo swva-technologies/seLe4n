@@ -1541,7 +1541,15 @@ ASKER_REASONS: dict[str, str] = {
         "since it was doing the right thing before there was a rule, which is why "
         "it is a model rather than a finding.  `axiomSweepIsAxiom` is the second "
         "axiom match: is this constant an axiom, which is why that constructor "
-        "appears twice.",
+        "appears twice.  The cross-check's second constructor match maps a "
+        "constructor to its inductive, whose axioms `Lean.collectAxioms` reports "
+        "complete (an imported constructor's own walk is cut by the "
+        "inductive/constructor cycle).",
+    "SeLe4n/Testing/CompiledReachAnalysis.lean":
+        "`namesBootType` asks whether a TYPE names a boot-state type, through "
+        "the value of a definition of a type and the constructor types of an "
+        "inductive; every other constructor, and a name not in the environment "
+        "(refused), is a leaf.  A different question from the body one.",
     "scripts/check_declaration_kind_askers.py::_FIXTURE_PROBE_PY":
         "THIS GATE'S OWN FIXTURE, and pinning it is the point rather than the "
         "price: a fixture that silently lost its constructor matches would go "
@@ -1733,6 +1741,7 @@ DECLARATION_KIND_ASKERS: dict[str, dict[str, int]] = {
         "axiomInfo": 1, "defnInfo": 1, "thmInfo": 1, "opaqueInfo": 1,
         "quotInfo": 1, "inductInfo": 1, "ctorInfo": 1, "recInfo": 1,
     },
+    "SeLe4n/Testing/CompiledReachAnalysis.lean": {"defnInfo": 1, "inductInfo": 1},
     "SeLe4n/Testing/KernelTransitionReachabilityCensus.lean": {
         "ctorInfo": 1, "inductInfo": 1, "thmInfo": 3,
     },
@@ -1744,7 +1753,7 @@ DECLARATION_KIND_ASKERS: dict[str, dict[str, int]] = {
     },
     "scripts/check_module_axioms.py::PROBE_TEMPLATE": {
         "axiomInfo": 2, "defnInfo": 1, "thmInfo": 1, "opaqueInfo": 1,
-        "quotInfo": 1, "inductInfo": 1, "ctorInfo": 1, "recInfo": 1,
+        "quotInfo": 1, "inductInfo": 1, "ctorInfo": 2, "recInfo": 1,
     },
     "scripts/check_declaration_kind_askers.py::_FIXTURE_PROBE_PY": {
         "ctorInfo": 1, "defnInfo": 1, "thmInfo": 1,
