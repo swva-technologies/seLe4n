@@ -24,15 +24,33 @@ namespace SeLe4n.Platform.Boot
 open SeLe4n.Model
 open SeLe4n.Kernel
 
+/-- Every untyped capability the boot installs is full. -/
+theorem bootFromPlatformCheckedStartedFor_capsFull
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist)
+    (r : SlotRef) (c : Capability) (oid : SeLe4n.ObjId) (ut : UntypedObject)
+    (hc : ist.state.slotCapAt r = some c) (ht : c.target = .object oid)
+    (hO : ist.state.objects[oid]? = some (KernelObject.untyped ut)) :
+    c.freeIndex ≥ ut.regionSize := by
+  have hE := bootFromPlatformCheckedStartedFor_untypedCapsFull cores config ist h r c oid ut hc ht
+    ((SystemState.getUntyped?_eq_some_iff _ _ _).mpr hO)
+  omega
+
 /-- **WS-UC UC8.2: the boot's state requires no byte zero**, so the hardware's
 cleared fact holds of it on every memory. -/
 theorem bootFromPlatformCheckedStartedFor_hwCleared
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist)
-    (M : SeLe4n.GhostMemory) : hwCleared ist.state M := by
-  have hFull := bootFromPlatformCheckedStartedFor_untypedCapsFull cores config ist h
-  refine hwCleared_of_capsFull (fun r c oid ut hc ht hO => ?_) M
-  have hE := hFull r c oid ut hc ht ((SystemState.getUntyped?_eq_some_iff _ _ _).mpr hO)
-  omega
+    (M : SeLe4n.GhostMemory) : hwCleared ist.state M :=
+  hwCleared_of_capsFull (bootFromPlatformCheckedStartedFor_capsFull cores config ist h) M
+
+/-- **WS-UC UC8.2: no writable mapping the boot installs reaches a byte
+required zero** — none is required. -/
+theorem bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    mappedWritablePagesBelowFreeIndex ist.state :=
+  mappedWritablePagesBelowFreeIndex_of_capsFull
+    (bootFromPlatformCheckedStartedFor_capsFull cores config ist h)
 
 end SeLe4n.Platform.Boot

@@ -60,15 +60,6 @@ requires zero reads 0 in the hardware memory `m`. -/
 def hwCleared (st : SystemState) (m : SeLe4n.GhostMemory) : Prop :=
   ∀ a, clearedRequired st a → m a = 0
 
-/-- `untypedRegionsCleared` is `hwCleared` over the model's memory. -/
-theorem untypedRegionsCleared_iff_hwCleared (st : SystemState) :
-    untypedRegionsCleared st ↔ hwCleared st st.machine.memory := by
-  constructor
-  · rintro h a ⟨r, cap, oid, ut, hR, hT, hU, hD, hLo, hHi⟩
-    exact h r cap oid ut hR hT hU hD a hLo hHi
-  · intro h r cap oid ut hR hT hU hD a hLo hHi
-    exact h a ⟨r, cap, oid, ut, hR, hT, hU, hD, hLo, hHi⟩
-
 /-- **What one step owes the hardware's cleared bytes**: every byte `st'`
 requires zero was required zero in `st` with no write of `ws` storing into it,
 or the last write of `ws` that reaches it zeroes it. -/
@@ -85,15 +76,6 @@ theorem hwCleared_step {st st' : SystemState} {m : SeLe4n.GhostMemory}
   rcases hK a hReq with ⟨hOld, hs⟩ | hL
   · exact hwApplyAll_zero_of_noStore (hC a hOld) hs
   · exact hwApplyAll_zero_of_lastReachZeroes hL
-
-/-- A step that requires no new byte zero and stores into none it requires
-owes nothing more. -/
-theorem HwStepKeepsCleared.of_required_subset {st st' : SystemState}
-    {ws : List PhysicalWrite}
-    (hSub : ∀ a, clearedRequired st' a → clearedRequired st a)
-    (hs : ∀ a, clearedRequired st a → ∀ w ∈ ws, ¬ w.stores a) :
-    HwStepKeepsCleared st st' ws :=
-  fun a h => .inl ⟨hSub a h, hs a (hSub a h)⟩
 
 end SeLe4n.Kernel
 

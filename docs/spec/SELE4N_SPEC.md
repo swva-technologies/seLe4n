@@ -13282,6 +13282,26 @@ made it: a core meeting the same lock twice has its second wait reported rather
 than swallowed, which is what distinguishes the enqueue-relative admission step
 from the execution's first one.
 
+#### 11.2.6 Memory the projection does not see: IPC buffer stores
+
+The projection's memory component (`projectMemory`,
+`SeLe4n/Kernel/InformationFlow/Projection.lean`) reads `machine.memory`, and
+the kernel's stores into a thread's IPC buffer never reach that function.
+They are recorded on the physical-write ledger as `PhysicalWrite.storeUserWord`
+(the message words past the registers, `overflowDeliveryWrites`; the badge of a
+transferred capability, `CapTransfer.lean` and `CapTransferInPlace.lean`; an
+error's overflow word, `recordErrorOverflow`), the hardware performs them at
+commit, and the ledger is outside every view (`onCore_pendingPhysicalWrites`,
+`pendingPhysicalWrites_write_preserves_projection`).  So **no non-interference
+theorem today covers a flow through an IPC buffer**: the theorems hold over a
+memory in which those bytes never change.  The flows the arms make are the ones
+their policy gate admits, so no channel is known; what is missing is the proof
+that the bytes a store writes are the bytes the gate admitted, at the address
+the gate admitted.  The proof-only hardware memory of WS-UC UC8.2
+(`hwView`, `SeLe4n/Kernel/Lifecycle/Invariant/HardwareMemory.lean`), which
+applies each entry's ledger in hardware order, is the memory such a proof
+would project.  It is an open proof item of WS-PK (`docs/REGISTERED_DEBT.md`).
+
 ## 12. Licensing and Third-Party Attribution
 
 seLe4n is distributed under the GNU General Public License v3.0 or later

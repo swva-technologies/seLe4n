@@ -48,12 +48,6 @@ def storedWord? : PhysicalWrite → Option (SeLe4n.PAddr × UInt64)
 def stores (w : PhysicalWrite) (a : SeLe4n.PAddr) : Prop :=
   ∃ p v, w.storedWord? = some (p, v) ∧ p.toNat ≤ a.toNat ∧ a.toNat < p.toNat + 8
 
-/-- A write that stores reaches no byte as a zeroing, and the reverse. -/
-theorem not_zeroes_of_stores {w : PhysicalWrite} {a : SeLe4n.PAddr} (h : w.stores a) :
-    ¬ w.zeroes a := by
-  obtain ⟨p, v, hw, -⟩ := h
-  cases w <;> simp_all [storedWord?, zeroes]
-
 open Classical in
 /-- **A recorded write's effect on the hardware's bytes**, as the HAL applies it:
 the bytes it zeroes read 0, a stored word's bytes read its little-endian bytes,

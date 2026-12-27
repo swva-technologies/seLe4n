@@ -22,8 +22,11 @@ write through a writable translation the core may use.
   index of each untyped capability whose region covers it.
 * `UserStoreAdmitted`: a store a core can issue — through a translation its TLB
   caches, or one the page tables give.
+* `userStoreTranslation_consistent`: with the per-core TLB invariant and no
+  shootdown round in flight, every translation a core may store through is the
+  page tables' own — no stale entry survives to user level.
 * `userStore_preserves_hwCleared`: with the per-core TLB invariant and no
-  shootdown pending on the core, a user store keeps the cleared bytes zero.  A
+  shootdown round in flight, a user store keeps the cleared bytes zero.  A
   stale TLB entry for a page already unmapped is covered: the invariant admits
   one only while a shootdown that retires it is pending on that core, and none
   is pending once the entry that unmapped it has exited (the round completes
@@ -62,28 +65,38 @@ noncomputable def userStore (M : SeLe4n.GhostMemory) (S : SeLe4n.PAddr → Prop)
     (vals : SeLe4n.PAddr → UInt8) : SeLe4n.GhostMemory :=
   SeLe4n.GhostFn.ofFn fun a => if S a then vals a else M a
 
+/-- **No stale translation at user level**: with the per-core TLB invariant
+and no shootdown round in flight, every translation a core may store through
+is the page tables' own.  The invariant admits a cached entry the tables no
+longer give only while a descriptor that retires it is pending on that core;
+the entry that unmapped the page completes its round before it exits —
+`completeShootdownRounds` runs inside the kernel-entry lock and waits for every
+acknowledgment, halting on timeout, and the model's round restores quiescence
+(`shootdownRound_quiescent`, `coalescingRound_restores_quiescent`). -/
+theorem userStoreTranslation_consistent {st : SystemState} {c : CoreId} {e : TlbEntry}
+    (hTlb : tlbInvalidationConsistent_perCore st) (hq : shootdownQuiescent st.tlbShootdown)
+    (hA : UserStoreAdmitted st c e) : tlbEntryConsistent st e := by
+  rcases hA.1 with hIn | hC
+  · exact tlbEntryConsistent_of_ok_of_quiescent hq (hTlb c e hIn)
+  · exact hC
+
 /-- **A user store never reaches a byte the state requires zero**, when the
 core's TLB agrees with the page tables or has its stale entries covered by a
 pending shootdown, none is pending on the core, and no writable mapping reaches
 such a byte. -/
 theorem userStore_confined {st : SystemState} {c : CoreId} {e : TlbEntry}
-    (hTlb : tlbInvalidationConsistent_perCore st) (hNone : st.tlbShootdown.pendingOnCore c = [])
+    (hTlb : tlbInvalidationConsistent_perCore st) (hq : shootdownQuiescent st.tlbShootdown)
     (hMap : mappedWritablePagesBelowFreeIndex st) (hA : UserStoreAdmitted st c e)
     {a : SeLe4n.PAddr} (h1 : e.paddr.toNat ≤ a.toNat)
     (h2 : a.toNat < e.paddr.toNat + SeLe4n.pageBytes) : ¬ clearedRequired st a := by
-  have hCons : tlbEntryConsistent st e := by
-    rcases hA.1 with hIn | hC
-    · rcases hTlb c e hIn with hC | ⟨desc, hD, -⟩
-      · exact hC
-      · rw [hNone] at hD; cases hD
-    · exact hC
+  have hCons : tlbEntryConsistent st e := userStoreTranslation_consistent hTlb hq hA
   obtain ⟨rid, root, hRes, hL⟩ := hCons
   exact hMap e.asid rid root e.vaddr e.paddr e.perms hRes hL hA.2 a h1 h2
 
 /-- **A user store keeps the hardware's bytes above every free index zero.** -/
 theorem userStore_preserves_hwCleared {st : SystemState} {c : CoreId} {e : TlbEntry}
     {M : SeLe4n.GhostMemory} {S : SeLe4n.PAddr → Prop} {vals : SeLe4n.PAddr → UInt8}
-    (hTlb : tlbInvalidationConsistent_perCore st) (hNone : st.tlbShootdown.pendingOnCore c = [])
+    (hTlb : tlbInvalidationConsistent_perCore st) (hq : shootdownQuiescent st.tlbShootdown)
     (hMap : mappedWritablePagesBelowFreeIndex st) (hA : UserStoreAdmitted st c e)
     (hS : ∀ a, S a → e.paddr.toNat ≤ a.toNat ∧ a.toNat < e.paddr.toNat + SeLe4n.pageBytes)
     (hC : hwCleared st M) : hwCleared st (userStore M S vals) := by
@@ -91,17 +104,12 @@ theorem userStore_preserves_hwCleared {st : SystemState} {c : CoreId} {e : TlbEn
   unfold userStore
   rw [SeLe4n.GhostFn.read_ofFn]
   by_cases hSa : S a
-  · exact absurd hReq (userStore_confined hTlb hNone hMap hA (hS a hSa).1 (hS a hSa).2)
+  · exact absurd hReq (userStore_confined hTlb hq hMap hA (hS a hSa).1 (hS a hSa).2)
   · simp only [hSa, ite_false]; exact hC a hReq
 
 /-- Draining the ledger requires no byte zero that was not required. -/
 theorem clearedRequired_clearPhysicalWrites (st : SystemState) (a : SeLe4n.PAddr) :
     clearedRequired (clearPhysicalWrites st) a ↔ clearedRequired st a := Iff.rfl
-
-/-- A drained ledger owes nothing. -/
-@[simp] theorem pendingPhysicalWrites_clearPhysicalWrites (st : SystemState) :
-    (clearPhysicalWrites st).pendingPhysicalWrites = [] := by
-  simp [clearPhysicalWrites, SystemState.pendingPhysicalWrites]
 
 /-- With nothing recorded, the hardware memory part-way through an entry is
 the memory it started on. -/
@@ -138,12 +146,24 @@ def HwEntryObligation (entry : SystemState → SystemState → Prop) (I : System
   ∀ st st', entry st st' → I st → st.pendingPhysicalWrites = [] →
     I (clearPhysicalWrites st') ∧ ∀ M, hwCleared st M → hwCleared st' (hwView M st')
 
-/-- **What a run's invariant provides at user level**: the ledger drained, the
-per-core TLB invariant, no shootdown pending on any core, and no writable
-mapping over a byte required zero. -/
+/-- **The per-arm form of the entry obligation**: an entry that keeps `I` and
+owes `HwStepKeepsCleared` over the writes it records (each byte it requires
+zero was required before and no store reaches it, or its last write is a
+zeroing) meets the obligation.  The shape each entry's WS-PK proof takes. -/
+theorem HwEntryObligation.of_keeps {entry : SystemState → SystemState → Prop}
+    {I : SystemState → Prop}
+    (hI : ∀ st st', entry st st' → I st → st.pendingPhysicalWrites = [] → I (clearPhysicalWrites st'))
+    (hK : ∀ st st', entry st st' → I st → st.pendingPhysicalWrites = [] →
+      HwStepKeepsCleared st st' st'.pendingPhysicalWrites) :
+    HwEntryObligation entry I :=
+  fun st st' h hIs hDr => ⟨hI st st' h hIs hDr, fun _ hC => hwCleared_step hC (hK st st' h hIs hDr)⟩
+
+/-- **What a run's invariant provides at user level**: the per-core TLB
+invariant, no shootdown round in flight, and no writable mapping over a byte
+required zero. -/
 def HwUserLevel (I : SystemState → Prop) : Prop :=
-  ∀ st, I st → st.pendingPhysicalWrites = [] ∧ tlbInvalidationConsistent_perCore st ∧
-    (∀ c, st.tlbShootdown.pendingOnCore c = []) ∧ mappedWritablePagesBelowFreeIndex st
+  ∀ st, I st → tlbInvalidationConsistent_perCore st ∧
+    shootdownQuiescent st.tlbShootdown ∧ mappedWritablePagesBelowFreeIndex st
 
 /-- **WS-UC UC8.2: the hardware's bytes above every free index stay zero over
 every run** from a state where they are zero and `I` holds, given what each
@@ -153,19 +173,20 @@ steps of the run. -/
 theorem hwCleared_run {entry : SystemState → SystemState → Prop} {I : SystemState → Prop}
     (hEntry : HwEntryObligation entry I) (hUser : HwUserLevel I)
     {x y : SystemState × SeLe4n.GhostMemory} (hRun : HwRun entry x y)
-    (hI : I x.1) (hC : hwCleared x.1 x.2) : I y.1 ∧ hwCleared y.1 y.2 := by
+    (hI : I x.1) (hDr : x.1.pendingPhysicalWrites = []) (hC : hwCleared x.1 x.2) :
+    I y.1 ∧ y.1.pendingPhysicalWrites = [] ∧ hwCleared y.1 y.2 := by
   induction hRun with
-  | refl => exact ⟨hI, hC⟩
+  | refl => exact ⟨hI, hDr, hC⟩
   | tail _ hStep ih =>
-    obtain ⟨hIb, hCb⟩ := ih
+    obtain ⟨hIb, hDb, hCb⟩ := ih
     cases hStep with
     | kernel h =>
-      obtain ⟨hDr, -, -, -⟩ := hUser _ hIb
-      obtain ⟨hI', hK⟩ := hEntry _ _ h hIb hDr
-      exact ⟨hI', fun a hR => hK _ hCb a ((clearedRequired_clearPhysicalWrites _ a).mp hR)⟩
+      obtain ⟨hI', hK⟩ := hEntry _ _ h hIb hDb
+      exact ⟨hI', clearPhysicalWrites_pending _,
+        fun a hR => hK _ hCb a ((clearedRequired_clearPhysicalWrites _ a).mp hR)⟩
     | user hA hS =>
-      obtain ⟨-, hTlb, hNone, hMap⟩ := hUser _ hIb
-      exact ⟨hIb, userStore_preserves_hwCleared hTlb (hNone _) hMap hA hS hCb⟩
+      obtain ⟨hTlb, hq, hMap⟩ := hUser _ hIb
+      exact ⟨hIb, hDb, userStore_preserves_hwCleared hTlb hq hMap hA hS hCb⟩
 
 /-- **The retype's half of the entry obligation**: from a drained ledger, a
 retype invocation carries the hardware's cleared bytes across the writes it
@@ -178,16 +199,48 @@ theorem untypedRetypeInvoke_hwEntryCleared {src dst : CSpaceAddr} {req : CarveRe
     hwCleared st' (hwView M st') :=
   untypedRetypeInvoke_preserves_hwCleared M hB hR hFit hCm (by rw [hwView_of_drained hDr]; exact hC) h
 
-/-- **A state whose every untyped capability is full requires no byte zero**,
-so any hardware memory satisfies the cleared fact — the boot's case, which
-hands every untyped out full (seL4's `create_untypeds`). -/
+/-- **A state whose every untyped capability is full requires no byte zero** —
+the boot's case, which hands every untyped out full (seL4's
+`create_untypeds`). -/
+theorem not_clearedRequired_of_capsFull {st : SystemState}
+    (hFull : ∀ (r : SlotRef) (cap : Capability) (oid : SeLe4n.ObjId) (ut : UntypedObject),
+      st.slotCapAt r = some cap → cap.target = .object oid →
+      st.objects[oid]? = some (KernelObject.untyped ut) → cap.freeIndex ≥ ut.regionSize)
+    (a : SeLe4n.PAddr) : ¬ clearedRequired st a := by
+  rintro ⟨r, cap, oid, ut, hR, hT, hU, -, hLo, hHi⟩
+  have := hFull r cap oid ut hR hT hU
+  omega
+
+/-- With every untyped capability full, any hardware memory satisfies the
+cleared fact. -/
 theorem hwCleared_of_capsFull {st : SystemState}
     (hFull : ∀ (r : SlotRef) (cap : Capability) (oid : SeLe4n.ObjId) (ut : UntypedObject),
       st.slotCapAt r = some cap → cap.target = .object oid →
       st.objects[oid]? = some (KernelObject.untyped ut) → cap.freeIndex ≥ ut.regionSize)
-    (M : SeLe4n.GhostMemory) : hwCleared st M := by
-  rintro a ⟨r, cap, oid, ut, hR, hT, hU, -, hLo, hHi⟩
-  have := hFull r cap oid ut hR hT hU
-  omega
+    (M : SeLe4n.GhostMemory) : hwCleared st M :=
+  fun a hR => absurd hR (not_clearedRequired_of_capsFull hFull a)
+
+/-- With every untyped capability full, no writable mapping reaches a byte
+required zero, whatever the address spaces map. -/
+theorem mappedWritablePagesBelowFreeIndex_of_capsFull {st : SystemState}
+    (hFull : ∀ (r : SlotRef) (cap : Capability) (oid : SeLe4n.ObjId) (ut : UntypedObject),
+      st.slotCapAt r = some cap → cap.target = .object oid →
+      st.objects[oid]? = some (KernelObject.untyped ut) → cap.freeIndex ≥ ut.regionSize) :
+    mappedWritablePagesBelowFreeIndex st :=
+  fun _ _ _ _ _ _ _ _ _ a _ _ => not_clearedRequired_of_capsFull hFull a
+
+/-- **The run theorem in the per-arm form**: every entry keeps `I` and owes
+`HwStepKeepsCleared` over the writes it records.  Each entry's WS-PK proof
+discharges exactly that pair. -/
+theorem hwCleared_run_of_keeps {entry : SystemState → SystemState → Prop}
+    {I : SystemState → Prop}
+    (hKeepI : ∀ st st', entry st st' → I st → st.pendingPhysicalWrites = [] →
+      I (clearPhysicalWrites st'))
+    (hKeep : ∀ st st', entry st st' → I st → st.pendingPhysicalWrites = [] →
+      HwStepKeepsCleared st st' st'.pendingPhysicalWrites)
+    (hUser : HwUserLevel I) {x y : SystemState × SeLe4n.GhostMemory} (hRun : HwRun entry x y)
+    (hI : I x.1) (hDr : x.1.pendingPhysicalWrites = []) (hC : hwCleared x.1 x.2) :
+    I y.1 ∧ y.1.pendingPhysicalWrites = [] ∧ hwCleared y.1 y.2 :=
+  hwCleared_run (HwEntryObligation.of_keeps hKeepI hKeep) hUser hRun hI hDr hC
 
 end SeLe4n.Kernel

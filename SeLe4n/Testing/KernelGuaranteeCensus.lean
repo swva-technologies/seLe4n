@@ -1932,6 +1932,21 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.untypedRetypeInvoke_newFramesZeroed,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedRegionsCleared,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedRegionsFit,
+  -- The hardware's memory (WS-UC UC8.2): each entry applies its zeroings
+  -- and its ledger in hardware order; the reset clears the hardware's bytes
+  -- over the range it gives back and every carve keeps them zero, so a frame
+  -- a retype makes is zero in the hardware; a user store through a translation
+  -- its core may use never reaches a byte required zero, a stale TLB entry
+  -- included; a run from the boot keeps every byte above every free index
+  -- zero, given each entry's obligation.
+  ``SeLe4n.Kernel.untypedRetypeInvoke_preserves_hwCleared,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_newFramesZeroedInHardware,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_hwEntryCleared,
+  ``SeLe4n.Kernel.userStore_preserves_hwCleared,
+  ``SeLe4n.Kernel.hwCleared_run,
+  ``SeLe4n.Kernel.hwCleared_run_of_keeps,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,
