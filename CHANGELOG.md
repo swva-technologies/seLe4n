@@ -1,3 +1,35 @@
+## v0.37.213 — What Odo needs from the kernel, written into the plans (docs only)
+
+The owner's list of 2026-12-26 ("What Odo needs that seLe4n's plans do not
+have", Odo's §7 items X9–X18 and two items from Odo's test bench) is checked
+against the tree and written into the plans. Each kernel row names the Odo
+item that waits on it, and the hypervisor plan's §4 lists them all. No code
+changes.
+
+- **Changed rows.** `HYPERVISOR_SUPPORT_PLAN.md`: D10 and VZ4.4 leave a
+  guest's debug exceptions in the guest (`MDCR_EL2.TDE` clear unless the VM
+  is created as debugged, fixed for its life; `TDA`, `TDOSA`, `TDRA` set
+  explicitly; `MDSCR_EL1` held at 0) and set `HPMN = 1`, since 0 is
+  CONSTRAINED UNPREDICTABLE without FEAT_HPMN0, which the Cortex-A76 lacks
+  (Odo X12); VZ2.1 carries the debugged flag; D7 and VZ2.2 give an `HVC` or
+  `SMC` exit its arguments `X0`–`X3` and let its reply write `X0`; VZ6.3 adds
+  a query and a withdrawal of an injected interrupt. `UNTYPED_BACKED_CELLS_PLAN.md`:
+  UC8 cleans a cleared frame to the point of coherency at its creation (X16).
+- **New rows.** WS-PK PK4: every committing entry's two-run non-interference,
+  composed over a whole trace (X9). WS-SX SX77.2: `Untyped_Describe` and
+  `CNode_SlotOccupied`, a seLe4n extension (X17). Notes on SX74.1 (X13) and
+  SX77.1 (X16, and the SD card and USB half of X18).
+- **Labels for more than two isolated VMs.** SX53.6 first moves the flow
+  checks and non-interference theorems from the four-valued label to the
+  configured domains and `DomainFlowPolicy`, then states the authority policy
+  over them; SX53.8 takes the domains and their id ranges from one boot input
+  written from a system description (X10, X14; the owner's placement,
+  2026-12-27).
+- **WS-UR registered.** Uncached RAM for devices that do not snoop the caches
+  becomes a workstream of its own, before v1.0.0, after WS-CB and before
+  WS-ET (X18; the owner's placement, 2026-12-27). The queue is WS-SX, WS-KI,
+  WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ.
+
 ## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.211): the
