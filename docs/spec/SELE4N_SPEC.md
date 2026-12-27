@@ -8985,7 +8985,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `fpOwnerKeptOffCore_fpAccessOnCore`, `fpOwnerKeptOffCore_fpReleaseOnCore`), so
   the owner is nobody when the trap fires (`fpOwner_none_of_trapArmed`).  At a
   core's own exit the trap is lifted if and only if the resumed thread owns the
-  registers (`fpExit_lifted_iff_owner`); "owner nobody, trap lifted" arises only
+  registers (`fpReleaseOnCore_owner_iff_lifted`); "owner nobody, trap lifted" arises only
   from another core's final delete of a thread this core still runs, and the
   core's next exit arms the trap before any other thread runs there
   (`restoreCommitKindOnCore_ne_lifted_of_ownerFree`).  Every

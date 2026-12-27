@@ -26755,12 +26755,7 @@ fn fp_read_d0() -> u64 {
 /// `expected`, the value that thread left there before it last yielded, or
 /// anything but `foreign` on its first access.
 #[cfg(feature = "hw_target")]
-fn fp_domain_access(
-    name: &'static str,
-    which: &str,
-    expected: Option<u64>,
-    foreign: u64,
-) -> bool {
+fn fp_domain_access(name: &'static str, which: &str, expected: Option<u64>, foreign: u64) -> bool {
     if heap_allocations_trap(&fp_access(name), which) != Some(true) {
         return false;
     }
@@ -26814,7 +26809,12 @@ fn fp_alternates_across_domains(which: &str) -> bool {
             PARTNER_PRIORITY,
             ROOT_IPC_BUFFER,
         ),
-        invocation("fp-domains-upper-resume", TCB_RESUME, UPPER_THREAD_CAP, [0; 4]),
+        invocation(
+            "fp-domains-upper-resume",
+            TCB_RESUME,
+            UPPER_THREAD_CAP,
+            [0; 4],
+        ),
     ];
     // Each round's steps carry their own names: the gate reads each name once
     // a run.
@@ -26854,7 +26854,10 @@ fn fp_alternates_across_domains(which: &str) -> bool {
             return false;
         }
     }
-    unmeasured(&UPPER_THREAD_DELETE, "the upper-domain thread was not deleted")
+    unmeasured(
+        &UPPER_THREAD_DELETE,
+        "the upper-domain thread was not deleted",
+    )
 }
 
 /// Dispatch one round trip through the syscall seam with IRQs masked, reading
@@ -27715,7 +27718,9 @@ fn remote_thread_run(program: &[u32], at_user: impl FnOnce() -> bool) -> bool {
     }
     let (received, _, _, resumed) = dispatch_round_trip_at(&MOVE_THREAD_RECEIVES, FRAME_VADDR);
     if !matches!(received, Dispatched::Blocked) || resumed.regs[2] != MOVE_MARKER {
-        return fp_remote_failed("the thread's receive did not switch core 0 back to the root task");
+        return fp_remote_failed(
+            "the thread's receive did not switch core 0 back to the root task",
+        );
     }
     if !unmeasured(&MOVE_HOME_SECOND, "the thread was not homed on core 1")
         || !unmeasured(&MOVE_ROOT_WAKES, "the root task's send failed")

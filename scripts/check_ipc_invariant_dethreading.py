@@ -400,12 +400,15 @@ MACHINERY_PINS = {
     # alternative; none mints a declaration.  WS-ZA ZA6.13 adds the
     # `banksKept` automation: the `bank_frame` and `bank_kept` tactics (two
     # `syntax`) and their alternatives over the arms' register-bank frames.
-    ("SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean", "macro"): 1,
-    ("SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean", "macro_rules"): 15,
-    ("SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean", "syntax"): 3,
+    # The `fpOwnerKept` automation adds the `fp_owner_frame` tactic (one
+    # `syntax`, one `macro`) and its alternatives over the arms' FP-owner
+    # frames, in this file and in ReschedulePendingArms/Entry.lean.
+    ("SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean", "macro"): 2,
+    ("SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean", "macro_rules"): 22,
+    ("SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean", "syntax"): 4,
     ("SeLe4n/Kernel/ReschedulePendingArms/Cancellation.lean", "macro_rules"): 2,
     ("SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean", "macro_rules"): 15,
-    ("SeLe4n/Kernel/ReschedulePendingArms/Entry.lean", "macro_rules"): 5,
+    ("SeLe4n/Kernel/ReschedulePendingArms/Entry.lean", "macro_rules"): 6,
     ("SeLe4n/Kernel/ReschedulePendingArms/Ipc.lean", "macro_rules"): 30,
     ("SeLe4n/Kernel/ReschedulePendingArms/Lifecycle.lean", "macro_rules"): 2,
     ("SeLe4n/Platform/FFI.lean", "initialize"): 2,

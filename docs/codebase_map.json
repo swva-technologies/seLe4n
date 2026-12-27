@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "fp-capture",
-      "commit_sha": "7784d7b4094fc44827a38d40fc42d82cfe048140",
-      "tree_sha": "c880c63e5573375157f6a196d9e45215ddbf62cf",
-      "committed_at_utc": "2026-12-27T22:16:42+00:00"
+      "commit_sha": "4848d24390de6b477da88b44bd8f806fa55d822b",
+      "tree_sha": "2346cc22362ec9a8e3cc7bf4ae7f4d78b3035ca4",
+      "committed_at_utc": "2026-12-27T22:17:08+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "1962a18101d2cd7ae5c13c224b6b847890b04bdc3225c5471e051b31a059c3c6"
+    "source_digest": "d49befaa28409fd12261ef40a0e63a11795b834c20b0466e698b8667dbeb6e85"
   },
   "summary": {
     "module_count": 853,
@@ -14845,8 +14845,8 @@
         },
         {
           "kind": "theorem",
-          "name": "fpExit_lifted_iff_owner",
-          "full_name": "SeLe4n.Kernel.Architecture.fpExit_lifted_iff_owner",
+          "name": "fpReleaseOnCore_owner_iff_lifted",
+          "full_name": "SeLe4n.Kernel.Architecture.fpReleaseOnCore_owner_iff_lifted",
           "line": 292,
           "called": [
             "SeLe4n.FpContext",
@@ -14865,14 +14865,14 @@
         },
         {
           "kind": "theorem",
-          "name": "fpExit_lifted_owner_ne_none",
-          "full_name": "SeLe4n.Kernel.Architecture.fpExit_lifted_owner_ne_none",
+          "name": "fpReleaseOnCore_owner_ne_none_of_lifted",
+          "full_name": "SeLe4n.Kernel.Architecture.fpReleaseOnCore_owner_ne_none_of_lifted",
           "line": 317,
           "called": [
             "SeLe4n.FpContext",
-            "SeLe4n.Kernel.Architecture.fpExit_lifted_iff_owner",
             "SeLe4n.Kernel.Architecture.fpOwnerOf",
             "SeLe4n.Kernel.Architecture.fpReleaseOnCore",
+            "SeLe4n.Kernel.Architecture.fpReleaseOnCore_owner_iff_lifted",
             "SeLe4n.Kernel.Architecture.restoreCommitKindOnCore",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.currentOnCore",
@@ -587061,8 +587061,6 @@
             "SeLe4n.Kernel.Architecture.fpAccessOnCore_retry_of_owner",
             "SeLe4n.Kernel.Architecture.fpExitSound_commitTail",
             "SeLe4n.Kernel.Architecture.fpExitSound_release",
-            "SeLe4n.Kernel.Architecture.fpExit_lifted_iff_owner",
-            "SeLe4n.Kernel.Architecture.fpExit_lifted_owner_ne_none",
             "SeLe4n.Kernel.Architecture.fpOwnerKeptOffCore_fpAccessOnCore",
             "SeLe4n.Kernel.Architecture.fpOwnerKeptOffCore_fpReleaseOnCore",
             "SeLe4n.Kernel.Architecture.fpOwner_current_of_trapLifted",
@@ -587071,6 +587069,8 @@
             "SeLe4n.Kernel.Architecture.fpReleaseOnCore_lifted_owner",
             "SeLe4n.Kernel.Architecture.fpReleaseOnCore_of_running",
             "SeLe4n.Kernel.Architecture.fpReleaseOnCore_owner",
+            "SeLe4n.Kernel.Architecture.fpReleaseOnCore_owner_iff_lifted",
+            "SeLe4n.Kernel.Architecture.fpReleaseOnCore_owner_ne_none_of_lifted",
             "SeLe4n.Kernel.Architecture.fpReleaseOnCore_saves_owner",
             "SeLe4n.Kernel.Architecture.fpReleaseOnCore_scheduler",
             "SeLe4n.Kernel.Architecture.frameForShape_unit",

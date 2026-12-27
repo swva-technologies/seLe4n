@@ -30,7 +30,7 @@ of them; boot owns nobody's registers on any core
 (`Platform.Boot.bootFromPlatformCheckedStartedFor_fpExitSound`).
 
 **At a core's own exit the trap is lifted exactly for the owner**
-(`fpExit_lifted_iff_owner`): the kind is `2` if and only if the thread the
+(`fpReleaseOnCore_owner_iff_lifted`): the kind is `2` if and only if the thread the
 core resumes owns its registers after the release, so "owner nobody, trap
 lifted" is never what an own exit leaves.  It arises only when another core's
 final delete clears the owner of a thread this core still runs; no other core
@@ -289,7 +289,7 @@ owner (inside the entry lock nothing else runs between the two).  The trap is
 lifted (kind `2`) if and only if the thread the core resumes owns the
 registers after the release; so "owner nobody, trap lifted" is never an own
 exit's state. -/
-theorem fpExit_lifted_iff_owner (post X : SystemState) (c : CoreId) (live : FpContext)
+theorem fpReleaseOnCore_owner_iff_lifted (post X : SystemState) (c : CoreId) (live : FpContext)
     (hCur : X.scheduler.currentOnCore c = post.scheduler.currentOnCore c)
     (hOwn : fpOwnerOf X c = fpOwnerOf post c) :
     restoreCommitKindOnCore post c = 2 ↔
@@ -314,11 +314,11 @@ theorem fpExit_lifted_iff_owner (post X : SystemState) (c : CoreId) (live : FpCo
 
 /-- ...so an own exit never lifts the trap on a core that owns nobody's
 registers. -/
-theorem fpExit_lifted_owner_ne_none (post X : SystemState) (c : CoreId) (live : FpContext)
+theorem fpReleaseOnCore_owner_ne_none_of_lifted (post X : SystemState) (c : CoreId) (live : FpContext)
     (hCur : X.scheduler.currentOnCore c = post.scheduler.currentOnCore c)
     (hOwn : fpOwnerOf X c = fpOwnerOf post c) (hK : restoreCommitKindOnCore post c = 2) :
     fpOwnerOf (fpReleaseOnCore X c live) c ≠ none := by
-  obtain ⟨t, -, -, -, hO⟩ := (fpExit_lifted_iff_owner post X c live hCur hOwn).mp hK
+  obtain ⟨t, -, -, -, hO⟩ := (fpReleaseOnCore_owner_iff_lifted post X c live hCur hOwn).mp hK
   rw [hO]; simp
 
 /-- **A core that owns nobody's registers arms the trap at its next exit.**
