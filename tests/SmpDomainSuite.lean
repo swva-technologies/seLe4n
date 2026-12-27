@@ -148,10 +148,11 @@ open SeLe4n.Testing
 -- SM5.G.2 cyclic: rotating `length` times returns the index to its start.
 example (st : SystemState) (c : CoreId)
     (hSched : st.scheduler.domainSchedule ≠ [])
-    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length) :
+    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length)
+    (hFits : st.scheduler.domainSchedule.length ≤ 2 ^ 64) :
     (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.domainScheduleIndexOnCore c
       = st.scheduler.domainScheduleIndexOnCore c :=
-  advanceDomainOnCore_cyclic st c hSched hidx
+  advanceDomainOnCore_cyclic st c hSched hidx hFits
 
 -- SM5.G.3: a rotation always lands on a domain that is in the schedule.
 example (st : SystemState) (c : CoreId) :
@@ -210,10 +211,11 @@ example (st : SystemState) (c : CoreId)
 example (st : SystemState) (c : CoreId)
     (hSched : st.scheduler.domainSchedule ≠ [])
     (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length)
+    (hFits : st.scheduler.domainSchedule.length ≤ 2 ^ 64)
     (hConsistent : domainConsistentOnCore st c) :
     (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.activeDomainOnCore c
       = st.scheduler.activeDomainOnCore c :=
-  advanceDomainOnCore_cyclic_activeDomain st c hSched hidx hConsistent
+  advanceDomainOnCore_cyclic_activeDomain st c hSched hidx hFits hConsistent
 
 -- SM5.G completion: the LIVE domain-tick transition `scheduleDomainOnCore` preserves the
 -- SM4.C `activeDomainOnCore_isInDomainSchedule` invariant.

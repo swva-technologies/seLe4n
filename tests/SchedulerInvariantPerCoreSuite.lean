@@ -246,7 +246,7 @@ example {st : SystemState} (vc : Option SeLe4n.ThreadId) :
 
 -- §2.6  The composed-write pairwise theorem: writing all three of c₂'s
 --       slots the invariant reads.
-example {st : SystemState} (vc : Option SeLe4n.ThreadId) (vrq : SeLe4n.Kernel.RunQueue) (vdtr : Nat) :
+example {st : SystemState} (vc : Option SeLe4n.ThreadId) (vrq : SeLe4n.Kernel.RunQueue) (vdtr : UInt64) :
     schedulerInvariant_perCore
       { st with scheduler :=
         ((st.scheduler.setCurrentOnCore ⟨1, by decide⟩ vc).setRunQueueOnCore
@@ -291,7 +291,7 @@ example {st : SystemState}
 
 -- §2.10  Extended-aggregate pairwise independence.
 example {st : SystemState} (vc : Option SeLe4n.ThreadId) (vrq : SeLe4n.Kernel.RunQueue)
-    (vdtr : Nat) (vrepl : SeLe4n.Kernel.ReplenishQueue) :
+    (vdtr : UInt64) (vrepl : SeLe4n.Kernel.ReplenishQueue) :
     schedulerInvariant_perCore_extended
       { st with scheduler :=
         (((st.scheduler.setCurrentOnCore ⟨1, by decide⟩ vc).setRunQueueOnCore

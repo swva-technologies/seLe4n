@@ -204,8 +204,7 @@ example (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB) (st3
 (via `switchDomainOnCore`), NOT the tick — so a running thread never outlives its
 domain.  `switchDomainOnCore_rotates` is the rotation witness. -/
 example (st : SystemState) (c : CoreId) (entry : DomainScheduleEntry) (st' : SystemState)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry)
+    (hLookup : st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
     (hSched : st.scheduler.domainSchedule ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.activeDomainOnCore c = DomainScheduleEntry.domain entry :=
