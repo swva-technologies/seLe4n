@@ -1,3 +1,49 @@
+## vVERSION_TBD — Image slimming: no kernel code only tests reach (WS-KI KI4 step 5)
+
+Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:
+`classTwoOnly` 152 → 0 against main (v0.37.212), `unreached` stays 0, and the
+kernel image's reach from its roots is unchanged up to specialisation names
+(measured on the branch before taking main; 3,482 declarations after).  No pin gains a row; no theorem is deleted.
+
+**Lock brackets and lock sets.**  A bracket's declared lock set is a ghost
+function, so the compiled entries no longer build one; the lock sets only
+proofs and the export census name are `noncomputable`.
+
+**Equality of kernel types.**  Derived `DecidableEq` instances only proofs
+and tests use are written out as `noncomputable` instances, field by field or
+on constructor indices (`deriving noncomputable instance` for the two
+queued-lock records).  Where kernel code compares values (object, thread and
+scheduling-context ids, domains, priorities, lookup faults, reply-stack
+links), the instance compares the fields' words inline; `MemoryKind` and
+`SyscallId` keep the derived instance, inlined.
+
+**Inline or proof-only, by what reaches it.**  Each remaining definition is
+`@[inline]` where the compiler already inlined it into a kernel caller
+(the board checks `budgetSufficientCheck` and `registerContextStableCheck`,
+the boot table pages, the donation
+frame push, the run-queue footprint helpers and others), or `noncomputable`
+together with the specification-only callers that reach it (the spec-level
+sender decode and capability request chain, the declassification event, the
+donation specification the harness drives, the default machine
+configuration, TLB-entry comparison).  The suites, the harness and the
+probes run their generated test copies.  One Tier 3 negative anchor is
+narrowed: `keepDonatedSchedContextResolvedImpl` may be `@[inline]`, since it
+replaces no constant through `@[csimp]` and never names the resolved pop;
+`keptPopCommitsImpl` stays refused.
+
+**The platform binding carries no runtime contract.**  Nothing read
+`PlatformBinding.runtimeContract`: the boot takes the machine configuration,
+the boot and interrupt contracts and the boot root, and the runtime adapters'
+proofs name a board's contract directly.  The field carried the board's
+register-context and memory-access decisions into the kernel image, where
+only a suite ran them.  It is removed, and `rpi5RuntimeContract` and its two
+decisions are `noncomputable`.
+
+**Plan.**  `KERNEL_IMAGE_PLAN.md` records step 5 and adds KI5 (from WS-FZ
+FZ3, the owner's move of 2026-12-26): no boot builder, derived from its type
+(`IntermediateState`, `PlatformConfig`), reachable from the post-boot roots,
+as a compiled-reach gate rule.
+
 ## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.211): the
