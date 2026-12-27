@@ -138,7 +138,7 @@ completed before implementation.
 | `setPriority` | `seL4_TCB_SetPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetPriority` to `setPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
 | `setMCPriority` | `seL4_TCB_SetMCPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetMCPriority` to `setMCPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
 | `suspend` | `seL4_TCB_Suspend` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM6.E). Wired as `SyscallId.tcbSuspend` to `suspendThreadOnCore` in `IPC/CrossCore/Cancellation.lean`. | Complete |
-| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `SyscallId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is, one blocked in an IPC has the IPC cancelled through the suspend, and an `Inactive` one is resumed by `resumeThreadOnCore`. | Complete |
+| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `SyscallId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is; one blocked in an IPC has the IPC cancelled as seL4-MCS's `cancelIPC` does (`restartCancel`: the IPC teardown, the pending-state clear and the `Inactive` mark, with no deschedule, release removal, yield cancel or scheduling point, since a blocked thread is placed on no core), then its fault retired and the resume run; an `Inactive` one is resumed by `resumeThreadOnCore` after its fault is retired. The compiled arm is `restartPerform`, refused only for a target that is no thread. | Complete |
 | `setIPCBuffer` | `seL4_TCB_SetIPCBuffer` | **IMPLEMENTED** (D3, v0.24.2). `setIPCBufferOp` in `Architecture/IpcBufferValidation.lean`, wired as `SyscallId.tcbSetIPCBuffer`. | Complete |
 -/
 
@@ -5990,9 +5990,10 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
         -- branch and rewound to the old fault PC.  A thread carrying no fault
         -- is untouched (`retirePendingFaultForResume_of_no_fault`).
         --
-        -- WS-SX SX4: the arm is seL4's `restart` (`restartThreadOnCore`): a
-        -- thread blocked in an IPC is stopped too, so its IPC is cancelled and
-        -- it is resumed; a thread that is not stopped is left as it is.
+        -- WS-SX SX4: the arm is seL4-MCS's `restart` (`restartThreadOnCore`):
+        -- a thread blocked in an IPC is stopped too, so its IPC is cancelled
+        -- (`restartCancel`, seL4's `cancelIPC`) and it is resumed; a thread
+        -- that is not stopped is left as it is.
         match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
@@ -11484,8 +11485,9 @@ theorem dispatchWithCapChecked_layer2_decode_pure
       deschedule, the state writes, the release removal, the yield-link
       cancel and the scheduling point.
     - `.tcbResume` → `restartThreadOnCore_preserves_projection` (AK6F.19):
-      the fault retire and the resume, after the suspend for a thread blocked
-      in an IPC.
+      the fault retire and the resume, after the IPC cancel
+      (`restartCancel_projection_schedulingPoint`) for a thread blocked in an
+      IPC.
 
     The finalising delete, the step `.cspaceDelete`, `.cspaceRevoke` and
     `.tcbSetSpace` run, at a hidden CNode, hidden roots for the tables and

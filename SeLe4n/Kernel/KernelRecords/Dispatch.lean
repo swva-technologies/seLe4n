@@ -484,15 +484,19 @@ theorem dispatchCapabilityOnly_recordsStage
               simp only [hRes] at hStep
               cases hStep
               rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
-                hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
+                hRes | ⟨tcb, -, -, -, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
               · exact fun h =>
                   have S := RecordsStep.retirePendingFaultForResume st vtid.val
                     (KernelRecords.objects_invExt h)
                   RecordsStage.of_step (S.trans (RecordsStep.resumeThreadOnCore S.invExt hRes)) h
               · exact fun h =>
-                  have S1 := RecordsStep.suspendThreadOnCore (KernelRecords.objects_invExt h) hSus
-                  have S2 := S1.trans (RecordsStep.retirePendingFaultForResume st1 vtid.val S1.invExt)
+                  have S1 := RecordsStep.restartCancel st vtid tcb (KernelRecords.objects_invExt h)
+                  have S2 := S1.trans (RecordsStep.retirePendingFaultForResume _ vtid.val S1.invExt)
                   RecordsStage.of_step (S2.trans (RecordsStep.resumeThreadOnCore S2.invExt hRes)) h
+              · exact fun h =>
+                  have S1 := RecordsStep.restartCancel st vtid tcb (KernelRecords.objects_invExt h)
+                  RecordsStage.of_step
+                    (S1.trans (RecordsStep.retirePendingFaultForResume _ vtid.val S1.invExt)) h
               · exact RecordsStage.refl _
     all_goals try cases hStep
   case tcbSetPriority =>

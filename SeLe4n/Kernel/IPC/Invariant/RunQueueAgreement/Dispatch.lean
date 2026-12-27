@@ -653,17 +653,20 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
               simp only [hRes] at hStep
               cases hStep
               rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
-                hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
+                hRes | ⟨tcb, hT, hA, hB, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
               · exact (retirePendingFaultForResume_runQueueStage st vtid.val).entry.trans
                   (resumeThreadOnCore_runQueueEntryStage
                     (hH.retirePendingFaultForResume vtid.val hInv) hRes)
-              · exact (suspendThreadOnCore_runQueueEntryStage
-                  (validateThreadIdArg_ok_val_not_idle hVal) hRings hSus).trans
-                  ((retirePendingFaultForResume_runQueueStage st1 vtid.val).entry.trans
+              · exact (restartCancel_runQueueEntryStage
+                  (validateThreadIdArg_ok_val_not_idle hVal) hRings hT hA hB).trans
+                  ((retirePendingFaultForResume_runQueueStage _ vtid.val).entry.trans
                     (resumeThreadOnCore_runQueueEntryStage
-                      ((suspendThreadOnCore_holdersNameTheirContexts hInv hH hSus).retirePendingFaultForResume
-                        vtid.val (suspendThreadOnCore_preserves_objects_invExt _ _ _ _ _ hInv hSus))
+                      ((restartCancel_holdersNameTheirContexts hInv hH).retirePendingFaultForResume
+                        vtid.val (Lifecycle.Suspend.restartCancel_preserves_objects_invExt _ _ _ hInv))
                       hRes))
+              · exact (restartCancel_runQueueEntryStage
+                  (validateThreadIdArg_ok_val_not_idle hVal) hRings hT hA hB).trans
+                  (retirePendingFaultForResume_runQueueStage _ vtid.val).entry
               · exact ⟨SystemState.RunQueueLinkStage.refl _, fun _ _ _ d => d⟩
     all_goals try cases hStep
   case tcbSetPriority =>

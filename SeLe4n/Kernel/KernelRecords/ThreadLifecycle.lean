@@ -139,6 +139,19 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
       have S7 := S6.trans (of_frame (RecordsFrame.cancelYieldTo _ vtid.val S6.invExt))
       exact S7.trans (of_coreFrame (suspendRescheduleOnCore S7.invExt hStep))
 
+/-- **The restart's cancel keeps the records** (seL4-MCS's `cancelIPC`): the
+suspend's cancel, then the pending-state clear and the `.Inactive` mark. -/
+theorem restartCancel (st : SystemState) (vtid : SeLe4n.ValidThreadId) (tcb : TCB)
+    (hInv : st.objects.invExt) :
+    RecordsStep st (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+  have S2 := cancelIpcKeepingContexts st vtid.val tcb hInv
+  have S4 := S2.trans (show RecordsStep _ (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
+    unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+    exact updateTcb _ _ S2.invExt fun _ _ => TcbStaysParked.of_fields rfl rfl rfl)
+  exact S4.trans (updateTcb _ vtid.val S4.invExt
+    (f := fun t => { t with threadState := .Inactive })
+    fun _ _ => TcbStaysParked.of_parked (.inl rfl))
+
 end RecordsStep
 
 /-- The restore's field clear leaves the thread `.ready`. -/

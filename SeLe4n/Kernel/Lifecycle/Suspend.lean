@@ -454,7 +454,7 @@ the full Inactive→Ready transition:
 
 `resumeThreadOnCore st vtid bootCoreId` with an unbound thread (home = `bootCoreId`)
 resumes and reschedules inline on the boot core, with no SGI. -/
-def resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCore : CoreId)
+noncomputable def resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCore : CoreId)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let tid : SeLe4n.ThreadId := vtid.val
   -- AK7-clean: read through the typed `getTcb?` accessor — it returns `none` for

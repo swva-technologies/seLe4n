@@ -509,7 +509,6 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
   obtain ⟨rq2, rqe2, cu2, act2, dtr2, dsch2, dsi2, cdts2, rpl2, rh2, cnt2, lte2, rp2⟩ := s₂
   simp_all
 
-
 /-! ### WS-SM SM4.B phase-2: per-core setter/accessor reduction algebra
 
 The store-load algebra for the per-core setters: reading core `c`'s slot
@@ -1274,10 +1273,6 @@ theorem setReleaseCountOnCore_pred (s : SchedulerState) (c : CoreId) (w : UInt64
     simp only [UInt64.toNat_ofNat', UInt64.reduceToNat]
     omega
 
-/-- The count, read as its word. -/
-theorem releaseCountOnCore_eq_word (s : SchedulerState) (c : CoreId) :
-    s.releaseCountOnCore c = (s.releaseCountWordOnCore c).toNat := rfl
-
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
@@ -1502,7 +1497,6 @@ the object types, where the reserved-object refusal reads them. -/
 
 /-- The address of line `line`'s node slot. -/
 @[inline] def irqNodeAddr (line : Nat) : SlotRef := ⟨irqNodeId line, irqNodeSlot⟩
-
 
 /-- R7-A.3: Per-VAddr TLB flush — invalidates entries for a specific (ASID, VAddr).
     On ARM64 this corresponds to `TLBI VAE1, <asid, vaddr>`.
@@ -2408,7 +2402,6 @@ theorem SystemState.default_objects_getElem? (k : SeLe4n.ObjId) :
     (default : SystemState).objects[k]? = none :=
   ObjectStore.getElem?_emptyCollection _
 
-
 /-- WS-UC UC3: the boot's empty state satisfies `allTablesInvExtK`: its tables
 are empty, the two boot-sized ones as much as the default's. -/
 theorem SystemState.bootEmpty_allTablesInvExtK :
@@ -2634,7 +2627,7 @@ into its decode and its perform.  `admitted` is the checks, read from the state
 before anything is written; when they pass, `perform` is the write, total, and
 the state is handed to it alone, so every table it writes is written in place.
 Refused, it runs the operation `k` that `K` wraps, and `next` on its result,
-rather than `K` itself (`ofCheckedThen_eq`).  `K` hands `k`'s refusal on as a refusal of another type,
+rather than `K` itself.  `K` hands `k`'s refusal on as a refusal of another type,
 which builds a cell whenever `k`'s refusal is a shared constant; here `k`'s
 refusal meets the caller's own match and is never rebuilt. -/
 @[inline] def RefusalCarrying.ofCheckedThen (admitted : Bool)
@@ -2649,25 +2642,6 @@ refusal meets the caller's own match and is never rebuilt. -/
         match next b with
         | .error e => .error (e, st)
         | .ok r => .ok r
-
-/-- `ofCheckedThen` is `ofKernel K` when `K` is `k` then `next`, and an
-admitted `K` is `perform`. -/
-theorem RefusalCarrying.ofCheckedThen_eq (admitted : Bool)
-    (perform : SystemState → SystemState) (k : SystemState → Except KernelError β)
-    (next : β → Except KernelError (Unit × SystemState)) (K : Kernel Unit) (st : SystemState)
-    (hK : K st = match k st with
-      | .error e => .error e
-      | .ok b => next b)
-    (h : admitted = true → K st = .ok ((), perform st)) :
-    RefusalCarrying.ofCheckedThen admitted perform k next st = RefusalCarrying.ofKernel K st := by
-  unfold RefusalCarrying.ofCheckedThen
-  cases admitted with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, RefusalCarrying.ofKernel, hK]
-    cases k st with
-    | error e => rfl
-    | ok b => dsimp only; cases next b <;> rfl
-  | true => simp only [↓reduceIte, RefusalCarrying.ofKernel, h rfl]
 
 /-- **The split form whose refusal is read from the state**: the checks read
 before any write; admitted, `perform` on the state handed to it alone; refused,
@@ -7041,8 +7015,6 @@ theorem default_systemState_objectTypeMetadataConsistent :
     SystemState.default_objects_getElem? oid
   rw [h₁, h₂]; rfl
 
-
-
 -- ============================================================================
 -- WS-H16/A-13: objectIndex liveness — index membership implies object existence
 -- ============================================================================
@@ -8228,7 +8200,6 @@ theorem rewriteObject_preserves_bookkeepingAgrees (st : SystemState)
     bookkeepingAgrees (st.rewriteObject id new h) :=
   hA.of_kept (rewriteObject_bookkeepingKept st id new h hInv)
 
-
 -- ----------------------------------------------------------------------------
 -- The witnessed lookups: the typed read with its own equation
 -- ----------------------------------------------------------------------------
@@ -9338,7 +9309,6 @@ theorem BookkeepingKept.updateSchedContext (st : SystemState) (scId : SeLe4n.Sch
   · exact rewriteObject_bookkeepingKept _ _ _ _ hInv
   · exact .refl st
 
-
 -- ============================================================================
 -- The endpoint and notification twins of the witnessed lookup (`v0.35.74`) —
 -- what the two queue sweeps read before they rewrite
@@ -9722,7 +9692,6 @@ theorem withObjectStored_objectIndex_length_le (st : SystemState) (id : SeLe4n.O
     (obj : KernelObject) :
     (st.withObjectStored id obj).objectIndex.length ≤ st.objectIndex.length + 1 :=
   storeObject_objectIndex_length_le st _ id obj (storeObject_eq_withObjectStored st id obj)
-
 
 /-! ### WS-UC UC3: the state-level table writes never shrink a table
 

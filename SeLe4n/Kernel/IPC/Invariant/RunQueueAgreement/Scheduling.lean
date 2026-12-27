@@ -870,6 +870,61 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
       exact (suspendThreadOnCore_cancelled_runQueueEntryStage hNI hRings hT hA).trans
         (suspendRescheduleOnCore_runQueueEntryStage hStep)
 
+/-- Between scheduling points a thread blocked in an IPC is placed on no core:
+every queued thread and every current one is runnable, so ready in IPC. -/
+theorem placedCoreOf?_eq_none_of_blocked {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
+    (hD : st.currentDequeuedUnique) (hT : st.getTcb? tid = some tcb)
+    (hB : tcb.ipcState ≠ .ready) : placedCoreOf? st tid = none := by
+  have hNR : ¬ st.runnable tid := fun ⟨x, hx, hr⟩ => by
+    rw [hT] at hx; cases hx; exact hB hr.1
+  unfold placedCoreOf?
+  refine List.find?_eq_none.mpr fun c _ => ?_
+  simp only [Bool.or_eq_true, beq_iff_eq, not_or]
+  refine ⟨fun hq => hNR (hD.queuedRunnable c tid hq), fun hc => ?_⟩
+  rcases (hD.current c tid hc).2.2 with h | h
+  · cases h
+  · exact hNR h
+
+/-- WS-SX SX4: **the restart's cancel** (seL4-MCS's `cancelIPC`): the suspend's
+cancel, then the pending-state clear and the `Inactive` store on a thread that,
+blocked in an IPC, no core holds — so nothing is taken off a run queue. -/
+theorem restartCancel_runQueueEntryStage {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    (hNI : isIdleThreadId vtid.val = false) (hRings : waitRingsConsistent st)
+    (hT : st.getTcb? vtid.val = some tcb) (hA : tcb.threadState ≠ .Inactive)
+    (hB : tcb.ipcState ≠ .ready) :
+    SystemState.RunQueueEntryStage st (restartCancel st vtid tcb) := by
+  have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
+    (cancelVictimWaits.of_getTcb hT)
+  unfold restartCancel clearPendingStateValid clearPendingState
+  refine SystemState.RunQueueEntryStage.of_inv ?_ fun hInv hR hD => ?_
+  · exact hS1.1.trans
+      ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
+        (f := fun tcb => { tcb with
+          pendingMessage := none
+          timeoutBudget := none })
+        (fun _ _ => rfl)).trans
+        (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
+          (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
+  have hP : placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val = none :=
+    (cancelIpcKeepingContexts_placedCoreOf? _ _ _ hInv _).trans
+      (placedCoreOf?_eq_none_of_blocked hD hT hB)
+  have hRun := cancelIpcKeepingContexts_victim_runnable st _ tcb hInv
+    (ValidThreadId.isReserved_false vtid) hT hA
+  refine hS1.entry.trans ?_
+  have h := descheduleAtPlacedThenOffWrites_runQueueEntryStage
+    (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
+    (f := fun tcb => { tcb with
+      pendingMessage := none
+      timeoutBudget := none })
+    (g := fun t => { t with threadState := .Inactive })
+    (fun _ x hx => by
+      obtain ⟨y, hy, hr⟩ := hRun
+      rw [hx] at hy; cases hy; exact hr.1)
+    hNI (fun _ _ => rfl) (fun _ _ => rfl) (fun _ h => h)
+  rw [hP] at h
+  exact h
+
 /-- The resume's fault retirement: one TCB rewrite of the restart frame. -/
 theorem retirePendingFaultForResume_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId) :
     RunQueueStage st (retirePendingFaultForResume st tid) := by

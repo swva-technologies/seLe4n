@@ -2867,7 +2867,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem rewriteObject_schedC
 # rewrite so a context naming no origin is no write at all.
 
 # The suspend's G6 follows the pending-state clear, as a typed rewrite.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def suspendThreadOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*      let st := clearPendingStateValid st vtid(\n([ \t][^\n]*)?)*      let st := st\.updateTcb tid fun t => \{ t with threadState := \.Inactive \}" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def suspendThreadOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*      let st := clearPendingStateValid st vtid(\n([ \t][^\n]*)?)*      let st := st\.updateTcb tid fun t => \{ t with threadState := \.Inactive \}" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 # NEGATIVE: the suspend declaration inserts nothing raw (the raw inserts left
 # in that file are theorem STATEMENTS about the store, in their own
 # declarations, which a declaration-bounded gap cannot reach).
@@ -4733,7 +4733,6 @@ run_check "INVARIANT" rg -n -U '^        \| exact tcbRestart_savedRegsKeptOffCor
 # bank (`currentFreeOrMatched`), and the census of the scheduling point under
 # that premise writes nothing on the match.
 run_check "INVARIANT" rg -n '^def currentFreeOrMatched \(' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
-run_check "INVARIANT" rg -n '^theorem handleRescheduleSgiOnCore_currentFreeOrMatched($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
 run_check "INVARIANT" rg -n '^theorem handleRescheduleSgiOnCore_savedRegsWrittenFree_of_freeOrMatched($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
 run_check "INVARIANT" rg -n '^theorem tcbRestart_savedRegsKeptOffCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
 run_check "INVARIANT" rg -n '^        \| exact copyThreadSpacesZombie_savedRegsKeptOffCore B hB hS\)$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
@@ -6292,7 +6291,7 @@ run_check "INVARIANT" rg -n 'Architecture\.stageWokenDelivery st. wokenReceiver\
 run_check "INVARIANT" rg -n '^noncomputable def retirePendingFaultForResume($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Fault.lean
 run_check "INVARIANT" rg -n 'match Lifecycle\.Suspend\.restartThreadOnCore st vtid executingCore with' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^      resumeThreadOnCore \(retirePendingFaultForResume st vtid\.val\) vtid executingCore$' SeLe4n/Kernel/IPC/CrossCore/Restart.lean
-run_check "INVARIANT" rg -n '^        resumeThreadOnCore \(retirePendingFaultForResume st1 vtid\.val\) vtid executingCore$' SeLe4n/Kernel/IPC/CrossCore/Restart.lean
+run_check "INVARIANT" rg -n '^      let st1 := retirePendingFaultForResume \(restartCancel st vtid tcb\) vtid\.val$' SeLe4n/Kernel/IPC/CrossCore/Restart.lean
 run_check "INVARIANT" rg -n '^theorem retirePendingFaultForResume_pendingFault_none($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Fault.lean
 # (4) the unknown-syscall fault has a live producer: the SVC arm routes an
 #     invalid syscall id to the seam instead of publishing an error frame;
@@ -7238,9 +7237,10 @@ run_check "INVARIANT" rg -n '^theorem vspaceUnmapFrameCap_eq_teardownAt($|[ ({:\
 run_check "INVARIANT" rg -n -U '^          if vspaceUnmapFrameCapAdmittedAt cnode slot st then\n            \.ok \(\(\), vspaceUnmapFrameCapPerformAt executingCore cnode slot st\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapFrameCap_eq_performAt($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^@\[noinline\] def vspaceUnmapFrameCapPerformAt($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
-# A resume of a thread that is not stopped hands the state back whole.
-run_check "INVARIANT" rg -n '^        if Lifecycle\.Suspend\.restartLeavesAsIs st vtid\.val then \.ok \(\(\), st\) else$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n '^theorem restartThreadOnCore_of_leavesAsIs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Restart.lean
+# The restart (seL4-MCS `restart`) is refused only for a target that is no
+# thread; every other case commits as the in-place perform.
+run_check "INVARIANT" rg -n '^          \(fun st => restartPerform st vtid executingCore\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
+run_check "INVARIANT" rg -n '^theorem restartThreadOnCore_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_vspaceUnifyInstruction_unauthorized($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # The gate must be present in both ASID-naming arms.  That is guaranteed by the
 # `…_unauthorized` theorems anchored above rather than by a grep: each
@@ -12566,7 +12566,7 @@ run_check "INVARIANT" rg -n 'fn lean_syscall_dispatch_cross_core' rust/sele4n-ha
 # both Rust ends, so the seam cannot return unnoticed.
 run_negative_check "INVARIANT" rg -n '@\[export suspend_thread_cross_core\]' SeLe4n
 run_negative_check "INVARIANT" rg -n 'fn (sele4n_suspend_thread|suspend_thread_cross_core)\b' rust/sele4n-hal/src
-run_check "INVARIANT" rg -n '^def suspendThreadOnCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
+run_check "INVARIANT" rg -n '^noncomputable def suspendThreadOnCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
 run_check "INVARIANT" rg -n '^theorem suspendThreadOnCore_sgi_remote_reschedule($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
 run_check "INVARIANT" rg -n '^theorem crossCoreSgiBody_remote_deschedule($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/CoreDispatch.lean
 # WS-SM SM6.E (PR #831 review 2): the suspend's scheduling point and the diff
@@ -15359,7 +15359,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def cancelI
 # The live suspend: the placement is captured on the pre-state -- where the
 # footprint declares it -- and the G4 removal is `descheduleAt` at that capture;
 # the home removal and the running-core removal are gone from the body.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def suspendThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*let placed := placedCoreOf\? st tid[^\n]*(\n([ \t][^\n]*)?)*let st := descheduleAt st tid placed" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def suspendThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*let placed := placedCoreOf\? st tid[^\n]*(\n([ \t][^\n]*)?)*let st := descheduleAt st tid placed" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def suspendThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*removeRunnableOnCore st tid" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 # The footprints resolve the same pre-state expression the transitions capture,
 # and the composite's footprint covers the core the post-reclaim removal writes.
@@ -15636,7 +15636,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cancelIpcBlockingRe
 # and the reclaim stays only where the reply object's own finalisation runs it.
 run_check "INVARIANT" rg -n '^theorem cancelIpcBlockingOnCore_eq_reclaimed_deschedule($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cancelIpcBlockingOnCore [^\n]*(\n([ \t][^\n]*)?)*descheduleThread \(cancelIpcBlockingReclaimed victim tcb st\) victim executingCore" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def suspendThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*let st := cancelIpcKeepingContexts st tid tcb" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def suspendThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*let st := cancelIpcKeepingContexts st tid tcb" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def suspendThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*cancelIpcBlockingReclaimed" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 # The bare teardown must not come back as either pipeline's G2.  Bounded to the
 # declaration, so the reclaim-complete teardown's own body and every frame lemma
@@ -17500,7 +17500,7 @@ run_check "INVARIANT" bash -lc 'rg -n -U "^def restoreToReadyStaging[^\n]*(\n([ 
 run_negative_check "INVARIANT" bash -lc 'rg -n -U "^(noncomputable )?def restoreToReadyStaging[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/Lifecycle/Suspend.lean | rg -e "pendingReceiveReplyCode" -e "setIpcState"'
 # WS-ZA ZA6.33: every resume resumes the context the thread runs on (seL4-MCS
 # `restart` -> `schedContext_resume`) and enqueues only a schedulable thread.
-run_check "INVARIANT" bash -lc 'rg -n -U "^def resumeThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/Lifecycle/Suspend.lean | rg -F "if resumeSchedulable st2 tid then"'
+run_check "INVARIANT" bash -lc 'rg -n -U "^noncomputable def resumeThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/Lifecycle/Suspend.lean | rg -F "if resumeSchedulable st2 tid then"'
 # (5) THE RETIRED READINGS STAY DELETED (their witness went with the frozen
 # stack, whose resume they described).
 run_negative_check "INVARIANT" rg -n 'retiredFrozenResumeClear|retiredFrozenPreempts' SeLe4n/
