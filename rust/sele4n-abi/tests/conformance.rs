@@ -16,7 +16,7 @@ use sele4n_types::*;
 
 /// Helper: encode a syscall request and verify register contents.
 fn verify_regs(req: &SyscallRequest, expected: &[(usize, u64, &str)]) {
-    let regs = encode_syscall(req).unwrap();
+    let regs = encode_syscall(req);
     for &(idx, expected_val, name) in expected {
         assert_eq!(
             regs[idx], expected_val,
@@ -404,7 +404,7 @@ fn xval_015_notification_signal() {
         syscall_id: SyscallId::NotificationSignal,
         reply_cap: CPtr::NULL,
     };
-    let regs = encode_syscall(&req).unwrap();
+    let regs = encode_syscall(&req);
     assert_eq!(regs[0], 500, "x0=CPtr(notification)");
     assert_eq!(regs[1], 0, "x1=MessageInfo(empty)");
     assert_eq!(regs[2], 0, "x2=msg_regs[0] carries no badge");
@@ -432,7 +432,7 @@ fn xval_016_notification_wait() {
         syscall_id: SyscallId::NotificationWait,
         reply_cap: CPtr::NULL,
     };
-    let regs = encode_syscall(&req).unwrap();
+    let regs = encode_syscall(&req);
     assert_eq!(regs[0], 600, "x0=CPtr(notification)");
     assert_eq!(
         regs[7],
@@ -496,7 +496,7 @@ fn message_info_exhaustive_bounds() {
         for caps in [0u8, 1, 2, 3] {
             for label in [0u64, 1, 0xFFFF, 0xFFFFF, (1 << 52) - 1] {
                 let mi = MessageInfo::new(len, caps, label).unwrap();
-                let decoded = MessageInfo::decode(mi.encode().unwrap()).unwrap();
+                let decoded = MessageInfo::decode(mi.encode()).unwrap();
                 assert_eq!(
                     decoded, mi,
                     "Roundtrip failed for len={}, caps={}, label={}",
@@ -660,12 +660,12 @@ fn message_info_label_boundary_roundtrip() {
 
     // Boundary value: label = 0 (minimum)
     let mi_zero = MessageInfo::new(0, 0, 0).unwrap();
-    let encoded = mi_zero.encode().unwrap();
+    let encoded = mi_zero.encode();
     assert_eq!(MessageInfo::decode(encoded).unwrap(), mi_zero);
 
     // Boundary value: label = 2^52 - 1 (maximum valid)
     let mi_max = MessageInfo::new(0, 0, MAX_LABEL).unwrap();
-    let encoded = mi_max.encode().unwrap();
+    let encoded = mi_max.encode();
     assert_eq!(MessageInfo::decode(encoded).unwrap(), mi_max);
 
     // Boundary value: label = 2^52 (first invalid — new() must reject)
@@ -747,7 +747,7 @@ fn message_info_private_fields_accessors() {
     assert_eq!(mi.label(), 0x1234);
 
     // Decoded values also accessible via accessors
-    let decoded = MessageInfo::decode(mi.encode().unwrap()).unwrap();
+    let decoded = MessageInfo::decode(mi.encode()).unwrap();
     assert_eq!(decoded.length(), 42);
     assert_eq!(decoded.extra_caps(), 2);
     assert_eq!(decoded.label(), 0x1234);
@@ -1127,7 +1127,7 @@ fn notification_signal_encoding() {
         syscall_id: SyscallId::NotificationSignal,
         reply_cap: CPtr::NULL,
     };
-    let regs = encode_syscall(&req).unwrap();
+    let regs = encode_syscall(&req);
     assert_eq!(
         regs[7],
         Syscall::Send.word(),
@@ -1147,7 +1147,7 @@ fn notification_wait_encoding() {
         syscall_id: SyscallId::NotificationWait,
         reply_cap: CPtr::NULL,
     };
-    let regs = encode_syscall(&req).unwrap();
+    let regs = encode_syscall(&req);
     assert_eq!(regs[7], Syscall::Wait.word(), "x7=seL4_SysWait");
 }
 
@@ -1164,7 +1164,7 @@ fn endpoint_reply_recv_encoding() {
         syscall_id: SyscallId::ReplyRecv,
         reply_cap: CPtr::from(reply_cap),
     };
-    let regs = encode_syscall(&req).unwrap();
+    let regs = encode_syscall(&req);
     assert_eq!(regs[7], Syscall::ReplyRecv.word(), "x7=seL4_SysReplyRecv");
     assert_eq!(regs[6], reply_cap, "x6 must carry the reply cap pointer");
     assert_eq!(&regs[2..6], &[0u64; 4], "no message word carries it");
@@ -1192,7 +1192,7 @@ fn endpoint_reply_recv_register_layout() {
         syscall_id: SyscallId::ReplyRecv,
         reply_cap: CPtr::from(reply_cap),
     };
-    let regs = encode_syscall(&req).unwrap();
+    let regs = encode_syscall(&req);
     assert_eq!(&regs[2..6], &data, "x2-x5 = MR[0..3], the caller's data");
     assert_eq!(regs[6], reply_cap, "x6 = the reply cap pointer");
     assert_eq!(
@@ -2138,7 +2138,7 @@ fn abi_layout_matches_the_lean_table() {
         let Ok(mi) = MessageInfo::decode(word) else {
             return "reserved";
         };
-        if mi.encode() != Ok(word) {
+        if mi.encode() != word {
             return "inconsistent";
         }
         match (
@@ -2187,7 +2187,7 @@ fn abi_layout_matches_the_lean_table() {
         syscall_id: SyscallId::Send,
         reply_cap: CPtr::from(0xE600_0000u64),
     };
-    let regs = encode_syscall(&request).expect("the request encodes");
+    let regs = encode_syscall(&request);
     let register_of = |value: u64| -> u64 {
         let positions: std::vec::Vec<usize> =
             (0..regs.len()).filter(|&i| regs[i] == value).collect();
@@ -2204,7 +2204,7 @@ fn abi_layout_matches_the_lean_table() {
     ));
     rendered.push_str(&std::format!(
         "register msgInfo x{}\n",
-        register_of(msg_info.encode().expect("encodes"))
+        register_of(msg_info.encode())
     ));
     for (i, sentinel) in request.msg_regs.iter().enumerate() {
         rendered.push_str(&std::format!(
@@ -2427,7 +2427,7 @@ fn return_frame_roundtrip_per_shape() {
 
     // Message: badge + MessageInfo{length 3, extraCaps 1, label 0} + MRs.
     let mi = MessageInfo::new(3, 1, 0).unwrap();
-    let x1 = mi.encode().unwrap();
+    let x1 = mi.encode();
     let msg = decode_response([7, x1, 100, 200, 300, 0, 0]).unwrap();
     assert_eq!(msg.badge(), Badge::from(7u64));
     assert_eq!(msg.msg_info().length(), 3);

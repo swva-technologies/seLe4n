@@ -44,12 +44,17 @@ context and every unsafe operation sits in a block the compiler can count; the
 earlier wording named one block in `raw_syscall`, where under edition 2021 there
 was none:
 
-- **`MessageInfo`**: Bitfield encode/decode (7-bit length, 2-bit extraCaps,
-  3-bit capsUnwrapped, 52-bit label, seL4's `seL4_MessageInfo_t`). Fields are private (U3-B); construct via `new()` or `decode()`,
-  access via `length()`, `extra_caps()`, `label()` accessors
+- **`MessageInfo`**: seL4's `seL4_MessageInfo_t` word (7-bit length, 2-bit
+  extraCaps, 3-bit capsUnwrapped, 52-bit label), held as the encoded word
+  itself, so `encode()` is the identity and cannot fail. Construct via `new()`,
+  `new_const()` or `decode()` (each bounds the fields); read via `length()`,
+  `extra_caps()`, `caps_unwrapped()` and `label()`
 - **`SyscallRequest` / `SyscallResponse`**: Register structures
-- **`raw_syscall`**: Inline `svc #0` — the single `unsafe fn`. Uses
-  `clobber_abi("C")` to declare all caller-saved registers clobbered (U3-A).
+- **`raw_syscall`**: Inline `svc #0` — the single `unsafe fn`. Declares
+  exactly the registers the trap changes, `x0`–`x5`, as seL4's libsel4 does:
+  a syscall return writes only the six-word `SyscallReturnFrame` and the trap
+  path restores every other register (it once declared `clobber_abi("C")`,
+  which made every caller save `x8`–`x18` around each syscall for nothing).
   Two definitions exist under a `cfg` split — the AArch64 trap and a host mock —
   of which exactly one is compiled; the mock is `unsafe fn` for signature parity
   and its body needs no `unsafe` block, which the lint above makes a
