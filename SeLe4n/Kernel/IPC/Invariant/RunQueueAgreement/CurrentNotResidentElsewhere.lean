@@ -216,32 +216,10 @@ theorem saveCapturedTrapFrame_residentCode (st : SystemState) (c : CoreId)
       Architecture.saveTrapFrameOnCore]
     (repeat' split) <;> simp [SystemState.updateTcb_machine]
 
-theorem saveCapturedTrapFrame_fpOwnerCode (st : SystemState) (c : CoreId)
-    (frame : Option Architecture.InFlightContext) :
-    (Architecture.saveCapturedTrapFrame st c frame).machine.fpOwnerCode =
-      st.machine.fpOwnerCode := by
-  cases frame with
-  | none => rfl
-  | some ic =>
-    simp only [Architecture.saveCapturedTrapFrame, Architecture.saveVacatedFrameOnCore,
-      Architecture.saveTrapFrameOnCore]
-    (repeat' split) <;> simp [SystemState.updateTcb_machine]
-
 theorem saveCapturedSyscallFrame_residentCode (st : SystemState) (c : CoreId)
     (frame : Option Architecture.InFlightContext) :
     (Architecture.saveCapturedSyscallFrame st c frame).machine.residentCode =
       st.machine.residentCode := by
-  cases frame with
-  | none => rfl
-  | some ic =>
-    simp only [Architecture.saveCapturedSyscallFrame, Architecture.saveVacatedFrameOnCore,
-      Architecture.saveTrapFrameOnCore]
-    (repeat' split) <;> simp [SystemState.updateTcb_machine]
-
-theorem saveCapturedSyscallFrame_fpOwnerCode (st : SystemState) (c : CoreId)
-    (frame : Option Architecture.InFlightContext) :
-    (Architecture.saveCapturedSyscallFrame st c frame).machine.fpOwnerCode =
-      st.machine.fpOwnerCode := by
   cases frame with
   | none => rfl
   | some ic =>
@@ -258,15 +236,6 @@ theorem saveCapturedTrapFrameAt_residentCode (st : SystemState) (coreId : UInt64
   · exact saveCapturedTrapFrame_residentCode st _ frame
   · rfl
 
-theorem saveCapturedTrapFrameAt_fpOwnerCode (st : SystemState) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) :
-    (Concurrency.saveCapturedTrapFrameAt st coreId frame).machine.fpOwnerCode =
-      st.machine.fpOwnerCode := by
-  unfold Concurrency.saveCapturedTrapFrameAt
-  split
-  · exact saveCapturedTrapFrame_fpOwnerCode st _ frame
-  · rfl
-
 theorem saveCapturedSyscallFrameAt_residentCode (st : SystemState) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) :
     (Concurrency.saveCapturedSyscallFrameAt st coreId frame).machine.residentCode =
@@ -274,15 +243,6 @@ theorem saveCapturedSyscallFrameAt_residentCode (st : SystemState) (coreId : UIn
   unfold Concurrency.saveCapturedSyscallFrameAt
   split
   · exact saveCapturedSyscallFrame_residentCode st _ frame
-  · rfl
-
-theorem saveCapturedSyscallFrameAt_fpOwnerCode (st : SystemState) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) :
-    (Concurrency.saveCapturedSyscallFrameAt st coreId frame).machine.fpOwnerCode =
-      st.machine.fpOwnerCode := by
-  unfold Concurrency.saveCapturedSyscallFrameAt
-  split
-  · exact saveCapturedSyscallFrame_fpOwnerCode st _ frame
   · rfl
 
 /-- The frames an entry's save and step keep, off the executing core. -/
@@ -516,11 +476,6 @@ theorem fpAccessEntryState_preserves_currentNotResidentElsewhere (coreId : UInt6
 theorem syncUserWords_residentCode (st : SystemState) (bytes : ByteArray) (n : Nat) :
     (Architecture.IpcBufferRead.syncUserWords st bytes n).machine.residentCode =
       st.machine.residentCode := by
-  unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl
-
-theorem syncUserWords_fpOwnerCode (st : SystemState) (bytes : ByteArray) (n : Nat) :
-    (Architecture.IpcBufferRead.syncUserWords st bytes n).machine.fpOwnerCode =
-      st.machine.fpOwnerCode := by
   unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl
 
 /-- **The syscall entry keeps a core's current thread resident on no other

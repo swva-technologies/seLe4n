@@ -287,24 +287,6 @@ theorem contextMatchesCurrentOnCore_of_regContext {st st' : SystemState} {c : Co
       dsimp only
       rw [hR]; exact h
 
-/-- A TCB write that keeps the saved registers reads every thread back to one
-with the same saved registers. -/
-theorem updateTcb_registerContext_back (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
-    (hInv : st.objects.invExt) (hf : ∀ x, (f x).registerContext = x.registerContext)
-    (tid : SeLe4n.ThreadId) (tcb' : TCB) (h : (st.updateTcb t f).getTcb? tid = some tcb') :
-    ∃ tcb, st.getTcb? tid = some tcb ∧ tcb'.registerContext = tcb.registerContext := by
-  by_cases hx : t.toObjId = tid.toObjId
-  · obtain rfl := SeLe4n.ThreadId.toObjId_injective _ _ hx
-    rw [SystemState.updateTcb_getTcb?_self st t f hInv] at h
-    cases hT : st.getTcb? t with
-    | none => rw [hT] at h; cases h
-    | some x =>
-      rw [hT] at h
-      obtain rfl := Option.some.inj h
-      exact ⟨x, rfl, hf x⟩
-  · rw [SystemState.updateTcb_getTcb?_ne st t f hInv tid hx] at h
-    exact ⟨tcb', h, rfl⟩
-
 /-- **The FP/SIMD switch keeps the core's match**: it writes the core's FP owner,
 never a saved register or a bank. -/
 theorem fpAccessOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState) (c : CoreId)

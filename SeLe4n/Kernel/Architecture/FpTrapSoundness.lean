@@ -183,17 +183,6 @@ theorem fpOwnerKeptOffCore_fpReleaseOnCore (st : SystemState) (e : CoreId) (live
       simp [setFpOwner, writeFpContextToTcb_machine])
   · exact fpOwnerKeptOffCore_refl e st
 
-/-- The two ledger clears every entry's commit ends with write no owner. -/
-theorem fpOwnerKeptOffCore_clearLedgers (st : SystemState) (e : CoreId) :
-    fpOwnerKeptOffCore e st (clearIcacheMaintenance (clearPhysicalWrites st)) :=
-  fpOwnerKeptOffCore_of_eq rfl
-
-/-- **An entry step on another core keeps or clears this core's owner.** -/
-theorem fpOwnerOf_kept_of_stepCovers {e c : CoreId} {pre post : SystemState}
-    (h : stepCovers e pre post) (hne : c ≠ e) :
-    ∀ t, fpOwnerOf post c = some t → fpOwnerOf pre c = some t :=
-  h.fpOwnerKept c hne
-
 /-! ### The trap fires on a core that owns nobody's registers -/
 
 /-- **The owner is nobody when the trap fires.**  An exit armed the trap on
