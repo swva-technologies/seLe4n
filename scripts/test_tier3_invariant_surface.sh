@@ -8597,15 +8597,17 @@ run_check "INVARIANT" rg -n '^theorem perCoreTimerTickStep_valid_core($|[ ({:\[\
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem timerTickBudgetOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 # the total tick's in-place drain, refill and exhaust forms; the tick's
 # reschedule completeness over the strengthened coverage relation.
-run_check "INVARIANT" rg -n -U '^def processReplenishmentsDueOnCore \(st : SystemState\) \(c : CoreId\) \(now : UInt64\) :\n    SystemState :=\n  drainDueOnCore c now \(st\.scheduler\.releaseCountOnCore c\) st$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
-run_check "INVARIANT" rg -n -U '^def drainDueOnCore[^\n]*(\n([ \t][^\n]*)?)*    let h := st\.scheduler\.releaseHeadOnCore c\n' SeLe4n/Kernel/Scheduler/Operations/Core.lean
+run_check "INVARIANT" rg -n -U '^noncomputable def processReplenishmentsDueOnCore \(st : SystemState\) \(c : CoreId\) \(now : UInt64\) :\n    SystemState :=\n  drainDueOnCore c now \(st\.scheduler\.releaseCountOnCore c\) st$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
+run_check "INVARIANT" rg -n -U '^def processReplenishmentsDueOnCoreImpl \(st : SystemState\) \(c : CoreId\) \(now : UInt64\) :\n    SystemState :=\n  drainDueOnCoreW c now \(st\.scheduler\.releaseCountWordOnCore c\) st$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem processReplenishmentsDueOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
+run_check "INVARIANT" rg -n -U '^def drainDueOnCoreW[^\n]*(\n([ \t][^\n]*)?)*    let h := st\.scheduler\.releaseHeadOnCore c\n' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_negative_check "INVARIANT" rg -n -U '^(noncomputable )?def drainDueOnCore[^\n]*(\n([ \t][^\n]*)?)*(replenishQueueOnCore|\.entries|popDue)' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem processOneReplenishmentOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 # A compiled form reaches only the code compiled after its csimp: the drain's
 # loop, the release queue's remove and insert, and the budget spend's callers
 # each come after the form they run, and the spend, the re-placement and the
 # tail append are each one straight-line write.
-run_check "INVARIANT" rg -n -U --multiline-dotall '^@\[csimp\] theorem processOneReplenishmentOnCore_eq_impl .*^def drainDueOnCore ' SeLe4n/Kernel/Scheduler/Operations/Core.lean
+run_check "INVARIANT" rg -n -U --multiline-dotall '^@\[csimp\] theorem processOneReplenishmentOnCore_eq_impl .*^def drainDueOnCoreW ' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n -U --multiline-dotall '^@\[csimp\] theorem releaseUnlinkOn_eq_impl .*^def releaseRemoveOn ' SeLe4n/Kernel/SchedContext/ReleaseLinks.lean
 run_check "INVARIANT" rg -n -U --multiline-dotall '^@\[csimp\] theorem releaseLinkIn_eq_impl .*^def releaseInsertFresh ' SeLe4n/Kernel/SchedContext/ReleaseLinks.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem releasePlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/ReleaseLinks.lean

@@ -250,7 +250,7 @@ theorem releaseLinkIn_ledger (st : SystemState) (c k t) :
     (recordPhysicalWrites st ws).releaseLinkIn c k t = recordPhysicalWrites (st.releaseLinkIn c k t) ws := by
   rw [SystemState.releaseLinkIn_eq_impl]
   unfold SystemState.releaseLinkInImpl
-  simp only [SystemState.releasePredBefore_eq]
+  simp only [SystemState.releasePredBeforeW_eq, SystemState.releasePredBefore_eq]
   rfl
 theorem releaseRemoveOn_ledger (st : SystemState) (c k) :
     (recordPhysicalWrites st ws).releaseRemoveOn c k = recordPhysicalWrites (st.releaseRemoveOn c k) ws := by

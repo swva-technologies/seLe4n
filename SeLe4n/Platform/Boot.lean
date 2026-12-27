@@ -9011,7 +9011,10 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
     (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
-    (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
+    (fun c => by
+      rw [hSch]
+      exact congrArg UInt64.toNat
+        (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c))
     (fun c s => by
       unfold SystemState.releaseQueuedOn SystemState.getSchedContext?
       cases hO : ist.state.objects[s.toObjId]? with

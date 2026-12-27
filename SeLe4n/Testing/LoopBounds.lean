@@ -167,8 +167,8 @@ def bounds : List (Bound × List String) := [
   (.asSeL4, [
     "SeLe4n.Kernel.cancelEndpointQueueImpl",
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
-    "SeLe4n.Kernel.drainDueOnCore",
-    "SeLe4n.Model.SystemState.releasePredBefore"]),
+    "SeLe4n.Kernel.drainDueOnCoreW",
+    "SeLe4n.Model.SystemState.releasePredBeforeW"]),
   -- the zero fill of a carved CNode
   (.owed, [
     "SeLe4n.WordArray.pushZeros"])]

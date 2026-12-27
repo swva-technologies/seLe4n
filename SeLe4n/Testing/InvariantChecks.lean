@@ -130,7 +130,7 @@ def releaseNoRefillStrandedChecks (objectIds : List SeLe4n.ObjId) (st : SystemSt
     | some t =>
         (s!"held context with a pending refill is queued: oid={oid} at={t}",
           SeLe4n.Kernel.Concurrency.allCores.any fun c =>
-            (st.releaseWalk c (st.scheduler.releaseCountOnCore c)
+            (st.releaseWalk c ((st.scheduler.releaseCountWordOnCore c).toNat)
               (st.scheduler.releaseHeadOnCore c)).contains s && st.releaseAtOn c s == t) :: acc
     | none => acc) []
 

@@ -233,7 +233,7 @@ private def runDefaultInitChecks : IO Unit := do
   -- and count, from which the walk along the contexts' release links starts.
   assertBool "the release queue is empty (head 0, count 0) on every core"
     (allCores.all (fun c => (default : SchedulerState).releaseHeadOnCore c == 0 &&
-      (default : SchedulerState).releaseCountOnCore c == 0))
+      (default : SchedulerState).releaseCountWordOnCore c == 0))
   assertBool "activeDomainOnCore = ⟨0⟩ on every core"
     (allCores.all (fun c => decide ((default : SchedulerState).activeDomainOnCore c = ⟨0⟩)))
   assertBool "domainTimeRemainingOnCore = 5 on every core"

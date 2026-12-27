@@ -1083,7 +1083,7 @@ it back where its refills now say (`SystemState.releasePlace`: off every queue
 when it holds no pending refill, otherwise at its earliest), as seL4-MCS's
 `awaken` loop takes the release queue's head while its refill is ready.  At
 most `fuel` heads are taken. -/
-def drainDueOnCore (c : CoreId) (now : UInt64) : Nat → SystemState → SystemState
+noncomputable def drainDueOnCore (c : CoreId) (now : UInt64) : Nat → SystemState → SystemState
   | 0, st => st
   | f + 1, st =>
     let h := st.scheduler.releaseHeadOnCore c
@@ -1104,9 +1104,62 @@ reschedule flags and the object store).  Pure; deterministic; no list is built
 (WS-ZA ZA6.3).  What the wakes owe — a `.reschedule` SGI to each remote core
 whose flag went up, and the local decision when the executing core's did — is
 read off the reschedule flags (WS-ZA ZA6.2). -/
-def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64) :
+noncomputable def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64) :
     SystemState :=
   drainDueOnCore c now (st.scheduler.releaseCountOnCore c) st
+
+/-- `drainDueOnCore` with its bound on a word (`drainDueOnCoreW_eq`): what compiled
+code runs, so a turn subtracts no number. -/
+def drainDueOnCoreW (c : CoreId) (now : UInt64) (fuel : UInt64) (st : SystemState) : SystemState :=
+  if _hf : fuel = 0 then st
+  else
+    let h := st.scheduler.releaseHeadOnCore c
+    if h = 0 then st
+    else if st.releaseAtOn c (ReleaseChain.decode h) ≤ now then
+      drainDueOnCoreW c now (fuel - 1)
+        ((processOneReplenishmentOnCore st c (ReleaseChain.decode h) now).releasePlace c
+          (ReleaseChain.decode h))
+    else st
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp e)
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt64.reduceToNat]
+    omega
+
+theorem drainDueOnCoreW_eq (c : CoreId) (now : UInt64) :
+    ∀ (fuel : UInt64) (st : SystemState),
+      drainDueOnCoreW c now fuel st = drainDueOnCore c now fuel.toNat st := by
+  intro fuel
+  induction hm : fuel.toNat generalizing fuel with
+  | zero =>
+    intro st
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hm)
+    subst this
+    rw [drainDueOnCoreW]; rfl
+  | succ m ih =>
+    intro st
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hm
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt64.reduceToNat]; omega
+    rw [drainDueOnCoreW, dite_eq_right hne]
+    simp only [drainDueOnCore]
+    split
+    · rfl
+    · split
+      · exact ih _ hf1 _
+      · rfl
+
+/-- The drain bounded by core `c`'s count word: what compiled code runs. -/
+def processReplenishmentsDueOnCoreImpl (st : SystemState) (c : CoreId) (now : UInt64) :
+    SystemState :=
+  drainDueOnCoreW c now (st.scheduler.releaseCountWordOnCore c) st
+
+@[csimp] theorem processReplenishmentsDueOnCore_eq_impl :
+    @processReplenishmentsDueOnCore = @processReplenishmentsDueOnCoreImpl := by
+  funext st c now
+  exact (drainDueOnCoreW_eq c now _ st).symm
 
 /-- WS-ZA ZA6.3: **a property every refill keeps and every re-placement keeps
 holds after the drain** — the induction the drain's preservation proofs share,

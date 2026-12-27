@@ -267,7 +267,7 @@ structure SchedulerState where
   releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
-  releaseCount : Vector Nat numCores := Vector.replicate numCores 0
+  releaseCount : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- AK2-D (S-M02): Diagnostic-only record of per-thread timeout errors
       collected during the most recent `timeoutBlockedThreads` run. A non-empty
       list indicates an invariant violation was observed (e.g., a TCB in the
@@ -354,7 +354,11 @@ noncomputable def replenishQueueOnCore (s : SchedulerState) (c : CoreId) :
 def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseHeadCode.get c
 /-- WS-ZA ZA6.3: how many contexts core `c`'s release queue holds. -/
-def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+noncomputable def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+  (s.releaseCount.get c).toNat
+/-- Core `c`'s release-queue count as the word it is stored in: what compiled
+code reads, so a count changes by word arithmetic. -/
+def releaseCountWordOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseCount.get c
 /-- Per-core active scheduling domain of `s` on core `c`. -/
 def activeDomainOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.DomainId :=
@@ -421,8 +425,11 @@ theorem modifyRunQueueEndsOnCore_eq (s : SchedulerState) (c : CoreId)
 def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) : SchedulerState :=
   { s with releaseHeadCode := s.releaseHeadCode.set c.val v c.isLt }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue count. -/
-def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
-  { s with releaseCount := s.releaseCount.set c.val v c.isLt }
+noncomputable def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val (UInt64.ofNat v) c.isLt }
+/-- Write core `c`'s release-queue count as a word (what compiled code writes). -/
+def setReleaseCountWordOnCore (s : SchedulerState) (c : CoreId) (w : UInt64) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val w c.isLt }
 /-- Write core `c`'s active-domain slot. -/
 def setActiveDomainOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.DomainId) :
     SchedulerState := { s with activeDomain := s.activeDomain.set c.val v c.isLt }
@@ -490,7 +497,8 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
   have h3 : s₁.replenishQueue = s₂.replenishQueue :=
     SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRepl c)
   have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec.ext fun c => hRH c
-  have hCounts : s₁.releaseCount = s₂.releaseCount := PerCoreVector.ext fun c => hRC c
+  have hCounts : s₁.releaseCount = s₂.releaseCount := SeLe4n.WordVec.ext fun c =>
+    UInt64.toNat_inj.mp (hRC c)
   have h4 : s₁.activeDomain = s₂.activeDomain := PerCoreVector.ext fun c => hAD c
   have h5 : s₁.domainTimeRemaining = s₂.domainTimeRemaining := PerCoreVector.ext fun c => hDTR c
   have h6 : s₁.domainScheduleIndex = s₂.domainScheduleIndex := PerCoreVector.ext fun c => hDSI c
@@ -1227,19 +1235,54 @@ per-core slot, and their own store-load algebra. -/
     s.setReleaseHeadOnCore c (s.releaseHeadOnCore c) = s := by
   unfold SchedulerState.setReleaseHeadOnCore SchedulerState.releaseHeadOnCore
   cases s; simp only [SeLe4n.WordVec.set_get_self]
+/-- A count reads back modulo the word it is stored in; every count a release
+queue keeps is below it (`releaseQueueRefinedOnCore`). -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
-    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v := by
+    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v % 2 ^ 64 := by
   simp [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Nat) (h : c ≠ c') :
     (s.setReleaseCountOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp only [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne _ c c' v h
+  rw [SeLe4n.WordVec.get_set_ne _ c c' _ h]
+
+/-- A count is below the word it is stored in. -/
+theorem releaseCountOnCore_lt (s : SchedulerState) (c : CoreId) :
+    s.releaseCountOnCore c < 2 ^ 64 := UInt64.toNat_lt _
+
+/-- A count raised by one is the word raised by one. -/
+theorem setReleaseCountOnCore_succ (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat + 1) = s.setReleaseCountWordOnCore c (w + 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+
+/-- A count lowered by one (stopping at zero) is the word lowered by one. -/
+theorem setReleaseCountOnCore_pred (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat - 1) =
+      s.setReleaseCountWordOnCore c (if w = 0 then 0 else w - 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+  apply UInt64.toNat_inj.mp
+  have hw := UInt64.toNat_lt w
+  by_cases h : w = 0
+  · subst h; simp
+  · rw [ite_eq_right h]
+    have h1 : 1 ≤ w.toNat := by
+      rcases Nat.eq_zero_or_pos w.toNat with e | e
+      · exact absurd (UInt64.toNat_inj.mp (by simpa using e)) h
+      · exact e
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]
+    simp only [UInt64.toNat_ofNat', UInt64.reduceToNat]
+    omega
+
+/-- The count, read as its word. -/
+theorem releaseCountOnCore_eq_word (s : SchedulerState) (c : CoreId) :
+    s.releaseCountOnCore c = (s.releaseCountWordOnCore c).toNat := rfl
 
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
   unfold SchedulerState.setReleaseCountOnCore SchedulerState.releaseCountOnCore
-  cases s; simp [Vector.get]
+  cases s; simp only [UInt64.ofNat_toNat, SeLe4n.WordVec.set_get_self]
 @[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_releaseHeadOnCore' (s : SchedulerState) (c c' : CoreId) (v : Nat) :
@@ -2065,7 +2108,7 @@ def SystemState.withFreshPerCoreSlots (st : SystemState) : SystemState :=
       domainTimeRemaining := st.scheduler.domainTimeRemaining.map opaqueId
       domainScheduleIndex := st.scheduler.domainScheduleIndex.map opaqueId
       releaseHeadCode := st.scheduler.releaseHeadCode.unshare
-      releaseCount := st.scheduler.releaseCount.map opaqueId
+      releaseCount := st.scheduler.releaseCount.unshare
       lastTimeoutErrors := st.scheduler.lastTimeoutErrors.map opaqueId } }
 
 theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
