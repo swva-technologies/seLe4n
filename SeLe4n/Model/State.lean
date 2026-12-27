@@ -8322,6 +8322,14 @@ theorem updateTcb_eq_self_of_none {st : SystemState} {tid : SeLe4n.ThreadId}
   unfold updateTcb
   rw [getTcbWitnessed?_eq_none h]
 
+/-- A stored thread reads back as its update. -/
+theorem updateTcb_getTcb?_of_some {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : st.getTcb? tid = some t) (f : TCB → TCB) :
+    (st.updateTcb tid f).getTcb? tid = some (f t) := by
+  rw [updateTcb_eq_of_some h, getTcb?_eq_some_iff]
+  exact ObjectStore.getElem?_insert_self_of_findsKey _
+    (ObjectStore.findsKey_of_getElem? ((getTcb?_eq_some_iff _ _ _).mp h))
+
 /-- WS-ZA ZA1.6: **the object at `id` updated in its slot**, the state record
 written in place.  Specialised at each call site, so `f` is compiled in and the
 state record is the one this function received: the caller's own record update,

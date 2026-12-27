@@ -269,6 +269,24 @@ theorem schedContextConsumedOnCore_of_admitted (st : SystemState) (s : SeLe4n.Sc
     | none => rw [hC, hS] at h; cases h
     | some _ => rfl
 
+/-- The Consumed invocation's refusal, read in place: no current thread on the
+core, else no scheduling context at the invoked object. -/
+@[inline] def schedContextConsumedRefusal (st : SystemState) (c : Concurrency.CoreId) :
+    KernelError :=
+  if (st.scheduler.currentOnCore c).isSome then .invalidCapability 0 else .illegalState
+
+theorem schedContextConsumedOnCore_of_refused (st : SystemState) (s : SeLe4n.SchedContextId)
+    (c : Concurrency.CoreId) (h : schedContextConsumedAdmitted st s c = false) :
+    schedContextConsumedOnCore s c st = .error (schedContextConsumedRefusal st c) := by
+  unfold schedContextConsumedAdmitted at h
+  unfold schedContextConsumedOnCore schedContextConsumedRefusal
+  cases hC : st.scheduler.currentOnCore c with
+  | none => rfl
+  | some caller =>
+    cases hS : st.getSchedContext? s with
+    | none => rfl
+    | some _ => rw [hC, hS] at h; cases h
+
 end SeLe4n.Kernel
 
 namespace SeLe4n.Model.SystemState
