@@ -312,7 +312,7 @@ noncomputable def syscallEntryCheckedR (ctx : LabelingContext)
           dispatchAuditedCheckedR ctx sid capAddr tcb.registerContext tid executingCore (routedExtraCapCount sid tcb.registerContext) st
         -- A call past the inline words whose dispatch reads no word past slot
         -- 0: its overflow slots read as the long send's are, then
-        -- the short route's dispatch (`dispatchOverflowedCheckedR_eq`).
+        -- the short route's dispatch (`dispatchOverflowedCheckedR_agrees`).
         | .overflowed sid capAddr len =>
             SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
               (fun _ => dispatchShortArgsCheckedR sid capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext) st)
@@ -1698,12 +1698,24 @@ def syscallEntryRoutesInvocation (ctx : LabelingContext) (executingCore : Concur
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .invoke sid capAddr
 
+/-- The entry routes the executing core's caller to an invocation whose
+arguments run past the layout's message registers. -/
+def syscallEntryRoutesOverflowed (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
+    (st : SystemState) : Prop :=
+  ∃ tid tcb sid capAddr len, ¬ isInsecureDefaultContext ctx = true ∧
+    st.scheduler.currentOnCore executingCore = some tid ∧
+    st.getObject? tid.toObjId = some (.tcb tcb) ∧
+    SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall
+      (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
+      SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .overflowed sid capAddr len
+
 /-- The entry is its specification, each refusal reporting the receive's
-cancel, on every route but a capability invocation's
-(`syscallEntryCheckedR_agrees` covers that one). -/
+cancel, on every route but a capability invocation's and an overflowed
+invocation's (`syscallEntryCheckedR_agrees` covers those). -/
 theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (hNI : ¬ syscallEntryRoutesInvocation ctx executingCore st) :
+    (hNI : ¬ syscallEntryRoutesInvocation ctx executingCore st)
+    (hNO : ¬ syscallEntryRoutesOverflowed ctx executingCore st) :
     syscallEntryCheckedR ctx executingCore st =
       RefusalCarrying.ofKernelReporting (cancelReceiveBusyReply ctx executingCore)
         (syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32) st := by
@@ -2059,47 +2071,7 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
           simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs, hDec,
             Bool.false_eq_true, ↓reduceIte]
         · next sid capAddr len hOvRegs =>
-          obtain ⟨msgInfo, hMI, hLenEq, hGt, hMax, hRt, -⟩ :=
-            SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedOverflowed
-              st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 sid capAddr len hOvRegs
-          subst hLenEq
-          have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
-          rw [hSz] at hGt
-          have hT : st.getTcb? tid = some tcb := by
-            rw [SystemState.getObject?_eq_getElem] at hObj
-            simp only [SystemState.getTcb?, hObj]
-          have hn0 : 0 < msgInfo.length - 4 := by omega
-          have hn : msgInfo.length - 4 ≤ SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots := by
-            have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
-            have h120 : maxMessageRegisters = 120 := rfl
-            rw [h116]; rw [h120] at hMax; omega
-          rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
-          cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
-          | error e =>
-            have hD := decodeSyscallArgsFromState_of_routedOverflowed_clamped st tid _ sid capAddr
-              msgInfo hMI hOvRegs 0 hn0 e hR0
-            rw [routedExtraCapCount_of_msgInfo (n := msgInfo.extraCaps) ⟨_, hD, rfl⟩]
-            have hE := dispatchShortArgsCheckedR_eq ctx (clampedFrameDecode sid tcb.registerContext capAddr msgInfo)
-              tid executingCore (by simp [clampedFrameDecode, hRt])
-              (by simp [clampedFrameDecode, truncationMinimum_of_routedOverflowOne hRt])
-            simp only [clampedFrameDecode] at hE
-            rw [congrFun hE st]
-            simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs, hD,
-              Bool.false_eq_true, ↓reduceIte, clampedFrameDecode]
-          | ok w0 =>
-            dsimp only
-            have hRead := SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowReadable
-              hn ⟨w0, hR0⟩
-            have hD := decodeSyscallArgsFromState_of_routedOverflowed_ok st tid _ sid capAddr
-              msgInfo hMI hOvRegs hRead
-            rw [routedExtraCapCount_of_msgInfo (n := msgInfo.extraCaps) ⟨_, hD, rfl⟩]
-            have hW : overflowWordAt st tid 0 = w0 := by rw [overflowWordAt_eq, hR0]
-            have hDisp := dispatchOverflowedCheckedR_eq ctx st tid tcb.registerContext sid
-              capAddr msgInfo executingCore hRt (by omega)
-            simp only [hW] at hDisp
-            simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs, hD,
-              Bool.false_eq_true, ↓reduceIte]
-            exact hDisp st
+          exact absurd ⟨tid, tcb, sid, capAddr, len, hCtx, hCur, hObj, hOvRegs⟩ hNO
         · next sid capAddr hShortRegs =>
           obtain ⟨decoded, hDec, hSid, hRouted, hCap, hZero, -, hT⟩ :=
             SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedShortArgs
@@ -2136,11 +2108,78 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
 -- ============================================================================
 
 
+/-- **An overflowed invocation agrees with its specification**: its arm, read
+from the long message's words, is the checked dispatch of the decode they read
+to, but that an untyped retype's reset may stop at a preemption point
+(`dispatchOverflowedCheckedR_agrees`). -/
+theorem syscallEntryCheckedR_agrees_of_overflowed (ctx : LabelingContext)
+    (executingCore : Concurrency.CoreId) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (sid : SyscallId) (capAddr : SeLe4n.CPtr) (len : Nat)
+    (hCtx : ¬ isInsecureDefaultContext ctx = true)
+    (hCur : st.scheduler.currentOnCore executingCore = some tid)
+    (hObj : st.getObject? tid.toObjId = some (.tcb tcb))
+    (hOvRegs : SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall
+      (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
+      SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .overflowed sid capAddr len) :
+    RefusalCarrying.Agrees (cancelReceiveBusyReply ctx executingCore st)
+      (syscallEntryCheckedR ctx executingCore st)
+      (syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32 st) := by
+  have hFix : cancelReceiveBusyReply ctx executingCore st = st := by
+    simp only [cancelReceiveBusyReply, hCtx, hCur, hObj, hOvRegs, Bool.false_eq_true,
+      ↓reduceIte]
+  rw [hFix]
+  have hRegs : lookupThreadRegisterContext tid st = .ok (tcb.registerContext, st) := by
+    simp only [lookupThreadRegisterContext, hObj]
+  simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hOvRegs, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨msgInfo, hMI, hLenEq, hGt, hMax, hRt, -⟩ :=
+    SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedOverflowed
+      st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 sid capAddr len hOvRegs
+  subst hLenEq
+  have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+  rw [hSz] at hGt
+  have hT : st.getTcb? tid = some tcb := by
+    rw [SystemState.getObject?_eq_getElem] at hObj
+    simp only [SystemState.getTcb?, hObj]
+  have hn0 : 0 < msgInfo.length - 4 := by omega
+  have hn : msgInfo.length - 4 ≤ SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots := by
+    have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
+    have h120 : maxMessageRegisters = 120 := rfl
+    rw [h116]; rw [h120] at hMax; omega
+  rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
+  cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
+  | error e =>
+    have hD := decodeSyscallArgsFromState_of_routedOverflowed_clamped st tid _ sid capAddr
+      msgInfo hMI hOvRegs 0 hn0 e hR0
+    rw [routedExtraCapCount_of_msgInfo (n := msgInfo.extraCaps) ⟨_, hD, rfl⟩]
+    have hE := dispatchShortArgsCheckedR_eq ctx (clampedFrameDecode sid tcb.registerContext capAddr msgInfo)
+      tid executingCore (by simp [clampedFrameDecode, hRt])
+      (by simp [clampedFrameDecode, truncationMinimum_of_routedOverflowOne hRt])
+    simp only [clampedFrameDecode] at hE
+    left
+    rw [congrFun hE st]
+    simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs, hD,
+      Bool.false_eq_true, ↓reduceIte, clampedFrameDecode]
+    split <;> next h => simp only [h]
+  | ok w0 =>
+    dsimp only
+    have hRead := SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowReadable
+      hn ⟨w0, hR0⟩
+    have hD := decodeSyscallArgsFromState_of_routedOverflowed_ok st tid _ sid capAddr
+      msgInfo hMI hOvRegs hRead
+    rw [routedExtraCapCount_of_msgInfo (n := msgInfo.extraCaps) ⟨_, hD, rfl⟩]
+    have hW : overflowWordAt st tid 0 = w0 := by rw [overflowWordAt_eq, hR0]
+    have hDisp := dispatchOverflowedCheckedR_agrees ctx st tid tcb.registerContext sid
+      capAddr msgInfo executingCore hRt (by omega) st
+    simp only [hW] at hDisp
+    simp only [syscallEntryChecked, hCtx, hCur, hRegs, hD, Bool.false_eq_true, ↓reduceIte]
+    exact hDisp
+
 /-- WS-SX SX53.3 part 2 (D94): **the entry agrees with its specification**: on
 every route its specification with each refusal reporting the receive's cancel,
-except that a capability invocation whose delete loop stopped answers an
-internal code with the state the specification commits
-(`dispatchInvocationCheckedR_agrees`). -/
+except that a capability invocation whose delete loop stopped, or an untyped
+retype whose reset stopped, answers an internal code with the state the
+specification commits (`dispatchInvocationCheckedR_agrees`,
+`syscallEntryCheckedR_agrees_of_overflowed`). -/
 theorem syscallEntryCheckedR_agrees (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (st : SystemState) :
     RefusalCarrying.Agrees (cancelReceiveBusyReply ctx executingCore st)
@@ -2168,8 +2207,12 @@ theorem syscallEntryCheckedR_agrees (ctx : LabelingContext) (executingCore : Con
     rw [hE, hK, routedExtraCapCount_eq hDec rfl]
     exact dispatchInvocationCheckedR_agrees ctx decoded tcb.registerContext tid executingCore
       hRouted (.of_eq hRegs' 4) hLenT st
-  · exact RefusalCarrying.agrees_of_eq_reporting
-      (syscallEntryCheckedR_eq_of_not_invocation ctx executingCore st hI)
+  · by_cases hO : syscallEntryRoutesOverflowed ctx executingCore st
+    · obtain ⟨tid, tcb, sid, capAddr, len, hCtx, hCur, hObj, hOvRegs⟩ := hO
+      exact syscallEntryCheckedR_agrees_of_overflowed ctx executingCore st tid tcb sid capAddr len
+        hCtx hCur hObj hOvRegs
+    · exact RefusalCarrying.agrees_of_eq_reporting
+        (syscallEntryCheckedR_eq_of_not_invocation ctx executingCore st hI hO)
 
 /-- Whether a resolved slot holds no capability user space may hold
 (`capHeldNone`). -/

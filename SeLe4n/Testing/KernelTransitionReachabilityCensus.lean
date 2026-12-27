@@ -1149,7 +1149,7 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.dispatchMintBy
   -- WS-SX SX6.3 (D9): the routed untyped retype's specification arm; the
   -- entry runs its refusal-carrying form `dispatchRetypeByR`
-  -- (`dispatchRetypeByR_eq`).
+  -- (`dispatchRetypeByR_agrees`).
   , `SeLe4n.Kernel.dispatchRetypeBy
   , `SeLe4n.Kernel.donationChainWitness
   , `SeLe4n.Kernel.endpointCall
@@ -1415,6 +1415,15 @@ def nonExecutedTransitionsPlain : List Name :=
   -- the routed arm runs the word forms.
   , `SeLe4n.Kernel.untypedRetypeWindowCodeNat
   , `SeLe4n.Kernel.untypedRetypeWindowResultCode
+  -- WS-UC UC8: the window with its refusal, the statement the retype
+  -- invocation runs after the reset (`untypedRetypeInvoke` runs the refusal and
+  -- then `untypedRetypeWindowResult` from the reset's state, so the projection
+  -- proof applies it there, `untypedRetypeInvoke_preserves_projection`); host
+  -- suites drive it.  One chunk's clear is the reset's step as its theorems
+  -- state it (`RetypeResetSteps.clear`); the loop's chunk writes the same
+  -- bytes and then lowers the index (`untypedResetChunk_eq`).
+  , `SeLe4n.Kernel.untypedRetypeWindow
+  , `SeLe4n.Kernel.untypedResetClear
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).
   , `SeLe4n.Kernel.switchDomainOnCore

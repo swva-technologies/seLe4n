@@ -19,9 +19,12 @@ after each chunk the free index is lowered to the chunk's start.  The progress
 lives in the capability's free index, as in seL4, so a call that stops at a
 preemption point leaves a state from which the restarted retype carries on.
 
-* A chunk is the smaller of a page and the region (`untypedResetChunkWord`).
-  It is cleared by one ledger entry (`PhysicalWrite.zeroRange`), and the model
-  performs the same write on its memory.
+* A chunk is the smaller of a page and the region (`untypedResetChunkWord`),
+  aligned to its size; one clear writes the chunk below the free index from its
+  start up to the free index (`untypedResetLength`, at most a chunk), so no clear
+  reaches past the region's end whatever its size.  It is one ledger entry
+  (`PhysicalWrite.zeroRange`), and the model performs the same write on its
+  memory.  A free index past the region's end is first lowered to the end.
 * The loop stops where the delete loop stops (`deletePreemptAfter`, D91, D92):
   once it has cleared 100 chunks in this call, or when the ledger lacks the
   margin for another.  It returns the state alone: whether it finished is the
@@ -83,27 +86,32 @@ theorem untypedResetOffset_lt (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0) 
   have := Nat.div_mul_le_self (fi.toNat - 1) (untypedResetChunkWord ut).toNat
   omega
 
-/-- **The chunk covers the byte just below the free index**, when the chunk is
-not empty: `fi ≤ offset + chunk`. -/
-theorem untypedResetOffset_add_chunk (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0)
-    (hc : 0 < (untypedResetChunkWord ut).toNat) :
-    fi.toNat ≤ (untypedResetOffset ut fi).toNat + (untypedResetChunkWord ut).toNat := by
-  rw [untypedResetOffset_toNat ut h]
-  have hfi : fi.toNat ≠ 0 := fun h0 => h (UInt64.toNat_inj.mp (by simpa using h0))
-  have := Nat.lt_div_mul_add (a := fi.toNat - 1) hc
-  omega
+/-- **The bytes one clear writes**: the chunk below free index `fi` from its
+start up to `fi`, at most a chunk.  The bytes from `fi` up are already zero
+(`untypedRegionsCleared`), so clearing the whole chunk would write nothing more
+on a reachable state, and would reach past the end of a region whose size the
+chunk does not divide. -/
+@[inline] def untypedResetLength (ut : UntypedObject) (fi : UInt64) : UInt64 :=
+  fi - untypedResetOffset ut fi
+
+/-- The length's number: the free index less the chunk's start. -/
+theorem untypedResetLength_toNat (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0) :
+    (untypedResetLength ut fi).toNat = fi.toNat - (untypedResetOffset ut fi).toNat := by
+  unfold untypedResetLength
+  exact UInt64.toNat_sub_of_le _ _
+    (UInt64.le_iff_toNat_le.mpr (Nat.le_of_lt (untypedResetOffset_lt ut h)))
 
 /-- **One chunk of a reset**: the chunk below free index `fi` cleared (the
 model's memory and one ledger entry) and the capability in `src` given the
 chunk's start as its free index. -/
 @[inline] def untypedResetChunk (src : CSpaceAddr) (ut : UntypedObject) (fi : UInt64)
     (st : SystemState) : SystemState :=
-  let c := untypedResetChunkWord ut
+  let n := untypedResetLength ut fi
   let off := untypedResetOffset ut fi
   let base := SeLe4n.PAddr.ofWord (ut.regionBase.word + off)
   setCapFreeIndexWord
-    ({ st with machine := SeLe4n.zeroMemoryRange st.machine base c.toNat }.recordPhysicalWrite
-      (.zeroRange base c)) src off
+    ({ st with machine := SeLe4n.zeroMemoryRange st.machine base n.toNat }.recordPhysicalWrite
+      (.zeroRange base n)) src off
 
 /-- **The reset loop**: from free index `fi`, having cleared `units` chunks in
 this call, clear chunk after chunk until the free index is `0` or the call
@@ -173,8 +181,8 @@ recorded (`untypedResetClear`), then the free index lowered. -/
 noncomputable def untypedResetClear (ut : UntypedObject) (fi : UInt64) (st : SystemState) :
     SystemState :=
   let base := SeLe4n.PAddr.ofWord (ut.regionBase.word + untypedResetOffset ut fi)
-  { st with machine := SeLe4n.zeroMemoryRange st.machine base (untypedResetChunkWord ut).toNat
-    }.recordPhysicalWrite (.zeroRange base (untypedResetChunkWord ut))
+  { st with machine := SeLe4n.zeroMemoryRange st.machine base (untypedResetLength ut fi).toNat
+    }.recordPhysicalWrite (.zeroRange base (untypedResetLength ut fi))
 
 theorem untypedResetChunk_eq (src : CSpaceAddr) (ut : UntypedObject) (fi : UInt64)
     (st : SystemState) :
@@ -229,14 +237,14 @@ def untypedRegionZeroFrom (m : SeLe4n.GhostMemory) (ut : UntypedObject) (k : Nat
 
 /-- The memory a chunk leaves: the chunk's bytes zero, the rest as they were. -/
 theorem untypedResetClear_memory (ut : UntypedObject) (fi : UInt64) (st : SystemState)
-    (hNoWrap : ut.regionBase.toNat + ut.regionSize < 2 ^ 64) (hfi : fi.toNat ≤ ut.regionSize)
+    (hNoWrap : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64) (hfi : fi.toNat ≤ ut.regionSize)
     (hz : fi ≠ 0) (a : SeLe4n.PAddr) :
     (untypedResetClear ut fi st).machine.memory a =
       if ut.regionBase.toNat + (untypedResetOffset ut fi).toNat ≤ a.toNat ∧
-          a.toNat < ut.regionBase.toNat + (untypedResetOffset ut fi).toNat +
-            (untypedResetChunkWord ut).toNat
+          a.toNat < ut.regionBase.toNat + fi.toNat
       then 0 else st.machine.memory a := by
   have hOff := untypedResetOffset_lt ut hz
+  have hLen := untypedResetLength_toNat ut hz
   have hBase : (ut.regionBase.word + untypedResetOffset ut fi).toNat =
       ut.regionBase.toNat + (untypedResetOffset ut fi).toNat := by
     rw [UInt64.toNat_add]
@@ -248,37 +256,31 @@ theorem untypedResetClear_memory (ut : UntypedObject) (fi : UInt64) (st : System
   simp only [SystemState.recordPhysicalWrite, SeLe4n.zeroMemoryRange]
   show (st.machine.memory.zeroRange _ _).read a = _
   rw [SeLe4n.GhostMemory.read_zeroRange]
-  simp only [SeLe4n.PAddr.toNat, SeLe4n.PAddr.val_ofWord, hBase]
+  simp only [SeLe4n.PAddr.toNat, SeLe4n.PAddr.val_ofWord, hBase, hLen]
+  have e : ut.regionBase.val + (untypedResetOffset ut fi).toNat +
+      (fi.toNat - (untypedResetOffset ut fi).toNat) = ut.regionBase.val + fi.toNat := by
+    omega
+  rw [e]
   rfl
 
 /-- **One chunk keeps the region's zero tail and lowers it to the chunk.** -/
 theorem untypedResetChunk_zeroFrom (src : CSpaceAddr) (ut : UntypedObject) (fi : UInt64)
-    (st : SystemState) (hNoWrap : ut.regionBase.toNat + ut.regionSize < 2 ^ 64)
+    (st : SystemState) (hNoWrap : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hfi : fi.toNat ≤ ut.regionSize) (hz : fi ≠ 0)
-    (hc : 0 < (untypedResetChunkWord ut).toNat)
     (h : untypedRegionZeroFrom st.machine.memory ut fi.toNat) :
     untypedRegionZeroFrom (untypedResetChunk src ut fi st).machine.memory ut
       (untypedResetOffset ut fi).toNat := by
   intro a hLo hHi
   rw [untypedResetChunk_eq, setCapFreeIndex_machine,
     untypedResetClear_memory ut fi st hNoWrap hfi hz a]
-  have hCov := untypedResetOffset_add_chunk ut hz hc
   split
   · rfl
   · next hOut => exact h a (by omega) hHi
 
-/-- A region of at least one byte has a chunk of at least one byte. -/
-theorem untypedResetChunkWord_pos (ut : UntypedObject) (h : 0 < ut.regionSize) :
-    0 < (untypedResetChunkWord ut).toNat := by
-  unfold untypedResetChunkWord
-  split
-  · exact h
-  · decide
-
 /-- **The reset loop leaves the region zero from the free index it stops at**,
 given the region zero from the free index it starts at. -/
 theorem untypedResetLoop_zeroFrom (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
-    (st : SystemState) (hNoWrap : ut.regionBase.toNat + ut.regionSize < 2 ^ 64)
+    (st : SystemState) (hNoWrap : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hfi : fi.toNat ≤ ut.regionSize)
     (h : untypedRegionZeroFrom st.machine.memory ut fi.toNat) :
     untypedRegionZeroFrom (untypedResetLoop src ut units fi st).machine.memory ut
@@ -292,32 +294,13 @@ theorem untypedResetLoop_zeroFrom (src : CSpaceAddr) (ut : UntypedObject) (units
   | case3 units fi st hz hP ih =>
     rw [untypedResetLoop, untypedResetLoopIndex]
     simp only [hz, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
-    have hfi0 : fi.toNat ≠ 0 := fun h0 => hz (UInt64.toNat_inj.mp (by simpa using h0))
-    have hc := untypedResetChunkWord_pos ut (by omega)
     exact ih (Nat.le_trans (Nat.le_of_lt (untypedResetOffset_lt ut hz)) hfi)
-      (untypedResetChunk_zeroFrom src ut fi st hNoWrap hfi hz hc h)
-
-/-- **A chunk stays inside the region** when the chunk divides the region's
-size: it starts at a multiple of the chunk below the free index. -/
-theorem untypedResetOffset_add_chunk_le (ut : UntypedObject) {fi : UInt64} (hz : fi ≠ 0)
-    (hfi : fi.toNat ≤ ut.regionSize) (hDiv : (untypedResetChunkWord ut).toNat ∣ ut.regionSize) :
-    (untypedResetOffset ut fi).toNat + (untypedResetChunkWord ut).toNat ≤ ut.regionSize := by
-  rw [untypedResetOffset_toNat ut hz]
-  have hfi0 : fi.toNat ≠ 0 := fun h0 => hz (UInt64.toNat_inj.mp (by simpa using h0))
-  have hc := untypedResetChunkWord_pos ut (by omega)
-  obtain ⟨m, hm⟩ := hDiv
-  generalize (untypedResetChunkWord ut).toNat = c at hc hm ⊢
-  have hq : (fi.toNat - 1) / c < m := by
-    rw [Nat.div_lt_iff_lt_mul hc]; rw [hm] at hfi; rw [Nat.mul_comm]; omega
-  calc (fi.toNat - 1) / c * c + c = ((fi.toNat - 1) / c + 1) * c := by rw [Nat.succ_mul]
-    _ ≤ m * c := Nat.mul_le_mul_right _ hq
-    _ = ut.regionSize := by rw [hm, Nat.mul_comm]
+      (untypedResetChunk_zeroFrom src ut fi st hNoWrap hfi hz h)
 
 /-- **The reset loop writes no byte outside the region.** -/
 theorem untypedResetLoop_memory_outside (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
-    (st : SystemState) (hNoWrap : ut.regionBase.toNat + ut.regionSize < 2 ^ 64)
-    (hfi : fi.toNat ≤ ut.regionSize) (hDiv : (untypedResetChunkWord ut).toNat ∣ ut.regionSize)
-    (a : SeLe4n.PAddr)
+    (st : SystemState) (hNoWrap : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
+    (hfi : fi.toNat ≤ ut.regionSize) (a : SeLe4n.PAddr)
     (hOut : ¬(ut.regionBase.toNat ≤ a.toNat ∧ a.toNat < ut.regionBase.toNat + ut.regionSize)) :
     (untypedResetLoop src ut units fi st).machine.memory a = st.machine.memory a := by
   induction units, fi, st using untypedResetLoop.induct src ut with
@@ -328,7 +311,6 @@ theorem untypedResetLoop_memory_outside (src : CSpaceAddr) (ut : UntypedObject) 
     simp only [hz, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
     rw [ih (Nat.le_trans (Nat.le_of_lt (untypedResetOffset_lt ut hz)) hfi), untypedResetChunk_eq,
       setCapFreeIndex_machine, untypedResetClear_memory ut fi st hNoWrap hfi hz a]
-    have := untypedResetOffset_add_chunk_le ut hz hfi hDiv
     split
     · omega
     · rfl
@@ -406,7 +388,7 @@ theorem untypedResetLoop_preserves_untypedRegionsCleared (src : CSpaceAddr)
     (units : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hO : st.objects[src.cnode]? = some (.cnode cn)) (hL : cn.lookup src.slot = some cap)
     (hT : cap.target = .object utId) (hU : st.objects[utId]? = some (.untyped ut))
-    (hNoWrap : ut.regionBase.toNat + ut.regionSize < 2 ^ 64)
+    (hNoWrap : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hfi : cap.freeIndex ≤ ut.regionSize)
     (hC : untypedRegionsCleared st) :
     untypedRegionsCleared (untypedResetLoop src ut units cap.freeIndexWord st) := by
@@ -484,7 +466,9 @@ names an untyped and has no derivation child (`hasCdtChildren`, so the carve
 starts from 0, `retypeFreeIndex`), the untyped's region below the capability's
 free index is cleared, chunk by chunk, until the free index is `0` or the call
 reaches a preemption point (`untypedResetLoop`).  A device untyped is not
-cleared: its free index is set to `0` at once, as seL4 does.  A capability with
+cleared: its free index is set to `0` at once, as seL4 does.  A free index past
+the region's end is first lowered to the end, so the reset never clears past
+it.  A capability with
 a child, or a free index already `0`, is left as it is.  The progress lives in
 the capability's free index (`untypedResetPending`). -/
 @[inline] def untypedRetypeReset (src : CSpaceAddr) (st : SystemState) : SystemState :=
@@ -497,7 +481,9 @@ the capability's free index (`untypedResetPending`). -/
         if hasCdtChildren st src then st
         else if cap.freeIndexWord = 0 then st
         else if ut.isDevice then setCapFreeIndexWord st src 0
-        else untypedResetLoop src ut 0 cap.freeIndexWord st
+        else if cap.freeIndexWord ≤ ut.regionSizeWord then
+          untypedResetLoop src ut 0 cap.freeIndexWord st
+        else untypedResetLoop src ut 0 ut.regionSizeWord (setCapFreeIndexWord st src ut.regionSizeWord)
       | none => st
     | _ => st
   | none => st

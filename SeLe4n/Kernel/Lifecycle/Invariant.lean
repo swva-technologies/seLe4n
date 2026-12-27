@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Lifecycle.Operations
-import SeLe4n.Kernel.Lifecycle.Operations.UntypedReset
+import SeLe4n.Kernel.Lifecycle.Operations.UntypedRegionReset
 import SeLe4n.Kernel.Lifecycle.Invariant.SuspendPreservation
 
 /-!

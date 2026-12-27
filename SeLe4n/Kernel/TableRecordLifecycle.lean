@@ -127,6 +127,10 @@ theorem untypedRetypeFromCap_preserves_tableRefsRecorded {tid : SeLe4n.ThreadId}
     tableRefsRecorded st' :=
   ((untypedRetypeFromCap_chain hReady h).preserves
     (P := fun s => s.objects.invExt ∧ tableRefsRecorded s)
+    (fun _ => ⟨fun _ _ hP => hP, fun _ _ _ _ _ hO _ _ _ _ hP =>
+      ⟨setCapFreeIndex_preserves_objects_invExt hP.1, tableRefsRecorded_store hP.2 hP.1 hO
+        (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+        (setCapFreeIndex_eq_storeObject hO)⟩⟩)
     (fun hP hF hS => ⟨untypedRetypeObject_preserves_objects_invExt hP.1 hF hS,
       untypedRetypeObject_preserves_tableRefsRecorded hP.1 hF hP.2 hS⟩)
     (fun _ hP => hP) ⟨hInv, hT⟩).2

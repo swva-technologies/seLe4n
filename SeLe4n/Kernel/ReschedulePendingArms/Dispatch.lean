@@ -895,6 +895,39 @@ theorem untypedRetypeObject_preserves_boundSchedContextsPresent {src dst : CSpac
           | _ => simp [keyInputsOf] at hk2
       | _ => simp [keyInputsOf] at hk
 
+/-- A free-index write keeps every thread's bound scheduling context in the
+store: it writes a CNode over a CNode. -/
+theorem setCapFreeIndex_preserves_boundSchedContextsPresent {st : SystemState}
+    {addr : CSpaceAddr} {cn : CNode} (idx : Nat) (hInv : st.objects.invExt)
+    (hO : st.objects[addr.cnode]? = some (.cnode cn)) (hP : boundSchedContextsPresent st) :
+    boundSchedContextsPresent (setCapFreeIndex st addr idx) := by
+  have hNe : ∀ {oid : SeLe4n.ObjId} {o : KernelObject}, st.objects[oid]? = some o →
+      (∀ c, o ≠ .cnode c) → oid ≠ addr.cnode := fun h hn e => by
+    rw [e, hO] at h; exact hn _ (Option.some.inj h).symm
+  have hBack : ∀ {oid : SeLe4n.ObjId} {o : KernelObject},
+      (setCapFreeIndex st addr idx).objects[oid]? = some o → (∀ c, o ≠ .cnode c) →
+      st.objects[oid]? = some o := fun {oid} {_} h hn => by
+    by_cases e : oid = addr.cnode
+    · subst e; rw [setCapFreeIndex_objects_self hInv hO] at h; exact absurd (Option.some.inj h).symm (hn _)
+    · rwa [setCapFreeIndex_objects_ne hInv e] at h
+  intro t tcb scId ht hb
+  obtain ⟨sc, hsc⟩ := hP t tcb scId (hBack ht fun _ e => by cases e) hb
+  exact ⟨sc, by rw [setCapFreeIndex_objects_ne hInv (hNe hsc fun _ e => by cases e)]; exact hsc⟩
+
+/-- A free-index write keeps every placed thread's TCB. -/
+theorem setCapFreeIndex_preserves_placedThreadsHaveTcbs {st : SystemState}
+    {addr : CSpaceAddr} {cn : CNode} (idx : Nat) (hInv : st.objects.invExt)
+    (hO : st.objects[addr.cnode]? = some (.cnode cn)) (hP : placedThreadsHaveTcbs st) :
+    placedThreadsHaveTcbs (setCapFreeIndex st addr idx) := by
+  intro c t ht
+  rw [setCapFreeIndex_scheduler] at ht
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (hP c t ht)
+  have hx' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
+  have hne : t.toObjId ≠ addr.cnode := fun e => by rw [e, hO] at hx'; cases hx'
+  have : (setCapFreeIndex st addr idx).getTcb? t = some x :=
+    (SystemState.getTcb?_eq_some_iff _ _ _).mpr (by rw [setCapFreeIndex_objects_ne hInv hne]; exact hx')
+  rw [this]; rfl
+
 /-- **WS-SX SX6.3 (D9): the `.untypedRetype` arm covers**: each carve of its
 window covers (`untypedRetypeObject_stepCovers`), and each keeps what the next
 carve's coverage reads — the object table, every bound scheduling context and
@@ -920,10 +953,21 @@ theorem untypedRetypeFromCap_stepCovers (e : CoreId) {tid : SeLe4n.ThreadId}
       untypedRetypeObject_preserves_placedThreadsHaveTcbs hP.1 hP.2.2 hF hC⟩
   have hP0 : st.objects.invExt ∧ boundSchedContextsPresent st ∧ placedThreadsHaveTcbs st :=
     ⟨hInv, hBi.boundSchedContextsPresent, hPlaced⟩
-  exact ⟨hChain.rel (stepCovers_refl e) stepCovers_trans hKeep
+  have K : ∀ src, RetypeResetKeeps src
+      (fun s => s.objects.invExt ∧ boundSchedContextsPresent s ∧ placedThreadsHaveTcbs s) :=
+    fun _ => ⟨fun _ _ hP => hP, fun _ _ _ _ idx hO _ _ _ _ hP =>
+      ⟨setCapFreeIndex_preserves_objects_invExt hP.1,
+        setCapFreeIndex_preserves_boundSchedContextsPresent idx hP.1 hO hP.2.1,
+        setCapFreeIndex_preserves_placedThreadsHaveTcbs idx hP.1 hO hP.2.2⟩⟩
+  exact ⟨hChain.rel (stepCovers_refl e) stepCovers_trans K
+      (fun {s} _ ut fi _ hP => (capabilityKeyFrame_of_objects_scheduler_eq
+        (st' := untypedResetClear ut fi s) hP.1 rfl rfl).stepCovers rfl (banksKeptOffCore_of_eq rfl))
+      (fun {s} src _ _ _ _ idx _ _ _ _ _ hP => (setCapFreeIndex_keyFrame s src idx hP.1).stepCovers
+        (by rw [setCapFreeIndex_machine]) (banksKeptOffCore_of_eq (by rw [setCapFreeIndex_machine])))
+      hKeep
       (fun hP hF hC => (untypedRetypeObject_stepCovers e hP.1 hP.2.1 hP.2.2 hF hC).1)
       (fun {s} _ _ => { stepCovers_refl e s with }) hP0,
-    (hChain.preserves hKeep (fun _ hP => hP) hP0).1⟩
+    (hChain.preserves K hKeep (fun _ hP => hP) hP0).1⟩
 
 /-- **WS-SX SX53.2 part 6, part 8: the MakePool covers**: its carve of the pool
 object is a retype window's, each carve of which covers, as the `.untypedRetype`

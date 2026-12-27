@@ -3076,8 +3076,10 @@ theorem dispatchWithCapChecked_eq_retypeBy (ctx : LabelingContext)
 (`callerExtraCapAddrK`), the request as words (`carveRequestWordsK`), read by
 the window's checks and carves (`untypedRetypeWindowRefusalCodeW`,
 `untypedRetypeWindowResultCodeW`), so no request is built, and the slots in
-continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in
-(`dispatchRetypeByR_eq`). -/
+continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in.
+An admitted retype runs the reset first and answers `preempted` in the state
+the reset leaves while the region is still being cleared, where the
+specification commits that state (`dispatchRetypeByR_agrees`). -/
 @[inline] def dispatchRetypeByR (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w0 w1 : UInt64) (cap : Capability) : RefusalCarrying Unit :=
@@ -3104,34 +3106,44 @@ continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in
                   k n args.numObjects (UInt64.ofNat args.numObjects) with
               | some e => .error (e, st)
               | none =>
-                .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n
-                  dom core args.numObjects (UInt64.ofNat args.numObjects) st)))
+                -- WS-UC UC8: an untyped with no derivation child is reset
+                -- first, in chunks; a reset that stops at a preemption point
+                -- answers `preempted` with the state it reached, and the
+                -- restarted call carries on from the lowered index
+                -- (`untypedRetypeInvoke`).
+                let st1 := untypedRetypeReset ⟨srcCnode, srcSlot⟩ st
+                if untypedResetPending ⟨srcCnode, srcSlot⟩ st1 then .error (.preempted, st1)
+                else
+                  .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n
+                    dom core args.numObjects (UInt64.ofNat args.numObjects) st1)))
   | _ => .error (.invalidCapability 0, st)
 
-theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+/-- **The retype arm agrees with its specification**: refusals report the state
+handed in, and a reset stopped at a preemption point answers `preempted` with
+the state the specification commits. -/
+theorem dispatchRetypeByR_agrees (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w0 w1 : UInt64) (cap : Capability) (st : SystemState) :
-    dispatchRetypeByR tid executingCore capAddr xc layout regs w0 w1 cap st =
-      RefusalCarrying.ofKernel
-        (dispatchRetypeBy tid executingCore capAddr xc layout regs w0 w1 cap) st := by
+    RefusalCarrying.Agrees st (dispatchRetypeByR tid executingCore capAddr xc layout regs w0 w1 cap st)
+      (dispatchRetypeBy tid executingCore capAddr xc layout regs w0 w1 cap st) := by
   unfold dispatchRetypeByR
   cases hT : cap.target with
   | object _ =>
     dsimp only
     rw [callerExtraCapAddrK_eq]
     cases hX : callerExtraCapAddr? st tid xc 0 with
-    | none => simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hX]
+    | none => left; simp [dispatchRetypeBy, untypedRetypeFromCap, hT, hX]
     | some rootAddr =>
     dsimp only
     cases hD : decodeUntypedRetypeArgsBy (msgRegOfFileThenTwo layout regs w0 w1) with
     | error e =>
-      simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX]
+      left; simp [dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX]
     | ok args =>
       dsimp only
       rw [carveRequestWordsK_eq]
       cases hQ : carveRequestOf? st executingCore args.newType args.sizeBits with
       | error e =>
-        simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX, hQ]
+        left; simp [dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX, hQ]
       | ok req =>
         dsimp only
         have hW := decodeUntypedRetypeArgsBy_window_le hD
@@ -3141,25 +3153,31 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
         cases hR : resolveRetypeSlots tid capAddr rootAddr args.nodeIndex args.nodeDepth
             args.nodeOffset args.numObjects st with
         | error e =>
-          simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX,
-            hQ, hR]
+          left; simp [dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX, hQ, hR]
         | ok pr =>
-          obtain ⟨src, dst⟩ := pr
+          obtain ⟨⟨sc, ss⟩, ⟨dc, ds⟩⟩ := pr
           dsimp only
           rw [untypedRetypeWindowRefusalCodeW_eq _ _ _ _ _ _ hN,
             untypedRetypeWindowResultCodeW_eq _ _ _ _ _ _ _ _ _ _ hN]
-          rw [untypedRetypeWindowRefusalCode_eq_req st ⟨src.cnode, src.slot⟩
-            ⟨dst.cnode, dst.slot⟩ (.ofNat 0) executingCore req args.numObjects,
-            untypedRetypeWindowResultCode_eq ⟨src.cnode, src.slot⟩ ⟨dst.cnode, dst.slot⟩
-            ⟨⟨0, by decide⟩⟩ executingCore req args.numObjects st]
-          cases hW : untypedRetypeWindowRefusal st src dst req args.numObjects with
+          rw [untypedRetypeWindowRefusalCode_eq_req st ⟨sc, ss⟩ ⟨dc, ds⟩ (.ofNat 0) executingCore
+            req args.numObjects,
+            untypedRetypeWindowResultCode_eq ⟨sc, ss⟩ ⟨dc, ds⟩ ⟨⟨0, by decide⟩⟩ executingCore req
+              args.numObjects]
+          cases hW : untypedRetypeWindowRefusal st ⟨sc, ss⟩ ⟨dc, ds⟩ req args.numObjects with
           | some e =>
-            simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD,
-              hX, hQ, hR, untypedRetypeWindow, hW]
+            left; simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
+              hQ, hR, hW]
           | none =>
-            simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD,
-              hX, hQ, hR, untypedRetypeWindow, hW]
-  | _ => simp [RefusalCarrying.ofKernel, dispatchRetypeBy, hT]
+            cases hP : untypedResetPending ⟨sc, ss⟩ (untypedRetypeReset ⟨sc, ss⟩ st) with
+            | false =>
+              left; simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
+                hQ, hR, hW, hP]
+            | true =>
+              right
+              refine ⟨.preempted, untypedRetypeReset ⟨sc, ss⟩ st, rfl, by simp, ?_⟩
+              simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX, hQ,
+                hR, hW, hP]
+  | _ => left; simp [dispatchRetypeBy, hT]
 
 /-- An untyped retype's taint step leaves the state as its arm left it. -/
 theorem applySyscallTaintAfter_untypedRetype (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -3189,56 +3207,60 @@ right, then `dispatchRetypeByR`. -/
         else .error (syscallMissingRightError .untypedRetype, st)
 
 /-- `dispatchSyscallChecked` for an untyped retype whose fifth and sixth words
-are `w0` and `w1` (`dispatchRetypeCheckedR_eq`). -/
+are `w0` and `w1` (`dispatchRetypeCheckedR_agrees`). -/
 @[inline] def dispatchRetypeCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
     (w0 w1 : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc
     (retypeOperandArmR tid executingCore capAddr xc regs w0 w1)
 
-theorem dispatchRetypeCheckedR_eq (ctx : LabelingContext)
+theorem dispatchRetypeCheckedR_agrees (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : RegisterFile) (w0 w1 : UInt64)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (hSid : decoded.syscallId = .untypedRetype)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs) ++
         #[(⟨w0⟩ : RegValue), ⟨w1⟩]) 6)
-    (hLen : 6 ≤ decoded.msgInfo.length) :
-    dispatchRetypeCheckedR decoded.capAddr regs w0 w1 tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
-      RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
+    (hLen : 6 ≤ decoded.msgInfo.length) (st : SystemState) :
+    RefusalCarrying.Agrees st
+      (dispatchRetypeCheckedR decoded.capAddr regs w0 w1 tid executingCore
+        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st)
+      (dispatchSyscallChecked ctx decoded tid executingCore st) := by
   have hNotYield : decoded.syscallId ≠ .yield := by
     rw [hSid]; exact fun h => SyscallId.noConfusion h
   have hXc : syscallExtraCapCount .untypedRetype decoded.msgInfo.extraCaps =
       decoded.msgInfo.extraCaps := rfl
-  apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
+  apply dispatchOperandCheckedR_agrees_at ctx decoded tid executingCore _ hNotYield st
     (hNR := by rw [hSid]; decide)
-  intro st tcb ref _ hRef
-  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel,
+  intro tcb ref _ hRef
+  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide),
     syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     applySyscallTaintAfter_untypedRetype st tid decoded hSid]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
-  · rfl
+  · left; rfl
   · simp only [retypeOperandArmR, hSid]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
-    · simp only [hIdle, ↓reduceIte]
+    · simp only [hIdle, ↓reduceIte]; left; rfl
     · by_cases hType : syscallTargetAccepted .untypedRetype st cap = false
-      · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+      · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]; left; rfl
       replace hType : syscallTargetAccepted .untypedRetype st cap = true := by simpa using hType
       by_cases hRight : cap.admitsRight (syscallRequiredRight .untypedRetype) = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte,
           Bool.false_eq_true]
-        rw [dispatchRetypeByR_eq, hXc]
-        simp only [RefusalCarrying.ofKernel]
+        rw [hXc]
+        have hA := dispatchRetypeByR_agrees tid executingCore decoded.capAddr
+          decoded.msgInfo.extraCaps SeLe4n.arm64DefaultLayout regs w0 w1 cap st
         rw [← dispatchWithCapChecked_eq_retypeBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w0 w1 tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
             requiredRight := syscallRequiredRight .untypedRetype }
-          cap st hSid hRegs hLen]
+          cap st hSid hRegs hLen] at hA
+        revert hA
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
-          _ | ⟨⟨⟩, stPost⟩ <;> rfl
+          _ | ⟨⟨⟩, _⟩ <;> exact id
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte,
           Bool.false_eq_true]
+        left; rfl
 
 end SeLe4n.Kernel
