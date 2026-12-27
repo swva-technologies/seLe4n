@@ -176,17 +176,22 @@ theorem donationChainFrame (F : ReachLinkFrame st st') :
    fun oid r' hR hC => ⟨r', reachLinkViewOf_eq_reply ((F.view oid).symm.trans (by rw [hR]; rfl)),
      hC⟩⟩
 
+/-- **The frame keeps the wait rings.** -/
+theorem rings (F : ReachLinkFrame st st') (hN : waitRingsConsistent st) :
+    waitRingsConsistent st' :=
+  waitRingsConsistent_of_tcbLinkFrame hN
+    (fun k o hn hH => reachLinkViewOf_eq_holder hH ((F.view k).symm.trans (by rw [hn])))
+    (fun k o hn hH => reachLinkViewOf_eq_holder hH ((F.view k).trans (by rw [hn])))
+    (fun k ty hy => let ⟨tx, hx, h1, h2, h3, _⟩ := F.tcb_fwd hy
+      ⟨tx, hx, h1, WaitRing.SameRingFields.of_ringLinks h2 h3⟩)
+    (fun k tx hx => let ⟨ty, hy, h1, h2, _, h4, _⟩ := F.tcb_bwd hx
+      ⟨ty, hy, h1.symm, (congrArg (·.1) h2).symm, (congrArg (·.2.1) h2).symm, h4.symm⟩)
+
 /-- **The frame keeps every queue invariant of the reachable state.** -/
 theorem preserves (F : ReachLinkFrame st st') (h : reachQueueInvariant st) :
     reachQueueInvariant st' := by
   obtain ⟨hN, hD, hR⟩ := h
-  refine ⟨waitRingsConsistent_of_tcbLinkFrame hN
-      (fun k o hn hH => reachLinkViewOf_eq_holder hH ((F.view k).symm.trans (by rw [hn])))
-      (fun k o hn hH => reachLinkViewOf_eq_holder hH ((F.view k).trans (by rw [hn])))
-      (fun k ty hy => let ⟨tx, hx, h1, h2, h3, _⟩ := F.tcb_fwd hy
-        ⟨tx, hx, h1, WaitRing.SameRingFields.of_ringLinks h2 h3⟩)
-      (fun k tx hx => let ⟨ty, hy, h1, h2, _⟩ := F.tcb_bwd hx
-        ⟨ty, hy, h1.symm, (congrArg (·.1) h2).symm, (congrArg (·.2.1) h2).symm⟩),
+  refine ⟨F.rings hN,
     donationChainWellFormed_of_frame F.donationChainFrame hD,
     SystemState.runQueueRefined_of_frame (fun c t => F.runLinkOn c t)
       (by rw [F.scheduler]) (by rw [F.scheduler]) hR⟩
@@ -457,5 +462,122 @@ theorem copyThreadSpacesZombie_preserves_ipcReachable (ec : CoreId) {st st' : Sy
   · exact step st h h1
   · exact ⟨(hChain _ hR).1, (hChain _ hR).2.2⟩
   · exact step s (hChain s hR) h2
+
+
+-- ============================================================================
+-- §6  The run queues along the delete chain
+-- ============================================================================
+
+/-! WS-WQ WQ3.3: a cancel inside a finalisation rewrites its ring neighbours'
+shared link pair, which is safe only while the wait rings are consistent (a ring
+waiter is on no run queue).  So the delete chain's run-queue stage carries the
+rings beside it: each slot delete and exchange keeps them by its link frame
+(`ReachLinkFrame.rings`), each finalisation by its own walk
+(`finaliseFinalObject_rings_runQueueEntryStage`), each retire by its frame. -/
+
+/-- What a step of the delete chain carries, from the state `st` the chain
+started on: the wait rings, and a kernel entry's worth of run-queue steps. -/
+def deleteChainRunQueueCarried (st s : SystemState) : Prop :=
+  waitRingsConsistent s ∧ SystemState.RunQueueEntryStage st s
+
+namespace deleteChainRunQueueCarried
+
+theorem start {st : SystemState} (hRings : waitRingsConsistent st) :
+    deleteChainRunQueueCarried st st :=
+  ⟨hRings, SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩
+
+variable {st : SystemState} (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+include hInv hR
+
+/-- The retire after a finalisation: a node's retire writes the tree's issued
+lines and the mask alone, any other target's is the finalisation and
+`retireFinalObject`. -/
+theorem retire (ec : CoreId) (target finalWord : UInt64) {s : SystemState}
+    (h : deleteChainRunQueueCarried st s) :
+    deleteChainRunQueueCarried st (retireFinalisedObject ec target finalWord s) := by
+  obtain ⟨hIs, hRs⟩ := h.2.1 hInv hR
+  rcases retireFinalisedObject_cases ec target finalWord s with ⟨-, hE⟩ | ⟨-, hE⟩
+  · rw [hE]
+    exact ⟨(ReachLinkFrame.of_objects_eq (Architecture.setIrqLineSignal_objects s _ _)
+        (Architecture.setIrqLineSignal_scheduler s _ _)).rings h.1,
+      h.2.trans (retireIrqNode_runQueueStage s _).entry⟩
+  · rw [hE]
+    have F := finaliseFinalObject_rings_runQueueEntryStage target s hIs hRs h.1
+    exact ⟨retireFinalObject_preserves_waitRingsConsistent ec target finalWord
+        (F.2.1 hIs hRs).1 F.1,
+      (h.2.trans F.2).trans (retireFinalObject_runQueueStage ec _ _ _).entry⟩
+
+/-- A finalising delete: the slot delete and the page teardown (link frames and
+stages), then the retire. -/
+theorem delete {ec : CoreId} (c : CSpaceAddr) (s s' : SystemState)
+    (h : deleteChainRunQueueCarried st s)
+    (hD : cspaceDeleteSlotFinalising ec c s = .ok ((), s')) :
+    deleteChainRunQueueCarried st s' := by
+  obtain ⟨hIs, hRs⟩ := h.2.1 hInv hR
+  obtain ⟨s1, s2, hD1, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec c s s' hD
+  have hI1 := cspaceDeleteSlot_preserves_objects_invExt s s1 c hIs hD1
+  exact retire hInv hR ec _ _
+    ⟨((ReachLinkFrame.cspaceDeleteSlot hIs hD1).trans
+        (ReachLinkFrame.finaliseDestroyedCapabilities hI1 hF)).rings h.1,
+      h.2.trans ((cspaceDeleteSlot_runQueueStage hD1).trans
+        (finaliseDestroyedCapabilities_runQueueStage hF)).entry⟩
+
+theorem finalise (target : UInt64) (s : SystemState) (h : deleteChainRunQueueCarried st s) :
+    deleteChainRunQueueCarried st (finaliseFinalObject target s) := by
+  obtain ⟨hIs, hRs⟩ := h.2.1 hInv hR
+  have F := finaliseFinalObject_rings_runQueueEntryStage target s hIs hRs h.1
+  exact ⟨F.1, h.2.trans F.2⟩
+
+theorem exchange (a b : SlotRef) (s : SystemState) (h : deleteChainRunQueueCarried st s) :
+    deleteChainRunQueueCarried st (s.exchangeSlots a b) :=
+  ⟨(ReachLinkFrame.exchangeSlots (h.2.1 hInv hR).1 a b).rings h.1,
+    h.2.trans (exchangeSlots_runQueueStage s a b).entry⟩
+
+end deleteChainRunQueueCarried
+
+theorem cspaceRevokeCdtFinalising_runQueueEntryStage {ec : CoreId}
+    {addr : CSpaceAddr} {st st' : SystemState}
+    (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st'))
+    (hRings : waitRingsConsistent st) :
+    SystemState.RunQueueEntryStage st st' :=
+  SystemState.RunQueueEntryStage.of_refined fun hInv hR =>
+    (cspaceRevokeCdtFinalising_closed (deleteChainRunQueueCarried st)
+      (deleteChainRunQueueCarried.delete hInv hR)
+      (deleteChainRunQueueCarried.finalise hInv hR)
+      (fun a b s h _ _ => deleteChainRunQueueCarried.exchange hInv hR a b s h)
+      (deleteChainRunQueueCarried.start hRings) h).2
+
+/-- `.tcbSetSpace` through the zombie delete keeps the run queues in agreement:
+the loop's passes are finalising deletes and finalisations, and the plain space
+change after them is a run-queue stage (`copyThreadSpaces_runQueueStage`). -/
+theorem copyThreadSpacesZombie_runQueueEntryStage {ec : CoreId}
+    {st st' : SystemState} {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr}
+    {cnData : UInt64} {fhSrc : CSpaceAddr}
+    (h : copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st')
+    (hRings : waitRingsConsistent st) :
+    SystemState.RunQueueEntryStage st st' := by
+  refine SystemState.RunQueueEntryStage.of_refined fun hInv hR => ?_
+  have hChain : ∀ s, FinalisingDeleteChain ec st s → deleteChainRunQueueCarried st s :=
+    fun _ hC => hC.closed (deleteChainRunQueueCarried st)
+      (deleteChainRunQueueCarried.delete hInv hR)
+      (deleteChainRunQueueCarried.finalise hInv hR)
+      (fun a b s h _ _ => deleteChainRunQueueCarried.exchange hInv hR a b s h)
+      (deleteChainRunQueueCarried.start hRings)
+  rcases copyThreadSpacesZombie_cases h with h1 | ⟨s, hC, rfl | h2⟩
+  · exact (copyThreadSpaces_runQueueStage h1).entry
+  · exact (hChain _ hC).2
+  · exact (hChain _ hC).2.trans (copyThreadSpaces_runQueueStage h2).entry
+
+theorem cspaceDeleteSlotZombie_runQueueEntryStage {ec : CoreId}
+    {addr : CSpaceAddr} {st st' : SystemState}
+    (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st'))
+    (hRings : waitRingsConsistent st) :
+    SystemState.RunQueueEntryStage st st' :=
+  SystemState.RunQueueEntryStage.of_refined fun hInv hR =>
+    (cspaceDeleteSlotZombie_closed (deleteChainRunQueueCarried st)
+      (deleteChainRunQueueCarried.delete hInv hR)
+      (deleteChainRunQueueCarried.finalise hInv hR)
+      (fun a b s h _ _ => deleteChainRunQueueCarried.exchange hInv hR a b s h)
+      (deleteChainRunQueueCarried.start hRings) h).2
 
 end SeLe4n.Kernel

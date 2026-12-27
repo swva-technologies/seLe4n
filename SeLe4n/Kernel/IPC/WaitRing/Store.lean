@@ -81,6 +81,32 @@ theorem tcbWordAt_fits (o : ObjectStore) {f : TCB → UInt64}
   · exact hf _
   · decide
 
+/-- Two tables read a thread field alike at `k` when each holds a thread there
+exactly when the other does, with the field alike. -/
+theorem tcbWordAt_congr {o o' : ObjectStore} {f : TCB → UInt64} (k : Word)
+    (hF : ∀ t, o[keyOf k]? = some (.tcb t) → ∃ t', o'[keyOf k]? = some (.tcb t') ∧ f t' = f t)
+    (hB : ∀ t', o'[keyOf k]? = some (.tcb t') → ∃ t, o[keyOf k]? = some (.tcb t)) :
+    tcbWordAt o' f k = tcbWordAt o f k := by
+  unfold tcbWordAt
+  by_cases hT : ∃ t, o[keyOf k]? = some (.tcb t)
+  · obtain ⟨t, h1⟩ := hT
+    obtain ⟨t', h2, e⟩ := hF t h1
+    rw [h1, h2]; exact e
+  · have h1 : ∀ t, o[keyOf k]? ≠ some (.tcb t) := fun t e => hT ⟨t, e⟩
+    have h2 : ∀ t', o'[keyOf k]? ≠ some (.tcb t') := fun t' e => by
+      obtain ⟨t, e'⟩ := hB t' e; exact h1 t e'
+    revert h1 h2
+    cases o[keyOf k]? with
+    | none =>
+        cases o'[keyOf k]? with
+        | none => intros; rfl
+        | some b => cases b <;> intro _ h2 <;> first | exact absurd rfl (h2 _) | rfl
+    | some a =>
+        cases o'[keyOf k]? with
+        | none => cases a <;> intro h1 _ <;> first | exact absurd rfl (h1 _) | rfl
+        | some b => cases a <;> cases b <;> intro h1 h2 <;>
+            first | exact absurd rfl (h1 _) | exact absurd rfl (h2 _) | rfl
+
 theorem waitPrevCode_lt (x : TCB) : x.waitPrevCode.toNat < 2 ^ 32 := by
   simpa [TCB.waitPrevCode] using x.waitPrevWord.toNat_lt
 theorem waitNextCode_lt (x : TCB) : x.waitNextCode.toNat < 2 ^ 32 := by
@@ -799,15 +825,50 @@ theorem Inv.view_ringFields {o o' : ObjectStore} {h : Word} {q : List Word}
   · obtain ⟨t, t', ht, ht', hs⟩ := key x (hmem x hx)
     simp only [view, tcbWordAt, ht, ht', hs.2.2.2.1]
 
+/-- WS-WQ WQ3.3: an IPC state in which a thread waits on a ring (a notification
+wait, an endpoint send, call or receive).  Only such a thread's wait pair is a
+ring's: the run queue holds the pair of every other thread it links. -/
+def OnRing : ThreadIpcState → Prop
+  | .blockedOnNotification _ | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ => True
+  | _ => False
+
+/-- WS-WQ WQ3.3: **one TCB replaced by another keeping what the rings read of
+it**: the run-leader pair and the priority, which no run-queue write touches,
+and, while the thread waits on a ring, its IPC state and its wait pair.  The
+wait pair of a thread on no ring is the run queue's, so it may move. -/
+def RingFieldsKept (t' t : TCB) : Prop :=
+  t'.runLeadNextCode = t.runLeadNextCode ∧ t'.runLeadPrevCode = t.runLeadPrevCode ∧
+  t'.priority = t.priority ∧
+  (OnRing t.ipcState → t'.ipcState = t.ipcState ∧ t'.waitNextCode = t.waitNextCode ∧
+    t'.waitPrevCode = t.waitPrevCode)
+
+theorem RingFieldsKept.refl (t : TCB) : RingFieldsKept t t :=
+  ⟨rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
+
+theorem RingFieldsKept.trans {t1 t2 t3 : TCB} (h₂ : RingFieldsKept t3 t2)
+    (h₁ : RingFieldsKept t2 t1) : RingFieldsKept t3 t1 :=
+  ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.1.trans h₁.2.2.1, fun hr =>
+    let ⟨hI, hN, hP⟩ := h₁.2.2.2 hr
+    let ⟨hI', hN', hP'⟩ := h₂.2.2.2 (hI ▸ hr)
+    ⟨hI'.trans hI, hN'.trans hN, hP'.trans hP⟩⟩
+
+/-- On a ring, the kept fields are the ring fields. -/
+theorem RingFieldsKept.same {t' t : TCB} (h : RingFieldsKept t' t) (hr : OnRing t.ipcState) :
+    SameRingFields t' t :=
+  let ⟨_, hN, hP⟩ := h.2.2.2 hr
+  ⟨hN, hP, h.1, h.2.1, h.2.2.1⟩
+
 /-- Two tables that agree, key by key, on everything a ring reads: a key holds
-a TCB in neither, or a TCB in both with the same ring fields. -/
+a TCB in neither, or a TCB in both keeping its ring fields (`RingFieldsKept`). -/
 def RingFieldsAgree (o o' : ObjectStore) : Prop :=
   ∀ k : SeLe4n.ObjId, ((∀ t, o[k]? ≠ some (.tcb t)) ∧ (∀ t, o'[k]? ≠ some (.tcb t))) ∨
-    ∃ t t', o[k]? = some (.tcb t) ∧ o'[k]? = some (.tcb t') ∧ SameRingFields t' t
+    ∃ t t', o[k]? = some (.tcb t) ∧ o'[k]? = some (.tcb t') ∧ RingFieldsKept t' t
 
-/-- Every ring read of a field the ring fields fix answers alike. -/
-theorem RingFieldsAgree.tcbWordAt {o o' : ObjectStore} (hA : RingFieldsAgree o o')
-    {f : TCB → UInt64} (hf : ∀ t t', SameRingFields t' t → f t' = f t) (x : Word) :
+/-- A word read off one TCB field answers alike in two agreeing tables wherever
+the field is kept. -/
+theorem RingFieldsAgree.tcbWordAt_of {o o' : ObjectStore} (hA : RingFieldsAgree o o')
+    {f : TCB → UInt64} (x : Word)
+    (hf : ∀ t t', o[keyOf x]? = some (.tcb t) → RingFieldsKept t' t → f t' = f t) :
     WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x := by
   unfold WaitRing.tcbWordAt
   rcases hA (keyOf x) with ⟨h1, h2⟩ | ⟨t, t', h1, h2, hs⟩
@@ -819,13 +880,73 @@ theorem RingFieldsAgree.tcbWordAt {o o' : ObjectStore} (hA : RingFieldsAgree o o
       · rfl
       · cases v <;> first | rfl | exact absurd rfl (hv _)
     rw [z u' _ _ h2, z u _ _ h1]
-  · rw [h1, h2]; exact hf t t' hs
+  · rw [h1, h2]; exact hf t t' h1 hs
+
+/-- A wait-pair read at a thread waiting on a ring answers alike. -/
+theorem RingFieldsAgree.tcbWordAt_onRing {o o' : ObjectStore} (hA : RingFieldsAgree o o')
+    {f : TCB → UInt64} (hf : ∀ t t', SameRingFields t' t → f t' = f t) (x : Word)
+    (hx : ∀ t, o[keyOf x]? = some (.tcb t) → OnRing t.ipcState) :
+    WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x :=
+  hA.tcbWordAt_of x fun t t' ht hs => hf t t' (hs.same (hx t ht))
+
+/-- WS-WQ WQ3.3: **two tables whose threads keep their run-leader links and
+priorities**: everything an insertion's walk reads.  A write of a thread's state
+or of its wait pair keeps it, whatever ring the thread is on. -/
+def LeadsAgree (o o' : ObjectStore) : Prop :=
+  ∀ k : SeLe4n.ObjId, ((∀ t, o[k]? ≠ some (.tcb t)) ∧ (∀ t, o'[k]? ≠ some (.tcb t))) ∨
+    ∃ t t', o[k]? = some (.tcb t) ∧ o'[k]? = some (.tcb t') ∧
+      t'.runLeadNextCode = t.runLeadNextCode ∧ t'.runLeadPrevCode = t.runLeadPrevCode ∧
+      t'.priority = t.priority
+
+theorem LeadsAgree.refl (o : ObjectStore) : LeadsAgree o o := fun k => by
+  cases h : o[k]? with
+  | none => exact .inl ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
+  | some x =>
+    cases x
+    case tcb t => exact .inr ⟨t, t, rfl, rfl, rfl, rfl, rfl⟩
+    all_goals exact .inl ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
+
+theorem LeadsAgree.trans {o1 o2 o3 : ObjectStore} (h₁ : LeadsAgree o1 o2) (h₂ : LeadsAgree o2 o3) :
+    LeadsAgree o1 o3 := fun k => by
+  rcases h₁ k with ⟨a1, a2⟩ | ⟨t1, t2, b1, b2, e1, e2, e3⟩
+  · rcases h₂ k with ⟨_, c3⟩ | ⟨t2, _, b2, _, _, _, _⟩
+    · exact .inl ⟨a1, c3⟩
+    · exact absurd b2 (a2 t2)
+  · rcases h₂ k with ⟨c2, _⟩ | ⟨u2, t3, d2, d3, f1, f2, f3⟩
+    · exact absurd b2 (c2 t2)
+    · rw [b2] at d2; cases d2
+      exact .inr ⟨t1, t3, b1, d3, f1.trans e1, f2.trans e2, f3.trans e3⟩
+
+/-- A table that keeps every ring field keeps the run leaders. -/
+theorem RingFieldsAgree.leads {o o' : ObjectStore} (hA : RingFieldsAgree o o') :
+    LeadsAgree o o' := fun k => by
+  rcases hA k with h | ⟨t, t', h1, h2, hs⟩
+  · exact .inl h
+  · exact .inr ⟨t, t', h1, h2, hs.1, hs.2.1, hs.2.2.1⟩
+
+/-- A run-leader read answers alike. -/
+theorem LeadsAgree.tcbWordAt {o o' : ObjectStore} (hA : LeadsAgree o o')
+    {f : TCB → UInt64}
+    (hf : ∀ t t' : TCB, t'.runLeadNextCode = t.runLeadNextCode →
+      t'.runLeadPrevCode = t.runLeadPrevCode → f t' = f t) (x : Word) :
+    WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x := by
+  unfold WaitRing.tcbWordAt
+  rcases hA (keyOf x) with ⟨h1, h2⟩ | ⟨t, t', h1, h2, e1, e2, _⟩
+  · generalize o'[keyOf x]? = u' at h2 ⊢
+    generalize o[keyOf x]? = u at h1 ⊢
+    have z : ∀ (v : Option KernelObject) (g : TCB → UInt64), (∀ t, v ≠ some (.tcb t)) →
+        (match v with | some (.tcb y) => g y | _ => 0) = 0 := by
+      intro v g hv; rcases v with _ | v
+      · rfl
+      · cases v <;> first | rfl | exact absurd rfl (hv _)
+    rw [z u' _ h2, z u _ h1]
+  · rw [h1, h2]; exact hf t t' e1 e2
 
 /-- …and so does every priority read. -/
-theorem RingFieldsAgree.prioAt {o o' : ObjectStore} (hA : RingFieldsAgree o o') (x : Word) :
+theorem LeadsAgree.prioAt {o o' : ObjectStore} (hA : LeadsAgree o o') (x : Word) :
     WaitRing.prioAt o' x = WaitRing.prioAt o x := by
   unfold WaitRing.prioAt
-  rcases hA (keyOf x) with ⟨h1, h2⟩ | ⟨t, t', h1, h2, hs⟩
+  rcases hA (keyOf x) with ⟨h1, h2⟩ | ⟨t, t', h1, h2, _, _, e3⟩
   · generalize o'[keyOf x]? = u' at h2 ⊢
     generalize o[keyOf x]? = u at h1 ⊢
     have z : ∀ {β : Type} (v : Option KernelObject) (g : TCB → β) (d : β), (∀ t, v ≠ some (.tcb t)) →
@@ -834,23 +955,88 @@ theorem RingFieldsAgree.prioAt {o o' : ObjectStore} (hA : RingFieldsAgree o o') 
       · rfl
       · cases v <;> first | rfl | exact absurd rfl (hv _)
     rw [z u' _ _ h2, z u _ _ h1]
-  · rw [h1, h2]; exact congrArg (·.val) hs.2.2.2.2
+  · rw [h1, h2]; exact congrArg (·.val) e3
 
-/-- …so the walk finds the same leader. -/
-theorem RingFieldsAgree.walkO {o o' : ObjectStore} (hA : RingFieldsAgree o o') (p : Nat)
+/-- …so the walk, which reads run leaders and priorities alone, finds the same
+leader. -/
+theorem LeadsAgree.walkO {o o' : ObjectStore} (hA : LeadsAgree o o') (p : Nat)
     (start : Word) : ∀ (fuel : Nat) (cur : Word),
       WaitRing.walkO o' p start fuel cur = WaitRing.walkO o p start fuel cur
   | 0, _ => rfl
   | fuel + 1, cur => by
       unfold WaitRing.walkO
-      rw [hA.prioAt cur, hA.tcbWordAt (fun _ _ hs => hs.2.2.1) cur,
-        RingFieldsAgree.walkO hA p start fuel]
+      rw [hA.prioAt cur, hA.tcbWordAt (fun _ _ e _ => e) cur, LeadsAgree.walkO hA p start fuel]
 
 /-- …and the insertion the same point. -/
-theorem RingFieldsAgree.insertPoint {o o' : ObjectStore} (hA : RingFieldsAgree o o')
+theorem LeadsAgree.insertPoint {o o' : ObjectStore} (hA : LeadsAgree o o')
     (h t : Word) : WaitRing.insertPoint o' h t = WaitRing.insertPoint o h t := by
   unfold WaitRing.insertPoint
   rw [hA.prioAt t, hA.walkO]
+
+theorem RingFieldsAgree.insertPoint {o o' : ObjectStore} (hA : RingFieldsAgree o o')
+    (h t : Word) : WaitRing.insertPoint o' h t = WaitRing.insertPoint o h t :=
+  hA.leads.insertPoint h t
+
+/-- In a well-formed table the insertion point is `0` or a waiter on the ring. -/
+theorem insertPoint_eq_zero_or_mem {o : ObjectStore} {h : Word} {q : List Word}
+    (hi : Inv (view o h) q) (h0 : h ≠ 0) (t : Word) :
+    insertPoint o h t = 0 ∨ insertPoint o h t ∈ q := by
+  by_cases hq : q = []
+  · subst hq
+    exact absurd (by simpa [view] using hi.head) h0
+  · have hw := walk_eq_find hi hq (prioAt o t)
+    have hp : insertPoint o h t = (q.find? (fun x => decide (prioAt o x < prioAt o t))).getD 0 := by
+      unfold insertPoint
+      rw [walkO_eq o h]
+      have hh : (view o h).head = h := rfl
+      rw [← hh]; exact congrArg (·.getD 0) hw
+    rw [hp]
+    cases hf : q.find? (fun x => decide (prioAt o x < prioAt o t)) with
+    | none => left; rfl
+    | some x => right; exact List.mem_of_find?_eq_some hf
+/-- WS-WQ WQ3.3: **the thread a join reads its neighbours off waits on a
+ring**: the insertion point, or the first waiter where there is none.  Its wait
+pair is the ring's, so a run write leaves it in place. -/
+def JoinOnRing (o : ObjectStore) (h w : Word) : Prop :=
+  h ≠ 0 → ∀ t, o[keyOf (if insertPoint o h w ≠ 0 then insertPoint o h w else h)]? = some (.tcb t) →
+    OnRing t.ipcState
+
+/-- The join reads a member of a well-formed ring whose members all wait on it. -/
+theorem JoinOnRing.of_mem {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (view o h) q)
+    (hm : ∀ x ∈ q, ∀ t, o[keyOf x]? = some (.tcb t) → OnRing t.ipcState) (w : Word) :
+    JoinOnRing o h w := by
+  intro h0 t ht
+  refine hm _ ?_ t ht
+  have hq : q ≠ [] := fun e => h0 (by simpa [view, e] using hi.head)
+  have hh : h ∈ q := by
+    cases q with
+    | nil => exact absurd rfl hq
+    | cons a r =>
+      have : h = a := by simpa [view] using hi.head
+      rw [this]; exact List.mem_cons_self
+  split
+  · next hb => exact (insertPoint_eq_zero_or_mem hi h0 w).resolve_left hb
+  · exact hh
+
+/-- WS-WQ WQ3.3: **the join reads the same predecessor in both tables**: the
+one pair read of an insertion that is not of a run leader. -/
+def JoinPrevAgrees (o o' : ObjectStore) (h w : Word) : Prop :=
+  h ≠ 0 →
+    tcbWordAt o' TCB.waitPrevCode (if insertPoint o h w ≠ 0 then insertPoint o h w else h) =
+      tcbWordAt o TCB.waitPrevCode (if insertPoint o h w ≠ 0 then insertPoint o h w else h)
+
+/-- Two tables that keep the ring fields of every thread on a ring agree on the
+join's predecessor when the join reads a thread on a ring. -/
+theorem RingFieldsAgree.joinPrevAgrees {o o' : ObjectStore} (hA : RingFieldsAgree o o')
+    {h w : Word} (hJ : JoinOnRing o h w) : JoinPrevAgrees o o' h w := fun h0 =>
+  hA.tcbWordAt_onRing (fun _ _ hs => hs.2.1) _ (hJ h0)
+
+/-- Two tables that agree on every predecessor link agree on the join's. -/
+theorem JoinPrevAgrees.of_prev {o o' : ObjectStore} {h w : Word}
+    (hP : ∀ x, tcbWordAt o' TCB.waitPrevCode x = tcbWordAt o TCB.waitPrevCode x) :
+    JoinPrevAgrees o o' h w := fun _ => hP _
+
+
 
 theorem prioAt_lt_maxPrio (o : ObjectStore) (t : Word) : prioAt o t < maxPrio := by
   unfold prioAt maxPrio
@@ -1346,10 +1532,13 @@ theorem LinkRewrite.tcb_fwd {o o' : ObjectStore} (hL : LinkRewrite o o') {k : Se
 
 /-! ## Agreement under a projection
 
-Two tables that agree under a projection of their objects which keeps the ring
-fields, and which every link write commutes with, give the same ring answers
-and stay in agreement through every ring write.  The cross-core proofs read the
-ring through tables that agree off the scheduler's links. -/
+`RingBlind` names a projection that keeps every ring field and commutes with
+the link writes: applied to one object, it commutes with every ring operation.
+`PairBlind` names one that keeps the run leaders and priority and erases the
+wait pair, which the run queue shares: two tables that agree under it give the
+same walk, and stay in agreement through a link-in whose join point reads the
+same predecessor in both.  The cross-core proofs read the ring through tables
+that agree off the scheduler's links, a projection of the second kind. -/
 
 /-- A projection of objects the ring cannot see through: it maps a TCB to a
 TCB through `g`, which keeps the ring fields and commutes with the four link
@@ -1369,6 +1558,21 @@ structure RingBlind (F : KernelObject → KernelObject) (g : TCB → TCB) : Prop
   clear : ∀ t, g { t with waitNextWord := 0, waitPrevWord := 0, runLeadNextWord := 0, runLeadPrevWord := 0 } =
     { g t with waitNextWord := 0, waitPrevWord := 0, runLeadNextWord := 0, runLeadPrevWord := 0 }
 
+/-- A projection that keeps a thread's run leaders and priority and erases its
+wait pair.  Run links share the wait pair, so the scheduler-blind projection the
+cross-core proofs read through has this shape: a write to the pair, by the run
+queue or by a ring, is invisible under it. -/
+structure PairBlind (F : KernelObject → KernelObject) (g : TCB → TCB) : Prop where
+  tcb : ∀ t, F (.tcb t) = .tcb (g t)
+  notTcb : ∀ o, (∀ t, o ≠ .tcb t) → ∀ t, F o ≠ .tcb t
+  gn : ∀ t, (g t).runLeadNextCode = t.runLeadNextCode
+  gp : ∀ t, (g t).runLeadPrevCode = t.runLeadPrevCode
+  prio : ∀ t, (g t).priority = t.priority
+  setNx : ∀ t (v : UInt32), g { t with waitNextWord := v } = g t
+  setPv : ∀ t (v : UInt32), g { t with waitPrevWord := v } = g t
+  setGn : ∀ t (v : UInt32), g { t with runLeadNextWord := v } = { g t with runLeadNextWord := v }
+  setGp : ∀ t (v : UInt32), g { t with runLeadPrevWord := v } = { g t with runLeadPrevWord := v }
+
 /-- Two tables agree under the projection `F`. -/
 def ProjAgree (F : KernelObject → KernelObject) (o1 o2 : ObjectStore) : Prop :=
   ∀ x : SeLe4n.ObjId, (o1[x]?).map F = (o2[x]?).map F
@@ -1377,7 +1581,7 @@ section ProjAgree
 
 variable {F : KernelObject → KernelObject} {g : TCB → TCB}
 
-private theorem projAgree_tcb (hB : RingBlind F g) {o1 o2 : ObjectStore}
+private theorem projAgree_tcb (hB : PairBlind F g) {o1 o2 : ObjectStore}
     (hA : ProjAgree F o1 o2) {k : SeLe4n.ObjId} {a : TCB} (h1 : o1[k]? = some (.tcb a)) :
     ∃ b, o2[k]? = some (.tcb b) ∧ g b = g a := by
   have e := hA k
@@ -1397,67 +1601,29 @@ private theorem projAgree_tcb (hB : RingBlind F g) {o1 o2 : ObjectStore}
 theorem ProjAgree.symm {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2) : ProjAgree F o2 o1 :=
   fun x => (hA x).symm
 
-/-- A ring field reads alike in two agreeing tables. -/
-theorem ProjAgree.tcbWordAt (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
-    {fld : TCB → UInt64} (hf : ∀ t, fld (g t) = fld t) (k : Word) :
-    tcbWordAt o1 fld k = tcbWordAt o2 fld k := by
-  unfold WaitRing.tcbWordAt
-  cases h1 : o1[keyOf k]? with
-  | some ob =>
-      cases ob with
-      | tcb a =>
-          obtain ⟨b, h2, e⟩ := projAgree_tcb hB hA h1
-          rw [h2]; show fld a = fld b; rw [← hf a, ← hf b, e]
-      | _ =>
-          cases h2 : o2[keyOf k]? with
-          | some ob2 =>
-              cases ob2 with
-              | tcb b =>
-                  obtain ⟨a, h1', _⟩ := projAgree_tcb hB hA.symm h2
-                  rw [h1] at h1'; cases h1'
-              | _ => rfl
-          | none => rfl
-  | none =>
-      cases h2 : o2[keyOf k]? with
-      | some ob2 =>
-          cases ob2 with
-          | tcb b =>
-              obtain ⟨a, h1', _⟩ := projAgree_tcb hB hA.symm h2
-              rw [h1] at h1'; cases h1'
-          | _ => rfl
-      | none => rfl
+theorem ProjAgree.trans {o1 o2 o3 : ObjectStore} (hA : ProjAgree F o1 o2)
+    (hB : ProjAgree F o2 o3) : ProjAgree F o1 o3 :=
+  fun x => (hA x).trans (hB x)
 
-/-- A priority reads alike in two agreeing tables. -/
-theorem ProjAgree.prioAt (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
-    (k : Word) : prioAt o1 k = prioAt o2 k := by
-  unfold WaitRing.prioAt
-  cases h1 : o1[keyOf k]? with
-  | some ob =>
-      cases ob with
-      | tcb a =>
-          obtain ⟨b, h2, e⟩ := projAgree_tcb hB hA h1
-          rw [h2]; show a.priority.val = b.priority.val; rw [← hB.prio a, ← hB.prio b, e]
-      | _ =>
-          cases h2 : o2[keyOf k]? with
-          | some ob2 =>
-              cases ob2 with
-              | tcb b =>
-                  obtain ⟨a, h1', _⟩ := projAgree_tcb hB hA.symm h2
-                  rw [h1] at h1'; cases h1'
-              | _ => rfl
-          | none => rfl
-  | none =>
-      cases h2 : o2[keyOf k]? with
-      | some ob2 =>
-          cases ob2 with
-          | tcb b =>
-              obtain ⟨a, h1', _⟩ := projAgree_tcb hB hA.symm h2
-              rw [h1] at h1'; cases h1'
-          | _ => rfl
-      | none => rfl
+private theorem projAgree_notTcb (hB : PairBlind F g) {o1 o2 : ObjectStore}
+    (hA : ProjAgree F o1 o2) {k : SeLe4n.ObjId} (h1 : ∀ t, o1[k]? ≠ some (.tcb t)) :
+    ∀ t, o2[k]? ≠ some (.tcb t) := fun t h2 => by
+  obtain ⟨a, h1', _⟩ := projAgree_tcb hB hA.symm h2
+  exact h1 a h1'
+
+/-- Two agreeing tables keep every thread's run leaders and priority alike. -/
+theorem ProjAgree.leadsAgree (hB : PairBlind F g) {o1 o2 : ObjectStore}
+    (hA : ProjAgree F o1 o2) : LeadsAgree o1 o2 := fun k => by
+  by_cases hT : ∃ a, o1[k]? = some (.tcb a)
+  · obtain ⟨a, h1⟩ := hT
+    obtain ⟨b, h2, e⟩ := projAgree_tcb hB hA h1
+    exact .inr ⟨a, b, h1, h2, by rw [← hB.gn b, e, hB.gn], by rw [← hB.gp b, e, hB.gp],
+      by rw [← hB.prio b, e, hB.prio]⟩
+  · have h1 : ∀ t, o1[k]? ≠ some (.tcb t) := fun t h => hT ⟨t, h⟩
+    exact .inl ⟨h1, projAgree_notTcb hB hA h1⟩
 
 /-- A write that commutes with `g` keeps two tables in agreement. -/
-theorem ProjAgree.writeTcb (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
+theorem ProjAgree.writeTcb (hB : PairBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k : Word) {w : TCB → TCB} (hw : ∀ a b, g a = g b → g (w a) = g (w b)) :
     ProjAgree F (WaitRing.writeTcb o1 k w) (WaitRing.writeTcb o2 k w) := by
   intro x
@@ -1467,100 +1633,110 @@ theorem ProjAgree.writeTcb (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : Proj
   rw [ite_eq_right hk, ite_eq_right hk, ObjectStore.getElem?_mapValueAt,
     ObjectStore.getElem?_mapValueAt]
   split
-  · cases h1 : o1[x]? with
-    | some ob =>
-        cases ob with
-        | tcb a =>
-            obtain ⟨b, h2, e⟩ := projAgree_tcb hB hA h1
-            rw [h2]; simp only [Option.map_some, hB.tcb, hw a b e.symm]
-        | _ =>
-            cases h2 : o2[x]? with
-            | some ob2 =>
-                cases ob2 with
-                | tcb b =>
-                    obtain ⟨a, h1', _⟩ := projAgree_tcb hB hA.symm h2
-                    rw [h1] at h1'; cases h1'
-                | _ => have := hA x; rw [h1, h2] at this; exact this
-            | none => have := hA x; rw [h1, h2] at this; exact this
-    | none =>
-        cases h2 : o2[x]? with
-        | some ob2 =>
-            cases ob2 with
-            | tcb b =>
-                obtain ⟨a, h1', _⟩ := projAgree_tcb hB hA.symm h2
-                rw [h1] at h1'; cases h1'
-            | _ => have := hA x; rw [h1, h2] at this; exact this
+  · by_cases hT : ∃ a, o1[x]? = some (.tcb a)
+    · obtain ⟨a, h1⟩ := hT
+      obtain ⟨b, h2, e⟩ := projAgree_tcb hB hA h1
+      rw [h1, h2]; simp only [Option.map_some, hB.tcb, hw a b e.symm]
+    · have h1 : ∀ t, o1[x]? ≠ some (.tcb t) := fun t h => hT ⟨t, h⟩
+      have h2 := projAgree_notTcb hB hA h1
+      have hid : ∀ u : Option KernelObject, (∀ t, u ≠ some (.tcb t)) →
+          u.map (fun x => match x with
+            | .tcb x => .tcb (w x)
+            | obj => obj) = u := by
+        intro u hu
+        cases u with
         | none => rfl
+        | some ob => cases ob <;> first | exact absurd rfl (hu _) | rfl
+      rw [hid _ h1, hid _ h2]; exact hA x
   · exact hA x
 
-theorem ProjAgree.setNx (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
-    (k v : Word) : ProjAgree F (WaitRing.setNx o1 k v) (WaitRing.setNx o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setNx a v.toUInt32, hB.setNx b v.toUInt32, e]
-theorem ProjAgree.setPv (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
-    (k v : Word) : ProjAgree F (WaitRing.setPv o1 k v) (WaitRing.setPv o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setPv a v.toUInt32, hB.setPv b v.toUInt32, e]
-theorem ProjAgree.setGn (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
+/-- A write the projection cannot see leaves a table agreeing with itself. -/
+theorem projAgree_writeTcb_self (hB : PairBlind F g) (o : ObjectStore) (k : Word)
+    {w : TCB → TCB} (hw : ∀ a, g (w a) = g a) : ProjAgree F o (WaitRing.writeTcb o k w) := by
+  intro x
+  unfold WaitRing.writeTcb
+  by_cases hk : k = 0
+  · rw [ite_eq_left hk]
+  rw [ite_eq_right hk, ObjectStore.getElem?_mapValueAt]
+  split
+  · cases o[x]? with
+    | none => rfl
+    | some ob => cases ob <;> simp [hB.tcb, hw]
+  · rfl
+
+theorem projAgree_setNx_self (hB : PairBlind F g) (o : ObjectStore) (k v : Word) :
+    ProjAgree F o (WaitRing.setNx o k v) :=
+  projAgree_writeTcb_self hB o k fun a => hB.setNx a _
+theorem projAgree_setPv_self (hB : PairBlind F g) (o : ObjectStore) (k v : Word) :
+    ProjAgree F o (WaitRing.setPv o k v) :=
+  projAgree_writeTcb_self hB o k fun a => hB.setPv a _
+
+/-- The main-ring splice writes wait pairs alone, so the projection cannot see it. -/
+theorem projAgree_spliceMainO_self (hB : PairBlind F g) (o : ObjectStore) (t b : Word) :
+    ProjAgree F o (WaitRing.spliceMainO o t b) := by
+  unfold WaitRing.spliceMainO
+  exact (((projAgree_setNx_self hB _ _ _).trans (projAgree_setNx_self hB _ _ _)).trans
+    (projAgree_setPv_self hB _ _ _)).trans (projAgree_setPv_self hB _ _ _)
+
+theorem ProjAgree.setGn (hB : PairBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setGn o1 k v) (WaitRing.setGn o2 k v) :=
   hA.writeTcb hB k fun a b e => by rw [hB.setGn a v.toUInt32, hB.setGn b v.toUInt32, e]
-theorem ProjAgree.setGp (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
+theorem ProjAgree.setGp (hB : PairBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setGp o1 k v) (WaitRing.setGp o2 k v) :=
   hA.writeTcb hB k fun a b e => by rw [hB.setGp a v.toUInt32, hB.setGp b v.toUInt32, e]
 
-theorem ProjAgree.spliceMainO (hB : RingBlind F g) {o1 o2 : ObjectStore}
+theorem ProjAgree.spliceMainO (hB : PairBlind F g) {o1 o2 : ObjectStore}
     (hA : ProjAgree F o1 o2) (t b : Word) :
-    ProjAgree F (WaitRing.spliceMainO o1 t b) (WaitRing.spliceMainO o2 t b) := by
-  unfold WaitRing.spliceMainO
-  rw [hA.tcbWordAt hB hB.pv]
-  exact (((hA.setNx hB _ _).setNx hB _ _).setPv hB _ _).setPv hB _ _
+    ProjAgree F (WaitRing.spliceMainO o1 t b) (WaitRing.spliceMainO o2 t b) :=
+  ((projAgree_spliceMainO_self hB o1 t b).symm.trans hA).trans (projAgree_spliceMainO_self hB o2 t b)
 
-theorem ProjAgree.spliceLeaderO (hB : RingBlind F g) {o1 o2 : ObjectStore}
+theorem ProjAgree.spliceLeaderO (hB : PairBlind F g) {o1 o2 : ObjectStore}
     (hA : ProjAgree F o1 o2) (t b : Word) :
     ProjAgree F (WaitRing.spliceLeaderO o1 t b) (WaitRing.spliceLeaderO o2 t b) := by
   unfold WaitRing.spliceLeaderO
-  rw [hA.tcbWordAt hB hB.gp]
+  rw [(hA.leadsAgree hB).tcbWordAt (f := TCB.runLeadPrevCode) (fun _ _ _ e => e) b]
   exact (((hA.setGn hB _ _).setGn hB _ _).setGp hB _ _).setGp hB _ _
 
-theorem ProjAgree.walkO (hB : RingBlind F g) {o1 o2 : ObjectStore}
-    (hA : ProjAgree F o1 o2) (p : Nat) (start : Word) :
-    ∀ fuel cur, WaitRing.walkO o1 p start fuel cur = WaitRing.walkO o2 p start fuel cur
-  | 0, _ => rfl
-  | fuel + 1, cur => by
-      unfold WaitRing.walkO
-      rw [hA.prioAt hB, hA.tcbWordAt hB hB.gn, hA.walkO hB p start fuel]
-
-theorem ProjAgree.insertPoint (hB : RingBlind F g) {o1 o2 : ObjectStore}
-    (hA : ProjAgree F o1 o2) (h t : Word) :
-    WaitRing.insertPoint o1 h t = WaitRing.insertPoint o2 h t := by
-  unfold WaitRing.insertPoint; rw [hA.prioAt hB, hA.walkO hB]
-
-theorem ProjAgree.insertLinks (hB : RingBlind F g) {o1 o2 : ObjectStore}
-    (hA : ProjAgree F o1 o2) (h t b : Word) :
+/-- The link-in carries the agreement when the two tables agree on the one pair
+it reads, the join point's predecessor, which decides whether a new run of the
+leader ring begins. -/
+theorem ProjAgree.insertLinks (hB : PairBlind F g) {o1 o2 : ObjectStore}
+    (hA : ProjAgree F o1 o2) (h t b : Word)
+    (hJ : h ≠ 0 → WaitRing.tcbWordAt o2 TCB.waitPrevCode (if b ≠ 0 then b else h) =
+      WaitRing.tcbWordAt o1 TCB.waitPrevCode (if b ≠ 0 then b else h)) :
     ProjAgree F (WaitRing.insertLinks o1 h t b) (WaitRing.insertLinks o2 h t b) := by
+  have hL := hA.leadsAgree hB
   have hm : ∀ c, ProjAgree F (WaitRing.spliceMainO o1 t c) (WaitRing.spliceMainO o2 t c) :=
     fun c => hA.spliceMainO hB t c
   have hl : ∀ c, ProjAgree F (WaitRing.spliceLeaderO (WaitRing.spliceMainO o1 t c) t c)
       (WaitRing.spliceLeaderO (WaitRing.spliceMainO o2 t c) t c) :=
     fun c => (hm c).spliceLeaderO hB t c
-  have hp : ∀ c, WaitRing.prioAt o1 (WaitRing.tcbWordAt o1 TCB.waitPrevCode c) = WaitRing.prioAt o1 t ↔
-      WaitRing.prioAt o2 (WaitRing.tcbWordAt o2 TCB.waitPrevCode c) = WaitRing.prioAt o2 t := fun c => by
-    rw [hA.tcbWordAt hB hB.pv, hA.prioAt hB, hA.prioAt hB]
+  have hp : ∀ c, WaitRing.tcbWordAt o2 TCB.waitPrevCode c = WaitRing.tcbWordAt o1 TCB.waitPrevCode c →
+      (WaitRing.prioAt o1 (WaitRing.tcbWordAt o1 TCB.waitPrevCode c) = WaitRing.prioAt o1 t ↔
+      WaitRing.prioAt o2 (WaitRing.tcbWordAt o2 TCB.waitPrevCode c) = WaitRing.prioAt o2 t) :=
+    fun c hc => by simp only [hc, hL.prioAt]
   unfold WaitRing.insertLinks
   by_cases h0 : h = 0
   · rw [ite_eq_left h0, ite_eq_left h0]
-    exact (((hA.setNx hB _ _).setPv hB _ _).setGn hB _ _).setGp hB _ _
+    refine ((?_ : ProjAgree F _ _).setGn hB _ _).setGp hB _ _
+    exact (((projAgree_setNx_self hB _ _ _).trans (projAgree_setPv_self hB _ _ _)).symm.trans
+      hA).trans ((projAgree_setNx_self hB _ _ _).trans (projAgree_setPv_self hB _ _ _))
   rw [ite_eq_right h0, ite_eq_right h0]
+  have hJ' := hJ h0
   by_cases hb : b ≠ 0
-  · rw [ite_eq_left hb, ite_eq_left hb]
+  · rw [ite_eq_left hb] at hJ'
+    rw [ite_eq_left hb, ite_eq_left hb]
     by_cases hbh : b = h
     · rw [ite_eq_left hbh, ite_eq_left hbh]; exact hl b
     · rw [ite_eq_right hbh, ite_eq_right hbh]
       by_cases e : WaitRing.prioAt o1 (WaitRing.tcbWordAt o1 TCB.waitPrevCode b) = WaitRing.prioAt o1 t
-      · rw [ite_eq_left e, ite_eq_left ((hp b).mp e)]; exact hm b
-      · rw [ite_eq_right e, ite_eq_right (fun e' => e ((hp b).mpr e'))]; exact hl b
-  · rw [ite_eq_right hb, ite_eq_right hb]
+      · rw [ite_eq_left e, ite_eq_left ((hp b hJ').mp e)]; exact hm b
+      · rw [ite_eq_right e, ite_eq_right (fun e' => e ((hp b hJ').mpr e'))]; exact hl b
+  · rw [ite_eq_right hb] at hJ'
+    rw [ite_eq_right hb, ite_eq_right hb]
     by_cases e : WaitRing.prioAt o1 (WaitRing.tcbWordAt o1 TCB.waitPrevCode h) = WaitRing.prioAt o1 t
-    · rw [ite_eq_left e, ite_eq_left ((hp h).mp e)]; exact hm h
-    · rw [ite_eq_right e, ite_eq_right (fun e' => e ((hp h).mpr e'))]; exact hl h
+    · rw [ite_eq_left e, ite_eq_left ((hp h hJ').mp e)]; exact hm h
+    · rw [ite_eq_right e, ite_eq_right (fun e' => e ((hp h hJ').mpr e'))]; exact hl h
 
 end ProjAgree
 

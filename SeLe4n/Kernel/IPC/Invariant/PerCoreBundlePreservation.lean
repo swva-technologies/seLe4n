@@ -217,7 +217,7 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull_perCore
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
     (replyId : Option SeLe4n.ReplyId)
     (hInv : ipcInvariantFull_smp st)
-    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     -- **WS-OD OD4.4**: see `endpointReplyRecv_preserves_ipcInvariantFull` — the
     -- obligation is keyed on the reply leg's own post-state, not quantified over
     -- every `SystemState`.
@@ -241,7 +241,7 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointReplyRecv_preserves_ipcInvariantFull st st' endpointId receiver replyTarget msg replyId
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid hAllBudgetsNone hNoDonationOwnedBy
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings hRQ hStackValid hAllBudgetsNone hNoDonationOwnedBy
       hReplyIdValid hReceiverNotRecv
       (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))
       hStep)

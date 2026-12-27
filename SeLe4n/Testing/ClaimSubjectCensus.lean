@@ -266,41 +266,6 @@ def committedStateSpelledOut : List (Name × String) := [
   (``SeLe4n.Kernel.perCoreRescheduleEntryState_queueLabelsStage, "(d)"),
   (``SeLe4n.Kernel.fpAccessEntryState_queueLabelsStage, "(d)")]
 
-/-- Class (d): lock theorems whose statement does not mention the lock their name gives.  WS-SX SX55 restates them. -/
-def lockStatementsUnstated : List (Name × String) := [
-  (``SeLe4n.Kernel.Concurrency.lockSetTransitions_within_bound, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.ladder_of_2pl_and_order, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.boundedWait_under_2pl, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.lockOrder_strict, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.lockOrder_strict_classes, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.deadlockFreedom_under_2pl_and_ordering, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.conflictWaitGraph_acyclic_under_2pl, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.withLockSet_satisfies_strict_2PL, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.vspaceMap_capabilityOps_share_serialization, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.capabilityOps_footprints_share_serialization, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.capsCarryingIpcArms_footprints_share_serialization, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.queued_writer_admission_requires_empty_state, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.stutter_no_mode_store, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.queuedRwLock_admits_in_spec_order, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.releaseBudgetTicks_rpi5_phase_witness, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.promote_readers_empty_writer_head, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.writer_at_head_admitted_by_writer_release, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.rwLock_reader_liveness, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.disjointField_actionsCommute, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.singleCore_proof_preservation, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.serializability_under_2pl_obs, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.strictly_2pl_preserved, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.conflictGraph_acyclic, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.serializability_under_2pl, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.serializability_under_2pl_exists, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.serializability_of_readOnly_schedule, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictPrecedes, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictOrder, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.serializability_under_2pl_of_conflicts_ordered, "(d)"),
-  (``SeLe4n.Kernel.Concurrency.rust_ticketLock_refines_lean, "(d)")]
-
 /-- Class (d): a statement that does not mention the operation or function its name gives — the name abbreviates it, or the statement is about a neighbouring definition.  WS-SX SX56 restates or renames each. -/
 def otherStatementsUnstated : List (Name × String) := [
   (``SeLe4n.Kernel.dispatchWithCapChecked_layer2_decode_pure, "(d)"),
@@ -466,7 +431,7 @@ class each falls in.  Shrinks only: an entry that comes to state its subject
 fails as stale, and an entry is added only by a recorded decision. -/
 def unstatedSubjects : List (Name × String) :=
   operationOverArbitraryState ++ committedStateSpelledOut ++
-    lockStatementsUnstated ++ otherStatementsUnstated
+    otherStatementsUnstated
 
 run_cmd liftTermElabM do
   let (failures, claims, definitions) ← censusFailures pinnedSubjects unstatedSubjects

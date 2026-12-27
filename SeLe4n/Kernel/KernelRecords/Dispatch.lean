@@ -59,29 +59,29 @@ theorem RecordsFrame.schedContextBindNotification {vScId : SeLe4n.ValidObjId}
 
 /-- **`SchedContext_Unbind` keeps the records**: the thread unbind's frame,
 then the notification unbind's and the reply-stack unlink's. -/
-theorem RecordsFrame.schedContextUnbindAllOnCore {vScId : SeLe4n.ValidObjId}
+theorem RecordsCoreFrame.schedContextUnbindAllOnCore {vScId : SeLe4n.ValidObjId}
     {ec : Concurrency.CoreId} {st st' : SystemState}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
     (h : SchedContextOps.schedContextUnbindAllOnCore vScId ec st = .ok (st', sgi?)) :
-    RecordsFrame st st' := by
+    RecordsCoreFrame st st' := by
   obtain ⟨stU, hU | ⟨-, hU, -⟩, rfl⟩ := SchedContextOps.schedContextUnbindAllOnCore_ok h
   · obtain ⟨rfl, -⟩ := hU
     have F := RecordsFrame.unbindSchedContextNotification _
       (SeLe4n.SchedContextId.ofObjId vScId.val) hInv
-    exact F.trans (RecordsFrame.schedContextUnbindReply _ _ F.invExt)
-  · have F := RecordsFrame.schedContextUnbindOnCore hInv hU
-    have F2 := F.trans (RecordsFrame.unbindSchedContextNotification _
-      (SeLe4n.SchedContextId.ofObjId vScId.val) F.invExt)
-    exact F2.trans (RecordsFrame.schedContextUnbindReply _ _ F2.invExt)
+    exact (F.trans (RecordsFrame.schedContextUnbindReply _ _ F.invExt)).core
+  · have F := RecordsCoreFrame.schedContextUnbindOnCore hInv hU
+    have F2 := RecordsFrame.unbindSchedContextNotification _
+      (SeLe4n.SchedContextId.ofObjId vScId.val) F.invExt
+    exact F.trans (F2.trans (RecordsFrame.schedContextUnbindReply _ _ F2.invExt)).core
 
 /-- **`SchedContext_UnbindObject` keeps the records**: on a thread, the thread
 unbind's frame; on a notification, the notification unbind's. -/
-theorem RecordsFrame.schedContextUnbindThreadObjectOnCore {vScId : SeLe4n.ValidObjId}
+theorem RecordsCoreFrame.schedContextUnbindThreadObjectOnCore {vScId : SeLe4n.ValidObjId}
     {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId} {st st' : SystemState}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
     (h : SchedContextOps.schedContextUnbindThreadObjectOnCore vScId tid ec st = .ok (st', sgi?)) :
-    RecordsFrame st st' :=
-  RecordsFrame.schedContextUnbindOnCore hInv
+    RecordsCoreFrame st st' :=
+  RecordsCoreFrame.schedContextUnbindOnCore hInv
     (SchedContextOps.schedContextUnbindThreadObjectOnCore_ok h)
 
 theorem RecordsFrame.schedContextUnbindNotificationObject {vScId : SeLe4n.ValidObjId}
@@ -278,7 +278,7 @@ theorem dispatchCapabilityOnly_recordsStage
           | ok args =>
               simp only [hDec] at hStep
               split at hStep
-              · exact .of_frameK fun hI => RecordsFrame.schedControlConfigure hI hStep
+              · exact .of_coreFrameK fun hI => RecordsCoreFrame.schedControlConfigure hI hStep
               · cases hStep
     all_goals try cases hStep
   case schedContextBind =>
@@ -304,7 +304,7 @@ theorem dispatchCapabilityOnly_recordsStage
               | error e => simp only [hVal] at hStep; cases hStep
               | ok vScId =>
                   simp only [hVal] at hStep
-                  exact .of_frameK fun hI => RecordsFrame.schedContextBind hI hStep
+                  exact .of_coreFrameK fun hI => RecordsCoreFrame.schedContextBind hI hStep
     all_goals try cases hStep
   case schedContextUnbind =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -325,7 +325,7 @@ theorem dispatchCapabilityOnly_recordsStage
                   obtain ⟨stU, sgiU⟩ := pair
                   simp only [hUn] at hStep
                   cases hStep
-                  exact .of_frameK fun hI => RecordsFrame.schedContextUnbindAllOnCore hI hUn
+                  exact .of_coreFrameK fun hI => RecordsCoreFrame.schedContextUnbindAllOnCore hI hUn
     all_goals try cases hStep
   case schedContextUnbindObject =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -357,7 +357,7 @@ theorem dispatchCapabilityOnly_recordsStage
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hUn] at hStep
                       cases hStep
-                      exact .of_frameK fun hI => RecordsFrame.schedContextUnbindThreadObjectOnCore hI hUn
+                      exact .of_coreFrameK fun hI => RecordsCoreFrame.schedContextUnbindThreadObjectOnCore hI hUn
     all_goals try cases hStep
   case schedContextConsumed =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -389,7 +389,7 @@ theorem dispatchCapabilityOnly_recordsStage
           | ok stC =>
               simp only [hC] at hStep
               cases hStep
-              exact .of_frameK fun hI => RecordsFrame.schedContextYieldToOnCore hI hC
+              exact .of_coreFrameK fun hI => RecordsCoreFrame.schedContextYieldToOnCore hI hC
     all_goals try cases hStep
   case irqHandlerAck =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -593,7 +593,7 @@ theorem dispatchCapabilityOnly_recordsStage
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact .of_frameK fun hI => RecordsFrame.setThreadCpuAffinityOnCore hI hSet
+                      exact .of_coreFrameK fun hI => RecordsCoreFrame.setThreadCpuAffinityOnCore hI hSet
     all_goals try cases hStep
   case tcbSetSpace =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -689,8 +689,8 @@ theorem writeReturnFrameToTcb_recordsStage (x : SystemState) (t : SeLe4n.ThreadI
 the bind's writes under seL4's guard (`RecordsFrame.schedContextBindPerform`). -/
 theorem maybeDonateSchedContext_recordsStage (x : SystemState) (n : SeLe4n.ObjId)
     (t : SeLe4n.ThreadId) : RecordsStage x (maybeDonateSchedContext x n t) :=
-  .of_frameK fun hI => maybeDonateSchedContext_induct (fun a b => RecordsFrame a b) x n t
-    (RecordsFrame.refl hI) (fun vS vT _ _ => RecordsFrame.schedContextBindPerform x vS vT hI)
+  .of_coreFrameK fun hI => maybeDonateSchedContext_induct (fun a b => RecordsCoreFrame a b) x n t
+    (RecordsCoreFrame.refl hI) (fun vS vT _ _ => RecordsCoreFrame.schedContextBindPerform x vS vT hI)
 
 /-- **seL4's return on a running receiver keeps the records**: the context's
 thread link and the thread's binding written in place, then reschedule flags. -/
@@ -882,8 +882,8 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option Architecture.FaultRepl
   · cases h
   rename_i st3 hPost
   cases h
-  have F3 := RecordsFrame.replyRecvPostReceiveDonation S2.invExt hPost
-  exact ((Ans.trans (.of_frame FR)).trans S2).trans (.of_frame F3)
+  have F3 := RecordsCoreFrame.replyRecvPostReceiveDonation S2.invExt hPost
+  exact ((Ans.trans (.of_frame FR)).trans S2).trans (.of_coreFrame F3)
 
 end RecordsStep
 
@@ -1249,7 +1249,7 @@ theorem dispatchSyscallChecked_recordsStage (ctx : LabelingContext)
     · cases h
     · rename_i hYieldOk
       cases h
-      exact .of_frameK fun hI => RecordsFrame.yieldOnCore hI hYieldOk
+      exact .of_coreFrameK fun hI => RecordsCoreFrame.yieldOnCore hI hYieldOk
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
   split at h

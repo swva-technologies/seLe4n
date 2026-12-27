@@ -25,7 +25,7 @@
 //! `SeLe4n/Kernel/Concurrency/Locks/QueuedRwLockRefinement.lean` — relates
 //! the abstract `waiters` queue to the half-open ticket interval
 //! `[now_serving, next_ticket)`, in order, so FIFO admission is a theorem
-//! (`queuedRwLock_admits_in_spec_order`) rather than a documented
+//! (`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`) rather than a documented
 //! divergence.  It was proved before this switch, so no version ships a
 //! deployed lock with no refinement to its own specification.
 //!

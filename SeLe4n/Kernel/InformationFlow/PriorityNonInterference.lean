@@ -74,7 +74,9 @@ theorem requeueNtfnWaiter_preserves_projection {st : SystemState} {tid : SeLe4n.
     {n : SeLe4n.ObjId} (hValid : LabelingContextValid ctx)
     (hHigh : threadObservable ctx observer tid = false)
     (hGate : notificationFlowGate ctx n tid = true)
-    (hN : notificationLabelsAgree ctx st) (hInv : st.objects.invExt) :
+    (hN : notificationLabelsAgree ctx st)
+    (hJ : ∀ o, st.objects[n]? = some o → WaitRing.JoinHeld st.objects o.ringHeadCode tid.word)
+    (hInv : st.objects.invExt) :
     projectState ctx observer (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) =
       projectState ctx observer st := by
   have hObjHigh := hValid.coherenceImpliesObjectHigh observer tid hHigh
@@ -94,7 +96,8 @@ theorem requeueNtfnWaiter_preserves_projection {st : SystemState} {tid : SeLe4n.
           (WaitRing.headAfterInsert st.objects notif.waitHeadCode tid.word)) hO hInv
       have hRing : ∀ t, (notificationWaitRing st n tid).Names t →
           objectObservable ctx observer t.toObjId = false := fun t ht => by
-        have hE := notificationWaitRing_label hN ht
+        have hE := notificationWaitRing_label hN (by
+          unfold notificationWaitHeadCode; rw [hNt]; dsimp only; rw [hPB']; exact hJ _ hO) ht
         refine hValid.coherenceImpliesObjectHigh observer t ?_
         have hL : ctx.threadLabelOf tid = ctx.objectLabelOf n := by
           unfold notificationFlowGate at hGate
@@ -104,7 +107,9 @@ theorem requeueNtfnWaiter_preserves_projection {st : SystemState} {tid : SeLe4n.
         exact hHigh
       have hL := linkNtfnWaiter_preserves_projection_of_agree ctx observer
         (stP := st.rewriteObject n _ (SystemState.rewriteAdmissible_notification hNt _))
-        hA hObjHigh hRing
+        hA.leads (.of_prev fun x => SchedContext.PriorityManagement.tcbWordAt_insert_notTcb hO
+          (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h) hInv _ x)
+        hObjHigh hRing
       rw [notificationWaitHeadCode_of_objects hO hPB'] at hL
       rw [hL]
       exact objects_insert_preserves_projection_high ctx observer st n _ hNHigh hInv
@@ -119,6 +124,7 @@ theorem requeueEpWaiter_preserves_projection {st : SystemState} {tid : SeLe4n.Th
     (hHigh : threadObservable ctx observer tid = false)
     (hL : ctx.threadLabelOf tid = ctx.endpointLabelOf e)
     (hN : notificationLabelsAgree ctx st) (hQ : endpointQueueLabelsAgree ctx st)
+    (hJ : ∀ o, st.objects[e]? = some o → WaitRing.JoinHeld st.objects o.ringHeadCode tid.word)
     (hInv : st.objects.invExt) :
     projectState ctx observer (SchedContext.PriorityManagement.requeueEpWaiter st tid e) =
       projectState ctx observer st := by
@@ -135,11 +141,12 @@ theorem requeueEpWaiter_preserves_projection {st : SystemState} {tid : SeLe4n.Th
       hO hInv
     have hRing : ∀ t, (ringJoinNeighbours st.objects ep.waitHeadCode tid).Names t →
         objectObservable ctx observer t.toObjId = false := fun t ht => by
-      have hJ : (endpointJoinNeighbours st e tid).Names t := by
+      have hJ' : (endpointJoinNeighbours st e tid).Names t := by
         unfold endpointJoinNeighbours; rw [hE]; exact ht
       refine hValid.coherenceImpliesObjectHigh observer t ?_
       unfold threadObservable at hHigh ⊢
-      rw [(endpointJoinNeighbours_label hN hQ hJ).trans hL.symm]
+      rw [(endpointJoinNeighbours_label hN hQ (fun ep' hE' => by
+        rw [hE] at hE'; cases hE'; exact hJ _ hO) hJ').trans hL.symm]
       exact hHigh
     refine Eq.trans ?_ (objects_insert_preserves_projection_high ctx observer st e
       (.endpoint { ep with waitHeadCode := WaitRing.headAfterInsert st.objects ep.waitHeadCode tid.word })
@@ -149,7 +156,9 @@ theorem requeueEpWaiter_preserves_projection {st : SystemState} {tid : SeLe4n.Th
     unfold projectObjects SystemState.getObject?
     split
     · rename_i hObs
-      rw [linkNtfnWaiter_objects_off_ring hA k
+      rw [linkNtfnWaiter_objects_off_ring hA.leads
+        (.of_prev fun x => SchedContext.PriorityManagement.tcbWordAt_insert_notTcb hO
+          (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h) hInv _ x) k
         (fun h => by rw [h, hObs] at hObjHigh; cases hObjHigh)
         (fun t ht h => by have h' := hRing t ht; rw [h, hObs] at h'; cases h')]
       rfl
@@ -164,7 +173,7 @@ theorem reprioritiseThread_preserves_projection {st : SystemState} {tid : SeLe4n
     (hHigh : threadObservable ctx observer tid = false)
     (hN : notificationLabelsAgree ctx st) (hQ : endpointQueueLabelsAgree ctx st)
     (hW : endpointWaitersLabelsEqual ctx st) (hR : tid.isReserved = false)
-    (hInv : st.objects.invExt) :
+    (hRings : waitRingsConsistent st) (hInv : st.objects.invExt) :
     projectState ctx observer (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) =
       projectState ctx observer st := by
   have hObjHigh := hValid.coherenceImpliesObjectHigh observer tid hHigh
@@ -182,27 +191,35 @@ theorem reprioritiseThread_preserves_projection {st : SystemState} {tid : SeLe4n
       · exact hW.1 tid t e hLk (.inl h)
       · exact hW.1 tid t e hLk (.inr h)
       · exact hW.2 tid t e hLk h
-    have F1 := QueueLabelsFrame.removeFromBlockingEndpoint st tid e hInv
+    have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+    have hBw : t.ipcState.ringWait? = some e := by rcases hB with h | h | h <;> rw [h] <;> rfl
+    have F1 := QueueLabelsFrame.removeFromBlockingEndpoint st tid e hInv hRings
+      (hRings.heldAt_of_waits hTo hBw)
     have F2 := F1.trans
       (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
+    obtain ⟨_, _, P⟩ := reprioritiseEp_rejoinPremises hRings hInv hTo hBw
+      (fun n h => by rcases hB with h' | h' | h' <;> rw [h'] at h <;> cases h) tcb p
     rw [requeueEpWaiter_preserves_projection hValid hHigh hL (F2.ntfn ctx hN)
-        (F2.endpointQueue ctx hN hQ) F2.invExt,
+        (F2.endpointQueue ctx hN hQ) (fun _ hO => P.joinHeld hO) F2.invExt,
       updatePrioritySource_preserves_projection ctx observer _ tid tcb p hObjHigh F1.invExt,
       removeFromBlockingEndpoint_preserves_projection_high ctx observer st tid e hValid hHigh
-        hQ hN ⟨t, hT⟩ hInv]
+        hQ hN ⟨t, hT, hRings.ringHeld_eq hTo hBw⟩ hInv]
   unfold SchedContext.PriorityManagement.reprioritiseThread
   split
   · next t hT =>
     split
     · next n hB =>
       have hGate := (hN _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB
-      have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv
+      have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv hRings
       have F2 := F1.trans
         (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
-      rw [requeueNtfnWaiter_preserves_projection hValid hHigh hGate (F2.ntfn ctx hN) F2.invExt,
+      obtain ⟨_, _, P⟩ := reprioritiseNtfn_rejoinPremises hRings hInv
+        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hB tcb p
+      rw [requeueNtfnWaiter_preserves_projection hValid hHigh hGate (F2.ntfn ctx hN)
+          (fun _ hO => P.joinHeld hO) F2.invExt,
         updatePrioritySource_preserves_projection ctx observer _ tid tcb p hObjHigh F1.invExt,
         removeFromNotificationWaitQueue_preserves_projection_high ctx observer st tid hValid hHigh
-          hN hInv]
+          hN hRings hInv]
     · next e hB => exact epArm t e hT (by rw [hB]; exact .inl rfl)
     · next e hB => exact epArm t e hT (by rw [hB]; exact .inr (.inr rfl))
     · next e hB => exact epArm t e hT (by rw [hB]; exact .inr (.inl rfl))
@@ -222,6 +239,7 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
     (hTargetThreadHigh : threadObservable ctx observer tid = false)
     (hN : notificationLabelsAgree ctx st) (hQ : endpointQueueLabelsAgree ctx st)
     (hW : endpointWaitersLabelsEqual ctx st) (hR : tid.isReserved = false)
+    (hRings : waitRingsConsistent st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hStep : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb newPriority
@@ -241,9 +259,9 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
         ((migrateRunQueueBucketOnCore_preserves_projection ctx observer _ tid newPriority _
             hTargetThreadHigh).trans
           (reprioritiseThread_preserves_projection hValid hTargetThreadHigh hN hQ hW hR
-            hSched.objects)))
+            hRings hSched.objects)))
   have hStage :=
-    ((reprioritiseThread_runQueueStage st tid tcb newPriority).trans
+    ((reprioritiseThread_runQueueStage st tid tcb newPriority hRings).trans
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid newPriority
         (determineTargetCore st tid))).trans
     ((markKeyChangeFor_runQueueStage _ tid tcb.schedKey))
@@ -270,6 +288,7 @@ theorem setPriorityOnCore_preserves_projection
     (hTargetThreadHigh : threadObservable ctx observer vTargetTid.val = false)
     (hN : notificationLabelsAgree ctx st) (hQ : endpointQueueLabelsAgree ctx st)
     (hW : endpointWaitersLabelsEqual ctx st)
+    (hRings : waitRingsConsistent st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hStep : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
@@ -281,7 +300,7 @@ theorem setPriorityOnCore_preserves_projection
     · exact absurd hStep (by simp)
     · split at hStep
       · exact applyPriorityChangeOnCore_preserves_projection hValid hTargetThreadHigh hN hQ hW
-          (ValidThreadId.isReserved_false vTargetTid) hSched hRefined hStep
+          (ValidThreadId.isReserved_false vTargetTid) hRings hSched hRefined hStep
       · exact absurd hStep (by simp)
   · exact absurd hStep (by simp)
 
@@ -297,6 +316,7 @@ theorem setMCPriorityOnCore_preserves_projection
     (hTargetThreadHigh : threadObservable ctx observer vTargetTid.val = false)
     (hN : notificationLabelsAgree ctx st) (hQ : endpointQueueLabelsAgree ctx st)
     (hW : endpointWaitersLabelsEqual ctx st)
+    (hRings : waitRingsConsistent st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hStep : SchedContext.PriorityManagement.setMCPriorityOnCore st vCallerTid vTargetTid
@@ -332,7 +352,10 @@ theorem setMCPriorityOnCore_preserves_projection
             (by rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget]; rfl))
           exact (applyPriorityChangeOnCore_preserves_projection hValid hTargetThreadHigh
             (FM.ntfn ctx hN) (FM.endpointQueue ctx hN hQ) (FM.waiters hW)
-            (ValidThreadId.isReserved_false vTargetTid) hSchedMcp hRefMcp hStep).trans hProjMcp
+            (ValidThreadId.isReserved_false vTargetTid)
+            (waitRingsConsistent_rewriteObject_tcb_keeping hSched.objects
+              ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget) _ hRings rfl
+              (WaitRing.SameRingFields.refl _) rfl) hSchedMcp hRefMcp hStep).trans hProjMcp
         · rw [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨hs, -⟩ := hStep
           exact hs ▸ hProjMcp

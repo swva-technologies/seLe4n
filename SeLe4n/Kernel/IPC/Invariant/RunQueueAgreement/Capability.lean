@@ -593,6 +593,32 @@ theorem wakeCancelledWaiter_runQueueStage (st : SystemState) (t : SeLe4n.ThreadI
   enqueueRunnableOnCore_runQueueStage st _ t
     (fun c => runningOnSomeCore_eq_false_currentOnCore_ne hRun c) hA (homedOn_determineTargetCore _ _)
 
+/-- WS-WQ WQ3.3: **an endpoint waiter's cancel up to its wake is a stage**: the
+head pop (`endpointQueuePopHead_runQueueStage`, through `popHead_inPlace`) and the
+waiter's TCB rewritten with its run-queue links and its activity kept and its
+IPC state made `.ready`.  The state the wake starts from, whose run queues a
+proof of the wake reads. -/
+theorem storeEndpointWaiterReadied_runQueueStage (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (t : SeLe4n.ThreadId)
+    (tcb : TCB) (hE : st.getEndpoint? endpointId = some ep)
+    (hH : ep.waitHead = some t) (hT : st.getTcb? t = some tcb)
+    (hC : endpointWaiterCancellable st endpointId t tcb = true)
+    (hRings : waitRingsConsistent st) :
+    RunQueueStage st ((storePopHead st endpointId t).updateTcb t cancelledEndpointWaiterTcb) := by
+  obtain ⟨-, -, hG⟩ := endpointWaiterCancellable_parts hC
+  have hH' : ep.headOf ep.receiversWait = some t := (Endpoint.headOf_of_code rfl).trans hH
+  obtain ⟨hPop, -⟩ := popHead_inPlace st endpointId ep.receiversWait ep t tcb
+    ((SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE) hH'
+    ((SystemState.getTcb?_eq_some_iff st t tcb).mp hT) hG
+  generalize storePopHead st endpointId t = s1 at hPop ⊢
+  have hM : TCB.StateMono cancelledEndpointWaiterTcb := fun x =>
+    ⟨fun _ => TCB.ipcState_setIpcState
+      { x with pendingMessage := none, pendingReceiveReplyCode := 0 } .ready,
+      fun h => (TCB.restartState_ne_inactive_iff x).2 h, rfl⟩
+  exact (endpointQueuePopHead_runQueueStage hPop hRings).trans
+    (RunQueueStage.updateTcb s1 t (f := cancelledEndpointWaiterTcb) (fun _ _ => rfl) hM
+      (hA := fun x h => (TCB.restartState_ne_inactive_iff x).1 h))
+
 /-- **An endpoint waiter's cancel is a stage**: the head pop
 (`endpointQueuePopHead_runQueueStage`, through `popHead_inPlace`), the waiter's
 TCB rewritten with its run-queue links and its activity kept and its IPC state
@@ -601,7 +627,8 @@ theorem storeEndpointWaiterRestarted_runQueueStage (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (t : SeLe4n.ThreadId)
     (tcb : TCB) (hE : st.getEndpoint? endpointId = some ep)
     (hH : ep.waitHead = some t) (hT : st.getTcb? t = some tcb)
-    (hC : endpointWaiterCancellable st endpointId t tcb = true) :
+    (hC : endpointWaiterCancellable st endpointId t tcb = true)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (storeEndpointWaiterRestarted st endpointId t) := by
   refine RunQueueStage.of_invExt fun hInv => ?_
   obtain ⟨hW, -, hG⟩ := endpointWaiterCancellable_parts hC
@@ -620,7 +647,7 @@ theorem storeEndpointWaiterRestarted_runQueueStage (st : SystemState)
     ⟨fun _ => TCB.ipcState_setIpcState
       { x with pendingMessage := none, pendingReceiveReplyCode := 0 } .ready,
       fun h => (TCB.restartState_ne_inactive_iff x).2 h, rfl⟩
-  refine ((endpointQueuePopHead_runQueueStage hPop).trans
+  refine ((endpointQueuePopHead_runQueueStage hPop hRings).trans
     (RunQueueStage.updateTcb s1 t (f := cancelledEndpointWaiterTcb) (fun _ _ => rfl) hM
       (hA := fun x h => (TCB.restartState_ne_inactive_iff x).1 h))).trans
     (enqueueRunnableOnCore_runQueueStage _ _ t (fun c => ?_) ?_ (homedOn_determineTargetCore _ _))
@@ -638,13 +665,14 @@ theorem storePopHead_runQueueStage_of_cancellable (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (t : SeLe4n.ThreadId)
     (tcb : TCB) (hE : st.getEndpoint? endpointId = some ep)
     (hH : ep.waitHead = some t) (hT : st.getTcb? t = some tcb)
-    (hC : endpointWaiterCancellable st endpointId t tcb = true) :
+    (hC : endpointWaiterCancellable st endpointId t tcb = true)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (storePopHead st endpointId t) := by
   obtain ⟨-, -, hG⟩ := endpointWaiterCancellable_parts hC
   have hH' : ep.headOf ep.receiversWait = some t := (Endpoint.headOf_of_code rfl).trans hH
   exact endpointQueuePopHead_runQueueStage (popHead_inPlace st endpointId ep.receiversWait ep t tcb
     ((SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE) hH'
-    ((SystemState.getTcb?_eq_some_iff st t tcb).mp hT) hG).1
+    ((SystemState.getTcb?_eq_some_iff st t tcb).mp hT) hG).1 hRings
 
 /-- **A faulted endpoint waiter's cancel is a kernel entry's worth of run-queue
 steps**: the head pop, a stage, then the waiter left `Inactive` with its fault.
@@ -657,7 +685,8 @@ theorem storeEndpointWaiterFaulted_runQueueEntryStage (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (t : SeLe4n.ThreadId)
     (tcb : TCB) (hE : st.getEndpoint? endpointId = some ep)
     (hH : ep.waitHead = some t) (hT : st.getTcb? t = some tcb)
-    (hC : endpointWaiterCancellable st endpointId t tcb = true) :
+    (hC : endpointWaiterCancellable st endpointId t tcb = true)
+    (hRings : waitRingsConsistent st) :
     SystemState.RunQueueEntryStage st (storeEndpointWaiterFaulted st endpointId t) := by
   obtain ⟨hW, -, hG⟩ := endpointWaiterCancellable_parts hC
   have hBlk := endpointWaiterCancellable_blocked hC
@@ -668,7 +697,7 @@ theorem storeEndpointWaiterFaulted_runQueueEntryStage (st : SystemState)
   have hH' : ep.headOf ep.receiversWait = some t := (Endpoint.headOf_of_code rfl).trans hH
   obtain ⟨hPop, hFr⟩ := popHead_inPlace st endpointId ep.receiversWait ep t tcb hEo hH' hTo hG
   have hS1 := endpointQueuePopHead_scheduler_eq endpointId ep.receiversWait st _ t hPop
-  have P := endpointQueuePopHead_runQueueStage hPop
+  have P := endpointQueuePopHead_runQueueStage hPop hRings
   unfold storeEndpointWaiterFaulted
   generalize storePopHead st endpointId t = s1 at hPop hFr hS1 P ⊢
   refine P.entry.trans ⟨SystemState.RunQueueLinkStage.updateTcb s1 t (f := faultedEndpointWaiterTcb)
@@ -696,21 +725,30 @@ theorem storeEndpointWaiterCancelled_runQueueEntryStage (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (t : SeLe4n.ThreadId)
     (tcb : TCB) (hE : st.getEndpoint? endpointId = some ep)
     (hH : ep.waitHead = some t) (hT : st.getTcb? t = some tcb)
-    (hC : endpointWaiterCancellable st endpointId t tcb = true) (faulted : Bool) :
+    (hC : endpointWaiterCancellable st endpointId t tcb = true)
+    (hRings : waitRingsConsistent st) (faulted : Bool) :
     SystemState.RunQueueEntryStage st
       (storeEndpointWaiterCancelled st endpointId t faulted) := by
   unfold storeEndpointWaiterCancelled
   split
-  · exact storeEndpointWaiterFaulted_runQueueEntryStage st endpointId ep t tcb hE hH hT hC
+  · exact storeEndpointWaiterFaulted_runQueueEntryStage st endpointId ep t tcb hE hH hT hC hRings
   · exact (storeEndpointWaiterRestarted_runQueueStage st endpointId ep t tcb hE hH hT
-      hC).entry
+      hC hRings).entry
 
 /-- The guarded removal of a thread from an endpoint's ring: the endpoint's word
 stored, then the thread's ring links rewritten. -/
 theorem endpointQueueRemoveStep_runQueueStage {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (h : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
+    (h : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st'))
+    (hRings : waitRingsConsistent st)
+    (hW : ∀ t, st.objects[tid.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = some endpointId) :
     RunQueueStage st st' := by
+  refine RunQueueStage.of_invExt fun hInv0 => ?_
+  have hRem : endpointQueueRemove endpointId isReceiveQ tid st = .ok st' := by
+    unfold endpointQueueRemoveStep at h
+    cases e : endpointQueueRemove endpointId isReceiveQ tid st with
+    | error _ => rw [e] at h; cases h
+    | ok s => rw [e] at h; simp only [Except.map, Except.ok.injEq, Prod.mk.injEq] at h; rw [h.2]
   unfold endpointQueueRemoveStep endpointQueueRemove SystemState.getObject? at h
   split at h
   · rename_i ep hEp
@@ -724,9 +762,15 @@ theorem endpointQueueRemoveStep_runQueueStage {endpointId : SeLe4n.ObjId} {isRec
         · rename_i st1 hS1
           simp only [Except.map, Except.ok.injEq, Prod.mk.injEq] at h
           obtain ⟨-, rfl⟩ := h
+          -- WS-WQ WQ3.3: the removal writes no queued thread
+          -- (`endpointQueueRemove_queued_kept`).
+          have hA := storeObject_endpoint_tcbsAlike hInv0 hEp hS1
           exact (storeObject_endpoint_runQueueStage hEp hS1).trans
-            (runQueueStage_of_ntfnLinksRewritten fun hInv =>
+            (runQueueStage_of_ntfnLinksRewritten (fun hInv =>
               (ntfnLinksRewritten.refl hInv).ofLinkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _))
+              fun _ _ k t0 h0 hQ =>
+                (endpointQueueRemove_queued_kept hInv0 hRings hW hRem ((hA k t0).mpr h0) hQ).trans
+                  ((hA k t0).mpr h0 ▸ h0).symm)
   · cases h
   · cases h
 
@@ -737,9 +781,10 @@ IPC state made `.ready`. -/
 theorem storeEndpointBlockedCancelled_runQueueStage (st : SystemState) (e : SeLe4n.ObjId)
     (q : Bool) (t : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
     (hT : st.getTcb? t = some tcb) (hE : st.getEndpoint? e = some ep)
-    (hC : endpointBlockedCancellable st e q t ep tcb = true) :
+    (hC : endpointBlockedCancellable st e q t ep tcb = true)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (storeEndpointBlockedCancelled st e q t ep) := by
-  obtain ⟨-, -, hG⟩ := endpointBlockedCancellable_parts hC
+  obtain ⟨hSide, -, hG⟩ := endpointBlockedCancellable_parts hC
   obtain ⟨hRem, -⟩ := queueRemove_inPlace st e q t ep tcb
     ((SystemState.getEndpoint?_eq_some_iff st e ep).mp hE)
     ((SystemState.getTcb?_eq_some_iff st t tcb).mp hT) hG
@@ -748,7 +793,11 @@ theorem storeEndpointBlockedCancelled_runQueueStage (st : SystemState) (e : SeLe
       { x with pendingMessage := none, pendingReceiveReplyCode := 0 } .ready,
       fun h => (TCB.restartState_ne_inactive_iff x).2 h, rfl⟩
   unfold storeEndpointBlockedCancelled
-  exact (endpointQueueRemoveStep_runQueueStage hRem).trans
+  have hW : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → x.ipcState.ringWait? = some e :=
+    fun x hx => by
+      rw [(SystemState.getTcb?_eq_some_iff st t tcb).mp hT] at hx; cases hx
+      exact ringWait?_of_blockedOnQueueSide hSide
+  exact (endpointQueueRemoveStep_runQueueStage hRem hRings hW).trans
     (RunQueueStage.updateTcb _ t (f := cancelledEndpointWaiterTcb) (fun _ _ => rfl) hM
       (hA := fun x h => (TCB.restartState_ne_inactive_iff x).1 h))
 
@@ -759,13 +808,14 @@ wake. -/
 theorem notificationWaiterCancel_runQueueStage (st : SystemState)
     (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (tcb : TCB)
     (hT : st.getTcb? t = some tcb)
-    (hC : notificationWaiterCancellable st notificationId t tcb = true) :
+    (hC : notificationWaiterCancellable st notificationId t tcb = true)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking st t tcb) t) := by
   refine RunQueueStage.of_invExt fun hInv => ?_
   obtain ⟨-, hB, hW⟩ := notificationWaiterCancellable_parts hC
   simp only [cancelledWaiterWakeable, Bool.and_eq_true, decide_eq_true_eq,
     Bool.not_eq_true'] at hW
-  refine (cancelIpcBlocking_runQueueStage st t tcb
+  refine (cancelIpcBlocking_runQueueStage st t tcb hRings (cancelVictimWaits.of_getTcb hT)
       (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hB])).trans
     (wakeCancelledWaiter_runQueueStage _ t ?_
       ((cancelIpcBlocking_stateMono st t tcb hInv).activeAt ⟨tcb, hT, hW.1⟩))
@@ -859,16 +909,22 @@ theorem finaliseUnbindStep_runQueueEntryStage (st : SystemState) :
     exact h.trans (unbindNotification_runQueueStage hSpec).entry
 
 /-- The finalisation's notification cancel is a run-queue stage. -/
-theorem finaliseNotificationCancelStep_runQueueEntryStage (st : SystemState) :
-    FinaliseNotificationCancelStep (SystemState.RunQueueEntryStage st) :=
-  fun s _ t tcb _ h _ hB _ _ => h.trans (cancelIpcBlocking_runQueueStage s t tcb
+theorem finaliseNotificationCancelStep_runQueueEntryStage (st s : SystemState)
+    (n : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (tcb : TCB)
+    (h : SystemState.RunQueueEntryStage st s) (hRings : waitRingsConsistent s)
+    (hT : s.getTcb? t = some tcb) (hB : tcb.ipcState = .blockedOnNotification n) :
+    SystemState.RunQueueEntryStage st (Lifecycle.Suspend.cancelIpcBlocking s t tcb) :=
+  h.trans (cancelIpcBlocking_runQueueStage s t tcb hRings (cancelVictimWaits.of_getTcb hT)
     (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hB])).entry
 
 /-- The finalisation's endpoint cancel is a run-queue stage. -/
-theorem finaliseEndpointCancelStep_runQueueEntryStage (st : SystemState) :
-    FinaliseEndpointCancelStep (SystemState.RunQueueEntryStage st) :=
-  fun s e q t ep tcb h hT hE hC =>
-    h.trans (storeEndpointBlockedCancelled_runQueueStage s e q t ep tcb hT hE hC).entry
+theorem finaliseEndpointCancelStep_runQueueEntryStage (st s : SystemState) (e : SeLe4n.ObjId)
+    (q : Bool) (t : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
+    (h : SystemState.RunQueueEntryStage st s) (hRings : waitRingsConsistent s)
+    (hT : s.getTcb? t = some tcb) (hE : s.getEndpoint? e = some ep)
+    (hC : endpointBlockedCancellable s e q t ep tcb = true) :
+    SystemState.RunQueueEntryStage st (storeEndpointBlockedCancelled s e q t ep) :=
+  h.trans (storeEndpointBlockedCancelled_runQueueStage s e q t ep tcb hT hE hC hRings).entry
 
 /-- The finalisation's suspend is a kernel entry's worth of run-queue steps. -/
 theorem finaliseSuspendStep_runQueueEntryStage (st : SystemState) :
@@ -897,10 +953,11 @@ theorem finaliseScReleaseStep_runQueueEntryStage (st : SystemState) :
   fun _ _ _ _ _ _ h _ _ _ _ hOk => h.trans (cancelBoundDonationOnCore_runQueueStage hOk).entry
 
 /-- A reply-blocked caller's cancel is a run-queue stage. -/
-theorem finaliseReplyStep_runQueueEntryStage (st : SystemState) :
-    FinaliseReplyStep (SystemState.RunQueueEntryStage st) :=
-  fun s _ _ c t h _ _ _ _ =>
-    h.trans (cancelIpcBlockingReclaimed_runQueueStage s c t).entry
+theorem finaliseReplyStep_runQueueEntryStage (st s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
+    (h : SystemState.RunQueueEntryStage st s) (hRings : waitRingsConsistent s)
+    (hT : s.getTcb? c = some t) :
+    SystemState.RunQueueEntryStage st (cancelIpcBlockingReclaimed c t s) :=
+  h.trans (cancelIpcBlockingReclaimed_runQueueStage s c t hRings (cancelVictimWaits.of_getTcb hT)).entry
 
 /-- WS-ZA ZA6.33: **the head cut is a run-queue stage**: a reply stored over
 itself, a context's head cleared (no refill field), and a holder's
@@ -1055,47 +1112,6 @@ theorem unbindSchedContextNotification_runQueueStage (st : SystemState)
     · rw [h]; exact hI1
     · rw [h]; exact ObjectStore.invExt_insert _ _ _ hI1
 
-/-- **The finalisation is a kernel entry's worth of run-queue steps**, every
-step of it (`finaliseFinalObject_closed`): each cancel's and each unbind's
-stage, a context's dequeue of its holder (`descheduleAt_runQueueStage`), a
-finalised thread's suspend (`finaliseSuspend_runQueueEntryStage`), the
-release of the cores' holds on it, which writes no object and no queue, a
-context's reply-stack unlink (a reply and a context rewritten), a reply's
-caller cancel (a head reply's with its loan returned and its holder
-descheduled: `cancelIpcBlockingReclaimed_runQueueStage`), a stashed reply's unlink (a stash
-field rewritten, off the run links), the yield steps (the yield-link
-codes, a context's consumed count and a yielder's return registers), and a
-reply's pop off an unheld context with its settle
-(`finaliseReplyUnheldPop_runQueueStage`), and the notification unbind, two
-link words off every run-queue view
-(`unbindSchedContextNotification_runQueueStage`). -/
-theorem finaliseFinalObject_runQueueEntryStage (target : UInt64) (st : SystemState) :
-    SystemState.RunQueueEntryStage st (finaliseFinalObject target st) :=
-  finaliseFinalObject_closed (SystemState.RunQueueEntryStage st)
-    (fun e s ep t tcb h hE hH hT hC =>
-      h.trans (storeEndpointWaiterCancelled_runQueueEntryStage s e ep t tcb hE hH hT hC _))
-    (fun n s _ t tcb h _ _ hT hC =>
-      h.trans (notificationWaiterCancel_runQueueStage s n t tcb hT hC).entry)
-    (finaliseUnbindStep_runQueueEntryStage st)
-    (fun s t _ h _ _ _ => h.trans (descheduleAt_runQueueStage s t _).entry)
-    (finaliseScReleaseStep_runQueueEntryStage st)
-    (finaliseNotificationCancelStep_runQueueEntryStage st)
-    (finaliseEndpointCancelStep_runQueueEntryStage st)
-    (finaliseSuspendStep_runQueueEntryStage st)
-    (finaliseReleaseStep_runQueueEntryStage st)
-    (fun _ s1 x _ _ _ h _ _ hR _ hS _ _ _ _ =>
-      h.trans ((storeObject_replyOver_runQueueStage hR hS).trans
-        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)).entry)
-    (finaliseReplyStep_runQueueEntryStage st)
-    (fun s _ _ tid _ h _ _ e => e ▸ h.trans
-      (RunQueueStage.updateTcb s tid (f := TCB.stashCleared) (fun _ _ => rfl)).entry)
-    ⟨fun s t h => h.trans (SystemState.cancelYieldTo_runQueueStage s t).entry,
-     fun s c h => h.trans (SystemState.completeYieldFrom_runQueueStage s c).entry⟩
-    (fun s _ r c _ h _ _ _ _ => h.trans (finaliseReplyUnheldPop_runQueueStage s r c).entry)
-    (fun s _ _ _ t h _ _ _ _ => h.trans (cutCancelledCallerHead_runQueueStage s t).entry)
-    (fun s c h => h.trans (unbindSchedContextNotification_runQueueStage s c).entry)
-    target st ⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩
-
 /-- A line's state change writes the tree's issued lines and the mask alone. -/
 theorem setIrqLineSignal_runQueueStage (st : SystemState) (line : Nat) (signal : Bool) :
     RunQueueStage st (Architecture.setIrqLineSignal st line signal) :=
@@ -1127,61 +1143,6 @@ recurse too deep in the kernel). -/
 theorem retireIrqNode_runQueueStage (st : SystemState) (x : SeLe4n.ObjId) :
     RunQueueStage st (retireIrqNode st x) :=
   setIrqLineSignal_runQueueStage st _ false
-
-/-- The retire keeps the run queues in agreement: a node's retire writes the
-tree's issued lines and the mask alone, any other target's is the
-finalisation and `retireFinalObject`. -/
-theorem retireFinalisedObject_runQueueEntryStage (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) :
-    SystemState.RunQueueEntryStage st (retireFinalisedObject ec target finalWord st) := by
-  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩
-  · exact hE ▸ (retireIrqNode_runQueueStage st _).entry
-  · rw [hE]
-    exact (finaliseFinalObject_runQueueEntryStage _ _).trans
-      (retireFinalObject_runQueueStage ec _ _ _).entry
-
-theorem cspaceDeleteSlotFinalising_runQueueEntryStage {ec : Concurrency.CoreId}
-    {addr : CSpaceAddr} {st st' : SystemState}
-    (h : cspaceDeleteSlotFinalising ec addr st = .ok ((), st')) :
-    SystemState.RunQueueEntryStage st st' := by
-  obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr st st' h
-  exact ((cspaceDeleteSlot_runQueueStage hD).trans
-    (finaliseDestroyedCapabilities_runQueueStage hF)).entry.trans
-    (retireFinalisedObject_runQueueEntryStage ec _ _ st2)
-
-theorem cspaceRevokeCdtFinalising_runQueueEntryStage {ec : Concurrency.CoreId}
-    {addr : CSpaceAddr} {st st' : SystemState}
-    (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) :
-    SystemState.RunQueueEntryStage st st' :=
-  cspaceRevokeCdtFinalising_closed (SystemState.RunQueueEntryStage st)
-    (fun _ _ _ hQ hD => hQ.trans (cspaceDeleteSlotFinalising_runQueueEntryStage hD))
-    (fun d s hQ => hQ.trans (finaliseFinalObject_runQueueEntryStage d s))
-    (fun a b s hQ _ _ => hQ.trans (exchangeSlots_runQueueStage s a b).entry)
-    ⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩ h
-
-/-- `.tcbSetSpace` through the zombie delete keeps the run queues in agreement:
-the loop's passes are finalising deletes and finalisations, and the plain space
-change after them is a run-queue stage (`copyThreadSpaces_runQueueStage`). -/
-theorem copyThreadSpacesZombie_runQueueEntryStage {ec : Concurrency.CoreId}
-    {st st' : SystemState} {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr}
-    (h : copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
-    SystemState.RunQueueEntryStage st st' :=
-  copyThreadSpacesZombie_closed (SystemState.RunQueueEntryStage st)
-    (fun _ _ _ hQ hD => hQ.trans (cspaceDeleteSlotFinalising_runQueueEntryStage hD))
-    (fun d s hQ => hQ.trans (finaliseFinalObject_runQueueEntryStage d s))
-    (fun a b s hQ _ _ => hQ.trans (exchangeSlots_runQueueStage s a b).entry)
-    (fun _ _ hQ hS => hQ.trans (RunQueueStage.entry (copyThreadSpaces_runQueueStage hS)))
-    ⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩ h
-
-theorem cspaceDeleteSlotZombie_runQueueEntryStage {ec : Concurrency.CoreId}
-    {addr : CSpaceAddr} {st st' : SystemState}
-    (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) :
-    SystemState.RunQueueEntryStage st st' :=
-  cspaceDeleteSlotZombie_closed (SystemState.RunQueueEntryStage st)
-    (fun _ _ _ hQ hD => hQ.trans (cspaceDeleteSlotFinalising_runQueueEntryStage hD))
-    (fun d s hQ => hQ.trans (finaliseFinalObject_runQueueEntryStage d s))
-    (fun a b s hQ _ _ => hQ.trans (exchangeSlots_runQueueStage s a b).entry)
-    ⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩ h
 
 /-! ### Page tables and the untyped carve -/
 

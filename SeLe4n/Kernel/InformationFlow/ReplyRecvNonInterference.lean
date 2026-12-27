@@ -219,7 +219,7 @@ theorem receiveLegNeighboursHidden {st : SystemState} {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} (hValid : LabelingContextValid ctx)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId) (hQ : endpointQueueLabelsAgree ctx st)
-    (hN : notificationLabelsAgree ctx st) :
+    (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st) :
     (∀ ep sender, st.objects[epId]? = some (.endpoint ep) →
       ep.sendHead = some sender → threadObservable ctx observer sender = false) ∧
     (∀ ep sender senderTcb t,
@@ -239,9 +239,12 @@ theorem receiveLegNeighboursHidden {st : SystemState} {epId : SeLe4n.ObjId}
       simp only [Endpoint.sendHead] at hH
       split at hH <;> first | exact hH | cases hH))
   refine ⟨hHead, fun ep s sTcb t hEp hH hS hT => ?_, fun t hT =>
-    hValid.coherenceImpliesObjectHigh observer t (hLab t (endpointJoinNeighbours_label hN hQ hT))⟩
+    hValid.coherenceImpliesObjectHigh observer t (hLab t (endpointJoinNeighbours_label hN hQ
+      (hRings.epJoinHeld epId tid.word) hT))⟩
   exact hValid.coherenceImpliesObjectHigh observer t
-    (threadHigh_of_labelEq (ringNeighbours_label hN hS hT) (hHead ep s hEp hH))
+    (threadHigh_of_labelEq (ringNeighbours_label hN hS (hRings.ringHeld_of_waitHead hEp (by
+      simp only [Endpoint.sendHead] at hH
+      split at hH <;> first | exact hH | cases hH) hS) hT) (hHead ep s hEp hH))
 
 /-- **The reply-receive composite (`endpointReplyRecvAnsweringOnCore`) is
 invisible** at a hidden receiver the endpoint admitted (`hG`) and the reply
@@ -276,7 +279,8 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
     (hLegH : replyRecvReceiveLegHidden ctx observer answer st epId tid rid prevCaller msg grant c)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hLend : lendingLabelsEqual ctx st)
-    (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
+    (hObjInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRings : waitRingsConsistent st) (hIdx : objectIndexSetComplete st)
     (h : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant c st =
       .ok (summary, st')) :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -291,14 +295,18 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
     (c := c) hObjInv hIdx
   have hK1 := endpointReplyOnCore_cnodeSlotsKept (replier := tid) (target := prevCaller) (msg := msg)
     (executingCore := c) hObjInv
+  have hRings1 := endpointReplyOnCore_preserves_waitRingsConsistent tid prevCaller msg c st
+    hRings hObjInv hRf
+  have hE := endpointReplyOnCore_runQueueStage tid prevCaller msg c st
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD)
   unfold replyRecvReceiveLegHidden at hLegH
   unfold endpointReplyRecvAnsweringOnCore at h
-  generalize hR : endpointReplyOnCore tid prevCaller msg c st = r at h A hP1 hI1 hK1 hLegH
+  generalize hR : endpointReplyOnCore tid prevCaller msg c st = r at h A hP1 hI1 hK1 hLegH hRings1 hE
   obtain ⟨st1, res1⟩ := r
   cases res1 with
   | error _ => cases h
   | ok sgi =>
-  dsimp only at h A hP1 hI1 hK1 hLegH
+  dsimp only at h A hP1 hI1 hK1 hLegH hRings1 hE
   have hLend1 : lendingLabelsEqual ctx st1 := A.stage hLend
   have hCtx1 : ∀ s, replyFrameHeadContext? st1 rid = some s →
       objectObservable ctx observer s.toObjId = false := by
@@ -321,6 +329,11 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
   have hX' := hX
   rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX'
   have hIp := receiveTransferCaps_objects_invExt hIq hX'
+  obtain ⟨hI1', hR1⟩ := hE.1.links hObjInv hRf
+  have hRp := (((replyRecvPopDonation_runQueueStage hPop).trans
+    (receiveTransferCaps_runQueueStage hX')).1.links hI1' hR1).2
+  have hRingsA := (replyRecvAnswerState_waitRingsConsistent answer st tid prevCaller grant rid
+    st1 st1q st1p ret xs hRings1 A.invExt hPop hX hRp).1
   have hPp : projectState ctx observer st1p = projectState ctx observer st1q := by
     cases answer with
     | none =>
@@ -337,7 +350,8 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
     have := replyRecvReplyStep_lendersStage (ctx := ctx) (answer := answer) (grant := grant) hObjInv
       hC hR hPop hLend
     rwa [replyRecvReplyStepState_eq_of_ok hPop hX] at this
-  have FQ := QueueLabelsFrame.replyRecvReplyStep (answer := answer) (grant := grant) hObjInv hR hPop
+  have FQ := QueueLabelsFrame.replyRecvReplyStep (answer := answer) (grant := grant) hObjInv hRf hD
+    hR hPop
   have hQA : endpointQueueLabelsAgree ctx
       (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) := by
     have := FQ.endpointQueue ctx hN hQ
@@ -348,7 +362,7 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
     rwa [replyRecvReplyStepState_eq_of_ok hPop hX] at this
   have hIA := (LendersFrame.replyRecvAnswerCaller answer st1p prevCaller xs.capInfo hIp).invExt
   rw [replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ _ _ _ _ _ hPop hX] at hLegH
-  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = stA at h hPA hLendA hQA hNA hIA hLegH
+  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = stA at h hPA hLendA hQA hNA hIA hLegH hRingsA
   have hPR := receiveReturnSchedContext_preserves_projection (blocks := true) hValid hReceiverHigh
     hIA hLendA.2
   have FR := LendersStep.receiveReturnSchedContext (ctx := ctx) true stA tid hIA
@@ -357,17 +371,18 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
   have hQL := FQR.endpointQueue ctx hNA hQA
   have hNL := FQR.ntfn ctx hNA
   have hInvL := FR.invExt
-  generalize receiveReturnSchedContext true stA tid = L at h hPR hLendL hQL hNL hInvL hLegH
+  have hRingsL := receiveReturnSchedContext_preserves_waitRingsConsistent true stA tid hIA hRingsA
+  generalize receiveReturnSchedContext true stA tid = L at h hPR hLendL hQL hNL hInvL hLegH hRingsL
   obtain ⟨hIdxL, hTrL⟩ := hLegH
   have hEpHigh : objectObservable ctx observer epId = false :=
     endpointObjectHigh_of_admittedThreadHigh ctx observer epId tid hValid
       (by rw [hG]; exact securityFlowsTo_refl _) hReceiverHigh
-  obtain ⟨hHd, hNx, hTl⟩ := receiveLegNeighboursHidden (st := L) hValid hReceiverHigh hG hQL hNL
+  obtain ⟨hHd, hNx, hTl⟩ := receiveLegNeighboursHidden (st := L) hValid hReceiverHigh hG hQL hNL hRingsL
   split at h
   · cases h
   rename_i st2 nextThread summ sgi' hRecv
   have hP2 := endpointReceiveDualWithCapsOnCore_preserves_projection hValid hEpHigh hReceiverHigh
-    hHd hNx hTl hTrL hInvL hIdxL hLendL.2 hRecv
+    hHd hNx hTl hTrL hInvL hRingsL hIdxL hLendL.2 hRecv
   have hInv2 : st2.objects.invExt := by
     have := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) c L hInvL
     rw [hRecv] at this; exact this
@@ -393,7 +408,7 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
   obtain ⟨-, rfl⟩ := h
   have hP3 := replyRecvPostReceiveDonation_preserves_projection hValid
     hReceiverHigh hDeq.1 hHolder hDeq.2 hInv2 hPost
-  have hI3 := (RecordsFrame.replyRecvPostReceiveDonation hInv2 hPost).invExt
+  have hI3 := (RecordsCoreFrame.replyRecvPostReceiveDonation hInv2 hPost).invExt
   rw [hP3, hP2, hPR, hPA, hPp, hPq, hP1]
 
 /-- **The `.replyRecv` arm's transition (`replyRecvTransferOnCore`) is
@@ -415,12 +430,14 @@ theorem replyRecvTransferOnCore_preserves_projection {epId : SeLe4n.ObjId}
       (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg) grant c)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hLend : lendingLabelsEqual ctx st)
-    (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
+    (hObjInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRings : waitRingsConsistent st) (hIdx : objectIndexSetComplete st)
     (h : replyRecvTransferOnCore epId tid rid prevCaller label msg grant c st =
       .ok (summary, st')) :
     projectState ctx observer st' = projectState ctx observer st :=
   endpointReplyRecvAnsweringOnCore_preserves_projection hValid hReceiverHigh
-    hG hFlow hC hReplyTransfer hLegH hQ hN hLend hObjInv hIdx (replyRecvTransferOnCore_ok h).2
+    hG hFlow hC hReplyTransfer hLegH hQ hN hLend hObjInv hRf hD hRings hIdx
+    (replyRecvTransferOnCore_ok h).2
 
 /-- **The reply-receive that completes a signal (`replyRecvCompletesSignalArm`)
 is invisible** at a hidden receiver the reply gate admitted to the caller: the
@@ -506,6 +523,7 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
     (H : ReplyRecvArmHidden ctx observer decoded gate tid epId ec st)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hLend : lendingLabelsEqual ctx st) (hLink : replyCallerLinkageReciprocal st)
+    (hRings : waitRingsConsistent st) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
     (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
     (h : dispatchWithCapChecked ctx decoded tid ec gate cap st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -526,7 +544,7 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
     rename_i hGate
     exact receiveResolvedArm_afterBusyReplyCancel_preserves_projection hValid
       hReceiverHigh (endpointFlowGate_implies_eq ctx epId _ _ (by simpa using hGate)).symm
-      H.busyReply hQ hN hObjInv hIdx hLend H.cancelledIndex H.receiveLeg hR
+      H.busyReply hQ hN hRings hObjInv hIdx hLend H.cancelledIndex H.receiveLeg hR
   split at h
   · cases h
   rename_i hGate
@@ -558,7 +576,8 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
         exact replyRecvTransferOnCore_preserves_projection hValid hReceiverHigh
           hG hFlow (resolveReplyRecvReply_answered _ _ _ _ _ _ _ hRes)
           (H.replyTransfer rid prevCaller replyBadge replyGrant hRes)
-          (H.replyRecvLeg rid prevCaller replyBadge replyGrant hRes) hQ hN hLend hObjInv hIdx hX
+          (H.replyRecvLeg rid prevCaller replyBadge replyGrant hRes) hQ hN hLend hObjInv hRf hD hRings
+          hIdx hX
       · cases h
   · exact hAlone h
 

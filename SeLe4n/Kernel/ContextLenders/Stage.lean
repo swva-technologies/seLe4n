@@ -227,7 +227,7 @@ theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt64) :
 theorem settleResidencyOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     chainObjectsKept st (CoreDispatch.settleResidencyOnCore st c) := by
   unfold CoreDispatch.settleResidencyOnCore
-  have F1 := RecordsFrame.dispatchVacatedCore st c hInv
+  have F1 := RecordsCoreFrame.dispatchVacatedCore st c hInv
   have h2 := (dispatchVacatedCore st c hInv).trans (deferResidentElsewhere _ c F1.invExt)
   exact (h2.trans (withMachine _ _)).trans (pokeReleasedResident _ c _ _)
 
@@ -394,7 +394,7 @@ theorem entryTail (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt
       (_root_.SeLe4n.Kernel.activateThreadAt
         (CoreDispatch.settleResidencyAt st coreId) coreId))) :=
   ((of_kept (chainObjectsKept.settleResidencyAt st coreId hInv)).trans
-    (activateThreadAt _ coreId (RecordsFrame.settleResidencyAt st coreId hInv).invExt)).trans
+    (activateThreadAt _ coreId (RecordsCoreFrame.settleResidencyAt st coreId hInv).invExt)).trans
     (of_kept (chainObjectsKept.clearLedgers _))
 
 end LendersStage

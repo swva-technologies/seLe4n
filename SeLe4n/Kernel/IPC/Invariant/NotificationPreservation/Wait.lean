@@ -351,7 +351,7 @@ theorem storeTcbIpcStateAndMessage_preserves_waitRingsConsistent
   obtain ⟨tcb, _, hT0, hT1, hO⟩ := modifyTcb_objects hObjInv hStep
   exact waitRingsConsistent_of_unblocked_tcb_write hConsist
     ⟨tcb, hT0, hPre tcb hT0⟩ ⟨_, hT1, by simpa using hIpc⟩
-    (fun _ _ h0 h1 => by rw [hT0] at h0; cases h0; rw [hT1] at h1; cases h1; exact ⟨rfl, rfl⟩) hO
+    (fun _ _ h0 h1 => by rw [hT0] at h0; cases h0; rw [hT1] at h1; cases h1; exact ⟨rfl, rfl, rfl⟩) hO
 
 /-- `notificationSignal` keeps the queues consistent: the wake pops the head
 and makes it ready; the merge rewrites a notification whose queue is empty. -/
@@ -360,6 +360,7 @@ theorem notificationSignal_preserves_waitRingsConsistent
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (hConsist : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     (hStep : notificationSignal notificationId badge st = .ok ((), st')) :
     waitRingsConsistent st' := by
   unfold notificationSignal SystemState.getObject? at hStep
@@ -406,13 +407,47 @@ theorem notificationSignal_preserves_waitRingsConsistent
               rw [← storeObject_objects_ne _ pair.2 notificationId _ _ (Ne.symm hNW) hD.2.1 hStore]
               exact hT0
             obtain ⟨hNx0, hPv0, -, -⟩ := WaitRing.clearOwnO_links _ h0 hT0D
+            have hEqO : ∀ x, x ≠ notificationId → x ≠ waiter.toObjId →
+                st''.objects[x]? = (WaitRing.removeLinks st.objects
+                  (KernelObject.notification ntfn).ringHeadCode waiter.word)[x]? := by
+              intro x hx hxw
+              rw [hO1 _ hxw, storeObject_objects_ne _ pair.2 notificationId x _ hx hD.2.1 hStore]
+              show _ = (WaitRing.removeLinks st.objects ntfn.waitHeadCode waiter.word)[x]?
+              rw [hc]; rfl
+            have hN'' : st''.objects[notificationId]? =
+                some (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) := by
+              rw [hO1 _ hNW]; exact storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore
+            have hCore1 : t1.runCoreCode = htcb.runCoreCode := by
+              rcases (WaitRing.LinkRewrite.removeLinks st.objects waiter.word waiter.word).2.2
+                waiter.toObjId with e | ⟨u0, u1, e0, e1, r⟩
+              · have e' : (detachNtfnHead st waiter).objects[waiter.toObjId]? =
+                    st.objects[waiter.toObjId]? := e
+                rw [hT0D, hHT] at e'; cases e'; rfl
+              · have e1' : (detachNtfnHead st waiter).objects[waiter.toObjId]? = some (.tcb u1) := e1
+                rw [hT0D] at e1'; cases e1'; rw [hHT] at e0; cases e0
+                exact r.field TCB.runCoreCode (fun _ _ _ _ _ => rfl)
+            have hRQ'' : st''.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId :=
+              runQueueRefinedOnCore_of_ringRemove hConsist hObj trivial hHT (by rw [hBh]; rfl)
+                ((modifyTcb_scheduler_eq hTcb').trans
+                  ((storeObject_scheduler_eq _ pair.2 notificationId _ hStore).trans rfl))
+                (fun t' e => by rw [hN''] at e; cases e)
+                (fun t' e => by
+                  rw [hT1] at e; cases e
+                  have := hConsist.unqueued hHT (by rw [hBh]; rfl)
+                  show SeLe4n.Kernel.Concurrency.numCores ≤ t1.runCoreCode
+                  omega)
+                hEqO hRQ
             refine waitRingsConsistent_of_objectsAgreeOffRunLinks
               (ensureRunnable_objectsAgreeOffRunLinks _ _)
+              (ensureRunnable_objectsRunStep hRQ'' fun x hx => Or.inr
+                (storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb _ hx))
               (waitRingsConsistent_of_ringRemove
                 (obj' := .notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
                 hConsist hObj trivial hHT (by rw [hBh]; rfl) ?_ trivial ?_
-                (fun s _ h => by revert h; cases s <;> simp [ThreadIpcState.ringHolderFits]) ?_ ?_)
-            · rw [hO1 _ hNW]; exact storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore
+                (fun s _ h => by revert h; cases s <;> simp [ThreadIpcState.ringHolderFits]) ?_ ?_
+                (fun x hx hxw tx ty h1 h2 => by
+                  rw [hEqO x hx hxw, h2] at h1; cases h1; exact TCB.RunPairStep.refl _))
+            · exact hN''
             · show (ntfn.withHeadPopped (ntfnSuccessor? st waiter)).waitHeadCode =
                 WaitRing.removeHead st.objects ntfn.waitHeadCode waiter.word
               rw [hc]
@@ -446,6 +481,9 @@ theorem notificationWait_preserves_waitRingsConsistent
     (hObjInv : st.objects.invExt) (hBook : st.bookkeepingAgrees)
     (hWaiterNB : ∀ tcb, st.objects[waiter.toObjId]? = some (.tcb tcb) →
       tcb.ipcState.ringWait? = none)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hWaiterNQ : ∀ tcb, st.objects[waiter.toObjId]? = some (.tcb tcb) →
+      SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode)
     (hStep : notificationWait notificationId waiter st = .ok (r, st')) :
     waitRingsConsistent st' := by
   rcases notificationWait_ok_cases hStep with ⟨b, _, hP⟩ | ⟨_, stP, hP, hL⟩
@@ -462,7 +500,7 @@ theorem notificationWait_preserves_waitRingsConsistent
       ⟨_, hPW, rfl⟩
       (fun _ _ h0 h1 => by
         rw [hO1 _ (Ne.symm hNW), hW] at h0; cases h0; rw [hPW] at h1; cases h1
-        exact ⟨rfl, rfl⟩) hO
+        exact ⟨rfl, rfl, rfl⟩) hO
   · obtain ⟨ntfn, tcb, hN, hB, hLk, _, hPN, hPW, hPO⟩ :=
       notificationWaitPark_block_objects hObjInv hP
     have hW0 := lookupTcb_some_objects st waiter tcb hLk
@@ -471,18 +509,16 @@ theorem notificationWait_preserves_waitRingsConsistent
     obtain ⟨tw, hTw, hTwE⟩ := hPW
     have hw0 : waiter.word ≠ 0 := fun e =>
       lookupTcb_some_link_ne hLk (by cases waiter; cases e; rfl)
+    have hPk := notificationWaitPark_block_objectsRunStep hObjInv hRQ hP
     refine waitRingsConsistent_of_ringInsert hConsist hN trivial hW0 hw0
       (hBook.word_lt_two_pow_32 hW0) hWNB hPN trivial rfl
       (fun _ _ hk hw => hConsist.fits_notification hN hk hw _)
-      ⟨tw, hTw, ?_, ?_, ?_⟩ hPO (by subst hL; rfl)
+      ⟨tw, hTw, ?_, ?_, ?_, ?_⟩ hPO (fun x _ _ tx ty hx hy => hPk.1 x tx ty hx hy)
+      (by subst hL; rfl)
     · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE]; rfl
     · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE]; trivial
-    · refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNextCode hTwE]; rfl
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrevCode hTwE]; rfl
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextCode hTwE]; rfl
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevCode hTwE]; rfl
-      · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.priority hTwE]
+    · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.priority hTwE]
+    · rw [hPk.2 tw tcb hTw hW0 (hWaiterNQ tcb hW0)]; exact hWaiterNQ tcb hW0
 
 -- ============================================================================
 -- V3-G2/G3 (M-PRF-5): blockedThreadsPendingMessageConsistent preservation

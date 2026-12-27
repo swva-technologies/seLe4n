@@ -86,8 +86,6 @@ theorem endpointQueueEnqueue_ledger (st : SystemState) (k : SeLe4n.ObjId) (b : B
         · rfl
         split
         · rfl
-        split
-        · rfl
         · unfold storeObject
           rfl
     | _ => rfl

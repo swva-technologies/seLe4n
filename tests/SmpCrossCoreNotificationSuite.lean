@@ -295,14 +295,16 @@ private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
     cpuAffinity := aff }
 
 /-- Notification (idle, no waiters) + unbound signaller + unbound (local) waiter
-+ core1-bound (remote) waiter; all three runnable on the boot core. -/
++ core1-bound (remote) waiter; the signaller runnable on the boot core.  A waiter
+runs when it waits, so it is on no run queue (the dispatcher dequeues the thread
+it switches to): the waiters are left unqueued. -/
 private def stBase : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject nId (.notification { state := .idle })
     |>.withObject signallerTid.toObjId (.tcb (mkTcb 501 40 none))
     |>.withObject waiterLocalTid.toObjId (.tcb (mkTcb 502 30 none))
     |>.withObject waiterRemoteTid.toObjId (.tcb (mkTcb 503 30 (some core1)))
-    |>.withRunnable [signallerTid, waiterLocalTid, waiterRemoteTid]
+    |>.withRunnable [signallerTid]
     |>.build)
 
 /-- Drive `w` onto the notification's waiter list (it blocks, no pending badge). -/
@@ -352,15 +354,15 @@ private def waiterList (st : SystemState) : List SeLe4n.ThreadId :=
 private def epId : SeLe4n.ObjId := ⟨600⟩
 private def boundTid : SeLe4n.ThreadId := ⟨504⟩
 
-/-- Notification (idle, no waiters) + an endpoint + a TCB (to be bound), all on the
-boot core. -/
+/-- Notification (idle, no waiters) + an endpoint + a TCB (to be bound, unqueued:
+it blocks to receive), the signaller runnable on the boot core. -/
 private def stBoundBase : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject nId (.notification { state := .idle })
     |>.withObject epId (.endpoint {})
     |>.withObject signallerTid.toObjId (.tcb (mkTcb 501 40 none))
     |>.withObject boundTid.toObjId (.tcb (mkTcb 504 30 none))
-    |>.withRunnable [signallerTid, boundTid]
+    |>.withRunnable [signallerTid]
     |>.build)
 
 private def runLockSetChecks : IO Unit := do
@@ -471,7 +473,8 @@ private def runWaitChecks : IO Unit := do
   -- A sibling core's run queue is untouched (per-core locality of the deschedule).
   let (st'', _) := notificationWaitOnCore nId waiterLocalTid core1 stBase
   assertBool "wait on core 1 leaves the boot core's run queue intact"
-    ((st''.queuedOn bootCoreId waiterLocalTid))
+    (st''.runQueueWalk bootCoreId == stBase.runQueueWalk bootCoreId
+      && st''.queuedOn bootCoreId signallerTid)
 
 private def runBadgeWaitChecks : IO Unit := do
   IO.println "--- §3.6 SM6.B.1 wait consumes a pending badge (caller stays runnable) ---"
@@ -480,9 +483,11 @@ private def runBadgeWaitChecks : IO Unit := do
   let (st', res) := notificationWaitOnCore nId waiterLocalTid bootCoreId stActive
   assertBool "wait on a notification with a pending badge returns the badge (value pinned)"
     (match res with | .ok (some b) => decide (b = badge) | _ => false)
-  -- The badge-consume path makes no scheduler change — the caller stays runnable.
-  assertBool "badge-consume wait leaves the caller runnable on the boot core"
-    ((st'.queuedOn bootCoreId waiterLocalTid))
+  -- The badge-consume path makes no scheduler change — the caller stays ready,
+  -- and the boot core's run queue is the one it found.
+  assertBool "badge-consume wait leaves the caller ready and the run queue as it was"
+    (decide ((st'.getTcb? waiterLocalTid).map (·.ipcState) = some .ready)
+      && st'.runQueueWalk bootCoreId == stActive.runQueueWalk bootCoreId)
   assertBool "badge-consume wait clears the notification to idle (badge consumed)"
     (match st'.objects[nId]? with
      | some (.notification ntfn) => decide (ntfn.state = .idle ∧ ntfn.pendingBadge = none)
@@ -580,7 +585,7 @@ private def stQueueBase : SystemState :=
     |>.withObject queueA.toObjId (.tcb (mkTcb 505 30 none))
     |>.withObject queueB.toObjId (.tcb (mkTcb 506 30 none))
     |>.withObject queueC.toObjId (.tcb (mkTcb 507 30 none))
-    |>.withRunnable [queueA, queueB, queueC]
+
     |>.build)
 
 /-- Block `ts` on `epId`'s receive queue, in order. -/
@@ -689,7 +694,7 @@ private def stBoundMidQueue? : Option SystemState :=
       |>.withObject queueA.toObjId (.tcb (mkTcb 505 30 none))
       |>.withObject boundTid.toObjId (.tcb (mkTcb 504 30 none))
       |>.withObject queueC.toObjId (.tcb (mkTcb 507 30 none))
-      |>.withRunnable [signallerTid, queueA, boundTid, queueC]
+      |>.withRunnable [signallerTid]
       |>.build)
   match enqueueReceivers base [queueA, boundTid, queueC] with
   | .ok st => some st

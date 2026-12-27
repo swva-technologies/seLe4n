@@ -517,7 +517,7 @@ theorem ringFieldsAgree_insert_notification {o : ObjectStore} {n : SeLe4n.ObjId}
     | none => exact .inl ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
     | some x =>
       cases x
-      case tcb t => exact .inr ⟨t, t, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+      case tcb t => exact .inr ⟨t, t, rfl, rfl, WaitRing.RingFieldsKept.refl t⟩
       all_goals exact .inl ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
 
 /-- An endpoint stored over an endpoint moves no thread's ring fields. -/
@@ -534,7 +534,19 @@ theorem ringFieldsAgree_insert_endpoint {o : ObjectStore} {e : SeLe4n.ObjId}
     | none => exact .inl ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
     | some x =>
       cases x
-      case tcb t => exact .inr ⟨t, t, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+      case tcb t => exact .inr ⟨t, t, rfl, rfl, WaitRing.RingFieldsKept.refl t⟩
       all_goals exact .inl ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+
+/-- WS-WQ WQ3.3: a store of a non-TCB object over a non-TCB object changes no
+thread's link word. -/
+theorem tcbWordAt_insert_notTcb {o : ObjectStore} {e : SeLe4n.ObjId} {x y : KernelObject}
+    (hO : o[e]? = some x) (hx : ∀ t, x ≠ .tcb t) (hy : ∀ t, y ≠ .tcb t) (hInv : o.invExt)
+    (f : TCB → UInt64) (w : WaitRing.Word) :
+    WaitRing.tcbWordAt (o.insert e y) f w = WaitRing.tcbWordAt o f w := by
+  unfold WaitRing.tcbWordAt
+  by_cases hk : WaitRing.keyOf w = e
+  · rw [hk, ObjectStore.getElem?_insert_self _ _ _ hInv, hO]
+    cases y <;> cases x <;> first | rfl | exact absurd rfl (hy _) | exact absurd rfl (hx _)
+  · rw [ObjectStore.getElem?_insert_ne _ _ hk hInv]
 
 end SeLe4n.Kernel.SchedContext.PriorityManagement

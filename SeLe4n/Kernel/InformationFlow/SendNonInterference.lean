@@ -99,7 +99,7 @@ theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
     (hSenderHigh : threadObservable ctx observer sender = false)
     (hG : ctx.threadLabelOf sender = ctx.endpointLabelOf epId)
     (hQ : endpointQueueLabelsAgree ctx st)
-    (hN : notificationLabelsAgree ctx st)
+    (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
     (h : endpointSendDualOnCore epId sender payload ec st = (st', .ok sgi)) :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -146,7 +146,8 @@ theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
               hInv1 hS,
             endpointQueueEnqueue_preserves_projection ctx observer epId false sender st st1
               hEpHigh hSO (fun t hT => hValid.coherenceImpliesObjectHigh observer t
-                (hLab t (endpointJoinNeighbours_label hN hQ hT)))
+                (hLab t (endpointJoinNeighbours_label hN hQ
+                  (hRings.epJoinHeld epId sender.word) hT)))
               hObjInv hEnq]
     | some r =>
       rw [hHead] at h
@@ -173,7 +174,9 @@ theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
               objectObservable ctx observer n.toObjId = false := by
             intro n hNm
             have hPre := endpointQueuePopHead_returns_pre_tcb epId true st ep _ tcb0 s1 hObj hPop
-            have hL := ringNeighbours_label hN hPre hNm
+            have hL := ringNeighbours_label hN hPre (hRings.ringHeld_of_waitHead hObj (by
+              simp only [Endpoint.recvHead] at hHead
+              split at hHead <;> first | exact hHead | cases hHead) hPre) hNm
             exact hValid.coherenceImpliesObjectHigh observer n (threadHigh_of_labelEq hL hRH)
           cases hS : storeTcbReceiveComplete s1 r (some (sendPayloadMessage st sender payload)) with
           | error e => rw [hS] at h; cases h
@@ -203,7 +206,7 @@ theorem endpointSendDualWithCapsOnCore_preserves_projection {epId : SeLe4n.ObjId
     (hSenderHigh : threadObservable ctx observer sender = false)
     (hG : ctx.threadLabelOf sender = ctx.endpointLabelOf epId)
     (hQ : endpointQueueLabelsAgree ctx st)
-    (hN : notificationLabelsAgree ctx st)
+    (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
       (sendCapRequest st epId sender payload)
       (((st.getEndpoint? epId).bind (·.recvHead)).bind (receiverCapTarget? st)) s)
@@ -220,7 +223,7 @@ theorem endpointSendDualWithCapsOnCore_preserves_projection {epId : SeLe4n.ObjId
   cases res with
   | error e => cases h
   | ok sgi =>
-    have hP1 := endpointSendDualOnCore_preserves_projection hValid hSenderHigh hG hQ hN hObjInv hC
+    have hP1 := endpointSendDualOnCore_preserves_projection hValid hSenderHigh hG hQ hN hRings hObjInv hC
     dsimp only at h hK hInv1
     split at h
     · cases h; exact ⟨hP1, hInv1⟩
@@ -243,7 +246,7 @@ theorem endpointSendCrossCoreDispatchChecked_preserves_projection {epId : SeLe4n
     (hValid : LabelingContextValid ctx)
     (hSenderHigh : threadObservable ctx observer sender = false)
     (hQ : endpointQueueLabelsAgree ctx st)
-    (hN : notificationLabelsAgree ctx st)
+    (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
       (sendCapRequest st epId sender payload)
       (((st.getEndpoint? epId).bind (·.recvHead)).bind (receiverCapTarget? st)) s)
@@ -255,7 +258,7 @@ theorem endpointSendCrossCoreDispatchChecked_preserves_projection {epId : SeLe4n
   · rename_i hGate
     have hG : ctx.threadLabelOf sender = ctx.endpointLabelOf epId :=
       (twoWayLabelGate_iff_eq _ _).mp (endpointFlowGate_implies_twoWay ctx epId _ _ hGate)
-    exact endpointSendDualWithCapsOnCore_preserves_projection hValid hSenderHigh hG hQ hN hTransfer
+    exact endpointSendDualWithCapsOnCore_preserves_projection hValid hSenderHigh hG hQ hN hRings hTransfer
       hObjInv h
   · cases h
 
@@ -292,7 +295,7 @@ theorem endpointSendCrossCoreDispatchChecked_staged_preserves_projection
     (hValid : LabelingContextValid ctx)
     (hSenderHigh : threadObservable ctx observer sender = false)
     (hQ : endpointQueueLabelsAgree ctx st)
-    (hN : notificationLabelsAgree ctx st)
+    (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
       (sendCapRequest st epId sender payload)
       (((st.getEndpoint? epId).bind (·.recvHead)).bind (receiverCapTarget? st)) s)
@@ -311,7 +314,7 @@ theorem endpointSendCrossCoreDispatchChecked_staged_preserves_projection
       exact (twoWayLabelGate_iff_eq _ _).mp (endpointFlowGate_implies_twoWay ctx epId _ _ hGate)
     · cases h
   obtain ⟨hP1, hInv1⟩ := endpointSendCrossCoreDispatchChecked_preserves_projection hValid
-    hSenderHigh hQ hN hTransfer hObjInv h
+    hSenderHigh hQ hN hRings hTransfer hObjInv h
   have hRecv : ∀ t, (st.getEndpoint? epId).bind (·.recvHead) = some t →
       objectObservable ctx observer t.toObjId = false := by
     intro t ht

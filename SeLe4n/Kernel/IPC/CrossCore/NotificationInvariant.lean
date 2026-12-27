@@ -339,7 +339,9 @@ deschedule (`removeRunnableOnCore … executingCore` vs `removeRunnable`), both
 scheduler-only. -/
 theorem notificationWaitOnCore_post_agrees
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
-    (st : SystemState) (hObjInv : st.objects.invExt) :
+    (st : SystemState) (hObjInv : st.objects.invExt)
+    (hU : ∀ ntfn, st.getNotification? notificationId = some ntfn → ntfn.pendingBadge = none →
+      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode) :
     (notificationWaitOnCore notificationId waiter executingCore st).1 = st ∨
     ∃ r1 result, notificationWait notificationId waiter st = .ok (result, r1) ∧
       OffSchedulerAgrees r1 (notificationWaitOnCore notificationId waiter executingCore st).1 := by
@@ -390,12 +392,33 @@ theorem notificationWaitOnCore_post_agrees
                 exact storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2 st2 waiter _ _
                   hObjInv1 hTcb
               right
+              -- The waiter is queued nowhere, so the single-core deschedule
+              -- writes no object: the two spines join the ring reading the
+              -- same pairs.
+              have hRm : (removeRunnable st2 waiter).objects = st2.objects := by
+                refine removeRunnable_objects_of_unqueued fun t2 hT2 => ?_
+                rw [storeTcbIpcStateAndMessage_fromTcb_eq_state] at hTcb
+                cases hTcb
+                have hW : (storeTcbIpcStateAndMessageState pair.2 waiter tcb
+                    (.blockedOnNotification notificationId) none).getTcb? waiter = some
+                    (TCB.setIpcState { tcb with pendingMessage := none }
+                      (.blockedOnNotification notificationId)) := by
+                  rw [getTcb?_eq_some_iff]
+                  exact withObjectStored_objects_self _ _ _ hObjInv1
+                rw [hW] at hT2
+                cases hT2
+                have hL0 : lookupTcb st waiter = some tcb := hLk
+                unfold lookupTcb at hL0
+                split at hL0
+                · cases hL0
+                · exact hU ntfn hObjN hBadge tcb hL0
               have hAg : OffSchedulerAgrees
                   (linkNtfnWaiter (removeRunnable st2 waiter) waiter ntfn.waitHeadCode)
                   (removeRunnableOnCore (linkNtfnWaiter st2 waiter ntfn.waitHeadCode) waiter
                     executingCore) :=
                 (linkNtfnWaiter_offSchedulerAgrees waiter ntfn.waitHeadCode
-                  (removeRunnable_offSchedulerAgrees st2 waiter).symm).trans
+                  (removeRunnable_offSchedulerAgrees st2 waiter).symm
+                  (fun _ => by rw [hRm])).trans
                   (removeRunnableOnCore_offSchedulerAgrees _ waiter executingCore)
               refine ⟨_, none, ?_, hAg⟩
               have hHead : notificationWaitHeadCode st notificationId = ntfn.waitHeadCode :=
@@ -448,9 +471,11 @@ theorem notificationWaitOnCore_preserves_ipcInvariantFull
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
+    (hU : ∀ ntfn, st.getNotification? notificationId = some ntfn → ntfn.pendingBadge = none →
+      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode)
     (hAllBudgetsNone : allTimeoutBudgetsNone st) :
     ipcInvariantFull (notificationWaitOnCore notificationId waiter executingCore st).1 := by
-  rcases notificationWaitOnCore_post_agrees notificationId waiter executingCore st hObjInv with
+  rcases notificationWaitOnCore_post_agrees notificationId waiter executingCore st hObjInv hU with
     hPre | ⟨r1, result, hStep1, hAgree⟩
   · rw [hPre]; exact hInv
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
@@ -494,12 +519,14 @@ theorem notificationWaitOnCore_preserves_ipcInvariantFull_perCore
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
+    (hU : ∀ ntfn, st.getNotification? notificationId = some ntfn → ntfn.pendingBadge = none →
+      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (c : CoreId) :
     ipcInvariantFull_perCore (notificationWaitOnCore notificationId waiter executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (notificationWaitOnCore_preserves_ipcInvariantFull notificationId waiter executingCore st
-      (ipcInvariantFull_of_smp hInv) hObjInv hWaiterNotRecv hWaiterNotReply
+      (ipcInvariantFull_of_smp hInv) hObjInv hWaiterNotRecv hWaiterNotReply hU
       hAllBudgetsNone)
 
 /-- **WS-RR RR7.4** (**WS-LS LS2.1**: over the pair, hypothesis-free): under its

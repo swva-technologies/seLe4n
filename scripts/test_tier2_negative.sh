@@ -182,12 +182,12 @@ run_check_with_timeout "TRACE" lake exe lock_set_suite
 
 # WS-SM SM3.D — deadlock-freedom regression suite.  Exercises the SM3.D
 # abstract `KernelExecution` model, the 2PL + ordering hypotheses + the
-# `ladder_of_2pl_and_order` invariant, the SM3.D.3 `lockOrder_strict`
+# `KernelExecution.ladder_of_2pl_and_order` invariant, the SM3.D.3 `LockKey.lt_strict`
 # (LockId strict-order helpers), the SM3.D.1/D.4 `noDeadlock` +
-# `deadlockFreedom_under_2pl_and_ordering` (Theorem 2.1.9), the SM3.D.5
+# `KernelExecution.deadlockFreedom_under_2pl_and_ordering` (Theorem 2.1.9), the SM3.D.5
 # wait-graph acyclicity (`waitGraph_acyclic_under_2pl` + the
 # `noDeadlock_of_waitGraph_acyclic` coherence corollary), the SM3.D.6
-# `boundedWait_under_2pl` bound, the §7 grounding bridge
+# `KernelExecution.boundedWait_under_2pl` bound, the §7 grounding bridge
 # (`execution_satisfies_hypotheses_of_all_prefix`), and the 37-theorem
 # SM3.D inventory.  Includes a non-vacuity witness: a genuine 2-core
 # deadlock fixture that necessarily violates the ordering hypothesis.
@@ -195,12 +195,12 @@ run_check_with_timeout "TRACE" lake exe deadlock_freedom_suite
 
 # WS-SM SM3.E — serializability regression suite.  Exercises the SM3.E
 # `KernelTransitionInstance` schedule model, the SM3.E.1 conflict relation +
-# `conflictOrder`, the SM3.E.4 `strictly_2pl_preserved` discipline, the SM3.E.5
+# `conflictOrder`, the SM3.E.4 `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` discipline, the SM3.E.5
 # commutativity lemmas (read-only + disjoint-subsystem structural, write/write
 # observational `objStoreEquiv`), the SM3.E.3 conflict-graph acyclicity
-# (`conflictGraph_acyclic`) + the commit-sort serialization order +
-# `serializability_under_2pl` (Theorem 2.1.10) + the read-only non-vacuity
-# witness, the SM3.E.6 `singleCore_proof_preservation` (Corollary 2.1.11), and
+# (`conflictPrecedes_acyclic`) + the commit-sort serialization order +
+# `KernelTransitionInstance.serializability_under_2pl` (Theorem 2.1.10) + the read-only non-vacuity
+# witness, the SM3.E.6 `withLockSet_singleCore_proof_preservation` (Corollary 2.1.11), and
 # the 111-theorem SM3.E inventory.
 run_check_with_timeout "TRACE" lake exe serializability_suite
 
