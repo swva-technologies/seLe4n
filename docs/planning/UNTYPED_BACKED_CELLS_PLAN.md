@@ -371,7 +371,12 @@ either order; each consumes only UC8.1.
   non-interference projection does not see IPC buffer stores (WS-PK).
 - **Second part (to come).** (A) proved arm by arm for the kernel's stores,
   and (B)'s mapping facts (no writable mapping over a required byte; a
-  childless untyped capability covers no mapped page); then the zeroing goes.
+  childless untyped capability covers no mapped page). UC8 closes with it.
+- **Moved to WS-PK** (coordinator, 2026-12-27): removing the carve's zeroing,
+  and the `unifyPage`-only frame creation and MakePool's own zeroing with it.
+  It waits for the TLB invariant, shootdown quiescence and the retype's
+  premises to be carried across every entry (`docs/REGISTERED_DEBT.md`). The
+  **Work** and **Acceptance** items above about the zeroing belong there now.
 
 #### UC8.3 — Object ids as 32-bit words
 

@@ -8460,7 +8460,8 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   store, an IPC buffer store and a user store) meets every hypothesis with a
   byte still required at its end, so the theorem is not vacuous
   (`HardwareRunWitness.hwRun_hypotheses_satisfiable`).  The carve keeps
-  zeroing until (A) and (B) are proved.
+  zeroing until (A) and (B) are proved unconditionally; (B)'s TLB, quiescence
+  and retype-premise carries across every entry are WS-PK's.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
