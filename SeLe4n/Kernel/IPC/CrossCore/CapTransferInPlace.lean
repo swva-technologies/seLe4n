@@ -315,7 +315,7 @@ from the receiver's CSpace root slot `croot` (`TCB.spaceCells` slot 0). -/
         | none => kNone ()
         | some cap =>
           if depthWord == 0 || (64 : UInt64) < depthWord then kNone () else
-          lookupSlotForCNodeOpK false cap (SeLe4n.CPtr.ofWord indexWord) depthWord.toNat st
+          lookupSlotForCNodeOpInRangeK false cap (SeLe4n.CPtr.ofWord indexWord) depthWord st
             (fun _ => kNone ())
             (fun cn' sl' =>
               match SystemState.lookupSlotCap st ⟨cn', sl'⟩ with
@@ -343,6 +343,8 @@ theorem receivePathSlotK_eq {α : Type} (st : SystemState) (tcb : TCB) (c i d : 
         simp only []
         split
         · rfl
+        next hd =>
+        rw [lookupSlotForCNodeOpInRangeK_eq _ _ _ _ _ _ _ hd]
         simp only [lookupSlotForCNodeOpK_eq]
         cases lookupSlotForCNodeOp false cap (SeLe4n.CPtr.ofWord i) d.toNat st with
         | error _ => rfl

@@ -66,7 +66,7 @@ theorem capTransferK_map {α β : Type} (f : α → β) (st : SystemState) (ep :
         (fun a b c d e g h i j l => f (k a b c d e g h i j l)) := by
   unfold capTransferK capTransferCellsK transferRefsK extraCapRefK senderCapAddrK
     transferCapsReadK receiveSlotK receivePathSlotK
-  simp only [lookupSlotFromK_eq, lookupSlotForCNodeOpK_eq]
+  simp only [lookupSlotFromK_eq, lookupSlotForCNodeOpInRangeK_guarded, lookupSlotForCNodeOpK_eq]
   by_cases h1 : hasBufferOf st (bufferCellOf rvf rvr) rb = true <;> by_cases h2 : count = 0 <;>
     by_cases h3 : count ≤ 1 <;> by_cases h4 : count ≤ 2 <;>
     simp only [h1, h2, h3, h4, ↓reduceIte, Bool.false_eq_true]
@@ -104,7 +104,7 @@ theorem capTransferWords_congr {X st : SystemState} (h : ipcBufferReadsAgree X s
   have hL := lookupSlotCap_congr_getCNode? X st hC
   unfold capTransferWords capTransferK capTransferCellsK transferRefsK extraCapRefK senderCapAddrK
     transferCapsReadK receiveSlotK receivePathSlotK hasBufferOf bufferWordOf?
-  simp only [lookupSlotFromK_eq, lookupSlotForCNodeOpK_eq, h.bufferWordPAddrOf?, h.2, 
+  simp only [lookupSlotFromK_eq, lookupSlotForCNodeOpInRangeK_guarded, lookupSlotForCNodeOpK_eq, h.bufferWordPAddrOf?, h.2,
     hR, hF, hL]
 
 /-! ### What an install in place keeps -/
