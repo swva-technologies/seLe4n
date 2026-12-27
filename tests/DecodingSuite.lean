@@ -653,7 +653,7 @@ private def buildIpcDecodeState
 
 /-- AK4-A-T01: 4-arg syscall (setPriority) decodes from inline regs —
     `overflowCount = 0` for `msgInfo.length = 1`. -/
-private def ak4a01_shortPathNoOverflow : IO Unit := do
+private def shortPathNoOverflow : IO Unit := do
   let st := buildIpcDecodeState 21 1 #[⟨128⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
@@ -673,7 +673,7 @@ private def ak4a01_shortPathNoOverflow : IO Unit := do
     `handleInvocation` clamps a message with no IPC buffer, so the configure is
     then short of its fifth argument.  The thread's IPC buffer slot holds no
     frame capability. -/
-private def ak4a03_scConfigureUnmappedFails : IO Unit := do
+private def scConfigureUnmappedFails : IO Unit := do
   -- Build a state where the IPC buffer VA is NOT mapped
   let st := buildIpcDecodeState 17 5 #[⟨1000⟩, ⟨5000⟩, ⟨128⟩, ⟨10000⟩]
               (mapIpcBuffer := false)
@@ -696,7 +696,7 @@ private def ak4a03_scConfigureUnmappedFails : IO Unit := do
 
 /-- AK4-A-T04: 5-arg schedContextConfigure with msgLen=0 → ignores IPC buffer → succeeds
     with inlineCount = msgRegs.size = 4, overflowCount = 0. -/
-private def ak4a04_lengthZeroIgnoresIpcBuffer : IO Unit := do
+private def lengthZeroIgnoresIpcBuffer : IO Unit := do
   let st := buildIpcDecodeState 17 0 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
               (mapIpcBuffer := false)
   let tid : SeLe4n.ThreadId := ⟨800⟩
@@ -781,7 +781,7 @@ private def longSendUnmappedClamps : IO Unit := do
 
 /-- AK4-A-T05: `ipcBufferReadMr` bounds check — idx = maxOverflowSlots returns
     `.overflowIndexOutOfRange`. -/
-private def ak4a05_ipcBufferOutOfRange : IO Unit := do
+private def ipcBufferOutOfRange : IO Unit := do
   let st := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let r := ipcBufferReadMr st tid SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots
@@ -792,7 +792,7 @@ private def ak4a05_ipcBufferOutOfRange : IO Unit := do
 
 /-- AK4-A-T06: Size invariant — successful decode with overflow gives
     `msgRegs.size = inlineCount + overflowCount`. -/
-private def ak4a06_sizeInvariant : IO Unit := do
+private def sizeInvariant : IO Unit := do
   let st := buildIpcDecodeState 17 5 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
@@ -808,7 +808,7 @@ private def ak4a06_sizeInvariant : IO Unit := do
 
 /-- AK4-A-T07: Legacy `decodeSyscallArgs` still produces inlineCount = 4,
     overflowCount = 0 — backward compatibility preserved. -/
-private def ak4a07_legacyBackwardCompat : IO Unit := do
+private def legacyBackwardCompat : IO Unit := do
   let regFile : SeLe4n.RegName → SeLe4n.RegValue := fun r =>
     if r.val == 7 then ⟨4⟩ else ⟨0⟩  -- syscallId=4 (cspaceMint)
   let rf : SeLe4n.RegisterFile := SeLe4n.RegisterFile.withGprs 0 0 (fun i => (regFile ⟨i⟩).val.toUInt64)
@@ -890,17 +890,17 @@ private def sad029_senderExtraCapAddrs : IO Unit := do
         ((SeLe4n.Kernel.senderExtraCapAddrs st tcb 7).map (·.toNat) == #[30, 40, 50])
 
 /-- Run AK4-A IPC-buffer merge regression tests. -/
-private def runAk4aTests : IO Unit := do
+private def runIpcBufferMergeTests : IO Unit := do
   IO.println "--- AK4-A: IPC-buffer merge (R-ABI-C01) ---"
-  ak4a01_shortPathNoOverflow
-  ak4a03_scConfigureUnmappedFails
-  ak4a04_lengthZeroIgnoresIpcBuffer
+  shortPathNoOverflow
+  scConfigureUnmappedFails
+  lengthZeroIgnoresIpcBuffer
   signalLongReadsNoIpcBuffer
   shortReadersLongReadNoIpcBuffer
   longSendUnmappedClamps
-  ak4a05_ipcBufferOutOfRange
-  ak4a06_sizeInvariant
-  ak4a07_legacyBackwardCompat
+  ipcBufferOutOfRange
+  sizeInvariant
+  legacyBackwardCompat
   ipcBufferDecodeTwoOverflowSlots
   ipcBufferReadCarriesIntraPageOffset
 
@@ -945,5 +945,5 @@ def main : IO Unit := do
   IO.println "=== DecodingSuite (T-03/AC6-A, AK4-A) ==="
   SeLe4n.Testing.DecodingSuite.runRegisterDecodeTests
   SeLe4n.Testing.DecodingSuite.runSyscallArgDecodeTests
-  SeLe4n.Testing.DecodingSuite.runAk4aTests
+  SeLe4n.Testing.DecodingSuite.runIpcBufferMergeTests
   IO.println "=== DecodingSuite PASSED (48 test cases / 109 assertions) ==="

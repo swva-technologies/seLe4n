@@ -42,7 +42,7 @@ verified** on every CI commit and **do not need hardware**:
 | Sub-task     | Static guarantee                                                 | Verified by |
 |--------------|------------------------------------------------------------------|-------------|
 | **AN9-A**    | `pageTableUpdate_full_coherency` theorem holds end-to-end        | `lake build SeLe4n.Kernel.Architecture.TlbCacheComposition` |
-| **AN9-B**    | `tlbBarrierComplete` is non-vacuous (bitmask + boolean witness)  | `lake exe an9_hardware_binding_suite` |
+| **AN9-B**    | `tlbBarrierComplete` is non-vacuous (bitmask + boolean witness)  | `lake exe hardware_binding_suite` |
 | **AN9-C**    | `BarrierKind.subsumes` partial order, page-table sequence, MMIO sequence | `lake build SeLe4n.Kernel.Architecture.BarrierComposition` |
 | **AN9-D**    | `suspendThreadOnCore_total`: no step of a suspend refuses         | `lake exe suspend_resume_suite` |
 | **AN9-E**    | VSpaceRoot boot exclusion cross-references AN7-D.2 closure       | docs cross-reference, `lake build` |
@@ -53,7 +53,7 @@ verified** on every CI commit and **do not need hardware**:
 | **AN9-J**    | PSCI `cpu_on` round-trip, SMP table, `bring_up_secondaries`      | `cargo test -p sele4n-hal --lib smp` |
 | **WS-SM SM1.A** | PSCI full DEN0022D §5 surface — `cpu_off`, `affinity_info`, `psci_version`, `migrate_info_type`, `system_off`, `system_reset` | `cargo test -p sele4n-hal --lib psci` |
 | **WS-SM SM1.B** | `PerCpuData` struct (`core_id` first field), `PER_CPU_DATA` static array, `current_per_cpu()` + `current_core_id_from_tpidr()` accessors via TPIDR_EL1, `check_per_cpu_invariants()` boot gate, FFI export `ffi_current_core_id` | `cargo test -p sele4n-hal --lib per_cpu` + `lake exe smp_foundations_suite` |
-| **All AN9**  | 15 Lean surface-anchor tests + 36 Rust unit tests                | `lake exe an9_hardware_binding_suite`, `cargo test --workspace` |
+| **All AN9**  | 15 Lean surface-anchor tests + 36 Rust unit tests                | `lake exe hardware_binding_suite`, `cargo test --workspace` |
 
 The Lean theorems above are machine-checked at build time with zero
 `sorry` / `axiom` / `native_decide` in the production proof surface.
@@ -577,7 +577,7 @@ checklist before tagging:
 
 - [ ] **Static (every commit):**
   - [ ] `lake build` (302+ jobs, 0 warnings)
-  - [ ] `lake exe an9_hardware_binding_suite` (15/15 PASS)
+  - [ ] `lake exe hardware_binding_suite` (15/15 PASS)
   - [ ] `cargo test --workspace` (459+ tests PASS)
   - [ ] `cargo clippy --workspace -- -D warnings` (0 warnings)
   - [ ] `scripts/check_version_sync.sh` PASS

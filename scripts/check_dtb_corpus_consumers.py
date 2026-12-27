@@ -28,11 +28,11 @@ build runs.  What it holds:
    bound to the check is the name tested against `readable`, so a body that
    keeps the call and decides on something else is refused (the `v0.36.2`
    audit: presence of the call is not the comparison).
-4. **The Lean consumer is live**: `main`'s body in `tests/Ak9PlatformSuite.lean`
+4. **The Lean consumer is live**: `main`'s body in `tests/PlatformBootSuite.lean`
    carries the runner as a statement of its own, and the runner reads the
    manifest, asks both the structural question and the `/memory` one, and
    compares each answer with the manifest's cell the same way.
-5. **Both suites are run by a gate**: Tier 2 executes `ak9_platform_suite`, and
+5. **Both suites are run by a gate**: Tier 2 executes `platform_boot_suite`, and
    `scripts/test_rust.sh` runs the workspace's unit tests.
 
 Every source is read through its code view (`rust_code_view`, `lean_code_view`,
@@ -59,11 +59,11 @@ from check_identifier_naming import strip_shell  # noqa: E402  (the one shell le
 
 ROOT = SCRIPT_DIR.parent
 RUST_CONSUMER = ROOT / "rust" / "sele4n-hal" / "src" / "cmdline.rs"
-LEAN_CONSUMER = ROOT / "tests" / "Ak9PlatformSuite.lean"
+LEAN_CONSUMER = ROOT / "tests" / "PlatformBootSuite.lean"
 TIER2_SCRIPT = ROOT / "scripts" / "test_tier2_negative.sh"
 RUST_SCRIPT = ROOT / "scripts" / "test_rust.sh"
 #: The Tier 2 line the self-test mutates around; `check_gates` asks the relation.
-TIER2_RUN = 'run_check_with_timeout "TRACE" lake exe ak9_platform_suite'
+TIER2_RUN = 'run_check_with_timeout "TRACE" lake exe platform_boot_suite'
 
 RUST_MODULE = "dtb_corpus_tests"
 RUST_TEST = "every_corpus_fixture_agrees_with_the_manifest"
@@ -200,9 +200,9 @@ def check_gates(tier2: str, rust_script: str) -> list[str]:
     not count.
     """
     problems = []
-    if not re.search(r"^\s*run_\w+\s+lake exe ak9_platform_suite\b",
+    if not re.search(r"^\s*run_\w+\s+lake exe platform_boot_suite\b",
                      strip_shell(tier2), re.M):
-        problems.append('Tier 2 does not run `run_<helper> "<label>" lake exe ak9_platform_suite`')
+        problems.append('Tier 2 does not run `run_<helper> "<label>" lake exe platform_boot_suite`')
     if not re.search(r"^\s*run_\w+\s+cargo test --all\b", strip_shell(rust_script), re.M):
         problems.append('scripts/test_rust.sh does not run `run_<helper> "<label>" cargo test --all`')
     return problems
@@ -291,8 +291,8 @@ def self_test() -> int:
          lambda: check_lean_consumer(lean.replace('(dtbCorpusDir / "MANIFEST")',
                                                   '(dtbCorpusDir / "OTHER")')), True),
         ("Tier 2 echoes the suite instead of running it",
-         lambda: check_gates(tier2.replace("lake exe ak9_platform_suite",
-                                           "echo lake exe ak9_platform_suite"), rust_sh), True),
+         lambda: check_gates(tier2.replace("lake exe platform_boot_suite",
+                                           "echo lake exe platform_boot_suite"), rust_sh), True),
         # The shell view is the shared lexer, so these hold its quote rules.
         ("test_rust.sh echoes cargo test instead of running it",
          lambda: check_gates(tier2, _swap(rust_sh, '" cargo test --all', '" echo cargo test --all')),

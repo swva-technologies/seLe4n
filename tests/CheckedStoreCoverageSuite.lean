@@ -57,7 +57,7 @@ open SeLe4n.Model
 open SeLe4n.Kernel
 open SeLe4n.Testing
 
-namespace SeLe4n.Testing.Ak8Coverage
+namespace SeLe4n.Testing.CheckedStoreCoverage
 
 -- ============================================================================
 -- AK8-G (DS-M01) — a kind-checked store rejects a write of another kind
@@ -76,7 +76,7 @@ private def plainTcb (tid : ThreadId) : TCB :=
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- AK8-G success: writing a TCB at a slot already holding a TCB succeeds. -/
-def test_AK8_G_storeTcbChecked_same_kind_ok : IO Bool := do
+def test_storeTcbChecked_same_kind_ok : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 50
   let st := stateWith [(tid.toObjId, .tcb (plainTcb tid))]
   match storeObjectKindChecked tid.toObjId (.tcb (plainTcb tid)) st with
@@ -84,7 +84,7 @@ def test_AK8_G_storeTcbChecked_same_kind_ok : IO Bool := do
   | .error _ => return false
 
 /-- AK8-G failure: writing a TCB at a slot holding an Endpoint is rejected. -/
-def test_AK8_G_storeTcbChecked_cross_variant_rejected : IO Bool := do
+def test_storeTcbChecked_cross_variant_rejected : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 51
   let st := stateWith [(tid.toObjId, .endpoint {})]
   match storeObjectKindChecked tid.toObjId (.tcb (plainTcb tid)) st with
@@ -93,7 +93,7 @@ def test_AK8_G_storeTcbChecked_cross_variant_rejected : IO Bool := do
 
 /-- AK8-G failure: writing an Endpoint at a slot holding a Notification is
 rejected. -/
-def test_AK8_G_storeEndpointChecked_cross_variant_rejected : IO Bool := do
+def test_storeEndpointChecked_cross_variant_rejected : IO Bool := do
   let id : ObjId := ObjId.ofNat 52
   let st := stateWith [(id, .notification { state := .idle })]
   match storeObjectKindChecked id (.endpoint {}) st with
@@ -101,7 +101,7 @@ def test_AK8_G_storeEndpointChecked_cross_variant_rejected : IO Bool := do
   | .error e => return e == KernelError.invalidObjectType
 
 /-- AK8-G failure: writing a Notification at a slot holding a TCB is rejected. -/
-def test_AK8_G_storeNotificationChecked_cross_variant_rejected : IO Bool := do
+def test_storeNotificationChecked_cross_variant_rejected : IO Bool := do
   let id : ObjId := ObjId.ofNat 53
   let st := stateWith [(id, .tcb (plainTcb (ThreadId.ofNat 53)))]
   match storeObjectKindChecked id (.notification { state := .idle }) st with
@@ -114,7 +114,7 @@ def test_AK8_G_storeNotificationChecked_cross_variant_rejected : IO Bool := do
 
 /-- AK8-H: when both the context and its bound thread are present, the unbind
 succeeds and clears both the context's `boundThread` and the thread's binding. -/
-def test_AK8_H_unbind_happy_path : IO Bool := do
+def test_unbind_happy_path : IO Bool := do
   let scId : ObjId := ObjId.ofNat 61
   let tid : ThreadId := ThreadId.ofNat 70
   let sc : Kernel.SchedContext :=
@@ -171,26 +171,26 @@ def test_phantom_key_insert_is_dropped : IO Bool := do
 /-- AN11-E.1 test dispatch table.  Each entry pairs an AK8 sub-item ID
 with the semantically-named test function.  The runner walks the table
 and prints `AK8-X.<n> PASS` or `AK8-X.<n> FAIL` per row. -/
-def ak8Tests : List (String × IO Bool) :=
+def checkedStoreTests : List (String × IO Bool) :=
   [ ("AK8-G.1 storeTcbChecked same-kind succeeds",
-       test_AK8_G_storeTcbChecked_same_kind_ok)
+       test_storeTcbChecked_same_kind_ok)
   , ("AK8-G.2 storeTcbChecked cross-variant rejected",
-       test_AK8_G_storeTcbChecked_cross_variant_rejected)
+       test_storeTcbChecked_cross_variant_rejected)
   , ("AK8-G.3 storeEndpointChecked cross-variant rejected",
-       test_AK8_G_storeEndpointChecked_cross_variant_rejected)
+       test_storeEndpointChecked_cross_variant_rejected)
   , ("AK8-G.4 storeNotificationChecked cross-variant rejected",
-       test_AK8_G_storeNotificationChecked_cross_variant_rejected)
+       test_storeNotificationChecked_cross_variant_rejected)
   , ("AK8-H.1 unbind clears both sides",
-       test_AK8_H_unbind_happy_path)
+       test_unbind_happy_path)
   , ("AK8-I.1 CNode reads its slots",
        test_cnode_reads_its_slots)
   , ("AK8-I.2 phantom-key insert dropped",
        test_phantom_key_insert_is_dropped) ]
 
 def runAll : IO Bool := do
-  IO.println s!"AK8 coverage suite: {ak8Tests.length} rows"
+  IO.println s!"AK8 coverage suite: {checkedStoreTests.length} rows"
   let mut allOk : Bool := true
-  for (label, body) in ak8Tests do
+  for (label, body) in checkedStoreTests do
     try
       let ok ← body
       if ok then
@@ -203,13 +203,13 @@ def runAll : IO Bool := do
       allOk := false
   return allOk
 
-end SeLe4n.Testing.Ak8Coverage
+end SeLe4n.Testing.CheckedStoreCoverage
 
 def main : IO UInt32 := do
-  let ok ← SeLe4n.Testing.Ak8Coverage.runAll
+  let ok ← SeLe4n.Testing.CheckedStoreCoverage.runAll
   if ok then
-    IO.println "ak8_coverage_suite: ALL PASS"
+    IO.println "checked_store_coverage_suite: ALL PASS"
     return 0
   else
-    IO.println "ak8_coverage_suite: FAILURES"
+    IO.println "checked_store_coverage_suite: FAILURES"
     return 1

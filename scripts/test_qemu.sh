@@ -239,7 +239,7 @@ fi
 
 # board_dtb_fixture BOARD FIXTURE: the Lean board check is driven against a
 # checked-in device tree of the machine BOARD boots on
-# (`tests/Ak9PlatformSuite.lean`); this emulator is asked for its own and the
+# (`tests/PlatformBootSuite.lean`); this emulator is asked for its own and the
 # two must agree, so the fixture cannot drift from the machine the image boots
 # on.
 board_dtb_fixture() {

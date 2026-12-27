@@ -694,7 +694,7 @@ Rust suite, so a change to one is a claim about both implementations:
 ```bash
 ./scripts/generate_dtb_corpus.py            # tests/fixtures/dtb/: edit a CASE, never a .dtb.hex
 lake exe syscall_return_abi_suite           # prints the live abi_layout.expected on mismatch
-lake exe ak9_platform_suite                 # prints the live boot_map.expected on mismatch
+lake exe platform_boot_suite                 # prints the live boot_map.expected on mismatch
 (cd rust && cargo test --all --features std,host_tools)   # the Rust side of all three
 ```
 
