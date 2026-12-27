@@ -3257,10 +3257,13 @@ private def argumentCapRefusalsCarryTheirNumbers : IO Unit := do
   -- the root capability itself; a root that is no CNode capability — the
   -- endpoint capability at slot 0, the empty slot 9 — is `failedLookup`
   -- `missingCapability` with the depth as its bits left, on both forms.
-  let retypeAt (root depth offset count : Nat) :=
-    resolveRetypeSlots caller (cptr 3) (cptr root) (cptr 0) depth offset count st
+  let retypeAt (root depth offset count : Nat) : Except KernelError (CSpaceAddr × CSpaceAddr) :=
+    resolveRetypeSlotsK caller (cptr 3) (cptr root) (cptr 0) depth (UInt64.ofNat offset)
+      (UInt64.ofNat count) st .error
+      (fun sc ss c sl => .ok ({ cnode := sc, slot := ss }, { cnode := c, slot := sl }))
   let retypeAtK (root depth offset count : Nat) : Option (Option KernelError) :=
-    resolveRetypeSlotsK caller (cptr 3) (cptr root) (cptr 0) depth offset count st
+    resolveRetypeSlotsK caller (cptr 3) (cptr root) (cptr 0) depth (UInt64.ofNat offset)
+      (UInt64.ofNat count) st
       (fun e => some (some e)) (fun _ _ c sl => if c == cnId && sl == SeLe4n.Slot.ofNat 5
         then some none else none)
   for (w, what) in [(0, "wrong_kind"), (9, "empty")] do

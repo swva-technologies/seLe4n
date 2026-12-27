@@ -3594,7 +3594,7 @@ run_negative_check "INVARIANT" rg -n 'untypedRetypeObject' SeLe4n/Testing/MainTr
 # and the window is held to seL4's three range checks, in seL4's order.
 run_check "INVARIANT" rg -n -U 'def untypedRetypeFromCap[^\n]*(\n([ \t][^\n]*)?)*\n  fun st =>\n    match root\? with\n    \| none => \.error \.truncatedMessage\n    \| some rootAddr =>\n    match args\? with$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U 'def resolveRetypeSlots[^\n]*(\n([ \t][^\n]*)?)*    match lookupSlot callerTcb srcAddr st with' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U 'def resolveRetypeSlots[^\n]*(\n([ \t][^\n]*)?)*        match retypeDestinationCNode \(SystemState\.lookupSlotCap st rootRef\) index depth st with(\n([ \t][^\n]*)?)*          match retypeWindowRefusal size offset count with' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n -U 'def resolveRetypeSlots[^\n]*(\n([ \t][^\n]*)?)*        match retypeDestinationCNode \(SystemState\.lookupSlotCap st rootRef\) index depth st with(\n([ \t][^\n]*)?)*          match retypeWindowRefusalNat size offset count with' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U 'def retypeDestinationCNode[^\n]*(\n([ \t][^\n]*)?)*    if depth = 0 then \.ok rootCap\? else' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U 'def retypeWindowRefusal[^\n]*\n  if size - 1 < offset then some \(\.rangeError 0 \(size - 1\)\.toUInt64\)\n  else if count < 1 ∨ Concurrency\.retypeFanOutLimit < count then\n    some \(\.rangeError 1 Concurrency\.retypeFanOutLimit\.toUInt64\)\n  else if size - offset < count then some \(\.rangeError 1 \(size - offset\)\.toUInt64\)$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem resolveRetypeSlotsK_eq($|[ ({:\[\]])' SeLe4n/Kernel/API.lean

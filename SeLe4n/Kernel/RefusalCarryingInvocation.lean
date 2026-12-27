@@ -3090,8 +3090,9 @@ continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in
     | .ok args =>
       carveRequestWordsK st executingCore args.newType args.sizeBits (fun e => .error (e, st))
         (fun k n dom core =>
-          resolveRetypeSlotsK tid capAddr rootAddr args.nodeIndex args.nodeDepth args.nodeOffset
-            args.numObjects st (fun e => .error (e, st))
+          resolveRetypeSlotsK tid capAddr rootAddr args.nodeIndex args.nodeDepth
+            (UInt64.ofNat args.nodeOffset) (UInt64.ofNat args.numObjects) st
+            (fun e => .error (e, st))
             (fun srcCnode srcSlot dstCnode dstSlot =>
               -- Every refusal of the window, read from the request's words in
               -- the state the arm was handed, before any write
@@ -3133,7 +3134,10 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
         simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX, hQ]
       | ok req =>
         dsimp only
-        rw [resolveRetypeSlotsK_eq]
+        have hW := decodeUntypedRetypeArgsBy_window_le hD
+        unfold windowWordBound at hW
+        have hN : args.numObjects < 2 ^ 64 := by omega
+        rw [resolveRetypeSlotsK_eq _ _ _ _ _ _ _ _ _ _ (by omega) hN]
         cases hR : resolveRetypeSlots tid capAddr rootAddr args.nodeIndex args.nodeDepth
             args.nodeOffset args.numObjects st with
         | error e =>
@@ -3142,9 +3146,6 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
         | ok pr =>
           obtain ⟨src, dst⟩ := pr
           dsimp only
-          have hN : args.numObjects < 2 ^ 64 := by
-            have := decodeUntypedRetypeArgsBy_numObjects_le hD
-            unfold windowWordBound at this; omega
           rw [untypedRetypeWindowRefusalCodeW_eq _ _ _ _ _ _ hN,
             untypedRetypeWindowResultCodeW_eq _ _ _ _ _ _ _ _ _ _ hN]
           rw [untypedRetypeWindowRefusalCode_eq_req st ⟨src.cnode, src.slot⟩
