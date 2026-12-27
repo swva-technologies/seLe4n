@@ -1,7 +1,7 @@
 ## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
 
-Pins only shrink and no pin gains a row.  Against main (v0.37.209): the
-no-allocation census 557 → 547 sites (allocation rows 200 → 192), the
+Pins only shrink and no pin gains a row.  Against main (v0.37.211): the
+no-allocation census 557 → 521 sites (allocation rows 217 → 192), the
 compiled-reach test-only list 156 → 152, the state-hold gate stays at 108
 holds.  The SMP shootdown fixture drops its acknowledgment column
 (rationale: acknowledgments are ghost state now, so the suite no longer
