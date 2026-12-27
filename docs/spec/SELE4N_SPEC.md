@@ -1668,7 +1668,7 @@ internal; nothing a thread writes names one.
     a module initializer is neither. The linked images carry no symbol
     outside the roots' call graph (`scripts/check_kernel_image_survivors.py`,
     since WS-KI KI1), compile-time code a root reaches fails the gate, and an image that leaves a reference undefined is
-    refused. WS-KI empties the compiled-reach pins.
+    refused. Both compiled-reach pin lists are empty (WS-KI KI4).
   - A Call that links no reply delivers its message and leaves the caller
     `Inactive` (`sendIPC`, `receiveIPC`). This happens when no reply object
     waits, or when the sender holds neither Grant nor GrantReply. It runs in
