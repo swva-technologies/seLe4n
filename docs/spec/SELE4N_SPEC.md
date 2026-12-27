@@ -84,7 +84,7 @@ security model while introducing improvements that the Lean 4 proof framework en
 | Area | seL4 | seLe4n Improvement |
 |------|------|-------------------|
 | **CDT representation** | Mutable doubly-linked list | Node-stable CDT with O(1) slot transfer via pointer/backpointer fixup |
-| **IPC queuing** | Intrusive circular queue per endpoint and notification, ordered by priority (seL4 MCS `tcbAppend`, `reorderEP`/`reorderNTFN`) | The same shape (`v0.37.194` notifications, `v0.37.199` endpoints, WS-WQ): one word per object, a ring through one shared thread link pair, base priority with first-come ties; seL4 MCS walks the whole queue to insert, seLe4n walks only the first waiter of each priority run, at most 256 steps (`WaitRing.insertPoint`), and proves a per-priority bounded wait (`WaitRing.waits_served_within`, `endpoint_waits_served_within`); every transition keeps the rings (`waitRingsConsistent`), and a thread off every ring holds no links; `blockedOnCall` state for call/reply semantics; reply-target scoping for confused-deputy prevention |
+| **IPC queuing** | Intrusive circular queue per endpoint and notification, ordered by priority (seL4 MCS `tcbAppend`, `reorderEP`/`reorderNTFN`) | The same shape (`v0.37.194` notifications, `v0.37.199` endpoints, WS-WQ): one word per object, a ring through one shared thread link pair, base priority with first-come ties; seL4 MCS walks the whole queue to insert, seLe4n walks only the first waiter of each priority run, at most 256 steps (`WaitRing.insertPoint`), and proves a per-priority bounded wait (`WaitRing.waits_served_within`, `endpoint_waits_served_within`); every transition keeps the rings (`waitRingsConsistent`), and a thread off every ring holds no links; since `v0.37.210` the run queue links through the same pair, as seL4 MCS's `tcbSchedNext`, and the thread state names the pair's owner (a waiter is off every run queue, a queued thread is ready); `blockedOnCall` state for call/reply semantics; reply-target scoping for confused-deputy prevention |
 | **Information flow** | Binary high/low partition | Parameterized N-domain labels with per-endpoint flow policies |
 | **Scheduling** | Priority-based round-robin | Priority + EDF scheduling with dequeue-on-dispatch semantics, per-TCB register context with inline context switch, and domain-aware partitioning; the per-core run queue links through TCB fields as seL4's does, with the abstract queue kept as an erased ghost and proven to agree with the links on every reachable state (`runQueueRefined`) |
 | **Revocation** | Silent error swallowing | seL4's `cteRevoke` loop (`cspaceRevokeCdtFinalising`, `v0.36.111`): the source's first CDT child is deleted and finalised until it has none, each delete admitted by a check read before its writes, so a revoke never refuses after it has written (§8.10) |
@@ -9546,7 +9546,9 @@ type-level structural promotion:
   the waiting TCBs (`TCB.waitPrev` / `TCB.waitNext`, plus the run-leader
   pair `runLeadPrev` / `runLeadNext` that links the first waiter of each
   priority run), and the notification holds one word, `waitHeadCode`, its
-  head; the tail is the head's `waitPrev`.  Since `v0.37.203` (WS-WQ WQ3.2)
+  head; the tail is the head's `waitPrev`.  Since `v0.37.210` (WS-WQ WQ3.3)
+  the run queue links through the same `waitPrev` / `waitNext` pair (the
+  ready queues below).  Since `v0.37.203` (WS-WQ WQ3.2)
   each link pair is one word holding two 32-bit thread codes
   (`waitPrevWord` / `waitNextWord`, `runLeadPrevWord` / `runLeadNextWord`),
   so the kernel addresses at most 2^32 objects; the notification label
@@ -12183,7 +12185,16 @@ queue holds a thread (`RunQueueEnds.bits`).  The queued threads are linked
 into a ring through their TCBs (`TCB.runLinkOn`: the core, priority and domain
 they are queued under, and both neighbours), so the last thread is the first
 one's predecessor and the table keeps no tail word (`v0.37.203`, WS-WQ WQ3.1;
-`Kernel/Scheduler/ReadyRing.lean`).  An enqueue at either end, a removal from any
+`Kernel/Scheduler/ReadyRing.lean`).  Since `v0.37.210` (WS-WQ WQ3.3) the run
+links are the thread's wait pair (`waitPrevWord` / `waitNextWord`), as seL4
+MCS threads its scheduler and endpoint queues through one `tcbSchedNext` /
+`tcbSchedPrev` pair: a thread is queued exactly when `runCoreCode <
+numCores`, a thread on a wait ring is never queued and a queued thread is
+ready, so no write checks which queue owns the pair; `waitRingsConsistent`
+states the ownership and every transition keeps it.  A ring reads a thread
+through `TCB.ringHeld` (the pair cleared unless the thread waits on a ring),
+so a run-queue write keeps what every ring owns.  Only a linkable id
+(`ThreadId.isLinkable`, inside the 32-bit code range) is enqueued.  An enqueue at either end, a removal from any
 position and the reading of the highest occupied priority each take a fixed
 number of steps.  Within a queue the order is first in, first out.
 `runQueueRefinedOnCore` states that the table and the links are the abstract
