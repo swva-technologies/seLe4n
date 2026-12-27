@@ -599,7 +599,7 @@ committing entry is checked before the first write, and the state-hold gate
 refuses a new hold; no frozen operation and no second representation, so a
 kernel transition is written once, over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202; KI4 step 4 v0.37.208; KI4 step 5 v0.37.217, both lists empty)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202; KI4 step 4 v0.37.208; KI4 step 5 v0.37.217, both lists empty; KI5 VERSION_TBD)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
 `SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
@@ -635,11 +635,14 @@ became `noncomputable` instances (inline word compares where kernel code
 compares), each remaining definition became `@[inline]` where the compiler
 already inlined it into kernel code or `noncomputable` with its
 specification-only callers, and the platform binding's runtime contract,
-which nothing read, was removed. KI5 is the post-boot rule: no boot builder
-reachable from the post-boot roots. Plan:
+which nothing read, was removed. KI5 added the post-boot rule: the gate walks
+the call graph again from every kernel-image `@[export]` but the
+`lean_kernel_main*` boot entries and fails on any declaration whose type names
+`IntermediateState` or `PlatformConfig` (none is reached today). Plan:
 [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
 **Standing constraints for new code:** a new compiled declaration of the
-kernel image is reached from its roots or is on a pin with its reason; the
+kernel image is reached from its roots or is on a pin with its reason; no
+entry other than boot reaches code typed over boot state; the
 pins only shrink; nothing the HAL names is excluded; the HAL calls no module
 initializer, and a constant kernel code reads is initialized by the builder's
 initializer, never by hand. A new instance of a kernel type that only proofs

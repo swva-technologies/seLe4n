@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "ki4-step5",
-      "commit_sha": "3e2fbfc74d4645fda86f26139fffd357cec24bf1",
-      "tree_sha": "667c1d6affff0fab0de24383bbb448992bba98cb",
-      "committed_at_utc": "2026-12-27T09:22:59+00:00"
+      "branch": "ki5-postboot",
+      "commit_sha": "e7c99402bb3ac44bb831a8cab5883b7f932e68f6",
+      "tree_sha": "111849c72ebf33b70309a21f31f288c291fee491",
+      "committed_at_utc": "2026-12-27T10:12:14+00:00"
     }
   },
   "source_sync": {
@@ -17,19 +17,19 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "42c4b2bfc265c1b6b930981be6299132b8e55d9d62cb0f53305a05ce03d8a0fe"
+    "source_digest": "4b4f3e1b3d5591211afffc41b2f93f82a6f3985068fc7c4936df2fa10369b58d"
   },
   "summary": {
     "module_count": 852,
-    "declaration_count": 40982
+    "declaration_count": 40991
   },
   "readme_sync": {
     "version": "0.37.217",
     "lean_toolchain": "v4.37.1",
     "production_files": 786,
-    "production_loc": 681259,
+    "production_loc": 681335,
     "test_files": 66,
-    "test_loc": 84820,
+    "test_loc": 84861,
     "proved_theorem_lemma_decls": 27051,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
@@ -581589,7 +581589,7 @@
     {
       "module": "SeLe4n.Testing.CompiledReachAnalysis",
       "path": "SeLe4n/Testing/CompiledReachAnalysis.lean",
-      "declaration_count": 18,
+      "declaration_count": 22,
       "declarations": [
         {
           "kind": "def",
@@ -581739,13 +581739,46 @@
           "full_name": "SeLe4n.Testing.CompiledReachAnalysis.readPins",
           "line": 287,
           "called": []
+        },
+        {
+          "kind": "def",
+          "name": "isBootEntrySymbol",
+          "full_name": "SeLe4n.Testing.CompiledReachAnalysis.isBootEntrySymbol",
+          "line": 301,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "envPostBootRoots",
+          "full_name": "SeLe4n.Testing.CompiledReachAnalysis.envPostBootRoots",
+          "line": 306,
+          "called": [
+            "SeLe4n.Testing.CompiledReachAnalysis.isBootEntrySymbol"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "namesBootType",
+          "full_name": "SeLe4n.Testing.CompiledReachAnalysis.namesBootType",
+          "line": 315,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "bootBuildersIn",
+          "full_name": "SeLe4n.Testing.CompiledReachAnalysis.bootBuildersIn",
+          "line": 339,
+          "called": [
+            "SeLe4n.Testing.CompiledReachAnalysis.baseOf",
+            "SeLe4n.Testing.CompiledReachAnalysis.namesBootType"
+          ]
         }
       ]
     },
     {
       "module": "SeLe4n.Testing.CompiledReachWitnesses",
       "path": "SeLe4n/Testing/CompiledReachWitnesses.lean",
-      "declaration_count": 16,
+      "declaration_count": 20,
       "declarations": [
         {
           "kind": "def",
@@ -581869,6 +581902,40 @@
           "line": 89,
           "called": [
             "SeLe4n.Testing.CompiledReachWitnesses.compileTimeHelper"
+          ]
+        },
+        {
+          "kind": "structure",
+          "name": "BootWitnessState",
+          "full_name": "SeLe4n.Testing.CompiledReachWitnesses.BootWitnessState",
+          "line": 93,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "buildBootWitness",
+          "full_name": "SeLe4n.Testing.CompiledReachWitnesses.buildBootWitness",
+          "line": 100,
+          "called": [
+            "SeLe4n.Testing.CompiledReachWitnesses.BootWitnessState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "bootEntryWitness",
+          "full_name": "SeLe4n.Testing.CompiledReachWitnesses.bootEntryWitness",
+          "line": 105,
+          "called": [
+            "SeLe4n.Testing.CompiledReachWitnesses.buildBootWitness"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "postBootWitness",
+          "full_name": "SeLe4n.Testing.CompiledReachWitnesses.postBootWitness",
+          "line": 109,
+          "called": [
+            "SeLe4n.Testing.CompiledReachWitnesses.buildBootWitness"
           ]
         }
       ]
@@ -598596,32 +598663,36 @@
     {
       "module": "tests.CompiledReachGate",
       "path": "tests/CompiledReachGate.lean",
-      "declaration_count": 5,
+      "declaration_count": 6,
       "declarations": [
         {
           "kind": "def",
           "name": "coreCtx",
           "full_name": "coreCtx",
-          "line": 67,
+          "line": 78,
           "called": []
         },
         {
           "kind": "def",
           "name": "witnessModule",
           "full_name": "witnessModule",
-          "line": 69,
+          "line": 80,
           "called": []
         },
         {
           "kind": "def",
           "name": "runWitnesses",
           "full_name": "runWitnesses",
-          "line": 75,
+          "line": 86,
           "called": [
+            "SeLe4n.Testing.CompiledReachAnalysis.allIRDecls",
             "SeLe4n.Testing.CompiledReachAnalysis.baseOf",
+            "SeLe4n.Testing.CompiledReachAnalysis.bootBuildersIn",
             "SeLe4n.Testing.CompiledReachAnalysis.classify",
             "SeLe4n.Testing.CompiledReachAnalysis.compiledIn",
             "SeLe4n.Testing.CompiledReachAnalysis.envModuleRoots",
+            "SeLe4n.Testing.CompiledReachAnalysis.envPostBootRoots",
+            "SeLe4n.Testing.CompiledReachAnalysis.irReach",
             "SeLe4n.Testing.CompiledReachAnalysis.namedBeforeOptimisation",
             "SeLe4n.Testing.CompiledReachAnalysis.readPins",
             "SeLe4n.Testing.CompiledReachAnalysis.reconcile",
@@ -598633,21 +598704,30 @@
           "kind": "def",
           "name": "argsAfter",
           "full_name": "argsAfter",
-          "line": 132,
+          "line": 153,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "bootStateTypes",
+          "full_name": "bootStateTypes",
+          "line": 159,
           "called": []
         },
         {
           "kind": "def",
           "name": "main",
           "full_name": "main",
-          "line": 135,
+          "line": 161,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.Compiled",
             "SeLe4n.Testing.CompiledReachAnalysis.allIRDecls",
             "SeLe4n.Testing.CompiledReachAnalysis.baseOf",
+            "SeLe4n.Testing.CompiledReachAnalysis.bootBuildersIn",
             "SeLe4n.Testing.CompiledReachAnalysis.classify",
             "SeLe4n.Testing.CompiledReachAnalysis.compiledIn",
             "SeLe4n.Testing.CompiledReachAnalysis.envModuleRoots",
+            "SeLe4n.Testing.CompiledReachAnalysis.envPostBootRoots",
             "SeLe4n.Testing.CompiledReachAnalysis.irReach",
             "SeLe4n.Testing.CompiledReachAnalysis.moduleClosure",
             "SeLe4n.Testing.CompiledReachAnalysis.namedBeforeOptimisation",

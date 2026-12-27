@@ -1,3 +1,20 @@
+## vVERSION_TBD — Image slimming: no boot builder reachable after boot (WS-KI KI5)
+
+- The compiled-reach gate walks the IR call graph a second time from the
+  post-boot roots, every kernel-image `@[export]` other than the
+  `lean_kernel_main*` boot entries, and fails on any declaration whose type
+  names a boot-state type (`IntermediateState`, `PlatformConfig`, closed over
+  type definitions and structure fields), and on any reached declaration it
+  cannot type. Boot builders are derived from their types, never listed
+  (WS-FZ FZ3, moved to WS-KI on 2026-12-26).
+- Measured before landing: the 11 post-boot roots reach 2,578 IR declarations
+  and no boot builder, so nothing moved. Counting the boot entries as
+  post-boot fails the gate on 106 builders; a planted witness (a post-boot
+  root routed through a builder of a witness boot-state type) is refused, the
+  same builder under a boot entry is not.
+- Docs: `KERNEL_IMAGE_PLAN.md` (KI5 landed), `SELE4N_SPEC.md`,
+  `CLAIM_EVIDENCE_INDEX.md`, `REGISTERED_DEBT.md`, `WORKSTREAM_CONTEXT.md`.
+
 ## v0.37.217 — Image slimming: no kernel code only tests reach (WS-KI KI4 step 5)
 
 Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:

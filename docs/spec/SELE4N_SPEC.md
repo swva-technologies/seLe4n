@@ -51,8 +51,8 @@ enforcement, and scheduling.
 |-----------|-------|
 | **Package version** | `0.37.217` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 681,259 across 786 Lean files |
-| **Test LoC** | 84,820 across 66 Lean test suites |
+| **Production LoC** | 681,335 across 786 Lean files |
+| **Test LoC** | 84,861 across 66 Lean test suites |
 | **Proved declarations** | 27,051 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
@@ -1668,7 +1668,12 @@ internal; nothing a thread writes names one.
     a module initializer is neither. The linked images carry no symbol
     outside the roots' call graph (`scripts/check_kernel_image_survivors.py`,
     since WS-KI KI1), compile-time code a root reaches fails the gate, and an image that leaves a reference undefined is
-    refused. Both compiled-reach pin lists are empty (WS-KI KI4).
+    refused. Both compiled-reach pin lists are empty (WS-KI KI4). No boot
+    builder is reachable after boot (WS-KI KI5): from every kernel-image
+    `@[export]` but the `lean_kernel_main*` boot entries, the gate reaches
+    no declaration whose type names `IntermediateState` or `PlatformConfig`
+    (through type definitions and structure fields), and refuses a reached
+    declaration it cannot type.
   - A Call that links no reply delivers its message and leaves the caller
     `Inactive` (`sendIPC`, `receiveIPC`). This happens when no reply object
     waits, or when the sender holds neither Grant nor GrantReply. It runs in
