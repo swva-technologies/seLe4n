@@ -365,6 +365,42 @@ so no product of two words is formed (`carveFits_eq`). -/
     have : size ≤ count * size := Nat.le_mul_of_pos_left _ hc
     omega
 
+/-- **`carveFits` at a size held as a word** (WS-UC UC7): `s` is the size's
+word and `fits` whether the size is below `2 ^ 64`, so the size's number is
+never formed; a size past the word fits nothing (`carveFitsWord_eq`). -/
+@[inline] def carveFitsWord (ty : KernelObjectType) (fits : Bool) (s : UInt64) (count : Nat)
+    (ut : UntypedObject) (idx : UInt64) : Bool :=
+  fits && decide (count < 2 ^ 64) &&
+  (let c := UInt64.ofNat count
+   let r := ut.regionSizeWord
+   let pad := carvePadWord ut.regionBase.word idx (carveAlignmentWord ty s)
+   s != 0 && c != 0 && idx ≤ r && pad ≤ r - idx && c ≤ (r - idx - pad) / s)
+
+theorem carveFitsWord_eq (ty : KernelObjectType) (size count : Nat) (ut : UntypedObject)
+    (idx : UInt64) (fits : Bool) (s : UInt64) (hf : fits = decide (size < 2 ^ 64))
+    (hs : size < 2 ^ 64 → s = UInt64.ofNat size) :
+    carveFitsWord ty fits s count ut idx = carveFits ty size count ut idx := by
+  subst hf
+  unfold carveFitsWord carveFits
+  by_cases h : size < 2 ^ 64
+  · rw [hs h]
+  · simp only [h, decide_false, Bool.false_and]
+
+/-- **The allocation-size check at a size held as a word**: `size <
+objectTypeAllocSize ty` read off the size's word `s` and whether it fits. -/
+theorem allocSizeBelow_word (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64)
+    (hf : fits = decide (size < 2 ^ 64)) (hs : size < 2 ^ 64 → s = UInt64.ofNat size) :
+    (fits && decide (s < UInt64.ofNat (objectTypeAllocSize ty))) =
+      decide (size < objectTypeAllocSize ty) := by
+  subst hf
+  have hA : objectTypeAllocSize ty < 2 ^ 64 := by cases ty <;> decide
+  by_cases h : size < 2 ^ 64
+  · rw [hs h]
+    simp only [h, decide_true, Bool.true_and, UInt64.lt_iff_toNat_lt,
+      UInt64.toNat_ofNat_of_lt' h, UInt64.toNat_ofNat_of_lt' hA]
+  · simp only [h, decide_false, Bool.false_and]
+    exact (decide_eq_false (by omega)).symm
+
 /-- `alignedCarveIndexWord` at a size word. -/
 @[inline] def alignedCarveIndexAt (ty : KernelObjectType) (size : UInt64) (ut : UntypedObject)
     (idx : UInt64) : UInt64 :=
@@ -590,16 +626,18 @@ noncomputable def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.Ob
   carveFits ty size 1 ut (retypeFreeIndexWord st { cnode := authCnode, slot := authSlot } authCap)
 
 /-- `untypedStageAdmitted` on what it asks of the authority capability: whether
-it names the untyped, and its free index. -/
+it names the untyped, and its free index; the size is its word `s` and whether
+it fits one (`fits`, WS-UC UC7), so no number is formed. -/
 def untypedStageAdmittedW (st : SystemState) (authCnode : SeLe4n.ObjId)
     (authSlot : SeLe4n.Slot) (names : Bool) (freeIndex : UInt64)
-    (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) : Bool :=
+    (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (fits : Bool) (s : UInt64)
+    (ut : UntypedObject) : Bool :=
   !(ut.isDevice && !ty.deviceBackable) &&
   objectIdInAddressSpace st.machine childId &&
-  !decide (size < objectTypeAllocSize ty) &&
+  !(fits && decide (s < UInt64.ofNat (objectTypeAllocSize ty))) &&
   names &&
   retypeResetAdmitted st { cnode := authCnode, slot := authSlot } untypedId &&
-  carveFits ty size 1 ut
+  carveFitsWord ty fits s 1 ut
     (if hasCdtChildren st { cnode := authCnode, slot := authSlot } then freeIndex else 0)
 
 /-- `untypedStageAdmitted` as compiled. -/
@@ -608,10 +646,29 @@ def untypedStageAdmittedW (st : SystemState) (authCnode : SeLe4n.ObjId)
     (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat)
     (ut : UntypedObject) : Bool :=
   untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
-    authCap.freeIndexWord untypedId childId ty size ut
+    authCap.freeIndexWord untypedId childId ty (decide (size < 2 ^ 64)) (UInt64.ofNat size) ut
 
 @[csimp] theorem untypedStageAdmitted_eq_impl :
-    @untypedStageAdmitted = @untypedStageAdmittedImpl := rfl
+    @untypedStageAdmitted = @untypedStageAdmittedImpl := by
+  funext st authCnode authSlot authCap untypedId childId ty size ut
+  unfold untypedStageAdmitted untypedStageAdmittedImpl untypedStageAdmittedW
+  rw [allocSizeBelow_word ty size _ _ rfl (fun _ => rfl),
+    carveFitsWord_eq ty size 1 ut _ _ _ rfl (fun _ => rfl)]
+  rfl
+
+/-- **The stage's checks at a size held as a word** are its checks at the size
+(`fits` whether it is below `2 ^ 64`, `s` its word wherever it is). -/
+theorem untypedStageAdmittedW_size (st : SystemState) (authCnode : SeLe4n.ObjId)
+    (authSlot : SeLe4n.Slot) (authCap : Capability) (untypedId childId : SeLe4n.ObjId)
+    (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64) (ut : UntypedObject)
+    (hf : fits = decide (size < 2 ^ 64)) (hs : size < 2 ^ 64 → s = UInt64.ofNat size) :
+    untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
+        authCap.freeIndexWord untypedId childId ty fits s ut =
+      untypedStageAdmitted st authCnode authSlot authCap untypedId childId ty size ut := by
+  rw [untypedStageAdmitted_eq_impl]
+  unfold untypedStageAdmittedImpl untypedStageAdmittedW
+  rw [allocSizeBelow_word ty size fits s hf hs, allocSizeBelow_word ty size _ _ rfl (fun _ => rfl),
+    carveFitsWord_eq ty size 1 ut _ fits s hf hs, carveFitsWord_eq ty size 1 ut _ _ _ rfl (fun _ => rfl)]
 
 /-- WS-ZA ZA5.4: **the carve's writes**: the new object stored at its id, and
 the authority capability's free index advanced past it in its slot.  The untyped
