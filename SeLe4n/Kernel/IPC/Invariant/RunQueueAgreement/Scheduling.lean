@@ -2807,4 +2807,83 @@ theorem yieldToLinkPrefix_links (st : SystemState) (c : Concurrency.CoreId)
     (SystemState.StateMono.of_agreeOffRunLinks
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks _ c t pT)))
 
+/-- The fault retire keeps the thread a TCB in the state it was in. -/
+theorem retirePendingFaultForResume_getTcb?_threadState {st : SystemState}
+    {t : SeLe4n.ThreadId} {x : TCB} (hInv : st.objects.invExt) (hT : st.getTcb? t = some x) :
+    ∃ y, (retirePendingFaultForResume st t).getTcb? t = some y ∧
+      y.threadState = x.threadState := by
+  unfold retirePendingFaultForResume
+  rw [hT]
+  dsimp only
+  split
+  · split
+    · unfold discardPendingFault
+      rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv, hT]
+      exact ⟨_, rfl, rfl⟩
+    · unfold applyFaultRestart
+      rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv, hT]
+      exact ⟨_, rfl, rfl⟩
+  · exact ⟨x, hT, rfl⟩
+
+/-- **The resume of an `Inactive` thread is never refused**: it checks only
+that the target is an `Inactive` TCB, and its inline reschedule never refuses
+(`handleRescheduleSgiOnCore_eq_state`). -/
+theorem resumeThreadOnCore_ok_of_inactive {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {e : Concurrency.CoreId} {t : TCB} (hT : st.getTcb? vtid.val = some t) (hI : t.threadState = .Inactive) :
+    ∃ r, resumeThreadOnCore st vtid e = .ok r := by
+  unfold resumeThreadOnCore
+  dsimp only
+  rw [hT]
+  simp only [hI, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  split
+  · split
+    · rw [handleRescheduleSgiOnCore_eq_state]; exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
+/-- **The restart's cancel leaves a thread the resume admits** (seL4-MCS's
+`restart`: `cancelIPC`, then `setThreadState(Restart)` and the resume, which
+cannot fail): the cancel keeps a blocked, non-`Inactive` thread a TCB
+(`cancelIpcKeepingContexts_victim_runnable`), marks it `Inactive`, and the
+fault retire keeps that state, so the resume after them is never refused.  The
+restart's fallback for a declined resume is therefore unreachable on every
+state the store invariant holds in. -/
+theorem restartCancel_resume_ok {st : SystemState} {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    {e : Concurrency.CoreId} (hInv : st.objects.invExt) (hT : st.getTcb? vtid.val = some tcb)
+    (hA : tcb.threadState ≠ .Inactive) :
+    ∃ r, resumeThreadOnCore (retirePendingFaultForResume (restartCancel st vtid tcb) vtid.val)
+      vtid e = .ok r := by
+  obtain ⟨x, hx, -⟩ := cancelIpcKeepingContexts_victim_runnable st vtid.val tcb hInv
+    (ValidThreadId.isReserved_false vtid) hT hA
+  have h1Inv := cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv
+  have hC : (restartCancel st vtid tcb).getTcb? vtid.val =
+      some { ({ x with pendingMessage := none, timeoutBudget := none } : TCB) with
+        threadState := .Inactive } := by
+    unfold restartCancel clearPendingStateValid clearPendingState
+    dsimp only
+    rw [SystemState.updateTcb_getTcb?_self _ _ _
+        (SystemState.updateTcb_preserves_objects_invExt _ _ _ h1Inv),
+      SystemState.updateTcb_getTcb?_self _ _ _ h1Inv, hx]
+    rfl
+  obtain ⟨y, hy, hyS⟩ := retirePendingFaultForResume_getTcb?_threadState
+    (restartCancel_preserves_objects_invExt st vtid tcb hInv) hC
+  exact resumeThreadOnCore_ok_of_inactive hy hyS
+
+/-- **The restart of a blocked thread is its cancel, its fault retire and its
+resume**: the fallback for a declined resume is never taken. -/
+theorem restartThreadOnCore_blocked_resumes {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {e : Concurrency.CoreId} {sgi : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    {tcb : TCB} (hInv : st.objects.invExt) (hT : st.getTcb? vtid.val = some tcb)
+    (hA : tcb.threadState ≠ .Inactive) (hB : tcb.ipcState ≠ .ready)
+    (h : restartThreadOnCore st vtid e = .ok (st', sgi)) :
+    resumeThreadOnCore (retirePendingFaultForResume (restartCancel st vtid tcb) vtid.val)
+      vtid e = .ok (st', sgi) := by
+  obtain ⟨r, hr⟩ := restartCancel_resume_ok (e := e) hInv hT hA
+  unfold restartThreadOnCore at h
+  rw [hT] at h
+  simp only [show (tcb.threadState == .Inactive) = false from beq_eq_false_iff_ne.mpr hA,
+    show (tcb.ipcState != .ready) = true from bne_iff_ne.mpr hB, Bool.false_eq_true,
+    ↓reduceIte, hr] at h
+  rw [hr]; exact h
+
 end SeLe4n.Kernel

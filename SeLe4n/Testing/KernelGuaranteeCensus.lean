@@ -114,6 +114,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore_of_getTcb?_none,
   ``SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore_of_not_stopped,
   ``SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore_preserves,
+  ``SeLe4n.Kernel.restartThreadOnCore_blocked_resumes,
   ``SeLe4n.Kernel.Lifecycle.Suspend.suspendThreadOnCore_total,
   ``SeLe4n.Kernel.NtfnLabelsKept.detachStoreHeadPopped,
   ``SeLe4n.Kernel.OffSchedulerAgrees.ghostsKept,

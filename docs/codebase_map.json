@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "pins-restart-arm",
-      "commit_sha": "af158d71116966a3145a47ccf5b06ff3e2c743aa",
-      "tree_sha": "01565b8c292a02ef4721bbe122ec3cd0c0dda2a6",
-      "committed_at_utc": "2026-12-27T06:52:53+00:00"
+      "commit_sha": "092b90d33a99a5dfd3529bbac87e85d8f537928b",
+      "tree_sha": "c44119bd36aac7fcd3d2df534852de2d7d05944f",
+      "committed_at_utc": "2026-12-27T09:59:58+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "e6cb3137d87e00685d9c0a1a0a35c59cd65bb01dd3b36b320234746631bf62b8"
+    "source_digest": "357ba31034c5796dcbd07628062c2d6ffd81e44f0b614d653fabc07c97315f52"
   },
   "summary": {
     "module_count": 851,
-    "declaration_count": 41058
+    "declaration_count": 41062
   },
   "readme_sync": {
     "version": "0.37.210",
     "lean_toolchain": "v4.37.1",
     "production_files": 785,
-    "production_loc": 682852,
+    "production_loc": 682932,
     "test_files": 66,
     "test_loc": 85633,
-    "proved_theorem_lemma_decls": 27099,
+    "proved_theorem_lemma_decls": 27103,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -237973,7 +237973,7 @@
     {
       "module": "SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Scheduling",
       "path": "SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Scheduling.lean",
-      "declaration_count": 116,
+      "declaration_count": 120,
       "declarations": [
         {
           "kind": "theorem",
@@ -240555,6 +240555,86 @@
             "SeLe4n.Priority",
             "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "retirePendingFaultForResume_getTcb?_threadState",
+          "full_name": "SeLe4n.Kernel.retirePendingFaultForResume_getTcb?_threadState",
+          "line": 2811,
+          "called": [
+            "SeLe4n.Kernel.applyFaultRestart",
+            "SeLe4n.Kernel.discardPendingFault",
+            "SeLe4n.Kernel.retirePendingFaultForResume",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.Model.SystemState.updateTcb_getTcb?_self",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "resumeThreadOnCore_ok_of_inactive",
+          "full_name": "SeLe4n.Kernel.resumeThreadOnCore_ok_of_inactive",
+          "line": 2831,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore",
+            "SeLe4n.Kernel.handleRescheduleSgiOnCore_eq_state",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.ValidThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "restartCancel_resume_ok",
+          "full_name": "SeLe4n.Kernel.restartCancel_resume_ok",
+          "line": 2851,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt",
+            "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState",
+            "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid",
+            "SeLe4n.Kernel.Lifecycle.Suspend.restartCancel",
+            "SeLe4n.Kernel.Lifecycle.Suspend.restartCancel_preserves_objects_invExt",
+            "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore",
+            "SeLe4n.Kernel.ValidThreadId.isReserved_false",
+            "SeLe4n.Kernel.cancelIpcKeepingContexts_victim_runnable",
+            "SeLe4n.Kernel.resumeThreadOnCore_ok_of_inactive",
+            "SeLe4n.Kernel.retirePendingFaultForResume",
+            "SeLe4n.Kernel.retirePendingFaultForResume_getTcb?_threadState",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.Model.SystemState.updateTcb_getTcb?_self",
+            "SeLe4n.Model.SystemState.updateTcb_preserves_objects_invExt",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.ValidThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "restartThreadOnCore_blocked_resumes",
+          "full_name": "SeLe4n.Kernel.restartThreadOnCore_blocked_resumes",
+          "line": 2874,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.Concurrency.SgiKind",
+            "SeLe4n.Kernel.Lifecycle.Suspend.restartCancel",
+            "SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore",
+            "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore",
+            "SeLe4n.Kernel.restartCancel_resume_ok",
+            "SeLe4n.Kernel.retirePendingFaultForResume",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.Model.TCB.ipcState",
+            "SeLe4n.ValidThreadId"
           ]
         }
       ]
@@ -586071,6 +586151,7 @@
             "SeLe4n.Kernel.resolveRecvReplyIdR_eq",
             "SeLe4n.Kernel.resolveRecvReplyId_cancelRecvBusyReply",
             "SeLe4n.Kernel.resolveRecvReplyK_eq",
+            "SeLe4n.Kernel.restartThreadOnCore_blocked_resumes",
             "SeLe4n.Kernel.restoreToReadyCancelled_savedRegsKeptOffCore",
             "SeLe4n.Kernel.restoreToReadyStaging_tableReferenceFrame",
             "SeLe4n.Kernel.retireIrqNode_getObject?",
@@ -586308,7 +586389,7 @@
           "kind": "def",
           "name": "schedulerGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.schedulerGuarantees",
-          "line": 1089,
+          "line": 1090,
           "called": [
             "SeLe4n.Kernel.CoreDispatch.dispatchVacatedCore_of_current",
             "SeLe4n.Kernel.CoreDispatch.mem_objectRuleSgis",
@@ -586843,7 +586924,7 @@
           "kind": "def",
           "name": "concurrencyGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.concurrencyGuarantees",
-          "line": 1621,
+          "line": 1622,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode.conflicts_write_left",
             "SeLe4n.Kernel.Concurrency.AccessMode.conflicts_write_right",
@@ -587106,7 +587187,7 @@
           "kind": "def",
           "name": "architectureGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.architectureGuarantees",
-          "line": 1879,
+          "line": 1880,
           "called": [
             "SeLe4n.Kernel.Architecture.BarrierKind.leaves_sequenced_assoc",
             "SeLe4n.Kernel.Architecture.BarrierKind.leaves_sequenced_none_left",
@@ -587538,7 +587619,7 @@
           "kind": "def",
           "name": "capabilityGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
-          "line": 2329,
+          "line": 2330,
           "called": [
             "SeLe4n.Kernel.CNode.remove_radixWidth_eq",
             "SeLe4n.Kernel.CNode.remove_slots_sub",
@@ -587672,7 +587753,7 @@
           "kind": "def",
           "name": "lifecycleGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.lifecycleGuarantees",
-          "line": 2458,
+          "line": 2459,
           "called": [
             "SeLe4n.Kernel.CarveRequest.heapAdmittedW_words",
             "SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_local_no_sgi",
@@ -587786,7 +587867,7 @@
           "kind": "def",
           "name": "dispatchGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.dispatchGuarantees",
-          "line": 2567,
+          "line": 2568,
           "called": [
             "SeLe4n.Kernel.SecurityDomain.ext",
             "SeLe4n.Kernel.SecurityDomain.ofNat_toNat",
@@ -587897,7 +587978,7 @@
           "kind": "def",
           "name": "recordsGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.recordsGuarantees",
-          "line": 2673,
+          "line": 2674,
           "called": [
             "SeLe4n.Kernel.NoFaultAt.frame",
             "SeLe4n.Kernel.RecordsCoreFrame.perCoreRescheduleStep",
@@ -587943,7 +588024,7 @@
           "kind": "def",
           "name": "platformGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.platformGuarantees",
-          "line": 2724,
+          "line": 2725,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig.fromDeviceTree_deployment",
             "SeLe4n.Platform.Boot.PlatformConfig.wellFormed_bootIssuesNoInterruptHandler",
@@ -588193,7 +588274,7 @@
           "kind": "def",
           "name": "modelGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.modelGuarantees",
-          "line": 2995,
+          "line": 2996,
           "called": [
             "SeLe4n.ASID.ext",
             "SeLe4n.ASID.ofNat_injective",
@@ -588701,7 +588782,7 @@
           "kind": "def",
           "name": "otherGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.otherGuarantees",
-          "line": 3498,
+          "line": 3499,
           "called": [
             "SeLe4n.Kernel.footprintCoversWrites_of_table",
             "SeLe4n.Kernel.interruptBracket_run",
@@ -588713,7 +588794,7 @@
           "kind": "def",
           "name": "refusalGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.refusalGuarantees",
-          "line": 3506,
+          "line": 3507,
           "called": [
             "SeLe4n.Kernel.bindNotification_of_refusalAt",
             "SeLe4n.Kernel.copyThreadSpaces_of_refused",
@@ -588742,7 +588823,7 @@
           "kind": "def",
           "name": "guaranteeTheorems",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
-          "line": 3530,
+          "line": 3531,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.architectureGuarantees",
             "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
@@ -588762,7 +588843,7 @@
           "kind": "def",
           "name": "permittedAxioms",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.permittedAxioms",
-          "line": 3545,
+          "line": 3546,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
             "SeLe4n.Testing.TheoremLiveness.axiomsReachedFromAny",
