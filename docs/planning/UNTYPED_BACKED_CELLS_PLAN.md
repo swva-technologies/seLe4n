@@ -3,7 +3,7 @@
 > **Workstream**: WS-UC (a carved object's cells in its untyped's memory).
 > **Status**: **ACTIVE** — registered at `v0.37.1`; UC1–UC5 landed
 > (`v0.37.2`–`v0.37.18`); UC6 landed at `v0.37.207`; UC7 landed at
-> `v0.37.216`; UC8–UC12 to come.
+> `v0.37.216`; UC8.1 landed at `v0.37.UC8`; UC8.2–UC12 to come.
 > **Baseline**: refreshed against `v0.37.202` (`3b142a8`). Every `file:line`
 > and reading below was re-read there. Each row re-measures its own cells and
 > citations as its first step (the owner's rule, 2026-12-06).
@@ -87,7 +87,7 @@ Each fact is stated once, here, and the rows cite it by its letter.
   frozen snapshot that F5 also listed are deleted (`v0.37.197`, `v0.37.198`).
   What is left is any reuse a later change adds, which UC11's lifetime
   evidence and UC5's backstop catch.
-- **F6. User pages are zeroed at their carve (until UC8).** The carve zeroes a frame
+- **F6. User pages are zeroed at their carve (until UC8.2).** The carve zeroes a frame
   (`PhysicalWrite.zeroPage` → `apply_physical_write`,
   `rust/sele4n-hal/src/user_translation.rs:354`). A RAM frame maps only as
   Normal write-back (`frameMappingAdmissible`, `SeLe4n/Kernel/API.lean:4814`).
@@ -289,32 +289,82 @@ path's returned state), which the donation path's checks-first PR clears.
 
 ### UC8 — Clearing as seL4 does it: at the reset, preemptibly
 
-- **Work** (taken from WS-VZ's VZ3.20, which the hypervisor plan now marks
-  done here).
-  - First, moved from UC7: object ids become 32-bit words, so the store holds
-    no id of `2^32` or more and its wide-id arms go (`slotIndex` 1,
-    `insertNoResizeCold` 2, `eraseCold` 1).
-  - A carve from index 0 (the reset, F4) clears the untyped's region below its
-    free index a fixed chunk at a time, with a preemption point after each, as
-    seL4's `resetUntypedCap` does, through the physical-write ledger; the
-    backstop (`region::admit_page_zero`) is asked before each chunk.
-  - The boot hands out untypeds marked fully used, so their first retype
-    clears them (seL4 `src/kernel/boot.c`).
-  - A carve no longer zeroes a frame, page table or VSpace root
-    (`CarveRequest.scrubAt`, `RetypePerform.lean`); a frame's creation only
-    cleans it to the point of coherency, as seL4's `createObject` does, so a
-    guest that starts with its MMU off reads the zeroes (Odo X16). F6 is restated: every byte a new object
-    or frame covers is zero because its range was cleared at a reset.
-  - The preemption follows WS-ET's contract, so WS-ET's ET4 covers this walk.
-- **Proofs.** `frameCleared_before_capability`: every byte a new object or
-  frame covers is zero when its capability is created.
-- **Boundary.** A reset over the largest untyped stops at its first preemption
-  point and finishes on restart; a restarted reset resumes at its saved chunk.
-  The chunk is held by `SeLe4n.Testing.LoopBounds` (a bounded row, not owed).
-  The longest stretch with interrupts masked is one chunk.
-- **Acceptance.** A new reading for a preempted reset and its restart, each
-  0; a frame carve after a reset writes no zero; every other reading
-  unchanged.
+Taken from WS-VZ's VZ3.20, which the hypervisor plan marks done here. Three
+sub-tasks, one PR each. UC8.2 and UC8.3 touch different code and may land in
+either order; each consumes only UC8.1.
+
+#### UC8.1 — The reset, the boot pass and the cleared fact
+
+- **Work.**
+  - A retype through an untyped capability with no derivation child and a
+    nonzero free index first resets it, as seL4's `resetUntypedCap` does: it
+    clears the region downward from the free index a chunk at a time
+    (`min(4096, size)`, one `PhysicalWrite.zeroRange` ledger entry per chunk),
+    stores the progress in the capability's free index, and stops at
+    `deletePreemptAfter` chunks with `.preempted`; the re-issued call resumes
+    from the saved index (`untypedRetypeReset`, `UntypedRegionReset.lean`;
+    compiled exit `retypeResetPreempted`). A chunk writes only
+    `[chunk start, free index)`, so a free index past the region is first
+    lowered to its size.
+  - The boot marks every untyped capability fully used
+    (`markBootUntypedsFull`, `Boot/UntypedsFull.lean`), as seL4's
+    `create_untypeds` does, so each untyped's first retype clears it. The pass
+    runs before the capability linking, which reads and writes no free index.
+  - The boot refuses a configuration whose thread slots hold the wrong kind
+    (`bootThreadSlotsHoldTheirKinds`: the CSpace root a CNode, the VSpace root
+    a root table, the IPC buffer a frame, the fault handler an endpoint), and
+    an untyped whose region ends past `2^64` (`untypedEndsInAddressSpace`).
+    The normal configuration paths already check the same kinds
+    (`cspaceRootSourceAdmitted`, `vspaceRootSourceAdmitted`,
+    `faultHandlerSourceAdmitted`, `ipcBufferSourceAdmitted`).
+  - The carve still zeroes each frame, page table and VSpace root it makes
+    (`CarveRequest.scrub`) until UC8.2 proves it may stop.
+- **Proofs.** `untypedRegionsCleared` (every RAM untyped region reads zero from
+  each capability's free index up) holds at boot
+  (`bootFromPlatformCheckedStartedFor_untypedRegionsCleared`) and is kept by a
+  reset run to the end or preempted partway and by every carve
+  (`untypedRetypeInvoke_preserves_untypedRegionsCleared`); `untypedRegionsFit`
+  holds at boot. The stale-data theorem `untypedRetypeInvoke_newFramesZeroed`:
+  every frame a retype makes reads zero.
+- **Not proved here** (UC8.2): that a user or kernel store lands only below
+  the free index of every untyped capability covering it, and the cleared and
+  fit facts across every entry other than the retype.
+- **Tests.** `VSpaceCapabilityBindingSuite` §5e: another domain's word at the
+  top of a full untyped; the first retype is preempted with the top page
+  already cleared, the re-issued call carves at the base and every page was
+  cleared by the reset's ledger entries. The QEMU exercisers re-issue a
+  restarted retype and read 0 heap allocations across all its calls.
+
+#### UC8.2 — Stores stay below the free index; the carve stops zeroing
+
+- **Work.**
+  - An invariant over capabilities and live mappings: every mapped frame, page
+    table and kernel object lies below the free index of each untyped
+    capability whose region covers it.
+  - The user store becomes an explicit model step: a write into a frame mapped
+    writable in the current VSpace. Its theorem says the write keeps
+    `untypedRegionsCleared`. The kernel's own stores, and a thread holding a
+    stale TLB entry for an unmapped frame, are covered too (citing the
+    shootdown theorems where they already give it).
+  - Each per-arm proof is stated so WS-PK can carry the same facts across
+    every entry.
+  - Then a carve no longer zeroes a frame, page table or VSpace root; a frame's
+    creation records only its cache clean (`PhysicalWrite.unifyPage`), as
+    seL4's `createObject` does, so a guest that starts with its MMU off reads
+    the zeroes (Odo X16). MakePool, which carves its pool frame from index 0
+    without a reset, zeroes that frame itself.
+  - First step: measure how many arms the invariant touches.
+- **Proofs.** `untypedRetypeInvoke_newFramesZeroed` keeps its statement, now
+  from the cleared fact alone.
+- **Acceptance.** A frame carve after a reset writes no zero; every heap
+  reading unchanged.
+
+#### UC8.3 — Object ids as 32-bit words
+
+- Moved from UC7: object ids become 32-bit words, so the store holds no id of
+  `2^32` or more and its wide-id arms go (`slotIndex` 1,
+  `insertNoResizeCold` 2, `eraseCold` 1). Runs in the window the owner's
+  queue opens for it.
 
 ### UC9 — Carve the kernel kinds into their range (D8)
 

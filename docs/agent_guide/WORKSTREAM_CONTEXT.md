@@ -123,7 +123,13 @@ power of two, at least 512 B, holding its cells and range header), the ABI's
 size table is held to the compiled kernel by a boundary probe, and the retype
 window's and the id pools' arithmetic is words (`IdPools` carries its
 fewer-than-`2 ^ 32` count in its type). New code assumes those sizes, and a
-pools value made anywhere keeps the bound. UC8 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+pools value made anywhere keeps the bound. UC8.1 landed at `v0.37.UC8`: a
+retype through a childless capability first clears the region preemptibly
+(seL4's `resetUntypedCap`), boot untyped capabilities start full, and
+`untypedRegionsCleared` holds at boot and across the retype. New code that
+writes memory a frame or object covers must keep that fact; the carve still
+zeroes frames and tables until UC8.2 proves every store stays below the free
+index of each untyped capability covering it. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object

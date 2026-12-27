@@ -8409,6 +8409,28 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   reads the derivation tree's shape for the reset case
   (`untypedOthersFull_of_childless`, shared with the reset), and the capability
   bundle's preservation reads `untypedStage_authority_noUntypedBelow`.
+- **The reset clears the region, preemptibly** (`v0.37.UC8`, WS-UC UC8.1):
+  seL4's `resetUntypedCap`.  Before a carve from 0, a retype through a
+  childless RAM capability with a nonzero free index clears the region downward
+  from the free index a chunk at a time, `min(4096, size)` bytes per chunk, each
+  chunk one `PhysicalWrite.zeroRange` ledger entry over `[chunk start, free
+  index)`, and stores its progress in the capability's free index
+  (`untypedRetypeReset`, `UntypedRegionReset.lean`).  After
+  `deletePreemptAfter` chunks the call answers `.preempted` with the state the
+  reset reached (`retypeResetPreempted`); the re-issued call resumes from the
+  saved index and carves once it reaches 0.  The boot hands every untyped
+  capability out with its free index at the region's size
+  (`markBootUntypedsFull`, as seL4's `create_untypeds`), so each untyped's
+  first retype clears it; the boot also refuses an untyped whose region ends
+  past `2^64` (`untypedEndsInAddressSpace`) and thread slots holding the wrong
+  kind (`bootThreadSlotsHoldTheirKinds`).  `untypedRegionsCleared` (every RAM
+  untyped region reads zero from each capability's free index up) holds at boot
+  and is kept by the retype, a preempted reset included
+  (`untypedRetypeInvoke_preserves_untypedRegionsCleared`), and every frame a
+  retype makes reads zero (`untypedRetypeInvoke_newFramesZeroed`).  The carve
+  still zeroes each frame, page table and VSpace root it makes until WS-UC
+  UC8.2 proves that every store lands below the free index of each untyped
+  capability covering it and carries the cleared fact across every entry.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
