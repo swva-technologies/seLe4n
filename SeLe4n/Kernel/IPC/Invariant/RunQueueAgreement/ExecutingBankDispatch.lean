@@ -186,6 +186,7 @@ theorem tcbRestart_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sy
     {vtid : SeLe4n.ValidThreadId} {sgi? : Option (CoreId × Concurrency.SgiKind)} (hne : e ≠ e')
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
     (hB : blockedCurrentNowhere st) (hBN : st.blockedNotResident)
+    (hRings : waitRingsConsistent st)
     (hNI : isIdleThreadId vtid.val = false) (hA : bankAgree e c0 st)
     (h : Lifecycle.Suspend.restartThreadOnCore st vtid e = .ok (st', sgi?)) :
     bankAgree e c0 st' := by
@@ -193,7 +194,7 @@ theorem tcbRestart_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sy
     hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
   · exact tcbResume_bankAgree hne hInv hR hD hA hRes
   · obtain ⟨_, P⟩ := suspendThreadOnCore_schedPointPrefix hInv hB hBN hSus
-    have S := suspendThreadOnCore_runQueueEntryStage hNI hSus
+    have S := suspendThreadOnCore_runQueueEntryStage hNI hRings hSus
     obtain ⟨hI1, hR1⟩ := S.1.links hInv hR
     exact tcbResume_bankAgree hne hI1 hR1 (S.2 hInv hR hR1 hD) (P.bankAgree (.refl _) hA) hRes
   · exact hA
@@ -213,7 +214,7 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
   have hInv := P.objInv
   have hBi := hB.bidirectional
   have B : FinaliseCensusBase st :=
-    ⟨P.objInv, P.refined, P.toEntryPremises.blocked, hBNR, hYA, hYN⟩
+    ⟨P.objInv, P.refined, P.toEntryPremises.blocked, hBNR, hYA, hYN, P.rings⟩
   have hne := ne_otherCore ec
   generalize otherCore ec = e' at hne
   have hO : ∀ {s : SystemState}, stepCovers e' st s → savedRegsKeptOffCore e' st s →
@@ -308,7 +309,7 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
               (hRes := by rw [unbindNotification_machine_eq hS])
               (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hS])))
         | exact hP (suspendThreadOnCore_schedPointPrefix hInv P.toEntryPremises.blocked hBNR hS)
-        | exact tcbRestart_bankAgree hne hInv P.refined P.dequeued P.toEntryPremises.blocked hBNR
+        | exact tcbRestart_bankAgree hne hInv P.refined P.dequeued P.toEntryPremises.blocked hBNR P.rings
             (validateThreadIdArg_ok_val_not_idle (by assumption)) hA hS
         | exact hP (setPriorityOnCore_schedPointPrefix hInv hS)
         | exact hP (setMCPriorityOnCore_schedPointPrefix hInv hS)

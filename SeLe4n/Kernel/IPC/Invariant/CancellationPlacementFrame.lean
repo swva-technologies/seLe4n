@@ -47,32 +47,14 @@ private theorem restoreToReadyStaging_placement_frame (st : SystemState)
           (ObjectStore.getElem?_insert_self st.objects x.toObjId _ hInv)
       rw [hPost, hT]
       cases restart with
-      | false => simp [restoredTcb, TCB.placement, TCB.placement]
-      | true => simp [restoredTcb, TCB.restoredToRestart, TCB.placement, TCB.placement]
+      | false => simp [restoredTcb, TCB.placement, TCB.runPrevCode, TCB.runNextCode, TCB.waitPrevCode, TCB.waitNextCode]
+      | true => simp [restoredTcb, TCB.restoredToRestart, TCB.placement, TCB.runPrevCode, TCB.runNextCode, TCB.waitPrevCode, TCB.waitNextCode]
     · have hPost : (Lifecycle.Suspend.restoreToReadyStaging st tid restart).getTcb? x
           = st.getTcb? x := by
         unfold SystemState.getTcb?
         rw [restoreToReadyStaging_objects_ne st tid restart x.toObjId hInv
           (fun hc => hk (SeLe4n.ThreadId.toObjId_injective x tid hc))]
       rw [hPost]
-
-/-- WS-RR RR8.11: a store of one TCB at a key that already held a TCB with the same
-`TCB.placement` frames every thread's home core and run-queue links. -/
-private theorem storeObject_tcb_placement_frame {st st' : SystemState} {k : SeLe4n.ObjId}
-    {t t' : TCB}
-    (hInv : st.objects.invExt) (hPre : st.objects[k]? = some (.tcb t))
-    (hAff : t'.placement = t.placement)
-    (hStore : storeObject k (.tcb t') st = .ok ((), st')) (x : SeLe4n.ThreadId) :
-    (st'.getTcb? x).map TCB.placement = (st.getTcb? x).map TCB.placement := by
-  by_cases hk : x.toObjId = k
-  · subst hk
-    rw [show st'.getTcb? x = some t' from
-        (SystemState.getTcb?_eq_some_iff _ x t').mpr
-          (storeObject_objects_eq' st x.toObjId (.tcb t') ((), st') hInv hStore),
-      show st.getTcb? x = some t from (SystemState.getTcb?_eq_some_iff st x t).mpr hPre]
-    simp [hAff]
-  · unfold SystemState.getTcb?
-    rw [storeObject_objects_ne st st' k x.toObjId (.tcb t') hk hInv hStore]
 
 /-- WS-RR RR8.11, WS-WQ: the guarded endpoint-queue removal rewrites ring links
 only, in **both** directions (`EndpointRingWrite.getTcb_map`): it materialises
@@ -89,51 +71,75 @@ theorem endpointQueueRemove_map_frame {α : Type} (f : TCB → α)
   (endpointQueueRemove_ringWrite h).getTcb_map hInv f
     (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; exact (hLinkFree _ _ _ _ _).symm) x
 
-private theorem endpointQueueRemove_placement_frame {endpointId : SeLe4n.ObjId}
+/-- WS-WQ WQ3.3: **the guarded endpoint-queue removal leaves every queued thread
+as it was** when the thread it removes waits on that endpoint: the removal
+writes the waiter and its ring neighbours, all of which wait on the endpoint and
+so are on no run queue (`waitRingsConsistent.unqueued`). -/
+theorem endpointQueueRemove_queued_kept {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') (x : SeLe4n.ThreadId) :
-    (st'.getTcb? x).map TCB.placement = (st.getTcb? x).map TCB.placement :=
-  endpointQueueRemove_map_frame TCB.placement (fun _ _ _ _ _ => rfl) hInv h x
-
-/-- The queue removal writes queue links alone: every thread's state fields
-stay. -/
-theorem endpointQueueRemove_stateMono {endpointId : SeLe4n.ObjId}
-    {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    SystemState.StateMono st st' :=
-  SystemState.StateMono.of_stateFields
-    (endpointQueueRemove_map_frame (fun x => (x.ipcState, x.threadState, x.cpuAffinity)) (fun _ _ _ _ _ => rfl)
-      hInv h)
-
-/-- The IPC abort a timeout or a reclaim runs: the queue removal patches queue
-links, and the aborted thread's TCB is stored over itself with the same
-placement. -/
-theorem abortPendingIpcOnEndpoint_placement_frame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') (x : SeLe4n.ThreadId) :
-    (st'.getTcb? x).map TCB.placement = (st.getTcb? x).map TCB.placement := by
-  obtain ⟨st1, tcb1, hRem, hLook, hStore⟩ := abortPendingIpcOnEndpoint_shape hA
-  have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hRem
-  rw [storeObject_tcb_placement_frame (hInv := hInv1)
-        (hPre := lookupTcb_some_objects _ _ _ hLook) (hStore := hStore)
-        (hAff := by simp [TCB.withReturnFrame, TCB.placement, TCB.placement]) (x := x),
-    endpointQueueRemove_placement_frame hInv hRem x]
-
-/-- The abort makes the aborted thread ready and leaves it active. -/
-theorem abortPendingIpcOnEndpoint_stateMono {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    SystemState.StateMono st st' := by
-  obtain ⟨st1, tcb1, hRem, hLook, hStore⟩ := abortPendingIpcOnEndpoint_shape hA
-  have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hRem
-  refine (endpointQueueRemove_stateMono hInv hRem).trans ?_
-  unfold storeObject at hStore; cases hStore
-  refine SystemState.StateMono.insert hInv1 rfl ?_
-  rw [lookupTcb_some_objects _ _ _ hLook]
-  exact SystemState.objStateMono_tcb ⟨fun _ => rfl, fun h => by
-    simpa [TCB.Active, TCB.withReturnFrame] using h, rfl⟩
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hW : ∀ t, st.objects[tid.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = some endpointId)
+    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    st'.objects[k]? = st.objects[k]? := by
+  unfold endpointQueueRemove at h
+  cases hO : st.getObject? endpointId with
+  | none => rw [hO] at h; cases h
+  | some o =>
+    rw [hO] at h
+    cases o with
+    | endpoint ep =>
+      simp only [] at h
+      cases hL : lookupTcb st tid with
+      | none => rw [hL] at h; cases h
+      | some tcb =>
+        rw [hL] at h
+        simp only [] at h
+        split at h
+        · cases h
+        next hG =>
+        cases hS : storeObject endpointId _ st with
+        | error e => rw [hS] at h; cases h
+        | ok p =>
+          obtain ⟨⟨⟩, st1⟩ := p
+          rw [hS] at h
+          cases h
+          have hE : st.objects[endpointId]? = some (.endpoint ep) := by
+            unfold SystemState.getObject? at hO; exact hO
+          have hT := lookupTcb_some_objects st tid tcb hL
+          have h1 : ∀ x, x ≠ endpointId → st1.objects[x]? = st.objects[x]? := fun x hx =>
+            storeObject_objects_ne' st endpointId x _ ((), st1) hx hInv hS
+          obtain ⟨q, hq⟩ := hRings.holderRing hE trivial
+          have hH : ep.headCodeOf isReceiveQ = ep.waitHeadCode := by
+            unfold Endpoint.headCodeOf at hG ⊢
+            split
+            · rfl
+            · simp_all
+          have hne : ∀ x ∈ q, WaitRing.keyOf x ≠ endpointId := fun x hx e => by
+            obtain ⟨t, hT', _⟩ := (hq.2 x).mp hx
+            rw [e, hE] at hT'; cases hT'
+          have hk : k ≠ endpointId := fun e => by subst e; rw [hE] at hPre; cases hPre
+          dsimp only
+          rw [hH]
+          by_cases h0 : k.word = 0
+          · have hk0 : k = WaitRing.keyOf 0 := by cases k; cases h0; rfl
+            subst hk0
+            rw [WaitRing.removeLinks_get_zero, h1 _ hk]
+          · have hy : k.word ∉ q := fun hm => by
+              obtain ⟨t, hT', hb⟩ := (hq.2 _).mp hm
+              have hT'' : st.objects[k]? = some (.tcb t) := hT'
+              rw [hPre] at hT''; cases hT''
+              have := hRings.unqueued (tid := SeLe4n.ThreadId.ofObjId k) hPre hb
+              omega
+            have hi := hq.1.view_congr (o' := st1.objects) fun x hx => h1 _ (hne x hx)
+            have hl : ∀ x ∈ q, WaitRing.Live st1.objects x := fun x hx => by
+              obtain ⟨hx0, t, ht⟩ := hq.live hx
+              exact ⟨hx0, t, by rw [h1 _ (hne x hx)]; exact ht⟩
+            have e := WaitRing.removeLinks_get_of_not_mem hi hl (hq.mem_of_waits hT (hW tcb hT))
+              hy h0
+            exact e.trans (h1 _ hk)
+    | _ => cases h
 
 /-- The timeout's abort keeps the table references: the splice's frame, then a
 thread stored over the removed thread. -/
@@ -146,106 +152,6 @@ theorem abortPendingIpcOnEndpoint_tableReferenceFrame {epId : SeLe4n.ObjId} {isR
   exact (endpointQueueRemove_tableReferenceFrame hInv hRem).trans
     (.storeObject hInv1 hStore
       (SystemState.TableReferenceFrame.tcb_over (lookupTcb_some_objects _ _ _ hLook)))
-
-/-- The timeout's abort holds the release queues: the splice's frame, then a
-thread stored over the removed thread. -/
-theorem abortPendingIpcOnEndpoint_releaseStateAgree {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    SystemState.releaseStateAgree st' st := by
-  obtain ⟨st1, tcb1, hRem, hLook, hStore⟩ := abortPendingIpcOnEndpoint_shape hA
-  have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hRem
-  exact (SystemState.releaseStateAgree.storeObject_tcb hInv1 hStore
-    (lookupTcb_some_objects _ _ _ hLook)).trans (endpointQueueRemove_releaseStateAgree hInv hRem)
-
-/-- The timeout's abort keeps every context's refill view: the splice writes
-no context and the thread is stored over a thread. -/
-theorem abortPendingIpcOnEndpoint_refillViewsKept {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    RefillViewsKept st' st := by
-  obtain ⟨st1, tcb1, hRem, hLook, hStore⟩ := abortPendingIpcOnEndpoint_shape hA
-  have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hRem
-  exact (RefillViewsKept.storeObject hInv1 hStore (by rw [lookupTcb_some_objects _ _ _ hLook]; rfl)).trans
-    (.of_schedContexts_backward (endpointQueueRemove_schedContext_backward _ _ _ _ _ hInv hRem)
-      fun a t ha hA => by
-        obtain ⟨t0, h0, e⟩ := endpointQueueRemove_getTcb_backward_upToField TCB.threadState
-          (fun _ _ _ _ _ => rfl) _ _ _ _ _ hInv hRem a t ha
-        exact ⟨t0, h0, e ▸ hA⟩)
-
-/-- WS-ZA ZA6.6: the queue splice keeps every slot's yield codes: it writes
-threads over threads with their yield-to codes kept, and no context. -/
-theorem endpointQueueRemove_yieldLinksKept (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') : YieldLinksKept st' st :=
-  .of_frames
-    (fun a t ha => by
-      obtain ⟨t', h', e⟩ := endpointQueueRemove_getTcb_upToField TCB.yieldToCode
-        (fun _ _ _ _ _ => rfl) endpointId isReceiveQ tid st st' hInv h a t ha
-      exact ⟨t', by exact h', e⟩)
-    (fun a t' ha => endpointQueueRemove_getTcb_backward_upToField TCB.yieldToCode
-      (fun _ _ _ _ _ => rfl) endpointId isReceiveQ tid st st' hInv h a t' ha)
-    (fun a sc ha => endpointQueueRemove_schedContext_forward endpointId isReceiveQ tid st st'
-      hInv h a sc ha)
-    (fun a sc ha => endpointQueueRemove_schedContext_backward endpointId isReceiveQ tid st st'
-      hInv h a sc ha)
-
-/-- ...and so does the timeout's abort: the thread is stored over itself with
-its yield-to code kept. -/
-theorem abortPendingIpcOnEndpoint_yieldLinksKept {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    YieldLinksKept st' st := by
-  obtain ⟨st1, tcb1, hRem, hLook, hStore⟩ := abortPendingIpcOnEndpoint_shape hA
-  have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hRem
-  exact (YieldLinksKept.storeObject hInv1 hStore (by rw [lookupTcb_some_objects _ _ _ hLook]; rfl)).trans
-    (endpointQueueRemove_yieldLinksKept _ _ _ _ _ hInv hRem)
-
-/-- WS-SX SX8.3: the queue splice keeps every slot's notification-link codes:
-it writes threads and the endpoint, no notification and no context. -/
-theorem endpointQueueRemove_notificationLinksKept (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    NotificationLinksKept st' st :=
-  .of_kindFrames
-    (fun a n ha => endpointQueueRemove_unwritten_kind_forward (fun o => ∃ n, o = .notification n)
-      (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-      (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-      endpointId isReceiveQ tid st st' hInv h a _ ⟨n, rfl⟩ ha)
-    (fun a n ha => endpointQueueRemove_notification_backward endpointId isReceiveQ tid st st'
-      hInv h a n ha)
-    (fun a sc ha => endpointQueueRemove_schedContext_forward endpointId isReceiveQ tid st st'
-      hInv h a sc ha)
-    (fun a sc ha => endpointQueueRemove_schedContext_backward endpointId isReceiveQ tid st st'
-      hInv h a sc ha)
-
-/-- ...and so does the timeout's abort: the thread is stored over itself. -/
-theorem abortPendingIpcOnEndpoint_notificationLinksKept {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    NotificationLinksKept st' st := by
-  obtain ⟨st1, tcb1, hRem, hLook, hStore⟩ := abortPendingIpcOnEndpoint_shape hA
-  have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hRem
-  exact (NotificationLinksKept.storeObject hInv1 hStore
-    (by rw [lookupTcb_some_objects _ _ _ hLook]; rfl)).trans
-    (endpointQueueRemove_notificationLinksKept _ _ _ _ _ hInv hRem)
-
-/-- ...so it keeps the run queues in agreement with the links. -/
-theorem abortPendingIpcOnEndpoint_runQueueStage {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    SystemState.RunQueueStage st st' :=
-  have hS := abortPendingIpcOnEndpoint_scheduler_eq epId isReceiveQ tid st st' hA
-  SystemState.RunQueueStage.of_placement
-    (fun hInv => abortPendingIpcOnEndpoint_preserves_objects_invExt epId isReceiveQ tid st st'
-      hInv hA)
-    (by rw [hS]) (by rw [hS]) (fun hInv x => abortPendingIpcOnEndpoint_placement_frame hInv hA x)
-    (fun hInv => abortPendingIpcOnEndpoint_stateMono hInv hA)
-    (fun hInv => abortPendingIpcOnEndpoint_releaseStateAgree hInv hA)
-    (fun hInv => abortPendingIpcOnEndpoint_refillViewsKept hInv hA)
-    (fun hInv => abortPendingIpcOnEndpoint_yieldLinksKept hInv hA)
-    (fun hInv => abortPendingIpcOnEndpoint_notificationLinksKept hInv hA)
-    (hRes := by rw [abortPendingIpcOnEndpoint_machine epId isReceiveQ tid st st' hA])
 
 /-- WS-RR RR8.11: the reclaim moves no thread's home core — the pop rebinds
 scheduling contexts (`returnDonatedSchedContext_getTcb?_placement_eq`). -/
@@ -367,13 +273,25 @@ theorem cancelReplyPrefix_placement (st : SystemState) (v : SeLe4n.ThreadId)
     cutThreadReplyFrameOut_getTcb?_eq _ tcbV hR x,
     returnDonationToCancelledCaller_placement_frame st v tcbV hInv x]
 
+/-- WS-WQ WQ3.3: **the teardown's victim waits where its record says**: the
+ring the passed record names is the one the stored thread waits on.  Every
+caller passes the stored record (`cancelVictimWaits.of_getTcb`). -/
+def cancelVictimWaits (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB) : Prop :=
+  ∀ e, tcbV.ipcState.ringWait? = some e →
+    ∃ t, st.objects[v.toObjId]? = some (.tcb t) ∧ t.ipcState.ringWait? = some e
+
+theorem cancelVictimWaits.of_getTcb {st : SystemState} {v : SeLe4n.ThreadId} {tcbV : TCB}
+    (hT : st.getTcb? v = some tcbV) : cancelVictimWaits st v tcbV :=
+  fun _ h => ⟨tcbV, (SystemState.getTcb?_eq_some_iff st v tcbV).mp hT, h⟩
+
 /-- **WS-RR RR8.11: the teardown moves no thread's home core.**  The composite of
 the per-step frames above, stated in the `Option.map` form so its `none` case is
 the statement that the teardown materialises no thread — which is what a reader of
 `replenishQueueAffinityConsistentOnCore` needs, since a scheduling context's
 `boundThread` is tied to no stored TCB by any invariant. -/
 theorem cancelIpcBlocking_placement_frame (st : SystemState) (v : SeLe4n.ThreadId)
-    (tcbV : TCB) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
+    (tcbV : TCB) (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hW : cancelVictimWaits st v tcbV) (x : SeLe4n.ThreadId) :
     ((Lifecycle.Suspend.cancelIpcBlocking st v tcbV).getTcb? x).map TCB.placement
       = (st.getTcb? x).map TCB.placement := by
   unfold Lifecycle.Suspend.cancelIpcBlocking Lifecycle.Suspend.restoreToReadyCancelled
@@ -382,30 +300,67 @@ theorem cancelIpcBlocking_placement_frame (st : SystemState) (v : SeLe4n.ThreadI
   | blockedOnSend e =>
     rw [(restoreToReadyStaging_placement_frame _ v _
         (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv) x),
-      removeFromBlockingEndpoint_placement_frame st v e hInv x]
+      removeFromBlockingEndpoint_placement_frame hInv hRings (hW e (by rw [hIp]; rfl)).choose_spec.1
+        (hW e (by rw [hIp]; rfl)).choose_spec.2 x]
   | blockedOnReceive e =>
     rw [(restoreToReadyStaging_placement_frame _ v _
         (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv) x),
-      removeFromBlockingEndpoint_placement_frame st v e hInv x]
+      removeFromBlockingEndpoint_placement_frame hInv hRings (hW e (by rw [hIp]; rfl)).choose_spec.1
+        (hW e (by rw [hIp]; rfl)).choose_spec.2 x]
   | blockedOnCall e =>
     rw [(restoreToReadyStaging_placement_frame _ v _
         (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv) x),
-      removeFromBlockingEndpoint_placement_frame st v e hInv x]
+      removeFromBlockingEndpoint_placement_frame hInv hRings (hW e (by rw [hIp]; rfl)).choose_spec.1
+        (hW e (by rw [hIp]; rfl)).choose_spec.2 x]
   | blockedOnNotification _ =>
     rw [(restoreToReadyStaging_placement_frame _ v _
         (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv) x),
-      removeFromNotificationWaitQueue_placement_frame st v hInv x]
+      removeFromNotificationWaitQueue_placement_frame hInv hRings x]
   | blockedOnReply ep =>
     exact (cancelReplyPrefix_placement st v tcbV _ hInv x)
+
+/-- WS-WQ WQ3.3: the teardown moves no thread's home or run-queue core, with no
+ring invariant: a ring removal rewrites only the shared pair, which neither field
+reads. -/
+theorem cancelIpcBlocking_coreFields_frame (st : SystemState) (v : SeLe4n.ThreadId)
+    (tcbV : TCB) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
+    ((Lifecycle.Suspend.cancelIpcBlocking st v tcbV).getTcb? x).map
+        (fun t => (t.cpuAffinity, t.runCoreCode))
+      = (st.getTcb? x).map (fun t => (t.cpuAffinity, t.runCoreCode)) := by
+  have hOf : ∀ {o o' : Option TCB}, o.map TCB.placement = o'.map TCB.placement →
+      o.map (fun t => (t.cpuAffinity, t.runCoreCode))
+        = o'.map (fun t => (t.cpuAffinity, t.runCoreCode)) := fun {o o'} h => by
+    cases o <;> cases o' <;> simp_all [TCB.placement]
+  unfold Lifecycle.Suspend.cancelIpcBlocking Lifecycle.Suspend.restoreToReadyCancelled
+  cases hIp : tcbV.ipcState with
+  | ready => rfl
+  | blockedOnSend e =>
+    rw [hOf (restoreToReadyStaging_placement_frame _ v _
+        (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv) x)]
+    exact (removeFromBlockingEndpoint_reach st v e hInv).tcbField_frame _ (fun _ _ _ _ _ => rfl) x
+  | blockedOnReceive e =>
+    rw [hOf (restoreToReadyStaging_placement_frame _ v _
+        (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv) x)]
+    exact (removeFromBlockingEndpoint_reach st v e hInv).tcbField_frame _ (fun _ _ _ _ _ => rfl) x
+  | blockedOnCall e =>
+    rw [hOf (restoreToReadyStaging_placement_frame _ v _
+        (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv) x)]
+    exact (removeFromBlockingEndpoint_reach st v e hInv).tcbField_frame _ (fun _ _ _ _ _ => rfl) x
+  | blockedOnNotification _ =>
+    rw [hOf (restoreToReadyStaging_placement_frame _ v _
+        (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv) x)]
+    exact removeFromNotificationWaitQueue_tcbField_frame _ (fun _ _ _ _ _ => rfl) st v hInv x
+  | blockedOnReply ep =>
+    exact hOf (cancelReplyPrefix_placement st v tcbV _ hInv x)
 
 /-- **WS-ZA ZA4.5**: the teardown moves no thread's run-queue core. -/
 theorem cancelIpcBlocking_runCoresAgree (st : SystemState) (v : SeLe4n.ThreadId)
     (tcbV : TCB) (hInv : st.objects.invExt) :
     SystemState.RunCoresAgree (Lifecycle.Suspend.cancelIpcBlocking st v tcbV) st := fun y => by
-  have h := cancelIpcBlocking_placement_frame st v tcbV hInv y
+  have h := cancelIpcBlocking_coreFields_frame st v tcbV hInv y
   revert h
   cases (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).getTcb? y <;>
-    cases st.getTcb? y <;> simp_all [TCB.placement]
+    cases st.getTcb? y <;> simp_all
 
 /-- The restore makes its thread ready and leaves it active (a restarted thread
 is `.Restart`, not `.Inactive`). -/

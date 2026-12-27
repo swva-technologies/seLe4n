@@ -106,7 +106,7 @@ theorem storeEndpointWaiterCancelled (st : SystemState) (e : SeLe4n.ObjId)
   unfold SeLe4n.Kernel.storeEndpointWaiterRestarted wakeCancelledWaiter
   have S2 := (of_coreFrame F1).trans (updateTcb _ t (f := cancelledEndpointWaiterTcb) F1.invExt
     (fun _ _ => TcbStaysParked.of_noFault (TCB.pendingFault_setPendingFault _ none)))
-  refine S2.trans (of_frame (RecordsFrame.enqueueRunnableOnCore _ _ t S2.invExt fun x hx => ?_))
+  refine S2.trans (of_coreFrame (RecordsCoreFrame.enqueueRunnableOnCore _ _ t S2.invExt fun x hx => ?_))
   rw [SystemState.updateTcb_getTcb?_self _ _ _ F1.invExt] at hx
   cases hT : (SeLe4n.Kernel.storePopHead st e t).getTcb? t with
   | none => rw [hT] at hx; cases hx
@@ -155,7 +155,7 @@ namespace RecordsStep
 theorem enqueueRunnableOnCore_ready (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) (hR : ∀ x, st.getTcb? t = some x → x.ipcState = .ready) :
     RecordsStep st (SeLe4n.Kernel.enqueueRunnableOnCore st c t) :=
-  of_frame (RecordsFrame.enqueueRunnableOnCore st c t hInv hR)
+  of_coreFrame (RecordsCoreFrame.enqueueRunnableOnCore st c t hInv hR)
 
 /-- **A notification waiter's cancel and wake.** -/
 theorem notificationWaiterCancelled (s : SystemState) (n : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
@@ -171,8 +171,8 @@ theorem notificationWaiterCancelled (s : SystemState) (n : SeLe4n.ObjId) (t : Se
 /-- **A finalised thread's suspend**: off the scheduler, then `.Inactive`. -/
 theorem finaliseSuspend (s : SystemState) (t : SeLe4n.ThreadId) (hInv : s.objects.invExt) :
     RecordsStep s ((descheduleAtPlacement s t).updateTcb t finalisedSuspendMark) := by
-  have F := RecordsFrame.descheduleAtPlacement s t hInv
-  exact (of_frame F).trans (updateTcb _ t F.invExt fun _ _ => TcbStaysParked.of_parked (.inl rfl))
+  have F := RecordsCoreFrame.descheduleAtPlacement s t hInv
+  exact (of_coreFrame F).trans (updateTcb _ t F.invExt fun _ _ => TcbStaysParked.of_parked (.inl rfl))
 
 /-- **An endpoint-blocked thread's cancel**: off the queue, its fault record
 retired with its IPC. -/
@@ -206,7 +206,7 @@ theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
   unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
   split
   · exact S1
-  · exact S1.trans (of_frame (RecordsFrame.descheduleAtPlacement _ _ S1.invExt))
+  · exact S1.trans (of_coreFrame (RecordsCoreFrame.descheduleAtPlacement _ _ S1.invExt))
 
 /-- **The finalisation keeps the address-space records and every fault record
 parked.** -/
@@ -218,7 +218,7 @@ theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.obje
     (fun n s _ t h _ _ _ _ => h.trans (of_finaliseFrame
       (FinaliseFrame.storeUnbindNotification s t n h.invExt)
       (tcbProjKept.storeUnbindNotification s t n h.invExt fun _ => rfl)))
-    (fun s t _ h _ _ _ => h.trans (of_frame (RecordsFrame.descheduleAtPlacement s t h.invExt)))
+    (fun s t _ h _ _ _ => h.trans (of_coreFrame (RecordsCoreFrame.descheduleAtPlacement s t h.invExt)))
     (fun _ _ _ _ _ _ h _ _ _ _ hOk => h.trans (of_frame (RecordsFrame.cancelBoundDonationOnCore h.invExt hOk)))
     (fun s _ t tcb _ h _ _ _ _ => h.trans (cancelIpcBlocking s t tcb h.invExt))
     (fun s e q t ep _ h _ _ _ => h.trans (storeEndpointBlockedCancelled s e q t ep h.invExt))

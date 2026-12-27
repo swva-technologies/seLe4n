@@ -213,6 +213,7 @@ structure FinaliseCensusBase (st : SystemState) : Prop where
   blockedNotResident : st.blockedNotResident
   yieldAgree : st.yieldLinksAgree
   yieldNotResident : st.yieldLinkedNotResident
+  rings : waitRingsConsistent st
 
 /-- **A thread blocked now, after steps that block no thread, was blocked at the
 entry's start**, so no core held it then.  A thread with no TCB at the start
@@ -605,71 +606,70 @@ context records, linked at the start (`offCoreFree_of_yieldFromSince`); every
 other step writes no saved register. -/
 theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemState}
     (B : FinaliseCensusBase st)
-    (hR : SystemState.RunQueueEntryStage st s ∧ readyKeptStage (fun _ => False) st s)
+    (hR : ReadyChain (fun _ => False) st s)
     (hL : finalisingDeleteBundle s) (target : UInt64) :
     savedRegsWrittenFree e st s (finaliseFinalObject target s) := by
   let P : SystemState → Prop := fun s' =>
-    (SystemState.RunQueueEntryStage st s' ∧ readyKeptStage (fun _ => False) st s') ∧
+    ReadyChain (fun _ => False) st s' ∧
       finaliseLoanBundle s' ∧ savedRegsWrittenFree e st s s'
   have step : ∀ {a b : SystemState} {W : SeLe4n.ThreadId → Prop}, P a →
-      (SystemState.RunQueueEntryStage st b ∧ readyKeptStage (fun _ => False) st b) →
+      ReadyChain (fun _ => False) st b →
       finaliseLoanBundle b → savedRegsKeptExcept W a b → (∀ t, W t → offCoreFree e st t) → P b :=
     fun h r l k f => ⟨r, l, h.2.2.trans (.of_kept k f)⟩
   have none : ∀ t : SeLe4n.ThreadId, (fun _ => False) t → offCoreFree e st t := fun _ h => h.elim
   have blocked : ∀ {a : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}, P a → a.getTcb? t = some tcb →
       tcb.ipcState ≠ .ready → ∀ u, u = t → offCoreFree e st u := fun h hT hS u hu => by
     subst hu; exact offCoreFree_of_blockedSince B h.1.2 hT hS
+  obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, ⟨r13a, r13b⟩, r14, r15, r16⟩ :=
+    finaliseReadyChain_cases (S := fun _ => False) st B.objInv B.refined
   refine (finaliseFinalObject_closed_linked P ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ target s
     ⟨hR, hL.1, .refl s⟩ hL.1.2.1 hL.2).1.2.2
   · intro en s ep t tcb h hE hH hT hC
     have R := h.1; have L := h.2.1
-    exact step h (storeEndpointWaiterCancelled_readyEntry R hE hH hT hC _)
+    exact step h (r1 en s ep t tcb R hE hH hT hC)
       (L.of_frame (storeEndpointWaiterCancelled_preserves_ipcInvariantFull s en ep t tcb L.2.1 L.1
         hE hT hC _) (FinaliseFrame.storeEndpointWaiterCancelled s en t _ L.2.1))
       (storeEndpointWaiterCancelled_savedRegsKeptExcept s en t _
         ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) L.2.1)
       (blocked h hT (endpointWaiterCancellable_blocked hC))
-  · intro n s _ t tcb h _ _ hT hC
+  · intro n s nt t tcb h hN hH hT hC
     have R := h.1; have L := h.2.1
     have F := FinaliseFrame.notificationCancel s t tcb n L.2.1 (notificationWaiterCancellable_blocked hC)
-    exact step h (readyEntry_stage R (notificationWaiterCancel_runQueueStage s n t tcb hT hC))
+    exact step h (r2 n s nt t tcb R hN hH hT hC)
       (L.of_frame (notificationWaiterCancel_preserves_ipcInvariantFull s n t tcb L.2.1 L.1 hT hC)
         (F.trans (FinaliseFrame.wakeCancelledWaiter _ t F.invExt)))
       ((cancelIpcBlocking_savedRegsKeptExcept s t tcb L.2.1).trans
         (.of_eq (savedRegs_enqueueRunnableOnCore _ _ t
           (cancelIpcBlocking_preserves_objects_invExt s t tcb L.2.1))))
       (blocked h hT (by rw [notificationWaiterCancellable_blocked hC]; exact fun y => by cases y))
-  · intro n s _ t h _ _ hCode hIn
+  · intro n s nt t h hN hBt hCode hIn
     have R := h.1; have L := h.2.1
-    have hSpec := unbindNotification_of_inPlace s t hIn
-    rw [hCode] at hSpec
-    exact step h (readyEntry_stage R (unbindNotification_runQueueStage hSpec))
+    exact step h (r3 n s nt t R hN hBt hCode hIn)
       (L.of_frame (storeUnbindNotification_preserves_ipcInvariantFull s n t L.2.1 L.1 hCode hIn)
         (FinaliseFrame.storeUnbindNotification s t n L.2.1))
       (storeUnbindNotification_savedRegsKeptExcept s t n L.2.1) none
   · intro s t tcb h hT hS hId
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (descheduleAt_runQueueStage s t _))
+    exact step h (r4 s t tcb R hT hS hId)
       (L.of_frame (finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨L.1, L.2.1⟩ hT hS hId).1
         (FinaliseFrame.descheduleAt s t _ L.2.1))
       (.of_runLinks (descheduleAtPlacement_objectsAgreeOffRunLinks s t)) none
   · intro s s' t tcb sc x h hT hS hSc hB hOk
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (cancelBoundDonationOnCore_runQueueStage hOk))
+    exact step h (r5 s s' t tcb sc x R hT hS hSc hB hOk)
       (L.of_frame (finaliseScReleaseStep_keepsIpcInvariantFull s s' t tcb sc x ⟨L.1, L.2.1⟩ hT hS
         hSc hB hOk).1 (FinaliseFrame.cancelBoundDonationOnCore L.2.1 hOk))
       (cancelBoundDonationOnCore_savedRegsKeptExcept L.2.1 hOk) none
   · intro s n t tcb nt h hT hI hN hC
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (cancelIpcBlocking_runQueueStage s t tcb
-        (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hI])))
+    exact step h (r6 s n t tcb nt R hT hI hN hC)
       (L.of_frame (finaliseNotificationCancelStep_keepsIpcInvariantFull s n t tcb nt ⟨L.1, L.2.1⟩ hT
         hI hN hC).1 (FinaliseFrame.notificationCancel s t tcb n L.2.1 hI))
       (cancelIpcBlocking_savedRegsKeptExcept s t tcb L.2.1)
       (blocked h hT (by rw [hI]; exact fun y => by cases y))
   · intro s en q t ep tcb h hT hE hC
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (storeEndpointBlockedCancelled_runQueueStage s en q t ep tcb hT hE hC))
+    exact step h (r7 s en q t ep tcb R hT hE hC)
       (L.of_frame (finaliseEndpointCancelStep_keepsIpcInvariantFull s en q t ep tcb ⟨L.1, L.2.1⟩ hT
         hE hC).1 (FinaliseFrame.storeEndpointBlockedCancelled s en q t ep L.2.1))
       (storeEndpointBlockedCancelled_savedRegsKeptExcept s en q t ep
@@ -677,27 +677,13 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
       (blocked h hT (blockedOnQueueSide_notReady (endpointBlockedCancellable_parts hC).1))
   · intro s t tcb h hT hS hI hId
     have R := h.1; have L := h.2.1
-    exact step h ⟨R.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId),
-        R.2.trans R.1.1 (descheduleAtThenWrite_readyKeptStage s t _ finalisedSuspendMark
-          fun _ h => h)⟩
+    exact step h (r8 s t tcb R hT hS hI hId)
       (L.of_frame (finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨L.1, L.2.1⟩ hT hS hI hId).1
         (FinaliseFrame.suspend s t L.2.1))
       (finaliseSuspend_savedRegsKeptExcept s t L.2.1) none
   · intro s t h
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (SystemState.RunQueueStage.of_frameLive
-      (st' := finaliseThreadReleaseCores s t)
-      (finaliseThreadReleaseCores_objects s t)
-      (by rw [finaliseThreadReleaseCores_scheduler]) (by rw [finaliseThreadReleaseCores_scheduler])
-      (fun c u hU => by
-        rw [finaliseThreadReleaseCores_machine] at hU
-        unfold MachineState.releaseThread at hU
-        rw [MachineState.releaseThreadOnCores_residentOnCore] at hU
-        split at hU
-        · cases hU
-        · exact Or.inl hU)
-      (by rw [finaliseThreadReleaseCores_scheduler])
-      (by rw [finaliseThreadReleaseCores_scheduler])))
+    exact step h (r9 s t R)
       (L.of_frame (finaliseReleaseStep_keepsIpcInvariantFull s t ⟨L.1, L.2.1⟩).1
         (FinaliseFrame.releaseCores s t L.2.1))
       (.of_objects_eq (finaliseThreadReleaseCores_objects s t)) none
@@ -705,8 +691,7 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
     have R := h.1; have L := h.2.1
     have hI := finaliseUnstackStep_keepsIpcInvariantFull s s1 x sc rid r ⟨L.1, L.2.1⟩ hSc hRep hR
       hN hS s₀ ⟨h₀.2.1.1, h₀.2.1.2.1⟩ hA hS₀
-    exact step h (readyEntry_stage R ((storeObject_replyOver_runQueueStage hR hS).trans
-        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)))
+    exact step h (r10 s s1 x sc rid r R hSc hRep hR hN hS s₀ h₀.1 hA hS₀)
       ⟨hI.1, hI.2, finaliseUnstack_keepsLentContextHeads L.2.1 L.1.donationOwnerValid L.2.2 hSc
         (finaliseSchedContextUnbind_released h₀.2.1.2.1 hA (hS₀ ▸ hSc)) hR hN hS⟩
       ((savedRegsKeptExcept.storeObject_replyOver L.2.1 hR hS).trans
@@ -714,44 +699,44 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
   · intro s x r c t h hO hC hT hF
     have R := h.1; have L := h.2.1
     obtain ⟨-, -, -, -, ⟨ep, hSt⟩, -⟩ := replyCallerFinalisable_parts hF
-    exact step h (readyEntry_stage R (cancelIpcBlockingReclaimed_runQueueStage s c t))
+    exact step h (r11 s x r c t R hO hC hT hF)
       (finaliseReplyStep_keepsIpcInvariantFull s x r c t L hO hC hT hF)
       (finaliseReplyCancel_savedRegsKeptExcept s c t L.2.1)
       (blocked h hT (by rw [hSt]; exact fun y => by cases y))
   · intro s s1 x tid t h hT hC e
     have R := h.1; have L := h.2.1
     have hI := finaliseUnstashStep_keepsIpcInvariantFull s s1 x tid t ⟨L.1, L.2.1⟩ hT hC e
+    have RC := r12 s s1 x tid t R hT hC e
     subst e
-    exact step h (readyEntry_stage R
-        (SystemState.RunQueueStage.updateTcb s tid (f := TCB.stashCleared) (fun _ _ => rfl)))
+    exact step h RC
       ⟨hI.1, hI.2, L.2.2.of_loanWrite (FinaliseFrame.updateTcb s tid _ L.2.1).loan⟩
       (.updateTcb s tid _ L.2.1 (fun _ => rfl)) none
   · refine ⟨fun s t h => ?_, fun s c h => ?_⟩
     · have R := h.1; have L := h.2.1
-      exact step h (readyEntry_stage R (SystemState.cancelYieldTo_runQueueStage s t))
+      exact step h (r13a s t R)
         (L.of_frame (cancelYieldTo_preserves_ipcInvariantFull s t L.2.1 L.1)
           (FinaliseFrame.cancelYieldTo s t L.2.1))
         (cancelYieldTo_savedRegsKeptExcept s t L.2.1) none
     · have R := h.1; have L := h.2.1
-      exact step h (readyEntry_stage R (SystemState.completeYieldFrom_runQueueStage s c))
+      exact step h (r13b s c R)
         (L.of_frame (completeYieldFrom_preserves_ipcInvariantFull s c L.2.1 L.1)
           (FinaliseFrame.completeYieldFrom s c L.2.1))
         (completeYieldFrom_savedRegsKeptExcept L.2.1)
-        (fun _ ⟨_, _, hS, hC, hu⟩ => hu ▸ offCoreFree_of_yieldFromSince B R.1 hS hC)
-  · intro s x r c t h _ hLk hX _ hT hA
+        (fun _ ⟨_, _, hS, hC, hu⟩ => hu ▸ offCoreFree_of_yieldFromSince B R.1.2 hS hC)
+  · intro s x r c t h _ hLk hX hCl hT hA
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (finaliseReplyUnheldPop_runQueueStage s r c))
+    exact step h (r14 s x r c t R hX hCl hT hA)
       (finaliseUnheldStep_keepsFinaliseLoanBundle s x r c t L hLk hX hT hA)
       (.of_finaliseReplyUnheldPop s r c L.2.1) none
-  · intro s _ _ _ t h _ _ _ _
+  · intro s a b d t h e f g i
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (cutCancelledCallerHead_runQueueStage s t))
+    exact step h (r15 s a b d t R e f g i)
       (cutCancelledCallerHead_preserves_finaliseLoanBundle s t L)
       (savedRegsKeptExcept.of_map
         (cutCancelledCallerHead_getTcb?_map s t TCB.registerContext (fun _ => rfl) L.2.1)) none
   · intro s c h
     have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (unbindSchedContextNotification_runQueueStage s c))
+    exact step h (r16 s c R)
       (L.of_frame (unbindSchedContextNotification_preserves_ipcInvariantFull s c L.2.1 L.1)
         (FinaliseFrame.unbindSchedContextNotification s c L.2.1))
       (unbindSchedContextNotification_savedRegsKeptExcept s c L.2.1) none
@@ -892,15 +877,14 @@ only a thread no core holds (`retireFinalObject_savedRegs`), which leaves the
 scheduler and the machine as they were. -/
 theorem cspaceDeleteSlotFinalising_savedRegsWritten {e ec : CoreId} {addr : CSpaceAddr}
     {st s s' : SystemState} (B : FinaliseCensusBase st)
-    (hR : SystemState.RunQueueEntryStage st s ∧ readyKeptStage (fun _ => False) st s)
+    (hR : ReadyChain (fun _ => False) st s)
     (hB : finalisingDeleteBundle s) (h : cspaceDeleteSlotFinalising ec addr s = .ok ((), s')) :
     ∀ t, s'.savedRegs t = s.savedRegs t ∨ offCoreFree e st t ∨ offCoreFree e s' t := by
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr s s' h
   have hI1 := cspaceDeleteSlot_preserves_objects_invExt s st1 addr hB.1.2.1 hD
   obtain ⟨hI2, hV, -⟩ := finaliseDestroyedCapabilities_ok_frame ec _ _ st1 st2 hI1 hF
   have hB3 := cspaceDeleteSlotTeardown_preserves_finalisingDeleteBundle hB hD hF
-  have hR3 := readyEntry_stage hR
-    ((cspaceDeleteSlot_runQueueStage hD).trans (finaliseDestroyedCapabilities_runQueueStage hF))
+  have hR3 := cspaceDeleteSlotTeardown_readyChain B.objInv B.refined hR hD hF
   have k3 : savedRegsKeptExcept (fun _ => False) s st2 :=
     (savedRegsKeptExcept.of_cspaceDeleteSlot hB.1.2.1 hD).trans
       (savedRegsKeptExcept.of_vspaceObjectOnlyWrite hV)
@@ -951,22 +935,23 @@ theorem savedRegsKeptOffCore_extend {e : CoreId} {st s s' : SystemState}
 bundle from the start, the readiness frame, and the census itself. -/
 def finaliseCensusChain (e : CoreId) (st s : SystemState) : Prop :=
   coversWithDeleteBundle e st s ∧
-    (SystemState.RunQueueEntryStage st s ∧ readyKeptStage (fun _ => False) st s) ∧
+    ReadyChain (fun _ => False) st s ∧
     savedRegsKeptOffCore e st s
 
 namespace finaliseCensusChain
 
 variable {e : CoreId} {st : SystemState}
 
-theorem start (hB : finalisingDeleteBundle st) : finaliseCensusChain e st st :=
-  ⟨⟨stepCovers_refl e st, hB⟩, readyEntry_refl st, savedRegsKeptOffCore_refl e st⟩
+theorem start (hB : finalisingDeleteBundle st) (hRings : waitRingsConsistent st) :
+    finaliseCensusChain e st st :=
+  ⟨⟨stepCovers_refl e st, hB⟩, ReadyChain.refl hRings, savedRegsKeptOffCore_refl e st⟩
 
 /-- A finalising delete extends the chain. -/
 theorem delete (B : FinaliseCensusBase st) {ec : CoreId} {c : CSpaceAddr} {s s' : SystemState}
     (hQ : finaliseCensusChain e st s) (hD : cspaceDeleteSlotFinalising ec c s = .ok ((), s')) :
     finaliseCensusChain e st s' :=
   have hC := hQ.1.delete hD
-  ⟨hC, cspaceDeleteSlotFinalising_readyEntry hQ.2.1 hD,
+  ⟨hC, cspaceDeleteSlotFinalising_readyChain B.objInv B.refined hQ.2.1 hD,
     savedRegsKeptOffCore_extend hQ.2.2 (cspaceDeleteSlotFinalising_stepCovers e ec c s s' hQ.1.2 hD).1
       hC.1 (cspaceDeleteSlotFinalising_savedRegsWritten B hQ.2.1 hQ.1.2 hD)⟩
 
@@ -974,15 +959,17 @@ theorem delete (B : FinaliseCensusBase st) {ec : CoreId} {c : CSpaceAddr} {s s' 
 theorem finalise (B : FinaliseCensusBase st) (d : UInt64) {s : SystemState}
     (hQ : finaliseCensusChain e st s) : finaliseCensusChain e st (finaliseFinalObject d s) :=
   have hC := hQ.1.finalise d
-  ⟨hC, finaliseFinalObject_readyEntry d hQ.2.1,
+  ⟨hC, finaliseFinalObject_readyChain d B.objInv B.refined hQ.2.1,
     savedRegsKeptOffCore_extend hQ.2.2 (finaliseFinalObject_stepCovers e d s hQ.1.2.1.2.1).1 hC.1
       (fun t => (finaliseFinalObject_savedRegsWrittenFree B hQ.2.1 hQ.1.2 d t).imp_right .inl)⟩
 
 /-- An exchange of two slots extends the chain: it writes no saved register. -/
-theorem exchange (a b : SlotRef) {s : SystemState} (hQ : finaliseCensusChain e st s) :
+theorem exchange (B : FinaliseCensusBase st) (a b : SlotRef) {s : SystemState}
+    (hQ : finaliseCensusChain e st s) :
     finaliseCensusChain e st (s.exchangeSlots a b) :=
   have hC := hQ.1.exchange a b
-  ⟨hC, readyEntry_stage hQ.2.1 (exchangeSlots_runQueueStage s a b),
+  ⟨hC, hQ.2.1.step (deleteChainRunQueueCarried.exchange B.objInv B.refined a b s hQ.2.1.1)
+      (.of_stage (exchangeSlots_runQueueStage s a b)),
     savedRegsKeptOffCore_extend hQ.2.2 (exchangeSlots_stepCovers e hQ.1.2.1.2.1 a b).1 hC.1
       (fun t => .inl (savedRegsKeptExcept.of_exchangeSlots (W := fun _ => False)
         hQ.1.2.1.2.1 a b t id))⟩
@@ -996,7 +983,7 @@ theorem cspaceDeleteSlotZombie_savedRegsKeptOffCore {e ec : CoreId} {addr : CSpa
     (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : savedRegsKeptOffCore e st st' :=
   (cspaceDeleteSlotZombie_closed (finaliseCensusChain e st)
     (fun _ _ _ hQ hD => hQ.delete B hD) (fun d _ hQ => hQ.finalise B d)
-    (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB) h).2.2
+    (fun a b _ hQ _ _ => hQ.exchange B a b) (.start hB B.rings) h).2.2
 
 /-- WS-ZA ZA6.24: **the finalising revocation writes the saved registers of no
 thread another core holds**, one finalising delete at a time. -/
@@ -1005,6 +992,6 @@ theorem cspaceRevokeCdtFinalising_savedRegsKeptOffCore {e ec : CoreId} {addr : C
     (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : savedRegsKeptOffCore e st st' :=
   (cspaceRevokeCdtFinalising_closed (finaliseCensusChain e st)
     (fun _ _ _ hQ hD => hQ.delete B hD) (fun d _ hQ => hQ.finalise B d)
-    (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB) h).2.2
+    (fun a b _ hQ _ _ => hQ.exchange B a b) (.start hB B.rings) h).2.2
 
 end SeLe4n.Kernel

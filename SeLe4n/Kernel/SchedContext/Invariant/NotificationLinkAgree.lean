@@ -182,40 +182,6 @@ theorem of_lookups_eq {st st' : SystemState}
       rw [h1, h2] at eN eS
       cases o' <;> cases o <;> simp_all [objNotificationLinkCodes]
 
-/-- **The codes kept by a step that writes no notification and no context**:
-each of either state's notifications and contexts is the other's at its key. -/
-theorem of_kindFrames {st st' : SystemState}
-    (hNf : ∀ (a : SeLe4n.ObjId) (n : Notification), st.objects[a]? = some (.notification n) →
-      st'.objects[a]? = some (.notification n))
-    (hNb : ∀ (a : SeLe4n.ObjId) (n : Notification), st'.objects[a]? = some (.notification n) →
-      st.objects[a]? = some (.notification n))
-    (hSf : ∀ (a : SeLe4n.ObjId) (sc : SchedContext), st.objects[a]? = some (.schedContext sc) →
-      st'.objects[a]? = some (.schedContext sc))
-    (hSb : ∀ (a : SeLe4n.ObjId) (sc : SchedContext), st'.objects[a]? = some (.schedContext sc) →
-      st.objects[a]? = some (.schedContext sc)) :
-    NotificationLinksKept st' st := fun k => by
-  cases h2 : st'.objects[k]? with
-  | some o' =>
-    cases o' with
-    | notification n => rw [hNb k n h2]
-    | schedContext sc => rw [hSb k sc h2]
-    | _ =>
-      cases h1 : st.objects[k]? with
-      | none => rfl
-      | some o =>
-        cases o with
-        | notification n => have h3 := hNf k n h1; rw [h2] at h3; cases h3
-        | schedContext sc => have h3 := hSf k sc h1; rw [h2] at h3; cases h3
-        | _ => rfl
-  | none =>
-    cases h1 : st.objects[k]? with
-    | none => rfl
-    | some o =>
-      cases o with
-      | notification n => have h3 := hNf k n h1; rw [h2] at h3; cases h3
-      | schedContext sc => have h3 := hSf k sc h1; rw [h2] at h3; cases h3
-      | _ => rfl
-
 end NotificationLinksKept
 
 /-- A step keeping every slot's link codes keeps the agreement. -/

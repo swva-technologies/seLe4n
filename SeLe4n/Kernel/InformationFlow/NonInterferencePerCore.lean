@@ -1548,11 +1548,14 @@ theorem nonInterference_perCore_notificationWait (ctx : LabelingContext) (observ
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
     (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
+    (hRings : waitRingsConsistent st)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hWNB : ∀ t, st.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : SeLe4n.Kernel.notificationWait notificationId waiter st = .ok (result, st')) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.notificationWait notificationId waiter result hNtfnHigh hWaiterHigh hWaiterObjHigh
-      hRingHigh hStep)
+      hRingHigh hRings hRQ hWNB hStep)
     (notificationWait_confinedToBootCore st st' notificationId waiter result hStep)
 
 theorem nonInterference_perCore_cspaceInsertSlot (ctx : LabelingContext) (observer : IfObserver)
@@ -1721,12 +1724,14 @@ theorem nonInterference_perCore_endpointReplyRecv (ctx : LabelingContext) (obser
       st.objects[sender.toObjId]? = some (.tcb senderTcb) → senderTcb.ringNeighbours.Names t →
       objectObservable ctx observer t.toObjId = false)
     (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId replierReceiver).Names t →
-      objectObservable ctx observer t.toObjId = false) :
+      objectObservable ctx observer t.toObjId = false)
+    (hRings : waitRingsConsistent st)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.endpointReplyRecvHigh endpointId replierReceiver replyTarget replyMsg replyId hEndpointHigh
       hReceiverHigh hReceiverObjHigh hReplyTargetHigh hReplyTargetObjHigh hCoherent hStep
-      hSendQueueHeadHigh hSendRingHigh hRecvJoinHigh)
+      hSendQueueHeadHigh hSendRingHigh hRecvJoinHigh hRings hRQ)
     (endpointReplyRecv_confinedToBootCore st st' endpointId replierReceiver replyTarget replyMsg
       replyId hStep)
 

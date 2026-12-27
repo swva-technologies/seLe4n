@@ -31,91 +31,251 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
 
+namespace RecordsFrame
+
+/-- The outgoing thread's re-enqueue at a domain boundary: the context save,
+then the admitted enqueue of core `c`'s current thread, `.ready` as every
+current thread is. -/
+theorem requeueOutgoingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.requeueOutgoingOnCore st c) := by
+  have F := saveOutgoingContextOnCore st c hInv
+  have S := saveOutgoingContextOnCore_runQueueStage st c
+  have hR1 := (S.1.links hInv hR).2
+  have hD1 := S.2.1 none hInv hR hR1 hD
+  unfold _root_.SeLe4n.Kernel.requeueOutgoingOnCore; dsimp only
+  split
+  · exact F
+  · rename_i tid hCur
+    split
+    · split
+      · exact F.trans (runEnqueueAdmitted _ _ _ _ (hR1 c) (fun x hx => .inr
+          (currentReadyOn_of_dequeued hD1 c tid x
+            (by rw [saveOutgoingContextOnCore_scheduler]; exact hCur) hx)) F.invExt)
+      · exact F
+    · exact F
+
+/-- The domain switch: the re-enqueue, then scheduler writes alone. -/
+theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : RecordsFrame st st' := by
+  unfold _root_.SeLe4n.Kernel.switchDomainOnCore at h
+  split at h
+  · cases h; exact refl hInv
+  · dsimp only at h
+    split at h
+    · cases h
+    · cases h
+      have F := requeueOutgoingOnCore st c hInv hR hD
+      exact F.trans (of_objects_eq F.invExt rfl rfl)
+
+/-- The domain accounting: the switch and the reschedule, or the budget's
+scheduler write. -/
+theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (h : _root_.SeLe4n.Kernel.scheduleDomainOnCore st c = .ok st') : RecordsFrame st st' := by
+  unfold _root_.SeLe4n.Kernel.scheduleDomainOnCore at h
+  split at h
+  · cases h; exact refl hInv
+  · split at h
+    · split at h
+      · cases h
+      · rename_i stD hDs
+        have F := switchDomainOnCore hInv hR hD hDs
+        have hRD := ((switchDomainOnCore_runQueueEntryStage hDs).1.links hInv hR).2
+        exact F.trans (scheduleEffectiveOnCore F.invExt hRD h)
+    · cases h
+      exact of_objects_eq hInv rfl rfl
+
+/-- The reschedule interrupt's step. -/
+theorem perCoreRescheduleStep (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.perCoreRescheduleStep st coreId) := by
+  unfold _root_.SeLe4n.Kernel.perCoreRescheduleStep
+  split
+  · split
+    · rename_i hS; exact handleRescheduleSgiOnCore hInv hR (currentReadyOn_of_dequeued hD _) hS
+    · exact refl hInv
+  · exact refl hInv
+
+/-- The nothing-received outcome keeps the full records: a placement deschedule
+where the pop handed a context back, read through the run queues' agreement. -/
+theorem replyRecvNothingReceived (c : CoreId)
+    (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState)
+    (hInv : s.objects.invExt) (hR : s.runQueueRefined) :
+    RecordsFrame s (_root_.SeLe4n.Kernel.replyRecvNothingReceived c ret? s) := by
+  unfold _root_.SeLe4n.Kernel.replyRecvNothingReceived
+  cases ret? with
+  | none => exact refl hInv
+  | some p =>
+    obtain ⟨_, holder⟩ := p
+    try dsimp only
+    by_cases hK : s.scheduler.currentOnCore c = some holder
+    · rw [descheduleKeepingCurrentOnCore_of_current s holder c hK]
+      exact refl hInv
+    rw [descheduleKeepingCurrentOnCore_of_not_current s holder c hK]
+    exact descheduleAtPlacement s holder hR hInv
+
+end RecordsFrame
+
+/-- An entry stage carries the run queues' agreement and the dequeued current
+threads to the state it reaches. -/
+theorem runQueueEntryStage_carry {a b : SystemState} (S : SystemState.RunQueueEntryStage a b)
+    (hInv : a.objects.invExt) (hR : a.runQueueRefined) (hD : a.currentDequeuedUnique) :
+    b.runQueueRefined ∧ b.currentDequeuedUnique :=
+  ⟨(S.1.links hInv hR).2, S.2 hInv hR (S.1.links hInv hR).2 hD⟩
+
 /-- The settlement, the activation and the ledger drains every committing entry
 ends with. -/
-theorem QueueLabelsFrame.entryTail (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
+theorem QueueLabelsFrame.entryTail (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) :
     QueueLabelsFrame st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
       (activateThreadAt (CoreDispatch.settleResidencyAt st coreId) coreId))) :=
-  .of_frame (RecordsFrame.chain (fun h => RecordsFrame.settleResidencyAt st coreId h)
+  .of_frame (RecordsFrame.chain (fun h => RecordsFrame.settleResidencyAt st coreId hR hD h)
     (fun h => (RecordsFrame.activateThreadAt _ coreId h).trans
       (RecordsFrame.clearLedgers _ (RecordsFrame.activateThreadAt _ coreId h).invExt)) hInv)
 
 /-! ### The timer, reschedule, FP/SIMD and interrupt entries -/
 
-/-- The per-core timer step: the clock, the tick, the domain accounting. -/
+/-- The per-core timer step: the clock, the tick, the domain accounting.  The
+tick's charge reads the placement invariants at the step's state
+(`timerTickOnCorePrepared_currentContextPlaceableOnCore`), as the run queues'
+own stage does (`perCoreTimerTickStep_runQueueEntryStage`). -/
 theorem QueueLabelsFrame.perCoreTimerTickStep (st : SystemState) (coreId : UInt64)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRef : st.releaseQueueRefined) (hBi : schedContextBindingBidirectional st)
+    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.perCoreTimerTickStep st coreId).1 := by
   by_cases hc : coreId.toNat < Concurrency.numCores
   · rw [perCoreTimerTickStep_valid_core st coreId hc]
+    have hClkS : SystemState.RunQueueStage st (tickClockedState st ⟨coreId.toNat, hc⟩) := by
+      unfold tickClockedState; split
+      · exact SystemState.RunQueueStage.of_frame rfl rfl rfl
+      · exact SystemState.RunQueueStage.refl _
     have hClk : QueueLabelsFrame st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
       .of_objects_eq hInv (tickClockedState_objects _ _)
-    exact (hClk.andThen fun h => QueueLabelsFrame.timerTickOnCore _ _ h).andThen fun h =>
-      .of_frame (RecordsFrame.scheduleDomainOnCore h (scheduleDomainOnCore_eq_state _ _))
+    have hCInv : (tickClockedState st ⟨coreId.toNat, hc⟩).objects.invExt := hClk.invExt
+    have hCRef : (tickClockedState st ⟨coreId.toNat, hc⟩).releaseQueueRefined := by
+      unfold tickClockedState; split <;> exact hRef
+    have hCBi : schedContextBindingBidirectional (tickClockedState st ⟨coreId.toNat, hc⟩) := by
+      unfold tickClockedState; split <;> exact hBi
+    have hCAff : ∀ d, replenishQueueAffinityConsistentOnCore
+        (tickClockedState st ⟨coreId.toNat, hc⟩) d := by
+      unfold tickClockedState; split <;> exact hAff
+    have hCD : (tickClockedState st ⟨coreId.toNat, hc⟩).currentDequeuedUnique :=
+      SystemState.currentDequeuedUniqueExcept_of_eq (st := st)
+        (by rw [tickClockedState_scheduler])
+        (fun c t => by unfold SystemState.runLinkOn SystemState.getTcb?; rw [tickClockedState_objects])
+        (SystemState.StateMono.of_objects (tickClockedState_objects _ _)) hD
+    have hCR := (hClkS.1.links hInv hR).2
+    have hP := timerTickOnCorePrepared_currentContextPlaceableOnCore _ ⟨coreId.toNat, hc⟩ hCInv hCRef hCD hCBi hCAff
+    obtain ⟨hTR, hTD⟩ := runQueueEntryStage_carry
+      (timerTickOnCore_runQueueEntryStage _ ⟨coreId.toNat, hc⟩ hP)
+      hCInv hCR hCD
+    have F := hClk.trans (QueueLabelsFrame.timerTickOnCore _ _ hCInv hCR hCD hP)
+    exact F.trans (.of_frame (RecordsFrame.scheduleDomainOnCore F.invExt hTR hTD
+      (scheduleDomainOnCore_eq_state _ _)))
   · rw [perCoreTimerTickStep_invalid_core st coreId hc]
     exact .refl hInv
 
-/-- **The timer entry's committed state keeps the endpoint waiters' labels.** -/
+/-- **The timer entry's committed state keeps the endpoint waiters' labels.**
+The tick's placement premises are read at the state the step runs from, as
+the run queues' own entry reads them
+(`perCoreTimerTickEntryState_runQueueEntryStage`). -/
 theorem perCoreTimerTickEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
+    (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
+    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
-  ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
-    fun h => (QueueLabelsFrame.perCoreTimerTickStep _ coreId h).andThen fun h' =>
-      QueueLabelsFrame.entryTail _ coreId h').stage
+          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) := by
+  have F0 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
+  obtain ⟨hR0, hD0⟩ := runQueueEntryStage_carry
+    (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry hInv hR hD
+  have F1 := QueueLabelsFrame.perCoreTimerTickStep _ coreId F0.invExt hR0 hD0 hRef hBi hAff
+  obtain ⟨hR1, hD1⟩ := runQueueEntryStage_carry
+    (perCoreTimerTickStep_runQueueEntryStage _ coreId F0.invExt hRef hD0 hBi hAff) F0.invExt hR0 hD0
+  exact (((QueueLabelsFrame.of_frame F0).trans F1).trans
+    (QueueLabelsFrame.entryTail _ coreId F1.invExt hR1 hD1)).stage
 
 /-- **The reschedule entry's committed state keeps the endpoint waiters'
 labels**: every step is a records' frame. -/
 theorem perCoreRescheduleEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
-  ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
-    fun h => (QueueLabelsFrame.of_frame (RecordsFrame.perCoreRescheduleStep _ coreId h)).andThen
-      fun h' => QueueLabelsFrame.entryTail _ coreId h').stage
+          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) := by
+  have F0 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
+  obtain ⟨hR0, hD0⟩ := runQueueEntryStage_carry
+    (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry hInv hR hD
+  have F1 := RecordsFrame.perCoreRescheduleStep _ coreId F0.invExt hR0 hD0
+  obtain ⟨hR1, hD1⟩ := runQueueEntryStage_carry
+    (perCoreRescheduleStep_runQueueEntryStage _ coreId) F0.invExt hR0 hD0
+  exact ((QueueLabelsFrame.of_frame (F0.trans F1)).trans
+    (QueueLabelsFrame.entryTail _ coreId F1.invExt hR1 hD1)).stage
 
 /-- **The FP/SIMD entry's committed state keeps the endpoint waiters' labels.** -/
 theorem fpAccessEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) :
+    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) :
     QueueLabelsStage ctx st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
+  obtain ⟨hR0, hD0⟩ := runQueueEntryStage_carry
+    (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry hInv hR hD
+  have SS : SystemState.RunQueueEntryStage (Concurrency.saveCapturedTrapFrameAt st coreId frame)
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 := by
+    unfold fpAccessEntryStep
+    split
+    · exact (SystemState.RunQueueStage.refl _).entry
+    · exact (fpAccessOnCore_runQueueStage _ _ live).entry.trans
+        (dispatchVacatedCore_runQueueEntryStage _ _)
   have hStep : RecordsFrame (Concurrency.saveCapturedTrapFrameAt st coreId frame)
       (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 := by
     unfold fpAccessEntryStep
     split
     · exact RecordsFrame.refl F1.invExt
-    · exact (RecordsFrame.fpAccessOnCore _ _ live F1.invExt).trans
-        (RecordsFrame.dispatchVacatedCore _ _ (RecordsFrame.fpAccessOnCore _ _ live F1.invExt).invExt)
-  have F3 := (F1.trans hStep).trans (RecordsFrame.settleResidencyAt _ coreId hStep.invExt)
+    · refine (RecordsFrame.fpAccessOnCore _ _ live F1.invExt).trans
+        (RecordsFrame.dispatchVacatedCore _ _ ?_
+          (RecordsFrame.fpAccessOnCore _ _ live F1.invExt).invExt)
+      exact ((fpAccessOnCore_runQueueStage _ _ live).1.links F1.invExt hR0).2
+  obtain ⟨hR2, hD2⟩ := runQueueEntryStage_carry SS F1.invExt hR0 hD0
+  have F3 := (F1.trans hStep).trans (RecordsFrame.settleResidencyAt _ coreId hR2 hD2 hStep.invExt)
   exact (QueueLabelsFrame.of_frame (F3.trans (RecordsFrame.activateThreadAt _ coreId F3.invExt))).stage
 
 /-- The interrupt step: seL4's `sendSignal`, which blocks no thread on an
 endpoint, then the mask. -/
 theorem QueueLabelsFrame.interruptEntryStep (st : SystemState)
-    (coreId intId : UInt64) (hInv : st.objects.invExt) :
+    (coreId intId : UInt64) (E : EntryPremises st) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.interruptEntryStep st coreId intId) :=
-  interruptEntryStep_of (P := QueueLabelsFrame st) st coreId intId (.refl hInv) fun c _ _ =>
+  interruptEntryStep_of (P := QueueLabelsFrame st) st coreId intId (.refl E.objInv) fun c _ _ =>
     handleInterruptOnCore_of (P := QueueLabelsFrame st) st c _
-      (fun _ h => h.andThen fun hI => .of_objects_eq hI rfl) (.refl hInv)
-      (fun _ _ _ => QueueLabelsFrame.sendSignalOnCore hInv)
+      (fun _ h => h.andThen fun hI => .of_objects_eq hI rfl) (.refl E.objInv)
+      (fun _ _ _ => QueueLabelsFrame.sendSignalOnCore E)
 
 /-- **The interrupt entry's committed state keeps the endpoint waiters'
 labels.** -/
 theorem interruptEntryState_queueLabelsStage (lctx : LabelingContext) (coreId intId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (E : EntryPremises st) :
     QueueLabelsStage lctx st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
-        coreId) coreId))) :=
-  ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
-    fun h => (QueueLabelsFrame.interruptEntryStep _ coreId intId h).andThen fun h' =>
-      QueueLabelsFrame.entryTail _ coreId h').stage
+        coreId) coreId))) := by
+  have S0 := saveCapturedTrapFrameAt_runQueueStage st coreId frame
+  have E0 := E.of_ipcFrame S0 (saveCapturedTrapFrameAt_ipcFrame st coreId frame)
+  have F0 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame E.objInv
+  have F1 := QueueLabelsFrame.interruptEntryStep _ coreId intId E0
+  obtain ⟨hR1, hD1⟩ := runQueueEntryStage_carry (interruptEntryStep_runQueueStage _ coreId intId E0).entry
+    E0.objInv E0.refined E0.dequeued
+  exact (((QueueLabelsFrame.of_frame F0).trans F1).trans
+    (QueueLabelsFrame.entryTail _ coreId F1.invExt hR1 hD1)).stage
 
 /-! ### The fault entries
 
@@ -127,85 +287,121 @@ two-way, gives the faulting thread its handler endpoint's label before the call
 can block it. -/
 theorem faultDeliveredState_queueLabelsStage (ctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) :
     QueueLabelsStage ctx st (faultDeliveredState ctx st f ectx w c tid) ∧
       (faultDeliveredState ctx st f ectx w c tid).objects.invExt := by
   have F := QueueLabelsFrame.writeFaultRegistersToTcb st tid w hInv
-  exact ⟨F.stage.trans (QueueLabelsStage.faultDeliverOnCoreChecked F.invExt),
+  have hRw := ((writeFaultRegistersToTcb_runQueueStage st tid w).1.links hInv hR).2
+  have hU' : ∀ x, (writeFaultRegistersToTcb st tid w).objects[tid.toObjId]? = some (.tcb x) →
+      Concurrency.numCores ≤ x.runCoreCode := by
+    intro x hx
+    unfold writeFaultRegistersToTcb at hx
+    cases hG : st.getTcb? tid with
+    | none => rw [SystemState.updateTcb_eq_self_of_none hG] at hx; exact hU x hx
+    | some y =>
+      have hT := (SystemState.getTcb?_eq_some_iff st tid y).mp hG
+      rw [updateTcb_objects_self_of_tcb _ hInv hT] at hx; cases hx; exact hU y hT
+  have hRingsW : waitRingsConsistent (writeFaultRegistersToTcb st tid w) :=
+    waitRingsConsistent_updateTcb_keeping hInv hRings
+      (fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
+  exact ⟨F.stage.trans (QueueLabelsStage.faultDeliverOnCoreChecked F.invExt hRingsW hRw hU'),
     faultDeliverOnCoreChecked_preserves_objects_invExt ctx _ tid f _ c F.invExt⟩
 
 /-- The fault delivery both fault entries share: a vacated core's dispatch, or
 the delivery and the core's own scheduling point. -/
 theorem faultEntryDeliver_queueLabelsStage (ctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
-    (hInv : st.objects.invExt) :
+    (E : EntryPremises st) :
     QueueLabelsStage ctx st (faultEntryDeliver ctx st f ectx w c).2 ∧
       (faultEntryDeliver ctx st f ectx w c).2.objects.invExt := by
   unfold faultEntryDeliver
   split
-  · have F := RecordsFrame.dispatchVacatedCore st c hInv
+  · have F := RecordsFrame.dispatchVacatedCore st c E.refined E.objInv
     exact ⟨(QueueLabelsFrame.of_frame F).stage, F.invExt⟩
-  · rename_i tid _
+  · rename_i tid hCur
     dsimp only
     split
-    · exact ⟨.refl _, hInv⟩
-    · obtain ⟨S, hI⟩ := faultDeliveredState_queueLabelsStage ctx st f ectx w c tid hInv
-      have F := RecordsFrame.scheduleLocalSuccessorFrom (some tid) _ c hI
+    · exact ⟨.refl _, E.objInv⟩
+    · rename_i hIdle
+      have hU : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) →
+          Concurrency.numCores ≤ x.runCoreCode := fun _ hx => E.dequeued.unqueued hCur hx
+      obtain ⟨S, hI⟩ := faultDeliveredState_queueLabelsStage ctx st f ectx w c tid E.objInv
+        E.refined E.rings hU
+      have hRd := ((faultDeliveredState_runQueueEntryStage ctx st f ectx w c _ E.objInv E.refined
+        (E.dequeued.runnable hCur).activeAt E.endpointHeads E.rings hU hCur
+        (by simpa using hIdle)).1.links E.objInv E.refined).2
+      have F := RecordsFrame.scheduleLocalSuccessorFrom (some tid) _ c hRd hI
       exact ⟨S.trans (QueueLabelsFrame.of_frame F).stage, F.invExt⟩
 
 theorem faultEntryStep_queueLabelsStage (ctx : LabelingContext) (st : SystemState)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64)
-    (hInv : st.objects.invExt) :
+    (E : EntryPremises st) :
     QueueLabelsStage ctx st (faultEntryStep ctx st ectx w coreId).2 ∧
       (faultEntryStep ctx st ectx w coreId).2.objects.invExt := by
   unfold faultEntryStep
   split
   · split
     · split
-      · exact ⟨.refl _, hInv⟩
-      · exact faultEntryDeliver_queueLabelsStage ctx st _ ectx w _ hInv
-    · exact ⟨.refl _, hInv⟩
-  · exact ⟨.refl _, hInv⟩
+      · exact ⟨.refl _, E.objInv⟩
+      · exact faultEntryDeliver_queueLabelsStage ctx st _ ectx w _ E
+    · exact ⟨.refl _, E.objInv⟩
+  · exact ⟨.refl _, E.objInv⟩
 
 theorem unknownSyscallEntryStep_queueLabelsStage (ctx : LabelingContext) (st : SystemState)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64)
-    (hInv : st.objects.invExt) :
+    (E : EntryPremises st) :
     QueueLabelsStage ctx st (unknownSyscallEntryStep ctx st ectx w coreId).2 ∧
       (unknownSyscallEntryStep ctx st ectx w coreId).2.objects.invExt := by
   unfold unknownSyscallEntryStep
   split
   · split
-    · exact faultEntryDeliver_queueLabelsStage ctx st _ _ w _ hInv
-    · exact ⟨.refl _, hInv⟩
-  · exact ⟨.refl _, hInv⟩
+    · exact faultEntryDeliver_queueLabelsStage ctx st _ _ w _ E
+    · exact ⟨.refl _, E.objInv⟩
+  · exact ⟨.refl _, E.objInv⟩
 
 /-- **The fault entry's committed state keeps the endpoint waiters' labels.** -/
 theorem faultEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
-    (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt) :
+    (w : FaultRegisterWindow) (st : SystemState) (E : EntryPremises st) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep ctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))) := by
-  have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId (some frame) hInv
-  obtain ⟨S, hI⟩ := faultEntryStep_queueLabelsStage ctx _ ectx w coreId F1.invExt
+  have S0 := saveCapturedTrapFrameAt_runQueueStage st coreId (some frame)
+  have E0 := E.of_ipcFrame S0 (saveCapturedTrapFrameAt_ipcFrame st coreId _)
+  have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId (some frame) E.objInv
+  obtain ⟨S, hI⟩ := faultEntryStep_queueLabelsStage ctx _ ectx w coreId E0
+  obtain ⟨hR2, hD2⟩ := runQueueEntryStage_carry
+    (faultEntryStep_runQueueEntryStage ctx _ ectx w coreId E0) E0.objInv E0.refined E0.dequeued
   exact ((QueueLabelsFrame.of_frame F1).stage.trans S).trans
-    (QueueLabelsFrame.entryTail _ coreId hI).stage
+    (QueueLabelsFrame.entryTail _ coreId hI hR2 hD2).stage
 
 /-- **The unknown-syscall entry's committed state keeps the endpoint waiters'
 labels.** -/
 theorem unknownSyscallEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
-    (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt) :
+    (w : FaultRegisterWindow) (st : SystemState) (E : EntryPremises st) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep ctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) := by
-  have F1 := RecordsFrame.saveCapturedSyscallFrameAt st coreId (some frame) hInv
-  obtain ⟨S, hI⟩ := unknownSyscallEntryStep_queueLabelsStage ctx _ ectx w coreId F1.invExt
+  have S0 := saveCapturedSyscallFrameAt_runQueueStage st coreId (some frame)
+  have hF : IpcFrame st (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) := by
+    unfold Concurrency.saveCapturedSyscallFrameAt
+    split
+    · exact saveCapturedSyscallFrame_ipcFrame st _ _
+    · exact IpcFrame.refl _
+  have E0 := E.of_ipcFrame S0 hF
+  have F1 := RecordsFrame.saveCapturedSyscallFrameAt st coreId (some frame) E.objInv
+  obtain ⟨S, hI⟩ := unknownSyscallEntryStep_queueLabelsStage ctx _ ectx w coreId E0
+  obtain ⟨hR2, hD2⟩ := runQueueEntryStage_carry
+    (unknownSyscallEntryStep_runQueueEntryStage ctx _ ectx w coreId E0) E0.objInv E0.refined
+    E0.dequeued
   exact ((QueueLabelsFrame.of_frame F1).stage.trans S).trans
-    (QueueLabelsFrame.entryTail _ coreId hI).stage
+    (QueueLabelsFrame.entryTail _ coreId hI hR2 hD2).stage
 
 /-! ### The syscall entry -/
 
@@ -216,7 +412,8 @@ cancel, or a reply-receive's after-reply stop where the fault fires
 signal arm's reply left, or the nothing-received state after the reply step,
 each a chain of frames (WS-SX SX36.1). -/
 theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
-    (st : SystemState) (hInv : st.objects.invExt) {ke : KernelError} {t : SeLe4n.ThreadId}
+    (st : SystemState) (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) {ke : KernelError} {t : SeLe4n.ThreadId}
     {f : Fault} (hCur : st.scheduler.currentOnCore e = some t)
     (hE : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32 st = .error ke)
     (hF : Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout st
@@ -224,68 +421,100 @@ theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_of_fault hInv hCur hE hF with hE' | ⟨_, holder, -, -, hE'⟩ | hB
   · rw [hE']; exact QueueLabelsFrame.refl hInv
-  · rw [hE']; exact QueueLabelsFrame.cancelReplyHolder st holder hInv
-  rcases hB.fault_stop hInv hCur hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant, st1, hR,
-      hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop, hX, hS⟩⟩ <;>
+  · rw [hE']; exact QueueLabelsFrame.cancelReplyHolder st holder hInv hRings
+  rcases hB.fault_stop hInv hCur hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant, st1, hRep,
+      hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hRep, hPop, hX, hS⟩⟩ <;>
     refine hTS (QueueLabelsFrame st) (fun _ _ x hx => hx.trans (.of_frame
       (RecordsFrame.of_agreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
         (by rw [applySyscallTaint_frame]) (applySyscallTaint_invExt hx.invExt)
         (by rw [applySyscallTaint_machine])))) ?_ <;> rw [hS]
   · exact QueueLabelsFrame.refl hInv
-  · exact QueueLabelsFrame.replyTransferOnCoreChecked hInv hR
+  · exact QueueLabelsFrame.replyTransferOnCoreChecked hInv hR hD hRep
   have F1 : QueueLabelsFrame st st1 := (QueueLabelsFrame.endpointReplyOnCore (replier := t)
     (target := prev) (msg := replyRecvLegMessage (replyRecvCallerFaultAnswer? st prev label msg) msg)
-    (c := e) hInv).of_fst_eq hR
+    (c := e) hInv hR).of_fst_eq hRep
+  have hR1 : st1.runQueueRefined := by
+    have h1 := ((endpointReplyOnCore_runQueueStage t prev
+      (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prev label msg) msg) e st
+      (blockedCurrentNowhere_of_currentDequeuedUnique hD)).1 hInv hR).2
+    rwa [hRep] at h1
   have F2 := F1.trans (QueueLabelsFrame.of_frame (RecordsFrame.replyRecvPopDonation F1.invExt hPop))
+  have hR2 := ((replyRecvPopDonation_runQueueStage hPop).1 F1.invExt hR1).2
   rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX
   have F3 := F2.trans (QueueLabelsFrame.of_frame (RecordsFrame.receiveTransferCaps F2.invExt hX))
+  have hR3 := ((receiveTransferCaps_runQueueStage hX).1 F2.invExt hR2).2
   have F4 : QueueLabelsFrame st (replyRecvAnswerCaller (replyRecvCallerFaultAnswer? st prev label msg)
       st1p prev xs.capInfo) := by
     refine F3.trans ?_
     cases replyRecvCallerFaultAnswer? st prev label msg with
     | none => exact .of_frame (RecordsFrame.stageDeliveredMessage st1p prev xs.capInfo F3.invExt)
-    | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prev o F3.invExt
-  exact F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived e ret? _ F4.invExt))
+    | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prev o F3.invExt hR3
+  have hR4 := ((replyRecvAnswerCaller_runQueueLinkStage
+    (replyRecvCallerFaultAnswer? st prev label msg) st1p prev xs.capInfo) F3.invExt hR3).2
+  exact F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived e ret? _ F4.invExt hR4))
 
-/-- **A refused reply-receive blocks at most its server, on its endpoint**
-(WS-SX SX34): every leg whose state it reports is a frame -- a refused receive
-leg reports the state the receive was handed -- and a frame grows no queue. -/
-theorem QueueLabelsGrowFrame.replyRecvTransferStoppedState {epId : SeLe4n.ObjId}
+/-- **A refused reply-receive's legs are frames** (WS-SX SX34): every leg whose
+state it reports is a frame -- a refused receive leg reports the state the
+receive was handed.  The run queues' agreement is carried leg by leg: the reply
+reads the dequeued current threads, every later leg only the agreement. -/
+theorem QueueLabelsFrame.replyRecvTransferStoppedState {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat}
     {msg : IpcMessage} {grant : Bool} {core : CoreId} {st : SystemState}
-    (hInv : st.objects.invExt) :
-    QueueLabelsGrowFrame tid epId st
-      (replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st) :=
-  replyRecvTransferStoppedState_induct (QueueLabelsGrowFrame tid epId)
-    (fun _ h => .refl h)
-    (fun _ _ _ _ G G' => G.trans G')
-    (fun r t m c _ h => (QueueLabelsFrame.endpointReplyOnCore (replier := r) (target := t)
-      (msg := m) (c := c) h).growAt tid epId)
-    (fun _ _ _ _ _ h hP => (QueueLabelsFrame.of_frame (RecordsFrame.replyRecvPopDonation h hP)).growAt
-      tid epId)
-    (fun _ _ _ _ _ h hX => (QueueLabelsFrame.of_frame (RecordsFrame.receiveTransferCaps h hX)).growAt
-      tid epId)
-    (fun a s t n h => by
-      refine QueueLabelsFrame.growAt ?_ tid epId
-      cases a with
-      | none => exact .of_frame (RecordsFrame.stageDeliveredMessage s t n h)
-      | some o => exact QueueLabelsFrame.faultReplyApplyOnCore s t o h)
-    (fun s t h => (QueueLabelsFrame.of_frame (receiveReturnSchedContext_induct
-      (fun a b => RecordsFrame a b) true s t (RecordsFrame.refl h)
-      (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS t h))).growAt tid epId)
-    (fun s t h => (QueueLabelsFrame.of_frame (RecordsFrame.descheduleAtPlacement s t h)).growAt
-      tid epId) hInv
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) :
+    QueueLabelsFrame st
+      (_root_.SeLe4n.Kernel.replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st) := by
+  rcases replyRecvTransferStoppedState_cases epId tid rid prevCaller label msg grant core st with
+    hE | ⟨hA, e, hB⟩
+  · rw [hE]; exact QueueLabelsFrame.refl hInv
+  generalize _root_.SeLe4n.Kernel.replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st = s
+    at hB ⊢
+  revert hB
+  generalize replyRecvCallerFaultAnswer? st prevCaller label msg = answer
+  generalize replyRecvLegMessage answer msg = m
+  generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
+  generalize receiverCapTarget? st prevCaller = target
+  intro hB
+  rcases endpointReplyRecvAnsweringBodyR_stopped hInv hA hB with
+    ⟨-, hS⟩ | ⟨sgi, ret?, popped, -, hPop1, -, hTail⟩
+  · rw [hS]; exact QueueLabelsFrame.refl hInv
+  have F1 := QueueLabelsFrame.endpointReplyOnCore (replier := tid) (target := prevCaller)
+    (msg := m) (c := core) hInv hR
+  have hR1 := ((endpointReplyOnCore_runQueueStage tid prevCaller m core st
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD)).1 hInv hR).2
+  have F2 := F1.trans (QueueLabelsFrame.of_frame (RecordsFrame.replyRecvPopDonation F1.invExt hPop1))
+  have hR2 := ((replyRecvPopDonation_runQueueStage hPop1).1 F1.invExt hR1).2
+  have hX := receiveTransferCaps_eq_done req none target popped
+  generalize receiveTransferCapsDone req none target popped = Dn at hX hTail
+  obtain ⟨xs, st1p⟩ := Dn
+  dsimp only at hTail
+  have F3 := F2.trans (QueueLabelsFrame.of_frame (RecordsFrame.receiveTransferCaps F2.invExt hX))
+  have hR3 := ((receiveTransferCaps_runQueueStage hX).1 F2.invExt hR2).2
+  have F4 : QueueLabelsFrame st (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) := by
+    refine F3.trans ?_
+    cases answer with
+    | none => exact .of_frame (RecordsFrame.stageDeliveredMessage st1p prevCaller xs.capInfo F3.invExt)
+    | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prevCaller o F3.invExt hR3
+  have hR4 := ((replyRecvAnswerCaller_runQueueLinkStage answer st1p prevCaller xs.capInfo)
+    F3.invExt hR3).2
+  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at F4 hR4 hTail
+  rw [hTail]
+  have F5 := F4.trans (QueueLabelsFrame.of_frame (receiveReturnSchedContext_induct
+    (fun a b => RecordsFrame a b) true st1a tid (RecordsFrame.refl F4.invExt)
+    (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid F4.invExt)))
+  have hR5 := ((receiveReturnSchedContext_runQueueStage true st1a tid).1 F4.invExt hR4).2
+  exact F5.trans (.of_frame (RecordsFrame.replyRecvNothingReceived core ret? _ F5.invExt hR5))
 
 /-- **A refused reply-receive admitted by its gate carries the waiters' labels**:
 the receive leg's gate, two-way, gives the server the endpoint's label. -/
 theorem QueueLabelsStage.replyRecvTransferStoppedState {ctx : LabelingContext}
     {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool} {core : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt)
+    {st : SystemState} (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique)
     (hGate : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true) :
     QueueLabelsStage ctx st
       (replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st) :=
-  (QueueLabelsGrowFrame.replyRecvTransferStoppedState hInv).stage
+  ((QueueLabelsFrame.replyRecvTransferStoppedState hInv hR hD).growAt tid epId).stage
     (endpointFlowGate_implies_eq ctx epId _ _ hGate).symm
 
 /-- **A reply-receive whose receive is read after its reply carries the
@@ -295,7 +524,8 @@ handed. -/
 theorem QueueLabelsStage.replyRecvTransferThenStoppedState {ctx : LabelingContext}
     {gate : SyscallGate} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool} {c : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt) :
+    {st : SystemState} (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) :
     QueueLabelsStage ctx st (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState
       (replyRecvTransferThenR (replyRecvReceiveEndpoint ctx gate tid) tid rid prevCaller label msg
         grant c) st) ∧
@@ -318,41 +548,49 @@ theorem QueueLabelsStage.replyRecvTransferThenStoppedState {ctx : LabelingContex
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, -, hPop1, -, hTail⟩
   · rw [hS]; exact ⟨QueueLabelsStage.refl _, hInv⟩
   have F1 := QueueLabelsFrame.endpointReplyOnCore (replier := tid) (target := prevCaller)
-    (msg := m) (c := c) hInv
+    (msg := m) (c := c) hInv hR
+  have hR1 := ((endpointReplyOnCore_runQueueStage tid prevCaller m c st
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD)).1 hInv hR).2
   have F2 := F1.trans (QueueLabelsFrame.of_frame (RecordsFrame.replyRecvPopDonation F1.invExt hPop1))
+  have hR2 := ((replyRecvPopDonation_runQueueStage hPop1).1 F1.invExt hR1).2
   have hX := receiveTransferCaps_eq_done req none target popped
   generalize receiveTransferCapsDone req none target popped = Dn at hX hTail
   obtain ⟨xs, st1p⟩ := Dn
   dsimp only at hTail
   have F3 := F2.trans (QueueLabelsFrame.of_frame (RecordsFrame.receiveTransferCaps F2.invExt hX))
+  have hR3 := ((receiveTransferCaps_runQueueStage hX).1 F2.invExt hR2).2
   have F4 : QueueLabelsFrame st (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) := by
     refine F3.trans ?_
     cases answer with
     | none => exact .of_frame (RecordsFrame.stageDeliveredMessage st1p prevCaller xs.capInfo F3.invExt)
-    | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prevCaller o F3.invExt
-  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at F4 hTail
+    | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prevCaller o F3.invExt hR3
+  have hR4 := ((replyRecvAnswerCaller_runQueueLinkStage answer st1p prevCaller xs.capInfo)
+    F3.invExt hR3).2
+  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at F4 hR4 hTail
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hS⟩
   · rw [hS]
-    have F := F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived c ret? _ F4.invExt))
+    have F := F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived c ret? _ F4.invExt hR4))
     exact ⟨F.stage, F.invExt⟩
   rw [hS]
   have F5 := F4.trans (QueueLabelsFrame.of_frame (receiveReturnSchedContext_induct
     (fun a b => RecordsFrame a b) true st1a tid (RecordsFrame.refl F4.invExt)
     (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid F4.invExt)))
-  have F := F5.trans (.of_frame (RecordsFrame.replyRecvNothingReceived c ret? _ F5.invExt))
+  have hR5 := ((receiveReturnSchedContext_runQueueStage true st1a tid).1 F4.invExt hR4).2
+  have F := F5.trans (.of_frame (RecordsFrame.replyRecvNothingReceived c ret? _ F5.invExt hR5))
   exact ⟨F.stage, F.invExt⟩
 
 /-- **The state a refusal of the checked entry reports carries the waiters'
 labels** (WS-SX SX34): the state itself, its busy reply's holder cancelled, or
 a reply-receive's stopped state, admitted by its receive gate. -/
 theorem QueueLabelsStage.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
-    (st : SystemState) (hInv : st.objects.invExt) :
+    (st : SystemState) (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) :
     QueueLabelsStage ctx st (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st) ∧
       (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st).objects.invExt := by
   rcases cancelReceiveBusyReply_cases_holder ctx e st with hE | ⟨_, holder, -, -, hE⟩ | hA | hB
   · rw [hE]; exact ⟨QueueLabelsStage.refl _, hInv⟩
   · rw [hE]
-    have F := QueueLabelsFrame.cancelReplyHolder st holder hInv
+    have F := QueueLabelsFrame.cancelReplyHolder st holder hInv hRings
     exact ⟨F.stage, F.invExt⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, hFlow, hS⟩ := hA.stopped
     rw [hS]
@@ -363,7 +601,7 @@ theorem QueueLabelsStage.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
           (by rw [applySyscallTaint_frame]) (applySyscallTaint_invExt hx.2)
           (by rw [applySyscallTaint_machine])
         ⟨hx.1.trans (QueueLabelsStage.of_frame F), F.invExt⟩) ?_
-    exact ⟨QueueLabelsStage.replyRecvTransferStoppedState hInv hFlow,
+    exact ⟨QueueLabelsStage.replyRecvTransferStoppedState hInv hR hD hFlow,
       replyRecvTransferStoppedState_objects_invExt hInv⟩
   · obtain ⟨tid, -, decoded, gate, rid, prevCaller, replyBadge, replyGrant, -, -, -, -, -, -, hS⟩ := hB
     rw [hS]
@@ -375,18 +613,20 @@ theorem QueueLabelsStage.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
           (by rw [applySyscallTaint_machine])
         ⟨hx.1.trans (QueueLabelsStage.of_frame F), F.invExt⟩) ?_
     rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
-        decoded tid e rid prevCaller replyBadge replyGrant st with hE | ⟨st1, hR, hE⟩ | hE
+        decoded tid e rid prevCaller replyBadge replyGrant st with hE | ⟨st1, hRep, hE⟩ | hE
     · rw [hE]; exact ⟨QueueLabelsStage.refl _, hInv⟩
     · rw [hE]
-      have F := QueueLabelsFrame.replyTransferOnCoreChecked hInv hR
+      have F := QueueLabelsFrame.replyTransferOnCoreChecked hInv hR hD hRep
       exact ⟨F.stage, F.invExt⟩
-    · rw [hE]; exact QueueLabelsStage.replyRecvTransferThenStoppedState hInv
+    · rw [hE]; exact QueueLabelsStage.replyRecvTransferThenStoppedState hInv hR hD
 
 /-- **The checked syscall entry keeps the endpoint waiters' labels**: the
 dispatch of the request the running caller's registers decode to. -/
 theorem syscallEntryChecked_queueLabelsStage {ctx : LabelingContext}
     {layout : SeLe4n.SyscallRegisterLayout} {e : CoreId} {regCount : Nat}
-    {st st' : SystemState} (hInv : st.objects.invExt) (hReady : st.retypeReady)
+    {st st' : SystemState} (E : EntryPremises st) (hReady : st.retypeReady)
+    (hNI : ∀ tid, st.scheduler.currentOnCore e = some tid → isIdleThreadId tid = false)
+    (hDel : reachableDeleteBundle st) (hCR : CurrentReady st)
     (h : syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
     QueueLabelsStage ctx st st' := by
   unfold syscallEntryChecked at h
@@ -400,15 +640,20 @@ theorem syscallEntryChecked_queueLabelsStage {ctx : LabelingContext}
   split at h
   · cases h
   rename_i decoded hDec
-  exact dispatchSyscallChecked_queueLabelsStage ctx decoded tid e st st' hInv hReady h
+  have hF := SystemState.RunQueueStage.of_frame (st := st) (st' := st) rfl rfl rfl
+  exact dispatchSyscallChecked_queueLabelsStage ctx decoded tid e st st'
+    ((E.of_ipcFrame hF (IpcFrame.of_frame rfl fun _ => rfl)).arm hCur (hNI tid hCur) hReady)
+    hDel (hCR e tid hCur) h
 
 /-- **The ABI dispatch keeps the endpoint waiters' labels**: the argument spill,
 then the checked entry, or the busy-reply cancel and a dropped fault's record, a
-capability fault's delivery (past its own gate) or the refusal's record. -/
+capability fault's delivery (past its own gate) or the refusal's record.  The
+run queues' agreement and the dequeued current threads reach the fault's
+delivery through the run-queue twin's stages. -/
 theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
-    {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (hInv : st.objects.invExt)
-    (hReady : st.retypeReady)
+    {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (E : EntryPremises st)
+    (hReady : st.retypeReady) (PR : RecordsArmPremises st) (hCR : CurrentReady st)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     QueueLabelsStage ctx st st' := by
@@ -418,27 +663,58 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
   rename_i tid hCur
   split at h
   · cases h; exact QueueLabelsStage.refl _
+  rename_i hIdle
+  have hNI : isIdleThreadId tid = false := by simpa using hIdle
   have F1 : QueueLabelsFrame st
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
-    exact QueueLabelsFrame.updateTcb st tid hInv fun _ => TcbWaitsKept.of_ipc rfl
+    exact QueueLabelsFrame.updateTcb st tid E.objInv fun _ => TcbWaitsKept.of_ipc rfl
+  have hW : SystemState.RunQueueStage st
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+    unfold Platform.FFI.writeFfiRegistersToTcb
+    exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
+  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+    E.of_ipcFrame hW (by
+      unfold Platform.FFI.writeFfiRegistersToTcb
+      exact IpcFrame.updateTcb _ _ fun _ => rfl)
+  have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore e
+      = some tid := by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur
   dsimp only at h
   split at h
-  · obtain ⟨FS, FI⟩ := QueueLabelsStage.cancelReceiveBusyReply ctx e _ F1.invExt
+  · rename_i ke hE
+    have hS := cancelReceiveBusyReply_runQueueEntryStage ctx e E1 hCur1 hNI
+    have hFF := cancelReceiveBusyReply_faultFacts E1 hCur1 hE
+    obtain ⟨hIR, hRR⟩ := hS.1.links E1.objInv E1.refined
+    have hDR := hS.2 E1.objInv E1.refined hRR E1.dequeued
+    have FS := (QueueLabelsStage.cancelReceiveBusyReply ctx e _ E1.objInv E1.rings E1.refined
+      E1.dequeued).1
     have FSt := F1.stage.trans FS
+    generalize _root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
+      at h hS hFF hIR hRR hDR FSt
     split at h
     · split at h
       · cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _
-          (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR
         rw [hL]
-        exact FSt.trans (QueueLabelsStage.of_objects_eq rfl)
-      · cases h
+        exact FSt.trans (QueueLabelsStage.of_objects_eq rfl rfl)
+      · rename_i fault hF _
+        obtain ⟨-, hCurR, hRingsR⟩ := hFF fault hF
+        cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        have W := QueueLabelsFrame.writeFaultRegistersToTcb _ tid
-          (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) FI
-        exact (FSt.trans W.stage).trans (QueueLabelsStage.faultDeliverOnCoreChecked W.invExt)
+        have W := QueueLabelsFrame.writeFaultRegistersToTcb stR tid
+          (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hIR
+        have hW2 := writeFaultRegistersToTcb_runQueueStage stR tid
+          (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
+        obtain ⟨-, hR2⟩ := hW2.1.links hIR hRR
+        have hD2 : SystemState.currentDequeuedUnique _ := hW2.2.1 none hIR hRR hR2 hDR
+        have hCur2 : (writeFaultRegistersToTcb stR tid
+            (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)).scheduler.currentOnCore e
+            = some tid := by rw [writeFaultRegistersToTcb_scheduler]; exact hCurR
+        exact (FSt.trans W.stage).trans (QueueLabelsStage.faultDeliverOnCoreChecked W.invExt
+          (waitRingsConsistent_updateTcb_keeping hIR hRingsR
+            fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩) hR2
+          (fun _ hx => hD2.unqueued hCur2 hx))
     · split at h
       · cases h
         exact FSt.trans (QueueLabelsStage.of_objects_eq
@@ -452,56 +728,82 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
           (Platform.FFI.recordSyscallRefusal_asidPools _ _ _ _ _ _ _))
   · rename_i hE
     cases h
-    exact F1.stage.trans (syscallEntryChecked_queueLabelsStage F1.invExt
-      (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hE)
+    exact F1.stage.trans (syscallEntryChecked_queueLabelsStage E1
+      (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady)
+      (fun t ht => by rw [hCur1] at ht; cases ht; exact hNI)
+      (PR.writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6).deletes
+      (hCR.writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 E.objInv) hE)
 
 /-- **The syscall step keeps the endpoint waiters' labels**: the ABI dispatch,
 then the caller's return staging, the local scheduling point, the residency
 settlement, the activation and the ledger drains, each a records' frame.  The
-store's invariant after the dispatch is the records' own
-(`syscallDispatchFromAbi_recordsStage`). -/
+run queues' agreement and the dequeued current threads after the dispatch are
+the run-queue twin's (`syscallDispatchFromAbi_runQueueEntryStage`). -/
 theorem syscallDispatchCrossCoreStep_queueLabelsStage {ctx : LabelingContext} {e : CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
-    {st : SystemState} (hK : st.kernelRecordsSound) (PR : RecordsArmPremises st)
-    (hR : CurrentReady st) :
+    {st : SystemState} (E : EntryPremises st) (hReady : st.retypeReady)
+    (PR : RecordsArmPremises st) (hCR : CurrentReady st) :
     QueueLabelsStage ctx st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).2 := by
   obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hD]
-  have hI := KernelRecords.objects_invExt (syscallDispatchFromAbi_recordsStage PR hR hD hK)
+  have S := syscallDispatchFromAbi_runQueueEntryStage E hReady hD
+  obtain ⟨hI, hR0⟩ := S.1.links E.objInv E.refined
+  have hD0 := S.2 E.objInv E.refined hR0 E.dequeued
+  have S0 := stageCallerReturnFor_runQueueStage (st.scheduler.currentOnCore e) st' e outcome
   have F0 := RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI
+  obtain ⟨-, hR1⟩ := S0.1.links hI hR0
+  have S1 := S0.entry.trans (dropReturnedContextCaller_runQueueStage
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
+    (st.scheduler.currentOnCore e) _ e).entry
   have F1 := F0.trans (RecordsFrame.dropReturnedContextCaller
     (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
-    (st.scheduler.currentOnCore e) _ e F0.invExt)
-  have F2 := F1.trans (RecordsFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt)
-  have F3 := F2.trans (RecordsFrame.settleResidencyOnCore _ e F2.invExt)
+    (st.scheduler.currentOnCore e) _ e hR1 F0.invExt)
+  obtain ⟨-, hR2⟩ := S1.1.links hI hR0
+  have S2 := S1.trans (scheduleLocalSuccessorFrom_runQueueEntryStage (st.scheduler.currentOnCore e) _ e)
+  have F2 := F1.trans (RecordsFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e
+    hR2 F1.invExt)
+  obtain ⟨-, hR3⟩ := S2.1.links hI hR0
+  have hD3 := S2.2 hI hR0 hR3 hD0
+  have F3 := F2.trans (RecordsFrame.settleResidencyOnCore _ e hR3 hD3 F2.invExt)
   have F4 := F3.trans (RecordsFrame.activateThreadOnCore _ e F3.invExt)
-  exact (syscallDispatchFromAbi_queueLabelsStage (KernelRecords.objects_invExt hK) PR.ready hD).trans
+  exact (syscallDispatchFromAbi_queueLabelsStage E hReady PR hCR hD).trans
     (QueueLabelsFrame.of_frame (F4.trans (RecordsFrame.clearLedgers _ F4.invExt))).stage
 
 /-- **The syscall entry's committed state keeps the endpoint waiters' labels**:
 the trap-frame save, the entry's IPC-buffer words handed to the state, the
-step, and the committed state dropping the words.  The records' premises and
-the running callers are read off the state the step runs from. -/
+step, and the committed state dropping the words.  The premises are read off
+the state the step runs from, carried from the entry state across the save. -/
 theorem syscallDispatchEntryState_queueLabelsStage (ctx : LabelingContext) (e : CoreId)
     (trapped : Architecture.InFlightContext)
     (frame : Option Architecture.InFlightContext) (bytes : ByteArray) (n : Nat)
-    (st : SystemState) (hK : st.kernelRecordsSound)
+    (st : SystemState) (E : EntryPremises st) (hReady : st.retypeReady)
     (PR : RecordsArmPremises (Architecture.IpcBufferRead.syncUserWords
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n))
-    (hR : CurrentReady (Architecture.IpcBufferRead.syncUserWords
+    (hCR : CurrentReady (Architecture.IpcBufferRead.syncUserWords
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n)) :
     QueueLabelsStage ctx st (Architecture.IpcBufferRead.clearUserWords
       (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
         (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2) := by
-  have hI := KernelRecords.objects_invExt hK
-  have F := RecordsFrame.saveCapturedSyscallFrame st e frame hI
+  have hS := (saveCapturedSyscallFrame_runQueueStage st e frame).trans
+    (SystemState.RunQueueStage.of_frame (Architecture.IpcBufferRead.syncUserWords_objects
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
+      (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (hS := by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (hRes := by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl))
+  have hF := (saveCapturedSyscallFrame_ipcFrame st e frame).trans
+    (IpcFrame.of_frame (Architecture.IpcBufferRead.syncUserWords_objects
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
+      fun _ => by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+  have F := RecordsFrame.saveCapturedSyscallFrame st e frame E.objInv
   have F2 := F.trans (RecordsFrame.syncUserWords _ bytes n F.invExt)
-  have hK1 := F2.preserves hK
   exact ((QueueLabelsFrame.of_frame F2).stage.trans
-    (syscallDispatchCrossCoreStep_queueLabelsStage hK1 PR hR)).trans
-    (QueueLabelsStage.of_objects_eq rfl)
+    (syscallDispatchCrossCoreStep_queueLabelsStage (E.of_ipcFrame hS hF)
+      (retypeReady_syscallEntrySynced e frame bytes n hReady) PR hCR)).trans
+    (QueueLabelsStage.of_objects_eq rfl rfl)
 
 end SeLe4n.Kernel

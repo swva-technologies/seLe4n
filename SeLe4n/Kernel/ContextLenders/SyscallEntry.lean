@@ -56,7 +56,7 @@ theorem syscallEntryChecked_lendersStage {ctx : LabelingContext}
     {layout : SeLe4n.SyscallRegisterLayout} {e : CoreId} {regCount : Nat}
     {st st' : SystemState} (hInv : st.objects.invExt)
     (P : SyscallEntryLendPremises ctx layout e regCount st) (hR : CurrentReady st)
-    (hW : endpointWaitersLabelsEqual ctx st)
+    (hD : st.currentDequeuedUnique) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) (hReady : st.retypeReady)
     (h : syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
     LendersStage ctx st st' := by
@@ -73,7 +73,7 @@ theorem syscallEntryChecked_lendersStage {ctx : LabelingContext}
   · cases h
   rename_i decoded hDec
   exact dispatchSyscallChecked_lendersStage ctx decoded tid e st st' hInv
-    (P tid (regs, s0) decoded hCur hP hDec) (hR e tid hCur) hW hA hReady h
+    (P tid (regs, s0) decoded hCur hP hDec) (hR e tid hCur) hD hW hA hReady h
 
 
 
@@ -273,13 +273,14 @@ carried across the spill, and across the cancel and the fault-register spill to
 the delivery. -/
 theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
-    {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (hInv : st.objects.invExt)
+    {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (E : EntryPremises st)
     (P : SyscallAbiLendPremises ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st)
     (hR : CurrentReady st) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) (hReady : st.retypeReady)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     LendersStage ctx st st' := by
+  have hInv := E.objInv
   unfold Platform.FFI.syscallDispatchFromAbi at h
   split at h
   · cases h; exact LendersStage.refl _
@@ -295,6 +296,12 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact QueueLabelsFrame.updateTcb st tid hInv fun _ => TcbWaitsKept.of_ipc rfl
+  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+    E.of_ipcFrame (by
+      unfold Platform.FFI.writeFfiRegistersToTcb
+      exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)) (by
+      unfold Platform.FFI.writeFfiRegistersToTcb
+      exact IpcFrame.updateTcb _ _ fun _ => rfl)
   dsimp only at h
   split at h
   · rename_i ke hE
@@ -312,7 +319,7 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have W := (W1.andThen fun hI => QueueLabelsFrame.cancelReceiveBusyReply ctx e _ hI
-            (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur) hE hF).andThen
+            E1.rings E1.refined E1.dequeued (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur) hE hF).andThen
           fun hI => QueueLabelsFrame.writeFaultRegistersToTcb _ tid
             (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hI
         exact F.stage.trans fun hFl => faultDeliverOnCoreChecked_preserves_lendingLabelsEqual _ tid _ _
@@ -329,6 +336,7 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
   · rename_i hE
     cases h
     exact F1.stage.trans (syscallEntryChecked_lendersStage F1.invExt (P.entry tid hCur) hR1
+      E1.dequeued
       (W1.waiters hW) (W1.ntfn ctx hA)
       (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hE)
 
@@ -339,8 +347,8 @@ is the records' own (`syscallDispatchFromAbi_recordsStage`); the waiters are the
 step's own state's. -/
 theorem syscallDispatchCrossCoreStep_lendersStage {ctx : LabelingContext} {e : CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
-    {st : SystemState} (hK : st.kernelRecordsSound) (PR : RecordsArmPremises st)
-    (P : SyscallAbiLendPremises ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st)
+    {st : SystemState} (hK : st.kernelRecordsSound) (E : EntryPremises st)
+    (PR : RecordsArmPremises st) (P : SyscallAbiLendPremises ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st)
     (hR : CurrentReady st) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) :
     LendersStage ctx st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
@@ -350,12 +358,12 @@ theorem syscallDispatchCrossCoreStep_lendersStage {ctx : LabelingContext} {e : C
   rw [syscallDispatchCrossCoreStep_of_ok hD]
   have hI := KernelRecords.objects_invExt (syscallDispatchFromAbi_recordsStage PR hR hD hK)
   have F0 := RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI
-  have F1 := F0.trans (RecordsFrame.dropReturnedContextCaller
+  have F1 := RecordsCoreFrame.dropReturnedContextCaller
     (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
-    (st.scheduler.currentOnCore e) _ e F0.invExt)
-  have F2 := F1.trans (RecordsFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt)
-  have F3 := F2.trans (RecordsFrame.settleResidencyOnCore _ e F2.invExt)
-  exact (syscallDispatchFromAbi_lendersStage (KernelRecords.objects_invExt hK) P hR hW hA PR.ready hD).trans
+    (st.scheduler.currentOnCore e) _ e F0.invExt
+  have F2 := RecordsCoreFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt
+  have F3 := RecordsCoreFrame.settleResidencyOnCore _ e F2.invExt
+  exact (syscallDispatchFromAbi_lendersStage E P hR hW hA PR.ready hD).trans
     (((((LendersStage.of_kept (chainObjectsKept.stageCallerReturnFor _ _ e outcome hI)).trans
       (LendersStage.of_kept (chainObjectsKept.dropReturnedContextCaller _ _ _ e))).trans
       (LendersStage.of_kept (chainObjectsKept.scheduleLocalSuccessorFrom _ _ e F1.invExt))).trans
@@ -371,8 +379,8 @@ the records, and the save and the words keep them. -/
 theorem syscallDispatchEntryState_lendersStage (ctx : LabelingContext) (e : CoreId)
     (trapped : Architecture.InFlightContext)
     (frame : Option Architecture.InFlightContext) (bytes : ByteArray) (n : Nat)
-    (st : SystemState) (hK : st.kernelRecordsSound) (hW : endpointWaitersLabelsEqual ctx st)
-    (hA : notificationLabelsAgree ctx st)
+    (st : SystemState) (hK : st.kernelRecordsSound) (E : EntryPremises st)
+    (hW : endpointWaitersLabelsEqual ctx st) (hA : notificationLabelsAgree ctx st)
     (PR : RecordsArmPremises (Architecture.IpcBufferRead.syncUserWords
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n))
     (P : ∀ syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30,
@@ -394,7 +402,19 @@ theorem syscallDispatchEntryState_lendersStage (ctx : LabelingContext) (e : Core
       (chainObjectsKept.syncUserWords _ bytes n)))
   have W := (RecordsFrame.saveCapturedSyscallFrame st e frame hI).trans
     (RecordsFrame.syncUserWords _ bytes n (RecordsFrame.saveCapturedSyscallFrame st e frame hI).invExt)
-  exact (hS.trans (syscallDispatchCrossCoreStep_lendersStage hK1 PR (P _ _ _ _ _ _ _ _ _ _ _ _) hR
+  have hRS := (saveCapturedSyscallFrame_runQueueStage st e frame).trans
+    (SystemState.RunQueueStage.of_frame (Architecture.IpcBufferRead.syncUserWords_objects
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
+      (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (hS := by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+      (hRes := by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl))
+  have hIF := (saveCapturedSyscallFrame_ipcFrame st e frame).trans
+    (IpcFrame.of_frame (Architecture.IpcBufferRead.syncUserWords_objects
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
+      fun _ => by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
+  exact (hS.trans (syscallDispatchCrossCoreStep_lendersStage hK1 (E.of_ipcFrame hRS hIF) PR (P _ _ _ _ _ _ _ _ _ _ _ _) hR
     ((QueueLabelsFrame.of_frame W).waiters hW) ((QueueLabelsFrame.of_frame W).ntfn ctx hA))).trans
     (LendersStage.of_kept (chainObjectsKept.clearUserWords _))
 

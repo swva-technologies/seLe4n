@@ -585,7 +585,8 @@ the deschedule closing the window is a dispatch; a call that links no reply
 leaves its caller `Inactive` but keeps its IPC state `.ready`. -/
 theorem endpointCallOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (payload : SendPayload) (c : CoreId)
-    (st : SystemState) (hHeads : endpointHeadsWakeable st)
+    (st : SystemState) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[caller.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
     (hCur : st.scheduler.currentOnCore c = some caller) (hNI : isIdleThreadId caller = false) :
     readyKeptStage (· = caller) st (endpointCallOnCore endpointId caller payload c st).1 := by
   unfold endpointCallOnCore
@@ -618,7 +619,7 @@ theorem endpointCallOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
                   currentOnCore_of_scheduler_eq (linkServerStashedReply_scheduler_eq _ _ _ _ hS5)
                     (currentOnCore_of_scheduler_eq
                       (storeTcbIpcStateAndMessage_scheduler_eq _ _ _ _ _ hS4) hC3)
-                have P := ((endpointQueuePopHead_runQueueStage hPop).trans
+                have P := ((endpointQueuePopHead_runQueueStage hPop hRings).trans
                   (storeTcbIpcStateAndMessage_runQueueStage hS2 rfl)).then_wake c hN
                   (hHeads.popped_blocked hPop)
                 have W := storeTcbIpcStateAndMessage_runQueueBlockStage hS4 hC3 hNI
@@ -641,7 +642,7 @@ theorem endpointCallOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
             · exact .refl _
             have hN : st2.currentNowhere receiver := (hHeads.popped hPop).of_scheduler_eq
               (storeTcbReceiveComplete_scheduler_eq _ _ _ _ hS2)
-            have P := ((endpointQueuePopHead_runQueueStage hPop).trans
+            have P := ((endpointQueuePopHead_runQueueStage hPop hRings).trans
               (storeTcbReceiveComplete_runQueueStage hS2)).then_wake c hN
               (hHeads.popped_blocked hPop)
             have D := SystemState.RunQueueStage.runDescheduleOnCore (wakeThread st2 receiver c).1 c caller
@@ -656,7 +657,7 @@ theorem endpointCallOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
         · rename_i st2 hS2
           have hC1 : st1.scheduler.currentOnCore c = some caller :=
             currentOnCore_of_scheduler_eq (endpointQueueEnqueue_scheduler_eq _ _ _ _ _ hE) hCur
-          have E1 := endpointQueueEnqueue_runQueueStage hE
+          have E1 := endpointQueueEnqueue_runQueueStage hE hRings hU
           have W := storeTcbIpcStateAndMessage_runQueueBlockStage hS2 hC1 hNI
           have D := SystemState.RunQueueDispatchStage.descheduleCurrent st2 c caller
             (currentOnCore_of_scheduler_eq
@@ -670,12 +671,13 @@ theorem endpointCallOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
 theorem endpointCallWithCapsOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (c : CoreId) (st : SystemState)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some caller)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[caller.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some caller)
     (hNI : isIdleThreadId caller = false) :
     readyKeptStage (· = caller) st
       (endpointCallWithCapsOnCore endpointId caller payload c st).1 := by
-  have s0 := (endpointCallOnCore_runQueueEntryStage endpointId caller payload c st hHeads hCur hNI).1
-  have r0 := endpointCallOnCore_readyKeptStage endpointId caller payload c st hHeads hCur hNI
+  have s0 := (endpointCallOnCore_runQueueEntryStage endpointId caller payload c st hHeads hRings hU hCur hNI).1
+  have r0 := endpointCallOnCore_readyKeptStage endpointId caller payload c st hHeads hRings hU hCur hNI
   unfold endpointCallWithCapsOnCore
   generalize endpointCallOnCore endpointId caller payload c st = r at s0 r0 ⊢
   obtain ⟨st1, r⟩ := r
@@ -691,14 +693,15 @@ theorem endpointCallWithCapsOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
 theorem endpointCallCrossCoreDispatch_readyKeptStage (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (c : CoreId) (st : SystemState)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some caller)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[caller.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some caller)
     (hNI : isIdleThreadId caller = false) :
     readyKeptStage (· = caller) st
       (endpointCallCrossCoreDispatch endpointId caller payload c st).1 := by
   have s0 := (endpointCallWithCapsOnCore_runQueueEntryStage endpointId caller payload c st
-    hHeads hCur hNI).1
+    hHeads hRings hU hCur hNI).1
   have r0 := endpointCallWithCapsOnCore_readyKeptStage endpointId caller payload c st
-    hHeads hCur hNI
+    hHeads hRings hU hCur hNI
   unfold endpointCallCrossCoreDispatch
   generalize endpointCallWithCapsOnCore endpointId caller payload c st = r at s0 r0 ⊢
   obtain ⟨st1, r⟩ := r
@@ -726,7 +729,8 @@ theorem faultSuspendOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} (st : S
 the fail-closed suspend; then the woken handler's frame and the fault record. -/
 theorem faultDeliverOnCore_readyKeptStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : Fault) (fctx : FaultContext) (c : CoreId)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some tid)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some tid)
     (hNI : isIdleThreadId tid = false) (hAct : st.activeAt tid) :
     readyKeptStage (· = tid) st (faultDeliverOnCore st tid f fctx c).1 := by
   have sus := (faultSuspendOnCore_readyKeptStage (S := (· = tid)) st tid c).trans
@@ -738,10 +742,10 @@ theorem faultDeliverOnCore_readyKeptStage (st : SystemState) (tid : SeLe4n.Threa
   · rename_i tgt _
     intro hI hR
     have s0 := (endpointCallCrossCoreDispatch_runQueueEntryStage tgt.endpoint tid
-      (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st hHeads hCur hNI
+      (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st hHeads hRings hU hCur hNI
       hI hR hAct).1
     have r0 := endpointCallCrossCoreDispatch_readyKeptStage tgt.endpoint tid
-      (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st hHeads hCur hNI
+      (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st hHeads hRings hU hCur hNI
     generalize endpointCallCrossCoreDispatch tgt.endpoint tid
       (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st = r at s0 r0 ⊢
     obtain ⟨st1, r⟩ := r
@@ -753,7 +757,8 @@ theorem faultDeliverOnCore_readyKeptStage (st : SystemState) (tid : SeLe4n.Threa
 
 theorem faultDeliverOnCoreChecked_readyKeptStage (ctx : LabelingContext) (st : SystemState)
     (tid : SeLe4n.ThreadId) (f : Fault) (fctx : FaultContext) (c : CoreId)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some tid)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some tid)
     (hNI : isIdleThreadId tid = false) (hAct : st.activeAt tid) :
     readyKeptStage (· = tid) st (faultDeliverOnCoreChecked ctx st tid f fctx c).1 := by
   have sus := (faultSuspendOnCore_readyKeptStage (S := (· = tid)) st tid c).trans
@@ -763,7 +768,7 @@ theorem faultDeliverOnCoreChecked_readyKeptStage (ctx : LabelingContext) (st : S
   split
   · exact sus
   · split
-    · exact faultDeliverOnCore_readyKeptStage st tid f fctx c hHeads hCur hNI hAct
+    · exact faultDeliverOnCore_readyKeptStage st tid f fctx c hHeads hRings hU hCur hNI hAct
     · exact sus
 
 /-- **The executing core's successor blocks no thread**: the reschedule, or
@@ -783,8 +788,8 @@ current thread**: a vacated core's dispatch blocks none, and the delivery
 blocks the faulting thread, which is that core's current thread. -/
 theorem faultEntryDeliver_readyKeptStage (lctx : LabelingContext) (st : SystemState)
     (f : Fault) (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
-    (hHeads : endpointHeadsWakeable st)
-    (hAct : ∀ t, st.scheduler.currentOnCore c = some t → st.activeAt t) :
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hD : st.currentDequeuedUnique) :
     readyKeptStage (fun t => st.scheduler.currentOnCore c = some t) st
       (faultEntryDeliver lctx st f ectx w c).2 := by
   unfold faultEntryDeliver
@@ -797,15 +802,22 @@ theorem faultEntryDeliver_readyKeptStage (lctx : LabelingContext) (st : SystemSt
     · rename_i hIdle
       intro hI hR
       have hNI : isIdleThreadId tid = false := by simpa using hIdle
-      have D := faultDeliveredState_runQueueEntryStage lctx st f ectx w c _ hI hR (hAct _ hCur)
-        hHeads hCur hNI
+      have hAct := (hD.runnable hCur).activeAt
+      have D := faultDeliveredState_runQueueEntryStage lctx st f ectx w c _ hI hR hAct
+        hHeads hRings (fun _ hx => hD.unqueued hCur hx) hCur hNI
       have hW := writeFaultRegistersToTcb_runQueueStage st tid w
+      obtain ⟨-, hRW⟩ := hW.1.links hI hR
+      have hCurW : (writeFaultRegistersToTcb st tid w).scheduler.currentOnCore c = some tid := by
+        rw [writeFaultRegistersToTcb_scheduler]; exact hCur
+      have hDW : SystemState.currentDequeuedUnique _ := hW.2.1 none hI hR hRW hD
       have r1 : readyKeptStage (· = tid) st (faultDeliveredState lctx st f ectx w c tid) :=
         (readyKeptStage.of_stage hW).trans hW.1
           (faultDeliverOnCoreChecked_readyKeptStage lctx _ tid f _ c
             (hHeads.updateTcb hI fun _ => rfl)
-            (by rw [writeFaultRegistersToTcb_scheduler]; exact hCur) hNI
-            ((hW.2.2 hI hR).activeAt (hAct _ hCur)))
+            (waitRingsConsistent_updateTcb_keeping hI hRings
+              fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
+            (fun _ hx => hDW.unqueued hCurW hx) hCurW hNI
+            ((hW.2.2 hI hR).activeAt hAct))
       exact (readyKeptStage.mono (fun t (h : t = tid) => by subst h; exact hCur)
         (r1.trans D.1 fun hI' hR' =>
           .of_stateMono (scheduleLocalSuccessorFrom_stateMono _ _ c hI' hR'))) hI hR
@@ -853,7 +865,7 @@ theorem faultEntryState_preserves_blockedNotResident (lctx : LabelingContext)
       · split
         · exact .refl _
         · exact (faultEntryDeliver_readyKeptStage lctx _ _ ectx w _ ES.endpointHeads
-            fun _ h => (ES.dequeued.runnable h).activeAt).mono
+            ES.rings ES.dequeued).mono
             fun t ht => by rwa [saveCapturedTrapFrameAt_scheduler] at ht
       · exact .refl _
   · intro hc
@@ -904,7 +916,7 @@ theorem unknownSyscallEntryState_preserves_blockedNotResident (lctx : LabelingCo
       rw [dite_eq_left h]
       split
       · exact (faultEntryDeliver_readyKeptStage lctx _ _ (unknownSyscallContext ectx) w _ ES.endpointHeads
-            fun _ h => (ES.dequeued.runnable h).activeAt).mono
+          ES.rings ES.dequeued).mono
           fun t ht => by rwa [saveCapturedSyscallFrameAt_scheduler] at ht
       · exact .refl _
   · intro hc

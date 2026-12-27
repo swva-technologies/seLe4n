@@ -1,5 +1,8 @@
 # WS-WQ — Wait queues in seL4 MCS's shape
 
+**Status: CLOSED at `v0.37.210`** (WQ1.1–WQ1.2 `v0.37.194`, WQ2.1 `v0.37.199`,
+WQ3.1–WQ3.2 `v0.37.203`, WQ3.3–WQ3.4 `v0.37.210`).
+
 The endpoint and notification wait queues become seL4 MCS's: one queue per
 object, waiters in priority order with first-come order within a priority
 (`tcbAppend`, `include/object/tcb.h`; `reorderEP` / `reorderNTFN` on a
@@ -76,7 +79,7 @@ Each PR is large but reviewable; full tiers run once per PR, on its final tree.
 | WQ3.1 | The ready queues become rings over the run links: the core's ready table keeps one head word per bucket (the last thread is the head's predecessor; 4,096 tail words, 32 KiB a core, go), a back and a front enqueue make the same link writes and differ only in the head word | `RunQueue.Layout` restated over rings (`IsRing`); enqueue, head enqueue and dequeue agreement re-proved; heap gate at 0 |
 | WQ3.2 | Each link pair packed into one word, two 32-bit thread codes (the maintainer's choice, 2026-12-25: at most 2^32 objects). Every stored object id already lies below `maxObjects` (2^16) by the store's bookkeeping, and every retype pool below 2^32 (`ObjIdPool.fits`). The fit is carried where a ring write needs it: the notification label invariant records that every stored thread key and every notification and endpoint head fits, the boot's coherence check verifies it, a carve's fresh id carries it (`carveIdFresh`, from the pool's range), and the endpoint ring proofs take it from the bookkeeping (`tcbCodesFit`) | the wait pair and the leader pair are one word each (with the run pair: six link words become four, two once WQ3.3 shares the pair); round-trip lemmas for the codec; heap and no-allocation gates unchanged or lower |
 | WQ3.3 | The run queue on the wait pair (`runPrev*`/`runNext*` deleted), as seL4-MCS (`tcbEPNext` is `tcbSchedNext`); decided 2026-12-26. No owner check on any write: one ownership invariant says a thread queued to run is ready and a thread on a ring is blocked, so no thread is on both, and every write site discharges its frame from it. The run-link erasure (`objectsAgreeOffRunLinks`) hides the pair on threads not on a ring; each transition that changes a thread's IPC state or queue membership (block, wake, cancel, suspend, priority change, donation, delete) proves the invariant kept | `runQueueRefined` and the ring invariants re-proved over the shared pair; the ownership invariant in the full bundle with a preservation theorem per transition; heap gate at 0 |
-| WQ3.4 | Docs, website hand-off (the simulator mirrors first-come `epPopHead`/`ntfnPopHead`), MINOR bump at closure | docs synced; website thread told |
+| WQ3.4 | Docs, website hand-off (the simulator mirrors first-come `epPopHead`/`ntfnPopHead`), patch bump at closure (the next minor version is reserved for the WS-SX close) | docs synced; website thread told |
 
 WQ1 is one PR, WQ2 one; WQ3.1–WQ3.2 one, WQ3.3–WQ3.4 one (the packing was brought ahead of the shared pair on 2026-12-26, so the second PR carries the largest proof change on its own). Each row's proofs land with its transition
 (no transition goes live ahead of its preservation proofs).

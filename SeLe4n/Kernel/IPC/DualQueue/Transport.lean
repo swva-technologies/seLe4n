@@ -948,8 +948,6 @@ theorem endpointQueueEnqueue_empty_sets_head
     · intro h; cases h
     split
     · intro h; cases h
-    split
-    · intro h; cases h
     cases hS : storeObject endpointId _ st with
     | error e => intro h; cases h
     | ok p =>

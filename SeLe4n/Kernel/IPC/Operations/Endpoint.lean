@@ -1088,6 +1088,13 @@ theorem recordSendCap_objectsAgreeOffRunLinks (st : SystemState) (tid : SeLe4n.T
     SystemState.objectsAgreeOffRunLinks (recordSendCap st tid badge grant grantReply) st :=
   SystemState.mapTcbInPlace_objectsAgreeOffRunLinks st tid (fun _ => rfl)
 
+/-- WS-WQ WQ3.3: …and it is a run write: the thread keeps its pair and its run
+core. -/
+theorem recordSendCap_objectsRunStep (st : SystemState) (tid : SeLe4n.ThreadId)
+    (badge : Option SeLe4n.Badge) (grant grantReply : Bool) :
+    (recordSendCap st tid badge grant grantReply).objectsRunStep st :=
+  SystemState.mapTcbInPlace_objectsRunStep st tid fun _ _ => .of_kept rfl rfl rfl
+
 /-- WS-SX SX53.2 part 8: the send-cap record is a kind-preserving write. -/
 theorem recordSendCap_kindPreservingWrite (st : SystemState) (tid : SeLe4n.ThreadId)
     (badge : Option SeLe4n.Badge) (grant grantReply : Bool) :
@@ -11422,6 +11429,84 @@ theorem ensureRunnable_objectsAgreeOffRunLinks (st : SystemState) (tid : SeLe4n.
       · exact SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks _ _ _ _
       · exact .refl _
     · exact .refl _
+/-- WS-WQ WQ3.3: the wake writes run links only of queued threads and of the
+woken one, which is queued already or ready. -/
+theorem ensureRunnable_objectsRunStep {st : SystemState} {tid : SeLe4n.ThreadId}
+    (hR : st.runQueueRefinedOnCore bootCoreId)
+    (hT : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready) :
+    (ensureRunnable st tid).objectsRunStep st := by
+  unfold ensureRunnable
+  split
+  · exact .refl _
+  · split
+    · split
+      · exact .congr rfl rfl (SystemState.runEnqueueAdmitted_objectsRunStep _ hR hT)
+      · exact .refl _
+    · exact .refl _
+
+/-- WS-WQ WQ3.3: the wake keeps every core's run queue in agreement with the
+threads' links: the append is the proven link append onto a thread no core
+holds, and the reschedule mark touches no queue. -/
+theorem ensureRunnable_runQueueRefined {st : SystemState} (tid : SeLe4n.ThreadId)
+    (hR : st.runQueueRefined) : (ensureRunnable st tid).runQueueRefined := by
+  unfold ensureRunnable
+  split
+  · exact hR
+  · split
+    · rename_i tcb hT
+      split
+      · rename_i hAdm
+        refine SystemState.runQueueRefined_of_frame (fun _ _ => rfl) rfl rfl ?_
+        exact SystemState.runEnqueueAdmitted_refined hR (by rw [hT]; rfl)
+          (SystemState.runEnqueueAdmits_ne_zero hAdm) (SystemState.runEnqueueAdmits_fits hAdm)
+          (SystemState.runEnqueueAdmits_not_contains hR hAdm)
+      · exact hR
+    · exact hR
+
+/-- WS-WQ WQ3.3: the wake moves no other thread's run core. -/
+theorem ensureRunnable_runCoreCode_ne (st : SystemState) (tid y : SeLe4n.ThreadId)
+    (hy : y ≠ tid) :
+    ((ensureRunnable st tid).getTcb? y).map TCB.runCoreCode =
+      (st.getTcb? y).map TCB.runCoreCode := by
+  unfold ensureRunnable
+  split
+  · rfl
+  · split
+    · split
+      · exact SystemState.runEnqueueAdmitted_runCoreCode_ne st bootCoreId tid y _ hy
+      · rfl
+    · rfl
+
+/-- WS-WQ: descheduling a thread queued nowhere writes no object. -/
+theorem runDescheduleOnCore_objects_of_unqueued {st : SystemState} {tid : SeLe4n.ThreadId}
+    (c : Concurrency.CoreId)
+    (h : ∀ t, st.getTcb? tid = some t → Concurrency.numCores ≤ t.runCoreCode) :
+    (st.runDescheduleOnCore c tid).objects = st.objects := by
+  show (st.runRemoveOnCore c tid).objects = st.objects
+  rw [SystemState.runRemoveOnCore_objects]
+  have hq : (st.runLinkOn c tid).queued = false := by
+    unfold SystemState.runLinkOn
+    cases hg : st.getTcb? tid with
+    | none => rfl
+    | some t =>
+        have hne : t.runCoreCode ≠ c.val := fun e => by
+          have := h t hg; rw [e] at this; exact absurd c.isLt (Nat.not_lt.mpr this)
+        simp [TCB.runLinkOn, hne, RunQueueLink.none]
+  rw [hq]; rfl
+
+/-- …in particular from the boot core. -/
+theorem removeRunnable_objects_of_unqueued {st : SystemState} {tid : SeLe4n.ThreadId}
+    (h : ∀ t, st.getTcb? tid = some t → Concurrency.numCores ≤ t.runCoreCode) :
+    (removeRunnable st tid).objects = st.objects :=
+  runDescheduleOnCore_objects_of_unqueued bootCoreId h
+
+/-- …and so does the dequeue. -/
+theorem removeRunnable_objectsRunStep {st : SystemState} (tid : SeLe4n.ThreadId)
+    (hR : st.runQueueRefinedOnCore bootCoreId) :
+    (removeRunnable st tid).objectsRunStep st :=
+  SystemState.runDescheduleOnCore_objectsRunStep tid hR
+
 
 /-- WS-SX SX53.2 part 8: `ensureRunnable` is a kind-preserving write. -/
 theorem ensureRunnable_kindPreservingWrite (st : SystemState) (tid : SeLe4n.ThreadId) :
@@ -11832,6 +11917,31 @@ theorem modifyTcb_objects {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TC
   exact ⟨tcb, hLk, lookupTcb_some_objects st tid tcb hLk,
     storeObject_objects_eq st st' tid.toObjId _ hObjInv hS,
     fun x hx => storeObject_objects_ne st st' tid.toObjId x _ hx hObjInv hS⟩
+/-- WS-WQ WQ3.3: a thread write that keeps the thread's run-queue entry keeps
+the run queue's agreement with the threads. -/
+theorem modifyTcb_runQueueRefinedOnCore {st st' : SystemState} {tid : SeLe4n.ThreadId}
+    {f : TCB → TCB} {c : SeLe4n.Kernel.Concurrency.CoreId} (hObjInv : st.objects.invExt)
+    (h : modifyTcb st tid f = .ok st') (hf : ∀ x, (f x).runLinkOn c = x.runLinkOn c)
+    (hR : st.runQueueRefinedOnCore c) : st'.runQueueRefinedOnCore c := by
+  obtain ⟨tcb, _, hPre, hAt, hFrame⟩ := modifyTcb_objects hObjInv h
+  have hL : st'.runLinkOn c = st.runLinkOn c := by
+    funext t
+    unfold SystemState.runLinkOn SystemState.getTcb?
+    by_cases hk : t.toObjId = tid.toObjId
+    · rw [hk, hAt, hPre]; exact hf tcb
+    · rw [hFrame _ hk]
+  unfold SystemState.runQueueRefinedOnCore
+  rw [hL, modifyTcb_scheduler_eq h]; exact hR
+
+/-- …so does a state-and-message write. -/
+theorem storeTcbIpcStateAndMessage_runQueueRefinedOnCore {st st' : SystemState}
+    {tid : SeLe4n.ThreadId} {s : ThreadIpcState} {m : Option IpcMessage}
+    {c : SeLe4n.Kernel.Concurrency.CoreId} (hObjInv : st.objects.invExt)
+    (h : storeTcbIpcStateAndMessage st tid s m = .ok st')
+    (hR : st.runQueueRefinedOnCore c) : st'.runQueueRefinedOnCore c := by
+  unfold storeTcbIpcStateAndMessage at h
+  exact modifyTcb_runQueueRefinedOnCore hObjInv h (fun _ => rfl) hR
+
 
 /-- WS-ZA ZA4.4: a park that blocked, read off by key: the notification records
 its first waiter once the waiter has joined, the waiter is blocked on it with no message, and no
@@ -11897,6 +12007,103 @@ theorem notificationWaitPark_block_objects {st st' : SystemState} {nid : SeLe4n.
                   fun x hx hxw => ?_⟩
                 · exact hA.get_notification_iff.mpr (by rw [hO2 _ hNW]; exact hN1)
                 · rw [hA x, hO2 _ hxw, storeObject_objects_ne st st1 nid x _ hx hObjInv hStore]
+/-- WS-WQ WQ3.3: **a park that blocked is a run-queue frame step**: the
+notification is no thread, the waiter keeps its run fields through the state
+write, and the dequeue that ends the park writes only threads the run queue
+holds (`runDescheduleOnCore_objectsRunStep`).  A waiter on no run queue
+before stays on none. -/
+theorem notificationWaitPark_block_objectsRunStep {st st' : SystemState} {nid : SeLe4n.ObjId}
+    {waiter : SeLe4n.ThreadId} (hObjInv : st.objects.invExt)
+    (hRQ : st.runQueueRefinedOnCore bootCoreId)
+    (h : notificationWaitPark nid waiter st = .ok (none, st')) :
+    st'.objectsRunStep st ∧ ∀ tw t0, st'.objects[waiter.toObjId]? = some (.tcb tw) →
+      st.objects[waiter.toObjId]? = some (.tcb t0) →
+      SeLe4n.Kernel.Concurrency.numCores ≤ t0.runCoreCode → tw.runCoreCode = t0.runCoreCode := by
+  unfold notificationWaitPark SystemState.getObject? at h
+  cases hObj : st.objects[nid]? with
+  | none => simp [hObj] at h
+  | some obj =>
+    cases obj with
+    | tcb _ | cnode _ | endpoint _ | vspaceRoot _ | untyped _
+    | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at h
+    | notification ntfn =>
+      simp only [hObj] at h
+      cases hBadge : ntfn.pendingBadge with
+      | some b =>
+        simp only [hBadge] at h
+        split at h
+        · simp at h
+        · split at h <;> simp at h
+      | none =>
+        simp only [hBadge] at h
+        cases hLookup : lookupTcb st waiter with
+        | none => simp [hLookup] at h
+        | some tcb =>
+          simp only [hLookup] at h
+          by_cases hBlocked : tcb.ipcState = .blockedOnNotification nid
+          · simp [hBlocked] at h
+          · simp only [hBlocked, ite_false] at h
+            split at h
+            · simp at h
+            · next st1 hStore =>
+              have hLookup' := lookupTcb_preserved_by_storeObject_notification
+                hLookup hObj hObjInv hStore
+              rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup'] at h
+              have hInv1 := storeObject_preserves_objects_invExt st st1 _ _ hObjInv hStore
+              have hN1 := storeObject_objects_eq st st1 nid _ hObjInv hStore
+              have hW0 := lookupTcb_some_objects st waiter tcb hLookup
+              have hNW : nid ≠ waiter.toObjId := by intro e; rw [e, hW0] at hObj; cases hObj
+              split at h
+              · simp at h
+              · next st2 hTcb =>
+                simp only [Except.ok.injEq, Prod.mk.injEq] at h
+                obtain ⟨_, hEq⟩ := h; subst hEq
+                unfold storeTcbIpcStateAndMessage at hTcb
+                have hS2 : st2.scheduler = st.scheduler :=
+                  (modifyTcb_scheduler_eq hTcb).trans
+                    (storeObject_scheduler_eq st st1 nid _ hStore)
+                obtain ⟨tcb', hLk2, _, hW2, hO2⟩ := modifyTcb_objects hInv1 hTcb
+                rw [hLookup'] at hLk2; cases hLk2
+                have hO : ∀ x, x ≠ waiter.toObjId → x ≠ nid → st2.objects[x]? = st.objects[x]? :=
+                  fun x hxw hx => by
+                    rw [hO2 _ hxw, storeObject_objects_ne st st1 nid x _ hx hObjInv hStore]
+                have hR2 : st2.runQueueRefinedOnCore bootCoreId := by
+                  have hL : st2.runLinkOn bootCoreId = st.runLinkOn bootCoreId := by
+                    funext t
+                    unfold SystemState.runLinkOn SystemState.getTcb?
+                    by_cases a : t.toObjId = waiter.toObjId
+                    · rw [a, hW2, hW0]; rfl
+                    by_cases b : t.toObjId = nid
+                    · rw [b, hO2 _ hNW, hN1, hObj]
+                    · rw [hO _ a b]
+                  unfold SystemState.runQueueRefinedOnCore
+                  rw [hL, hS2]; exact hRQ
+                have hStep := SystemState.runDescheduleOnCore_objectsRunStep (c := bootCoreId)
+                  waiter hR2
+                have hWq : ∀ tw t0, (removeRunnable st2 waiter).objects[waiter.toObjId]? =
+                    some (.tcb tw) → st.objects[waiter.toObjId]? = some (.tcb t0) →
+                    SeLe4n.Kernel.Concurrency.numCores ≤ t0.runCoreCode →
+                    tw.runCoreCode = t0.runCoreCode := fun tw t0 hx hy hU => by
+                  rw [hW0] at hy; cases hy
+                  rcases hStep _ tw _ hx hW2 with ⟨_, _, h3⟩ | ⟨hq, _⟩
+                  · exact h3
+                  · rcases hq with hq | hq
+                    · exact absurd hq (by show ¬ tcb.runCoreCode < _; omega)
+                    · exact absurd hq (by rw [TCB.ipcState_setIpcState]; exact nofun)
+                refine ⟨fun k tx ty hx hy => ?_, hWq⟩
+                by_cases a : k = waiter.toObjId
+                · subst a
+                  rw [hW0] at hy; cases hy
+                  rcases hStep _ tx _ hx hW2 with ⟨h1, h2, h3⟩ | ⟨hq, h0⟩
+                  · exact Or.inl ⟨h1, h2, h3⟩
+                  · refine Or.inr ⟨?_, h0⟩
+                    rcases hq with hq | hq
+                    · exact Or.inl hq
+                    · exact absurd hq (by rw [TCB.ipcState_setIpcState]; exact nofun)
+                · by_cases b : k = nid
+                  · subst b; rw [hObj] at hy; cases hy
+                  · exact hStep _ tx ty hx (by rw [hO _ a b]; exact hy)
+
 
 /-- WS-ZA ZA4.4: a park that consumed a badge, read off by key: the notification
 is rewritten idle with an empty queue, the waiter is made ready, and no other

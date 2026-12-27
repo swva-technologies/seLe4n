@@ -200,8 +200,11 @@ private def stFourCore : SystemState :=
       |>.withObject waiter3.toObjId (.tcb (mkTcb 923 30 (some c3)))
       |>.withObject boundT.toObjId (.tcb (mkTcb 924 35 (some c1)))
       |>.build)
-  enqueueAllOnCore (enqueueAllOnCore (enqueueAllOnCore (enqueueAllOnCore base
-    c0 [(signallerT, ⟨40⟩)]) c1 [(boundT, ⟨35⟩)]) c2 [(waiter2, ⟨30⟩)]) c3 [(waiter3, ⟨30⟩)]
+  -- Each waiter (and the bound receiver) runs on its core when it blocks, so it
+  -- is on no run queue (the dispatcher dequeues the thread it switches to); the
+  -- queue it joins on a wake is its core's.
+  withCurrentOnCore (withCurrentOnCore (withCurrentOnCore (enqueueAllOnCore base
+    c0 [(signallerT, ⟨40⟩)]) c1 boundT) c2 waiter2) c3 waiter3
 
 -- Fail-closed Option plumbing for the multi-step pipelines.
 private def okPair {α : Type} (r : SystemState × Except KernelError α) :
@@ -385,9 +388,9 @@ private def runBadgeAccumulationChecks : IO Unit := do
        | _ => false)
     assertBool "a wait on the active notification consumes the merged badge"
       (consumed == some (SeLe4n.Badge.bor badge1 badge2))
-    assertBool "the badge-path wait does NOT block the waiter (stays runnable on core 2)"
+    assertBool "the badge-path wait does NOT block the waiter (stays running on core 2)"
       (ipcStateIs st3 waiter2 .ready
-        && (st3.queuedOn c2 waiter2))
+        && st3.scheduler.currentOnCore c2 == some waiter2)
     assertBool "the consumed notification returns to idle with no pending badge"
       (match st3.objects[nId]? with
        | some (.notification ntfn) =>

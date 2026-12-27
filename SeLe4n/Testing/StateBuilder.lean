@@ -414,10 +414,15 @@ def BootstrapBuilder.withMappableRoot (builder : BootstrapBuilder) (rootId : SeL
 /-- Install `tid` as the thread current on `core`.  The dispatcher refuses a
 caller that is not current on the executing core
 (`dispatchSyscallChecked_refuses_mismatched_core`), so a fixture that drives it
-directly makes its caller current first, exactly as the trap entry finds it. -/
+directly makes its caller current first, exactly as the trap entry finds it:
+off `core`'s run queue, as the dispatcher took it off when it switched to it
+(seL4's `tcbSchedDequeue` in `switchToThread`).  The run queue shares the wait
+pair, so a caller left queued would have a wait that parks it link a pair its
+run queue still holds. -/
 def withCurrentOnCore (st : SystemState) (core : SeLe4n.Kernel.Concurrency.CoreId) (tid : SeLe4n.ThreadId) :
     SystemState :=
-  { st with scheduler := st.scheduler.setCurrentOnCore core (some tid) }
+  let s := SeLe4n.Kernel.removeRunnableOnCore st tid core
+  { s with scheduler := s.scheduler.setCurrentOnCore core (some tid) }
 
 /-- **The compiled syscall entry**, its result in the specification's shape:
 `syscallEntryCheckedK`, which the compiler runs as the routed entry the kernel
@@ -481,6 +486,23 @@ def dispatchSyscallAsCurrent (decoded : SyscallDecodeResult) (tid : SeLe4n.Threa
     Except KernelError (Unit × SystemState) :=
   dispatchSyscallCheckedAsCurrent SeLe4n.Kernel.harnessLabelingContext decoded tid core st
 
+/-- **Did a refused arm write anything?**  The state the arm refused in, `s`,
+against the state it was handed, `st1`: every object and, on every core, the
+run queue and the current thread.  A refusal reports the state it was refused
+in, and the kernel checks before it writes, so the two agree. -/
+def refusalWroteNothing (st1 s : SystemState) : Bool :=
+  st1.objects.toList == s.objects.toList &&
+  SeLe4n.Kernel.Concurrency.allCores.all fun c =>
+    st1.runQueueWalk c == s.runQueueWalk c &&
+    st1.scheduler.currentOnCore c == s.scheduler.currentOnCore c
+
+/-- **The state a suite reads after a refusal**: the caller's own pre-state `st`
+when the arm wrote nothing (the arm's input differs from `st` only by the
+harness's register and current-thread setup), else the state the arm refused
+in, so an arm that writes before it refuses fails every unchanged-state check. -/
+def refusalStateFor (st st1 s : SystemState) : SystemState :=
+  if refusalWroteNothing st1 s then st else s
+
 /-- **The kernel's receive once its operand has resolved**: the receive arm's
 body at endpoint `epId` and reply object `rid` (`endpointReceiveResolvedR`,
 seL4-MCS `receiveIPC`): an active bound notification completed, a
@@ -489,15 +511,24 @@ context returned before a blocking receive, then the leg (the dual receive, its
 capability transfer and its donation handoff), each refusal read first and
 carrying the state it was handed.  It is compiled as the receive arm runs it;
 the suites call it where they name the endpoint rather than a capability to it.
-The state is the one the receive left, or the one it refused in. -/
+The receiver is the thread running on `core`, so it is first taken off that
+core's run queue, as the dispatcher took it off when it switched to it: the run
+queue shares the wait pair, and a receive that parks the receiver links that
+pair into the endpoint's ring.  The dequeue keeps `core`'s current thread as
+it was, so a receive that completes at once leaves the receiver running.  The
+state is the one the receive left, or on a refusal the caller's own
+(`refusalStateFor`). -/
 @[noinline] def receiveOnCoreUnder (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
     SystemState × Except KernelError Unit :=
+  let st1 :=
+    let s := SeLe4n.Kernel.removeRunnableOnCore st tid core
+    { s with scheduler := s.scheduler.setCurrentOnCore core (st.scheduler.currentOnCore core) }
   match SeLe4n.Kernel.endpointReceiveResolvedR ctx epId tid
-      (SeLe4n.ReplyId.linkCode rid) core st with
+      (SeLe4n.ReplyId.linkCode rid) core st1 with
   | .ok ((), s) => (s, .ok ())
-  | .error (e, s) => (s, .error e)
+  | .error (e, s) => (refusalStateFor st st1 s, .error e)
 
 /-- `receiveOnCoreUnder` under the harness's labelling context. -/
 def receiveOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
@@ -714,23 +745,6 @@ def invokeWithCapAsCurrent (ctx : SeLe4n.Kernel.LabelingContext) (decoded : Sysc
     (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId) (cap : Capability)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
   (invokeWithCapAsCurrentRefusing ctx decoded tid core cap st).2.mapError Prod.fst
-
-/-- **Did a refused arm write anything?**  The state the arm refused in, `s`,
-against the state it was handed, `st1`: every object and, on every core, the
-run queue and the current thread.  A refusal reports the state it was refused
-in, and the kernel checks before it writes, so the two agree. -/
-def refusalWroteNothing (st1 s : SystemState) : Bool :=
-  st1.objects.toList == s.objects.toList &&
-  SeLe4n.Kernel.Concurrency.allCores.all fun c =>
-    st1.runQueueWalk c == s.runQueueWalk c &&
-    st1.scheduler.currentOnCore c == s.scheduler.currentOnCore c
-
-/-- **The state a suite reads after a refusal**: the caller's own pre-state `st`
-when the arm wrote nothing (the arm's input differs from `st` only by the
-harness's register and current-thread setup), else the state the arm refused
-in, so an arm that writes before it refuses fails every unchanged-state check. -/
-def refusalStateFor (st st1 s : SystemState) : SystemState :=
-  if refusalWroteNothing st1 s then st else s
 
 /-- **A reply issued through the kernel's reply arm**: thread `tid` made current
 on `core` and its registers set to issue `.reply` with `msg`'s words and

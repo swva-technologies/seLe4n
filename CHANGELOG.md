@@ -1,3 +1,85 @@
+## v0.37.210 — The run queue shares the wait link pair; WS-WQ closes (WS-WQ WQ3.3–WQ3.4)
+
+The last two rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). A thread's
+run-queue links are now the same pair as its wait-ring links, as seL4 MCS
+threads its scheduler and endpoint queues through one `tcbSchedNext` /
+`tcbSchedPrev` pair. Each TCB loses two link words (16 bytes). WS-WQ closes.
+
+### One link pair, owned by the thread state (WQ3.3)
+
+- `TCB.runPrevCode` / `runNextCode` are deleted; the run readers read
+  `waitPrevWord` / `waitNextWord`. A thread is queued to run exactly when
+  `runCoreCode < numCores`, and only a linkable id (`ThreadId.isLinkable`,
+  below the 32-bit code range) is enqueued (`RunQueue.Linkable`, the third
+  conjunct of `IsRing`).
+- No write checks who owns the pair. One ownership fact decides it, inside
+  `waitRingsConsistent`: a thread on a wait ring is not queued to run, and a
+  thread that is neither on a ring nor queued holds a zero pair. Every
+  transition that blocks, wakes, cancels, suspends, re-prioritises, donates
+  or deletes proves it kept.
+- `TCB.ringHeld` is the thread as a ring sees it: the record itself while
+  it waits on a ring and is off every run queue, else with the pair cleared.
+  Record views, the label invariant's TCB share and the ring footprints
+  read it, so a run-queue write keeps everything a ring owns
+  (`TCB.RunPairStep`, `objectsRunStep`, `RunPairStep.ringHeld_codes`).
+- Frames split into a core frame (`RecordsCoreFrame`, no links read) and a
+  full frame (`RecordsFrame`); run-queue writes are core frames, ring writes
+  full frames.
+- Ring preservation is now proved inside each kernel entry, not only for
+  the whole entry: cancel (every arm), the reply-holder and busy-reply
+  cancels, reply donation, the cross-core reply, fault reply, the reply
+  transfer and the reply-receive legs. Entry premises (`EntryPremises`,
+  `ReadyChain`, `JoinHeld` / `epJoinHeld` / `ntfnJoinHeld`) carry what each
+  join needs.
+- The budget-expiry timeout pass is proved quiet on every reachable state
+  (`spendBudgetOnCore_timeoutPassQuiet`): the expiring context is bound to
+  the running, ready thread, so the pass finds nothing to abort. Its
+  run-queue stage and six helpers are deleted.
+- The dispatch quiescence pack gains `blockedNowhere`: no blocked thread is
+  queued to run on any core.
+
+### Fixes found on the way
+
+- **Deleting the last capability of a runnable thread did not finalise
+  it.** The finalise admission (`threadIpcCancelAdmitted`) required a ready
+  thread's pair to be zero, which a queued thread's run links are not, so
+  the delete left the thread live. It now admits a ready thread whose pair
+  is zero or that is queued to run. Found by the suites before merge; the
+  fix shipped with the change that introduced it.
+- **The boot's label check refused every queued thread.**
+  `notificationEntryLabelsCoherent` (and the boot's inert-TCB arm in
+  `Platform/Boot/NotificationLabels.lean`) refused a nonzero pair outside a
+  notification wait; it now accepts the pair of a thread that waits on no
+  ring.
+- The test harness's ring check (`waitRingsConsistentChecks`) and trace
+  SCO-023 read the pair as the ring holds it.
+
+### Tests drive reachable states
+
+- `withCurrentOnCore` and `receiveOnCoreUnder` take the thread off its run
+  queue before making it current or blocking it, as the kernel does. Seven
+  suites that queued a blocked thread to run now start from reachable
+  states: `SmpNotificationSuite`, `SmpCrossCoreNotificationSuite`,
+  `SmpCrossCoreCallSuite`, `SmpCancellationSuite`, `NegativeStateSuite`,
+  `OperationChainSuite` and `VSpaceCapabilityBindingSuite`.
+
+### Clean-up
+
+- 37 helper theorems the shared pair left unused are deleted; two duplicate
+  pairs are merged (`RecordsFrame.core` kept over `RecordsCoreFrame.of_frame`,
+  `storeTcbReceiveComplete_ipcState_eq` over `storeTcbReceiveComplete_ready`).
+- Tier 3 anchors follow the moved theorems; the dethreading macro pins drop
+  (RunQueueAgreement/Endpoint 23 → 21, Ipc 13 → 12); the compiled-reach row
+  for `ThreadIpcState.ringWait?` is retired (the boot check now reads it).
+
+### Closure (WQ3.4)
+
+- WS-WQ is closed: endpoint, notification and run queues are rings through
+  one packed link pair per thread, waiters by priority with first-come ties,
+  inserts bounded by the 256 priorities. Its plan moves to
+  `docs/dev_history/planning/`.
+- Patch bump, not minor: the next minor version is reserved for the WS-SX
+  close.
 ## v0.37.209 — Zero-target pins, second batch: device-tree context as data, boot entries, the icache ledger as words, and no workstream code in any name
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.208): the

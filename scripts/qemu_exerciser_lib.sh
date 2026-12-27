@@ -353,9 +353,11 @@ for driver in drivers:
         # shared pair: 1872 bytes (was 1896).
         # WS-WQ WQ3.2: each ring link pair is two 32-bit codes in one word,
         # so the four ring links take two words: 1856 bytes (was 1872).
+        # WS-WQ WQ3.3: the run queue links through the wait pair, so the two
+        # run link words go: 1840 bytes (was 1856).
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1856), "sched-context/7": (3, 312), "cnode/2": (6, 728),
+            "tcb/0": (8, 1840), "sched-context/7": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64),
             "asid-pool/0": (4, 8248),

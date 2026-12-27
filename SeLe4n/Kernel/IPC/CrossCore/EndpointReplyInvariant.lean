@@ -371,6 +371,101 @@ theorem preReceiveReturnMigration_offSchedulerAgrees (st stClean : SystemState)
   · exact migrateSchedContextReplenishment_offSchedulerAgrees _ _ _ _
   · exact OffSchedulerAgrees.refl _
 
+/-- WS-WQ: two states that agree off the release links hold the same threads,
+record for record: the release links live in scheduling contexts alone. -/
+theorem TcbsAlike.of_objectsAgreeOffReleaseLinks {st st' : SystemState}
+    (h : st'.objectsAgreeOffReleaseLinks st) : TcbsAlike st.objects st'.objects := fun k t => by
+  have e := h k
+  constructor
+  · intro h1
+    rw [h1] at e
+    cases h2 : st'.objects[k]? with
+    | none => rw [h2] at e; cases e
+    | some o => rw [h2] at e; cases o <;> simp_all [KernelObject.withoutRelease]
+  · intro h2
+    rw [h2] at e
+    cases h1 : st.objects[k]? with
+    | none => rw [h1] at e; cases e
+    | some o => rw [h1] at e; cases o <;> simp_all [KernelObject.withoutRelease]
+
+/-- The donation return's migration writes scheduling contexts alone, so its
+input and output hold the same threads. -/
+theorem preReceiveReturnMigration_tcbsAlike (st stClean : SystemState)
+    (receiver : SeLe4n.ThreadId) :
+    TcbsAlike stClean.objects (preReceiveReturnMigration st stClean receiver).objects := by
+  unfold preReceiveReturnMigration
+  split
+  · exact .of_objectsAgreeOffReleaseLinks (migrateSchedContextReplenishment_agree _ _ _ _)
+  · exact fun _ _ => Iff.rfl
+
+/-- A release-link write keeps every object that is no scheduling context. -/
+theorem objectsAgreeOffReleaseLinks_get_iff_of_not_schedContext {st st' : SystemState}
+    (h : st'.objectsAgreeOffReleaseLinks st) (k : SeLe4n.ObjId) {o : KernelObject}
+    (hO : ∀ sc, o ≠ .schedContext sc) : st.objects[k]? = some o ↔ st'.objects[k]? = some o := by
+  have e := h k
+  constructor
+  · intro h1
+    rw [h1] at e
+    cases h2 : st'.objects[k]? with
+    | none => rw [h2] at e; cases e
+    | some o' => rw [h2] at e; cases o' <;> cases o <;> simp_all [KernelObject.withoutRelease]
+  · intro h2
+    rw [h2] at e
+    cases h1 : st.objects[k]? with
+    | none => rw [h1] at e; cases e
+    | some o' => rw [h1] at e; cases o' <;> cases o <;> simp_all [KernelObject.withoutRelease]
+
+/-- WS-WQ: the pre-receive context migration keeps the wait rings: it writes
+release-queue fields of a context alone. -/
+theorem preReceiveReturnMigration_waitRingsConsistent (st stClean : SystemState)
+    (receiver : SeLe4n.ThreadId) (hR : waitRingsConsistent stClean) :
+    waitRingsConsistent (preReceiveReturnMigration st stClean receiver) := by
+  have hA : (preReceiveReturnMigration st stClean receiver).objectsAgreeOffReleaseLinks stClean :=
+    preReceiveReturnMigration_agree st stClean receiver
+  have hNS : ∀ o : KernelObject, o.isRingHolder → ∀ sc, o ≠ .schedContext sc := by
+    intro o hH sc e; subst e; exact hH
+  have hT := preReceiveReturnMigration_tcbsAlike st stClean receiver
+  exact waitRingsConsistent_of_tcbLinkFrame hR
+    (fun k o hk hH => (objectsAgreeOffReleaseLinks_get_iff_of_not_schedContext hA k (hNS o hH)).mpr hk)
+    (fun k o hk hH => (objectsAgreeOffReleaseLinks_get_iff_of_not_schedContext hA k (hNS o hH)).mp hk)
+    (fun k ty hy => ⟨ty, (hT k ty).mp hy, rfl, WaitRing.SameRingFields.refl ty⟩)
+    (fun k tx hx => ⟨tx, (hT k tx).mpr hx, rfl, rfl, rfl, rfl⟩)
+
+/-- WS-WQ: every thread the pre-receive cleanup leaves was a thread before it,
+on the same run core. -/
+theorem cleanupPreReceiveDonationChecked_tcb_back {st st' : SystemState}
+    {receiver : SeLe4n.ThreadId} (hObjInv : st.objects.invExt)
+    (h : cleanupPreReceiveDonationChecked st receiver = .ok st') (k : SeLe4n.ObjId) (x : TCB)
+    (hx : st'.objects[k]? = some (.tcb x)) :
+    ∃ y, st.objects[k]? = some (.tcb y) ∧ x.runCoreCode = y.runCoreCode := by
+  rw [← cleanupPreReceiveDonationChecked_ok_eq_cleanup st st' receiver h] at hx
+  exact cleanupPreReceiveDonation_elimFrame
+    (P := fun s => ∀ k x, s.objects[k]? = some (.tcb x) →
+      ∃ y, st.objects[k]? = some (.tcb y) ∧ x.runCoreCode = y.runCoreCode)
+    hObjInv (fun k x hx => ⟨x, hx, rfl⟩)
+    (fun _ hD k x hx => by
+      obtain ⟨y, hy, c, o, rfl⟩ := hD.tcbBack k x hx
+      exact ⟨y, hy, rfl⟩) k x hx
+
+/-- WS-WQ: …and so does the migrated cleanup. -/
+theorem cleanupPreReceiveDonationMigrated_tcb_back {st st' : SystemState}
+    {receiver : SeLe4n.ThreadId} (hObjInv : st.objects.invExt)
+    (h : cleanupPreReceiveDonationMigrated st receiver = .ok st') (k : SeLe4n.ObjId) (x : TCB)
+    (hx : st'.objects[k]? = some (.tcb x)) :
+    ∃ y, st.objects[k]? = some (.tcb y) ∧ x.runCoreCode = y.runCoreCode := by
+  obtain ⟨stClean, hC, rfl⟩ := cleanupPreReceiveDonationMigrated_ok_decompose h
+  exact cleanupPreReceiveDonationChecked_tcb_back hObjInv hC k x
+    ((preReceiveReturnMigration_tcbsAlike st _ receiver k x).mpr hx)
+
+/-- WS-WQ: the migrated pre-receive cleanup keeps the wait rings. -/
+theorem cleanupPreReceiveDonationMigrated_waitRingsConsistent {st st' : SystemState}
+    {receiver : SeLe4n.ThreadId} (hObjInv : st.objects.invExt) (hR : waitRingsConsistent st)
+    (h : cleanupPreReceiveDonationMigrated st receiver = .ok st') : waitRingsConsistent st' := by
+  obtain ⟨stClean, hC, rfl⟩ := cleanupPreReceiveDonationMigrated_ok_decompose h
+  rw [← cleanupPreReceiveDonationChecked_ok_eq_cleanup st stClean receiver hC] at *
+  exact preReceiveReturnMigration_waitRingsConsistent _ _ _
+    (waitRingsConsistent_cleanupPreReceiveDonation receiver hObjInv hR)
+
 -- ============================================================================
 -- §8  SM6.D: cross-core / single-core agreement dichotomy (receive leg)
 -- ============================================================================
@@ -524,8 +619,10 @@ theorem endpointReceiveDualOnCore_post_agrees
         | error e => left; rfl
         | ok st1' =>
           simp only
+          have hTC : TcbsAlike stClean.objects stClean'.objects := by
+            rw [hMig]; exact preReceiveReturnMigration_tcbsAlike st stClean receiver
           obtain ⟨st1, hEnq, hRel1⟩ := endpointQueueEnqueue_offSchedulerAgrees endpointId true
-            receiver hRelC hInvC hInvC' hEnq'
+            receiver hRelC hTC hInvC hInvC' hEnq'
           have hInv1 : st1.objects.invExt :=
             endpointQueueEnqueue_preserves_objects_invExt endpointId true receiver stClean st1
               hInvC hEnq

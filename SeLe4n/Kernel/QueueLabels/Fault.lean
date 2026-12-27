@@ -35,11 +35,13 @@ namespace QueueLabelsFrame
 endpoint: the suspend writes the thread's scheduling state, the record its
 fault, and neither its IPC state. -/
 theorem faultSuspendRecord (st : SystemState) (t : SeLe4n.ThreadId) (c : CoreId)
-    (tf : ThreadFault) (hInv : st.objects.invExt) :
+    (tf : ThreadFault) (hInv : st.objects.invExt)
+    (hU : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.recordPendingFault
       (_root_.SeLe4n.Kernel.faultSuspendOnCore st t c) t tf) := by
   unfold _root_.SeLe4n.Kernel.recordPendingFault _root_.SeLe4n.Kernel.faultSuspendOnCore
-  exact ((of_frame (RecordsFrame.removeRunnableOnCore st t c hInv)).andThen fun h =>
+  exact ((of_frame (RecordsFrame.removeRunnableOnCoreUnqueued st t c hInv
+    fun x hx => hU x ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx))).andThen fun h =>
     updateTcb _ t (f := fun tcb => { tcb with threadState := .Inactive }) h
       fun _ => TcbWaitsKept.of_ipc rfl).andThen fun h =>
     updateTcb _ t (f := fun tcb => { tcb.setPendingFault (some tf) with ipcFaultSend := true }) h
@@ -53,16 +55,18 @@ namespace QueueLabelsGrowFrame
 thread, on the handler's endpoint**: it is the handler call, or the suspend. -/
 theorem faultDeliverOnCore {st : SystemState} {t : SeLe4n.ThreadId} {f : Fault}
     {fctx : FaultContext} {c : CoreId} {tgt : FaultHandlerTarget} (hInv : st.objects.invExt)
+    (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hU : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
     (hR : resolveFaultHandler st t = .ok tgt) :
     QueueLabelsGrowFrame t tgt.endpoint st
       (_root_.SeLe4n.Kernel.faultDeliverOnCore st t f fctx c).1 := by
-  have sus := (QueueLabelsFrame.faultSuspendRecord st t c { fault := f, context := fctx } hInv).growAt
+  have sus := (QueueLabelsFrame.faultSuspendRecord st t c { fault := f, context := fctx } hInv hU).growAt
     t tgt.endpoint
   unfold _root_.SeLe4n.Kernel.faultDeliverOnCore
   rw [hR]
   dsimp only
   have S := endpointCallCrossCoreDispatch (endpointId := tgt.endpoint) (caller := t)
-    (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c) hInv
+    (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c) hInv hRings hRQ hU
   generalize _root_.SeLe4n.Kernel.endpointCallCrossCoreDispatch tgt.endpoint t
     (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st = r at S ⊢
   obtain ⟨st1, res⟩ := r
@@ -87,9 +91,11 @@ way between the faulting thread and the handler's endpoint, gives the thread
 the endpoint's label before the handler call can block it; a denied flow
 suspends. -/
 theorem faultDeliverOnCoreChecked {st : SystemState} {t : SeLe4n.ThreadId} {f : Fault}
-    {fctx : FaultContext} {c : CoreId} (hInv : st.objects.invExt) :
+    {fctx : FaultContext} {c : CoreId} (hInv : st.objects.invExt)
+    (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hU : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) :
     QueueLabelsStage ctx st (_root_.SeLe4n.Kernel.faultDeliverOnCoreChecked ctx st t f fctx c).1 := by
-  have sus := (QueueLabelsFrame.faultSuspendRecord st t c { fault := f, context := fctx } hInv).stage
+  have sus := (QueueLabelsFrame.faultSuspendRecord st t c { fault := f, context := fctx } hInv hU).stage
     (ctx := ctx)
   unfold _root_.SeLe4n.Kernel.faultDeliverOnCoreChecked
   split
@@ -97,7 +103,7 @@ theorem faultDeliverOnCoreChecked {st : SystemState} {t : SeLe4n.ThreadId} {f : 
   · rename_i tgt hR
     split
     · rename_i hGate
-      exact (QueueLabelsGrowFrame.faultDeliverOnCore hInv hR).stage
+      exact (QueueLabelsGrowFrame.faultDeliverOnCore hInv hRings hRQ hU hR).stage
         (endpointFlowGate_implies_eq ctx tgt.endpoint _ _ hGate)
     · exact sus
 
