@@ -7,7 +7,7 @@
 
 import SeLe4n.Machine
 import SeLe4n.Kernel.Architecture.ContextRestore
-import SeLe4n.Testing.SpecCopies
+import SeLe4n.Testing.SpecCopy
 
 /-!
 # The boundary-layout probes
@@ -36,6 +36,12 @@ the kernel's archive (`scripts/build_lean_aarch64_archive.py` holds
 `SeLe4n.Testing.*` out of the closure); `lakefile.toml`'s `SeLe4nBoundaryProbes`
 library is what the host test links, beside `SeLe4n:static`.
 -/
+
+/- The layout readers the probes run are specifications the kernel image does
+not compile; the probes run their copies, generated here because the probe
+archive links no other testing module. -/
+test_copy SeLe4n.FpContext.word SeLe4n.Kernel.Architecture.InFlightContext.ofRegisterFile
+  SeLe4n.Kernel.Architecture.InFlightContext.snapshot
 
 namespace SeLe4n.Testing.BoundaryProbes
 
