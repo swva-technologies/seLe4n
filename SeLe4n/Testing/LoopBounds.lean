@@ -43,17 +43,13 @@ open SeLe4n.Kernel in
 def bounds : List (Bound × List String) := [
   -- one turn a core
   (.turns ``Concurrency.numCores, [
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedTargetsFrom.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.beginShootdownRoundForOnce.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.postShootdownRoundCoalescingOnce.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreInWindow.spec_0",
-    "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_0._redArg",
+    "List.any._at_.SeLe4n.Kernel.completeShootdownRounds.spec_0",
+    "List.foldl._at_.SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFromOnce.spec_0",
+    "List.foldl._at_.SeLe4n.Kernel.asidReleaseRound.spec_0",
+    "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownLanes.spec_0._redArg",
+    "List.forIn'.loop._at_.SeLe4n.Kernel.tlbiShootdownLanes.spec_0._redArg",
     "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_1._redArg",
-    "SeLe4n.Kernel.Architecture.coreListed",
-    "SeLe4n.Kernel.Architecture.coresWindowOpsAllEq",
-    "SeLe4n.Kernel.Architecture.coresWindowOpsMatch",
     "SeLe4n.Kernel.Architecture.fpOwnedOnCoresImpl",
-    "SeLe4n.Kernel.Architecture.windowWorkExactlyOthers",
     "SeLe4n.Kernel.Concurrency.fireRaisedOver",
     "SeLe4n.Kernel.Concurrency.stallChangedOver",
     "SeLe4n.Kernel.CoreDispatch.residentElsewhereAmong",
@@ -67,56 +63,24 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.threadCurrentOnCores",
     "SeLe4n.MachineState.fpOwnedOnCores",
     "SeLe4n.MachineState.releaseThreadOnCores",
-    "SeLe4n.MachineState.residentOnCores",
-    "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_2"]),
-  -- one turn a queued shootdown request, or an operand of one round
-  (.turns ``Architecture.maxPendingPerCore, [
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_0",
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_1",
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_0",
-    "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownOps.spec_0._redArg",
-    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1",
-    "SeLe4n.Kernel.Architecture.allInRoundWindow",
-    "SeLe4n.Kernel.Architecture.allPageOps",
-    "SeLe4n.Kernel.Architecture.appendCellsOver",
-    "SeLe4n.Kernel.Architecture.dropCells",
-    "SeLe4n.Kernel.Architecture.eraseDupOpsLoop",
-    "SeLe4n.Kernel.Architecture.holdsFullFlush",
-    "SeLe4n.Kernel.Architecture.holdsWindowWork",
-    "SeLe4n.Kernel.Architecture.opAbsentIn",
-    "SeLe4n.Kernel.Architecture.opAt",
-    "SeLe4n.Kernel.Architecture.opListed",
-    "SeLe4n.Kernel.Architecture.opsOverFrom",
-    "SeLe4n.Kernel.Architecture.routeCells",
-    "SeLe4n.Kernel.Architecture.routeOpsCells",
-    "SeLe4n.Kernel.Architecture.windowOpsAllEq",
-    "SeLe4n.Kernel.Architecture.windowOpsDistinct",
-    "SeLe4n.Kernel.Architecture.windowOpsMatch"]),
+    "SeLe4n.MachineState.residentOnCores"]),
   -- one turn a message word or register
   (.turns ``Model.maxMessageRegisters, [
-    "List.mapM.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_0",
-    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_1",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlotW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
     "SeLe4n.Kernel.Architecture.overflowDeliveryWrites",
     "SeLe4n.Kernel.captureOverflowRuns",
     "SeLe4n.Kernel.faultOverflowStore",
-    "SeLe4n.Kernel.overflowCopyStore",
+    "SeLe4n.Kernel.overflowCopyLoop",
     "SeLe4n.Kernel.overflowRegsFrom",
-    "SeLe4n.Kernel.overflowSlotsFrom",
+    "SeLe4n.Kernel.overflowSlotsCount",
     "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0",
-    "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.blockedSenderDecode.spec_0"]),
-  -- one turn an extra capability
-  (.turns ``Model.maxExtraCaps, [
-    "SeLe4n.Kernel.capStepsApply",
-    "SeLe4n.Kernel.capStepsInfoSummed",
-    "SeLe4n.Kernel.extraCapAddrsResolveFrom",
-    "SeLe4n.Kernel.extraCapsFailFrom"]),
+    "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.holdDeliveredBody.spec_1"]),
   -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.recordPhysicalWrites.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
+    "List.foldl._at_.SeLe4n.Kernel.Architecture.recordPhysicalWrites.spec_0",
     "SeLe4n.Platform.FFI.applyLedgerFrom"]),
   -- one turn an audit entry
   (.turns ``maxDeclassificationAuditEntries, [
@@ -132,8 +96,8 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalWokenPerform.spec_2"]),
   -- one turn a refill
   (.turns ``maxReplenishments, [
-    "SeLe4n.Kernel.SchedContext.mergeOverlapping",
-    "SeLe4n.Kernel.SchedContext.releaseReadyHeadN"]),
+    "SeLe4n.Kernel.SchedContext.mergeOverlappingW",
+    "SeLe4n.Kernel.SchedContext.releaseReadyHeadW"]),
   -- one unit a turn; the untyped reset clears one chunk a turn under the same
   -- preemption check (`deletePreemptAfter`)
   (.turns ``deleteWorkUnitLimit, [
@@ -175,8 +139,8 @@ def bounds : List (Bound × List String) := [
   (.asSeL4, [
     "SeLe4n.Kernel.cancelEndpointQueueImpl",
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
-    "SeLe4n.Kernel.drainDueOnCore",
-    "SeLe4n.Model.SystemState.releasePredBefore"]),
+    "SeLe4n.Kernel.drainDueOnCoreW",
+    "SeLe4n.Model.SystemState.releasePredBeforeW"]),
   -- the zero fill of a carved CNode
   (.owed, [
     "SeLe4n.WordArray.pushZeros"])]

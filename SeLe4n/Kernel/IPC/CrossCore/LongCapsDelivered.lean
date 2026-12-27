@@ -283,7 +283,7 @@ the transfer reads of them (`capTransferK`), read before the rendezvous. -/
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverLongCapsFrame
-      (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout rf len s badgeWord badged
 
@@ -393,12 +393,12 @@ frame with the transfer's report. -/
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     if donate then
       finishCallCapsDonatingLong
-        (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+        (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         caller r scId donorHome doneeHome layout rf len badgeWord badged
     else
     finishCallCapsLong
-      (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout rf len caller badgeWord badged
 
@@ -468,7 +468,7 @@ report and the caller's overflow words. -/
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverLongCapsFrameWords
-      (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r len caller badgeWord badged w0 w1 w2 w3
 
@@ -584,7 +584,7 @@ before the take. -/
     s receiverReady) s core).1.updateTcb receiver receiverReady
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    finishTakeCapsLong (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishTakeCapsLong (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver len badgeWord badged w0 w1 w2 w3
 
@@ -607,7 +607,7 @@ from the caller's saved registers before the take.  No thread is woken. -/
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)).updateTcb receiver receiverReady
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    finishTakeCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishTakeCaps (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver layout len w0 w2 w3 w4 w5
 
@@ -627,7 +627,7 @@ it. -/
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)).updateTcb receiver receiverReady
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    finishTakeCapsLong (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishTakeCapsLong (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver len badgeWord badged w0 w1 w2 w3
 

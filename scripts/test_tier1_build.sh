@@ -113,7 +113,7 @@ tier1_targets+=(SeLe4n.Testing.RuntimeEnvironmentCensus)
 tier1_targets+=(SeLe4n.Testing.DeclarationKind)
 
 # WS-RR RR7.18: every declared `LockSet` footprint has a size bound, stated at
-# the footprint's OWN arity.  The bound is what `boundedWait_under_2pl` and the
+# the footprint's OWN arity.  The bound is what `KernelExecution.boundedWait_under_2pl` and the
 # WCRT surface take as a premise, so a footprint without one is a transition
 # that reasoning is silent about — and a bound stated at fewer arguments than
 # the footprint takes is the same thing wearing the right name, because a

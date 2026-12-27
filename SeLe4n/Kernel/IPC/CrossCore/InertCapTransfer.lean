@@ -207,7 +207,7 @@ theorem receiveDepthRefused_eq (d : UInt64) :
       | none => true
       | some cap =>
         if depthWord == 0 || (64 : UInt64) < depthWord then true else
-        lookupSlotForCNodeOpK false cap (SeLe4n.CPtr.ofWord indexWord) depthWord.toNat st
+        lookupSlotForCNodeOpInRangeK false cap (SeLe4n.CPtr.ofWord indexWord) depthWord st
           (fun _ => true)
           (fun cn' sl' => (SystemState.lookupSlotCap st ⟨cn', sl'⟩).isSome))
 
@@ -232,7 +232,8 @@ theorem receivePathAbsentW_eq (st : SystemState) (tcb : TCB) (c i d : UInt64) :
         obtain ⟨e, hE⟩ := hE
         simp only [hd, decide_true, ↓reduceIte, Option.isNone_none]
       · simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte]
-        rw [lookupSlotForCNodeOpK_eq]
+        rw [lookupSlotForCNodeOpInRangeK_eq _ _ _ _ _ _ _
+          (by rw [receiveDepthRefused_eq]; simpa using hd), lookupSlotForCNodeOpK_eq]
         cases lookupSlotForCNodeOp false cap (SeLe4n.CPtr.ofWord i) d.toNat st with
         | error _ => rfl
         | ok ref' =>

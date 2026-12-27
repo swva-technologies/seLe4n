@@ -68,58 +68,6 @@ noncomputable def priorityRescheduleOnCore (st : SystemState) (running? : Option
     | none => .ok (st, none)
   else .ok (st, none)
 
-/-- **WS-ZA ZA5.2**: the seam's state, which every arm has — the local
-reschedule never refuses (`handleRescheduleSgiOnCore_eq_state`), so the seam
-never does either (`priorityRescheduleOnCore_eq_state`). -/
-@[inline] def priorityRescheduleOnCoreState (st : SystemState) (running? : Option CoreId)
-    (executingCore : CoreId) (shouldPreempt : Bool) : SystemState :=
-  if shouldPreempt then
-    match running? with
-    | some rc => if rc == executingCore then handleRescheduleOnCoreState st executingCore else st
-    | none => st
-  else st
-
-theorem priorityRescheduleOnCore_eq_state (st : SystemState) (running? : Option CoreId)
-    (executingCore : CoreId) (shouldPreempt : Bool) :
-    ∃ sgi, priorityRescheduleOnCore st running? executingCore shouldPreempt =
-      .ok (priorityRescheduleOnCoreState st running? executingCore shouldPreempt, sgi) := by
-  unfold priorityRescheduleOnCore priorityRescheduleOnCoreState
-  by_cases hP : shouldPreempt = true
-  · simp only [hP, ↓reduceIte]
-    cases running? with
-    | none => exact ⟨none, rfl⟩
-    | some rc =>
-      by_cases hE : (rc == executingCore) = true
-      · simp only [hE, ↓reduceIte, handleRescheduleSgiOnCore_eq_state]
-        exact ⟨none, rfl⟩
-      · simp only [hE, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨_, rfl⟩
-  · simp only [hP, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨none, rfl⟩
-
-/-- `priorityRescheduleOnCore` as compiled: the state (`priorityRescheduleOnCoreState`)
-and the interrupt are each chosen once and the answer is built once. -/
-def priorityRescheduleOnCoreImpl (st : SystemState) (running? : Option CoreId)
-    (executingCore : CoreId) (shouldPreempt : Bool) :
-    Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
-  .ok (priorityRescheduleOnCoreState st running? executingCore shouldPreempt,
-    if shouldPreempt then
-      match running? with
-      | some rc => if rc == executingCore then none else some (rc, SgiKind.reschedule)
-      | none => none
-    else none)
-
-@[csimp] theorem priorityRescheduleOnCore_eq_impl :
-    @priorityRescheduleOnCore = @priorityRescheduleOnCoreImpl := by
-  funext st running? executingCore shouldPreempt
-  unfold priorityRescheduleOnCore priorityRescheduleOnCoreImpl priorityRescheduleOnCoreState
-  rw [handleRescheduleSgiOnCore_eq_state]
-  cases shouldPreempt
-  · rfl
-  · cases running? with
-    | none => rfl
-    | some rc => dsimp only; cases rc == executingCore <;> rfl
-
 -- WS-BP BP7.6 (v0.36.19): `priorityRescheduleEnqueueOnly` and
 -- `priorityRescheduleOnCoreLive` are retired.  They gated the local preemption on
 -- the context-restore seam; the restore is live, so the priority arms run
@@ -213,7 +161,7 @@ their own authority and capping rules have decided *what* value to write and
 *whether* it can preempt, so naming it removes a four-line duplicate that would
 otherwise have to be kept in step by eye — and gives the information-flow layer
 one write-set obligation to discharge instead of two copies of it. -/
-def applyPriorityChangeOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def applyPriorityChangeOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (newPriority : SeLe4n.Priority) (executingCore : CoreId) (shouldPreempt : Bool) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   priorityRescheduleOnCore
@@ -251,7 +199,7 @@ keyed on the target's cores:
 
 Both cores are resolved from the **pre-state**, before the priority write, so
 the transition acts on the placement it observed. -/
-def setPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
+noncomputable def setPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
     (newPriority : SeLe4n.Priority) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getTcb? vCallerTid.val with
@@ -270,7 +218,7 @@ def setPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidTh
 /-- WS-SM SM8.B (operation): **set a thread's maximum controlled priority, across
 cores.**  When the cap bites it re-buckets on the target's home core and preempts the core
 actually running it. -/
-def setMCPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
+noncomputable def setMCPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
     (newMCP : SeLe4n.Priority) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getTcb? vCallerTid.val with
@@ -292,47 +240,6 @@ def setMCPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.Valid
           .ok (stMcp, none)
       | none => .error (.invalidArgument 0)
   | none => .error (.invalidArgument 0)
-
-/-- WS-ZA ZA5.2: `setMCPriorityOnCore`'s checks for the case that writes only
-the ceiling, read before anything is written: both threads are stored TCBs, the
-caller may grant `newMCP`, and the target's priority does not exceed it, so no
-re-bucket or preemption follows.  When they pass the operation is the in-slot
-write (`setMCPriorityOnCore_of_admitted`); a ceiling that bites takes the
-general path. -/
-@[inline] def setMCPriorityAdmitted (st : SystemState)
-    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newMCP : SeLe4n.Priority) : Bool :=
-  match st.getTcb? vCallerTid.val with
-  | none => false
-  | some callerTcb =>
-    match validatePriorityAuthority callerTcb newMCP with
-    | .error _ => false
-    | .ok () =>
-      match st.getTcb? vTargetTid.val with
-      | none => false
-      | some targetTcb => !decide (targetTcb.priority.val > newMCP.val)
-
-theorem setMCPriorityOnCore_of_admitted (st : SystemState)
-    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newMCP : SeLe4n.Priority)
-    (executingCore : CoreId) (h : setMCPriorityAdmitted st vCallerTid vTargetTid newMCP = true) :
-    setMCPriorityOnCore st vCallerTid vTargetTid newMCP executingCore =
-      .ok (st.updateTcb vTargetTid.val (fun t => { t with maxControlledPriority := newMCP }),
-        none) := by
-  unfold setMCPriorityAdmitted at h
-  cases hC : st.getTcb? vCallerTid.val with
-  | none => simp [hC] at h
-  | some callerTcb =>
-    cases hA : validatePriorityAuthority callerTcb newMCP with
-    | error e => simp [hC, hA] at h
-    | ok u =>
-      cases hT : st.getTcb? vTargetTid.val with
-      | none => simp [hC, hA, hT] at h
-      | some targetTcb =>
-        simp only [hC, hA, hT, Bool.not_eq_true', decide_eq_false_iff_not] at h
-        unfold setMCPriorityOnCore
-        rw [SystemState.getTcbWitnessed?_eq_some hT]
-        simp only [hC, hA, h, ↓reduceIte]
-        rw [SystemState.rewriteObject_tcb_eq_updateTcb hT
-          (fun t => { t with maxControlledPriority := newMCP })]
 
 /-- WS-ZA ZA5.2: the priority change's state effect (`applyPriorityChangeOnCore`
 before its preemption seam), with every read of the pre-state — the home core
@@ -374,6 +281,35 @@ the pre-state before the first write, so the state is not held across one. -/
     if here then handleRescheduleOnCoreState st' executingCore else st'
   | none => st
 
+/-- **The priority change, once the target is read, is `setPriorityPerform`**:
+the re-bucket, the key hook and the local reschedule a demotion of the running
+thread takes, which never refuses. -/
+theorem applyPriorityChangeOnCore_eq_perform (st : SystemState) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) (newPriority : SeLe4n.Priority) (executingCore : CoreId)
+    (hT : st.getTcb? tid = some tcb) :
+    ∃ sgi, applyPriorityChangeOnCore st tid tcb newPriority executingCore
+        (decide (newPriority.val < tcb.priority.val)) =
+      .ok (setPriorityPerform st tid newPriority executingCore, sgi) := by
+  unfold setPriorityPerform applyPriorityChangeOnCore priorityRescheduleOnCore
+  simp only [hT, ← applyPriorityChangeState_eq]
+  by_cases hP : decide (newPriority.val < tcb.priority.val) = true
+  · simp only [hP, ↓reduceIte, Bool.true_and]
+    cases runningCoreOf? st tid with
+    | none => exact ⟨none, rfl⟩
+    | some rc =>
+      by_cases hE : (rc == executingCore) = true
+      · have hE' : (some rc).isEqSome executingCore = true := by
+          simpa [Option.isEqSome] using hE
+        simp only [hE, hE', ↓reduceIte, handleRescheduleSgiOnCore_eq_state]
+        exact ⟨none, rfl⟩
+      · have hE' : (some rc).isEqSome executingCore = false := by
+          simpa [Option.isEqSome] using hE
+        simp only [hE, hE', Bool.false_eq_true, ↓reduceIte]
+        exact ⟨_, rfl⟩
+  · simp only [Bool.not_eq_true] at hP
+    simp only [hP, Bool.false_eq_true, ↓reduceIte, Bool.false_and]
+    exact ⟨none, rfl⟩
+
 /-- WS-ZA ZA5.2: `setPriorityOnCore`'s checks, read before anything is written:
 the caller is a stored TCB whose maximum controlled priority admits the new one,
 and the target is a stored TCB.  When they pass the operation's state is
@@ -405,31 +341,117 @@ theorem setPriorityOnCore_of_admitted (st : SystemState)
       cases hT : st.getTcb? vTargetTid.val with
       | none => simp [hC, hA, hT] at h
       | some targetTcb =>
-        unfold setPriorityOnCore setPriorityPerform applyPriorityChangeOnCore
-        simp only [hC, hA, hT, ← applyPriorityChangeState_eq]
-        obtain ⟨sgi, hS⟩ := priorityRescheduleOnCore_eq_state
-          (applyPriorityChangeState st vTargetTid.val targetTcb newPriority)
-          (runningCoreOf? st vTargetTid.val) executingCore
-          (decide (newPriority.val < targetTcb.priority.val))
-        refine ⟨sgi, ?_⟩
-        rw [hS]
-        congr 2
-        unfold priorityRescheduleOnCoreState
-        by_cases hP : decide (newPriority.val < targetTcb.priority.val) = true
-        · rw [ite_eq_left hP, hP, Bool.true_and]
-          cases runningCoreOf? st vTargetTid.val with
-          | none => rfl
-          | some rc =>
-            by_cases hE : (rc == executingCore) = true
-            · have hE' : (some rc).isEqSome executingCore = true := by
-                simpa [Option.isEqSome] using hE
-              simp only [ite_eq_left hE, ite_eq_left hE']
-            · have hE' : (some rc).isEqSome executingCore = false := by
-                simpa [Option.isEqSome] using hE
-              simp only [hE, hE', Bool.false_eq_true, ↓reduceIte]
-        · rw [ite_eq_right hP]
-          simp only [Bool.not_eq_true] at hP
-          rw [hP, Bool.false_and]; rfl
+        unfold setPriorityOnCore
+        simp only [hC, hA, hT]
+        exact applyPriorityChangeOnCore_eq_perform _ _ _ _ _ hT
+
+/-- **The refusal `setPriorityOnCore` and `setMCPriorityOnCore` answer when
+their checks fail**, read in place: a caller that is no thread, a priority past
+the caller's ceiling, a target that is no thread, in that order. -/
+@[inline] def priorityRefusal (st : SystemState) (vCallerTid : SeLe4n.ValidThreadId)
+    (p : SeLe4n.Priority) : KernelError :=
+  match st.getTcb? vCallerTid.val with
+  | none => .invalidArgument 0
+  | some callerTcb =>
+    if p.val ≤ callerTcb.maxControlledPriority.val then .invalidArgument 0
+    else .illegalAuthority
+
+theorem setPriorityOnCore_of_refused (st : SystemState)
+    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newPriority : SeLe4n.Priority)
+    (executingCore : CoreId)
+    (h : setPriorityAdmitted st vCallerTid vTargetTid newPriority executingCore = false) :
+    setPriorityOnCore st vCallerTid vTargetTid newPriority executingCore =
+      .error (priorityRefusal st vCallerTid newPriority) := by
+  unfold setPriorityAdmitted at h
+  unfold setPriorityOnCore priorityRefusal
+  cases hC : st.getTcb? vCallerTid.val with
+  | none => rfl
+  | some callerTcb =>
+    simp only [hC] at h ⊢
+    unfold validatePriorityAuthority at h ⊢
+    by_cases hA : newPriority.val ≤ callerTcb.maxControlledPriority.val
+    · simp only [hA, ↓reduceIte] at h ⊢
+      cases hT : st.getTcb? vTargetTid.val with
+      | none => rfl
+      | some _ => simp [hT] at h
+    · simp only [hA, ↓reduceIte]
+
+/-- WS-ZA ZA5.2: `setMCPriorityOnCore`'s checks, read before anything is
+written: both threads are stored TCBs and the caller may grant `newMCP`.
+When they pass the operation is `setMCPriorityPerform`
+(`setMCPriorityOnCore_of_admitted`); refused, it answers `priorityRefusal`
+(`setMCPriorityOnCore_of_refused`), so no specification runs. -/
+@[inline] def setMCPriorityAdmitted (st : SystemState)
+    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newMCP : SeLe4n.Priority) : Bool :=
+  setPriorityAdmitted st vCallerTid vTargetTid newMCP default
+
+/-- WS-ZA ZA5.2: `setMCPriorityOnCore`'s state when it is admitted: the ceiling
+written in the target's slot and, when it bites (the target's priority is
+above it, read before the write), the priority change down to it
+(`setPriorityPerform`). -/
+@[inline] def setMCPriorityPerform (st : SystemState) (tid : SeLe4n.ThreadId)
+    (newMCP : SeLe4n.Priority) (executingCore : CoreId) : SystemState :=
+  match st.getTcb? tid with
+  | some tcb =>
+    let bites := decide (tcb.priority.val > newMCP.val)
+    let st1 := st.updateTcb tid (fun t => { t with maxControlledPriority := newMCP })
+    if bites then setPriorityPerform st1 tid newMCP executingCore else st1
+  | none => st
+
+theorem setMCPriorityOnCore_of_admitted (st : SystemState)
+    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newMCP : SeLe4n.Priority)
+    (executingCore : CoreId) (h : setMCPriorityAdmitted st vCallerTid vTargetTid newMCP = true) :
+    ∃ sgi, setMCPriorityOnCore st vCallerTid vTargetTid newMCP executingCore =
+      .ok (setMCPriorityPerform st vTargetTid.val newMCP executingCore, sgi) := by
+  unfold setMCPriorityAdmitted setPriorityAdmitted at h
+  cases hC : st.getTcb? vCallerTid.val with
+  | none => simp [hC] at h
+  | some callerTcb =>
+    cases hA : validatePriorityAuthority callerTcb newMCP with
+    | error e => simp [hC, hA] at h
+    | ok u =>
+      cases hT : st.getTcb? vTargetTid.val with
+      | none => simp [hC, hA, hT] at h
+      | some targetTcb =>
+        unfold setMCPriorityOnCore setMCPriorityPerform
+        rw [SystemState.getTcbWitnessed?_eq_some hT]
+        simp only [hC, hA, hT]
+        rw [SystemState.rewriteObject_tcb_eq_updateTcb hT
+          (fun t => { t with maxControlledPriority := newMCP })]
+        by_cases hB : targetTcb.priority.val > newMCP.val
+        · have hT1 : (st.updateTcb vTargetTid.val
+              (fun t => { t with maxControlledPriority := newMCP })).getTcb? vTargetTid.val =
+              some { targetTcb with maxControlledPriority := newMCP } :=
+            SystemState.updateTcb_getTcb?_of_some hT _
+          have hD : decide (newMCP.val < ({ targetTcb with maxControlledPriority := newMCP } :
+              TCB).priority.val) = true := by simpa using hB
+          obtain ⟨sgi, hS⟩ := applyPriorityChangeOnCore_eq_perform _ _ _ newMCP executingCore hT1
+          rw [hD] at hS
+          refine ⟨sgi, ?_⟩
+          simp only [hB, ↓reduceIte, decide_true]
+          exact hS
+        · exact ⟨none, by simp only [hB, ↓reduceIte, decide_false, Bool.false_eq_true]⟩
+
+theorem setMCPriorityOnCore_of_refused (st : SystemState)
+    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newMCP : SeLe4n.Priority)
+    (executingCore : CoreId) (h : setMCPriorityAdmitted st vCallerTid vTargetTid newMCP = false) :
+    setMCPriorityOnCore st vCallerTid vTargetTid newMCP executingCore =
+      .error (priorityRefusal st vCallerTid newMCP) := by
+  unfold setMCPriorityAdmitted setPriorityAdmitted at h
+  unfold setMCPriorityOnCore priorityRefusal
+  cases hC : st.getTcb? vCallerTid.val with
+  | none => rfl
+  | some callerTcb =>
+    simp only [hC] at h ⊢
+    unfold validatePriorityAuthority at h ⊢
+    by_cases hA : newMCP.val ≤ callerTcb.maxControlledPriority.val
+    · simp only [hA, ↓reduceIte] at h ⊢
+      have hT : st.getTcb? vTargetTid.val = none := by
+        cases hT' : st.getTcb? vTargetTid.val with
+        | none => rfl
+        | some _ => simp [hT'] at h
+      rw [SystemState.getTcbWitnessed?_eq_none hT]
+    · simp only [hA, ↓reduceIte]
 
 /-- WS-SM SM8.B: a rejected authority check leaves the state untouched — both
 per-core ops are fail-closed, exactly as their single-core originals. -/

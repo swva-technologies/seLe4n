@@ -1010,7 +1010,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCore
   -- WS-ZA ZA5.4: the compiled forms (`@[csimp]`) of the two non-executed
   -- transitions beside them, unreachable exactly as those are.
-  , `SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreOnce
   , `SeLe4n.Kernel.Architecture.icFetchOnCore
   , `SeLe4n.Kernel.Architecture.icInvalidateOnCore
   , `SeLe4n.Kernel.Architecture.interruptDispatchSequence

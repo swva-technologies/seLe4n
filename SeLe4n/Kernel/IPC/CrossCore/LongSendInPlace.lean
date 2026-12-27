@@ -435,13 +435,94 @@ place**: word `i` of thread `s`'s buffer recorded as a user-word store at
 thread `r`'s slot `i`, word by word, up to the first slot of `r`'s that does
 not resolve (`overflowCopyStore_eq`).  Each word is read before the write that
 records it. -/
-def overflowCopyStore (S : SystemState) (r s : SeLe4n.ThreadId) : Nat → Nat → SystemState
+noncomputable def overflowCopyStore (S : SystemState) (r s : SeLe4n.ThreadId) : Nat → Nat → SystemState
   | _, 0 => S
   | i, n + 1 =>
     match overflowSlotOf S r i with
     | some pa => overflowCopyStore
         (S.recordPhysicalWrite (.storeUserWord pa (overflowWordAt S s i))) r s (i + 1) n
     | none => S
+
+/-- The copy reads no slot past the last: only the slots below
+`maxOverflowSlots` are written. -/
+theorem overflowCopyStore_clamp (r s : SeLe4n.ThreadId) :
+    ∀ (n i : Nat) (S : SystemState),
+      overflowCopyStore S r s i n = overflowCopyStore S r s i (min n (116 - i))
+  | 0, _, _ => by simp only [Nat.zero_min]
+  | n + 1, i, S => by
+    by_cases hi : 116 ≤ i
+    · rw [show 116 - i = 0 by omega, Nat.min_zero]
+      simp only [overflowCopyStore, overflowSlotOf_past S r i hi]
+    · rw [show min (n + 1) (116 - i) = min n (116 - (i + 1)) + 1 by omega]
+      simp only [overflowCopyStore]
+      split
+      · rw [← overflowCopyStore_clamp r s n (i + 1)]
+      · rfl
+
+/-- `overflowCopyStore` on byte counters: the slot index `i` and the slots
+left `fuel` (`overflowCopyLoop_eq`). -/
+def overflowCopyLoop (S : SystemState) (r s : SeLe4n.ThreadId) (i fuel : UInt8) : SystemState :=
+  if _h : fuel = 0 then S else
+  match overflowSlotOf S r i.toNat with
+  | some pa => overflowCopyLoop
+      (S.recordPhysicalWrite (.storeUserWord pa (overflowWordAt S s i.toNat))) r s (i + 1) (fuel - 1)
+  | none => S
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
+    rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt8.reduceToNat]
+    omega
+
+theorem overflowCopyLoop_eq (r s : SeLe4n.ThreadId) :
+    ∀ (m : Nat) (S : SystemState) (i fuel : UInt8), fuel.toNat = m → i.toNat + m < 256 →
+      overflowCopyLoop S r s i fuel = overflowCopyStore S r s i.toNat m
+  | 0, S, i, fuel, hf, _ => by
+    have : fuel = 0 := UInt8.toNat_inj.mp hf
+    subst this
+    rw [overflowCopyLoop]
+    simp only [dite_true]
+    rfl
+  | m + 1, S, i, fuel, hf, hi => by
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hf
+    rw [overflowCopyLoop, dite_eq_right hne]
+    simp only [overflowCopyStore]
+    split
+    · have hi1 : (i + 1).toNat = i.toNat + 1 := by
+        simp only [UInt8.toNat_add, UInt8.reduceToNat]; omega
+      have hf1 : (fuel - 1).toNat = m := by
+        rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+        simp only [UInt8.reduceToNat]; omega
+      rw [overflowCopyLoop_eq r s m _ (i + 1) (fuel - 1) hf1 (by omega), hi1]
+    · rfl
+
+/-- `overflowCopyStore` as compiled (`overflowCopyStore_eq_loop`): past the
+last slot nothing is written, and below it the copy runs on bytes. -/
+def overflowCopyStoreImpl (S : SystemState) (r s : SeLe4n.ThreadId) (i n : Nat) : SystemState :=
+  if 116 ≤ i then S else overflowCopyLoop S r s (UInt8.ofNat i) (UInt8.ofNat (min n 116))
+
+@[csimp] theorem overflowCopyStore_eq_loop : @overflowCopyStore = @overflowCopyStoreImpl := by
+  funext S r s i n
+  unfold overflowCopyStoreImpl
+  split
+  · rename_i hi
+    rw [overflowCopyStore_clamp, show 116 - i = 0 by omega, Nat.min_zero]
+    rfl
+  · rename_i hi
+    have hI : (UInt8.ofNat i).toNat = i := by simp only [UInt8.toNat_ofNat']; omega
+    have hN : (UInt8.ofNat (min n 116)).toNat = min n 116 := by
+      simp only [UInt8.toNat_ofNat']; omega
+    rw [overflowCopyLoop_eq r s (min n 116) S _ _ hN (by omega), hI,
+      overflowCopyStore_clamp r s n i, overflowCopyStore_clamp r s (min n 116) i]
+    congr 1
+    omega
+
+theorem overflowCopyStore_overflowWordsOf (S : SystemState) (r s : SeLe4n.ThreadId) (len : Nat) :
+    overflowCopyStore S r s 0 (overflowWordsOf len) = overflowCopyStore S r s 0 (len - 4) := by
+  unfold overflowWordsOf
+  rw [overflowCopyStore_clamp r s (min (len - 4) 116), overflowCopyStore_clamp r s (len - 4)]
+  congr 1
+  omega
 
 theorem overflowCopyStore_eq (r s : SeLe4n.ThreadId) (X : SystemState) (t : TCB) (Y : SystemState) :
     ∀ (n i : Nat) (S : SystemState),
@@ -489,11 +570,55 @@ layout's message registers of `rf` and the rest the overflow slots of thread
 /-- The message-info word a long send's delivered frame carries, `k` overflow
 words having arrived and `capInfo` the capability transfer's report
 (`returnMessageInfo`).  Out of line, as `regMessageInfoWord`. -/
-@[noinline] def longMessageInfoWord (len k capInfo : Nat) : UInt64 :=
+noncomputable def longMessageInfoWord (len k capInfo : Nat) : UInt64 :=
   (({ length := min (min len (4 + k)) maxMessageRegisters
       extraCaps := capInfo % 4
       label := min 0 (Architecture.errorLabelBase - 1)
       capsUnwrapped := capInfo / 4 % 8 } : MessageInfo).encode).toUInt64
+
+/-- The length a long frame reports, as a word: the message's length, the
+inline words and the overflow words arrived, and the protocol's maximum, the
+least of the three.  An overflow count past the maximum leaves the length to the
+other two, so the word sum never wraps (`longFrameLengthWord_eq`). -/
+@[inline] def longFrameLengthWord (len k : Nat) : UInt64 :=
+  let l := UInt64.ofNat (min len maxMessageRegisters)
+  if maxMessageRegisters - 4 ≤ k then l else
+    let s := UInt64.ofNat k + 4
+    if l ≤ s then l else s
+
+theorem longFrameLengthWord_eq (len k : Nat) :
+    UInt64.ofNat (min (min len (4 + k)) maxMessageRegisters) = longFrameLengthWord len k := by
+  unfold longFrameLengthWord maxMessageRegisters
+  apply UInt64.toNat_inj.mp
+  dsimp only
+  split
+  · simp only [UInt64.toNat_ofNat']
+    congr 1
+    omega
+  · rename_i hk
+    have hs : (UInt64.ofNat k + 4).toNat = k + 4 := by
+      simp only [UInt64.toNat_add, UInt64.toNat_ofNat', UInt64.reduceToNat]
+      omega
+    split
+    · rename_i hl
+      rw [UInt64.le_iff_toNat_le, hs, UInt64.toNat_ofNat'] at hl
+      simp only [UInt64.toNat_ofNat']
+      congr 1
+      omega
+    · rename_i hl
+      rw [UInt64.le_iff_toNat_le, hs, UInt64.toNat_ofNat'] at hl
+      rw [hs, UInt64.toNat_ofNat']
+      omega
+
+/-- `longMessageInfoWord` as compiled, on words (`longMessageInfoWord_eq_word`). -/
+@[noinline] def longMessageInfoWordW (len k capInfo : Nat) : UInt64 :=
+  Architecture.deliveredInfoWord (longFrameLengthWord len k) (UInt64.ofNat capInfo)
+
+@[csimp] theorem longMessageInfoWord_eq_word : @longMessageInfoWord = @longMessageInfoWordW := by
+  funext len k capInfo
+  unfold longMessageInfoWord longMessageInfoWordW
+  rw [Architecture.deliveredInfoWord_eq _ _
+    (Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by decide)), longFrameLengthWord_eq]
 
 /-- The long message held where the woken receiver is, unexpectedly, not ready.
 Out of line, so the message is built only on that path, its badge option
@@ -518,13 +643,13 @@ reads what it needs before it writes (`deliverLongSendFrame_eq`). -/
   match X.getTcb? r with
   | some t =>
     if t.ipcState = .ready then
-      let k := overflowSlotsFrom X r 0 (len - 4)
+      let k := overflowSlotsFrom X r 0 (overflowWordsOf len)
       overflowCopyStore
         (X.mapTcbInPlace r (withFrameWords (Architecture.badgeWordIf badgeWord badged)
           (longMessageInfoWord len k capInfo) (Architecture.regMessageWord layout rf len 0)
           (Architecture.regMessageWord layout rf len 1) (Architecture.regMessageWord layout rf len 2)
           (Architecture.regMessageWord layout rf len 3)))
-        r s 0 (len - 4)
+        r s 0 (overflowWordsOf len)
     else holdLongSendMessage X r layout rf len s badgeWord badged
   | none => X
 
@@ -538,11 +663,11 @@ not ready is left as it is: the delivery is only called on one made ready. -/
   match X.getTcb? r with
   | some t =>
     if t.ipcState = .ready then
-      let k := overflowSlotsFrom X r 0 (len - 4)
+      let k := overflowSlotsFrom X r 0 (overflowWordsOf len)
       overflowCopyStore
         (X.mapTcbInPlace r (withFrameWords (Architecture.badgeWordIf badgeWord badged)
           (longMessageInfoWord len k capInfo) w0 w1 w2 w3))
-        r s 0 (len - 4)
+        r s 0 (overflowWordsOf len)
     else X
   | none => X
 
@@ -655,7 +780,8 @@ theorem deliverLongSendFrame_eq (X Y : SystemState) (r s : SeLe4n.ThreadId)
             (fun _ => ⟨rfl, rfl⟩)).words.trans hA
       have hC := overflowSlotsFrom_eq X r X t hX (overflowRegsFrom Y s 0 (len - 4)) 0
       rw [overflowRegsFrom_length] at hC
-      rw [overflowCopyStore_eq r s X t Y _ 0 _ (hS _ _ _ _ _ _) (hAg _ _ _ _ _ _), hC,
+      rw [overflowSlotsFrom_overflowWordsOf, overflowCopyStore_overflowWordsOf,
+        overflowCopyStore_eq r s X t Y _ 0 _ (hS _ _ _ _ _ _) (hAg _ _ _ _ _ _), hC,
         longSendFrame_eq layout rf Y s len _ capInfo badgeWord badged hSize hLen]
     · unfold holdLongSendMessage longSendMessage
       rw [hA.overflowRegsFrom]

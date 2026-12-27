@@ -51,13 +51,13 @@ reader's three, beside the writer's (31).
 * The RwLock refinement entry pointed at `rust_rwLock_refines_lean`,
   which takes `ListBlockBisim` — the per-block simulation obligation —
   as a hypothesis, i.e. assumes its own conclusion block by block.
-  RR6.19 points it at `rust_rwLock_refines_lean_honest`, whose only
+  RR6.19 points it at `RwLockState.refined_by_rust_rwLock_honest`, whose only
   hypotheses are the initial simulation, well-formedness, and the
   trace's *shape*.
 * RR6.9 registers the **deployed** lock's refinement: `lock_bridge.rs`'s
   pool holds `QueuedRwLock` since RR6.10, and
-  `queuedRwLock_refines_rwLockSpec` plus
-  `queuedRwLock_admits_in_spec_order` are what say that lock satisfies
+  `RwLockState.refined_by_queuedRwLock` plus
+  `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` are what say that lock satisfies
   the specification — including the FIFO admission the CAS-retry lock
   does not have.
 
@@ -213,7 +213,7 @@ def lockPrimitives : List LockPrimitiveTheorem := [
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_writer_cycle_budget_at_unit_cost,
     category    := .rwLock },
   { description := "RwLock reader liveness: a queued reader that does not withdraw is admitted as a reader within depth x (maxDelay+1) LOCK OPERATIONS under FairTrace",
-    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_reader_liveness,
+    identifier  := `SeLe4n.Kernel.Concurrency.RwLockExecution.reader_liveness,
     category    := .rwLock },
   { description := "RwLock reader liveness in CYCLES: the reader's own admission within depth x (maxDelay+1) x tCs cycles, under a per-critical-section ceiling",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_reader_admitted_within_cycle_budget,
@@ -237,16 +237,16 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   -- payoff.  See `Locks.TicketLockRefinement`, `Locks.RwLockRefinement`
   -- and `Locks.QueuedRwLockRefinement`.
   { description := "TicketLock Rust impl refines Lean spec over traces (WS-RR RR6.14)",
-    identifier  := `SeLe4n.Kernel.Concurrency.rust_ticketLock_refines_lean,
+    identifier  := `SeLe4n.Kernel.Concurrency.TicketLockState.refined_by_rust_ticketLock,
     category    := .refinement },
   { description := "CAS-retry RwLock refines the Lean spec over honest traces, assuming no per-block obligation (WS-RR RR6.19)",
-    identifier  := `SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest,
+    identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest,
     category    := .refinement },
   { description := "Deployed QueuedRwLock refines the Lean spec end to end, queue included (WS-RR RR6.9)",
-    identifier  := `SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec,
+    identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock,
     category    := .refinement },
   { description := "Deployed QueuedRwLock admits waiters in the spec's queue order (WS-RR RR6.9)",
-    identifier  := `SeLe4n.Kernel.Concurrency.queuedRwLock_admits_in_spec_order,
+    identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.waiters_hold_queuedRwLock_tickets_in_order,
     category    := .refinement }
 ]
 
@@ -315,7 +315,7 @@ set_option maxRecDepth 4096 in
     that's been deleted but still has an entry would pass the
     surface check via the duplicate).
 
-    With `rust_ticketLock_refines_lean` named substantively in
+    With `TicketLockState.refined_by_rust_ticketLock` named substantively in
     `Locks/TicketLockRefinement.lean` (no aliasing), every entry's
     `Lean.Name` is unique across the whole inventory. -/
 theorem lockPrimitives_identifiers_nodup :

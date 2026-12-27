@@ -1012,7 +1012,7 @@ the slot and the bits left, or the lookup fault. -/
     (fun cnode slot n => .ok ({ cnode, slot }, n.toNat))
 
 /-- **A capability transfer through the kernel's in-place loop**: up to three
-capabilities, read from their source slots, run through `capStepsApply` and `capStepsInfo`, the compiled loop
+capabilities, read from their source slots, run through `capStepsApply` and `capStepsReport`, the compiled loop
 `ipcUnwrapCapsLoop_eq_capSteps` proves equal to the specification's
 `ipcUnwrapCaps`.  `ep` is the endpoint the message was sent on (badged
 capabilities to it unwrap); `slot?` is the receive slot, `none` when the receiver
@@ -1029,8 +1029,8 @@ def capTransferCompiled (caps : Array TransferCap) (ep : SeLe4n.ObjId) (rt : TCB
     | none => (false, ep, default)
   (SeLe4n.Kernel.capStepsApply ep true rt.bufferFrame rt.bufferRights rt.ipcBuffer
       (rc 0) (rs 0) (rc 1) (rs 1) (rc 2) (rs 2) dcn dsl 0 n free st,
-   SeLe4n.Kernel.capStepsInfo ep true (rc 0) (rs 0) (rc 1) (rs 1)
-      (rc 2) (rs 2) dcn dsl st 0 n free 0 0)
+   SeLe4n.Kernel.capStepsReport ep true (rc 0) (rs 0) (rc 1) (rs 1)
+      (rc 2) (rs 2) dcn dsl st n free)
 
 /-- **What a receive reported about the capabilities it took**, read where the
 kernel writes it: the receiver's `x1` message info, whose `extraCaps` (bits 7-8)

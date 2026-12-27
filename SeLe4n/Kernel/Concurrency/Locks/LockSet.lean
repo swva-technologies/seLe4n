@@ -55,7 +55,7 @@ canonical with respect to its declared modes.
 * SM3.C (`withLockSet` 2PL combinator) — folds
   `lockAcquireSequence` to acquire in ascending order, then folds
   the reverse to release in descending order.
-* SM3.D (`deadlockFreedom_under_2pl_and_ordering`) — appeals to
+* SM3.D (`KernelExecution.deadlockFreedom_under_2pl_and_ordering`) — appeals to
   `lockAcquireSequence_ordered` to discharge the lock-ladder
   invariant that closes any potential wait-cycle.
 -/
@@ -1002,7 +1002,7 @@ reachable `.replyRecv` was back to **eighteen** and **seventeen**, exactly where
 PR #894's review left them.  (WS-HP HP6.2 made the eighteen unconditional and
 retired the seventeen, and HP7 deleted both facts: see the HP paragraphs below.)
 Twenty-two was what the *definition* could then produce over all argument values,
-which is what `boundedWait_under_2pl` and the WCRT surface must consume.
+which is what `KernelExecution.boundedWait_under_2pl` and the WCRT surface must consume.
 
 **WS-RM (`v0.35.6`): 21 → 22**, on that same arm for the sixth time, and again
 for a member the arm writes.  seL4's `reply_remove` takes the answered frame off
