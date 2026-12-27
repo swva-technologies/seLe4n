@@ -26807,27 +26807,41 @@ fn fp_alternates_across_domains(which: &str) -> bool {
         ),
         invocation("fp-domains-upper-resume", TCB_RESUME, UPPER_THREAD_CAP, [0; 4]),
     ];
-    let root_yields = kernel_step("fp-domains-root-yields", YIELD);
-    let upper_yields = kernel_step("fp-domains-upper-yields", YIELD);
+    // Each round's steps carry their own names: the gate reads each name once
+    // a run.
+    let rounds = [
+        (
+            "fp-domains-root-access",
+            "fp-domains-root-yields",
+            "fp-domains-upper-access",
+            "fp-domains-upper-yields",
+        ),
+        (
+            "fp-domains-root-access-again",
+            "fp-domains-root-yields-again",
+            "fp-domains-upper-access-again",
+            "fp-domains-upper-yields-again",
+        ),
+    ];
     if !unmeasured_all(&setup, "the upper-domain thread's setup failed") {
         return false;
     }
     let mut root_has = None;
     let mut upper_has = None;
-    for _ in 0..2 {
-        if !fp_domain_access("fp-domains-root-access", which, root_has, FP_UPPER_MARKER) {
+    for (root_access, root_yields, upper_access, upper_yields) in rounds {
+        if !fp_domain_access(root_access, which, root_has, FP_UPPER_MARKER) {
             return false;
         }
         fp_write_d0(FP_ROOT_MARKER);
         root_has = Some(FP_ROOT_MARKER);
-        if heap_allocations_round_trip(&root_yields, which) != Some(true)
-            || !fp_domain_access("fp-domains-upper-access", which, upper_has, FP_ROOT_MARKER)
+        if heap_allocations_round_trip(&kernel_step(root_yields, YIELD), which) != Some(true)
+            || !fp_domain_access(upper_access, which, upper_has, FP_ROOT_MARKER)
         {
             return false;
         }
         fp_write_d0(FP_UPPER_MARKER);
         upper_has = Some(FP_UPPER_MARKER);
-        if heap_allocations_round_trip(&upper_yields, which) != Some(true) {
+        if heap_allocations_round_trip(&kernel_step(upper_yields, YIELD), which) != Some(true) {
             return false;
         }
     }
