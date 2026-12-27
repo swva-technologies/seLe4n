@@ -1229,7 +1229,7 @@ theorem finaliseReplyUnheldPop (st : SystemState) (x : SeLe4n.ObjId) (r : Reply)
     unfold replyUnheldPopAdmitted at hAd
     rw [hN] at hAd
     simp only [Bool.and_eq_true] at hAd
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hHd, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hAd
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hAd
     cases hS : st.getSchedContext? s with
     | none => rw [hS] at hHd; cases hHd
     | some sc =>

@@ -4427,9 +4427,9 @@ is stated over, so the inventory's coverage claim names the set it actually
 covers instead of an off-by-one against `SyscallId.count`. -/
 noncomputable def declaresStaticLockFootprint : SyscallId → Bool
   | .cspaceRevoke => false
-  -- **WS-ZA ZA4.3**: a yield that exhausts a budget times out every IPC wait the
-  -- SchedContext bounded (`timeoutBlockedThreads`, the timer tick's own arm),
-  -- a set the state discovers, as the tick's is.  Its scheduler-domain footprint is
+  -- **WS-ZA ZA4.3**: a yield charges and re-places the caller's SchedContext,
+  -- through the timer tick's own charge (`spendBudgetOnCore`), so its writes follow the state as
+  -- the tick's do.  Its scheduler-domain footprint is
   -- declared (`schedLockSetForSyscall`), and that footprint holds the
   -- object-store write lock, which covers every object it writes.
   | .yield => false

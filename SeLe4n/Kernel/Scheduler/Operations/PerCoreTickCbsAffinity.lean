@@ -49,10 +49,8 @@ hypothesis.
   preserves both, via the per-step `processOneReplenishmentOnCore` frame folded over
   the due-list.
 * **Budget-phase frames** (§3b): every write of the budget tick keeps every
-  thread's home and every context's bound thread (`homeBindFrame`) — the timeout
-  pass's abort through `abortPendingIpcOnEndpoint_tcb_lookup` /
-  `_binding_backward` and the SchedContext backward / forward frames under
-  `invExt` alone — and the exhausting arm's one new entry, its context re-placed on
+  thread's home and every context's bound thread (`homeBindFrame`) — through the
+  SchedContext backward / forward frames under `invExt` alone — and the exhausting arm's one new entry, its context re-placed on
   the tick core, is homed there when the charged thread is
   (`currentBoundHomedOnCore`: homed on the tick core, the bound thread of its
   context).

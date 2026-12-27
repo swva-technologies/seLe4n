@@ -1557,7 +1557,7 @@ bundle transfers from the delivery's post-state
 (`notificationSignalDeclassifiedOnCore_ipcInvariantFull_transfer`), and the
 delivery's own bundle is the bound-aware signal's
 (`notificationSignalBoundOnCore_preserves_ipcInvariantFull`), whose
-non-bundle premises are the wait rings and the empty timeout budgets. -/
+non-bundle premise is the wait rings. -/
 
 /-- WS-SM SM9.C.4: the whole `proofLayerInvariantBundle` across the audit fold
 at any accumulator — each append is a trail write, and the SM8.C.8 carriage
@@ -1692,14 +1692,13 @@ theorem notificationSignalDeclassifiedOnCore_preserves_ipcInvariantFull
     (st st' : SystemState) (sgi : Option (CoreId × SgiKind))
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
     (hNWC : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hStep : notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge c st =
       (st', .ok sgi)) :
     ipcInvariantFull st' :=
   notificationSignalDeclassifiedOnCore_ipcInvariantFull_transfer ctx declPolicy
     notificationId badge c st st' sgi
     (notificationSignalBoundOnCore_preserves_ipcInvariantFull notificationId badge c st hInv
-      hObjInv hNWC hAllBudgetsNone) hStep
+      hObjInv hNWC) hStep
 
 /-- WS-SM SM9.C.3: **the per-core bundle**, from the whole-bundle form. -/
 theorem notificationSignalDeclassifiedOnCore_ipcInvariantFull_perCore_transfer

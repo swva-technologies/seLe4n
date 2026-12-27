@@ -3435,7 +3435,7 @@ open SeLe4n.Kernel
 #check @crossSubsystemInvariant_smp_dominates_structural
 -- SM5.I.8 / SM5.F budget-tick closure: the qcc-free run-queue safety sub-bundle
 -- preserved through timerTickBudgetOnCore (incl. the bound-budget-exhausted
--- timeoutBlockedThreads path) + the FULLY CLOSED per-core timer-tick capstone.
+-- path) + the FULLY CLOSED per-core timer-tick capstone.
 #check @runQueueSafetyOnCore
 #check @schedulerInvariantStructuralRegNodup_perCore_to_runQueueSafety
 #check @ensureRunnable_preserves_runQueueSafetyOnCore

@@ -6350,7 +6350,7 @@ theorem consumeCallerReply_nonTcbNonReply_agree
 /-- WS-SM SM6.D (PR #827 #3 fold), transport (b, forward): a post-`consumeCallerReply`
 `.tcb` lookup transports back to a pre-state `.tcb` lookup agreeing on every field
 any `ipcInvariantFull` conjunct reads (ipcState, pendingMessage,
-waitNext/Prev, schedContextBinding, timeoutBudget).  The consume's only TCB
+waitNext/Prev, schedContextBinding).  The consume's only TCB
 write is the caller's `replyObject := none`, whose other projections are
 definitionally unchanged; every other slot is untouched. -/
 theorem consumeCallerReply_tcb_forward
@@ -6361,8 +6361,7 @@ theorem consumeCallerReply_tcb_forward
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
         tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
-        tx.schedContextBinding = ty.schedContextBinding ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.schedContextBinding = ty.schedContextBinding := by
   intro s tx hObj
   unfold consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
@@ -6376,13 +6375,12 @@ theorem consumeCallerReply_tcb_forward
     have hLeg2 : ∃ t1, st1.objects[s]? = some (.tcb t1) ∧
         tx.ipcState = t1.ipcState ∧ tx.pendingMessage = t1.pendingMessage ∧
         tx.waitNext = t1.waitNext ∧ tx.waitPrev = t1.waitPrev ∧
-        tx.schedContextBinding = t1.schedContextBinding ∧
-        tx.timeoutBudget = t1.timeoutBudget := by
+        tx.schedContextBinding = t1.schedContextBinding := by
       cases hT : st1.getTcb? caller with
       | none =>
         simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
         rw [hStep]
-        exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl⟩
       | some tcb =>
         simp only [hT] at hStep
         by_cases hs : s = caller.toObjId
@@ -6390,9 +6388,9 @@ theorem consumeCallerReply_tcb_forward
           rw [storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep] at hObj
           cases hObj
           exact ⟨tcb, (getTcb?_eq_some_iff st1 caller tcb).mp hT,
-            rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl⟩
         · rw [storeObject_objects_ne st1 st' caller.toObjId s _ hs hObjInv1 hStep] at hObj
-          exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl⟩
     -- Transport through the `consumeReply` leg (a `.reply` write, TCB-invisible).
     obtain ⟨t1, hT1, hEqs⟩ := hLeg2
     have hLeg1 : st.objects[s]? = some (.tcb t1) := by
@@ -6421,8 +6419,7 @@ theorem consumeCallerReply_tcb_backward
       ∃ tx, st'.objects[s]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
         tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
-        tx.schedContextBinding = ty.schedContextBinding ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.schedContextBinding = ty.schedContextBinding := by
   intro s ty hObj
   unfold consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
@@ -6450,7 +6447,7 @@ theorem consumeCallerReply_tcb_backward
     | none =>
       simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       rw [← hStep]
-      exact ⟨ty, hLeg1, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨ty, hLeg1, rfl, rfl, rfl, rfl, rfl⟩
     | some tcb =>
       simp only [hT] at hStep
       by_cases hs : s = caller.toObjId
@@ -6461,8 +6458,8 @@ theorem consumeCallerReply_tcb_backward
         subst hEq
         exact ⟨{ ty with replyObjectCode := 0 },
           storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · refine ⟨ty, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl⟩
+      · refine ⟨ty, ?_, rfl, rfl, rfl, rfl, rfl⟩
         rw [storeObject_objects_ne st1 st' caller.toObjId s _ hs hObjInv1 hStep]
         exact hLeg1
 

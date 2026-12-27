@@ -265,21 +265,21 @@ theorem FinaliseYieldStep.schedContextCleanup {P : SystemState → Prop} (h : Fi
 /-- **What the reply finalisation's check admits**, read off its codes: the
 head pop commits (or the reply heads no stack), the caller is no reserved or
 idle thread and is held and queued nowhere, is blocked on this reply and linked
-into no ring, and has no timeout budget.  What the cancel hands back
+into no ring.  What the cancel hands back
 is `replyCallerFinalisable_cases`. -/
 theorem replyCallerFinalisable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (h : replyCallerFinalisable st x r c t = true) :
     replyHeadPopCommits st x r c = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
       t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       (∃ ep, t.ipcState = .blockedOnReply ep) ∧ t.replyObject = some ⟨x.word⟩ ∧
-      t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.timeoutBudget = none := by
+      t.waitNextCode = 0 ∧ t.waitPrevCode = 0 := by
   simp only [replyCallerFinalisable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
-    beq_iff_eq, Option.isNone_iff_eq_none] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩ := h
+    beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩ := h
   have hIpc : ∃ ep, t.ipcState = .blockedOnReply ep := by
     unfold TCB.ipcState; exact ThreadIpcState.ofCodes_of_five_le hSt
   have hRO' : t.replyObject = some ⟨x.word⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
-  refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
+  refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_⟩
   · exact hQN
   · exact hQP
 
@@ -291,14 +291,14 @@ theorem replyCallerCuttable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Rep
     replyHeadNamedBack st x r = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
       t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       (∃ ep, t.ipcState = .blockedOnReply ep) ∧ t.replyObject = some ⟨x.word⟩ ∧
-      t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.timeoutBudget = none := by
+      t.waitNextCode = 0 ∧ t.waitPrevCode = 0 := by
   simp only [replyCallerCuttable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
-    beq_iff_eq, Option.isNone_iff_eq_none] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩ := h
+    beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩ := h
   have hIpc : ∃ ep, t.ipcState = .blockedOnReply ep := by
     unfold TCB.ipcState; exact ThreadIpcState.ofCodes_of_five_le hSt
   have hRO' : t.replyObject = some ⟨x.word⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
-  refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
+  refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_⟩
   · exact hQN
   · exact hQP
 
@@ -309,14 +309,14 @@ theorem replyCallerCuttable_iff {st : SystemState} {x : SeLe4n.ObjId} {r : Reply
     (hHd : replyHeadPopCommits st' x r' c = true)
     (hG : t'.runCoreCode = t.runCoreCode ∧ t'.ipcStateCode = t.ipcStateCode ∧
       t'.replyObjectCode = t.replyObjectCode ∧ t'.waitNextCode = t.waitNextCode ∧
-      t'.waitPrevCode = t.waitPrevCode ∧ t'.timeoutBudget = t.timeoutBudget)
+      t'.waitPrevCode = t.waitPrevCode)
     (h : replyCallerCuttable st x r c t = true) :
     replyCallerFinalisable st' x r' c t' = true := by
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hG
+  obtain ⟨e1, e2, e3, e4, e5⟩ := hG
   simp only [replyCallerCuttable, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩ := h
-  simp only [replyCallerFinalisable, Bool.and_eq_true, e1, e2, e3, e4, e5, e6]
-  exact ⟨⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨-, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩ := h
+  simp only [replyCallerFinalisable, Bool.and_eq_true, e1, e2, e3, e4, e5]
+  exact ⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩
 
 /-- **What the unheld pop's admission reads**: the reply heads a context `s`
 that names it back, and is the caller's reply. -/
@@ -327,7 +327,7 @@ theorem replyUnheldPopAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId} {r : 
   split at h
   · rename_i s hN
     simp only [Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨⟨-, hRO⟩, -⟩, -⟩, -⟩ := h
+    obtain ⟨⟨⟨-, hRO⟩, -⟩, -⟩ := h
     exact ⟨s, hN, (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO⟩
   · cases h
 
@@ -393,7 +393,7 @@ theorem replyCallerFinalisable_cases {st : SystemState} {x : SeLe4n.ObjId} {r : 
       heldPopCommits st hd s c = true ∧
       (SeLe4n.ThreadId.linkIs r.callerCode c = true →
         Lifecycle.Suspend.cancelledCallerDonation? st c t = some (s, hd)) := by
-  obtain ⟨hHd, -, -, -, ⟨ep, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts h
+  obtain ⟨hHd, -, -, -, ⟨ep, hB⟩, hRO, -, -⟩ := replyCallerFinalisable_parts h
   have hGR : st.getReply? ⟨x.word⟩ = some r := by
     unfold SystemState.getReply?
     rw [show (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
@@ -824,11 +824,11 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
       t1.replyObjectCode = t.replyObjectCode ∧
       finaliseCutReplyCaller (Lifecycle.Suspend.cutCancelledCallerHead s t) c =
         (finaliseReplyCancel (Lifecycle.Suspend.cutCancelledCallerHead s t) r1 c t1) := by
-  obtain ⟨hNB, -, -, -, ⟨ep, hB⟩, hRO, -, -, -⟩ := replyCallerCuttable_parts hF
+  obtain ⟨hNB, -, -, -, ⟨ep, hB⟩, hRO, -, -⟩ := replyCallerCuttable_parts hF
   have hF0 := hF
   simp only [replyCallerCuttable, Bool.and_eq_true, beq_iff_eq] at hF0
   have hCode : t.replyObjectCode = x.word :=
-    ((SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp ((SeLe4n.ReplyId.linkIs_iff _ _).mp hF0.1.1.1.2)).2
+    ((SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp ((SeLe4n.ReplyId.linkIs_iff _ _).mp hF0.1.1.2)).2
   have hCutEq : Lifecycle.Suspend.cutCancelledCallerHead s t =
       Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.word⟩ := by
     unfold Lifecycle.Suspend.cutCancelledCallerHead
@@ -836,11 +836,11 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
     rw [hB]; dsimp only; rw [hRO]
   have hM := cutCancelledCallerHead_getTcb?_map s t
     (fun t => (t.runCoreCode, t.ipcStateCode, t.replyObjectCode, t.waitNextCode,
-      t.waitPrevCode, t.timeoutBudget)) (fun _ => rfl) hInv c
+      t.waitPrevCode)) (fun _ => rfl) hInv c
   rw [hT] at hM
   obtain ⟨t1, hT1, hG⟩ := Option.map_eq_some_iff.mp hM
   simp only [Prod.mk.injEq] at hG
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hG
+  obtain ⟨e1, e2, e3, e4, e5⟩ := hG
   have hGR : s.getReply? ⟨x.word⟩ = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hX
   obtain ⟨r1, hX1, hC1, hN1⟩ : ∃ r1 : Reply,
       (Lifecycle.Suspend.cutCancelledCallerHead s t).getObject? x = some (.reply r1) ∧
@@ -885,7 +885,7 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
       cases l with
       | head _ => rw [hN] at hN1; cases hN1
       | frame _ => rfl
-  have hFin := replyCallerCuttable_iff hHd ⟨e1, e2, e3, e4, e5, e6⟩ hF
+  have hFin := replyCallerCuttable_iff hHd ⟨e1, e2, e3, e4, e5⟩ hF
   refine ⟨r1, t1, hX1, hC1 ▸ hC, hT1, hFin, hN1, e3, ?_⟩
   unfold finaliseCutReplyCaller
   rw [hT1]
@@ -2763,7 +2763,7 @@ theorem releaseStep (st : SystemState) : FinaliseReleaseStep (FinaliseFrameAny s
 /-- A reply-blocked caller's cancel, as the closure asks it. -/
 theorem replyStep (st : SystemState) : FinaliseReplyStep (FinaliseFrameAny st) := by
   intro s x r c t h hX hC _ hG
-  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hG
+  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hG
   have h1 := FinaliseFrameAny.cancelIpcBlockingReclaimed s c t h.invExt hB
   exact h.trans (h1.trans (FinaliseFrame.refl h1.invExt).any)
 
@@ -3067,7 +3067,7 @@ theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
       exact (hC ((hK _ _ _).trans ((hU _ _ _).trans h2))).trans h
     · cases hOk
   · exact (hC (hS s1 _ _)).trans ((hSt hSt1).trans h)
-  · obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hG
+  · obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hG
     have hRecl : (cancelIpcBlockingReclaimed c t s).cdt =
         (Lifecycle.Suspend.cancelIpcBlocking s c t).cdt := by
       unfold cancelIpcBlockingReclaimed

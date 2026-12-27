@@ -81,26 +81,16 @@ conjunct reads). -/
 theorem cancelReplyHolder_preserves_ipcInvariantFull (st : SystemState)
     (holder : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st) (hP : replyHolderCancelPremises st holder) :
+ (hP : replyHolderCancelPremises st holder) :
     ipcInvariantFull (cancelReplyHolder st holder) := by
   rcases cancelReplyHolder_cases st holder with h | ⟨tcb, hL, -, h⟩
   · rw [h]; exact hInv
   rw [h]
   obtain ⟨hLc, hArms⟩ := hP tcb hL
   obtain ⟨hIc, hOc⟩ := cutCancelledCallerHead_preserves_ipcInvariantFull st tcb hObjInv hInv
-  have hBc : allTimeoutBudgetsNone (Lifecycle.Suspend.cutCancelledCallerHead st tcb) := by
-    intro y t hy
-    have e := cutCancelledCallerHead_getTcb?_map st tcb TCB.timeoutBudget (fun _ => rfl) hObjInv y
-    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hy] at e
-    cases hs : st.getTcb? y with
-    | none => rw [hs] at e; cases e
-    | some t0 =>
-      rw [hs] at e
-      rw [Option.some.inj e]
-      exact hBudgets y t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hs)
   have hK : ipcInvariantFull (Lifecycle.Suspend.cancelIpcKeepingContexts st holder tcb) := by
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts
-    exact cancelIpcBlocking_preserves_ipcInvariantFull _ holder tcb hOc hLc hIc hBc hArms
+    exact cancelIpcBlocking_preserves_ipcInvariantFull _ holder tcb hOc hLc hIc hArms
   have hOK := Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st holder tcb hObjInv
   cases hT : (Lifecycle.Suspend.cancelIpcKeepingContexts st holder tcb).getTcb? holder with
   | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact hK
@@ -137,7 +127,7 @@ reply has one stasher. -/
 theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st) (hNotRes : ¬ holder.isReserved)
+ (hNotRes : ¬ holder.isReserved)
     (hP : replyHolderCancelPremises st holder)
     (hBusy : busyReplyHolderCode st tid rid = holder.word) :
     ∃ r, (cancelReplyHolder st holder).getReply? rid = some r ∧ r.caller = none ∧
@@ -211,7 +201,7 @@ theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.Th
       (f := fun t => { t with threadState := .Inactive }) hI2 (fun _ => rfl) ht'
     rw [← he]
     exact cancelIpcKeepingContexts_holder_ready st holder tH hObjInv hL t ht
-  have hIF := cancelReplyHolder_preserves_ipcInvariantFull st holder hObjInv hInv hBudgets hP
+  have hIF := cancelReplyHolder_preserves_ipcInvariantFull st holder hObjInv hInv hP
   have hK := cancelReplyHolder_tcbReadingKeptExcept replyReadings_cancelBlind st holder hObjInv
   have back : ∀ (y : SeLe4n.ThreadId) (t' : TCB), y ≠ holder →
       (cancelReplyHolder st holder).getTcb? y = some t' →
@@ -295,7 +285,6 @@ refusal cannot fire, under the premises the cancel's bundle theorem takes. -/
 theorem resolveRecvReplyId_cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st)
     (hP : ∀ holder, busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = some holder →
       ¬ holder.isReserved ∧ replyHolderCancelPremises st holder)
     (hBusy : recvBusyReplyHolderCode ctx tid gate decoded st ≠ 0) :
@@ -326,7 +315,7 @@ theorem resolveRecvReplyId_cancelRecvBusyReply (ctx : LabelingContext) (tid : Se
       · exact hk
       · exact absurd hk.symm hBusy
   obtain ⟨r, hr, hc, hs⟩ :=
-    cancelReplyHolder_frees_reply st tid ⟨k⟩ rid hObjInv hInv hBudgets hNR hPk hCode
+    cancelReplyHolder_frees_reply st tid ⟨k⟩ rid hObjInv hInv hNR hPk hCode
   exact ⟨rid, by rw [hr]; simp [hc, hs]⟩
 
 end SeLe4n.Kernel

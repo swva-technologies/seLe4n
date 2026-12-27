@@ -32,56 +32,6 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- **A step that keeps every budget-carrying thread's budget and blocking
-state, and every scheduling context, keeps `blockedThreadTimeoutConsistent`.**
-The conjunct reads only those: a thread with a budget names a context that
-exists, and is blocked. -/
-theorem blockedThreadTimeoutConsistent_of_rewrites {st st' : SystemState}
-    (hPre : blockedThreadTimeoutConsistent st)
-    (hTcb : ∀ (t : SeLe4n.ThreadId) (tcb' : TCB) (scId : SeLe4n.SchedContextId),
-      st'.objects[t.toObjId]? = some (.tcb tcb') → tcb'.timeoutBudget = some scId →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) ∧ tcb.timeoutBudget = some scId ∧
-        tcb.ipcState = tcb'.ipcState)
-    (hSc : ∀ (o : SeLe4n.ObjId) (sc : SeLe4n.Kernel.SchedContext),
-      st.objects[o]? = some (.schedContext sc) →
-      ∃ sc', st'.objects[o]? = some (.schedContext sc')) :
-    blockedThreadTimeoutConsistent st' := by
-  intro t tcb' scId hT hB
-  obtain ⟨tcb, h0, hB0, hI⟩ := hTcb t tcb' scId hT hB
-  obtain ⟨⟨sc, hSc0⟩, hBlk⟩ := hPre t tcb scId h0 hB0
-  exact ⟨hSc _ sc hSc0, hI ▸ hBlk⟩
-
-/-- The store of a thread a signal wakes (`storeTcbSignalBoundWoken`) keeps
-`blockedThreadTimeoutConsistent`. -/
-theorem storeTcbSignalBoundWoken_preserves_blockedThreadTimeoutConsistent
-    (st st' : SystemState) (tid : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
-    (hObjInv : st.objects.invExt)
-    (hBudget : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.timeoutBudget = none)
-    (hPre : blockedThreadTimeoutConsistent st)
-    (hStep : storeTcbSignalBoundWoken st tid badge = .ok st') :
-    blockedThreadTimeoutConsistent st' := by
-  obtain ⟨tcbT, hTcbT⟩ : ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) := by
-    unfold storeTcbSignalBoundWoken modifyTcb at hStep
-    cases hL : lookupTcb st tid with
-    | none => simp [hL] at hStep
-    | some tcb => exact ⟨tcb, lookupTcb_some_objects st tid tcb hL⟩
-  refine blockedThreadTimeoutConsistent_of_rewrites hPre ?_ ?_
-  · intro t tcb' scId hT hB
-    by_cases hk : t.toObjId = tid.toObjId
-    · obtain ⟨tcb, h0, hb⟩ :=
-        storeTcbSignalBoundWoken_timeoutBudgetFrame st st' tid badge hObjInv hStep t tcb' hT
-      rw [hk] at h0
-      rw [hBudget tcb h0] at hb
-      rw [← hb] at hB
-      cases hB
-    · rw [storeTcbSignalBoundWoken_preserves_objects_ne st st' tid badge _ hk hObjInv hStep] at hT
-      exact ⟨tcb', hT, hB, rfl⟩
-  · intro o sc hO
-    have hk : o ≠ tid.toObjId := by intro h; rw [h, hTcbT] at hO; cases hO
-    rw [← storeTcbSignalBoundWoken_preserves_objects_ne st st' tid badge _ hk hObjInv hStep] at hO
-    exact ⟨sc, hO⟩
-
 /-- WS-RR RR7.22: every post-state TCB of a splice came from a pre-state TCB
 with the same `ipcState`.
 
@@ -93,20 +43,6 @@ def ipcStateFrame (st st' : SystemState) : Prop :=
   ∀ (t : SeLe4n.ThreadId) (tcb' : TCB),
     st'.objects[t.toObjId]? = some (.tcb tcb') →
     ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) ∧ tcb.ipcState = tcb'.ipcState
-
-/-- WS-WQ: an endpoint ring write keeps `blockedThreadTimeoutConsistent`
-outright: it keeps every thread's budget and blocking state, and every
-scheduling context. -/
-theorem EndpointRingWrite.blockedThreadTimeoutConsistent {st st' : SystemState}
-    {e : SeLe4n.ObjId} (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt)
-    (h : SeLe4n.Kernel.blockedThreadTimeoutConsistent st) :
-    SeLe4n.Kernel.blockedThreadTimeoutConsistent st' :=
-  blockedThreadTimeoutConsistent_of_rewrites h
-    (fun _ _ _ hT hB => by
-      obtain ⟨t0, h0, he⟩ := w.tcb_field_backward hObjInv (fun t => (t.timeoutBudget, t.ipcState))
-        (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) hT
-      exact ⟨t0, h0, (congrArg Prod.fst he).trans hB, congrArg Prod.snd he⟩)
-    (fun _ sc hO => ⟨sc, (w.other_eq hObjInv (fun _ h => by cases h) (fun _ h => by cases h)).mpr hO⟩)
 
 /-- **WS-WQ: an endpoint ring write carries the whole IPC bundle.**  No conjunct
 reads a ring link or an endpoint's head word, so each is the write's frame of
@@ -121,7 +57,6 @@ theorem EndpointRingWrite.ipcInvariantFull {st st' : SystemState} {e : SeLe4n.Ob
     w.pendingMessagesSatisfy hObjInv h.allPendingMessagesBounded,
     w.badgeWellFormed hObjInv h.badgeWellFormed,
     w.blockedThreadsPendingMessageConsistent hObjInv h.blockedThreadsPendingMessageConsistent,
-    w.blockedThreadTimeoutConsistent hObjInv h.blockedThreadTimeoutConsistent,
     donationOwnerValid_implies_donationChainAcyclic st' hDOV, hDOV,
     donationBudgetTransfer_of_sameSchedContextBindings hSame h.donationBudgetTransfer,
     ⟨replyCallerLinkageReciprocal_of_frame (w.replyLinkageFrame hObjInv)
@@ -156,11 +91,6 @@ theorem endpointQueueRemoveStep_kindPreservingWrite : kindPreservingWrite st st'
 theorem endpointQueueRemoveStep_donationOwnerFrame : donationOwnerFrame st st' :=
   (endpointQueueRemoveStep_ringWrite hStep).donationOwnerFrame hObjInv
 
-/-- The removal keeps `blockedThreadTimeoutConsistent` outright. -/
-theorem endpointQueueRemoveStep_preserves_blockedThreadTimeoutConsistent
-    (hInv : blockedThreadTimeoutConsistent st) : blockedThreadTimeoutConsistent st' :=
-  (endpointQueueRemoveStep_ringWrite hStep).blockedThreadTimeoutConsistent hObjInv hInv
-
 /-- The removal keeps `donationOwnerValid`. -/
 theorem endpointQueueRemoveStep_preserves_donationOwnerValid
     (hInv : donationOwnerValid st) : donationOwnerValid st' :=
@@ -180,14 +110,12 @@ whole IPC bundle. -/
 theorem storeTcbSignalBoundWoken_preserves_ipcInvariantFull
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
     (hObjInv : st.objects.invExt)
-    (hNoBudget : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.timeoutBudget = none)
     (hNotReply : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
       ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hInv : ipcInvariantFull st)
     (hStep : storeTcbSignalBoundWoken st tid badge = .ok st') :
     ipcInvariantFull st' := by
-  obtain ⟨hIpc, hBounded, hBadge, hPend, hTimeout, _hAcyc, hOwnerValid, hBudget,
+  obtain ⟨hIpc, hBounded, hBadge, hPend, _hAcyc, hOwnerValid, hBudget,
     hReplyLink, hStash, hUnique, hNBR⟩ := hInv
   -- `tid` carries no reply object: a `replyObject` forces a reciprocal `caller`
   -- back-link, and the backward clause makes that caller `.blockedOnReply` —
@@ -213,8 +141,6 @@ theorem storeTcbSignalBoundWoken_preserves_ipcInvariantFull
     storeTcbSignalBoundWoken_preserves_badgeWellFormed st st' tid badge hBadge hObjInv hStep,
     storeTcbSignalBoundWoken_preserves_blockedThreadsPendingMessageConsistent st st' tid badge
       hObjInv hStep hPend,
-    storeTcbSignalBoundWoken_preserves_blockedThreadTimeoutConsistent st st' tid badge hObjInv
-      hNoBudget hTimeout hStep,
     donationOwnerValid_implies_donationChainAcyclic st' hOwnerValid',
     hOwnerValid',
     donationBudgetTransfer_of_sameSchedContextBindings hSame hBudget,
@@ -247,7 +173,6 @@ theorem ipcInvariantFull_of_storeAgrees {st st' : SystemState}
    badgeWellFormed_of_storeAgrees hA h.badgeWellFormed,
    blockedThreadsPendingMessageConsistent_of_storeAgrees hA
      h.blockedThreadsPendingMessageConsistent,
-   blockedThreadTimeoutConsistent_of_storeAgrees hA h.blockedThreadTimeoutConsistent,
    donationChainAcyclic_of_storeAgrees hA h.donationChainAcyclic,
    donationOwnerValid_of_storeAgrees hA h.donationOwnerValid,
    donationBudgetTransfer_of_storeAgrees hA h.donationBudgetTransfer,

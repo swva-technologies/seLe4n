@@ -238,7 +238,6 @@ open SeLe4n.Testing
 #check @purgedAndRestored_victim_tcb
 #check @purgedAndRestored_tcb_pullback
 #check @purgedAndRestored_sameSchedContextBindings
-#check @purgedAndRestored_timeoutBudgetFrame
 #check @purgedAndRestored_donationOwnerFrame
 #check @purgedAndRestored_replyLinkageFrame
 #check @purgedAndRestored_ipcInvariant
@@ -281,10 +280,10 @@ open SeLe4n.Testing
 #check @Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_ipcInvariant
 #check @Lifecycle.Suspend.returnDonationToCancelledCaller_tcb_lookup
 #check @Lifecycle.Suspend.returnDonationToCancelledCaller_eq_self_of_getTcb?_none
--- WS-OD OD1.3: the timeout abort's own carriage (`timeoutThread`'s object-only
--- prefix).  The cancellation's reclaim no longer runs it on the donation's
--- holder: as in seL4's `schedContext_donate`, a holder blocked sending or
--- calling keeps waiting when its reservation goes back.
+-- WS-OD OD1.3: the endpoint removal's object-only carriage.  The
+-- cancellation's reclaim does not run it on the donation's holder: as in seL4's
+-- `schedContext_donate`, a holder blocked sending or calling keeps waiting when
+-- its reservation goes back.
 #check @endpointQueueRemove_objects_present_backward
 #check @endpointQueueRemove_objectIndexSet_eq
 #check @endpointQueueRemove_preserves_objectIndexSetComplete
@@ -474,10 +473,10 @@ arm, applied — the shape a caller sees. -/
 example (ep : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
     (hBlocked : tcb.ipcState = .blockedOnSend ep)
-    (hBundle : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st) :
+    (hBundle : ipcInvariantFull st) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
   cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st victim tcb ep hInv hLookup
-    (Or.inl hBlocked) hBundle hBudgets
+    (Or.inl hBlocked) hBundle
 
 /-- WS-RR RR7.22 (residual): the whole bundle across the cancellation's
 notification arm, applied. -/
@@ -497,7 +496,7 @@ WS-OD OD3.1: the arm's reclaim is now a reply-stack *pop*, whose head validation
 is fail-closed, so the statement gained `donationChainWellFormed` — the predicate
 that says the head this context names resolves.  Without it the reclaim could
 refuse, and a refused reclaim leaves exactly the donation this result denies. -/
-example (ep : SeLe4n.ObjId) 
+example (ep : SeLe4n.ObjId)
     (holder : SeLe4n.ThreadId) (holderTcb : TCB) (sc : SeLe4n.SchedContextId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
     (hBlocked : tcb.ipcState = .blockedOnReply ep)
@@ -525,23 +524,22 @@ facts: `hOwed` runs head -> binding (the pop's carriage is stated over the bindi
 and `hHolder` runs binding -> head (the no-donation payoff quantifies over
 bindings).  Neither entails the other and `ipcInvariantFull` entails neither, so a
 caller discharges both. -/
-example (ep : SeLe4n.ObjId) 
+example (ep : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
     (hBlocked : tcb.ipcState = .blockedOnReply ep)
     (hBundle : ipcInvariantFull st) (hChain : donationChainWellFormed st)
-    (hBudgets : allTimeoutBudgetsNone st)
     (hOwed : ∀ rid, tcb.replyObject = some rid → replyFrameHeadHolderDonation st rid victim)
     (hHolder : donatedContextIsOwnerFrameHead st victim)
     (hStack : cancelDonationStackValid st victim tcb) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
   cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st victim tcb ep hInv hLookup
     hBlocked hBundle (cancelDonationResolves_of_chainWellFormed st victim tcb hChain)
-    (hBudgets victim tcb (lookupTcb_some_objects st victim tcb hLookup)) hOwed hHolder hStack
+    hOwed hHolder hStack
 
 /-- **WS-RR RR8.7**: and the arm *is* that composition — reclaim, splice, then the
 teardown pair — by `rfl`, so a step inserted or reordered fails to elaborate rather
 than quietly escaping the keystone above. -/
-example (ep : SeLe4n.ObjId) 
+example (ep : SeLe4n.ObjId)
     (hBlocked : tcb.ipcState = .blockedOnReply ep) :
     Lifecycle.Suspend.cancelIpcBlocking st victim tcb =
       restoredAndConsumed

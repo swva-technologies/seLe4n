@@ -295,13 +295,6 @@ theorem restoreIncomingContext_machine_timer (st : SystemState) (tid : SeLe4n.Th
     (restoreIncomingContext st tid).machine.timer = st.machine.timer := by
   unfold restoreIncomingContext SystemState.getTcb?; split <;> rfl
 
--- WS-OD OD1.4: `endpointQueueRemove_machine` moved to
--- `SeLe4n/Kernel/IPC/DualQueue/Core.lean` and `abortPendingIpcOnEndpoint_machine`
--- to `SeLe4n/Kernel/IPC/Operations/Timeout.lean`, each beside the operation it
--- is about and beside that operation's `_scheduler_eq` sibling.  The cancellation reclaim needs the abort's machine frame and does
--- not import this scheduler module; one home per question is the fix, not a
--- second proof.
-
 /-- WS-SM SM5.I: the per-core budget tick leaves the machine unchanged — every
 branch writes only the object store / scheduler slots. -/
 theorem timerTickBudgetOnCore_machine (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)

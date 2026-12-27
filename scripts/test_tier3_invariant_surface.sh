@@ -1432,7 +1432,7 @@ run_check "INVARIANT" rg -n '^theorem donationChainWellFormed_of_frame($|[ ({:\[
 # exactly twenty-one conjuncts and a theorem family whose size a Tier-0 gate holds
 # equal to the prose quoting it.  Relation, not presence: the conjunct must be in
 # the DEFINITION, which is what the accessor below reads back.
-run_check "INVARIANT" bash -lc 'rg -U -n "theorem donationChainWellFormed \{st : SystemState\} \(h : ipcReachable st\) :\n    _root_\.SeLe4n\.Kernel\.donationChainWellFormed st := h\.2\.2\.2\.2\.1" SeLe4n/Kernel/IPC/Invariant/Reachability.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "theorem donationChainWellFormed \{st : SystemState\} \(h : ipcReachable st\) :\n    _root_\.SeLe4n\.Kernel\.donationChainWellFormed st := h\.2\.2\.2\.1" SeLe4n/Kernel/IPC/Invariant/Reachability.lean'
 # The inhabitation witnesses are re-discharged rather than left to a default: a
 # pack whose new field nobody can establish is conditional in a different way.
 run_check "INVARIANT" rg -n '^private theorem witnessSt3_no_stack_head' SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean
@@ -3845,7 +3845,6 @@ run_check "INVARIANT" rg -n '^theorem finaliseFinalObject_closed($|[ ({:\[\]])' 
 # the finalisation left off the thread's own links.
 run_check "INVARIANT" rg -n -U 'def finaliseThread \(x : SeLe4n\.ObjId\) \(st : SystemState\) : SystemState :=\n  if threadFinaliseAdmitted st x then\n[^\n]*\n    let held := threadHeldContextCode st tid\n    completeHeldYield\n      \(finaliseThreadUnbindSchedContext\n        \(finaliseThreadReleaseCores\n          \(cancelYieldTo\n            \(finaliseThreadSuspend\n              \(finaliseThreadCancel\n                \(finaliseThreadUnbindNotification st tid\) tid\) tid\) tid\) tid\) tid\) held\n  else st' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n -U 'match cancelBoundDonationOnCore st tid \{ t with scBindingOwnerCode := 0 \} with' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_negative_check "INVARIANT" rg -n 't\.replyWaitersHeadCode == 0 && t\.timeoutBudget\.isNone' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # A finalised object's own record is retirable: the context's released, the
 # thread's quiesced (every field the retire's link guard reads, the space slots
 # aside), each step's effect on the thread read off the invariant it carries.
@@ -4871,7 +4870,6 @@ run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_preserves_ip
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_runQueueStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_stepCovers($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_preserves_reachableParts($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllReachability.lean
-run_check "INVARIANT" rg -n '^theorem timeoutBudget_isNone_of_ipcReachable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllReachability.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_hidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/FinaliseProjection.lean
 run_check "INVARIANT" rg -n '^theorem storeNotificationBlockedCancelled_hidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/FinaliseProjection.lean
 run_check "INVARIANT" rg -n -U 'def schedLockSet_capabilityDestroyOnCore \(cores : List CoreId\) :\n    List \(LockKey × Concurrency\.AccessMode\) :=\n  schedFootprintOfCores cores cores' SeLe4n/Kernel/Scheduler/SchedFootprint.lean
@@ -4984,7 +4982,7 @@ run_check "INVARIANT" rg -n '^def finalisingDeleteBundle \(s : SystemState\) : P
 run_check "INVARIANT" rg -n -U 'cspaceDeleteSlotZombie_closed finalisingDeleteBundle\n    \(fun c s s. hQ hD => cspaceDeleteSlotFinalising_preserves_finalisingDeleteBundle' SeLe4n/Kernel/IPC/Invariant/CancelAllPreservation.lean
 run_check "INVARIANT" rg -n '^  schedContextLinks : schedContextLinkInvariant st$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem schedContextRetirable\.tcbNamesNone($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
-run_check "INVARIANT" rg -n 'schedContextRetirable_false_of_tcbNamed hL\.binding hI\.donationOwnerValid hL\.budgets' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
+run_check "INVARIANT" rg -n -U 'schedContextRetirable_false_of_tcbNamed hL\.binding hI\.donationOwnerValid\n +hk hN\)' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem schedContextRetirable\.namedByNone($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Reachability.lean
 run_check "INVARIANT" rg -n '^theorem schedContextRetirable\.replenishQueuedNowhere($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Reachability.lean
 # The reachable state rides the whole delete chain with the bundle the delete
@@ -15443,7 +15441,7 @@ run_negative_check "INVARIANT" rg -n '^(noncomputable )?def endpointSpliceHigh' 
 # ---------------------------------------------------------------------------
 # WS-RR RR8.8 (`v0.35.193`) -- the SINGLE removal's projection lemma, which is
 # what closes the reduction.  `v0.35.84` proved the labelling layer and stopped
-# at `endpointSpliceHigh`, because `abortPendingIpcOnEndpoint` runs
+# at `endpointSpliceHigh`, because the removal runs
 # `endpointQueueRemove` and only `endpointQueueRemoveStep` had such a lemma.
 # The patch's hypothesis is quantified over the RESOLUTION, not over a supplied
 # thread: a caller that knows the removed node has no predecessor discharges it

@@ -522,7 +522,6 @@ theorem endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull
     (hHolderDonation : ∀ rid : SeLe4n.ReplyId, answeredReplyObject? st target = some rid →
       replyFrameHeadHolderDonation
         (endpointReplyOnCore replier target msg executingCore st).1 rid target)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     -- **WS-OD OD4.4**: the donation return resolves its new owner from the
     -- context's reply stack, so at depth ≥ 2 it mints a `.donated` binding at the
     -- outer caller.  Stated at the state the pop actually runs at -- the reply leg
@@ -539,7 +538,7 @@ theorem endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull
   have hReplyExc : ipcInvariantFullExceptDonationOwner
       (endpointReplyOnCore replier target msg executingCore st).1 target :=
     endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner replier target msg
-      executingCore st hInv hObjInv hAllBudgetsNone
+      executingCore st hInv hObjInv
   have hReplyInv : (endpointReplyOnCore replier target msg executingCore st).1.objects.invExt :=
     endpointReplyOnCore_preserves_objects_invExt replier target msg executingCore st hObjInv
   unfold endpointReplyCrossCoreDispatch
@@ -624,7 +623,6 @@ theorem endpointReplyCrossCoreDispatch_preserves_ipcInvariantFull
       (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) →
       tcb.schedContextBinding ≠ .donated scId target)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hNoHead : ∀ rid : SeLe4n.ReplyId, answeredReplyObject? st target = some rid →
       replyFrameHeadContext?
         (endpointReplyOnCore replier target msg executingCore st).1 rid = none)
@@ -642,7 +640,7 @@ theorem endpointReplyCrossCoreDispatch_preserves_ipcInvariantFull
       exact absurd (hB0.trans hB) (hNoDonationOwnedBy s sTcb0 sc hS0))
     (fun rid hRid => replyFrameHeadHolderDonation_of_no_head _ rid target
       (replyFrameHeadHolder?_of_no_head _ rid (hNoHead rid hRid)))
-    hAllBudgetsNone
+    
     hStackValid
     (fun rid hRid => unheldReplyPopCoherent_of_no_head target (hNoHead rid hRid)) keep
 

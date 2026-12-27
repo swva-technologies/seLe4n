@@ -67,7 +67,6 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.projectKernelObject_erases_reply_caller,
   ``SeLe4n.Kernel.projectKernelObject_erases_reply_next,
   ``SeLe4n.Kernel.projectKernelObject_erases_reply_prev,
-  ``SeLe4n.Kernel.projectKernelObject_erases_timeout_signal,
   ``SeLe4n.Kernel.projectKernelObject_normalizes_reply_replyId,
   ``SeLe4n.Kernel.projectMemory_no_ownership,
   ``SeLe4n.Kernel.projectState_scheduler_current_cleared_when_high,

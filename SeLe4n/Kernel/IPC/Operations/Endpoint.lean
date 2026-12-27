@@ -52,15 +52,6 @@ finding ID, the affected site, and the remediation applied.
   `cleanupPreReceiveDonationChecked_never_errors_under_ipcInvariantFull`
   in `IPC/Invariant/Defs.lean` for the analogous pattern).
 
-- **I-L2 — `timeoutAwareReceive` stale `.timedOut` reachability.**
-  `IPC/Operations/Timeout.lean:114–128`. The `tcb.timedOut ∧ ipcState =
-  .ready` check can report a stale timeout if the scheduler ticked twice
-  before the thread was rescheduled. Under the `timedOutInvariant` —
-  every timedOut=true TCB must have `ipcState = .ready` and an empty
-  `pendingMessage` — this is a correct fixed-point and the thread will
-  observe the timeout deterministically on the next receive attempt.
-  No behavior change required.
-
 - **I-L3 — `popHead_returns_head` external composition.**
   `endpointQueuePopHead_returns_head` (defined in `IPC/Invariant/Defs.lean`) is
   referenced across more than one caller — `endpointSendDualWithCaps`
@@ -96,14 +87,6 @@ finding ID, the affected site, and the remediation applied.
   is correct in scope (notification well-formedness), but "notification
   invariant" would be clearer. Deprecation shim deferred to minimize
   cross-subsystem churn in the v1.0 release.
-
-- **IPC INFO — `.endpointQueueEmpty` error misuse at AH2-G site.**
-  `IPC/Operations/Timeout.lean:timeoutAwareReceive:138` returns
-  `.endpointQueueEmpty` for a missing `pendingMessage` on a non-timed-out
-  receive. Semantically this is "IPC state violation" rather than an
-  empty queue; `.invalidIpcState` would be more accurate. Replaced via a
-  cross-reference (no error-variant rename in AK1 scope — replaced in
-  AK10 documentation closure).
 -/
 
 /-- WS-G4/F-P02: O(1) remove.  WS-ZA ZA4.5: the boot-core instance of
@@ -1662,12 +1645,6 @@ theorem storeTcbSignalBoundWoken_cdt_eq (st st' : SystemState) (tid : SeLe4n.Thr
     st'.cdt = st.cdt :=
   modifyTcb_cdt_eq hStore
 
-theorem storeTcbSignalBoundWoken_preserves_objects_ne (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (badge : SeLe4n.Badge) (oid : SeLe4n.ObjId) (hNe : oid ≠ tid.toObjId)
-    (hObjInv : st.objects.invExt) (hStore : storeTcbSignalBoundWoken st tid badge = .ok st') :
-    st'.objects[oid]? = st.objects[oid]? :=
-  modifyTcb_preserves_objects_ne oid hNe hObjInv hStore
-
 theorem storeTcbSignalBoundWoken_notification_backward (st st' : SystemState) (tid : SeLe4n.ThreadId)
     (badge : SeLe4n.Badge) (oid : SeLe4n.ObjId) (ntfn : Notification)
     (hObjInv : st.objects.invExt) (hStore : storeTcbSignalBoundWoken st tid badge = .ok st')
@@ -2808,9 +2785,8 @@ def donateSchedContext
                   | .error e => .error e
                   | .ok ((), st4) =>
                     -- The context's `boundThread` now names the server (seL4's
-                    -- `sc->scTcb`), so `timeoutBlockedThreads` reaches only the
-                    -- server, which runs on the context, never the descheduled
-                    -- donor.
+                    -- `sc->scTcb`), which runs on the context; the descheduled
+                    -- donor waits for the reply.
                     --
                     -- The reschedule-SGI accumulator (KSC-1): both bindings moved,
                     -- so either thread may gain or lose budget; each one's key
@@ -7560,8 +7536,7 @@ theorem removeCallerReplyFrame_tcb_forward (st st' : SystemState)
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
         tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
-        tx.schedContextBinding = ty.schedContextBinding ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.schedContextBinding = ty.schedContextBinding := by
   intro s tx hx
   rw [removeCallerReplyFrame_eq] at hStep
   obtain ⟨ty, hy, hFields⟩ := SystemState.consumeCallerReply_tcb_forward _ st' caller rid
@@ -7575,8 +7550,7 @@ theorem removeCallerReplyFrame_tcb_backward (st st' : SystemState)
       ∃ tx, st'.objects[s]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
         tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
-        tx.schedContextBinding = ty.schedContextBinding ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.schedContextBinding = ty.schedContextBinding := by
   intro s ty hy
   rw [removeCallerReplyFrame_eq] at hStep
   exact SystemState.consumeCallerReply_tcb_backward _ st' caller rid
@@ -10068,7 +10042,7 @@ donation return does to a TCB — exactly one field is rewritten, at every key.
 
 Read off the operation's own decomposition, so every field a conjunct might
 consume (`ipcState`, the queue links, `cpuAffinity`, `replyObject`,
-`pendingReceiveReply`, `timeoutBudget`) follows by `rfl`, and a field added to
+`pendingReceiveReply`) follows by `rfl`, and a field added to
 `TCB` is covered by construction.  The narrower per-field forms in this file are
 corollaries. -/
 theorem returnDonatedSchedContext_tcb_rewrite
@@ -10110,7 +10084,7 @@ theorem returnDonatedSchedContext_tcb_rewrite
 
 A TCB in the post-state was a TCB in the pre-state with exactly its SchedContext
 binding rewritten.  Every `_tcb_<field>_backward` frame in the IPC invariant
-surface — the queue links, `ipcState`, `replyObject`, `timeoutBudget`,
+surface — the queue links, `ipcState`, `replyObject`,
 `pendingReceiveReply`, `pendingMessage` — is this theorem plus one `rfl`, so a
 field added to `TCB` is framed by construction rather than by a new copy of the
 operation's case analysis. -/
@@ -11287,8 +11261,7 @@ theorem storeTcbIpcState_preserves_notification
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D transport helper: a post-`storeTcbIpcStateAndMessage` TCB lookup
-pulls back to a pre-state TCB agreeing on `pendingReceiveReply` and
-`timeoutBudget`, and either identical or rewritten to the stored `ipcState`. -/
+pulls back to a pre-state TCB agreeing on `pendingReceiveReply`, and either identical or rewritten to the stored `ipcState`. -/
 theorem storeTcbIpcStateAndMessage_tcb_backward_fields
     (st st' : SystemState) (tid : SeLe4n.ThreadId)
     (ipc : ThreadIpcState) (msg : Option IpcMessage)
@@ -11297,7 +11270,6 @@ theorem storeTcbIpcStateAndMessage_tcb_backward_fields
     ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.pendingReceiveReply = ty.pendingReceiveReply ∧
-        tx.timeoutBudget = ty.timeoutBudget ∧
         (tx = ty ∨ tx.ipcState = ipc) := by
   intro s tx hObj
   unfold storeTcbIpcStateAndMessage modifyTcb at hStep
@@ -11316,9 +11288,9 @@ theorem storeTcbIpcStateAndMessage_tcb_backward_fields
       · subst hs
         rw [storeObject_objects_eq st st'' tid.toObjId _ hObjInv hStore] at hObj
         obtain rfl := KernelObject.tcb.inj (Option.some.inj hObj)
-        exact ⟨tcb, lookupTcb_some_objects st tid tcb hLookup, rfl, rfl, Or.inr (TCB.ipcState_setIpcState _ _)⟩
+        exact ⟨tcb, lookupTcb_some_objects st tid tcb hLookup, rfl, Or.inr (TCB.ipcState_setIpcState _ _)⟩
       · rw [storeObject_objects_ne st st'' tid.toObjId s _ hs hObjInv hStore] at hObj
-        exact ⟨tx, hObj, rfl, rfl, Or.inl rfl⟩
+        exact ⟨tx, hObj, rfl, Or.inl rfl⟩
 
 /-- WS-F1: `storeTcbIpcStateAndMessage` preserves objects at IDs other than `tid.toObjId`. -/
 theorem storeTcbIpcStateAndMessage_preserves_objects_ne

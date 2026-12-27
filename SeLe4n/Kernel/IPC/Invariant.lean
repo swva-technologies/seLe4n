@@ -38,8 +38,4 @@ Decomposed into:
 - **QueueSplicePreservation**: the mid-queue endpoint splice
   (`endpointQueueRemoveStep`) decomposed once as `SpliceShape`, and every
   `ipcInvariantFull` conjunct carried across it.
-- **TimeoutAbortPreservation**: `abortPendingIpcOnEndpoint`'s bundle carriage —
-  the splice's half composed with the receive-completing store's, plus the
-  timeout increment staged on top.  Apart from both because it is the first
-  place needing the invariant surface *and* the timeout operation.
 -/

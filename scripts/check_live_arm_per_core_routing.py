@@ -137,7 +137,7 @@ def per_core_scheduler_fields() -> list[str]:
     PR #861 review round 25: the read and write inventories were hand-written,
     and a hand-written inventory is how three of the seven per-core slots came
     to be unchecked — `activeDomain`, `domainScheduleIndex`,
-    `domainTimeRemaining` and `lastTimeoutErrors` were all absent, so a live
+    and `domainTimeRemaining` were all absent, so a live
     helper selecting against `activeDomainOnCore bootCoreId` passed the gate
     and its self-test alike.  Deriving the list from the structure means a
     field added to `SchedulerState` is covered the day it lands, which is the
@@ -1088,7 +1088,7 @@ def main() -> int:
         # silently returns a subset is the failure mode the hand-written list
         # already demonstrated, so the count is pinned rather than trusted.
         want_fields = {"runQueue", "currentCode", "activeDomain", "domainTimeRemaining",
-                       "domainScheduleIndex", "replenishQueue", "lastTimeoutErrors",
+                       "domainScheduleIndex", "replenishQueue",
                        "reschedulePending", "runQueueEnds", "releaseHeadCode",
                        "releaseCount"}
         if set(PER_CORE_FIELDS) != want_fields:

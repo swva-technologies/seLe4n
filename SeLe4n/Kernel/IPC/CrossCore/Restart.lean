@@ -23,8 +23,8 @@ running, or already set to restart — is left as it is, and the call succeeds.
 
 1. **`cancelIPC`** (`restartCancel`): a thread blocked in an IPC leaves the
    endpoint, notification or reply it waits on (`suspendTeardownState`, the
-   suspend's own teardown), its pending message and timeout budget are cleared
-   (`clearPendingState`, seLe4n's transients) and it is set `Inactive`, as
+   suspend's own teardown), its pending message is cleared
+   (`clearPendingState`, seLe4n's transient) and it is set `Inactive`, as
    `cancelIPC`'s `setThreadState(tptr, ThreadState_Inactive)` sets it.  seL4's
    `cancelIPC` also discards the thread's fault (`tcbFault := NullFault`); here
    that is `retirePendingFaultForResume`, run after the cancel (the teardown

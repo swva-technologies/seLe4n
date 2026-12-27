@@ -811,8 +811,7 @@ theorem decrementDomainTimeOnCore_preserves_schedulerInvariantStructural_smp
 --     `decrementDomainTimeOnCore` (§3.8, proved).  `scheduleEffectiveOnCore`'s
 --     structural preservation is §3.3; `switchDomainOnCore` is single-core (it
 --     writes only core `c`'s slots, no cross-core wake) so it frames sibling cores.
---   * `timerTickOnCore` clears core `c`'s `lastTimeoutErrors` (frame), folds the
---     due CBS replenishments — each of which is a `wakeThread` whose structural
+--   * `timerTickOnCore` folds the due CBS replenishments — each of which is a `wakeThread` whose structural
 --     preservation is §3.2 — charges the running thread's budget, and on preemption
 --     re-dispatches via `scheduleEffectiveOnCore` (§3.3).  Unlike every other
 --     transition here it is genuinely *multi-core* (a cross-core replenish wake
@@ -2013,7 +2012,6 @@ theorem scheduleDomainOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
 -- Unlike the domain composites, `timerTickOnCore`'s CBS replenishment fold can
 -- `wakeThread` onto a *remote* core, so it threads the per-step `wakeThread`
 -- preservation through the fold rather than framing siblings.  Phases:
---   (0) clear `lastTimeoutErrors` on `c`  — pure scheduler frame
 --   (1) `processReplenishmentsDueOnCore` — drain of `refillSchedContext` + wakes
 --   (2) `timerTickBudgetOnCore` (+ `scheduleEffectiveOnCore` on preempt)
 
@@ -2130,8 +2128,8 @@ theorem processReplenishmentsDueOnCore_preserves_schedulerInvariantStructuralReg
     (fun s scId h => replenishOnCore_preserves_schedulerInvariantStructuralRegNodup_smp s c scId h)
     _ st hInv hPre
 
--- ── §8.3b  The IPC timeout-path base preservation (ensureRunnable / timeoutThread
---           / timeoutBlockedThreads), feeding the budget phase of the tick ──
+-- ── §8.3b  `ensureRunnable`'s base preservation, feeding the budget phase of
+--           the tick ──
 
 /-- WS-ZA ZA4.5: `ensureRunnable` is the identity, or it inserts a resolving,
 unqueued thread into the boot core's run queue (ghost queue and concrete ends)
@@ -2233,9 +2231,6 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
         (fun t tcb' _ ht => ⟨tcb', ht, RegisterFile.beq_self _⟩) ((hPre c').1.1.2.1) ((hPre c').1.2)
     · exact (runQueueUniqueOnCore_frame hRq).mpr (hPre c').2
 
--- ── §8.3c  endpointQueueRemove → timeoutThread → timeoutBlockedThreads
---           base-safety preservation (the IPC dequeue feeding the budget tick) ──
-
 -- ════════════════════════════════════════════════════════════════════════════
 -- §8.4  Budget-tick discharge — the qcc-free run-queue safety sub-bundle
 -- ════════════════════════════════════════════════════════════════════════════
@@ -2245,8 +2240,8 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
 -- preempt paths RE-ENQUEUE the current thread — breaking `queueCurrentConsistent`
 -- (current ∈ run queue) but NOT the three run-queue conjuncts (none read
 -- `current`).  This section bundles exactly those three qcc-free conjuncts and
--- proves the budget tick — *including* the budget-exhausted `timeoutBlockedThreads`
--- path (the former SM5.F tracked gap) — preserves them UNCONDITIONALLY (no
+-- proves the budget tick — *including* the budget-exhausted path (the former
+-- SM5.F tracked gap) — preserves them UNCONDITIONALLY (no
 -- `hNotCur`), so the capstone needs no budget hypotheses.
 
 /-- WS-SM SM5.I.8: the qcc-free run-queue safety conjuncts on core `c` —
@@ -2938,8 +2933,7 @@ unconditional; the other four are supplied their `prepared`-state conjunct
 (`hPrep*`) — the prepared (cross-core replenishment-wake) discharge is the SM5
 cross-core follow-on — and `runnableTCBs` / `Nodup` additionally
 take their budget-tick preservation (`hBudget*`), discharged for ALL four budget
-outcomes — including the budget-exhausted `timeoutBlockedThreads` path, whose
-target-aware wake preserves the qcc-free safety bundle — by
+outcomes — including the budget-exhausted path — by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore` (see the `_closed` capstone). -/
 theorem timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore
     (st : SystemState) (c : CoreId)
@@ -2977,8 +2971,7 @@ automatically via the prepared-discharge cascade (qcc / Nodup / rat / ctx —
 `timerTickOnCorePrepared_preserves_*`).
 
 The two `hBudget*` budget-tick hypotheses remain parameterized — discharged for
-ALL four budget outcomes (including the budget-exhausted `timeoutBlockedThreads`
-path, whose target-aware `wakeThread` re-enqueue preserves the qcc-free safety bundle) by
+ALL four budget outcomes (including the budget-exhausted path) by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore` in the `_closed` capstone. -/
 theorem timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_of_pre
     (st : SystemState) (c : CoreId)
@@ -3023,7 +3016,7 @@ st c` (and `hInv`) — **no budget hypotheses**.
 The two budget-tick obligations (`hBudget*` of `…_of_pre`) are discharged by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore`, which covers ALL four
 `timerTickBudgetOnCore` outcomes — including the bound-budget-exhausted
-`timeoutBlockedThreads` path.  The
+path.  The
 qcc-free `runQueueSafetyOnCore` sub-bundle is what makes this work: the budget
 tick's preempt paths re-enqueue the current thread (breaking `qcc`), but the two
 run-queue conjuncts (rat / Nodup) never read `current`, so they survive —
@@ -3162,8 +3155,7 @@ theorem processReplenishmentsDueOnCore_preserves_allThreadsTimeSlicePositive (st
     (fun s scId h => replenishOnCore_preserves_allThreadsTimeSlicePositive s c scId h) _ st hInv h
 
 /-- WS-SM SM5.I global strengthening: the prepared phase preserves
-`allThreadsTimeSlicePositive` (the entry `lastTimeoutErrors` clear is
-object-neutral; the replenishment phase preserves it). -/
+`allThreadsTimeSlicePositive` (the replenishment phase preserves it). -/
 theorem timerTickOnCorePrepared_preserves_allThreadsTimeSlicePositive (st : SystemState)
     (c : CoreId) (hInv : st.objects.invExt) (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive (timerTickOnCorePrepared st c) := by

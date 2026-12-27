@@ -270,8 +270,7 @@ example (st : SystemState) (c : CoreId)
     st c hInv hPre
 
 /-- SM5.I.8 (the qcc-free run-queue safety sub-bundle survives the budget tick):
-`timerTickBudgetOnCore` — including the bound-budget-exhausted timeoutBlockedThreads
-path — preserves rat / rqWf / Nodup on core `c`. -/
+`timerTickBudgetOnCore` — including the bound-budget-exhausted path — preserves rat / rqWf / Nodup on core `c`. -/
 example (st st3 : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB) (b : Bool)
     (hInv : st.objects.invExt) (hTid : st.getTcb? tid = some tcb)
     (h : runQueueSafetyOnCore st c)

@@ -601,8 +601,7 @@ blocks it on the handler's endpoint (`.blockedOnCall`) or in the handler's
 reply (`.blockedOnReply`); a fault with no handler leaves it `.Inactive`
 (`faultSuspendOnCore`).  It is retired by the handler's reply
 (`applyFaultRestart`, `faultAbandon`), by every cancellation restore
-(`TCB.restoredToReady`), by the budget-timeout abort
-(`abortPendingIpcOnEndpoint`) and by a resume (`retirePendingFaultForResume`), each
+(`TCB.restoredToReady`) and by a resume (`retirePendingFaultForResume`), each
 before the thread runs again.  So a thread that runs, and in particular one
 that issues an ordinary Call, carries none
 (`threadHasPendingFault_eq_false_of_faultRecordParked`). -/

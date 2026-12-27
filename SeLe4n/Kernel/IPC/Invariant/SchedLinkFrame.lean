@@ -22,7 +22,6 @@ to no thread, lent from none, heading no reply stack.  That reading is the
 whole truth only on a state where every other reference to a context is
 answered by the context itself:
 
-* **the timeout budgets** (`allTimeoutBudgetsNone`): no thread holds one;
 * **the binding pair** (`schedContextBindingConsistent`): a thread bound to a
   context, as its own or on loan, is the thread the context names, and a context
   naming a thread is bound to it (the thread-side half the coverage proofs read,
@@ -53,17 +52,16 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 /-- **The invariants the scheduling context's own-link retire reads**, carried
 along the whole delete chain. -/
 structure schedContextLinkInvariant (st : SystemState) : Prop where
-  budgets : allTimeoutBudgetsNone st
   binding : schedContextBindingConsistent st
   replenishBound : replenishQueueEntriesBound_smp st
   replenishAffinity : replenishQueueAffinityConsistent_smp st
   /-- WS-ZA ZA6.3: every core's release queue agrees with the contexts' links. -/
   refined : st.releaseQueueRefined
 
-/-- **What the budget and affinity invariants read of an object**: a thread's
-timeout budget and core affinity; nothing of any other kind. -/
-noncomputable def tcbSchedAuxOf : Option KernelObject → Option (Option SeLe4n.SchedContextId × Option CoreId)
-  | some (.tcb t) => some (t.timeoutBudget, t.cpuAffinity)
+/-- **What the affinity invariant reads of an object**: a thread's core
+affinity; nothing of any other kind. -/
+noncomputable def tcbSchedAuxOf : Option KernelObject → Option (Option CoreId)
+  | some (.tcb t) => some t.cpuAffinity
   | _ => none
 
 /-- **What the binding invariants read of an object**: a thread's binding
@@ -96,7 +94,7 @@ theorem objReleaseLinkOn_of_schedReleaseOf {a b : Option KernelObject}
   rw [objReleaseLinkOn_eq_schedReleaseOf, objReleaseLinkOn_eq_schedReleaseOf, h]
 
 /-- **A step that writes nothing the scheduling-link invariants read**: every
-key keeps its thread's budget, affinity and binding codes and its context's
+key keeps its thread's affinity and binding codes and its context's
 bound-thread code and release fields, and the scheduler keeps every
 release-queue slot. -/
 structure SchedLinkFrame (st st' : SystemState) : Prop where
@@ -134,14 +132,14 @@ end SchedLinkFrame
 
 theorem tcbSchedAuxOf_tcb {o : Option KernelObject} {t : TCB}
     (h : tcbSchedAuxOf (some (.tcb t)) = tcbSchedAuxOf o) :
-    ∃ u, o = some (.tcb u) ∧ u.timeoutBudget = t.timeoutBudget ∧ u.cpuAffinity = t.cpuAffinity := by
+    ∃ u, o = some (.tcb u) ∧ u.cpuAffinity = t.cpuAffinity := by
   cases o with
   | none => cases h
   | some o =>
     cases o <;> first | cases h | skip
     rename_i u
-    simp only [tcbSchedAuxOf, Option.some.injEq, Prod.mk.injEq] at h
-    exact ⟨u, rfl, h.1.symm, h.2.symm⟩
+    simp only [tcbSchedAuxOf, Option.some.injEq] at h
+    exact ⟨u, rfl, h.symm⟩
 
 theorem schedBindingLinksOf_tcb {o : Option KernelObject} {t : TCB}
     (h : schedBindingLinksOf (some (.tcb t)) = schedBindingLinksOf o) :
@@ -274,7 +272,7 @@ theorem schedAuxAgree.determineTargetCore_eq {st st' : SystemState} (h : schedAu
     cases o with
     | tcb t =>
       rw [hq] at e
-      obtain ⟨u, hu, -, hA⟩ := tcbSchedAuxOf_tcb e
+      obtain ⟨u, hu, hA⟩ := tcbSchedAuxOf_tcb e
       rw [hu]; simp only [hA]
     | _ =>
       cases hp : st.objects[tid.toObjId]? with
@@ -288,14 +286,6 @@ theorem schedAuxAgree.determineTargetCore_eq {st st' : SystemState} (h : schedAu
 section transfer
 
 variable {st st' : SystemState}
-
-/-- No thread holds a budget after a step that keeps every thread's budget. -/
-theorem allTimeoutBudgetsNone_of_aux (hA : schedAuxAgree st st')
-    (h : allTimeoutBudgetsNone st) : allTimeoutBudgetsNone st' := by
-  intro tid tcb hT
-  have e := hA tid.toObjId; rw [hT] at e
-  obtain ⟨u, hu, hb, -⟩ := tcbSchedAuxOf_tcb e
-  rw [← hb]; exact h tid u hu
 
 /-- The binding pair holds after a step that keeps every binding. -/
 theorem schedContextBindingConsistent_of_binding (hB : bindingLinksAgree st st')
@@ -340,8 +330,7 @@ namespace SchedLinkFrame
 /-- **A frame step keeps every scheduling-link invariant.** -/
 theorem preserves {st st' : SystemState} (h : SchedLinkFrame st st')
     (hI : schedContextLinkInvariant st) : schedContextLinkInvariant st' :=
-  ⟨allTimeoutBudgetsNone_of_aux h.aux hI.budgets,
-    schedContextBindingConsistent_of_binding h.binding hI.binding,
+  ⟨schedContextBindingConsistent_of_binding h.binding hI.binding,
     replenishQueueEntriesBound_smp_of_frame h.binding h.replenish hI.replenishBound,
     replenishQueueAffinityConsistent_smp_of_frame h.binding h.aux h.replenish hI.replenishAffinity,
     h.releaseState.refined hI.refined⟩
@@ -466,21 +455,20 @@ theorem withObjectStored (st : SystemState) (k : SeLe4n.ObjId) (o : KernelObject
     SchedLinkFrame st (st.withObjectStored k o) :=
   storeObject hInv (SystemState.storeObject_eq_withObjectStored st k o) hA hB hR
 
-/-- A thread rewritten in its slot keeping its binding codes, budget and
-affinity. -/
+/-- A thread rewritten in its slot keeping its binding codes and affinity. -/
 theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
     (hInv : st.objects.invExt)
     (hf : ∀ x, (f x).scBindingScCode = x.scBindingScCode ∧
-      (f x).scBindingOwnerCode = x.scBindingOwnerCode ∧ (f x).timeoutBudget = x.timeoutBudget ∧
-      (f x).cpuAffinity = x.cpuAffinity := by intro _; exact ⟨rfl, rfl, rfl, rfl⟩) :
+      (f x).scBindingOwnerCode = x.scBindingOwnerCode ∧
+      (f x).cpuAffinity = x.cpuAffinity := by intro _; exact ⟨rfl, rfl, rfl⟩) :
     SchedLinkFrame st (st.updateTcb t f) := by
   cases hG : st.getTcb? t with
   | none => rw [SystemState.updateTcb_eq_self_of_none hG]; exact .refl st
   | some x =>
     rw [SystemState.updateTcb_eq_of_some hG]
     have hPre := (SystemState.getTcb?_eq_some_iff st t x).mp hG
-    obtain ⟨h1, h2, h3, h4⟩ := hf x
-    exact of_insert hInv (by rw [hPre]; simp [tcbSchedAuxOf, h3, h4])
+    obtain ⟨h1, h2, h4⟩ := hf x
+    exact of_insert hInv (by rw [hPre]; simp [tcbSchedAuxOf, h4])
       (by rw [hPre]; simp [schedBindingLinksOf, h1, h2]) (by rw [hPre]; rfl)
 
 /-- A scheduling context rewritten in its slot keeping its bound thread and
@@ -821,14 +809,14 @@ theorem of_objectsAgreeOffReleaseLinks {st st' : SystemState}
 /-- A thread rewritten in its slot keeping its budget and affinity. -/
 theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
     (hInv : st.objects.invExt)
-    (hf : ∀ x, (f x).timeoutBudget = x.timeoutBudget ∧ (f x).cpuAffinity = x.cpuAffinity) :
+    (hf : ∀ x, (f x).cpuAffinity = x.cpuAffinity) :
     schedAuxAgree st (st.updateTcb t f) := by
   cases hG : st.getTcb? t with
   | none => rw [SystemState.updateTcb_eq_self_of_none hG]; exact fun _ => rfl
   | some x =>
     rw [SystemState.updateTcb_eq_of_some hG]
     have hPre := (SystemState.getTcb?_eq_some_iff st t x).mp hG
-    exact proj_insert_eq _ hInv (by rw [hPre]; simp [tcbSchedAuxOf, (hf x).1, (hf x).2])
+    exact proj_insert_eq _ hInv (by rw [hPre]; simp [tcbSchedAuxOf, hf x])
 
 /-- A scheduling context rewritten in its slot. -/
 theorem updateSchedContext (st : SystemState) (s : SeLe4n.SchedContextId)
@@ -874,7 +862,7 @@ theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemStat
     have h2 := schedAuxAgree.updateTcb (s.updateSchedContext scId
       (fun sc => { sc with boundThreadCode := 0, isActive := false })) t
       (fun t => { t with scBindingScCode := 0, scBindingOwnerCode := 0 })
-      (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => ⟨rfl, rfl⟩)
+      (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => rfl)
     exact (h1.trans h2).trans (schedAuxAgree.of_objectsAgreeOffReleaseLinks hObjs)
   have hTPost : s'.getTcb? t = some { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 } := by
     rw [hTSelf, hT]; rfl
@@ -938,7 +926,7 @@ theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemStat
     obtain ⟨sc1, h1, tid, hb⟩ := hI.replenishBound c s0 n hm
     obtain ⟨sc1', h1', hbt⟩ := hSFwd s0 hs sc1 h1
     exact ⟨sc1', h1', tid, hbt.trans hb⟩
-  exact ⟨allTimeoutBudgetsNone_of_aux hAux hI.budgets, hCons, hBound,
+  exact ⟨hCons, hBound,
     cancelBoundDonationOnCore_preserves_replenishQueueAffinityConsistent_smp s s' t _ hInv
       hI.replenishAffinity hOk, cancelBoundDonationOnCore_refined hInv hI.refined hOk⟩
 
@@ -946,23 +934,18 @@ theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemStat
 -- §7  A reply's caller cancel, its loan handed back
 -- ============================================================================
 
-/-- **The donation pop keeps the budgets, the binding pair and the bound
-replenishments**: it moves one reciprocal pair from its holder to its recipient
-(`returnDonatedSchedContext_preserves_schedContextBindingConsistent`), writes no
-budget, and leaves the context bound and every replenishment queue as it was. -/
+/-- **The donation pop keeps the binding pair and the bound replenishments**: it
+moves one reciprocal pair from its holder to its recipient
+(`returnDonatedSchedContext_preserves_schedContextBindingConsistent`), and leaves the context bound and every replenishment queue as it was. -/
 theorem returnDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
     {serverTid : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId}
     {originalOwner : SeLe4n.ThreadId} {newOwner? : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (hB : allTimeoutBudgetsNone st)
+    (hInv : st.objects.invExt)
     (hC : schedContextBindingConsistent st) (hR : replenishQueueEntriesBound_smp st)
     (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
-    allTimeoutBudgetsNone st' ∧ schedContextBindingConsistent st' ∧
-      replenishQueueEntriesBound_smp st' := by
-  refine ⟨fun tid tcb hT => ?_, returnDonatedSchedContext_preserves_schedContextBindingConsistent
+    schedContextBindingConsistent st' ∧ replenishQueueEntriesBound_smp st' := by
+  refine ⟨returnDonatedSchedContext_preserves_schedContextBindingConsistent
     st st' serverTid scId originalOwner newOwner? hInv hC h, fun c s0 n hMem => ?_⟩
-  · obtain ⟨tcb0, h0, e⟩ := returnDonatedSchedContext_tcb_timeoutBudget_backward st st' serverTid
-      scId originalOwner hInv newOwner? h tid.toObjId tcb hT
-    rw [← e]; exact hB tid tcb0 h0
   · have hSch := returnDonatedSchedContext_scheduler_eq st st' serverTid scId originalOwner newOwner? h
     have hQ : st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
       rw [hSch]; rfl
@@ -976,26 +959,22 @@ theorem returnDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
       exact ⟨sc1, by rw [returnDonatedSchedContext_getSchedContext?_ne st st' serverTid scId s0
         originalOwner hs hInv newOwner? h]; exact h1, tid, hb⟩
 
-/-- **WS-SX SX8: the held pop keeps the scheduling links**: no thread's timeout
-budget moves, the popped context stays bound to its holder, whose binding still
+/-- **WS-SX SX8: the held pop keeps the scheduling links**: the popped context stays bound to its holder, whose binding still
 names it, and no queue entry moves. -/
 theorem keepDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
     {holder : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (hB : allTimeoutBudgetsNone st)
+    (hInv : st.objects.invExt)
     (hC : schedContextBindingConsistent st) (hR : replenishQueueEntriesBound_smp st)
     (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') :
-    allTimeoutBudgetsNone st' ∧ schedContextBindingConsistent st' ∧
-      replenishQueueEntriesBound_smp st' := by
+    schedContextBindingConsistent st' ∧ replenishQueueEntriesBound_smp st' := by
   obtain ⟨sc, _, ht, hSc, hBt, _, _, hHt, _, hSc', hHt', tBwd, tFwd, cBwd, cFwd⟩ :=
     keepDonatedSchedContext_objects hInv h
   have hGht : ht.schedContextBinding.scId? = some scId := by
     obtain ⟨ht0, h0, hG0, _⟩ := keepDonatedSchedContext_holder hInv h
     rw [hHt] at h0; cases h0; exact hG0
   have hZ := keepDonatedSchedContext_ok_scId_ne_zero h
-  refine ⟨fun tid tcb hT => ?_, ⟨fun tid tcb hT s hBd => ?_, fun s sc1 hS1 tid hb => ?_⟩,
+  refine ⟨⟨fun tid tcb hT s hBd => ?_, fun s sc1 hS1 tid hb => ?_⟩,
     fun c s0 n hMem => ?_⟩
-  · obtain ⟨t0, h0, c, o, rfl⟩ := (keepDonatedSchedContext_donationPopFrame hInv h).tcbBack _ tcb hT
-    exact hB tid t0 h0
   · by_cases e : tid.toObjId = holder.toObjId
     · rw [e, hHt'] at hT; cases hT
       have hBd' : donationReturnBinding scId
@@ -1042,14 +1021,13 @@ theorem keepDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
 
 /-- ...and so does a cancelled caller's donation return, or its refusal. -/
 theorem returnDonationToCancelledCaller_preserves_schedLinks (st : SystemState)
-    (c : SeLe4n.ThreadId) (t : TCB) (hInv : st.objects.invExt) (hB : allTimeoutBudgetsNone st)
+    (c : SeLe4n.ThreadId) (t : TCB) (hInv : st.objects.invExt)
     (hC : schedContextBindingConsistent st) (hR : replenishQueueEntriesBound_smp st) :
-    allTimeoutBudgetsNone (Lifecycle.Suspend.returnDonationToCancelledCaller st c t) ∧
-      schedContextBindingConsistent (Lifecycle.Suspend.returnDonationToCancelledCaller st c t) ∧
+    schedContextBindingConsistent (Lifecycle.Suspend.returnDonationToCancelledCaller st c t) ∧
       replenishQueueEntriesBound_smp (Lifecycle.Suspend.returnDonationToCancelledCaller st c t) := by
-  exact Lifecycle.Suspend.returnDonationToCancelledCaller_elimPops ⟨hB, hC, hR⟩
-    (fun _ _ _ _ _ hPop => returnDonatedSchedContext_preserves_schedLinks hInv hB hC hR hPop)
-    (fun _ _ _ _ _ hK => keepDonatedSchedContext_preserves_schedLinks hInv hB hC hR hK)
+  exact Lifecycle.Suspend.returnDonationToCancelledCaller_elimPops ⟨hC, hR⟩
+    (fun _ _ _ _ _ hPop => returnDonatedSchedContext_preserves_schedLinks hInv hC hR hPop)
+    (fun _ _ _ _ _ hK => keepDonatedSchedContext_preserves_schedLinks hInv hC hR hK)
 
 namespace SchedLinkFrame
 
@@ -1156,8 +1134,8 @@ theorem finaliseReplyCancel_preserves_schedContextLinkInvariant {s : SystemState
     (hB : t.ipcState = .blockedOnReply ep) :
     schedContextLinkInvariant
       (cancelIpcBlockingReclaimed c t s) := by
-  obtain ⟨bR, cR, qR⟩ := returnDonationToCancelledCaller_preserves_schedLinks s c t hInv
-    hI.budgets hI.binding hI.replenishBound
+  obtain ⟨cR, qR⟩ := returnDonationToCancelledCaller_preserves_schedLinks s c t hInv
+    hI.binding hI.replenishBound
   have gR := FinaliseFrameAny.returnDonationToCancelledCaller s c t hInv
   have hEq := cancelIpcBlocking_replyArm_unfold s c t hB
   have F := SchedLinkFrame.replyCancelTail _ c t gR.invExt
@@ -1166,9 +1144,6 @@ theorem finaliseReplyCancel_preserves_schedContextLinkInvariant {s : SystemState
     (FinaliseFrameAny.replyCancel s c t hInv hB).invExt
   -- The settle: objects kept off the release links, the returned context re-placed.
   have hObjM := cancelIpcBlockingMigrated_agree c t s
-  have bM : allTimeoutBudgetsNone (cancelIpcBlockingMigrated c t s) :=
-    allTimeoutBudgetsNone_of_aux (schedAuxAgree.of_objectsAgreeOffReleaseLinks hObjM)
-      (allTimeoutBudgetsNone_of_aux F.aux bR)
   have cM : schedContextBindingConsistent (cancelIpcBlockingMigrated c t s) :=
     schedContextBindingConsistent_of_binding
       (fun o => proj_eq_of_map_eq _ _ (fun x => by cases x <;> rfl) (hObjM o))
@@ -1186,7 +1161,7 @@ theorem finaliseReplyCancel_preserves_schedContextLinkInvariant {s : SystemState
     · exact qC
     · exact settleReturnedContext_preserves_replenishQueueEntriesBound_smp _ _ _ qC
   have hM : schedContextLinkInvariant (cancelIpcBlockingMigrated c t s) :=
-    ⟨bM, cM, qM, cancelIpcBlockingMigrated_establishes_replenishQueueAffinityConsistent_smp c t s
+    ⟨cM, qM, cancelIpcBlockingMigrated_establishes_replenishQueueAffinityConsistent_smp c t s
       hInv hI.refined hI.replenishAffinity, rM⟩
   -- The holder's deschedule.
   have FD : SchedLinkFrame (cancelIpcBlockingMigrated c t s) (cancelIpcBlockingReclaimed c t s) :=
@@ -1417,7 +1392,7 @@ theorem returnUnheldSchedContext_preserves_schedContextLinkInvariant {st st' : S
           rw [hOwnU] at hbb
           rcases hbb with hbb | ⟨_, hbb⟩ <;> cases hbb
         · exact ⟨ty, tFwd _ _ ey hty, hbb⟩
-  refine ⟨allTimeoutBudgetsNone_of_aux hAux hI.budgets, hCons, ?_, ?_, hRS.refined hI.refined⟩
+  refine ⟨hCons, ?_, ?_, hRS.refined hI.refined⟩
   · intro c s0 n hMem
     rw [hSched.2 c] at hMem
     obtain ⟨x, hx, tid, hb⟩ := hI.replenishBound c s0 n hMem
@@ -1440,9 +1415,7 @@ theorem settleReturnedContext_preserves_schedContextLinkInvariant {st : SystemSt
     schedContextLinkInvariant
       (SchedContextOps.settleReturnedContext st (determineTargetCore st c) s) := by
   have hA := SchedContextOps.settleReturnedContext_agree st (determineTargetCore st c) s
-  refine ⟨allTimeoutBudgetsNone_of_aux (schedAuxAgree.of_objectsAgreeOffReleaseLinks hA)
-      hI.budgets,
-    schedContextBindingConsistent_of_binding
+  refine ⟨schedContextBindingConsistent_of_binding
       (fun o => proj_eq_of_map_eq _ _ (fun x => by cases x <;> rfl) (hA o)) hI.binding,
     settleReturnedContext_preserves_replenishQueueEntriesBound_smp _ _ _ hI.replenishBound,
     settleReturnedContext_preserves_affinityConsistent_smp st _ s hI.refined
@@ -1548,7 +1521,7 @@ theorem ownerCleared_preserves_schedContextLinkInvariant (s : SystemState)
   have hS0o := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS0
   have hSk : scId.toObjId ≠ holder.toObjId := by
     intro e; rw [e, hPre] at hS0o; cases hS0o
-  refine ⟨allTimeoutBudgetsNone_of_aux hAux h.budgets, ⟨fun tid tcb hx s' hb' => ?_,
+  refine ⟨⟨fun tid tcb hx s' hb' => ?_,
     fun s' sc hS tid hb' => ?_⟩, fun c s' t hMem => ?_, fun c s' t hMem sc hS tid hb' => ?_,
     (show SystemState.releaseStateAgree { s with objects := (s.objects.insert holder.toObjId
         (.tcb { ht with scBindingOwnerCode := 0 })) } s from
@@ -1806,7 +1779,7 @@ theorem retireFinalObject_preserves_schedContextLinkInvariant (ec : CoreId)
       obtain ⟨ty, hty, hbb⟩ := h.binding.2 s sc hS' y hy
       refine ⟨ty, retireFinalObject_tcb_named ec target finalWord st hInv hty (s := s) ?_, hbb⟩
       rcases hbb with e | ⟨_, e⟩ <;> rw [e] <;> rfl
-  refine ⟨fun tid tcb hT => h.budgets tid tcb (hBack hT), hCons,
+  refine ⟨hCons,
     retireFinalObject_preserves_replenishQueueEntriesBound_smp ec target finalWord st hInv
       h.replenishBound, fun c s0 n hMem sc hS tid hb => ?_,
     (retireFinalObject_releaseStateAgree ec target finalWord st hInv).refined h.refined⟩
@@ -1934,26 +1907,12 @@ theorem threadSlotSet_preserves_schedContextLinkInvariant (ec : CoreId) {st : Sy
     (threadSlotCopied_tcb hInv hT slot srcCNode srcSlot rights data).2
     ((SchedLinkFrame.threadSlotCopied hInv hT slot srcCNode srcSlot rights data).preserves h)
 
-/-- **A thread space slot's set keeps every thread's budget clear**: the copy
-writes no budget, and a thread the retire keeps is a thread of the copy. -/
-theorem threadSlotSet_preserves_allTimeoutBudgetsNone (ec : CoreId) {st : SystemState}
-    {tid : SeLe4n.ThreadId} {t : TCB} (hInv : st.objects.invExt)
-    (hBudgets : allTimeoutBudgetsNone st) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
-    (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
-    allTimeoutBudgetsNone (threadSlotSet ec st tid slot srcCNode srcSlot rights data) := by
-  unfold threadSlotSet
-  intro tid' tcb hT'
-  exact allTimeoutBudgetsNone_of_aux (SchedLinkFrame.threadSlotCopied hInv hT slot srcCNode
-    srcSlot rights data).aux hBudgets tid' tcb (retireFinalObject_tcb_back ec _ _ _
-      (threadSlotCopied_tcb hInv hT slot srcCNode srcSlot rights data).2 hT')
-
 /-- **A thread space slot's set preserves the IPC bundle**: the copy does
 (`threadSlotCopied_preserves_ipcInvariantFull`), and so does the retire after it
-(`retireFinalObject_preserves_ipcInvariantFull`), on the copy's budgets, which
-are the pre-state's. -/
+(`retireFinalObject_preserves_ipcInvariantFull`). -/
 theorem threadSlotSet_preserves_ipcInvariantFull (ec : CoreId) {st : SystemState}
     {tid : SeLe4n.ThreadId} {t : TCB} (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
+    (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     ipcInvariantFull (threadSlotSet ec st tid slot srcCNode srcSlot rights data) ∧
       (threadSlotSet ec st tid slot srcCNode srcSlot rights data).objects.invExt := by
@@ -1961,8 +1920,6 @@ theorem threadSlotSet_preserves_ipcInvariantFull (ec : CoreId) {st : SystemState
   exact retireFinalObject_preserves_ipcInvariantFull ec _ _ _
     (threadSlotCopied_tcb hObjInv hT slot srcCNode srcSlot rights data).2
     (threadSlotCopied_preserves_ipcInvariantFull hObjInv hInv hT slot srcCNode srcSlot rights data)
-    (allTimeoutBudgetsNone_of_aux
-      (SchedLinkFrame.threadSlotCopied hObjInv hT slot srcCNode srcSlot rights data).aux hBudgets)
 
 /-- **A buffer-address write preserves the IPC bundle**: `ipcBuffer` is a field
 no conjunct reads. -/
@@ -1984,13 +1941,12 @@ theorem setIPCBufferOp_preserves_ipcInvariantFull (ec : CoreId)
     (st st' : SystemState) (vtid : SeLe4n.ValidThreadId) (callerTid : SeLe4n.ThreadId)
     (bufferCap? : Option SeLe4n.CPtr) (addr : SeLe4n.VAddr)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st)
     (hStep : Architecture.IpcBufferValidation.setIPCBufferOp ec st vtid callerTid bufferCap? addr
       = .ok st') :
     ipcInvariantFull st' := by
   obtain ⟨c, s, t, hT, -, rfl⟩ :=
     Architecture.IpcBufferValidation.setIPCBufferOp_ok_perform hStep
-  obtain ⟨h1, hI1⟩ := threadSlotSet_preserves_ipcInvariantFull ec hObjInv hInv hBudgets hT
+  obtain ⟨h1, hI1⟩ := threadSlotSet_preserves_ipcInvariantFull ec hObjInv hInv hT
     TCB.ipcBufferSlot _ _ _ _
   exact updateTcb_ipcBuffer_preserves_ipcInvariantFull _ _ hI1 h1
 
@@ -1999,19 +1955,14 @@ of its three slot sets does (`threadSlotSet_preserves_ipcInvariantFull`). -/
 theorem copyThreadSpaces_preserves_ipcInvariantFull (ec : CoreId)
     (st st' : SystemState) (vtid : SeLe4n.ValidThreadId) (cnSrc vrSrc : CSpaceAddr) (cnData : UInt64)
     (fhSrc : CSpaceAddr) (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st)
     (hStep : copyThreadSpaces ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
     ipcInvariantFull st' := by
   obtain ⟨tcb, t1, t2, hT, -, -, -, hT1, hI1, hT2, hI2, rfl⟩ := copyThreadSpaces_ok_steps hObjInv hStep
-  obtain ⟨h1, -⟩ := threadSlotSet_preserves_ipcInvariantFull ec hObjInv hInv hBudgets hT
+  obtain ⟨h1, -⟩ := threadSlotSet_preserves_ipcInvariantFull ec hObjInv hInv hT
     TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
-  have hB1 := threadSlotSet_preserves_allTimeoutBudgetsNone ec hObjInv hBudgets hT
-    TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
-  obtain ⟨h2, -⟩ := threadSlotSet_preserves_ipcInvariantFull ec hI1 h1 hB1 hT1
+  obtain ⟨h2, -⟩ := threadSlotSet_preserves_ipcInvariantFull ec hI1 h1 hT1
     TCB.vspaceRootSlot vrSrc.cnode vrSrc.slot TCB.vspaceRootRights 0
-  exact (threadSlotSet_preserves_ipcInvariantFull ec hI2 h2
-    (threadSlotSet_preserves_allTimeoutBudgetsNone ec hI1 hB1 hT1 _ _ _ _ _) hT2
-    _ _ _ _ _).1
+  exact (threadSlotSet_preserves_ipcInvariantFull ec hI2 h2 hT2 _ _ _ _ _).1
 
 /-- **A space change keeps every scheduling-link invariant** — each slot set
 does (`threadSlotSet_preserves_schedContextLinkInvariant`). -/

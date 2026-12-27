@@ -214,7 +214,6 @@ theorem endpointCallWithCapsOnCore_preserves_ipcInvariantFull
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     -- Stated with the typed `getTcb?` reader rather than a raw object-store
     -- index, matching `hCallerNotRecv` above and the AK7 typed-helper
     -- migration; the raw form the rendezvous theorem wants is recovered by
@@ -227,7 +226,7 @@ theorem endpointCallWithCapsOnCore_preserves_ipcInvariantFull
       executingCore st).1 := by
   have hBare := endpointCallOnCore_preserves_ipcInvariantFull endpointId caller
     payload executingCore st _
-    hInv hObjInv hRings rfl hAllBudgetsNone
+    hInv hObjInv hRings rfl
     hCallerNotRecv
     (fun tcb h => hCallerNotReply tcb ((SystemState.getTcb?_eq_some_iff st caller tcb).mpr h))
   have hBareInv := endpointCallOnCore_preserves_objects_invExt endpointId caller
@@ -339,7 +338,6 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
@@ -351,7 +349,7 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
   have hWithCaps : ipcInvariantFull (endpointCallWithCapsOnCore endpointId caller payload
       executingCore st).1 :=
     endpointCallWithCapsOnCore_preserves_ipcInvariantFull endpointId caller payload
-      executingCore st hInv hObjInv hRings hAllBudgetsNone
+      executingCore st hInv hObjInv hRings
       hCallerNotRecv hCallerNotReply
   have hWithCapsInv : (endpointCallWithCapsOnCore endpointId caller payload
       executingCore st).1.objects.invExt :=

@@ -274,12 +274,11 @@ theorem notificationWaitCrossCoreDispatch_preserves_ipcInvariantFull
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hU : ∀ ntfn, st.getNotification? notificationId = some ntfn → ntfn.pendingBadge = none →
-      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode) :
     ipcInvariantFull (notificationWaitCrossCoreDispatch notificationId waiter executingCore st).1 :=
   notificationWaitOnCore_preserves_ipcInvariantFull notificationId waiter
     executingCore st hInv hObjInv hWaiterNotRecv
-    hWaiterNotReply hU hAllBudgetsNone
+    hWaiterNotReply hU
 
 
 -- ============================================================================

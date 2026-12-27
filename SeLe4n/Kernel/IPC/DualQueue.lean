@@ -23,7 +23,6 @@ Decomposed into:
   endpointQueueEnqueue, endpointQueueRemove).
 - **Transport**: Transport lemmas proving scheduler/object/endpoint/notification
   backward preservation for all wait-ring primitives.
-- **Timeout**: Z6 timeout-driven IPC unblocking (timeoutThread, timeoutAwareReceive).
 - **WithCaps**: IPC cap transfer wrappers (M-D01/WS-M3) — compose existing
   wait-ring operations with `ipcUnwrapCaps` for capability transfer during
   rendezvous.

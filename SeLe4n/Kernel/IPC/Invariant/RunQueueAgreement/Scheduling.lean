@@ -821,8 +821,7 @@ theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
   · exact (hS3.1.trans (descheduleAt_runQueueStage _ vtid.val _).1).trans
       ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
         (f := fun tcb => { tcb with
-          pendingMessage := none
-          timeoutBudget := none })
+          pendingMessage := none })
         (fun _ _ => rfl)).trans
         (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
           (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -836,8 +835,7 @@ theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
   have key : ∀ (M : SystemState) p, p = placedCoreOf? M vtid.val → M.runnable vtid.val →
       SystemState.RunQueueEntryStage M
         (((descheduleAt M vtid.val p).updateTcb vtid.val fun tcb => { tcb with
-            pendingMessage := none
-            timeoutBudget := none }).updateTcb vtid.val
+            pendingMessage := none }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) := by
     intro M p hp hRun
     subst hp
@@ -901,8 +899,7 @@ theorem restartCancel_runQueueEntryStage {st : SystemState}
   · exact hS1.1.trans
       ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
         (f := fun tcb => { tcb with
-          pendingMessage := none
-          timeoutBudget := none })
+          pendingMessage := none })
         (fun _ _ => rfl)).trans
         (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
           (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -915,8 +912,7 @@ theorem restartCancel_runQueueEntryStage {st : SystemState}
   have h := descheduleAtPlacedThenOffWrites_runQueueEntryStage
     (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
     (f := fun tcb => { tcb with
-      pendingMessage := none
-      timeoutBudget := none })
+      pendingMessage := none })
     (g := fun t => { t with threadState := .Inactive })
     (fun _ x hx => by
       obtain ⟨y, hy, hr⟩ := hRun
@@ -2786,7 +2782,7 @@ theorem restartCancel_resume_ok {st : SystemState} {vtid : SeLe4n.ValidThreadId}
     (ValidThreadId.isReserved_false vtid) hT hA
   have h1Inv := cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv
   have hC : (restartCancel st vtid tcb).getTcb? vtid.val =
-      some { ({ x with pendingMessage := none, timeoutBudget := none } : TCB) with
+      some { ({ x with pendingMessage := none } : TCB) with
         threadState := .Inactive } := by
     unfold restartCancel clearPendingStateValid clearPendingState
     dsimp only

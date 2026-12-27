@@ -19,16 +19,13 @@ import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
 /-!
-# WS-BP BP7.5 — an unblocked thread resumes reading the error it was staged
+# WS-BP BP7.5 — an unblocked thread resumes with the context it was left
 
-WS-RR RR7.14 stages the `.ipcTimeout` frame into the saved context of a thread
-whose budget expired under a blocking IPC (`abortPendingIpcOnEndpoint`, which
-`timeoutThread` runs); a thread whose operation was destroyed under it restarts
-the system call instead (WS-SX SX4: `restoreToReadyCancelled`, every blocked arm
-of `cancelIpcBlocking`, moves its saved program counter to its restart PC).
-What was not stated is that the context is what the thread *resumes with*: a
-staged frame or a restart PC is only an answer if the context restore hands it
-back.
+A thread whose operation was destroyed under it restarts the system call
+(WS-SX SX4: `restoreToReadyCancelled`, every blocked arm of
+`cancelIpcBlocking`, moves its saved program counter to its restart PC).  What
+was not stated is that the context is what the thread *resumes with*: a restart
+PC is only an answer if the context restore hands it back.
 
 The restore resumes a core from the committed state
 (`Architecture.restoreTargetOnCore`), and a thread becomes a core's current
@@ -37,9 +34,8 @@ thread only by a switch.  So delivery is one relation:
 (`switchToThreadOnCore_delivers_readReturnFrame`).  The switch writes exactly
 one TCB — the *outgoing* thread's context save — so the incoming thread's
 context crosses it unchanged (`switchToThreadOnCore_delivers_context`).  The
-timeout path states its frame (`abortPendingIpcOnEndpoint_readReturnFrame`) and
-the cancellation its restart PC (`restoreToReadyCancelled_restarts`), and the two
-corollaries compose them.
+cancellation states its restart PC (`restoreToReadyCancelled_restarts`), and the
+corollary composes the two.
 
 What is deliberately not claimed: that nothing between the unblock and the
 switch rewrites the frame.  An unblocked thread is `.ready` and on no IPC queue,
