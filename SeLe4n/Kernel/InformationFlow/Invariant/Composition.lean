@@ -101,6 +101,9 @@ inductive NonInterferenceStep
       (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
       (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
           objectObservable ctx observer t.toObjId = false)
+      (hRings : waitRingsConsistent st)
+      (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+      (hWNB : ∀ t, st.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
       (hStep : SeLe4n.Kernel.notificationWait notificationId waiter st = .ok (result, st'))
     : NonInterferenceStep ctx observer st st'
   | cspaceInsertSlot
@@ -213,6 +216,8 @@ inductive NonInterferenceStep
           objectObservable ctx observer t.toObjId = false)
       (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId replierReceiver).Names t →
           objectObservable ctx observer t.toObjId = false)
+      (hRings : waitRingsConsistent st)
+      (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     : NonInterferenceStep ctx observer st st'
   | storeObjectHigh
       (oid : SeLe4n.ObjId) (obj : KernelObject)
@@ -364,9 +369,9 @@ theorem step_preserves_projection
   | notificationSignal ntfnId badge hNH hCo hWD hSH hOp =>
     exact notificationSignal_projection_preserved ctx observer ntfnId badge st st'
       hNH hCo hWD hSH hObjInv hOp
-  | notificationWait ntfnId waiter result hNH hWH hWOH hTH hOp =>
+  | notificationWait ntfnId waiter result hNH hWH hWOH hTH hRings hRQ hWNB hOp =>
     exact notificationWait_projection_preserved ctx observer ntfnId waiter result st st'
-      hNH hWH hWOH hTH hObjInv hOp
+      hNH hWH hWOH hTH hObjInv hRings hRQ hWNB hOp
   | cspaceInsertSlot dst cap hDH hOp =>
     simp only [projectState]; congr 1
     · funext oid; by_cases hObs : objectObservable ctx observer oid
@@ -412,9 +417,10 @@ theorem step_preserves_projection
   | endpointCallHigh eid caller payload hEH hCH hCOH hCo hOp hRQHH hRQNH hSQTH =>
     exact endpointCall_preserves_projection ctx observer eid caller payload st st'
       hEH hCH hCOH hCo hRQHH hRQNH hSQTH hObjInv hIdxComplete hOp
-  | endpointReplyRecvHigh eid recv target rmsg replyId hEH hRH hROH hRTH hRTOH hCo hOp hSQHH hSQNH hRQTH =>
+  | endpointReplyRecvHigh eid recv target rmsg replyId hEH hRH hROH hRTH hRTOH hCo hOp hSQHH hSQNH hRQTH
+      hRings hRQ =>
     exact endpointReplyRecv_preserves_projection ctx observer eid recv target rmsg replyId st st'
-      hEH hRH hROH hRTH hRTOH hCo hSQHH hSQNH hRQTH hObjInv
+      hEH hRH hROH hRTH hRTOH hCo hSQHH hSQNH hRQTH hObjInv hRings hRQ
       hIdxComplete (receiveLoanReturnHidden_of_bindingLabelsEqual hBind hRH) hOp
   | storeObjectHigh oid obj hOH hOp =>
     exact storeObject_preserves_projection ctx observer st st' oid obj hOH hObjInv hOp
@@ -781,6 +787,9 @@ theorem nonInterferenceStep_of_notificationWaitChecked
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
     (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
         objectObservable ctx observer t.toObjId = false)
+    (hRings : waitRingsConsistent st)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hWNB : ∀ t, st.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : notificationWaitChecked ctx notificationId waiter st = .ok (result, st')) :
     NonInterferenceStep ctx observer st st' := by
   have hGate := enforcementSoundness_notificationWaitChecked ctx notificationId waiter
@@ -790,7 +799,7 @@ theorem nonInterferenceStep_of_notificationWaitChecked
   exact .notificationWait notificationId waiter result
     (notificationObjectHigh_of_admittedThreadHigh ctx observer notificationId waiter hGate
       hWaiterHigh)
-    hWaiterHigh hWaiterObjHigh hRingHigh hStep
+    hWaiterHigh hWaiterObjHigh hRingHigh hRings hRQ hWNB hStep
 
 /-- **WS-RR RR8.8**: a donated scheduling context's holder is at least as high as
 its donor — the labelling fact the cancellation reclaim's two projection
@@ -1297,7 +1306,7 @@ noncomputable instance : DecidableEq KernelOperation :=
     true however many constructors the type gains.  The exhaustiveness
     tripwires were `niStepConstructorCoverage`'s match and
     `perCoreConfinementDerived`'s arms, never the counts. -/
-def KernelOperation.all : List KernelOperation :=
+noncomputable def KernelOperation.all : List KernelOperation :=
   [.endpointSendDual, .cspaceMint,
    .cspaceRevoke,
    .notificationSignal, .notificationWait, .cspaceInsertSlot,
@@ -1409,7 +1418,7 @@ theorem niStepConstructorCoverage
     Batch 4 (remaining): vspaceMapPage, vspaceUnmapPage, vspaceLookup,
       syscallDecodeError, syscallDispatchHigh, endpointCallWithDonationHigh, endpointReplyWithReversionHigh,
       handleInterrupt -/
-def kernelOperationNiConstructor : KernelOperation → String
+noncomputable def kernelOperationNiConstructor : KernelOperation → String
   | .endpointSendDual               => "endpointSendDual"
   | .cspaceMint                     => "cspaceMint"
   | .cspaceRevoke                   => "cspaceRevoke"

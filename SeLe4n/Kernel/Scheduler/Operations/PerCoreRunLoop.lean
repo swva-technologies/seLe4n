@@ -167,7 +167,7 @@ The SGIs are read off the flags, as every other entry's are (seL4's
 the step returns the flags that went up between the pre-state and the commit
 (`PerCoreFlags.raised`), so a core whose flag was already up is not poked twice.
 An out-of-range core id is the identity and raises nothing. -/
-def perCoreTimerTickStep (st : SystemState) (coreId : UInt64) :
+noncomputable def perCoreTimerTickStep (st : SystemState) (coreId : UInt64) :
     SystemState × PerCoreFlags :=
   if h : coreId.toNat < numCores then
     let pending0 := reschedulePendingSnapshot st

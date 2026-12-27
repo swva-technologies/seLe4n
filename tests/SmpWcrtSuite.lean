@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWcrt
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWcrtInventory
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.J — WCRT-under-fine-locks test suite

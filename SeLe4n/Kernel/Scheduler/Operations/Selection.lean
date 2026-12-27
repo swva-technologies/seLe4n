@@ -83,7 +83,7 @@ set_option compiler.extract_closed false in
 /-- Core `c`'s selection: the thread `chooseThreadEffectiveOnCoreCode` names, if
 any.  A pure read of `c`'s ready-queue ends and active domain and of the picked
 thread's TCB and scheduling context; it never refuses. -/
-def chooseThreadEffectiveOnCore (st : SystemState) (c : CoreId) :
+noncomputable def chooseThreadEffectiveOnCore (st : SystemState) (c : CoreId) :
     Except KernelError (Option SeLe4n.ThreadId) :=
   if chooseThreadEffectiveOnCoreCode st c = 0 then .ok none
   else .ok (some ⟨chooseThreadEffectiveOnCoreCode st c⟩)
@@ -153,7 +153,7 @@ dropped. Under `currentThreadValid` (part of `schedulerInvariantBundle`), this
 branch is unreachable: the invariant guarantees the current thread resolves to
 a valid TCB. The `saveOutgoingContextChecked` variant below provides an explicit
 success indicator for callers that need to detect this (unreachable) failure. -/
-def saveOutgoingContext (st : SystemState) : SystemState :=
+noncomputable def saveOutgoingContext (st : SystemState) : SystemState :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => st
   | some outTid =>
@@ -167,7 +167,7 @@ def saveOutgoingContext (st : SystemState) : SystemState :=
     Under `currentThreadValid`, the `false` branch is unreachable. This variant
     exists for defense-in-depth: callers at API boundaries can assert on the
     success flag to surface invariant violations early. -/
-def saveOutgoingContextChecked (st : SystemState) : SystemState × Bool :=
+noncomputable def saveOutgoingContextChecked (st : SystemState) : SystemState × Bool :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => (st, true)
   | some outTid =>
@@ -665,7 +665,7 @@ without disturbing any sibling core's registers.  This is what makes
 `contextMatchesCurrentOnCore` (which reads `regsOnCore c`) a genuine ∀-core
 invariant: see `schedulerInvariantStructuralReg_smp` in
 `Scheduler/Invariant/PerCoreInvariantSuite.lean`. -/
-def switchToThreadOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
+noncomputable def switchToThreadOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match st.getTcb? tid with
   | some tidTcb =>
@@ -866,10 +866,10 @@ everywhere, so a wake declines it only when it is already runnable. -/
 theorem wakeDeclines_of_refined {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
     (hR : st.runQueueRefined) (hT : (st.getTcb? tid).isSome)
     (hF : runnableOnSomeCore st tid = false) (hI : isIdleThreadId tid = false)
-    (ht0 : tid.val ≠ 0) :
+    (ht0 : tid.val ≠ 0) (hFit : tid.word.toNat < 2 ^ 32) :
     wakeDeclines st c tid = false := by
   refine wakeDeclines_eq_false_iff.mpr
-    ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI ht0⟩
+    ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI ht0 hFit⟩
   intro c' _
   have hC := List.any_eq_false.mp hF c' (SeLe4n.Kernel.Concurrency.mem_allCores c')
   rw [← (hR c').queuedOn]
@@ -1011,7 +1011,7 @@ theorem enqueueRunnableOnCore_runQueueRefined {st : SystemState} (c : CoreId)
       refine SystemState.runQueueRefined_of_frame (fun _ _ => rfl) rfl rfl ?_
       refine SystemState.runEnqueueAdmitted_refined
         (SystemState.rewriteObject_tcb_runQueueRefined _ hInv hT (fun _ => rfl) hR) ?_
-        (SystemState.runEnqueueAdmits_ne_zero hAdm) ?_
+        (SystemState.runEnqueueAdmits_ne_zero hAdm) (SystemState.runEnqueueAdmits_fits hAdm) ?_
       · rw [SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hInv]; rfl
       · intro c' hne
         show (st.scheduler.runQueueOnCore c').contains tid = false
@@ -1627,7 +1627,7 @@ def descheduleAtPlacement (st : SystemState) (tid : SeLe4n.ThreadId) : SystemSta
 /-- The cores `descheduleAtPlacement` may write, read off the SAME resolver the
 step itself uses — so a footprint and its transition cannot name different
 cores, which is the divergence round 10's cut introduced. -/
-def descheduleAtPlacementCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
+noncomputable def descheduleAtPlacementCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
   match placedCoreOf? st tid with
   | some c => [c]
   | none => []
@@ -1682,6 +1682,15 @@ theorem descheduleAtPlacement_objectsAgreeOffRunLinks (st : SystemState)
   unfold descheduleAtPlacement descheduleAt
   split
   · exact removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _
+  · exact .refl _
+
+/-- WS-WQ WQ3.3: …and it is a run write (`objectsRunStep`): it rewrites the
+shared pair of queued threads alone. -/
+theorem descheduleAtPlacement_objectsRunStep (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hR : st.runQueueRefined) : (descheduleAtPlacement st tid).objectsRunStep st := by
+  unfold descheduleAtPlacement descheduleAt
+  split
+  · exact SystemState.runDescheduleOnCore_objectsRunStep tid (hR _)
   · exact .refl _
 
 /-- ...and it writes only the object store and the scheduler. -/

@@ -119,15 +119,29 @@ theorem settleReturnedContext (st : SystemState) (c : CoreId) (scId : SeLe4n.Sch
       exact h)
 
 theorem descheduleAt (st : SystemState) (t : SeLe4n.ThreadId) (p : Option CoreId)
-    (hInv : st.objects.invExt) : RecordsFrame st (_root_.SeLe4n.Kernel.descheduleAt st t p) := by
+    (hR : st.runQueueRefined) (hInv : st.objects.invExt) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.descheduleAt st t p) := by
   unfold _root_.SeLe4n.Kernel.descheduleAt
   split
-  · exact removeRunnableOnCore _ _ _ hInv
+  · exact removeRunnableOnCore _ _ _ hR hInv
   · exact refl hInv
 
-theorem descheduleAtPlacement (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.descheduleAtPlacement st t) :=
-  descheduleAt _ _ _ hInv
+theorem descheduleAtPlacement (st : SystemState) (t : SeLe4n.ThreadId) (hR : st.runQueueRefined)
+    (hInv : st.objects.invExt) : RecordsFrame st (_root_.SeLe4n.Kernel.descheduleAtPlacement st t) :=
+  descheduleAt _ _ _ hR hInv
+
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.descheduleAt (st : SystemState) (t : SeLe4n.ThreadId)
+    (p : Option CoreId) (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.descheduleAt st t p) := by
+  unfold _root_.SeLe4n.Kernel.descheduleAt
+  split
+  · exact RecordsCoreFrame.removeRunnableOnCore _ _ _ hInv
+  · exact RecordsCoreFrame.refl hInv
+
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.descheduleAtPlacement (st : SystemState)
+    (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.descheduleAtPlacement st t) :=
+  RecordsCoreFrame.descheduleAt _ _ _ hInv
 
 theorem returnUnheldSchedContext {st st' : SystemState} {scId : SeLe4n.SchedContextId}
     {owner : SeLe4n.ThreadId} {newOwner? : Option SeLe4n.ThreadId} (hInv : st.objects.invExt)
@@ -162,7 +176,7 @@ theorem popUnheldReplyHead {st st' : SystemState} {rid : SeLe4n.ReplyId} {target
 /-- **The reply's donation return keeps every record view.** -/
 theorem applyReplyDonationOnCore {st st' : SystemState} {rid : SeLe4n.ReplyId}
     {targetVtid : SeLe4n.ValidThreadId} {ownerHome : CoreId} {keep : Bool} {executingCore : CoreId}
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (h : _root_.SeLe4n.Kernel.applyReplyDonationOnCore st rid targetVtid ownerHome keep executingCore
       = .ok st') :
     RecordsFrame st st' := by
@@ -177,14 +191,44 @@ theorem applyReplyDonationOnCore {st st' : SystemState} {rid : SeLe4n.ReplyId}
         · rename_i st1 hRet
           cases h
           have F1 := returnDonatedSchedContextResolved hInv hRet
+          have S := SchedContextOps.settleReturnedContext_runQueueStage
+            (c := ownerHome) (returnDonatedSchedContextResolved_runQueueFrameStage hRet)
+            (fun S hs hI hS _ => returnDonatedSchedContextResolved_wellFormed hI hRet hs hS)
+          have hR2 := (S.1.links hInv hR).2
           refine F1.trans ((settleReturnedContext _ _ _ F1.invExt).trans
-            (descheduleReturnedHolder_induct (fun a b => a.objects.invExt → RecordsFrame a b) keep
-              executingCore _ _ (fun h => .refl h) (descheduleAtPlacement _ _) ?_))
+            (descheduleReturnedHolder_induct
+              (fun a b => a.objects.invExt → a.runQueueRefined → RecordsFrame a b) keep
+              executingCore _ _ (fun h _ => .refl h) (fun h r => descheduleAtPlacement _ _ r h) ?_ hR2))
           exact SchedContextOps.settleReturnedContext_objects_invExt _ _ _ F1.invExt
       · exact keepDonatedSchedContextResolved hInv h
     · cases h
 
 end RecordsFrame
+
+/-- The reply's donation return, as kernel records read it. -/
+theorem RecordsCoreFrame.applyReplyDonationOnCore {st st' : SystemState} {rid : SeLe4n.ReplyId}
+    {targetVtid : SeLe4n.ValidThreadId} {ownerHome : CoreId} {keep : Bool} {executingCore : CoreId}
+    (hInv : st.objects.invExt)
+    (h : _root_.SeLe4n.Kernel.applyReplyDonationOnCore st rid targetVtid ownerHome keep executingCore
+      = .ok st') :
+    RecordsCoreFrame st st' := by
+  unfold _root_.SeLe4n.Kernel.applyReplyDonationOnCore at h
+  dsimp only at h
+  split at h
+  · exact (RecordsFrame.popUnheldReplyHead hInv h).core
+  · split at h
+    · split at h
+      · split at h
+        · cases h
+        · rename_i st1 hRet
+          cases h
+          have F1 := RecordsFrame.returnDonatedSchedContextResolved hInv hRet
+          refine F1.core.trans ((RecordsFrame.settleReturnedContext _ _ _ F1.invExt).core.trans
+            (descheduleReturnedHolder_induct (fun a b => a.objects.invExt → RecordsCoreFrame a b) keep
+              executingCore _ _ (fun h => .refl h) (RecordsCoreFrame.descheduleAtPlacement _ _) ?_))
+          exact SchedContextOps.settleReturnedContext_objects_invExt _ _ _ F1.invExt
+      · exact (RecordsFrame.keepDonatedSchedContextResolved hInv h).core
+    · cases h
 
 -- ============================================================================
 -- The step off one thread
@@ -304,11 +348,11 @@ theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage
           have he := Except.ok.inj h
           subst he
           have A1 := storeObject_self hInv hO hSt (by simp)
-          have F2 := RecordsFrame.wakeThread s target c A1.1.invExt (fun y hy => by
+          have F2 := RecordsCoreFrame.wakeThread s target c A1.1.invExt (fun y hy => by
             rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr
               (storeObject_objects_eq st s _ _ hInv hSt)] at hy
             cases hy; simp)
-          have A2 := A1.trans_step (.of_frame F2)
+          have A2 := A1.trans_step (.of_coreFrame F2)
           split
           · exact hRefl
           · split
@@ -339,10 +383,10 @@ theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg :
       | exact A
       | exact A.trans_step (.of_frame (RecordsFrame.refl A.1.invExt))
       | (rename_i hD
-         have F := RecordsFrame.applyReplyDonationOnCore A.1.invExt hD
-         exact A.trans_step (.of_frame (F)))
+         have F := RecordsCoreFrame.applyReplyDonationOnCore A.1.invExt hD
+         exact A.trans_step (.of_coreFrame (F)))
       | (rename_i hD
-         exact A.trans_step (.of_frame (RecordsFrame.applyReplyDonationOnCore A.1.invExt hD)))
+         exact A.trans_step (.of_coreFrame (RecordsCoreFrame.applyReplyDonationOnCore A.1.invExt hD)))
 
 theorem endpointReplyCrossCoreDispatchChecked {ctx : LabelingContext}
     {replier target : SeLe4n.ThreadId} {msg : IpcMessage} {c : CoreId} {st : SystemState}
@@ -375,8 +419,8 @@ theorem faultReplyApplyOnCore (st : SystemState) (t : SeLe4n.ThreadId)
     | none => rw [hT] at hy; cases hy
     | some x => rw [hT] at hy; cases hy; exact TCB.pendingFault_setPendingFault _ none
   · unfold faultAbandonOnCore
-    have F := RecordsFrame.removeRunnableOnCore st t (faultAbandonCore st t) hInv
-    refine ⟨(of_frame F).trans (updateTcb _ t F.invExt
+    have F := RecordsCoreFrame.removeRunnableOnCore st t (faultAbandonCore st t) hInv
+    refine ⟨(of_coreFrame F).trans (updateTcb _ t F.invExt
       (fun x _ => TcbStaysParked.of_noFault
         (TCB.pendingFault_setPendingFault _ none))), fun y hy => ?_⟩
     rw [SystemState.updateTcb_getTcb?_self _ _ _ F.invExt] at hy

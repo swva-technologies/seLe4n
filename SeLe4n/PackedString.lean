@@ -85,20 +85,20 @@ def stringOfCodes (codes : List Nat) : String :=
 def stringOfPacked (k : Nat) : String := stringOfCodes (unpackCodes k)
 
 /-- `Nat.isValidChar`, as the `Bool` the kernel evaluates. -/
-def isValidCode (c : Nat) : Bool := c < 0xd800 || (0xdfff < c && c < 0x110000)
+noncomputable def isValidCode (c : Nat) : Bool := c < 0xd800 || (0xdfff < c && c < 0x110000)
 
-def allValidCodes : List Nat → Bool
+noncomputable def allValidCodes : List Nat → Bool
   | [] => true
   | c :: cs => isValidCode c && allValidCodes cs
 
 /-- A key is well formed when it packs exactly the digits it unpacks to and
     every digit is a valid scalar value.  Decided per entry by `decide +kernel`. -/
-def isWellFormedPacked (k : Nat) : Bool :=
+noncomputable def isWellFormedPacked (k : Nat) : Bool :=
   packCodes (unpackCodes k) == k && allValidCodes (unpackCodes k)
 
 /-- Pairwise distinctness of `Nat`s as a `Bool` fold: `List.elem` against the
     tail, so the kernel's work is one GMP comparison per pair. -/
-def nodupNat : List Nat → Bool
+noncomputable def nodupNat : List Nat → Bool
   | [] => true
   | k :: ks => !ks.elem k && nodupNat ks
 

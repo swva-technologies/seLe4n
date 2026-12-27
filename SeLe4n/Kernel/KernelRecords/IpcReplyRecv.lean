@@ -76,17 +76,25 @@ theorem replyRecvPopDonation {rid : SeLe4n.ReplyId} {target : SeLe4n.ThreadId}
 
 /-- The deschedule of the thread the pop unbound. -/
 theorem replyRecvHolderDeschedule (tid holder : SeLe4n.ThreadId) (st : SystemState)
-    (hInv : st.objects.invExt) :
+    (hR : st.runQueueRefined) (hInv : st.objects.invExt) :
     RecordsFrame st (_root_.SeLe4n.Kernel.replyRecvHolderDeschedule tid holder st) := by
   unfold _root_.SeLe4n.Kernel.replyRecvHolderDeschedule
   split
   · exact refl hInv
-  · exact descheduleAtPlacement st holder hInv
+  · exact descheduleAtPlacement st holder hR hInv
+
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.replyRecvHolderDeschedule
+    (tid holder : SeLe4n.ThreadId) (st : SystemState) (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.replyRecvHolderDeschedule tid holder st) := by
+  unfold _root_.SeLe4n.Kernel.replyRecvHolderDeschedule
+  split
+  · exact RecordsCoreFrame.refl hInv
+  · exact RecordsCoreFrame.descheduleAtPlacement st holder hInv
 
 /-- The post-receive donation. -/
 theorem replyRecvPostReceiveDonation {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
-    {st st' : SystemState} (hInv : st.objects.invExt)
+    {st st' : SystemState} (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (h : _root_.SeLe4n.Kernel.replyRecvPostReceiveDonation tid nextThread returned? st = .ok ((), st')) :
     RecordsFrame st st' := by
   unfold _root_.SeLe4n.Kernel.replyRecvPostReceiveDonation at h
@@ -96,8 +104,7 @@ theorem replyRecvPostReceiveDonation {tid nextThread : SeLe4n.ThreadId}
       · cases h
       · rename_i st2 hD
         cases h
-        have D := applyRendezvousCallDonation hInv hD
-        exact D
+        exact applyRendezvousCallDonation hInv hD
     · cases h
       exact refl hInv
   · rename_i holder
@@ -106,12 +113,37 @@ theorem replyRecvPostReceiveDonation {tid nextThread : SeLe4n.ThreadId}
       · cases h
       · rename_i st2 hD
         cases h
-        have H := replyRecvHolderDeschedule tid holder st hInv
-        have D := applyRendezvousCallDonation H.invExt hD
-        exact (H.trans D)
+        have H := replyRecvHolderDeschedule tid holder st hR hInv
+        exact H.trans (applyRendezvousCallDonation H.invExt hD)
     · cases h
-      have P := descheduleAtPlacement st holder hInv
-      exact P
+      exact descheduleAtPlacement st holder hR hInv
+
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.replyRecvPostReceiveDonation
+    {tid nextThread : SeLe4n.ThreadId}
+    {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : _root_.SeLe4n.Kernel.replyRecvPostReceiveDonation tid nextThread returned? st = .ok ((), st')) :
+    RecordsCoreFrame st st' := by
+  unfold _root_.SeLe4n.Kernel.replyRecvPostReceiveDonation at h
+  split at h
+  · split at h
+    · split at h
+      · cases h
+      · rename_i st2 hD
+        cases h
+        exact (applyRendezvousCallDonation hInv hD).core
+    · cases h
+      exact RecordsCoreFrame.refl hInv
+  · rename_i holder
+    split at h
+    · split at h
+      · cases h
+      · rename_i st2 hD
+        cases h
+        have H := RecordsCoreFrame.replyRecvHolderDeschedule tid holder st hInv
+        exact H.trans (applyRendezvousCallDonation H.invExt hD).core
+    · cases h
+      exact RecordsCoreFrame.descheduleAtPlacement st holder hInv
 
 end RecordsFrame
 

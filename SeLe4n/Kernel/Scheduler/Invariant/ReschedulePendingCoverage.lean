@@ -44,7 +44,7 @@ open SeLe4n.Kernel.CoreDispatch (crossCoreSgiBody currentSlotChangeSgis
 
 /-- A thread's scheduling key as the diff compares it: its
 priority and its domain (`TCB.schedKey`), or `none` when no TCB is stored under the id. -/
-def schedKeyView (st : SystemState) (t : SeLe4n.ThreadId) :
+noncomputable def schedKeyView (st : SystemState) (t : SeLe4n.ThreadId) :
     Option (SeLe4n.Priority × SeLe4n.DomainId) :=
   (st.getTcb? t).map SeLe4n.Model.TCB.schedKey
 
@@ -59,7 +59,7 @@ def schedKeyNotWeakened (pre post : SystemState) (t : SeLe4n.ThreadId) : Prop :=
 (`hasSufficientBudget`: unbound, or bound to a context with budget left), or
 `none` when no TCB is stored under the id.  The chooser reads this beside the
 key (`chooseThreadEffectiveOnCore`), so the coverage reads it too. -/
-def budgetEligibleView (st : SystemState) (t : SeLe4n.ThreadId) : Option Bool :=
+noncomputable def budgetEligibleView (st : SystemState) (t : SeLe4n.ThreadId) : Option Bool :=
   (st.getTcb? t).map (hasSufficientBudget st)
 
 /-- The thread did not become budget-eligible from `pre` to `post`.  A thread
@@ -1168,7 +1168,7 @@ eligibility, and the core whose run queue a TCB's links place it on (WS-ZA
 ZA4.5: the coverage reads queue membership off the TCB links, so the core is an
 input too).  A scheduling context contributes whether budget is left
 (`hasSufficientBudget`); WS-SX SX6.4: no part of the key. -/
-def keyInputsOf : Option KernelObject →
+noncomputable def keyInputsOf : Option KernelObject →
     Option ((SeLe4n.Priority × SchedContextBinding ×
       SeLe4n.DomainId × Nat) ⊕ Bool)
   | some (.tcb t) =>
@@ -1286,7 +1286,7 @@ theorem keyInputsEq.runCoresAgree {pre post : SystemState} (h : keyInputsEq pre 
     | some o' => cases o <;> cases o' <;> simp_all [keyInputsOf]
 
 /-- A TCB's three key fields. -/
-def tcbKeyFields (t : TCB) :
+noncomputable def tcbKeyFields (t : TCB) :
     SeLe4n.Priority × SchedContextBinding ×
       SeLe4n.DomainId :=
   (t.priority, t.schedContextBinding, t.domain)

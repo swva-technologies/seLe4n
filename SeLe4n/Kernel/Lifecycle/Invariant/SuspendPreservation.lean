@@ -403,27 +403,16 @@ theorem consumeReplyLink_tcb_lookup
     · exact ⟨t0, SystemState.consumeCallerReply_tcb_other st _ tid rid hInv hStep k t0 hk hPre,
         rfl⟩
 
-/-- WS-SM SM6.E: `cancelIpcBlocking` preserves TCB-kind and `TCB.placement` at
-every key — each `ipcState` arm composes the sweep frames with the teardown
-rewrites, none of which changes a stored TCB's kind or `TCB.placement`. -/
-theorem cancelIpcBlocking_tcb_lookup
+/-- The reply arm of `cancelIpcBlocking` keeps every thread a thread, at its
+placement. -/
+theorem cancelIpcBlocking_tcb_lookup_reply
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (k : SeLe4n.ObjId) (t0 : TCB)
     (hInv : st.objects.invExt)
     (hPre : st.objects[k]? = some (.tcb t0)) :
-    ∃ t' : TCB, (cancelIpcBlocking st tid tcb).objects[k]? = some (.tcb t')
-      ∧ t'.placement = t0.placement := by
-  unfold cancelIpcBlocking
-  cases tcb.ipcState with
-  | ready => exact ⟨t0, hPre, rfl⟩
-  | blockedOnSend _ | blockedOnReceive _ | blockedOnCall _ =>
-    obtain ⟨hInvE, t₁, hL1, hAff1⟩ :=
-      removeFromBlockingEndpoint_tcb_lookup st tid _ k t0 hInv hPre
-    obtain ⟨t₂, hL2, hAff2⟩ :=
-      restoreToReadyCancelled_tcb_lookup (removeFromBlockingEndpoint st tid _) tid k t₁
-        hInvE hL1
-    exact ⟨t₂, hL2, hAff2.trans hAff1⟩
-  | blockedOnReply _ =>
+    ∃ t' : TCB, (consumeReplyLink (restoreToReadyCancelled
+        (cutThreadReplyFrameOut (returnDonationToCancelledCaller st tid tcb) tcb) tid)
+        tid tcb).objects[k]? = some (.tcb t') ∧ t'.placement = t0.placement := by
     -- WS-RR RR7.22 (residual, remediation): the donation return is the extra
     -- step — the binding hand-back.  It does not touch `TCB.placement`, which is what this chain tracks, so the reply arm reads the
     -- same shape as its three siblings.
@@ -443,13 +432,62 @@ theorem cancelIpcBlocking_tcb_lookup
           (cutThreadReplyFrameOut (returnDonationToCancelledCaller st tid tcb) tcb) tid)
         tid tcb k t₁ (restoreToReadyCancelled_invExt _ tid hInvD) hL1
     exact ⟨t₂, hL2, (hAff2.trans hAff1).trans hAff0⟩
+
+/-- WS-SM SM6.E: `cancelIpcBlocking` preserves TCB-kind and `TCB.placement` at
+every key — each `ipcState` arm composes the sweep frames with the teardown
+rewrites, none of which changes a stored TCB's kind or `TCB.placement`. -/
+theorem cancelIpcBlocking_tcb_lookup
+    (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (k : SeLe4n.ObjId) (t0 : TCB)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hPre : st.objects[k]? = some (.tcb t0)) :
+    ∃ t' : TCB, (cancelIpcBlocking st tid tcb).objects[k]? = some (.tcb t')
+      ∧ t'.placement = t0.placement := by
+  unfold cancelIpcBlocking
+  cases hS : tcb.ipcState with
+  | ready => exact ⟨t0, hPre, rfl⟩
+  | blockedOnSend _ | blockedOnReceive _ | blockedOnCall _ =>
+    obtain ⟨hInvE, t₁, hL1, hAff1⟩ :=
+      removeFromBlockingEndpoint_tcb_lookup st tid _ k t0 hInv hRings hT (by rw [hS]; rfl) hPre
+    obtain ⟨t₂, hL2, hAff2⟩ :=
+      restoreToReadyCancelled_tcb_lookup (removeFromBlockingEndpoint st tid _) tid k t₁
+        hInvE hL1
+    exact ⟨t₂, hL2, hAff2.trans hAff1⟩
+  | blockedOnReply _ => exact cancelIpcBlocking_tcb_lookup_reply st tid tcb k t0 hInv hPre
   | blockedOnNotification _ =>
     obtain ⟨hInvN, t₁, hL1, hAff1⟩ :=
-      removeFromNotificationWaitQueue_tcb_lookup st tid k t0 hInv hPre
+      removeFromNotificationWaitQueue_tcb_lookup st tid k t0 hInv hRings hPre
     obtain ⟨t₂, hL2, hAff2⟩ :=
       restoreToReadyCancelled_tcb_lookup (removeFromNotificationWaitQueue st tid) tid k t₁
         hInvN hL1
     exact ⟨t₂, hL2, hAff2.trans hAff1⟩
+
+/-- WS-WQ WQ3.3: `cancelIpcBlocking` keeps every thread a thread. -/
+theorem cancelIpcBlocking_tcb_present
+    (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (k : SeLe4n.ObjId) (t0 : TCB)
+    (hInv : st.objects.invExt)
+    (hPre : st.objects[k]? = some (.tcb t0)) :
+    ∃ t' : TCB, (cancelIpcBlocking st tid tcb).objects[k]? = some (.tcb t') := by
+  unfold cancelIpcBlocking
+  cases tcb.ipcState with
+  | ready => exact ⟨t0, hPre⟩
+  | blockedOnSend e | blockedOnReceive e | blockedOnCall e =>
+    have hR := removeFromBlockingEndpoint_reach st tid e hInv
+    obtain ⟨t₁, hL1, -⟩ := hR.tcb_forward hPre
+    obtain ⟨t₂, hL2, -⟩ :=
+      restoreToReadyCancelled_tcb_lookup (removeFromBlockingEndpoint st tid e) tid k t₁ hR.1 hL1
+    exact ⟨t₂, hL2⟩
+  | blockedOnReply _ =>
+    obtain ⟨t₂, hL2, -⟩ := cancelIpcBlocking_tcb_lookup_reply st tid tcb k t0 hInv hPre
+    exact ⟨t₂, hL2⟩
+  | blockedOnNotification _ =>
+    obtain ⟨t₁, hL1, -⟩ := removeFromNotificationWaitQueue_tcb_forward st tid k t0 hInv hPre
+    obtain ⟨t₂, hL2, -⟩ :=
+      restoreToReadyCancelled_tcb_lookup (removeFromNotificationWaitQueue st tid) tid k t₁
+        (removeFromNotificationWaitQueue_reach st tid hInv).1 hL1
+    exact ⟨t₂, hL2⟩
 
 /-- WS-SM SM6.E: `restoreToReady` is the identity when the thread resolves
 to no TCB — the rewrite is guarded on the TCB read. -/

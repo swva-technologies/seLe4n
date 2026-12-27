@@ -53,7 +53,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 /-- **The return frame a restore target delivers** — `x0`–`x5` of the context it
 resumes, read the way `readReturnFrame` reads a TCB's.  An idle core and an
 empty core deliver none. -/
-def RestoreTarget.deliveredFrame? : RestoreTarget → Option SyscallReturnFrame
+noncomputable def RestoreTarget.deliveredFrame? : RestoreTarget → Option SyscallReturnFrame
   | .user ctx _ _ _ =>
     some { x0 := (ctx.gpr ⟨0⟩).word
            x1 := (ctx.gpr ⟨1⟩).word

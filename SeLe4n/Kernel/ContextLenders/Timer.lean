@@ -149,23 +149,23 @@ theorem withScheduler (st : SystemState) (s : SchedulerState) (hInv : st.objects
 
 theorem runEnqueueOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) : LendersFrame st (st.runEnqueueOnCore c t p) :=
-  of_kept (chainObjectsKept.runEnqueueOnCore st c t p) (RecordsFrame.runEnqueueOnCore st c t p hInv)
+  of_keptCore (chainObjectsKept.runEnqueueOnCore st c t p) (RecordsCoreFrame.runEnqueueOnCore st c t p hInv)
 
 theorem runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : LendersFrame st (st.runRemoveOnCore c t) :=
-  of_kept (chainObjectsKept.runRemoveOnCore st c t) (RecordsFrame.runRemoveOnCore st c t hInv)
+  of_keptCore (chainObjectsKept.runRemoveOnCore st c t) (RecordsCoreFrame.runRemoveOnCore st c t hInv)
 
 theorem parkUnfundedHeadOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.parkUnfundedHeadOnCore st c) :=
-  of_kept (chainObjectsKept.parkUnfundedHeadOnCore st c)
-    (RecordsFrame.parkUnfundedHeadOnCore st c hInv)
+  of_keptCore (chainObjectsKept.parkUnfundedHeadOnCore st c)
+    (RecordsCoreFrame.parkUnfundedHeadOnCore st c hInv)
 
 theorem runEnqueueAdmitted (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     LendersFrame st (st.runEnqueueAdmitted c t p) :=
-  of_kept (chainObjectsKept.of_objectsAgreeOffRunLinks
+  of_keptCore (chainObjectsKept.of_objectsAgreeOffRunLinks
       (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks st c t p))
-    (RecordsFrame.runEnqueueAdmitted st c t p hInv)
+    (RecordsCoreFrame.runEnqueueAdmitted st c t p hInv)
 
 theorem restoreIncomingContextOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : LendersFrame st (restoreIncomingContextOnCore st c tid) :=
@@ -204,7 +204,7 @@ theorem markKeyChangeFor (st : SystemState) (t : SeLe4n.ThreadId)
 theorem wakeThread (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (hInv : st.objects.invExt) (hR : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
     LendersFrame st (_root_.SeLe4n.Kernel.wakeThread st tid c).1 :=
-  of_kept (chainObjectsKept.wakeThread st tid c hInv) (RecordsFrame.wakeThread st tid c hInv hR)
+  of_keptCore (chainObjectsKept.wakeThread st tid c hInv) (RecordsCoreFrame.wakeThread st tid c hInv hR)
 
 theorem sliceExpireOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.getTcb? tid = some tcb) (hInv : st.objects.invExt) :
@@ -248,7 +248,7 @@ theorem scheduleEffectiveOnCore {st st' : SystemState} {c : CoreId} (hInv : st.o
 
 theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.handleRescheduleSgiOnCore st c = .ok st') : LendersFrame st st' :=
-  of_kept (chainObjectsKept.handleRescheduleSgiOnCore hInv h) (RecordsFrame.handleRescheduleSgiOnCore hInv h)
+  of_keptCore (chainObjectsKept.handleRescheduleSgiOnCore hInv h) (RecordsCoreFrame.handleRescheduleSgiOnCore hInv h)
 
 end LendersFrame
 

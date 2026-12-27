@@ -40,7 +40,7 @@ theorem settleReturnedContext (st : SystemState) (c : CoreId) (scId : SeLe4n.Sch
 
 theorem descheduleAtPlacement (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.descheduleAtPlacement st t) := by
-  refine of_kept ?_ (RecordsFrame.descheduleAtPlacement st t hInv)
+  refine of_keptCore ?_ (RecordsCoreFrame.descheduleAtPlacement st t hInv)
   unfold _root_.SeLe4n.Kernel.descheduleAtPlacement _root_.SeLe4n.Kernel.descheduleAt
   split
   · exact chainObjectsKept.removeRunnableOnCore _ _ _
@@ -246,7 +246,7 @@ theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg :
         keep c = .ok st2 → LendersStep ctx st st2 := fun rid targetV st2 hA hV hD =>
     ⟨fun hL => (applyReplyDonationOnCore A.invExt hD (by
         rw [SeLe4n.ThreadId.toValid?_some_val_eq _ _ hV]; exact answeredFrame_labelEq hL.1 hLink hA A.links)).stage (A.stage hL),
-     (RecordsFrame.applyReplyDonationOnCore A.invExt hD).invExt⟩
+     (RecordsCoreFrame.applyReplyDonationOnCore A.invExt hD).invExt⟩
   cases res with
   | error _ => exact refl hInv
   | ok sgi =>

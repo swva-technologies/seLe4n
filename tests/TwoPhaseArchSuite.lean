@@ -19,6 +19,7 @@ import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Platform.RPi5.VSpaceBoot
 import SeLe4n.Platform.Sim.Contract
 import SeLe4n.Kernel.Architecture.VSpaceInvariant
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # Q9-A: Two-Phase Architecture Integration Test Suite

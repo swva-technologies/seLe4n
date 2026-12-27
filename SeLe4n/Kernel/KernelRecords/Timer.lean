@@ -67,59 +67,68 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
   · cases h
   · rename_i st2 hA
     obtain ⟨S, hRdy⟩ := abortPendingIpcOnEndpoint hInv hA
-    have S1 := S.trans (of_frame (RecordsFrame.wakeThread st2 tid ec S.invExt hRdy))
+    have S1 := S.trans (of_coreFrame (RecordsCoreFrame.wakeThread st2 tid ec S.invExt hRdy))
     rw [Except.ok.injEq] at h; subst h; exact S1
 
 end RecordsStep
 
-namespace RecordsFrame
+namespace RecordsCoreFrame
+
+/-! The tick's and the yield's writes, read through the core views: their run
+writes move no field a kernel record reads. -/
 
 theorem sliceExpireOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.getTcb? tid = some tcb) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.sliceExpireOnCore st c tid tcb hTcb) := by
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.sliceExpireOnCore st c tid tcb hTcb) := by
   unfold _root_.SeLe4n.Kernel.sliceExpireOnCore
-  refine (rewriteObject_tcb hTcb _ ?_ _ hInv).andThen fun h => runEnqueueOnCore _ _ _ _ h
+  refine (RecordsFrame.rewriteObject_tcb hTcb _ ?_ _ hInv).core.andThen fun h =>
+    runEnqueueOnCore _ _ _ _ h
   rfl
 
 theorem spendBudgetOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (start ticks : UInt64) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.spendBudgetOnCore st c tid scId sc hSc start ticks) := by
+    RecordsCoreFrame st
+      (_root_.SeLe4n.Kernel.spendBudgetOnCore st c tid scId sc hSc start ticks) := by
   unfold _root_.SeLe4n.Kernel.spendBudgetOnCore replenishOnCore
-  exact ((rewriteObject_schedContext hSc _ _ hInv).andThen fun h => releasePlace _ c scId h).andThen
-    fun h => runEnqueueOnCore _ _ _ _ h
+  exact ((RecordsFrame.rewriteObject_schedContext hSc _ _ hInv).andThen fun h =>
+    RecordsFrame.releasePlace _ c scId h).core.andThen fun h => runEnqueueOnCore _ _ _ _ h
 
 theorem idleFallbackOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.idleFallbackOnCore st c) := by
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.idleFallbackOnCore st c) := by
   unfold _root_.SeLe4n.Kernel.idleFallbackOnCore dispatchIdleOnCore
   split
-  · exact ((runRemoveOnCore st c _ hInv).andThen fun h => restoreIncomingContextOnCore _ c _ h).andThen
+  · exact ((runRemoveOnCore st c _ hInv).andThen fun h =>
+      (RecordsFrame.restoreIncomingContextOnCore _ c _ h).core).andThen
       fun h => withScheduler _ _ h
   · exact withScheduler _ _ hInv
 
 /-- The reschedule: the register save, then the idle fallback or the dequeue,
 restore and current-slot write of the chosen thread, then the flag clear. -/
 theorem scheduleEffectiveOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.scheduleEffectiveOnCore st c = .ok st') : RecordsFrame st st' := by
+    (h : _root_.SeLe4n.Kernel.scheduleEffectiveOnCore st c = .ok st') :
+    RecordsCoreFrame st st' := by
   unfold _root_.SeLe4n.Kernel.scheduleEffectiveOnCore at h
   split at h
   · cases h
   · rw [Except.ok.injEq] at h; subst h
-    exact ((saveOutgoingContextOnCore st c hInv).andThen fun h => idleFallbackOnCore _ c h).andThen
-      fun h => parkUnfundedHeadOnCore _ c h
+    exact ((RecordsFrame.saveOutgoingContextOnCore st c hInv).core.andThen fun h =>
+      idleFallbackOnCore _ c h).andThen fun h => parkUnfundedHeadOnCore _ c h
   · split at h
     · split at h
       · rw [Except.ok.injEq] at h; subst h
         rename_i tid _ _ _ _ _
-        exact (((saveOutgoingContextOnCore st c hInv).andThen fun h => runRemoveOnCore _ c tid h).andThen
-          fun h => restoreIncomingContextOnCore _ c tid h).andThen fun h => withScheduler _ _ h
+        exact (((RecordsFrame.saveOutgoingContextOnCore st c hInv).core.andThen fun h =>
+          runRemoveOnCore _ c tid h).andThen fun h =>
+            (RecordsFrame.restoreIncomingContextOnCore _ c tid h).core).andThen fun h =>
+              withScheduler _ _ h
       · cases h
     · cases h
 
 /-- The yield's charge: the slice end, or the budget forfeit with the key hook. -/
 theorem yieldChargeOnCore {st st' : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.yieldChargeOnCore st c tid = .ok st') :
-    RecordsFrame st st' := by
+    RecordsCoreFrame st st' := by
   unfold _root_.SeLe4n.Kernel.yieldChargeOnCore at h
   split at h
   · cases h
@@ -131,12 +140,13 @@ theorem yieldChargeOnCore {st st' : SystemState} {c : CoreId} {tid : SeLe4n.Thre
       split at h
       · rename_i sc hSc _
         rw [Except.ok.injEq] at h; subst h
-        exact (spendBudgetOnCore st c tid _ sc hSc _ _ hInv).andThen fun h => markKeyChangeFor _ _ _ h
+        exact (spendBudgetOnCore st c tid _ sc hSc _ _ hInv).andThen fun h =>
+          (RecordsFrame.markKeyChangeFor _ _ _ h).core
       · cases h
 
 /-- **The yield keeps the records' reads**: the charge and the reschedule. -/
 theorem yieldOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.yieldOnCore st c = .ok st') : RecordsFrame st st' := by
+    (h : _root_.SeLe4n.Kernel.yieldOnCore st c = .ok st') : RecordsCoreFrame st st' := by
   unfold _root_.SeLe4n.Kernel.yieldOnCore at h
   split at h
   · cases h
@@ -149,22 +159,23 @@ theorem yieldOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invEx
 under the refill's key hook (flags only). -/
 theorem processOneReplenishmentOnCore (st : SystemState) (c : CoreId)
     (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.processOneReplenishmentOnCore st c scId now) := by
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.processOneReplenishmentOnCore st c scId now) := by
   have hRefill : RecordsFrame st (refillSchedContext st scId now) := by
-    unfold refillSchedContext; exact updateSchedContext _ _ _ hInv
+    unfold refillSchedContext; exact RecordsFrame.updateSchedContext _ _ _ hInv
   unfold _root_.SeLe4n.Kernel.processOneReplenishmentOnCore
-  refine RecordsFrame.andThen (b := refillWakeOnCore st c scId now) ?_ fun h =>
-    of_objects_eq h (markRefillKeyChange_objects _ _ _)
+  refine RecordsCoreFrame.andThen (b := refillWakeOnCore st c scId now) ?_ fun h =>
+    (RecordsFrame.of_objects_eq h (markRefillKeyChange_objects _ _ _)
       (markRefillKeyChange_extract_frame SystemState.asidPools _ _ _ fun _ _ => rfl)
       (markRefillKeyChange_extract_frame (fun x : SystemState => x.machine.physicalAddressWidth)
-        _ _ _ fun _ _ => rfl)
+        _ _ _ fun _ _ => rfl)).core
   unfold refillWakeOnCore
   dsimp only
   split
   · rename_i tid hW
     split
-    · exact hRefill
-    · refine (hRefill.andThen fun h => wakeThread _ tid c h ?_).andThen fun h => withScheduler _ _ h
+    · exact hRefill.core
+    · refine (hRefill.core.andThen fun h => wakeThread _ tid c h ?_).andThen fun h =>
+        withScheduler _ _ h
       intro x hx
       have hA : ((refillSchedContext st scId now).getTcb? tid).any TCB.isRunnable = true := by
         unfold replenishWakeTarget at hW
@@ -174,18 +185,19 @@ theorem processOneReplenishmentOnCore (st : SystemState) (c : CoreId)
       rw [hx] at hA
       simp only [Option.any_some, TCB.isRunnable, Bool.and_eq_true, decide_eq_true_eq] at hA
       exact hA.1
-  · exact hRefill
+  · exact hRefill.core
 
 /-- The replenishment drain: a fold of refills and placements. -/
 theorem processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64)
     (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.processReplenishmentsDueOnCore st c now) := by
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.processReplenishmentsDueOnCore st c now) := by
   unfold _root_.SeLe4n.Kernel.processReplenishmentsDueOnCore
-  exact drainDueOnCore_induction (RecordsFrame st) c now
+  exact drainDueOnCore_induction (RecordsCoreFrame st) c now
     (fun s scId h => h.andThen fun h' => processOneReplenishmentOnCore s c scId now h')
-    (fun s scId h => h.andThen fun h' => releasePlace s c scId h') _ st (refl hInv)
+    (fun s scId h => h.andThen fun h' => (RecordsFrame.releasePlace s c scId h').core) _ st
+    (refl hInv)
 
-end RecordsFrame
+end RecordsCoreFrame
 
 namespace RecordsStage
 
@@ -247,8 +259,9 @@ theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.Thread
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) :
     RecordsStage st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
-  ((of_frameK (RecordsFrame.chain (RecordsFrame.spendBudgetOnCore st c tid scId sc hSc _ ticks)
-    (RecordsFrame.markKeyChangeFor _ tid k))).trans (timeoutBlockedThreads _ scId c)).trans
+  ((of_coreFrameK (RecordsCoreFrame.chain
+    (RecordsCoreFrame.spendBudgetOnCore st c tid scId sc hSc _ ticks)
+    fun h => (RecordsFrame.markKeyChangeFor _ tid k h).core)).trans (timeoutBlockedThreads _ scId c)).trans
     (of_frameK fun h => RecordsFrame.withScheduler _ _ h)
 
 /-- The tick's charge of a thread: a slice or budget step. -/
@@ -259,7 +272,7 @@ theorem timerTickBudgetOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.Thre
   unfold _root_.SeLe4n.Kernel.timerTickBudgetOnCore
   split
   · split
-    · exact of_frameK (RecordsFrame.sliceExpireOnCore st c tid tcb hTcb)
+    · exact of_coreFrameK (RecordsCoreFrame.sliceExpireOnCore st c tid tcb hTcb)
     · exact of_frameK (RecordsFrame.rewriteObject_tcb hTcb _ (by rfl)
         (SystemState.rewriteAdmissible_tcb hTcb _))
   all_goals
@@ -278,16 +291,16 @@ blocked thread), and the reschedule or the scheduling point. -/
 theorem timerTickOnCore (st : SystemState) (c : CoreId) :
     RecordsStage st (_root_.SeLe4n.Kernel.timerTickOnCore st c) := by
   have hP : RecordsStage st (timerTickOnCorePrepared st c) :=
-    of_frameK (RecordsFrame.chain (fun h => RecordsFrame.withScheduler st
+    of_coreFrameK (RecordsCoreFrame.chain (fun h => RecordsCoreFrame.withScheduler st
       (st.scheduler.setLastTimeoutErrorsOnCore c []) h)
-      (RecordsFrame.processReplenishmentsDueOnCore _ c st.machine.timer))
+      (RecordsCoreFrame.processReplenishmentsDueOnCore _ c st.machine.timer))
   refine timerTickOnCore_of (P := RecordsStage st) st c hP ?_ ?_ ?_
   · intro s hs
-    exact hs.trans (of_frameK fun h =>
-      RecordsFrame.handleRescheduleSgiOnCore h (handleRescheduleSgiOnCore_eq_state s c))
+    exact hs.trans (of_coreFrameK fun h =>
+      RecordsCoreFrame.handleRescheduleSgiOnCore h (handleRescheduleSgiOnCore_eq_state s c))
   · intro s hs
-    exact hs.trans (of_frameK fun h =>
-      RecordsFrame.scheduleEffectiveOnCore h (scheduleEffectiveOnCore_eq_state s c))
+    exact hs.trans (of_coreFrameK fun h =>
+      RecordsCoreFrame.scheduleEffectiveOnCore h (scheduleEffectiveOnCore_eq_state s c))
   · intro tid tcb hTcb st3 b hb
     exact hP.trans (timerTickBudgetOnCore hb)
 

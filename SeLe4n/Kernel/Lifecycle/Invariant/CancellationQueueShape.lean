@@ -279,13 +279,6 @@ theorem removeFromEndpointWaitQueue_getSchedContext?_eq (st : SystemState)
     removeFromEndpointWaitQueue_nonEndpoint st tid hInv scId.toObjId (.schedContext sc)
       (fun _ hc => KernelObject.noConfusion hc) (fun _ hc => KernelObject.noConfusion hc)
 
-/-- **`v0.35.166`: the endpoint dequeue frames every thread's home core.** -/
-theorem removeFromEndpointWaitQueue_placement_frame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
-    ((removeFromEndpointWaitQueue st tid).getTcb? x).map TCB.placement
-      = (st.getTcb? x).map TCB.placement :=
-  (removeFromEndpointWaitQueue_reach st tid hInv).tcbField_frame _ (fun _ _ _ _ _ => rfl) x
-
 /-- **`v0.35.183` (register row 63): the endpoint dequeue frames every thread's
 scheduling-context binding.** -/
 theorem removeFromEndpointWaitQueue_binding_frame (st : SystemState)
@@ -310,12 +303,6 @@ theorem removeFromBlockingEndpoint_getSchedContext?_eq (st : SystemState)
   SystemState.getSchedContext?_eq_of_kind_iff fun sc =>
     removeFromBlockingEndpoint_nonEndpoint st tid e hInv scId.toObjId (.schedContext sc)
       (fun _ hc => KernelObject.noConfusion hc) (fun _ hc => KernelObject.noConfusion hc)
-
-theorem removeFromBlockingEndpoint_placement_frame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
-    ((removeFromBlockingEndpoint st tid e).getTcb? x).map TCB.placement
-      = (st.getTcb? x).map TCB.placement :=
-  (removeFromBlockingEndpoint_reach st tid e hInv).tcbField_frame _ (fun _ _ _ _ _ => rfl) x
 
 theorem removeFromBlockingEndpoint_binding_frame (st : SystemState)
     (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :

@@ -319,7 +319,7 @@ theorem empty_wellFormed (rid : SeLe4n.ReplyId) : (empty rid).wellFormed :=
 set_option compiler.extract_closed false in
 /-- WS-OD OD2.3: well-formedness is decidable, so a Boolean checker can mirror
 it without a second reading of the property. -/
-instance (r : Reply) : Decidable r.wellFormed := by
+noncomputable instance (r : Reply) : Decidable r.wellFormed := by
   unfold wellFormed; infer_instance
 
 /-- **The frame above a removed frame, when nothing below is spliced into its

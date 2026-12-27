@@ -2261,7 +2261,11 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
       let threadStateKept := tcbAfter.threadState == tcb1.threadState
       let budgetCleared := tcbAfter.timeoutBudget == none
       let timedOutSet := tcbAfter.timedOut  -- AG8-A: explicit timedOut flag
-      let linksCleared := tcbAfter.waitPrev == none && tcbAfter.waitNext == none
+      -- WS-WQ WQ3.3: the run queue shares the wait pair, so a thread the
+      -- timeout made runnable holds its run queue's links there; what must be
+      -- gone is the endpoint ring's hold (`TCB.ringHeld`).
+      let linksCleared := decide (tcbAfter.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) ||
+        (tcbAfter.waitPrev == none && tcbAfter.waitNext == none)
       IO.println s!"[SCO-023] timeoutThread blocked: ready={stateReady} threadStateKept={threadStateKept} budgetCleared={budgetCleared} errCode={timedOutSet} linksCleared={linksCleared}"
     | none => IO.println s!"[SCO-023] timeoutThread blocked: tcb not found after timeout"
 

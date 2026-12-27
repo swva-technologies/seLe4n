@@ -190,10 +190,6 @@ theorem of_views {st st' : SystemState}
 theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : EndpointQueueLabelsKept st st' :=
   of_views F.views
 
-/-- A kept step is a growth at any member. -/
-theorem growAt {st st' : SystemState} (h : EndpointQueueLabelsKept st st') (w : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) : EndpointQueueLabelsGrowAt w e st st' := fun ctx _ H => h ctx H
-
 /-- **One slot rewritten**: the other slots kept, and the rewritten object's
 share read off the pre-state's. -/
 theorem of_slot {st st' : SystemState} {k : SeLe4n.ObjId}
@@ -206,12 +202,6 @@ theorem of_slot {st st' : SystemState} {k : SeLe4n.ObjId}
     · rw [hNe _ hk] at hO; exact H oid obj' hO
 
 end EndpointQueueLabelsKept
-
-/-- A growth that keeps the first-waiter labels outright keeps them under
-labelled links. -/
-theorem EndpointQueueLabelsGrowAt.linked {w : SeLe4n.ThreadId} {e : SeLe4n.ObjId}
-    {st st' : SystemState} (h : EndpointQueueLabelsGrowAt w e st st') :
-    EndpointHeadLabelsGrowAt w e st st' := fun ctx hW _ H => h ctx hW H
 
 namespace EndpointQueueLabelsGrowAt
 
@@ -332,7 +322,8 @@ theorem notificationEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeLe
     | (rename_i x y
        simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
        obtain ⟨hI, -, -, hP, hN, hLp, hLn⟩ := h
-       simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, hI, hP, hN, hLp, hLn])
+       simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, TCB.ringHeld_runLeadPrevCode,
+         TCB.ringHeld_runLeadNextCode, hI, hP, hN, hLp, hLn])
     | (rename_i x y
        simp only [Notification.recordView, Prod.mk.injEq] at h
        obtain ⟨hB, hH⟩ := h
@@ -605,14 +596,6 @@ theorem thenFrame {a b c : SystemState} (G : QueueLabelsGrowFrame w e a b) (F : 
 theorem andThen {a b c : SystemState} (G : QueueLabelsGrowFrame w e a b)
     (F : b.objects.invExt → QueueLabelsFrame b c) : QueueLabelsGrowFrame w e a c := G.thenFrame (F G.invExt)
 
-/-- Two growths at one pair are a growth at it. -/
-theorem trans {a b c : SystemState} (G : QueueLabelsGrowFrame w e a b) (G' : QueueLabelsGrowFrame w e b c) :
-    QueueLabelsGrowFrame w e a c :=
-  ⟨G.grow.trans G'.grow,
-    fun ctx hW hQ hL => G'.ntfn ctx hW (G.endpointQueue ctx hW hL hQ) (G.ntfn ctx hW hQ hL),
-    fun ctx hW hL H => G'.endpointQueue ctx hW (G.ntfn ctx hW H hL) (G.endpointQueue ctx hW hL H),
-    G'.invExt, G.asid.trans G'.asid⟩
-
 theorem refl {st : SystemState} (h : st.objects.invExt) : QueueLabelsGrowFrame w e st st :=
   (QueueLabelsFrame.refl h).growAt w e
 
@@ -746,43 +729,45 @@ namespace TcbNtfnKept
 
 theorem refl (x : TCB) : TcbNtfnKept x x := fun _ _ h => h
 
-/-- A write of neither the IPC state nor the ring links. -/
+/-- A write of neither the IPC state, the run core nor the ring links. -/
 theorem of_fields {x y : TCB} (hI : y.ipcState = x.ipcState)
     (hP : y.waitPrevCode = x.waitPrevCode) (hN : y.waitNextCode = x.waitNextCode)
     (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
-    (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
+    (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl)
+    (hC : y.runCoreCode = x.runCoreCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
   refine ⟨fun n hn => h.1 n (hI ▸ hn), ⟨?_, ?_, ?_, ?_⟩, h.2.2⟩
-  · rw [hN]; exact h.2.1.1
-  · rw [hP]; exact h.2.1.2.1
-  · rw [hLn]; exact h.2.1.2.2.1
-  · rw [hLp]; exact h.2.1.2.2.2
+  · rw [TCB.ringHeld_waitNextCode_eq hI hC hN]; exact h.2.1.1
+  · rw [TCB.ringHeld_waitPrevCode_eq hI hC hP]; exact h.2.1.2.1
+  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.1.2.2.1
+  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.1.2.2.2
 
-/-- **A write that leaves the thread blocked on no notification**, its links
-kept: what the thread's share then asks of it is its links' labels, which the
-write keeps. -/
-theorem of_notBlocked {x y : TCB} (hy : ∀ n, y.ipcState ≠ .blockedOnNotification n)
-    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl)
+/-- **A write that leaves the thread waiting on no ring**, its run-leader links
+kept: no ring holds its pair then, so its share asks only the run-leader links'
+labels, which the write keeps. -/
+theorem of_notBlocked {x y : TCB} (hy : y.ipcState.ringWait? = none)
     (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
     (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
-  refine ⟨fun n hn => absurd hn (hy n), ⟨?_, ?_, ?_, ?_⟩, h.2.2⟩
-  · rw [hN]; exact h.2.1.1
-  · rw [hP]; exact h.2.1.2.1
-  · rw [hLn]; exact h.2.1.2.2.1
-  · rw [hLp]; exact h.2.1.2.2.2
+  have hH : ¬ y.Holds := fun e => by
+    have e1 := e.1
+    rw [hy] at e1; exact absurd e1 (by decide)
+  refine ⟨fun n hn => ?_, ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH),
+    .inl (TCB.ringHeld_waitPrevCode_of_not hH), ?_, ?_⟩, h.2.2⟩
+  · rw [hn] at hy; cases hy
+  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.1.2.2.1
+  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.1.2.2.2
 
-/-- **An IPC-state write** of a state blocked on no notification, the links
+/-- **An IPC-state write** of a state waiting on no ring, the run-leader links
 kept. -/
 theorem setIpcState {x y : TCB} {s : ThreadIpcState}
-    (hs : ∀ n, s ≠ .blockedOnNotification n := by intro n h; cases h)
-    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl)
+    (hs : s.ringWait? = none := by rfl)
     (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
     (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x (y.setIpcState s) :=
-  of_notBlocked (fun n => by rw [TCB.ipcState_setIpcState]; exact hs n) hP hN hLp hLn
+  of_notBlocked (by rw [TCB.ipcState_setIpcState]; exact hs) hLp hLn
 
 end TcbNtfnKept
 
@@ -792,7 +777,7 @@ macro "tcb_ntfn_kept" : tactic =>
   `(tactic| (intros; first
     | exact TcbNtfnKept.of_fields rfl rfl rfl
     | exact TcbNtfnKept.setIpcState
-    | exact TcbNtfnKept.of_notBlocked (fun _ h => by simp at h)))
+    | exact TcbNtfnKept.of_notBlocked (by simp [ThreadIpcState.ringWait?])))
 
 namespace NtfnLabelsKept
 
@@ -960,24 +945,5 @@ theorem storeTcbReceiveComplete {st st' : SystemState} {t : SeLe4n.ThreadId}
   modifyTcb hInv h (fun _ => TcbWaitsKept.of_noWait (by simp)) hN
 
 end QueueLabelsFrame
-
-/-- **The write that creates an endpoint waiter**: the IPC-state store of a
-state waiting on `e0`, a growth at its thread and that endpoint. -/
-theorem QueueLabelsGrowFrame.storeTcbIpcStateAndMessage {st st' : SystemState} {t : SeLe4n.ThreadId}
-    {s : ThreadIpcState} {m : Option IpcMessage} {e0 : SeLe4n.ObjId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.storeTcbIpcStateAndMessage st t s m = .ok st')
-    (hs : ∀ e, ipcWaitsOnEndpoint s e → e = e0)
-    (hN : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
-      TcbNtfnKept x (TCB.setIpcState { x with pendingMessage := m } s) := by tcb_ntfn_kept) :
-    QueueLabelsGrowFrame t e0 st st' := by
-  obtain ⟨tcb, hL, hSt⟩ := modifyTcb_ok_decompose h
-  have hO := lookupTcb_some_objects st t tcb hL
-  refine ⟨?_, (NtfnLabelsKept.storeObject_tcb hInv hO hSt (hN tcb hO)).endpointGrowAt _ _,
-    ((EndpointQueueLabelsKept.storeObject_tcb hInv hSt).growAt _ _).linked,
-    storeObject_preserves_objects_invExt st st' _ _ hInv hSt, by asid_bindings_kept⟩
-  refine EndpointWaitersGrowAt.of_slot (fun k hk => storeObject_objects_ne st st' _ k _ hk hInv hSt) fun y hy e hW => ?_
-  rw [storeObject_objects_eq st st' _ _ hInv hSt] at hy
-  cases hy
-  exact .inr (hs e (by simpa using hW))
 
 end SeLe4n.Kernel

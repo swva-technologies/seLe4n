@@ -115,9 +115,9 @@ namespace LendersFrame
 theorem runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     LendersFrame st (st.runRequeueOnCore c t p) :=
-  of_kept (chainObjectsKept.of_objectsAgreeOffRunLinks
+  of_keptCore (chainObjectsKept.of_objectsAgreeOffRunLinks
       (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks st c t p))
-    (RecordsFrame.runRequeueOnCore st c t p hInv)
+    (RecordsCoreFrame.runRequeueOnCore st c t p hInv)
 
 theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
     (hInv : st.objects.invExt)
@@ -208,16 +208,16 @@ theorem markCandidacyGainFor (st : SystemState) (t : SeLe4n.ThreadId) (b : Bool)
 
 theorem runDescheduleOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : LendersFrame st (st.runDescheduleOnCore c t) :=
-  of_kept (chainObjectsKept.of_objectsAgreeOffRunLinks
+  of_keptCore (chainObjectsKept.of_objectsAgreeOffRunLinks
       (SystemState.runDescheduleOnCore_objectsAgreeOffRunLinks st c t))
-    (RecordsFrame.runDescheduleOnCore st c t hInv)
+    (RecordsCoreFrame.runDescheduleOnCore st c t hInv)
 
 theorem runEnqueueHeadOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     LendersFrame st (st.runEnqueueHeadOnCore c t p) :=
-  of_kept (chainObjectsKept.of_objectsAgreeOffRunLinks
+  of_keptCore (chainObjectsKept.of_objectsAgreeOffRunLinks
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks st c t p))
-    (RecordsFrame.runEnqueueHeadOnCore st c t p hInv)
+    (RecordsCoreFrame.runEnqueueHeadOnCore st c t p hInv)
 
 theorem purgeReplenishment (st : SystemState) (s : SeLe4n.SchedContextId)
     (hInv : st.objects.invExt) : LendersFrame st (SchedContextOps.purgeReplenishment st s) :=
@@ -909,7 +909,7 @@ namespace LendersFrame
 
 theorem descheduleAt (st : SystemState) (t : SeLe4n.ThreadId) (p : Option CoreId)
     (hInv : st.objects.invExt) : LendersFrame st (_root_.SeLe4n.Kernel.descheduleAt st t p) := by
-  refine of_kept ?_ (RecordsFrame.descheduleAt st t p hInv)
+  refine of_keptCore ?_ (RecordsCoreFrame.descheduleAt st t p hInv)
   unfold _root_.SeLe4n.Kernel.descheduleAt
   split
   · exact chainObjectsKept.removeRunnableOnCore _ _ _

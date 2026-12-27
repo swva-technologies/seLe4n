@@ -130,14 +130,14 @@ inductive MemoryOrder where
 /-- **WS-SM SM2.A.1**: `MemoryOrder.isAcquire` — true iff the order
 synchronises an *observer* with prior release-stores.  Used by
 `synchronizesWith` to gate the acquire-load side. -/
-def MemoryOrder.isAcquire : MemoryOrder → Bool
+noncomputable def MemoryOrder.isAcquire : MemoryOrder → Bool
   | .acquire | .acqRel | .seqCst => true
   | _ => false
 
 /-- **WS-SM SM2.A.1**: `MemoryOrder.isRelease` — true iff the order
 publishes prior writes to subsequent acquire-loads.  Used by
 `synchronizesWith` to gate the release-store side. -/
-def MemoryOrder.isRelease : MemoryOrder → Bool
+noncomputable def MemoryOrder.isRelease : MemoryOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 
@@ -206,7 +206,7 @@ Rust atomic operations. -/
 
 /-- **WS-SM SM2.A.2**: concrete location ID for a TicketLock's
 `serving` field. -/
-def AtomicLocation.servingOf (base : Nat) : AtomicLocation :=
+noncomputable def AtomicLocation.servingOf (base : Nat) : AtomicLocation :=
   ⟨base + 1⟩
 
 /-- **WS-SM SM2.A.2**: concrete location ID for an RwLock's packed
@@ -298,7 +298,7 @@ event becomes the latest in execution order.
 This is the only way to grow a trace; SM2.B / SM2.C use this to
 encode the operational semantics of each lock primitive operation
 step-by-step. -/
-def MemoryTrace.append (t : MemoryTrace) (e : MemoryEvent) : MemoryTrace :=
+noncomputable def MemoryTrace.append (t : MemoryTrace) (e : MemoryEvent) : MemoryTrace :=
   { events := t.events ++ [e] }
 
 /-- Witness: `empty` has no events. -/
@@ -369,7 +369,7 @@ Both conjuncts are decidable:
 * `Pairwise R l` is decidable when `R` is decidable.  Our `R` is
   `e₁.core = e₂.core → e₁.seqNum ≤ e₂.seqNum`, which is the
   implication of two decidable propositions, hence decidable. -/
-instance (t : MemoryTrace) : Decidable t.wellFormed := by
+noncomputable instance (t : MemoryTrace) : Decidable t.wellFormed := by
   unfold MemoryTrace.wellFormed
   exact inferInstance
 

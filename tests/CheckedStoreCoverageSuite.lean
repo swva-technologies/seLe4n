@@ -14,6 +14,7 @@ import SeLe4n.Kernel.SchedContext.PriorityManagement
 import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # AN11-E.1 (TST-M01) — AK8 sub-item coverage

@@ -450,7 +450,7 @@ the destination index and depth, the source index and depth. -/
     Requires 5 message registers: the two slots' indices and depths and the
     rights word, the fifth read from overflow slot 0 of the caller's IPC
     buffer. -/
-def decodeCSpaceCopyArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeCSpaceCopyArgs (decoded : SyscallDecodeResult)
     : Except KernelError CSpaceCopyArgs := do
   requireMessageLength decoded (truncationMinimum .cspaceCopy)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -464,7 +464,7 @@ def decodeCSpaceCopyArgs (decoded : SyscallDecodeResult)
 /-- Decode CSpace mint arguments from message registers.
     Requires 6 message registers: a copy's five and the badge, the fifth and
     the sixth read from overflow slots 0 and 1 of the caller's IPC buffer. -/
-def decodeCSpaceMintArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeCSpaceMintArgs (decoded : SyscallDecodeResult)
     : Except KernelError CSpaceMintArgs := do
   requireMessageLength decoded (truncationMinimum .cspaceMint)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -478,7 +478,7 @@ def decodeCSpaceMintArgs (decoded : SyscallDecodeResult)
 
 /-- Decode CSpace move arguments from message registers.
     Requires 4 message registers (the two slots' indices and depths). -/
-def decodeCSpaceMoveArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeCSpaceMoveArgs (decoded : SyscallDecodeResult)
     : Except KernelError CSpaceMoveArgs := do
   requireMessageLength decoded (truncationMinimum .cspaceMove)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -493,7 +493,7 @@ def decodeCSpaceMoveArgs (decoded : SyscallDecodeResult)
     reads as that bound, a slot no CNode addresses (none has `2 ^ 52` slots),
     so the lookup and the install refuse it as they refuse the word, and a
     full-width word builds no heap number. -/
-def decodeMintReplyCapArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeMintReplyCapArgs (decoded : SyscallDecodeResult)
     : Except KernelError MintReplyCapArgs := do
   requireMessageLength decoded (truncationMinimum .mintReplyCap)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -507,7 +507,7 @@ def decodeMintReplyCapArgs (decoded : SyscallDecodeResult)
     reads as that bound, a slot no CNode addresses (none has `2 ^ 52` slots),
     so the delete and the revoke treat it as they treat the word's (an empty
     slot), and a full-width word builds no heap number. -/
-def decodeCSpaceDeleteArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeCSpaceDeleteArgs (decoded : SyscallDecodeResult)
     : Except KernelError CSpaceDeleteArgs := do
   requireMessageLength decoded (truncationMinimum .cspaceDelete)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -520,7 +520,7 @@ def decodeCSpaceDeleteArgs (decoded : SyscallDecodeResult)
 /-- **WS-BP BP7.1; WS-SX SX6.3 (D9)**: decode untyped-retype arguments from
 message registers.  Requires seL4's six; an unrecognised type tag is
 `.invalidTypeTag`. -/
-def decodeUntypedRetypeArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeUntypedRetypeArgs (decoded : SyscallDecodeResult)
     : Except KernelError UntypedRetypeArgs := do
   requireMessageLength decoded (truncationMinimum .untypedRetype)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -549,7 +549,7 @@ def decodeUntypedRetypeArgs (decoded : SyscallDecodeResult)
     `vtop` after `findVSpaceForASID`, and the rights and attributes words are
     total (`pagePermissionsOfWords`), as `rightsFromWord` and
     `vmAttributesFromWord` are. -/
-def decodePageMapArgs (decoded : SyscallDecodeResult)
+noncomputable def decodePageMapArgs (decoded : SyscallDecodeResult)
     : Except KernelError PageMapArgs := do
   requireMessageLength decoded (truncationMinimum .vspaceMap)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -559,7 +559,7 @@ def decodePageMapArgs (decoded : SyscallDecodeResult)
 
 /-- **WS-SM SM7.D**: decode `.vspaceUnifyInstruction` arguments from message
     registers.  Requires 2 message registers (asid, vaddr). -/
-def decodeVSpaceUnifyInstructionArgs (decoded : SyscallDecodeResult) (maxASID : Nat)
+noncomputable def decodeVSpaceUnifyInstructionArgs (decoded : SyscallDecodeResult) (maxASID : Nat)
     : Except KernelError VSpaceUnifyInstructionArgs := do
   requireMessageLength decoded (truncationMinimum .vspaceUnifyInstruction)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -694,7 +694,7 @@ theorem validateVSpaceMapPermsForMemoryKind_ok_eq
 /-- **WS-BP BP7.1; WS-SX SX6.3 (D9)**: encode untyped-retype arguments into
     message registers, seL4's six words.  Inverse of
     `decodeUntypedRetypeArgs`. -/
-@[inline] def encodeUntypedRetypeArgs (args : UntypedRetypeArgs) : Array RegValue :=
+@[inline] noncomputable def encodeUntypedRetypeArgs (args : UntypedRetypeArgs) : Array RegValue :=
   #[RegValue.ofNat args.newType.toNat, RegValue.ofNat args.sizeBits, ⟨args.nodeIndex.word⟩,
     RegValue.ofNat args.nodeDepth, RegValue.ofNat args.nodeOffset,
     RegValue.ofNat args.numObjects]
@@ -1054,7 +1054,7 @@ theorem decodeVSpaceUnifyInstructionArgs_roundtrip (args : VSpaceUnifyInstructio
 structure NotificationWaitArgs where
 
 /-- V2-I: Decode notification wait arguments. No message registers needed. -/
-def decodeNotificationWaitArgs (_decoded : SyscallDecodeResult)
+noncomputable def decodeNotificationWaitArgs (_decoded : SyscallDecodeResult)
     : Except KernelError NotificationWaitArgs :=
   pure {}
 
@@ -1108,7 +1108,7 @@ structure SchedContextUnbindArgs where
     Requires 5 message registers (budget, period, extra refills, badge,
     flags: seL4-MCS's `decodeSchedControl_ConfigureFlags`, `length <
     TIME_ARG_SIZE * 2 + 3` with a one-word time argument). -/
-def decodeSchedContextConfigureArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeSchedContextConfigureArgs (decoded : SyscallDecodeResult)
     : Except KernelError SchedContextConfigureArgs := do
   requireMessageLength decoded (truncationMinimum .schedContextConfigure)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1142,7 +1142,7 @@ def decodeSchedContextConfigureArgs (decoded : SyscallDecodeResult)
     capability is looked up and found to be a scheduling context's
     (`resolveSchedControlConfigureTarget`), as seL4-MCS does; the badge and
     flags words take any value. -/
-def decodeSchedContextConfigureArgsChecked (decoded : SyscallDecodeResult)
+noncomputable def decodeSchedContextConfigureArgsChecked (decoded : SyscallDecodeResult)
     : Except KernelError SchedContextConfigureArgs := do
   let args ← decodeSchedContextConfigureArgs decoded
   if args.budget = 0 ∨ configureMaxPeriod < args.budget then
@@ -1460,7 +1460,7 @@ structure SetMCPriorityArgs where
 /-- D2-C: Decode setPriority arguments from message registers.
     Requires 1 message register (newPriority). Validates that the priority
     value is within the valid range (≤ 0xFF). -/
-def decodeSetPriorityArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeSetPriorityArgs (decoded : SyscallDecodeResult)
     : Except KernelError SetPriorityArgs := do
   requireMessageLength decoded (truncationMinimum .tcbSetPriority)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1470,7 +1470,7 @@ def decodeSetPriorityArgs (decoded : SyscallDecodeResult)
 /-- D2-C: Decode setMCPriority arguments from message registers.
     Requires 1 message register (newMCP). Validates that the MCP
     value is within the valid range (≤ 0xFF). -/
-def decodeSetMCPriorityArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeSetMCPriorityArgs (decoded : SyscallDecodeResult)
     : Except KernelError SetMCPriorityArgs := do
   requireMessageLength decoded (truncationMinimum .tcbSetMCPriority)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1526,7 +1526,7 @@ structure SetIPCBufferArgs where
     seL4's `checkValidIPCBuffer` checks it, after the frame capability is
     derived (WS-SX SX6.6, `IpcBufferValidation.setIPCBufferFrom`); a zero
     address is seL4's null buffer. -/
-def decodeSetIPCBufferArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeSetIPCBufferArgs (decoded : SyscallDecodeResult)
     : Except KernelError SetIPCBufferArgs := do
   requireMessageLength decoded (truncationMinimum .tcbSetIPCBuffer)
   let r0 ← requireMsgReg decoded.msgRegs 0

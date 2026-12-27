@@ -27,7 +27,7 @@ namespace SystemState
 /-- **The derivation links the slots hold**: link `f` of slot `r`, read from the
 link words of the object holding the slot (`KernelObject.linkAt`: a CNode's
 slot, or a thread's space slot).  A slot of no such object holds none. -/
-def slotLinkAt (st : SystemState) : LinkView := fun r f =>
+noncomputable def slotLinkAt (st : SystemState) : LinkView := fun r f =>
   match st.getObject? r.cnode with
   | some o => o.linkAt r.slot f
   | none => none
@@ -1476,7 +1476,7 @@ theorem cdtAddChild_fields (st : SystemState) (p c : SlotRef) (op : DerivationOp
     (st.cdtAddChild p c op).perCoreICache = st.perCoreICache := by rw [cdtAddChild_fields]
 
 @[simp] theorem cdtAddChild_pendingIcacheMaintenance (st : SystemState) (p c : SlotRef) (op : DerivationOp) :
-    (st.cdtAddChild p c op).pendingIcacheMaintenance = st.pendingIcacheMaintenance := by rw [cdtAddChild_fields]
+    (st.cdtAddChild p c op).pendingIcacheMaintenance = st.pendingIcacheMaintenance := by rw [cdtAddChild_fields]; rfl
 
 @[simp] theorem cdtAddChild_pendingPhysicalWrites (st : SystemState) (p c : SlotRef) (op : DerivationOp) :
     (st.cdtAddChild p c op).pendingPhysicalWrites = st.pendingPhysicalWrites := by rw [cdtAddChild_fields]; rfl
@@ -1536,7 +1536,7 @@ theorem cdtSplice_fields (st : SystemState) (n : SlotRef) :
     (st.cdtSplice n).perCoreICache = st.perCoreICache := by rw [cdtSplice_fields]
 
 @[simp] theorem cdtSplice_pendingIcacheMaintenance (st : SystemState) (n : SlotRef) :
-    (st.cdtSplice n).pendingIcacheMaintenance = st.pendingIcacheMaintenance := by rw [cdtSplice_fields]
+    (st.cdtSplice n).pendingIcacheMaintenance = st.pendingIcacheMaintenance := by rw [cdtSplice_fields]; rfl
 
 @[simp] theorem cdtSplice_pendingPhysicalWrites (st : SystemState) (n : SlotRef) :
     (st.cdtSplice n).pendingPhysicalWrites = st.pendingPhysicalWrites := by rw [cdtSplice_fields]; rfl
@@ -1596,7 +1596,7 @@ theorem cdtMove_fields (st : SystemState) (old new : SlotRef) :
     (st.cdtMove old new).perCoreICache = st.perCoreICache := by rw [cdtMove_fields]
 
 @[simp] theorem cdtMove_pendingIcacheMaintenance (st : SystemState) (old new : SlotRef) :
-    (st.cdtMove old new).pendingIcacheMaintenance = st.pendingIcacheMaintenance := by rw [cdtMove_fields]
+    (st.cdtMove old new).pendingIcacheMaintenance = st.pendingIcacheMaintenance := by rw [cdtMove_fields]; rfl
 
 @[simp] theorem cdtMove_pendingPhysicalWrites (st : SystemState) (old new : SlotRef) :
     (st.cdtMove old new).pendingPhysicalWrites = st.pendingPhysicalWrites := by rw [cdtMove_fields]; rfl

@@ -34,13 +34,13 @@ open SeLe4n.Kernel
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- The run-queue entry a TCB holds, read as a queued entry. -/
-def TCB.runLink (tcb : TCB) : RunQueueLink :=
+noncomputable def TCB.runLink (tcb : TCB) : RunQueueLink :=
   { queued := true, dom := tcb.domain, prio := tcb.runPrio, prev := tcb.runPrevCode,
     next := tcb.runNextCode }
 
 /-- A TCB's entry in core `c`'s queue: its links when it is queued there, the
 empty entry otherwise. -/
-def TCB.runLinkOn (tcb : TCB) (c : CoreId) : RunQueueLink :=
+noncomputable def TCB.runLinkOn (tcb : TCB) (c : CoreId) : RunQueueLink :=
   if tcb.runCoreCode = c.val then TCB.runLink tcb else RunQueueLink.none
 
 /-- A queued entry with its successor replaced; any other entry kept. -/
@@ -50,22 +50,28 @@ noncomputable def RunQueueLink.withNextIfQueued (v : UInt64) (l : RunQueueLink) 
 noncomputable def RunQueueLink.withPrevIfQueued (v : UInt64) (l : RunQueueLink) : RunQueueLink :=
   if l.queued then { l with prev := v } else l
 
-theorem TCB.runLinkOn_setNext (tcb : TCB) (v : UInt64) (c : CoreId) :
-    ({ tcb with runNextCode := v } : TCB).runLinkOn c =
-      RunQueueLink.withNextIfQueued v (tcb.runLinkOn c) := by
+theorem TCB.runLinkOn_setNext (tcb : TCB) (v : UInt32) (c : CoreId) :
+    ({ tcb with waitNextWord := v } : TCB).runLinkOn c =
+      RunQueueLink.withNextIfQueued v.toUInt64 (tcb.runLinkOn c) := by
   unfold TCB.runLinkOn RunQueueLink.withNextIfQueued
-  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueueLink.none]
-theorem TCB.runLinkOn_setPrev (tcb : TCB) (v : UInt64) (c : CoreId) :
-    ({ tcb with runPrevCode := v } : TCB).runLinkOn c =
-      RunQueueLink.withPrevIfQueued v (tcb.runLinkOn c) := by
+  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueueLink.none, TCB.runPrevCode, TCB.runNextCode, TCB.waitPrevCode, TCB.waitNextCode]
+theorem TCB.runLinkOn_setPrev (tcb : TCB) (v : UInt32) (c : CoreId) :
+    ({ tcb with waitPrevWord := v } : TCB).runLinkOn c =
+      RunQueueLink.withPrevIfQueued v.toUInt64 (tcb.runLinkOn c) := by
   unfold TCB.runLinkOn RunQueueLink.withPrevIfQueued
-  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueueLink.none]
+  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueueLink.none, TCB.runPrevCode, TCB.runNextCode, TCB.waitPrevCode, TCB.waitNextCode]
+
+/-- WS-WQ WQ3.3: a run link is read from the packed pair, so it fits a code. -/
+theorem TCB.runPrevCode_fits (tcb : TCB) : tcb.runPrevCode.toNat < 2 ^ 32 := by
+  show tcb.waitPrevWord.toUInt64.toNat < _; simpa using tcb.waitPrevWord.toNat_lt
+theorem TCB.runNextCode_fits (tcb : TCB) : tcb.runNextCode.toNat < 2 ^ 32 := by
+  show tcb.waitNextWord.toUInt64.toNat < _; simpa using tcb.waitNextWord.toNat_lt
 
 /-- A TCB taken out of its run queue: marked on no core, with its two
 neighbour links cleared too, so a dequeued thread keeps no stale neighbour
 code, though every reader masks the two by the core code (`TCB.runLinkOn`). -/
 @[inline] def TCB.detachRun (tcb : TCB) : TCB :=
-  { tcb with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrevCode := 0, runNextCode := 0 }
+  { tcb with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, waitPrevWord := 0, waitNextWord := 0 }
 
 theorem TCB.runLinkOn_detachRun (tcb : TCB) (c : CoreId) :
     tcb.detachRun.runLinkOn c = RunQueueLink.none := by
@@ -139,6 +145,27 @@ noncomputable def SchedPoint.core : SchedPoint → CoreId
   | .preempt c => c
   | .block c => c
 
+/-- WS-WQ WQ3.3: **a thread a queue link can name**: not the reserved id `0`,
+and below `2^32`, the width of a packed link code (the run queue shares the
+packed wait pair, `TCB.runPrevCode`).  One unsigned compare: `w - 1` wraps past
+the bound exactly when `w = 0`. -/
+@[inline] def _root_.SeLe4n.ThreadId.isLinkable (t : SeLe4n.ThreadId) : Bool :=
+  t.word - 1 < 4294967295
+
+theorem _root_.SeLe4n.ThreadId.isLinkable_iff {t : SeLe4n.ThreadId} :
+    t.isLinkable = true ↔ t.word ≠ 0 ∧ t.word.toNat < 2 ^ 32 := by
+  generalize hw : t.word = w
+  unfold SeLe4n.ThreadId.isLinkable; rw [hw]
+  rw [decide_eq_true_iff, UInt64.lt_iff_toNat_lt]
+  by_cases h : w = 0
+  · subst h; decide
+  · have hn : w.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+    have h1 : (1 : UInt64) ≤ w := by rw [UInt64.le_iff_toNat_le]; simp; omega
+    rw [UInt64.toNat_sub_of_le _ _ h1]
+    simp only [ne_eq, h, not_false_eq_true, true_and, UInt64.toNat_one]
+    show w.toNat - 1 < 4294967295 ↔ _
+    omega
+
 end SeLe4n.Model
 
 namespace SeLe4n.Model.SystemState
@@ -149,10 +176,28 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 /-- WS-ZA ZA4.5: thread `t`'s entry in core `c`'s run queue, read from its TCB:
 its links when it is queued on `c`, the empty entry when it is queued on
 another core, on none, or is no thread. -/
-def runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueLink :=
+noncomputable def runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueLink :=
   match st.getTcb? t with
   | some tcb => tcb.runLinkOn c
   | none => RunQueueLink.none
+
+/-- WS-WQ WQ3.3: an entry's links fit packed codes: read from the pair, or `0`. -/
+theorem runLinkOn_prev_fits (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
+    (st.runLinkOn c t).prev.toNat < 2 ^ 32 := by
+  unfold runLinkOn TCB.runLinkOn
+  split
+  · split
+    · exact TCB.runPrevCode_fits _
+    · show (0 : UInt64).toNat < _; decide
+  · show (0 : UInt64).toNat < _; decide
+theorem runLinkOn_next_fits (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
+    (st.runLinkOn c t).next.toNat < 2 ^ 32 := by
+  unfold runLinkOn TCB.runLinkOn
+  split
+  · split
+    · exact TCB.runNextCode_fits _
+    · show (0 : UInt64).toNat < _; decide
+  · show (0 : UInt64).toNat < _; decide
 
 theorem runLinkOn_of_getTcb? {st st' : SystemState} {t : SeLe4n.ThreadId}
     (h : st'.getTcb? t = st.getTcb? t) (c : CoreId) : st'.runLinkOn c t = st.runLinkOn c t := by
@@ -381,7 +426,7 @@ theorem queuedOn_eq_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
 /-- WS-ZA ZA4.5: the priority thread `t` is queued at on core `c`, read from
 its TCB; `none` when it is not queued there.  Under the link agreement it is the
 queue's `priorityOf` (`runQueueRefinedOnCore.queuedPriorityOn`). -/
-def queuedPriorityOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
+noncomputable def queuedPriorityOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     Option SeLe4n.Priority :=
   if (st.runLinkOn c t).queued then some (st.runLinkOn c t).prio else none
 
@@ -606,6 +651,18 @@ def ringLastOf (st : SystemState) (first : UInt64) : UInt64 :=
     | some x => x.runPrevCode
     | none => 0
 
+/-- WS-WQ WQ3.3: the last thread's code, read from a packed link, fits one. -/
+theorem ringLastOf_fits (st : SystemState) (first : UInt64) :
+    (st.ringLastOf first).toNat < 2 ^ 32 := by
+  unfold ringLastOf
+  split
+  · simp
+  · split
+    · rename_i x _
+      show x.waitPrevWord.toUInt64.toNat < _
+      simpa using x.waitPrevWord.toNat_lt
+    · simp
+
 /-- Thread `t` spliced into a ready queue of core `c` at priority `p`, between
 its last thread `last` and its first thread `first` (as the threads hold it):
 `t`'s TCB takes the core, the priority and its links (to itself when the queue
@@ -616,10 +673,10 @@ noncomputable def runSpliceLinks (st : SystemState) (c : CoreId) (t : SeLe4n.Thr
     (p : SeLe4n.Priority) (first last : UInt64) : SystemState :=
   let st1 := st.mapTcbInPlace t (fun x => { x with
     runCoreCode := c.val, runPrio := p,
-    runPrevCode := if first = 0 then code t else last,
-    runNextCode := if first = 0 then code t else first })
-  let st2 := st1.updateTcbAtCode last (fun x => { x with runNextCode := code t })
-  st2.updateTcbAtCode first (fun x => { x with runPrevCode := code t })
+    waitPrevWord := (if first = 0 then code t else last).toUInt32,
+    waitNextWord := (if first = 0 then code t else first).toUInt32 })
+  let st2 := st1.updateTcbAtCode last (fun x => { x with waitNextWord := (code t).toUInt32 })
+  st2.updateTcbAtCode first (fun x => { x with waitPrevWord := (code t).toUInt32 })
 
 /-- Thread `t` joins the back of core `c`'s ready queue for its domain and
 priority `p`, as the threads hold it (`runSpliceLinks`).  For a thread on no
@@ -639,10 +696,10 @@ def spliceLinkObjects (o : SeLe4n.Model.ObjectStore) (c : CoreId) (t : SeLe4n.Th
     (p : SeLe4n.Priority) (first last : UInt64) : SeLe4n.Model.ObjectStore :=
   let o1 := o.mapValueAt t.toObjId (KernelObject.mapTcb fun x => { x with
     runCoreCode := c.val, runPrio := p,
-    runPrevCode := if first = 0 then code t else last,
-    runNextCode := if first = 0 then code t else first })
-  let o2 := mapTcbAtCodeObjects o1 last (fun x => { x with runNextCode := code t })
-  mapTcbAtCodeObjects o2 first (fun x => { x with runPrevCode := code t })
+    waitPrevWord := (if first = 0 then code t else last).toUInt32,
+    waitNextWord := (if first = 0 then code t else first).toUInt32 })
+  let o2 := mapTcbAtCodeObjects o1 last (fun x => { x with waitNextWord := (code t).toUInt32 })
+  mapTcbAtCodeObjects o2 first (fun x => { x with waitPrevWord := (code t).toUInt32 })
 
 /-- The compiled `runSpliceLinks`: the state record rebuilt once around the
 table writes, with no branch between taking it apart and rebuilding it, so an
@@ -718,16 +775,27 @@ naming no core places the thread on no queue.  An idle thread never joins a
 queue: seL4 runs the idle thread only when nothing is queued and never
 enqueues it, so a preemption of an idle core leaves its idle thread off every
 queue.  Nor does the reserved id, which names no thread (seL4's `NULL`): a
-queue link to it would read as no link. -/
+queue link to it would read as no link.  WS-WQ WQ3.3: and a link is a 32-bit
+code (the queue shares the packed wait pair, `TCB.runPrevCode`), so the id
+must fit one; every TCB's does (`tcbCodesFit`), and the one unsigned compare
+`t.word - 1 < 2^32 - 1` refuses the reserved id and an id past the codes
+alike (`ThreadId.isLinkable`). -/
 def runEnqueueAdmits (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : Bool :=
-  t.word != 0 && !Kernel.isIdleThreadId t && st.runLinksAdmit c t
+  t.isLinkable && !Kernel.isIdleThreadId t && st.runLinksAdmit c t
 
 /-- An admitted thread is not the reserved id. -/
 theorem runEnqueueAdmits_ne_zero {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
     (h : st.runEnqueueAdmits c t = true) : t.val ≠ 0 := by
   unfold runEnqueueAdmits at h
-  simp only [Bool.and_eq_true, bne_iff_ne] at h
-  exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).2 h.1.1
+  simp only [Bool.and_eq_true] at h
+  exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).2 (SeLe4n.ThreadId.isLinkable_iff.mp h.1.1).1
+
+/-- An admitted thread's id fits a 32-bit link code. -/
+theorem runEnqueueAdmits_fits {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
+    (h : st.runEnqueueAdmits c t = true) : t.word.toNat < 2 ^ 32 := by
+  unfold runEnqueueAdmits at h
+  simp only [Bool.and_eq_true] at h
+  exact (SeLe4n.ThreadId.isLinkable_iff.mp h.1.1).2
 
 /-- WS-ZA ZA4.5: the enqueue of an admitted thread — `RunQueue.insert` on the
 core's queue, written through the threads; a thread already queued there is
@@ -806,12 +874,12 @@ theorem runSpliceLinks_runCoreCode (st : SystemState) (c : CoreId) (t : SeLe4n.T
     ((st.runSpliceLinks c t p first last).getTcb? y).map TCB.runCoreCode =
       ((st.mapTcbInPlace t (fun x => { x with
         runCoreCode := c.val, runPrio := p,
-        runPrevCode := if first = 0 then code t else last,
-        runNextCode := if first = 0 then code t else first })).getTcb? y).map TCB.runCoreCode := by
+        waitPrevWord := (if first = 0 then code t else last).toUInt32,
+        waitNextWord := (if first = 0 then code t else first).toUInt32 })).getTcb? y).map TCB.runCoreCode := by
   unfold runSpliceLinks; dsimp only
-  exact (updateTcbAtCode_runCoreCode _ first (fun x => { x with runPrevCode := code t })
+  exact (updateTcbAtCode_runCoreCode _ first (fun x => { x with waitPrevWord := (code t).toUInt32 })
       (fun _ => rfl) y).trans
-    (updateTcbAtCode_runCoreCode _ last (fun x => { x with runNextCode := code t }) (fun _ => rfl) y)
+    (updateTcbAtCode_runCoreCode _ last (fun x => { x with waitNextWord := (code t).toUInt32 }) (fun _ => rfl) y)
 
 /-- A TCB rewrite that keeps the core code keeps every thread's. -/
 theorem updateTcb_runCoreCode (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB)
@@ -905,11 +973,12 @@ theorem runEnqueueAdmitted_queuedOn (st : SystemState) (c : CoreId) (t : SeLe4n.
 theorem runEnqueueAdmits_of_refined {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
     (hR : st.runQueueRefined) (hT : (st.getTcb? t).isSome)
     (hOther : ∀ c', c' ≠ c → (st.scheduler.runQueueOnCore c').contains t = false)
-    (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0) :
+    (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0) (hFit : t.word.toNat < 2 ^ 32) :
     st.runEnqueueAdmits c t = true := by
   obtain ⟨tcb, hTcb⟩ := Option.isSome_iff_exists.mp hT
   unfold runEnqueueAdmits runLinksAdmit
-  rw [hI, hTcb, Bool.not_false, Bool.and_true, show (t.word != 0) = true from bne_iff_ne.mpr ((not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 ht0),
+  rw [hI, hTcb, Bool.not_false, Bool.and_true, show t.isLinkable = true from
+      SeLe4n.ThreadId.isLinkable_iff.mpr ⟨(not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 ht0, hFit⟩,
     Bool.true_and]
   by_cases hc : tcb.runCoreCode = c.val
   · simp [hc]
@@ -970,11 +1039,13 @@ theorem runEnqueueAdmits_isSome {st : SystemState} {c : CoreId} {t : SeLe4n.Thre
 /-- A thread is admitted on `c` exactly when it is a TCB its links queue on no
 other core. -/
 theorem runEnqueueAdmits_iff {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
-    (hT : (st.getTcb? t).isSome) (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0) :
+    (hT : (st.getTcb? t).isSome) (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0)
+    (hFit : t.word.toNat < 2 ^ 32) :
     st.runEnqueueAdmits c t = true ↔ ∀ c', c' ≠ c → st.queuedOn c' t = false := by
   obtain ⟨tcb, hTcb⟩ := Option.isSome_iff_exists.mp hT
   unfold runEnqueueAdmits runLinksAdmit queuedOn
-  rw [hI, Bool.not_false, Bool.and_true, show (t.word != 0) = true from bne_iff_ne.mpr ((not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 ht0),
+  rw [hI, Bool.not_false, Bool.and_true, show t.isLinkable = true from
+      SeLe4n.ThreadId.isLinkable_iff.mpr ⟨(not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 ht0, hFit⟩,
     Bool.true_and]
   simp only [hTcb, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, beq_eq_false_iff_ne]
   constructor
@@ -1018,12 +1089,13 @@ theorem runEnqueueOnCore_queuedOn_imp_ne {st : SystemState} {c c' : CoreId} {t y
 links: on `c` when admitted, otherwise on the core its links already name. -/
 theorem runEnqueueOnCore_queuedOn_somewhere {st : SystemState} {c : CoreId}
     {t : SeLe4n.ThreadId} (p : SeLe4n.Priority) (hT : (st.getTcb? t).isSome)
-    (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0) :
+    (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0) (hFit : t.word.toNat < 2 ^ 32) :
     ∃ c', (st.runEnqueueOnCore c t p).queuedOn c' t = true := by
   cases hA : st.runEnqueueAdmits c t
   · obtain ⟨tcb, hTcb⟩ := Option.isSome_iff_exists.mp hT
     have hA' := hA
-    have hz : (t.word != 0) = true := bne_iff_ne.mpr ((not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 ht0)
+    have hz : t.isLinkable = true :=
+      SeLe4n.ThreadId.isLinkable_iff.mpr ⟨(not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 ht0, hFit⟩
     simp only [runEnqueueAdmits, runLinksAdmit, hI, hz, Bool.not_false, Bool.and_true,
       Bool.true_and, hTcb, Bool.or_eq_false_iff, beq_eq_false_iff_ne,
       decide_eq_false_iff_not, Nat.not_le] at hA'
@@ -1049,7 +1121,9 @@ theorem runEnqueueAdmitted_runEnqueueAdmits_self (st : SystemState) (c : CoreId)
       rw [mapTcbInPlace_getTcb?_self, hT]; rfl
     unfold runEnqueueAdmits runLinksAdmit
     rw [runEnqueueAdmits_not_idle h, Bool.not_false, Bool.and_true,
-      show (t.word != 0) = true from bne_iff_ne.mpr ((not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 (runEnqueueAdmits_ne_zero h)), Bool.true_and]
+      show t.isLinkable = true from SeLe4n.ThreadId.isLinkable_iff.mpr
+        ⟨(not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).1 (runEnqueueAdmits_ne_zero h),
+          runEnqueueAdmits_fits h⟩, Bool.true_and]
     cases hA : (st.runAppendLinks c t p).getTcb? t with
     | none => rw [hA] at hCode; cases hCode
     | some x =>
@@ -1201,14 +1275,14 @@ theorem runEnqueueOnCore_mem_runQueueOnCore_self {st : SystemState} {c : CoreId}
 `c` when admitted, and otherwise on the core its links already name. -/
 theorem runEnqueueOnCore_queued_somewhere {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
     (p : SeLe4n.Priority) (hR : st.runQueueRefined) (hT : (st.getTcb? t).isSome)
-    (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0) :
+    (hI : Kernel.isIdleThreadId t = false) (ht0 : t.val ≠ 0) (hFit : t.word.toNat < 2 ^ 32) :
     ∃ c', t ∈ (st.runEnqueueOnCore c t p).scheduler.runQueueOnCore c' := by
   cases hA : st.runEnqueueAdmits c t
   · rw [runEnqueueOnCore_of_not_admits p hA]
     refine Classical.byContradiction fun hNo => ?_
     have hAll : ∀ c', c' ≠ c → (st.scheduler.runQueueOnCore c').contains t = false :=
       fun c' _ => Bool.eq_false_iff.mpr fun hc => hNo ⟨c', hc⟩
-    rw [runEnqueueAdmits_of_refined hR hT hAll hI ht0] at hA
+    rw [runEnqueueAdmits_of_refined hR hT hAll hI ht0 hFit] at hA
     cases hA
   · refine ⟨c, ?_⟩
     rw [runEnqueueOnCore_runQueueOnCore_self p hA, RunQueue.mem_insert _ _ _ _ ht0]
@@ -1259,14 +1333,15 @@ joining thread's TCB entry, then the forward link of the last thread, then the
 backward link of the first. -/
 theorem runSpliceLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (first last : UInt64) (c' : CoreId) (ht0 : t.val ≠ 0)
+    (hFit : t.word.toNat < 2 ^ 32)
     (hZ : st.runLinkOn c' ⟨0⟩ = RunQueueLink.none) (x : SeLe4n.ThreadId) :
     (st.runSpliceLinks c t p first last).runLinkOn c' x =
       let L1 := if x = t then
           (match st.getTcb? t with
            | some tcb => ({ tcb with
               runCoreCode := c.val, runPrio := p,
-              runPrevCode := if first = 0 then code t else last,
-              runNextCode := if first = 0 then code t else first } : TCB).runLinkOn c'
+              waitPrevWord := (if first = 0 then code t else last).toUInt32,
+              waitNextWord := (if first = 0 then code t else first).toUInt32 } : TCB).runLinkOn c'
            | none => RunQueueLink.none)
         else st.runLinkOn c' x
       let L2 := if code x = last then RunQueueLink.withNextIfQueued (code t) L1 else L1
@@ -1274,13 +1349,13 @@ theorem runSpliceLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Thr
   unfold runSpliceLinks; dsimp only
   have hZt := (runLinkOn_mapTcbInPlace_ne st t (fun x => { x with
       runCoreCode := c.val, runPrio := p,
-      runPrevCode := if first = 0 then code t else last,
-      runNextCode := if first = 0 then code t else first }) c'
+      waitPrevWord := (if first = 0 then code t else last).toUInt32,
+      waitNextWord := (if first = 0 then code t else first).toUInt32 }) c'
       (fun e : (⟨0⟩ : SeLe4n.ThreadId) = t => ht0 (congrArg SeLe4n.ThreadId.val e).symm)).trans hZ
   rw [runLinkOn_updateTcbAtCode_map _ _ _ c' _ (fun tcb => TCB.runLinkOn_setPrev tcb _ c')
       (RunQueueLink.withPrevIfQueued_none _) ((runLinkOn_updateTcbAtCode_zero _ _ _ _).trans hZt),
     runLinkOn_updateTcbAtCode_map _ _ _ c' _ (fun tcb => TCB.runLinkOn_setNext tcb _ c')
-      (RunQueueLink.withNextIfQueued_none _) hZt]
+      (RunQueueLink.withNextIfQueued_none _) hZt, TCB.waitWord_roundTrip (v := code t) hFit]
   by_cases hx : x = t
   · subst hx; rw [runLinkOn_mapTcbInPlace_self _ _ _]; simp only [ite_true]
   · rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ hx]; simp only [hx, ite_false]
@@ -1333,7 +1408,8 @@ layout reads a splice (`RunQueue.SpliceLinks`).  A back and a front enqueue
 both write these links. -/
 theorem runAppendLinks_spliceLinks {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
     {p : SeLe4n.Priority} (hR : st.runQueueRefined) {tcb : TCB} (hTcb : st.getTcb? t = some tcb)
-    (ht0 : t.val ≠ 0) (hc : (st.scheduler.runQueueOnCore c).contains t = false) :
+    (ht0 : t.val ≠ 0) (hFit : t.word.toNat < 2 ^ 32)
+    (hc : (st.scheduler.runQueueOnCore c).contains t = false) :
     RunQueue.SpliceLinks (st.runLinkOn c) ((st.runAppendLinks c t p).runLinkOn c)
       (st.scheduler.runQueueEndsOnCore c) t (st.runDomainOf t) p := by
   have hD : st.runDomainOf t = tcb.domain := by unfold runDomainOf; rw [hTcb]
@@ -1365,17 +1441,27 @@ theorem runAppendLinks_spliceLinks {st : SystemState} {c : CoreId} {t : SeLe4n.T
       rcases hy with hy | hy
       · exact hFc y hy0 hy
       · exact hLc y (fun hf => LinkedQueue.code_ne_zero hy0 (hy.trans (hl0 hf))) hy
-  have hL := runSpliceLinks_runLinkOn st c t p first last c ht0 (hR c).reserved
+  have hL := runSpliceLinks_runLinkOn st c t p first last c ht0 hFit (hR c).reserved
   dsimp only at hL
   have hneF : ¬code t = first := fun e => by rw [hFc t ht0 e] at hc; cases hc
   have hneL : ¬code t = last := fun e => by
     rcases hX t (.inr e) with h0 | h1
     · exact ht0 h0
     · rw [h1] at hc; cases hc
+  have hFirstFit : first.toNat < 2 ^ 32 := hF ▸ (hR c).first_fits _ _
+  have hLastFit : last.toNat < 2 ^ 32 := hLw ▸ ringLastOf_fits st first
+  have hRTp : (if first = 0 then code t else last).toUInt32.toUInt64 =
+      (if first = 0 then code t else last) :=
+    TCB.waitWord_roundTrip (by split; exact hFit; exact hLastFit)
+  have hRTn : (if first = 0 then code t else first).toUInt32.toUInt64 =
+      (if first = 0 then code t else first) :=
+    TCB.waitWord_roundTrip (by split; exact hFit; exact hFirstFit)
   refine ⟨?_, fun y hy => ?_⟩
   · rw [hA t, hL t, ite_eq_right hneF, ite_eq_right hneL, ite_eq_left rfl, hTcb]
     have hF' := hF; rw [hD] at hF'
-    simp only [TCB.runLinkOn, ite_true, TCB.runLink, RunQueue.spliceSelf, hLast, hD, hF']
+    simp only [TCB.runLinkOn, ite_true, TCB.runLink, TCB.runPrevCode, TCB.runNextCode,
+      TCB.waitPrevCode, TCB.waitNextCode, hRTp, hRTn]
+    simp only [RunQueue.spliceSelf, hLast, hD, hF']
   · rw [hA y, hL y, ite_eq_right hy]
     unfold RunQueue.spliceOther
     rw [hF, ← hLast]
@@ -1416,7 +1502,8 @@ theorem runAppendLinks_spliceLinks {st : SystemState} {c : CoreId} {t : SeLe4n.T
 core's entries as they were: every thread the splice writes is on `c`'s queue
 or is `t` itself. -/
 theorem runAppendLinks_runLinkOn_ne {st : SystemState} {c c' : CoreId} {t : SeLe4n.ThreadId}
-    {p : SeLe4n.Priority} (hR : st.runQueueRefined) (ht0 : t.val ≠ 0) (h : c' ≠ c)
+    {p : SeLe4n.Priority} (hR : st.runQueueRefined) (ht0 : t.val ≠ 0)
+    (hFit : t.word.toNat < 2 ^ 32) (h : c' ≠ c)
     (hOther : (st.scheduler.runQueueOnCore c').contains t = false) (x : SeLe4n.ThreadId) :
     (st.runAppendLinks c t p).runLinkOn c' x = st.runLinkOn c' x := by
   have hLast := (hR c).ringLastOf_eq (st.runDomainOf t) p
@@ -1440,13 +1527,13 @@ theorem runAppendLinks_runLinkOn_ne {st : SystemState} {c c' : CoreId} {t : SeLe
       · exact (hR c).first_mem hx0 (hy.trans hF.symm)
       · exact (hR c).lastOf_mem (hF ▸ fun hf => LinkedQueue.code_ne_zero hx0 (hy.trans (hl0 hf)))
           (hy.trans hLast)
-  rw [hA, runSpliceLinks_runLinkOn st c t p first last c' ht0 (hR c').reserved x]
+  rw [hA, runSpliceLinks_runLinkOn st c t p first last c' ht0 hFit (hR c').reserved x]
   have hL1 : (if x = t then
       (match st.getTcb? t with
        | some tcb => ({ tcb with
           runCoreCode := c.val, runPrio := p,
-          runPrevCode := if first = 0 then code t else last,
-          runNextCode := if first = 0 then code t else first } : TCB).runLinkOn c'
+          waitPrevWord := (if first = 0 then code t else last).toUInt32,
+          waitNextWord := (if first = 0 then code t else first).toUInt32 } : TCB).runLinkOn c'
        | none => RunQueueLink.none)
       else st.runLinkOn c' x) = st.runLinkOn c' x := by
     by_cases hx : x = t
@@ -1471,7 +1558,7 @@ theorem runAppendLinks_runLinkOn_ne {st : SystemState} {c c' : CoreId} {t : SeLe
 core's queue in agreement with the threads. -/
 theorem runEnqueueAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
     {p : SeLe4n.Priority} (hR : st.runQueueRefined)
-    (hT : (st.getTcb? t).isSome) (ht0 : t.val ≠ 0)
+    (hT : (st.getTcb? t).isSome) (ht0 : t.val ≠ 0) (hFit : t.word.toNat < 2 ^ 32)
     (hOther : ∀ c', c' ≠ c → (st.scheduler.runQueueOnCore c').contains t = false) :
     (st.runEnqueueAdmitted c t p).runQueueRefined := by
   unfold runEnqueueAdmitted
@@ -1492,10 +1579,10 @@ theorem runEnqueueAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe4n.T
     · subst h
       rw [ite_eq_left rfl, SchedulerState.setRunQueueOnCore_runQueueOnCore_self,
         runAppendOnCore_runQueueOnCore]
-      exact (hR c').append hc ht0 (runAppendLinks_spliceLinks hR hTcb ht0 hc)
+      exact (hR c').append hc ⟨ht0, hFit⟩ (runAppendLinks_spliceLinks hR hTcb ht0 hFit hc)
     · rw [ite_eq_right h, SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
         runAppendOnCore_runQueueOnCore st c c' t p]
-      exact (hR c').congr (runAppendLinks_runLinkOn_ne hR ht0 h (hOther c' h))
+      exact (hR c').congr (runAppendLinks_runLinkOn_ne hR ht0 hFit h (hOther c' h))
 
 /-- WS-ZA ZA4.5: **every enqueue keeps every core's queue in agreement with the
 threads** — the admission guard is what the agreement needs, so no caller owes
@@ -1507,6 +1594,7 @@ theorem runEnqueueOnCore_refined {st : SystemState} {c : CoreId} {t : SeLe4n.Thr
   split
   · next h =>
     exact runEnqueueAdmitted_refined hR (runEnqueueAdmits_isSome h) (runEnqueueAdmits_ne_zero h)
+      (runEnqueueAdmits_fits h)
       (runEnqueueAdmits_not_contains hR h)
   · exact hR
 
@@ -1622,15 +1710,15 @@ theorem runQueueRefined_of_default_queues {st : SystemState}
 the other, and `t` is marked on no core with its own links cleared
 (`TCB.detachRun`). -/
 noncomputable def runUnlinkLinks (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) : SystemState :=
-  let st1 := st.updateTcbAtCode pv (fun y => { y with runNextCode := nx })
-  let st2 := st1.updateTcbAtCode nx (fun y => { y with runPrevCode := pv })
+  let st1 := st.updateTcbAtCode pv (fun y => { y with waitNextWord := nx.toUInt32 })
+  let st2 := st1.updateTcbAtCode nx (fun y => { y with waitPrevWord := pv.toUInt32 })
   st2.mapTcbInPlace t TCB.detachRun
 
 /-- `runUnlinkLinks`'s three TCB writes, on the object table alone. -/
 def unlinkLinkObjects (o : SeLe4n.Model.ObjectStore) (t : SeLe4n.ThreadId)
     (pv nx : UInt64) : SeLe4n.Model.ObjectStore :=
-  let o1 := mapTcbAtCodeObjects o pv (fun y => { y with runNextCode := nx })
-  let o2 := mapTcbAtCodeObjects o1 nx (fun y => { y with runPrevCode := pv })
+  let o1 := mapTcbAtCodeObjects o pv (fun y => { y with waitNextWord := nx.toUInt32 })
+  let o2 := mapTcbAtCodeObjects o1 nx (fun y => { y with waitPrevWord := pv.toUInt32 })
   o2.mapValueAt t.toObjId (KernelObject.mapTcb TCB.detachRun)
 
 /-- The compiled `runUnlinkLinks`: the state record is rebuilt once around the
@@ -1657,7 +1745,8 @@ theorem runUnlinkLinks_objects_invExt (st : SystemState) (t : SeLe4n.ThreadId)
     (updateTcbAtCode_objects_invExt _ _ _ hInv))
 
 theorem runUnlinkLinks_runLinkOn (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64)
-    (c : CoreId) (hZ : st.runLinkOn c ⟨0⟩ = RunQueueLink.none) (y : SeLe4n.ThreadId) :
+    (c : CoreId) (hpv : pv.toNat < 2 ^ 32) (hnx : nx.toNat < 2 ^ 32)
+    (hZ : st.runLinkOn c ⟨0⟩ = RunQueueLink.none) (y : SeLe4n.ThreadId) :
     (st.runUnlinkLinks t pv nx).runLinkOn c y =
       if y = t then RunQueueLink.none else
       let L1 := if code y = pv then RunQueueLink.withNextIfQueued nx (st.runLinkOn c y)
@@ -1669,7 +1758,8 @@ theorem runUnlinkLinks_runLinkOn (st : SystemState) (t : SeLe4n.ThreadId) (pv nx
     runLinkOn_updateTcbAtCode_map _ _ _ c _ (fun tcb => TCB.runLinkOn_setPrev tcb _ c)
       (RunQueueLink.withPrevIfQueued_none _) (by simp only [runLinkOn_updateTcbAtCode_zero, hZ]),
     runLinkOn_updateTcbAtCode_map _ _ _ c _ (fun tcb => TCB.runLinkOn_setNext tcb _ c)
-      (RunQueueLink.withNextIfQueued_none _) hZ]
+      (RunQueueLink.withNextIfQueued_none _) hZ, TCB.waitWord_roundTrip hpv,
+    TCB.waitWord_roundTrip hnx]
 
 /-- WS-ZA ZA4.5: dequeue `t` from core `c` — `RunQueue.remove` on the core's
 queue, written through the threads; a thread not queued there is left alone. -/
@@ -1739,7 +1829,7 @@ theorem runRemoveOnCore_refined {st : SystemState} {c : CoreId} {t : SeLe4n.Thre
     have hc : (st.scheduler.runQueueOnCore c).contains t = true := by
       rw [← (hR c).contains]; exact hq
     have hU := fun c' => runUnlinkLinks_runLinkOn st t (st.runLinkOn c t).prev (st.runLinkOn c t).next
-      c' (hR c').reserved
+      c' (runLinkOn_prev_fits st c t) (runLinkOn_next_fits st c t) (hR c').reserved
     dsimp only at hU
     intro c'
     unfold runQueueRefinedOnCore
@@ -1844,11 +1934,11 @@ theorem runUnlinkLinks_runCoreCode_ne (st : SystemState) (t : SeLe4n.ThreadId)
     (pv nx : UInt64) (y : SeLe4n.ThreadId) (hy : y ≠ t) :
     ((st.runUnlinkLinks t pv nx).getTcb? y).map TCB.runCoreCode =
       (st.getTcb? y).map TCB.runCoreCode := by
-  have h1 := updateTcbAtCode_runCoreCode st pv (fun y => { y with runNextCode := nx }) (fun _ => rfl) y
-  have h2 := updateTcbAtCode_runCoreCode (st.updateTcbAtCode pv (fun y => { y with runNextCode := nx }))
-    nx (fun y => { y with runPrevCode := pv }) (fun _ => rfl) y
-  have h3 := mapTcbInPlace_runCoreCode ((st.updateTcbAtCode pv (fun y => { y with runNextCode := nx })).updateTcbAtCode
-    nx (fun y => { y with runPrevCode := pv })) t y TCB.detachRun
+  have h1 := updateTcbAtCode_runCoreCode st pv (fun y => { y with waitNextWord := nx.toUInt32 }) (fun _ => rfl) y
+  have h2 := updateTcbAtCode_runCoreCode (st.updateTcbAtCode pv (fun y => { y with waitNextWord := nx.toUInt32 }))
+    nx (fun y => { y with waitPrevWord := pv.toUInt32 }) (fun _ => rfl) y
+  have h3 := mapTcbInPlace_runCoreCode ((st.updateTcbAtCode pv (fun y => { y with waitNextWord := nx.toUInt32 })).updateTcbAtCode
+    nx (fun y => { y with waitPrevWord := pv.toUInt32 })) t y TCB.detachRun
     (fun _ => Or.inr (Ne.symm hy))
   exact h3.trans (h2.trans h1)
 
@@ -2440,6 +2530,20 @@ theorem currentDequeuedUnique.not_queued {st : SystemState} (h : st.currentDeque
   cases hq : st.queuedOn c' t
   · rfl
   · exact absurd ((h.current c t ht).1 c' hq).1 (fun h => by cases h)
+
+/-- WS-WQ WQ3.3: **between scheduling points a current thread is on no run
+queue**: its core code names no core (seL4: `switchToThread` dequeues the
+thread it runs), so the pair it holds is no run link. -/
+theorem currentDequeuedUnique.unqueued {st : SystemState} (h : st.currentDequeuedUnique)
+    {c : CoreId} {t : SeLe4n.ThreadId} (ht : st.scheduler.currentOnCore c = some t)
+    {x : TCB} (hT : st.objects[t.toObjId]? = some (.tcb x)) :
+    SeLe4n.Kernel.Concurrency.numCores ≤ x.runCoreCode := by
+  apply Nat.le_of_not_lt
+  intro hq
+  have := h.not_queued ht ⟨x.runCoreCode, hq⟩
+  unfold queuedOn getTcb? at this
+  rw [hT] at this
+  simp at this
 
 /-- Between scheduling points a current thread is runnable. -/
 theorem currentDequeuedUnique.runnable {st : SystemState} (h : st.currentDequeuedUnique)
@@ -3077,6 +3181,26 @@ theorem RunQueueWindowStage.trans {p : SchedPoint} {st st' st'' : SystemState}
     let ⟨h', r'⟩ := h1.1 h r
     h2.2.1 h' r' r'' (h1.2.1 h r r' d),
     fun c hp h r => let ⟨h', r'⟩ := h1.1 h r; (h1.2.2 c hp h r).trans (h2.2.2 c hp h' r')⟩
+
+/-- An entry stage may assume the store well formed. -/
+theorem RunQueueEntryStage.of_invExt {st st' : SystemState}
+    (H : st.objects.invExt → RunQueueEntryStage st st') : RunQueueEntryStage st st' :=
+  ⟨⟨fun h r => (H h).1 h r, fun h r q => (H h).1.release h r q,
+      fun S h r q s => (H h).1.refills S h r q s, fun h r y => (H h).1.yield h r y,
+      fun h r n => (H h).1.notificationLinks h r n,
+      fun h r => (H h).1.live h r⟩,
+    fun h r r' d => (H h).2 h r r' d⟩
+
+/-- An entry stage may assume the store well formed and the run queues refined:
+every field of one is read only from such a state. -/
+theorem RunQueueEntryStage.of_refined {st st' : SystemState}
+    (H : st.objects.invExt → st.runQueueRefined → RunQueueEntryStage st st') :
+    RunQueueEntryStage st st' :=
+  ⟨⟨fun h r => (H h r).1 h r, fun h r q => (H h r).1.release h r q,
+      fun S h r q s => (H h r).1.refills S h r q s, fun h r y => (H h r).1.yield h r y,
+      fun h r n => (H h r).1.notificationLinks h r n,
+      fun h r => (H h r).1.live h r⟩,
+    fun h r r' d => (H h r).2 h r r' d⟩
 
 /-- A step inside a point that holds from a state whose object store keeps its
 invariant. -/
@@ -3850,7 +3974,12 @@ theorem _root_.SeLe4n.Model.TCB.runLinkOn_of_placement {a b : TCB}
   simp only [TCB.placement, TcbPlacement.mk.injEq] at h
   obtain ⟨-, hD, hC, hP, hPv, hNx⟩ := h
   unfold TCB.runLinkOn TCB.runLink
-  rw [hD, hC, hP, hPv, hNx]
+  rw [hD, hC, hP]
+  by_cases hq : b.runCoreCode = c.val
+  · have hlt : b.runCoreCode < Concurrency.numCores := hq ▸ c.isLt
+    rw [hC, ite_eq_left hlt, ite_eq_left hlt] at hPv hNx
+    rw [hPv, hNx]
+  · rw [ite_eq_right hq, ite_eq_right hq]
 
 /-- A placement frame (`TCB.placement`) keeps every thread's run-queue entries. -/
 theorem runLinkOn_of_placement {st st' : SystemState}

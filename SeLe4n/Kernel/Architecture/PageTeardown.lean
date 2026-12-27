@@ -156,7 +156,7 @@ WS-SX SX53.3 part 3.5.4: the root's store is followed by the write of the
 page's leaf entry in place, its descriptor as the map wrote it and the epoch in
 its second word, the word seL4's PTE does not have (a seLe4n hardening beyond
 seL4): what the leaf clause reads (`VSpaceRoot.leavesAgree`). -/
-def tagFrameMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
+noncomputable def tagFrameMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (frameId : SeLe4n.ObjId) (perms : PagePermissions) : Kernel UInt64 :=
   fun st =>
     match st.getFrame? frameId, Architecture.resolveAsidRoot st asid with

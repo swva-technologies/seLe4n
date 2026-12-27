@@ -689,7 +689,7 @@ theorem requeueOutgoingOnCore_lowEquivalent (st : SystemState) (c : CoreId)
 
 /-- Core `c`'s three domain slots written: the active domain, what is left of
 its slice and its place in the schedule. -/
-def withDomainSlotsOnCore (st : SystemState) (c : CoreId) (d : SeLe4n.DomainId)
+noncomputable def withDomainSlotsOnCore (st : SystemState) (c : CoreId) (d : SeLe4n.DomainId)
     (len idx : Nat) : SystemState :=
   { st with scheduler := ((st.scheduler.setActiveDomainOnCore c d).setDomainTimeRemainingOnCore
       c len).setDomainScheduleIndexOnCore c idx }
@@ -1459,7 +1459,7 @@ theorem activateThreadOnCore_lowEquivalent (st : SystemState) (c : CoreId)
 
 /-- What core `c`'s activation reads: its current thread, the context that
 thread's link names, and that context's consumed time. -/
-def activationRead (st : SystemState) (c : CoreId) :
+noncomputable def activationRead (st : SystemState) (c : CoreId) :
     Option (SeLe4n.ThreadId × UInt64 × Option UInt64) :=
   match st.scheduler.currentOnCore c with
   | some tid =>
@@ -1976,7 +1976,7 @@ theorem settleResidencyOnCore_lowEquivalent (st : SystemState) (c : CoreId)
 raw id `coreId`, with the frame the HAL handed over: the frame saved, the
 bracketed reschedule, the residency settle, the activation, and both hardware
 ledgers cleared. -/
-def perCoreRescheduleEntryState (st : SystemState) (c : CoreId) (coreId : UInt64)
+noncomputable def perCoreRescheduleEntryState (st : SystemState) (c : CoreId) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) : SystemState :=
   Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
@@ -2238,7 +2238,7 @@ theorem interruptEntryStep_lowEquivalent (ctx : LabelingContext) (st : SystemSta
 /-- **The state the interrupt entry commits** on core `c` for the raw ids, with
 the frame the HAL handed over: the frame saved, the bracketed step, the
 residency settle, the activation, and both hardware ledgers cleared. -/
-def interruptEntryState (st : SystemState) (c : CoreId)
+noncomputable def interruptEntryState (st : SystemState) (c : CoreId)
     (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) : SystemState :=
   Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
@@ -2339,7 +2339,7 @@ inductive PerCoreSchedulerOperation where
   deriving DecidableEq
 
 /-- Every per-core scheduler step, once. -/
-def PerCoreSchedulerOperation.all : List PerCoreSchedulerOperation :=
+noncomputable def PerCoreSchedulerOperation.all : List PerCoreSchedulerOperation :=
   [.tick, .replenishmentDrain, .budgetExhaust, .yieldCharge, .yieldStep,
     .activateHiddenYielder, .activateObservableYielder, .schedContextYieldTo, .rescheduleSgi,
     .rescheduleStep, .rescheduleEntry, .secondaryEntry, .residencySettle, .residencyDefer,
@@ -2358,7 +2358,7 @@ inductive PerCoreOperation where
 -- Proof-only, as `KernelOperation`'s equality is (WS-KI KI2).
 deriving noncomputable instance DecidableEq for PerCoreOperation
 
-def PerCoreOperation.all : List PerCoreOperation :=
+noncomputable def PerCoreOperation.all : List PerCoreOperation :=
   KernelOperation.all.map .kernel ++ PerCoreSchedulerOperation.all.map .scheduler
 
 theorem PerCoreOperation.mem_all (op : PerCoreOperation) : op ∈ PerCoreOperation.all := by
@@ -2371,7 +2371,7 @@ theorem PerCoreOperation.mem_all (op : PerCoreOperation) : op ∈ PerCoreOperati
 entry is covered by the reschedule entry's theorem through
 `secondaryKernelMain_commits`, which proves it commits the same state; the
 observable yielder's activation and the domain switch by two-state theorems. -/
-def perCoreSchedulerNiTheorem : PerCoreSchedulerOperation → String
+noncomputable def perCoreSchedulerNiTheorem : PerCoreSchedulerOperation → String
   | .tick                      => niName! timerTickOnCore_lowEquivalent
   | .replenishmentDrain        => niName! processReplenishmentsDueOnCore_lowEquivalent
   | .budgetExhaust             => niName! budgetExhaustOnCore_lowEquivalent
@@ -2390,7 +2390,7 @@ def perCoreSchedulerNiTheorem : PerCoreSchedulerOperation → String
   | .domainSwitch              => niName! switchDomainOnCore_lowEquivalent_pair
 
 /-- The theorem that covers each per-core operation. -/
-def perCoreOperationNiTheorem : PerCoreOperation → String
+noncomputable def perCoreOperationNiTheorem : PerCoreOperation → String
   | .kernel op => kernelOperationPerCoreNiTheorem op
   | .scheduler op => perCoreSchedulerNiTheorem op
 

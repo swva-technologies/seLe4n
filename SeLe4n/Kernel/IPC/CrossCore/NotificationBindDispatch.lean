@@ -166,7 +166,7 @@ so a `.notificationWait` issued on a *non-boot* core deschedules the blocked cal
 on **its own** core rather than the boot core.  The wait analogue of
 `notificationSignalBoundCrossCoreDispatch`; a wait surfaces no cross-core SGI (it
 pokes no other core), so the result carries only the consumed badge. -/
-def notificationWaitCrossCoreDispatch (notificationId : SeLe4n.ObjId)
+noncomputable def notificationWaitCrossCoreDispatch (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=
@@ -273,11 +273,13 @@ theorem notificationWaitCrossCoreDispatch_preserves_ipcInvariantFull
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
+    (hU : ∀ ntfn, st.getNotification? notificationId = some ntfn → ntfn.pendingBadge = none →
+      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode)
     (hAllBudgetsNone : allTimeoutBudgetsNone st) :
     ipcInvariantFull (notificationWaitCrossCoreDispatch notificationId waiter executingCore st).1 :=
   notificationWaitOnCore_preserves_ipcInvariantFull notificationId waiter
     executingCore st hInv hObjInv hWaiterNotRecv
-    hWaiterNotReply hAllBudgetsNone
+    hWaiterNotReply hU hAllBudgetsNone
 
 
 -- ============================================================================
@@ -314,8 +316,8 @@ thread blocked on no notification is refused rather than left unexamined. -/
               notificationFlowGate ctx nid u) &&
             ((SeLe4n.ThreadId.ofLinkCode t.runLeadNextCode).all fun u =>
               notificationFlowGate ctx nid u)
-      | _ => t.waitPrevCode == 0 && t.waitNextCode == 0 && t.runLeadPrevCode == 0 &&
-          t.runLeadNextCode == 0
+      | _ => (t.ipcState.ringWait?.isNone || (t.waitPrevCode == 0 && t.waitNextCode == 0)) &&
+          t.runLeadPrevCode == 0 && t.runLeadNextCode == 0
   | _ => true
 
 /-- **Every notification's waiters and bound thread meet it under the two-way
@@ -410,7 +412,7 @@ def notificationEntryLabelsAgree (ctx : LabelingContext) (oid : SeLe4n.ObjId) :
   | .tcb t =>
       (∀ nid, t.ipcState = .blockedOnNotification nid →
           notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) = true) ∧
-        WaitRing.TcbLinksIn (threadWordLabel ctx) oid.word t ∧ WaitRing.Fits oid.word
+        WaitRing.TcbLinksIn (threadWordLabel ctx) oid.word t.ringHeld ∧ WaitRing.Fits oid.word
   | .endpoint e => WaitRing.Fits e.waitHeadCode
   | _ => True
 
@@ -474,14 +476,21 @@ theorem notificationEntryLabelsCoherent_agree {ctx : LabelingContext} {oid : SeL
           ctx.threadLabelOf u = ctx.threadLabelOf ⟨oid.word⟩ := fun u hu =>
         ((twoWayLabelGate_iff_eq _ _).mp hu).symm.trans eS
       exact ⟨fun n hn => by rw [hI] at hn; cases hn; exact hS,
-        ⟨linkIn_of_ofLinkCode fun u hu => lab u (hN u hu),
+        WaitRing.TcbLinksIn.ringHeld ⟨linkIn_of_ofLinkCode fun u hu => lab u (hN u hu),
         linkIn_of_ofLinkCode fun u hu => lab u (hP u hu),
         linkIn_of_ofLinkCode fun u hu => lab u (hGn u hu),
         linkIn_of_ofLinkCode fun u hu => lab u (hGp u hu)⟩, hF⟩
     · rename_i hNot
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨⟨hP0, hN0⟩, hGp0⟩, hGn0⟩ := h
-      exact ⟨fun n hn => absurd hn (hNot n), ⟨.inl hN0, .inl hP0, .inl hGn0, .inl hGp0⟩, hF⟩
+      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨hW, hGp0⟩, hGn0⟩ := h
+      refine ⟨fun n hn => absurd hn (hNot n), ?_, hF⟩
+      by_cases hH : TCB.Holds t
+      · rcases hW with hW | ⟨hP0, hN0⟩
+        · exact absurd hH.1 (by simpa using hW)
+        · rw [TCB.ringHeld_of_holds hH]
+          exact ⟨.inl hN0, .inl hP0, .inl hGn0, .inl hGp0⟩
+      · exact ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH), .inl (TCB.ringHeld_waitPrevCode_of_not hH),
+          .inl hGn0, .inl hGp0⟩
   | _ => trivial
 
 /-- **The boot's check gives the carried form.** -/

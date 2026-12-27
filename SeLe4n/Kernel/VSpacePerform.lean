@@ -596,63 +596,20 @@ def vspaceUnifyAdmittedAt (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4
   | none => false
 
 /-- WS-ZA ZA5.4: **an admitted unify's writes**: the domain-wide invalidate and
-its record on the emission ledger.  The identity when the checks refuse. -/
-noncomputable def vspaceUnifyPerformAt (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (st : SystemState) :
+the unify's entry on the physical write ledger (`PhysicalWrite.unifyPage`,
+which stores nothing and owes the unify's maintenance).  The identity when the
+checks refuse. -/
+def vspaceUnifyPerformAt (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (st : SystemState) :
     SystemState :=
   match Architecture.resolveAsidRoot st asid with
   | some (rootId, _) =>
     match Architecture.leafTranslationAt? st rootId vaddr with
     | some (paddr, _) =>
-      Architecture.recordIcacheMaintenance
+      Architecture.recordPhysicalWrites
         (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.unifyPage paddr))
-        (.unifyPage paddr)
+        [.unifyPage paddr]
     | none => st
   | none => st
-
-/-- WS-ZA ZA6.35: `vspaceUnifyPerformAt` as compiled.  The ledger is empty at
-every entry (the seam drains it), so the operand is recorded first, written
-over the drained ledger's cells (`Architecture.recordIcacheUnifyCells`), and the
-broadcast reads it back from the ledger: neither builds an operand or a list
-cell.  The record and the broadcast write different fields, so their order is
-the specification's (`vspaceUnifyPerformAt_eq_cells`).  A ledger that is not
-empty takes the specification's writes, with the operand written over its head
-(`ICacheInvalidation.unifyPageOver`), out of line. -/
-def vspaceUnifyPerformAtCells (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (st : SystemState) : SystemState :=
-  match Architecture.resolveAsidRoot st asid with
-  | some (rootId, _) =>
-    match Architecture.leafTranslationAt? st rootId vaddr with
-    | some (paddr, _) =>
-      match st.pendingIcacheMaintenance with
-      | [] =>
-        let st1 := Architecture.recordIcacheUnifyCells st paddr
-        match st1.pendingIcacheMaintenance with
-        | op :: _ => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach op
-        | [] => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach
-            (.unifyPage paddr)
-      | c :: _ =>
-        let op := c.unifyPageOver paddr
-        Architecture.recordIcacheMaintenance
-          (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach op) op
-    | none => st
-  | none => st
-
-@[csimp] theorem vspaceUnifyPerformAt_eq_cells :
-    @vspaceUnifyPerformAt = @vspaceUnifyPerformAtCells := by
-  funext asid vaddr st
-  unfold vspaceUnifyPerformAt vspaceUnifyPerformAtCells
-  split
-  · split
-    · next paddr _ _ =>
-      cases hP : st.pendingIcacheMaintenance with
-      | nil =>
-        dsimp only
-        rw [Architecture.recordIcacheUnifyCells_eq st paddr hP,
-          Architecture.recordIcacheMaintenance_of_nil hP]
-        rfl
-      | cons _ _ => simp only [Architecture.ICacheInvalidation.unifyPageOver_eq]
-    · rfl
-  · rfl
 
 /-- **WS-ZA ZA5.4: an admitted unify is its writes.** -/
 theorem vspaceUnifyInstructionPage_of_admitted (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)

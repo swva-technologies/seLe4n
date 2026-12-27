@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Testing.ObjectRepr
+import SeLe4n.Testing.SpecCopies
 import SeLe4n.Model.State
 
 /-!

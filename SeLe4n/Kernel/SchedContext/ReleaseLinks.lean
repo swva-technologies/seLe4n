@@ -732,7 +732,7 @@ Each walk reads the contexts directly, with no link function built, and is
 the corresponding `ReleaseChain` walk over `releaseNextOn` / `releaseAtOn`. -/
 
 /-- The contexts read from code `h` along core `c`'s links, at most `f` of them. -/
-def releaseWalk (st : SystemState) (c : CoreId) : Nat → UInt64 → List SeLe4n.SchedContextId
+noncomputable def releaseWalk (st : SystemState) (c : CoreId) : Nat → UInt64 → List SeLe4n.SchedContextId
   | 0, _ => []
   | f + 1, h => if h = 0 then [] else decode h :: releaseWalk st c f (st.releaseNextOn c (decode h))
 
@@ -1798,7 +1798,7 @@ theorem releaseInsertOn_refined {st : SystemState} (h : st.releaseQueueRefined) 
 /-- WS-ZA ZA6.3: core `c`'s release queue as entries, read along the links:
 each context with the release time its link holds.  Builds a list, so it is
 for test readers (the suites), not a kernel entry. -/
-def releaseEntriesOn (st : SystemState) (c : CoreId) : List (SeLe4n.SchedContextId × UInt64) :=
+noncomputable def releaseEntriesOn (st : SystemState) (c : CoreId) : List (SeLe4n.SchedContextId × UInt64) :=
   (st.releaseWalk c (st.scheduler.releaseCountOnCore c) (st.scheduler.releaseHeadOnCore c)).map
     fun s => (s, st.releaseAtOn c s)
 
@@ -3045,26 +3045,6 @@ theorem of_getSchedContext? {st st' : SystemState}
 theorem of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (hS : st'.scheduler.releaseSlots = st.scheduler.releaseSlots) : releaseStateAgree st' st :=
   ⟨.of_objects_eq hO, hS⟩
-
-/-- A step that keeps every context, forward and back, and writes no
-release-queue slot holds the release queues. -/
-theorem of_schedContexts {st st' : SystemState}
-    (hF : ∀ (oid : SeLe4n.ObjId) (sc : SchedContext),
-      st.objects[oid]? = some (.schedContext sc) → st'.objects[oid]? = some (.schedContext sc))
-    (hB : ∀ (oid : SeLe4n.ObjId) (sc : SchedContext),
-      st'.objects[oid]? = some (.schedContext sc) → st.objects[oid]? = some (.schedContext sc))
-    (hS : st'.scheduler.releaseSlots = st.scheduler.releaseSlots) : releaseStateAgree st' st := by
-  refine .of_getSchedContext? (fun s => ?_) hS
-  cases h1 : st.getSchedContext? s with
-  | some sc =>
-    exact (getSchedContext?_eq_some_iff _ _ _).mpr (hF _ sc ((getSchedContext?_eq_some_iff _ _ _).mp h1))
-  | none =>
-    cases h2 : st'.getSchedContext? s with
-    | none => rfl
-    | some sc =>
-      rw [(getSchedContext?_eq_some_iff _ _ _).mpr
-        (hB _ sc ((getSchedContext?_eq_some_iff _ _ _).mp h2))] at h1
-      cases h1
 
 /-- A store whose object gives its slot's release links holds the release
 queues. -/

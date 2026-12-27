@@ -567,7 +567,7 @@ domain surfaces `.schedulerInvariantViolation` (a corrupted selection, never
 silently dispatched); the selection walks only core `c`'s queue, so — as in
 seL4's `chooseThread` — the dispatch does not re-check membership (WS-ZA ZA4.5:
 it would read the ghost queue). -/
-def scheduleEffectiveOnCore (st : SystemState) (c : CoreId) :
+noncomputable def scheduleEffectiveOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   match chooseThreadEffectiveOnCore st c with
   | .error e => .error e
@@ -601,7 +601,7 @@ thread code (`chooseThreadEffectiveOnCoreCode`), so no candidate record,
 `Option` or `Except` is built for it, and the dispatched thread leaves core
 `c`'s run queue through its TCB run-queue links (`runRemoveOnCore`), written in
 place.  Proven equal (`scheduleEffectiveOnCore_eq_impl`). -/
-def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
+noncomputable def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   let k := chooseThreadEffectiveOnCoreCode st c
   if k = 0 then
@@ -664,7 +664,7 @@ dispatchable — see above), so the per-core *timer* / *domain* paths
 reach the idle thread on the live kernel.  `scheduleOrIdleOnCore` is therefore
 definitionally `scheduleEffectiveOnCore`; it is retained as a name for the SM5.E
 test / demo / inventory surface (and for callers that want the intent explicit). -/
-def scheduleOrIdleOnCore (st : SystemState) (c : CoreId) :
+noncomputable def scheduleOrIdleOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   scheduleEffectiveOnCore st c
 
@@ -684,7 +684,7 @@ queue that still links it, and waking a suspended one would run it.  Factored ou
 `processOneReplenishmentOnCore` so the latter's state result is cleanly either the
 refilled state or a `wakeThread` on top of it.  AK7-clean (typed
 `getSchedContext?`). -/
-def replenishWakeTarget (stPre refilled : SystemState)
+noncomputable def replenishWakeTarget (stPre refilled : SystemState)
     (scId : SeLe4n.SchedContextId) : Option SeLe4n.ThreadId :=
   let wasExhausted := match stPre.getSchedContext? scId with
     | some sc => sc.budgetRemaining.isZero
@@ -1728,7 +1728,7 @@ characterise `timerTickOnCore`'s behaviour without restating its internal
 `let`-chain.  Since WS-ZA ZA6.2 the drain's wakes report through the
 reschedule flags, so the prepared state is the whole of what the drain hands
 the charge. -/
-def timerTickOnCorePrepared (st : SystemState) (c : CoreId) : SystemState :=
+noncomputable def timerTickOnCorePrepared (st : SystemState) (c : CoreId) : SystemState :=
   let st0 := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] }
   processReplenishmentsDueOnCore st0 c st0.machine.timer
 
@@ -1825,7 +1825,7 @@ aborts the calls it bounded.  The bound arm ends in the SchedContext's key hook
 
 A definition over a parameter thread, like `timerTickChargeCurrentOnCore`, so
 the witnessed lookup's dependent match stays out of `yieldOnCore`'s match tree. -/
-def yieldChargeOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
+noncomputable def yieldChargeOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
     Except KernelError SystemState :=
   match st.getTcbWitnessed? tid with
   | none => .error .schedulerInvariantViolation
@@ -1849,7 +1849,7 @@ so a lower-priority thread runs; an unbound caller is behind every
 equal-priority thread already queued, and runs again at once only if it is the
 best eligible thread on core `c`.  A core with no current thread has no
 caller: `.illegalState`. -/
-def yieldOnCore (st : SystemState) (c : CoreId) : Except KernelError SystemState :=
+noncomputable def yieldOnCore (st : SystemState) (c : CoreId) : Except KernelError SystemState :=
   match st.scheduler.currentOnCore c with
   | none => .error .illegalState
   | some tid =>
@@ -1940,7 +1940,7 @@ Reads / writes only core `c`'s slots (plus the object store via the context
 save).  Single-domain mode (`domainSchedule = []`) is a no-op; the unreachable
 out-of-bounds index surfaces `.schedulerInvariantViolation` (AK2-I).  This is the full domain-boundary re-dispatch counterpart of
 `decrementDomainTimeOnCore` (which is the lightweight in-tick accounting). -/
-def switchDomainOnCore (st : SystemState) (c : CoreId) :
+noncomputable def switchDomainOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   match st.scheduler.domainSchedule with
   | [] => .ok st  -- single-domain mode: no-op
@@ -1983,7 +1983,7 @@ the domain layer provably cannot perturb any of them
 decrement, the boundary rotation + re-dispatch, and the idle-adoption
 witness `scheduleDomainOnCore_runs_idle` — is the non-empty arm's, exactly
 as in seL4, whose domain schedule always carries at least one entry. -/
-def scheduleDomainOnCore (st : SystemState) (c : CoreId) :
+noncomputable def scheduleDomainOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   match st.scheduler.domainSchedule with
   | [] => .ok st  -- single-domain mode: no domains to account (inert)
@@ -2154,7 +2154,7 @@ def inferThreadState (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) : Th
 Idempotent: calling this twice produces the same result.
 This function is called after kernel operations to maintain the `threadState`
 field without modifying the operations themselves (preserving all existing proofs). -/
-def syncThreadStates (st : SystemState) : SystemState :=
+noncomputable def syncThreadStates (st : SystemState) : SystemState :=
   let objs := st.objects.fold (init := st.objects) fun acc oid obj =>
     match obj with
     | .tcb tcb =>
@@ -2324,7 +2324,7 @@ theorem inferThreadState_eq_bootCore_of_secondaries_quiescent
 -- classifies `.Inactive`, and stranding a displaced thread off every queue.
 -- ============================================================================
 
-def threadPlacedOnSomeCore (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+noncomputable def threadPlacedOnSomeCore (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   threadRunningOnSomeCore st tid || threadQueuedOnSomeCore st tid
 
 theorem inferThreadState_eq_inactive_iff (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -2713,7 +2713,8 @@ already name. -/
 theorem preemptCurrentOnCore_outgoing_queued (st : SystemState) (c : CoreId)
     (tid u : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hu : u ≠ tid) (hCur : st.scheduler.currentOnCore c = some u)
-    (hTcb : (st.getTcb? u).isSome) (hI : isIdleThreadId u = false) (hu0 : u.val ≠ 0) :
+    (hTcb : (st.getTcb? u).isSome) (hI : isIdleThreadId u = false) (hu0 : u.val ≠ 0)
+    (hu32 : u.word.toNat < 2 ^ 32) :
     threadQueuedOnSomeCore (preemptCurrentOnCore st c tid) u = true := by
   obtain ⟨prevTcb, hPrev⟩ := Option.isSome_iff_exists.mp hTcb
   rw [threadQueuedOnSomeCore_eq_true_iff]
@@ -2722,7 +2723,7 @@ theorem preemptCurrentOnCore_outgoing_queued (st : SystemState) (c : CoreId)
   dsimp only
   rw [ite_eq_right (by simpa using hu), SystemState.getTcbWitnessed?_eq_some hPrev]
   dsimp only
-  refine SystemState.runEnqueueOnCore_queuedOn_somewhere _ ?_ hI hu0
+  refine SystemState.runEnqueueOnCore_queuedOn_somewhere _ ?_ hI hu0 hu32
   rw [SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hObjInv]; rfl
 
 /-- **WS-RR RR7.36**: the per-core context switch preserves the inactive-flag
@@ -2742,6 +2743,7 @@ theorem switchToThreadOnCore_preserves_threadInactiveFlagConsistent
     (hObjInv : st.objects.invExt)
     (hCurrentValid : ∀ u, st.scheduler.currentOnCore c = some u → (st.getTcb? u).isSome)
     (hCurrentNZ : ∀ u, st.scheduler.currentOnCore c = some u → u.val ≠ 0)
+    (hCurrentFit : ∀ u, st.scheduler.currentOnCore c = some u → u.word.toNat < 2 ^ 32)
     (hTidNZ : tid ≠ ⟨0⟩)
     (hActive : ∀ tcb, st.getTcb? tid = some tcb →
       inferThreadState st tid tcb ≠ .Inactive)
@@ -2769,7 +2771,7 @@ theorem switchToThreadOnCore_preserves_threadInactiveFlagConsistent
         intro u hu hI hCurP
         rw [preemptCurrentOnCore_currentOnCore] at hCurP
         exact preemptCurrentOnCore_outgoing_queued st c tid u hObjInv hu hCurP
-          (hCurrentValid u hCurP) hI (hCurrentNZ u hCurP)
+          (hCurrentValid u hCurP) hI (hCurrentNZ u hCurP) (hCurrentFit u hCurP)
       have hActiveP : ∀ tcb, (preemptCurrentOnCore st c tid).getTcb? tid = some tcb →
           inferThreadState (preemptCurrentOnCore st c tid) tid tcb ≠ .Inactive := by
         intro tcb hGet hInactive
@@ -2876,11 +2878,13 @@ one thread this frame is about — which is all a per-thread frame can need.
 `preemptCurrentOnCore` re-enqueues the outgoing thread only when its TCB
 resolves — its `none` arm is the identity — and the `setCurrentOnCore` that
 follows then displaces it with nothing to fall back to.  An idle thread is the
-exception by design: the switch leaves it off every queue, as seL4 does. -/
+exception by design: the switch leaves it off every queue, as seL4 does.  WS-WQ
+WQ3.3: the thread's id also fits a packed run link (`hu32`), as every stored
+thread's does (`tcbCodesFit`), or the enqueue would refuse it. -/
 theorem switchToThreadOnCore_preserves_threadPlacedOnSomeCore
     (st st' : SystemState) (c : CoreId) (tid u : SeLe4n.ThreadId)
     (hTcb : (st.getTcb? u).isSome) (hI : isIdleThreadId u = false) (hu0 : u.val ≠ 0)
-    (hObjInv : st.objects.invExt)
+    (hu32 : u.word.toNat < 2 ^ 32) (hObjInv : st.objects.invExt)
     (hStep : switchToThreadOnCore st c tid = .ok st')
     (h : threadPlacedOnSomeCore st u = true) :
     threadPlacedOnSomeCore st' u = true := by
@@ -2894,7 +2898,7 @@ theorem switchToThreadOnCore_preserves_threadPlacedOnSomeCore
     · exact h
     · intro hCurP
       rw [preemptCurrentOnCore_currentOnCore] at hCurP
-      exact preemptCurrentOnCore_outgoing_queued st c tid u hObjInv hu hCurP hTcb hI hu0
+      exact preemptCurrentOnCore_outgoing_queued st c tid u hObjInv hu hCurP hTcb hI hu0 hu32
 
 /-- **`v0.35.158`**: the other direction — a context switch keeps an
 **unplaced** thread unplaced, given it is not the thread being dispatched.
@@ -3371,7 +3375,7 @@ set_option compiler.extract_closed false in
 /-- WS-SM SM5.H.4: the affinity argument decoder (see `affinityUnbindMarker`).
 WS-SX SX1.3: it reads the register's word, its range tested on the word
 (`wordLtNat`), so a full-width word is refused without being made a `Nat`. -/
-def decodeAffinity (v : UInt64) : Except KernelError (Option CoreId) :=
+noncomputable def decodeAffinity (v : UInt64) : Except KernelError (Option CoreId) :=
   if h : wordLtNat v SeLe4n.Kernel.Concurrency.numCores then
     .ok (some ⟨v.toNat, (wordLtNat_iff v _).mp h⟩)
   else if v = UInt64.ofNat affinityUnbindMarker then .ok none
@@ -3411,7 +3415,7 @@ No longer on the live path: round 37 rerouted `dispatchCapabilityOnly
 .tcbSetAffinity` through the per-core form, since the old body's claim that "the
 executing core is the boot core in the single-core dispatch model" stopped being
 true when the dispatch learned its real core. -/
-def setThreadCpuAffinityOp (st : SystemState) (vTargetTid : ValidThreadId)
+noncomputable def setThreadCpuAffinityOp (st : SystemState) (vTargetTid : ValidThreadId)
     (affinity : Option CoreId) : Except KernelError SystemState :=
   match setThreadCpuAffinityOnCore st vTargetTid affinity bootCoreId with
   | .ok (st', _) => .ok st'

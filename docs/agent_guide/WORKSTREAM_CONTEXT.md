@@ -4,7 +4,7 @@
 > assume.  Moved verbatim from `CLAUDE.md` (and its former `AGENTS.md` mirror) so the
 > auto-loaded agent guidance stays small; only relative link targets were
 > rewritten.  The sections for **closed** workstreams (WS-RA, WS-OD, WS-RM,
-> WS-HP, WS-LC, WS-ZA, WS-RB) are archived verbatim in
+> WS-HP, WS-LC, WS-ZA, WS-RB, WS-WQ) are archived verbatim in
 > [`docs/dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md`](../dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md).
 > Workstream status is canonical in
 > [`docs/REGISTERED_DEBT.md`](../REGISTERED_DEBT.md); per-version detail is in
@@ -599,7 +599,7 @@ committing entry is checked before the first write, and the state-hold gate
 refuses a new hold; no frozen operation and no second representation, so a
 kernel transition is written once, over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202; KI4 step 4 v0.37.208)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
 `SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
@@ -623,8 +623,14 @@ enumeration decoders the `DecidableEq` derivation compiles (`T.ofNat`, read
 from the theorem `T.ofNat_ctorIdx` beside it); all are refused in reached code
 and in the image. Its third step (v0.37.202) emptied the `unreached` list: the
 gate reads each test executable before optimisation, so kernel code a suite
-runs only through inlining is on the suite-only list. KI4 clears that list
-next, by pointing the suites at the compiled arms. Plan:
+runs only through inlining is on the suite-only list. Its fourth step
+(v0.37.208) gave the tests generated copies: `SeLe4n.Testing.SpecCopies`
+(`test_copy_all`) copies every kernel definition with no compiled form into a
+`TestCopy` constant joined to it by an `rfl` `@[csimp]`, and the suites, the
+harness and the probes import it while no kernel module does, so about 1,300
+definitions only proofs and tests need are `noncomputable` (`classTwoOnly`
+912 → 158). KI4 step 5 takes the ghost lock brackets out of the compiled
+entries' code and replaces the derived equality instances the rest hold. Plan:
 [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
 **Standing constraints for new code:** a new compiled declaration of the
 kernel image is reached from its roots or is on a pin with its reason; the
@@ -632,30 +638,9 @@ pins only shrink; nothing the HAL names is excluded; the HAL calls no module
 initializer, and a constant kernel code reads is initialized by the builder's
 initializer, never by hand. A new instance of a kernel type that only proofs
 use is `noncomputable` (`decEqVia` for equality), its computable copy in
-`SeLe4n.Testing.ObjectComparison` if a suite runs it.
-
-### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194; WQ2.1 v0.37.199)
-
-The endpoint and notification wait queues become seL4 MCS's: waiters by base
-priority, first-come within a priority, re-sorted on a priority change
-(`reorderEP` / `reorderNTFN`), linked through one thread link pair the run
-queue will share. The queue is a ring, so the object stores one word (its
-head), and the insert walks only the first waiter of each priority run, at
-most 256 steps. WQ1.1 built the ring library (`SeLe4n/Kernel/IPC/WaitRing/`)
-and WQ1.2 moved notifications onto it, priority change included
-(`reprioritiseThread`). WQ2.1 moved endpoints onto the same pair: one word
-and a side bit, the dual queue deleted, a priority change re-sorting an
-endpoint waiter too (`requeueEpWaiter`), and the endpoint bounded-wait
-corollary (`endpoint_waits_served_within`). WQ3.1 closed each ready bucket
-into a ring over the run links (one head word per bucket), and WQ3.2 packed
-each link pair into one word of two 32-bit thread codes. The run queue on the
-shared pair (WQ3.3) and the closure (WQ3.4) follow. Plan:
-[`WAIT_QUEUE_PLAN.md`](../planning/WAIT_QUEUE_PLAN.md).
-**Standing constraints for new code until it lands:** a thread off every
-wait ring (endpoint or notification) holds no wait or run-leader links; any write that changes
-the priority of a thread that may be waiting goes through
-`reprioritiseThread`; every SMP lock footprint that relinks a ring names the
-ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).
+`SeLe4n.Testing.ObjectComparison` if a suite runs it. A specification only
+proofs and tests use is `noncomputable`; tests reach it through its generated
+copy, so never keep it computable for a suite.
 
 ### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-CB and before WS-VZ, the owner's placement, 2026-12-24)
 
@@ -853,6 +838,7 @@ in the same change.
 | WS-ZA | [`ZERO_ALLOCATION_SYSCALL_PLAN.md`](../dev_history/planning/ZERO_ALLOCATION_SYSCALL_PLAN.md); its decisions are `WS-ZA D1`–`D5` | v0.37.0 |
 | WS-ZA ZA5.4 parts 11–41 | [`UNTYPED_RESET_PLAN.md`](../dev_history/planning/UNTYPED_RESET_PLAN.md); part *n* is the plan's row *n* (`WS-ZA ZA5.4 part 24`) | v0.37.0 |
 | WS-RB | [`RPI5_MACHINE_BOOT_PLAN.md`](../dev_history/planning/RPI5_MACHINE_BOOT_PLAN.md) | v0.37.30 |
+| WS-WQ | [`WAIT_QUEUE_PLAN.md`](../dev_history/planning/WAIT_QUEUE_PLAN.md) | v0.37.210 |
 
 WS-SM's open phase, SM10, keeps its plan under `docs/planning/` (see
 **Plans** above).  WS-RC's other phases are in the live
@@ -2690,6 +2676,17 @@ Plan: [`docs/planning/SMP_BOOT_PATH_PLAN.md`](../../docs/planning/SMP_BOOT_PATH_
 These are *current facts about the tree*, not history — they change what new
 code may assume:
 
+- **Every wait queue and run queue is a ring through one packed link pair
+  per thread (WS-WQ, closed `v0.37.210`).**  The pair belongs to whichever
+  queue the thread state names: a thread on a wait ring (`ringWait?` some) is
+  off every run queue, a thread queued to run (`runCoreCode < numCores`) is
+  ready, and a thread on neither holds a zero pair (`waitRingsConsistent`).
+  No write checks ownership, so a new transition that blocks, wakes, cancels
+  or moves a thread proves that fact kept.  A ring reads a thread through
+  `TCB.ringHeld`; a priority change of a thread that may wait goes through
+  `reprioritiseThread`; every SMP lock footprint that relinks a ring names
+  the ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`); a
+  thread id enqueued to run is linkable (`ThreadId.isLinkable`).
 - **Every QEMU lane boots `raspi5b` first (WS-RB, closed `v0.37.30`).**  A
   board-dependent constant the HAL reads is a `BoardMap` field
   (`rust/sele4n-hal/src/board.rs`), never a literal in the module that uses it;

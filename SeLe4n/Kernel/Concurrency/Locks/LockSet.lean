@@ -120,7 +120,7 @@ Used by SM3.D's deadlock-freedom proof (the conflict relation
 characterises when a wait-edge is induced between two transactions
 touching the same lock) and SM3.E's commutativity lemmas
 (non-conflicting transitions commute). -/
-def AccessMode.conflicts : AccessMode → AccessMode → Bool
+noncomputable def AccessMode.conflicts : AccessMode → AccessMode → Bool
   | .write, _      => true
   | .read,  .write => true
   | .read,  .read  => false
@@ -185,7 +185,7 @@ def empty : LockSet :=
 @[simp] theorem empty_pairs : empty.pairs = [] := rfl
 
 /-- WS-SM SM3.B: singleton `LockSet` — a transition holding exactly one lock. -/
-def singleton (l : LockKey) (m : AccessMode) : LockSet :=
+noncomputable def singleton (l : LockKey) (m : AccessMode) : LockSet :=
   { pairs := [(l, m)],
     hUniqueKeys := by
       simp only [List.map_cons, List.map_nil]
@@ -289,7 +289,7 @@ declares both `read` and `write` over the same path (e.g. a
 cap-lookup branch reads the CNode but a write-branch also writes
 it), the union picks `write` (the conservative bound).  Per plan
 §4.1, "the lock-set is the union over all paths". -/
-def insertOrMerge (l : LockKey) (m : AccessMode) (S : LockSet) : LockSet :=
+noncomputable def insertOrMerge (l : LockKey) (m : AccessMode) (S : LockSet) : LockSet :=
   match h : containsKey l S with
   | true  =>
       -- Replace the existing entry with the lub'd mode.

@@ -93,7 +93,7 @@ theorem perCoreRescheduleEntryState_lendersStage (ctx : LabelingContext) (coreId
     unfold _root_.SeLe4n.Kernel.perCoreRescheduleStep
     split
     · split
-      · rename_i hR; exact (RecordsFrame.handleRescheduleSgiOnCore F1.invExt hR).invExt
+      · rename_i hR; exact (RecordsCoreFrame.handleRescheduleSgiOnCore F1.invExt hR).invExt
       · exact F1.invExt
     · exact F1.invExt
   exact ((LendersStage.of_kept (chainObjectsKept.saveCapturedTrapFrameAt st coreId frame hInv)).trans
@@ -118,9 +118,9 @@ theorem fpAccessEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64
       have G := fpAccessOnCore_invExt _ c live F1.invExt
       exact ⟨(chainObjectsKept.fpAccessOnCore _ c live F1.invExt).trans
           (chainObjectsKept.dispatchVacatedCore _ c G),
-        (RecordsFrame.dispatchVacatedCore _ c G).invExt⟩
+        (RecordsCoreFrame.dispatchVacatedCore _ c G).invExt⟩
   refine (LendersStage.of_kept hStep.1).trans ?_
   exact (LendersStage.of_kept (chainObjectsKept.settleResidencyAt _ coreId hStep.2)).trans
-    (LendersStage.activateThreadAt _ coreId (RecordsFrame.settleResidencyAt _ coreId hStep.2).invExt)
+    (LendersStage.activateThreadAt _ coreId (RecordsCoreFrame.settleResidencyAt _ coreId hStep.2).invExt)
 
 end SeLe4n.Kernel

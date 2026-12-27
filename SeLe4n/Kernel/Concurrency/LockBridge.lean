@@ -88,14 +88,14 @@ namespace SeLe4n.Kernel.Concurrency
     `PlatformBinding::coreCount` separately at the Rust-side
     build-time pool-array declaration; the cross-language symmetry
     script verifies both sides agree. -/
-def staticTicketLockPoolSize : Nat := numCores
+noncomputable def staticTicketLockPoolSize : Nat := numCores
 
 /-- **WS-SM SM2.D**: capacity of the static RwLock pool.
 
     Mirrors `rust/sele4n-hal/src/lock_bridge.rs::STATIC_RW_LOCK_POOL_SIZE`.
     Defined as `numCores` for the same rationale as
     [`staticTicketLockPoolSize`]. -/
-def staticRwLockPoolSize : Nat := numCores
+noncomputable def staticRwLockPoolSize : Nat := numCores
 
 /-- **WS-SM SM2.D**: structural witness that the TicketLock pool size
     is positive (so `Fin staticTicketLockPoolSize` is inhabited). -/
@@ -143,7 +143,7 @@ structure TicketLockHandle where
     obtains a `Fin staticTicketLockPoolSize` (e.g., from the
     `staticTicketLockHandles` enumeration) and gets back a handle whose
     bound is dischargeable by the `isLt` field of `Fin`. -/
-def mkTicketLockHandle (idx : Fin staticTicketLockPoolSize) : TicketLockHandle :=
+noncomputable def mkTicketLockHandle (idx : Fin staticTicketLockPoolSize) : TicketLockHandle :=
   { raw := UInt64.ofNat idx.val
     isValid := by
       -- idx.val < staticTicketLockPoolSize = 4 ≤ UInt64.size, so the
@@ -167,7 +167,7 @@ def mkTicketLockHandle (idx : Fin staticTicketLockPoolSize) : TicketLockHandle :
     `default : TicketLockHandle` is always a valid (non-fail-closed)
     handle.  Useful for downstream consumers that need a placeholder
     value during construction. -/
-instance : Inhabited TicketLockHandle :=
+noncomputable instance : Inhabited TicketLockHandle :=
   ⟨mkTicketLockHandle ⟨0, staticTicketLockPoolSize_pos⟩⟩
 
 /-- **WS-SM SM2.D.2**: typed handle to a static RwLock.
@@ -181,7 +181,7 @@ structure RwLockHandle where
 
 /-- **WS-SM SM2.D.2**: smart constructor — build an `RwLockHandle`
     from a typed `Fin staticRwLockPoolSize`. -/
-def mkRwLockHandle (idx : Fin staticRwLockPoolSize) : RwLockHandle :=
+noncomputable def mkRwLockHandle (idx : Fin staticRwLockPoolSize) : RwLockHandle :=
   { raw := UInt64.ofNat idx.val
     isValid := by
       have h : idx.val < staticRwLockPoolSize := idx.isLt
@@ -198,7 +198,7 @@ def mkRwLockHandle (idx : Fin staticRwLockPoolSize) : RwLockHandle :=
   }
 
 /-- **WS-SM SM2.D.2**: `Inhabited` instance — default to slot 0. -/
-instance : Inhabited RwLockHandle :=
+noncomputable instance : Inhabited RwLockHandle :=
   ⟨mkRwLockHandle ⟨0, staticRwLockPoolSize_pos⟩⟩
 
 -- ============================================================================
@@ -272,13 +272,13 @@ theorem ticketLock_rwLock_locations_disjoint (t : TicketLockHandle) (r : RwLockH
     Operationally refines `applyOp .tryAcquire core` followed by
     repeated `observeServing` until the lock is held.  Under the
     abstract wf invariant the call eventually returns. -/
-def acquireTicketLock (h : TicketLockHandle) : BaseIO UInt64 :=
+noncomputable def acquireTicketLock (h : TicketLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiTicketLockAcquire h.raw
 
 /-- **WS-SM SM2.D.1**: release a TicketLock through the typed handle.
 
     Operationally refines `releaseAndPromote core`. -/
-def releaseTicketLock (h : TicketLockHandle) : BaseIO Unit :=
+noncomputable def releaseTicketLock (h : TicketLockHandle) : BaseIO Unit :=
   Platform.FFI.ffiTicketLockRelease h.raw
 
 /-- **WS-SM SM2.D.1**: peek at the TicketLock's holder state via the
@@ -286,69 +286,69 @@ def releaseTicketLock (h : TicketLockHandle) : BaseIO Unit :=
 
     Use [`peekTicketLockNextTicket`] / [`peekTicketLockServing`] to
     extract each half. -/
-def peekTicketLockHolder (h : TicketLockHandle) : BaseIO UInt64 :=
+noncomputable def peekTicketLockHolder (h : TicketLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiTicketLockPeekHolder h.raw
 
 /-- **WS-SM SM2.D.1** helper: extract the `next_ticket` field from a
     packed peek result.  Defined as a pure function for use in
     diagnostic-only code paths.  Bits 63..32 of `packed` hold the
     counter value. -/
-@[inline] def peekTicketLockNextTicket (packed : UInt64) : UInt64 :=
+@[inline] noncomputable def peekTicketLockNextTicket (packed : UInt64) : UInt64 :=
   packed >>> 32
 
 /-- **WS-SM SM2.D.1** helper: extract the `serving` field from a
     packed peek result.  Bits 31..0 of `packed` hold the counter. -/
-@[inline] def peekTicketLockServing (packed : UInt64) : UInt64 :=
+@[inline] noncomputable def peekTicketLockServing (packed : UInt64) : UInt64 :=
   packed &&& 0xFFFFFFFF
 
 /-- **WS-SM SM2.D.4**: read the per-slot TicketLock acquire counter. -/
-def ticketLockAcquireCount (h : TicketLockHandle) : BaseIO UInt64 :=
+noncomputable def ticketLockAcquireCount (h : TicketLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiTicketLockAcquireCount h.raw
 
 /-- **WS-SM SM2.D.4**: read the per-slot TicketLock release counter. -/
-def ticketLockReleaseCount (h : TicketLockHandle) : BaseIO UInt64 :=
+noncomputable def ticketLockReleaseCount (h : TicketLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiTicketLockReleaseCount h.raw
 
 /-- **WS-SM SM2.D.2**: acquire a read lock through the typed RwLock
     handle.  Operationally refines `applyOp .tryAcquireRead core`
     followed by retry until the state allows the acquire. -/
-def acquireReadLock (h : RwLockHandle) : BaseIO Unit :=
+noncomputable def acquireReadLock (h : RwLockHandle) : BaseIO Unit :=
   Platform.FFI.ffiRwLockAcquireRead h.raw
 
 /-- **WS-SM SM2.D.2**: release a read lock through the typed handle. -/
-def releaseReadLock (h : RwLockHandle) : BaseIO Unit :=
+noncomputable def releaseReadLock (h : RwLockHandle) : BaseIO Unit :=
   Platform.FFI.ffiRwLockReleaseRead h.raw
 
 /-- **WS-SM SM2.D.2**: acquire a write lock through the typed handle.
     Operationally refines `applyOp .tryAcquireWrite core`. -/
-def acquireWriteLock (h : RwLockHandle) : BaseIO Unit :=
+noncomputable def acquireWriteLock (h : RwLockHandle) : BaseIO Unit :=
   Platform.FFI.ffiRwLockAcquireWrite h.raw
 
 /-- **WS-SM SM2.D.2**: release a write lock through the typed handle. -/
-def releaseWriteLock (h : RwLockHandle) : BaseIO Unit :=
+noncomputable def releaseWriteLock (h : RwLockHandle) : BaseIO Unit :=
   Platform.FFI.ffiRwLockReleaseWrite h.raw
 
 /-- **WS-SM SM2.D.2**: snapshot of the RwLock state through the typed
     handle.  Returns the packed `(writer_bit, reader_count)` UInt64
     matching the abstract spec's
     [`SeLe4n.Kernel.Concurrency.RwLockEncoded`] encoding (SM2.C.16). -/
-def snapshotRwLock (h : RwLockHandle) : BaseIO UInt64 :=
+noncomputable def snapshotRwLock (h : RwLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiRwLockSnapshot h.raw
 
 /-- **WS-SM SM2.D.4**: read the per-slot RwLock acquire-read counter. -/
-def rwLockAcquireReadCount (h : RwLockHandle) : BaseIO UInt64 :=
+noncomputable def rwLockAcquireReadCount (h : RwLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiRwLockAcquireReadCount h.raw
 
 /-- **WS-SM SM2.D.4**: read the per-slot RwLock release-read counter. -/
-def rwLockReleaseReadCount (h : RwLockHandle) : BaseIO UInt64 :=
+noncomputable def rwLockReleaseReadCount (h : RwLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiRwLockReleaseReadCount h.raw
 
 /-- **WS-SM SM2.D.4**: read the per-slot RwLock acquire-write counter. -/
-def rwLockAcquireWriteCount (h : RwLockHandle) : BaseIO UInt64 :=
+noncomputable def rwLockAcquireWriteCount (h : RwLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiRwLockAcquireWriteCount h.raw
 
 /-- **WS-SM SM2.D.4**: read the per-slot RwLock release-write counter. -/
-def rwLockReleaseWriteCount (h : RwLockHandle) : BaseIO UInt64 :=
+noncomputable def rwLockReleaseWriteCount (h : RwLockHandle) : BaseIO UInt64 :=
   Platform.FFI.ffiRwLockReleaseWriteCount h.raw
 
 -- ============================================================================
@@ -379,7 +379,7 @@ def rwLockReleaseWriteCount (h : RwLockHandle) : BaseIO UInt64 :=
 
     These three layers together discharge the RAII contract for
     the simpler `do`-block implementation here. -/
-@[inline] def withTicketLock {α : Type} (h : TicketLockHandle)
+@[inline] noncomputable def withTicketLock {α : Type} (h : TicketLockHandle)
     (action : BaseIO α) : BaseIO α := do
   let _ticket ← acquireTicketLock h
   let result ← action
@@ -390,7 +390,7 @@ def rwLockReleaseWriteCount (h : RwLockHandle) : BaseIO UInt64 :=
     RwLock read-acquire / read-release.
 
     Refines the Rust-side `RwLock::with_read` combinator. -/
-@[inline] def withReadLock {α : Type} (h : RwLockHandle)
+@[inline] noncomputable def withReadLock {α : Type} (h : RwLockHandle)
     (action : BaseIO α) : BaseIO α := do
   acquireReadLock h
   let result ← action
@@ -401,7 +401,7 @@ def rwLockReleaseWriteCount (h : RwLockHandle) : BaseIO UInt64 :=
     RwLock write-acquire / write-release.
 
     Refines the Rust-side `RwLock::with_write` combinator. -/
-@[inline] def withWriteLock {α : Type} (h : RwLockHandle)
+@[inline] noncomputable def withWriteLock {α : Type} (h : RwLockHandle)
     (action : BaseIO α) : BaseIO α := do
   acquireWriteLock h
   let result ← action

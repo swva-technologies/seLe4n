@@ -14,6 +14,7 @@ import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Platform.Boot
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # VSpace capability-binding suite (PR #845 review, P1)
@@ -432,8 +433,9 @@ private def runUnifyBindingChecks : IO Unit := do
       (isNoOperationSelected r)
     assertBool "and NO cache maintenance is emitted for the victim's page"
       (match r with
-        | .error _ => st.pendingIcacheMaintenance == []
-        | .ok ((), st') => st'.pendingIcacheMaintenance == [])
+        | .error _ => st.pendingIcacheMaintenance.code == 0
+        | .ok ((), st') => st'.pendingIcacheMaintenance.code == 0 &&
+            !(SeLe4n.Testing.pendingWrites st').any fun w => w matches .unifyPage _)
   match scenario ownRootCap with
   | none => assertBool "the wrong-root scenario builds" false
   | some st =>
@@ -1680,8 +1682,8 @@ private def runAuthorizedChecks : IO Unit := do
     | .error _ => assertBool "authorized `.vspaceUnifyInstruction` succeeds" false
     | .ok ((), st') => do
       assertBool "authorized `.vspaceUnifyInstruction` succeeds" true
-      assertBool "and records the unify operand for the victim's page"
-        (st'.pendingIcacheMaintenance == [ICacheInvalidation.unifyPage victimPaddr])
+      assertBool "and records the unify of the victim's page on the physical-write ledger"
+        ((SeLe4n.Testing.pendingWrites st').contains (.unifyPage victimPaddr))
     -- `.vspaceMap` into the address space the capability names.
     match mapAs (decodeMap 0x50000 slotFrameRO) st with
     | .error _ => assertBool "authorized `.vspaceMap` succeeds" false

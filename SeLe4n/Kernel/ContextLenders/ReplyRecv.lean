@@ -219,7 +219,8 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
     {answer : Option Architecture.FaultReplyOutcome} {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} {summary : CapTransferSummary}
-    (hInv : st.objects.invExt) (hC : replyAnsweredCaller? st rid = some prevCaller)
+    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hC : replyAnsweredCaller? st rid = some prevCaller)
     (hQ : queueHeadBlockedConsistent st) (hReady : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready)
     (hW : endpointWaitersLabelsEqual ctx st) (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hP : ReplyRecvLendersPremises st answer epId tid rid prevCaller msg grant c)
@@ -230,16 +231,14 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
   unfold endpointReplyRecvAnsweringOnCore at h
   have A := LendersFrame.endpointReplyOnCore (replier := tid) (target := prevCaller) (msg := msg)
     (c := c) hInv
-  have AW := QueueLabelsFrame.endpointReplyOnCore (replier := tid) (target := prevCaller)
-    (msg := msg) (c := c) hInv
-  revert h A AW
+  revert h A
   cases hR : endpointReplyOnCore tid prevCaller msg c st with
   | mk st1 res1 =>
   cases res1 with
   | error _ => intro h; cases h
   | ok sgi =>
-  intro h A AW
-  dsimp only at h A AW
+  intro h A
+  dsimp only at h A
   have hP1 := hP st1 sgi hR
   split at h
   · cases h
@@ -258,21 +257,18 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
   -- seL4's `doReplyTransfer`: the caller is answered in the reply step, before
   -- the receive leg.
   have FA := LendersFrame.replyRecvAnswerCaller answer st1p prevCaller xs.capInfo F1.invExt
-  have FW0 := RecordsFrame.replyRecvPopDonation AW.invExt hPop
-  have FW1 := FW0.trans (RecordsFrame.receiveTransferCaps FW0.invExt hX')
-  have FWA : QueueLabelsFrame st1p (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) := by
-    cases answer with
-    | none => exact .of_frame (RecordsFrame.stageDeliveredMessage _ prevCaller xs.capInfo FW1.invExt)
-    | some o => exact QueueLabelsFrame.faultReplyApplyOnCore _ prevCaller o FW1.invExt
+  have FWA := QueueLabelsFrame.replyRecvReplyStep (answer := answer) (grant := grant) hInv hRf hD
+    hR hPop
+  rw [replyRecvReplyStepState_eq_of_ok hPop hX] at FWA
   obtain ⟨hQp, hRp, hEp⟩ := replyRecvReceiveLegFacts hInv hQ hR hPop hX hReady
   obtain ⟨hQa, hRa, -⟩ := replyRecvAnswerCaller_receiveLegFacts answer (st := st) prevCaller tid
-    xs.capInfo FW1.invExt hQp hRp hEp
+    xs.capInfo F1.invExt hQp hRp hEp
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at FA FWA hQa hRa h hP2 hChainR
   have FR := LendersStep.receiveReturnSchedContext (ctx := ctx) true st1a tid FA.invExt
   have S1 : lendingLabelsEqual ctx (receiveReturnSchedContext true st1a tid) :=
     FR.stage (FA.stage (F1.stage (F0.stage (A.stage hF))))
   have hWR := (QueueLabelsFrame.receiveReturnSchedContext true st1a tid FWA.invExt).waiters
-    (FWA.waiters ((QueueLabelsFrame.of_frame FW1).waiters (AW.waiters hW)))
+    (FWA.waiters hW)
   have hQR := (receiveReturnSchedContext_receiveLegFacts true st1a tid FWA.invExt hQa hRa).1
   revert h
   cases hRecv : endpointReceiveDualWithCapsOnCore epId tid (some rid) c
@@ -295,7 +291,7 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
   rw [hRecv] at h1
   have h2 := replyRecvPostReceiveDonation_preserves_lendingLabelsEqual hP3 hPH h1
     (fun _ _ _ => hEq) hPost
-  have hI3 := (RecordsFrame.replyRecvPostReceiveDonation hP3.invExt hPost).invExt
+  have hI3 := (RecordsCoreFrame.replyRecvPostReceiveDonation hP3.invExt hPost).invExt
   have F4 := LendersFrame.refl hI3
   exact F4.stage h2
 
@@ -305,7 +301,8 @@ theorem replyRecvTransferOnCore_lendersStage {ctx : LabelingContext}
     {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool} {c : CoreId}
     {st st' : SystemState} {summary : CapTransferSummary}
-    (hInv : st.objects.invExt) (hC : replyAnsweredCaller? st rid = some prevCaller)
+    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hC : replyAnsweredCaller? st rid = some prevCaller)
     (hQ : queueHeadBlockedConsistent st) (hReady : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready)
     (hW : endpointWaitersLabelsEqual ctx st) (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hP : ReplyRecvLendersPremises st (replyRecvCallerFaultAnswer? st prevCaller label msg)
@@ -315,6 +312,6 @@ theorem replyRecvTransferOnCore_lendersStage {ctx : LabelingContext}
       = .ok (summary, st')) :
     LendersStage ctx st st' := by
   replace h := (replyRecvTransferOnCore_ok h).2
-  exact endpointReplyRecvAnsweringOnCore_lendersStage hInv hC hQ hReady hW hG hP h
+  exact endpointReplyRecvAnsweringOnCore_lendersStage hInv hRf hD hC hQ hReady hW hG hP h
 
 end SeLe4n.Kernel

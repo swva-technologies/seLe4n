@@ -108,7 +108,7 @@ The label-filtered projections (`projectObjects`, `projectIrqSignalLines`, …)
 are indexed by an `IfObserver`; naming the injection keeps every SM8 site
 from re-spelling the anonymous-constructor literal, so the observer's
 clearance is threaded through one function rather than by convention. -/
-def IfObserver.ofLabel (L : SecurityLabel) : IfObserver := { clearance := L }
+noncomputable def IfObserver.ofLabel (L : SecurityLabel) : IfObserver := { clearance := L }
 
 @[simp] theorem IfObserver.ofLabel_clearance (L : SecurityLabel) :
     (IfObserver.ofLabel L).clearance = L := rfl
@@ -131,7 +131,7 @@ structure PerCoreObserver where
 
 /-- The label half of a per-core observer, as the `IfObserver` the
 label-filtered (core-independent) projections consume. -/
-def PerCoreObserver.toIfObserver (o : PerCoreObserver) : IfObserver :=
+noncomputable def PerCoreObserver.toIfObserver (o : PerCoreObserver) : IfObserver :=
   IfObserver.ofLabel o.clearance
 
 @[simp] theorem PerCoreObserver.toIfObserver_clearance (o : PerCoreObserver) :
@@ -139,7 +139,7 @@ def PerCoreObserver.toIfObserver (o : PerCoreObserver) : IfObserver :=
 
 /-- The boot-core observer at clearance `L` — the observer whose view is the
 live single-core projection (see `onCore_bootCore`). -/
-def PerCoreObserver.onBootCore (L : SecurityLabel) : PerCoreObserver :=
+noncomputable def PerCoreObserver.onBootCore (L : SecurityLabel) : PerCoreObserver :=
   { core := bootCoreId, clearance := L }
 
 -- ============================================================================
@@ -269,7 +269,7 @@ structure PerCoreObservableFragment where
   machineRegs : Option RegisterFile
 
 /-- The shared half of an observable state. -/
-def ObservableState.sharedFragment (v : ObservableState) : SharedObservableFragment :=
+noncomputable def ObservableState.sharedFragment (v : ObservableState) : SharedObservableFragment :=
   { objects := v.objects
     irqSignalLines := v.irqSignalLines
     objectIndex := v.objectIndex
@@ -279,7 +279,7 @@ def ObservableState.sharedFragment (v : ObservableState) : SharedObservableFragm
     asidPools := v.asidPools }
 
 /-- The core-restricted half of an observable state. -/
-def ObservableState.perCoreFragment (v : ObservableState) : PerCoreObservableFragment :=
+noncomputable def ObservableState.perCoreFragment (v : ObservableState) : PerCoreObservableFragment :=
   { runnable := v.runnable
     current := v.current
     activeDomain := v.activeDomain
@@ -314,7 +314,7 @@ Together with `ofFragments_sharedFragment` / `ofFragments_perCoreFragment` /
 is what turns "a thirteenth field is a compile error" from an argument into a
 checked fact: a new `ObservableState` component leaves this definition unable
 to produce it. -/
-def ObservableState.ofFragments (sh : SharedObservableFragment)
+noncomputable def ObservableState.ofFragments (sh : SharedObservableFragment)
     (pc : PerCoreObservableFragment) : ObservableState :=
   { objects := sh.objects
     runnable := pc.runnable
@@ -594,7 +594,7 @@ structure PerCoreObservableSlice where
   deriving DecidableEq
 
 /-- The decidable slice of an observable state. -/
-def ObservableState.perCoreSlice (v : ObservableState) : PerCoreObservableSlice :=
+noncomputable def ObservableState.perCoreSlice (v : ObservableState) : PerCoreObservableSlice :=
   { runnable := v.runnable
     current := v.current
     activeDomain := v.activeDomain
@@ -760,7 +760,7 @@ links refine core `c`'s queue, which every reachable state carries
 ready queue by ready queue (`readingOrder`). -/
 
 /-- `ObservableState.onCore`, read along the links. -/
-def ObservableState.onCoreByLinks (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
+noncomputable def ObservableState.onCoreByLinks (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
     (s : SystemState) : ObservableState :=
   projectStateOnCoreByLinks ctx (IfObserver.ofLabel L) s c
 
@@ -773,7 +773,7 @@ theorem onCoreByLinks_eq (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel
   projectStateOnCoreByLinks_eq ctx _ h hA hInv
 
 /-- `ObservableState.sliceOnCore`, read along the links. -/
-def ObservableState.sliceOnCoreByLinks (ctx : LabelingContext) (c : CoreId)
+noncomputable def ObservableState.sliceOnCoreByLinks (ctx : LabelingContext) (c : CoreId)
     (L : SecurityLabel) (s : SystemState) : PerCoreObservableSlice :=
   (ObservableState.onCoreByLinks ctx c L s).perCoreSlice
 
@@ -790,7 +790,7 @@ theorem sliceOnCoreByLinks_eq (ctx : LabelingContext) (c : CoreId) (L : Security
   rfl
 
 /-- `lowEquivalentSliceOnCoreCheckWithRegs`, read along the links. -/
-def lowEquivalentSliceOnCoreCheckWithRegsByLinks (ctx : LabelingContext) (c : CoreId)
+noncomputable def lowEquivalentSliceOnCoreCheckWithRegsByLinks (ctx : LabelingContext) (c : CoreId)
     (L : SecurityLabel) (s₁ s₂ : SystemState) : Bool :=
   decide (ObservableState.sliceOnCoreByLinks ctx c L s₁
       = ObservableState.sliceOnCoreByLinks ctx c L s₂) &&
@@ -1068,8 +1068,8 @@ never holds cross-core content across an observation point; the theorem states
 the stronger fact that it is outside the read set regardless. -/
 theorem onCore_pendingIcacheMaintenance (ctx : LabelingContext) (L : SecurityLabel)
     (s : SystemState) (c : CoreId)
-    (v : List SeLe4n.Kernel.Architecture.ICacheInvalidation) :
-    ObservableState.onCore ctx c L { s with pendingIcacheMaintenance := v }
+    (v : SeLe4n.Kernel.Architecture.IcacheOwed) :
+    ObservableState.onCore ctx c L (s.withIcacheOwed v)
       = ObservableState.onCore ctx c L s :=
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
@@ -1185,7 +1185,7 @@ theorem memoryAddressObservable_monotone (ctx : LabelingContext) {L₁ L₂ : Se
 `.cnode` arm, named so the slot-level lemmas below have a handle.  (The
 CNode carries no lock word since WS-LS LS3.1; since WS-ZA ZA5.3 part 4 its
 derivation links are cleared, as the tree they encode is not projected.) -/
-def projectCNode (ctx : LabelingContext) (observer : IfObserver) (cn : CNode) : CNode :=
+noncomputable def projectCNode (ctx : LabelingContext) (observer : IfObserver) (cn : CNode) : CNode :=
   (cn.filterSlots (fun _ cap => capTargetObservable ctx observer cap.target)).withoutLinks
 
 /-- The projection keeps the CNode's radix. -/
@@ -1226,7 +1226,7 @@ WS-SX SX9.1 (D34): these are the only words `projectKernelObject` reads the
 observer for off the CNode arm (each is shown exactly to an observer cleared for
 the context, and thread, it names), so two observers' projections of one
 non-CNode object agree once they are zeroed. -/
-def _root_.SeLe4n.Model.KernelObject.lendWordsZeroed : KernelObject → KernelObject
+noncomputable def _root_.SeLe4n.Model.KernelObject.lendWordsZeroed : KernelObject → KernelObject
   | .tcb t => .tcb { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
   | .schedContext sc => .schedContext { sc with boundThreadCode := 0 }
   | .notification n => .notification { n with schedContextCode := 0 }

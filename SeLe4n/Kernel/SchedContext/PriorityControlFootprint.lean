@@ -39,7 +39,7 @@ as an SGI, so the set over-approximates by one core there.
 
 SM8.B.2's write set, moved here from the staged
 `InformationFlow/NonInterferenceCrossCore.lean` at `v0.35.167`. -/
-def priorityControlWriteSet (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def priorityControlWriteSet (st : SystemState) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : List CoreId :=
   [determineTargetCore st tid, executingCore]
 
@@ -135,7 +135,7 @@ scheduler-domain footprint.**
 `schedFootprintOfCores` of the arms' shared SM8.B write set, with an **empty**
 replenish segment: a priority change re-buckets a run queue and may take a
 scheduling point, and moves no scheduling context. -/
-def schedLockSet_priorityControlOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def schedLockSet_priorityControlOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (priorityControlWriteSet st tid executingCore) []
 
@@ -175,7 +175,7 @@ priority is written (`notificationWaitRing` / `endpointJoinNeighbours` at that
 state, the insertion's walk).  Both are empty for any other thread.  These are
 the TCB locks `lockSet_tcbSetPriority` and `lockSet_tcbSetMCPriority` take as
 `leaving` and `joining`. -/
-def reprioritiseRings (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def reprioritiseRings (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (p : SeLe4n.Priority) : RingNeighbours × RingNeighbours :=
   match st.getTcb? tid with
   | some t =>
@@ -206,7 +206,9 @@ theorem requeueEpWaiter_objects_off (S : SystemState) (tid : SeLe4n.ThreadId)
       hO hInv
     have hL := linkNtfnWaiter_objects_off_ring (o := S.objects) (h := ep.waitHeadCode)
       (stP := SystemState.rewriteObject S e _ (SystemState.rewriteAdmissible_endpoint hE _))
-      hA k hkT (fun u hu => hR u (by unfold endpointJoinNeighbours; rw [hE]; exact hu))
+      hA.leads (.of_prev fun x => tcbWordAt_insert_notTcb hO (fun _ h => KernelObject.noConfusion h)
+        (fun _ h => KernelObject.noConfusion h) hInv _ x)
+      k hkT (fun u hu => hR u (by unfold endpointJoinNeighbours; rw [hE]; exact hu))
     rw [hL]
     exact SystemState.rewriteObject_objects_ne _ _ _ _ _ hkE hInv
   · rfl
@@ -281,9 +283,13 @@ theorem reprioritiseThread_objects_off (st : SystemState) (tid : SeLe4n.ThreadId
               (WaitRing.headAfterInsert
                 (updatePrioritySource (removeFromNotificationWaitQueue st tid) tid tcb p).objects
                 notif.waitHeadCode tid.word)) hO hI2
-            have hL := linkNtfnWaiter_objects_off_of_agree (nid := n)
+            have hL := linkNtfnWaiter_objects_off_ring
+              (h := notificationWaitHeadCode
+                (updatePrioritySource (removeFromNotificationWaitQueue st tid) tid tcb p) n)
               (stP := SystemState.rewriteObject _ n _ (SystemState.rewriteAdmissible_notification hNt _))
-              hA k hkT (fun u hu => hR' u (.inr hu))
+              hA.leads (.of_prev fun x => tcbWordAt_insert_notTcb hO (fun _ h => KernelObject.noConfusion h)
+                (fun _ h => KernelObject.noConfusion h) hI2 _ x)
+              k hkT (fun u hu => hR' u (.inr hu))
             rw [notificationWaitHeadCode_of_objects hO hPB'] at hL
             rw [hL]
             exact SystemState.rewriteObject_objects_ne _ _ _ _ _ (hkN t n hT (by rw [hB]; rfl)) hI2

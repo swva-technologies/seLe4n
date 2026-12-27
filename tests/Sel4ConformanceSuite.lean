@@ -10,6 +10,7 @@
 import SeLe4n.Testing.Sel4ConformanceTable
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # The seL4 conformance suite

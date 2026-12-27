@@ -415,7 +415,7 @@ def untrustedCNode : CNode :=
 
 /-- An empty user address space on `asid` whose top-level table is the
     `page`-th page of the board's table-page pool. -/
-def initialVSpace (tablePage : Nat → SeLe4n.PAddr) (asid : SeLe4n.ASID) (page : Nat) :
+@[inline] def initialVSpace (tablePage : Nat → SeLe4n.PAddr) (asid : SeLe4n.ASID) (page : Nat) :
     VSpaceRoot :=
   { asid := asid
     tableBaseWord := (tablePage page).word, tableBased := true }
@@ -475,7 +475,7 @@ private def cnodeEntry (id : SeLe4n.ObjId) (cn : CNode) : ObjectEntry :=
     hSlots := fun _ h => by cases h; exact CNode.slotsUnique_holds _
     hMappings := fun _ h => nomatch h }
 
-private def vspaceEntry (tablePage : Nat → SeLe4n.PAddr) (id : SeLe4n.ObjId)
+@[inline] private def vspaceEntry (tablePage : Nat → SeLe4n.PAddr) (id : SeLe4n.ObjId)
     (asid : SeLe4n.ASID) (page : Nat) : ObjectEntry :=
   { id := id, obj := .vspaceRoot (initialVSpace tablePage asid page)
     hSlots := fun _ h => nomatch h
@@ -544,7 +544,7 @@ def untrustedThread : TCB :=
     boot table pool starts at `tablePage` and whose boot maps `extensions`
     outside the kernel's extent (`Platform.FFI.extendBootRamMap`'s
     argument). -/
-def configuredObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat)) :
+@[inline] def configuredObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat)) :
     List ObjectEntry :=
   [ tcbEntry rootTaskTcbId (rootThread rootTaskTcbId)
   , cnodeEntry rootTaskCNodeId (rootTaskCNode extensions.tail.length)
@@ -565,7 +565,7 @@ def configuredObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat
 /-- **The exerciser's initial objects on a board**: its objects and its boot
     ASID pools, each binding the address spaces of its slot
     (`withBootAsidPools`). -/
-def initialObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat)) :
+@[inline] def initialObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat)) :
     List ObjectEntry :=
   withBootAsidPools (configuredObjects tablePage extensions) bootAsidPools
 

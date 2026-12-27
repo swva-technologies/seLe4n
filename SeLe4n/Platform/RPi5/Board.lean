@@ -418,7 +418,7 @@ theorem requiredMmioWindows_compatible_nonempty :
 /-- WS-H15b/A-41: Computable check that MMIO regions do not overlap with any
     RAM region in the RPi5 memory map. Returns `true` iff every MMIO-RAM pair
     is non-overlapping. -/
-def mmioRegionDisjointCheck : Bool :=
+noncomputable def mmioRegionDisjointCheck : Bool :=
   mmioRegions.all fun mmio =>
     rpi5MemoryMap.all fun ram =>
       ram.kind != .ram || !mmio.overlaps ram

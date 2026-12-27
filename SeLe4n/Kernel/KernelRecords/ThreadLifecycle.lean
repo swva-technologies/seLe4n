@@ -99,14 +99,14 @@ theorem cancelIpcKeepingContexts (st : SystemState) (t : SeLe4n.ThreadId) (tcb :
 theorem suspendRescheduleOnCore {st st' : SystemState} {runningCore executingCore : CoreId}
     {wasCurrent : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent = .ok (st', sgi?)) : RecordsFrame st st' := by
+    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent = .ok (st', sgi?)) : RecordsCoreFrame st st' := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at h
   repeat' split at h
   all_goals first
     | (cases h; done)
     | (rename_i hH; rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1];
-        exact RecordsFrame.handleRescheduleSgiOnCore hInv hH)
-    | (rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact RecordsFrame.refl hInv)
+        exact RecordsCoreFrame.handleRescheduleSgiOnCore hInv hH)
+    | (rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact RecordsCoreFrame.refl hInv)
 
 /-- **The thread suspend keeps the records**: the IPC cancel retires the thread's
 fault record, the thread is marked `.Inactive`, and every other write keeps every
@@ -127,7 +127,7 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
       have S2 : RecordsStep st
           (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
         exact S1
-      have S3 := S2.trans (of_frame (RecordsFrame.descheduleAt _ vtid.val
+      have S3 := S2.trans (of_coreFrame (RecordsCoreFrame.descheduleAt _ vtid.val
         (placedCoreOf? st vtid.val) S2.invExt))
       have S4 := S3.trans (show RecordsStep _ (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
         unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
@@ -137,7 +137,7 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
         fun _ _ => TcbStaysParked.of_parked (.inl rfl))
       have S6 := S5.trans (of_frame (RecordsFrame.releaseRemoveThread _ vtid.val S5.invExt))
       have S7 := S6.trans (of_frame (RecordsFrame.cancelYieldTo _ vtid.val S6.invExt))
-      exact S7.trans (of_frame (suspendRescheduleOnCore S7.invExt hStep))
+      exact S7.trans (of_coreFrame (suspendRescheduleOnCore S7.invExt hStep))
 
 end RecordsStep
 
@@ -203,14 +203,14 @@ theorem resumeThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
           x.ipcState = .ready := fun x hx => by
         rw [Lifecycle.Suspend.resumeContext_getTcb? _ _ _ F2.invExt, markKeyChangeFrom_getTcb?] at hx
         exact (R1 x hx).1
-      have S := S0.trans (of_frame (RecordsFrame.enqueueRunnableOnCore _
+      have S := S0.trans (of_coreFrame (RecordsCoreFrame.enqueueRunnableOnCore _
         (determineTargetCore st vtid.val) vtid.val S0.invExt hR))
       split at h
       · split at h
         · split at h
           · rename_i hH
             rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
-            exact S.trans (of_frame (RecordsFrame.handleRescheduleSgiOnCore S.invExt hH))
+            exact S.trans (of_coreFrame (RecordsCoreFrame.handleRescheduleSgiOnCore S.invExt hH))
           · cases h
         · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact S
       · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact S0

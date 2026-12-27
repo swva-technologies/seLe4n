@@ -288,6 +288,11 @@ theorem notificationWaitChecked_NI
       objectObservable ctx observer t.toObjId = false)
     (hObjInv₁ : s₁.objects.invExt)
     (hObjInv₂ : s₂.objects.invExt)
+    (hRings₁ : waitRingsConsistent s₁) (hRings₂ : waitRingsConsistent s₂)
+    (hRQ₁ : s₁.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hRQ₂ : s₂.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hWNB₁ : ∀ t, s₁.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
+    (hWNB₂ : ∀ t, s₂.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep₁ : notificationWaitChecked ctx notificationId waiter s₁ = .ok (result₁, s₁'))
     (hStep₂ : notificationWaitChecked ctx notificationId waiter s₂ = .ok (result₂, s₂')) :
     lowEquivalent ctx observer s₁' s₂' := by
@@ -301,7 +306,8 @@ theorem notificationWaitChecked_NI
     result₁ result₂ s₁ s₂ s₁' s₂' hLow
     (notificationObjectHigh_of_admittedThreadHigh ctx observer notificationId waiter hGate
       hWaiterHigh)
-    hWaiterHigh hWaiterObjHigh hRingHigh₁ hRingHigh₂ hObjInv₁ hObjInv₂ hStep₁ hStep₂
+    hWaiterHigh hWaiterObjHigh hRingHigh₁ hRingHigh₂ hObjInv₁ hObjInv₂
+    hRings₁ hRings₂ hRQ₁ hRQ₂ hWNB₁ hWNB₂ hStep₁ hStep₂
 
 -- ============================================================================
 -- WS-H9: Scheduler NI proofs (Part A)
@@ -1271,8 +1277,6 @@ theorem endpointQueueEnqueue_preserves_projection
         · cases hStep
         split at hStep
         · cases hStep
-        split at hStep
-        · cases hStep
         cases hS : storeObject endpointId _ st with
         | error e => rw [hS] at hStep; cases hStep
         | ok p =>
@@ -1293,7 +1297,9 @@ theorem endpointQueueEnqueue_preserves_projection
           unfold projectObjects SystemState.getObject?
           split
           · rename_i hObs
-            rw [linkNtfnWaiter_objects_off_ring hA k
+            rw [linkNtfnWaiter_objects_off_ring hA.leads
+        (.of_prev (tcbWordAt_of_storeObject_nonTcb (fun t h => by rw [hObj] at h; cases h)
+          (fun t h => by cases h) hObjInv hS _)) k
               (fun e => by rw [e, hObs] at hTidObjHigh; cases hTidObjHigh)
               (fun t ht e => by have h := hRingHigh t ht; rw [e, hObs] at h; cases h)]
           · rfl
@@ -2318,6 +2324,8 @@ theorem endpointReplyRecv_preserves_projection
     (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId replierReceiver).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
+    (hRings : waitRingsConsistent st)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     -- AI4-A/TPI-D-NI-2: objectIndexSet completeness for donation cleanup path.
     (hIdxComplete : ∀ oid, st.objects[oid]? ≠ none →
         st.objectIndexSet.contains oid = true)
@@ -2373,10 +2381,26 @@ theorem endpointReplyRecv_preserves_projection
             ep'.sendHead = some sender' → threadObservable ctx observer sender' = false := by
           intro ep' sender' hEp' hHead
           exact hSendQueueHeadHigh ep' sender' (hEpBackMid ep' hEp') hHead
+        -- WS-WQ: the reply target waits on no ring, before or after its state
+        -- write, and the wake's enqueue writes only threads the run queue holds,
+        -- none of which waits on a ring.
+        have hTcbAt : st.objects[replyTarget.toObjId]? = some (.tcb tcb) :=
+          lookupTcb_some_objects st replyTarget tcb hLookup
+        have hRingsReply := storeTcbIpcStateAndMessage_preserves_waitRingsConsistent st stReply
+          replyTarget _ _ hRings hObjInv hStore
+          (fun t ht => by rw [hTcbAt] at ht; cases ht; rw [hIpc]; rfl) rfl
+        have hRS : (ensureRunnable stReply replyTarget).objectsRunStep stReply :=
+          ensureRunnable_objectsRunStep (storeTcbIpcStateAndMessage_runQueueRefinedOnCore hObjInv hStore hRQ)
+            (fun x hx => .inr (storeTcbIpcStateAndMessage_ipcState_eq st stReply replyTarget _ _
+              hObjInv hStore x hx))
+        have hRingsMid : waitRingsConsistent (ensureRunnable stReply replyTarget) :=
+          waitRingsConsistent_of_objectsAgreeOffRunLinks
+            (ensureRunnable_objectsAgreeOffRunLinks stReply replyTarget) hRS hRingsReply
         have hAmid : WaitRing.RingFieldsAgree st.objects (ensureRunnable stReply replyTarget).objects :=
-          (ringFieldsAgree_of_storeTcbIpcStateAndMessage hObjInv hStore).trans
+          (ringFieldsAgree_of_storeTcbIpcStateAndMessage hObjInv
+            (fun t ht hr => by rw [hTcbAt] at ht; cases ht; rw [hIpc] at hr; exact hr.elim) hStore).trans
             (ringFieldsAgree_of_objectsAgreeOffRunLinks
-              (ensureRunnable_objectsAgreeOffRunLinks stReply replyTarget))
+              (ensureRunnable_objectsAgreeOffRunLinks stReply replyTarget) hRS hRingsReply)
         have hSQNH_mid : ∀ ep' sender' senderTcb' t,
             (ensureRunnable stReply replyTarget).objects[endpointId]? = some (.endpoint ep') →
             ep'.sendHead = some sender' →
@@ -2385,12 +2409,12 @@ theorem endpointReplyRecv_preserves_projection
             objectObservable ctx observer t.toObjId = false := by
           intro ep' sender' senderTcb' t hEp' hHead hSenderTcb hN
           obtain ⟨ty, hTy, hs⟩ := hAmid.tcb_back hSenderTcb
-          rw [hs.ringNeighbours] at hN
+          rw [hs.ringNeighbours (hRings.sendHead_onRing (hEpBackMid ep' hEp') hHead hTy)] at hN
           exact hSendRingHigh ep' sender' ty t (hEpBackMid ep' hEp') hHead hTy hN
         have hRQTH_mid : ∀ t,
             (endpointJoinNeighbours (ensureRunnable stReply replyTarget) endpointId replierReceiver).Names t →
             objectObservable ctx observer t.toObjId = false :=
-          fun t hN => hRecvJoinHigh t (endpointJoinNeighbours_names_of_back hAmid hEpBackMid hN)
+          fun t hN => hRecvJoinHigh t (endpointJoinNeighbours_names_of_back hAmid hEpBackMid hRings hN)
         -- AI4-A/TPI-D-NI-2: objectIndexSet completeness for intermediate state.
         have hIdxReply := storeTcbIpcStateAndMessage_preserves_objectIndexSetComplete
             st stReply replyTarget _ _ hObjInv hIdxComplete hStore
@@ -2458,7 +2482,8 @@ theorem endpointReplyRecv_preserves_projection
             obtain ⟨hF, hB⟩ := removeCallerReplyFrame_tcb_ntfnLinks
               (ensureRunnable stReply replyTarget) st3 replyTarget rid hObjInvEns hCons
             exact ringFieldsAgree_of_tcbFwdBack
-              (fun k t h => let ⟨tx, h1, _, h2⟩ := hF k t h; ⟨tx, h1, h2⟩)
+              (fun k t h => let ⟨tx, h1, hi, s1, s2, s3, s4, s5⟩ := hF k t h
+                ⟨tx, h1, s3, s4, s5, fun _ => ⟨hi, s1, s2⟩⟩)
               (fun k t h => let ⟨ty, h1, _⟩ := hB k t h; ⟨ty, h1⟩)
           have hSQNH_3 : ∀ ep' sender' senderTcb' t,
               st3.objects[endpointId]? = some (.endpoint ep') →
@@ -2468,12 +2493,12 @@ theorem endpointReplyRecv_preserves_projection
               objectObservable ctx observer t.toObjId = false := by
             intro ep' sender' senderTcb' t hEp' hHead hSenderTcb hN
             obtain ⟨ty, hTy, hs⟩ := hA3.tcb_back hSenderTcb
-            rw [hs.ringNeighbours] at hN
+            rw [hs.ringNeighbours (hRingsMid.sendHead_onRing (hEpBack3 ep' hEp') hHead hTy)] at hN
             exact hSQNH_mid ep' sender' ty t (hEpBack3 ep' hEp') hHead hTy hN
           have hRQTH_3 : ∀ t,
               (endpointJoinNeighbours st3 endpointId replierReceiver).Names t →
               objectObservable ctx observer t.toObjId = false :=
-            fun t hN => hRQTH_mid t (endpointJoinNeighbours_names_of_back hA3 hEpBack3 hN)
+            fun t hN => hRQTH_mid t (endpointJoinNeighbours_names_of_back hA3 hEpBack3 hRingsMid hN)
           cases hRecv : endpointReceiveDual endpointId replierReceiver replyId
               (st3) with
           | error e => simp [hRecv] at hStep
@@ -3073,8 +3098,8 @@ live maintenance seams and the runtime drain trivially preserve `projectState`
 and hence `lowEquivalent`. -/
 theorem pendingIcacheMaintenance_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (m : List SeLe4n.Kernel.Architecture.ICacheInvalidation) :
-    projectState ctx observer { st with pendingIcacheMaintenance := m } =
+    (m : SeLe4n.Kernel.Architecture.IcacheOwed) :
+    projectState ctx observer (st.withIcacheOwed m) =
       projectState ctx observer st := rfl
 
 /-- WS-BP BP7.2 (non-interference): a write to the physical-write ledger is

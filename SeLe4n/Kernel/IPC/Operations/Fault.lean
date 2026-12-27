@@ -121,7 +121,7 @@ The gates, in seL4's order:
 4. it names an object that really is an endpoint.
 
 Read-only: resolution never mutates the state. -/
-def resolveFaultHandler (st : SystemState) (tid : SeLe4n.ThreadId) :
+noncomputable def resolveFaultHandler (st : SystemState) (tid : SeLe4n.ThreadId) :
     Except KernelError FaultHandlerTarget :=
   match st.getTcb? tid with
   | none => .error .objectNotFound

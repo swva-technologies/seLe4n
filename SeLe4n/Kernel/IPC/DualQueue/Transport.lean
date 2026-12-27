@@ -384,7 +384,7 @@ One definition, and the arm question -- pop or block -- is answered by the
 *same* resolver the arm's receiver/sender member already comes from
 (`popped?`), so the footprint and the transition cannot disagree about which
 branch this call takes. -/
-def endpointQueueStructureNeighbours
+noncomputable def endpointQueueStructureNeighbours
     (st : SystemState) (popped? : Option SeLe4n.ThreadId)
     (joining : RingNeighbours) : RingNeighbours :=
   match popped? with
@@ -402,7 +402,7 @@ join relinks. -/
 
 /-- WS-WQ: the ring neighbours `waiter` relinks when it parks on endpoint
 `endpointId`, read before the park. -/
-def endpointJoinNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointJoinNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : RingNeighbours :=
   match st.getEndpoint? endpointId with
   | some ep => ringJoinNeighbours st.objects ep.waitHeadCode waiter
@@ -412,7 +412,7 @@ def endpointJoinNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
 the **send** side and park the receiver on the **receive** side.  Derived from
 `receiveRendezvousSender?`, the resolver the arm's sender member and its
 donation member already come from, so all three agree about the branch. -/
-def receiveSideQueueStructureNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receiveSideQueueStructureNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) : RingNeighbours :=
   endpointQueueStructureNeighbours st (receiveRendezvousSender? st endpointId)
     (endpointJoinNeighbours st endpointId receiver)
@@ -437,7 +437,7 @@ request its frame makes under its capability's grant right
 waits (the send blocks, and the receive that takes it resolves the request
 then) or the sender asks for nothing.  The WithCaps sends resolve and install
 exactly this (`receiveTransferCaps`), only on the arm that delivers. -/
-def sendCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def sendCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match (st.getEndpoint? endpointId).bind (·.recvHead) with
@@ -481,7 +481,7 @@ from the same fact the transition uses -- `lockSet_endpointReceive` /
 `lockSet_replyRecv` hold the receiver's own CSpace root in **write** mode, and
 the state-level lock, whenever this is `true`, because only then can
 `ipcTransferSingleCap` write them. -/
-def receiveInstallsCaps (st : SystemState) (endpointId : SeLe4n.ObjId) : Bool :=
+noncomputable def receiveInstallsCaps (st : SystemState) (endpointId : SeLe4n.ObjId) : Bool :=
   (receiveCapRequest st endpointId).isSome
 
 /-- WS-F1/WS-E4/M-01: Receive from endpoint using wait-ring semantics
@@ -944,8 +944,6 @@ theorem endpointQueueEnqueue_empty_sets_head
   | none => intro h; cases h
   | some tcb =>
     simp only []
-    split
-    · intro h; cases h
     split
     · intro h; cases h
     split

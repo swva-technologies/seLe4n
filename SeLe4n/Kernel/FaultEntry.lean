@@ -164,13 +164,25 @@ run-queue field and no IPC state, and the delivery is a kernel entry
 theorem faultDeliveredState_runQueueEntryStage (lctx : LabelingContext) (st : SystemState)
     (f : Fault) (ectx : ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
-    (hAct : st.activeAt tid) (hHeads : endpointHeadsWakeable st)
+    (hAct : st.activeAt tid) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
     (hCur : st.scheduler.currentOnCore c = some tid) (hNI : isIdleThreadId tid = false) :
     SystemState.RunQueueEntryStage st (faultDeliveredState lctx st f ectx w c tid) :=
   have hW := writeFaultRegistersToTcb_runQueueStage st tid w
+  have hU' : ∀ x, (writeFaultRegistersToTcb st tid w).objects[tid.toObjId]? = some (.tcb x) →
+      Concurrency.numCores ≤ x.runCoreCode := by
+    intro x hx
+    unfold writeFaultRegistersToTcb at hx
+    cases hG : st.getTcb? tid with
+    | none => rw [SystemState.updateTcb_eq_self_of_none hG] at hx; exact hU x hx
+    | some y =>
+      have hT := (SystemState.getTcb?_eq_some_iff st tid y).mp hG
+      rw [updateTcb_objects_self_of_tcb _ hInv hT] at hx; cases hx; exact hU y hT
   hW.entry.trans
     (faultDeliverOnCoreChecked_runQueueEntryStage lctx _ tid f _ c
       (hHeads.updateTcb hInv fun _ => rfl)
+      (waitRingsConsistent_updateTcb_keeping hInv hRings
+        (fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)) hU'
       (by rw [writeFaultRegistersToTcb_scheduler]; exact hCur) hNI
       (hW.1.links hInv hR).1 (hW.1.links hInv hR).2 ((hW.2.2 hInv hR).activeAt hAct))
 
@@ -696,7 +708,7 @@ def unknownSyscallEntry (coreId esr far : UInt64) : BaseIO Unit :=
 
 /-- **WS-BP BP7.9**: the step the FP/SIMD access entry commits — the lazy switch
 on the core the raw id names, inert for an id that names none. -/
-def fpAccessEntryStep (st : SystemState) (coreId : UInt64) (live : Option FpContext) :
+noncomputable def fpAccessEntryStep (st : SystemState) (coreId : UInt64) (live : Option FpContext) :
     Architecture.FpAccessOutcome × SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | none => (.inert, st)
@@ -1037,9 +1049,10 @@ theorem faultEntryDeliver_not_dispatchable (lctx : LabelingContext) (st : System
     (f : Fault) (ectx : ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
     (tid : SeLe4n.ThreadId) (hCur : st.scheduler.currentOnCore c = some tid)
     (hNI : isIdleThreadId tid = false) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
-    (hAct : st.activeAt tid) (hHeads : endpointHeadsWakeable st) :
+    (hAct : st.activeAt tid) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) :
     ¬ dispatchableOnCore (faultEntryDeliver lctx st f ectx w c).2 tid c := by
-  have hR' := ((faultDeliveredState_runQueueEntryStage lctx st f ectx w c tid hInv hR hAct hHeads hCur
+  have hR' := ((faultDeliveredState_runQueueEntryStage lctx st f ectx w c tid hInv hR hAct hHeads hRings hU hCur
     hNI).1 hInv hR).2 c
   unfold faultEntryDeliver
   simp only [hCur, hNI, Bool.false_eq_true, ↓reduceIte]
@@ -1066,13 +1079,16 @@ theorem faultEntryStep_not_dispatchable (lctx : LabelingContext) (st : SystemSta
     (hEl0 : ectx.takenFromEl0 = true)
     (hCur : st.scheduler.currentOnCore ⟨coreId.toNat, h⟩ = some tid)
     (hFault : (faultOfExceptionContext ectx).isSome) (hNI : isIdleThreadId tid = false)
-    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hAct : st.activeAt tid) (hHeads : endpointHeadsWakeable st) :
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hAct : st.activeAt tid) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hD : st.currentDequeuedUnique) :
     ¬ dispatchableOnCore (faultEntryStep lctx st ectx w coreId).2 tid ⟨coreId.toNat, h⟩ := by
   unfold faultEntryStep
   rw [dite_eq_left h, ite_eq_left hEl0]
   cases hF : faultOfExceptionContext ectx with
   | none => rw [hF] at hFault; exact absurd hFault (by simp)
-  | some f => exact faultEntryDeliver_not_dispatchable lctx st f ectx w _ tid hCur hNI hInv hR hAct hHeads
+  | some f =>
+    exact faultEntryDeliver_not_dispatchable lctx st f ectx w _ tid hCur hNI hInv hR hAct hHeads
+      hRings (fun _ hx => hD.unqueued hCur hx)
 
 /-- Review round (PR #887): the unknown-syscall entry carries the same
 guarantee — a thread that issued an unknown syscall is never resumed at it
@@ -1084,12 +1100,14 @@ theorem unknownSyscallEntryStep_not_dispatchable (lctx : LabelingContext)
     (hCur : st.scheduler.currentOnCore ⟨coreId.toNat, h⟩ = some tid)
     (hNI : isIdleThreadId tid = false) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hAct : st.activeAt tid)
-    (hHeads : endpointHeadsWakeable st) :
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hD : st.currentDequeuedUnique) :
     ¬ dispatchableOnCore (unknownSyscallEntryStep lctx st ectx w coreId).2 tid
       ⟨coreId.toNat, h⟩ := by
   unfold unknownSyscallEntryStep
   rw [dite_eq_left h, ite_eq_left hEl0]
-  exact faultEntryDeliver_not_dispatchable lctx st _ _ w _ tid hCur hNI hInv hR hAct hHeads
+  exact faultEntryDeliver_not_dispatchable lctx st _ _ w _ tid hCur hNI hInv hR hAct hHeads hRings
+    (fun _ hx => hD.unqueued hCur hx)
 
 /-- PR #887 review round 3: **the syscall seam's capability fault carries the
 same guarantee.**  `deliverSyscallCapFault` is the abort entry's delivery at

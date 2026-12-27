@@ -341,7 +341,7 @@ def applyMachineConfig (ist : IntermediateState) (config : MachineConfig) :
 
     Returns `.error` with a descriptive message on failure. Successful
     calls agree with `applyMachineConfig` (same state construction). -/
-def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig) :
+noncomputable def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig) :
     Except String IntermediateState :=
   if !config.wellFormed then
     .error "applyMachineConfig: MachineConfig fails well-formedness (AK9-F / P-M05)"
@@ -708,7 +708,7 @@ def bootFromPlatform (config : PlatformConfig) : IntermediateState :=
     The pre-interrupts boot continues to be available via `bootFromPlatform`
     for contexts (negative-state tests, boot-invariant bridge proofs) that
     specifically need the reset-state `interruptsEnabled = false`. -/
-def bootFromPlatformWithInterrupts (config : PlatformConfig) : IntermediateState :=
+noncomputable def bootFromPlatformWithInterrupts (config : PlatformConfig) : IntermediateState :=
   bootEnableInterruptsOp (bootFromPlatform config)
 
 /-- AK9-G: Full HAL-parity boot produces an IntermediateState with interrupts
@@ -830,7 +830,7 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      pendingReceiveReplyCode, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, waitPrevCode, waitNextCode,
-     _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
+     _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
      -- The taint words name no object.
@@ -2497,7 +2497,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
-     _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
+     _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
      -- The taint words name no object.
@@ -3739,7 +3739,7 @@ theorem bootFromPlatform_smp_witness
     `setCurrentOnCore` update does not touch `objects` / `cdt` / `lifecycle`,
     so the `IntermediateState` invariant witnesses forward unchanged (the
     `applyMachineConfig` pattern — they do not depend on scheduler fields). -/
-def installIdleThread (ist : IntermediateState)
+noncomputable def installIdleThread (ist : IntermediateState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) : IntermediateState :=
   let withTcb : IntermediateState :=
     Builder.createObject ist (idleThreadId c).toObjId
@@ -3849,7 +3849,7 @@ theorem installIdleThread_objects_ne (ist : IntermediateState)
        broken.  SM5, when wiring idle through any `wellFormed`-checked path,
        either installs valid idle roots or formalises an explicit idle-thread
        exemption in `KernelObject.wellFormed`. -/
-def bootFromPlatformWithIdleThreads (config : PlatformConfig) : IntermediateState :=
+noncomputable def bootFromPlatformWithIdleThreads (config : PlatformConfig) : IntermediateState :=
   SeLe4n.Kernel.Concurrency.allCores.foldl installIdleThread (bootFromPlatform config)
 
 /-- **WS-SM SM4.G**: folding `installIdleThread` over a list of cores all
@@ -4343,7 +4343,7 @@ theorem foldl_storeIdleThread_installs
     (`bootFromPlatformCheckedWithIdleThreads_rejects_invalid`).  A second
     `PlatformConfig` validator would be the `trap.rs` two-classifiers defect in
     miniature. -/
-def bootFromPlatformCheckedWithIdleThreads (config : PlatformConfig) :
+noncomputable def bootFromPlatformCheckedWithIdleThreads (config : PlatformConfig) :
     Except String IntermediateState :=
   (bootFromPlatformChecked config).map fun ist =>
     SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist
@@ -4382,7 +4382,7 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
-     _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
+     _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
      -- The taint words name no object.
@@ -5516,6 +5516,7 @@ theorem bootFromPlatform_pendingIcacheMaintenance_eq (config : PlatformConfig) :
   rw [applyMachineConfig_pendingIcacheMaintenance_eq, 
       foldObjects_pendingIcacheMaintenance,
       bootInitial_state_eq]
+  rfl
 
 /-- WS-SM SM8.C.8: boot declassifies nothing, so the audit trail after boot is
 the empty default.  The general bridge carrying `default_auditLogBounded` (the
@@ -5865,7 +5866,10 @@ def bootTcbShape (tcb : TCB) : Prop :=
   tcb.schedContextBinding = .unbound ∧
   tcb.replyObject = none ∧
   tcb.pendingReceiveReply = none ∧
-  tcb.waitPrev = none ∧ tcb.waitNext = none ∧
+  -- WS-WQ WQ3.3: a thread on no run queue holds no link of the shared pair
+  -- (a started thread's pair is its run queue's).
+  (SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode →
+    tcb.waitPrev = none ∧ tcb.waitNext = none) ∧
   bootSpaceSlotCapsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none
 
 /-- **The boot shape off the derivation links**: what the proof-layer bundle
@@ -5953,7 +5957,7 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
       let t := h.2.2.2.1 tcb hEq
       let r := t.2.2.2.2.2.2.2.2.2.2
       ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, t.2.2.2.2.2.1,
-       t.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.1, r.1.1, r.2⟩,
+       fun _ => ⟨t.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.1⟩, r.1.1, r.2⟩,
     fun vs hEq =>
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe (hMappings vs hEq),
     h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
@@ -5997,7 +6001,7 @@ theorem readyIdleThread_spaceSlotCaps_safe (c : SeLe4n.Kernel.Concurrency.CoreId
 theorem readyIdleThread_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
     bootObjectShape (.tcb (readyIdleThread c)) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
       (bootSpaceSlotsSafe_of_check (readyIdleThread_spaceSlotCaps_safe c) (by simp [TCB.spaceLinksClear, readyIdleThread,
         createIdleThread])).1, rfl, rfl⟩
   · simp [TCB.spaceLinksClear, readyIdleThread, createIdleThread]
@@ -6339,7 +6343,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
         cases o with
         | cnode cn => exact ((hBS oid _ hObj).2.2.1 cn rfl).2.1 slot cap badge hSlotLookup hBadge
         | tcb t =>
-          exact ((hBS oid _ hObj).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.1.1
+          exact ((hBS oid _ hObj).2.2.2.1 t rfl).2.2.2.2.2.2.2.1.1
             slot cap badge hSlotLookup hBadge
         | _ => simp [KernelObject.slotCap] at hSlotLookup
     · -- blockedThreadsPendingMessageConsistent
@@ -6515,7 +6519,8 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       rw [((hBS k _ hT).2.2.2.1 tcb rfl).2.1]
       simp [SeLe4n.Model.ThreadIpcState.ringWait?]
     refine ⟨fun oid ntfn hObj => ?_, fun tid tcb oid hObj hBl => ?_,
-      fun tid tcb hObj _ => ?_, fun oid ep hObj => ?_⟩
+      fun tid tcb hObj _ hQ => ?_, fun oid ep hObj => ?_,
+      fun tid tcb oid hObj hBl => absurd hBl (hNoWait oid _ tcb hObj)⟩
     · -- a boot notification names no waiter and no boot TCB is blocked
       have hNtfn := (hBS oid _ hObj).2.1 ntfn rfl
       exact ⟨[], waitRing_nil ((SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hNtfn.2.1)
@@ -6523,8 +6528,8 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     · exact absurd hBl (hNoWait oid _ tcb hObj)
     · -- and no boot TCB holds a ring link
       have hTcbProps := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl
-      have hP := hTcbProps.2.2.2.2.2.2.1
-      have hN := hTcbProps.2.2.2.2.2.2.2.1
+      have hP := (hTcbProps.2.2.2.2.2.2.1 hQ).1
+      have hN := (hTcbProps.2.2.2.2.2.2.1 hQ).2
       simp only [TCB.waitPrev, TCB.waitNext, SeLe4n.ThreadId.ofLinkCode_eq_none_iff] at hP hN
       exact ⟨hP, hN⟩
     · -- a boot endpoint names no waiter either
@@ -6585,7 +6590,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       cases o with
       | tcb t =>
         show (t.yieldToCode, 0) = (0, 0)
-        rw [((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.1]
+        rw [((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.1]
       | schedContext sc =>
         show (0, sc.yieldFromCode) = (0, 0)
         rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.1]
@@ -6629,7 +6634,7 @@ theorem yieldLinkedNotResident_of_bootShape (ist : IntermediateState)
       cases o with
       | tcb t =>
         show t.yieldToCode = 0
-        exact ((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.1
+        exact ((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.1
       | _ => rfl
 
 -- ============================================================================
@@ -9181,7 +9186,7 @@ theorem faultRecordParked_of_bootShape (ist : IntermediateState)
     ist.state.faultRecordParked := by
   intro t tcb hT hF
   have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
-  have hNone := ((hShape _ _ hO).2.2.2.1 tcb rfl).2.2.2.2.2.2.2.2.2.2
+  have hNone := ((hShape _ _ hO).2.2.2.1 tcb rfl).2.2.2.2.2.2.2.2.2
   rw [hNone] at hF; cases hF
 
 theorem faultRecordParked_of_bootLinkedShape (ist : IntermediateState)
@@ -9334,9 +9339,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
           · cases hEq)
       · rcases foldl_storeIdleThread_objects_cases cores base tid _ hT with hB | ⟨c, _, hEq⟩
         · exact ((bootFromPlatformChecked_ok_bootObjectShape config base hChecked tid _ hB).1.2.2.2.1
-            t rfl).2.2.2.2.2.2.2.2.1.2.2 sl cap hc
+            t rfl).2.2.2.2.2.2.2.1.2.2 sl cap hc
         · cases hEq
-          exact ((readyIdleThread_bootObjectShape c).1.2.2.2.1 _ rfl).2.2.2.2.2.2.2.2.1.2.2
+          exact ((readyIdleThread_bootObjectShape c).1.2.2.2.1 _ rfl).2.2.2.2.2.2.2.1.2.2
             sl cap hc
 
 end SeLe4n.Platform.Boot

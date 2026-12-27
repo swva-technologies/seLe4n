@@ -179,7 +179,7 @@ surfaces `schedulerInvariantViolation` before any scheduler write.  WS-ZA ZA4.5:
 taking the operation as a parameter lets the suites run the guard in front of the
 live per-core operations, since the single-core ones it guards here write the run
 queue only through its proof-only ghost. -/
-def withOutgoingContextChecked (op : Kernel Unit) : Kernel Unit :=
+noncomputable def withOutgoingContextChecked (op : Kernel Unit) : Kernel Unit :=
   fun st =>
     let (stSaved, ok) := saveOutgoingContextChecked st
     if ok then
@@ -561,7 +561,7 @@ Written in the shape `lookupReplyCap` checks a reply capability with.  On the co
 gate checks the same type first (`syscallTargetAccepted`), so the target is
 checked before the right for the audit pair as for every syscall, with
 `dispatchSyscallChecked_type_before_rights` the composed witness. -/
-def extractAuditAuthority (cap : Capability) : Except KernelError Unit :=
+noncomputable def extractAuditAuthority (cap : Capability) : Except KernelError Unit :=
   match cap.target with
   | .auditTrail _ => .ok ()
   | _ => .error (.invalidCapability 0)
@@ -617,7 +617,7 @@ reply capability (`lookupReplyCap`, seL4-MCS's `lookupReply`: a failed lookup,
 or a slot holding anything but a reply capability) is refused `failedLookup`
 with its lookup fault, which the entry raises as the receive's capability fault
 at the reply capability's address (`receiveReplyFault?`). -/
-def resolveRecvReplyId (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def resolveRecvReplyId (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) : Except KernelError (Option SeLe4n.ReplyId) :=
   match receiveReplyAddr? decoded with
   | none => .ok none
@@ -909,7 +909,7 @@ cleared.  `receiver?` is the pre-send receive-queue head — the thread the send
 no store) when there is no woken receiver or it carries no stash, so the trace is
 byte-identical on every stash-free send.  Symmetric to the no-reply stash-clear
 folded into `endpointReceiveDual`'s no-sender path (#7.2). -/
-def clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match receiver? with
     | none => .ok ((), st)
@@ -1085,7 +1085,7 @@ caller** answers `.ok none`: seL4-MCS's `doReplyTransfer` returns with nothing
 to do when the reply's `replyTCB` is `NULL` or not blocked on reply, and the
 receive half still runs (authority flows from *holding* the reply cap, exactly
 like the `.reply` arm — no raw-thread bypass). -/
-def resolveReplyRecvReply (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def resolveReplyRecvReply (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) :
     Except KernelError (Option (SeLe4n.ReplyId × SeLe4n.ThreadId × Option SeLe4n.Badge × Bool)) :=
   -- seL4-MCS `lookupReply`: a reply capability that does not look up is
@@ -1144,7 +1144,7 @@ caller, or the caller it answers is not waiting for the reply
 gate refuses is refused as well (`replyRecvReplyAnswers`), but its receive
 then refuses on the busy reply with nothing written, so it is not a receive
 the dispatch completes. -/
-def replyRecvSkipsReply (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvSkipsReply (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (st : SystemState) : Bool :=
   (callerExtraCapsFault? st tid decoded.msgInfo.extraCaps).isSome ||
     match resolveReplyRecvReply (callerReplyGate st tid decoded) decoded st with
@@ -1443,7 +1443,7 @@ open Architecture.SyscallArgDecode
 /-- WS-J1-C: Extract the current thread's saved register context from its TCB.
 Returns `objectNotFound` if the thread ID does not correspond to any object,
 or `illegalState` if the object is not a TCB. -/
-def lookupThreadRegisterContext (tid : SeLe4n.ThreadId) : Kernel SeLe4n.RegisterFile :=
+noncomputable def lookupThreadRegisterContext (tid : SeLe4n.ThreadId) : Kernel SeLe4n.RegisterFile :=
   fun st =>
     match st.getObject? tid.toObjId with
     | some (.tcb tcb) => .ok (tcb.registerContext, st)
@@ -1712,7 +1712,7 @@ Every check precedes every write.  The dispatchers hand `xf` in already read on
 the state the gate runs on (`callerExtraCapsFault?`), `none` for a syscall that
 receives on its capability, which looks no extra capability up (seL4's
 `handleRecv`). -/
-def syscallInvokeTyped (sid : SyscallId) (gate : SyscallGate)
+noncomputable def syscallInvokeTyped (sid : SyscallId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
     (op : Capability → Kernel α) : Kernel α :=
   fun st =>
@@ -1836,7 +1836,7 @@ theorem callerExtraCapsFault?_perCoreTlb (st : SystemState) (tid : SeLe4n.Thread
 /-- **The extra-capability failure a decoded syscall's gate refuses**: the
 caller's lookup of the extra capabilities the message info names, none on a
 receive-phase syscall (`syscallExtraCapCount`). -/
-@[inline] def decodedExtraCapsFault? (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def decodedExtraCapsFault? (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : Option (SeLe4n.CPtr × LookupFault) :=
   callerExtraCapsFault? st tid (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps)
 
@@ -2718,7 +2718,7 @@ definition, so the thread the footprint declares a run-queue lock for and the
 thread the transition binds cannot be two readings of one register.
 `resolveSchedContextBindThread_ok_authorised` is the fact the arm rests on, stated
 so a revert to a raw operand has to break a proof rather than a review. -/
-def resolveSchedContextBindThread (callerTid : SeLe4n.ThreadId)
+noncomputable def resolveSchedContextBindThread (callerTid : SeLe4n.ThreadId)
     (args? : Except KernelError SchedContextBindArgs) (st : SystemState) :
     Except KernelError SeLe4n.ValidThreadId :=
   match args? with
@@ -2837,7 +2837,7 @@ always has.  A nonzero code is a capability the caller holds, through the
 chokepoint's own reserved-object refusal, to a notification the store holds.
 The resolution reads the state and changes nothing, and builds no value but a
 number. -/
-def resolveSchedContextBindNotificationCode (callerTid : SeLe4n.ThreadId)
+noncomputable def resolveSchedContextBindNotificationCode (callerTid : SeLe4n.ThreadId)
     (args? : Except KernelError SchedContextBindArgs) (st : SystemState) : Nat :=
   match args? with
   | .error _ => 0
@@ -2914,7 +2914,7 @@ handed in; nothing is written.
 scheduler-domain operand builder (`abiEntryLockOperands`) both read this
 definition, so the context the footprint declares and the context the transition
 configures are one reading of one extra-capability address. -/
-def resolveSchedControlConfigureTarget (callerTid : SeLe4n.ThreadId) (core : Nat)
+noncomputable def resolveSchedControlConfigureTarget (callerTid : SeLe4n.ThreadId) (core : Nat)
     (scCPtr : SeLe4n.CPtr) (len : Nat) (st : SystemState) :
     Except KernelError SeLe4n.ValidObjId :=
   if len < truncationMinimum .schedContextConfigure then .error .truncatedMessage else
@@ -3061,7 +3061,7 @@ holds (any other target is `.invalidCapability`, the answer an empty slot
 gives).  The reserved-idle refusal is the chokepoint's own
 (`syscallResolveCap_ok_not_reserved`).  `resolveVSpaceMapFrame_ok_authorised`
 is the fact the arm rests on. -/
-def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
+noncomputable def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
     (st : SystemState) : Except KernelError (CSpaceAddr × Capability × FrameObject) :=
   match st.getTcb? callerTid with
   | none => .error .objectNotFound
@@ -3219,7 +3219,7 @@ not already reach through the capability it named.  The operation checks every s
 resolver and an operation that disagreed would refuse rather than install.
 The slots are returned, not the objects: the operation copies each slot's
 capability into the thread's slot, derived from it. -/
-def resolveSetSpaceAt (callerTid : SeLe4n.ThreadId) (cnAddr vrAddr fhAddr : SeLe4n.CPtr)
+noncomputable def resolveSetSpaceAt (callerTid : SeLe4n.ThreadId) (cnAddr vrAddr fhAddr : SeLe4n.CPtr)
     (args : SeLe4n.Kernel.Architecture.SyscallArgDecode.SetSpaceArgs) (st : SystemState) :
     Except KernelError (CSpaceAddr × CSpaceAddr × CSpaceAddr) :=
   match st.getTcb? callerTid with
@@ -3248,7 +3248,7 @@ root and VSpace root are extra capabilities 0, 1 and 2 (seL4-MCS's
 `decodeSetSpace` reads `current_extra_caps.excaprefs[0..2]`), and a message
 naming fewer is `.truncatedMessage`, as seL4 refuses a null `excaprefs[i]` in
 its length check; then `resolveSetSpaceAt`. -/
-def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
+noncomputable def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
     (args : SeLe4n.Kernel.Architecture.SyscallArgDecode.SetSpaceArgs) (st : SystemState) :
     Except KernelError (CSpaceAddr × CSpaceAddr × CSpaceAddr) :=
   match callerExtraCapAddr? st callerTid xc 0, callerExtraCapAddr? st callerTid xc 1,
@@ -3729,7 +3729,7 @@ looked up as the dispatch prologue's `lookupExtraCaps` looks it up — a failed
 walk is `seL4_FailedLookup`, an empty slot `invalidRoot`), then
 `lookupSlotForCNodeOp` on it by `index` and `depth`, seL4's order and answers.
 No right is required of the root: seL4's `lookupTargetSlot` checks none. -/
-def resolveIssuingSlotsAt (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : SeLe4n.CPtr)
+noncomputable def resolveIssuingSlotsAt (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : SeLe4n.CPtr)
     (depth : Nat) (st : SystemState) : Except KernelError (CSpaceAddr × CSpaceAddr) :=
   match st.getTcb? callerTid with
   | none => .error .objectNotFound
@@ -4080,7 +4080,7 @@ domain and the core itself, as seL4's `createObject` takes `ksCurDomain` and
 `getCurrentCPUIndex`.  A VSpace root is carved unassigned (WS-SX SX53.2 part
 4), as seL4 carves one; `ARM_ASIDPool_Assign` gives it an ASID.  Anything else
 is `.invalidArgument`. -/
-def carveRequestOf? (st : SystemState) (executingCore : Concurrency.CoreId)
+noncomputable def carveRequestOf? (st : SystemState) (executingCore : Concurrency.CoreId)
     (newType : KernelObjectType) (sizeBits : Nat) : Except KernelError CarveRequest :=
   match newType with
   | .frame => if sizeBits = 0 then .ok .frame else .error (.invalidArgument 0)
@@ -4282,7 +4282,7 @@ seL4's `seL4_IRQHandler_SetNotification`.  The decode, then the notification
 capability's slot resolved through the caller's own CSpace with the send right
 (`resolveCallerCapSlot … .write`, seL4's `capNtfnCanSend`), then
 `irqHandlerSetNotification`. -/
-def irqHandlerSetNotificationFromCap (tid : SeLe4n.ThreadId)
+noncomputable def irqHandlerSetNotificationFromCap (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (line : Nat)
     (args? : Except KernelError IrqHandlerSetNotificationArgs) : Kernel Unit :=
   fun st =>
@@ -4986,7 +4986,7 @@ either half runs), as `performPageInvocationMap` writes the slot its decode
 found.  Named so the arm and every theorem
 about it read one definition: `vspaceMapFromFrameCap_ok` is the decomposition
 each consumer takes instead of re-splitting four matches. -/
-def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+noncomputable def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (args : VSpaceMapArgs) : Kernel Unit :=
   fun st =>
     match resolveVSpaceMapFrame tid args st with
@@ -5263,7 +5263,7 @@ this root (`find_ret.vspace_root != vspaceRoot`, `invalidCapability 1`); then
 the address is tested (`vspaceMapArgsOfWords`).  The answer is the root and
 the operands the map arm acts on, its ASID the root's own and its frame the
 invoked capability `frameCPtr`. -/
-def resolvePageMapOperands (tid : SeLe4n.ThreadId) (frameCPtr rootCPtr : SeLe4n.CPtr)
+noncomputable def resolvePageMapOperands (tid : SeLe4n.ThreadId) (frameCPtr rootCPtr : SeLe4n.CPtr)
     (frameCap : Capability) (words : PageMapArgs) (st : SystemState) :
     Except KernelError (SeLe4n.ObjId × VSpaceMapArgs) :=
   match resolveCallerCapObject tid rootCPtr (some .write) st with
@@ -6874,7 +6874,7 @@ context's (`schedContextBindNotificationLabelAdmits`,
 `schedContextBindLabelAdmits`), and is refused `flowDenied` otherwise, before
 the bind reads or writes anything else.  Every refusal the resolution itself
 answers runs the capability-only arm `k` as it is. -/
-@[inline] def schedContextBindLabelGate (ctx : LabelingContext) (xc : Nat)
+@[inline] noncomputable def schedContextBindLabelGate (ctx : LabelingContext) (xc : Nat)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.ObjId) (k : Kernel Unit) : Kernel Unit :=
   fun st =>
     match resolveSchedContextBindNotificationCode tid (schedContextBindArgsOf st tid xc) st with
@@ -6954,7 +6954,7 @@ read first, and every refusal they answer runs the capability-only arm `k` as
 it is, so it answers that refusal; where they pass, the assign runs only when
 the root's label is the pool's (`asidPoolAssignLabelAdmits`) and is refused
 `flowDenied` otherwise.  It writes nothing. -/
-@[inline] def asidPoolAssignLabelGate (ctx : LabelingContext) (xc : Nat)
+@[inline] noncomputable def asidPoolAssignLabelGate (ctx : LabelingContext) (xc : Nat)
     (tid : SeLe4n.ThreadId) (pool : SeLe4n.ObjId) (k : Kernel Unit) : Kernel Unit :=
   fun st =>
     match callerExtraCapAddr? st tid xc 0 with
@@ -7397,6 +7397,24 @@ theorem notificationWaitCrossCoreDispatchChecked_ok_inner {ctx : LabelingContext
     · simp only [hF, hE, Bool.false_eq_true, ↓reduceIte] at h; exact h
   · simp only [hF, Bool.false_eq_true, ↓reduceIte] at h; cases h
 
+
+/-- A receive that completes a signal finds its bound notification's word
+pending: the wait it runs consumes and never parks. -/
+theorem receiveCompletesSignal_pendingBadge_ne_none {ctx : LabelingContext}
+    {st : SystemState} {tid : SeLe4n.ThreadId} (h : receiveCompletesSignal ctx st tid = true)
+    {ntfn : Notification} (hN : st.getNotification? (receiverBoundNotification st tid) = some ntfn) :
+    ntfn.pendingBadge ≠ none := fun e => by
+  unfold receiveCompletesSignal at h
+  unfold receiverBoundNotification at hN
+  cases hT : st.getTcb? tid with
+  | none => rw [hT] at h; cases h
+  | some t =>
+      rw [hT] at h hN
+      dsimp only at hN
+      simp only [Bool.and_eq_true] at h
+      have h2 := h.1.2
+      rw [hN] at h2
+      simp [e] at h2
 /-- **A receive that completes its bound notification** took the wait's
 consumption: the consumed word, a pre-state scheduler, and the badge register
 written over it. -/

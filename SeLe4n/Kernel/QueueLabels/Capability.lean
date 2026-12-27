@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.QueueLabels.Timer
+import SeLe4n.Kernel.QueueLabels.SchedulingFrames
 import SeLe4n.Kernel.KernelRecords.Dispatch
 
 /-! # The capability-only arms keep the endpoint waiters
@@ -363,11 +363,114 @@ theorem storeObject_asidBindingsSub {st st' : SystemState} {k : SeLe4n.ObjId} {o
         unfold SystemState.asidPoolAt?; rw [storeObject_objects_ne st st' k oid _ hk hInv hS]
       rw [hP] at hL; exact hL
 
+/-! ### WS-WQ WQ3.3: a re-sorted waiter rejoins between held neighbours
+
+The re-sort takes a waiter off its ring, rewrites its priority and puts it
+back.  The rejoin writes the links of the ring's first waiter and of the thread
+it joins before, and the label invariant reads those links through the ring's
+view (`TCB.ringHeld`), so both must be held by the ring.  Both are members of
+the ring before the waiter left, other than the waiter, so the rings
+(`waitRingsConsistent`) hold them. -/
+
+/-- An insert of an object that is no thread over a slot holding no thread keeps
+every ring read. -/
+theorem ringFieldsAgree_insert_nonTcb {o : ObjectStore} {id : SeLe4n.ObjId}
+    {obj : KernelObject} (hOld : ∀ t, o[id]? ≠ some (.tcb t)) (hNew : ∀ t, obj ≠ .tcb t)
+    (hInv : o.invExt) : WaitRing.RingFieldsAgree o (o.insert id obj) := by
+  intro k
+  by_cases hk : k = id
+  · subst hk
+    rw [ObjectStore.getElem?_insert_self _ _ _ hInv]
+    exact Or.inl ⟨hOld, fun t e => hNew t (Option.some.inj e)⟩
+  · rw [ObjectStore.getElem?_insert_ne _ _ hk hInv]
+    exact WaitRing.RingFieldsAgree.refl _ k
+
+/-- An insert of an object that is no thread keeps whether a ring holds a
+thread's pair. -/
+theorem WaitRing.HeldAt.insert_nonTcb {o : ObjectStore} {id : SeLe4n.ObjId}
+    {obj : KernelObject} (hNew : ∀ t, obj ≠ .tcb t) (hInv : o.invExt) {w : WaitRing.Word}
+    (h : WaitRing.HeldAt o w) : WaitRing.HeldAt (o.insert id obj) w :=
+  h.of_tcbAt fun x hx => by
+    by_cases hk : WaitRing.keyOf w = id
+    · rw [hk, ObjectStore.getElem?_insert_self _ _ _ hInv] at hx
+      exact absurd (Option.some.inj hx) (hNew x)
+    · rwa [ObjectStore.getElem?_insert_ne _ _ hk hInv] at hx
+
+/-- **A ring a waiter has left still holds its members' pairs**: after `t`
+leaves the ring of `nid` (`WaitRing.removeLinks`), the ring's new first waiter
+and the point any thread would join it at are members of the ring before other
+than `t`, so any table that agrees with the unlinked one off the holder and `t`
+holds them, as the rings held them before. -/
+theorem waitRingsConsistent.heldAt_afterRemove {st : SystemState}
+    (hC : waitRingsConsistent st) {nid : SeLe4n.ObjId} {obj : KernelObject}
+    {t : SeLe4n.ThreadId} {tt : TCB}
+    (hN : st.objects[nid]? = some obj) (hNH : obj.isRingHolder)
+    (hT : st.objects[t.toObjId]? = some (.tcb tt)) (hB : tt.ipcState.ringWait? = some nid)
+    {o' : ObjectStore}
+    (hA : ∀ k, k ≠ nid → k ≠ t.toObjId →
+      o'[k]? = (WaitRing.removeLinks st.objects obj.ringHeadCode t.word)[k]?) :
+    (WaitRing.removeHead st.objects obj.ringHeadCode t.word ≠ 0 →
+      WaitRing.HeldAt o' (WaitRing.removeHead st.objects obj.ringHeadCode t.word)) ∧
+    (∀ w, WaitRing.removeHead st.objects obj.ringHeadCode t.word ≠ 0 →
+      WaitRing.insertPoint o' (WaitRing.removeHead st.objects obj.ringHeadCode t.word) w ≠ 0 →
+      WaitRing.HeldAt o'
+        (WaitRing.insertPoint o' (WaitRing.removeHead st.objects obj.ringHeadCode t.word) w)) := by
+  obtain ⟨q, hq⟩ := hC.holderRing hN hNH
+  have htq : t.word ∈ q := hq.mem_of_waits hT hB
+  obtain ⟨l1, l2, hqe, hI1⟩ := WaitRing.remove_inv hq.1 (fun x hx => hq.live hx) htq
+  have hL := WaitRing.LinkRewrite.removeLinks st.objects obj.ringHeadCode t.word
+  have hnd : t.word ∉ l1 ++ l2 := by
+    have h1 := hq.1.nodup
+    rw [hqe] at h1
+    exact (List.nodup_cons.mp (List.perm_middle.nodup_iff.mp h1)).1
+  have hKey : ∀ x ∈ l1 ++ l2, x ∈ q ∧ WaitRing.keyOf x ≠ nid ∧ WaitRing.keyOf x ≠ t.toObjId := by
+    intro x hx
+    have hxq : x ∈ q := by
+      rw [hqe]; rcases List.mem_append.mp hx with h | h
+      · exact List.mem_append_left _ h
+      · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)
+    refine ⟨hxq, fun e => ?_, fun e => hnd (WaitRing.keyOf_eq_toObjId e ▸ hx)⟩
+    obtain ⟨-, y, hy⟩ := hq.live hxq
+    rw [e, hN] at hy; cases hy
+    exact absurd hNH (by simp [KernelObject.isRingHolder])
+  have hHeld : ∀ x ∈ l1 ++ l2, WaitRing.HeldAt o' x := by
+    intro x hx y hy
+    obtain ⟨hxq, hk1, hk2⟩ := hKey x hx
+    have hH := hq.heldAt hC hxq
+    have hy1 : (WaitRing.removeLinks st.objects obj.ringHeadCode t.word)[WaitRing.keyOf x]? =
+        some (.tcb y) := by rw [← hA _ hk1 hk2]; exact hy
+    rcases hL.2.2 (WaitRing.keyOf x) with e | ⟨y0, y1, h0, h1, r⟩
+    · exact hH y (by rw [← e]; exact hy1)
+    · rw [h1] at hy1; cases hy1
+      have := hH y0 h0
+      unfold TCB.Holds at this ⊢
+      rw [tcbNtfnLinkRewrite.ipcState r, tcbNtfnLinkRewrite.runCoreCode r]; exact this
+  have hI' : WaitRing.Inv (WaitRing.view o'
+      (WaitRing.removeHead st.objects obj.ringHeadCode t.word)) (l1 ++ l2) :=
+    hI1.view_congr fun x hx => hA _ (hKey x hx).2.1 (hKey x hx).2.2
+  have hMem : WaitRing.removeHead st.objects obj.ringHeadCode t.word ≠ 0 →
+      WaitRing.removeHead st.objects obj.ringHeadCode t.word ∈ l1 ++ l2 := by
+    intro h0
+    have hh : WaitRing.removeHead st.objects obj.ringHeadCode t.word = (l1 ++ l2).headD 0 :=
+      hI'.head
+    revert hh
+    cases l1 ++ l2 with
+    | nil => intro hh; exact absurd hh h0
+    | cons a r => intro hh; simp only [List.headD_cons] at hh; rw [hh]; exact List.mem_cons_self
+  refine ⟨fun h0 => hHeld _ (hMem h0), fun w h0 hb => ?_⟩
+  rcases WaitRing.insertPoint_eq_zero_or_mem hI' h0 w with e | hm
+  · exact absurd e hb
+  · exact hHeld _ hm
+
 /-- WS-WQ: **a notification waiter put back on its ring** by its priority:
 every link the walk writes names a thread of the waiter's label, and the
 notification's first waiter is the waiter or the old first waiter. -/
 theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
-    (n : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word) :
+    (n : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word)
+    (hHeld : ∀ notif, st.getNotification? n = some notif → notif.waitHeadCode ≠ 0 →
+      WaitRing.HeldAt st.objects notif.waitHeadCode ∧
+      (WaitRing.insertPoint st.objects notif.waitHeadCode tid.word ≠ 0 →
+        WaitRing.HeldAt st.objects (WaitRing.insertPoint st.objects notif.waitHeadCode tid.word))) :
     QueueLabelsNtfnGrowFrame tid n st
       (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
   have F := RecordsCoreFrame.requeueNtfnWaiter st tid n hInv
@@ -381,11 +484,19 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
       · dsimp only
         obtain ⟨hBd, hHd⟩ := notificationLabelsAgree_notification H hN
         have hhF := H.fits_ntfnHead ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)
+        have hOld : ∀ t, st.objects[n]? ≠ some (.tcb t) := fun t e => by
+          rw [(SystemState.getNotification?_eq_some_iff _ _ _).mp hN] at e; cases e
         refine notificationLabelsAgree.linkNtfnWaiter
           (notificationLabelsAgree.insert hInv H (notificationLabelsAgree.ntfn_entry
             (fun u hu => hBd u (by
               simpa [SchedContext.PriorityManagement.notificationRejoined] using hu))
-            (fun u hu => ?_) (WaitRing.headAfterInsert_fits _ hhF hwF))) (fun h0 => ?_) hwF hhF
+            (fun u hu => ?_) (WaitRing.headAfterInsert_fits _ hhF hwF))) (fun h0 => ?_)
+          (fun h0 => (hHeld notif hN h0).1.insert_nonTcb (fun _ e => by cases e) hInv)
+          (fun h0 hb => by
+            unfold SystemState.rewriteObject at hb ⊢
+            rw [(ringFieldsAgree_insert_nonTcb hOld (fun _ e => by cases e) hInv).insertPoint]
+              at hb ⊢
+            exact ((hHeld notif hN h0).2 hb).insert_nonTcb (fun _ e => by cases e) hInv) hwF hhF
         · simp only [SchedContext.PriorityManagement.notificationRejoined, Notification.waitHead,
             WaitRing.headAfterInsert] at hu
           split at hu
@@ -412,7 +523,11 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
 /-- WS-WQ: **an endpoint waiter put back on its ring** by its priority: a
 growth at the waiter and its endpoint, as the block that first queued it. -/
 theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word) :
+    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word)
+    (hHeld : ∀ ep, st.getEndpoint? e = some ep → ep.waitHeadCode ≠ 0 →
+      WaitRing.HeldAt st.objects ep.waitHeadCode ∧
+      (WaitRing.insertPoint st.objects ep.waitHeadCode tid.word ≠ 0 →
+        WaitRing.HeldAt st.objects (WaitRing.insertPoint st.objects ep.waitHeadCode tid.word))) :
     QueueLabelsGrowFrame tid e st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
   cases hE : st.getEndpoint? e with
   | none =>
@@ -435,9 +550,16 @@ theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.Th
       rw [SystemState.getEndpointWitnessed?_eq_some hE]
       dsimp only
       have hhF := HN.fits_epHead hE'
+      have hOld : ∀ t, st.objects[e]? ≠ some (.tcb t) := fun t h => by rw [hE'] at h; cases h
       refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.insert hInv HN
           (WaitRing.headAfterInsert_fits _ hhF hwF))
         (fun h0 => (hh ⟨ep.waitHeadCode⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, h0])).trans hW.symm)
+        (fun h0 => (hHeld ep hE h0).1.insert_nonTcb (fun _ h => by cases h) hInv)
+        (fun h0 hb => by
+          unfold SystemState.rewriteObject at hb ⊢
+          rw [(ringFieldsAgree_insert_nonTcb hOld (fun _ h => by cases h) hInv).insertPoint]
+            at hb ⊢
+          exact ((hHeld ep hE h0).2 hb).insert_nonTcb (fun _ h => by cases h) hInv)
         hwF hhF, ?_⟩
       refine EndpointQueueLabelsKept.of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _) ctx
         (endpointQueueLabelsAgree.insert hInv HQ fun u hu => ?_)
@@ -454,6 +576,20 @@ theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.Th
       fun ctx hW HQ HN => (hL ctx hW HN HQ).1, fun ctx hW HN HQ => (hL ctx hW HN HQ).2, F.invExt,
       F.bindingsSub⟩
 
+/-- The re-bucket of a queued thread between scheduling points: a queued
+thread is runnable (`currentDequeuedUnique`), so ready. -/
+theorem RecordsFrame.migrateRunQueueBucketOnCore_of_dequeued (st : SystemState)
+    (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) (home : CoreId) (hR : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hInv : st.objects.invExt) :
+    RecordsFrame st (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore st t p home) := by
+  unfold SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
+  split
+  · rename_i hq
+    refine RecordsFrame.runRequeueOnCore _ _ _ _ hR (fun x hx => ?_) hInv
+    obtain ⟨y, hy, hr⟩ := hD.queuedRunnable _ _ hq
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hy] at hx; cases hx; exact hr.1
+  · exact RecordsFrame.refl hInv
+
 namespace QueueLabelsStage
 
 variable {ctx : LabelingContext}
@@ -463,36 +599,90 @@ leaves its ring, takes its priority and rejoins under the label its own wait
 carries: a notification's gate, or the endpoint's label, which every endpoint
 waiter has (`endpointWaitersLabelsEqual`). -/
 theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (p : SeLe4n.Priority) (hInv : st.objects.invExt) (hR : tid.isReserved = false) :
+    (p : SeLe4n.Priority) (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hR : tid.isReserved = false) :
     QueueLabelsStage ctx st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  -- WS-WQ WQ3.3: the rejoin's neighbours are held: members of the ring the
+  -- waiter left, which the priority write does not touch.
+  have rejoin : ∀ {t : TCB} {n : SeLe4n.ObjId} {obj : KernelObject} {X : SystemState},
+      st.objects[tid.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = some n →
+      st.objects[n]? = some obj → obj.isRingHolder →
+      (∀ k, k ≠ n → k ≠ tid.toObjId →
+        X.objects[k]? = (WaitRing.removeLinks st.objects obj.ringHeadCode tid.word)[k]?) →
+      ∀ h : UInt64, h = WaitRing.removeHead st.objects obj.ringHeadCode tid.word → h ≠ 0 →
+        WaitRing.HeldAt X.objects h ∧ (WaitRing.insertPoint X.objects h tid.word ≠ 0 →
+          WaitRing.HeldAt X.objects (WaitRing.insertPoint X.objects h tid.word)) := by
+    intro t n obj X hTo hW hO hNH hA h hh h0
+    subst hh
+    have H := hRings.heldAt_afterRemove hO hNH hTo hW hA
+    exact ⟨H.1 h0, H.2 _ h0⟩
   have epArm : ∀ (t : TCB) (e : SeLe4n.ObjId), st.getTcb? tid = some t →
       ipcWaitsOnEndpoint t.ipcState e →
       QueueLabelsStage ctx st (SchedContext.PriorityManagement.requeueEpWaiter
         (SchedContext.PriorityManagement.updatePrioritySource
           (SeLe4n.Kernel.removeFromBlockingEndpoint st tid e) tid tcb p) tid e) := by
     intro t e hT hB H
-    have F1 := QueueLabelsFrame.removeFromBlockingEndpoint st tid e hInv
+    have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+    have hW : t.ipcState.ringWait? = some e := by
+      rcases hB with h | h | h <;> rw [h] <;> rfl
+    obtain ⟨obj, hO, hF⟩ := hRings.holder hTo hW
+    obtain ⟨ep0, rfl⟩ : ∃ ep0, obj = .endpoint ep0 := by
+      rcases hB with h | h | h <;> rw [h] at hF <;> cases obj <;>
+        first | exact ⟨_, rfl⟩ | exact absurd hF (by simp [ThreadIpcState.ringHolderFits])
+    have F1 := QueueLabelsFrame.removeFromBlockingEndpoint st tid e hInv hRings
+      (hRings.heldAt_of_waits hTo hW)
     have F2 := F1.trans
       (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
+    obtain ⟨⟨ep', hE', hHc⟩, hOff⟩ := removeFromBlockingEndpoint_removed (tid := tid) hInv hO
+    have hte : tid.toObjId ≠ e := fun h => by rw [h, hO] at hTo; cases hTo
+    have hA : ∀ k, k ≠ e → k ≠ tid.toObjId →
+        (SchedContext.PriorityManagement.updatePrioritySource
+          (SeLe4n.Kernel.removeFromBlockingEndpoint st tid e) tid tcb p).objects[k]? =
+          (WaitRing.removeLinks st.objects ep0.waitHeadCode tid.word)[k]? := fun k hk1 hk2 => by
+      unfold SchedContext.PriorityManagement.updatePrioritySource
+      rw [SystemState.updateTcb_objects_ne _ _ _ _ (Ne.symm hk2) F1.invExt, hOff k hk1]
     have G := QueueLabelsGrowFrame.requeueEpWaiter _ tid e F2.invExt
-      (H.2.1.fits_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT))
+      (H.2.1.fits_tcb hTo) fun ep hE h0 => by
+        have hEo := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
+        unfold SchedContext.PriorityManagement.updatePrioritySource at hEo
+        rw [SystemState.updateTcb_objects_ne _ _ _ _ hte F1.invExt, hE'] at hEo
+        cases hEo
+        exact rejoin hTo hW hO (by simp [KernelObject.isRingHolder]) hA _ hHc h0
     have hL : ctx.threadLabelOf tid = ctx.endpointLabelOf e :=
-      H.1.label (lookupTcb_of_objects_of_not_reserved st tid t
-        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by simp [hR])) hB
+      H.1.label (lookupTcb_of_objects_of_not_reserved st tid t hTo (by simp [hR])) hB
     exact G.stage hL (F2.stage H)
   unfold SchedContext.PriorityManagement.reprioritiseThread
   split
   · next t hT =>
     split
     · next n hB =>
-      have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv
+      have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+      have hW : t.ipcState.ringWait? = some n := by rw [hB]; rfl
+      obtain ⟨obj, hO, hF⟩ := hRings.holder hTo hW
+      obtain ⟨n0, rfl⟩ : ∃ n0, obj = .notification n0 := by
+        rw [hB] at hF
+        cases obj <;>
+          first | exact ⟨_, rfl⟩ | exact absurd hF (by simp [ThreadIpcState.ringHolderFits])
+      have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv hRings
       have F2 := F1.trans
         (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
+      obtain ⟨⟨n', hN', hHc⟩, hOff⟩ := removeFromNotificationWaitQueue_removed hInv hO hTo hB
+      have htn : tid.toObjId ≠ n := fun h => by rw [h, hO] at hTo; cases hTo
+      have hA : ∀ k, k ≠ n → k ≠ tid.toObjId →
+          (SchedContext.PriorityManagement.updatePrioritySource
+            (removeFromNotificationWaitQueue st tid) tid tcb p).objects[k]? =
+            (WaitRing.removeLinks st.objects n0.waitHeadCode tid.word)[k]? := fun k hk1 hk2 => by
+        unfold SchedContext.PriorityManagement.updatePrioritySource
+        rw [SystemState.updateTcb_objects_ne _ _ _ _ (Ne.symm hk2) F1.invExt, hOff k hk1]
       intro H
       have G := QueueLabelsNtfnGrowFrame.requeueNtfnWaiter _ tid n F2.invExt
-        (H.2.1.fits_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT))
-      have hG : notificationFlowGate ctx n tid = true :=
-        (H.2.1 _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB
+        (H.2.1.fits_tcb hTo) fun notif hN h0 => by
+          have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
+          unfold SchedContext.PriorityManagement.updatePrioritySource at hNo
+          rw [SystemState.updateTcb_objects_ne _ _ _ _ htn F1.invExt, hN'] at hNo
+          cases hNo
+          exact rejoin hTo hW hO (by simp [KernelObject.isRingHolder]) hA _ hHc h0
+      have hG : notificationFlowGate ctx n tid = true := (H.2.1 _ _ hTo).1 n hB
       exact G.stage hG (F2.stage H)
     · next e hB => exact epArm t e hT (by rw [hB]; exact .inl rfl)
     · next e hB => exact epArm t e hT (by rw [hB]; exact .inr (.inr rfl))
@@ -500,24 +690,36 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
     · exact (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)).stage
   · exact (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)).stage
 
-/-- The priority ops' shared effect: the re-sorting write, then frames. -/
+/-- The priority ops' shared effect: the re-sorting write, then frames.  The
+re-bucket moves a queued thread, which is ready between scheduling points
+(`currentDequeuedUnique`), and the preemption seam reads the queues agreeing
+with the links. -/
 theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt) (hR : t.isReserved = false)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRq : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hR : t.isReserved = false)
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st t tcb p ec b =
       .ok (st', sgi?)) : QueueLabelsStage ctx st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  have F1 := reprioritiseThread (ctx := ctx) st t tcb p hInv hR
+  have F1 := reprioritiseThread (ctx := ctx) st t tcb p hInv hRings hR
   have hI1 :=
     SchedContext.PriorityManagement.reprioritiseThread_preserves_objects_invExt st t tcb p hInv
-  have R2 := RecordsFrame.migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) hI1
+  have S1 := reprioritiseThread_runQueueStage st t tcb p hRings
+  have hR1 := (S1.1.links hInv hRq).2
+  have R2 := RecordsFrame.migrateRunQueueBucketOnCore_of_dequeued _ t p (determineTargetCore st t)
+    hR1 (S1.2.1 none hInv hRq hR1 hD) hI1
+  have S2 := S1.trans (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage
+    _ t p (determineTargetCore st t))
   have R3 := R2.trans (RecordsFrame.markKeyChangeFor _ t tcb.schedKey R2.invExt)
-  exact F1.trans
-    (QueueLabelsStage.of_frame (R3.trans (RecordsFrame.priorityRescheduleOnCore R3.invExt h)))
+  have S3 := S2.trans (markKeyChangeFor_runQueueStage _ t tcb.schedKey)
+  have hR3 := (S3.1.links hInv hRq).2
+  exact F1.trans (QueueLabelsStage.of_frame (R3.trans (RecordsFrame.priorityRescheduleOnCore
+    R3.invExt hR3 (currentReadyOn_of_dequeued (S3.2.1 none hInv hRq hR3 hD) ec) h)))
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRq : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique)
     (h : SchedContext.PriorityManagement.setPriorityOnCore st vCaller vTarget p ec =
       .ok (st', sgi?)) : QueueLabelsStage ctx st st' := by
   unfold SchedContext.PriorityManagement.setPriorityOnCore at h
@@ -525,13 +727,14 @@ theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.Valid
   · split at h
     · cases h
     · split at h
-      · exact applyPriorityChangeOnCore hInv (ValidThreadId.isReserved_false vTarget) h
+      · exact applyPriorityChangeOnCore hInv hRings hRq hD (ValidThreadId.isReserved_false vTarget) h
       · cases h
   · cases h
 
 theorem setMCPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRq : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique)
     (h : SchedContext.PriorityManagement.setMCPriorityOnCore st vCaller vTarget p ec =
       .ok (st', sgi?)) : QueueLabelsStage ctx st st' := by
   unfold SchedContext.PriorityManagement.setMCPriorityOnCore at h
@@ -544,9 +747,16 @@ theorem setMCPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.Val
         have hS := RecordsFrame.rewriteObject (o := .tcb { targetTcb with maxControlledPriority := p })
           (SystemState.rewriteAdmissible_tcb hTarget _) hInv
           (by rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget]; rfl)
+        have S := SystemState.RunQueueStage.rewriteObject_tcb (t' := { targetTcb with maxControlledPriority := p })
+          hTarget (fun _ => by rfl) (SystemState.rewriteAdmissible_tcb hTarget _)
+        have hR1 := (S.1.links hInv hRq).2
         split at h
         · exact (QueueLabelsStage.of_frame hS).trans
-            (applyPriorityChangeOnCore hS.invExt (ValidThreadId.isReserved_false vTarget) h)
+            (applyPriorityChangeOnCore hS.invExt
+              (waitRingsConsistent_rewriteObject_tcb_keeping hInv
+                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget) _ hRings rfl
+                (WaitRing.SameRingFields.refl _) rfl) hR1 (S.2.1 none hInv hRq hR1 hD)
+              (ValidThreadId.isReserved_false vTarget) h)
         · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact QueueLabelsStage.of_frame hS
       · cases h
   · cases h
@@ -826,47 +1036,74 @@ theorem asidControlMakePool {parent : CSpaceAddr} {rootCap? : Option Capability}
   cases hV
 
 /-- **The retire of what a final delete destroyed**: a node's line, or the
-finalisation and the object's retire. -/
+finalisation and the object's retire.  The finalisation reads the rings and the
+run queue's refinement off the reachable bundle the delete carries. -/
 theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
-    (hInv : st.objects.invExt) :
+    (hB : reachableDeleteBundle st) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
+  have hInv := hB.1.objects_invExt
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
   · exact of_objects_eq hInv (retireIrqNode_objects _ _) (retireIrqNode_asidPools _ _)
-  · exact ((refl hInv).andThen fun hI => finaliseFinalObject target _ hI).andThen fun hI =>
-      retireFinalObject ec target finalWord _ hI
+  · exact (finaliseFinalObject target _ hInv hB.1.runQueueRefined hB.1.waitRingsConsistent).andThen
+      fun hI => retireFinalObject ec target finalWord _ hI
 
 /-- **The finalising delete**: the slot's delete, the destroyed capabilities'
 finalisation (VSpace roots and page-table entries alone), then the retire. -/
 theorem cspaceDeleteSlotFinalising {ec : CoreId} {addr : CSpaceAddr} {st st' : SystemState}
-    (hInv : st.objects.invExt)
+    (hB : reachableDeleteBundle st)
     (h : _root_.SeLe4n.Kernel.cspaceDeleteSlotFinalising ec addr st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr st _ h
-  have F1 := of_frame (RecordsFrame.cspaceDeleteSlot hInv hD)
+  have hB2 := cspaceDeleteSlotTeardown_preserves_reachableDeleteBundle hB hD hF
+  have F1 := of_frame (RecordsFrame.cspaceDeleteSlot hB.1.objects_invExt hD)
   obtain ⟨hI2, hW2, -⟩ := finaliseDestroyedCapabilities_ok_frame ec _ _ st1 st2 F1.invExt hF
   exact (F1.andThen fun _ => of_vspaceObjectOnlyWrite hW2 hI2
-    (finaliseDestroyedCapabilities_asidPools ec _ _ hF)).andThen fun hI =>
-    retireFinalisedObject ec _ _ st2 hI
+    (finaliseDestroyedCapabilities_asidPools ec _ _ hF)).andThen fun _ =>
+    retireFinalisedObject ec _ _ st2 hB2
+
+/-- What the finalising delete chains carry: the frame so far and the reachable
+bundle at the state reached. -/
+def DeleteChainCarried (st s : SystemState) : Prop :=
+  QueueLabelsFrame st s ∧ reachableDeleteBundle s
+
+theorem DeleteChainCarried.start {st : SystemState} (hB : reachableDeleteBundle st) :
+    DeleteChainCarried st st :=
+  ⟨refl hB.1.objects_invExt, hB⟩
+
+theorem DeleteChainCarried.delete {ec : CoreId} {st s s' : SystemState} {c : CSpaceAddr}
+    (hQ : DeleteChainCarried st s)
+    (hD : _root_.SeLe4n.Kernel.cspaceDeleteSlotFinalising ec c s = .ok ((), s')) :
+    DeleteChainCarried st s' :=
+  ⟨hQ.1.andThen fun _ => cspaceDeleteSlotFinalising hQ.2 hD,
+    cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle ec c s s' hQ.2 hD⟩
+
+theorem DeleteChainCarried.finalise (d : UInt64) {st s : SystemState}
+    (hQ : DeleteChainCarried st s) :
+    DeleteChainCarried st (_root_.SeLe4n.Kernel.finaliseFinalObject d s) :=
+  ⟨hQ.1.andThen fun hI => finaliseFinalObject d _ hI hQ.2.1.runQueueRefined
+      hQ.2.1.waitRingsConsistent,
+    finaliseFinalObject_preserves_reachableDeleteBundle d s hQ.2⟩
+
+theorem DeleteChainCarried.exchange (a b : SlotRef) {st s : SystemState}
+    (hQ : DeleteChainCarried st s) : DeleteChainCarried st (s.exchangeSlots a b) :=
+  ⟨hQ.1.andThen fun hI => of_frame (RecordsFrame.exchangeSlots hI a b),
+    exchangeSlots_preserves_reachableDeleteBundle hQ.2 a b⟩
 
 theorem cspaceDeleteSlotZombie {ec : CoreId} {addr : CSpaceAddr} {st st' : SystemState}
-    (hInv : st.objects.invExt)
+    (hB : reachableDeleteBundle st)
     (h : _root_.SeLe4n.Kernel.cspaceDeleteSlotZombie ec addr st = .ok ((), st')) :
     QueueLabelsFrame st st' :=
-  cspaceDeleteSlotZombie_closed (QueueLabelsFrame st)
-    (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
-    (fun a b _ F _ _ => F.andThen fun hI => of_frame (RecordsFrame.exchangeSlots hI a b))
-    (refl hInv) h
+  (cspaceDeleteSlotZombie_closed (DeleteChainCarried st)
+    (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d)
+    (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB) h).1
 
 theorem cspaceRevokeCdtFinalising {ec : CoreId} {addr : CSpaceAddr} {st st' : SystemState}
-    (hInv : st.objects.invExt)
+    (hB : reachableDeleteBundle st)
     (h : _root_.SeLe4n.Kernel.cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) :
     QueueLabelsFrame st st' :=
-  cspaceRevokeCdtFinalising_closed (QueueLabelsFrame st)
-    (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
-    (fun a b _ F _ _ => F.andThen fun hI => of_frame (RecordsFrame.exchangeSlots hI a b))
-    (refl hInv) h
+  (cspaceRevokeCdtFinalising_closed (DeleteChainCarried st)
+    (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d)
+    (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB) h).1
 
 theorem threadSlotSet (ec : CoreId) {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
@@ -886,17 +1123,15 @@ theorem copyThreadSpaces (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.Val
     fun _ => threadSlotSet ec hI2 hT2 _ _ _ _ _
 
 theorem copyThreadSpacesZombie (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
-    {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr} (hInv : st.objects.invExt)
+    {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr} (hB : reachableDeleteBundle st)
     (hStep : _root_.SeLe4n.Kernel.copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
     QueueLabelsFrame st st' := by
   have hChain : ∀ s, FinalisingDeleteChain ec st s → QueueLabelsFrame st s := fun _ hR =>
-    hR.closed (QueueLabelsFrame st)
-      (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-      (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
-      (fun a b _ F _ _ => F.andThen fun hI => of_frame (RecordsFrame.exchangeSlots hI a b))
-      (refl hInv)
+    (hR.closed (DeleteChainCarried st)
+      (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d)
+      (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB)).1
   rcases copyThreadSpacesZombie_cases hStep with h1 | ⟨s, hR, rfl | h2⟩
-  · exact copyThreadSpaces ec hInv h1
+  · exact copyThreadSpaces ec hB.1.objects_invExt h1
   · exact hChain _ hR
   · exact (hChain s hR).andThen fun hI => copyThreadSpaces ec hI h2
 
@@ -911,32 +1146,46 @@ theorem setIPCBufferOp (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.Valid
     updateTcb _ vtid.val (f := fun t => { t with ipcBuffer := addr }) hI fun _ => TcbWaitsKept.of_ipc rfl
 
 theorem irqHandlerSetNotification {ec : CoreId} {line : Nat} {src : CSpaceAddr}
-    {st st' : SystemState} (hInv : st.objects.invExt)
+    {st st' : SystemState} (hB : reachableDeleteBundle st)
     (hStep : _root_.SeLe4n.Kernel.irqHandlerSetNotification ec line src st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
-  obtain ⟨-, st1, -, -, -, hZ, hC⟩ := irqHandlerSetNotification_ok hInv hStep
-  exact (cspaceDeleteSlotZombie hInv hZ).andThen fun hI => of_frame (RecordsFrame.cspaceCopy hI hC)
+  obtain ⟨-, st1, -, -, -, hZ, hC⟩ := irqHandlerSetNotification_ok hB.1.objects_invExt hStep
+  exact (cspaceDeleteSlotZombie hB hZ).andThen fun hI => of_frame (RecordsFrame.cspaceCopy hI hC)
 
 theorem irqHandlerClear {ec : CoreId} {line : Nat} {st st' : SystemState}
-    (hInv : st.objects.invExt)
+    (hB : reachableDeleteBundle st)
     (hStep : _root_.SeLe4n.Kernel.irqHandlerClear ec line st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
   unfold _root_.SeLe4n.Kernel.irqHandlerClear at hStep
   split at hStep
   · cases hStep
-  exact cspaceDeleteSlotZombie hInv hStep
+  exact cspaceDeleteSlotZombie hB hStep
 
 /-- **The thread restart** (seL4 `restart`): a resume, or a suspend then a
 resume, each after the fault retire; or nothing. -/
 theorem restartThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {executingCore : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hHd : holdersNameTheirContexts st)
+    (hNI : isIdleThreadId vtid.val = false)
     (h : Lifecycle.Suspend.restartThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
     QueueLabelsFrame st st' := by
   rcases Lifecycle.Suspend.restartThreadOnCore_cases h with hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
-  · exact (retirePendingFaultForResume st vtid.val hInv).andThen fun h' => resumeThreadOnCore h' hRes
-  · exact ((suspendThreadOnCore hInv hSus).andThen fun h' =>
-      retirePendingFaultForResume st1 vtid.val h').andThen fun h' => resumeThreadOnCore h' hRes
+  · have S := retirePendingFaultForResume_runQueueStage st vtid.val
+    have hR1 := (S.1.links hInv hRQ).2
+    exact (retirePendingFaultForResume st vtid.val hInv).andThen fun h' =>
+      resumeThreadOnCore h' hR1 (hHd.retirePendingFaultForResume _ hInv)
+        (S.2.1 none hInv hRQ hR1 hD) hRes
+  · have S1 := suspendThreadOnCore_runQueueEntryStage hNI hRings hSus
+    have F1 := suspendThreadOnCore hInv hRings hRQ hD hNI hSus
+    have hR1 := (S1.1.links hInv hRQ).2
+    have hD1 := S1.2 hInv hRQ hR1 hD
+    have hH1 := suspendThreadOnCore_holdersNameTheirContexts hInv hHd hSus
+    have S2 := retirePendingFaultForResume_runQueueStage st1 vtid.val
+    have hR2 := (S2.1.links F1.invExt hR1).2
+    exact (F1.andThen fun h' => retirePendingFaultForResume st1 vtid.val h').andThen fun h' =>
+      resumeThreadOnCore h' hR2 (hH1.retirePendingFaultForResume _ F1.invExt)
+        (S2.2.1 none F1.invExt hR1 hR2 hD1) hRes
   · exact refl hInv
 
 end QueueLabelsFrame
@@ -953,8 +1202,13 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
     (hNB : ∀ o, decoded.syscallId = .tcbBindNotification → cap.target ≠ .object o)
     (hNA : ∀ pool, decoded.syscallId = .asidPoolAssign → cap.target ≠ .asidPool pool)
     (hNP : decoded.syscallId ≠ .tcbSetPriority) (hNM : decoded.syscallId ≠ .tcbSetMCPriority)
-    (hInv : st.objects.invExt) (hReady : st.retypeReady) (hStep : k st = .ok ((), st')) :
+    (hB : reachableDeleteBundle st) (hD : st.currentDequeuedUnique)
+    (hHd : holdersNameTheirContexts st) (hReady : st.retypeReady)
+    (hStep : k st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
+  have hInv := hB.1.objects_invExt
+  have hRings := hB.1.waitRingsConsistent
+  have hRq := hB.1.runQueueRefined
   unfold dispatchCapabilityOnly at hArm
   cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
   case cspaceDelete =>
@@ -967,7 +1221,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           simp only [hDec] at hStep
           split at hStep
           · cases hStep
-          exact QueueLabelsFrame.cspaceDeleteSlotZombie hInv hStep
+          exact QueueLabelsFrame.cspaceDeleteSlotZombie hB hStep
     all_goals try cases hStep
   case cspaceRevoke =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -979,7 +1233,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           simp only [hDec] at hStep
           split at hStep
           · cases hStep
-          exact QueueLabelsFrame.cspaceRevokeCdtFinalising hInv hStep
+          exact QueueLabelsFrame.cspaceRevokeCdtFinalising hB hStep
     all_goals try cases hStep
   case mintReplyCap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1056,7 +1310,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           | ok args =>
               simp only [hDec] at hStep
               split at hStep
-              · exact QueueLabelsFrame.of_frame (RecordsFrame.schedControlConfigure hInv hStep)
+              · exact QueueLabelsFrame.of_frame (RecordsFrame.schedControlConfigure_of_dequeued hInv hRq hD hStep)
               · cases hStep
     all_goals try cases hStep
   case schedContextBind =>
@@ -1082,7 +1336,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
               | error e => simp only [hVal] at hStep; cases hStep
               | ok vScId =>
                   simp only [hVal] at hStep
-                  exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextBind hInv hStep)
+                  exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextBind hInv hRq hStep)
     all_goals try cases hStep
   case schedContextUnbind =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1103,7 +1357,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                   obtain ⟨stU, sgiU⟩ := pair
                   simp only [hUn] at hStep
                   cases hStep
-                  exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextUnbindAllOnCore hInv hUn)
+                  exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextUnbindAllOnCore_of_dequeued hInv hRq hD hUn)
     all_goals try cases hStep
   case schedContextUnbindObject =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1135,7 +1389,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hUn] at hStep
                       cases hStep
-                      exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextUnbindThreadObjectOnCore hInv hUn)
+                      exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextUnbindThreadObjectOnCore_of_dequeued hInv hRq hD hUn)
     all_goals try cases hStep
   case schedContextConsumed =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1167,7 +1421,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           | ok stC =>
               simp only [hC] at hStep
               cases hStep
-              exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextYieldToOnCore hInv hC)
+              exact QueueLabelsFrame.of_frame (RecordsFrame.schedContextYieldToOnCore_of_dequeued hInv hRq hD hC)
     all_goals try cases hStep
   case irqHandlerAck =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1190,11 +1444,11 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
       obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line.toNat _ st st' hStep
-      exact QueueLabelsFrame.irqHandlerSetNotification hInv hS
+      exact QueueLabelsFrame.irqHandlerSetNotification hB hS
     all_goals try cases hStep
   case irqHandlerClear =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case irqHandler line => exact QueueLabelsFrame.irqHandlerClear hInv hStep
+    case irqHandler line => exact QueueLabelsFrame.irqHandlerClear hB hStep
     all_goals try cases hStep
   case tcbBindNotification =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1233,7 +1487,8 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                   obtain ⟨stU, sgiU⟩ := pair
                   simp only [hSus] at hStep
                   cases hStep
-                  exact QueueLabelsFrame.suspendThreadOnCore hInv hSus
+                  exact QueueLabelsFrame.suspendThreadOnCore hInv hRings hRq hD
+                    (validateThreadIdArg_ok_val_not_idle hVal) hSus
     all_goals try cases hStep
   case tcbResume =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1253,7 +1508,8 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
               obtain ⟨stU, sgiU⟩ := pair
               simp only [hRes] at hStep
               cases hStep
-              exact QueueLabelsFrame.restartThreadOnCore hInv hRes
+              exact QueueLabelsFrame.restartThreadOnCore hInv hRings hRq hD hHd
+                (validateThreadIdArg_ok_val_not_idle hVal) hRes
     all_goals try cases hStep
   case tcbSetPriority => exact absurd hSy hNP
   case tcbSetMCPriority => exact absurd hSy hNM
@@ -1301,7 +1557,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact QueueLabelsFrame.of_frame (RecordsFrame.setThreadCpuAffinityOnCore hInv hSet)
+                      exact QueueLabelsFrame.of_frame (RecordsFrame.setThreadCpuAffinityOnCore_of_dequeued hInv hRq hD hSet)
     all_goals try cases hStep
   case tcbSetSpace =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1325,7 +1581,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                   | ok stU =>
                       simp only [hSet] at hStep
                       cases hStep
-                      exact QueueLabelsFrame.copyThreadSpacesZombie executingCore hInv hSet
+                      exact QueueLabelsFrame.copyThreadSpacesZombie executingCore hB hSet
     all_goals try cases hStep
   case pageTableMap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1364,7 +1620,8 @@ theorem dispatchCapabilityOnly_priority_queueLabelsStage (ctx : LabelingContext)
     (executingCore : CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hP : decoded.syscallId = .tcbSetPriority ∨ decoded.syscallId = .tcbSetMCPriority)
-    (hInv : st.objects.invExt) (hStep : k st = .ok ((), st')) :
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRq : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hStep : k st = .ok ((), st')) :
     QueueLabelsStage ctx st st' := by
   unfold dispatchCapabilityOnly at hArm
   rcases hP with hSy | hSy <;> simp only [hSy] at hArm <;> cases hArm
@@ -1392,7 +1649,7 @@ theorem dispatchCapabilityOnly_priority_queueLabelsStage (ctx : LabelingContext)
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact QueueLabelsStage.setPriorityOnCore hInv hSet
+                      exact QueueLabelsStage.setPriorityOnCore hInv hRings hRq hD hSet
     all_goals try cases hStep
   · cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>
@@ -1418,7 +1675,7 @@ theorem dispatchCapabilityOnly_priority_queueLabelsStage (ctx : LabelingContext)
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact QueueLabelsStage.setMCPriorityOnCore hInv hSet
+                      exact QueueLabelsStage.setMCPriorityOnCore hInv hRings hRq hD hSet
     all_goals try cases hStep
 
 end SeLe4n.Kernel

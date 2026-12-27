@@ -99,6 +99,16 @@ inductive PhysicalWrite where
       bound to, and by the acknowledge (`seL4_IRQHandler_Ack`); the model
       performs the same write on `MachineState.setIrqLineMask`. -/
   | setInterruptMask (line : Nat) (masked : Bool)
+  /-- Make the instruction side coherent with the data side for the page at
+      `page` — `seL4_ARM_Page_Unify_Instruction`'s maintenance (the full
+      data-to-instruction sequence of `ICacheInvalidation.unifyPage`).  It
+      **stores nothing**: no byte of memory changes, and the model performs no
+      memory write for it (`MachineState` is untouched).  It rides the physical
+      write ledger only so that its operand is emitted exactly, in record
+      order, alongside the writes; the instruction-cache ledger holds only
+      invalidations (`SystemState.icacheOwedCode`), whose merge into `IC
+      IALLUIS` cannot discharge a clean to the Point of Unification. -/
+  | unifyPage (page : SeLe4n.PAddr)
 
 namespace PhysicalWrite
 
@@ -110,6 +120,7 @@ namespace PhysicalWrite
   | .storeUserWord _ _ => 3
   | .storeTableDescriptor _ _ => 4
   | .setInterruptMask _ _ => 5
+  | .unifyPage _ => 6
 
 /-- The FFI address operand. -/
 @[inline] def addr : PhysicalWrite → UInt64
@@ -119,6 +130,7 @@ namespace PhysicalWrite
   | .storeUserWord a _ => a.word
   | .storeTableDescriptor entry _ => entry.word
   | .setInterruptMask line _ => line.toUInt64
+  | .unifyPage page => page.word
 
 /-- The FFI value operand. -/
 @[inline] def value : PhysicalWrite → UInt64
@@ -128,9 +140,10 @@ namespace PhysicalWrite
   | .storeUserWord _ v => v
   | .storeTableDescriptor _ v => v
   | .setInterruptMask _ masked => if masked then 1 else 0
+  | .unifyPage _ => 0
 
-/-- Every tag is one of the six the HAL decodes. -/
-theorem tag_le_five (w : PhysicalWrite) : w.tag ≤ 5 := by
+/-- Every tag is one of the seven the HAL decodes. -/
+theorem tag_le_six (w : PhysicalWrite) : w.tag ≤ 6 := by
   cases w <;> simp [tag]
 
 /-- **WS-BP post-landing audit (`v0.36.32`): the instruction-cache maintenance a
@@ -157,23 +170,28 @@ under `TCR_EL1`'s write-back, inner-shareable walk attributes), nor an ASID
 invalidation, nor a user word (a thread's own buffer: a thread that executes
 what it or the kernel wrote there unifies it itself, through
 `.vspaceUnifyInstruction`). -/
-def icacheMaintenance : PhysicalWrite → Option ICacheInvalidation
+noncomputable def icacheMaintenance : PhysicalWrite → Option ICacheInvalidation
   | .zeroPage base => some (.cleanRangeIallu base SeLe4n.pageBytes)
   | .storeDescriptor _ _ => none
   | .invalidateAsid _ => none
   | .storeUserWord _ _ => none
   | .storeTableDescriptor _ _ => none
   | .setInterruptMask _ _ => none
+  | .unifyPage page => some (.unifyPage page)
 
 /-- **WS-BP post-landing audit (`v0.36.32`)**: a zeroing owes the clean of exactly
 the page it zeroes, then the domain-wide invalidate. -/
 @[simp] theorem icacheMaintenance_zeroPage (base : SeLe4n.PAddr) :
     (zeroPage base).icacheMaintenance = some (.cleanRangeIallu base SeLe4n.pageBytes) := rfl
 
-/-- **WS-BP post-landing audit (`v0.36.32`)**: exactly the zeroings owe
-instruction-cache maintenance. -/
+/-- A unify owes exactly its page's unify, and stores nothing. -/
+@[simp] theorem icacheMaintenance_unifyPage (page : SeLe4n.PAddr) :
+    (unifyPage page).icacheMaintenance = some (.unifyPage page) := rfl
+
+/-- **WS-BP post-landing audit (`v0.36.32`)**: exactly the zeroings and the
+unifies owe instruction-cache maintenance. -/
 theorem icacheMaintenance_isSome_iff (w : PhysicalWrite) :
-    w.icacheMaintenance.isSome ↔ ∃ base, w = zeroPage base := by
+    w.icacheMaintenance.isSome ↔ (∃ base, w = zeroPage base) ∨ ∃ page, w = unifyPage page := by
   cases w <;> simp [icacheMaintenance]
 
 /-- The three words the HAL is handed for a write. -/
@@ -206,7 +224,7 @@ noncomputable def ledgerCapacityBytes : Nat := ledgerEntryBytes * ledgerCapacity
 theorem ledgerCapacityBytes_eq : ledgerCapacityBytes = 24576 := rfl
 
 /-- The first `n` entries of a ledger buffer, as the HAL reads them. -/
-def decodeLedger (b : ByteArray) : Nat → List (UInt64 × UInt64 × UInt64)
+noncomputable def decodeLedger (b : ByteArray) : Nat → List (UInt64 × UInt64 × UInt64)
   | 0 => []
   | n + 1 => decodeLedger b n ++
       [(le64At b (ledgerEntryBytes * n), le64At b (ledgerEntryBytes * n + 8),

@@ -28,15 +28,19 @@ namespace QueueLabelsFrame
 /-- seL4-MCS's `cancelIPC` as the suspend runs it: the head cut, then the
 teardown. -/
 theorem cancelIpcKeepingContexts (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hW : cancelVictimWaits st t tcb) :
     QueueLabelsFrame st (Lifecycle.Suspend.cancelIpcKeepingContexts st t tcb) :=
   have F := RecordsFrame.cutCancelledCallerHead st tcb hInv
-  (of_frame F).trans (cancelIpcBlocking _ t tcb F.invExt)
+  (of_frame F).trans (cancelIpcBlocking _ t tcb F.invExt
+    (cutCancelledCallerHead_waitRingsConsistent st tcb hInv hRings)
+    (cancelVictimWaits_cutCancelledCallerHead hW))
 
 /-- **The thread suspend** moves no thread onto an endpoint. -/
 theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {executingCore : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hNI : isIdleThreadId vtid.val = false)
     (hStep : Lifecycle.Suspend.suspendThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
     QueueLabelsFrame st st' := by
   simp only [Lifecycle.Suspend.suspendThreadOnCore] at hStep
@@ -46,12 +50,12 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     split at hStep
     case isTrue => cases hStep; exact refl hInv
     case isFalse hA =>
-      have S1 := cancelIpcKeepingContexts st vtid.val tcb hInv
-      have S2 : QueueLabelsFrame st
-          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        exact S1
+      have S2 := cancelIpcKeepingContexts st vtid.val tcb hInv hRings
+        (cancelVictimWaits.of_getTcb hT)
+      have hR2 := ((cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
+        (cancelVictimWaits.of_getTcb hT)).1.links hInv hRQ).2
       have S3 := S2.trans (of_frame (RecordsFrame.descheduleAt _ vtid.val
-        (placedCoreOf? st vtid.val) S2.invExt))
+        (placedCoreOf? st vtid.val) hR2 S2.invExt))
       have S4 := S3.trans (show QueueLabelsFrame _
           (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
         unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
@@ -60,7 +64,17 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
         (f := fun t => { t with threadState := .Inactive }) fun _ => TcbWaitsKept.of_ipc rfl)
       have S6 := S5.trans (of_frame (RecordsFrame.releaseRemoveThread _ vtid.val S5.invExt))
       have S7 := S6.trans (of_frame (RecordsFrame.cancelYieldTo _ vtid.val S6.invExt))
-      exact S7.trans (of_frame (RecordsStep.suspendRescheduleOnCore S7.invExt hStep))
+      have hS7 := suspendThreadOnCore_cancelled_runQueueEntryStage hNI hRings hT hA
+      obtain ⟨hI7, hR7⟩ := hS7.1.links hInv hRQ
+      have hD7 := hS7.2 hInv hRQ hR7 hD
+      unfold Lifecycle.Suspend.suspendRescheduleOnCore at hStep
+      repeat' split at hStep
+      all_goals first
+        | (cases hStep; done)
+        | (rename_i hH; rw [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.1]
+           exact S7.trans (of_frame (RecordsFrame.handleRescheduleSgiOnCore hI7 hR7
+             (currentReadyOn_of_dequeued hD7 _) hH)))
+        | (rw [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.1]; exact S7)
 
 /-- The resume's ready mark: the restore, then the thread state. -/
 theorem resumeReadyMidState (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
@@ -73,15 +87,37 @@ theorem resumeReadyMidState (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.
 /-- **The thread resume** moves no thread onto an endpoint. -/
 theorem resumeThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {executingCore : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRQ : st.runQueueRefined) (hHd : holdersNameTheirContexts st)
+    (hD : st.currentDequeuedUnique)
     (h : Lifecycle.Suspend.resumeThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
     QueueLabelsFrame st st' := by
   unfold Lifecycle.Suspend.resumeThreadOnCore at h
   dsimp only at h
   split at h
-  · split at h
+  · rename_i tcb hT
+    split at h
     · cases h
-    · have S1 := resumeReadyMidState st vtid.val hInv
+    · rename_i hInPre
+      have hFA : SystemState.RunQueueFrameStage (SystemState.HeldBy st vtid.val) st
+          (_root_.SeLe4n.Kernel.markKeyChangeFrom st (Lifecycle.Suspend.resumeReadyMidState st vtid.val)
+            vtid.val) :=
+        (resumeReadyMidState_runQueueFrameStage st vtid.val).trans
+          ((markKeyChangeFrom_runQueueStage _ _ _).toFrame _)
+      have hAI : st.objects.invExt →
+          (_root_.SeLe4n.Kernel.markKeyChangeFrom st (Lifecycle.Suspend.resumeReadyMidState st vtid.val)
+            vtid.val).objects.invExt :=
+        fun hInv => by
+          rw [markKeyChangeFrom_objects]
+          exact resumeReadyMidState_objects_invExt st _ hInv
+      have hSB := resumeContext_runQueueStage (determineTargetCore st vtid.val) hFA hHd hT hAI
+        (fun hInv => by
+          rw [markKeyChangeFrom_getTcb?, Lifecycle.Suspend.resumeReadyMidState_binding st _ hInv, hT]
+          rfl)
+        (fun hInv s => by
+          rw [markKeyChangeFrom_getSchedContext?,
+            Lifecycle.Suspend.resumeReadyMidState_getSchedContext? st _ hInv])
+      have hR0 := (hSB.1.links hInv hRQ).2
+      have S1 := resumeReadyMidState st vtid.val hInv
       have R1 := resumeReadyMidState_readyNoFault st vtid.val hInv
       have F2 := RecordsFrame.markKeyChangeFrom st _ vtid.val S1.invExt
       have F3 := RecordsFrame.resumeContext _ vtid.val (determineTargetCore st vtid.val) F2.invExt
@@ -93,13 +129,17 @@ theorem resumeThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
         rw [Lifecycle.Suspend.resumeContext_getTcb? _ _ _ F2.invExt, markKeyChangeFrom_getTcb?] at hx
         exact (R1 x hx).1
       have S := S0.trans (of_frame (RecordsFrame.enqueueRunnableOnCore _
-        (determineTargetCore st vtid.val) vtid.val S0.invExt hR))
+        (determineTargetCore st vtid.val) vtid.val S0.invExt hR0 hR))
       split at h
       · split at h
         · split at h
           · rename_i hH
             rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
-            exact S.trans (of_frame (RecordsFrame.handleRescheduleSgiOnCore S.invExt hH))
+            have hSE := resumeThreadOnCore_enqueued_runQueueEntryStage (vtid := vtid) hHd hT
+              (by simpa using hInPre)
+            obtain ⟨hIE, hRE⟩ := hSE.1.links hInv hRQ
+            exact S.trans (of_frame (RecordsFrame.handleRescheduleSgiOnCore S.invExt hRE
+              (currentReadyOn_of_dequeued (hSE.2 hInv hRQ hRE hD) _) hH))
           · cases h
         · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact S
       · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact S0

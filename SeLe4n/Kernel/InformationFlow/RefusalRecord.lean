@@ -372,7 +372,7 @@ def vacant : RefusalSlot :=
     requestedTarget := SeLe4n.CPtr.ofNat 0, receiverNamed := false, receiver := ⟨0⟩ }
 
 /-- The slot holding refusal `r`. -/
-def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
+noncomputable def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
   { occupied := true, originatingCore := r.originatingCore, subject := r.subject,
     subjectDomain := r.subjectDomain, syscall := r.syscall,
     reasonCode := r.reason.toDiscriminant, reasonW0 := r.reason.payloadWord 0,
@@ -521,7 +521,7 @@ namespace RefusalLedger
 slot's refusal, `none` marking a slot no refusal has reached yet.  The ring as
 the ledger's readers state it; a reader that runs reads one slot
 (`RefusalLedger.slotView`). -/
-def recent (L : RefusalLedger) : Vector (Option DeclassificationRefusal) refusalRingSize :=
+noncomputable def recent (L : RefusalLedger) : Vector (Option DeclassificationRefusal) refusalRingSize :=
   L.slots.map RefusalSlot.view
 
 /-- One slot of `recent`, read off its slot alone (`slotView_eq`): what a
@@ -567,7 +567,7 @@ that has *already* failed, so refusing to record it could only turn a
 monitoring loss into a second failure — and, worse, would make the ledger's
 occupancy readable to the refused caller, which is the channel the trail's own
 fail-closed bound already forces (CC-8) and the ledger must not add a second
-instance of.  `recordRefusal_never_refuses` states the totality — as a
+noncomputable instance of.  `recordRefusal_never_refuses` states the totality — as a
 *contrast*, against `recordDeclassificationChecked`'s refusal at a full trail,
 so the two halves of the asymmetry are one statement — and
 `refusalLedger_write_is_caller_invisible` (`Platform/FFI.lean`) states the
@@ -576,7 +576,7 @@ consequence at the seam.
 Eviction is counted: overwriting an occupied slot advances `droppedCount`, so a
 monitor reading a nonzero drop count knows records are missing rather than
 believing it has seen everything. -/
-def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLedger :=
+noncomputable def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLedger :=
   { attemptCount := refusalCountSucc L.attemptCount
     slots := L.slots.set L.nextSlot.val (RefusalSlot.ofRefusal r) L.nextSlot.isLt
     nextSlot := refusalSlotSucc L.nextSlot

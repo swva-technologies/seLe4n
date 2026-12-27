@@ -365,7 +365,7 @@ this value instead allocates nothing (`invalidArgumentZero_eq`). -/
 `invalidRoot`.  Two errors share a code exactly when their payload-cleared
 forms are equal; the error label carries the code alone
 (`KernelError.ofDiscriminant?_toDiscriminant`). -/
-def KernelError.erasePayload : KernelError → KernelError
+noncomputable def KernelError.erasePayload : KernelError → KernelError
   | .invalidCapability _ => .invalidCapability 0
   | .invalidArgument _ => .invalidArgument 0
   | .rangeError _ _ => .rangeError 0 0

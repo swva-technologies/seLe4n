@@ -182,10 +182,7 @@ unreserved TCB that may be enqueued (`enqueueAdmits`). -/
 @[inline] def sendBlockRefusal (st : SystemState) (sender : SeLe4n.ThreadId) : KernelError :=
   if sender.isReserved then .objectNotFound else
   match st.getTcb? sender with
-  | some t =>
-      if decide (t.ipcState = .ready) then
-        if enqueueAdmits t then .objectNotFound else .illegalState
-      else .alreadyWaiting
+  | some _ => .alreadyWaiting
   | none => .objectNotFound
 
 theorem endpointSendDualOnCore_block_refused (st : SystemState)
@@ -212,11 +209,8 @@ theorem endpointSendDualOnCore_block_refused (st : SystemState)
       rw [hT] at hW
       have hLook : lookupTcb st sender = some t := by simp [lookupTcb, hR, hT]
       simp only [hLook, Bool.false_eq_true, ↓reduceIte]
-      by_cases hRdy : t.ipcState = .ready
-      · have hNx : t.waitNextCode ≠ 0 := by
-          simp only [enqueueAdmits, hRdy, decide_true, Bool.true_and, beq_eq_false_iff_ne] at hW
-          exact hW
-        simp [hRdy, hNx, enqueueAdmits]
-      · simp only [hRdy, decide_false, ne_eq, not_false_eq_true, ↓reduceIte, Bool.false_eq_true]
+      have hRdy : t.ipcState ≠ .ready := by
+        simpa only [enqueueAdmits, decide_eq_false_iff_not] using hW
+      simp only [hRdy, ne_eq, not_false_eq_true, ↓reduceIte]
 
 end SeLe4n.Kernel

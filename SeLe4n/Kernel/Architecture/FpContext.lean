@@ -139,7 +139,7 @@ inductive FpAccessOutcome where
 when the core has an owner, since only then do the registers hold anything the
 model tracks.  An owner without a capture answers `.retry` rather than dropping
 the owner's live values. -/
-def fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext) :
+noncomputable def fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext) :
     FpAccessOutcome × SystemState :=
   match st.scheduler.currentOnCore c with
   | none => (.inert, st)
@@ -223,7 +223,7 @@ pair (`fpAccessOnCore_eq_tagged`). -/
 
 /-- The outcome a tag stands for: `2` loads `ctx`, `1` retries, anything else
 is inert. -/
-def FpAccessOutcome.ofTag (tag : UInt8) (ctx : FpContext) : FpAccessOutcome :=
+noncomputable def FpAccessOutcome.ofTag (tag : UInt8) (ctx : FpContext) : FpAccessOutcome :=
   if tag == 2 then .load ctx else if tag == 1 then .retry else .inert
 
 /-- The context a load answers: the saved context of the thread the core

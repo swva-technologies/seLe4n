@@ -101,11 +101,11 @@ structure PerCoreDomainTheorem where
   category    : PerCoreDomainCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited PerCoreDomainTheorem :=
+noncomputable instance : Inhabited PerCoreDomainTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def PerCoreDomainTheorem.description (t : PerCoreDomainTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def PerCoreDomainTheorem.description (t : PerCoreDomainTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def PerCoreDomainTheorem.identifier (t : PerCoreDomainTheorem) : String := stringOfPacked t.identifierKey

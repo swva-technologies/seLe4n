@@ -14,6 +14,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatch
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecv
 import SeLe4n.Kernel.IPC.CrossCore.InertCapTransfer
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM6.C — Cross-core reply test suite

@@ -1757,7 +1757,8 @@ hidden**: over any state agreeing with the pre-state on ring reads, it writes th
 waiter and the ring neighbours `notificationWaitRing` names, and nothing else. -/
 theorem linkNtfnWaiter_preserves_projection_of_agree (ctx : LabelingContext)
     (observer : IfObserver) {st stP : SystemState} {nid : SeLe4n.ObjId}
-    {waiter : SeLe4n.ThreadId} (hA : WaitRing.RingFieldsAgree st.objects stP.objects)
+    {waiter : SeLe4n.ThreadId} (hA : WaitRing.LeadsAgree st.objects stP.objects)
+    (hJ : WaitRing.JoinPrevAgrees st.objects stP.objects (notificationWaitHeadCode st nid) waiter.word)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
     (hRingHigh : ∀ t, (notificationWaitRing st nid waiter).Names t →
       objectObservable ctx observer t.toObjId = false) :
@@ -1768,7 +1769,7 @@ theorem linkNtfnWaiter_preserves_projection_of_agree (ctx : LabelingContext)
   unfold projectObjects SystemState.getObject?
   split
   · rename_i hObs
-    rw [linkNtfnWaiter_objects_off_of_agree hA o
+    rw [linkNtfnWaiter_objects_off_ring hA hJ o
       (fun e => by rw [e, hObs] at hWaiterObjHigh; cases hWaiterObjHigh)
       (fun t ht e => by have h := hRingHigh t ht; rw [e, hObs] at h; cases h)]
   · rfl
@@ -1788,7 +1789,9 @@ theorem notificationWait_projection_preserved
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
     (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hInv : waitRingsConsistent st)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hWNB : ∀ t, st.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : notificationWait notificationId waiter st = .ok (result, st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   rcases notificationWait_ok_cases hStep with ⟨b, _, hP⟩ | ⟨_, stP, hP, hL⟩
@@ -1797,8 +1800,9 @@ theorem notificationWait_projection_preserved
   · subst hL
     rw [← notificationWaitPark_projection_preserved ctx observer notificationId waiter _ st stP
           hNtfnHigh hWaiterHigh hWaiterObjHigh hObjInv hP]
-    exact linkNtfnWaiter_preserves_projection_of_agree ctx observer
-      (notificationWaitPark_ringFieldsAgree hObjInv hP) hWaiterObjHigh hRingHigh
+    have hA := notificationWaitPark_ringFieldsAgree hObjInv hInv hRQ hWNB hP
+    exact linkNtfnWaiter_preserves_projection_of_agree ctx observer hA.leads
+      (hA.joinPrevAgrees (notificationWait_joinOnRing hInv _ _)) hWaiterObjHigh hRingHigh
 
 /-- WS-F3/F-21: notificationWait preserves low-equivalence. -/
 theorem notificationWait_preserves_lowEquivalent
@@ -1816,6 +1820,11 @@ theorem notificationWait_preserves_lowEquivalent
       objectObservable ctx observer t.toObjId = false)
     (hObjInv₁ : s₁.objects.invExt)
     (hObjInv₂ : s₂.objects.invExt)
+    (hRings₁ : waitRingsConsistent s₁) (hRings₂ : waitRingsConsistent s₂)
+    (hRQ₁ : s₁.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hRQ₂ : s₂.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hWNB₁ : ∀ t, s₁.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
+    (hWNB₂ : ∀ t, s₂.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep₁ : notificationWait notificationId waiter s₁ = .ok (result₁, s₁'))
     (hStep₂ : notificationWait notificationId waiter s₂ = .ok (result₂, s₂')) :
     lowEquivalent ctx observer s₁' s₂' := by
@@ -1823,9 +1832,9 @@ theorem notificationWait_preserves_lowEquivalent
     suffices h₂ : projectState ctx observer s₂' = projectState ctx observer s₂ by
       unfold lowEquivalent; rw [h₁, h₂]; exact hLow
     exact notificationWait_projection_preserved ctx observer notificationId waiter result₂ s₂ s₂'
-      hNtfnHigh hWaiterHigh hWaiterObjHigh hRingHigh₂ hObjInv₂ hStep₂
+      hNtfnHigh hWaiterHigh hWaiterObjHigh hRingHigh₂ hObjInv₂ hRings₂ hRQ₂ hWNB₂ hStep₂
   exact notificationWait_projection_preserved ctx observer notificationId waiter result₁ s₁ s₁'
-    hNtfnHigh hWaiterHigh hWaiterObjHigh hRingHigh₁ hObjInv₁ hStep₁
+    hNtfnHigh hWaiterHigh hWaiterObjHigh hRingHigh₁ hObjInv₁ hRings₁ hRQ₁ hWNB₁ hStep₁
 
 -- ============================================================================
 -- WS-F3/CRIT-03: Additional NI theorems for API coverage

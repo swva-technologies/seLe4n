@@ -54,7 +54,7 @@ set_option compiler.extract_closed false in
 read for the picked thread's TCB and scheduling context, and core `c`'s run
 queue, read for its ends and active domain; in the kernel's lock order, object
 domain first. -/
-def chooseThreadEffectiveOnCoreLockSet (c : CoreId) :
+noncomputable def chooseThreadEffectiveOnCoreLockSet (c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.objStore, .read)
   , (LockKey.runQueue c, .read) ]

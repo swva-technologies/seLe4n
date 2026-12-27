@@ -696,7 +696,7 @@ the caller's slots `0 .. overflow` that the shared resolver answers, where
 `overflow` is how many message registers past the four inline ones the
 `MessageInfo` word asks for.  A slot the resolver refuses is not read, and the
 decode then fails it closed exactly as before (`.invalidMessageInfo`). -/
-def callerOverflowAddrs (st : SystemState) (tid : ThreadId) (msgInfo : UInt64) : List PAddr :=
+noncomputable def callerOverflowAddrs (st : SystemState) (tid : ThreadId) (msgInfo : UInt64) : List PAddr :=
   match st.getTcb? tid with
   | some tcb =>
       (List.range (overflowStop msgInfo)).filterMap (fun i => ipcBufferSlotPAddr? st tcb i false)
@@ -865,7 +865,7 @@ theorem ipcBufferReadMr_syncUserWord (st : SystemState) (tid : ThreadId)
 
 /-- WS-ZA ZA5.2: the pairs `entries` laid out as an entry-word buffer — what the
 HAL's capture writes, built in Lean for the host suites. -/
-def encodeWordPairs (entries : List (PAddr × UInt64)) : ByteArray :=
+noncomputable def encodeWordPairs (entries : List (PAddr × UInt64)) : ByteArray :=
   entries.foldl (fun b (pa, w) =>
     let le (x : UInt64) (acc : ByteArray) : ByteArray :=
       (List.range 8).foldl (fun a j => a.push (x >>> (8 * j).toUInt64).toUInt8) acc
@@ -881,11 +881,11 @@ def encodeWordPairs (entries : List (PAddr × UInt64)) : ByteArray :=
 noncomputable def wordRunPageBytes : Nat := 4096
 
 /-- The addresses a run names, in order. -/
-def expandRun (run : PAddr × Nat) : List PAddr :=
+noncomputable def expandRun (run : PAddr × Nat) : List PAddr :=
   (List.range run.2).map (fun i => PAddr.ofNat (run.1.toNat + 8 * i))
 
 /-- The addresses a list of runs names, in order. -/
-def expandRuns (runs : List (PAddr × Nat)) : List PAddr := runs.flatMap expandRun
+noncomputable def expandRuns (runs : List (PAddr × Nat)) : List PAddr := runs.flatMap expandRun
 
 /-- **WS-ZA ZA5.2: the first slot from `i` the resolver answers**, looking at
 `k` slots, or `i + k` when none does.  A scalar answer, so the entry's run loop
@@ -1246,7 +1246,7 @@ theorem runExtentW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : UIn
 (`SyscallDispatchEntry.captureOverflowRuns`), step for step, answering the
 runs as a list.  `overflowRuns` runs on it (`overflowRuns_eq_impl`), so the
 suites that check the runs check this walk. -/
-def overflowRunsFromW (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop fuel i : UInt64) :
+noncomputable def overflowRunsFromW (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop fuel i : UInt64) :
     List (PAddr × Nat) :=
   if _hf : fuel = 0 then []
   else
@@ -1309,7 +1309,7 @@ theorem overflowRunsFromW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) (sto
 
 /-- `overflowRuns` as compiled: the word walk to the stop clamped at
 `maxOverflowSlots`. -/
-@[inline] def overflowRunsImpl (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
+@[inline] noncomputable def overflowRunsImpl (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
     List (PAddr × Nat) :=
   let w := UInt64.ofNat (min stop maxOverflowSlots)
   overflowRunsFromW st tcb w w 0

@@ -11,6 +11,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
 import SeLe4n.Kernel.Scheduler.Operations.CrossCoreWakeInventory
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.C — Cross-core wake via SGI test suite

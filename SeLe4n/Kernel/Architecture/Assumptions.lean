@@ -118,7 +118,7 @@ theorem irqHandlerMapped_decidable_consistent
 appended; `assumptionInventory_count` (added below) pins the new
 size at build time so any future addition without inventory update
 fails the elaboration. -/
-def assumptionInventory : List ArchAssumption :=
+noncomputable def assumptionInventory : List ArchAssumption :=
   [ .deterministicTimerProgress
   , .deterministicRegisterContext
   , .memoryAccessSafety
@@ -180,7 +180,7 @@ in `Invariant.lean`; the index is pointers only so this file has no
     repointed this arm: it previously named the boot-core-only
     `bootFromPlatform_singleCore_witness`, which SM4.E.1 retired once
     SM4.B made `SchedulerState.current` a per-core `Vector`. -/
-def archAssumptionConsumer : ArchAssumption → Lean.Name
+noncomputable def archAssumptionConsumer : ArchAssumption → Lean.Name
   | .deterministicTimerProgress =>
       `SeLe4n.Kernel.Architecture.deterministicTimerProgress_consumed_by_advanceTimer
   | .deterministicRegisterContext =>

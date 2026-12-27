@@ -838,8 +838,8 @@ theorem untypedRetypeWindowRefusalCode_eq_req (st : SystemState) (src dst : CSpa
 and their ids' draw at the request's own words, with the loops counted in words
 (`untypedRetypeWindowRefusalCodeW`, `untypedRetypeWindowResultCodeW`).  The
 syscall arm runs the same two at the count its decode bounds
-(`dispatchRetypeByR_eq`); a suite calls this. -/
-def untypedRetypeWindowCompiled (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
+(`dispatchRetypeByR_eq`) (the suites run its test copy). -/
+noncomputable def untypedRetypeWindowCompiled (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
     Kernel Unit :=
   fun st =>
     match untypedRetypeWindowRefusalCodeW st src dst req.kindWord req.sizeWord count

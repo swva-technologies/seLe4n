@@ -39,7 +39,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- **A thread with its bound-notification code cleared**: the one field of a
 thread the notification unbind writes. -/
-@[inline] def _root_.SeLe4n.Model.TCB.notificationUnbound (t : TCB) : TCB := { t with boundNotificationCode := 0 }
+@[inline] noncomputable def _root_.SeLe4n.Model.TCB.notificationUnbound (t : TCB) : TCB := { t with boundNotificationCode := 0 }
 
 /-- Two threads equal off their bound-notification codes differ in that code
 alone. -/

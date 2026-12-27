@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
 import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM2.C-defer — RwLock deferred-completion test suite

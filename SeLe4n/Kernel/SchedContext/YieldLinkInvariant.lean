@@ -184,45 +184,6 @@ theorem of_getTcb?_eq {st st' : SystemState} (hT : ∀ t, st'.getTcb? t = st.get
     (hS : ∀ s, st'.getSchedContext? s = st.getSchedContext? s) : YieldLinksKept st' st :=
   .of_tcbMap (fun t => by rw [hT]) hS
 
-/-- **The yield codes kept by a step's own frames**: every thread of either
-state is one of the other's at its key with the same yield-to code, and every
-context of either is the other's at its key.  A step writing threads over
-threads with their yield codes kept and no context — an IPC splice, a link
-patch — is one. -/
-theorem of_frames {st st' : SystemState}
-    (hTf : ∀ (a : SeLe4n.ObjId) (t : TCB), st.objects[a]? = some (KernelObject.tcb t) →
-      ∃ t', st'.objects[a]? = some (KernelObject.tcb t') ∧ t.yieldToCode = t'.yieldToCode)
-    (hTb : ∀ (a : SeLe4n.ObjId) (t' : TCB), st'.objects[a]? = some (KernelObject.tcb t') →
-      ∃ t, st.objects[a]? = some (KernelObject.tcb t) ∧ t.yieldToCode = t'.yieldToCode)
-    (hSf : ∀ (a : SeLe4n.ObjId) (sc : SchedContext), st.objects[a]? = some (KernelObject.schedContext sc) →
-      st'.objects[a]? = some (KernelObject.schedContext sc))
-    (hSb : ∀ (a : SeLe4n.ObjId) (sc : SchedContext), st'.objects[a]? = some (KernelObject.schedContext sc) →
-      st.objects[a]? = some (KernelObject.schedContext sc)) :
-    YieldLinksKept st' st := fun k => by
-  cases h2 : st'.objects[k]? with
-  | some o' =>
-    cases o' with
-    | tcb t' =>
-      obtain ⟨t, h1, e⟩ := hTb k t' h2
-      rw [h1]; simp only [objYieldCodes, e]
-    | schedContext sc => rw [hSb k sc h2]
-    | _ =>
-      cases h1 : st.objects[k]? with
-      | none => rfl
-      | some o =>
-        cases o with
-        | tcb t => obtain ⟨_, h3, -⟩ := hTf k t h1; rw [h2] at h3; cases h3
-        | schedContext sc => have h3 := hSf k sc h1; rw [h2] at h3; cases h3
-        | _ => rfl
-  | none =>
-    cases h1 : st.objects[k]? with
-    | none => rfl
-    | some o =>
-      cases o with
-      | tcb t => obtain ⟨_, h3, -⟩ := hTf k t h1; rw [h2] at h3; cases h3
-      | schedContext sc => have h3 := hSf k sc h1; rw [h2] at h3; cases h3
-      | _ => rfl
-
 end YieldLinksKept
 
 /-- WS-ZA ZA6.8: **every yield-to code a step sets is on a slot of `L`** — off

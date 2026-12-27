@@ -415,7 +415,7 @@ theorem classifyMemoryRegionChecked_empty_none (region : FdtMemoryRegion) :
 
 /-- AG3-A (P-01): Classify a raw physical address against a platform memory map.
     Standalone address classification for use outside FDT parsing contexts. -/
-def classifyAddress (addr : PAddr) (platformMemory : List MemoryRegion) : MemoryKind :=
+noncomputable def classifyAddress (addr : PAddr) (platformMemory : List MemoryRegion) : MemoryKind :=
   match platformMemory.find? fun r => r.contains addr with
   | some r => r.kind
   | none => .reserved  -- Unmapped addresses are reserved
@@ -513,7 +513,7 @@ theorem extractMemoryRegionsGeneral_entrySize_eq :
     - `.error .fuelExhausted` — 256 bytes (default) were consumed without
       finding a null terminator. Callers may retry with a larger fuel
       budget if the string is expected to be long. -/
-def readCStringChecked (blob : ByteArray) (offset : Nat) (fuel : Nat := 256)
+noncomputable def readCStringChecked (blob : ByteArray) (offset : Nat) (fuel : Nat := 256)
     : Except DeviceTreeParseError (String × Nat) :=
   if offset ≥ blob.size then .error .malformedBlob
   else go blob offset fuel []
@@ -956,10 +956,28 @@ structure FdtAddressContext where
   addressCells : Nat
   /-- `#size-cells` governing the children's `reg`. -/
   sizeCells : Nat
-  /-- Child address and region length → CPU physical base; `none` where the
-  child's space is not mapped into the CPU's, or where the region runs past the
-  end of the window that would map its base (PR #892 review round 6). -/
-  translate : Nat → Nat → Option Nat
+  /-- Whether the children's space is mapped into the CPU's at all: `false`
+  below a node with no `ranges`, or one this parser cannot read whole. -/
+  mapped : Bool
+  /-- The `ranges` tables between the children's space and the CPU's, the
+  innermost first: an address translates through each in turn.  Held as data,
+  not a function, so a context captures nothing. -/
+  rangesChain : List (List FdtRangeEntry)
+
+/-- An address and region length translated through `chain`, innermost table
+first; `none` where a table maps no window holding the whole region. -/
+def translateThroughFdtRangesChain : List (List FdtRangeEntry) → Nat → Nat → Option Nat
+  | [], addr, _ => some addr
+  | ranges :: rest, addr, size =>
+    match translateThroughFdtRanges ranges addr size with
+    | some parentAddr => translateThroughFdtRangesChain rest parentAddr size
+    | none => none
+
+/-- Child address and region length → CPU physical base; `none` where the
+child's space is not mapped into the CPU's, or where the region runs past the
+end of the window that would map its base (PR #892 review round 6). -/
+def FdtAddressContext.translate (ctx : FdtAddressContext) (addr size : Nat) : Option Nat :=
+  if ctx.mapped then translateThroughFdtRangesChain ctx.rangesChain addr size else none
 
 /-- **PR #892 review round 5**: the CPU's own address space — the context the
 nodes handed to `extractPeripherals` live in.
@@ -971,7 +989,7 @@ so these widths govern nothing on a real tree.  Every node below takes its
 widths from its parent's declaration (`forChildren`), where the specification's
 defaults apply. -/
 def FdtAddressContext.cpuPhysical : FdtAddressContext :=
-  { addressCells := 2, sizeCells := 2, translate := fun addr _ => some addr }
+  { addressCells := 2, sizeCells := 2, mapped := true, rangesChain := [] }
 
 /-- **PR #892 review round 5**: the context this node's children live in, given
 the context the node itself lives in.
@@ -990,16 +1008,14 @@ def FdtAddressContext.forChildren (parent : FdtAddressContext) (node : FdtNode) 
   let childAddressCells := node.addressCells
   let childSizeCells := node.sizeCells
   if node.name.isEmpty then
-    { addressCells := childAddressCells, sizeCells := childSizeCells,
-      translate := parent.translate }
+    { parent with addressCells := childAddressCells, sizeCells := childSizeCells }
   else
     match node.findProperty "ranges" with
     | none => { addressCells := childAddressCells, sizeCells := childSizeCells,
-                translate := fun _ _ => none }
+                mapped := false, rangesChain := [] }
     | some bytes =>
       if bytes.size == 0 then
-        { addressCells := childAddressCells, sizeCells := childSizeCells,
-          translate := parent.translate }
+        { parent with addressCells := childAddressCells, sizeCells := childSizeCells }
       else
         match parseFdtRanges bytes childAddressCells parent.addressCells childSizeCells with
         | none =>
@@ -1008,13 +1024,10 @@ def FdtAddressContext.forChildren (parent : FdtAddressContext) (node : FdtNode) 
           -- readable prefix would let a peripheral in the first window satisfy
           -- the coverage check on a blob the parser has refused to understand.
           { addressCells := childAddressCells, sizeCells := childSizeCells,
-            translate := fun _ _ => none }
+            mapped := false, rangesChain := [] }
         | some ranges =>
           { addressCells := childAddressCells, sizeCells := childSizeCells,
-            translate := fun a size =>
-              match translateThroughFdtRanges ranges a size with
-              | some parentAddr => parent.translate parentAddr size
-              | none => none }
+            mapped := parent.mapped, rangesChain := ranges :: parent.rangesChain }
 
 /-- **WS-BP BP0.1**: the deepest node nesting this parser reads — the root is
 at depth 1.  Held equal to the Rust walker's `FDT_MAX_DEPTH`, because the shared

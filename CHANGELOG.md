@@ -1,3 +1,169 @@
+## v0.37.210 — The run queue shares the wait link pair; WS-WQ closes (WS-WQ WQ3.3–WQ3.4)
+
+The last two rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). A thread's
+run-queue links are now the same pair as its wait-ring links, as seL4 MCS
+threads its scheduler and endpoint queues through one `tcbSchedNext` /
+`tcbSchedPrev` pair. Each TCB loses two link words (16 bytes). WS-WQ closes.
+
+### One link pair, owned by the thread state (WQ3.3)
+
+- `TCB.runPrevCode` / `runNextCode` are deleted; the run readers read
+  `waitPrevWord` / `waitNextWord`. A thread is queued to run exactly when
+  `runCoreCode < numCores`, and only a linkable id (`ThreadId.isLinkable`,
+  below the 32-bit code range) is enqueued (`RunQueue.Linkable`, the third
+  conjunct of `IsRing`).
+- No write checks who owns the pair. One ownership fact decides it, inside
+  `waitRingsConsistent`: a thread on a wait ring is not queued to run, and a
+  thread that is neither on a ring nor queued holds a zero pair. Every
+  transition that blocks, wakes, cancels, suspends, re-prioritises, donates
+  or deletes proves it kept.
+- `TCB.ringHeld` is the thread as a ring sees it: the record itself while
+  it waits on a ring and is off every run queue, else with the pair cleared.
+  Record views, the label invariant's TCB share and the ring footprints
+  read it, so a run-queue write keeps everything a ring owns
+  (`TCB.RunPairStep`, `objectsRunStep`, `RunPairStep.ringHeld_codes`).
+- Frames split into a core frame (`RecordsCoreFrame`, no links read) and a
+  full frame (`RecordsFrame`); run-queue writes are core frames, ring writes
+  full frames.
+- Ring preservation is now proved inside each kernel entry, not only for
+  the whole entry: cancel (every arm), the reply-holder and busy-reply
+  cancels, reply donation, the cross-core reply, fault reply, the reply
+  transfer and the reply-receive legs. Entry premises (`EntryPremises`,
+  `ReadyChain`, `JoinHeld` / `epJoinHeld` / `ntfnJoinHeld`) carry what each
+  join needs.
+- The budget-expiry timeout pass is proved quiet on every reachable state
+  (`spendBudgetOnCore_timeoutPassQuiet`): the expiring context is bound to
+  the running, ready thread, so the pass finds nothing to abort. Its
+  run-queue stage and six helpers are deleted.
+- The dispatch quiescence pack gains `blockedNowhere`: no blocked thread is
+  queued to run on any core.
+
+### Fixes found on the way
+
+- **Deleting the last capability of a runnable thread did not finalise
+  it.** The finalise admission (`threadIpcCancelAdmitted`) required a ready
+  thread's pair to be zero, which a queued thread's run links are not, so
+  the delete left the thread live. It now admits a ready thread whose pair
+  is zero or that is queued to run. Found by the suites before merge; the
+  fix shipped with the change that introduced it.
+- **The boot's label check refused every queued thread.**
+  `notificationEntryLabelsCoherent` (and the boot's inert-TCB arm in
+  `Platform/Boot/NotificationLabels.lean`) refused a nonzero pair outside a
+  notification wait; it now accepts the pair of a thread that waits on no
+  ring.
+- The test harness's ring check (`waitRingsConsistentChecks`) and trace
+  SCO-023 read the pair as the ring holds it.
+
+### Tests drive reachable states
+
+- `withCurrentOnCore` and `receiveOnCoreUnder` take the thread off its run
+  queue before making it current or blocking it, as the kernel does. Seven
+  suites that queued a blocked thread to run now start from reachable
+  states: `SmpNotificationSuite`, `SmpCrossCoreNotificationSuite`,
+  `SmpCrossCoreCallSuite`, `SmpCancellationSuite`, `NegativeStateSuite`,
+  `OperationChainSuite` and `VSpaceCapabilityBindingSuite`.
+
+### Clean-up
+
+- 37 helper theorems the shared pair left unused are deleted; two duplicate
+  pairs are merged (`RecordsFrame.core` kept over `RecordsCoreFrame.of_frame`,
+  `storeTcbReceiveComplete_ipcState_eq` over `storeTcbReceiveComplete_ready`).
+- Tier 3 anchors follow the moved theorems; the dethreading macro pins drop
+  (RunQueueAgreement/Endpoint 23 → 21, Ipc 13 → 12); the compiled-reach row
+  for `ThreadIpcState.ringWait?` is retired (the boot check now reads it).
+
+### Closure (WQ3.4)
+
+- WS-WQ is closed: endpoint, notification and run queues are rings through
+  one packed link pair per thread, waiters by priority with first-come ties,
+  inserts bounded by the 256 priorities. Its plan moves to
+  `docs/dev_history/planning/`.
+- Patch bump, not minor: the next minor version is reserved for the WS-SX
+  close.
+## v0.37.209 — Zero-target pins, second batch: device-tree context as data, boot entries, the icache ledger as words, and no workstream code in any name
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.208): the
+no-allocation census 569 → 557 sites, the state-hold gate 116 → 108 holds,
+the compiled-reach test-only list 158 → 156, and the identifier baseline
+144 → 0 (WS-IN closes).  The main trace matches its fixture.
+
+**Device-tree address context as data.**  `FdtAddressContext` carries
+whether the children's space is mapped and the chain of `ranges` tables to
+the CPU's (innermost first) in place of a translate function;
+`FdtAddressContext.translate` folds an address through the chain
+(`translateThroughFdtRangesChain`).  A context captures nothing, and the
+walk's five state holds go.
+
+**Boot entries hold no boot state.**  `bootAndInitialiseRPi5` and
+`bootAndInitialiseQemuVirt` are inline, so the halting wrappers that discard
+the booted state let it die at the install; the exerciser's object list is
+inline, so the board's table-page function is called rather than held as a
+closure (three holds; two test-only reach entries).
+
+**Round-lock fuel on a word.**  `acquireShootdownRoundLockServicingSelf.go`
+counts its fuel on a `UInt64`, so a turn subtracts no number.
+
+**Instruction-cache ledger as two state words.**  The ledger's list with
+spare cells becomes a code (0 none, 1 one page's `IC IVAU`, otherwise
+`IC IALLUIS`) and a page in `SystemState`; a second page merges into
+`IC IALLUIS`, so a multi-page teardown owes one domain-wide invalidate, and
+the drain clears the code in place.  The page unify (`DC CVAU` then
+`IC IVAU`) moves to the physical-write ledger as `PhysicalWrite.unifyPage`
+(tag 6, stores nothing), so the unify arm reads no ledger slot (a check on
+the slot would make a refusal read unprojected state).  Seven allocation
+rows and two loop rows retire; the coverage order is proof vocabulary and
+the suite decides it at compile time.  New Tier 0 check
+`scripts/check_physical_write_tags.py` holds `PhysicalWrite.tag` equal to
+the HAL's `PHYSICAL_WRITE_*` constants, constructor by constructor (tested
+by moving the unify constant: it fails naming it).  No per-arm write-bound
+statement exists yet; the unify arm records one ledger entry.
+
+**No workstream code in any name** (WS-IN closed).  Suites named after
+audits are named for what they test (`TypedHelperSuite`,
+`PlatformBootSuite`, `CheckedStoreCoverageSuite`, `HardwareBindingSuite`);
+test functions, runners and fixtures lose their audit prefixes; the donation
+and budget trace scenarios are `SCD-*` and `SCB-*`; proof hypotheses and
+binders get names; the toolchain-proposal workflow labels its issue
+`lean-toolchain` and creates the label if missing; the HAL reports
+`[boot] GIC initialized`.  `scripts/identifier_naming_baseline.json` is
+empty.  Branches that predate this version run
+`rename_identifier_baseline.py` (kept with the audit notes) before taking
+main.
+
+## v0.37.208 — Tests run proof-only specifications through generated copies
+
+The compiled-reach test-only list goes from 902 entries to 158, and no pin
+gains a row.  Kernel reach is unchanged and the main trace matches its
+fixture.
+
+**Generated test copies** (WS-KI KI4 step 4; the owner chose this over
+rewriting the suites).  `SeLe4n.Testing.SpecCopies` imports every kernel
+module and runs `test_copy_all` (`SeLe4n.Testing.SpecCopy`).  For each
+`SeLe4n` definition with no compiled form (it is `noncomputable`, and no
+compiled `@[csimp]` or `@[implemented_by]` stands in for it) the command adds
+an `unsafe` copy built from the definition's unfolding equation, a safe
+`TestCopy` constant `implemented_by` that copy, and an `rfl` `@[csimp]`
+equation from the definition to it.  The suites, the harness, the probes and
+`Main` import it; no kernel module does, so the kernel image is unchanged and
+tests still run the specification itself.  The copies are derived from the
+environment, so there is no list to keep.  A definition whose body reads a
+ghost value cannot be copied, and the command leaves it out.
+
+**About 1,080 definitions are `noncomputable`**: specifications and helpers
+that only proofs and tests use, the instances only proofs name (equality on
+the lock-state record is now a hand-written `decEqVia` instance), and the
+computable definitions outside the kernel image's modules that had kept them
+compiled.  `@[inline]` kernel helpers that tests used are among them.
+
+**Gates.**  The dethreading grammar accepts the `test_copy_all` command; the
+declaration-kind askers list `SpecCopy`'s four reads of a definition's kind;
+the content-flow coverage reads a `noncomputable def` header as it reads a
+`def` header; the Tier 3 anchors name the headers the marks changed; and the
+no-allocation and loop-bound pins follow two specialisations Lean renamed.
+
+**Left for step 5** (`KERNEL_IMAGE_PLAN.md`): most of the 158 are the lock sets
+and brackets the compiled entries build and then discard (the brackets are
+ghost), and derived equality on kernel types.
 ## v0.37.207 — No kernel path grows the object store
 
 WS-UC UC6. The no-allocation census no longer finds `ObjectStore.grow` or

@@ -360,7 +360,7 @@ distinct ids off the three object ids above will do for the predicate. -/
 def donationChainWitnessOuterCaller : SeLe4n.ThreadId := ⟨14⟩
 
 /-- The inner call's caller — the intermediate server, calling onward. -/
-def donationChainWitnessInnerCaller : SeLe4n.ThreadId := ⟨15⟩
+noncomputable def donationChainWitnessInnerCaller : SeLe4n.ThreadId := ⟨15⟩
 
 /-- The witness's scheduling context, heading the inner call's reply.  Public
 because a consumer of the witness needs its objects: WS-OD OD3.8 pops this stack
@@ -372,7 +372,7 @@ def witnessChainSchedContext : SchedContext :=
 
 /-- The witness's inner (head) reply: heads the context (`next := .head`), links
 down to the outer one.  Public for the same reason as `witnessChainSchedContext`. -/
-def witnessChainInnerReply : Reply :=
+noncomputable def witnessChainInnerReply : Reply :=
   { replyId := donationChainWitnessInner,
     callerCode := SeLe4n.ThreadId.linkCode (some donationChainWitnessInnerCaller),
     prevCode := donationChainWitnessOuter.word,
@@ -389,18 +389,18 @@ def witnessChainOuterReply : Reply :=
 -- The three stores are the pure store (`withObjectStored`, `v0.35.73`): each
 -- key held nothing in the boot state, and the witness the pop is run on now
 -- carries the store's own bookkeeping.
-private def chainWitnessSt1 : SystemState :=
+private noncomputable def chainWitnessSt1 : SystemState :=
   (default : SystemState).withObjectStored donationChainWitnessContext.toObjId
     (.schedContext witnessChainSchedContext)
 
-private def chainWitnessSt2 : SystemState :=
+private noncomputable def chainWitnessSt2 : SystemState :=
   chainWitnessSt1.withObjectStored donationChainWitnessOuter.toObjId
     (.reply witnessChainOuterReply)
 
 /-- WS-OD OD2.4: the state a depth-2 Call chain leaves — the context heads the
 inner call's reply, which links down to the outer call's, and every link is
 answered by the object it names. -/
-def donationChainWitness : SystemState :=
+noncomputable def donationChainWitness : SystemState :=
   chainWitnessSt2.withObjectStored donationChainWitnessInner.toObjId
     (.reply witnessChainInnerReply)
 
@@ -659,7 +659,7 @@ theorem retireFinalObject_preserves_waitRingsConsistent (ec : Concurrency.CoreId
       · exact e
       · rw [threadQuiescent_ipcState hQ] at hB; cases hB)
     (fun _ tcb _ hTt _ => hPost _ tcb hTt)
-    (fun _ tcb hTt _ => .inl (hPost _ tcb hTt))
+    (fun _ tcb hTt _ _ => .inl (hPost _ tcb hTt))
 
 /-- **The retire keeps the donation chains**: every reply and scheduling
 context it leaves is as it was, and no reply or context a chain reads is
@@ -895,7 +895,28 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
   | tcb u =>
     have hU : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb u) := hK
     have hNW := h.waitRingsConsistent
-    -- WS-WQ: a waiter's neighbours wait with it; a thread waiting nowhere holds no link
+    -- WS-WQ: the pair is the run queue's while the thread is queued, and a run
+    -- neighbour is queued (`runQueueRefined.neighbour_queued`), which the
+    -- quiescent thread is not
+    have notRunNb : ∀ {n : UInt64}, u.runCoreCode < Concurrency.numCores →
+        (u.waitNextCode = n ∨ u.waitPrevCode = n) →
+        SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = false := fun {n} hlt hn =>
+      Bool.eq_false_iff.mpr fun e => by
+        simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at e
+        obtain ⟨e0, e⟩ := e
+        have hx0 : (SeLe4n.ThreadId.ofObjId x).val ≠ 0 :=
+          (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mpr (by rw [e] at e0; exact e0)
+        have hz : u.runNextCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
+            u.runPrevCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) := by
+          rcases hn with h' | h'
+          · exact .inl (h'.trans e)
+          · exact .inr (h'.trans e)
+        obtain ⟨tz, hTz, hTzc⟩ := SystemState.runQueueRefined.neighbour_queued h.runQueueRefined
+          ⟨u.runCoreCode, hlt⟩ ((SystemState.getTcb?_eq_some_iff st _ u).mpr hU) rfl hx0 hz
+        rw [isT ((SystemState.getTcb?_eq_some_iff st _ tz).mp hTz), hRC] at hTzc
+        simp only at hTzc
+        omega
+    -- a waiter's neighbours wait with it; a thread on no queue holds no link
     have fW : ∀ {n : UInt64}, (u.waitNextCode = n ∨ u.waitPrevCode = n) →
         SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = false := fun {n} hn => Bool.eq_false_iff.mpr fun e => by
       have hnx : n = x.word := by
@@ -908,37 +929,17 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
         have hV' : st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb tv) := hV
         rw [isT hV', hReady] at hVb; cases hVb
       | none =>
-        obtain ⟨hP0, hN0⟩ := hNW.offRing hU hw
-        have hn0 : n = 0 := by rcases hn with hn | hn <;> rw [← hn] <;> assumption
-        simp [SeLe4n.ThreadId.linkIs, hn0] at e
+        by_cases hq : Concurrency.numCores ≤ u.runCoreCode
+        · obtain ⟨hP0, hN0⟩ := hNW.offRing hU hw hq
+          have hn0 : n = 0 := by rcases hn with hn | hn <;> rw [← hn] <;> assumption
+          simp [SeLe4n.ThreadId.linkIs, hn0] at e
+        · rw [notRunNb (Nat.lt_of_not_le hq) hn] at e; cases e
     have f4 : SeLe4n.ThreadId.linkIs u.waitNextCode ⟨x.word⟩ = false := fW (.inl rfl)
     have f5 : SeLe4n.ThreadId.linkIs u.waitPrevCode ⟨x.word⟩ = false := fW (.inr rfl)
     have fRun : (decide (u.runCoreCode < Concurrency.numCores) &&
-        (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩)) = false := by
-      cases g : (decide (u.runCoreCode < Concurrency.numCores)) with
-      | false => rfl
-      | true =>
-        have hlt : u.runCoreCode < Concurrency.numCores := of_decide_eq_true g
-        cases hn : (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩) with
-        | false => rfl
-        | true =>
-          exfalso
-          simp only [Bool.or_eq_true, SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq,
-            beq_iff_eq] at hn
-          have hx0 : (SeLe4n.ThreadId.ofObjId x).val ≠ 0 := by
-            have hw : x.word ≠ 0 := by
-              rcases hn with ⟨e0, e⟩ | ⟨e0, e⟩ <;> (rw [e] at e0; exact e0)
-            exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mpr hw
-          have hz : u.runNextCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
-              u.runPrevCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) := by
-            rcases hn with e | e
-            · exact .inl e.2
-            · exact .inr e.2
-          obtain ⟨tz, hTz, hTzc⟩ := SystemState.runQueueRefined.neighbour_queued h.runQueueRefined ⟨u.runCoreCode, hlt⟩
-            ((SystemState.getTcb?_eq_some_iff st _ u).mpr hU) rfl hx0 hz
-          rw [isT ((SystemState.getTcb?_eq_some_iff st _ tz).mp hTz), hRC] at hTzc
-          simp only at hTzc
-          omega
+        (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ ||
+          SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩)) = false := by
+      simp only [TCB.runNextCode, TCB.runPrevCode, f4, f5, Bool.or_false, Bool.and_false]
     have f9 : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.word⟩) =
         false := by
       cases g : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.word⟩) with

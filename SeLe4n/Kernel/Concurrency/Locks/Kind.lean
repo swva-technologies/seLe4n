@@ -197,7 +197,7 @@ instance LockId.decLE (l₁ l₂ : LockId) : Decidable (l₁ ≤ l₂) := by
   exact inferInstance
 
 /-- WS-SM SM0.I: the `LT` instance is decidable. -/
-instance LockId.decLT (l₁ l₂ : LockId) : Decidable (l₁ < l₂) := by
+noncomputable instance LockId.decLT (l₁ l₂ : LockId) : Decidable (l₁ < l₂) := by
   show Decidable (l₁ ≤ l₂ ∧ l₁ ≠ l₂)
   exact inferInstance
 
@@ -302,7 +302,7 @@ theorem LockId.le_antisymm :
 
 /-- WS-SM SM0.I: smart constructor — build a `LockId` from a kind
 and an ObjId without raw record syntax. -/
-def LockId.mk' (k : LockKind) (o : SeLe4n.ObjId) : LockId :=
+noncomputable def LockId.mk' (k : LockKind) (o : SeLe4n.ObjId) : LockId :=
   { kind := k, objId := o }
 
 /-- WS-SM SM0.I / SM3.D.3: irreflexivity of the strict order — no

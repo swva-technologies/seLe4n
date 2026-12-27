@@ -11,6 +11,7 @@ import SeLe4n.Kernel.Architecture.VSpaceARMv8
 import SeLe4n.Kernel.Architecture.HardwareTables
 import SeLe4n.Model.Object.Structures
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.SpecCopies
 
 /-! # AK3-B: W^X Four-Layer Defense Regression Tests (A-H01 HIGH)
 

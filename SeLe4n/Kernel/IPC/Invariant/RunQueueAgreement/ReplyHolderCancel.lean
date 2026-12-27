@@ -44,14 +44,15 @@ thread the pre-state ran nowhere and queued nowhere (it was blocked), which
 the teardown placed nowhere either, and which is `.ready` in IPC, so stays
 coherent suspended. -/
 theorem cancelReplyHolder_runQueueEntryStage (st : SystemState) (holder : SeLe4n.ThreadId)
-    :
+    (hRings : waitRingsConsistent st) :
     SystemState.RunQueueEntryStage st (cancelReplyHolder st holder) := by
   rcases cancelReplyHolder_cases st holder with e | ⟨tcb, hL, hB, e⟩
   · rw [e]; exact (RunQueueStage.refl st).entry
   rw [e]
-  have hS := cancelIpcKeepingContexts_runQueueStage st holder tcb
   have hT : st.getTcb? holder = some tcb :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr (lookupTcb_some_objects st holder tcb hL)
+  have hS := cancelIpcKeepingContexts_runQueueStage st holder tcb hRings
+    (cancelVictimWaits.of_getTcb hT)
   refine ⟨hS.1.trans (SystemState.RunQueueLinkStage.updateTcb _ holder
     (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)), fun hI hR _ hD => ?_⟩
   obtain ⟨hIM, hRM⟩ := hS.1.links hI hR
@@ -113,12 +114,14 @@ theorem cancelReplyHolder_endpointHeadsWakeable {st : SystemState} {holder : SeL
 /-- **A reply holder's cancel keeps every other thread active**: the teardown
 suspends no thread, and the `Inactive` write is the holder's. -/
 theorem cancelReplyHolder_activeAt {st : SystemState} {holder t : SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hRings : waitRingsConsistent st)
     (hNe : t ≠ holder) (h : st.activeAt t) : (cancelReplyHolder st holder).activeAt t := by
-  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, -, -, e⟩
+  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, hL, -, e⟩
   · rw [e]; exact h
   rw [e]
-  have hS := cancelIpcKeepingContexts_runQueueStage st holder tcb
+  have hS := cancelIpcKeepingContexts_runQueueStage st holder tcb hRings
+    (cancelVictimWaits.of_getTcb
+      ((SystemState.getTcb?_eq_some_iff _ _ _).mpr (lookupTcb_some_objects st holder tcb hL)))
   obtain ⟨x, hx, hA⟩ := ((hS.2.2 hInv hR) t).2.2.1 h
   refine ⟨x, ?_, hA⟩
   rw [SystemState.updateTcb_getTcb?_ne _ _ _ (hS.1.links hInv hR).1 t

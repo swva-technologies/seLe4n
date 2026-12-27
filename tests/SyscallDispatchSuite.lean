@@ -17,6 +17,7 @@ import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Platform.Sim.Contract
 import SeLe4n.Platform.RPi5.Contract
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-RC R2.C — Hardware syscall dispatch regression suite

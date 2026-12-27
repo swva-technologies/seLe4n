@@ -1548,11 +1548,14 @@ theorem nonInterference_perCore_notificationWait (ctx : LabelingContext) (observ
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
     (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
+    (hRings : waitRingsConsistent st)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
+    (hWNB : ∀ t, st.objects[waiter.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : SeLe4n.Kernel.notificationWait notificationId waiter st = .ok (result, st')) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.notificationWait notificationId waiter result hNtfnHigh hWaiterHigh hWaiterObjHigh
-      hRingHigh hStep)
+      hRingHigh hRings hRQ hWNB hStep)
     (notificationWait_confinedToBootCore st st' notificationId waiter result hStep)
 
 theorem nonInterference_perCore_cspaceInsertSlot (ctx : LabelingContext) (observer : IfObserver)
@@ -1721,12 +1724,14 @@ theorem nonInterference_perCore_endpointReplyRecv (ctx : LabelingContext) (obser
       st.objects[sender.toObjId]? = some (.tcb senderTcb) → senderTcb.ringNeighbours.Names t →
       objectObservable ctx observer t.toObjId = false)
     (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId replierReceiver).Names t →
-      objectObservable ctx observer t.toObjId = false) :
+      objectObservable ctx observer t.toObjId = false)
+    (hRings : waitRingsConsistent st)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.endpointReplyRecvHigh endpointId replierReceiver replyTarget replyMsg replyId hEndpointHigh
       hReceiverHigh hReceiverObjHigh hReplyTargetHigh hReplyTargetObjHigh hCoherent hStep
-      hSendQueueHeadHigh hSendRingHigh hRecvJoinHigh)
+      hSendQueueHeadHigh hSendRingHigh hRecvJoinHigh hRings hRQ)
     (endpointReplyRecv_confinedToBootCore st st' endpointId replierReceiver replyTarget replyMsg
       replyId hStep)
 
@@ -1904,7 +1909,7 @@ correspondence 1:1; the coverage count over the whole per-core taxonomy, these
 twenty-seven and the per-core scheduler steps beside them, is
 `niStepCoverage_perCore_count` in `PerCoreSchedulerNonInterference.lean`
 (WS-ZA ZA6.30). -/
-def kernelOperationPerCoreNiTheorem : KernelOperation → String
+noncomputable def kernelOperationPerCoreNiTheorem : KernelOperation → String
   | .endpointSendDual               => niName! nonInterference_perCore_endpointSendDual
   | .cspaceMint                     => niName! nonInterference_perCore_cspaceMint
   | .cspaceRevoke                   => niName! nonInterference_perCore_cspaceRevoke
@@ -1953,7 +1958,7 @@ wildcard cannot be an exhaustiveness tripwire, and only
 `perCoreConfinementDerived_count` breaking would have caught it, one step
 removed from the cause.  Spelling all twenty-seven arms out makes a new variant a
 *compile* error here, at the table that would have mis-described it. -/
-def perCoreConfinementDerived : KernelOperation → Bool
+noncomputable def perCoreConfinementDerived : KernelOperation → Bool
   | .syscallDispatchHigh | .endpointCallWithDonationHigh
   | .endpointReplyWithReversionHigh | .handleInterrupt => false
   | .endpointSendDual | .cspaceMint | .cspaceRevoke

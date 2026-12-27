@@ -520,40 +520,19 @@ CI, which is how seven of PR #892's twenty review findings arose.
 
 ## WS-IN — internal-first naming, the grandfathered remainder
 
-**Owner**: whole-tree hygiene. **Closure target**: the PR after v0.34.48
-(maintainer's decision, PR #889 review round 17). Registered here because it
-has no plan file.
-
-`scripts/check_identifier_naming.py` holds Rust at **zero** workstream/audit
-IDs in identifiers and paths, and ratchets every other surface against
-`scripts/identifier_naming_baseline.json`: a legacy name's per-file occurrence
-count may fall but never rise. At v0.34.48 the baseline carries **962
-occurrences of 261 identifiers over 292 (identifier, file) pairs** — 489 in
-`tests/`, 314 in `scripts/`, 147 in `SeLe4n/`, 12 in build and workflow files.
-It is falling opportunistically (1017 → 975 → 972 → 963 → 962 over the last
-four touches), because the naming rule retires a historical name only when a
-workstream that can rename it in the same commit touches the code.
-
-What the remainder is, largest first:
-
-| Occurrences | Where | What |
-|---|---|---|
-| 292 | `scripts/test_tier3_invariant_surface.sh` | anchor comments and `rg` patterns citing the workstream that commissioned each anchor |
-| 104 | `tests/NegativeStateSuite.lean` | per-area check names carrying audit IDs |
-| 94 | `tests/TypedHelperSuite.lean` | a suite *named after* its audit |
-| 88 | `tests/PlatformBootSuite.lean` | likewise |
-| 78 | `SeLe4n/Kernel/Architecture/Invariant.lean` | theorem names carrying phase codes |
-| 63 | `tests/fixtures/scenario_registry.yaml` | scenario keys |
-
-By family: SM5 (134), AN10 (99), H16 (94), AK9 (75), SM3 (58), SM2 (47),
-SM4 (39), H12 (34).
-
-The 147 in production `SeLe4n/` sources are the ones that matter: the rule
-exists because a workstream ID stops meaning anything the moment the workstream
-closes, and a reader of `Kernel/Architecture/Invariant.lean` cannot tell from
-`ak7_*` what the theorem says. Closing this is a rename sweep plus every Tier-3
-anchor, fixture key and `lakefile.toml` target that cites the old names, which
-is why it is its own PR rather than a rider on a review round.
+**CLOSED `v0.37.209`.** `scripts/identifier_naming_baseline.json` is empty:
+no workstream or audit ID remains in an identifier or path anywhere in the
+tracked tree, so the ratchet now holds every surface at zero, as it always held
+Rust. The last 144 identifiers went in one sweep: four suites named after their
+audits are named for what they test (`TypedHelperSuite`, `PlatformBootSuite`,
+`CheckedStoreCoverageSuite`, `HardwareBindingSuite`, with their `lakefile.toml`
+targets), test functions lost their audit prefixes, the donation and budget
+trace scenarios are `SCD-*` and `SCB-*`, proof hypotheses carry names
+(`hLockstep`, `hRegions`, `hBits`), the toolchain-proposal workflow's label is
+`lean-toolchain`, the HAL reports `[boot] GIC initialized`, Tier 0's forbidden-
+marker scan excuses no line by annotation, and the gate exempts a documentation
+path cited in a non-documentation file by the same rule for its tokens as for
+dotted audit IDs (`without_doc_paths`).
 
 ## WS-AP — the ASID capability surface
 
@@ -889,15 +868,15 @@ Scope, findings and evidence for any of these are in
 | **WS-PK** | planned (registered at `v0.37.36` by WS-SX SX8, owner's decision D29; opens after WS-KI, the queue being WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, WS-VZ; on 2026-12-26 the owner merged WS-CK's CK1 and WS-FZ's FZ1 and FZ2 into it: PK1 `objects.invExt` in the object table's type, PK2 every committing entry concludes the runtime invariant, PK3 the runtime state carries the pack, [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](planning/INVARIANT_ACROSS_ENTRIES_PLAN.md); closes table C's line 293, "`ipcReachable` is not carried across a trace of kernel entries") |
 | **WS-CK** | retired 2026-12-26 (registered at `v0.37.58` by WS-SX SX29, D51; merged into WS-PK by the owner: CK1 is PK1, and CK2–CK4 close when the state-hold pin reaches 0; [`REFUSAL_CHECKS_FIRST_PLAN.md`](planning/REFUSAL_CHECKS_FIRST_PLAN.md) is kept for its history until WS-PK's plan lands) |
 | **WS-FZ** | retired 2026-12-26 (registered at `v0.37.68`; FZ2's retirement half landed at `v0.37.197`; merged into WS-PK by the owner: FZ1 is part of PK2, FZ2's switch is PK3, and FZ3, no builder operation reachable after boot, moved to WS-KI; [`FROZEN_EXECUTE_PHASE_PLAN.md`](planning/FROZEN_EXECUTE_PHASE_PLAN.md) is kept for its history until WS-PK's plan lands) |
-| **WS-KI** | v0.37.191– (**active**: registered at `v0.37.70` by WS-SX SX40, D70; opened 2026-12-25 beside the wait-queue replacement, by the owner's choice: the kernel image holds only kernel code — SX40's whole-image measurement pins, shrink-only, the compiled IR declarations no kernel-image root reaches and the kernel code only `Main`, the suites or the probes reach; [`KERNEL_IMAGE_PLAN.md`](planning/KERNEL_IMAGE_PLAN.md), rows reordered from a 4.37.1 measurement: **KI1 LANDED at `v0.37.191`** (the boot initializes only the constants kernel code reads: the survivor pin, 980 constants per board, is retired and the gate refuses any survivor; the RPi5 image's text 6.64 → 4.53 MB), KI2 (no derived instance on a kernel type kernel code does not use; part 1 landed at `v0.37.191`: every `Repr`/`ToString` and 168 comparison and default instances moved to testing modules, `unreached` 2,289 → 1,676 and `classTwoOnly` 1,161 → 1,081; part 2 landed at `v0.37.196`: 29 instances only proofs name made `noncomputable`, `unreached` 1,676 → 1,625, `classTwoOnly` 1,081 → 1,078; six wait for KI4 with their compiled users), **KI3 LANDED at `v0.37.196`** by reclassification (the gate exempts the 411 entries Lean marks compile-time, `isMarkedMeta`, and refuses them in reached code and in the image; the six autoParam rows of `scripts/theorem_liveness_pins.txt` are rooted in `KernelGuaranteeCensus`), KI4 (the rest of both compiled-reach lists; the 659 generated constructor eliminators were exempted at `v0.37.196` by Lean's `isAuxRecursor` marking, leaving `unreached` at 548; **KI4 step 1 LANDED at `v0.37.197`**: 301 proof-only specifications `noncomputable`, the `@[extern]` adapters a gate class, and the duplicate frozen stack deleted, `unreached` 182, `classTwoOnly` 897; closure: both empty)) |
-| **WS-WQ** | in flight (registered at `v0.37.194`, the owner's choices of 2026-12-24: the endpoint and notification wait queues in seL4 MCS's shape — one word per object, a circular ring through one shared thread link pair, waiters by priority with first-come ties, an insert bounded by the 256 priorities, and a per-level bounded-wait theorem; WQ1.1 the ring library and WQ1.2 notifications landed at `v0.37.194`, WQ2.1 endpoints at `v0.37.199`, WQ3.1 the run queue on the shared pair and WQ3.2 the closure to follow, [`WAIT_QUEUE_PLAN.md`](planning/WAIT_QUEUE_PLAN.md)) |
+| **WS-KI** | v0.37.191– (**active**: registered at `v0.37.70` by WS-SX SX40, D70; opened 2026-12-25 beside the wait-queue replacement, by the owner's choice: the kernel image holds only kernel code — SX40's whole-image measurement pins, shrink-only, the compiled IR declarations no kernel-image root reaches and the kernel code only `Main`, the suites or the probes reach; [`KERNEL_IMAGE_PLAN.md`](planning/KERNEL_IMAGE_PLAN.md), rows reordered from a 4.37.1 measurement: **KI1 LANDED at `v0.37.191`** (the boot initializes only the constants kernel code reads: the survivor pin, 980 constants per board, is retired and the gate refuses any survivor; the RPi5 image's text 6.64 → 4.53 MB), KI2 (no derived instance on a kernel type kernel code does not use; part 1 landed at `v0.37.191`: every `Repr`/`ToString` and 168 comparison and default instances moved to testing modules, `unreached` 2,289 → 1,676 and `classTwoOnly` 1,161 → 1,081; part 2 landed at `v0.37.196`: 29 instances only proofs name made `noncomputable`, `unreached` 1,676 → 1,625, `classTwoOnly` 1,081 → 1,078; six wait for KI4 with their compiled users), **KI3 LANDED at `v0.37.196`** by reclassification (the gate exempts the 411 entries Lean marks compile-time, `isMarkedMeta`, and refuses them in reached code and in the image; the six autoParam rows of `scripts/theorem_liveness_pins.txt` are rooted in `KernelGuaranteeCensus`), KI4 (the rest of both compiled-reach lists; the 659 generated constructor eliminators were exempted at `v0.37.196` by Lean's `isAuxRecursor` marking, leaving `unreached` at 548; **KI4 step 1 LANDED at `v0.37.197`**: 301 proof-only specifications `noncomputable`, the `@[extern]` adapters a gate class, and the duplicate frozen stack deleted, `unreached` 182, `classTwoOnly` 897; steps 2 and 3 at `v0.37.198` and `v0.37.202` emptied `unreached`; **step 4 LANDED at `v0.37.208`**: generated test copies (`SeLe4n.Testing.SpecCopies`), `classTwoOnly` 912 → 158; closure: both empty)) |
+| **WS-WQ** | v0.37.194–v0.37.210 (**complete**, closed by WQ3.4 at `v0.37.210`, a patch bump (the next minor version is reserved for the WS-SX close); the owner's choices of 2026-12-24: the endpoint, notification and run queues in seL4 MCS's shape — one word per object, a circular ring through one shared, packed thread link pair, waiters by priority with first-come ties, an insert bounded by the 256 priorities, and a per-level bounded-wait theorem; WQ1.1 the ring library and WQ1.2 notifications landed at `v0.37.194`, WQ2.1 endpoints at `v0.37.199`, WQ3.1 the ready rings and WQ3.2 the 32-bit link codes at `v0.37.203`, WQ3.3 the run queue on the shared pair and WQ3.4 the closure at `v0.37.210`; no row stays open; [`WAIT_QUEUE_PLAN.md`](dev_history/planning/WAIT_QUEUE_PLAN.md)) |
 | **WS-ET** | planned (registered at `v0.37.182`, docs only; opens after WS-CB and before WS-VZ (the owner's placement of 2026-12-24, after WS-FZ, which merged into WS-PK on 2026-12-26): a proved time bound on every kernel entry — turn theorems for the loop census, preemption points for the walks seL4 leaves unpreemptible, one preemption contract, a bound and a per-entry figure in machine instructions, the masked-interrupt stretch, and a QEMU check, [`ENTRY_TIME_BOUND_PLAN.md`](planning/ENTRY_TIME_BOUND_PLAN.md)) |
 | **WS-VZ** | planned (registered at `v0.37.77`, docs only; VZ1.1, the Lean runtime as the crate `sele4n-lean-runtime`, landed ahead of it at `v0.37.195`; opens after WS-ET, the last workstream in the queue (the owner's placement, 2026-11-30, kept over opening right after WS-SX, 2026-12-01; WS-ET placed before it 2026-12-24), the queue being WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, then WS-VZ: hypervisor support, the kernel side of the Odo virtual machine monitor — the kernel resident at EL2 with the host extensions (VZ1), a seLe4n-native interface designed whole as types (VZ2), guest address spaces with 4 KiB and 2 MiB frames (VZ3), the VCPU and the world switch (VZ4), guest exits, the reply, the doorbell and the guest step (VZ5), virtual interrupts and time, the interrupt line capability, hardware-linked interrupts, speculation hardening and the bundle's closure (VZ6), device memory access confined through the PCIe inbound windows (VZ7), domains on their own cores (VZ8), and 1 GiB blocks and the exit path's performance (VZ9); 107 rows mapped to Odo's VM5–VM9 and VM19.2–VM19.4, [`HYPERVISOR_SUPPORT_PLAN.md`](planning/HYPERVISOR_SUPPORT_PLAN.md)) |
 | **WS-RB** | v0.37.25–v0.37.30 (**complete**, closed by RB5 at `v0.37.30`: `raspi5b` the default board, the PE-withheld boot on both machines, the nightly building rpi5_machine, the docs swept and the plan archived; no row stays open; the plan registered at `v0.37.25` with RB1; RB2 (the bring-up gate and the refusal probe on `raspi5b`) at `v0.37.26`; RB3 (the Tier-4 exercisers on `raspi5b`, one board-generic exerciser deployment, the Pi 5 exerciser image, and a cell per interrupt-mask write on lines 256 and up removed) at `v0.37.28`; RB4 (every `raspi5b` lane boots the packaged `kernel8.img` at its `config.txt` addresses, and the SD card boots through `rpi5-boot` with the firmware's BL31 and with TF-A's) at `v0.37.29`; RB1 — the Raspberry Pi 5 image booted on rpi5_machine's `raspi5b` before QEMU `virt`, the secondaries' MPIDRs made board data (the BCM2712's Aff1 numbering; `virt`'s Aff0 table had PSCI refuse every `CPU_ON` on the Pi 5), rpi5_machine pinned by `scripts/setup_rpi5_machine.sh`; then the bring-up gate and refusal probe (RB2), the Tier-4 exercisers (RB3) and the packaged boot files booted through `rpi5-boot` and TF-A (RB4) on `raspi5b`, `virt` kept as the second lane, and closure (RB5); [`RPI5_MACHINE_BOOT_PLAN.md`](dev_history/planning/RPI5_MACHINE_BOOT_PLAN.md)) |
 | **WS-CB** | v0.34.49– (planned; **unblocked at `v0.35.203`**, WS-RR having closed — the file partition in its plan's §2.3 was the parallel-running answer and is no longer needed; plan re-verified against `v0.36.46` at `v0.36.50`, absorbing the audit's KSC-2, KSC-3 / IPC-7, KSC-11, the scheduler halves of KSC-4, KSC-10 and SZ-5, and the KSC-1 accumulator as a prerequisite — CB0 and CB1 renumbered; **opens after WS-CV** by the maintainer's decision of 2026-10-05, since WS-CV changes the context WS-CB's preemption rows save and restore) |
 | **WS-RR** | v0.34.26–v0.35.203 (complete; RR0 v0.34.26, RR1 v0.34.41, RR2 v0.34.42, RR3 v0.34.43, RR4 v0.34.44, RR5 v0.34.48, RR6 v0.34.50, RR7 v0.34.47 → v0.34.92, RR8 v0.35.55 → v0.35.203 — 198 sub-tasks across RR0..RR8, RR8 having grown 5 → 16 rows at `v0.35.56`) |
 | **WS-SL** | v0.34.26– (closure post-v1.0.0) |
-| **WS-IN** | v0.34.48– (closure: the PR after v0.34.48) |
+| **WS-IN** | v0.34.48–v0.37.209 (complete: the identifier baseline is empty) |
 | **WS-DT** | v0.31.157–v0.34.43 |
 | **WS-SM** | v0.31.2– |
 | **WS-RA** | v0.33.37–v0.33.38 |

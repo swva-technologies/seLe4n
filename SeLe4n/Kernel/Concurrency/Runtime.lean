@@ -600,7 +600,7 @@ noncomputable def saveCapturedSyscallFrameAt (st : SeLe4n.Model.SystemState) (co
 set_option compiler.extract_closed false in
 /-- **WS-BP BP7.4**: what the core a per-core entry's raw id names resumes —
 nothing when the id names no core. -/
-def restoreTargetAt (st : SeLe4n.Model.SystemState) (coreId : UInt64) :
+noncomputable def restoreTargetAt (st : SeLe4n.Model.SystemState) (coreId : UInt64) :
     Architecture.RestoreTarget :=
   match coreIdOfUInt64? coreId with
   | some c => Architecture.restoreTargetOnCore st c
@@ -840,7 +840,7 @@ theorem coreIdTargetMask_bootCore : coreIdTargetMask bootCoreId = 1 := by decide
     first occurrence of each target.  One
     transition can poke the same remote core more than once; one `.reschedule` SGI per
     core suffices, and coalescing avoids a redundant cross-core IPI. -/
-def dedupCrossCoreSgis (sgis : List (CoreId × SgiKind)) : List (CoreId × SgiKind) :=
+noncomputable def dedupCrossCoreSgis (sgis : List (CoreId × SgiKind)) : List (CoreId × SgiKind) :=
   sgis.foldl (fun acc s => if acc.any (fun a => a.1 == s.1) then acc else acc ++ [s]) []
 
 /-- **WS-SM SM5.F.4** (the runtime firing side): fire every cross-core
@@ -1043,7 +1043,7 @@ executing core `e`, and the committed state runs on `c` a thread other than the
 one `c` last decided to run (`decided`, the HAL record `PER_CPU_CURRENT_THREAD`
 as thread link words: `0` none, the thread's id otherwise).  The stall pokes, waits on and samples
 the save epoch of exactly these cores. -/
-def stallsOn (decided : SeLe4n.WordVec numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
+noncomputable def stallsOn (decided : SeLe4n.WordVec numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
     (c : CoreId) : Bool :=
   c != e && decided.get c != post.scheduler.currentCode.get c
 

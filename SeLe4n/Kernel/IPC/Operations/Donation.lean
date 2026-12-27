@@ -228,7 +228,7 @@ the cross-core `.reply` lock-set pre-resolves `lockSet_endpointReply`'s
 `(donatedScId, donatedOriginalOwnerTid)` pair from it, and the affinity proof
 case-splits on it.  One function, so the declared footprint and the executed
 write cannot disagree. -/
-def replyDonationReturn? (st : SystemState) (replier : SeLe4n.ThreadId) :
+noncomputable def replyDonationReturn? (st : SystemState) (replier : SeLe4n.ThreadId) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match lookupTcb st replier with
   | some replierTcb =>
@@ -375,7 +375,7 @@ Self-migration — a shared home core, and in particular every single-core
 configuration — is a definitional no-op
 (`migrateSchedContextReplenishment_noop`), so this is exactly the single-core
 donation there (`applyCallDonationOnCore_eq_of_sharedHome`). -/
-def applyCallDonationOnCore
+noncomputable def applyCallDonationOnCore
     (st : SystemState)
     (callerVtid receiverVtid : SeLe4n.ValidThreadId)
     (donorHome doneeHome : CoreId) : Except KernelError SystemState :=

@@ -51,7 +51,7 @@ A fault never transfers authority: its send carries no capability request
 kernel writes about a thread, so granting through it would let the *kernel*
 hand a handler capabilities the faulting thread never offered — and it is what
 makes the RR4.20 non-interference argument about a data flow alone. -/
-def faultMessage (f : Fault) (ctx : FaultContext) (badge : Option SeLe4n.Badge) :
+noncomputable def faultMessage (f : Fault) (ctx : FaultContext) (badge : Option SeLe4n.Badge) :
     IpcMessage :=
   { registers   := (Architecture.encodeFault f ctx).2
     badge       := badge
@@ -170,7 +170,7 @@ message resolves them (`blockedSenderCapRequest`) and installs them in one
 step, as the send that meets a waiting receiver does, so no capability is in
 flight between syscalls.  The decode is an argument so each reader
 (`blockedSenderMessage`) reads the message through this one definition. -/
-@[inline] def blockedSenderMessageOf (tcb : TCB)
+@[inline] noncomputable def blockedSenderMessageOf (tcb : TCB)
     (decode : Except KernelError SyscallDecodeResult) : IpcMessage :=
   if tcb.ipcFaultSend then
     match tcb.pendingFault with
@@ -495,7 +495,7 @@ theorem extraCapsLookupFault?_perCoreTlb (st : SystemState) (tcb : TCB) (n : Nat
 runs on: the first of its `n` extra capabilities whose address does not
 resolve, with its lookup fault; `none` when every one resolves or the caller
 is no thread. -/
-def callerExtraCapsFault? (st : SystemState) (tid : SeLe4n.ThreadId) (n : Nat) :
+noncomputable def callerExtraCapsFault? (st : SystemState) (tid : SeLe4n.ThreadId) (n : Nat) :
     Option (SeLe4n.CPtr × LookupFault) :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) => extraCapsLookupFault? st tcb n
@@ -779,7 +779,7 @@ makes (`sendPayloadMessage_frame_eq_blockedSenderMessage`). -/
 /-- WS-ZA ZA4.7: **the capabilities a send transfers** to a waiting receiver:
 the frame's request (`senderFrameCapRequest`) under the capability's grant
 right, none for a fault. -/
-def sendPayloadCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def sendPayloadCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     SendPayload → Option (Capability × Array SeLe4n.CPtr)
   | .frame _ g _ => senderFrameCapRequest st sender tcb g
   | .fault _ _ _ _ => none
