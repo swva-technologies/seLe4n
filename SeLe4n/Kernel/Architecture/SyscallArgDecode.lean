@@ -2011,7 +2011,7 @@ refusing any later index as `requireMsgReg` does past a decode's registers. -/
     (w0 w1 : UInt64) : MsgRegReader :=
   fun i => if h : i < layout.msgRegs.size then .ok (readRegWord regs layout.msgRegs[i])
     else if i = layout.msgRegs.size then .ok w0
-    else if i = layout.msgRegs.size + 1 then .ok w1
+    else if layout.msgRegs.size = i - 1 then .ok w1
     else .error .invalidMessageInfo
 
 /-- A decode whose message registers are the layout's, read from the file, then
@@ -2040,7 +2040,8 @@ theorem requireMsgReg_map_readReg_push_two (layout : SyscallRegisterLayout)
           simp only [Array.size_append, Array.size_map, List.size_toArray, List.length_cons,
             List.length_nil]
           omega
-        simp only [hi, hi', hEq, hEq1, ↓reduceDIte, ↓reduceIte, Except.map]
+        have hEq1' : ¬ layout.msgRegs.size = i - 1 := by omega
+        simp only [hi, hi', hEq, hEq1', ↓reduceDIte, ↓reduceIte, Except.map]
 
 /-- `decodeCSpaceMintArgs` over a reader: a copy's five words, then the badge,
 the sixth (overflow slot 1 of the caller's IPC buffer, at the entry). -/

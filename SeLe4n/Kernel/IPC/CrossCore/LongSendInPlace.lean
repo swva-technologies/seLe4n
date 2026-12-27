@@ -435,7 +435,7 @@ place**: word `i` of thread `s`'s buffer recorded as a user-word store at
 thread `r`'s slot `i`, word by word, up to the first slot of `r`'s that does
 not resolve (`overflowCopyStore_eq`).  Each word is read before the write that
 records it. -/
-def overflowCopyStore (S : SystemState) (r s : SeLe4n.ThreadId) : Nat → Nat → SystemState
+noncomputable def overflowCopyStore (S : SystemState) (r s : SeLe4n.ThreadId) : Nat → Nat → SystemState
   | _, 0 => S
   | i, n + 1 =>
     match overflowSlotOf S r i with

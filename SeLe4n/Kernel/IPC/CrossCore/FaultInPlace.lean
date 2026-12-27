@@ -463,7 +463,7 @@ holds no thread. -/
 /-- How many of the `n` overflow slots from `i` on resolve, up to the first
 that does not: the length of the prefix a delivery writes
 (`overflowDeliveryWrites`). -/
-def overflowSlotsFrom (S : SystemState) (r : SeLe4n.ThreadId) : Nat → Nat → Nat
+noncomputable def overflowSlotsFrom (S : SystemState) (r : SeLe4n.ThreadId) : Nat → Nat → Nat
   | _, 0 => 0
   | i, n + 1 =>
     match overflowSlotOf S r i with
