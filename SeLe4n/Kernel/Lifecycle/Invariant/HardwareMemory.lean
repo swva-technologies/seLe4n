@@ -386,4 +386,310 @@ theorem untypedRetypeReset_preserves_hwCleared (M : SeLe4n.GhostMemory) (src : C
             (by simp) hC1
     | _ => exact hC
 
+-- ============================================================================
+-- The carve
+-- ============================================================================
+
+/-- **A carve's scrub records at most one write, a page zeroing.** -/
+theorem CarveRequest.scrub_pendingPhysicalWrites (st : SystemState) (ut : UntypedObject) (idx : Nat)
+    (req : CarveRequest) :
+    (req.scrub st ut idx).pendingPhysicalWrites = st.pendingPhysicalWrites ∨
+      ∃ b, (req.scrub st ut idx).pendingPhysicalWrites =
+        st.pendingPhysicalWrites ++ [PhysicalWrite.zeroPage b] := by
+  cases req <;> simp only [CarveRequest.scrub, true_or]
+  · unfold carveZeroFrame
+    split
+    · exact .inl rfl
+    · exact .inr ⟨_, by simp only [SystemState.pendingPhysicalWrites,
+        PhysicalWriteLedger.toList_pushAfter, Bool.false_eq_true, ↓reduceIte]; rfl⟩
+  all_goals exact .inr ⟨_, by simp only [SystemState.pendingPhysicalWrites,
+        PhysicalWriteLedger.toList_pushAfter, Bool.false_eq_true, ↓reduceIte]; rfl⟩
+
+/-- Appending one zeroing only clears hardware bytes. -/
+theorem hwApplyAll_append_zeroPage_zero_or_kept (M : SeLe4n.GhostMemory) (ws : List PhysicalWrite)
+    (b a : SeLe4n.PAddr) :
+    hwApplyAll M (ws ++ [PhysicalWrite.zeroPage b]) a = 0 ∨
+      hwApplyAll M (ws ++ [PhysicalWrite.zeroPage b]) a = hwApplyAll M ws a := by
+  simp only [hwApplyAll, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  by_cases hz : (PhysicalWrite.zeroPage b).zeroes a
+  · exact .inl (hwApply_zeroes hz)
+  · exact .inr (hwApply_kept hz (by rintro ⟨p, v, hw, -⟩; simp [storedWord?] at hw))
+
+/-- **A carve only clears hardware bytes**: its stores record nothing and its
+scrub records a page zeroing or nothing. -/
+theorem untypedRetypeObject_hwView_zero_or_kept (M : SeLe4n.GhostMemory) {src dst : CSpaceAddr}
+    {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hF : carveIdFresh st childId)
+    (hStep : untypedRetypeObject src childId dst req st = .ok ((), st')) (a : SeLe4n.PAddr) :
+    hwView M st' a = 0 ∨ hwView M st' a = hwView M st a := by
+  obtain ⟨utCap, U, ut, st1, st2, -, -, -, hRt, hIns, rfl⟩ :=
+    untypedRetypeObject_ok_decompose src dst childId req st st' hInv hF hStep
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, _, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src U childId _ _ hInv hRt
+  obtain ⟨_, _, _, _, hStD⟩ := cspaceInsertSlot_ok_decompose _ st2 dst _ hIns
+  unfold hwView
+  show hwApplyAll M (st2.cdtAddChild src dst .retype).pendingPhysicalWrites a = 0 ∨
+    hwApplyAll M (st2.cdtAddChild src dst .retype).pendingPhysicalWrites a = _
+  rw [SystemState.cdtAddChild_pendingPhysicalWrites,
+    storeObject_pendingPhysicalWrites_eq _ _ _ _ hStD]
+  have h1 : st1.pendingPhysicalWrites = st.pendingPhysicalWrites := by
+    rw [storeObject_pendingPhysicalWrites_eq _ _ _ _ hStIdx,
+      storeObject_pendingPhysicalWrites_eq _ _ _ _ hStCh]
+  rcases CarveRequest.scrub_pendingPhysicalWrites st1 ut
+      (req.carveIndex ut (retypeFreeIndex st src utCap)) req with h | ⟨b, h⟩
+  · rw [h, h1]; exact .inr rfl
+  · rw [h, h1]; exact hwApplyAll_append_zeroPage_zero_or_kept M _ b a
+
+/-- **A carve keeps the hardware's bytes above every free index zero**, when it
+starts at or past its capability's free index: the bytes it hands out lay above
+that index, and a child untyped it makes is zero throughout in hardware. -/
+theorem untypedRetypeObject_preserves_hwCleared (M : SeLe4n.GhostMemory) {src dst : CSpaceAddr}
+    {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
+    (hB : capabilityInvariantBundle st) (hF : carveIdFresh st childId)
+    (hStep : untypedRetypeObject src childId dst req st = .ok ((), st'))
+    (hFit : untypedRegionsFit st) (hS : untypedRetypeStartsAtIndex st src)
+    (hC : hwCleared st (hwView M st)) : hwCleared st' (hwView M st') := by
+  rw [hwCleared_iff] at hC ⊢
+  have hInv : st.objects.invExt := hB.2.2.2.2.1
+  obtain ⟨utCap, U, ut, hL, hT, hU, hAlloc, -, hObj, hCaps, -⟩ :=
+    untypedRetypeObject_anatomy hInv hF hStep
+  have hMem := untypedRetypeObject_hwView_zero_or_kept M hInv hF hStep
+  have hBk := capabilityInvariantBundle_objectCapsBacked hB
+  have hNW := hFit U ut hU
+  have hi : utCap.freeIndex ≤ req.carveIndex ut (retypeFreeIndex st src utCap) :=
+    Nat.le_trans (hS utCap hL) (le_alignedCarveIndex _ _ _ _)
+  have hA : req.carveIndex ut (retypeFreeIndex st src utCap) + req.size ≤ ut.regionSize := by
+    unfold UntypedObject.canAllocate at hAlloc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hAlloc; exact hAlloc.2
+  obtain ⟨cnA, hObjA, hLkA⟩ := SystemState.lookupSlotCap_cnode hL
+  have hSlotA : st.slotCapAt src = some utCap := by
+    rw [SystemState.slotCapAt_of_object hObjA]; exact hLkA
+  have hNotUt : ∀ u, ¬ (st.objects[childId]? = some (.untyped u)) := fun u h => by
+    rw [hF.1] at h; cases h
+  have hObjU : ∀ oid u, st'.objects[oid]? = some (.untyped u) →
+      (oid = childId ∧ KernelObject.untyped u =
+        req.object childId ut (req.carveIndex ut (retypeFreeIndex st src utCap))) ∨
+        st.objects[oid]? = some (.untyped u) :=
+    fun oid u h => hObj oid _ h (fun _ e => by cases e) (fun _ e => by cases e)
+  intro r c oid u hR hTc hUo hD
+  rcases hCaps r c hR with ⟨-, rfl⟩ | ⟨-, rfl⟩ | hPre
+  · rw [CarveRequest.capability_eq, Capability.of_target] at hTc
+    have hOid : oid = childId := by
+      rcases CarveRequest.target_cases childId req with h | h <;> rw [h] at hTc <;> cases hTc
+      rfl
+    subst hOid
+    rcases hObjU _ u hUo with ⟨-, hE⟩ | hPre
+    · obtain ⟨b, hReq, rfl⟩ := CarveRequest.object_eq_untyped hE.symm
+      have hA' : req.carveIndex ut (retypeFreeIndex st src utCap) + 2 ^ b ≤ ut.regionSize := by
+        have hSz : req.size = 2 ^ b := by rw [hReq]; rfl
+        rw [← hSz]; exact hA
+      obtain ⟨hBase, hSize⟩ := untypedNextChild_placed hNW hA'
+      have hDev : ut.isDevice = false := hD
+      have hZero := hC src utCap U ut hSlotA hT hU hDev
+      intro a h1 h2
+      rw [hBase] at h1; rw [hBase, hSize] at h2
+      rcases hMem a with h0 | hk
+      · exact h0
+      · rw [hk]; exact hZero a (by omega) (by omega)
+    · exact absurd hPre (hNotUt u)
+  · rw [Capability.withFreeIndex_target, hT] at hTc
+    have hOid : oid = U := by cases hTc; rfl
+    subst hOid
+    rcases hObjU _ u hUo with ⟨hE, -⟩ | hPre
+    · rw [hE, hF.1] at hU; cases hU
+    rw [hU] at hPre; cases hPre
+    have hZero := hC src utCap oid ut hSlotA hT hU hD
+    rw [Capability.withFreeIndex_freeIndex_of_lt _ (by have := ut.regionSize_lt; omega)]
+    intro a h1 h2
+    rcases hMem a with h0 | hk
+    · exact h0
+    · rw [hk]; exact hZero a (by omega) h2
+  · rcases hObjU _ u hUo with ⟨rfl, -⟩ | hPre'
+    · exact absurd hF.1 (hBk.slotCapAt hPre hTc)
+    · exact untypedRegionZeroFrom_of_clears hMem (hC r c oid u hPre hTc hPre' hD)
+
+/-- **A chain of carves keeps the hardware's cleared bytes**, from a state where
+the first carve starts at or past its capability's index.  The model's cleared
+fact rides along, because each carve's fit is proved beside it. -/
+theorem RetypeCarveChain.preserves_hwCleared (M : SeLe4n.GhostMemory) {src : CSpaceAddr}
+    {st st' : SystemState} (h : RetypeCarveChain src st st') :
+    capabilityInvariantBundle st → untypedRegionsFit st → untypedRetypeStartsAtIndex st src →
+      untypedRegionsCleared st → hwCleared st (hwView M st) → hwCleared st' (hwView M st') := by
+  induction h with
+  | done _ => exact fun _ _ _ _ hC => hC
+  | carve dst childId req hF hDst hStep _ ih =>
+    intro hB hFit hS hCm hC
+    have hC1 := untypedRetypeObject_preserves_hwCleared M hB hF hStep hFit hS hC
+    obtain ⟨hCm1, hFit1⟩ := untypedRetypeObject_preserves_regions hB hF hStep hFit hS hCm
+    exact ih (untypedRetypeObject_preserves_capabilityInvariantBundle _ _ _ _ _ _ hB hF hStep)
+      hFit1 (untypedRetypeObject_startsAtIndex hB.2.2.2.2.1 hF hStep hDst) hCm1 hC1
+
+/-- **WS-UC UC8.2: a retype invocation keeps the hardware's bytes above every
+free index zero**, its reset preempted partway or finished and its window
+carved: the reset zeroes in hardware every byte it gives back
+(`untypedRetypeReset_preserves_hwCleared`) and each carve only clears
+(`RetypeCarveChain.preserves_hwCleared`).  `M` is the hardware memory the entry
+started on; `hwView M st'` is what the HAL leaves once it applies the ledger. -/
+theorem untypedRetypeInvoke_preserves_hwCleared (M : SeLe4n.GhostMemory) {src dst : CSpaceAddr}
+    {req : CarveRequest} {count : Nat} {st st' : SystemState}
+    (hB : capabilityInvariantBundle st) (hR : st.retypeReady) (hFit : untypedRegionsFit st)
+    (hCm : untypedRegionsCleared st) (hC : hwCleared st (hwView M st))
+    (h : untypedRetypeInvoke src dst req count st = .ok ((), st')) :
+    hwCleared st' (hwView M st') := by
+  have hS := untypedRetypeReset_steps src st hR.objectsInv
+  have hC1 := untypedRetypeReset_preserves_hwCleared M src st hR.objectsInv hFit hC
+  obtain ⟨hW, ⟨-, rfl⟩ | ⟨hP, rfl⟩⟩ := untypedRetypeInvoke_ok h
+  · exact hC1
+  · have hCm1 := untypedRetypeReset_preserves_untypedRegionsCleared src st hR.objectsInv hFit hCm
+    have hFit1 := (hS.preserves (RetypeResetKeeps.untypedRegionsFit src) ⟨hR.objectsInv, hFit⟩).2
+    have hR1 := hS.preserves (RetypeResetKeeps.retypeReady src) hR
+    have hB1 := hS.preserves (RetypeResetKeeps.capabilityInvariantBundle src) hB
+    obtain ⟨s1, hChain, hE⟩ :=
+      untypedRetypeWindowResult_chain hR1 ((hS.refusal hR.objectsInv).trans hW)
+    rw [hE]
+    exact hChain.preserves_hwCleared M hB1 hFit1 (untypedRetypeStartsAtIndex_of_not_pending hP)
+      hCm1 hC1
+
+-- ============================================================================
+-- No stale data in hardware
+-- ============================================================================
+
+/-- **What a step makes of frames, in hardware**: every hardware byte it changes
+it clears, and every RAM frame it leaves is the frame that was at its id, or
+zero throughout in hardware (`NewFramesZeroed`, over `hwView M`). -/
+def HwNewFramesZeroed (M : SeLe4n.GhostMemory) (st st' : SystemState) : Prop :=
+  (∀ a, hwView M st' a = 0 ∨ hwView M st' a = hwView M st a) ∧
+  (∀ (oid : SeLe4n.ObjId) (f : FrameObject), st'.objects[oid]? = some (KernelObject.frame f) →
+    f.isDevice = false →
+      st.objects[oid]? = some (KernelObject.frame f) ∨ frameZeroed (hwView M st') f)
+
+theorem HwNewFramesZeroed.refl (M : SeLe4n.GhostMemory) (st : SystemState) :
+    HwNewFramesZeroed M st st :=
+  ⟨fun _ => .inr rfl, fun _ _ h _ => .inl h⟩
+
+theorem HwNewFramesZeroed.trans {M : SeLe4n.GhostMemory} {s₁ s₂ s₃ : SystemState}
+    (h₁ : HwNewFramesZeroed M s₁ s₂) (h₂ : HwNewFramesZeroed M s₂ s₃) :
+    HwNewFramesZeroed M s₁ s₃ := by
+  refine ⟨fun a => ?_, fun oid f h hD => ?_⟩
+  · rcases h₂.1 a with e | e
+    · exact .inl e
+    · rw [e]; exact h₁.1 a
+  · rcases h₂.2 oid f h hD with h2 | hz
+    · rcases h₁.2 oid f h2 hD with h1 | hz
+      · exact .inl h1
+      · refine .inr fun a e1 e2 => ?_
+        rcases h₂.1 a with e | e
+        · exact e
+        · rw [e]; exact hz a e1 e2
+    · exact .inr hz
+
+/-- **A carve hands out only hardware-zero bytes as a frame**: a RAM frame it
+makes lies in the region above its capability's free index, which the
+hardware's cleared fact says is zero, and the carve only clears. -/
+theorem untypedRetypeObject_hwNewFramesZeroed (M : SeLe4n.GhostMemory) {src dst : CSpaceAddr}
+    {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hF : carveIdFresh st childId)
+    (hStep : untypedRetypeObject src childId dst req st = .ok ((), st'))
+    (hFit : untypedRegionsFit st) (hS : untypedRetypeStartsAtIndex st src)
+    (hC : hwCleared st (hwView M st)) : HwNewFramesZeroed M st st' := by
+  rw [hwCleared_iff] at hC
+  obtain ⟨utCap, U, ut, hL, hT, hU, hAlloc, -, hObj, -, -⟩ :=
+    untypedRetypeObject_anatomy hInv hF hStep
+  have hMem := untypedRetypeObject_hwView_zero_or_kept M hInv hF hStep
+  have hFr : ∀ (oid : SeLe4n.ObjId) (f : FrameObject), st'.objects[oid]? = some (KernelObject.frame f) →
+      (oid = childId ∧ KernelObject.frame f =
+        req.object childId ut (req.carveIndex ut (retypeFreeIndex st src utCap))) ∨
+        st.objects[oid]? = some (KernelObject.frame f) :=
+    fun oid f h => hObj oid _ h (fun _ e => by cases e) (fun _ e => by cases e)
+  refine ⟨hMem, fun oid f h hD => ?_⟩
+  rcases hFr oid f h with ⟨-, hE⟩ | e
+  · refine .inr ?_
+    obtain ⟨hReq, rfl⟩ := CarveRequest.object_eq_frame hE.symm
+    have hi : utCap.freeIndex ≤ req.carveIndex ut (retypeFreeIndex st src utCap) :=
+      Nat.le_trans (hS utCap hL) (le_alignedCarveIndex _ _ _ _)
+    have hA : req.carveIndex ut (retypeFreeIndex st src utCap) + SeLe4n.pageBytes ≤
+        ut.regionSize := by
+      unfold UntypedObject.canAllocate at hAlloc
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hAlloc
+      have hSz : req.size = SeLe4n.pageBytes := by rw [hReq]; rfl
+      rw [← hSz]; exact hAlloc.2
+    have hNW := hFit U ut hU
+    have hBase : (untypedNextFrame ut (req.carveIndex ut (retypeFreeIndex st src utCap))).base.toNat =
+        ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex st src utCap) := by
+      have hPg : 0 < SeLe4n.pageBytes := by decide
+      simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64]
+      exact SeLe4n.PAddr.toNat_ofNat _ (by omega)
+    obtain ⟨cnA, hObjA, hLkA⟩ := SystemState.lookupSlotCap_cnode hL
+    have hSlotA : st.slotCapAt src = some utCap := by
+      rw [SystemState.slotCapAt_of_object hObjA]; exact hLkA
+    have hZero := hC src utCap U ut hSlotA hT hU hD
+    intro a h1 h2
+    rw [hBase] at h1 h2
+    rcases hMem a with h0 | hk
+    · exact h0
+    · rw [hk]; exact hZero a (by omega) (by omega)
+  · exact .inl e
+
+/-- **A chain of carves makes only hardware-zero RAM frames.** -/
+theorem RetypeCarveChain.hwNewFramesZeroed (M : SeLe4n.GhostMemory) {src : CSpaceAddr}
+    {st st' : SystemState} (h : RetypeCarveChain src st st') :
+    capabilityInvariantBundle st → untypedRegionsFit st → untypedRetypeStartsAtIndex st src →
+      untypedRegionsCleared st → hwCleared st (hwView M st) → HwNewFramesZeroed M st st' := by
+  induction h with
+  | done s => exact fun _ _ _ _ _ => HwNewFramesZeroed.refl M s
+  | carve dst childId req hF hDst hStep _ ih =>
+    intro hB hFit hS hCm hC
+    obtain ⟨hCm1, hFit1⟩ := untypedRetypeObject_preserves_regions hB hF hStep hFit hS hCm
+    have hC1 := untypedRetypeObject_preserves_hwCleared M hB hF hStep hFit hS hC
+    exact (untypedRetypeObject_hwNewFramesZeroed M hB.2.2.2.2.1 hF hStep hFit hS hC).trans
+      (ih (untypedRetypeObject_preserves_capabilityInvariantBundle _ _ _ _ _ _ hB hF hStep)
+        hFit1 (untypedRetypeObject_startsAtIndex hB.2.2.2.2.1 hF hStep hDst) hCm1 hC1)
+
+/-- **The reset's writes make no frame and only clear hardware bytes.** -/
+theorem RetypeResetSteps.hwNewFramesZeroed (M : SeLe4n.GhostMemory) {src : CSpaceAddr}
+    {st st' : SystemState} (h : RetypeResetSteps src st st') (hInv : st.objects.invExt) :
+    HwNewFramesZeroed M st st' := by
+  have K : RetypeResetKeeps src (fun s => s.objects.invExt ∧ HwNewFramesZeroed M st s) := by
+    refine ⟨fun ut fi hP => ⟨hP.1, hP.2.trans ⟨untypedResetClear_hwView_zero_or_kept M ut fi _,
+      fun _ _ e _ => .inl e⟩⟩, fun _ _ _ _ idx hO _ _ _ _ hP => ⟨setCapFreeIndex_preserves_objects_invExt hP.1,
+      hP.2.trans ⟨fun _ => .inr (by unfold hwView; rw [setCapFreeIndex_pendingPhysicalWrites]),
+        fun oid f e _ => .inl ?_⟩⟩⟩
+    have hNe : oid ≠ _ := fun h => by
+      rw [h, setCapFreeIndex_objects_self (idx := idx) hP.1 hO] at e; cases e
+    rw [← setCapFreeIndex_objects_ne hP.1 hNe]; exact e
+  exact (h.preserves K ⟨hInv, HwNewFramesZeroed.refl M st⟩).2
+
+/-- **WS-UC UC8.2: a retype hands out no stale data, in hardware.**  Every RAM
+frame a successful retype invocation makes is zero over its whole page in the
+memory the hardware holds once the HAL applies the entry's ledger, whatever
+the region held before — another domain's data, a message word the kernel
+stored, a user store.  It rests on the hardware's cleared fact (`hwCleared`),
+not on the carve's own scrub. -/
+theorem untypedRetypeInvoke_newFramesZeroedInHardware (M : SeLe4n.GhostMemory)
+    {src dst : CSpaceAddr} {req : CarveRequest} {count : Nat} {st st' : SystemState}
+    (hB : capabilityInvariantBundle st) (hR : st.retypeReady) (hFit : untypedRegionsFit st)
+    (hCm : untypedRegionsCleared st) (hC : hwCleared st (hwView M st))
+    (h : untypedRetypeInvoke src dst req count st = .ok ((), st')) :
+    ∀ (oid : SeLe4n.ObjId) (f : FrameObject), st'.objects[oid]? = some (KernelObject.frame f) →
+      st.objects[oid]? = none → f.isDevice = false → frameZeroed (hwView M st') f := by
+  have hS := untypedRetypeReset_steps src st hR.objectsInv
+  have hN0 := hS.hwNewFramesZeroed M hR.objectsInv
+  suffices hN : HwNewFramesZeroed M st st' by
+    intro oid f hO hNone hD
+    rcases hN.2 oid f hO hD with e | hz
+    · rw [hNone] at e; cases e
+    · exact hz
+  obtain ⟨hW, ⟨-, rfl⟩ | ⟨hP, rfl⟩⟩ := untypedRetypeInvoke_ok h
+  · exact hN0
+  · have hC1 := untypedRetypeReset_preserves_hwCleared M src st hR.objectsInv hFit hC
+    have hCm1 := untypedRetypeReset_preserves_untypedRegionsCleared src st hR.objectsInv hFit hCm
+    have hFit1 := (hS.preserves (RetypeResetKeeps.untypedRegionsFit src) ⟨hR.objectsInv, hFit⟩).2
+    have hR1 := hS.preserves (RetypeResetKeeps.retypeReady src) hR
+    have hB1 := hS.preserves (RetypeResetKeeps.capabilityInvariantBundle src) hB
+    obtain ⟨s1, hChain, hE⟩ :=
+      untypedRetypeWindowResult_chain hR1 ((hS.refusal hR.objectsInv).trans hW)
+    rw [hE]
+    exact hN0.trans (hChain.hwNewFramesZeroed M hB1 hFit1
+      (untypedRetypeStartsAtIndex_of_not_pending hP) hCm1 hC1)
+
 end SeLe4n.Kernel
