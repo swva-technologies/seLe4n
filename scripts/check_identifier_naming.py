@@ -399,6 +399,28 @@ DOTTED_AUDIT_ID = re.compile(
 )
 
 
+def without_doc_paths(body: str) -> str:
+    """`body` with every whitespace-delimited word that is a documentation
+    PATH blanked out, the same exemption `_audit_id_hits` applies.
+
+    Both rules ask one question -- does this word name something after a
+    workstream, or cite a document that is exempt by location? -- so both
+    read the answer from here: a link manifest protecting
+    `docs/audits/AUDIT_v0.30.11_WS_RC_BASELINE.txt` cites that file's name,
+    it does not coin `_WS_RC_BASELINE`.  Blanked with spaces, so offsets and
+    line structure survive.
+    """
+    out = []
+    pos = 0
+    for m in re.finditer(r"\S+", body):
+        out.append(body[pos:m.start()])
+        word = m.group(0)
+        out.append(" " * len(word) if is_doc(word.strip("\"'`,()[]")) else word)
+        pos = m.end()
+    out.append(body[pos:])
+    return "".join(out)
+
+
 def _audit_id_hits(body: str) -> list[str]:
     """Dotted audit IDs in `body`, excluding documentation PATHS.
 
@@ -1659,7 +1681,7 @@ def scan() -> tuple[Counter, Counter]:
         if rule is None or rel not in staged:
             continue
         stripper, joins_hyphens = rule
-        body = stripper(staged[rel])
+        body = without_doc_paths(stripper(staged[rel]))
         if joins_hyphens:
             body = body.replace("-", "_")
         for token in IDENTIFIER.findall(body):

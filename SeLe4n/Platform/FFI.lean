@@ -1082,7 +1082,7 @@ def initialiseKernelState (st : SystemState) : BaseIO Unit :=
   kernelStateRef.set
     ((Architecture.withShootdownSparesSeeded
       st).withFreshAuditRing.withFreshRefusalLedger.withFreshPerCoreSlots.withFreshPhysicalWrites
-      |>.withFreshIrqLines).withFreshIcacheLedger
+      |>.withFreshIrqLines)
 
 /-- WS-RC R2.A.2: Read the current kernel state.
 
@@ -1230,21 +1230,21 @@ def getKernelLabelingContext : BaseIO LabelingContext :=
 Kept as a named definition rather than an inline literal so the fail-closed
 arm has an identity a test can match on and a caller can recognise without
 string-matching on prose. -/
-def insecureLabelingContextBootError : String :=
+@[inline] def insecureLabelingContextBootError : String :=
   "boot refused: the deployment labeling context declares no verified domain \
    separation (LabelingContext.separatedThreads); build one with \
    Kernel.deploymentLabelingContext"
 
 /-- PR #889 review round 3: the refusal for a labeling whose declared separation
 witnesses are not installed threads of the boot state. -/
-def uninstalledSeparationWitnessBootError : String :=
+@[inline] def uninstalledSeparationWitnessBootError : String :=
   "boot: the labeling's declared separation witnesses are not installed threads of the boot state (PR #889 review round 3)"
 
 /-- The refusal for a boot state a notification of which has a queued waiter or
 a bound thread its label differs from (`notificationLabelsCoherent`).  The live
 Wait and bind admit a thread only at its notification's label; a configuration
 installs its objects as given, so the boot refuses one that does not. -/
-def incoherentNotificationLabelsBootError : String :=
+@[inline] def incoherentNotificationLabelsBootError : String :=
   "boot: a notification's queued waiter or bound thread has a label other than the notification's"
 
 /-- **WS-SX SX5.3 (D15)**: the refusal for a boot that owes physical writes on
@@ -1662,7 +1662,7 @@ gate never inspected the platform argument, so an entry executing
 `bootAndInitialisePlatform SimSingleCorePlatform config` — the harness labeling
 and a single idle thread, on an image whose Rust boot releases four PEs —
 satisfied it.  Here the platform cannot be chosen at all. -/
-def bootAndInitialiseRPi5 (config : PlatformConfig) : BaseIO (Except String SystemState) :=
+@[inline] def bootAndInitialiseRPi5 (config : PlatformConfig) : BaseIO (Except String SystemState) :=
   bootAndInitialisePlatform SeLe4n.Platform.RPi5.RPi5Platform (some completePhysicalWrites) config
 
 /-- PR #889 review round 7: the hardware entry is the generic one at the RPi5
@@ -4952,7 +4952,7 @@ opaque ffiIcMaintenance : UInt32 → UInt64 → UInt64 → BaseIO Unit
     that, and bundling it into one operand is what keeps the ordering out of the
     ledger's accumulation order
     (`ICacheInvalidation.iallu_not_covers_cleanRangeIallu`). -/
-def icMaintenanceBroadcast
+noncomputable def icMaintenanceBroadcast
     (op : SeLe4n.Kernel.Architecture.ICacheInvalidation) : BaseIO Unit :=
   ffiIcMaintenance op.toOpTag op.toPaddr op.toSize
 
@@ -5082,14 +5082,12 @@ the precise operand from the round's encoded `.vae1` instead would need an
 direction that is unsafe.  The ledger avoids both: the runtime emits the
 model's operand, no reconstruction and no over-approximation.
 
-**Why a list.**  The ledger holds the operands *in record order* rather than a
-single joined operand, because the operands do not form a join-semilattice:
-`iallu` (`IC IALLUIS`) invalidates instruction caches but issues no `DC CVAU`,
-so it does not discharge a `unifyPage`'s clean to the Point of Unification, and
-collapsing into it would silently drop that clean.  The seam therefore emits
-every entry.  On the live path the list holds at most one operand (one
-maintenance-bearing transition per syscall, drained here), so this is a `forM`
-over a singleton or the empty list.
+**Why two words.**  The ledger holds invalidations only: an executable unmap
+owes its page's `IC IVAU`, and a commit that tears down several executable
+pages owes `IC IALLUIS`, which covers every page's (`IcacheOwed.record_covered`,
+`record_keeps`).  A page unify's clean to the Point of Unification is not an
+invalidation and rides the physical write ledger instead
+(`PhysicalWrite.unifyPage`), emitted before this seam in the same entry.
 
 **Every state-committing entry drains this ledger** (`v0.36.39`, moved here
 from `SyscallDispatchEntry` so the timer, reschedule, secondary and fault entries
@@ -5102,32 +5100,41 @@ transition retired are gone from every core's TLB before the instruction lines
 fetched through them are dropped.  Inert when the transition owed nothing
 (`completeIcacheMaintenance_nil`), which is every syscall that touched no
 executable mapping and re-purposed no memory. -/
-def completeIcacheMaintenance
-    (owed : List SeLe4n.Kernel.Architecture.ICacheInvalidation) : BaseIO Unit :=
-  owed.forM icMaintenanceBroadcast
+@[inline] def completeIcacheMaintenance
+    (owed : SeLe4n.Kernel.Architecture.IcacheOwed) : BaseIO Unit :=
+  if owed.code = 0 then pure ()
+  else if owed.code = 1 then ffiIcMaintenance 1 owed.page.word 0
+  else ffiIcMaintenance 0 0 0
+
+/-- **WS-SM SM7.D.1**: the seam emits exactly the operand the ledger owes
+(`IcacheOwed.ops`, which holds at most one), and nothing when it owes none. -/
+theorem completeIcacheMaintenance_eq_ops (owed : SeLe4n.Kernel.Architecture.IcacheOwed) :
+    completeIcacheMaintenance owed = owed.ops.head?.elim (pure ()) icMaintenanceBroadcast := by
+  unfold completeIcacheMaintenance SeLe4n.Kernel.Architecture.IcacheOwed.ops
+  by_cases h0 : owed.code = 0
+  · simp [h0]
+  · by_cases h1 : owed.code = 1
+    · simp [h1, icMaintenanceBroadcast,
+        SeLe4n.Kernel.Architecture.ICacheInvalidation.toOpTag,
+        SeLe4n.Kernel.Architecture.ICacheInvalidation.toPaddr,
+        SeLe4n.Kernel.Architecture.ICacheInvalidation.toSize]
+    · simp [h0, h1, icMaintenanceBroadcast,
+        SeLe4n.Kernel.Architecture.ICacheInvalidation.toOpTag,
+        SeLe4n.Kernel.Architecture.ICacheInvalidation.toPaddr,
+        SeLe4n.Kernel.Architecture.ICacheInvalidation.toSize]
 
 /-- **WS-SM SM7.D.1** (structural marker): a commit that owed no
 instruction-cache maintenance emits none — no maintenance instruction, no
-barriers.  The definition-level inertness of the SM7.D runtime bracket,
-mirroring `completeShootdownRounds_nil`. -/
-theorem completeIcacheMaintenance_nil :
-    completeIcacheMaintenance [] = pure () := rfl
+barriers. -/
+theorem completeIcacheMaintenance_none :
+    completeIcacheMaintenance .none = pure () := rfl
 
-/-- **WS-SM SM7.D.1**: when maintenance *was* owed the seam emits exactly the
-recorded operand — pinned so a refactor that widened it back to the domain-wide
-invalidate, or dropped the emission, breaks here. -/
-theorem completeIcacheMaintenance_singleton (op : SeLe4n.Kernel.Architecture.ICacheInvalidation) :
-    completeIcacheMaintenance [op] =
-      icMaintenanceBroadcast op := rfl
-
-/-- **WS-SM SM7.D**: the seam emits **every** recorded operand, in record order.
-Pinned so a refactor that collapses the ledger to one operand — the unsound
-direction, since `iallu` does not discharge a `unifyPage`'s clean-to-PoU — fails
-here rather than silently under-maintaining. -/
-theorem completeIcacheMaintenance_cons (op : SeLe4n.Kernel.Architecture.ICacheInvalidation)
-    (rest : List SeLe4n.Kernel.Architecture.ICacheInvalidation) :
-    completeIcacheMaintenance (op :: rest) =
-      (do icMaintenanceBroadcast op; completeIcacheMaintenance rest) := rfl
+/-- **WS-SM SM7.D.1**: one executable unmap's ledger emits exactly its page's
+`IC IVAU` — pinned so a refactor that widened it to the domain-wide invalidate,
+or dropped the emission, breaks here. -/
+theorem completeIcacheMaintenance_ivau (p : SeLe4n.PAddr) :
+    completeIcacheMaintenance ⟨1, p⟩ =
+      icMaintenanceBroadcast (.ivauPage p) := rfl
 
 /-- **WS-BP BP7.2: install a translation on the executing PE.**  `(0, 0)` is the
     kernel's own boot tables under ASID 0; anything else is an address space's

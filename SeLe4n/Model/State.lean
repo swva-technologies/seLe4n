@@ -497,8 +497,8 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
   have h7 : s₁.lastTimeoutErrors = s₂.lastTimeoutErrors := PerCoreVector.ext fun c => hLTE c
   have h8 : s₁.reschedulePending = s₂.reschedulePending := PerCoreFlags.ext fun c => hRP c
   have h9 : s₁.runQueueEnds = s₂.runQueueEnds := PerCoreVector.ext fun c => hRQE c
-  obtain ⟨rq1, rqe1, cu1, ad1, dtr1, dsch1, dsi1, cdts1, rpl1, rh1, cnt1, lte1, rp1⟩ := s₁
-  obtain ⟨rq2, rqe2, cu2, ad2, dtr2, dsch2, dsi2, cdts2, rpl2, rh2, cnt2, lte2, rp2⟩ := s₂
+  obtain ⟨rq1, rqe1, cu1, act1, dtr1, dsch1, dsi1, cdts1, rpl1, rh1, cnt1, lte1, rp1⟩ := s₁
+  obtain ⟨rq2, rqe2, cu2, act2, dtr2, dsch2, dsi2, cdts2, rpl2, rh2, cnt2, lte2, rp2⟩ := s₂
   simp_all
 
 
@@ -1721,61 +1721,41 @@ structure SystemState where
   perCoreICache : SeLe4n.GhostVector ICacheState numCores :=
     .replicate numCores ICacheState.empty
   /-- WS-SM SM7.D.1: the instruction-cache maintenance the in-flight transition
-      owes the hardware but has not yet emitted — the **emission ledger**.
+      owes the hardware but has not yet emitted — the **emission ledger**'s
+      code (`Architecture.IcacheOwed`: `0` nothing, `1` one page's `IC IVAU`,
+      otherwise `IC IALLUIS`); its page is `icacheOwedPage`, and the two are
+      read together as `SystemState.pendingIcacheMaintenance`.
 
       **Why it exists.**  Kernel transitions are pure state functions; every
-      hardware effect is emitted at the runtime seam
-      (`SyscallDispatchEntry.syscallDispatchCrossCoreEntry`), which recovers its
-      work from the `(pre, post)` state diff.  The TLB round is recoverable that
-      way because it *posts descriptors* into `tlbShootdown`; the
-      instruction-cache maintenance had no such record, so the seam previously
-      had to key on the shootdown diff and emit the strongest operand
-      (`IC IALLUIS`) for **every** unmap — including the common non-executable
-      one, which owes nothing.  Reconstructing the precise operand from the
-      round's encoded `.vae1` instead would need an `ASID`/`VAddr` round-trip
-      whose failure mode is **under**-invalidation, the one direction that is
-      unsafe.  This field records exactly what the model broadcast, so the
-      runtime emits exactly that.
+      hardware effect is emitted at the runtime seam, after the commit.  The TLB
+      round is recoverable from the `(pre, post)` diff because it posts
+      descriptors; the instruction-cache maintenance has no such record, so the
+      model records the invalidation it applied here, and the seam emits exactly
+      it (`Platform.FFI.completeIcacheMaintenance`).
 
-      **Algebra**: a **list**, appended in record order and drained wholesale.
-      It is deliberately *not* a single operand under a join: a join needs a
-      top, and `iallu` (`IC IALLUIS`) is not one — it invalidates instruction
-      caches but issues no `DC CVAU`, so collapsing a `unifyPage` into it would
-      drop that operand's clean to the Point of Unification and leave a
-      freshly written instruction fetchable in its *old* form.  Nor is there a
-      single operand covering two distinct `unifyPage`s.  The only reduction
-      applied is dropping an operand already **covered** by an entry the ledger
-      holds (`ICacheInvalidation.covers`, a conservative preorder), so nothing
-      is ever lost (`recordIcacheMaintenanceList_covered`).
+      **Algebra**: invalidations only, merged.  An executable unmap records its
+      page; a second page in the same commit (a delete or revoke that tears down
+      several executable pages) turns the ledger into `IC IALLUIS`, which covers
+      every page's `IC IVAU` (`IcacheOwed.record_covered`, `record_keeps`), so a
+      record never loses an obligation and the ledger is two words whatever a
+      commit records.  A clean to the Point of Unification cannot be merged that
+      way, so a page unify is not recorded here: it rides the physical write
+      ledger (`PhysicalWrite.unifyPage`).
 
-      **Lifecycle**: written only by `Architecture.withIcacheBroadcast` (the
-      combinator both live maintenance seams are built from) and by
-      `Architecture.vspaceUnifyInstructionPage`, and cleared by the runtime
-      entry in the *same* atomic `modifyGetKernelState` step that commits the
-      transition — so every state observed at a syscall boundary carries `[]`
-      (`syscallDispatchCrossCoreEntry` drains it, and
-      `default_pendingIcacheMaintenance` is the boot witness).  Each record
-      appends at most one entry (`recordIcacheMaintenanceList_length_le`) and a
-      syscall runs at most one maintenance-bearing transition, so the list is
-      bounded at one on the live path: it needs no capacity invariant and no
-      `proofLayerInvariantBundle` conjunct — it is a transient emission record,
-      not a durable kernel-state component.
+      **Lifecycle**: written only by `Architecture.withIcacheBroadcast` and the
+      unmap's compiled form, and drained by the runtime entry in the *same*
+      atomic step that commits the transition, so every state observed at a
+      syscall boundary owes nothing (`default_pendingIcacheMaintenance` is the
+      boot witness).
 
       **Information flow**: like `perCoreICache` and `perCoreTlb`, deliberately
       **not** part of the IF projection surface — it names a cache operation, so
       projecting it would leak the same timing information the cache view does
       (`pendingIcacheMaintenance_write_preserves_projection`). -/
-  pendingIcacheMaintenance :
-      List SeLe4n.Kernel.Architecture.ICacheInvalidation := []
-  /-- WS-ZA ZA6.35: **the cells the last drained maintenance ledger held** —
-      its list cells and operands, kept by the drain
-      (`Architecture.clearIcacheMaintenanceCells`) so that the next record
-      writes its operand over them in place instead of building a list cell
-      and an operand (`Architecture.recordIcacheUnifyCells`), as the TLB's
-      spares are kept.  Logically a single value (`Squash`), so no theorem
-      reads it (`SystemState.with_icacheLedgerSpare`). -/
-  icacheLedgerSpare : Squash (List SeLe4n.Kernel.Architecture.ICacheInvalidation) :=
-    Squash.mk []
+  icacheOwedCode : UInt8 := 0
+  /-- WS-SM SM7.D.1: the page a code-`1` emission ledger owes its `IC IVAU` for
+      (`icacheOwedCode`). -/
+  icacheOwedPage : SeLe4n.PAddr := SeLe4n.PAddr.ofWord 0
 
   /-- **WS-BP BP7.2: the physical writes a committed transition owes** — the
       stores that make physical memory agree with the address spaces the model
@@ -1923,11 +1903,27 @@ it; the kernel asks the object table. -/
 /-! The ghost readers reduce on a built record and fold back on a state's own
 ghost, so `simp` reads a store's ghost write as the value written. -/
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+/-- WS-SM SM7.D.1: **the instruction-cache emission ledger**, read off its two
+fields (`icacheOwedCode`, `icacheOwedPage`). -/
+@[inline] def SystemState.pendingIcacheMaintenance (st : SystemState) :
+    SeLe4n.Kernel.Architecture.IcacheOwed :=
+  ⟨st.icacheOwedCode, st.icacheOwedPage⟩
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+/-- WS-SM SM7.D.1: write the instruction-cache emission ledger: two words, in
+place. -/
+@[inline] def SystemState.withIcacheOwed (st : SystemState)
+    (o : SeLe4n.Kernel.Architecture.IcacheOwed) : SystemState :=
+  { st with icacheOwedCode := o.code, icacheOwedPage := o.page }
+
+@[simp] theorem SystemState.pendingIcacheMaintenance_withIcacheOwed (st : SystemState)
+    (o : SeLe4n.Kernel.Architecture.IcacheOwed) :
+    (st.withIcacheOwed o).pendingIcacheMaintenance = o := rfl
+
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -2133,30 +2129,6 @@ theorem SystemState.withFreshIrqLines_eq (st : SystemState) :
     st.withFreshIrqLines = st := by
   simp only [SystemState.withFreshIrqLines, CapDerivationTree.withFreshIrqLines_eq]
 
-/-- WS-ZA ZA6.35: one spare maintenance-ledger operand, its own: built out of
-line, its page the cell's index, so it is not a constant. -/
-@[noinline] def _root_.SeLe4n.Kernel.Architecture.ICacheInvalidation.spareCell (g : Nat) :
-    SeLe4n.Kernel.Architecture.ICacheInvalidation :=
-  .unifyPage (SeLe4n.PAddr.ofNat g)
-
-/-- WS-ZA ZA6.35: **the maintenance ledger's cell prepared at boot**: one
-operand and its list cell, which a page unify writes over
-(`recordIcacheUnifyCells`).  The spares are logically one value, so this is the
-state itself (`withFreshIcacheLedger_eq`). -/
-def SystemState.withFreshIcacheLedger (st : SystemState) : SystemState :=
-  { st with
-    icacheLedgerSpare :=
-      Quot.lift (β := Squash (List SeLe4n.Kernel.Architecture.ICacheInvalidation))
-        (fun l => Squash.mk (SeLe4n.Kernel.Architecture.ICacheInvalidation.spareCell l.length :: l))
-        (fun _ _ _ => Subsingleton.elim _ _) st.icacheLedgerSpare }
-
-theorem SystemState.withFreshIcacheLedger_eq (st : SystemState) :
-    st.withFreshIcacheLedger = st := by
-  unfold SystemState.withFreshIcacheLedger
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
 /-- **WS-BP BP7.2: the physical writes a committed transition owes**, in record
 order — the list the ledger's buffer encodes (`SystemState.physicalWrites`). -/
 noncomputable def SystemState.pendingPhysicalWrites (st : SystemState) :
@@ -2299,8 +2271,8 @@ instance : Inhabited SystemState where
     perCoreICache := .replicate numCores ICacheState.empty
     -- WS-SM SM7.D.1: nothing is owed to the instruction caches at boot.
     -- Explicit listing pins `default_pendingIcacheMaintenance`.
-    pendingIcacheMaintenance := []
-    icacheLedgerSpare := Squash.mk []
+    icacheOwedCode := 0
+    icacheOwedPage := SeLe4n.PAddr.ofWord 0
     -- WS-BP BP7.2: no physical write is owed at boot.
     physicalWrites := .empty
     physicalWritesDrained := false
@@ -2509,15 +2481,6 @@ theorem SystemState.with_shootdownCollapseOpsSpare (st : SystemState)
   simp only [SystemState.mk.injEq, and_true, true_and]
   exact Subsingleton.elim _ _
 
-/-- WS-ZA ZA6.35: a state's maintenance-ledger spares are logically one value —
-replacing them leaves the state as it is. -/
-theorem SystemState.with_icacheLedgerSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.ICacheInvalidation)) :
-    { st with icacheLedgerSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
 /-- WS-SM SM7.D.1: at boot every core's instruction cache is cold — the
 instruction-side twin of `default_perCoreTlb`.  Discharged the same way
 (`PerCoreVector.replicate_get`), and consumed by the SM7.D.4 per-core
@@ -2531,7 +2494,8 @@ theorem default_perCoreICache (c : CoreId) :
 maintenance is owed before the first transition runs.  The `none`-at-every-
 syscall-boundary property the runtime seam maintains starts here. -/
 @[simp] theorem default_pendingIcacheMaintenance :
-    (default : SystemState).pendingIcacheMaintenance = [] := rfl
+    (default : SystemState).pendingIcacheMaintenance = SeLe4n.Kernel.Architecture.IcacheOwed.none :=
+  rfl
 
 /-- WS-BP BP7.2: the boot state owes no physical write. -/
 @[simp] theorem default_pendingPhysicalWrites :

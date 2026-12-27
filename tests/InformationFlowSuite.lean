@@ -83,8 +83,8 @@ private def altState : SystemState :=
 --
 -- AN11-D refactors each AK6 sub-test into a named `def test_<semantic_name>`
 -- function returning `IO Bool` (true = PASS).  The dispatch table
--- `ak6Tests` below pairs the AK6 audit ID with the semantic test name; the
--- `runAk6Suite` driver walks the table and prints `AK6-X PASS` or
+-- `schedContextFlowTests` below pairs the AK6 audit ID with the semantic test name; the
+-- `runSchedContextFlowSuite` driver walks the table and prints `AK6-X PASS` or
 -- `AK6-X FAIL: …` for every entry.
 --
 -- Naming follows CLAUDE.md's "internal-first naming" rule: function names
@@ -363,7 +363,7 @@ def test_refill_window_charge_releases_one_period_later : IO Bool := do
 /-- AN11-D dispatch table: maps each AK6 audit ID to the semantically-
 named test function.  The table is the canonical AK6 → semantics mapping;
 the audit ID appears nowhere else in the test bodies. -/
-def ak6Tests : List (String × IO Bool) :=
+def schedContextFlowTests : List (String × IO Bool) :=
   [ ("AK6-A", test_schedContext_param_validation_rejects_invariant_violations)
   , ("AK6-B", test_configuredSchedContext_post_state_shape)
   , ("AK6-C", test_schedContext_configure_budget_held_once)
@@ -373,13 +373,13 @@ def ak6Tests : List (String × IO Bool) :=
   , ("AK6-H", test_defaultLabelingContext_runtime_rejection)
   , ("AK6-I", test_refill_window_charge_releases_one_period_later) ]
 
-/-- AN11-D suite driver: walk `ak6Tests`, print `AK6-X PASS` or
+/-- AN11-D suite driver: walk `schedContextFlowTests`, print `AK6-X PASS` or
 `AK6-X FAIL: <failure message>` for each row, and surface a
 non-zero result if any row failed. -/
-def runAk6Suite : IO Bool := do
+def runSchedContextFlowSuite : IO Bool := do
   IO.println "--- AK6 named sub-tests (AN11-D) ---"
   let mut allOk : Bool := true
-  for (label, body) in ak6Tests do
+  for (label, body) in schedContextFlowTests do
     try
       let ok ← body
       if ok then
@@ -1823,7 +1823,7 @@ def main : IO Unit := do
   -- there is reported against the explicit audit-ID label.  Failures cause
   -- the suite to throw; the existing `runInformationFlowChecks` continues
   -- only if every AK6 row passes.
-  let ok ← SeLe4n.Testing.runAk6Suite
+  let ok ← SeLe4n.Testing.runSchedContextFlowSuite
   if !ok then
     throw <| IO.userError "InformationFlowSuite: AK6 sub-tests failed"
   SeLe4n.Testing.runInformationFlowChecks

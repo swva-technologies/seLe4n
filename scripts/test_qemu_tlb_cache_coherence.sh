@@ -44,7 +44,7 @@ echo "    6. Confirm the I-cache fetched the new mapping."
 echo ""
 echo "  AN9-A static guarantees ARE verified at every commit:"
 echo "    - lake build SeLe4n.Kernel.Architecture.TlbCacheComposition"
-echo "    - lake exe an9_hardware_binding_suite (15 tests)"
+echo "    - lake exe hardware_binding_suite (15 tests)"
 echo ""
 
 exit "${SELE4N_SKIP_EXIT:-77}"

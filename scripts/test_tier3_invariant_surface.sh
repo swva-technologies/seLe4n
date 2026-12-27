@@ -6106,11 +6106,11 @@ run_negative_check "INVARIANT" rg -n 'value != "disabled"' SeLe4n/Platform/Devic
 # and `ctx.translate childBase` alone is the negative below.)
 run_check "INVARIANT" rg -n -U 'match ctx\.translate childBase size with\n            \| none => none\n            \| some base =>\n              some \{ name := node\.name, base := \(SeLe4n\.PAddr\.ofNat base\), size, compatible \}' SeLe4n/Platform/DeviceTree.lean
 run_negative_check "INVARIANT" rg -n 'ctx\.translate childBase with' SeLe4n/Platform/DeviceTree.lean
-# (Round 6 gave `translate` its span argument, so the refusal is `fun _ _`; the
-# one-argument spelling is the negative, since it would not typecheck against a
-# context whose translation is interval-aware.)
-run_check "INVARIANT" rg -n -U '\| none => \{ addressCells := childAddressCells, sizeCells := childSizeCells,\n                translate := fun _ _ => none \}' SeLe4n/Platform/DeviceTree.lean
-run_negative_check "INVARIANT" rg -n 'translate := fun _ => none' SeLe4n/Platform/DeviceTree.lean
+# A bus with no `ranges` gives its children an unmapped context: the context is
+# data (`mapped := false`, no ranges chain), so it captures nothing; a context
+# holding a translate function is the negative.
+run_check "INVARIANT" rg -n -U '\| none => \{ addressCells := childAddressCells, sizeCells := childSizeCells,\n                mapped := false, rangesChain := \[\] \}' SeLe4n/Platform/DeviceTree.lean
+run_negative_check "INVARIANT" rg -n 'translate := fun' SeLe4n/Platform/DeviceTree.lean
 # NEGATIVE: the pre-round classifier, reporting the raw `reg` base.
 run_negative_check "INVARIANT" rg -n -U 'let base := match readBE64 regBytes 0 with \| some v => v\.toNat \| none => 0' SeLe4n/Platform/DeviceTree.lean
 # PR #892 review round 5 audit: the Lean and Rust device-tree walkers answer
@@ -6704,25 +6704,27 @@ run_check "INVARIANT" rg -n '^pub fn ic_invalidate_page_inner_shareable' rust/se
 run_check "INVARIANT" rg -n '^pub const ICACHE_LINES_PER_PAGE' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n 'fn test_ic_invalidate_page_line_count' rust/sele4n-hal/src/cache.rs
 # SM7.D.1 emission ledger: the runtime gets the model's exact operand.
-run_check "INVARIANT" rg -n '  pendingIcacheMaintenance :' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n '^def recordIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^noncomputable def clearIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n '^  icacheOwedCode : UInt8 := 0$' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n '^  icacheOwedPage : SeLe4n\.PAddr' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n '^structure IcacheOwed($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def recordIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n -U '^def clearIcacheMaintenance \(st : SystemState\) : SystemState :=\n  \{ st with icacheOwedCode := 0 \}$' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'theorem recordIcacheMaintenance_of_nil($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'theorem recordIcacheMaintenance_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-# SM7.D ledger soundness: `iallu` is NOT a top element (it issues no DC CVAU),
-# so the ledger is a list under a coverage preorder, never a lossy join.
-run_check "INVARIANT" rg -n '^def ICacheInvalidation.covers($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+# SM7.D coverage: `iallu` is NOT a top element (it issues no DC CVAU), which is
+# why the unify rides the physical-write ledger and the slot holds invalidates only.
+run_check "INVARIANT" rg -n '^noncomputable def ICacheInvalidation.covers($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.iallu_not_covers_unifyPage($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.covers_trans($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^(noncomputable )?def recordIcacheMaintenanceList($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_mem_of_mem($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^theorem record_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^theorem record_keeps($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_negative_check "INVARIANT" rg -n 'recordIcacheMaintenanceList' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" bash -c "! rg -q 'ICacheInvalidation.join' SeLe4n/Kernel/Architecture/CacheInvalidation.lean"
 # SM7.D re-type clean-to-PoU: the scrub's zeroing stores must reach the Point of
 # Unification BEFORE the instruction caches are invalidated, or the next fetch
 # re-fills from the previous owner's content.  `iallu` cannot discharge that.
 run_check "INVARIANT" rg -n '  \| cleanRangeIallu \(base : SeLe4n\.PAddr\) \(size : Nat\)' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^def byteRangeContains($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^noncomputable def byteRangeContains($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem byteRangeContains_trans($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.iallu_not_covers_cleanRangeIallu($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.unifyPage_not_covers_cleanRangeIallu($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
@@ -7168,11 +7170,11 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem icBroadcastViews_eq_ghost($|[ (
 run_check "INVARIANT" rg -n '^noncomputable def vspaceUnmapPageWithShootdownAndIcacheBroadcast($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'vspaceUnmapPageWithShootdownAndIcacheBroadcast' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 # SM7.D FFI + Rust HAL realisation (broadcast primitives + fail-closed decode).
 run_check "INVARIANT" rg -n '^opaque ffiIcIalluIs($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n '^def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^noncomputable def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^pub fn ic_ivau' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub fn ic_invalidate_all_inner_shareable' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub const fn decode_icache_invalidation' rust/sele4n-hal/src/cache.rs
@@ -8250,7 +8252,7 @@ run_check "INVARIANT" rg -n '^@\[simp\] theorem toList_dropFront($|[ ({:\[\]])' 
 run_check "INVARIANT" rg -n '^theorem bounded \(r : AuditRing\) : auditLogBounded r\.toList' SeLe4n/Kernel/InformationFlow/AuditRecord.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem recordedSince_eq_ring($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TaintPropagation.lean
 run_check "INVARIANT" rg -n '^theorem SystemState\.withFreshAuditRing_eq($|[ ({:\[\]])' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n -U '^    \(\(Architecture\.withShootdownSparesSeeded\n      st\)\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)\.withFreshIcacheLedger$' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n -U '^    \(\(Architecture\.withShootdownSparesSeeded\n      st\)\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_copy($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_delete($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_ok_cases($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
@@ -9387,8 +9389,8 @@ run_check "INVARIANT" rg -n '^  , tcbEntry rpi5UntrustedTcbId rpi5UntrustedThrea
 run_check "INVARIANT" rg -n '^theorem rpi5DeploymentBootStateAt_initialThreadsStarted($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -U -n '^theorem rpi5BoundPlatformConfigAt_boot \(v : BCM2712Config\) \(hv : v\.Admissible\) :\n    bootFromPlatformCheckedStartedFor$' SeLe4n/Platform/RPi5/Deployment.lean
 run_negative_check "INVARIANT" rg -n 'maxHeartbeats' SeLe4n/Platform/RPi5/Deployment.lean SeLe4n/Platform/Boot/InitialThreads.lean SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
-run_check "INVARIANT" rg -n --glob '*PlatformSuite.lean' '^  deployment_starts_both_initial_threads$' tests
-run_check "INVARIANT" rg -n --glob '*PlatformSuite.lean' '^  boot_refuses_unstartable_initial_threads$' tests
+run_check "INVARIANT" rg -n --glob 'PlatformBootSuite.lean' '^  deployment_starts_both_initial_threads$' tests
+run_check "INVARIANT" rg -n --glob 'PlatformBootSuite.lean' '^  boot_refuses_unstartable_initial_threads$' tests
 
 # WS-BP BP8.1 slice 1: the image runs under QEMU, on `virt`.  The board is a
 # build-time choice with one home (`board.rs`), every board's shape is decided
@@ -14341,16 +14343,10 @@ run_negative_check "INVARIANT" rg -n -U '\| some v => v\.reservations\n         
 # The fixtures carry a real reservation block, so a blob without one is a
 # refusal rather than the shape every fixture happened to have.
 #
-# The suite is named after a closed audit phase, which the naming gate
-# grandfathers in the files that already carry it and refuses in new code.
-# `tests/*PlatformSuite.lean` resolves to exactly that one file, so these
-# anchors stay site-specific without propagating the phase code into a fresh
-# occurrence.  Renaming the suite is the real remedy and belongs to whatever
-# workstream next touches it, not to a device-tree cut.
-run_check "INVARIANT" rg -n -U 'private def emptyRsvBlock : Array UInt8 := be64 0 \+\+ be64 0' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n -U 'let offDtStruct := offMemRsvmap \+ emptyRsvBlock\.size' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n 'NEGATIVE audit an unterminated reservation block is refused' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n 'NEGATIVE audit a partial reserved-memory reg is refused' tests/*PlatformSuite.lean
+run_check "INVARIANT" rg -n -U 'private def emptyRsvBlock : Array UInt8 := be64 0 \+\+ be64 0' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n -U 'let offDtStruct := offMemRsvmap \+ emptyRsvBlock\.size' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n 'NEGATIVE audit an unterminated reservation block is refused' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n 'NEGATIVE audit a partial reserved-memory reg is refused' tests/PlatformBootSuite.lean
 
 # The selector's premise: sibling node names are unique (§2.2.3), so the
 # `find?`-style selectors in this file cannot silently read the first of two.
@@ -14362,8 +14358,8 @@ run_check "INVARIANT" rg -n -U 'match parseNodeContents v afterChild true seenNa
 # ...and a child's own level starts fresh, so a grandchild may reuse a name a
 # sibling of its parent took.
 run_check "INVARIANT" rg -n -U 'match parseNodeContents v nextOffset false \[\] \[\] fuel with' SeLe4n/Platform/DeviceTree.lean
-run_check "INVARIANT" rg -n 'NEGATIVE audit two siblings of one name are refused' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n 'audit distinct sibling names both carve out' tests/*PlatformSuite.lean
+run_check "INVARIANT" rg -n 'NEGATIVE audit two siblings of one name are refused' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n 'audit distinct sibling names both carve out' tests/PlatformBootSuite.lean
 
 # ---------------------------------------------------------------------------
 # The RR7 audit round: the two header validators answer ONE question.  The four
@@ -14390,7 +14386,7 @@ run_negative_check "INVARIANT" rg -n '// Skip off_mem_rsvmap at 16\.' rust/sele4
 # The header-level cases are asserted at the validator, not through the walk:
 # five of the six blobs are refused by the walk too, so an end-to-end assertion
 # alone passes with the header check reverted.
-run_check "INVARIANT" rg -n 'fails header validation' tests/*PlatformSuite.lean
+run_check "INVARIANT" rg -n 'fails header validation' tests/PlatformBootSuite.lean
 run_check "INVARIANT" rg -n 'validate_fdt_header_rejects_each_layout_violation' rust/sele4n-hal/src/cmdline.rs
 run_check "INVARIANT" rg -n 'validate_fdt_header_requires_the_version_carrying_size_dt_struct' rust/sele4n-hal/src/cmdline.rs
 

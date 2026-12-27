@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.208` (`lakefile.toml`) |
+| **Package version** | `0.37.209` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 675,033 across 783 Lean files |
-| **Test LoC** | 85,548 across 66 Lean test suites |
-| **Proved declarations** | 26,768 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 674,840 across 783 Lean files |
+| **Test LoC** | 85,547 across 66 Lean test suites |
+| **Proved declarations** | 26,760 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -183,7 +183,7 @@ for ARM SoC platforms with nested bus hierarchies (`simple-bus`, `i2c`,
   first; that function propagates `DeviceTreeParseError.fuelExhausted`
   explicitly (AJ3-A).
 
-**Regression coverage**: `tests/Ak9PlatformSuite.lean` includes 8
+**Regression coverage**: `tests/PlatformBootSuite.lean` includes 8
 runtime tests (`an7d5_01..04`) exercising:
 
 - Depth-3 peripheral discovery (`level1-bus` → `level2-controller` →
@@ -206,9 +206,9 @@ never behaviour.  BP0 makes a divergence fail a gate:
 
 | Pair | Shared artefact | Consumers |
 |------|-----------------|-----------|
-| Rust `cmdline` structure walk / Lean `DeviceTree` parser — *is this structure block readable at all?* (and, until BP2.6, *which `/memory` extents does it declare?*) | `tests/fixtures/dtb/` — 59 blobs and a hand-written `MANIFEST` (structure verdict; `/memory` regions, read by the Lean parser alone since BP2.6), rendered by `scripts/generate_dtb_corpus.py` | `cmdline::dtb_corpus_tests`, `tests/Ak9PlatformSuite.lean`; Tier 0 `check_dtb_corpus_consumers.py` |
+| Rust `cmdline` structure walk / Lean `DeviceTree` parser — *is this structure block readable at all?* (and, until BP2.6, *which `/memory` extents does it declare?*) | `tests/fixtures/dtb/` — 59 blobs and a hand-written `MANIFEST` (structure verdict; `/memory` regions, read by the Lean parser alone since BP2.6), rendered by `scripts/generate_dtb_corpus.py` | `cmdline::dtb_corpus_tests`, `tests/PlatformBootSuite.lean`; Tier 0 `check_dtb_corpus_consumers.py` |
 | `sele4n-abi` encoder / kernel decoder — *which bits and registers carry which field, within which bounds?* | `tests/fixtures/abi_layout.expected`, emitted from `MessageInfo.decode`/`encode`, `arm64DefaultLayout` and the ABI constants | `tests/SyscallReturnAbiSuite.lean`, `rust/sele4n-abi/tests/conformance.rs` |
-| `mmu::boot_mapping_for` / `rpi5MemoryMapForConfig` — *what does the boot map install at this address?* | `tests/fixtures/boot_map.expected`, the Lean map's kind at every boundary probe of every RAM variant | `tests/Ak9PlatformSuite.lean`, `mmu::boot_map_tests` |
+| `mmu::boot_mapping_for` / `rpi5MemoryMapForConfig` — *what does the boot map install at this address?* | `tests/fixtures/boot_map.expected`, the Lean map's kind at every boundary probe of every RAM variant | `tests/PlatformBootSuite.lean`, `mmu::boot_map_tests` |
 
 The corpus's first run found **thirteen** divergences on the Rust side and
 **eight** on the Lean side; each was fixed on the side that was wrong, so the
@@ -823,7 +823,7 @@ deployment's IRQ table and objects.
   the retired config-taking call are refused witnesses.  The link gate holds the
   Rust declaration `fn lean_kernel_main(dtb: Obj) -> LeanBaseIoUnit` to the C the
   Lean compiler generated.
-- **Measured on boards.**  `tests/Ak9PlatformSuite.lean` runs the entry's pure
+- **Measured on boards.**  `tests/PlatformBootSuite.lean` runs the entry's pure
   half on 1, 2, 3, 4 and 8 GiB device trees — each boots on its own variant with
   both witnesses installed — and refuses a short board, a board without the
   binding's MMIO, and the empty blob.
@@ -869,6 +869,19 @@ the boot path because its extent is the link's rather than the model's.
   `carveZeroFrame_discharges_carveScrub_obligation` ties it to the carve, and
   the HAL's `user_translation::apply_physical_write` performs it as its last
   step, after the store and its `DSB ISH`.
+- **The instruction-cache ledger.**  What an unmap owes is two
+  words of kernel state, a code and a page (`IcacheOwed`): code 0 owes nothing,
+  code 1 owes one page's `IC IVAU`, any other code owes `IC IALLUIS`.  A
+  single-page unmap of an executable mapping records that page; a second page in
+  the same commit turns the ledger into `IC IALLUIS`
+  (`IcacheOwed.record_covered`), so a teardown that unmaps several executable
+  pages (a revoke or a delete) invalidates the whole instruction cache on every
+  core.  Either way the
+  maintenance completes before the syscall returns, so before the page can be
+  reused or remapped.  The page unify of `.vspaceUnifyInstruction` (`DC CVAU`,
+  then `IC IVAU`) is a physical write, `PhysicalWrite.unifyPage` (tag 6): it
+  stores nothing and its maintenance is the unify, which the HAL performs in
+  ledger order with the commit's other writes.
 - **The marker.**  `kernelCodeWriteEmitted` is `true` at all three sites and
   `kernelCodeWriteSites_all_emitted` states it, replacing the partition marker
   `kernelCodeWriteSites_emission_pending`.  The clean executes on every PR since
@@ -947,7 +960,7 @@ configuration.
   kernel's reserved extent and below its extension's region map lies in some
   root-task untyped, on every board.
   `rpi5DeploymentBootStateAt_untypedInstalled` says the boot installs each.
-  `tests/Ak9PlatformSuite.lean` runs this on 1, 2, 3, 4 and 8 GiB device trees.
+  `tests/PlatformBootSuite.lean` runs this on 1, 2, 3, 4 and 8 GiB device trees.
 
 ### 6.2.13 The kernel image (WS-BP BP5.1, BP5.2, BP5.3, BP5.4, v0.36.2)
 
@@ -1245,7 +1258,7 @@ memory had the board been accepted.
 - **One list.**  The extensions are clipped at the kernel's extent and the root
   task holds one untyped per extension (`rpi5RootTaskUntypeds`), so the
   withheld top of the gigabyte is in neither the model, the boot map, the
-  cacheable window nor any untyped.  `tests/Ak9PlatformSuite.lean`'s
+  cacheable window nor any untyped.  `tests/PlatformBootSuite.lean`'s
   `realFirmwareAccountBindsTheReportedRam` boots the real account end to end.
 
 ### 6.2.18 The kernel under QEMU (WS-BP BP8.1–BP8.2, v0.36.24–v0.36.27)
@@ -1417,7 +1430,7 @@ speculative walk may fetch into the cache over memory the secure world owns.
   512 KiB), so the Lean memory map equals the HAL's Normal window on both boards
   and the shared fixtures hold each to the other.
 - **The corpus carries the reservation**: `eight_gib_rpi5_firmware` has the
-  `atf@0` node, and `tests/Ak9PlatformSuite.lean` boots it end to end, with a
+  `atf@0` node, and `tests/PlatformBootSuite.lean` boots it end to end, with a
   witness that the retired reach from `0` answers `0` on it.
 
 ### 6.2.20 The boot builds the root task's IPC buffer (WS-SX SX5, v0.37.31)
@@ -1473,7 +1486,7 @@ the tables that map it). seLe4n's boot does the same on every deployment.
   dropped. The bundle theorems are stated on that drained
   state. The HAL counts the writes it performs before the boot map is sealed,
   and prints the count after the install. `qemu_lean_boot_expected.txt` pins
-  eight on both platforms, and `tests/Ak9PlatformSuite.lean` pins the model's
+  eight on both platforms, and `tests/PlatformBootSuite.lean` pins the model's
   eight on every deployment, with zero for a configuration without a
   reservation.
 - **Thread memory admits it.** Every thread-memory decode takes
@@ -8986,7 +8999,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   (`bootStartShape`, `bootToRuntime_invariantBridge_installed`), and the full
   thread-state classification survives every start
   (`startInitialThreadOnCore_preserves_threadStateConsistent`).  Witness:
-  `tests/Ak9PlatformSuite.lean`.
+  `tests/PlatformBootSuite.lean`.
 
 ### 8.10.3 seL4 Divergence: CNode Intermediate Rights
 `resolveCapAddress` (Operations.lean) does NOT check `Read` rights

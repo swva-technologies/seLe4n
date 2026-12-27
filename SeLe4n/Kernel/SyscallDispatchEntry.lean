@@ -171,11 +171,12 @@ round holder, and halting is the safe verdict (proceeding without the
 round would be the SMP-C4 hazard). -/
 def acquireShootdownRoundLockServicingSelf
     (execCore : Concurrency.CoreId) : BaseIO Unit := do
-  let rec go : Nat → BaseIO Unit
-    | 0 => haltFailClosed "WS-SM SM7.B.7: shootdown round-lock acquire \
+  -- The fuel is counted on a word, so a turn subtracts no number.
+  let rec go (fuel : UInt64) : BaseIO Unit :=
+    if hz : fuel = 0 then haltFailClosed "WS-SM SM7.B.7: shootdown round-lock acquire \
         exhausted its fuel — the in-flight round's holder is wedged; \
         halting fail-closed"
-    | fuel + 1 => do
+    else do
         if (← Concurrency.shootdownRoundLockTryAcquire) then
           pure ()
         else
@@ -188,8 +189,13 @@ def acquireShootdownRoundLockServicingSelf
           -- publish between them and make the acknowledgment name a
           -- round this core never serviced (WS-SM SM7.F.3).
           let _ ← Concurrency.shootdownSelfServiceRound execCore
-          go fuel
-  go shootdownRoundLockAcquireFuel
+          go (fuel - 1)
+    termination_by fuel.toNat
+    decreasing_by
+      have h0 : fuel.toNat ≠ 0 := fun e => hz (UInt64.toNat_inj.mp (by simpa using e))
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp; omega
+  go shootdownRoundLockAcquireFuel.toUInt64
 
 /-- **WS-SM SM7.B (debt (1))**: publish a round's collapsed operand list
 into the Rust per-descriptor mailbox under the seqlock discipline —
@@ -505,7 +511,7 @@ step's own application and the record is never built at runtime. -/
     (trapped : Architecture.InFlightContext) :
     BracketSpec (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) where
   declared := declaredUnifiedLockSetForAbiEntry ctx execCore trapped.syscallId
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6
@@ -525,7 +531,7 @@ the entry, its definitional marker and the suites call. -/
     (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   (syscallDispatchBracket ctx execCore trapped).run st
 
@@ -554,7 +560,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   let r := syscallDispatchCrossCoreBracketedStep ctx execCore trapped st
   ((r.1.1.words.1, r.1.1.words.2.1, r.1.1.words.2.2.1, r.1.1.words.2.2.2.1,
@@ -568,7 +574,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   syscallDispatchCrossCoreStepWords ctx execCore trapped.syscallId
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5

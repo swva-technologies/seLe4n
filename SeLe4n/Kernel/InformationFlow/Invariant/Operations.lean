@@ -3073,8 +3073,8 @@ live maintenance seams and the runtime drain trivially preserve `projectState`
 and hence `lowEquivalent`. -/
 theorem pendingIcacheMaintenance_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (m : List SeLe4n.Kernel.Architecture.ICacheInvalidation) :
-    projectState ctx observer { st with pendingIcacheMaintenance := m } =
+    (m : SeLe4n.Kernel.Architecture.IcacheOwed) :
+    projectState ctx observer (st.withIcacheOwed m) =
       projectState ctx observer st := rfl
 
 /-- WS-BP BP7.2 (non-interference): a write to the physical-write ledger is

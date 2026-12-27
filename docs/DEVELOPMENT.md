@@ -547,7 +547,7 @@ build rather than a review; documentation is not gated and is held by review:
 
 | Rule (in `CLAUDE.md`) | Enforced by |
 |---|---|
-| No `sorry` / `axiom` in the production proof surface (`TPI-D*` exceptions only) | Tier 0, `check_module_axioms.py` |
+| No `sorry` / `axiom` in the production proof surface | Tier 0, `check_module_axioms.py` |
 | Deterministic semantics; typed identifiers | Tier 2, review |
 | Internal-first naming — no workstream codes in identifiers or paths | `check_identifier_naming.py` (Tier 0, reads the git index) |
 | Fixture-backed evidence — `Main.lean` output matches its golden fixture line for line | `test_tier2_trace.sh` |
@@ -694,7 +694,7 @@ Rust suite, so a change to one is a claim about both implementations:
 ```bash
 ./scripts/generate_dtb_corpus.py            # tests/fixtures/dtb/: edit a CASE, never a .dtb.hex
 lake exe syscall_return_abi_suite           # prints the live abi_layout.expected on mismatch
-lake exe ak9_platform_suite                 # prints the live boot_map.expected on mismatch
+lake exe platform_boot_suite                 # prints the live boot_map.expected on mismatch
 (cd rust && cargo test --all --features std,host_tools)   # the Rust side of all three
 ```
 

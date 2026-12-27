@@ -754,7 +754,7 @@ on real states.  Exercises the new completion theorems' content non-vacuously: t
 remote-runnable composite emits exactly the `.reschedule` SGI to the new home (and a
 local re-home emits none), and the migrated thread satisfies the SM4.C
 run-queue↔budget consistency on its new core. -/
-private def runSm5hCompletionScenarios : IO Unit := do
+private def runAffinityMigrationScenarios : IO Unit := do
   IO.println "--- §3.8 SM5.H.4 D15 composite + SGI characterisation ---"
   -- tid0 runnable on core 1, re-homed to the (remote, from core 1) boot core.
   let stRq : SystemState := stCbsRunnable.runEnqueueOnCore core1 tid0 ⟨5⟩
@@ -784,7 +784,7 @@ private def runSm5hCompletionScenarios : IO Unit := do
 -- on the prepared state, which the placement invariant and the binding pair give
 -- (WS-ZA ZA6.3).  Hypothesis-carrying theorems, so surface-anchored (not
 -- runtime-decidable).
-section Sm5iAffinityAnchors
+section replenishAffinityAnchors
 open SeLe4n.Kernel
 #check @affinityConsistent_transfer
 #check @determineTargetCore_insert_tcb
@@ -807,14 +807,14 @@ open SeLe4n.Kernel
 example (c : SeLe4n.Kernel.Concurrency.CoreId) :
     replenishQueueAffinityConsistentOnCore (default : SystemState) c :=
   default_replenishQueueAffinityConsistentOnCore c
-end Sm5iAffinityAnchors
+end replenishAffinityAnchors
 
 /-- §3.9 (SM5.I): the live per-core timer tick preserves the per-core CBS invariant's
 **validity** + **pipeline-order** conjuncts — verified on a concrete tick result
 (both conjuncts are decidable on a closed state).  This exercises the SM5.I
 preservation theorems' content non-vacuously: on an idle core the tick succeeds and
 its replenish queue is sorted, size-consistent, and future-ordered. -/
-private def runSm5iTickCbsChecks : IO Unit := do
+private def runTickCbsInvariantChecks : IO Unit := do
   IO.println "--- §3.9 SM5.I live-tick preserves perCoreCbsInvariant (validity + pipeline) ---"
   let st := BootstrapBuilder.empty.build
   let st1 := timerTickOnCore st bootCoreId
@@ -1324,8 +1324,8 @@ def main : IO Unit := do
   runDeclaredCoreScenarios
   runRunQueueMigrationScenarios
   runLiveTickScenarios
-  runSm5hCompletionScenarios
-  runSm5iTickCbsChecks
+  runAffinityMigrationScenarios
+  runTickCbsInvariantChecks
   runInventoryChecks
   runBindingLifecycleScenarios
   runAffinityFootprintScenarios

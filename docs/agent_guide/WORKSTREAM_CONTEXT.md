@@ -1367,7 +1367,7 @@ deployment change that breaks the boot on any variant fails to elaborate.  (4)
 `rpi5PlatformConfigFromDtb_ok_eq_fromDeviceTree` says an accepted result is the
 parsed tree's account around the caller's half, so `kernelMain_installs` names
 the state it installs — the variant the device tree selected — without
-re-running the parse, and `tests/Ak9PlatformSuite.lean` runs that decision on
+re-running the parse, and `tests/PlatformBootSuite.lean` runs that decision on
 1, 2, 3, 4 and 8 GiB boards.
 
 **BP4.5 — the boot image is cleaned to the Point of Unification before any

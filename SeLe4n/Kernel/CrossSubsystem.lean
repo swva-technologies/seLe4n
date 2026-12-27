@@ -828,7 +828,8 @@ theorem SystemState.eq_of_fieldEq_all (st st' : SystemState)
     h .cdt,
     h .tlb, h .tlbShootdown, Subsingleton.elim _ _, Subsingleton.elim _ _,
     Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _,
-    h .perCoreTlb, h .perCoreICache, h .pendingIcacheMaintenance, Subsingleton.elim _ _, h .physicalWrites,
+    h .perCoreTlb, h .perCoreICache, congrArg (·.code) (h .pendingIcacheMaintenance),
+    congrArg (·.page) (h .pendingIcacheMaintenance), h .physicalWrites,
     h .physicalWritesDrained,
     h .declassificationAudit,
     h .declassificationRefusals⟩
@@ -1736,7 +1737,7 @@ theorem crossSubsystemInvariant_objects_frame
     (hCarves : st'.cdt.carves = st.cdt.carves)
     (hInv : crossSubsystemInvariant st) :
     crossSubsystemInvariant st' := by
-  obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hInv
+  obtain ⟨h3, h4, h6, h7, h8, hLockstep, hRegions⟩ := hInv
   refine ⟨noStaleEndpointQueueReferences_frame st st' hObjects h3,
          noStaleNotificationWaitReferences_frame st st' hObjects h4,
          schedContextStoreConsistent_frame st st' hObjects h6,
@@ -1747,9 +1748,9 @@ theorem crossSubsystemInvariant_objects_frame
     intro oid obj hObj'
     rw [hObjects] at hObj'
     rw [hObjTypes]
-    exact h10 oid obj hObj'
+    exact hLockstep oid obj hObj'
   · -- AK8-A: untypedRegionsDisjoint frame-preserved when objects and records unchanged.
-    exact untypedRegionsDisjoint_frame st st' hObjects hCarves h11
+    exact untypedRegionsDisjoint_frame st st' hObjects hCarves hRegions
 
 -- ============================================================================
 -- X3-D (H-4, part 2): Cross-subsystem composition tightness

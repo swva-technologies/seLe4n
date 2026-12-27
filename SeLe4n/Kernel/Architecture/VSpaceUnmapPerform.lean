@@ -202,43 +202,25 @@ invalid, the flush, the shootdown round and the initiator's drain
     (Architecture.shootdownTargets ec) asid vaddr
   Architecture.drainInitiatorPageOnCore st3 ec asid vaddr
 
-/-- An executable unmap's instruction-cache broadcast and its record, as
-`vspaceUnifyPerformAtCells` writes a unify's: over an empty ledger the operand
-is written over the drained ledger's cells first (`recordIcacheIvauCells`) and
-the broadcast reads it back, so neither an operand nor a list cell is built; a
-ledger that is not empty takes the specification's writes
-(`recordUnmapIvauAt_eq`). -/
+/-- An executable unmap's instruction-cache broadcast and its record: the
+page's invalidation merged into the ledger's two words (`IcacheOwed.recordIvau`),
+so neither an operand nor a list cell is built (`recordUnmapIvauAt_eq`). -/
 @[noinline] def recordUnmapIvauAt (paddr : SeLe4n.PAddr) (st : SystemState) : SystemState :=
-  match st.pendingIcacheMaintenance with
-  | [] =>
-    let st1 := Architecture.recordIcacheIvauCells st paddr
-    match st1.pendingIcacheMaintenance with
-    | op :: _ => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach op
-    | [] => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach (.ivauPage paddr)
-  | _ :: _ =>
-    Architecture.recordIcacheMaintenance
-      (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.ivauPage paddr))
-      (.ivauPage paddr)
+  Architecture.recordIcacheMaintenance
+    (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.ivauPage paddr))
+    (.ivauPage paddr)
 
 theorem recordUnmapIvauAt_eq (paddr : SeLe4n.PAddr) (st : SystemState) :
     recordUnmapIvauAt paddr st =
       Architecture.recordIcacheMaintenance
         (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.ivauPage paddr))
-        (.ivauPage paddr) := by
-  unfold recordUnmapIvauAt
-  cases hP : st.pendingIcacheMaintenance with
-  | nil =>
-    dsimp only
-    rw [Architecture.recordIcacheIvauCells_eq st paddr hP,
-      Architecture.recordIcacheMaintenance_of_nil hP]
-    rfl
-  | cons _ _ => rfl
+        (.ivauPage paddr) := rfl
 
 /-- **`vspaceUnmapPerformAt` as compiled**: whether the mapping is executable,
 and its frame's address, are read from the root before the first write, as
 words, so no operand or `Option` is built and the root is not held across its
 store; the writes follow (`vspaceUnmapWritesAt`), then, for an executable
-mapping, the instruction-cache broadcast over the ledger's spare cells
+mapping, the instruction-cache broadcast and its record
 (`recordUnmapIvauAt`).  Equal to the specification
 (`vspaceUnmapPerformAt_eq_cells`). -/
 def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
