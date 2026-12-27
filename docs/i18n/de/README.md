@@ -93,8 +93,6 @@ folgenden Punkte verweisen darauf.
 - **Passive Server** — ein Server läuft auf dem Scheduling-Kontext, den sein
   Client während der IPC spendet; `donationChainAcyclic` schließt zirkuläre
   Spenden aus
-- **Budgetgesteuerte IPC-Timeouts** — ein blockierter Thread mit erschöpftem
-  Budget wird aus der Warteschlange seines Endpoints entfernt (`timeoutThread`)
 - **Scheduling in konstanter Zeit** — eine Bereitschaftsliste je Domäne und
   Priorität mit einer Bitmap, wie in seL4: Auswählen, Einreihen und Entfernen
   eines Threads brauchen eine feste Zahl von Schritten, und die Auswahl ist

@@ -89,8 +89,6 @@ pointers into it.
   ([`docs/planning/HIERARCHICAL_CBS_PLAN.md`](docs/planning/HIERARCHICAL_CBS_PLAN.md))
 - **Passive servers** — a server runs on the scheduling context its client
   donates during IPC; `donationChainAcyclic` rules out circular donation
-- **Budget-driven IPC timeouts** — a blocked thread whose budget is exhausted
-  is removed from its endpoint queue (`timeoutThread`)
 - **Constant-time scheduling** — one ready queue per domain and priority with a
   bitmap, as in seL4: picking, queuing and removing a thread take a fixed number
   of steps, and the pick is proven to be the highest-priority one

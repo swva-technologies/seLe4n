@@ -95,8 +95,6 @@ los puntos siguientes remiten a ella.
 - **Servidores pasivos** — un servidor se ejecuta con el contexto de
   planificación que su cliente le dona durante el IPC; `donationChainAcyclic`
   excluye las donaciones circulares
-- **Tiempos de espera de IPC guiados por presupuesto** — un hilo bloqueado cuyo
-  presupuesto se agota se retira de la cola de su endpoint (`timeoutThread`)
 - **Planificación en tiempo constante** — una cola de listos por dominio y
   prioridad con un mapa de bits, como en seL4: elegir, encolar y quitar un hilo
   cuesta un número fijo de pasos, y se demuestra que el elegido es el de mayor

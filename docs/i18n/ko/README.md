@@ -84,8 +84,6 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
   ([`docs/planning/HIERARCHICAL_CBS_PLAN.md`](../../../docs/planning/HIERARCHICAL_CBS_PLAN.md))
 - **수동 서버** — 서버는 IPC 동안 클라이언트가 기부한 스케줄링 컨텍스트로 실행됩니다.
   `donationChainAcyclic`이 순환 기부를 배제합니다
-- **예산 기반 IPC 타임아웃** — 예산이 소진된 차단 스레드는 엔드포인트 큐에서
-  제거됩니다(`timeoutThread`)
 - **상수 시간 스케줄링** — seL4처럼 도메인과 우선순위마다 준비 큐 하나와 비트맵을
   둡니다. 스레드의 선택, 추가, 제거는 정해진 단계 수로 끝나며, 선택된 스레드가 가장
   높은 우선순위임이 증명됨(`chooseThreadEffectiveOnCore_selects_highest`)

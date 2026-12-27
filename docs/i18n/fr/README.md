@@ -93,8 +93,6 @@ points ci-dessous y renvoient.
 - **Serveurs passifs** — un serveur s'exécute sur le contexte d'ordonnancement
   que son client lui donne pendant l'IPC ; `donationChainAcyclic` exclut les
   donations circulaires
-- **Délais d'IPC pilotés par le budget** — un thread bloqué dont le budget est
-  épuisé est retiré de la file de son endpoint (`timeoutThread`)
 - **Ordonnancement en temps constant** — une file d'attente par domaine et
   priorité avec une table de bits, comme dans seL4 : choisir, insérer et retirer
   un thread prennent un nombre fixe d'étapes, et le choix est prouvé être le plus

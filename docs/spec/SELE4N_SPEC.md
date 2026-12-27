@@ -3727,8 +3727,7 @@ invoked or an argument capability builds no result on the heap.
 
 **WS-RR RR7.14 (v0.34.67), restated by WS-SX SX4 (v0.37.27) — what a forcibly
 unblocked thread resumes with.**  A thread taken out of a blocking IPC has no
-value to receive.  A timed-out thread (`timeoutThread`) is staged
-`Architecture.timeoutFrame` (`.ipcTimeout`).  A cancelled one is set to restart,
+value to receive.  A cancelled one is set to restart,
 as seL4 sets it `ThreadState_Restart`: `cancelIpcBlocking`'s four blocked arms
 (`restoreToReadyCancelled`, `TCB.restoredToRestart`) and `cancelAllIPC`'s
 waiters (`cancelledEndpointWaiterTcb`) write `ThreadState.Restart` and move the
@@ -5044,7 +5043,7 @@ alongside the latent inventory (closing SMP-H3).
    **SM4.B — `SchedulerState` path-a `Vector` replacement (v0.31.12).**
    The seven singular per-core `SchedulerState` fields (`runQueue`,
    `current`, `replenishQueue`, `activeDomain`, `domainTimeRemaining`,
-   `domainScheduleIndex`, `lastTimeoutErrors`) flip from scalars to
+   `domainScheduleIndex`, and the since-retired `lastTimeoutErrors`) flip from scalars to
    `Vector α Concurrency.numCores` indexed by `CoreId`, with
    `Vector.replicate numCores <neutral>` defaults; `domainSchedule` and
    `configDefaultTimeSlice` stay system-wide. The seven `…OnCore`
@@ -5504,37 +5503,25 @@ second TCB each land on their own boundary, and a `2^14`-byte child untyped
 after an endpoint lands on a multiple of `2^14`). See
 `SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean`.
 
-### 8.5 IPC Timeout Semantics
-seLe4n implements budget-driven timeout for IPC blocking operations (Z6),
-extending seL4 MCS timeout semantics. When a thread's SchedContext budget
-expires while blocked on send/receive/call/reply, the thread is unblocked
-with the explicit `timedOut := true` TCB field set and re-enqueued in the
-RunQueue.
+### 8.5 Budget expiry and blocked IPC
+A budget is charged only to the thread running on it, as in seL4 MCS.  When the
+timer tick exhausts the current thread's SchedContext (`timerTickBudgetOnCore`,
+`spendBudgetOnCore`), the thread is preempted and the context waits in its
+core's release queue for its refill; no IPC wait is bounded by a budget, and
+an exhausted context never unblocks a thread waiting on an endpoint or a
+notification.
 
-- **`timeoutThread`** (`Timeout.lean`): Removes thread from endpoint queue
-  via `endpointQueueRemove`, resets IPC state to `.ready`, sets
-  `timedOut := true`, re-enqueues via `ensureRunnable`.
-- **`timeoutBlockedThreads`** (`Core.lean`): Reads the exhausted
-  SchedContext's one bound thread (`sc.boundThread`, a word field, as seL4's
-  `sc->scTcb`) and applies the timeout step (`timeoutBlockedThreadStep`,
-  which calls `timeoutThread`) to it.
-- **`timeoutAwareReceive`** (`Timeout.lean`): Wrapper that detects prior
-  timeout via `tcb.timedOut` field; clears the flag on detection. Returns
-  `.error .endpointQueueEmpty` if `pendingMessage = none` (AH2-G, v0.27.3),
-  surfacing protocol violations instead of silently returning empty messages.
-- **`blockedThreadTimeoutConsistent`** invariant: Threads with
-  `timeoutBudget = some scId` must reference a valid SchedContext and be
-  in a blocking IPC state.
-
-**AG8-A migration note** (v0.26.9): Prior to AG8-A, timeout was signaled via
-a sentinel value `0xFFFFFFFF` in GPR x0 combined with an `ipcState = .ready`
-dual-condition check. This was fragile and could collide with legitimate IPC
-data. AG8-A replaced the sentinel with an explicit `timedOut : Bool` TCB field,
-eliminating the collision risk entirely.
-
-The timeout lookup is triggered in `timerTickBudgetOnCore` on budget exhaustion,
-reading the context's bound thread directly.  The per-context thread index
-(`scThreadIndex`) that duplicated it is retired at `v0.36.98` (WS-ZA ZA5.2).
+Through `v0.37.218` the tick also ran a budget-expiry timeout pass that aborted
+the IPC of the exhausted context's bound thread and staged `.ipcTimeout` for
+it.  The pass could not fire: the exhausted context's bound thread is the
+running thread and is `.ready` (`currentContextPlaceableOnCore`, established at
+the tick by `timerTickOnCorePrepared_currentContextPlaceableOnCore`, in every
+reachable state), and a donation rebinds the context to the server it runs.
+seL4 MCS has no such pass.  `v0.37.219` deleted it with the per-thread timeout
+budget, the `timedOut` flag and the `blockedThreadTimeoutConsistent` conjunct
+of `ipcInvariantFull`.  The `.ipcTimeout` error (discriminant 42) stays in the
+ABI.  What seL4 MCS does on an overrun, raising `seL4_Fault_Timeout` to the
+context's timeout handler, is the WS-SX SX69 row.
 
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to
@@ -5996,8 +5983,7 @@ the pre-state before any write (`threadFinaliseAdmitted`,
 `schedContextFinaliseAdmitted`) and each step re-reads its guard.  A thread
 blocked on a reply or holding a reply link, a receive stash or a reply-waiter
 link (each names a reply object, the busy reply's removal, part 25), a donated
-binding and occupied space slots (part 26) are refused; the timeout-budget
-check refuses no reachable thread (`timeoutBudget_isNone_of_ipcReachable`), and
+binding and occupied space slots (part 26) are refused, and
 a message delivered to the thread and not yet read is dropped by the suspend's
 mark (`finalisedSuspendMark`), as the suspend syscall's `clearPendingState`
 drops it.  A scheduling context's refusals are narrowed by part 25 below.  A
@@ -7453,9 +7439,9 @@ Every kernel object has a decidable well-formedness predicate:
     and its five siblings), through the coverage relation's new
     `stepCovers.residentTcbKept` (the final retire admits only a thread held
     on no core, `retireFinalObject_residentTcbKept`); since `v0.36.185`
-    (ZA6.22) every cancellation restore and the budget-timeout abort retire
-    the thread's fault record (`TCB.restoredToReady`,
-    `abortPendingIpcOnEndpoint`, as seL4's `cancelIPC` resets `tcbFault`),
+    (ZA6.22) every cancellation restore retires
+    the thread's fault record (`TCB.restoredToReady`, as seL4's `cancelIPC`
+    resets `tcbFault`),
     so no reply answers a later ordinary Call through the fault branch
     (`threadHasPendingFault_restoreToReadyStaging`,
     `threadHasPendingFault_eq_false_of_faultRecordParked`), and the
@@ -8906,12 +8892,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   (`switchToThreadOnCore_delivers_readReturnFrame`, over the one reading
   `Architecture.RestoreTarget.deliveredFrame?`), since the switch's only object
   write is the outgoing thread's context save; composed with the restart (WS-SX
-  SX4), a cancelled thread resumes at its `SVC` with its own arguments, and a
-  timed-out one reads `.ipcTimeout`
-  (`restoreToReadyCancelled_then_switch_resumes_at_restartPc`,
-  `abortPendingIpcOnEndpoint_then_switch_delivers_timeoutFrame`).  Witnesses:
-  `tests/SmpCancellationSuite.lean` §3.19b and `tests/SmpTimerSuite.lean` §3.15b,
-  each with a switch-before-unblock control.
+  SX4), a cancelled thread resumes at its `SVC` with its own arguments
+  (`restoreToReadyCancelled_then_switch_resumes_at_restartPc`).  Witness:
+  `tests/SmpCancellationSuite.lean` §3.19b, with a switch-before-unblock
+  control.
 - **The context restore, live** (`v0.36.19`, WS-BP BP7.6).  The gate is deleted
   rather than flipped: `contextRestoreSeamLive`, `scheduleLocalSuccessorLive`,
   the `…Live` / `…EnqueueOnly` resume and priority-preemption pairs and
@@ -10402,8 +10386,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   a scheduler-only write otherwise, so `cancelIpcBlockingOnCore_objects_eq` and
   the `CancellationNI` surface hold verbatim and the cross-core poke comes from
   the committed diff's `currentSlotChangeSgis` rule.  The holder is left
-  `.ready`, `.unbound` and on no slot, with the `.ipcTimeout` frame the abort
-  staged still in its register context, for its own manager to resume or to bind
+  `.ready`, `.unbound` and on no slot, for its own manager to resume or to bind
   a reservation to.  The declared footprint names the holder's **placed** core
   (`cancelIpcBlockingOnCoreSchedLockSet`'s `holderPlaced`, resolved by
   `cancelUnboundHolderCore?` through the same `placedCoreOf?` the step reads;

@@ -92,8 +92,6 @@ apontam para ela.
 - **Servidores passivos** — um servidor executa no contexto de escalonamento
   que seu cliente doa durante o IPC; `donationChainAcyclic` exclui doações
   circulares
-- **Timeouts de IPC guiados pelo orçamento** — uma thread bloqueada cujo
-  orçamento se esgota é removida da fila do seu endpoint (`timeoutThread`)
 - **Escalonamento em tempo constante** — uma fila de prontos por domínio e
   prioridade com um mapa de bits, como no seL4: escolher, enfileirar e remover uma
   thread levam um número fixo de passos, e está provado que a escolhida é a de

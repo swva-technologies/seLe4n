@@ -82,8 +82,6 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
   流 WS-CB（[`docs/planning/HIERARCHICAL_CBS_PLAN.md`](../../../docs/planning/HIERARCHICAL_CBS_PLAN.md)）
 - **被动服务器** — 服务器在 IPC 期间使用客户端捐赠的调度上下文运行；
   `donationChainAcyclic` 排除循环捐赠
-- **预算驱动的 IPC 超时** — 预算耗尽的阻塞线程会被移出其端点队列
-  （`timeoutThread`）
 - **常数时间调度** — 与 seL4 一样，每个域和优先级一条就绪队列，并配有位图：选取、入队
   和移除线程的步数固定，且已证明选中的是优先级最高的线程
   （`chooseThreadEffectiveOnCore_selects_highest`）
