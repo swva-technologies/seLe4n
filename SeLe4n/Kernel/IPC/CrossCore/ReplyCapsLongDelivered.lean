@@ -46,7 +46,7 @@ reads of them. -/
   capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverLongCapsFrame
-      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsReport c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c SeLe4n.arm64DefaultLayout rf len replier badgeWord badged
 

@@ -233,8 +233,12 @@ theorem capStepsApply_noUnwrap_used (ep : SeLe4n.ObjId) (rvf : SeLe4n.ObjId) (rv
   cases fuel with
   | zero => rfl
   | succ f =>
-    simp only [capStepsApply, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    split <;> rfl
+    by_cases h : idx < maxExtraCaps
+    · rw [capStepsApply_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h]
+      unfold capStepThen
+      simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      split <;> rfl
+    · exact capStepsApply_past _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (Nat.not_lt.mp h)
 
 /-- **The reply's loop is at most the install of its first capability.** -/
 theorem capStepsApply_noUnwrap_cases (ep : SeLe4n.ObjId) (rvf : SeLe4n.ObjId)
@@ -249,7 +253,9 @@ theorem capStepsApply_noUnwrap_cases (ep : SeLe4n.ObjId) (rvf : SeLe4n.ObjId)
   cases fuel with
   | zero => exact .inl rfl
   | succ f =>
-    simp only [capStepsApply, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    rw [capStepsApply_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide)]
+    unfold capStepThen
+    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     split
     · exact .inl rfl
     · next cap _ =>

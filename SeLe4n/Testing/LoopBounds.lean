@@ -102,15 +102,13 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.Architecture.overflowDeliveryWrites",
     "SeLe4n.Kernel.captureOverflowRuns",
     "SeLe4n.Kernel.faultOverflowStore",
-    "SeLe4n.Kernel.overflowCopyStore",
+    "SeLe4n.Kernel.overflowCopyLoop",
     "SeLe4n.Kernel.overflowRegsFrom",
-    "SeLe4n.Kernel.overflowSlotsFrom",
+    "SeLe4n.Kernel.overflowSlotsCount",
     "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0",
     "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.blockedSenderDecode.spec_0"]),
   -- one turn an extra capability
   (.turns ``Model.maxExtraCaps, [
-    "SeLe4n.Kernel.capStepsApply",
-    "SeLe4n.Kernel.capStepsInfoSummed",
     "SeLe4n.Kernel.extraCapAddrsResolveFrom",
     "SeLe4n.Kernel.extraCapsFailFrom"]),
   -- one turn a recorded physical write

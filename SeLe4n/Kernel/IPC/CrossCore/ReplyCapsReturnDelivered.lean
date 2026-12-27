@@ -176,7 +176,7 @@ theorem replyHeldCaps_eq_delivered (st X : SystemState) (c : SeLe4n.ThreadId)
         ct.bufferFrame ct.bufferRights ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize
         fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
         deliverCapsFrame
-          (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+          (capStepsReport c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X n free)
           (capStepsApply c.toObjId false ct.bufferFrame ct.bufferRights ct.ipcBuffer a0 b0 a1 b1 a2 b2
             dcn dsl 0 n free X)
           c layout rf len badgeWord badged) := by
@@ -213,7 +213,7 @@ theorem replyHeldCapsLong_eq_delivered (st X : SystemState) (c replier : SeLe4n.
         ct.bufferFrame ct.bufferRights ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize
         fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
         deliverLongCapsFrame
-          (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+          (capStepsReport c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X n free)
           (capStepsApply c.toObjId false ct.bufferFrame ct.bufferRights ct.ipcBuffer a0 b0 a1 b1 a2 b2
             dcn dsl 0 n free X)
           c SeLe4n.arm64DefaultLayout rf len replier badgeWord badged) := by
@@ -323,7 +323,7 @@ pop, the transfer, then the frame. -/
   capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
-      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsReport c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c layout rf len badgeWord badged
 

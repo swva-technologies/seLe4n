@@ -181,4 +181,46 @@ theorem returnFrameOfMessage_regMessageBody (layout : SeLe4n.SyscallRegisterLayo
     regMessageInfoWord, regMessageBody_size,
     regMessageBody_word, Nat.add_zero]
 
+/-- The message-info word of a delivered message of `length` words carrying the
+capability transfer's report `capInfo` (`returnMessageInfo`: label 0, the count
+of capabilities processed in bits 7-8 and the mask of those unwrapped in bits
+9-11), computed on words (`deliveredInfoWord_eq`). -/
+@[inline] def deliveredInfoWord (length capInfo : UInt64) : UInt64 :=
+  length ||| ((capInfo &&& 3) <<< 7) ||| (((capInfo >>> 2) &&& 7) <<< 9)
+
+/-- `MessageInfo.encode` of a delivered message's info is `deliveredInfoWord`. -/
+theorem deliveredInfoWord_eq (len c : Nat) (h : len < 128) :
+    (({ length := len, extraCaps := c % 4, label := min 0 (errorLabelBase - 1),
+        capsUnwrapped := c / 4 % 8 } : MessageInfo).encode).toUInt64 =
+      deliveredInfoWord (UInt64.ofNat len) (UInt64.ofNat c) := by
+  apply UInt64.toNat_inj.mp
+  have hA : (UInt64.ofNat c &&& 3).toNat = c % 4 := by
+    rw [UInt64.toNat_and, UInt64.toNat_ofNat']
+    show c % 2 ^ 64 &&& 3 = c % 4
+    rw [show (3 : Nat) = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
+      Nat.mod_mod_of_dvd _ (by decide)]
+  have hB : ((UInt64.ofNat c >>> 2) &&& 7).toNat = c / 4 % 8 := by
+    simp only [UInt64.toNat_and, UInt64.toNat_shiftRight, UInt64.toNat_ofNat',
+      UInt64.reduceToNat, Nat.reduceMod]
+    rw [show (7 : Nat) = 2 ^ 3 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
+      Nat.shiftRight_eq_div_pow]
+    rw [show (2 : Nat) ^ 64 = 4 * (8 * 2 ^ 59) by decide, Nat.mod_mul_right_div_self,
+      Nat.mod_mul_right_mod]
+  have hmin : min 0 (errorLabelBase - 1) = 0 := Nat.zero_min _
+  simp only [MessageInfo.encode, hmin, Nat.zero_shiftLeft, Nat.or_zero, deliveredInfoWord,
+    UInt64.toNat_or, UInt64.toNat_shiftLeft, hA, hB, UInt64.toNat_ofNat', Nat.toUInt64_eq,
+    UInt64.reduceToNat, Nat.reduceMod]
+  have h1 : c % 4 < 2 ^ 2 := Nat.mod_lt _ (by decide)
+  have h2 : c / 4 % 8 < 2 ^ 3 := Nat.mod_lt _ (by decide)
+  have e1 : ((c % 4) <<< 7) % 2 ^ 64 = (c % 4) <<< 7 := Nat.mod_eq_of_lt (by
+    rw [Nat.shiftLeft_eq]; omega)
+  have e2 : ((c / 4 % 8) <<< 9) % 2 ^ 64 = (c / 4 % 8) <<< 9 := Nat.mod_eq_of_lt (by
+    rw [Nat.shiftLeft_eq]; omega)
+  have e0 : len % 2 ^ 64 = len := Nat.mod_eq_of_lt (by omega)
+  have hT : (len ||| (c % 4) <<< 7 ||| (c / 4 % 8) <<< 9) < 2 ^ 64 := by
+    apply Nat.or_lt_two_pow
+    · apply Nat.or_lt_two_pow <;> (try rw [Nat.shiftLeft_eq]) <;> omega
+    · rw [Nat.shiftLeft_eq]; omega
+  rw [e0, e1, e2, Nat.mod_eq_of_lt hT]
+
 end SeLe4n.Kernel.Architecture

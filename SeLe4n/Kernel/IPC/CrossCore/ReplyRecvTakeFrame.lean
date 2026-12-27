@@ -504,7 +504,7 @@ theorem deliverLongReplyRecvFrame_mapTcbInPlace (X : SystemState) (r s t : SeLe4
   | some x =>
     simp only []
     split
-    · rw [overflowSlotsFrom_congr hA r 0 (len - 4),
+    · rw [overflowSlotsFrom_congr hA r 0 (overflowWordsOf len),
         SystemState.mapTcbInPlace_swap _ g _ (fun e => absurd e hNe),
         overflowCopyStore_mapTcbInPlace r s t g hg]
     · unfold holdLongSendMessage longSendMessage

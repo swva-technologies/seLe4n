@@ -414,14 +414,16 @@ slots `r0c`/`r0s` … `r2c`/`r2s` hold, read where each is used, as seL4 reads
 `slot->cap`: from index `idx`, a capability to the endpoint unwraps (its badge to
 the buffer the words `bf br rb` name) when the message was sent on one (`unw`);
 any other is installed in the receive slot `(dcn, dsl)` if it is still free and
-the install's checks pass, and the slot is used up; or the loop stops. -/
-def capStepsApply (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId) (br : AccessRightSet)
+the install's checks pass, and the slot is used up; or the loop stops, as it
+does past the third slot. -/
+noncomputable def capStepsApply (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId) (br : AccessRightSet)
     (rb : SeLe4n.VAddr)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) :
     (idx fuel : Nat) → (free : Bool) → SystemState → SystemState
   | _, 0, _, st => st
   | idx, fuel + 1, free, st =>
+    if maxExtraCaps ≤ idx then st else
     match SystemState.lookupSlotCap st ⟨pick3 idx r0c r1c r2c, pick3 idx r0s r1s r2s⟩ with
     | none => st
     | some cap =>
@@ -444,6 +446,7 @@ noncomputable def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool)
     (st : SystemState) : (idx fuel : Nat) → (free : Bool) → (n m : Nat) → Nat
   | _, 0, _, n, m => n + 4 * m
   | idx, fuel + 1, free, n, m =>
+    if maxExtraCaps ≤ idx then n + 4 * m else
     match SystemState.lookupSlotCap st ⟨pick3 idx r0c r1c r2c, pick3 idx r0s r1s r2s⟩ with
     | none => n + 4 * m
     | some cap =>
@@ -455,49 +458,308 @@ noncomputable def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool)
         capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel false (n + 1) m
       else n + 4 * m
 
-/-- `capStepsInfo`'s loop as compiled: the report `info` is kept summed, so each
-exit answers it as it stands. -/
-def capStepsInfoSummed (ep : SeLe4n.ObjId) (unw : Bool)
+/-- The loop's report from its first index with nothing counted yet: the
+report the callers hand on (`capStepsInfo` from index 0, both counts 0). -/
+noncomputable def capStepsReport (ep : SeLe4n.ObjId) (unw : Bool)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
-    (st : SystemState) : (idx fuel : Nat) → (free : Bool) → (n info : Nat) → Nat
-  | _, 0, _, _, info => info
-  | idx, fuel + 1, free, n, info =>
-    match SystemState.lookupSlotCap st ⟨pick3 idx r0c r1c r2c, pick3 idx r0s r1s r2s⟩ with
-    | none => info
-    | some cap =>
-      if unw && capUnwrapsAt cap (some ep) then
-        capStepsInfoSummed ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel free (n + 1)
-          (info + (4 <<< n + 1))
-      else if free && transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s)
-          dcn dsl cap st then
-        capStepsInfoSummed ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel false (n + 1)
-          (info + 1)
-      else info
+    (st : SystemState) (fuel : Nat) (free : Bool) : Nat :=
+  capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st 0 fuel free 0 0
 
-@[inline, inherit_doc capStepsInfoSummed] def capStepsInfoImpl (ep : SeLe4n.ObjId) (unw : Bool)
+/-! ### The loop as compiled: its three turns written out
+
+The loop visits at most the three slots, so the compiled form writes each turn
+out and keeps no counter: a turn's index is a literal, whether a later turn runs
+is a comparison of the fuel with one, and the report is read off which turns ran
+and which of them unwrapped (`reportAfter`), so neither form adds a number. -/
+
+/-- The report once `k` capabilities are processed, the first three unwrapped
+as `u0 u1 u2` say: `k` plus four times the mask, read as a literal. -/
+@[inline] def reportAfter (k : Nat) (u0 u1 u2 : Bool) : Nat :=
+  match k with
+  | 0 => 0
+  | 1 => if u0 then 5 else 1
+  | 2 => if u0 then (if u1 then 14 else 6) else (if u1 then 10 else 2)
+  | _ =>
+    if u0 then
+      if u1 then (if u2 then 31 else 15) else (if u2 then 23 else 7)
+    else
+      if u1 then (if u2 then 27 else 11) else (if u2 then 19 else 3)
+
+/-- One turn of the loop at index `j`: the capability the slot holds unwraps
+(the badge written), or is installed while the receive slot is free, and `k`
+runs on the receive slot's freedom and the state the turn left; otherwise the
+loop stops on the state it was handed. -/
+@[inline] def capStepThen (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId)
+    (br : AccessRightSet) (rb : SeLe4n.VAddr) (rc : SeLe4n.ObjId) (rs : SeLe4n.Slot)
+    (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) (j : Nat) (free : Bool) (st : SystemState)
+    (k : Bool → SystemState → SystemState) : SystemState :=
+  match SystemState.lookupSlotCap st ⟨rc, rs⟩ with
+  | none => st
+  | some cap =>
+    if unw && capUnwrapsAt cap (some ep) then
+      k free (recordBadgeOf st (bufferCellOf bf br) rb j (capBadgeOrZero cap))
+    else if free && transferInstallAdmitted rc rs dcn dsl cap st then
+      k false (transferInstallPerform rc rs dcn dsl cap st)
+    else st
+
+/-- The loop's last turn, at index 2, when `run` says it runs. -/
+def capStepsLast (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId) (br : AccessRightSet)
+    (rb : SeLe4n.VAddr) (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId)
+    (dsl : SeLe4n.Slot) (run free : Bool) (st : SystemState) : SystemState :=
+  if run then capStepThen ep unw bf br rb r2c r2s dcn dsl 2 free st fun _ s => s else st
+
+/-- The loop's turns from index 1, each when its flag says it runs. -/
+def capStepsMiddle (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId) (br : AccessRightSet)
+    (rb : SeLe4n.VAddr) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot) (r2c : SeLe4n.ObjId)
+    (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) (run1 run2 free : Bool)
+    (st : SystemState) : SystemState :=
+  if run1 then
+    capStepThen ep unw bf br rb r1c r1s dcn dsl 1 free st fun f s =>
+      capStepsLast ep unw bf br rb r2c r2s dcn dsl run2 f s
+  else st
+
+/-- `capStepsApply` as compiled (`capStepsApply_eq_impl`): from index `idx`,
+the turns the fuel reaches, none past the third. -/
+def capStepsApplyImpl (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId)
+    (br : AccessRightSet) (rb : SeLe4n.VAddr)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
-    (st : SystemState) (idx fuel : Nat) (free : Bool) (n m : Nat) : Nat :=
-  capStepsInfoSummed ep unw r0c r0s r1c r1s r2c r2s dcn dsl st idx fuel free n (n + 4 * m)
+    (idx fuel : Nat) (free : Bool) (st : SystemState) : SystemState :=
+  match idx with
+  | 0 =>
+    if 1 ≤ fuel then
+      capStepThen ep unw bf br rb r0c r0s dcn dsl 0 free st fun f s =>
+        capStepsMiddle ep unw bf br rb r1c r1s r2c r2s dcn dsl (2 ≤ fuel) (3 ≤ fuel) f s
+    else st
+  | 1 => capStepsMiddle ep unw bf br rb r1c r1s r2c r2s dcn dsl (1 ≤ fuel) (2 ≤ fuel) free st
+  | 2 => capStepsLast ep unw bf br rb r2c r2s dcn dsl (1 ≤ fuel) free st
+  | _ => st
 
-@[csimp] theorem capStepsInfo_eq_impl : @capStepsInfo = @capStepsInfoImpl := by
-  funext ep unw r0c r0s r1c r1s r2c r2s dcn dsl st idx fuel
-  unfold capStepsInfoImpl
-  induction fuel generalizing idx with
-  | zero => intros; rfl
-  | succ fuel ih =>
-    funext free n m
-    unfold capStepsInfo capStepsInfoSummed
+/-- One turn of the specification's loop is `capStepThen` of the rest. -/
+theorem capStepsApply_succ (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId)
+    (br : AccessRightSet) (rb : SeLe4n.VAddr)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (idx fuel : Nat) (free : Bool) (st : SystemState) (h : idx < maxExtraCaps) :
+    capStepsApply ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl idx (fuel + 1) free st =
+      capStepThen ep unw bf br rb (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s) dcn dsl
+        idx free st fun f s =>
+          capStepsApply ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl (idx + 1) fuel f s := by
+  rw [capStepsApply, ite_eq_right (Nat.not_le.mpr h)]
+  rfl
+
+/-- The specification's loop stops past the third index. -/
+theorem capStepsApply_past (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId)
+    (br : AccessRightSet) (rb : SeLe4n.VAddr)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (idx fuel : Nat) (free : Bool) (st : SystemState) (h : maxExtraCaps ≤ idx) :
+    capStepsApply ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl idx fuel free st = st := by
+  cases fuel with
+  | zero => rfl
+  | succ f => rw [capStepsApply, ite_eq_left h]
+
+theorem capStepThen_congr (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId)
+    (br : AccessRightSet) (rb : SeLe4n.VAddr) (rc : SeLe4n.ObjId) (rs : SeLe4n.Slot)
+    (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) (j : Nat) (free : Bool) (st : SystemState)
+    {k k' : Bool → SystemState → SystemState} (h : ∀ f s, k f s = k' f s) :
+    capStepThen ep unw bf br rb rc rs dcn dsl j free st k =
+      capStepThen ep unw bf br rb rc rs dcn dsl j free st k' := by
+  unfold capStepThen
+  simp only [h]
+
+@[csimp] theorem capStepsApply_eq_impl : @capStepsApply = @capStepsApplyImpl := by
+  funext ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl idx fuel free st
+  have hLast : ∀ (f : Nat) (free : Bool) (s : SystemState),
+      capStepsApply ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl 2 f free s =
+        capStepsLast ep unw bf br rb r2c r2s dcn dsl (decide (1 ≤ f)) free s := by
+    intro f free s
+    cases f with
+    | zero => rfl
+    | succ f =>
+      rw [capStepsApply_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide)]
+      unfold capStepsLast
+      rw [ite_eq_left (by simp)]
+      exact capStepThen_congr _ _ _ _ _ _ _ _ _ _ _ _ fun _ _ =>
+        capStepsApply_past _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide)
+  have hMid : ∀ (f : Nat) (free : Bool) (s : SystemState),
+      capStepsApply ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl 1 f free s =
+        capStepsMiddle ep unw bf br rb r1c r1s r2c r2s dcn dsl (decide (1 ≤ f))
+          (decide (2 ≤ f)) free s := by
+    intro f free s
+    cases f with
+    | zero => rfl
+    | succ f =>
+      rw [capStepsApply_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide)]
+      unfold capStepsMiddle
+      rw [ite_eq_left (by simp)]
+      refine capStepThen_congr _ _ _ _ _ _ _ _ _ _ _ _ fun f' s' => (hLast f f' s').trans ?_
+      have h2 : decide (2 ≤ f + 1) = decide (1 ≤ f) := by
+        simp only [decide_eq_decide]; omega
+      rw [h2]
+  unfold capStepsApplyImpl
+  match idx, fuel with
+  | 0, 0 => rfl
+  | 0, f + 1 =>
+    rw [capStepsApply_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide), ite_eq_left (by simp)]
+    refine capStepThen_congr _ _ _ _ _ _ _ _ _ _ _ _ fun f' s' => (hMid f f' s').trans ?_
+    have h2 : decide (2 ≤ f + 1) = decide (1 ≤ f) := by
+      simp only [decide_eq_decide]; omega
+    have h3 : decide (3 ≤ f + 1) = decide (2 ≤ f) := by
+      simp only [decide_eq_decide]; omega
+    rw [h2, h3]
+  | 1, f => exact hMid f free st
+  | 2, f => exact hLast f free st
+  | i + 3, f => exact capStepsApply_past _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by
+      show 3 ≤ i + 3; omega)
+
+/-- The report's last turn, at index 2, when `run` says it runs, the first two
+turns having processed a capability each, unwrapping as `u0 u1` say. -/
+def capReportLast (ep : SeLe4n.ObjId) (unw : Bool) (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot)
+    (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) (st : SystemState) (run free u0 u1 : Bool) : Nat :=
+  if run then
+    match SystemState.lookupSlotCap st ⟨r2c, r2s⟩ with
+    | none => reportAfter 2 u0 u1 false
+    | some c2 =>
+      if (unw && capUnwrapsAt c2 (some ep)) ||
+          (free && transferInstallAdmitted r2c r2s dcn dsl c2 st) then
+        reportAfter 3 u0 u1 (unw && capUnwrapsAt c2 (some ep))
+      else reportAfter 2 u0 u1 false
+  else reportAfter 2 u0 u1 false
+
+/-- The report's turns from index 1, each when its flag says it runs, the first
+turn having processed a capability, unwrapping as `u0` says. -/
+def capReportMiddle (ep : SeLe4n.ObjId) (unw : Bool) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (st : SystemState) (run1 run2 free u0 : Bool) : Nat :=
+  if run1 then
+    match SystemState.lookupSlotCap st ⟨r1c, r1s⟩ with
+    | none => reportAfter 1 u0 false false
+    | some c1 =>
+      if (unw && capUnwrapsAt c1 (some ep)) ||
+          (free && transferInstallAdmitted r1c r1s dcn dsl c1 st) then
+        capReportLast ep unw r2c r2s dcn dsl st run2 ((unw && capUnwrapsAt c1 (some ep)) && free)
+          u0 (unw && capUnwrapsAt c1 (some ep))
+      else reportAfter 1 u0 false false
+  else reportAfter 1 u0 false false
+
+/-- `capStepsReport` as compiled (`capStepsReport_eq_impl`): the turns the
+fuel reaches, read off the state the loop starts from, each turn's unwrap kept
+as a flag and the report read off the flags (`reportAfter`). -/
+def capStepsReportImpl (ep : SeLe4n.ObjId) (unw : Bool)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (st : SystemState) (fuel : Nat) (free : Bool) : Nat :=
+  if 1 ≤ fuel then
+    match SystemState.lookupSlotCap st ⟨r0c, r0s⟩ with
+    | none => 0
+    | some c0 =>
+      if (unw && capUnwrapsAt c0 (some ep)) ||
+          (free && transferInstallAdmitted r0c r0s dcn dsl c0 st) then
+        capReportMiddle ep unw r1c r1s r2c r2s dcn dsl st (decide (2 ≤ fuel)) (decide (3 ≤ fuel))
+          ((unw && capUnwrapsAt c0 (some ep)) && free) (unw && capUnwrapsAt c0 (some ep))
+      else 0
+  else 0
+
+/-- One turn of the specification's report. -/
+theorem capStepsInfo_succ (ep : SeLe4n.ObjId) (unw : Bool)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (st : SystemState) (idx fuel : Nat) (free : Bool) (n m : Nat) (h : idx < maxExtraCaps) :
+    capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st idx (fuel + 1) free n m =
+      match SystemState.lookupSlotCap st ⟨pick3 idx r0c r1c r2c, pick3 idx r0s r1s r2s⟩ with
+      | none => n + 4 * m
+      | some cap =>
+        if unw && capUnwrapsAt cap (some ep) then
+          capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel free (n + 1)
+            (m + 2 ^ n)
+        else if free && transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s)
+            dcn dsl cap st then
+          capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel false (n + 1) m
+        else n + 4 * m := by
+  rw [capStepsInfo, ite_eq_right (Nat.not_le.mpr h)]
+
+theorem capStepsInfo_past (ep : SeLe4n.ObjId) (unw : Bool)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (st : SystemState) (idx fuel : Nat) (free : Bool) (n m : Nat) (h : maxExtraCaps ≤ idx) :
+    capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st idx fuel free n m = n + 4 * m := by
+  cases fuel with
+  | zero => rfl
+  | succ f => rw [capStepsInfo, ite_eq_left h]
+
+/-- The mask two turns leave, unwrapping as `u0 u1` say. -/
+def maskOf (u0 u1 : Bool) : Nat := (if u0 then 1 else 0) + (if u1 then 2 else 0)
+
+@[csimp] theorem capStepsReport_eq_impl : @capStepsReport = @capStepsReportImpl := by
+  funext ep unw r0c r0s r1c r1s r2c r2s dcn dsl st fuel free
+  have hLast : ∀ (f : Nat) (free u0 u1 : Bool),
+      capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st 2 f free 2 (maskOf u0 u1) =
+        capReportLast ep unw r2c r2s dcn dsl st (decide (1 ≤ f)) free u0 u1 := by
+    intro f free u0 u1
+    cases f with
+    | zero => cases u0 <;> cases u1 <;> rfl
+    | succ f =>
+      rw [capStepsInfo_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide)]
+      unfold capReportLast
+      rw [ite_eq_left (by simp)]
+      simp only [pick3]
+      split
+      · cases u0 <;> cases u1 <;> rfl
+      · rename_i c2 _
+        cases hU : (unw && capUnwrapsAt c2 (some ep)) <;>
+          cases hA : (free && transferInstallAdmitted r2c r2s dcn dsl c2 st) <;>
+          simp only [Bool.true_or, Bool.false_or, ↓reduceIte, Bool.false_eq_true] <;>
+          (try rw [capStepsInfo_past _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide)]) <;>
+          cases u0 <;> cases u1 <;> rfl
+  have hMid : ∀ (f : Nat) (free u0 : Bool),
+      capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st 1 f free 1 (maskOf u0 false) =
+        capReportMiddle ep unw r1c r1s r2c r2s dcn dsl st (decide (1 ≤ f)) (decide (2 ≤ f))
+          free u0 := by
+    intro f free u0
+    cases f with
+    | zero => cases u0 <;> rfl
+    | succ f =>
+      rw [capStepsInfo_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide)]
+      unfold capReportMiddle
+      rw [ite_eq_left (by simp)]
+      simp only [pick3]
+      have h2 : decide (2 ≤ f + 1) = decide (1 ≤ f) := by
+        simp only [decide_eq_decide]; omega
+      rw [h2]
+      split
+      · cases u0 <;> rfl
+      · rename_i c1 _
+        cases hU : (unw && capUnwrapsAt c1 (some ep)) <;>
+          cases hA : (free && transferInstallAdmitted r1c r1s dcn dsl c1 st) <;>
+          simp only [Bool.true_or, Bool.false_or, ↓reduceIte, Bool.false_eq_true,
+            Bool.true_and, Bool.false_and]
+        · cases u0 <;> rfl
+        · exact (hLast f false u0 false).symm ▸ by cases u0 <;> rfl
+        · exact (hLast f free u0 true).symm ▸ by cases u0 <;> rfl
+        · exact (hLast f free u0 true).symm ▸ by cases u0 <;> rfl
+  unfold capStepsReport capStepsReportImpl
+  cases fuel with
+  | zero => rfl
+  | succ f =>
+    rw [capStepsInfo_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide), ite_eq_left (by simp)]
+    simp only [pick3]
+    have h2 : decide (2 ≤ f + 1) = decide (1 ≤ f) := by
+      simp only [decide_eq_decide]; omega
+    have h3 : decide (3 ≤ f + 1) = decide (2 ≤ f) := by
+      simp only [decide_eq_decide]; omega
+    rw [h2, h3]
     split
     · rfl
-    · split
-      · rw [ih]
-        exact congrArg _ (by rw [Nat.shiftLeft_eq]; omega)
-      · split
-        · rw [ih]
-          exact congrArg _ (by omega)
-        · rfl
+    · rename_i c0 _
+      cases hU : (unw && capUnwrapsAt c0 (some ep)) <;>
+        cases hA : (free && transferInstallAdmitted r0c r0s dcn dsl c0 st) <;>
+        simp only [Bool.true_or, Bool.false_or, ↓reduceIte, Bool.false_eq_true,
+          Bool.true_and, Bool.false_and]
+      · exact hMid f false false
+      · exact hMid f free true
+      · exact hMid f free true
 
 /-! ### What the loop's slots hold after its install
 
@@ -660,6 +922,7 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
     (caps : Array TransferCap) (Zs : SystemState) :
     ∀ (fuel idx : Nat) (free : Bool) (acc : Array CapTransferResult) (Z : SystemState),
+      idx + fuel ≤ maxExtraCaps →
       (∀ j, j < fuel → caps[idx + j]? = some (transferCapAt c0 c1 c2 r0c r0s r1c r1s r2c r2s (idx + j))) →
       (∀ j, j < fuel → SystemState.lookupSlotCap Zs
         ⟨pick3 (idx + j) r0c r1c r2c, pick3 (idx + j) r0s r1s r2s⟩ = some (pick3 (idx + j) c0 c1 c2)) →
@@ -672,8 +935,10 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
             r0c r0s r1c r1s r2c r2s dcn dsl idx fuel free Z) ∧
         s.capInfo = capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl Zs idx fuel free
           (capInfoCounts acc).1 (capInfoCounts acc).2
-  | 0, idx, free, acc, Z, _, _, _, _ => ⟨{ results := acc }, rfl, rfl⟩
-  | fuel + 1, idx, free, acc, Z, hC, hR, hH, hL => by
+  | 0, idx, free, acc, Z, _, _, _, _, _ => ⟨{ results := acc }, rfl, rfl⟩
+  | fuel + 1, idx, free, acc, Z, hB3, hC, hR, hH, hL => by
+    have hI : idx < maxExtraCaps := by omega
+    have hB3' : idx + 1 + fuel ≤ maxExtraCaps := by omega
     have h0 := hC 0 (Nat.succ_pos _)
     have hR0 := hR 0 (Nat.succ_pos _)
     have hH0 := hH 0 (Nat.succ_pos _)
@@ -698,7 +963,9 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
     obtain ⟨c, hZ, hT, hB⟩ := hH0
     have hEq : free = true → c = pick3 idx c0 c1 c2 := fun hf => by
       rw [(hL hf).lookupSlotCap, hR0] at hZ; exact (Option.some.inj hZ).symm
-    rw [capStepsApply, capStepsInfo]
+    rw [capStepsApply_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hI,
+      capStepsInfo_succ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hI]
+    unfold capStepThen
     simp only [ipcUnwrapCapsLoop_succ, h0, hZ, hR0]
     unfold transferCapAt TransferCap.fromSlot
     dsimp only
@@ -711,7 +978,7 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
         unfold capInfoCounts; rw [Array.foldl_push]; rfl
       obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt c0 c1 c2 r0c r0s r1c r1s r2c r2s
         dcn dsl caps Zs fuel (idx + 1) free _
-        (recordUnwrappedBadge Z rt idx ((pick3 idx c0 c1 c2).badge.getD SeLe4n.Badge.zero)) hC' hR'
+        (recordUnwrappedBadge Z rt idx ((pick3 idx c0 c1 c2).badge.getD SeLe4n.Badge.zero)) hB3' hC' hR'
         (fun j hj => (hH' j hj).of_objects_eq (recordUnwrappedBadge_objects _ _ _ _))
         (fun hf => (hL hf).badge rt idx _)
       refine ⟨s, ?_, ?_⟩
@@ -736,7 +1003,7 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
               ((capInfoCounts acc).1 + 1, (capInfoCounts acc).2) := by
             unfold capInfoCounts; rw [Array.foldl_push]; rfl
           obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt c0 c1 c2 r0c r0s r1c r1s
-            r2c r2s dcn dsl caps Zs fuel (idx + 1) false _ _ hC' hR'
+            r2c r2s dcn dsl caps Zs fuel (idx + 1) false _ _ hB3' hC' hR'
             (fun j hj => (hH' j hj).transferInstallPerform hA') (fun hf => by cases hf)
           refine ⟨s, ?_, ?_⟩
           · exact hs
@@ -921,14 +1188,14 @@ theorem ipcUnwrapCaps_eq_run {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) 
     (K : Nat → SystemState → α) (caps : Array TransferCap) (n : Nat)
     (x0 x1 x2 : Capability) (a0 : SeLe4n.ObjId) (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId)
     (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId) (b2 : SeLe4n.Slot)
-    (hSize : caps.size = n)
+    (hSize : caps.size = n) (hN : n ≤ maxExtraCaps)
     (hAt : ∀ j, j < n → caps[j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 j))
     (hRead : ∀ j, j < n → SystemState.lookupSlotCap st ⟨pick3 j a0 a1 a2, pick3 j b0 b1 b2⟩ =
       some (pick3 j x0 x1 x2)) :
     receiveSlotK st rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
-        (fun _ => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
+        (fun _ => K (capStepsReport ep unw a0 b0 a1 b1 a2 b2 ep default st n false)
           (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 ep default 0 n false st))
-        (fun dcn dsl => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
+        (fun dcn dsl => K (capStepsReport ep unw a0 b0 a1 b1 a2 b2 dcn dsl st n true)
           (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st)) =
       match ipcUnwrapCaps caps (transferEndpoint? unw ep) rt (receiveSlot? st rt) st with
       | .ok (s, st') => K s.capInfo st'
@@ -947,13 +1214,13 @@ theorem ipcUnwrapCaps_eq_run {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) 
   cases receiveSlot? st rt with
   | none =>
     obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt x0 x1 x2 a0 b0 a1 b1 a2 b2 ep
-      default caps st n 0 false #[] st hAt' hRead' hHold (fun h => by cases h)
+      default caps st n 0 false #[] st (by omega) hAt' hRead' hHold (fun h => by cases h)
     simp only [Bool.false_eq_true, ↓reduceIte] at hs
     simp only [hs, hi]
     rfl
   | some d =>
     obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt x0 x1 x2 a0 b0 a1 b1 a2 b2 d.cnode
-      d.slot caps st n 0 true #[] st hAt' hRead' hHold (fun _ => LedgerOnly.refl st)
+      d.slot caps st n 0 true #[] st (by omega) hAt' hRead' hHold (fun _ => LedgerOnly.refl st)
     simp only [↓reduceIte] at hs
     simp only [hs, hi]
     rfl
@@ -1007,9 +1274,9 @@ abbrev capRunFinish {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bo
     (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId) (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId)
     (b2 : SeLe4n.Slot) : α :=
   receiveSlotK st rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
-    (fun _ => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
+    (fun _ => K (capStepsReport ep unw a0 b0 a1 b1 a2 b2 ep default st n false)
       (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 ep default 0 n false st))
-    (fun dcn dsl => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
+    (fun dcn dsl => K (capStepsReport ep unw a0 b0 a1 b1 a2 b2 dcn dsl st n true)
       (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st))
 
 /-- The specification's transfer over the capabilities `caps` resolved, to a
@@ -1034,7 +1301,7 @@ theorem capRunFinish_eq {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw 
     (K : Nat → SystemState → α) (caps : Array TransferCap) (n : Nat)
     (x0 x1 x2 : Capability) (a0 : SeLe4n.ObjId) (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId)
     (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId) (b2 : SeLe4n.Slot)
-    (hSize : caps.size = n) (hn : n ≠ 0)
+    (hSize : caps.size = n) (hn : n ≠ 0) (hN : n ≤ maxExtraCaps)
     (hAt : ∀ j, j < n → caps[j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 j))
     (hRead : ∀ j, j < n → SystemState.lookupSlotCap st ⟨pick3 j a0 a1 a2, pick3 j b0 b1 b2⟩ =
       some (pick3 j x0 x1 x2)) :
@@ -1042,7 +1309,7 @@ theorem capRunFinish_eq {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw 
   have hE : caps.isEmpty = false := by
     rw [Array.isEmpty_eq_false_iff]; intro h; rw [h] at hSize; exact hn hSize.symm
   unfold capRunFinish capSpecFinish
-  rw [ipcUnwrapCaps_eq_run st ep unw rt K caps n x0 x1 x2 a0 b0 a1 b1 a2 b2 hSize hAt hRead, hE]
+  rw [ipcUnwrapCaps_eq_run st ep unw rt K caps n x0 x1 x2 a0 b0 a1 b1 a2 b2 hSize hN hAt hRead, hE]
   rfl
 
 section ReadLemmas
@@ -1060,7 +1327,7 @@ theorem transferCapsReadK_one :
   | none => exact capRunFinish_zero _ _ _ _ _ _ _ _ _ _ _
   | some x0 =>
     simp only [Nat.le_refl, ↓reduceIte]
-    refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+    refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) (by decide) ?_ ?_
     · intro j hj
       match j, hj with
       | 0, _ => rfl
@@ -1080,7 +1347,7 @@ theorem transferCapsReadK_two :
     simp only [show ¬(2 ≤ 1) by decide, ↓reduceIte, Nat.le_refl]
     cases h1 : SystemState.lookupSlotCap st ⟨a1, b1⟩ with
     | none =>
-      refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+      refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) (by decide) ?_ ?_
       · intro j hj
         match j, hj with
         | 0, _ => rfl
@@ -1088,7 +1355,7 @@ theorem transferCapsReadK_two :
         match j, hj with
         | 0, _ => exact h0
     | some x1 =>
-      refine capRunFinish_eq st ep unw rt K _ 2 x0 x1 x1 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+      refine capRunFinish_eq st ep unw rt K _ 2 x0 x1 x1 a0 b0 a1 b1 a2 b2 rfl (by decide) (by decide) ?_ ?_
       · intro j hj
         match j, hj with
         | 0, _ => rfl
@@ -1110,7 +1377,7 @@ theorem transferCapsReadK_three (c : Nat) :
     simp only [show ¬(c + 3 ≤ 1) by omega, show ¬(c + 3 ≤ 2) by omega, ↓reduceIte]
     cases h1 : SystemState.lookupSlotCap st ⟨a1, b1⟩ with
     | none =>
-      refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+      refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) (by decide) ?_ ?_
       · intro j hj
         match j, hj with
         | 0, _ => rfl
@@ -1120,7 +1387,7 @@ theorem transferCapsReadK_three (c : Nat) :
     | some x1 =>
       cases h2 : SystemState.lookupSlotCap st ⟨a2, b2⟩ with
       | none =>
-        refine capRunFinish_eq st ep unw rt K _ 2 x0 x1 x1 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+        refine capRunFinish_eq st ep unw rt K _ 2 x0 x1 x1 a0 b0 a1 b1 a2 b2 rfl (by decide) (by decide) ?_ ?_
         · intro j hj
           match j, hj with
           | 0, _ => rfl
@@ -1130,7 +1397,7 @@ theorem transferCapsReadK_three (c : Nat) :
           | 0, _ => exact h0
           | 1, _ => exact h1
       | some x2 =>
-        refine capRunFinish_eq st ep unw rt K _ 3 x0 x1 x2 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+        refine capRunFinish_eq st ep unw rt K _ 3 x0 x1 x2 a0 b0 a1 b1 a2 b2 rfl (by decide) (by decide) ?_ ?_
         · intro j hj
           match j, hj with
           | 0, _ => rfl
@@ -1181,7 +1448,7 @@ theorem capTransferK_eq_at {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (u
     capTransferK st ep stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer stcb.rootNode
         stcb.rootGuard stcb.rootGuardSize count rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize (fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-        K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
+        K (capStepsReport ep unw a0 b0 a1 b1 a2 b2 dcn dsl st n free)
           (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n free st)) =
       match receiveTransferCaps (frameCapRequestOf st stcb count) (transferEndpoint? unw ep)
           (capTargetOf st rt) st with
@@ -1283,7 +1550,7 @@ theorem capTransferK_eq {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (stcb
     capTransferK st ep stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer stcb.rootNode
         stcb.rootGuard stcb.rootGuardSize count rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize (fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-        K (capStepsInfo ep true a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
+        K (capStepsReport ep true a0 b0 a1 b1 a2 b2 dcn dsl st n free)
           (capStepsApply ep true rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n
             free st)) =
       match receiveTransferCaps (frameCapRequestOf st stcb count) (some ep)
