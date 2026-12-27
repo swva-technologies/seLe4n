@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "uc82",
-      "commit_sha": "ad1e80f58cc1f4fa8edef31fcd774a077ac9b20a",
-      "tree_sha": "78f6896b6e7211528b1a4f093e99674a8927ca15",
-      "committed_at_utc": "2026-12-27T23:21:31+00:00"
+      "commit_sha": "6a3f9634b94f75af220ce15d33aa05c5af478484",
+      "tree_sha": "f72b63913000f120ebc70abab0c824808fd97ada",
+      "committed_at_utc": "2026-12-27T23:44:43+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "04644bf048ec9abf65f31057cbd37a2907e10ca7fd224ae7bb5b32ac041f6ea7"
+    "source_digest": "57a441c074366e05e5f8f04e1851bf199c6bbeb5c1a4b228a3fc631befde8678"
   },
   "summary": {
     "module_count": 861,
