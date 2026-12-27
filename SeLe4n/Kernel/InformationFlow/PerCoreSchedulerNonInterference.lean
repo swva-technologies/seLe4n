@@ -690,7 +690,7 @@ theorem requeueOutgoingOnCore_lowEquivalent (st : SystemState) (c : CoreId)
 /-- Core `c`'s three domain slots written: the active domain, what is left of
 its slice and its place in the schedule. -/
 noncomputable def withDomainSlotsOnCore (st : SystemState) (c : CoreId) (d : SeLe4n.DomainId)
-    (len idx : Nat) : SystemState :=
+    (len idx : UInt64) : SystemState :=
   { st with scheduler := ((st.scheduler.setActiveDomainOnCore c d).setDomainTimeRemainingOnCore
       c len).setDomainScheduleIndexOnCore c idx }
 
@@ -698,7 +698,7 @@ noncomputable def withDomainSlotsOnCore (st : SystemState) (c : CoreId) (d : SeL
 indistinguishable on every core. -/
 theorem withDomainSlotsOnCore_lowEquivalent_pair {s₁ s₂ : SystemState}
     (hLow : lowEquivalent_smp ctx observer s₁ s₂) (c : CoreId) (d : SeLe4n.DomainId)
-    (len idx : Nat) :
+    (len idx : UInt64) :
     lowEquivalent_smp ctx observer (withDomainSlotsOnCore s₁ c d len idx)
       (withDomainSlotsOnCore s₂ c d len idx) := by
   intro c'
@@ -706,8 +706,8 @@ theorem withDomainSlotsOnCore_lowEquivalent_pair {s₁ s₂ : SystemState}
       projectStateOnCore ctx observer (withDomainSlotsOnCore s c d len idx) c' =
         { projectStateOnCore ctx observer s c' with
           activeDomain := if c = c' then d else s.scheduler.activeDomainOnCore c'
-          domainTimeRemaining := if c = c' then len else s.scheduler.domainTimeRemainingOnCore c'
-          domainScheduleIndex := if c = c' then idx else s.scheduler.domainScheduleIndexOnCore c' } := by
+          domainTimeRemaining := if c = c' then len.toNat else s.scheduler.domainTimeRemainingOnCore c'
+          domainScheduleIndex := if c = c' then idx.toNat else s.scheduler.domainScheduleIndexOnCore c' } := by
     intro s
     refine Eq.trans (b := { projectStateOnCore ctx observer s c' with
       activeDomain := (withDomainSlotsOnCore s c d len idx).scheduler.activeDomainOnCore c'
@@ -769,23 +769,20 @@ theorem switchDomainOnCore_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemSta
     fun s hI hC => lowEquivalent_smp_trans
       (setCurrentOnCore_lowEquivalent _ c none (hCurQ s hC) (fun t e => by cases e))
       (requeueOutgoingOnCore_lowEquivalent s c hI hC)
-  unfold switchDomainOnCore at hStep₁ hStep₂
-  dsimp only at hStep₁ hStep₂
-  rw [← hSched, ← hIdx] at hStep₂
-  split at hStep₁
-  · rename_i hNil
-    rw [hNil] at hStep₂
-    cases hStep₁; cases hStep₂; exact hLow
-  · split at hStep₁
-    · cases hStep₁
-    · rename_i entry hE
-      split at hStep₂
-      · contradiction
-      · rw [hE] at hStep₂
-        cases hStep₁; cases hStep₂
-        exact withDomainSlotsOnCore_lowEquivalent_pair
-          (fun d => ((hDrop s₁ hInv₁ hCur₁) d).trans ((hLow d).trans ((hDrop s₂ hInv₂ hCur₂) d).symm))
-          c entry.domain entry.length _
+  have hIdxW : s₁.scheduler.domainScheduleIndexWordOnCore c = s₂.scheduler.domainScheduleIndexWordOnCore c :=
+    UInt64.toNat_inj.mp hIdx
+  rw [switchDomainOnCore_eq_state] at hStep₁ hStep₂
+  cases hStep₁; cases hStep₂
+  cases hcase : s₁.scheduler.domainSchedule with
+  | nil =>
+    rw [switchDomainOnCoreState_nil s₁ c hcase, switchDomainOnCoreState_nil s₂ c (hSched.symm.trans hcase)]
+    exact hLow
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons s₁ c hd tl hcase,
+      switchDomainOnCoreState_cons s₂ c hd tl (hSched.symm.trans hcase), ← hIdxW]
+    exact withDomainSlotsOnCore_lowEquivalent_pair
+      (fun d => ((hDrop s₁ hInv₁ hCur₁) d).trans ((hLow d).trans ((hDrop s₂ hInv₂ hCur₂) d).symm))
+      c _ _ _
 
 end SchedulingPoints
 

@@ -200,7 +200,7 @@ theorem scheduleDomainOnCore_runs_idle (st : SystemState) (c : CoreId)
   | nil => exact absurd hcase hSched
   | cons hd tl =>
       rw [hcase] at hStep
-      rw [ite_eq_left hBoundary, hSwitch] at hStep
+      rw [ite_eq_left ((SchedulerState.domainTimeWordOnCore_le_one_iff _ _).mpr hBoundary), hSwitch] at hStep
       exact scheduleOrIdleOnCore_runs_idle stMid c st'' hChoose hDisp hStep
 
 end SeLe4n.Kernel

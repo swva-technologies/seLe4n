@@ -132,9 +132,10 @@ def bounds : List (Bound × List String) := [
   -- halts the kernel when spent
   (.turns ``shootdownRoundLockAcquireFuel, [
     "SeLe4n.Kernel.acquireShootdownRoundLockServicingSelf.go"]),
-  -- the memory regions, untypeds and pools the boot configured
+  -- the memory regions, untypeds and pools the boot configured, and the domain schedule it installed
   (.boot, [
     "SeLe4n.Kernel.Architecture.SyscallArgDecode.firstRegionIsDevice",
+    "SeLe4n.Model.List.dropWord._redArg",
     "SeLe4n.Model.poolIndexWord"]),
   -- the parked core's loop, entered only by a fatal halt
   (.halted, [

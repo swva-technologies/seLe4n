@@ -373,7 +373,7 @@ domain accounting is the separate `scheduleDomainOnCore` transition.
 This decoupling is what keeps a running thread from ever outliving its domain (the
 audit-pass-2 `currentThreadInActiveDomain` faithfulness fix). -/
 def decrementDomainTimeOnCore (st : SystemState) (c : CoreId) : SystemState :=
-  let dtr := (st.scheduler.domainTimeRemainingOnCore c) - 1
+  let dtr := st.scheduler.domainTimeWordOnCore c - 1
   { st with scheduler := st.scheduler.setDomainTimeRemainingOnCore c dtr }
 
 /-- WS-SM SM5.D (per-core context save): save core `c`'s current thread's machine
@@ -1933,29 +1933,41 @@ theorem requeueOutgoingOnCore_scheduler (st : SystemState) (c : CoreId) :
     · refine ⟨st.scheduler.runQueueEndsOnCore c, ?_⟩
       simp [SchedulerState.setRunQueueOnCore_runQueueOnCore]
 
+/-- Load schedule entry `entry`, at index `idx`, into core `c`'s domain slots,
+with core `c` vacated (the domain switch's writes after the re-enqueue).  The
+index and the entry arrive as arguments, so no pair is built to carry them. -/
+def loadDomainEntryOnCore (st : SystemState) (c : CoreId) (idx : UInt64)
+    (entry : DomainScheduleEntry) : SystemState :=
+  { st with scheduler := (((st.scheduler.setCurrentOnCore c none).setActiveDomainOnCore c
+      entry.domain).setDomainTimeRemainingOnCore c entry.length).setDomainScheduleIndexOnCore c idx }
+
+/-- **The per-core domain switch's state** (seL4's `nextDomain`,
+`domainScheduleNext`): the index steps by one and returns to `0` past the
+schedule's last entry, the entry it names is found by walking the schedule with
+the index as a word (`List.dropWord`), and its domain and length are loaded.
+`switchDomainOnCore` never refuses (`switchDomainOnCore_eq_state`). -/
+@[inline] def switchDomainOnCoreState (st : SystemState) (c : CoreId) : SystemState :=
+  match st.scheduler.domainSchedule with
+  | [] => st
+  | first :: _ =>
+      let i := st.scheduler.domainScheduleIndexWordOnCore c + 1
+      let stQueued := requeueOutgoingOnCore st c
+      match List.dropWord st.scheduler.domainSchedule i with
+      | entry :: _ => loadDomainEntryOnCore stQueued c i entry
+      | [] => loadDomainEntryOnCore stQueued c 0 first
+
 /-- WS-SM SM5.D.6 (per-core domain switch): advances core `c` to the next domain-schedule entry, saving the
 outgoing thread's register context, re-enqueueing core `c`'s current thread at
 `TCB.priority`, clearing `currentOnCore c`, and writing core `c`'s
 active-domain / time-remaining / schedule-index slots.
 
 Reads / writes only core `c`'s slots (plus the object store via the context
-save).  Single-domain mode (`domainSchedule = []`) is a no-op; the unreachable
-out-of-bounds index surfaces `.schedulerInvariantViolation` (AK2-I).  This is the full domain-boundary re-dispatch counterpart of
+save).  Single-domain mode (`domainSchedule = []`) is a no-op, and the switch
+never refuses: past the last entry the index returns to `0`.  This is the full domain-boundary re-dispatch counterpart of
 `decrementDomainTimeOnCore` (which is the lightweight in-tick accounting). -/
 noncomputable def switchDomainOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
-  match st.scheduler.domainSchedule with
-  | [] => .ok st  -- single-domain mode: no-op
-  | _ =>
-      let nextIdx := ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length
-      match st.scheduler.domainSchedule[nextIdx]? with
-      | none => .error .schedulerInvariantViolation
-      | some entry =>
-          let stQueued := requeueOutgoingOnCore st c
-          let sched' := (((stQueued.scheduler.setCurrentOnCore
-              c none).setActiveDomainOnCore c (DomainScheduleEntry.domain entry)).setDomainTimeRemainingOnCore
-              c (DomainScheduleEntry.length entry)).setDomainScheduleIndexOnCore c nextIdx
-          .ok { stQueued with scheduler := sched' }
+  .ok (switchDomainOnCoreState st c)
 
 /-- WS-SM SM5.D.6 (per-core domain tick): with a **non-empty** domain schedule: decrements core `c`'s
 domain time remaining; on expiry, performs the per-core domain switch
@@ -1990,7 +2002,7 @@ noncomputable def scheduleDomainOnCore (st : SystemState) (c : CoreId) :
   match st.scheduler.domainSchedule with
   | [] => .ok st  -- single-domain mode: no domains to account (inert)
   | _ :: _ =>
-      if (st.scheduler.domainTimeRemainingOnCore c) ≤ 1 then
+      if st.scheduler.domainTimeWordOnCore c ≤ 1 then
         match switchDomainOnCore st c with
         | .error e => .error e
         | .ok st' => scheduleEffectiveOnCore st' c
@@ -2011,33 +2023,32 @@ theorem scheduleDomainOnCore_singleDomain_inert (st : SystemState) (c : CoreId)
 
 -- The domain accounting never refuses (WS-ZA ZA6.1).
 
-/-- `switchDomainOnCore`'s state, which it always reaches
-(`switchDomainOnCore_eq_state`): the next index is taken modulo the schedule's
-length, so the entry it names exists. -/
-@[inline] def switchDomainOnCoreState (st : SystemState) (c : CoreId) : SystemState :=
-  match st.scheduler.domainSchedule with
-  | [] => st
-  | _ =>
-      let nextIdx := ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length
-      match st.scheduler.domainSchedule[nextIdx]? with
-      | none => st
-      | some entry =>
-          let stQueued := requeueOutgoingOnCore st c
-          let sched' := (((stQueued.scheduler.setCurrentOnCore
-              c none).setActiveDomainOnCore c (DomainScheduleEntry.domain entry)).setDomainTimeRemainingOnCore
-              c (DomainScheduleEntry.length entry)).setDomainScheduleIndexOnCore c nextIdx
-          { stQueued with scheduler := sched' }
-
 theorem switchDomainOnCore_eq_state (st : SystemState) (c : CoreId) :
-    switchDomainOnCore st c = .ok (switchDomainOnCoreState st c) := by
-  unfold switchDomainOnCore switchDomainOnCoreState
-  cases hS : st.scheduler.domainSchedule with
-  | nil => rfl
-  | cons e rest =>
-    simp only
-    have hLt : ((st.scheduler.domainScheduleIndexOnCore c) + 1) % (e :: rest).length
-        < (e :: rest).length := Nat.mod_lt _ (by simp)
-    rw [List.getElem?_eq_getElem hLt]
+    switchDomainOnCore st c = .ok (switchDomainOnCoreState st c) := rfl
+
+/-- The domain switch on an empty schedule changes nothing. -/
+theorem switchDomainOnCoreState_nil (st : SystemState) (c : CoreId)
+    (h : st.scheduler.domainSchedule = []) : switchDomainOnCoreState st c = st := by
+  unfold switchDomainOnCoreState; rw [h]
+
+/-- The domain switch on a non-empty schedule, with seL4's next step named. -/
+theorem switchDomainOnCoreState_cons (st : SystemState) (c : CoreId)
+    (first : DomainScheduleEntry) (rest : List DomainScheduleEntry)
+    (h : st.scheduler.domainSchedule = first :: rest) :
+    switchDomainOnCoreState st c =
+      { requeueOutgoingOnCore st c with
+        scheduler :=
+          ((((requeueOutgoingOnCore st c).scheduler.setCurrentOnCore c none).setActiveDomainOnCore c
+              (domainScheduleNext (first :: rest) first (st.scheduler.domainScheduleIndexWordOnCore c)).2.domain).setDomainTimeRemainingOnCore
+            c (domainScheduleNext (first :: rest) first (st.scheduler.domainScheduleIndexWordOnCore c)).2.length).setDomainScheduleIndexOnCore
+            c (domainScheduleNext (first :: rest) first (st.scheduler.domainScheduleIndexWordOnCore c)).1 } := by
+  unfold switchDomainOnCoreState
+  split
+  · next hn => rw [h] at hn; cases hn
+  · next f r hc =>
+    rw [h] at hc; cases hc
+    simp only [h, domainScheduleNext]
+    split <;> next heq => simp only [heq]; rfl
 
 /-- `scheduleDomainOnCore`'s state, which it always reaches
 (`scheduleDomainOnCore_eq_state`). -/
@@ -2045,7 +2056,7 @@ theorem switchDomainOnCore_eq_state (st : SystemState) (c : CoreId) :
   match st.scheduler.domainSchedule with
   | [] => st
   | _ :: _ =>
-      if (st.scheduler.domainTimeRemainingOnCore c) ≤ 1 then
+      if st.scheduler.domainTimeWordOnCore c ≤ 1 then
         scheduleEffectiveOnCoreState (switchDomainOnCoreState st c) c
       else decrementDomainTimeOnCore st c
 

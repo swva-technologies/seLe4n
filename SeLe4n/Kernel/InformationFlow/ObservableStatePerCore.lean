@@ -914,7 +914,7 @@ theorem onCore_setActiveDomainOnCore_ne (ctx : LabelingContext) (L : SecurityLab
 /-- SM8.A.4: writing a *different* core's remaining domain ticks is invisible
 to the observer on core `c`. -/
 theorem onCore_setDomainTimeRemainingOnCore_ne (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : Nat) :
+    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : UInt64) :
     ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setDomainTimeRemainingOnCore c' v }
       = ObservableState.onCore ctx c L s := by
@@ -924,7 +924,7 @@ theorem onCore_setDomainTimeRemainingOnCore_ne (ctx : LabelingContext) (L : Secu
 /-- SM8.A.4: writing a *different* core's domain-schedule index is invisible
 to the observer on core `c`. -/
 theorem onCore_setDomainScheduleIndexOnCore_ne (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : Nat) :
+    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : UInt64) :
     ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setDomainScheduleIndexOnCore c' v }
       = ObservableState.onCore ctx c L s := by

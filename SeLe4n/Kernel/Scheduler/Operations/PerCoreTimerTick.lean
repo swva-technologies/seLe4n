@@ -518,12 +518,17 @@ domain unchanged — the pure decrement never rotates (rotation is
   simp [decrementDomainTimeOnCore, SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore]
 
 /-- WS-SM SM5.D.6: `decrementDomainTimeOnCore` decrements core `c`'s domain time by
-one (unconditionally — the pure non-boundary accounting advance; `scheduleDomainOnCore`
-invokes it only when `domainTimeRemainingOnCore c > 1`, so the result stays `≥ 1`). -/
-theorem decrementDomainTimeOnCore_decrements (st : SystemState) (c : CoreId) :
+one when any is left (the pure non-boundary accounting advance, a word decrement as
+seL4's `ksDomainTime--`; `scheduleDomainOnCore` invokes it only when
+`domainTimeRemainingOnCore c > 1`, so the result stays `≥ 1`). -/
+theorem decrementDomainTimeOnCore_decrements (st : SystemState) (c : CoreId)
+    (hPos : 0 < st.scheduler.domainTimeRemainingOnCore c) :
     (decrementDomainTimeOnCore st c).scheduler.domainTimeRemainingOnCore c
       = st.scheduler.domainTimeRemainingOnCore c - 1 := by
-  simp [decrementDomainTimeOnCore, SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self]
+  simp only [decrementDomainTimeOnCore, SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self]
+  rw [SchedulerState.domainTimeRemainingOnCore_eq_word] at hPos ⊢
+  rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+  simp
 
 /-- WS-SM SM5.D.6 (per-core independence): for a sibling core `c' ≠ c`,
 `decrementDomainTimeOnCore st c` leaves core `c'`'s domain-time slot unchanged. -/
@@ -545,7 +550,7 @@ theorem decrementDomainTimeOnCore_preserves_domainTimeRemainingPositiveOnCore
     (h : 1 < st.scheduler.domainTimeRemainingOnCore c) :
     domainTimeRemainingPositiveOnCore (decrementDomainTimeOnCore st c) c := by
   unfold domainTimeRemainingPositiveOnCore
-  rw [decrementDomainTimeOnCore_decrements]
+  rw [decrementDomainTimeOnCore_decrements st c (by omega)]
   omega
 
 -- ============================================================================
@@ -1015,7 +1020,7 @@ domain switch is a no-op. -/
 theorem switchDomainOnCore_singleDomain_noop (st : SystemState) (c : CoreId)
     (hSched : st.scheduler.domainSchedule = []) :
     switchDomainOnCore st c = .ok st := by
-  unfold switchDomainOnCore; rw [hSched]
+  rw [switchDomainOnCore_eq_state]; unfold switchDomainOnCoreState; rw [hSched]
 
 /-- WS-SM SM5.D.6 (preservation): `switchDomainOnCore` preserves the RobinHood
 object-store invariant.  The empty-schedule case is the identity; the domain-
@@ -1024,15 +1029,13 @@ which preserves `invExt`) plus scheduler-field slots. -/
 theorem switchDomainOnCore_preserves_objects_invExt (st : SystemState) (c : CoreId)
     (st' : SystemState) (hInv : st.objects.invExt)
     (hStep : switchDomainOnCore st c = .ok st') : st'.objects.invExt := by
-  unfold switchDomainOnCore at hStep
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
   cases hcase : st.scheduler.domainSchedule with
-  | nil => rw [hcase] at hStep; simp only [Except.ok.injEq] at hStep; subst hStep; exact hInv
+  | nil => unfold switchDomainOnCoreState; rw [hcase]; exact hInv
   | cons hd tl =>
-    rw [hcase] at hStep; dsimp only at hStep
-    split at hStep
-    · simp at hStep
-    · simp only [Except.ok.injEq] at hStep; subst hStep
-      exact requeueOutgoingOnCore_objects_invExt st c hInv
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    exact requeueOutgoingOnCore_objects_invExt st c hInv
 
 /-- WS-SM SM5.D.6: a successful per-core domain switch on a non-empty schedule
 clears `currentOnCore c` (the outgoing thread is preempted and re-enqueued before
@@ -1041,15 +1044,13 @@ theorem switchDomainOnCore_sets_currentOnCore_none (st : SystemState) (c : CoreI
     (st' : SystemState) (hStep : switchDomainOnCore st c = .ok st')
     (hSched : st.scheduler.domainSchedule ≠ []) :
     st'.scheduler.currentOnCore c = none := by
-  unfold switchDomainOnCore at hStep
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
   cases hcase : st.scheduler.domainSchedule with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
-    rw [hcase] at hStep; dsimp only at hStep
-    split at hStep
-    · simp at hStep
-    · simp only [Except.ok.injEq] at hStep; subst hStep
-      simp [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    simp [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
         SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
         SchedulerState.setActiveDomainOnCore_currentOnCore,
         SchedulerState.setCurrentOnCore_currentOnCore_self]
@@ -1059,21 +1060,17 @@ domain to the domain of the next schedule entry (the per-core domain rotation
 that gives multi-domain SMP scheduling its round-robin shape). -/
 theorem switchDomainOnCore_rotates (st : SystemState) (c : CoreId) (st' : SystemState)
     (entry : DomainScheduleEntry)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry)
+    (hLookup : st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
     (hSched : st.scheduler.domainSchedule ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.activeDomainOnCore c = DomainScheduleEntry.domain entry := by
-  unfold switchDomainOnCore at hStep
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
   cases hcase : st.scheduler.domainSchedule with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
-    rw [hcase] at hStep
-    dsimp only at hStep
-    simp only [hcase] at hLookup
-    rw [hLookup] at hStep
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
+    rw [← SchedulerState.domainScheduleNext_snd_of_lookup _ c hd tl entry hcase hLookup,
+      switchDomainOnCoreState_cons st c hd tl hcase]
     simp [SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
       SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
       SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self]
@@ -1092,8 +1089,9 @@ theorem scheduleDomainOnCore_decrements (st : SystemState) (c : CoreId)
   · unfold scheduleDomainOnCore
     cases hcase : st.scheduler.domainSchedule with
     | nil => exact absurd hcase hSched
-    | cons hd tl => rw [ite_eq_right (by omega)]
-  · exact decrementDomainTimeOnCore_decrements st c
+    | cons hd tl =>
+      rw [ite_eq_right (by rw [SchedulerState.domainTimeWordOnCore_le_one_iff]; omega)]
+  · exact decrementDomainTimeOnCore_decrements st c (by omega)
 
 /-- WS-SM SM5.D.6 (preservation): `scheduleDomainOnCore` preserves the RobinHood
 object-store invariant.  On a domain boundary it composes `switchDomainOnCore`

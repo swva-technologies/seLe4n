@@ -555,15 +555,14 @@ theorem requeueOutgoingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects
 
 theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : LendersFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.switchDomainOnCore at h
-  split at h
-  · cases h; exact refl hInv
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact (requeueOutgoingOnCore st c hInv).andThen fun h =>
-        of_kept (chainObjectsKept.of_objects_eq rfl) (RecordsFrame.of_objects_eq h rfl rfl)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact refl hInv
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    exact (requeueOutgoingOnCore st c hInv).andThen fun h =>
+      of_kept (chainObjectsKept.of_objects_eq rfl) (RecordsFrame.of_objects_eq h rfl rfl)
 
 theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.scheduleDomainOnCore st c = .ok st') : LendersFrame st st' := by

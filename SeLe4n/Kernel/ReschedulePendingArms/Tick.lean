@@ -551,19 +551,17 @@ theorem scheduleDomainOnCoreState_stepCovers (e : CoreId) (st : SystemState)
   · split
     · have hSw : stepCovers e st (switchDomainOnCoreState st e) ∧
           (switchDomainOnCoreState st e).objects.invExt := by
-        unfold switchDomainOnCoreState
-        split
-        · exact ⟨stepCovers_refl e st, hInv⟩
-        · dsimp only
-          split
-          · exact ⟨stepCovers_refl e st, hInv⟩
-          · refine ⟨stepCovers_trans (requeueOutgoingOnCore_stepCovers e st hInv)
-              (stepCovers_of_objects_eq rfl (fun c hc => ?_) (fun c hc hp => ?_)),
-              requeueOutgoingOnCore_objects_invExt st e hInv⟩
-            · have hne : e ≠ c := Ne.symm hc
-              simp [hne]
-            · have hne : e ≠ c := Ne.symm hc
-              simpa [hne] using hp
+        cases hcase : st.scheduler.domainSchedule with
+        | nil => rw [switchDomainOnCoreState_nil st e hcase]; exact ⟨stepCovers_refl e st, hInv⟩
+        | cons hd tl =>
+          rw [switchDomainOnCoreState_cons st e hd tl hcase]
+          refine ⟨stepCovers_trans (requeueOutgoingOnCore_stepCovers e st hInv)
+            (stepCovers_of_objects_eq rfl (fun c hc => ?_) (fun c hc hp => ?_)),
+            requeueOutgoingOnCore_objects_invExt st e hInv⟩
+          · have hne : e ≠ c := Ne.symm hc
+            simp [hne]
+          · have hne : e ≠ c := Ne.symm hc
+            simpa [hne] using hp
       exact stepCovers_trans hSw.1 (scheduleEffectiveOnCore_stepCovers e _ _ hSw.2
         (scheduleEffectiveOnCore_eq_state _ e))
     · unfold decrementDomainTimeOnCore

@@ -84,8 +84,9 @@ open SeLe4n.Kernel.Concurrency (numCores CoreId bootCoreId
 /-- WS-SM SM5.G.2 (plan §3.7): pure per-core domain rotation.
 
 `advanceDomainOnCore st c` rotates **core `c`'s** domain-schedule state by one
-step: it advances core `c`'s `domainScheduleIndexOnCore` to `(idx + 1) mod
-length`, sets its `activeDomainOnCore` to the next schedule entry's domain, and
+step by seL4's `nextDomain` rule (`domainScheduleNext`: the index steps by one and
+returns to `0` past the last entry, which is `(idx + 1) mod length` for an in-bounds
+index), sets its `activeDomainOnCore` to the next schedule entry's domain, and
 resets its `domainTimeRemainingOnCore` to that entry's length.  It writes **only**
 core `c`'s domain triple — never the run queue, the current thread, the object
 store, or any other core's slots.
@@ -99,20 +100,17 @@ bridge `switchDomainOnCore_domainTriple_eq_advanceDomainOnCore` proves the
 operational switch's *entire* domain-state effect (active domain + time remaining +
 schedule index) is exactly this rotation.
 
-Single-domain mode is a no-op: when `domainSchedule = []`, the lookup index `(idx +
-1) % 0 = idx + 1` is out of bounds of the empty list, so `domainSchedule[…]? = none`
-and the rotation returns `st` unchanged (the `none` arm) — exactly mirroring
-`switchDomainOnCore`'s `[] => .ok st`.  The single `Option`-lookup match subsumes
-the empty-schedule case, so no separate `| [] =>` arm is needed. -/
+Single-domain mode is a no-op: when `domainSchedule = []` the rotation returns `st`
+unchanged, exactly mirroring `switchDomainOnCore`. -/
 noncomputable def advanceDomainOnCore (st : SystemState) (c : CoreId) : SystemState :=
-  match st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-      st.scheduler.domainSchedule.length]? with
-  | none => st
-  | some entry =>
+  match st.scheduler.domainSchedule with
+  | [] => st
+  | first :: _ =>
+      let next := domainScheduleNext st.scheduler.domainSchedule first
+        (st.scheduler.domainScheduleIndexWordOnCore c)
       { st with scheduler :=
-          (((st.scheduler.setActiveDomainOnCore c (DomainScheduleEntry.domain entry)).setDomainTimeRemainingOnCore
-            c (DomainScheduleEntry.length entry)).setDomainScheduleIndexOnCore c
-            (((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length)) }
+          (((st.scheduler.setActiveDomainOnCore c next.2.domain).setDomainTimeRemainingOnCore
+            c next.2.length).setDomainScheduleIndexOnCore c next.1) }
 
 /-- WS-SM SM5.G.2: single-domain mode is a no-op (no rotation when the schedule is
 empty), mirroring `switchDomainOnCore_singleDomain_noop`. -/
@@ -120,6 +118,22 @@ theorem advanceDomainOnCore_empty (st : SystemState) (c : CoreId)
     (h : st.scheduler.domainSchedule = []) :
     advanceDomainOnCore st c = st := by
   unfold advanceDomainOnCore; simp [h]
+
+/-- The rotation on a non-empty schedule, with seL4's next step named. -/
+theorem advanceDomainOnCore_cons (st : SystemState) (c : CoreId)
+    (first : DomainScheduleEntry) (rest : List DomainScheduleEntry)
+    (h : st.scheduler.domainSchedule = first :: rest) :
+    advanceDomainOnCore st c =
+      { st with
+        scheduler :=
+          (((st.scheduler.setActiveDomainOnCore c
+              (domainScheduleNext (first :: rest) first (st.scheduler.domainScheduleIndexWordOnCore c)).2.domain).setDomainTimeRemainingOnCore
+            c (domainScheduleNext (first :: rest) first (st.scheduler.domainScheduleIndexWordOnCore c)).2.length).setDomainScheduleIndexOnCore
+            c (domainScheduleNext (first :: rest) first (st.scheduler.domainScheduleIndexWordOnCore c)).1) } := by
+  unfold advanceDomainOnCore
+  split
+  · next hn => rw [h] at hn; cases hn
+  · next f r hc => rw [h] at hc; cases hc; rw [h]
 
 -- ── Frame lemmas: the rotation touches only core `c`'s domain triple. ──
 
@@ -176,47 +190,64 @@ touches a `current` slot). -/
     (advanceDomainOnCore st c).scheduler.domainScheduleIndexOnCore c' = st.scheduler.domainScheduleIndexOnCore c' := by
   unfold advanceDomainOnCore; split <;> simp [h]
 
--- ── Single-step rotation formulas (the `some entry` branch, non-empty). ──
+-- ── Single-step rotation formulas (non-empty schedule). ──
 
 /-- WS-SM SM5.G.1/.2 (the active-domain query after a rotation): when the schedule
-lookup at the next index yields `entry`, the rotated active domain on core `c` is
-`entry`'s domain.  This is `switchDomainOnCore_rotates`'s pure-rotation analogue.
-A successful `some entry` lookup already implies the schedule is non-empty, so no
-separate non-empty hypothesis is needed. -/
+entry at the next index (`domainScheduleNextIndexOnCore`, seL4's `nextDomain`) is
+`entry`, the rotated active domain on core `c` is `entry`'s domain.  This is
+`switchDomainOnCore_rotates`'s pure-rotation analogue.  A successful lookup already
+implies the schedule is non-empty, so no separate hypothesis is needed. -/
 theorem advanceDomainOnCore_rotates (st : SystemState) (c : CoreId)
     (entry : DomainScheduleEntry)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry) :
+    (hLookup : st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry) :
     (advanceDomainOnCore st c).scheduler.activeDomainOnCore c = DomainScheduleEntry.domain entry := by
-  unfold advanceDomainOnCore
-  rw [hLookup]
-  simp [SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
-    SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
-    SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self]
+  cases hs : st.scheduler.domainSchedule with
+  | nil => rw [hs] at hLookup; simp at hLookup
+  | cons first rest =>
+    rw [← SchedulerState.domainScheduleNext_snd_of_lookup _ c first rest entry hs hLookup,
+      advanceDomainOnCore_cons st c first rest hs]
+    simp [SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
+      SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
+      SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self]
 
 /-- WS-SM SM5.G.2: the rotation resets core `c`'s domain time remaining to the next
 entry's length (the per-domain quantum). -/
 theorem advanceDomainOnCore_domainTimeRemainingOnCore_self (st : SystemState) (c : CoreId)
     (entry : DomainScheduleEntry)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry) :
-    (advanceDomainOnCore st c).scheduler.domainTimeRemainingOnCore c = DomainScheduleEntry.length entry := by
-  unfold advanceDomainOnCore
-  rw [hLookup]
-  simp [SchedulerState.setDomainScheduleIndexOnCore_domainTimeRemainingOnCore,
-    SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self]
+    (hLookup : st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry) :
+    (advanceDomainOnCore st c).scheduler.domainTimeRemainingOnCore c = DomainScheduleEntry.ticks entry := by
+  cases hs : st.scheduler.domainSchedule with
+  | nil => rw [hs] at hLookup; simp at hLookup
+  | cons first rest =>
+    rw [← SchedulerState.domainScheduleNext_snd_of_lookup _ c first rest entry hs hLookup,
+      advanceDomainOnCore_cons st c first rest hs]
+    simp [SchedulerState.setDomainScheduleIndexOnCore_domainTimeRemainingOnCore,
+      SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self,
+      DomainScheduleEntry.ticks]
 
-/-- WS-SM SM5.G.2: the single-step index advance — on a non-empty schedule, the
-rotation advances core `c`'s schedule index to `(idx + 1) mod length`. -/
+/-- WS-SM SM5.G.2: the single-step index advance — the rotation moves core `c`'s
+schedule index to the next index (`domainScheduleNextIndexOnCore`). -/
 theorem advanceDomainOnCore_domainScheduleIndexOnCore_self (st : SystemState) (c : CoreId)
     (hSched : st.scheduler.domainSchedule ≠ []) :
     (advanceDomainOnCore st c).scheduler.domainScheduleIndexOnCore c
+      = st.scheduler.domainScheduleNextIndexOnCore c := by
+  cases hs : st.scheduler.domainSchedule with
+  | nil => exact absurd hs hSched
+  | cons first rest =>
+    rw [advanceDomainOnCore_cons st c first rest hs]
+    simp [SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self,
+      SchedulerState.domainScheduleNextIndexOnCore, hs]
+
+/-- WS-SM SM5.G.2: on an in-bounds index of a schedule no longer than `2 ^ 64`, the
+rotation advances core `c`'s schedule index to `(idx + 1) mod length`. -/
+theorem advanceDomainOnCore_domainScheduleIndexOnCore_mod (st : SystemState) (c : CoreId)
+    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length)
+    (hFits : st.scheduler.domainSchedule.length ≤ 2 ^ 64) :
+    (advanceDomainOnCore st c).scheduler.domainScheduleIndexOnCore c
       = ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length := by
-  unfold advanceDomainOnCore
-  have hbound : ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length
-      < st.scheduler.domainSchedule.length := Nat.mod_lt _ (List.length_pos_iff.mpr hSched)
-  rw [List.getElem?_eq_getElem hbound]
-  simp
+  rw [advanceDomainOnCore_domainScheduleIndexOnCore_self st c hSched,
+    SchedulerState.domainScheduleNextIndexOnCore_eq_mod _ c hidx hFits]
 
 /-- WS-SM SM5.G.2: the rotated index is always a valid (in-bounds) schedule index
 on a non-empty schedule.  (The cyclic character: the index always stays in
@@ -226,7 +257,7 @@ theorem advanceDomainOnCore_index_lt (st : SystemState) (c : CoreId)
     (advanceDomainOnCore st c).scheduler.domainScheduleIndexOnCore c
       < st.scheduler.domainSchedule.length := by
   rw [advanceDomainOnCore_domainScheduleIndexOnCore_self st c hSched]
-  exact Nat.mod_lt _ (List.length_pos_iff.mpr hSched)
+  exact SchedulerState.domainScheduleNextIndexOnCore_lt _ c hSched
 
 -- ============================================================================
 -- §2  SM5.G.2 — cyclic theorem (`advanceDomainOnCore_cyclic`)
@@ -260,12 +291,14 @@ private theorem mod_add_one_mod (a L : Nat) : (a % L + 1) % L = (a + 1) % L := b
 
 /-- WS-SM SM5.G.2 (the schedule-index iteration formula): on a non-empty schedule,
 after `k` rotations core `c`'s schedule index is `(idx + k) mod length`.  Requires
-the starting index to be in bounds (`idx < length`), which the scheduler invariant
+the starting index to be in bounds (`idx < length`) and the schedule to be no longer
+than `2 ^ 64` entries (so the word index never wraps early), which the scheduler invariant
 maintains (boot sets it to `0`; every rotation sets it to `… mod length < length`,
 witnessed by `advanceDomainOnCore_index_lt`). -/
 theorem advanceDomainOnCoreN_index (st : SystemState) (c : CoreId)
     (hSched : st.scheduler.domainSchedule ≠ [])
     (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length)
+    (hFits : st.scheduler.domainSchedule.length ≤ 2 ^ 64)
     (k : Nat) :
     (advanceDomainOnCoreN st c k).scheduler.domainScheduleIndexOnCore c
       = ((st.scheduler.domainScheduleIndexOnCore c) + k) % st.scheduler.domainSchedule.length := by
@@ -277,7 +310,12 @@ theorem advanceDomainOnCoreN_index (st : SystemState) (c : CoreId)
     rw [advanceDomainOnCoreN_succ]
     have hSched' : (advanceDomainOnCoreN st c k).scheduler.domainSchedule ≠ [] := by
       rw [advanceDomainOnCoreN_domainSchedule]; exact hSched
-    rw [advanceDomainOnCore_domainScheduleIndexOnCore_self _ _ hSched',
+    have hLt : (advanceDomainOnCoreN st c k).scheduler.domainScheduleIndexOnCore c
+        < (advanceDomainOnCoreN st c k).scheduler.domainSchedule.length := by
+      rw [ih, advanceDomainOnCoreN_domainSchedule]
+      exact Nat.mod_lt _ (List.length_pos_iff.mpr hSched)
+    rw [advanceDomainOnCore_domainScheduleIndexOnCore_mod _ _ hSched' hLt
+        (by rw [advanceDomainOnCoreN_domainSchedule]; exact hFits),
       advanceDomainOnCoreN_domainSchedule, ih, mod_add_one_mod, Nat.add_assoc]
 
 /-- WS-SM SM5.G.2 (**cyclic theorem**, plan §3.7): iterating the per-core domain
@@ -285,13 +323,14 @@ rotation exactly `domainSchedule.length` times returns core `c`'s schedule index
 its starting value — the schedule cycles with period `length`.  This is the
 defining property of round-robin domain scheduling: each core walks every entry of
 its (shared) schedule table and returns to the start, giving every domain its
-quantum in turn.  (Requires `idx < length`, as in `advanceDomainOnCoreN_index`.) -/
+quantum in turn.  (Requires `idx < length` and `length ≤ 2 ^ 64`, as in `advanceDomainOnCoreN_index`.) -/
 theorem advanceDomainOnCore_cyclic (st : SystemState) (c : CoreId)
     (hSched : st.scheduler.domainSchedule ≠ [])
-    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length) :
+    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length)
+    (hFits : st.scheduler.domainSchedule.length ≤ 2 ^ 64) :
     (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.domainScheduleIndexOnCore c
       = st.scheduler.domainScheduleIndexOnCore c := by
-  rw [advanceDomainOnCoreN_index st c hSched hidx, Nat.add_mod_right]
+  rw [advanceDomainOnCoreN_index st c hSched hidx hFits, Nat.add_mod_right]
   exact Nat.mod_eq_of_lt hidx
 
 -- ============================================================================
@@ -315,12 +354,9 @@ theorem switchDomainOnCore_activeDomain_eq_advanceDomainOnCore (st : SystemState
     injection hStep with hStep'
     subst hStep'
     rw [advanceDomainOnCore_empty st c hSched]
-  · have hlen : 0 < st.scheduler.domainSchedule.length := List.length_pos_iff.mpr hSched
-    have hbound : ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length
-        < st.scheduler.domainSchedule.length := Nat.mod_lt _ hlen
+  · have hbound := SchedulerState.domainScheduleNextIndexOnCore_lt st.scheduler c hSched
     obtain ⟨entry, hEntry⟩ :
-        ∃ e, st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-          st.scheduler.domainSchedule.length]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
+        ∃ e, st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
     rw [switchDomainOnCore_rotates st c st' entry hEntry hSched hStep,
       advanceDomainOnCore_rotates st c entry hEntry]
 
@@ -343,11 +379,9 @@ theorem advanceDomainOnCore_establishes_activeDomainOnCore_isInDomainSchedule
   by_cases hSched : st.scheduler.domainSchedule = []
   · exact Or.inl hSched
   · right
-    have hbound : ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length
-        < st.scheduler.domainSchedule.length := Nat.mod_lt _ (List.length_pos_iff.mpr hSched)
+    have hbound := SchedulerState.domainScheduleNextIndexOnCore_lt st.scheduler c hSched
     obtain ⟨entry, hEntry⟩ :
-        ∃ e, st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-          st.scheduler.domainSchedule.length]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
+        ∃ e, st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
     exact ⟨entry, List.mem_of_getElem? hEntry,
       (advanceDomainOnCore_rotates st c entry hEntry).symm⟩
 
@@ -527,47 +561,41 @@ theorem activeDomainOnCore_systemState_mem (st : SystemState) (c : CoreId)
 -- ── SM5.G.2: full domain-triple bridge to the operational `switchDomainOnCore`. ──
 
 /-- WS-SM SM5.G.2 (bridge helper): a successful operational domain switch advances
-core `c`'s schedule index to `(idx + 1) mod length` — the same index the pure
-rotation computes.  (`switchDomainOnCore_rotates`'s index analogue.) -/
+core `c`'s schedule index to the next index (seL4's `nextDomain`) — the same index
+the pure rotation computes.  (`switchDomainOnCore_rotates`'s index analogue.) -/
 theorem switchDomainOnCore_domainScheduleIndexOnCore_self (st : SystemState) (c : CoreId)
     (st' : SystemState) (hSched : st.scheduler.domainSchedule ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.domainScheduleIndexOnCore c
-      = ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length := by
-  unfold switchDomainOnCore at hStep
+      = st.scheduler.domainScheduleNextIndexOnCore c := by
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
   cases hcase : st.scheduler.domainSchedule with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
-    rw [hcase] at hStep
-    dsimp only at hStep
-    split at hStep
-    · simp at hStep
-    · simp only [Except.ok.injEq] at hStep
-      subst hStep
-      simp [SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self]
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    simp [SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self,
+      SchedulerState.domainScheduleNextIndexOnCore, hcase]
 
 /-- WS-SM SM5.G.2 (bridge helper): a successful operational domain switch resets core
 `c`'s domain time remaining to the next entry's length — the same value the pure
 rotation computes.  (`switchDomainOnCore_rotates`'s time analogue.) -/
 theorem switchDomainOnCore_domainTimeRemainingOnCore_self (st : SystemState) (c : CoreId)
     (st' : SystemState) (entry : DomainScheduleEntry)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry)
+    (hLookup : st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
     (hSched : st.scheduler.domainSchedule ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
-    st'.scheduler.domainTimeRemainingOnCore c = DomainScheduleEntry.length entry := by
-  unfold switchDomainOnCore at hStep
+    st'.scheduler.domainTimeRemainingOnCore c = DomainScheduleEntry.ticks entry := by
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
   cases hcase : st.scheduler.domainSchedule with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
-    rw [hcase] at hStep
-    dsimp only at hStep
-    simp only [hcase] at hLookup
-    rw [hLookup] at hStep
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
+    rw [← SchedulerState.domainScheduleNext_snd_of_lookup _ c hd tl entry hcase hLookup,
+      switchDomainOnCoreState_cons st c hd tl hcase]
     simp [SchedulerState.setDomainScheduleIndexOnCore_domainTimeRemainingOnCore,
-      SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self]
+      SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self,
+      DomainScheduleEntry.ticks]
 
 /-- WS-SM SM5.G.2 (the **full** domain-effect bridge): a successful operational
 `switchDomainOnCore` and the pure `advanceDomainOnCore` agree on **all three** domain
@@ -586,11 +614,9 @@ theorem switchDomainOnCore_domainTriple_eq_advanceDomainOnCore (st : SystemState
     subst hStep'
     rw [advanceDomainOnCore_empty st c hSched]
     exact ⟨rfl, rfl, rfl⟩
-  · have hbound : ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length
-        < st.scheduler.domainSchedule.length := Nat.mod_lt _ (List.length_pos_iff.mpr hSched)
+  · have hbound := SchedulerState.domainScheduleNextIndexOnCore_lt st.scheduler c hSched
     obtain ⟨entry, hEntry⟩ :
-        ∃ e, st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-          st.scheduler.domainSchedule.length]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
+        ∃ e, st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
     refine ⟨?_, ?_, ?_⟩
     · rw [switchDomainOnCore_rotates st c st' entry hEntry hSched hStep,
         advanceDomainOnCore_rotates st c entry hEntry]
@@ -636,13 +662,15 @@ theorem advanceDomainOnCore_frames_outside_core (st : SystemState) (c c' : CoreI
 -- ============================================================================
 
 /-- WS-SM SM5.G.2 (the schedule-index-bounds invariant): core `c`'s schedule index is
-in bounds, or the schedule is empty (single-domain mode).  This is the property the
-cyclic theorem's `idx < length` precondition rests on; it is maintained by the domain
+in bounds of a schedule no longer than `2 ^ 64` entries (the word index's range), or
+the schedule is empty (single-domain mode).  This is the property the cyclic theorem's
+`idx < length` and `length ≤ 2 ^ 64` preconditions rest on; it is maintained by the domain
 transitions (the boot state has an empty schedule; every rotation sets the index to
 `… mod length < length`). -/
 def domainScheduleIndexInBoundsOnCore (st : SystemState) (c : CoreId) : Prop :=
   st.scheduler.domainSchedule = [] ∨
-  st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length
+  (st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length ∧
+    st.scheduler.domainSchedule.length ≤ 2 ^ 64)
 
 /-- WS-SM SM5.G.2: the freshly-booted system satisfies the index-bounds invariant
 (empty schedule → the single-domain-mode disjunct). -/
@@ -650,16 +678,16 @@ theorem default_domainScheduleIndexInBoundsOnCore (c : CoreId) :
     domainScheduleIndexInBoundsOnCore (default : SystemState) c := Or.inl rfl
 
 /-- WS-SM SM5.G.2: a per-core domain rotation **establishes** the index-bounds
-invariant on the rotated core, unconditionally (after any rotation the index is
-`(idx + 1) mod length < length`, or the schedule is empty and the rotation no-ops). -/
+invariant on the rotated core whenever the schedule fits the word index (after any
+rotation the index is in bounds, or the schedule is empty and the rotation no-ops). -/
 theorem advanceDomainOnCore_establishes_domainScheduleIndexInBoundsOnCore
-    (st : SystemState) (c : CoreId) :
+    (st : SystemState) (c : CoreId) (hFits : st.scheduler.domainSchedule.length ≤ 2 ^ 64) :
     domainScheduleIndexInBoundsOnCore (advanceDomainOnCore st c) c := by
   unfold domainScheduleIndexInBoundsOnCore
   rw [advanceDomainOnCore_domainSchedule]
   by_cases hSched : st.scheduler.domainSchedule = []
   · exact Or.inl hSched
-  · exact Or.inr (advanceDomainOnCore_index_lt st c hSched)
+  · exact Or.inr ⟨advanceDomainOnCore_index_lt st c hSched, hFits⟩
 
 /-- WS-SM SM5.G.2 (frame): on a core `c' ≠ c` the rotation does not change the index or
 schedule, so it **preserves** the index-bounds invariant there. -/
@@ -680,10 +708,9 @@ theorem advanceDomainOnCore_cyclic_of_inBounds (st : SystemState) (c : CoreId)
     (hInv : domainScheduleIndexInBoundsOnCore st c) :
     (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.domainScheduleIndexOnCore c
       = st.scheduler.domainScheduleIndexOnCore c := by
-  refine advanceDomainOnCore_cyclic st c hSched ?_
-  rcases hInv with hEmpty | hLt
+  rcases hInv with hEmpty | ⟨hLt, hFits⟩
   · exact absurd hEmpty hSched
-  · exact hLt
+  · exact advanceDomainOnCore_cyclic st c hSched hLt hFits
 
 -- ============================================================================
 -- §9  SM5.G.2 — the domain-consistency invariant + the active-domain cyclic
@@ -728,13 +755,14 @@ repeats" statement. -/
 theorem advanceDomainOnCore_cyclic_activeDomain (st : SystemState) (c : CoreId)
     (hSched : st.scheduler.domainSchedule ≠ [])
     (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length)
+    (hFits : st.scheduler.domainSchedule.length ≤ 2 ^ 64)
     (hConsistent : domainConsistentOnCore st c) :
     (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.activeDomainOnCore c
       = st.scheduler.activeDomainOnCore c := by
   -- The final state's index returns to the start (index cyclic) and its schedule is
   -- unchanged; the final state is domain-consistent (its last step established it).
   have hIdx : (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.domainScheduleIndexOnCore c
-      = st.scheduler.domainScheduleIndexOnCore c := advanceDomainOnCore_cyclic st c hSched hidx
+      = st.scheduler.domainScheduleIndexOnCore c := advanceDomainOnCore_cyclic st c hSched hidx hFits
   have hSch : (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.domainSchedule
       = st.scheduler.domainSchedule := advanceDomainOnCoreN_domainSchedule st c _
   have hCons : domainConsistentOnCore (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length) c := by
@@ -807,21 +835,17 @@ the per-core index, never rewrites the schedule table). -/
 theorem switchDomainOnCore_domainSchedule (st : SystemState) (c : CoreId)
     (st' : SystemState) (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.domainSchedule = st.scheduler.domainSchedule := by
-  unfold switchDomainOnCore at hStep
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
   cases hcase : st.scheduler.domainSchedule with
-  | nil =>
-    rw [hcase] at hStep; simp only [Except.ok.injEq] at hStep; subst hStep
-    exact hcase
+  | nil => unfold switchDomainOnCoreState; rw [hcase]; exact hcase
   | cons hd tl =>
-    rw [hcase] at hStep; dsimp only at hStep
-    split at hStep
-    · simp at hStep
-    · simp only [Except.ok.injEq] at hStep; subst hStep
-      obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler st c
-      simp only [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.setDomainTimeRemainingOnCore,
-        SchedulerState.setActiveDomainOnCore, SchedulerState.setCurrentOnCore, hE,
-        SchedulerState.setRunQueueOnCore, SchedulerState.setRunQueueEndsOnCore]
-      exact hcase
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler st c
+    simp only [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.setDomainTimeRemainingOnCore,
+      SchedulerState.setActiveDomainOnCore, SchedulerState.setCurrentOnCore, hE,
+      SchedulerState.setRunQueueOnCore, SchedulerState.setRunQueueEndsOnCore]
+    exact hcase
 
 /-- WS-SM SM5.G.3 helper: `decrementDomainTimeOnCore` frames the domain schedule. -/
 theorem decrementDomainTimeOnCore_domainSchedule (st : SystemState) (c : CoreId) :
@@ -848,11 +872,9 @@ theorem switchDomainOnCore_preserves_activeDomainOnCore_isInDomainSchedule
   · unfold activeDomainOnCore_isInDomainSchedule
     rw [switchDomainOnCore_domainSchedule st c st' hStep]
     right
-    have hbound : ((st.scheduler.domainScheduleIndexOnCore c) + 1) % st.scheduler.domainSchedule.length
-        < st.scheduler.domainSchedule.length := Nat.mod_lt _ (List.length_pos_iff.mpr hSched)
+    have hbound := SchedulerState.domainScheduleNextIndexOnCore_lt st.scheduler c hSched
     obtain ⟨entry, hEntry⟩ :
-        ∃ e, st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-          st.scheduler.domainSchedule.length]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
+        ∃ e, st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some e := ⟨_, List.getElem?_eq_getElem hbound⟩
     exact ⟨entry, List.mem_of_getElem? hEntry,
       (switchDomainOnCore_rotates st c st' entry hEntry hSched hStep).symm⟩
 
@@ -860,14 +882,17 @@ theorem switchDomainOnCore_preserves_activeDomainOnCore_isInDomainSchedule
 `switchDomainOnCore` leaves core `c`'s schedule index in bounds. -/
 theorem switchDomainOnCore_preserves_domainScheduleIndexInBoundsOnCore
     (st : SystemState) (c : CoreId) (st' : SystemState)
+    (hInv : domainScheduleIndexInBoundsOnCore st c)
     (hStep : switchDomainOnCore st c = .ok st') :
     domainScheduleIndexInBoundsOnCore st' c := by
-  unfold domainScheduleIndexInBoundsOnCore
+  unfold domainScheduleIndexInBoundsOnCore at hInv ⊢
   rw [switchDomainOnCore_domainSchedule st c st' hStep]
-  by_cases hSched : st.scheduler.domainSchedule = []
+  rcases hInv with hSched | ⟨_, hFits⟩
   · exact Or.inl hSched
-  · rw [switchDomainOnCore_domainScheduleIndexOnCore_self st c st' hSched hStep]
-    exact Or.inr (Nat.mod_lt _ (List.length_pos_iff.mpr hSched))
+  · by_cases hSched : st.scheduler.domainSchedule = []
+    · exact Or.inl hSched
+    · rw [switchDomainOnCore_domainScheduleIndexOnCore_self st c st' hSched hStep]
+      exact Or.inr ⟨SchedulerState.domainScheduleNextIndexOnCore_lt _ c hSched, hFits⟩
 
 /-- WS-SM SM5.G.3 (**live domain-tick transition preserves the membership invariant**):
 the operational per-core domain tick `scheduleDomainOnCore` preserves the SM4.C
@@ -975,7 +1000,7 @@ theorem scheduleDomainOnCore_preserves_domainScheduleIndexInBoundsOnCore
         exact domainScheduleIndexInBoundsOnCore_frame
           (scheduleEffectiveOnCore_domainSchedule stMid c st' hStep)
           (scheduleEffectiveOnCore_domainScheduleIndexOnCore stMid c st' c hStep)
-          (switchDomainOnCore_preserves_domainScheduleIndexInBoundsOnCore st c stMid hsw)
+          (switchDomainOnCore_preserves_domainScheduleIndexInBoundsOnCore st c stMid hInv hsw)
     · -- non-boundary: pure domain-time decrement.
       simp only [Except.ok.injEq] at hStep; subst hStep
       exact domainScheduleIndexInBoundsOnCore_frame

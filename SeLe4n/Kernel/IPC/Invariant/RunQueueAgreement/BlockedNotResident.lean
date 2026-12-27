@@ -429,23 +429,22 @@ theorem windowDispatch_stateMono {c : CoreId} {st st' st'' : SystemState}
 theorem switchDomainOnCore_stateMono {st st' : SystemState} {c : CoreId}
     (h : switchDomainOnCore st c = .ok st') (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) : SystemState.StateMono st st' := by
-  unfold switchDomainOnCore at h
-  split at h
-  · cases h; exact .refl _
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      refine windowDispatch_stateMono (requeueOutgoingOnCore_runQueueWindowStage st c)
-        (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_) hInv hR
-      show _ = if c' = c then _ else _
-      by_cases hc : c' = c
-      · subst hc; simp
-      · rw [ite_eq_right hc]
-        simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
-          SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
-          SchedulerState.setActiveDomainOnCore_currentOnCore]
-        exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact .refl _
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    refine windowDispatch_stateMono (requeueOutgoingOnCore_runQueueWindowStage st c)
+      (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_) hInv hR
+    show _ = if c' = c then _ else _
+    by_cases hc : c' = c
+    · subst hc; simp
+    · rw [ite_eq_right hc]
+      simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
+        SchedulerState.setActiveDomainOnCore_currentOnCore]
+      exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
 
 theorem scheduleDomainOnCore_stateMono {st st' : SystemState} {c : CoreId}
     (h : scheduleDomainOnCore st c = .ok st') (hInv : st.objects.invExt)

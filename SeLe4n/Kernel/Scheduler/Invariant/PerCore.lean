@@ -1280,7 +1280,7 @@ theorem schedulerInvariant_perCore_independent_of_setRunQueueOnCore
 /-- WS-SM SM4.C.30: writing a different core's domain-time-remaining slot
 leaves this core's per-core invariant unchanged. -/
 theorem schedulerInvariant_perCore_independent_of_setDomainTimeRemainingOnCore
-    {st : SystemState} {c c' : CoreId} (hne : c ≠ c') (v : Nat) :
+    {st : SystemState} {c c' : CoreId} (hne : c ≠ c') (v : UInt64) :
     schedulerInvariant_perCore
       { st with scheduler := st.scheduler.setDomainTimeRemainingOnCore c' v } c ↔
     schedulerInvariant_perCore st c := by
@@ -1314,7 +1314,7 @@ theorem schedulerInvariant_perCore_independent_of_setActiveDomainOnCore
 this core's per-core invariant unchanged.  The aggregate does not read
 `domainScheduleIndexOnCore`, so the corollary holds for any target core. -/
 theorem schedulerInvariant_perCore_independent_of_setDomainScheduleIndexOnCore
-    {st : SystemState} {c c' : CoreId} (_hne : c ≠ c') (v : Nat) :
+    {st : SystemState} {c c' : CoreId} (_hne : c ≠ c') (v : UInt64) :
     schedulerInvariant_perCore
       { st with scheduler := st.scheduler.setDomainScheduleIndexOnCore c' v } c ↔
     schedulerInvariant_perCore st c := by
@@ -1344,7 +1344,7 @@ exactly what delivers this independence, and it is the property SM5 relies
 on to reason about each core's scheduler in isolation. -/
 theorem schedulerInvariant_perCore_pairwise
     {st : SystemState} {c₁ c₂ : CoreId} (hne : c₁ ≠ c₂)
-    (vc : Option SeLe4n.ThreadId) (vrq : RunQueue) (vdtr : Nat) :
+    (vc : Option SeLe4n.ThreadId) (vrq : RunQueue) (vdtr : UInt64) :
     schedulerInvariant_perCore
       { st with scheduler :=
         ((st.scheduler.setCurrentOnCore c₂ vc).setRunQueueOnCore c₂ vrq).setDomainTimeRemainingOnCore c₂ vdtr }
@@ -1464,7 +1464,7 @@ base are c-indexed, so writing any of c'`s setters is invariant-preserving
 at c. -/
 theorem schedulerInvariant_perCore_extended_pairwise
     {st : SystemState} {c₁ c₂ : CoreId} (hne : c₁ ≠ c₂)
-    (vc : Option SeLe4n.ThreadId) (vrq : RunQueue) (vdtr : Nat)
+    (vc : Option SeLe4n.ThreadId) (vrq : RunQueue) (vdtr : UInt64)
     (vrepl : ReplenishQueue) :
     schedulerInvariant_perCore_extended
       { st with scheduler :=

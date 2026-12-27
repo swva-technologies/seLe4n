@@ -58,8 +58,108 @@ Mirrors seL4's `dschedule[]` — each entry specifies a domain and how
 many ticks that domain runs before the scheduler advances to the next entry. -/
 structure DomainScheduleEntry where
   domain : SeLe4n.DomainId
-  length : Nat
+  /-- The entry's ticks, a machine word as seL4's `dschedule_t.length`. -/
+  length : UInt64
   deriving DecidableEq
+
+/-- The entry's ticks as a number: the proofs' reading of its `length` word. -/
+def DomainScheduleEntry.ticks (e : DomainScheduleEntry) : Nat := e.length.toNat
+
+/-- **The list from its `k`-th element on**, the index a word: a walk that
+steps one element per decrement, so no number is built
+(`List.dropWord_eq`).  The domain switch finds its next entry this way. -/
+def List.dropWord {α : Type} : List α → UInt64 → List α
+  | [], _ => []
+  | l@(_ :: rest), k => if k = 0 then l else List.dropWord rest (k - 1)
+
+theorem List.dropWord_eq {α : Type} (l : List α) (k : UInt64) :
+    List.dropWord l k = l.drop k.toNat := by
+  induction l generalizing k with
+  | nil => simp [List.dropWord]
+  | cons a rest ih =>
+    unfold List.dropWord
+    split
+    · next h => subst h; rfl
+    · next h =>
+      rw [ih]
+      have h0 : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+      have : (k - 1).toNat = k.toNat - 1 := by
+        rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp
+      rw [this]
+      obtain ⟨n, hn⟩ : ∃ n, k.toNat = n + 1 := ⟨k.toNat - 1, by omega⟩
+      rw [hn]; simp
+
+/-- **seL4's `nextDomain` on a schedule** whose first entry is `first`: the
+index steps by one, as a word, and returns to `0` past the last entry; the
+entry it names is found by walking the schedule (`List.dropWord`).  Inline, so
+the pair is taken apart where it is made. -/
+@[inline] def domainScheduleNext (sched : List DomainScheduleEntry) (first : DomainScheduleEntry)
+    (idx : UInt64) : UInt64 × DomainScheduleEntry :=
+  match List.dropWord sched (idx + 1) with
+  | entry :: _ => (idx + 1, entry)
+  | [] => (0, first)
+
+/-- The next index is in bounds. -/
+theorem domainScheduleNext_lt (first : DomainScheduleEntry) (rest : List DomainScheduleEntry)
+    (idx : UInt64) : (domainScheduleNext (first :: rest) first idx).1.toNat < (first :: rest).length := by
+  unfold domainScheduleNext
+  split
+  · next entry tl h =>
+    rw [List.dropWord_eq] at h
+    exact Nat.lt_of_not_le fun hc => by rw [List.drop_eq_nil_of_le hc] at h; cases h
+  · show (0 : UInt64).toNat < _; simp
+
+/-- The next entry is the schedule's entry at the next index. -/
+theorem domainScheduleNext_getElem? (first : DomainScheduleEntry) (rest : List DomainScheduleEntry)
+    (idx : UInt64) :
+    (first :: rest)[(domainScheduleNext (first :: rest) first idx).1.toNat]? =
+      some (domainScheduleNext (first :: rest) first idx).2 := by
+  unfold domainScheduleNext
+  split
+  · next entry tl h =>
+    rw [List.dropWord_eq] at h
+    have h2 := congrArg List.head? h
+    rw [List.head?_drop] at h2
+    simpa using h2
+  · simp
+
+/-- Under an index in bounds of a schedule no longer than `2 ^ 64`, the next
+index is the classic `(idx + 1) mod length`. -/
+theorem domainScheduleNext_toNat (first : DomainScheduleEntry) (rest : List DomainScheduleEntry)
+    (idx : UInt64) (hIdx : idx.toNat < (first :: rest).length)
+    (hFits : (first :: rest).length ≤ 2 ^ 64) :
+    (domainScheduleNext (first :: rest) first idx).1.toNat =
+      (idx.toNat + 1) % (first :: rest).length := by
+  have hLen : (first :: rest).length = rest.length + 1 := rfl
+  unfold domainScheduleNext
+  split
+  · next entry tl h =>
+    rw [List.dropWord_eq] at h
+    have hlt : (idx + 1).toNat < (first :: rest).length :=
+      Nat.lt_of_not_le fun hc => by rw [List.drop_eq_nil_of_le hc] at h; cases h
+    show (idx + 1).toNat = _
+    have hNoWrap : idx.toNat + 1 < 2 ^ 64 ∨ idx.toNat + 1 = 2 ^ 64 := by omega
+    rcases hNoWrap with hw | hw
+    · have : (idx + 1).toNat = idx.toNat + 1 := by
+        rw [UInt64.toNat_add]; simp; omega
+      rw [this] at hlt ⊢; exact (Nat.mod_eq_of_lt hlt).symm
+    · -- idx is the largest word, so the schedule has 2 ^ 64 entries and wraps to 0
+      have h0 : (idx + 1).toNat = 0 := by rw [UInt64.toNat_add]; simp; omega
+      have hl : (first :: rest).length = 2 ^ 64 := by omega
+      rw [h0, hw, hl, Nat.mod_self]
+  · next h =>
+    rw [List.dropWord_eq] at h
+    have hge : (first :: rest).length ≤ (idx + 1).toNat := List.drop_eq_nil_iff.mp h
+    have hNoWrap : idx.toNat + 1 < 2 ^ 64 := by
+      refine Nat.lt_of_not_le fun hc => ?_
+      have h0 : (idx + 1).toNat = 0 := by rw [UInt64.toNat_add]; simp; omega
+      rw [h0] at hge; simp at hge
+    have : (idx + 1).toNat = idx.toNat + 1 := by
+      rw [UInt64.toNat_add]; simp; omega
+    rw [this] at hge
+    have hEq : idx.toNat + 1 = (first :: rest).length := by omega
+    show (0 : UInt64).toNat = _
+    rw [hEq, Nat.mod_self]; rfl
 
 /-- One flag per core packed into a word: bit `c` is core `c`'s flag.  A flag
 set is a scalar, so copying it (an entry's snapshot of the flags before its
@@ -244,11 +344,13 @@ structure SchedulerState where
   activeDomain : Vector SeLe4n.DomainId numCores := Vector.replicate numCores ⟨0⟩
   /-- M-05/WS-E6: Remaining ticks in the current domain schedule entry.
       When this reaches 0, the scheduler advances to the next domain. -/
-  domainTimeRemaining : Vector Nat numCores := Vector.replicate numCores 5
+  domainTimeRemaining : SeLe4n.WordVec numCores :=
+    SeLe4n.WordVec.ofFn (fun _ => 5) (SeLe4n.WordVec.fits_of_le (by decide))
   /-- M-05/WS-E6: Round-robin domain schedule table. Empty = single-domain mode. -/
   domainSchedule : List DomainScheduleEntry := []
   /-- M-05/WS-E6: Current index into `domainSchedule`. -/
-  domainScheduleIndex : Vector Nat numCores := Vector.replicate numCores 0
+  domainScheduleIndex : SeLe4n.WordVec numCores :=
+    SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- V5-L (L-SCH-1): Configurable default time-slice quantum (ticks per
       scheduling round). Defaults to 5, matching seL4's default. Used by
       `timerTick` to reset time-slices on preemption. Thread-level time
@@ -359,12 +461,30 @@ def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
 /-- Per-core active scheduling domain of `s` on core `c`. -/
 def activeDomainOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.DomainId :=
   s.activeDomain.get c
-/-- Per-core remaining domain ticks of `s` on core `c`. -/
-def domainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+/-- Per-core remaining domain ticks of `s` on core `c`, as a word (seL4's
+`ksDomainTime`): what compiled code reads. -/
+@[inline] def domainTimeWordOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.domainTimeRemaining.get c
-/-- Per-core domain-schedule index of `s` on core `c`. -/
-def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+/-- Per-core remaining domain ticks of `s` on core `c`, as a number: the
+proofs' reading of `domainTimeWordOnCore`. -/
+def domainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+  (s.domainTimeRemaining.get c).toNat
+theorem domainTimeRemainingOnCore_eq_word (s : SchedulerState) (c : CoreId) :
+    s.domainTimeRemainingOnCore c = (s.domainTimeWordOnCore c).toNat := rfl
+/-- The domain tick's boundary test on the word is the test on the number. -/
+theorem domainTimeWordOnCore_le_one_iff (s : SchedulerState) (c : CoreId) :
+    s.domainTimeWordOnCore c ≤ 1 ↔ s.domainTimeRemainingOnCore c ≤ 1 := by
+  rw [domainTimeRemainingOnCore_eq_word, UInt64.le_iff_toNat_le]; simp
+/-- Per-core domain-schedule index of `s` on core `c`, as a word (seL4's
+`ksDomScheduleIdx`): what compiled code reads. -/
+@[inline] def domainScheduleIndexWordOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.domainScheduleIndex.get c
+/-- Per-core domain-schedule index of `s` on core `c`, as a number: the proofs'
+reading of `domainScheduleIndexWordOnCore`. -/
+def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+  (s.domainScheduleIndex.get c).toNat
+theorem domainScheduleIndexOnCore_eq_word (s : SchedulerState) (c : CoreId) :
+    s.domainScheduleIndexOnCore c = (s.domainScheduleIndexWordOnCore c).toNat := rfl
 /-- Per-core diagnostic timeout-error log of `s` on core `c`. -/
 noncomputable def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
     List TimeoutError :=
@@ -372,6 +492,44 @@ noncomputable def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
 /-- Is a scheduling point owed on core `c` (the reschedule-SGI accumulator)? -/
 def reschedulePendingOnCore (s : SchedulerState) (c : CoreId) : Bool :=
   s.reschedulePending.get c
+
+/-- The schedule index seL4's `nextDomain` moves core `c` to (a proof view;
+`0` on an empty schedule, where nothing rotates). -/
+noncomputable def domainScheduleNextIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+  match s.domainSchedule with
+  | [] => 0
+  | first :: _ => (domainScheduleNext s.domainSchedule first (s.domainScheduleIndexWordOnCore c)).1.toNat
+
+/-- On a non-empty schedule the next index is in bounds. -/
+theorem domainScheduleNextIndexOnCore_lt (s : SchedulerState) (c : CoreId) (h : s.domainSchedule ≠ []) :
+    s.domainScheduleNextIndexOnCore c < s.domainSchedule.length := by
+  unfold domainScheduleNextIndexOnCore
+  match hs : s.domainSchedule, h with
+  | first :: rest, _ => exact domainScheduleNext_lt first rest _
+
+/-- On a non-empty schedule, the entry at the next index is the one the switch loads. -/
+theorem domainScheduleNext_snd_of_lookup (s : SchedulerState) (c : CoreId)
+    (first : DomainScheduleEntry) (rest : List DomainScheduleEntry) (e : DomainScheduleEntry)
+    (hs : s.domainSchedule = first :: rest)
+    (hL : s.domainSchedule[s.domainScheduleNextIndexOnCore c]? = some e) :
+    (domainScheduleNext (first :: rest) first (s.domainScheduleIndexWordOnCore c)).2 = e := by
+  unfold domainScheduleNextIndexOnCore at hL
+  rw [hs] at hL
+  rw [domainScheduleNext_getElem?] at hL
+  exact Option.some.inj hL
+
+/-- An in-bounds index of a schedule no longer than `2 ^ 64` moves to
+`(idx + 1) mod length`, the classic round-robin step. -/
+theorem domainScheduleNextIndexOnCore_eq_mod (s : SchedulerState) (c : CoreId)
+    (hIdx : s.domainScheduleIndexOnCore c < s.domainSchedule.length)
+    (hFits : s.domainSchedule.length ≤ 2 ^ 64) :
+    s.domainScheduleNextIndexOnCore c = (s.domainScheduleIndexOnCore c + 1) % s.domainSchedule.length := by
+  unfold domainScheduleNextIndexOnCore
+  match hs : s.domainSchedule with
+  | [] => simp [hs] at hIdx
+  | first :: rest =>
+    rw [hs] at hIdx hFits
+    exact domainScheduleNext_toNat first rest _ hIdx hFits
 
 /-! ### WS-SM SM4.B.phase-2: per-core scheduler-state setters (path-a)
 
@@ -427,10 +585,10 @@ def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : Schedule
 def setActiveDomainOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.DomainId) :
     SchedulerState := { s with activeDomain := s.activeDomain.set c.val v c.isLt }
 /-- Write core `c`'s remaining-domain-ticks slot. -/
-def setDomainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) (v : Nat) :
+def setDomainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) :
     SchedulerState := { s with domainTimeRemaining := s.domainTimeRemaining.set c.val v c.isLt }
 /-- Write core `c`'s domain-schedule-index slot. -/
-def setDomainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) (v : Nat) :
+def setDomainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) :
     SchedulerState := { s with domainScheduleIndex := s.domainScheduleIndex.set c.val v c.isLt }
 /-- Write core `c`'s diagnostic timeout-error-log slot. -/
 def setLastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId)
@@ -492,8 +650,10 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
   have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec.ext fun c => hRH c
   have hCounts : s₁.releaseCount = s₂.releaseCount := PerCoreVector.ext fun c => hRC c
   have h4 : s₁.activeDomain = s₂.activeDomain := PerCoreVector.ext fun c => hAD c
-  have h5 : s₁.domainTimeRemaining = s₂.domainTimeRemaining := PerCoreVector.ext fun c => hDTR c
-  have h6 : s₁.domainScheduleIndex = s₂.domainScheduleIndex := PerCoreVector.ext fun c => hDSI c
+  have h5 : s₁.domainTimeRemaining = s₂.domainTimeRemaining := SeLe4n.WordVec.ext fun c =>
+    UInt64.toNat_inj.mp (hDTR c)
+  have h6 : s₁.domainScheduleIndex = s₂.domainScheduleIndex := SeLe4n.WordVec.ext fun c =>
+    UInt64.toNat_inj.mp (hDSI c)
   have h7 : s₁.lastTimeoutErrors = s₂.lastTimeoutErrors := PerCoreVector.ext fun c => hLTE c
   have h8 : s₁.reschedulePending = s₂.reschedulePending := PerCoreFlags.ext fun c => hRP c
   have h9 : s₁.runQueueEnds = s₂.runQueueEnds := PerCoreVector.ext fun c => hRQE c
@@ -531,12 +691,14 @@ theorem setCurrentOnCore_currentOnCore_some (s : SchedulerState) (c : CoreId) (t
 @[simp] theorem setActiveDomainOnCore_activeDomainOnCore_self (s : SchedulerState) (c : CoreId) (v : SeLe4n.DomainId) :
     (s.setActiveDomainOnCore c v).activeDomainOnCore c = v := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.activeDomainOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
-    (s.setDomainTimeRemainingOnCore c v).domainTimeRemainingOnCore c = v := by
-  simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.domainTimeRemainingOnCore]
-@[simp] theorem setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
-    (s.setDomainScheduleIndexOnCore c v).domainScheduleIndexOnCore c = v := by
-  simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainScheduleIndexOnCore]
+@[simp] theorem setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self (s : SchedulerState) (c : CoreId) (v : UInt64) :
+    (s.setDomainTimeRemainingOnCore c v).domainTimeRemainingOnCore c = v.toNat := by
+  simp only [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.domainTimeRemainingOnCore]
+  rw [SeLe4n.WordVec.get_set_eq]
+@[simp] theorem setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self (s : SchedulerState) (c : CoreId) (v : UInt64) :
+    (s.setDomainScheduleIndexOnCore c v).domainScheduleIndexOnCore c = v.toNat := by
+  simp only [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainScheduleIndexOnCore]
+  rw [SeLe4n.WordVec.get_set_eq]
 @[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self (s : SchedulerState) (c : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).lastTimeoutErrorsOnCore c = v := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.lastTimeoutErrorsOnCore]
@@ -565,14 +727,14 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setActiveDomainOnCore c v).activeDomainOnCore c' = s.activeDomainOnCore c' := by
   simp only [SchedulerState.setActiveDomainOnCore, SchedulerState.activeDomainOnCore]
   exact SeLe4n.PerCoreVector.get_set_ne s.activeDomain c c' v h
-@[simp] theorem setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Nat) (h : c ≠ c') :
+@[simp] theorem setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : UInt64) (h : c ≠ c') :
     (s.setDomainTimeRemainingOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := by
   simp only [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.domainTimeRemainingOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne s.domainTimeRemaining c c' v h
-@[simp] theorem setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Nat) (h : c ≠ c') :
+  rw [SeLe4n.WordVec.get_set_ne s.domainTimeRemaining c c' v h]
+@[simp] theorem setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : UInt64) (h : c ≠ c') :
     (s.setDomainScheduleIndexOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp only [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainScheduleIndexOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne s.domainScheduleIndex c c' v h
+  rw [SeLe4n.WordVec.get_set_ne s.domainScheduleIndex c c' v h]
 @[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) (h : c ≠ c') :
     (s.setLastTimeoutErrorsOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp only [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.lastTimeoutErrorsOnCore]
@@ -652,41 +814,41 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
 @[simp] theorem setActiveDomainOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.DomainId) :
     (s.setActiveDomainOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.lastTimeoutErrorsOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.currentOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.runQueueOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).replenishQueueOnCore c' = s.replenishQueueOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.replenishQueueOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).activeDomainOnCore c' = s.activeDomainOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.activeDomainOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.domainScheduleIndexOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.lastTimeoutErrorsOnCore]
-@[simp] theorem setDomainScheduleIndexOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.currentOnCore]
-@[simp] theorem setDomainScheduleIndexOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.runQueueOnCore]
-@[simp] theorem setDomainScheduleIndexOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).replenishQueueOnCore c' = s.replenishQueueOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.replenishQueueOnCore]
-@[simp] theorem setDomainScheduleIndexOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).activeDomainOnCore c' = s.activeDomainOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.activeDomainOnCore]
-@[simp] theorem setDomainScheduleIndexOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainTimeRemainingOnCore]
 
-@[simp] theorem setDomainScheduleIndexOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setLastTimeoutErrorsOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
@@ -736,19 +898,19 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
 @[simp] theorem setActiveDomainOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : SeLe4n.DomainId) :
     (s.setActiveDomainOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := by
   simp [SchedulerState.setActiveDomainOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).domainSchedule = s.domainSchedule := by
   simp [SchedulerState.setDomainTimeRemainingOnCore]
 
-@[simp] theorem setDomainTimeRemainingOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := by
   simp [SchedulerState.setDomainTimeRemainingOnCore]
 
-@[simp] theorem setDomainScheduleIndexOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).domainSchedule = s.domainSchedule := by
   simp [SchedulerState.setDomainScheduleIndexOnCore]
 
-@[simp] theorem setDomainScheduleIndexOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := by
   simp [SchedulerState.setDomainScheduleIndexOnCore]
 
@@ -830,10 +992,10 @@ state) leaves every other per-core slot alone. -/
 @[simp] theorem setActiveDomainOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.DomainId) :
     (s.setActiveDomainOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.reschedulePendingOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.reschedulePendingOnCore]
-@[simp] theorem setDomainScheduleIndexOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.reschedulePendingOnCore]
 @[simp] theorem setLastTimeoutErrorsOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
@@ -1034,11 +1196,11 @@ theorem setRunQueueOnCore_setRunQueueEndsOnCore (s : SchedulerState) (c c' : Cor
     (s.setActiveDomainOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.runQueueEndsOnCore]
 
-@[simp] theorem setDomainTimeRemainingOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.runQueueEndsOnCore]
 
-@[simp] theorem setDomainScheduleIndexOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.runQueueEndsOnCore]
 
@@ -1130,11 +1292,11 @@ per-core slot, and their own store-load algebra. -/
     (s.setActiveDomainOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.releaseHeadOnCore]
 
-@[simp] theorem setDomainTimeRemainingOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.releaseHeadOnCore]
 
-@[simp] theorem setDomainScheduleIndexOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.releaseHeadOnCore]
 
@@ -1182,11 +1344,11 @@ per-core slot, and their own store-load algebra. -/
     (s.setActiveDomainOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.releaseCountOnCore]
 
-@[simp] theorem setDomainTimeRemainingOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainTimeRemainingOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.releaseCountOnCore]
 
-@[simp] theorem setDomainScheduleIndexOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setDomainScheduleIndexOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.releaseCountOnCore]
 
@@ -2024,8 +2186,8 @@ def SystemState.withFreshPerCoreSlots (st : SystemState) : SystemState :=
       runQueueEnds := st.scheduler.runQueueEnds.map SeLe4n.Kernel.RunQueueEnds.fresh
       currentCode := st.scheduler.currentCode.unshare
       activeDomain := st.scheduler.activeDomain.map opaqueId
-      domainTimeRemaining := st.scheduler.domainTimeRemaining.map opaqueId
-      domainScheduleIndex := st.scheduler.domainScheduleIndex.map opaqueId
+      domainTimeRemaining := st.scheduler.domainTimeRemaining.unshare
+      domainScheduleIndex := st.scheduler.domainScheduleIndex.unshare
       releaseHeadCode := st.scheduler.releaseHeadCode.unshare
       releaseCount := st.scheduler.releaseCount.map opaqueId
       lastTimeoutErrors := st.scheduler.lastTimeoutErrors.map opaqueId } }
@@ -2181,6 +2343,10 @@ theorem default_state_perCoreInitialized (c : CoreId) :
     | exact PerCoreVector.replicate_get _ _ c
     | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c) = none
        rw [SeLe4n.WordVec.get_zero]; rfl)
+    | (show ((SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c).toNat = 0
+       rw [SeLe4n.WordVec.get_zero]; rfl)
+    | (show ((SeLe4n.WordVec.ofFn (fun _ => (5 : UInt64)) (SeLe4n.WordVec.fits_of_le (by decide))).get c).toNat = 5
+       rw [SeLe4n.WordVec.get_ofFn]; rfl)
     | (simp only [SchedulerState.runQueueOnCore]
        show (SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.RunQueue.empty)).out.get c = _
        rw [SeLe4n.Erased.out_mk]; exact PerCoreVector.replicate_get _ _ c)

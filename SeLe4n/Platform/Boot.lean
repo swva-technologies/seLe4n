@@ -8998,7 +8998,8 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       rw [hPrio]
     · unfold domainTimeRemainingPositive
       rw [hSch]
-      exact (by decide : (default : SchedulerState).domainTimeRemainingOnCore bootCoreId > 0)
+      exact (show (default : SchedulerState).domainTimeRemainingOnCore bootCoreId > 0 by
+        rw [(default_state_perCoreInitialized bootCoreId).2.2.2.2.1]; decide)
     · intro e hMem
       have hDS : ist.state.scheduler.domainSchedule = [] := by rw [hSch]; rfl
       rw [hDS] at hMem

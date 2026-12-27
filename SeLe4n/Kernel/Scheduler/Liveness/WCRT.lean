@@ -45,10 +45,10 @@ structure WCRTHypotheses (st : SystemState) (tid : ThreadId) where
   /-- Domain schedule entry for target domain has sufficient length -/
   domainScheduleAdequate : ∃ entry ∈ st.scheduler.domainSchedule,
     DomainScheduleEntry.domain entry = targetDomain ∧
-    DomainScheduleEntry.length entry ≥ N * (B + P)
+    DomainScheduleEntry.ticks entry ≥ N * (B + P)
   /-- All domain schedule entries have positive length -/
   domainEntriesPositive : ∀ e ∈ st.scheduler.domainSchedule,
-    DomainScheduleEntry.length e > 0
+    DomainScheduleEntry.ticks e > 0
   /-- Domain schedule is non-empty -/
   domainScheduleNonEmpty : st.scheduler.domainSchedule ≠ []
 
@@ -345,10 +345,10 @@ structure WCRTHypothesesOnCore (st : SystemState) (tid : ThreadId) (c : CoreId) 
   /-- Domain schedule entry for target domain has sufficient length. -/
   domainScheduleAdequate : ∃ entry ∈ st.scheduler.domainSchedule,
     DomainScheduleEntry.domain entry = targetDomain ∧
-    DomainScheduleEntry.length entry ≥ N * (B + P)
+    DomainScheduleEntry.ticks entry ≥ N * (B + P)
   /-- All domain schedule entries have positive length. -/
   domainEntriesPositive : ∀ e ∈ st.scheduler.domainSchedule,
-    DomainScheduleEntry.length e > 0
+    DomainScheduleEntry.ticks e > 0
   /-- Domain schedule is non-empty. -/
   domainScheduleNonEmpty : st.scheduler.domainSchedule ≠ []
 

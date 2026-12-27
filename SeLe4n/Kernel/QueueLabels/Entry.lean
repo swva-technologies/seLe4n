@@ -59,15 +59,14 @@ theorem requeueOutgoingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects
 theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
     (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : RecordsFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.switchDomainOnCore at h
-  split at h
-  · cases h; exact refl hInv
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      have F := requeueOutgoingOnCore st c hInv hR hD
-      exact F.trans (of_objects_eq F.invExt rfl rfl)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact refl hInv
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    have F := requeueOutgoingOnCore st c hInv hR hD
+    exact F.trans (of_objects_eq F.invExt rfl rfl)
 
 /-- The domain accounting: the switch and the reschedule, or the budget's
 scheduler write. -/

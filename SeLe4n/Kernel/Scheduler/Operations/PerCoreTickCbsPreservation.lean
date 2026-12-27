@@ -870,35 +870,31 @@ domain scheduler slots. -/
 theorem switchDomainOnCore_replenishQueueOnCore (st : SystemState) (c : CoreId)
     (st' : SystemState) (c' : CoreId) (h : switchDomainOnCore st c = .ok st') :
     st'.scheduler.replenishQueueOnCore c' = st.scheduler.replenishQueueOnCore c' := by
-  unfold switchDomainOnCore at h
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
   cases hcase : st.scheduler.domainSchedule with
-  | nil => rw [hcase] at h; simp only [Except.ok.injEq] at h; subst h; rfl
+  | nil => unfold switchDomainOnCoreState; rw [hcase]
   | cons hd tl =>
-    rw [hcase] at h; dsimp only at h
-    split at h
-    · simp at h
-    · simp only [Except.ok.injEq] at h; subst h
-      simp only [SchedulerState.setDomainScheduleIndexOnCore_replenishQueueOnCore,
-        SchedulerState.setDomainTimeRemainingOnCore_replenishQueueOnCore,
-        SchedulerState.setActiveDomainOnCore_replenishQueueOnCore,
-        SchedulerState.setCurrentOnCore_replenishQueueOnCore]
-      obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler st c
-      rw [hE]; simp
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    simp only [SchedulerState.setDomainScheduleIndexOnCore_replenishQueueOnCore,
+      SchedulerState.setDomainTimeRemainingOnCore_replenishQueueOnCore,
+      SchedulerState.setActiveDomainOnCore_replenishQueueOnCore,
+      SchedulerState.setCurrentOnCore_replenishQueueOnCore]
+    obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler st c
+    rw [hE]; simp
 
 /-- WS-SM (PR #880 round 4): `switchDomainOnCore` leaves the machine (and so
 the shared clock) unchanged — its only object write is the context save. -/
 theorem switchDomainOnCore_machine (st : SystemState) (c : CoreId)
     (st' : SystemState) (h : switchDomainOnCore st c = .ok st') :
     st'.machine = st.machine := by
-  unfold switchDomainOnCore at h
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
   cases hcase : st.scheduler.domainSchedule with
-  | nil => rw [hcase] at h; simp only [Except.ok.injEq] at h; subst h; rfl
+  | nil => unfold switchDomainOnCoreState; rw [hcase]
   | cons hd tl =>
-    rw [hcase] at h; dsimp only at h
-    split at h
-    · simp at h
-    · simp only [Except.ok.injEq] at h; subst h
-      exact (requeueOutgoingOnCore_machine st c).trans (saveOutgoingContextOnCore_machine st c)
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    exact (requeueOutgoingOnCore_machine st c).trans (saveOutgoingContextOnCore_machine st c)
 
 /-- **WS-RR RR7.39 (frame)**: the domain tick never touches any core's replenish
 queue.
