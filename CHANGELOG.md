@@ -1,3 +1,46 @@
+## v0.37.215 — IPC and scheduler allocation pins: refusals in place, counts and depths as words
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.214): the
+no-allocation census 512 → 400 sites (allocation rows 187 → 132) and the
+state-hold gate 108 → 96 holds.
+
+**Invocation arms answer refusals in place.**  Suspend, set priority, set
+ceiling, set IPC buffer, set affinity, both scheduling-context unbinds,
+Consumed and YieldTo split as `RefusalCarrying.ofCheckedExact`: the checks
+read first, the writes run on admission, and the refusal is read from the
+state (`priorityRefusal`, `setIPCBufferRefusal`, `setAffinityRefusalAt`,
+`schedContextUnbindRefusal`, `schedContextConsumedRefusal`,
+`schedContextYieldToRefusal`), each proved to be the specification's answer
+(`_of_refused`).  No specification runs on these arms; the suspend's only
+check is that the target is a thread, and a ceiling that bites runs in place
+(`setMCPriorityPerform`).  The specifications those arms stopped calling are
+`noncomputable` and the suites run their generated copies; the compiled
+priority seam (`priorityRescheduleOnCoreImpl`, `priorityRescheduleOnCoreState`)
+ran nowhere and is deleted.
+
+**The capability transfer runs on words.**  The receive slot resolves the
+buffer's depth word after checking it as a word
+(`lookupSlotForCNodeOpInRangeK`), so no `UInt64.toNat` reaches the delivered
+paths.  The transfer loop visits at most three slots, so its compiled form
+writes the three turns out (`capStepsApply`, `capStepsReport`, joined by
+`@[csimp]`); the three extra-capability address lookups run as written-out
+turns too (`extraCapsResolveBelow`, `extraCapsFailBelow`) and leave the loop
+table.  The delivered message-info word is built on words
+(`deliveredInfoWord`), and the overflow slot count and copy run on byte
+counters clamped to the buffer's slots.
+
+**Refill and release loops count on bytes and words.**  `mergeOverlapping`
+and `releaseReadyHeadN` keep their Nat-fuel specifications (now
+`noncomputable`); the compiled refill check and release run byte-counter
+loops (`mergeOverlappingW`, `releaseReadyHeadW`) joined by proved equalities.
+Each core's release-queue count is a word (`SchedulerState.releaseCount` is a
+`WordVec`); the sorted insertion's walk (`releasePredBeforeW`) and the drain
+(`drainDueOnCoreW`) count down on words, and
+`processReplenishmentsDueOnCore` runs the word form through a csimp.  The
+count cannot wrap: a queue holds distinct nonzero context ids, so it is
+shorter than the word range (`nodup_nonzero_length_le`).  The unused
+`releaseCountOnCore_eq_word` is deleted.
+
 ## v0.37.214 — Zero-target pins: the cap-fault classifier reads the decode head; the scheduler invariants read threads through `getTcb?`
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.213): the

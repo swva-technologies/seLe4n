@@ -1274,10 +1274,6 @@ theorem setReleaseCountOnCore_pred (s : SchedulerState) (c : CoreId) (w : UInt64
     simp only [UInt64.toNat_ofNat', UInt64.reduceToNat]
     omega
 
-/-- The count, read as its word. -/
-theorem releaseCountOnCore_eq_word (s : SchedulerState) (c : CoreId) :
-    s.releaseCountOnCore c = (s.releaseCountWordOnCore c).toNat := rfl
-
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
