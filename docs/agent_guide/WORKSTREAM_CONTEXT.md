@@ -584,7 +584,9 @@ the chain facts, `contextLendersLabelsEqual`'s first, take them as entry
 premises. WS-PK closes that: the object table carries `objects.invExt` in its
 type (PK1, was CK1), every committing entry concludes the runtime invariant
 (PK2, with FZ1), and the runtime state carries the pack with each export's
-generated C unchanged (PK3, FZ2's switch). It owns the two
+generated C unchanged (PK3, FZ2's switch); then every entry run from two
+low-equivalent states ends in low-equivalent states, composed over a whole
+trace (PK4, Odo X9). It owns the two
 `docs/REGISTERED_DEBT.md` table C rows "`ipcReachable` is not carried across a
 trace of kernel entries" and "The dispatch payoff's per-arm inhabitation stops
 at the `.reply` arm's caller premise". Plan:
