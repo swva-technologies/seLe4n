@@ -519,7 +519,7 @@ CI, which is how seven of PR #892's twenty review findings arose.
 
 ## WS-IN — internal-first naming, the grandfathered remainder
 
-**CLOSED `v0.37.BATCH3`.** `scripts/identifier_naming_baseline.json` is empty:
+**CLOSED `v0.37.209`.** `scripts/identifier_naming_baseline.json` is empty:
 no workstream or audit ID remains in an identifier or path anywhere in the
 tracked tree, so the ratchet now holds every surface at zero, as it always held
 Rust. The last 144 identifiers went in one sweep: four suites named after their
@@ -875,7 +875,7 @@ Scope, findings and evidence for any of these are in
 | **WS-CB** | v0.34.49– (planned; **unblocked at `v0.35.203`**, WS-RR having closed — the file partition in its plan's §2.3 was the parallel-running answer and is no longer needed; plan re-verified against `v0.36.46` at `v0.36.50`, absorbing the audit's KSC-2, KSC-3 / IPC-7, KSC-11, the scheduler halves of KSC-4, KSC-10 and SZ-5, and the KSC-1 accumulator as a prerequisite — CB0 and CB1 renumbered; **opens after WS-CV** by the maintainer's decision of 2026-10-05, since WS-CV changes the context WS-CB's preemption rows save and restore) |
 | **WS-RR** | v0.34.26–v0.35.203 (complete; RR0 v0.34.26, RR1 v0.34.41, RR2 v0.34.42, RR3 v0.34.43, RR4 v0.34.44, RR5 v0.34.48, RR6 v0.34.50, RR7 v0.34.47 → v0.34.92, RR8 v0.35.55 → v0.35.203 — 198 sub-tasks across RR0..RR8, RR8 having grown 5 → 16 rows at `v0.35.56`) |
 | **WS-SL** | v0.34.26– (closure post-v1.0.0) |
-| **WS-IN** | v0.34.48–v0.37.BATCH3 (complete: the identifier baseline is empty) |
+| **WS-IN** | v0.34.48–v0.37.209 (complete: the identifier baseline is empty) |
 | **WS-DT** | v0.31.157–v0.34.43 |
 | **WS-SM** | v0.31.2– |
 | **WS-RA** | v0.33.37–v0.33.38 |
