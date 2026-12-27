@@ -422,7 +422,7 @@ request of the sender it dequeues (`blockedSenderCapRequest`), read from the
 pre-state, or `none` when it dequeues nothing or the sender asks for nothing.
 The WithCaps receives resolve and install exactly this (`receiveTransferCaps`),
 and `receiveInstallsCaps` is its `isSome`. -/
-@[inline] def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
+noncomputable def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match receiveRendezvousSender? st endpointId with
   | none => none
