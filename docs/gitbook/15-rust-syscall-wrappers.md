@@ -59,8 +59,6 @@ was none:
   of which exactly one is compiled; the mock is `unsafe fn` for signature parity
   and its body needs no `unsafe` block, which the lint above makes a
   compiler-checked fact rather than a docstring claim
-- **`RegisterFile`**: Safe bounds-checked wrapper for the 7-element register
-  array; `get()`/`set()` return `Option` (U3-G)
 - **Per-syscall argument structures**: CSpace, Lifecycle, VSpace,
   SchedContext and TCB families — 18 `*Args` structures in the crate's
   `args/` tree (5 at the layer's introduction). The notification,

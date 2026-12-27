@@ -812,25 +812,6 @@ fn kernel_error_non_exhaustive() {
     assert!(KernelError::from_u32(u32::MAX).is_none());
 }
 
-/// U3-G: RegisterFile safe bounds checking.
-#[test]
-fn register_file_bounds() {
-    use sele4n_abi::RegisterFile;
-
-    let mut rf = RegisterFile::new();
-    // Valid indices (0-6) succeed
-    for i in 0..7 {
-        assert!(rf.set(i, i as u64 * 10).is_some());
-    }
-    for i in 0..7 {
-        assert_eq!(rf.get(i), Some(i as u64 * 10));
-    }
-    // Out of bounds returns None (not panic)
-    assert_eq!(rf.get(7), None);
-    assert_eq!(rf.get(usize::MAX), None);
-    assert_eq!(rf.set(7, 42), None);
-}
-
 /// U3-I: IpcBuffer is seL4's 128-word `seL4_IPCBuffer`, 8-byte aligned.
 #[test]
 fn ipc_buffer_layout() {
