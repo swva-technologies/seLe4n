@@ -41,14 +41,12 @@ This is the first hardware target for seLe4n.
 
 ## Status
 
-**Production binding** (WS-RC R3 closure, v0.30.11).  All five
+**Production binding** (WS-RC R3 closure, v0.30.11).  All
 `PlatformBinding` typeclass fields are populated with substantive
 values:
 
 - `machineConfig` — BCM2712 hardware constants (40-bit PA, 48-bit VA,
   4 KiB pages, 65 536 ASIDs).
-- `runtimeContract` — `rpi5RuntimeContract` (timer monotonicity,
-  RAM-bounded memory access, deny register writes).
 - `bootContract` — `rpi5BootContract` (empty initial object store,
   GIC-400 IRQ range bounded).
 - `interruptContract` — `rpi5InterruptContract` (GIC-400 dispatch).
@@ -202,7 +200,6 @@ def rpi5RootServerAt (v : BCM2712Config) : Option SeLe4n.Platform.RootServerRese
 instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform where
   name := "Raspberry Pi 5 (BCM2712 / ARM64)"
   machineConfig := rpi5MachineConfig
-  runtimeContract := rpi5RuntimeContract
   bootContract := rpi5BootContract
   interruptContract := rpi5InterruptContract
   bootVSpaceRoot := some rpi5BootVSpaceRootEntry

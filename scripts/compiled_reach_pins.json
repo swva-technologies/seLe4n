@@ -1,13 +1,4 @@
 {
  "unreached": [],
- "classTwoOnly": [
-  {
-   "constant": "List.any",
-   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
-  },
-  {
-   "constant": "SeLe4n.Platform.RPi5.rpi5MemoryAccessAllowed_decidable._aux_1",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  }
- ]
+ "classTwoOnly": []
 }

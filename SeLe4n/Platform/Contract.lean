@@ -26,12 +26,15 @@ binding bundles:
 
 1. **MachineConfig** — architectural constants (register width, page size, ASID
    limits, physical memory map).
-2. **RuntimeBoundaryContract** — decidable predicates on timer monotonicity,
-   register context stability, and memory access permissions.
-3. **BootBoundaryContract** — propositions about initial object-store and
+2. **BootBoundaryContract** — propositions about initial object-store and
    capability-ref consistency.
-4. **InterruptBoundaryContract** — predicates on supported IRQ lines and handler
+3. **InterruptBoundaryContract** — predicates on supported IRQ lines and handler
    mappings.
+
+A board's `RuntimeBoundaryContract` (timer monotonicity, register context
+stability, memory access) is not part of the binding: nothing the boot reads
+needs it, and only the runtime adapters' proofs and the suites name it, so the
+binding carries no contract decision into the kernel image.
 
 ## Design rationale
 
@@ -188,8 +191,6 @@ class PlatformBinding (platform : Type) where
   name : String
   /-- Hardware architectural parameters. -/
   machineConfig : SeLe4n.MachineConfig
-  /-- Runtime boundary contract governing timer, register, and memory access. -/
-  runtimeContract : RuntimeBoundaryContract
   /-- Boot-time boundary contract governing initial state consistency. -/
   bootContract : BootBoundaryContract
   /-- Interrupt routing contract governing IRQ line support and handler mapping. -/

@@ -134,9 +134,9 @@ noncomputable def registerContextStablePred (st st' : SystemState) : Prop :=
   registerContextStableCheck st st' = true
 
 /-- U6-C: Decidability of the strengthened register context stability predicate. -/
-instance registerContextStablePred_decidable (st st' : SystemState) :
+noncomputable instance registerContextStablePred_decidable (st st' : SystemState) :
     Decidable (registerContextStablePred st st') :=
-  inferInstanceAs (Decidable (_ = true))
+  instDecidableEqBool (registerContextStableCheck st st') true
 
 /-- **PR #892 review round 9**: may this state's memory be read at `addr`?
 
@@ -157,11 +157,12 @@ noncomputable def rpi5MemoryAccessAllowed (st : SystemState) (addr : SeLe4n.PAdd
   (st.machine.memoryMap.any fun region =>
     region.kind == .ram && region.contains addr) = true
 
-instance rpi5MemoryAccessAllowed_decidable (st : SystemState) (addr : SeLe4n.PAddr) :
+noncomputable instance rpi5MemoryAccessAllowed_decidable (st : SystemState) (addr : SeLe4n.PAddr) :
     Decidable (rpi5MemoryAccessAllowed st addr) :=
-  inferInstanceAs (Decidable (_ = true))
+  instDecidableEqBool
+    (st.machine.memoryMap.any fun region => region.kind == .ram && region.contains addr) true
 
-@[inline] def rpi5RuntimeContract : RuntimeBoundaryContract :=
+noncomputable def rpi5RuntimeContract : RuntimeBoundaryContract :=
   {
     timerMonotonic := fun st st' => st.machine.timer ≤ st'.machine.timer
     registerContextStable := registerContextStablePred
