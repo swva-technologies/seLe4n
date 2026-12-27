@@ -91,12 +91,27 @@ end ipcBufferReadsAgree
 /-- The message-info word a frame of a register-routed message carries, with
 the transfer's report `capInfo` (`returnMessageInfo`).  Out of line, as
 `regMessageInfoWord`. -/
-@[noinline] def regMessageInfoWordCaps (layout : SeLe4n.SyscallRegisterLayout) (len capInfo : Nat) :
-    UInt64 :=
+noncomputable def regMessageInfoWordCaps (layout : SeLe4n.SyscallRegisterLayout)
+    (len capInfo : Nat) : UInt64 :=
   (({ length := min (min (Architecture.regMessageLength layout len) 4) maxMessageRegisters
       extraCaps := capInfo % 4
       label := min 0 (Architecture.errorLabelBase - 1)
       capsUnwrapped := capInfo / 4 % 8 } : MessageInfo).encode).toUInt64
+
+/-- `regMessageInfoWordCaps` as compiled, on words (`regMessageInfoWordCaps_eq_word`):
+the length's bounds are comparisons and the report enters as its word. -/
+@[noinline] def regMessageInfoWordCapsW (layout : SeLe4n.SyscallRegisterLayout)
+    (len capInfo : Nat) : UInt64 :=
+  Architecture.deliveredInfoWord
+    (UInt64.ofNat (min (min (Architecture.regMessageLength layout len) 4) maxMessageRegisters))
+    (UInt64.ofNat capInfo)
+
+@[csimp] theorem regMessageInfoWordCaps_eq_word :
+    @regMessageInfoWordCaps = @regMessageInfoWordCapsW := by
+  funext layout len capInfo
+  exact Architecture.deliveredInfoWord_eq _ _
+    (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.min_le_left _ _) (Nat.min_le_right _ _))
+      (by decide))
 
 /-- `regMessageFrameW` with the transfer's report in its message-info word. -/
 @[inline] def regMessageFrameCapsW (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
@@ -201,7 +216,7 @@ the transfer reads of them (`capTransferK`), read before the rendezvous. -/
   let X := (wakeThread (storeSendRendezvousReady st endpointId r) r core).1
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    deliverCapsFrame (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    deliverCapsFrame (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout rf len badgeWord badged
 

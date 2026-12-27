@@ -20,12 +20,12 @@ marks it `Inactive` and cancels its yield link.  The specification here
 checks (WS-ZA ZA6.33, `suspendThreadOnCore_total`).
 
 This module asks, on the state the suspend is handed and before anything is
-written, which arms run in place (`suspendAdmitted`): a thread blocked on no IPC,
-or on a notification whose slot is found in place.  When it answers `true` the
-suspend's state is `suspendPerform`, every write in its slot
+written, whether it runs (`suspendAdmitted`): the target is a thread.  When it
+answers `true` the suspend's state is `suspendPerform`, every write in its slot
 (`suspendThreadOnCore_of_admitted`), so the syscall entry hands the state to the
-writes alone (`RefusalCarrying.ofCheckedThen`) and keeps no copy of it; any other
-arm runs the specification.
+writes alone (`RefusalCarrying.ofCheckedExact`) and keeps no copy of it; when it
+answers `false` the refusal is `invalidArgument`
+(`suspendThreadOnCore_of_refused`), and no specification runs.
 -/
 
 namespace SeLe4n.Kernel
@@ -66,32 +66,21 @@ def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemStat
   | some t => t.threadState == .Inactive
   | none => false
 
-/-- **The checks `.tcbSuspend` makes, asked before any write** (seL4's
+/-- **The one check `.tcbSuspend` makes, asked before any write** (seL4's
 `decodeTCBInvocation` then `suspend`, which never fails): the target is a
-thread, and, when it is not already `.Inactive` and is blocked on a
-notification, its slot is found in place and the notification is one the store
-holds, so the cancel's writes land in place and are the specification's
-(`cancelIpcBlocking_notification_inPlace`).  An `.Inactive` thread is admitted:
-seL4's `suspend` of one writes nothing the invariants let differ, and the
-specification returns the state it was handed, so the admitted path hands that
-state back (`suspendPerform`) rather than building the specification's result
-and rebuilding the invocation's from it.  Every other arm is admitted: once
-these checks pass the specification commits (`suspendThreadOnCore_total`), so
-its state is the writes alone.
+thread.  Every arm past it commits as `suspendPerform`: a thread blocked on a
+notification the store holds leaves it by the in-place cancel, which is the
+specification's (`cancelIpcBlocking_notification_inPlace`), and every other
+thread by the specification's own cancel; an `.Inactive` thread's suspend is
+the state it was handed.  Refused, the suspend answers `invalidArgument`
+(`suspendThreadOnCore_of_refused`), so no specification runs on the compiled
+path.
 
 WS-ZA ZA6.33: seL4's `suspend` neither unbinds the thread's context nor returns
-a loan it holds, so nothing about its binding is asked.  When the checks pass
+a loan it holds, so nothing about its binding is asked.  When the check passes
 the suspend's state is `suspendPerform` (`suspendThreadOnCore_of_admitted`). -/
 @[inline] def suspendAdmitted (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
-  match st.getTcb? tid with
-  | some tcb =>
-    tcb.threadState == .Inactive ||
-      match tcb.ipcStateCode with
-      | 2 =>
-        st.objects.findsKey tid.toObjId &&
-          (st.getNotification? ⟨tcb.ipcObjectCode⟩).isSome
-      | _ => true
-  | none => false
+  (st.getTcb? tid).isSome
 
 /-- **The admitted suspend** (seL4's `suspend`): the placement and the
 core running the thread read before anything is written; then the IPC teardown (`suspendTeardownState`), the
@@ -141,8 +130,6 @@ theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidT
     | false =>
     have hTI : threadIsInactive st vtid.val = false := by
       simp only [threadIsInactive, hT, hI]
-    simp only [hT, hI, Bool.false_or] at h
-    have hArm := h
     -- The teardown is the specification's cancel.
     have hMid : suspendTeardownState st vtid.val =
         cancelIpcKeepingContexts st vtid.val tcb := by
@@ -162,6 +149,17 @@ theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidT
     unfold suspendThreadOnCore suspendPerform
     simp only [hT, hI, hTI, Bool.false_eq_true, ↓reduceIte, hMid]
     exact suspendRescheduleOnCore_eq_state _ _ _ _
+
+/-- **A refused suspend answers `invalidArgument`**: the only check is that
+the target is a thread. -/
+theorem suspendThreadOnCore_of_refused (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (executingCore : CoreId) (h : suspendAdmitted st vtid.val = false) :
+    suspendThreadOnCore st vtid executingCore = .error (.invalidArgument 0) := by
+  unfold suspendAdmitted at h
+  unfold suspendThreadOnCore
+  cases hT : st.getTcb? vtid.val with
+  | none => simp only [hT]
+  | some _ => simp [hT] at h
 
 end Lifecycle.Suspend
 

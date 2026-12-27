@@ -640,7 +640,7 @@ compiled once. -/
   let X := storeReceiveCallReady st endpointId s receiver rid
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    finishCallCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishCallCaps (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (receiveCallMidW rr dn holder
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         s receiver scId donorHome doneeHome donating)
@@ -1054,7 +1054,7 @@ overflow words past the inline registers. -/
   let X := storeReceiveCallReady st endpointId s receiver rid
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    finishCallCapsLong (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishCallCapsLong (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (receiveCallMidW rr dn holder
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         s receiver scId donorHome doneeHome donating)

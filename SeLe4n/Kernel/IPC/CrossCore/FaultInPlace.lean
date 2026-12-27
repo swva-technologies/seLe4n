@@ -463,12 +463,130 @@ holds no thread. -/
 /-- How many of the `n` overflow slots from `i` on resolve, up to the first
 that does not: the length of the prefix a delivery writes
 (`overflowDeliveryWrites`). -/
-def overflowSlotsFrom (S : SystemState) (r : SeLe4n.ThreadId) : Nat → Nat → Nat
+noncomputable def overflowSlotsFrom (S : SystemState) (r : SeLe4n.ThreadId) : Nat → Nat → Nat
   | _, 0 => 0
   | i, n + 1 =>
     match overflowSlotOf S r i with
     | some _ => overflowSlotsFrom S r (i + 1) n + 1
     | none => 0
+
+/-- No overflow slot at or past `maxOverflowSlots` resolves. -/
+theorem overflowSlotOf_past (S : SystemState) (r : SeLe4n.ThreadId) (j : Nat)
+    (h : 116 ≤ j) : overflowSlotOf S r j = none := by
+  unfold overflowSlotOf
+  split
+  · unfold Architecture.IpcBufferRead.ipcBufferSlotPAddr?
+    rw [ite_eq_right (show ¬ j < Architecture.IpcBufferRead.maxOverflowSlots by
+      unfold Architecture.IpcBufferRead.maxOverflowSlots maxMessageRegisters; omega)]
+  · rfl
+
+/-- The count reads no slot past the last: only the slots below
+`maxOverflowSlots` count. -/
+theorem overflowSlotsFrom_clamp (S : SystemState) (r : SeLe4n.ThreadId) :
+    ∀ (n i : Nat), overflowSlotsFrom S r i n = overflowSlotsFrom S r i (min n (116 - i))
+  | 0, _ => by simp only [Nat.zero_min]
+  | n + 1, i => by
+    by_cases hi : 116 ≤ i
+    · rw [show 116 - i = 0 by omega, Nat.min_zero]
+      simp only [overflowSlotsFrom, overflowSlotOf_past S r i hi]
+    · rw [show min (n + 1) (116 - i) = min n (116 - (i + 1)) + 1 by omega]
+      simp only [overflowSlotsFrom]
+      rw [← overflowSlotsFrom_clamp S r n (i + 1)]
+
+/-- `overflowSlotsFrom` on byte counters: the slot index `i`, the slots left
+`fuel` and the count so far `acc`, so no step adds a number.  Its bounds keep
+every counter below a byte's range (`overflowSlotsCount_toNat`). -/
+def overflowSlotsCount (S : SystemState) (r : SeLe4n.ThreadId) (i fuel acc : UInt8) : UInt8 :=
+  if _h : fuel = 0 then acc else
+  match overflowSlotOf S r i.toNat with
+  | some _ => overflowSlotsCount S r (i + 1) (fuel - 1) (acc + 1)
+  | none => acc
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
+    rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt8.reduceToNat]
+    omega
+
+theorem overflowSlotsCount_toNat (S : SystemState) (r : SeLe4n.ThreadId) :
+    ∀ (m : Nat) (i fuel acc : UInt8), fuel.toNat = m → i.toNat + m < 256 →
+      acc.toNat + m < 256 →
+      (overflowSlotsCount S r i fuel acc).toNat = acc.toNat + overflowSlotsFrom S r i.toNat m
+  | 0, i, fuel, acc, hf, _, _ => by
+    have : fuel = 0 := UInt8.toNat_inj.mp hf
+    subst this
+    rw [overflowSlotsCount]
+    simp only [dite_true]
+    rfl
+  | m + 1, i, fuel, acc, hf, hi, ha => by
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hf
+    rw [overflowSlotsCount, dite_eq_right hne]
+    simp only [overflowSlotsFrom]
+    split
+    · have hi1 : (i + 1).toNat = i.toNat + 1 := by
+        simp only [UInt8.toNat_add, UInt8.reduceToNat]; omega
+      have ha1 : (acc + 1).toNat = acc.toNat + 1 := by
+        simp only [UInt8.toNat_add, UInt8.reduceToNat]; omega
+      have hf1 : (fuel - 1).toNat = m := by
+        rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+        simp only [UInt8.reduceToNat]; omega
+      rw [overflowSlotsCount_toNat S r m (i + 1) (fuel - 1) (acc + 1) hf1 (by omega) (by omega),
+        ha1, hi1]
+      omega
+    · simp
+
+/-- `overflowSlotsFrom` as compiled (`overflowSlotsFrom_eq_count`): past the
+last slot nothing counts, and below it the count runs on bytes. -/
+def overflowSlotsFromImpl (S : SystemState) (r : SeLe4n.ThreadId) (i n : Nat) : Nat :=
+  if 116 ≤ i then 0 else
+    (overflowSlotsCount S r (UInt8.ofNat i) (UInt8.ofNat (min n 116)) 0).toNat
+
+@[csimp] theorem overflowSlotsFrom_eq_count : @overflowSlotsFrom = @overflowSlotsFromImpl := by
+  funext S r i n
+  unfold overflowSlotsFromImpl
+  split
+  · rename_i hi
+    rw [overflowSlotsFrom_clamp, show 116 - i = 0 by omega, Nat.min_zero]
+    rfl
+  · rename_i hi
+    have hI : (UInt8.ofNat i).toNat = i := by simp only [UInt8.toNat_ofNat']; omega
+    have hN : (UInt8.ofNat (min n 116)).toNat = min n 116 := by
+      simp only [UInt8.toNat_ofNat']; omega
+    rw [overflowSlotsCount_toNat S r (min n 116) _ _ 0 hN (by omega) (by simp; omega), hI,
+      overflowSlotsFrom_clamp S r n i, overflowSlotsFrom_clamp S r (min n 116) i]
+    simp only [UInt8.reduceToNat, Nat.zero_add]
+    congr 1
+    omega
+
+/-- The overflow words a long message of `len` words carries past the four
+inline ones, as many as the buffer's slots take: `len - 4`, clamped to
+`maxOverflowSlots` (`overflowWordsOf_eq_impl`), which is all a count or copy
+over the slots reads (`overflowSlotsFrom_overflowWordsOf`). -/
+noncomputable def overflowWordsOf (len : Nat) : Nat := min (len - 4) 116
+
+/-- `overflowWordsOf` as compiled: comparisons, then a byte subtraction. -/
+def overflowWordsOfImpl (len : Nat) : Nat :=
+  if len ≤ 4 then 0 else if 120 ≤ len then 116 else (UInt8.ofNat len - 4).toNat
+
+@[csimp] theorem overflowWordsOf_eq_impl : @overflowWordsOf = @overflowWordsOfImpl := by
+  funext len
+  unfold overflowWordsOf overflowWordsOfImpl
+  split
+  · omega
+  · split
+    · omega
+    · rename_i h1 h2
+      rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by
+        simp only [UInt8.toNat_ofNat', UInt8.reduceToNat]; omega))]
+      simp only [UInt8.toNat_ofNat', UInt8.reduceToNat]
+      omega
+
+theorem overflowSlotsFrom_overflowWordsOf (S : SystemState) (r : SeLe4n.ThreadId) (len : Nat) :
+    overflowSlotsFrom S r 0 (overflowWordsOf len) = overflowSlotsFrom S r 0 (len - 4) := by
+  unfold overflowWordsOf
+  rw [overflowSlotsFrom_clamp S r (min (len - 4) 116), overflowSlotsFrom_clamp S r (len - 4)]
+  congr 1
+  omega
 
 /-- The number of message registers past the fourth a fault of kind `k`
 carries (`encodeFault`'s layout): nine for an unknown syscall, one for a user

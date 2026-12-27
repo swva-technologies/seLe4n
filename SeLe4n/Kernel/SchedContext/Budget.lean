@@ -1013,7 +1013,7 @@ on every release). -/
 
 /-- WS-ZA ZA6.4: the releases of a used-up head, at most `n`: while the head is
 used up and the first pending refill is released by `now`, it becomes the head. -/
-def SchedContext.releaseReadyHeadN : Nat → SchedContext → UInt64 → SchedContext
+noncomputable def SchedContext.releaseReadyHeadN : Nat → SchedContext → UInt64 → SchedContext
   | 0, sc, _ => sc
   | n + 1, sc, now =>
     if sc.releaseDue now then SchedContext.releaseReadyHeadN n (sc.releaseOne now) now else sc
@@ -1021,8 +1021,51 @@ def SchedContext.releaseReadyHeadN : Nat → SchedContext → UInt64 → SchedCo
 /-- WS-ZA ZA6.4: the release of a used-up head (seL4-MCS's `awaken` of a context
 whose head refill is ready): the head is replaced by the pending refills released
 by `now`, one at a time, until one holds budget or none is released. -/
-@[inline] def SchedContext.releaseReadyHead (sc : SchedContext) (now : UInt64) : SchedContext :=
+noncomputable def SchedContext.releaseReadyHead (sc : SchedContext) (now : UInt64) : SchedContext :=
   SchedContext.releaseReadyHeadN maxReplenishments sc now
+
+/-- `SchedContext.releaseReadyHeadN` with its count on a byte
+(`SchedContext.releaseReadyHeadW_eq`). -/
+def SchedContext.releaseReadyHeadW (fuel : UInt8) (sc : SchedContext) (now : UInt64) :
+    SchedContext :=
+  if _h : fuel = 0 then sc else
+  if sc.releaseDue now then SchedContext.releaseReadyHeadW (fuel - 1) (sc.releaseOne now) now
+  else sc
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
+    rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt8.reduceToNat]
+    omega
+
+theorem SchedContext.releaseReadyHeadW_eq (now : UInt64) :
+    ∀ (m : Nat) (fuel : UInt8) (sc : SchedContext), fuel.toNat = m →
+      SchedContext.releaseReadyHeadW fuel sc now = SchedContext.releaseReadyHeadN m sc now
+  | 0, fuel, sc, hf => by
+    have : fuel = 0 := UInt8.toNat_inj.mp hf
+    subst this
+    rw [SchedContext.releaseReadyHeadW]
+    rfl
+  | m + 1, fuel, sc, hf => by
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hf
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt8.reduceToNat]; omega
+    rw [SchedContext.releaseReadyHeadW, dite_eq_right hne]
+    simp only [SchedContext.releaseReadyHeadN]
+    split
+    · exact SchedContext.releaseReadyHeadW_eq now m _ _ hf1
+    · rfl
+
+/-- `SchedContext.releaseReadyHead` as compiled: the loop counts on a byte. -/
+@[inline] def SchedContext.releaseReadyHeadImpl (sc : SchedContext) (now : UInt64) :
+    SchedContext :=
+  SchedContext.releaseReadyHeadW 8 sc now
+
+@[csimp] theorem SchedContext.releaseReadyHead_eq_impl :
+    @SchedContext.releaseReadyHead = @SchedContext.releaseReadyHeadImpl := by
+  funext sc now
+  exact (SchedContext.releaseReadyHeadW_eq now maxReplenishments 8 sc rfl).symm
 
 /-- **A property every release keeps holds after the releases.** -/
 theorem SchedContext.releaseReadyHeadN_induction (Q : SchedContext → Prop) (now : UInt64)
@@ -1037,7 +1080,7 @@ theorem SchedContext.releaseReadyHeadN_induction (Q : SchedContext → Prop) (no
 
 /-- WS-ZA ZA6.4: `refill_unblock_check`'s merge: while the first pending refill
 is released by the head's end, it joins the head (at most `n` merges). -/
-def SchedContext.mergeOverlapping : Nat → SchedContext → SchedContext
+noncomputable def SchedContext.mergeOverlapping : Nat → SchedContext → SchedContext
   | 0, sc => sc
   | n + 1, sc =>
     if sc.refillHeadPresent = true ∧
@@ -1046,9 +1089,44 @@ def SchedContext.mergeOverlapping : Nat → SchedContext → SchedContext
       SchedContext.mergeOverlapping n { sc.refillPop with budgetRemaining := ⟨b⟩ }
     else sc
 
+/-- `SchedContext.mergeOverlapping` with its count on a byte
+(`SchedContext.mergeOverlappingW_eq`). -/
+def SchedContext.mergeOverlappingW (fuel : UInt8) (sc : SchedContext) : SchedContext :=
+  if _h : fuel = 0 then sc else
+  if sc.refillHeadPresent = true ∧
+      sc.refillHeadEligibleAt ≤ timeAdd sc.periodStart sc.budgetRemaining.word then
+    let b := timeAdd sc.budgetRemaining.word sc.refillHeadAmount
+    SchedContext.mergeOverlappingW (fuel - 1) { sc.refillPop with budgetRemaining := ⟨b⟩ }
+  else sc
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
+    rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt8.reduceToNat]
+    omega
+
+theorem SchedContext.mergeOverlappingW_eq :
+    ∀ (m : Nat) (fuel : UInt8) (sc : SchedContext), fuel.toNat = m →
+      SchedContext.mergeOverlappingW fuel sc = SchedContext.mergeOverlapping m sc
+  | 0, fuel, sc, hf => by
+    have : fuel = 0 := UInt8.toNat_inj.mp hf
+    subst this
+    rw [SchedContext.mergeOverlappingW]
+    rfl
+  | m + 1, fuel, sc, hf => by
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hf
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt8.reduceToNat]; omega
+    rw [SchedContext.mergeOverlappingW, dite_eq_right hne]
+    simp only [SchedContext.mergeOverlapping]
+    split
+    · exact SchedContext.mergeOverlappingW_eq m _ _ hf1
+    · rfl
+
 /-- WS-ZA ZA6.4: seL4-MCS's `refill_unblock_check`: a head released by `t` is
 moved to `t`, and the pending refills it now overlaps merge into it. -/
-@[inline] def SchedContext.refillUnblockCheck (sc : SchedContext) (t : UInt64) : SchedContext :=
+noncomputable def SchedContext.refillUnblockCheck (sc : SchedContext) (t : UInt64) : SchedContext :=
   if 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t then
     SchedContext.mergeOverlapping maxReplenishments { sc with periodStart := t }
   else sc
@@ -1068,7 +1146,7 @@ the context shared at the write, and the write then allocates a copy). -/
     SchedContext :=
   let c := refillUnblockDue sc.budgetRemaining.word sc.periodStart t
   let sc' := { sc with periodStart := refillSlotSelect c t sc.periodStart }
-  SchedContext.mergeOverlapping (if c then maxReplenishments else 0) sc'
+  SchedContext.mergeOverlappingW (if c then 8 else 0) sc'
 
 /-- The compiled check is the check. -/
 @[csimp] theorem SchedContext.refillUnblockCheck_eq_impl :
@@ -1076,9 +1154,10 @@ the context shared at the write, and the write then allocates a copy). -/
   funext sc t
   unfold SchedContext.refillUnblockCheck SchedContext.refillUnblockCheckImpl
     refillUnblockDue refillSlotSelect
-  simp only [wordChoose_eq]
+  rw [SchedContext.mergeOverlappingW_eq _ _ _ rfl]
+  simp only [wordChoose_eq, apply_ite UInt8.toNat, UInt8.reduceToNat]
   by_cases h : 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t
-  · simp [h]
+  · simp [h]; rfl
   · simp [h, SchedContext.mergeOverlapping]
 
 /-- WS-ZA ZA6.4: the charge: `usage` run from `start` to `now`.  The head is

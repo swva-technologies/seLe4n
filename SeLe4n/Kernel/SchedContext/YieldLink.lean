@@ -220,7 +220,7 @@ reset (`setConsumed`).  seL4 decodes nothing for it, so the only refusals are th
 ones a well-formed entry never meets: a core with no current thread has no
 caller (`.illegalState`, as `yieldOnCore`), and a capability whose target is no
 scheduling context names nothing to read (`.invalidCapability`). -/
-def schedContextConsumedOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
+noncomputable def schedContextConsumedOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
     (st : SystemState) : Except KernelError SystemState :=
   match st.scheduler.currentOnCore c with
   | none => .error .illegalState
@@ -268,6 +268,24 @@ theorem schedContextConsumedOnCore_of_admitted (st : SystemState) (s : SeLe4n.Sc
     cases hS : st.getSchedContext? s with
     | none => rw [hC, hS] at h; cases h
     | some _ => rfl
+
+/-- The Consumed invocation's refusal, read in place: no current thread on the
+core, else no scheduling context at the invoked object. -/
+@[inline] def schedContextConsumedRefusal (st : SystemState) (c : Concurrency.CoreId) :
+    KernelError :=
+  if (st.scheduler.currentOnCore c).isSome then .invalidCapability 0 else .illegalState
+
+theorem schedContextConsumedOnCore_of_refused (st : SystemState) (s : SeLe4n.SchedContextId)
+    (c : Concurrency.CoreId) (h : schedContextConsumedAdmitted st s c = false) :
+    schedContextConsumedOnCore s c st = .error (schedContextConsumedRefusal st c) := by
+  unfold schedContextConsumedAdmitted at h
+  unfold schedContextConsumedOnCore schedContextConsumedRefusal
+  cases hC : st.scheduler.currentOnCore c with
+  | none => rfl
+  | some caller =>
+    cases hS : st.getSchedContext? s with
+    | none => rfl
+    | some _ => rw [hC, hS] at h; cases h
 
 end SeLe4n.Kernel
 
