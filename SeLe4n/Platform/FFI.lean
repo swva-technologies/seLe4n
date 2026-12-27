@@ -1060,9 +1060,9 @@ initialize kernelLabelingContextRef : IO.Ref LabelingContext ←
 Called once by the boot wrapper after `bootFromPlatformChecked`
 returns `.ok`.  Tests call this directly to seed a known initial
 state for negative checks (e.g., empty scheduler, unmapped IPC
-buffer).  The state installed carries seeded shootdown spares
-(`Architecture.withShootdownSparesSeeded`, the state itself), so the first page
-unmap after boot allocates nothing, and an audit ring with its own slot array
+buffer).  The state installed carries shootdown lanes of its own
+(`SystemState.withFreshShootdownLanes`, the state itself), so the first round
+posted after boot writes its words in place, and an audit ring with its own slot array
 (`SystemState.withFreshAuditRing`, the state itself), so the first
 declassification record after boot writes its slot in place instead of copying
 the shared initial ring, and a refusal ledger with a slot cell of its own per
@@ -1080,8 +1080,7 @@ maintenance ledger of its own (`SystemState.withFreshIcacheLedger`, the state
 itself), so the first maintenance after boot writes in place. -/
 def initialiseKernelState (st : SystemState) : BaseIO Unit :=
   kernelStateRef.set
-    ((Architecture.withShootdownSparesSeeded
-      st).withFreshAuditRing.withFreshRefusalLedger.withFreshPerCoreSlots.withFreshPhysicalWrites
+    (st.withFreshShootdownLanes.withFreshAuditRing.withFreshRefusalLedger.withFreshPerCoreSlots.withFreshPhysicalWrites
       |>.withFreshIrqLines)
 
 /-- WS-RC R2.A.2: Read the current kernel state.

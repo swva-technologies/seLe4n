@@ -73,7 +73,7 @@ and the boundary at that cost is a footprint of five locks
 * **SM5.J.1** `WCRT_lockSet` — the fine-lock-contention WCRT of a per-core
   scheduler operation as a function of its `LockKey` footprint length, reusing
   the SM3.D `perLockWaitCost` (= `(numCores − 1) · tCs`) so the per-lock cost is
-  shared verbatim with the `boundedWait_under_2pl` model.
+  shared verbatim with the `KernelExecution.boundedWait_under_2pl` model.
 * **SM5.J.2** `wcrt_bound_rpi5_smp` — the plan §3.9 Theorem 3.9.1 RPi5 bound, plus
   the combined `WCRT_smp` (R5 scheduling latency + lock contention) that *extends*
   the R5 `wcrtBound`.
@@ -165,7 +165,7 @@ This *extends* the R5 domain-rotation / band-exhaustion bound (`wcrtBound`,
 *when* a runnable thread is scheduled; SM5.J bounds *how long* a syscall executing
 on the CPU waits for kernel locks under per-object fine locks.  Reuses the SM3.D
 `perLockWaitCost` (= `(numCores − 1) · tCs`) so the per-lock cost is shared with the
-`boundedWait_under_2pl` model verbatim. -/
+`KernelExecution.boundedWait_under_2pl` model verbatim. -/
 noncomputable def WCRT_lockSet (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
   lockSet.length * perLockWaitCost tCs
 
@@ -339,7 +339,7 @@ comes from `numCores − 1` (pinned to the RPi5 `coreCount` by
 has no core-count field); the config-free form is `wcrt_bound_smp` (= the second
 conjunct here).  The `config = rpi5CanonicalConfig` hypothesis is included to match
 the plan §3.9 Theorem 3.9.1 signature and contributes the *orthogonal*
-`config.wellFormed` deployment-identity conjunct (mirroring `boundedWait_under_2pl`'s
+`config.wellFormed` deployment-identity conjunct (mirroring `KernelExecution.boundedWait_under_2pl`'s
 `noDeadlock ∧ WCRT ≤ …` shape) — it scopes the theorem to the RPi5 deployment but
 does not influence the lock bound.  This EXTENDS the R5 WCRT (`wcrtBound`): R5 bounds
 the scheduling latency; SM5.J.2 bounds the orthogonal lock-contention latency. -/
@@ -585,7 +585,7 @@ thread waiting for a kernel lock held by a lower-priority thread on another core
 waits at most a bounded time.  Under 2PL + `LockId`-ordered acquisition the kernel
 is deadlock-free AND every operation's worst-case response time is bounded by
 `maxLockSetSize · (numCores − 1) · tCs = maxLockSetSize · 3 · tCs` (SM3.D
-`boundedWait_under_2pl`, specialised to the RPi5 `coreCount − 1 = 3`).  So no thread
+`KernelExecution.boundedWait_under_2pl`, specialised to the RPi5 `coreCount − 1 = 3`).  So no thread
 is starved by *unbounded* lock contention.  This is the lock-contention half of the
 SMP no-starvation argument (the scheduling half is `schedulerNoStall_smp`). -/
 theorem boundedKernelWait_smp (e : Concurrency.KernelExecution) (c : CoreId)
@@ -594,7 +594,7 @@ theorem boundedKernelWait_smp (e : Concurrency.KernelExecution) (c : CoreId)
     (hOrder : Concurrency.executionAcquiresInLockKeyOrder e) :
     Concurrency.noDeadlock e ∧
     Concurrency.WCRT e c op tCs ≤ maxLockSetSize * (3 * tCs) := by
-  obtain ⟨hNoDeadlock, hb⟩ := Concurrency.boundedWait_under_2pl e c op tCs h2pl hOrder
+  obtain ⟨hNoDeadlock, hb⟩ := Concurrency.KernelExecution.boundedWait_under_2pl e c op tCs h2pl hOrder
   refine ⟨hNoDeadlock, ?_⟩
   rwa [rpi5OtherCoreCount] at hb
 

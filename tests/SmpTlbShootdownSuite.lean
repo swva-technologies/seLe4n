@@ -102,7 +102,6 @@ open SeLe4n.Kernel.Concurrency
 #check @initial_pendingBounded
 #check @initial_allAcked
 #check @initial_shootdownQuiescent
-#check @pendingBounded_of_shootdownQuiescent
 
 -- SM7.A.4 enqueueShootdown + theorems:
 #check @enqueueShootdown
@@ -342,9 +341,11 @@ open SeLe4n.Kernel.Concurrency
 -- SM7.B — runtime-seam diff recovery + live entry:
 #check @shootdownPostedTargets
 #check @mem_shootdownPostedTargets_iff
-#check @shootdownPostedTargets_nil_of_eq
-#check @shootdownPostedTargets_nil_of_gen_eq
+#check @shootdownPostedTargets_nil_of_none
+#check @shootdownPostedBy
+#check @shootdownPostedBy_iff
 #check @shootdownPostedOps
+#check @mem_shootdownPostedOps_iff_lanes
 #check @SeLe4n.Kernel.shootdownSharingDomain
 #check @SeLe4n.Kernel.acquireShootdownRoundLockServicingSelf
 #check @SeLe4n.Kernel.completeShootdownRounds
@@ -437,7 +438,10 @@ open SeLe4n.Kernel.Concurrency
 -- + the withLockSet pendingBounded carriage slice (debt (5)); the bracket's
 -- kernel state is its action's by `rfl` (`withLockSet_fst_kernel`):
 #check @SeLe4n.Kernel.Concurrency.withLockSet_fst_kernel
-#check @SeLe4n.Kernel.publishShootdownOps
+#check @SeLe4n.Kernel.publishShootdownLanes
+#check @SeLe4n.Kernel.tlbiShootdownLanes
+#check @SeLe4n.Kernel.laneSlotOpTag
+#check @SeLe4n.Kernel.laneSlotOpTag_eq
 #check @SeLe4n.Kernel.Concurrency.shootdownPublishBegin
 #check @SeLe4n.Kernel.Concurrency.shootdownPublishSlot
 #check @SeLe4n.Kernel.Concurrency.shootdownPublishCommit
@@ -527,49 +531,51 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Kernel.Architecture.roundDescriptor
 #check @SeLe4n.Kernel.Architecture.roundDescriptor_generation
 #check @SeLe4n.Kernel.Architecture.roundDescriptor_generation_eq_opened
-#check @SeLe4n.Kernel.Architecture.roundDescriptor_inRoundWindow
-#check @SeLe4n.Kernel.Architecture.inRoundWindow
-#check @SeLe4n.Kernel.Architecture.inRoundWindow_iff
-#check @SeLe4n.Kernel.Architecture.inRoundWindow_empty
-#check @SeLe4n.Kernel.Architecture.inRoundWindow_succ_self
-#check @SeLe4n.Kernel.Architecture.drainShootdownsInWindow
-#check @SeLe4n.Kernel.Architecture.drainShootdownsInWindow_fst
-#check @SeLe4n.Kernel.Architecture.mem_drainShootdownsInWindow_fst_iff
-#check @SeLe4n.Kernel.Architecture.drainShootdownsInWindow_preserves_foreign
-#check @SeLe4n.Kernel.Architecture.drainShootdownsInWindow_drains_own
-#check @SeLe4n.Kernel.Architecture.drainShootdownsInWindow_preserves_pendingBounded
-#check @SeLe4n.Kernel.Architecture.drainShootdownsInWindow_eq_drainShootdowns
-#check @SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow
-#check @SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow_preserves_foreign
-#check @SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow_eq_complete
+#check @ShootdownLanes
+#check @ShootdownLanes.view
+#check @ShootdownLanes.enqueue
+#check @ShootdownLanes.clear
+#check @ShootdownLanes.clearFrom
+#check @TlbShootdownState.openedThroughOnCore
+#check @SeLe4n.Kernel.Architecture.drainShootdownsFrom
+#check @SeLe4n.Kernel.Architecture.drainShootdownsFrom_fst
+#check @SeLe4n.Kernel.Architecture.mem_drainShootdownsFrom_fst_iff
+#check @SeLe4n.Kernel.Architecture.drainShootdownsFrom_preserves_foreign
+#check @SeLe4n.Kernel.Architecture.drainShootdownsFrom_drains_own
+#check @SeLe4n.Kernel.Architecture.drainShootdownsFrom_preserves_pendingBounded
+#check @SeLe4n.Kernel.Architecture.drainShootdownsFrom_eq_drainShootdowns
+#check @SeLe4n.Kernel.Architecture.completeShootdownOnCoreFrom
+#check @SeLe4n.Kernel.Architecture.completeShootdownOnCoreFrom_preserves_foreign
+#check @SeLe4n.Kernel.Architecture.completeShootdownOnCoreFrom_not_acks_foreign
+#check @SeLe4n.Kernel.Architecture.completeShootdownOnCoreFrom_eq_complete
 #check @SeLe4n.Kernel.Architecture.beginShootdownRoundFor_roundGeneration
 #check @SeLe4n.Kernel.Architecture.beginShootdownRoundFor_roundGeneration_gt
-#check @handleTlbShootdownReqOnCoreInWindow
-#check @handleTlbShootdownReqOnCoreInWindow_tlbShootdown_eq
-#check @handleTlbShootdownReqOnCoreInWindow_tlb_eq
-#check @handleTlbShootdownReqOnCoreInWindow_eq_handle
-#check @handleTlbShootdownReqOnCoreInWindow_preserves_foreign
-#check @handleTlbShootdownReqOnCoreInWindow_empty_window_tlb
-#check @handleTlbShootdownReqOnCorePerCoreInWindow
-#check @handleTlbShootdownReqOnCorePerCoreInWindow_eq_handle
-#check @handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign
-#check @handleTlbShootdownReqOnCorePerCoreInWindow_preserves_tlbInvalidationConsistent_perCore
-#check @foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign
-#check @shootdownCatchUpPerCoreInWindow
-#check @shootdownCatchUpPerCoreInWindow_eq_catchUp
-#check @shootdownCatchUpPerCoreInWindow_initiator_view
-#check @shootdownCatchUpPerCoreInWindow_preserves_foreign
-#check @shootdownCatchUpPerCoreInWindow_preserves_tlbInvalidationConsistent_perCore
+#check @handleTlbShootdownReqOnCoreFrom
+#check @handleTlbShootdownReqOnCoreFrom_tlbShootdown_eq
+#check @handleTlbShootdownReqOnCoreFrom_tlb_eq
+#check @handleTlbShootdownReqOnCoreFrom_eq_handle
+#check @handleTlbShootdownReqOnCoreFrom_preserves_foreign
+#check @handleTlbShootdownReqOnCoreFrom_nothing_posted_tlb
+#check @handleTlbShootdownReqOnCorePerCoreFrom
+#check @handleTlbShootdownReqOnCorePerCoreFrom_eq_handle
+#check @handleTlbShootdownReqOnCorePerCoreFrom_preserves_foreign
+#check @handleTlbShootdownReqOnCorePerCoreFrom_preserves_tlbInvalidationConsistent_perCore
+#check @foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_foreign
+#check @shootdownCatchUpPerCoreFrom
+#check @shootdownCatchUpPerCoreFrom_eq_once
+#check @shootdownCatchUpPerCoreFrom_eq_catchUp
+#check @shootdownCatchUpPerCoreFrom_initiator_view
+#check @shootdownCatchUpPerCoreFrom_preserves_foreign
+#check @shootdownCatchUpPerCoreFrom_preserves_tlbInvalidationConsistent_perCore
 -- The 12th `proofLayerInvariantBundle` conjunct (`pendingBounded`) carried
 -- across the transition the live catch-up seam actually runs:
-#check @handleTlbShootdownReqOnCoreInWindow_preserves_pendingBounded
+#check @handleTlbShootdownReqOnCoreFrom_preserves_pendingBounded
 #check @handleTlbShootdownReqOnCorePerCore_preserves_pendingBounded
-#check @handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded
-#check @foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded
+#check @handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded
+#check @foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded
 #check @shootdownCatchUpPerCore_preserves_pendingBounded
-#check @shootdownCatchUpPerCoreInWindow_preserves_pendingBounded
-#check @shootdownRoundWindow
-#check @shootdownRoundWindow_empty_of_eq
+#check @shootdownCatchUpPerCoreFrom_preserves_pendingBounded
+#check @shootdownCatchUpPerCoreFrom_preserves_ackBounded
 #check @mem_shootdownPostedOps_iff
 #check @SeLe4n.Kernel.Architecture.mem_eraseDups_of_mem
 #check @SeLe4n.Kernel.Architecture.mem_of_mem_eraseDups
@@ -641,18 +647,13 @@ open SeLe4n.Kernel.Concurrency
 -- SM7.A.6: the capacity bound is the plan §4.1 literal.
 example : maxPendingPerCore = 16 := rfl
 
--- SM7.A.2/A.3: the boot state is quiescent, fully acknowledged, and
--- bounded — evaluated by the Decidable instances over all 4 cores.
-example : shootdownQuiescent TlbShootdownState.initial := by decide
-example : allAcked TlbShootdownState.initial := by decide
-example : pendingBounded TlbShootdownState.initial := by decide
-
--- SM7.A.2/A.3: theorem-application witnesses for the boot-state facts
--- (the general proofs, not just the `decide` evaluations).
+-- SM7.A.2/A.3: the boot state is quiescent, fully acknowledged, and its
+-- queues are what its lanes hold (theorem-application witnesses: the queues
+-- and acknowledgments are proof-only, so no instance evaluates them).
 example : shootdownQuiescent TlbShootdownState.initial :=
   initial_shootdownQuiescent
-example : pendingBounded TlbShootdownState.initial :=
-  pendingBounded_of_shootdownQuiescent initial_shootdownQuiescent
+example : allAcked TlbShootdownState.initial := initial_allAcked
+example : pendingBounded TlbShootdownState.initial := initial_pendingBounded
 
 -- SM7.A.3: acknowledging every core reaches `allAcked` from ANY state —
 -- the SM7.B.5 wait-loop-termination anchor applied to a worst-case
@@ -664,10 +665,10 @@ example :
       (beginShootdownRound TlbShootdownState.initial bootCoreId)) :=
   allCores_foldl_acknowledgeShootdown_allAcked _ (Nat.le_refl _)
 
--- SM7.A.4: enqueue-success is exactly the strict capacity test.
+-- SM7.A.4: enqueue-success is exactly the strict test on the initiator's lane.
 example (st : TlbShootdownState) (c : CoreId) (d : TlbShootdownDescriptor) :
     (enqueueShootdown st c d).isSome ↔
-      (st.pendingOnCore c).length < maxPendingPerCore :=
+      ((st.pendingOnCore c).filter (·.initiator = d.initiator)).length < laneSlots :=
   enqueueShootdown_isSome_iff st c d
 
 -- SM7.A.5: draining a just-enqueued descriptor returns it FIFO-appended.
@@ -734,8 +735,8 @@ example {st : TlbShootdownState} (hq : shootdownQuiescent st)
 -- shootdown state (decidable + theorem forms).
 example : SeLe4n.Model.SystemState.tlbShootdown default =
     TlbShootdownState.initial := SeLe4n.Model.default_tlbShootdown_initial
-example : shootdownQuiescent (SeLe4n.Model.SystemState.tlbShootdown default) := by
-  decide
+example : shootdownQuiescent (SeLe4n.Model.SystemState.tlbShootdown default) :=
+  SeLe4n.Model.default_tlbShootdown_quiescent
 
 -- SM7.A completion cut: the FFI seam's typed wrappers hand the Rust
 -- side only in-range core ids (the fail-closed panic arm is
@@ -893,30 +894,10 @@ private def descAsidRetire : TlbShootdownDescriptor :=
 private def descFullFlush : TlbShootdownDescriptor :=
   { op := .vmalle1, initiator := core1, generation := 1 }
 
-/-- Enqueue a batch of descriptors onto one target, failing (`none`) as
-soon as any single enqueue fails — the shape of an SM7.B initiator
-posting a round's descriptors. -/
-private def enqueueMany (st : TlbShootdownState) (target : CoreId)
-    (ds : List TlbShootdownDescriptor) : Option TlbShootdownState :=
-  ds.foldlM (fun s d => enqueueShootdown s target d) st
-
-/-- **WS-SM SM7.F.3**: does the queue hold a descriptor with exactly this
-operand and initiator?
-
-Generation-agnostic on purpose: since SM7.F.3 a descriptor also carries the
-generation of the round that posted it, which is a function of how many rounds
-the state has opened so far — an implementation detail these coverage checks do
-not depend on.  What they assert is that the round's *invalidation obligation*
-reached the target. -/
-private def queueHasOp (q : List TlbShootdownDescriptor) (op : TlbInvalidation)
-    (initiator : CoreId) : Bool :=
-  q.any (fun d => d.op == op && d.initiator == initiator)
-
-/-- **WS-SM SM7.F.3**: is the queue exactly one descriptor with this operand
-and initiator?  The exact-posting form of `queueHasOp`. -/
-private def queueIsExactly (q : List TlbShootdownDescriptor)
-    (op : TlbInvalidation) (initiator : CoreId) : Bool :=
-  q.map (fun d => (d.op, d.initiator)) == [(op, initiator)]
+-- Descriptor equality is structural and decidable (the kernel compares no
+-- descriptors, so it is decided here, not run).
+example : descUnmapPage = descUnmapPage := by decide
+example : descUnmapPage ≠ descLastLevel := by decide
 
 -- ----------------------------------------------------------------------------
 -- §3.1  Descriptor construction + operand round-trips (SM7.A.1)
@@ -938,286 +919,107 @@ private def runDescriptorChecks : IO Unit := do
     (descLastLevel.op.toOpTag == 3)
   assertBool "descriptor records its initiating core"
     (descAsidRetire.initiator == core2 && descUnmapPage.initiator == core0)
-  assertBool "descriptor equality is decidable and structural"
-    (descUnmapPage == descUnmapPage && !(descUnmapPage == descLastLevel))
 
 -- ----------------------------------------------------------------------------
--- §3.2  Quiescent boot state (SM7.A.2 + SM7.A.3)
+-- §3.2  The lanes: what the kernel keeps of the pending queues
 -- ----------------------------------------------------------------------------
 
-private def runInitialStateChecks : IO Unit := do
-  IO.println "-- §3.2 quiescent boot state"
-  let st := TlbShootdownState.initial
-  assertBool "every core boots with an empty pending queue"
-    (allCores.all fun c => st.pendingOnCore c == [])
-  assertBool "every core boots acknowledged"
-    (allCores.all fun c => st.ackOnCore c)
-  assertBool "boot state is quiescent (decidable instance)"
-    (decide (shootdownQuiescent st))
-  assertBool "boot state satisfies the capacity invariant"
-    (decide (pendingBounded st))
-  assertBool "boot state is fully acknowledged (decidable instance)"
-    (decide (allAcked st))
+/-- Post `op` from initiator `c` to target `t` on the compiled lanes. -/
+private def post (L : ShootdownLanes) (t c : CoreId) (op : TlbInvalidation) : ShootdownLanes :=
+  L.enqueue t c op
+
+private def runLaneChecks : IO Unit := do
+  IO.println "-- §3.2 shootdown lanes (posting, coalescing, emptying)"
+  let L0 := ShootdownLanes.empty
+  assertBool "every lane boots empty"
+    (allCores.all fun t => allCores.all fun c => L0.count t c == 0)
+  -- A slot's two words name the invalidation they were written from, every flavour.
+  let flavours : List TlbInvalidation :=
+    [descUnmapPage.op, descLastLevel.op, descAsidRetire.op, descFullFlush.op]
+  assertBool "a slot's words decode to the invalidation written into them"
+    (flavours.all fun op => laneOps (post L0 core1 core0 op) core1 core0 == [op])
+  let L1 := post L0 core1 core0 descUnmapPage.op
+  let L2 := post L1 core1 core0 descAsidRetire.op
+  assertBool "a second posting appends at the tail (posting order)"
+    (laneOps L2 core1 core0 == [descUnmapPage.op, descAsidRetire.op])
+  assertBool "another initiator's lane on the same target is untouched"
+    ([core2, core3].all fun c => laneOps L2 core1 c == [])
+  assertBool "the initiator's lanes on other targets are untouched"
+    ([core0, core2, core3].all fun t => laneOps L2 t core0 == [])
+  let L3 := post L2 core1 core2 descFullFlush.op
+  assertBool "two initiators owe one target independently"
+    (laneOps L3 core1 core0 == [descUnmapPage.op, descAsidRetire.op] &&
+      laneOps L3 core1 core2 == [descFullFlush.op])
+  -- Capacity: four slots, then the lane collapses to one full flush.
+  let full := [descUnmapPage.op, descLastLevel.op, descAsidRetire.op, descUnmapPage.op].foldl
+    (fun L op => post L core3 core1 op) L0
+  assertBool "a lane holds four invalidations in posting order"
+    (laneOps full core3 core1 ==
+      [descUnmapPage.op, descLastLevel.op, descAsidRetire.op, descUnmapPage.op])
+  let over := post full core3 core1 descLastLevel.op
+  assertBool "the fifth posting collapses the lane to one vmalle1"
+    (laneOps over core3 core1 == [.vmalle1])
+  assertBool "and a posting after the collapse appends behind it"
+    (laneOps (post over core3 core1 descAsidRetire.op) core3 core1 ==
+      [.vmalle1, descAsidRetire.op])
+  -- Emptying: the initiator's catch-up empties its own lanes, and only those.
+  let cleared := L3.clear core1 core0
+  assertBool "emptying a lane leaves the other initiator's lane on that target"
+    (laneOps cleared core1 core0 == [] && laneOps cleared core1 core2 == [descFullFlush.op])
+  let spread := [core1, core2, core3].foldl (fun L t => post L t core0 descUnmapPage.op) L0
+  let swept := (post spread core1 core2 descAsidRetire.op).clearFrom (shootdownTargets core0) core0
+  assertBool "emptying an initiator's lanes over its targets empties every one of them"
+    ((shootdownTargets core0).all fun t => laneOps swept t core0 == [])
+  assertBool "and leaves another initiator's posting"
+    (laneOps swept core1 core2 == [descAsidRetire.op])
 
 -- ----------------------------------------------------------------------------
--- §3.3  FIFO enqueue + cross-core framing (SM7.A.4)
+-- §3.3  Posting a round on the state (the compiled broadcast)
 -- ----------------------------------------------------------------------------
 
-private def runEnqueueChecks : IO Unit := do
-  IO.println "-- §3.3 FIFO enqueue + cross-core framing"
-  let st0 := TlbShootdownState.initial
-  match enqueueShootdown st0 core1 descUnmapPage with
-  | none => assertBool "enqueue onto an empty queue succeeds" false
-  | some st1 => do
-    assertBool "enqueued descriptor lands on the target queue"
-      (st1.pendingOnCore core1 == [descUnmapPage])
-    assertBool "other cores' queues are framed"
-      ([core0, core2, core3].all fun c => st1.pendingOnCore c == [])
-    assertBool "no ack slot is touched by an enqueue"
-      (allCores.all fun c => st1.ackOnCore c == st0.ackOnCore c)
-    match enqueueShootdown st1 core1 descAsidRetire with
-    | none => assertBool "second enqueue onto the same queue succeeds" false
-    | some st2 => do
-      assertBool "second enqueue appends at the tail (FIFO)"
-        (st2.pendingOnCore core1 == [descUnmapPage, descAsidRetire])
-      assertBool "post-enqueue state stays bounded (decidable instance)"
-        (decide (pendingBounded st2))
-      match enqueueShootdown st2 core3 descFullFlush with
-      | none => assertBool "enqueue onto a different core succeeds" false
-      | some st3 => do
-        assertBool "cross-core enqueues are independent"
-          (st3.pendingOnCore core1 == [descUnmapPage, descAsidRetire] &&
-           st3.pendingOnCore core3 == [descFullFlush] &&
-           st3.pendingOnCore core0 == [] && st3.pendingOnCore core2 == [])
+private def runPostingChecks : IO Unit := do
+  IO.println "-- §3.3 posting a round on the state"
+  let st : SeLe4n.Model.SystemState := default
+  assertBool "the default SystemState mounts empty lanes"
+    (lanesEmpty st)
+  assertBool "record updates elsewhere frame the lanes"
+    (({ st with tlb := SeLe4n.Model.TlbState.empty }).tlbShootdown.lanes ==
+      st.tlbShootdown.lanes)
+  let posted := tlbShootdownBroadcastCoalescing st core0 (shootdownTargets core0)
+    descUnmapPage.op
+  assertBool "a round posts its operand to every target's lane of the initiator"
+    ((shootdownTargets core0).all fun t => laneOps posted.tlbShootdown.lanes t core0 ==
+      [descUnmapPage.op])
+  assertBool "and to no lane of another initiator, nor to the initiator itself"
+    (owedOn posted core0 == [] &&
+      allCores.all fun t => [core1, core2, core3].all fun c =>
+        laneOps posted.tlbShootdown.lanes t c == [])
+  assertBool "the seam's test sees the round (shootdownPostedBy)"
+    (shootdownPostedBy posted core0 && !(shootdownPostedBy posted core1))
+  let both := tlbShootdownBroadcastCoalescing posted core2 (shootdownTargets core2)
+    descAsidRetire.op
+  let caught := shootdownCatchUpPerCoreFrom both core0
+  assertBool "core0's catch-up empties core0's lanes"
+    (!(shootdownPostedBy caught core0))
+  assertBool "and keeps core2's round for core2's own catch-up"
+    ((shootdownTargets core2).all fun t => laneOps caught.tlbShootdown.lanes t core2 ==
+      [descAsidRetire.op])
+  assertBool "both catch-ups return the lanes to boot"
+    (lanesEmpty (shootdownCatchUpPerCoreFrom caught core2))
+  -- smp_max_cores=2 shape: a round over the online targets alone.
+  let masked := tlbShootdownBroadcastCoalescing st core0 [core1] descUnmapPage.op
+  assertBool "a masked round posts to its online target alone"
+    (laneOps masked.tlbShootdown.lanes core1 core0 == [descUnmapPage.op] &&
+      [core2, core3].all fun t => laneOps masked.tlbShootdown.lanes t core0 == [])
+  assertBool "smp_enabled=false shape: a no-target round posts nothing"
+    (lanesEmpty (tlbShootdownBroadcastCoalescing st core0 [] descUnmapPage.op))
 
 -- ----------------------------------------------------------------------------
--- §3.4  Fail-closed capacity bound (SM7.A.6)
--- ----------------------------------------------------------------------------
-
-private def runCapacityChecks : IO Unit := do
-  IO.println "-- §3.4 fail-closed capacity bound"
-  let st0 := TlbShootdownState.initial
-  match enqueueMany st0 core2 (List.replicate maxPendingPerCore descUnmapPage) with
-  | none => assertBool "filling a queue to capacity succeeds" false
-  | some full => do
-    assertBool "queue holds exactly maxPendingPerCore descriptors"
-      ((full.pendingOnCore core2).length == maxPendingPerCore)
-    assertBool "the state at capacity still satisfies the invariant"
-      (decide (pendingBounded full))
-    assertBool "the 17th enqueue is rejected fail-closed"
-      ((enqueueShootdown full core2 descAsidRetire).isNone)
-    assertBool "a full queue on one core does not block another core"
-      ((enqueueShootdown full core0 descAsidRetire).isSome)
-    let (drained, cleared) := drainShootdowns full core2
-    assertBool "the drain returns all 16 pending descriptors"
-      (drained.length == maxPendingPerCore)
-    assertBool "draining restores capacity: enqueue succeeds again"
-      ((enqueueShootdown cleared core2 descAsidRetire).isSome)
-  assertBool "over-filling by one descriptor fails the whole batch"
-    ((enqueueMany st0 core2
-      (List.replicate (maxPendingPerCore + 1) descUnmapPage)).isNone)
-
--- ----------------------------------------------------------------------------
--- §3.5  Exhaustive drain (SM7.A.5)
--- ----------------------------------------------------------------------------
-
-private def runDrainChecks : IO Unit := do
-  IO.println "-- §3.5 exhaustive drain"
-  let st0 := TlbShootdownState.initial
-  match enqueueMany st0 core1 [descUnmapPage, descAsidRetire, descFullFlush] with
-  | none => assertBool "three-descriptor setup enqueue succeeds" false
-  | some st => do
-    let (drained, st') := drainShootdowns st core1
-    assertBool "drain returns the whole queue in FIFO order"
-      (drained == [descUnmapPage, descAsidRetire, descFullFlush])
-    assertBool "the drained core's queue is empty"
-      (st'.pendingOnCore core1 == [])
-    assertBool "draining core 1 frames every other core's queue"
-      ([core0, core2, core3].all fun c =>
-        st'.pendingOnCore c == st.pendingOnCore c)
-    assertBool "draining touches no ack slot"
-      (allCores.all fun c => st'.ackOnCore c == st.ackOnCore c)
-    assertBool "a second drain returns nothing (exhaustive)"
-      ((drainShootdowns st' core1).1 == [])
-    assertBool "the post-drain state stays bounded"
-      (decide (pendingBounded st'))
-  assertBool "draining a quiescent core returns nothing"
-    ((drainShootdowns st0 core3).1 == [])
-
--- ----------------------------------------------------------------------------
--- §3.6  Acknowledgment round lifecycle (SM7.A.3)
--- ----------------------------------------------------------------------------
-
-private def runAckRoundChecks : IO Unit := do
-  IO.println "-- §3.6 acknowledgment round lifecycle"
-  let st0 := TlbShootdownState.initial
-  let opened := beginShootdownRound st0 core0
-  assertBool "the initiator is born-acknowledged"
-    (opened.ackOnCore core0)
-  assertBool "every target starts the round unacknowledged"
-    ([core1, core2, core3].all fun c => !(opened.ackOnCore c))
-  assertBool "an open round is not allAcked"
-    (!(decide (allAcked opened)))
-  assertBool "opening a round touches no pending queue"
-    (allCores.all fun c => opened.pendingOnCore c == st0.pendingOnCore c)
-  let roundGen := opened.roundGeneration
-  let ackedTwo := acknowledgeShootdown opened core2 roundGen
-  assertBool "a target acknowledgment sets exactly its own flag"
-    (ackedTwo.ackOnCore core2 && !(ackedTwo.ackOnCore core1) &&
-     !(ackedTwo.ackOnCore core3) && ackedTwo.ackOnCore core0)
-  assertBool "acknowledgment is monotone (initiator flag survives)"
-    ((acknowledgeShootdown ackedTwo core1 roundGen).ackOnCore core0)
-  assertBool "acknowledging every remaining target reaches allAcked"
-    (decide (allAcked
-      (acknowledgeShootdown (acknowledgeShootdown ackedTwo core1 roundGen) core3
-        roundGen)))
-  assertBool "folding acknowledgments over allCores reaches allAcked"
-    (decide (allAcked (allCores.foldl
-      (fun s x => acknowledgeShootdown s x roundGen) opened)))
-  assertBool "a round opened by a non-boot core marks only that core"
-    (allCores.all fun c =>
-      (beginShootdownRound st0 core3).ackOnCore c == (c == core3))
-
--- ----------------------------------------------------------------------------
--- §3.7  Full 4-core state-level shootdown round trip (SM7.A.1–A.6)
--- ----------------------------------------------------------------------------
-
-private def runFullRoundTripChecks : IO Unit := do
-  IO.println "-- §3.7 full 4-core state-level shootdown round trip"
-  -- Core 0 unmaps a page of ASID 5: open the round, post one page-unmap
-  -- descriptor per remote core (the plan §3.2 step-2 loop).
-  let desc : TlbShootdownDescriptor :=
-    { op := .vae1 5 0x1000, initiator := core0, generation := 1 }
-  let opened := beginShootdownRound TlbShootdownState.initial core0
-  let posted? := [core1, core2, core3].foldlM
-    (fun s c => enqueueShootdown s c desc) opened
-  match posted? with
-  | none => assertBool "posting one descriptor per target succeeds" false
-  | some posted => do
-    assertBool "each target sees exactly the round's descriptor"
-      ([core1, core2, core3].all fun c => posted.pendingOnCore c == [desc])
-    assertBool "the initiator's own queue stays empty"
-      (posted.pendingOnCore core0 == [])
-    assertBool "only the initiator is acknowledged while targets pend"
-      (allCores.all fun c => posted.ackOnCore c == (c == core0))
-    -- Each target's SGI handler: drain, (TLBI per descriptor — SM7.B),
-    -- then acknowledge.
-    let step := fun (s : TlbShootdownState) (c : CoreId) =>
-      let (drained, s') := drainShootdowns s c
-      (drained, acknowledgeShootdown s' c s.roundGeneration)
-    let (d1, s1) := step posted core1
-    let (d2, s2) := step s1 core2
-    let (d3, s3) := step s2 core3
-    assertBool "every handler drained exactly the posted descriptor"
-      (d1 == [desc] && d2 == [desc] && d3 == [desc])
-    assertBool "every drained descriptor carries the unmap operands"
-      ((d1 ++ d2 ++ d3).all fun d =>
-        d.op.toAsid == 5 && d.op.toVaddr == 0x1000 && d.initiator == core0)
-    assertBool "after all handlers ran, the wait loop's exit holds"
-      (decide (allAcked s3))
-    assertBool "the completed round leaves the state quiescent"
-      (decide (shootdownQuiescent s3))
-    assertBool "the completed round satisfies the capacity invariant"
-      (decide (pendingBounded s3))
-
--- ----------------------------------------------------------------------------
--- §3.8  Overflow-coalescing enqueue (SM7.A.6 completion cut)
--- ----------------------------------------------------------------------------
-
-private def runCoalescingChecks : IO Unit := do
-  IO.println "-- §3.8 overflow-coalescing enqueue"
-  let st0 := TlbShootdownState.initial
-  match enqueueShootdown st0 core1 descUnmapPage with
-  | none => assertBool "baseline enqueue below capacity succeeds" false
-  | some viaEnqueue =>
-    assertBool "below capacity the coalescing enqueue is exactly enqueueShootdown"
-      (enqueueShootdownOrCoalesce st0 core1 descUnmapPage == viaEnqueue)
-  match enqueueMany st0 core2 (List.replicate maxPendingPerCore descUnmapPage) with
-  | none => assertBool "filling a queue to capacity succeeds" false
-  | some full => do
-    let collapsed := enqueueShootdownOrCoalesce full core2 descAsidRetire
-    assertBool "at capacity the queue collapses to a single full flush"
-      (queueIsExactly (collapsed.pendingOnCore core2) .vmalle1
-        descAsidRetire.initiator)
-    assertBool "the collapsed descriptor carries the requesting initiator"
-      ((collapsed.pendingOnCore core2).all fun d => d.initiator == core2)
-    assertBool "the collapse frames every other core's queue"
-      ([core0, core1, core3].all fun c =>
-        collapsed.pendingOnCore c == full.pendingOnCore c)
-    assertBool "the collapse touches no ack slot"
-      (allCores.all fun c => collapsed.ackOnCore c == full.ackOnCore c)
-    assertBool "the collapsed state satisfies the capacity invariant"
-      (decide (pendingBounded collapsed))
-    assertBool "dropped descriptors are superseded: a full flush is pending"
-      ((collapsed.pendingOnCore core2).any fun d =>
-        d.op == TlbInvalidation.vmalle1)
-    assertBool "after the collapse a normal enqueue succeeds again"
-      ((enqueueShootdown collapsed core2 descUnmapPage).isSome)
-
--- ----------------------------------------------------------------------------
--- §3.9  Round-level composition (the generic capstone, exercised)
--- ----------------------------------------------------------------------------
-
-private def runRoundCompositionChecks : IO Unit := do
-  IO.println "-- §3.9 round-level composition"
-  -- completeShootdownOnCore is the drain+acknowledge composition.
-  match enqueueShootdown (beginShootdownRound TlbShootdownState.initial core0)
-      core2 descUnmapPage with
-  | none => assertBool "round-step setup enqueue succeeds" false
-  | some st => do
-    let done := completeShootdownOnCore st core2
-    assertBool "a completed core's queue is empty"
-      (done.pendingOnCore core2 == [])
-    assertBool "a completed core's flag is acknowledged"
-      (done.ackOnCore core2)
-    assertBool "completing a core equals drain-then-acknowledge"
-      (done == acknowledgeShootdown (drainShootdowns st core2).2 core2
-        st.roundGeneration)
-    assertBool "completing core 2 frames core 1's flag (still down)"
-      (!(done.ackOnCore core1))
-  -- The full generic pipeline: begin → post (foldlM) → complete (foldl).
-  let opened := beginShootdownRound TlbShootdownState.initial core0
-  let targets := [core1, core2, core3]
-  match targets.foldlM (fun s c => enqueueShootdown s c descUnmapPage) opened with
-  | none => assertBool "the round's posting fold succeeds from quiescence" false
-  | some posted => do
-    let final := targets.foldl completeShootdownOnCore posted
-    assertBool "the folded round ends quiescent (the capstone, computed)"
-      (decide (shootdownQuiescent final))
-    -- WS-SM SM7.F.3 (PR #854 review): a completed round returns every
-    -- *queue* to its boot value, but neither the round-generation counter
-    -- nor the acknowledgment vector — both are monotone by design.  Since
-    -- v0.32.113 an acknowledgment names the round it discharged, so a
-    -- completed round leaves every slot AT that round's generation rather
-    -- than back at a boot flag; that is what makes the state quiescent
-    -- (`roundGeneration ≤ ackedGenOnCore c` for every core) while keeping a
-    -- later round distinguishable from this one.
-    assertBool "the folded round empties every queue"
-      (final == { TlbShootdownState.initial with
-                    roundGeneration := final.roundGeneration,
-                    shootdownAck := final.shootdownAck })
-    assertBool "and leaves every core acknowledging exactly this round"
-      (allCores.all fun c => final.ackedGenOnCore c == final.roundGeneration)
-    assertBool "the completed round advanced the generation counter by exactly one"
-      (final.roundGeneration == TlbShootdownState.initial.roundGeneration + 1)
-    assertBool "the closed form: visited cores' queues empty, initiator's untouched"
-      (targets.all (fun c => final.pendingOnCore c == []) &&
-        final.pendingOnCore core0 == opened.pendingOnCore core0)
-  assertBool "a duplicate target is harmless (drained twice, still quiescent)"
-    (match [core1, core1, core2, core3].foldlM
-        (fun s c => enqueueShootdown s c descUnmapPage)
-        (beginShootdownRound TlbShootdownState.initial core0) with
-      | none => false
-      | some posted =>
-        decide (shootdownQuiescent
-          ([core1, core1, core2, core3].foldl completeShootdownOnCore posted)))
-
--- ----------------------------------------------------------------------------
--- §3.10  Pending-queue lock identifiers (the SM7.B.7 seam)
+-- §3.4  Pending-queue lock identifiers (the SM7.B.7 seam)
 -- ----------------------------------------------------------------------------
 
 private def runLockOrderChecks : IO Unit := do
-  IO.println "-- §3.10 pending-queue lock identifiers"
+  IO.println "-- §3.4 pending-queue lock identifiers"
   let l0 : ShootdownQueueLockId := ⟨core0⟩
   let l1 : ShootdownQueueLockId := ⟨core1⟩
   let l3 : ShootdownQueueLockId := ⟨core3⟩
@@ -1238,62 +1040,6 @@ private def runLockOrderChecks : IO Unit := do
     ((⟨⟩ : ShootdownRoundLockId) == default &&
       default == (⟨⟩ : ShootdownRoundLockId))
 
--- ----------------------------------------------------------------------------
--- §3.11  SystemState mount (the plan §4.1 "ConcurrencyState" placement)
--- ----------------------------------------------------------------------------
-
-private def runMountChecks : IO Unit := do
-  IO.println "-- §3.11 SystemState mount"
-  let st : SeLe4n.Model.SystemState := default
-  assertBool "the default SystemState mounts the quiescent boot state"
-    (st.tlbShootdown == TlbShootdownState.initial)
-  assertBool "the mounted state is quiescent (decidable instance)"
-    (decide (shootdownQuiescent st.tlbShootdown))
-  assertBool "the mounted state satisfies the capacity invariant"
-    (decide (pendingBounded st.tlbShootdown))
-  assertBool "record updates elsewhere frame the mounted state"
-    (({ st with tlb := SeLe4n.Model.TlbState.empty }).tlbShootdown ==
-      st.tlbShootdown)
-
--- ----------------------------------------------------------------------------
--- §3.12  Partial-online (masked) round — PR #838 review P1
--- ----------------------------------------------------------------------------
-
-private def runMaskedRoundChecks : IO Unit := do
-  IO.println "-- §3.12 partial-online (masked) round"
-  -- smp_max_cores=2 shape: cores 0 (initiator) and 1 online; 2, 3 offline.
-  let opened := beginShootdownRoundFor TlbShootdownState.initial core0 [core1]
-  assertBool "offline cores are born-acknowledged, online target is not"
-    (opened.ackOnCore core0 && !(opened.ackOnCore core1) &&
-      opened.ackOnCore core2 && opened.ackOnCore core3)
-  assertBool "the masked round genuinely waits on the online target"
-    (!(decide (allAcked opened)))
-  match enqueueShootdown opened core1 descUnmapPage with
-  | none => assertBool "posting to the online target succeeds" false
-  | some posted => do
-    let final := [core1].foldl completeShootdownOnCore posted
-    assertBool "the round completes without cores 2/3 ever acknowledging"
-      (decide (allAcked final))
-    -- WS-SM SM7.F.3 (PR #854 review): queues return to boot; the
-    -- round-generation counter and the acknowledgment vector stay advanced
-    -- (both monotone by design — an acknowledgment now names its round).
-    -- The masked round's point is that cores 2/3 reach quiescence without
-    -- ever acknowledging: they are born at the round's generation.
-    assertBool "the completed masked round is quiescent with queues at boot"
-      (decide (shootdownQuiescent final) &&
-        final == { TlbShootdownState.initial with
-                     roundGeneration := final.roundGeneration,
-                     shootdownAck := final.shootdownAck })
-    assertBool "every core acknowledges the masked round, targets and non-targets alike"
-      (allCores.all fun c => final.ackedGenOnCore c == final.roundGeneration)
-    assertBool "the completed masked round advanced the generation by one"
-      (final.roundGeneration == 1)
-  assertBool "smp_enabled=false shape: a no-target round is immediately done"
-    (decide (allAcked (beginShootdownRoundFor TlbShootdownState.initial core0 [])))
-  assertBool "all-online masked round equals the unmasked round"
-    (beginShootdownRoundFor TlbShootdownState.initial core2 allCores ==
-      beginShootdownRound TlbShootdownState.initial core2)
-
 -- ============================================================================
 -- §4  SM7.B runtime assertions (protocol layer)
 -- ============================================================================
@@ -1305,6 +1051,13 @@ private def asid5 : SeLe4n.ASID := ⟨5⟩
 private def vaddrPage : SeLe4n.VAddr := fixtureUserVAddr 0x1000
 private def opUnmapTarget : TlbInvalidation :=
   encodePageInvalidation asid5 vaddrPage
+
+-- The vmalle1-dominance collapse (the Rust mailbox's; the kernel runs none
+-- of it): a vmalle1-free operand list is returned unchanged, a vmalle1-carrying
+-- one collapses to the single full flush (`collapseShootdownOps_effect_eq` is
+-- its effect).
+example : collapseShootdownOps [opUnmapTarget] = [opUnmapTarget] := by decide
+example : collapseShootdownOps [opUnmapTarget, .vmalle1] = [.vmalle1] := by decide
 
 private def entryTarget : SeLe4n.Model.TlbEntry :=
   { asid := asid5, vaddr := vaddrPage,
@@ -1367,63 +1120,35 @@ private def runInvalidationSemanticsChecks : IO Unit := do
 -- ----------------------------------------------------------------------------
 
 private def runBroadcastChecks : IO Unit := do
-  IO.println "-- §4.2 broadcast round (open + post + SGI emission)"
+  IO.println "-- §4.2 broadcast round (post onto the lanes)"
   let st : SeLe4n.Model.SystemState := default
-  match tlbShootdownBroadcast st core0 (shootdownTargets core0)
-      opUnmapTarget with
-  | none => assertBool "the broadcast succeeds from quiescence" false
-  | some (posted, sgis) => do
-    assertBool "one .tlbShootdownReq SGI per target, in order"
-      (sgis == [(core1, .tlbShootdownReq), (core2, .tlbShootdownReq),
-                (core3, .tlbShootdownReq)])
-    assertBool "each target's queue holds exactly the round descriptor"
-      ([core1, core2, core3].all fun c =>
-        queueIsExactly (posted.tlbShootdown.pendingOnCore c) opUnmapTarget core0)
-    assertBool "the initiator's own queue stays empty"
-      (posted.tlbShootdown.pendingOnCore core0 == [])
-    assertBool "only the initiator is acknowledged after posting"
-      (allCores.all fun c =>
-        posted.tlbShootdown.ackOnCore c == (c == core0))
-    assertBool "the broadcast frames the object store"
-      (posted.objectIds.length == st.objectIds.length)
-    assertBool "the posted state satisfies the capacity invariant"
-      (decide (pendingBounded posted.tlbShootdown))
+  let posted := tlbShootdownBroadcastCoalescing st core0 (shootdownTargets core0) opUnmapTarget
+  assertBool "the round's targets are the other cores, in order (one SGI each)"
+    (shootdownTargets core0 == [core1, core2, core3])
+  assertBool "each target's lane from the initiator holds exactly the round's operand"
+    ([core1, core2, core3].all fun c => laneOps posted.tlbShootdown.lanes c core0 == [opUnmapTarget])
+  assertBool "the initiator is owed nothing"
+    (owedOn posted core0 == [])
+  assertBool "the broadcast frames the object store"
+    (posted.objectIds.length == st.objectIds.length)
 
 -- ----------------------------------------------------------------------------
--- §4.3  The .tlbShootdownReq handler transitions (SM7.B.3)
+-- §4.3  The .tlbShootdownReq handler (SM7.B.3)
 -- ----------------------------------------------------------------------------
 
 private def runHandlerChecks : IO Unit := do
-  IO.println "-- §4.3 .tlbShootdownReq handler transitions"
+  IO.println "-- §4.3 .tlbShootdownReq handler"
   let st0 : SeLe4n.Model.SystemState := default
-  match tlbShootdownBroadcast st0 core0 (shootdownTargets core0)
-      opUnmapTarget with
-  | none => assertBool "handler-scenario setup broadcast succeeds" false
-  | some (posted, _) => do
-    -- drain half: queue emptied, nothing else
-    let (drainSt, drained) := tlbShootdownDrainOnCore posted core2
-    assertBool "the drain half returns the posted descriptor"
-      (queueIsExactly drained opUnmapTarget core0)
-    assertBool "the drain half does not acknowledge"
-      (!(drainSt.tlbShootdown.ackOnCore core2))
-    -- ack half: the handling core's flag
-    let ackSt := tlbShootdownAckOnCore drainSt core2 drained
-      posted.tlbShootdown.roundGeneration
-    assertBool "the ack half sets exactly the handling core's flag"
-      (ackSt.tlbShootdown.ackOnCore core2 &&
-        !(ackSt.tlbShootdown.ackOnCore core1))
-    -- composed handler = drain + retire + ack
-    let handled := handleTlbShootdownReqOnCore posted core2
-    assertBool "the composed handler equals its two halves"
-      (handled.tlbShootdown == ackSt.tlbShootdown)
-    let board : Board := { st := posted, cached := .replicate numCores seededTlb }
-    assertBool "the operands the handler drained retire the target on its core alone"
-      (!(tlbHasEntry ((board.handle core2).on core2) entryTarget) &&
-        tlbHasEntry ((board.handle core2).on core2) entryOtherVaddr &&
-        tlbHasEntry ((board.handle core2).on core1) entryTarget)
-    assertBool "a duplicate SGI is harmless (handler idempotent)"
-      (let again := handleTlbShootdownReqOnCore handled core2
-       again.tlbShootdown == handled.tlbShootdown)
+  let posted := tlbShootdownBroadcastCoalescing st0 core0 (shootdownTargets core0) opUnmapTarget
+  let board : Board := { st := posted, cached := .replicate numCores seededTlb }
+  assertBool "the operands a target is owed retire the target on its core alone"
+    (!(tlbHasEntry ((board.handle core2).on core2) entryTarget) &&
+      tlbHasEntry ((board.handle core2).on core2) entryOtherVaddr &&
+      tlbHasEntry ((board.handle core2).on core1) entryTarget)
+  assertBool "a duplicate SGI is harmless (the handler retires nothing more)"
+    (((board.handle core2).handle core2).on core2 == (board.handle core2).on core2)
+  assertBool "the handler commits nothing: the lanes empty at the initiator's catch-up"
+    ((board.handle core2).st.tlbShootdown.lanes == posted.tlbShootdown.lanes)
 
 -- ----------------------------------------------------------------------------
 -- §4.4  The full protocol round + Theorem 3.3.1, computed (SM7.B.8)
@@ -1432,36 +1157,25 @@ private def runHandlerChecks : IO Unit := do
 private def runProtocolRoundChecks : IO Unit := do
   IO.println "-- §4.4 full protocol round + Theorem 3.3.1 (computed)"
   let st0 : SeLe4n.Model.SystemState := default
-  match shootdownRound st0 core1 (shootdownTargets core1)
-      opUnmapTarget with
-  | none => assertBool "the protocol round completes from quiescence" false
-  | some final => do
-    assertBool "the completed round is quiescent (queues + acks)"
-      (decide (shootdownQuiescent final.tlbShootdown))
-    assertBool "the completed round reaches the wait loop's exit"
-      (decide (allAcked final.tlbShootdown))
+  let posted := tlbShootdownBroadcastCoalescing st0 core1 (shootdownTargets core1) opUnmapTarget
+  assertBool "the round's catch-up returns the lanes to boot"
+    (lanesEmpty (shootdownCatchUpPerCoreFrom posted core1))
   -- Theorem 3.3.1, run: every core has cached the covered entry; the round's
-  -- initiator retires its own operand and each target what its handler drains.
-  match tlbShootdownBroadcast st0 core1 (shootdownTargets core1) opUnmapTarget with
-  | none => assertBool "the round posts from quiescence" false
-  | some (posted, _) => do
-    let board : Board := { st := st0, cached := .replicate numCores seededTlb }
-    let post := (shootdownTargets core1).foldl Board.handle (board.committedBy core1 posted)
-    assertBool "3.3.1: no core retains the covered entry"
-      (allCores.all fun c => !(tlbHasEntry (post.on c) entryTarget))
-    assertBool "3.3.1 selectivity: every core keeps uncovered entries"
-      (allCores.all fun c =>
-        tlbHasEntry (post.on c) entryOtherVaddr &&
-        tlbHasEntry (post.on c) entryOtherAsid)
-  match tlbShootdownBroadcast st0 core0 [core1] opUnmapTarget with
-  | none => assertBool "the masked round posts from quiescence" false
-  | some (posted, _) => do
-    let board : Board := { st := st0, cached := .replicate numCores seededTlb }
-    let post := (shootdownTargets core0).foldl Board.handle (board.committedBy core0 posted)
-    assertBool "a core outside a masked round keeps its entry"
-      (tlbHasEntry (post.on core2) entryTarget &&
-        !(tlbHasEntry (post.on core0) entryTarget) &&
-        !(tlbHasEntry (post.on core1) entryTarget))
+  -- initiator retires its own operand and each target what it is owed.
+  let board : Board := { st := st0, cached := .replicate numCores seededTlb }
+  let post := (shootdownTargets core1).foldl Board.handle (board.committedBy core1 posted)
+  assertBool "3.3.1: no core retains the covered entry"
+    (allCores.all fun c => !(tlbHasEntry (post.on c) entryTarget))
+  assertBool "3.3.1 selectivity: every core keeps uncovered entries"
+    (allCores.all fun c =>
+      tlbHasEntry (post.on c) entryOtherVaddr &&
+      tlbHasEntry (post.on c) entryOtherAsid)
+  let maskedPost := tlbShootdownBroadcastCoalescing st0 core0 [core1] opUnmapTarget
+  let post := (shootdownTargets core0).foldl Board.handle (board.committedBy core0 maskedPost)
+  assertBool "a core outside a masked round keeps its entry"
+    (tlbHasEntry (post.on core2) entryTarget &&
+      !(tlbHasEntry (post.on core0) entryTarget) &&
+      !(tlbHasEntry (post.on core1) entryTarget))
 
 -- ----------------------------------------------------------------------------
 -- §4.5  Coalescing posting + shootdown-aware kernel operations (SM7.B.9/B.10)
@@ -1483,11 +1197,9 @@ private def runCallerWrapperChecks : IO Unit := do
     | .ok ((), stUnmapped) => do
       assertBool "the unmap posts the page operand to every other core"
         ([core1, core2, core3].all fun c =>
-          queueIsExactly (stUnmapped.tlbShootdown.pendingOnCore c) opUnmapTarget
-            core0)
-      assertBool "the unmap opens a round waited on every target"
-        (allCores.all fun c =>
-          stUnmapped.tlbShootdown.ackOnCore c == (c == core0))
+          laneOps stUnmapped.tlbShootdown.lanes c core0 == [opUnmapTarget])
+      assertBool "the unmap leaves a round for the seam to run"
+        (shootdownPostedBy stUnmapped core0)
       assertBool "the page-table mapping is gone"
         (match vspaceLookup asid5 vaddrPage stUnmapped with
           | .error _ => true
@@ -1498,40 +1210,16 @@ private def runCallerWrapperChecks : IO Unit := do
         vspaceScenarioState with
       | .error e => e == SeLe4n.Model.KernelError.asidNotBound
       | .ok _ => false)
-  -- capacity overflow: 17 rounds without a runtime catch-up coalesce
+  -- capacity overflow: 17 rounds without a runtime catch-up stay within the
+  -- lane: every fifth posting collapses it to one full flush.
   let overflow := (List.range 17).foldl
     (fun s i => tlbShootdownBroadcastCoalescing s core0
       (shootdownTargets core0)
       (encodePageInvalidation ⟨5⟩ (SeLe4n.VAddr.ofNat (4096 * (i + 1)))))
     vspaceScenarioState
   assertBool "17 uncaught rounds coalesce to a bounded full flush"
-    (decide (pendingBounded overflow.tlbShootdown) &&
-      [core1, core2, core3].all (fun c =>
-        (overflow.tlbShootdown.pendingOnCore c).any
-          (fun d => d.op == TlbInvalidation.vmalle1)))
-
--- ----------------------------------------------------------------------------
--- §4.6  Wait loop + timeout verdicts (SM7.B.5/B.6)
--- ----------------------------------------------------------------------------
-
-private def runWaitLoopChecks : IO Unit := do
-  IO.println "-- §4.6 wait loop + timeout verdicts"
-  let opened := beginShootdownRound TlbShootdownState.initial core0
-  -- poll trace: one more target acks per poll index
-  let states : Nat → TlbShootdownState := fun n =>
-    (allCores.take n).foldl
-      (fun s x => acknowledgeShootdown s x opened.roundGeneration) opened
-  match waitAllAckedBounded 10 states with
-  | none => assertBool "the wait observes the completing round" false
-  | some n => do
-    assertBool "the wait exits at a genuinely all-acked poll"
-      (decide (allAcked (states n)))
-    assertBool "the wait exits at the first all-acked poll"
-      (n == 4 && !(decide (allAcked (states 3))))
-  assertBool "a never-acked round is a genuine timeout (none)"
-    ((waitAllAckedBounded 6 (fun _ => opened)).isNone)
-  assertBool "an already-quiescent state satisfies the wait at once"
-    (waitAllAckedBounded 3 (fun _ => TlbShootdownState.initial) == some 0)
+    ([core1, core2, core3].all fun c =>
+      laneOps overflow.tlbShootdown.lanes c core0 == [TlbInvalidation.vmalle1])
 
 -- ----------------------------------------------------------------------------
 -- §4.7  The round's cross-domain lock-set (SM7.B.7)
@@ -1567,14 +1255,14 @@ private def runProtocolLockSetChecks : IO Unit := do
 private def runDiffRecoveryChecks : IO Unit := do
   IO.println "-- §4.8 runtime-seam diff recovery + live-entry constants"
   let pre : SeLe4n.Model.SystemState := default
-  assertBool "an untouched commit pokes nobody"
-    (shootdownPostedTargets pre pre == [])
+  assertBool "an untouched commit runs no round"
+    (!(shootdownPostedBy pre core0))
   let post := tlbShootdownBroadcastCoalescing pre core0
     (shootdownTargets core0) opUnmapTarget
-  assertBool "a posting commit's posted targets are the round targets"
-    (shootdownPostedTargets pre post == [core1, core2, core3])
+  assertBool "a posting commit's lanes hold work on every round target"
+    ([core1, core2, core3].all fun t => post.tlbShootdown.lanes.count t core0 != 0)
   assertBool "the posted operands dedup to the round's operand"
-    (shootdownPostedOps pre post == [opUnmapTarget])
+    (owedBy post core0 == [opUnmapTarget])
   assertBool "the live entry issues TLBIs in the platform sharing domain"
     (SeLe4n.Kernel.shootdownSharingDomain == .inner)
   assertBool "the wait budget matches the pinned HAL constant"
@@ -1614,44 +1302,24 @@ private def rtMultiState : SeLe4n.Model.SystemState :=
 private def runCompletionCutChecks : IO Unit := do
   IO.println "-- §4.9 completion cut: bundle carriage + commutativity + capstones"
   let quiescent : SeLe4n.Model.SystemState := default
-  -- (a) the 12th proofLayerInvariantBundle conjunct at boot
-  assertBool "the boot state satisfies the bundle's shootdown capacity conjunct"
-    (decide (pendingBounded (default : SeLe4n.Model.SystemState).tlbShootdown))
-  -- (b) positive diff characterization + coalescing-round capstones, computed
+  -- (a) the lanes at boot: nothing owed anywhere
+  assertBool "the boot state's lanes owe nothing"
+    (lanesEmpty (default : SeLe4n.Model.SystemState))
+  -- (b) the coalescing round and its catch-up, computed
   let posted := tlbShootdownBroadcastCoalescing quiescent core0
     (shootdownTargets core0) opUnmapTarget
-  assertBool "the coalescing round's posted targets are exactly its target set"
-    (shootdownPostedTargets quiescent posted == shootdownTargets core0)
-  let final := (shootdownTargets core0).foldl handleTlbShootdownReqOnCore
-    (tlbShootdownLocal posted opUnmapTarget)
-  -- A commit that only drains queues opened no round and owes no request,
-  -- although every target's queue changed.
-  assertBool "a draining commit pokes nobody"
-    (shootdownPostedTargets posted final == [] &&
-      (shootdownTargets core0).all fun c =>
-        final.tlbShootdown.pendingOnCore c != posted.tlbShootdown.pendingOnCore c)
-  assertBool "the live coalescing round restores quiescence"
-    (decide (shootdownQuiescent final.tlbShootdown))
-  assertBool "the live coalescing round reaches allAcked"
-    (decide (allAcked final.tlbShootdown))
-  assertBool "the completed round preserves the capacity conjunct"
-    (decide (pendingBounded final.tlbShootdown))
-  -- (c) handler commutativity, computed on the posted state
-  let ab := handleTlbShootdownReqOnCore
-    (handleTlbShootdownReqOnCore posted core1) core2
-  let ba := handleTlbShootdownReqOnCore
-    (handleTlbShootdownReqOnCore posted core2) core1
-  assertBool "distinct-core handler steps commute (shootdown projection)"
-    (decide (ab.tlbShootdown = ba.tlbShootdown))
-  -- (d) the vmalle1-dominance operand collapse
-  assertBool "a vmalle1-free operand list is returned unchanged"
-    (collapseShootdownOps [opUnmapTarget] == [opUnmapTarget])
-  assertBool "a vmalle1-carrying list collapses to the single full flush"
-    (collapseShootdownOps [opUnmapTarget, .vmalle1] == [.vmalle1])
-  assertBool "the collapse is effect-exact on the seeded view"
-    (let retireAll := fun ops => ops.foldl (fun es op => Board.retire op es) seededTlb
-     let collapsed := retireAll (collapseShootdownOps [opUnmapTarget, .vmalle1])
-     collapsed == retireAll [opUnmapTarget, .vmalle1] && collapsed.isEmpty)
+  assertBool "the coalescing round's lanes with work are exactly its target set"
+    (allCores.filter (fun t => posted.tlbShootdown.lanes.count t core0 != 0) ==
+      shootdownTargets core0)
+  let final := shootdownCatchUpPerCoreFrom (tlbShootdownLocal posted opUnmapTarget) core0
+  -- A commit that only empties lanes opened no round and owes no request.
+  assertBool "a catch-up leaves no round to run"
+    (!(shootdownPostedBy final core0))
+  assertBool "the live coalescing round returns the lanes to boot"
+    (lanesEmpty final)
+  -- (d) the vmalle1-dominance operand collapse is the Rust mailbox's, and
+  -- the kernel runs none of it: its samples are the examples beside the
+  -- `collapseShootdownOps` anchors above.
   -- (e) round-lock CAS model walks
   assertBool "the CAS acquires a free round lock" (roundLockTryAcquire false).1
   assertBool "a held round lock rejects the CAS" (!(roundLockTryAcquire true).1)
@@ -1660,19 +1328,12 @@ private def runCompletionCutChecks : IO Unit := do
        (roundLockTryAcquire (roundLockTryAcquire false).2).1))
   assertBool "a release re-enables acquisition"
     (roundLockTryAcquire (roundLockRelease true)).1
-  -- (f) the bounded wait returns the least all-acked poll index
-  let states : Nat → TlbShootdownState := fun n =>
-    if n < 2 then beginShootdownRound TlbShootdownState.initial core0
-    else TlbShootdownState.initial
-  assertBool "the bounded wait returns the least all-acked poll index"
-    (waitAllAckedBounded 5 states == some 2)
   -- (g) remap-only map rounds: a fresh map is inert, a remap posts
   assertBool "a fresh map posts no round (no prior translation)"
     (!(vspaceHasTranslation vspaceScenarioState asid5 vaddrPage) &&
      (match vspaceMapPageCheckedWithShootdownFromState core0 asid5 vaddrPage
         (SeLe4n.PAddr.ofNat 0x2000) .readOnly vspaceScenarioState with
-      | .ok ((), st') => allCores.all fun c =>
-          st'.tlbShootdown.pendingOnCore c == []
+      | .ok ((), st') => lanesEmpty st'
       | .error _ => false))
   -- The model's remap discipline: a one-step replace is a
   -- .targetSlotOccupied, seL4's DeleteFirst (`vspaceMapPageCheckedWithFlushFromState_ok_fresh`),
@@ -1696,13 +1357,11 @@ private def runCompletionCutChecks : IO Unit := do
         | .error _ => false
         | .ok ((), stUnmapped) =>
             ([core1, core2, core3].all fun c =>
-              queueHasOp (stUnmapped.tlbShootdown.pendingOnCore c) opUnmapTarget
-                core0) &&
+              (laneOps stUnmapped.tlbShootdown.lanes c core0).contains opUnmapTarget) &&
             (match vspaceMapPageCheckedWithShootdownFromState core0 asid5
                 vaddrPage (SeLe4n.PAddr.ofNat 0x6000) .readOnly stUnmapped with
              | .ok ((), stRemapped) =>
-                 decide (stRemapped.tlbShootdown = stUnmapped.tlbShootdown) &&
-                 decide (pendingBounded stRemapped.tlbShootdown)
+                 stRemapped.tlbShootdown.lanes == stUnmapped.tlbShootdown.lanes
              | .error _ => false))
   -- (i) the destroy cleanup the in-place retype ran (kept for the finalising
   -- delete; the retype itself is retired, WS-ZA ZA5.4 part 14).
@@ -1717,7 +1376,7 @@ private def runCompletionCutChecks : IO Unit := do
      | _ => false)
   assertBool "the destroy cleanup of a non-vspaceRoot posts nothing"
     (match SeLe4n.Kernel.lifecyclePreRetypeCleanup rtSt rtEp (.endpoint {}) (.endpoint {}) with
-     | .ok st' => allCores.all fun c => st'.tlbShootdown.pendingOnCore c == []
+     | .ok st' => lanesEmpty st'
      | .error _ => false)
 
 -- ----------------------------------------------------------------------------
@@ -1807,12 +1466,10 @@ private def runLiveDispatchChecks : IO Unit := do
       (udRecord st' == none)
     assertBool "the live unmap posts the page operand to every other core"
       ([core1, core2, core3].all fun c =>
-        queueHasOp (st'.tlbShootdown.pendingOnCore c)
-          (encodePageInvalidation asid5 udVaddr) core0)
-    assertBool "the live unmap keeps the initiator's queue empty"
-      (st'.tlbShootdown.pendingOnCore core0 == [])
-    assertBool "the live unmap preserves the capacity conjunct"
-      (decide (pendingBounded st'.tlbShootdown))
+        (laneOps st'.tlbShootdown.lanes c core0).contains
+          (encodePageInvalidation asid5 udVaddr))
+    assertBool "the live unmap owes the initiator nothing"
+      (owedOn st' core0 == [])
   -- A frame capability that records no mapping: nothing to unmap, no round.
   match udMapped [(SeLe4n.Slot.ofNat 1, udFrameCap [.read])] with
   | .error e => assertBool s!"the unrecorded scenario builds (got {repr e})" false
@@ -1827,7 +1484,7 @@ private def runLiveDispatchChecks : IO Unit := do
     | .ok ((), st') =>
       assertBool "a capability with no record unmaps nothing and posts no round"
         ((match vspaceLookup asid5 udVaddr st' with | .ok _ => true | .error _ => false) &&
-         [core1, core2, core3].all fun c => st'.tlbShootdown.pendingOnCore c == [])
+         lanesEmpty st')
   -- NO CAP: empty slot 0 → the CSpace lookup fails closed.
   assertBool "a live .vspaceUnmap with no cap fails with invalidCapability"
     (match udDispatch [] with
@@ -1854,7 +1511,8 @@ private def runDebtClosureChecks : IO Unit := do
   -- The Lean half of the SM7.B debt-(1) op-tag pairing: each operand
   -- transmits the (op_tag, asid, vaddr) triple the Rust
   -- `decode_tlb_invalidation` round-trips.  Pins the encoding the live
-  -- `publishShootdownOps` sends per descriptor.
+  -- `publishShootdownLanes` sends per slot: a slot's head word carries the
+  -- tag and ASID, and `laneSlotOpTag` reads the tag back as the encoder wrote it.
   assertBool "vmalle1 encodes to (op_tag 0, asid 0, vaddr 0)"
     (TlbInvalidation.vmalle1.toOpTag == 0 &&
      TlbInvalidation.vmalle1.toAsid == 0 &&
@@ -1871,16 +1529,21 @@ private def runDebtClosureChecks : IO Unit := do
     ([TlbInvalidation.vmalle1, opUnmapTarget, encodeAsidInvalidation asid5,
       TlbInvalidation.vale1 (UInt16.ofNat 5) (UInt64.ofNat 0x1000)].all
       fun op => op.toOpTag.toNat < 4)
-  -- withLockSet pendingBounded carriage (debt (5) slice): a 2PL bracket
-  -- whose guarded action frames the shootdown state preserves the
-  -- capacity conjunct.  Witness on a built state with the identity action.
+  assertBool "a slot's head word hands the HAL the operand's own tag and ASID"
+    ([TlbInvalidation.vmalle1, opUnmapTarget, encodeAsidInvalidation asid5,
+      TlbInvalidation.vale1 (UInt16.ofNat 5) (UInt64.ofNat 0x1000)].all fun op =>
+      SeLe4n.Kernel.laneSlotOpTag op.headWord == op.toOpTag &&
+        (op.headWord % 65536).toUInt16 == op.toAsid)
+  -- withLockSet carriage (debt (5) slice): a 2PL bracket whose guarded action
+  -- frames the shootdown state leaves the lanes as they were.  Witness on a
+  -- built state with the identity action.
   let lockSt : SeLe4n.Model.SystemState :=
     default
-  assertBool "withLockSet over a shootdown-framing action preserves pendingBounded"
-    (decide (SeLe4n.Kernel.Architecture.pendingBounded
-      ((SeLe4n.Kernel.Concurrency.withLockSet SeLe4n.Kernel.Concurrency.LockSet.empty
+  assertBool "withLockSet over a shootdown-framing action leaves the lanes"
+    (((SeLe4n.Kernel.Concurrency.withLockSet SeLe4n.Kernel.Concurrency.LockSet.empty
         core0 (fun s => (s, ()))
-        ⟨lockSt, SeLe4n.Kernel.Concurrency.LockState.unheld⟩).1.kernel).tlbShootdown))
+        ⟨lockSt, SeLe4n.Kernel.Concurrency.LockState.unheld⟩).1.kernel).tlbShootdown.lanes ==
+      lockSt.tlbShootdown.lanes)
 
 -- ----------------------------------------------------------------------------
 -- §5.1  Per-core TLB model: accessors + local ops (SM7.C.1-C.3)
@@ -1892,11 +1555,17 @@ private def perCoreSeeded : Board :=
   { st := default, cached := .replicate numCores seededTlb }
 
 /-- A complete live round on `b`: `initiator`'s commit posts `op` to `targets`,
-retires it on itself, and each target's handler drains its queue. -/
+retires it on itself, and each target's handler retires what it is owed. -/
 private def boardRound? (b : Board) (initiator : CoreId) (targets : List CoreId)
     (op : TlbInvalidation) : Option Board :=
-  (tlbShootdownBroadcast b.st initiator targets op).map fun r =>
-    targets.foldl Board.handle (b.committedBy initiator r.1)
+  some (targets.foldl Board.handle
+    (b.committedBy initiator (tlbShootdownBroadcastCoalescing b.st initiator targets op)))
+
+/-- `st` with initiator `c` owing target `t` the invalidation `op` on its lanes. -/
+private def owe (st : SeLe4n.Model.SystemState) (t c : CoreId) (op : TlbInvalidation) :
+    SeLe4n.Model.SystemState :=
+  { st with tlbShootdown := { st.tlbShootdown with
+      lanes := st.tlbShootdown.lanes.enqueue t c op } }
 
 private def runPerCoreTlbLocalChecks : IO Unit := do
   IO.println "-- §5.1 per-core TLB model: accessors + local ops"
@@ -1917,33 +1586,22 @@ private def runPerCoreTlbLocalChecks : IO Unit := do
 
 private def runPerCoreTlbBroadcastChecks : IO Unit := do
   IO.println "-- §5.2 per-core TLB model: cross-core invalidation + Theorem 3.3.1"
-  match tlbInvalidateOnAllCores perCoreSeeded.st core0 (shootdownTargets core0)
-      opUnmapTarget with
-  | none =>
-    assertBool "cross-core invalidation from a quiescent state succeeds" false
-  | some (st', sgis) => do
-    -- SM7.C.4: one .tlbShootdownReq SGI per target, in order.
-    assertBool "the broadcast emits one .tlbShootdownReq SGI per target"
-      (sgis == [(core1, .tlbShootdownReq), (core2, .tlbShootdownReq),
-                (core3, .tlbShootdownReq)])
-    -- SM7.C.4: the round posts to the SM7.A shootdown state (the wiring
-    -- that makes perCoreTlb a genuine consumer of tlbShootdown).
-    assertBool "the broadcast posts the operand to every target's shootdown queue"
-      ([core1, core2, core3].all fun c =>
-        queueHasOp (st'.tlbShootdown.pendingOnCore c) opUnmapTarget core0)
-    assertBool "the broadcast keeps the initiator's shootdown queue empty"
-      (st'.tlbShootdown.pendingOnCore core0 == [])
-    -- SM7.B/C: the shootdown capacity conjunct (12th) is preserved.
-    assertBool "the broadcast preserves the shootdown capacity conjunct"
-      (decide (pendingBounded st'.tlbShootdown))
-    -- SM7.C.4/C.7: the broadcast frames the page-table subsystem
-    -- (objects unchanged ⇒ resolveAsidRoot preserved).
-    assertBool "the broadcast frames the object store"
-      (st'.objectIds.length == perCoreSeeded.st.objectIds.length)
-  -- SM7.C.4: from the quiescent boot state the broadcast always succeeds.
-  assertBool "cross-core invalidation from the quiescent boot state succeeds"
-    ((tlbInvalidateOnAllCores perCoreSeeded.st core0 (shootdownTargets core0)
-      opUnmapTarget).isSome)
+  let st' := tlbShootdownBroadcastCoalescing perCoreSeeded.st core0 (shootdownTargets core0)
+    opUnmapTarget
+  -- SM7.C.4: one .tlbShootdownReq SGI per target, in order.
+  assertBool "the round's targets are every other core, in order"
+    (shootdownTargets core0 == [core1, core2, core3])
+  -- SM7.C.4: the round posts to the shootdown lanes (the wiring that makes
+  -- perCoreTlb a genuine consumer of tlbShootdown).
+  assertBool "the broadcast posts the operand to every target's lane"
+    ([core1, core2, core3].all fun c =>
+      (laneOps st'.tlbShootdown.lanes c core0).contains opUnmapTarget)
+  assertBool "the broadcast owes the initiator nothing"
+    (owedOn st' core0 == [])
+  -- SM7.C.4/C.7: the broadcast frames the page-table subsystem
+  -- (objects unchanged ⇒ resolveAsidRoot preserved).
+  assertBool "the broadcast frames the object store"
+    (st'.objectIds.length == perCoreSeeded.st.objectIds.length)
 
 -- ----------------------------------------------------------------------------
 -- §5.3  Per-core TLB: the operational round (the live drain), the total
@@ -1965,15 +1623,6 @@ private def runPerCoreTlbOperationalChecks : IO Unit := do
       (allCores.all fun c =>
         tlbHasEntry (final.on c) entryOtherVaddr &&
         tlbHasEntry (final.on c) entryOtherAsid)
-    assertBool "the per-core round's shootdown state equals the single-view round's"
-      (decide ((shootdownRound perCoreSeeded.st core0 (shootdownTargets core0)
-        opUnmapTarget).map (·.tlbShootdown) = some final.tlbShootdown))
-  -- SM7.C.4 total form: never fails.
-  let coRound := tlbInvalidateOnAllCoresCoalescing perCoreSeeded.st core0
-    (shootdownTargets core0) opUnmapTarget
-  assertBool "the coalescing form emits one .tlbShootdownReq per target"
-    (coRound.2 == [(core1, .tlbShootdownReq), (core2, .tlbShootdownReq),
-                   (core3, .tlbShootdownReq)])
   assertBool "a board that has cached nothing is sound"
     (Board.sound (Board.cold default))
   assertBool "a cached entry whose ASID resolves to nothing is not sound"
@@ -1982,19 +1631,14 @@ private def runPerCoreTlbOperationalChecks : IO Unit := do
   -- `completeShootdownRounds` runs) drains the INITIATOR's own view too — the
   -- `tlbiForSharing` broadcast reaches the issuing PE, and `shootdownTargets`
   -- excludes it.  Seed a posted round, then run the catch-up.
-  match tlbShootdownBroadcast perCoreSeeded.st core0 (shootdownTargets core0)
-      opUnmapTarget with
-  | none => assertBool "the round posts from the quiescent seed" false
-  | some (posted, _) => do
-    let board : Board := { perCoreSeeded with st := posted }
-    let caught := board.catchUp core0 [opUnmapTarget]
-    assertBool "the live catch-up drains every core's covered entry"
-      (allCores.all fun c => !(tlbHasEntry (caught.on c) entryTarget))
-    -- Trace-safety (computed): the catch-up's `tlbShootdown` effect equals the
-    -- SM7.B single-view target fold's — the initiator drain is perCoreTlb-only.
-    assertBool "the catch-up is trace-safe (shootdown state = single-view target fold)"
-      (decide (caught.tlbShootdown =
-        ((shootdownTargets core0).foldl handleTlbShootdownReqOnCore posted).tlbShootdown))
+  let posted := tlbShootdownBroadcastCoalescing perCoreSeeded.st core0 (shootdownTargets core0)
+    opUnmapTarget
+  let board : Board := { perCoreSeeded with st := posted }
+  let caught := board.catchUp core0
+  assertBool "the live catch-up drains every core's covered entry"
+    (allCores.all fun c => !(tlbHasEntry (caught.on c) entryTarget))
+  assertBool "and empties the initiator's lanes"
+    (lanesEmpty caught.st)
 
 -- ----------------------------------------------------------------------------
 -- §5.4  SM7.F.1 — the translation-walk fill seam (perCoreTlb made fillable)
@@ -2051,15 +1695,12 @@ private def runPerCoreTlbPendingAwareChecks : IO Unit := do
       -- only because it never allowed a real stale entry at all).
       assertBool "a stale cached entry with NO pending shootdown FAILS the check (F.2)"
         (!(Board.sound stStale))
-      -- Post a shootdown descriptor covering the page on core0 ⇒ the SAME
-      -- stale entry becomes ADMISSIBLE (the pending disjunct) — the exact
-      -- behaviour the honest invariant adds over the unconditional one.
-      match enqueueShootdown stStale.tlbShootdown core0 descUnmapPage with
-      | none => assertBool "the covering descriptor enqueues" false
-      | some sd =>
-        let stPending := { stStale with st := { unmapped with tlbShootdown := sd } }
-        assertBool "the same stale entry becomes admissible once a covering shootdown is pending (F.2)"
-          (Board.sound stPending)
+      -- Owe core0 an invalidation covering the page ⇒ the SAME stale entry
+      -- becomes ADMISSIBLE (the pending disjunct) — the exact behaviour the
+      -- honest invariant adds over the unconditional one.
+      let stPending := { stStale with st := owe unmapped core0 core1 descUnmapPage.op }
+      assertBool "the same stale entry becomes admissible once a covering shootdown is pending (F.2)"
+        (Board.sound stPending)
 
 -- ----------------------------------------------------------------------------
 -- §5.6  SM7.F.2a — the initiator-atomic unmap: the initiator's own view is
@@ -2089,7 +1730,7 @@ private def runPerCoreTlbInitiatorAtomicChecks : IO Unit := do
       -- A remote keeps the (now-stale) entry, but the round posted a covering descriptor to it.
       assertBool "a remote core keeps its cached entry but is covered by the posted descriptor"
         ((stAtomic.on core1).any (fun e => e.asid == asid5 && e.vaddr == vaddrPage) &&
-         (stAtomic.tlbShootdown.pendingOnCore core1).contains descUnmapPage)
+         (laneOps stAtomic.st.tlbShootdown.lanes core1 core0).contains descUnmapPage.op)
       -- The whole committed state satisfies the pending-aware per-core invariant:
       -- initiator consistent (retired), remotes stale-but-covered.
       assertBool "the committed initiator-atomic state keeps the per-core checker GREEN (F.2a)"
@@ -2103,8 +1744,8 @@ private def runPerCoreTlbInitiatorAtomicChecks : IO Unit := do
       let stPlain := { stSpilled with st := plain }
       assertBool "the plain unmap leaves the initiator's own view stale (no local retirement)"
         ((stPlain.on core0).any (fun e => e.asid == asid5 && e.vaddr == vaddrPage))
-      assertBool "the plain unmap posts NO covering descriptor to the initiator's own queue"
-        ((stPlain.tlbShootdown.pendingOnCore core0).isEmpty)
+      assertBool "the plain unmap owes the initiator's own core nothing"
+        ((owedOn stPlain.st core0).isEmpty)
       assertBool "so the plain unmap leaves the per-core checker RED — the gap the PerCore wrapper closes"
         (!(Board.sound stPlain))
 
@@ -2135,12 +1776,9 @@ private def runPerCoreTlbUseAfterRetypeChecks : IO Unit := do
       (!(Board.sound stRetyped))
     -- ...unless a covering shootdown is already pending for its core (the pending
     -- disjunct): then the stale entry is admissible (scheduled for retirement).
-    match enqueueShootdown stRetyped.tlbShootdown core0 descUnmapPage with
-    | none => assertBool "the covering descriptor enqueues" false
-    | some sd =>
-      let stRetypedPending := { stRetyped with st := { stRetyped.st with tlbShootdown := sd } }
-      assertBool "the same use-after-retype entry becomes admissible once a covering shootdown is pending"
-        (Board.sound stRetypedPending)
+    let stRetypedPending := { stRetyped with st := owe stRetyped.st core0 core1 descUnmapPage.op }
+    assertBool "the same use-after-retype entry becomes admissible once a covering shootdown is pending"
+      (Board.sound stRetypedPending)
 
 -- ----------------------------------------------------------------------------
 -- §5.8  SM7.F (PR #844 review-3) — the coalescing eager view FULL-FLUSHES an
@@ -2149,44 +1787,36 @@ private def runPerCoreTlbUseAfterRetypeChecks : IO Unit := do
 
 private def runPerCoreTlbCoalescingOverflowChecks : IO Unit := do
   IO.println "-- §5.8 per-core TLB: coalescing view full-flushes an overflowed target (SM7.F)"
-  -- Fill core1's pending queue to capacity, so THIS round's post coalesces to `.vmalle1`.
-  match enqueueMany TlbShootdownState.initial core1
-      (List.replicate maxPendingPerCore descUnmapPage) with
-  | none => assertBool "the capacity fill succeeds" false
-  | some sdFull => do
-    -- Core 1 has cached an entry the round's op does NOT cover (a different vaddr).
-    let b : Board := (Board.cold { (default : SeLe4n.Model.SystemState) with
-      tlbShootdown := sdFull }).insert core1 entryOtherVaddr
-    assertBool "core1's queue is at capacity (so the round coalesces to a full flush)"
-      ((b.tlbShootdown.pendingOnCore core1).length == maxPendingPerCore)
-    assertBool "the round's op does NOT cover the seeded entry (a different vaddr)"
-      (!(tlbEntryMatches opUnmapTarget entryOtherVaddr))
-    let posted := tlbShootdownBroadcastCoalescing b.st core0
-      (shootdownTargets core0) opUnmapTarget
-    let caught := { b with st := posted }.handle core1
-    assertBool "the overflowed target is full-flushed (even op-unrelated entries go)"
-      ((caught.on core1).isEmpty)
-    assertBool "a round that did not overflow keeps the op-unrelated entry"
-      (let one := tlbShootdownBroadcastCoalescing (default : SeLe4n.Model.SystemState) core0
-         (shootdownTargets core0) opUnmapTarget
-       tlbHasEntry (({ b with st := one }.handle core1).on core1) entryOtherVaddr)
+  -- Fill core0's lane on core1 to capacity, so THIS round's post coalesces to `.vmalle1`.
+  let fill := fun (n : Nat) =>
+    (List.replicate n descUnmapPage.op).foldl (fun st op => owe st core1 core0 op)
+      (default : SeLe4n.Model.SystemState)
+  let b : Board := (Board.cold (fill laneSlots)).insert core1 entryOtherVaddr
+  assertBool "core0's lane on core1 is at capacity (so the round coalesces to a full flush)"
+    ((laneOps b.st.tlbShootdown.lanes core1 core0).length == laneSlots)
+  assertBool "the round's op does NOT cover the seeded entry (a different vaddr)"
+    (!(tlbEntryMatches opUnmapTarget entryOtherVaddr))
+  let posted := tlbShootdownBroadcastCoalescing b.st core0
+    (shootdownTargets core0) opUnmapTarget
+  let caught := { b with st := posted }.handle core1
+  assertBool "the overflowed target is full-flushed (even op-unrelated entries go)"
+    ((caught.on core1).isEmpty)
+  assertBool "a round that did not overflow keeps the op-unrelated entry"
+    (let one := tlbShootdownBroadcastCoalescing (default : SeLe4n.Model.SystemState) core0
+       (shootdownTargets core0) opUnmapTarget
+     tlbHasEntry (({ b with st := one }.handle core1).on core1) entryOtherVaddr)
   -- PR #844 review-3 Finding 4: a DUPLICATE target that only reaches capacity on
   -- its SECOND visit must still be full-flushed: the posting fold consults the
-  -- EVOLVING queue, not the fixed pre-round state.  Core 1's queue starts one
-  -- below capacity, and the round posts to [core1, core1].
-  match enqueueMany TlbShootdownState.initial core1
-      (List.replicate (maxPendingPerCore - 1) descUnmapPage) with
-  | none => assertBool "the near-capacity fill succeeds" false
-  | some sdNearFull => do
-    let b : Board := (Board.cold { (default : SeLe4n.Model.SystemState) with
-      tlbShootdown := sdNearFull }).insert core1 entryOtherVaddr
-    let after := fun targets =>
-      ({ b with st := tlbShootdownBroadcastCoalescing b.st core0 targets opUnmapTarget }.handle
-        core1).on core1
-    assertBool "a duplicate target that overflows on its second visit is full-flushed (Finding 4)"
-      ((after [core1, core1]).isEmpty)
-    assertBool "a single (non-overflowing) visit keeps the op-unrelated entry"
-      (tlbHasEntry (after [core1]) entryOtherVaddr)
+  -- EVOLVING lane, not the fixed pre-round state.  The lane starts one below
+  -- capacity, and the round posts to [core1, core1].
+  let b : Board := (Board.cold (fill (laneSlots - 1))).insert core1 entryOtherVaddr
+  let after := fun targets =>
+    ({ b with st := tlbShootdownBroadcastCoalescing b.st core0 targets opUnmapTarget }.handle
+      core1).on core1
+  assertBool "a duplicate target that overflows on its second visit is full-flushed (Finding 4)"
+    ((after [core1, core1]).isEmpty)
+  assertBool "a single (non-overflowing) visit keeps the op-unrelated entry"
+    (tlbHasEntry (after [core1]) entryOtherVaddr)
 
 -- ----------------------------------------------------------------------------
 -- §5.10  SM7.F.4 — the operative live lifecycle: a live map FILLS a real
@@ -2215,8 +1845,7 @@ private def runPerCoreTlbLiveLifecycleChecks : IO Unit := do
     assertBool "the fill is core-local — no other core cached it"
       ([core0, core2, core3].all fun c => (stMapB.on c).isEmpty)
     assertBool "the map+fill keeps the per-core checker green + shootdown quiescent"
-      (Board.sound stMapB
-        && decide (shootdownQuiescent stMapB.tlbShootdown))
+      (Board.sound stMapB && lanesEmpty stMapB.st)
     -- core0 performs the LIVE cross-core unmap wrapper: erases the mapping,
     -- posts a covering `.vae1` descriptor to every remote core (incl. core1),
     -- and retires its OWN view atomically (SM7.F.4(b)(i)).
@@ -2228,9 +1857,8 @@ private def runPerCoreTlbLiveLifecycleChecks : IO Unit := do
       -- pending-aware checker stays GREEN (the honest invariant's whole point).
       assertBool "the remote mapping core still holds the (now-stale) entry before catch-up"
         ((stUnmapA.on core1).any (fun e => e.asid == asid5 && e.vaddr == vaddrPage))
-      assertBool "the unmap posts a covering descriptor to the remote mapping core"
-        ((stUnmapA.tlbShootdown.pendingOnCore core1).any
-          (fun d => d.op == opUnmapTarget && d.initiator == core0))
+      assertBool "the unmap posts a covering invalidation to the remote mapping core"
+        ((laneOps stUnmapA.st.tlbShootdown.lanes core1 core0).contains opUnmapTarget)
       assertBool "the initiator's own view was retired atomically with the unmap (F.4(b)(i))"
         (!((stUnmapA.on core0).any (fun e => e.asid == asid5 && e.vaddr == vaddrPage)))
       assertBool "the committed post-unmap state keeps the per-core checker GREEN (pending disjunct)"
@@ -2240,11 +1868,11 @@ private def runPerCoreTlbLiveLifecycleChecks : IO Unit := do
       -- entry is now PROVABLY REMOVED (the SMP-C4 use-after-unmap closure made
       -- operative on a real cached entry).  A single serialized round: no
       -- cross-round draining.
-      let stFinal := stUnmapA.catchUp core0 [opUnmapTarget]
+      let stFinal := stUnmapA.catchUp core0
       assertBool "the catch-up removes the stale entry from the remote mapping core (F.4 acceptance)"
         (!((stFinal.on core1).any (fun e => e.asid == asid5 && e.vaddr == vaddrPage)))
-      assertBool "the catch-up drains the remote target's shootdown queue"
-        ((stFinal.tlbShootdown.pendingOnCore core1).isEmpty)
+      assertBool "the catch-up empties the remote target's lanes"
+        ((owedOn stFinal.st core1).isEmpty)
       assertBool "after the catch-up the per-core checker is GREEN"
         (Board.sound stFinal)
 
@@ -2291,7 +1919,7 @@ private def runPerCoreTlbAccessFillChecks : IO Unit := do
     assertBool "the access-time fill keeps the per-core checker green (consistent by construction)"
       (Board.sound stAccessed)
     assertBool "the access-time fill posts no shootdown — it is a pure TLB-model event"
-      (decide (shootdownQuiescent stAccessed.tlbShootdown))
+      (lanesEmpty stAccessed.st)
     assertBool "the cached entry's physical page is the one the mapping installed"
       ((stAccessed.on core0).any
         (fun e => e.vaddr == vaddrPage && e.paddr == SeLe4n.PAddr.ofNat 0x2000))
@@ -2304,18 +1932,17 @@ private def runPerCoreTlbAccessFillChecks : IO Unit := do
       assertBool "the accessing core still holds its (now-stale) entry before catch-up"
         ((stUnmapB.on core0).any
           (fun e => e.asid == asid5 && e.vaddr == vaddrPage))
-      assertBool "the unmap posts a covering descriptor to the ACCESSING core"
-        ((stUnmapB.tlbShootdown.pendingOnCore core0).any
-          (fun d => d.op == opUnmapTarget && d.initiator == core1))
+      assertBool "the unmap posts a covering invalidation to the ACCESSING core"
+        ((laneOps stUnmapB.st.tlbShootdown.lanes core0 core1).contains opUnmapTarget)
       assertBool "the committed post-unmap state stays GREEN (stale but covered)"
         (Board.sound stUnmapB)
       -- The closure: the catch-up removes the access-acquired stale entry.
-      let stFinal := stUnmapB.catchUp core1 [opUnmapTarget]
+      let stFinal := stUnmapB.catchUp core1
       assertBool "the catch-up removes the ACCESS-acquired stale entry (SM7.F.5 acceptance)"
         (!((stFinal.on core0).any
           (fun e => e.asid == asid5 && e.vaddr == vaddrPage)))
-      assertBool "the catch-up drains the accessing core's shootdown queue"
-        ((stFinal.tlbShootdown.pendingOnCore core0).isEmpty)
+      assertBool "the catch-up empties the accessing core's lanes"
+        ((owedOn stFinal.st core0).isEmpty)
       assertBool "after the catch-up the per-core checker is GREEN"
         (Board.sound stFinal)
 
@@ -2418,26 +2045,19 @@ private def runShootdownBackpressureChecks
         tlbShootdownBroadcastCoalescing s core0 (shootdownTargets core0)
           (stressOpOf core0))
       stSpilled.st
-  let at16 := stormN maxPendingPerCore
-  assertBool "sixteen un-drained rounds fill each remote queue exactly to capacity"
+  let atCap := stormN laneSlots
+  assertBool "four un-drained rounds fill each remote lane exactly to capacity"
     ([core1, core2, core3].all fun c =>
-      (at16.tlbShootdown.pendingOnCore c).length == maxPendingPerCore)
-  assertBool "the strict posting fails closed at capacity (never silently drops)"
-    ((tlbShootdownBroadcast at16 core0 (shootdownTargets core0)
-      (stressOpOf core0)).isNone)
-  let at17 :=
-    tlbShootdownBroadcastCoalescing at16 core0 (shootdownTargets core0)
+      (laneOps atCap.tlbShootdown.lanes c core0).length == laneSlots)
+  let over :=
+    tlbShootdownBroadcastCoalescing atCap core0 (shootdownTargets core0)
       (stressOpOf core0)
-  assertBool "the seventeenth round collapses each full queue to one full flush"
+  assertBool "the fifth round collapses each full lane to one full flush"
     ([core1, core2, core3].all fun c =>
-      (at17.tlbShootdown.pendingOnCore c).map (·.op) == [TlbInvalidation.vmalle1] &&
-        (at17.tlbShootdown.pendingOnCore c).all (fun d => d.initiator == core0))
-  assertBool "backpressure never breaches the capacity conjunct"
-    (decide (pendingBounded at16.tlbShootdown) &&
-      decide (pendingBounded at17.tlbShootdown))
-  assertBool "draining the collapsed queue empties every remote view"
+      laneOps over.tlbShootdown.lanes c core0 == [TlbInvalidation.vmalle1])
+  assertBool "draining the collapsed lane empties every remote view"
     (let drained :=
-      (shootdownTargets core0).foldl Board.handle { stSpilled with st := at17 }
+      (shootdownTargets core0).foldl Board.handle { stSpilled with st := over }
      [core1, core2, core3].all fun c => (drained.on c).isEmpty)
   -- (6) MIXED operands in flight: core 0 posts a page unmap, core 1 an ASID
   -- retirement.  Each core's drain retires exactly ITS queue — core 1 never
@@ -2448,9 +2068,8 @@ private def runShootdownBackpressureChecks
       (tlbShootdownBroadcastCoalescing stSpilled.st core0 (shootdownTargets core0)
         (stressOpOf core0))
       core1 (shootdownTargets core1) (encodeAsidInvalidation asid5)
-  assertBool "a mixed storm queues the page operand and the ASID operand in order"
-    ((mixed.tlbShootdown.pendingOnCore core2).map (·.op) ==
-      [stressOpOf core0, encodeAsidInvalidation asid5])
+  assertBool "a mixed storm owes the page operand and the ASID operand, each on its initiator's lane"
+    (owedOn mixed core2 == [stressOpOf core0, encodeAsidInvalidation asid5])
   let mixedDrained := allCores.foldl Board.handle { stSpilled with st := mixed }
   assertBool "the ASID operand empties every core that queued it"
     ([core0, core2, core3].all fun c =>
@@ -2458,9 +2077,8 @@ private def runShootdownBackpressureChecks
   assertBool "the ASID initiator's own view retires only the page it queued"
     ((mixedDrained.on core1).length == 3 &&
       !(viewCaches mixedDrained core1 (fixtureUserVAddr 0x1000)))
-  assertBool "the mixed storm ends quiescent and bounded"
-    (decide (shootdownQuiescent mixedDrained.tlbShootdown) &&
-      decide (pendingBounded mixedDrained.tlbShootdown))
+  assertBool "both initiators' catch-ups return the mixed storm's lanes to boot"
+    (lanesEmpty (shootdownCatchUpPerCoreFrom (shootdownCatchUpPerCoreFrom mixed core0) core1))
 
 /-- §6, part 2 of 3: the deferred catch-ups, and the visit-order independence
 that makes one deterministic model fold stand for every hardware interleaving;
@@ -2468,27 +2086,24 @@ chains on to part 3 (`runShootdownBackpressureChecks`). -/
 private def runConcurrentUnmapDrainChecks
     (stSpilled stStorm : Board) : IO Unit := do
   -- (3) the deferred catch-ups — exactly what `completeShootdownRounds` runs,
-  -- one per round.  Round 0's catch-up drains every OTHER core's queue
-  -- completely (each had already retired its own operand), while the
-  -- initiator's own queue waits for the NEXT round's catch-up to drain it.
-  let stAfter0 := stStorm.catchUp core0 [stressOpOf core0]
-  assertBool "round 0's catch-up leaves every remote core's view clean"
-    ([core1, core2, core3].all fun c => (stAfter0.on c).isEmpty)
-  assertBool "round 0's catch-up leaves the initiator's own queue pending (covered)"
-    ((stAfter0.tlbShootdown.pendingOnCore core0).length == 3 &&
-      Board.sound stAfter0)
-  let stAfter1 := stAfter0.catchUp core1 [stressOpOf core1]
-  assertBool "round 1's catch-up drains the last queue: every view is clean"
-    (allCores.all fun c => (stAfter1.on c).isEmpty)
-  assertBool "after the storm drains the state is quiescent again"
-    (decide (shootdownQuiescent stAfter1.tlbShootdown))
+  -- one per round.  Round 0's catch-up retires page 0 on every other core and
+  -- empties core 0's lanes; the other initiators' lanes wait for their own.
+  let stAfter0 := stStorm.catchUp core0
+  assertBool "round 0's catch-up retires page 0 on every remote core"
+    ([core1, core2, core3].all fun c => !(viewCaches stAfter0 c (fixtureUserVAddr 0x1000)))
+  assertBool "and leaves the other rounds owed (covered)"
+    ((owedOn stAfter0.st core0).length == 3 && Board.sound stAfter0)
+  let stAfterAll :=
+    (((stAfter0.catchUp core1).catchUp core2).catchUp core3)
+  assertBool "every round's catch-up, run in turn, leaves every view clean"
+    (allCores.all fun c => (stAfterAll.on c).isEmpty)
+  assertBool "after the storm drains the lanes are back at boot"
+    (lanesEmpty stAfterAll.st)
   assertBool "the drained state is consistent with no pending cover left"
-    (Board.sound stAfter1)
-  let stAfter3 :=
-    (stAfter1.catchUp core2 [stressOpOf core2]).catchUp core3 [stressOpOf core3]
-  assertBool "the remaining rounds' catch-ups are inert (handler idempotence)"
-    (sameViews stAfter1 stAfter3 &&
-      decide (stAfter1.tlbShootdown = stAfter3.tlbShootdown))
+    (Board.sound stAfterAll)
+  assertBool "a second catch-up of a drained initiator is inert"
+    (sameViews stAfterAll (stAfterAll.catchUp core0) &&
+      (stAfterAll.catchUp core0).st.tlbShootdown.lanes == stAfterAll.st.tlbShootdown.lanes)
   -- (4) ORDER INDEPENDENCE — the concurrency claim.  On hardware the four
   -- targets take their `.tlbShootdownReq` SGIs and retire in whatever order the
   -- GIC delivers them; the model commits ONE fold order.  Folding the live
@@ -2502,12 +2117,8 @@ private def runConcurrentUnmapDrainChecks
   let interleaved := drainIn [core2, core0, core3, core1]
   assertBool "every visit order drains every core's view identically"
     (sameViews ascending descending && sameViews ascending interleaved)
-  assertBool "every visit order commits the identical shootdown state"
-    (decide (ascending.tlbShootdown = descending.tlbShootdown) &&
-      decide (ascending.tlbShootdown = interleaved.tlbShootdown))
-  assertBool "a full 4-core drain ends quiescent with every view clean"
-    (decide (shootdownQuiescent ascending.tlbShootdown) &&
-      (allCores.all fun c => (ascending.on c).isEmpty))
+  assertBool "a full 4-core drain leaves every view clean"
+    (allCores.all fun c => (ascending.on c).isEmpty)
   runShootdownBackpressureChecks stSpilled
 
 private def runConcurrentUnmapStressChecks : IO Unit := do
@@ -2521,25 +2132,19 @@ private def runConcurrentUnmapStressChecks : IO Unit := do
     assertBool "every core caches all four translations before the storm"
       (allCores.all fun c =>
         stressAssignments.all fun a => viewCaches stSpilled c a.2.1)
-    assertBool "the pre-state is quiescent and per-core consistent"
-      (decide (shootdownQuiescent stSpilled.tlbShootdown) &&
-        Board.sound stSpilled)
+    assertBool "the pre-state owes nothing and is per-core consistent"
+      (lanesEmpty stSpilled.st && Board.sound stSpilled)
     match stressStormed? with
     | none =>
       assertBool "all four concurrent unmaps commit" false
     | some stStorm => do
       -- (1) posting exactness: each core's queue holds exactly the three
       -- descriptors the OTHER three initiators posted, in initiation order.
-      assertBool "each core queues exactly the three remote initiators' descriptors"
+      assertBool "each core is owed exactly the three remote initiators' pages, one per lane"
         (allCores.all fun c =>
-          (stStorm.tlbShootdown.pendingOnCore c).map (fun d => (d.op, d.initiator)) ==
-            (stressAssignments.filter (fun a => a.1 != c)).map
-              (fun a => (encodePageInvalidation asid5 a.2.1, a.1)))
-      assertBool "no core queues its own round (the initiator is never a target)"
-        (allCores.all fun c =>
-          !((stStorm.tlbShootdown.pendingOnCore c).any fun d => d.initiator == c))
-      assertBool "four rounds in flight never breach the capacity conjunct"
-        (decide (pendingBounded stStorm.tlbShootdown))
+          stressAssignments.all fun a =>
+            laneOps stStorm.st.tlbShootdown.lanes c a.1 ==
+              (if a.1 == c then [] else [encodePageInvalidation asid5 a.2.1]))
       -- (2) initiator-atomicity: each core retired its OWN operand with its own
       -- unmap; the other three pages are stale on it — but covered by pending
       -- descriptors, so the honest invariant stays GREEN mid-storm.
@@ -2559,188 +2164,53 @@ private def runConcurrentUnmapStressChecks : IO Unit := do
       runConcurrentUnmapDrainChecks stSpilled stStorm
 
 -- ----------------------------------------------------------------------------
--- §8  SM7.F.3 — round-generation-tagged descriptors: a commit's catch-up
---     drains ONLY its own rounds
+-- §8  SM7.F.3 — initiator-keyed lanes: a commit's catch-up drains ONLY its
+--     own rounds
 --
 --     The model posting and the model catch-up are two separate atomic
 --     commits, and only the *hardware* round runs under `SHOOTDOWN_ROUND_LOCK`.
---     So a concurrently-committed round can post descriptors between them.  A
---     whole-queue catch-up would swallow that round's freshly-queued work and
---     declare the model quiescent before its SGIs had fired — the model
---     claiming a core clean of an invalidation the hardware had not yet
---     performed.  Keying the drain on the commit's own round-generation window
---     closes it; this group exercises the closure on the SAME real
---     page-table-backed storm state §6 builds.
+--     So another core can post between them.  A whole-queue catch-up would
+--     swallow that round's freshly-posted work and declare the model clean
+--     before its SGIs had fired.  Keying the lanes on the initiator closes it:
+--     a catch-up empties its own initiator's lanes and no other.  This group
+--     exercises the closure on the SAME real page-table-backed storm §6 builds.
 -- ----------------------------------------------------------------------------
 
-/-- The generation window a commit that opened exactly the rounds between
-`pre` and `post` recovers from its own state diff — what the live seam passes
-to `shootdownCatchUpPerCoreInWindow`. -/
-private def windowOf (pre post : Board) : Nat × Nat :=
-  shootdownRoundWindow pre.st post.st
-
-
-private def runRoundWindowChecks : IO Unit := do
-  -- (1) Generation allocation: the counter boots at 0, a round open advances
-  -- it by exactly one, and the round's descriptors carry that value.
-  assertBool "the boot shootdown state is at generation 0"
-    (TlbShootdownState.initial.roundGeneration == 0)
-  let opened := beginShootdownRoundFor TlbShootdownState.initial core0
-    (shootdownTargets core0)
-  assertBool "a round open allocates the next generation"
-    (opened.roundGeneration == 1)
-  assertBool "the posted descriptor carries the opened round's generation"
-    ((roundDescriptor TlbShootdownState.initial core0 opUnmapTarget).generation
-      == opened.roundGeneration)
-  assertBool "opening a round never touches a pending queue"
-    (allCores.all fun c => opened.pendingOnCore c == [])
-  -- (2) The window predicate: a commit that opened one round admits exactly
-  -- that generation; a commit that opened none admits nothing.
-  assertBool "the round's own generation is inside its commit's window"
-    (inRoundWindow 0 1 1)
-  assertBool "an earlier round's generation is outside the window"
-    (!(inRoundWindow 1 2 1))
-  assertBool "a later round's generation is outside the window"
-    (!(inRoundWindow 0 1 2))
-  assertBool "a commit that opened no round has an empty window"
-    ([0, 1, 2, 3, 7].all fun g => !(inRoundWindow 5 5 g))
-  -- (3) The race, on the real storm state.  Core 0's commit opened round 1;
-  -- cores 1..3 then committed rounds 2..4 before any catch-up ran.
+private def runInitiatorKeyedChecks : IO Unit := do
   match stressFilled?, stressStormed? with
   | none, _ => assertBool "the storm scenario builds" false
   | _, none => assertBool "all four concurrent unmaps commit" false
   | some stSpilled, some stStorm => do
-    assertBool "four concurrent commits allocated four distinct generations"
-      (stSpilled.tlbShootdown.roundGeneration == 0 &&
-        stStorm.tlbShootdown.roundGeneration == 4)
-    assertBool "each queued descriptor carries its own initiator's generation"
-      (allCores.all fun c =>
-        (stStorm.tlbShootdown.pendingOnCore c).all fun d =>
-          match stressAssignments.findIdx? (fun a => a.1 == d.initiator) with
-          | some i => d.generation == i + 1
-          | none => false)
-    -- Core 0's catch-up: its own commit's window is (0, 1].
-    let window0 : Nat × Nat := (0, 1)
-    let caught0 := stStorm.catchUpInWindow core0
-      [stressOpOf core0] window0.1 window0.2
-    assertBool "core 0's catch-up drains its OWN round's descriptors"
-      ([core1, core2, core3].all fun c =>
-        !((caught0.tlbShootdown.pendingOnCore c).any fun d => d.generation == 1))
-    assertBool "core 0's catch-up leaves every CONCURRENT round's work pending"
-      ([core2, core3].all fun c =>
-        (caught0.tlbShootdown.pendingOnCore c).length == 2)
-    assertBool "the surviving descriptors are exactly the other rounds'"
-      ([core2, core3].all fun c =>
-        (caught0.tlbShootdown.pendingOnCore c).all fun d => d.generation > 1)
-    -- The contrast: the pre-SM7.F.3 whole-queue catch-up drains everything,
-    -- so the model would report quiescence with three rounds' SGIs unfired.
-    let caughtAll := stStorm.catchUp core0 [stressOpOf core0]
-    assertBool "a whole-queue catch-up would have swallowed the concurrent rounds"
-      ([core1, core2, core3].all fun c =>
-        (caughtAll.tlbShootdown.pendingOnCore c).isEmpty)
-    assertBool "the window catch-up and the whole-queue catch-up genuinely differ here"
-      (!(caught0.tlbShootdown == caughtAll.tlbShootdown))
-    -- (4) The window catch-up is still SOUND: it removes exactly its own
-    -- round's covered entries, and the pending-aware invariant holds.
+    let caught0 := stStorm.catchUp core0
+    assertBool "core 0's catch-up empties core 0's lanes on every target"
+      ([core1, core2, core3].all fun c => laneOps caught0.st.tlbShootdown.lanes c core0 == [])
+    assertBool "core 0's catch-up leaves every CONCURRENT round's lanes"
+      ([core1, core2, core3].all fun i =>
+        (shootdownTargets i).all fun c =>
+          laneOps caught0.st.tlbShootdown.lanes c i == [stressOpOf i])
     assertBool "core 0's round is retired on every remote view by its own catch-up"
       ([core1, core2, core3].all fun c =>
         !(viewCaches caught0 c (fixtureUserVAddr 0x1000)))
     assertBool "the other rounds' pages survive on the cores that did not initiate them"
       (viewCaches caught0 core1 (fixtureUserVAddr 0x3000))
-    assertBool "after the window catch-up the pending-aware checker is GREEN"
+    assertBool "after core 0's catch-up the pending-aware checker is GREEN"
       (Board.sound caught0)
-    -- (5) Every round's own catch-up, run in turn, ends quiescent — nothing is
+    -- Every round's own catch-up, in either order, ends at boot: nothing is
     -- lost by refusing to drain a foreign round.
-    let allCaught :=
-      (List.range 4).foldl
-        (fun st i =>
-          let c := (stressAssignments[i]?).map (·.1) |>.getD core0
-          st.catchUpInWindow c [stressOpOf c] i (i + 1))
-        stStorm
-    assertBool "running every commit's own catch-up drains every queue"
-      (allCores.all fun c => (allCaught.tlbShootdown.pendingOnCore c).isEmpty)
-    assertBool "and leaves no core caching any of the four unmapped pages"
-      (allCores.all fun c =>
-        stressAssignments.all fun a => !(viewCaches allCaught c a.2.1))
+    let forward := [core0, core1, core2, core3].foldl Board.catchUp stStorm
+    let backward := [core3, core2, core1, core0].foldl Board.catchUp stStorm
+    assertBool "running every commit's own catch-up empties every lane"
+      (lanesEmpty forward.st && lanesEmpty backward.st)
+    assertBool "and leaves no core caching any of the four unmapped pages, in either order"
+      (sameViews forward backward &&
+        allCores.all fun c => stressAssignments.all fun a => !(viewCaches forward c a.2.1))
     assertBool "the fully-caught-up state is per-core consistent"
-      (Board.sound allCaught)
-  -- (6) The bridge: with a SINGLE round in flight (the serialised regime), the
-  -- window catch-up IS the whole-queue catch-up — nothing about an ordinary
-  -- one-round commit changes.
-  match stressFilled? with
-  | none => assertBool "the storm scenario builds" false
-  | some stSpilled => do
-    match stSpilled.unmapPage core0 asid5 (fixtureUserVAddr 0x1000) with
-    | .error _ => assertBool "the single live unmap commits" false
-    | .ok stOne => do
-      let w := windowOf stSpilled stOne
-      assertBool "a single-round commit's window is exactly one generation wide"
-        (w.1 == 0 && w.2 == 1)
-      -- `SystemState` has no `BEq`, so compare the fields the two catch-ups
-      -- can differ on: the shootdown queues/flags and every core's TLB view.
-      let inWin := stOne.catchUpInWindow core0 [stressOpOf core0] w.1 w.2
-      let whole := stOne.catchUp core0 [stressOpOf core0]
-      assertBool "under round serialisation the window catch-up IS the whole-queue catch-up"
-        (inWin.tlbShootdown == whole.tlbShootdown && sameViews inWin whole)
-      -- (7) Diff-recovery precision: the operands the runtime broadcasts and
-      -- publishes are exactly this commit's own window's.
-      assertBool "the diff-recovered operand list is this commit's own round's"
-        (shootdownPostedOps stSpilled.st stOne.st == [stressOpOf core0])
-      assertBool "the recovered posted-target set is every remote core"
-        (shootdownPostedTargets stSpilled.st stOne.st == shootdownTargets core0)
-  -- (8) Inertness: a commit that opened no round recovers an empty window and
-  -- its catch-up is a no-op on every queue and view.
-  match stressFilled? with
-  | none => assertBool "the storm scenario builds" false
-  | some stSpilled => do
-    let w := windowOf stSpilled stSpilled
-    assertBool "a no-round commit recovers an empty window"
-      (w.1 == w.2)
-    assertBool "a no-round commit pokes no target"
-      (shootdownPostedTargets stSpilled.st stSpilled.st == [])
-    let inert := stSpilled.catchUpInWindow core0 [] w.1 w.2
-    assertBool "an empty-window catch-up drains nothing"
-      (allCores.all fun c =>
-        inert.tlbShootdown.pendingOnCore c == stSpilled.tlbShootdown.pendingOnCore c)
-    assertBool "an empty-window catch-up retires nothing from any view"
-      (allCores.all fun c =>
-        (inert.on c).length == (stSpilled.on c).length)
-
-/-- §8, part 2 of 3: the 12th `proofLayerInvariantBundle` conjunct
-(`pendingBounded`) across the window catch-up.  Split out per the CLAUDE.md
-thin-dispatcher guidance — a single `do`-block holding all three parts runs
-past the ~150-line bracket-depth threshold. -/
-private def runRoundWindowBoundChecks : IO Unit := do
-  -- (9) Invariant-bundle carriage: the 12th `proofLayerInvariantBundle`
-  -- conjunct (`pendingBounded`) survives the window catch-up — the transition
-  -- the live seam actually runs.  A window drain deliberately leaves foreign
-  -- descriptors queued, so unlike a whole-queue drain it does NOT trivially
-  -- empty the queues; the bound has to be carried, and
-  -- `shootdownCatchUpPerCoreInWindow_preserves_pendingBounded` is what carries
-  -- it.  Checked at the exact point the drain is weakest: mid-storm, with three
-  -- concurrent rounds' work still pending.
-  match stressStormed? with
-  | none => assertBool "all four concurrent unmaps commit" false
-  | some stStorm => do
-    assertBool "the mid-storm state satisfies the shootdown capacity conjunct"
-      (decide (pendingBounded stStorm.tlbShootdown))
-    let caught0 := stStorm.catchUpInWindow core0
-      [stressOpOf core0] 0 1
-    assertBool "the window catch-up preserves the shootdown capacity conjunct"
-      (decide (pendingBounded caught0.tlbShootdown))
-    assertBool "and it did so with foreign descriptors genuinely left queued"
-      ([core2, core3].all fun c =>
-        !(caught0.tlbShootdown.pendingOnCore c).isEmpty)
-    assertBool "the whole-queue catch-up preserves it too"
-      (decide (pendingBounded
-        (stStorm.catchUp core0 [stressOpOf core0]).tlbShootdown))
-    assertBool "every commit's own catch-up, run in turn, keeps the bound"
-      (decide (pendingBounded
-        ((List.range 4).foldl
-          (fun st i =>
-            let c := (stressAssignments[i]?).map (·.1) |>.getD core0
-            st.catchUpInWindow c [stressOpOf c] i (i + 1))
-          stStorm).tlbShootdown))
+      (Board.sound forward)
+    -- Inertness: an initiator that posted nothing has nothing to catch up.
+    let inert := stSpilled.catchUp core0
+    assertBool "a catch-up with nothing posted empties nothing and retires nothing"
+      (inert.st.tlbShootdown.lanes == stSpilled.st.tlbShootdown.lanes &&
+        sameViews inert stSpilled)
 
 /-- A second page under `asid5`, so one teardown removes two live mappings. -/
 private def vaddrPage2 : SeLe4n.VAddr := fixtureUserVAddr 0x3000
@@ -2756,21 +2226,10 @@ private def twoPageState : Option SeLe4n.Model.SystemState :=
     | .error _ => none
     | .ok ((), st2) => some st2
 
-/-- §8, part 3 of 3: a round window WIDER than one generation — a two-page
-teardown.  Split out per the CLAUDE.md thin-dispatcher guidance. -/
-private def runRoundWindowWidthChecks : IO Unit := do
-  -- (10) A window WIDER than one generation.  Every other group here exercises
-  -- a one-round commit, where `roundGen := window.2` and a width-1 window would
-  -- be indistinguishable from a correct one.  One commit that opens TWO rounds
-  -- breaks the tie, and the recovered window must admit both — a width-1 window
-  -- would strand the first round's descriptors on every remote core, the model
-  -- reporting quiescence with a translation still cached.
-  --
-  -- The window spans two page teardowns, as two frame deletes run them
-  -- (`unmapPageState`, the compiled teardown of one live mapping): each
-  -- removal is a round.  Until `v0.36.9` this group retyped a live `.vspaceRoot` into a
-  -- *different* `.vspaceRoot` (two ASIDs, two rounds); that in-place retype is
-  -- retired (WS-ZA ZA5.4 part 14), and a VSpace root is made only by the carve.
+/-- §8, part 2: one commit that opens TWO rounds — two page teardowns, as two
+frame deletes run them (`unmapPageState`).  Both rounds sit on the
+initiator's lanes, and its one catch-up drains both. -/
+private def runTwoRoundCommitChecks : IO Unit := do
   match twoPageState with
   | none => assertBool "the two-page setup maps both pages" false
   | some stPre =>
@@ -2779,192 +2238,22 @@ private def runRoundWindowWidthChecks : IO Unit := do
   let stPost := SeLe4n.Kernel.unmapPageState core0 asid5 vaddrPage2
     (SeLe4n.Kernel.unmapPageState core0 asid5 vaddrPage stPre)
   do
-    let w := shootdownRoundWindow stPre stPost
-    assertBool "two teardowns opened two rounds, so the window is two generations wide"
-      (w.2 == w.1 + 2)
-    assertBool "both rounds' descriptors are queued on every remote core"
+    assertBool "both rounds' invalidations are on every remote core's lane, in order"
       ([core1, core2, core3].all fun c =>
-        queueHasOp (stPost.tlbShootdown.pendingOnCore c) op1 core0 &&
-        queueHasOp (stPost.tlbShootdown.pendingOnCore c) op2 core0)
-    assertBool "the two queued descriptors carry the window's two generations"
-      ([core1, core2, core3].all fun c =>
-        ((stPost.tlbShootdown.pendingOnCore c).map (·.generation)) == [w.1 + 1, w.1 + 2])
-    assertBool "a two-round commit still respects the capacity bound"
-      (decide (pendingBounded stPost.tlbShootdown))
-    -- The commit's own catch-up drains BOTH of its rounds.
-    let caught := shootdownCatchUpPerCoreInWindow stPost core0
-      (shootdownPostedOps stPre stPost) w.1 w.2
+        laneOps stPost.tlbShootdown.lanes c core0 == [op1, op2])
+    assertBool "the operands the round publishes are both rounds', deduplicated"
+      (owedBy stPost core0 == [op1, op2])
+    let caught := shootdownCatchUpPerCoreFrom stPost core0
     assertBool "the commit's own catch-up drains both of its rounds"
-      (allCores.all fun c => (caught.tlbShootdown.pendingOnCore c).isEmpty)
-    assertBool "and the fully-drained state satisfies the capacity conjunct"
-      (decide (pendingBounded caught.tlbShootdown))
-    -- The tie-breaker: a width-1 window (the bug a single-round test cannot
-    -- see) strands the FIRST round's descriptors on every remote core.
-    let narrow := shootdownCatchUpPerCoreInWindow stPost core0
-      (shootdownPostedOps stPre stPost) (w.1 + 1) w.2
-    assertBool "a width-1 window would strand the first round on every remote core"
-      ([core1, core2, core3].all fun c =>
-        (narrow.tlbShootdown.pendingOnCore c).map (·.generation) == [w.1 + 1])
-    -- Diff recovery is window-restricted too: the runtime broadcasts and
-    -- publishes BOTH operands, deduplicated, and nothing else.
-    assertBool "the diff-recovered operand list is both rounds' operands"
-      (shootdownPostedOps stPre stPost == [op1, op2])
-    assertBool "the recovered posted-target set is every remote core"
-      (shootdownPostedTargets stPre stPost == shootdownTargets core0)
-
-/-- §8.4 (PR #854 review): the model acknowledgment names the round it
-discharged.
-
-Until v0.32.113 `shootdownAck` was a `Vector Bool` and the window
-catch-up set it unconditionally, so a catch-up that deliberately drained
-only its own generation window still claimed every concurrently-posted
-round as acknowledged: the queues were generation-selective but the
-acknowledgment was not, and `allAcked` could read true with a foreign
-round's descriptors still pending.  These checks are the model-side
-counterpart of the Rust
-`newer_round_acks_cannot_satisfy_an_older_unexecuted_round`. -/
-private def runGenerationAwareAckChecks : IO Unit := do
-  IO.println "-- §8.4 SM7.F.3 generation-aware model acknowledgment"
-  -- Round A (generation 1, initiator core0) posts to the other three.
-  let opened := beginShootdownRound TlbShootdownState.initial core0
-  let descA : TlbShootdownDescriptor :=
-    { op := .vae1 5 0x1000, initiator := core0, generation := 1 }
-  let postedA := ((([core1, core2, core3]).foldlM
-    (fun s c => enqueueShootdown s c descA) opened).getD opened)
-  -- Round B (generation 2, initiator core1) commits before A's deferred
-  -- catch-up runs — the interleaving the whole SM7.F.3 cut is about.
-  let openedB := beginShootdownRound postedA core1
-  let descB : TlbShootdownDescriptor :=
-    { op := .vae1 9 0x2000, initiator := core1, generation := 2 }
-  let postedB := ((([core0, core2, core3]).foldlM
-    (fun s c => enqueueShootdown s c descB) openedB).getD openedB)
-  assertBool "core2 holds both rounds' descriptors before any catch-up"
-    ((postedB.pendingOnCore core2).length == 2)
-  -- A's catch-up runs its own window (0, 1] on core2.
-  let afterA := completeShootdownOnCoreInWindow postedB core2 0 1
-  assertBool "A's catch-up drains only A's descriptor"
-    ((afterA.pendingOnCore core2).length == 1 &&
-      (afterA.pendingOnCore core2).all fun d => d.generation == 2)
-  -- THE fix: A's catch-up acknowledged generation 1, so B's round — the
-  -- round currently open — is still genuinely owed on core2.
-  assertBool "A's catch-up acknowledges exactly its own window"
-    (afterA.ackedGenOnCore core2 == 1)
-  assertBool "A's catch-up does NOT acknowledge B's round"
-    (!(afterA.ackOnCore core2))
-  assertBool "so the round in flight is not reported all-acknowledged"
-    (!(decide (allAcked afterA)))
-  -- The load-bearing negative: the pre-fix unconditional acknowledgment
-  -- would have marked core2 acknowledged here, and with the other two
-  -- targets' catch-ups likewise it would have reported B's round complete
-  -- with B's descriptors still queued.
-  -- A's catch-up over ALL of A's targets, plus A's own initiator core0
-  -- (which holds only B's descriptor) — the whole commit's catch-up.
-  let afterAllA :=
-    completeShootdownOnCoreInWindow
-      (completeShootdownOnCoreInWindow
-        (completeShootdownOnCoreInWindow afterA core1 0 1) core3 0 1) core0 0 1
-  assertBool "A's catch-up drained every A descriptor"
-    (allCores.all fun c =>
-      (afterAllA.pendingOnCore c).all fun d => d.generation == 2)
-  assertBool "no combination of A-window catch-ups completes B's round"
-    (!(decide (allAcked afterAllA)))
-  assertBool "and B's descriptors are all still pending"
-    (allCores.all fun c =>
-      c == core1 || (afterAllA.pendingOnCore c).any fun d => d.generation == 2)
-  -- B's own catch-up is what completes B's round.
-  let afterB :=
-    completeShootdownOnCoreInWindow
-      (completeShootdownOnCoreInWindow
-        (completeShootdownOnCoreInWindow afterAllA core0 1 2) core2 1 2) core3 1 2
-  assertBool "B's catch-up acknowledges B's round on every target"
-    (decide (allAcked afterB))
-  assertBool "and leaves the state quiescent"
-    (decide (shootdownQuiescent afterB))
-  -- Well-formedness holds throughout: no slot ever names an unopened round.
-  assertBool "every state on the path is ack-bounded"
-    (decide (ackBounded opened) && decide (ackBounded postedB) &&
-      decide (ackBounded afterA) && decide (ackBounded afterB))
-  -- Monotonicity: an acknowledgment never retracts a newer one.
-  assertBool "a late older-round acknowledgment cannot retract a newer one"
-    ((acknowledgeShootdown afterB core2 1).ackedGenOnCore core2 == 2)
-
-/-- §8.5 (PR #854 review): the model's acknowledgment high-water mark is
-**not** a serviced-prefix claim, and `allAcked` alone is therefore not a
-completion predicate.
-
-§8.4 exercises catch-ups in commit order (A then B), where acknowledging
-`hi` leaves a later round correctly outstanding.  This group runs the
-*reverse* order, which the v0.32.112 separation of commit generations from
-runtime generations explicitly permits: round A commits generation 1 and
-stalls before the hardware round lock while round B commits generation 2 and
-executes first.
-
-B's catch-up drains only generation-2 descriptors but records `hi = 2`, and
-because `ackOnCore` tests `roundGeneration ≤ ackedGenOnCore` every core then
-reads as acknowledged — while A's generation-1 descriptors are still queued
-and A's hardware round has never run.  So `allAcked` can be true with work
-outstanding.
-
-What remains sound is `shootdownQuiescent`, which conjoins the pending
-queues: it is false here, correctly.  These assertions pin that split so it
-cannot regress silently — the model's source of truth for outstanding work is
-the queues, not the ack vector, whose role is to mirror the Rust `acked_gen`
-(where the prefix reading *is* valid, because runtime generations are
-allocated under the round lock and so are execution-ordered). -/
-private def runReverseOrderAckChecks : IO Unit := do
-  IO.println "-- §8.5 SM7.F.3 acknowledgment is not a serviced prefix"
-  let opened := beginShootdownRound TlbShootdownState.initial core0
-  let descA : TlbShootdownDescriptor :=
-    { op := .vae1 5 0x1000, initiator := core0, generation := 1 }
-  let postedA := ((([core1, core2, core3]).foldlM
-    (fun s c => enqueueShootdown s c descA) opened).getD opened)
-  -- Round B commits second and executes FIRST — the ordering the commit /
-  -- runtime generation split permits.
-  let openedB := beginShootdownRound postedA core1
-  let descB : TlbShootdownDescriptor :=
-    { op := .vae1 9 0x2000, initiator := core1, generation := 2 }
-  let postedB := ((([core0, core2, core3]).foldlM
-    (fun s c => enqueueShootdown s c descB) openedB).getD openedB)
-  let afterB :=
-    completeShootdownOnCoreInWindow
-      (completeShootdownOnCoreInWindow
-        (completeShootdownOnCoreInWindow postedB core0 1 2) core2 1 2) core3 1 2
-  assertBool "B's catch-up drained exactly its own generation"
-    (allCores.all fun c =>
-      (afterB.pendingOnCore c).all fun d => d.generation == 1)
-  assertBool "A's round is still genuinely outstanding on its targets"
-    (([core1, core2, core3]).all fun c =>
-      ((afterB.pendingOnCore c).filter fun d => d.generation == 1).length == 1)
-  -- THE point: the high-water mark reads as acknowledged anyway.
-  assertBool "every core's acknowledged generation reached B's round"
-    (allCores.all fun c => afterB.ackedGenOnCore c == 2)
-  assertBool "so allAcked is TRUE even though A was never serviced"
-    (decide (allAcked afterB))
-  -- ...and the predicate that conjoins the queues is correctly false.
-  assertBool "shootdownQuiescent is FALSE — the queues are the source of truth"
-    (!(decide (shootdownQuiescent afterB)))
-  assertBool "well-formedness holds throughout the reverse order"
-    (decide (ackBounded postedB) && decide (ackBounded afterB))
-  -- A's own catch-up is what actually clears its descriptors.
-  let afterA :=
-    completeShootdownOnCoreInWindow
-      (completeShootdownOnCoreInWindow
-        (completeShootdownOnCoreInWindow afterB core1 0 1) core2 0 1) core3 0 1
-  assertBool "A's catch-up clears the remaining descriptors"
-    (allCores.all fun c => (afterA.pendingOnCore c).isEmpty)
-  assertBool "and only then is the state quiescent"
-    (decide (shootdownQuiescent afterA))
+      (lanesEmpty caught)
 
 /-- §8 dispatcher (the CLAUDE.md thin-dispatcher pattern): C-scope nesting
-depth resets at each function boundary in the Lean codegen, so the four
-parts each stay well inside clang's `-fbracket-depth` limit. -/
+depth resets at each function boundary in the Lean codegen, so each part
+stays well inside clang's `-fbracket-depth` limit. -/
 private def runRoundGenerationChecks : IO Unit := do
-  IO.println "-- §8 SM7.F.3 round-generation-tagged catch-up"
-  runRoundWindowChecks
-  runRoundWindowBoundChecks
-  runRoundWindowWidthChecks
-  runGenerationAwareAckChecks
-  runReverseOrderAckChecks
+  IO.println "-- §8 SM7.F.3 initiator-keyed catch-up"
+  runInitiatorKeyedChecks
+  runTwoRoundCommitChecks
 
 -- ----------------------------------------------------------------------------
 -- §7  Cross-cluster mock: the `.outer` portability seam, exercised
@@ -3011,22 +2300,16 @@ private def runCrossClusterHazardChecks : IO Unit := do
   | some final => do
     assertBool "the explicit-ack round retires the entry in BOTH mock clusters"
       (allCores.all fun c => !(tlbHasEntry (final.on c) entryTarget))
-    assertBool "the cross-cluster round ends quiescent and bounded"
-      (decide (shootdownQuiescent final.tlbShootdown) &&
-        decide (pendingBounded final.tlbShootdown))
+    assertBool "the cross-cluster round's catch-up returns the lanes to boot"
+      (lanesEmpty (shootdownCatchUpPerCoreFrom final.st core0))
   -- (5) THE HYBRID a real multi-cluster port would run: keep the IS broadcast
   -- for the initiator's own cluster and use the SGI round for the remote
   -- cluster only.  The masked round-open already supports the narrowed target
   -- set, so the port is a target-set + domain-tag change, not a protocol one.
-  match tlbShootdownBroadcast perCoreSeeded.st core0 mockClusterB opUnmapTarget with
-  | none => assertBool "the narrowed (remote-cluster-only) round opens" false
-  | some (posted, sgis) => do
-    assertBool "the narrowed round fires SGIs only at the remote cluster"
-      (sgis == mockClusterB.map (fun c => (c, SgiKind.tlbShootdownReq)))
-    assertBool "the narrowed round waits only on the remote cluster's acks"
-      (posted.tlbShootdown.ackOnCore core0 && posted.tlbShootdown.ackOnCore core1 &&
-        !(posted.tlbShootdown.ackOnCore core2) &&
-        !(posted.tlbShootdown.ackOnCore core3))
+  let narrowed := tlbShootdownBroadcastCoalescing perCoreSeeded.st core0 mockClusterB opUnmapTarget
+  assertBool "the narrowed round owes only the remote cluster"
+    (owedOn narrowed core0 == [] && owedOn narrowed core1 == [] &&
+      mockClusterB.all fun c => owedOn narrowed c == [opUnmapTarget])
   match boardRound? perCoreSeeded core0 mockClusterB opUnmapTarget with
   | none => assertBool "the narrowed round completes" false
   | some remoteOnly => do
@@ -3062,19 +2345,6 @@ private def runCrossClusterMockChecks : IO Unit := do
       decide (SeLe4n.Kernel.Concurrency.dsbForSharing .outer = .dsbOsh))
   -- (2) `tlbShootdown_outer_correct`, computed: the outer-shareable round is
   -- state-identical to the inner one — every SM7.B round theorem transports.
-  match tlbShootdownBroadcastIn .inner perCoreSeeded.st core0
-      (shootdownTargets core0) opUnmapTarget,
-    tlbShootdownBroadcastIn .outer perCoreSeeded.st core0
-      (shootdownTargets core0) opUnmapTarget with
-  | some (innerSt, innerSgis), some (outerSt, outerSgis) => do
-    assertBool "the outer round posts the identical shootdown state"
-      (decide (innerSt.tlbShootdown = outerSt.tlbShootdown))
-    assertBool "the outer round emits the identical SGI list"
-      (innerSgis == outerSgis &&
-        innerSgis == (shootdownTargets core0).map
-          (fun c => (c, SgiKind.tlbShootdownReq)))
-  | _, _ =>
-    assertBool "both sharing domains open a round from quiescence" false
   runCrossClusterHazardChecks
 
 -- ----------------------------------------------------------------------------
@@ -3099,15 +2369,14 @@ private def tracePipeline? :
     match stMap.unmapPage core0 asid5 vaddrPage with
     | .error _ => none
     | .ok stUnmap =>
-      some (stMap, stUnmap, stUnmap.catchUp core0 [opUnmapTarget])
+      some (stMap, stUnmap, stUnmap.catchUp core0)
 
-/-- Per-core view size + queue length + ack slot — the observable triple the
-trace reports for each core at each stage. -/
+/-- Per-core view size + what the lanes owe it — the observable pair the trace
+reports for each core at each stage. -/
 private def coreLine (tag : String) (st : Board)
     (c : CoreId) : String :=
   s!"[smp-tlb-shootdown] {tag} core {c.val}: {(st.on c).length} \
-entries, {(st.tlbShootdown.pendingOnCore c).length} pending, ack \
-{st.tlbShootdown.ackOnCore c}"
+entries, {(owedOn st.st c).length} pending"
 
 /-- The green/red verdict of the pending-aware per-core invariant. -/
 private def checkerVerdict (st : Board) : String :=
@@ -3119,7 +2388,7 @@ private def shootdownTraceLines : List String :=
     let storm := allCores.foldl Board.handle stStorm
     [ s!"[smp-tlb-shootdown] live map on core 1 caches \
 {(stMap.on core1).length} entry; the map posts no round \
-(quiescent {decide (shootdownQuiescent stMap.tlbShootdown)})" ]
+(quiescent {lanesEmpty stMap.st})" ]
     ++ allCores.map (coreLine "after map" stMap)
     ++ [ s!"[smp-tlb-shootdown] core 0 unmap: page tables resolve (asid 5, va \
 0x1000) = {match vspaceLookup asid5 vaddrPage stUnmap.st with
@@ -3133,25 +2402,17 @@ tlbShootdownReq" ]
 {checkerVerdict stUnmap}" ]
     ++ allCores.map (coreLine "after catch-up" stFinal)
     ++ [ s!"[smp-tlb-shootdown] round complete: quiescent \
-{decide (shootdownQuiescent stFinal.tlbShootdown)}, allAcked \
-{decide (allAcked stFinal.tlbShootdown)}, bounded \
-{decide (pendingBounded stFinal.tlbShootdown)}, invariant \
-{checkerVerdict stFinal}"
+{lanesEmpty stFinal.st}, invariant {checkerVerdict stFinal}"
        , s!"[smp-tlb-shootdown] storm: 4 concurrent rounds leave pending \
-{allCores.map (fun c => (stStorm.tlbShootdown.pendingOnCore c).length)} and \
-cached {allCores.map (fun c => (stStorm.on c).length)}, bounded \
-{decide (pendingBounded stStorm.tlbShootdown)}, invariant \
+{allCores.map (fun c => (owedOn stStorm.st c).length)} and \
+cached {allCores.map (fun c => (stStorm.on c).length)}, invariant \
 {checkerVerdict stStorm}"
        , s!"[smp-tlb-shootdown] storm drained: quiescent \
-{decide (shootdownQuiescent storm.tlbShootdown)}, cached entries left \
+{lanesEmpty ([core0, core1, core2, core3].foldl Board.catchUp stStorm).st}, cached entries left \
 {(allCores.map (fun c => (storm.on c).length)).sum}"
        , s!"[smp-tlb-shootdown] cross-cluster: outer tag \
 {SeLe4n.Kernel.Concurrency.SharingDomain.outer.toTag} vs inner tag \
-{SeLe4n.Kernel.Concurrency.SharingDomain.inner.toTag}, round state-identical \
-{decide ((tlbShootdownBroadcastIn .outer perCoreSeeded.st core0
-    (shootdownTargets core0) opUnmapTarget).map (fun r => r.1.tlbShootdown) =
-  (tlbShootdownBroadcastIn .inner perCoreSeeded.st core0
-    (shootdownTargets core0) opUnmapTarget).map (fun r => r.1.tlbShootdown))}" ]
+{SeLe4n.Kernel.Concurrency.SharingDomain.inner.toTag}" ]
   | _, _ => ["[smp-tlb-shootdown] PIPELINE ERROR: a live shootdown transition failed"]
 
 private def traceFixturePath : String := "tests/fixtures/smp_tlb_shootdown.expected"
@@ -3192,23 +2453,14 @@ def runSmpTlbShootdownChecks : IO Unit := do
   IO.println "WS-SM SM7.A + SM7.B + SM7.C — TLB shootdown state + protocol + per-core model suite"
   IO.println "===================================================="
   runDescriptorChecks
-  runInitialStateChecks
-  runEnqueueChecks
-  runCapacityChecks
-  runDrainChecks
-  runAckRoundChecks
-  runFullRoundTripChecks
-  runCoalescingChecks
-  runRoundCompositionChecks
+  runLaneChecks
+  runPostingChecks
   runLockOrderChecks
-  runMountChecks
-  runMaskedRoundChecks
   runInvalidationSemanticsChecks
   runBroadcastChecks
   runHandlerChecks
   runProtocolRoundChecks
   runCallerWrapperChecks
-  runWaitLoopChecks
   runProtocolLockSetChecks
   runDiffRecoveryChecks
   runCompletionCutChecks

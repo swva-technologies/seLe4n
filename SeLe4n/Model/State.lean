@@ -1582,44 +1582,6 @@ structure SystemState where
       projection together with the transitions that consume it. -/
   tlbShootdown : SeLe4n.Kernel.Architecture.TlbShootdownState :=
     SeLe4n.Kernel.Architecture.TlbShootdownState.initial
-  /-- WS-ZA ZA5.4: **the descriptor cells the last shootdown drain retired** —
-      the drained queue, its list cell, its descriptor and the descriptor's
-      operand, held so that the next round a page unmap posts writes its
-      descriptor over them in place (a hardware mailbox reused round after
-      round).  Logically one value (`Squash`), so no theorem reads it
-      (`SystemState.with_shootdownDescriptorSpare`): only the compiled kernel
-      sees the cells. -/
-  shootdownDescriptorSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- WS-ZA ZA5.4: **the list cell the last shootdown round's operands were
-      handed to the round in** — kept by the round's catch-up so that the next
-      commit's seam hands its operand over in that cell.  Logically one value
-      (`SystemState.with_shootdownOpsSpare`), read by no theorem. -/
-  shootdownOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
-  /-- WS-UC UC1: **the descriptor cells the last ASID round's drain retired** —
-      `shootdownDescriptorSpare`'s counterpart for an ASID round (`.aside1`,
-      the round a VSpace root's final delete posts), held apart because a page
-      descriptor's operand cell cannot hold an ASID operand nor the reverse.
-      Logically one value (`SystemState.with_shootdownAsidDescriptorSpare`). -/
-  shootdownAsidDescriptorSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- WS-UC UC1: `shootdownOpsSpare`'s counterpart for an ASID round's operand
-      list.  Logically one value (`SystemState.with_shootdownAsidOpsSpare`). -/
-  shootdownAsidOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
-  /-- **The collapse descriptors**: one cell and descriptor per core, provisioned
-      at boot with the full invalidate as its operand, that a full queue's
-      collapse writes its initiator and generation into, so a collapse builds
-      nothing and loses no page descriptor's operand.  Logically one value
-      (`SystemState.with_shootdownCollapseSpare`). -/
-  shootdownCollapseSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- **The collapse operand cell**: the list cell, provisioned at boot, that a
-      commit's posted full invalidate is handed over in.  Logically one value
-      (`SystemState.with_shootdownCollapseOpsSpare`). -/
-  shootdownCollapseOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
   /-- WS-SM SM7.C.1: per-core TLB model — every core's independently
       cached address-translation view.
 
@@ -1919,11 +1881,11 @@ place. -/
     (o : SeLe4n.Kernel.Architecture.IcacheOwed) :
     (st.withIcacheOwed o).pendingIcacheMaintenance = o := rfl
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -2118,6 +2080,18 @@ theorem SystemState.withFreshPhysicalWrites_eq (st : SystemState) :
   simp only [SystemState.withFreshPhysicalWrites,
     SeLe4n.Kernel.Architecture.PhysicalWriteLedger.fresh_eq]
 
+/-- **The shootdown lanes prepared at boot**: the installed state's lane table
+gets words of its own (`WordVec.unshare`), so the first round posted after boot
+writes them in place rather than copying the boot value every state shares.
+The state itself (`withFreshShootdownLanes_eq`). -/
+def SystemState.withFreshShootdownLanes (st : SystemState) : SystemState :=
+  { st with tlbShootdown := { st.tlbShootdown with
+      lanes := ⟨st.tlbShootdown.lanes.words.unshare⟩ } }
+
+theorem SystemState.withFreshShootdownLanes_eq (st : SystemState) :
+    st.withFreshShootdownLanes = st := by
+  simp only [SystemState.withFreshShootdownLanes, SeLe4n.WordVec.unshare_eq]
+
 /-- WS-ZA ZA6.32: **the issued-line set prepared at boot** — the installed
 state's derivation tree gets an issued-line set of its own
 (`CapDerivationTree.withFreshIrqLines`), so the first `seL4_IRQControl_Get`
@@ -2254,12 +2228,6 @@ instance : Inhabited SystemState where
     -- theorems (SM7.A) can discharge by `rfl` / the initial-state
     -- theorems.
     tlbShootdown := SeLe4n.Kernel.Architecture.TlbShootdownState.initial
-    shootdownDescriptorSpare := Squash.mk []
-    shootdownOpsSpare := Squash.mk []
-    shootdownAsidDescriptorSpare := Squash.mk []
-    shootdownAsidOpsSpare := Squash.mk []
-    shootdownCollapseSpare := Squash.mk []
-    shootdownCollapseOpsSpare := Squash.mk []
     -- WS-SM SM7.C.1: every core's TLB view starts empty (no stale
     -- translations at boot).  Explicit listing pins the default-state
     -- invariant so `default_perCoreTlb` discharges via
@@ -2405,8 +2373,7 @@ capacity invariant (empty queues are trivially within
 theorem default_tlbShootdown_pendingBounded :
     SeLe4n.Kernel.Architecture.pendingBounded
       (default : SystemState).tlbShootdown :=
-  SeLe4n.Kernel.Architecture.pendingBounded_of_shootdownQuiescent
-    default_tlbShootdown_quiescent
+  default_tlbShootdown_initial ▸ SeLe4n.Kernel.Architecture.initial_pendingBounded
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the default SystemState is
 ack-bounded — no core has acknowledged a round that has not been opened
@@ -2426,60 +2393,6 @@ per-core-consistency boot witness and to the Boot general bridge
 theorem default_perCoreTlb (c : CoreId) :
     (default : SystemState).perCoreTlb.get c = TlbState.empty :=
   SeLe4n.GhostVector.replicate_get _ _ c
-
-/-- WS-ZA ZA5.4: a state's shootdown descriptor spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownDescriptorSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownDescriptorSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA5.4: a state's shootdown operand spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-UC UC1: a state's ASID-round descriptor spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownAsidDescriptorSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownAsidDescriptorSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-UC UC1: a state's ASID-round operand spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownAsidOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownAsidOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- A state's collapse descriptors are logically one value — replacing them
-leaves the state as it is. -/
-theorem SystemState.with_shootdownCollapseSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownCollapseSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- A state's collapse operand cell is logically one value — replacing it
-leaves the state as it is. -/
-theorem SystemState.with_shootdownCollapseOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownCollapseOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
 
 /-- WS-SM SM7.D.1: at boot every core's instruction cache is cold — the
 instruction-side twin of `default_perCoreTlb`.  Discharged the same way

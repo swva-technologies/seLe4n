@@ -62,7 +62,7 @@ order of captured tickets.
 
 ## The trace-level bridge (WS-RR RR6.12 … RR6.14)
 
-Through v0.34.48 `rust_ticketLock_refines_lean` was a conjunction of
+Through v0.34.48 `TicketLockState.refined_by_rust_ticketLock` was a conjunction of
 four *per-step counter identities* — and its fourth conjunct was
 `∀ abs conc, ticketLockSim abs conc → ticketLockSim abs conc`, which is
 `id`: a statement that cannot fail, contributing nothing but a
@@ -84,7 +84,7 @@ refinements' shape:
 * `ticketTrace_preserves_ticketLockSim` — the composition, taking **no**
   per-block obligation as a hypothesis (RR6.13).
 
-`rust_ticketLock_refines_lean` is then the initial-state correspondence
+`TicketLockState.refined_by_rust_ticketLock` is then the initial-state correspondence
 plus that composition (RR6.14).  Both conjuncts can fail:
 `ticketLockSim_not_universal` exhibits an unrelated pair, and
 `ticketBlock_release_moves_serving` exhibits a block that moves the
@@ -559,7 +559,7 @@ def TicketLockState.contractTrace : TicketLockState → List TicketLockOp → Pr
 /-- **PR #890 review round 4**: every trace the block relation admits
 respects the contract along its whole length — the trace-level form of
 `ticketBlock_respects_contract`, and the precise statement of what
-`rust_ticketLock_refines_lean` quantifies over. -/
+`TicketLockState.refined_by_rust_ticketLock` quantifies over. -/
 theorem ListTicketBlocks_contractTrace {abs : TicketLockState} {ops : List TicketLockOp}
     {blocks : List (List ConcreteTicketLockOp)} (h : ListTicketBlocks abs ops blocks) :
     abs.contractTrace ops := by
@@ -652,7 +652,7 @@ what the anchor asserts.
 
 The SM2.D.7 `lockPrimitives` aggregator references this theorem as the
 F-01 refinement anchor. -/
-theorem rust_ticketLock_refines_lean :
+theorem TicketLockState.refined_by_rust_ticketLock :
     -- Initial-state correspondence.
     ticketLockSim TicketLockState.unheld TicketLockConcrete.unheld ∧
     -- Trace correspondence: the spec's fold and the implementation's

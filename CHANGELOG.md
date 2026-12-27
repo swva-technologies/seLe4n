@@ -1,3 +1,101 @@
+## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.211): the
+no-allocation census 557 → 521 sites (allocation rows 217 → 192), the
+compiled-reach test-only list 156 → 152, the state-hold gate stays at 108
+holds.  The SMP shootdown fixture drops its acknowledgment column
+(rationale: acknowledgments are ghost state now, so the suite no longer
+prints them; the per-core queue and TLB observables are unchanged).
+
+**One word table per round state.**  `TlbShootdownState`'s only compiled
+field is `lanes : ShootdownLanes` (`Architecture/TlbShootdownLanes.lean`), a
+`WordVec` of one lane per (target core, initiator core): a count word and four
+slots of two words (an operand's head word, tag · 65536 + ASID, and its
+address).  A fifth operand collapses the lane to a full invalidate
+(`vmalle1`).  Each lane has one writer, its initiator, so a commit posts into
+its own lanes in place (`ShootdownLanes.enqueueWords`) and its catch-up empties
+them in place (`shootdownCatchUpPerCoreFromOnce`, `ShootdownLanes.clearFrom`);
+the seam reads the executing core's lanes after the commit
+(`completeShootdownRounds`, `publishShootdownLanes`).  The descriptor queues,
+acknowledgments, round generations and opened-through marks are ghost
+(`pendingShootdowns`, `shootdownAck`, `roundGenerationGhost`), tied to the lanes
+by `pendingBounded` (each target's queue, filtered by initiator, is that lane's
+view), so the window drain becomes a drain by initiator (`…From` forms replace
+the `…InWindow` ones).  The compiled kernel reads no generation.
+
+**Word indexes.**  Lane reads and writes index the table by a `UInt64`
+(`WordVec.getW`/`setW`, `laneWordIndex`), joined to the `Nat` proof forms by
+`@[csimp]` equalities (`word_eq_impl`, `setWord_eq_impl`,
+`setSlotWords_eq_impl`, `enqueueWords_eq_impl`).
+
+**Retired.**  The operand and descriptor spares and their routing
+(`routeOpsCells`, `stashShootdownOps`, `withShootdownSparesSeeded`), the
+window predicates and the stashing catch-up, `collapseShootdownOpsImpl`,
+`asidReleaseRoundImpl`, and the proofs only they used.  The descriptor and
+invalidation equalities are proof-only (the suite's comparisons are
+compile-time `example`s), so tests no longer reach them.  Tier 3 anchors name
+the lanes forms.
+
+## v0.37.211 — The lock claims state their subject; the claim ledger's lock entries are gone (WS-SX SX55.5)
+
+The rest of SX55.5 (`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`). The claim-subject
+census (`SeLe4n/Testing/ClaimSubjectCensus.lean`) requires every listed claim's
+subject constant to appear in its statement. Thirty-two lock theorems were held
+in its ledger, `lockStatementsUnstated`, because their names led with a word no
+constant of their statement carries. Each is now renamed so its name leads with
+a constant its statement mentions, and the ledger list is deleted; the census
+passes without it. No statement changed.
+
+- Most move under the namespace of the structure they are about, which the
+  census reads as their subject: `KernelExecution` (deadlock freedom, bounded
+  wait, the lock ladder), `KernelTransitionInstance` (serializability and the
+  commit-order lemmas), `RwLockState` and `TicketLockState` (the refinements
+  of the queued and Rust locks, now read as "the specification is refined by
+  …"), `RwLockExecution`, `QueuedRwLockConcrete`, `QueuedStutter` and `LockKey`.
+- The rest lead with the operation or definition they bound:
+  `maxLockSetSize_bounds_ipcLockSets`, `stateLevelLock_written_by_capabilityOps`,
+  `acquireOrder_releaseOrder_strict_2PL`, `conflictPrecedes_acyclic`,
+  `releaseBudgetCycles_rpi5_phase_witness`.
+- Every use is swept: kernel modules, the guarantee, footprint-bound and
+  primitive inventories, the suites, the Tier 1–3 scripts, the staged-module
+  allowlist, one HAL comment, the spec, the evidence index, the debt register
+  and the plans. Earlier CHANGELOG entries keep the old names.
+
+| Old name | New name (under `SeLe4n.Kernel.Concurrency`) |
+|---|---|
+| `lockSetTransitions_within_bound` | `maxLockSetSize_bounds_ipcLockSets` |
+| `ladder_of_2pl_and_order` | `KernelExecution.ladder_of_2pl_and_order` |
+| `boundedWait_under_2pl` | `KernelExecution.boundedWait_under_2pl` |
+| `lockOrder_strict` | `LockKey.lt_strict` |
+| `lockOrder_strict_classes` | `LockKey.lt_strict_classes` |
+| `deadlockFreedom_under_2pl_and_ordering` | `KernelExecution.deadlockFreedom_under_2pl_and_ordering` |
+| `conflictWaitGraph_acyclic_under_2pl` | `KernelExecution.conflictWaitsFor_acyclic_under_2pl` |
+| `withLockSet_satisfies_strict_2PL` | `acquireOrder_releaseOrder_strict_2PL` |
+| `vspaceMap_capabilityOps_share_serialization` | `stateLevelLock_shared_by_vspaceMap_and_capabilityOps` |
+| `capabilityOps_footprints_share_serialization` | `stateLevelLock_written_by_capabilityOps` |
+| `capsCarryingIpcArms_footprints_share_serialization` | `stateLevelLock_written_by_capsCarryingIpcArms` |
+| `queued_writer_admission_requires_empty_state` | `QueuedRwLockConcrete.writer_admission_requires_empty_state` |
+| `stutter_no_mode_store` | `QueuedStutter.no_mode_store` |
+| `queuedRwLock_refines_rwLockSpec` | `RwLockState.refined_by_queuedRwLock` |
+| `queuedRwLock_admits_in_spec_order` | `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` |
+| `releaseBudgetTicks_rpi5_phase_witness` | `releaseBudgetCycles_rpi5_phase_witness` |
+| `promote_readers_empty_writer_head` | `RwLockState.promote_readers_empty_writer_head` |
+| `writer_at_head_admitted_by_writer_release` | `RwLockState.writer_at_head_admitted_by_writer_release` |
+| `rwLock_reader_liveness` | `RwLockExecution.reader_liveness` |
+| `rust_rwLock_refines_lean_honest` | `RwLockState.refined_by_rust_rwLock_honest` |
+| `disjointField_actionsCommute` | `KernelTransitionInstance.actionsCommute_of_disjointField` |
+| `singleCore_proof_preservation` | `withLockSet_singleCore_proof_preservation` |
+| `serializability_under_2pl_obs` | `KernelTransitionInstance.serializability_under_2pl_obs` |
+| `strictly_2pl_preserved` | `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` |
+| `conflictGraph_acyclic` | `conflictPrecedes_acyclic` |
+| `serializability_under_2pl` | `KernelTransitionInstance.serializability_under_2pl` |
+| `serializability_under_2pl_exists` | `KernelTransitionInstance.serializability_under_2pl_exists` |
+| `serializability_of_readOnly_schedule` | `KernelTransitionInstance.serializability_of_readOnly_schedule` |
+| `commitSorted_respects_conflictPrecedes` | `KernelTransitionInstance.commitSorted_respects_conflictPrecedes` |
+| `commitSorted_respects_conflictOrder` | `KernelTransitionInstance.commitSorted_respects_conflictOrder` |
+| `serializability_under_2pl_of_conflicts_ordered` | `KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered` |
+| `rust_ticketLock_refines_lean` | `TicketLockState.refined_by_rust_ticketLock` |
+
 ## v0.37.210 — The run queue shares the wait link pair; WS-WQ closes (WS-WQ WQ3.3–WQ3.4)
 
 The last two rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). A thread's
