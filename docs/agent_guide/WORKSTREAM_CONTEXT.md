@@ -644,7 +644,17 @@ use is `noncomputable` (`decEqVia` for equality), its computable copy in
 proofs and tests use is `noncomputable`; tests reach it through its generated
 copy, so never keep it computable for a suite.
 
-### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-CB and before WS-VZ, the owner's placement, 2026-12-24)
+### WS-UR Uncached RAM for devices that do not snoop the caches — PLANNED (registered v0.37.213; after WS-CB, before WS-ET and v1.0.0, the owner's placement, 2026-12-27)
+
+One capability right lets its holder map uncached RAM for the buffers it
+shares with a non-coherent DMA master; without the right a RAM frame still
+maps cacheable or not at all. Odo's X18 needs it (no Raspberry Pi 5 device
+tree says `dma-coherent`). Scope and obligations: `docs/REGISTERED_DEBT.md`
+table B, "Uncached RAM for non-coherent DMA". No plan file yet; it is written
+when WS-UR is next. **Standing constraint until it lands:** the memory-type
+refusal stays the only answer for RAM (`frameMappingAdmissible`).
+
+### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-UR and before WS-VZ, the owner's placements, 2026-12-24 and 2026-12-27)
 
 seL4's caveats name kernel operations that cannot be preempted and leave
 worst-case execution time to each deployment. WS-ET turns the loop census

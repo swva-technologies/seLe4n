@@ -7,7 +7,7 @@
 > **Status**: **PLANNED** — registered at `v0.37.77`, docs only. Nothing in
 > this plan has landed.
 > **Queue**: last in the queue (the owner's request, 2026-11-30), so the
-> queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, WS-VZ (WS-CK and WS-FZ merged
+> queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ (WS-CK and WS-FZ merged
 > into WS-PK, 2026-12-26). Odo's plan
 > suggests opening right after WS-SX instead; the owner chose the end of the
 > queue over it on a card (2026-12-01). WS-ET, the proved time bound on every
@@ -286,7 +286,7 @@ list of 2026-12-26). Each is one row, which names the Odo item back:
 | X13: a call that sets a thread's registers | WS-SX SX74.1 |
 | X16: cleaning a page to the point of coherency; a cleared frame cleaned before a guest gets it | WS-SX SX77.1; WS-UC UC8 |
 | X17: a call that describes an untyped and tells an empty slot from a full one | WS-SX SX77.2 |
-| X18: uncached RAM for devices that do not snoop the caches | `docs/REGISTERED_DEBT.md`, "Uncached RAM for non-coherent DMA", before v1.0.0 |
+| X18: uncached RAM for devices that do not snoop the caches | WS-UR (`docs/REGISTERED_DEBT.md`, "Uncached RAM for non-coherent DMA"), after WS-CB and before WS-ET |
 | Test bench item 10: an `HVC` exit's arguments and its reply's `X0` | VZ2.2 (D7 as revised) |
 | Test bench item 11: asking after and withdrawing an injected interrupt | VZ6.3, VZ6.4 |
 
