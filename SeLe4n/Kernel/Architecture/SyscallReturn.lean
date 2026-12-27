@@ -634,7 +634,7 @@ theorem writeDeliveredFrameToTcb_cdt_eq (st : SystemState) (tid : SeLe4n.ThreadI
 register context — `Platform.FFI.readReturnValue` generalised to the
 `x0`-`x5` range (that function remains this one's `x0` projection).  A
 non-TCB target reads as the zero frame, the same totality posture. -/
-def readReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
+noncomputable def readReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
     SyscallReturnFrame :=
   match st.getTcb? tid with
   | some tcb =>
@@ -650,7 +650,7 @@ def readReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
 (WS-SX SX7.2): seL4's `doNBRecvFailedTransfer` writes `0` to the badge
 register (`x0`) and nothing else, so every other return register keeps the
 value it holds. -/
-@[inline] def nbRecvFailedFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
+@[inline] noncomputable def nbRecvFailedFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
     SyscallReturnFrame :=
   { readReturnFrame st tid with x0 := 0 }
 
@@ -672,7 +672,7 @@ file in place, no frame record built. -/
 `receiveSignal` on an active notification, `setRegister(thread, badgeRegister,
 ...)`): the badge in `x0`, every other return register keeping the value it
 holds. -/
-@[inline] def badgeReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) (b : Badge) :
+@[inline] noncomputable def badgeReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) (b : Badge) :
     SyscallReturnFrame :=
   { readReturnFrame st tid with x0 := b.word }
 
@@ -842,7 +842,7 @@ seam drains (`Architecture.recordPhysicalWrites`) rather than written into the
 model's `machine.memory`: the model holds no thread's memory — the entry reads a
 sender's words from RAM when it needs them (`IpcBufferRead.syncUserWords`) — so
 the store is owed to RAM, exactly as a descriptor store is. -/
-def overflowDeliveryWrites (st : SystemState) (tcb : TCB) :
+noncomputable def overflowDeliveryWrites (st : SystemState) (tcb : TCB) :
     List SeLe4n.RegValue → Nat → List PhysicalWrite
   | [], _ => []
   | w :: rest, idx =>
@@ -857,7 +857,7 @@ noncomputable def messageOverflowWrites (st : SystemState) (tcb : TCB) (msg : Ip
 
 /-- **WS-ZA ZA4.7**: the compiled `messageOverflowWrites` — a message of at most
 four words writes nothing, answered without listing its words. -/
-@[inline] def messageOverflowWritesImpl (st : SystemState) (tcb : TCB) (msg : IpcMessage) :
+@[inline] noncomputable def messageOverflowWritesImpl (st : SystemState) (tcb : TCB) (msg : IpcMessage) :
     List PhysicalWrite :=
   if msg.registers.size ≤ 4 then [] else overflowDeliveryWrites st tcb (msg.registers.toList.drop 4) 0
 
@@ -920,7 +920,7 @@ number of addresses the sender's frame names, which records what the sender
 **WS-BP BP7.8**: the registers past the fourth are written into the
 receiver's IPC buffer (`messageOverflowWrites`), recorded on the physical-write
 ledger, and the frame's length counts them. -/
-def stageDeliveredMessage (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def stageDeliveredMessage (st : SystemState) (tid : SeLe4n.ThreadId)
     (capInfo : Nat) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
@@ -1130,7 +1130,7 @@ the wake did not actually happen (the transition errored short of the
 wake, the counterparty vanished, or it is still blocked).
 `capInfo` per `stageDeliveredMessage` (PR #866 round-2): the
 delivering transfer's `capInfo`, `0` on transfer-free paths. -/
-@[inline] def stageWokenDelivery (st : SystemState) (woken? : Option SeLe4n.ThreadId)
+@[inline] noncomputable def stageWokenDelivery (st : SystemState) (woken? : Option SeLe4n.ThreadId)
     (capInfo : Nat) : SystemState :=
   match woken? with
   | some tid => stageDeliveredMessage st tid capInfo

@@ -7250,7 +7250,7 @@ purge under seL4's guard, the receive's return; `isActive` is kept).  The consum
 `Wait` on an active notification performs
 (`notificationWaitCrossCoreDispatchChecked`), so a receive and a wait that
 take a notification's word ask one transition. -/
-@[inline] def completeSignalArm (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def completeSignalArm (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (notifId : SeLe4n.ObjId) (executingCore : Concurrency.CoreId) : Kernel Unit :=
   fun st =>
     match notificationWaitCrossCoreDispatchChecked ctx notifId tid executingCore st with

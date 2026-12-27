@@ -98,7 +98,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlotW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
-    "SeLe4n.Kernel.Architecture.overflowDeliveryWrites",
     "SeLe4n.Kernel.captureOverflowRuns",
     "SeLe4n.Kernel.faultOverflowStore",
     "SeLe4n.Kernel.overflowCopyLoop",
@@ -108,7 +107,6 @@ def bounds : List (Bound × List String) := [
     "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.blockedSenderDecode.spec_0"]),
   -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.recordPhysicalWrites.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
     "SeLe4n.Platform.FFI.applyLedgerFrom"]),
   -- one turn an audit entry

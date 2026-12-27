@@ -1256,6 +1256,14 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.callLinkCapsWritten
   , `SeLe4n.Kernel.callLinkTransfer
   , `SeLe4n.Kernel.clearWokenReceiverStashPure
+  -- The call's staged rendezvous, plain and donating, which the in-place
+  -- delivered forms are proven equal to on every message the short call
+  -- carries (`callRendezvousDelivered_eq_of_ne`,
+  -- `callRendezvousDonatingDelivered_eq_of_ne`): a longer message is routed to
+  -- the linking call before either runs, so no compiled path stages it.
+  , `SeLe4n.Kernel.performCallRendezvous
+  , `SeLe4n.Kernel.storeCallRendezvous
+  , `SeLe4n.Kernel.performCallDonating
   -- The declassification's specification arm and its general form, which the
   -- compiled target arm, refusing in place, is proven equal to
   -- (`declassifyTargetArmR_eq`).

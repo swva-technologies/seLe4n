@@ -855,7 +855,7 @@ where they stand, so the blocking path refuses nothing. -/
     (notifId : SeLe4n.ObjId) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
         if notificationFlowGate ctx notifId tid then
-          if notificationBoundElsewhere st notifId tid then .error (.invalidCapability 0, st) else
+          if notificationBoundElsewhere st notifId tid then .error (KernelError.invalidCapabilityZero, st) else
           match st.getNotification? notifId with
           | some ntfn =>
               match ntfn.pendingBadge with
@@ -876,7 +876,7 @@ where they stand, so the blocking path refuses nothing. -/
                           notifId.word tid.word)
                   | none => .error (.objectNotFound, st)
           | none =>
-              .error ((if (st.getObject? notifId).isSome then .invalidCapability 0
+              .error ((if (st.getObject? notifId).isSome then KernelError.invalidCapabilityZero
                 else .objectNotFound), st)
         else .error (.flowDenied, st)
 
@@ -900,7 +900,7 @@ theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId
       RefusalCarrying.ofKernel (completeSignalArm ctx tid notifId executingCore) := by
   funext st
   simp only [notificationWaitGatedR, RefusalCarrying.ofKernel, completeSignalArm,
-    notificationWaitCrossCoreDispatchChecked]
+    notificationWaitCrossCoreDispatchChecked, KernelError.invalidCapabilityZero]
   by_cases hFlow : notificationFlowGate ctx notifId tid = true
   · simp only [hFlow, ↓reduceIte]
     by_cases hBound : notificationBoundElsewhere st notifId tid = true
@@ -937,6 +937,24 @@ theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId
       simp only [notificationWaitOnCoreImpl_eq_store, hN]
       split <;> rfl
   · simp only [hFlow, Bool.false_eq_true, ↓reduceIte]
+
+/-- `completeSignalArm` as compiled: the gated wait in place
+(`notificationWaitGatedR`), its refusal's state dropped
+(`completeSignalArm_eq_impl`), so no compiled path runs the specification's
+wait and its pair returns. -/
+@[inline] def completeSignalArmImpl (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (notifId : SeLe4n.ObjId) (executingCore : Concurrency.CoreId) : Kernel Unit :=
+  fun st =>
+    match notificationWaitGatedR ctx tid notifId executingCore st with
+    | .ok r => .ok r
+    | .error (e, _) => .error e
+
+@[csimp] theorem completeSignalArm_eq_impl : @completeSignalArm = @completeSignalArmImpl := by
+  funext ctx tid notifId executingCore st
+  unfold completeSignalArmImpl
+  rw [notificationWaitGatedR_eq]
+  unfold RefusalCarrying.ofKernel
+  cases completeSignalArm ctx tid notifId executingCore st <;> rfl
 
 theorem notificationWaitCheckedArmR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)

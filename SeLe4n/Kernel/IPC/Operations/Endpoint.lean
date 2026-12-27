@@ -965,7 +965,7 @@ noncomputable def storeTcbIpcState (st : SystemState) (tid : SeLe4n.ThreadId) (i
 
 /-- `storeTcbIpcState` as compiled: the state's two words are read before the
 write, so the write is one record update for every state. -/
-def storeTcbIpcStateImpl (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) :
+noncomputable def storeTcbIpcStateImpl (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) :
     Except KernelError SystemState :=
   let tag := ipcState.stateCode
   let object := ipcState.objectCode

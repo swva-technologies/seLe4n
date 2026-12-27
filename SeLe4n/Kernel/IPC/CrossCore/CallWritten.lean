@@ -987,7 +987,8 @@ theorem callRendezvousDelivered_eq_of_ne (st : SystemState) (endpointId : SeLe4n
     (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) (rt : TCB) (hT : st.getTcb? r = some rt) (hNe : caller ≠ r) :
+    (core : Concurrency.CoreId) (rt : TCB) (hT : st.getTcb? r = some rt) (hNe : caller ≠ r)
+    (hSz : Architecture.regMessageLength layout len ≤ 4) :
     callRendezvousDelivered st endpointId caller r rid layout rf len badgeWord
         badged core =
       Architecture.stageWokenDelivery
@@ -996,11 +997,8 @@ theorem callRendezvousDelivered_eq_of_ne (st : SystemState) (endpointId : SeLe4n
             badge := SeLe4n.Badge.opt badgeWord badged } core)
         (some r) 0 := by
   unfold callRendezvousDelivered
-  split
-  · next hSz =>
-    exact (stageWokenDelivery_performCallRendezvous _ _ _ _ _ _ _ _ _ _ _ hNe hSz
-      (storeCallRendezvousReady_ready_of_tcb _ _ _ _ _ _ _ hT hNe).forall).symm
-  · rfl
+  exact (stageWokenDelivery_performCallRendezvous _ _ _ _ _ _ _ _ _ _ _ hNe hSz
+    (storeCallRendezvousReady_ready_of_tcb _ _ _ _ _ _ _ hT hNe).forall).symm
 
 /-- The donating call rendezvous, delivered, for a caller other than the
 server. -/
@@ -1009,7 +1007,8 @@ theorem callRendezvousDonatingDelivered_eq_of_ne (st : SystemState) (endpointId 
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) (rt : TCB) (hT : st.getTcb? r = some rt) (hNe : caller ≠ r) :
+    (core : Concurrency.CoreId) (rt : TCB) (hT : st.getTcb? r = some rt) (hNe : caller ≠ r)
+    (hSz : Architecture.regMessageLength layout len ≤ 4) :
     callRendezvousDonatingDelivered st endpointId caller r rid scId donorHome
         doneeHome layout rf len badgeWord badged core =
       Architecture.stageWokenDelivery
@@ -1018,14 +1017,11 @@ theorem callRendezvousDonatingDelivered_eq_of_ne (st : SystemState) (endpointId 
             badge := SeLe4n.Badge.opt badgeWord badged } core)
         (some r) 0 := by
   unfold callRendezvousDonatingDelivered
-  split
-  · next hSz =>
-    exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ hNe hSz
-      (ipcStateHolds.forall (ipcStateHolds.of_carried (fun t x hx => ⟨x,
-        (migrateSchedContextReplenishment_getTcb? _ scId donorHome doneeHome t).trans hx, rfl⟩)
-        (ipcStateHolds.of_carried (donateSchedContextInPlace_ipcStateCarried _ caller r scId)
-          (storeCallRendezvousReady_ready_of_tcb _ _ _ _ _ _ _ hT hNe))))).symm
-  · rfl
+  exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ hNe hSz
+    (ipcStateHolds.forall (ipcStateHolds.of_carried (fun t x hx => ⟨x,
+      (migrateSchedContextReplenishment_getTcb? _ scId donorHome doneeHome t).trans hx, rfl⟩)
+      (ipcStateHolds.of_carried (donateSchedContextInPlace_ipcStateCarried _ caller r scId)
+        (storeCallRendezvousReady_ready_of_tcb _ _ _ _ _ _ _ hT hNe))))).symm
 
 /-- **The checked call arm's linking rendezvous, written in place**: the
 donating rendezvous where the server holds no context and the caller runs on
@@ -1049,7 +1045,8 @@ theorem callLinkDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (hT : st.getTcb? r = some rt) (hRR : r.isReserved = false)
-    (hCR : caller.isReserved = false) (hNe : caller ≠ r) :
+    (hCR : caller.isReserved = false) (hNe : caller ≠ r)
+    (hSz : Architecture.regMessageLength layout len ≤ 4) :
     callLinkDelivered st endpointId caller r rt rid layout rf len badgeWord badged core =
       Architecture.stageWokenDelivery
         (callLinkWritten st endpointId caller r rid
@@ -1059,8 +1056,8 @@ theorem callLinkDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
   unfold callLinkDelivered callLinkWritten
   rw [callDonationSchedContext?_eq_code hT hRR hCR]
   split
-  · exact callRendezvousDonatingDelivered_eq_of_ne _ _ _ _ _ _ _ _ _ _ _ _ _ _ rt hT hNe
-  · exact callRendezvousDelivered_eq_of_ne _ _ _ _ _ _ _ _ _ _ _ rt hT hNe
+  · exact callRendezvousDonatingDelivered_eq_of_ne _ _ _ _ _ _ _ _ _ _ _ _ _ _ rt hT hNe hSz
+  · exact callRendezvousDelivered_eq_of_ne _ _ _ _ _ _ _ _ _ _ _ rt hT hNe hSz
 
 /-- A linking call that refuses nothing has a caller other than the server,
 both unreserved, and found its caller. -/

@@ -277,33 +277,16 @@ theorem storeReplyLegReady_preserves_donationChainWellFormed (st : SystemState)
   rw [storeReplyLeg_eq_hold _ _ _ _] at h
   exact donationChainWellFormed_of_frame (donationChainFrame_of_mapTcbInPlace_rev _ _ _) h
 
-/-- A call rendezvous carrying more than four words: held and staged as the
-specification does.  Out of line, so the woken receiver it names is built only
-on this path and never hoisted ahead of the length test (WS-ZA ZA4.7). -/
-@[noinline] def callRendezvousStaged (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badge : Option SeLe4n.Badge)
-    (core : Concurrency.CoreId) : SystemState :=
-  Architecture.stageWokenDelivery
-    (performCallRendezvous st endpointId caller r rid
-      { registers := Architecture.regMessageBody layout rf len, badge := badge } core)
-    (some r) 0
-
-/-- The checked call arm's rendezvous: a message of at most four words is
-delivered straight into the receiver's registers (`performCallDelivered`), a
-longer one is held and staged as the specification does
-(`callRendezvousStaged`). -/
+/-- The checked call arm's rendezvous: the message, at most four words in the
+layout's message registers, delivered straight into the receiver's registers
+(`performCallDelivered`).  A longer call is routed to the long linking call
+before this arm, so no message is held here. -/
 @[inline] def callRendezvousDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
-  if Architecture.regMessageLength layout len ≤ 4 then
-    performCallDelivered st endpointId caller r rid layout rf len badgeWord badged
-      core
-  else callRendezvousStaged st endpointId caller r rid layout rf len
-    (SeLe4n.Badge.opt badgeWord badged) core
+  performCallDelivered st endpointId caller r rid layout rf len badgeWord badged core
 
 /-! ### Send -/
 

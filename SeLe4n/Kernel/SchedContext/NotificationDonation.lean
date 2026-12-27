@@ -44,7 +44,7 @@ open SeLe4n.Model
 thread holds no context and the context is bound to no thread
 (`schedContextDonateAdmitted`) — and the bind's writes made
 (`schedContextBindPerform`); else the state unchanged, as seL4 does nothing. -/
-def maybeDonateSchedContext (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
+noncomputable def maybeDonateSchedContext (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
     SystemState :=
   match st.getNotification? n with
   | none => st
@@ -859,7 +859,7 @@ theorem schedContextReturnPerform_other (st : SystemState) (vS : SeLe4n.ValidObj
 (`schedContextReturnPerform`); else the state unchanged, as seL4 does nothing.
 The notification keeps its link to the context.  The blocking `Wait`'s return
 and the receive's (`receiveReturnSchedContext`) are this one operation. -/
-def maybeReturnSchedContext (st : SystemState) (n : SeLe4n.ObjId)
+noncomputable def maybeReturnSchedContext (st : SystemState) (n : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getNotification? n with
   | none => st
@@ -983,7 +983,7 @@ by a thread with a bound notification returns that notification's context
 (`maybeReturnSchedContext`) when the receive did not complete the
 notification; a non-blocking receive, or a thread with no bound notification,
 writes nothing. -/
-@[inline] def receiveReturnSchedContext (blocks : Bool) (st : SystemState) (tid : SeLe4n.ThreadId) :
+@[inline] noncomputable def receiveReturnSchedContext (blocks : Bool) (st : SystemState) (tid : SeLe4n.ThreadId) :
     SystemState :=
   if blocks then
     match st.getTcb? tid with

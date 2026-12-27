@@ -176,7 +176,7 @@ noncomputable def notificationWaitCrossCoreDispatch (notificationId : SeLe4n.Obj
 on the two-way `notificationFlowGate` (the badge flows from the notification to
 the waiter, and a blocking wait writes the waiter into the notification's queue;
 matching `notificationWaitChecked`), fail-closed with `.flowDenied`. -/
-def notificationWaitCrossCoreDispatchChecked (ctx : LabelingContext)
+noncomputable def notificationWaitCrossCoreDispatchChecked (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=

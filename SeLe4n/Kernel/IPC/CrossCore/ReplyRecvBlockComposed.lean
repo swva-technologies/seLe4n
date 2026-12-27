@@ -327,7 +327,7 @@ being equal there (`endpointReplyRecvAnsweringOnCore_answerFirst_at`). -/
 /-- What is left of the caller's answer once the receive leg has run: the
 ordinary answer's frame staged, reporting `capInfo`; nothing for a fault, answered first
 (`replyRecvFaultFirst`). -/
-@[inline] def replyRecvStageLast (answer : Option Architecture.FaultReplyOutcome) (Z : SystemState)
+@[inline] noncomputable def replyRecvStageLast (answer : Option Architecture.FaultReplyOutcome) (Z : SystemState)
     (c : SeLe4n.ThreadId) (capInfo : Nat) : SystemState :=
   match answer with
   | none => Architecture.stageDeliveredMessage Z c capInfo
@@ -1586,13 +1586,13 @@ back the context it ran on. -/
 /-- The server's receive block on the state the pop leaves: its context return
 on its bound notification, its block on the endpoint, its removal from its
 core. -/
-@[inline] def blocked (Y : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+@[inline] noncomputable def blocked (Y : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
   removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true Y tid) epId tid tailCode
     (SeLe4n.ReplyId.linkCode (some rid))) tid core
 
 /-- The receive leg's tail: the block and the arm's deschedule. -/
-@[inline] def tail (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def tail (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
   (arm.desched (blocked Y tid rid epId tailCode core)
     tid)

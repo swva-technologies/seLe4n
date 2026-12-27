@@ -507,7 +507,7 @@ stand, so no store on that path can refuse
 (`notificationWaitOnCore_block_inPlace_eq`).  Every other path is the
 specification's, spelled out because this definition replaces it in compiled
 code. -/
-def notificationWaitOnCoreImpl (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
+noncomputable def notificationWaitOnCoreImpl (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=
   match hN : st.getNotification? notificationId with
