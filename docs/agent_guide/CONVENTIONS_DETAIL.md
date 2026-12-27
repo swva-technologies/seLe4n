@@ -3310,8 +3310,8 @@
 - **Invariant/Operations split**: each kernel subsystem has
   `Operations.lean` (transitions) and `Invariant.lean` (proofs). Keep
   this separation.
-- **No axiom/sorry**: forbidden in production proof surface. Tracked
-  exceptions must carry a `TPI-D*` annotation.
+- **No axiom/sorry**: forbidden in production proof surface, with no
+  exceptions; Tier 0 excuses no line by annotation.
 - **Deterministic semantics**: all transitions return explicit
   success/failure. Never introduce non-deterministic branches.
 - **Fixture-backed evidence**: `Main.lean` output must match

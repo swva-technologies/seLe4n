@@ -337,7 +337,7 @@ inductive SharingDomain where
 /-- WS-SM SM0.F: select the data-synchronisation `BarrierKind` for a
 given sharing domain.  Used by lock primitives and TLB shootdown
 (SM3, SM7) to emit the correct DSB without per-platform branching. -/
-def dsbForSharing (d : SharingDomain) : BarrierKind :=
+noncomputable def dsbForSharing (d : SharingDomain) : BarrierKind :=
   match d with
   | .inner => .dsbIsh
   | .outer => .dsbOsh
@@ -345,7 +345,7 @@ def dsbForSharing (d : SharingDomain) : BarrierKind :=
 /-- WS-SM SM0.F: select the store-only DSB `BarrierKind` for a given
 sharing domain.  Used before MMU updates to flush prior writes only
 without ordering loads (slightly cheaper than a full DSB). -/
-def dsbStForSharing (d : SharingDomain) : BarrierKind :=
+noncomputable def dsbStForSharing (d : SharingDomain) : BarrierKind :=
   match d with
   | .inner => .dsbIshst
   | .outer => .dsbOshst

@@ -14,6 +14,7 @@ import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Platform.Boot
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # VSpace capability-binding suite (PR #845 review, P1)
@@ -432,8 +433,9 @@ private def runUnifyBindingChecks : IO Unit := do
       (isNoOperationSelected r)
     assertBool "and NO cache maintenance is emitted for the victim's page"
       (match r with
-        | .error _ => st.pendingIcacheMaintenance == []
-        | .ok ((), st') => st'.pendingIcacheMaintenance == [])
+        | .error _ => st.pendingIcacheMaintenance.code == 0
+        | .ok ((), st') => st'.pendingIcacheMaintenance.code == 0 &&
+            !(SeLe4n.Testing.pendingWrites st').any fun w => w matches .unifyPage _)
   match scenario ownRootCap with
   | none => assertBool "the wrong-root scenario builds" false
   | some st =>
@@ -1668,8 +1670,8 @@ private def runAuthorizedChecks : IO Unit := do
     | .error _ => assertBool "authorized `.vspaceUnifyInstruction` succeeds" false
     | .ok ((), st') => do
       assertBool "authorized `.vspaceUnifyInstruction` succeeds" true
-      assertBool "and records the unify operand for the victim's page"
-        (st'.pendingIcacheMaintenance == [ICacheInvalidation.unifyPage victimPaddr])
+      assertBool "and records the unify of the victim's page on the physical-write ledger"
+        ((SeLe4n.Testing.pendingWrites st').contains (.unifyPage victimPaddr))
     -- `.vspaceMap` into the address space the capability names.
     match mapAs (decodeMap 0x50000 slotFrameRO) st with
     | .error _ => assertBool "authorized `.vspaceMap` succeeds" false
@@ -2336,7 +2338,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
   -- table names another pool at.
   let stray : SystemState :=
     match storeObject assignStrayPool (.asidPool
-        { slot := assignPoolSlot, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }) st with
+        { slot := assignPoolSlot, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }) st with
     | .ok ((), s) => s
     | .error _ => st
   assertBool "NEGATIVE: a pool the table does not name at its base is refused (invalidCapability 0)"
@@ -2351,7 +2353,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
     | some oid =>
       match storeObject oid (.asidPool
           { slot := assignPoolSlot,
-            entries := SeLe4n.WordVec.ofFn (fun _ => asidEntryWord assignNamed) (by decide) }) st with
+            entries := SeLe4n.WordVec.ofFn (fun _ => asidEntryWord assignNamed) (SeLe4n.WordVec.fits_of_le (by decide)) }) st with
       | .ok ((), s) => s
       | .error _ => st
     | none => st
@@ -2362,7 +2364,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
   let harness := SeLe4n.Kernel.harnessLabelingContext
   let poolObj := SeLe4n.Testing.BootstrapBuilder.builderAsidPoolId assignPoolSlot
   let split : SeLe4n.Kernel.LabelingContext :=
-    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
+    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if poolObj = o then SecurityLabel.kernelTrusted else harness.objectLabelOf o }
   assertBool "CONTROL: the table names the capability's pool object at its slot"
     (st.asidPools.poolAt? assignPoolSlot == some poolObj)

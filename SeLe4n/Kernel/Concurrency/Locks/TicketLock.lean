@@ -36,10 +36,10 @@ The six substantive theorems exported by this module are:
   most `numCores - 1` other cores have tickets ahead of it (the
   WCRT bound that SM2.C RwLock's writer-starvation freedom is
   derived from).
-* `ticketLock_release_acquire_pairing` — a release-store on the
-  `serving` location synchronizes-with the next acquire-load that
-  observes the released value (the release-acquire pairing that
-  SM3 per-object locks consume for cross-core state visibility).
+* the ordering of consecutive critical sections, over an execution's own
+  trace, is `ticketLock_release_happensBefore_next_admission`
+  (`TicketLockAdmission.lean`, WS-SX SX55.3); the generic release-acquire
+  edge is `MemoryModel`'s `synchronizesWith`.
 * `ticketLock_reachability` — every state reachable from `unheld`
   by a finite operation sequence satisfies `wf`.
 
@@ -133,7 +133,7 @@ structure TicketLockState where
 Every counter is zero; the pending queue is empty; no holder.  This
 is the state every reachable trace begins in (the operational-
 semantics seed for `ticketLock_reachability`). -/
-def TicketLockState.unheld : TicketLockState where
+noncomputable def TicketLockState.unheld : TicketLockState where
   nextTicket := 0
   serving    := 0
   pending    := []
@@ -188,20 +188,20 @@ INV-T2 is encoded via `List.all` (Bool form) plus `= true` so the
 inner bounded quantifier is decidable without appealing to
 `Mathlib.Data.List.Forall`.  The `pendingInRange` helper exposes the
 Bool predicate for downstream use. -/
-def TicketLockState.pendingInRange (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.pendingInRange (s : TicketLockState) : Bool :=
   s.pending.all (fun p => decide (s.serving < p.2 ∧ p.2 < s.nextTicket))
 
 /-- **WS-SM SM2.B.3**: helper Bool encoding for the holder's
 "present" bit — `1` if a holder is set, `0` otherwise.  Used by the
 in-flight-count invariant (INV-T8) below. -/
-def TicketLockState.heldCount (s : TicketLockState) : Nat :=
+noncomputable def TicketLockState.heldCount (s : TicketLockState) : Nat :=
   match s.held with
   | none => 0
   | some _ => 1
 
 /-- **WS-SM SM2.B.3**: helper Bool predicate for INV-T3 — the
 holder's ticket equals `serving` (vacuously true when no holder). -/
-def TicketLockState.holderTicketIsServing (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.holderTicketIsServing (s : TicketLockState) : Bool :=
   match s.held with
   | none => true
   | some h => decide (h.2 = s.serving)
@@ -209,7 +209,7 @@ def TicketLockState.holderTicketIsServing (s : TicketLockState) : Bool :=
 /-- **WS-SM SM2.B.3**: helper Bool predicate for INV-T5 — the
 holder's ticket is not in the pending list (vacuously true when no
 holder). -/
-def TicketLockState.holderTicketDisjointFromPending (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.holderTicketDisjointFromPending (s : TicketLockState) : Bool :=
   match s.held with
   | none => true
   | some h => decide (h.2 ∉ s.pending.map Prod.snd)
@@ -217,7 +217,7 @@ def TicketLockState.holderTicketDisjointFromPending (s : TicketLockState) : Bool
 /-- **WS-SM SM2.B.3**: helper Bool predicate for INV-T7 — the
 holder's core is not in the pending list (vacuously true when no
 holder). -/
-def TicketLockState.holderCoreDisjointFromPending (s : TicketLockState) : Bool :=
+noncomputable def TicketLockState.holderCoreDisjointFromPending (s : TicketLockState) : Bool :=
   match s.held with
   | none => true
   | some h => decide (h.1 ∉ s.pending.map Prod.fst)
@@ -394,7 +394,7 @@ All seven conjuncts are decidable:
 
 The `unfold` + `inferInstance` pattern matches the SM2.A
 `MemoryTrace.wellFormed` decidability proof. -/
-instance (s : TicketLockState) : Decidable s.wf := by
+noncomputable instance (s : TicketLockState) : Decidable s.wf := by
   unfold TicketLockState.wf
   exact inferInstance
 
@@ -448,7 +448,7 @@ The function is total and computable; the `core` parameter is
 informational (it identifies which core is observing, useful when
 the spec is lifted to a `MemoryTrace` and an Acquire-load event
 needs to be tagged with the observing core). -/
-def TicketLockState.observeServing (s : TicketLockState) : Nat := s.serving
+noncomputable def TicketLockState.observeServing (s : TicketLockState) : Nat := s.serving
 
 /-- **Witness (SM2.B.6)**: `observeServing` returns the current
 `serving` counter exactly.
@@ -537,7 +537,7 @@ By INV-T4 there is at most one such pending entry; by INV-T6 we
 can identify it uniquely by its `core` field as well, so the
 `filter (fun p => p.1 ≠ c)` correctly removes exactly the
 promoted entry. -/
-def TicketLockState.promotePending (s : TicketLockState) :
+noncomputable def TicketLockState.promotePending (s : TicketLockState) :
     TicketLockState :=
   match s.held, s.pending.find? (fun p => p.2 = s.serving) with
   | none, some (c, t) =>
@@ -552,7 +552,7 @@ Releases the lock from `core` and immediately promotes the next
 pending entry (if any).  This is the "complete" release operation
 the kernel-level release path performs; the SM2.B Rust impl's
 `release()` function refines this composed step. -/
-def TicketLockState.releaseAndPromote (s : TicketLockState) (core : CoreId) :
+noncomputable def TicketLockState.releaseAndPromote (s : TicketLockState) (core : CoreId) :
     TicketLockState :=
   (s.applyOp (.release core)).promotePending
 
@@ -1642,68 +1642,6 @@ theorem ticketLock_bounded_wait (s : TicketLockState) (h : s.wf) :
       unfold TicketLockState.heldCount; rw [h_held]
     rw [h_held_count] at h_cnt
     omega
-
--- ============================================================================
--- SM2.B.12 — ticketLock_release_acquire_pairing
--- ============================================================================
-
-/-- **Theorem 3.2.9.1 (SM2.B.12): release-acquire pairing for TicketLock.**
-
-If a release-store event and an acquire-load event in a well-formed
-memory trace satisfy the standard release-acquire pairing
-preconditions (same location on the `serving` field; matching value;
-release-store positioned before acquire-load; both with the right
-ordering), then they `synchronizesWith` per the SM2.A abstract
-memory model.
-
-This bridges the TicketLock spec to the SM2.A `MemoryModel.lean`:
-release-acquire pairing on the `serving` counter is exactly what
-SM3 per-object locks consume for cross-core state visibility after
-a `release` followed by another core's `acquire`. -/
-theorem ticketLock_release_acquire_pairing
-    (t : MemoryTrace) (base : Nat)
-    (release_event acquire_event : MemoryEvent)
-    (h_release_in : release_event ∈ t.events)
-    (h_acquire_in : acquire_event ∈ t.events)
-    (h_release_loc : release_event.loc = AtomicLocation.servingOf base)
-    (h_acquire_loc : acquire_event.loc = AtomicLocation.servingOf base)
-    (h_release_write : release_event.isWrite = true)
-    (h_release_order : release_event.order.isRelease = true)
-    (h_acquire_load : acquire_event.isWrite = false)
-    (h_acquire_order : acquire_event.order.isAcquire = true)
-    (h_value_match : release_event.value = acquire_event.value)
-    (h_pos : t.eventPos release_event < t.eventPos acquire_event) :
-    synchronizesWith t release_event acquire_event := by
-  refine ⟨h_release_in, h_acquire_in, h_release_write, h_release_order,
-          h_acquire_load, h_acquire_order, ?_, h_value_match, h_pos⟩
-  -- The location equality: both events are on `servingOf base`.
-  rw [h_release_loc, h_acquire_loc]
-
-/-- **Corollary (SM2.B.12)**: the release-acquire pairing lifts to a
-`happensBefore` edge.
-
-Composes `ticketLock_release_acquire_pairing` with
-`synchronizesWith_implies_happensBefore` so SM3 ladder-acquisition
-proofs can directly cite the happens-before relation without
-unfolding synchronizesWith. -/
-theorem ticketLock_release_acquire_happensBefore
-    (t : MemoryTrace) (base : Nat)
-    (release_event acquire_event : MemoryEvent)
-    (h_release_in : release_event ∈ t.events)
-    (h_acquire_in : acquire_event ∈ t.events)
-    (h_release_loc : release_event.loc = AtomicLocation.servingOf base)
-    (h_acquire_loc : acquire_event.loc = AtomicLocation.servingOf base)
-    (h_release_write : release_event.isWrite = true)
-    (h_release_order : release_event.order.isRelease = true)
-    (h_acquire_load : acquire_event.isWrite = false)
-    (h_acquire_order : acquire_event.order.isAcquire = true)
-    (h_value_match : release_event.value = acquire_event.value)
-    (h_pos : t.eventPos release_event < t.eventPos acquire_event) :
-    happensBefore t release_event acquire_event :=
-  synchronizesWith_implies_happensBefore t
-    (ticketLock_release_acquire_pairing t base release_event acquire_event
-      h_release_in h_acquire_in h_release_loc h_acquire_loc h_release_write
-      h_release_order h_acquire_load h_acquire_order h_value_match h_pos)
 
 -- ============================================================================
 -- SM2.B.13 — ticketLock_reachability

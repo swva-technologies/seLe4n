@@ -1909,7 +1909,7 @@ correspondence 1:1; the coverage count over the whole per-core taxonomy, these
 twenty-seven and the per-core scheduler steps beside them, is
 `niStepCoverage_perCore_count` in `PerCoreSchedulerNonInterference.lean`
 (WS-ZA ZA6.30). -/
-def kernelOperationPerCoreNiTheorem : KernelOperation → String
+noncomputable def kernelOperationPerCoreNiTheorem : KernelOperation → String
   | .endpointSendDual               => niName! nonInterference_perCore_endpointSendDual
   | .cspaceMint                     => niName! nonInterference_perCore_cspaceMint
   | .cspaceRevoke                   => niName! nonInterference_perCore_cspaceRevoke
@@ -1958,7 +1958,7 @@ wildcard cannot be an exhaustiveness tripwire, and only
 `perCoreConfinementDerived_count` breaking would have caught it, one step
 removed from the cause.  Spelling all twenty-seven arms out makes a new variant a
 *compile* error here, at the table that would have mis-described it. -/
-def perCoreConfinementDerived : KernelOperation → Bool
+noncomputable def perCoreConfinementDerived : KernelOperation → Bool
   | .syscallDispatchHigh | .endpointCallWithDonationHigh
   | .endpointReplyWithReversionHigh | .handleInterrupt => false
   | .endpointSendDual | .cspaceMint | .cspaceRevoke

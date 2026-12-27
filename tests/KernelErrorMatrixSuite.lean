@@ -30,6 +30,7 @@ import SeLe4n.Platform.Boot
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # AN11-A — KernelError variant cross-syscall coverage matrix (H-20)
@@ -137,7 +138,7 @@ private def ipcFixtureRun (sid : SyscallId) (ep : ObjId) (present notification :
   let low : SeLe4n.Kernel.SecurityLabel := { confidentiality := .low, integrity := .untrusted }
   let ctx : SeLe4n.Kernel.LabelingContext :=
     { objectLabels := SeLe4n.Kernel.LabelMap.const low
-      threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize
+      threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt
         fun n => if n = senderId.toNat then senderLabel else low
       endpointLabels := SeLe4n.Kernel.LabelMap.const low }
   let obj : KernelObject :=

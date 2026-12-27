@@ -49,7 +49,7 @@ instance : LawfulBEq PagePermissions where
 /-- T6-A/M-NEW-6: Explicit read-only permissions — least-privilege default for VSpace map
 operations. Callers must explicitly request write or execute permissions.
 Fields: `read := true`, all others `false` except `cacheable := true`. -/
-def PagePermissions.readOnly : PagePermissions :=
+noncomputable def PagePermissions.readOnly : PagePermissions :=
   { read := true, write := false, execute := false, user := false, cacheable := true }
 
 /-- WS-H11/H-02: W^X policy — a page permission set must not have both write and execute. -/
@@ -81,7 +81,7 @@ def PagePermissions.ofNat (n : Nat) : PagePermissions :=
 
 /-- WS-K-D: Encode `PagePermissions` as a `Nat` bitfield.
 Companion to `ofNat` for round-trip proofs. -/
-def PagePermissions.toNat (p : PagePermissions) : Nat :=
+noncomputable def PagePermissions.toNat (p : PagePermissions) : Nat :=
   (if p.read then 1 else 0) |||
   (if p.write then 2 else 0) |||
   (if p.execute then 4 else 0) |||
@@ -330,7 +330,7 @@ both addresses page-aligned, the key a hardware walk reaches.  Whether the
 address is already mapped is the caller's question, asked of the leaf entry
 (`vspaceMapPage`), as seL4 asks `pte_ptr_get_present`.  Computes nothing past
 its two checks. -/
-def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
+noncomputable def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Option VSpaceRoot :=
   if !perms.wxCompliant then none
   else if paddr.toNat % SeLe4n.pageBytes != 0 || vaddr.toNat % SeLe4n.pageBytes != 0 then none
@@ -552,7 +552,7 @@ descriptor can name, and the one every carve that creates a frame produces. -/
 def wellFormed (f : FrameObject) : Prop :=
   f.base.toNat % SeLe4n.pageBytes = 0
 
-instance (f : FrameObject) : Decidable f.wellFormed :=
+noncomputable instance (f : FrameObject) : Decidable f.wellFormed :=
   inferInstanceAs (Decidable (_ = _))
 
 /-- **WS-SX SX43 (D72): the frame's mode refuses a mapping granting the right
@@ -730,7 +730,7 @@ and the one every carve produces. -/
 def wellFormed (p : PageTableObject) : Prop :=
   p.base.toNat % SeLe4n.pageBytes = 0
 
-instance (p : PageTableObject) : Decidable p.wellFormed :=
+noncomputable instance (p : PageTableObject) : Decidable p.wellFormed :=
   inferInstanceAs (Decidable (_ = _))
 
 end PageTableObject
@@ -759,7 +759,7 @@ theorem VSpaceRoot.beq_refl (a : VSpaceRoot) : (a == a) = true := by
 namespace CNode
 
 
-def empty : CNode :=
+noncomputable def empty : CNode :=
   ofSlots 0 []
 
 /-- Construct an empty CNode of radix `rw` (`2 ^ rw` slots). -/
@@ -1035,7 +1035,7 @@ theorem allSlots_eq_true_iff (node : CNode) (p : SeLe4n.Slot → Capability → 
   foldCells_and_eq_true_iff node p
 
 /-- WS-ZA ZA5.3: how many slots hold a capability, counted over the slot array. -/
-def occupiedCount (node : CNode) : Nat :=
+noncomputable def occupiedCount (node : CNode) : Nat :=
   node.foldCells 0 fun n _ _ => n + 1
 
 theorem foldCellsGo_count_le (node : CNode) :
@@ -1724,7 +1724,7 @@ frame mapping?**  Destroying such a capability owes the unmapping of what it
 mapped (`cspaceDeleteSlotFinalising`), which a CNode's destruction by retype does
 not perform, so the retype refuses a CNode for which this holds — delete those
 capabilities first. -/
-def holdsFrameMappingRecord (node : CNode) : Bool :=
+noncomputable def holdsFrameMappingRecord (node : CNode) : Bool :=
   node.caps.view.any fun e => e.any (·.mapping.isSome)
 
 /-- A CNode's slot count is within the word. -/
@@ -1739,19 +1739,20 @@ abbrev revokeTargetLocalKeeps (sourceSlot : SeLe4n.Slot) (target : CapTarget)
   s == sourceSlot || !(c.target == target)
 
 /-- WS-ZA ZA5.3: keep the slots whose capability satisfies `f`. -/
-def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode :=
+noncomputable def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode :=
   let caps := node.caps.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i))
   { node with
     caps := caps
     occ := SlotOccupancy.buildWordsW caps.view node.slotCount
-      (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0
+      (WordArray.zeros (2 * 2 ^ node.radixWidth) (by have := node.fits; omega)) 0
     occ_size := by rw [SlotOccupancy.bytes_size_buildWordsW, WordArray.bytes_size_zeros]
     occHead := SlotOccupancy.buildHeadW caps.view node.slotCount 0
     occ_agree := by
       have hlt : node.slotCount < 2 ^ 63 :=
         Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) node.radixWidth_le) (by decide)
       have hb := SlotOccupancy.buildWordsW_view caps.view
-        node.slotCount (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0 hlt
+        node.slotCount (WordArray.zeros (2 * 2 ^ node.radixWidth) (by have := node.fits; omega))
+        0 hlt
         (by rw [WordArray.bytes_size_zeros]; omega)
       rw [hb.1, hb.2, SlotOccupancy.view_zeros]
       have := SlotOccupancy.build_encodes caps.view
@@ -1766,10 +1767,11 @@ theorem cells_filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Boo
 /-- WS-ZA ZA5.3 part 4: the CNode with every derivation link cleared.  The
 information-flow projection reads a CNode through this, so the links, like the
 derivation tree they encode, are never observable. -/
-def withoutLinks (node : CNode) : CNode :=
+noncomputable def withoutLinks (node : CNode) : CNode :=
   { node with
     links := WordArray.zeros (slotLinkWords * 2 ^ node.radixWidth)
-    links_size := WordArray.bytes_size_zeros _ }
+      (by have := node.fits; unfold slotLinkWords; omega)
+    links_size := WordArray.bytes_size_zeros _ _ }
 
 @[simp] theorem slots_withoutLinks (node : CNode) : node.withoutLinks.slots = node.slots := rfl
 
@@ -1815,7 +1817,7 @@ seL4's `cteRevoke` (read at `13.0.0`).  What still calls this is the local
 `cspaceRevoke`, an internal operation.
 
 WS-G5/F-P03: Inherently O(m) (filter-by-target), over the slot array (`filterSlots`). -/
-def revokeTargetLocal (node : CNode) (sourceSlot : SeLe4n.Slot) (target : CapTarget) : CNode :=
+noncomputable def revokeTargetLocal (node : CNode) (sourceSlot : SeLe4n.Slot) (target : CapTarget) : CNode :=
   node.filterSlots (revokeTargetLocalKeeps sourceSlot target)
 
 -- ============================================================================
@@ -2272,11 +2274,13 @@ structure CapDerivationTree where
   /-- What each untyped was carved into (ghost, `CarveRecords`).  Kept with the
   tree, as the facts it states are about the tree. -/
   carvesGhost : SeLe4n.Erased CarveRecords
-  /-- A bound on the number of edges, kept as a word: the fuel of the link
-  walks that read the tree (`SystemState.linkChildrenOf`, the revoke loop).
-  Each added edge raises it by one and no other change lowers it. -/
-  edgeBound : Nat
-  edges_le : edgesGhost.out.length ≤ edgeBound
+  /-- A bound on the number of edges (ghost, `edgeBound`): the fuel of the
+  proof-side link walks that read the tree (`SystemState.linkChildrenOf`).
+  Each added edge raises it by one and no other change lowers it.  The compiled
+  kernel walks the links by their own bounds and never reads it, so it is
+  erased, and adding an edge does no arithmetic. -/
+  edgeBoundGhost : SeLe4n.Erased Nat
+  edges_le : edgesGhost.out.length ≤ edgeBoundGhost.out
   /-- WS-ZA ZA6.32: **the interrupt lines an interrupt-control capability has
   issued a handler for**, seL4's `isIRQActive` (`IRQSignal` in
   `intStateIRQTable`): a line is added by `seL4_IRQControl_Get`, which derives
@@ -2292,6 +2296,10 @@ namespace CapDerivationTree
 the kernel reads the tree through the slot links that agree with it. -/
 noncomputable def edges (cdt : CapDerivationTree) : List CapDerivationEdge :=
   cdt.edgesGhost.out
+
+/-- **The bound on the tree's edges** (ghost). -/
+noncomputable def edgeBound (cdt : CapDerivationTree) : Nat :=
+  cdt.edgeBoundGhost.out
 
 theorem edges_length_le (cdt : CapDerivationTree) : cdt.edges.length ≤ cdt.edgeBound :=
   cdt.edges_le
@@ -2311,7 +2319,9 @@ lines are equal. -/
 theorem ext {a b : CapDerivationTree} (hE : a.edges = b.edges) (hR : a.rootChains = b.rootChains)
     (hC : a.carves = b.carves) (hB : a.edgeBound = b.edgeBound) (hI : a.issuedIrqLines = b.issuedIrqLines) : a = b := by
   cases a; cases b
-  simp only at hB hI; subst hB; subst hI
+  simp only at hI; subst hI
+  have : _ = _ := SeLe4n.Erased.ext hB
+  subst this
   have : _ = _ := SeLe4n.Erased.ext hE
   subst this
   have : _ = _ := SeLe4n.Erased.ext hR
@@ -2322,7 +2332,7 @@ theorem ext {a b : CapDerivationTree} (hE : a.edges = b.edges) (hR : a.rootChain
 /-- T2-C (H-2): The canonical empty CDT with no edges. -/
 def empty : CapDerivationTree :=
   CapDerivationTree.mk (SeLe4n.Erased.mk []) (SeLe4n.Erased.mk [])
-    (SeLe4n.Erased.mk CarveRecords.empty) 0 (by simp) {}
+    (SeLe4n.Erased.mk CarveRecords.empty) (SeLe4n.Erased.mk 0) (by simp) {}
 
 @[simp] theorem empty_edges : CapDerivationTree.empty.edges = [] := by
   simp [empty, edges]
@@ -2331,7 +2341,7 @@ def empty : CapDerivationTree :=
 not; its edges and chains as they were. -/
 def withIrqLineIssued (cdt : CapDerivationTree) (line : Nat) (issued : Bool) :
     CapDerivationTree :=
-  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBound cdt.edges_le
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBoundGhost cdt.edges_le
     (cdt.issuedIrqLines.set line issued)
 
 @[simp] theorem withIrqLineIssued_edges (cdt : CapDerivationTree) (line : Nat) (b : Bool) :
@@ -2356,7 +2366,7 @@ def withIrqLineIssued (cdt : CapDerivationTree) (line : Nat) (issued : Bool) :
 /-- The tree with its carve records rewritten by `f` (ghost): its edges, its
 chains and its issued lines as they were. -/
 @[macro_inline] def withCarves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) : CapDerivationTree :=
-  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost (cdt.carvesGhost.map f) cdt.edgeBound
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost (cdt.carvesGhost.map f) cdt.edgeBoundGhost
     cdt.edges_le cdt.issuedIrqLines
 
 @[simp] theorem withCarves_carves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) :
@@ -2390,7 +2400,7 @@ chains and its issued lines as they were. -/
 (`InterruptLineSet.fresh`), so the first issue after boot writes it in place.
 The tree itself (`withFreshIrqLines_eq`). -/
 def withFreshIrqLines (cdt : CapDerivationTree) : CapDerivationTree :=
-  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBound cdt.edges_le
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBoundGhost cdt.edges_le
     cdt.issuedIrqLines.fresh
 
 theorem withFreshIrqLines_eq (cdt : CapDerivationTree) : cdt.withFreshIrqLines = cdt := by
@@ -2406,7 +2416,7 @@ capability in the mapping database. -/
 def addEdge (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map ({ parent, child, op } :: ·)) cdt.rootChainsGhost
-    cdt.carvesGhost (cdt.edgeBound + 1)
+    cdt.carvesGhost (cdt.edgeBoundGhost.map (· + 1))
     (by simpa [SeLe4n.Erased.out_map] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem addEdge_edges (cdt : CapDerivationTree) (parent child : SlotRef)
@@ -2421,9 +2431,6 @@ def addEdge (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) :
     (cdt.addEdge parent child op).carves = cdt.carves := rfl
 
-@[simp] theorem addEdge_edgeBound (cdt : CapDerivationTree) (parent child : SlotRef)
-    (op : DerivationOp) : (cdt.addEdge parent child op).edgeBound = cdt.edgeBound + 1 := rfl
-
 @[simp] theorem addEdge_issuedIrqLines (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) :
     (cdt.addEdge parent child op).issuedIrqLines = cdt.issuedIrqLines := rfl
@@ -2436,7 +2443,7 @@ def appendRoot (cdt : CapDerivationTree) (r : SlotRef) : CapDerivationTree :=
     (cdt.rootChainsGhost.map fun cs => match cs with
       | [] => [[r]]
       | c :: rest => (c ++ [r]) :: rest)
-    cdt.carvesGhost cdt.edgeBound cdt.edges_le cdt.issuedIrqLines
+    cdt.carvesGhost cdt.edgeBoundGhost cdt.edges_le cdt.issuedIrqLines
 
 @[simp] theorem appendRoot_edges (cdt : CapDerivationTree) (r : SlotRef) :
     (cdt.appendRoot r).edges = cdt.edges := rfl
@@ -3122,7 +3129,7 @@ def spliceNode (cdt : CapDerivationTree) (node : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (spliceEdges · node))
     (SeLe4n.Erased.mk (if hasParentEdge cdt.edges node then cdt.rootChains.map (replaceSlot node [])
       else spliceRootChains cdt.rootChains node (cdt.childrenOf node)))
-    cdt.carvesGhost cdt.edgeBound
+    cdt.carvesGhost cdt.edgeBoundGhost
     (by simpa [SeLe4n.Erased.out_map] using
       Nat.le_trans (spliceEdges_length_le _ node) cdt.edges_le) cdt.issuedIrqLines
 
@@ -3168,7 +3175,7 @@ tree: every delete splices its slot out of it (`spliceNode`). -/
 def moveNode (cdt : CapDerivationTree) (old new : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (moveEdges · old new))
     (cdt.rootChainsGhost.map (·.map (·.map (renameSlot old new)))) cdt.carvesGhost
-    cdt.edgeBound
+    cdt.edgeBoundGhost
     (by simpa [SeLe4n.Erased.out_map, moveEdges] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem moveNode_issuedIrqLines (cdt : CapDerivationTree) (old new : SlotRef) :
@@ -3371,7 +3378,7 @@ children and place among its siblings. -/
 def exchangeNodes (cdt : CapDerivationTree) (a b : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (·.map (swapEdge a b)))
     (cdt.rootChainsGhost.map (·.map (·.map (swapSlot a b)))) cdt.carvesGhost
-    cdt.edgeBound
+    cdt.edgeBoundGhost
     (by simpa [SeLe4n.Erased.out_map] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem exchangeNodes_issuedIrqLines (cdt : CapDerivationTree) (a b : SlotRef) :
@@ -3817,7 +3824,7 @@ namespace KernelObjectType
 
 /-- R7-E/L-10: Numeric encoding of kernel object types, matching the syscall ABI.
     These tag values must be stable across ABI versions. -/
-def toNat : KernelObjectType → Nat
+noncomputable def toNat : KernelObjectType → Nat
   | .tcb => 0
   | .endpoint => 1
   | .notification => 2
@@ -4009,7 +4016,7 @@ The match has **no** wildcard: a kernel object that starts carrying its own id
 must be classified here, rather than silently answering `true`.  The six that
 carry none answer `true` because the question does not arise for them, which is
 a different fact from "not checked". -/
-def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
+noncomputable def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
   match obj with
   | .tcb t => t.tid.toObjId == key
   | .schedContext sc => sc.scId.toObjId == key
@@ -4025,7 +4032,7 @@ def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
 
 set_option compiler.extract_closed false in
 /-- T5-C: `wellFormed` is decidable for all object kinds, enabling runtime validation. -/
-instance (obj : KernelObject)
+noncomputable instance (obj : KernelObject)
     (objects : SeLe4n.ObjId → Option KernelObject) :
     Decidable (obj.wellFormed objects) := by
   unfold wellFormed

@@ -89,11 +89,11 @@ structure LockSetTheorem where
   category    : LockSetCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited LockSetTheorem :=
+noncomputable instance : Inhabited LockSetTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def LockSetTheorem.description (t : LockSetTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def LockSetTheorem.description (t : LockSetTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def LockSetTheorem.identifier (t : LockSetTheorem) : String := stringOfPacked t.identifierKey

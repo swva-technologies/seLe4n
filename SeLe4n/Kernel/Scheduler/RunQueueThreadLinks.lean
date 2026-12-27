@@ -34,13 +34,13 @@ open SeLe4n.Kernel
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- The run-queue entry a TCB holds, read as a queued entry. -/
-def TCB.runLink (tcb : TCB) : RunQueueLink :=
+noncomputable def TCB.runLink (tcb : TCB) : RunQueueLink :=
   { queued := true, dom := tcb.domain, prio := tcb.runPrio, prev := tcb.runPrevCode,
     next := tcb.runNextCode }
 
 /-- A TCB's entry in core `c`'s queue: its links when it is queued there, the
 empty entry otherwise. -/
-def TCB.runLinkOn (tcb : TCB) (c : CoreId) : RunQueueLink :=
+noncomputable def TCB.runLinkOn (tcb : TCB) (c : CoreId) : RunQueueLink :=
   if tcb.runCoreCode = c.val then TCB.runLink tcb else RunQueueLink.none
 
 /-- A queued entry with its successor replaced; any other entry kept. -/
@@ -176,7 +176,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 /-- WS-ZA ZA4.5: thread `t`'s entry in core `c`'s run queue, read from its TCB:
 its links when it is queued on `c`, the empty entry when it is queued on
 another core, on none, or is no thread. -/
-def runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueLink :=
+noncomputable def runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueLink :=
   match st.getTcb? t with
   | some tcb => tcb.runLinkOn c
   | none => RunQueueLink.none
@@ -426,7 +426,7 @@ theorem queuedOn_eq_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
 /-- WS-ZA ZA4.5: the priority thread `t` is queued at on core `c`, read from
 its TCB; `none` when it is not queued there.  Under the link agreement it is the
 queue's `priorityOf` (`runQueueRefinedOnCore.queuedPriorityOn`). -/
-def queuedPriorityOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
+noncomputable def queuedPriorityOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     Option SeLe4n.Priority :=
   if (st.runLinkOn c t).queued then some (st.runLinkOn c t).prio else none
 

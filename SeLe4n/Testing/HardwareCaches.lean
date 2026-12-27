@@ -8,6 +8,8 @@
 -/
 
 import SeLe4n.Kernel.Architecture.PerCoreCacheModel
+import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # A board with TLBs and instruction caches, for the test suites
@@ -25,8 +27,9 @@ moves it:
 * a core retires an operand when the kernel's drain of its queue hands it over
   (`Board.drainedBy`) or when the core's own commit posted it
   (`Board.committedBy`);
-* an instruction line goes when an operand the kernel put on the ledger covers
-  it (`Board.maintainedBy`).
+* an instruction line goes when an operand the kernel owes covers it: one on
+  the instruction-cache ledger, or the maintenance a physical write carries
+  (`Board.maintainedBy`).
 
 So `Board.sound` asks the question the kernel's proofs answer
 (`tlbInvalidationConsistent_perCore`) of the compiled kernel's own output: every
@@ -49,6 +52,14 @@ structure Board where
   cached : Vector (List TlbEntry) numCores := .replicate numCores []
   /-- The instruction lines each core has fetched. -/
   fetched : Vector (List ICacheLine) numCores := .replicate numCores []
+
+/-- The operands an instruction-cache ledger owes, computed for the suites: the
+ledger's own reading `IcacheOwed.ops` is proof-only (`owedOps_eq`). -/
+def owedOps (o : IcacheOwed) : List ICacheInvalidation :=
+  if o.code == 0 then [] else if o.code == 1 then [.ivauPage o.page] else [.iallu]
+
+theorem owedOps_eq (o : IcacheOwed) : owedOps o = o.ops := by
+  unfold owedOps IcacheOwed.ops; simp only [beq_iff_eq]
 
 namespace Board
 
@@ -161,10 +172,15 @@ def icInvalidate (b : Board) (reach : List CoreId) (op : ICacheInvalidation) : B
       views.set c.val ((views.get c).filter fun l => !icacheLineMatches op l) c.isLt) b.fetched }
 
 /-- The kernel committed `post`: the HAL performs, across the domain, every
-operand the commit put on the instruction-cache ledger. -/
+operand the commit owes, the ledger's (`owedOps`) and the maintenance of each
+physical write the commit added. -/
 def maintainedBy (b : Board) (post : SystemState) : Board :=
-  (post.pendingIcacheMaintenance.filter (fun op =>
-      !b.st.pendingIcacheMaintenance.contains op)).foldl
+  let owed := (owedOps post.pendingIcacheMaintenance).filter (fun op =>
+    !(owedOps b.st.pendingIcacheMaintenance).contains op)
+  let written := ((pendingWrites post).filter (fun w =>
+    !(pendingWrites b.st).contains w)).filterMap
+      SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance
+  (owed ++ written).foldl
     (fun b' op => b'.icInvalidate icBroadcastReach op) { b with st := post }
 
 /-- `l` may be cached: the live tables give its translation, and execute. -/

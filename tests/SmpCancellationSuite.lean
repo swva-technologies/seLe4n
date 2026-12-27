@@ -24,6 +24,7 @@ import SeLe4n.Kernel.SchedContext.SchedContextFootprint
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM6.E — Cross-core cancellation test suite

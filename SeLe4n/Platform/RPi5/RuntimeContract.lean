@@ -192,7 +192,7 @@ updates `scheduler.current` in a single step. This atomic operation preserves
 register-context paradox without requiring individual register writes.
 The restrictive contract remains correct: individual writes are still denied,
 but context switches use the dedicated atomic path. -/
-def rpi5RuntimeContractRestrictive : RuntimeBoundaryContract :=
+noncomputable def rpi5RuntimeContractRestrictive : RuntimeBoundaryContract :=
   {
     timerMonotonic := fun st st' => st.machine.timer ≤ st'.machine.timer
     registerContextStable := fun _ _ => False

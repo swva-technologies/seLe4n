@@ -80,11 +80,11 @@ structure PerCoreWcrtTheorem where
   category    : PerCoreWcrtCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited PerCoreWcrtTheorem :=
+noncomputable instance : Inhabited PerCoreWcrtTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def PerCoreWcrtTheorem.description (t : PerCoreWcrtTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def PerCoreWcrtTheorem.description (t : PerCoreWcrtTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def PerCoreWcrtTheorem.identifier (t : PerCoreWcrtTheorem) : String := stringOfPacked t.identifierKey

@@ -362,7 +362,7 @@ view *at* its handler acknowledgment and leaves the round quiescent — is
 / `_preserves_tlbInvalidationConsistent_perCore` / `shootdownRoundPerCore_cross_subsystem`
 the faithful completed-round counterparts).  Do not read a `tlbInvalidateOnAllCores`
 post-state as a real intermediate protocol state. -/
-def tlbInvalidateOnAllCores (st : SystemState) (initiator : CoreId)
+noncomputable def tlbInvalidateOnAllCores (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (op : TlbInvalidation) :
     Option (SystemState × List (CoreId × SgiKind)) :=
   match tlbShootdownBroadcast st initiator targets op with
@@ -919,7 +919,7 @@ The per-core view evolution is the *faithful* `shootdownRoundViewsCoalescing`
 to match the coalesced `.vmalle1`, not merely `op`-invalidated.  The two forms
 agree wherever the strict form succeeds (no overflow —
 `tlbInvalidateOnAllCoresCoalescing_eq_strict`). -/
-def tlbInvalidateOnAllCoresCoalescing (st : SystemState) (initiator : CoreId)
+noncomputable def tlbInvalidateOnAllCoresCoalescing (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (op : TlbInvalidation) :
     SystemState × List (CoreId × SgiKind) :=
   ({ tlbShootdownBroadcastCoalescing st initiator targets op with
@@ -1006,7 +1006,7 @@ retires the *same* drained operands on core `c`'s own `perCoreTlb` view.
 The two commit the identical `tlb` / `tlbShootdown` effect, so wiring it
 into the live seam is trace-safe; the per-core drain is what makes
 `perCoreTlb` operative. -/
-def handleTlbShootdownReqOnCorePerCore (st : SystemState) (c : CoreId) :
+noncomputable def handleTlbShootdownReqOnCorePerCore (st : SystemState) (c : CoreId) :
     SystemState :=
   setTlbOnCore (handleTlbShootdownReqOnCore st c) c
     (applyTlbInvalidations (tlbOnCore st c)
@@ -1573,7 +1573,7 @@ effect is definitionally the SM7.B single-view target-fold's (the initiator
 drain is `perCoreTlb`-only), so wiring it into the live seam is trace-safe;
 adding the initiator drain closes the SM7.C.1 asymmetry the single-view model
 could not express. -/
-def shootdownCatchUpPerCore (st : SystemState) (execCore : CoreId)
+noncomputable def shootdownCatchUpPerCore (st : SystemState) (execCore : CoreId)
     (ops : List TlbInvalidation) : SystemState :=
   drainInitiatorPerCoreView
     ((shootdownTargets execCore).foldl handleTlbShootdownReqOnCorePerCore st)
@@ -1885,7 +1885,7 @@ def handleTlbShootdownReqOnCorePerCoreInWindowOnce (st : SystemState) (c : CoreI
 shootdown record and scalar view written once, core `c`'s
 proof-only view without the drained operands' entries, and the drained
 descriptors kept as the descriptor spare. -/
-def handleTlbShootdownReqOnCorePerCoreOnce (st : SystemState) (c : CoreId) : SystemState :=
+noncomputable def handleTlbShootdownReqOnCorePerCoreOnce (st : SystemState) (c : CoreId) : SystemState :=
   let r := drainShootdowns st.tlbShootdown c
   stashShootdownDescriptors
     (setTlbOnCore
@@ -2586,7 +2586,7 @@ the round.  Without this atomic step the initiator's own view would be stale
 deferred catch-up commit, so the pending-aware invariant
 (`tlbInvalidationConsistent_perCore`) would be false in the committed
 intermediate state.  Trace-safe: `perCoreTlb` is not in `projectState`. -/
-def vspaceUnmapPageWithShootdownPerCore (executingCore : CoreId)
+noncomputable def vspaceUnmapPageWithShootdownPerCore (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match vspaceUnmapPageWithShootdown executingCore asid vaddr st with
@@ -2804,7 +2804,7 @@ the live syscall path, making the per-core model operative instead of vacuous).
 The fill is *consistent by construction* (`tlbWalkEntry` resolves the current
 page tables).  Trace-safe: both steps touch only `perCoreTlb`, which is not in
 `projectState`. -/
-def vspaceMapPageCheckedWithShootdownFromStatePerCore (executingCore : CoreId)
+noncomputable def vspaceMapPageCheckedWithShootdownFromStatePerCore (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>

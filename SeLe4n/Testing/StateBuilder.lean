@@ -43,6 +43,7 @@ def physicalWriteOfWords : UInt64 × UInt64 × UInt64 → Option Kernel.Architec
   | (2, a, _) => some (.invalidateAsid (SeLe4n.ASID.ofNat a.toNat))
   | (3, a, v) => some (.storeUserWord (SeLe4n.PAddr.ofNat a.toNat) v)
   | (4, a, v) => some (.storeTableDescriptor (SeLe4n.PAddr.ofNat a.toNat) v)
+  | (6, a, _) => some (.unifyPage (SeLe4n.PAddr.ofNat a.toNat))
   | _ => none
 
 /-- The writes a ledger holds, read off its buffer as the HAL reads them. -/
@@ -146,7 +147,7 @@ def builderAsidPoolObjects (objects : List (SeLe4n.ObjId × KernelObject)) :
       { slot := k
         entries := roots.foldl (fun e (a, oid) =>
             if a.poolSlot = k then e.write a (asidEntryWord oid) else e)
-          (AsidPoolTable.freshPool asidPoolSize (by decide)) })
+          (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide))) })
 
 /-- The pool table naming each pool object among the objects in its slot. -/
 def builderAsidPools (objects : List (SeLe4n.ObjId × KernelObject)) : AsidPoolTable :=
@@ -163,7 +164,7 @@ def withAsidPoolSlots (st : SystemState) (slots : List Nat) : SystemState :=
   slots.foldl (fun st k =>
     if (st.asidPools.poolAt? k).isSome || asidPoolCount ≤ k then st else
       let oid := builderAsidPoolId k
-      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) })
+      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) })
           st with
       | .ok ((), st') => { st' with asidPools := st'.asidPools.makePool k oid }
       | .error _ => st) st
@@ -201,13 +202,17 @@ private def lookupThreadPriority (objects : List (SeLe4n.ObjId × KernelObject))
   | some (_, .tcb tcb) => tcb.priority
   | _ => ⟨0⟩
 
-/-- A store holding `entries`, written in order into an empty store with room
-for 16 objects (it grows as it fills).  Test-only: defined here rather than
-beside the store's interface, so the kernel's compiled writes keep their own
-specialisations. -/
+/-- A store holding `entries`, written in order into an empty store with a
+slot for every id below 4096 and twice the largest id given.  The kernel never
+grows its store (WS-UC UC6: a carve is admitted only for a child id with a
+slot), so a test state, like the boot's, leaves room for the ids its carves
+draw.  Test-only: defined here rather than beside the store's interface, so the
+kernel's compiled writes keep their own specialisations. -/
 def _root_.SeLe4n.Model.ObjectStore.ofList (entries : List (SeLe4n.ObjId × KernelObject)) :
     ObjectStore :=
-  entries.foldl (fun acc kv => acc.insert kv.1 kv.2) (ObjectStore.empty 16 (by decide))
+  let top := entries.foldl (fun m kv => max m (kv.1.toNat + 1)) 0
+  entries.foldl (fun acc kv => acc.insert kv.1 kv.2)
+    (ObjectStore.empty (max 4096 (2 * top)) (Nat.le_trans (by decide) (Nat.le_max_left _ _)))
 
 /-- Materialize a full `SystemState` from the builder tables, before the run
 queue is populated. -/
@@ -1033,7 +1038,8 @@ it here.  An id an object holds is never free (the store's bookkeeping,
 checking its ids), so seeding one leaves the range with no free id.  A state with
 a stranded object keeps it: the seeded range is marked as the old ones were. -/
 def withNextObjId (st : SystemState) (id : Nat) (bound : Nat := 0x1_0000) : SystemState :=
-  { st with idPools := #[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) (fun x =>
+  { st with idPools := #[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x1000_0000) (by omega)
+      (SeLe4n.WordVec.fits_of_le (by omega)) (fun x =>
       x.toNat != id || (st.getObject? x).isSome) with stranded := st.idPools.any (·.stranded) }] }
 
 /-- Queue `entries` on core `c`, in order, through the kernel's own enqueue
@@ -1153,6 +1159,9 @@ below it.  A test builds its label tables (`LabelMap.ofFn`,
 `LabelMap.overlay`) this wide, so a labelling written as a function over ids
 reads back the same at every id the test can reach. -/
 def harnessLabelTableSize : Nat := 0x11_0000
+
+/-- A test labelling's tables fit the label tables' bound. -/
+theorem harnessLabelTableSize_lt : harnessLabelTableSize < 2 ^ 32 := by decide
 
 /-- **Name a sender's extra capability addresses** where seL4's
 `lookupExtraCaps` reads them: the `caps_or_badges` words of its IPC buffer.  A

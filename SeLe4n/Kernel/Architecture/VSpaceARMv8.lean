@@ -101,7 +101,7 @@ structure BumpAllocator where
 
 /-- Allocate a single 4KiB page from the bump allocator.
     Returns `none` if the allocator is exhausted. -/
-def BumpAllocator.allocate (alloc : BumpAllocator) : Option (BumpAllocator × PAddr) :=
+noncomputable def BumpAllocator.allocate (alloc : BumpAllocator) : Option (BumpAllocator × PAddr) :=
   if alloc.nextPage.toNat + 4096 ≤ alloc.endPage.toNat then
     some ({ alloc with nextPage := PAddr.ofNat (alloc.nextPage.toNat + 4096) },
           alloc.nextPage)
@@ -133,7 +133,7 @@ noncomputable def writeDescriptor (mem : Memory) (tableBase : PAddr) (index : Na
   writeUInt64 mem addr (descriptorToUInt64 desc)
 
 /-- Zero-fill a 4KiB page in memory (used when allocating fresh table pages). -/
-def zeroPage (mem : Memory) (pageAddr : PAddr) : Memory :=
+noncomputable def zeroPage (mem : Memory) (pageAddr : PAddr) : Memory :=
   fun a =>
     if a.toNat ≥ pageAddr.toNat && a.toNat < pageAddr.toNat + 4096 then 0
     else mem a
@@ -171,7 +171,7 @@ noncomputable def ARMv8VSpace.hwLookupAddr (vs : ARMv8VSpace) (va : VAddr) : Opt
 
     Returning `Option PageAttributes` forces callers to handle the W+X
     rejection explicitly. -/
-def fromPagePermissions (perms : PagePermissions) : Option PageAttributes :=
+noncomputable def fromPagePermissions (perms : PagePermissions) : Option PageAttributes :=
   -- AK3-B.1: Fail closed on W+X (defense-in-depth layer 3)
   if perms.write && perms.execute then
     none

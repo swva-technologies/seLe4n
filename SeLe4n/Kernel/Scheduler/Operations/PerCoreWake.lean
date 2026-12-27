@@ -126,7 +126,7 @@ the store.  The object-store **table** write lock is the *sound* discipline.
 The cross-domain order is `wakeThreadLockSet_object_before_runQueue`; the runtime
 `withLockSet` acquisition (in the ascending order certified by
 `wakeThreadLockSet_pairwise_le`) is SM5.C's dispatch-loop / SM5.D work. -/
-def wakeThreadLockSet (target : CoreId) :
+noncomputable def wakeThreadLockSet (target : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.objStore, .write)
   , (LockKey.runQueue target, .write) ]
@@ -1376,7 +1376,7 @@ theorem wakeThread_roundtrip_reachable_current (st : SystemState)
 
 /-- WS-SM SM5.C.11: the number of SGIs a single wake emits, as an explicit
 count. -/
-def wakeSgiCount (sgi : Option (CoreId × SgiKind)) : Nat :=
+noncomputable def wakeSgiCount (sgi : Option (CoreId × SgiKind)) : Nat :=
   match sgi with
   | none => 0
   | some _ => 1
@@ -1407,7 +1407,7 @@ CPU interface.  Because `.reschedule` is the lowest INTID
 table treats as a fixed hardware constant — there is no software path that can
 starve the SGI).  Computed as the count of kernel SGI kinds strictly
 higher-priority (lower INTID) than `.reschedule`. -/
-def sgiDeliveryLatencyBound : Nat :=
+noncomputable def sgiDeliveryLatencyBound : Nat :=
   (SgiKind.all.filter (fun k => k.toIntid.val < SgiKind.reschedule.toIntid.val)).length
 
 /-- WS-SM SM5.C.11: the kernel-SGI service-slot latency bound for `.reschedule`
@@ -1546,7 +1546,7 @@ derive `DecidableEq (Except _ SystemState)`). -/
 def handleRescheduleSgiOnCoreSucceeds (st : SystemState) (c : CoreId) : Prop :=
   ∃ st', handleRescheduleSgiOnCore st c = .ok st'
 
-instance (st : SystemState) (c : CoreId) :
+noncomputable instance (st : SystemState) (c : CoreId) :
     Decidable (handleRescheduleSgiOnCoreSucceeds st c) :=
   match h : handleRescheduleSgiOnCore st c with
   | .ok st' => .isTrue ⟨st', h⟩
@@ -1558,7 +1558,7 @@ def setThreadCpuAffinitySucceeds (st : SystemState) (targetTid : SeLe4n.ThreadId
     (affinity : Option CoreId) : Prop :=
   ∃ st', setThreadCpuAffinity st targetTid affinity = .ok st'
 
-instance (st : SystemState) (targetTid : SeLe4n.ThreadId) (affinity : Option CoreId) :
+noncomputable instance (st : SystemState) (targetTid : SeLe4n.ThreadId) (affinity : Option CoreId) :
     Decidable (setThreadCpuAffinitySucceeds st targetTid affinity) :=
   match h : setThreadCpuAffinity st targetTid affinity with
   | .ok st' => .isTrue ⟨st', h⟩
@@ -2146,7 +2146,7 @@ a cross-core wake — publishing the run-queue insertion to the shared
 run-queue-state location `loc` with the released token `v`, under `release`
 order.  Corresponds to the `enqueueRunnableOnCore` write made visible by the
 `dsb ish` that `ffi_send_sgi` emits *before* writing `GICD_SGIR` (SM1.F.8). -/
-def wakeReleaseEvent (execCore : CoreId) (loc : AtomicLocation) (v : Nat) : MemoryEvent :=
+noncomputable def wakeReleaseEvent (execCore : CoreId) (loc : AtomicLocation) (v : Nat) : MemoryEvent :=
   ⟨execCore, loc, true, .release, v, 0⟩
 
 /-- WS-SM SM5.C.4 (memory-model): the target core's **acquire-load** event of a
@@ -2155,13 +2155,13 @@ under `acquire` order.  Corresponds to the target core taking the `.reschedule`
 SGI (the GIC delivery is the acquire that observes the executing core's release),
 after which `handleRescheduleSgiOnCore` re-runs the scheduler and sees the woken
 thread in its run queue. -/
-def wakeAcquireEvent (tgtCore : CoreId) (loc : AtomicLocation) (v : Nat) : MemoryEvent :=
+noncomputable def wakeAcquireEvent (tgtCore : CoreId) (loc : AtomicLocation) (v : Nat) : MemoryEvent :=
   ⟨tgtCore, loc, false, .acquire, v, 0⟩
 
 /-- WS-SM SM5.C.4 (memory-model): the two-event trace of a cross-core wake's
 ordering — the executing core's release-store followed by the target core's
 acquire-load, in execution order. -/
-def wakeOrderingTrace (execCore tgtCore : CoreId) (loc : AtomicLocation) (v : Nat) :
+noncomputable def wakeOrderingTrace (execCore tgtCore : CoreId) (loc : AtomicLocation) (v : Nat) :
     MemoryTrace :=
   (MemoryTrace.empty.append (wakeReleaseEvent execCore loc v)).append
     (wakeAcquireEvent tgtCore loc v)

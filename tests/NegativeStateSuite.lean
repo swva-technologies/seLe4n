@@ -15,6 +15,7 @@ import SeLe4n.Platform.Boot
 import SeLe4n.Platform.RPi5.Board
 import SeLe4n.Platform.RPi5.BootContract
 import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Testing.SpecCopies
 
 set_option maxRecDepth 1024
 
@@ -267,9 +268,9 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
   let (_, moveState) ← expectOkSt "cspaceMove moves the source's tree position"
     (SeLe4n.Kernel.cspaceMove slot0 moveDst moveSeed)
   if linkedParent moveState moveDst = some moveParentSlot ∧
-      moveState.linkChildrenOf moveDst = [moveChildSlot] ∧
+      linkedChildren moveState moveDst = [moveChildSlot] ∧
       linkedParent moveState slot0 = none ∧
-      moveState.linkChildrenOf slot0 = [] then
+      linkedChildren moveState slot0 = [] then
     IO.println "positive check passed [cspaceMove carries the source's parent and children to dst]"
   else
     throw <| IO.userError "cspaceMove should move the source slot's edges onto dst"
@@ -286,7 +287,7 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
   let (_, deletedMoveDst) ← expectOkSt "cspaceDeleteSlot removes a leaf from the tree"
     (SeLe4n.Kernel.cspaceDeleteSlot moveDst leafDeleteSeed)
   if linkedParent deletedMoveDst moveDst = none ∧
-      deletedMoveDst.linkChildrenOf moveParentSlot = [] ∧
+      linkedChildren deletedMoveDst moveParentSlot = [] ∧
       (linkedDerivationEdges deletedMoveDst).isEmpty then
     IO.println "positive check passed [cspaceDeleteSlot takes the slot's edges out of the tree]"
   else
@@ -304,7 +305,7 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
   let (_, splicedSt) ← expectOkSt "cspaceDeleteSlot deletes a slot with CDT children"
     (SeLe4n.Kernel.cspaceDeleteSlot slot0 childBearingSeed)
   if linkedParent splicedSt childOfBearing = some bearingParent ∧
-      splicedSt.linkChildrenOf slot0 = [] ∧
+      linkedChildren splicedSt slot0 = [] ∧
       linkedParent splicedSt slot0 = none ∧
       (linkedDerivationEdges splicedSt).contains (bearingParent, childOfBearing) then
     IO.println "positive check passed [cspaceDeleteSlot splices a parent slot out of the tree]"
@@ -335,7 +336,7 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
   if (SystemState.lookupSlotCap revoked txChildSlotA).isNone ∧
       (SystemState.lookupSlotCap revoked txChildSlotB).isNone ∧
       (SystemState.lookupSlotCap revoked txRootSlot).isSome ∧
-      revoked.linkChildrenOf txRootSlot = [] then
+      linkedChildren revoked txRootSlot = [] then
     IO.println "positive check passed [revoke deletes every child and keeps the source]"
   else
     throw <| IO.userError "revoke should delete both children, keep the source and leave it childless"
@@ -1110,27 +1111,18 @@ private def runSlotLinkShapeChecks : IO Unit := do
     withLink (withLink (withLink (withLink st p .firstChild c) p .lastChild c) c .prev p) c .next p
   expectBool "control: a populated one-edge tree passes every link check"
     ((failing seed).isEmpty) true
-  expectBool "control: the fixture's edge bound is exactly its child runs"
-    ((linkedDerivationEdges seed).length == seed.cdt.edgeBound) true
   let emptyA := SeLe4n.Slot.ofNat 100
   let emptyB := SeLe4n.Slot.ofNat 101
   let emptyPair := onlyChild seed emptyB emptyA
-  expectBool "two empty slots linked as parent and child fail the occupancy and bound checks"
-    (failing emptyPair ==
-      ["cdt linked slots hold capabilities", "cdt edge bound covers the slot links"]) true
+  expectBool "two empty slots linked as parent and child fail the occupancy check"
+    (failing emptyPair == ["cdt linked slots hold capabilities"]) true
   let mutualPair := onlyChild (onlyChild seed spareSlot otherSlot) otherSlot spareSlot
-  expectBool "two slots each the other's parent fail the cycle and bound checks"
-    (failing mutualPair ==
-      ["cdt slot links form no cycle", "cdt edge bound covers the slot links"]) true
+  expectBool "two slots each the other's parent fail the cycle check"
+    (failing mutualPair == ["cdt slot links form no cycle"]) true
   let selfLoop := onlyChild seed spareSlot spareSlot
   expectBool "a slot that is its own parent and first child fails the root and child-chain checks"
     (failing selfLoop ==
       ["cdt roots form sibling chains", "cdt child chains list each parent's children"]) true
-  let extraEdge :=
-    withLink (withLink (withLink (withLink seed rootSlot.slot .firstChild spareSlot)
-      spareSlot .prev rootSlot.slot) spareSlot .next childSlot.slot) childSlot.slot .prev spareSlot
-  expectBool "a second child past the edge bound fails only the bound check"
-    (failing extraEdge == ["cdt edge bound covers the slot links"]) true
   let ring := withLink (withLink seed spareSlot .next spareSlot) spareSlot .prev spareSlot
   expectBool "a sibling ring no chain of roots reaches fails only the root check"
     (failing ring == ["cdt roots form sibling chains"]) true
@@ -1679,7 +1671,7 @@ def runWSH15PlatformChecks : IO Unit := do
   -- H15-PLAT-06: RPi5 boot contract — objectTypeMetadata verified by theorem
   -- `rpi5BootContract_objectType_holds` is a proof that the predicate holds.
   -- We verify the equivalent computational check: default objects HashMap is empty.
-  if ({} : SeLe4n.Model.ObjectStore).size == 0 then
+  if ({} : SeLe4n.Model.ObjectStore).toList.isEmpty then
     IO.println "positive check passed [H15 rpi5BootContract objectTypeMetadata]"
   else
     throw <| IO.userError "H15 rpi5BootContract objectTypeMetadataConsistent should hold"
@@ -1692,8 +1684,8 @@ modelled heap cannot hold (`MachineState.kernelHeapFreeBytes` below
 write and after every other check, answered in the state it was handed; the
 same carve at exactly its need,
 and on the default capacity (the whole arena), succeeds; a CNode's need
-grows with its slots; and a child id past the object store's capacity needs
-the grown array.  The refusal's payload is the issuing untyped's own bytes
+grows with its slots; and a child id with no slot of the object store is not
+admitted.  The refusal's payload is the issuing untyped's own bytes
 left (seL4's `memoryLeft`), never the heap's free bytes: the heap is shared by
 every security label, so its count must not reach a caller
 (`runRetypeHeapPayloadChecks`). -/
@@ -1714,7 +1706,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
       |>.buildChecked)
   let carve (st : SystemState) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) .notification st
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨155⟩
+  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
   let low := roomy.withKernelHeapFreeBytes 4096
   expectCond "heap" "the default capacity is the whole arena"
     (roomy.machine.kernelHeapFreeBytes == kernelHeapArenaBytes)
@@ -1745,13 +1737,14 @@ def runRetypeHeapCapacityChecks : IO Unit := do
      | .ok _ => true
      | .error _ => false)
   expectCond "heap" "a CNode's need grows with its slots"
-    (SeLe4n.Kernel.CarveRequest.heapBytes roomy (.cnode 4 (by decide)) ⟨155⟩ <
-      SeLe4n.Kernel.CarveRequest.heapBytes roomy (.cnode 8 (by decide)) ⟨155⟩)
-  -- A child id far past the store's capacity grows the array to the id, and its
-  -- need says so: more than a write at the next free id asks.
-  expectCond "heap" "a child id past the store's capacity needs the grown array"
-    (SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨155⟩ <
-      SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification (.ofNat (4 * roomy.objects.capacity)))
+    (SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 4 (by decide)) <
+      SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 8 (by decide)))
+  -- WS-UC UC6: a child id with no slot of the object store is not admitted,
+  -- since no kernel path grows the store; the next free id is.
+  expectCond "heap" "a child id past the store's capacity is not admitted"
+    (SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification ⟨155⟩ &&
+      !SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification
+        (.ofNat (4 * roomy.objects.capacity)))
 
 /-- A heap refusal's payload is the issuing untyped's own bytes left (seL4's
 `memoryLeft`) and does not read the kernel heap's free bytes: after one carve
@@ -1782,7 +1775,7 @@ def runRetypeHeapPayloadChecks : IO Unit := do
   let carveAt (free : Nat) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨156⟩ (slotAt 2) .notification
       (carved.withKernelHeapFreeBytes free)
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes carved .notification ⟨156⟩
+  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
   expectErr "heap refusal at 4096 free bytes" (carveAt 4096) (.untypedRegionExhausted left)
   expectErr "heap refusal one byte short" (carveAt (need - 1)) (.untypedRegionExhausted left)
   expectErr "heap refusal with no free bytes" (carveAt 0) (.untypedRegionExhausted left)
@@ -1830,12 +1823,12 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
       SeLe4n.Model.four_le_bootTableCapacity) (fun t k v => t.insert k v)
   -- Pad the store with notifications at identifiers far from the carve's and
   -- inside the boot-sized array, to one short of capacity.
-  let pad := SeLe4n.Model.maxObjects - 1 - presized.size
+  let pad := SeLe4n.Model.maxObjects - 1 - base.objectIds.length
   let padded : SystemState := { base with
     objects := (List.range pad).foldl
       (fun t (i : Nat) => t.insert (.ofNat (0x1_0000 + i)) (.notification { state := .idle })) presized }
   expectCond "capacity" "the padded store is one short of capacity"
-    (padded.objects.size == SeLe4n.Model.maxObjects - 1)
+    (padded.objectIds.length == SeLe4n.Model.maxObjects - 1)
   -- WS-UC UC3: filling a boot-sized store to maxObjects - 1 never grew it.
   expectCond "capacity" "the padded store is still boot-sized"
     (padded.objects.capacity == SeLe4n.Model.bootTableCapacity)
@@ -1847,13 +1840,14 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
   expectCond "capacity" "the boundary insert does not grow the store"
     (padded.objects.fits ⟨155⟩ &&
       boundary.capacity == SeLe4n.Model.bootTableCapacity &&
-      boundary.capacity == noResize.capacity && boundary.size == noResize.size)
+      boundary.capacity == noResize.capacity && (boundary[(⟨155⟩ : SeLe4n.ObjId)]?).isSome &&
+      (noResize[(⟨155⟩ : SeLe4n.ObjId)]?).isSome)
   match SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 1) .notification 1
       (withNextObjId padded 155) with
   | .error e => throw <| IO.userError s!"capacity: the carve at maxObjects - 1 failed: {repr e}"
   | .ok (_, full) =>
     expectCond "capacity" "the carve at maxObjects - 1 fills the store"
-      (full.objects.size == SeLe4n.Model.maxObjects &&
+      (full.objectIds.length == SeLe4n.Model.maxObjects &&
         (full.objects[(⟨155⟩ : SeLe4n.ObjId)]?).isSome)
     -- WS-UC UC3: the carve's own insert, at the boundary, kept the array.
     expectCond "capacity" "the carve at maxObjects - 1 does not grow the store"
@@ -1863,7 +1857,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
     expectCond "capacity" "the refusal is answered in the state it was handed"
       (match RefusalCarrying.ofKernel next full with
        | .error (e, s) => e == .objectStoreCapacityExceeded &&
-           s.objects.size == full.objects.size &&
+           s.objectIds.length == full.objectIds.length &&
            s.machine.kernelHeapFreeBytes == full.machine.kernelHeapFreeBytes &&
            s.idPools.size == full.idPools.size &&
            (s.getCNode? cnId).map (fun cn => (cn.lookup (SeLe4n.Slot.ofNat 2)).isNone)
@@ -3146,7 +3140,7 @@ private def runS2GCapabilityErrorTests : IO Unit := do
     (SeLe4n.Kernel.cspaceRevokeCdtFinalising bootCoreId deepRootSlot deepSeed)
   if deepNodes.all (fun r => (SystemState.lookupSlotCap deepRevoked r).isNone) ∧
       (SystemState.lookupSlotCap deepRevoked deepRootSlot).isSome ∧
-      deepRevoked.linkChildrenOf deepRootSlot = [] then
+      linkedChildren deepRevoked deepRootSlot = [] then
     IO.println "negative check passed [S2-G-06: revoke deletes all five levels and keeps the root]"
   else
     throw <| IO.userError "deep chain revoke should delete every descendant and keep the root"
@@ -3288,7 +3282,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
         (.vspaceRoot { asid := boundaryAsid })).insert ⟨501⟩
         (.asidPool
           { slot := boundaryAsid.poolSlot,
-            entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (by decide)) boundaryAsid
+            entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide))) boundaryAsid
               (asidEntryWord rootOid) })
       asidPools := AsidPoolTable.withPools [(boundaryAsid.poolSlot, ⟨501⟩)] }
   let resultReject := SeLe4n.Kernel.Architecture.vspaceMapPageCheckedWithFlushFromState
@@ -4059,27 +4053,27 @@ private def runWideFamilyLinkChecks : IO Unit := do
       ((stateInvariantChecksFor (cnId :: invariantObjectIds) s).filter
         (fun c => !c.2 && c.1.startsWith "cdt ")).isEmpty
     expectCond "wide-family" s!"control: a family of {n} children is linked in order"
-      (sound seed && seed.linkChildrenOf family == kids &&
-        seed.linkChildrenOf top == [before, family, after])
+      (sound seed && linkedChildren seed family == kids &&
+        linkedChildren seed top == [before, family, after])
     let (_, deleted) ← expectOkSt s!"delete a slot with {n} children"
       (SeLe4n.Kernel.cspaceDeleteSlot family seed)
     expectCond "wide-family" s!"deleting a slot with {n} children rewrites five slots' links"
       (rewritten deleted == 5)
     expectCond "wide-family" s!"the {n} children take the deleted slot's place in order"
-      (sound deleted && deleted.linkChildrenOf top == before :: (kids ++ [after]))
+      (sound deleted && linkedChildren deleted top == before :: (kids ++ [after]))
     let (_, moved) ← expectOkSt s!"move a slot with {n} children"
       (SeLe4n.Kernel.cspaceMove family spare seed)
     expectCond "wide-family" s!"moving a slot with {n} children rewrites six slots' links"
       (rewritten moved == 6)
     expectCond "wide-family" s!"the {n} children follow the moved slot in order"
-      (sound moved && moved.linkChildrenOf spare == kids &&
-        moved.linkChildrenOf top == [before, spare, after])
+      (sound moved && linkedChildren moved spare == kids &&
+        linkedChildren moved top == [before, spare, after])
     let exchanged := seed.cdtExchange family after
     expectCond "wide-family" s!"exchanging a slot with {n} children rewrites at most ten slots' links"
       (rewritten exchanged ≤ 10)
     expectCond "wide-family" s!"the {n} children follow the exchanged slot in order"
-      (sound exchanged && exchanged.linkChildrenOf after == kids &&
-        exchanged.linkChildrenOf top == [before, after, family])
+      (sound exchanged && linkedChildren exchanged after == kids &&
+        linkedChildren exchanged top == [before, after, family])
 
 /-- WS-ZA ZA6.32: **a line the board does not have is refused before any
 write**, as seL4's `Arch_checkIRQ` refuses an IRQ above `maxIRQ`.  On a board

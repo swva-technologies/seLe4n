@@ -87,7 +87,7 @@ private noncomputable def simBootPerms : PagePermissions :=
     `installBootVSpaceRoot` path during gated boot, providing
     end-to-end parity for the trace harness without depending on
     BCM2712 device addresses. -/
-def simBootVSpaceRoot : VSpaceRoot :=
+noncomputable def simBootVSpaceRoot : VSpaceRoot :=
   SeLe4n.Platform.RPi5.VSpaceBoot.emptyBootRoot
     |> (SeLe4n.Platform.RPi5.VSpaceBoot.insertIdentity · (PAddr.ofNat 0x1000) simBootPerms)
 
@@ -126,7 +126,7 @@ theorem simBootVSpaceRoot_translationsSafe :
       | (cases h)
 
 /-- **WS-RC R3**: The simulation `BootVSpaceRootEntry`. -/
-def simBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
+noncomputable def simBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   id := simBootVSpaceRootObjId
   root := simBootVSpaceRoot
   hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.emptyBootRoot_epochsVacant
@@ -146,7 +146,7 @@ structure SimPlatform where
     false negatives in address validation tests. RPi5-specific PA bounds checking reads the RPi5 binding's
     `rpi5MachineConfig.physicalAddressWidth` (40 bits) via the RPi5 platform
     contract. -/
-def simMachineConfig : SeLe4n.MachineConfig :=
+noncomputable def simMachineConfig : SeLe4n.MachineConfig :=
   {
     registerWidth := 64
     virtualAddressWidth := 48
@@ -172,7 +172,7 @@ def simMachineConfig : SeLe4n.MachineConfig :=
     `.tcbSetAffinity` could then have stranded a thread on a core that does not
     exist.  Every other field is the permissive sim binding's, so the two
     topologies agree wherever the per-core dimension is irrelevant. -/
-def simSingleCoreMachineConfig : SeLe4n.MachineConfig :=
+noncomputable def simSingleCoreMachineConfig : SeLe4n.MachineConfig :=
   { simMachineConfig with declaredCoreCount := 1 }
 
 /-- The simulation platform binding instance.
@@ -183,7 +183,7 @@ def simSingleCoreMachineConfig : SeLe4n.MachineConfig :=
     RPi5.  Per audit plan §7.4 R3.5, Option A "for parity": ~30
     lines of new code defining a minimal VSpaceRoot satisfying
     `bootSafeVSpaceRoot`. -/
-instance simPlatformBinding : SeLe4n.Platform.PlatformBinding SimPlatform where
+noncomputable instance simPlatformBinding : SeLe4n.Platform.PlatformBinding SimPlatform where
   name := "Simulation (permissive)"
   machineConfig := simMachineConfig
   runtimeContract := simRuntimeContractPermissive
@@ -230,7 +230,7 @@ Uses `simRuntimeContractSubstantive` which mirrors RPi5 contract structure:
 This platform variant catches contract-level bugs in simulation that would
 otherwise only surface on hardware. Test harnesses using this binding exercise
 the same contract validation logic as the RPi5 production platform. -/
-instance simRestrictivePlatformBinding :
+noncomputable instance simRestrictivePlatformBinding :
     SeLe4n.Platform.PlatformBinding SimRestrictivePlatform where
   name := "Simulation (substantive-restrictive)"
   machineConfig := simMachineConfig
@@ -281,7 +281,7 @@ structure SimSingleCorePlatform where
     (machine config, runtime / boot / interrupt contracts, boot
     VSpaceRoot) — only the core-count topology differs, so the two
     bindings agree everywhere the per-core dimension is irrelevant. -/
-instance simSingleCorePlatformBinding :
+noncomputable instance simSingleCorePlatformBinding :
     SeLe4n.Platform.PlatformBinding SimSingleCorePlatform where
   name := "Simulation (single-core)"
   -- PR #889 review round 20: the one field that is *not* the permissive sim

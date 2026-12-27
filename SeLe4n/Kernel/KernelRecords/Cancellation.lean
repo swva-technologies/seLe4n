@@ -27,7 +27,7 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- What a fault record's parking reads of a thread. -/
-def faultFields (x : TCB) : Bool × ThreadState × ThreadIpcState :=
+noncomputable def faultFields (x : TCB) : Bool × ThreadState × ThreadIpcState :=
   (x.pendingFault.isSome, x.threadState, x.ipcState)
 
 /-- A step keeping every thread's fault fields leaves every fault record parked. -/

@@ -71,8 +71,8 @@ def bounds : List (Bound × List String) := [
     "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_2"]),
   -- one turn a queued shootdown request, or an operand of one round
   (.turns ``Architecture.maxPendingPerCore, [
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow.spec_0",
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow.spec_1",
+    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_0",
+    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_1",
     "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_0",
     "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownOps.spec_0._redArg",
     "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1",
@@ -113,12 +113,10 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.capStepsInfoSummed",
     "SeLe4n.Kernel.extraCapAddrsResolveFrom",
     "SeLe4n.Kernel.extraCapsFailFrom"]),
-  -- one turn a recorded physical write or cache operand
+  -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
     "List.foldl._at_.SeLe4n.Kernel.Architecture.recordPhysicalWrites.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
-    "List.forM._at_.SeLe4n.Platform.FFI.completeIcacheMaintenance.spec_0",
-    "SeLe4n.Kernel.Architecture.anyCovers",
     "SeLe4n.Platform.FFI.applyLedgerFrom"]),
   -- one turn an audit entry
   (.turns ``maxDeclassificationAuditEntries, [

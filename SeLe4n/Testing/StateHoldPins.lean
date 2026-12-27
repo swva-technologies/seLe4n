@@ -138,10 +138,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.faultDeliverCheckedWords", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.writeFaultWordsToTcb.spec_0", count := 1 }
-  , { kind := "alias", caller := "Std.DHashMap.Internal.AssocList.foldlM._at_._private.Std.Data.DHashMap.Internal.Defs.0.Std.DHashMap.Internal.Raw₀.expand.go._at_.Std.DHashMap.Internal.Raw₀.expand._at_.Std.DHashMap.Internal.Raw₀.insertIfNew._at_._private.SeLe4n.Platform.Boot.0.SeLe4n.Platform.Boot.natKeysNoDup.go.spec_1.spec_2.spec_3.spec_4._redArg",
-      callee := "Array.uset", count := 1 }
-  , { kind := "alias", caller := "Std.DHashMap.Internal.Raw₀.expand._at_.Std.DHashMap.Internal.Raw₀.insertIfNew._at_._private.SeLe4n.Platform.Boot.0.SeLe4n.Platform.Boot.natKeysNoDup.go.spec_1.spec_2._redArg",
-      callee := "Array.propagateMark", count := 1 }
   , { kind := "alias", caller := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg",
       callee := "Array.push", count := 1 }
   , { kind := "alias", caller := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg",
@@ -150,19 +146,9 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "Array.push", count := 1 }
   , { kind := "alias", caller := "_private.Init.Data.List.Impl.0.List.zipWithTR.go._redArg",
       callee := "Array.push", count := 1 }
-  , { kind := "alias", caller := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.extractPeripheralsWalk",
-      callee := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.extractPeripheralsWalk", count := 1 }
-  , { kind := "alias", caller := "_private.Std.Data.DHashMap.Internal.Defs.0.Std.DHashMap.Internal.Raw₀.expand.go._at_.Std.DHashMap.Internal.Raw₀.expand._at_.Std.DHashMap.Internal.Raw₀.insertIfNew._at_._private.SeLe4n.Platform.Boot.0.SeLe4n.Platform.Boot.natKeysNoDup.go.spec_1.spec_2.spec_3._redArg",
-      callee := "Array.set", count := 1 }
-  , { kind := "alias", caller := "_private.Std.Data.DHashMap.Internal.Defs.0.Std.DHashMap.Internal.Raw₀.expand.go._at_.Std.DHashMap.Internal.Raw₀.expand._at_.Std.DHashMap.Internal.Raw₀.insertIfNew._at_._private.SeLe4n.Platform.Boot.0.SeLe4n.Platform.Boot.natKeysNoDup.go.spec_1.spec_2.spec_3._redArg",
-      callee := "Std.DHashMap.Internal.AssocList.foldlM._at_._private.Std.Data.DHashMap.Internal.Defs.0.Std.DHashMap.Internal.Raw₀.expand.go._at_.Std.DHashMap.Internal.Raw₀.expand._at_.Std.DHashMap.Internal.Raw₀.insertIfNew._at_._private.SeLe4n.Platform.Boot.0.SeLe4n.Platform.Boot.natKeysNoDup.go.spec_1.spec_2.spec_3.spec_4._redArg", count := 2 }
   , { kind := "capture", caller := "Array.ofFn.go._redArg",
       callee := "«a closure»", count := 1 }
   , { kind := "capture", caller := "Fin.foldr.loop._at_.List.ofFn.spec_0._redArg",
-      callee := "«a closure»", count := 1 }
-  , { kind := "capture", caller := "SeLe4n.Platform.FdtAddressContext.forChildren",
-      callee := "SeLe4n.Platform.FdtAddressContext.forChildren._lam_1._boxed", count := 1 }
-  , { kind := "field", caller := "List.filterMapTR.go._at_._private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.classifyPeripheralNode.spec_0",
       callee := "«a closure»", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.Concurrency.releaseSwitchedFpOwnerOnCore",
       callee := "ST.Prim.Ref.put", count := 1 }
@@ -213,7 +199,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.invocationRoutedArm",
       callee := "SeLe4n.Kernel.unmapPageStateInPlace", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.notificationWaitOnCoreImpl",
-      callee := "SeLe4n.Model.storeObjectImpl", count := 1 }
+      callee := "SeLe4n.Model.storeObjectPresentImpl._redArg", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
       callee := "SeLe4n.Model.SystemState.releaseRemoveAnywhere", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.overflowedRoutedArm",
@@ -241,15 +227,5 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.timeoutBlockedThreadStep",
       callee := "SeLe4n.Kernel.timeoutThreadImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "ST.Prim.Ref.take", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Platform.Exerciser.configuredObjects",
-      callee := "_private.SeLe4n.Platform.Exerciser.Deployment.0.SeLe4n.Platform.Exerciser.vspaceEntry", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Platform.FFI.bootAndInitialiseRPi5",
-      callee := "SeLe4n.Platform.FFI.initialiseKernelState", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Platform.QemuVirt.bootAndInitialiseQemuVirt",
-      callee := "SeLe4n.Platform.FFI.initialiseKernelState", count := 1 }
-  , { kind := "state", caller := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.extractPeripheralsWalk",
-      callee := "SeLe4n.Platform.FdtAddressContext.forChildren", count := 1 }
-  , { kind := "state", caller := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.extractPeripheralsWalk",
-      callee := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.classifyPeripheralNode", count := 1 } ]
+      callee := "ST.Prim.Ref.take", count := 1 } ]
 end SeLe4n.Testing.StateHoldPins

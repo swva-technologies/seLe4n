@@ -154,7 +154,7 @@ The state effect is exactly `declassifyStore`'s plus the appended entry
 the unaudited gate — `enforcementSoundness_declassifyStore`,
 `declassifyStore_NI` — carries over unchanged.  Auditing adds a record, not a
 transition. -/
-def declassifyStoreOnCore
+noncomputable def declassifyStoreOnCore
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (c : CoreId) (actor : DeclassificationActor) (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
@@ -456,7 +456,7 @@ that makes the audit record's subject a fact about the state rather than a
 parameter.  The live syscall's entry point is
 `declassifyObjectFromCore` (production module `InformationFlow/Declassification.lean`),
 which adds the same treatment to the *destination*. -/
-def declassifyStoreFromCore
+noncomputable def declassifyStoreFromCore
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (c : CoreId) (dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
@@ -661,7 +661,7 @@ theorem declassifyStoreOnCore_admits_unattributable :
 
 /-- WS-SM SM8.C.4: **core `c`'s audit view** — the events core `c` declassified,
 in the order the global log recorded them. -/
-def auditLogOnCore (log : DeclassificationAuditLog) (c : CoreId) : DeclassificationAuditLog :=
+noncomputable def auditLogOnCore (log : DeclassificationAuditLog) (c : CoreId) : DeclassificationAuditLog :=
   log.filter (fun e => e.originatingCore == c)
 
 @[simp] theorem auditLogOnCore_nil (c : CoreId) : auditLogOnCore [] c = [] := rfl
@@ -847,7 +847,7 @@ that it happened.  Split out under its own name rather than deleted, because it
 is what the audited producers establish unconditionally
 (`declassificationChain_recorded_across_cores`) — causality is the additional
 fact that the second subject actually received the first hop's content. -/
-def declassificationChainComposes : List DeclassificationEvent → Bool
+noncomputable def declassificationChainComposes : List DeclassificationEvent → Bool
   | [] => true
   | [_] => true
   | e₁ :: e₂ :: rest =>
@@ -867,7 +867,7 @@ taint table instead would change its verdict on a fixed pair of events as
 unrelated later activity moved the table — inventing links from tags acquired
 after the fact and losing real ones at a retype
 (`chainCausal_not_table_derived`). -/
-def declassificationChainCausal : List DeclassificationEvent → Bool
+noncomputable def declassificationChainCausal : List DeclassificationEvent → Bool
   | [] => true
   | [_] => true
   | e₁ :: e₂ :: rest =>
@@ -883,7 +883,7 @@ over-approximation was unbounded in the number of unrelated subjects sharing a
 domain.  With the causal conjunct a report rests on provenance the kernel
 recorded, and the residual imprecision is exactly saturation
 (`causalChain_residual_over_approximation`). -/
-def declassificationChainLinked (chain : List DeclassificationEvent) : Bool :=
+noncomputable def declassificationChainLinked (chain : List DeclassificationEvent) : Bool :=
   declassificationChainComposes chain && declassificationChainCausal chain
 
 /-- WS-SM SM9.D.14: a linked chain composes. -/
@@ -949,12 +949,12 @@ theorem declassificationChainCausal_of_pairwise :
       simpa using this
 
 /-- WS-SM SM8.C.2: the domain the chain starts from. -/
-def chainSourceDomain : List DeclassificationEvent → Option SecurityDomain
+noncomputable def chainSourceDomain : List DeclassificationEvent → Option SecurityDomain
   | [] => none
   | e :: _ => some e.srcDomain
 
 /-- WS-SM SM8.C.2: the domain the chain ends at. -/
-def chainTargetDomain (chain : List DeclassificationEvent) : Option SecurityDomain :=
+noncomputable def chainTargetDomain (chain : List DeclassificationEvent) : Option SecurityDomain :=
   chain.getLast?.map (fun e => e.dstDomain)
 
 /-- WS-SM SM8.C.2: the cores a chain touches, without repeats.
@@ -962,7 +962,7 @@ def chainTargetDomain (chain : List DeclassificationEvent) : Option SecurityDoma
 Built by filtering `allCores` rather than by de-duplicating the chain's own core
 list: the result inherits `allCores`'s duplicate-freedom (`chainCores_nodup`)
 and its order, so two audits of the same chain report the same list. -/
-def chainCores (chain : List DeclassificationEvent) : List CoreId :=
+noncomputable def chainCores (chain : List DeclassificationEvent) : List CoreId :=
   allCores.filter (fun c => chain.any (fun e => e.originatingCore == c))
 
 /-- WS-SM SM8.C.2: **the chain crosses cores** — two of its hops ran on
@@ -971,12 +971,12 @@ different cores.
 Stated directly as "two hops disagree" rather than as a count over `chainCores`,
 because that is the form every consumer needs: the two witnesses are what shows
 no single per-core view holds the chain. -/
-def chainIsCrossCore (chain : List DeclassificationEvent) : Bool :=
+noncomputable def chainIsCrossCore (chain : List DeclassificationEvent) : Bool :=
   chain.any (fun e₁ => chain.any (fun e₂ => e₁.originatingCore != e₂.originatingCore))
 
 /-- WS-SM SM8.C.2: the chain's hops are all in the log — decidable, so an audit
 tool can check a candidate chain against a recorded trail. -/
-def chainRecordedIn (log : DeclassificationAuditLog) (chain : List DeclassificationEvent) : Bool :=
+noncomputable def chainRecordedIn (log : DeclassificationAuditLog) (chain : List DeclassificationEvent) : Bool :=
   chain.all (fun e => decide (e ∈ log))
 
 theorem chainRecordedIn_iff (log : DeclassificationAuditLog)
@@ -1180,7 +1180,7 @@ theorem declassificationChain_recorded_across_cores_attributed
 -- what it may not.  Four rules, each a theorem rather than a paragraph.
 
 /-- WS-SM SM8.C.6: every hop of a chain was individually authorized. -/
-def chainHopsAuthorized (basePolicy : DomainFlowPolicy) (declPolicy : DeclassificationPolicy)
+noncomputable def chainHopsAuthorized (basePolicy : DomainFlowPolicy) (declPolicy : DeclassificationPolicy)
     (chain : List DeclassificationEvent) : Bool :=
   chain.all (fun e =>
     DeclassificationPolicy.isDeclassificationAuthorized basePolicy declPolicy
@@ -1189,7 +1189,7 @@ def chainHopsAuthorized (basePolicy : DomainFlowPolicy) (declPolicy : Declassifi
 /-- WS-SM SM8.C.6: the chain's **end-to-end** downgrade is itself authorized —
 the operator explicitly permitted the path from the first hop's source to the
 last hop's destination, not merely each step of it. -/
-def chainCompositionAuthorized (basePolicy : DomainFlowPolicy)
+noncomputable def chainCompositionAuthorized (basePolicy : DomainFlowPolicy)
     (declPolicy : DeclassificationPolicy) (chain : List DeclassificationEvent) : Bool :=
   match chainSourceDomain chain, chainTargetDomain chain with
   | some src, some dst =>
@@ -1204,7 +1204,7 @@ Decidable, and computed from the audit log alone — which is the point of
 recording chains at all: per-hop authorization is checked by the kernel at the
 time of each hop, and this is the property only a *reader of the trail* can
 check afterwards. -/
-def chainLaunders (basePolicy : DomainFlowPolicy) (declPolicy : DeclassificationPolicy)
+noncomputable def chainLaunders (basePolicy : DomainFlowPolicy) (declPolicy : DeclassificationPolicy)
     (chain : List DeclassificationEvent) : Bool :=
   declassificationChainLinked chain &&
     chainHopsAuthorized basePolicy declPolicy chain &&
@@ -1304,7 +1304,7 @@ Defined so the design that does not work can be refuted rather than merely
 described.  It reads each event's acting subject out of the record and then asks
 the **current** table what that subject holds — which is wrong in both
 directions, and the two theorems below exhibit each. -/
-def chainCausalFromTable (st : SystemState) : List DeclassificationEvent → Bool
+noncomputable def chainCausalFromTable (st : SystemState) : List DeclassificationEvent → Bool
   | [] => true
   | [_] => true
   | e₁ :: e₂ :: rest =>
@@ -1314,7 +1314,7 @@ def chainCausalFromTable (st : SystemState) : List DeclassificationEvent → Boo
 /-- WS-SM SM9.D.14: the two candidate detectors as one state-indexed family, so
 "the recorded one does not read the state" and "the table-derived one does" are
 statements about the same object rather than two unrelated remarks. -/
-def chainCausalVerdict (fromTable : Bool) (st : SystemState)
+noncomputable def chainCausalVerdict (fromTable : Bool) (st : SystemState)
     (chain : List DeclassificationEvent) : Bool :=
   if fromTable then chainCausalFromTable st chain else declassificationChainCausal chain
 
@@ -1342,7 +1342,7 @@ private def causalWitnessFirst : DeclassificationEvent :=
     actor := { subject := ⟨9⟩, domain := ⟨2⟩ },
     predecessorWords := {} }
 
-private def causalWitnessSecond (tags : DeclassificationTaint) : DeclassificationEvent :=
+private noncomputable def causalWitnessSecond (tags : DeclassificationTaint) : DeclassificationEvent :=
   { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨200⟩,
     authorizationBasis := .policyRule, stamp := 1, originatingCore := bootCoreId,
     actor := { subject := causalWitnessSubject, domain := ⟨1⟩ },
@@ -1701,7 +1701,7 @@ out-of-band integrator authority, report that the kernel cannot vouch for it.
 verdict that the event is illegitimate — the integrator's authority is real, it
 is simply not something a kernel policy can evaluate.  What the audit consumer
 gets is the ability to tell the two apart. -/
-def declassificationBasisKernelVerified (basePolicy : DomainFlowPolicy)
+noncomputable def declassificationBasisKernelVerified (basePolicy : DomainFlowPolicy)
     (declPolicy : DeclassificationPolicy) (e : DeclassificationEvent) : Bool :=
   match e.authorizationBasis with
   | .policyRule =>
@@ -1710,11 +1710,11 @@ def declassificationBasisKernelVerified (basePolicy : DomainFlowPolicy)
   | .integratorOverride _ => false
 
 /-- WS-SM SM8.C.5: every event in the log carries a basis the kernel issued. -/
-def auditLogKernelIssued (log : DeclassificationAuditLog) : Bool :=
+noncomputable def auditLogKernelIssued (log : DeclassificationAuditLog) : Bool :=
   log.all (fun e => e.authorizationBasis.kernelVerifiable)
 
 /-- WS-SM SM8.C.5: every event in the log passes the kernel's check. -/
-def auditLogBasesVerified (basePolicy : DomainFlowPolicy) (declPolicy : DeclassificationPolicy)
+noncomputable def auditLogBasesVerified (basePolicy : DomainFlowPolicy) (declPolicy : DeclassificationPolicy)
     (log : DeclassificationAuditLog) : Bool :=
   log.all (fun e => declassificationBasisKernelVerified basePolicy declPolicy e)
 
@@ -2307,7 +2307,10 @@ SM9.B falsifies.  Both halves are load-bearing and neither implies the other:
   "no attempts" from "many attempts, all denied", and can say which subject
   made them, in which domain, against which capability and why the kernel
   refused.  The version stamp is what makes a multi-call reconstruction of the
-  record safe (`refusalRead_bracketed_detects_overwrite`).
+  record safe (`refusalRead_bracketed_detects_overwrite`).  It advances on
+  every record from any version the status read serves (below `2 ^ 59`); it
+  is a word that saturates at its top, far past that bound, where the read is
+  refused, so it never wraps to a version a monitor has seen.
 * *Costs the trail nothing* is the security half.  The trail's capacity bound
   is fail-closed, so a caller able to append there on refusal could exhaust the
   `maxDeclassificationAuditEntries` entries and deny every subsequent
@@ -2329,9 +2332,10 @@ theorem declassificationRefusals_are_counted_and_attributed
                reason := ke
                requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                refusedReceiver := none } ∧
-    st.declassificationRefusals.version
-      < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
-          st).declassificationRefusals.version ∧
+    (st.declassificationRefusals.version.toNat < 2 ^ 59 →
+      st.declassificationRefusals.version
+        < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+            st).declassificationRefusals.version) ∧
     (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
         st).declassificationAuditLog = st.declassificationAuditLog ∧
     (recordDeclassificationChecked
@@ -2342,7 +2346,8 @@ theorem declassificationRefusals_are_counted_and_attributed
     sid hDecode hRecords hKe
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hLedger]; exact recordRefusal_writes_selected_slot _ _
-  · rw [hLedger, refusalLedger_version_advances_on_record]; omega
+  · intro hServed
+    rw [hLedger, UInt64.lt_iff_toNat_lt, refusalLedger_version_advances_on_record]; omega
   · exact (SeLe4n.Platform.FFI.refusalWrite_declassificationAuditLog_eq ctx c syscallId tid ke
       x0 st).1
   · exact SeLe4n.Platform.FFI.refusalWrite_cannot_exhaust_trail ctx c syscallId tid ke x0 st e
@@ -2401,7 +2406,7 @@ requests, stopping at the first refusal.
 
 Deliberately the *live* entry point rather than the model primitive: a run is
 what a deployment does, and the live path is the only one a deployment has. -/
-def declassifyRun (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy) :
+noncomputable def declassifyRun (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy) :
     List DeclassificationRequest → Kernel Unit
   | [] => fun st => .ok ((), st)
   | r :: rest => fun st =>
@@ -2614,7 +2619,7 @@ inductive DeclassificationRuleId where
 
 /-- WS-SM SM8.C.6: the enumeration.  `mem_all` and `all_nodup` make it complete
 and repeat-free, so the count theorems mean what they say. -/
-def DeclassificationRuleId.all : List DeclassificationRuleId :=
+noncomputable def DeclassificationRuleId.all : List DeclassificationRuleId :=
   [ .compositionSoundness, .hopAuthorizationDoesNotCompose, .endpointOverrideIsNotABasis
   , .coreDimensionIsAuditOnly, .perCorePartition, .crossCoreChainNeedsGlobalLog
   , .attributionFromRunningSubject, .auditIsNotObservable
@@ -2714,9 +2719,10 @@ def DeclassificationRuleId.evidenceProp : DeclassificationRuleId → Prop
                    reason := ke
                    requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                    refusedReceiver := none } ∧
-        st.declassificationRefusals.version
-          < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
-              st).declassificationRefusals.version ∧
+        (st.declassificationRefusals.version.toNat < 2 ^ 59 →
+          st.declassificationRefusals.version
+            < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+                st).declassificationRefusals.version) ∧
         (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
             st).declassificationAuditLog = st.declassificationAuditLog ∧
         (recordDeclassificationChecked
@@ -2783,7 +2789,7 @@ theorem declassificationRuleEvidence : (id : DeclassificationRuleId) → id.evid
 /-- WS-SM SM8.C.6: the theorem each rule rests on, compile-time-validated
 through `niName!` — a renamed or deleted theorem breaks this table, not just a
 comment somewhere. -/
-def declassificationRuleEvidenceName : DeclassificationRuleId → String
+noncomputable def declassificationRuleEvidenceName : DeclassificationRuleId → String
   | .compositionSoundness => niName! chainCompositionAuthorized_sound
   | .hopAuthorizationDoesNotCompose =>
       niName! declassificationChain_hop_authorization_does_not_compose
@@ -2802,7 +2808,7 @@ def declassificationRuleEvidenceName : DeclassificationRuleId → String
 
 /-- WS-SM SM8.C.6: a one-line statement of each rule, for an audit report that
 wants prose rather than a proof term. -/
-def declassificationRuleStatement : DeclassificationRuleId → String
+noncomputable def declassificationRuleStatement : DeclassificationRuleId → String
   | .compositionSoundness =>
       "a chain whose composition check passes really was authorized end to end"
   | .hopAuthorizationDoesNotCompose =>

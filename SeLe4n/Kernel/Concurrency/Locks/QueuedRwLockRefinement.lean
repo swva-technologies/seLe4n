@@ -233,7 +233,7 @@ structure QueuedRwLockConcrete where
 /-- **WS-RR RR6.4**: the initial concrete state — `QueuedRwLock::new`.
 
 All three counters at zero, no core has enqueued, nothing outstanding. -/
-def QueuedRwLockConcrete.unheld : QueuedRwLockConcrete where
+noncomputable def QueuedRwLockConcrete.unheld : QueuedRwLockConcrete where
   state := 0
   nextTicket := 0
   nowServing := 0
@@ -254,7 +254,7 @@ outstanding count, `await_turn`'s spin bound) is unchanged by a
 withdrawal.  What a withdrawal removes is the *request*, and that is
 what `liveLedger` drops: `queuedSim` relates this list to the spec's
 waiters, not the raw ledger. -/
-def liveOf (cancelled : List Nat) (l : List (Nat × CoreId)) : List (Nat × CoreId) :=
+noncomputable def liveOf (cancelled : List Nat) (l : List (Nat × CoreId)) : List (Nat × CoreId) :=
   l.filter (fun e => decide (e.1 ∉ cancelled))
 
 @[simp] theorem liveOf_nil (cancelled : List Nat) : liveOf cancelled [] = [] := rfl
@@ -281,7 +281,7 @@ theorem mem_liveOf {cancelled : List Nat} {l : List (Nat × CoreId)}
   simp [liveOf, List.mem_filter]
 
 /-- **WS-LC LC2.1**: see `liveOf`. -/
-def QueuedRwLockConcrete.liveLedger (s : QueuedRwLockConcrete) :
+noncomputable def QueuedRwLockConcrete.liveLedger (s : QueuedRwLockConcrete) :
     List (Nat × CoreId) :=
   liveOf s.cancelled s.ledger
 
@@ -295,7 +295,7 @@ is enabled only when this is false (`opEnabled`). -/
 def QueuedRwLockConcrete.holdsTicket (s : QueuedRwLockConcrete) (c : CoreId) : Prop :=
   c ∈ s.ledger.map Prod.snd
 
-instance QueuedRwLockConcrete.decidableHoldsTicket (s : QueuedRwLockConcrete) (c : CoreId) :
+noncomputable instance QueuedRwLockConcrete.decidableHoldsTicket (s : QueuedRwLockConcrete) (c : CoreId) :
     Decidable (s.holdsTicket c) :=
   inferInstanceAs (Decidable (c ∈ s.ledger.map Prod.snd))
 
@@ -312,7 +312,7 @@ the caller's contract. -/
 def QueuedRwLockConcrete.withdrawalPending (s : QueuedRwLockConcrete) (c : CoreId) : Prop :=
   ∃ t ∈ s.cancelled, (t, c) ∈ s.ledger
 
-instance QueuedRwLockConcrete.decidableWithdrawalPending
+noncomputable instance QueuedRwLockConcrete.decidableWithdrawalPending
     (s : QueuedRwLockConcrete) (c : CoreId) : Decidable (s.withdrawalPending c) := by
   unfold QueuedRwLockConcrete.withdrawalPending
   exact inferInstance
@@ -463,7 +463,7 @@ def QueuedRwLockConcrete.applyOp (s : QueuedRwLockConcrete)
 word.  These are exactly the loads and hints; every other op is a
 read-modify-write on one of the counters or a store to one of the
 executing core's own words. -/
-def QueuedRwLockOp.isObservation : QueuedRwLockOp → Bool
+noncomputable def QueuedRwLockOp.isObservation : QueuedRwLockOp → Bool
   | .stateLoad _ | .nowServingLoad _ | .nextTicketLoad _
   | .lastEnqueuedLoad _ | .sev _ | .wfeWait _ | .cancelledLoad _ | .heldLoad _
   | .requestLoad _ => true
@@ -542,14 +542,14 @@ def QueuedRwLockConcrete.opEnabled (s : QueuedRwLockConcrete) :
   | _ => True
 
 /-- `opEnabled` is decidable, so a fixture can `decide` it. -/
-instance QueuedRwLockConcrete.decidableOpEnabled
+noncomputable instance QueuedRwLockConcrete.decidableOpEnabled
     (s : QueuedRwLockConcrete) (op : QueuedRwLockOp) :
     Decidable (s.opEnabled op) := by
   cases op <;> unfold QueuedRwLockConcrete.opEnabled <;> exact inferInstance
 
 /-- **WS-RR RR6.4**: fold a block of concrete ops, the canonical
 "execute this stretch of the implementation" semantics. -/
-def queuedFoldBlock (conc : QueuedRwLockConcrete)
+noncomputable def queuedFoldBlock (conc : QueuedRwLockConcrete)
     (blk : List QueuedRwLockOp) : QueuedRwLockConcrete :=
   blk.foldl (fun s op => (s.applyOp op).1) conc
 
@@ -604,7 +604,7 @@ Defined here rather than reached for in the standard library so the four
 lemmas the invariant needs are self-contained and their shapes are the
 ones the ledger updates take: a `cons` at the head (retirement) and an
 append at the tail (issue). -/
-def ticketRange (start : Nat) : Nat → List Nat
+noncomputable def ticketRange (start : Nat) : Nat → List Nat
   | 0 => []
   | n + 1 => start :: ticketRange (start + 1) n
 
@@ -1190,7 +1190,7 @@ theorem queued_await_turn_terminates {s : QueuedRwLockConcrete}
 ticket.  A writer holds its ticket from admission until `release_write`
 retires it, so it is the ledger's head while it holds; a reader passes
 its ticket on at entry and occupies none. -/
-def queuedWriterOffset (abs : RwLockState) : Nat :=
+noncomputable def queuedWriterOffset (abs : RwLockState) : Nat :=
   if abs.writerHeld.isSome then 1 else 0
 
 /-- **WS-RR RR6.6**: the cores holding issued, unretired tickets, in
@@ -1201,7 +1201,7 @@ mode lives in its own control flow and in no shared word, so a model
 that recorded it would credit the lock with knowledge it does not have.
 What the FIFO property is about — which core, in what order — is exactly
 what this list carries. -/
-def queuedLedgerCores (abs : RwLockState) : List CoreId :=
+noncomputable def queuedLedgerCores (abs : RwLockState) : List CoreId :=
   (match abs.writerHeld with | some w => [w] | none => []) ++ abs.waiters.map Prod.fst
 
 @[simp] theorem queuedLedgerCores_length (abs : RwLockState) :
@@ -1956,7 +1956,7 @@ issued ticket (the class closure behind PR #890 review rounds 2 and 3),
 and the observability store, in the order `queued_rw_lock.rs` performs
 them.  `t` is the ticket the issue hands out, which the block constructors
 pin to `conc.nextTicket.toNat`; `m` is the mode the entry point asks for. -/
-def takeTicketOps (c : CoreId) (t : Nat) (m : AccessMode) : List QueuedRwLockOp :=
+noncomputable def takeTicketOps (c : CoreId) (t : Nat) (m : AccessMode) : List QueuedRwLockOp :=
   [.nextTicketFetchAdd c, .requestModeStore c m, .requestStore c (some t),
    .lastEnqueuedStore c]
 
@@ -1965,7 +1965,7 @@ the `debug_assert` read, the count increment, the held word marked
 `HELD_READ` (PR #890 review round 2), the request word cleared — a
 reader passes its ticket on at entry and has no request after it — and
 `pass_turn`. -/
-def readerEnterOps (c : CoreId) (t : Nat) : List QueuedRwLockOp :=
+noncomputable def readerEnterOps (c : CoreId) (t : Nat) : List QueuedRwLockOp :=
   [.nowServingLoad c, .stateLoad c, .stateFetchAddReader c t, .heldStore c (some .read),
    .requestStore c none, .nowServingFetchAdd c t, .sev c]
 
@@ -1973,13 +1973,13 @@ def readerEnterOps (c : CoreId) (t : Nat) : List QueuedRwLockOp :=
 served: the CAS from exactly `0`, then the held word marked
 `HELD_WRITE`.  The writer keeps its ticket — it is `release_write` that
 retires it. -/
-def writerEnterOps (c : CoreId) (t : Nat) : List QueuedRwLockOp :=
+noncomputable def writerEnterOps (c : CoreId) (t : Nat) : List QueuedRwLockOp :=
   [.nowServingLoad c, .stateLoad c, .stateCasAcquireWrite c t, .heldStore c (some .write)]
 
 /-- **PR #890 review round 2**: `release_read`'s ops once the held word
 has confirmed the caller holds as a reader — clear the word, leave the
 count, wake a parked writer. -/
-def releaseReadOps (c : CoreId) : List QueuedRwLockOp :=
+noncomputable def releaseReadOps (c : CoreId) : List QueuedRwLockOp :=
   [.heldLoad c, .heldStore c none, .stateFetchSubReader c, .sev c]
 
 -- ----------------------------------------------------------------------------
@@ -2001,7 +2001,7 @@ def releaseReadOps (c : CoreId) : List QueuedRwLockOp :=
 
 /-- **WS-LC LC2.3**: the ops that retire the withdrawn tickets sitting at
 the head of a ledger, stopping at the first live entry. -/
-def skipDeadOps : List Nat → List (Nat × CoreId) → List QueuedRwLockOp
+noncomputable def skipDeadOps : List Nat → List (Nat × CoreId) → List QueuedRwLockOp
   | _, [] => []
   | cancelled, (t, c) :: rest =>
       if t ∈ cancelled then
@@ -2009,7 +2009,7 @@ def skipDeadOps : List Nat → List (Nat × CoreId) → List QueuedRwLockOp
       else []
 
 /-- **WS-LC LC2.3**: how many entries `skipDeadOps` retires. -/
-def deadPrefix : List Nat → List (Nat × CoreId) → Nat
+noncomputable def deadPrefix : List Nat → List (Nat × CoreId) → Nat
   | _, [] => 0
   | cancelled, (t, _) :: rest =>
       if t ∈ cancelled then deadPrefix (cancelled.erase t) rest + 1 else 0
@@ -2248,7 +2248,7 @@ pass below), the writer bit cleared, then the ticket handed on.  The
 last two are in the order the implementation performs them and it is
 required: a reader served by the next ticket must not observe
 `WRITER_BIT` still set. -/
-def releaseWriteOps (c : CoreId) (t : Nat) : List QueuedRwLockOp :=
+noncomputable def releaseWriteOps (c : CoreId) (t : Nat) : List QueuedRwLockOp :=
   [.heldLoad c, .heldStore c none, .requestStore c none, .stateFetchAndReaderMask c,
    .nowServingFetchAdd c t, .sev c]
 
@@ -2441,7 +2441,7 @@ correspondence hold by construction.
 Each iteration begins with the skip, including the last: the skip
 belongs to the *preceding* `pass_turn`'s loop, so a run of `n` readers
 performs `n + 1` of them. -/
-def readerAdmitFrom (conc : QueuedRwLockConcrete) : Nat → List QueuedRwLockOp
+noncomputable def readerAdmitFrom (conc : QueuedRwLockConcrete) : Nat → List QueuedRwLockOp
   | 0 => skipDeadOps conc.cancelled conc.ledger
   | n + 1 =>
       let skip := skipDeadOps conc.cancelled conc.ledger
@@ -2677,7 +2677,7 @@ writer at the head admitted alone, or a run of readers admitted together
 — and each opens with the skip loop, which is empty at a block boundary
 (`queuedHeadLive`) and does the work when a `pass_turn` inside the reader
 run uncovers a tombstone. -/
-def promoteFrom (conc : QueuedRwLockConcrete)
+noncomputable def promoteFrom (conc : QueuedRwLockConcrete)
     (waiters : List (CoreId × AccessMode)) : List QueuedRwLockOp :=
   match waiters with
   | [] => skipDeadOps conc.cancelled conc.ledger
@@ -2929,7 +2929,7 @@ theorem promoteFrom_preserves_queuedSim
 before any promotion — the three loads `cancel` performs before it writes,
 the request clear, the publish, the `await` stutter and the skip loop that
 retires the withdrawn ticket when it was the head (WS-LC LC2.6). -/
-def withdrawOps (c : CoreId) (t : Nat) (spin : List QueuedRwLockOp)
+noncomputable def withdrawOps (c : CoreId) (t : Nat) (spin : List QueuedRwLockOp)
     (conc : QueuedRwLockConcrete) : List QueuedRwLockOp :=
   .heldLoad c :: .requestLoad c :: .nowServingLoad c :: .requestStore c none
     :: .cancelPublish c t :: spin ++ skipDeadOps (conc.cancelled ++ [t]) conc.ledger
@@ -2948,7 +2948,7 @@ the no-op, `enqueue` / `acquire_*` / `try_*` return on the request word, and a
 bare `release_*` there is outside the terminator contract.  Before this round
 the withdrawal block ended at the skip loop and the spec promoted nobody, so
 the served readers' entries were an execution no block described. -/
-def cancelPromoteFrom (conc : QueuedRwLockConcrete) (abs : RwLockState) (c : CoreId) :
+noncomputable def cancelPromoteFrom (conc : QueuedRwLockConcrete) (abs : RwLockState) (c : CoreId) :
     List QueuedRwLockOp :=
   if abs.cancelPromotes c then
     readerAdmitFrom conc

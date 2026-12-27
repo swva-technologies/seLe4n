@@ -49,7 +49,7 @@ namespace AccessRight
   | .retype     => 4
 
 /-- WS-F5/D2a: All access rights in canonical order (bit 0..4). -/
-def all : List AccessRight := [.read, .write, .grant, .grantReply, .retype]
+noncomputable def all : List AccessRight := [.read, .write, .grant, .grantReply, .retype]
 
 /-- The right's bit as a byte, `1 <<< r.toBit`. -/
 @[inline] def bitWord : AccessRight → UInt8
@@ -88,7 +88,7 @@ namespace AccessRightSet
 
 -- AJ2-A (M-10): Manual Inhabited instance — `deriving Inhabited` requires public
 -- constructor. Uses `empty` (word = 0) as the canonical default.
-instance : Inhabited AccessRightSet := ⟨empty⟩
+noncomputable instance : Inhabited AccessRightSet := ⟨empty⟩
 
 /-- The rights byte read as a number: the view the proofs reason about. -/
 @[inline] def bits (s : AccessRightSet) : Nat := s.word.toNat
@@ -213,7 +213,7 @@ theorem mem_bit_bounded (r : AccessRight) : r.toBit < 5 := by
   cases r <;> decide
 
 /-- WS-F5/D2a: Convert rights set to a list (canonical order). -/
-def toList (s : AccessRightSet) : List AccessRight :=
+noncomputable def toList (s : AccessRightSet) : List AccessRight :=
   AccessRight.all.filter s.mem
 
 /-- WS-F5/D2a: `ofList` is order-independent — permutations produce equal sets. -/
@@ -304,7 +304,7 @@ inductive CapTarget where
 /-- WS-RC R4.A: `Inhabited CapTarget`, for the `Capability` Inhabited
     derivation. The chosen default is `.object SeLe4n.ObjId.sentinel`, matching
     the H-06/WS-E3 sentinel convention. -/
-instance : Inhabited CapTarget := ⟨.object SeLe4n.ObjId.sentinel⟩
+noncomputable instance : Inhabited CapTarget := ⟨.object SeLe4n.ObjId.sentinel⟩
 
 /-- WS-UC UC4: **a target's constructor, as a word** (`0` object, `1` reply,
 `2` audit trail, `3` scheduling control, `4` IRQ control, `5` IRQ handler, `6`
@@ -550,7 +550,8 @@ mapping record, a zero free index and no guard. -/
   { targetTag := target.tagWord, targetWord := target.word, rights,
     targetTag_lt := target.tagWord_lt }
 
-@[inline] instance _root_.SeLe4n.Model.instInhabitedCapability : Inhabited Capability := ⟨of default default⟩
+@[inline] instance _root_.SeLe4n.Model.instInhabitedCapability : Inhabited Capability :=
+  ⟨of (.object SeLe4n.ObjId.sentinel) AccessRightSet.empty⟩
 
 theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :=
   CapTarget.tagWord_ofTagWords cap.targetTag_lt _
@@ -996,7 +997,7 @@ theorem isNotNull_iff (cap : Capability) :
 /-- AK7-I: Canonical null capability. Mirrors `seL4_CapNull` — target is
 `ObjId.sentinel`, rights set is empty, badge is `none`. Useful as a
 default/sentinel capability for CSpace slot initialisation. -/
-def null : Capability :=
+noncomputable def null : Capability :=
   (Capability.of (.object ObjId.sentinel) AccessRightSet.empty)
 
 /-- AK7-I: The canonical null capability satisfies `isNull`. -/
@@ -1011,7 +1012,7 @@ Named rather than left to each mint site to assemble, because the distinction
 between this and `auditTrailManage` is the whole reason the two audit syscalls
 require different rights: a deployment that hands out only this one has a reader
 that provably cannot remove evidence. -/
-def auditTrailRead : Capability :=
+noncomputable def auditTrailRead : Capability :=
   (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read]))
 
 /-- WS-SM SM9.A.9: **the read-and-drain audit capability**, for the deployment's

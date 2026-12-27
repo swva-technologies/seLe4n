@@ -221,7 +221,7 @@ healthy core.  Across cores the Rust side pairs the subtype increments'
 `Release` with the subtype loads' `Acquire` (`per_cpu_stats.rs`), so the same
 order holds for a slot read from another PE.  `syscalls` is read last and is
 constrained by nothing. -/
-def perCoreStats (core : CoreId) : BaseIO PerCoreStatsSnapshot := do
+@[inline] def perCoreStats (core : CoreId) : BaseIO PerCoreStatsSnapshot := do
   let timerTicks ← perCoreTimerTickCount core
   let sgis ← perCoreSgiCount core
   let irqs ← perCoreIrqCount core
@@ -247,7 +247,7 @@ release/acquire pairing on the Rust side: under them the containment holds of
 caught mid-count (PR #892 review round 2).  `true` means only that nothing is
 provably wrong: the four loads are still independent, so a snapshot torn across
 a burst is plausible and still not a consistent instant. -/
-def perCoreStatsPlausible (s : PerCoreStatsSnapshot) : Bool :=
+@[inline] def perCoreStatsPlausible (s : PerCoreStatsSnapshot) : Bool :=
   s.timerTicks ≤ s.irqs && s.sgis ≤ s.irqs - s.timerTicks
 
 /-- The containment `perCoreStatsPlausible` decides, on the counters' numbers:
@@ -600,7 +600,7 @@ noncomputable def saveCapturedSyscallFrameAt (st : SeLe4n.Model.SystemState) (co
 set_option compiler.extract_closed false in
 /-- **WS-BP BP7.4**: what the core a per-core entry's raw id names resumes —
 nothing when the id names no core. -/
-def restoreTargetAt (st : SeLe4n.Model.SystemState) (coreId : UInt64) :
+noncomputable def restoreTargetAt (st : SeLe4n.Model.SystemState) (coreId : UInt64) :
     Architecture.RestoreTarget :=
   match coreIdOfUInt64? coreId with
   | some c => Architecture.restoreTargetOnCore st c
@@ -840,7 +840,7 @@ theorem coreIdTargetMask_bootCore : coreIdTargetMask bootCoreId = 1 := by decide
     first occurrence of each target.  One
     transition can poke the same remote core more than once; one `.reschedule` SGI per
     core suffices, and coalescing avoids a redundant cross-core IPI. -/
-def dedupCrossCoreSgis (sgis : List (CoreId × SgiKind)) : List (CoreId × SgiKind) :=
+noncomputable def dedupCrossCoreSgis (sgis : List (CoreId × SgiKind)) : List (CoreId × SgiKind) :=
   sgis.foldl (fun acc s => if acc.any (fun a => a.1 == s.1) then acc else acc ++ [s]) []
 
 /-- **WS-SM SM5.F.4** (the runtime firing side): fire every cross-core
@@ -1043,7 +1043,7 @@ executing core `e`, and the committed state runs on `c` a thread other than the
 one `c` last decided to run (`decided`, the HAL record `PER_CPU_CURRENT_THREAD`
 as thread link words: `0` none, the thread's id otherwise).  The stall pokes, waits on and samples
 the save epoch of exactly these cores. -/
-def stallsOn (decided : SeLe4n.WordVec numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
+noncomputable def stallsOn (decided : SeLe4n.WordVec numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
     (c : CoreId) : Bool :=
   c != e && decided.get c != post.scheduler.currentCode.get c
 
@@ -1279,7 +1279,7 @@ The selectors are literals here and mirrored as named constants on the Rust
 side (`STATS_IRQS` and siblings), pinned to each other by Tier 3.  The
 selector is tested on its word before it is made a number, so one at or above
 `2 ^ 63` is refused without building a heap number. -/
-def perCoreStatsSelect (s : PerCoreStatsSnapshot) (selector : UInt64) : UInt64 :=
+@[inline] def perCoreStatsSelect (s : PerCoreStatsSnapshot) (selector : UInt64) : UInt64 :=
   if selector = 0 then s.irqs
   else if selector = 1 then s.timerTicks
   else if selector = 2 then s.sgis

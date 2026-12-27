@@ -79,7 +79,7 @@ namespace SeLe4n.Kernel.Concurrency.Refinement
 /-- WS-RR RR7.24: apply a block of concrete operations in order.
 
 The one definition all three bridges' folds are instances of. -/
-def foldBlock {S Op : Type} (step : S → Op → S) (s : S) (ops : List Op) : S :=
+noncomputable def foldBlock {S Op : Type} (step : S → Op → S) (s : S) (ops : List Op) : S :=
   ops.foldl step s
 
 @[simp] theorem foldBlock_nil {S Op : Type} (step : S → Op → S) (s : S) :

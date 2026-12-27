@@ -39,10 +39,10 @@ theorem toNat_bucketW {d p : Nat} (hd : d < 16) (hp : p < 256) :
   omega
 
 /-- The code of bucket `(d, p)`'s first thread. -/
-@[reducible] def headAt (a : WordArray) (d p : Nat) : UInt64 := a.get (d * 256 + p)
+@[reducible] noncomputable def headAt (a : WordArray) (d p : Nat) : UInt64 := a.get (d * 256 + p)
 
 /-- Bitmap word `i` of domain `d`: a bit for each of the priorities `64 i … 64 i + 63`. -/
-@[reducible] def mapAt (a : WordArray) (d i : Nat) : UInt64 := a.get (4096 + d * 4 + i)
+@[reducible] noncomputable def mapAt (a : WordArray) (d i : Nat) : UInt64 := a.get (4096 + d * 4 + i)
 
 /-- Priority `p`'s bit in domain `d`'s bitmap. -/
 noncomputable def bitAt (a : WordArray) (d p : Nat) : Bool := (mapAt a d (p / 64)).toNat.testBit (p % 64)
@@ -97,21 +97,21 @@ theorem size_words (e : RunQueueEnds) : e.arr.size = 4160 := by
 
 /-- The table with every queue empty. -/
 def empty : RunQueueEnds where
-  arr := WordArray.zerosW 33280 33280
-  size_eq := by rw [WordArray.zerosW_eq (n := 4160) _ (by decide), WordArray.bytes_size_zeros]
+  arr := WordArray.zerosW 33280 33280 (WordArray.fits_of_lt (by decide))
+  size_eq := by rw [WordArray.zerosW_eq (n := 4160) _ (WordArray.fits_of_lt (by decide)) (by decide), WordArray.bytes_size_zeros]
   bits := by
     intro d p _ _
-    rw [WordArray.zerosW_eq (n := 4160) _ (by decide)]
+    rw [WordArray.zerosW_eq (n := 4160) _ (WordArray.fits_of_lt (by decide)) (by decide)]
     simp [bitAt]
 
 /-- The code of the first thread queued at domain `d` and priority `p`, 0 when
 none is. -/
-def headOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=
+noncomputable def headOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=
   if d < 16 ∧ p < 256 then headAt e.arr d p else 0
 
 /-- The highest priority with a thread queued in domain `d`, `256` when no thread
 is: the top bit of the domain's highest nonzero bitmap word. -/
-def topOf (e : RunQueueEnds) (d : Nat) : Nat :=
+noncomputable def topOf (e : RunQueueEnds) (d : Nat) : Nat :=
   if d < 16 then
     if mapAt e.arr d 3 ≠ 0 then 192 + (mapAt e.arr d 3).log2.toNat
     else if mapAt e.arr d 2 ≠ 0 then 128 + (mapAt e.arr d 2).log2.toNat
@@ -188,7 +188,7 @@ noncomputable def setEnds (e : RunQueueEnds) (d p : Nat) (h : UInt64) : RunQueue
 theorem headOf_empty (d p : Nat) : empty.headOf d p = 0 := by
   unfold headOf empty headAt
   dsimp only
-  rw [WordArray.zerosW_eq (n := 4160) _ (by decide)]; simp
+  rw [WordArray.zerosW_eq (n := 4160) _ (WordArray.fits_of_lt (by decide)) (by decide)]; simp
 
 theorem headOf_setEnds (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
     (hp : p < 256) (h : UInt64) (d' p' : Nat) :

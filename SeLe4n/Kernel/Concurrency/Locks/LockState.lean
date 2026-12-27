@@ -118,7 +118,7 @@ def cancel (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : LockSta
 def held (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : Prop :=
   (L k).coreHolds c m
 
-instance (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : Decidable (L.held c k m) :=
+noncomputable instance (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : Decidable (L.held c k m) :=
   inferInstanceAs (Decidable ((L k).coreHolds c m))
 
 /-- Core `c` has a request queued at key `k`. -/

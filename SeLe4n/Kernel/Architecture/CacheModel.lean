@@ -138,7 +138,7 @@ def cacheCoherent (cs : CacheState) : Prop :=
 /-- DC CVAC: Clean by VA to Point of Coherency.
 Writes back the D-cache line containing `addr` to memory if dirty,
 then marks it clean. Does not invalidate. -/
-def dcClean (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
+noncomputable def dcClean (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
   { cs with dcache := fun a => if a = addr then
       match cs.dcache a with
       | .dirty => .clean
@@ -148,13 +148,13 @@ def dcClean (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
 /-- DC IVAC: Invalidate by VA to Point of Coherency.
 Discards the D-cache line containing `addr`. If the line was dirty,
 data is LOST (caller must clean first if data preservation needed). -/
-def dcInvalidate (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
+noncomputable def dcInvalidate (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
   { cs with dcache := fun a => if a = addr then .invalid else cs.dcache a }
 
 /-- DC CIVAC: Clean and Invalidate by VA to Point of Coherency.
 Writes back if dirty, then invalidates. This is the safe "flush" operation
 that guarantees memory is up-to-date and the cache line is evicted. -/
-def dcCleanInvalidate (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
+noncomputable def dcCleanInvalidate (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
   { cs with dcache := fun a => if a = addr then .invalid else cs.dcache a }
 
 /-- IC IALLU: Invalidate all I-cache to Point of Unification.
@@ -169,12 +169,12 @@ whose `…_reaches_all_cores` theorem is the instruction-side analogue of the
 SM7.B TLB shootdown's Theorem 3.3.1.  This single-view model conflates all PEs,
 so it cannot express the difference; the per-core model can, and
 `icInvalidateOnCore_icacheOnCore_ne` states the hazard explicitly. -/
-def icInvalidateAll (cs : CacheState) : CacheState :=
+noncomputable def icInvalidateAll (cs : CacheState) : CacheState :=
   { cs with icache := fun _ => .invalid }
 
 /-- DC ZVA: Zero by VA. Allocates a cache line and zeros it without
 reading memory. The line becomes dirty (contains zeros, memory may differ). -/
-def dcZeroByVA (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
+noncomputable def dcZeroByVA (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
   { cs with dcache := fun a => if a = addr then .dirty else cs.dcache a }
 
 -- ============================================================================
@@ -182,7 +182,7 @@ def dcZeroByVA (cs : CacheState) (addr : SeLe4n.PAddr) : CacheState :=
 -- ============================================================================
 
 /-- Default cache state: all lines invalid (cold cache). -/
-def CacheState.empty : CacheState where
+noncomputable def CacheState.empty : CacheState where
   dcache := fun _ => .invalid
   icache := fun _ => .invalid
 

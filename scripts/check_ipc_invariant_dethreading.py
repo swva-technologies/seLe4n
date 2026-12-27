@@ -491,6 +491,12 @@ MACHINERY_PINS = {
     # conclusion of each declaration's type, and throws on disagreement.  It
     # mints no declaration -- the `run_cmd` reads the environment and reports.
     ("SeLe4n/Testing/StoreReadClassificationCensus.lean", "run_cmd"): 1,
+    # The test-copy command.  One `elab` -- `test_copy_all` mints, for each
+    # noncomputable kernel specification, a compiled test copy under
+    # `SeLe4n.Testing.TestCopy`, its unsafe implementation and an `rfl`
+    # `@[csimp]` equation.  It defines no theorem about the kernel and no
+    # command beyond itself; kernel modules never import it.
+    ("SeLe4n/Testing/SpecCopy.lean", "elab"): 1,
 }
 
 # The declaration modifiers and top-level commands this gate's grammars
@@ -572,6 +578,11 @@ _COMMANDS = (
     # the tripwire doing its job; the declarations it mints are the
     # elaborator census's to check, and its machinery is pinned.
     "censusMintGeneratedWitness",
+    # The test-copy command (`SeLe4n/Testing/SpecCopy.lean`, its `elab` pinned
+    # below): it mints only `SeLe4n.Testing.TestCopy.*` copies of kernel
+    # specifications, each equal to its original by `rfl`, so no family
+    # statement can be among them.
+    "test_copy_all",
 )
 _MODIFIER_ALT = "|".join(sorted(_MODIFIERS, key=len, reverse=True))
 _COMMAND_ALT = "|".join(sorted(_COMMANDS, key=len, reverse=True))

@@ -39,7 +39,7 @@ open SeLe4n.Model
 
 /-- Permissive runtime contract that accepts all timer, register, and memory operations.
     Used for success-path testing in trace harnesses. -/
-def simRuntimeContractPermissive : RuntimeBoundaryContract :=
+noncomputable def simRuntimeContractPermissive : RuntimeBoundaryContract :=
   {
     timerMonotonic := fun st st' => st.machine.timer ≤ st'.machine.timer
     registerContextStable := fun _ _ => True
@@ -70,7 +70,7 @@ noncomputable def simRuntimeContractRestrictive : RuntimeBoundaryContract :=
     simulation memory map. `simMachineConfig` in `Contract.lean` must use
     this exact value. The consistency theorem in `Contract.lean` enforces
     this at compile time. -/
-def simSubstantiveMemoryMap : List SeLe4n.MemoryRegion :=
+noncomputable def simSubstantiveMemoryMap : List SeLe4n.MemoryRegion :=
   [ { base := SeLe4n.PAddr.ofNat 0
       size := 256 * 1024 * 1024  -- 256 MiB
       kind := .ram } ]
@@ -90,7 +90,7 @@ def simSubstantiveMemoryMap : List SeLe4n.MemoryRegion :=
 
     This contract enables substantive preservation proofs: timer advancement is
     validated (not vacuously true), and memory reads are checked against bounds. -/
-def simRuntimeContractSubstantive : RuntimeBoundaryContract :=
+noncomputable def simRuntimeContractSubstantive : RuntimeBoundaryContract :=
   {
     timerMonotonic := fun st st' => st.machine.timer ≤ st'.machine.timer
     registerContextStable := fun _ _ => False

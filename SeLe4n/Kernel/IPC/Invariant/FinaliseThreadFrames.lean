@@ -477,18 +477,18 @@ theorem finaliseThreadUnbindNotification_self {s : SystemState} {x : SeLe4n.Thre
 
 /-- **A thread's bound-notification code and id**, the two fields no step of the
 finalisation after the notification unbind writes. -/
-def _root_.SeLe4n.Model.TCB.bindKey (t : TCB) : UInt64 × SeLe4n.ThreadId := (t.boundNotificationCode, t.tid)
+noncomputable def _root_.SeLe4n.Model.TCB.bindKey (t : TCB) : UInt64 × SeLe4n.ThreadId := (t.boundNotificationCode, t.tid)
 
 /-- **What the finalisation's cancel leaves of a thread**, compared: its IPC
 state tag (a ready thread's object word is unread, as seL4 leaves it), its
 bound-notification code and its id.  Its ring links need no place here: a
 ready thread holds none (`readyThread_unlinked`). -/
-def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) : UInt64 × UInt64 × SeLe4n.ThreadId :=
+noncomputable def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) : UInt64 × UInt64 × SeLe4n.ThreadId :=
   (t.ipcStateCode, t.boundNotificationCode, t.tid)
 
 /-- **The key of a thread the cancel has quieted**: ready, with the
 bound-notification code and id `b` names. -/
-def _root_.SeLe4n.Model.TCB.quietKey (b : UInt64 × SeLe4n.ThreadId) :
+noncomputable def _root_.SeLe4n.Model.TCB.quietKey (b : UInt64 × SeLe4n.ThreadId) :
     UInt64 × UInt64 × SeLe4n.ThreadId :=
   (0, b.1, b.2)
 

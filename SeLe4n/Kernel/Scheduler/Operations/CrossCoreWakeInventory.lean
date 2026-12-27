@@ -90,11 +90,11 @@ structure CrossCoreWakeTheorem where
   category    : CrossCoreWakeCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited CrossCoreWakeTheorem :=
+noncomputable instance : Inhabited CrossCoreWakeTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def CrossCoreWakeTheorem.description (t : CrossCoreWakeTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def CrossCoreWakeTheorem.description (t : CrossCoreWakeTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def CrossCoreWakeTheorem.identifier (t : CrossCoreWakeTheorem) : String := stringOfPacked t.identifierKey

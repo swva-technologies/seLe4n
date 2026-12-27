@@ -28,18 +28,18 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- The place of the ready queue of domain `d` and priority `p` in the reading
 order: domains ascending, priorities descending. -/
-def readyPlace (d p : Nat) : Nat := d * 256 + (255 - p)
+noncomputable def readyPlace (d p : Nat) : Nat := d * 256 + (255 - p)
 
 /-- Core `c`'s ready queue at place `i`, read from its head along the threads'
 links around its ring, at most `n` threads. -/
-def readyQueueWalk (st : SystemState) (c : CoreId) (n i : Nat) : List SeLe4n.ThreadId :=
+noncomputable def readyQueueWalk (st : SystemState) (c : CoreId) (n i : Nat) : List SeLe4n.ThreadId :=
   let head := (st.scheduler.runQueueEndsOnCore c).headOf (i / 256) (255 - i % 256)
   ringWalk (fun t => (st.runLinkOn c t).next) head n head
 
 set_option compiler.extract_closed false in
 /-- Core `c`'s queued threads, queue by queue in reading order.  No queue is
 longer than the store has room, which bounds each walk. -/
-def runQueueWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
+noncomputable def runQueueWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
   let n := st.objects.capacity
   (List.range 4096).flatMap (readyQueueWalk st c n)
 

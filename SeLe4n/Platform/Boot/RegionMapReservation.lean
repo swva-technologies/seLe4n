@@ -61,7 +61,7 @@ def regionMapBaseOf (e : Nat × Nat) : Nat :=
 
 /-- Whether an extension holds its reservation and at least one page of
     untyped memory beside it. -/
-def regionMapFits (e : Nat × Nat) : Bool :=
+noncomputable def regionMapFits (e : Nat × Nat) : Bool :=
   decide (regionMapReserveBytes e.2 + SeLe4n.pageBytes ≤ e.2)
 
 /-- The untyped's part of an extension starts at the extension's base. -/
@@ -314,7 +314,7 @@ theorem untypedExtentsOf_getElem_eq (l : List (Nat × Nat)) (i : Nat) (h : i < l
 
 /-- Whether an extension holds its region map, the root server's reservation
     below it and at least one page of untyped memory below that. -/
-def rootServerFits (e : Nat × Nat) : Bool :=
+noncomputable def rootServerFits (e : Nat × Nat) : Bool :=
   decide (regionMapReserveBytes e.2 + rootServerReserveBytes + SeLe4n.pageBytes ≤ e.2)
 
 /-- The reservation, the region map and the untyped below them tile an

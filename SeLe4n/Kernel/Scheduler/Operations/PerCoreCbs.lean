@@ -1003,7 +1003,7 @@ theorem setThreadCpuAffinityWithMigration_preserves_objects_invExt (st : SystemS
 
 /-- WS-SM SM5.H.2 (lock-set): `replenishOnCore c` writes only core `c`'s
 replenish-queue slot. -/
-def replenishOnCoreLockSet (c : CoreId) : List (LockKey × Concurrency.AccessMode) :=
+noncomputable def replenishOnCoreLockSet (c : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.replenishQueue c, .write) ]
 
 /-- SM5.H.2: the footprint is the single per-core replenish-queue write lock. -/

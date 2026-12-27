@@ -243,7 +243,7 @@ theorem stageCallerReturnFor_eq_words (callerCode : UInt64) (post : SystemState)
     simp
 
 /-- `stageCallerReturnFor` with the caller read off the pre-state. -/
-def stageCallerReturn (pre post : SystemState) (c : CoreId) (o : SyscallOutcome) :
+noncomputable def stageCallerReturn (pre post : SystemState) (c : CoreId) (o : SyscallOutcome) :
     SystemState :=
   stageCallerReturnFor (pre.scheduler.currentOnCore c) post c o
 

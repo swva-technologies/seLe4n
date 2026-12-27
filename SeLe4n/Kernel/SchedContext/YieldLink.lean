@@ -111,7 +111,7 @@ theorem _root_.SeLe4n.Model.TCB.withConsumedMsg_true (t : TCB) (w : UInt64) :
 /-- The context thread `tid` has yielded to, as its yield-to code names it: the
 context a cancel of its link writes.  `none` on a thread with no link and on an
 absent one. -/
-def yieldToContextOf? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n.SchedContextId :=
+noncomputable def yieldToContextOf? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n.SchedContextId :=
   match st.getTcb? tid with
   | some t =>
     match t.yieldToCode with

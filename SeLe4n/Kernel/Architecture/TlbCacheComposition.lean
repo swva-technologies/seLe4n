@@ -76,7 +76,7 @@ inductive CacheBarrierSequence where
 namespace CacheBarrierSequence
 
 /-- AN9-A.2: Flatten a sequence into its leaf list. -/
-def leaves : CacheBarrierSequence → List CacheBarrierKind
+noncomputable def leaves : CacheBarrierSequence → List CacheBarrierKind
   | leaf k => [k]
   | sequenced p q => p.leaves ++ q.leaves
 
@@ -109,7 +109,7 @@ end CacheBarrierSequence
 
     Ordering follows ARM ARM B2.3 / D8.11.  Modeled here as a
     composed `CacheBarrierSequence`. -/
-def armv8DCacheToICacheSequence : CacheBarrierSequence :=
+noncomputable def armv8DCacheToICacheSequence : CacheBarrierSequence :=
   CacheBarrierSequence.sequenced
     (CacheBarrierSequence.leaf CacheBarrierKind.dmb_ish)
     (CacheBarrierSequence.sequenced
@@ -211,7 +211,7 @@ structure TlbCacheJointState where
 /-- AN9-A.3 audit reinforcement: the joint operation that updates
     a page-table descriptor — performs the cache D→I sequence on
     `cacheState` AND emits the targeted TLB flush on `sysState`. -/
-def TlbCacheJointState.pageTableUpdate
+noncomputable def TlbCacheJointState.pageTableUpdate
     (j : TlbCacheJointState) (asid : ASID) (vaddr : VAddr)
     (ptAddr : SeLe4n.PAddr) : TlbCacheJointState :=
   { sysState := adapterFlushTlbByVAddrHw j.sysState asid vaddr
@@ -250,7 +250,7 @@ theorem TlbCacheJointState.pageTableUpdate_full_coherency
     objects + cold cache) satisfies the joint composition pre- and
     post-conditions trivially.  This is the proof-layer baseline
     that every concrete `TlbCacheJointState` derives from. -/
-def TlbCacheJointState.empty : TlbCacheJointState where
+noncomputable def TlbCacheJointState.empty : TlbCacheJointState where
   sysState := default
   cacheState := CacheState.empty
 

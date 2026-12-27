@@ -56,7 +56,7 @@ open SeLe4n.Model
     These predicates replace the prior vacuously-true (`True`) contract and
     validate real properties of the initial state, catching configuration
     errors that would otherwise go undetected during simulation. -/
-def simBootContract : BootBoundaryContract :=
+noncomputable def simBootContract : BootBoundaryContract :=
   {
     objectTypeMetadataConsistent :=
       (default : SystemState).objects.size = 0
@@ -76,7 +76,7 @@ def simBootContract : BootBoundaryContract :=
 theorem simBootContract_objectStoreEmptyAtBoot_holds :
     simBootContract.objectStoreEmptyAtBoot := by
   show ({} : SeLe4n.Model.ObjectStore).size = 0
-  rfl
+  exact SeLe4n.Model.ObjectStore.size_emptyCollection
 
 /-- AJ3-D: Simulation boot contract irqRangeValid holds. -/
 theorem simBootContract_irqRangeValid_holds :
@@ -89,7 +89,7 @@ theorem simBootContract_irqRangeValid_holds :
 theorem simBootContract_objectType_holds :
     simBootContract.objectTypeMetadataConsistent := by
   show ({} : SeLe4n.Model.ObjectStore).size = 0
-  rfl
+  exact SeLe4n.Model.ObjectStore.size_emptyCollection
 
 /-- AI5-B (H-02): Simulation interrupt contract with GIC-400 range validation.
 
@@ -101,7 +101,7 @@ theorem simBootContract_objectType_holds :
     for it has been issued (`seL4_IRQControl_Get`), which puts the line in the
     IRQSignal state (`st.irqSignalLines`).
     Unsupported IRQ lines (INTID ≥ 320) have no mapping requirement. -/
-def simInterruptContract : InterruptBoundaryContract :=
+noncomputable def simInterruptContract : InterruptBoundaryContract :=
   {
     irqLineSupported := fun irq => irq.toNat < simMaxIrqId
     irqHandlerMapped := fun st irq =>

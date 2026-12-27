@@ -11,6 +11,7 @@ import SeLe4n
 import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-! AN11-E.11 (TST-M13): TraceSequenceProbe is intentionally **Tier 4
 only** (`scripts/test_tier4_nightly_candidates.sh`).  It runs every seed

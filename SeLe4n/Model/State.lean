@@ -238,7 +238,7 @@ structure SchedulerState where
       slot rather than a fresh `some` cell, and reading it makes no arithmetic.
       `current` and `currentOnCore` are the derived views. -/
   currentCode : SeLe4n.WordVec numCores :=
-    SeLe4n.WordVec.zero numCores (by decide)
+    SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- M-05/WS-E6: Currently active scheduling domain. Only threads in this
       domain are eligible for selection. Default domain 0. -/
   activeDomain : Vector SeLe4n.DomainId numCores := Vector.replicate numCores ⟨0⟩
@@ -264,7 +264,7 @@ structure SchedulerState where
     SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.ReplenishQueue.empty)
   /-- WS-ZA ZA6.3: each core's release-queue head as a context code
       (`0` for an empty queue, the id of the head context otherwise). -/
-  releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (by decide)
+  releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
   releaseCount : Vector Nat numCores := Vector.replicate numCores 0
@@ -366,7 +366,7 @@ def domainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) : Nat :=
 def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
   s.domainScheduleIndex.get c
 /-- Per-core diagnostic timeout-error log of `s` on core `c`. -/
-def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
+noncomputable def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
     List TimeoutError :=
   s.lastTimeoutErrors.get c
 /-- Is a scheduling point owed on core `c` (the reschedule-SGI accumulator)? -/
@@ -1425,7 +1425,7 @@ end ICacheState
     requirement that it was executable.  Defined here (rather than in the
     SM7.D model module) because both types live in `SeLe4n.Model`, so
     dot-notation `l.toTranslation` resolves in every consumer. -/
-def ICacheLine.toTranslation (l : ICacheLine) : TlbEntry :=
+noncomputable def ICacheLine.toTranslation (l : ICacheLine) : TlbEntry :=
   { asid := l.asid, vaddr := l.vaddr, paddr := l.paddr, perms := l.perms }
 
 /-- **WS-SM SM7.D.1**: a cold instruction cache — no lines held. -/
@@ -1721,61 +1721,41 @@ structure SystemState where
   perCoreICache : SeLe4n.GhostVector ICacheState numCores :=
     .replicate numCores ICacheState.empty
   /-- WS-SM SM7.D.1: the instruction-cache maintenance the in-flight transition
-      owes the hardware but has not yet emitted — the **emission ledger**.
+      owes the hardware but has not yet emitted — the **emission ledger**'s
+      code (`Architecture.IcacheOwed`: `0` nothing, `1` one page's `IC IVAU`,
+      otherwise `IC IALLUIS`); its page is `icacheOwedPage`, and the two are
+      read together as `SystemState.pendingIcacheMaintenance`.
 
       **Why it exists.**  Kernel transitions are pure state functions; every
-      hardware effect is emitted at the runtime seam
-      (`SyscallDispatchEntry.syscallDispatchCrossCoreEntry`), which recovers its
-      work from the `(pre, post)` state diff.  The TLB round is recoverable that
-      way because it *posts descriptors* into `tlbShootdown`; the
-      instruction-cache maintenance had no such record, so the seam previously
-      had to key on the shootdown diff and emit the strongest operand
-      (`IC IALLUIS`) for **every** unmap — including the common non-executable
-      one, which owes nothing.  Reconstructing the precise operand from the
-      round's encoded `.vae1` instead would need an `ASID`/`VAddr` round-trip
-      whose failure mode is **under**-invalidation, the one direction that is
-      unsafe.  This field records exactly what the model broadcast, so the
-      runtime emits exactly that.
+      hardware effect is emitted at the runtime seam, after the commit.  The TLB
+      round is recoverable from the `(pre, post)` diff because it posts
+      descriptors; the instruction-cache maintenance has no such record, so the
+      model records the invalidation it applied here, and the seam emits exactly
+      it (`Platform.FFI.completeIcacheMaintenance`).
 
-      **Algebra**: a **list**, appended in record order and drained wholesale.
-      It is deliberately *not* a single operand under a join: a join needs a
-      top, and `iallu` (`IC IALLUIS`) is not one — it invalidates instruction
-      caches but issues no `DC CVAU`, so collapsing a `unifyPage` into it would
-      drop that operand's clean to the Point of Unification and leave a
-      freshly written instruction fetchable in its *old* form.  Nor is there a
-      single operand covering two distinct `unifyPage`s.  The only reduction
-      applied is dropping an operand already **covered** by an entry the ledger
-      holds (`ICacheInvalidation.covers`, a conservative preorder), so nothing
-      is ever lost (`recordIcacheMaintenanceList_covered`).
+      **Algebra**: invalidations only, merged.  An executable unmap records its
+      page; a second page in the same commit (a delete or revoke that tears down
+      several executable pages) turns the ledger into `IC IALLUIS`, which covers
+      every page's `IC IVAU` (`IcacheOwed.record_covered`, `record_keeps`), so a
+      record never loses an obligation and the ledger is two words whatever a
+      commit records.  A clean to the Point of Unification cannot be merged that
+      way, so a page unify is not recorded here: it rides the physical write
+      ledger (`PhysicalWrite.unifyPage`).
 
-      **Lifecycle**: written only by `Architecture.withIcacheBroadcast` (the
-      combinator both live maintenance seams are built from) and by
-      `Architecture.vspaceUnifyInstructionPage`, and cleared by the runtime
-      entry in the *same* atomic `modifyGetKernelState` step that commits the
-      transition — so every state observed at a syscall boundary carries `[]`
-      (`syscallDispatchCrossCoreEntry` drains it, and
-      `default_pendingIcacheMaintenance` is the boot witness).  Each record
-      appends at most one entry (`recordIcacheMaintenanceList_length_le`) and a
-      syscall runs at most one maintenance-bearing transition, so the list is
-      bounded at one on the live path: it needs no capacity invariant and no
-      `proofLayerInvariantBundle` conjunct — it is a transient emission record,
-      not a durable kernel-state component.
+      **Lifecycle**: written only by `Architecture.withIcacheBroadcast` and the
+      unmap's compiled form, and drained by the runtime entry in the *same*
+      atomic step that commits the transition, so every state observed at a
+      syscall boundary owes nothing (`default_pendingIcacheMaintenance` is the
+      boot witness).
 
       **Information flow**: like `perCoreICache` and `perCoreTlb`, deliberately
       **not** part of the IF projection surface — it names a cache operation, so
       projecting it would leak the same timing information the cache view does
       (`pendingIcacheMaintenance_write_preserves_projection`). -/
-  pendingIcacheMaintenance :
-      List SeLe4n.Kernel.Architecture.ICacheInvalidation := []
-  /-- WS-ZA ZA6.35: **the cells the last drained maintenance ledger held** —
-      its list cells and operands, kept by the drain
-      (`Architecture.clearIcacheMaintenanceCells`) so that the next record
-      writes its operand over them in place instead of building a list cell
-      and an operand (`Architecture.recordIcacheUnifyCells`), as the TLB's
-      spares are kept.  Logically a single value (`Squash`), so no theorem
-      reads it (`SystemState.with_icacheLedgerSpare`). -/
-  icacheLedgerSpare : Squash (List SeLe4n.Kernel.Architecture.ICacheInvalidation) :=
-    Squash.mk []
+  icacheOwedCode : UInt8 := 0
+  /-- WS-SM SM7.D.1: the page a code-`1` emission ledger owes its `IC IVAU` for
+      (`icacheOwedCode`). -/
+  icacheOwedPage : SeLe4n.PAddr := SeLe4n.PAddr.ofWord 0
 
   /-- **WS-BP BP7.2: the physical writes a committed transition owes** — the
       stores that make physical memory agree with the address spaces the model
@@ -1923,11 +1903,27 @@ it; the kernel asks the object table. -/
 /-! The ghost readers reduce on a built record and fold back on a state's own
 ghost, so `simp` reads a store's ghost write as the value written. -/
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+/-- WS-SM SM7.D.1: **the instruction-cache emission ledger**, read off its two
+fields (`icacheOwedCode`, `icacheOwedPage`). -/
+@[inline] def SystemState.pendingIcacheMaintenance (st : SystemState) :
+    SeLe4n.Kernel.Architecture.IcacheOwed :=
+  ⟨st.icacheOwedCode, st.icacheOwedPage⟩
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+/-- WS-SM SM7.D.1: write the instruction-cache emission ledger: two words, in
+place. -/
+@[inline] def SystemState.withIcacheOwed (st : SystemState)
+    (o : SeLe4n.Kernel.Architecture.IcacheOwed) : SystemState :=
+  { st with icacheOwedCode := o.code, icacheOwedPage := o.page }
+
+@[simp] theorem SystemState.pendingIcacheMaintenance_withIcacheOwed (st : SystemState)
+    (o : SeLe4n.Kernel.Architecture.IcacheOwed) :
+    (st.withIcacheOwed o).pendingIcacheMaintenance = o := rfl
+
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -1948,7 +1944,7 @@ abbrev SystemState.irqSignalLines (st : SystemState) : InterruptLineSet :=
 /-- WS-ZA ZA5.10: **the declassification audit trail in order** — the live
 window of the ring (`AuditRing.toList`).  The specification every theorem about
 the trail cites; the writers write the ring. -/
-abbrev SystemState.declassificationAuditLog (st : SystemState) :
+noncomputable abbrev SystemState.declassificationAuditLog (st : SystemState) :
     SeLe4n.Kernel.DeclassificationAuditLog :=
   st.declassificationAudit.toList
 
@@ -2133,30 +2129,6 @@ theorem SystemState.withFreshIrqLines_eq (st : SystemState) :
     st.withFreshIrqLines = st := by
   simp only [SystemState.withFreshIrqLines, CapDerivationTree.withFreshIrqLines_eq]
 
-/-- WS-ZA ZA6.35: one spare maintenance-ledger operand, its own: built out of
-line, its page the cell's index, so it is not a constant. -/
-@[noinline] def _root_.SeLe4n.Kernel.Architecture.ICacheInvalidation.spareCell (g : Nat) :
-    SeLe4n.Kernel.Architecture.ICacheInvalidation :=
-  .unifyPage (SeLe4n.PAddr.ofNat g)
-
-/-- WS-ZA ZA6.35: **the maintenance ledger's cell prepared at boot**: one
-operand and its list cell, which a page unify writes over
-(`recordIcacheUnifyCells`).  The spares are logically one value, so this is the
-state itself (`withFreshIcacheLedger_eq`). -/
-def SystemState.withFreshIcacheLedger (st : SystemState) : SystemState :=
-  { st with
-    icacheLedgerSpare :=
-      Quot.lift (β := Squash (List SeLe4n.Kernel.Architecture.ICacheInvalidation))
-        (fun l => Squash.mk (SeLe4n.Kernel.Architecture.ICacheInvalidation.spareCell l.length :: l))
-        (fun _ _ _ => Subsingleton.elim _ _) st.icacheLedgerSpare }
-
-theorem SystemState.withFreshIcacheLedger_eq (st : SystemState) :
-    st.withFreshIcacheLedger = st := by
-  unfold SystemState.withFreshIcacheLedger
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
 /-- **WS-BP BP7.2: the physical writes a committed transition owes**, in record
 order — the list the ledger's buffer encodes (`SystemState.physicalWrites`). -/
 noncomputable def SystemState.pendingPhysicalWrites (st : SystemState) :
@@ -2233,7 +2205,7 @@ theorem default_state_perCoreInitialized (c : CoreId) :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     first
     | exact PerCoreVector.replicate_get _ _ c
-    | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (by decide)).get c) = none
+    | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c) = none
        rw [SeLe4n.WordVec.get_zero]; rfl)
     | (simp only [SchedulerState.runQueueOnCore]
        show (SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.RunQueue.empty)).out.get c = _
@@ -2299,8 +2271,8 @@ instance : Inhabited SystemState where
     perCoreICache := .replicate numCores ICacheState.empty
     -- WS-SM SM7.D.1: nothing is owed to the instruction caches at boot.
     -- Explicit listing pins `default_pendingIcacheMaintenance`.
-    pendingIcacheMaintenance := []
-    icacheLedgerSpare := Squash.mk []
+    icacheOwedCode := 0
+    icacheOwedPage := SeLe4n.PAddr.ofWord 0
     -- WS-BP BP7.2: no physical write is owed at boot.
     physicalWrites := .empty
     physicalWritesDrained := false
@@ -2332,7 +2304,7 @@ instance : Inhabited SystemState where
 positive length before installing the schedule. Returns `.error` on invalid
 input to prevent `switchDomainOnCore` from setting `domainTimeRemaining` to 0.
 Use this instead of directly setting `scheduler.domainSchedule`. -/
-def setDomainScheduleChecked (st : SystemState) (schedule : List DomainScheduleEntry) :
+noncomputable def setDomainScheduleChecked (st : SystemState) (schedule : List DomainScheduleEntry) :
     Except String SystemState :=
   if SchedulerState.domainScheduleAllPositive schedule then
     .ok { st with scheduler := { st.scheduler with domainSchedule := schedule } }
@@ -2509,15 +2481,6 @@ theorem SystemState.with_shootdownCollapseOpsSpare (st : SystemState)
   simp only [SystemState.mk.injEq, and_true, true_and]
   exact Subsingleton.elim _ _
 
-/-- WS-ZA ZA6.35: a state's maintenance-ledger spares are logically one value —
-replacing them leaves the state as it is. -/
-theorem SystemState.with_icacheLedgerSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.ICacheInvalidation)) :
-    { st with icacheLedgerSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
 /-- WS-SM SM7.D.1: at boot every core's instruction cache is cold — the
 instruction-side twin of `default_perCoreTlb`.  Discharged the same way
 (`PerCoreVector.replicate_get`), and consumed by the SM7.D.4 per-core
@@ -2531,7 +2494,8 @@ theorem default_perCoreICache (c : CoreId) :
 maintenance is owed before the first transition runs.  The `none`-at-every-
 syscall-boundary property the runtime seam maintains starts here. -/
 @[simp] theorem default_pendingIcacheMaintenance :
-    (default : SystemState).pendingIcacheMaintenance = [] := rfl
+    (default : SystemState).pendingIcacheMaintenance = SeLe4n.Kernel.Architecture.IcacheOwed.none :=
+  rfl
 
 /-- WS-BP BP7.2: the boot state owes no physical write. -/
 @[simp] theorem default_pendingPhysicalWrites :
@@ -2616,7 +2580,7 @@ abbrev RefusalCarrying (α : Type) :=
 /-- WS-ZA ZA1.3: the specification of a refusal-carrying computation — `k`,
 with the state it was handed attached to each refusal.  Compiled, it keeps
 that state alive across `k`; a faster form proven equal to it does not. -/
-def RefusalCarrying.ofKernel (k : Kernel α) : RefusalCarrying α :=
+noncomputable def RefusalCarrying.ofKernel (k : Kernel α) : RefusalCarrying α :=
   fun st =>
     match k st with
     | .error e => .error (e, st)
@@ -2737,6 +2701,12 @@ theorem RefusalCarrying.ofCheckedExact_eq (admitted : Bool)
     id it draws. -/
 def maxObjects : Nat := 65536
 
+/-- WS-UC UC6: every id below the object table's capacity has a slot of a
+boot-sized store (`bootTableCapacity` is twice it). -/
+theorem lt_bootTableCapacity_of_lt_objectCapacity {n : Nat} (h : n < maxObjects) :
+    n < bootTableCapacity := by
+  unfold maxObjects at h; unfold bootTableCapacity; omega
+
 /-- S4-A: the object count is bounded by `maxObjects`.  It holds for any
     reachable state.  WS-UC UC2: stated over the object table; the ghost index
     has the same length on every reachable state
@@ -2766,24 +2736,22 @@ structure SystemState.tablesPresized (st : SystemState) : Prop where
 theorem SystemState.bootEmpty_tablesPresized : (SystemState.bootEmpty ()).tablesPresized :=
   ⟨by rw [SystemState.bootEmpty_objects, ObjectStore.capacity_empty]; exact Nat.le_refl _⟩
 
-/-- WS-UC UC3: **an object-store write on a boot-sized store holding at most
-`maxObjects` objects, at an id below `maxObjects`, does not grow the store**: it
-is the in-place write `insertNoResize`.  The id has a slot (`maxObjects <
-bootTableCapacity`), and the store keeps a free slot after the write. -/
+/-- WS-UC UC3: **an object-store write on a boot-sized store at an id below
+`maxObjects` does not grow the store**: it is the in-place write
+`insertNoResize`, the id having a slot (`maxObjects < bootTableCapacity`). -/
 theorem SystemState.objects_insert_eq_insertNoResize {st : SystemState}
-    (hP : st.tablesPresized) (hS : st.objects.size ≤ maxObjects) (k : SeLe4n.ObjId)
+    (hP : st.tablesPresized) (k : SeLe4n.ObjId)
     (hK : k.val < maxObjects) (v : KernelObject) :
     st.objects.insert k v = st.objects.insertNoResize k v :=
   st.objects.insert_eq_insertNoResize_of_room k v
     (by have := hP.objectsBootSized; unfold bootTableCapacity at this; unfold maxObjects at hK; omega)
-    (by have := hP.objectsBootSized; unfold bootTableCapacity at this; unfold maxObjects at hS; omega)
 
 /-- S4-B: The default (empty) system state satisfies the object capacity bound. -/
 theorem default_objectCount_le_maxObjects :
     objectCount_le_maxObjects (default : SystemState) := by
   unfold objectCount_le_maxObjects objectCountBounded maxObjects
   show ({} : ObjectStore).size ≤ 65536
-  exact Nat.zero_le 65536
+  rw [ObjectStore.size_emptyCollection]; exact Nat.zero_le 65536
 
 /-- WS-SX SX53.2 part 8: **the ASID pool object at `oid`**, `none` when `oid`
 holds no pool. -/
@@ -2941,7 +2909,7 @@ theorem SystemState.asidLookup_of_freshPoolMade {st st' : SystemState} {k : Nat}
     {oid : SeLe4n.ObjId} (hFree : st.asidPools.poolAt? k = none)
     (hT : st'.asidPools = st.asidPools.makePool k oid) (hO : st'.objects = st.objects)
     (hMade : st.asidPoolAt? oid =
-      some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }) :
+      some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }) :
     st'.asidLookup = st.asidLookup := by
   funext a
   unfold SystemState.asidLookup
@@ -3134,6 +3102,22 @@ is handed over and its table written in place. -/
     SystemState :=
   { st with objects := st.objects.insert id obj }
 
+/-- WS-UC UC6: the object table with `obj` at `id`, written without growing it
+(`ObjectStore.insertNoResize`), out of line as `withObjectInserted` is. -/
+@[noinline] def withObjectWritten (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject) :
+    SystemState :=
+  { st with objects := st.objects.insertNoResize id obj }
+
+/-- WS-UC UC6: **the type table's record of a store over a present id**, a
+ghost write (`keeps`: the store kept the id's kind, so the record stands).  Out
+of line, so the state it is handed is reused. -/
+@[noinline] def withKindRecorded (st : SystemState) (keeps : Bool) (id : SeLe4n.ObjId)
+    (ty : KernelObjectType) : SystemState :=
+  { st with
+      lifecycle :=
+        if keeps then st.lifecycle
+        else { objectTypesGhost := SeLe4n.Erased.mk (st.lifecycle.objectTypes.insert id ty) } }
+
 /-- WS-UC UC2: **the ghost bookkeeping of a new object's store** — its ID consed
 onto the index, added to the index set, and its type recorded.  Every field it
 writes is erased, so it computes nothing. -/
@@ -3156,6 +3140,8 @@ writes the object table; the index, index set and type table are ghosts
 /-- WS-ZA ZA1.4: the compiled `storeObject`.  When the store changes only
 `objects` (`storeLeavesIndexAndTypes`), only `objects` is written: one record
 update over an exclusively owned state, so the object table is written in place.
+WS-UC UC6: a store over a present id writes through `insertNoResize`, which
+never grows the store (`ObjectStore.insert_eq_insertNoResize_of_getElem?`).
 A store of a new object
 writes one table at a time (`storeFresh`).  Otherwise it runs the
 specification's body, spelled out because this definition replaces
@@ -3163,12 +3149,12 @@ specification's body, spelled out because this definition replaces
 def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
   fun st =>
     if storeLeavesIndexAndTypes st id obj.objectType then
-      .ok ((), { st with objects := st.objects.insert id obj })
+      .ok ((), { st with objects := st.objects.insertNoResize id obj })
     else if storeIsFresh st id then .ok ((), storeFresh st id obj)
     else
     .ok ((), {
       st with
-        objects := st.objects.insert id obj
+        objects := st.objects.insertNoResize id obj
         objectIndexGhost :=
           if (st.objects[id]?).isSome then st.objectIndexGhost
           else SeLe4n.Erased.mk (id :: st.objectIndex)
@@ -3194,7 +3180,8 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
     | none => rw [hO] at hKind'; cases hKind'
     | some old =>
       rw [hO] at hKind'
-      simp only [hKind, Option.isSome_some, ↓reduceIte]
+      simp only [hKind, Option.isSome_some, ↓reduceIte,
+        ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
   · rw [ite_eq_right h]
     by_cases hF : storeIsFresh st id = true
     · rw [ite_eq_left hF]
@@ -3204,12 +3191,61 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
       simp only [hF, hKK, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
       rfl
     · rw [ite_eq_right hF]
+      simp only [storeIsFresh, Option.isNone_iff_eq_none] at hF
+      obtain ⟨old, hO⟩ := Option.ne_none_iff_exists'.1 hF
+      rw [ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
+
+/-- WS-UC UC6: **a store over an id the table holds** (`h`): `storeObject`
+itself, for a caller that read the object it rewrites.  Its compiled form
+(`storeObjectPresentImpl`) has no arm for a new id, so it never grows the
+object table. -/
+noncomputable def storeObjectPresent (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+    (_h : (st.objects[id]?).isSome = true) : Except KernelError (Unit × SystemState) :=
+  storeObject id obj st
+
+/-- An id a store does not find fresh is held. -/
+theorem isSome_of_not_storeIsFresh {st : SystemState} {id : SeLe4n.ObjId}
+    (h : ¬storeIsFresh st id = true) : (st.objects[id]?).isSome = true := by
+  simpa [storeIsFresh, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h
+
+/-- A store over a present id is the store. -/
+@[simp] theorem storeObjectPresent_eq {id : SeLe4n.ObjId} {obj : KernelObject} {st : SystemState}
+    (h : (st.objects[id]?).isSome = true) : storeObjectPresent id obj st h = storeObject id obj st :=
+  rfl
+
+/-- WS-UC UC6: `storeObjectPresent` as compiled: the object table written in
+place (`withObjectWritten`), and, when the store changes the id's kind, the
+type table's ghost record (`withKindRecorded`); the index and index set already
+hold the id.  Out of line, as `storeObjectImpl` was, so a caller that hands
+the result on reuses its cell rather than building one of its own. -/
+@[noinline] def storeObjectPresentImpl (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+    (_h : (st.objects[id]?).isSome = true) : Except KernelError (Unit × SystemState) :=
+  .ok ((), if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
+    else withKindRecorded (withObjectWritten st id obj)
+      (storeKeepsKind st id obj.objectType) id obj.objectType)
+
+@[csimp] theorem storeObjectPresent_eq_impl : @storeObjectPresent = @storeObjectPresentImpl := by
+  funext id obj st h
+  unfold storeObjectPresent storeObjectPresentImpl
+  rw [storeObject_eq_impl]
+  unfold storeObjectImpl
+  have hF : storeIsFresh st id = false := by
+    simpa [storeIsFresh, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h
+  by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
+  · simp only [h1, ↓reduceIte, withObjectWritten]
+  · simp only [h1, hF, h, Bool.false_eq_true, ↓reduceIte, withObjectWritten, withKindRecorded]
 
 /-- WS-ZA ZA1.4: a store that changes only `objects` is that one write. -/
 theorem storeObject_eq_of_leaves {st : SystemState} {id : SeLe4n.ObjId} {obj : KernelObject}
     (h : storeLeavesIndexAndTypes st id obj.objectType = true) :
     storeObject id obj st = .ok ((), { st with objects := st.objects.insert id obj }) := by
   rw [storeObject_eq_impl]; unfold storeObjectImpl; rw [ite_eq_left h]
+  simp only [storeLeavesIndexAndTypes, Bool.and_eq_true] at h
+  have hK := h.2
+  unfold storeKeepsKind at hK
+  cases hO : st.objects[id]? with
+  | none => rw [hO] at hK; cases hK
+  | some old => rw [ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
 
 /-- Lookup at the just-inserted ObjId returns the inserted object.  Mirrors
 `storeObject_objects_eq` but is phrased in terms of `result.objects.get?` so
@@ -3361,7 +3397,7 @@ is structural: if a bug or malicious write bypasses the wrapper and
 performs a cross-variant overwrite, the next proof obligation that
 unfolds through `lifecycleObjectTypeLockstep` fails to close, rather
 than the cross-variant write silently escaping detection. -/
-def storeObjectKindChecked (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
+noncomputable def storeObjectKindChecked (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
   fun st =>
     match st.objects[id]? with
     | none => storeObject id obj st
@@ -3436,7 +3472,7 @@ theorem storeObject_capacity_safe_of_existing
   exact Nat.le_trans (ObjectStore.size_insert_le_of_getElem? st.objects id obj w hObjInv
     hExists) hBound
 
-def setCurrentThread (tid : Option SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def setCurrentThread (tid : Option SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     let sched := st.scheduler.setCurrentOnCore bootCoreId tid
     .ok ((), { st with scheduler := sched })
@@ -5191,7 +5227,7 @@ The reserved reply id 0 is refused too: a stored link of 0 reads back as no
 link (`ReplyId.ofLinkCode`), so a caller linked to it would be left
 `.blockedOnReply` with no reply object.  No reply capability names it
 (`lookupReplyCap`), so the refusal never fires on a decoded syscall. -/
-def linkReply (rid : SeLe4n.ReplyId) (caller : SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def linkReply (rid : SeLe4n.ReplyId) (caller : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match st.getReply? rid with
     | some r =>
@@ -5299,7 +5335,7 @@ Fails with `.objectNotFound` if the caller TCB is absent.  Composed after
 `endpointCall` by the `.call` dispatch (Phase C-wire); the `replyCallerLinkage`
 invariant (Phase D) reads exactly this pair of links.  Standalone prep —
 unreferenced by any live path this slice, so the trace fixture is unchanged. -/
-def linkCallerReply (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Kernel Unit :=
+noncomputable def linkCallerReply (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Kernel Unit :=
   fun st =>
     match linkReply rid caller st with
     | .error e => .error e
@@ -5410,7 +5446,7 @@ any wake path that does not eager-clear the stash, so a ready server never keeps
 Reply permanently in use.  (Model-level object-store query; lives here — alongside
 `getReply?` and the reply-link helpers — so the `endpointReceiveDual` primitive can
 reject an already-stashed `rid` without an IPC→Lifecycle import cycle.) -/
-def replyIsStashed (st : SystemState) (rid : SeLe4n.ReplyId) : Bool :=
+noncomputable def replyIsStashed (st : SystemState) (rid : SeLe4n.ReplyId) : Bool :=
   st.objects.fold (init := false) fun acc _oid obj =>
     acc || match obj with
       | .tcb t =>
@@ -6671,6 +6707,25 @@ theorem getNotification?_eq_some_iff (st : SystemState) (id : SeLe4n.ObjId) (n :
     · intro h; cases h
     · intro h; exact absurd h (fun h' => hne _ (by rw [h']))
 
+/-- WS-UC UC6: **a typed read that finds an object finds the id held**, the
+evidence a store over that id (`storeObjectPresent`) takes. -/
+theorem isSome_of_getTcb? {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : st.getTcb? tid = some t) : (st.objects[tid.toObjId]?).isSome = true := by
+  rw [(getTcb?_eq_some_iff st tid t).mp h]; rfl
+
+theorem isSome_of_getSchedContext? {st : SystemState} {scId : SeLe4n.SchedContextId}
+    {sc : SeLe4n.Kernel.SchedContext} (h : st.getSchedContext? scId = some sc) :
+    (st.objects[scId.toObjId]?).isSome = true := by
+  rw [(getSchedContext?_eq_some_iff st scId sc).mp h]; rfl
+
+theorem isSome_of_getReply? {st : SystemState} {rid : SeLe4n.ReplyId} {r : SeLe4n.Kernel.Reply}
+    (h : st.getReply? rid = some r) : (st.objects[rid.toObjId]?).isSome = true := by
+  rw [(getReply?_eq_some_iff st rid r).mp h]; rfl
+
+theorem isSome_of_getNotification? {st : SystemState} {id : SeLe4n.ObjId} {n : Notification}
+    (h : st.getNotification? id = some n) : (st.objects[id]?).isSome = true := by
+  rw [(getNotification?_eq_some_iff st id n).mp h]; rfl
+
 /-- AL2-B (audit remediation): Unfolding lemma — `getUntyped?` returns
 `some ut` iff the store holds exactly `KernelObject.untyped ut` at
 `id`. -/
@@ -7448,7 +7503,7 @@ theorem SystemState.bookkeepingAgreesUnbounded.objectIndex_length {st : SystemSt
   · have hInj : ∀ a b : SeLe4n.ObjId, a.val = b.val → a = b := fun a b e => SeLe4n.ObjId.ext e
     have hS := ObjectStore.size_le_length_of_keys_mem (fun o : SeLe4n.ObjId => o.val) hInj
       (st.objectIndex.map (·.val)) (List.Pairwise.map _ (fun a b hab e => hab (hInj a b e)) h.nodup)
-      st.objects hK.1 hK.2.1 (fun k v hkv => List.mem_map.mpr
+      st.objects hK.1 (fun k v hkv => List.mem_map.mpr
         ⟨k, (h.index k).mpr (by simp [hkv]), rfl⟩)
     simpa using hS
 
@@ -7495,7 +7550,7 @@ executable reading of the ghost index, in the table's slot order.  On a state
 whose bookkeeping agrees it is a permutation of the index
 (`SystemState.bookkeepingAgrees.objectIds_perm`), so a walk whose result does
 not depend on order may read either. -/
-def SystemState.objectIds (st : SystemState) : List SeLe4n.ObjId :=
+noncomputable def SystemState.objectIds (st : SystemState) : List SeLe4n.ObjId :=
   st.objects.toList.map Prod.fst
 
 theorem SystemState.bookkeepingAgreesUnbounded.objectIds_perm {st : SystemState}
@@ -7846,6 +7901,18 @@ VSpace root cannot be rewritten either — their contents *are* bookkeeping. -/
 @[inline] def rewriteObject (st : SystemState) (id : SeLe4n.ObjId) (new : KernelObject)
     (_h : st.rewriteAdmissible id new) : SystemState :=
   { st with objects := st.objects.insert id new }
+
+/-- WS-UC UC6: `rewriteObject` as compiled: the id holds an object
+(`rewriteAdmissible`), so the table is written in place without growing it. -/
+@[inline] def rewriteObjectImpl (st : SystemState) (id : SeLe4n.ObjId) (new : KernelObject)
+    (_h : st.rewriteAdmissible id new) : SystemState :=
+  { st with objects := st.objects.insertNoResize id new }
+
+@[csimp] theorem rewriteObject_eq_impl : @rewriteObject = @rewriteObjectImpl := by
+  funext st id new h
+  obtain ⟨_, hO, -⟩ := h
+  unfold rewriteObject rewriteObjectImpl
+  rw [ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
 
 -- The six neutral kinds: the typed lookup the site performed is the witness.
 
@@ -8349,7 +8416,8 @@ theorem storeObject_cnode_eq_storeCNodeWith {st : SystemState} {id : SeLe4n.ObjI
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.cnode (f cn)).objectType = .cnode from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.cnode (f cn))
     rw [hS]
@@ -8432,7 +8500,8 @@ theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.tcb (f t)).objectType = .tcb from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.tcb (f t))
     rw [hS]
@@ -8467,7 +8536,8 @@ theorem storeObject_reply_eq_storeReplyWith {st : SystemState} {id : SeLe4n.ObjI
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.reply (f r)).objectType = .reply from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.reply (f r))
     rw [hS]
@@ -8657,11 +8727,6 @@ theorem withAsidEntry_eq_objects (st : SystemState) (a : SeLe4n.ASID) (w : UInt6
 
 @[simp] theorem withAsidEntry_objects_capacity (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     (withAsidEntry st a w).objects.capacity = st.objects.capacity := by
-  rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
-  simp [storeAsidPoolWith]
-
-@[simp] theorem withAsidEntry_objects_size (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
-    (withAsidEntry st a w).objects.size = st.objects.size := by
   rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
   simp [storeAsidPoolWith]
 
@@ -8865,7 +8930,8 @@ theorem storeObject_frame_eq_storeFrameWith {st : SystemState} {id : SeLe4n.ObjI
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.frame (f fr)).objectType = .frame from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.frame (f fr))
     rw [hS]
@@ -8910,7 +8976,8 @@ theorem storeObject_pageTable_eq_storePageTableWith {st : SystemState} {id : SeL
   rw [storeObject_eq_impl]
   unfold storeObjectImpl modifyObject
   rw [show (KernelObject.pageTable (f t)).objectType = .pageTable from rfl, ite_eq_left hL,
-    ObjectStore.modify_of_getElem? h]
+    ObjectStore.modify_of_getElem? h,
+    ObjectStore.insert_eq_insertNoResize_of_getElem? h]
   rfl
 
 /-- WS-ZA ZA5.4: what `storePageTableWith` writes into the object table. -/

@@ -106,7 +106,7 @@ open SeLe4n.Kernel.Concurrency
 /-- **WS-SM SM7.D.1**: does the operand cover this cached line?  The
 hardware's comparison: `iallu` covers everything; `ivauPage p` covers exactly the
 lines tagged with the physical address `p` (PIPT identity). -/
-def icacheLineMatches (op : ICacheInvalidation) (l : ICacheLine) : Bool :=
+noncomputable def icacheLineMatches (op : ICacheInvalidation) (l : ICacheLine) : Bool :=
   match op with
   | .iallu       => true
   | .ivauPage p  => p == l.paddr
@@ -594,7 +594,7 @@ inductive DCacheMaintenance where
 
 /-- **WS-SM SM7.D.2**: the effect of one data-cache maintenance operation on
 one PE's view, routed to the AG8-B single-core operations. -/
-def applyDCacheMaintenance (cs : CacheState) : DCacheMaintenance → CacheState
+noncomputable def applyDCacheMaintenance (cs : CacheState) : DCacheMaintenance → CacheState
   | .cleanByVA p           => dcClean cs p
   | .invalidateByVA p      => dcInvalidate cs p
   | .cleanInvalidateByVA p => dcCleanInvalidate cs p
@@ -617,7 +617,7 @@ the same copy, so a by-VA maintenance operation that completes to the PoC has
 taken effect for every one of them.  Contrast `icInvalidateBroadcast`, which
 *does* take a reach, because instruction caches are not coherent and the
 broadcast variant of the instruction must be selected explicitly. -/
-def dcMaintenanceAllCores (views : DCacheViews) (op : DCacheMaintenance) :
+noncomputable def dcMaintenanceAllCores (views : DCacheViews) (op : DCacheMaintenance) :
     DCacheViews :=
   views.map (fun cs => applyDCacheMaintenance cs op)
 
@@ -748,7 +748,7 @@ noncomputable instance : DecidableEq KernelCodeWriteSite :=
     cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- **WS-SM SM7.D.2**: the enumeration of kernel code-write sites. -/
-def kernelCodeWriteSites : List KernelCodeWriteSite :=
+noncomputable def kernelCodeWriteSites : List KernelCodeWriteSite :=
   [.bootImageLoad, .carveScrub]
 
 /-- **WS-SM SM7.D.2** (the tripwire): every constructor is listed.  Adding a
@@ -859,7 +859,7 @@ every line of the written extent to the Point of Unification *and* drop the
 stale instruction lines, in that order.  By construction `iallu` does **not**
 qualify (`ICacheInvalidation.iallu_not_covers_cleanRangeIallu`), which is
 precisely the defect this predicate exists to detect. -/
-def dischargesPoUClean (op : ICacheInvalidation) (base : SeLe4n.PAddr)
+noncomputable def dischargesPoUClean (op : ICacheInvalidation) (base : SeLe4n.PAddr)
     (size : Nat) : Bool :=
   op.covers (.cleanRangeIallu base size)
 
@@ -894,7 +894,7 @@ The HAL emits this operand in the boot seam, in
 boot core's first scheduling point can dispatch a thread.  The HAL passes the
 typed `CleanRangeIallu` operand directly, whose op tag is `3`
 (`icMaintenanceBroadcast_cleanRangeIallu_encoding`). -/
-def bootImageIcacheOp (base : SeLe4n.PAddr) (size : Nat) : ICacheInvalidation :=
+noncomputable def bootImageIcacheOp (base : SeLe4n.PAddr) (size : Nat) : ICacheInvalidation :=
   .cleanRangeIallu base size
 
 /-- **WS-BP BP4.5** (the obligation discharged): the boot's operand discharges
@@ -940,7 +940,7 @@ memory the site writes can be fetched as instructions?
   is the link, and `carveZeroFrame_discharges_carveScrub_obligation` ties the
   carve's recorded write to it.  Carried by the write rather than recorded
   beside it, so the clean follows the zero it cleans by construction. -/
-def kernelCodeWriteEmitted : KernelCodeWriteSite → Bool
+noncomputable def kernelCodeWriteEmitted : KernelCodeWriteSite → Bool
   | .bootImageLoad => true
   | .carveScrub    => true
 
@@ -980,7 +980,7 @@ inductive CoherentAgent where
 
 /-- **WS-SM SM7.D.3**: the modelled coherent agents — exactly the platform's
 PEs. -/
-def modeledCoherentAgents : List CoherentAgent := allCores.map .core
+noncomputable def modeledCoherentAgents : List CoherentAgent := allCores.map .core
 
 /-- **WS-SM SM7.D.3**: every core is a modelled agent. -/
 theorem mem_modeledCoherentAgents (c : CoreId) :
@@ -1221,22 +1221,17 @@ ledger (`SystemState.pendingIcacheMaintenance`).
 The model applies the operand to `perCoreICache` immediately — that is what
 makes the SM7.D.4 invariant hold in the committed state — while the *hardware*
 emission necessarily happens later, at the runtime seam, once the transition has
-been committed.  This ledger is the bridge: it carries the exact operand the
-model used across that gap, so the seam emits precisely it rather than the
-strongest operand it could justify from the shootdown diff.
+been committed.  This ledger is the bridge: it carries the invalidation the
+model applied across that gap.
 
-Accumulation appends (`recordIcacheMaintenanceList`), dropping only an operand
-already **covered** by an entry the ledger holds, so a transition that owed two
-incomparable operands keeps both rather than collapsing them.  Collapsing would
-be unsound here: `iallu` is not a top element, since `IC IALLUIS` performs no
-`DC CVAU` and therefore does not discharge a `unifyPage`'s clean to the Point of
-Unification.  Every live seam owes at most one operand against a ledger the
-runtime cleared on the previous syscall, so in practice the ledger is the
-singleton holding the model's exact operand. -/
-def recordIcacheMaintenance (st : SystemState) (op : ICacheInvalidation) :
+The ledger holds invalidations only (`IcacheOwed.record`): an executable unmap
+records its page, and a second page in the same commit merges the ledger into
+`IC IALLUIS`, which covers both (`recordIcacheMaintenance_covered`,
+`recordIcacheMaintenance_keeps`).  A page unify's clean is not an invalidation
+and is never recorded here (`PhysicalWrite.unifyPage`). -/
+@[inline] def recordIcacheMaintenance (st : SystemState) (op : ICacheInvalidation) :
     SystemState :=
-  { st with pendingIcacheMaintenance :=
-      recordIcacheMaintenanceList st.pendingIcacheMaintenance op }
+  st.withIcacheOwed (st.pendingIcacheMaintenance.record op)
 
 /-- **WS-SM SM7.D.1**: recording touches only the ledger — every other
 `SystemState` field frames (all `rfl`, the record-update shape), so it composes
@@ -1266,44 +1261,53 @@ onto any transition without disturbing a single other subsystem's invariant. -/
     (op : ICacheInvalidation) :
     (recordIcacheMaintenance st op).perCoreICache = st.perCoreICache := rfl
 
-/-- **WS-SM SM7.D.1**: recording an operand leaves the ledger non-empty — the
-runtime seam is guaranteed to find work when the model performed a
+/-- **WS-SM SM7.D**: after recording an invalidation, the ledger owes an operand
+that **covers** it — so draining the ledger discharges every obligation the
+transition incurred. -/
+theorem recordIcacheMaintenance_covered (st : SystemState)
+    {op : ICacheInvalidation} (hInv : op.invalidatesOnly = true) :
+    ∃ a ∈ (recordIcacheMaintenance st op).pendingIcacheMaintenance.ops,
+      a.covers op = true :=
+  IcacheOwed.record_covered _ hInv
+
+/-- **WS-SM SM7.D.1**: recording never loses an obligation already owed. -/
+theorem recordIcacheMaintenance_keeps (st : SystemState) (op : ICacheInvalidation)
+    {a : ICacheInvalidation} (ha : a ∈ st.pendingIcacheMaintenance.ops) :
+    ∃ b ∈ (recordIcacheMaintenance st op).pendingIcacheMaintenance.ops,
+      b.covers a = true :=
+  IcacheOwed.record_keeps _ op ha
+
+/-- **WS-SM SM7.D.1**: recording an invalidation leaves the ledger owing work —
+the runtime seam is guaranteed to find work when the model performed a
 broadcast. -/
 theorem recordIcacheMaintenance_ne_nil (st : SystemState)
-    (op : ICacheInvalidation) :
-    (recordIcacheMaintenance st op).pendingIcacheMaintenance ≠ [] :=
-  recordIcacheMaintenanceList_ne_nil _ op
+    {op : ICacheInvalidation} (hInv : op.invalidatesOnly = true) :
+    (recordIcacheMaintenance st op).pendingIcacheMaintenance.ops ≠ [] := by
+  obtain ⟨a, ha, -⟩ := recordIcacheMaintenance_covered st hInv
+  intro h; rw [h] at ha; cases ha
 
-/-- **WS-SM SM7.D**: after recording, the ledger holds an entry that **covers**
-the recorded operand — so draining the ledger discharges every obligation the
-transition incurred, with no appeal to a (non-existent) ordering under which
-`iallu` would dominate a clean-to-PoU. -/
-theorem recordIcacheMaintenance_covered (st : SystemState)
-    (op : ICacheInvalidation) :
-    ∃ a ∈ (recordIcacheMaintenance st op).pendingIcacheMaintenance,
-      a.covers op = true :=
-  recordIcacheMaintenanceList_covered _ op
-
-/-- **WS-SM SM7.D.1** (the exactness property the closure rests on): recording
-into an **empty** ledger stores the operand verbatim.  Every live seam runs at
-most one broadcast per transition against a ledger the runtime cleared on the
-previous syscall, so the runtime emits the model's *precise* operand — a
-targeted page invalidate for an executable unmap, and nothing at all for a
-non-executable one. -/
+/-- **WS-SM SM7.D.1** (the exactness property the seam rests on): recording one
+page into an **empty** ledger owes exactly that page.  Every live seam drains
+the ledger at the syscall boundary, so a single executable unmap emits `IC IVAU`
+over its own page and nothing else. -/
 @[simp] theorem recordIcacheMaintenance_of_nil {st : SystemState}
-    (h : st.pendingIcacheMaintenance = []) (op : ICacheInvalidation) :
-    (recordIcacheMaintenance st op).pendingIcacheMaintenance = [op] := by
-  simp [recordIcacheMaintenance, h]
+    (h : st.pendingIcacheMaintenance.code = 0) (p : SeLe4n.PAddr) :
+    (recordIcacheMaintenance st (.ivauPage p)).pendingIcacheMaintenance.ops = [.ivauPage p] :=
+  IcacheOwed.ops_record_ivauPage_of_code h p
 
 /-- **WS-SM SM7.D.1**: drain the emission ledger — the runtime seam's clear,
 performed in the *same* atomic step that commits the transition, so every state
-observed at a syscall boundary owes nothing. -/
-noncomputable def clearIcacheMaintenance (st : SystemState) : SystemState :=
-  { st with pendingIcacheMaintenance := [] }
+observed at a syscall boundary owes nothing.  One byte written in place: the
+code alone says the ledger is empty, and the page word it leaves is read only
+under code 1 (seL4's `thread_state` keeps stale words beside its tag the same
+way). -/
+def clearIcacheMaintenance (st : SystemState) : SystemState :=
+  { st with icacheOwedCode := 0 }
 
 /-- **WS-SM SM7.D.1**: the drain leaves the ledger empty. -/
 @[simp] theorem clearIcacheMaintenance_pending (st : SystemState) :
-    (clearIcacheMaintenance st).pendingIcacheMaintenance = [] := rfl
+    (clearIcacheMaintenance st).pendingIcacheMaintenance.ops = [] := by
+  simp [clearIcacheMaintenance, SystemState.pendingIcacheMaintenance, IcacheOwed.ops]
 
 /-- **WS-SM SM7.D.1**: the drain touches only the ledger — in particular it
 leaves `perCoreICache` (and hence the SM7.D.4 invariant) and every trace-visible
@@ -1318,166 +1322,6 @@ theorem clearIcacheMaintenance_frame (st : SystemState) :
     (clearIcacheMaintenance st).perCoreTlb = st.perCoreTlb ∧
     (clearIcacheMaintenance st).perCoreICache = st.perCoreICache :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- WS-ZA ZA6.35: **the drain as compiled**: the drained ledger's cells are kept
-as the state's spare (`SystemState.icacheLedgerSpare`) rather than freed, so the
-next record writes over them (`recordIcacheUnifyCells`); a ledger already empty
-leaves the state, its spares included, as it is.  The spares are logically one
-value, so this is the drain (`clearIcacheMaintenance_eq_cells`). -/
-def clearIcacheMaintenanceCells (st : SystemState) : SystemState :=
-  match st.pendingIcacheMaintenance with
-  | [] => st
-  | l => { st with pendingIcacheMaintenance := [], icacheLedgerSpare := Squash.mk l }
-
-@[csimp] theorem clearIcacheMaintenance_eq_cells :
-    @clearIcacheMaintenance = @clearIcacheMaintenanceCells := by
-  funext st
-  unfold clearIcacheMaintenance clearIcacheMaintenanceCells
-  split
-  · next h => cases st; simp_all
-  · cases st; simp only [SystemState.mk.injEq, and_true, true_and]
-    exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA6.35: the operand `.unifyPage p` written over a spare operand `c`:
-out of line, so `c` is the cell the compiler writes it into, and a spare of the
-same operand keeps its address through `c` (as `mappingValueOver`).  A spare
-`.ivauPage` (an unmap's operand) has the same shape and is named in its own arm,
-so its cell is reused too.  Its body is shaped apart from the other arms': the
-compiler merges arms whose bodies agree up to a variable, and a merged arm frees
-the cell and builds the operand.
-Equal to the operand (`unifyPageOver_eq`). -/
-@[noinline] def ICacheInvalidation.unifyPageOver (c : ICacheInvalidation)
-    (p : SeLe4n.PAddr) : ICacheInvalidation :=
-  match c with
-  | .unifyPage q => .unifyPage (if q.word = p.word then q else p)
-  | .ivauPage q => if q.word = p.word then .unifyPage q else .unifyPage p
-  | _ => .unifyPage p
-
-theorem ICacheInvalidation.unifyPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.PAddr) :
-    c.unifyPageOver p = .unifyPage p := by
-  unfold ICacheInvalidation.unifyPageOver
-  split
-  · next q =>
-    split
-    · next h => cases q; cases p; cases h; rfl
-    · rfl
-  · next q =>
-    split
-    · next h => cases q; cases p; cases h; rfl
-    · rfl
-  · rfl
-
-/-- WS-ZA ZA6.35: an empty ledger's record of `.unifyPage p`, given the spares
-`spare` the caller took out of their field: the first spare and its list cell
-become the operand and the ledger's cell; with no spare they are built. -/
-@[inline] def recordIcacheUnifyFrom (st : SystemState) (p : SeLe4n.PAddr)
-    (spare : List ICacheInvalidation) : SystemState :=
-  match spare with
-  | c :: rest =>
-    { st with pendingIcacheMaintenance := c.unifyPageOver p :: [],
-              icacheLedgerSpare := Squash.mk rest }
-  | [] => { st with pendingIcacheMaintenance := [.unifyPage p] }
-
-theorem recordIcacheUnifyFrom_eq (st : SystemState) (p : SeLe4n.PAddr)
-    (spare : List ICacheInvalidation) :
-    recordIcacheUnifyFrom st p spare = { st with pendingIcacheMaintenance := [.unifyPage p] } := by
-  unfold recordIcacheUnifyFrom
-  cases spare with
-  | nil => rfl
-  | cons c rest =>
-    simp only [ICacheInvalidation.unifyPageOver_eq]
-    cases st; simp only [SystemState.mk.injEq, and_true, true_and]
-    exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA6.35: **an empty ledger's record of a page unify, written over its
-spares**: the spares are read and their field cleared before they are matched,
-so the operand and its cell are the drained ledger's when it held one
-(`recordIcacheUnifyFrom`).  The record of the operand into an empty ledger
-(`recordIcacheUnifyCells_eq`). -/
-@[noinline] def recordIcacheUnifyCells (st : SystemState) (p : SeLe4n.PAddr) : SystemState :=
-  let sp := st.icacheLedgerSpare
-  Quot.lift (recordIcacheUnifyFrom { st with icacheLedgerSpare := Squash.mk [] } p)
-    (fun a b _ => by rw [recordIcacheUnifyFrom_eq, recordIcacheUnifyFrom_eq]) sp
-
-theorem recordIcacheUnifyCells_eq (st : SystemState) (p : SeLe4n.PAddr)
-    (h : st.pendingIcacheMaintenance = []) :
-    recordIcacheUnifyCells st p = recordIcacheMaintenance st (.unifyPage p) := by
-  unfold recordIcacheUnifyCells
-  induction st.icacheLedgerSpare using Squash.ind with
-  | h l =>
-    show recordIcacheUnifyFrom _ p l = _
-    rw [recordIcacheUnifyFrom_eq]
-    unfold recordIcacheMaintenance
-    rw [h, recordIcacheMaintenanceList_nil]
-    cases st; simp only [SystemState.mk.injEq, and_true, true_and]
-    exact Subsingleton.elim _ _
-
-/-- The operand `.ivauPage p` (an executable unmap's) written over a spare
-operand `c`, as `unifyPageOver` writes a unify's: out of line, so `c` is the
-cell the compiler writes it into, whether it held an unmap's operand or a
-unify's (`ivauPageOver_eq`). -/
-@[noinline] def ICacheInvalidation.ivauPageOver (c : ICacheInvalidation)
-    (p : SeLe4n.PAddr) : ICacheInvalidation :=
-  match c with
-  | .ivauPage q => .ivauPage (if q.word = p.word then q else p)
-  | .unifyPage q => if q.word = p.word then .ivauPage q else .ivauPage p
-  | _ => .ivauPage p
-
-theorem ICacheInvalidation.ivauPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.PAddr) :
-    c.ivauPageOver p = .ivauPage p := by
-  unfold ICacheInvalidation.ivauPageOver
-  split
-  · next q =>
-    split
-    · next h => cases q; cases p; cases h; rfl
-    · rfl
-  · next q =>
-    split
-    · next h => cases q; cases p; cases h; rfl
-    · rfl
-  · rfl
-
-/-- An empty ledger's record of `.ivauPage p`, given the spares `spare` the
-caller took out of their field (`recordIcacheUnifyFrom`'s, for an unmap). -/
-@[inline] def recordIcacheIvauFrom (st : SystemState) (p : SeLe4n.PAddr)
-    (spare : List ICacheInvalidation) : SystemState :=
-  match spare with
-  | c :: rest =>
-    { st with pendingIcacheMaintenance := c.ivauPageOver p :: [],
-              icacheLedgerSpare := Squash.mk rest }
-  | [] => { st with pendingIcacheMaintenance := [.ivauPage p] }
-
-theorem recordIcacheIvauFrom_eq (st : SystemState) (p : SeLe4n.PAddr)
-    (spare : List ICacheInvalidation) :
-    recordIcacheIvauFrom st p spare = { st with pendingIcacheMaintenance := [.ivauPage p] } := by
-  unfold recordIcacheIvauFrom
-  cases spare with
-  | nil => rfl
-  | cons c rest =>
-    simp only [ICacheInvalidation.ivauPageOver_eq]
-    cases st; simp only [SystemState.mk.injEq, and_true, true_and]
-    exact Subsingleton.elim _ _
-
-/-- **An empty ledger's record of an executable unmap's operand, written over
-its spares**, as `recordIcacheUnifyCells` writes a unify's
-(`recordIcacheIvauCells_eq`). -/
-@[noinline] def recordIcacheIvauCells (st : SystemState) (p : SeLe4n.PAddr) : SystemState :=
-  let sp := st.icacheLedgerSpare
-  Quot.lift (recordIcacheIvauFrom { st with icacheLedgerSpare := Squash.mk [] } p)
-    (fun a b _ => by rw [recordIcacheIvauFrom_eq, recordIcacheIvauFrom_eq]) sp
-
-theorem recordIcacheIvauCells_eq (st : SystemState) (p : SeLe4n.PAddr)
-    (h : st.pendingIcacheMaintenance = []) :
-    recordIcacheIvauCells st p = recordIcacheMaintenance st (.ivauPage p) := by
-  unfold recordIcacheIvauCells
-  induction st.icacheLedgerSpare using Squash.ind with
-  | h l =>
-    show recordIcacheIvauFrom _ p l = _
-    rw [recordIcacheIvauFrom_eq]
-    unfold recordIcacheMaintenance
-    rw [h, recordIcacheMaintenanceList_nil]
-    cases st; simp only [SystemState.mk.injEq, and_true, true_and]
-    exact Subsingleton.elim _ _
 
 /-- **WS-SM SM7.D.1**: the drain preserves the 14th conjunct — it removes no
 line and changes no page table. -/
@@ -1506,7 +1350,7 @@ Errors propagate unchanged: a failed transition changed nothing, so it owes no
 maintenance.  This is the instruction-side analogue of SM7.B.9's
 `withShootdownRound`, minus the round — `IC IALLUIS` / `IC IVAU` complete in
 the issuing instruction, with no queue and no acknowledgment. -/
-def withIcacheBroadcast (mkOp : SystemState → Option ICacheInvalidation)
+noncomputable def withIcacheBroadcast (mkOp : SystemState → Option ICacheInvalidation)
     (k : Kernel Unit) : Kernel Unit :=
   fun st =>
     let op? := mkOp st
@@ -1762,7 +1606,7 @@ instruction cache is tagged by physical address.
 
 Trace-safe: `perCoreICache ∉ projectState`, and the broadcast frames every
 field the syscall's round diff-recovery reads. -/
-def vspaceUnmapPageWithShootdownAndIcacheBroadcast (executingCore : CoreId)
+noncomputable def vspaceUnmapPageWithShootdownAndIcacheBroadcast (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   withIcacheBroadcast (fun st => unmapIcacheOperand st asid vaddr)
     (vspaceUnmapPageWithShootdownPerCore executingCore asid vaddr)
@@ -2069,7 +1913,7 @@ lines from a previous incarnation of the same physical page; and it is recorded
 in the emission ledger so the runtime emits the full unify sequence rather than
 a bare invalidate.  The page tables are not modified — this is a pure cache
 operation. -/
-def vspaceUnifyInstructionPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
+noncomputable def vspaceUnifyInstructionPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     Kernel Unit :=
   fun st =>
     match resolveAsidRoot st asid with
@@ -2078,9 +1922,9 @@ def vspaceUnifyInstructionPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
         match leafTranslationAt? st rootId vaddr with
         | none => .error .translationFault
         | some (paddr, _) =>
-            .ok ((), recordIcacheMaintenance
+            .ok ((), recordPhysicalWrites
               (icInvalidateBroadcast st icBroadcastReach (.unifyPage paddr))
-              (.unifyPage paddr))
+              [.unifyPage paddr])
 
 /-- **WS-SM SM7.D**: an unbound ASID is rejected — fail-closed, no maintenance
 emitted for an address space the caller does not have. -/
@@ -2108,9 +1952,9 @@ theorem vspaceUnifyInstructionPage_ok {st : SystemState} {asid : SeLe4n.ASID}
     (hres : resolveAsidRoot st asid = some (rid, root))
     (hlk : leafTranslationAt? st rid vaddr = some (p, perms)) :
     vspaceUnifyInstructionPage asid vaddr st =
-      .ok ((), recordIcacheMaintenance
+      .ok ((), recordPhysicalWrites
         (icInvalidateBroadcast st icBroadcastReach (.unifyPage p))
-        (.unifyPage p)) := by
+        [.unifyPage p]) := by
   unfold vspaceUnifyInstructionPage; simp only [hres, hlk]
 
 /-- **WS-SM SM7.D**: the transition modifies **no page table** — it is a pure
@@ -2173,23 +2017,24 @@ theorem vspaceUnifyInstructionPage_ghostsKept {st st' : SystemState}
           subst h
           ghosts_kept
 
-/-- **WS-SM SM7.D**: the unify records the *unify* operand — the runtime emits
+/-- **WS-SM SM7.D**: the unify owes the *unify* operand — the runtime emits
 the full data-to-instruction sequence, not a bare invalidate, so the caller's
 stores are pushed to the Point of Unification before the instruction lines are
-dropped.  Recording a mere `ivauPage` here would silently lose the clean, which
-is the whole reason the operation exists. -/
+dropped.  It rides the physical write ledger as a write that stores nothing
+(`PhysicalWrite.unifyPage`, whose maintenance is the unify), so it is emitted
+exactly, never merged into an invalidation that would lose the clean. -/
 theorem vspaceUnifyInstructionPage_records_unify {st st' : SystemState}
     {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {rid : SeLe4n.ObjId}
     {root : VSpaceRoot} {p : SeLe4n.PAddr} {perms : PagePermissions}
-    (hLedger : st.pendingIcacheMaintenance = [])
     (hres : resolveAsidRoot st asid = some (rid, root))
     (hlk : leafTranslationAt? st rid vaddr = some (p, perms))
     (h : vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    st'.pendingIcacheMaintenance = [ICacheInvalidation.unifyPage p] := by
+    st'.pendingPhysicalWrites = st.pendingPhysicalWrites ++ [PhysicalWrite.unifyPage p] ∧
+    st'.pendingIcacheMaintenance = st.pendingIcacheMaintenance := by
   rw [vspaceUnifyInstructionPage_ok hres hlk] at h
   simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
   subst h
-  exact recordIcacheMaintenance_of_nil hLedger _
+  exact ⟨recordPhysicalWrites_pending _ _, rfl⟩
 
 /-- **WS-SM SM7.D**: after the unify **no core** retains a line for the page —
 the domain-wide reach, on the user-facing path.  This is what makes freshly

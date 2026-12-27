@@ -1620,7 +1620,7 @@ theorem cleanupTcbReferences_lifecycle_eq
     derivation tree (`spliceDeletedCdtNode`, the delete's own tree step), so no
     edge outlives the CNode: each slot's children are derived from its parent
     instead. -/
-def detachCNodeSlots (st : SystemState) (cnodeId : SeLe4n.ObjId) (cn : CNode) : SystemState :=
+noncomputable def detachCNodeSlots (st : SystemState) (cnodeId : SeLe4n.ObjId) (cn : CNode) : SystemState :=
   cn.foldCells st (fun acc slot _cap =>
     spliceDeletedCdtNode acc { cnode := cnodeId, slot := slot })
 
@@ -1673,7 +1673,7 @@ destroyed, so no edge outlives its CSpace and VSpace root slots, its
 IPC-buffer slot and its fault-handler slot (seL4's `tcbCTable`, `tcbVTable`,
 `tcbBuffer` and `tcbFaultHandler`) and each slot's children are derived from
 its parent instead. -/
-def detachTcbSlots (st : SystemState) (tcbId : SeLe4n.ObjId) : SystemState :=
+noncomputable def detachTcbSlots (st : SystemState) (tcbId : SeLe4n.ObjId) : SystemState :=
   spliceOccupiedSlot
     (spliceOccupiedSlot
       (spliceOccupiedSlot
@@ -1753,7 +1753,7 @@ theorem detachTcbSlots_tlbShootdown_eq (st : SystemState) (tcbId : SeLe4n.ObjId)
       slot the CNode holds, so it owes what `cspaceDeleteSlot` owes for one —
       see the arm for why the detach no longer depends on the replacement's
       shape. -/
-def lifecyclePreRetypeCleanup (st : SystemState) (target : SeLe4n.ObjId)
+noncomputable def lifecyclePreRetypeCleanup (st : SystemState) (target : SeLe4n.ObjId)
     (currentObj _newObj : KernelObject) : Except KernelError SystemState :=
   -- Z7-P / AJ1-A (M-14): Return donated SchedContext before destroying TCB.
   -- Error propagated — failed cleanup would leave dangling SchedContext refs.

@@ -51,7 +51,7 @@ and is guaranteed by the deterministic semantics of all builder operations.
   intentional (matches seL4's reference C kernel) but can cause silent
   data loss if the config is malformed.  Production callers MUST use
   `bootFromPlatformChecked`, which validates `PlatformConfig.wellFormed`
-  (O(n) duplicate detection via `natKeysNoDup`) and returns `.error` on
+  (duplicate detection via `objectIdsUnique`) and returns `.error` on
   any duplicate.
 * **Datasheet reference freshness** — BCM2712 constants in
   `SeLe4n/Platform/RPi5/Board.lean` are snapshotted from publicly-available
@@ -147,25 +147,6 @@ structure PlatformConfig where
       split between its labels.  Empty by default. -/
   memoryPartitions : List (List (Nat × Nat)) := []
 
--- V7-I: O(n) duplicate detection via HashSet accumulation.
--- Replaces the O(n²) per-element `List.any` scan with a single-pass fold.
--- Note: `Std.HashSet` is opaque to Lean's kernel; for non-empty lists, proofs
--- about these functions may require `native_decide`.  For empty-list base
--- cases the `go` function reduces without touching HashSet, so `decide`
--- suffices.  See `listAllDistinct` below for a fully transparent alternative.
--- AF3-E: `natKeysNoDup` uses opaque `Std.HashSet` for O(n) runtime
--- checking. The transparent O(n²) alternative `listAllDistinct` (below)
--- is usable by `decide` but too slow for large key sets. Boot-time
--- callers use `natKeysNoDup` for runtime speed; proofs requiring
--- kernel-evaluable noDup should use `listAllDistinct`.
-private def natKeysNoDup (keys : List Nat) : Bool :=
-  let rec go : List Nat → Std.HashSet Nat → Bool
-    | [], _ => true
-    | k :: rest, seen =>
-      if seen.contains k then false
-      else go rest (seen.insert k)
-  go keys {}
-
 /-- X2-F: Transparent O(n²) duplicate detection for kernel-evaluable proofs.
     Checks that no element appears later in the list. Unlike `natKeysNoDup`
     (which uses opaque `Std.HashSet`), this function is fully transparent to
@@ -182,41 +163,45 @@ noncomputable def objectIdsUniqueTransparent (objs : List ObjectEntry) : Bool :=
 -- U6-F (U-M13): Duplicate object ID detection.
 -- `createObject` uses `ObjectStore.insert` (last-wins, losing earlier objects).
 -- `objectIdsUnique` detects duplicates to prevent silent data loss.
--- V7-I: O(n) via HashSet, replacing O(n²) naive scan.
 
-def objectIdsUnique (objs : List ObjectEntry) : Bool :=
-  natKeysNoDup (objs.map (·.id.toNat))
+/-- Whether no entry of `objs` carries the id word `w`: a scan on words. -/
+def idWordAbsent (w : UInt64) : List ObjectEntry → Bool
+  | [] => true
+  | e :: rest => e.id.word != w && idWordAbsent w rest
 
-/-- **WS-BP BP3.3**: the hash-set scan answers exactly what the transparent
-    scan answers, from any starting set — the scan is `listAllDistinct` of the
-    keys, and none of them already seen. -/
-private theorem natKeysNoDup_go_eq (keys : List Nat) (seen : Std.HashSet Nat) :
-    natKeysNoDup.go keys seen =
-      (listAllDistinct keys && keys.all (fun k => !seen.contains k)) := by
-  induction keys generalizing seen with
+/-- The id scan: each entry's id word against the entries after it. -/
+def objectIdWordsDistinct : List ObjectEntry → Bool
+  | [] => true
+  | e :: rest => idWordAbsent e.id.word rest && objectIdWordsDistinct rest
+
+/-- Whether the entries' ids are distinct (`objectIdWordsDistinct`).  Boot lists
+are short, so the quadratic scan costs little and builds nothing: no hash set,
+no numbers.  Irreducible, so a proof about a concrete configuration reads it
+through `objectIdsUnique_eq_transparent` rather than unfolding the scan. -/
+@[irreducible] def objectIdsUnique (objs : List ObjectEntry) : Bool :=
+  objectIdWordsDistinct objs
+
+private theorem idWordAbsent_eq (w : UInt64) (objs : List ObjectEntry) :
+    idWordAbsent w objs = !(objs.map (·.id.toNat)).contains w.toNat := by
+  induction objs with
   | nil => rfl
-  | cons k rest ih =>
-      simp only [natKeysNoDup.go, listAllDistinct, List.all_cons]
-      by_cases h : seen.contains k
-      · simp [h]
-      · simp only [h, Bool.false_eq_true, ↓reduceIte, ih, Std.HashSet.contains_insert]
-        cases hr : rest.contains k <;> simp_all
-        all_goals grind
+  | cons e rest ih =>
+      simp only [idWordAbsent, List.map_cons, List.contains_cons, ih, Bool.not_or]
+      congr 1
+      cases h : (e.id.word == w) <;> cases h' : (w.toNat == e.id.toNat) <;> simp_all
+      · exact h (UInt64.toNat_inj.mp (by simpa [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] using h'.symm))
+      · exact h' (by subst h; rfl)
 
-/-- **WS-BP BP3.3**: the boot's O(n) duplicate check is the transparent O(n²)
-    one.  `natKeysNoDup` is what the boot *runs*; `listAllDistinct` is what a
-    kernel-evaluated proof can reduce, since `Std.HashSet` is opaque to it.  The
-    equation is what lets a concrete configuration's `wellFormed` be decided by
-    evaluation rather than asserted. -/
-private theorem natKeysNoDup_eq_listAllDistinct (keys : List Nat) :
-    natKeysNoDup keys = listAllDistinct keys := by
-  rw [natKeysNoDup, natKeysNoDup_go_eq]
-  simp
-
-/-- **WS-BP BP3.3**: `objectIdsUnique` is its transparent variant. -/
+/-- **WS-BP BP3.3**: `objectIdsUnique` is its transparent variant, so a concrete
+    configuration's `wellFormed` can be decided by evaluation. -/
 theorem objectIdsUnique_eq_transparent (objs : List ObjectEntry) :
-    objectIdsUnique objs = objectIdsUniqueTransparent objs :=
-  natKeysNoDup_eq_listAllDistinct _
+    objectIdsUnique objs = objectIdsUniqueTransparent objs := by
+  unfold objectIdsUnique objectIdsUniqueTransparent
+  induction objs with
+  | nil => rfl
+  | cons e rest ih =>
+      simp only [objectIdWordsDistinct, List.map_cons, listAllDistinct, ih, idWordAbsent_eq]
+      rfl
 
 /-- **WS-SX SX53.2 part 8: the pool object an entry configures**, as the pair
     `(k, id)` of the table slot it is made for and its id; `none` for every
@@ -250,7 +235,7 @@ def bootEntryBind (k : Nat) (e : AsidPoolEntries) (entry : ObjectEntry) : AsidPo
     fresh array (`AsidPoolTable.freshPool`) with each configured address space
     of a valid ASID of slot `k` written into its ASID's entry. -/
 def bootPoolEntries (objs : List ObjectEntry) (k : Nat) : AsidPoolEntries :=
-  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide))
+  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)))
 
 /-- **The configured pool object of slot `k` at `id`** over the objects
     `objs`: it binds exactly `objs`' address spaces of slot `k`
@@ -356,7 +341,7 @@ def applyMachineConfig (ist : IntermediateState) (config : MachineConfig) :
 
     Returns `.error` with a descriptive message on failure. Successful
     calls agree with `applyMachineConfig` (same state construction). -/
-def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig) :
+noncomputable def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig) :
     Except String IntermediateState :=
   if !config.wellFormed then
     .error "applyMachineConfig: MachineConfig fails well-formedness (AK9-F / P-M05)"
@@ -723,7 +708,7 @@ def bootFromPlatform (config : PlatformConfig) : IntermediateState :=
     The pre-interrupts boot continues to be available via `bootFromPlatform`
     for contexts (negative-state tests, boot-invariant bridge proofs) that
     specifically need the reset-state `interruptsEnabled = false`. -/
-def bootFromPlatformWithInterrupts (config : PlatformConfig) : IntermediateState :=
+noncomputable def bootFromPlatformWithInterrupts (config : PlatformConfig) : IntermediateState :=
   bootEnableInterruptsOp (bootFromPlatform config)
 
 /-- AK9-G: Full HAL-parity boot produces an IntermediateState with interrupts
@@ -770,7 +755,7 @@ theorem bootFromPlatform_valid (config : PlatformConfig) :
 
 /-- U6-F: Empty object list has no duplicates. -/
 theorem objectIdsUnique_empty : objectIdsUnique [] = true := by
-  decide
+  unfold objectIdsUnique; rfl
 
 /-- PR #889 review round 8: the fields of a boot **endpoint** that can hold a
     thread id — the ring's first waiter (WS-WQ; the last waiter is the first
@@ -1884,7 +1869,7 @@ theorem bootPoolsBound_withBootAsidPools (objs : List ObjectEntry)
     intro k
     unfold bootPoolEntries withBootAsidPools
     rw [List.foldl_append]
-    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide)) = acc
+    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide))) = acc
     induction pools generalizing acc with
     | nil => rfl
     | cons p ps ih => exact ih acc
@@ -2330,7 +2315,7 @@ theorem idleSlotsReserved_bootVSpaceRoot (config : PlatformConfig)
 /-- U6-E/F: Empty config is well-formed. -/
 theorem PlatformConfig.wellFormed_empty :
     PlatformConfig.wellFormed { initialObjects := [] } = true := by
-  decide
+  decide +kernel
 
 /-- X2-F: Transparent empty object ID uniqueness — fully kernel-evaluable. -/
 theorem objectIdsUniqueTransparent_empty : objectIdsUniqueTransparent [] = true := by
@@ -3754,7 +3739,7 @@ theorem bootFromPlatform_smp_witness
     `setCurrentOnCore` update does not touch `objects` / `cdt` / `lifecycle`,
     so the `IntermediateState` invariant witnesses forward unchanged (the
     `applyMachineConfig` pattern — they do not depend on scheduler fields). -/
-def installIdleThread (ist : IntermediateState)
+noncomputable def installIdleThread (ist : IntermediateState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) : IntermediateState :=
   let withTcb : IntermediateState :=
     Builder.createObject ist (idleThreadId c).toObjId
@@ -3864,7 +3849,7 @@ theorem installIdleThread_objects_ne (ist : IntermediateState)
        broken.  SM5, when wiring idle through any `wellFormed`-checked path,
        either installs valid idle roots or formalises an explicit idle-thread
        exemption in `KernelObject.wellFormed`. -/
-def bootFromPlatformWithIdleThreads (config : PlatformConfig) : IntermediateState :=
+noncomputable def bootFromPlatformWithIdleThreads (config : PlatformConfig) : IntermediateState :=
   SeLe4n.Kernel.Concurrency.allCores.foldl installIdleThread (bootFromPlatform config)
 
 /-- **WS-SM SM4.G**: folding `installIdleThread` over a list of cores all
@@ -4358,7 +4343,7 @@ theorem foldl_storeIdleThread_installs
     (`bootFromPlatformCheckedWithIdleThreads_rejects_invalid`).  A second
     `PlatformConfig` validator would be the `trap.rs` two-classifiers defect in
     miniature. -/
-def bootFromPlatformCheckedWithIdleThreads (config : PlatformConfig) :
+noncomputable def bootFromPlatformCheckedWithIdleThreads (config : PlatformConfig) :
     Except String IntermediateState :=
   (bootFromPlatformChecked config).map fun ist =>
     SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist
@@ -4519,7 +4504,8 @@ private theorem all_withoutUntypedExtent {f : ObjectEntry → Bool} (objs : List
 
 theorem objectIdsUnique_withoutExtents (c : PlatformConfig) :
     objectIdsUnique c.withoutExtents.initialObjects = objectIdsUnique c.initialObjects := by
-  unfold objectIdsUnique PlatformConfig.withoutExtents
+  rw [objectIdsUnique_eq_transparent, objectIdsUnique_eq_transparent]
+  unfold objectIdsUniqueTransparent PlatformConfig.withoutExtents
   simp only [List.map_map]
   rfl
 
@@ -5530,6 +5516,7 @@ theorem bootFromPlatform_pendingIcacheMaintenance_eq (config : PlatformConfig) :
   rw [applyMachineConfig_pendingIcacheMaintenance_eq, 
       foldObjects_pendingIcacheMaintenance,
       bootInitial_state_eq]
+  rfl
 
 /-- WS-SM SM8.C.8: boot declassifies nothing, so the audit trail after boot is
 the empty default.  The general bridge carrying `default_auditLogBounded` (the
@@ -7873,9 +7860,9 @@ theorem asid_poolSlot_lt (a : SeLe4n.ASID) : a.poolSlot < asidPoolCount := by
 
 /-- A boot pool past the table binds nothing: no ASID's pool lies there. -/
 theorem bootPoolEntries_of_ge {objs : List ObjectEntry} {k : Nat} (hk : asidPoolCount ≤ k) :
-    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize (by decide) := by
+    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) := by
   unfold bootPoolEntries
-  generalize AsidPoolTable.freshPool asidPoolSize (by decide) = e0
+  generalize AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) = e0
   induction objs generalizing e0 with
   | nil => rfl
   | cons x xs ih =>
@@ -9023,7 +9010,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ _ c)
+    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
     (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
     (fun c s => by
       unfold SystemState.releaseQueuedOn SystemState.getSchedContext?

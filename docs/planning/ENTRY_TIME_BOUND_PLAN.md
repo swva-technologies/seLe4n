@@ -5,11 +5,11 @@
 > in the tree.
 > **Status**: **PLANNED** — registered at `v0.37.182`, docs only. Nothing in
 > this plan has landed.
-> **Queue**: after WS-FZ and before WS-VZ (the owner's placement on a card,
-> 2026-12-24), so the queue is WS-SX, WS-KI, WS-PK, WS-CK, WS-CB, WS-FZ,
-> WS-ET, WS-VZ. The bound is proved once, against the final scheduler (WS-CB)
-> and the final runtime state (WS-FZ), and WS-VZ's new entries are written to
-> meet it.
+> **Queue**: after WS-CB and before WS-VZ (the owner's placement on a card,
+> 2026-12-24; WS-CK and WS-FZ were merged into WS-PK on 2026-12-26), so the
+> queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, WS-VZ. The bound is proved once,
+> against the final scheduler (WS-CB) and the runtime state that carries its
+> invariant (WS-PK), and WS-VZ's new entries are written to meet it.
 > **Baseline**: `v0.37.179` (`f88e049`). Every figure below is re-measured by
 > ET1 before any other row starts (the owner's rule of 2026-12-06).
 > **Axioms and `sorry`**: none.
@@ -73,10 +73,10 @@ missing today:
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| ET1 | Refresh: re-run the census on the tree WS-FZ leaves; record each entry's loops and their groups; confirm no `.owed` row is left (the loop work's closure) and list the `.asSeL4` rows | — | the plan's facts are restated against that tree; a remaining `.owed` row stops the workstream until its owner closes it | S |
+| ET1 | Refresh: re-run the census on the tree WS-CB leaves; record each entry's loops and their groups; confirm no `.owed` row is left (the loop work's closure) and list the `.asSeL4` rows | — | the plan's facts are restated against that tree; a remaining `.owed` row stops the workstream until its owner closes it | S |
 | ET2 | A turn theorem per `.turns` row: the loop, stated over the specification the compiled form is proved equal to, makes at most the named constant's turns (or that constant times another the kernel fixes). Each census row names its theorem, and a gate checks the theorem's statement names that loop (claims state their subject) | ET1 | every `.turns` and `.boot` row cites a proved theorem; removing a theorem or pointing a row at a theorem about another loop fails the gate | M |
 | ET3 | The `.asSeL4` walks get preemption points: cancelling the waiters of a deleted endpoint or notification, draining due contexts and the release queue's insertion stop after a fixed number of units and resume, so no walk's length is set by a user program. seL4 leaves these unpreemptible | ET2 | the `.asSeL4` group is empty; each walk has a turn theorem under a kernel constant | M |
-| ET4 | One preemption contract for every long operation (delete, revoke, untyped reset and its clearing, the walks of ET3): a call does at most a fixed number of units, records its progress in the object it works on, and a repeated call continues; repeated calls end, and their result equals the operation's specification run whole | ET3 | `preemptible_terminates` and `preemptible_refines` for each operation `invocationPreemptible` marks; the marked set is derived, not listed | M |
+| ET4 | One preemption contract for every long operation (delete, revoke, untyped reset and its clearing, which WS-UC UC8 makes preemptible, the walks of ET3): a call does at most a fixed number of units, records its progress in the object it works on, and a repeated call continues; repeated calls end, and their result equals the operation's specification run whole | ET3 | `preemptible_terminates` and `preemptible_refines` for each operation `invocationPreemptible` marks; the marked set is derived, not listed | M |
 | ET5 | The per-entry bound: for every compiled kernel entry (syscall, fault and interrupt), the turns of all loops it runs in one call are at most a constant of a table the kernel defines, composed from ET2–ET4 | ET4 | `entryTurns_le` for every entry; a new entry without a bound fails the gate that already enumerates the entries | M |
 | ET6 | The figure, in AArch64 instructions so ET8 compares like with like: a gate takes each entry's loops and call graph from the compiled IR (`SeLe4n/Testing/LoopAnalysis.lean`) and each function's longest path in instructions from the cross-built kernel's disassembly, and bounds the entry by ET5's turns times its loop bodies' paths. Every runtime primitive and HAL routine the entry reaches, which the IR graph does not contain, is charged a worst-case instruction cost from its own disassembly; one with a loop of its own needs a bound from this plan, and one the gate cannot classify fails the gate. The figures are pinned shrink-only | ET5 | each entry has a figure in instructions; a planted extra turn in a loop's body raises it and fails the pin; an unclassified primitive fails the gate | M |
 | ET7 | Interrupt latency: the longest stretch with interrupts masked is the largest per-call work of any entry, and the per-lock critical section of `admissibleCriticalSection` is bounded by ET6's figure for the operations that hold a lock | ET6 | `maskedStretch_le` stated over the kernel constants, in instructions; the WCRT theorems, whose operands are elapsed time, take `tCs` as ET6's figure times one platform parameter, the worst-case time per instruction, so the free `tCs` becomes a figure the code fixes and one hardware constant. That constant stays a hypothesis until Odo's benchmark profile (VM19.1) measures it on the board, as §5 says | M |

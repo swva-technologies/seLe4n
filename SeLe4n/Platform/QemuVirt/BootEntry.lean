@@ -56,7 +56,7 @@ def qemuVirtPlatformConfigFromDtb (blob : ByteArray) (initialObjects : List Obje
 
 /-- The checked platform boot at the `virt` binding — the platform a
     definition, not an argument the exported entry could vary. -/
-def bootAndInitialiseQemuVirt (config : PlatformConfig) : BaseIO (Except String SeLe4n.Model.SystemState) :=
+@[inline] def bootAndInitialiseQemuVirt (config : PlatformConfig) : BaseIO (Except String SeLe4n.Model.SystemState) :=
   bootAndInitialisePlatform QemuVirtPlatform (some completePhysicalWrites) config
 
 /-- The `virt` boot is the generic one at this binding. -/

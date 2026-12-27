@@ -64,7 +64,8 @@ theorem vspaceUnmapPerformAt_fields {ec : Concurrency.CoreId} {asid : SeLe4n.ASI
     simp [Architecture.drainInitiatorPageOnCore, Architecture.drainInitiatorPerCoreView,
       Architecture.setTlbOnCore, Architecture.tlbShootdownBroadcastPage_eq,
       Architecture.tlbShootdownBroadcastCoalescing,
-      Architecture.recordIcacheMaintenance, Architecture.icInvalidateBroadcast, hOw, hAw, hMw]
+      Architecture.recordIcacheMaintenance, SystemState.withIcacheOwed,
+      Architecture.icInvalidateBroadcast, hOw, hAw, hMw]
 
 /-- **The unmap in place, key by key**: the root holds the address's erase, a
 key holding a page table still holds one (its leaf entry the one written), and

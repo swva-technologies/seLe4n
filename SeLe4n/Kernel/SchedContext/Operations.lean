@@ -734,7 +734,7 @@ call is idempotent and preserves sort order.
 **WS-AL AL8 (cascades AK7-E) — Type-level validity discipline**: the
 `scId` parameter has type `ValidObjId`. The Lean type system forbids any
 caller from feeding `ObjId.sentinel` into this handler. -/
-def schedContextConfigure (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
+noncomputable def schedContextConfigure (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
     : Kernel Unit :=
   fun st =>
     match validateSchedContextParams budget period with
@@ -1022,7 +1022,7 @@ theorem bindPlacesParkedThread_congr {st st' : SystemState} (tid : SeLe4n.Thread
 
 **WS-AL AL8 (cascades AK7-E)**: `scId` is `ValidObjId`, `threadId` is
 `ValidThreadId` for compile-time sentinel rejection on BOTH IDs. -/
-def schedContextBind (vScId : ValidObjId) (vThreadId : ValidThreadId) : Kernel Unit :=
+noncomputable def schedContextBind (vScId : ValidObjId) (vThreadId : ValidThreadId) : Kernel Unit :=
   fun st =>
     -- AN10-B (DEF-AK7-F.reader.hygiene): typed-helper migration. Both
     -- the original `_ => .error .objectNotFound` arms collapsed

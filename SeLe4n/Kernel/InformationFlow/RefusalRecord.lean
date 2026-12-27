@@ -225,7 +225,7 @@ only arithmetic the ledger's counters admit.
 At the ceiling it is the identity, so a saturated counter reads "at least
 `maxRefusalCount`" rather than wrapping to a small number, which is the
 direction a monitoring counter must fail in. -/
-def saturatingSucc {n : Nat} (i : Fin (n + 1)) : Fin (n + 1) :=
+noncomputable def saturatingSucc {n : Nat} (i : Fin (n + 1)) : Fin (n + 1) :=
   ⟨min (i.val + 1) n, by omega⟩
 
 /-- WS-SM SM9.B.2: the saturating successor never exceeds the ceiling — by
@@ -259,13 +259,63 @@ theorem saturatingSucc_monotone {n : Nat} (i : Fin (n + 1)) :
   omega
 
 /-- WS-SM SM9.B.2: the ring's slot successor, modulo the ring size. -/
-def refusalSlotSucc (i : Fin refusalRingSize) : Fin refusalRingSize :=
+noncomputable def refusalSlotSucc (i : Fin refusalRingSize) : Fin refusalRingSize :=
   ⟨(i.val + 1) % refusalRingSize, Nat.mod_lt _ refusalRingSize_pos⟩
 
 /-- WS-SM SM9.B.2: the slot successor is the modular one, in the shape the
 fold's closed form uses. -/
 @[simp] theorem refusalSlotSucc_val (i : Fin refusalRingSize) :
     (refusalSlotSucc i).val = (i.val + 1) % refusalRingSize := rfl
+
+/-- `refusalSlotSucc` as compiled: the slot counted on a byte and masked to the
+ring, so no number is made (`refusalSlotSucc_eq_impl`). -/
+def refusalSlotSuccImpl (i : Fin refusalRingSize) : Fin refusalRingSize :=
+  ⟨((i.val.toUInt8 + 1) &&& 31).toNat, by
+    have : ((i.val.toUInt8 + 1) &&& 31).toNat ≤ 31 := by
+      rw [UInt8.toNat_and]; exact Nat.and_le_right
+    unfold refusalRingSize; omega⟩
+
+@[csimp] theorem refusalSlotSucc_eq_impl : @refusalSlotSucc = @refusalSlotSuccImpl := by
+  funext i
+  apply Fin.ext
+  have hi : i.val < 32 := i.isLt
+  have h8 : i.val.toUInt8.toNat = i.val := by
+    rw [Nat.toUInt8_eq, UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  show (i.val + 1) % refusalRingSize = ((i.val.toUInt8 + 1) &&& 31).toNat
+  rw [UInt8.toNat_and, UInt8.toNat_add, h8, show (31 : UInt8).toNat = 2 ^ 5 - 1 from rfl,
+    Nat.and_two_pow_sub_one_eq_mod, UInt8.toNat_one, Nat.mod_eq_of_lt (by omega : i.val + 1 < 2 ^ 8)]
+  rfl
+
+/-- The saturating successor of a ledger counter, whose ceiling is
+`maxRefusalCount` (`saturatingSucc` at that ceiling); compiled as
+`refusalCountSuccImpl`. -/
+noncomputable abbrev refusalCountSucc (i : Fin (maxRefusalCount + 1)) : Fin (maxRefusalCount + 1) :=
+  saturatingSucc i
+
+/-- `refusalCountSucc` as compiled: the counter, below `2 ^ 16`, counted on a
+16-bit word, so no number is made (`refusalCountSucc_eq_impl`). -/
+def refusalCountSuccImpl (i : Fin (maxRefusalCount + 1)) : Fin (maxRefusalCount + 1) :=
+  if h : i.val < maxRefusalCount then
+    ⟨(i.val.toUInt16 + 1).toNat, by
+      have : (i.val.toUInt16 + 1).toNat < 2 ^ 16 := UInt16.toNat_lt _
+      unfold maxRefusalCount; omega⟩
+  else i
+
+@[csimp] theorem refusalCountSucc_eq_impl : @refusalCountSucc = @refusalCountSuccImpl := by
+  funext i
+  apply Fin.ext
+  have hi : i.val < 65536 := i.isLt
+  unfold refusalCountSucc refusalCountSuccImpl saturatingSucc
+  by_cases h : i.val < maxRefusalCount
+  · rw [dite_eq_left h]
+    have hWord : i.val.toUInt16.toNat = i.val := by
+      rw [Nat.toUInt16_eq, UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    show min (i.val + 1) maxRefusalCount = (i.val.toUInt16 + 1).toNat
+    rw [UInt16.toNat_add, hWord, UInt16.toNat_one]
+    unfold maxRefusalCount at h ⊢; rw [Nat.mod_eq_of_lt (by omega)]; omega
+  · rw [dite_eq_right h]
+    show min (i.val + 1) maxRefusalCount = i.val
+    omega
 
 -- ============================================================================
 -- §3  SM9.B.2 — the ledger
@@ -322,7 +372,7 @@ def vacant : RefusalSlot :=
     requestedTarget := SeLe4n.CPtr.ofNat 0, receiverNamed := false, receiver := ⟨0⟩ }
 
 /-- The slot holding refusal `r`. -/
-def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
+noncomputable def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
   { occupied := true, originatingCore := r.originatingCore, subject := r.subject,
     subjectDomain := r.subjectDomain, syscall := r.syscall,
     reasonCode := r.reason.toDiscriminant, reasonW0 := r.reason.payloadWord 0,
@@ -403,6 +453,30 @@ theorem overwrite_eq (s : RefusalSlot) (c : CoreId) (subject : SeLe4n.ThreadId)
 
 end RefusalSlot
 
+/-- The ledger version's successor: one more, standing still at the word's top
+(`2 ^ 64 - 1`), so the version never wraps.  Word arithmetic, so it makes no
+number. -/
+@[inline] def refusalVersionSucc (v : UInt64) : UInt64 :=
+  let w := v + 1
+  if w = 0 then v else w
+
+/-- The successor counts below the word's top and stands still at it. -/
+theorem refusalVersionSucc_toNat (v : UInt64) :
+    (refusalVersionSucc v).toNat = min (v.toNat + 1) (2 ^ 64 - 1) := by
+  unfold refusalVersionSucc
+  dsimp only
+  have hv : v.toNat < 2 ^ 64 := v.toNat_lt
+  have hadd : (v + 1).toNat = (v.toNat + 1) % 2 ^ 64 := by
+    rw [UInt64.toNat_add, UInt64.toNat_one]
+  by_cases hm : v.toNat = 2 ^ 64 - 1
+  · have h : v + 1 = 0 := UInt64.toNat_inj.mp (by rw [hadd, hm]; rfl)
+    rw [ite_eq_left h]; omega
+  · have h : ¬ v + 1 = 0 := fun e => by
+      have := congrArg UInt64.toNat e
+      rw [hadd, Nat.mod_eq_of_lt (by omega)] at this
+      simp at this
+    rw [ite_eq_right h, hadd, Nat.mod_eq_of_lt (by omega)]; omega
+
 /-- WS-SM SM9.B.2: **the refusal ledger** — a saturating attempt counter, a
 bounded ring of recent attributed refusals, and a version that advances on
 every write.
@@ -434,8 +508,12 @@ structure RefusalLedger where
   /-- Advanced by **every** `recordRefusal`.  A monitor brackets a multi-call
       read with it, exactly as a trail read is bracketed by the drain
       generation — and unlike that generation it is needed even for a single
-      slot, because the ring's writes are what move a slot's content. -/
-  version : Nat
+      slot, because the ring's writes are what move a slot's content.  A
+      machine word that saturates at its top (`refusalVersionSucc`), as the
+      two counters do: it never wraps to a small value a monitor could mistake
+      for an earlier one, and a saturated version is past the bound the
+      status read serves, so its read is refused. -/
+  version : UInt64
 
 namespace RefusalLedger
 
@@ -443,7 +521,7 @@ namespace RefusalLedger
 slot's refusal, `none` marking a slot no refusal has reached yet.  The ring as
 the ledger's readers state it; a reader that runs reads one slot
 (`RefusalLedger.slotView`). -/
-def recent (L : RefusalLedger) : Vector (Option DeclassificationRefusal) refusalRingSize :=
+noncomputable def recent (L : RefusalLedger) : Vector (Option DeclassificationRefusal) refusalRingSize :=
   L.slots.map RefusalSlot.view
 
 /-- One slot of `recent`, read off its slot alone (`slotView_eq`): what a
@@ -489,7 +567,7 @@ that has *already* failed, so refusing to record it could only turn a
 monitoring loss into a second failure — and, worse, would make the ledger's
 occupancy readable to the refused caller, which is the channel the trail's own
 fail-closed bound already forces (CC-8) and the ledger must not add a second
-instance of.  `recordRefusal_never_refuses` states the totality — as a
+noncomputable instance of.  `recordRefusal_never_refuses` states the totality — as a
 *contrast*, against `recordDeclassificationChecked`'s refusal at a full trail,
 so the two halves of the asymmetry are one statement — and
 `refusalLedger_write_is_caller_invisible` (`Platform/FFI.lean`) states the
@@ -498,14 +576,14 @@ consequence at the seam.
 Eviction is counted: overwriting an occupied slot advances `droppedCount`, so a
 monitor reading a nonzero drop count knows records are missing rather than
 believing it has seen everything. -/
-def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLedger :=
-  { attemptCount := saturatingSucc L.attemptCount
+noncomputable def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLedger :=
+  { attemptCount := refusalCountSucc L.attemptCount
     slots := L.slots.set L.nextSlot.val (RefusalSlot.ofRefusal r) L.nextSlot.isLt
     nextSlot := refusalSlotSucc L.nextSlot
     droppedCount :=
-      if (L.slots.get L.nextSlot).occupied then saturatingSucc L.droppedCount
+      if (L.slots.get L.nextSlot).occupied then refusalCountSucc L.droppedCount
       else L.droppedCount
-    version := L.version + 1 }
+    version := refusalVersionSucc L.version }
 
 /-- WS-SM SM9.B.2: the slot array with refusal `r`'s words written over slot
 `i` where it stands (`Array.modify`, `RefusalSlot.overwrite`).  Out of line,
@@ -526,12 +604,12 @@ written without building a record, a slot or an `Option`.  It is
     (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.SyscallId)
     (d : Nat) (w0 w1 w2 w3 w4 : UInt64) (target : SeLe4n.CPtr) (named : Bool)
     (receiver : SeLe4n.ThreadId) : RefusalLedger :=
-  let attempts := saturatingSucc L.attemptCount
+  let attempts := refusalCountSucc L.attemptCount
   let next := L.nextSlot
   let dropped :=
-    if (L.slots.get L.nextSlot).occupied then saturatingSucc L.droppedCount
+    if (L.slots.get L.nextSlot).occupied then refusalCountSucc L.droppedCount
     else L.droppedCount
-  let version := L.version + 1
+  let version := refusalVersionSucc L.version
   { attemptCount := attempts
     slots := ⟨recordRefusalSlots L.slots.toArray next.val c subject domain sid d w0 w1 w2 w3 w4 target
         named receiver, by simp [recordRefusalSlots]⟩
@@ -598,7 +676,8 @@ identical refusals in the same slot hide a third, different one between
 them. -/
 @[simp] theorem refusalLedger_version_advances_on_record (L : RefusalLedger)
     (r : DeclassificationRefusal) :
-    (recordRefusal L r).version = L.version + 1 := rfl
+    (recordRefusal L r).version.toNat = min (L.version.toNat + 1) (2 ^ 64 - 1) :=
+  refusalVersionSucc_toNat L.version
 
 /-- WS-SM SM9.B.2 (**saturation**): the attempt counter counts below the
 ceiling and stands still at it — it never wraps to a small number, which is the
@@ -687,12 +766,13 @@ theorem refusalCounter_bound_is_structural :
 -- §5  SM9.B.2 — runs of refusals, and the read bracket
 -- ============================================================================
 
-/-- WS-SM SM9.B.2: a run of `n` refusals advances the version by exactly `n`. -/
+/-- WS-SM SM9.B.2: a run of `n` refusals advances the version by exactly `n`,
+up to the word's top, where it stands still. -/
 theorem foldl_recordRefusal_version (L : RefusalLedger)
     (rs : List DeclassificationRefusal) :
-    (rs.foldl recordRefusal L).version = L.version + rs.length := by
+    (rs.foldl recordRefusal L).version.toNat = min (L.version.toNat + rs.length) (2 ^ 64 - 1) := by
   induction rs generalizing L with
-  | nil => simp
+  | nil => have : L.version.toNat < 2 ^ 64 := L.version.toNat_lt; simp; omega
   | cons a t ih =>
     simp only [List.foldl_cons, List.length_cons, ih, refusalLedger_version_advances_on_record]
     omega
@@ -812,13 +892,19 @@ This is the property the trail's own token cannot supply: `status` moves on
 trail *drains*, so a ledger write is invisible to it and a monitor bracketing
 with it would assemble a hybrid record and never detect it
 (`auditStatus_does_not_detect_refusal_write`, `AuditRead.lean`, is that
-negative). -/
+negative).
+
+The first version must be one the status read serves (below `2 ^ 59`,
+`refusalStatusWord_fits_iff`): a monitor that got an answer knows it.  A version
+past that bound is refused, so it is never the first half of a bracket. -/
 theorem refusalRead_bracketed_detects_overwrite (L : RefusalLedger)
     (rs : List DeclassificationRefusal)
+    (hServed : L.version.toNat < 2 ^ 59)
     (hSame : (rs.foldl recordRefusal L).version = L.version) :
     rs = [] ∧ rs.foldl recordRefusal L = L := by
   have hLen : rs.length = 0 := by
     have := foldl_recordRefusal_version L rs
+    rw [hSame] at this
     omega
   have hNil : rs = [] := List.eq_nil_of_length_eq_zero hLen
   exact ⟨hNil, by rw [hNil]; rfl⟩

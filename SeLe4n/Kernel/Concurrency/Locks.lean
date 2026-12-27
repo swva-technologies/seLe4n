@@ -64,7 +64,7 @@ def bklHeldBy (b : BklState) (c : CoreId) : Prop :=
 /-- WS-SM SM0.I: `bklHeldBy` is decidable — the test reduces to
 constructor equality on `BklState`, which is `DecidableEq` via
 `deriving`. -/
-instance (b : BklState) (c : CoreId) : Decidable (bklHeldBy b c) := by
+noncomputable instance (b : BklState) (c : CoreId) : Decidable (bklHeldBy b c) := by
   unfold bklHeldBy
   exact inferInstance
 
@@ -90,13 +90,13 @@ theorem bklUnheld_no_owner :
   exact BklState.noConfusion h
 
 /-- WS-SM SM0.I: smart constructor for the held state. -/
-def bklAcquire (c : CoreId) : BklState := .held c
+noncomputable def bklAcquire (c : CoreId) : BklState := .held c
 
 /-- WS-SM SM0.I: `bklAcquire c` is held by `c`. -/
 theorem bklAcquire_held (c : CoreId) : bklHeldBy (bklAcquire c) c := rfl
 
 /-- WS-SM SM0.I: smart constructor for the unheld state. -/
-def bklRelease : BklState := .unheld
+noncomputable def bklRelease : BklState := .unheld
 
 /-- WS-SM SM0.I: `bklRelease` is unheld. -/
 theorem bklRelease_unheld : bklRelease = BklState.unheld := rfl

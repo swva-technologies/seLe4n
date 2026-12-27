@@ -100,7 +100,7 @@ protected def le : TlbShootdownLockId → TlbShootdownLockId → Prop
 protected def lt (a b : TlbShootdownLockId) : Prop :=
   TlbShootdownLockId.le a b ∧ ¬ TlbShootdownLockId.le b a
 
-instance decLeAux (a b : TlbShootdownLockId) :
+noncomputable instance decLeAux (a b : TlbShootdownLockId) :
     Decidable (TlbShootdownLockId.le a b) := by
   cases a <;> cases b <;> simp only [TlbShootdownLockId.le] <;> infer_instance
 
@@ -108,7 +108,7 @@ noncomputable instance : LE TlbShootdownLockId := ⟨TlbShootdownLockId.le⟩
 noncomputable instance : LT TlbShootdownLockId := ⟨TlbShootdownLockId.lt⟩
 
 noncomputable instance (a b : TlbShootdownLockId) : Decidable (a ≤ b) := decLeAux a b
-instance (a b : TlbShootdownLockId) : Decidable (a < b) :=
+noncomputable instance (a b : TlbShootdownLockId) : Decidable (a < b) :=
   inferInstanceAs (Decidable (TlbShootdownLockId.le a b ∧
     ¬ TlbShootdownLockId.le b a))
 
@@ -224,7 +224,7 @@ The initiating operation (unmap / remap / ASID retire / retype) holds
 entire round (release only after `allAcked` — the serialisation the
 round-identity-free ack vector requires); each target's queue lock
 guards that queue's posting write. -/
-def lockSet_tlbShootdown (vspaceRootLock : Concurrency.LockId)
+noncomputable def lockSet_tlbShootdown (vspaceRootLock : Concurrency.LockId)
     (initiator : CoreId) : List TlbShootdownLockId :=
   TlbShootdownLockId.object vspaceRootLock ::
     TlbShootdownLockId.round ⟨⟩ ::

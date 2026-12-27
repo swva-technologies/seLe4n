@@ -1866,7 +1866,7 @@ private theorem witnessReachable3 : ipcReachable witnessSt3 := by
 private noncomputable def witnessDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default, syscallId := .send }
 
-private def witnessCap : Capability :=
+private noncomputable def witnessCap : Capability :=
   (Capability.of (.replyCap (SeLe4n.ReplyId.ofNat 0)) default)
 
 private def witnessGate : SyscallGate :=
@@ -1912,7 +1912,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
     fun c => (default_state_perCoreInitialized c).2.2.1
   refine ⟨witnessReachable3.allTimeoutBudgetsNone, ⟨?_, ?_⟩, fun c s t hMem => ?_,
     fun c s t hMem => ?_, SystemState.releaseQueueRefined_of_empty
-      (fun c => by rw [hQ c]; rfl) (fun c => SeLe4n.WordVec.get_zero _ _ c)
+      (fun c => by rw [hQ c]; rfl) (fun c => SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
       (fun c => PerCoreVector.replicate_get _ _ c) (fun c s => ?_)⟩
   · intro tid tcb hLk scId hB
     rw [witnessSt3_lookup] at hLk
@@ -2069,7 +2069,7 @@ private def witnessGateSignal : SyscallGate :=
 /-- An object capability naming the witness thread's own slot: present in the
 store, so the object-target fields are exercised against a real object rather
 than by absent-lookup vacuity. -/
-private def witnessCapTcbObject : Capability :=
+private noncomputable def witnessCapTcbObject : Capability :=
   (Capability.of (.object witnessTid.toObjId) default)
 
 /-- The witness thread's IPC fields are quiescent -- proven of the *present*
@@ -2209,7 +2209,7 @@ private theorem witnessSt3_detached_of (target : SeLe4n.ObjId)
 /-- An object capability naming slot `⟨7⟩` -- no endpoint lives there, so the
 stage transitions evaluate down their refusal paths and their `invExt`
 conclusions are discharged by computation on the witness state. -/
-private def witnessCapEndpoint : Capability :=
+private noncomputable def witnessCapEndpoint : Capability :=
   (Capability.of (.object (SeLe4n.ObjId.ofNat 7)) default)
 
 private theorem witnessSt3_lookup_seven :
@@ -2630,7 +2630,7 @@ private def witnessGateReply : SyscallGate :=
     capAddr := SeLe4n.CPtr.ofNat 0,
     requiredRight := syscallRequiredRight .reply }
 
-private def witnessCapReply : Capability :=
+private noncomputable def witnessCapReply : Capability :=
   (Capability.of (.replyCap witnessReplyId) default)
 
 /-- **WS-OD OD4.4**: the reply witness adds a Reply object and no stack head, so

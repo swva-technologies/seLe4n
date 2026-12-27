@@ -97,11 +97,11 @@ structure PerCoreIdleTheorem where
   category    : PerCoreIdleCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited PerCoreIdleTheorem :=
+noncomputable instance : Inhabited PerCoreIdleTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def PerCoreIdleTheorem.description (t : PerCoreIdleTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def PerCoreIdleTheorem.description (t : PerCoreIdleTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def PerCoreIdleTheorem.identifier (t : PerCoreIdleTheorem) : String := stringOfPacked t.identifierKey
