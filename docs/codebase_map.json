@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "uc82",
-      "commit_sha": "3911b9c89fddda3dd438a4fcfb1b239ab243ae9c",
-      "tree_sha": "fa10d7663ad6ba7e5be7bdfca2c8c6c2eb33fc65",
-      "committed_at_utc": "2026-12-27T23:00:20+00:00"
+      "commit_sha": "ad1e80f58cc1f4fa8edef31fcd774a077ac9b20a",
+      "tree_sha": "78f6896b6e7211528b1a4f093e99674a8927ca15",
+      "committed_at_utc": "2026-12-27T23:21:31+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "67dae08399081034720ac6708cb4de345eb76e86c3b0e5b19fc79db22e68dc12"
+    "source_digest": "04644bf048ec9abf65f31057cbd37a2907e10ca7fd224ae7bb5b32ac041f6ea7"
   },
   "summary": {
-    "module_count": 860,
-    "declaration_count": 41327
+    "module_count": 861,
+    "declaration_count": 41388
   },
   "readme_sync": {
     "version": "0.37.216",
     "lean_toolchain": "v4.37.1",
-    "production_files": 794,
-    "production_loc": 687095,
+    "production_files": 795,
+    "production_loc": 687642,
     "test_files": 66,
     "test_loc": 84985,
-    "proved_theorem_lemma_decls": 27324,
+    "proved_theorem_lemma_decls": 27354,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -347894,6 +347894,956 @@
       ]
     },
     {
+      "module": "SeLe4n.Kernel.Lifecycle.Invariant.HardwareRunWitness",
+      "path": "SeLe4n/Kernel/Lifecycle/Invariant/HardwareRunWitness.lean",
+      "declaration_count": 60,
+      "declarations": [
+        {
+          "kind": "def",
+          "name": "cnId",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.cnId",
+          "line": 37,
+          "called": [
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "utId",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.utId",
+          "line": 39,
+          "called": [
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "poolId",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.poolId",
+          "line": 41,
+          "called": [
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "rootId",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.rootId",
+          "line": 43,
+          "called": [
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "slot0",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.slot0",
+          "line": 45,
+          "called": [
+            "SeLe4n.Slot"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "asid",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.asid",
+          "line": 47,
+          "called": [
+            "SeLe4n.ASID"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "vpage",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.vpage",
+          "line": 49,
+          "called": [
+            "SeLe4n.VAddr",
+            "SeLe4n.VAddr.ofWord"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "ppage",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.ppage",
+          "line": 51,
+          "called": [
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.ofWord"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "permsW",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.permsW",
+          "line": 53,
+          "called": [
+            "SeLe4n.Model.PagePermissions"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "ut",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.ut",
+          "line": 56,
+          "called": [
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr.ofWord"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "cap",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.cap",
+          "line": 60,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Model.AccessRightSet.empty",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.of"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "cn",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.cn",
+          "line": 64,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.slot0",
+            "SeLe4n.Model.CNode",
+            "SeLe4n.Model.CNode.ofSlots"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "noEntries",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.noEntries",
+          "line": 67,
+          "called": [
+            "SeLe4n.Model.AsidPoolEntries",
+            "SeLe4n.WordVec.fits_of_le",
+            "SeLe4n.WordVec.ofFn",
+            "SeLe4n.asidPoolSize"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "pool",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.pool",
+          "line": 71,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.asid",
+            "SeLe4n.Kernel.HardwareRunWitness.noEntries",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Model.AsidPool",
+            "SeLe4n.Model.asidEntryWord"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "root0",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.root0",
+          "line": 74,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.asid",
+            "SeLe4n.Model.VSpaceRoot"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "root1",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.root1",
+          "line": 77,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.permsW",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.vpage",
+            "SeLe4n.Model.VSpaceRoot",
+            "SeLe4n.Model.VSpaceRoot.withMappings"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "storedWord",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.storedWord",
+          "line": 80,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "s0",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.s0",
+          "line": 84,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cn",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.pool",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Model.AsidPoolTable.empty",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "src",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.src",
+          "line": 91,
+          "called": [
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.slot0"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "r1",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.r1",
+          "line": 94,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.src",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.untypedResetLoop",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "t1",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.t1",
+          "line": 96,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.HardwareRunWitness.r1",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "m2",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.m2",
+          "line": 98,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.root1",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.t1",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.withObjectStored"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "t2",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.t2",
+          "line": 100,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.HardwareRunWitness.m2",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "i3",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.i3",
+          "line": 102,
+          "called": [
+            "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.storedWord",
+            "SeLe4n.Kernel.HardwareRunWitness.t2",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "t3",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.t3",
+          "line": 104,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.HardwareRunWitness.i3",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "withObjectStored_fields",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.withObjectStored_fields",
+          "line": 108,
+          "called": [
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.storeObject_eq_withObjectStored",
+            "SeLe4n.Model.SystemState.withObjectStored",
+            "SeLe4n.Model.storeObject",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetLoop_fields",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.untypedResetLoop_fields",
+          "line": 119,
+          "called": [
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.setCapFreeIndexWord_eq",
+            "SeLe4n.Kernel.untypedResetChunk",
+            "SeLe4n.Kernel.untypedResetLoop",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Platform.Boot.setCapFreeIndex_fields"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "s0_objects",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.s0_objects",
+          "line": 136,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cn",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.pool",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Model.ObjectStore.getElem?_insert'",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.default_objects_getElem?",
+            "SeLe4n.Model.SystemState.withObjectStored_objects",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "s0_invExt",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.s0_invExt",
+          "line": 149,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.withObjectStored_preserves_objects_invExt",
+            "SeLe4n.Model.default_allTablesInvExtK"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "Shape",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape",
+          "line": 159,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.pool",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.slot0",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Model.AsidPoolTable.empty",
+            "SeLe4n.Model.CNode",
+            "SeLe4n.Model.CNode.lookup",
+            "SeLe4n.Model.Capability.withFreeIndexWord",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.VSpaceRoot"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "cn_lookup",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.cn_lookup",
+          "line": 170,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cn",
+            "SeLe4n.Kernel.HardwareRunWitness.slot0",
+            "SeLe4n.Model.CNode.lookup",
+            "SeLe4n.Model.CNode.ofSlots",
+            "SeLe4n.Model.CNode.slots_ofSlots",
+            "SeLe4n.Model.cnodeRadixFor",
+            "SeLe4n.Model.slotListGet",
+            "SeLe4n.Slot",
+            "SeLe4n.Slot.toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "s0_shape",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.s0_shape",
+          "line": 178,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cn",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.cn_lookup",
+            "SeLe4n.Kernel.HardwareRunWitness.pool",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.s0_invExt",
+            "SeLe4n.Kernel.HardwareRunWitness.s0_objects",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Kernel.HardwareRunWitness.withObjectStored_fields",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "idx",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.idx",
+          "line": 200,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.src",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.untypedResetLoopIndex",
+            "SeLe4n.Model.Capability"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.clear",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.clear",
+          "line": 203,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.VSpaceRoot"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.record",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.record",
+          "line": 207,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.VSpaceRoot"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "t1_shape",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.t1_shape",
+          "line": 210,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.idx",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.s0_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.src",
+            "SeLe4n.Kernel.HardwareRunWitness.t1",
+            "SeLe4n.Kernel.HardwareRunWitness.untypedResetLoop_fields",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.untypedResetLoop_capAt",
+            "SeLe4n.Kernel.untypedResetLoop_objects_ne",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "m2_shape",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.m2_shape",
+          "line": 224,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.idx",
+            "SeLe4n.Kernel.HardwareRunWitness.m2",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.root1",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.t1",
+            "SeLe4n.Kernel.HardwareRunWitness.t1_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Kernel.HardwareRunWitness.withObjectStored_fields",
+            "SeLe4n.Model.ObjectStore.getElem?_insert'",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.withObjectStored",
+            "SeLe4n.Model.SystemState.withObjectStored_objects",
+            "SeLe4n.Model.SystemState.withObjectStored_preserves_objects_invExt"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "t3_shape",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.t3_shape",
+          "line": 240,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.idx",
+            "SeLe4n.Kernel.HardwareRunWitness.m2_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.root1",
+            "SeLe4n.Kernel.HardwareRunWitness.t3"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "cap_target",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.cap_target",
+          "line": 242,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Model.AccessRightSet.empty",
+            "SeLe4n.Model.Capability.of_target",
+            "SeLe4n.Model.Capability.withFreeIndexWord"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.slotCapAt",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.slotCapAt",
+          "line": 246,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.slot0",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.withFreeIndexWord",
+            "SeLe4n.Model.SlotRef",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.SystemState.slotCapAt_of_object",
+            "SeLe4n.Model.VSpaceRoot"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.required_iff",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.required_iff",
+          "line": 267,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape.slotCapAt",
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cap_target",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.slot0",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Model.Capability.withFreeIndexWord",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.slotCapAt_of_object",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.Model.VSpaceRoot",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.resolve",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.resolve",
+          "line": 284,
+          "called": [
+            "SeLe4n.ASID",
+            "SeLe4n.Kernel.Architecture.resolveAsidRoot",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getVSpaceRoot?",
+            "SeLe4n.Model.VSpaceRoot",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.resolve_asid",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.resolve_asid",
+          "line": 312,
+          "called": [
+            "SeLe4n.ASID.invalid",
+            "SeLe4n.ASID.poolSlot",
+            "SeLe4n.Kernel.Architecture.resolveAsidRoot",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.asid",
+            "SeLe4n.Kernel.HardwareRunWitness.pool",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Model.AsidPoolEntries.root?_write_self",
+            "SeLe4n.Model.AsidPoolTable.poolAt?_makePool",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.asidLookup",
+            "SeLe4n.Model.SystemState.asidPoolAt?",
+            "SeLe4n.Model.SystemState.asidPoolView",
+            "SeLe4n.Model.SystemState.getVSpaceRoot?",
+            "SeLe4n.Model.VSpaceRoot",
+            "SeLe4n.Model.asidEntryRoot?_word",
+            "SeLe4n.asidPoolCount"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "root0_lookup",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.root0_lookup",
+          "line": 327,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Model.VSpaceRoot.lookup",
+            "SeLe4n.Model.VSpaceRoot.mappings",
+            "SeLe4n.VAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "root1_lookup",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.root1_lookup",
+          "line": 330,
+          "called": [
+            "SeLe4n.GhostMap.get?_insert",
+            "SeLe4n.GhostMap.getElem?_eq_get?",
+            "SeLe4n.Kernel.HardwareRunWitness.permsW",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.root0_lookup",
+            "SeLe4n.Kernel.HardwareRunWitness.root1",
+            "SeLe4n.Kernel.HardwareRunWitness.vpage",
+            "SeLe4n.Model.VSpaceRoot.lookup",
+            "SeLe4n.Model.VSpaceRoot.mappings_withMappings",
+            "SeLe4n.VAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.not_required_page",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.not_required_page",
+          "line": 341,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape.required_iff",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.VSpaceRoot",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "Shape.userLevel",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Shape.userLevel",
+          "line": 353,
+          "called": [
+            "SeLe4n.GhostVector.get",
+            "SeLe4n.Kernel.Architecture.default_tlbOnCore",
+            "SeLe4n.Kernel.Architecture.shootdownQuiescent",
+            "SeLe4n.Kernel.Architecture.tlbInvalidationConsistent_perCore",
+            "SeLe4n.Kernel.Architecture.tlbOnCore",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape.not_required_page",
+            "SeLe4n.Kernel.HardwareRunWitness.Shape.resolve",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TlbState.empty",
+            "SeLe4n.Model.VSpaceRoot",
+            "SeLe4n.Model.VSpaceRoot.lookup",
+            "SeLe4n.Model.default_tlbShootdown_quiescent"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "Inv",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Inv",
+          "line": 368,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.t1",
+            "SeLe4n.Kernel.HardwareRunWitness.t2",
+            "SeLe4n.Kernel.HardwareRunWitness.t3",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "Entry",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.Entry",
+          "line": 371,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.i3",
+            "SeLe4n.Kernel.HardwareRunWitness.m2",
+            "SeLe4n.Kernel.HardwareRunWitness.r1",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.t1",
+            "SeLe4n.Kernel.HardwareRunWitness.t2",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "s0_pending",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.s0_pending",
+          "line": 373,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList",
+            "SeLe4n.Kernel.HardwareRunWitness.cn",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.pool",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Kernel.HardwareRunWitness.withObjectStored_fields",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.default_pendingPhysicalWrites"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "m2_pending",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.m2_pending",
+          "line": 387,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList",
+            "SeLe4n.Kernel.HardwareRunWitness.m2",
+            "SeLe4n.Kernel.HardwareRunWitness.root1",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.t1",
+            "SeLe4n.Kernel.HardwareRunWitness.withObjectStored_fields",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.SystemState.withObjectStored"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "i3_pending",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.i3_pending",
+          "line": 394,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites_pending",
+            "SeLe4n.Kernel.Architecture.recordPhysicalWrites_pending",
+            "SeLe4n.Kernel.HardwareRunWitness.i3",
+            "SeLe4n.Kernel.HardwareRunWitness.m2",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.storedWord",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "entryObligation",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.entryObligation",
+          "line": 400,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.storedWord?",
+            "SeLe4n.Kernel.HardwareRunWitness.Entry",
+            "SeLe4n.Kernel.HardwareRunWitness.Inv",
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cap_target",
+            "SeLe4n.Kernel.HardwareRunWitness.i3_pending",
+            "SeLe4n.Kernel.HardwareRunWitness.m2_pending",
+            "SeLe4n.Kernel.HardwareRunWitness.m2_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.s0_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.src",
+            "SeLe4n.Kernel.HardwareRunWitness.t1_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.t2",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Kernel.HwEntryObligation",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Kernel.hwApplyAll_zero_of_noStore",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.hwView_of_drained",
+            "SeLe4n.Kernel.untypedResetLoop_preserves_hwCleared",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "userLevel",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.userLevel",
+          "line": 421,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.Inv",
+            "SeLe4n.Kernel.HardwareRunWitness.m2_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.root0_lookup",
+            "SeLe4n.Kernel.HardwareRunWitness.root1",
+            "SeLe4n.Kernel.HardwareRunWitness.root1_lookup",
+            "SeLe4n.Kernel.HardwareRunWitness.s0_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.t1_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.t3_shape",
+            "SeLe4n.Kernel.HwUserLevel",
+            "SeLe4n.Model.VSpaceRoot.lookup"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "storeEntry",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.storeEntry",
+          "line": 435,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.asid",
+            "SeLe4n.Kernel.HardwareRunWitness.permsW",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.vpage",
+            "SeLe4n.Model.TlbEntry"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "storeBytes",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.storeBytes",
+          "line": 438,
+          "called": [
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "storeAdmitted",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.storeAdmitted",
+          "line": 440,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.HardwareRunWitness.root1",
+            "SeLe4n.Kernel.HardwareRunWitness.root1_lookup",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.storeEntry",
+            "SeLe4n.Kernel.HardwareRunWitness.t3",
+            "SeLe4n.Kernel.HardwareRunWitness.t3_shape",
+            "SeLe4n.Kernel.UserStoreAdmitted"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "run",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.run",
+          "line": 445,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Concurrency.bootCoreId",
+            "SeLe4n.Kernel.HardwareRunWitness.Entry",
+            "SeLe4n.Kernel.HardwareRunWitness.i3",
+            "SeLe4n.Kernel.HardwareRunWitness.m2",
+            "SeLe4n.Kernel.HardwareRunWitness.ppage",
+            "SeLe4n.Kernel.HardwareRunWitness.r1",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.storeAdmitted",
+            "SeLe4n.Kernel.HardwareRunWitness.storeBytes",
+            "SeLe4n.Kernel.HardwareRunWitness.t3",
+            "SeLe4n.Kernel.HwRun",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.userStore",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "idx_lt",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.idx_lt",
+          "line": 455,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.baseCount",
+            "SeLe4n.Kernel.Architecture.ledgerCapacity_eq",
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.cn",
+            "SeLe4n.Kernel.HardwareRunWitness.cnId",
+            "SeLe4n.Kernel.HardwareRunWitness.idx",
+            "SeLe4n.Kernel.HardwareRunWitness.pool",
+            "SeLe4n.Kernel.HardwareRunWitness.poolId",
+            "SeLe4n.Kernel.HardwareRunWitness.root0",
+            "SeLe4n.Kernel.HardwareRunWitness.rootId",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.src",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HardwareRunWitness.utId",
+            "SeLe4n.Kernel.HardwareRunWitness.withObjectStored_fields",
+            "SeLe4n.Kernel.deletePreemptAfter",
+            "SeLe4n.Kernel.deleteUnitLedgerMargin_eq",
+            "SeLe4n.Kernel.deleteWorkUnitLimit_eq",
+            "SeLe4n.Kernel.untypedResetLoopIndex_lt",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwRun_hypotheses_satisfiable",
+          "full_name": "SeLe4n.Kernel.HardwareRunWitness.hwRun_hypotheses_satisfiable",
+          "line": 478,
+          "called": [
+            "SeLe4n.GhostFn.ofFn",
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.HardwareRunWitness.Entry",
+            "SeLe4n.Kernel.HardwareRunWitness.Inv",
+            "SeLe4n.Kernel.HardwareRunWitness.cap",
+            "SeLe4n.Kernel.HardwareRunWitness.entryObligation",
+            "SeLe4n.Kernel.HardwareRunWitness.idx_lt",
+            "SeLe4n.Kernel.HardwareRunWitness.run",
+            "SeLe4n.Kernel.HardwareRunWitness.s0",
+            "SeLe4n.Kernel.HardwareRunWitness.s0_pending",
+            "SeLe4n.Kernel.HardwareRunWitness.s0_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.t3_shape",
+            "SeLe4n.Kernel.HardwareRunWitness.userLevel",
+            "SeLe4n.Kernel.HardwareRunWitness.ut",
+            "SeLe4n.Kernel.HwEntryObligation",
+            "SeLe4n.Kernel.HwRun",
+            "SeLe4n.Kernel.HwUserLevel",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_run",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.PAddr.ofWord",
+            "SeLe4n.PAddr.toNat"
+          ]
+        }
+      ]
+    },
+    {
       "module": "SeLe4n.Kernel.Lifecycle.Invariant.RegionsCleared",
       "path": "SeLe4n/Kernel/Lifecycle/Invariant/RegionsCleared.lean",
       "declaration_count": 27,
@@ -552418,13 +553368,13 @@
     {
       "module": "SeLe4n.Platform.Boot.HardwareMemory",
       "path": "SeLe4n/Platform/Boot/HardwareMemory.lean",
-      "declaration_count": 3,
+      "declaration_count": 4,
       "declarations": [
         {
           "kind": "theorem",
           "name": "bootFromPlatformCheckedStartedFor_capsFull",
           "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_capsFull",
-          "line": 28,
+          "line": 29,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.Capability",
@@ -552448,7 +553398,7 @@
           "kind": "theorem",
           "name": "bootFromPlatformCheckedStartedFor_hwCleared",
           "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared",
-          "line": 41,
+          "line": 42,
           "called": [
             "SeLe4n.GhostMemory",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -552464,7 +553414,7 @@
           "kind": "theorem",
           "name": "bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex",
           "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex",
-          "line": 49,
+          "line": 50,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
@@ -552472,6 +553422,35 @@
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_capsFull"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "bootFromPlatformCheckedStartedFor_hwRunStart",
+          "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwRunStart",
+          "line": 64,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites_pending",
+            "SeLe4n.Kernel.Architecture.default_tlbOnCore",
+            "SeLe4n.Kernel.Architecture.shootdownQuiescent",
+            "SeLe4n.Kernel.Architecture.tlbInvalidationConsistent_perCore",
+            "SeLe4n.Kernel.Architecture.tlbOnCore",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_of_capsFull",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex_of_capsFull",
+            "SeLe4n.Model.IntermediateState",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TlbState.empty",
+            "SeLe4n.Model.default_tlbShootdown_quiescent",
+            "SeLe4n.Platform.Boot.PlatformConfig",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_bootLinkedShape",
             "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_capsFull"
           ]
         }
@@ -592493,7 +593472,7 @@
           "kind": "def",
           "name": "capabilityGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
-          "line": 2367,
+          "line": 2369,
           "called": [
             "SeLe4n.Kernel.CNode.remove_radixWidth_eq",
             "SeLe4n.Kernel.CNode.remove_slots_sub",
@@ -592627,7 +593606,7 @@
           "kind": "def",
           "name": "lifecycleGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.lifecycleGuarantees",
-          "line": 2496,
+          "line": 2498,
           "called": [
             "SeLe4n.Kernel.CarveRequest.heapAdmittedW_words",
             "SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_local_no_sgi",
@@ -592741,7 +593720,7 @@
           "kind": "def",
           "name": "dispatchGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.dispatchGuarantees",
-          "line": 2605,
+          "line": 2607,
           "called": [
             "SeLe4n.Kernel.SecurityDomain.ext",
             "SeLe4n.Kernel.SecurityDomain.ofNat_toNat",
@@ -592852,7 +593831,7 @@
           "kind": "def",
           "name": "recordsGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.recordsGuarantees",
-          "line": 2711,
+          "line": 2713,
           "called": [
             "SeLe4n.Kernel.NoFaultAt.frame",
             "SeLe4n.Kernel.RecordsCoreFrame.perCoreRescheduleStep",
@@ -592898,7 +593877,7 @@
           "kind": "def",
           "name": "platformGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.platformGuarantees",
-          "line": 2762,
+          "line": 2764,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig.fromDeviceTree_deployment",
             "SeLe4n.Platform.Boot.PlatformConfig.wellFormed_bootIssuesNoInterruptHandler",
@@ -593150,7 +594129,7 @@
           "kind": "def",
           "name": "modelGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.modelGuarantees",
-          "line": 3035,
+          "line": 3037,
           "called": [
             "SeLe4n.ASID.ext",
             "SeLe4n.ASID.ofNat_injective",
@@ -593656,7 +594635,7 @@
           "kind": "def",
           "name": "otherGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.otherGuarantees",
-          "line": 3536,
+          "line": 3538,
           "called": [
             "SeLe4n.Kernel.footprintCoversWrites_of_table",
             "SeLe4n.Kernel.interruptBracket_run",
@@ -593668,7 +594647,7 @@
           "kind": "def",
           "name": "refusalGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.refusalGuarantees",
-          "line": 3544,
+          "line": 3546,
           "called": [
             "SeLe4n.Kernel.bindNotification_of_refusalAt",
             "SeLe4n.Kernel.copyThreadSpaces_of_refused",
@@ -593697,7 +594676,7 @@
           "kind": "def",
           "name": "guaranteeTheorems",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
-          "line": 3568,
+          "line": 3570,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.architectureGuarantees",
             "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
@@ -593717,7 +594696,7 @@
           "kind": "def",
           "name": "permittedAxioms",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.permittedAxioms",
-          "line": 3583,
+          "line": 3585,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
             "SeLe4n.Testing.TheoremLiveness.axiomsReachedFromAny",
@@ -594242,7 +595221,7 @@
           "kind": "def",
           "name": "nonExecutedTransitionsPrivate",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate",
-          "line": 1489,
+          "line": 1502,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.privateIn"
           ]
@@ -594251,7 +595230,7 @@
           "kind": "def",
           "name": "nonExecutedTransitions",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitions",
-          "line": 1535,
+          "line": 1548,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPlain",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate"
@@ -594261,21 +595240,21 @@
           "kind": "def",
           "name": "standsBesideLive",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.standsBesideLive",
-          "line": 1561,
+          "line": 1574,
           "called": []
         },
         {
           "kind": "def",
           "name": "reconciliationViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.reconciliationViolations",
-          "line": 1580,
+          "line": 1593,
           "called": []
         },
         {
           "kind": "def",
           "name": "pinSides",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides",
-          "line": 1613,
+          "line": 1626,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf"
           ]
@@ -594284,7 +595263,7 @@
           "kind": "def",
           "name": "pinRelatesPrograms",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms",
-          "line": 1645,
+          "line": 1658,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides"
           ]
@@ -594293,7 +595272,7 @@
           "kind": "def",
           "name": "pinViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinViolations",
-          "line": 1658,
+          "line": 1671,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms"
           ]
@@ -594302,7 +595281,7 @@
           "kind": "theorem",
           "name": "pinWitnessConjunctionOfReflexivity",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
-          "line": 1698,
+          "line": 1711,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -594312,7 +595291,7 @@
           "kind": "theorem",
           "name": "pinWitnessReflexiveOverBoth",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessReflexiveOverBoth",
-          "line": 1706,
+          "line": 1719,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -594322,7 +595301,7 @@
           "kind": "theorem",
           "name": "pinWitnessBothOnOneSide",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
-          "line": 1713,
+          "line": 1726,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -594332,7 +595311,7 @@
           "kind": "def",
           "name": "pinCheckWitnesses",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnesses",
-          "line": 1718,
+          "line": 1731,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
@@ -594343,7 +595322,7 @@
           "kind": "def",
           "name": "pinCheckWitnessViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnessViolations",
-          "line": 1730,
+          "line": 1743,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.carrierFixpointRefusalViolations",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.committingExports",
