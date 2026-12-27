@@ -1976,7 +1976,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.withKernelHeapFreeBytes_syncUserWords,
   ``SeLe4n.Kernel.Architecture.IpcBufferValidation.ipcBuffer_within_page,
   ``SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance_isSome_iff,
-  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_six,
+  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_seven,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_push,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAll,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAllAfter_cons,
