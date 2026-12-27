@@ -292,7 +292,7 @@ Every walk whose footprint fits the ceiling declares one, the empty walk
 included (its footprint is empty and its bracket acquires nothing).  The one
 `none` arm is the **ceiling** (PR #892 review round 4): a walk consumes at
 least one address bit per CNode, so a path can visit up to one distinct CNode
-per address bit — far more than `maxLockSetSize`, and `boundedWait_under_2pl`,
+per address bit — far more than `maxLockSetSize`, and `KernelExecution.boundedWait_under_2pl`,
 the `KernelOperation` invariant and the WCRT surface all take
 `S.size ≤ maxLockSetSize` as their premise.  A footprint above it handed to
 the bracket would be acquired in full and reasoned about by nothing, and the

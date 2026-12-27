@@ -341,7 +341,7 @@ inside `maxLockSetSize`.
 
 The bound **names the constant**.  It was written `≤ 8`, the ceiling's value when
 this witness was authored, so it asserted nothing about the premise
-`boundedWait_under_2pl` and the WCRT surface actually take — and it would have
+`KernelExecution.boundedWait_under_2pl` and the WCRT surface actually take — and it would have
 gone on passing had the tick's footprint grown past a *lowered* ceiling.  A
 theorem or witness whose subject is `maxLockSetSize` states `maxLockSetSize`
 (`CLAUDE.md`, the RR7.11 note on `_size_le_maxLockSetSize`).  The tick's own

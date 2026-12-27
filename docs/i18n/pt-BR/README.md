@@ -163,7 +163,7 @@ apontam para ela.
 |----------|-------|
 | **Versão** | `0.37.208` |
 | **Toolchain Lean** | `v4.37.1` |
-| **LoC Lean de produção** | 675.033 em 783 arquivos |
+| **LoC Lean de produção** | 674.998 em 783 arquivos |
 | **LoC Lean de testes** | 85.548 em 66 suítes de testes |
 | **Declarações provadas** | 26.768 declarações de teorema/lema (zero sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (wrappers em espaço de usuário), `sele4n-hal` (a camada de hardware do núcleo), `sele4n-lean-runtime` (o runtime Lean que o núcleo e os programas de usuário ligam) e o teste de host `sele4n-lean-boundary` |

@@ -56,9 +56,9 @@ the underlying modules.
 ## SM3.D modules (deadlock-freedom)
 
 * `Deadlock` — the abstract `KernelExecution` model + the 2PL +
-  ordering hypotheses + `deadlockFreedom_under_2pl_and_ordering`
+  ordering hypotheses + `KernelExecution.deadlockFreedom_under_2pl_and_ordering`
   (Theorem 2.1.9, SM3.D.4), `waitGraph_acyclic_under_2pl` (the
-  N-core DAG form, SM3.D.5), `boundedWait_under_2pl` (SM3.D.6), and
+  N-core DAG form, SM3.D.5), `KernelExecution.boundedWait_under_2pl` (SM3.D.6), and
   the §7 grounding bridge that discharges the hypotheses from the
   SM3.B/SM3.C `lockAcquireSequence` discipline.
 * `DeadlockInventory` — SM3.D typed theorem inventory.
@@ -67,10 +67,10 @@ the underlying modules.
 
 * `Serializability` — the `KernelTransitionInstance` schedule model +
   `conflictOrder` (SM3.E.1) + `serialEquivalent` (SM3.E.2) +
-  `serializability_under_2pl` (Theorem 2.1.10, SM3.E.3) +
-  `strictly_2pl_preserved` (SM3.E.4) + the commutativity lemmas
-  (SM3.E.5) + `singleCore_proof_preservation` (Corollary 2.1.11,
+  `KernelTransitionInstance.serializability_under_2pl` (Theorem 2.1.10, SM3.E.3) +
+  `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` (SM3.E.4) + the commutativity lemmas
+  (SM3.E.5) + `withLockSet_singleCore_proof_preservation` (Corollary 2.1.11,
   SM3.E.6), built on the conflict-graph acyclicity
-  (`conflictGraph_acyclic`).
+  (`conflictPrecedes_acyclic`).
 * `SerializabilityInventory` — SM3.E typed theorem inventory.
 -/

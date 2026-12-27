@@ -974,7 +974,7 @@
   **five** derived domains at once.  What each one then stopped asking: an
   unreachable `opaque` transition owed no wire-or-record judgement
   (`KernelTransitionReachabilityCensus`), an `opaque` lock-set footprint owed no
-  `_size_le` bound — so `boundedWait_under_2pl` and the whole WCRT surface would
+  `_size_le` bound — so `KernelExecution.boundedWait_under_2pl` and the whole WCRT surface would
   be **silent** about it — an `opaque` invariant conjunct dropped out of
   `measuredConjuncts`, making the de-threading census demand less, an `opaque`
   writer of `SystemState.declassificationTaint` passed a check whose claim is "one

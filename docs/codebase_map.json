@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-jzi3jm",
-      "commit_sha": "4f72c2a0f4f219242473ea5e5dbf92c36bab5847",
-      "tree_sha": "2c6d1f90bb4b2def91985ce27ef8ebd63d70fe4b",
-      "committed_at_utc": "2026-12-26T21:48:03+00:00"
+      "branch": "claude/project-thread-l2665f",
+      "commit_sha": "09df4640b3bcb217411c5877af1feba0d0a03f00",
+      "tree_sha": "bf37432d2ae52c8836fb21c4d120f4c50c8e9838",
+      "committed_at_utc": "2026-12-26T18:39:49-05:00"
     }
   },
   "source_sync": {
@@ -17,17 +17,17 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "5e270a90448d0ab90c486f64089529cf693a691f5165c3b461f461395dee4293"
+    "source_digest": "493f6f0b44ce821633d1ca28fd65002ee4afee2743f9466e52d95a6917a8e69f"
   },
   "summary": {
     "module_count": 849,
-    "declaration_count": 40653
+    "declaration_count": 40652
   },
   "readme_sync": {
     "version": "0.37.208",
     "lean_toolchain": "v4.37.1",
     "production_files": 783,
-    "production_loc": 675033,
+    "production_loc": 674998,
     "test_files": 66,
     "test_loc": 85548,
     "proved_theorem_lemma_decls": 26768,
@@ -73544,8 +73544,8 @@
         },
         {
           "kind": "theorem",
-          "name": "ladder_of_2pl_and_order",
-          "full_name": "SeLe4n.Kernel.Concurrency.ladder_of_2pl_and_order",
+          "name": "KernelExecution.ladder_of_2pl_and_order",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelExecution.ladder_of_2pl_and_order",
           "line": 194,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -73559,8 +73559,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockOrder_strict",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockOrder_strict",
+          "name": "LockKey.lt_strict",
+          "full_name": "SeLe4n.Kernel.Concurrency.LockKey.lt_strict",
           "line": 219,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockKey",
@@ -73584,8 +73584,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockOrder_strict_classes",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockOrder_strict_classes",
+          "name": "LockKey.lt_strict_classes",
+          "full_name": "SeLe4n.Kernel.Concurrency.LockKey.lt_strict_classes",
           "line": 242,
           "called": [
             "SeLe4n.Kernel.Concurrency.Irreflexive",
@@ -73670,15 +73670,15 @@
         },
         {
           "kind": "theorem",
-          "name": "deadlockFreedom_under_2pl_and_ordering",
-          "full_name": "SeLe4n.Kernel.Concurrency.deadlockFreedom_under_2pl_and_ordering",
+          "name": "KernelExecution.deadlockFreedom_under_2pl_and_ordering",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelExecution.deadlockFreedom_under_2pl_and_ordering",
           "line": 328,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelExecution",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.ladder_of_2pl_and_order",
             "SeLe4n.Kernel.Concurrency.LockKey.lt_asymm",
             "SeLe4n.Kernel.Concurrency.executionAcquiresInLockKeyOrder",
             "SeLe4n.Kernel.Concurrency.executionFollows2PL",
-            "SeLe4n.Kernel.Concurrency.ladder_of_2pl_and_order",
             "SeLe4n.Kernel.Concurrency.noDeadlock"
           ]
         },
@@ -73755,10 +73755,10 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.KernelExecution",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.ladder_of_2pl_and_order",
             "SeLe4n.Kernel.Concurrency.blockedWaitsFor",
             "SeLe4n.Kernel.Concurrency.executionAcquiresInLockKeyOrder",
-            "SeLe4n.Kernel.Concurrency.executionFollows2PL",
-            "SeLe4n.Kernel.Concurrency.ladder_of_2pl_and_order"
+            "SeLe4n.Kernel.Concurrency.executionFollows2PL"
           ]
         },
         {
@@ -73862,8 +73862,8 @@
         },
         {
           "kind": "theorem",
-          "name": "conflictWaitGraph_acyclic_under_2pl",
-          "full_name": "SeLe4n.Kernel.Concurrency.conflictWaitGraph_acyclic_under_2pl",
+          "name": "KernelExecution.conflictWaitsFor_acyclic_under_2pl",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelExecution.conflictWaitsFor_acyclic_under_2pl",
           "line": 555,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -75192,8 +75192,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSetTransitions_within_bound",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSetTransitions_within_bound",
+          "name": "maxLockSetSize_bounds_ipcLockSets",
+          "full_name": "SeLe4n.Kernel.Concurrency.maxLockSetSize_bounds_ipcLockSets",
           "line": 1718,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSet_asidControlMakePool",
@@ -75392,19 +75392,19 @@
         },
         {
           "kind": "theorem",
-          "name": "boundedWait_under_2pl",
-          "full_name": "SeLe4n.Kernel.Concurrency.boundedWait_under_2pl",
+          "name": "KernelExecution.boundedWait_under_2pl",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelExecution.boundedWait_under_2pl",
           "line": 1965,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.KernelExecution",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.deadlockFreedom_under_2pl_and_ordering",
             "SeLe4n.Kernel.Concurrency.KernelOperation",
             "SeLe4n.Kernel.Concurrency.LockSet.lockAcquireSequence",
             "SeLe4n.Kernel.Concurrency.LockSet.lockAcquireSequence_length",
             "SeLe4n.Kernel.Concurrency.WCRT",
             "SeLe4n.Kernel.Concurrency.contendersAhead",
             "SeLe4n.Kernel.Concurrency.contendersAhead_le",
-            "SeLe4n.Kernel.Concurrency.deadlockFreedom_under_2pl_and_ordering",
             "SeLe4n.Kernel.Concurrency.executionAcquiresInLockKeyOrder",
             "SeLe4n.Kernel.Concurrency.executionFollows2PL",
             "SeLe4n.Kernel.Concurrency.maxLockSetSize",
@@ -75634,11 +75634,17 @@
             "SeLe4n.Kernel.Concurrency.CorePrefixOf",
             "SeLe4n.Kernel.Concurrency.DeadlockTheorem",
             "SeLe4n.Kernel.Concurrency.KernelExecution",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.boundedWait_under_2pl",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.conflictWaitsFor_acyclic_under_2pl",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.deadlockFreedom_under_2pl_and_ordering",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.ladder_of_2pl_and_order",
             "SeLe4n.Kernel.Concurrency.KernelOperation",
             "SeLe4n.Kernel.Concurrency.KernelOperation.ofEndpointCall",
             "SeLe4n.Kernel.Concurrency.KernelOperation.ofReplyRecv",
             "SeLe4n.Kernel.Concurrency.LockKey.lt_asymm",
             "SeLe4n.Kernel.Concurrency.LockKey.lt_irrefl",
+            "SeLe4n.Kernel.Concurrency.LockKey.lt_strict",
+            "SeLe4n.Kernel.Concurrency.LockKey.lt_strict_classes",
             "SeLe4n.Kernel.Concurrency.LockKey.lt_trans",
             "SeLe4n.Kernel.Concurrency.ReachesPlus",
             "SeLe4n.Kernel.Concurrency.ReachesPlus_mono",
@@ -75648,8 +75654,6 @@
             "SeLe4n.Kernel.Concurrency.blockedAt",
             "SeLe4n.Kernel.Concurrency.blockedWaitsFor",
             "SeLe4n.Kernel.Concurrency.blockedWaitsFor_wanted_lt",
-            "SeLe4n.Kernel.Concurrency.boundedWait_under_2pl",
-            "SeLe4n.Kernel.Concurrency.conflictWaitGraph_acyclic_under_2pl",
             "SeLe4n.Kernel.Concurrency.conflictWaitsFor",
             "SeLe4n.Kernel.Concurrency.conflictWaitsFor_sub_blockedWaitsFor",
             "SeLe4n.Kernel.Concurrency.contendersAhead",
@@ -75658,7 +75662,6 @@
             "SeLe4n.Kernel.Concurrency.coreAcquiresInOrder_of_prefix",
             "SeLe4n.Kernel.Concurrency.coreFollows2PL",
             "SeLe4n.Kernel.Concurrency.coreFollows2PL_of_prefix",
-            "SeLe4n.Kernel.Concurrency.deadlockFreedom_under_2pl_and_ordering",
             "SeLe4n.Kernel.Concurrency.executionAcquiresInLockKeyOrder",
             "SeLe4n.Kernel.Concurrency.executionFollows2PL",
             "SeLe4n.Kernel.Concurrency.executionOfHeld",
@@ -75667,13 +75670,10 @@
             "SeLe4n.Kernel.Concurrency.heldAll_realizes_heldBy",
             "SeLe4n.Kernel.Concurrency.heldBy",
             "SeLe4n.Kernel.Concurrency.insertOrMerge_size_le",
-            "SeLe4n.Kernel.Concurrency.ladder_of_2pl_and_order",
-            "SeLe4n.Kernel.Concurrency.lockOrder_strict",
-            "SeLe4n.Kernel.Concurrency.lockOrder_strict_classes",
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_size_le",
             "SeLe4n.Kernel.Concurrency.lockSetOfList_size_le",
-            "SeLe4n.Kernel.Concurrency.lockSetTransitions_within_bound",
             "SeLe4n.Kernel.Concurrency.maxLockSetSize",
+            "SeLe4n.Kernel.Concurrency.maxLockSetSize_bounds_ipcLockSets",
             "SeLe4n.Kernel.Concurrency.mutualBlocked",
             "SeLe4n.Kernel.Concurrency.noDeadlock",
             "SeLe4n.Kernel.Concurrency.noDeadlockDec",
@@ -77413,8 +77413,8 @@
         },
         {
           "kind": "theorem",
-          "name": "withLockSet_satisfies_strict_2PL",
-          "full_name": "SeLe4n.Kernel.Concurrency.withLockSet_satisfies_strict_2PL",
+          "name": "acquireOrder_releaseOrder_strict_2PL",
+          "full_name": "SeLe4n.Kernel.Concurrency.acquireOrder_releaseOrder_strict_2PL",
           "line": 277,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -80170,8 +80170,8 @@
         },
         {
           "kind": "theorem",
-          "name": "vspaceMap_capabilityOps_share_serialization",
-          "full_name": "SeLe4n.Kernel.Concurrency.vspaceMap_capabilityOps_share_serialization",
+          "name": "stateLevelLock_shared_by_vspaceMap_and_capabilityOps",
+          "full_name": "SeLe4n.Kernel.Concurrency.stateLevelLock_shared_by_vspaceMap_and_capabilityOps",
           "line": 1988,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -80207,8 +80207,8 @@
         },
         {
           "kind": "theorem",
-          "name": "capabilityOps_footprints_share_serialization",
-          "full_name": "SeLe4n.Kernel.Concurrency.capabilityOps_footprints_share_serialization",
+          "name": "stateLevelLock_written_by_capabilityOps",
+          "full_name": "SeLe4n.Kernel.Concurrency.stateLevelLock_written_by_capabilityOps",
           "line": 2022,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -81133,8 +81133,8 @@
         },
         {
           "kind": "theorem",
-          "name": "capsCarryingIpcArms_footprints_share_serialization",
-          "full_name": "SeLe4n.Kernel.Concurrency.capsCarryingIpcArms_footprints_share_serialization",
+          "name": "stateLevelLock_written_by_capsCarryingIpcArms",
+          "full_name": "SeLe4n.Kernel.Concurrency.stateLevelLock_written_by_capsCarryingIpcArms",
           "line": 3507,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -84365,8 +84365,8 @@
         },
         {
           "kind": "theorem",
-          "name": "queued_writer_admission_requires_empty_state",
-          "full_name": "SeLe4n.Kernel.Concurrency.queued_writer_admission_requires_empty_state",
+          "name": "QueuedRwLockConcrete.writer_admission_requires_empty_state",
+          "full_name": "SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.writer_admission_requires_empty_state",
           "line": 1141,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -85423,8 +85423,8 @@
         },
         {
           "kind": "theorem",
-          "name": "stutter_no_mode_store",
-          "full_name": "SeLe4n.Kernel.Concurrency.stutter_no_mode_store",
+          "name": "QueuedStutter.no_mode_store",
+          "full_name": "SeLe4n.Kernel.Concurrency.QueuedStutter.no_mode_store",
           "line": 2499,
           "called": [
             "SeLe4n.Kernel.Concurrency.QueuedRwLockOp",
@@ -86145,8 +86145,8 @@
         },
         {
           "kind": "theorem",
-          "name": "queuedRwLock_refines_rwLockSpec",
-          "full_name": "SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec",
+          "name": "RwLockState.refined_by_queuedRwLock",
+          "full_name": "SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock",
           "line": 4210,
           "called": [
             "SeLe4n.Kernel.Concurrency.ListQueuedBlocks",
@@ -86164,8 +86164,8 @@
         },
         {
           "kind": "theorem",
-          "name": "queuedRwLock_admits_in_spec_order",
-          "full_name": "SeLe4n.Kernel.Concurrency.queuedRwLock_admits_in_spec_order",
+          "name": "RwLockState.waiters_hold_queuedRwLock_tickets_in_order",
+          "full_name": "SeLe4n.Kernel.Concurrency.RwLockState.waiters_hold_queuedRwLock_tickets_in_order",
           "line": 4234,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -86175,9 +86175,9 @@
             "SeLe4n.Kernel.Concurrency.QueuedRwLockOp",
             "SeLe4n.Kernel.Concurrency.RwLockOp",
             "SeLe4n.Kernel.Concurrency.RwLockState.applyOp",
+            "SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld",
             "SeLe4n.Kernel.Concurrency.queuedFoldBlock",
-            "SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec",
             "SeLe4n.Kernel.Concurrency.queuedSim_waiter_ticket",
             "SeLe4n.Kernel.Concurrency.queuedWriterOffset"
           ]
@@ -86304,9 +86304,9 @@
             "SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.unheld",
             "SeLe4n.Kernel.Concurrency.QueuedRwLockOp",
             "SeLe4n.Kernel.Concurrency.RwLockOp",
+            "SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld",
             "SeLe4n.Kernel.Concurrency.queuedFoldBlock",
-            "SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec",
             "SeLe4n.Kernel.Concurrency.queuedSim"
           ]
         }
@@ -86368,8 +86368,8 @@
         },
         {
           "kind": "theorem",
-          "name": "releaseBudgetTicks_rpi5_phase_witness",
-          "full_name": "SeLe4n.Kernel.Concurrency.releaseBudgetTicks_rpi5_phase_witness",
+          "name": "releaseBudgetCycles_rpi5_phase_witness",
+          "full_name": "SeLe4n.Kernel.Concurrency.releaseBudgetCycles_rpi5_phase_witness",
           "line": 133,
           "called": [
             "SeLe4n.Kernel.Architecture.HardwareTimerConfig",
@@ -88579,8 +88579,8 @@
         },
         {
           "kind": "theorem",
-          "name": "promote_readers_empty_writer_head",
-          "full_name": "SeLe4n.Kernel.Concurrency.promote_readers_empty_writer_head",
+          "name": "RwLockState.promote_readers_empty_writer_head",
+          "full_name": "SeLe4n.Kernel.Concurrency.RwLockState.promote_readers_empty_writer_head",
           "line": 3405,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -90263,8 +90263,8 @@
         },
         {
           "kind": "theorem",
-          "name": "writer_at_head_admitted_by_writer_release",
-          "full_name": "SeLe4n.Kernel.Concurrency.writer_at_head_admitted_by_writer_release",
+          "name": "RwLockState.writer_at_head_admitted_by_writer_release",
+          "full_name": "SeLe4n.Kernel.Concurrency.RwLockState.writer_at_head_admitted_by_writer_release",
           "line": 7874,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -90719,8 +90719,8 @@
         },
         {
           "kind": "theorem",
-          "name": "rwLock_reader_liveness",
-          "full_name": "SeLe4n.Kernel.Concurrency.rwLock_reader_liveness",
+          "name": "RwLockExecution.reader_liveness",
+          "full_name": "SeLe4n.Kernel.Concurrency.RwLockExecution.reader_liveness",
           "line": 8869,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -91995,8 +91995,8 @@
         },
         {
           "kind": "theorem",
-          "name": "rust_rwLock_refines_lean_honest",
-          "full_name": "SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest",
+          "name": "RwLockState.refined_by_rust_rwLock_honest",
+          "full_name": "SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest",
           "line": 1618,
           "called": [
             "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp",
@@ -92022,11 +92022,11 @@
             "SeLe4n.Kernel.Concurrency.RwLockOp",
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Kernel.Concurrency.RwLockState.applyOp",
+            "SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest",
             "SeLe4n.Kernel.Concurrency.RwLockState.wf",
             "SeLe4n.Kernel.Concurrency.concreteFoldBlock",
             "SeLe4n.Kernel.Concurrency.listHonestBlocks_listCorresponds",
             "SeLe4n.Kernel.Concurrency.rustImplementsRwLock",
-            "SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest",
             "SeLe4n.Kernel.Concurrency.rwLockSim"
           ]
         },
@@ -92040,10 +92040,10 @@
             "SeLe4n.Kernel.Concurrency.ListHonestBlocks",
             "SeLe4n.Kernel.Concurrency.RwLockOp",
             "SeLe4n.Kernel.Concurrency.RwLockState.applyOp",
+            "SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld_wf",
             "SeLe4n.Kernel.Concurrency.concreteFoldBlock",
-            "SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest",
             "SeLe4n.Kernel.Concurrency.rwLockSim",
             "SeLe4n.Kernel.Concurrency.rwLockSim_unheld"
           ]
@@ -92321,8 +92321,8 @@
         },
         {
           "kind": "theorem",
-          "name": "strictly_2pl_preserved",
-          "full_name": "SeLe4n.Kernel.Concurrency.strictly_2pl_preserved",
+          "name": "KernelTransitionInstance.ofWithLockSet_followsStrict2PL",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet_followsStrict2PL",
           "line": 249,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -92339,9 +92339,9 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet_followsStrict2PL",
             "SeLe4n.Kernel.Concurrency.LockSet",
             "SeLe4n.Kernel.Concurrency.scheduleFollowsStrict2PL",
-            "SeLe4n.Kernel.Concurrency.strictly_2pl_preserved",
             "SeLe4n.Model.SystemState"
           ]
         },
@@ -92512,8 +92512,8 @@
         },
         {
           "kind": "theorem",
-          "name": "conflictGraph_acyclic",
-          "full_name": "SeLe4n.Kernel.Concurrency.conflictGraph_acyclic",
+          "name": "conflictPrecedes_acyclic",
+          "full_name": "SeLe4n.Kernel.Concurrency.conflictPrecedes_acyclic",
           "line": 453,
           "called": [
             "SeLe4n.Kernel.Concurrency.ConflictAcyclic",
@@ -92777,8 +92777,8 @@
         },
         {
           "kind": "theorem",
-          "name": "serializability_under_2pl",
-          "full_name": "SeLe4n.Kernel.Concurrency.serializability_under_2pl",
+          "name": "KernelTransitionInstance.serializability_under_2pl",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl",
           "line": 747,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance",
@@ -92794,15 +92794,15 @@
         },
         {
           "kind": "theorem",
-          "name": "serializability_under_2pl_exists",
-          "full_name": "SeLe4n.Kernel.Concurrency.serializability_under_2pl_exists",
+          "name": "KernelTransitionInstance.serializability_under_2pl_exists",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_exists",
           "line": 763,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl",
             "SeLe4n.Kernel.Concurrency.commitSort",
             "SeLe4n.Kernel.Concurrency.outOfOrderCommute",
             "SeLe4n.Kernel.Concurrency.serialEquivalent",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl",
             "SeLe4n.Model.SystemState"
           ]
         },
@@ -92820,8 +92820,8 @@
         },
         {
           "kind": "theorem",
-          "name": "serializability_of_readOnly_schedule",
-          "full_name": "SeLe4n.Kernel.Concurrency.serializability_of_readOnly_schedule",
+          "name": "KernelTransitionInstance.serializability_of_readOnly_schedule",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_of_readOnly_schedule",
           "line": 795,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance",
@@ -92835,8 +92835,8 @@
         },
         {
           "kind": "theorem",
-          "name": "commitSorted_respects_conflictPrecedes",
-          "full_name": "SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictPrecedes",
+          "name": "KernelTransitionInstance.commitSorted_respects_conflictPrecedes",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.commitSorted_respects_conflictPrecedes",
           "line": 812,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance",
@@ -92845,13 +92845,13 @@
         },
         {
           "kind": "theorem",
-          "name": "commitSorted_respects_conflictOrder",
-          "full_name": "SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictOrder",
+          "name": "KernelTransitionInstance.commitSorted_respects_conflictOrder",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.commitSorted_respects_conflictOrder",
           "line": 839,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.commitSorted_respects_conflictPrecedes",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.followsStrict2PL",
-            "SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictPrecedes",
             "SeLe4n.Kernel.Concurrency.conflictOrder",
             "SeLe4n.Kernel.Concurrency.conflictOrder_implies_conflictPrecedes"
           ]
@@ -92910,18 +92910,18 @@
         },
         {
           "kind": "theorem",
-          "name": "serializability_under_2pl_of_conflicts_ordered",
-          "full_name": "SeLe4n.Kernel.Concurrency.serializability_under_2pl_of_conflicts_ordered",
+          "name": "KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered",
           "line": 937,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommute",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl",
             "SeLe4n.Kernel.Concurrency.commitSort",
             "SeLe4n.Kernel.Concurrency.conflictsCommitOrdered",
             "SeLe4n.Kernel.Concurrency.ktiSharesConflictingLock",
             "SeLe4n.Kernel.Concurrency.outOfOrderCommute_of_conflictsCommitOrdered",
             "SeLe4n.Kernel.Concurrency.serialEquivalent",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl",
             "SeLe4n.Model.SystemState"
           ]
         },
@@ -93011,8 +93011,8 @@
         },
         {
           "kind": "theorem",
-          "name": "disjointField_actionsCommute",
-          "full_name": "SeLe4n.Kernel.Concurrency.disjointField_actionsCommute",
+          "name": "KernelTransitionInstance.actionsCommute_of_disjointField",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommute_of_disjointField",
           "line": 1025,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -93126,8 +93126,8 @@
         },
         {
           "kind": "theorem",
-          "name": "singleCore_proof_preservation",
-          "full_name": "SeLe4n.Kernel.Concurrency.singleCore_proof_preservation",
+          "name": "withLockSet_singleCore_proof_preservation",
+          "full_name": "SeLe4n.Kernel.Concurrency.withLockSet_singleCore_proof_preservation",
           "line": 1158,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -93435,8 +93435,8 @@
         },
         {
           "kind": "theorem",
-          "name": "serializability_under_2pl_obs",
-          "full_name": "SeLe4n.Kernel.Concurrency.serializability_under_2pl_obs",
+          "name": "KernelTransitionInstance.serializability_under_2pl_obs",
+          "full_name": "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_obs",
           "line": 1476,
           "called": [
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance",
@@ -93575,9 +93575,18 @@
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommuteObs",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommute_of_action_id_left",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommute_of_action_id_right",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommute_of_disjointField",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommute_symm",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.commitSorted_respects_conflictOrder",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.commitSorted_respects_conflictPrecedes",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.followsStrict2PL",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet_followsStrict2PL",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_of_readOnly_schedule",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_exists",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_obs",
+            "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered",
             "SeLe4n.Kernel.Concurrency.KernelTransitionInstance.wellBehavedObs",
             "SeLe4n.Kernel.Concurrency.SerializabilityTheorem",
             "SeLe4n.Kernel.Concurrency.applySequential",
@@ -93598,23 +93607,20 @@
             "SeLe4n.Kernel.Concurrency.commitSort_obs",
             "SeLe4n.Kernel.Concurrency.commitSort_perm",
             "SeLe4n.Kernel.Concurrency.commitSort_sorted",
-            "SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictOrder",
-            "SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictPrecedes",
             "SeLe4n.Kernel.Concurrency.commutesWithSmaller",
             "SeLe4n.Kernel.Concurrency.commutesWithSmaller_of_perm",
-            "SeLe4n.Kernel.Concurrency.conflictGraph_acyclic",
             "SeLe4n.Kernel.Concurrency.conflictOrder",
             "SeLe4n.Kernel.Concurrency.conflictOrder_commit_le",
             "SeLe4n.Kernel.Concurrency.conflictOrder_implies_conflictPrecedes",
             "SeLe4n.Kernel.Concurrency.conflictOrder_sharesConflictingLock",
             "SeLe4n.Kernel.Concurrency.conflictPrecedes",
+            "SeLe4n.Kernel.Concurrency.conflictPrecedes_acyclic",
             "SeLe4n.Kernel.Concurrency.conflictPrecedes_asymm",
             "SeLe4n.Kernel.Concurrency.conflictPrecedes_irreflexive",
             "SeLe4n.Kernel.Concurrency.conflictPrecedes_strict_total_of_distinct_commit",
             "SeLe4n.Kernel.Concurrency.conflictPrecedes_total_of_distinct_commit",
             "SeLe4n.Kernel.Concurrency.conflictReaches_commitTime_lt",
             "SeLe4n.Kernel.Concurrency.conflictsCommitOrdered",
-            "SeLe4n.Kernel.Concurrency.disjointField_actionsCommute",
             "SeLe4n.Kernel.Concurrency.insertByCommitTime",
             "SeLe4n.Kernel.Concurrency.insertByCommitTime_commutingReorder",
             "SeLe4n.Kernel.Concurrency.insertByCommitTime_obs",
@@ -93643,16 +93649,9 @@
             "SeLe4n.Kernel.Concurrency.scheduleFollowsStrict2PL_of_ofWithLockSet",
             "SeLe4n.Kernel.Concurrency.serialEquivalent",
             "SeLe4n.Kernel.Concurrency.serialEquivalent_refl",
-            "SeLe4n.Kernel.Concurrency.serializability_of_readOnly_schedule",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl_exists",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl_obs",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl_of_conflicts_ordered",
             "SeLe4n.Kernel.Concurrency.setSchedulerAction",
             "SeLe4n.Kernel.Concurrency.setTlbAction",
             "SeLe4n.Kernel.Concurrency.setTlb_setScheduler_commute",
-            "SeLe4n.Kernel.Concurrency.singleCore_proof_preservation",
-            "SeLe4n.Kernel.Concurrency.strictly_2pl_preserved",
             "SeLe4n.Kernel.Concurrency.updateObjectAt_actionObsCongr",
             "SeLe4n.Kernel.Concurrency.updateObjectAt_actionPreservesInvExt",
             "SeLe4n.Kernel.Concurrency.updateObjectAt_get?",
@@ -93660,7 +93659,8 @@
             "SeLe4n.Kernel.Concurrency.updateObjectAt_preserves_invExt",
             "SeLe4n.Kernel.Concurrency.updateObjectAt_wellBehavedObs",
             "SeLe4n.Kernel.Concurrency.withLockSet_invariant_preserved",
-            "SeLe4n.Kernel.Concurrency.withLockSet_observation_eq_action"
+            "SeLe4n.Kernel.Concurrency.withLockSet_observation_eq_action",
+            "SeLe4n.Kernel.Concurrency.withLockSet_singleCore_proof_preservation"
           ]
         },
         {
@@ -95268,8 +95268,8 @@
         },
         {
           "kind": "theorem",
-          "name": "rust_ticketLock_refines_lean",
-          "full_name": "SeLe4n.Kernel.Concurrency.rust_ticketLock_refines_lean",
+          "name": "TicketLockState.refined_by_rust_ticketLock",
+          "full_name": "SeLe4n.Kernel.Concurrency.TicketLockState.refined_by_rust_ticketLock",
           "line": 655,
           "called": [
             "SeLe4n.Kernel.Concurrency.ConcreteTicketLockOp",
@@ -458952,9 +458952,9 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.KernelExecution",
+            "SeLe4n.Kernel.Concurrency.KernelExecution.boundedWait_under_2pl",
             "SeLe4n.Kernel.Concurrency.KernelOperation",
             "SeLe4n.Kernel.Concurrency.WCRT",
-            "SeLe4n.Kernel.Concurrency.boundedWait_under_2pl",
             "SeLe4n.Kernel.Concurrency.executionAcquiresInLockKeyOrder",
             "SeLe4n.Kernel.Concurrency.executionFollows2PL",
             "SeLe4n.Kernel.Concurrency.maxLockSetSize",
@@ -573909,7 +573909,7 @@
     {
       "module": "SeLe4n.Testing.ClaimSubjectCensus",
       "path": "SeLe4n/Testing/ClaimSubjectCensus.lean",
-      "declaration_count": 6,
+      "declaration_count": 5,
       "declarations": [
         {
           "kind": "def",
@@ -574148,49 +574148,9 @@
         },
         {
           "kind": "def",
-          "name": "lockStatementsUnstated",
-          "full_name": "SeLe4n.Testing.ClaimSubjectCensus.lockStatementsUnstated",
-          "line": 270,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.boundedWait_under_2pl",
-            "SeLe4n.Kernel.Concurrency.capabilityOps_footprints_share_serialization",
-            "SeLe4n.Kernel.Concurrency.capsCarryingIpcArms_footprints_share_serialization",
-            "SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictOrder",
-            "SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictPrecedes",
-            "SeLe4n.Kernel.Concurrency.conflictGraph_acyclic",
-            "SeLe4n.Kernel.Concurrency.conflictWaitGraph_acyclic_under_2pl",
-            "SeLe4n.Kernel.Concurrency.deadlockFreedom_under_2pl_and_ordering",
-            "SeLe4n.Kernel.Concurrency.disjointField_actionsCommute",
-            "SeLe4n.Kernel.Concurrency.ladder_of_2pl_and_order",
-            "SeLe4n.Kernel.Concurrency.lockOrder_strict",
-            "SeLe4n.Kernel.Concurrency.lockOrder_strict_classes",
-            "SeLe4n.Kernel.Concurrency.lockSetTransitions_within_bound",
-            "SeLe4n.Kernel.Concurrency.promote_readers_empty_writer_head",
-            "SeLe4n.Kernel.Concurrency.queuedRwLock_admits_in_spec_order",
-            "SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec",
-            "SeLe4n.Kernel.Concurrency.queued_writer_admission_requires_empty_state",
-            "SeLe4n.Kernel.Concurrency.releaseBudgetTicks_rpi5_phase_witness",
-            "SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest",
-            "SeLe4n.Kernel.Concurrency.rust_ticketLock_refines_lean",
-            "SeLe4n.Kernel.Concurrency.rwLock_reader_liveness",
-            "SeLe4n.Kernel.Concurrency.serializability_of_readOnly_schedule",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl_exists",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl_obs",
-            "SeLe4n.Kernel.Concurrency.serializability_under_2pl_of_conflicts_ordered",
-            "SeLe4n.Kernel.Concurrency.singleCore_proof_preservation",
-            "SeLe4n.Kernel.Concurrency.strictly_2pl_preserved",
-            "SeLe4n.Kernel.Concurrency.stutter_no_mode_store",
-            "SeLe4n.Kernel.Concurrency.vspaceMap_capabilityOps_share_serialization",
-            "SeLe4n.Kernel.Concurrency.withLockSet_satisfies_strict_2PL",
-            "SeLe4n.Kernel.Concurrency.writer_at_head_admitted_by_writer_release"
-          ]
-        },
-        {
-          "kind": "def",
           "name": "otherStatementsUnstated",
           "full_name": "SeLe4n.Testing.ClaimSubjectCensus.otherStatementsUnstated",
-          "line": 305,
+          "line": 270,
           "called": [
             "SeLe4n.HashSet_contains_insert_iff",
             "SeLe4n.Kernel.Architecture.IpcBufferValidation.ipcBuffer_within_page",
@@ -574353,11 +574313,10 @@
           "kind": "def",
           "name": "unstatedSubjects",
           "full_name": "SeLe4n.Testing.ClaimSubjectCensus.unstatedSubjects",
-          "line": 467,
+          "line": 432,
           "called": [
             "SeLe4n.Testing.ClaimSubject.censusFailures",
             "SeLe4n.Testing.ClaimSubjectCensus.committedStateSpelledOut",
-            "SeLe4n.Testing.ClaimSubjectCensus.lockStatementsUnstated",
             "SeLe4n.Testing.ClaimSubjectCensus.operationOverArbitraryState",
             "SeLe4n.Testing.ClaimSubjectCensus.otherStatementsUnstated",
             "SeLe4n.Testing.ClaimSubjectCensus.pinnedSubjects"
@@ -578590,6 +578549,8 @@
             "SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.nextTicket_only_moves_by_take_ticket",
             "SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.nowServing_only_moves_by_pass_turn",
             "SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.nowServing_pass_turn_step",
+            "SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.writer_admission_requires_empty_state",
+            "SeLe4n.Kernel.Concurrency.QueuedStutter.no_mode_store",
             "SeLe4n.Kernel.Concurrency.QueuedTicketWf.preserved_along",
             "SeLe4n.Kernel.Concurrency.Refinement.concreteFoldBlock_eq_foldBlock",
             "SeLe4n.Kernel.Concurrency.Refinement.foldBlock_append",
@@ -578598,18 +578559,20 @@
             "SeLe4n.Kernel.Concurrency.Refinement.queuedFoldBlock_eq_foldBlock",
             "SeLe4n.Kernel.Concurrency.Refinement.ticketFoldBlock_eq_foldBlock",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.queued_not_holder",
+            "SeLe4n.Kernel.Concurrency.RwLockExecution.reader_liveness",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.stateAt_length",
             "SeLe4n.Kernel.Concurrency.RwLockState.admits_read",
             "SeLe4n.Kernel.Concurrency.RwLockState.admits_write",
+            "SeLe4n.Kernel.Concurrency.RwLockState.promote_readers_empty_writer_head",
             "SeLe4n.Kernel.Concurrency.RwLockState.wf_writer_not_in_readers",
+            "SeLe4n.Kernel.Concurrency.RwLockState.writer_at_head_admitted_by_writer_release",
             "SeLe4n.Kernel.Concurrency.SmpCompletionPhase.mem_all",
             "SeLe4n.Kernel.Concurrency.TicketLockState.release_noop",
             "SeLe4n.Kernel.Concurrency.TicketLockState.tryAcquire_noop_of_held",
             "SeLe4n.Kernel.Concurrency.TicketLockState.tryAcquire_noop_of_pending",
+            "SeLe4n.Kernel.Concurrency.acquireOrder_releaseOrder_strict_2PL",
             "SeLe4n.Kernel.Concurrency.bklAcquire_held",
             "SeLe4n.Kernel.Concurrency.canonicalCores_length_le",
-            "SeLe4n.Kernel.Concurrency.capabilityOps_footprints_share_serialization",
-            "SeLe4n.Kernel.Concurrency.capsCarryingIpcArms_footprints_share_serialization",
             "SeLe4n.Kernel.Concurrency.coreIdOfUInt64?_eq_none",
             "SeLe4n.Kernel.Concurrency.declaresStaticLockFootprint_false_iff",
             "SeLe4n.Kernel.Concurrency.dedupCrossCoreSgis_nodup_cores",
@@ -578726,24 +578689,21 @@
             "SeLe4n.Kernel.Concurrency.perCoreStatsSelect_sgis",
             "SeLe4n.Kernel.Concurrency.perCoreStatsSelect_syscalls",
             "SeLe4n.Kernel.Concurrency.perCoreStatsSelect_timerTicks",
-            "SeLe4n.Kernel.Concurrency.promote_readers_empty_writer_head",
             "SeLe4n.Kernel.Concurrency.queuedLedgerCores_length",
             "SeLe4n.Kernel.Concurrency.queuedSim_head_waiter",
             "SeLe4n.Kernel.Concurrency.queuedSim_no_writer",
             "SeLe4n.Kernel.Concurrency.queuedSim_outstanding",
             "SeLe4n.Kernel.Concurrency.queuedSim_outstanding_le",
-            "SeLe4n.Kernel.Concurrency.queued_writer_admission_requires_empty_state",
             "SeLe4n.Kernel.Concurrency.recordCommittedCurrentThreadHw_none_is_clear",
             "SeLe4n.Kernel.Concurrency.recordCommittedCurrentThreadHw_some_is_switch",
             "SeLe4n.Kernel.Concurrency.recordCurrentThreadHw_none",
             "SeLe4n.Kernel.Concurrency.recordCurrentThreadHw_some",
+            "SeLe4n.Kernel.Concurrency.releaseBudgetCycles_rpi5_phase_witness",
             "SeLe4n.Kernel.Concurrency.releaseBudgetCycles_unit",
             "SeLe4n.Kernel.Concurrency.releaseBudgetTicks_monotone",
-            "SeLe4n.Kernel.Concurrency.releaseBudgetTicks_rpi5_phase_witness",
             "SeLe4n.Kernel.Concurrency.rwLockSim_preserved_by_load",
             "SeLe4n.Kernel.Concurrency.rwLock_queued_admissionStepAfter_bounded_write",
             "SeLe4n.Kernel.Concurrency.rwLock_reader_admissionStepAfter_bounded",
-            "SeLe4n.Kernel.Concurrency.rwLock_reader_liveness",
             "SeLe4n.Kernel.Concurrency.rwLock_refinement_preservation_noop",
             "SeLe4n.Kernel.Concurrency.size_le_10_over",
             "SeLe4n.Kernel.Concurrency.size_le_11_over",
@@ -578761,21 +578721,20 @@
             "SeLe4n.Kernel.Concurrency.stallChangedCores_eq",
             "SeLe4n.Kernel.Concurrency.stallsOn_of_unchanged",
             "SeLe4n.Kernel.Concurrency.stallsOn_self",
-            "SeLe4n.Kernel.Concurrency.stutter_no_mode_store",
+            "SeLe4n.Kernel.Concurrency.stateLevelLock_shared_by_vspaceMap_and_capabilityOps",
+            "SeLe4n.Kernel.Concurrency.stateLevelLock_written_by_capabilityOps",
+            "SeLe4n.Kernel.Concurrency.stateLevelLock_written_by_capsCarryingIpcArms",
             "SeLe4n.Kernel.Concurrency.suspendFootprintOf_eq",
             "SeLe4n.Kernel.Concurrency.suspendFootprintOf_isSome_iff",
             "SeLe4n.Kernel.Concurrency.ticketRange_drop",
             "SeLe4n.Kernel.Concurrency.ticketRange_getElem?",
             "SeLe4n.Kernel.Concurrency.ticketRange_tail",
-            "SeLe4n.Kernel.Concurrency.vspaceMap_capabilityOps_share_serialization",
             "SeLe4n.Kernel.Concurrency.waiters_nonempty_of_mem",
             "SeLe4n.Kernel.Concurrency.wf_queued_writer_implies_holder",
             "SeLe4n.Kernel.Concurrency.withLockSet_empty",
             "SeLe4n.Kernel.Concurrency.withLockSet_eq_decomposition",
-            "SeLe4n.Kernel.Concurrency.withLockSet_satisfies_strict_2PL",
             "SeLe4n.Kernel.Concurrency.writerEnterOps_no_mode_store",
             "SeLe4n.Kernel.Concurrency.writerWaitDepth_non_increase_across_window",
-            "SeLe4n.Kernel.Concurrency.writer_at_head_admitted_by_writer_release",
             "SeLe4n.Kernel.abiEntryGate_cspaceRoot",
             "SeLe4n.Kernel.abiEntryGate_lookupSlot_root",
             "SeLe4n.Kernel.abiEntryLockOperands_caller",

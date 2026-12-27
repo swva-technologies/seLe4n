@@ -14,12 +14,12 @@ import SeLe4n.Testing.DeclarationKind
 /-!
 # WS-RR RR7.18 — every declared lock footprint has a size bound, at its full arity
 
-`boundedWait_under_2pl`, the `KernelOperation` invariant and the whole WCRT
+`KernelExecution.boundedWait_under_2pl`, the `KernelOperation` invariant and the whole WCRT
 surface take `S.size ≤ maxLockSetSize` as a premise.  A footprint with no such
 theorem has no premise there at all — the reasoning is *silent* about it rather
 than conservative, which is strictly worse than a loose bound.
 
-`lockSetTransitions_within_bound` is a hand-written conjunction, and the
+`maxLockSetSize_bounds_ipcLockSets` is a hand-written conjunction, and the
 register's §6 finding 15 is what a hand-written conjunction cannot do: notice
 that it is missing members.  It bounded thirty-one of the tree's footprints, and
 nothing said what the tree's footprints were.
@@ -82,7 +82,7 @@ open Lean Elab Command Meta
 /-- The suffix a footprint's size bound must carry.  One spelling, so a bound
 under any other name is a bound this census cannot find — which is deliberate:
 a caller looking for the bound of `lockSet_foo` must be able to find it by
-name, and `lockSetTransitions_within_bound` cites bare names too. -/
+name, and `maxLockSetSize_bounds_ipcLockSets` cites bare names too. -/
 def boundSuffix : String := "_size_le"
 
 /-- Footprints that legitimately carry no `_size_le`, each with the reason.

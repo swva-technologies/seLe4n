@@ -274,7 +274,7 @@ in ascending order AND releases in descending order.
 This is the strict-2PL aggregator that combines SM3.C.5 and
 SM3.C.6 into a single witness — useful as an architectural anchor
 for SM3.D's deadlock-freedom proof. -/
-theorem withLockSet_satisfies_strict_2PL (S : LockSet) :
+theorem acquireOrder_releaseOrder_strict_2PL (S : LockSet) :
     (acquireOrder S).Pairwise (· ≤ ·) ∧
     (releaseOrder S).Pairwise (· ≥ ·) :=
   ⟨lockSet_acquired_in_order S, lockSet_released_in_reverse S⟩

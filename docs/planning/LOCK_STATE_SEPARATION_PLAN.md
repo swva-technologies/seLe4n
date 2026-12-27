@@ -212,7 +212,7 @@ New module `SeLe4n/Kernel/Concurrency/Locks/LockState.lean`:
   `LockState`; `acquireAll_establishes_lockSetHeld` loses its object-presence
   hypothesis (a ghost lock exists for every key).
 - The refinement lift: a `LockState` is the product of per-key specifications,
-  so the per-key chain `queuedRwLock_refines_rwLockSpec` lifts to "the ghost
+  so the per-key chain `RwLockState.refined_by_queuedRwLock` lifts to "the ghost
   op sequence a bracket applies to key `k` is a `RwLockOp` list the per-lock
   refinement covers" — one lemma, no change to the 4,263-line file.
 - `LockKind.objStore` stays a kind until LS3.3: the per-object primitives
