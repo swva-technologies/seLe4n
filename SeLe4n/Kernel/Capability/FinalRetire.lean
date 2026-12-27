@@ -650,7 +650,7 @@ def retireMemoryObject (executingCore : Concurrency.CoreId) (x : SeLe4n.ObjId)
 /-- **An object left in the store without a capability** (`named`, the word
 `slotFinalObject` read; nothing for `0`): its id range is marked, so no untyped
 of the range is reset while it lives (`retypeResetAdmitted`). -/
-@[inline] def strandFinalPools (named : UInt64) (pools : Array ObjIdPool) : Array ObjIdPool :=
+@[inline] def strandFinalPools (named : UInt64) (pools : IdPools) : IdPools :=
   if named = 0 then pools else strandObjId pools ⟨named⟩
 
 /-- **Whether the object a final delete leaves in the store is an ASID pool**
@@ -747,7 +747,7 @@ theorem retireFinalObject_cases (ec : Concurrency.CoreId) (target named : UInt64
 pool of the object it leaves in the store: any property of the pools both keep,
 the retire keeps. -/
 theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target named : UInt64)
-    (st : SystemState) (Q : Array ObjIdPool → Prop) (h0 : Q st.idPools)
+    (st : SystemState) (Q : IdPools → Prop) (h0 : Q st.idPools)
     (hStep : target ≠ 0 → ∀ P, Q P → Q (returnObjId P (⟨target⟩ : SeLe4n.ObjId)))
     (hStrand : named ≠ 0 → ∀ P, Q P → Q (strandObjId P (⟨named⟩ : SeLe4n.ObjId))) :
     Q (retireFinalObject ec target named st).idPools := by

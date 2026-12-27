@@ -1876,7 +1876,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
        | .error (e, s) => e == .objectStoreCapacityExceeded &&
            s.objectIds.length == full.objectIds.length &&
            s.machine.kernelHeapFreeBytes == full.machine.kernelHeapFreeBytes &&
-           s.idPools.size == full.idPools.size &&
+           s.idPools.toArray.size == full.idPools.toArray.size &&
            (s.getCNode? cnId).map (fun cn => (cn.lookup (SeLe4n.Slot.ofNat 2)).isNone)
              == some true
        | .ok _ => false)

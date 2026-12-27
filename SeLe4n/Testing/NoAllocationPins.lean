@@ -121,7 +121,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Model.SystemState.releaseLinkScheduler", 1),
   ("bignum", "SeLe4n.Model.SystemState.releasePredBefore", 1),
   ("bignum", "SeLe4n.Model.SystemState.releaseUnlinkScheduler", 1),
-  ("bignum", "SeLe4n.Model.poolIndexWord", 2),
   ("bignum", "SeLe4n.Platform.FFI.applyLedgerFrom", 26),
   ("bignum", "SeLe4n.Platform.FFI.syscallCapFaultOfW", 1),
   ("bignum", "SeLe4n.WordVec.zero._redArg", 1),

@@ -86,7 +86,7 @@ theorem retypeWindowAddressRefusal_none {st : SystemState} {untypedId : SeLe4n.O
 
 /-- **A window's id below `drawableObjIds` is a free id of some pool**: entry
 `m` below the top of the pool whose range holds the untyped's id. -/
-theorem windowObjId_mem_free {pools : Array ObjIdPool} {U : SeLe4n.ObjId} {m : Nat}
+theorem windowObjId_mem_free {pools : IdPools} {U : SeLe4n.ObjId} {m : Nat}
     (h : m < drawableObjIds pools U) :
     ∃ (k : Nat) (p : ObjIdPool), pools[k]? = some p ∧ windowObjId pools U m ∈ p.free.toList := by
   have hd := drawnObjId?_eq_windowObjId h

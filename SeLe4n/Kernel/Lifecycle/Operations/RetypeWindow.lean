@@ -580,7 +580,7 @@ draw of ids from the pools (WS-SX SX53.1, D87).  What the carves keep and the
 draw keeps, the window keeps (`RetypeWindowSteps.rel`,
 `RetypeWindowSteps.preserves`). -/
 inductive RetypeWindowSteps : SystemState → SystemState → Prop
-  | mk {st s1 : SystemState} (chain : RetypeCarveChain st s1) (pools : Array ObjIdPool) :
+  | mk {st s1 : SystemState} (chain : RetypeCarveChain st s1) (pools : IdPools) :
       RetypeWindowSteps st { s1 with idPools := pools }
 
 /-- **What every single carve and the draw do, the window does.** -/
@@ -590,7 +590,7 @@ theorem RetypeWindowSteps.rel {P : SystemState → Prop} {R : SystemState → Sy
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
     (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → R s s1)
-    (hDraw : ∀ {s : SystemState} (pools : Array ObjIdPool), P s → R s { s with idPools := pools })
+    (hDraw : ∀ {s : SystemState} (pools : IdPools), P s → R s { s with idPools := pools })
     {st st' : SystemState} (h : RetypeWindowSteps st st') (hP : P st) : R st st' := by
   cases h with
   | mk chain pools =>
@@ -600,7 +600,7 @@ theorem RetypeWindowSteps.rel {P : SystemState → Prop} {R : SystemState → Sy
 theorem RetypeWindowSteps.preserves {P : SystemState → Prop}
     (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
-    (hDraw : ∀ {s : SystemState} (pools : Array ObjIdPool), P s → P { s with idPools := pools })
+    (hDraw : ∀ {s : SystemState} (pools : IdPools), P s → P { s with idPools := pools })
     {st st' : SystemState} (h : RetypeWindowSteps st st') (hP : P st) : P st' := by
   cases h with
   | mk chain pools => exact hDraw pools (chain.preserves hKeep hP)
@@ -677,7 +677,7 @@ noncomputable def untypedRetypeWindowCodeNat (srcCnode : SeLe4n.ObjId) (srcSlot 
 the state the window starts in. -/
 theorem untypedRetypeWindowCodeNat_eq_ofWords (src dst : CSpaceAddr) (untypedId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (pools : Array ObjIdPool) (count : Nat) :
+    (pools : IdPools) (count : Nat) :
     ∀ (i c : Nat) (st : SystemState), st.idPools = pools →
     untypedRetypeWindowCodeNat src.cnode src.slot dst.cnode dst.slot untypedId k n dom core
         count i c st =
@@ -773,7 +773,7 @@ theorem untypedRetypeWindowCode_eq_natCode (srcCnode : SeLe4n.ObjId) (srcSlot : 
 for carves below `2 ^ 64`. -/
 theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (pools : Array ObjIdPool) (count i c : Nat) (st : SystemState) (hP : st.idPools = pools)
+    (pools : IdPools) (count i c : Nat) (st : SystemState) (hP : st.idPools = pools)
     (h : i + c < 2 ^ 64) :
     untypedRetypeWindowCode src.cnode src.slot dst.cnode dst.slot untypedId k n dom core
         count (UInt64.ofNat i) (UInt64.ofNat c) st =

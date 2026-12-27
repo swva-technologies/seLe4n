@@ -1769,8 +1769,9 @@ def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
     config.bootVSpaceRoot.all (fun v => decide (0 < v.id.toNat ∧ v.id.toNat < maxObjects))
 
 /-- **WS-SX SX53.1 (D87): the sixteenth `wellFormed` conjunct — the id ranges
-    are placed.**  No two ranges meet; the ranges, the idle threads, the
-    interrupt nodes and the boot VSpace root fit the object table
+    are placed.**  They number fewer than `2 ^ 32`, the count an id pools
+    value holds (`IdPools.size_lt`); no two ranges meet; the ranges, the idle
+    threads, the interrupt nodes and the boot VSpace root fit the object table
     (`maxObjects`), so the boot's objects and free ids do
     (`bootFromPlatformCheckedStartedFor_idPoolsCounted`); no range holds the
     sentinel, an idle thread's id, an interrupt node's or the boot VSpace
@@ -1780,7 +1781,8 @@ def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
     the boot gives a label lies in one of them.  A configuration with no range
     admits no retype, so its objects need none. -/
 def objIdRangesPlaced (config : PlatformConfig) : Bool :=
-  extentsPairwiseDisjoint config.objIdRanges &&
+  decide (config.objIdRanges.length < 2 ^ 32) &&
+    extentsPairwiseDisjoint config.objIdRanges &&
     decide (extentsTotalSize config.objIdRanges + SeLe4n.Kernel.Concurrency.numCores +
       InterruptLineSet.capacity + 1 ≤ maxObjects) &&
     config.objIdRanges.all (fun r =>
@@ -1794,6 +1796,14 @@ def objIdRangesPlaced (config : PlatformConfig) : Bool :=
     (config.objIdRanges.isEmpty ||
       (labelledBootObjIds config).all fun x => config.objIdRanges.any fun r => objIdInRange r x) &&
     bootObjIdsIndexed config
+
+/-- A placed configuration names fewer than `2 ^ 32` ranges, the count an id
+pools value holds (`IdPools.size_lt`). -/
+theorem objIdRangesPlaced_length {config : PlatformConfig}
+    (h : objIdRangesPlaced config = true) : config.objIdRanges.length < 2 ^ 32 := by
+  unfold objIdRangesPlaced at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.1.1.1.1.1
 
 /-- The sixteenth conjunct's diagnostic. -/
 def objIdRangePlacementBootError : String :=
@@ -9134,7 +9144,7 @@ theorem emptyBoot_bootLinkedShape :
 theorem emptyBoot_proofLayerInvariantBundle :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
       (bootFromPlatform { initialObjects := [] }).state :=
-  have hP : (bootFromPlatform { initialObjects := [] }).state.idPools = #[] := rfl
+  have hP : (bootFromPlatform { initialObjects := [] }).state.idPools = IdPools.empty := rfl
   proofLayerInvariantBundle_of_bootLinkedShape _ emptyBoot_bootLinkedShape
     (fun _ _ hp => by rw [hP] at hp; simp at hp)
     ⟨fun _ _ _ _ hp => by rw [hP] at hp; simp at hp, fun _ _ hp => by rw [hP] at hp; simp at hp,
@@ -9144,7 +9154,7 @@ theorem emptyBoot_proofLayerInvariantBundle :
       rw [hP]
       have := bootFromPlatform_objectIndex_length_le ({ initialObjects := [] } : PlatformConfig)
       simp only [List.length_nil] at this
-      simp only [List.map_nil, List.sum_nil]
+      simp only [IdPools.empty_toArray, Array.toList_empty, List.map_nil, List.sum_nil]
       unfold maxObjects; omega)
     (fun x hx => by
       have hO := ((bootFromPlatform { initialObjects := [] }).hLifecycleConsistent.index x).mp hx
