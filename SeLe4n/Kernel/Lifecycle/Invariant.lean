@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Lifecycle.Operations
+import SeLe4n.Kernel.Lifecycle.Operations.UntypedReset
 import SeLe4n.Kernel.Lifecycle.Invariant.SuspendPreservation
 
 /-!
@@ -519,5 +520,103 @@ theorem untypedMemoryInvariant_of_pristine {st : SystemState}
 -- ============================================================================
 -- S6-D: Memory scrubbing preserves lifecycle invariants
 -- ============================================================================
+
+-- ============================================================================
+-- WS-UC UC8: the carve keeps the regions cleared
+-- ============================================================================
+
+/-- **A carve's untyped stage keeps the regions cleared**, when it carves at or
+past the capability's free index (`hIdx`: the capability has a derivation
+child, or its reset has run and left the index at `0`).  It writes no memory,
+names no object but the fresh child, which no capability names yet, and moves
+the capability's free index up past the carve. -/
+theorem untypedStage_preserves_untypedRegionsCleared
+    (st st' : SystemState) (authority : CSpaceAddr) (untypedId childId : SeLe4n.ObjId)
+    (newObj : KernelObject) (allocSize : Nat)
+    (hObjInv : st.objects.invExt)
+    (hNewSlots : ∀ s, newObj.slotCap s = none)
+    (hChildUnnamed : ∀ r cap, st.slotCapAt r = some cap → cap.target ≠ .object childId)
+    (hStep : UntypedStage authority untypedId childId newObj allocSize st st')
+    (hIdx : ∀ cap ut, SystemState.lookupSlotCap st authority = some cap →
+      st.objects[untypedId]? = some (.untyped ut) →
+      cap.freeIndex ≤ alignedCarveIndex newObj.objectType allocSize ut
+        (retypeFreeIndex st authority cap))
+    (hC : untypedRegionsCleared st) : untypedRegionsCleared st' := by
+  rcases untypedStage_ok_decompose st st' authority untypedId childId newObj allocSize hStep with
+    ⟨ut, cap, stCh, hObj, _hNotDev, _hAllocSz, hLookup, _hAuth, hAlloc, hStoreChild, rfl⟩
+  have hObjInvCh := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStoreChild
+  have hLk := cspaceLookupSlot_ok_lookupSlotCap hLookup
+  obtain ⟨cnA, hObjA, hLkA⟩ := SystemState.lookupSlotCap_cnode hLk
+  have hSlotA : st.slotCapAt authority = some cap := by
+    rw [SystemState.slotCapAt_of_object hObjA]; exact hLkA
+  generalize hI : alignedCarveIndex newObj.objectType allocSize ut
+    (retypeFreeIndex st authority cap) = idx at hAlloc
+  have hLe : cap.freeIndex ≤ idx := hI ▸ hIdx cap ut hLk hObj
+  have hFreshId := untypedStage_childId_fresh authority untypedId childId newObj allocSize
+    st _ hStep
+  have hNeAC : authority.cnode ≠ childId := by
+    intro h; rw [← h, hObjA] at hFreshId; cases hFreshId
+  have hObjACh : stCh.objects[authority.cnode]? = some (.cnode cnA) := by
+    rw [storeObject_objects_ne _ _ _ _ _ hNeAC hObjInv hStoreChild]; exact hObjA
+  have slots : ∀ r c,
+      (setCapFreeIndex stCh authority (idx + allocSize)).slotCapAt r = some c →
+      (r = authority ∧ c = cap.withFreeIndex (idx + allocSize)) ∨
+      (r ≠ authority ∧ st.slotCapAt r = some c) := by
+    intro r c hR
+    by_cases hA : r.cnode = authority.cnode
+    · have hO' := setCapFreeIndex_objects_self (idx := idx + allocSize) hObjInvCh hObjACh
+      rw [← hA] at hO'
+      rw [SystemState.slotCapAt_of_object hO'] at hR
+      simp only [KernelObject.slotCap] at hR
+      by_cases hS : r.slot = authority.slot
+      · left
+        have hr : r = authority := by
+          rw [← SlotRef.mk_cnode_slot r, ← SlotRef.mk_cnode_slot authority, hA, hS]
+        rw [hS, CNode.setFreeIndex_of_lookup hLkA,
+          CNode.lookup_insert_eq _ _ _ (CNode.slotsUnique_holds _)
+            (CNode.slotAddressable_of_lookup _ _ _ hLkA)] at hR
+        cases hR; exact ⟨hr, rfl⟩
+      · right
+        rw [CNode.lookup_setFreeIndex_ne _ _ (Ne.symm hS)] at hR
+        refine ⟨fun h => hS (h ▸ rfl), ?_⟩
+        rw [SystemState.slotCapAt_of_object (hA ▸ hObjA)]; exact hR
+    · right
+      refine ⟨fun h => hA (h ▸ rfl), ?_⟩
+      unfold SystemState.slotCapAt SystemState.getObject? at hR ⊢
+      rw [setCapFreeIndex_objects_ne hObjInvCh hA] at hR
+      by_cases hC : r.cnode = childId
+      · rw [hC, storeObject_objects_eq _ _ _ _ hObjInv hStoreChild] at hR
+        simp [hNewSlots] at hR
+      rwa [storeObject_objects_ne _ _ _ _ _ hC hObjInv hStoreChild] at hR
+  have hTgt : cap.target = .object untypedId := by
+    unfold lifecycleRetypeAuthority at _hAuth
+    simpa using _hAuth
+  have hNeUC : untypedId ≠ childId := by
+    intro h; rw [← h, hObj] at hFreshId; cases hFreshId
+  refine untypedRegionsCleared_of_capsKept ?_ ?_ hC
+  · intro a; right
+    rw [setCapFreeIndex_machine, storeObject_machine_eq _ _ _ _ hStoreChild]
+  · intro r c oid u hR hT hU
+    rcases slots r c hR with ⟨_, hc⟩ | ⟨_, hPre⟩
+    · subst hc
+      rw [Capability.withFreeIndex_target, hTgt] at hT
+      cases hT
+      have hNeA : untypedId ≠ authority.cnode := by
+        intro h; rw [h, hObjA] at hObj; cases hObj
+      rw [setCapFreeIndex_objects_ne hObjInvCh hNeA,
+        storeObject_objects_ne _ _ _ _ _ hNeUC hObjInv hStoreChild] at hU
+      refine ⟨authority, cap, hSlotA, hTgt, hU, ?_⟩
+      have hFit : idx + allocSize ≤ ut.regionSize := by
+        unfold UntypedObject.canAllocate at hAlloc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hAlloc; exact hAlloc.2
+      rw [Capability.withFreeIndex_freeIndex_of_lt _
+        (Nat.lt_of_le_of_lt hFit ut.regionSize_lt)]
+      omega
+    · have hNeC : oid ≠ childId := fun h => hChildUnnamed r c hPre (h ▸ hT)
+      have hNeA : oid ≠ authority.cnode := by
+        intro h; rw [h, setCapFreeIndex_objects_self hObjInvCh hObjACh] at hU; cases hU
+      rw [setCapFreeIndex_objects_ne hObjInvCh hNeA,
+        storeObject_objects_ne _ _ _ _ _ hNeC hObjInv hStoreChild] at hU
+      exact ⟨r, c, hPre, hT, hU, Nat.le_refl _⟩
 
 end SeLe4n.Kernel
