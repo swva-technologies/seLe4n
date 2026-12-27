@@ -28219,7 +28219,11 @@ mod tests {
                     .ok()
                     .and_then(|t| object_size(t, size_bits))
                     .unwrap_or(0);
-                assert_eq!(charged_bytes(tag, size_bits), abi, "tag {tag}, size {size_bits}");
+                assert_eq!(
+                    charged_bytes(tag, size_bits),
+                    abi,
+                    "tag {tag}, size {size_bits}"
+                );
             }
         }
         assert_eq!(ASID_POOL_BYTES, 8192);

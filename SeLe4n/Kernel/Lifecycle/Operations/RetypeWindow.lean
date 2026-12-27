@@ -834,30 +834,4 @@ theorem untypedRetypeWindowRefusalCode_eq_req (st : SystemState) (src dst : CSpa
   rw [untypedRetypeWindowRefusalCode_eq st src dst _ _ count (req.domainWord dom0)
     (req.coreWord core0), CarveRequest.ofWords_words]
 
-/-- **A window as compiled**: the compiled refusal, then the compiled carves
-and their ids' draw at the request's own words, with the loops counted in words
-(`untypedRetypeWindowRefusalCodeW`, `untypedRetypeWindowResultCodeW`).  The
-syscall arm runs the same two at the count its decode bounds
-(`dispatchRetypeByR_eq`) (the suites run its test copy). -/
-noncomputable def untypedRetypeWindowCompiled (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
-    Kernel Unit :=
-  fun st =>
-    match untypedRetypeWindowRefusalCodeW st src dst req.kindWord req.sizeWord count
-        (UInt64.ofNat count) with
-    | some e => .error e
-    | none => .ok ((), untypedRetypeWindowResultCodeW src.cnode src.slot dst.cnode dst.slot
-        req.kindWord req.sizeWord (req.domainWord default) (req.coreWord default) count
-        (UInt64.ofNat count) st)
-
-/-- **The compiled window is the window**, for any count below `2 ^ 64` (every
-count the syscall decode admits is below `windowWordBound`). -/
-theorem untypedRetypeWindowCompiled_eq (src dst : CSpaceAddr) (req : CarveRequest)
-    (count : Nat) (st : SystemState) (h : count < 2 ^ 64) :
-    untypedRetypeWindowCompiled src dst req count st = untypedRetypeWindow src dst req count st := by
-  unfold untypedRetypeWindow untypedRetypeWindowCompiled
-  rw [untypedRetypeWindowRefusalCodeW_eq _ _ _ _ _ _ h,
-    untypedRetypeWindowRefusalCode_eq_req st src dst default default req count,
-    untypedRetypeWindowResultCodeW_eq _ _ _ _ _ _ _ _ count st h,
-    untypedRetypeWindowResultCode_eq src dst default default req count st]
-
 end SeLe4n.Kernel

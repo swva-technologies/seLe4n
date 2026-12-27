@@ -849,11 +849,11 @@ def poolIndexWord (pools : IdPools) (id : SeLe4n.ObjId) (i : UInt32) : Nat :=
   if h : i.toNat < pools.toArray.size then
     if pools.toArray[i.toNat].holds id then i.toNat else poolIndexWord pools id (i + 1)
   else pools.toArray.size
-termination_by pools.toArray.size - i.toNat
-decreasing_by
-  have := pools.size_lt
-  rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
-  omega
+  termination_by pools.toArray.size - i.toNat
+  decreasing_by
+    have := pools.size_lt
+    rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+    omega
 
 theorem poolIndexWord_eq (pools : IdPools) (id : SeLe4n.ObjId) :
     ∀ (n : Nat) (i : UInt32), pools.toArray.size - i.toNat = n →
@@ -879,10 +879,10 @@ theorem poolIndexWord_eq (pools : IdPools) (id : SeLe4n.ObjId) :
       rw [poolIndexWord, dite_eq_right hi, he,
         show pools.toArray.size = pools.toArray.toList.length by simp, List.drop_length]
       simp
-termination_by n => n
-decreasing_by
-  all_goals (have := pools.size_lt; subst hn
-             rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]; omega)
+  termination_by n => n
+  decreasing_by
+    all_goals (have := pools.size_lt; subst hn
+               rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]; omega)
 
 /-- **`poolIndexOf?` is the word walk**: the index it answers, when below the
 pools' count. -/

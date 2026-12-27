@@ -1409,6 +1409,12 @@ def nonExecutedTransitionsPlain : List Name :=
   -- statement runs as (`untypedRetypeObject_eq_code`, a `@[csimp]`): host
   -- suites drive it; the kernel carves through the window.
   , `SeLe4n.Kernel.untypedRetypeObjectCode
+  -- WS-UC UC7: the window's carve loop and result over a `Nat` count, the
+  -- statement the compiled word loops are proven equal to
+  -- (`untypedRetypeWindowCode_eq_natCode`, `untypedRetypeWindowResultCodeW_eq`);
+  -- the routed arm runs the word forms.
+  , `SeLe4n.Kernel.untypedRetypeWindowCodeNat
+  , `SeLe4n.Kernel.untypedRetypeWindowResultCode
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).
   , `SeLe4n.Kernel.switchDomainOnCore

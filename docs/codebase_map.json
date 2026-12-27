@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "uc7-local",
-      "commit_sha": "835673d3382461c1016919a3d63fd7be56a6c190",
-      "tree_sha": "2e25103d1e97642412a7d5432a6fcb7d1382a77a",
-      "committed_at_utc": "2026-12-27T05:16:19+00:00"
+      "commit_sha": "eda55a01ff397ec094e68fbf9c2413b6d8af94f4",
+      "tree_sha": "772a21ca5af0d65597357f1a3668cc35501828e2",
+      "committed_at_utc": "2026-12-27T05:18:18+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "3e46210b52503dbb736a3c11da4c8bda8891b995661ed6e21b403f7ed2304dcc"
+    "source_digest": "043f02769b889a5a5e81d88615d91cc1192a47a3c1bd8f2d687ba178da535737"
   },
   "summary": {
     "module_count": 851,
-    "declaration_count": 41032
+    "declaration_count": 41030
   },
   "readme_sync": {
     "version": "0.37.210",
     "lean_toolchain": "v4.37.1",
     "production_files": 785,
-    "production_loc": 682398,
+    "production_loc": 682378,
     "test_files": 66,
     "test_loc": 85628,
-    "proved_theorem_lemma_decls": 27088,
+    "proved_theorem_lemma_decls": 27087,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -352157,7 +352157,7 @@
     {
       "module": "SeLe4n.Kernel.Lifecycle.Operations.RetypeWindow",
       "path": "SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean",
-      "declaration_count": 56,
+      "declaration_count": 54,
       "declarations": [
         {
           "kind": "def",
@@ -352998,40 +352998,6 @@
             "SeLe4n.Kernel.untypedRetypeWindowRefusal",
             "SeLe4n.Kernel.untypedRetypeWindowRefusalCode",
             "SeLe4n.Kernel.untypedRetypeWindowRefusalCode_eq",
-            "SeLe4n.Model.SystemState"
-          ]
-        },
-        {
-          "kind": "def",
-          "name": "untypedRetypeWindowCompiled",
-          "full_name": "SeLe4n.Kernel.untypedRetypeWindowCompiled",
-          "line": 842,
-          "called": [
-            "SeLe4n.Kernel.CSpaceAddr",
-            "SeLe4n.Kernel.CarveRequest",
-            "SeLe4n.Kernel.CarveRequest.coreWord",
-            "SeLe4n.Kernel.CarveRequest.domainWord",
-            "SeLe4n.Kernel.CarveRequest.kindWord",
-            "SeLe4n.Kernel.CarveRequest.sizeWord",
-            "SeLe4n.Kernel.untypedRetypeWindowRefusalCodeW",
-            "SeLe4n.Kernel.untypedRetypeWindowResultCodeW",
-            "SeLe4n.Model.Kernel"
-          ]
-        },
-        {
-          "kind": "theorem",
-          "name": "untypedRetypeWindowCompiled_eq",
-          "full_name": "SeLe4n.Kernel.untypedRetypeWindowCompiled_eq",
-          "line": 854,
-          "called": [
-            "SeLe4n.Kernel.CSpaceAddr",
-            "SeLe4n.Kernel.CarveRequest",
-            "SeLe4n.Kernel.untypedRetypeWindow",
-            "SeLe4n.Kernel.untypedRetypeWindowCompiled",
-            "SeLe4n.Kernel.untypedRetypeWindowRefusalCodeW_eq",
-            "SeLe4n.Kernel.untypedRetypeWindowRefusalCode_eq_req",
-            "SeLe4n.Kernel.untypedRetypeWindowResultCodeW_eq",
-            "SeLe4n.Kernel.untypedRetypeWindowResultCode_eq",
             "SeLe4n.Model.SystemState"
           ]
         }
@@ -588844,7 +588810,7 @@
           "kind": "def",
           "name": "nonExecutedTransitionsPrivate",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate",
-          "line": 1475,
+          "line": 1481,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.privateIn"
           ]
@@ -588853,7 +588819,7 @@
           "kind": "def",
           "name": "nonExecutedTransitions",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitions",
-          "line": 1521,
+          "line": 1527,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPlain",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate"
@@ -588863,21 +588829,21 @@
           "kind": "def",
           "name": "standsBesideLive",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.standsBesideLive",
-          "line": 1547,
+          "line": 1553,
           "called": []
         },
         {
           "kind": "def",
           "name": "reconciliationViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.reconciliationViolations",
-          "line": 1566,
+          "line": 1572,
           "called": []
         },
         {
           "kind": "def",
           "name": "pinSides",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides",
-          "line": 1599,
+          "line": 1605,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf"
           ]
@@ -588886,7 +588852,7 @@
           "kind": "def",
           "name": "pinRelatesPrograms",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms",
-          "line": 1631,
+          "line": 1637,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides"
           ]
@@ -588895,7 +588861,7 @@
           "kind": "def",
           "name": "pinViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinViolations",
-          "line": 1644,
+          "line": 1650,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms"
           ]
@@ -588904,7 +588870,7 @@
           "kind": "theorem",
           "name": "pinWitnessConjunctionOfReflexivity",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
-          "line": 1684,
+          "line": 1690,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -588914,7 +588880,7 @@
           "kind": "theorem",
           "name": "pinWitnessReflexiveOverBoth",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessReflexiveOverBoth",
-          "line": 1692,
+          "line": 1698,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -588924,7 +588890,7 @@
           "kind": "theorem",
           "name": "pinWitnessBothOnOneSide",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
-          "line": 1699,
+          "line": 1705,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -588934,7 +588900,7 @@
           "kind": "def",
           "name": "pinCheckWitnesses",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnesses",
-          "line": 1704,
+          "line": 1710,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
@@ -588945,7 +588911,7 @@
           "kind": "def",
           "name": "pinCheckWitnessViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnessViolations",
-          "line": 1716,
+          "line": 1722,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.carrierFixpointRefusalViolations",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.committingExports",
@@ -589607,7 +589573,7 @@
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.CarveRequest",
-            "SeLe4n.Kernel.untypedRetypeWindowCompiled",
+            "SeLe4n.Kernel.untypedRetypeWindow",
             "SeLe4n.Model.Capability.target",
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
@@ -589741,7 +589707,7 @@
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.SyscallGate",
             "SeLe4n.Kernel.syscallInvokeTyped",
-            "SeLe4n.Kernel.untypedRetypeWindowCompiled",
+            "SeLe4n.Kernel.untypedRetypeWindow",
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.CNode",
             "SeLe4n.Model.CNode.ofList",
@@ -610317,7 +610283,7 @@
             "SeLe4n.Kernel.CarveRequest.sizeWord",
             "SeLe4n.Kernel.CarveRequest.windowHeapBytesW",
             "SeLe4n.Kernel.untypedRetypeObject",
-            "SeLe4n.Kernel.untypedRetypeWindowCompiled",
+            "SeLe4n.Kernel.untypedRetypeWindow",
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.CNode.ofList",
             "SeLe4n.Model.Capability.of",
@@ -610341,7 +610307,7 @@
           "line": 1821,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
-            "SeLe4n.Kernel.untypedRetypeWindowCompiled",
+            "SeLe4n.Kernel.untypedRetypeWindow",
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.CNode.ofList",
             "SeLe4n.Model.Capability.of",

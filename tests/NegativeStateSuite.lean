@@ -1801,7 +1801,7 @@ def runRetypeHeapPayloadChecks : IO Unit := do
      | .error e1, .error e2 => e1 == e2
      | _, _ => false)
   let windowAt (free : Nat) :=
-    SeLe4n.Kernel.untypedRetypeWindowCompiled (slotAt 0) (slotAt 2) .notification 1
+    SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 2) .notification 1
       ((withNextObjId carved 156).withKernelHeapFreeBytes free)
   expectErr "window heap refusal at 4096 free bytes" (windowAt 4096) (.untypedRegionExhausted left)
   expectErr "window heap refusal with no free bytes" (windowAt 0) (.untypedRegionExhausted left)
@@ -1859,7 +1859,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
       boundary.capacity == SeLe4n.Model.bootTableCapacity &&
       boundary.capacity == noResize.capacity && (boundary[(⟨155⟩ : SeLe4n.ObjId)]?).isSome &&
       (noResize[(⟨155⟩ : SeLe4n.ObjId)]?).isSome)
-  match SeLe4n.Kernel.untypedRetypeWindowCompiled (slotAt 0) (slotAt 1) .notification 1
+  match SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 1) .notification 1
       (withNextObjId padded 155) with
   | .error e => throw <| IO.userError s!"capacity: the carve at maxObjects - 1 failed: {repr e}"
   | .ok (_, full) =>
@@ -1869,7 +1869,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
     -- WS-UC UC3: the carve's own insert, at the boundary, kept the array.
     expectCond "capacity" "the carve at maxObjects - 1 does not grow the store"
       (full.objects.capacity == SeLe4n.Model.bootTableCapacity)
-    let next := SeLe4n.Kernel.untypedRetypeWindowCompiled (slotAt 0) (slotAt 2) .notification 1
+    let next := SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 2) .notification 1
     expectErr "the next carve finds its range empty" (next full) .objectStoreCapacityExceeded
     expectCond "capacity" "the refusal is answered in the state it was handed"
       (match RefusalCarrying.ofKernel next full with
