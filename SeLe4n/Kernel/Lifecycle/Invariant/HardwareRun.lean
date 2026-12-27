@@ -139,7 +139,7 @@ inductive HwRun (entry : SystemState → SystemState → Prop) :
 /-- **What each kernel entry owes a run**: from a state `I` holds in, with the
 ledger drained, the entry leaves `I` holding once drained, and carries the
 hardware's cleared bytes across the writes it records.  The retype discharges
-it (`untypedRetypeInvoke_hwEntryObligation`); the other entries' discharge is
+it (`untypedRetypeInvoke_hwEntryCleared`); the other entries' discharge is
 WS-PK's carry. -/
 def HwEntryObligation (entry : SystemState → SystemState → Prop) (I : SystemState → Prop) :
     Prop :=
