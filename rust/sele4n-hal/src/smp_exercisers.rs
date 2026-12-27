@@ -26672,6 +26672,17 @@ fn fault_entries() -> Option<bool> {
             return Some(false);
         }
     }
+    // Two threads of different labels share the core's FP/SIMD registers,
+    // the timer masked across each run so only their yields switch them.
+    for first in [true, false] {
+        let which = if first { " (first call)" } else { "" };
+        let saved = crate::interrupts::disable_interrupts();
+        let ok = fp_alternates_across_domains(which);
+        crate::interrupts::restore_interrupts(saved);
+        if !ok {
+            return Some(false);
+        }
+    }
     if !unmeasured(
         &delete_handler,
         "the fault handler's capability was not deleted",
@@ -26679,6 +26690,141 @@ fn fault_entries() -> Option<bool> {
         return Some(false);
     }
     Some(true)
+}
+
+/// The value the root task leaves in `d0` before it yields the core.
+#[cfg(feature = "hw_target")]
+const FP_ROOT_MARKER: u64 = 0xa5a5_0000_0000_00a1;
+/// The value the upper-domain thread leaves in `d0` before it yields the core.
+#[cfg(feature = "hw_target")]
+const FP_UPPER_MARKER: u64 = 0x5a5a_0000_0000_00b2;
+
+/// Write `value` into the executing PE's `d0`.  The kernel and this crate are
+/// built without FP/SIMD code, so `d0` holds what the last load or the thread
+/// left there; the instruction is encoded by hand for the same reason
+/// (`fmov d0, x9`).
+#[cfg(feature = "hw_target")]
+fn fp_write_d0(value: u64) {
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: called only after an access whose restore lifted the FP/SIMD
+    // trap for the thread the core resumes, so the write cannot trap; it
+    // changes `d0` alone, which no kernel code reads.
+    unsafe {
+        core::arch::asm!(".inst 0x9e670120", in("x9") value, options(nostack, preserves_flags));
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    let _ = value;
+}
+
+/// Read the executing PE's `d0` (`fmov x9, d0`, encoded by hand as above).
+#[cfg(feature = "hw_target")]
+fn fp_read_d0() -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    {
+        let value: u64;
+        // SAFETY: as in `fp_write_d0`: the trap is lifted, and the read
+        // changes nothing.
+        unsafe {
+            core::arch::asm!(".inst 0x9e660009", out("x9") value, options(nostack, preserves_flags));
+        }
+        value
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    0
+}
+
+/// One FP/SIMD access by the thread core 0 runs, measured: it must load (the
+/// core owns nobody's registers when the trap fires,
+/// `Architecture.fpOwner_none_of_trapArmed`), and `d0` must then hold
+/// `expected`, the value that thread left there before it last yielded, or
+/// anything but `foreign` on its first access.
+#[cfg(feature = "hw_target")]
+fn fp_domain_access(
+    name: &'static str,
+    which: &str,
+    expected: Option<u64>,
+    foreign: u64,
+) -> bool {
+    if heap_allocations_trap(&fp_access(name), which) != Some(true) {
+        return false;
+    }
+    if !TRAP_LOADED_FP.load(Ordering::SeqCst) {
+        crate::kprintln!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the access loaded no \
+             context, so the core still owned a thread's registers when the trap fired"
+        );
+        return false;
+    }
+    let d0 = fp_read_d0();
+    let ok = match expected {
+        Some(value) => d0 == value,
+        None => d0 != foreign,
+    };
+    if !ok {
+        crate::kprintln!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: d0={d0:#x} after the \
+             load, expected {expected:#x?}, never {foreign:#x}"
+        );
+    }
+    ok
+}
+
+/// **Two threads in different domains alternate on the FP/SIMD registers
+/// across traps**: the root task (boot domain) and a thread carved from the
+/// untrusted-domain untyped (upper domain), given the root task's spaces and
+/// priority, are the core's only runnable threads, and each yield hands the
+/// core to the other.  Each access traps, loads the faulting thread's own
+/// saved context and leaves a marker in `d0`; each yield's release saves the
+/// marker into the yielding thread's TCB.  Twice round, each access checks
+/// that `d0` holds its own thread's marker and never the other's: no value
+/// one domain leaves in the registers is ever seen by the other, and none is
+/// lost.  The accesses and the yields are measured; the upper thread's setup
+/// and delete are not.
+#[cfg(feature = "hw_target")]
+fn fp_alternates_across_domains(which: &str) -> bool {
+    let setup = [
+        UPPER_THREAD_CARVE,
+        set_space(
+            "fp-domains-upper-set-space",
+            UPPER_THREAD_CAP,
+            [ENDPOINT_CAP, CNODE_CAP, VSPACE_CAP],
+            0,
+            ROOT_IPC_BUFFER,
+        ),
+        set_priority(
+            "fp-domains-upper-set-priority",
+            TCB_SET_PRIORITY,
+            UPPER_THREAD_CAP,
+            PARTNER_PRIORITY,
+            ROOT_IPC_BUFFER,
+        ),
+        invocation("fp-domains-upper-resume", TCB_RESUME, UPPER_THREAD_CAP, [0; 4]),
+    ];
+    let root_yields = kernel_step("fp-domains-root-yields", YIELD);
+    let upper_yields = kernel_step("fp-domains-upper-yields", YIELD);
+    if !unmeasured_all(&setup, "the upper-domain thread's setup failed") {
+        return false;
+    }
+    let mut root_has = None;
+    let mut upper_has = None;
+    for _ in 0..2 {
+        if !fp_domain_access("fp-domains-root-access", which, root_has, FP_UPPER_MARKER) {
+            return false;
+        }
+        fp_write_d0(FP_ROOT_MARKER);
+        root_has = Some(FP_ROOT_MARKER);
+        if heap_allocations_round_trip(&root_yields, which) != Some(true)
+            || !fp_domain_access("fp-domains-upper-access", which, upper_has, FP_ROOT_MARKER)
+        {
+            return false;
+        }
+        fp_write_d0(FP_UPPER_MARKER);
+        upper_has = Some(FP_UPPER_MARKER);
+        if heap_allocations_round_trip(&upper_yields, which) != Some(true) {
+            return false;
+        }
+    }
+    unmeasured(&UPPER_THREAD_DELETE, "the upper-domain thread was not deleted")
 }
 
 /// Dispatch one round trip through the syscall seam with IRQs masked, reading
