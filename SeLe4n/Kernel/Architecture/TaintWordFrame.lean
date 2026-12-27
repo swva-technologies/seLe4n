@@ -250,8 +250,8 @@ theorem timeSlicePositive_of_objectsAgreeOffTaint
   have h1 := h tid hr
   split
   · rename_i t hT
-    obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    rw [h0] at h1; exact h1
+    obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h1; exact h1
   · trivial
 
 theorem currentTimeSlicePositive_of_objectsAgreeOffTaint
@@ -264,8 +264,8 @@ theorem currentTimeSlicePositive_of_objectsAgreeOffTaint
     simp only [hc]
     split
     · rename_i t hT
-      obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-      rw [h0] at h; exact h
+      obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h; exact h
     · trivial
 
 theorem contextMatchesCurrent_of_objectsAgreeOffTaint
@@ -277,8 +277,8 @@ theorem contextMatchesCurrent_of_objectsAgreeOffTaint
     simp only [hc]
     split
     · rename_i t hT
-      obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-      rw [h0] at h; exact h
+      obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h; exact h
     · trivial
   · rename_i hc; simp [hc]
 
@@ -297,8 +297,8 @@ theorem schedulerPriorityMatch_of_objectsAgreeOffTaint
   have h1 := h tid hr
   split
   · rename_i t hT
-    obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    rw [h0] at h1; exact h1
+    obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h1; exact h1
   · trivial
 
 theorem schedulerInvariantBundleFull_of_objectsAgreeOffTaint
@@ -369,8 +369,8 @@ theorem effectiveParamsMatchRunQueue_of_objectsAgreeOffTaint
   have h1 := h tid hr
   split
   · rename_i t hT
-    obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    rw [h0] at h1; exact h1
+    obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h1; exact h1
   · trivial
 
 theorem schedulerInvariantBundleExtended_of_objectsAgreeOffTaint

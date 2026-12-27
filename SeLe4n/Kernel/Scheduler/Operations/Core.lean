@@ -130,7 +130,9 @@ theorem restoreIncomingContext_preserves_timeSlicePositive
   have hSched : (restoreIncomingContext st tid).scheduler = st.scheduler := restoreIncomingContext_scheduler st tid
   have hMemOrig : t ∈ st.scheduler.runnable := by rwa [← hSched]
   have hOrig := hInv t hMemOrig
-  simp only [restoreIncomingContext_objects]; exact hOrig
+  have hGet : (restoreIncomingContext st tid).getTcb? t = st.getTcb? t := by
+    simp only [SystemState.getTcb?, restoreIncomingContext_objects]
+  rw [hGet]; exact hOrig
 
 /-- WS-H12c: After `restoreIncomingContext st tid`, when `st.objects[tid.toObjId]?`
 is a TCB, the machine register file equals that TCB's `registerContext`. -/

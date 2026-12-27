@@ -270,7 +270,7 @@ theorem storeObject_preserves_contextMatchesCurrent
     contextMatchesCurrent st' := by
   have hSched : st'.scheduler = st.scheduler := storeObject_scheduler_eq st st' oid obj hStore
   have hMach : st'.machine = st.machine := storeObject_machine_eq st st' oid obj hStore
-  unfold contextMatchesCurrent at hInv ⊢; rw [hSched, hMach]
+  unfold contextMatchesCurrent SystemState.getTcb? at hInv ⊢; rw [hSched, hMach]
   cases hCur : (st.scheduler.currentOnCore bootCoreId) with
   | none => trivial
   | some tid =>
@@ -358,7 +358,7 @@ theorem contextMatchesCurrent_of_objectsAgreeOffRunLinks {st st' : SystemState}
     (hCur : st'.scheduler.currentOnCore bootCoreId = st.scheduler.currentOnCore bootCoreId)
     (hRegs : st'.machine.regs = st.machine.regs) (hInv : contextMatchesCurrent st) :
     contextMatchesCurrent st' := by
-  unfold contextMatchesCurrent at hInv ⊢
+  unfold contextMatchesCurrent SystemState.getTcb? at hInv ⊢
   rw [hCur, hRegs]
   cases hc : st.scheduler.currentOnCore bootCoreId with
   | none => trivial
