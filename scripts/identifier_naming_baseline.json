@@ -2,34 +2,34 @@
  "AK6_A": {
   "tests/fixtures/main_trace_smoke.expected": 1
  },
- "Ak8Coverage": {
-  "tests/Ak8CoverageSuite.lean": 3
+ "CheckedStoreCoverage": {
+  "tests/CheckedStoreCoverageSuite.lean": 3
  },
- "Ak8CoverageSuite": {
+ "CheckedStoreCoverageSuite": {
   "lakefile.toml": 1,
-  "tests/Ak8CoverageSuite.lean": 1
+  "tests/CheckedStoreCoverageSuite.lean": 1
  },
- "Ak9PlatformSuite": {
+ "PlatformBootSuite": {
   "lakefile.toml": 1,
-  "tests/Ak9PlatformSuite.lean": 4
+  "tests/PlatformBootSuite.lean": 4
  },
- "An10Cascade": {
-  "tests/An10CascadeSuite.lean": 3
+ "TypedHelper": {
+  "tests/TypedHelperSuite.lean": 3
  },
- "An10CascadeSuite": {
+ "TypedHelperSuite": {
   "lakefile.toml": 1,
   "scripts/store_reader_hygiene_baseline.sh": 2,
-  "tests/An10CascadeSuite.lean": 1
+  "tests/TypedHelperSuite.lean": 1
  },
- "An9HardwareBindingSuite": {
+ "HardwareBindingSuite": {
   "lakefile.toml": 1,
-  "tests/An9HardwareBindingSuite.lean": 1
+  "tests/HardwareBindingSuite.lean": 1
  },
  "GICv2": {
   "tests/fixtures/qemu_boot_expected.txt": 1,
   "tests/fixtures/qemu_lean_boot_expected.txt": 1
  },
- "Sm5iAffinityAnchors": {
+ "replenishAffinityAnchors": {
   "tests/SmpCbsSuite.lean": 2
  },
  "TPI": {
@@ -97,277 +97,277 @@
  "ad2": {
   "SeLe4n/Model/State.lean": 1
  },
- "ak4a01_shortPathNoOverflow": {
+ "shortPathNoOverflow": {
   "tests/DecodingSuite.lean": 2
  },
- "ak4a03_scConfigureUnmappedFails": {
+ "scConfigureUnmappedFails": {
   "tests/DecodingSuite.lean": 2
  },
- "ak4a04_lengthZeroIgnoresIpcBuffer": {
+ "lengthZeroIgnoresIpcBuffer": {
   "tests/DecodingSuite.lean": 2
  },
- "ak4a05_ipcBufferOutOfRange": {
+ "ipcBufferOutOfRange": {
   "tests/DecodingSuite.lean": 2
  },
- "ak4a06_sizeInvariant": {
+ "sizeInvariant": {
   "tests/DecodingSuite.lean": 2
  },
- "ak4a07_legacyBackwardCompat": {
+ "legacyBackwardCompat": {
   "tests/DecodingSuite.lean": 2
  },
- "ak6Tests": {
+ "schedContextFlowTests": {
   "tests/InformationFlowSuite.lean": 2
  },
- "ak8Tests": {
-  "tests/Ak8CoverageSuite.lean": 3
+ "checkedStoreTests": {
+  "tests/CheckedStoreCoverageSuite.lean": 3
  },
- "ak8_coverage_suite": {
+ "checked_store_coverage_suite": {
   "lakefile.toml": 1,
   "scripts/test_tier2_negative.sh": 1
  },
- "ak8a_01_default_satisfies_untypedRegionsDisjoint": {
+ "default_satisfies_untypedRegionsDisjoint": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "ak8a_02_disjoint_untypeds_satisfy_predicate": {
+ "disjoint_untypeds_satisfy_predicate": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "ak8a_03_overlapping_untypeds_violate_predicate": {
+ "overlapping_untypeds_violate_predicate": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "ak8a_04_parent_child_containment_allowed": {
+ "parent_child_containment_allowed": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "ak8a_07_empty_config_disjoint": {
+ "empty_config_disjoint": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "ak9_platform_suite": {
+ "platform_boot_suite": {
   "lakefile.toml": 1,
   "scripts/test_tier2_negative.sh": 1
  },
- "ak9a_01_mmioRead32_rejects_unaligned": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "mmioRead32_rejects_unaligned": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9a_02_mmioRead64_rejects_unaligned": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "mmioRead64_rejects_unaligned": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9a_03_mmioRead32_rejects_ram": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "mmioRead32_rejects_ram": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9a_04_mmioRead32_accepts_gic": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "mmioRead32_accepts_gic": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9a_05_mmioReadByte_accepts_uart": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "mmioReadByte_accepts_uart": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9a_07_mmioRead32_positive_success": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "mmioRead32_positive_success": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9a_08_mmioRead64_positive_success": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "mmioRead64_positive_success": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9b_01_sim_objectStoreEmptyAtBoot": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "sim_objectStoreEmptyAtBoot": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9b_02_rpi5_objectStoreEmptyAtBoot": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "rpi5_objectStoreEmptyAtBoot": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9d_01_range_within_gic_dist": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "range_within_gic_dist": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9d_02_range_crosses_boundary": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "range_crosses_boundary": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9f_01_classify_empty_map": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "classify_empty_map": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9f_02_classify_unmapped": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "classify_unmapped": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9f_03_classify_mapped": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "classify_mapped": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9f_04_applyMachineConfigChecked_rejects_zero_pa": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "applyMachineConfigChecked_rejects_zero_pa": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9f_05_applyMachineConfigChecked_rejects_pa_over_52": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "applyMachineConfigChecked_rejects_pa_over_52": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9f_06_applyMachineConfigChecked_accepts_default": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "applyMachineConfigChecked_accepts_default": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9fe_01_checked_boot_rejects_pa_over_52": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "checked_boot_rejects_pa_over_52": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9fe_02_checked_boot_rejects_malformed_machine_config": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "checked_boot_rejects_malformed_machine_config": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9g_01_enables_interrupts": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "enables_interrupts": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9g_02_default_disabled": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "default_disabled": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9g_03_withInterrupts_enables": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "withInterrupts_enables": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9ge_01_checked_boot_enables_interrupts": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "checked_boot_enables_interrupts": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9h_01_readCStringChecked_rejects_oob": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "readCStringChecked_rejects_oob": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9h_02_readCStringChecked_rejects_fuel_zero": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "readCStringChecked_rejects_fuel_zero": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9h_03_readCStringChecked_ok": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "readCStringChecked_ok": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "readCStringChecked_fuel_exhausted_on_unterminated": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "al1bStateWithNullCapSlot": {
+ "stateWithNullCapSlot": {
   "tests/ModelIntegritySuite.lean": 5
  },
- "an10_a_validObjId_accepts_nonzero": {
-  "tests/An10CascadeSuite.lean": 2
+ "validObjId_accepts_nonzero": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_a_validObjId_rejects_sentinel": {
-  "tests/An10CascadeSuite.lean": 2
+ "validObjId_rejects_sentinel": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_a_validSchedContextId_rejects_sentinel": {
-  "tests/An10CascadeSuite.lean": 2
+ "validSchedContextId_rejects_sentinel": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_a_validThreadId_rejects_sentinel": {
-  "tests/An10CascadeSuite.lean": 2
+ "validThreadId_rejects_sentinel": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_a_validThreadId_roundtrip": {
-  "tests/An10CascadeSuite.lean": 2
+ "validThreadId_roundtrip": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getCNode_empty": {
-  "tests/An10CascadeSuite.lean": 2
+ "getCNode_empty": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getCNode_populated": {
-  "tests/An10CascadeSuite.lean": 2
+ "getCNode_populated": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getCNode_wrong_kind": {
-  "tests/An10CascadeSuite.lean": 2
+ "getCNode_wrong_kind": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getEndpoint_wrong_kind": {
-  "tests/An10CascadeSuite.lean": 2
+ "getEndpoint_wrong_kind": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getNotification_populated": {
-  "tests/An10CascadeSuite.lean": 2
+ "getNotification_populated": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getSchedContext_populated": {
-  "tests/An10CascadeSuite.lean": 2
+ "getSchedContext_populated": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getTcb_empty": {
-  "tests/An10CascadeSuite.lean": 2
+ "getTcb_empty": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getTcb_populated": {
-  "tests/An10CascadeSuite.lean": 2
+ "getTcb_populated": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getTcb_wrong_kind": {
-  "tests/An10CascadeSuite.lean": 2
+ "getTcb_wrong_kind": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getUntyped_populated": {
-  "tests/An10CascadeSuite.lean": 2
+ "getUntyped_populated": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getVSpaceRoot_empty": {
-  "tests/An10CascadeSuite.lean": 2
+ "getVSpaceRoot_empty": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getVSpaceRoot_populated": {
-  "tests/An10CascadeSuite.lean": 2
+ "getVSpaceRoot_populated": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_b_getVSpaceRoot_wrong_kind": {
-  "tests/An10CascadeSuite.lean": 2
+ "getVSpaceRoot_wrong_kind": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_c_storeObjectKindChecked_accepts_same_variant": {
-  "tests/An10CascadeSuite.lean": 2
+ "storeObjectKindChecked_accepts_same_variant": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_c_storeObjectKindChecked_fresh": {
-  "tests/An10CascadeSuite.lean": 2
+ "storeObjectKindChecked_fresh": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_c_storeObjectKindChecked_rejects_cross_variant": {
-  "tests/An10CascadeSuite.lean": 2
+ "storeObjectKindChecked_rejects_cross_variant": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_cascade_suite": {
+ "typed_helper_suite": {
   "lakefile.toml": 1,
   "scripts/test_tier2_negative.sh": 1
  },
- "an10_d_clearPendingState_populated": {
-  "tests/An10CascadeSuite.lean": 2
+ "clearPendingState_populated": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_d_dispatch_validators_reachable": {
-  "tests/An10CascadeSuite.lean": 2
+ "dispatch_validators_reachable": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_d_hasSufficientBudget_positive": {
-  "tests/An10CascadeSuite.lean": 2
+ "hasSufficientBudget_positive": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_d_hasSufficientBudget_zero": {
-  "tests/An10CascadeSuite.lean": 2
+ "hasSufficientBudget_zero": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_d_typed_helper_equivalence": {
-  "tests/An10CascadeSuite.lean": 2
+ "typed_helper_equivalence": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_applyCallDonation_wires_h5": {
-  "tests/An10CascadeSuite.lean": 2
+ "applyCallDonation_wires_h5": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_applyReplyDonation_wires_h6": {
-  "tests/An10CascadeSuite.lean": 2
+ "applyReplyDonation_wires_h6": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_cancelIpcBlockingValid_reduces": {
-  "tests/An10CascadeSuite.lean": 2
+ "cancelIpcBlockingValid_reduces": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_clearPendingStateValid_reduces": {
-  "tests/An10CascadeSuite.lean": 2
+ "clearPendingStateValid_reduces": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability": {
-  "tests/An10CascadeSuite.lean": 2
+ "cspaceLookupSlot_cnode_no_slot_is_invalidCapability": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_cspaceLookupSlot_wrong_variant_is_objectNotFound": {
-  "tests/An10CascadeSuite.lean": 2
+ "cspaceLookupSlot_wrong_variant_is_objectNotFound": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_donateSchedContextValid_reduces": {
-  "tests/An10CascadeSuite.lean": 2
+ "donateSchedContextValid_reduces": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_removeRunnableValid_no_op_on_empty_queue": {
-  "tests/An10CascadeSuite.lean": 2
+ "removeRunnableValid_no_op_on_empty_queue": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_removeRunnableValid_reduces_to_raw": {
-  "tests/An10CascadeSuite.lean": 2
+ "removeRunnableValid_reduces_to_raw": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an10_e_returnDonatedSchedContextValid_reduces": {
-  "tests/An10CascadeSuite.lean": 2
+ "returnDonatedSchedContextValid_reduces": {
+  "tests/TypedHelperSuite.lean": 2
  },
- "an6b_architecture_assumptions_index_total": {
+ "architecture_assumptions_index_total": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "an6f_cxm04_interruptsEnabled_bundle_inhabited": {
+ "interruptsEnabled_bundle_inhabited": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "an6f_cxm05_crossSubsystemInvariant_positive": {
+ "crossSubsystemInvariant_positive": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "an7d2_01_rpi5BootVSpaceRoot_wellFormed": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "rpi5BootVSpaceRoot_wellFormed": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "an7d2_04_rpi5BootVSpaceRoot_paddrBounded": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "rpi5BootVSpaceRoot_paddrBounded": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "an7d5_01_extractPeripherals_depth3_discovery": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "extractPeripherals_depth3_discovery": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "an7d5_02_extractPeripherals_zero_fuel_collapses": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "extractPeripherals_zero_fuel_collapses": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "an7d5_03_extractPeripherals_skips_incomplete_nodes": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "extractPeripherals_skips_incomplete_nodes": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "an7d5_04_extractPeripherals_excludes_reserved_names": {
-  "tests/Ak9PlatformSuite.lean": 2
+ "extractPeripherals_excludes_reserved_names": {
+  "tests/PlatformBootSuite.lean": 2
  },
- "an9_hardware_binding_suite": {
+ "hardware_binding_suite": {
   "lakefile.toml": 1,
   "scripts/test_tier2_negative.sh": 1
  },
@@ -382,67 +382,67 @@
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6,
   "SeLe4n/Kernel/CrossSubsystem.lean": 2
  },
- "h16CnodeId": {
+ "lifecycleCnodeId": {
   "tests/NegativeStateSuite.lean": 5
  },
- "h16State": {
+ "lifecycleState": {
   "tests/NegativeStateSuite.lean": 2
  },
- "h16TargetId": {
+ "lifecycleTargetId": {
   "tests/NegativeStateSuite.lean": 8
  },
- "h16TcbId": {
+ "lifecycleTcbId": {
   "tests/NegativeStateSuite.lean": 3
  },
- "pm_ak2f_01_replenishFifoOnTie": {
+ "pm_replenishFifoOnTie": {
   "tests/PriorityManagementSuite.lean": 2
  },
- "pm_ak2f_02_replenishSortedAcrossTimes": {
+ "pm_replenishSortedAcrossTimes": {
   "tests/PriorityManagementSuite.lean": 2
  },
- "pm_ak8d_02_maxHardwarePriorityAccepts": {
+ "pm_maxHardwarePriorityAccepts": {
   "tests/PriorityManagementSuite.lean": 2
  },
- "runAC1BudgetFailClosedChecks": {
+ "runBudgetFailClosedChecks": {
   "tests/NegativeStateSuite.lean": 2
  },
- "runAC1CdtTrackingChecks": {
+ "runMintCdtTrackingChecks": {
   "tests/NegativeStateSuite.lean": 2
  },
- "runAk4aTests": {
+ "runIpcBufferMergeTests": {
   "tests/DecodingSuite.lean": 2
  },
- "runAk6Suite": {
+ "runSchedContextFlowSuite": {
   "tests/InformationFlowSuite.lean": 2
  },
- "runSm5hCompletionScenarios": {
+ "runAffinityMigrationScenarios": {
   "tests/SmpCbsSuite.lean": 2
  },
- "runSm5iTickCbsChecks": {
+ "runTickCbsInvariantChecks": {
   "tests/SmpCbsSuite.lean": 2
  },
- "runZ8SchedContextNegativeChecks": {
+ "runSchedContextNegativeChecks": {
   "tests/NegativeStateSuite.lean": 2
  },
- "sm0t_sub_args": {
+ "smp_bootcheck_args": {
   "scripts/test_tier4_nightly_candidates.sh": 3
  },
- "test_AK8_G_storeEndpointChecked_cross_variant_rejected": {
-  "tests/Ak8CoverageSuite.lean": 2
+ "test_storeEndpointChecked_cross_variant_rejected": {
+  "tests/CheckedStoreCoverageSuite.lean": 2
  },
- "test_AK8_G_storeNotificationChecked_cross_variant_rejected": {
-  "tests/Ak8CoverageSuite.lean": 2
+ "test_storeNotificationChecked_cross_variant_rejected": {
+  "tests/CheckedStoreCoverageSuite.lean": 2
  },
- "test_AK8_G_storeTcbChecked_cross_variant_rejected": {
-  "tests/Ak8CoverageSuite.lean": 2
+ "test_storeTcbChecked_cross_variant_rejected": {
+  "tests/CheckedStoreCoverageSuite.lean": 2
  },
- "test_AK8_G_storeTcbChecked_same_kind_ok": {
-  "tests/Ak8CoverageSuite.lean": 2
+ "test_storeTcbChecked_same_kind_ok": {
+  "tests/CheckedStoreCoverageSuite.lean": 2
  },
- "test_AK8_H_unbind_happy_path": {
-  "tests/Ak8CoverageSuite.lean": 2
+ "test_unbind_happy_path": {
+  "tests/CheckedStoreCoverageSuite.lean": 2
  },
- "vaddrAC4": {
+ "boundaryVaddr": {
   "tests/NegativeStateSuite.lean": 3
  },
  "ws_b10": {

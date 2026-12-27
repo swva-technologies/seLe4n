@@ -89,22 +89,22 @@ run_check_with_timeout "TRACE" lake exe sel4_conformance_suite
 # AK7 (foundational model): 33 regression tests covering AK7-A..AK7-K.
 run_check_with_timeout "TRACE" lake exe model_integrity_suite
 # AK9 (platform / boot / DTB / MMIO): 21 regression tests covering AK9-A..AK9-H.
-run_check_with_timeout "TRACE" lake exe ak9_platform_suite
+run_check_with_timeout "TRACE" lake exe platform_boot_suite
 # AN9 (hardware-binding closure): 23 regression tests covering AN9-A..AN9-J
 # (includes audit-fix substantive proofs for D1, A1, B1).
-run_check_with_timeout "TRACE" lake exe an9_hardware_binding_suite
+run_check_with_timeout "TRACE" lake exe hardware_binding_suite
 # AN10 (AK7 cascade closure): 17 regression tests covering AN10-A/B/C/D —
 # typed-helper kind discrimination, ValidObjId/ValidThreadId/ValidSchedContextId
 # sentinel rejection, storeObjectKindChecked cross-kind rejection, and
 # typed-helper / raw-match equivalence.
-run_check_with_timeout "TRACE" lake exe an10_cascade_suite
+run_check_with_timeout "TRACE" lake exe typed_helper_suite
 # AN11-A (H-20): KernelError variant cross-syscall coverage matrix.
 # 41 rows pinning the production error path → expected variant mapping.
 # A regression that drops or remaps an error variant fails the matching row.
 run_check_with_timeout "TRACE" lake exe kernel_error_matrix_suite
 # AN11-E.1 (TST-M01): AK8 sub-item runtime coverage — 13 tests covering
 # AK8-E/F/G/H/I (every AK8 sub-item with a runtime-observable surface).
-run_check_with_timeout "TRACE" lake exe ak8_coverage_suite
+run_check_with_timeout "TRACE" lake exe checked_store_coverage_suite
 # WS-RC R2.C (DEEP-TEST-03): hardware syscall dispatch FFI bridge regression
 # suite — exercises `suspendThreadInner`, `syscallDispatchInner`,
 # `KernelError → UInt32`, encoded-UInt64 contract, and the kernel-state

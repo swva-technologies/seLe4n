@@ -111,7 +111,7 @@ above; the rename retires the claim the old name made. -/
     `KERNEL_RESERVED_END` — whose `ASSERT` refuses an image that outgrows it —
     and the HAL's `mmu::KERNEL_RESERVED_END`, which refuses a device tree
     outside it and (**WS-BP BP7.10**) is the only RAM the HAL's boot map
-    describes before the verified parse; `tests/Ak9PlatformSuite.lean` writes
+    describes before the verified parse; `tests/PlatformBootSuite.lean` writes
     this constant into `tests/fixtures/boot_map.expected`, and the HAL's test
     and `scripts/check_link_script.py` read it back, so the three cannot
     drift. -/

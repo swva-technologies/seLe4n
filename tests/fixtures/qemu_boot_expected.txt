@@ -23,7 +23,7 @@ PSCI_CONDUIT | [boot] PSCI conduit:
 TPIDR_SET   | TPIDR_EL1 set early (Phase 1) to PER_CPU_DATA
 MMU_INIT    | [boot] MMU enabled (identity map
 VBAR_SET    | [boot] VBAR_EL1 set to exception vector table
-GIC_INIT    | [boot] GICv2 initialized
+GIC_INIT    | [boot] GIC initialized
 TIMER_INIT  | [boot] Timer initialized
 PER_CPU_ID  | current_core_id_from_tpidr() = 0
 IRQ_ENABLE  | [boot] IRQ delivery enabled

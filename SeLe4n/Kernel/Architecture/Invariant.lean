@@ -996,7 +996,7 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
   -- vspaceInvariantBundle
   · exact advanceTimerState_preserves_vspaceInvariantBundle ticks st hVsp
   -- crossSubsystemInvariant (T5-J + Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 7 conjuncts)
-  · obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hCross
+  · obtain ⟨h3, h4, h6, h7, h8, hLockstep, hRegions⟩ := hCross
     have hObjEq : (advanceTimerState ticks st).objects = st.objects := by
       simp [advanceTimerState]
     have hTyEq : (advanceTimerState ticks st).lifecycle.objectTypes
@@ -1010,9 +1010,9 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
       intro oid obj hObj'
       rw [hObjEq] at hObj'
       rw [hTyEq]
-      exact h10 oid obj hObj'
+      exact hLockstep oid obj hObj'
     · -- AK8-A: advanceTimerState preserves `objects`, so untypedRegionsDisjoint frame-transports.
-      exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
+      exact untypedRegionsDisjoint_frame st _ hObjEq rfl hRegions
 
 -- ============================================================================
 -- AG7-D: writeRegisterState preserves proofLayerInvariantBundle
@@ -1075,7 +1075,7 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
             writeRegisterState_preserves_ipcInvariantFull reg value st hI⟩,
            by exact hCoh, hCtx, by exact hDeq⟩
   -- crossSubsystemInvariant: objects/scheduler unchanged (AM4-A + AK8-A: 7 conjuncts)
-  · obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hCross
+  · obtain ⟨h3, h4, h6, h7, h8, hLockstep, hRegions⟩ := hCross
     refine ⟨by exact h3, by exact h4,
            by exact h6, by exact h7, by exact h8, ?_, ?_⟩
     -- AM4-A: lifecycleObjectTypeLockstep — writeRegisterState leaves
@@ -1086,10 +1086,10 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
           = st.lifecycle.objectTypes := rfl
       rw [hObjEq] at hObj'
       rw [hTyEq]
-      exact h10 oid obj hObj'
+      exact hLockstep oid obj hObj'
     -- AK8-A: untypedRegionsDisjoint — objects unchanged.
     · have hObjEq : (writeRegisterState reg value st).objects = st.objects := rfl
-      exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
+      exact untypedRegionsDisjoint_frame st _ hObjEq rfl hRegions
   -- schedulerInvariantBundleExtended: swap contextMatchesCurrent in inner Full
   · obtain ⟨⟨hBase, hTs, hCts, _, hRunn, hPri, hDom, hDomE⟩,
             hBud, hCBud, hWf, hRq, hBind, hEff⟩ := hExt
@@ -1226,7 +1226,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
             contextSwitchState_preserves_ipcInvariantFull newTid newRegs st hI⟩,
            hCoh, hCtxPost, ⟨hIpcReadyPost, hNotEpHead, hNotNtfnWait⟩⟩
   -- 8. crossSubsystemInvariant: objects unchanged (AM4-A + AK8-A: 7 conjuncts)
-  · obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hCross
+  · obtain ⟨h3, h4, h6, h7, h8, hLockstep, hRegions⟩ := hCross
     refine ⟨by exact h3, by exact h4,
            by exact h6, by exact h7, by exact h8, ?_, ?_⟩
     -- AM4-A: lifecycleObjectTypeLockstep
@@ -1236,10 +1236,10 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
           = st.lifecycle.objectTypes := rfl
       rw [hObjEq] at hObj'
       rw [hTyEq]
-      exact h10 oid obj hObj'
+      exact hLockstep oid obj hObj'
     -- AK8-A: untypedRegionsDisjoint — objects unchanged.
     · have hObjEq : (contextSwitchState newTid newRegs st).objects = st.objects := rfl
-      exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
+      exact untypedRegionsDisjoint_frame st _ hObjEq rfl hRegions
   -- 10. schedulerInvariantBundleExtended: rebuild with new current-thread predicates
   · obtain ⟨hFull, hBud, _, hWf, hRq, hBind, hEff⟩ := hExt
     obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, hRunn, hPri, hDom, hDomE⟩ := hFull
