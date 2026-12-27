@@ -456,9 +456,9 @@ is the TCB of the other store with its run-queue fields rewritten. -/
 theorem lookupTcb_back_of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
     (h : s2.objectsAgreeOffSchedulerLinks s1) {tid : SeLe4n.ThreadId} {t' : TCB}
     (hL : lookupTcb s2 tid = some t') :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool),
       lookupTcb s1 tid = some t ∧
-      t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
+      t' = { t with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs } := by
   unfold lookupTcb at hL ⊢
   cases hr : tid.isReserved
@@ -512,19 +512,18 @@ theorem storeTcbIpcStateAndMessage_offSchedulerAgrees {s1 s2 r2 : SystemState}
     ∃ r1, storeTcbIpcStateAndMessage s1 tid ipc msg = .ok r1 ∧ OffSchedulerAgrees r1 r2 :=
   modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
 
-/-- WS-WQ: the scheduler's links are invisible to the wait ring, so two tables
-that agree off them give the same ring answers and stay in agreement through
-every ring write. -/
-theorem ringBlind_withoutSchedulerLinks :
-    WaitRing.RingBlind KernelObject.withoutSchedulerLinks TCB.withoutRunLinks where
+/-- WS-WQ: the scheduler-blind projection keeps the run leaders and priority
+and erases the wait pair, which the run queue shares, so two tables that agree
+off the scheduler's links walk a ring alike and stay in agreement through every
+ring write that reads no pair. -/
+theorem pairBlind_withoutSchedulerLinks :
+    WaitRing.PairBlind KernelObject.withoutSchedulerLinks TCB.withoutRunLinks where
   tcb _ := rfl
   notTcb o ho t := by
     cases o with
     | tcb x => exact absurd rfl (ho x)
     | _ => simp [KernelObject.withoutSchedulerLinks, KernelObject.withoutRunLinks,
         KernelObject.withoutRelease]
-  nx _ := rfl
-  pv _ := rfl
   gn _ := rfl
   gp _ := rfl
   prio _ := rfl
@@ -532,38 +531,76 @@ theorem ringBlind_withoutSchedulerLinks :
   setPv _ _ := rfl
   setGn _ _ := rfl
   setGp _ _ := rfl
-  clear _ := rfl
+
+/-- Two tables holding the same threads, record for record. -/
+def TcbsAlike (o1 o2 : ObjectStore) : Prop :=
+  ∀ (k : SeLe4n.ObjId) (t : TCB), o1[k]? = some (.tcb t) ↔ o2[k]? = some (.tcb t)
+
+/-- Two tables holding the same threads read every thread field alike. -/
+theorem TcbsAlike.tcbWordAt {o1 o2 : ObjectStore} (h : TcbsAlike o1 o2) (f : TCB → UInt64)
+    (x : WaitRing.Word) : WaitRing.tcbWordAt o1 f x = WaitRing.tcbWordAt o2 f x :=
+  WaitRing.tcbWordAt_congr x (fun t h2 => ⟨t, (h _ t).mpr h2, rfl⟩)
+    (fun t h1 => ⟨t, (h _ t).mp h1⟩)
+
+/-- Storing one object in both tables keeps them holding the same threads. -/
+theorem TcbsAlike.storeObject {s1 s2 t1 t2 : SystemState} {id : SeLe4n.ObjId}
+    {obj : KernelObject} (h : TcbsAlike s1.objects s2.objects)
+    (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt)
+    (h1 : storeObject id obj s1 = .ok ((), t1)) (h2 : storeObject id obj s2 = .ok ((), t2)) :
+    TcbsAlike t1.objects t2.objects := fun k t => by
+  by_cases hk : k = id
+  · subst hk
+    rw [storeObject_objects_eq s1 t1 k obj hInv1 h1, storeObject_objects_eq s2 t2 k obj hInv2 h2]
+  · rw [storeObject_objects_ne s1 t1 id k obj hk hInv1 h1,
+      storeObject_objects_ne s2 t2 id k obj hk hInv2 h2]
+    exact h k t
 
 /-- WS-ZA ZA4.4, WS-WQ step congruence: the notification link-in — a walk over
-the run leaders and a splice — carries the off-scheduler agreement, and the two
-spines join the ring at the same place. -/
+the run leaders and a splice — carries the off-scheduler agreement when the two
+spines read the same predecessor at the join, the one pair the link-in reads. -/
 theorem linkNtfnWaiter_offSchedulerAgrees {s1 s2 : SystemState}
-    (waiter : SeLe4n.ThreadId) (headCode : UInt64) (hRel : OffSchedulerAgrees s1 s2) :
+    (waiter : SeLe4n.ThreadId) (headCode : UInt64) (hRel : OffSchedulerAgrees s1 s2)
+    (hJ : WaitRing.JoinPrevAgrees s2.objects s1.objects headCode waiter.word) :
     OffSchedulerAgrees (linkNtfnWaiter s1 waiter headCode) (linkNtfnWaiter s2 waiter headCode) := by
   have hA : WaitRing.ProjAgree KernelObject.withoutSchedulerLinks s2.objects s1.objects :=
     hRel.objects
   unfold linkNtfnWaiter
-  rw [hA.insertPoint ringBlind_withoutSchedulerLinks]
-  exact { hRel with objects := hA.insertLinks ringBlind_withoutSchedulerLinks _ _ _ }
+  rw [(hA.leadsAgree pairBlind_withoutSchedulerLinks).insertPoint]
+  exact { hRel with objects := hA.insertLinks pairBlind_withoutSchedulerLinks _ _ _ hJ }
 
 open SeLe4n.Model.SystemState in
 /-- **`v0.35.161`** step congruence: `endpointQueueEnqueue` succeeds on the
 single-core-side state whenever it succeeds on the cross-core-side state, with
-off-scheduler-agreeing outputs.  Every read — the endpoint, the thread, the old
-tail — goes through a lookup the relation fixes, so both spines take the same
-branch, and each of the one to three stores carries the relation.
+off-scheduler-agreeing outputs.  Every read — the endpoint, the thread, the
+walk — goes through a lookup the relation fixes or a thread the two states hold
+alike, so both spines take the same branch, and each store carries the
+relation.
 
 The receive leg needs it since `v0.35.161`: the two spines part at the
 pre-receive donation return, whose cross-core form migrates the reservation's
 replenishments (`cleanupPreReceiveDonationMigrated`), so from there on the
-enqueue runs on two states that agree off the scheduler rather than on one. -/
+enqueue runs on two states that agree off the scheduler rather than on one.
+That migration writes scheduling contexts alone, so the two hold the same
+threads (`hT`): the wait pair the guard and the join read is the same pair. -/
 theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (hRel : OffSchedulerAgrees s1 s2)
+    (hRel : OffSchedulerAgrees s1 s2) (hT : TcbsAlike s1.objects s2.objects)
     (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt)
     (h2 : endpointQueueEnqueue endpointId isReceiveQ tid s2 = .ok r2) :
     ∃ r1, endpointQueueEnqueue endpointId isReceiveQ tid s1 = .ok r1 ∧
       OffSchedulerAgrees r1 r2 := by
+  have hG : ∀ t, s1.getTcb? tid = some t ↔ s2.getTcb? tid = some t := fun t => by
+    rw [getTcb?_eq_some_iff, getTcb?_eq_some_iff]; exact hT _ t
+  have hLk : lookupTcb s1 tid = lookupTcb s2 tid := by
+    unfold lookupTcb
+    split
+    · rfl
+    · cases h : s2.getTcb? tid with
+      | some t => exact (hG t).mpr h
+      | none =>
+          cases h' : s1.getTcb? tid with
+          | none => rfl
+          | some t => rw [(hG t).mp h'] at h; cases h
   unfold endpointQueueEnqueue SystemState.getObject? at h2 ⊢
   revert h2
   cases hObj : s2.objects[endpointId]? with
@@ -573,50 +610,45 @@ theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _
     | reply _ | frame _ | pageTable _ | asidPool _ => simp
     | endpoint ep =>
-      rw [hRel.objects.get_endpoint_iff.mp hObj]
+      rw [hRel.objects.get_endpoint_iff.mp hObj, hLk]
       simp only []
       cases hL2 : lookupTcb s2 tid with
       | none => simp
       | some tcb2 =>
-        obtain ⟨tcb, _, _, _, _, _, _, _, _, _, hL, rfl⟩ :=
-          lookupTcb_back_of_objectsAgreeOffSchedulerLinks hRel.objects hL2
-        rw [hL]
         simp only []
         split
         · simp
         · split
           · simp
-          · rename_i hNx
-            split
-            · simp
-            · have hA : WaitRing.ProjAgree KernelObject.withoutSchedulerLinks s2.objects s1.objects :=
-                hRel.objects
-              have hH : WaitRing.headAfterInsert s1.objects ep.waitHeadCode tid.word =
-                  WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word := by
-                unfold WaitRing.headAfterInsert
-                rw [hA.prioAt ringBlind_withoutSchedulerLinks ep.waitHeadCode,
-                  hA.prioAt ringBlind_withoutSchedulerLinks tid.word]
-              simp only [hH]
-              cases hSO2 : storeObject endpointId (.endpoint
+          · have hA : WaitRing.ProjAgree KernelObject.withoutSchedulerLinks s2.objects s1.objects :=
+              hRel.objects
+            have hL := hA.leadsAgree pairBlind_withoutSchedulerLinks
+            have hH : WaitRing.headAfterInsert s1.objects ep.waitHeadCode tid.word =
+                WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word := by
+              unfold WaitRing.headAfterInsert
+              rw [hL.prioAt ep.waitHeadCode, hL.prioAt tid.word]
+            simp only [hH]
+            cases hSO2 : storeObject endpointId (.endpoint
+                { waitHeadCode := WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word,
+                  receiversWait := isReceiveQ }) s2 with
+            | error e => simp
+            | ok p2 =>
+              obtain ⟨⟨⟩, t2⟩ := p2
+              simp only [Except.ok.injEq]
+              intro hR2
+              subst hR2
+              cases hSO1 : storeObject endpointId (.endpoint
                   { waitHeadCode := WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word,
-                    receiversWait := isReceiveQ }) s2 with
-              | error e => simp
-              | ok p2 =>
-                obtain ⟨⟨⟩, t2⟩ := p2
-                simp only [Except.ok.injEq]
-                intro hR2
-                subst hR2
-                cases hSO1 : storeObject endpointId (.endpoint
-                    { waitHeadCode := WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word,
-                      receiversWait := isReceiveQ }) s1 with
-                | error e => exact absurd hSO1 (by unfold storeObject; simp)
-                | ok p1 =>
-                  obtain ⟨⟨⟩, t1⟩ := p1
-                  exact ⟨_, by
-                      have hz : tcb.waitNextCode = 0 := by simpa [TCB.waitNextCode] using hNx
-                      simp [hz],
-                    linkNtfnWaiter_offSchedulerAgrees _ _
-                    (storeObject_offSchedulerAgrees _ _ hRel hInv1 hInv2 hSO1 hSO2)⟩
+                    receiversWait := isReceiveQ }) s1 with
+              | error e => exact absurd hSO1 (by unfold storeObject; simp)
+              | ok p1 =>
+                obtain ⟨⟨⟩, t1⟩ := p1
+                have hT1 : TcbsAlike t1.objects t2.objects :=
+                  hT.storeObject hInv1 hInv2 hSO1 hSO2
+                exact ⟨_, rfl,
+                  linkNtfnWaiter_offSchedulerAgrees _ _
+                    (storeObject_offSchedulerAgrees _ _ hRel hInv1 hInv2 hSO1 hSO2)
+                    (fun _ => hT1.tcbWordAt _ _)⟩
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D step congruence: `consumeReply` (total) maps off-scheduler-agreeing

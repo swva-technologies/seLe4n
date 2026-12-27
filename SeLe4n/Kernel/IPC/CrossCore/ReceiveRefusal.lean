@@ -282,8 +282,6 @@ theorem endpointQueueEnqueue_ok {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe
         · cases h
         split at h
         · cases h
-        split at h
-        · cases h
         cases h
         exact (replyReadsKept_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _)).trans
           (replyReadsKept_storedState hObj rfl)

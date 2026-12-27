@@ -138,7 +138,8 @@ theorem blockThenDescheduleRecord_readyKeptStage {st st1 st2 st3 : SystemState}
 
 theorem endpointSendDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (c : CoreId)
-    (st : SystemState) (hHeads : endpointHeadsWakeable st)
+    (st : SystemState) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[sender.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
     (hCur : st.scheduler.currentOnCore c = some sender) (hNI : isIdleThreadId sender = false) :
     readyKeptStage (· = sender) st (endpointSendDualOnCore endpointId sender payload c st).1 := by
   unfold endpointSendDualOnCore
@@ -152,7 +153,7 @@ theorem endpointSendDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
           split
           · exact .refl _
           · rename_i st2 hS2
-            exact .of_stage (((endpointQueuePopHead_runQueueStage hPop).trans
+            exact .of_stage (((endpointQueuePopHead_runQueueStage hPop hRings).trans
               (storeTcbReceiveComplete_runQueueStage hS2)).then_wake c
               ((hHeads.popped hPop).of_scheduler_eq
                 (storeTcbReceiveComplete_scheduler_eq _ _ _ _ hS2))
@@ -165,7 +166,7 @@ theorem endpointSendDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
         · rename_i st2 hS2
           have hC1 := currentOnCore_of_scheduler_eq
             (endpointQueueEnqueue_scheduler_eq _ _ _ _ _ hE) hCur
-          exact blockThenDescheduleRecord_readyKeptStage (endpointQueueEnqueue_runQueueStage hE)
+          exact blockThenDescheduleRecord_readyKeptStage (endpointQueueEnqueue_runQueueStage hE hRings hU)
             hS2 (SystemState.RunQueueStage.refl _) hC1
             (currentOnCore_of_scheduler_eq
               (storeTcbIpcStateAndMessage_scheduler_eq _ _ _ _ _ hS2) hC1) hNI _ _ _
@@ -174,13 +175,14 @@ theorem endpointSendDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
 theorem endpointSendDualWithCapsOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (c : CoreId) (st : SystemState)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some sender)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[sender.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some sender)
     (hNI : isIdleThreadId sender = false) :
     readyKeptStage (· = sender) st
       (endpointSendDualWithCapsOnCore endpointId sender payload c st).1 := by
-  have s0 := (endpointSendDualOnCore_runQueueEntryStage endpointId sender payload c st hHeads
+  have s0 := (endpointSendDualOnCore_runQueueEntryStage endpointId sender payload c st hHeads hRings hU
     hCur hNI).1
-  have r0 := endpointSendDualOnCore_readyKeptStage endpointId sender payload c st hHeads hCur hNI
+  have r0 := endpointSendDualOnCore_readyKeptStage endpointId sender payload c st hHeads hRings hU hCur hNI
   unfold endpointSendDualWithCapsOnCore
   generalize endpointSendDualOnCore endpointId sender payload c st = r at s0 r0 ⊢
   obtain ⟨st1, r⟩ := r
@@ -195,7 +197,8 @@ theorem endpointSendDualWithCapsOnCore_readyKeptStage (endpointId : SeLe4n.ObjId
 
 theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (c : CoreId)
-    (st : SystemState) (hHeads : endpointHeadsWakeable st)
+    (st : SystemState) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
     (hCur : st.scheduler.currentOnCore c = some receiver)
     (hNI : isIdleThreadId receiver = false) (hAct : st.activeAt receiver) :
     readyKeptStage (· = receiver) st
@@ -225,7 +228,7 @@ theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
                   split
                   · rename_i st4 hS4
                     exact .of_stage ((endpointQueuePopHead_then_blockedStore_runQueueStage hPop hS2
-                      hB).trans ((linkCallerReply_runQueueStage hL).trans
+                      hB hRings).trans ((linkCallerReply_runQueueStage hL).trans
                         ((storeTcbIpcStateAndMessage_runQueueStage hS4 rfl))))
                   · exact .refl _
           · -- A `Call` that links no reply: the caller's `Inactive` mark keeps its
@@ -235,7 +238,7 @@ theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
             · rename_i st2 hS2
               split
               · rename_i st4 hS4
-                have P := (endpointQueuePopHead_runQueueStage hPop).trans
+                have P := (endpointQueuePopHead_runQueueStage hPop hRings).trans
                   (storeTcbIpcStateAndMessage_runQueueStage hS2 rfl)
                 have W := SystemState.RunQueueLinkStage.updateTcb st2 sender
                   (f := (TCB.inactiveAfterCall true)) (fun _ _ => rfl)
@@ -250,7 +253,7 @@ theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
           · rename_i st2 hS2
             split
             · rename_i st4 hS4
-              exact .of_stage ((((endpointQueuePopHead_runQueueStage hPop).trans
+              exact .of_stage ((((endpointQueuePopHead_runQueueStage hPop hRings).trans
                 (storeTcbIpcStateAndMessage_runQueueStage hS2 rfl)).then_wake c
                 ((hHeads.popped hPop).of_scheduler_eq
                   (storeTcbIpcStateAndMessage_scheduler_eq _ _ _ _ _ hS2))
@@ -266,8 +269,7 @@ theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
           split
           · exact .refl _
           · rename_i st2 hS2
-            have pre := (cleanupPreReceiveDonationMigrated_runQueueStage hAct hC).trans
-              (endpointQueueEnqueue_runQueueStage hE)
+            have pre := cleanupThenEnqueue_runQueueStage hAct hC hE hRings hU
             have hC1 : st1.scheduler.currentOnCore c = some receiver :=
               currentOnCore_of_scheduler_eq (endpointQueueEnqueue_scheduler_eq _ _ _ _ _ hE)
                 ((cleanupPreReceiveDonationMigrated_currentOnCore _ _ _ hC c).trans hCur)
@@ -296,14 +298,15 @@ theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
 theorem endpointReceiveDualWithCapsOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (c : CoreId) (st : SystemState)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some receiver)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some receiver)
     (hNI : isIdleThreadId receiver = false) (hAct : st.activeAt receiver) :
     readyKeptStage (· = receiver) st
       (endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st).1 := by
   have s0 := (endpointReceiveDualOnCore_runQueueEntryStage endpointId receiver replyId c st
-    hHeads hCur hNI hAct).1
+    hHeads hRings hU hCur hNI hAct).1
   have r0 := endpointReceiveDualOnCore_readyKeptStage endpointId receiver replyId c st
-    hHeads hCur hNI hAct
+    hHeads hRings hU hCur hNI hAct
   unfold endpointReceiveDualWithCapsOnCore
   generalize endpointReceiveDualOnCore endpointId receiver replyId c st = r at s0 r0 ⊢
   obtain ⟨st1, r⟩ := r

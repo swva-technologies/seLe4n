@@ -357,7 +357,7 @@ PR body per the vulnerability rule.
   `_five_opts`, which exists); `permittedKinds` += `.objStore` for `.send` /
   `.call` (`.cnode` already permitted).
 - *Step 4:* size proofs to send ≤ 6 / call ≤ 8; **widen the
-  `lockSetTransitions_within_bound` send/call conjunct arity**
+  `maxLockSetSize_bounds_ipcLockSets` send/call conjunct arity**
   (`Deadlock.lean`) — the silent-unbounding hazard, exactly the SM9.C
   `notificationSignal` fix; re-pin `DeadlockInventory.lean` ("29" → true
   count).
@@ -707,7 +707,7 @@ workstream).
 Expected assertion movements:
 - **PR 2**: +revocation regression group; message/ABI shape pins move.
 - **PR 3**: footprint size/order pins shift (`SmpIpc` / `LockSet` /
-  `WithLockSet` suites); `lockSetTransitions_within_bound` conjunct arity +2;
+  `WithLockSet` suites); `maxLockSetSize_bounds_ipcLockSets` conjunct arity +2;
   `DeadlockInventory` count.
 - **PR 4**: `UncoveredLockDomain` 4→3; the closure-checklist deletions +
   `run_negative_check` pins; suite tallies.
@@ -734,7 +734,7 @@ time.
 - **WCRT pin breakage** — caps-gating keeps every capless pin by `rfl`; the caps
   shape (call 8) gets its own honest "does not fit one tick" pin. Verify base
   arity before touching builders.
-- **Silent aggregate unbounding** (PR 3) — `lockSetTransitions_within_bound`
+- **Silent aggregate unbounding** (PR 3) — `maxLockSetSize_bounds_ipcLockSets`
   MUST be widened to the new arity; a partial-application conjunct is the failure
   mode (SM9.C precedent).
 - **Two-optional bookkeeping** (PR 3) — consistency tiers move +2; the reply

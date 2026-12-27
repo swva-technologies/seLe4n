@@ -603,6 +603,12 @@ theorem Layout.neighbour_mem {lk e rq} (h : Layout lk e rq) {t y : ThreadId}
   · obtain ⟨z, hz, e⟩ := hq.next_mem htb
     exact code_inj (hy.trans e) ▸ hz
 
+/-- WS-WQ WQ3.3: a queued thread is linkable: its code fits a packed link. -/
+theorem Layout.linkable {lk e rq} (h : Layout lk e rq) {t : ThreadId}
+    (hc : rq.contains t = true) : Linkable t :=
+  (h.bucket _ _ (lk t).dom.val_lt (lk t).prio.val_lt).2.2 t
+    (List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem t).mpr hc, by simp [inBucket]⟩)
+
 /-- The word a queued thread's link holds names a queued thread. -/
 theorem Layout.contains_of_neighbour {lk e rq} (h : Layout lk e rq) {t y : ThreadId}
     (hc : rq.contains t = true) (_hy0 : y.val ≠ 0)
@@ -631,6 +637,19 @@ theorem Layout.first_mem {lk e rq} (h : Layout lk e rq) {d : DomainId} {p : Prio
     y ∈ rq.toList.filter (inBucket lk d.val p.val) := by
   obtain ⟨a, b⟩ := h.contains_of_head d.val_lt p.val_lt h0 hy
   exact List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem y).mpr a, b⟩
+
+/-- WS-WQ WQ3.3: a queue's first word fits a packed link: `0`, or a member's
+code. -/
+theorem Layout.first_fits {lk e rq} (h : Layout lk e rq) (d : DomainId) (p : Priority) :
+    (e.first d p).toNat < 2 ^ 32 := by
+  have hq := h.bucket d.val p.val d.val_lt p.val_lt
+  show (e.headOf d.val p.val).toNat < 2 ^ 32
+  rw [hq.1]
+  have hz := hq.2.2
+  revert hz
+  cases rq.toList.filter (inBucket lk d.val p.val) with
+  | nil => intro _; simp
+  | cons x r => intro hz; rw [headCode_cons]; exact (hz x (by simp)).2
 
 private theorem filter_congr_mem {l : List ThreadId} {f g : ThreadId → Bool}
     (h : ∀ t ∈ l, f t = g t) : l.filter f = l.filter g := List.filter_congr h
@@ -670,7 +689,7 @@ named: the links of every thread off the joined queue are kept, and the joined
 queue's members with the newcomer form a ring read from either end. -/
 private theorem Layout.splice {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {rq : RunQueue}
     (h : Layout lk e rq) {t : ThreadId} {d : DomainId} {p : Priority}
-    (hn : rq.contains t = false) (h0 : t.val ≠ 0) (hS : SpliceLinks lk lk' e t d p) :
+    (hn : rq.contains t = false) (h0 : Linkable t) (hS : SpliceLinks lk lk' e t d p) :
     (∀ y, y ≠ t → rq.contains y = false → lk' y = RunQueueLink.none) ∧
     (∀ y, y ≠ t → (lk' y).queued = (lk y).queued ∧ (lk' y).dom = (lk y).dom ∧ (lk' y).prio = (lk y).prio) ∧
     (∀ d' p', d' < 16 → p' < 256 → ¬(d' = d.val ∧ p' = p.val) →
@@ -795,7 +814,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.unlink (e : RunQueueEnds) (d : DomainId) (
 (`SpliceLinks`), and the queue's first word set when the queue was empty. -/
 theorem Layout.append {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {rq : RunQueue}
     (h : Layout lk e rq) {t : ThreadId} {d : DomainId} {p : Priority}
-    (hn : rq.contains t = false) (h0 : t.val ≠ 0) (hS : SpliceLinks lk lk' e t d p) :
+    (hn : rq.contains t = false) (h0 : Linkable t) (hS : SpliceLinks lk lk' e t d p) :
     Layout lk' (e.append d p t) (rq.insert t p) := by
   unfold RunQueueEnds.append
   obtain ⟨hOff, hKeep, hOther, hJ, -⟩ := h.splice hn h0 hS
@@ -807,14 +826,14 @@ theorem Layout.append {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
     have hyt : y ≠ t := fun e => hnl (e ▸ hy)
     unfold inBucket; rw [(hKeep y hyt).2.1, (hKeep y hyt).2.2]
   refine ⟨fun y hy => ?_, fun y q hq => ?_, fun d' p' hd' hp' => ?_⟩
-  · rw [contains_insert _ _ _ _ h0, Bool.or_eq_false_iff] at hy
+  · rw [contains_insert _ _ _ _ h0.1, Bool.or_eq_false_iff] at hy
     exact hOff y (by simpa using hy.2) hy.1
-  · rw [priorityOf_insert _ _ _ _ h0, ite_eq_right (by rw [hn]; decide)] at hq
+  · rw [priorityOf_insert _ _ _ _ h0.1, ite_eq_right (by rw [hn]; decide)] at hq
     by_cases hyt : y = t
     · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [hS.self, spliceSelf]; exact ⟨rfl, rfl⟩
     · rw [ite_eq_right hyt] at hq
       rw [(hKeep y hyt).1, (hKeep y hyt).2.2]; exact h.queued y q hq
-  · rw [headOf_setQueue_if, toList_insert_not_mem rq t p hnm h0, List.filter_append,
+  · rw [headOf_setQueue_if, toList_insert_not_mem rq t p hnm h0.1, List.filter_append,
       filter_congr_mem (fun y hy => hb y hy d' p')]
     by_cases hc : d' = d.val ∧ p' = p.val
     · rw [ite_eq_left hc, hc.1, hc.2, filter_single_self hT]
@@ -826,7 +845,7 @@ theorem Layout.append {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
 same link writes, and the newcomer becomes the queue's first thread. -/
 theorem Layout.prepend {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {rq : RunQueue}
     (h : Layout lk e rq) {t : ThreadId} {d : DomainId} {p : Priority}
-    (hn : rq.contains t = false) (h0 : t.val ≠ 0) (hS : SpliceLinks lk lk' e t d p) :
+    (hn : rq.contains t = false) (h0 : Linkable t) (hS : SpliceLinks lk lk' e t d p) :
     Layout lk' (e.prepend d p t) (rq.insertHead t p) := by
   unfold RunQueueEnds.prepend
   obtain ⟨hOff, hKeep, hOther, -, hJ⟩ := h.splice hn h0 hS
@@ -838,14 +857,14 @@ theorem Layout.prepend {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {
     have hyt : y ≠ t := fun e => hnl (e ▸ hy)
     unfold inBucket; rw [(hKeep y hyt).2.1, (hKeep y hyt).2.2]
   refine ⟨fun y hy => ?_, fun y q hq => ?_, fun d' p' hd' hp' => ?_⟩
-  · rw [contains_insertHead _ _ _ _ h0, Bool.or_eq_false_iff] at hy
+  · rw [contains_insertHead _ _ _ _ h0.1, Bool.or_eq_false_iff] at hy
     exact hOff y (by simpa using hy.2) hy.1
-  · rw [priorityOf_insertHead _ _ _ _ h0, ite_eq_right (by rw [hn]; decide)] at hq
+  · rw [priorityOf_insertHead _ _ _ _ h0.1, ite_eq_right (by rw [hn]; decide)] at hq
     by_cases hyt : y = t
     · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [hS.self, spliceSelf]; exact ⟨rfl, rfl⟩
     · rw [ite_eq_right hyt] at hq
       rw [(hKeep y hyt).1, (hKeep y hyt).2.2]; exact h.queued y q hq
-  · rw [headOf_setQueue, toList_insertHead_not_mem rq t p hnm h0, List.filter_cons,
+  · rw [headOf_setQueue, toList_insertHead_not_mem rq t p hnm h0.1, List.filter_cons,
       filter_congr_mem (fun y hy => hb y hy d' p')]
     by_cases hc : d' = d.val ∧ p' = p.val
     · rw [ite_eq_left hc, hc.1, hc.2,

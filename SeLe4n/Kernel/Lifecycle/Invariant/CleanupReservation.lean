@@ -168,7 +168,7 @@ theorem cleanupTcbReferences_affinity_frame (st : SystemState)
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_tcbField_frame (·.cpuAffinity)
       (fun _ _ _ _ _ => rfl) _ tid h1 x,
-    TCB.map_cpuAffinity_of_placement (removeFromEndpointWaitQueue_placement_frame _ tid h0 x),
+    (removeFromEndpointWaitQueue_reach _ tid h0).tcbField_frame (·.cpuAffinity) (fun _ _ _ _ _ => rfl) x,
     TCB.map_proj_eq_of_map_withoutRunLinks_eq (·.cpuAffinity)
       ((removeRunnableFromAllCores_objectsAgreeOffRunLinks st tid).getTcb? x)]
 

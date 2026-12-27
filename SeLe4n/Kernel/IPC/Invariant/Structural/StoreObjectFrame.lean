@@ -1168,7 +1168,8 @@ theorem consumeCallerReply_tcb_ntfnLinks
         WaitRing.SameRingFields tx ty) ∧
     (∀ (k : SeLe4n.ObjId) (tx : TCB), st'.objects[k]? = some (.tcb tx) →
       ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
-        tx.waitPrevCode = ty.waitPrevCode ∧ tx.waitNextCode = ty.waitNextCode) := by
+        tx.waitPrevCode = ty.waitPrevCode ∧ tx.waitNextCode = ty.waitNextCode ∧
+        tx.runCoreCode = ty.runCoreCode) := by
   unfold consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
   | error e => simp [hCons] at hStep
@@ -1195,7 +1196,7 @@ theorem consumeCallerReply_tcb_ntfnLinks
       simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       subst hStep
       exact ⟨fun k ty hy => ⟨ty, (hLeg k ty).mpr hy, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-        fun k tx hx => ⟨tx, (hLeg k tx).mp hx, rfl, rfl, rfl⟩⟩
+        fun k tx hx => ⟨tx, (hLeg k tx).mp hx, rfl, rfl, rfl, rfl⟩⟩
     | some tcb =>
       simp only [hT] at hStep
       have hC := (getTcb?_eq_some_iff st1 caller tcb).mp hT
@@ -1211,9 +1212,9 @@ theorem consumeCallerReply_tcb_ntfnLinks
       · by_cases hs : k = caller.toObjId
         · subst hs
           rw [storeObject_objects_eq st1 st' _ _ hObjInv1 hStep] at hx; cases hx
-          exact ⟨tcb, (hLeg _ tcb).mp hC, rfl, rfl, rfl⟩
+          exact ⟨tcb, (hLeg _ tcb).mp hC, rfl, rfl, rfl, rfl⟩
         · rw [storeObject_objects_ne st1 st' _ k _ hs hObjInv1 hStep] at hx
-          exact ⟨tx, (hLeg k tx).mp hx, rfl, rfl, rfl⟩
+          exact ⟨tx, (hLeg k tx).mp hx, rfl, rfl, rfl, rfl⟩
 
 /-- WS-ZA ZA4.4: the frame cut writes no TCB, so `removeCallerReplyFrame`
 keeps every TCB's IPC state and notification-queue links as the consume does. -/
@@ -1226,7 +1227,8 @@ theorem removeCallerReplyFrame_tcb_ntfnLinks
         WaitRing.SameRingFields tx ty) ∧
     (∀ (k : SeLe4n.ObjId) (tx : TCB), st'.objects[k]? = some (.tcb tx) →
       ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
-        tx.waitPrevCode = ty.waitPrevCode ∧ tx.waitNextCode = ty.waitNextCode) := by
+        tx.waitPrevCode = ty.waitPrevCode ∧ tx.waitNextCode = ty.waitNextCode ∧
+        tx.runCoreCode = ty.runCoreCode) := by
   rw [removeCallerReplyFrame_eq] at hStep
   obtain ⟨hF, hB⟩ := consumeCallerReply_tcb_ntfnLinks _ st' caller rid
     (cutReplyFrameOutOrSelf_preserves_objects_invExt st rid hObjInv) hStep
@@ -1272,6 +1274,7 @@ theorem endpointReply_preserves_waitRingsConsistent
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (hConsist : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
+    (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     (hStep : endpointReply replier target msg st = .ok ((), st')) :
     waitRingsConsistent st' := by
   -- Unfold endpointReply and extract the storeTcbIpcStateAndMessage + ensureRunnable steps
@@ -1302,7 +1305,12 @@ theorem endpointReply_preserves_waitRingsConsistent
           rfl
         have hMid : waitRingsConsistent (ensureRunnable st1 target) :=
           waitRingsConsistent_of_objectsAgreeOffRunLinks
-            (ensureRunnable_objectsAgreeOffRunLinks st1 target) hConsist1
+            (ensureRunnable_objectsAgreeOffRunLinks st1 target)
+            (ensureRunnable_objectsRunStep
+              (storeTcbIpcStateAndMessage_runQueueRefinedOnCore hObjInv hStore hRQ)
+              fun x hx => Or.inr (storeTcbIpcStateAndMessage_ipcState_eq st st1 target .ready
+                (some msg) hObjInv hStore x hx))
+            hConsist1
         have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
           apply ensureRunnable_objects_invExt
           exact storeTcbIpcStateAndMessage_preserves_objects_invExt

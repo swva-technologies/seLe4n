@@ -64,7 +64,7 @@ Fail-closed at the caller: a thread the boot cannot start refuses the boot
 rather than being skipped, and a thread named twice is refused at its second
 occurrence, by which point it is `.Ready` and queued. -/
 def initialThreadStartable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
-  tid.word != 0 && !isIdleThreadId tid &&
+  tid.isLinkable && !isIdleThreadId tid &&
   match st.getTcb? tid with
   | some tcb =>
       (tcb.threadState == .Inactive) &&
@@ -525,6 +525,84 @@ theorem startInitialThreadOnCore_runQueueRefined (st : SystemState)
   enqueueRunnableOnCore_runQueueRefined _ tid
     (SystemState.updateTcb_preserves_objects_invExt st tid _ hInv)
     (SystemState.updateTcb_runQueueRefined hInv (fun _ _ => rfl) hR)
+
+/-- WS-WQ WQ3.3: the wake of a thread already `.ready` is a run step: its
+`.ready` mark rewrites the thread as it stands, and the insert writes only the
+woken thread's and its queue neighbours' links. -/
+theorem enqueueRunnableOnCore_objectsRunStep_of_ready (st : SystemState) (c : CoreId)
+    (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
+    (hReady : tcb.ipcState = .ready) (hR : st.runQueueRefinedOnCore c) :
+    (enqueueRunnableOnCore st c tid).objectsRunStep st := by
+  have hObjTcb := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
+  unfold enqueueRunnableOnCore
+  simp only [SystemState.getTcbWitnessed?_eq_some hTcb]
+  split
+  · exact .refl _
+  · have hEq : st.objects.insert tid.toObjId (.tcb (tcb.setIpcState .ready)) = st.objects := by
+      rw [TCB.setIpcState_ready_of_ready hReady]
+      exact ObjectStore.insert_eq_self_of_getElem? hObjTcb
+    refine SystemState.objectsRunStep.congr rfl (show st.objects = _ from hEq.symm)
+      (SystemState.runEnqueueAdmitted_objectsRunStep _ ?_ fun x hx => .inr ?_)
+    · show ({ st with objects := st.objects.insert _ _ } : SystemState).runQueueRefinedOnCore c
+      rw [hEq]; exact hR
+    · change (st.objects.insert _ _)[_]? = _ at hx
+      rw [hEq, hObjTcb] at hx; cases hx; exact hReady
+
+/-- WS-WQ WQ3.3: **a start is a run step** for a `.ready` thread: the flag
+write keeps the pair, the run core and the IPC state, and the wake is a run
+step. -/
+theorem startInitialThreadOnCore_objectsRunStep (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hReady : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → x.ipcState = .ready) :
+    (startInitialThreadOnCore st tid).objectsRunStep st := by
+  unfold startInitialThreadOnCore
+  generalize hU : st.updateTcb tid (fun t => { t with threadState := .Ready }) = U
+  have hRU : U.runQueueRefined := hU ▸ SystemState.updateTcb_runQueueRefined hInv (fun _ _ => rfl) hR
+  -- every thread of `U` is its `st` thread up to the flag
+  have hBack : ∀ (k : SeLe4n.ObjId) (y : TCB), U.objects[k]? = some (.tcb y) → ∃ z : TCB, st.objects[k]? = some (.tcb z) ∧
+      y.waitPrevWord = z.waitPrevWord ∧ y.waitNextWord = z.waitNextWord ∧
+      y.runCoreCode = z.runCoreCode ∧ y.ipcState = z.ipcState := by
+    intro k y hy
+    subst hU
+    by_cases hk : tid.toObjId = k
+    · subst hk
+      have h1 := SystemState.updateTcb_getTcb?_self st tid
+        (fun t => { t with threadState := .Ready }) hInv
+      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hy] at h1
+      cases hz : st.getTcb? tid with
+      | none => rw [hz] at h1; cases h1
+      | some z =>
+        rw [hz] at h1; cases h1
+        exact ⟨z, (SystemState.getTcb?_eq_some_iff _ _ _).mp hz, rfl, rfl, rfl, rfl⟩
+    · rw [SystemState.updateTcb_objects_ne st tid _ k hk hInv] at hy
+      exact ⟨y, hy, rfl, rfl, rfl, rfl⟩
+  intro k tx tz hx hz
+  cases hT : U.getTcb? tid with
+  | none =>
+    unfold enqueueRunnableOnCore at hx
+    rw [SystemState.getTcbWitnessed?_eq_none hT] at hx
+    obtain ⟨z, hz', hP, hN, hC, -⟩ := hBack k tx hx
+    rw [hz] at hz'; cases hz'; exact .of_kept hP hN hC
+  | some t =>
+    have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+    obtain ⟨zPre, hzPre, -, -, -, hI0⟩ := hBack _ t hTo
+    have hRd : t.ipcState = .ready := hI0.trans (hReady zPre hzPre)
+    have hW := enqueueRunnableOnCore_objectsRunStep_of_ready U (determineTargetCore st tid) tid t hT
+      hRd (hRU _)
+    have hAg : (enqueueRunnableOnCore U (determineTargetCore st tid) tid).objectsAgreeOffRunLinks U := by
+      cases hD : wakeDeclines U (determineTargetCore st tid) tid
+      · refine (enqueueRunnableOnCore_objectsAgree_marked U _ tid t hT hD).congr rfl ?_
+        show U.objects = U.objects.insert _ _
+        rw [TCB.setIpcState_ready_of_ready hRd, ObjectStore.insert_eq_self_of_getElem? hTo]
+      · simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, ite_true]
+        exact .refl _
+    obtain ⟨y, hy, -⟩ := hAg.get_tcb' hx
+    obtain ⟨z, hz', hP, hN, hC, hI⟩ := hBack k y hy
+    rw [hz] at hz'; cases hz'
+    rcases hW k tx y hx hy with ⟨hP', hN', hC'⟩ | ⟨hq, h0⟩
+    · exact .of_kept (hP'.trans hP) (hN'.trans hN) (hC'.trans hC)
+    · exact .inr ⟨hq.imp (fun h => hC ▸ h) (fun h => hI ▸ h), h0⟩
+
 /-- **WS-BP BP7.11**: the start preserves the per-object slot invariant, which
 every state holds (`perObjectSlotsInvariant_holds`). -/
 theorem startInitialThreadOnCore_preserves_perObjectSlotsInvariant (st : SystemState)
@@ -646,7 +724,13 @@ theorem startInitialThreadOnCore_runnableOnSomeCore_self {st : SystemState}
 theorem initialThreadStartable_ne_zero {st : SystemState} {tid : SeLe4n.ThreadId}
     (h : initialThreadStartable st tid = true) : tid.val ≠ 0 := by
   have h1 := ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).1
-  simpa using h1
+  exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).2 (SeLe4n.ThreadId.isLinkable_iff.mp h1).1
+
+/-- A startable thread's id fits a packed run link. -/
+theorem initialThreadStartable_fits {st : SystemState} {tid : SeLe4n.ThreadId}
+    (h : initialThreadStartable st tid = true) : tid.word.toNat < 2 ^ 32 :=
+  (SeLe4n.ThreadId.isLinkable_iff.mp
+    ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).1).2
 
 /-- WS-ZA ZA4.5: a startable thread is fresh under the link agreement — queued
 nowhere, so its links name no core and its home core admits it. -/
@@ -658,6 +742,7 @@ theorem startFresh_of_startable {st : SystemState} {tid : SeLe4n.ThreadId}
     SystemState.runEnqueueAdmits_of_refined hR (by rw [hT]; rfl) (fun c' _ =>
       RunQueue.contains_false_of_not_mem (not_mem_runQueueOnCore_of_runnableOnSomeCore_false hR hNR c'))
       (initialThreadStartable_not_idle hStart) (initialThreadStartable_ne_zero hStart)
+      (initialThreadStartable_fits hStart)
   unfold startFresh
   rw [hNR, hA]; rfl
 

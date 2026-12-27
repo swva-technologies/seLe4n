@@ -36,7 +36,7 @@
 set -euo pipefail
 
 RPI5_MACHINE_REPO="https://github.com/swva-technologies/rpi5_machine"
-RPI5_MACHINE_COMMIT="88494fd6a941d504f85a4256ebd4076dcace9b99"
+RPI5_MACHINE_COMMIT="1d0ec36d9c65b69f7af04ee0f5b581c91e05dcb1"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"

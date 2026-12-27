@@ -6,6 +6,8 @@ import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Scheduling
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SuspendHolders
 import SeLe4n.Kernel.ReschedulePendingArms.Dispatch
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.ReplyHolderCancel
+import SeLe4n.Kernel.IPC.Invariant.DeleteReachability
+import SeLe4n.Kernel.IPC.Invariant.EndpointRingPreservation
 import SeLe4n.Kernel.SchedContext.Invariant.NotificationLinkStages
 
 /-!
@@ -35,10 +37,11 @@ theorem notificationHeadsWakeable_of {st : SystemState} (hD : st.currentDequeued
   exact ⟨blockedCurrentNowhere_of_currentDequeuedUnique hD w tcb hT' hNR, tcb, hT', hNR⟩
 
 /-- WS-WQ: what a wait ring reads of a thread: its four ring links and its
-priority (`WaitRing.SameRingFields`). -/
+priority (`WaitRing.SameRingFields`), and its run-queue core code, which says
+whether its wait pair holds run links (WQ3.3). -/
 noncomputable def _root_.SeLe4n.Model.TCB.ringView (t : TCB) :
-    (UInt64 × UInt64 × UInt64 × UInt64) × SeLe4n.Priority :=
-  (t.ringLinks, t.priority)
+    (UInt64 × UInt64 × UInt64 × UInt64) × SeLe4n.Priority × Nat :=
+  (t.ringLinks, t.priority, t.runCoreCode)
 
 /-- WS-WQ: **a step that keeps the wait rings' reads**: every object that is no
 TCB stays where it was, and every thread's ring links and priority are as they
@@ -141,15 +144,16 @@ theorem QueueHeadCancelFacts.of_ipcFrame {st st' : SystemState} (F : QueueHeadCa
     rw [hx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hy] at e
     have e' : tx.ringView = ty.ringView := Option.some.inj e
     exact ⟨tx, (SystemState.getTcb?_eq_some_iff _ _ _).mp hx, hs,
-      WaitRing.SameRingFields.of_ringLinks (congrArg Prod.fst e') (congrArg Prod.snd e')⟩
+      WaitRing.SameRingFields.of_ringLinks (congrArg Prod.fst e') (congrArg (·.2.1) e')⟩
   · obtain ⟨ty, hy, hs, -⟩ := hTB (SeLe4n.ThreadId.ofObjId k) tx
       ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hx)
     have e := hRV (SeLe4n.ThreadId.ofObjId k)
     rw [hy, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hx] at e
     have e' : ty.ringView = tx.ringView := (Option.some.inj e).symm
     have hr := WaitRing.SameRingFields.of_ringLinks (congrArg Prod.fst e'.symm)
-      (congrArg Prod.snd e'.symm)
-    exact ⟨ty, (SystemState.getTcb?_eq_some_iff _ _ _).mp hy, hs.symm, hr.2.1, hr.1⟩
+      (congrArg (·.2.1) e'.symm)
+    exact ⟨ty, (SystemState.getTcb?_eq_some_iff _ _ _).mp hy, hs.symm, hr.2.1, hr.1,
+      congrArg (·.2.2) e'.symm⟩
 
 /-- What a kernel entry reads off the state it starts from: the three placement
 properties, the endpoint queues' heads and the notifications' head waiters
@@ -222,12 +226,12 @@ theorem of_ipcFrame (E : EntryPremises st) (hS : RunQueueStage st st') (hF : Ipc
       exact ⟨fun c => by rw [hC c]; exact hCN c, t', ht', by rw [hs]; exact hb⟩
     placeable := fun c tid tcb' scId sc hCur hT hb hS => by
       rw [hC c] at hCur
-      obtain ⟨t, ht, -, hbd⟩ := hTB tid tcb' hT
+      obtain ⟨t, ht, hip, hbd⟩ := hTB tid tcb' hT
       have hS0 : st.getSchedContext? scId = some sc :=
         (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr (hNT _ _ (fun _ h => by cases h)
           ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS))
-      obtain ⟨h1, h2⟩ := E.placeable c tid t scId sc hCur ht (by rw [hbd]; exact hb) hS0
-      refine ⟨h1, ?_⟩
+      obtain ⟨h1, hr, h2⟩ := E.placeable c tid t scId sc hCur ht (by rw [hbd]; exact hb) hS0
+      refine ⟨h1, hip ▸ hr, ?_⟩
       unfold SystemState.releaseFreeFor SystemState.releaseCoreOf at h2 ⊢
       rw [hS]; rw [hS0] at h2; exact h2
     holders := fun s sc t hs hb x hx => by
@@ -262,6 +266,12 @@ theorem currentActive (P : SyscallArmPremises st c tid) : st.activeAt tid :=
 
 theorem blocked (P : SyscallArmPremises st c tid) : blockedCurrentNowhere st :=
   P.toEntryPremises.blocked
+
+/-- WS-WQ WQ3.3: the trapping thread is on no run queue, so its wait pair holds
+no run link. -/
+theorem unqueued (P : SyscallArmPremises st c tid) :
+    ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode :=
+  fun _ hx => P.dequeued.unqueued P.current hx
 
 end SyscallArmPremises
 
@@ -306,11 +316,13 @@ theorem asidControlMakePool_runQueueStage {parent : CSpaceAddr}
 node slot's finalising delete, then the copy. -/
 theorem irqHandlerSetNotification_runQueueEntryStage {ec : Concurrency.CoreId} {line : Nat}
     {src : CSpaceAddr} {st st' : SystemState}
-    (h : irqHandlerSetNotification ec line src st = .ok ((), st')) :
+    (h : irqHandlerSetNotification ec line src st = .ok ((), st'))
+    (hRings : waitRingsConsistent st) :
     SystemState.RunQueueEntryStage st st' := by
   obtain ⟨-, st1, -, -, -, hD, hC | rfl⟩ := irqHandlerSetNotification_ok_cases h
-  · exact (cspaceDeleteSlotZombie_runQueueEntryStage hD).trans (cspaceCopy_runQueueStage hC).entry
-  · exact (cspaceDeleteSlotZombie_runQueueEntryStage hD).trans
+  · exact (cspaceDeleteSlotZombie_runQueueEntryStage hD hRings).trans
+      (cspaceCopy_runQueueStage hC).entry
+  · exact (cspaceDeleteSlotZombie_runQueueEntryStage hD hRings).trans
       (cspaceCopyPerform_runQueueStage _ _ _ _).entry
 
 /-- The capability-only dispatch keeps the run queues in agreement with the
@@ -320,6 +332,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st) (hReady : st.retypeReady)
+    (hRings : waitRingsConsistent st)
     (hNY : decoded.syscallId ≠ .schedContextYieldTo)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hStep : k st = .ok ((), st')) :
@@ -353,12 +366,12 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
       obtain ⟨_, _, -, hN⟩ := irqHandlerSetNotificationFromCap_ok _ _ _ _ _ _ hStep
-      exact irqHandlerSetNotification_runQueueEntryStage hN
+      exact irqHandlerSetNotification_runQueueEntryStage hN hRings
     all_goals try cases hStep
   case irqHandlerClear =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
-      exact cspaceDeleteSlotZombie_runQueueEntryStage (irqHandlerClear_ok hStep).2
+      exact cspaceDeleteSlotZombie_runQueueEntryStage (irqHandlerClear_ok hStep).2 hRings
     all_goals try cases hStep
   case cspaceDelete =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -370,7 +383,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
           simp only [hDec] at hStep
           split at hStep
           · cases hStep
-          exact cspaceDeleteSlotZombie_runQueueEntryStage hStep
+          exact cspaceDeleteSlotZombie_runQueueEntryStage hStep hRings
     all_goals try cases hStep
   case cspaceRevoke =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -382,7 +395,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
           simp only [hDec] at hStep
           split at hStep
           · cases hStep
-          exact cspaceRevokeCdtFinalising_runQueueEntryStage hStep
+          exact cspaceRevokeCdtFinalising_runQueueEntryStage hStep hRings
     all_goals try cases hStep
   case mintReplyCap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -619,7 +632,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
                   simp only [hSus] at hStep
                   cases hStep
                   exact suspendThreadOnCore_runQueueEntryStage
-                    (validateThreadIdArg_ok_val_not_idle hVal) hSus
+                    (validateThreadIdArg_ok_val_not_idle hVal) hRings hSus
     all_goals try cases hStep
   case tcbResume =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -645,7 +658,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
                   (resumeThreadOnCore_runQueueEntryStage
                     (hH.retirePendingFaultForResume vtid.val hInv) hRes)
               · exact (suspendThreadOnCore_runQueueEntryStage
-                  (validateThreadIdArg_ok_val_not_idle hVal) hSus).trans
+                  (validateThreadIdArg_ok_val_not_idle hVal) hRings hSus).trans
                   ((retirePendingFaultForResume_runQueueStage st1 vtid.val).entry.trans
                     (resumeThreadOnCore_runQueueEntryStage
                       ((suspendThreadOnCore_holdersNameTheirContexts hInv hH hSus).retirePendingFaultForResume
@@ -678,7 +691,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact setPriorityOnCore_runQueueEntryStage hSet
+                      exact setPriorityOnCore_runQueueEntryStage hRings hSet
     all_goals try cases hStep
   case tcbSetMCPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -705,7 +718,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact setMCPriorityOnCore_runQueueEntryStage hSet
+                      exact setMCPriorityOnCore_runQueueEntryStage hRings hSet
     all_goals try cases hStep
   case tcbSetIPCBuffer =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -776,7 +789,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
                   | ok stU =>
                       simp only [hSet] at hStep
                       cases hStep
-                      exact copyThreadSpacesZombie_runQueueEntryStage hSet
+                      exact copyThreadSpacesZombie_runQueueEntryStage hSet hRings
     all_goals try cases hStep
   case pageTableMap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -813,6 +826,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st) (hReady : st.retypeReady)
+    (hRings : waitRingsConsistent st)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hStep : k st = .ok ((), st')) :
     SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore) st st' := by
@@ -837,7 +851,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
               exact schedContextYieldToOnCore_runQueueEntryStage hC
     | _ => simp only [hTgt] at hStep; cases hStep
   · exact (dispatchCapabilityOnly_runQueueEntryStage decoded cap tid executingCore k st st' hInv hH
-      hReady hNY hArm hStep).toOn _
+      hReady hRings hNY hArm hStep).toOn _
 
 /-- The yieldTo is a capability-only arm: the capability dispatch never falls
 through to the routed arms for it. -/
@@ -896,7 +910,7 @@ theorem endpointSendCrossCoreDispatchChecked_runQueueEntryStage (ctx : LabelingC
   all_goals first
     | exact (RunQueueStage.refl _).entry
     | exact endpointSendDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ P.endpointHeads
-        P.current P.notIdle
+        P.rings P.unqueued P.current P.notIdle
 
 theorem endpointCallCrossCoreDispatchChecked_runQueueEntryStage (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
@@ -907,7 +921,7 @@ theorem endpointCallCrossCoreDispatchChecked_runQueueEntryStage (ctx : LabelingC
   unfold endpointCallCrossCoreDispatchChecked
   split
   · exact endpointCallCrossCoreDispatch_runQueueEntryStage _ _ _ _ _ P.endpointHeads
-      P.current P.notIdle P.objInv P.refined P.currentActive
+      P.rings P.unqueued P.current P.notIdle P.objInv P.refined P.currentActive
   · exact (RunQueueStage.refl _).entry
 
 theorem notificationWaitCrossCoreDispatchChecked_runQueueEntryStage (ctx : LabelingContext)
@@ -919,7 +933,8 @@ theorem notificationWaitCrossCoreDispatchChecked_runQueueEntryStage (ctx : Label
   split
   · split
     · exact (RunQueueStage.refl _).entry
-    · exact notificationWaitOnCore_runQueueEntryStage _ _ _ _ P.current P.notIdle
+    · exact notificationWaitOnCore_runQueueEntryStage _ _ _ _ P.current P.notIdle P.rings
+        P.unqueued
   · exact (RunQueueStage.refl _).entry
 
 /-- The declassified signal: the bound signal, then the audit records, which
@@ -927,7 +942,8 @@ touch the trail alone. -/
 theorem notificationSignalDeclassifiedOnCore_runQueueStage (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : Concurrency.CoreId) (st : SystemState)
-    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st) :
+    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st
       (notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge c st).1 := by
   unfold notificationSignalDeclassifiedOnCore
@@ -938,7 +954,7 @@ theorem notificationSignalDeclassifiedOnCore_runQueueStage (ctx : GenericLabelin
   dsimp only
   split
   · exact RunQueueStage.refl _
-  have hB := notificationSignalBoundOnCore_runQueueStage notificationId badge c st hHeads hBlk
+  have hB := notificationSignalBoundOnCore_runQueueStage notificationId badge c st hHeads hBlk hRings
   generalize notificationSignalBoundOnCore notificationId badge c st = r at hB
   obtain ⟨st1, res⟩ := r
   cases res with
@@ -1047,9 +1063,10 @@ theorem maybeReturnSchedContext_runQueueEntryStage (st : SystemState) (n : SeLe4
 links**: the wake's stage, then the donation's. -/
 theorem sendSignalOnCore_runQueueStage (n : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : Concurrency.CoreId) (st : SystemState)
-    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st) :
+    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (sendSignalOnCore n badge c st).1 :=
-  have hW := notificationSignalBoundOnCore_runQueueStage n badge c st hHeads hBlk
+  have hW := notificationSignalBoundOnCore_runQueueStage n badge c st hHeads hBlk hRings
   sendSignalOnCore_induct (fun s => RunQueueStage st s) n badge c st hW
     (fun t _ _ _ => hW.trans (maybeDonateSchedContext_runQueueStage _ n t))
 
@@ -1058,11 +1075,12 @@ threads' links**: the declassifying signal's stage, then the donation's. -/
 theorem notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : Concurrency.CoreId) (st : SystemState)
-    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st) :
+    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st
       (notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy notificationId badge c st).1 :=
   have hS := notificationSignalDeclassifiedOnCore_runQueueStage ctx declPolicy notificationId
-    badge c st hHeads hBlk
+    badge c st hHeads hBlk hRings
   notificationSignalDeclassifiedCrossCoreDispatch_induct (fun s => RunQueueStage st s) ctx
     declPolicy notificationId badge c st hS
     (fun t _ _ _ => hS.trans (maybeDonateSchedContext_runQueueStage _ notificationId t))
@@ -1070,12 +1088,13 @@ theorem notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage (ctx : Gen
 theorem notificationSignalBoundCrossCoreDispatchChecked_runQueueStage (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
     (c : Concurrency.CoreId) (st : SystemState) (hHeads : notificationHeadsWakeable st)
-    (hBlk : blockedCurrentNowhere st) :
+    (hBlk : blockedCurrentNowhere st)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (notificationSignalBoundCrossCoreDispatchChecked ctx notificationId
       signaler badge c st).1 :=
   notificationSignalBoundCrossCoreDispatchChecked_induct (fun s => RunQueueStage st s) ctx
     notificationId signaler badge c st (RunQueueStage.refl _)
-    (sendSignalOnCore_runQueueStage notificationId badge c st hHeads hBlk)
+    (sendSignalOnCore_runQueueStage notificationId badge c st hHeads hBlk hRings)
 
 /-- A reply-receive whose receive completes its bound notification keeps the run
 queues in agreement with the threads' links: the reply leg, the wait's
@@ -1159,11 +1178,13 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
     {c : Concurrency.CoreId}
     {st st' : SystemState} {s : CapTransferSummary}
     (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
-    (hQ : queueHeadBlockedConsistent st)
+    (hQ : queueHeadBlockedConsistent st) (hRings : waitRingsConsistent st)
     (hCur : st.scheduler.currentOnCore c = some tid) (hNI : isIdleThreadId tid = false)
     (h : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant c st =
       .ok (s, st')) :
     SystemState.RunQueueEntryStage st st' := by
+  have hRings1 := endpointReplyOnCore_preserves_waitRingsConsistent tid prevCaller msg c st
+    hRings hInv hRf
   have hPrev : ∀ sgi?, (endpointReplyOnCore tid prevCaller msg c st).2 = .ok sgi? →
       (endpointReplyOnCore tid prevCaller msg c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
@@ -1189,9 +1210,10 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
       queueHeadBlockedConsistent (endpointReplyOnCore tid prevCaller msg c st).1 := fun _ hOk =>
     endpointReplyOnCore_preserves_queueHeadBlockedConsistent tid prevCaller msg c st hInv hQ hOk
   unfold endpointReplyRecvAnsweringOnCore at h
-  generalize endpointReplyOnCore tid prevCaller msg c st = p at hE h hC1 hInv1 hEB hCB hQ1 hPrev
+  generalize endpointReplyOnCore tid prevCaller msg c st = p
+    at hE h hC1 hInv1 hEB hCB hQ1 hPrev hRings1
   obtain ⟨st1, r⟩ := p
-  dsimp only at hE hC1 hInv1 hEB hCB hQ1 hPrev
+  dsimp only at hE hC1 hInv1 hEB hCB hQ1 hPrev hRings1
   cases r with
   | error => cases h
   | ok sgi =>
@@ -1245,12 +1267,20 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
   obtain ⟨hHa, hCura, hActa⟩ := replyRecvAnswerCaller_receiveEntryFacts answer xs.capInfo hIp hHp
     ((hPC c).trans hC1) hAp hNe
   obtain ⟨hIa, hRa⟩ := AS.1.links hIp hRp
-  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at AS hHa hCura hActa hIa hRa h
+  have hRingsA := (replyRecvAnswerState_waitRingsConsistent answer st tid prevCaller grant rid
+    st1 st1q st1p ret xs hRings1 hInv1 hPop
+    (by rw [replyRecvReplyTransfer_eq_receiveTransferCaps]; exact hX) hRp).1
+  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
+    at AS hHa hCura hActa hIa hRa hRingsA h
   -- seL4-MCS `receiveIPC`'s `maybeReturnSchedContext`, before the receive leg.
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
   obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts true hIa hHa hCura hActa
+  have hPre := (((hE.trans hPopS).entry.trans AS).trans RR.entry)
+  have hDR := hPre.2 hInv hRf (hPre.1.links hInv hRf).2 hD
   have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
+    (receiveReturnSchedContext true st1a tid) hHR
+    (receiveReturnSchedContext_preserves_waitRingsConsistent true st1a tid hIa hRingsA)
+    (fun _ hx => hDR.unqueued hCurR hx) hCurR hNI hActR
   generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) = q at hR h
   obtain ⟨st2, r2⟩ := q
@@ -1268,6 +1298,42 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
   have hD2 := hAll.2 hInv hRf hR2 hD
   have hPH := (replyRecvPostReceiveDonation_runQueueStage hI2 hR2 (hD2.coherent nt) hPost)
   exact hAll.trans hPH.entry
+
+/-- WS-WQ WQ3.3: **a reply holder's cancel keeps the rings** — the head cut
+(`cutCancelledCallerHead_waitRingsConsistent`), the teardown, and the holder
+marked `.Inactive`, a field no ring reads. -/
+theorem cancelReplyHolder_preserves_waitRingsConsistent (st : SystemState)
+    (holder : SeLe4n.ThreadId) (hInv : st.objects.invExt) (hC : waitRingsConsistent st) :
+    waitRingsConsistent (cancelReplyHolder st holder) := by
+  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, hL, -, e⟩ <;> rw [e]
+  · exact hC
+  have hNR := lookupTcb_some_not_reserved st holder tcb hL
+  have hT0 : st.getTcb? holder = some tcb :=
+    (SystemState.getTcb?_eq_some_iff _ _ _).mpr (lookupTcb_some_objects st holder tcb hL)
+  have hI1 := Lifecycle.Suspend.cutCancelledCallerHead_preserves_objects_invExt st tcb hInv
+  have hC1 := cutCancelledCallerHead_waitRingsConsistent st tcb hInv hC
+  have hIp := cutCancelledCallerHead_getTcb?_map st tcb TCB.ipcState
+    (fun _ => rfl) hInv holder
+  rw [hT0] at hIp
+  obtain ⟨x, hx, hxI⟩ := Option.map_eq_some_iff.mp hIp
+  have hX : tcb.ipcState.ringWait? = none ∨ x = tcb := by
+    unfold Lifecycle.Suspend.cutCancelledCallerHead at hx
+    split at hx
+    · next r hS => exact .inl (by rw [hS]; rfl)
+    · rw [hT0] at hx; exact .inr (Option.some.inj hx).symm
+  have hC2 := cancelIpcBlocking_preserves_waitRingsConsistent _ holder tcb x hI1 hC1 hNR hx hX hxI
+  have hI2 := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt _ holder tcb hI1
+  unfold Lifecycle.Suspend.cancelIpcKeepingContexts
+  exact waitRingsConsistent_updateTcb_keeping hI2 hC2 fun _ => ⟨rfl, WaitRing.SameRingFields.refl _, rfl⟩
+
+/-- WS-WQ WQ3.3: ...and so does a receive's busy-reply cancel. -/
+theorem cancelRecvBusyReply_preserves_waitRingsConsistent (ctx : LabelingContext)
+    (tid : SeLe4n.ThreadId) (gate : SyscallGate) (decoded : SyscallDecodeResult)
+    (st : SystemState) (hInv : st.objects.invExt) (hC : waitRingsConsistent st) :
+    waitRingsConsistent (cancelRecvBusyReply ctx tid gate decoded st) := by
+  rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, -, e⟩ <;> rw [e]
+  · exact hC
+  · exact cancelReplyHolder_preserves_waitRingsConsistent st hd hInv hC
 
 /-- A receive run on its busy-reply-cancelled state keeps the run queues in
 agreement with the threads' links: the `.receive` arm, and the `.replyRecv`
@@ -1292,16 +1358,18 @@ theorem receiveResolvedArm_runQueueEntryStage (ctx : LabelingContext)
     rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;>
       rw [e]
     · exact ⟨(RunQueueStage.refl _).entry, P.endpointHeads, P.current, P.currentActive⟩
-    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd,
+    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd P.rings,
         cancelReplyHolder_endpointHeadsWakeable P.objInv P.dequeued
           P.toEntryPremises.queueHeadCancelFacts,
         by rw [cancelReplyHolder_currentOnCore]; exact P.current,
-        cancelReplyHolder_activeAt P.objInv P.refined (Ne.symm hne) P.currentActive⟩
+        cancelReplyHolder_activeAt P.objInv P.refined P.rings (Ne.symm hne) P.currentActive⟩
   obtain ⟨hS, hHC, hCurC, hActC⟩ := hSC
   obtain ⟨hIC, hRC⟩ := hS.1.links P.objInv P.refined
   have hDC := hS.2 P.objInv P.refined hRC P.dequeued
+  have hRingsC := cancelRecvBusyReply_preserves_waitRingsConsistent ctx tid gate decoded st
+    P.objInv P.rings
   generalize cancelRecvBusyReply ctx tid gate decoded st = stC
-    at h hS hHC hCurC hActC hIC hRC hDC
+    at h hS hHC hCurC hActC hIC hRC hDC hRingsC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is active, so the receive
     -- completes it -- the wait's consumption, then the badge register written.
@@ -1313,7 +1381,8 @@ theorem receiveResolvedArm_runQueueEntryStage (ctx : LabelingContext)
     obtain ⟨st1, badge, hW, _, hPost⟩ := completeSignalArm_consumes hSig h
     subst hPost
     exact ((hS.trans (runQueueStage_of_pair_eq
-      (notificationWaitOnCore_runQueueEntryStage _ tid executingCore stC hCurC P.notIdle)
+      (notificationWaitOnCore_runQueueEntryStage _ tid executingCore stC hCurC P.notIdle hRingsC
+        (fun _ hx => hDC.unqueued hCurC hx))
       (notificationWaitCrossCoreDispatchChecked_ok_inner hW))).trans
       (writeReturnFrameToTcb_runQueueStage _ _ _).entry).trans
       (maybeDonateSchedContext_runQueueStage _ _ _).entry
@@ -1347,9 +1416,11 @@ theorem receiveResolvedArm_runQueueEntryStage (ctx : LabelingContext)
     have hDR := R.entry.2 hIC hRC hRR hDC
     obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) hInvC hHC hCurC hActC
+    have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent
+      (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hRingsC
     have E := runQueueStage_of_pair_eq
-      (endpointReceiveDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR
-        hCurR P.notIdle hActR) hRecv
+      (endpointReceiveDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR hRingsR
+        (fun _ hx => hDR.unqueued hCurR hx) hCurR P.notIdle hActR) hRecv
     obtain ⟨_, hR2⟩ := E.1.links hIR hRR
     exact runQueueEntryStage_trans_of_invExt (hS.trans R.entry) fun _ _ => E.trans
       ((applyReceiveRendezvousDonation_runQueueStage
@@ -1373,7 +1444,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
   | some k =>
     rw [hC] at h
     exact dispatchCapabilityOnly_runQueueEntryStage decoded cap tid executingCore k st st'
-      P.objInv P.holders P.ready hNY hC (dispatchCapabilityOnlyChecked_ok hC h)
+      P.objInv P.holders P.ready P.rings hNY hC (dispatchCapabilityOnlyChecked_ok hC h)
   | none =>
   rw [hC] at h
   dsimp only at h
@@ -1468,7 +1539,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
       cases h
       exact (runQueueStage_of_pair_eq
         (notificationSignalBoundCrossCoreDispatchChecked_runQueueStage _ _ _ _ _ _ P.ntfnHeads
-          P.blocked) hSig).entry
+          P.blocked P.rings) hSig).entry
     · cases h
   case none.notificationWait.object notifId =>
     split at h
@@ -1507,7 +1578,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
     cases h
     replace hRR := (replyRecvTransferOnCore_ok hRR).2
     exact (endpointReplyRecvOnCore_runQueueEntryStage P.objInv P.refined P.dequeued P.queueHeads
-      P.current P.notIdle hRR).trans (stageDeliveredMessage_runQueueStage _ _ _).entry
+      P.rings P.current P.notIdle hRR).trans (stageDeliveredMessage_runQueueStage _ _ _).entry
   case none.declassify.auditTrail code =>
     split at h
     · cases h
@@ -1526,7 +1597,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
       cases h
       exact (runQueueStage_of_pair_eq
         (notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage _ _ _ _ _ _ P.ntfnHeads
-          P.blocked) hSig).entry
+          P.blocked P.rings) hSig).entry
     · cases h
 
 /-- WS-ZA ZA6.29: **every arm `dispatchWithCapChecked` routes links only the
@@ -1545,7 +1616,7 @@ theorem dispatchWithCapChecked_runQueueEntryStageOn (ctx : LabelingContext)
     | some k =>
       rw [hC] at h
       exact dispatchCapabilityOnly_runQueueEntryStageOn decoded cap tid executingCore k st st'
-        P.objInv P.holders P.ready hC (dispatchCapabilityOnlyChecked_ok hC h)
+        P.objInv P.holders P.ready P.rings hC (dispatchCapabilityOnlyChecked_ok hC h)
     | none => exact absurd hC (dispatchCapabilityOnly_yieldTo_isSome hNY)
   · exact (dispatchWithCapChecked_runQueueEntryStage ctx decoded tid executingCore gate cap st st'
       P hNY h).toOn _

@@ -55,14 +55,14 @@ commit-order schedule.
   acquires that lock.
 * **SM3.E.2** `serialEquivalent` — an interleaved schedule is serial-equivalent
   to a serial one when they produce the same final state.
-* **SM3.E.3** `serializability_under_2pl` — every strict-2PL execution is
+* **SM3.E.3** `KernelTransitionInstance.serializability_under_2pl` — every strict-2PL execution is
   serial-equivalent to the commit-sorted serial order (Theorem 2.1.10), via the
   conflict-graph acyclicity (the serialization order is the topological sort)
   and the commuting-transposition reordering (the state-equality).
-* **SM3.E.4** `strictly_2pl_preserved` — every transition built by `withLockSet`
+* **SM3.E.4** `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` — every transition built by `withLockSet`
   holds all its locks until commit (no early release).
 * **SM3.E.5** ≥8 commutativity lemmas — non-conflicting operation pairs commute.
-* **SM3.E.6** `singleCore_proof_preservation` (Corollary 2.1.11) — every
+* **SM3.E.6** `withLockSet_singleCore_proof_preservation` (Corollary 2.1.11) — every
   single-core kernel-transition theorem lifts to the SMP form over the pair
   (the bracket's phases write only the ghost lock table, WS-LS LS2.1).
 
@@ -227,7 +227,7 @@ in it does. -/
 def scheduleFollowsStrict2PL (sched : List KernelTransitionInstance) : Prop :=
   ∀ τ ∈ sched, τ.followsStrict2PL
 
-/-- WS-SM SM3.E.4 (plan §5.5 `strictly_2pl_preserved`): the canonical
+/-- WS-SM SM3.E.4 (plan §5.5 `KernelTransitionInstance.ofWithLockSet_followsStrict2PL`): the canonical
 `withLockSet`-built transition follows strict 2PL.
 
 `withLockSet` (SM3.C.1) acquires every lock in the growing phase *before* the
@@ -242,11 +242,11 @@ noncomputable def KernelTransitionInstance.ofWithLockSet (S : LockSet) (core : C
   { lockSet := S, core := core, commitTime := commitInstant,
     acquireTime := fun _ => acquireInstant, action := action }
 
-/-- WS-SM SM3.E.4 (`strictly_2pl_preserved`): every `withLockSet`-built
+/-- WS-SM SM3.E.4 (`KernelTransitionInstance.ofWithLockSet_followsStrict2PL`): every `withLockSet`-built
 transition whose growing phase precedes its commit (`acquireInstant ≤
 commitInstant`) follows strict 2PL.  This is the operational form of "all locks
 acquired by a transition are released only when the body completes". -/
-theorem strictly_2pl_preserved (S : LockSet) (core : CoreId)
+theorem KernelTransitionInstance.ofWithLockSet_followsStrict2PL (S : LockSet) (core : CoreId)
     (acquireInstant commitInstant : Nat) (action : SystemState → SystemState)
     (hPre : acquireInstant ≤ commitInstant) :
     (KernelTransitionInstance.ofWithLockSet S core acquireInstant commitInstant
@@ -265,7 +265,7 @@ theorem scheduleFollowsStrict2PL_of_ofWithLockSet
   intro τ hτ
   rw [List.mem_map] at hτ
   obtain ⟨q, hq, rfl⟩ := hτ
-  exact strictly_2pl_preserved q.1 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2 (hPre q hq)
+  exact KernelTransitionInstance.ofWithLockSet_followsStrict2PL q.1 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2 (hPre q hq)
 
 /-- WS-SM SM3.E.4 (the strict-2PL ⟹ commit-consistency lever): if `τ₁`
 conflict-orders before `τ₂` and `τ₂` follows strict 2PL, then `τ₁` commits no
@@ -450,7 +450,7 @@ Proof: a cycle `ConflictReaches conflictPrecedes τ τ` would force, via
 `conflictReaches_commitTime_lt`, `τ.commitTime < τ.commitTime` — contradicting
 `Nat.lt_irrefl`.  This mirrors SM3.D's `waitGraph_acyclic_under_2pl` exactly,
 with commit time playing the role the `LockId` order played there. -/
-theorem conflictGraph_acyclic : ConflictAcyclic conflictPrecedes := by
+theorem conflictPrecedes_acyclic : ConflictAcyclic conflictPrecedes := by
   intro τ hcyc
   exact Nat.lt_irrefl _ (conflictReaches_commitTime_lt hcyc)
 
@@ -459,7 +459,7 @@ genuinely drives the structure): under the strict-2PL lock-exclusion property
 (conflicting transitions commit at *distinct* times), every conflicting pair is
 **comparable** under `conflictPrecedes` — one orientation or the other is an edge.
 
-Acyclicity alone (`conflictGraph_acyclic`) does not use the conflict relation —
+Acyclicity alone (`conflictPrecedes_acyclic`) does not use the conflict relation —
 it is `Nat.lt` irreflexivity over commit times.  *This* theorem is where
 `ktiSharesConflictingLock` is essential: it shows the commit-oriented conflict
 graph is not merely acyclic but a *total* orientation of every conflicting pair.
@@ -486,7 +486,7 @@ completeness (`conflictPrecedes_total_of_distinct_commit`) with asymmetry
 consistently orders any conflicting pair with distinct commit times — exactly the
 precedence the serialization order linearises.  This is the genuine Bernstein
 content: the conflict graph is not merely acyclic, it is a strict total order
-whose linear extension is the serial schedule.  Unlike `conflictGraph_acyclic`
+whose linear extension is the serial schedule.  Unlike `conflictPrecedes_acyclic`
 (which does not engage the conflict relation), the totality conjunct here rests
 essentially on `ktiSharesConflictingLock` (via its symmetry). -/
 theorem conflictPrecedes_strict_total_of_distinct_commit
@@ -509,8 +509,8 @@ inequality on the shared lock).  `conflictOrder_commit_le` lifts this to
 becomes the strict `commitTime τ₁ < commitTime τ₂`, which — together with the
 shared conflicting lock — is exactly a `conflictPrecedes` edge.  This makes
 `conflictOrder` a first-class participant in the serialization argument rather
-than an isolated definition: combined with `commitSorted_respects_conflictPrecedes`
-it yields `commitSorted_respects_conflictOrder` (the serialization respects every
+than an isolated definition: combined with `KernelTransitionInstance.commitSorted_respects_conflictPrecedes`
+it yields `KernelTransitionInstance.commitSorted_respects_conflictOrder` (the serialization respects every
 `conflictOrder` edge). -/
 theorem conflictOrder_implies_conflictPrecedes (τ₁ τ₂ : KernelTransitionInstance)
     (h2pl : τ₂.followsStrict2PL) (h : conflictOrder τ₁ τ₂)
@@ -711,7 +711,7 @@ theorem commitSort_commutingReorder :
         (insertByCommitTime_commutingReorder head (commitSort rest) hCommSorted)
 
 -- ============================================================================
--- §6b — `serialEquivalent` (SM3.E.2) + `serializability_under_2pl` (SM3.E.3)
+-- §6b — `serialEquivalent` (SM3.E.2) + `KernelTransitionInstance.serializability_under_2pl` (SM3.E.3)
 -- ============================================================================
 
 /-- WS-SM SM3.E.2 (plan §5.5 `serialEquivalent`): an interleaved schedule is
@@ -727,7 +727,7 @@ def serialEquivalent (interleaved serial : List KernelTransitionInstance)
 theorem serialEquivalent_refl (sched : List KernelTransitionInstance)
     (s₀ : SystemState) : serialEquivalent sched sched s₀ := rfl
 
-/-- WS-SM SM3.E.3 (plan §5.5 **Theorem 2.1.10**, `serializability_under_2pl`):
+/-- WS-SM SM3.E.3 (plan §5.5 **Theorem 2.1.10**, `KernelTransitionInstance.serializability_under_2pl`):
 every strict-2PL interleaved execution is serial-equivalent to the commit-sorted
 serial order, which is moreover a permutation of the execution and ascending in
 commit time (the topological sort of the acyclic conflict graph).
@@ -736,7 +736,7 @@ The three conjuncts are the full Bernstein result:
 * `Perm` — the serial order contains exactly the interleaved execution's
   transitions (none dropped or duplicated);
 * `Pairwise (commitTime ≤)` — the serial order is the commit-time topological
-  sort of the conflict graph (acyclic by `conflictGraph_acyclic`);
+  sort of the conflict graph (acyclic by `conflictPrecedes_acyclic`);
 * `serialEquivalent` — the serial order produces the same final state, proved by
   the commuting-transposition reordering (`commitSort_commutingReorder` +
   `applySequential_eq_of_commutingReorder`).
@@ -744,7 +744,7 @@ The three conjuncts are the full Bernstein result:
 The hypothesis `outOfOrderCommute interleaved` is the strict-2PL consequence:
 conflicting transitions are already commit-ordered (lock exclusion), so every
 pair the sort must reorder is non-conflicting, hence commutes. -/
-theorem serializability_under_2pl (interleaved : List KernelTransitionInstance)
+theorem KernelTransitionInstance.serializability_under_2pl (interleaved : List KernelTransitionInstance)
     (s₀ : SystemState) (hooc : outOfOrderCommute interleaved) :
     (commitSort interleaved).Perm interleaved ∧
     (commitSort interleaved).Pairwise (fun a b => a.commitTime ≤ b.commitTime) ∧
@@ -760,14 +760,14 @@ serialEquivalent execution serial` statement, strengthened with the
 permutation + commit-ordering witnesses so the existential is non-vacuous (it is
 NOT trivially witnessed by `interleaved` itself — the witness is a genuine
 reordering into commit order). -/
-theorem serializability_under_2pl_exists
+theorem KernelTransitionInstance.serializability_under_2pl_exists
     (interleaved : List KernelTransitionInstance) (s₀ : SystemState)
     (hooc : outOfOrderCommute interleaved) :
     ∃ serial : List KernelTransitionInstance,
       serial.Perm interleaved ∧
       serial.Pairwise (fun a b => a.commitTime ≤ b.commitTime) ∧
       serialEquivalent interleaved serial s₀ :=
-  ⟨commitSort interleaved, serializability_under_2pl interleaved s₀ hooc⟩
+  ⟨commitSort interleaved, KernelTransitionInstance.serializability_under_2pl interleaved s₀ hooc⟩
 
 /-- WS-SM SM3.E.3: a schedule whose transitions are all read-only (identity
 actions) satisfies `outOfOrderCommute` unconditionally — every pair commutes
@@ -790,9 +790,9 @@ theorem outOfOrderCommute_of_forall_action_id :
 read-only workload): a schedule of read-only transitions is serial-equivalent to
 its commit-sorted serial order, with **no** side hypothesis.  The canonical
 all-non-conflicting case (every transition only reads) is always serializable.
-This proves `serializability_under_2pl` is not a vacuous statement: there is a
+This proves `KernelTransitionInstance.serializability_under_2pl` is not a vacuous statement: there is a
 genuine, hypothesis-free family of executions for which the conclusion holds. -/
-theorem serializability_of_readOnly_schedule
+theorem KernelTransitionInstance.serializability_of_readOnly_schedule
     (interleaved : List KernelTransitionInstance)
     (hRead : ∀ τ ∈ interleaved, τ.action = id) (s₀ : SystemState) :
     serialEquivalent interleaved (commitSort interleaved) s₀ :=
@@ -809,7 +809,7 @@ theorem: the commit-time topological sort never places a conflict edge backward.
 Proof: `τ₂` before `τ₁` in a commit-sorted list gives `τ₂.commitTime ≤
 τ₁.commitTime`; `conflictPrecedes τ₁ τ₂` would require `τ₁.commitTime <
 τ₂.commitTime` — contradiction. -/
-theorem commitSorted_respects_conflictPrecedes
+theorem KernelTransitionInstance.commitSorted_respects_conflictPrecedes
     (serial : List KernelTransitionInstance)
     (hSorted : serial.Pairwise (fun a b => a.commitTime ≤ b.commitTime))
     (pre rest : List KernelTransitionInstance)
@@ -834,9 +834,9 @@ just the derived `conflictPrecedes`.
 Fulfils `conflictOrder`'s docstring claim ("the precedence the serialization order
 must respect"): factors through `conflictOrder_implies_conflictPrecedes` (turning
 the `conflictOrder` edge into a `conflictPrecedes` edge under strict 2PL) +
-`commitSorted_respects_conflictPrecedes` (which forbids backward
+`KernelTransitionInstance.commitSorted_respects_conflictPrecedes` (which forbids backward
 `conflictPrecedes` edges). -/
-theorem commitSorted_respects_conflictOrder
+theorem KernelTransitionInstance.commitSorted_respects_conflictOrder
     (serial : List KernelTransitionInstance)
     (hSorted : serial.Pairwise (fun a b => a.commitTime ≤ b.commitTime))
     (pre rest : List KernelTransitionInstance)
@@ -844,14 +844,14 @@ theorem commitSorted_respects_conflictOrder
     (hSplit : serial = pre ++ τ₂ :: rest) (hmem : τ₁ ∈ rest)
     (h2pl : τ₂.followsStrict2PL) (hne : τ₁.commitTime ≠ τ₂.commitTime) :
     ¬ conflictOrder τ₁ τ₂ := fun hco =>
-  commitSorted_respects_conflictPrecedes serial hSorted pre rest τ₁ τ₂ hSplit hmem
+  KernelTransitionInstance.commitSorted_respects_conflictPrecedes serial hSorted pre rest τ₁ τ₂ hSplit hmem
     (conflictOrder_implies_conflictPrecedes τ₁ τ₂ h2pl hco hne)
 
 -- ============================================================================
 -- §6c — Grounding: `outOfOrderCommute` is a CONSEQUENCE of strict 2PL
 -- ============================================================================
 --
--- §6b's `serializability_under_2pl` takes `outOfOrderCommute` as a hypothesis.
+-- §6b's `KernelTransitionInstance.serializability_under_2pl` takes `outOfOrderCommute` as a hypothesis.
 -- That hypothesis is NOT an arbitrary assumption: it is a consequence of the
 -- strict-2PL discipline, exactly as SM3.D §7 grounds its 2PL + ordering
 -- hypotheses in the SM3.B canonical sort.  This section discharges
@@ -859,7 +859,7 @@ theorem commitSorted_respects_conflictOrder
 -- (`conflictsCommitOrdered`: conflicting pairs appear in commit order, so no
 -- conflicting pair is out of commit order) and (b) the commutativity of
 -- non-conflicting transitions (the SM3.E.5 witness — reads and disjoint
--- footprints commute).  Together they make `serializability_under_2pl`'s "under
+-- footprints commute).  Together they make `KernelTransitionInstance.serializability_under_2pl`'s "under
 -- 2PL" name rigorous rather than nominal.
 
 /-- WS-SM SM3.E.3 grounding: the strict-2PL **lock-exclusion** property, phrased
@@ -903,7 +903,7 @@ noncomputable instance : ∀ sched : List KernelTransitionInstance,
 
 /-- WS-SM SM3.E.3 (the strict-2PL grounding — mirrors SM3.D §7's
 `execution_satisfies_hypotheses_of_all_prefix`): the `outOfOrderCommute`
-hypothesis of `serializability_under_2pl` is a *consequence* of strict 2PL.
+hypothesis of `KernelTransitionInstance.serializability_under_2pl` is a *consequence* of strict 2PL.
 
 If the schedule is `conflictsCommitOrdered` (conflicting pairs appear in commit
 order — the lock-exclusion property) AND every non-conflicting pair commutes
@@ -911,7 +911,7 @@ order — the lock-exclusion property) AND every non-conflicting pair commutes
 disjoint footprints commute), then `outOfOrderCommute` holds.  The argument is
 exactly: every out-of-commit-order pair is non-conflicting (by
 `conflictsCommitOrdered`), hence commutes (by `hNonConflictCommute`).  This makes
-`serializability_under_2pl`'s hypothesis a genuine 2PL consequence, not a bolt-on
+`KernelTransitionInstance.serializability_under_2pl`'s hypothesis a genuine 2PL consequence, not a bolt-on
 assumption. -/
 theorem outOfOrderCommute_of_conflictsCommitOrdered
     (hNonConflictCommute : ∀ τ₁ τ₂ : KernelTransitionInstance,
@@ -932,9 +932,9 @@ serialization order, which is a commit-ordered permutation.
 The hypotheses are exactly the genuine strict-2PL conditions: `conflictsCommitOrdered`
 (the lock-exclusion property — conflicting pairs commit in order) and
 `hNonConflictCommute` (non-conflicting transitions commute, SM3.E.5).  Unlike
-`serializability_under_2pl` (which takes the derived `outOfOrderCommute` directly),
+`KernelTransitionInstance.serializability_under_2pl` (which takes the derived `outOfOrderCommute` directly),
 this form takes only the primitive 2PL properties, so its name is rigorous. -/
-theorem serializability_under_2pl_of_conflicts_ordered
+theorem KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered
     (interleaved : List KernelTransitionInstance) (s₀ : SystemState)
     (hNonConflictCommute : ∀ τ₁ τ₂ : KernelTransitionInstance,
       ¬ ktiSharesConflictingLock τ₁ τ₂ → τ₁.actionsCommute τ₂)
@@ -942,7 +942,7 @@ theorem serializability_under_2pl_of_conflicts_ordered
     (commitSort interleaved).Perm interleaved ∧
     (commitSort interleaved).Pairwise (fun a b => a.commitTime ≤ b.commitTime) ∧
     serialEquivalent interleaved (commitSort interleaved) s₀ :=
-  serializability_under_2pl interleaved s₀
+  KernelTransitionInstance.serializability_under_2pl interleaved s₀
     (outOfOrderCommute_of_conflictsCommitOrdered hNonConflictCommute interleaved hOrdered)
 
 -- ============================================================================
@@ -954,7 +954,7 @@ theorem serializability_under_2pl_of_conflicts_ordered
 -- * **Structural** `actionsCommute` (`τ₁.action ∘ τ₂.action = τ₂.action ∘
 --   τ₁.action`) — holds exactly for the read-only (identity-action) and
 --   disjoint-subsystem (different SystemState field) pairs.  These feed the
---   structural `serializability_under_2pl` (§6) directly.
+--   structural `KernelTransitionInstance.serializability_under_2pl` (§6) directly.
 --
 -- * **Observational** `objStoreEquiv` (the two orders agree on every object-store
 --   lookup) — the correct notion for two writes to *different objects*.  The
@@ -1022,7 +1022,7 @@ theorem setTlb_setScheduler_commute (t : TlbState) (sch : SchedulerState)
 
 /-- WS-SM SM3.E.5: the disjoint-subsystem commute lifted to `actionsCommute` on
 the transition instances whose actions are the two field setters. -/
-theorem disjointField_actionsCommute (t : TlbState) (sch : SchedulerState)
+theorem KernelTransitionInstance.actionsCommute_of_disjointField (t : TlbState) (sch : SchedulerState)
     (S₁ S₂ : LockSet) (c₁ c₂ : CoreId) (ct₁ ct₂ : Nat) (at₁ at₂ : LockKey → Nat) :
     (KernelTransitionInstance.mk S₁ c₁ ct₁ at₁ (setTlbAction t)).actionsCommute
       (KernelTransitionInstance.mk S₂ c₂ ct₂ at₂ (setSchedulerAction sch)) := by
@@ -1155,7 +1155,7 @@ gives `post` on its output; the shrinking phase changes only the lock half.
 No re-proof of `op` is needed: the single-core argument applies because, under
 the bracket's guard, no other core mutates the locked objects, exactly as the
 single-core proof assumes. -/
-theorem singleCore_proof_preservation {α : Type} (S : LockSet) (core : CoreId)
+theorem withLockSet_singleCore_proof_preservation {α : Type} (S : LockSet) (core : CoreId)
     (op : SystemState → SystemState × α) (s : LockedSystemState)
     (pre post : SystemState → Prop) (hpre : pre s.kernel)
     (hSingleCore : ∀ s', pre s' → post (op s').1) :
@@ -1242,7 +1242,7 @@ theorem applySequentialWithLockSet_observation {β : Type} (π : SystemState →
 -- §10 — Observational serializability: covers write/write on distinct objects
 -- ============================================================================
 --
--- §6b's `serializability_under_2pl` proves *structural* state equality, which
+-- §6b's `KernelTransitionInstance.serializability_under_2pl` proves *structural* state equality, which
 -- holds for the read-only / disjoint-subsystem actions that commute structurally.
 -- Two writes to *different objects* commute only OBSERVATIONALLY (`objStoreEquiv`,
 -- §7c) because the store's array growth is insertion-order-dependent.
@@ -1466,14 +1466,14 @@ theorem commitSort_obs :
 coverage gap): every strict-2PL execution of well-behaved object-store
 transitions is **observationally** serial-equivalent to its commit-sorted serial
 order (which is a commit-ordered permutation).  Unlike the structural
-`serializability_under_2pl` (which only covers read-only / disjoint-field
+`KernelTransitionInstance.serializability_under_2pl` (which only covers read-only / disjoint-field
 actions that commute structurally), this form covers the realistic write-heavy
 workload: transitions whose business action is `updateObjectAt` (writes to
 possibly-different objects), whose only non-conflicting commutation is
 observational.  The hypotheses are exactly the genuine strict-2PL conditions
 (`outOfOrderCommuteObs`) plus the object-store well-behavedness discharged for
 `updateObjectAt` actions by `updateObjectAt_wellBehavedObs`. -/
-theorem serializability_under_2pl_obs (interleaved : List KernelTransitionInstance)
+theorem KernelTransitionInstance.serializability_under_2pl_obs (interleaved : List KernelTransitionInstance)
     (s : SystemState) (hExt : s.objects.invExt)
     (hWB : ∀ τ ∈ interleaved, KernelTransitionInstance.wellBehavedObs τ)
     (hooc : outOfOrderCommuteObs interleaved) :

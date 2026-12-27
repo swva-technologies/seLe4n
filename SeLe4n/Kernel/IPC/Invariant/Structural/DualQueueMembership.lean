@@ -12530,7 +12530,7 @@ theorem endpointReplyRecv_preserves_pendingReceiveReplyWellFormed
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
-    (hRings : waitRingsConsistent st)
+    (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     (hStep : endpointReplyRecv endpointId receiver replyTarget msg replyId st = .ok ((), st')) :
     pendingReceiveReplyWellFormed st' := by
   unfold endpointReplyRecv at hStep
@@ -12571,6 +12571,10 @@ theorem endpointReplyRecv_preserves_pendingReceiveReplyWellFormed
         -- `replyTarget` was `.blockedOnReply` and is now `.ready`: on no ring either side.
         have hQHBCE : waitRingsConsistent (ensureRunnable stReplied replyTarget) :=
           waitRingsConsistent_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ _)
+            (ensureRunnable_objectsRunStep
+              (storeTcbIpcStateAndMessage_runQueueRefinedOnCore hObjInv hMsg hRQ)
+              fun x hx => Or.inr (storeTcbIpcStateAndMessage_ipcState_eq st stReplied replyTarget
+                .ready (some msg) hObjInv hMsg x hx))
             (storeTcbIpcStateAndMessage_preserves_waitRingsConsistent st stReplied replyTarget _ _
               hRings hObjInv hMsg (fun t hT => by
                 rw [lookupTcb_some_objects st replyTarget tcb hLookup] at hT
@@ -13140,7 +13144,7 @@ theorem endpointReplyRecv_preserves_replyCallerLinkageReciprocal
     (replyId : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hInv : replyCallerLinkageReciprocal st)
-    (hRings : waitRingsConsistent st)
+    (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     (hReceiverReady : ∀ (tcb : TCB), st.objects[receiver.toObjId]? = some (.tcb tcb) →
         tcb.ipcState = .ready)
     (hStep : endpointReplyRecv endpointId receiver replyTarget msg replyId st = .ok ((), st')) :
@@ -13159,7 +13163,7 @@ theorem endpointReplyRecv_preserves_replyCallerLinkageReciprocal
     have hRecip3 := endpointReply_preserves_replyCallerLinkageReciprocal st st3 receiver
       replyTarget msg hObjInv hInv hReply
     have hQHBC3 := (endpointReply_preserves_waitRingsConsistent st st3 receiver replyTarget
-      msg hRings hObjInv hReply).queueHeadBlockedConsistent
+      msg hRings hObjInv hRQ hReply).queueHeadBlockedConsistent
     have hReady3 : ∀ (tcbR : TCB),
         st3.objects[receiver.toObjId]? = some (.tcb tcbR) → tcbR.ipcState = .ready := by
       intro tcbR hTcbR
@@ -13294,7 +13298,7 @@ theorem endpointReplyRecv_establishes_donationOwnerValid_of_no_donation_owned_by
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
     (replyId : Option SeLe4n.ReplyId)
-    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     (hInv : ipcInvariantFull st)
     -- **WS-OD OD4.4**: stated on the state the receive leg's pre-receive cleanup
     -- actually runs on — the reply leg's own post-state, since by then the reply
@@ -13330,7 +13334,7 @@ theorem endpointReplyRecv_establishes_donationOwnerValid_of_no_donation_owned_by
       (endpointReply_sameSchedContextBindings st st3 receiver replyTarget msg hObjInv hReply)
       hInv.donationOwnerUnique
     have hQHBC3 := (endpointReply_preserves_waitRingsConsistent st st3 receiver replyTarget
-      msg hRings hObjInv hReply).queueHeadBlockedConsistent
+      msg hRings hObjInv hRQ hReply).queueHeadBlockedConsistent
     have hReady3 : ∀ (tcbR : TCB),
         st3.objects[receiver.toObjId]? = some (.tcb tcbR) → tcbR.ipcState = .ready := by
       intro tcbR hTcbR
@@ -13402,7 +13406,7 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
     (replyId : Option SeLe4n.ReplyId)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
     -- **WS-OD OD4.4**: the receive leg's pre-receive cleanup pops the receiver's
     -- donation, and at reply-stack depth ≥ 2 hands the context to the outer
     -- caller its stack names.  Stated at the reply leg's own post-state — the
@@ -13447,21 +13451,21 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull
    -- under `hNoDonationOwnedBy`, then the receive leg's own preservation).
    donationOwnerValid_implies_donationChainAcyclic st'
      (endpointReplyRecv_establishes_donationOwnerValid_of_no_donation_owned_by st st' endpointId
-       receiver replyTarget msg replyId hObjInv hRings hInv hStackValid hReceiverReady hNoDonationOwnedBy
+       receiver replyTarget msg replyId hObjInv hRings hRQ hInv hStackValid hReceiverReady hNoDonationOwnedBy
        hStep),
    endpointReplyRecv_establishes_donationOwnerValid_of_no_donation_owned_by st st' endpointId
-     receiver replyTarget msg replyId hObjInv hRings hInv hStackValid hReceiverReady hNoDonationOwnedBy
+     receiver replyTarget msg replyId hObjInv hRings hRQ hInv hStackValid hReceiverReady hNoDonationOwnedBy
      hStep,
    endpointReplyRecv_preserves_donationBudgetTransfer st st' endpointId receiver replyTarget msg replyId hObjInv hInv.donationBudgetTransfer hStep,
    ⟨endpointReplyRecv_preserves_replyCallerLinkageReciprocal st st' endpointId receiver
-      replyTarget msg replyId hObjInv hInv.replyCallerLinkage.1 hRings
+      replyTarget msg replyId hObjInv hInv.replyCallerLinkage.1 hRings hRQ
       hReceiverReady hStep,
     endpointReplyRecv_preserves_blockedOnReplyHasReplyObject st st' endpointId receiver
       replyTarget msg replyId hObjInv hInv.replyCallerLinkage.2 hStep⟩,
    -- IPC de-threading D3: **establish** PRR from the pre-state (was threaded `hPRR'`).
    endpointReplyRecv_preserves_pendingReceiveReplyWellFormed st st' endpointId receiver replyTarget
      msg replyId hObjInv hInv.pendingReceiveReplyWellFormed hReplyIdValid hReceiverNotRecv
-     hRings hStep,
+     hRings hRQ hStep,
    endpointReplyRecv_preserves_donationOwnerUnique st st' endpointId receiver replyTarget msg replyId
      hObjInv hInv.donationOwnerUnique hStackValid hStep,
    notificationBindingReciprocal.of_kindPreservingWrite

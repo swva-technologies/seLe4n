@@ -476,12 +476,10 @@ theorem endpointQueueEnqueue_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Syste
         · cases h
         · split at h
           · cases h
-          · split at h
-            · cases h
-            · rw [storeObject_eq_of_leaves (hL _)] at h
-              cases h
-              refine (insert_answerReadsKept c Z k _ _ hk (fun _ => ?_)).trans (linkNtfnWaiter_answerReadsKept c _ _ _)
-              rfl
+          · rw [storeObject_eq_of_leaves (hL _)] at h
+            cases h
+            refine (insert_answerReadsKept c Z k _ _ hk (fun _ => ?_)).trans (linkNtfnWaiter_answerReadsKept c _ _ _)
+            rfl
     | _ => cases h
 
 theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId) (Z : SystemState)

@@ -186,13 +186,15 @@ theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
 theorem setIpcState_recordView_of_eq {x : TCB} {s : ThreadIpcState} (h : x.ipcState = s) :
     (x.setIpcState s).recordView = x.recordView := by
   subst h
-  simp only [TCB.recordView, TCB.ipcState_setIpcState]
-  rfl
+  exact TCB.recordView_eq_of_fields (by simp) (by simp)
+    (by simp) (by simp) (by simp)
+    (by simp) (by simp) (by simp)
 
 /-- **The wake of a thread already `.ready`** keeps every record view: its
 `.ready` mark rewrites nothing, and the enqueue writes run links. -/
 theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) (hR : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
+    (hInv : st.objects.invExt) (hRq : st.runQueueRefined)
+    (hR : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
     RecordsFrame st (_root_.SeLe4n.Kernel.enqueueRunnableOnCore st c tid) := by
   unfold _root_.SeLe4n.Kernel.enqueueRunnableOnCore
   split
@@ -201,10 +203,72 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.Thre
     · exact refl hInv
     · dsimp only
       have hO := (SystemState.getTcb?_eq_some_iff st tid tcb).1 hT
+      have hA := SystemState.rewriteAdmissible_tcb hT (tcb.setIpcState .ready)
       have F1 := rewriteObject (k := tid.toObjId) (o := .tcb (tcb.setIpcState .ready))
-        (SystemState.rewriteAdmissible_tcb ‹_› _) hInv
-        (by rw [hO]; simp [setIpcState_recordView_of_eq (hR tcb hT)])
+        hA hInv (by rw [hO]; simp [setIpcState_recordView_of_eq (hR tcb hT)])
+      have hR1 := SystemState.rewriteObject_tcb_runQueueRefined (t' := tcb.setIpcState .ready) hA hInv hT
+        (fun c => by rw [TCB.setIpcState_ready_of_ready (hR tcb hT)]) hRq
       have F2 := F1.trans (of_runLinkStep
+        (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks _ c tid tcb.priority)
+        (SystemState.runEnqueueAdmitted_objectsRunStep _ (hR1 c) fun x hx => .inr (by
+          rw [SystemState.rewriteObject_objects_self _ _ _ _ hInv] at hx
+          cases hx; exact TCB.ipcState_setIpcState _ _))
+        (SystemState.runEnqueueAdmitted_onlyObjectsSchedulerDiffer _ _ _ _)
+        (SystemState.runEnqueueAdmitted_objects_invExt _ _ _ _ F1.invExt))
+      exact F2.trans (withScheduler _ _ F2.invExt)
+  · exact refl hInv
+
+theorem wakeThread (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
+    (hInv : st.objects.invExt) (hRq : st.runQueueRefined)
+    (hR : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.wakeThread st tid c).1 :=
+  enqueueRunnableOnCore st _ tid hInv hRq hR
+
+theorem runDescheduleOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
+    (hR : st.runQueueRefinedOnCore c) (hInv : st.objects.invExt) :
+    RecordsFrame st (st.runDescheduleOnCore c t) :=
+  of_runLinkStep (SystemState.runDescheduleOnCore_objectsAgreeOffRunLinks st c t)
+    (SystemState.runDescheduleOnCore_objectsRunStep t hR)
+    (SystemState.runDescheduleOnCore_onlyObjectsSchedulerDiffer st c t)
+    (SystemState.runDescheduleOnCore_objects_invExt st c t hInv)
+
+theorem removeRunnableOnCore (st : SystemState) (t : SeLe4n.ThreadId) (c : CoreId)
+    (hR : st.runQueueRefined) (hInv : st.objects.invExt) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.removeRunnableOnCore st t c) :=
+  runDescheduleOnCore st c t (hR c) hInv
+
+/-- The scheduling point's drop of a caller whose lent context went back
+(WS-SX SX36.2): a run-queue removal, or nothing. -/
+theorem dropReturnedContextCaller (returnable : Bool) (caller? : Option SeLe4n.ThreadId)
+    (st : SystemState) (c : CoreId) (hR : st.runQueueRefined) (hInv : st.objects.invExt) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.dropReturnedContextCaller returnable caller? st c) :=
+  dropReturnedContextCaller_induct (fun a b => RecordsFrame a b) returnable caller? st c
+    (refl hInv) (fun t => removeRunnableOnCore st t c hR hInv)
+
+theorem recordSendCap (st : SystemState) (t : SeLe4n.ThreadId) (b : Option SeLe4n.Badge)
+    (g gr : Bool) (hInv : st.objects.invExt) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.recordSendCap st t b g gr) :=
+  mapTcbInPlace st t hInv fun _ => rfl
+
+end RecordsFrame
+
+namespace RecordsCoreFrame
+
+/-- The wake of a thread already `.ready`, as kernel records read it. -/
+theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) (hR : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.enqueueRunnableOnCore st c tid) := by
+  unfold _root_.SeLe4n.Kernel.enqueueRunnableOnCore
+  split
+  · rename_i tcb hT _
+    split
+    · exact refl hInv
+    · dsimp only
+      have hO := (SystemState.getTcb?_eq_some_iff st tid tcb).1 hT
+      have F1 := (RecordsFrame.rewriteObject (k := tid.toObjId) (o := .tcb (tcb.setIpcState .ready))
+        (SystemState.rewriteAdmissible_tcb hT _) hInv
+        (by rw [hO]; simp [RecordsFrame.setIpcState_recordView_of_eq (hR tcb hT)])).core
+      have F2 := F1.trans (of_runLinkWrite
         (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks _ c tid tcb.priority)
         (SystemState.runEnqueueAdmitted_onlyObjectsSchedulerDiffer _ _ _ _)
         (SystemState.runEnqueueAdmitted_objects_invExt _ _ _ _ F1.invExt))
@@ -213,33 +277,27 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.Thre
 
 theorem wakeThread (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (hInv : st.objects.invExt) (hR : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.wakeThread st tid c).1 :=
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.wakeThread st tid c).1 :=
   enqueueRunnableOnCore st _ tid hInv hR
 
 theorem runDescheduleOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : RecordsFrame st (st.runDescheduleOnCore c t) :=
-  of_runLinkStep (SystemState.runDescheduleOnCore_objectsAgreeOffRunLinks st c t)
+    (hInv : st.objects.invExt) : RecordsCoreFrame st (st.runDescheduleOnCore c t) :=
+  of_runLinkWrite (SystemState.runDescheduleOnCore_objectsAgreeOffRunLinks st c t)
     (SystemState.runDescheduleOnCore_onlyObjectsSchedulerDiffer st c t)
     (SystemState.runDescheduleOnCore_objects_invExt st c t hInv)
 
 theorem removeRunnableOnCore (st : SystemState) (t : SeLe4n.ThreadId) (c : CoreId)
-    (hInv : st.objects.invExt) : RecordsFrame st (_root_.SeLe4n.Kernel.removeRunnableOnCore st t c) :=
+    (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.removeRunnableOnCore st t c) :=
   runDescheduleOnCore st c t hInv
 
-/-- The scheduling point's drop of a caller whose lent context went back
-(WS-SX SX36.2): a run-queue removal, or nothing. -/
 theorem dropReturnedContextCaller (returnable : Bool) (caller? : Option SeLe4n.ThreadId)
     (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.dropReturnedContextCaller returnable caller? st c) :=
-  dropReturnedContextCaller_induct (fun a b => RecordsFrame a b) returnable caller? st c
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.dropReturnedContextCaller returnable caller? st c) :=
+  dropReturnedContextCaller_induct (fun a b => RecordsCoreFrame a b) returnable caller? st c
     (refl hInv) (fun t => removeRunnableOnCore st t c hInv)
 
-theorem recordSendCap (st : SystemState) (t : SeLe4n.ThreadId) (b : Option SeLe4n.Badge)
-    (g gr : Bool) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.recordSendCap st t b g gr) :=
-  mapTcbInPlace st t hInv fun _ => rfl
-
-end RecordsFrame
+end RecordsCoreFrame
 
 namespace RecordsStep
 

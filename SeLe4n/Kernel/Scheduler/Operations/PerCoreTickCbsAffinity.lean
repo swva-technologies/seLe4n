@@ -394,7 +394,7 @@ theorem abortPendingIpcOnEndpoint_homeBindFrame {epId : SeLe4n.ObjId} {isReceive
       cases KernelObject.tcb.inj (Option.some.inj h'')
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0]
       simp only [Option.map_some, Option.some.injEq]
-      exact congrArg TcbPlacement.cpuAffinity hP
+      exact hP
     | none =>
       cases hPre : st.getTcb? t with
       | none => rfl

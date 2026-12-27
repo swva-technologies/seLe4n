@@ -1699,7 +1699,6 @@ left in its registers (`sendBlock_writable_eq`). -/
                           (storeSendBlock st epId tid ep.waitHeadCode) tid executingCore) tid
                           cap.badgeWord cap.badged (cap.rights.mem .grant)
                           (cap.rights.mem .grantReply))
-                      else if decide (t.ipcState = .ready) then .error (.illegalState, st)
                       else .error (.alreadyWaiting, st)
                   | none => .error (.objectNotFound, st)
                 else .error (.objectNotFound, st)
@@ -1888,7 +1887,7 @@ theorem endpointSendCheckedArmR_eq_general (ctx : LabelingContext)
               | true => simp [hA] at hW
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte]
-                split <;> rfl
+                rfl
   · rfl
 
 /-- The fast send arm is the specification's for a sender whose saved
@@ -2145,7 +2144,6 @@ decode/perform split), and no shape falls back to the specification:
                           (storeCallBlock st epId tid ep.waitHeadCode) tid executingCore) tid
                           cap.badgeWord cap.badged (cap.rights.mem .grant)
                           (cap.rights.mem .grantReply))
-                      else if decide (t.ipcState = .ready) then .error (.illegalState, st)
                       else .error (.alreadyWaiting, st)
                   | none => .error (.objectNotFound, st)
                 else .error (.objectNotFound, st)
@@ -2295,7 +2293,7 @@ theorem endpointCallCheckedArmR_eq_general (ctx : LabelingContext)
               | true => simp [hA] at hW
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte]
-                split <;> rfl
+                rfl
   · next hTgt =>
     rfl
 
@@ -2457,7 +2455,6 @@ seL4's `copyMRs` does. -/
                           (storeCallBlock st epId tid ep.waitHeadCode) tid executingCore) tid
                           cap.badgeWord cap.badged (cap.rights.mem .grant)
                           (cap.rights.mem .grantReply))
-                      else if decide (t.ipcState = .ready) then .error (.illegalState, st)
                       else .error (.alreadyWaiting, st)
                   | none => .error (.objectNotFound, st)
                 else .error (.objectNotFound, st)
@@ -2616,7 +2613,7 @@ theorem endpointCallLongCheckedArmR_eq_general (ctx : LabelingContext)
               | true => simp [hA] at hW
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte]
-                split <;> rfl
+                rfl
   · next hTgt =>
     rfl
 
@@ -3589,7 +3586,6 @@ capability addresses where they are; the receive that takes it resolves them,
                           (storeSendBlock st epId tid ep.waitHeadCode) tid executingCore) tid
                           cap.badgeWord cap.badged (cap.rights.mem .grant)
                           (cap.rights.mem .grantReply))
-                      else if decide (t.ipcState = .ready) then .error (.illegalState, st)
                       else .error (.alreadyWaiting, st)
                   | none => .error (.objectNotFound, st)
                 else .error (.objectNotFound, st)
@@ -3750,7 +3746,7 @@ theorem endpointSendCapsCheckedArmR_eq_general (ctx : LabelingContext)
               | true => simp [hA] at hW
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte]
-                split <;> rfl
+                rfl
   · rfl
 
 theorem endpointSendCapsCheckedArmR_eq (ctx : LabelingContext)
@@ -3858,7 +3854,6 @@ longer.  With no receiver waiting the caller blocks and nothing is resolved
                           (storeCallBlock st epId tid ep.waitHeadCode) tid executingCore) tid
                           cap.badgeWord cap.badged (cap.rights.mem .grant)
                           (cap.rights.mem .grantReply))
-                      else if decide (t.ipcState = .ready) then .error (.illegalState, st)
                       else .error (.alreadyWaiting, st)
                   | none => .error (.objectNotFound, st)
                 else .error (.objectNotFound, st)
@@ -4083,7 +4078,7 @@ theorem endpointCallCapsCheckedArmR_eq_general (ctx : LabelingContext)
               | true => simp [hA] at hW
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte]
-                split <;> rfl
+                rfl
   · next hTgt =>
     rfl
 

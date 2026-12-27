@@ -107,7 +107,7 @@ run-queue fields, space-slot links and bound-notification code rewritten. -/
 theorem _root_.SeLe4n.Model.TCB.eq_withIpcReadView_of_eq {t t' : TCB}
     (e : t'.ipcReadView = t.ipcReadView) :
     t' = { t with runCoreCode := t'.runCoreCode, runPrio := t'.runPrio,
-                  runPrevCode := t'.runPrevCode, runNextCode := t'.runNextCode,
+                  waitPrevWord := t'.waitPrevWord, waitNextWord := t'.waitNextWord,
                   ipcBadge := t'.ipcBadge, ipcBadged := t'.ipcBadged,
                   ipcCanGrant := t'.ipcCanGrant, ipcCanGrantReply := t'.ipcCanGrantReply, ipcFaultSend := t'.ipcFaultSend,
                   spaceLinks := t'.spaceLinks, threadState := t'.threadState,
@@ -650,11 +650,11 @@ theorem trans {s1 s2 s3 : SystemState}
 form `run_links_back` substitutes. -/
 theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t' : TCB} (hx : s2.objects[x]? = some (.tcb t')) :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx ib : UInt64) (ibd icg icgr ifs : Bool)
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool)
       (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : UInt64) (ws : Bool),
       s1.objects[x]? = some (.tcb t) ∧
-      t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
+      t' = { t with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs,
                     spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc,
                     taintTag0 := w0, taintTag1 := w1, taintTag2 := w2, taintTag3 := w3,
@@ -666,11 +666,11 @@ theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
 /-- The same, from `s1` to `s2` — the form `run_links_fwd` substitutes. -/
 theorem get_tcb_fwd {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t : TCB} (hx : s1.objects[x]? = some (.tcb t)) :
-    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx ib : UInt64) (ibd icg icgr ifs : Bool)
+    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool)
       (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : UInt64) (ws : Bool),
       s2.objects[x]? = some (.tcb t') ∧
-      t = { t' with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
+      t = { t' with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs,
                     spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc,
                     taintTag0 := w0, taintTag1 := w1, taintTag2 := w2, taintTag3 := w3,

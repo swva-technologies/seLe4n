@@ -569,12 +569,12 @@ theorem dispatchWithCapChecked_lendersStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (ec : CoreId) (gate : SyscallGate)
     (cap : Capability) (st st' : SystemState)
     (P : LendersDispatchPremises ctx decoded tid ec gate cap st) (hCaller : CallerReady st tid)
-    (hW : endpointWaitersLabelsEqual ctx st)
+    (hD : st.currentDequeuedUnique) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) (hReady : st.retypeReady)
     (h : dispatchWithCapChecked ctx decoded tid ec gate cap st = .ok ((), st')) :
     LendersStage ctx st st' :=
   dispatchWithCapChecked_lendersStage_of_capabilityOnly ctx decoded tid ec gate cap st st' P hCaller
-    hW hA (fun k hC hK => (dispatchCapabilityOnlyChecked_lendersStep ctx decoded cap tid ec k st st' hC
+    hD hW hA (fun k hC hK => (dispatchCapabilityOnlyChecked_lendersStep ctx decoded cap tid ec k st st' hC
       P.reach.objects_invExt hReady hK).stage) h
 
 /-- **The checked syscall dispatch keeps the lenders' flow**, given the waiters
@@ -585,10 +585,11 @@ theorem dispatchSyscallChecked_lendersStage (ctx : LabelingContext) (decoded : S
       LendersDispatchPremises ctx decoded tid ec
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId } cap st)
-    (hCaller : CallerReady st tid) (hW : endpointWaitersLabelsEqual ctx st)
+    (hCaller : CallerReady st tid) (hD : st.currentDequeuedUnique)
+    (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) (hReady : st.retypeReady)
     (h : dispatchSyscallChecked ctx decoded tid ec st = .ok ((), st')) : LendersStage ctx st st' :=
-  dispatchSyscallChecked_lendersStage_of_capabilityOnly ctx decoded tid ec st st' hInv P hCaller hW hA
+  dispatchSyscallChecked_lendersStage_of_capabilityOnly ctx decoded tid ec st st' hInv P hCaller hD hW hA
     (fun _ cap k st'' _ hC hK => (dispatchCapabilityOnlyChecked_lendersStep ctx decoded cap tid ec k
       st st'' hC hInv hReady hK).stage) h
 
