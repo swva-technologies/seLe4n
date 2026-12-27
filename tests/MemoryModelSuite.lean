@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Types
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM2.A.12 — Memory Model test suite

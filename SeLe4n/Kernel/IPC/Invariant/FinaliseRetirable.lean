@@ -277,7 +277,7 @@ theorem finaliseSchedContext_releases (x : SeLe4n.ObjId) (st : SystemState)
 with the yield writes cleared does: the quiescence reads no register. -/
 theorem threadLinksQuiescent_eq_withoutYieldWrites {t : TCB} (h : t.yieldToCode = 0) :
     threadLinksQuiescent t = threadLinksQuiescent t.withoutYieldWrites := by
-  unfold threadLinksQuiescent; rw [h]
+  unfold threadLinksQuiescent; rw [h]; rfl
 
 open SeLe4n.Kernel.Concurrency (CoreId) in
 /-- **A finalised thread's own record is quiesced**: the thread at `x` is stored
@@ -290,12 +290,12 @@ def threadRecordQuiesced (st : SystemState) (x : SeLe4n.ObjId) : Prop :=
 
 /-- **The state a thread's finalisation ends its own IPC on**: its notification
 unbound, then its blocked IPC cancelled. -/
-abbrev finaliseThreadAfterCancel (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable abbrev finaliseThreadAfterCancel (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   finaliseThreadCancel (finaliseThreadUnbindNotification st tid) tid
 
 /-- **The state a thread's finalisation unbinds its context on**: its IPC
 ended, then suspended and released by every core. -/
-abbrev finaliseThreadAfterRelease (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable abbrev finaliseThreadAfterRelease (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   finaliseThreadReleaseCores (cancelYieldTo (finaliseThreadSuspend
     (finaliseThreadAfterCancel st tid) tid) tid) tid
 
@@ -480,6 +480,6 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
   · rw [threadLinksQuiescent_eq_withoutYieldWrites y8, e8]
     simp only [threadLinksQuiescent, Bool.and_eq_true, beq_iff_eq,
       Option.isNone_iff_eq_none]
-    simp_all
+    simp_all [TCB.waitNextCode, TCB.waitPrevCode]
 
 end SeLe4n.Kernel

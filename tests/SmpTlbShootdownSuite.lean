@@ -27,6 +27,7 @@ import SeLe4n.Model.State
 import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.HardwareCaches
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM7.A + SM7.B — TLB shootdown descriptor, state + protocol suite
@@ -1129,7 +1130,7 @@ private def runBroadcastChecks : IO Unit := do
   assertBool "the initiator is owed nothing"
     (owedOn posted core0 == [])
   assertBool "the broadcast frames the object store"
-    (posted.objects.size == st.objects.size)
+    (posted.objectIds.length == st.objectIds.length)
 
 -- ----------------------------------------------------------------------------
 -- §4.3  The .tlbShootdownReq handler (SM7.B.3)
@@ -1600,7 +1601,7 @@ private def runPerCoreTlbBroadcastChecks : IO Unit := do
   -- SM7.C.4/C.7: the broadcast frames the page-table subsystem
   -- (objects unchanged ⇒ resolveAsidRoot preserved).
   assertBool "the broadcast frames the object store"
-    (st'.objects.size == perCoreSeeded.st.objects.size)
+    (st'.objectIds.length == perCoreSeeded.st.objectIds.length)
 
 -- ----------------------------------------------------------------------------
 -- §5.3  Per-core TLB: the operational round (the live drain), the total

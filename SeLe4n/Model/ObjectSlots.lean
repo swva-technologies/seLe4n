@@ -57,7 +57,7 @@ theorem spaceSlotCap_eq_capAt (t : TCB) (s : SeLe4n.Slot) :
   CNode.slotWordIn t.spaceLinks.1 s f
 
 /-- Link `f` of the thread's space slot `s`, decoded from its two words. -/
-def spaceLinkAt (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
+noncomputable def spaceLinkAt (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
   decodeLink (t.spaceLinkNodeWord s f) (t.spaceLinkSlotWord s f)
 
 /-- Write link `f` of the thread's space slot `s` in place, as its two words. -/
@@ -395,7 +395,7 @@ def hasSlot (o : KernelObject) (s : SeLe4n.Slot) : Prop :=
   | _ => 0
 
 /-- Link `f` of slot `s`; none for an object with no slots. -/
-def linkAt (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
+noncomputable def linkAt (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
   match o with
   | .cnode cn => cn.linkAt s f
   | .tcb t => t.spaceLinkAt s f

@@ -56,7 +56,7 @@ copy would drift: this module resolves the core to reschedule, and the
 information-flow write set `schedContextWriteSet`
 (`InformationFlow/NonInterferenceCrossCore.lean`) resolves the core to declare.
 Both must name the same thread or the declared bound is not the transition's. -/
-def schedContextBoundThread? (st : SystemState) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedContextBoundThread? (st : SystemState) (scObjId : SeLe4n.ObjId) :
     Option SeLe4n.ThreadId :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId scObjId) with
   | some sc => sc.boundThread

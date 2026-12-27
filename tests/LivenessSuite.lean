@@ -11,6 +11,7 @@ import SeLe4n.Kernel.Scheduler.Liveness
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.Lifecycle.Invariant.SuspendPreservation
 import SeLe4n.Kernel.SchedContext.Invariant.Preservation
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # Liveness Suite — Invariant Surface Anchor Tests

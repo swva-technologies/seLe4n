@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.CrossSubsystemPerCorePreservation
 import SeLe4n.Platform.RPi5.RuntimeContractPerCore
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM4.D — Cross-subsystem per-core invariant migration test suite

@@ -27,7 +27,7 @@ namespace SystemState
 /-- **The derivation links the slots hold**: link `f` of slot `r`, read from the
 link words of the object holding the slot (`KernelObject.linkAt`: a CNode's
 slot, or a thread's space slot).  A slot of no such object holds none. -/
-def slotLinkAt (st : SystemState) : LinkView := fun r f =>
+noncomputable def slotLinkAt (st : SystemState) : LinkView := fun r f =>
   match st.getObject? r.cnode with
   | some o => o.linkAt r.slot f
   | none => none

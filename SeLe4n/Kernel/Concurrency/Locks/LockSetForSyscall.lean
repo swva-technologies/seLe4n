@@ -92,7 +92,7 @@ and omitted the one it reads.
 `none` for the whole set when **either thread fails to resolve to a TCB**: with
 no victim there is no transition to bound, and with no caller there is no CSpace
 root to name. -/
-def suspendFootprintOf (st : SystemState) (callerTid targetTid : ThreadId) :
+noncomputable def suspendFootprintOf (st : SystemState) (callerTid targetTid : ThreadId) :
     Option LockSet :=
   -- Read through the AL2-A typed accessor, not a raw `objects[...]?`
   -- match: the footprint is a statement ABOUT the object store, so it

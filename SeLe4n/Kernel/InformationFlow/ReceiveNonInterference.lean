@@ -1137,7 +1137,7 @@ labels, `notificationLabelsAgree`). -/
 theorem ringNeighbours_label {st : SystemState} {tid t : SeLe4n.ThreadId} {tcb : TCB}
     (hN : notificationLabelsAgree ctx st) (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (ht : tcb.ringNeighbours.Names t) : ctx.threadLabelOf t = ctx.threadLabelOf tid := by
-  obtain ⟨hn, hp, hgn, hgp⟩ := (hN _ _ hT).2
+  obtain ⟨hn, hp, hgn, hgp⟩ := (hN _ _ hT).2.1
   have key : ∀ v, WaitRing.LinkIn (threadWordLabel ctx) tid.toObjId.word v →
       SeLe4n.ThreadId.ofLinkCode v = some t → ctx.threadLabelOf t = ctx.threadLabelOf tid :=
     fun v hv hu => LinkIn.label hv hu

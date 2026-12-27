@@ -9,6 +9,7 @@
 
 import SeLe4n
 import SeLe4n.Testing.MainTraceHarness
+import SeLe4n.Testing.SpecCopies
 
 def main : IO Unit :=
   SeLe4n.Testing.runMainTrace

@@ -49,7 +49,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- A core other than `e` (`numCores` is four), off which a frame or a census
 reads core `e` as another core's. -/
-def otherCore (e : CoreId) : CoreId :=
+noncomputable def otherCore (e : CoreId) : CoreId :=
   if e.val = 0 then ⟨1, by decide⟩ else ⟨0, by decide⟩
 
 theorem ne_otherCore (e : CoreId) : e ≠ otherCore e := by

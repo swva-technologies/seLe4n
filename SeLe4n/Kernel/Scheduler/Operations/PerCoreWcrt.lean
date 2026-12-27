@@ -166,7 +166,7 @@ This *extends* the R5 domain-rotation / band-exhaustion bound (`wcrtBound`,
 on the CPU waits for kernel locks under per-object fine locks.  Reuses the SM3.D
 `perLockWaitCost` (= `(numCores − 1) · tCs`) so the per-lock cost is shared with the
 `boundedWait_under_2pl` model verbatim. -/
-def WCRT_lockSet (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
+noncomputable def WCRT_lockSet (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
   lockSet.length * perLockWaitCost tCs
 
 /-- SM5.J.1: `WCRT_lockSet` unfolds to the §3.9 product form
@@ -245,7 +245,7 @@ hope it does".
 
 Floor division is the right rounding: it under-approximates, so a `tCs` this
 function admits provably fits (`WCRT_lockSet_le_budget_of_admissible`). -/
-def admissibleCriticalSection (budget : Nat) : Nat :=
+noncomputable def admissibleCriticalSection (budget : Nat) : Nat :=
   budget / (maxLockSetSize * (numCores - 1))
 
 /-- WS-RR RR7.31: the admissible cost is admissible — any footprint respecting
@@ -276,7 +276,7 @@ theorem WCRT_lockSet_le_budget_of_cost
 /-- WS-RR RR7.31: the RPi5 timer tick, in microseconds.  The budget the plan's
 §7.2 measured itself against; named here so the arithmetic below cites a constant
 rather than repeating a literal. -/
-def rpi5TickBudgetMicros : Nat := 1000
+noncomputable def rpi5TickBudgetMicros : Nat := 1000
 
 /-- WS-RR RR7.31: **the corrected §7.2 figure.**  At the model's declared ceiling
 the RPi5 tick admits **10 µs** per lock, not the 60 µs the plan assumed:
@@ -362,7 +362,7 @@ scheduler tick is `cyclesPerTick`, a lock critical section is `tCs` cycles); the
 sum is the algebraic upper bound on the total time from a thread becoming runnable
 to its syscall completing — the scheduling delay plus the in-kernel lock-wait.  R5
 bounded only the first summand; SM5.J adds the second. -/
-def WCRT_smp (D L_max N B P : Nat) (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
+noncomputable def WCRT_smp (D L_max N B P : Nat) (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
   Liveness.wcrtBound D L_max N B P + WCRT_lockSet lockSet tCs
 
 /-- SM5.J.2: the combined bound splits into the R5 scheduling-latency term and the
@@ -544,7 +544,7 @@ processor cycles, with `cyclesPerTick` cycles per tick and `tCs` already in cycl
 makes the sum genuinely commensurate: `cyclesPerTick · wcrtBound + WCRT_lockSet`.
 `WCRT_smp` is the `cyclesPerTick = 1` special case (operands pre-scaled to a shared
 base). -/
-def WCRT_smp_cycles (cyclesPerTick D L_max N B P : Nat)
+noncomputable def WCRT_smp_cycles (cyclesPerTick D L_max N B P : Nat)
     (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
   cyclesPerTick * Liveness.wcrtBound D L_max N B P + WCRT_lockSet lockSet tCs
 

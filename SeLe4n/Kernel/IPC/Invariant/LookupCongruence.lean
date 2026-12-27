@@ -586,7 +586,8 @@ theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
         · simp
         · split
           · simp
-          · split
+          · rename_i hNx
+            split
             · simp
             · have hA : WaitRing.ProjAgree KernelObject.withoutSchedulerLinks s2.objects s1.objects :=
                 hRel.objects
@@ -611,7 +612,10 @@ theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
                 | error e => exact absurd hSO1 (by unfold storeObject; simp)
                 | ok p1 =>
                   obtain ⟨⟨⟩, t1⟩ := p1
-                  exact ⟨_, rfl, linkNtfnWaiter_offSchedulerAgrees _ _
+                  exact ⟨_, by
+                      have hz : tcb.waitNextCode = 0 := by simpa [TCB.waitNextCode] using hNx
+                      simp [hz],
+                    linkNtfnWaiter_offSchedulerAgrees _ _
                     (storeObject_offSchedulerAgrees _ _ hRel hInv1 hInv2 hSO1 hSO2)⟩
 
 open SeLe4n.Model.SystemState in

@@ -21,6 +21,7 @@ import SeLe4n.Testing.InvariantChecks
 -- single-core simulation bindings, so the platform contracts come in here.
 import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Platform.Sim.Contract
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.H — Per-core CBS test suite

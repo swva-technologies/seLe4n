@@ -39,8 +39,9 @@ theorem updateTcbAtCode_keepsFinds (st : SystemState) (k : UInt64) (g : TCB → 
 theorem runAppendLinks_keepsFinds (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     (st.runAppendLinks c t p).objectsKeepFinds st := by
-  unfold runAppendLinks
-  exact (updateTcbAtCode_keepsFinds _ _ _).trans (mapTcbInPlace_keepsFinds _ _ _)
+  unfold runAppendLinks runSpliceLinks
+  exact (updateTcbAtCode_keepsFinds _ _ _).trans
+    ((updateTcbAtCode_keepsFinds _ _ _).trans (mapTcbInPlace_keepsFinds _ _ _))
 
 theorem runEnqueueAdmitted_keepsFinds (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :

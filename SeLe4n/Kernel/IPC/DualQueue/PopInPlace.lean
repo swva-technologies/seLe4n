@@ -57,7 +57,7 @@ a ring that empties names no waiter whatever the bit says. -/
 /-- WS-WQ: a thread taken off every ring: its four ring links `0`, as
 `WaitRing.clearOwnO` leaves them. -/
 @[inline] def tcbOffQueue (t : TCB) : TCB :=
-  { t with waitNextCode := 0, waitPrevCode := 0, runLeadNextCode := 0, runLeadPrevCode := 0 }
+  { t with waitNextWord := 0, waitPrevWord := 0, runLeadNextWord := 0, runLeadPrevWord := 0 }
 
 /-- WS-WQ: the removal leaves the removed thread's record as it was, its four
 ring links `0`: the splice rewrites at most its links, and the clear zeroes

@@ -2610,7 +2610,7 @@ noncomputable instance : LT ShootdownQueueLockId := ⟨fun a b => a.core.val < b
 instance (a b : ShootdownQueueLockId) : Decidable (a ≤ b) :=
   inferInstanceAs (Decidable (a.core.val ≤ b.core.val))
 
-instance (a b : ShootdownQueueLockId) : Decidable (a < b) :=
+noncomputable instance (a b : ShootdownQueueLockId) : Decidable (a < b) :=
   inferInstanceAs (Decidable (a.core.val < b.core.val))
 /-- **WS-SM SM7.A**: the queue-lock order is reflexive. -/
 theorem le_refl (a : ShootdownQueueLockId) : a ≤ a := Nat.le_refl _

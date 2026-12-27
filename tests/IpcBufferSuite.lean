@@ -10,6 +10,7 @@
 import SeLe4n
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Kernel.Architecture.IpcBufferValidation
+import SeLe4n.Testing.SpecCopies
 
 open SeLe4n.Model
 open SeLe4n.Kernel

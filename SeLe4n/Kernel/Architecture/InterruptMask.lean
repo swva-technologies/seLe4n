@@ -184,7 +184,7 @@ set_option compiler.extract_closed false in
 unmasked at the controller.  A line that is no device line is refused
 (`deviceInterruptLine`, a line inside the board's count), so a capability
 naming one acknowledges nothing and writes nothing. -/
-def irqHandlerAck (line : Nat) : Kernel Unit := fun st =>
+noncomputable def irqHandlerAck (line : Nat) : Kernel Unit := fun st =>
   if deviceInterruptLine st line then .ok ((), setInterruptLineMask st line false)
   else .error .invalidIrq
 

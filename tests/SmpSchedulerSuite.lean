@@ -11,6 +11,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreChooseThread
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWcrt
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdle
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.K.1 — Aggregate SMP per-core scheduler suite

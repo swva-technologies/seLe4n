@@ -224,7 +224,7 @@ its code names; `⟨0⟩` for a thread with none, which a receive never reads
   | none => ⟨0⟩
 
 /-- **The context bound to notification `n`**, if any. -/
-def notificationContext? (st : SystemState) (n : SeLe4n.ObjId) : Option SeLe4n.SchedContextId :=
+noncomputable def notificationContext? (st : SystemState) (n : SeLe4n.ObjId) : Option SeLe4n.SchedContextId :=
   (st.getNotification? n).bind (·.schedContext)
 
 /-- **The context a donation writes**, where seL4's guard holds. -/

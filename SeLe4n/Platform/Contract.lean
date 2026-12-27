@@ -499,7 +499,7 @@ theorem PlatformBinding.declaredCores_eq_allCores_of_full [PlatformBinding platf
 /-- PR #889 review round 5: the binding's boot core as a **model** core id —
     total because of `coreCountLe`; before it, a `bootCoreId : Fin coreCount`
     had no model counterpart in general. -/
-def PlatformBinding.bootCoreModelId [PlatformBinding platform] :
+noncomputable def PlatformBinding.bootCoreModelId [PlatformBinding platform] :
     SeLe4n.Kernel.Concurrency.CoreId :=
   ⟨(PlatformBinding.bootCoreId (platform := platform)).val,
     Nat.lt_of_lt_of_le (PlatformBinding.bootCoreId (platform := platform)).isLt

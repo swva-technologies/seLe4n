@@ -86,11 +86,11 @@ structure PerCoreInvariantSuiteTheorem where
   category    : PerCoreInvariantSuiteCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited PerCoreInvariantSuiteTheorem :=
+noncomputable instance : Inhabited PerCoreInvariantSuiteTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def PerCoreInvariantSuiteTheorem.description (t : PerCoreInvariantSuiteTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def PerCoreInvariantSuiteTheorem.description (t : PerCoreInvariantSuiteTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def PerCoreInvariantSuiteTheorem.identifier (t : PerCoreInvariantSuiteTheorem) : String := stringOfPacked t.identifierKey

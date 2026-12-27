@@ -110,7 +110,7 @@ one entry per cached translation — its coverage equals `.vae1`.)
 
 Encoding collisions (two model-distinct entries with equal encodings)
 make `op` cover both — over-invalidation, always safe. -/
-def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
+noncomputable def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
   match op with
   | .vmalle1 => true
   | .vae1 a v =>
@@ -456,7 +456,7 @@ single view's transition; removal is always sound for any executing
 core because the runtime instruction is the *broadcast* (IS/OS)
 variant, which reaches the boot core's TLB from any PE in the sharing
 domain (ARM ARM C6.2.311). -/
-def tlbShootdownLocal (st : SystemState) (op : TlbInvalidation) :
+noncomputable def tlbShootdownLocal (st : SystemState) (op : TlbInvalidation) :
     SystemState :=
   { st with tlb := applyTlbInvalidation st.tlb op }
 
@@ -1564,7 +1564,7 @@ recovers the targets from the `(pre, post)` shootdown-state diff,
 fires the `.tlbShootdownReq` SGIs at the *online* targets, executes
 the initiator's broadcast TLBI, waits for `allAcked` (bounded,
 fail-closed), and commits the handler catch-up. -/
-def withShootdownRound (executingCore : CoreId) (op : TlbInvalidation) :
+noncomputable def withShootdownRound (executingCore : CoreId) (op : TlbInvalidation) :
     Kernel Unit :=
   fun st =>
     .ok ((), tlbShootdownBroadcastCoalescing st executingCore
@@ -1587,7 +1587,7 @@ in its established typed form) with the round posting for the same
 operand.  This is the SM7.B.9 closure of the SMP-C4 use-after-unmap
 hazard: without the round, a remote core could keep translating the
 unmapped page through its stale TLB entry indefinitely. -/
-def vspaceUnmapPageWithShootdown (executingCore : CoreId)
+noncomputable def vspaceUnmapPageWithShootdown (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match vspaceUnmapPageWithFlush asid vaddr st with
@@ -1603,7 +1603,7 @@ fresh map owes no round — ARM64 TLBs cache no negative entries, so a
 virtual address with no current translation cannot be cached anywhere
 (every earlier transition that removed one ran its own round).  Read on the
 leaf entry (`leafTranslationAt?`), the only record of a translation. -/
-def vspaceHasTranslation (st : SystemState) (asid : SeLe4n.ASID)
+noncomputable def vspaceHasTranslation (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Bool :=
   match resolveAsidRoot st asid with
   | some (rootId, _) => (leafTranslationAt? st rootId vaddr).isSome
@@ -1616,7 +1616,7 @@ the *old* one cached on remote cores exactly like an unmap does, while
 a fresh map (no prior translation, `vspaceHasTranslation` false on the
 pre-state) has nothing stale to invalidate anywhere and commits the
 base operation exactly (`…_fresh_inert`). -/
-def vspaceMapPageCheckedWithShootdownFromState (executingCore : CoreId)
+noncomputable def vspaceMapPageCheckedWithShootdownFromState (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>

@@ -189,7 +189,7 @@ structure RetypeTargetSmp (st : SystemState) where
 /-- SM4.D: smart constructor for `RetypeTargetSmp`, mirroring
 `mkRetypeTarget` but taking the SMP no-stale-reference obligation
 (`cleanupNoStaleSchedRef_smp`, "not runnable on any core"). -/
-def mkRetypeTargetSmp (st : SystemState) (target : SeLe4n.ObjId)
+noncomputable def mkRetypeTargetSmp (st : SystemState) (target : SeLe4n.ObjId)
     (hTypeMeta : ∀ obj, st.objects[target]? = some obj →
       SystemState.lookupObjectTypeMeta st target = some obj.objectType)
     (hNoStaleRefsSmp : cleanupNoStaleSchedRef_smp st target)
@@ -200,7 +200,7 @@ def mkRetypeTargetSmp (st : SystemState) (target : SeLe4n.ObjId)
 /-- SM4.D: downgrade an SMP retype target to the single-core `RetypeTarget`
 the existing (boot-core) retype path consumes, via
 `cleanupHookDischarged_smp_to_singleCore`. -/
-def RetypeTargetSmp.toRetypeTarget {st : SystemState} (rt : RetypeTargetSmp st) :
+noncomputable def RetypeTargetSmp.toRetypeTarget {st : SystemState} (rt : RetypeTargetSmp st) :
     RetypeTarget st :=
   { id := rt.id,
     cleanupHookDischarged := cleanupHookDischarged_smp_to_singleCore st rt.id rt.cleanupHookDischarged }

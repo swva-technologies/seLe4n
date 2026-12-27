@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Scheduler.Invariant.PerCoreInvariantSuite
 import SeLe4n.Kernel.Scheduler.Invariant.PerCoreInvariantSuiteInventory
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.I — Per-core invariant suite test suite

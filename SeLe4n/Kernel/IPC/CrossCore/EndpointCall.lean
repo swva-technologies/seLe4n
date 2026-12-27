@@ -90,7 +90,7 @@ single-core `removeRunnable` — the backward-compatibility bridge. -/
 head of the endpoint's receive queue, if any. Pre-resolved from the pre-state
 so the caller can assemble the `lockSet_endpointCall` footprint (the receiver
 TCB write lock is present iff a receiver is waiting). -/
-def endpointCallReceiver? (st : SystemState) (endpointId : SeLe4n.ObjId) :
+noncomputable def endpointCallReceiver? (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option SeLe4n.ThreadId :=
   match st.getEndpoint? endpointId with
   | some ep => ep.recvHead
@@ -116,7 +116,7 @@ scheduler-domain footprint is production and
 staged and imports `Kernel.API`.  Its confinement theorem
 `endpointCallOnCore_confinedToCores` is in the production
 `SlotConfinement/IpcArms.lean` since WS-LS LS2.3. -/
-def endpointCallWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointCallWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
     (executingCore : CoreId) : List CoreId :=
   match endpointCallReceiver? st endpointId with
   | some receiver => [determineTargetCore st receiver, executingCore]
@@ -153,7 +153,7 @@ Derived from `endpointCallReceiver?` above, the resolver the arm's receiver
 member already comes from, so the footprint and the transition cannot disagree
 about which branch this call takes: a receiver resolved is a rendezvous, none is
 a park. -/
-def sendSideQueueStructureNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def sendSideQueueStructureNeighbours (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) : RingNeighbours :=
   endpointQueueStructureNeighbours st (endpointCallReceiver? st endpointId)
     (endpointJoinNeighbours st endpointId caller)
@@ -170,7 +170,7 @@ cut — a footprint narrower than its transition is *false*, and this one would
 have omitted the SchedContext the push rebinds at every call depth ≥ 2.  Both
 sides now read `SchedContextBinding.scId?`, so neither can widen without the
 other. -/
-def endpointCallDonatedSc? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointCallDonatedSc? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) : Option SeLe4n.SchedContextId :=
   (endpointCallReceiver? st endpointId).bind fun receiver =>
     callDonationSchedContext? st caller receiver
@@ -183,7 +183,7 @@ links the woken caller to it (the folded `linkServerStashedReply` writes
 `reply.caller := caller` and clears the server's stash), so the per-object **reply
 write-lock** must be in the Call footprint. `none` for a receiver that did a plain receive (no stash) or when
 there is no receiver (the caller blocks). -/
-def endpointCallServerFirstReply? (st : SystemState) (endpointId : SeLe4n.ObjId) :
+noncomputable def endpointCallServerFirstReply? (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option SeLe4n.ReplyId :=
   (endpointCallReceiver? st endpointId).bind fun receiver =>
     (st.getTcb? receiver).bind (·.pendingReceiveReply)
@@ -192,7 +192,7 @@ def endpointCallServerFirstReply? (st : SystemState) (endpointId : SeLe4n.ObjId)
 call meets (`endpointCallReceiver?`) is one it is linked to
 (`callRendezvousLinks`, read from the same pre-state the transition reads).
 Only a linking call donates and links the stashed Reply, so the footprint declares those writes only for it. -/
-def endpointCallLinksReply (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointCallLinksReply (st : SystemState) (endpointId : SeLe4n.ObjId)
     (payload : SendPayload) : Bool :=
   match endpointCallReceiver? st endpointId with
   | some receiver => callRendezvousLinks st receiver payload
@@ -212,7 +212,7 @@ pre-supplied `pendingReceiveReply`, which the folded `linkServerStashedReply` wr
 on a server-first rendezvous). This is the footprint the runtime `withLockSet` bracket
 (the SM5.I FFI seam) acquires before invoking
 `endpointCallOnCore endpointId caller … executingCore st`. -/
-def lockSet_endpointCallOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def lockSet_endpointCallOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     -- **WS-RR RR7.8**: what the call carries in from its capability, because
     -- whether it installs capabilities depends on its grant right (WS-ZA
@@ -277,7 +277,7 @@ destination is the first member that has to be read from the state.
 The receiver is the endpoint's receive-queue head, as it is for the call; the
 destination is `rendezvousCapsDestination?`, the expression
 `endpointSendDualWithCaps` itself evaluates. -/
-def lockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def lockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     (payload : SendPayload := .frame none false false) : LockSet :=
   lockSet_endpointSend sender cnodeRootObjId endpointId
@@ -305,7 +305,7 @@ What that argument adds is documented at `lockSet_endpointCall`: the
 destination CSpace root in write mode (merged with the sender's root by
 `AccessMode.lub` when they coincide, so the size bound is unchanged on that
 path) and the state-level lock for the CDT maps the install writes. -/
-def lockSet_endpointCallWithCaps (callerTid : SeLe4n.ThreadId)
+noncomputable def lockSet_endpointCallWithCaps (callerTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (destCnodeObjId : SeLe4n.ObjId)
     (endpointObjId : SeLe4n.ObjId)
     (receiverTid : Option SeLe4n.ThreadId)
@@ -2509,7 +2509,7 @@ theorem applyCallDonationOnCoreLockSet_size_le_maxLockSetSize
   `removeRunnableOnCore` deschedule of the caller) and of the receiver's home
   core (the rendezvous' `wakeThread` enqueue) — one entry when they coincide;
 * the **replenish-queue** write locks of the two donation endpoints (RR2.2). -/
-def endpointCallCrossCoreDispatchLockSet
+noncomputable def endpointCallCrossCoreDispatchLockSet
     (executingCore receiverHome donorHome doneeHome : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores [executingCore, receiverHome] [donorHome, doneeHome]

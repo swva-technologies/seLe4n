@@ -21,6 +21,7 @@ import SeLe4n.Testing.StateBuilder
 -- the boundary that calls it, which is where a refused declassification's
 -- attributed record is written.
 import SeLe4n.Platform.FFI
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM8.A / SM8.B / SM8.C / SM8.D — per-core observable state, non-interference, declassification audit and fine-lock information flow
@@ -4347,10 +4348,10 @@ private def rendezvousState : SystemState :=
               -- Alone on its notification's ring: its own predecessor,
               -- successor and run leader.
               { mkTcb 1021 40 (some c2) with
-                waitNextCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
-                waitPrevCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
-                runLeadNextCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
-                runLeadPrevCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter) }
+                waitNextWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32
+                waitPrevWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32
+                runLeadNextWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32
+                runLeadPrevWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32 }
               (.blockedOnNotification highNotification))) }
 
 /-- The same state with a **waiter** parked on the high notification, so the
@@ -8045,7 +8046,7 @@ private def independenceInvisibleCores : List CoreId :=
 /-- The SM8.A half of the trace: what an observer at `(core, label)` sees. -/
 private def observerTraceLines : List String :=
   [ s!"[smp-information-flow] fixture: {Concurrency.numCores} cores, \
-{niState.objects.size} objects, 3 clearances"
+{niState.objectIds.length} objects, 3 clearances"
   , s!"[smp-information-flow] visible objects at low/mid/high: \
 {visibleObjectCount lowLabel}/{visibleObjectCount midLabel}/{visibleObjectCount highLabel}" ] ++
   (allCores.map (fun c =>

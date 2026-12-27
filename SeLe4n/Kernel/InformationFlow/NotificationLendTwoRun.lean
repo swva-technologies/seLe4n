@@ -93,7 +93,7 @@ theorem shownWord_eq {P : UInt64 → Bool} {w₁ w₂ : UInt64}
 
 /-- A context with the fields the projection erases or decides on its own
 (the thread word) zeroed: two contexts projecting the same agree here. -/
-def schedContextLinksErased (x : SchedContext) : SchedContext :=
+noncomputable def schedContextLinksErased (x : SchedContext) : SchedContext :=
   { x with boundThreadCode := 0, scReplyCode := 0, releaseNextCode := 0, releasePrevCode := 0,
            notificationCode := 0, yieldFromCode := 0 }
 
@@ -134,7 +134,7 @@ theorem schedContextLinksErased_of_project {x y : SchedContext}
   exact this
 
 /-- The bind's context rewrite, as `schedContextBindPerform` writes it. -/
-def bindContextWrite (x : SchedContext) (τ : UInt64) (k : UInt64) : SchedContext :=
+noncomputable def bindContextWrite (x : SchedContext) (τ : UInt64) (k : UInt64) : SchedContext :=
   { x.releaseReadyHead τ with boundThreadCode := k }
 
 /-- The context rewrite keeps two contexts projecting the same: the release
@@ -160,11 +160,11 @@ theorem bindContextWrite_budgetRemaining_pair {x y : SchedContext} (τ : UInt64)
   rw [e, e, ← schedContextLinksErased_releaseReadyHead, ← schedContextLinksErased_releaseReadyHead, schedContextLinksErased_of_project h]
 
 /-- The bind's thread write, as `schedContextBindPerform` writes it. -/
-def bindThreadWrite (w : UInt64) (a : TCB) : TCB :=
+noncomputable def bindThreadWrite (w : UInt64) (a : TCB) : TCB :=
   { a with scBindingScCode := w, scBindingOwnerCode := 0 }
 
 /-- The bind's thread write, as an observer sees it written. -/
-def bindThreadProjected (ctx : LabelingContext) (observer : IfObserver) (w : UInt64) :
+noncomputable def bindThreadProjected (ctx : LabelingContext) (observer : IfObserver) (w : UInt64) :
     KernelObject → KernelObject
   | .tcb r => .tcb
       { r with
@@ -360,7 +360,7 @@ theorem bindWrites_runQueueRefined_pair (st : SystemState) (id : SeLe4n.ObjId)
   exact SystemState.updateTcb_runQueueRefined hInv1 (fun _ _ => rfl) hR1
 
 /-- The bind's writes over a context and a thread read. -/
-def bindPerformBody (st : SystemState) (vS : SeLe4n.ValidObjId) (vT : SeLe4n.ValidThreadId)
+noncomputable def bindPerformBody (st : SystemState) (vS : SeLe4n.ValidObjId) (vT : SeLe4n.ValidThreadId)
     (sc : SchedContext) (tcb : TCB)
     (pf : st.rewriteAdmissible vS.val
       (.schedContext (bindContextWrite sc st.machine.timer (SeLe4n.ThreadId.linkCode (some vT.val))))) :

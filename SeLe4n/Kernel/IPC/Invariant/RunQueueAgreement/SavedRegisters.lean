@@ -46,7 +46,7 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- A thread's saved register context, if it names a thread. -/
-def _root_.SeLe4n.Model.SystemState.savedRegs (st : SystemState) (t : SeLe4n.ThreadId) :
+noncomputable def _root_.SeLe4n.Model.SystemState.savedRegs (st : SystemState) (t : SeLe4n.ThreadId) :
     Option SeLe4n.RegisterFile :=
   (st.getTcb? t).map TCB.registerContext
 

@@ -2357,7 +2357,7 @@ the round.  Without this atomic step the initiator's own view would be stale
 deferred catch-up commit, so the pending-aware invariant
 (`tlbInvalidationConsistent_perCore`) would be false in the committed
 intermediate state.  Trace-safe: `perCoreTlb` is not in `projectState`. -/
-def vspaceUnmapPageWithShootdownPerCore (executingCore : CoreId)
+noncomputable def vspaceUnmapPageWithShootdownPerCore (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match vspaceUnmapPageWithShootdown executingCore asid vaddr st with
@@ -2575,7 +2575,7 @@ the live syscall path, making the per-core model operative instead of vacuous).
 The fill is *consistent by construction* (`tlbWalkEntry` resolves the current
 page tables).  Trace-safe: both steps touch only `perCoreTlb`, which is not in
 `projectState`. -/
-def vspaceMapPageCheckedWithShootdownFromStatePerCore (executingCore : CoreId)
+noncomputable def vspaceMapPageCheckedWithShootdownFromStatePerCore (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>

@@ -65,7 +65,7 @@ namespace HardwareTimerConfig
 /-- AG3-E: Counter increments per model tick.
     Computed as: frequency × interval / 10^9.
     For RPi5 at 54 MHz with 1ms ticks: 54000000 × 1000000 / 10^9 = 54000. -/
-def countsPerTick (cfg : HardwareTimerConfig) : Nat :=
+noncomputable def countsPerTick (cfg : HardwareTimerConfig) : Nat :=
   cfg.counterFrequencyHz * cfg.tickIntervalNs / 1000000000
 
 /-- AG3-E: Convert a hardware counter value to the model's abstract tick count.
@@ -73,14 +73,14 @@ def countsPerTick (cfg : HardwareTimerConfig) : Nat :=
     since counter value 0.
 
     For a 54 MHz counter with 1ms ticks, counter value 162000 → tick 3. -/
-def hardwareTimerToModelTick (cfg : HardwareTimerConfig) (counterValue : Nat) : Nat :=
+noncomputable def hardwareTimerToModelTick (cfg : HardwareTimerConfig) (counterValue : Nat) : Nat :=
   if cfg.countsPerTick = 0 then 0
   else counterValue / cfg.countsPerTick
 
 /-- AG3-E: Reprogram the comparator for the next tick.
     Sets CNTP_CVAL_EL0 to the next interrupt point: current comparator
     value + counts per tick. This produces evenly-spaced timer interrupts. -/
-def reprogramComparator (cfg : HardwareTimerConfig) : HardwareTimerConfig :=
+noncomputable def reprogramComparator (cfg : HardwareTimerConfig) : HardwareTimerConfig :=
   { cfg with comparatorValue := cfg.comparatorValue + cfg.countsPerTick }
 
 /-- AG3-E: `hardwareTimerToModelTick` is monotonically non-decreasing.
@@ -106,7 +106,7 @@ theorem hardwareTimerToModelTick_monotone (cfg : HardwareTimerConfig)
     53500).  `hardwareTimerToModelTick_sub_le_duration` is the relation
     between the two: the ticks elapsed between any start counter and that
     counter plus the interval are at most this figure. -/
-def hardwareDurationToModelTicks (cfg : HardwareTimerConfig) (cycles : Nat) : Nat :=
+noncomputable def hardwareDurationToModelTicks (cfg : HardwareTimerConfig) (cycles : Nat) : Nat :=
   if cfg.countsPerTick = 0 then 0
   else (cycles + cfg.countsPerTick - 1) / cfg.countsPerTick
 
@@ -170,7 +170,7 @@ end HardwareTimerConfig
 /-- AG3-E: Raspberry Pi 5 timer configuration.
     BCM2712 ARM Cortex-A76 generic timer at 54 MHz.
     1ms tick interval (matching seL4 default timer quantum). -/
-def rpi5TimerConfig : HardwareTimerConfig where
+noncomputable def rpi5TimerConfig : HardwareTimerConfig where
   counterFrequencyHz := 54000000
   tickIntervalNs := 1000000
   comparatorValue := 0
@@ -196,7 +196,7 @@ def countsPerTickPositive (cfg : HardwareTimerConfig) : Prop :=
 
 /-- AK3-H: Decidable runtime check — boot code uses this to reject malformed
     configurations before committing them to `MachineState`. -/
-@[inline] def countsPerTickPositiveCheck (cfg : HardwareTimerConfig) : Bool :=
+@[inline] noncomputable def countsPerTickPositiveCheck (cfg : HardwareTimerConfig) : Bool :=
   decide (cfg.countsPerTick > 0)
 
 theorem countsPerTickPositive_iff_check (cfg : HardwareTimerConfig) :
@@ -259,7 +259,7 @@ namespace TimerInterruptBinding
     Returns the updated binding state.
 
     This models the Rust side: `reprogram_timer()` + `increment_tick_count()`. -/
-def handleTimerInterrupt (binding : TimerInterruptBinding) : TimerInterruptBinding :=
+noncomputable def handleTimerInterrupt (binding : TimerInterruptBinding) : TimerInterruptBinding :=
   { binding with
     config := binding.config.reprogramComparator
     tickCount := binding.tickCount + 1 }

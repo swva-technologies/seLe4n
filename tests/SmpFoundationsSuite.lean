@@ -26,6 +26,7 @@ import SeLe4n.Platform.Sim.Contract
 -- `…_smp_currentAllNone`) that the retirement ledger points at live here.
 import SeLe4n.Platform.Boot
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM0.S — Foundations test suite

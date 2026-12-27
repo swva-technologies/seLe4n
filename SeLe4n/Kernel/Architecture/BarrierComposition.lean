@@ -97,7 +97,7 @@ namespace BarrierKind
 /-- AN9-C.1: The set of leaf `BarrierKind` constructors (every constructor
     that is not `sequenced`).  Useful for reasoning about which leaves
     appear in a composed term. -/
-def leaves : BarrierKind → List BarrierKind
+noncomputable def leaves : BarrierKind → List BarrierKind
   | sequenced p q => p.leaves ++ q.leaves
   | b             => [b]
 
@@ -108,7 +108,7 @@ def containsLeaf (target : BarrierKind) (b : BarrierKind) : Prop :=
 
 /-- AN9-C.1: `containsLeaf` is decidable because `leaves` is a concrete
     list and `BarrierKind` admits `DecidableEq`. -/
-instance : ∀ (t b : BarrierKind), Decidable (containsLeaf t b) := by
+noncomputable instance : ∀ (t b : BarrierKind), Decidable (containsLeaf t b) := by
   intro t b
   unfold containsLeaf
   exact List.instDecidableMemOfLawfulBEq t b.leaves
@@ -160,7 +160,7 @@ theorem sequenced_subsumes_right (a b : BarrierKind) :
 
 /-- AN9-C.1: Decidable equality on `BarrierKind` makes `subsumes`
     decidable for any two concrete terms. -/
-instance subsumesDecidable : ∀ (a b : BarrierKind), Decidable (a.subsumes b) := by
+noncomputable instance subsumesDecidable : ∀ (a b : BarrierKind), Decidable (a.subsumes b) := by
   intro a b
   unfold subsumes
   exact List.decidableBAll _ _
@@ -175,7 +175,7 @@ instance subsumesDecidable : ∀ (a b : BarrierKind), Decidable (a.subsumes b) :
       3. `isb`           — re-fetch translations on this core
 
     We model this as a 3-step `sequenced` composition. -/
-def armv8PageTableUpdateSequence : BarrierKind :=
+noncomputable def armv8PageTableUpdateSequence : BarrierKind :=
   sequenced dsbIshst (sequenced dcCvacDsbIsh isb)
 
 /-- AN9-C.2 (DEF-A-M08): the canonical sequence subsumes each individual
@@ -193,7 +193,7 @@ theorem pageTableUpdate_observes_armv8_ordering :
 /-- AN9-C.3 building block: every MMIO write must be preceded by at least
     a `dsb ishst` so the externally-observable side effect is correctly
     ordered with respect to prior kernel writes (ARM ARM B2.3.5). -/
-def mmioWriteOrderingSequence : BarrierKind :=
+noncomputable def mmioWriteOrderingSequence : BarrierKind :=
   sequenced dsbIshst none
 
 /-- AN9-C.3 (DEF-A-M09): MMIO write sequence subsumes `dsbIshst`. -/
@@ -204,7 +204,7 @@ theorem mmioWrite_observes_dsbIshst_before_sideEffect :
 /-- AN9-I: cross-cluster (outer-shareable) MMIO write sequence.  Used for
     device registers that must be visible to cores in clusters other than
     the writer's. -/
-def mmioWriteOrderingSequenceOuterShareable : BarrierKind :=
+noncomputable def mmioWriteOrderingSequenceOuterShareable : BarrierKind :=
   sequenced dsbOshst none
 
 /-- AN9-I: cross-cluster MMIO sequence subsumes `dsbOshst`. -/
@@ -221,7 +221,7 @@ theorem mmioWriteCrossCluster_observes_dsbOshst :
     This is **not** a leaf-level subsumption (the constructor names
     differ), so the proof is constructive: we exhibit a wrapping sequence
     `(dsbOshst; dsbIshst)` that subsumes both. -/
-def storeBarrierClosure : BarrierKind :=
+noncomputable def storeBarrierClosure : BarrierKind :=
   sequenced dsbOshst dsbIshst
 
 /-- AN9-I: store-barrier closure subsumes both individual store

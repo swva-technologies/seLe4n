@@ -380,7 +380,7 @@ CNode (`.illegalState`, seL4's `seL4_IllegalOperation`), or the fault-handler
 source is no valid handler (`faultHandlerSourceAdmitted`, `invalidCapability
 1`).  Then each slot is set from its source (`copyThreadSpacesPerform`), the
 CSpace root's guard from `cnData` when that is nonzero (`TCB.spaceCopyOf`). -/
-def copyThreadSpaces (executingCore : Concurrency.CoreId) (st : SystemState)
+noncomputable def copyThreadSpaces (executingCore : Concurrency.CoreId) (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (cnSrc vrSrc : CSpaceAddr) (cnData : UInt64)
     (fhSrc : CSpaceAddr) : Except KernelError SystemState :=
   match st.getTcb? vtid.val with

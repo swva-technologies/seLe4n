@@ -861,7 +861,7 @@ structure FpContext where
   deriving DecidableEq
 
 /-- **WS-BP BP7.9**: the words an `FpContext` occupies on the wire. -/
-@[inline] def fpContextWordCount : Nat := 66
+@[inline] noncomputable def fpContextWordCount : Nat := 66
 
 namespace FpContext
 
@@ -2200,7 +2200,7 @@ theorem writeReg_of_ge (rf : RegisterFile) (r : RegName) (v : UInt64) (h : ¬ r.
 noncomputable def readMem (ms : MachineState) (addr : PAddr) : UInt8 :=
   ms.memory addr
 
-def writeMem (ms : MachineState) (addr : PAddr) (value : UInt8) : MachineState :=
+noncomputable def writeMem (ms : MachineState) (addr : PAddr) (value : UInt8) : MachineState :=
   { ms with memory := fun a => if a = addr then value else ms.memory a }
 
 -- ============================================================================
@@ -2232,7 +2232,7 @@ set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.2: whether a RAM region of `rs` holds `addr`, walked by
 recursion — `List.any` over the capturing predicate builds a closure on every
 call. -/
-def ramRegionsContain : List MemoryRegion → PAddr → Bool
+noncomputable def ramRegionsContain : List MemoryRegion → PAddr → Bool
   | [], _ => false
   | r :: rs, addr => (r.kind == .ram && r.contains addr) || ramRegionsContain rs addr
 
@@ -2243,7 +2243,7 @@ theorem ramRegionsContain_eq (rs : List MemoryRegion) (addr : PAddr) :
   | cons r rs ih => simp [ramRegionsContain, List.any_cons, ih]
 
 /-- The compiled `addrInRange`: the region walk without a closure. -/
-@[inline] def MachineState.addrInRangeImpl (ms : MachineState) (addr : PAddr) : Bool :=
+@[inline] noncomputable def MachineState.addrInRangeImpl (ms : MachineState) (addr : PAddr) : Bool :=
   addr.toNat < 2 ^ ms.physicalAddressWidth && ramRegionsContain ms.memoryMap addr
 
 @[csimp] theorem MachineState.addrInRange_eq_impl :
@@ -2260,7 +2260,7 @@ noncomputable def readMemChecked (ms : MachineState) (addr : PAddr) : Option UIn
 
 /-- AK7-C (F-M01): Bounds-checked memory write. Returns `some ms'` when the
     write is permitted by `addrInRange`, `none` otherwise. -/
-def writeMemChecked (ms : MachineState) (addr : PAddr) (value : UInt8) :
+noncomputable def writeMemChecked (ms : MachineState) (addr : PAddr) (value : UInt8) :
     Option MachineState :=
   if ms.addrInRange addr then some (writeMem ms addr value) else none
 

@@ -470,7 +470,7 @@ noncomputable def rpi5PlatformConfigFor (board : SeLe4n.MachineConfig) : Platfor
 /-- **WS-BP BP4.4**: the configuration the hardware boot checks on a board whose
     account selects variant `v` — `bindPlatformConfig` at the RPi5 binding
     (`bindPlatformConfig_rpi5PlatformConfigFor`). -/
-def rpi5BoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
+noncomputable def rpi5BoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
   { initialObjects := rpi5InitialObjectsFor v
     machineConfig := rpi5MachineConfigForVariant v
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := RPi5Platform)
@@ -1332,7 +1332,7 @@ theorem rpi5DeploymentBootStateAt_witnessesInstalled (v : BCM2712Config)
 /-- Every configured object is notification-inert: the deployment queues no
     thread on its notification and binds none to it. -/
 private theorem rpi5InitialObjectsFor_notificationInert (v : BCM2712Config) :
-    ∀ e ∈ rpi5InitialObjectsFor v, notificationInertObject e.obj = true := by
+    ∀ e ∈ rpi5InitialObjectsFor v, notificationInertObject e.id e.obj = true := by
   intro e he
   unfold rpi5InitialObjectsFor withBootAsidPools at he
   rcases List.mem_append.mp he with he | he

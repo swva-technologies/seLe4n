@@ -389,7 +389,7 @@ def _glob_pattern(value: str) -> "re.Pattern | None":
     **Shell semantics, not `fnmatch`'s**: `*` and `?` do not cross a `/`.  That is
     the whole difference between selecting the anchors a change invalidates and
     selecting most of Tier 3 — `tests/*PlatformSuite.lean` must match
-    `tests/PlatformBootSuite.lean`, and `*.lean` must name a *top-level* file rather
+    `tests/BootPlatformSuite.lean`, and `*.lean` must name a *top-level* file rather
     than every `.lean` in the tree, which is what `fnmatch` would make it.
 
     **A bracket expression widens to `[^/]` rather than being translated.**  A
@@ -724,8 +724,8 @@ def select(
     (PR #897's review, `v0.35.142`).  `path` is a substring test and `dir` requires
     a delimited literal directory, so a target spelled `tests/*PlatformSuite.lean`
     matched neither: after the optional `tests/` slash the `dir` lookahead sees a
-    `*` and rejects.  Two such targets are live here (`tests/*PlatformSuite.lean`,
-    `scripts/*cascade_check_monotonic.sh`), so a change to `PlatformBootSuite.lean`
+    `*` and rejects.  Two such targets were live here (`tests/*PlatformSuite.lean`,
+    `scripts/*cascade_check_monotonic.sh`), so a change to the platform suite
     selected **none** of the anchors over it and the changed-file sweep ran nothing
     that a change to that suite invalidates.  The remedy is the rule `CLAUDE.md`
     states for every scanner here: resolve the text into the structure it stands
@@ -1367,7 +1367,7 @@ def self_test() -> int:  # noqa: C901 — one assertion per rule, deliberately f
     #      a matching suite selected none of the anchors over it -- two such targets
     #      are live in Tier 3.  Row 61 is the same pattern inside a `-c` script, so
     #      the word VALUES have to be read through.
-    if picked(["tests/PlatformBootSuite.lean"]) != {
+    if picked(["tests/BootPlatformSuite.lean"]) != {
         ("t3.sh", 60, "glob", "sweep"), ("t3.sh", 61, "glob", "sweep")
     }:
         return _fail("a glob-targeted anchor was not selected by a matching path")
@@ -1377,7 +1377,7 @@ def self_test() -> int:  # noqa: C901 — one assertion per rule, deliberately f
     #      at any depth and `*.lean` would select most of Tier 3 -- an
     #      over-selection large enough to make the sweep useless.  The CONTROL is
     #      case 1 beside it: an ordinary path still selects by `path`/`dir` alone.
-    if picked(["tests/nested/PlatformBootSuite.lean"]) != set():
+    if picked(["tests/nested/BootPlatformSuite.lean"]) != set():
         return _fail("a glob matched ACROSS a `/`, which is not shell semantics")
 
     # 12. An empty change set with no added anchors selects nothing.  The refusal

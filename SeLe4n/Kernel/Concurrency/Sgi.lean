@@ -90,7 +90,7 @@ theorem SgiKind.toIntid_in_range :
 
 /-- WS-SM SM0.H: enumerate every SGI kind.  Used by the SM0
 foundations test suite to walk the inductive at meta level. -/
-def SgiKind.all : List SgiKind :=
+noncomputable def SgiKind.all : List SgiKind :=
   [.reschedule, .tlbShootdownReq, .tlbShootdownAck, .cacheBroadcast, .haltAll]
 
 /-- WS-SM SM0.H: the enumeration has exactly five entries. -/

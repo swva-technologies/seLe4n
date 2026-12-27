@@ -68,7 +68,7 @@ notification (seL4's `decodeBindNotification`: "Notification cannot be bound"
 when its queue head or bound TCB is set), and with `.illegalState` if the
 object is not a notification (seL4's `decodeBindNotification` answers a
 capability that is not a notification capability `seL4_IllegalOperation`). -/
-def bindNotification (notificationId : SeLe4n.ObjId) (tcbId : SeLe4n.ThreadId) :
+noncomputable def bindNotification (notificationId : SeLe4n.ObjId) (tcbId : SeLe4n.ThreadId) :
     Kernel Unit :=
   fun st =>
     match st.getNotification? notificationId with
@@ -98,7 +98,7 @@ set_option compiler.extract_closed false in
 notification, clearing **both** directions.  Fails with `.illegalState` if the TCB
 is not bound.  Fail-safe: if the notification record has vanished, the TCB side is
 still cleared. -/
-def unbindNotification (tcbId : SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def unbindNotification (tcbId : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match lookupTcb st tcbId with
     | none => .error .objectNotFound

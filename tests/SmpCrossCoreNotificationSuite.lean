@@ -15,6 +15,7 @@ import SeLe4n.Kernel.IPC.CrossCore.NotificationBindDispatch
 import SeLe4n.Kernel.IPC.Invariant.SignalDonationFrame
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM6.B — Cross-core notification test suite

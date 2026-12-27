@@ -90,7 +90,7 @@ noncomputable def cspaceLookupSlot (addr : CSpaceAddr) : Kernel Capability :=
 reused for nothing; inlined, the compiler reused it for the lookup's result
 pair, taking the capability out of the CNode's slot into it, and reused the
 slot's own `some` cell as the result. -/
-@[noinline] def lookupSlotCapOut (st : SystemState) (addr : CSpaceAddr) : Option Capability :=
+@[noinline] noncomputable def lookupSlotCapOut (st : SystemState) (addr : CSpaceAddr) : Option Capability :=
   SystemState.lookupSlotCap st addr
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -98,7 +98,7 @@ set_option compiler.extract_closed false in
 /-- WS-UC UC4: `cspaceLookupSlot` as compiled: the slot is read out of line
 (`lookupSlotCapOut`), so no cell taken from the address or the slot holds the
 result. -/
-def cspaceLookupSlotImpl (addr : CSpaceAddr) : Kernel Capability :=
+noncomputable def cspaceLookupSlotImpl (addr : CSpaceAddr) : Kernel Capability :=
   fun st =>
     match lookupSlotCapOut st addr with
     | some cap => .ok (cap, st)
@@ -761,7 +761,7 @@ end. -/
 set_option compiler.extract_closed false in
 /-- The guard size of the caller's CSpace root capability (its first space
 cell), 0 when it holds none. -/
-def rootCapGuardSize (tcb : TCB) : Nat :=
+noncomputable def rootCapGuardSize (tcb : TCB) : Nat :=
   match tcb.cspaceRootCap with
   | some root => root.cnodeGuardSize.toNat
   | none => 0
@@ -1549,7 +1549,7 @@ The explicit `isNull` guard below rejects that corner case eagerly with
 `.nullCapability`. This makes `mintDerivedCap_preserves_non_null`
 unconditional and removes the need for every downstream caller to re-check
 the mint result against the null sentinel. -/
-def mintDerivedCap (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
+noncomputable def mintDerivedCap (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
     (badge : Option SeLe4n.Badge := parent.val.badge) : Except KernelError Capability :=
   if rightsSubset rights parent.val.rights then
     if capDataRefused kind parent.val (SeLe4n.Badge.ofOption badge).word then
@@ -1674,7 +1674,7 @@ Direct use of `cspaceMint` (without CDT tracking) should be limited to:
 - Internal composition within `cspaceMintWithCdt`
 - Proof decomposition (invariant theorems reference this base function)
 - Test scaffolding for the untracked primitive -/
-def cspaceMint
+noncomputable def cspaceMint
     (src dst : CSpaceAddr)
     (rights : AccessRightSet)
     (badge : Option SeLe4n.Badge := none) : Kernel Unit :=
@@ -2047,7 +2047,7 @@ copied (WS-ZA ZA5.3 part 6); a thread's space slot out of line
 set_option compiler.extract_closed false in
 /-- The thread arm of the compiled core delete, out of line, on the address's
 two words. -/
-@[noinline] def cspaceDeleteThreadSlotCore (tcbId : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
+@[noinline] noncomputable def cspaceDeleteThreadSlotCore (tcbId : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
     Kernel Unit :=
   fun st =>
     match st.getObject? tcbId with
@@ -2056,7 +2056,7 @@ two words. -/
 
 /-- `cspaceDeleteSlotCore` as compiled: the slot is cleared where its object lies
 (`slotCleared`), the CNode arm inline. -/
-@[inline] def cspaceDeleteSlotCoreImpl (addr : CSpaceAddr) : Kernel Unit :=
+@[inline] noncomputable def cspaceDeleteSlotCoreImpl (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match st.getCNode? addr.cnode with
     | some _ => .ok ((), st.storeCNodeWith addr.cnode (·.remove addr.slot))
@@ -2147,7 +2147,7 @@ alone, as an earlier version did, left the node's edges behind, so each
 copy-and-delete round grew the tree without bound.  The object it was the last
 capability to is marked lost in the carve records, which the proofs alone read
 (`SystemState.loseCarve`). -/
-def cspaceDeleteSlot (addr : CSpaceAddr) : Kernel Unit :=
+noncomputable def cspaceDeleteSlot (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceDeleteSlotCore addr st with
     | .error e => .error e
@@ -2275,7 +2275,7 @@ theorem cspaceDeleteSlot_scheduler_machine (addr : CSpaceAddr) (st st' : SystemS
 slot `revokeTargetLocal` drops (every slot but the source naming its target)
 is spliced out (`spliceDeletedCdtNode`), so no capability the revoke destroyed
 stays in the tree. -/
-def detachRevokedSlots (st : SystemState) (cnodeId : SeLe4n.ObjId) (cn : CNode)
+noncomputable def detachRevokedSlots (st : SystemState) (cnodeId : SeLe4n.ObjId) (cn : CNode)
     (sourceSlot : SeLe4n.Slot) (target : CapTarget) : SystemState :=
   cn.foldCells st (fun acc slot cap =>
     if CNode.revokeTargetLocalKeeps sourceSlot target slot cap then acc
@@ -2345,7 +2345,7 @@ proportional to the removed node's children.
 The derivation-tree revocation (`cspaceRevokeCdtFinalising`) deletes one
 descendant per step, each splice removing one edge, so it takes at most the
 tree's edge count of steps. -/
-def cspaceRevoke (addr : CSpaceAddr) : Kernel Unit :=
+noncomputable def cspaceRevoke (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceLookupSlot addr st with
     | .error e => .error e
@@ -2453,7 +2453,7 @@ mask: the copy holds the rights the source and the mask both hold.  A mask of
 every right (`AccessRightSet.full`) keeps the source's rights.
 The destination slot must be empty (H-02 guard via `cspaceInsertSlot`).
 A CDT derivation edge of type `.copy` is recorded. -/
-def cspaceCopy (src dst : CSpaceAddr) (mask : AccessRightSet) : Kernel Unit :=
+noncomputable def cspaceCopy (src dst : CSpaceAddr) (mask : AccessRightSet) : Kernel Unit :=
   fun st =>
     match cspaceLookupSlot src st with
     | .error e => .error e
@@ -2532,7 +2532,7 @@ where `src = dst` is a no-op at the capability level but would move the slot's
 tree edges onto itself (`CapDerivationTree.moveNode`). The
 operation rejects the self-move case up front with `.illegalState`, matching
 seL4's conservative approach for degenerate arguments. -/
-def cspaceMove (src dst : CSpaceAddr) : Kernel Unit :=
+noncomputable def cspaceMove (src dst : CSpaceAddr) : Kernel Unit :=
   fun st =>
     if src = dst then .error .illegalState
     else
@@ -2628,7 +2628,7 @@ non-null pre-state capability) and `cspaceMutate_null_cap_rejected` (every
 null-cap input totalises to `.nullCapability`). A future refactor that drops
 the guard fails the Lean elaboration of these theorems, so the runtime check
 cannot be silently weakened. -/
-def cspaceMutate (addr : CSpaceAddr) (rights : AccessRightSet)
+noncomputable def cspaceMutate (addr : CSpaceAddr) (rights : AccessRightSet)
     (badge : Option SeLe4n.Badge) : Kernel Unit :=
   fun st =>
     match cspaceLookupSlot addr st with
@@ -2663,7 +2663,7 @@ def cspaceMutate (addr : CSpaceAddr) (rights : AccessRightSet)
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- WS-E4/C-03: Mint a derived capability and record a CDT derivation edge. -/
-def cspaceMintWithCdt (src dst : CSpaceAddr) (rights : AccessRightSet)
+noncomputable def cspaceMintWithCdt (src dst : CSpaceAddr) (rights : AccessRightSet)
     (badge : Option SeLe4n.Badge) : Kernel Unit :=
   fun st =>
     match cspaceMint src dst rights badge st with
@@ -2757,7 +2757,7 @@ cap or an `.object` whose target is not a Reply object.  The round-trip
 `(ReplyId.ofObjId target).toObjId = target` (Prelude) makes the minted cap resolve back
 to the same Reply, so the result satisfies `replyCapPointsToValidReply` by construction.
 Mirrors `cspaceMint`'s lookup → derive → insert shape. -/
-def mintReplyCap (src dst : CSpaceAddr) : Kernel Unit :=
+noncomputable def mintReplyCap (src dst : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceLookupSlot src st with
     | .error e => .error e
@@ -3654,7 +3654,7 @@ store's alone: is the source slot occupied.
 `cspaceRevokeCdtFinalising_ok_implies_slot_occupied` is the tie that keeps this
 derived: a change to what revocation requires breaks that theorem rather than
 silently widening this check. -/
-def cdtNodeIsRevocable (st : SystemState) (node : SlotRef) : Bool :=
+noncomputable def cdtNodeIsRevocable (st : SystemState) (node : SlotRef) : Bool :=
   (SystemState.lookupSlotCap st node).isSome
 
 /-- **A successful local revoke witnesses an occupied slot.**
@@ -3708,7 +3708,7 @@ receive slot `getReceiveSlots` named).
 The sender keeps its capability — IPC transfer is a copy.  Every refusal is an
 error, which the transfer loop reads as seL4's stop: the capabilities already
 transferred stay, and none after this one is. -/
-def ipcTransferSingleCap (cap : Capability) (srcNode : SlotRef) (dst : CSpaceAddr) :
+noncomputable def ipcTransferSingleCap (cap : Capability) (srcNode : SlotRef) (dst : CSpaceAddr) :
     Kernel Unit :=
   fun st =>
     match st.getCNode? dst.cnode with

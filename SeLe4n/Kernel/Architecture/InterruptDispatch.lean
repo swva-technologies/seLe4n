@@ -57,11 +57,11 @@ open SeLe4n.Kernel
 abbrev InterruptId := Fin 320
 
 /-- AG3-D: Non-secure physical timer PPI (INTID 30). -/
-def timerInterruptId : InterruptId := ⟨30, by omega⟩
+noncomputable def timerInterruptId : InterruptId := ⟨30, by omega⟩
 
 /-- AG3-D: Spurious interrupt threshold. INTIDs ≥ 1020 are spurious
     (returned by GICC_IAR when no pending interrupt exists). -/
-def spuriousInterruptThreshold : Nat := 1020
+noncomputable def spuriousInterruptThreshold : Nat := 1020
 
 -- ============================================================================
 -- AG3-D-ii: Acknowledge and EOI operations
@@ -90,7 +90,7 @@ inductive AckError where
     ID. Models reading GICC_IAR. Now returns `Except AckError InterruptId`
     to distinguish spurious from out-of-range failures so the dispatch
     sequence can enforce the "EOI unless spurious" invariant. -/
-def acknowledgeInterrupt (rawIntId : Nat) :
+noncomputable def acknowledgeInterrupt (rawIntId : Nat) :
     Except AckError InterruptId :=
   if rawIntId ≥ spuriousInterruptThreshold then .error .spurious
   else if h : rawIntId < 320 then .ok ⟨rawIntId, h⟩
@@ -104,14 +104,14 @@ def acknowledgeInterrupt (rawIntId : Nat) :
     missing EOI writes. The hardware-level EOI effect is still modeled as
     no state change in the shadow page tables / register file; only the
     audit trail is updated. -/
-def endOfInterrupt (st : SystemState) (intId : InterruptId) : SystemState :=
+noncomputable def endOfInterrupt (st : SystemState) (intId : InterruptId) : SystemState :=
   { st with machine :=
     { st.machine with
       eoiPending := st.machine.eoiPending.filter (· != intId.val) } }
 
 /-- AK3-L (A-M10 / MEDIUM): Mark an INTID as pending-EOI at the audit layer.
     Called at acknowledge time. -/
-def ackInterruptAudit (st : SystemState) (rawIntId : Nat) : SystemState :=
+noncomputable def ackInterruptAudit (st : SystemState) (rawIntId : Nat) : SystemState :=
   { st with machine :=
     { st.machine with
       eoiPending := rawIntId :: st.machine.eoiPending } }
@@ -170,7 +170,7 @@ kernel's live entries do (WS-ZA ZA6.37):
       is called after exception context has already been saved.
     - The handler is total: neither arm refuses, so the dispatch's absorbing
       of handler errors (AI2-A, H-03) has nothing left to absorb. -/
-def handleInterrupt (st : SystemState) (c : Concurrency.CoreId) (intId : InterruptId) :
+noncomputable def handleInterrupt (st : SystemState) (c : Concurrency.CoreId) (intId : InterruptId) :
     SystemState :=
   if intId = timerInterruptId then timerTickOnCore st c
   else handleInterruptOnCore st c intId.val
@@ -219,7 +219,7 @@ def handleInterrupt (st : SystemState) (c : Concurrency.CoreId) (intId : Interru
     strengthens this: `eoiPending` is already empty when the handler
     body executes, so the handler cannot observe a state in which an
     unacknowledged EOI is pending for the INTID it's servicing. -/
-def interruptDispatchSequence (st : SystemState) (c : Concurrency.CoreId) (rawIntId : Nat) :
+noncomputable def interruptDispatchSequence (st : SystemState) (c : Concurrency.CoreId) (rawIntId : Nat) :
     Except KernelError (Unit × SystemState) :=
   match acknowledgeInterrupt rawIntId with
   | .ok intId =>
@@ -415,7 +415,7 @@ theorem interruptDispatchSequence_eoi_before_handler
 
     Steps 1 and 3 are hardware operations with no kernel state effect, so
     this handler inherits every `timerTickOnCore` theorem. -/
-def timerInterruptHandler (c : Concurrency.CoreId) : Kernel Unit :=
+noncomputable def timerInterruptHandler (c : Concurrency.CoreId) : Kernel Unit :=
   fun st => .ok ((), timerTickOnCore st c)
 
 /-- AG5-E: the timer interrupt handler is the per-core tick. -/

@@ -486,7 +486,7 @@ does not look up: seL4-MCS `handleInvocation` with `isBlocking = false`; or its
 reply answers no caller: `doReplyTransfer` returns), which runs the receive
 alone and so declares the receive's footprint, the busy reply's holder included
 (`receivesWithoutReply`, `replyRecvSkipsReply`). -/
-def abiEntryFootprintId (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
+noncomputable def abiEntryFootprintId (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (s : SystemState) : SyscallId :=
   if decoded.syscallId = .replyRecv ∧ replyRecvSkipsReply decoded tid s = true then .receive
   else decoded.syscallId

@@ -60,14 +60,14 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- **Was the trap taken from EL0?**  `SPSR_EL1.M[3:0] = 0b0000` (`EL0t`): the
 frame is a thread's.  Any other mode is the kernel's own. -/
-def trapFromEl0 (rf : SeLe4n.RegisterFile) : Bool :=
+noncomputable def trapFromEl0 (rf : SeLe4n.RegisterFile) : Bool :=
   rf.pstate % 16 == 0
 
 /-- **WS-BP BP7.3: save the frame a thread trapped with.**  When the trap was
 taken from EL0 and core `c` runs a thread with a TCB, both the core's register
 bank and the thread's saved `registerContext` become `rf`; otherwise nothing is
 written. -/
-def saveTrapFrameOnCore (st : SystemState) (c : CoreId) (rf : SeLe4n.RegisterFile) :
+noncomputable def saveTrapFrameOnCore (st : SystemState) (c : CoreId) (rf : SeLe4n.RegisterFile) :
     SystemState :=
   if trapFromEl0 rf then
     match st.scheduler.currentOnCore c with

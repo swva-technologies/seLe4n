@@ -20,20 +20,20 @@ inductive AdapterErrorKind where
   | unsupportedBinding
 
 /-- Deterministic mapping from adapter failures onto kernel-visible error tags. -/
-def mapAdapterError : AdapterErrorKind → KernelError
+noncomputable def mapAdapterError : AdapterErrorKind → KernelError
   | .invalidContext => .illegalState
   | .unsupportedBinding => .notImplemented
 
 /-- Deterministic pure timer projection used by runtime-boundary adapters. -/
-def advanceTimerState (ticks : UInt64) (st : SystemState) : SystemState :=
+noncomputable def advanceTimerState (ticks : UInt64) (st : SystemState) : SystemState :=
   { st with machine := { st.machine with timer := timeAdd st.machine.timer ticks } }
 
 /-- Deterministic pure register projection used by runtime-boundary adapters. -/
-def writeRegisterState (reg : SeLe4n.RegName) (value : UInt64) (st : SystemState) : SystemState :=
+noncomputable def writeRegisterState (reg : SeLe4n.RegName) (value : UInt64) (st : SystemState) : SystemState :=
   { st with machine := st.machine.setRegsOnCore bootCoreId (SeLe4n.writeReg st.machine.regs reg value) }
 
 /-- Runtime adapter: advance timer only for non-zero ticks and when contract monotonicity admits the step. -/
-def adapterAdvanceTimer (contract : RuntimeBoundaryContract) (ticks : UInt64) : Kernel Unit :=
+noncomputable def adapterAdvanceTimer (contract : RuntimeBoundaryContract) (ticks : UInt64) : Kernel Unit :=
   fun st =>
     if _hTicks : ticks = 0 then
       .error (mapAdapterError .invalidContext)
@@ -46,7 +46,7 @@ def adapterAdvanceTimer (contract : RuntimeBoundaryContract) (ticks : UInt64) : 
         .error (mapAdapterError .unsupportedBinding)
 
 /-- Runtime adapter: write a register only when context-stability admits the update. -/
-def adapterWriteRegister
+noncomputable def adapterWriteRegister
     (contract : RuntimeBoundaryContract)
     (reg : SeLe4n.RegName)
     (value : UInt64) : Kernel Unit :=
@@ -75,7 +75,7 @@ noncomputable def adapterReadMemory
 
 /-- Whether `adapterReadMemory` reads at `addr` (else it refuses with
 `unsupportedBinding`): the contract's decision on the address. -/
-def adapterReadMemoryAdmits (contract : RuntimeBoundaryContract) (addr : SeLe4n.PAddr)
+noncomputable def adapterReadMemoryAdmits (contract : RuntimeBoundaryContract) (addr : SeLe4n.PAddr)
     (st : SystemState) : Bool :=
   letI : Decidable (contract.memoryAccessAllowed st addr) :=
     contract.memoryAccessAllowedDecidable st addr

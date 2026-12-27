@@ -66,7 +66,7 @@ Combined with the prefix-split `splitDue`, this guarantees FIFO processing for
 replenishments that become eligible in the same tick — the earlier `insert`
 wins in preemption order. Without this, equal-eligibility entries were
 processed in LIFO order, violating CBS fairness under contention. -/
-def insertSorted (entries : List (SchedContextId × UInt64)) (scId : SchedContextId)
+noncomputable def insertSorted (entries : List (SchedContextId × UInt64)) (scId : SchedContextId)
     (eligibleAt : UInt64) : List (SchedContextId × UInt64) :=
   match entries with
   | [] => [(scId, eligibleAt)]
@@ -86,7 +86,7 @@ when the SchedContext is already replenished is a safe no-op. This avoids the
 overhead of an O(n) deduplication scan on every insert while preserving
 correctness. Callers that require at-most-one semantics should call `remove`
 before `insert`. -/
-def insert (rq : ReplenishQueue) (scId : SchedContextId) (eligibleAt : UInt64)
+noncomputable def insert (rq : ReplenishQueue) (scId : SchedContextId) (eligibleAt : UInt64)
     : ReplenishQueue :=
   { entries := insertSorted rq.entries scId eligibleAt
     size := rq.size + 1 }

@@ -538,13 +538,13 @@ theorem AtomicLocation.shootdownRoundLockAt_ne_shootdownAckOf
 the model of `compare_exchange(false, true)`: succeeds exactly on an
 unheld lock, and the lock is held afterwards in either case (a failed
 CAS leaves the *other* holder's `true` in place). -/
-def roundLockTryAcquire (held : Bool) : Bool × Bool :=
+noncomputable def roundLockTryAcquire (held : Bool) : Bool × Bool :=
   if held then (false, true) else (true, true)
 
 /-- **WS-SM SM7.B.7**: the release — an unconditional `store(false)`;
 only the holder calls it (the Lean dispatch seam releases only after
 its own successful cooperative acquire). -/
-def roundLockRelease (_held : Bool) : Bool := false
+noncomputable def roundLockRelease (_held : Bool) : Bool := false
 
 /-- **WS-SM SM7.B.7**: the CAS succeeds iff the lock was free. -/
 @[simp] theorem roundLockTryAcquire_success_iff (held : Bool) :

@@ -1,5 +1,7 @@
 # WS-CK — Checks first: no state held across a write
 
+> **Retired 2026-12-26 (owner's decision): WS-CK is merged into WS-PK.** CK1 (`objects.invExt` in the object table's type) is WS-PK PK1; CK2–CK4 close when the state-hold pin reaches 0 (the zero-pins work). The live plan is [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](INVARIANT_ACROSS_ENTRIES_PLAN.md); this file is kept for its history and moves to `docs/dev_history/planning/` when WS-PK's plan PR lands.
+
 > **Workstream**: WS-CK (every refusal on a committing entry checked before
 > the first write, so no caller holds the state across a writing call).
 > **Status**: **PLANNED** — registered at `v0.37.58` by WS-SX SX29, under the

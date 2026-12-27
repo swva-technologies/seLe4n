@@ -41,7 +41,7 @@ open SeLe4n.Kernel.Concurrency (CoreId numCores)
 
 /-- **What the finalised test reads of a thread's own record**: whether it is
 quiescent on its links, and its id. -/
-def _root_.SeLe4n.Model.TCB.quiescentView (t : TCB) : Bool × SeLe4n.ThreadId := (threadLinksQuiescent t, t.tid)
+noncomputable def _root_.SeLe4n.Model.TCB.quiescentView (t : TCB) : Bool × SeLe4n.ThreadId := (threadLinksQuiescent t, t.tid)
 
 /-- **Some object of `s` names the thread `y`** (`objectNamesThread`). -/
 def threadNamedAt (s : SystemState) (y : SeLe4n.ThreadId) : Prop :=

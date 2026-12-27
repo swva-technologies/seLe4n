@@ -45,7 +45,6 @@ def bounds : List (Bound × List String) := [
   (.turns ``Concurrency.numCores, [
     "List.any._at_.SeLe4n.Kernel.completeShootdownRounds.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFromOnce.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.withShootdownRound.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.asidReleaseRound.spec_0",
     "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownLanes.spec_0._redArg",
     "List.forIn'.loop._at_.SeLe4n.Kernel.tlbiShootdownLanes.spec_0._redArg",
@@ -88,6 +87,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.extraCapsFailFrom"]),
   -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
+    "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.Architecture.recordPhysicalWrites.spec_0",
     "SeLe4n.Platform.FFI.applyLedgerFrom"]),
   -- one turn an audit entry

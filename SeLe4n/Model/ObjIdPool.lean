@@ -51,7 +51,7 @@ theorem length_le_of_nodup_mem {α : Type} [BEq α] [LawfulBEq α] :
   if h : i < n then ⟨v.get ⟨i, h⟩⟩ else ⟨0⟩
 
 /-- The first `c` entries of the stack `v`, as ids (a proof view). -/
-def stackIds {n : Nat} (v : WordVec n) (c : Nat) : Array SeLe4n.ObjId :=
+noncomputable def stackIds {n : Nat} (v : WordVec n) (c : Nat) : Array SeLe4n.ObjId :=
   Array.ofFn (n := c) fun i => stackId v i.val
 
 @[simp] theorem size_stackIds {n : Nat} (v : WordVec n) (c : Nat) : (stackIds v c).size = c := by
@@ -168,7 +168,7 @@ structure ObjIdPool where
 namespace ObjIdPool
 
 /-- The free ids, the top last (a proof view of the stack's words). -/
-def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
+noncomputable def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
 
 theorem free_size (p : ObjIdPool) : p.free.size = p.count := size_stackIds _ _
 
@@ -432,7 +432,7 @@ set_option compiler.extract_closed false in
 /-- The ids of `[base, base + size)` that `present` does not hold, highest
 first, so the stack's top is the lowest.  An id is a 64-bit word, so the range
 stops below `2 ^ 64`. -/
-def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
+noncomputable def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
   (((List.range (min size (2 ^ 64 - base))).reverse.map fun i =>
     SeLe4n.ObjId.ofNat (base + i)).filter fun x => !present x)
 
@@ -466,7 +466,7 @@ theorem rangeFreeIds_nodup (base size : Nat) (present : SeLe4n.ObjId → Bool) :
 
 /-- **The byte per id of `[base, base + size)`**: `1` for an id `present` does
 not hold, `0` for one it does. -/
-def rangeMember (base size : Nat) (present : SeLe4n.ObjId → Bool) : ByteArray :=
+noncomputable def rangeMember (base size : Nat) (present : SeLe4n.ObjId → Bool) : ByteArray :=
   ⟨((List.range size).map fun i =>
     if present (SeLe4n.ObjId.ofNat (base + i)) then (0 : UInt8) else 1).toArray⟩
 
@@ -520,7 +520,7 @@ theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
-def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
+noncomputable def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
     (present : SeLe4n.ObjId → Bool) : ObjIdPool :=
   ofRangeWith base size fits hw present _ _ rfl rfl
 
@@ -699,6 +699,19 @@ every body that still reads `poolIndexOf?` runs the closure-free walk
 @[csimp] theorem poolIndexOf?_eq_code : @poolIndexOf? = @poolIndexOfCode := by
   funext pools id; exact poolIndexOf?_eq_word pools id
 
+/-- **A bound on every id a window carved out of `untypedId` draws**: the end
+of the range of the pool that holds the untyped's id, and at least `1`, past
+the sentinel (id 0) a window reads beyond the pool's free ids
+(`windowObjId_lt_windowIdBound`).  It bounds every child id below `2 ^ 32`
+(`windowIdBound_lt_two_pow_32`), the width a ring link stores.  Proofs read it;
+nothing compiled does. -/
+noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
+  match poolIndexOf? pools untypedId with
+  | none => 1
+  | some k => match pools[k]? with
+    | none => 1
+    | some p => max 1 (p.base + p.size)
+
 /-- **The id object `i` of a window carved out of the untyped `untypedId`
 draws**: entry `i` below the top of the pool whose range holds the untyped's
 id, or `none` when no range holds it or the pool has fewer than `i + 1` free
@@ -769,19 +782,6 @@ noncomputable def drawableObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.O
   | some k => match pools[k]? with
     | none => 0
     | some p => p.available
-
-/-- **A bound on every id a window carved out of `untypedId` draws**: the end
-of the range of the pool that holds the untyped's id, and at least `1`, past
-the sentinel (id 0) a window reads beyond the pool's free ids
-(`windowObjId_lt_windowIdBound`).  What a window's carves can grow the object
-store to is measured against it (`CarveRequest.windowHeapBytes`).  Compiled as
-`windowIdBoundCode`. -/
-noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
-  match poolIndexOf? pools untypedId with
-  | none => 1
-  | some k => match pools[k]? with
-    | none => 1
-    | some p => max 1 (p.base + p.size)
 
 /-- **The id object `i` of a window carved out of `untypedId` takes**: its draw
 (`drawnObjId?`), read only below `drawableObjIds`, where it is always some id
@@ -873,18 +873,16 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]; rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]
 
-/-- **`windowIdBound` as compiled.** -/
-@[inline] def windowIdBoundCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
-  let k := poolIndexWord pools untypedId pools.size 0
-  if hk : k < pools.size then max 1 (pools[k].base + pools[k].size) else 1
-
-@[csimp] theorem windowIdBound_eq_code : @windowIdBound = @windowIdBoundCode := by
-  funext pools u
-  unfold windowIdBound windowIdBoundCode
-  rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]
-  · simp only [ite_eq_right hk, dite_eq_right hk]
+/-- WS-WQ WQ3.2: **every window id bound fits a 32-bit code**: a pool's range
+ends below `2^32` (`ObjIdPool.fits`). -/
+theorem windowIdBound_lt_two_pow_32 (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) :
+    windowIdBound pools untypedId < 2 ^ 32 := by
+  unfold windowIdBound
+  split
+  · decide
+  · split
+    · decide
+    · next p _ => have := p.fits; omega
 
 /-- **`drawObjIds` as compiled.** -/
 @[noinline] def drawObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :

@@ -15,6 +15,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreWcrt
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Kernel.SchedContext.PriorityControlFootprint
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM6.F.2 — Aggregate SMP cross-core notification suite

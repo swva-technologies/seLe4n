@@ -17,6 +17,7 @@ import SeLe4n.Kernel.IPC.Invariant.PerCoreBundlePreservation
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWcrt
 import SeLe4n.Kernel.API
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM6.F.1 — Aggregate SMP cross-core IPC suite

@@ -83,7 +83,7 @@ set_option compiler.extract_closed false in
 /-- Core `c`'s selection: the thread `chooseThreadEffectiveOnCoreCode` names, if
 any.  A pure read of `c`'s ready-queue ends and active domain and of the picked
 thread's TCB and scheduling context; it never refuses. -/
-def chooseThreadEffectiveOnCore (st : SystemState) (c : CoreId) :
+noncomputable def chooseThreadEffectiveOnCore (st : SystemState) (c : CoreId) :
     Except KernelError (Option SeLe4n.ThreadId) :=
   if chooseThreadEffectiveOnCoreCode st c = 0 then .ok none
   else .ok (some ⟨chooseThreadEffectiveOnCoreCode st c⟩)
@@ -153,7 +153,7 @@ dropped. Under `currentThreadValid` (part of `schedulerInvariantBundle`), this
 branch is unreachable: the invariant guarantees the current thread resolves to
 a valid TCB. The `saveOutgoingContextChecked` variant below provides an explicit
 success indicator for callers that need to detect this (unreachable) failure. -/
-def saveOutgoingContext (st : SystemState) : SystemState :=
+noncomputable def saveOutgoingContext (st : SystemState) : SystemState :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => st
   | some outTid =>
@@ -167,7 +167,7 @@ def saveOutgoingContext (st : SystemState) : SystemState :=
     Under `currentThreadValid`, the `false` branch is unreachable. This variant
     exists for defense-in-depth: callers at API boundaries can assert on the
     success flag to surface invariant violations early. -/
-def saveOutgoingContextChecked (st : SystemState) : SystemState × Bool :=
+noncomputable def saveOutgoingContextChecked (st : SystemState) : SystemState × Bool :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => (st, true)
   | some outTid =>
@@ -665,7 +665,7 @@ without disturbing any sibling core's registers.  This is what makes
 `contextMatchesCurrentOnCore` (which reads `regsOnCore c`) a genuine ∀-core
 invariant: see `schedulerInvariantStructuralReg_smp` in
 `Scheduler/Invariant/PerCoreInvariantSuite.lean`. -/
-def switchToThreadOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
+noncomputable def switchToThreadOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match st.getTcb? tid with
   | some tidTcb =>
@@ -1627,7 +1627,7 @@ def descheduleAtPlacement (st : SystemState) (tid : SeLe4n.ThreadId) : SystemSta
 /-- The cores `descheduleAtPlacement` may write, read off the SAME resolver the
 step itself uses — so a footprint and its transition cannot name different
 cores, which is the divergence round 10's cut introduced. -/
-def descheduleAtPlacementCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
+noncomputable def descheduleAtPlacementCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
   match placedCoreOf? st tid with
   | some c => [c]
   | none => []
