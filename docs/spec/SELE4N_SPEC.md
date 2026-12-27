@@ -8983,7 +8983,12 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `bootFromPlatformCheckedStartedFor_fpExitSound` at boot), no other core makes a
   thread this core's owner (`stepCovers.fpOwnerKept`,
   `fpOwnerKeptOffCore_fpAccessOnCore`, `fpOwnerKeptOffCore_fpReleaseOnCore`), so
-  the owner is nobody when the trap fires (`fpOwner_none_of_trapArmed`).  Every
+  the owner is nobody when the trap fires (`fpOwner_none_of_trapArmed`).  At a
+  core's own exit the trap is lifted if and only if the resumed thread owns the
+  registers (`fpExit_lifted_iff_owner`); "owner nobody, trap lifted" arises only
+  from another core's final delete of a thread this core still runs, and the
+  core's next exit arms the trap before any other thread runs there
+  (`restoreCommitKindOnCore_ne_lifted_of_ownerFree`).  Every
   restoring entry releases a switched-out owner between its commit and its
   restore (`fpReleaseOnCore`, `Concurrency.releaseSwitchedFpOwnerOnCore`), and the
   restore lifts the trap exactly while a core resumes its owner
@@ -8994,7 +8999,9 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   lifted, so SVE and SME stay trapped.  Witness: `tests/FaultHandlingSuite.lean`
   §4c, and the heap gate's `fp-domains-*` readings, where the root task and an
   upper-domain thread alternate on the registers across traps and each access
-  finds its own thread's value in `d0`, never the other's.
+  finds its own thread's value in `d0`, never the other's; and `fp-remote-delete`, where a thread that
+  set `d0` on core 1 is deleted from core 0 and the next thread on core 1 traps
+  on its first FP/SIMD access and loads its own fresh context.
 - **The boot starts both initial threads, one per domain** (`v0.36.23`, WS-BP
   BP7.11).  Every configured thread is installed `.Inactive`; the stage after
   the idle enqueue (`bootFromPlatformCheckedStartedFor`,

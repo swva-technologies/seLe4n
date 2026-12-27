@@ -29,6 +29,15 @@ and the refused exit all go through this one tail, so the theorem covers each
 of them; boot owns nobody's registers on any core
 (`Platform.Boot.bootFromPlatformCheckedStartedFor_fpExitSound`).
 
+**At a core's own exit the trap is lifted exactly for the owner**
+(`fpExit_lifted_iff_owner`): the kind is `2` if and only if the thread the
+core resumes owns its registers after the release, so "owner nobody, trap
+lifted" is never what an own exit leaves.  It arises only when another core's
+final delete clears the owner of a thread this core still runs; no other core
+can make another thread current here meanwhile, and the next exit, finding the
+owner nobody, arms the trap
+(`restoreCommitKindOnCore_ne_lifted_of_ownerFree`).
+
 **Between the exit and the next trap** only other cores run the kernel.  None
 of them makes a thread this core's owner: an entry step keeps every other
 core's owner or clears it (`stepCovers.fpOwnerKept`), and the access entry and
@@ -235,6 +244,102 @@ theorem fpOwner_current_of_trapLifted {S T : SystemState} {c : CoreId}
     rcases hExit.2 rfl with hN | ⟨t, hC, hO⟩
     · rw [hN] at hS; cases hS
     · exact Or.inr ⟨t, hC, congrArg some (Option.some.inj (hS.symm.trans hO))⟩
+
+/-! ### At a core's own exit, the trap is lifted for the owner and nobody else -/
+
+/-- **The lifted kind, exactly.**  `restoreCommitKindOnCore` answers `2` if
+and only if the core resumes a non-idle thread with a TCB that owns its
+FP/SIMD registers. -/
+theorem restoreCommitKindOnCore_eq_two_iff (st : SystemState) (c : CoreId) :
+    restoreCommitKindOnCore st c = 2 ↔
+      ∃ t, st.scheduler.currentOnCore c = some t ∧ SeLe4n.Kernel.isIdleThreadId t = false ∧
+        (st.getTcb? t).isSome ∧ fpOwnerOf st c = some t := by
+  constructor
+  · intro h
+    unfold restoreCommitKindOnCore at h
+    split at h
+    · rename_i tid hCur
+      split at h
+      · cases h
+      · rename_i hIdle
+        split at h
+        · rename_i tcb hT
+          split at h
+          · rename_i hLive
+            refine ⟨tid, hCur, by simpa using hIdle, by simp [hT], ?_⟩
+            unfold fpLiveFor at hLive
+            simpa using hLive
+          · cases h
+        · cases h
+    · cases h
+  · rintro ⟨t, hCur, hIdle, hT, hO⟩
+    unfold restoreCommitKindOnCore
+    rw [hCur]
+    simp only [hIdle, Bool.false_eq_true, ite_false]
+    cases hG : st.getTcb? t with
+    | none => rw [hG] at hT; cases hT
+    | some tcb =>
+      simp only [fpLiveFor, hO]
+      simp
+
+/-- **An exit lifts the trap for the owner and nobody else.**  At a core's own
+exit the release runs on the committed state `X`, which agrees with the state
+`post` the restore kind was computed from on the core's current thread and
+owner (inside the entry lock nothing else runs between the two).  The trap is
+lifted (kind `2`) if and only if the thread the core resumes owns the
+registers after the release; so "owner nobody, trap lifted" is never an own
+exit's state. -/
+theorem fpExit_lifted_iff_owner (post X : SystemState) (c : CoreId) (live : FpContext)
+    (hCur : X.scheduler.currentOnCore c = post.scheduler.currentOnCore c)
+    (hOwn : fpOwnerOf X c = fpOwnerOf post c) :
+    restoreCommitKindOnCore post c = 2 ↔
+      ∃ t, post.scheduler.currentOnCore c = some t ∧ SeLe4n.Kernel.isIdleThreadId t = false ∧
+        (post.getTcb? t).isSome ∧ fpOwnerOf (fpReleaseOnCore X c live) c = some t := by
+  rw [restoreCommitKindOnCore_eq_two_iff]
+  constructor
+  · rintro ⟨t, hC, hI, hT, hO⟩
+    refine ⟨t, hC, hI, hT, ?_⟩
+    rw [fpReleaseOnCore_of_running X c live t (hOwn.trans hO) (hCur.trans hC)]
+    exact hOwn.trans hO
+  · rintro ⟨t, hC, hI, hT, hO⟩
+    refine ⟨t, hC, hI, hT, ?_⟩
+    rcases fpReleaseOnCore_owner X c live with hN | ⟨o, hO', -⟩
+    · rw [hN] at hO; cases hO
+    · rw [hO] at hO'
+      cases hO'
+      unfold fpReleaseOnCore at hO
+      split at hO
+      · simp [fpOwnerOf, setFpOwner] at hO
+      · exact hOwn ▸ hO
+
+/-- ...so an own exit never lifts the trap on a core that owns nobody's
+registers. -/
+theorem fpExit_lifted_owner_ne_none (post X : SystemState) (c : CoreId) (live : FpContext)
+    (hCur : X.scheduler.currentOnCore c = post.scheduler.currentOnCore c)
+    (hOwn : fpOwnerOf X c = fpOwnerOf post c) (hK : restoreCommitKindOnCore post c = 2) :
+    fpOwnerOf (fpReleaseOnCore X c live) c ≠ none := by
+  obtain ⟨t, -, -, -, hO⟩ := (fpExit_lifted_iff_owner post X c live hCur hOwn).mp hK
+  rw [hO]; simp
+
+/-- **A core that owns nobody's registers arms the trap at its next exit.**
+"Owner nobody, trap lifted" arises only when another core's final delete
+clears the owner of a thread this core still runs (`releaseThreadOnCores`);
+no other core can make another thread current here meanwhile
+(`stepCovers.currentKept`), so the next thread to run on this core is resumed
+by this core's own exit, and that exit, finding the owner still nobody,
+arms the trap. -/
+theorem restoreCommitKindOnCore_ne_lifted_of_ownerFree (post : SystemState) (c : CoreId)
+    (h : fpOwnerOf post c = none) : restoreCommitKindOnCore post c ≠ 2 := fun hK => by
+  obtain ⟨t, -, -, -, hO⟩ := (restoreCommitKindOnCore_eq_two_iff post c).mp hK
+  rw [h] at hO; cases hO
+
+/-- The syscall entry's shootdown catch-up, which runs between its commit and
+its release, writes neither a current slot nor an owner. -/
+theorem shootdownCatchUpPerCoreFrom_fpExitFrame (st : SystemState) (e c : CoreId) :
+    (shootdownCatchUpPerCoreFrom st e).scheduler.currentOnCore c = st.scheduler.currentOnCore c ∧
+      fpOwnerOf (shootdownCatchUpPerCoreFrom st e) c = fpOwnerOf st c := by
+  rw [shootdownCatchUpPerCoreFrom_eq_once]
+  exact ⟨rfl, rfl⟩
 
 end SeLe4n.Kernel.Architecture
 
