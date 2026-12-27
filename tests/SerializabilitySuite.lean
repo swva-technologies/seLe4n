@@ -27,8 +27,8 @@ Four families of checks (mirroring `DeadlockFreedomSuite`):
   checked at elaboration time via `decide`: conflicting vs non-conflicting pairs,
   the commit-oriented conflict edge, strict-2PL.
 * **Theorem applications** (§3).  Compile-time `example`s instantiate the main
-  theorems (`serializability_under_2pl`, `serializability_of_readOnly_schedule`,
-  `conflictGraph_acyclic`, `singleCore_proof_preservation`,
+  theorems (`KernelTransitionInstance.serializability_under_2pl`, `KernelTransitionInstance.serializability_of_readOnly_schedule`,
+  `conflictPrecedes_acyclic`, `withLockSet_singleCore_proof_preservation`,
   `updateObjectAt_objStoreEquiv_comm`) on the fixtures, proving they are
   inhabited (not vacuous false-anchors).
 * **Runtime assertions** (§4).  The fixtures' decidable properties, the commit
@@ -66,7 +66,7 @@ open SeLe4n.Kernel.Concurrency
 #check @KernelTransitionInstance.followsStrict2PL
 #check @scheduleFollowsStrict2PL
 #check @KernelTransitionInstance.ofWithLockSet
-#check @strictly_2pl_preserved
+#check @KernelTransitionInstance.ofWithLockSet_followsStrict2PL
 #check @scheduleFollowsStrict2PL_of_ofWithLockSet
 #check @conflictOrder_commit_le
 
@@ -83,7 +83,7 @@ open SeLe4n.Kernel.Concurrency
 #check @readOnlyInstance_actionsCommute
 #check @readOnlyInstance_actionsCommute_readOnly
 #check @setTlb_setScheduler_commute
-#check @disjointField_actionsCommute
+#check @KernelTransitionInstance.actionsCommute_of_disjointField
 #check @objStoreEquiv
 #check @objStoreEquiv_refl
 #check @objStoreEquiv_symm
@@ -99,7 +99,7 @@ open SeLe4n.Kernel.Concurrency
 #check @ConflictReaches
 #check @conflictReaches_commitTime_lt
 #check @ConflictAcyclic
-#check @conflictGraph_acyclic
+#check @conflictPrecedes_acyclic
 #check @conflictPrecedes_total_of_distinct_commit
 #check @conflictPrecedes_strict_total_of_distinct_commit
 
@@ -110,19 +110,19 @@ open SeLe4n.Kernel.Concurrency
 #check @commitSort_sorted
 #check @commitSort_commutingReorder
 #check @serialEquivalent
-#check @serializability_under_2pl
-#check @serializability_under_2pl_exists
+#check @KernelTransitionInstance.serializability_under_2pl
+#check @KernelTransitionInstance.serializability_under_2pl_exists
 #check @outOfOrderCommute_of_forall_action_id
-#check @serializability_of_readOnly_schedule
-#check @commitSorted_respects_conflictPrecedes
-#check @commitSorted_respects_conflictOrder
+#check @KernelTransitionInstance.serializability_of_readOnly_schedule
+#check @KernelTransitionInstance.commitSorted_respects_conflictPrecedes
+#check @KernelTransitionInstance.commitSorted_respects_conflictOrder
 #check @conflictsCommitOrdered
 #check @outOfOrderCommute_of_conflictsCommitOrdered
-#check @serializability_under_2pl_of_conflicts_ordered
+#check @KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered
 
 /-! ## SM3.E.6 — Single-core proof preservation -/
 #check @withLockSet_invariant_preserved
-#check @singleCore_proof_preservation
+#check @withLockSet_singleCore_proof_preservation
 
 /-! ## SM3.E.2 — Atomicity bridge (applySequential models the bracketed execution;
 **WS-LS LS2.1**: over the pair `LockedSystemState`, hypothesis-free) -/
@@ -150,7 +150,7 @@ open SeLe4n.Kernel.Concurrency
 #check @outOfOrderCommuteObs
 #check @insertByCommitTime_obs
 #check @commitSort_obs
-#check @serializability_under_2pl_obs
+#check @KernelTransitionInstance.serializability_under_2pl_obs
 #check @objStoreWriteInstance
 #check @objStoreWriteInstance_wellBehavedObs
 #check @objStoreWriteInstance_actionsCommuteObs
@@ -250,24 +250,24 @@ theorem schedUnsorted_allRead : ∀ τ ∈ schedUnsorted, τ.action = id := by
   simp only [schedUnsorted, List.mem_cons, List.not_mem_nil, or_false] at hτ
   rcases hτ with rfl | rfl | rfl <;> rfl
 
-/-! ## SM3.E.3 — `serializability_under_2pl` is inhabited on a read-only schedule -/
+/-! ## SM3.E.3 — `KernelTransitionInstance.serializability_under_2pl` is inhabited on a read-only schedule -/
 
 example (s : SystemState) :
     (commitSort schedUnsorted).Perm schedUnsorted ∧
     (commitSort schedUnsorted).Pairwise (fun a b => a.commitTime ≤ b.commitTime) ∧
     serialEquivalent schedUnsorted (commitSort schedUnsorted) s :=
-  serializability_under_2pl schedUnsorted s
+  KernelTransitionInstance.serializability_under_2pl schedUnsorted s
     (outOfOrderCommute_of_forall_action_id schedUnsorted schedUnsorted_allRead)
 
 /-! ## SM3.E.3 — unconditional serializability of the read-only schedule -/
 
 example (s : SystemState) :
     serialEquivalent schedUnsorted (commitSort schedUnsorted) s :=
-  serializability_of_readOnly_schedule schedUnsorted schedUnsorted_allRead s
+  KernelTransitionInstance.serializability_of_readOnly_schedule schedUnsorted schedUnsorted_allRead s
 
 /-! ## SM3.E.3 — the conflict graph is acyclic (no parameters) -/
 
-example : ConflictAcyclic conflictPrecedes := conflictGraph_acyclic
+example : ConflictAcyclic conflictPrecedes := conflictPrecedes_acyclic
 
 /-! ## SM3.E.5 — reads commute; disjoint-subsystem writes commute -/
 
@@ -299,14 +299,14 @@ example (core : CoreId) (op : SystemState → SystemState × Unit) (s : SystemSt
 example (core : CoreId) (s : SystemState) (sch : SchedulerState) :
     (withLockSet lsW5 core (fun st => (setSchedulerAction sch st, ()))
       ⟨s, LockState.unheld⟩).1.kernel.scheduler = sch :=
-  singleCore_proof_preservation lsW5 core (fun st => (setSchedulerAction sch st, ()))
+  withLockSet_singleCore_proof_preservation lsW5 core (fun st => (setSchedulerAction sch st, ()))
     ⟨s, LockState.unheld⟩ (fun _ => True) (fun st => st.scheduler = sch)
     trivial (fun _ _ => rfl)
 
 -- The trivial `True` invariant remains inhabited too (the metatheorem is total).
 example (core : CoreId) (op : SystemState → SystemState × Unit) (s : LockedSystemState) :
     (fun _ => True) (withLockSet lsW5 core op s).1.kernel :=
-  singleCore_proof_preservation lsW5 core op s (fun _ => True) (fun _ => True)
+  withLockSet_singleCore_proof_preservation lsW5 core op s (fun _ => True) (fun _ => True)
     trivial (fun _ _ => trivial)
 
 /-! ## SM3.E.3 — conflict-graph orientation completeness (uses the conflict relation) -/
@@ -319,7 +319,7 @@ example (τ₁ τ₂ : KernelTransitionInstance)
 
 -- The plan's SM3.E.1 `conflictOrder` is connected to the serialization order:
 -- under strict 2PL (+distinct commit times) it IS a `conflictPrecedes` edge, so
--- the commit-sort serialization respects it (`commitSorted_respects_conflictOrder`).
+-- the commit-sort serialization respects it (`KernelTransitionInstance.commitSorted_respects_conflictOrder`).
 example (τ₁ τ₂ : KernelTransitionInstance) (h2pl : τ₂.followsStrict2PL)
     (h : conflictOrder τ₁ τ₂) (hne : τ₁.commitTime ≠ τ₂.commitTime) :
     conflictPrecedes τ₁ τ₂ :=
@@ -334,7 +334,7 @@ example (interleaved : List KernelTransitionInstance) (s : SystemState)
       ¬ ktiSharesConflictingLock τ₁ τ₂ → τ₁.actionsCommute τ₂)
     (ho : conflictsCommitOrdered interleaved) :
     serialEquivalent interleaved (commitSort interleaved) s :=
-  (serializability_under_2pl_of_conflicts_ordered interleaved s hnc ho).2.2
+  (KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered interleaved s hnc ho).2.2
 
 /-! ## SM3.E.2 — atomicity bridge: applySequential models the withLockSet execution -/
 
@@ -393,7 +393,7 @@ theorem writeWriteSched_outOfOrderCommuteObs : outOfOrderCommuteObs [wA, wB] := 
 -- The headline observational serializability on the concrete write/write schedule.
 example (s : SystemState) (hExt : s.objects.invExt) :
     objStoreEquiv (applySequential [wA, wB] s) (applySequential (commitSort [wA, wB]) s) :=
-  (serializability_under_2pl_obs [wA, wB] s hExt
+  (KernelTransitionInstance.serializability_under_2pl_obs [wA, wB] s hExt
     writeWriteSched_wellBehavedObs writeWriteSched_outOfOrderCommuteObs).2.2
 
 /-! ## SM3.E.6 — second real-invariant witness: the kind-discipline (objectType) invariant -/

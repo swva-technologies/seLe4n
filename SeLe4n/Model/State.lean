@@ -267,7 +267,7 @@ structure SchedulerState where
   releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
-  releaseCount : Vector Nat numCores := Vector.replicate numCores 0
+  releaseCount : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- AK2-D (S-M02): Diagnostic-only record of per-thread timeout errors
       collected during the most recent `timeoutBlockedThreads` run. A non-empty
       list indicates an invariant violation was observed (e.g., a TCB in the
@@ -354,7 +354,11 @@ noncomputable def replenishQueueOnCore (s : SchedulerState) (c : CoreId) :
 def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseHeadCode.get c
 /-- WS-ZA ZA6.3: how many contexts core `c`'s release queue holds. -/
-def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+noncomputable def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+  (s.releaseCount.get c).toNat
+/-- Core `c`'s release-queue count as the word it is stored in: what compiled
+code reads, so a count changes by word arithmetic. -/
+def releaseCountWordOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseCount.get c
 /-- Per-core active scheduling domain of `s` on core `c`. -/
 def activeDomainOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.DomainId :=
@@ -421,8 +425,11 @@ theorem modifyRunQueueEndsOnCore_eq (s : SchedulerState) (c : CoreId)
 def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) : SchedulerState :=
   { s with releaseHeadCode := s.releaseHeadCode.set c.val v c.isLt }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue count. -/
-def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
-  { s with releaseCount := s.releaseCount.set c.val v c.isLt }
+noncomputable def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val (UInt64.ofNat v) c.isLt }
+/-- Write core `c`'s release-queue count as a word (what compiled code writes). -/
+def setReleaseCountWordOnCore (s : SchedulerState) (c : CoreId) (w : UInt64) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val w c.isLt }
 /-- Write core `c`'s active-domain slot. -/
 def setActiveDomainOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.DomainId) :
     SchedulerState := { s with activeDomain := s.activeDomain.set c.val v c.isLt }
@@ -490,7 +497,8 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
   have h3 : s₁.replenishQueue = s₂.replenishQueue :=
     SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRepl c)
   have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec.ext fun c => hRH c
-  have hCounts : s₁.releaseCount = s₂.releaseCount := PerCoreVector.ext fun c => hRC c
+  have hCounts : s₁.releaseCount = s₂.releaseCount := SeLe4n.WordVec.ext fun c =>
+    UInt64.toNat_inj.mp (hRC c)
   have h4 : s₁.activeDomain = s₂.activeDomain := PerCoreVector.ext fun c => hAD c
   have h5 : s₁.domainTimeRemaining = s₂.domainTimeRemaining := PerCoreVector.ext fun c => hDTR c
   have h6 : s₁.domainScheduleIndex = s₂.domainScheduleIndex := PerCoreVector.ext fun c => hDSI c
@@ -1227,19 +1235,50 @@ per-core slot, and their own store-load algebra. -/
     s.setReleaseHeadOnCore c (s.releaseHeadOnCore c) = s := by
   unfold SchedulerState.setReleaseHeadOnCore SchedulerState.releaseHeadOnCore
   cases s; simp only [SeLe4n.WordVec.set_get_self]
+/-- A count reads back modulo the word it is stored in; every count a release
+queue keeps is below it (`releaseQueueRefinedOnCore`). -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
-    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v := by
+    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v % 2 ^ 64 := by
   simp [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Nat) (h : c ≠ c') :
     (s.setReleaseCountOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp only [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne _ c c' v h
+  rw [SeLe4n.WordVec.get_set_ne _ c c' _ h]
+
+/-- A count is below the word it is stored in. -/
+theorem releaseCountOnCore_lt (s : SchedulerState) (c : CoreId) :
+    s.releaseCountOnCore c < 2 ^ 64 := UInt64.toNat_lt _
+
+/-- A count raised by one is the word raised by one. -/
+theorem setReleaseCountOnCore_succ (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat + 1) = s.setReleaseCountWordOnCore c (w + 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+
+/-- A count lowered by one (stopping at zero) is the word lowered by one. -/
+theorem setReleaseCountOnCore_pred (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat - 1) =
+      s.setReleaseCountWordOnCore c (if w = 0 then 0 else w - 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+  apply UInt64.toNat_inj.mp
+  have hw := UInt64.toNat_lt w
+  by_cases h : w = 0
+  · subst h; simp
+  · rw [ite_eq_right h]
+    have h1 : 1 ≤ w.toNat := by
+      rcases Nat.eq_zero_or_pos w.toNat with e | e
+      · exact absurd (UInt64.toNat_inj.mp (by simpa using e)) h
+      · exact e
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]
+    simp only [UInt64.toNat_ofNat', UInt64.reduceToNat]
+    omega
 
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
   unfold SchedulerState.setReleaseCountOnCore SchedulerState.releaseCountOnCore
-  cases s; simp [Vector.get]
+  cases s; simp only [UInt64.ofNat_toNat, SeLe4n.WordVec.set_get_self]
 @[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_releaseHeadOnCore' (s : SchedulerState) (c c' : CoreId) (v : Nat) :
@@ -1582,44 +1621,6 @@ structure SystemState where
       projection together with the transitions that consume it. -/
   tlbShootdown : SeLe4n.Kernel.Architecture.TlbShootdownState :=
     SeLe4n.Kernel.Architecture.TlbShootdownState.initial
-  /-- WS-ZA ZA5.4: **the descriptor cells the last shootdown drain retired** —
-      the drained queue, its list cell, its descriptor and the descriptor's
-      operand, held so that the next round a page unmap posts writes its
-      descriptor over them in place (a hardware mailbox reused round after
-      round).  Logically one value (`Squash`), so no theorem reads it
-      (`SystemState.with_shootdownDescriptorSpare`): only the compiled kernel
-      sees the cells. -/
-  shootdownDescriptorSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- WS-ZA ZA5.4: **the list cell the last shootdown round's operands were
-      handed to the round in** — kept by the round's catch-up so that the next
-      commit's seam hands its operand over in that cell.  Logically one value
-      (`SystemState.with_shootdownOpsSpare`), read by no theorem. -/
-  shootdownOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
-  /-- WS-UC UC1: **the descriptor cells the last ASID round's drain retired** —
-      `shootdownDescriptorSpare`'s counterpart for an ASID round (`.aside1`,
-      the round a VSpace root's final delete posts), held apart because a page
-      descriptor's operand cell cannot hold an ASID operand nor the reverse.
-      Logically one value (`SystemState.with_shootdownAsidDescriptorSpare`). -/
-  shootdownAsidDescriptorSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- WS-UC UC1: `shootdownOpsSpare`'s counterpart for an ASID round's operand
-      list.  Logically one value (`SystemState.with_shootdownAsidOpsSpare`). -/
-  shootdownAsidOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
-  /-- **The collapse descriptors**: one cell and descriptor per core, provisioned
-      at boot with the full invalidate as its operand, that a full queue's
-      collapse writes its initiator and generation into, so a collapse builds
-      nothing and loses no page descriptor's operand.  Logically one value
-      (`SystemState.with_shootdownCollapseSpare`). -/
-  shootdownCollapseSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- **The collapse operand cell**: the list cell, provisioned at boot, that a
-      commit's posted full invalidate is handed over in.  Logically one value
-      (`SystemState.with_shootdownCollapseOpsSpare`). -/
-  shootdownCollapseOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
   /-- WS-SM SM7.C.1: per-core TLB model — every core's independently
       cached address-translation view.
 
@@ -1919,11 +1920,11 @@ place. -/
     (o : SeLe4n.Kernel.Architecture.IcacheOwed) :
     (st.withIcacheOwed o).pendingIcacheMaintenance = o := rfl
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -2065,7 +2066,7 @@ def SystemState.withFreshPerCoreSlots (st : SystemState) : SystemState :=
       domainTimeRemaining := st.scheduler.domainTimeRemaining.map opaqueId
       domainScheduleIndex := st.scheduler.domainScheduleIndex.map opaqueId
       releaseHeadCode := st.scheduler.releaseHeadCode.unshare
-      releaseCount := st.scheduler.releaseCount.map opaqueId
+      releaseCount := st.scheduler.releaseCount.unshare
       lastTimeoutErrors := st.scheduler.lastTimeoutErrors.map opaqueId } }
 
 theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
@@ -2117,6 +2118,18 @@ theorem SystemState.withFreshPhysicalWrites_eq (st : SystemState) :
     st.withFreshPhysicalWrites = st := by
   simp only [SystemState.withFreshPhysicalWrites,
     SeLe4n.Kernel.Architecture.PhysicalWriteLedger.fresh_eq]
+
+/-- **The shootdown lanes prepared at boot**: the installed state's lane table
+gets words of its own (`WordVec.unshare`), so the first round posted after boot
+writes them in place rather than copying the boot value every state shares.
+The state itself (`withFreshShootdownLanes_eq`). -/
+def SystemState.withFreshShootdownLanes (st : SystemState) : SystemState :=
+  { st with tlbShootdown := { st.tlbShootdown with
+      lanes := ⟨st.tlbShootdown.lanes.words.unshare⟩ } }
+
+theorem SystemState.withFreshShootdownLanes_eq (st : SystemState) :
+    st.withFreshShootdownLanes = st := by
+  simp only [SystemState.withFreshShootdownLanes, SeLe4n.WordVec.unshare_eq]
 
 /-- WS-ZA ZA6.32: **the issued-line set prepared at boot** — the installed
 state's derivation tree gets an issued-line set of its own
@@ -2254,12 +2267,6 @@ instance : Inhabited SystemState where
     -- theorems (SM7.A) can discharge by `rfl` / the initial-state
     -- theorems.
     tlbShootdown := SeLe4n.Kernel.Architecture.TlbShootdownState.initial
-    shootdownDescriptorSpare := Squash.mk []
-    shootdownOpsSpare := Squash.mk []
-    shootdownAsidDescriptorSpare := Squash.mk []
-    shootdownAsidOpsSpare := Squash.mk []
-    shootdownCollapseSpare := Squash.mk []
-    shootdownCollapseOpsSpare := Squash.mk []
     -- WS-SM SM7.C.1: every core's TLB view starts empty (no stale
     -- translations at boot).  Explicit listing pins the default-state
     -- invariant so `default_perCoreTlb` discharges via
@@ -2405,8 +2412,7 @@ capacity invariant (empty queues are trivially within
 theorem default_tlbShootdown_pendingBounded :
     SeLe4n.Kernel.Architecture.pendingBounded
       (default : SystemState).tlbShootdown :=
-  SeLe4n.Kernel.Architecture.pendingBounded_of_shootdownQuiescent
-    default_tlbShootdown_quiescent
+  default_tlbShootdown_initial ▸ SeLe4n.Kernel.Architecture.initial_pendingBounded
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the default SystemState is
 ack-bounded — no core has acknowledged a round that has not been opened
@@ -2426,60 +2432,6 @@ per-core-consistency boot witness and to the Boot general bridge
 theorem default_perCoreTlb (c : CoreId) :
     (default : SystemState).perCoreTlb.get c = TlbState.empty :=
   SeLe4n.GhostVector.replicate_get _ _ c
-
-/-- WS-ZA ZA5.4: a state's shootdown descriptor spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownDescriptorSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownDescriptorSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA5.4: a state's shootdown operand spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-UC UC1: a state's ASID-round descriptor spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownAsidDescriptorSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownAsidDescriptorSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-UC UC1: a state's ASID-round operand spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownAsidOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownAsidOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- A state's collapse descriptors are logically one value — replacing them
-leaves the state as it is. -/
-theorem SystemState.with_shootdownCollapseSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownCollapseSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- A state's collapse operand cell is logically one value — replacing it
-leaves the state as it is. -/
-theorem SystemState.with_shootdownCollapseOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownCollapseOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
 
 /-- WS-SM SM7.D.1: at boot every core's instruction cache is cold — the
 instruction-side twin of `default_perCoreTlb`.  Discharged the same way
@@ -8322,6 +8274,14 @@ theorem updateTcb_eq_self_of_none {st : SystemState} {tid : SeLe4n.ThreadId}
     st.updateTcb tid f = st := by
   unfold updateTcb
   rw [getTcbWitnessed?_eq_none h]
+
+/-- A stored thread reads back as its update. -/
+theorem updateTcb_getTcb?_of_some {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : st.getTcb? tid = some t) (f : TCB → TCB) :
+    (st.updateTcb tid f).getTcb? tid = some (f t) := by
+  rw [updateTcb_eq_of_some h, getTcb?_eq_some_iff]
+  exact ObjectStore.getElem?_insert_self_of_findsKey _
+    (ObjectStore.findsKey_of_getElem? ((getTcb?_eq_some_iff _ _ _).mp h))
 
 /-- WS-ZA ZA1.6: **the object at `id` updated in its slot**, the state record
 written in place.  Specialised at each call site, so `f` is compiled in and the

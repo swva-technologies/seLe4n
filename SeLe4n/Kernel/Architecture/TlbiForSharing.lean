@@ -148,7 +148,7 @@ depends on platform topology (single-cluster RPi5: ~hundreds of
 cycles; multi-cluster: ~thousands).  Per ARM ARM B2.7, the DSB
 includes a guarantee that the broadcast has reached every PE in the
 domain. -/
-def tlbiForSharing (domain : SharingDomain) (op : TlbInvalidation) : BaseIO Unit :=
+noncomputable def tlbiForSharing (domain : SharingDomain) (op : TlbInvalidation) : BaseIO Unit :=
   Platform.FFI.ffiTlbiForSharing
     domain.toTag
     op.toOpTag

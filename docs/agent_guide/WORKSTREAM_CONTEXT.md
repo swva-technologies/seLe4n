@@ -589,7 +589,9 @@ the chain facts, `contextLendersLabelsEqual`'s first, take them as entry
 premises. WS-PK closes that: the object table carries `objects.invExt` in its
 type (PK1, was CK1), every committing entry concludes the runtime invariant
 (PK2, with FZ1), and the runtime state carries the pack with each export's
-generated C unchanged (PK3, FZ2's switch). It owns the two
+generated C unchanged (PK3, FZ2's switch); then every entry run from two
+low-equivalent states ends in low-equivalent states, composed over a whole
+trace (PK4, Odo X9). It owns the two
 `docs/REGISTERED_DEBT.md` table C rows "`ipcReachable` is not carried across a
 trace of kernel entries" and "The dispatch payoff's per-arm inhabitation stops
 at the `.reply` arm's caller premise". Plan:
@@ -647,7 +649,17 @@ use is `noncomputable` (`decEqVia` for equality), its computable copy in
 proofs and tests use is `noncomputable`; tests reach it through its generated
 copy, so never keep it computable for a suite.
 
-### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-CB and before WS-VZ, the owner's placement, 2026-12-24)
+### WS-UR Uncached RAM for devices that do not snoop the caches — PLANNED (registered v0.37.213; after WS-CB, before WS-ET and v1.0.0, the owner's placement, 2026-12-27)
+
+One capability right lets its holder map uncached RAM for the buffers it
+shares with a non-coherent DMA master; without the right a RAM frame still
+maps cacheable or not at all. Odo's X18 needs it (no Raspberry Pi 5 device
+tree says `dma-coherent`). Scope and obligations: `docs/REGISTERED_DEBT.md`
+table B, "Uncached RAM for non-coherent DMA". No plan file yet; it is written
+when WS-UR is next. **Standing constraint until it lands:** the memory-type
+refusal stays the only answer for RAM (`frameMappingAdmissible`).
+
+### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-UR and before WS-VZ, the owner's placements, 2026-12-24 and 2026-12-27)
 
 seL4's caveats name kernel operations that cannot be preempted and leave
 worst-case execution time to each deployment. WS-ET turns the loop census
@@ -2916,7 +2928,7 @@ code may assume:
   `ipcTransferSingleCap` is one function, so a receive that dequeues a
   caps-bearing sender mints a derivation node and adds an edge exactly as a send
   does; RR7.7 declared that on the two sending arms and RR7.11 on the two
-  receiving ones, and `capsCarryingIpcArms_footprints_share_serialization` is the
+  receiving ones, and `stateLevelLock_written_by_capsCarryingIpcArms` is the
   statement that no two of the four are ever disjoint.  (3) **`maxLockSetSize` is
   21** (PR #894's review; 16 at `v0.35.4`, 14 at OD3.13, 13 at OD3.7, 11 at OD3.5,
   9 at RR7.11, 8 before that): the widest declared
@@ -5790,7 +5802,7 @@ code may assume:
 - **...and the first eight arms' footprints are proved not to be false** (WS-RR
   RR8.12 Cut C6a, `v0.35.174`).  A footprint that omits a slot the transition
   writes is **false**, and the 2PL serialisation results,
-  `boundedWait_under_2pl` and the CC-5 contention bound are then *silent* about
+  `KernelExecution.boundedWait_under_2pl` and the CC-5 contention bound are then *silent* about
   that slot rather than conservative —
   `UncoveredLockDomain.syscallSeamSchedulerDomain` was the register entry saying
   the scheduler domain had not met that standard at the syscall seam (retired at
@@ -6914,7 +6926,7 @@ code may assume:
   statement about the deployed lock's admission order goes through `queuedSim`
   (`Locks/QueuedRwLockRefinement.lean`), whose ghost ledger is pinned to the
   machine words by `QueuedTicketWf` and whose capstones are
-  `queuedRwLock_refines_rwLockSpec` / `queuedRwLock_admits_in_spec_order`.
+  `RwLockState.refined_by_queuedRwLock` / `RwLockState.waiters_hold_queuedRwLock_tickets_in_order`.
   Those were proved **before** RR6.10 repointed the pool, so no released
   version carried an unrefined core lock, and the ordering is the rule for any
   future lock switch: the refinement lands first.  (2) **Cite the premise-free
@@ -6922,7 +6934,7 @@ code may assume:
   `rust_rwLock_refines_lean_via_rustImplementsRwLock` still take
   `ListBlockBisim` — which is their own conclusion, one block at a time — and
   are kept only as the general forms.  The results that assert something are
-  the `_honest` ones (`rust_rwLock_refines_lean_honest`,
+  the `_honest` ones (`RwLockState.refined_by_rust_rwLock_honest`,
   `…_via_rustImplementsRwLock_honest`, `rust_rwLock_refines_lean_from_unheld`),
   derived from the trace-shape predicate `honestBlock` through
   `listHonestBlocks_listBlockBisim`.  The same shape rule applies to new
@@ -6980,7 +6992,7 @@ code may assume:
   "`c` *leaves the queue*" is satisfied by a withdrawal and is unchanged
   (`rwLock_writer_admitted_within_release_budget`); a theorem concluding "`c`
   *becomes the holder*" is false of a window in which `c` withdraws, so
-  `rwLock_writer_liveness`, `rwLock_queued_liveness`, `rwLock_reader_liveness`
+  `rwLock_writer_liveness`, `rwLock_queued_liveness`, `RwLockExecution.reader_liveness`
   and every `admissionStep*_bounded` now take an explicit
   `RwLockExecution.noCancelIn c k₁ k₂` premise.  It narrows by `.mono`, and a
   concrete trace discharges it through the decidable whole-trace form
@@ -7018,7 +7030,7 @@ code may assume:
   the live entries and retire tombstones between them, because the old
   `promoteOps` gave promoted readers *consecutive* tickets, which a mid-queue
   withdrawal falsifies.  (5) **The FIFO capstone is about position, not
-  arithmetic**: `queuedRwLock_admits_in_spec_order` says the `i`-th waiter is
+  arithmetic**: `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` says the `i`-th waiter is
   the `i`-th live entry, holding some outstanding ticket — a sharper claim
   than the `now_serving + offset + i` it replaces, since that formula is
   simply false once anything has withdrawn.
@@ -7455,11 +7467,11 @@ code may assume:
   one lemma per primitive the operation is built from, composed by
   `preservesFieldsOutside_trans`, never by a second reading of the operation.
 - **Every declared `LockSet` footprint carries a size bound, stated at its own
-  arity** (WS-RR RR7.18, v0.34.69).  `boundedWait_under_2pl`, the
+  arity** (WS-RR RR7.18, v0.34.69).  `KernelExecution.boundedWait_under_2pl`, the
   `KernelOperation` invariant and the WCRT surface all take
   `S.size ≤ maxLockSetSize` as a premise, so a footprint without one is a
   transition that reasoning is **silent** about — worse than one it bounds
-  loosely.  `lockSetTransitions_within_bound` is a hand-written conjunction and
+  loosely.  `maxLockSetSize_bounds_ipcLockSets` is a hand-written conjunction and
   had 31 of the tree's **47** footprints; the missing thirteen included every
   state-resolved `*OnCore` form, which is what RR7.12's bracket actually
   acquires.  New code must respect two things.  (1) **The bound is stated over

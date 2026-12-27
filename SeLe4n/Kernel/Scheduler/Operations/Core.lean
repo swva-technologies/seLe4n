@@ -130,7 +130,9 @@ theorem restoreIncomingContext_preserves_timeSlicePositive
   have hSched : (restoreIncomingContext st tid).scheduler = st.scheduler := restoreIncomingContext_scheduler st tid
   have hMemOrig : t ∈ st.scheduler.runnable := by rwa [← hSched]
   have hOrig := hInv t hMemOrig
-  simp only [restoreIncomingContext_objects]; exact hOrig
+  have hGet : (restoreIncomingContext st tid).getTcb? t = st.getTcb? t := by
+    simp only [SystemState.getTcb?, restoreIncomingContext_objects]
+  rw [hGet]; exact hOrig
 
 /-- WS-H12c: After `restoreIncomingContext st tid`, when `st.objects[tid.toObjId]?`
 is a TCB, the machine register file equals that TCB's `registerContext`. -/
@@ -1083,7 +1085,7 @@ it back where its refills now say (`SystemState.releasePlace`: off every queue
 when it holds no pending refill, otherwise at its earliest), as seL4-MCS's
 `awaken` loop takes the release queue's head while its refill is ready.  At
 most `fuel` heads are taken. -/
-def drainDueOnCore (c : CoreId) (now : UInt64) : Nat → SystemState → SystemState
+noncomputable def drainDueOnCore (c : CoreId) (now : UInt64) : Nat → SystemState → SystemState
   | 0, st => st
   | f + 1, st =>
     let h := st.scheduler.releaseHeadOnCore c
@@ -1104,9 +1106,62 @@ reschedule flags and the object store).  Pure; deterministic; no list is built
 (WS-ZA ZA6.3).  What the wakes owe — a `.reschedule` SGI to each remote core
 whose flag went up, and the local decision when the executing core's did — is
 read off the reschedule flags (WS-ZA ZA6.2). -/
-def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64) :
+noncomputable def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64) :
     SystemState :=
   drainDueOnCore c now (st.scheduler.releaseCountOnCore c) st
+
+/-- `drainDueOnCore` with its bound on a word (`drainDueOnCoreW_eq`): what compiled
+code runs, so a turn subtracts no number. -/
+def drainDueOnCoreW (c : CoreId) (now : UInt64) (fuel : UInt64) (st : SystemState) : SystemState :=
+  if _hf : fuel = 0 then st
+  else
+    let h := st.scheduler.releaseHeadOnCore c
+    if h = 0 then st
+    else if st.releaseAtOn c (ReleaseChain.decode h) ≤ now then
+      drainDueOnCoreW c now (fuel - 1)
+        ((processOneReplenishmentOnCore st c (ReleaseChain.decode h) now).releasePlace c
+          (ReleaseChain.decode h))
+    else st
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp e)
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt64.reduceToNat]
+    omega
+
+theorem drainDueOnCoreW_eq (c : CoreId) (now : UInt64) :
+    ∀ (fuel : UInt64) (st : SystemState),
+      drainDueOnCoreW c now fuel st = drainDueOnCore c now fuel.toNat st := by
+  intro fuel
+  induction hm : fuel.toNat generalizing fuel with
+  | zero =>
+    intro st
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hm)
+    subst this
+    rw [drainDueOnCoreW]; rfl
+  | succ m ih =>
+    intro st
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hm
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt64.reduceToNat]; omega
+    rw [drainDueOnCoreW, dite_eq_right hne]
+    simp only [drainDueOnCore]
+    split
+    · rfl
+    · split
+      · exact ih _ hf1 _
+      · rfl
+
+/-- The drain bounded by core `c`'s count word: what compiled code runs. -/
+def processReplenishmentsDueOnCoreImpl (st : SystemState) (c : CoreId) (now : UInt64) :
+    SystemState :=
+  drainDueOnCoreW c now (st.scheduler.releaseCountWordOnCore c) st
+
+@[csimp] theorem processReplenishmentsDueOnCore_eq_impl :
+    @processReplenishmentsDueOnCore = @processReplenishmentsDueOnCoreImpl := by
+  funext st c now
+  exact (drainDueOnCoreW_eq c now _ st).symm
 
 /-- WS-ZA ZA6.3: **a property every refill keeps and every re-placement keeps
 holds after the drain** — the induction the drain's preservation proofs share,
@@ -3242,7 +3297,7 @@ its TCB, as seL4's `remoteTCBStall` waits for the remote reschedule
 (`RemoteSaveObligation.saved`).  Before that save no other core resumes the
 thread (`deferResidentElsewhere`).  The identity when the home does not move or the
 thread is not running there. -/
-def vacateForAffinityChange (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def vacateForAffinityChange (st : SystemState) (tid : SeLe4n.ThreadId)
     (oldCore newCore : CoreId) : SystemState :=
   if oldCore ≠ newCore ∧ st.scheduler.currentOnCore oldCore = some tid then
     { st with scheduler :=
@@ -3329,7 +3384,7 @@ authority is the dispatch-layer write-capability gate on the target TCB
 (`syscallRequiredRight .tcbSetAffinity = .write`, identical to `tcbSetPriority`).
 A caller reaching this op already holds `.write` on the target via
 `syscallLookupCap`. -/
-def setThreadCpuAffinityWithMigration (st : SystemState) (targetTid : SeLe4n.ThreadId)
+noncomputable def setThreadCpuAffinityWithMigration (st : SystemState) (targetTid : SeLe4n.ThreadId)
     (affinity : Option CoreId) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getTcb? targetTid with
@@ -3400,7 +3455,7 @@ was lost.  What was wrong is that the value was computed against the wrong core
 and then thrown away, which is a defect waiting for its first consumer.
 
 This form threads the real core and returns the SGI. -/
-def setThreadCpuAffinityOnCore (st : SystemState) (vTargetTid : ValidThreadId)
+noncomputable def setThreadCpuAffinityOnCore (st : SystemState) (vTargetTid : ValidThreadId)
     (affinity : Option CoreId) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   setThreadCpuAffinityWithMigration st vTargetTid.val affinity executingCore

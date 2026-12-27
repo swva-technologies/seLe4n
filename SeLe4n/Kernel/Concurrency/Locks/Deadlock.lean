@@ -67,14 +67,14 @@ hypotheses from the SM3.B canonical-sort discipline, so they are
 
 ## What is proved
 
-* **SM3.D.3** `lockOrder_strict` — the `LockKey` strict order is
+* **SM3.D.3** `LockKey.lt_strict` — the `LockKey` strict order is
   irreflexive and transitive (the engine of every cycle contradiction).
-* **SM3.D.4** `deadlockFreedom_under_2pl_and_ordering` (Theorem 2.1.9) —
+* **SM3.D.4** `KernelExecution.deadlockFreedom_under_2pl_and_ordering` (Theorem 2.1.9) —
   no two cores can be mutually blocked.
 * **SM3.D.5** `waitGraph_acyclic_under_2pl` — the dual, N-core form: the
   wait-for graph among blocked cores is acyclic (a DAG).  This subsumes
   the two-core theorem (`noDeadlock_of_waitGraph_acyclic`).
-* **SM3.D.6** `boundedWait_under_2pl` — the worst-case wait of a
+* **SM3.D.6** `KernelExecution.boundedWait_under_2pl` — the worst-case wait of a
   transition holding lock-set `S` is bounded by
   `maxLockSetSize · (numCores − 1) · T_cs`.
 
@@ -191,7 +191,7 @@ This is the single fact every deadlock-freedom theorem below rests on.
 Its proof is the precise point where the two hypotheses combine:
 ordering gives `l ≤ w`; 2PL gives `w ∉ held`, hence `l ≠ w` (because
 `l ∈ held`); together `l < w`. -/
-theorem ladder_of_2pl_and_order (e : KernelExecution)
+theorem KernelExecution.ladder_of_2pl_and_order (e : KernelExecution)
     (h2pl : executionFollows2PL e)
     (hOrder : executionAcquiresInLockKeyOrder e)
     (c : CoreId) (w : LockKey) (hBlocked : e.blocked c = some w)
@@ -205,7 +205,7 @@ theorem ladder_of_2pl_and_order (e : KernelExecution)
   exact ⟨hoc l hHeld, fun hEq => h2c (hEq ▸ hHeld)⟩
 
 -- ============================================================================
--- §3 — SM3.D.3 — `lockOrder_strict`
+-- §3 — SM3.D.3 — `LockKey.lt_strict`
 -- ============================================================================
 
 /-- WS-SM SM3.D.3 (plan §5.4): the `LockKey` strict order is irreflexive
@@ -216,7 +216,7 @@ properties; this bundles them as the single SM3.D.3 deliverable.
 (`Irreflexive` / `Transitive` are mathlib typeclasses unavailable in the
 core-only seLe4n toolchain, so the conjuncts are stated with explicit
 `∀`.) -/
-theorem lockOrder_strict :
+theorem LockKey.lt_strict :
     (∀ l : LockKey, ¬ (l < l)) ∧
     (∀ l₁ l₂ l₃ : LockKey, l₁ < l₂ → l₂ < l₃ → l₁ < l₃) :=
   ⟨LockKey.lt_irrefl, LockKey.lt_trans⟩
@@ -224,7 +224,7 @@ theorem lockOrder_strict :
 /-- WS-SM SM3.D.3: a binary relation is irreflexive when no element relates
 to itself.  seLe4n is mathlib-free, so the `Irreflexive` order-class the
 plan §5.4 quotes does not exist in the core toolchain; this namespaced
-abbreviation reproduces its meaning so `lockOrder_strict_classes` can state
+abbreviation reproduces its meaning so `LockKey.lt_strict_classes` can state
 the SM3.D.3 deliverable in the plan's exact `Irreflexive ∧ Transitive`
 form. -/
 abbrev Irreflexive {α : Type _} (r : α → α → Prop) : Prop := ∀ a, ¬ r a a
@@ -235,11 +235,11 @@ abbrev Transitive {α : Type _} (r : α → α → Prop) : Prop :=
   ∀ {a b c}, r a b → r b c → r a c
 
 /-- WS-SM SM3.D.3 (plan §5.4, exact `Irreflexive ∧ Transitive` form):
-restatement of `lockOrder_strict` in the plan's quoted notation, using the
+restatement of `LockKey.lt_strict` in the plan's quoted notation, using the
 namespaced `Irreflexive` / `Transitive` abbreviations above.  Definitionally
-the same content as `lockOrder_strict`; provided so a reader matching the
+the same content as `LockKey.lt_strict`; provided so a reader matching the
 plan text finds the literal signature. -/
-theorem lockOrder_strict_classes :
+theorem LockKey.lt_strict_classes :
     Irreflexive (· < · : LockKey → LockKey → Prop) ∧
     Transitive (· < · : LockKey → LockKey → Prop) :=
   ⟨LockKey.lt_irrefl, fun h₁ h₂ => LockKey.lt_trans _ _ _ h₁ h₂⟩
@@ -317,7 +317,7 @@ noncomputable instance noDeadlock_definition_decidable (e : KernelExecution) :
   decidable_of_iff _ (noDeadlock_iff_dec e).symm
 
 /-- WS-SM SM3.D.4 (plan §5.4, **Theorem 2.1.9**):
-`deadlockFreedom_under_2pl_and_ordering`.  No execution that follows 2PL
+`KernelExecution.deadlockFreedom_under_2pl_and_ordering`.  No execution that follows 2PL
 and acquires in `LockKey` order can reach a two-core deadlock.
 
 Proof (plan §3.7): suppose `c₁ ≠ c₂` are mutually blocked — `c₁` blocked
@@ -325,15 +325,15 @@ at `l₁` while holding `l₂`, `c₂` blocked at `l₂` while holding `l₁`.  
 ladder invariant on `c₁` (blocked at `l₁`, holds `l₂`) gives `l₂ < l₁`;
 on `c₂` (blocked at `l₂`, holds `l₁`) gives `l₁ < l₂`.  By asymmetry of
 the `LockKey` strict order, `l₂ < l₁` and `l₁ < l₂` is impossible. -/
-theorem deadlockFreedom_under_2pl_and_ordering (e : KernelExecution)
+theorem KernelExecution.deadlockFreedom_under_2pl_and_ordering (e : KernelExecution)
     (h2pl : executionFollows2PL e)
     (hOrder : executionAcquiresInLockKeyOrder e) :
     noDeadlock e := by
   rintro ⟨c₁, c₂, l₁, l₂, _hne, hb₁, hb₂, hh₂, hh₁⟩
   -- hb₁ : blockedAt e c₁ l₁ ; hh₁ : heldBy e c₁ l₂ ⟹ l₂ < l₁.
-  have hA : l₂ < l₁ := ladder_of_2pl_and_order e h2pl hOrder c₁ l₁ hb₁ l₂ hh₁
+  have hA : l₂ < l₁ := KernelExecution.ladder_of_2pl_and_order e h2pl hOrder c₁ l₁ hb₁ l₂ hh₁
   -- hb₂ : blockedAt e c₂ l₂ ; hh₂ : heldBy e c₂ l₁ ⟹ l₁ < l₂.
-  have hB : l₁ < l₂ := ladder_of_2pl_and_order e h2pl hOrder c₂ l₂ hb₂ l₁ hh₂
+  have hB : l₁ < l₂ := KernelExecution.ladder_of_2pl_and_order e h2pl hOrder c₂ l₂ hb₂ l₁ hh₂
   exact LockKey.lt_asymm _ _ hA hB
 
 -- ============================================================================
@@ -402,7 +402,7 @@ theorem blockedWaitsFor_wanted_lt (e : KernelExecution)
   obtain ⟨hc'some, l, hbl, hmem⟩ := h
   obtain ⟨lc', hbc'⟩ := Option.isSome_iff_exists.mp hc'some
   -- c blocked at l, l ∈ held c', c' blocked at lc' ⟹ l < lc' (ladder on c').
-  exact ⟨l, lc', hbl, hbc', ladder_of_2pl_and_order e h2pl hOrder c' lc' hbc' l hmem⟩
+  exact ⟨l, lc', hbl, hbc', KernelExecution.ladder_of_2pl_and_order e h2pl hOrder c' lc' hbc' l hmem⟩
 
 /-- WS-SM SM3.D.5 helper: along any nonempty path in the wait graph the
 wanted lock strictly increases (both endpoints are blocked, and the
@@ -447,7 +447,7 @@ theorem waitGraph_acyclic_under_2pl (e : KernelExecution)
 two-core `noDeadlock`.  A mutual block between `c₁` and `c₂` would close a
 2-cycle `c₁ → c₂ → c₁` in the wait graph.
 
-This witnesses that SM3.D.4 (`deadlockFreedom_under_2pl_and_ordering`) and
+This witnesses that SM3.D.4 (`KernelExecution.deadlockFreedom_under_2pl_and_ordering`) and
 SM3.D.5 (`waitGraph_acyclic_under_2pl`) are consistent: the small (2-core)
 theorem follows from the general (N-core) one.  Both are also proved
 directly from the ladder invariant. -/
@@ -552,7 +552,7 @@ mode-distinguishing form of `waitGraph_acyclic_under_2pl` — it accounts for
 `AccessMode.conflicts` (read–read overlaps create no edge).  Proved by
 `Acyclic_mono`: the conflict graph is a subgraph of the plain wait graph
 (`conflictWaitsFor_sub_blockedWaitsFor`), which is already acyclic. -/
-theorem conflictWaitGraph_acyclic_under_2pl (e : KernelExecution)
+theorem KernelExecution.conflictWaitsFor_acyclic_under_2pl (e : KernelExecution)
     (wm : CoreId → AccessMode) (hm : CoreId → LockKey → AccessMode)
     (h2pl : executionFollows2PL e)
     (hOrder : executionAcquiresInLockKeyOrder e) :
@@ -604,7 +604,7 @@ theorem totalWaitCost_eq (S : LockSet) (tCs : Nat) :
 /-- WS-SM SM3.D.6: the *combinatorial* worst-case bound — total wait of a
 lock-set of size `≤ maxLockSetSize` is `≤ maxLockSetSize · (numCores−1) · T_cs`.
 This is the uniform (contention-agnostic) bound; the contention-sensitive
-`WCRT` below refines it (`WCRT_le_totalWaitCost`) and `boundedWait_under_2pl`
+`WCRT` below refines it (`WCRT_le_totalWaitCost`) and `KernelExecution.boundedWait_under_2pl`
 bounds `WCRT` directly. -/
 theorem totalWaitCost_le_bound (S : LockSet) (tCs : Nat)
     (hSize : S.size ≤ maxLockSetSize) :
@@ -616,7 +616,7 @@ theorem totalWaitCost_le_bound (S : LockSet) (tCs : Nat)
 -- §6b — Static lock-set size bounds (discharges the `maxLockSetSize` premise)
 -- ============================================================================
 --
--- The `maxLockSetSize` premise of `boundedWait_under_2pl` / the
+-- The `maxLockSetSize` premise of `KernelExecution.boundedWait_under_2pl` / the
 -- `KernelOperation` invariant is not an assumption: every one of the 25
 -- SM3.B per-transition `lockSet_<τ>` declarations is proved here to have
 -- size ≤ `maxLockSetSize`.  The bounds factor through three generic
@@ -1082,7 +1082,7 @@ theorem lockSet_endpointReceive_size_le (a : ThreadId) (b c : ObjId) (d : Option
 -- root is very often the caller's own, where `insertOrMerge`'s `AccessMode.lub`
 -- upgrades the existing read instead of adding a member.  The bound is the
 -- union over all paths, as a declared footprint must be.
--- No default arguments here, deliberately.  `lockSetTransitions_within_bound`
+-- No default arguments here, deliberately.  `maxLockSetSize_bounds_ipcLockSets`
 -- cites this lemma by bare name, and a defaulted trailing argument is silently
 -- filled in at that reference -- which is how the bundle came to bound only the
 -- reply-less call while the lemma itself was general.  Requiring every argument
@@ -1701,7 +1701,7 @@ theorem lockSet_tcbSetAffinity_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
 /-- WS-SM SM3.D.6b (aggregate): **every** one of the 31 per-transition
 `lockSet_<τ>` declarations enumerated here has size `≤ maxLockSetSize`, for
 all arguments.  This discharges, once and for all, the size premise of
-`boundedWait_under_2pl` / the `KernelOperation` invariant for the real
+`KernelExecution.boundedWait_under_2pl` / the `KernelOperation` invariant for the real
 kernel transition surface — the bound is never vacuous.  (The audit pair
 joined at PR #870 round 6; the count named here was also corrected then —
 it had read "26" across two syscall additions.  WS-SM SM9.C.8's
@@ -1715,7 +1715,7 @@ enumeration had missed — `mintReplyCap`, `tcbBindNotification`,
 `tcbUnbindNotification`, `tcbSetAffinity` — bringing it to thirty-five, and
 `lockSet_derivedFootprintsBounded` below is why the number is now checked
 rather than counted by hand.) -/
-theorem lockSetTransitions_within_bound :
+theorem maxLockSetSize_bounds_ipcLockSets :
     -- WS-OD OD3.11: at the queue-structure-neighbour arity, not at its default.
     (∀ a b c d e f, (lockSet_endpointSend a b c d e f).size ≤ maxLockSetSize) ∧
     -- WS-OD (`v0.35.4`): at the old-head, head and pre-receive-return arities.
@@ -1949,25 +1949,25 @@ and the core `c`. -/
 noncomputable def WCRT (e : KernelExecution) (c : CoreId) (op : KernelOperation) (tCs : Nat) : Nat :=
   (op.lockSet.lockAcquireSequence.map (fun p => contendersAhead e c p.fst * tCs)).sum
 
-/-- WS-SM SM3.D.6 (plan §5.4, **full** `boundedWait_under_2pl`): under 2PL +
+/-- WS-SM SM3.D.6 (plan §5.4, **full** `KernelExecution.boundedWait_under_2pl`): under 2PL +
 `LockKey`-order acquisition, an execution is deadlock-free AND every kernel
 operation's worst-case response time is bounded by
 `maxLockSetSize · (numCores − 1) · T_cs`.
 
 Both conjuncts are substantive and use distinct hypotheses:
 * `noDeadlock e` follows from the 2PL + ordering hypotheses
-  (`deadlockFreedom_under_2pl_and_ordering`) — without deadlock-freedom the
+  (`KernelExecution.deadlockFreedom_under_2pl_and_ordering`) — without deadlock-freedom the
   wait would be unbounded (a deadlocked core waits forever), so this is the
   precondition that makes the WCRT bound *meaningful*;
 * `WCRT e c op tCs ≤ …` follows from the per-lock contention bound
   (`contendersAhead_le`: ≤ `numCores − 1` per lock) summed over the
   footprint, capped by `op.sizeWithinBound` (≤ `maxLockSetSize` locks). -/
-theorem boundedWait_under_2pl (e : KernelExecution) (c : CoreId)
+theorem KernelExecution.boundedWait_under_2pl (e : KernelExecution) (c : CoreId)
     (op : KernelOperation) (tCs : Nat)
     (h2pl : executionFollows2PL e)
     (hOrder : executionAcquiresInLockKeyOrder e) :
     noDeadlock e ∧ WCRT e c op tCs ≤ maxLockSetSize * ((numCores - 1) * tCs) := by
-  refine ⟨deadlockFreedom_under_2pl_and_ordering e h2pl hOrder, ?_⟩
+  refine ⟨KernelExecution.deadlockFreedom_under_2pl_and_ordering e h2pl hOrder, ?_⟩
   unfold WCRT
   have hbound : (op.lockSet.lockAcquireSequence.map
       (fun p => contendersAhead e c p.fst * tCs)).sum

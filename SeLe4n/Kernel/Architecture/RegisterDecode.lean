@@ -267,7 +267,7 @@ open SeLe4n.Kernel.Architecture.IpcBufferRead in
 /-- One overflow message word from the caller's IPC buffer, any internal
     error collapsed to `.invalidMessageInfo`; the decode clamps the message
     to its inline words on it (`clampToInline`). -/
-def readOverflowWord (st : SystemState) (tid : ThreadId) (i : Nat) :
+noncomputable def readOverflowWord (st : SystemState) (tid : ThreadId) (i : Nat) :
     Except KernelError UInt64 :=
   match ipcBufferReadMr st tid i with
   | .ok v => .ok v
@@ -422,7 +422,7 @@ theorem arrayMapM_validateRegBound (rs : Array RegName) (regs : RegisterFile)
 /-- `decodeSyscallArgsFromState`'s overflow merge, from the inline decode: the
 words past the inline registers, for a syscall that reads them
 (`syscallReadsOverflow`); none, for one that does not. -/
-def mergeOverflowWords (st : SystemState) (tid : ThreadId)
+noncomputable def mergeOverflowWords (st : SystemState) (tid : ThreadId)
     (base : SyscallDecodeResult) : Except KernelError SyscallDecodeResult :=
   if syscallReadsOverflow base.syscallId then
     let inlineSize := base.msgRegs.size
@@ -467,7 +467,7 @@ theorem decodeCapPtr_readReg (rf : RegisterFile) (r : RegName) :
     array (WS-ZA).  The capability address is read as its register's word
     (`decodeCapPtr_readReg`), so an address `≥ 2^63` builds no heap number.
     Proven equal by `decodeSyscallArgsFromState_eq_impl`. -/
-@[inline] def decodeSyscallArgsFromStateImpl (opCode : Nat)
+noncomputable def decodeSyscallArgsFromStateImpl (opCode : Nat)
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (regCount : Nat := 32) : Except KernelError SyscallDecodeResult :=
@@ -515,6 +515,63 @@ theorem decodeCapPtr_readReg (rf : RegisterFile) (r : RegName) :
   split
   · rfl
   · simp only [mergeOverflowWords, Array.size_map, pure, Except.pure]
+
+/-- The decode's inline head: `decodeSyscallArgsFromStateImpl` up to, and
+    without, the overflow merge.  A reader that needs only the operand, the
+    operation, the message info's capability count and the reply operand (the
+    capability-fault classifier) reads the decode through this and so reads no
+    IPC-buffer word (`decodeSyscallArgsFromStateImpl_eq_head`,
+    `mergeOverflowWords_head`). -/
+@[inline] def decodeSyscallHead (opCode : Nat) (layout : SyscallRegisterLayout)
+    (regs : RegisterFile) (regCount : Nat := 32) : Except KernelError SyscallDecodeResult :=
+  if layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
+      layout.syscallNumReg.val < regCount ∧ regsBelow layout.msgRegs regCount = true then
+    let capAddr := CPtr.ofWord (readRegWord regs layout.capPtrReg)
+    match decodeSyscallCode opCode with
+    | .error e =>
+      match decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
+      | .error e' => .error e'
+      | .ok _ => .error e
+    | .ok syscallId =>
+    match decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
+    | .error e => .error e
+    | .ok msgInfo =>
+      .ok { capAddr, msgInfo, syscallId, msgRegs := layout.msgRegs.map (readReg regs),
+            inlineCount := layout.msgRegs.size, overflowCount := 0,
+            canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
+            replyCPtr := CPtr.ofWord (readRegWord regs layout.replyReg) }
+  else .error .invalidRegister
+
+/-- The decode is its inline head followed by the overflow merge. -/
+theorem decodeSyscallArgsFromStateImpl_eq_head (opCode : Nat) (st : SystemState) (tid : ThreadId)
+    (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat) :
+    decodeSyscallArgsFromStateImpl opCode st tid layout regs regCount =
+      (decodeSyscallHead opCode layout regs regCount).bind (fun base =>
+        if base.msgInfo.length ≤ base.msgRegs.size then .ok base
+        else mergeOverflowWords st tid base) := by
+  unfold decodeSyscallArgsFromStateImpl decodeSyscallHead
+  split
+  · rcases decodeSyscallCode opCode with e | syscallId
+    · rcases decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) <;> rfl
+    · rcases decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with e | msgInfo
+      · rfl
+      · simp only [Except.bind, Array.size_map]
+  · rfl
+
+/-- The overflow merge never refuses, and keeps the head: the operand, the
+    operation, the message info's capability count and the reply operand. -/
+theorem mergeOverflowWords_head (st : SystemState) (tid : ThreadId) (base : SyscallDecodeResult) :
+    ∃ d, mergeOverflowWords st tid base = .ok d ∧ d.capAddr = base.capAddr ∧
+      d.syscallId = base.syscallId ∧ d.msgInfo.extraCaps = base.msgInfo.extraCaps ∧
+      d.canReply = base.canReply ∧ d.replyCPtr = base.replyCPtr := by
+  unfold mergeOverflowWords
+  split
+  · dsimp only
+    rcases (List.range (base.msgInfo.length - base.msgRegs.size)).mapM (readOverflowWord st tid)
+      with _ | _
+    · exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- ============================================================================
 -- Round-trip lemmas

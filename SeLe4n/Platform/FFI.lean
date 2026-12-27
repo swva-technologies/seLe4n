@@ -1060,9 +1060,9 @@ initialize kernelLabelingContextRef : IO.Ref LabelingContext ←
 Called once by the boot wrapper after `bootFromPlatformChecked`
 returns `.ok`.  Tests call this directly to seed a known initial
 state for negative checks (e.g., empty scheduler, unmapped IPC
-buffer).  The state installed carries seeded shootdown spares
-(`Architecture.withShootdownSparesSeeded`, the state itself), so the first page
-unmap after boot allocates nothing, and an audit ring with its own slot array
+buffer).  The state installed carries shootdown lanes of its own
+(`SystemState.withFreshShootdownLanes`, the state itself), so the first round
+posted after boot writes its words in place, and an audit ring with its own slot array
 (`SystemState.withFreshAuditRing`, the state itself), so the first
 declassification record after boot writes its slot in place instead of copying
 the shared initial ring, and a refusal ledger with a slot cell of its own per
@@ -1080,8 +1080,7 @@ maintenance ledger of its own (`SystemState.withFreshIcacheLedger`, the state
 itself), so the first maintenance after boot writes in place. -/
 def initialiseKernelState (st : SystemState) : BaseIO Unit :=
   kernelStateRef.set
-    ((Architecture.withShootdownSparesSeeded
-      st).withFreshAuditRing.withFreshRefusalLedger.withFreshPerCoreSlots.withFreshPhysicalWrites
+    (st.withFreshShootdownLanes.withFreshAuditRing.withFreshRefusalLedger.withFreshPerCoreSlots.withFreshPhysicalWrites
       |>.withFreshIrqLines)
 
 /-- WS-RC R2.A.2: Read the current kernel state.
@@ -3322,14 +3321,16 @@ theorem capFaultOfLookupWords_word (addr : SeLe4n.CPtr) (inRecv : Bool) (f : Loo
 
 /-- `syscallCapFaultOf` for a refusal handed on as its discriminant and payload
 words, compared on the words (`KernelError.lookupRefusalMatches`), so only the
-fault it raises is built (`capFaultOfLookupWords`). -/
+fault it raises is built (`capFaultOfLookupWords`).  It reads the decode's
+inline head (`decodeSyscallHead`): the fault depends on no message word, so no
+IPC-buffer word is read (`mergeOverflowWords_head`). -/
 def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : Option Fault :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>
-    match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+    match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallHead
         (threadOperationCode st tid layout tcb.registerContext)
-        st tid layout tcb.registerContext 32 with
+        layout tcb.registerContext 32 with
     | .error _ => none
     | .ok decoded =>
       match capFaultReceivePhase? decoded.syscallId with
@@ -3367,9 +3368,26 @@ theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : Syst
     have hRoot : callerCspaceRoot st tid = tcb.cspaceRootCap := by
       simp only [callerCspaceRoot, hObj]
     simp only [receiveReplyFaultsW_eq, capFaultOfLookupWords_word, hRoot]
-    split
-    · rfl
-    · next decoded _ =>
+    rw [SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_eq_impl,
+      SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromStateImpl_eq_head]
+    cases SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallHead
+        (threadOperationCode st tid layout tcb.registerContext) layout tcb.registerContext 32 with
+    | error _ => rfl
+    | ok decoded =>
+      obtain ⟨d, hd, hCap, hSid, hXc, hCan, hRep⟩ :
+          ∃ d, (if decoded.msgInfo.length ≤ decoded.msgRegs.size then Except.ok decoded
+              else SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords st tid decoded) =
+              .ok d ∧ d.capAddr = decoded.capAddr ∧ d.syscallId = decoded.syscallId ∧
+              d.msgInfo.extraCaps = decoded.msgInfo.extraCaps ∧ d.canReply = decoded.canReply ∧
+              d.replyCPtr = decoded.replyCPtr := by
+        split
+        · exact ⟨decoded, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · exact SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords_head st tid decoded
+      have hRecv : ∀ g, receiveReplyFaults g d st ke = receiveReplyFaults g decoded st ke := by
+        intro g
+        unfold receiveReplyFaults receiveReplyFault? receiveReplyAddr?
+        rw [hSid, hCan, hRep]
+      simp only [Except.bind, hd, hRecv, hCap, hSid, hXc]
       split
       · rfl
       · next inRecv _ =>

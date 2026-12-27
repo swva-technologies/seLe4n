@@ -357,7 +357,7 @@ private def stCbs : SystemState :=
 assertions): the walk along the contexts' release links from the core's head
 reads as many entries as the core's count records. -/
 private def sizeConsistentB (st : SystemState) (c : CoreId) : Bool :=
-  (st.releaseEntriesOn c).length == st.scheduler.releaseCountOnCore c
+  (st.releaseEntriesOn c).length == (st.scheduler.releaseCountWordOnCore c).toNat
 
 private def assertBool (name : String) (b : Bool) : IO Unit := do
   if b then

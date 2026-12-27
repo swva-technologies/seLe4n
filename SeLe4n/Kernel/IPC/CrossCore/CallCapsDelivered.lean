@@ -292,11 +292,11 @@ them (`capTransferK`), read before the rendezvous. -/
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     if donate then
       finishCallCapsDonating
-        (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+        (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         caller r scId donorHome doneeHome layout rf len badgeWord badged
     else
-    finishCallCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishCallCaps (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout rf len badgeWord badged
 
@@ -369,7 +369,7 @@ one the rewind writes, so no reference to it may be held across that write. -/
   let X := storeCallNoReplyReady st endpointId caller r true core
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    deliverCapsFrameWords (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    deliverCapsFrameWords (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout len badgeWord badged w0 w1 w2 w3
 
@@ -456,7 +456,7 @@ transfer reads of them (`capTransferK`), read before the take. -/
     s receiverReady) s core).1.updateTcb receiver receiverReady
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    finishTakeCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishTakeCaps (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver layout len w0 w2 w3 w4 w5
 

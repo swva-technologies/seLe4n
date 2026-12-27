@@ -5664,7 +5664,7 @@ theorem bootFromPlatformWithIdleThreads_currentThreadInActiveDomain (config : Pl
     unfold bootFromPlatformWithIdleThreads
     rw [foldl_installIdleThread_activeDomainOnCore, bootFromPlatform_scheduler_eq]
     exact (default_state_perCoreInitialized SeLe4n.Kernel.Concurrency.bootCoreId).2.2.2.1
-  simp only [SeLe4n.Kernel.currentThreadInActiveDomain, hCur.1, hCur.2, hAD]
+  simp only [SeLe4n.Kernel.currentThreadInActiveDomain, SystemState.getTcb?, hCur.1, hCur.2, hAD]
   rfl
 
 /-- **WS-SM SM4.G**: the idle-thread boot state satisfies the **full** scheduler
@@ -5709,7 +5709,7 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundleFull (config : P
     rw [hNil] at hMem
     exact (List.not_mem_nil hMem).elim
   · -- currentTimeSlicePositive (idle TCB timeSlice = 5 > 0)
-    simp only [SeLe4n.Kernel.currentTimeSlicePositive, hCur.1, hCur.2]
+    simp only [SeLe4n.Kernel.currentTimeSlicePositive, SystemState.getTcb?, hCur.1, hCur.2]
     decide
   · -- contextMatchesCurrent (machine.regs = default = idle.registerContext)
     exact SeLe4n.Kernel.contextMatchesCurrent_of_regs_eq hCur.1 hCur.2 (hRegs.trans rfl)
@@ -8995,7 +8995,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     · unfold currentThreadValid; rw [hCur]; trivial
     · intro tid hMem
       obtain ⟨t, hObj, hPos, _⟩ := hRunnableTcb tid hMem
-      simp only [hObj]
+      simp only [SystemState.getTcb?, hObj]
       exact hPos
     · unfold currentTimeSlicePositive; rw [hCur]; trivial
     · unfold contextMatchesCurrent; rw [hCur]; trivial
@@ -9004,7 +9004,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       exact ⟨t, hObj⟩
     · intro tid hMem
       obtain ⟨t, hObj, _, hPrio⟩ := hQueue tid hMem
-      simp only [hObj]
+      simp only [SystemState.getTcb?, hObj]
       rw [hPrio]
     · unfold domainTimeRemainingPositive
       rw [hSch]
@@ -9021,7 +9021,10 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
     (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
-    (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
+    (fun c => by
+      rw [hSch]
+      exact congrArg UInt64.toNat
+        (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c))
     (fun c s => by
       unfold SystemState.releaseQueuedOn SystemState.getSchedContext?
       cases hO : ist.state.objects[s.toObjId]? with
@@ -9049,7 +9052,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     exact ⟨empty_sorted, empty_sizeConsistent⟩
   · intro tid hMem
     obtain ⟨t, hObj, _, hPrio⟩ := hQueue tid hMem
-    simp only [hObj]
+    simp only [SystemState.getTcb?, hObj]
     exact hPrio
 
 -- ============================================================================

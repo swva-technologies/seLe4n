@@ -18,12 +18,12 @@ import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
 /-!
 # WS-RR RR7.18 — size bounds for the **state-resolved** lock footprints
 
-`lockSetTransitions_within_bound` bounds the *argument-taking* footprints —
+`maxLockSetSize_bounds_ipcLockSets` bounds the *argument-taking* footprints —
 `lockSet_endpointSend a b c d e` and its thirty-four siblings.  What RR7.12's
 bracket actually acquires is not one of those: it is a **state-resolved** form
 (`lockSet_endpointSendOnCore st …`), which applies the base footprint to values
 read out of the pre-state.  Until this row none of those had a size bound, so
-`boundedWait_under_2pl` and the WCRT surface had no premise about the set the
+`KernelExecution.boundedWait_under_2pl` and the WCRT surface had no premise about the set the
 live seam holds — the reasoning was *silent* about it rather than conservative.
 
 Every proof here is one application of the base's bound.  That is the point:
@@ -610,7 +610,7 @@ theorem lockSet_cancelIpcBlockingOnCore_size_le_ten (st : SystemState)
       (by omega)
 
 /-- …and therefore inside the declared ceiling, which is the form
-`boundedWait_under_2pl` and the WCRT surface consume. -/
+`KernelExecution.boundedWait_under_2pl` and the WCRT surface consume. -/
 theorem lockSet_cancelIpcBlockingOnCore_size_le (st : SystemState)
     (victimTid : SeLe4n.ThreadId) :
     (lockSet_cancelIpcBlockingOnCore st victimTid).size ≤ maxLockSetSize :=
