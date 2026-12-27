@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "uc8-local",
-      "commit_sha": "79b50f5bca6f428a16aad598e55fb40de6e7cdbf",
-      "tree_sha": "09a1d94c720e1a20a2b1d626f41d9e686fc55269",
-      "committed_at_utc": "2026-12-27T21:59:28+00:00"
+      "branch": "uc82",
+      "commit_sha": "3911b9c89fddda3dd438a4fcfb1b239ab243ae9c",
+      "tree_sha": "fa10d7663ad6ba7e5be7bdfca2c8c6c2eb33fc65",
+      "committed_at_utc": "2026-12-27T23:00:20+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "19273173b513700a141d6d63d34377013127022af113cb82eac563a82d05a9b3"
+    "source_digest": "67dae08399081034720ac6708cb4de345eb76e86c3b0e5b19fc79db22e68dc12"
   },
   "summary": {
-    "module_count": 856,
-    "declaration_count": 41266
+    "module_count": 860,
+    "declaration_count": 41327
   },
   "readme_sync": {
     "version": "0.37.216",
     "lean_toolchain": "v4.37.1",
-    "production_files": 790,
-    "production_loc": 685987,
+    "production_files": 794,
+    "production_loc": 687095,
     "test_files": 66,
     "test_loc": 84985,
-    "proved_theorem_lemma_decls": 27282,
+    "proved_theorem_lemma_decls": 27324,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -28754,6 +28754,147 @@
             "SeLe4n.Kernel.Architecture.PhysicalWriteLedger",
             "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.pushAllAfter",
             "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "SeLe4n.Kernel.Architecture.PhysicalWriteEffect",
+      "path": "SeLe4n/Kernel/Architecture/PhysicalWriteEffect.lean",
+      "declaration_count": 11,
+      "declarations": [
+        {
+          "kind": "def",
+          "name": "wordByte",
+          "full_name": "SeLe4n.Kernel.wordByte",
+          "line": 29,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "zeroes",
+          "full_name": "SeLe4n.Kernel.Architecture.PhysicalWrite.zeroes",
+          "line": 35,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.PAddr",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "storedWord?",
+          "full_name": "SeLe4n.Kernel.Architecture.PhysicalWrite.storedWord?",
+          "line": 41,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "stores",
+          "full_name": "SeLe4n.Kernel.Architecture.PhysicalWrite.stores",
+          "line": 48,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.storedWord?",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "hwApply",
+          "full_name": "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply",
+          "line": 55,
+          "called": [
+            "SeLe4n.GhostFn.ofFn",
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.storedWord?",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.zeroes",
+            "SeLe4n.Kernel.wordByte"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "hwApplyAll",
+          "full_name": "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+          "line": 65,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwApply_zeroes",
+          "full_name": "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_zeroes",
+          "line": 70,
+          "called": [
+            "SeLe4n.GhostFn.read_ofFn",
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.zeroes",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwApply_kept",
+          "full_name": "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_kept",
+          "line": 75,
+          "called": [
+            "SeLe4n.GhostFn.read_ofFn",
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.stores",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.zeroes",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "lastReachZeroes",
+          "full_name": "SeLe4n.Kernel.lastReachZeroes",
+          "line": 90,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwApplyAll_zero_of_noStore",
+          "full_name": "SeLe4n.Kernel.hwApplyAll_zero_of_noStore",
+          "line": 94,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_kept",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_zeroes",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwApplyAll_zero_of_lastReachZeroes",
+          "full_name": "SeLe4n.Kernel.hwApplyAll_zero_of_lastReachZeroes",
+          "line": 107,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_zeroes",
+            "SeLe4n.Kernel.hwApplyAll_zero_of_noStore",
+            "SeLe4n.Kernel.lastReachZeroes",
+            "SeLe4n.PAddr"
           ]
         }
       ]
@@ -346794,6 +346935,965 @@
       ]
     },
     {
+      "module": "SeLe4n.Kernel.Lifecycle.Invariant.HardwareMemory",
+      "path": "SeLe4n/Kernel/Lifecycle/Invariant/HardwareMemory.lean",
+      "declaration_count": 28,
+      "declarations": [
+        {
+          "kind": "def",
+          "name": "clearedRequired",
+          "full_name": "SeLe4n.Kernel.clearedRequired",
+          "line": 51,
+          "called": [
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.freeIndex",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SlotRef",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.ObjId",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "hwCleared",
+          "full_name": "SeLe4n.Kernel.hwCleared",
+          "line": 60,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "HwStepKeepsCleared",
+          "full_name": "SeLe4n.Kernel.HwStepKeepsCleared",
+          "line": 66,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Kernel.lastReachZeroes",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwCleared_step",
+          "full_name": "SeLe4n.Kernel.hwCleared_step",
+          "line": 72,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Kernel.HwStepKeepsCleared",
+            "SeLe4n.Kernel.hwApplyAll_zero_of_lastReachZeroes",
+            "SeLe4n.Kernel.hwApplyAll_zero_of_noStore",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "hwView",
+          "full_name": "SeLe4n.Kernel.hwView",
+          "line": 96,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "setCapFreeIndex_pendingPhysicalWrites",
+          "full_name": "SeLe4n.Kernel.setCapFreeIndex_pendingPhysicalWrites",
+          "line": 100,
+          "called": [
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.setCapFreeIndex",
+            "SeLe4n.Kernel.setCapFreeIndex_eq_storeObject",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.SystemState.storeCNodeWith",
+            "SeLe4n.Model.storeObject_pendingPhysicalWrites_eq"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetClear_hwView",
+          "full_name": "SeLe4n.Kernel.untypedResetClear_hwView",
+          "line": 113,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_kept",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_zeroes",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.storedWord?",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.zeroes",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedResetClear",
+            "SeLe4n.Kernel.untypedResetLength_toNat",
+            "SeLe4n.Kernel.untypedResetOffset",
+            "SeLe4n.Kernel.untypedResetOffset_lt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites_recordPhysicalWrite",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat",
+            "SeLe4n.PAddr.val_ofWord"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetClear_hwView_zero_or_kept",
+          "full_name": "SeLe4n.Kernel.untypedResetClear_hwView_zero_or_kept",
+          "line": 146,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_kept",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_zeroes",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.storedWord?",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedResetClear",
+            "SeLe4n.Kernel.untypedResetLength",
+            "SeLe4n.Kernel.untypedResetOffset",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites_recordPhysicalWrite",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.ofWord"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetChunk_hwView_eq",
+          "full_name": "SeLe4n.Kernel.untypedResetChunk_hwView_eq",
+          "line": 159,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.setCapFreeIndex_pendingPhysicalWrites",
+            "SeLe4n.Kernel.untypedResetChunk",
+            "SeLe4n.Kernel.untypedResetChunk_eq",
+            "SeLe4n.Kernel.untypedResetClear",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.UntypedObject"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetLoop_hwView_zero_or_kept",
+          "full_name": "SeLe4n.Kernel.untypedResetLoop_hwView_zero_or_kept",
+          "line": 165,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedResetChunk_hwView_eq",
+            "SeLe4n.Kernel.untypedResetClear_hwView_zero_or_kept",
+            "SeLe4n.Kernel.untypedResetLoop",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetLoop_hwZeroFrom",
+          "full_name": "SeLe4n.Kernel.untypedResetLoop_hwZeroFrom",
+          "line": 185,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedRegionZeroFrom",
+            "SeLe4n.Kernel.untypedResetChunk_hwView_eq",
+            "SeLe4n.Kernel.untypedResetClear_hwView",
+            "SeLe4n.Kernel.untypedResetLoop",
+            "SeLe4n.Kernel.untypedResetLoopIndex",
+            "SeLe4n.Kernel.untypedResetOffset_lt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwCleared_iff",
+          "full_name": "SeLe4n.Kernel.hwCleared_iff",
+          "line": 207,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.untypedRegionZeroFrom",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.freeIndex",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SlotRef",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetLoop_preserves_hwCleared",
+          "full_name": "SeLe4n.Kernel.untypedResetLoop_preserves_hwCleared",
+          "line": 221,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_iff",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedRegionZeroFrom_of_clears",
+            "SeLe4n.Kernel.untypedResetLoop",
+            "SeLe4n.Kernel.untypedResetLoop_capAt",
+            "SeLe4n.Kernel.untypedResetLoop_hwView_zero_or_kept",
+            "SeLe4n.Kernel.untypedResetLoop_hwZeroFrom",
+            "SeLe4n.Kernel.untypedResetLoop_objects_ne",
+            "SeLe4n.Model.CNode",
+            "SeLe4n.Model.CNode.lookup",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.freeIndex",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.Capability.withFreeIndexWord",
+            "SeLe4n.Model.Capability.withFreeIndexWord_freeIndex",
+            "SeLe4n.Model.Capability.withFreeIndexWord_target",
+            "SeLe4n.Model.KernelObject.slotCap",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.SystemState.slotCapAt_of_object",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.ObjId",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "setCapFreeIndexWord_preserves_hwCleared",
+          "full_name": "SeLe4n.Kernel.setCapFreeIndexWord_preserves_hwCleared",
+          "line": 268,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CNode.lookup_setFreeIndex_ne",
+            "SeLe4n.Kernel.CNode.lookup_setFreeIndex_self",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_iff",
+            "SeLe4n.Kernel.setCapFreeIndexWord",
+            "SeLe4n.Kernel.setCapFreeIndexWord_eq",
+            "SeLe4n.Kernel.setCapFreeIndex_objects_ne",
+            "SeLe4n.Kernel.setCapFreeIndex_objects_self",
+            "SeLe4n.Kernel.untypedRegionZeroFrom",
+            "SeLe4n.Model.CNode",
+            "SeLe4n.Model.CNode.lookup",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.Capability.withFreeIndexWord_freeIndex",
+            "SeLe4n.Model.Capability.withFreeIndex_target",
+            "SeLe4n.Model.Capability.withFreeIndex_toNat",
+            "SeLe4n.Model.KernelObject.slotCap",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.SystemState.slotCapAt_of_object",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedRetypeReset_preserves_hwCleared",
+          "full_name": "SeLe4n.Kernel.untypedRetypeReset_preserves_hwCleared",
+          "line": 312,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CNode.setFreeIndex_of_lookup",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.hasCdtChildren",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.setCapFreeIndexWord",
+            "SeLe4n.Kernel.setCapFreeIndexWord_eq",
+            "SeLe4n.Kernel.setCapFreeIndexWord_preserves_hwCleared",
+            "SeLe4n.Kernel.setCapFreeIndex_objects_ne",
+            "SeLe4n.Kernel.setCapFreeIndex_objects_self",
+            "SeLe4n.Kernel.setCapFreeIndex_pendingPhysicalWrites",
+            "SeLe4n.Kernel.setCapFreeIndex_preserves_objects_invExt",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedResetLoop_preserves_hwCleared",
+            "SeLe4n.Kernel.untypedRetypeReset",
+            "SeLe4n.Model.CNode.lookup_insert_eq",
+            "SeLe4n.Model.CNode.slotAddressable_of_lookup",
+            "SeLe4n.Model.CNode.slotsUnique_holds",
+            "SeLe4n.Model.Capability.withFreeIndex",
+            "SeLe4n.Model.Capability.withFreeIndexWord",
+            "SeLe4n.Model.Capability.withFreeIndexWord_target",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getUntyped?",
+            "SeLe4n.Model.SystemState.getUntyped?_eq_some_iff",
+            "SeLe4n.Model.SystemState.lookupSlotCap",
+            "SeLe4n.Model.SystemState.lookupSlotCap_cnode",
+            "SeLe4n.Model.UntypedObject.regionSizeWord_toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "CarveRequest.scrub_pendingPhysicalWrites",
+          "full_name": "SeLe4n.Kernel.CarveRequest.scrub_pendingPhysicalWrites",
+          "line": 376,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAfter",
+            "SeLe4n.Kernel.CarveRequest",
+            "SeLe4n.Kernel.CarveRequest.scrub",
+            "SeLe4n.Kernel.carveZeroFrame",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.UntypedObject"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwApplyAll_append_zeroPage_zero_or_kept",
+          "full_name": "SeLe4n.Kernel.hwApplyAll_append_zeroPage_zero_or_kept",
+          "line": 391,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_kept",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApply_zeroes",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.storedWord?",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedRetypeObject_hwView_zero_or_kept",
+          "full_name": "SeLe4n.Kernel.untypedRetypeObject_hwView_zero_or_kept",
+          "line": 402,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.PhysicalWrite.hwApplyAll",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.CarveRequest",
+            "SeLe4n.Kernel.CarveRequest.carveIndex",
+            "SeLe4n.Kernel.CarveRequest.scrub_pendingPhysicalWrites",
+            "SeLe4n.Kernel.carveIdFresh",
+            "SeLe4n.Kernel.cspaceInsertSlot_ok_decompose",
+            "SeLe4n.Kernel.hwApplyAll_append_zeroPage_zero_or_kept",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.retypeFreeIndex",
+            "SeLe4n.Kernel.untypedRetypeObject",
+            "SeLe4n.Kernel.untypedRetypeObject_ok_decompose",
+            "SeLe4n.Kernel.untypedStage_ok_stores",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.cdtAddChild_pendingPhysicalWrites",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.storeObject_pendingPhysicalWrites_eq",
+            "SeLe4n.ObjId",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedRetypeObject_preserves_hwCleared",
+          "full_name": "SeLe4n.Kernel.untypedRetypeObject_preserves_hwCleared",
+          "line": 428,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.CarveRequest",
+            "SeLe4n.Kernel.CarveRequest.capability_eq",
+            "SeLe4n.Kernel.CarveRequest.carveIndex",
+            "SeLe4n.Kernel.CarveRequest.object",
+            "SeLe4n.Kernel.CarveRequest.object_eq_untyped",
+            "SeLe4n.Kernel.CarveRequest.size",
+            "SeLe4n.Kernel.CarveRequest.target_cases",
+            "SeLe4n.Kernel.capabilityInvariantBundle",
+            "SeLe4n.Kernel.capabilityInvariantBundle_objectCapsBacked",
+            "SeLe4n.Kernel.carveIdFresh",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_iff",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.le_alignedCarveIndex",
+            "SeLe4n.Kernel.retypeFreeIndex",
+            "SeLe4n.Kernel.untypedNextChild_placed",
+            "SeLe4n.Kernel.untypedRegionZeroFrom_of_clears",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedRetypeObject",
+            "SeLe4n.Kernel.untypedRetypeObject_anatomy",
+            "SeLe4n.Kernel.untypedRetypeObject_hwView_zero_or_kept",
+            "SeLe4n.Kernel.untypedRetypeStartsAtIndex",
+            "SeLe4n.Model.Capability.of_target",
+            "SeLe4n.Model.Capability.withFreeIndex_freeIndex_of_lt",
+            "SeLe4n.Model.Capability.withFreeIndex_target",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.lookupSlotCap_cnode",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.SystemState.slotCapAt_of_object",
+            "SeLe4n.Model.UntypedObject.canAllocate",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "RetypeCarveChain.preserves_hwCleared",
+          "full_name": "SeLe4n.Kernel.RetypeCarveChain.preserves_hwCleared",
+          "line": 496,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.RetypeCarveChain",
+            "SeLe4n.Kernel.capabilityInvariantBundle",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedRegionsCleared",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedRetypeObject_preserves_capabilityInvariantBundle",
+            "SeLe4n.Kernel.untypedRetypeObject_preserves_hwCleared",
+            "SeLe4n.Kernel.untypedRetypeObject_preserves_regions",
+            "SeLe4n.Kernel.untypedRetypeObject_startsAtIndex",
+            "SeLe4n.Kernel.untypedRetypeStartsAtIndex",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedRetypeInvoke_preserves_hwCleared",
+          "full_name": "SeLe4n.Kernel.untypedRetypeInvoke_preserves_hwCleared",
+          "line": 515,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.CarveRequest",
+            "SeLe4n.Kernel.RetypeResetKeeps.capabilityInvariantBundle",
+            "SeLe4n.Kernel.RetypeResetKeeps.retypeReady",
+            "SeLe4n.Kernel.RetypeResetKeeps.untypedRegionsFit",
+            "SeLe4n.Kernel.capabilityInvariantBundle",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedRegionsCleared",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedRetypeInvoke",
+            "SeLe4n.Kernel.untypedRetypeInvoke_ok",
+            "SeLe4n.Kernel.untypedRetypeReset_preserves_hwCleared",
+            "SeLe4n.Kernel.untypedRetypeReset_preserves_untypedRegionsCleared",
+            "SeLe4n.Kernel.untypedRetypeReset_steps",
+            "SeLe4n.Kernel.untypedRetypeStartsAtIndex_of_not_pending",
+            "SeLe4n.Kernel.untypedRetypeWindowResult_chain",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.retypeReady"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "HwNewFramesZeroed",
+          "full_name": "SeLe4n.Kernel.HwNewFramesZeroed",
+          "line": 542,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.frameZeroed",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Model.FrameObject",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "HwNewFramesZeroed.refl",
+          "full_name": "SeLe4n.Kernel.HwNewFramesZeroed.refl",
+          "line": 548,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.HwNewFramesZeroed",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "HwNewFramesZeroed.trans",
+          "full_name": "SeLe4n.Kernel.HwNewFramesZeroed.trans",
+          "line": 552,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.HwNewFramesZeroed",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedRetypeObject_hwNewFramesZeroed",
+          "full_name": "SeLe4n.Kernel.untypedRetypeObject_hwNewFramesZeroed",
+          "line": 571,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.CarveRequest",
+            "SeLe4n.Kernel.CarveRequest.carveIndex",
+            "SeLe4n.Kernel.CarveRequest.object",
+            "SeLe4n.Kernel.CarveRequest.object_eq_frame",
+            "SeLe4n.Kernel.CarveRequest.size",
+            "SeLe4n.Kernel.HwNewFramesZeroed",
+            "SeLe4n.Kernel.carveIdFresh",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_iff",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.le_alignedCarveIndex",
+            "SeLe4n.Kernel.retypeFreeIndex",
+            "SeLe4n.Kernel.untypedNextFrame",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedRetypeObject",
+            "SeLe4n.Kernel.untypedRetypeObject_anatomy",
+            "SeLe4n.Kernel.untypedRetypeObject_hwView_zero_or_kept",
+            "SeLe4n.Kernel.untypedRetypeStartsAtIndex",
+            "SeLe4n.Model.FrameObject",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.lookupSlotCap_cnode",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.SystemState.slotCapAt_of_object",
+            "SeLe4n.Model.UntypedObject.canAllocate",
+            "SeLe4n.ObjId",
+            "SeLe4n.PAddr.ofWord_add_toUInt64",
+            "SeLe4n.PAddr.toNat_ofNat",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "RetypeCarveChain.hwNewFramesZeroed",
+          "full_name": "SeLe4n.Kernel.RetypeCarveChain.hwNewFramesZeroed",
+          "line": 616,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.HwNewFramesZeroed",
+            "SeLe4n.Kernel.HwNewFramesZeroed.refl",
+            "SeLe4n.Kernel.RetypeCarveChain",
+            "SeLe4n.Kernel.capabilityInvariantBundle",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedRegionsCleared",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedRetypeObject_hwNewFramesZeroed",
+            "SeLe4n.Kernel.untypedRetypeObject_preserves_capabilityInvariantBundle",
+            "SeLe4n.Kernel.untypedRetypeObject_preserves_hwCleared",
+            "SeLe4n.Kernel.untypedRetypeObject_preserves_regions",
+            "SeLe4n.Kernel.untypedRetypeObject_startsAtIndex",
+            "SeLe4n.Kernel.untypedRetypeStartsAtIndex",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "RetypeResetSteps.hwNewFramesZeroed",
+          "full_name": "SeLe4n.Kernel.RetypeResetSteps.hwNewFramesZeroed",
+          "line": 631,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.HwNewFramesZeroed",
+            "SeLe4n.Kernel.HwNewFramesZeroed.refl",
+            "SeLe4n.Kernel.RetypeResetKeeps",
+            "SeLe4n.Kernel.RetypeResetSteps",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.setCapFreeIndex_objects_ne",
+            "SeLe4n.Kernel.setCapFreeIndex_objects_self",
+            "SeLe4n.Kernel.setCapFreeIndex_pendingPhysicalWrites",
+            "SeLe4n.Kernel.setCapFreeIndex_preserves_objects_invExt",
+            "SeLe4n.Kernel.untypedResetClear_hwView_zero_or_kept",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedRetypeInvoke_newFramesZeroedInHardware",
+          "full_name": "SeLe4n.Kernel.untypedRetypeInvoke_newFramesZeroedInHardware",
+          "line": 650,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.CarveRequest",
+            "SeLe4n.Kernel.HwNewFramesZeroed",
+            "SeLe4n.Kernel.RetypeResetKeeps.capabilityInvariantBundle",
+            "SeLe4n.Kernel.RetypeResetKeeps.retypeReady",
+            "SeLe4n.Kernel.RetypeResetKeeps.untypedRegionsFit",
+            "SeLe4n.Kernel.capabilityInvariantBundle",
+            "SeLe4n.Kernel.frameZeroed",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.untypedRegionsCleared",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedRetypeInvoke",
+            "SeLe4n.Kernel.untypedRetypeInvoke_ok",
+            "SeLe4n.Kernel.untypedRetypeReset_preserves_hwCleared",
+            "SeLe4n.Kernel.untypedRetypeReset_preserves_untypedRegionsCleared",
+            "SeLe4n.Kernel.untypedRetypeReset_steps",
+            "SeLe4n.Kernel.untypedRetypeStartsAtIndex_of_not_pending",
+            "SeLe4n.Kernel.untypedRetypeWindowResult_chain",
+            "SeLe4n.Model.FrameObject",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.retypeReady",
+            "SeLe4n.ObjId"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "SeLe4n.Kernel.Lifecycle.Invariant.HardwareRun",
+      "path": "SeLe4n/Kernel/Lifecycle/Invariant/HardwareRun.lean",
+      "declaration_count": 19,
+      "declarations": [
+        {
+          "kind": "def",
+          "name": "mappedWritablePagesBelowFreeIndex",
+          "full_name": "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+          "line": 49,
+          "called": [
+            "SeLe4n.ASID",
+            "SeLe4n.Kernel.Architecture.resolveAsidRoot",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Model.PagePermissions",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.VSpaceRoot",
+            "SeLe4n.Model.VSpaceRoot.lookup",
+            "SeLe4n.ObjId",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat",
+            "SeLe4n.VAddr",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "UserStoreAdmitted",
+          "full_name": "SeLe4n.Kernel.UserStoreAdmitted",
+          "line": 58,
+          "called": [
+            "SeLe4n.Kernel.Architecture.tlbEntryConsistent",
+            "SeLe4n.Kernel.Architecture.tlbOnCore",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Model.PagePermissions",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TlbEntry"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "userStore",
+          "full_name": "SeLe4n.Kernel.userStore",
+          "line": 64,
+          "called": [
+            "SeLe4n.GhostFn.ofFn",
+            "SeLe4n.GhostMemory",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "userStoreTranslation_consistent",
+          "full_name": "SeLe4n.Kernel.userStoreTranslation_consistent",
+          "line": 76,
+          "called": [
+            "SeLe4n.Kernel.Architecture.shootdownQuiescent",
+            "SeLe4n.Kernel.Architecture.tlbEntryConsistent",
+            "SeLe4n.Kernel.Architecture.tlbEntryConsistent_of_ok_of_quiescent",
+            "SeLe4n.Kernel.Architecture.tlbInvalidationConsistent_perCore",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.UserStoreAdmitted",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TlbEntry"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "userStore_confined",
+          "full_name": "SeLe4n.Kernel.userStore_confined",
+          "line": 87,
+          "called": [
+            "SeLe4n.Kernel.Architecture.shootdownQuiescent",
+            "SeLe4n.Kernel.Architecture.tlbEntryConsistent",
+            "SeLe4n.Kernel.Architecture.tlbInvalidationConsistent_perCore",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.UserStoreAdmitted",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+            "SeLe4n.Kernel.userStoreTranslation_consistent",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TlbEntry",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "userStore_preserves_hwCleared",
+          "full_name": "SeLe4n.Kernel.userStore_preserves_hwCleared",
+          "line": 97,
+          "called": [
+            "SeLe4n.GhostFn.read_ofFn",
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.shootdownQuiescent",
+            "SeLe4n.Kernel.Architecture.tlbInvalidationConsistent_perCore",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.UserStoreAdmitted",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+            "SeLe4n.Kernel.userStore",
+            "SeLe4n.Kernel.userStore_confined",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TlbEntry",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "clearedRequired_clearPhysicalWrites",
+          "full_name": "SeLe4n.Kernel.clearedRequired_clearPhysicalWrites",
+          "line": 111,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwView_of_drained",
+          "full_name": "SeLe4n.Kernel.hwView_of_drained",
+          "line": 116,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites"
+          ]
+        },
+        {
+          "kind": "inductive",
+          "name": "HwRunStep",
+          "full_name": "SeLe4n.Kernel.HwRunStep",
+          "line": 123,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.UserStoreAdmitted",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.userStore",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TlbEntry",
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.toNat",
+            "SeLe4n.pageBytes"
+          ]
+        },
+        {
+          "kind": "inductive",
+          "name": "HwRun",
+          "full_name": "SeLe4n.Kernel.HwRun",
+          "line": 133,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.HwRunStep",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "HwEntryObligation",
+          "full_name": "SeLe4n.Kernel.HwEntryObligation",
+          "line": 144,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "HwEntryObligation.of_keeps",
+          "full_name": "SeLe4n.Kernel.HwEntryObligation.of_keeps",
+          "line": 153,
+          "called": [
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.HwEntryObligation",
+            "SeLe4n.Kernel.HwStepKeepsCleared",
+            "SeLe4n.Kernel.hwCleared_step",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "HwUserLevel",
+          "full_name": "SeLe4n.Kernel.HwUserLevel",
+          "line": 164,
+          "called": [
+            "SeLe4n.Kernel.Architecture.shootdownQuiescent",
+            "SeLe4n.Kernel.Architecture.tlbInvalidationConsistent_perCore",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwCleared_run",
+          "full_name": "SeLe4n.Kernel.hwCleared_run",
+          "line": 173,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites_pending",
+            "SeLe4n.Kernel.HwEntryObligation",
+            "SeLe4n.Kernel.HwRun",
+            "SeLe4n.Kernel.HwUserLevel",
+            "SeLe4n.Kernel.clearedRequired_clearPhysicalWrites",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.userStore_preserves_hwCleared",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedRetypeInvoke_hwEntryCleared",
+          "full_name": "SeLe4n.Kernel.untypedRetypeInvoke_hwEntryCleared",
+          "line": 194,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.CSpaceAddr",
+            "SeLe4n.Kernel.CarveRequest",
+            "SeLe4n.Kernel.capabilityInvariantBundle",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwView",
+            "SeLe4n.Kernel.hwView_of_drained",
+            "SeLe4n.Kernel.untypedRegionsCleared",
+            "SeLe4n.Kernel.untypedRegionsFit",
+            "SeLe4n.Kernel.untypedRetypeInvoke",
+            "SeLe4n.Kernel.untypedRetypeInvoke_preserves_hwCleared",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.pendingPhysicalWrites",
+            "SeLe4n.Model.SystemState.retypeReady"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "not_clearedRequired_of_capsFull",
+          "full_name": "SeLe4n.Kernel.not_clearedRequired_of_capsFull",
+          "line": 205,
+          "called": [
+            "SeLe4n.Kernel.clearedRequired",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.freeIndex",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SlotRef",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.ObjId",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwCleared_of_capsFull",
+          "full_name": "SeLe4n.Kernel.hwCleared_of_capsFull",
+          "line": 216,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.not_clearedRequired_of_capsFull",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.freeIndex",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SlotRef",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "mappedWritablePagesBelowFreeIndex_of_capsFull",
+          "full_name": "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex_of_capsFull",
+          "line": 225,
+          "called": [
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+            "SeLe4n.Kernel.not_clearedRequired_of_capsFull",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.freeIndex",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SlotRef",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "hwCleared_run_of_keeps",
+          "full_name": "SeLe4n.Kernel.hwCleared_run_of_keeps",
+          "line": 235,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
+            "SeLe4n.Kernel.HwEntryObligation.of_keeps",
+            "SeLe4n.Kernel.HwRun",
+            "SeLe4n.Kernel.HwStepKeepsCleared",
+            "SeLe4n.Kernel.HwUserLevel",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_run",
+            "SeLe4n.Model.SystemState"
+          ]
+        }
+      ]
+    },
+    {
       "module": "SeLe4n.Kernel.Lifecycle.Invariant.RegionsCleared",
       "path": "SeLe4n/Kernel/Lifecycle/Invariant/RegionsCleared.lean",
       "declaration_count": 27,
@@ -551316,6 +552416,68 @@
       ]
     },
     {
+      "module": "SeLe4n.Platform.Boot.HardwareMemory",
+      "path": "SeLe4n/Platform/Boot/HardwareMemory.lean",
+      "declaration_count": 3,
+      "declarations": [
+        {
+          "kind": "theorem",
+          "name": "bootFromPlatformCheckedStartedFor_capsFull",
+          "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_capsFull",
+          "line": 28,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.freeIndex",
+            "SeLe4n.Model.Capability.target",
+            "SeLe4n.Model.IntermediateState",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SlotRef",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getUntyped?_eq_some_iff",
+            "SeLe4n.Model.SystemState.slotCapAt",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.ObjId",
+            "SeLe4n.Platform.Boot.PlatformConfig",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedCapsFull"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "bootFromPlatformCheckedStartedFor_hwCleared",
+          "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared",
+          "line": 41,
+          "called": [
+            "SeLe4n.GhostMemory",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.hwCleared",
+            "SeLe4n.Kernel.hwCleared_of_capsFull",
+            "SeLe4n.Model.IntermediateState",
+            "SeLe4n.Platform.Boot.PlatformConfig",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_capsFull"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex",
+          "full_name": "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex",
+          "line": 49,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex",
+            "SeLe4n.Kernel.mappedWritablePagesBelowFreeIndex_of_capsFull",
+            "SeLe4n.Model.IntermediateState",
+            "SeLe4n.Platform.Boot.PlatformConfig",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
+            "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_capsFull"
+          ]
+        }
+      ]
+    },
+    {
       "module": "SeLe4n.Platform.Boot.InitialThreads",
       "path": "SeLe4n/Platform/Boot/InitialThreads.lean",
       "declaration_count": 80,
@@ -591331,7 +592493,7 @@
           "kind": "def",
           "name": "capabilityGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
-          "line": 2352,
+          "line": 2367,
           "called": [
             "SeLe4n.Kernel.CNode.remove_radixWidth_eq",
             "SeLe4n.Kernel.CNode.remove_slots_sub",
@@ -591465,7 +592627,7 @@
           "kind": "def",
           "name": "lifecycleGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.lifecycleGuarantees",
-          "line": 2481,
+          "line": 2496,
           "called": [
             "SeLe4n.Kernel.CarveRequest.heapAdmittedW_words",
             "SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_local_no_sgi",
@@ -591579,7 +592741,7 @@
           "kind": "def",
           "name": "dispatchGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.dispatchGuarantees",
-          "line": 2590,
+          "line": 2605,
           "called": [
             "SeLe4n.Kernel.SecurityDomain.ext",
             "SeLe4n.Kernel.SecurityDomain.ofNat_toNat",
@@ -591690,7 +592852,7 @@
           "kind": "def",
           "name": "recordsGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.recordsGuarantees",
-          "line": 2696,
+          "line": 2711,
           "called": [
             "SeLe4n.Kernel.NoFaultAt.frame",
             "SeLe4n.Kernel.RecordsCoreFrame.perCoreRescheduleStep",
@@ -591736,7 +592898,7 @@
           "kind": "def",
           "name": "platformGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.platformGuarantees",
-          "line": 2747,
+          "line": 2762,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig.fromDeviceTree_deployment",
             "SeLe4n.Platform.Boot.PlatformConfig.wellFormed_bootIssuesNoInterruptHandler",
@@ -591988,7 +593150,7 @@
           "kind": "def",
           "name": "modelGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.modelGuarantees",
-          "line": 3020,
+          "line": 3035,
           "called": [
             "SeLe4n.ASID.ext",
             "SeLe4n.ASID.ofNat_injective",
@@ -592494,7 +593656,7 @@
           "kind": "def",
           "name": "otherGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.otherGuarantees",
-          "line": 3521,
+          "line": 3536,
           "called": [
             "SeLe4n.Kernel.footprintCoversWrites_of_table",
             "SeLe4n.Kernel.interruptBracket_run",
@@ -592506,7 +593668,7 @@
           "kind": "def",
           "name": "refusalGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.refusalGuarantees",
-          "line": 3529,
+          "line": 3544,
           "called": [
             "SeLe4n.Kernel.bindNotification_of_refusalAt",
             "SeLe4n.Kernel.copyThreadSpaces_of_refused",
@@ -592535,7 +593697,7 @@
           "kind": "def",
           "name": "guaranteeTheorems",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
-          "line": 3553,
+          "line": 3568,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.architectureGuarantees",
             "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
@@ -592555,7 +593717,7 @@
           "kind": "def",
           "name": "permittedAxioms",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.permittedAxioms",
-          "line": 3568,
+          "line": 3583,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
             "SeLe4n.Testing.TheoremLiveness.axiomsReachedFromAny",

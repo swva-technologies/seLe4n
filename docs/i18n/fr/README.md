@@ -166,9 +166,9 @@ points ci-dessous y renvoient.
 |----------|--------|
 | **Version** | `0.37.216` |
 | **Chaîne d'outils Lean** | `v4.37.1` |
-| **LoC Lean de production** | 685 987 réparties sur 790 fichiers |
+| **LoC Lean de production** | 687 095 réparties sur 794 fichiers |
 | **LoC Lean de test** | 84 985 réparties sur 66 suites de tests |
-| **Déclarations prouvées** | 27 282 déclarations theorem/lemma (zéro sorry/axiom) |
+| **Déclarations prouvées** | 27 324 déclarations theorem/lemma (zéro sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (enveloppes en espace utilisateur), `sele4n-hal` (la couche matérielle du noyau), `sele4n-lean-runtime` (le runtime Lean que lient le noyau et les programmes utilisateur), et le test hôte `sele4n-lean-boundary` |
 | **Matériel cible** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Voies de démarrage** | Chaque voie QEMU démarre d'abord l'image Raspberry Pi 5 sur la machine `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine), puis l'image `virt` sur la machine `virt` de QEMU |
