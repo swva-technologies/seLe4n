@@ -1,21 +1,4 @@
-## vVERSION_TBD — Image slimming: no boot builder reachable after boot (WS-KI KI5)
-
-- The compiled-reach gate walks the IR call graph a second time from the
-  post-boot roots, every kernel-image `@[export]` other than the
-  `lean_kernel_main*` boot entries, and fails on any declaration whose type
-  names a boot-state type (`IntermediateState`, `PlatformConfig`, closed over
-  type definitions and structure fields), and on any reached declaration it
-  cannot type. Boot builders are derived from their types, never listed
-  (WS-FZ FZ3, moved to WS-KI on 2026-12-26).
-- Measured before landing: the 11 post-boot roots reach 2,578 IR declarations
-  and no boot builder, so nothing moved. Counting the boot entries as
-  post-boot fails the gate on 106 builders; a planted witness (a post-boot
-  root routed through a builder of a witness boot-state type) is refused, the
-  same builder under a boot entry is not.
-- Docs: `KERNEL_IMAGE_PLAN.md` (KI5 landed), `SELE4N_SPEC.md`,
-  `CLAIM_EVIDENCE_INDEX.md`, `REGISTERED_DEBT.md`, `WORKSTREAM_CONTEXT.md`.
-
-## v0.37.217 — Image slimming: no kernel code only tests reach (WS-KI KI4 step 5)
+## v0.37.217 — Image slimming closes: no kernel code only tests reach, no boot builder after boot (WS-KI KI4 step 5, KI5)
 
 Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:
 `classTwoOnly` 152 → 0 against main (v0.37.212), `unreached` stays 0, and the
@@ -56,10 +39,27 @@ register-context and memory-access decisions into the kernel image, where
 only a suite ran them.  It is removed, and `rpi5RuntimeContract` and its two
 decisions are `noncomputable`.
 
-**Plan.**  `KERNEL_IMAGE_PLAN.md` records step 5 and adds KI5 (from WS-FZ
-FZ3, the owner's move of 2026-12-26): no boot builder, derived from its type
-(`IntermediateState`, `PlatformConfig`), reachable from the post-boot roots,
-as a compiled-reach gate rule.
+**Named test copies for the boundary probes.**  `test_copy f …`
+(`SeLe4n.Testing.SpecCopy`) copies the named specifications under
+`SeLe4n.Testing.ProbeCopy` and refuses a name it cannot copy, so the boundary
+probe library carries its own three copies rather than importing every
+kernel module.  The IPC-dethreading grammar learns the command, and the
+module-axiom cross-check reads a constructor's axioms through its inductive.
+
+**No boot builder after boot (KI5, from WS-FZ FZ3, the owner's move of
+2026-12-26).**  The compiled-reach gate walks the IR call graph a second time
+from the post-boot roots, every kernel-image `@[export]` other than the
+`lean_kernel_main*` boot entries, and fails on any declaration whose type
+names a boot-state type (`IntermediateState`, `PlatformConfig`, closed over
+type definitions and structure fields), and on any reached declaration it
+cannot type.  Boot builders are derived from their types, never listed.
+Measured before landing: the 11 post-boot roots reach 2,578 IR declarations
+and no boot builder, so nothing moved.  Counting the boot entries as
+post-boot fails the gate on 106 builders; a planted witness (a post-boot
+root routed through a builder of a witness boot-state type) is refused, the
+same builder under a boot entry is not.
+
+CLOSURE_PLACEHOLDER
 
 ## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
 

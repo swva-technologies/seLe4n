@@ -13,7 +13,7 @@ import Lean
 # Compiled copies of specifications, for the test executables
 
 A specification the kernel image never runs is `noncomputable`, so the
-compiled library carries only kernel code (WS-KI, `KERNEL_IMAGE_PLAN.md`).
+compiled library carries only kernel code (WS-KI).
 The suites and the harness still evaluate specifications. `test_copy f`
 compiles a copy of `f` here, outside the kernel image, and registers
 `@[csimp] f = TestCopy.f`, proved by `rfl`: code compiled in a module that

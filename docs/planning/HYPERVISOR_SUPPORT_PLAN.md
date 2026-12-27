@@ -7,7 +7,7 @@
 > **Status**: **PLANNED** — registered at `v0.37.77`, docs only. Nothing in
 > this plan has landed.
 > **Queue**: last in the queue (the owner's request, 2026-11-30), so the
-> queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, WS-VZ (WS-CK and WS-FZ merged
+> queue is WS-SX, WS-PK, WS-CB, WS-ET, WS-VZ; WS-KI closed at `v0.37.217` (WS-CK and WS-FZ merged
 > into WS-PK, 2026-12-26). Odo's plan
 > suggests opening right after WS-SX instead; the owner chose the end of the
 > queue over it on a card (2026-12-01). WS-ET, the proved time bound on every

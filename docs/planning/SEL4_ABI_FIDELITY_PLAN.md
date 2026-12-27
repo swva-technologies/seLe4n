@@ -1565,7 +1565,7 @@ A different answer changes only the rows that cite it.
   `FROZEN_EXECUTE_PHASE_PLAN.md`), and the linked images' survivors pinned
   shrink-only from `llvm-nm` on both ELFs. The rest becomes a new
   workstream, **WS-KI, "the kernel image holds only kernel code"**
-  ([`KERNEL_IMAGE_PLAN.md`](KERNEL_IMAGE_PLAN.md)), scheduled right after WS-SX
+  ([`KERNEL_IMAGE_PLAN.md`](../dev_history/planning/KERNEL_IMAGE_PLAN.md)), scheduled right after WS-SX
   (the queue: WS-SX, WS-KI, WS-PK, WS-CK, WS-CB, WS-FZ, the owner's placement of 2026-11-29). Its rows: the
   archive compiles only modules the image's roots reach; no `deriving
   Repr`/`ToString` on kernel types; tactic syntax and `_auto` constants out
