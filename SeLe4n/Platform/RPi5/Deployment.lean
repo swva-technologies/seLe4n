@@ -655,11 +655,12 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
     (hle : b + sz ≤ x.1 + x.2) (hW : x.1 + x.2 < 2 ^ 64) :
     (untypedWithinDeclaredRegion mc (rpi5InitialUntyped b sz) &&
       untypedClearOfKernel mc (rpi5InitialUntyped b sz) &&
-      untypedClearOfKernelDevices mc (rpi5InitialUntyped b sz)) = true := by
+      untypedClearOfKernelDevices mc (rpi5InitialUntyped b sz) &&
+      untypedEndsInAddressSpace (rpi5InitialUntyped b sz)) = true := by
   obtain ⟨r, hr, hk, hlo, hend, hkre, _⟩ := mem_bootRamExtensionsOf _ _ hx
   have hb64 : b % 2 ^ 64 = b := Nat.mod_eq_of_lt (by omega)
   simp only [Bool.and_eq_true]
-  refine ⟨⟨?_, ?_⟩, ?_⟩
+  refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
   · unfold untypedWithinDeclaredRegion
     refine List.any_eq_true.mpr ⟨r, hr, ?_⟩
     simp only [untypedRegionKind, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
@@ -682,6 +683,9 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
     have hE : x.1 + x.2 ≤ d.base.toNat := by
       simpa [SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, hend] using this
     simp only [SeLe4n.PAddr.toNat] at hE ⊢
+    omega
+  · simp only [untypedEndsInAddressSpace, decide_eq_true_eq, rpi5InitialUntyped_base,
+      rpi5InitialUntyped_size, hb64]
     omega
 
 /-- Every extension of an admissible configuration ends below `2^64`: it ends

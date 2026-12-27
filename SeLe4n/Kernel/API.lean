@@ -36,6 +36,7 @@ import SeLe4n.Kernel.Scheduler.Operations
 import SeLe4n.Kernel.Lifecycle.Operations
 import SeLe4n.Kernel.Lifecycle.Operations.RetypeReset
 import SeLe4n.Kernel.Lifecycle.Invariant
+import SeLe4n.Kernel.Lifecycle.Invariant.RegionsCleared
 import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.InformationFlow.Projection
@@ -4787,20 +4788,6 @@ theorem untypedRetypeFromCap_chain {tid : SeLe4n.ThreadId} {ec : Concurrency.Cor
   obtain ⟨_, _, _, src, _, _, _, _, _, hW⟩ :=
     untypedRetypeFromCap_ok tid ec srcAddr root? args? st st' h
   exact ⟨src, untypedRetypeInvoke_steps hReady hW⟩
-
-/-- WS-UC UC8: **the reset's writes keep the capability bundle**: a chunk's
-clearing writes no object and no tree, and the free index it lowers is a
-capability's with no derivation child (the links agree with the tree, so the
-tree gives it none), which leaves no derived capability behind it. -/
-theorem RetypeResetKeeps.capabilityInvariantBundle (src : CSpaceAddr) :
-    RetypeResetKeeps src capabilityInvariantBundle :=
-  ⟨fun _ _ hP => capabilityInvariantBundle_of_objects_and_cdt_eq hP rfl rfl,
-    fun cn cap _ _ idx hO hL _ _ hNC hP =>
-      setCapFreeIndex_preserves_capabilityInvariantBundle _ _ cn cap idx hP hO hL
-        (fun _ _ _ hr _ => by
-          have hE := hasCdtChildren_eq_tree hP.2.2.2.2.2.2.1.1 src
-          rw [hNC] at hE
-          exact CapDerivationTree.CdtChildReachable.not_of_childless (by simpa using hE.symm) hr)⟩
 
 /-- **WS-ZA ZA5.4 part 17: the `.untypedRetype` arm preserves the capability
 bundle** — every carve of the window keeps every conjunct

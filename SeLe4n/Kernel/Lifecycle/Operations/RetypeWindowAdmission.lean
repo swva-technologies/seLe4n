@@ -757,13 +757,13 @@ theorem untypedRetypeWindowCarves_chain_of_frame {st : SystemState} {src dst : C
     (C : RetypeWindowChecks st ids U req count ut0 a0) :
     ∀ (k j : Nat) (s : SystemState) (cap : Capability), j + k = count →
       RetypeWindowFrame st src dst ids U req count ut0 a0 j s cap →
-      RetypeCarveChain s (untypedRetypeWindowCarves src dst ids req j k s)
+      RetypeCarveChain src s (untypedRetypeWindowCarves src dst ids req j k s)
   | 0, _, s, _, _, _ => .done s
   | k + 1, j, s, cap, hjk, F => by
     obtain ⟨hA, F'⟩ := F.step C (by omega)
     unfold untypedRetypeWindowCarves
-    exact .carve src (retypeChildSlot dst j) (ids j) req
-      (F.carveIdFresh C (by omega)) (untypedRetypeObject_of_admitted hA)
+    exact .carve (retypeChildSlot dst j) (ids j) req
+      (F.carveIdFresh C (by omega)) (F.dstNz (by omega)) (untypedRetypeObject_of_admitted hA)
       (untypedRetypeWindowCarves_chain_of_frame C k (j + 1) _ _ (by omega) F')
 
 /-- **An admitted window's range holds its `count` ids**: the window refuses a
@@ -979,16 +979,28 @@ fresh ids and a draw**, on a store `retypeReady` holds of: each carve's id is
 fresh at the state the carves before it left (`RetypeWindowFrame.carveIdFresh`),
 read from the window's refusal and the store's bookkeeping, not from the
 carve's own checks. -/
-theorem untypedRetypeWindowResult_steps {src dst : CSpaceAddr} {req : CarveRequest}
+theorem untypedRetypeWindowResult_chain {src dst : CSpaceAddr} {req : CarveRequest}
     {count : Nat} {st : SystemState} (hR : st.retypeReady)
     (h : untypedRetypeWindowRefusal st src dst req count = none) :
-    RetypeWindowSteps st (untypedRetypeWindowResult src dst req count st) := by
+    ∃ s1, RetypeCarveChain src st s1 ∧
+      untypedRetypeWindowResult src dst req count st =
+        { s1 with idPools := drawObjIds st.idPools (windowUntypedId st src) count } := by
   obtain ⟨U, ut0, cap, a0, hU, C, F⟩ :=
     untypedRetypeWindowRefusal_none_frame hR.objectsInv hR.bookkeeping h
   have hW := untypedRetypeWindowWrites_eq_carves_of_frame C count 0 st cap (by omega) F
   have hChain := untypedRetypeWindowCarves_chain_of_frame C count 0 st cap (by omega) F
+  refine ⟨_, hChain, ?_⟩
   unfold untypedRetypeWindowResult
   rw [hU, hW]
+
+/-- **An admitted window is its steps**: the chain of carves through its
+source (`untypedRetypeWindowResult_chain`), then the draw. -/
+theorem untypedRetypeWindowResult_steps {src dst : CSpaceAddr} {req : CarveRequest}
+    {count : Nat} {st : SystemState} (hR : st.retypeReady)
+    (h : untypedRetypeWindowRefusal st src dst req count = none) :
+    RetypeWindowSteps st (untypedRetypeWindowResult src dst req count st) := by
+  obtain ⟨_, hChain, hE⟩ := untypedRetypeWindowResult_chain hR h
+  rw [hE]
   exact .mk hChain _
 
 end SeLe4n.Kernel

@@ -1915,7 +1915,11 @@ def architectureGuarantees : List Name := [
   -- bound on a zero-range entry); a restart resumes it lower (it ends); it
   -- writes nothing outside the region and no object but the capability's
   -- CNode; it keeps every RAM untyped's region cleared above each free index,
-  -- as the carve's untyped stage does; and
+  -- run to the end or stopped at a preemption point, and so does a whole
+  -- retype invocation, its carves included; the boot leaves the regions
+  -- cleared (vacuously: its untyped capabilities are full) and inside the
+  -- address space; a frame a retype makes reads zero, whatever the region held
+  -- before (no stale data between domains); and
   -- a retype through a capability with a child is the window alone.
   ``SeLe4n.Kernel.untypedResetLength_le,
   ``SeLe4n.Kernel.untypedResetLoopIndex_lt,
@@ -1923,7 +1927,11 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.untypedResetLoop_memory_outside,
   ``SeLe4n.Kernel.untypedResetLoop_objects_ne,
   ``SeLe4n.Kernel.untypedResetLoop_preserves_untypedRegionsCleared,
-  ``SeLe4n.Kernel.untypedStage_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedRetypeReset_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_newFramesZeroed,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedRegionsCleared,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedRegionsFit,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,

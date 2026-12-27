@@ -1284,6 +1284,14 @@ def untypedWithinDeclaredRegion (mc : MachineConfig) (ut : UntypedObject) : Bool
       decide (r.base.toNat ≤ ut.regionBase.toNat) &&
       decide (ut.regionBase.toNat + ut.regionSize ≤ r.endAddr))
 
+/-- **WS-UC UC8: the untyped's region ends inside the physical address
+    space**: its base plus its size is at most `2 ^ 64`, so the reset that
+    clears it never wraps round to low addresses (`untypedRegionsFit`).  A
+    declared region's own end is not bounded by the word, so containment in
+    one does not imply this. -/
+def untypedEndsInAddressSpace (ut : UntypedObject) : Bool :=
+  decide (ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
+
 /-- **WS-BP BP3.2**: the untyped overlaps nothing the kernel keeps for
     itself (`MachineConfig.kernelReserved`). -/
 def untypedClearOfKernel (mc : MachineConfig) (ut : UntypedObject) : Bool :=
@@ -1325,7 +1333,7 @@ def untypedEntriesDisjoint (e₁ e₂ : ObjectEntry) : Bool :=
     route to memory the kernel never meant to give out.  seL4's boot derives
     the root task's untypeds from free memory with the kernel image removed;
     this kernel takes them from the integrator's configuration, so it refuses
-    the configurations seL4's derivation cannot produce.  Four conditions:
+    the configurations seL4's derivation cannot produce.  Five conditions:
 
     * **inside one declared region of its own kind** — a normal untyped in
       `.ram`, a device untyped in `.device` (`untypedWithinDeclaredRegion`);
@@ -1334,6 +1342,8 @@ def untypedEntriesDisjoint (e₁ e₂ : ObjectEntry) : Bool :=
     * **clear of every device the kernel itself drives**
       (`untypedClearOfKernelDevices`, over `kernelDevices`), as seL4's boot
       excludes the kernel's devices from the device untypeds it hands out;
+    * **ending inside the physical address space** (`untypedEndsInAddressSpace`),
+      so a reset of it never wraps;
     * **disjoint from every other boot untyped** (`untypedEntriesDisjoint`) —
       the runtime check of the config-level `untypedRegionsDisjoint` the proof
       bridge takes as a hypothesis, which nothing on the live path decided
@@ -1349,7 +1359,8 @@ def untypedPlacementRespected (config : PlatformConfig) : Bool :=
     | .untyped ut =>
         untypedWithinDeclaredRegion config.machineConfig ut &&
           untypedClearOfKernel config.machineConfig ut &&
-          untypedClearOfKernelDevices config.machineConfig ut
+          untypedClearOfKernelDevices config.machineConfig ut &&
+          untypedEndsInAddressSpace ut
     | _ => true) &&
   -- Pairwise over the untypeds alone: `untypedEntriesDisjoint` holds of every
   -- pair with another object in it, and over every entry the check was
@@ -1361,8 +1372,8 @@ def untypedPlacementRespected (config : PlatformConfig) : Bool :=
 /-- The sixth conjunct's diagnostic. -/
 def untypedPlacementBootError : String :=
   "boot: an untyped lies outside every declared region of its kind, overlaps the " ++
-    "kernel's reserved extent or a device the kernel drives, or overlaps another " ++
-    "boot untyped (WS-BP BP3.2)"
+    "kernel's reserved extent or a device the kernel drives, ends past the address " ++
+    "space, or overlaps another boot untyped (WS-BP BP3.2, WS-UC UC8)"
 
 /-- **WS-BP BP3.2**: the runtime conjunct decides the config-level
     disjointness the proof bridge takes as a hypothesis — strictly more, since
@@ -1380,6 +1391,18 @@ theorem untypedPlacementRespected_untypedRegionsDisjoint (config : PlatformConfi
   · exact absurd hId hNe
   · exact Or.inl hLe
   · exact Or.inr hLe
+
+/-- **WS-UC UC8: every configured untyped ends inside the address space.** -/
+theorem untypedPlacementRespected_untypedsFit (config : PlatformConfig)
+    (h : untypedPlacementRespected config = true) :
+    ∀ e ∈ config.initialObjects, ∀ ut, e.obj = .untyped ut →
+      ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64 := by
+  intro e he ut hO
+  simp only [untypedPlacementRespected, Bool.and_eq_true, List.all_eq_true] at h
+  have hE := h.1 e he
+  rw [hO] at hE
+  simp only [untypedEndsInAddressSpace, Bool.and_eq_true, decide_eq_true_eq] at hE
+  exact hE.2
 
 /-- **WS-BP BP7.1**: the top-level table pages of the address spaces a
     configuration declares — one per configured `.vspaceRoot`, `none` for a root
@@ -8939,6 +8962,19 @@ private theorem bootEntryCapabilities_cells {e : ObjectEntry} :
     · rename_i hl; simpa [hl] using hs
     · cases hs
   | _ => exact ⟨[], rfl, fun s c hs => by simp [KernelObject.slotCap] at hs⟩
+
+/-- **WS-UC UC8: every untyped the boot holds ends inside the address space**
+    (`untypedEndsInAddressSpace`, checked of every configured untyped). -/
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedRegionsFit
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist) :
+    untypedRegionsFit ist.state := by
+  intro oid ut hO
+  obtain ⟨e, he, -, hE⟩ := bootFromPlatformCheckedWithIdleThreadsFor_ok_untyped_of_config
+    cores config ist h oid ut hO
+  exact untypedPlacementRespected_untypedsFit config
+    (config.wellFormed_untypedPlacementRespected
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_checks cores config ist h).1) e he ut hE
 
 /-- **WS-ZA ZA5.4 part 19**: **the idle-storing boot names each untyped from one
     slot at most** — the capability invariant's untyped-chain conjuncts at boot.

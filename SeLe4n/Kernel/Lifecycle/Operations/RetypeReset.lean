@@ -224,6 +224,66 @@ theorem untypedRetypeReset_steps (src : CSpaceAddr) (st : SystemState)
             (by rw [hasCdtChildren_setCapFreeIndex hInv]; exact hNC) (Nat.le_refl _)
     | _ => exact .done _
 
+/-- **The retype's reset keeps every RAM untyped's region cleared from each
+capability's free index** (WS-UC UC8), whether it runs to the end or stops at a
+preemption point partway: each chunk it clears lies below the capability's
+index and the index is lowered only past cleared bytes
+(`untypedResetLoop_preserves_untypedRegionsCleared`).  A device untyped's
+index drops to `0` with nothing cleared, which the fact does not cover, as seL4
+never clears device memory; an index past the region's end is first lowered to
+the end, past which nothing is owed. -/
+theorem untypedRetypeReset_preserves_untypedRegionsCleared (src : CSpaceAddr)
+    (st : SystemState) (hInv : st.objects.invExt) (hFit : untypedRegionsFit st)
+    (hC : untypedRegionsCleared st) : untypedRegionsCleared (untypedRetypeReset src st) := by
+  unfold untypedRetypeReset
+  cases hL : SystemState.lookupSlotCap st src with
+  | none => exact hC
+  | some cap =>
+    dsimp only
+    cases hT : cap.target with
+    | object utId =>
+      dsimp only
+      cases hU : st.getUntyped? utId with
+      | none => exact hC
+      | some ut =>
+        dsimp only
+        obtain ⟨cn, hO, hLk⟩ := SystemState.lookupSlotCap_cnode hL
+        have hUo := (SystemState.getUntyped?_eq_some_iff st utId ut).mp hU
+        have hNW := hFit utId ut hUo
+        by_cases hCh : hasCdtChildren st src = true
+        · rw [ite_eq_left hCh]; exact hC
+        rw [ite_eq_right hCh]
+        by_cases h0 : cap.freeIndexWord = 0
+        · rw [ite_eq_left h0]; exact hC
+        rw [ite_eq_right h0]
+        by_cases hD : ut.isDevice = true
+        · rw [ite_eq_left hD]
+          exact setCapFreeIndexWord_preserves_untypedRegionsCleared 0 hInv hO hLk hT hUo
+            (fun h => by rw [hD] at h; cases h) hC
+        rw [ite_eq_right hD]
+        by_cases hF : cap.freeIndexWord ≤ ut.regionSizeWord
+        · simp only [hF, ↓reduceIte]
+          exact untypedResetLoop_preserves_untypedRegionsCleared src ut utId cap cn 0 st hInv hO
+            hLk hT hUo hNW (UInt64.le_iff_toNat_le.mp hF) hC
+        · simp only [hF, ↓reduceIte]
+          have hNeU : utId ≠ src.cnode := by intro h; rw [h, hO] at hUo; cases hUo
+          have hC1 := setCapFreeIndexWord_preserves_untypedRegionsCleared ut.regionSizeWord hInv
+            hO hLk hT hUo (fun _ a h1 h2 => by
+              simp only [UntypedObject.regionSizeWord_toNat] at h1; exact absurd h2 (by omega)) hC
+          rw [setCapFreeIndexWord_eq] at hC1 ⊢
+          exact untypedResetLoop_preserves_untypedRegionsCleared src ut utId
+            (cap.withFreeIndexWord ut.regionSizeWord)
+            (cn.setFreeIndex src.slot ut.regionSizeWord.toNat) 0 _
+            (setCapFreeIndex_preserves_objects_invExt hInv) (setCapFreeIndex_objects_self hInv hO)
+            (by rw [CNode.setFreeIndex_of_lookup hLk, CNode.lookup_insert_eq _ _ _
+                  (CNode.slotsUnique_holds _) (CNode.slotAddressable_of_lookup _ _ _ hLk)]
+                simp only [Capability.withFreeIndex, Capability.withFreeIndexWord,
+                  UInt64.ofNat_toNat])
+            (by rw [Capability.withFreeIndexWord_target]; exact hT)
+            (by rw [setCapFreeIndex_objects_ne hInv hNeU]; exact hUo) hNW
+            (by simp) hC1
+    | _ => exact hC
+
 -- ============================================================================
 -- The window's refusal reads nothing the reset writes
 -- ============================================================================

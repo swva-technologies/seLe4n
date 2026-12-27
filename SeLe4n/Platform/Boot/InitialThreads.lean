@@ -1398,6 +1398,60 @@ theorem bootFromPlatformCheckedStartedFor_untypedMemoryInvariant
     (fun u => by rw [hK]; rfl)
     (fun u r r' hr hr' => hSole u r r' (hBack hr) (hBack hr'))
 
+/-- **WS-UC UC8: the started boot's untyped regions are cleared from each
+capability's free index**, vacuously: the boot hands every untyped capability
+out full (`bootFromPlatformCheckedStartedFor_untypedCapsFull`, seL4's
+`MAX_FREE_INDEX`), so no byte of any region lies above an index, and the first
+retype through each capability resets the region before it carves. -/
+theorem bootFromPlatformCheckedStartedFor_untypedRegionsCleared
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    untypedRegionsCleared ist.state := by
+  have hFull := bootFromPlatformCheckedStartedFor_untypedCapsFull cores config ist h
+  intro r c oid ut hc ht hO _ a h1 h2
+  have hE := hFull r c oid ut hc ht ((SystemState.getUntyped?_eq_some_iff _ _ _).mpr hO)
+  exact absurd h2 (by omega)
+
+/-- A step that keeps every untyped record keeps every region inside the
+address space. -/
+theorem untypedRegionsFit_of_getUntyped {st st' : SystemState}
+    (hU : st'.getUntyped? = st.getUntyped?) (h : untypedRegionsFit st) : untypedRegionsFit st' :=
+  fun oid u hO => h oid u ((SystemState.getUntyped?_eq_some_iff _ _ _).mp
+    (hU ▸ (SystemState.getUntyped?_eq_some_iff _ _ _).mpr hO))
+
+/-- **WS-UC UC8**: the starts keep every region inside the address space: they
+keep every untyped record. -/
+theorem startInitialThreads_untypedRegionsFit (L : List SeLe4n.ThreadId)
+    (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
+    (hL : untypedRegionsFit ist.state) : untypedRegionsFit ist'.state :=
+  startInitialThreads_induct (fun i => untypedRegionsFit i.state)
+    (fun i tid _ hP => by
+      show untypedRegionsFit (startInitialThreadOnCore i.state tid)
+      exact untypedRegionsFit_of_getUntyped
+        (startInitialThreadOnCore_getUntyped? i.state tid i.hAllTables.objects.1) hP)
+    L ist ist' h hL
+
+/-- **WS-UC UC8: every untyped the started boot holds ends inside the address
+space**: the boot checks it of every configured untyped
+(`untypedEndsInAddressSpace`), and no later stage writes an untyped record. -/
+theorem bootFromPlatformCheckedStartedFor_untypedRegionsFit
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    untypedRegionsFit ist.state := by
+  obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
+  have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
+  have hS := startInitialThreads_untypedRegionsFit _ _ _ hStart
+    (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedRegionsFit cores config base hBase)
+  have hMF := markBootUntypedsFull_frame config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
+  have hA := linkBootCapabilities_agree config (markBootUntypedsFull config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))
+  refine untypedRegionsFit_of_getUntyped hA.getUntyped? ?_
+  intro oid u hU
+  exact untypedRegionsFit_of_getUntyped (installRootServer_getUntyped? config _)
+    (untypedRegionsFit_of_getUntyped (installIrqNodes_getUntyped? hFresh) hS) oid u
+    ((hMF.other oid _ (fun _ e => by cases e)).mp hU)
+
 /-- **WS-SX SX5.3 (D15): the end-to-end bridge for the state the boot entry
 installs** — the started boot's state with the physical writes it owes
 performed and its ledger drained (`drainBootPhysicalWrites`,

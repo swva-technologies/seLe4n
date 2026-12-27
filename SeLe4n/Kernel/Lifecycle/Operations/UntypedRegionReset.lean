@@ -486,24 +486,53 @@ theorem untypedResetLoop_preserves_untypedRegionsCleared (src : CSpaceAddr)
       rwa [(untypedResetLoop_objects_ne src ut units cap.freeIndexWord st hInv hA).1] at hR
     exact untypedRegionZeroFrom_of_clears hMem (hC r c oid u hPre hTc hUpre hD)
 
-/-- **A step that only clears bytes and hands out no untyped capability with a
-lower free index keeps the regions cleared**: every capability naming an
-untyped afterwards names one the step found, through a capability with a free
-index at most its own.  Moves, copies, deletes and every step that writes no
-untyped capability are of this kind. -/
-theorem untypedRegionsCleared_of_capsKept {st st' : SystemState}
-    (hMem : ∀ a, st'.machine.memory a = 0 ∨ st'.machine.memory a = st.machine.memory a)
-    (hCaps : ∀ r c oid u, st'.slotCapAt r = some c → c.target = .object oid →
-      st'.objects[oid]? = some (KernelObject.untyped u) →
-      ∃ r' c', st.slotCapAt r' = some c' ∧ c'.target = .object oid ∧
-        st.objects[oid]? = some (KernelObject.untyped u) ∧ c'.freeIndex ≤ c.freeIndex)
-    (hC : untypedRegionsCleared st) : untypedRegionsCleared st' := by
-  intro r c oid u hR hT hU hD
-  obtain ⟨r', c', hR', hT', hU', hLe⟩ := hCaps r c oid u hR hT hU
-  intro a h1 h2
-  rcases hMem a with h0 | hk
-  · exact h0
-  · rw [hk]; exact hC r' c' oid u hR' hT' hU' hD a (by omega) h2
+/-- **Every untyped's region ends inside the address space**: its base plus its
+size is at most `2^64`, so a clear of the region never wraps to low addresses.
+The reset's memory facts rest on it for the untyped they clear. -/
+def untypedRegionsFit (st : SystemState) : Prop :=
+  ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject), st.objects[oid]? = some (KernelObject.untyped ut) →
+    ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64
+
+/-- **A free-index write keeps the regions cleared when the region is zero from
+the index it writes**: the write changes no byte and no other capability.  A
+device untyped's capability qualifies whatever it writes, and so does an index
+at or past the region's end, where nothing is left to be zero. -/
+theorem setCapFreeIndexWord_preserves_untypedRegionsCleared {st : SystemState}
+    {src : CSpaceAddr} {cn : CNode} {cap : Capability} {utId : SeLe4n.ObjId}
+    {ut : UntypedObject} (w : UInt64) (hInv : st.objects.invExt)
+    (hO : st.objects[src.cnode]? = some (.cnode cn)) (hL : cn.lookup src.slot = some cap)
+    (hT : cap.target = .object utId) (hU : st.objects[utId]? = some (.untyped ut))
+    (hZ : ut.isDevice = false → untypedRegionZeroFrom st.machine.memory ut w.toNat)
+    (hC : untypedRegionsCleared st) :
+    untypedRegionsCleared (setCapFreeIndexWord st src w) := by
+  rw [setCapFreeIndexWord_eq]
+  have hO' := setCapFreeIndex_objects_self (idx := w.toNat) hInv hO
+  intro r c oid u hR hTc hUo hD
+  rw [setCapFreeIndex_machine]
+  have hNeO : oid ≠ src.cnode := by
+    intro h; rw [h, hO'] at hUo; cases hUo
+  have hUpre : st.objects[oid]? = some (.untyped u) := by
+    rw [← setCapFreeIndex_objects_ne (idx := w.toNat) hInv hNeO]; exact hUo
+  by_cases hA : r.cnode = src.cnode
+  · rw [SystemState.slotCapAt_of_object (hA ▸ hO')] at hR
+    simp only [KernelObject.slotCap] at hR
+    by_cases hS : r.slot = src.slot
+    · rw [hS, CNode.lookup_setFreeIndex_self, hL] at hR
+      simp only [Option.map_some, Option.some.injEq] at hR
+      subst hR
+      rw [Capability.withFreeIndex_target, hT] at hTc
+      cases hTc
+      rw [hU] at hUpre; cases hUpre
+      rw [Capability.withFreeIndex_toNat, Capability.withFreeIndexWord_freeIndex]
+      exact hZ hD
+    · rw [CNode.lookup_setFreeIndex_ne _ _ (Ne.symm hS)] at hR
+      have hPre : st.slotCapAt r = some c := by
+        rw [SystemState.slotCapAt_of_object (hA ▸ hO)]; exact hR
+      exact hC r c oid u hPre hTc hUpre hD
+  · have hPre : st.slotCapAt r = some c := by
+      unfold SystemState.slotCapAt SystemState.getObject? at hR ⊢
+      rwa [setCapFreeIndex_objects_ne hInv hA] at hR
+    exact hC r c oid u hPre hTc hUpre hD
 
 /-- **The reset a retype through `src` runs first** (WS-UC UC8, seL4's
 `invokeUntyped_Retype` calling `resetUntypedCap`): when the capability in `src`
