@@ -1,3 +1,41 @@
+## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.209): the
+no-allocation census 557 → 547 sites (allocation rows 200 → 192), the
+compiled-reach test-only list 156 → 152, the state-hold gate stays at 108
+holds.  The SMP shootdown fixture drops its acknowledgment column
+(rationale: acknowledgments are ghost state now, so the suite no longer
+prints them; the per-core queue and TLB observables are unchanged).
+
+**One word table per round state.**  `TlbShootdownState`'s only compiled
+field is `lanes : ShootdownLanes` (`Architecture/TlbShootdownLanes.lean`), a
+`WordVec` of one lane per (target core, initiator core): a count word and four
+slots of two words (an operand's head word, tag · 65536 + ASID, and its
+address).  A fifth operand collapses the lane to a full invalidate
+(`vmalle1`).  Each lane has one writer, its initiator, so a commit posts into
+its own lanes in place (`ShootdownLanes.enqueueWords`) and its catch-up empties
+them in place (`shootdownCatchUpPerCoreFromOnce`, `ShootdownLanes.clearFrom`);
+the seam reads the executing core's lanes after the commit
+(`completeShootdownRounds`, `publishShootdownLanes`).  The descriptor queues,
+acknowledgments, round generations and opened-through marks are ghost
+(`pendingShootdowns`, `shootdownAck`, `roundGenerationGhost`), tied to the lanes
+by `pendingBounded` (each target's queue, filtered by initiator, is that lane's
+view), so the window drain becomes a drain by initiator (`…From` forms replace
+the `…InWindow` ones).  The compiled kernel reads no generation.
+
+**Word indexes.**  Lane reads and writes index the table by a `UInt64`
+(`WordVec.getW`/`setW`, `laneWordIndex`), joined to the `Nat` proof forms by
+`@[csimp]` equalities (`word_eq_impl`, `setWord_eq_impl`,
+`setSlotWords_eq_impl`, `enqueueWords_eq_impl`).
+
+**Retired.**  The operand and descriptor spares and their routing
+(`routeOpsCells`, `stashShootdownOps`, `withShootdownSparesSeeded`), the
+window predicates and the stashing catch-up, `collapseShootdownOpsImpl`,
+`asidReleaseRoundImpl`, and the proofs only they used.  The descriptor and
+invalidation equalities are proof-only (the suite's comparisons are
+compile-time `example`s), so tests no longer reach them.  Tier 3 anchors name
+the lanes forms.
+
 ## v0.37.209 — Zero-target pins, second batch: device-tree context as data, boot entries, the icache ledger as words, and no workstream code in any name
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.208): the
