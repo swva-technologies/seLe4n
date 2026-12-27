@@ -144,7 +144,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.Architecture.readReturnFrame", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.stageDeliveredMessage", 3),
   ("fresh", "SeLe4n.Kernel.CarveRequest.objectW", 15),
-  ("fresh", "SeLe4n.Kernel.Concurrency.captureOwnedFp", 2),
   ("fresh", "SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore", 1),
   ("fresh", "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore", 4),
   ("fresh", "SeLe4n.Kernel.Lifecycle.Suspend.suspendRescheduleOnCoreImpl", 4),

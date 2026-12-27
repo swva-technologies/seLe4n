@@ -368,28 +368,26 @@ theorem interruptEntryState_preserves_blockedNotResident (coreId intId : UInt64)
 no core**: it switches FP/SIMD state and dispatches a vacated core, and blocks
 no thread. -/
 theorem fpAccessEntryState_preserves_blockedNotResident (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hC : st.currentNotResidentElsewhere) (hB : st.blockedNotResident) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId)
         coreId).blockedNotResident := by
-  have St := fpAccessEntryState_runQueueEntryStage coreId frame live st
+  have St := fpAccessEntryState_runQueueEntryStage coreId frame st
   have hD := St.2 hInv0 hR0 (St.1.links hInv0 hR0).2 hD0
   have hSv := saveCapturedTrapFrameAt_runQueueStage st coreId frame
   obtain ⟨hInvS, hRS⟩ := hSv.1.links hInv0 hR0
-  have hM : (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId
-        live).2.objects.invExt ∧
-      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId
-        live).2.runQueueRefined ∧
+  have hM : (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2.objects.invExt ∧
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2.runQueueRefined ∧
       SystemState.StateMono st (fpAccessEntryStep
-        (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 := by
+        (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 := by
     unfold fpAccessEntryStep
     cases Concurrency.coreIdOfUInt64? coreId with
     | none => exact ⟨hInvS, hRS, hSv.2.2 hInv0 hR0⟩
     | some c =>
       have F := fpAccessOnCore_runQueueStage (Concurrency.saveCapturedTrapFrameAt st coreId frame)
-        c live
+        c
       obtain ⟨hI, hR⟩ := F.1.links hInvS hRS
       obtain ⟨hI', hR'⟩ := (dispatchVacatedCore_runQueueEntryStage _ c).1.links hI hR
       exact ⟨hI', hR', (hSv.2.2 hInv0 hR0).trans ((F.2.2 hInvS hRS).trans
@@ -398,8 +396,8 @@ theorem fpAccessEntryState_preserves_blockedNotResident (coreId : UInt64)
   · intro c hc
     refine ⟨?_, .of_stateMono hM.2.2⟩
     have hFp : (Architecture.fpAccessOnCore
-        (Concurrency.saveCapturedTrapFrameAt st coreId frame) c live).2.objects.invExt :=
-      ((fpAccessOnCore_runQueueStage _ c live).1.links hInvS hRS).1
+        (Concurrency.saveCapturedTrapFrameAt st coreId frame) c).2.objects.invExt :=
+      ((fpAccessOnCore_runQueueStage _ c).1.links hInvS hRS).1
     unfold fpAccessEntryStep
     rw [hc]
     exact (keptOffCore_of_save_stepCovers

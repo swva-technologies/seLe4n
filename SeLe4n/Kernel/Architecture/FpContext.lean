@@ -135,11 +135,15 @@ inductive FpAccessOutcome where
 
 /-- **WS-BP BP7.9: EC `0x07` from EL0 on core `c`.**
 
-`live` is what the entry captured from the core's registers — `some` exactly
-when the core has an owner, since only then do the registers hold anything the
-model tracks.  An owner without a capture answers `.retry` rather than dropping
-the owner's live values. -/
-noncomputable def fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext) :
+The trap fires only when the core has no owner (`fpOwner_none_of_trapArmed`):
+every entry ends by releasing an owner the core no longer runs, and the restore
+lifts the trap exactly when it resumes the owner.  So the registers hold nothing
+the model tracks, and the access loads the thread's own context and makes it the
+owner, as seL4's `switchLocalFpuOwner` does once the previous owner is saved.
+An owner present anyway answers `.retry` and changes nothing
+(`fpAccessOnCore_retry_of_owner`): the release after the step saves its live
+values into it before anything else is loaded. -/
+noncomputable def fpAccessOnCore (st : SystemState) (c : CoreId) :
     FpAccessOutcome × SystemState :=
   match st.scheduler.currentOnCore c with
   | none => (.inert, st)
@@ -147,13 +151,10 @@ noncomputable def fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option 
     if SeLe4n.Kernel.isIdleThreadId tid then (.inert, st)
     else if fpOwnedElsewhere st c tid then (.retry, st)
     else
-      match fpOwnerOf st c, live with
-      | some _, none => (.retry, st)
-      | owner?, _ =>
-        let st1 := match owner?, live with
-          | some o, some ctx => writeFpContextToTcb st o ctx
-          | _, _ => st
-        let st2 := setFpOwner st1 c (some tid)
+      match fpOwnerOf st c with
+      | some _ => (.retry, st)
+      | none =>
+        let st2 := setFpOwner st c (some tid)
         (.load (((st2.getTcb? tid).map (·.fpContext)).getD default), st2)
 
 /-- **WS-BP BP7.9**: the owner a core must release — its recorded owner, when
@@ -238,17 +239,16 @@ runs.  Out of line, so its read is not sunk past the step that follows it. -/
 
 /-- The switch's outcome, as its tag (`FpAccessOutcome.ofTag`).  Out of line,
 so it is asked of the pre-state before the step consumes it. -/
-@[noinline] def fpAccessTagOnCore (st : SystemState) (c : CoreId) (live : Option FpContext) :
-    UInt8 :=
+@[noinline] def fpAccessTagOnCore (st : SystemState) (c : CoreId) : UInt8 :=
   match st.scheduler.currentOnCore c with
   | none => 0
   | some tid =>
     if SeLe4n.Kernel.isIdleThreadId tid then 0
     else if fpOwnedElsewhere st c tid then 1
     else
-      match fpOwnerOf st c, live with
-      | some _, none => 1
-      | _, _ => 2
+      match fpOwnerOf st c with
+      | some _ => 1
+      | none => 2
 
 /-- Record `tid` as core `c`'s owner, out of line: inlined, the record's
 update would be split at the switch's branch into its fields, and the state
@@ -258,28 +258,23 @@ and machine records rebuilt rather than written in place. -/
   setFpOwner st c (some tid)
 
 /-- The switch's state, without its outcome. -/
-def fpAccessStateOnCore (st : SystemState) (c : CoreId) (live : Option FpContext) :
-    SystemState :=
+def fpAccessStateOnCore (st : SystemState) (c : CoreId) : SystemState :=
   match st.scheduler.currentOnCore c with
   | none => st
   | some tid =>
     if SeLe4n.Kernel.isIdleThreadId tid then st
     else if fpOwnedElsewhere st c tid then st
     else
-      match fpOwnerOf st c, live with
-      | some _, none => st
-      | owner?, _ =>
-        let st1 := match owner?, live with
-          | some o, some ctx => writeFpContextToTcb st o ctx
-          | _, _ => st
-        setFpOwnerToThread st1 c tid
+      match fpOwnerOf st c with
+      | some _ => st
+      | none => setFpOwnerToThread st c tid
 
 /-- **The switch is its tag, its loaded context and its state.** -/
-theorem fpAccessOnCore_eq_tagged (st : SystemState) (c : CoreId) (live : Option FpContext) :
-    fpAccessOnCore st c live =
-      (FpAccessOutcome.ofTag (fpAccessTagOnCore st c live)
-          (fpLoadedContext (fpAccessStateOnCore st c live) c),
-        fpAccessStateOnCore st c live) := by
+theorem fpAccessOnCore_eq_tagged (st : SystemState) (c : CoreId) :
+    fpAccessOnCore st c =
+      (FpAccessOutcome.ofTag (fpAccessTagOnCore st c)
+          (fpLoadedContext (fpAccessStateOnCore st c) c),
+        fpAccessStateOnCore st c) := by
   unfold fpAccessOnCore fpAccessTagOnCore fpAccessStateOnCore setFpOwnerToThread
   split
   · rfl
@@ -290,8 +285,7 @@ theorem fpAccessOnCore_eq_tagged (st : SystemState) (c : CoreId) (live : Option 
       · rfl
       · split
         · rfl
-        · rename_i owner? live' _
-          -- The load: the state keeps the scheduler, so the loaded context is
+        · -- The load: the state keeps the scheduler, so the loaded context is
           -- the current thread's saved one.
           have hSched : ∀ st1 : SystemState, st1.scheduler = st.scheduler →
               ((((setFpOwner st1 c (some tid)).getTcb? tid).map (·.fpContext)).getD default) =
@@ -305,14 +299,11 @@ theorem fpAccessOnCore_eq_tagged (st : SystemState) (c : CoreId) (live : Option 
           show FpAccessOutcome.load _ = FpAccessOutcome.ofTag 2 _
           simp only [FpAccessOutcome.ofTag]
           congr 1
-          apply hSched
-          split
-          · exact writeFpContextToTcb_scheduler _ _ _
-          · rfl
+          exact hSched st rfl
 
 /-- **WS-BP BP7.9**: an FP access schedules nothing. -/
-theorem fpAccessOnCore_scheduler (st : SystemState) (c : CoreId) (live : Option FpContext) :
-    (fpAccessOnCore st c live).2.scheduler = st.scheduler := by
+theorem fpAccessOnCore_scheduler (st : SystemState) (c : CoreId) :
+    (fpAccessOnCore st c).2.scheduler = st.scheduler := by
   unfold fpAccessOnCore
   split
   · rfl
@@ -320,9 +311,7 @@ theorem fpAccessOnCore_scheduler (st : SystemState) (c : CoreId) (live : Option 
     · rfl
     · split
       · rfl
-      · split
-        · rfl
-        · split <;> simp [writeFpContextToTcb_scheduler]
+      · split <;> rfl
 
 /-- **WS-BP BP7.9**: and neither does a release. -/
 theorem fpReleaseOnCore_scheduler (st : SystemState) (c : CoreId) (live : FpContext) :
@@ -341,8 +330,8 @@ the core's registers held before, the HAL is handed the saved context of the
 thread the core runs — the property that keeps one thread's FP state out of
 another's reach — and that thread is now the core's owner. -/
 theorem fpAccessOnCore_load_eq_own_context (st : SystemState) (c : CoreId)
-    (live : Option FpContext) (ctx : FpContext) (st' : SystemState)
-    (h : fpAccessOnCore st c live = (.load ctx, st'))
+    (ctx : FpContext) (st' : SystemState)
+    (h : fpAccessOnCore st c = (.load ctx, st'))
     (hNR : st.scheduler.currentOnCore c ≠ some ⟨0⟩) :
     ∃ tid, st.scheduler.currentOnCore c = some tid ∧
       SeLe4n.Kernel.isIdleThreadId tid = false ∧
@@ -370,33 +359,31 @@ theorem fpAccessOnCore_load_eq_own_context (st : SystemState) (c : CoreId)
 loaded from its stale saved copy** — the access retries until that core has
 released it. -/
 theorem fpAccessOnCore_retry_of_owned_elsewhere (st : SystemState) (c : CoreId)
-    (live : Option FpContext) (tid : SeLe4n.ThreadId)
+    (tid : SeLe4n.ThreadId)
     (hCur : st.scheduler.currentOnCore c = some tid)
     (hIdle : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hElse : fpOwnedElsewhere st c tid = true) :
-    fpAccessOnCore st c live = (.retry, st) := by
+    fpAccessOnCore st c = (.retry, st) := by
   simp [fpAccessOnCore, hCur, hIdle, hElse]
 
-/-- **WS-BP BP7.9: the registers' live values are saved into their owner, and no
-other thread.**  When the core's owner `o` is not the faulting thread, the
-access writes the captured values into `o`'s context and leaves every other
-thread's untouched. -/
-theorem fpAccessOnCore_saves_owner (st : SystemState) (c : CoreId) (ctx : FpContext)
-    (tid o : SeLe4n.ThreadId) (tcbO : TCB)
-    (hCur : st.scheduler.currentOnCore c = some tid)
-    (hIdle : SeLe4n.Kernel.isIdleThreadId tid = false)
-    (hElse : fpOwnedElsewhere st c tid = false)
-    (hOwner : fpOwnerOf st c = some o) (hO : st.getTcb? o = some tcbO)
-    (hInv : st.objects.invExt) :
-    (fpAccessOnCore st c (some ctx)).2.getTcb? o = some { tcbO with fpContext := ctx } ∧
-    ∀ t, o.toObjId ≠ t.toObjId →
-      (fpAccessOnCore st c (some ctx)).2.getTcb? t = st.getTcb? t := by
-  simp only [fpAccessOnCore, hCur, hIdle, hElse, hOwner, Bool.false_eq_true, ite_false,
-    setFpOwner_getTcb?]
-  refine ⟨?_, fun t hNe => ?_⟩
-  · unfold writeFpContextToTcb
-    rw [SystemState.updateTcb_getTcb?_self st o _ hInv, hO]; rfl
-  · exact SystemState.updateTcb_getTcb?_ne st o _ hInv t hNe
+/-- **An access on a core that has an owner changes nothing**: it answers
+`.retry` (or `.inert` where no user thread runs), and the state is the one it
+was handed.  The owner's live values stay in the registers for the release
+that follows the step to save into the owner (`fpReleaseOnCore_saves_owner`),
+so even were the trap to fire with an owner, no thread's values would be lost
+or reach another thread. -/
+theorem fpAccessOnCore_retry_of_owner (st : SystemState) (c : CoreId)
+    (o : SeLe4n.ThreadId) (hOwner : fpOwnerOf st c = some o) :
+    (fpAccessOnCore st c).2 = st ∧ ∀ ctx, (fpAccessOnCore st c).1 ≠ .load ctx := by
+  unfold fpAccessOnCore
+  split
+  · exact ⟨rfl, fun _ h => by cases h⟩
+  · split
+    · exact ⟨rfl, fun _ h => by cases h⟩
+    · split
+      · exact ⟨rfl, fun _ h => by cases h⟩
+      · rw [hOwner]
+        exact ⟨rfl, fun _ h => by cases h⟩
 
 /-- **WS-BP BP7.9: after a release the core owns nothing it does not run.** -/
 theorem fpReleaseOnCore_owner (st : SystemState) (c : CoreId) (live : FpContext) :

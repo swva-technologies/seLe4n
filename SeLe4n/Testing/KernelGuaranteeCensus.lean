@@ -2146,7 +2146,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_ackBounded,
   ``SeLe4n.Kernel.Architecture.fpAccessOnCore_load_eq_own_context,
   ``SeLe4n.Kernel.Architecture.fpAccessOnCore_retry_of_owned_elsewhere,
-  ``SeLe4n.Kernel.Architecture.fpAccessOnCore_saves_owner,
+  ``SeLe4n.Kernel.Architecture.fpAccessOnCore_retry_of_owner,
   ``SeLe4n.Kernel.Architecture.fpReleaseOnCore_of_running,
   ``SeLe4n.Kernel.Architecture.fpReleaseOnCore_owner,
   ``SeLe4n.Kernel.Architecture.fpReleaseOnCore_saves_owner,

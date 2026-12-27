@@ -36,8 +36,7 @@ theorem perCoreRescheduleStep (st : SystemState) (coreId : UInt64) (hInv : st.ob
     · exact refl _
   · exact refl _
 
-theorem fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext)
-    (hInv : st.objects.invExt) : chainObjectsKept st (Architecture.fpAccessOnCore st c live).2 := by
+theorem fpAccessOnCore (st : SystemState) (c : CoreId) : chainObjectsKept st (Architecture.fpAccessOnCore st c).2 := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), chainObjectsKept st s →
       chainObjectsKept st (Architecture.setFpOwner s c t?) := fun s _ F =>
     F.trans (of_objects_eq rfl)
@@ -50,18 +49,12 @@ theorem fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext)
       · exact refl _
       · split
         · exact refl _
-        · dsimp only
-          apply hSet
-          split
-          · unfold Architecture.writeFpContextToTcb
-            exact updateTcb _ _ _ hInv
-          · exact refl _
+        · exact hSet _ _ (refl _)
 
 end chainObjectsKept
 
-/-- The FP/SIMD switch keeps the store's invariant: a thread record's write. -/
-theorem fpAccessOnCore_invExt (st : SystemState) (c : CoreId) (live : Option FpContext)
-    (hInv : st.objects.invExt) : (Architecture.fpAccessOnCore st c live).2.objects.invExt := by
+/-- The FP/SIMD switch keeps the store's invariant: it writes no object. -/
+theorem fpAccessOnCore_invExt (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) : (Architecture.fpAccessOnCore st c).2.objects.invExt := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), s.objects.invExt →
       (Architecture.setFpOwner s c t?).objects.invExt := fun _ _ h => h
   unfold Architecture.fpAccessOnCore
@@ -73,12 +66,7 @@ theorem fpAccessOnCore_invExt (st : SystemState) (c : CoreId) (live : Option FpC
       · exact hInv
       · split
         · exact hInv
-        · dsimp only
-          apply hSet
-          split
-          · unfold Architecture.writeFpContextToTcb
-            exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv
-          · exact hInv
+        · exact hSet _ _ hInv
 
 /-- **The reschedule entry's committed state keeps the lenders' flow.** -/
 theorem perCoreRescheduleEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
@@ -102,21 +90,20 @@ theorem perCoreRescheduleEntryState_lendersStage (ctx : LabelingContext) (coreId
 
 /-- **The FP/SIMD entry's committed state keeps the lenders' flow.** -/
 theorem fpAccessEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStage ctx st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
   refine (LendersStage.of_kept (chainObjectsKept.saveCapturedTrapFrameAt st coreId frame hInv)).trans ?_
   have hStep : chainObjectsKept (Concurrency.saveCapturedTrapFrameAt st coreId frame)
-      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 ∧
-      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2.objects.invExt := by
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 ∧
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2.objects.invExt := by
     unfold fpAccessEntryStep
     split
     · exact ⟨chainObjectsKept.refl _, F1.invExt⟩
     · rename_i c _
-      have G := fpAccessOnCore_invExt _ c live F1.invExt
-      exact ⟨(chainObjectsKept.fpAccessOnCore _ c live F1.invExt).trans
+      have G := fpAccessOnCore_invExt _ c F1.invExt
+      exact ⟨(chainObjectsKept.fpAccessOnCore _ c).trans
           (chainObjectsKept.dispatchVacatedCore _ c G),
         (RecordsCoreFrame.dispatchVacatedCore _ c G).invExt⟩
   refine (LendersStage.of_kept hStep.1).trans ?_

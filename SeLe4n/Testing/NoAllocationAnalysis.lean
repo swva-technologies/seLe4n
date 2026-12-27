@@ -74,14 +74,13 @@ structure Site where
 /-- The hardware layer's bindings the kernel reaches, each classified by what
 its Rust definition does: a binding returning a word or unit allocates nothing;
 `ffiEntryWordBuffer` and `ffiTrapContext` hand back the core's persistent
-objects; `ffiFpCapture` builds the context it returns (`fp_context_to_lean`);
+objects;
 `ffiFpCaptureInto` rewrites the context it is handed in place and builds a
 fresh one only when that context is shared (`scalar_words_into_lean`).  A
 binding not listed is not classified, so a new one cannot inherit a contract
 by its namespace. -/
 def ffiClass (n : Name) : Option (List SiteClass) :=
   match n with
-  | `SeLe4n.Platform.FFI.ffiFpCapture => some [.fresh]
   | `SeLe4n.Platform.FFI.ffiFpCaptureInto => some [.copyIfShared]
   | `SeLe4n.Platform.FFI.ffiEntryWordBuffer | `SeLe4n.Platform.FFI.ffiTrapContext
   | `SeLe4n.Platform.FFI.ffiApplyPhysicalWrite | `SeLe4n.Platform.FFI.ffiCaptureUserWords

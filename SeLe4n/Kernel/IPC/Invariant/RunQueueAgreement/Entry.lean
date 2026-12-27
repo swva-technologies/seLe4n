@@ -1379,15 +1379,9 @@ theorem unknownSyscallEntryState_runQueueEntryStage (lctx : LabelingContext) (co
     (E.of_ipcFrame hS hF))).trans
     ((settleThenActivateAt_runQueueEntryStage _ coreId).trans (clearLedgers_runQueueStage _).entry))
 
-/-- The lazy FP/SIMD switch writes the previous owner's saved FP context and the
-core's owner slot. -/
-theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId)
-    (live : Option FpContext) :
-    RunQueueStage st (Architecture.fpAccessOnCore st c live).2 := by
-  have hW : ∀ (s : SystemState) (o : SeLe4n.ThreadId) (ctx : FpContext),
-      RunQueueStage s (Architecture.writeFpContextToTcb s o ctx) := fun s o _ => by
-    unfold Architecture.writeFpContextToTcb
-    exact RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
+/-- The lazy FP/SIMD switch writes the core's owner slot and nothing else. -/
+theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId) :
+    RunQueueStage st (Architecture.fpAccessOnCore st c).2 := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), RunQueueStage st s →
       RunQueueStage st (Architecture.setFpOwner s c t?) := fun s _ h =>
     h.trans (RunQueueStage.of_frame (st := s) rfl rfl rfl)
@@ -1400,24 +1394,19 @@ theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId)
       · exact RunQueueStage.refl _
       · split
         · exact RunQueueStage.refl _
-        · dsimp only
-          apply hSet
-          split
-          · exact hW _ _ _
-          · exact RunQueueStage.refl _
+        · exact hSet _ _ (RunQueueStage.refl _)
 
 /-- **The FP/SIMD entry's committed state keeps the agreement.** -/
 theorem fpAccessEntryState_runQueueEntryStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) :
     SystemState.RunQueueEntryStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry.trans ?_
   refine SystemState.RunQueueEntryStage.trans ?_ (settleThenActivateAt_runQueueEntryStage _ coreId)
   unfold fpAccessEntryStep
   split
   · exact (RunQueueStage.refl _).entry
-  · exact (fpAccessOnCore_runQueueStage _ _ live).entry.trans
+  · exact (fpAccessOnCore_runQueueStage _ _).entry.trans
       (dispatchVacatedCore_runQueueEntryStage _ _)
 
 /-! ### The refill state across every entry -/
@@ -1512,12 +1501,11 @@ theorem unknownSyscallEntryState_preserves_refillsSound (lctx : LabelingContext)
 
 /-- **The FP/SIMD entry keeps the refill state sound.** -/
 theorem fpAccessEntryState_preserves_refillsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).refillsSound :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).refillsSound hInv hR hRel hS
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).refillsSound :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).refillsSound hInv hR hRel hS
 
 /-! ### The yield link across every entry -/
 
@@ -1604,12 +1592,11 @@ theorem unknownSyscallEntryState_preserves_yieldLinksAgree (lctx : LabelingConte
 
 /-- **The FP/SIMD entry keeps the yield link in agreement.** -/
 theorem fpAccessEntryState_preserves_yieldLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : st.yieldLinksAgree) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).yieldLinksAgree :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).yieldLinksAgree hInv hR hY
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).yieldLinksAgree :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).yieldLinksAgree hInv hR hY
 
 /-! ### The notification link across every entry -/
 
@@ -1695,12 +1682,11 @@ theorem unknownSyscallEntryState_preserves_notificationLinksAgree (lctx : Labeli
 
 /-- **The FP/SIMD entry keeps the notification link in agreement.** -/
 theorem fpAccessEntryState_preserves_notificationLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : notificationLinksAgree st) :
     notificationLinksAgree (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).notificationLinksAgree hInv hR hY
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).notificationLinksAgree hInv hR hY
 
 /-! ### The interrupt entry (WS-ZA ZA6.32) -/
 
