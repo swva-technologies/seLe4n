@@ -1,3 +1,34 @@
+## v0.37.214 — Zero-target pins: the cap-fault classifier reads the decode head; the scheduler invariants read threads through `getTcb?`
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.213): the
+no-allocation census 521 → 512 sites (allocation rows 192 → 187), the
+compiled-reach test-only list 152 → 150, the store-reader hygiene inventory's
+raw variant reads 6 → 0, and the state-hold gate stays at 108 holds.
+
+**The capability-fault classifier reads the decode head.**  The syscall
+entry's capability-fault classifier (`syscallCapFaultOfW`, `Platform/FFI.lean`)
+read the whole decoded argument record, overflow words merged, to learn the
+two fields it decides on.  It now reads `decodeSyscallHead`
+(`Architecture/RegisterDecode.lean`), the capability address and message info
+straight from the captured registers, proved equal to the full decode's head
+(`decodeSyscallArgsFromStateImpl_eq_head`, `mergeOverflowWords_head`).  The
+full decode and the sender-frame decode are then reached only by the suites:
+`readOverflowWord`, `mergeOverflowWords`, `ipcBufferReadMr`,
+`decodeSyscallArgsFromStateImpl`, `blockedSenderDecode`,
+`senderFrameCapRequest`, `blockedSenderCapRequest` and `receiveCapRequest`
+are `noncomputable`, the suites run their generated copies
+(`SeLe4n/Testing/SpecCopies.lean`), and the two merge loops leave the loop
+census.
+
+**The last raw object-store matches are gone.**  The six scheduler predicates
+that matched `st.objects[tid.toObjId]?` directly (`timeSlicePositive`,
+`currentTimeSlicePositive`, `contextMatchesCurrent`,
+`currentThreadInActiveDomain`, `schedulerPriorityMatch`,
+`effectiveParamsMatchRunQueue`, `Scheduler/Invariant.lean`) read the thread
+through `getTcb?`; proofs that unfolded them unfold `getTcb?` with them or
+rewrite through `getTcb?_eq_some_iff`.  The hygiene baseline loses its last
+six `RAW_SITE` rows.
+
 ## v0.37.213 — What Odo needs from the kernel, written into the plans; rpi5_machine moves to 1d0ec36
 
 The owner's list of 2026-12-26 ("What Odo needs that seLe4n's plans do not

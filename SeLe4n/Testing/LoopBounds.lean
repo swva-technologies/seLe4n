@@ -66,8 +66,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.MachineState.residentOnCores"]),
   -- one turn a message word or register
   (.turns ``Model.maxMessageRegisters, [
-    "List.mapM.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_0",
-    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_1",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlotW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
@@ -78,7 +76,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.overflowRegsFrom",
     "SeLe4n.Kernel.overflowSlotsFrom",
     "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0",
-    "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.blockedSenderDecode.spec_0"]),
+    "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.holdDeliveredBody.spec_1"]),
   -- one turn an extra capability
   (.turns ``Model.maxExtraCaps, [
     "SeLe4n.Kernel.capStepsApply",
