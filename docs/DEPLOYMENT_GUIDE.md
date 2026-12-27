@@ -94,7 +94,7 @@ creating a bounded covert channel.
 |---------|-------|---------|
 | `acceptedCovertChannel_scheduling` | `Projection.lean` | Witnesses channel existence |
 | `schedulingCovertChannel_bounded_width` | `Projection.lean` | Confirms the channel is transparent (the projections are the raw scheduler reads) — **not** a capacity bound |
-| `schedulingChannel_not_bounded_by_scheduleLength` | `CovertChannelPerCore.lean` | Why Q is required: `domainTimeRemaining` is an unrestricted `Nat`, so schedule length alone bounds nothing |
+| `schedulingChannel_not_bounded_by_scheduleLength` | `CovertChannelPerCore.lean` | Why Q is required: `domainTimeRemaining` is a full word carried unfiltered, so schedule length alone bounds nothing |
 | `schedulingChannel_alphabet_bounded` | `CovertChannelPerCore.lean` | **The capacity bound**: the observation alphabet injects into `Fin (N × (Q+1))` |
 | `schedulingObservationCode_injective` | `CovertChannelPerCore.lean` | Why that injection loses nothing |
 | `schedulingChannel_full_observation_determined` | `CovertChannelPerCore.lean` | Extends the bound to `activeDomain`, under `domainConsistentOnCore` |

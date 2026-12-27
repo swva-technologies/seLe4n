@@ -483,8 +483,6 @@ theorem domainTimeWordOnCore_le_one_iff (s : SchedulerState) (c : CoreId) :
 reading of `domainScheduleIndexWordOnCore`. -/
 @[inline] def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
   (s.domainScheduleIndex.get c).toNat
-theorem domainScheduleIndexOnCore_eq_word (s : SchedulerState) (c : CoreId) :
-    s.domainScheduleIndexOnCore c = (s.domainScheduleIndexWordOnCore c).toNat := rfl
 /-- Per-core diagnostic timeout-error log of `s` on core `c`. -/
 noncomputable def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
     List TimeoutError :=
