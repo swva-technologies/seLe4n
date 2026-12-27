@@ -55,7 +55,7 @@ open SeLe4n.Platform.Boot
 open SeLe4n.Platform.FFI
 open SeLe4n.Testing
 
-namespace SeLe4n.Testing.Ak9PlatformSuite
+namespace SeLe4n.Testing.PlatformBootSuite
 
 private def tag : String := "ak9-platform"
 
@@ -74,7 +74,7 @@ private def expect (label : String) (cond : Bool) : IO Unit :=
 #check @SeLe4n.Kernel.Architecture.adapterReadMemory_admits
 
 /-- AK9-A: `mmioRead32` rejects a misaligned address with `.mmioUnaligned`. -/
-def ak9a_01_mmioRead32_rejects_unaligned : IO Unit := do
+def mmioRead32_rejects_unaligned : IO Unit := do
   -- GIC distributor base + 2 is misaligned for a 32-bit read.
   let addr : PAddr := PAddr.ofNat (gicDistributorBase.toNat + 2)
   -- Use the alignment predicate to drive the proof that this addr is unaligned.
@@ -82,20 +82,20 @@ def ak9a_01_mmioRead32_rejects_unaligned : IO Unit := do
     (mmioReadRefusal? addr 4 == some .mmioUnaligned)
 
 /-- AK9-A: `mmioRead64` rejects a misaligned address. -/
-def ak9a_02_mmioRead64_rejects_unaligned : IO Unit := do
+def mmioRead64_rejects_unaligned : IO Unit := do
   let addr : PAddr := PAddr.ofNat (gicDistributorBase.toNat + 4)  -- 4-aligned, not 8
   expect "AK9-A-02 mmioRead64 rejects unaligned"
     (mmioReadRefusal? addr 8 == some .mmioUnaligned)
 
 /-- AK9-A: `mmioRead32` rejects non-device addresses (e.g., RAM). -/
-def ak9a_03_mmioRead32_rejects_ram : IO Unit := do
+def mmioRead32_rejects_ram : IO Unit := do
   -- An aligned address in the RAM region (base 0x0).
   let addr : PAddr := PAddr.ofNat 0x1000
   expect "AK9-A-03 mmioRead32 rejects RAM address"
     (mmioReadRefusal? addr 4 == some .policyDenied)
 
 /-- AK9-A: `mmioRead32` succeeds on a valid GIC distributor address. -/
-def ak9a_04_mmioRead32_accepts_gic : IO Unit := do
+def mmioRead32_accepts_gic : IO Unit := do
   let addr : PAddr := gicDistributorBase
   expect "AK9-A-04 mmioRead32 accepts GIC distributor base"
     (mmioReadRefusal? addr 4).isNone
@@ -105,7 +105,7 @@ def ak9a_04_mmioRead32_accepts_gic : IO Unit := do
 -- ============================================================================
 
 /-- AK9-D: `isDeviceRangeWithinRegion` accepts a 4-byte range inside GIC dist. -/
-def ak9d_01_range_within_gic_dist : IO Unit := do
+def range_within_gic_dist : IO Unit := do
   expect "AK9-D-01 4-byte range within GIC dist"
     (isDeviceRangeWithinRegion gicDistributorBase 4 = true)
 
@@ -114,7 +114,7 @@ def ak9d_01_range_within_gic_dist : IO Unit := do
     above it. The window is `[0x10_7C00_0000, 0x10_8000_0000)` in
     `rpi5MachineConfig.memoryMap` (the BCM2712 SoC-bus window); a read
     starting 4 bytes before the end would extend past it. -/
-def ak9d_02_range_crosses_boundary : IO Unit := do
+def range_crosses_boundary : IO Unit := do
   -- Start 4 bytes before the window's end, ask for 16 bytes → crosses out.
   let addr : PAddr := PAddr.ofNat (socPeripheralBase.toNat + socPeripheralSize - 4)
   expect "AK9-D-02 cross-region range rejected"
@@ -125,14 +125,14 @@ def ak9d_02_range_crosses_boundary : IO Unit := do
 -- ============================================================================
 
 /-- AK9-B: Sim boot contract's new-named predicate holds. -/
-def ak9b_01_sim_objectStoreEmptyAtBoot : IO Unit := do
+def sim_objectStoreEmptyAtBoot : IO Unit := do
   -- The witness is a Prop — presence at compile-time is the check.
   let _ : Sim.simBootContract.objectStoreEmptyAtBoot :=
     Sim.simBootContract_objectStoreEmptyAtBoot_holds
   expect "AK9-B-01 sim objectStoreEmptyAtBoot" true
 
 /-- AK9-B: RPi5 boot contract's new-named predicate holds. -/
-def ak9b_02_rpi5_objectStoreEmptyAtBoot : IO Unit := do
+def rpi5_objectStoreEmptyAtBoot : IO Unit := do
   let _ : rpi5BootContract.objectStoreEmptyAtBoot :=
     rpi5BootContract_objectStoreEmptyAtBoot_holds
   expect "AK9-B-02 rpi5 objectStoreEmptyAtBoot" true
@@ -182,13 +182,13 @@ def bootHandlerCheckRefusesHandlerCapability : IO Unit := do
 -- ============================================================================
 
 /-- AK9-F (P-M04): Empty platform map → `classifyMemoryRegionChecked` = none. -/
-def ak9f_01_classify_empty_map : IO Unit := do
+def classify_empty_map : IO Unit := do
   let fdtRegion : FdtMemoryRegion := { base := 0x1000, size := 0x1000 }
   expect "AK9-F-01 classifyChecked empty map rejected"
     (classifyMemoryRegionChecked fdtRegion [] = none)
 
 /-- AK9-F (P-M04): Non-empty map with address unmapped → none. -/
-def ak9f_02_classify_unmapped : IO Unit := do
+def classify_unmapped : IO Unit := do
   let fdtRegion : FdtMemoryRegion := { base := 0xDEAD_0000, size := 0x1000 }
   let pm : List MemoryRegion :=
     [{ base := (SeLe4n.PAddr.ofNat 0x0), size := 0x1000, kind := .ram }]
@@ -196,7 +196,7 @@ def ak9f_02_classify_unmapped : IO Unit := do
     (classifyMemoryRegionChecked fdtRegion pm = none)
 
 /-- AK9-F (P-M04): Non-empty map with address in region → some kind. -/
-def ak9f_03_classify_mapped : IO Unit := do
+def classify_mapped : IO Unit := do
   let fdtRegion : FdtMemoryRegion := { base := 0x500, size := 0x100 }
   let pm : List MemoryRegion :=
     [{ base := (SeLe4n.PAddr.ofNat 0x0), size := 0x1000, kind := .ram }]
@@ -205,7 +205,7 @@ def ak9f_03_classify_mapped : IO Unit := do
 
 /-- AK9-F (P-M05): `applyMachineConfigChecked` rejects malformed config
     (physicalAddressWidth = 0 fails MachineConfig.wellFormed). -/
-def ak9f_04_applyMachineConfigChecked_rejects_zero_pa : IO Unit := do
+def applyMachineConfigChecked_rejects_zero_pa : IO Unit := do
   let ist : IntermediateState := (mkEmptyIntermediateState ())
   let bad : MachineConfig := { defaultMachineConfig with physicalAddressWidth := 0 }
   let result := applyMachineConfigChecked ist bad
@@ -213,7 +213,7 @@ def ak9f_04_applyMachineConfigChecked_rejects_zero_pa : IO Unit := do
     (match result with | .error _ => true | _ => false)
 
 /-- AK9-F (P-M05): `applyMachineConfigChecked` rejects `physicalAddressWidth > 52`. -/
-def ak9f_05_applyMachineConfigChecked_rejects_pa_over_52 : IO Unit := do
+def applyMachineConfigChecked_rejects_pa_over_52 : IO Unit := do
   let ist : IntermediateState := (mkEmptyIntermediateState ())
   let bad : MachineConfig := { defaultMachineConfig with physicalAddressWidth := 64 }
   let result := applyMachineConfigChecked ist bad
@@ -221,7 +221,7 @@ def ak9f_05_applyMachineConfigChecked_rejects_pa_over_52 : IO Unit := do
     (match result with | .error _ => true | _ => false)
 
 /-- AK9-F (P-M05): `applyMachineConfigChecked` accepts default config. -/
-def ak9f_06_applyMachineConfigChecked_accepts_default : IO Unit := do
+def applyMachineConfigChecked_accepts_default : IO Unit := do
   let ist : IntermediateState := (mkEmptyIntermediateState ())
   let result := applyMachineConfigChecked ist defaultMachineConfig
   expect "AK9-F-06 applyChecked accepts defaultMachineConfig"
@@ -232,20 +232,20 @@ def ak9f_06_applyMachineConfigChecked_accepts_default : IO Unit := do
 -- ============================================================================
 
 /-- AK9-G: `bootEnableInterruptsOp` sets interruptsEnabled = true. -/
-def ak9g_01_enables_interrupts : IO Unit := do
+def enables_interrupts : IO Unit := do
   let ist := bootFromPlatform { initialObjects := [] }
   let after := bootEnableInterruptsOp ist
   expect "AK9-G-01 bootEnableInterruptsOp enables IRQs"
     (after.state.machine.interruptsEnabled = true)
 
 /-- AK9-G: Default `bootFromPlatform` leaves interrupts disabled. -/
-def ak9g_02_default_disabled : IO Unit := do
+def default_disabled : IO Unit := do
   let ist := bootFromPlatform { initialObjects := [] }
   expect "AK9-G-02 bootFromPlatform default disabled"
     (ist.state.machine.interruptsEnabled = false)
 
 /-- AK9-G: Full HAL-parity boot yields interrupts enabled. -/
-def ak9g_03_withInterrupts_enables : IO Unit := do
+def withInterrupts_enables : IO Unit := do
   let ist := bootFromPlatformWithInterrupts { initialObjects := [] }
   expect "AK9-G-03 bootFromPlatformWithInterrupts enables IRQs"
     (ist.state.machine.interruptsEnabled = true)
@@ -267,7 +267,7 @@ def checkedBootRefusesHandlerCapability : IO Unit := do
 
 /-- AK9-F (end-to-end): `bootFromPlatformChecked` REJECTS a config whose
     `machineConfig.physicalAddressWidth` exceeds 52. -/
-def ak9fe_01_checked_boot_rejects_pa_over_52 : IO Unit := do
+def checked_boot_rejects_pa_over_52 : IO Unit := do
   let cfg : PlatformConfig :=
     { initialObjects := [],
       machineConfig := { defaultMachineConfig with physicalAddressWidth := 64 } }
@@ -278,7 +278,7 @@ def ak9fe_01_checked_boot_rejects_pa_over_52 : IO Unit := do
 
 /-- AK9-F (end-to-end): `bootFromPlatformChecked` REJECTS a config with a
     malformed MachineConfig (page size 0 fails `wellFormed`). -/
-def ak9fe_02_checked_boot_rejects_malformed_machine_config : IO Unit := do
+def checked_boot_rejects_malformed_machine_config : IO Unit := do
   let cfg : PlatformConfig :=
     { initialObjects := [],
       machineConfig := { defaultMachineConfig with pageSize := 0 } }
@@ -289,7 +289,7 @@ def ak9fe_02_checked_boot_rejects_malformed_machine_config : IO Unit := do
 
 /-- AK9-G (end-to-end): `bootFromPlatformChecked` emits a state with
     interrupts enabled on successful boot. -/
-def ak9ge_01_checked_boot_enables_interrupts : IO Unit := do
+def checked_boot_enables_interrupts : IO Unit := do
   let cfg : PlatformConfig := { initialObjects := [] }
   let ok : Bool :=
     match bootFromPlatformChecked cfg with
@@ -302,7 +302,7 @@ def ak9ge_01_checked_boot_enables_interrupts : IO Unit := do
 -- ============================================================================
 
 /-- AK9-A: The primary `mmioReadByte` function accepts a valid UART address. -/
-def ak9a_05_mmioReadByte_accepts_uart : IO Unit := do
+def mmioReadByte_accepts_uart : IO Unit := do
   let addr : PAddr := uart0Base
   expect "AK9-A-05 mmioReadByte accepts UART base"
     (mmioReadByteRefusal? addr).isNone
@@ -314,13 +314,13 @@ def ak9a_05_mmioReadByte_accepts_uart : IO Unit := do
 /-- AK9-A: `mmioRead32` produces a success outcome at a valid GIC-400
     distributor address (the positive theorem existence witness is
     exercised at runtime). -/
-def ak9a_07_mmioRead32_positive_success : IO Unit := do
+def mmioRead32_positive_success : IO Unit := do
   let addr : PAddr := gicDistributorBase
   expect "AK9-A-07 mmioRead32 positive success at GIC dist"
     (mmioReadRefusal? addr 4).isNone
 
 /-- AK9-A: `mmioRead64` positive success at an 8-byte aligned GIC-CPU address. -/
-def ak9a_08_mmioRead64_positive_success : IO Unit := do
+def mmioRead64_positive_success : IO Unit := do
   let addr : PAddr := gicCpuInterfaceBase  -- 0x10_7FFF_A000 is 8-byte aligned
   expect "AK9-A-08 mmioRead64 positive success at GIC CPU iface"
     (mmioReadRefusal? addr 8).isNone
@@ -330,7 +330,7 @@ def ak9a_08_mmioRead64_positive_success : IO Unit := do
 -- ============================================================================
 
 /-- AK9-H (P-L2): Out-of-bounds offset rejected with `.malformedBlob`. -/
-def ak9h_01_readCStringChecked_rejects_oob : IO Unit := do
+def readCStringChecked_rejects_oob : IO Unit := do
   let blob : ByteArray := ByteArray.mk #[0x41, 0x42, 0x00]  -- "AB\0"
   let result := readCStringChecked blob 100 256
   expect "AK9-H-01 readCStringChecked rejects OOB"
@@ -339,7 +339,7 @@ def ak9h_01_readCStringChecked_rejects_oob : IO Unit := do
      | _ => false)
 
 /-- AK9-H (P-L2): Fuel = 0 rejected with `.fuelExhausted`. -/
-def ak9h_02_readCStringChecked_rejects_fuel_zero : IO Unit := do
+def readCStringChecked_rejects_fuel_zero : IO Unit := do
   let blob : ByteArray := ByteArray.mk #[0x41, 0x42, 0x00]
   let result := readCStringChecked blob 0 0
   expect "AK9-H-02 readCStringChecked rejects fuel 0"
@@ -348,7 +348,7 @@ def ak9h_02_readCStringChecked_rejects_fuel_zero : IO Unit := do
      | _ => false)
 
 /-- AK9-H (P-L2): Valid null-terminated string returns `.ok` with the string. -/
-def ak9h_03_readCStringChecked_ok : IO Unit := do
+def readCStringChecked_ok : IO Unit := do
   let blob : ByteArray := ByteArray.mk #[0x41, 0x42, 0x00, 0x00]  -- "AB\0\0"
   let result := readCStringChecked blob 0 256
   expect "AK9-H-03 readCStringChecked accepts valid string"
@@ -357,7 +357,7 @@ def ak9h_03_readCStringChecked_ok : IO Unit := do
      | _ => false)
 
 /-- AK9-H (P-L2): String without null terminator exhausts fuel. -/
-def ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated : IO Unit := do
+def readCStringChecked_fuel_exhausted_on_unterminated : IO Unit := do
   -- A blob with no null byte within the first 3 bytes and fuel=2 forces
   -- the fuel to reach 0 before finding a terminator.
   let blob : ByteArray := ByteArray.mk #[0x41, 0x42, 0x43]
@@ -373,7 +373,7 @@ def ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated : IO Unit := do
 
 /-- AN7-D.2.8: `rpi5BootVSpaceRoot` is well-formed (ASID bounded, every
     mapping W^X, non-empty). -/
-def an7d2_01_rpi5BootVSpaceRoot_wellFormed : IO Unit := do
+def rpi5BootVSpaceRoot_wellFormed : IO Unit := do
   -- The theorem is discharged at compile time by `decide`; we exercise it
   -- by asserting every projected conjunct holds.  Failure at any one of
   -- these assertions surfaces a regression in either the boot root
@@ -429,7 +429,7 @@ example : (RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get?
     range.  A regression that adds a PA ≥ 2^44 would fail `decide` on
     the aggregated fold and this runtime test would detect the lapse
     by spot-checking the six known bases. -/
-def an7d2_04_rpi5BootVSpaceRoot_paddrBounded : IO Unit := do
+def rpi5BootVSpaceRoot_paddrBounded : IO Unit := do
   -- Every known base address is below 2^44 = 0x100000000000.
   let twoPow44 : Nat := 0x100000000000
   expect "AN7-D.2-04 kernelTextBase < 2^44"
@@ -536,7 +536,7 @@ private def withStatus (node : FdtNode) (status : String) : FdtNode :=
     child-relative number reported as a physical one.  The nested devices are
     still discovered, at the addresses the translation gives them; the
     `ranges`-less case is its own test below. -/
-def an7d5_01_extractPeripherals_depth3_discovery : IO Unit := do
+def extractPeripherals_depth3_discovery : IO Unit := do
   -- Build a depth-3 tree in which each bus translates its children, and the
   -- windows compose — level2's output has to land inside level1's window, which
   -- is the whole point of composing rather than applying the nearest `ranges`:
@@ -670,7 +670,7 @@ def review5_disabled_peripheral_is_not_discovered : IO Unit := do
       (fun d => d.name == "uart"))
 
 /-- AN7-D.5: The walk terminates at `fuel = 0` regardless of tree depth. -/
-def an7d5_02_extractPeripherals_zero_fuel_collapses : IO Unit := do
+def extractPeripherals_zero_fuel_collapses : IO Unit := do
   let deepTree : List FdtNode := [
     mkPeripheral "top" 0x1000 [
       mkPeripheral "middle" 0x2000 [
@@ -684,7 +684,7 @@ def an7d5_02_extractPeripherals_zero_fuel_collapses : IO Unit := do
 
 /-- AN7-D.5: The walk correctly skips nodes lacking `reg` or
     `compatible` properties. -/
-def an7d5_03_extractPeripherals_skips_incomplete_nodes : IO Unit := do
+def extractPeripherals_skips_incomplete_nodes : IO Unit := do
   -- Node without any properties (no reg, no compatible) — should be skipped
   let incompleteNode : FdtNode :=
     { name := "no-props", properties := [], children := [] }
@@ -694,7 +694,7 @@ def an7d5_03_extractPeripherals_skips_incomplete_nodes : IO Unit := do
 
 /-- AN7-D.5: The walk correctly excludes `memory@*` / `cpus` / `chosen`
     nodes from peripheral classification, even at deep nesting. -/
-def an7d5_04_extractPeripherals_excludes_reserved_names : IO Unit := do
+def extractPeripherals_excludes_reserved_names : IO Unit := do
   -- Reserved-name nodes should NOT be reported as peripherals
   let treeWithReserved : List FdtNode := [
     mkPeripheral "legit-device" 0x10000 [],
@@ -3106,60 +3106,60 @@ def boot_takes_one_asid_pool_per_label : IO Unit := do
         refusedAs (withPools config relabelled) bootRootAsidLabelBootError)
   IO.println "every deployment's boot takes one ASID pool per label: PASS"
 
-end SeLe4n.Testing.Ak9PlatformSuite
+end SeLe4n.Testing.PlatformBootSuite
 
-open SeLe4n.Testing.Ak9PlatformSuite in
+open SeLe4n.Testing.PlatformBootSuite in
 def main : IO Unit := do
   IO.println "=== AK9 Platform Regression Suite ==="
-  ak9a_01_mmioRead32_rejects_unaligned
+  mmioRead32_rejects_unaligned
   root_server_builds_the_ipc_buffer_at_boot
   boot_untypeds_are_labelled
   boot_takes_one_asid_pool_per_label
-  ak9a_02_mmioRead64_rejects_unaligned
-  ak9a_03_mmioRead32_rejects_ram
-  ak9a_04_mmioRead32_accepts_gic
-  ak9d_01_range_within_gic_dist
-  ak9d_02_range_crosses_boundary
-  ak9b_01_sim_objectStoreEmptyAtBoot
-  ak9b_02_rpi5_objectStoreEmptyAtBoot
+  mmioRead64_rejects_unaligned
+  mmioRead32_rejects_ram
+  mmioRead32_accepts_gic
+  range_within_gic_dist
+  range_crosses_boundary
+  sim_objectStoreEmptyAtBoot
+  rpi5_objectStoreEmptyAtBoot
   bootHandlerCheckAcceptsEmptyConfig
   bootHandlerCheckAcceptsNotification
   bootHandlerCheckRefusesHandlerCapability
-  ak9f_01_classify_empty_map
-  ak9f_02_classify_unmapped
-  ak9f_03_classify_mapped
-  ak9f_04_applyMachineConfigChecked_rejects_zero_pa
-  ak9f_05_applyMachineConfigChecked_rejects_pa_over_52
-  ak9f_06_applyMachineConfigChecked_accepts_default
-  ak9g_01_enables_interrupts
-  ak9g_02_default_disabled
-  ak9g_03_withInterrupts_enables
+  classify_empty_map
+  classify_unmapped
+  classify_mapped
+  applyMachineConfigChecked_rejects_zero_pa
+  applyMachineConfigChecked_rejects_pa_over_52
+  applyMachineConfigChecked_accepts_default
+  enables_interrupts
+  default_disabled
+  withInterrupts_enables
   -- End-to-end bootFromPlatformChecked chain
   checkedBootRefusesHandlerCapability
-  ak9fe_01_checked_boot_rejects_pa_over_52
-  ak9fe_02_checked_boot_rejects_malformed_machine_config
-  ak9ge_01_checked_boot_enables_interrupts
+  checked_boot_rejects_pa_over_52
+  checked_boot_rejects_malformed_machine_config
+  checked_boot_enables_interrupts
   -- AK9-A rename + positive correctness
-  ak9a_05_mmioReadByte_accepts_uart
-  ak9a_07_mmioRead32_positive_success
-  ak9a_08_mmioRead64_positive_success
+  mmioReadByte_accepts_uart
+  mmioRead32_positive_success
+  mmioRead64_positive_success
   -- AK9-H readCStringChecked
-  ak9h_01_readCStringChecked_rejects_oob
-  ak9h_02_readCStringChecked_rejects_fuel_zero
-  ak9h_03_readCStringChecked_ok
-  ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated
+  readCStringChecked_rejects_oob
+  readCStringChecked_rejects_fuel_zero
+  readCStringChecked_ok
+  readCStringChecked_fuel_exhausted_on_unterminated
   -- AN7-D.2 RPi5 boot VSpaceRoot (DEF-P-L9 closure)
-  an7d2_01_rpi5BootVSpaceRoot_wellFormed
-  an7d2_04_rpi5BootVSpaceRoot_paddrBounded
+  rpi5BootVSpaceRoot_wellFormed
+  rpi5BootVSpaceRoot_paddrBounded
   -- AN7-D.5 extractPeripherals recursive walk
-  an7d5_01_extractPeripherals_depth3_discovery
+  extractPeripherals_depth3_discovery
   review5_bus_without_ranges_hides_its_children
   review5_empty_ranges_is_the_identity
   review5_untranslatable_address_is_refused
   review5_disabled_peripheral_is_not_discovered
-  an7d5_02_extractPeripherals_zero_fuel_collapses
-  an7d5_03_extractPeripherals_skips_incomplete_nodes
-  an7d5_04_extractPeripherals_excludes_reserved_names
+  extractPeripherals_zero_fuel_collapses
+  extractPeripherals_skips_incomplete_nodes
+  extractPeripherals_excludes_reserved_names
   -- WS-RR RR7.27 DeviceTree → PlatformConfig bridge, end to end
   deviceTreeBridge_01_fixture_blob_parses
   deviceTreeBridge_02_matching_board_accepted

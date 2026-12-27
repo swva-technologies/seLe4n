@@ -20,7 +20,7 @@
 # device-tree boot installed (Phase 5), the writes the boot owed performed --
 # the root server's four page scrubs, its three tables' descriptors and the IPC
 # buffer's page descriptor, eight on every deployment
-# (`tests/Ak9PlatformSuite.lean` pins the model's count; WS-SX SX5.3, D15) --
+# (`tests/PlatformBootSuite.lean` pins the model's count; WS-SX SX5.3, D15) --
 # and the census after it, the boot core's
 # first reschedule, IRQs unmasked, the release of the secondaries and their
 # count (Phase 6), the handoff summary, and the topology check passed (Phase 7).
@@ -39,7 +39,7 @@ PSCI_CONDUIT     | [boot] PSCI conduit:
 TPIDR_SET        | TPIDR_EL1 set early (Phase 1) to PER_CPU_DATA
 MMU_INIT         | [boot] MMU enabled (identity map
 VBAR_SET         | [boot] VBAR_EL1 set to exception vector table
-GIC_INIT         | [boot] GICv2 initialized
+GIC_INIT         | [boot] GIC initialized
 TIMER_INIT       | [boot] Timer initialized
 PER_CPU_ID       | current_core_id_from_tpidr() = 0
 HEAP_AFTER_INIT  | [boot] Lean heap after the library initializer:

@@ -1888,7 +1888,7 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- A zero-budget SchedContext would store a replenishment with amount=0,
   -- violating replenishmentListWellFormed (∀ r, r.amount.val > 0).
   let zeroBudget := SeLe4n.Kernel.SchedContextOps.validateSchedContextParams 0 1000
-  IO.println s!"[SCO-005a] validateSchedContextParams zero-budget (AK6-A): {reprStr zeroBudget}"
+  IO.println s!"[SCO-005a] validateSchedContextParams zero-budget: {reprStr zeroBudget}"
 
   -- Z5-AUD-06: schedContextConfigure — success path
   match SeLe4n.Kernel.SchedContextOps.schedContextConfigure ⟨scId, by decide⟩ 100 1000 0 0 0 stWithSc with
@@ -2490,7 +2490,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
 -- ============================================================================
 
 private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Unit := do
-  -- Z7D-001: donateSchedContext — successful donation
+  -- SCD-001: donateSchedContext — successful donation
   let callerTid : SeLe4n.ThreadId := ⟨7001⟩
   let serverTid : SeLe4n.ThreadId := ⟨7002⟩
   let scId : SeLe4n.SchedContextId := ⟨7000⟩
@@ -2521,7 +2521,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
       |>.withObjectStored callerReplyId.toObjId callerReply
   match SeLe4n.Kernel.donateSchedContext stDon callerTid serverTid scId with
   | .error err =>
-    IO.println s!"[Z7D-001] donateSchedContext: error {reprStr err}"
+    IO.println s!"[SCD-001] donateSchedContext: error {reprStr err}"
   | .ok stAfter =>
     let serverBound := match stAfter.getTcb? serverTid with
       | some t => t.schedContextBinding.isBound
@@ -2529,9 +2529,9 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
     let scPointsToServer := match stAfter.getSchedContext? scId with
       | some s => s.boundThread == some serverTid
       | none => false
-    IO.println s!"[Z7D-001] donateSchedContext: server_bound={serverBound} sc_points_server={scPointsToServer}"
+    IO.println s!"[SCD-001] donateSchedContext: server_bound={serverBound} sc_points_server={scPointsToServer}"
 
-  -- Z7D-002: returnDonatedSchedContext — successful return
+  -- SCD-002: returnDonatedSchedContext — successful return
   --
   -- **WS-HP HP4.6**: the recipient is the caller **after** the donation, so its
   -- binding is `.unbound` — which is what `donateSchedContext` leaves and what
@@ -2563,7 +2563,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   -- original owner and no reply stack exists, so the context goes back `.bound`.
   match SeLe4n.Kernel.returnDonatedSchedContext stRet serverTid scId callerTid none with
   | .error err =>
-    IO.println s!"[Z7D-002] returnDonatedSchedContext: error {reprStr err}"
+    IO.println s!"[SCD-002] returnDonatedSchedContext: error {reprStr err}"
   | .ok stReturned =>
     let serverUnbound := match stReturned.getTcb? serverTid with
       | some t => !t.schedContextBinding.isBound
@@ -2574,9 +2574,9 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
     let scPointsCaller := match stReturned.getSchedContext? scId with
       | some s => s.boundThread == some callerTid
       | none => false
-    IO.println s!"[Z7D-002] returnDonatedSchedContext: server_unbound={serverUnbound} caller_rebound={callerRebound} sc_points_caller={scPointsCaller}"
+    IO.println s!"[SCD-002] returnDonatedSchedContext: server_unbound={serverUnbound} caller_rebound={callerRebound} sc_points_caller={scPointsCaller}"
 
-  -- Z7D-003: applyCallDonation — passive server gets SchedContext
+  -- SCD-003: applyCallDonation — passive server gets SchedContext
   let stApply := st1.withObjectStored callerTid.toObjId callerTcb
       |>.withObjectStored serverTid.toObjId serverTcb
       |>.withObjectStored scId.toObjId (.schedContext sc)
@@ -2589,9 +2589,9 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let serverGotSc := match stAfterCall.getTcb? serverTid with
     | some t => t.schedContextBinding.isBound
     | none => false
-  IO.println s!"[Z7D-003] applyCallDonation passive: server_got_sc={serverGotSc}"
+  IO.println s!"[SCD-003] applyCallDonation passive: server_got_sc={serverGotSc}"
 
-  -- Z7D-004: applyCallDonation — active server skips donation
+  -- SCD-004: applyCallDonation — active server skips donation
   let activeServer : KernelObject := .tcb {
     tid := serverTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
@@ -2602,16 +2602,16 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let stAfterActive := match SeLe4n.Kernel.applyCallDonation stActive callerVtid serverVtid with
     | .ok s => s | .error _ => stActive
   let schedulerUnchanged := (stAfterActive.scheduler.currentOnCore bootCoreId) == (stActive.scheduler.currentOnCore bootCoreId)
-  IO.println s!"[Z7D-004] applyCallDonation active-server: scheduler_unchanged={schedulerUnchanged}"
+  IO.println s!"[SCD-004] applyCallDonation active-server: scheduler_unchanged={schedulerUnchanged}"
 
-  -- Z7D-005: applyReplyDonation — the answered caller's frame heads the context,
+  -- SCD-005: applyReplyDonation — the answered caller's frame heads the context,
   -- so the pop returns it.
   -- **WS-HP HP4.2**: the pop is keyed on the answered caller and on its reply
   -- *frame*, so this fixture carries the frame a live `Call` donation pushes --
   -- the caller's Reply heads the context and the context names it back.  Before
   -- the flip the pop read the server's `.donated` binding and the reply stack was
   -- absent, which is a state no live path produces (OD4.1 made the same
-  -- correction to Z7D-001 for the same reason).
+  -- correction to SCD-001 for the same reason).
   let callerReplyHead : KernelObject := .reply
     { SeLe4n.Kernel.Reply.empty callerReplyId with
       callerCode := SeLe4n.ThreadId.linkCode (some callerTid), nextFrameCode := 0, headOfCode := scId.word }
@@ -2630,9 +2630,9 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let serverPassive := match stAfterReply.getTcb? serverTid with
     | some t => !t.schedContextBinding.isBound
     | none => false
-  IO.println s!"[Z7D-005] applyReplyDonation: caller_got_back={callerGotBack} server_passive={serverPassive}"
+  IO.println s!"[SCD-005] applyReplyDonation: caller_got_back={callerGotBack} server_passive={serverPassive}"
 
-  -- Z7D-006: applyReplyDonation — a frame that heads no context is a no-op.
+  -- SCD-006: applyReplyDonation — a frame that heads no context is a no-op.
   -- **WS-HP HP4.2**: the pre-flip reading of this case was "the server holds no
   -- donated binding"; the head-driven reading is "the answered frame heads no
   -- scheduling context", and here there is no frame at all.
@@ -2641,9 +2641,9 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
     match SeLe4n.Kernel.applyReplyDonation stReplyNormal callerReplyId callerVtid with
     | .ok s => s | .error _ => stReplyNormal
   let unchanged := (stAfterNormal.scheduler.currentOnCore bootCoreId) == (stReplyNormal.scheduler.currentOnCore bootCoreId)
-  IO.println s!"[Z7D-006] applyReplyDonation non-donated: unchanged={unchanged}"
+  IO.println s!"[SCD-006] applyReplyDonation non-donated: unchanged={unchanged}"
 
-  -- Z7D-007: the destroy path's reservation arm on a donated holder.  WS-SX SX8
+  -- SCD-007: the destroy path's reservation arm on a donated holder.  WS-SX SX8
   -- (seL4's `schedContext_unbindTCB`): the holder is unbound and the context is
   -- handed to no one -- the caller is NOT recovered at destroy; it gets the
   -- context back only through `reply_pop`.  The arm never refuses.
@@ -2663,9 +2663,9 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let contextUnheld := match stC.getSchedContext? scId with
     | some sc => sc.boundThread.isNone
     | none => false
-  IO.println s!"[Z7D-007] cancelDonationArmOnCore donated: ok={armOk} context_unheld={contextUnheld} caller_recovered={callerRecovered}"
+  IO.println s!"[SCD-007] cancelDonationArmOnCore donated: ok={armOk} context_unheld={contextUnheld} caller_recovered={callerRecovered}"
 
-  -- Z7D-008: cleanupPreReceiveDonation — stale donation cleaned up
+  -- SCD-008: cleanupPreReceiveDonation — stale donation cleaned up
   let stStale := st1.withObjectStored callerTid.toObjId callerTcb
       |>.withObjectStored serverTid.toObjId serverDonated
       |>.withObjectStored scId.toObjId (.schedContext scDonated)
@@ -2673,7 +2673,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let callerBack := match stPreRecv.getTcb? callerTid with
     | some t => t.schedContextBinding == SeLe4n.Kernel.SchedContextBinding.bound scId
     | none => false
-  IO.println s!"[Z7D-008] cleanupPreReceiveDonation: caller_back={callerBack}"
+  IO.println s!"[SCD-008] cleanupPreReceiveDonation: caller_back={callerBack}"
 
   -- SCN-DONATION-PUSH-DEPTH-TWO (WS-OD OD4.1/OD4.2/OD6.4): the **depth-≥ 2
   -- push**.  A caller that is itself holding a donation calls a passive server
@@ -2764,22 +2764,22 @@ private def runBudgetLifecycleTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
       |>.withObjectStored tid.toObjId (.tcb tcb0)
   match SeLe4n.Kernel.SchedContextOps.schedContextConfigure ⟨scId, by decide⟩ 5 100 0 0 0 stSetup with
   | .error err =>
-    IO.println s!"[Z8J-001] SchedContext create+configure: error {reprStr err}"
+    IO.println s!"[SCB-001] SchedContext create+configure: error {reprStr err}"
   | .ok ((), stConfigured) =>
     match stConfigured.getSchedContext? (SeLe4n.SchedContextId.ofObjId scId) with
     | some sc =>
-      IO.println s!"[Z8J-001] SchedContext create+configure: budget={sc.budget.val} period={sc.period.val} remaining={sc.budgetRemaining.val}"
-    | none => IO.println s!"[Z8J-001] SchedContext create+configure: not found"
+      IO.println s!"[SCB-001] SchedContext create+configure: budget={sc.budget.val} period={sc.period.val} remaining={sc.budgetRemaining.val}"
+    | none => IO.println s!"[SCB-001] SchedContext create+configure: not found"
 
     -- Z8-J2: Bind thread to SchedContext, verify binding
     match SeLe4n.Kernel.SchedContextOps.schedContextBind ⟨scId, by decide⟩ ⟨tid, by decide⟩ stConfigured with
     | .error err =>
-      IO.println s!"[Z8J-002] SchedContext bind: error {reprStr err}"
+      IO.println s!"[SCB-002] SchedContext bind: error {reprStr err}"
     | .ok ((), stBound) =>
       let tcbBound := match stBound.getTcb? tid with
         | some t => t.schedContextBinding == SeLe4n.Kernel.SchedContextBinding.bound scIdTyped
         | none => false
-      IO.println s!"[Z8J-002] SchedContext bind: bound={tcbBound}"
+      IO.println s!"[SCB-002] SchedContext bind: bound={tcbBound}"
 
       -- Z8-J2 cont: charge one tick (WS-ZA ZA6.4: seL4-MCS's charge, the unit
       -- run from `τ`, `chargeBudget τ 1 (τ + 1)`, and its exhaustion test)
@@ -2788,25 +2788,25 @@ private def runBudgetLifecycleTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
       match stBound.getSchedContext? (SeLe4n.SchedContextId.ofObjId scId) with
       | some scBound =>
         let (scTick1, preempt1) := tick scBound 10
-        IO.println s!"[Z8J-003] budget after 1 tick: remaining={scTick1.budgetRemaining.val} preempted={preempt1}"
+        IO.println s!"[SCB-003] budget after 1 tick: remaining={scTick1.budgetRemaining.val} preempted={preempt1}"
 
         -- Z8-J2 cont: Charge 3 more ticks (budget 5 → after 4 ticks = 1 remaining)
         let (scTick2, _) := tick scTick1 11
         let (scTick3, _) := tick scTick2 12
         let (scTick4, preempt4) := tick scTick3 13
-        IO.println s!"[Z8J-004] budget after 4 ticks: remaining={scTick4.budgetRemaining.val} preempted={preempt4}"
+        IO.println s!"[SCB-004] budget after 4 ticks: remaining={scTick4.budgetRemaining.val} preempted={preempt4}"
 
         -- Z8-J3: Exhaust budget on 5th tick (budget=5, consumed=5 → exhausted)
         let (scExhausted, preemptExhaust) := tick scTick4 14
-        IO.println s!"[Z8J-005] budget exhausted: remaining={scExhausted.budgetRemaining.val} preempted={preemptExhaust}"
+        IO.println s!"[SCB-005] budget exhausted: remaining={scExhausted.budgetRemaining.val} preempted={preemptExhaust}"
 
         -- Z8-J3 cont: the used head was scheduled one period after its release
         -- (10 + period 100 = 110); past that, the release makes it the head again.
         let scReplenished := scExhausted.releaseReadyHead 115
         let budgetRestored := scReplenished.budgetRemaining.val != 0
-        IO.println s!"[Z8J-006] after replenishment: remaining={scReplenished.budgetRemaining.val} restored={budgetRestored}"
+        IO.println s!"[SCB-006] after replenishment: remaining={scReplenished.budgetRemaining.val} restored={budgetRestored}"
 
-      | none => IO.println s!"[Z8J-003] SchedContext lookup after bind: not found"
+      | none => IO.println s!"[SCB-003] SchedContext lookup after bind: not found"
 
 def runMainTraceFrom (st1 : SystemState) : IO Unit := do
   assertStateInvariantsFor "main trace entry" bootstrapInvariantObjectIds st1

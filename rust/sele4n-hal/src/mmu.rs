@@ -532,7 +532,7 @@ pub const fn compute_sctlr_el1_bitmap() -> u64 {
 /// (`rpi5LowRamTopFloor`).  Three artefacts state the number and are held to one another:
 /// `link.ld`'s `KERNEL_RESERVED_END`, whose `ASSERT` refuses an image that
 /// outgrows it; the Lean `rpi5KernelReservedEnd`, which
-/// `tests/Ak9PlatformSuite.lean` writes into `tests/fixtures/boot_map.expected`;
+/// `tests/PlatformBootSuite.lean` writes into `tests/fixtures/boot_map.expected`;
 /// and this constant, which
 /// `tests::the_kernel_reserved_extent_is_the_lean_and_linker_one` compares with
 /// both.  `scripts/check_link_script.py` reads the linked symbol against the
@@ -2079,7 +2079,7 @@ pub fn init_mmu_secondary(core_id: u64) {
 
 /// **WS-BP BP8.1**: the Lean binding's shared boot-map table for the board this
 /// build is for — `tests/fixtures/boot_map.expected` (the RPi5, which
-/// `tests/Ak9PlatformSuite.lean` writes from the RPi5 binding) or, under
+/// `tests/PlatformBootSuite.lean` writes from the RPi5 binding) or, under
 /// `board_qemu_virt`, `tests/fixtures/boot_map_qemu_virt.expected` (written by
 /// the same suite from the `virt` binding).  Every test that holds a HAL
 /// constant to the Lean binding reads it here, so on each board the HAL is held
@@ -2104,7 +2104,7 @@ pub(crate) const BOARD_LINK_SCRIPT: &str = include_str!(env!("SELE4N_BOARD_LINK_
 
 /// **The BCM2712 address-map correction (v0.36.2)**: the MMIO window the Lean
 /// binding programs under `name` (`uart`, `gicd`, `gicc`), as `(base, size)`,
-/// read from the `mmio` lines `tests/Ak9PlatformSuite.lean` writes into
+/// read from the `mmio` lines `tests/PlatformBootSuite.lean` writes into
 /// `tests/fixtures/boot_map.expected` from `mmioRegions`.
 ///
 /// The UART and GIC drivers' tests compare their base constants with this, so
@@ -2134,7 +2134,7 @@ pub(crate) fn lean_mmio_window(name: &str) -> (u64, u64) {
 /// **The v0.36.2 audit**: a single-valued line of the shared boot-map table —
 /// `physicalAddressWidth <bits>` (read back against the PE's `PARange` above)
 /// and `declaredCores <n>` (read back by `boot.rs` against the handoff's
-/// `LEAN_DECLARED_CORE_COUNT`) — as `tests/Ak9PlatformSuite.lean` writes it
+/// `LEAN_DECLARED_CORE_COUNT`) — as `tests/PlatformBootSuite.lean` writes it
 /// into `tests/fixtures/boot_map.expected`.  Exactly one line carries `key`,
 /// and it carries exactly one hexadecimal value.
 #[cfg(test)]
@@ -2928,7 +2928,7 @@ mod boot_table_walk {
 
 // WS-BP BP8.1: the QEMU `virt` board's boot map, driven against
 // `tests/fixtures/boot_map_qemu_virt.expected` — the Lean `virt` binding's
-// account, written by `tests/Ak9PlatformSuite.lean` — exactly as
+// account, written by `tests/PlatformBootSuite.lean` — exactly as
 // `boot_map_tests` drives the RPi5's against `boot_map.expected`.
 #[cfg(test)]
 #[cfg(feature = "board_qemu_virt")]
@@ -3122,7 +3122,7 @@ mod boot_map_tests {
     /// rather than mirrored from it.
     ///
     /// `tests/fixtures/boot_map.expected` is emitted by
-    /// `tests/Ak9PlatformSuite.lean` from `rpi5MemoryMapForConfig` itself: for
+    /// `tests/PlatformBootSuite.lean` from `rpi5MemoryMapForConfig` itself: for
     /// every RAM configuration — each variant uncut, and the firmware-cut
     /// configurations the suite's accounts bind — the regions the map declares
     /// and the kind `classifyAddress` gives at every probe.  Since BP2.6 the

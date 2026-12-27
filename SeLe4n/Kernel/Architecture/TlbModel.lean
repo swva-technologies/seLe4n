@@ -552,8 +552,8 @@ theorem tlbBarrierComplete_implies_dsbIsh_emitted (st : SystemState)
   have : (st.machine.lastTlbBarrierKind &&& 0x05) &&& 0x01 = 0x05 &&& 0x01 := by
     rw [hMask]
   -- 0x05 &&& 0x01 = 0x01
-  have h05 : (0x05 : Nat) &&& 0x01 = 0x01 := by decide
-  rw [h05] at this
+  have hBits : (0x05 : Nat) &&& 0x01 = 0x01 := by decide
+  rw [hBits] at this
   -- (m &&& 0x05) &&& 0x01 = m &&& (0x05 &&& 0x01) = m &&& 0x01
   have hAnd : (st.machine.lastTlbBarrierKind &&& 0x05) &&& 0x01 =
               st.machine.lastTlbBarrierKind &&& 0x01 := by
@@ -570,8 +570,8 @@ theorem tlbBarrierComplete_implies_isb_emitted (st : SystemState)
   unfold tlbBarrierBitIsb
   have : (st.machine.lastTlbBarrierKind &&& 0x05) &&& 0x04 = 0x05 &&& 0x04 := by
     rw [hMask]
-  have h05 : (0x05 : Nat) &&& 0x04 = 0x04 := by decide
-  rw [h05] at this
+  have hBits : (0x05 : Nat) &&& 0x04 = 0x04 := by decide
+  rw [hBits] at this
   have hAnd : (st.machine.lastTlbBarrierKind &&& 0x05) &&& 0x04 =
               st.machine.lastTlbBarrierKind &&& 0x04 := by
     rw [Nat.and_assoc]; rfl
