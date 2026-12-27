@@ -54,6 +54,10 @@ pub const PHYSICAL_WRITE_STORE_TABLE_DESCRIPTOR: u64 = 4;
 /// Tag of an interrupt line's mask (`PhysicalWrite.setInterruptMask`, WS-ZA
 /// ZA6.32): the address operand is the INTID, the value `1` (masked) or `0`.
 pub const PHYSICAL_WRITE_SET_INTERRUPT_MASK: u64 = 5;
+/// Tag of a page unify (`PhysicalWrite.unifyPage`): no store, only the
+/// unify's maintenance ([`icache_maintenance`]) for the page at the address
+/// operand.  The value operand is `0`.
+pub const PHYSICAL_WRITE_UNIFY_PAGE: u64 = 6;
 
 /// Bits `[1:0]` of a valid page (level 3) or table (levels 0–2) descriptor.
 const DESC_PAGE_OR_TABLE: u64 = 0b11;
@@ -125,6 +129,9 @@ pub enum PhysicalWrite {
     /// Mask (`masked`) or unmask this shared peripheral interrupt at the
     /// distributor (WS-ZA ZA6.32).
     SetInterruptMask { intid: u32, masked: bool },
+    /// Unify the instruction side of the page at this address with its data
+    /// side: no store, only the maintenance ([`icache_maintenance`]).
+    UnifyPage(u64),
 }
 
 /// Why a physical write was refused.
@@ -307,6 +314,17 @@ pub fn decode_physical_write(
                 })
             }
         }
+        PHYSICAL_WRITE_UNIFY_PAGE => {
+            // The Lean side records a leaf's output address, which the
+            // output-address mask leaves page aligned; the unify itself is
+            // the operand `cache_ic_maintenance` emitted before this tag
+            // existed, with no further check.
+            if !addr.is_multiple_of(PAGE_BYTES) || value != 0 {
+                Err(PhysicalWriteRefusal::Misaligned(addr))
+            } else {
+                Ok(PhysicalWrite::UnifyPage(addr))
+            }
+        }
         other => Err(PhysicalWriteRefusal::UnknownTag(other)),
     }
 }
@@ -323,7 +341,8 @@ pub fn decode_physical_write(
 /// Unification and in any instruction line still holding them.  So the zeroing
 /// is followed by a clean of the page to the PoU and an `IC IALLUIS` —
 /// `CleanRangeIallu`, the operand `zeroPage_discharges_obligation` proves
-/// discharges the `.carveScrub` obligation.  Every other write owes nothing:
+/// discharges the `.carveScrub` obligation.  A page unify stores nothing and
+/// owes exactly its unify (`PhysicalWrite.unifyPage`).  Every other write owes nothing:
 /// a descriptor and a user word land in pages no thread fetches from without a
 /// later carve's own zeroing, and an ASID invalidation and an interrupt mask
 /// write no memory.
@@ -333,6 +352,7 @@ pub const fn icache_maintenance(write: PhysicalWrite) -> Option<crate::cache::IC
         PhysicalWrite::ZeroPage(page) => Some(crate::cache::ICacheInvalidation::CleanRangeIallu(
             page, PAGE_BYTES,
         )),
+        PhysicalWrite::UnifyPage(page) => Some(crate::cache::ICacheInvalidation::UnifyPage(page)),
         PhysicalWrite::StoreDescriptor { .. }
         | PhysicalWrite::StoreTableDescriptor { .. }
         | PhysicalWrite::InvalidateAsid(_)
@@ -411,6 +431,8 @@ pub fn apply_physical_write(write: PhysicalWrite) {
         PhysicalWrite::SetInterruptMask { intid, masked } => {
             crate::gic::set_interrupt_line_masked(intid, masked);
         }
+        // Stores nothing: the unify is its maintenance, below.
+        PhysicalWrite::UnifyPage(_) => {}
     }
     // The maintenance follows the store and its `DSB ISH`, so the clean reads
     // the zeroes rather than the page's previous contents.  The host performs
@@ -792,6 +814,8 @@ mod tests {
         assert_eq!(PHYSICAL_WRITE_INVALIDATE_ASID, 2);
         assert_eq!(PHYSICAL_WRITE_STORE_USER_WORD, 3);
         assert_eq!(PHYSICAL_WRITE_STORE_TABLE_DESCRIPTOR, 4);
+        assert_eq!(PHYSICAL_WRITE_SET_INTERRUPT_MASK, 5);
+        assert_eq!(PHYSICAL_WRITE_UNIFY_PAGE, 6);
     }
 
     #[test]
@@ -816,6 +840,18 @@ mod tests {
         assert_eq!(
             decode_physical_write(0, RAM_PAGE, 0, covered),
             Ok(PhysicalWrite::ZeroPage(RAM_PAGE))
+        );
+        assert_eq!(
+            decode_physical_write(6, RAM_PAGE, 0, covered),
+            Ok(PhysicalWrite::UnifyPage(RAM_PAGE))
+        );
+        assert_eq!(
+            decode_physical_write(6, RAM_PAGE + 8, 0, covered),
+            Err(PhysicalWriteRefusal::Misaligned(RAM_PAGE + 8))
+        );
+        assert_eq!(
+            icache_maintenance(PhysicalWrite::UnifyPage(RAM_PAGE)),
+            Some(crate::cache::ICacheInvalidation::UnifyPage(RAM_PAGE))
         );
         assert_eq!(
             decode_physical_write(0, RAM_PAGE + 8, 0, covered),
@@ -891,8 +927,8 @@ mod tests {
             Err(PhysicalWriteRefusal::InterruptLineRefused(2))
         );
         assert_eq!(
-            decode_physical_write(6, RAM_PAGE, 0, covered),
-            Err(PhysicalWriteRefusal::UnknownTag(6))
+            decode_physical_write(7, RAM_PAGE, 0, covered),
+            Err(PhysicalWriteRefusal::UnknownTag(7))
         );
     }
 

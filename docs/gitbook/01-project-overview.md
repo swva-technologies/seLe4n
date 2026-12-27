@@ -19,8 +19,8 @@ works forward: executable semantics and proofs are developed together, and the
 kernel *is* the specification. This eliminates the verification gap between
 specification and implementation.
 
-Current state (as of v0.37.208): 674,998 lines of production Lean across 783 files, 85,548 lines across 66 Lean test suites,
-26,768 theorem/lemma declarations, zero unsound constructs.
+Current state (as of v0.37.209): 674,805 lines of production Lean across 783 files, 85,547 lines across 66 Lean test suites,
+26,760 theorem/lemma declarations, zero unsound constructs.
 Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` key).
 
 ## 3. Architectural improvements over seL4

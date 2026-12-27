@@ -520,6 +520,15 @@ check("a dotted audit ID in JSON is seen",
 check("a documentation path is exempt",
       bool(gate._audit_id_hits(
           "docs/audits/AUDIT_v0.30.11_WORKSTREAM_PLAN.md")), False)
+check("a documentation path's name is no coded token",
+      any(gate.is_coded(t) for t in gate.IDENTIFIER.findall(gate.without_doc_paths(
+          "docs/audits/AUDIT_v0.30.11_WS_RC_BASELINE.txt\n"))), False)
+check("a coded token beside a documentation path is still seen",
+      any(gate.is_coded(t) for t in gate.IDENTIFIER.findall(gate.without_doc_paths(
+          "docs/x.md phase5_helper\n"))), True)
+check("a coded path outside docs is still seen",
+      any(gate.is_coded(t) for t in gate.IDENTIFIER.findall(gate.without_doc_paths(
+          "scripts/phase5_helper.sh\n"))), True)
 check("a bare version string is not an audit ID",
       bool(gate._audit_id_hits('version = "0.32.138"')), False)
 check("a dotted toolchain pin is not an audit ID",

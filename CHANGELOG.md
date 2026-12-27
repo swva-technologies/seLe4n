@@ -1,3 +1,53 @@
+## v0.37.209 — Zero-target pins, second batch: device-tree context as data, boot entries, the icache ledger as words, and no workstream code in any name
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.208): the
+no-allocation census 569 → 557 sites, the state-hold gate 116 → 108 holds,
+the compiled-reach test-only list 158 → 156, and the identifier baseline
+144 → 0 (WS-IN closes).  The main trace matches its fixture.
+
+**Device-tree address context as data.**  `FdtAddressContext` carries
+whether the children's space is mapped and the chain of `ranges` tables to
+the CPU's (innermost first) in place of a translate function;
+`FdtAddressContext.translate` folds an address through the chain
+(`translateThroughFdtRangesChain`).  A context captures nothing, and the
+walk's five state holds go.
+
+**Boot entries hold no boot state.**  `bootAndInitialiseRPi5` and
+`bootAndInitialiseQemuVirt` are inline, so the halting wrappers that discard
+the booted state let it die at the install; the exerciser's object list is
+inline, so the board's table-page function is called rather than held as a
+closure (three holds; two test-only reach entries).
+
+**Round-lock fuel on a word.**  `acquireShootdownRoundLockServicingSelf.go`
+counts its fuel on a `UInt64`, so a turn subtracts no number.
+
+**Instruction-cache ledger as two state words.**  The ledger's list with
+spare cells becomes a code (0 none, 1 one page's `IC IVAU`, otherwise
+`IC IALLUIS`) and a page in `SystemState`; a second page merges into
+`IC IALLUIS`, so a multi-page teardown owes one domain-wide invalidate, and
+the drain clears the code in place.  The page unify (`DC CVAU` then
+`IC IVAU`) moves to the physical-write ledger as `PhysicalWrite.unifyPage`
+(tag 6, stores nothing), so the unify arm reads no ledger slot (a check on
+the slot would make a refusal read unprojected state).  Seven allocation
+rows and two loop rows retire; the coverage order is proof vocabulary and
+the suite decides it at compile time.  New Tier 0 check
+`scripts/check_physical_write_tags.py` holds `PhysicalWrite.tag` equal to
+the HAL's `PHYSICAL_WRITE_*` constants, constructor by constructor (tested
+by moving the unify constant: it fails naming it).  No per-arm write-bound
+statement exists yet; the unify arm records one ledger entry.
+
+**No workstream code in any name** (WS-IN closed).  Suites named after
+audits are named for what they test (`TypedHelperSuite`,
+`PlatformBootSuite`, `CheckedStoreCoverageSuite`, `HardwareBindingSuite`);
+test functions, runners and fixtures lose their audit prefixes; the donation
+and budget trace scenarios are `SCD-*` and `SCB-*`; proof hypotheses and
+binders get names; the toolchain-proposal workflow labels its issue
+`lean-toolchain` and creates the label if missing; the HAL reports
+`[boot] GIC initialized`.  `scripts/identifier_naming_baseline.json` is
+empty.  Branches that predate this version run
+`rename_identifier_baseline.py` (kept with the audit notes) before taking
+main.
+
 ## v0.37.208 — Tests run proof-only specifications through generated copies
 
 The compiled-reach test-only list goes from 902 entries to 158, and no pin

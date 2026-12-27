@@ -63,7 +63,7 @@ result where it is computed and the nested tuple is never built. -/
     (x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   -- KSC-1: everything the commit reads of the pre-state is captured here, before
   -- the dispatch consumes `st` — the caller, the reschedule flags (`numCores`
@@ -227,10 +227,10 @@ theorem syscallDispatchCrossCoreStep_restoreTarget (ctx : LabelingContext)
 crosses the entry's effects where an optional thread would be a cell. -/
 @[inline] def currentAsCode :
     (PerCoreFlags × List CoreId × List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) →
     (PerCoreFlags × List CoreId × List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64)
   | (a, b, c, d, e, f, g, h) => (a, b, c, d, e, f, g, SeLe4n.ThreadId.linkCode h)
 
@@ -265,7 +265,7 @@ value-returning syscall builds neither its outcome nor its frame. -/
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   let callerCode := st.scheduler.currentCode.get execCore
   let pending0 := reschedulePendingSnapshot st

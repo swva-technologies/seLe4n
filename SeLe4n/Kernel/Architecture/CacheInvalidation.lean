@@ -277,7 +277,7 @@ is per-line and cleaning extra lines is always safe (it writes back data that
 was going to be written back anyway) — never the reverse.  Read on the
 addresses' words: `b` is past `base` and its offset from `base`, one
 subtraction, leaves room for `s` bytes within `size` (`byteRangeContains_iff`). -/
-def byteRangeContains (base : SeLe4n.PAddr) (size : Nat)
+noncomputable def byteRangeContains (base : SeLe4n.PAddr) (size : Nat)
     (b : SeLe4n.PAddr) (s : Nat) : Bool :=
   base.word ≤ b.word && (b.word - base.word).toNat + s ≤ size
 
@@ -336,7 +336,7 @@ instruction sequence provably does at least as much.
 - `cleanRangeIallu b s` invalidates domain-wide *and* cleans `[b, b+s)`, so it
   covers `iallu`, any `ivauPage`, a `unifyPage` whose page lies inside the
   cleaned range, and a `cleanRangeIallu` whose range it contains. -/
-def ICacheInvalidation.covers : ICacheInvalidation → ICacheInvalidation → Bool
+noncomputable def ICacheInvalidation.covers : ICacheInvalidation → ICacheInvalidation → Bool
   | .iallu,              .iallu              => true
   | .iallu,              .ivauPage _         => true
   | .iallu,              .unifyPage _        => false
@@ -431,92 +431,112 @@ theorem ICacheInvalidation.covers_trans {a b c : ICacheInvalidation}
     simp_all [ICacheInvalidation.covers] <;>
     exact byteRangeContains_trans hab hbc
 
-/-- **WS-SM SM7.D**: accumulate one operand into the pending-maintenance
-ledger.
+/-- **The instruction-cache maintenance a transition owes, as two words**: a
+code and a page.  Code `0` owes nothing, `1` owes `IC IVAU` over the page at
+`page`, and any other code owes `IC IALLUIS` (`ops`).  It holds invalidations
+only: every operand recorded into it is an `ivauPage` or `iallu`, which are
+totally ordered by coverage once two pages meet — `iallu` covers every
+`ivauPage` (`ICacheInvalidation.covers`) — so the merge of two different pages
+is `iallu`, sound and no costlier than the per-page loop it replaces.  A
+`unifyPage` cannot be merged that way (`iallu` performs no clean to the Point
+of Unification), so a unify is never recorded here: it rides the physical write
+ledger (`PhysicalWrite.unifyPage`).  Held in the state as two scalar fields
+(`SystemState.icacheOwedCode`, `icacheOwedPage`), so recording and draining it
+write two words in place and build nothing. -/
+structure IcacheOwed where
+  /-- `0` nothing owed, `1` one page's `IC IVAU`, anything else `IC IALLUIS`. -/
+  code : UInt8
+  /-- The page a code-`1` ledger owes its invalidation for. -/
+  page : SeLe4n.PAddr
 
-The ledger is a **list**, appended in the order the transitions recorded, and
-drained wholesale by the runtime.  Nothing is ever collapsed away except an
-operand already *covered* by an entry the ledger holds — the only reduction
-that provably discharges the dropped obligation.  A transition that records
-maintenance therefore always leaves the ledger owing at least that operand
-(`recordIcacheMaintenanceList_covered`), whatever it already held. -/
-noncomputable def recordIcacheMaintenanceList (ops : List ICacheInvalidation)
-    (op : ICacheInvalidation) : List ICacheInvalidation :=
-  if ops.any (fun a => a.covers op) then ops else ops ++ [op]
+namespace IcacheOwed
 
-/-- **WS-SM SM7.D**: recording into an empty ledger records the operand
-verbatim — the case every live seam hits (one maintenance-bearing transition
-per syscall, drained at the syscall boundary), so the runtime emits the model's
-*precise* operand. -/
-@[simp] theorem recordIcacheMaintenanceList_nil (op : ICacheInvalidation) :
-    recordIcacheMaintenanceList [] op = [op] := rfl
+/-- The ledger that owes nothing. -/
+@[inline] def none : IcacheOwed := ⟨0, SeLe4n.PAddr.ofWord 0⟩
 
-/-- **WS-SM SM7.D**: the ledger is never emptied by accumulation. -/
-theorem recordIcacheMaintenanceList_ne_nil (ops : List ICacheInvalidation)
-    (op : ICacheInvalidation) : recordIcacheMaintenanceList ops op ≠ [] := by
-  unfold recordIcacheMaintenanceList
-  split
-  · rename_i h
-    intro hnil
-    simp [hnil] at h
-  · simp
+/-- **The operands the ledger owes**, as the HAL emits them
+(`Platform.FFI.completeIcacheMaintenance`). -/
+noncomputable def ops (o : IcacheOwed) : List ICacheInvalidation :=
+  if o.code = 0 then [] else if o.code = 1 then [.ivauPage o.page] else [.iallu]
 
-/-- **WS-SM SM7.D**: the exactness property the closure rests on — after
-recording `op`, the ledger holds an entry that covers `op`.  Draining the
-ledger therefore discharges every obligation any transition recorded, with no
-appeal to an ordering on operands. -/
-theorem recordIcacheMaintenanceList_covered (ops : List ICacheInvalidation)
-    (op : ICacheInvalidation) :
-    ∃ a ∈ recordIcacheMaintenanceList ops op, a.covers op = true := by
-  unfold recordIcacheMaintenanceList
-  split
-  · rename_i h
-    obtain ⟨a, ha, hcov⟩ := List.any_eq_true.mp h
-    exact ⟨a, ha, hcov⟩
-  · exact ⟨op, by simp, by simp⟩
+@[simp] theorem ops_none : none.ops = [] := rfl
 
-/-- **WS-SM SM7.D**: recording preserves every entry already owed — an earlier
-obligation is never dropped by a later record. -/
-theorem recordIcacheMaintenanceList_mem_of_mem {ops : List ICacheInvalidation}
-    {a : ICacheInvalidation} (op : ICacheInvalidation) (h : a ∈ ops) :
-    a ∈ recordIcacheMaintenanceList ops op := by
-  unfold recordIcacheMaintenanceList
-  split
-  · exact h
-  · exact List.mem_append_left _ h
+/-- **Record one page's invalidation**: into an empty ledger, the page itself; into
+a ledger that already owes this page's invalidation or `IC IALLUIS`, nothing
+changes; a second page turns the ledger into `IC IALLUIS`. -/
+@[inline] def recordIvau (o : IcacheOwed) (p : SeLe4n.PAddr) : IcacheOwed :=
+  if o.code = 0 then ⟨1, p⟩
+  else if o.code = 1 then (if o.page.word = p.word then o else ⟨2, o.page⟩)
+  else o
 
-/-- **WS-SM SM7.D**: recording appends at most one entry.  Together with the
-per-syscall drain (`clearIcacheMaintenance`, applied in the same atomic step
-that commits the transition), this bounds the ledger at the number of
-maintenance-bearing transitions in one syscall — one — so no capacity
-invariant is needed. -/
-theorem recordIcacheMaintenanceList_length_le (ops : List ICacheInvalidation)
-    (op : ICacheInvalidation) :
-    (recordIcacheMaintenanceList ops op).length ≤ ops.length + 1 := by
-  unfold recordIcacheMaintenanceList
-  split
-  · omega
-  · simp
+/-- **Record an invalidation operand**: a page's through `recordIvau`, and any
+other as `IC IALLUIS`.  Only invalidations are recorded
+(`ICacheInvalidation.invalidatesOnly`); a clean is never this ledger's to owe. -/
+@[inline] def record (o : IcacheOwed) (op : ICacheInvalidation) : IcacheOwed :=
+  match op with
+  | .ivauPage p => o.recordIvau p
+  | _ => ⟨2, o.page⟩
 
-/-- Whether some entry of `ops` covers `op`: `ops.any (·.covers op)` as a
-first-order loop, so the test passes no closure. -/
-def anyCovers (op : ICacheInvalidation) : List ICacheInvalidation → Bool
-  | [] => false
-  | a :: rest => a.covers op || anyCovers op rest
+/-- Recording one page into an empty ledger owes exactly that page: a single
+executable unmap emits `IC IVAU` over its page and nothing else. -/
+theorem ops_recordIvau_of_code {o : IcacheOwed} (h : o.code = 0) (p : SeLe4n.PAddr) :
+    (o.recordIvau p).ops = [.ivauPage p] := by
+  simp [recordIvau, ops, h]
 
-theorem anyCovers_eq_any (op : ICacheInvalidation) :
-    ∀ ops : List ICacheInvalidation, anyCovers op ops = ops.any (fun a => a.covers op)
-  | [] => rfl
-  | a :: rest => by simp [anyCovers, anyCovers_eq_any op rest]
+theorem ops_record_ivauPage_of_code {o : IcacheOwed} (h : o.code = 0) (p : SeLe4n.PAddr) :
+    (o.record (.ivauPage p)).ops = [.ivauPage p] :=
+  ops_recordIvau_of_code h p
 
-/-- `recordIcacheMaintenanceList` with its coverage test as `anyCovers`. -/
-def recordIcacheMaintenanceListImpl (ops : List ICacheInvalidation)
-    (op : ICacheInvalidation) : List ICacheInvalidation :=
-  if anyCovers op ops then ops else ops ++ [op]
+end IcacheOwed
 
-@[csimp] theorem recordIcacheMaintenanceList_eq_impl :
-    @recordIcacheMaintenanceList = @recordIcacheMaintenanceListImpl := by
-  funext ops op
-  simp only [recordIcacheMaintenanceList, recordIcacheMaintenanceListImpl, anyCovers_eq_any]
+/-- **The operands this ledger may owe**: invalidations, which `iallu` covers. -/
+noncomputable def ICacheInvalidation.invalidatesOnly : ICacheInvalidation → Bool
+  | .iallu => true
+  | .ivauPage _ => true
+  | _ => false
+
+namespace IcacheOwed
+
+/-- After a record, the ledger owes an operand covering the one recorded. -/
+theorem record_covered (o : IcacheOwed) {op : ICacheInvalidation}
+    (hInv : op.invalidatesOnly = true) :
+    ∃ a ∈ (o.record op).ops, a.covers op = true := by
+  cases op with
+  | iallu => exact ⟨.iallu, by simp [record, ops], rfl⟩
+  | ivauPage p =>
+    simp only [record, recordIvau]
+    by_cases h0 : o.code = 0
+    · exact ⟨.ivauPage p, by simp [ops, h0], by simp [ICacheInvalidation.covers]⟩
+    · by_cases h1 : o.code = 1
+      · by_cases hp : o.page.word = p.word
+        · refine ⟨.ivauPage o.page, by simp [ops, h1, hp], ?_⟩
+          have : o.page = p := by cases hq : o.page; cases p; simp_all
+          simp [ICacheInvalidation.covers, this]
+        · exact ⟨.iallu, by simp [ops, h1, hp], rfl⟩
+      · exact ⟨.iallu, by simp [ops, h0, h1], rfl⟩
+  | unifyPage _ => simp [ICacheInvalidation.invalidatesOnly] at hInv
+  | cleanRangeIallu _ _ => simp [ICacheInvalidation.invalidatesOnly] at hInv
+
+/-- A record never loses an obligation: everything owed before is covered after. -/
+theorem record_keeps (o : IcacheOwed) (op : ICacheInvalidation) {a : ICacheInvalidation}
+    (ha : a ∈ o.ops) : ∃ b ∈ (o.record op).ops, b.covers a = true := by
+  have h0 : o.code ≠ 0 := by intro h; simp [ops, h] at ha
+  by_cases h1 : o.code = 1
+  · have hA : a = .ivauPage o.page := by simpa [ops, h1] using ha
+    subst hA
+    cases op with
+    | ivauPage p =>
+      by_cases hp : o.page.word = p.word
+      · exact ⟨.ivauPage o.page, by simp [record, recordIvau, ops, h1, hp],
+          by simp [ICacheInvalidation.covers]⟩
+      · exact ⟨.iallu, by simp [record, recordIvau, ops, h1, hp], rfl⟩
+    | _ => exact ⟨.iallu, by simp [record, ops], rfl⟩
+  · have hA : a = .iallu := by simpa [ops, h0, h1] using ha
+    subst hA
+    cases op with
+    | ivauPage p => exact ⟨.iallu, by simp [record, recordIvau, ops, h0, h1], rfl⟩
+    | _ => exact ⟨.iallu, by simp [record, ops], rfl⟩
+
+end IcacheOwed
 
 end SeLe4n.Kernel.Architecture
