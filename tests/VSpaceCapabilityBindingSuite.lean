@@ -13,6 +13,7 @@ import SeLe4n.Kernel.Architecture.VSpace
 import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.InvariantChecks
+import SeLe4n.Testing.HardwareCaches
 import SeLe4n.Platform.Boot
 import SeLe4n.Testing.SpecCopies
 
@@ -1485,7 +1486,7 @@ private def runCarvedRootChecks : IO Unit := do
          (stLive.objects[SeLe4n.ObjId.ofNat 981]?).isNone &&
          (stLive.objects[SeLe4n.ObjId.ofNat 982]?).isNone &&
          stLive.asidLookup one == none && stLive.asidLookup (SeLe4n.ASID.ofNat 2) == none &&
-         (Architecture.shootdownPostedOps st1 stLive).contains (Architecture.encodeAsidInvalidation one))
+         (SeLe4n.Testing.owedBy stLive Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))
       -- Nothing carved survives, so the next carve through the childless
       -- capability resets it (seL4 resets inside Retype).
       match runAll stLive [decodeCarve slotUtRetype vspaceRootTag 980 12, .assign 980] with
@@ -2727,7 +2728,7 @@ private def runFinalDeleteRetireChecks : IO Unit := do
       assertBool "the root is retired, its ASID released and unrecorded"
         ((rootAt st1 980).isNone && st1.asidLookup one == none && !recordsChildAt st1 carveUt 980)
       assertBool "and its ASID gets an acknowledged .aside1 round"
-        ((Architecture.shootdownPostedOps st st1).contains (Architecture.encodeAsidInvalidation one))
+        ((SeLe4n.Testing.owedBy st1 Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))
   -- An unassigned root (carved, never given an ASID): its last capability's
   -- delete retires it and releases nothing, so the ledger owes no ASID
   -- invalidation (seL4's `deleteASID` runs only for a mapped root; the HAL
