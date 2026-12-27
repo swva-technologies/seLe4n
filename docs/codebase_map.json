@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "pins-ipc",
-      "commit_sha": "d04218b30689866c21b2dbffe2b4579487844f64",
-      "tree_sha": "752bfdf6e1c19f53efb128af1f30143d438c7620",
-      "committed_at_utc": "2026-12-27T05:03:01+00:00"
+      "commit_sha": "f794d6bbac4fe2daab1f850e0fa205ac21c533bf",
+      "tree_sha": "7c8ed475de0f138eee777de1f4e97613b1b8dbf8",
+      "committed_at_utc": "2026-12-27T05:52:03+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "fe912d588c8067227d54ac22a8953f231154473914038826fbf83e3583e91371"
+    "source_digest": "aab666566baa9c8378e838bef68826744d9584a98241f5bc63d79e7ab4bb4fe5"
   },
   "summary": {
     "module_count": 851,
-    "declaration_count": 41038
+    "declaration_count": 41034
   },
   "readme_sync": {
     "version": "0.37.210",
     "lean_toolchain": "v4.37.1",
     "production_files": 785,
-    "production_loc": 682611,
+    "production_loc": 682551,
     "test_files": 66,
     "test_loc": 85563,
-    "proved_theorem_lemma_decls": 27085,
+    "proved_theorem_lemma_decls": 27083,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -420684,7 +420684,7 @@
     {
       "module": "SeLe4n.Kernel.SchedContext.PriorityManagementPerCore",
       "path": "SeLe4n/Kernel/SchedContext/PriorityManagementPerCore.lean",
-      "declaration_count": 32,
+      "declaration_count": 28,
       "declarations": [
         {
           "kind": "def",
@@ -420700,59 +420700,10 @@
           ]
         },
         {
-          "kind": "def",
-          "name": "priorityRescheduleOnCoreState",
-          "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreState",
-          "line": 74,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.CoreId",
-            "SeLe4n.Kernel.handleRescheduleOnCoreState",
-            "SeLe4n.Model.SystemState"
-          ]
-        },
-        {
-          "kind": "theorem",
-          "name": "priorityRescheduleOnCore_eq_state",
-          "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore_eq_state",
-          "line": 82,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.CoreId",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreState",
-            "SeLe4n.Kernel.handleRescheduleSgiOnCore_eq_state",
-            "SeLe4n.Model.SystemState"
-          ]
-        },
-        {
-          "kind": "def",
-          "name": "priorityRescheduleOnCoreImpl",
-          "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreImpl",
-          "line": 102,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.CoreId",
-            "SeLe4n.Kernel.Concurrency.SgiKind",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreState",
-            "SeLe4n.Model.KernelError",
-            "SeLe4n.Model.SystemState"
-          ]
-        },
-        {
-          "kind": "theorem",
-          "name": "priorityRescheduleOnCore_eq_impl",
-          "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore_eq_impl",
-          "line": 112,
-          "called": [
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreImpl",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreState",
-            "SeLe4n.Kernel.handleRescheduleSgiOnCore_eq_state"
-          ]
-        },
-        {
           "kind": "theorem",
           "name": "priorityRescheduleOnCore_sgi_shape",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore_sgi_shape",
-          "line": 131,
+          "line": 79,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -420764,7 +420715,7 @@
           "kind": "theorem",
           "name": "priorityRescheduleOnCore_no_preempt",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore_no_preempt",
-          "line": 156,
+          "line": 104,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore",
@@ -420775,7 +420726,7 @@
           "kind": "theorem",
           "name": "priorityRescheduleOnCore_state_cases",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore_state_cases",
-          "line": 168,
+          "line": 116,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -420788,7 +420739,7 @@
           "kind": "theorem",
           "name": "markKeyChangeFor_migrate_reprioritiseThread_objects_invExt",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.markKeyChangeFor_migrate_reprioritiseThread_objects_invExt",
-          "line": 197,
+          "line": 145,
           "called": [
             "SeLe4n.DomainId",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -420809,7 +420760,7 @@
           "kind": "def",
           "name": "applyPriorityChangeOnCore",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
-          "line": 216,
+          "line": 164,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -420830,7 +420781,7 @@
           "kind": "theorem",
           "name": "applyPriorityChangeOnCore_no_preempt",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore_no_preempt",
-          "line": 231,
+          "line": 179,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
@@ -420850,7 +420801,7 @@
           "kind": "def",
           "name": "setPriorityOnCore",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore",
-          "line": 254,
+          "line": 202,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -420868,7 +420819,7 @@
           "kind": "def",
           "name": "setMCPriorityOnCore",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore",
-          "line": 273,
+          "line": 221,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -420889,7 +420840,7 @@
           "kind": "def",
           "name": "applyPriorityChangeState",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeState",
-          "line": 301,
+          "line": 249,
           "called": [
             "SeLe4n.Kernel.SchedContext.PriorityManagement.migrateRunQueueBucketOnCore",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.reprioritiseThread",
@@ -420905,7 +420856,7 @@
           "kind": "theorem",
           "name": "applyPriorityChangeState_eq",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeState_eq",
-          "line": 310,
+          "line": 258,
           "called": [
             "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeState",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.migrateRunQueueBucketOnCore",
@@ -420924,7 +420875,7 @@
           "kind": "def",
           "name": "setPriorityPerform",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityPerform",
-          "line": 326,
+          "line": 274,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeState",
@@ -420941,16 +420892,14 @@
           "kind": "theorem",
           "name": "applyPriorityChangeOnCore_eq_perform",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore_eq_perform",
-          "line": 339,
+          "line": 287,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeState",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeState_eq",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreState",
-            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore_eq_state",
+            "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCore",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityPerform",
-            "SeLe4n.Kernel.runningCoreOf?",
+            "SeLe4n.Kernel.handleRescheduleSgiOnCore_eq_state",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.TCB",
@@ -420963,7 +420912,7 @@
           "kind": "def",
           "name": "setPriorityAdmitted",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityAdmitted",
-          "line": 376,
+          "line": 318,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.validatePriorityAuthority",
@@ -420977,7 +420926,7 @@
           "kind": "theorem",
           "name": "setPriorityOnCore_of_admitted",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_of_admitted",
-          "line": 386,
+          "line": 328,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore_eq_perform",
@@ -420995,7 +420944,7 @@
           "kind": "def",
           "name": "priorityRefusal",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRefusal",
-          "line": 409,
+          "line": 351,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
@@ -421009,7 +420958,7 @@
           "kind": "theorem",
           "name": "setPriorityOnCore_of_refused",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_of_refused",
-          "line": 417,
+          "line": 359,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRefusal",
@@ -421027,7 +420976,7 @@
           "kind": "def",
           "name": "setMCPriorityAdmitted",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityAdmitted",
-          "line": 442,
+          "line": 384,
           "called": [
             "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityAdmitted",
             "SeLe4n.Model.SystemState",
@@ -421039,7 +420988,7 @@
           "kind": "def",
           "name": "setMCPriorityPerform",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityPerform",
-          "line": 450,
+          "line": 392,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityPerform",
@@ -421055,7 +421004,7 @@
           "kind": "theorem",
           "name": "setMCPriorityOnCore_of_admitted",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore_of_admitted",
-          "line": 459,
+          "line": 401,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore_eq_perform",
@@ -421080,7 +421029,7 @@
           "kind": "theorem",
           "name": "setMCPriorityOnCore_of_refused",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore_of_refused",
-          "line": 493,
+          "line": 435,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRefusal",
@@ -421100,7 +421049,7 @@
           "kind": "theorem",
           "name": "setPriorityOnCore_authority_rejected",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_authority_rejected",
-          "line": 516,
+          "line": 458,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore",
@@ -421117,7 +421066,7 @@
           "kind": "theorem",
           "name": "setMCPriorityOnCore_authority_rejected",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore_authority_rejected",
-          "line": 524,
+          "line": 466,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore",
@@ -421134,7 +421083,7 @@
           "kind": "theorem",
           "name": "validatePriorityAuthority_ok_bounded",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.validatePriorityAuthority_ok_bounded",
-          "line": 533,
+          "line": 475,
           "called": [
             "SeLe4n.Kernel.SchedContext.PriorityManagement.validatePriorityAuthority",
             "SeLe4n.Model.TCB",
@@ -421146,7 +421095,7 @@
           "kind": "theorem",
           "name": "setPriorityOnCore_authority_bounded",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_authority_bounded",
-          "line": 544,
+          "line": 486,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -421165,7 +421114,7 @@
           "kind": "theorem",
           "name": "setMCPriorityOnCore_authority_bounded",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore_authority_bounded",
-          "line": 557,
+          "line": 499,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -421184,7 +421133,7 @@
           "kind": "theorem",
           "name": "setPriorityOnCore_no_caller",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_no_caller",
-          "line": 569,
+          "line": 511,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore",
@@ -421198,7 +421147,7 @@
           "kind": "theorem",
           "name": "setPriorityOnCore_raise_no_sgi",
           "full_name": "SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_raise_no_sgi",
-          "line": 579,
+          "line": 521,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -591428,7 +591377,7 @@
           "kind": "def",
           "name": "primitiveCoverageViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.primitiveCoverageViolations",
-          "line": 393,
+          "line": 391,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainWritePrimitives"
           ]
@@ -591437,28 +591386,28 @@
           "kind": "def",
           "name": "isProjectConstant",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant",
-          "line": 413,
+          "line": 411,
           "called": []
         },
         {
           "kind": "def",
           "name": "isAuxiliary",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isAuxiliary",
-          "line": 445,
+          "line": 443,
           "called": []
         },
         {
           "kind": "def",
           "name": "usesDirectly",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly",
-          "line": 450,
+          "line": 448,
           "called": []
         },
         {
           "kind": "def",
           "name": "storesVia",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.storesVia",
-          "line": 482,
+          "line": 480,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant",
             "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly"
@@ -591468,7 +591417,7 @@
           "kind": "def",
           "name": "storesObject",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.storesObject",
-          "line": 490,
+          "line": 488,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.objectStoreSpellings",
             "SeLe4n.Testing.ReplyStackWriteCensus.storesVia"
@@ -591478,14 +591427,14 @@
           "kind": "def",
           "name": "chainWriteFrontier",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.chainWriteFrontier",
-          "line": 494,
+          "line": 492,
           "called": []
         },
         {
           "kind": "def",
           "name": "directWriteCandidates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.directWriteCandidates",
-          "line": 514,
+          "line": 512,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.chainWritePrimitives",
@@ -591498,7 +591447,7 @@
           "kind": "def",
           "name": "constructsChainRecord",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.constructsChainRecord",
-          "line": 526,
+          "line": 524,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainRecordConstructors",
             "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly"
@@ -591508,7 +591457,7 @@
           "kind": "def",
           "name": "reachesChainConstructor",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.reachesChainConstructor",
-          "line": 547,
+          "line": 545,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainRecordConstructors",
             "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant"
@@ -591518,7 +591467,7 @@
           "kind": "def",
           "name": "recordConstructingStoreCandidates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.recordConstructingStoreCandidates",
-          "line": 568,
+          "line": 566,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.constructsChainRecord",
@@ -591534,28 +591483,28 @@
           "kind": "inductive",
           "name": "ChainDiscipline",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
-          "line": 586,
+          "line": 584,
           "called": []
         },
         {
           "kind": "def",
           "name": "isChainForm",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isChainForm",
-          "line": 612,
+          "line": 610,
           "called": []
         },
         {
           "kind": "def",
           "name": "conclusionOf",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
-          "line": 618,
+          "line": 616,
           "called": []
         },
         {
           "kind": "def",
           "name": "isPredicate",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isPredicate",
-          "line": 625,
+          "line": 623,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf"
           ]
@@ -591564,7 +591513,7 @@
           "kind": "def",
           "name": "isChainPredicate",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isChainPredicate",
-          "line": 636,
+          "line": 634,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isChainForm",
             "SeLe4n.Testing.ReplyStackWriteCensus.isPredicate"
@@ -591574,7 +591523,7 @@
           "kind": "def",
           "name": "resultViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.resultViolations",
-          "line": 645,
+          "line": 643,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
             "SeLe4n.Testing.ReplyStackWriteCensus.isChainPredicate"
@@ -591584,14 +591533,14 @@
           "kind": "def",
           "name": "lenderPredicates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderPredicates",
-          "line": 673,
+          "line": 671,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderResultViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderResultViolations",
-          "line": 682,
+          "line": 680,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
             "SeLe4n.Testing.ReplyStackWriteCensus.lenderPredicates"
@@ -591601,7 +591550,7 @@
           "kind": "def",
           "name": "chainWriteRegistry",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.chainWriteRegistry",
-          "line": 705,
+          "line": 703,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
             "SeLe4n.Testing.ReplyStackWriteCensus.privateIn"
@@ -591611,7 +591560,7 @@
           "kind": "def",
           "name": "halfStepResolves",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves",
-          "line": 958,
+          "line": 956,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline"
           ]
@@ -591620,14 +591569,14 @@
           "kind": "def",
           "name": "halfStepResolves.go",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves.go",
-          "line": 961,
+          "line": 959,
           "called": []
         },
         {
           "kind": "def",
           "name": "disciplineViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.disciplineViolations",
-          "line": 974,
+          "line": 972,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
             "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves",
@@ -591640,35 +591589,35 @@
           "kind": "def",
           "name": "reconciliationViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.reconciliationViolations",
-          "line": 1018,
+          "line": 1016,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderFields",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderFields",
-          "line": 1062,
+          "line": 1060,
           "called": []
         },
         {
           "kind": "def",
           "name": "isFieldCopy",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isFieldCopy",
-          "line": 1068,
+          "line": 1066,
           "called": []
         },
         {
           "kind": "def",
           "name": "isEmptyFieldValue",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isEmptyFieldValue",
-          "line": 1075,
+          "line": 1073,
           "called": []
         },
         {
           "kind": "def",
           "name": "writesLenderField",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.writesLenderField",
-          "line": 1083,
+          "line": 1081,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isEmptyFieldValue",
             "SeLe4n.Testing.ReplyStackWriteCensus.isFieldCopy",
@@ -591679,14 +591628,14 @@
           "kind": "def",
           "name": "computationalConstants",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.computationalConstants",
-          "line": 1100,
+          "line": 1098,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderFieldWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderFieldWriter",
-          "line": 1112,
+          "line": 1110,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.computationalConstants",
@@ -591698,14 +591647,14 @@
           "kind": "inductive",
           "name": "LenderRecord",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord",
-          "line": 1129,
+          "line": 1127,
           "called": []
         },
         {
           "kind": "def",
           "name": "neutralLenderRecords",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.neutralLenderRecords",
-          "line": 1136,
+          "line": 1134,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord"
           ]
@@ -591714,7 +591663,7 @@
           "kind": "def",
           "name": "lenderRecordViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderRecordViolations",
-          "line": 1164,
+          "line": 1162,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord",
             "SeLe4n.Testing.ReplyStackWriteCensus.lenderResultViolations"
@@ -591724,7 +591673,7 @@
           "kind": "def",
           "name": "censusWitnessBareConsume",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessBareConsume",
-          "line": 1192,
+          "line": 1190,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.SystemState.consumeCallerReply",
@@ -591737,7 +591686,7 @@
           "kind": "def",
           "name": "censusWitnessDirectLinkWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDirectLinkWrite",
-          "line": 1203,
+          "line": 1201,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -591750,7 +591699,7 @@
           "kind": "def",
           "name": "censusWitnessRawTableWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessRawTableWrite",
-          "line": 1222,
+          "line": 1220,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ReplyId",
@@ -591762,7 +591711,7 @@
           "kind": "def",
           "name": "censusWitnessSplitHelper",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessSplitHelper",
-          "line": 1232,
+          "line": 1230,
           "called": [
             "SeLe4n.Kernel.Reply"
           ],
@@ -591772,7 +591721,7 @@
           "kind": "def",
           "name": "censusWitnessSplitWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessSplitWriter",
-          "line": 1239,
+          "line": 1237,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -591786,7 +591735,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedStoreHelper",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedStoreHelper",
-          "line": 1252,
+          "line": 1250,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.KernelObject",
@@ -591799,7 +591748,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedStoreWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedStoreWriter",
-          "line": 1256,
+          "line": 1254,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.ReplyId",
@@ -591812,7 +591761,7 @@
           "kind": "def",
           "name": "eq_censusWitnessUserNamed",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.eq_censusWitnessUserNamed",
-          "line": 1268,
+          "line": 1266,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -591825,7 +591774,7 @@
           "kind": "def",
           "name": "eq_1",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.eq_1",
-          "line": 1283,
+          "line": 1281,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -591838,7 +591787,7 @@
           "kind": "def",
           "name": "censusWitnessNoWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessNoWrite",
-          "line": 1290,
+          "line": 1288,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.SystemState",
@@ -591851,7 +591800,7 @@
           "kind": "def",
           "name": "censusWitnessCallerLink",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessCallerLink",
-          "line": 1296,
+          "line": 1294,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -591866,7 +591815,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedCallerLink",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedCallerLink",
-          "line": 1305,
+          "line": 1303,
           "called": [
             "SeLe4n.Kernel.replyWithCaller",
             "SeLe4n.Model.SystemState",
@@ -591881,7 +591830,7 @@
           "kind": "def",
           "name": "censusWitnessStasherOnly",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessStasherOnly",
-          "line": 1311,
+          "line": 1309,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
