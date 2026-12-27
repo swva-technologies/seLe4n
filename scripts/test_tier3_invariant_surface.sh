@@ -6106,11 +6106,11 @@ run_negative_check "INVARIANT" rg -n 'value != "disabled"' SeLe4n/Platform/Devic
 # and `ctx.translate childBase` alone is the negative below.)
 run_check "INVARIANT" rg -n -U 'match ctx\.translate childBase size with\n            \| none => none\n            \| some base =>\n              some \{ name := node\.name, base := \(SeLe4n\.PAddr\.ofNat base\), size, compatible \}' SeLe4n/Platform/DeviceTree.lean
 run_negative_check "INVARIANT" rg -n 'ctx\.translate childBase with' SeLe4n/Platform/DeviceTree.lean
-# (Round 6 gave `translate` its span argument, so the refusal is `fun _ _`; the
-# one-argument spelling is the negative, since it would not typecheck against a
-# context whose translation is interval-aware.)
-run_check "INVARIANT" rg -n -U '\| none => \{ addressCells := childAddressCells, sizeCells := childSizeCells,\n                translate := fun _ _ => none \}' SeLe4n/Platform/DeviceTree.lean
-run_negative_check "INVARIANT" rg -n 'translate := fun _ => none' SeLe4n/Platform/DeviceTree.lean
+# A bus with no `ranges` gives its children an unmapped context: the context is
+# data (`mapped := false`, no ranges chain), so it captures nothing; a context
+# holding a translate function is the negative.
+run_check "INVARIANT" rg -n -U '\| none => \{ addressCells := childAddressCells, sizeCells := childSizeCells,\n                mapped := false, rangesChain := \[\] \}' SeLe4n/Platform/DeviceTree.lean
+run_negative_check "INVARIANT" rg -n 'translate := fun' SeLe4n/Platform/DeviceTree.lean
 # NEGATIVE: the pre-round classifier, reporting the raw `reg` base.
 run_negative_check "INVARIANT" rg -n -U 'let base := match readBE64 regBytes 0 with \| some v => v\.toNat \| none => 0' SeLe4n/Platform/DeviceTree.lean
 # PR #892 review round 5 audit: the Lean and Rust device-tree walkers answer
@@ -9389,8 +9389,8 @@ run_check "INVARIANT" rg -n '^  , tcbEntry rpi5UntrustedTcbId rpi5UntrustedThrea
 run_check "INVARIANT" rg -n '^theorem rpi5DeploymentBootStateAt_initialThreadsStarted($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -U -n '^theorem rpi5BoundPlatformConfigAt_boot \(v : BCM2712Config\) \(hv : v\.Admissible\) :\n    bootFromPlatformCheckedStartedFor$' SeLe4n/Platform/RPi5/Deployment.lean
 run_negative_check "INVARIANT" rg -n 'maxHeartbeats' SeLe4n/Platform/RPi5/Deployment.lean SeLe4n/Platform/Boot/InitialThreads.lean SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
-run_check "INVARIANT" rg -n --glob '*PlatformSuite.lean' '^  deployment_starts_both_initial_threads$' tests
-run_check "INVARIANT" rg -n --glob '*PlatformSuite.lean' '^  boot_refuses_unstartable_initial_threads$' tests
+run_check "INVARIANT" rg -n --glob 'PlatformBootSuite.lean' '^  deployment_starts_both_initial_threads$' tests
+run_check "INVARIANT" rg -n --glob 'PlatformBootSuite.lean' '^  boot_refuses_unstartable_initial_threads$' tests
 
 # WS-BP BP8.1 slice 1: the image runs under QEMU, on `virt`.  The board is a
 # build-time choice with one home (`board.rs`), every board's shape is decided
@@ -14343,16 +14343,10 @@ run_negative_check "INVARIANT" rg -n -U '\| some v => v\.reservations\n         
 # The fixtures carry a real reservation block, so a blob without one is a
 # refusal rather than the shape every fixture happened to have.
 #
-# The suite is named after a closed audit phase, which the naming gate
-# grandfathers in the files that already carry it and refuses in new code.
-# `tests/*PlatformSuite.lean` resolves to exactly that one file, so these
-# anchors stay site-specific without propagating the phase code into a fresh
-# occurrence.  Renaming the suite is the real remedy and belongs to whatever
-# workstream next touches it, not to a device-tree cut.
-run_check "INVARIANT" rg -n -U 'private def emptyRsvBlock : Array UInt8 := be64 0 \+\+ be64 0' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n -U 'let offDtStruct := offMemRsvmap \+ emptyRsvBlock\.size' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n 'NEGATIVE audit an unterminated reservation block is refused' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n 'NEGATIVE audit a partial reserved-memory reg is refused' tests/*PlatformSuite.lean
+run_check "INVARIANT" rg -n -U 'private def emptyRsvBlock : Array UInt8 := be64 0 \+\+ be64 0' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n -U 'let offDtStruct := offMemRsvmap \+ emptyRsvBlock\.size' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n 'NEGATIVE audit an unterminated reservation block is refused' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n 'NEGATIVE audit a partial reserved-memory reg is refused' tests/PlatformBootSuite.lean
 
 # The selector's premise: sibling node names are unique (§2.2.3), so the
 # `find?`-style selectors in this file cannot silently read the first of two.
@@ -14364,8 +14358,8 @@ run_check "INVARIANT" rg -n -U 'match parseNodeContents v afterChild true seenNa
 # ...and a child's own level starts fresh, so a grandchild may reuse a name a
 # sibling of its parent took.
 run_check "INVARIANT" rg -n -U 'match parseNodeContents v nextOffset false \[\] \[\] fuel with' SeLe4n/Platform/DeviceTree.lean
-run_check "INVARIANT" rg -n 'NEGATIVE audit two siblings of one name are refused' tests/*PlatformSuite.lean
-run_check "INVARIANT" rg -n 'audit distinct sibling names both carve out' tests/*PlatformSuite.lean
+run_check "INVARIANT" rg -n 'NEGATIVE audit two siblings of one name are refused' tests/PlatformBootSuite.lean
+run_check "INVARIANT" rg -n 'audit distinct sibling names both carve out' tests/PlatformBootSuite.lean
 
 # ---------------------------------------------------------------------------
 # The RR7 audit round: the two header validators answer ONE question.  The four
@@ -14392,7 +14386,7 @@ run_negative_check "INVARIANT" rg -n '// Skip off_mem_rsvmap at 16\.' rust/sele4
 # The header-level cases are asserted at the validator, not through the walk:
 # five of the six blobs are refused by the walk too, so an end-to-end assertion
 # alone passes with the header check reverted.
-run_check "INVARIANT" rg -n 'fails header validation' tests/*PlatformSuite.lean
+run_check "INVARIANT" rg -n 'fails header validation' tests/PlatformBootSuite.lean
 run_check "INVARIANT" rg -n 'validate_fdt_header_rejects_each_layout_violation' rust/sele4n-hal/src/cmdline.rs
 run_check "INVARIANT" rg -n 'validate_fdt_header_requires_the_version_carrying_size_dt_struct' rust/sele4n-hal/src/cmdline.rs
 
