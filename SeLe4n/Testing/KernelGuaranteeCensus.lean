@@ -2198,6 +2198,8 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_of_stale,
   ``SeLe4n.Kernel.Architecture.detachWrites_length_le,
   ``SeLe4n.Kernel.Architecture.detachWrites_zeroPage_mem,
+  ``SeLe4n.Kernel.Architecture.pendingBounded.length_le,
+  ``SeLe4n.Kernel.Architecture.pendingBounded.owed_le,
   ``SeLe4n.Kernel.Architecture.resolveAsidRoot_invalid,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tlbInvalidationConsistent_perCore,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_icacheCoherent_perCore,

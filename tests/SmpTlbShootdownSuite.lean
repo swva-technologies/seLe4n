@@ -893,6 +893,11 @@ private def descAsidRetire : TlbShootdownDescriptor :=
 private def descFullFlush : TlbShootdownDescriptor :=
   { op := .vmalle1, initiator := core1, generation := 1 }
 
+-- Descriptor equality is structural and decidable (the kernel compares no
+-- descriptors, so it is decided here, not run).
+example : descUnmapPage = descUnmapPage := by decide
+example : descUnmapPage ≠ descLastLevel := by decide
+
 -- ----------------------------------------------------------------------------
 -- §3.1  Descriptor construction + operand round-trips (SM7.A.1)
 -- ----------------------------------------------------------------------------
@@ -913,8 +918,6 @@ private def runDescriptorChecks : IO Unit := do
     (descLastLevel.op.toOpTag == 3)
   assertBool "descriptor records its initiating core"
     (descAsidRetire.initiator == core2 && descUnmapPage.initiator == core0)
-  assertBool "descriptor equality is decidable and structural"
-    (descUnmapPage == descUnmapPage && !(descUnmapPage == descLastLevel))
 
 -- ----------------------------------------------------------------------------
 -- §3.2  The lanes: what the kernel keeps of the pending queues

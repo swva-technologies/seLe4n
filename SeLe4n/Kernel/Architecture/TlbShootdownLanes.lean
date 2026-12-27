@@ -112,7 +112,6 @@ theorem TlbInvalidation.ofWords_encode (op : TlbInvalidation) :
       TlbInvalidation.toAsid, TlbInvalidation.toVaddr, h1, h2]
     rfl
 
-
 /-- Two lanes' words never meet: a word index names one lane and one offset. -/
 theorem laneBase_add_inj {t c t' c' : CoreId} {k k' : Nat} (hk : k < laneWords)
     (hk' : k' < laneWords) (h : laneBase t c + k = laneBase t' c' + k') :
@@ -583,13 +582,6 @@ theorem clearTarget_comm (L : ShootdownLanes) (t₁ t₂ : CoreId) :
   simp only [word_clearTarget]
   by_cases h1 : t = t₁ <;> by_cases h2 : t = t₂ <;> by_cases h3 : k = 0 <;> simp [h1, h2, h3]
 
-/-- Emptying two lanes in either order leaves the same words. -/
-theorem clear_comm (L : ShootdownLanes) (t₁ c₁ t₂ c₂ : CoreId) :
-    (L.clear t₁ c₁).clear t₂ c₂ = (L.clear t₂ c₂).clear t₁ c₁ := by
-  apply ext; intro t c k hk
-  simp only [word_clear]
-  by_cases h1 : t = t₁ ∧ c = c₁ ∧ k = 0 <;> by_cases h2 : t = t₂ ∧ c = c₂ ∧ k = 0 <;> simp [h1, h2]
-
 /-- Emptying a target's lanes twice is emptying them once. -/
 theorem clearTarget_idem (L : ShootdownLanes) (t : CoreId) :
     (L.clearTarget t).clearTarget t = L.clearTarget t := by
@@ -597,21 +589,11 @@ theorem clearTarget_idem (L : ShootdownLanes) (t : CoreId) :
   simp only [word_clearTarget]
   by_cases h1 : t' = t <;> by_cases h3 : k = 0 <;> simp [h1, h3]
 
-/-- Emptying a lane twice is emptying it once. -/
-theorem clear_idem (L : ShootdownLanes) (t c : CoreId) :
-    (L.clear t c).clear t c = L.clear t c := by
-  apply ext; intro t' c' k hk
-  simp only [word_clear]
-  by_cases h1 : t' = t ∧ c' = c ∧ k = 0 <;> simp [h1]
-
 /-- **Empty initiator `c`'s lanes on the targets `ts`**: what a catch-up writes. -/
 @[inline] def clearFrom (L : ShootdownLanes) (ts : List CoreId) (c : CoreId) : ShootdownLanes :=
   ts.foldl (fun L t => L.clear t c) L
 
 @[simp] theorem clearFrom_nil (L : ShootdownLanes) (c : CoreId) : L.clearFrom [] c = L := rfl
-
-theorem clearFrom_cons (L : ShootdownLanes) (t : CoreId) (ts : List CoreId) (c : CoreId) :
-    L.clearFrom (t :: ts) c = (L.clear t c).clearFrom ts c := rfl
 
 end ShootdownLanes
 

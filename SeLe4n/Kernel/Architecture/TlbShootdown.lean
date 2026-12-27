@@ -241,7 +241,12 @@ structure TlbShootdownDescriptor where
   op : TlbInvalidation
   initiator : CoreId
   generation : Nat
-  deriving DecidableEq
+
+/-- `TlbShootdownDescriptor`'s equality, for proofs only: the descriptors are
+ghost and nothing compiled compares them (WS-KI KI4). -/
+noncomputable instance : DecidableEq TlbShootdownDescriptor :=
+  decEqVia (fun d => (d.op, d.initiator, d.generation)) fun a b h => by
+    cases a; cases b; simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl, rfl⟩ := h; rfl
 
 /-- `TlbShootdownDescriptor`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -585,11 +590,6 @@ Matches the Rust `ShootdownAckSlot.acked_gen` boot value. -/
     initial.ackOnCore c = true := by
   simp [initial, ackOnCore, ackedGenOnCore, roundGeneration, SeLe4n.GhostVector.replicate_get]
 
-/-- **WS-SM SM7.F.3**: no round has been opened at boot, so the
-generation counter starts at `0` — a value no descriptor ever carries
-(`beginShootdownRound{,For}` stamps `roundGeneration + 1`). -/
-@[simp] theorem initial_roundGeneration : initial.roundGeneration = 0 := SeLe4n.Erased.out_mk 0
-
 end TlbShootdownState
 
 -- ============================================================================
@@ -650,9 +650,6 @@ def pendingBounded (st : TlbShootdownState) : Prop :=
 /-- The descriptors initiator `c` has queued on a target, in order. -/
 noncomputable def owedBy (c : CoreId) (q : List TlbShootdownDescriptor) : List TlbShootdownDescriptor :=
   q.filter (·.initiator = c)
-
-theorem owedBy_def (c : CoreId) (q : List TlbShootdownDescriptor) :
-    owedBy c q = q.filter (·.initiator = c) := rfl
 
 /-- Under the tie, no initiator owes a target more than a lane holds. -/
 theorem pendingBounded.owed_le {st : TlbShootdownState} (h : pendingBounded st) (t c : CoreId) :
@@ -891,25 +888,13 @@ theorem filter_pushOwedFor (q : List TlbShootdownDescriptor) (d : TlbShootdownDe
 /-- **WS-SM SM7.A.6**: post `d` on `target`'s queue: the queue, which is
 proof-only, takes `pushOwedFor`, and the lane of `target` and `d`'s initiator
 takes the same posting (`ShootdownLanes.enqueue`), so the two stay tied
-(`enqueueShootdownOrCoalesce_preserves_pendingBounded`).  The kernel runs it
-as `postRoundOwed`, which reads no descriptor. -/
+(`enqueueShootdownOrCoalesce_preserves_pendingBounded`).  The kernel runs the
+round's postings as `postShootdownRoundCoalescingOnce`, which reads no
+descriptor. -/
 noncomputable def enqueueShootdownOrCoalesce (st : TlbShootdownState) (target : CoreId)
     (d : TlbShootdownDescriptor) : TlbShootdownState :=
   { st.setPendingOnCore target (pushOwedFor (st.pendingOnCore target) d) with
       lanes := st.lanes.enqueue target d.initiator d.op }
-
-/-- The posting as the kernel runs it: `initiator` posts `op` on `target` in
-the round opened from `sd`.  Only the lane is written; the descriptor exists
-for the proof-only queue (`postRoundOwed_eq`). -/
-@[inline] def postRoundOwed (st sd : TlbShootdownState) (target initiator : CoreId)
-    (op : TlbInvalidation) : TlbShootdownState :=
-  { st.setPendingOnCore target (pushOwedFor (st.pendingOnCore target) (roundDescriptor sd initiator op)) with
-      lanes := st.lanes.enqueue target initiator op }
-
-theorem postRoundOwed_eq (st sd : TlbShootdownState) (target initiator : CoreId)
-    (op : TlbInvalidation) :
-    postRoundOwed st sd target initiator op =
-      enqueueShootdownOrCoalesce st target (roundDescriptor sd initiator op) := rfl
 
 @[simp] theorem enqueueShootdownOrCoalesce_pending_self (st : TlbShootdownState)
     (target : CoreId) (d : TlbShootdownDescriptor) :
@@ -2054,13 +2039,6 @@ theorem beginShootdownRoundFor_lanes (st : TlbShootdownState)
     foldl_setAckedGen_lanes]
   rfl
 
-@[simp] theorem beginShootdownRoundFor_openedThroughOnCore_self (st : TlbShootdownState)
-    (initiator : CoreId) (targets : List CoreId) :
-    (beginShootdownRoundFor st initiator targets).openedThroughOnCore initiator =
-      st.roundGeneration + 1 := by
-  unfold beginShootdownRoundFor
-  rw [TlbShootdownState.setOpenedThroughOnCore_openedThroughOnCore_self]
-
 /-- **WS-SM SM7.F.3**: opening a masked round preserves
 well-formedness. -/
 theorem beginShootdownRoundFor_preserves_ackBounded {st : TlbShootdownState}
@@ -2281,9 +2259,6 @@ theorem completeShootdownOnCoreFrom_eq (st : TlbShootdownState) (c i : CoreId) :
     completeShootdownOnCoreFrom st c i =
       acknowledgeShootdown (drainShootdownsFrom st c i).2 c (st.openedThroughOnCore i) := rfl
 
-theorem completeShootdownOnCoreFrom_lanes (st : TlbShootdownState) (c i : CoreId) :
-    (completeShootdownOnCoreFrom st c i).lanes = st.lanes.clear c i := rfl
-
 @[simp] theorem completeShootdownOnCoreFrom_openedThroughOnCore (st : TlbShootdownState)
     (c i c' : CoreId) :
     (completeShootdownOnCoreFrom st c i).openedThroughOnCore c' = st.openedThroughOnCore c' := rfl
@@ -2368,11 +2343,6 @@ theorem completeShootdownOnCoreFrom_frame_ack (st : TlbShootdownState)
     (completeShootdownOnCoreFrom st c i).ackOnCore c' = st.ackOnCore c' := by
   rw [completeShootdownOnCoreFrom_eq, acknowledgeShootdown_ackOnCore_ne _ _ h,
       drainShootdownsFrom_frame_ack]
-
-/-- **WS-SM SM7.F.3**: the initiator's round step never allocates a round. -/
-theorem completeShootdownOnCoreFrom_frame_roundGeneration
-    (st : TlbShootdownState) (c i : CoreId) :
-    (completeShootdownOnCoreFrom st c i).roundGeneration = st.roundGeneration := rfl
 
 /-- **WS-SM SM7.F.3**: the initiator's round step keeps the lanes tied. -/
 theorem completeShootdownOnCoreFrom_preserves_pendingBounded

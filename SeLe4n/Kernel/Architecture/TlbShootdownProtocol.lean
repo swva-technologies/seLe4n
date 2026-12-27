@@ -880,7 +880,6 @@ theorem handleTlbShootdownReqOnCore_idempotent (st : SystemState)
   · rw [handleTlbShootdownReqOnCore_tlbShootdown_eq]
     exact ShootdownLanes.clearTarget_idem _ _
 
-
 -- ============================================================================
 -- SM7.F.3 — The initiator's handler (the deferred catch-up's step)
 -- ============================================================================
@@ -1261,8 +1260,6 @@ theorem tlbShootdownBroadcast_invalidates_unmap_target
     tlbShootdownBroadcast_invalidatesAllCores views initiator
       (shootdownTargets_cover initiator) _ c
       (encodePageInvalidation_matches asid vaddr hA hV)
-
-
 
 -- ============================================================================
 -- SM7.B.12 — Cross-cluster path via `.outer` sharing
@@ -2391,16 +2388,6 @@ theorem vspaceUnmapPageWithShootdown_remote_retire_removes
 -- ============================================================================
 -- SM7.B — Positive diff characterization + coalescing-round capstones
 -- ============================================================================
-
-theorem foldl_enqueueShootdownOrCoalesce_roundGeneration (targets : List CoreId) :
-    ∀ (sd : TlbShootdownState) (d : TlbShootdownDescriptor),
-      (targets.foldl (fun s c => enqueueShootdownOrCoalesce s c d) sd).roundGeneration =
-        sd.roundGeneration := by
-  induction targets with
-  | nil => intro sd d; rfl
-  | cons t ts ih =>
-    intro sd d
-    rw [List.foldl_cons, ih, enqueueShootdownOrCoalesce_roundGeneration]
 
 /-- WS-ZA ZA5.4: the coalescing enqueue leaves the target holding a
 descriptor of the request's generation and initiator: the request itself, or

@@ -2093,19 +2093,6 @@ theorem handleTlbShootdownReqOnCorePerCore_preserves_ackBounded
   rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq]
   exact handleTlbShootdownReqOnCore_preserves_ackBounded hW c
 
-/-- **WS-SM SM7.F.3 (PR #854 review)**: the initiator per-core handler frames
-the round counter and every core's last opened round — it acknowledges, it
-never opens. -/
-theorem handleTlbShootdownReqOnCorePerCoreFrom_roundGeneration
-    (st : SystemState) (c i : CoreId) :
-    (handleTlbShootdownReqOnCorePerCoreFrom st c i).tlbShootdown.roundGeneration
-      = st.tlbShootdown.roundGeneration := rfl
-
-theorem handleTlbShootdownReqOnCorePerCoreFrom_openedThroughOnCore
-    (st : SystemState) (c i c' : CoreId) :
-    (handleTlbShootdownReqOnCorePerCoreFrom st c i).tlbShootdown.openedThroughOnCore c'
-      = st.tlbShootdown.openedThroughOnCore c' := rfl
-
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the initiator per-core handler
 preserves well-formedness, for an initiator whose round has been opened. -/
 theorem handleTlbShootdownReqOnCorePerCoreFrom_preserves_ackBounded
