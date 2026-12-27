@@ -28,7 +28,7 @@ relations the Rust side depends on:
   5. (WS-BP BP3.2) the arena ends inside the kernel's reserved extent
      `[0, KERNEL_RESERVED_END)`, and `KERNEL_RESERVED_END` is the number the
      Lean side states
-     — read from the line `tests/Ak9PlatformSuite.lean` writes into
+     — read from the line `tests/PlatformBootSuite.lean` writes into
      `tests/fixtures/boot_map.expected`, so the extent the boot refuses
      untypeds over is the extent this link actually reserved;
   6. (WS-BP BP4.5) `__image_load_end`, the end of the extent the boot cleans to

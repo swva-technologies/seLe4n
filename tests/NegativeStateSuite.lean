@@ -1860,30 +1860,30 @@ def runWSH16LifecycleChecks : IO Unit := do
   IO.println "=== WS-H16/M-18 lifecycle negative checks ==="
 
   -- Fixture: state with an endpoint, a CNode (authority), and a TCB
-  let h16TargetId : SeLe4n.ObjId := ⟨150⟩
-  let h16CnodeId : SeLe4n.ObjId := ⟨151⟩
-  let h16TcbId : SeLe4n.ObjId := ⟨152⟩
-  let endpointAuthSlot : SeLe4n.Kernel.CSpaceAddr := { cnode := h16CnodeId, slot := SeLe4n.Slot.ofNat 0 }
+  let lifecycleTargetId : SeLe4n.ObjId := ⟨150⟩
+  let lifecycleCnodeId : SeLe4n.ObjId := ⟨151⟩
+  let lifecycleTcbId : SeLe4n.ObjId := ⟨152⟩
+  let endpointAuthSlot : SeLe4n.Kernel.CSpaceAddr := { cnode := lifecycleCnodeId, slot := SeLe4n.Slot.ofNat 0 }
 
-  let h16State : SystemState :=
+  let lifecycleState : SystemState :=
     (BootstrapBuilder.empty
-      |>.withObject h16TargetId (.endpoint {})
+      |>.withObject lifecycleTargetId (.endpoint {})
       -- Radix 1: the cleanup and read-only slot is slot 1, which a radix-0
       -- CNode has no entry for (WS-ZA ZA5.3 slot array).
-      |>.withObject h16CnodeId (.cnode (CNode.ofList 1 [
-          (SeLe4n.Slot.ofNat 0, (Capability.of (.object h16TargetId) (AccessRightSet.ofList [.read, .write]))),
-          (SeLe4n.Slot.ofNat 1, (Capability.of (.object h16TargetId) (AccessRightSet.ofList [.read])))
+      |>.withObject lifecycleCnodeId (.cnode (CNode.ofList 1 [
+          (SeLe4n.Slot.ofNat 0, (Capability.of (.object lifecycleTargetId) (AccessRightSet.ofList [.read, .write]))),
+          (SeLe4n.Slot.ofNat 1, (Capability.of (.object lifecycleTargetId) (AccessRightSet.ofList [.read])))
         ]))
-      |>.withObject h16TcbId (.tcb {
+      |>.withObject lifecycleTcbId (.tcb {
         tid := ⟨152⟩
         priority := ⟨10⟩
         domain := ⟨0⟩
-        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf h16CnodeId ⟨20⟩)
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf lifecycleCnodeId ⟨20⟩)
         ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
       })
-      |>.withLifecycleObjectType h16TargetId .endpoint
-      |>.withLifecycleObjectType h16CnodeId .cnode
-      |>.withLifecycleObjectType h16TcbId .tcb
+      |>.withLifecycleObjectType lifecycleTargetId .endpoint
+      |>.withLifecycleObjectType lifecycleCnodeId .cnode
+      |>.withLifecycleObjectType lifecycleTcbId .tcb
       |>.buildChecked)
 
   -- H16-NEG-02..06 (WS-ZA ZA5.4 part 14): the carve's refusals (NEG-01, the
@@ -1899,15 +1899,15 @@ def runWSH16LifecycleChecks : IO Unit := do
   let carveRefusalSlot (n : Nat) : SeLe4n.Kernel.CSpaceAddr := { cnode := carveRefusalCnId, slot := SeLe4n.Slot.ofNat n }
   let carveRefusalState : SystemState :=
     (BootstrapBuilder.empty
-      |>.withObject h16TargetId (.endpoint {})
+      |>.withObject lifecycleTargetId (.endpoint {})
       |>.withObject carveRefusalUtId (.untyped
           { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x2000 })
       |>.withObject carveRefusalCnId (.cnode (CNode.ofList 2 [
           (SeLe4n.Slot.ofNat 0, (Capability.of (.object carveRefusalUtId) (AccessRightSet.ofList [.read, .write, .retype]))),
           (SeLe4n.Slot.ofNat 1, (Capability.of (.object carveRefusalUtId) (AccessRightSet.ofList [.read, .write]))),
-          (SeLe4n.Slot.ofNat 2, (Capability.of (.object h16TargetId) (AccessRightSet.ofList [.read, .write, .retype])))
+          (SeLe4n.Slot.ofNat 2, (Capability.of (.object lifecycleTargetId) (AccessRightSet.ofList [.read, .write, .retype])))
         ]))
-      |>.withLifecycleObjectType h16TargetId .endpoint
+      |>.withLifecycleObjectType lifecycleTargetId .endpoint
       |>.withLifecycleObjectType carveRefusalUtId .untyped
       |>.withLifecycleObjectType carveRefusalCnId .cnode
       |>.buildChecked)
@@ -2049,7 +2049,7 @@ def runWSH16LifecycleChecks : IO Unit := do
   -- mismatch guard.
   expectErr "H16 carve from a non-untyped source"
     (SeLe4n.Kernel.untypedRetypeObject endpointAuthSlot ⟨162⟩
-      { endpointAuthSlot with slot := SeLe4n.Slot.ofNat 1 } .endpoint h16State)
+      { endpointAuthSlot with slot := SeLe4n.Slot.ofNat 1 } .endpoint lifecycleState)
     .untypedTypeMismatch
 
   -- H16-NEG-09: a carve from a device untyped → untypedDeviceRestriction
@@ -3262,7 +3262,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
   -- the binding).  This verifies that the state-aware production entry point
   -- enforces platform-specific bounds, closing the [2^width, 2^48) gap.
   let boundaryAsid : SeLe4n.ASID := ⟨1⟩
-  let vaddrAC4 : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat 0x1000)
+  let boundaryVaddr : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat 0x1000)
   let rootOid : SeLe4n.ObjId := ⟨500⟩
   let paddrAtBoundary : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^rpi5Width))  -- first address beyond the declared range
   let stRpi5 : SystemState :=
@@ -3276,7 +3276,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
               (asidEntryWord rootOid) })
       asidPools := AsidPoolTable.withPools [(boundaryAsid.poolSlot, ⟨501⟩)] }
   let resultReject := SeLe4n.Kernel.Architecture.vspaceMapPageCheckedWithFlushFromState
-    boundaryAsid vaddrAC4 paddrAtBoundary default stRpi5
+    boundaryAsid boundaryVaddr paddrAtBoundary default stRpi5
   match resultReject with
   | .error .addressOutOfBounds =>
     IO.println "positive check passed [AC4-A-01]: state-aware map rejects PA at 2^width on RPi5 (40-bit)"
@@ -3291,7 +3291,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
   -- so this uses the largest page-aligned PA below the declared bound.
   let paddrJustBelow : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^rpi5Width - 4096))
   let resultAccept := SeLe4n.Kernel.Architecture.vspaceMapPageCheckedWithFlushFromState
-    boundaryAsid vaddrAC4 paddrJustBelow default stRpi5
+    boundaryAsid boundaryVaddr paddrJustBelow default stRpi5
   match resultAccept with
   | .ok _ =>
     IO.println "positive check passed [AC4-A-02]: state-aware map accepts the largest page-aligned PA below 2^width on RPi5"
@@ -3417,7 +3417,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
 /-- Z8-L: Negative tests for SchedContext operations — covers error paths for
 bind to non-existent SC, double-bind, configure with zero period, admission
 control rejection, and unbind of unbound SC. -/
-def runZ8SchedContextNegativeChecks : IO Unit := do
+def runSchedContextNegativeChecks : IO Unit := do
   let st0 : SystemState := default
 
   -- Z8-L-01: Configure non-existent SchedContext
@@ -3485,7 +3485,7 @@ def runZ8SchedContextNegativeChecks : IO Unit := do
 -- AC1-G: S-01 regression test — hasSufficientBudget fail-closed
 -- ============================================================================
 
-def runAC1BudgetFailClosedChecks : IO Unit := do
+def runBudgetFailClosedChecks : IO Unit := do
   IO.println "── AC1-G: hasSufficientBudget fail-closed checks ──"
 
   let st0 : SystemState := default
@@ -3541,7 +3541,7 @@ def runAC1BudgetFailClosedChecks : IO Unit := do
 -- AC1-H: C-01 regression test — cspaceMint CDT absence vs cspaceMintWithCdt
 -- ============================================================================
 
-def runAC1CdtTrackingChecks : IO Unit := do
+def runMintCdtTrackingChecks : IO Unit := do
   IO.println "── AC1-H: cspaceMint CDT tracking checks ──"
 
   let st0 : SystemState := default
@@ -4156,9 +4156,9 @@ def main : IO Unit := do
   SeLe4n.Testing.runS2GCapabilityErrorTests
   SeLe4n.Testing.runS2HLifecycleErrorTests
   SeLe4n.Testing.runX2RuntimeInvariantTests
-  SeLe4n.Testing.runZ8SchedContextNegativeChecks
-  SeLe4n.Testing.runAC1BudgetFailClosedChecks
-  SeLe4n.Testing.runAC1CdtTrackingChecks
+  SeLe4n.Testing.runSchedContextNegativeChecks
+  SeLe4n.Testing.runBudgetFailClosedChecks
+  SeLe4n.Testing.runMintCdtTrackingChecks
   SeLe4n.Testing.runR1IpcCallPathSymmetryChecks
   SeLe4n.Testing.runR5EOrphanedSchedContextChecks
   SeLe4n.Testing.runWSRR8CSpaceSlotRangeChecks

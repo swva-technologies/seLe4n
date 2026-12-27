@@ -50,11 +50,11 @@ fi
 
 # WS-SM SM0.T — Reserved tier-4 slot for the SMP boot-check evidence.
 # At SM0 this is a SKIP-only stub; SM1.H..SM8.E populate the checks.
-sm0t_sub_args=()
+smp_bootcheck_args=()
 if [[ "${CONTINUE_MODE:-0}" -eq 1 ]]; then
-  sm0t_sub_args+=("--continue")
+  smp_bootcheck_args+=("--continue")
 fi
-run_gate_check "META" "${SCRIPT_DIR}/test_tier4_smp_bootcheck.sh" "${sm0t_sub_args[@]}"
+run_gate_check "META" "${SCRIPT_DIR}/test_tier4_smp_bootcheck.sh" "${smp_bootcheck_args[@]}"
 
 ensure_lake_available
 
