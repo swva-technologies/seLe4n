@@ -101,6 +101,26 @@ theorem untypedResetLength_toNat (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 
   exact UInt64.toNat_sub_of_le _ _
     (UInt64.le_iff_toNat_le.mpr (Nat.le_of_lt (untypedResetOffset_lt ut h)))
 
+/-- **A clear writes at most a page** (the bound the HAL's zero-range entry
+is held to): from a free index inside the region, the bytes from the chunk's
+start up to the index are at most a chunk, and a chunk is at most a page. -/
+theorem untypedResetLength_le (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0)
+    (hfi : fi.toNat ≤ ut.regionSize) : (untypedResetLength ut fi).toNat ≤ 4096 := by
+  rw [untypedResetLength_toNat ut h, untypedResetOffset_toNat ut h]
+  have hc := untypedResetChunkWord_le ut
+  have hfi0 : fi.toNat ≠ 0 := fun h0 => h (UInt64.toNat_inj.mp (by simpa using h0))
+  have hpos : 0 < (untypedResetChunkWord ut).toNat := by
+    unfold untypedResetChunkWord
+    split
+    · show 0 < ut.regionSizeWord.toNat
+      have : ut.regionSize = ut.regionSizeWord.toNat := rfl
+      omega
+    · decide
+  have hmod := Nat.mod_add_div (fi.toNat - 1) (untypedResetChunkWord ut).toNat
+  have hlt := Nat.mod_lt (fi.toNat - 1) hpos
+  rw [Nat.mul_comm] at hmod
+  omega
+
 /-- **One chunk of a reset**: the chunk below free index `fi` cleared (the
 model's memory and one ledger entry) and the capability in `src` given the
 chunk's start as its free index. -/
@@ -117,7 +137,7 @@ chunk's start as its free index. -/
 this call, clear chunk after chunk until the free index is `0` or the call
 reaches a preemption point (`deletePreemptAfter`).  Whether it finished is
 read afterwards from the capability's free index. -/
-def untypedResetLoop (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
+noncomputable def untypedResetLoop (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
     (st : SystemState) : SystemState :=
   if h : fi = 0 then st
   else if deletePreemptAfter units st then st
@@ -126,6 +146,46 @@ def untypedResetLoop (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
       (untypedResetChunk src ut fi st)
   termination_by fi.toNat
   decreasing_by exact untypedResetOffset_lt ut h
+
+/-- One chunk as compiled: the slot as its two words, and out of line, so the
+state it writes is its own and is updated in place. -/
+def untypedResetChunkW (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (ut : UntypedObject)
+    (fi : UInt64) (st : SystemState) : SystemState :=
+  untypedResetChunk ⟨cnode, slot⟩ ut fi st
+
+/-- The reset loop as compiled: the slot passed as its two words, so no
+address is built for a call, and each chunk out of line
+(`untypedResetChunkW`). -/
+def untypedResetLoopW (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (ut : UntypedObject)
+    (units fi : UInt64) (st : SystemState) : SystemState :=
+  if h : fi = 0 then st
+  else if deletePreemptAfter units st then st
+  else
+    untypedResetLoopW cnode slot ut (units + 1) (untypedResetOffset ut fi)
+      (untypedResetChunkW cnode slot ut fi st)
+  termination_by fi.toNat
+  decreasing_by exact untypedResetOffset_lt ut h
+
+theorem untypedResetLoopW_eq (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
+    (st : SystemState) :
+    untypedResetLoopW src.cnode src.slot ut units fi st = untypedResetLoop src ut units fi st := by
+  induction units, fi, st using untypedResetLoop.induct src ut with
+  | case1 => rw [untypedResetLoopW, untypedResetLoop]; simp
+  | case2 units fi st h hP => rw [untypedResetLoopW, untypedResetLoop]; simp [h, hP]
+  | case3 units fi st h hP ih =>
+    rw [untypedResetLoopW, untypedResetLoop]
+    simp only [h, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
+    exact ih
+
+/-- The loop's call as compiled: the address's two words handed to
+`untypedResetLoopW`. -/
+@[inline] def untypedResetLoopCode (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
+    (st : SystemState) : SystemState :=
+  untypedResetLoopW src.cnode src.slot ut units fi st
+
+@[csimp] theorem untypedResetLoop_eq_code : @untypedResetLoop = @untypedResetLoopCode := by
+  funext src ut units fi st
+  exact (untypedResetLoopW_eq src ut units fi st).symm
 
 /-- **The free index the reset loop leaves**: the loop's own recursion, reading
 only the free index and the preemption check.  The proofs read the loop's
@@ -445,21 +505,6 @@ theorem untypedRegionsCleared_of_capsKept {st st' : SystemState}
   · exact h0
   · rw [hk]; exact hC r' c' oid u hR' hT' hU' hD a (by omega) h2
 
-/-- **What a carve hands out is zero** (WS-UC UC8): with the regions cleared, a
-carve through a capability at an index at or past its free index, inside a RAM
-untyped's region, covers only zero bytes.  This is the fact that lets the carve
-of a frame, a table or a root write no zero (seL4 clears at the reset, not at
-the carve). -/
-theorem carveRange_cleared {st : SystemState} {r : SlotRef} {cap : Capability}
-    {oid : SeLe4n.ObjId} {ut : UntypedObject} {idx size : Nat}
-    (hC : untypedRegionsCleared st) (hR : st.slotCapAt r = some cap)
-    (hT : cap.target = .object oid) (hU : st.objects[oid]? = some (KernelObject.untyped ut))
-    (hD : ut.isDevice = false) (hIdx : cap.freeIndex ≤ idx) (hFit : idx + size ≤ ut.regionSize)
-    (a : SeLe4n.PAddr) (h1 : ut.regionBase.toNat + idx ≤ a.toNat)
-    (h2 : a.toNat < ut.regionBase.toNat + idx + size) :
-    st.machine.memory a = 0 :=
-  hC r cap oid ut hR hT hU hD a (by omega) (by omega)
-
 /-- **The reset a retype through `src` runs first** (WS-UC UC8, seL4's
 `invokeUntyped_Retype` calling `resetUntypedCap`): when the capability in `src`
 names an untyped and has no derivation child (`hasCdtChildren`, so the carve
@@ -496,5 +541,14 @@ before the region was clear, and the retype restarts. -/
   match SystemState.lookupSlotCap st src with
   | some cap => !hasCdtChildren st src && cap.freeIndexWord != 0
   | none => false
+
+/-- **The retype's reset, run**: the reset, then `done` from the state it
+leaves if the region is clear, or `stopped` from it if the reset stopped at a
+preemption point.  The preemption exit is the stopped continuation, as the
+delete loop's is (`deleteLoopK`). -/
+@[inline] def untypedRetypeResetK {α : Type} (done stopped : SystemState → α) (src : CSpaceAddr)
+    (st : SystemState) : α :=
+  let st1 := untypedRetypeReset src st
+  if untypedResetPending src st1 then stopped st1 else done st1
 
 end SeLe4n.Kernel

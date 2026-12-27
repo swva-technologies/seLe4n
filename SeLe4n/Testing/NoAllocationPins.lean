@@ -216,7 +216,7 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Model.KernelError.failedLookupBuilt", 7),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Kernel.holdDeliveredBody.spec_0.spec_0.spec_1", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.storeReplyWithImpl._at_.SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlaceImpl.spec_0.spec_0.spec_1.spec_5.spec_9", 4),
-  ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.storeCallRendezvous.spec_0.spec_0.spec_1.spec_6.spec_11", 1),
+  ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.storeCallRendezvous.spec_0.spec_0.spec_1.spec_5.spec_9", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeCold", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeImpl", 1),
   ("fresh", "SeLe4n.Model.TableEntries.zeroBytes", 1),

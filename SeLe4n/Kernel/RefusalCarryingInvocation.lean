@@ -1246,11 +1246,12 @@ refusal is read where it is, never rebuilt. -/
   -- catch-all refusal, a constant.
   | _ => .error (.illegalState, st)
 
-/-- WS-SX SX53.3 part 2: **the invocations whose arm runs the delete loop**,
-and so may answer an internal code at a preemption point (D94): the delete, the
-revoke, the IRQ handler clear and the space change. -/
+/-- WS-SX SX53.3 part 2: **the invocations whose arm may answer an internal
+code at a preemption point** (D94): the delete, the revoke, the IRQ handler
+clear and the space change, which run the delete loop, and (WS-UC UC8) the
+untyped retype, whose reset clears the region in chunks. -/
 noncomputable def invocationPreemptible : SyscallId → Bool
-  | .cspaceDelete | .cspaceRevoke | .irqHandlerClear | .tcbSetSpace => true
+  | .cspaceDelete | .cspaceRevoke | .irqHandlerClear | .tcbSetSpace | .untypedRetype => true
   | _ => false
 
 /-- A delete run's three ends agree with a specification that commits the
@@ -2246,6 +2247,8 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
       (dispatchInvocationByR_eq_of_ordinary ctx sid capAddr xc layout regs tid executingCore cap st hP)
   unfold dispatchInvocationByR
   cases sid <;> simp only [invocationPreemptible, Bool.false_eq_true] at hP
+  -- The retype is routed past the invocation dispatch: both sides refuse it.
+  case untypedRetype => left; rfl
   case tcbSetSpace =>
     cases hTgt : cap.target
     case object objId =>
@@ -3072,6 +3075,11 @@ theorem dispatchWithCapChecked_eq_retypeBy (ctx : LabelingContext)
     simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchRetypeBy, hTgt, hDec]
   all_goals rfl
 
+/-- A retype whose reset stopped at a preemption point: the internal code
+`preempted` with the state the reset reached, which the seam answers by
+restarting the call. -/
+@[inline] def retypeResetPreempted (s : SystemState) : DeleteRunResult := .error (.preempted, s)
+
 /-- `dispatchRetypeBy`, refusal-carrying: the root read in continuation form
 (`callerExtraCapAddrK`), the request as words (`carveRequestWordsK`), read by
 the window's checks and carves (`untypedRetypeWindowRefusalCodeW`,
@@ -3111,11 +3119,10 @@ specification commits that state (`dispatchRetypeByR_agrees`). -/
                 -- answers `preempted` with the state it reached, and the
                 -- restarted call carries on from the lowered index
                 -- (`untypedRetypeInvoke`).
-                let st1 := untypedRetypeReset ⟨srcCnode, srcSlot⟩ st
-                if untypedResetPending ⟨srcCnode, srcSlot⟩ st1 then .error (.preempted, st1)
-                else
-                  .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n
-                    dom core args.numObjects (UInt64.ofNat args.numObjects) st1)))
+                untypedRetypeResetK
+                  (fun st1 => .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode
+                    dstSlot k n dom core args.numObjects (UInt64.ofNat args.numObjects) st1))
+                  retypeResetPreempted ⟨srcCnode, srcSlot⟩ st))
   | _ => .error (.invalidCapability 0, st)
 
 /-- **The retype arm agrees with its specification**: refusals report the state
@@ -3126,7 +3133,7 @@ theorem dispatchRetypeByR_agrees (tid : SeLe4n.ThreadId) (executingCore : Concur
     (w0 w1 : UInt64) (cap : Capability) (st : SystemState) :
     RefusalCarrying.Agrees st (dispatchRetypeByR tid executingCore capAddr xc layout regs w0 w1 cap st)
       (dispatchRetypeBy tid executingCore capAddr xc layout regs w0 w1 cap st) := by
-  unfold dispatchRetypeByR
+  unfold dispatchRetypeByR untypedRetypeResetK retypeResetPreempted
   cases hT : cap.target with
   | object _ =>
     dsimp only

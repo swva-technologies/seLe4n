@@ -455,11 +455,6 @@ theorem RetypeResetKeeps.objects_invExt (src : CSpaceAddr) :
     RetypeResetKeeps src (fun s => s.objects.invExt) :=
   ⟨fun _ _ hP => hP, fun _ _ _ _ _ _ _ _ _ _ hP => setCapFreeIndex_preserves_objects_invExt hP⟩
 
-/-- A reset keeps the object table well formed. -/
-theorem RetypeResetSteps.objects_invExt {src : CSpaceAddr} {st st' : SystemState}
-    (h : RetypeResetSteps src st st') (hInv : st.objects.invExt) : st'.objects.invExt :=
-  h.preserves (RetypeResetKeeps.objects_invExt src) hInv
-
 /-- **What an admitted retype writes**: a reset through `src`, then, unless it
 stopped, a window's carves at fresh ids and their draw. -/
 def RetypeInvokeSteps (src : CSpaceAddr) (st st' : SystemState) : Prop :=

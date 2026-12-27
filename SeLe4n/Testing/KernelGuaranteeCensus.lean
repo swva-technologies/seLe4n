@@ -1911,6 +1911,20 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.vspaceMapOrRemapFromFrameCap_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.untypedRetypeObject_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.untypedRetypeFromCap_preserves_tableEntriesAgree,
+  -- WS-UC UC8: the untyped reset.  Each clear writes at most a page (the HAL's
+  -- bound on a zero-range entry); a restart resumes it lower (it ends); it
+  -- writes nothing outside the region and no object but the capability's
+  -- CNode; it keeps every RAM untyped's region cleared above each free index,
+  -- as the carve's untyped stage does; and
+  -- a retype through a capability with a child is the window alone.
+  ``SeLe4n.Kernel.untypedResetLength_le,
+  ``SeLe4n.Kernel.untypedResetLoopIndex_lt,
+  ``SeLe4n.Kernel.untypedResetLoop_stopped,
+  ``SeLe4n.Kernel.untypedResetLoop_memory_outside,
+  ``SeLe4n.Kernel.untypedResetLoop_objects_ne,
+  ``SeLe4n.Kernel.untypedResetLoop_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedStage_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_retireUnnamed,

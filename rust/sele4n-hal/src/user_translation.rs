@@ -334,13 +334,17 @@ pub fn decode_physical_write(
             }
         }
         PHYSICAL_WRITE_ZERO_RANGE => {
-            // The Lean side clears an untyped's region a chunk at a time: the
-            // chunk is the smaller of a page and the region, and the region is
-            // aligned to its own size, so the length is a power of two up to a
-            // page and the base is aligned to it.
-            if value == 0 || value > PAGE_BYTES || !value.is_power_of_two() {
+            // The Lean side clears an untyped's region a chunk at a time, from
+            // the chunk's start up to the capability's free index: the chunk
+            // is the smaller of a page and the region, and the region is
+            // aligned to its own size, so the range starts on the chunk's
+            // boundary, is at most a chunk long and lies inside one page
+            // (`untypedResetLength_le`).  Its length is any count up to the
+            // chunk, so only an empty range, one past a page and one crossing
+            // a page are refused.
+            if value == 0 || value > PAGE_BYTES {
                 Err(PhysicalWriteRefusal::Misaligned(value))
-            } else if !addr.is_multiple_of(value) {
+            } else if (addr & (PAGE_BYTES - 1)) + value > PAGE_BYTES {
                 Err(PhysicalWriteRefusal::Misaligned(addr))
             } else if !thread_page_admissible(addr & !(PAGE_BYTES - 1), covered) {
                 Err(PhysicalWriteRefusal::NotAThreadPage(addr))
@@ -468,8 +472,8 @@ pub fn apply_physical_write(write: PhysicalWrite) {
             }
             #[cfg(target_arch = "aarch64")]
             {
-                // SAFETY: `base` passed the decode: `bytes` is a power of two
-                // up to a page, `base` is aligned to it, and its page is a
+                // SAFETY: `base` passed the decode: `bytes` is at most a page
+                // and `[base, base + bytes)` lies inside one page, which is a
                 // thread page (`thread_page_admissible`) of RAM outside the
                 // kernel image, mapped Normal write-back by the identity map,
                 // which no Rust reference aliases: the Lean kernel names the
@@ -902,22 +906,43 @@ mod tests {
                 bytes: 0x40
             })
         );
-        // A length of zero, past a page, or not a power of two is refused.
-        for bad in [0, PAGE_BYTES * 2, 0x30] {
+        // A chunk's start up to a free index the chunk does not divide: any
+        // length up to the chunk.
+        assert_eq!(
+            decode_physical_write(PHYSICAL_WRITE_ZERO_RANGE, RAM_PAGE, 0x30, covered),
+            Ok(PhysicalWrite::ZeroRange {
+                base: RAM_PAGE,
+                bytes: 0x30
+            })
+        );
+        // A length of zero or past a page is refused.
+        for bad in [0, PAGE_BYTES + 1, PAGE_BYTES * 2] {
             assert_eq!(
                 decode_physical_write(PHYSICAL_WRITE_ZERO_RANGE, RAM_PAGE, bad, covered),
                 Err(PhysicalWriteRefusal::Misaligned(bad))
             );
         }
-        // A base not aligned to the length could cross a page: refused.
+        // A range that would cross into the next page is refused, by one byte.
         assert_eq!(
             decode_physical_write(
                 PHYSICAL_WRITE_ZERO_RANGE,
                 RAM_PAGE + 0x40,
-                PAGE_BYTES,
+                PAGE_BYTES - 0x3F,
                 covered
             ),
             Err(PhysicalWriteRefusal::Misaligned(RAM_PAGE + 0x40))
+        );
+        assert_eq!(
+            decode_physical_write(
+                PHYSICAL_WRITE_ZERO_RANGE,
+                RAM_PAGE + 0x40,
+                PAGE_BYTES - 0x40,
+                covered
+            ),
+            Ok(PhysicalWrite::ZeroRange {
+                base: RAM_PAGE + 0x40,
+                bytes: PAGE_BYTES - 0x40
+            })
         );
         // The kernel's own image is never cleared.
         assert_eq!(

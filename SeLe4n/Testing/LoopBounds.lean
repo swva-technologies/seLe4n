@@ -134,9 +134,11 @@ def bounds : List (Bound × List String) := [
   (.turns ``maxReplenishments, [
     "SeLe4n.Kernel.SchedContext.mergeOverlapping",
     "SeLe4n.Kernel.SchedContext.releaseReadyHeadN"]),
-  -- one unit a turn
+  -- one unit a turn; the untyped reset clears one chunk a turn under the same
+  -- preemption check (`deletePreemptAfter`)
   (.turns ``deleteWorkUnitLimit, [
-    "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopReported.spec_0"]),
+    "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopReported.spec_0",
+    "SeLe4n.Kernel.untypedResetLoopW"]),
   -- one slot down a turn
   (.turns ``deleteDescentLimit, [
     "SeLe4n.Kernel.deleteUnitAt"]),
