@@ -14,17 +14,17 @@ Raspberry Pi 5 image at the close.  The difference is the whole tree between
 the two commits, so it also holds the other workstreams that landed meanwhile
 (the wait queues, the zero-target pins); WS-KI's own share is not separated.
 
-| Measured on the Raspberry Pi 5 Lean image | Before (main `7658450c`, `v0.37.190`) | After (`v0.37.217`) |
+| Measured on the Raspberry Pi 5 Lean image | Before (main `7658450c`, `v0.37.190`) | After (`v0.37.217`, on main `v0.37.216`) |
 |---|---:|---:|
-| `kernel8.img` (loaded extent) | 7,030,080 B (6.70 MiB) | 4,097,000 B (3.91 MiB) |
-| `.text` | 6,643,712 | 4,022,272 |
+| `kernel8.img` (loaded extent) | 7,030,080 B (6.70 MiB) | 4,060,136 B (3.87 MiB) |
+| `.text` | 6,643,712 | 3,985,408 |
 | `.rodata` | 360,448 | 49,152 |
-| `.data` | 17,728 | 17,376 |
-| `.bss` | 233,120 | 88,032 |
-| instructions in the image | 1,661,043 | 1,005,218 |
-| symbols defined (the Lean kernel's) | 46,862 (12,512) | 5,542 (3,308) |
-| archive: modules, compiled IR declarations | 554, 41,682 | 537, 30,232 |
-| IR declarations reached from the roots | 3,707 | 3,482 |
+| `.data` | 17,728 | 17,384 |
+| `.bss` | 233,120 | 88,144 |
+| instructions in the image | 1,661,043 | 996,344 |
+| symbols defined (the Lean kernel's) | 46,862 (12,512) | 5,511 (3,302) |
+| archive: modules, compiled IR declarations | 554, 41,682 | 537, 30,247 |
+| IR declarations reached from the roots | 3,707 | 3,430 |
 | pins: `unreached`, `classTwoOnly`, survivors per board | 2,289, 1,161, 980 | 0, 0, none (the survivor pin retired) |
 
 Every row's acceptance holds on the closing tree: the survivor check finds no
