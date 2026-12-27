@@ -539,7 +539,7 @@ def RwLockState.coreInvolved (s : RwLockState) (core : CoreId) : Prop :=
   core ∈ s.readers ∨ s.writerHeld = some core ∨ core ∈ s.waiters.map Prod.fst
 
 /-- `coreInvolved` is decidable.  All three disjuncts are decidable. -/
-instance RwLockState.decidableCoreInvolved (s : RwLockState) (core : CoreId) :
+noncomputable instance RwLockState.decidableCoreInvolved (s : RwLockState) (core : CoreId) :
     Decidable (s.coreInvolved core) := by
   unfold RwLockState.coreInvolved
   exact inferInstance

@@ -280,7 +280,7 @@ def rpi5BootTablePool : List SeLe4n.PAddr :=
     (fun i => SeLe4n.PAddr.ofNat (rpi5BootTablePoolBase + i * 4096))
 
 /-- **WS-BP BP7.1**: the `i`-th page of the pool. -/
-def rpi5BootTablePage (i : Nat) : SeLe4n.PAddr :=
+@[inline] def rpi5BootTablePage (i : Nat) : SeLe4n.PAddr :=
   SeLe4n.PAddr.ofNat (rpi5BootTablePoolBase + i * 4096)
 
 /-- Known MMIO peripheral regions on BCM2712 that must not overlap with RAM.

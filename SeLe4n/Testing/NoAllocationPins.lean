@@ -161,7 +161,7 @@ def pins : Array (String × String × Nat) := #[
   ("boxedWord", "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong", 5),
   ("boxedWord", "SeLe4n.Kernel.receiveReplyAddr?", 2),
   ("boxedWord", "SeLe4n.Kernel.writeReceiverMessageFrame", 1),
-  ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.blockedSenderDecode.spec_0", 1),
+  ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.holdDeliveredBody.spec_1", 1),
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_0", 1),
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_1", 1),
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_0", 1),

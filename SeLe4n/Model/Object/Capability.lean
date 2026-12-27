@@ -1029,7 +1029,7 @@ noncomputable def auditTrailRead : Capability :=
 audit monitor.  Draining additionally requires the configured
 `LabelingContext.auditMonitorClearance`, so this right is necessary and not
 sufficient. -/
-def auditTrailManage : Capability :=
+@[inline] def auditTrailManage : Capability :=
   (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
 
 /-- WS-SM SM9.A.9 (**the separation, as a theorem**): a read-only audit

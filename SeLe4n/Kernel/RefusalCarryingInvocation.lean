@@ -2558,7 +2558,7 @@ then `dispatchConfigureByR`. -/
 
 /-- `dispatchSyscallChecked` for a configure whose fifth word is `w`
 (`dispatchConfigureCheckedR_eq`). -/
-@[inline] def dispatchConfigureCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
+@[inline] noncomputable def dispatchConfigureCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
     (w : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat) :
     RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (configureOperandArmR regs w tid xc)
@@ -2758,7 +2758,7 @@ then `dispatchCopyByR`. -/
 
 /-- `dispatchSyscallChecked` for a CNode copy whose fifth word is `w`
 (`dispatchCopyCheckedR_eq`). -/
-@[inline] def dispatchCopyCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchCopyCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : RegisterFile) (w : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (copyOperandArmR ctx tid xc regs w)
@@ -2984,7 +2984,7 @@ then `dispatchMintByR`. -/
 
 /-- `dispatchSyscallChecked` for a CNode mint whose fifth and sixth words are
 `w0` and `w1` (`dispatchMintCheckedR_eq`). -/
-@[inline] def dispatchMintCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchMintCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : RegisterFile) (w0 w1 : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (mintOperandArmR ctx tid xc regs w0 w1)
@@ -3183,7 +3183,7 @@ right, then `dispatchRetypeByR`. -/
 
 /-- `dispatchSyscallChecked` for an untyped retype whose fifth and sixth words
 are `w0` and `w1` (`dispatchRetypeCheckedR_eq`). -/
-@[inline] def dispatchRetypeCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
+@[inline] noncomputable def dispatchRetypeCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
     (w0 w1 : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc

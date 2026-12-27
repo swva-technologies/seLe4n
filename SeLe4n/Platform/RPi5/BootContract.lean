@@ -99,7 +99,7 @@ theorem rpi5BootContract_objectType_holds : rpi5BootContract.objectTypeMetadataC
     Unsupported IRQ lines (INTID ≥ 320) have no mapping requirement.
 
     WS-H15a/M-13: Decidable fields provided for both predicates. -/
-def rpi5InterruptContract : InterruptBoundaryContract :=
+@[inline] def rpi5InterruptContract : InterruptBoundaryContract :=
   {
     irqLineSupported := fun irq => irq.toNat < gicSpiCount + 32  -- SGIs + PPIs + SPIs
     irqHandlerMapped := fun st irq =>

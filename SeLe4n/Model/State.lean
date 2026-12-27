@@ -2266,7 +2266,7 @@ theorem bootTableCapacity_eq_pow : bootTableCapacity = 2 ^ 17 := rfl
 /-- WS-UC UC3: the boot-sized capacity is at least 4, the floor every table keeps. -/
 theorem four_le_bootTableCapacity : 4 ≤ bootTableCapacity := by decide
 
-instance : Inhabited SystemState where
+@[inline] instance : Inhabited SystemState where
   default := {
     machine := default
     objects := {}

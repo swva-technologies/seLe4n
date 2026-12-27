@@ -133,7 +133,7 @@ def endpointQueueRemove
   | none => .error .objectNotFound
 
 /-- The removal as a kernel step (the cancellation and rendezvous paths). -/
-def endpointQueueRemoveStep
+@[inline] def endpointQueueRemoveStep
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) : Kernel Unit :=

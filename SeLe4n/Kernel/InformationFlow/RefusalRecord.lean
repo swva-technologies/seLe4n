@@ -370,7 +370,7 @@ noncomputable instance instDecidableEqRefusalSlot : DecidableEq RefusalSlot := f
 namespace RefusalSlot
 
 /-- The error a slot's words spell (`KernelError.ofPayloadWords`). -/
-@[inline] def reason (s : RefusalSlot) : SeLe4n.Model.KernelError :=
+@[inline] noncomputable def reason (s : RefusalSlot) : SeLe4n.Model.KernelError :=
   SeLe4n.Model.KernelError.ofPayloadWords s.reasonCode s.reasonW0 s.reasonW1 s.reasonW2
     s.reasonW3 s.reasonW4
 
@@ -402,19 +402,19 @@ noncomputable def ofView : Option DeclassificationRefusal → RefusalSlot
   if s.receiverNamed then some s.receiver else none
 
 /-- The refusal of a slot's scalar words and receiver `rcv`. -/
-@[inline] def toRefusalWith (s : RefusalSlot) (rcv : Option SeLe4n.ThreadId) :
+@[inline] noncomputable def toRefusalWith (s : RefusalSlot) (rcv : Option SeLe4n.ThreadId) :
     DeclassificationRefusal :=
   { originatingCore := s.originatingCore, subject := s.subject,
     subjectDomain := s.subjectDomain, syscall := s.syscall, reason := s.reason,
     requestedTarget := s.requestedTarget, refusedReceiver := rcv }
 
 /-- The refusal a slot's words spell, whether or not a refusal reached it. -/
-@[inline] def toRefusal (s : RefusalSlot) : DeclassificationRefusal :=
+@[inline] noncomputable def toRefusal (s : RefusalSlot) : DeclassificationRefusal :=
   s.toRefusalWith s.receiver?
 
 /-- **What a slot holds**: its refusal, or `none` for a slot no refusal has
 reached. -/
-@[inline] def view (s : RefusalSlot) : Option DeclassificationRefusal :=
+@[inline] noncomputable def view (s : RefusalSlot) : Option DeclassificationRefusal :=
   if s.occupied then some s.toRefusal else none
 
 @[simp] theorem view_vacant : vacant.view = none := rfl
@@ -537,7 +537,7 @@ noncomputable def recent (L : RefusalLedger) : Vector (Option DeclassificationRe
 
 /-- One slot of `recent`, read off its slot alone (`slotView_eq`): what a
 running reader reads, so it builds no vector. -/
-@[inline] def slotView (L : RefusalLedger) (i : Fin refusalRingSize) :
+@[inline] noncomputable def slotView (L : RefusalLedger) (i : Fin refusalRingSize) :
     Option DeclassificationRefusal :=
   (L.slots.get i).view
 

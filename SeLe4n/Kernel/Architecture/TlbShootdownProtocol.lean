@@ -345,7 +345,7 @@ def encodePageInvalidation (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
 
 /-- **WS-SM SM7.B.10**: the shootdown operand for an ASID retirement —
 a `.aside1` (full-ASID) invalidation. -/
-def encodeAsidInvalidation (asid : SeLe4n.ASID) : TlbInvalidation :=
+@[inline] def encodeAsidInvalidation (asid : SeLe4n.ASID) : TlbInvalidation :=
   .aside1 (UInt16.ofNat asid.toNat)
 
 /-- **WS-SM SM7.B.9**: the encoded page operand covers every entry at

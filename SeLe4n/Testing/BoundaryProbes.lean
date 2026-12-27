@@ -7,6 +7,7 @@
 
 import SeLe4n.Machine
 import SeLe4n.Kernel.Architecture.ContextRestore
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # The boundary-layout probes

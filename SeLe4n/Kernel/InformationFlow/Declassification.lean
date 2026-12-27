@@ -70,7 +70,7 @@ lifetime of the system: it is never reused and never decreases.
 WS-ZA ZA5.10: the trail's length is passed as `position`, the ring's window
 length, so the producer reads one word rather than building the trail to count
 it. -/
-def declassificationEventOnCore (c : CoreId) (actor : DeclassificationActor)
+noncomputable def declassificationEventOnCore (c : CoreId) (actor : DeclassificationActor)
     (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (epoch : Nat)
     (position : Nat)
@@ -86,7 +86,7 @@ def declassificationEventOnCore (c : CoreId) (actor : DeclassificationActor)
 
 /-- WS-SM SM8.C.1: the event a given pre-state records, named once so the
 theorems below do not each recompute it. -/
-abbrev declassifyStoreEventWithTags (c : CoreId) (actor : DeclassificationActor)
+noncomputable abbrev declassifyStoreEventWithTags (c : CoreId) (actor : DeclassificationActor)
     (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (predecessorWords : TaintWords)
     (st : SystemState) : DeclassificationEvent :=
@@ -119,7 +119,7 @@ abbrev declassificationActorWords (actor : DeclassificationActor) (st : SystemSt
 
 /-- WS-SM SM8.C.1: the event a given pre-state records, with the acting
 subject's provenance snapshotted from that same pre-state (WS-SM SM9.D.13a). -/
-abbrev declassifyStoreEvent (c : CoreId) (actor : DeclassificationActor)
+noncomputable abbrev declassifyStoreEvent (c : CoreId) (actor : DeclassificationActor)
     (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (st : SystemState) : DeclassificationEvent :=
   declassifyStoreEventWithTags c actor srcDomain dstDomain targetId

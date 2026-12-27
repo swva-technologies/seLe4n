@@ -106,7 +106,7 @@ noncomputable def LockKind.isObjectKind : LockKind → Bool
 /-- WS-SM SM0.I: extract the numeric level of a lock kind for the
 lexicographic order.  Strict-monotone (`level_strictMono`) so the
 order on `LockKind` lifts to a strict order on levels. -/
-def LockKind.level : LockKind → Nat
+noncomputable def LockKind.level : LockKind → Nat
   | .objStore       => 0
   | .untyped        => 1
   | .cnode          => 2
@@ -202,7 +202,7 @@ noncomputable instance : LT LockId where
 
 /-- WS-SM SM0.I: the `LE` instance is decidable.  Lifts the
 underlying `Nat` decidability to the lexicographic shape. -/
-instance LockId.decLE (l₁ l₂ : LockId) : Decidable (l₁ ≤ l₂) := by
+noncomputable instance LockId.decLE (l₁ l₂ : LockId) : Decidable (l₁ ≤ l₂) := by
   show Decidable (l₁.kind.level < l₂.kind.level ∨
     (l₁.kind.level = l₂.kind.level ∧ l₁.objId.val ≤ l₂.objId.val))
   exact inferInstance

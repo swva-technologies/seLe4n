@@ -2659,7 +2659,7 @@ selects: the IPC operations, which the capability's type selects, and the
 yield, a syscall of its own.  The VSpace map is invoked on the frame
 capability (WS-SX SX6.3), under seL4's `ARMPageMap`; the unmap is invoked on
 the VSpace root, under seL4's `ARMPageUnmap`. -/
-def label? : SyscallId → Option Nat
+noncomputable def label? : SyscallId → Option Nat
   | .untypedRetype => some 1
   | .tcbSetPriority => some 6
   | .tcbSetMCPriority => some 7
@@ -2705,7 +2705,7 @@ def label? : SyscallId → Option Nat
 invocation is a `Call`, its result and its error coming back; a send, a
 signal and a reply through a reply capability are a `Send`; a wait is a
 `Wait`, a receive a `Recv`. -/
-def syscall : SyscallId → Syscall
+noncomputable def syscall : SyscallId → Syscall
   | .send | .reply | .notificationSignal => .send
   | .receive => .recv
   | .notificationWait => .wait
@@ -2716,7 +2716,7 @@ def syscall : SyscallId → Syscall
 /-- The message-info word an operation is issued with: `msgInfo` with the
 operation's label in seL4's label field (bits 12 and up), or unchanged for the
 operations no label selects. -/
-def msgInfoWithLabel (sid : SyscallId) (msgInfo : UInt64) : UInt64 :=
+noncomputable def msgInfoWithLabel (sid : SyscallId) (msgInfo : UInt64) : UInt64 :=
   match sid.label? with
   | some l => (msgInfo &&& (0xFFF : UInt64)) ||| (l.toUInt64 <<< (12 : UInt64))
   | none => msgInfo

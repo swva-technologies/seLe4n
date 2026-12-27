@@ -1456,7 +1456,7 @@ theorem ext {a b : VAddr} (h : a.val = b.val) : a = b := by
 /-- **Whether an address is zero, read on its word**: the test every
 `if addr.toNat = 0` compiles to, so the address is never widened to a
 number. -/
-instance (priority := high) decToNatEqZero (a : VAddr) : Decidable (a.toNat = 0) :=
+@[inline] instance (priority := high) decToNatEqZero (a : VAddr) : Decidable (a.toNat = 0) :=
   decidable_of_iff (a.word = 0)
     ⟨fun h => by simp [VAddr.toNat, VAddr.val, h], fun h => UInt64.toNat_inj.mp h⟩
 

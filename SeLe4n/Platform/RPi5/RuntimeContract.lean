@@ -89,7 +89,7 @@ Device and reserved regions require explicit MMIO adapter calls.
     so the per-core form `registerContextStableCheckOnCore`
     (`RuntimeContractPerCore.lean`) can re-express the contract body against an
     arbitrary `CoreId`.  Pure proof-side `Bool` helper — no runtime/TCB impact. -/
-def budgetSufficientCheck (st' : SystemState) (tcb : TCB) : Bool :=
+@[inline] def budgetSufficientCheck (st' : SystemState) (tcb : TCB) : Bool :=
   match tcb.schedContextBinding with
   | .unbound => true
   | .bound scId | .donated scId _ =>
@@ -109,7 +109,7 @@ def budgetSufficientCheck (st' : SystemState) (tcb : TCB) : Bool :=
     LOW-05 / Y2-B: The pre-state parameter `_st` is retained for signature
     compatibility with the `RuntimeBoundaryContract.registerContextStable` field
     but is not inspected. All checks examine the post-state only. -/
-def registerContextStableCheck (_st st' : SystemState) : Bool :=
+@[inline] def registerContextStableCheck (_st st' : SystemState) : Bool :=
   match (st'.scheduler.currentOnCore bootCoreId) with
   | none => true
   | some tid =>
@@ -161,7 +161,7 @@ instance rpi5MemoryAccessAllowed_decidable (st : SystemState) (addr : SeLe4n.PAd
     Decidable (rpi5MemoryAccessAllowed st addr) :=
   inferInstanceAs (Decidable (_ = true))
 
-def rpi5RuntimeContract : RuntimeBoundaryContract :=
+@[inline] def rpi5RuntimeContract : RuntimeBoundaryContract :=
   {
     timerMonotonic := fun st st' => st.machine.timer ≤ st'.machine.timer
     registerContextStable := registerContextStablePred

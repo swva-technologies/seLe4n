@@ -391,7 +391,7 @@ consequence and the reachable counterexample.
 Keeping this a `Bool` keeps the SM7.A/B acknowledgment theorems stated in
 terms of a core being acknowledged or not; what changed underneath is
 that "acknowledged" names a round instead of asserting a bare flag. -/
-def ackOnCore (st : TlbShootdownState) (c : CoreId) : Bool :=
+noncomputable def ackOnCore (st : TlbShootdownState) (c : CoreId) : Bool :=
   st.roundGeneration ≤ st.ackedGenOnCore c
 
 /-- Write core `c`'s pending-shootdown queue slot. -/
@@ -625,7 +625,7 @@ registered as tracked debt in WS-SM SM7
 noncomputable def allAcked (st : TlbShootdownState) : Prop :=
   ∀ c : CoreId, st.ackOnCore c = true
 
-instance (st : TlbShootdownState) : Decidable (allAcked st) :=
+noncomputable instance (st : TlbShootdownState) : Decidable (allAcked st) :=
   inferInstanceAs (Decidable (∀ c : CoreId, st.ackOnCore c = true))
 
 /-- **WS-SM SM7.A**: no shootdown round in flight — every queue empty

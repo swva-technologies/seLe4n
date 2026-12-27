@@ -124,12 +124,12 @@ noncomputable def objId? : LockKey → Option SeLe4n.ObjId
 @[simp] theorem objId?_replenishQueue (c : CoreId) :
     (LockKey.replenishQueue c).objId? = none := rfl
 
-instance decLe (a b : LockKey) : Decidable (LockKey.le a b) := by
+noncomputable instance decLe (a b : LockKey) : Decidable (LockKey.le a b) := by
   cases a <;> cases b <;> simp only [LockKey.le] <;> infer_instance
 
 noncomputable instance : LE LockKey := ⟨LockKey.le⟩
 noncomputable instance : LT LockKey := ⟨fun a b => a ≤ b ∧ a ≠ b⟩
-instance (a b : LockKey) : Decidable (a ≤ b) := decLe a b
+noncomputable instance (a b : LockKey) : Decidable (a ≤ b) := decLe a b
 noncomputable instance (a b : LockKey) : Decidable (a < b) :=
   inferInstanceAs (Decidable (a ≤ b ∧ a ≠ b))
 

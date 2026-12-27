@@ -493,6 +493,10 @@ structure RegisterFile where
   tpidr : UInt64 := 0
   deriving DecidableEq, Inhabited
 
+/- The board contract compares register files; its comparison is inlined there,
+so none is compiled on its own. -/
+attribute [inline] instDecidableEqRegisterFile.decEq
+
 /-- R6-C/R7-B: Number of general-purpose register indices (`x0`–`x30` and the
     zero register).
     ARM64: 32 (x0–x30 plus xzr/zero register). Tied to `RegName.arm64GPRCount`
@@ -900,7 +904,7 @@ namespace FpContext
 
 /-- **WS-BP BP7.9**: word `i` of a context, in the wire layout — the 64 vector
 doublewords, `FPCR`, `FPSR`, and `0` past them. -/
-def word (c : FpContext) : Nat → UInt64
+noncomputable def word (c : FpContext) : Nat → UInt64
   | 0 => c.v0Lo
   | 1 => c.v0Hi
   | 2 => c.v1Lo
