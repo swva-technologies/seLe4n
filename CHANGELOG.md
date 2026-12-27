@@ -1,9 +1,12 @@
 ## v0.37.217 — Image slimming closes: no kernel code only tests reach, no boot builder after boot (WS-KI KI4 step 5, KI5)
 
 Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:
-`classTwoOnly` 152 → 0 against main (v0.37.212), `unreached` stays 0, and the
+`classTwoOnly` 150 → 0 against main (v0.37.216), `unreached` stays 0, and the
 kernel image's reach from its roots is unchanged up to specialisation names
-(measured on the branch before taking main; 3,482 declarations after).  No pin gains a row; no theorem is deleted.
+(3,430 declarations on the merged tree).  Main's decode now reads extra
+capabilities through compiled walkers, so the old address read and lookup
+(`senderExtraCapAddrs`, `lookupExtraCapsOf`, `lookupExtraCaps`,
+`extraCapsLookupFault?`) are proof-only too.  No pin gains a row; no theorem is deleted.
 
 **Lock brackets and lock sets.**  A bracket's declared lock set is a ghost
 function, so the compiled entries no longer build one; the lock sets only
