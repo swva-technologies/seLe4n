@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.210-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.211-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -140,9 +140,9 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 
 | 항목 | 값 |
 |------|-----|
-| **버전** | `0.37.210` |
+| **버전** | `0.37.211` |
 | **Lean 툴체인** | `v4.37.1` |
-| **프로덕션 Lean LoC** | 785개 파일, 681,595줄 |
+| **프로덕션 Lean LoC** | 785개 파일, 681,560줄 |
 | **테스트 Lean LoC** | 66개 테스트 스위트, 85,563줄 |
 | **증명된 선언** | 27,047개 theorem/lemma 선언 (sorry/axiom 제로) |
 | **Rust 크레이트** | `sele4n-types`, `sele4n-abi`, `sele4n-sys`(사용자 공간 래퍼), `sele4n-hal`(커널의 하드웨어 계층), `sele4n-lean-runtime`(커널과 사용자 프로그램이 링크하는 Lean 런타임), 호스트 테스트 `sele4n-lean-boundary` |

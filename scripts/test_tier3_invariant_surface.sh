@@ -5173,7 +5173,7 @@ run_check "INVARIANT" rg -n '^theorem cspaceRecordFrameMapping_preserves_capabil
 # PR #956 review: the map rewrites a CNode whose slots' links a capability
 # operation may relink, so it declares the tree's subject and meets every link writer.
 run_check "INVARIANT" rg -n '^theorem lockSet_vspaceMap_stateLevel_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
-run_check "INVARIANT" rg -n '^theorem vspaceMap_capabilityOps_share_serialization($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
+run_check "INVARIANT" rg -n '^theorem stateLevelLock_shared_by_vspaceMap_and_capabilityOps($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n 'RETIRED: the non-finalising delete left the deleted capability.s mapping in place' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n 'a stale record removes nothing: the other frame.s mapping survives' tests/VSpaceCapabilityBindingSuite.lean
 run_negative_check "INVARIANT" rg -n 'untypedResetUnmap' SeLe4n tests
@@ -11296,7 +11296,7 @@ run_check "INVARIANT" rg -n 'code_view_witness_block_comment_only' scripts/test_
 run_check "INVARIANT" rg -n 'SELF-TEST PASS \(12 checks\)' scripts/test_code_view_wiring.sh
 
 # WS-RR RR7.18: every declared `LockSet` footprint has a size bound, at its own
-# arity.  The bound is `boundedWait_under_2pl`'s premise, so an unbounded
+# arity.  The bound is `KernelExecution.boundedWait_under_2pl`'s premise, so an unbounded
 # footprint is a transition the WCRT reasoning is SILENT about — and a bound
 # stated at fewer arguments than the footprint takes is the same thing wearing
 # the right name, because a defaulted trailing `Option` is filled in silently at
@@ -14531,7 +14531,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem lockSet_endpointRepl
 # The mechanism: a key already present costs nothing, which is what lets a
 # RESOLVED footprint be sharper than the parametric bound it is measured by.
 # NEGATIVE: the sharp bound must NOT be stated as the ceiling.  `maxLockSetSize`
-# is what `boundedWait_under_2pl` and the WCRT surface consume and must stay true
+# is what `KernelExecution.boundedWait_under_2pl` and the WCRT surface consume and must stay true
 # of every argument value; a cut that lowered the constant to the reachable
 # figure would make the parametric footprint unbounded.  Token-preserving: it
 # keeps the theorem and changes only the number it concludes.  WS-HP HP6.2: the
@@ -18286,7 +18286,7 @@ run_check "INVARIANT" rg -F -x -n 'tier1_targets+=(SeLe4n.Testing.SchedFootprint
 # ============================================================================
 #
 # A footprint that omits a slot the transition writes is FALSE, and the 2PL
-# serialisation results, `boundedWait_under_2pl` and the CC-5 bound are then
+# serialisation results, `KernelExecution.boundedWait_under_2pl` and the CC-5 bound are then
 # SILENT about that slot rather than conservative.  Cut C4 gave every declared
 # arm a footprint and C4b wired the seam to the resolver; this is the coverage,
 # which the numbering rule's semantic half puts before the bracket rather than

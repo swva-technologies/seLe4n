@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sicherheit" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.210-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.211-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Lizenz" /></a>
 </p>
@@ -162,9 +162,9 @@ folgenden Punkte verweisen darauf.
 
 | Attribut | Wert |
 |----------|------|
-| **Version** | `0.37.210` |
+| **Version** | `0.37.211` |
 | **Lean-Toolchain** | `v4.37.1` |
-| **Produktions-LoC (Lean)** | 681.595 über 785 Dateien |
+| **Produktions-LoC (Lean)** | 681.560 über 785 Dateien |
 | **Test-LoC (Lean)** | 85.563 über 66 Testsuiten |
 | **Bewiesene Deklarationen** | 27.047 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
 | **Rust-Crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (Userspace-Wrapper), `sele4n-hal` (die Hardwareschicht des Kernels), `sele4n-lean-runtime` (die Lean-Laufzeit, die Kernel und Benutzerprogramme linken) und der Host-Test `sele4n-lean-boundary` |

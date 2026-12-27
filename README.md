@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.210-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.211-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -156,9 +156,9 @@ pointers into it.
 
 | Attribute | Value |
 |-----------|-------|
-| **Version** | `0.37.210` |
+| **Version** | `0.37.211` |
 | **Lean toolchain** | `v4.37.1` |
-| **Production Lean LoC** | 681,595 across 785 files |
+| **Production Lean LoC** | 681,560 across 785 files |
 | **Test Lean LoC** | 85,563 across 66 test suites |
 | **Proved declarations** | 27,047 theorem/lemma declarations (zero sorry/axiom) |
 | **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer), `sele4n-lean-runtime` (the Lean runtime the kernel and user programs link), and the host test `sele4n-lean-boundary` |

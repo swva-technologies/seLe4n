@@ -49,7 +49,7 @@ this table.
 * The refinement lift, `LockState.applySeq_unheld_key_refines`, lives in
   `Locks/Refinement.lean` with the bridges it lifts (that file is staged with
   them; nothing here depends on it): the trace a bracket applies to one key is
-  an `RwLockOp` list, and `queuedRwLock_refines_rwLockSpec` already covers
+  an `RwLockOp` list, and `RwLockState.refined_by_queuedRwLock` already covers
   every such list, so the deployed `QueuedRwLock` refines the ghost key by key
   with no change to that file.
 
