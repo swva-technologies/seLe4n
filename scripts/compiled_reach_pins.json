@@ -6,59 +6,7 @@
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
-   "constant": "List.filterTR.loop",
-   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
-  },
-  {
-   "constant": "List.mapTR.loop",
-   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.instDecidableEqAccessMode",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.cancelIpcBlockingOnCoreLockSet",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.donateSchedContext",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.modifyTcbImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.SystemState.modifyObject",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instBEqTlbEntry.beq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instInhabitedPagePermissions.default",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Platform.RPi5.rpi5MemoryAccessAllowed_decidable._aux_1",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instInhabitedPagePermissions",
-   "reason": "kernel code a suite runs only through inlining or as a closed constant; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.popHeldReplyHeadImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.defaultMachineConfig",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.keepDonatedSchedContextResolvedImpl",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   }
  ]

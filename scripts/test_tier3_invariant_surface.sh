@@ -2067,8 +2067,8 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem donationPushFrame\?_
 # The push writes the head and the frame, and the frame's `prev` is the OLD head
 # -- read out of the same SchedContext object the store rewrites.  Relation, not
 # presence: the mutation keeps both stores and drops the link.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def donateSchedContext[^\n]*(\n([ \t][^\n]*)?)*scReplyCode := pushRid\.word \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def donateSchedContext[^\n]*(\n([ \t][^\n]*)?)*storeDonationFramePush clientScId pushRid pushReply sc\.scReply st1" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def donateSchedContext[^\n]*(\n([ \t][^\n]*)?)*scReplyCode := pushRid\.word \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def donateSchedContext[^\n]*(\n([ \t][^\n]*)?)*storeDonationFramePush clientScId pushRid pushReply sc\.scReply st1" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\\[inline\\] def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*prevCode := SeLe4n\.ReplyId\.linkCode \(oldHead\?\), nextFrameCode := 0, headOfCode := scId\.word \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # ...and the FIFTH store: the old head stops heading the context and links up to
 # the frame pushed above it.  Without it a middle frame is unreachable from
@@ -4495,7 +4495,11 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem heldPopCommits_eq_impl' SeLe4n/
 run_check "INVARIANT" rg -n '^theorem keepDonatedSchedContextResolved_eq_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean
 # NEGATIVE: an Impl that names the constant it replaces is never `@[inline]`, or
 # the call would be re-routed to the Impl at every inlined site and loop.
-run_negative_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def (keepDonatedSchedContextResolvedImpl|keptPopCommitsImpl)" SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean'
+run_negative_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def keptPopCommitsImpl" SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean'
+# The resolved held pop's Impl is inlined into the held-head pop's: it replaces
+# no constant through `@[csimp]` (the resolved pop compiles to its word form,
+# `keepDonatedSchedContextResolved_eq_word`) and never names the resolved pop.
+run_negative_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def keepDonatedSchedContextResolvedImpl[^\n]*(\n([ \t][^\n]*)?)*keepDonatedSchedContextResolved st" SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean'
 # The compiled reply's held arm is reached through that module: the dispatch that
 # holds `applyReplyDonationOnCore` imports it.
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.IPC\.Operations\.HeldContextPopInPlace$' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDispatch.lean
@@ -12623,7 +12627,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def applyCallDonatio
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def endpointCallCrossCoreDispatchLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores" SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def applyReplyDonationOnCoreLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores" SeLe4n/Kernel/IPC/CrossCore/EndpointReply.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def endpointReplyCrossCoreDispatchLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores" SeLe4n/Kernel/IPC/CrossCore/EndpointReply.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def cancelIpcBlockingOnCoreLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cancelIpcBlockingOnCoreLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def suspendThreadOnCoreLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 # The hand-written deduplication the constructor retired must not come back: a
 # footprint over a core SET does not branch on whether two of its cores coincide.
@@ -15672,7 +15676,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def suspendThreadOnCore
 # cannot name different cores.
 run_check "INVARIANT" rg -n '^theorem suspendThreadOnCoreLockSet_contains_reclaim_replenishQueue_writes($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
 run_check "INVARIANT" rg -n '^theorem cancelIpcBlockingOnCoreLockSet_covers_settle($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^def cancelIpcBlockingOnCoreLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores \(placed\.toList \+\+ holderPlaced\.toList\) reclaimReplenish" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cancelIpcBlockingOnCoreLockSet[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores \(placed\.toList \+\+ holderPlaced\.toList\) reclaimReplenish" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "schedFootprintOfCores \(placed\.toList \+\+ holderPlaced\.toList\) \[\]" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cancelIpcBlockingReplenishCores \(st : SystemState\) \(victim : SeLe4n\.ThreadId\)[^\n]*(\n([ \t][^\n]*)?)*let torn := Lifecycle\.Suspend\.cancelIpcBlocking st victim tcb(\n([ \t][^\n]*)?)*let fromCore := determineTargetCore st holder(\n([ \t][^\n]*)?)*SchedContextOps\.purgeReplenishCores torn scId \+\+\n *\[replenishHomeOfSchedContext torn scId fromCore\]" SeLe4n/Kernel/Lifecycle/Suspend.lean'
 run_negative_check "INVARIANT" rg -n '^(noncomputable )?def cancelIpcBlockingReplenishCores' SeLe4n/Kernel/IPC/CrossCore/SuspendFootprint.lean

@@ -26,7 +26,11 @@ structure PagePermissions where
   execute : Bool := false
   user : Bool := false
   cacheable : Bool := true
-  deriving Inhabited
+
+/-- The default permissions (read, cacheable), for proofs and tests: no kernel
+code takes the default, so none is compiled. -/
+noncomputable instance instInhabitedPagePermissions : Inhabited PagePermissions :=
+  ⟨{}⟩
 
 /-- `PagePermissions`'s equality, for proofs only: no kernel code compares two of them,
 so it compiles to nothing (WS-KI KI2). -/

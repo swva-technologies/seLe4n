@@ -1332,7 +1332,11 @@ structure TlbEntry where
   vaddr : SeLe4n.VAddr
   paddr : SeLe4n.PAddr
   perms : PagePermissions
-  deriving BEq
+
+/-- Entry equality, field by field.  Only proofs and tests compare TLB
+entries; the kernel invalidates by ASID and address, so none is compiled. -/
+noncomputable instance instBEqTlbEntry : BEq TlbEntry where
+  beq a b := a.asid == b.asid && a.vaddr == b.vaddr && a.paddr == b.paddr && a.perms == b.perms
 
 /-- R7-A.1/M-17: Abstract TLB state: a collection of cached translation entries.
 

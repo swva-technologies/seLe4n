@@ -49,7 +49,11 @@ inductive AccessMode where
   | read
   /-- Writer (exclusive) access. -/
   | write
-  deriving DecidableEq
+
+/-- Equality of access modes, decided on constructor indices, for proofs only:
+the compiled lock code matches on the mode, so none is compiled. -/
+noncomputable instance instDecidableEqAccessMode : DecidableEq AccessMode := fun x y =>
+  decidable_of_iff (x.ctorIdx = y.ctorIdx) (by cases x <;> cases y <;> simp [AccessMode.ctorIdx])
 
 /-- **WS-SM SM2.C.1**: the abstract state of an RwLock primitive.
 

@@ -1048,7 +1048,7 @@ it. -/
     registerContext := { tcb.registerContext with x0 := badge.word } } .ready
 
 /-- The store of a bound thread a signal wakes (`TCB.signalBoundWoken`). -/
-def storeTcbSignalBoundWoken (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def storeTcbSignalBoundWoken (st : SystemState) (tid : SeLe4n.ThreadId)
     (badge : SeLe4n.Badge) : Except KernelError SystemState :=
   modifyTcb st tid (TCB.signalBoundWoken badge)
 
@@ -2725,7 +2725,7 @@ caller receives `.error` with no access to the partial state. There is no
 "partial state leak" risk in the pure model.
 On hardware, kernel transitions execute with interrupts disabled (single-core
 microkernel), so no concurrent observer can see intermediate states. -/
-def donateSchedContext
+noncomputable def donateSchedContext
     (st : SystemState)
     (clientTid : SeLe4n.ThreadId) (serverTid : SeLe4n.ThreadId)
     (clientScId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
