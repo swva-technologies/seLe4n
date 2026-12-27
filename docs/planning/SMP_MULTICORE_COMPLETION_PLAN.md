@@ -207,7 +207,7 @@ Key theorems (full statements in
   `readerMultiplicity` (2.2.3.2), `fifoAdmission` (2.2.3.3),
   `boundedWait` × 2 (2.2.3.4), `releaseAcquirePairing` × 2
   (2.2.3.5).
-- Refinement: `rust_ticketLock_refines_lean`,
+- Refinement: `TicketLockState.refined_by_rust_ticketLock`,
   `rust_rwLock_refines_lean`.
 
 **Axiom budget for WS-SM: 0 Lean axioms.** Hardware properties
@@ -377,9 +377,9 @@ Document: [`SMP_PER_OBJECT_LOCKS_PLAN.md`](../dev_history/planning/SMP_PER_OBJEC
 50-65 sub-tasks across ~18-26 PRs. Add `lock : RwLock` field to
 every kernel-object struct; define `LockKind` 10-level
 hierarchy; lock-set extraction; two-phase locking discipline;
-prove `deadlockFreedom_under_2pl_and_ordering` (Thm 2.1.9) and
-`serializability_under_2pl` (Thm 2.1.10) and
-`singleCore_proof_preservation` (Cor 2.1.11). **Closes**:
+prove `KernelExecution.deadlockFreedom_under_2pl_and_ordering` (Thm 2.1.9) and
+`KernelTransitionInstance.serializability_under_2pl` (Thm 2.1.10) and
+`withLockSet_singleCore_proof_preservation` (Cor 2.1.11). **Closes**:
 SMP-C3 (formal foundation).  The `lock` fields it added were deleted by
 WS-LS LS3.1 (`v0.36.70`); the order and the 2PL theorems survive over
 `LockKey`.

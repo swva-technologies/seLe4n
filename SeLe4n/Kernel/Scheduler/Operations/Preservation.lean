@@ -104,27 +104,16 @@ theorem contextMatchesCurrent_frame
     (hObjects : ∀ tid, (st.scheduler.currentOnCore bootCoreId) = some tid →
       st'.objects[tid.toObjId]? = st.objects[tid.toObjId]?) :
     contextMatchesCurrent st' := by
-  simp only [contextMatchesCurrent]
+  simp only [contextMatchesCurrent] at hInv ⊢
+  rw [hCurrent]
   cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none =>
-    have : (st'.scheduler.currentOnCore bootCoreId) = none := by rw [hCurrent, hCur]
-    simp [this]
+  | none => trivial
   | some tid =>
-    have hCur' : (st'.scheduler.currentOnCore bootCoreId) = some tid := by rw [hCurrent, hCur]
-    have hObjEq := hObjects tid hCur
-    -- Extract the content of hInv before simp modifies it
-    simp only [contextMatchesCurrent, hCur] at hInv
-    simp only [hCur']
-    rw [hObjEq]
-    cases hObj : st.objects[tid.toObjId]? with
-    | none => simp
-    | some obj =>
-      cases obj with
-      | tcb tcb =>
-        simp only [hObj] at hInv
-        simp only
-        rw [hMachine]; exact hInv
-      | _ => simp
+    rw [hCur] at hInv
+    have hGet : st'.getTcb? tid = st.getTcb? tid := by
+      simp only [SystemState.getTcb?, hObjects tid hCur]
+    dsimp only at hInv ⊢
+    rw [hGet, hMachine]; exact hInv
 
 /-- Z4-S1: `refillSchedContext` is a no-op when the ObjId doesn't map to a
 SchedContext (defensive fallback). -/

@@ -7,7 +7,7 @@
 > **Status**: **PLANNED** — registered at `v0.37.77`, docs only. Nothing in
 > this plan has landed.
 > **Queue**: last in the queue (the owner's request, 2026-11-30), so the
-> queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, WS-VZ (WS-CK and WS-FZ merged
+> queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ (WS-CK and WS-FZ merged
 > into WS-PK, 2026-12-26). Odo's plan
 > suggests opening right after WS-SX instead; the owner chose the end of the
 > queue over it on a card (2026-12-01). WS-ET, the proved time bound on every
@@ -199,7 +199,10 @@ it.
 - **D7. Exit message.** One fault message carries the syndrome, the faulting
   guest physical address and the value of the register the syndrome names.
   The reply may set at most that register and advance the program counter by
-  zero or one instruction.
+  zero or one instruction. *Revised by the owner, 2026-12-27 (Odo's test
+  bench, Odo D8):* an `HVC` or `SMC` exit also carries the call's arguments
+  `X0`–`X3`, and its reply may set `X0`, where a power call returns its
+  result.
 - **D8. I/O shortcuts, built up front.** A **doorbell**: a guest space holds a
   fixed-capacity table of guest address ranges, each bound to a notification
   and badge by a capability-checked operation; a guest write to a registered
@@ -213,7 +216,12 @@ it.
 - **D10. Trap configuration.** The guest values of `HCR_EL2`, `MDCR_EL2`,
   `CPTR_EL2` and `CNTHCTL_EL2` are model constants no operation changes,
   chosen so a guest reaches no debug, performance-monitor,
-  implementation-defined or EL2 state. AArch32 guests are refused.
+  implementation-defined or EL2 state. AArch32 guests are refused. *Revised
+  by the owner, 2026-12-27 (Odo X12, Odo D22):* one bit is chosen per VM when
+  its guest space is created and fixed for the VM's life: `MDCR_EL2.TDE` is
+  clear unless the VM is created as debugged, so a guest's own `BRK`,
+  watchpoint and single-step exceptions stay in the guest. The debug
+  registers stay trapped (`TDA`, `TDOSA`, `TDRA` set explicitly).
 - **D11. Speculation.** Branch-predictor hardening on every switch between
   VCPUs of different domains; the SMCCC architecture-workaround calls answered
   in the kernel.
@@ -266,6 +274,21 @@ the kernel image's own pins unchanged.
 | Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | landed at `v0.37.195`: the crate `sele4n-lean-runtime` (F9) |
 | rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | not started |
 | Odo's benchmark profile (Odo VM19.1) | Odo | VZ9.1–VZ9.3 | not started |
+
+What Odo needs from the kernel beyond this plan's rows (Odo's §7; the owner's
+list of 2026-12-26). Each is one row, which names the Odo item back:
+
+| Odo item | Kernel row |
+|----------|-----------|
+| X9: non-interference for the observer's own steps over a whole trace | WS-PK PK4 (`INVARIANT_ACROSS_ENTRIES_PLAN.md`) |
+| X10, X14: more than two isolated labels; labels from a manifest | WS-SX SX53.6 and SX53.8 (`SEL4_ABI_FIDELITY_PLAN.md`) |
+| X12: guest debug exceptions left in the guest | VZ2.1, VZ4.4 (D10 as revised) |
+| X13: a call that sets a thread's registers | WS-SX SX74.1 |
+| X16: cleaning a page to the point of coherency; a cleared frame cleaned before a guest gets it | WS-SX SX77.1; WS-UC UC8 |
+| X17: a call that describes an untyped and tells an empty slot from a full one | WS-SX SX77.2 |
+| X18: uncached RAM for devices that do not snoop the caches | WS-UR (`docs/REGISTERED_DEBT.md`, "Uncached RAM for non-coherent DMA"), after WS-CB and before WS-ET |
+| Test bench item 10: an `HVC` exit's arguments and its reply's `X0` | VZ2.2 (D7 as revised) |
+| Test bench item 11: asking after and withdrawing an injected interrupt | VZ6.3, VZ6.4 |
 
 **Every row's gate runs on `raspi5b` and on `virt` with and without
 virtualisation.** On `virt` entered at EL1 the gate checks the refusal: the
@@ -337,8 +360,8 @@ lock.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ2.1 | Every operation as a `SyscallId` constructor with its label (after the last label when the row lands, 66 at baseline, F4), its invoked capability, its required right, its arguments and its extra capabilities; the two object type tags (`guestSpace`, `vcpu`) and the capability target of a virtual interrupt line; the capacities of P6; all mirrored in `sele4n-abi` / `sele4n-types`. The starting design is §6.1 below | VZ1 | the definitions build; `label?` stays injective by `decide`; the Lean and Rust encodings agree by the existing boundary test | M |
-| VZ2.2 | Exit and reply messages (D7, P1). One exit layout: syndrome, guest physical address (0 where the exit has none), the value of the register the syndrome names (0 where it names none). Tags: guest-memory exit 10, guest-instruction exit 11, maintenance exit 12, virtual private-interrupt event 13. An `HVC` or `SMC` names no register, so a monitor reads the call's arguments with one register-read batch. The reply: at most the named register's value and a program-counter advance of 0 or 1. Each layout is one definition the model and `sele4n-abi` both read | VZ2.1 | encode and decode round-trip in Lean and in Rust, and agree with each other | M |
+| VZ2.1 | Every operation as a `SyscallId` constructor with its label (after the last label when the row lands, 66 at baseline, F4), its invoked capability, its required right, its arguments and its extra capabilities; the two object type tags (`guestSpace`, `vcpu`), the guest space's creation-time debugged flag (D10 as revised, Odo X12), and the capability target of a virtual interrupt line; the capacities of P6; all mirrored in `sele4n-abi` / `sele4n-types`. The starting design is §6.1 below | VZ1 | the definitions build; `label?` stays injective by `decide`; the Lean and Rust encodings agree by the existing boundary test | M |
+| VZ2.2 | Exit and reply messages (D7, P1). One exit layout: syndrome, guest physical address (0 where the exit has none), the value of the register the syndrome names (0 where it names none); an `HVC` or `SMC` exit carries `X0`–`X3` in place of that value (D7 as revised, Odo item 10 of 2026-12-26). Tags: guest-memory exit 10, guest-instruction exit 11, maintenance exit 12, virtual private-interrupt event 13. An `HVC` or `SMC` names no register, so its exit carries the arguments instead and its reply may write `X0`, the result of a power call; no second kernel call per argument. The reply: at most the named register's value (`X0` for an `HVC` or `SMC`) and a program-counter advance of 0 or 1. Each layout is one definition the model and `sele4n-abi` both read | VZ2.1 | encode and decode round-trip in Lean and in Rust, and agree with each other | M |
 | VZ2.3 | The comparison table, each operation and tag against seL4's nearest (`seL4_ARM_VCPU_*`, `seL4_ARM_VSpace`/`Page_Map` on a stage-2 root, `VGICMaintenance`, `VCPUFault`, `VPPIEvent`) with why it differs; the conformance table records every new label as seLe4n's own (F3) and seL4's hypervisor labels stay absent | VZ2.2 | the owner has reviewed the table; the conformance suite passes | S |
 
 #### 6.1 The interface's starting design (VZ2.1 refines it)
@@ -403,7 +426,7 @@ word or a fixed array of words.
 | VZ4.1 | Model: the VCPU object: the guest's EL1 system registers as an enumerated type (`SCTLR`, `TTBR0`, `TTBR1`, `TCR`, `MAIR`, `AMAIR`, `CONTEXTIDR`, `VBAR`, `ESR`, `FAR`, `AFSR0`, `AFSR1`, `PAR`, `SPSR`, `ELR`, `SP_EL1`, `TPIDR_EL1`, `CNTKCTL`, `CPACR`), the virtual processor identity (`VMPIDR`), the bound thread and guest space as code words; the `vcpu` kind, type tag, lock kind and carve size | VZ3 | the retype model builds one; reading a field builds no heap cell (checked on the compiled form) | M |
 | VZ4.2 | Binding: a VCPU binds to one thread and one guest space in one operation; unbinding; both not dispatched | VZ4.1 | `vcpuBindingSymmetric`, preserved by bind and unbind | M |
 | VZ4.3 | Teardown: delete of the VCPU, its thread or its guest space; suspend; revoke; untyped reset; each leaves no stale binding | VZ4.2 | one preservation theorem per path | M |
-| VZ4.4 | The fixed trap configuration (D10) as model constants, each bit's reason beside it: `HCR_EL2` = `VM`, `SWIO`, `FMO`, `IMO`, `AMO`, `FB`, `BSU` inner-shareable, `TSC`, `TWI`, `TIDCP`, `TID3`, `TACR`, `TSW`, `TLOR`, `RW` (AArch64 only) and `E2H` set, `TGE` clear; `MDCR_EL2` = `TDE`, `TDA`, `TDOSA`, `TDRA`, `TPM`, `TPMCR`, `HPMN = 0`; `CPTR_EL2` = `TTA`, `TAM`, FP per the lazy switch; `CNTHCTL_EL2` = the guest's physical timer and counter trapped. Each bit is held to rpi5_machine's per-bit test (Odo VM4.6) | VZ4.1 | `guestTrapConfigurationFixed`: no operation changes them | M |
+| VZ4.4 | The fixed trap configuration (D10) as model constants, each bit's reason beside it: `HCR_EL2` = `VM`, `SWIO`, `FMO`, `IMO`, `AMO`, `FB`, `BSU` inner-shareable, `TSC`, `TWI`, `TIDCP`, `TID3`, `TACR`, `TSW`, `TLOR`, `RW` (AArch64 only) and `E2H` set, `TGE` clear; `MDCR_EL2` = `TDA`, `TDOSA`, `TDRA` (set explicitly: a clear `TDE` no longer implies them), `TPM`, `TPMCR`, `HPMN = 1` (0 is CONSTRAINED UNPREDICTABLE without FEAT_HPMN0, which the Cortex-A76, an Armv8.2 core, lacks; `TPM` and `TPMCR` trap the guest's accesses either way), and `TDE` per VM: clear, set only for a VM created as debugged, fixed for its life (D10 as revised, Odo X12); `MDSCR_EL1` held at 0 while a guest that is not debugged runs (its reset value is UNKNOWN and `TDA` traps the guest's write); `CPTR_EL2` = `TTA`, `TAM`, FP per the lazy switch; `CNTHCTL_EL2` = the guest's physical timer and counter trapped. `CPTR_EL2.TTA` and `TAM` trap nothing on the Cortex-A76 (no AMU, no system-register trace interface) and stay set for other cores. Each bit is held to rpi5_machine's per-bit test (Odo VM4.6) | VZ4.1 | `guestTrapConfigurationFixed`: no operation changes them, and `TDE` is the VM's creation-time choice; a guest `BRK` in a VM not created as debugged reaches the guest's own EL1 vector, with a negative test | M |
 | VZ4.5 | Register-set completeness. seL4's proofs assume the hardware has no register its model lacks, and its caveats note that hypervisor register sets grow with each architecture revision. A gate reads a checked-in extract of Arm's machine-readable system-register specification for the board's architecture and features (Armv8.2-A, the A76's options, F4), recorded with its source release and digest, and requires every register an EL1 or EL0 guest can reach to be switched with the VCPU (VZ4.1), trapped by the fixed configuration (VZ4.4), or proved constant across guests. The extract is data read by the Python standard library, not a tool (D12); its licence is checked before it is committed | VZ4.4 | the gate passes; deleting one register from VZ4.1's enumeration, or clearing one trap bit of VZ4.4 that covers a register, fails it | M |
 | VZ4.6 | Where a thread may return: a native thread at EL0t; a thread with a bound VCPU at EL1h, EL1t or EL0t; never EL2, never AArch32. The status mask the HAL applies today (F2) becomes the model's | VZ4.2 | `noReturnToHypervisorLevel` preserved by every register write an existing invocation can make | M |
 | VZ4.7 | VCPU registers read and write in batches named by a mask, validated under VZ4.6 (not dispatched) | VZ4.6 | each is total; a write that would break VZ4.6 is refused | M |
@@ -447,8 +470,8 @@ word or a fixed array of words.
 |-----|------|-------|-----------|------|
 | VZ6.1 | Model: the virtual interface state in the VCPU (list registers, their count a boot fact read from `GICH_VTR`, F14; priority mask; active priorities) and the list-register encoding (virtual and physical identifier, priority, state, group, hardware bit) | VZ5 | `listRegister_roundTrip` | M |
 | VZ6.2 | The overflow set (D6, P6): bounded, ordered by priority, refilled into free list registers on entry; injection past capacity is an explicit refusal | VZ6.1 | `listRegistersWellFormed` (no virtual interrupt present twice across the registers and the set); `overflowRefill_bounded` | M |
-| VZ6.3 | Injection (identifier, priority, group) with explicit refusals; into a VCPU loaded on another core through the existing cross-core seam | VZ6.2 | `listRegistersWellFormed` preserved; the cross-core case delivers before the target next enters its guest | M |
-| VZ6.4 | The maintenance interrupt (INTID 25) as an exit to the VCPU's handler only for the conditions the refill cannot serve, enumerated in the row (an end of interrupt on an entry the monitor asked to be told of) | VZ6.3 | each condition is listed; each has a negative test | M |
+| VZ6.3 | Injection (identifier, priority, group) with explicit refusals; into a VCPU loaded on another core through the existing cross-core seam. Beside it, for a monitor that emulates the distributor (Odo item 11 of 2026-12-26), two operations naming an interrupt by its identifier, which is never present twice: a **query** answering its state (absent, pending, active, or active and pending) from the list registers and the overflow set, and a **withdrawal** of an interrupt still pending, refused once the guest has acknowledged it | VZ6.2 | `listRegistersWellFormed` preserved by all three; a withdrawn interrupt is in neither the registers nor the set; the query changes nothing; the cross-core case delivers before the target next enters its guest | M |
+| VZ6.4 | The maintenance interrupt (INTID 25) as an exit to the VCPU's handler only for the conditions the refill cannot serve, enumerated in the row (an end of interrupt on an entry the monitor asked to be told of; the third need of Odo item 11) | VZ6.3 | each condition is listed; each has a negative test | M |
 | VZ6.5 | The virtual timer: control, compare value and counter offset are VCPU state switched with it; its interrupt (INTID 27) is delivered to the loaded VCPU in the kernel (D6) | VZ6.3 | `virtualTimer_delivered`: an enabled, unmasked timer whose deadline passed has its interrupt pending | M |
 | VZ6.6 | The virtual private-interrupt event exit (VZ2.2) for a private interrupt the monitor asked to see, and its acknowledgement | VZ6.5 | the event is delivered once until acknowledged | S |
 | VZ6.7 | `WFI`: a guest that waits is blocked in the kernel until a virtual interrupt is deliverable or its deadline passes | VZ6.5 | `waitingVcpu_wakes`: a blocked VCPU with a deliverable interrupt is runnable | M |
@@ -586,10 +609,10 @@ lands; read the right column to find what an HV row implements.
 4. **A guest's first instruction waits for its exits** (P3): binding goes
    live in VZ5.13, not with Odo's VM7.10.
 5. **Exit tags start at 10** (P1); Odo leaves the numbers to VM5.10.
-6. **The exit carries no register an `HVC` does not name.** The owner's
-   message format (D7) holds one register value, so a monitor reads a
-   hypervisor call's arguments with one register batch; Odo's D8 is the same
-   format and does not say so.
+6. **An `HVC` exit carries its arguments and its reply writes `X0`.** The
+   owner's revision of D7 (2026-12-27), from Odo's test bench: without it a
+   power call's result has no register to land in, and each argument costs a
+   second kernel call.
 7. **Overflow before injection.** VZ6.2 (Odo VM9.3) precedes VZ6.3 (Odo
    VM9.2), so the injection is written once over the bounded set.
 8. **No row larger than a week.** Odo's L rows are split (the owner's rule),

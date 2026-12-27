@@ -184,7 +184,7 @@ namespace SeLe4n.Kernel.Concurrency.LockState
 /-- **WS-LS LS1.1 (obligation O5)**: the deployed lock refines the ghost, key
 by key.
 
-`queuedRwLock_refines_rwLockSpec` relates any `RwLockOp` list run from
+`RwLockState.refined_by_queuedRwLock` relates any `RwLockOp` list run from
 `RwLockState.unheld` to the `QueuedRwLock` block sequence that implements it.
 A `LockState` is a product of independent cells, and `applySeq_key` says the
 cell at `k` after any op sequence is exactly the fold of that key's own ops
@@ -199,6 +199,6 @@ theorem applySeq_unheld_key_refines (ops : List (LockKey × RwLockOp)) (k : Lock
     queuedSim (unheld.applySeq ops k)
       (queuedFoldBlock QueuedRwLockConcrete.unheld blocks.flatten) := by
   rw [applySeq_key, unheld_apply]
-  exact queuedRwLock_refines_rwLockSpec (keyOps k ops) blocks hChain
+  exact RwLockState.refined_by_queuedRwLock (keyOps k ops) blocks hChain
 
 end LockState

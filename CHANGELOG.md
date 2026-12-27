@@ -1,3 +1,191 @@
+## v0.37.214 — Zero-target pins: the cap-fault classifier reads the decode head; the scheduler invariants read threads through `getTcb?`
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.213): the
+no-allocation census 521 → 512 sites (allocation rows 192 → 187), the
+compiled-reach test-only list 152 → 150, the store-reader hygiene inventory's
+raw variant reads 6 → 0, and the state-hold gate stays at 108 holds.
+
+**The capability-fault classifier reads the decode head.**  The syscall
+entry's capability-fault classifier (`syscallCapFaultOfW`, `Platform/FFI.lean`)
+read the whole decoded argument record, overflow words merged, to learn the
+two fields it decides on.  It now reads `decodeSyscallHead`
+(`Architecture/RegisterDecode.lean`), the capability address and message info
+straight from the captured registers, proved equal to the full decode's head
+(`decodeSyscallArgsFromStateImpl_eq_head`, `mergeOverflowWords_head`).  The
+full decode and the sender-frame decode are then reached only by the suites:
+`readOverflowWord`, `mergeOverflowWords`, `ipcBufferReadMr`,
+`decodeSyscallArgsFromStateImpl`, `blockedSenderDecode`,
+`senderFrameCapRequest`, `blockedSenderCapRequest` and `receiveCapRequest`
+are `noncomputable`, the suites run their generated copies
+(`SeLe4n/Testing/SpecCopies.lean`), and the two merge loops leave the loop
+census.
+
+**The last raw object-store matches are gone.**  The six scheduler predicates
+that matched `st.objects[tid.toObjId]?` directly (`timeSlicePositive`,
+`currentTimeSlicePositive`, `contextMatchesCurrent`,
+`currentThreadInActiveDomain`, `schedulerPriorityMatch`,
+`effectiveParamsMatchRunQueue`, `Scheduler/Invariant.lean`) read the thread
+through `getTcb?`; proofs that unfolded them unfold `getTcb?` with them or
+rewrite through `getTcb?_eq_some_iff`.  The hygiene baseline loses its last
+six `RAW_SITE` rows.
+
+## v0.37.213 — What Odo needs from the kernel, written into the plans; rpi5_machine moves to 1d0ec36
+
+The owner's list of 2026-12-26 ("What Odo needs that seLe4n's plans do not
+have", Odo's §7 items X9–X18 and two items from Odo's test bench) is checked
+against the tree and written into the plans. Each kernel row names the Odo
+item that waits on it, and the hypervisor plan's §4 lists them all. The same
+PR moves the emulated board's pin (the owner asked for one PR). No kernel
+code changes.
+
+- **Changed rows.** `HYPERVISOR_SUPPORT_PLAN.md`: D10 and VZ4.4 leave a
+  guest's debug exceptions in the guest (`MDCR_EL2.TDE` clear unless the VM
+  is created as debugged, fixed for its life; `TDA`, `TDOSA`, `TDRA` set
+  explicitly; `MDSCR_EL1` held at 0) and set `HPMN = 1`, since 0 is
+  CONSTRAINED UNPREDICTABLE without FEAT_HPMN0, which the Cortex-A76 lacks
+  (Odo X12); VZ2.1 carries the debugged flag; D7 and VZ2.2 give an `HVC` or
+  `SMC` exit its arguments `X0`–`X3` and let its reply write `X0`; VZ6.3 adds
+  a query and a withdrawal of an injected interrupt. `UNTYPED_BACKED_CELLS_PLAN.md`:
+  UC8 cleans a cleared frame to the point of coherency at its creation (X16).
+- **New rows.** WS-PK PK4: every committing entry's two-run non-interference,
+  composed over a whole trace (X9). WS-SX SX77.2: `Untyped_Describe` and
+  `CNode_SlotOccupied`, a seLe4n extension (X17). Notes on SX74.1 (X13) and
+  SX77.1 (X16, and the SD card and USB half of X18).
+- **Labels for more than two isolated VMs.** SX53.6 first moves the flow
+  checks and non-interference theorems from the four-valued label to the
+  configured domains and `DomainFlowPolicy`, then states the authority policy
+  over them; SX53.8 takes the domains and their id ranges from one boot input
+  written from a system description (X10, X14; the owner's placement,
+  2026-12-27).
+- **WS-UR registered.** Uncached RAM for devices that do not snoop the caches
+  becomes a workstream of its own, before v1.0.0, after WS-CB and before
+  WS-ET (X18; the owner's placement, 2026-12-27). The queue is WS-SX, WS-KI,
+  WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ.
+
+### rpi5_machine moves to 1d0ec36
+
+`scripts/setup_rpi5_machine.sh` pins swva-technologies/rpi5_machine at
+`1d0ec36` (its PRs 8–12) instead of `88494fd`: QEMU v11.2.0, TF-A v2.16.0,
+the generic timer at exactly 54 MHz (QEMU had counted 18 ns per 18.52 ns
+tick, 2.9% fast against `CNTFRQ_EL0`), the RP1 behind PCIe2, the BCM2712's
+D0 stepping (C1 stays the default), a core asleep in `WFE` migrated, and no
+GIC-400 abort on a zero `GICD_SPENDSGIR` write.
+
+- `tests/fixtures/rpi5_machine_dtb.hex` is regenerated
+  (`scripts/qemu_dtb_fixture.py rpi5`): the built-in tree gains the RP1's
+  nodes, aliases and 50 MHz clock, enables the PCIe2 root complex, and adds
+  `brcm,bcm2835-pm-wdt` to the power manager. The memory, GIC, UART10,
+  `stdout-path` and CPU nodes the kernel reads are unchanged, and the RPi5
+  board check accepts the tree (`lake exe platform_boot_suite`).
+- No kernel change. The HAL reads `CNTFRQ_EL0` and kept no workaround for
+  the fast counter; the lanes still run under `-icount shift=0,sleep=off`,
+  which is about emulation speed, not the counter's rate. The kernel neither
+  writes `GICD_SPENDSGIR` nor uses the UART interrupt the D0 stepping moves.
+- Run on the new pin: `test_lean_aarch64_archive.sh` (every `raspi5b` boot,
+  the SD card through the firmware's and TF-A v2.16.0's BL31, bring-up,
+  exercisers, refusal probe), `test_qemu.sh`, and
+  `test_tier4_smp_bootcheck.sh` (heap gate, PE-withheld boot, SGI, console
+  and shootdown gates); the Lean kernel also reaches every core's first idle
+  dispatch on `raspi5b,soc-stepping=d0`. `test_full.sh` passed on that tree.
+
+## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.211): the
+no-allocation census 557 → 521 sites (allocation rows 217 → 192), the
+compiled-reach test-only list 156 → 152, the state-hold gate stays at 108
+holds.  The SMP shootdown fixture drops its acknowledgment column
+(rationale: acknowledgments are ghost state now, so the suite no longer
+prints them; the per-core queue and TLB observables are unchanged).
+
+**One word table per round state.**  `TlbShootdownState`'s only compiled
+field is `lanes : ShootdownLanes` (`Architecture/TlbShootdownLanes.lean`), a
+`WordVec` of one lane per (target core, initiator core): a count word and four
+slots of two words (an operand's head word, tag · 65536 + ASID, and its
+address).  A fifth operand collapses the lane to a full invalidate
+(`vmalle1`).  Each lane has one writer, its initiator, so a commit posts into
+its own lanes in place (`ShootdownLanes.enqueueWords`) and its catch-up empties
+them in place (`shootdownCatchUpPerCoreFromOnce`, `ShootdownLanes.clearFrom`);
+the seam reads the executing core's lanes after the commit
+(`completeShootdownRounds`, `publishShootdownLanes`).  The descriptor queues,
+acknowledgments, round generations and opened-through marks are ghost
+(`pendingShootdowns`, `shootdownAck`, `roundGenerationGhost`), tied to the lanes
+by `pendingBounded` (each target's queue, filtered by initiator, is that lane's
+view), so the window drain becomes a drain by initiator (`…From` forms replace
+the `…InWindow` ones).  The compiled kernel reads no generation.
+
+**Word indexes.**  Lane reads and writes index the table by a `UInt64`
+(`WordVec.getW`/`setW`, `laneWordIndex`), joined to the `Nat` proof forms by
+`@[csimp]` equalities (`word_eq_impl`, `setWord_eq_impl`,
+`setSlotWords_eq_impl`, `enqueueWords_eq_impl`).
+
+**Retired.**  The operand and descriptor spares and their routing
+(`routeOpsCells`, `stashShootdownOps`, `withShootdownSparesSeeded`), the
+window predicates and the stashing catch-up, `collapseShootdownOpsImpl`,
+`asidReleaseRoundImpl`, and the proofs only they used.  The descriptor and
+invalidation equalities are proof-only (the suite's comparisons are
+compile-time `example`s), so tests no longer reach them.  Tier 3 anchors name
+the lanes forms.
+
+## v0.37.211 — The lock claims state their subject; the claim ledger's lock entries are gone (WS-SX SX55.5)
+
+The rest of SX55.5 (`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`). The claim-subject
+census (`SeLe4n/Testing/ClaimSubjectCensus.lean`) requires every listed claim's
+subject constant to appear in its statement. Thirty-two lock theorems were held
+in its ledger, `lockStatementsUnstated`, because their names led with a word no
+constant of their statement carries. Each is now renamed so its name leads with
+a constant its statement mentions, and the ledger list is deleted; the census
+passes without it. No statement changed.
+
+- Most move under the namespace of the structure they are about, which the
+  census reads as their subject: `KernelExecution` (deadlock freedom, bounded
+  wait, the lock ladder), `KernelTransitionInstance` (serializability and the
+  commit-order lemmas), `RwLockState` and `TicketLockState` (the refinements
+  of the queued and Rust locks, now read as "the specification is refined by
+  …"), `RwLockExecution`, `QueuedRwLockConcrete`, `QueuedStutter` and `LockKey`.
+- The rest lead with the operation or definition they bound:
+  `maxLockSetSize_bounds_ipcLockSets`, `stateLevelLock_written_by_capabilityOps`,
+  `acquireOrder_releaseOrder_strict_2PL`, `conflictPrecedes_acyclic`,
+  `releaseBudgetCycles_rpi5_phase_witness`.
+- Every use is swept: kernel modules, the guarantee, footprint-bound and
+  primitive inventories, the suites, the Tier 1–3 scripts, the staged-module
+  allowlist, one HAL comment, the spec, the evidence index, the debt register
+  and the plans. Earlier CHANGELOG entries keep the old names.
+
+| Old name | New name (under `SeLe4n.Kernel.Concurrency`) |
+|---|---|
+| `lockSetTransitions_within_bound` | `maxLockSetSize_bounds_ipcLockSets` |
+| `ladder_of_2pl_and_order` | `KernelExecution.ladder_of_2pl_and_order` |
+| `boundedWait_under_2pl` | `KernelExecution.boundedWait_under_2pl` |
+| `lockOrder_strict` | `LockKey.lt_strict` |
+| `lockOrder_strict_classes` | `LockKey.lt_strict_classes` |
+| `deadlockFreedom_under_2pl_and_ordering` | `KernelExecution.deadlockFreedom_under_2pl_and_ordering` |
+| `conflictWaitGraph_acyclic_under_2pl` | `KernelExecution.conflictWaitsFor_acyclic_under_2pl` |
+| `withLockSet_satisfies_strict_2PL` | `acquireOrder_releaseOrder_strict_2PL` |
+| `vspaceMap_capabilityOps_share_serialization` | `stateLevelLock_shared_by_vspaceMap_and_capabilityOps` |
+| `capabilityOps_footprints_share_serialization` | `stateLevelLock_written_by_capabilityOps` |
+| `capsCarryingIpcArms_footprints_share_serialization` | `stateLevelLock_written_by_capsCarryingIpcArms` |
+| `queued_writer_admission_requires_empty_state` | `QueuedRwLockConcrete.writer_admission_requires_empty_state` |
+| `stutter_no_mode_store` | `QueuedStutter.no_mode_store` |
+| `queuedRwLock_refines_rwLockSpec` | `RwLockState.refined_by_queuedRwLock` |
+| `queuedRwLock_admits_in_spec_order` | `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` |
+| `releaseBudgetTicks_rpi5_phase_witness` | `releaseBudgetCycles_rpi5_phase_witness` |
+| `promote_readers_empty_writer_head` | `RwLockState.promote_readers_empty_writer_head` |
+| `writer_at_head_admitted_by_writer_release` | `RwLockState.writer_at_head_admitted_by_writer_release` |
+| `rwLock_reader_liveness` | `RwLockExecution.reader_liveness` |
+| `rust_rwLock_refines_lean_honest` | `RwLockState.refined_by_rust_rwLock_honest` |
+| `disjointField_actionsCommute` | `KernelTransitionInstance.actionsCommute_of_disjointField` |
+| `singleCore_proof_preservation` | `withLockSet_singleCore_proof_preservation` |
+| `serializability_under_2pl_obs` | `KernelTransitionInstance.serializability_under_2pl_obs` |
+| `strictly_2pl_preserved` | `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` |
+| `conflictGraph_acyclic` | `conflictPrecedes_acyclic` |
+| `serializability_under_2pl` | `KernelTransitionInstance.serializability_under_2pl` |
+| `serializability_under_2pl_exists` | `KernelTransitionInstance.serializability_under_2pl_exists` |
+| `serializability_of_readOnly_schedule` | `KernelTransitionInstance.serializability_of_readOnly_schedule` |
+| `commitSorted_respects_conflictPrecedes` | `KernelTransitionInstance.commitSorted_respects_conflictPrecedes` |
+| `commitSorted_respects_conflictOrder` | `KernelTransitionInstance.commitSorted_respects_conflictOrder` |
+| `serializability_under_2pl_of_conflicts_ordered` | `KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered` |
+| `rust_ticketLock_refines_lean` | `TicketLockState.refined_by_rust_ticketLock` |
+
 ## v0.37.210 — The run queue shares the wait link pair; WS-WQ closes (WS-WQ WQ3.3–WQ3.4)
 
 The last two rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). A thread's

@@ -802,7 +802,7 @@ noncomputable def shootdownRoundViewsCoalescing (views : GhostVector TlbState nu
   (targets.foldl
     (fun (p : GhostVector TlbState numCores × TlbShootdownState) c =>
       (setTlbViewOnCore p.1 c (applyTlbInvalidation (p.1.get c)
-        (if maxPendingPerCore ≤ (p.2.pendingOnCore c).length
+        (if laneSlots ≤ ((p.2.pendingOnCore c).filter (·.initiator = d.initiator)).length
          then TlbInvalidation.vmalle1 else op)),
        enqueueShootdownOrCoalesce p.2 c d))
     (setTlbViewOnCore views initiator
@@ -833,7 +833,7 @@ theorem foldl_shootdownRoundViewsCoalescing_eq (d : TlbShootdownDescriptor)
       (targets.foldl
         (fun (p : GhostVector TlbState numCores × TlbShootdownState) c =>
           (setTlbViewOnCore p.1 c (applyTlbInvalidation (p.1.get c)
-            (if maxPendingPerCore ≤ (p.2.pendingOnCore c).length
+            (if laneSlots ≤ ((p.2.pendingOnCore c).filter (·.initiator = d.initiator)).length
              then TlbInvalidation.vmalle1 else op)),
            enqueueShootdownOrCoalesce p.2 c d))
         (base, sd)).1 =
@@ -848,17 +848,16 @@ theorem foldl_shootdownRoundViewsCoalescing_eq (d : TlbShootdownDescriptor)
     cases henq : enqueueShootdown sd t d with
     | none => rw [henq] at hsucc; simp at hsucc
     | some sd1 =>
-      have ht : (sd.pendingOnCore t).length < maxPendingPerCore := by
+      have ht : ((sd.pendingOnCore t).filter (·.initiator = d.initiator)).length < laneSlots := by
         unfold enqueueShootdown at henq
         split at henq
         · assumption
         · simp at henq
       rw [henq] at hsucc
       rw [List.foldl_cons, List.foldl_cons]
-      rw [ite_eq_right (show ¬ maxPendingPerCore ≤ (sd.pendingOnCore t).length by omega)]
-      have hcoal : enqueueShootdownOrCoalesce sd t d = sd1 := by
-        unfold enqueueShootdownOrCoalesce; rw [henq]
-      rw [hcoal]
+      rw [ite_eq_right (show ¬ laneSlots ≤
+        ((sd.pendingOnCore t).filter (·.initiator = d.initiator)).length by omega)]
+      rw [enqueueShootdownOrCoalesce_eq_enqueue henq]
       exact ih _ sd1 hsucc
 
 /-- **WS-SM SM7.F**: on a base whose posting fold succeeds (no overflow) the
@@ -883,7 +882,7 @@ its success bounds the pre-fold length.) -/
 theorem foldlM_enqueueShootdown_pre_lt {d : TlbShootdownDescriptor} :
     ∀ {targets : List CoreId} {st : TlbShootdownState},
       (targets.foldlM (fun s c => enqueueShootdown s c d) st).isSome →
-      ∀ c ∈ targets, (st.pendingOnCore c).length < maxPendingPerCore := by
+      ∀ c ∈ targets, ((st.pendingOnCore c).filter (·.initiator = d.initiator)).length < laneSlots := by
   intro targets
   induction targets with
   | nil => intro _ _ c hc; simp at hc
@@ -893,7 +892,7 @@ theorem foldlM_enqueueShootdown_pre_lt {d : TlbShootdownDescriptor} :
     cases henq : enqueueShootdown st t d with
     | none => rw [henq] at hsome; simp at hsome
     | some st1 =>
-      have ht : (st.pendingOnCore t).length < maxPendingPerCore := by
+      have ht : ((st.pendingOnCore t).filter (·.initiator = d.initiator)).length < laneSlots := by
         unfold enqueueShootdown at henq
         split at henq
         · assumption
@@ -1653,401 +1652,160 @@ theorem shootdownRoundPerCore_cross_subsystem {st final : SystemState}
    shootdownRoundPerCore_preserves_tlbInvalidationConsistent_perCore hq hnd hConsist h⟩
 
 -- ============================================================================
--- SM7.F.3 — The generation-selective per-core catch-up (the live seam)
+-- SM7.F.3 — The initiator's per-core catch-up (the live seam)
 --
 -- `shootdownCatchUpPerCore` drains each target's *whole* queue.  Under the
 -- round-serialisation contract that is exactly this commit's own work, but
--- the catch-up is a second atomic commit taken after the round lock was
--- released, so a concurrently-committed round can have posted into those
--- queues in between.  The window forms below drain exactly the generations
--- this commit's own rounds minted, leaving a concurrent round's descriptors
--- pending for its own catch-up.  `…_eq_…` shows the two coincide whenever
--- every queued descriptor belongs to this commit, which is what carries the
--- whole SM7.C theorem surface (Theorem 3.3.1 included) to the live seam.
+-- the catch-up is a second atomic commit taken after the round, so another
+-- core's round can have posted into those queues in between.  The forms below
+-- drain exactly what this initiator posted — its own lane on each target —
+-- leaving another round's descriptors pending for its own catch-up.
+-- `…_eq_…` shows the two coincide whenever every queued descriptor is this
+-- initiator's, which is what carries the whole SM7.C theorem surface
+-- (Theorem 3.3.1 included) to the live seam.
 -- ============================================================================
 
 /-- **WS-SM SM7.F.3**: the per-core `.tlbShootdownReq` handler restricted to
-this commit's own round window — the SM7.B window handler
-(`handleTlbShootdownReqOnCoreInWindow`) plus the retire of the *same*
-drained operands on core `c`'s own `perCoreTlb` view. -/
-noncomputable def handleTlbShootdownReqOnCorePerCoreInWindow (st : SystemState) (c : CoreId)
-    (lo hi : Nat) : SystemState :=
-  setTlbOnCore (handleTlbShootdownReqOnCoreInWindow st c lo hi) c
-    (applyTlbInvalidations (tlbOnCore st c)
-      ((drainShootdownsInWindow st.tlbShootdown c lo hi).1.map (·.op)))
-
-/-- Does the drained list `ds` open with an ASID round's descriptor?  Read
-without taking the list. -/
-def asidDescriptorsFirst (ds : @& List TlbShootdownDescriptor) : Bool :=
-  match ds with
-  | d :: _ => d.op.toOpTag == 2
-  | [] => false
-
-/-- The drained descriptors `ds` kept as the ASID-round spare, out of line so
-the state is a cell of its own that this writes in place. -/
-@[noinline] def keepAsidDescriptors (st : SystemState) (ds : List TlbShootdownDescriptor) :
+initiator `i`'s work — the SM7.B initiator handler
+(`handleTlbShootdownReqOnCoreFrom`) plus the retire of the *same* drained
+operands on core `c`'s own `perCoreTlb` view. -/
+noncomputable def handleTlbShootdownReqOnCorePerCoreFrom (st : SystemState) (c i : CoreId) :
     SystemState :=
-  { st with shootdownAsidDescriptorSpare := Squash.mk ds }
+  setTlbOnCore (handleTlbShootdownReqOnCoreFrom st c i) c
+    (applyTlbInvalidations (tlbOnCore st c)
+      ((drainShootdownsFrom st.tlbShootdown c i).1.map (·.op)))
 
-/-- WS-ZA ZA5.4: the drained descriptors returned to the pools they were lent
-from, each cell to its own (`routeCells`), so the page rounds and collapses
-after write over their cells, and no pool grows past what boot provisioned it
-with.  WS-UC UC1: an ASID round's drained descriptors are kept as the
-ASID-round spare (`keepAsidDescriptors`), so the next ASID round (a VSpace
-root's final delete) writes over theirs.  The state itself
-(`stashShootdownDescriptors_eq`). -/
-@[inline] def stashShootdownDescriptors (st : SystemState)
-    (ds : List TlbShootdownDescriptor) : SystemState :=
-  if asidDescriptorsFirst ds then keepAsidDescriptors st ds else routeCells st ds
+/-- **WS-SM SM7.F.3**: the initiator per-core handler's `tlb` effect is exactly
+the single-view initiator handler's — the trace-safety anchor. -/
+@[simp] theorem handleTlbShootdownReqOnCorePerCoreFrom_tlb_eq
+    (st : SystemState) (c i : CoreId) :
+    (handleTlbShootdownReqOnCorePerCoreFrom st c i).tlb =
+      (handleTlbShootdownReqOnCoreFrom st c i).tlb := rfl
 
-theorem stashShootdownDescriptors_eq (st : SystemState) (ds : List TlbShootdownDescriptor) :
-    stashShootdownDescriptors st ds = st := by
-  unfold stashShootdownDescriptors keepAsidDescriptors
-  split
-  · exact SystemState.with_shootdownAsidDescriptorSpare st _
-  · exact routeCells_eq st ds
+/-- **WS-SM SM7.F.3**: the initiator per-core handler's shootdown-state effect
+is exactly the single-view initiator handler's. -/
+@[simp] theorem handleTlbShootdownReqOnCorePerCoreFrom_tlbShootdown_eq
+    (st : SystemState) (c i : CoreId) :
+    (handleTlbShootdownReqOnCorePerCoreFrom st c i).tlbShootdown =
+      (handleTlbShootdownReqOnCoreFrom st c i).tlbShootdown := rfl
 
-/-- Each cell of a commit's posted operands `ops` returned to the pool its
-operand belongs to, in the cell's own memory (`pushCellCapped`): a page
-operand's to the operand pool, the full invalidate's to the collapse operand
-cell; any other cell is dropped.  Neither pool is pushed past the capacity boot
-provisions it with (a commit's page operands with every queue full,
-`maxPendingPerCore + 1`, for the operand pool; one, for the collapse cell, a
-commit's operands having no repeats), so a list the pools never lent (one the
-seam built for a commit outside their shape) cannot make them grow.  The state
-itself (`routeOpsCells_eq`). -/
-def routeOpsCells (st : SystemState) : List TlbInvalidation → SystemState
-  | [] => st
-  | xs@(x :: rest) =>
-    if isPageOp x then
-      let sp := st.shootdownOpsSpare
-      let st0 := { st with shootdownOpsSpare := Squash.mk [] }
-      routeOpsCells
-        (Quot.lift (fun pool => { st0 with shootdownOpsSpare :=
-            (Squash.mk (pushCellCapped (maxPendingPerCore + 1) xs pool)) })
-          (fun _ _ _ => by simp only [SystemState.with_shootdownOpsSpare]) sp) rest
-    else if isFullOp x then
-      let sp := st.shootdownCollapseOpsSpare
-      let st0 := { st with shootdownCollapseOpsSpare := Squash.mk [] }
-      routeOpsCells
-        (Quot.lift (fun pool => { st0 with shootdownCollapseOpsSpare :=
-            (Squash.mk (pushCellCapped 1 xs pool)) })
-          (fun _ _ _ => by simp only [SystemState.with_shootdownCollapseOpsSpare]) sp) rest
-    else routeOpsCells st rest
-
-theorem routeOpsCells_eq : ∀ (st : SystemState) (ops : List TlbInvalidation),
-    routeOpsCells st ops = st
-  | _, [] => rfl
-  | st, x :: rest => by
-    unfold routeOpsCells
-    split
-    · rw [routeOpsCells_eq]
-      exact squash_lift_eq_of_forall _ (fun _ => by
-        rw [SystemState.with_shootdownOpsSpare, SystemState.with_shootdownOpsSpare])
-    · split
-      · rw [routeOpsCells_eq]
-        exact squash_lift_eq_of_forall _ (fun _ => by
-          rw [SystemState.with_shootdownCollapseOpsSpare,
-            SystemState.with_shootdownCollapseOpsSpare])
-      · exact routeOpsCells_eq st rest
-
-/-- Does `ops` open with an ASID operand?  Read without taking the list. -/
-def asidOpsFirst (ops : @& List TlbInvalidation) : Bool :=
-  match ops with
-  | o :: _ => o.toOpTag == 2
-  | [] => false
-
-/-- `ops` kept as the ASID-round operand spare, out of line so the state is a
-cell of its own that this writes in place. -/
-@[noinline] def keepAsidOps (st : SystemState) (ops : List TlbInvalidation) : SystemState :=
-  { st with shootdownAsidOpsSpare := Squash.mk ops }
-
-/-- WS-ZA ZA5.4: a commit's operand list returned to the pools the seam lent
-its cells from (`routeOpsCells`), so the next commit's seam writes its
-operands over those cells; WS-UC UC1: an ASID operand's list is kept as the
-ASID-round operand spare (`keepAsidOps`).  The state itself
-(`stashShootdownOps_eq`). -/
-@[inline] def stashShootdownOps (st : SystemState) (ops : List TlbInvalidation) : SystemState :=
-  if asidOpsFirst ops then keepAsidOps st ops else routeOpsCells st ops
-
-theorem stashShootdownOps_eq (st : SystemState) (ops : List TlbInvalidation) :
-    stashShootdownOps st ops = st := by
-  unfold stashShootdownOps keepAsidOps
-  split
-  · exact SystemState.with_shootdownAsidOpsSpare st _
-  · exact routeOpsCells_eq st ops
-
-/-- WS-ZA ZA5.4: the descriptor pool, `n` page descriptors built at boot so
-every page round, the first of an entry or a later one, finds cells to write
-over.  Their words read the round generation `gen` and their place, so the
-compiler cannot hoist them into a shared constant whose cells would never be
-the rounds' own. -/
-@[noinline] def seedShootdownDescriptors (gen : Nat) : Nat → List TlbShootdownDescriptor
-  | 0 => []
-  | n + 1 =>
-    { op := .vae1 (UInt16.ofNat (gen + n)) (UInt64.ofNat (gen + n)), initiator := bootCoreId,
-      generation := gen } :: seedShootdownDescriptors gen n
-
-/-- The collapse descriptors, `n` full-invalidate descriptors built at boot as
-`seedShootdownDescriptors` is, so a queue's collapse writes over one. -/
-@[noinline] def seedCollapseDescriptors (gen : Nat) : Nat → List TlbShootdownDescriptor
-  | 0 => []
-  | n + 1 =>
-    { op := .vmalle1, initiator := bootCoreId, generation := gen + n } ::
-      seedCollapseDescriptors gen n
-
-/-- WS-ZA ZA5.4: the operand pool, `n` page operands built at boot as
-`seedShootdownDescriptors` is. -/
-@[noinline] def seedShootdownOps (gen : Nat) : Nat → List TlbInvalidation
-  | 0 => []
-  | n + 1 => .vae1 (UInt16.ofNat (gen + n)) (UInt64.ofNat (gen + n)) :: seedShootdownOps gen n
-
-/-- The collapse operand cells, `n` full invalidates built at boot; `gen` is
-read so the compiler cannot hoist the cells into a shared constant. -/
-@[noinline] def seedCollapseOps (gen : Nat) : Nat → List TlbInvalidation
-  | 0 => []
-  | n + 1 => (if gen + n = 0 then .vmalle1 else .vmalle1) :: seedCollapseOps gen n
-
-/-- WS-UC UC1: the ASID-round counterparts of `seedShootdownDescriptors` and
-`seedShootdownOps`, so the first VSpace-root delete after boot finds an ASID
-round's cells to write over. -/
-@[noinline] def seedShootdownAsidDescriptors (gen : Nat) : List TlbShootdownDescriptor :=
-  [{ op := .aside1 (UInt16.ofNat gen), initiator := bootCoreId, generation := gen }]
-
-@[noinline] def seedShootdownAsidOps (gen : Nat) : List TlbInvalidation :=
-  [.aside1 (UInt16.ofNat gen)]
-
-/-- WS-ZA ZA5.4: the shootdown record rebuilt with its own cells: the boot's
-record is the shared initial constant, so the first round's writes would copy
-its record and both vectors.  Each field passes through `opaqueId`, so the
-compiler builds fresh cells rather than handing back the record. -/
-@[noinline] def freshShootdownState (sd : TlbShootdownState) : TlbShootdownState :=
-  { pendingShootdowns := sd.pendingShootdowns.map opaqueId,
-    shootdownAck := sd.shootdownAck.map opaqueId,
-    roundGeneration := opaqueId sd.roundGeneration }
-
-theorem freshShootdownState_eq (sd : TlbShootdownState) : freshShootdownState sd = sd := by
-  have h1 : (opaqueId : List TlbShootdownDescriptor → List TlbShootdownDescriptor) = id := rfl
-  have h2 : (opaqueId : Nat → Nat) = id := rfl
-  cases sd
-  simp [freshShootdownState, h1, h2, opaqueId]
-
-/-- WS-ZA ZA5.4: **the shootdown state prepared at boot**: the shootdown record
-gets its own cells (`freshShootdownState`) and the spares are seeded, so the
-first page unmap after boot writes its round over these cells as every later
-one writes over the cells the round before it retired.  The state itself
-(`withShootdownSparesSeeded_eq`). -/
-def withShootdownSparesSeeded (st : SystemState) : SystemState :=
-  let st0 := { st with tlbShootdown := freshShootdownState st.tlbShootdown }
-  let gen := st0.tlbShootdown.roundGeneration
-  stashShootdownOps
-    (stashShootdownOps
-      (stashShootdownOps
-        (stashShootdownDescriptors
-          (stashShootdownDescriptors
-            (stashShootdownDescriptors st0
-              (seedShootdownDescriptors gen (numCores * maxPendingPerCore)))
-            (seedCollapseDescriptors gen numCores))
-          (seedShootdownAsidDescriptors gen))
-        (seedShootdownOps gen (maxPendingPerCore + 1)))
-      (seedCollapseOps gen 1))
-    (seedShootdownAsidOps gen)
-
-theorem withShootdownSparesSeeded_eq (st : SystemState) : withShootdownSparesSeeded st = st := by
-  unfold withShootdownSparesSeeded
-  dsimp only
-  rw [stashShootdownOps_eq, stashShootdownOps_eq, stashShootdownOps_eq,
-    stashShootdownDescriptors_eq, stashShootdownDescriptors_eq, stashShootdownDescriptors_eq,
-    freshShootdownState_eq]
-
-/-- WS-ZA ZA5.4: the window per-core handler as it runs — the queue is drained
-once and every field of the state written once, so the shootdown record, the
-scalar view and the per-core views are all updated in place, and the drained
-descriptors become the descriptor spare (`stashShootdownDescriptors`).
-`handleTlbShootdownReqOnCorePerCoreInWindow_eq_once` is the equality. -/
-def handleTlbShootdownReqOnCorePerCoreInWindowOnce (st : SystemState) (c : CoreId)
-    (lo hi : Nat) : SystemState :=
-  let r := drainShootdownsInWindow st.tlbShootdown c lo hi
-  stashShootdownDescriptors
-    (setTlbOnCore
-      { st with
-          tlb := applyTlbInvalidations st.tlb (r.1.map (·.op)),
-          tlbShootdown := acknowledgeShootdown r.2 c hi } c (applyTlbInvalidations (tlbOnCore st c) (r.1.map (·.op)))) r.1
-
-@[csimp] theorem handleTlbShootdownReqOnCorePerCoreInWindow_eq_once :
-    @handleTlbShootdownReqOnCorePerCoreInWindow = @handleTlbShootdownReqOnCorePerCoreInWindowOnce := by
-  funext st c lo hi
-  simp only [handleTlbShootdownReqOnCorePerCoreInWindow, handleTlbShootdownReqOnCorePerCoreInWindowOnce,
-    stashShootdownDescriptors_eq, handleTlbShootdownReqOnCoreInWindow, tlbShootdownDrainOnCoreInWindow,
-    tlbShootdownAckOnCore, setTlbOnCore, tlbOnCore]
-
-/-- WS-ZA ZA5.4: the per-core handler as it runs: the queue drained once, the
-shootdown record and scalar view written once, core `c`'s
-proof-only view without the drained operands' entries, and the drained
-descriptors kept as the descriptor spare. -/
-noncomputable def handleTlbShootdownReqOnCorePerCoreOnce (st : SystemState) (c : CoreId) : SystemState :=
-  let r := drainShootdowns st.tlbShootdown c
-  stashShootdownDescriptors
-    (setTlbOnCore
-      { st with
-          tlb := applyTlbInvalidations st.tlb (r.1.map (·.op)),
-          tlbShootdown := acknowledgeShootdown r.2 c st.tlbShootdown.roundGeneration } c (applyTlbInvalidations (tlbOnCore st c) (r.1.map (·.op)))) r.1
-
-@[csimp] theorem handleTlbShootdownReqOnCorePerCore_eq_once :
-    @handleTlbShootdownReqOnCorePerCore = @handleTlbShootdownReqOnCorePerCoreOnce := by
-  funext st c
-  simp only [handleTlbShootdownReqOnCorePerCore, handleTlbShootdownReqOnCorePerCoreOnce,
-    stashShootdownDescriptors_eq, handleTlbShootdownReqOnCore, tlbShootdownDrainOnCore,
-    tlbShootdownAckOnCore, setTlbOnCore, tlbOnCore]
-
-/-- **WS-SM SM7.F.3**: the window per-core handler's `tlb` effect is exactly
-the single-view window handler's — the trace-safety anchor. -/
-@[simp] theorem handleTlbShootdownReqOnCorePerCoreInWindow_tlb_eq
-    (st : SystemState) (c : CoreId) (lo hi : Nat) :
-    (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi).tlb =
-      (handleTlbShootdownReqOnCoreInWindow st c lo hi).tlb := rfl
-
-/-- **WS-SM SM7.F.3**: the window per-core handler's shootdown-state effect
-is exactly the single-view window handler's. -/
-@[simp] theorem handleTlbShootdownReqOnCorePerCoreInWindow_tlbShootdown_eq
-    (st : SystemState) (c : CoreId) (lo hi : Nat) :
-    (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi).tlbShootdown =
-      (handleTlbShootdownReqOnCoreInWindow st c lo hi).tlbShootdown := rfl
-
-/-- **WS-SM SM7.F.3**: the window per-core handler retires `c`'s drained
+/-- **WS-SM SM7.F.3**: the initiator per-core handler retires `c`'s drained
 operands on `c`'s own view. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_self
-    (st : SystemState) (c : CoreId) (lo hi : Nat) :
-    tlbOnCore (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi) c =
+theorem handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_self
+    (st : SystemState) (c i : CoreId) :
+    tlbOnCore (handleTlbShootdownReqOnCorePerCoreFrom st c i) c =
       applyTlbInvalidations (tlbOnCore st c)
-        ((drainShootdownsInWindow st.tlbShootdown c lo hi).1.map (·.op)) := by
-  simp [handleTlbShootdownReqOnCorePerCoreInWindow]
+        ((drainShootdownsFrom st.tlbShootdown c i).1.map (·.op)) := by
+  simp [handleTlbShootdownReqOnCorePerCoreFrom]
 
-/-- **WS-SM SM7.F.3**: the window per-core handler is a this-core event. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_ne
-    (st : SystemState) {c c' : CoreId} (lo hi : Nat) (h : c ≠ c') :
-    tlbOnCore (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi) c' =
-      tlbOnCore st c' := by
-  rw [handleTlbShootdownReqOnCorePerCoreInWindow, setTlbOnCore_tlbOnCore_ne _ _ h]
+/-- **WS-SM SM7.F.3**: the initiator per-core handler is a this-core event. -/
+theorem handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_ne
+    (st : SystemState) {c c' : CoreId} (i : CoreId) (h : c ≠ c') :
+    tlbOnCore (handleTlbShootdownReqOnCorePerCoreFrom st c i) c' = tlbOnCore st c' := by
+  rw [handleTlbShootdownReqOnCorePerCoreFrom, setTlbOnCore_tlbOnCore_ne _ _ h]
   rfl
 
-/-- **WS-SM SM7.F.3**: the window per-core handler frames the page tables. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_frame (st : SystemState)
-    (c : CoreId) (lo hi : Nat) :
-    (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi).objects = st.objects ∧
-    (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi).asidPools =
-      st.asidPools := ⟨rfl, rfl⟩
+/-- **WS-SM SM7.F.3**: the initiator per-core handler frames the page tables. -/
+theorem handleTlbShootdownReqOnCorePerCoreFrom_frame (st : SystemState) (c i : CoreId) :
+    (handleTlbShootdownReqOnCorePerCoreFrom st c i).objects = st.objects ∧
+    (handleTlbShootdownReqOnCorePerCoreFrom st c i).asidPools = st.asidPools := ⟨rfl, rfl⟩
 
 /-- **WS-SM SM7.F.3 (the bridge)**: on a core whose queue holds only this
-commit's own descriptors, the window per-core handler **is** the SM7.C
-whole-queue per-core handler. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_eq_handle {st : SystemState}
-    {c : CoreId} {lo hi : Nat}
-    (hall : ∀ d ∈ st.tlbShootdown.pendingOnCore c,
-      inRoundWindow lo hi d.generation = true)
-    (hhi : hi = st.tlbShootdown.roundGeneration) :
-    handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi =
-      handleTlbShootdownReqOnCorePerCore st c := by
-  rw [handleTlbShootdownReqOnCorePerCoreInWindow,
-      handleTlbShootdownReqOnCorePerCore,
-      handleTlbShootdownReqOnCoreInWindow_eq_handle hall hhi,
-      drainShootdownsInWindow_eq_drainShootdowns hall]
+initiator's descriptors, under its round that is still the newest, the
+initiator per-core handler **is** the SM7.C whole-queue per-core handler. -/
+theorem handleTlbShootdownReqOnCorePerCoreFrom_eq_handle {st : SystemState}
+    {c i : CoreId} (hB : pendingBounded st.tlbShootdown)
+    (hall : ∀ d ∈ st.tlbShootdown.pendingOnCore c, d.initiator = i)
+    (hhi : st.tlbShootdown.openedThroughOnCore i = st.tlbShootdown.roundGeneration) :
+    handleTlbShootdownReqOnCorePerCoreFrom st c i = handleTlbShootdownReqOnCorePerCore st c := by
+  rw [handleTlbShootdownReqOnCorePerCoreFrom, handleTlbShootdownReqOnCorePerCore,
+      handleTlbShootdownReqOnCoreFrom_eq_handle hB hall hhi,
+      drainShootdownsFrom_eq_drainShootdowns hB hall]
 
-/-- **WS-SM SM7.F.3**: the window per-core handler never adds an entry to any
+/-- **WS-SM SM7.F.3**: the initiator per-core handler never adds an entry to any
 view — invalidation only removes. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_subset (st : SystemState)
-    (c c' : CoreId) (lo hi : Nat) {e : TlbEntry}
-    (h : e ∈ (tlbOnCore (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi)
-      c').entries) : e ∈ (tlbOnCore st c').entries := by
+theorem handleTlbShootdownReqOnCorePerCoreFrom_subset (st : SystemState)
+    (c c' i : CoreId) {e : TlbEntry}
+    (h : e ∈ (tlbOnCore (handleTlbShootdownReqOnCorePerCoreFrom st c i) c').entries) :
+    e ∈ (tlbOnCore st c').entries := by
   by_cases hcc : c = c'
   · subst hcc
-    rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_self] at h
+    rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_self] at h
     exact mem_of_mem_applyTlbInvalidations h
-  · rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_ne st lo hi hcc] at h
+  · rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_ne st i hcc] at h
     exact h
 
-/-- **WS-SM SM7.F.3 (race freedom, per-core form)**: a descriptor posted by a
-round outside this commit's window is still pending after the window per-core
-handler.  The property that makes the model's quiescence claim honest under
-concurrent rounds. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign
-    {st : SystemState} {c : CoreId} {lo hi : Nat} {d : TlbShootdownDescriptor}
-    (hmem : d ∈ st.tlbShootdown.pendingOnCore c)
-    (hout : inRoundWindow lo hi d.generation = false) :
-    d ∈ (handleTlbShootdownReqOnCorePerCoreInWindow st c lo
-      hi).tlbShootdown.pendingOnCore c :=
-  handleTlbShootdownReqOnCoreInWindow_preserves_foreign hmem hout
+/-- **WS-SM SM7.F.3 (race freedom, per-core form)**: a descriptor another core
+posted is still pending after the initiator per-core handler.  The property
+that makes the model's quiescence claim honest under concurrent rounds. -/
+theorem handleTlbShootdownReqOnCorePerCoreFrom_preserves_foreign
+    {st : SystemState} {c i : CoreId} {d : TlbShootdownDescriptor}
+    (hmem : d ∈ st.tlbShootdown.pendingOnCore c) (hout : d.initiator ≠ i) :
+    d ∈ (handleTlbShootdownReqOnCorePerCoreFrom st c i).tlbShootdown.pendingOnCore c :=
+  handleTlbShootdownReqOnCoreFrom_preserves_foreign hmem hout
 
-/-- **WS-SM SM7.F.3**: the window per-core handler preserves the pending-aware
-per-core TLB invariant (the 13th `proofLayerInvariantBundle` conjunct).
+/-- **WS-SM SM7.F.3**: the initiator per-core handler preserves the
+pending-aware per-core TLB invariant (the 13th `proofLayerInvariantBundle`
+conjunct).
 
 A survivor of the drain is admissible for the same reason the whole-queue
 handler's survivors are: it was admissible before, and if its witness was a
 *pending* descriptor that this drain retired, the retire removed the entry —
-so a survivor's witness is either untouched (still pending, outside the
-window) or its consistent disjunct. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_preserves_tlbInvalidationConsistent_perCore
-    (st : SystemState) (c : CoreId) (lo hi : Nat)
-    (h : tlbInvalidationConsistent_perCore st) :
-    tlbInvalidationConsistent_perCore
-      (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi) := by
+so a survivor's witness is either untouched (still pending, another
+initiator's) or its consistent disjunct. -/
+theorem handleTlbShootdownReqOnCorePerCoreFrom_preserves_tlbInvalidationConsistent_perCore
+    (st : SystemState) (c i : CoreId) (h : tlbInvalidationConsistent_perCore st) :
+    tlbInvalidationConsistent_perCore (handleTlbShootdownReqOnCorePerCoreFrom st c i) := by
   intro c' e he
   have hpre : e ∈ (tlbOnCore st c').entries :=
-    handleTlbShootdownReqOnCorePerCoreInWindow_subset st c c' lo hi he
-  have hframe := handleTlbShootdownReqOnCorePerCoreInWindow_frame st c lo hi
+    handleTlbShootdownReqOnCorePerCoreFrom_subset st c c' i he
+  have hframe := handleTlbShootdownReqOnCorePerCoreFrom_frame st c i
   rcases h c' e hpre with hcon | ⟨d, hd, hmatch⟩
   · exact Or.inl (tlbEntryConsistent_of_frame hframe.1 hframe.2 hcon)
-  · -- The witness descriptor is either outside the window (still pending) or
-    -- inside it (then the drain retired its operand on `c`'s own view, so `e`
-    -- could not have survived there; on any other core the queue is framed).
-    by_cases hw : inRoundWindow lo hi d.generation = true
+  · by_cases hw : d.initiator = i
     · by_cases hcc : c' = c
       · subst hcc
         exfalso
-        rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_self] at he
-        have hopMem : d.op ∈ (drainShootdownsInWindow st.tlbShootdown c' lo hi).1.map (·.op) :=
-          List.mem_map.mpr ⟨d, (mem_drainShootdownsInWindow_fst_iff st.tlbShootdown
-            c' lo hi d).mpr ⟨hd, hw⟩, rfl⟩
+        rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_self] at he
+        have hopMem : d.op ∈ (drainShootdownsFrom st.tlbShootdown c' i).1.map (·.op) :=
+          List.mem_map.mpr ⟨d, (mem_drainShootdownsFrom_fst_iff st.tlbShootdown
+            c' i d).mpr ⟨hd, hw⟩, rfl⟩
         exact applyTlbInvalidations_removes hopMem hmatch _ he
       · refine Or.inr ⟨d, ?_, hmatch⟩
-        rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbShootdown_eq,
-            handleTlbShootdownReqOnCoreInWindow_tlbShootdown_eq,
-            completeShootdownOnCoreInWindow_frame_pending _ hcc]
+        rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbShootdown_eq,
+            handleTlbShootdownReqOnCoreFrom_tlbShootdown_eq,
+            completeShootdownOnCoreFrom_frame_pending _ hcc]
         exact hd
     · refine Or.inr ⟨d, ?_, hmatch⟩
       by_cases hcc : c' = c
       · subst hcc
-        exact handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign hd
-          (by simpa using hw)
-      · rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbShootdown_eq,
-            handleTlbShootdownReqOnCoreInWindow_tlbShootdown_eq,
-            completeShootdownOnCoreInWindow_frame_pending _ hcc]
+        exact handleTlbShootdownReqOnCorePerCoreFrom_preserves_foreign hd hw
+      · rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbShootdown_eq,
+            handleTlbShootdownReqOnCoreFrom_tlbShootdown_eq,
+            completeShootdownOnCoreFrom_frame_pending _ hcc]
         exact hd
 
-/-- **WS-SM SM7.F.3**: folding the window per-core handler over any target
+/-- **WS-SM SM7.F.3**: folding the initiator per-core handler over any target
 list preserves the pending-aware per-core invariant. -/
-theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_consistent
-    (lo hi : Nat) :
+theorem foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_consistent (i : CoreId) :
     ∀ (cs : List CoreId) (st : SystemState),
       tlbInvalidationConsistent_perCore st →
       tlbInvalidationConsistent_perCore
-        (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreInWindow s c lo hi) st) := by
+        (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st) := by
   intro cs
   induction cs with
   | nil => intro st h; exact h
   | cons t ts ih =>
     intro st h
     rw [List.foldl_cons]
-    exact ih _ (handleTlbShootdownReqOnCorePerCoreInWindow_preserves_tlbInvalidationConsistent_perCore
-      st t lo hi h)
+    exact ih _ (handleTlbShootdownReqOnCorePerCoreFrom_preserves_tlbInvalidationConsistent_perCore
+      st t i h)
 
-/-- **WS-SM SM7.F.3**: folding the window per-core handler leaves the view of
+/-- **WS-SM SM7.F.3**: folding the initiator per-core handler leaves the view of
 any core NOT in the target list unchanged — the initiator is such a core. -/
-theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_notMem
-    (lo hi : Nat) :
+theorem foldl_handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_notMem (i : CoreId) :
     ∀ (cs : List CoreId) (st : SystemState) (c : CoreId), c ∉ cs →
-      tlbOnCore (cs.foldl
-        (fun s c' => handleTlbShootdownReqOnCorePerCoreInWindow s c' lo hi) st) c =
+      tlbOnCore (cs.foldl (fun s c' => handleTlbShootdownReqOnCorePerCoreFrom s c' i) st) c =
         tlbOnCore st c := by
   intro cs
   induction cs with
@@ -2056,19 +1814,16 @@ theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_notMem
     intro st c hnotin
     rw [List.mem_cons, not_or] at hnotin
     obtain ⟨hne, hnotin'⟩ := hnotin
-    rw [List.foldl_cons, ih (handleTlbShootdownReqOnCorePerCoreInWindow st t lo hi)
-      c hnotin']
-    exact handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_ne st lo hi (Ne.symm hne)
+    rw [List.foldl_cons, ih (handleTlbShootdownReqOnCorePerCoreFrom st t i) c hnotin']
+    exact handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_ne st i (Ne.symm hne)
 
-/-- **WS-SM SM7.F.3**: a descriptor outside this commit's window survives the
-*whole* target fold, not just one step — the fold-level race-freedom lemma. -/
-theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign
-    (lo hi : Nat) {d : TlbShootdownDescriptor}
-    (hout : inRoundWindow lo hi d.generation = false) :
+/-- **WS-SM SM7.F.3**: a descriptor another core posted survives the *whole*
+target fold, not just one step — the fold-level race-freedom lemma. -/
+theorem foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_foreign
+    (i : CoreId) {d : TlbShootdownDescriptor} (hout : d.initiator ≠ i) :
     ∀ (cs : List CoreId) (st : SystemState) (c : CoreId),
       d ∈ st.tlbShootdown.pendingOnCore c →
-      d ∈ (cs.foldl
-        (fun s c' => handleTlbShootdownReqOnCorePerCoreInWindow s c' lo hi)
+      d ∈ (cs.foldl (fun s c' => handleTlbShootdownReqOnCorePerCoreFrom s c' i)
         st).tlbShootdown.pendingOnCore c := by
   intro cs
   induction cs with
@@ -2079,160 +1834,197 @@ theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign
     refine ih _ c ?_
     by_cases hct : c = t
     · subst hct
-      exact handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign h hout
-    · rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbShootdown_eq,
-          handleTlbShootdownReqOnCoreInWindow_tlbShootdown_eq,
-          completeShootdownOnCoreInWindow_frame_pending _ hct]
+      exact handleTlbShootdownReqOnCorePerCoreFrom_preserves_foreign h hout
+    · rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbShootdown_eq,
+          handleTlbShootdownReqOnCoreFrom_tlbShootdown_eq,
+          completeShootdownOnCoreFrom_frame_pending _ hct]
       exact h
 
 /-- **WS-SM SM7.F.3 (the live per-core catch-up)**: the complete per-core model
-effect of a live shootdown round's catch-up, restricted to the round window the
-commit itself opened.
+effect of a live shootdown round's catch-up for the initiator `execCore`.
 
-This is exactly what `SyscallDispatchEntry.completeShootdownRounds` runs.  It
-drains every non-initiator target's *own* posted descriptors onto that core's
-view (`handleTlbShootdownReqOnCorePerCoreInWindow`) and retires the round's
-operands on the *initiator's* own view (`drainInitiatorPerCoreView` — the
-inner-shareable broadcast reaches the issuing PE).  Its `tlb` / `tlbShootdown`
-effect is definitionally the single-view window fold's (the initiator drain is
-`perCoreTlb`-only), so wiring it into the live seam is trace-safe. -/
-def shootdownCatchUpPerCoreInWindow (st : SystemState) (execCore : CoreId)
-    (ops : List TlbInvalidation) (lo hi : Nat) : SystemState :=
+This is what `SyscallDispatchEntry.completeShootdownRounds` runs.  It drains
+every non-initiator target's descriptors from `execCore` onto that core's view
+(`handleTlbShootdownReqOnCorePerCoreFrom`) and retires the operands the round
+posted on the *initiator's* own view (`drainInitiatorPerCoreView` — the
+inner-shareable broadcast reaches the issuing PE).  Its `tlb` /
+`tlbShootdown` effect is definitionally the single-view initiator fold's (the
+initiator drain is `perCoreTlb`-only), so wiring it into the live seam is
+trace-safe.  The compiled kernel runs `shootdownCatchUpPerCoreFromOnce`, which
+writes only the lane words: everything else this specifies is ghost. -/
+noncomputable def shootdownCatchUpPerCoreFrom (st : SystemState) (execCore : CoreId) :
+    SystemState :=
   drainInitiatorPerCoreView
     ((shootdownTargets execCore).foldl
-      (fun s c => handleTlbShootdownReqOnCorePerCoreInWindow s c lo hi) st)
-    execCore ops
+      (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c execCore) st)
+    execCore (shootdownPostedOps st execCore)
 
-/-- The live catch-up on the commit's collapsed operands, with the operand list
-`posted` returned to the pools the seam lent its cells from
-(`stashShootdownOps`), as one call: out of line, so the state it takes from the
-kernel's state cell is the only value the catch-up and the return write, and
-the seam's own frame holds nothing they share.  The collapsed list is computed
-here, from `posted`, so it is dropped before the return walks `posted`'s cells
-(a list with no full invalidate collapses to itself).  Equal to the catch-up
-(`shootdownCatchUpStashingOps_eq`). -/
-@[noinline] def shootdownCatchUpStashingOps (st : SystemState) (execCore : CoreId)
-    (lo hi : Nat) (posted : List TlbInvalidation) : SystemState :=
-  stashShootdownOps
-    (shootdownCatchUpPerCoreInWindow st execCore (collapseShootdownOps posted) lo hi) posted
+/-- The initiator's catch-up writes only the TLB views and the shootdown record:
+every step of its fold is `{ s with tlb, tlbShootdown, perCoreTlb }`. -/
+private theorem foldl_handleFrom_shape (i : CoreId) :
+    ∀ (cs : List CoreId) (st : SystemState),
+      cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st =
+        { st with
+            tlb := (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st).tlb
+            tlbShootdown :=
+              (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st).tlbShootdown
+            perCoreTlb :=
+              (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st).perCoreTlb }
+  | [], st => rfl
+  | c :: cs, st => by
+    rw [List.foldl_cons, foldl_handleFrom_shape i cs]
+    rfl
 
-theorem shootdownCatchUpStashingOps_eq (st : SystemState) (execCore : CoreId)
-    (lo hi : Nat) (posted : List TlbInvalidation) :
-    shootdownCatchUpStashingOps st execCore lo hi posted =
-      shootdownCatchUpPerCoreInWindow st execCore (collapseShootdownOps posted) lo hi := by
-  unfold shootdownCatchUpStashingOps
-  exact stashShootdownOps_eq _ _
+/-- The initiator's catch-up empties exactly its lanes on the targets, and keeps
+the round counter and every core's last opened round. -/
+private theorem foldl_handleFrom_tlbShootdown (i : CoreId) :
+    ∀ (cs : List CoreId) (st : SystemState),
+      (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st).tlbShootdown =
+        { st.tlbShootdown with
+            pendingShootdowns :=
+              (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i)
+                st).tlbShootdown.pendingShootdowns
+            shootdownAck :=
+              (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i)
+                st).tlbShootdown.shootdownAck
+            lanes := st.tlbShootdown.lanes.clearFrom cs i }
+  | [], st => rfl
+  | c :: cs, st => by
+    rw [List.foldl_cons, foldl_handleFrom_tlbShootdown i cs]
+    rfl
+
+/-- **The initiator's catch-up as it runs**: its lanes on the targets emptied
+in place (`ShootdownLanes.clearFrom`), and nothing else written — the queues,
+acknowledgments and TLB views it also specifies are ghost.
+`shootdownCatchUpPerCoreFrom_eq_once` is the equality. -/
+@[noinline] def shootdownCatchUpPerCoreFromOnce (st : SystemState) (execCore : CoreId) :
+    SystemState :=
+  { st with
+      tlb := TlbState.ofEntries (shootdownCatchUpPerCoreFrom st execCore).tlb.entries
+      tlbShootdown :=
+        { st.tlbShootdown with
+            pendingShootdowns :=
+              (shootdownCatchUpPerCoreFrom st execCore).tlbShootdown.pendingShootdowns.sealed
+            shootdownAck :=
+              (shootdownCatchUpPerCoreFrom st execCore).tlbShootdown.shootdownAck.sealed
+            lanes := st.tlbShootdown.lanes.clearFrom (shootdownTargets execCore) execCore }
+      perCoreTlb := (shootdownCatchUpPerCoreFrom st execCore).perCoreTlb.sealed }
+
+@[csimp] theorem shootdownCatchUpPerCoreFrom_eq_once :
+    @shootdownCatchUpPerCoreFrom = @shootdownCatchUpPerCoreFromOnce := by
+  funext st execCore
+  unfold shootdownCatchUpPerCoreFromOnce
+  simp only [TlbState.ofEntries_entries, SeLe4n.GhostVector.sealed_eq]
+  have hsd := foldl_handleFrom_tlbShootdown execCore (shootdownTargets execCore) st
+  have hshape := foldl_handleFrom_shape execCore (shootdownTargets execCore) st
+  generalize hF : (shootdownTargets execCore).foldl
+    (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c execCore) st = F at hsd hshape
+  have hspec : shootdownCatchUpPerCoreFrom st execCore =
+      drainInitiatorPerCoreView F execCore (shootdownPostedOps st execCore) := by
+    rw [← hF]; rfl
+  rw [hspec, hshape]
+  unfold drainInitiatorPerCoreView setTlbOnCore
+  dsimp only
+  rw [← hsd]
 
 /-- **WS-SM SM7.F.3 (the bridge)**: whenever every descriptor queued on every
-core belongs to this commit's own window — the round-serialisation regime the
-SM7.A/B contract establishes — the window catch-up **is** the SM7.C whole-queue
-catch-up.  Every landed catch-up theorem therefore applies unchanged to the
-live seam; the window form only differs when a concurrently-committed round has
-descriptors in flight, which is precisely the case the SM7.B v0.32.79 debt was
-about. -/
-theorem shootdownCatchUpPerCoreInWindow_eq_catchUp {st : SystemState}
-    {execCore : CoreId} {ops : List TlbInvalidation} {lo hi : Nat}
-    (hall : ∀ (c : CoreId), ∀ d ∈ st.tlbShootdown.pendingOnCore c,
-      inRoundWindow lo hi d.generation = true)
-    (hhi : hi = st.tlbShootdown.roundGeneration) :
-    shootdownCatchUpPerCoreInWindow st execCore ops lo hi =
-      shootdownCatchUpPerCore st execCore ops := by
-  unfold shootdownCatchUpPerCoreInWindow shootdownCatchUpPerCore
-  -- The two folds agree step by step: at each visited core the queue still
-  -- holds only in-window descriptors (the drain only removes, and the frames
-  -- carry the property to the other cores).
+core is this initiator's — the round-serialisation regime the SM7.A/B contract
+establishes — and its round is the newest, the initiator catch-up **is** the
+SM7.C whole-queue catch-up.  Every landed catch-up theorem therefore applies
+unchanged to the live seam; the initiator form only differs when another
+core's round has descriptors in flight, which is precisely the case the SM7.B
+v0.32.79 debt was about. -/
+theorem shootdownCatchUpPerCoreFrom_eq_catchUp {st : SystemState} {execCore : CoreId}
+    (hB : pendingBounded st.tlbShootdown)
+    (hall : ∀ (c : CoreId), ∀ d ∈ st.tlbShootdown.pendingOnCore c, d.initiator = execCore)
+    (hhi : st.tlbShootdown.openedThroughOnCore execCore = st.tlbShootdown.roundGeneration) :
+    shootdownCatchUpPerCoreFrom st execCore =
+      shootdownCatchUpPerCore st execCore (shootdownPostedOps st execCore) := by
+  unfold shootdownCatchUpPerCoreFrom shootdownCatchUpPerCore
   suffices h : ∀ (cs : List CoreId) (s : SystemState),
-      (∀ (c : CoreId), ∀ d ∈ s.tlbShootdown.pendingOnCore c,
-        inRoundWindow lo hi d.generation = true) →
-      hi = s.tlbShootdown.roundGeneration →
-      cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreInWindow s c lo hi) s =
+      pendingBounded s.tlbShootdown →
+      (∀ (c : CoreId), ∀ d ∈ s.tlbShootdown.pendingOnCore c, d.initiator = execCore) →
+      s.tlbShootdown.openedThroughOnCore execCore = s.tlbShootdown.roundGeneration →
+      cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c execCore) s =
         cs.foldl handleTlbShootdownReqOnCorePerCore s by
-    rw [h (shootdownTargets execCore) st hall hhi]
+    rw [h (shootdownTargets execCore) st hB hall hhi]
   intro cs
   induction cs with
-  | nil => intro s _ _; rfl
+  | nil => intro s _ _ _; rfl
   | cons t ts ih =>
-    intro s hs hg
+    intro s hBs hs hg
     rw [List.foldl_cons, List.foldl_cons,
-        handleTlbShootdownReqOnCorePerCoreInWindow_eq_handle (hs t) hg]
-    refine ih _ (fun c d hd => ?_) (by
-      rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq,
-          handleTlbShootdownReqOnCore_tlbShootdown_eq,
-          completeShootdownOnCore_roundGeneration]
-      exact hg)
-    -- After the whole-queue handler at `t`, `t`'s queue is empty and every
-    -- other core's is framed.
-    by_cases hct : c = t
-    · subst hct
-      rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq,
-          handleTlbShootdownReqOnCore_tlbShootdown_eq,
-          completeShootdownOnCore_pendingOnCore_self] at hd
-      cases hd
+        handleTlbShootdownReqOnCorePerCoreFrom_eq_handle hBs (hs t) hg]
+    refine ih _ ?_ (fun c d hd => ?_) ?_
+    · rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq,
+          handleTlbShootdownReqOnCore_tlbShootdown_eq]
+      exact completeShootdownOnCore_preserves_pendingBounded hBs t
+    · by_cases hct : c = t
+      · subst hct
+        rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq,
+            handleTlbShootdownReqOnCore_tlbShootdown_eq,
+            completeShootdownOnCore_pendingOnCore_self] at hd
+        cases hd
+      · rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq,
+            handleTlbShootdownReqOnCore_tlbShootdown_eq,
+            completeShootdownOnCore_frame_pending _ hct] at hd
+        exact hs c d hd
     · rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq,
           handleTlbShootdownReqOnCore_tlbShootdown_eq,
-          completeShootdownOnCore_frame_pending _ hct] at hd
-      exact hs c d hd
+          completeShootdownOnCore_roundGeneration]
+      exact hg
 
-/-- **WS-SM SM7.F.3**: the window catch-up's `tlb` effect is the window target
-fold's — the initiator drain is `perCoreTlb`-only. -/
-@[simp] theorem shootdownCatchUpPerCoreInWindow_tlb (st : SystemState)
-    (execCore : CoreId) (ops : List TlbInvalidation) (lo hi : Nat) :
-    (shootdownCatchUpPerCoreInWindow st execCore ops lo hi).tlb =
+/-- **WS-SM SM7.F.3**: the initiator catch-up's `tlb` effect is the initiator
+target fold's — the initiator drain is `perCoreTlb`-only. -/
+@[simp] theorem shootdownCatchUpPerCoreFrom_tlb (st : SystemState) (execCore : CoreId) :
+    (shootdownCatchUpPerCoreFrom st execCore).tlb =
       ((shootdownTargets execCore).foldl
-        (fun s c => handleTlbShootdownReqOnCorePerCoreInWindow s c lo hi) st).tlb := rfl
+        (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c execCore) st).tlb := rfl
 
-/-- **WS-SM SM7.F.3**: the window catch-up's shootdown-state effect is the
-window target fold's. -/
-@[simp] theorem shootdownCatchUpPerCoreInWindow_tlbShootdown (st : SystemState)
-    (execCore : CoreId) (ops : List TlbInvalidation) (lo hi : Nat) :
-    (shootdownCatchUpPerCoreInWindow st execCore ops lo hi).tlbShootdown =
+/-- **WS-SM SM7.F.3**: the initiator catch-up's shootdown-state effect is the
+initiator target fold's. -/
+@[simp] theorem shootdownCatchUpPerCoreFrom_tlbShootdown (st : SystemState)
+    (execCore : CoreId) :
+    (shootdownCatchUpPerCoreFrom st execCore).tlbShootdown =
       ((shootdownTargets execCore).foldl
-        (fun s c => handleTlbShootdownReqOnCorePerCoreInWindow s c lo hi) st).tlbShootdown :=
-  rfl
+        (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c execCore) st).tlbShootdown := rfl
 
-/-- **WS-SM SM7.F.3 (faithfulness)**: after the window catch-up the
-*initiator's* own per-core view has retired the round's operands — the target
-fold excludes the initiator, so the drain reads the initiator's pre-round
-view. -/
-theorem shootdownCatchUpPerCoreInWindow_initiator_view (st : SystemState)
-    (execCore : CoreId) (ops : List TlbInvalidation) (lo hi : Nat) :
-    tlbOnCore (shootdownCatchUpPerCoreInWindow st execCore ops lo hi) execCore =
-      applyTlbInvalidations (tlbOnCore st execCore) ops := by
-  unfold shootdownCatchUpPerCoreInWindow
+/-- **WS-SM SM7.F.3 (faithfulness)**: after the initiator catch-up the
+*initiator's* own per-core view has retired every operand its round posted —
+the target fold excludes the initiator, so the drain reads the initiator's
+pre-round view. -/
+theorem shootdownCatchUpPerCoreFrom_initiator_view (st : SystemState) (execCore : CoreId) :
+    tlbOnCore (shootdownCatchUpPerCoreFrom st execCore) execCore =
+      applyTlbInvalidations (tlbOnCore st execCore) (shootdownPostedOps st execCore) := by
+  unfold shootdownCatchUpPerCoreFrom
   rw [drainInitiatorPerCoreView_tlbOnCore_self]
   have hnotin : execCore ∉ shootdownTargets execCore := by
     rw [mem_shootdownTargets_iff]; exact fun h => h rfl
-  rw [foldl_handleTlbShootdownReqOnCorePerCoreInWindow_tlbOnCore_notMem lo hi
+  rw [foldl_handleTlbShootdownReqOnCorePerCoreFrom_tlbOnCore_notMem execCore
     (shootdownTargets execCore) st execCore hnotin]
 
 /-- **WS-SM SM7.F.3 (the headline race-freedom theorem — the SM7.B v0.32.79
-model-fidelity debt closed)**: a descriptor posted by a **concurrently
-committed round** — one whose generation lies outside this commit's window — is
-still pending after this commit's catch-up.
+model-fidelity debt closed)**: a descriptor posted by **another core** is still
+pending after this commit's catch-up.
 
 The model can therefore never report a core clean of an invalidation whose
 `.tlbShootdownReq` SGI has not yet fired: the other round's own catch-up, and
 only it, retires that descriptor. -/
-theorem shootdownCatchUpPerCoreInWindow_preserves_foreign {st : SystemState}
-    {execCore : CoreId} {ops : List TlbInvalidation} {lo hi : Nat}
-    {c : CoreId} {d : TlbShootdownDescriptor}
-    (hmem : d ∈ st.tlbShootdown.pendingOnCore c)
-    (hout : inRoundWindow lo hi d.generation = false) :
-    d ∈ (shootdownCatchUpPerCoreInWindow st execCore ops lo
-      hi).tlbShootdown.pendingOnCore c :=
-  foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_foreign lo hi hout
+theorem shootdownCatchUpPerCoreFrom_preserves_foreign {st : SystemState}
+    {execCore c : CoreId} {d : TlbShootdownDescriptor}
+    (hmem : d ∈ st.tlbShootdown.pendingOnCore c) (hout : d.initiator ≠ execCore) :
+    d ∈ (shootdownCatchUpPerCoreFrom st execCore).tlbShootdown.pendingOnCore c :=
+  foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_foreign execCore hout
     (shootdownTargets execCore) st c hmem
 
-/-- **WS-SM SM7.F.3**: the window catch-up preserves the pending-aware per-core
-invariant — both the target fold and the initiator drain do. -/
-theorem shootdownCatchUpPerCoreInWindow_preserves_tlbInvalidationConsistent_perCore
-    (st : SystemState) (execCore : CoreId) (ops : List TlbInvalidation)
-    (lo hi : Nat) (h : tlbInvalidationConsistent_perCore st) :
-    tlbInvalidationConsistent_perCore
-      (shootdownCatchUpPerCoreInWindow st execCore ops lo hi) := by
-  unfold shootdownCatchUpPerCoreInWindow
+/-- **WS-SM SM7.F.3**: the initiator catch-up preserves the pending-aware
+per-core invariant — both the target fold and the initiator drain do. -/
+theorem shootdownCatchUpPerCoreFrom_preserves_tlbInvalidationConsistent_perCore
+    (st : SystemState) (execCore : CoreId) (h : tlbInvalidationConsistent_perCore st) :
+    tlbInvalidationConsistent_perCore (shootdownCatchUpPerCoreFrom st execCore) := by
+  unfold shootdownCatchUpPerCoreFrom
   exact drainInitiatorPerCoreView_preserves_tlbInvalidationConsistent_perCore _ _ _
-    (foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_consistent lo hi _ st h)
+    (foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_consistent execCore _ st h)
 
 -- ============================================================================
 -- SM7.C/SM7.F.3 — Invariant-bundle carriage (`pendingBounded`, the 12th
@@ -2260,44 +2052,38 @@ theorem handleTlbShootdownReqOnCorePerCore_preserves_pendingBounded
   rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq]
   exact handleTlbShootdownReqOnCore_preserves_pendingBounded hB c
 
-/-- **WS-SM SM7.F.3**: the window-restricted per-core handler preserves the
-pending bound.  A window drain removes a *sub*list of the whole-queue drain, so
-the bound survives the descriptors it deliberately leaves behind. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded
-    {st : SystemState} (hB : pendingBounded st.tlbShootdown) (c : CoreId)
-    (lo hi : Nat) :
-    pendingBounded
-      (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi).tlbShootdown := by
-  rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbShootdown_eq]
-  exact handleTlbShootdownReqOnCoreInWindow_preserves_pendingBounded hB c lo hi
+/-- **WS-SM SM7.F.3**: the initiator per-core handler preserves the pending
+bound — its shootdown-state effect is the single-view initiator handler's. -/
+theorem handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded
+    {st : SystemState} (hB : pendingBounded st.tlbShootdown) (c i : CoreId) :
+    pendingBounded (handleTlbShootdownReqOnCorePerCoreFrom st c i).tlbShootdown := by
+  rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbShootdown_eq]
+  exact handleTlbShootdownReqOnCoreFrom_preserves_pendingBounded hB c i
 
 /-- **WS-SM SM7.F.3**: the catch-up fold over the round's targets preserves the
 pending bound. -/
-theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded
-    (lo hi : Nat) (cs : List CoreId) {st : SystemState}
+theorem foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded
+    (i : CoreId) (cs : List CoreId) {st : SystemState}
     (hB : pendingBounded st.tlbShootdown) :
     pendingBounded
-      (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreInWindow s c lo hi)
-        st).tlbShootdown := by
+      (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st).tlbShootdown := by
   induction cs generalizing st with
   | nil => simpa using hB
   | cons t rest ih =>
     rw [List.foldl_cons]
-    exact ih (handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded hB t lo hi)
+    exact ih (handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded hB t i)
 
 /-- **WS-SM SM7.F.3**: the live catch-up
 (`SyscallDispatchEntry.completeShootdownRounds`) carries the **12th
 `proofLayerInvariantBundle` conjunct**.  The initiator drain touches only
 `perCoreTlb`, so the bound is exactly the target fold's. -/
-theorem shootdownCatchUpPerCoreInWindow_preserves_pendingBounded
-    {st : SystemState} (hB : pendingBounded st.tlbShootdown) (execCore : CoreId)
-    (ops : List TlbInvalidation) (lo hi : Nat) :
-    pendingBounded
-      (shootdownCatchUpPerCoreInWindow st execCore ops lo hi).tlbShootdown := by
-  unfold shootdownCatchUpPerCoreInWindow
+theorem shootdownCatchUpPerCoreFrom_preserves_pendingBounded
+    {st : SystemState} (hB : pendingBounded st.tlbShootdown) (execCore : CoreId) :
+    pendingBounded (shootdownCatchUpPerCoreFrom st execCore).tlbShootdown := by
+  unfold shootdownCatchUpPerCoreFrom
   rw [drainInitiatorPerCoreView_tlbShootdown]
-  exact foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded
-    lo hi (shootdownTargets execCore) hB
+  exact foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded
+    execCore (shootdownTargets execCore) hB
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the per-core handler preserves the
 **15th `proofLayerInvariantBundle` conjunct**. -/
@@ -2307,57 +2093,42 @@ theorem handleTlbShootdownReqOnCorePerCore_preserves_ackBounded
   rw [handleTlbShootdownReqOnCorePerCore_tlbShootdown_eq]
   exact handleTlbShootdownReqOnCore_preserves_ackBounded hW c
 
-/-- **WS-SM SM7.F.3 (PR #854 review)**: the window per-core handler frames the
-round counter — it acknowledges, it never opens. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_roundGeneration
-    (st : SystemState) (c : CoreId) (lo hi : Nat) :
-    (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi).tlbShootdown.roundGeneration
-      = st.tlbShootdown.roundGeneration := by
-  rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbShootdown_eq]
-  exact completeShootdownOnCoreInWindow_frame_roundGeneration _ _ _ _
-
-/-- **WS-SM SM7.F.3 (PR #854 review)**: the window per-core handler preserves
-well-formedness, for a window that does not reach past the round counter. -/
-theorem handleTlbShootdownReqOnCorePerCoreInWindow_preserves_ackBounded
-    {st : SystemState} (hW : ackBounded st.tlbShootdown) (c : CoreId)
-    {lo hi : Nat} (hhi : hi ≤ st.tlbShootdown.roundGeneration) :
-    ackBounded
-      (handleTlbShootdownReqOnCorePerCoreInWindow st c lo hi).tlbShootdown := by
-  rw [handleTlbShootdownReqOnCorePerCoreInWindow_tlbShootdown_eq]
-  exact completeShootdownOnCoreInWindow_preserves_ackBounded hW c hhi
+/-- **WS-SM SM7.F.3 (PR #854 review)**: the initiator per-core handler
+preserves well-formedness, for an initiator whose round has been opened. -/
+theorem handleTlbShootdownReqOnCorePerCoreFrom_preserves_ackBounded
+    {st : SystemState} (hW : ackBounded st.tlbShootdown) (c i : CoreId)
+    (hhi : st.tlbShootdown.openedThroughOnCore i ≤ st.tlbShootdown.roundGeneration) :
+    ackBounded (handleTlbShootdownReqOnCorePerCoreFrom st c i).tlbShootdown := by
+  rw [handleTlbShootdownReqOnCorePerCoreFrom_tlbShootdown_eq]
+  exact handleTlbShootdownReqOnCoreFrom_preserves_ackBounded hW c i hhi
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the catch-up fold preserves
-well-formedness.  The window bound stays below the counter along the whole
-fold because every step frames it. -/
-theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_ackBounded
-    (lo hi : Nat) (cs : List CoreId) {st : SystemState}
+well-formedness.  The initiator's round stays at or below the counter along
+the whole fold because every step frames both. -/
+theorem foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_ackBounded
+    (i : CoreId) (cs : List CoreId) {st : SystemState}
     (hW : ackBounded st.tlbShootdown)
-    (hhi : hi ≤ st.tlbShootdown.roundGeneration) :
+    (hhi : st.tlbShootdown.openedThroughOnCore i ≤ st.tlbShootdown.roundGeneration) :
     ackBounded
-      (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreInWindow s c lo hi)
-        st).tlbShootdown := by
+      (cs.foldl (fun s c => handleTlbShootdownReqOnCorePerCoreFrom s c i) st).tlbShootdown := by
   induction cs generalizing st with
   | nil => simpa using hW
   | cons t rest ih =>
     rw [List.foldl_cons]
-    refine ih (handleTlbShootdownReqOnCorePerCoreInWindow_preserves_ackBounded hW t hhi) ?_
-    rw [handleTlbShootdownReqOnCorePerCoreInWindow_roundGeneration]
-    exact hhi
+    exact ih (handleTlbShootdownReqOnCorePerCoreFrom_preserves_ackBounded hW t i hhi) hhi
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the live catch-up
 (`SyscallDispatchEntry.completeShootdownRounds`) carries the **15th
 `proofLayerInvariantBundle` conjunct**.  The initiator drain touches only
 `perCoreTlb`, so the property is exactly the target fold's. -/
-theorem shootdownCatchUpPerCoreInWindow_preserves_ackBounded
+theorem shootdownCatchUpPerCoreFrom_preserves_ackBounded
     {st : SystemState} (hW : ackBounded st.tlbShootdown) (execCore : CoreId)
-    (ops : List TlbInvalidation) {lo hi : Nat}
-    (hhi : hi ≤ st.tlbShootdown.roundGeneration) :
-    ackBounded
-      (shootdownCatchUpPerCoreInWindow st execCore ops lo hi).tlbShootdown := by
-  unfold shootdownCatchUpPerCoreInWindow
+    (hhi : st.tlbShootdown.openedThroughOnCore execCore ≤ st.tlbShootdown.roundGeneration) :
+    ackBounded (shootdownCatchUpPerCoreFrom st execCore).tlbShootdown := by
+  unfold shootdownCatchUpPerCoreFrom
   rw [drainInitiatorPerCoreView_tlbShootdown]
-  exact foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_ackBounded
-    lo hi (shootdownTargets execCore) hW hhi
+  exact foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_ackBounded
+    execCore (shootdownTargets execCore) hW hhi
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the whole-queue per-core catch-up
 preserves well-formedness too, so the conjunct does not depend on which drain

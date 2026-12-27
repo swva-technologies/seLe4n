@@ -130,7 +130,7 @@ theorem releaseBudgetTicks_rpi5_range :
 /-- **PR #890 review round 4 (the witness the floor could not give)**: the
 one-cycle budget, started one boundary short, is observed as a tick — the
 case that made the floor bound false. -/
-theorem releaseBudgetTicks_rpi5_phase_witness :
+theorem releaseBudgetCycles_rpi5_phase_witness :
     let cfg : HardwareTimerConfig :=
       { counterFrequencyHz := 54000000, tickIntervalNs := 1000000, comparatorValue := 0 }
     cfg.hardwareTimerToModelTick (53500 + releaseBudgetCycles MAX_RELEASE_DELAY 1)

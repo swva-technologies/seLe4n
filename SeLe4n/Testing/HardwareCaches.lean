@@ -17,24 +17,24 @@ import SeLe4n.Testing.SpecCopies
 The kernel holds no copy of what a core's TLB or instruction cache holds: its
 per-core views are proof-only (`SeLe4n.GhostVector`), so no suite can read one
 off a kernel state.  The hardware does hold them, and what the kernel owes it is
-on the state: the shootdown descriptors it queues for each core, the operands a
+on the state: the shootdown lanes it fills for each core, the operands a
 commit retires on its own, and the instruction-cache ledger.  A `Board` is a
 live kernel state beside what each core has cached, moved only as the hardware
 moves it:
 
 * a page-table walk caches what the live tables' leaf entry says
   (`Board.fill`);
-* a core retires an operand when the kernel's drain of its queue hands it over
-  (`Board.drainedBy`) or when the core's own commit posted it
-  (`Board.committedBy`);
+* a core retires an operand when its shootdown handler runs (`Board.handle`),
+  when the kernel's catch-up empties a lane it was owed (`Board.drainedBy`), or
+  when the core's own commit posted it (`Board.committedBy`);
 * an instruction line goes when an operand the kernel owes covers it: one on
   the instruction-cache ledger, or the maintenance a physical write carries
   (`Board.maintainedBy`).
 
 So `Board.sound` asks the question the kernel's proofs answer
 (`tlbInvalidationConsistent_perCore`) of the compiled kernel's own output: every
-translation a core still caches is one the live tables give, or one a queued
-descriptor will retire.  `Board.coherent` asks the same of the instruction
+translation a core still caches is one the live tables give, or one a lane owes
+that core.  `Board.coherent` asks the same of the instruction
 caches (`icacheCoherent_perCore`).
 -/
 
@@ -60,6 +60,32 @@ def owedOps (o : IcacheOwed) : List ICacheInvalidation :=
 
 theorem owedOps_eq (o : IcacheOwed) : owedOps o = o.ops := by
   unfold owedOps IcacheOwed.ops; simp only [beq_iff_eq]
+
+/-- The suites compare invalidations on their slot words, which name exactly
+one invalidation (`TlbInvalidation.ofWords_encode`): the kernel compares none,
+so the derived equality would be compiled for the tests alone. -/
+instance (priority := high) instBEqTlbInvalidationWords : BEq TlbInvalidation :=
+  ⟨fun a b => a.headWord == b.headWord && a.toVaddr == b.toVaddr⟩
+
+/-- What initiator `i` owes core `c`, computed for the suites: the lane's own
+reading `ShootdownLanes.view` is proof-only (`laneOps_eq`). -/
+def laneOps (L : ShootdownLanes) (c i : CoreId) : List TlbInvalidation :=
+  ((List.finRange laneSlots).take (L.count c i).toNat).map (L.slotOp c i)
+
+theorem laneOps_eq (L : ShootdownLanes) (c i : CoreId) : laneOps L c i = L.view c i := rfl
+
+/-- Everything the lanes owe core `c`, from every initiator. -/
+def owedOn (st : SystemState) (c : CoreId) : List TlbInvalidation :=
+  allCores.flatMap fun i => laneOps st.tlbShootdown.lanes c i
+
+/-- Everything initiator `i`'s lanes hold, over every target. -/
+def owedBy (st : SystemState) (i : CoreId) : List TlbInvalidation :=
+  (allCores.flatMap fun t => laneOps st.tlbShootdown.lanes t i).eraseDups
+
+/-- No lane holds anything: no initiator owes any core an invalidation.  The
+suites' reading of quiescence (`shootdownQuiescent` is proof-only). -/
+def lanesEmpty (st : SystemState) : Bool :=
+  allCores.all fun t => allCores.all fun i => st.tlbShootdown.lanes.count t i == 0
 
 namespace Board
 
@@ -102,33 +128,29 @@ def fill (b : Board) (c : CoreId) (asid : ASID) (vaddr : VAddr) : Board :=
   | some e => b.insert c e
   | none => b
 
-/-- The kernel moved to `post` by draining queues: each core retires the
-operands the drain took off its queue. -/
+/-- The kernel moved to `post` by emptying lanes: each core retires the
+operands its emptied lanes owed it. -/
 def drainedBy (b : Board) (post : SystemState) : Board :=
   allCores.foldl
     (fun b' c => b'.invalidate c
-      (((b.st.tlbShootdown.pendingOnCore c).filter fun d =>
-        !(post.tlbShootdown.pendingOnCore c).contains d).map (·.op)))
+      ((owedOn b.st c).filter fun op => !(owedOn post c).contains op))
     { b with st := post }
 
-/-- Core `c` committed `post`: it retires on itself the operands its commit
-posted for the others. -/
+/-- Core `c` committed `post`: it retires on itself the operands its lanes hold
+for the others (the entry's broadcast TLBIs reach the issuing core). -/
 def committedBy (b : Board) (c : CoreId) (post : SystemState) : Board :=
-  { b with st := post }.invalidate c (shootdownPostedOps b.st post)
+  { b with st := post }.invalidate c (owedBy post c)
 
-/-- The live handler of core `c` runs. -/
+/-- The shootdown handler of core `c` runs: it retires what the lanes owe it.
+It commits nothing; the lanes empty at the initiator's catch-up. -/
 def handle (b : Board) (c : CoreId) : Board :=
-  b.drainedBy (handleTlbShootdownReqOnCorePerCore b.st c)
+  b.invalidate c (owedOn b.st c)
 
-/-- The live catch-up of `initiator`'s commit, draining every target's queue. -/
-def catchUp (b : Board) (initiator : CoreId) (ops : List TlbInvalidation) : Board :=
-  (b.drainedBy (shootdownCatchUpPerCore b.st initiator ops)).invalidate initiator ops
-
-/-- The live catch-up of `initiator`'s commit, over its own rounds alone. -/
-def catchUpInWindow (b : Board) (initiator : CoreId) (ops : List TlbInvalidation)
-    (lo hi : Nat) : Board :=
-  (b.drainedBy (shootdownCatchUpPerCoreInWindow b.st initiator ops lo hi)).invalidate
-    initiator ops
+/-- The live catch-up of `initiator`'s rounds: every target drains what the
+initiator posted, the initiator retires it on itself, and its lanes empty. -/
+def catchUp (b : Board) (initiator : CoreId) : Board :=
+  (b.drainedBy (shootdownCatchUpPerCoreFrom b.st initiator)).invalidate initiator
+    (owedBy b.st initiator)
 
 /-- Core `c` maps a page with the live map and accesses it. -/
 def mapPage (b : Board) (c : CoreId) (asid : ASID) (vaddr : VAddr) (paddr : PAddr)
@@ -144,11 +166,11 @@ def unmapPage (b : Board) (c : CoreId) (asid : ASID) (vaddr : VAddr) :
   | .error e => .error e
   | .ok ((), post) => .ok (b.committedBy c post)
 
-/-- Core `c` may keep `e`: the live tables give it, or a descriptor queued for
-`c` will retire it. -/
+/-- Core `c` may keep `e`: the live tables give it, or a lane owes `c` an
+invalidation that retires it. -/
 def entrySound (b : Board) (c : CoreId) (e : TlbEntry) : Bool :=
   walk b.st e.asid e.vaddr == some e ||
-    (b.tlbShootdown.pendingOnCore c).any fun d => tlbEntryMatches d.op e
+    (owedOn b.st c).any fun op => tlbEntryMatches op e
 
 /-- No core caches a stale translation the kernel does not already owe it an
 invalidation for. -/

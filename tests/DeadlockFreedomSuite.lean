@@ -31,8 +31,8 @@ The suite exercises four families of checks:
   deadlock *necessarily violates* the ordering hypothesis (non-vacuity).
 
 * **Theorem applications** (§3).  Compile-time `example`s instantiate
-  the main theorems (`deadlockFreedom_under_2pl_and_ordering`,
-  `waitGraph_acyclic_under_2pl`, `boundedWait_under_2pl`,
+  the main theorems (`KernelExecution.deadlockFreedom_under_2pl_and_ordering`,
+  `waitGraph_acyclic_under_2pl`, `KernelExecution.boundedWait_under_2pl`,
   `execution_satisfies_hypotheses_of_all_prefix`) on the fixtures,
   proving they are inhabited (not vacuous false-anchors).
 
@@ -62,11 +62,11 @@ open SeLe4n.Kernel.Concurrency
 #check @coreAcquiresInOrder
 #check @executionFollows2PL
 #check @executionAcquiresInLockKeyOrder
-#check @ladder_of_2pl_and_order
+#check @KernelExecution.ladder_of_2pl_and_order
 
 /-! ## SM3.D.3 — Strict-order helpers -/
 
-#check @lockOrder_strict
+#check @LockKey.lt_strict
 #check @LockId.lt_irrefl
 #check @LockId.lt_trans
 #check @LockId.lt_asymm
@@ -78,7 +78,7 @@ open SeLe4n.Kernel.Concurrency
 #check @noDeadlockDec
 #check @noDeadlock_iff_dec
 #check @noDeadlock_definition_decidable
-#check @deadlockFreedom_under_2pl_and_ordering
+#check @KernelExecution.deadlockFreedom_under_2pl_and_ordering
 
 /-! ## SM3.D.5 — Wait-graph acyclicity -/
 
@@ -99,7 +99,7 @@ open SeLe4n.Kernel.Concurrency
 #check @totalWaitCost
 #check @sum_const_map
 #check @totalWaitCost_eq
-#check @boundedWait_under_2pl
+#check @KernelExecution.boundedWait_under_2pl
 
 /-! ## SM3.D §7 — Grounding bridge -/
 
@@ -113,7 +113,7 @@ open SeLe4n.Kernel.Concurrency
 
 #check @Irreflexive
 #check @Transitive
-#check @lockOrder_strict_classes
+#check @LockKey.lt_strict_classes
 
 /-! ## SM3.D.5b — Mode-aware (conflict) wait graph -/
 
@@ -121,7 +121,7 @@ open SeLe4n.Kernel.Concurrency
 #check @Acyclic_mono
 #check @conflictWaitsFor
 #check @conflictWaitsFor_sub_blockedWaitsFor
-#check @conflictWaitGraph_acyclic_under_2pl
+#check @KernelExecution.conflictWaitsFor_acyclic_under_2pl
 
 /-! ## SM3.D.6b — Static lock-set size bounds -/
 
@@ -136,7 +136,7 @@ open SeLe4n.Kernel.Concurrency
 -- aggregate (the plan's SM9.A.12 row claimed both; the landing had neither).
 #check @lockSet_auditRead_size_le
 #check @lockSet_auditDrain_size_le
-#check @lockSetTransitions_within_bound
+#check @maxLockSetSize_bounds_ipcLockSets
 
 /-! ## SM3.D.6 — KernelOperation + contention-sensitive WCRT -/
 
@@ -240,7 +240,7 @@ example : ¬ mutualBlocked execNoDeadlock c0 c1 := by decide
 example : maxLockSetSize = 32 := by decide
 example : perLockWaitCost 10 = 30 := by decide
 -- The `totalWaitCost ≤ …` bound is established via the theorem in §3
--- (`boundedWait_under_2pl`).  Elaboration-time `decide` cannot reduce
+-- (`KernelExecution.boundedWait_under_2pl`).  Elaboration-time `decide` cannot reduce
 -- `lockAcquireSequence`'s `mergeSort` (well-founded recursion does not
 -- kernel-reduce); the concrete numeric value is checked at runtime in §5
 -- via compiled `decide`.
@@ -255,7 +255,7 @@ inhabited — they are genuine proofs, not vacuous anchors. -/
 /-- SM3.D.4 Theorem 2.1.9 on the deadlock-free fixture (hypotheses by
 `decide`). -/
 example : noDeadlock execNoDeadlock :=
-  deadlockFreedom_under_2pl_and_ordering execNoDeadlock (by decide) (by decide)
+  KernelExecution.deadlockFreedom_under_2pl_and_ordering execNoDeadlock (by decide) (by decide)
 
 /-- SM3.D.5 wait-graph acyclicity on the deadlock-free fixture. -/
 example : Acyclic (waitGraph execNoDeadlock) :=
@@ -275,7 +275,7 @@ example :
         (KernelOperation.ofEndpointCall (ThreadId.ofNat 1)
           (SeLe4n.ObjId.ofNat 2) (SeLe4n.ObjId.ofNat 3) none none) 10
       ≤ maxLockSetSize * ((numCores - 1) * 10) :=
-  boundedWait_under_2pl execNoDeadlock c0
+  KernelExecution.boundedWait_under_2pl execNoDeadlock c0
     (KernelOperation.ofEndpointCall (ThreadId.ofNat 1)
       (SeLe4n.ObjId.ofNat 2) (SeLe4n.ObjId.ofNat 3) none none) 10
     (by decide) (by decide)
@@ -306,14 +306,14 @@ core (it is `> 0`, verified at runtime in §10). -/
 example :
     noDeadlock execContention ∧
     WCRT execContention c0 opTcb5 10 ≤ maxLockSetSize * ((numCores - 1) * 10) :=
-  boundedWait_under_2pl execContention c0 opTcb5 10 (by decide) (by decide)
+  KernelExecution.boundedWait_under_2pl execContention c0 opTcb5 10 (by decide) (by decide)
 
 /-- SM3.D.5b: the mode-aware conflict wait graph of the deadlock-free
 fixture is acyclic (for any mode annotation — here all-write). -/
 example :
     Acyclic (conflictWaitsFor execNoDeadlock (fun _ => AccessMode.write)
       (fun _ _ => AccessMode.write)) :=
-  conflictWaitGraph_acyclic_under_2pl execNoDeadlock _ _ (by decide) (by decide)
+  KernelExecution.conflictWaitsFor_acyclic_under_2pl execNoDeadlock _ _ (by decide) (by decide)
 
 /-- SM3.D.6: the `replyRecv` smart constructor (the deepest base-4 footprint)
 builds a within-bound `KernelOperation`. -/
@@ -403,7 +403,7 @@ private def runDeadlockNonVacuityChecks : IO Unit := do
     (decide (mutualBlocked execDeadlock c0 c1))
   assertBool "execDeadlock is NOT deadlock-free" (decide (¬ noDeadlock execDeadlock))
   -- And it necessarily violates the ordering hypothesis (the contrapositive
-  -- of deadlockFreedom_under_2pl_and_ordering).
+  -- of KernelExecution.deadlockFreedom_under_2pl_and_ordering).
   assertBool "execDeadlock VIOLATES the LockId-ordering hypothesis"
     (decide (¬ executionAcquiresInLockKeyOrder execDeadlock))
 
@@ -768,11 +768,11 @@ private def runSizeBoundChecks : IO Unit := do
     (decide (op.lockSet.size ≤ maxLockSetSize))
 
 /-- **WS-RR RR7.18** (register §6 finding 15): the four footprints
-`lockSetTransitions_within_bound` had never reached, and the fifth defect the
+`maxLockSetSize_bounds_ipcLockSets` had never reached, and the fifth defect the
 census found beneath them.
 
 These are not proofs about a hard case — each is a one-line helper application.
-The point is that they *exist*: `boundedWait_under_2pl` and the `KernelOperation`
+The point is that they *exist*: `KernelExecution.boundedWait_under_2pl` and the `KernelOperation`
 invariant take the size bound as a premise, so an unbounded footprint is a
 transition the WCRT reasoning is **silent** about, which is worse than one it
 bounds loosely.
