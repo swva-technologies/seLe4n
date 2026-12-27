@@ -495,11 +495,13 @@ theorem untypedStage_preserves_untypedMemoryInvariant
     · exact hUI oid
 
 /-- WS-ZA ZA5.4 part 36: **a state whose untypeds are pristine satisfies the
-untyped memory invariant** — every capability naming an untyped is at index 0,
-no untyped records a child, and no untyped is named from two slots.  It is what
-a boot leaves (`bootFromPlatformCheckedStartedFor_untypedMemoryInvariant`). -/
+untyped memory invariant** — every capability naming an untyped has a free
+index within its untyped, no untyped records a child, and no untyped is named
+from two slots.  It is what a boot leaves
+(`bootFromPlatformCheckedStartedFor_untypedMemoryInvariant`), whose untyped
+capabilities are full (WS-UC UC8, seL4's `MAX_FREE_INDEX`). -/
 theorem untypedMemoryInvariant_of_pristine {st : SystemState}
-    (hIdx : ∀ r c, st.slotCapAt r = some c → c.freeIndex = 0)
+    (hIdx : untypedFreeIndexInvariant st)
     (hUncarved : ∀ u, st.cdt.carves.kids u = [])
     (hUnique : ∀ u r r', SystemState.untypedCapAt st.slotCapAt st.getUntyped? r u →
       SystemState.untypedCapAt st.slotCapAt st.getUntyped? r' u → r = r') :
@@ -508,8 +510,7 @@ theorem untypedMemoryInvariant_of_pristine {st : SystemState}
       st.objects[oid]? = some (KernelObject.untyped u) → st.getUntyped? oid = some u :=
     fun oid u h => (SystemState.getUntyped?_eq_some_iff st oid u).mpr h
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro r c oid u hR _ _
-    unfold UntypedObject.freeIndexValid; rw [hIdx r c hR]; exact Nat.zero_le _
+  · exact hIdx
   · intro r c oid u _ _ _; rw [hUncarved]; exact UntypedChild.below_nil _
   · intro r₁ r₂ c₁ c₂ oid u hNe h1 h2 t1 t2 hO
     exact absurd (hUnique oid r₁ r₂ ⟨c₁, h1, t1, by rw [hU oid u hO]; simp⟩

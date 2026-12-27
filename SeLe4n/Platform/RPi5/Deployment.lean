@@ -1185,12 +1185,15 @@ noncomputable def rpi5DeploymentStartedStateAt (v : BCM2712Config) : Intermediat
     are its labeling's two separation witnesses — with the configuration's
     capabilities then linked into the derivation tree (WS-ZA ZA5.4,
     `linkBootCapabilities`), after the board's interrupt nodes are installed
-    (WS-ZA ZA6.32, `installIrqNodes`) and the root task's IPC buffer built
-    (WS-SX SX5.3, `installRootServer`). -/
+    (WS-ZA ZA6.32, `installIrqNodes`), the root task's IPC buffer built
+    (WS-SX SX5.3, `installRootServer`) and the untyped capabilities handed out
+    full (WS-UC UC8, `markBootUntypedsFull`). -/
 noncomputable def rpi5DeploymentBootStateAt (v : BCM2712Config) : IntermediateState :=
   linkBootCapabilities (rpi5BoundPlatformConfigAt v)
-    (installRootServer (rpi5BoundPlatformConfigAt v)
-      (installIrqNodes (irqNodeLineCount (rpi5BoundPlatformConfigAt v)) (rpi5DeploymentStartedStateAt v)))
+    (markBootUntypedsFull (rpi5BoundPlatformConfigAt v)
+      (installRootServer (rpi5BoundPlatformConfigAt v)
+        (installIrqNodes (irqNodeLineCount (rpi5BoundPlatformConfigAt v))
+          (rpi5DeploymentStartedStateAt v))))
 
 /-- **WS-BP BP3.3**: the idle-thread boot on the binding's cores succeeds on
     every variant, and this is what it returns. -/
@@ -1323,6 +1326,7 @@ theorem rpi5DeploymentBootStateAt_witnessesInstalled (v : BCM2712Config)
     declaredWitnessesInstalled (rpi5DeploymentBootStateAt v).state
       (PlatformBinding.labeling (platform := RPi5Platform)) = true :=
   (linkBootCapabilities_declaredWitnessesInstalled _ _ _).trans <|
+  (markBootUntypedsFull_declaredWitnessesInstalled _ _ _).trans <|
   (installRootServer_declaredWitnessesInstalled _ _ _).trans <|
   (installIrqNodes_declaredWitnessesInstalled (rpi5DeploymentStartedStateAt_irqNodesFresh v hv) _).trans <|
   startInitialThreads_preserves_declaredWitnessesInstalled _ _ _
@@ -1596,6 +1600,7 @@ theorem rpi5DeploymentBootStateAt_untypedInstalled (v : BCM2712Config)
     (hu : u ∈ rpi5RootTaskUntypeds v) :
     (rpi5DeploymentBootStateAt v).state.objects[u.1]? = some (.untyped u.2) :=
   ((linkBootCapabilities_agree _ _).obj_iff (fun _ e => by cases e)).mpr <|
+  ((markBootUntypedsFull_frame _ _).other _ _ (fun _ e => by cases e)).mpr <|
   (fun h => installRootServer_objects_of_some h (fun _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e)) <|
   installIrqNodes_objects_of_some (rpi5DeploymentStartedStateAt_irqNodesFresh v hv) <|

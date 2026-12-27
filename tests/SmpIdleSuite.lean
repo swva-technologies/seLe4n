@@ -1071,6 +1071,34 @@ private def runBootCapabilityLiveChecks : IO Unit := do
         SeLe4n.Platform.Boot.bootCapabilityKindBootError)
   assertBool "CONTROL: capabilities to configured objects pass the kind check"
     (SeLe4n.Platform.Boot.bootCapabilitiesNameObjectsOfTheirKind live == true)
+  -- WS-UC UC8: a thread's space slots hold the kinds seL4 lets each hold (a
+  -- CNode, an address space, a RAM frame, an endpoint).  A slot naming an
+  -- untyped would be a capability to boot memory the boot pass cannot reach.
+  let thEntry (cells : Vector (Option Capability) 4) : SeLe4n.Platform.Boot.ObjectEntry :=
+    { id := ⟨113⟩,
+      obj := .tcb { tid := ⟨113⟩, priority := ⟨10⟩, domain := ⟨0⟩,
+                    spaceCaps := .ofVector cells, ipcBuffer := SeLe4n.VAddr.ofNat 0 },
+      hSlots := fun _ h => KernelObject.noConfusion h,
+      hMappings := fun _ h => KernelObject.noConfusion h }
+  let threadCfg (cells : Vector (Option Capability) 4) : SeLe4n.Platform.Boot.PlatformConfig :=
+    { machineConfig := mc, initialObjects := [utEntry, cnEntry [], thEntry cells] }
+  let rootOnly := threadCfg
+    #v[SeLe4n.Model.TCB.spaceCellOf cnId SeLe4n.Model.TCB.cspaceRootRights, none, none, none]
+  let untypedRoot := threadCfg
+    #v[SeLe4n.Model.TCB.spaceCellOf utId SeLe4n.Model.TCB.cspaceRootRights, none, none, none]
+  let cnodeBuffer := threadCfg
+    #v[SeLe4n.Model.TCB.spaceCellOf cnId SeLe4n.Model.TCB.cspaceRootRights, none,
+      some (Capability.of (.object cnId) rights), none]
+  assertBool "CONTROL: a thread whose root slot names a configured CNode passes the slot check"
+    (SeLe4n.Platform.Boot.bootThreadSlotsHoldTheirKinds rootOnly == true)
+  assertBool "NEGATIVE: a thread root slot naming an untyped is refused by the slot check"
+    (untypedRoot.wellFormed == false &&
+      SeLe4n.Platform.Boot.bootThreadSlotsHoldTheirKinds untypedRoot == false)
+  assertBool "NEGATIVE: a thread buffer slot naming a CNode is refused by the slot check"
+    (cnodeBuffer.wellFormed == false &&
+      SeLe4n.Platform.Boot.bootThreadSlotsHoldTheirKinds cnodeBuffer == false &&
+      SeLe4n.Platform.Boot.wellFormedDiagnostic cnodeBuffer ==
+        SeLe4n.Platform.Boot.bootThreadSlotKindBootError)
   assertBool "...and the refusal names the dangling capability, not another conjunct"
     (SeLe4n.Platform.Boot.wellFormedDiagnostic dangling ==
       SeLe4n.Platform.Boot.bootCapabilityDanglingBootError)
