@@ -47,9 +47,8 @@ import SeLe4n.Kernel.SchedContext.ReleaseLinks
   enforces FIFO within equal-eligibility ties.
 - AK2-G (S-M05): `schedContextConfigure` purges stale replenishQueue
   entries before storing the reconfigured SchedContext.
-- AK2-I (S-M07): `switchDomainOnCore`'s impossible fallback emits
-  `.schedulerInvariantViolation` instead of silently returning unchanged
-  state; proven unreachable under `domainScheduleEntriesPositive`.
+- AK2-I (S-M07): `switchDomainOnCore` has no fallback: seL4's `nextDomain`
+  rule (`domainScheduleNext`) always names an entry of a non-empty schedule.
 - AK2-J (S-M08): `migrateRunQueueBucketOnCore` fallback preserves RunQueue
   priority via `max(newPriority, threadPriority[tid]?)`.
 - AK2-L (S-L13..S-L18): LOW-tier scheduler batch documentation inline.
@@ -312,18 +311,8 @@ theorem timeoutBlockedThreads_eq_fold (st : SystemState) (scId : SeLe4n.SchedCon
 -- M-05/WS-E6: Domain scheduling
 -- ============================================================================
 
-/-- LOW-04: The modular index computation in `switchDomainOnCore` always produces a valid
-index into a non-empty domain schedule. This formalizes the argument that the
-`| none =>` fallback branch is unreachable when the schedule is non-empty. -/
-theorem switchDomain_index_in_bounds
-    (schedule : List DomainScheduleEntry)
-    (idx : Nat) (hNe : schedule ≠ []) :
-    ((idx + 1) % schedule.length) < schedule.length := by
-  have hPos : 0 < schedule.length := by
-    cases schedule with
-    | nil => exact absurd rfl hNe
-    | cons _ _ => simp
-  exact Nat.mod_lt _ hPos
+-- The switch's next index is in bounds of a non-empty schedule:
+-- `domainScheduleNext_lt` (`SeLe4n.Model`), and the switch never refuses.
 
 -- ============================================================================
 -- WS-SM SM5.D — Per-core timer tick (production transitions)

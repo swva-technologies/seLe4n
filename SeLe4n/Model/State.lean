@@ -63,7 +63,7 @@ structure DomainScheduleEntry where
   deriving DecidableEq
 
 /-- The entry's ticks as a number: the proofs' reading of its `length` word. -/
-def DomainScheduleEntry.ticks (e : DomainScheduleEntry) : Nat := e.length.toNat
+@[inline] def DomainScheduleEntry.ticks (e : DomainScheduleEntry) : Nat := e.length.toNat
 
 /-- **The list from its `k`-th element on**, the index a word: a walk that
 steps one element per decrement, so no number is built
@@ -467,7 +467,7 @@ def activeDomainOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.DomainId :=
   s.domainTimeRemaining.get c
 /-- Per-core remaining domain ticks of `s` on core `c`, as a number: the
 proofs' reading of `domainTimeWordOnCore`. -/
-def domainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+@[inline] def domainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) : Nat :=
   (s.domainTimeRemaining.get c).toNat
 theorem domainTimeRemainingOnCore_eq_word (s : SchedulerState) (c : CoreId) :
     s.domainTimeRemainingOnCore c = (s.domainTimeWordOnCore c).toNat := rfl
@@ -481,7 +481,7 @@ theorem domainTimeWordOnCore_le_one_iff (s : SchedulerState) (c : CoreId) :
   s.domainScheduleIndex.get c
 /-- Per-core domain-schedule index of `s` on core `c`, as a number: the proofs'
 reading of `domainScheduleIndexWordOnCore`. -/
-def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+@[inline] def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
   (s.domainScheduleIndex.get c).toNat
 theorem domainScheduleIndexOnCore_eq_word (s : SchedulerState) (c : CoreId) :
     s.domainScheduleIndexOnCore c = (s.domainScheduleIndexWordOnCore c).toNat := rfl
@@ -2322,7 +2322,9 @@ owes writes, else the empty one (a shared constant, so no record is built). -/
 /-- Abstract owner identity for a slot in this model: the containing CNode object id. -/
 abbrev CSpaceOwner := SeLe4n.ObjId
 
-instance : Inhabited SchedulerState where
+-- Inline, so the default's word fill lands in the code that builds a default
+-- state rather than in a function of its own.
+@[inline] instance : Inhabited SchedulerState where
   default := {}
 
 /-- WS-SM SM4.B.9: the default scheduler state is per-core initialised to the
