@@ -517,7 +517,7 @@ branch on one fact.
 Relocated for the reason `notificationSignalWriteSet`'s docstring gives: the
 scheduler-domain footprint below is production and the staged
 `InformationFlow/NonInterferenceCrossCore.lean` is not reachable from it. -/
-def notificationSignalBoundWriteSet (st : SystemState) (notificationId : SeLe4n.ObjId) :
+noncomputable def notificationSignalBoundWriteSet (st : SystemState) (notificationId : SeLe4n.ObjId) :
     List CoreId :=
   match boundDeliveryTarget? st notificationId with
   | some (t, _) => [determineTargetCore st t]
@@ -538,7 +538,7 @@ signal is handed: the woken thread's home core where seL4's guard holds
 The wake moves none of the links the guard reads nor the woken thread's home
 core (`notificationSignalBoundOnCore_signalDonationCores_eq`), so the entry state
 names the donation's cores exactly. -/
-def signalWakeDonationCores (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
+noncomputable def signalWakeDonationCores (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
   match signalWokenThread? st n with
   | some t => signalDonationCores st n t
   | none => []

@@ -6219,7 +6219,7 @@ production boot are its two instances.
     trail.  Boot writes none of them: it installs objects,
     registers ASIDs, stores the idle threads, starts the initial threads and
     links the capabilities, and each of those is framed here. -/
-def bootQuiescentFieldsOffCdt (st : SystemState) : Prop :=
+noncomputable def bootQuiescentFieldsOffCdt (st : SystemState) : Prop :=
   st.tlb = (default : SystemState).tlb ∧
   st.tlbShootdown = (default : SystemState).tlbShootdown ∧
   st.perCoreTlb = (default : SystemState).perCoreTlb ∧
@@ -6228,7 +6228,7 @@ def bootQuiescentFieldsOffCdt (st : SystemState) : Prop :=
 
 /-- ...and, until `linkBootCapabilities` links the capabilities, the
     capability derivation tree. -/
-def bootQuiescentFields (st : SystemState) : Prop :=
+noncomputable def bootQuiescentFields (st : SystemState) : Prop :=
   st.cdt = (default : SystemState).cdt ∧ bootQuiescentFieldsOffCdt st
 
 /-- **WS-ZA ZA5.4**: what the proof-layer bundle reads of a booted state's
@@ -8920,7 +8920,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero
     is read off it directly: its capabilities are not yet in the derivation
     tree, which the bundle requires (`CapTreeShape`), so the bundle is read
     off the linked shape it is taken to (`linkBootCapabilities_bootLinkedShape`). -/
-def bootStartShape (ist : IntermediateState) : Prop :=
+noncomputable def bootStartShape (ist : IntermediateState) : Prop :=
   (∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
     ist.state.objects[oid]? = some obj → bootObjectShape obj) ∧
   bootQuiescentFields ist.state ∧
@@ -8940,7 +8940,7 @@ def bootStartShape (ist : IntermediateState) : Prop :=
     the objects read off their derivation links and the empty tree replaced by
     a sound one (`bootDerivationTreeSound`): the shape `linkBootCapabilities`
     takes a boot-shaped state to. -/
-def bootLinkedShape (ist : IntermediateState) : Prop :=
+noncomputable def bootLinkedShape (ist : IntermediateState) : Prop :=
   (∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
     ist.state.objects[oid]? = some obj → bootObjectShapeOffLinks obj) ∧
   bootQuiescentFieldsOffCdt ist.state ∧

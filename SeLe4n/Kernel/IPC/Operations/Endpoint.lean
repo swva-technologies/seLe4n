@@ -9289,7 +9289,7 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
 -- destructures; tracked under AN10-A.handler-internal-hygiene.
 
 /-- AN10-H5: typed entry-point for `donateSchedContext`. -/
-@[inline] def donateSchedContextValid (st : SystemState)
+@[inline] noncomputable def donateSchedContextValid (st : SystemState)
     (clientVtid serverVtid : SeLe4n.ValidThreadId)
     (clientScId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
   donateSchedContext st clientVtid.val serverVtid.val clientScId

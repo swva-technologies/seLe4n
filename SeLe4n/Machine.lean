@@ -2223,7 +2223,7 @@ set_option compiler.extract_closed false in
     `RuntimeBoundaryContract.memoryAccessAllowed`; the contract adapter
     continues to enforce the full state-level predicate, while these
     helpers capture the sublety at the `MachineState` layer. -/
-@[inline] def MachineState.addrInRange (ms : MachineState) (addr : PAddr) : Bool :=
+@[inline] noncomputable def MachineState.addrInRange (ms : MachineState) (addr : PAddr) : Bool :=
   addr.toNat < 2 ^ ms.physicalAddressWidth &&
   ms.memoryMap.any (fun r => r.kind == .ram && r.contains addr)
 

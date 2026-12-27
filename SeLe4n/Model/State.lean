@@ -1255,7 +1255,7 @@ noncomputable abbrev SchedulerState.runnable (s : SchedulerState) : List SeLe4n.
 /-- X2-B/H-2: Check that all domain schedule entries have positive length.
 This is a runtime-checkable predicate for validating domain schedule
 configurations before they are installed. -/
-def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
+noncomputable def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
   schedule.all (fun e => e.length > 0)
 
 -- `SlotRef` and its `Hashable` instance live in `Model/Object/Types.lean`,
@@ -4690,7 +4690,7 @@ scalars before the arm (`InformationFlow.applySyscallTaint`).
 projection erases them on every kind (`projectKernelObject_eraseTaint`) — and
 no syscall exports them.  What a monitor sees is the per-event snapshot
 `DeclassificationEvent.predecessorTags`. -/
-@[inline] def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
+@[inline] noncomputable def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
   fun k => (st.taintWordsAt k).decode
 
 /-- WS-ZA ZA5.12: the taint words at an id, read off the stored object. -/

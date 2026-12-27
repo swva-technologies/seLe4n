@@ -485,7 +485,7 @@ last index).
 
 This is the canonical "trace order" used by `synchronizesWith` and
 the happens-before strict-positional lemma. -/
-@[inline] def MemoryTrace.eventPos (t : MemoryTrace) (e : MemoryEvent) : Nat :=
+@[inline] noncomputable def MemoryTrace.eventPos (t : MemoryTrace) (e : MemoryEvent) : Nat :=
   t.events.idxOf e
 
 /-- Foundational property: for an event in the trace, `eventPos`

@@ -130,7 +130,7 @@ def registerContextStableCheck (_st st' : SystemState) : Bool :=
     | none => false
 
 /-- U6-C: Prop-level register context stability predicate. -/
-def registerContextStablePred (st st' : SystemState) : Prop :=
+noncomputable def registerContextStablePred (st st' : SystemState) : Prop :=
   registerContextStableCheck st st' = true
 
 /-- U6-C: Decidability of the strengthened register context stability predicate. -/
@@ -153,7 +153,7 @@ is how it came to be corrected in neither: the production contract and the
 restrictive one are supposed to differ in `registerContextStable` alone, and
 stating their shared field once makes that structural rather than a convention
 to remember. -/
-def rpi5MemoryAccessAllowed (st : SystemState) (addr : SeLe4n.PAddr) : Prop :=
+noncomputable def rpi5MemoryAccessAllowed (st : SystemState) (addr : SeLe4n.PAddr) : Prop :=
   (st.machine.memoryMap.any fun region =>
     region.kind == .ram && region.contains addr) = true
 

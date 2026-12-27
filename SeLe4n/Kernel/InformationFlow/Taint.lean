@@ -313,7 +313,7 @@ canonical saturated value.
 Canonical deliberately: an operation that saturates drops the tags it was
 carrying, so `saturated = true` and a non-empty `tags` list is not a shape the
 API produces (`insert_saturated`, `join_saturated`). -/
-def top : DeclassificationTaint := ⟨true, [], by simp, trivial, by simp⟩
+noncomputable def top : DeclassificationTaint := ⟨true, [], by simp, trivial, by simp⟩
 
 /-- WS-SM SM9.D.1: **does this taint carry the identity `t`?**
 
@@ -862,7 +862,7 @@ end DeclassificationTaint
 
 /-- WS-ZA ZA5.11: **a strictly increasing list, decided** — `tagsAbove` as a
 `Bool`, so a decode can check the words it reads (`tagsAboveB_iff`). -/
-def tagsAboveB : Nat → List Nat → Bool
+noncomputable def tagsAboveB : Nat → List Nat → Bool
   | _, [] => true
   | b, a :: rest => decide (b < a) && tagsAboveB a rest
 
@@ -871,7 +871,7 @@ theorem tagsAboveB_iff : ∀ (b : Nat) (l : List Nat), tagsAboveB b l = true ↔
   | b, a :: rest => by simp [tagsAboveB, tagsAbove, tagsAboveB_iff a rest]
 
 /-- WS-ZA ZA5.11: `tagsCanonical`, decided. -/
-def tagsCanonicalB : List Nat → Bool
+noncomputable def tagsCanonicalB : List Nat → Bool
   | [] => true
   | a :: rest => tagsAboveB a rest
 
@@ -904,7 +904,7 @@ namespace TaintWords
 
 /-- WS-ZA ZA5.11: the tag words in use, in order — the computable view the
 proofs read the words through. -/
-def toList (w : TaintWords) : List UInt64 :=
+noncomputable def toList (w : TaintWords) : List UInt64 :=
   [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6, w.tag7].take w.count.toNat
 
 theorem toList_length_le (w : TaintWords) : w.toList.length ≤ maxTaintTags := by
@@ -915,7 +915,7 @@ theorem toList_length_le (w : TaintWords) : w.toList.length ≤ maxTaintTags := 
 value writes (`decode_toWords`); words that do not name one — out of order or
 duplicated, which no writer produces — read as `top`, the over-approximation,
 so a decode can never report less provenance than was written. -/
-def decode (w : TaintWords) : DeclassificationTaint :=
+noncomputable def decode (w : TaintWords) : DeclassificationTaint :=
   let l := w.toList.map UInt64.toNat
   if h : tagsCanonicalB l = true then
     ⟨w.saturated, l, by simpa [l] using w.toList_length_le, (tagsCanonicalB_iff l).mp h,

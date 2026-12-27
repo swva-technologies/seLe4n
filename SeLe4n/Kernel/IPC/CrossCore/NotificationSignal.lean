@@ -864,7 +864,7 @@ second reading of the same core list.  *When a question has one owner and an
 asker that cannot see it, the owner is in the wrong layer.*  The write set is a
 statement about this transition, so it belongs beside it; the confinement
 theorem that consumes it stays staged. -/
-def notificationSignalWriteSet (st : SystemState) (notificationId : SeLe4n.ObjId) :
+noncomputable def notificationSignalWriteSet (st : SystemState) (notificationId : SeLe4n.ObjId) :
     List CoreId :=
   match st.getNotification? notificationId with
   | some ntfn =>

@@ -289,7 +289,7 @@ theorem isRing_unlink {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64}
 
 /-- The threads of a ring from the word `c` along the forward links, stopping
 before the word `head` comes round again or at a `0`, at most `n` threads. -/
-def ringWalk (nx : ThreadId → UInt64) (head : UInt64) : Nat → UInt64 → List ThreadId
+noncomputable def ringWalk (nx : ThreadId → UInt64) (head : UInt64) : Nat → UInt64 → List ThreadId
   | 0, _ => []
   | n + 1, c => if c = 0 then [] else ⟨c⟩ :: (if nx ⟨c⟩ = head then [] else ringWalk nx head n (nx ⟨c⟩))
 

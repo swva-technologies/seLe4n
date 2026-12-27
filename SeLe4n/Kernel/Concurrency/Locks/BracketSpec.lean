@@ -202,12 +202,12 @@ the growing phase over the sorted acquisition sequence, then the shrinking
 phase (withdraw, then release) over its reverse.  `withLockSet` and
 `BracketSpec.runGhost` both advance the table by exactly this, so "what does a
 bracket do to the locks" has one answer. -/
-def bracket (c : CoreId) (S : LockSet) (L : LockState) : LockState :=
+noncomputable def bracket (c : CoreId) (S : LockSet) (L : LockState) : LockState :=
   unwindAll c S.lockAcquireSequence.reverse (acquireAll c S.lockAcquireSequence L)
 
 /-- The trace a bracket applies given what it declared: nothing when nothing
 was declared, `bracket` otherwise. -/
-def bracketDeclared (c : CoreId) : Option LockSet → LockState → LockState
+noncomputable def bracketDeclared (c : CoreId) : Option LockSet → LockState → LockState
   | none,   L => L
   | some S, L => bracket c S L
 

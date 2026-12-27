@@ -431,7 +431,7 @@ The function is intentionally NOT defensive about this precondition
 
 The function remains total over the abstract `RwLockState` — every
 input has a defined output. -/
-def RwLockState.promoteWaitersOnWriterRelease (s : RwLockState) :
+noncomputable def RwLockState.promoteWaitersOnWriterRelease (s : RwLockState) :
     RwLockState :=
   match s.waiters with
   | [] => s
@@ -498,7 +498,7 @@ Cases:
     in the waiters queue implies a writer somewhere before it.  We
     still handle it defensively so the function is total and the
     operational semantics is well-defined on every state. -/
-def RwLockState.promoteWaitersIfReadersEmpty (s : RwLockState) :
+noncomputable def RwLockState.promoteWaitersIfReadersEmpty (s : RwLockState) :
     RwLockState :=
   if !s.readers.isEmpty then s
   else if s.writerHeld.isSome then s
@@ -546,7 +546,7 @@ instance RwLockState.decidableCoreInvolved (s : RwLockState) (core : CoreId) :
 
 /-- **PR #890 review round 5**: the withdrawer's own request removed, and
 nothing else — the first half of a withdrawal, before any promotion. -/
-def RwLockState.withdraw (s : RwLockState) (core : CoreId) : RwLockState :=
+noncomputable def RwLockState.withdraw (s : RwLockState) (core : CoreId) : RwLockState :=
   { s with waiters := s.waiters.filter (fun w => w.1 ≠ core) }
 
 @[simp] theorem RwLockState.withdraw_readers (s : RwLockState) (core : CoreId) :
@@ -559,7 +559,7 @@ def RwLockState.withdraw (s : RwLockState) (core : CoreId) : RwLockState :=
     (s.withdraw core).waiters = s.waiters.filter (fun w => w.1 ≠ core) := rfl
 
 /-- The queue begins with a read request. -/
-def RwLockState.headIsReader (s : RwLockState) : Bool :=
+noncomputable def RwLockState.headIsReader (s : RwLockState) : Bool :=
   match s.waiters with
   | (_, .read) :: _ => true
   | _ => false
@@ -582,7 +582,7 @@ made so that its frame was `rfl`.  Whether a queued reader is a holder was
 then *path-dependent* — a run promoted by a release and a run uncovered by
 a withdrawal were the same machine words — so no decision the deployed
 lock could take on its own record was correct against the spec. -/
-def RwLockState.cancelPromotes (s : RwLockState) (core : CoreId) : Bool :=
+noncomputable def RwLockState.cancelPromotes (s : RwLockState) (core : CoreId) : Bool :=
   decide (core ∈ s.waiters.map Prod.fst) && s.writerHeld.isNone
     && (s.withdraw core).headIsReader
 
@@ -632,7 +632,7 @@ operational semantics consistent with the `wf` invariants.
   correct with readers holding because it only ever *adds* readers.
 - Else: nothing more.  A holder's or an uninvolved core's withdrawal is the
   identity, and a writer uncovered at the head waits for the readers. -/
-def RwLockState.applyOp (s : RwLockState) (op : RwLockOp) :
+noncomputable def RwLockState.applyOp (s : RwLockState) (op : RwLockOp) :
     RwLockState :=
   match op with
   | .tryAcquireRead core =>

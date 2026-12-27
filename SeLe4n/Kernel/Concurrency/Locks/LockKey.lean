@@ -261,7 +261,7 @@ end LockKey
 ascending, whatever order it was declared or resolved in.  The one sort
 `LockSet.lockAcquireSequence` and `LockSet.lockAcquireSequence` each
 spelled for their own key; LS1.2 points both at it. -/
-def lockAcquireSequence (pairs : List (LockKey × AccessMode)) :
+noncomputable def lockAcquireSequence (pairs : List (LockKey × AccessMode)) :
     List (LockKey × AccessMode) :=
   pairs.mergeSort (fun p₁ p₂ => decide (p₁.fst ≤ p₂.fst))
 

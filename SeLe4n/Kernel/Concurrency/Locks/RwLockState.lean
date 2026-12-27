@@ -112,7 +112,7 @@ noncomputable instance : Inhabited RwLockState := ⟨by first | (constructor <;>
 No writer holds; no readers; the wait queue is empty.  This is the
 state every reachable trace begins in (the operational-semantics seed
 for the reachability theorem). -/
-def RwLockState.unheld : RwLockState where
+noncomputable def RwLockState.unheld : RwLockState where
   writerHeld := none
   readers    := []
   waiters    := []

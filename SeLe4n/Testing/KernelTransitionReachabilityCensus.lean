@@ -1046,6 +1046,9 @@ def nonExecutedTransitionsPlain : List Name :=
   -- WS-LS LS2.2: `BracketSpec.run` is what the scheduler seams execute (so
   -- the record's step field is reached through it); the ghost path is the
   -- proofs', and the pair's kernel half is a projection, not a transition.
+  -- A bracket's declared footprint, a proof-only function of the state
+  -- (`GhostFn`): the executed bracket is its step alone.
+  , `SeLe4n.Kernel.Concurrency.BracketSpec.declared
   , `SeLe4n.Kernel.Concurrency.BracketSpec.runGhost
   , `SeLe4n.Kernel.Concurrency.KernelTransitionInstance.action
   , `SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet

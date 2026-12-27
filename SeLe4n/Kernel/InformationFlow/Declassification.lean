@@ -106,7 +106,7 @@ performs, since the record holds the decoded taint — and equals the
 specification's reader there by `rfl` (`decode_taintWordsAt`).  WS-ZA ZA5.13:
 the record holds the words themselves (`declassificationActorWords`), and this
 is their decode. -/
-abbrev declassificationActorTaint (actor : DeclassificationActor) (st : SystemState) :
+noncomputable abbrev declassificationActorTaint (actor : DeclassificationActor) (st : SystemState) :
     DeclassificationTaint :=
   (st.taintWordsAt actor.subject.toObjId).decode
 

@@ -117,7 +117,7 @@ is handed: every guard it reads before its first write, then whether the
 popped head's predecessor is a reply object, the original owner a thread and
 the server a thread (each asked after a write that keeps every id's kind, so
 asked of the pre-state). -/
-def returnDonatedRefusal? (st : SystemState) (serverTid : SeLe4n.ThreadId)
+noncomputable def returnDonatedRefusal? (st : SystemState) (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
     (newOwner? : Option SeLe4n.ThreadId) : Option KernelError :=
   match st.getSchedContext? scId with

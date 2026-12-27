@@ -224,7 +224,7 @@ cannot name before it runs.
 
 `allCores` is `List.finRange numCores`, so the segment is already sorted and
 duplicate-free, and its length is exactly `numCores`. -/
-def allCoreRunQueueLockSegment : List (LockKey × Concurrency.AccessMode) :=
+noncomputable def allCoreRunQueueLockSegment : List (LockKey × Concurrency.AccessMode) :=
   allCores.map (fun d => (LockKey.runQueue d, .write))
 
 /-- **WS-RR RR7.39**: the segment's length is the core count. -/
@@ -350,7 +350,7 @@ over-approximation: the only replenish-queue writers the tick reaches are
 `processReplenishmentsDueOnCore` (which pops core `c`'s queue) and
 `replenishOnCore st c` (which inserts into it).  A wake moves a thread between
 *run* queues; it does not move a replenishment. -/
-def timerTickOnCoreCompleteLockSet (c : CoreId) :
+noncomputable def timerTickOnCoreCompleteLockSet (c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   (LockKey.objStore, .write) ::
     (allCoreRunQueueLockSegment ++ [(LockKey.replenishQueue c, .write)])

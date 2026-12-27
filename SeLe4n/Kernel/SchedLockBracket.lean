@@ -118,7 +118,7 @@ wakes are target-aware) and that core's replenish-queue write lock.
 `none` for an id the model has no core for, which is the same condition on which
 `perCoreTimerTickStep` commits nothing: a footprint is declared exactly when there
 is a step to bracket. -/
-def declaredLockSetForTimerTick (coreId : UInt64) :
+noncomputable def declaredLockSetForTimerTick (coreId : UInt64) :
     SystemState → Option LockSet :=
   fun _ => (coreIdOfUInt64? coreId).bind
     (fun c => LockSet.ofList? (timerTickOnCoreCompleteLockSet c))
@@ -131,7 +131,7 @@ definitionally, the secondary bring-up entry — declares.
 core's run-queue write lock.  The selection's reads and the
 `candidateOutranksCurrentOnCore` comparison are on the same two domains, so the
 switch's footprint subsumes them. -/
-def declaredLockSetForReschedule (coreId : UInt64) :
+noncomputable def declaredLockSetForReschedule (coreId : UInt64) :
     SystemState → Option LockSet :=
   fun _ => (coreIdOfUInt64? coreId).bind
     (fun c => LockSet.ofList? (handleRescheduleSgiOnCoreLockSet c))
