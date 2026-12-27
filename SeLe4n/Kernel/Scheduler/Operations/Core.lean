@@ -3242,7 +3242,7 @@ its TCB, as seL4's `remoteTCBStall` waits for the remote reschedule
 (`RemoteSaveObligation.saved`).  Before that save no other core resumes the
 thread (`deferResidentElsewhere`).  The identity when the home does not move or the
 thread is not running there. -/
-def vacateForAffinityChange (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def vacateForAffinityChange (st : SystemState) (tid : SeLe4n.ThreadId)
     (oldCore newCore : CoreId) : SystemState :=
   if oldCore ≠ newCore ∧ st.scheduler.currentOnCore oldCore = some tid then
     { st with scheduler :=
@@ -3329,7 +3329,7 @@ authority is the dispatch-layer write-capability gate on the target TCB
 (`syscallRequiredRight .tcbSetAffinity = .write`, identical to `tcbSetPriority`).
 A caller reaching this op already holds `.write` on the target via
 `syscallLookupCap`. -/
-def setThreadCpuAffinityWithMigration (st : SystemState) (targetTid : SeLe4n.ThreadId)
+noncomputable def setThreadCpuAffinityWithMigration (st : SystemState) (targetTid : SeLe4n.ThreadId)
     (affinity : Option CoreId) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getTcb? targetTid with
@@ -3400,7 +3400,7 @@ was lost.  What was wrong is that the value was computed against the wrong core
 and then thrown away, which is a defect waiting for its first consumer.
 
 This form threads the real core and returns the SGI. -/
-def setThreadCpuAffinityOnCore (st : SystemState) (vTargetTid : ValidThreadId)
+noncomputable def setThreadCpuAffinityOnCore (st : SystemState) (vTargetTid : ValidThreadId)
     (affinity : Option CoreId) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   setThreadCpuAffinityWithMigration st vTargetTid.val affinity executingCore

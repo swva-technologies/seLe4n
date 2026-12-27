@@ -95,7 +95,7 @@ for a nonzero address, as `checkValidIPCBuffer` refuses the derived capability:
 an empty slot or a capability that is no frame's, or a frame of device memory
 (`illegalState`), an untyped capability the derivation refuses
 (`revocationRequired`), an unaligned address (`alignmentError`). -/
-def setIPCBufferFrom (executingCore : Concurrency.CoreId) (st : SystemState)
+noncomputable def setIPCBufferFrom (executingCore : Concurrency.CoreId) (st : SystemState)
     (vtid : ValidThreadId) (srcCNode : ObjId) (srcSlot : Slot) (addr : VAddr) :
     Except KernelError SystemState :=
   match st.getTcb? vtid.val with

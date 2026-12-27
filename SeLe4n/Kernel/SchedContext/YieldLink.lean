@@ -220,7 +220,7 @@ reset (`setConsumed`).  seL4 decodes nothing for it, so the only refusals are th
 ones a well-formed entry never meets: a core with no current thread has no
 caller (`.illegalState`, as `yieldOnCore`), and a capability whose target is no
 scheduling context names nothing to read (`.invalidCapability`). -/
-def schedContextConsumedOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
+noncomputable def schedContextConsumedOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
     (st : SystemState) : Except KernelError SystemState :=
   match st.scheduler.currentOnCore c with
   | none => .error .illegalState

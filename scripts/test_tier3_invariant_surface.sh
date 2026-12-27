@@ -2600,7 +2600,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def saveOutgoingContext
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def saveOutgoingContextChecked \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*match st\.getTcbWitnessed\? outTid with" SeLe4n/Kernel/Scheduler/Operations/Selection.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def preemptCurrentOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*match st\.getTcbWitnessed\? prevTid with" SeLe4n/Kernel/Scheduler/Operations/Selection.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def preemptCurrentOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*st\.rewriteObject prevTid\.toObjId" SeLe4n/Kernel/Scheduler/Operations/Selection.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def setThreadCpuAffinity \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*match st\.getTcbWitnessed\? targetTid with" SeLe4n/Kernel/Scheduler/Operations/Selection.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def setThreadCpuAffinity \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*match st\.getTcbWitnessed\? targetTid with" SeLe4n/Kernel/Scheduler/Operations/Selection.lean'
 # NEGATIVE, per declaration: none of the five scheduler sites carries a raw
 # store write.  The file is not the scope yet -- `enqueueRunnableOnCore` and
 # the tick family are the next cut -- so each negative is bounded to its own
@@ -2809,7 +2809,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^theorem updatePrioritySource_donated_
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem updatePrioritySource_donated_preserves_donor_schedContext[^\n]*(\n([ \t][^\n]*)?)*hNe : tid\.toObjId ≠ scId\.toObjId" SeLe4n/Kernel/SchedContext/PriorityManagement.lean'
 # The two MCP writers: the target is resolved through the witnessed lookup and
 # the ceiling write is `rewriteObject` under its proof.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def setMCPriorityOnCore[^\n]*(\n([ \t][^\n]*)?)*      match st\.getTcbWitnessed\? vTargetTid\.val with\n      \| some ⟨targetTcb, hTarget⟩ =>\n        let targetTcb'"'"' := \{ targetTcb with maxControlledPriority := newMCP \}(\n([ \t][^\n]*)?)*        let stMcp := st\.rewriteObject vTargetTid\.val\.toObjId \(\.tcb targetTcb'"'"'\)\n          \(SystemState\.rewriteAdmissible_tcb hTarget targetTcb'"'"'\)" SeLe4n/Kernel/SchedContext/PriorityManagementPerCore.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def setMCPriorityOnCore[^\n]*(\n([ \t][^\n]*)?)*      match st\.getTcbWitnessed\? vTargetTid\.val with\n      \| some ⟨targetTcb, hTarget⟩ =>\n        let targetTcb'"'"' := \{ targetTcb with maxControlledPriority := newMCP \}(\n([ \t][^\n]*)?)*        let stMcp := st\.rewriteObject vTargetTid\.val\.toObjId \(\.tcb targetTcb'"'"'\)\n          \(SystemState\.rewriteAdmissible_tcb hTarget targetTcb'"'"'\)" SeLe4n/Kernel/SchedContext/PriorityManagementPerCore.lean'
 # NEGATIVE: neither MCP writer resolves its target bare, and no declaration in
 # either file inserts raw.  `setPriorityOnCore` still reads
 # the target bare (they write nothing themselves), so the negatives are bound
@@ -2830,9 +2830,9 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def schedContextBind[^\
 # so the SchedContext witness taken at `st` is the stage's own; the
 # SchedContext rewrite runs OVER THE STAGE under that witness, the TCB through
 # the typed rewrite after it, and the TCB-missing arm rewrites at `st`.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def schedContextUnbind[^\n]*(\n([ \t][^\n]*)?)*    match st\.getSchedContextWitnessed\? \(SchedContextId\.ofObjId vScId\.val\) with\n    \| some ⟨sc, hSc⟩ =>" SeLe4n/Kernel/SchedContext/Operations.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def schedContextUnbind[^\n]*(\n([ \t][^\n]*)?)*          let st1 : SystemState := \{ st with scheduler := sched0 \}(\n([ \t][^\n]*)?)*          let st2 := st1\.rewriteObject vScId\.val \(KernelObject\.schedContext updatedSc\)\n            \(SystemState\.rewriteAdmissible_schedContext hSc updatedSc\)(\n([ \t][^\n]*)?)*          let st3 := st2\.updateTcb tid fun t =>\n            \{ t with scBindingScCode := 0, scBindingOwnerCode := 0 \}" SeLe4n/Kernel/SchedContext/Operations.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def schedContextUnbind[^\n]*(\n([ \t][^\n]*)?)*        \| none =>(\n([ \t][^\n]*)?)*          let st1 := st\.rewriteObject vScId\.val \(KernelObject\.schedContext updatedSc\)\n            \(SystemState\.rewriteAdmissible_schedContext hSc updatedSc\)" SeLe4n/Kernel/SchedContext/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def schedContextUnbind[^\n]*(\n([ \t][^\n]*)?)*    match st\.getSchedContextWitnessed\? \(SchedContextId\.ofObjId vScId\.val\) with\n    \| some ⟨sc, hSc⟩ =>" SeLe4n/Kernel/SchedContext/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def schedContextUnbind[^\n]*(\n([ \t][^\n]*)?)*          let st1 : SystemState := \{ st with scheduler := sched0 \}(\n([ \t][^\n]*)?)*          let st2 := st1\.rewriteObject vScId\.val \(KernelObject\.schedContext updatedSc\)\n            \(SystemState\.rewriteAdmissible_schedContext hSc updatedSc\)(\n([ \t][^\n]*)?)*          let st3 := st2\.updateTcb tid fun t =>\n            \{ t with scBindingScCode := 0, scBindingOwnerCode := 0 \}" SeLe4n/Kernel/SchedContext/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def schedContextUnbind[^\n]*(\n([ \t][^\n]*)?)*        \| none =>(\n([ \t][^\n]*)?)*          let st1 := st\.rewriteObject vScId\.val \(KernelObject\.schedContext updatedSc\)\n            \(SystemState\.rewriteAdmissible_schedContext hSc updatedSc\)" SeLe4n/Kernel/SchedContext/Operations.lean'
 # NEGATIVE: neither binding operation resolves the SchedContext bare, and the
 # unbind's writes do not bypass the scheduler stage.
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def schedContext(Bind|Unbind)[^\n]*(\n([ \t][^\n]*)?)*match st\.getSchedContext\? \(SchedContextId\.ofObjId vScId\.val\) with" SeLe4n/Kernel/SchedContext/Operations.lean'
@@ -7966,8 +7966,8 @@ run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_send_delegates($|[ 
 run_negative_check "INVARIANT" rg -n 'match endpointSendDualWithCaps epId' SeLe4n/Kernel/API.lean
 run_negative_check "INVARIANT" rg -n 'match endpointSendDualChecked ctx epId' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^def migrateRunQueueBucketOnCore($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/PriorityManagement.lean
-run_check "INVARIANT" rg -n '^def setPriorityOnCore($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/PriorityManagementPerCore.lean
-run_check "INVARIANT" rg -n '^def setMCPriorityOnCore($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/PriorityManagementPerCore.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def setPriorityOnCore($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/PriorityManagementPerCore.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def setMCPriorityOnCore($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/PriorityManagementPerCore.lean
 run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_tcbSetPriority_delegates($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_tcbSetMCPriority_delegates($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # The bucket migration must not go back to reading only the boot core's queue.
@@ -12353,11 +12353,11 @@ run_check "INVARIANT" rg -n '^theorem resolveSchedContextBindNotificationCode_eq
 # invoking core's current thread's context before the thread unbind, then
 # unbinds the notification.
 run_check "INVARIANT" bash -lc 'rg -U -n "\| \.schedContextUnbind =>(\n([ \t][^\n]*)?)*              match SchedContextOps\.schedContextUnbindAllOnCore vScId\n                  executingCore st with" SeLe4n/Kernel/API.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def schedContextUnbindAllOnCore[^\n]*(\n([ \t][^\n]*)?)*    else\n      match schedContextUnbindOnCore vScId executingCore st with(\n([ \t][^\n]*)?)*\.ok \(schedContextUnbindReply\n[ \t]*\(unbindSchedContextNotification st. \(SeLe4n\.SchedContextId\.ofObjId vScId\.val\)\)\n[ \t]*vScId\.val, sgi\)" SeLe4n/Kernel/SchedContext/OperationsPerCore.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def schedContextUnbindAllOnCore[^\n]*(\n([ \t][^\n]*)?)*    else\n      match schedContextUnbindOnCore vScId executingCore st with(\n([ \t][^\n]*)?)*\.ok \(schedContextUnbindReply\n[ \t]*\(unbindSchedContextNotification st. \(SeLe4n\.SchedContextId\.ofObjId vScId\.val\)\)\n[ \t]*vScId\.val, sgi\)" SeLe4n/Kernel/SchedContext/OperationsPerCore.lean'
 # The refusal is the thread unbind's own and precedes the revocation, so the
 # per-core unbind runs no local scheduling point.  Mutation: move the refusal
 # after the `schedContextUnbind` call, or restore the preemption seam.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def schedContextUnbindOnCore [^\n]*(\n([ \t][^\n]*)?)*  let rc\? := schedContextRunningCore\? st vScId\.val\n  if \(match rc\? with \| some rc => rc == executingCore \| none => false\) then \.error \.illegalState\n  else\n    match schedContextUnbind vScId st with" SeLe4n/Kernel/SchedContext/OperationsPerCore.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def schedContextUnbindOnCore [^\n]*(\n([ \t][^\n]*)?)*  let rc\? := schedContextRunningCore\? st vScId\.val\n  if \(match rc\? with \| some rc => rc == executingCore \| none => false\) then \.error \.illegalState\n  else\n    match schedContextUnbind vScId st with" SeLe4n/Kernel/SchedContext/OperationsPerCore.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def schedContextUnbindAllAdmitted [^\n]*(\n([ \t][^\n]*)?)*      !schedContextRunsOn st vScId\.val executingCore &&" SeLe4n/Kernel/SchedContext/OperationsPerCore.lean'
 run_negative_check "INVARIANT" rg -n 'priorityRescheduleOnCore|handleRescheduleSgiOnCore' SeLe4n/Kernel/SchedContext/OperationsPerCore.lean
 run_check "INVARIANT" rg -n '^theorem schedContextUnbindAllOnCore_refuses_current($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/OperationsPerCore.lean
@@ -19334,20 +19334,19 @@ run_negative_check "INVARIANT" rg -n 'suspendBindingState|suspendReleasePerform|
 # Mutation: drop the attribute, and the compiled resume allocates again.
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem SchedContext\.refillUnblockCheck_eq_impl' SeLe4n/Kernel/SchedContext/Budget.lean
 # WS-ZA ZA6.33 part 1 (`v0.36.197`, shipped at `v0.36.199`): the suspend's checks
-# are read before any write.  RELATION: the notification arm's teardown is the
-# in-place cancel and the admission asks for the victim's slot in place; the
-# equality to the specification is a theorem.  Mutation: drop the in-place
-# clause of the notification arm.
+# are read before any write.  RELATION: the one check is that the target is a
+# thread, every arm past it commits as the admitted writes, and a refusal is
+# read in place; both equalities to the specification are theorems.  Mutation:
+# widen the admission past `isSome`, and the refusal theorem stops holding.
 run_check "INVARIANT" rg -n '^theorem suspendThreadOnCore_of_admitted \(st : SystemState\)' SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "      \| 2 =>\n        st\.objects\.findsKey tid\.toObjId &&\n          \(st\.getNotification\? ⟨tcb\.ipcObjectCode⟩\)\.isSome" SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def suspendAdmitted [^\n]*\n  \(st\.getTcb\? tid\)\.isSome\n" SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean'
 # WS-SX SX4: seL4's `suspend` of an already-`.Inactive` thread writes nothing,
 # and the specification returns the state it was handed.  RELATION: the
 # admission takes that thread, and the admitted suspend hands the state back
 # before its first read-for-write, so the compiled path never builds the
 # specification's result to rebuild the invocation's (the QEMU per-syscall heap
 # gate's `busy-reply-suspend-partner` step reads that path).  Mutation: drop the
-# `.Inactive` disjunct from the admission, and that step allocates.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def suspendAdmitted [^\n]*\n  match st\.getTcb\? tid with\n  \| some tcb =>\n    tcb\.threadState == \.Inactive \|\|\n" SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean'
+# `.Inactive` test from the admitted writes, and that step allocates.
 run_check "INVARIANT" bash -lc 'rg -U -n "^def suspendPerform \(st : SystemState\)[^\n]*\n    SystemState :=\n  let tid := vtid\.val\n  if threadIsInactive st tid then st else\n" SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean'
 # The faulted resume is admitted only when its slot is found in place, which is
 # what lets the fault's retirement read back without the store invariant.
@@ -19597,7 +19596,7 @@ run_check "INVARIANT" rg -n -U '^@\[inline\] def objTableBackLinks :\n    Option
 run_negative_check "INVARIANT" rg -n '\bserviceCode\b' SeLe4n tests Main.lean
 # seL4_SchedContext_Consumed: checked before it writes (the caller and the SC
 # both resolved), then setConsumed into the caller's registers.
-run_check "INVARIANT" rg -n '^def schedContextConsumedOnCore \(' SeLe4n/Kernel/SchedContext/YieldLink.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def schedContextConsumedOnCore \(' SeLe4n/Kernel/SchedContext/YieldLink.lean
 run_check "INVARIANT" rg -n '^theorem schedContextConsumedOnCore_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/YieldLink.lean
 run_check "INVARIANT" rg -n '^theorem schedContextConsumedOnCore_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n '^theorem schedContextConsumedOnCore_runQueueEntryStage($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/YieldLinkFrame.lean
@@ -19611,7 +19610,7 @@ run_check "INVARIANT" rg -n '^theorem lockSet_schedContextConsumed_size_le($|[ (
 # seL4_SchedContext_YieldTo: the four checks before any write, the completion
 # of the context's earlier yield, the resume, then the requeue at the head or the
 # link, the two head enqueues and the scheduling point.
-run_check "INVARIANT" rg -n '^def schedContextYieldToOnCore \(' SeLe4n/Kernel/SchedContext/Operations.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def schedContextYieldToOnCore \(' SeLe4n/Kernel/SchedContext/Operations.lean
 run_check "INVARIANT" rg -n '^def yieldToBound \(' SeLe4n/Kernel/SchedContext/Operations.lean
 run_check "INVARIANT" rg -n '^noncomputable def yieldToRequeue \(' SeLe4n/Kernel/SchedContext/Operations.lean
 run_check "INVARIANT" rg -n '^def yieldToRequeueImpl \(' SeLe4n/Kernel/SchedContext/Operations.lean

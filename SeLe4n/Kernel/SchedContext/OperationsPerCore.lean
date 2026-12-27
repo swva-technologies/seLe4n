@@ -119,7 +119,7 @@ scheduler.
 
 The running core is resolved from the **pre-state**, before the demotion, so the
 transition acts on the placement it observed. -/
-def schedContextUnbindOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
+noncomputable def schedContextUnbindOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
     (st : SystemState) : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   -- read once, before the unbind, so the unbind is handed the state
   let rc? := schedContextRunningCore? st vScId.val
@@ -249,7 +249,7 @@ and its reply stack alone; otherwise its thread is unbound
 (`schedContextUnbindOnCore`, which refuses `illegalState` — seL4's
 `IllegalOperation` — when that thread is the executing core's current one), then
 its notification, then its reply stack. -/
-def schedContextUnbindAllOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
+noncomputable def schedContextUnbindAllOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
     (st : SystemState) : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => .error .objectNotFound
@@ -428,7 +428,7 @@ the operand resolver answers. -/
 `objectNotFound` for an absent context and `illegalState` (seL4's
 `IllegalOperation`) when the context is not bound to that thread; otherwise the
 per-core thread unbind, which refuses the executing core's current thread. -/
-def schedContextUnbindThreadObjectOnCore (vScId : SeLe4n.ValidObjId) (tid : SeLe4n.ThreadId)
+noncomputable def schedContextUnbindThreadObjectOnCore (vScId : SeLe4n.ValidObjId) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) (st : SystemState) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with

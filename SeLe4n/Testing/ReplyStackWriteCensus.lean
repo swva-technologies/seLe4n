@@ -343,8 +343,6 @@ def chainNeutralConstructors : List (Name × String) :=
       "the admitted suspend: the notification wait's cancel in its slots or the specification's cancel and revert (`suspendCancelRevert`, through `cancelIpcKeepingContexts`, whose reply arm's chain writes are the registered head cut and frame cut), the deschedule, the TCB's state, `tcbReleaseRemove`'s purge (release links alone) and the yield cancel; its own body builds no chain-bearing record")
   , (`SeLe4n.Kernel.cancelReplyHolder,
       "a busy reply's holder cancelled by a receive (seL4-MCS `receiveIPC`'s `cancelIPC(replyTCB)`): the specification's cancel and revert (`suspendCancelRevert`, through `cancelIpcKeepingContexts`, whose reply arm's chain writes are the registered head cut and frame cut) and the holder's `threadState`; its own body builds no chain-bearing record")
-  , (`SeLe4n.Kernel.dispatchInvocationByR,
-      "WS-ZA ZA5.2: its own stores are `updateTcb` writes of `maxControlledPriority`, `ipcBuffer`, the fault handler and the CSpace/VSpace roots; every SchedContext or Reply it reaches is written by a helper (the affinity's replenishment migration, the suspend and resume performs) that answers for its own update")
   , (`SeLe4n.Kernel.timerTickBudgetOnCore,
       "the budget accounting plus the TCB's time slice; `scReply` is untouched")
   , (`SeLe4n.Kernel.refillSchedContext,

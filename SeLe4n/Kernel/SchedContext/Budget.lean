@@ -1031,12 +1031,12 @@ def SchedContext.releaseReadyHeadW (fuel : UInt8) (sc : SchedContext) (now : UIn
   if _h : fuel = 0 then sc else
   if sc.releaseDue now then SchedContext.releaseReadyHeadW (fuel - 1) (sc.releaseOne now) now
   else sc
-termination_by fuel.toNat
-decreasing_by
-  have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
-  rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
-  simp only [UInt8.reduceToNat]
-  omega
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
+    rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt8.reduceToNat]
+    omega
 
 theorem SchedContext.releaseReadyHeadW_eq (now : UInt64) :
     ∀ (m : Nat) (fuel : UInt8) (sc : SchedContext), fuel.toNat = m →
@@ -1098,12 +1098,12 @@ def SchedContext.mergeOverlappingW (fuel : UInt8) (sc : SchedContext) : SchedCon
     let b := timeAdd sc.budgetRemaining.word sc.refillHeadAmount
     SchedContext.mergeOverlappingW (fuel - 1) { sc.refillPop with budgetRemaining := ⟨b⟩ }
   else sc
-termination_by fuel.toNat
-decreasing_by
-  have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
-  rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
-  simp only [UInt8.reduceToNat]
-  omega
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
+    rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt8.reduceToNat]
+    omega
 
 theorem SchedContext.mergeOverlappingW_eq :
     ∀ (m : Nat) (fuel : UInt8) (sc : SchedContext), fuel.toNat = m →

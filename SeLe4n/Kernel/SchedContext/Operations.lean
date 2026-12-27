@@ -1481,7 +1481,7 @@ not reason about an intermediate non-runnable state: there is none.
 
 **WS-AL AL8 (cascades AK7-E)**: `scId` is `ValidObjId` for compile-time
 sentinel rejection. -/
-def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
+noncomputable def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
   fun st =>
     -- AN10-B (DEF-AK7-F.reader.hygiene): typed-helper migration. The
     -- original `_ => .error .objectNotFound` arm collapsed wrong-variant
@@ -2357,7 +2357,7 @@ the reserved id `0` that the yield link's `0` stands for (seL4's `NULL`), names
 nothing to yield to (`.invalidCapability`), and a bound thread or a
 caller with no TCB is `.objectNotFound`, which a kernel whose bindings name
 threads never meets. -/
-def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
+noncomputable def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
     (st : SystemState) : Except KernelError SystemState :=
   match st.scheduler.currentOnCore c with
   | none => .error .illegalState

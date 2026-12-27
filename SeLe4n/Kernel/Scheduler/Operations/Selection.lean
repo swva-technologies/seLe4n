@@ -2437,7 +2437,7 @@ SchedContext / run-queue migration on an affinity change is SM5.H.4.  At SM5.C
 the field write is the affinity-control primitive; the new binding takes effect
 on the thread's next wake (`determineTargetCore`) and the next reject-remote
 check (`affinityAdmitsCore`). -/
-def setThreadCpuAffinity (st : SystemState) (targetTid : SeLe4n.ThreadId)
+noncomputable def setThreadCpuAffinity (st : SystemState) (targetTid : SeLe4n.ThreadId)
     (affinity : Option CoreId) : Except KernelError SystemState :=
   match st.getTcbWitnessed? targetTid with
   | some ⟨tcb, h⟩ =>

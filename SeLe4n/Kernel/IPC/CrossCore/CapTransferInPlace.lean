@@ -690,7 +690,7 @@ theorem capStepsInfo_past (ep : SeLe4n.ObjId) (unw : Bool)
   | succ f => rw [capStepsInfo, ite_eq_left h]
 
 /-- The mask two turns leave, unwrapping as `u0 u1` say. -/
-def maskOf (u0 u1 : Bool) : Nat := (if u0 then 1 else 0) + (if u1 then 2 else 0)
+noncomputable def maskOf (u0 u1 : Bool) : Nat := (if u0 then 1 else 0) + (if u1 then 2 else 0)
 
 @[csimp] theorem capStepsReport_eq_impl : @capStepsReport = @capStepsReportImpl := by
   funext ep unw r0c r0s r1c r1s r2c r2s dcn dsl st fuel free

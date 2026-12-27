@@ -501,12 +501,12 @@ def overflowSlotsCount (S : SystemState) (r : SeLe4n.ThreadId) (i fuel acc : UIn
   match overflowSlotOf S r i.toNat with
   | some _ => overflowSlotsCount S r (i + 1) (fuel - 1) (acc + 1)
   | none => acc
-termination_by fuel.toNat
-decreasing_by
-  have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
-  rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
-  simp only [UInt8.reduceToNat]
-  omega
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _h (UInt8.toNat_inj.mp e)
+    rw [UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt8.reduceToNat]
+    omega
 
 theorem overflowSlotsCount_toNat (S : SystemState) (r : SeLe4n.ThreadId) :
     ∀ (m : Nat) (i fuel acc : UInt8), fuel.toNat = m → i.toNat + m < 256 →
