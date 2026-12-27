@@ -196,15 +196,16 @@ theorem untypedResetLoop_capAt (src : CSpaceAddr) (ut : UntypedObject) (cap : Ca
     ∃ cn', (untypedResetLoop src ut units fi st).objects[src.cnode]? = some (.cnode cn') ∧
       cn'.lookup src.slot =
         some (cap.withFreeIndexWord (untypedResetLoopIndex src ut units fi st)) ∧
+      (∀ s, s ≠ src.slot → cn'.lookup s = cn.lookup s) ∧
       (untypedResetLoop src ut units fi st).objects.invExt := by
   induction units, fi, st using untypedResetLoop.induct src ut generalizing cn with
   | case1 units st =>
     rw [untypedResetLoop, untypedResetLoopIndex]; simp only [↓reduceDIte]
-    exact ⟨cn, hO, hL, hInv⟩
+    exact ⟨cn, hO, hL, fun _ _ => rfl, hInv⟩
   | case2 units fi st hz hP =>
     rw [untypedResetLoop, untypedResetLoopIndex]
     simp only [hz, ↓reduceDIte, hP, ↓reduceIte]
-    exact ⟨cn, hO, hL, hInv⟩
+    exact ⟨cn, hO, hL, fun _ _ => rfl, hInv⟩
   | case3 units fi st hz hP ih =>
     rw [untypedResetLoop, untypedResetLoopIndex]
     simp only [hz, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
@@ -214,10 +215,12 @@ theorem untypedResetLoop_capAt (src : CSpaceAddr) (ut : UntypedObject) (cap : Ca
     have hO' : (untypedResetChunk src ut fi st).objects[src.cnode]? =
         some (.cnode (cn.setFreeIndex src.slot (untypedResetOffset ut fi).toNat)) := by
       rw [untypedResetChunk_eq]; exact setCapFreeIndex_objects_self hInv1 hO
-    refine ih _ hInv' hO' ?_
-    rw [CNode.setFreeIndex_of_lookup hL, CNode.lookup_insert_eq _ _ _ (CNode.slotsUnique_holds _)
-      (CNode.slotAddressable_of_lookup _ _ _ hL)]
-    simp [Capability.withFreeIndex, Capability.withFreeIndexWord]
+    obtain ⟨cn', h1, h2, h3, h4⟩ := ih _ hInv' hO' (by
+      rw [CNode.setFreeIndex_of_lookup hL, CNode.lookup_insert_eq _ _ _ (CNode.slotsUnique_holds _)
+        (CNode.slotAddressable_of_lookup _ _ _ hL)]
+      simp [Capability.withFreeIndex, Capability.withFreeIndexWord])
+    refine ⟨cn', h1, h2, fun s hs => ?_, h4⟩
+    rw [h3 s hs, CNode.lookup_setFreeIndex_ne _ _ (Ne.symm hs)]
 
 /-- **The bytes of `ut`'s region from offset `k` up are zero** in memory `m`. -/
 def untypedRegionZeroFrom (m : SeLe4n.GhostMemory) (ut : UntypedObject) (k : Nat) : Prop :=
@@ -329,5 +332,150 @@ theorem untypedResetLoop_memory_outside (src : CSpaceAddr) (ut : UntypedObject) 
     split
     · omega
     · rfl
+
+/-- **The reset loop writes no object but the capability's CNode.** -/
+theorem untypedResetLoop_objects_ne (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
+    (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} (hNe : oid ≠ src.cnode) :
+    (untypedResetLoop src ut units fi st).objects[oid]? = st.objects[oid]? ∧
+      (untypedResetLoop src ut units fi st).objects.invExt := by
+  induction units, fi, st using untypedResetLoop.induct src ut with
+  | case1 units st => rw [untypedResetLoop]; simp only [↓reduceDIte]; exact ⟨trivial, hInv⟩
+  | case2 units fi st hz hP =>
+    rw [untypedResetLoop]; simp only [hz, ↓reduceDIte, hP, ↓reduceIte]; exact ⟨trivial, hInv⟩
+  | case3 units fi st hz hP ih =>
+    rw [untypedResetLoop]
+    simp only [hz, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
+    have hInv1 : (untypedResetClear ut fi st).objects.invExt := hInv
+    have hInv' : (untypedResetChunk src ut fi st).objects.invExt := by
+      rw [untypedResetChunk_eq]; exact setCapFreeIndex_preserves_objects_invExt hInv1
+    obtain ⟨h1, h2⟩ := ih hInv'
+    refine ⟨?_, h2⟩
+    rw [h1, untypedResetChunk_eq, setCapFreeIndex_objects_ne hInv1 hNe]; rfl
+
+/-- **Every byte the reset loop leaves is zero or as it was**: it only clears. -/
+theorem untypedResetLoop_memory_zero_or_kept (src : CSpaceAddr) (ut : UntypedObject)
+    (units fi : UInt64) (st : SystemState) (a : SeLe4n.PAddr) :
+    (untypedResetLoop src ut units fi st).machine.memory a = 0 ∨
+      (untypedResetLoop src ut units fi st).machine.memory a = st.machine.memory a := by
+  induction units, fi, st using untypedResetLoop.induct src ut with
+  | case1 units st => rw [untypedResetLoop]; simp only [↓reduceDIte, or_true]
+  | case2 units fi st hz hP =>
+    rw [untypedResetLoop]; simp only [hz, ↓reduceDIte, hP, ↓reduceIte, or_true]
+  | case3 units fi st hz hP ih =>
+    rw [untypedResetLoop]
+    simp only [hz, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
+    have hC : (untypedResetChunk src ut fi st).machine.memory a = 0 ∨
+        (untypedResetChunk src ut fi st).machine.memory a = st.machine.memory a := by
+      rw [untypedResetChunk_eq, setCapFreeIndex_machine]
+      unfold untypedResetClear
+      simp only [SystemState.recordPhysicalWrite, SeLe4n.zeroMemoryRange]
+      show (st.machine.memory.zeroRange _ _).read a = 0 ∨ (st.machine.memory.zeroRange _ _).read a = _
+      rw [SeLe4n.GhostMemory.read_zeroRange]
+      split
+      · exact Or.inl rfl
+      · exact Or.inr rfl
+    rcases ih with h | h
+    · exact Or.inl h
+    · rw [h]; exact hC
+
+/-- A region's zero tail survives any change that only clears bytes. -/
+theorem untypedRegionZeroFrom_of_clears {m m' : SeLe4n.GhostMemory} {ut : UntypedObject} {k : Nat}
+    (hm : ∀ a, m' a = 0 ∨ m' a = m a) (h : untypedRegionZeroFrom m ut k) :
+    untypedRegionZeroFrom m' ut k := by
+  intro a h1 h2
+  rcases hm a with h0 | hk
+  · exact h0
+  · rw [hk]; exact h a h1 h2
+
+/-- **Every RAM untyped's region is zero from each capability's free index
+up** (WS-UC UC8): the bytes a carve hands out next were cleared at the
+untyped's reset or never written since.  Stated over the slots that hold
+capabilities, as `untypedFreeIndexInvariant`; a device untyped's region is
+never cleared, as in seL4. -/
+def untypedRegionsCleared (st : SystemState) : Prop :=
+  ∀ (r : SlotRef) (cap : Capability) (oid : SeLe4n.ObjId) (ut : UntypedObject),
+    st.slotCapAt r = some cap → cap.target = .object oid →
+    st.objects[oid]? = some (KernelObject.untyped ut) → ut.isDevice = false →
+    untypedRegionZeroFrom st.machine.memory ut cap.freeIndex
+
+/-- **The reset loop keeps every RAM untyped's region cleared from each
+capability's free index**: it only clears bytes, and it lowers the free index
+of the capability it resets only past bytes it cleared. -/
+theorem untypedResetLoop_preserves_untypedRegionsCleared (src : CSpaceAddr)
+    (ut : UntypedObject) (utId : SeLe4n.ObjId) (cap : Capability) (cn : CNode)
+    (units : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (hO : st.objects[src.cnode]? = some (.cnode cn)) (hL : cn.lookup src.slot = some cap)
+    (hT : cap.target = .object utId) (hU : st.objects[utId]? = some (.untyped ut))
+    (hNoWrap : ut.regionBase.toNat + ut.regionSize < 2 ^ 64)
+    (hfi : cap.freeIndex ≤ ut.regionSize)
+    (hC : untypedRegionsCleared st) :
+    untypedRegionsCleared (untypedResetLoop src ut units cap.freeIndexWord st) := by
+  have hCap : cap.withFreeIndexWord cap.freeIndexWord = cap := rfl
+  obtain ⟨cn', hO', hL', hOther, hInv'⟩ :=
+    untypedResetLoop_capAt src ut cap units cap.freeIndexWord st cn hInv hO (by rw [hCap]; exact hL)
+  have hMem := untypedResetLoop_memory_zero_or_kept src ut units cap.freeIndexWord st
+  intro r c oid u hR hTc hUo hD
+  -- The untyped's own object is no CNode, so it is not the capability's CNode.
+  have hNeO : oid ≠ src.cnode := by
+    intro h; rw [h, hO'] at hUo; cases hUo
+  have hUpre : st.objects[oid]? = some (.untyped u) := by
+    rw [← (untypedResetLoop_objects_ne src ut units cap.freeIndexWord st hInv hNeO).1]; exact hUo
+  by_cases hA : r.cnode = src.cnode
+  · rw [SystemState.slotCapAt_of_object (hA ▸ hO')] at hR
+    simp only [KernelObject.slotCap] at hR
+    by_cases hS : r.slot = src.slot
+    · rw [hS, hL'] at hR
+      cases hR
+      have hTo : oid = utId := by
+        rw [Capability.withFreeIndexWord_target, hT] at hTc; cases hTc; rfl
+      subst hTo
+      rw [hU] at hUpre; cases hUpre
+      rw [Capability.withFreeIndexWord_freeIndex]
+      have hSlot : st.slotCapAt src = some cap := by
+        rw [SystemState.slotCapAt_of_object hO]; exact hL
+      exact untypedResetLoop_zeroFrom src ut units cap.freeIndexWord st hNoWrap hfi
+        (hC src cap oid ut hSlot hT hU hD)
+    · rw [hOther _ hS] at hR
+      have hPre : st.slotCapAt r = some c := by
+        rw [SystemState.slotCapAt_of_object (hA ▸ hO)]; exact hR
+      exact untypedRegionZeroFrom_of_clears hMem (hC r c oid u hPre hTc hUpre hD)
+  · have hPre : st.slotCapAt r = some c := by
+      unfold SystemState.slotCapAt SystemState.getObject? at hR ⊢
+      rwa [(untypedResetLoop_objects_ne src ut units cap.freeIndexWord st hInv hA).1] at hR
+    exact untypedRegionZeroFrom_of_clears hMem (hC r c oid u hPre hTc hUpre hD)
+
+/-- **A step that only clears bytes and hands out no untyped capability with a
+lower free index keeps the regions cleared**: every capability naming an
+untyped afterwards names one the step found, through a capability with a free
+index at most its own.  Moves, copies, deletes and every step that writes no
+untyped capability are of this kind. -/
+theorem untypedRegionsCleared_of_capsKept {st st' : SystemState}
+    (hMem : ∀ a, st'.machine.memory a = 0 ∨ st'.machine.memory a = st.machine.memory a)
+    (hCaps : ∀ r c oid u, st'.slotCapAt r = some c → c.target = .object oid →
+      st'.objects[oid]? = some (KernelObject.untyped u) →
+      ∃ r' c', st.slotCapAt r' = some c' ∧ c'.target = .object oid ∧
+        st.objects[oid]? = some (KernelObject.untyped u) ∧ c'.freeIndex ≤ c.freeIndex)
+    (hC : untypedRegionsCleared st) : untypedRegionsCleared st' := by
+  intro r c oid u hR hT hU hD
+  obtain ⟨r', c', hR', hT', hU', hLe⟩ := hCaps r c oid u hR hT hU
+  intro a h1 h2
+  rcases hMem a with h0 | hk
+  · exact h0
+  · rw [hk]; exact hC r' c' oid u hR' hT' hU' hD a (by omega) h2
+
+/-- **What a carve hands out is zero** (WS-UC UC8): with the regions cleared, a
+carve through a capability at an index at or past its free index, inside a RAM
+untyped's region, covers only zero bytes.  This is the fact that lets the carve
+of a frame, a table or a root write no zero (seL4 clears at the reset, not at
+the carve). -/
+theorem carveRange_cleared {st : SystemState} {r : SlotRef} {cap : Capability}
+    {oid : SeLe4n.ObjId} {ut : UntypedObject} {idx size : Nat}
+    (hC : untypedRegionsCleared st) (hR : st.slotCapAt r = some cap)
+    (hT : cap.target = .object oid) (hU : st.objects[oid]? = some (KernelObject.untyped ut))
+    (hD : ut.isDevice = false) (hIdx : cap.freeIndex ≤ idx) (hFit : idx + size ≤ ut.regionSize)
+    (a : SeLe4n.PAddr) (h1 : ut.regionBase.toNat + idx ≤ a.toNat)
+    (h2 : a.toNat < ut.regionBase.toNat + idx + size) :
+    st.machine.memory a = 0 :=
+  hC r cap oid ut hR hT hU hD a (by omega) (by omega)
 
 end SeLe4n.Kernel
