@@ -43,7 +43,7 @@ root before the next carve can hand its page out.  A root that holds no ASID
 (`ASID.invalid`: carved and never assigned, WS-SX SX53.2 part 4) has none to
 release, so it gets no round, as seL4's `deleteASID` runs only for a mapped
 root. -/
-noncomputable def asidReleaseRound (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
+def asidReleaseRound (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
     (a : SeLe4n.ASID) (s : SystemState) : SystemState :=
   if a = SeLe4n.ASID.invalid then s else
   Architecture.tlbShootdownBroadcastCoalescing
@@ -51,25 +51,6 @@ noncomputable def asidReleaseRound (executingCore : SeLe4n.Kernel.Concurrency.Co
       executingCore (Architecture.encodeAsidInvalidation a))
     executingCore (Architecture.shootdownTargets executingCore)
     (Architecture.encodeAsidInvalidation a)
-
-/-- WS-UC UC1: **`asidReleaseRound` as it runs** — the round written over the
-ASID-round spare (`Architecture.tlbShootdownBroadcastAsid`), so a VSpace root's
-final delete builds neither the round's operand, its descriptor nor its queue
-cell; the views it retires the ASID on are proof-only.  `asidReleaseRound_eq_impl` is the equality. -/
-def asidReleaseRoundImpl (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (a : SeLe4n.ASID) (s : SystemState) : SystemState :=
-  if a = SeLe4n.ASID.invalid then s else
-  Architecture.tlbShootdownBroadcastAsid
-    (Architecture.tlbInvalidateOnCore { s with tlb := adapterFlushTlbByAsid s.tlb a }
-      executingCore (Architecture.encodeAsidInvalidation a))
-    executingCore (Architecture.shootdownTargets executingCore) a
-
-@[csimp] theorem asidReleaseRound_eq_impl : @asidReleaseRound = @asidReleaseRoundImpl := by
-  funext executingCore a s
-  unfold asidReleaseRound asidReleaseRoundImpl
-  split
-  · rfl
-  · rw [Architecture.tlbShootdownBroadcastAsid_eq]
 
 -- ----------------------------------------------------------------------------
 -- WS-SM SM7.F.4(b)(iii): what the round writes

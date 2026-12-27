@@ -105,10 +105,6 @@ macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.of_fst_eq (RunQueueStage.then_wake ?_ _ ?_ ?_)
     (by with_reducible assumption))
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
-  refine RunQueueStage.trans ?_ (endpointQueuePopHead_runQueueStage (by with_reducible assumption)))
-macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
-  refine RunQueueStage.trans ?_ (endpointQueueEnqueue_runQueueStage (by with_reducible assumption)))
-macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (storeTcbReceiveComplete_runQueueStage (by with_reducible assumption)))
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (storeTcbIpcStateAndMessage_runQueueStage (by with_reducible assumption) rfl))
@@ -120,7 +116,8 @@ receive-queue head it pops (`hHeads`); the block enqueues the sender, blocks
 it and deschedules it. -/
 theorem endpointSendDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (c : Concurrency.CoreId)
-    (st : SystemState) (hHeads : endpointHeadsWakeable st)
+    (st : SystemState) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[sender.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
     (hCur : st.scheduler.currentOnCore c = some sender) (hNI : isIdleThreadId sender = false) :
     SystemState.RunQueueEntryStage st (endpointSendDualOnCore endpointId sender payload c st).1 := by
   unfold endpointSendDualOnCore
@@ -134,7 +131,7 @@ theorem endpointSendDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
           split
           · exact (RunQueueStage.refl _).entry
           · rename_i st2 hS2
-            exact (((endpointQueuePopHead_runQueueStage hPop).trans
+            exact (((endpointQueuePopHead_runQueueStage hPop hRings).trans
               (storeTcbReceiveComplete_runQueueStage hS2)).then_wake c
               ((hHeads.popped hPop).of_scheduler_eq
                 (storeTcbReceiveComplete_scheduler_eq _ _ _ _ hS2))
@@ -147,7 +144,7 @@ theorem endpointSendDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
         · rename_i st2 hS2
           have hC1 := currentOnCore_of_scheduler_eq
             (endpointQueueEnqueue_scheduler_eq _ _ _ _ _ hE) hCur
-          exact (endpointQueueEnqueue_runQueueStage hE).blockThenDescheduleRecord hS2
+          exact (endpointQueueEnqueue_runQueueStage hE hRings hU).blockThenDescheduleRecord hS2
             (RunQueueStage.refl _) hC1
             (currentOnCore_of_scheduler_eq
               (storeTcbIpcStateAndMessage_scheduler_eq _ _ _ _ _ hS2) hC1) hNI _ _ _
@@ -156,11 +153,12 @@ theorem endpointSendDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
 theorem endpointSendDualWithCapsOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (c : Concurrency.CoreId) (st : SystemState)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some sender)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[sender.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some sender)
     (hNI : isIdleThreadId sender = false) :
     SystemState.RunQueueEntryStage st
       (endpointSendDualWithCapsOnCore endpointId sender payload c st).1 := by
-  have s0 := endpointSendDualOnCore_runQueueEntryStage endpointId sender payload c st hHeads hCur hNI
+  have s0 := endpointSendDualOnCore_runQueueEntryStage endpointId sender payload c st hHeads hRings hU hCur hNI
   unfold endpointSendDualWithCapsOnCore
   generalize endpointSendDualOnCore endpointId sender payload c st = r at s0 ⊢
   obtain ⟨st1, r⟩ := r
@@ -203,6 +201,23 @@ theorem cleanupPreReceiveDonationMigrated_runQueueStage {st st' : SystemState}
 
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (cleanupPreReceiveDonationMigrated_runQueueStage (by assumption) (by with_reducible assumption)))
+
+/-- **The receive's block before its store**: the pre-receive cleanup, then the
+receiver joining the endpoint's ring.  The receiver is current on its core, so
+on no run queue (`hU`), and the cleanup keeps both the rings and its run core. -/
+theorem cleanupThenEnqueue_runQueueStage {st stC st1 : SystemState}
+    {receiver : SeLe4n.ThreadId} {endpointId : SeLe4n.ObjId} (hAct : st.activeAt receiver)
+    (hC : cleanupPreReceiveDonationMigrated st receiver = .ok stC)
+    (hE : endpointQueueEnqueue endpointId true receiver stC = .ok st1)
+    (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) :
+    RunQueueStage st st1 :=
+  RunQueueStage.of_invExt fun hI0 => (cleanupPreReceiveDonationMigrated_runQueueStage hAct hC).trans
+    (endpointQueueEnqueue_runQueueStage hE
+      (cleanupPreReceiveDonationMigrated_waitRingsConsistent hI0 hRings hC)
+      fun x hx => by
+        obtain ⟨y, hy, e⟩ := cleanupPreReceiveDonationMigrated_tcb_back hI0 hC _ x hx
+        rw [e]; exact hU y hy)
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (linkCallerReply_runQueueStage (by with_reducible assumption)))
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
@@ -218,10 +233,11 @@ active before and is not after. -/
 theorem endpointQueuePopHead_then_inactiveStore_runQueueEntryStage {st st1 st2 : SystemState}
     {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {r : SeLe4n.ThreadId} {rTcb : TCB}
     (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (r, rTcb, st1))
-    (hS : storeTcbIpcStateAndMessage st1 r .ready none = .ok st2) (hB : rTcb.ipcState ≠ .ready) :
+    (hS : storeTcbIpcStateAndMessage st1 r .ready none = .ok st2) (hB : rTcb.ipcState ≠ .ready)
+    (hRings : waitRingsConsistent st) :
     SystemState.RunQueueEntryStage st
       (st2.updateTcb r (TCB.inactiveAfterCall true)) := by
-  have P := endpointQueuePopHead_runQueueStage hPop
+  have P := endpointQueuePopHead_runQueueStage hPop hRings
   have S := storeTcbIpcStateAndMessage_runQueueStage hS rfl
   have W := SystemState.RunQueueLinkStage.updateTcb st2 r
     (f := (TCB.inactiveAfterCall true)) (fun _ _ => rfl)
@@ -265,7 +281,8 @@ head it pops (`hHeads`); the block enqueues the receiver, blocks it, stashes its
 reply object and deschedules it. -/
 theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (c : Concurrency.CoreId)
-    (st : SystemState) (hHeads : endpointHeadsWakeable st)
+    (st : SystemState) (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
     (hCur : st.scheduler.currentOnCore c = some receiver)
     (hNI : isIdleThreadId receiver = false) (hAct : st.activeAt receiver) :
     SystemState.RunQueueEntryStage st
@@ -294,7 +311,7 @@ theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
                 · rename_i st3 hL
                   split
                   · rename_i st4 hS4
-                    exact ((endpointQueuePopHead_then_blockedStore_runQueueStage hPop hS2 hB).trans
+                    exact ((endpointQueuePopHead_then_blockedStore_runQueueStage hPop hS2 hB hRings).trans
                       ((linkCallerReply_runQueueStage hL).trans
                         ((storeTcbIpcStateAndMessage_runQueueStage hS4 rfl)))).entry
                   · exact (RunQueueStage.refl _).entry
@@ -303,7 +320,7 @@ theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
             · rename_i st2 hS2
               split
               · rename_i st4 hS4
-                exact (endpointQueuePopHead_then_inactiveStore_runQueueEntryStage hPop hS2 hB).trans
+                exact (endpointQueuePopHead_then_inactiveStore_runQueueEntryStage hPop hS2 hB hRings).trans
                   (storeTcbIpcStateAndMessage_runQueueStage hS4 rfl).entry
               · exact (RunQueueStage.refl _).entry
         · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -312,7 +329,7 @@ theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
           · rename_i st2 hS2
             split
             · rename_i st4 hS4
-              exact ((((endpointQueuePopHead_runQueueStage hPop).trans
+              exact ((((endpointQueuePopHead_runQueueStage hPop hRings).trans
                 (storeTcbIpcStateAndMessage_runQueueStage hS2 rfl)).then_wake c
                 ((hHeads.popped hPop).of_scheduler_eq
                   (storeTcbIpcStateAndMessage_scheduler_eq _ _ _ _ _ hS2))
@@ -328,8 +345,7 @@ theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
           split
           · exact (RunQueueStage.refl _).entry
           · rename_i st2 hS2
-            have pre := (cleanupPreReceiveDonationMigrated_runQueueStage hAct hC).trans
-              (endpointQueueEnqueue_runQueueStage hE)
+            have pre := cleanupThenEnqueue_runQueueStage hAct hC hE hRings hU
             have hC1 : st1.scheduler.currentOnCore c = some receiver :=
               currentOnCore_of_scheduler_eq (endpointQueueEnqueue_scheduler_eq _ _ _ _ _ hE)
                 ((cleanupPreReceiveDonationMigrated_currentOnCore _ _ _ hC c).trans hCur)
@@ -356,12 +372,13 @@ theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
 theorem endpointReceiveDualWithCapsOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (c : Concurrency.CoreId) (st : SystemState)
-    (hHeads : endpointHeadsWakeable st) (hCur : st.scheduler.currentOnCore c = some receiver)
+    (hHeads : endpointHeadsWakeable st) (hRings : waitRingsConsistent st)
+    (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) (hCur : st.scheduler.currentOnCore c = some receiver)
     (hNI : isIdleThreadId receiver = false) (hAct : st.activeAt receiver) :
     SystemState.RunQueueEntryStage st
       (endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st).1 := by
   have s0 := endpointReceiveDualOnCore_runQueueEntryStage endpointId receiver replyId c st
-    hHeads hCur hNI hAct
+    hHeads hRings hU hCur hNI hAct
   unfold endpointReceiveDualWithCapsOnCore
   generalize endpointReceiveDualOnCore endpointId receiver replyId c st = r at s0 ⊢
   obtain ⟨st1, r⟩ := r

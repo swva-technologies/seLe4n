@@ -43,17 +43,13 @@ open SeLe4n.Kernel in
 def bounds : List (Bound × List String) := [
   -- one turn a core
   (.turns ``Concurrency.numCores, [
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedTargetsFrom.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.beginShootdownRoundForOnce.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.postShootdownRoundCoalescingOnce.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreInWindow.spec_0",
-    "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_0._redArg",
+    "List.any._at_.SeLe4n.Kernel.completeShootdownRounds.spec_0",
+    "List.foldl._at_.SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFromOnce.spec_0",
+    "List.foldl._at_.SeLe4n.Kernel.asidReleaseRound.spec_0",
+    "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownLanes.spec_0._redArg",
+    "List.forIn'.loop._at_.SeLe4n.Kernel.tlbiShootdownLanes.spec_0._redArg",
     "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_1._redArg",
-    "SeLe4n.Kernel.Architecture.coreListed",
-    "SeLe4n.Kernel.Architecture.coresWindowOpsAllEq",
-    "SeLe4n.Kernel.Architecture.coresWindowOpsMatch",
     "SeLe4n.Kernel.Architecture.fpOwnedOnCoresImpl",
-    "SeLe4n.Kernel.Architecture.windowWorkExactlyOthers",
     "SeLe4n.Kernel.Concurrency.fireRaisedOver",
     "SeLe4n.Kernel.Concurrency.stallChangedOver",
     "SeLe4n.Kernel.CoreDispatch.residentElsewhereAmong",
@@ -67,31 +63,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.threadCurrentOnCores",
     "SeLe4n.MachineState.fpOwnedOnCores",
     "SeLe4n.MachineState.releaseThreadOnCores",
-    "SeLe4n.MachineState.residentOnCores",
-    "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_2"]),
-  -- one turn a queued shootdown request, or an operand of one round
-  (.turns ``Architecture.maxPendingPerCore, [
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_0",
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreInWindowOnce.spec_1",
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_0",
-    "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownOps.spec_0._redArg",
-    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1",
-    "SeLe4n.Kernel.Architecture.allInRoundWindow",
-    "SeLe4n.Kernel.Architecture.allPageOps",
-    "SeLe4n.Kernel.Architecture.appendCellsOver",
-    "SeLe4n.Kernel.Architecture.dropCells",
-    "SeLe4n.Kernel.Architecture.eraseDupOpsLoop",
-    "SeLe4n.Kernel.Architecture.holdsFullFlush",
-    "SeLe4n.Kernel.Architecture.holdsWindowWork",
-    "SeLe4n.Kernel.Architecture.opAbsentIn",
-    "SeLe4n.Kernel.Architecture.opAt",
-    "SeLe4n.Kernel.Architecture.opListed",
-    "SeLe4n.Kernel.Architecture.opsOverFrom",
-    "SeLe4n.Kernel.Architecture.routeCells",
-    "SeLe4n.Kernel.Architecture.routeOpsCells",
-    "SeLe4n.Kernel.Architecture.windowOpsAllEq",
-    "SeLe4n.Kernel.Architecture.windowOpsDistinct",
-    "SeLe4n.Kernel.Architecture.windowOpsMatch"]),
+    "SeLe4n.MachineState.residentOnCores"]),
   -- one turn a message word or register
   (.turns ``Model.maxMessageRegisters, [
     "List.mapM.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_0",
@@ -113,12 +85,10 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.capStepsInfoSummed",
     "SeLe4n.Kernel.extraCapAddrsResolveFrom",
     "SeLe4n.Kernel.extraCapsFailFrom"]),
-  -- one turn a recorded physical write or cache operand
+  -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.recordPhysicalWrites.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
-    "List.forM._at_.SeLe4n.Platform.FFI.completeIcacheMaintenance.spec_0",
-    "SeLe4n.Kernel.Architecture.anyCovers",
+    "List.foldl._at_.SeLe4n.Kernel.Architecture.recordPhysicalWrites.spec_0",
     "SeLe4n.Platform.FFI.applyLedgerFrom"]),
   -- one turn an audit entry
   (.turns ``maxDeclassificationAuditEntries, [

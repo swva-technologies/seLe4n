@@ -3402,7 +3402,7 @@ theorem filter_ne_length_of_nodup
 /-- **WS-SM SM2.C-defer helper**: characterization of the post-state of
 `promoteWaitersIfReadersEmpty` when `readers = []` and `writerHeld = none`
 and waiters has a writer head. -/
-theorem promote_readers_empty_writer_head
+theorem RwLockState.promote_readers_empty_writer_head
     (s : RwLockState) (h_r : s.readers = []) (h_w : s.writerHeld = none)
     (c_head : CoreId) (rest : List (CoreId × AccessMode))
     (h_waiters : s.waiters = (c_head, AccessMode.write) :: rest) :
@@ -7871,7 +7871,7 @@ theorem RwLockExecution.distinct_steps_length_le (e : RwLockExecution) (steps : 
 /-- **WS-SM SM2.C-defer D-3.9**: and the same for a queued **writer** at the
 head, so the head-of-queue admission fact covers both modes.  (This is
 `writer_at_head_promoted` composed with the release post-state shape.) -/
-theorem writer_at_head_admitted_by_writer_release
+theorem RwLockState.writer_at_head_admitted_by_writer_release
     (s : RwLockState) (c holder : CoreId)
     (h_head : s.waiters.head? = some (c, AccessMode.write))
     (h_held : s.writerHeld = some holder) :
@@ -8358,7 +8358,7 @@ is not a waiter (INV-R4); a promote installs the queue head, which would need
 `waiters_mode_unique`; and the uncontended direct acquire is gated on
 `¬ coreInvolved`, which a queued core fails by definition.
 
-This is what makes `rwLock_reader_liveness` a statement about admission **as a
+This is what makes `RwLockExecution.reader_liveness` a statement about admission **as a
 reader** rather than merely about becoming some kind of holder. -/
 theorem queued_reader_not_write_holder_after_step
     (s : RwLockState) (h_wf : s.wf) (c : CoreId)
@@ -8805,7 +8805,7 @@ theorem)**: under fairness, a core queued at step `k_enq` at **any** access mode
 is admitted within `queueWaitDepth × (maxDelay + 1)` steps.
 
 `rwLock_writer_liveness` is the `.write` instance modulo the admission shape;
-`rwLock_reader_liveness` below is the `.read` one, and it is the statement that
+`RwLockExecution.reader_liveness` below is the `.read` one, and it is the statement that
 was missing — a blocked **reader**'s wait is bounded in time, not merely in
 queue position.
 
@@ -8866,7 +8866,7 @@ reader**.
 This is the theorem WS-SM SM8.D.3's contention-delay bound wanted and D-3.9
 could not supply.  With it, `lockContention_delay_bounded` holds of a reader's
 observation on the same terms as a writer's. -/
-theorem rwLock_reader_liveness
+theorem RwLockExecution.reader_liveness
     (e : RwLockExecution) (maxDelay : Nat) (h_fair : FairTrace e maxDelay)
     (h_init : e.initial = RwLockState.unheld)
     (c : CoreId) (k_enq : Nat)
@@ -9137,7 +9137,7 @@ theorem rwLock_writer_cycle_budget_at_unit_cost
 The reader instance of `rwLock_queued_admitted_within_cycle_budget`, named so
 the inventory lists the reader's cycle bound beside the writer's: the admission
 is the core's own (`admissionStepAfter`, the one following its enqueue) and,
-by `rwLock_reader_liveness`, it is an admission into `readers`. -/
+by `RwLockExecution.reader_liveness`, it is an admission into `readers`. -/
 theorem rwLock_reader_admitted_within_cycle_budget
     (e : RwLockExecution) (maxDelay tCs : Nat) (h_fair : FairTrace e maxDelay)
     (h_init : e.initial = RwLockState.unheld)

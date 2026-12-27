@@ -7331,6 +7331,24 @@ theorem notificationWaitCrossCoreDispatchChecked_ok_inner {ctx : LabelingContext
     · simp only [hF, hE, Bool.false_eq_true, ↓reduceIte] at h; exact h
   · simp only [hF, Bool.false_eq_true, ↓reduceIte] at h; cases h
 
+
+/-- A receive that completes a signal finds its bound notification's word
+pending: the wait it runs consumes and never parks. -/
+theorem receiveCompletesSignal_pendingBadge_ne_none {ctx : LabelingContext}
+    {st : SystemState} {tid : SeLe4n.ThreadId} (h : receiveCompletesSignal ctx st tid = true)
+    {ntfn : Notification} (hN : st.getNotification? (receiverBoundNotification st tid) = some ntfn) :
+    ntfn.pendingBadge ≠ none := fun e => by
+  unfold receiveCompletesSignal at h
+  unfold receiverBoundNotification at hN
+  cases hT : st.getTcb? tid with
+  | none => rw [hT] at h; cases h
+  | some t =>
+      rw [hT] at h hN
+      dsimp only at hN
+      simp only [Bool.and_eq_true] at h
+      have h2 := h.1.2
+      rw [hN] at h2
+      simp [e] at h2
 /-- **A receive that completes its bound notification** took the wait's
 consumption: the consumed word, a pre-state scheduler, and the badge register
 written over it. -/

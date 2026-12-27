@@ -26,7 +26,7 @@ namespace QueueLabelsFrame
 
 /-- **The per-core reply leg** makes its target `.ready`. -/
 theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage} {c : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt) :
+    {st : SystemState} (hInv : st.objects.invExt) (hRQ : st.runQueueRefined) :
     QueueLabelsFrame st
       (_root_.SeLe4n.Kernel.endpointReplyOnCore replier target msg c st).1 := by
   have hRefl : QueueLabelsFrame st st := refl hInv
@@ -41,6 +41,7 @@ theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage
     · split
       · exact hRefl
       · rename_i st1 hS
+        have R1 := ((storeTcbIpcStateAndMessage_fromTcb_runQueueStage hL hS rfl).1.links hInv hRQ).2
         unfold storeTcbIpcStateAndMessage_fromTcb at hS
         revert hS
         cases hSt : SeLe4n.Model.storeObject target.toObjId
@@ -52,7 +53,7 @@ theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage
           have he := Except.ok.inj h
           subst he
           have A1 := storeObject_tcb hInv hO hSt (TcbWaitsKept.of_noWait (by simp))
-          have F2 := RecordsFrame.wakeThread s target c A1.invExt (fun y hy => by
+          have F2 := RecordsFrame.wakeThread s target c A1.invExt R1 (fun y hy => by
             rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr
               (storeObject_objects_eq st s _ _ hInv hSt)] at hy
             cases hy; simp)
@@ -67,15 +68,19 @@ theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage
     · exact hRefl
 
 theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg : IpcMessage}
-    {c : CoreId} {st : SystemState} (hInv : st.objects.invExt) (keep : Bool := false) :
+    {c : CoreId} {st : SystemState} (hInv : st.objects.invExt) (hRQ : st.runQueueRefined)
+    (hBlk : blockedCurrentNowhere st) (keep : Bool := false) :
     QueueLabelsFrame st
       (_root_.SeLe4n.Kernel.endpointReplyCrossCoreDispatch replier target msg c st keep).1 := by
   have hRefl : QueueLabelsFrame st st := refl hInv
   unfold _root_.SeLe4n.Kernel.endpointReplyCrossCoreDispatch
-  have A := endpointReplyOnCore (replier := replier) (target := target) (msg := msg) (c := c) hInv
-  generalize _root_.SeLe4n.Kernel.endpointReplyOnCore replier target msg c st = r at A
+  have A := endpointReplyOnCore (replier := replier) (target := target) (msg := msg) (c := c)
+    hInv hRQ
+  have hE := endpointReplyOnCore_runQueueStage replier target msg c st hBlk
+  generalize _root_.SeLe4n.Kernel.endpointReplyOnCore replier target msg c st = r at A hE
   obtain ⟨st1, res⟩ := r
-  dsimp only at A ⊢
+  dsimp only at A hE ⊢
+  have R1 := (hE.1.links hInv hRQ).2
   cases res with
   | error _ => exact hRefl
   | ok sgi =>
@@ -86,40 +91,42 @@ theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg :
       | exact A
       | exact A
       | (rename_i hD
-         have F := RecordsFrame.applyReplyDonationOnCore A.invExt hD
+         have F := RecordsFrame.applyReplyDonationOnCore A.invExt R1 hD
          exact A.trans (of_frame (F)))
       | (rename_i hD
-         exact A.trans (of_frame (RecordsFrame.applyReplyDonationOnCore A.invExt hD)))
+         exact A.trans (of_frame (RecordsFrame.applyReplyDonationOnCore A.invExt R1 hD)))
 
 theorem endpointReplyCrossCoreDispatchChecked {ctx : LabelingContext}
     {replier target : SeLe4n.ThreadId} {msg : IpcMessage} {c : CoreId} {st : SystemState}
-    (hInv : st.objects.invExt) (keep : Bool := false) :
+    (hInv : st.objects.invExt) (hRQ : st.runQueueRefined) (hBlk : blockedCurrentNowhere st)
+    (keep : Bool := false) :
     QueueLabelsFrame st
       (_root_.SeLe4n.Kernel.endpointReplyCrossCoreDispatchChecked ctx replier target msg c st
         keep).1 := by
   unfold _root_.SeLe4n.Kernel.endpointReplyCrossCoreDispatchChecked
   split
-  · exact endpointReplyCrossCoreDispatch hInv keep
+  · exact endpointReplyCrossCoreDispatch hInv hRQ hBlk keep
   · exact refl hInv
 
 /-- The decoded fault outcome applied: a restart or an abandon, neither writing
 the thread's IPC state. -/
 theorem faultReplyApplyOnCore (st : SystemState) (t : SeLe4n.ThreadId)
-    (outcome : Architecture.FaultReplyOutcome) (hInv : st.objects.invExt) :
+    (outcome : Architecture.FaultReplyOutcome) (hInv : st.objects.invExt)
+    (hRQ : st.runQueueRefined) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.faultReplyApplyOnCore st t outcome) := by
   unfold _root_.SeLe4n.Kernel.faultReplyApplyOnCore
   split
   · unfold applyFaultRestart
     exact updateTcb st t hInv fun _ => TcbWaitsKept.of_ipc rfl
   · unfold faultAbandonOnCore
-    exact (of_frame (RecordsFrame.removeRunnableOnCore st t (faultAbandonCore st t) hInv)).andThen
+    exact (of_frame (RecordsFrame.removeRunnableOnCore st t (faultAbandonCore st t) hRQ hInv)).andThen
       fun h => updateTcb _ t (f := fun tcb => { tcb.setPendingFault none with threadState := .Inactive })
         h fun _ => TcbWaitsKept.of_ipc rfl
 
 /-- **The fault reply**: the reply chain, then the outcome. -/
 theorem faultReplyOnCore {replier faulted : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {c : CoreId} {st : SystemState} (hInv : st.objects.invExt)
-    (keep : Bool := false) :
+    (hRQ : st.runQueueRefined) (hD : st.currentDequeuedUnique) (keep : Bool := false) :
     QueueLabelsFrame st
       (_root_.SeLe4n.Kernel.faultReplyOnCore replier faulted mi regs c st keep).1 := by
   unfold _root_.SeLe4n.Kernel.faultReplyOnCore
@@ -128,36 +135,41 @@ theorem faultReplyOnCore {replier faulted : SeLe4n.ThreadId} {mi : MessageInfo}
   · split
     · exact refl hInv
     · dsimp only
+      have hBlk := blockedCurrentNowhere_of_currentDequeuedUnique hD
       have A := endpointReplyCrossCoreDispatch (replier := replier) (target := faulted)
-        (msg := IpcMessage.empty) (c := c) hInv keep
+        (msg := IpcMessage.empty) (c := c) hInv hRQ hBlk keep
+      have hE := endpointReplyCrossCoreDispatch_runQueueStage replier faulted IpcMessage.empty c st
+        hBlk keep
       generalize _root_.SeLe4n.Kernel.endpointReplyCrossCoreDispatch replier faulted
-        IpcMessage.empty c st keep = r at A
+        IpcMessage.empty c st keep = r at A hE
       obtain ⟨st1, res⟩ := r
-      dsimp only at A ⊢
+      dsimp only at A hE ⊢
       cases res with
       | error _ => exact refl hInv
       | ok sgi =>
         dsimp only
-        exact A.trans (faultReplyApplyOnCore st1 faulted _ A.invExt)
+        exact A.trans (faultReplyApplyOnCore st1 faulted _ A.invExt (hE.1.links hInv hRQ).2)
 
 /-- **The checked reply transfer**: the fault reply, or the checked reply leg,
 its capability transfer and its message stage. -/
 theorem replyTransferOnCoreChecked {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} {keep : Bool} (hInv : st.objects.invExt)
+    (hRQ : st.runQueueRefined) (hD : st.currentDequeuedUnique)
     (h : _root_.SeLe4n.Kernel.replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c
       st keep = .ok ((), st')) : QueueLabelsFrame st st' := by
   unfold _root_.SeLe4n.Kernel.replyTransferOnCoreChecked at h
   split at h
   · have S := faultReplyOnCore (replier := replier) (faulted := callerTid) (mi := mi)
-      (regs := regs) (c := c) hInv keep
+      (regs := regs) (c := c) hInv hRQ hD keep
     generalize _root_.SeLe4n.Kernel.faultReplyOnCore replier callerTid mi regs c st keep = r at S h
     obtain ⟨st1, res⟩ := r
     cases res with
     | error _ => cases h
     | ok _ => cases h; exact S
   · have S := endpointReplyCrossCoreDispatchChecked (ctx := ctx) (replier := replier)
-      (target := callerTid) (msg := msg) (c := c) hInv keep
+      (target := callerTid) (msg := msg) (c := c) hInv hRQ
+      (blockedCurrentNowhere_of_currentDequeuedUnique hD) keep
     generalize _root_.SeLe4n.Kernel.endpointReplyCrossCoreDispatchChecked ctx replier callerTid
       msg c st keep = r at S h
     obtain ⟨st1, res⟩ := r

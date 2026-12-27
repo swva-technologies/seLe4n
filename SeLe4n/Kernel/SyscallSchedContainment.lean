@@ -22,7 +22,7 @@ import SeLe4n.Kernel.IPC.Invariant.ReplyHolderCancelFrame
 # WS-RR RR8.12 Cut C6a — the non-donating arms' footprints are not false
 
 A footprint that omits an object the transition writes is **false**, and
-everything built on it — the 2PL serialisation results, `boundedWait_under_2pl`,
+everything built on it — the 2PL serialisation results, `KernelExecution.boundedWait_under_2pl`,
 the CC-5 contention bound — is then *silent* about that object rather than
 conservative.  That is the standing rule this project applies to the object
 domain, and `UncoveredLockDomain.syscallSeamSchedulerDomain` is the register
@@ -650,7 +650,7 @@ that core's run queue.
 
 The direction the whole family exists for: a footprint that omits a core the
 transition writes is false, and everything built on it — the 2PL serialisation
-results, `boundedWait_under_2pl`, the CC-5 contention bound — is then *silent*
+results, `KernelExecution.boundedWait_under_2pl`, the CC-5 contention bound — is then *silent*
 about that core rather than conservative. -/
 theorem not_footprintCoversWrites_of_runQueue_moved (S : LockSet)
     (st st' : SystemState) (d : CoreId)

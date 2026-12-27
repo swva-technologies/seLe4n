@@ -91,7 +91,7 @@ FIFO lock, whose refinement
 (`Concurrency/Locks/QueuedRwLockRefinement.lean`) relates the abstract
 `waiters` queue to the half-open ticket interval `[now_serving, next_ticket)`
 **in order**, so admission order is the spec's queue order as a theorem
-(`queuedRwLock_admits_in_spec_order`).  §3's bound is therefore about the
+(`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).  §3's bound is therefore about the
 deployed primitive.
 
 Axiom-clean: every declaration depends only on the standard foundational

@@ -889,7 +889,7 @@ private def runCSpaceWalkFootprintChecks : IO Unit := do
       (SeLe4n.Kernel.Concurrency.lockSet_untypedRetype ⟨3⟩ rootId rootId
         (SeLe4n.ObjId.ofNat 12) (fun _ => epKey) rootId .cnode 1).pairs))
   -- 2. The declaration is REFUSED above the ceiling (PR #892 review round 4).
-  --    `maxLockSetSize` is the premise `boundedWait_under_2pl` and the WCRT
+  --    `maxLockSetSize` is the premise `KernelExecution.boundedWait_under_2pl` and the WCRT
   --    surface are stated at, and a walk reads one key per level, so a CSpace
   --    deeper than the ladder carries declares `none` -- the bracket's fallback
   --    runs exactly as before the footprint existed -- rather than a footprint

@@ -1,3 +1,233 @@
+## v0.37.212 — Zero-target pins: TLB shootdown rounds as per-initiator lanes
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.211): the
+no-allocation census 557 → 521 sites (allocation rows 217 → 192), the
+compiled-reach test-only list 156 → 152, the state-hold gate stays at 108
+holds.  The SMP shootdown fixture drops its acknowledgment column
+(rationale: acknowledgments are ghost state now, so the suite no longer
+prints them; the per-core queue and TLB observables are unchanged).
+
+**One word table per round state.**  `TlbShootdownState`'s only compiled
+field is `lanes : ShootdownLanes` (`Architecture/TlbShootdownLanes.lean`), a
+`WordVec` of one lane per (target core, initiator core): a count word and four
+slots of two words (an operand's head word, tag · 65536 + ASID, and its
+address).  A fifth operand collapses the lane to a full invalidate
+(`vmalle1`).  Each lane has one writer, its initiator, so a commit posts into
+its own lanes in place (`ShootdownLanes.enqueueWords`) and its catch-up empties
+them in place (`shootdownCatchUpPerCoreFromOnce`, `ShootdownLanes.clearFrom`);
+the seam reads the executing core's lanes after the commit
+(`completeShootdownRounds`, `publishShootdownLanes`).  The descriptor queues,
+acknowledgments, round generations and opened-through marks are ghost
+(`pendingShootdowns`, `shootdownAck`, `roundGenerationGhost`), tied to the lanes
+by `pendingBounded` (each target's queue, filtered by initiator, is that lane's
+view), so the window drain becomes a drain by initiator (`…From` forms replace
+the `…InWindow` ones).  The compiled kernel reads no generation.
+
+**Word indexes.**  Lane reads and writes index the table by a `UInt64`
+(`WordVec.getW`/`setW`, `laneWordIndex`), joined to the `Nat` proof forms by
+`@[csimp]` equalities (`word_eq_impl`, `setWord_eq_impl`,
+`setSlotWords_eq_impl`, `enqueueWords_eq_impl`).
+
+**Retired.**  The operand and descriptor spares and their routing
+(`routeOpsCells`, `stashShootdownOps`, `withShootdownSparesSeeded`), the
+window predicates and the stashing catch-up, `collapseShootdownOpsImpl`,
+`asidReleaseRoundImpl`, and the proofs only they used.  The descriptor and
+invalidation equalities are proof-only (the suite's comparisons are
+compile-time `example`s), so tests no longer reach them.  Tier 3 anchors name
+the lanes forms.
+
+## v0.37.211 — The lock claims state their subject; the claim ledger's lock entries are gone (WS-SX SX55.5)
+
+The rest of SX55.5 (`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`). The claim-subject
+census (`SeLe4n/Testing/ClaimSubjectCensus.lean`) requires every listed claim's
+subject constant to appear in its statement. Thirty-two lock theorems were held
+in its ledger, `lockStatementsUnstated`, because their names led with a word no
+constant of their statement carries. Each is now renamed so its name leads with
+a constant its statement mentions, and the ledger list is deleted; the census
+passes without it. No statement changed.
+
+- Most move under the namespace of the structure they are about, which the
+  census reads as their subject: `KernelExecution` (deadlock freedom, bounded
+  wait, the lock ladder), `KernelTransitionInstance` (serializability and the
+  commit-order lemmas), `RwLockState` and `TicketLockState` (the refinements
+  of the queued and Rust locks, now read as "the specification is refined by
+  …"), `RwLockExecution`, `QueuedRwLockConcrete`, `QueuedStutter` and `LockKey`.
+- The rest lead with the operation or definition they bound:
+  `maxLockSetSize_bounds_ipcLockSets`, `stateLevelLock_written_by_capabilityOps`,
+  `acquireOrder_releaseOrder_strict_2PL`, `conflictPrecedes_acyclic`,
+  `releaseBudgetCycles_rpi5_phase_witness`.
+- Every use is swept: kernel modules, the guarantee, footprint-bound and
+  primitive inventories, the suites, the Tier 1–3 scripts, the staged-module
+  allowlist, one HAL comment, the spec, the evidence index, the debt register
+  and the plans. Earlier CHANGELOG entries keep the old names.
+
+| Old name | New name (under `SeLe4n.Kernel.Concurrency`) |
+|---|---|
+| `lockSetTransitions_within_bound` | `maxLockSetSize_bounds_ipcLockSets` |
+| `ladder_of_2pl_and_order` | `KernelExecution.ladder_of_2pl_and_order` |
+| `boundedWait_under_2pl` | `KernelExecution.boundedWait_under_2pl` |
+| `lockOrder_strict` | `LockKey.lt_strict` |
+| `lockOrder_strict_classes` | `LockKey.lt_strict_classes` |
+| `deadlockFreedom_under_2pl_and_ordering` | `KernelExecution.deadlockFreedom_under_2pl_and_ordering` |
+| `conflictWaitGraph_acyclic_under_2pl` | `KernelExecution.conflictWaitsFor_acyclic_under_2pl` |
+| `withLockSet_satisfies_strict_2PL` | `acquireOrder_releaseOrder_strict_2PL` |
+| `vspaceMap_capabilityOps_share_serialization` | `stateLevelLock_shared_by_vspaceMap_and_capabilityOps` |
+| `capabilityOps_footprints_share_serialization` | `stateLevelLock_written_by_capabilityOps` |
+| `capsCarryingIpcArms_footprints_share_serialization` | `stateLevelLock_written_by_capsCarryingIpcArms` |
+| `queued_writer_admission_requires_empty_state` | `QueuedRwLockConcrete.writer_admission_requires_empty_state` |
+| `stutter_no_mode_store` | `QueuedStutter.no_mode_store` |
+| `queuedRwLock_refines_rwLockSpec` | `RwLockState.refined_by_queuedRwLock` |
+| `queuedRwLock_admits_in_spec_order` | `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` |
+| `releaseBudgetTicks_rpi5_phase_witness` | `releaseBudgetCycles_rpi5_phase_witness` |
+| `promote_readers_empty_writer_head` | `RwLockState.promote_readers_empty_writer_head` |
+| `writer_at_head_admitted_by_writer_release` | `RwLockState.writer_at_head_admitted_by_writer_release` |
+| `rwLock_reader_liveness` | `RwLockExecution.reader_liveness` |
+| `rust_rwLock_refines_lean_honest` | `RwLockState.refined_by_rust_rwLock_honest` |
+| `disjointField_actionsCommute` | `KernelTransitionInstance.actionsCommute_of_disjointField` |
+| `singleCore_proof_preservation` | `withLockSet_singleCore_proof_preservation` |
+| `serializability_under_2pl_obs` | `KernelTransitionInstance.serializability_under_2pl_obs` |
+| `strictly_2pl_preserved` | `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` |
+| `conflictGraph_acyclic` | `conflictPrecedes_acyclic` |
+| `serializability_under_2pl` | `KernelTransitionInstance.serializability_under_2pl` |
+| `serializability_under_2pl_exists` | `KernelTransitionInstance.serializability_under_2pl_exists` |
+| `serializability_of_readOnly_schedule` | `KernelTransitionInstance.serializability_of_readOnly_schedule` |
+| `commitSorted_respects_conflictPrecedes` | `KernelTransitionInstance.commitSorted_respects_conflictPrecedes` |
+| `commitSorted_respects_conflictOrder` | `KernelTransitionInstance.commitSorted_respects_conflictOrder` |
+| `serializability_under_2pl_of_conflicts_ordered` | `KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered` |
+| `rust_ticketLock_refines_lean` | `TicketLockState.refined_by_rust_ticketLock` |
+
+## v0.37.210 — The run queue shares the wait link pair; WS-WQ closes (WS-WQ WQ3.3–WQ3.4)
+
+The last two rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). A thread's
+run-queue links are now the same pair as its wait-ring links, as seL4 MCS
+threads its scheduler and endpoint queues through one `tcbSchedNext` /
+`tcbSchedPrev` pair. Each TCB loses two link words (16 bytes). WS-WQ closes.
+
+### One link pair, owned by the thread state (WQ3.3)
+
+- `TCB.runPrevCode` / `runNextCode` are deleted; the run readers read
+  `waitPrevWord` / `waitNextWord`. A thread is queued to run exactly when
+  `runCoreCode < numCores`, and only a linkable id (`ThreadId.isLinkable`,
+  below the 32-bit code range) is enqueued (`RunQueue.Linkable`, the third
+  conjunct of `IsRing`).
+- No write checks who owns the pair. One ownership fact decides it, inside
+  `waitRingsConsistent`: a thread on a wait ring is not queued to run, and a
+  thread that is neither on a ring nor queued holds a zero pair. Every
+  transition that blocks, wakes, cancels, suspends, re-prioritises, donates
+  or deletes proves it kept.
+- `TCB.ringHeld` is the thread as a ring sees it: the record itself while
+  it waits on a ring and is off every run queue, else with the pair cleared.
+  Record views, the label invariant's TCB share and the ring footprints
+  read it, so a run-queue write keeps everything a ring owns
+  (`TCB.RunPairStep`, `objectsRunStep`, `RunPairStep.ringHeld_codes`).
+- Frames split into a core frame (`RecordsCoreFrame`, no links read) and a
+  full frame (`RecordsFrame`); run-queue writes are core frames, ring writes
+  full frames.
+- Ring preservation is now proved inside each kernel entry, not only for
+  the whole entry: cancel (every arm), the reply-holder and busy-reply
+  cancels, reply donation, the cross-core reply, fault reply, the reply
+  transfer and the reply-receive legs. Entry premises (`EntryPremises`,
+  `ReadyChain`, `JoinHeld` / `epJoinHeld` / `ntfnJoinHeld`) carry what each
+  join needs.
+- The budget-expiry timeout pass is proved quiet on every reachable state
+  (`spendBudgetOnCore_timeoutPassQuiet`): the expiring context is bound to
+  the running, ready thread, so the pass finds nothing to abort. Its
+  run-queue stage and six helpers are deleted.
+- The dispatch quiescence pack gains `blockedNowhere`: no blocked thread is
+  queued to run on any core.
+
+### Fixes found on the way
+
+- **Deleting the last capability of a runnable thread did not finalise
+  it.** The finalise admission (`threadIpcCancelAdmitted`) required a ready
+  thread's pair to be zero, which a queued thread's run links are not, so
+  the delete left the thread live. It now admits a ready thread whose pair
+  is zero or that is queued to run. Found by the suites before merge; the
+  fix shipped with the change that introduced it.
+- **The boot's label check refused every queued thread.**
+  `notificationEntryLabelsCoherent` (and the boot's inert-TCB arm in
+  `Platform/Boot/NotificationLabels.lean`) refused a nonzero pair outside a
+  notification wait; it now accepts the pair of a thread that waits on no
+  ring.
+- The test harness's ring check (`waitRingsConsistentChecks`) and trace
+  SCO-023 read the pair as the ring holds it.
+
+### Tests drive reachable states
+
+- `withCurrentOnCore` and `receiveOnCoreUnder` take the thread off its run
+  queue before making it current or blocking it, as the kernel does. Seven
+  suites that queued a blocked thread to run now start from reachable
+  states: `SmpNotificationSuite`, `SmpCrossCoreNotificationSuite`,
+  `SmpCrossCoreCallSuite`, `SmpCancellationSuite`, `NegativeStateSuite`,
+  `OperationChainSuite` and `VSpaceCapabilityBindingSuite`.
+
+### Clean-up
+
+- 37 helper theorems the shared pair left unused are deleted; two duplicate
+  pairs are merged (`RecordsFrame.core` kept over `RecordsCoreFrame.of_frame`,
+  `storeTcbReceiveComplete_ipcState_eq` over `storeTcbReceiveComplete_ready`).
+- Tier 3 anchors follow the moved theorems; the dethreading macro pins drop
+  (RunQueueAgreement/Endpoint 23 → 21, Ipc 13 → 12); the compiled-reach row
+  for `ThreadIpcState.ringWait?` is retired (the boot check now reads it).
+
+### Closure (WQ3.4)
+
+- WS-WQ is closed: endpoint, notification and run queues are rings through
+  one packed link pair per thread, waiters by priority with first-come ties,
+  inserts bounded by the 256 priorities. Its plan moves to
+  `docs/dev_history/planning/`.
+- Patch bump, not minor: the next minor version is reserved for the WS-SX
+  close.
+## v0.37.209 — Zero-target pins, second batch: device-tree context as data, boot entries, the icache ledger as words, and no workstream code in any name
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.208): the
+no-allocation census 569 → 557 sites, the state-hold gate 116 → 108 holds,
+the compiled-reach test-only list 158 → 156, and the identifier baseline
+144 → 0 (WS-IN closes).  The main trace matches its fixture.
+
+**Device-tree address context as data.**  `FdtAddressContext` carries
+whether the children's space is mapped and the chain of `ranges` tables to
+the CPU's (innermost first) in place of a translate function;
+`FdtAddressContext.translate` folds an address through the chain
+(`translateThroughFdtRangesChain`).  A context captures nothing, and the
+walk's five state holds go.
+
+**Boot entries hold no boot state.**  `bootAndInitialiseRPi5` and
+`bootAndInitialiseQemuVirt` are inline, so the halting wrappers that discard
+the booted state let it die at the install; the exerciser's object list is
+inline, so the board's table-page function is called rather than held as a
+closure (three holds; two test-only reach entries).
+
+**Round-lock fuel on a word.**  `acquireShootdownRoundLockServicingSelf.go`
+counts its fuel on a `UInt64`, so a turn subtracts no number.
+
+**Instruction-cache ledger as two state words.**  The ledger's list with
+spare cells becomes a code (0 none, 1 one page's `IC IVAU`, otherwise
+`IC IALLUIS`) and a page in `SystemState`; a second page merges into
+`IC IALLUIS`, so a multi-page teardown owes one domain-wide invalidate, and
+the drain clears the code in place.  The page unify (`DC CVAU` then
+`IC IVAU`) moves to the physical-write ledger as `PhysicalWrite.unifyPage`
+(tag 6, stores nothing), so the unify arm reads no ledger slot (a check on
+the slot would make a refusal read unprojected state).  Seven allocation
+rows and two loop rows retire; the coverage order is proof vocabulary and
+the suite decides it at compile time.  New Tier 0 check
+`scripts/check_physical_write_tags.py` holds `PhysicalWrite.tag` equal to
+the HAL's `PHYSICAL_WRITE_*` constants, constructor by constructor (tested
+by moving the unify constant: it fails naming it).  No per-arm write-bound
+statement exists yet; the unify arm records one ledger entry.
+
+**No workstream code in any name** (WS-IN closed).  Suites named after
+audits are named for what they test (`TypedHelperSuite`,
+`PlatformBootSuite`, `CheckedStoreCoverageSuite`, `HardwareBindingSuite`);
+test functions, runners and fixtures lose their audit prefixes; the donation
+and budget trace scenarios are `SCD-*` and `SCB-*`; proof hypotheses and
+binders get names; the toolchain-proposal workflow labels its issue
+`lean-toolchain` and creates the label if missing; the HAL reports
+`[boot] GIC initialized`.  `scripts/identifier_naming_baseline.json` is
+empty.  Branches that predate this version run
+`rename_identifier_baseline.py` (kept with the audit notes) before taking
+main.
+
 ## v0.37.208 — Tests run proof-only specifications through generated copies
 
 The compiled-reach test-only list goes from 902 entries to 158, and no pin
@@ -32,6 +262,38 @@ no-allocation and loop-bound pins follow two specialisations Lean renamed.
 **Left for step 5** (`KERNEL_IMAGE_PLAN.md`): most of the 158 are the lock sets
 and brackets the compiled entries build and then discard (the brackets are
 ghost), and derived equality on kernel types.
+## v0.37.207 — No kernel path grows the object store
+
+WS-UC UC6. The no-allocation census no longer finds `ObjectStore.grow` or
+`grownCapacity` on any path from a kernel entry. The allocation pin falls
+599 → 569 (bignum 317 → 294, fresh 241 → 234).
+
+- The store's object count is a ghost (`ObjectStore.countGhost`), and
+  `ObjectStore.fits` asks only that the id have a slot. The insert lemmas
+  that equate `insert` with `insertNoResize` take a present id or a slot,
+  with no size premise, and the erase lemmas lose their size premises.
+- A retype is admitted only for a child id the table holds a slot for
+  (`fits`, part of `CarveRequest.heapAdmitted`), so its store is the in-place
+  write (`storedState_eq_room`, `untypedRetypeAdmittedCode_room`,
+  `windowObjId_room`). The store-growth heap terms
+  `storeInsertGrowHeapBytes` and `storeWindowGrowHeapBytes` are deleted,
+  with `windowIdBound`'s compiled form; `windowIdBound` stays a proof-only
+  bound, which keeps every child id below the 32-bit ring link code.
+- The final-delete retire no longer reads table headroom: every
+  `size < capacity` premise and room output on the erase chain is gone.
+- `storeObjectPresent` is `storeObject` for a caller that read the object it
+  rewrites. Its compiled form has no new-id arm. The thread, donation,
+  reply-stack, notification-wait, unheld-context sever, page-teardown,
+  endpoint queue-remove and timeout-abort stores write through it, and
+  `rewriteObject` compiles to `insertNoResize`.
+- Census rows: `ObjectStore.grow` (fresh 2, bignum 2), `grownCapacity`
+  (bignum 2), the store-growth heap terms, `ObjectStore.erase`/`eraseCold`/
+  `insert`/`insertNoResizeCold`/`insertNoResizeImpl` bignum and the MakePool
+  bignum rows go. `storeObjectImpl`'s fresh 6 becomes
+  `storeObjectPresentImpl`'s fresh 2: the same single result cell per call,
+  which the donation path's callers reuse.
+
+Refs: docs/planning/UNTYPED_BACKED_CELLS_PLAN.md
 
 ## v0.37.206 — Zero-target pins, first batch: arrays bounded in their types, words for the refusal ledger, the IRQ line check and the boot id check
 
@@ -178,6 +440,7 @@ link pair (WQ3.3) and the closure (WQ3.4) follow in their own PR.
 - A thread's carve is 16 bytes smaller (1,856 bytes, was 1,872); the QEMU
   heap gate's carve table says so, and every other entry still reads 0
   allocations.
+
 ## v0.37.202 — The compiled-reach gate reads the test executables; nothing in the kernel image is reached by nothing
 
 WS-KI KI4 step 3. The `unreached` list of `scripts/compiled_reach_pins.json`

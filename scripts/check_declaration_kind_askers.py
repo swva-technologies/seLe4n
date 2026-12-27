@@ -13,7 +13,7 @@ domains at once:
 * `KernelTransitionReachabilityCensus` -- an unreachable `opaque` transition owed
   no wire-or-record judgement;
 * `LockFootprintBoundCensus` -- an `opaque` lock-set footprint owed no `_size_le`
-  bound, so `boundedWait_under_2pl` and the whole WCRT surface would be **silent**
+  bound, so `KernelExecution.boundedWait_under_2pl` and the whole WCRT surface would be **silent**
   about it;
 * `IpcDethreadingEnvironmentCensus` -- an `opaque` invariant conjunct dropped out
   of `measuredConjuncts`;

@@ -62,32 +62,14 @@ open SeLe4n.Model
 -- The kernel heap a window takes
 -- ============================================================================
 
-/-- **The heap the object store's growth takes over `inserts` new objects
-whose ids are all below `idBound`**, over-approximated from its size `size` and
-capacity `capacity`: none while every write fits (each id below the capacity,
-and a free slot left after the last new object); otherwise four slots for each
-of `max (size + inserts) idBound`.  A write that does not fit grows the array
-to at least twice its capacity and to no more than twice that bound
-(`ObjectStore.grownCapacity`), so the arrays a window's growths build total at
-most twice the last.  The bound reads only the window's own counts, so it is at
-least what any one carve's insert grows the store by
-(`storeInsertGrowHeapBytes_le_window`), whatever the capacity has grown to. -/
-def storeWindowGrowHeapBytes (size capacity inserts idBound : Nat) : Nat :=
-  if capacity ≤ size + inserts ∨ capacity < idBound then
-    4 * max (size + inserts) idBound * storeSlotHeapBytes
-  else 0
-
 /-- **What a window of `count` objects needs of the kernel heap**,
-over-approximated once for all of them: the reserve, `count` carved objects,
-and the object store's growth over `count` new objects, each id below
-`idBound` (WS-SX SX53.2 part 4: a carved VSpace root is unassigned, so no carve
-inserts an ASID).  It is at least what each carve of the window asks
-(`CarveRequest.heapBytes`), so the heap admits every carve of an admitted
-window. -/
-def CarveRequest.windowHeapBytes (st : SystemState) (req : CarveRequest) (count idBound : Nat) :
-    Nat :=
+over-approximated once for all of them: the reserve and `count` carved objects
+(WS-SX SX53.2 part 4: a carved VSpace root is unassigned, so no carve inserts
+an ASID; WS-UC UC6: no carve grows the object store).  It is at least what each
+carve of the window asks (`CarveRequest.heapBytes`), so the heap admits every
+carve of an admitted window. -/
+def CarveRequest.windowHeapBytes (req : CarveRequest) (count : Nat) : Nat :=
   retypeHeapReserveBytes + count * req.objectHeapBytes
-    + storeWindowGrowHeapBytes st.objects.size st.objects.capacity count idBound
 
 /-- `CarveRequest.objectHeapBytes` of the words. -/
 @[inline] def CarveRequest.objectHeapBytesW (k n : Nat) : Nat :=
@@ -101,14 +83,13 @@ def CarveRequest.windowHeapBytes (st : SystemState) (req : CarveRequest) (count 
   | _ => carvedObjectHeapBytes
 
 /-- `CarveRequest.windowHeapBytes` of the words. -/
-@[inline] def CarveRequest.windowHeapBytesW (st : SystemState) (k n count idBound : Nat) : Nat :=
+@[inline] def CarveRequest.windowHeapBytesW (k n count : Nat) : Nat :=
   retypeHeapReserveBytes + count * CarveRequest.objectHeapBytesW k n
-    + storeWindowGrowHeapBytes st.objects.size st.objects.capacity count idBound
 
-theorem CarveRequest.windowHeapBytesW_eq (st : SystemState) (k n count idBound : Nat)
+theorem CarveRequest.windowHeapBytesW_eq (k n count : Nat)
     (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
-    CarveRequest.windowHeapBytesW st k n count idBound =
-      (CarveRequest.ofWords k n dom core).windowHeapBytes st count idBound := by
+    CarveRequest.windowHeapBytesW k n count =
+      (CarveRequest.ofWords k n dom core).windowHeapBytes count := by
   match k with
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
   | _ + 11 => rfl
@@ -222,16 +203,14 @@ heap). -/
 def untypedRetypeWindowRefusal (st : SystemState) (src dst : CSpaceAddr)
     (req : CarveRequest) (count : Nat) : Option KernelError :=
   untypedRetypeWindowRefusalWith st src dst req.objectType req.size
-    (decide (req.windowHeapBytes st count (windowIdBound st.idPools (windowUntypedId st src)) ≤
-      st.machine.kernelHeapFreeBytes)) count
+    (decide (req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes)) count
 
 /-- `untypedRetypeWindowRefusal` read off the request's words. -/
 @[inline] def untypedRetypeWindowRefusalCode (st : SystemState) (src dst : CSpaceAddr)
     (k n count : Nat) : Option KernelError :=
   untypedRetypeWindowRefusalWith st src dst (CarveRequest.objectTypeW k)
     (CarveRequest.sizeW k n)
-    (decide (CarveRequest.windowHeapBytesW st k n count
-        (windowIdBound st.idPools (windowUntypedId st src)) ≤ st.machine.kernelHeapFreeBytes)) count
+    (decide (CarveRequest.windowHeapBytesW k n count ≤ st.machine.kernelHeapFreeBytes)) count
 
 theorem untypedRetypeWindowRefusalCode_eq (st : SystemState) (src dst : CSpaceAddr)
     (k n count : Nat) (dom : SeLe4n.DomainId)
@@ -241,7 +220,7 @@ theorem untypedRetypeWindowRefusalCode_eq (st : SystemState) (src dst : CSpaceAd
         count := by
   unfold untypedRetypeWindowRefusalCode untypedRetypeWindowRefusal
   rw [CarveRequest.objectTypeW_eq k n dom core, CarveRequest.sizeW_eq k n dom core,
-    CarveRequest.windowHeapBytesW_eq st k n count _ dom core]
+    CarveRequest.windowHeapBytesW_eq k n count dom core]
 
 /-- **A window's refusal reads the kernel heap's free bytes only through its
 admission bit** `heapOk`: two states that differ only in the heap's free bytes
@@ -277,11 +256,8 @@ refuses both: the heap refusal's payload is the untyped's own bytes left
 (`untypedMemoryLeft`) in both. -/
 theorem untypedRetypeWindowRefusal_heapFree (st : SystemState) (src dst : CSpaceAddr)
     (req : CarveRequest) (count free : Nat)
-    (hBit : decide (req.windowHeapBytes
-          { st with machine := { st.machine with kernelHeapFreeBytes := free } } count
-          (windowIdBound st.idPools (windowUntypedId st src)) ≤ free) =
-        decide (req.windowHeapBytes st count (windowIdBound st.idPools (windowUntypedId st src)) ≤
-          st.machine.kernelHeapFreeBytes)) :
+    (hBit : decide (req.windowHeapBytes count ≤ free) =
+        decide (req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes)) :
     untypedRetypeWindowRefusal
         { st with machine := { st.machine with kernelHeapFreeBytes := free } } src dst req count =
       untypedRetypeWindowRefusal st src dst req count :=
@@ -532,13 +508,14 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (count : Nat) : Nat → Nat → SystemState → SystemState
   | _, 0, st => { st with idPools := drawObjIds st.idPools untypedId count }
   | i, c + 1, st =>
-    if untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
+    if h : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
         ⟨dstCnode, dstSlot.offset i⟩ (windowObjId st.idPools untypedId i)
-        k n then
+        k n = true then
       untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
         count (i + 1) c
         (untypedRetypePerformCode srcCnode srcSlot dstCnode (dstSlot.offset i)
-          (windowObjId st.idPools untypedId i) k n dom core st)
+          (windowObjId st.idPools untypedId i) k n dom core st
+          (untypedRetypeAdmittedCode_room h))
     else { st with idPools := drawObjIds st.idPools untypedId count }
 
 /-- **The compiled window is the window's carves and draw**, at the pools of
@@ -556,25 +533,24 @@ theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : S
     unfold untypedRetypeWindowCode untypedRetypeWindowWrites
     rw [hP]
   | i, c + 1, st, hP => by
+    subst hP
     unfold untypedRetypeWindowCode untypedRetypeWindowWrites
-    rw [hP]
     have hA := untypedRetypeAdmittedCode_eq_ofWords st src (retypeChildSlot dst i)
-      (windowObjId pools untypedId i) k n dom core
+      (windowObjId st.idPools untypedId i) k n dom core
     unfold retypeChildSlot at hA ⊢
     have hW := untypedRetypePerformAt_eq_words src (retypeChildSlot dst i)
-      (windowObjId pools untypedId i) (CarveRequest.ofWords k n dom core) st
+      (windowObjId st.idPools untypedId i) (CarveRequest.ofWords k n dom core) st
     unfold retypeChildSlot at hW
-    rw [hA]
-    split
-    · rename_i hAdm
-      -- The carve is admitted, so its compiled writes are its writes.
+    by_cases hAdm : untypedRetypeAdmittedCode st ⟨src.cnode, src.slot⟩
+        ⟨dst.cnode, dst.slot.offset i⟩ (windowObjId st.idPools untypedId i) k n = true
+    · -- The carve is admitted, so its compiled writes are its writes.
+      rw [dite_eq_left hAdm, ite_eq_left (hA ▸ hAdm)]
       have hPf := untypedRetypePerformCode_eq_words src.cnode src.slot dst.cnode
-        (dst.slot.offset i) (windowObjId pools untypedId i) k n dom core st
-        (hA.trans hAdm)
+        (dst.slot.offset i) (windowObjId st.idPools untypedId i) k n dom core st hAdm
       rw [hPf, ← hW]
-      exact untypedRetypeWindowCode_eq_ofWords src dst untypedId k n dom core pools count
-        (i + 1) c _ (by rw [untypedRetypePerformAt_idPools]; exact hP)
-    · rfl
+      exact untypedRetypeWindowCode_eq_ofWords src dst untypedId k n dom core st.idPools count
+        (i + 1) c _ (by rw [untypedRetypePerformAt_idPools])
+    · rw [dite_eq_right hAdm, ite_eq_right (by rw [← hA]; exact hAdm)]
 
 /-- **An admitted window as compiled**: the compiled window
 (`untypedRetypeWindowCode`, its carves and then their ids' draw) at the

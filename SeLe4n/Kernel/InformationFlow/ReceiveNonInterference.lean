@@ -154,7 +154,7 @@ theorem ringFieldsAgree_of_agreeOffReleaseLinks {st st' : SystemState}
         rw [e] at hx
         cases o <;> simp [KernelObject.withoutRelease] at hx
         subst hx
-        exact ⟨_, rfl, WaitRing.SameRingFields.refl _⟩)
+        exact ⟨_, rfl, WaitRing.RingFieldsKept.refl _⟩)
     (fun k t' hk => by
       have hx := h k
       rw [hk] at hx
@@ -190,7 +190,7 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
         objectObservable ctx observer t.toObjId = false)
     (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId receiver).Names t →
         objectObservable ctx observer t.toObjId = false)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hIdxComplete : objectIndexSetComplete st)
     (hBind : bindingLabelsEqual ctx st)
     (hStep : endpointReceiveDualOnCore endpointId receiver replyId executingCore st =
@@ -348,7 +348,7 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
               receiver stClean st1 hObjInvClean hEnq
           have hProjEnq := endpointQueueEnqueue_preserves_projection ctx observer
               endpointId true receiver stClean st1 hEndpointHigh hReceiverObjHigh
-              (fun t hN => hRecvJoinHigh t (endpointJoinNeighbours_names_of_back hAClean hBack hN))
+              (fun t hN => hRecvJoinHigh t (endpointJoinNeighbours_names_of_back hAClean hBack hRings hN))
               hObjInvClean hEnq
           cases hIpc : storeTcbIpcStateAndMessage st1 receiver (.blockedOnReceive endpointId)
               none with
@@ -489,7 +489,7 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_projection {endpointId : SeL
         objectObservable ctx observer t.toObjId = false)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
         (receiveCapRequest st endpointId) (receiverCapTarget? st receiver) s)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hIdxComplete : objectIndexSetComplete st)
     (hBind : bindingLabelsEqual ctx st)
     (hStep : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st =
@@ -510,7 +510,7 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_projection {endpointId : SeL
       obtain ⟨senderId, sgi⟩ := p
       have hP1 := endpointReceiveDualOnCore_preserves_projection (ctx := ctx) (observer := observer)
         hValid hEndpointHigh hReceiverHigh hSendQueueHeadHigh hSendRingHigh
-        hRecvJoinHigh hObjInv hIdxComplete hBind hLeg
+        hRecvJoinHigh hObjInv hRings hIdxComplete hBind hLeg
       dsimp only at hStep
       split at hStep
       · cases hStep; exact hP1
@@ -686,12 +686,17 @@ theorem notificationWaitOnCore_preserves_projection {n : SeLe4n.ObjId}
       lookupTcb_preserved_by_storeObject_notification hL hPre hObjInv hS
     rw [storeTcbIpcStateAndMessage_fromTcb_eq hLkA] at hT
     have hInvA := storeObject_preserves_objects_invExt st stA n _ hObjInv hS
-    have hA : WaitRing.RingFieldsAgree st.objects stB.objects :=
+    have hA : WaitRing.LeadsAgree st.objects stB.objects :=
       (ringFieldsAgree_of_storeObject_nonTcb (fun _ e => by rw [hPre] at e; cases e)
-        (fun _ e => by cases e) hObjInv hS).trans
-      (ringFieldsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
-        (.blockedOnNotification n)) (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) hInvA hT)
+        (fun _ e => by cases e) hObjInv hS).leads.trans
+      (leadsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
+        (.blockedOnNotification n))
+        (fun _ => ⟨rfl, rfl, rfl⟩) hInvA hT)
     have hLinkHigh := linkNtfnWaiter_preserves_projection_of_agree ctx observer hA
+      (.of_prev fun x => (tcbWordAt_of_modifyTcb (f := fun t => TCB.setIpcState
+          { t with pendingMessage := none } (.blockedOnNotification n)) (fun _ => rfl) hInvA hT x).trans
+        (tcbWordAt_of_storeObject_nonTcb (fun _ e => by rw [hPre] at e; cases e)
+          (fun _ e => by cases e) hObjInv hS _ x))
       hWaiterObjHigh hRingHigh
     rw [notificationWaitHeadCode_of_objects hPre hPB] at hLinkHigh
     rw [removeRunnableOnCore_preserves_projection ctx observer _ waiter c hWaiterHigh,
@@ -933,13 +938,13 @@ theorem cancelReplyHolder_preserves_projection {st : SystemState} {holder : SeLe
     (hHolderHigh : threadObservable ctx observer holder = false)
     (hRh : ∀ tcb, st.getTcb? holder = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hIdx : objectIndexSetComplete st)
+    (hRings : waitRingsConsistent st) (hIdx : objectIndexSetComplete st)
     (hInv : st.objects.invExt) :
     projectState ctx observer (cancelReplyHolder st holder) = projectState ctx observer st := by
   rcases cancelReplyHolder_cases st holder with e | ⟨tcb, hL, -, e⟩ <;> rw [e]
   have hT := getTcb?_of_lookupTcb st holder tcb hL
   have hP1 := cancelIpcKeepingContexts_preserves_projection_of_hidden (t := holder) hValid
-    hHolderHigh hInv hQ hN hIdx hT (hRh tcb hT)
+    hHolderHigh hInv hQ hN hRings hIdx hT (hRh tcb hT)
   have hInv1 := (LendersStep.cancelIpcKeepingContexts (ctx := ctx) st holder tcb hInv).invExt
   rw [updateTcb_high_preserves_projection ctx observer _ holder _
     (hValid.coherenceImpliesObjectHigh observer holder hHolderHigh)
@@ -956,7 +961,7 @@ theorem cancelRecvBusyReply_preserves_projection {tid : SeLe4n.ThreadId} {gate :
     (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k → k ≠ 0 →
       st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hIdx : objectIndexSetComplete st)
+    (hRings : waitRingsConsistent st) (hIdx : objectIndexSetComplete st)
     (hInv : st.objects.invExt) :
     projectState ctx observer (cancelRecvBusyReply ctx tid gate decoded st) =
       projectState ctx observer st := by
@@ -967,7 +972,7 @@ theorem cancelRecvBusyReply_preserves_projection {tid : SeLe4n.ThreadId} {gate :
   · simp only [h0, ↓reduceIte]
     exact cancelReplyHolder_preserves_projection hValid
       (threadHigh_of_flowsTo (recvBusyReplyHolderCode_flows hC h0) hReceiverHigh)
-      (hRh k · hC h0) hQ hN hIdx hInv
+      (hRh k · hC h0) hQ hN hRings hIdx hInv
 
 /-- **The thread a call donation lends from is the caller's context**, so a
 hidden caller's donated context is hidden under equal binding labels. -/
@@ -1052,7 +1057,7 @@ predecessor and previous run leader are named by its own links
 (`WaitRing.LinksLabelled`). -/
 theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt64} {waiter t : SeLe4n.ThreadId}
     {c : SecurityLabel} (hL : WaitRing.LinksLabelled (threadWordLabel ctx) o)
-    (hH : h ≠ 0 → threadWordLabel ctx h = c)
+    (hJ : WaitRing.JoinHeld o h waiter.word) (hH : h ≠ 0 → threadWordLabel ctx h = c)
     (ht : (ringJoinNeighbours o h waiter).Names t) : ctx.threadLabelOf t = c := by
   have key : ∀ w, WaitRing.InClass (threadWordLabel ctx) c w →
       SeLe4n.ThreadId.ofLinkCode w = some t → ctx.threadLabelOf t = c := by
@@ -1068,15 +1073,20 @@ theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt64} {waiter t : SeLe
   rw [ite_eq_right h0] at ht
   dsimp only at ht
   have hH := hH h0
-  generalize hb : WaitRing.insertPoint o h waiter.word = b at ht
+  obtain ⟨hJh, hJb⟩ := hJ h0
+  generalize hb : WaitRing.insertPoint o h waiter.word = b at ht hJb
   have hc : threadWordLabel ctx (if b ≠ 0 then b else h) = c := by
     by_cases hb0 : b ≠ 0
     · rw [ite_eq_left hb0]
       rw [← hb] at hb0 ⊢
       exact (WaitRing.label_insertPoint hL hb0).trans hH
     · rw [ite_eq_right hb0]; exact hH
-  generalize (if b ≠ 0 then b else h) = c' at ht hc
-  obtain ⟨_, hpc, _, hgp⟩ := hL.read hc
+  have hHc : WaitRing.HeldAt o (if b ≠ 0 then b else h) := by
+    by_cases hb0 : b ≠ 0
+    · rw [ite_eq_left hb0]; exact hJb hb0
+    · rw [ite_eq_right hb0]; exact hJh
+  generalize (if b ≠ 0 then b else h) = c' at ht hc hHc
+  obtain ⟨_, hpc, _, hgp⟩ := hL.read hHc hc
   rcases ht with e | e | e | e
   · exact key _ hpc e
   · exact key _ (.inr hc) e
@@ -1086,16 +1096,38 @@ theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt64} {waiter t : SeLe
     · cases e
   · cases e
 
+/-- WS-WQ WQ3.3: a notification wait's join reads only pairs the ring holds. -/
+theorem waitRingsConsistent.ntfnJoinHeld {st : SystemState} (hC : waitRingsConsistent st)
+    (nid : SeLe4n.ObjId) (t : WaitRing.Word) :
+    WaitRing.JoinHeld st.objects (notificationWaitHeadCode st nid) t := by
+  unfold notificationWaitHeadCode
+  cases hNt : st.getNotification? nid with
+  | none => exact fun h0 => absurd rfl h0
+  | some ntfn =>
+    dsimp only
+    cases ntfn.pendingBadge with
+    | some _ => exact fun h0 => absurd rfl h0
+    | none =>
+      obtain ⟨q, hq⟩ := hC.ntfnRing ((SystemState.getNotification?_eq_some_iff _ _ _).mp hNt)
+      exact hC.joinHeld hq t
+
+/-- WS-WQ WQ3.3: an endpoint block's join reads only pairs the ring holds. -/
+theorem waitRingsConsistent.epJoinHeld {st : SystemState} (hC : waitRingsConsistent st)
+    (eid : SeLe4n.ObjId) (t : WaitRing.Word) :
+    ∀ ep, st.getEndpoint? eid = some ep → WaitRing.JoinHeld st.objects ep.waitHeadCode t :=
+  fun _ hE => hC.joinHeld (hC.epRing ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE)).choose_spec t
+
 /-- WS-WQ: **every ring neighbour a wait joins beside carries the
 notification's label**: the first waiter does (`notificationLabelsAgree`), and
 the join names only threads of the first waiter's label
 (`ringJoinNeighbours_label`). -/
 theorem notificationWaitRing_label {st : SystemState} {nid : SeLe4n.ObjId}
     {waiter t : SeLe4n.ThreadId} (hN : notificationLabelsAgree ctx st)
+    (hJ : WaitRing.JoinHeld st.objects (notificationWaitHeadCode st nid) waiter.word)
     (ht : (notificationWaitRing st nid waiter).Names t) :
     ctx.threadLabelOf t = ctx.objectLabelOf nid := by
   unfold notificationWaitRing at ht
-  refine ringJoinNeighbours_label hN.linksLabelled (fun h0 => ?_) ht
+  refine ringJoinNeighbours_label hN.linksLabelled hJ (fun h0 => ?_) ht
   generalize hh : notificationWaitHeadCode st nid = h at h0
   unfold notificationWaitHeadCode at hh
   cases hNt : st.getNotification? nid with
@@ -1120,6 +1152,7 @@ join names only threads of its label (`ringJoinNeighbours_label`). -/
 theorem endpointJoinNeighbours_label {st : SystemState} {eid : SeLe4n.ObjId}
     {waiter t : SeLe4n.ThreadId} (hN : notificationLabelsAgree ctx st)
     (hQ : endpointQueueLabelsAgree ctx st)
+    (hJ : ∀ ep, st.getEndpoint? eid = some ep → WaitRing.JoinHeld st.objects ep.waitHeadCode waiter.word)
     (ht : (endpointJoinNeighbours st eid waiter).Names t) :
     ctx.threadLabelOf t = ctx.endpointLabelOf eid := by
   unfold endpointJoinNeighbours at ht
@@ -1127,17 +1160,34 @@ theorem endpointJoinNeighbours_label {st : SystemState} {eid : SeLe4n.ObjId}
   | none => rw [hE] at ht; rcases ht with e | e | e | e <;> cases e
   | some ep =>
     rw [hE] at ht
-    refine ringJoinNeighbours_label hN.linksLabelled (fun h0 => ?_) ht
+    refine ringJoinNeighbours_label hN.linksLabelled (hJ ep hE) (fun h0 => ?_) ht
     exact hQ eid _ ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) ⟨ep.waitHeadCode⟩ (by
       unfold Endpoint.waitHead SeLe4n.ThreadId.ofLinkCode
       rw [ite_eq_right h0])
+
+/-- WS-WQ WQ3.3: an endpoint's first waiter has its pair held by the ring. -/
+theorem waitRingsConsistent.ringHeld_of_waitHead {st : SystemState} (hC : waitRingsConsistent st)
+    {e : SeLe4n.ObjId} {ep : Endpoint} (hE : st.objects[e]? = some (.endpoint ep))
+    {r : SeLe4n.ThreadId} (hH : ep.waitHead = some r) {tcb : TCB}
+    (hT : st.objects[r.toObjId]? = some (.tcb tcb)) : tcb.ringHeld = tcb := by
+  have hc : ep.waitHeadCode = r.word ∧ r.word ≠ 0 := by
+    unfold Endpoint.waitHead SeLe4n.ThreadId.ofLinkCode at hH
+    split at hH
+    · cases hH
+    · next h0 => cases hH; exact ⟨rfl, h0⟩
+  obtain ⟨q, hq⟩ := hC.epRing hE
+  have hHd := hC.heldAt_head hq (hc.1 ▸ hc.2)
+  rw [hc.1] at hHd
+  exact TCB.ringHeld_of_holds (hHd tcb hT)
 
 /-- WS-WQ: **a thread's ring neighbours carry its label** (the ring links'
 labels, `notificationLabelsAgree`). -/
 theorem ringNeighbours_label {st : SystemState} {tid t : SeLe4n.ThreadId} {tcb : TCB}
     (hN : notificationLabelsAgree ctx st) (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hHd : tcb.ringHeld = tcb)
     (ht : tcb.ringNeighbours.Names t) : ctx.threadLabelOf t = ctx.threadLabelOf tid := by
   obtain ⟨hn, hp, hgn, hgp⟩ := (hN _ _ hT).2.1
+  rw [hHd] at hn hp
   have key : ∀ v, WaitRing.LinkIn (threadWordLabel ctx) tid.toObjId.word v →
       SeLe4n.ThreadId.ofLinkCode v = some t → ctx.threadLabelOf t = ctx.threadLabelOf tid :=
     fun v hv hu => LinkIn.label hv hu
@@ -1168,7 +1218,7 @@ theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
     (hLeg : receiveLegHidden ctx observer
       (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid)
       epId tid)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hIdx : objectIndexSetComplete st)
     (hLend : lendingLabelsEqual ctx st)
     (h : receiveResolvedArm ctx decoded gate tid epId ec st = .ok ((), st')) :
@@ -1214,7 +1264,9 @@ theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
     simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
     subst h
     have hP1 := endpointReceiveDualWithCapsOnCore_preserves_projection hValid hEpHigh
-      hReceiverHigh hLeg.1 hLeg.2.1 hLeg.2.2.1 hLeg.2.2.2 hInvR hIdxR hBindR hRecv
+      hReceiverHigh hLeg.1 hLeg.2.1 hLeg.2.2.1 hLeg.2.2.2 hInvR
+      (hR ▸ receiveReturnSchedContext_preserves_waitRingsConsistent _ st tid hObjInv hRings)
+      hIdxR hBindR hRecv
     have hInv1 : st1.objects.invExt := by
       have := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid r ec stR hInvR
       rw [hRecv] at this; exact this
@@ -1254,7 +1306,7 @@ theorem receiveResolvedArm_afterBusyReplyCancel_preserves_projection {decoded : 
     (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k → k ≠ 0 →
       st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hObjInv : st.objects.invExt)
+    (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
     (hIdx : objectIndexSetComplete st)
     (hLend : lendingLabelsEqual ctx st)
     (hIdxC : objectIndexSetComplete (cancelRecvBusyReply ctx tid gate decoded st))
@@ -1272,10 +1324,12 @@ theorem receiveResolvedArm_afterBusyReplyCancel_preserves_projection {decoded : 
     · exact hLend
     · exact (LendersStep.cancelReplyHolder (ctx := ctx) st hd hObjInv).stage hLend
   exact (receiveResolvedArm_preserves_projection hValid hReceiverHigh hG hLeg
-    (cancelRecvBusyReply_objects_invExt ctx tid gate decoded st hObjInv) hIdxC hLendC
+    (cancelRecvBusyReply_objects_invExt ctx tid gate decoded st hObjInv)
+    (cancelRecvBusyReply_preserves_waitRingsConsistent ctx tid gate decoded st hObjInv hRings)
+    hIdxC hLendC
     h).trans
     (cancelRecvBusyReply_preserves_projection hValid hReceiverHigh hRh hQ hN
-      hIdx hObjInv)
+      hRings hIdx hObjInv)
 
 /-- A signal completion that succeeded ran at a notification carrying the
 receiver's label: the checked wait admitted it. -/
@@ -1301,7 +1355,7 @@ theorem completeSignalArm_unlessWaitFindsNothing_preserves_projection {tid : SeL
     {n : SeLe4n.ObjId} {c : CoreId} {blocks : Bool} {st st' : SystemState}
     (hValid : LabelingContextValid ctx)
     (hWaiterHigh : threadObservable ctx observer tid = false)
-    (hN : notificationLabelsAgree ctx st)
+    (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st)
     (hObjInv : st.objects.invExt) (hBind : bindingLabelsEqual ctx st)
     (h : (if waitFindsNothing ctx blocks st tid n then
         Except.ok ((), Architecture.nbRecvFailedTransfer st tid)
@@ -1315,7 +1369,7 @@ theorem completeSignalArm_unlessWaitFindsNothing_preserves_projection {tid : SeL
   · have hL := completeSignalArm_label_of_ok h
     refine completeSignalArm_preserves_projection hValid hWaiterHigh ?_ hObjInv hBind h
     intro t ht
-    have hE := notificationWaitRing_label hN ht
+    have hE := notificationWaitRing_label hN (hRings.ntfnJoinHeld n tid.word) ht
     refine hValid.coherenceImpliesObjectHigh observer t ?_
     unfold threadObservable at hWaiterHigh ⊢
     rw [hE, ← hL]

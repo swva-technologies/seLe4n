@@ -216,7 +216,7 @@ and then exactly one of `ffiRwLockCompleteRead`, `ffiRwLockCompleteWrite` or
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_preserved_by_tryAcquire
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_preserved_by_release
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_preserved_by_observeServing
-#check @SeLe4n.Kernel.Concurrency.rust_ticketLock_refines_lean
+#check @SeLe4n.Kernel.Concurrency.TicketLockState.refined_by_rust_ticketLock
 
 -- WS-RR RR6.12-RR6.14 — the TicketLock refinement raised to the RwLock
 -- standard: an operational concrete step, a state-indexed block relation with
@@ -484,10 +484,10 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
     (h₁ : c ∉ conc.heldRead) (h₂ : c ∉ conc.heldWrite) (h₃ : ∀ t, (c, t) ∉ conc.requests) :
     SeLe4n.Kernel.Concurrency.queuedBlock abs conc (.cancel c) [.heldLoad c, .requestLoad c] :=
   .cancel_noRequest abs conc c h₁ h₂ h₃
-#check @SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec
+#check @SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock
 -- The ghost lock state is refined key by key through the same chain (Locks/Refinement.lean §4).
 #check @SeLe4n.Kernel.Concurrency.LockState.applySeq_unheld_key_refines
-#check @SeLe4n.Kernel.Concurrency.queuedRwLock_admits_in_spec_order
+#check @SeLe4n.Kernel.Concurrency.RwLockState.waiters_hold_queuedRwLock_tickets_in_order
 
 -- ============================================================================
 -- §6a-ii — WS-RR RR6.15-RR6.19 — the CAS-retry lock's D-4 bridge, completed
@@ -511,7 +511,7 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
 #check @SeLe4n.Kernel.Concurrency.casPromoteOps
 #check @SeLe4n.Kernel.Concurrency.casPromoteOps_preserves_rwLockSim
 
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest
+#check @SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest
 #check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_via_rustImplementsRwLock_honest
 #check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_from_unheld
 
@@ -591,8 +591,8 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
 -- SM3.E.2 — serial equivalence.
 #check @SeLe4n.Kernel.Concurrency.serialEquivalent
 -- SM3.E.3 — main serializability theorem (Theorem 2.1.10) + acyclic conflict graph.
-#check @SeLe4n.Kernel.Concurrency.serializability_under_2pl
-#check @SeLe4n.Kernel.Concurrency.conflictGraph_acyclic
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl
+#check @SeLe4n.Kernel.Concurrency.conflictPrecedes_acyclic
 -- SM3.E.4 — strict-2PL preservation.
 /-! ## WS-LC LC4 — the shrinking phase withdraws before it releases.
 
@@ -631,15 +631,15 @@ unit cost, so the denomination is a refinement and not a weakening. -/
 #check @SeLe4n.Kernel.Concurrency.rwLock_queued_admitted_within_cycle_budget
 #check @SeLe4n.Kernel.Concurrency.rwLock_writer_cycle_budget_at_unit_cost
 
-#check @SeLe4n.Kernel.Concurrency.strictly_2pl_preserved
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet_followsStrict2PL
 -- SM3.E.5 — commutativity (the realistic write/write observational lemma).
 #check @SeLe4n.Kernel.Concurrency.updateObjectAt_objStoreEquiv_comm
 -- SM3.E.6 — single-core proof preservation (Corollary 2.1.11).
-#check @SeLe4n.Kernel.Concurrency.singleCore_proof_preservation
+#check @SeLe4n.Kernel.Concurrency.withLockSet_singleCore_proof_preservation
 -- SM3.E.3 — unconditional serializability of a read-only schedule (non-vacuity).
-#check @SeLe4n.Kernel.Concurrency.serializability_of_readOnly_schedule
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_of_readOnly_schedule
 -- SM3.E.3/E.5 — OBSERVATIONAL serializability (covers write/write on distinct objects).
-#check @SeLe4n.Kernel.Concurrency.serializability_under_2pl_obs
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_obs
 -- SM3.E.2 — atomicity bridge (applySequential models the withLockSet execution).
 #check @SeLe4n.Kernel.Concurrency.applySequentialWithLockSet_observation
 

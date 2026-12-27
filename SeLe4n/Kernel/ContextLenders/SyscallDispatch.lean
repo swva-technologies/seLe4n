@@ -90,7 +90,7 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (ec : CoreId) (gate : SyscallGate)
     (cap : Capability) (st st' : SystemState)
     (P : LendersDispatchPremises ctx decoded tid ec gate cap st) (hCaller : CallerReady st tid)
-    (hW : endpointWaitersLabelsEqual ctx st)
+    (hDq : st.currentDequeuedUnique) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st)
     (hCapOnly : ∀ k, dispatchCapabilityOnly decoded cap tid ec = some k →
       dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k st
@@ -185,7 +185,7 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     · exact (LendersStep.replyRecvCompletesSignalArm hInv hIpc.replyCallerLinkage.1 h).stage
     rename_i hX
     cases h
-    have hS := replyRecvTransferOnCore_lendersStage hInv
+    have hS := replyRecvTransferOnCore_lendersStage hInv P.reach.runQueueRefined hDq
       (resolveReplyRecvReply_answered _ _ _ _ _ _ _ hRes) hRings.queueHeadBlockedConsistent
       hCaller.ready hW hGate
       (P.replyRecv epId rid prevCaller replyBadge replyGrant hT hRes) hX
@@ -319,8 +319,8 @@ theorem dispatchSyscallChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
       LendersDispatchPremises ctx decoded tid ec
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId } cap st)
-    (hCaller : CallerReady st tid) (hW : endpointWaitersLabelsEqual ctx st)
-    (hA : notificationLabelsAgree ctx st)
+    (hCaller : CallerReady st tid) (hDq : st.currentDequeuedUnique)
+    (hW : endpointWaitersLabelsEqual ctx st) (hA : notificationLabelsAgree ctx st)
     (hCapOnly : ∀ gate cap k st'', LendersDispatchPremises ctx decoded tid ec gate cap st →
       dispatchCapabilityOnly decoded cap tid ec = some k →
       dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k st
@@ -350,6 +350,6 @@ theorem dispatchSyscallChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
       (LendersStage.refl stPost))
   obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
   exact dispatchWithCapChecked_lendersStage_of_capabilityOnly ctx decoded tid ec _ cap st stPost
-    (P tcb hTcb cap) hCaller hW hA (fun k hk => hCapOnly _ cap k stPost (P tcb hTcb cap) hk) hD
+    (P tcb hTcb cap) hCaller hDq hW hA (fun k hk => hCapOnly _ cap k stPost (P tcb hTcb cap) hk) hD
 
 end SeLe4n.Kernel

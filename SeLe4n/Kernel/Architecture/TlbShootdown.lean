@@ -9,6 +9,8 @@
 
 import SeLe4n.Kernel.Concurrency.Types
 import SeLe4n.Kernel.Architecture.TlbInvalidation
+import SeLe4n.Kernel.Architecture.TlbShootdownLanes
+import SeLe4n.Model.GhostVector
 
 /-!
 # WS-SM SM7.A — TLB shootdown descriptor + per-core pending/ack state
@@ -240,12 +242,11 @@ structure TlbShootdownDescriptor where
   initiator : CoreId
   generation : Nat
 
-/-- Equality of `TlbShootdownDescriptor`s, decided field by field, for proofs only: no kernel
-code compares two whole, so none is compiled (the suites run generated
-copies). -/
-noncomputable instance instDecidableEqTlbShootdownDescriptor : DecidableEq TlbShootdownDescriptor := fun x y =>
-  decidable_of_iff (x.op = y.op ∧ x.initiator = y.initiator ∧ x.generation = y.generation) (by
-    cases x; cases y; simp)
+/-- `TlbShootdownDescriptor`'s equality, for proofs only: the descriptors are
+ghost and nothing compiled compares them (WS-KI KI4). -/
+noncomputable instance : DecidableEq TlbShootdownDescriptor :=
+  decEqVia (fun d => (d.op, d.initiator, d.generation)) fun a b h => by
+    cases a; cases b; simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl, rfl⟩ := h; rfl
 
 /-- `TlbShootdownDescriptor`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -264,13 +265,14 @@ that posts before this commit's catch-up (see the module header's
 capacity-bound section).  `enqueueShootdown` fails closed at this
 bound; `enqueueShootdownOrCoalesce` collapses to a covering
 `.vmalle1`. -/
-def maxPendingPerCore : Nat := 16
+noncomputable def maxPendingPerCore : Nat := lanePendingCapacity
 
 /-- **WS-SM SM7.A.6**: the capacity bound admits at least one pending
 descriptor — `drainShootdowns` followed by `enqueueShootdown` on the
 same core therefore always succeeds
 (`enqueueShootdown_isSome_after_drain`). -/
-theorem maxPendingPerCore_pos : 0 < maxPendingPerCore := by decide
+theorem maxPendingPerCore_pos : 0 < maxPendingPerCore := by
+  unfold maxPendingPerCore lanePendingCapacity laneSlots numCores; decide
 
 -- ============================================================================
 -- SM7.A.2 + SM7.A.3 — Per-core shootdown state
@@ -328,25 +330,45 @@ so `roundGeneration ≤ ackedGenOnCore c` holds for every core at boot
 ("no round in flight, nobody waited on"), matching
 `initial_shootdownQuiescent` and the Rust boot state. -/
 structure TlbShootdownState where
-  pendingShootdowns : Vector (List TlbShootdownDescriptor) numCores :=
-    Vector.replicate numCores []
+  /-- The pending queues, for proofs only: the compiled kernel keeps what each
+  initiator owes each target in `lanes`, and `pendingInLanes` says the two
+  agree. -/
+  pendingShootdowns : SeLe4n.GhostVector (List TlbShootdownDescriptor) numCores :=
+    SeLe4n.GhostVector.replicate numCores []
   /-- **WS-SM SM7.F.3 (PR #854 review)**: the **highest round generation**
   each core has acknowledged — the model mirror of the Rust
   `ShootdownAckSlot.acked_gen`, which the same review's P1 fix made the
-  sole runtime acknowledgment channel.
+  sole runtime acknowledgment channel.  Proof-only: the runtime's
+  acknowledgment lives in the HAL, and nothing compiled reads this one.
 
   This was a `Vector Bool` until v0.32.113.  A flag cannot say *which*
   round it discharged, so a catch-up that deliberately drained only its
   own generation window still wrote `true` and thereby claimed every
   concurrently-posted round as acknowledged — `allAcked` could read true
   with a foreign round's descriptors still pending.  A generation says
-  what it discharged, so a window drain can only ever claim its own
-  window. -/
-  shootdownAck : Vector Nat numCores :=
-    Vector.replicate numCores 0
-  roundGeneration : Nat := 0
+  what it discharged. -/
+  shootdownAck : SeLe4n.GhostVector Nat numCores :=
+    SeLe4n.GhostVector.replicate numCores 0
+  /-- The number of rounds opened so far, for proofs only (`roundGeneration`). -/
+  roundGenerationGhost : SeLe4n.Erased Nat := SeLe4n.Erased.mk 0
+  /-- For each core, the generation of the last round it opened, for proofs
+  only: the round its next catch-up acknowledges (`openedThroughOnCore`). -/
+  openedThrough : SeLe4n.GhostVector Nat numCores := SeLe4n.GhostVector.replicate numCores 0
+  /-- What each initiator owes each target, as words: the compiled form of the
+  pending queues. -/
+  lanes : ShootdownLanes := ShootdownLanes.empty
 
 namespace TlbShootdownState
+
+/-- The number of rounds opened so far (see the structure's documentation). -/
+noncomputable def roundGeneration (st : TlbShootdownState) : Nat := st.roundGenerationGhost.out
+
+/-- `st` with `g` rounds opened; computes nothing. -/
+@[macro_inline] def withRoundGeneration (st : TlbShootdownState) (g : Nat) : TlbShootdownState :=
+  { st with roundGenerationGhost := SeLe4n.Erased.mk g }
+
+@[simp] theorem withRoundGeneration_roundGeneration (st : TlbShootdownState) (g : Nat) :
+    (st.withRoundGeneration g).roundGeneration = g := SeLe4n.Erased.out_mk g
 
 /-- **WS-SM SM7.A.2**: the quiescent boot state — every pending queue
 empty, every acknowledged-generation slot `0` against a round
@@ -365,14 +387,14 @@ about and the store/load algebra below controls proof normalisation.
 The accessors are intentionally **not** `@[simp]`. -/
 
 /-- Per-core pending-shootdown queue of `st` on core `c`. -/
-def pendingOnCore (st : TlbShootdownState) (c : CoreId) :
+noncomputable def pendingOnCore (st : TlbShootdownState) (c : CoreId) :
     List TlbShootdownDescriptor :=
   st.pendingShootdowns.get c
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the highest round generation core
 `c` has acknowledged — the raw slot, mirroring the Rust
 `ShootdownAckSlot.acked_gen`. -/
-def ackedGenOnCore (st : TlbShootdownState) (c : CoreId) : Nat :=
+noncomputable def ackedGenOnCore (st : TlbShootdownState) (c : CoreId) : Nat :=
   st.shootdownAck.get c
 
 /-- Per-core shootdown-acknowledgment flag of `st` on core `c`: has `c`
@@ -394,15 +416,73 @@ that "acknowledged" names a round instead of asserting a bare flag. -/
 noncomputable def ackOnCore (st : TlbShootdownState) (c : CoreId) : Bool :=
   st.roundGeneration ≤ st.ackedGenOnCore c
 
-/-- Write core `c`'s pending-shootdown queue slot. -/
-def setPendingOnCore (st : TlbShootdownState) (c : CoreId)
+/-- The generation of the last round core `c` opened: what `c`'s next
+catch-up acknowledges on the cores it drains. -/
+noncomputable def openedThroughOnCore (st : TlbShootdownState) (c : CoreId) : Nat :=
+  st.openedThrough.get c
+
+/-- Write core `c`'s pending-shootdown queue slot; computes nothing (the
+queues are proof-only, so a write leaves the lanes as they were). -/
+@[macro_inline] def setPendingOnCore (st : TlbShootdownState) (c : CoreId)
     (q : List TlbShootdownDescriptor) : TlbShootdownState :=
   { st with pendingShootdowns := st.pendingShootdowns.set c.val q c.isLt }
 
-/-- Write core `c`'s acknowledged-generation slot. -/
-def setAckedGenOnCore (st : TlbShootdownState) (c : CoreId) (g : Nat) :
+/-- Write core `c`'s acknowledged-generation slot; computes nothing. -/
+@[macro_inline] def setAckedGenOnCore (st : TlbShootdownState) (c : CoreId) (g : Nat) :
     TlbShootdownState :=
   { st with shootdownAck := st.shootdownAck.set c.val g c.isLt }
+
+/-- Record `g` as the last round core `c` opened; computes nothing. -/
+@[macro_inline] def setOpenedThroughOnCore (st : TlbShootdownState) (c : CoreId) (g : Nat) :
+    TlbShootdownState :=
+  { st with openedThrough := st.openedThrough.set c.val g c.isLt }
+
+@[simp] theorem setOpenedThroughOnCore_openedThroughOnCore_self (st : TlbShootdownState)
+    (c : CoreId) (g : Nat) : (st.setOpenedThroughOnCore c g).openedThroughOnCore c = g := by
+  simp [setOpenedThroughOnCore, openedThroughOnCore]
+
+@[simp] theorem setOpenedThroughOnCore_openedThroughOnCore_ne (st : TlbShootdownState)
+    (c c' : CoreId) (g : Nat) (h : c ≠ c') :
+    (st.setOpenedThroughOnCore c g).openedThroughOnCore c' = st.openedThroughOnCore c' := by
+  simp only [setOpenedThroughOnCore, openedThroughOnCore]
+  exact SeLe4n.GhostVector.get_set_ne st.openedThrough c c' g h
+
+@[simp] theorem setOpenedThroughOnCore_pendingOnCore (st : TlbShootdownState) (c c' : CoreId)
+    (g : Nat) : (st.setOpenedThroughOnCore c g).pendingOnCore c' = st.pendingOnCore c' := rfl
+
+@[simp] theorem setOpenedThroughOnCore_ackedGenOnCore (st : TlbShootdownState) (c c' : CoreId)
+    (g : Nat) : (st.setOpenedThroughOnCore c g).ackedGenOnCore c' = st.ackedGenOnCore c' := rfl
+
+@[simp] theorem setOpenedThroughOnCore_roundGeneration (st : TlbShootdownState) (c : CoreId)
+    (g : Nat) : (st.setOpenedThroughOnCore c g).roundGeneration = st.roundGeneration := rfl
+
+@[simp] theorem setOpenedThroughOnCore_lanes (st : TlbShootdownState) (c : CoreId)
+    (g : Nat) : (st.setOpenedThroughOnCore c g).lanes = st.lanes := rfl
+
+@[simp] theorem setPendingOnCore_lanes (st : TlbShootdownState) (c : CoreId)
+    (q : List TlbShootdownDescriptor) : (st.setPendingOnCore c q).lanes = st.lanes := rfl
+
+@[simp] theorem setAckedGenOnCore_lanes (st : TlbShootdownState) (c : CoreId)
+    (g : Nat) : (st.setAckedGenOnCore c g).lanes = st.lanes := rfl
+
+@[simp] theorem setPendingOnCore_openedThroughOnCore (st : TlbShootdownState) (c c' : CoreId)
+    (q : List TlbShootdownDescriptor) :
+    (st.setPendingOnCore c q).openedThroughOnCore c' = st.openedThroughOnCore c' := rfl
+
+@[simp] theorem setAckedGenOnCore_openedThroughOnCore (st : TlbShootdownState) (c c' : CoreId)
+    (g : Nat) : (st.setAckedGenOnCore c g).openedThroughOnCore c' = st.openedThroughOnCore c' := rfl
+
+@[simp] theorem withRoundGeneration_pendingOnCore (st : TlbShootdownState) (g : Nat) (c : CoreId) :
+    (st.withRoundGeneration g).pendingOnCore c = st.pendingOnCore c := rfl
+
+@[simp] theorem withRoundGeneration_ackedGenOnCore (st : TlbShootdownState) (g : Nat) (c : CoreId) :
+    (st.withRoundGeneration g).ackedGenOnCore c = st.ackedGenOnCore c := rfl
+
+@[simp] theorem withRoundGeneration_openedThroughOnCore (st : TlbShootdownState) (g : Nat)
+    (c : CoreId) : (st.withRoundGeneration g).openedThroughOnCore c = st.openedThroughOnCore c := rfl
+
+@[simp] theorem withRoundGeneration_lanes (st : TlbShootdownState) (g : Nat) :
+    (st.withRoundGeneration g).lanes = st.lanes := rfl
 
 /-! ### Store/load reduction algebra
 
@@ -421,7 +501,7 @@ unaffected.  All `@[simp]` so post-write reads reduce automatically. -/
     (c c' : CoreId) (q : List TlbShootdownDescriptor) (h : c ≠ c') :
     (st.setPendingOnCore c q).pendingOnCore c' = st.pendingOnCore c' := by
   simp only [setPendingOnCore, pendingOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne st.pendingShootdowns c c' q h
+  exact SeLe4n.GhostVector.get_set_ne st.pendingShootdowns c c' q h
 
 @[simp] theorem setPendingOnCore_ackOnCore (st : TlbShootdownState)
     (c c' : CoreId) (q : List TlbShootdownDescriptor) :
@@ -437,7 +517,7 @@ unaffected.  All `@[simp]` so post-write reads reduce automatically. -/
     (c c' : CoreId) (g : Nat) (h : c ≠ c') :
     (st.setAckedGenOnCore c g).ackedGenOnCore c' = st.ackedGenOnCore c' := by
   simp only [setAckedGenOnCore, ackedGenOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne st.shootdownAck c c' g h
+  exact SeLe4n.GhostVector.get_set_ne st.shootdownAck c c' g h
 
 /-- **WS-SM SM7.F.3**: writing core `c`'s generation leaves every *other*
 core's acknowledgment verdict untouched. -/
@@ -479,21 +559,27 @@ equality via `SeLe4n.PerCoreVector.ext`. -/
 theorem ext_perCore {s₁ s₂ : TlbShootdownState}
     (hPend : ∀ c : CoreId, s₁.pendingOnCore c = s₂.pendingOnCore c)
     (hAck : ∀ c : CoreId, s₁.ackedGenOnCore c = s₂.ackedGenOnCore c)
-    (hGen : s₁.roundGeneration = s₂.roundGeneration) :
+    (hGen : s₁.roundGeneration = s₂.roundGeneration)
+    (hOpened : ∀ c : CoreId, s₁.openedThroughOnCore c = s₂.openedThroughOnCore c)
+    (hLanes : s₁.lanes = s₂.lanes) :
     s₁ = s₂ := by
   have h1 : s₁.pendingShootdowns = s₂.pendingShootdowns :=
-    SeLe4n.PerCoreVector.ext fun c => hPend c
+    SeLe4n.GhostVector.ext fun c => hPend c
   have h2 : s₁.shootdownAck = s₂.shootdownAck :=
-    SeLe4n.PerCoreVector.ext fun c => hAck c
-  obtain ⟨p₁, a₁, g₁⟩ := s₁
-  obtain ⟨p₂, a₂, g₂⟩ := s₂
+    SeLe4n.GhostVector.ext fun c => hAck c
+  have h3 : s₁.roundGenerationGhost = s₂.roundGenerationGhost := SeLe4n.Erased.ext hGen
+  have h4 : s₁.openedThrough = s₂.openedThrough := SeLe4n.GhostVector.ext fun c => hOpened c
+  obtain ⟨p₁, a₁, g₁, o₁, l₁⟩ := s₁
+  obtain ⟨p₂, a₂, g₂, o₂, l₂⟩ := s₂
   simp_all
 
 /-- **WS-SM SM7.A.2**: the boot state has an empty pending queue on
 every core (`Vector.replicate` reduction). -/
 @[simp] theorem initial_pendingOnCore (c : CoreId) :
     initial.pendingOnCore c = [] := by
-  simp [initial, pendingOnCore]
+  simp [initial, pendingOnCore, SeLe4n.GhostVector.replicate_get]
+
+@[simp] theorem initial_lanes : initial.lanes = ShootdownLanes.empty := rfl
 
 /-- **WS-SM SM7.A.3**: every core reads as acknowledged at boot —
 `roundGeneration` and every slot are `0`, and `ackOnCore` is the
@@ -502,12 +588,7 @@ round has been opened rather than because a flag was initialised.
 Matches the Rust `ShootdownAckSlot.acked_gen` boot value. -/
 @[simp] theorem initial_ackOnCore (c : CoreId) :
     initial.ackOnCore c = true := by
-  simp [initial, ackOnCore]
-
-/-- **WS-SM SM7.F.3**: no round has been opened at boot, so the
-generation counter starts at `0` — a value no descriptor ever carries
-(`beginShootdownRound{,For}` stamps `roundGeneration + 1`). -/
-@[simp] theorem initial_roundGeneration : initial.roundGeneration = 0 := rfl
+  simp [initial, ackOnCore, ackedGenOnCore, roundGeneration, SeLe4n.GhostVector.replicate_get]
 
 end TlbShootdownState
 
@@ -525,7 +606,7 @@ the descriptors the posting fold appends must carry
 not of the pre-state.  `roundDescriptor_generation_eq_opened` pins that
 agreement, and it is what makes every posted descriptor land inside its
 own commit's window (`inRoundWindow`). -/
-def roundDescriptor (sd : TlbShootdownState) (initiator : CoreId)
+noncomputable def roundDescriptor (sd : TlbShootdownState) (initiator : CoreId)
     (op : TlbInvalidation) : TlbShootdownDescriptor :=
   { op := op, initiator := initiator, generation := sd.roundGeneration + 1 }
 
@@ -551,21 +632,59 @@ round open allocates. -/
 -- SM7.A.6 — State invariants
 -- ============================================================================
 
-/-- **WS-SM SM7.A.6**: the pending-queue capacity invariant — every
-core's queue length is within `maxPendingPerCore`.  Established at
-boot (`initial_pendingBounded`) and preserved by every shootdown
-operation (`enqueueShootdown` / `drainShootdowns` /
-`acknowledgeShootdown` / `beginShootdownRound` — the four
-`…_preserves_pendingBounded` theorems); `enqueueShootdown` enforces it
-fail-closed.  The raw `setPendingOnCore` setter can write an arbitrary
-queue and is not an invariant boundary — SM7.B transitions must go
-through the operations, never the raw setter. -/
-def pendingBounded (st : TlbShootdownState) : Prop :=
-  ∀ c : CoreId, (st.pendingOnCore c).length ≤ maxPendingPerCore
+/-- **The lanes hold the queues**: for every target `t` and initiator `c`, the
+lane of `(t, c)` holds exactly the operands of `c`'s descriptors queued on `t`,
+in order.  The queues are proof-only and the lanes are what the kernel keeps,
+so this is what makes the compiled state mean what the specification says.
 
-noncomputable instance (st : TlbShootdownState) : Decidable (pendingBounded st) :=
-  inferInstanceAs (Decidable (∀ c : CoreId,
-    (st.pendingOnCore c).length ≤ maxPendingPerCore))
+It also bounds the queues: a lane has `laneSlots` slots, so no initiator has
+more than `laneSlots` descriptors queued on a target (`pendingBounded.owed_le`),
+and no target more than `maxPendingPerCore` in all (`pendingBounded.length_le`).
+Established at boot (`initial_pendingBounded`) and preserved by every shootdown
+operation; the raw `setPendingOnCore` setter writes the queue alone and is not
+an invariant boundary. -/
+def pendingBounded (st : TlbShootdownState) : Prop :=
+  ∀ t c : CoreId,
+    st.lanes.view t c = ((st.pendingOnCore t).filter (·.initiator = c)).map (·.op)
+
+/-- The descriptors initiator `c` has queued on a target, in order. -/
+noncomputable def owedBy (c : CoreId) (q : List TlbShootdownDescriptor) : List TlbShootdownDescriptor :=
+  q.filter (·.initiator = c)
+
+/-- Under the tie, no initiator owes a target more than a lane holds. -/
+theorem pendingBounded.owed_le {st : TlbShootdownState} (h : pendingBounded st) (t c : CoreId) :
+    ((st.pendingOnCore t).filter (·.initiator = c)).length ≤ laneSlots := by
+  have := congrArg List.length (h t c)
+  rw [List.length_map, ShootdownLanes.length_view] at this
+  omega
+
+/-- A queue is the sum of what each core owes on it. -/
+theorem length_eq_owed_sum (q : List TlbShootdownDescriptor) :
+    q.length = (q.filter (·.initiator = ⟨0, by decide⟩)).length +
+      (q.filter (·.initiator = ⟨1, by decide⟩)).length +
+      (q.filter (·.initiator = ⟨2, by decide⟩)).length +
+      (q.filter (·.initiator = ⟨3, by decide⟩)).length := by
+  induction q with
+  | nil => rfl
+  | cons d q ih =>
+    obtain ⟨op, ⟨i, hi⟩, g⟩ := d
+    have h4 : numCores = 4 := rfl
+    rw [h4] at hi
+    simp only [List.filter_cons, List.length_cons]
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
+      simp [Fin.ext_iff] at ih ⊢ <;> omega
+
+/-- Under the tie, no target holds more than `maxPendingPerCore` descriptors. -/
+theorem pendingBounded.length_le {st : TlbShootdownState} (h : pendingBounded st) (t : CoreId) :
+    (st.pendingOnCore t).length ≤ maxPendingPerCore := by
+  rw [length_eq_owed_sum]
+  have h0 := h.owed_le t ⟨0, by decide⟩
+  have h1 := h.owed_le t ⟨1, by decide⟩
+  have h2 := h.owed_le t ⟨2, by decide⟩
+  have h3 := h.owed_le t ⟨3, by decide⟩
+  unfold maxPendingPerCore lanePendingCapacity numCores
+  unfold laneSlots at *
+  omega
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: well-formedness — no core has
 acknowledged a round that has not been opened.
@@ -678,11 +797,21 @@ A posts, B commits, B's catch-up runs first — is exercised by
 theorem allAcked_not_serviced_prefix :
     ∃ st : TlbShootdownState,
       ackBounded st ∧ allAcked st ∧ ¬ shootdownQuiescent st := by
-  refine ⟨{ pendingShootdowns :=
-              (Vector.replicate numCores ([] : List TlbShootdownDescriptor)).set 0
-                [{ op := .vmalle1, initiator := bootCoreId, generation := 1 }],
-            shootdownAck := Vector.replicate numCores 2,
-            roundGeneration := 2 }, ?_, ?_, ?_⟩ <;> decide
+  let d : TlbShootdownDescriptor := { op := .vmalle1, initiator := bootCoreId, generation := 1 }
+  refine ⟨{ pendingShootdowns := SeLe4n.GhostVector.ofVector
+              ((Vector.replicate numCores ([] : List TlbShootdownDescriptor)).set 0 [d]),
+            shootdownAck := SeLe4n.GhostVector.replicate numCores 2,
+            roundGenerationGhost := SeLe4n.Erased.mk 2 }, ?_, ?_, ?_⟩
+  · intro c
+    simp [TlbShootdownState.ackedGenOnCore, TlbShootdownState.roundGeneration]
+  · intro c
+    simp [TlbShootdownState.ackOnCore, TlbShootdownState.ackedGenOnCore,
+      TlbShootdownState.roundGeneration]
+  · intro h
+    have := h.1 ⟨0, by decide⟩
+    simp [TlbShootdownState.pendingOnCore, SeLe4n.GhostVector.get, Vector.get, Vector.set,
+      Array.getElem_set] at this
+    exact this rfl
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the queues are the source of
 truth — quiescence genuinely means every posted descriptor was drained,
@@ -693,9 +822,10 @@ theorem shootdownQuiescent_pending_nil {st : TlbShootdownState}
 
 /-- **WS-SM SM7.A.6**: the boot state satisfies the capacity bound. -/
 theorem initial_pendingBounded : pendingBounded TlbShootdownState.initial := by
-  intro c
-  rw [TlbShootdownState.initial_pendingOnCore]
-  exact Nat.zero_le _
+  intro t c
+  rw [TlbShootdownState.initial_pendingOnCore, TlbShootdownState.initial_lanes,
+    ShootdownLanes.view_empty]
+  rfl
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the boot state is ack-bounded —
 every slot and the round counter are `0`.
@@ -704,7 +834,7 @@ The base case of the 15th `proofLayerInvariantBundle` conjunct. -/
 theorem initial_ackBounded : ackBounded TlbShootdownState.initial := by
   intro c
   simp [TlbShootdownState.ackedGenOnCore, TlbShootdownState.initial,
-    SeLe4n.PerCoreVector.replicate_get]
+    TlbShootdownState.roundGeneration, SeLe4n.GhostVector.replicate_get]
 
 /-- **WS-SM SM7.A.3**: the boot state is fully acknowledged. -/
 theorem initial_allAcked : allAcked TlbShootdownState.initial := fun c =>
@@ -715,66 +845,225 @@ theorem initial_shootdownQuiescent :
     shootdownQuiescent TlbShootdownState.initial :=
   ⟨fun c => TlbShootdownState.initial_pendingOnCore c, initial_allAcked⟩
 
-/-- **WS-SM SM7.A.6**: a quiescent state trivially satisfies the
-capacity bound (empty queues have length `0`). -/
-theorem pendingBounded_of_shootdownQuiescent {st : TlbShootdownState}
-    (h : shootdownQuiescent st) : pendingBounded st := by
-  intro c
-  rw [h.1 c]
-  exact Nat.zero_le _
+-- ============================================================================
+-- SM7.A.6 — Posting: one lane per initiator, a full flush when it is full
+-- ============================================================================
+
+/-- **WS-SM SM7.A.6**: the queue `q` after posting `d`: appended while its
+initiator owes the target fewer than `laneSlots` descriptors, and otherwise
+with every descriptor that initiator owed replaced by one full flush in its
+name.
+
+The bounded-batching escape hatch (over-invalidation is always safe;
+under-invalidation never is): a full flush supersedes every invalidation it
+replaces and the new request alike, so none is lost
+(`enqueueShootdownOrCoalesce_request_covered`,
+`enqueueShootdownOrCoalesce_pending_covered`).  The collapse never crosses
+initiators: what other cores posted stays queued as it was, so their own
+catch-ups still find it, and each initiator's descriptors stay in the lane
+only that initiator writes. -/
+noncomputable def pushOwedFor (q : List TlbShootdownDescriptor) (d : TlbShootdownDescriptor) :
+    List TlbShootdownDescriptor :=
+  if (q.filter (·.initiator = d.initiator)).length < laneSlots then q ++ [d]
+  else q.filter (·.initiator ≠ d.initiator) ++ [{ d with op := .vmalle1 }]
+
+/-- What each initiator owes after a posting: the poster's lane grows, or
+collapses to one full flush; every other initiator's is as it was. -/
+theorem filter_pushOwedFor (q : List TlbShootdownDescriptor) (d : TlbShootdownDescriptor)
+    (c : CoreId) :
+    (pushOwedFor q d).filter (·.initiator = c) =
+      if c = d.initiator then
+        (if (q.filter (·.initiator = d.initiator)).length < laneSlots then
+          q.filter (·.initiator = c) ++ [d]
+        else [{ d with op := .vmalle1 }])
+      else q.filter (·.initiator = c) := by
+  unfold pushOwedFor
+  by_cases hc : c = d.initiator
+  · subst hc
+    split <;> simp [List.filter_append, List.filter_filter]
+  · have hd : ¬d.initiator = c := fun h => hc h.symm
+    split <;> simp [List.filter_append, List.filter_filter, hd]
+    · apply List.filter_congr; intro x _; by_cases h : x.initiator = c <;> simp [h, hc]
+
+/-- **WS-SM SM7.A.6**: post `d` on `target`'s queue: the queue, which is
+proof-only, takes `pushOwedFor`, and the lane of `target` and `d`'s initiator
+takes the same posting (`ShootdownLanes.enqueue`), so the two stay tied
+(`enqueueShootdownOrCoalesce_preserves_pendingBounded`).  The kernel runs the
+round's postings as `postShootdownRoundCoalescingOnce`, which reads no
+descriptor. -/
+noncomputable def enqueueShootdownOrCoalesce (st : TlbShootdownState) (target : CoreId)
+    (d : TlbShootdownDescriptor) : TlbShootdownState :=
+  { st.setPendingOnCore target (pushOwedFor (st.pendingOnCore target) d) with
+      lanes := st.lanes.enqueue target d.initiator d.op }
+
+@[simp] theorem enqueueShootdownOrCoalesce_pending_self (st : TlbShootdownState)
+    (target : CoreId) (d : TlbShootdownDescriptor) :
+    (enqueueShootdownOrCoalesce st target d).pendingOnCore target =
+      pushOwedFor (st.pendingOnCore target) d := by
+  simp [enqueueShootdownOrCoalesce, TlbShootdownState.pendingOnCore, TlbShootdownState.setPendingOnCore]
+
+theorem enqueueShootdownOrCoalesce_lanes (st : TlbShootdownState) (target : CoreId)
+    (d : TlbShootdownDescriptor) :
+    (enqueueShootdownOrCoalesce st target d).lanes = st.lanes.enqueue target d.initiator d.op := rfl
+
+/-- **WS-SM SM7.A.6**: the coalescing enqueue frames every other core's
+queue. -/
+theorem enqueueShootdownOrCoalesce_frame_pending (st : TlbShootdownState)
+    {target c : CoreId} (hc : c ≠ target) (d : TlbShootdownDescriptor) :
+    (enqueueShootdownOrCoalesce st target d).pendingOnCore c =
+      st.pendingOnCore c :=
+  TlbShootdownState.setPendingOnCore_pendingOnCore_ne st target c _ hc.symm
+
+@[simp] theorem enqueueShootdownOrCoalesce_ackedGenOnCore (st : TlbShootdownState)
+    (target c : CoreId) (d : TlbShootdownDescriptor) :
+    (enqueueShootdownOrCoalesce st target d).ackedGenOnCore c = st.ackedGenOnCore c := rfl
+
+@[simp] theorem enqueueShootdownOrCoalesce_roundGeneration (st : TlbShootdownState)
+    (target : CoreId) (d : TlbShootdownDescriptor) :
+    (enqueueShootdownOrCoalesce st target d).roundGeneration = st.roundGeneration := rfl
+
+@[simp] theorem enqueueShootdownOrCoalesce_openedThroughOnCore (st : TlbShootdownState)
+    (target c : CoreId) (d : TlbShootdownDescriptor) :
+    (enqueueShootdownOrCoalesce st target d).openedThroughOnCore c = st.openedThroughOnCore c := rfl
+
+/-- **WS-SM SM7.A.6**: the coalescing enqueue never touches any ack
+flag. -/
+theorem enqueueShootdownOrCoalesce_frame_ack (st : TlbShootdownState)
+    (target c : CoreId) (d : TlbShootdownDescriptor) :
+    (enqueueShootdownOrCoalesce st target d).ackOnCore c = st.ackOnCore c := rfl
+
+/-- **WS-SM SM7.A.6**: the coalescing enqueue keeps the lanes tied to the
+queues **unconditionally**: the lane takes the posting the queue takes. -/
+theorem enqueueShootdownOrCoalesce_preserves_pendingBounded
+    {st : TlbShootdownState} (hB : pendingBounded st) (target : CoreId)
+    (d : TlbShootdownDescriptor) :
+    pendingBounded (enqueueShootdownOrCoalesce st target d) := by
+  intro t c
+  rw [enqueueShootdownOrCoalesce_lanes, ShootdownLanes.view_enqueue]
+  by_cases ht : t = target
+  · subst ht
+    rw [enqueueShootdownOrCoalesce_pending_self, filter_pushOwedFor]
+    by_cases hc : c = d.initiator
+    · subst hc
+      simp only [and_self, ite_true]
+      unfold ShootdownLanes.pushOwed
+      rw [hB t d.initiator, List.length_map]
+      split
+      · simp
+      · rfl
+    · simp only [hc, and_false, ite_false]
+      exact hB t c
+  · simp only [ht, false_and, ite_false]
+    rw [enqueueShootdownOrCoalesce_frame_pending st ht]
+    exact hB t c
+
+/-- **WS-SM SM7.F.3 (PR #854 review)**: the coalescing enqueue preserves
+well-formedness — it frames both the ack vector and the counter. -/
+theorem enqueueShootdownOrCoalesce_preserves_ackBounded
+    {st : TlbShootdownState} (hW : ackBounded st) (target : CoreId)
+    (d : TlbShootdownDescriptor) :
+    ackBounded (enqueueShootdownOrCoalesce st target d) := hW
+
+/-- **WS-SM SM7.A.6**: the coalescing enqueue never loses a request —
+the descriptor is pending, or a full-flush descriptor (which supersedes
+it) is. -/
+theorem enqueueShootdownOrCoalesce_request_covered (st : TlbShootdownState)
+    (target : CoreId) (d : TlbShootdownDescriptor) :
+    d ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target ∨
+      ∃ d' ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target,
+        d'.op = TlbInvalidation.vmalle1 := by
+  rw [enqueueShootdownOrCoalesce_pending_self]
+  unfold pushOwedFor
+  split
+  · exact Or.inl (by simp)
+  · exact Or.inr ⟨{ d with op := .vmalle1 }, by simp, rfl⟩
+
+/-- **WS-SM SM7.A.6 (audit)**: the coalescing enqueue never loses a
+*previously queued* request either — every descriptor that was pending
+on the target before the call is still pending afterwards, or a
+full-flush descriptor (which supersedes it) is. -/
+theorem enqueueShootdownOrCoalesce_pending_covered (st : TlbShootdownState)
+    (target : CoreId) (d : TlbShootdownDescriptor) :
+    ∀ dOld ∈ st.pendingOnCore target,
+      dOld ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target ∨
+        ∃ d' ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target,
+          d'.op = TlbInvalidation.vmalle1 := by
+  intro dOld hOld
+  rw [enqueueShootdownOrCoalesce_pending_self]
+  unfold pushOwedFor
+  split
+  · exact Or.inl (List.mem_append_left _ hOld)
+  · exact Or.inr ⟨{ d with op := .vmalle1 }, by simp, rfl⟩
+
+/-- **WS-SM SM7.A.6**: when the poster's lane is full, the poster's
+descriptors on the target collapse to one full flush in its name; every
+other initiator's stay. -/
+theorem enqueueShootdownOrCoalesce_of_full {st : TlbShootdownState}
+    {target : CoreId} (d : TlbShootdownDescriptor)
+    (h : laneSlots ≤ ((st.pendingOnCore target).filter (·.initiator = d.initiator)).length) :
+    (enqueueShootdownOrCoalesce st target d).pendingOnCore target =
+      (st.pendingOnCore target).filter (·.initiator ≠ d.initiator) ++
+        [{ d with op := .vmalle1 }] := by
+  rw [enqueueShootdownOrCoalesce_pending_self]
+  unfold pushOwedFor
+  rw [ite_eq_right (by omega)]
 
 -- ============================================================================
 -- SM7.A.4 — enqueueShootdown
 -- ============================================================================
 
 /-- **WS-SM SM7.A.4**: post one invalidation request onto a target
-core's pending queue.
+core's pending queue, refusing when the poster's lane is full.
 
 Appends at the tail so `drainShootdowns` observes requests in FIFO
-order.  Fail-closed at the capacity bound: when the target's queue
-already holds `maxPendingPerCore` descriptors the operation returns
-`none` and the state is unchanged — it never drops a descriptor
-silently (a dropped invalidation would leave a stale TLB entry on the
-target, the exact SMP-C4 hazard SM7 exists to close) and never grows
-the queue past the bound.
-
-The SM7.B initiator calls this once per target core under the
-pending-shootdown lock discipline (SM7.B.7) before firing the
-`.tlbShootdownReq` SGI; an unexpected `none` is a protocol invariant
-violation the caller must treat as fatal (the queues are sized so a
-serialised initiator can never legitimately hit the bound). -/
+order.  Fail-closed at the lane's capacity: when the poster already owes
+the target `laneSlots` descriptors the operation returns `none` and the
+state is unchanged — it never drops a descriptor silently (a dropped
+invalidation would leave a stale TLB entry on the target, the exact
+SMP-C4 hazard SM7 exists to close).  Below capacity it is the coalescing
+enqueue, which then appends. -/
 noncomputable def enqueueShootdown (st : TlbShootdownState) (target : CoreId)
     (d : TlbShootdownDescriptor) : Option TlbShootdownState :=
-  if (st.pendingOnCore target).length < maxPendingPerCore then
-    some (st.setPendingOnCore target (st.pendingOnCore target ++ [d]))
+  if ((st.pendingOnCore target).filter (·.initiator = d.initiator)).length < laneSlots then
+    some (enqueueShootdownOrCoalesce st target d)
   else
     none
 
 /-- **WS-SM SM7.A.4**: `enqueueShootdown` succeeds exactly when the
-target queue is strictly below capacity. -/
+poster's lane on the target has room. -/
 theorem enqueueShootdown_isSome_iff (st : TlbShootdownState)
     (target : CoreId) (d : TlbShootdownDescriptor) :
     (enqueueShootdown st target d).isSome ↔
-      (st.pendingOnCore target).length < maxPendingPerCore := by
+      ((st.pendingOnCore target).filter (·.initiator = d.initiator)).length < laneSlots := by
   unfold enqueueShootdown
   split <;> simp_all
 
-/-- **WS-SM SM7.A.6**: `enqueueShootdown` fails exactly when the target
-queue is at (or, unreachably, beyond) capacity — the fail-closed dual
-of `enqueueShootdown_isSome_iff`. -/
+/-- **WS-SM SM7.A.6**: `enqueueShootdown` fails exactly when the
+poster's lane is full — the fail-closed dual of
+`enqueueShootdown_isSome_iff`. -/
 theorem enqueueShootdown_eq_none_iff (st : TlbShootdownState)
     (target : CoreId) (d : TlbShootdownDescriptor) :
     enqueueShootdown st target d = none ↔
-      maxPendingPerCore ≤ (st.pendingOnCore target).length := by
+      laneSlots ≤ ((st.pendingOnCore target).filter (·.initiator = d.initiator)).length := by
   unfold enqueueShootdown
   split <;> simp_all <;> omega
 
 /-- **WS-SM SM7.A.6**: at capacity the enqueue is rejected outright. -/
 theorem enqueueShootdown_eq_none_of_full {st : TlbShootdownState}
     {target : CoreId} (d : TlbShootdownDescriptor)
-    (h : maxPendingPerCore ≤ (st.pendingOnCore target).length) :
+    (h : laneSlots ≤ ((st.pendingOnCore target).filter (·.initiator = d.initiator)).length) :
     enqueueShootdown st target d = none :=
   (enqueueShootdown_eq_none_iff st target d).mpr h
+
+/-- **WS-SM SM7.A.6**: a successful strict enqueue is the coalescing one. -/
+theorem enqueueShootdownOrCoalesce_eq_enqueue {st st' : TlbShootdownState}
+    {target : CoreId} {d : TlbShootdownDescriptor}
+    (h : enqueueShootdown st target d = some st') :
+    enqueueShootdownOrCoalesce st target d = st' := by
+  unfold enqueueShootdown at h
+  split at h
+  · injection h
+  · simp at h
 
 /-- **WS-SM SM7.A.4**: a successful enqueue appends the descriptor at
 the tail of the target's queue — the FIFO-order witness
@@ -785,9 +1074,12 @@ theorem enqueueShootdown_pending_target {st st' : TlbShootdownState}
     st'.pendingOnCore target = st.pendingOnCore target ++ [d] := by
   unfold enqueueShootdown at h
   split at h
-  · injection h with h
+  · rename_i hlt
+    injection h with h
     subst h
-    simp
+    rw [enqueueShootdownOrCoalesce_pending_self]
+    unfold pushOwedFor
+    rw [ite_eq_left hlt]
   · simp at h
 
 /-- **WS-SM SM7.A.4**: the enqueued descriptor is pending on the target
@@ -817,13 +1109,8 @@ theorem enqueueShootdown_frame_pending {st st' : TlbShootdownState}
     (h : enqueueShootdown st target d = some st')
     {c : CoreId} (hc : c ≠ target) :
     st'.pendingOnCore c = st.pendingOnCore c := by
-  unfold enqueueShootdown at h
-  split at h
-  · injection h with h
-    subst h
-    exact TlbShootdownState.setPendingOnCore_pendingOnCore_ne
-      st target c _ hc.symm
-  · simp at h
+  rw [← enqueueShootdownOrCoalesce_eq_enqueue h]
+  exact enqueueShootdownOrCoalesce_frame_pending st hc d
 
 /-- **WS-SM SM7.A.4**: enqueueing never touches any core's ack slot —
 posting a request and acknowledging completion are disjoint effects. -/
@@ -831,12 +1118,7 @@ theorem enqueueShootdown_frame_ack {st st' : TlbShootdownState}
     {target : CoreId} {d : TlbShootdownDescriptor}
     (h : enqueueShootdown st target d = some st') (c : CoreId) :
     st'.ackOnCore c = st.ackOnCore c := by
-  unfold enqueueShootdown at h
-  split at h
-  · injection h with h
-    subst h
-    simp
-  · simp at h
+  rw [← enqueueShootdownOrCoalesce_eq_enqueue h]; rfl
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the raw-generation form of the
 posting frame. -/
@@ -844,12 +1126,7 @@ theorem enqueueShootdown_frame_ackedGen {st st' : TlbShootdownState}
     {target : CoreId} {d : TlbShootdownDescriptor}
     (h : enqueueShootdown st target d = some st') (c : CoreId) :
     st'.ackedGenOnCore c = st.ackedGenOnCore c := by
-  unfold enqueueShootdown at h
-  split at h
-  · injection h with h
-    subst h
-    simp [TlbShootdownState.ackedGenOnCore, TlbShootdownState.setPendingOnCore]
-  · simp at h
+  rw [← enqueueShootdownOrCoalesce_eq_enqueue h]; rfl
 
 /-- **WS-SM SM7.F.3**: posting a descriptor never allocates a round —
 the generation is allocated once, by the round open, and every
@@ -858,52 +1135,34 @@ theorem enqueueShootdown_frame_roundGeneration {st st' : TlbShootdownState}
     {target : CoreId} {d : TlbShootdownDescriptor}
     (h : enqueueShootdown st target d = some st') :
     st'.roundGeneration = st.roundGeneration := by
-  unfold enqueueShootdown at h
-  split at h
-  · injection h with h
-    subst h
-    rfl
-  · simp at h
+  rw [← enqueueShootdownOrCoalesce_eq_enqueue h]; rfl
 
-/-- **WS-SM SM7.A.6**: a successful enqueue preserves the capacity
-invariant — the target's post-length is `pre + 1 ≤ maxPendingPerCore`
-(success required `pre < maxPendingPerCore`), and every other queue is
-framed. -/
+/-- **WS-SM SM7.A.6**: a successful enqueue keeps the lanes tied. -/
 theorem enqueueShootdown_preserves_pendingBounded {st st' : TlbShootdownState}
     {target : CoreId} {d : TlbShootdownDescriptor}
     (hB : pendingBounded st) (h : enqueueShootdown st target d = some st') :
     pendingBounded st' := by
-  intro c
-  by_cases hc : c = target
-  · subst hc
-    have hlt : (st.pendingOnCore c).length < maxPendingPerCore :=
-      (enqueueShootdown_isSome_iff st c d).mp (by rw [h]; rfl)
-    rw [enqueueShootdown_length h]
-    omega
-  · rw [enqueueShootdown_frame_pending h hc]
-    exact hB c
+  rw [← enqueueShootdownOrCoalesce_eq_enqueue h]
+  exact enqueueShootdownOrCoalesce_preserves_pendingBounded hB target d
 
 /-! ### SM7.A.6 — Capacity sufficiency for a serialised round
 
-The plan §4.1 sizes `maxPendingPerCore` against the protocol's posting
-pattern: the global round lock (the module-header round-serialisation
-contract) serialises rounds, each round posts **one** descriptor per
-target, and each target's queue was drained by the end of the previous
-round.  The theorems below discharge that
-argument formally rather than by prose: posting onto an empty queue
+Each round posts **one** descriptor per target, and each target's queue was
+drained of the poster's descriptors by the end of its previous round.  The
+theorems below discharge that argument formally: posting onto an empty queue
 always succeeds, and a whole round's posting fold succeeds whenever the
 targets are distinct and start empty — which
-`shootdownRound_restores_quiescent` (below) shows is exactly the state
-every completed round leaves behind. -/
+`shootdownRound_restores_quiescent` (below) shows is exactly the state every
+completed round leaves behind. -/
 
 /-- **WS-SM SM7.A.6**: posting onto an empty queue always succeeds
-(`0 < maxPendingPerCore`). -/
+(`0 < laneSlots`). -/
 theorem enqueueShootdown_isSome_of_empty {st : TlbShootdownState}
     {target : CoreId} (h : st.pendingOnCore target = [])
     (d : TlbShootdownDescriptor) :
     (enqueueShootdown st target d).isSome := by
   rw [enqueueShootdown_isSome_iff, h]
-  exact maxPendingPerCore_pos
+  simp [laneSlots]
 
 /-- **WS-SM SM7.A.6**: a round's posting fold — one descriptor per
 target — succeeds whenever the targets are distinct and their queues
@@ -979,248 +1238,15 @@ theorem foldlM_enqueueShootdown_frame_pending {targets : List CoreId} :
           enqueueShootdown_frame_pending heq hct]
 
 -- ============================================================================
--- SM7.A.6 — Overflow-coalescing enqueue (the bounded-queue escape hatch)
--- ============================================================================
-
-/-- **WS-SM SM7.A.6**: total enqueue with full-flush coalescing.
-
-Behaves exactly like `enqueueShootdown` below the capacity bound.  At
-the bound — unreachable under the serialised one-descriptor-per-target
-round discipline (`foldlM_enqueueShootdown_isSome`), but reachable if a
-future SM7.B caller batches many pages into one round — the target's
-queue is **collapsed to a single full-flush descriptor**
-(`.vmalle1`, carrying the requesting round's initiator).
-
-This is the standard bounded-batching escape hatch (over-invalidation
-is always safe; under-invalidation never is): a full flush supersedes
-every queued invalidation and the new request alike, so no invalidation
-is ever lost — the *new* request is pending or superseded
-(`enqueueShootdownOrCoalesce_request_covered`), every *previously
-queued* descriptor is pending or superseded
-(`enqueueShootdownOrCoalesce_pending_covered`), and the queue stays
-within `maxPendingPerCore` **unconditionally**
-(`enqueueShootdownOrCoalesce_preserves_pendingBounded`).  The formal
-"supersedes" statement — draining the collapsed queue invalidates at
-least everything the dropped descriptors would have — lands with the
-SM7.C per-core TLB effect semantics (`tlbInvalidateOnCore`), which is
-where "what an op removes" is first defined; until then the two
-coverage theorems pin the syntactic half (a `.vmalle1` descriptor is
-present whenever anything was dropped).
-
-**Generation attribution (SM7.F.3).**  The collapsed descriptor
-carries the *incoming* request's generation, exactly as it carries the
-incoming request's initiator: it is the requesting round that owes the
-work, so it is that round's catch-up which must retire it.  This is
-sound in both directions — the collapse only ever *widens* an operand
-to `.vmalle1`, which covers every dropped descriptor whatever its
-generation, so an older round whose descriptor was absorbed has its
-obligation discharged early (safe over-application) rather than
-dropped, and its own catch-up then correctly finds nothing left to
-do. -/
-noncomputable def enqueueShootdownOrCoalesce (st : TlbShootdownState) (target : CoreId)
-    (d : TlbShootdownDescriptor) : TlbShootdownState :=
-  match enqueueShootdown st target d with
-  | some st' => st'
-  | none =>
-    st.setPendingOnCore target [{ op := .vmalle1, initiator := d.initiator, generation := d.generation }]
-
-/-- WS-ZA ZA5.4: the coalescing enqueue as it runs — the capacity test read
-straight off the queue, with no `Option` built between the strict enqueue and
-its fallback.  `enqueueShootdownOrCoalesce_eq_direct` is the equality. -/
-def enqueueShootdownOrCoalesceDirect (st : TlbShootdownState) (target : CoreId)
-    (d : TlbShootdownDescriptor) : TlbShootdownState :=
-  if (st.pendingOnCore target).length < maxPendingPerCore then
-    st.setPendingOnCore target (st.pendingOnCore target ++ [d])
-  else
-    st.setPendingOnCore target [{ op := .vmalle1, initiator := d.initiator, generation := d.generation }]
-
-@[csimp] theorem enqueueShootdownOrCoalesce_eq_direct :
-    @enqueueShootdownOrCoalesce = @enqueueShootdownOrCoalesceDirect := by
-  funext st target d
-  unfold enqueueShootdownOrCoalesce enqueueShootdownOrCoalesceDirect enqueueShootdown
-  by_cases h : (st.pendingOnCore target).length < maxPendingPerCore <;> simp [h]
-
-/-- WS-ZA ZA5.4: one round's coalescing enqueue with the round's one-element
-queue `one = [d]` built once and shared: an empty queue (the steady state,
-since every round's catch-up drains its own descriptors) takes `one` itself,
-so a round posting to every other core builds a single list cell. -/
-def enqueueShootdownOrCoalesceSharing (st : TlbShootdownState) (target : CoreId)
-    (d : TlbShootdownDescriptor) (one : List TlbShootdownDescriptor) : TlbShootdownState :=
-  match st.pendingOnCore target with
-  | [] => st.setPendingOnCore target one
-  | _ :: _ => enqueueShootdownOrCoalesceDirect st target d
-
-theorem enqueueShootdownOrCoalesceSharing_eq (st : TlbShootdownState) (target : CoreId)
-    (d : TlbShootdownDescriptor) :
-    enqueueShootdownOrCoalesceSharing st target d [d] = enqueueShootdownOrCoalesce st target d := by
-  rw [enqueueShootdownOrCoalesce_eq_direct]
-  unfold enqueueShootdownOrCoalesceSharing enqueueShootdownOrCoalesceDirect
-  split
-  · rename_i h
-    rw [h, ite_eq_left (by simp [maxPendingPerCore])]
-    rfl
-  · rfl
-
-/-- The queue `xs` with `tail` after its last cell, each cell of `xs` written
-in place when nothing else holds it: out of line, so the compiler reuses the
-cells it matches.  Over descriptors alone, so the cells it walks are known to
-hold no state.  Equal to `xs ++ tail` (`appendCellsOver_eq`). -/
-@[noinline] def appendCellsOver :
-    List TlbShootdownDescriptor → List TlbShootdownDescriptor → List TlbShootdownDescriptor
-  | [], tail => tail
-  | x :: xs, tail => x :: appendCellsOver xs tail
-
-theorem appendCellsOver_eq :
-    ∀ (xs tail : List TlbShootdownDescriptor), appendCellsOver xs tail = xs ++ tail
-  | [], _ => rfl
-  | x :: xs, tail => by
-    show x :: appendCellsOver xs tail = x :: (xs ++ tail)
-    rw [appendCellsOver_eq xs tail]
-
-/-- Core `target`'s queue with the cells `cell` after its last one, as it runs:
-the queue is taken out of its slot first, so nothing else holds it, and its
-cells are written in place (`appendCellsOver`).  Equal to the queue appended
-(`appendOnCoreOver_eq`). -/
-def appendOnCoreOver (st : TlbShootdownState) (target : CoreId)
-    (cell : List TlbShootdownDescriptor) : TlbShootdownState :=
-  let q := st.pendingOnCore target
-  (st.setPendingOnCore target []).setPendingOnCore target (appendCellsOver q cell)
-
-theorem appendOnCoreOver_eq (st : TlbShootdownState) (target : CoreId)
-    (cell : List TlbShootdownDescriptor) :
-    appendOnCoreOver st target cell =
-      st.setPendingOnCore target (st.pendingOnCore target ++ cell) := by
-  unfold appendOnCoreOver TlbShootdownState.setPendingOnCore
-  simp only [appendCellsOver_eq, Vector.set_set]
-
-/-- **WS-SM SM7.A.6**: below capacity, the coalescing enqueue is
-exactly `enqueueShootdown`. -/
-theorem enqueueShootdownOrCoalesce_eq_enqueue {st st' : TlbShootdownState}
-    {target : CoreId} {d : TlbShootdownDescriptor}
-    (h : enqueueShootdown st target d = some st') :
-    enqueueShootdownOrCoalesce st target d = st' := by
-  simp only [enqueueShootdownOrCoalesce, h]
-
-/-- **WS-SM SM7.A.6**: at capacity, the target's queue collapses to a
-single full-flush descriptor attributed to the requesting round's
-initiator. -/
-theorem enqueueShootdownOrCoalesce_of_full {st : TlbShootdownState}
-    {target : CoreId} (d : TlbShootdownDescriptor)
-    (h : maxPendingPerCore ≤ (st.pendingOnCore target).length) :
-    (enqueueShootdownOrCoalesce st target d).pendingOnCore target =
-      [{ op := .vmalle1, initiator := d.initiator, generation := d.generation }] := by
-  simp only [enqueueShootdownOrCoalesce, enqueueShootdown_eq_none_of_full d h]
-  simp
-
-/-- **WS-SM SM7.A.6**: the coalescing enqueue never loses a request —
-the descriptor is pending, or a full-flush descriptor (which supersedes
-it) is. -/
-theorem enqueueShootdownOrCoalesce_request_covered (st : TlbShootdownState)
-    (target : CoreId) (d : TlbShootdownDescriptor) :
-    d ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target ∨
-      ∃ d' ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target,
-        d'.op = TlbInvalidation.vmalle1 := by
-  unfold enqueueShootdownOrCoalesce
-  split
-  next st' heq => exact Or.inl (enqueueShootdown_mem heq)
-  next heq =>
-    exact Or.inr ⟨{ op := .vmalle1, initiator := d.initiator, generation := d.generation }, by simp, rfl⟩
-
-/-- **WS-SM SM7.A.6 (audit)**: the coalescing enqueue never loses a
-*previously queued* request either — every descriptor that was pending
-on the target before the call is still pending afterwards, or a
-full-flush descriptor (which supersedes it) is.  Together with
-`enqueueShootdownOrCoalesce_request_covered` (the same claim for the
-*new* descriptor) this pins the syntactic no-invalidation-lost
-property over the entire queue, not just the incoming request. -/
-theorem enqueueShootdownOrCoalesce_pending_covered (st : TlbShootdownState)
-    (target : CoreId) (d : TlbShootdownDescriptor) :
-    ∀ dOld ∈ st.pendingOnCore target,
-      dOld ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target ∨
-        ∃ d' ∈ (enqueueShootdownOrCoalesce st target d).pendingOnCore target,
-          d'.op = TlbInvalidation.vmalle1 := by
-  intro dOld hOld
-  unfold enqueueShootdownOrCoalesce
-  split
-  next st' heq =>
-    left
-    rw [enqueueShootdown_pending_target heq]
-    exact List.mem_append_left _ hOld
-  next heq =>
-    right
-    exact ⟨{ op := .vmalle1, initiator := d.initiator, generation := d.generation }, by simp, rfl⟩
-
-/-- **WS-SM SM7.A.6**: the coalescing enqueue preserves the capacity
-invariant **unconditionally** — no success hypothesis needed (the
-collapse arm leaves a one-element queue). -/
-theorem enqueueShootdownOrCoalesce_preserves_pendingBounded
-    {st : TlbShootdownState} (hB : pendingBounded st) (target : CoreId)
-    (d : TlbShootdownDescriptor) :
-    pendingBounded (enqueueShootdownOrCoalesce st target d) := by
-  unfold enqueueShootdownOrCoalesce
-  split
-  next st' heq => exact enqueueShootdown_preserves_pendingBounded hB heq
-  next heq =>
-    intro c
-    by_cases hc : c = target
-    · subst hc
-      rw [TlbShootdownState.setPendingOnCore_pendingOnCore_self]
-      exact maxPendingPerCore_pos
-    · rw [TlbShootdownState.setPendingOnCore_pendingOnCore_ne st target c _
-        (fun he => hc he.symm)]
-      exact hB c
-
-/-- **WS-SM SM7.A.6**: the coalescing enqueue frames every other core's
-queue. -/
-theorem enqueueShootdownOrCoalesce_frame_pending (st : TlbShootdownState)
-    {target c : CoreId} (hc : c ≠ target) (d : TlbShootdownDescriptor) :
-    (enqueueShootdownOrCoalesce st target d).pendingOnCore c =
-      st.pendingOnCore c := by
-  unfold enqueueShootdownOrCoalesce
-  split
-  next st' heq => exact enqueueShootdown_frame_pending heq hc
-  next heq =>
-    exact TlbShootdownState.setPendingOnCore_pendingOnCore_ne st target c _
-      hc.symm
-
-/-- **WS-SM SM7.A.6**: the coalescing enqueue never touches any ack
-flag. -/
-theorem enqueueShootdownOrCoalesce_frame_ack (st : TlbShootdownState)
-    (target c : CoreId) (d : TlbShootdownDescriptor) :
-    (enqueueShootdownOrCoalesce st target d).ackOnCore c = st.ackOnCore c := by
-  unfold enqueueShootdownOrCoalesce
-  split
-  next st' heq => exact enqueueShootdown_frame_ack heq c
-  next heq => simp
-
-/-- **WS-SM SM7.F.3 (PR #854 review)**: the coalescing enqueue preserves
-well-formedness — it frames both the ack vector and the counter. -/
-theorem enqueueShootdownOrCoalesce_preserves_ackBounded
-    {st : TlbShootdownState} (hW : ackBounded st) (target : CoreId)
-    (d : TlbShootdownDescriptor) :
-    ackBounded (enqueueShootdownOrCoalesce st target d) := by
-  intro c
-  unfold enqueueShootdownOrCoalesce
-  split
-  next st' heq =>
-    rw [enqueueShootdown_frame_ackedGen heq c,
-      enqueueShootdown_frame_roundGeneration heq]
-    exact hW c
-  next heq =>
-    show _ ≤ st.roundGeneration
-    simpa [TlbShootdownState.ackedGenOnCore, TlbShootdownState.setPendingOnCore]
-      using hW c
-
--- ============================================================================
 -- SM7.A.5 — drainShootdowns
 -- ============================================================================
 
 /-- **WS-SM SM7.A.5**: drain a core's pending-shootdown queue.
 
-Called from the `.tlbShootdownReq` SGI handler (SM7.B.3) on the
-*target* core: returns the complete FIFO queue (for the handler to
-execute one local TLBI per descriptor) and the state with that core's
-queue emptied.
+The model of the *target* core's `.tlbShootdownReq` handler servicing
+everything queued for it: returns the complete FIFO queue (for the handler
+to execute one local TLBI per descriptor) and the state with that core's
+queue, and every lane posted to it, emptied.
 
 Deliberately does **not** set the ack slot: the handler must retire
 the drained invalidations (`tlbiForSharing` + `dsb`) *before*
@@ -1230,7 +1256,7 @@ runtime had not yet earned, breaking the SM7.B.4 release-acquire
 correspondence. -/
 noncomputable def drainShootdowns (st : TlbShootdownState) (c : CoreId) :
     List TlbShootdownDescriptor × TlbShootdownState :=
-  (st.pendingOnCore c, st.setPendingOnCore c [])
+  (st.pendingOnCore c, { st.setPendingOnCore c [] with lanes := st.lanes.clearTarget c })
 
 /-- **WS-SM SM7.A.5**: the drain returns the *entire* pending queue in
 FIFO order — the completeness half of Theorem 3.3.1's remote-core case
@@ -1247,51 +1273,47 @@ theorem mem_drainShootdowns_fst_iff (st : TlbShootdownState) (c : CoreId)
 /-- **WS-SM SM7.A.5**: after the drain the core's queue is empty. -/
 @[simp] theorem drainShootdowns_pending_self (st : TlbShootdownState)
     (c : CoreId) :
-    (drainShootdowns st c).2.pendingOnCore c = [] := by
-  simp [drainShootdowns]
+    (drainShootdowns st c).2.pendingOnCore c = [] :=
+  TlbShootdownState.setPendingOnCore_pendingOnCore_self st c []
 
 /-- **WS-SM SM7.A.5**: draining core `c` leaves every other core's
 queue untouched. -/
 theorem drainShootdowns_frame_pending (st : TlbShootdownState)
     {c c' : CoreId} (h : c' ≠ c) :
-    (drainShootdowns st c).2.pendingOnCore c' = st.pendingOnCore c' := by
-  simp only [drainShootdowns]
-  exact TlbShootdownState.setPendingOnCore_pendingOnCore_ne st c c' [] h.symm
+    (drainShootdowns st c).2.pendingOnCore c' = st.pendingOnCore c' :=
+  TlbShootdownState.setPendingOnCore_pendingOnCore_ne st c c' [] h.symm
 
 /-- **WS-SM SM7.A.5**: draining never touches any ack slot (the ack is
 the separate, post-TLBI `acknowledgeShootdown` step). -/
 theorem drainShootdowns_frame_ack (st : TlbShootdownState) (c c' : CoreId) :
-    (drainShootdowns st c).2.ackOnCore c' = st.ackOnCore c' := by
-  rfl
+    (drainShootdowns st c).2.ackOnCore c' = st.ackOnCore c' := rfl
 
 /-- **WS-SM SM7.F.3**: the raw-generation form of the frame above. -/
 theorem drainShootdowns_frame_ackedGen (st : TlbShootdownState)
     (c c' : CoreId) :
-    (drainShootdowns st c).2.ackedGenOnCore c' = st.ackedGenOnCore c' := by
-  simp [drainShootdowns, TlbShootdownState.ackedGenOnCore,
-    TlbShootdownState.setPendingOnCore]
+    (drainShootdowns st c).2.ackedGenOnCore c' = st.ackedGenOnCore c' := rfl
+
+@[simp] theorem drainShootdowns_openedThroughOnCore (st : TlbShootdownState) (c c' : CoreId) :
+    (drainShootdowns st c).2.openedThroughOnCore c' = st.openedThroughOnCore c' := rfl
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: draining preserves
 well-formedness — it touches neither the ack vector nor the counter. -/
 theorem drainShootdowns_preserves_ackBounded {st : TlbShootdownState}
     (hW : ackBounded st) (c : CoreId) :
-    ackBounded (drainShootdowns st c).2 := by
-  intro c'
-  rw [drainShootdowns_frame_ackedGen]
-  show _ ≤ st.roundGeneration
-  exact hW c'
+    ackBounded (drainShootdowns st c).2 := hW
 
-/-- **WS-SM SM7.A.6**: draining preserves the capacity invariant (the
-drained queue drops to length `0`; the rest are framed). -/
+/-- **WS-SM SM7.A.6**: draining keeps the lanes tied: the drained queue and
+every lane posted to it are empty, and the rest are framed. -/
 theorem drainShootdowns_preserves_pendingBounded {st : TlbShootdownState}
     (hB : pendingBounded st) (c : CoreId) :
     pendingBounded (drainShootdowns st c).2 := by
-  intro c'
-  by_cases hc : c' = c
-  · subst hc
-    simp
-  · rw [drainShootdowns_frame_pending st hc]
-    exact hB c'
+  intro t i
+  show (st.lanes.clearTarget c).view t i = _
+  rw [ShootdownLanes.view_clearTarget]
+  by_cases ht : t = c
+  · subst ht; simp
+  · rw [ite_eq_right ht, drainShootdowns_frame_pending st ht]
+    exact hB t i
 
 /-- **WS-SM SM7.A.5**: a second drain of the same core returns nothing
 — draining is exhaustive, so a spurious duplicate `.tlbShootdownReq`
@@ -1302,12 +1324,11 @@ theorem drainShootdowns_drain_twice (st : TlbShootdownState) (c : CoreId) :
   simp
 
 /-- **WS-SM SM7.A.6**: draining restores capacity — an enqueue onto a
-just-drained core always succeeds (`0 < maxPendingPerCore`). -/
+just-drained core always succeeds (`0 < laneSlots`). -/
 theorem enqueueShootdown_isSome_after_drain (st : TlbShootdownState)
     (c : CoreId) (d : TlbShootdownDescriptor) :
-    (enqueueShootdown (drainShootdowns st c).2 c d).isSome := by
-  rw [enqueueShootdown_isSome_iff, drainShootdowns_pending_self]
-  exact maxPendingPerCore_pos
+    (enqueueShootdown (drainShootdowns st c).2 c d).isSome :=
+  enqueueShootdown_isSome_of_empty (drainShootdowns_pending_self st c) d
 
 /-- **WS-SM SM7.F.3**: draining never allocates a round. -/
 theorem drainShootdowns_frame_roundGeneration (st : TlbShootdownState)
@@ -1324,250 +1345,188 @@ theorem drainShootdowns_after_enqueue {st st' : TlbShootdownState}
   rw [drainShootdowns_fst, enqueueShootdown_pending_target h]
 
 -- ============================================================================
--- SM7.F.3 — Round-generation-selective drain (a commit drains its own rounds)
+-- SM7.F.3 — The initiator's drain (a commit's catch-up drains its own work)
 -- ============================================================================
 --
 -- `drainShootdowns` empties a core's queue wholesale.  That is the right
--- model of a *target's own* `.tlbShootdownReq` handler under the round-
--- serialisation contract (its queue then holds exactly the in-flight
--- round's descriptors), but it is the wrong model of the **initiator's
--- deferred catch-up**, which is a second atomic step taken *after* the
--- hardware round and NOT under the round lock.  Between a commit's
--- posting step and its catch-up step another core's commit can post its
--- own round; a wholesale drain would swallow those freshly-queued
--- descriptors and declare the model quiescent before that round's SGIs
--- had fired.  The window drain below is keyed on the descriptor's round
--- generation, so a catch-up retires exactly the rounds its own commit
--- opened and leaves every concurrent round's work pending.
+-- model of a *target's own* `.tlbShootdownReq` handler, but the wrong model
+-- of the **initiator's deferred catch-up**, which is a second atomic step
+-- taken *after* the hardware round and NOT under the round lock.  Between a
+-- commit's posting step and its catch-up step another core's commit can post
+-- its own round; a wholesale drain would swallow those freshly-queued
+-- descriptors and declare the model quiescent before that round's SGIs had
+-- fired.  The drain below takes only what the catch-up's own core posted —
+-- the descriptors in that core's lane — and leaves every other initiator's
+-- work pending.  A core runs its catch-up before it commits again, so what
+-- its lane holds at its catch-up is exactly what its commit posted.
 
-/-- **WS-SM SM7.F.3**: does generation `g` belong to the round window a
-single syscall commit opened?
-
-A commit allocates a *contiguous* block of generations: `lo` is the
-`roundGeneration` the commit observed on entry and `hi` the one it left
-behind, so the rounds it opened are exactly `lo < g ≤ hi`.  A commit
-that opened no round has `lo = hi`, and the window is empty
-(`inRoundWindow_empty`).  Most maintenance-bearing syscalls open one
-round; the page teardown of the finalising destroyers (`unmapLivePages`)
-opens one per mapping it removes, which is why the
-diff recovery is a window rather than a single generation. -/
-def inRoundWindow (lo hi g : Nat) : Bool := decide (lo < g ∧ g ≤ hi)
-
-/-- **WS-SM SM7.F.3**: membership in the window, as a proposition. -/
-theorem inRoundWindow_iff (lo hi g : Nat) :
-    inRoundWindow lo hi g = true ↔ (lo < g ∧ g ≤ hi) := by
-  simp [inRoundWindow]
-
-/-- **WS-SM SM7.F.3**: a commit that opened no round has an empty
-window — its catch-up drains nothing, which is exactly the inertness the
-non-shootdown syscalls need. -/
-theorem inRoundWindow_empty (lo g : Nat) : inRoundWindow lo lo g = false := by
-  simp only [inRoundWindow, decide_eq_false_iff_not, not_and, Nat.not_le]
-  omega
-
-/-- **WS-SM SM7.F.3**: the generation a round-open allocates is always in
-that commit's own window — the well-formedness fact every posting site
-discharges (`lo` is the pre-commit counter, the round's generation is
-`lo + 1`, and `hi` is at least that). -/
-theorem inRoundWindow_succ_self {lo hi : Nat} (h : lo + 1 ≤ hi) :
-    inRoundWindow lo hi (lo + 1) = true := by
-  rw [inRoundWindow_iff]
-  omega
-
-/-- **WS-SM SM7.F.3**: drain exactly the descriptors this commit's own
-rounds posted onto core `c`, leaving every *other* round's queued work
-pending.
+/-- **WS-SM SM7.F.3**: drain exactly the descriptors initiator `i` posted
+onto core `c`, leaving every *other* initiator's queued work pending.
 
 Returns the drained descriptors in FIFO order (`List.filter` is
-order-preserving, so the SM7.A.5 FIFO contract carries) together with
-the state whose queue retains the complement.  This is the operation the
-live catch-up seam runs (`shootdownCatchUpPerCoreInWindow`); under the
-round-serialisation regime — where a core's queue holds only the
-in-flight round's descriptors — it coincides with the wholesale
-`drainShootdowns` (`drainShootdownsInWindow_eq_drainShootdowns`), which
-is how every SM7.A/B round theorem carries over unchanged. -/
-noncomputable def drainShootdownsInWindow (st : TlbShootdownState) (c : CoreId)
-    (lo hi : Nat) : List TlbShootdownDescriptor × TlbShootdownState :=
-  ((st.pendingOnCore c).filter (fun d => inRoundWindow lo hi d.generation),
-   st.setPendingOnCore c
-     ((st.pendingOnCore c).filter
-       (fun d => !inRoundWindow lo hi d.generation)))
+order-preserving, so the SM7.A.5 FIFO contract carries) together with the
+state whose queue retains the complement and whose lane of `(c, i)` is empty.
+This is the operation the live catch-up seam runs; when a core's queue holds
+only `i`'s descriptors it coincides with the wholesale `drainShootdowns`
+(`drainShootdownsFrom_eq_drainShootdowns`), which is how every SM7.A/B round
+theorem carries over unchanged. -/
+noncomputable def drainShootdownsFrom (st : TlbShootdownState) (c i : CoreId) :
+    List TlbShootdownDescriptor × TlbShootdownState :=
+  ((st.pendingOnCore c).filter (·.initiator = i),
+   { st.setPendingOnCore c ((st.pendingOnCore c).filter (·.initiator ≠ i)) with
+       lanes := st.lanes.clear c i })
 
-/-- WS-ZA ZA5.4: does every descriptor of `ds` belong to the window
-`(lo, hi]`?  A first-order loop, so testing builds nothing. -/
-def allInRoundWindow (lo hi : Nat) : List TlbShootdownDescriptor → Bool
-  | [] => true
-  | d :: ds => inRoundWindow lo hi d.generation && allInRoundWindow lo hi ds
+/-- **WS-SM SM7.F.3**: the drain returns the poster's order-preserving
+sublist of the pending queue. -/
+theorem drainShootdownsFrom_fst (st : TlbShootdownState) (c i : CoreId) :
+    (drainShootdownsFrom st c i).1 = (st.pendingOnCore c).filter (·.initiator = i) := rfl
 
-theorem allInRoundWindow_eq_true (lo hi : Nat) (ds : List TlbShootdownDescriptor) :
-    allInRoundWindow lo hi ds = true ↔ ∀ d ∈ ds, inRoundWindow lo hi d.generation = true := by
-  induction ds with
-  | nil => simp [allInRoundWindow]
-  | cons d ds ih => simp [allInRoundWindow, ih]
-
-/-- WS-ZA ZA5.4: the window drain as it runs.  When the whole queue is this
-commit's own work — always, under round serialisation — the queue itself is
-the drained list and the slot is emptied, so neither filtered copy is built.
-`drainShootdownsInWindow_eq_whole` is the equality. -/
-@[inline] def drainShootdownsInWindowWhole (st : TlbShootdownState) (c : CoreId)
-    (lo hi : Nat) : List TlbShootdownDescriptor × TlbShootdownState :=
-  let q := st.pendingOnCore c
-  if allInRoundWindow lo hi q then (q, st.setPendingOnCore c [])
-  else
-    (q.filter (fun d => inRoundWindow lo hi d.generation),
-     st.setPendingOnCore c (q.filter (fun d => !inRoundWindow lo hi d.generation)))
-
-@[csimp] theorem drainShootdownsInWindow_eq_whole :
-    @drainShootdownsInWindow = @drainShootdownsInWindowWhole := by
-  funext st c lo hi
-  unfold drainShootdownsInWindow drainShootdownsInWindowWhole
-  dsimp only
-  split
-  · rename_i h
-    rw [allInRoundWindow_eq_true] at h
-    rw [List.filter_eq_self.2 h, List.filter_eq_nil_iff.2 (fun d hd => by simp [h d hd])]
-  · rfl
-
-/-- **WS-SM SM7.F.3**: the window drain returns the in-window prefix-
-preserving sublist of the pending queue. -/
-theorem drainShootdownsInWindow_fst (st : TlbShootdownState) (c : CoreId)
-    (lo hi : Nat) :
-    (drainShootdownsInWindow st c lo hi).1 =
-      (st.pendingOnCore c).filter (fun d => inRoundWindow lo hi d.generation) :=
-  rfl
+theorem drainShootdownsFrom_lanes (st : TlbShootdownState) (c i : CoreId) :
+    (drainShootdownsFrom st c i).2.lanes = st.lanes.clear c i := rfl
 
 /-- **WS-SM SM7.F.3**: a descriptor is drained iff it was pending *and*
-belongs to this commit's rounds. -/
-theorem mem_drainShootdownsInWindow_fst_iff (st : TlbShootdownState)
-    (c : CoreId) (lo hi : Nat) (d : TlbShootdownDescriptor) :
-    d ∈ (drainShootdownsInWindow st c lo hi).1 ↔
-      (d ∈ st.pendingOnCore c ∧ inRoundWindow lo hi d.generation = true) := by
-  rw [drainShootdownsInWindow_fst, List.mem_filter]
+was posted by the draining initiator. -/
+theorem mem_drainShootdownsFrom_fst_iff (st : TlbShootdownState)
+    (c i : CoreId) (d : TlbShootdownDescriptor) :
+    d ∈ (drainShootdownsFrom st c i).1 ↔ (d ∈ st.pendingOnCore c ∧ d.initiator = i) := by
+  rw [drainShootdownsFrom_fst, List.mem_filter]; simp
 
-/-- **WS-SM SM7.F.3**: every drained descriptor was pending — the window
-drain never invents work. -/
-theorem mem_pending_of_mem_drainShootdownsInWindow_fst {st : TlbShootdownState}
-    {c : CoreId} {lo hi : Nat} {d : TlbShootdownDescriptor}
-    (h : d ∈ (drainShootdownsInWindow st c lo hi).1) :
+/-- **WS-SM SM7.F.3**: every drained descriptor was pending — the drain
+never invents work. -/
+theorem mem_pending_of_mem_drainShootdownsFrom_fst {st : TlbShootdownState}
+    {c i : CoreId} {d : TlbShootdownDescriptor}
+    (h : d ∈ (drainShootdownsFrom st c i).1) :
     d ∈ st.pendingOnCore c :=
-  ((mem_drainShootdownsInWindow_fst_iff st c lo hi d).mp h).1
+  ((mem_drainShootdownsFrom_fst_iff st c i d).mp h).1
 
-/-- **WS-SM SM7.F.3**: after the window drain, core `c`'s queue is
-exactly the out-of-window complement. -/
-@[simp] theorem drainShootdownsInWindow_pending_self (st : TlbShootdownState)
-    (c : CoreId) (lo hi : Nat) :
-    (drainShootdownsInWindow st c lo hi).2.pendingOnCore c =
-      (st.pendingOnCore c).filter
-        (fun d => !inRoundWindow lo hi d.generation) := by
-  simp [drainShootdownsInWindow]
+/-- **WS-SM SM7.F.3**: after the drain, core `c`'s queue is exactly what
+the other initiators posted. -/
+@[simp] theorem drainShootdownsFrom_pending_self (st : TlbShootdownState) (c i : CoreId) :
+    (drainShootdownsFrom st c i).2.pendingOnCore c =
+      (st.pendingOnCore c).filter (·.initiator ≠ i) :=
+  TlbShootdownState.setPendingOnCore_pendingOnCore_self st c _
 
-/-- **WS-SM SM7.F.3 (the race-freedom lemma)**: a descriptor posted by a
-round *outside* this commit's window is still pending after the drain.
+/-- **WS-SM SM7.F.3 (the race-freedom lemma)**: a descriptor another core
+posted is still pending after the drain.
 
-This is the model-fidelity property the whole generation mechanism
-exists for: a concurrently-posted round's descriptors survive another
-round's catch-up, so the model can never claim a core clean of an
-invalidation whose SGI has not yet fired. -/
-theorem drainShootdownsInWindow_preserves_foreign {st : TlbShootdownState}
-    {c : CoreId} {lo hi : Nat} {d : TlbShootdownDescriptor}
-    (hmem : d ∈ st.pendingOnCore c)
-    (hout : inRoundWindow lo hi d.generation = false) :
-    d ∈ (drainShootdownsInWindow st c lo hi).2.pendingOnCore c := by
-  rw [drainShootdownsInWindow_pending_self, List.mem_filter]
+This is the model-fidelity property: a concurrently-posted round's
+descriptors survive another round's catch-up, so the model can never claim a
+core clean of an invalidation whose SGI has not yet fired. -/
+theorem drainShootdownsFrom_preserves_foreign {st : TlbShootdownState}
+    {c i : CoreId} {d : TlbShootdownDescriptor}
+    (hmem : d ∈ st.pendingOnCore c) (hout : d.initiator ≠ i) :
+    d ∈ (drainShootdownsFrom st c i).2.pendingOnCore c := by
+  rw [drainShootdownsFrom_pending_self, List.mem_filter]
   exact ⟨hmem, by simp [hout]⟩
 
-/-- **WS-SM SM7.F.3**: the dual — a descriptor this commit's own rounds
+/-- **WS-SM SM7.F.3**: the dual — a descriptor the draining initiator
 posted is gone from the queue afterwards (the catch-up genuinely
 completes its own work). -/
-theorem drainShootdownsInWindow_drains_own {st : TlbShootdownState}
-    {c : CoreId} {lo hi : Nat} {d : TlbShootdownDescriptor}
-    (hin : inRoundWindow lo hi d.generation = true) :
-    d ∉ (drainShootdownsInWindow st c lo hi).2.pendingOnCore c := by
-  rw [drainShootdownsInWindow_pending_self, List.mem_filter]
+theorem drainShootdownsFrom_drains_own {st : TlbShootdownState}
+    {c i : CoreId} {d : TlbShootdownDescriptor} (hin : d.initiator = i) :
+    d ∉ (drainShootdownsFrom st c i).2.pendingOnCore c := by
+  rw [drainShootdownsFrom_pending_self, List.mem_filter]
   simp [hin]
 
-/-- **WS-SM SM7.F.3**: the window drain touches only core `c`'s queue. -/
-theorem drainShootdownsInWindow_frame_pending (st : TlbShootdownState)
-    {c c' : CoreId} (h : c' ≠ c) (lo hi : Nat) :
-    (drainShootdownsInWindow st c lo hi).2.pendingOnCore c' =
-      st.pendingOnCore c' := by
-  simp only [drainShootdownsInWindow]
-  exact TlbShootdownState.setPendingOnCore_pendingOnCore_ne st c c' _ h.symm
+/-- **WS-SM SM7.F.3**: the drain touches only core `c`'s queue. -/
+theorem drainShootdownsFrom_frame_pending (st : TlbShootdownState)
+    {c c' : CoreId} (h : c' ≠ c) (i : CoreId) :
+    (drainShootdownsFrom st c i).2.pendingOnCore c' = st.pendingOnCore c' :=
+  TlbShootdownState.setPendingOnCore_pendingOnCore_ne st c c' _ h.symm
 
-/-- **WS-SM SM7.F.3**: the window drain never touches an ack slot (the
+/-- **WS-SM SM7.F.3**: the drain never touches an ack slot (the
 acknowledgment is the separate, post-TLBI step). -/
-theorem drainShootdownsInWindow_frame_ack (st : TlbShootdownState)
-    (c c' : CoreId) (lo hi : Nat) :
-    (drainShootdownsInWindow st c lo hi).2.ackOnCore c' = st.ackOnCore c' := by
-  rfl
+theorem drainShootdownsFrom_frame_ack (st : TlbShootdownState) (c c' i : CoreId) :
+    (drainShootdownsFrom st c i).2.ackOnCore c' = st.ackOnCore c' := rfl
 
 /-- **WS-SM SM7.F.3**: the raw-generation form of the frame above. -/
-theorem drainShootdownsInWindow_frame_ackedGen (st : TlbShootdownState)
-    (c c' : CoreId) (lo hi : Nat) :
-    (drainShootdownsInWindow st c lo hi).2.ackedGenOnCore c' =
-      st.ackedGenOnCore c' := by
-  simp [drainShootdownsInWindow, TlbShootdownState.ackedGenOnCore,
-    TlbShootdownState.setPendingOnCore]
+theorem drainShootdownsFrom_frame_ackedGen (st : TlbShootdownState) (c c' i : CoreId) :
+    (drainShootdownsFrom st c i).2.ackedGenOnCore c' = st.ackedGenOnCore c' := rfl
 
-/-- **WS-SM SM7.F.3**: the window drain never allocates a round. -/
-theorem drainShootdownsInWindow_frame_roundGeneration (st : TlbShootdownState)
-    (c : CoreId) (lo hi : Nat) :
-    (drainShootdownsInWindow st c lo hi).2.roundGeneration =
-      st.roundGeneration := rfl
+/-- **WS-SM SM7.F.3**: the drain never allocates a round. -/
+theorem drainShootdownsFrom_frame_roundGeneration (st : TlbShootdownState) (c i : CoreId) :
+    (drainShootdownsFrom st c i).2.roundGeneration = st.roundGeneration := rfl
 
-/-- **WS-SM SM7.F.3 (PR #854 review)**: the window drain preserves
+@[simp] theorem drainShootdownsFrom_openedThroughOnCore (st : TlbShootdownState)
+    (c i c' : CoreId) :
+    (drainShootdownsFrom st c i).2.openedThroughOnCore c' = st.openedThroughOnCore c' := rfl
+
+/-- **WS-SM SM7.F.3 (PR #854 review)**: the drain preserves
 well-formedness — it touches neither the ack vector nor the counter. -/
-theorem drainShootdownsInWindow_preserves_ackBounded {st : TlbShootdownState}
-    (hW : ackBounded st) (c : CoreId) (lo hi : Nat) :
-    ackBounded (drainShootdownsInWindow st c lo hi).2 := by
-  intro c'
-  rw [drainShootdownsInWindow_frame_ackedGen]
-  show _ ≤ st.roundGeneration
-  exact hW c'
+theorem drainShootdownsFrom_preserves_ackBounded {st : TlbShootdownState}
+    (hW : ackBounded st) (c i : CoreId) :
+    ackBounded (drainShootdownsFrom st c i).2 := hW
 
-/-- **WS-SM SM7.F.3**: the window drain preserves the capacity invariant
-— a filtered queue is never longer than the original. -/
-theorem drainShootdownsInWindow_preserves_pendingBounded
-    {st : TlbShootdownState} (hB : pendingBounded st) (c : CoreId)
-    (lo hi : Nat) :
-    pendingBounded (drainShootdownsInWindow st c lo hi).2 := by
-  intro c'
-  by_cases hc : c' = c
-  · subst hc
-    rw [drainShootdownsInWindow_pending_self]
-    exact Nat.le_trans (List.length_filter_le _ _) (hB c')
-  · rw [drainShootdownsInWindow_frame_pending st hc]
-    exact hB c'
+/-- **WS-SM SM7.A.6**: the drain keeps the lanes tied: the drained lane and
+the drained initiator's descriptors are both gone, and the rest are framed. -/
+theorem drainShootdownsFrom_preserves_pendingBounded
+    {st : TlbShootdownState} (hB : pendingBounded st) (c i : CoreId) :
+    pendingBounded (drainShootdownsFrom st c i).2 := by
+  intro t j
+  rw [drainShootdownsFrom_lanes, ShootdownLanes.view_clear]
+  by_cases ht : t = c
+  · subst ht
+    rw [drainShootdownsFrom_pending_self, List.filter_filter]
+    by_cases hj : j = i
+    · subst hj
+      simp
+    · simp only [hj, and_false, ite_false]
+      rw [hB t j]
+      congr 1
+      apply List.filter_congr
+      intro x _
+      by_cases h : x.initiator = j <;> simp [h, hj]
+  · simp only [ht, false_and, ite_false]
+    rw [drainShootdownsFrom_frame_pending st ht]
+    exact hB t j
 
-/-- **WS-SM SM7.F.3 (the bridge)**: when every descriptor pending on
-core `c` belongs to this commit's window — the round-serialisation
-regime, where a core's queue holds only the in-flight round's work — the
-selective drain **is** the wholesale `drainShootdowns`.
+/-- **WS-SM SM7.F.3 (the bridge)**: when every descriptor pending on core
+`c` was posted by `i` — the round-serialisation regime, where a core's queue
+holds only the in-flight round's work — the initiator's drain **is** the
+wholesale `drainShootdowns`.  The lanes agree because, under the tie, a lane
+whose initiator owes nothing has a zero count, so emptying it changes nothing.
 
 Every SM7.A/B round theorem is stated against `drainShootdowns`; this is
-what carries them to the live, generation-selective seam. -/
-theorem drainShootdownsInWindow_eq_drainShootdowns {st : TlbShootdownState}
-    {c : CoreId} {lo hi : Nat}
-    (hall : ∀ d ∈ st.pendingOnCore c, inRoundWindow lo hi d.generation = true) :
-    drainShootdownsInWindow st c lo hi = drainShootdowns st c := by
-  have hself : (st.pendingOnCore c).filter
-      (fun d => inRoundWindow lo hi d.generation) = st.pendingOnCore c :=
-    List.filter_eq_self.mpr hall
-  have hcomp : (st.pendingOnCore c).filter
-      (fun d => !inRoundWindow lo hi d.generation) = [] := by
+what carries them to the live seam. -/
+theorem drainShootdownsFrom_eq_drainShootdowns {st : TlbShootdownState}
+    {c i : CoreId} (hB : pendingBounded st)
+    (hall : ∀ d ∈ st.pendingOnCore c, d.initiator = i) :
+    drainShootdownsFrom st c i = drainShootdowns st c := by
+  have hself : (st.pendingOnCore c).filter (·.initiator = i) = st.pendingOnCore c :=
+    List.filter_eq_self.mpr (fun d hd => by simp [hall d hd])
+  have hcomp : (st.pendingOnCore c).filter (·.initiator ≠ i) = [] := by
     refine List.filter_eq_nil_iff.mpr fun d hd => ?_
     simp [hall d hd]
-  simp only [drainShootdownsInWindow, drainShootdowns, hself, hcomp]
-
-/-- **WS-SM SM7.F.3**: from a state whose queues hold only this commit's
-own rounds, the window drain is the wholesale drain on *every* core —
-the fold-level form of the bridge. -/
-theorem drainShootdownsInWindow_eq_drainShootdowns_of_all {st : TlbShootdownState}
-    {lo hi : Nat}
-    (hall : ∀ (c : CoreId), ∀ d ∈ st.pendingOnCore c,
-      inRoundWindow lo hi d.generation = true) (c : CoreId) :
-    drainShootdownsInWindow st c lo hi = drainShootdowns st c :=
-  drainShootdownsInWindow_eq_drainShootdowns (hall c)
+  have hnil : ∀ j, j ≠ i → st.lanes.view c j = [] := by
+    intro j hj
+    rw [hB c j, List.filter_eq_nil_iff.mpr (fun d hd => by simp; intro h; exact hj (h ▸ hall d hd))]
+    rfl
+  have hlanes : st.lanes.clear c i = st.lanes.clearTarget c := by
+    unfold ShootdownLanes.clearTarget
+    have key : ∀ (cs : List CoreId) (L : ShootdownLanes),
+        (∀ j, j ≠ i → L.view c j = []) →
+        cs.foldl (fun L j => L.clear c j) L =
+          if i ∈ cs then L.clear c i else L := by
+      intro cs
+      induction cs with
+      | nil => intro L _; simp
+      | cons j cs ih =>
+        intro L hL
+        rw [List.foldl_cons]
+        by_cases hj : j = i
+        · subst hj
+          have hL' : ∀ k, k ≠ j → (L.clear c j).view c k = [] := by
+            intro k hk; rw [ShootdownLanes.view_clear]; simp [hk, hL k hk]
+          rw [ih _ hL']
+          by_cases hm : j ∈ cs
+          · simp [hm]
+            exact ShootdownLanes.clear_of_view_nil (by rw [ShootdownLanes.view_clear]; simp)
+          · simp [hm]
+        · rw [ShootdownLanes.clear_of_view_nil (hL j hj), ih L hL]
+          simp [Ne.symm hj]
+    rw [key _ _ hnil]
+    simp [List.mem_finRange]
+  simp only [drainShootdownsFrom, drainShootdowns, hself, hcomp, hlanes]
 
 -- ============================================================================
 -- SM7.A.3 — Acknowledgment operations
@@ -1590,7 +1549,7 @@ argument is what makes the acknowledgment name the round it
 discharged — a window drain passes its own window's upper bound and
 therefore cannot claim a concurrently-posted round it did not
 drain. -/
-def acknowledgeShootdown (st : TlbShootdownState) (c : CoreId) (g : Nat) :
+@[macro_inline] def acknowledgeShootdown (st : TlbShootdownState) (c : CoreId) (g : Nat) :
     TlbShootdownState :=
   st.setAckedGenOnCore c (max (st.ackedGenOnCore c) g)
 
@@ -1754,16 +1713,34 @@ so generations are allocated `1, 2, 3, …` in commit order and a
 descriptor's generation totally orders it against every other round. -/
 noncomputable def beginShootdownRound (st : TlbShootdownState) (initiator : CoreId) :
     TlbShootdownState :=
-  { st with roundGeneration := st.roundGeneration + 1 }.setAckedGenOnCore
-    initiator (st.roundGeneration + 1)
+  ((st.withRoundGeneration (st.roundGeneration + 1)).setAckedGenOnCore
+    initiator (st.roundGeneration + 1)).setOpenedThroughOnCore initiator (st.roundGeneration + 1)
+
+/-- **WS-SM SM7.F.3**: opening a round allocates the next generation. -/
+@[simp] theorem beginShootdownRound_roundGeneration (st : TlbShootdownState)
+    (initiator : CoreId) :
+    (beginShootdownRound st initiator).roundGeneration =
+      st.roundGeneration + 1 := by
+  simp [beginShootdownRound]
+
+/-- The generation a round open leaves in each core's slot: the new one for
+the initiator, the old one elsewhere. -/
+theorem beginShootdownRound_ackedGenOnCore (st : TlbShootdownState) (initiator c : CoreId) :
+    (beginShootdownRound st initiator).ackedGenOnCore c =
+      if c = initiator then st.roundGeneration + 1 else st.ackedGenOnCore c := by
+  unfold beginShootdownRound
+  rw [TlbShootdownState.setOpenedThroughOnCore_ackedGenOnCore]
+  by_cases h : c = initiator
+  · subst h; rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_self]; simp
+  · rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_ne _ _ _ _ (fun e => h e.symm)]
+    simp [h]
 
 /-- **WS-SM SM7.A.3**: the initiator is born-acknowledged — it performs
 its own invalidation locally and is never waited on. -/
 @[simp] theorem beginShootdownRound_ackOnCore_initiator
     (st : TlbShootdownState) (initiator : CoreId) :
     (beginShootdownRound st initiator).ackOnCore initiator = true := by
-  simp [beginShootdownRound, TlbShootdownState.ackOnCore,
-    TlbShootdownState.ackedGenOnCore, TlbShootdownState.setAckedGenOnCore]
+  simp [TlbShootdownState.ackOnCore, beginShootdownRound_ackedGenOnCore]
 
 /-- **WS-SM SM7.A.3**: every non-initiator core starts the round
 unacknowledged — the initiator genuinely waits on each target.
@@ -1774,15 +1751,9 @@ cannot already name the round about to be opened. -/
 theorem beginShootdownRound_ackOnCore_target (st : TlbShootdownState)
     (hW : ackBounded st) {initiator c : CoreId} (h : c ≠ initiator) :
     (beginShootdownRound st initiator).ackOnCore c = false := by
-  unfold TlbShootdownState.ackOnCore beginShootdownRound
-  simp only [decide_eq_false_iff_not, Nat.not_le]
-  rw [show ({ st with roundGeneration := st.roundGeneration + 1
-              : TlbShootdownState }.setAckedGenOnCore initiator
-            (st.roundGeneration + 1)).ackedGenOnCore c
-        = st.ackedGenOnCore c from
-      TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_ne _ _ _ _
-        (fun hEq => h hEq.symm)]
-  exact Nat.lt_succ_of_le (hW c)
+  have := hW c
+  simp [TlbShootdownState.ackOnCore, beginShootdownRound_ackedGenOnCore, h]
+  omega
 
 /-- **WS-SM SM7.A.3**: at round start, a core is acknowledged iff it is
 the initiator — the exact plan §3.2 step-1 postcondition. -/
@@ -1801,40 +1772,24 @@ theorem beginShootdownRound_preserves_ackBounded {st : TlbShootdownState}
     (hW : ackBounded st) (initiator : CoreId) :
     ackBounded (beginShootdownRound st initiator) := by
   intro c
-  show _ ≤ st.roundGeneration + 1
-  by_cases h : c = initiator
-  · subst h
-    simp only [beginShootdownRound,
-      TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_self]
-    exact Nat.le_refl _
-  · simp only [beginShootdownRound]
-    rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_ne _ _ _ _
-      (fun hEq => h hEq.symm)]
-    exact Nat.le_succ_of_le (hW c)
+  have := hW c
+  rw [beginShootdownRound_ackedGenOnCore, beginShootdownRound_roundGeneration]
+  split <;> omega
 
 /-- **WS-SM SM7.A.3**: opening a round never touches any pending queue
 (descriptors are posted by the subsequent per-target enqueues). -/
 theorem beginShootdownRound_frame_pending (st : TlbShootdownState)
     (initiator c : CoreId) :
     (beginShootdownRound st initiator).pendingOnCore c =
-      st.pendingOnCore c := by
-  simp [beginShootdownRound, TlbShootdownState.pendingOnCore,
-    TlbShootdownState.setAckedGenOnCore]
+      st.pendingOnCore c := rfl
 
-/-- **WS-SM SM7.A.6**: opening a round preserves the capacity
-invariant. -/
+theorem beginShootdownRound_lanes (st : TlbShootdownState) (initiator : CoreId) :
+    (beginShootdownRound st initiator).lanes = st.lanes := rfl
+
+/-- **WS-SM SM7.A.6**: opening a round keeps the lanes tied. -/
 theorem beginShootdownRound_preserves_pendingBounded
     {st : TlbShootdownState} (hB : pendingBounded st) (initiator : CoreId) :
-    pendingBounded (beginShootdownRound st initiator) := by
-  intro c
-  rw [beginShootdownRound_frame_pending]
-  exact hB c
-
-/-- **WS-SM SM7.F.3**: opening a round allocates the next generation. -/
-@[simp] theorem beginShootdownRound_roundGeneration (st : TlbShootdownState)
-    (initiator : CoreId) :
-    (beginShootdownRound st initiator).roundGeneration =
-      st.roundGeneration + 1 := rfl
+    pendingBounded (beginShootdownRound st initiator) := hB
 
 -- ============================================================================
 -- SM7.A — Target-masked round initialization (PR #838 review P1)
@@ -1936,50 +1891,35 @@ completes during boot, before any user mapping exists to shoot down).
 configuration. -/
 noncomputable def beginShootdownRoundFor (st : TlbShootdownState) (initiator : CoreId)
     (targets : List CoreId) : TlbShootdownState :=
-  ((bornAcknowledged targets).foldl
+  (((bornAcknowledged targets).foldl
       (fun (s : TlbShootdownState) c =>
         s.setAckedGenOnCore c (st.roundGeneration + 1))
-      { st with
-          roundGeneration := st.roundGeneration + 1 }).setAckedGenOnCore
-    initiator (st.roundGeneration + 1)
+      (st.withRoundGeneration (st.roundGeneration + 1))).setAckedGenOnCore
+    initiator (st.roundGeneration + 1)).setOpenedThroughOnCore initiator (st.roundGeneration + 1)
 
-/-- Whether `c` is in `cs`, compared on core indices: the membership test as a
-first-order loop, with no equality closure. -/
-def coreListed : List CoreId → CoreId → Bool
-  | [], _ => false
-  | d :: ds, c => d.val == c.val || coreListed ds c
+theorem foldl_setAckedGen_lanes (l : List CoreId) (g : Nat) (st : TlbShootdownState) :
+    (l.foldl (fun s c => s.setAckedGenOnCore c g) st).lanes = st.lanes := by
+  induction l generalizing st with
+  | nil => rfl
+  | cons x xs ih => rw [List.foldl_cons, ih]; rfl
 
-theorem coreListed_eq_decide : ∀ (cs : List CoreId) (c : CoreId),
-    coreListed cs c = decide (c ∈ cs)
-  | [], _ => rfl
-  | d :: ds, c => by
-    simp only [coreListed, coreListed_eq_decide ds c, List.mem_cons]
-    by_cases h : c = d
-    · subst h; simp
-    · have : ¬ d.val = c.val := fun e => h (Fin.ext e).symm
-      simp [h, this]
+theorem foldl_setAckedGen_openedThroughOnCore (l : List CoreId) (g : Nat) (st : TlbShootdownState)
+    (c : CoreId) :
+    (l.foldl (fun s c => s.setAckedGenOnCore c g) st).openedThroughOnCore c =
+      st.openedThroughOnCore c := by
+  induction l generalizing st with
+  | nil => rfl
+  | cons x xs ih => rw [List.foldl_cons, ih]; rfl
 
-/-- WS-ZA ZA5.4: the masked round open as it runs — the new generation read
-once, before the state is updated, so nothing holds the pre-state and both
-generation vectors are written in place; the non-targets are marked by one
-walk of `allCores` rather than a filtered copy of it.
-`beginShootdownRoundFor_eq_once` is the equality. -/
-def beginShootdownRoundForOnce (st : TlbShootdownState) (initiator : CoreId)
+/-- The masked round open as it runs: every field it writes is proof-only,
+so it is the state itself, with those fields sealed
+(`beginShootdownRoundFor_eq_once`). -/
+@[inline] def beginShootdownRoundForOnce (st : TlbShootdownState) (initiator : CoreId)
     (targets : List CoreId) : TlbShootdownState :=
-  let g := st.roundGeneration + 1
-  (allCores.foldl
-      (fun (s : TlbShootdownState) c => if coreListed targets c then s else s.setAckedGenOnCore c g)
-      { st with roundGeneration := g }).setAckedGenOnCore initiator g
-
-@[csimp] theorem beginShootdownRoundFor_eq_once :
-    @beginShootdownRoundFor = @beginShootdownRoundForOnce := by
-  funext st initiator targets
-  unfold beginShootdownRoundFor beginShootdownRoundForOnce bornAcknowledged
-  rw [List.foldl_filter]
-  congr 1
-  congr 1
-  funext s c
-  by_cases h : c ∈ targets <;> simp [h, coreListed_eq_decide]
+  { st with
+      shootdownAck := (beginShootdownRoundFor st initiator targets).shootdownAck.sealed
+      roundGenerationGhost := SeLe4n.Erased.mk (st.roundGeneration + 1)
+      openedThrough := st.openedThrough.set initiator.val (st.roundGeneration + 1) initiator.isLt }
 
 /-- **WS-SM SM7.F.3**: the generation a masked round leaves in each
 core's slot — the new generation for the initiator and every
@@ -1993,6 +1933,7 @@ theorem beginShootdownRoundFor_ackedGenOnCore (st : TlbShootdownState)
       if c = initiator ∨ c ∉ targets then st.roundGeneration + 1
       else st.ackedGenOnCore c := by
   unfold beginShootdownRoundFor
+  rw [TlbShootdownState.setOpenedThroughOnCore_ackedGenOnCore]
   by_cases hci : c = initiator
   · subst hci
     rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_self,
@@ -2010,8 +1951,37 @@ theorem beginShootdownRoundFor_ackedGenOnCore (st : TlbShootdownState)
     (beginShootdownRoundFor st initiator targets).roundGeneration =
       st.roundGeneration + 1 := by
   unfold beginShootdownRoundFor
-  rw [TlbShootdownState.setAckedGenOnCore_roundGeneration,
-    foldl_setAckedGen_roundGeneration]
+  rw [TlbShootdownState.setOpenedThroughOnCore_roundGeneration,
+    TlbShootdownState.setAckedGenOnCore_roundGeneration,
+    foldl_setAckedGen_roundGeneration, TlbShootdownState.withRoundGeneration_roundGeneration]
+
+@[csimp] theorem beginShootdownRoundFor_eq_once :
+    @beginShootdownRoundFor = @beginShootdownRoundForOnce := by
+  funext st initiator targets
+  refine (TlbShootdownState.ext_perCore (fun c => ?_) (fun c => ?_) ?_ (fun c => ?_) ?_).symm
+  · show st.pendingOnCore c = _
+    unfold beginShootdownRoundFor
+    simp only [TlbShootdownState.setOpenedThroughOnCore_pendingOnCore,
+      TlbShootdownState.setAckedGenOnCore_pendingOnCore, foldl_setAckedGen_pendingOnCore,
+      TlbShootdownState.withRoundGeneration_pendingOnCore]
+  · show (SeLe4n.GhostVector.sealed _).get c = _
+    rw [SeLe4n.GhostVector.sealed_eq]; rfl
+  · show (SeLe4n.Erased.mk (st.roundGeneration + 1)).out = _
+    rw [SeLe4n.Erased.out_mk, beginShootdownRoundFor_roundGeneration]
+  · show (st.openedThrough.set initiator.val (st.roundGeneration + 1) initiator.isLt).get c = _
+    unfold beginShootdownRoundFor
+    by_cases h : initiator = c
+    · subst h
+      rw [SeLe4n.GhostVector.get_set_eq, TlbShootdownState.setOpenedThroughOnCore_openedThroughOnCore_self]
+    · rw [SeLe4n.GhostVector.get_set_ne _ _ _ _ h,
+        TlbShootdownState.setOpenedThroughOnCore_openedThroughOnCore_ne _ _ _ _ h,
+        TlbShootdownState.setAckedGenOnCore_openedThroughOnCore, foldl_setAckedGen_openedThroughOnCore]
+      rfl
+  · show st.lanes = _
+    unfold beginShootdownRoundFor
+    rw [TlbShootdownState.setOpenedThroughOnCore_lanes, TlbShootdownState.setAckedGenOnCore_lanes,
+      foldl_setAckedGen_lanes]
+    rfl
 
 /-- **WS-SM SM7.A (PR #838 review P1)**: the initiator and every
 non-target are born-acknowledged at a masked round's start.
@@ -2056,8 +2026,17 @@ theorem beginShootdownRoundFor_frame_pending (st : TlbShootdownState)
     (beginShootdownRoundFor st initiator targets).pendingOnCore c =
       st.pendingOnCore c := by
   unfold beginShootdownRoundFor
-  rw [TlbShootdownState.setAckedGenOnCore_pendingOnCore,
-      foldl_setAckedGen_pendingOnCore]
+  rw [TlbShootdownState.setOpenedThroughOnCore_pendingOnCore,
+    TlbShootdownState.setAckedGenOnCore_pendingOnCore,
+    foldl_setAckedGen_pendingOnCore]
+  rfl
+
+theorem beginShootdownRoundFor_lanes (st : TlbShootdownState)
+    (initiator : CoreId) (targets : List CoreId) :
+    (beginShootdownRoundFor st initiator targets).lanes = st.lanes := by
+  unfold beginShootdownRoundFor
+  rw [TlbShootdownState.setOpenedThroughOnCore_lanes, TlbShootdownState.setAckedGenOnCore_lanes,
+    foldl_setAckedGen_lanes]
   rfl
 
 /-- **WS-SM SM7.F.3**: opening a masked round preserves
@@ -2079,9 +2058,9 @@ theorem beginShootdownRoundFor_preserves_pendingBounded
     {st : TlbShootdownState} (hB : pendingBounded st) (initiator : CoreId)
     (targets : List CoreId) :
     pendingBounded (beginShootdownRoundFor st initiator targets) := by
-  intro c
-  rw [beginShootdownRoundFor_frame_pending]
-  exact hB c
+  intro t c
+  rw [beginShootdownRoundFor_frame_pending, beginShootdownRoundFor_lanes]
+  exact hB t c
 
 /-- **WS-SM SM7.F.3**: the generation a masked round mints is strictly
 above every generation the pre-state could hold — the freshness fact
@@ -2106,20 +2085,6 @@ theorem roundDescriptor_generation_eq_opened (sd : TlbShootdownState)
       (beginShootdownRoundFor sd initiator targets).roundGeneration := by
   rw [roundDescriptor_generation, beginShootdownRoundFor_roundGeneration]
 
-/-- **WS-SM SM7.F.3**: a round's own descriptor lands inside the window
-`(sd.roundGeneration, (opened state).roundGeneration]` — the window a
-commit that opened exactly this one round recovers from its `(pre, post)`
-diff.  This is the well-formedness fact the live catch-up needs: what a
-commit posts, its own catch-up drains. -/
-theorem roundDescriptor_inRoundWindow (sd : TlbShootdownState)
-    (initiator : CoreId) (targets : List CoreId) (op : TlbInvalidation) :
-    inRoundWindow sd.roundGeneration
-        (beginShootdownRoundFor sd initiator targets).roundGeneration
-        (roundDescriptor sd initiator op).generation = true := by
-  rw [roundDescriptor_generation, beginShootdownRoundFor_roundGeneration,
-      inRoundWindow_iff]
-  omega
-
 /-- **WS-SM SM7.A (PR #838 review P1)**: with every core targeted, the
 masked round-open is exactly `beginShootdownRound` — the fully-online
 configuration collapses to the unmasked form (mechanically mirrored on
@@ -2129,7 +2094,7 @@ theorem beginShootdownRoundFor_allCores_eq (st : TlbShootdownState)
     (initiator : CoreId) :
     beginShootdownRoundFor st initiator allCores =
       beginShootdownRound st initiator := by
-  refine TlbShootdownState.ext_perCore ?_ ?_ ?_
+  refine TlbShootdownState.ext_perCore ?_ ?_ ?_ ?_ ?_
   case _ =>
     intro c
     rw [beginShootdownRoundFor_frame_pending, beginShootdownRound_frame_pending]
@@ -2141,16 +2106,25 @@ theorem beginShootdownRoundFor_allCores_eq (st : TlbShootdownState)
     by_cases hci : c = initiator
     · subst hci
       rw [ite_eq_left (Or.inl rfl)]
-      simp only [beginShootdownRound,
-        TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_self]
-    · rw [ite_eq_right (by simp [hci, hmem])]
-      simp only [beginShootdownRound]
-      rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_ne _ _ _ _
-        (fun h => hci h.symm)]
-      rfl
+      rw [beginShootdownRound_ackedGenOnCore, ite_eq_left rfl]
+    · rw [ite_eq_right (by simp [hci, hmem]), beginShootdownRound_ackedGenOnCore, ite_eq_right hci]
   case _ =>
     rw [beginShootdownRoundFor_roundGeneration,
         beginShootdownRound_roundGeneration]
+  case _ =>
+    intro c
+    unfold beginShootdownRoundFor beginShootdownRound
+    by_cases h : initiator = c
+    · subst h
+      rw [TlbShootdownState.setOpenedThroughOnCore_openedThroughOnCore_self,
+        TlbShootdownState.setOpenedThroughOnCore_openedThroughOnCore_self]
+    · rw [TlbShootdownState.setOpenedThroughOnCore_openedThroughOnCore_ne _ _ _ _ h,
+        TlbShootdownState.setOpenedThroughOnCore_openedThroughOnCore_ne _ _ _ _ h,
+        TlbShootdownState.setAckedGenOnCore_openedThroughOnCore,
+        TlbShootdownState.setAckedGenOnCore_openedThroughOnCore,
+        foldl_setAckedGen_openedThroughOnCore]
+  case _ =>
+    rw [beginShootdownRoundFor_lanes, beginShootdownRound_lanes]
 
 -- ============================================================================
 -- SM7.A — Round-level composition (the SM7.B protocol's state skeleton)
@@ -2260,156 +2234,138 @@ theorem completeShootdownOnCore_frame_ack (st : TlbShootdownState)
   unfold completeShootdownOnCore
   rw [acknowledgeShootdown_ackOnCore_ne _ _ h, drainShootdowns_frame_ack]
 
-/-- **WS-SM SM7.F.3**: the generation-selective round step — the state
-projection of the initiator's deferred catch-up for core `c`.
+/-- **WS-SM SM7.F.3**: the initiator's round step — the state projection
+of initiator `i`'s deferred catch-up for core `c`.
 
-Identical to `completeShootdownOnCore` except that the drain is keyed on
-this commit's round window, so a concurrently-posted round's descriptors
-survive (`completeShootdownOnCoreInWindow_preserves_foreign`).
+Identical to `completeShootdownOnCore` except that the drain takes only
+`i`'s descriptors, so a concurrently-posted round's descriptors survive
+(`completeShootdownOnCoreFrom_preserves_foreign`).
 
-**PR #854 review**: the acknowledgment names `hi` — this commit's own
-round — rather than being unconditional.  Until v0.32.113 it set a bare
-flag, so a catch-up that deliberately drained only its own window still
-claimed *every* round as acknowledged, and `allAcked` could read true
-with a concurrently-posted round's descriptors still pending: the
-queues were generation-selective but the acknowledgment was not.
-Acknowledging `hi` says exactly what was discharged, which is what the
-runtime's `acked_gen` has said since the same review's P1 fix. -/
-noncomputable def completeShootdownOnCoreInWindow (st : TlbShootdownState) (c : CoreId)
-    (lo hi : Nat) : TlbShootdownState :=
-  acknowledgeShootdown (drainShootdownsInWindow st c lo hi).2 c hi
+**PR #854 review**: the acknowledgment names the last round `i` opened
+(`openedThroughOnCore`) — this commit's own round — rather than the round
+currently open.  Until v0.32.113 it set a bare flag, so a catch-up that
+deliberately drained only its own work still claimed *every* round as
+acknowledged, and `allAcked` could read true with a concurrently-posted
+round's descriptors still pending.  Acknowledging its own round says exactly
+what was discharged, which is what the runtime's `acked_gen` has said since
+the same review's P1 fix. -/
+noncomputable def completeShootdownOnCoreFrom (st : TlbShootdownState) (c i : CoreId) :
+    TlbShootdownState :=
+  acknowledgeShootdown (drainShootdownsFrom st c i).2 c (st.openedThroughOnCore i)
 
-/-- **WS-SM SM7.F.3**: the window round step is definitionally the
-window drain followed by the acknowledgment of the window's own round. -/
-theorem completeShootdownOnCoreInWindow_eq (st : TlbShootdownState)
-    (c : CoreId) (lo hi : Nat) :
-    completeShootdownOnCoreInWindow st c lo hi =
-      acknowledgeShootdown (drainShootdownsInWindow st c lo hi).2 c hi := rfl
+/-- **WS-SM SM7.F.3**: the initiator's round step is definitionally its
+drain followed by the acknowledgment of its own round. -/
+theorem completeShootdownOnCoreFrom_eq (st : TlbShootdownState) (c i : CoreId) :
+    completeShootdownOnCoreFrom st c i =
+      acknowledgeShootdown (drainShootdownsFrom st c i).2 c (st.openedThroughOnCore i) := rfl
+
+@[simp] theorem completeShootdownOnCoreFrom_openedThroughOnCore (st : TlbShootdownState)
+    (c i c' : CoreId) :
+    (completeShootdownOnCoreFrom st c i).openedThroughOnCore c' = st.openedThroughOnCore c' := rfl
 
 /-- **WS-SM SM7.F.3 (the race-freedom lemma, round-step form)**: a
-descriptor posted by a round outside this commit's window survives the
-catch-up step. -/
-theorem completeShootdownOnCoreInWindow_preserves_foreign
-    {st : TlbShootdownState} {c : CoreId} {lo hi : Nat}
+descriptor another core posted survives the catch-up step. -/
+theorem completeShootdownOnCoreFrom_preserves_foreign
+    {st : TlbShootdownState} {c i : CoreId}
     {d : TlbShootdownDescriptor} (hmem : d ∈ st.pendingOnCore c)
-    (hout : inRoundWindow lo hi d.generation = false) :
-    d ∈ (completeShootdownOnCoreInWindow st c lo hi).pendingOnCore c := by
-  rw [completeShootdownOnCoreInWindow_eq, acknowledgeShootdown_frame_pending]
-  exact drainShootdownsInWindow_preserves_foreign hmem hout
+    (hout : d.initiator ≠ i) :
+    d ∈ (completeShootdownOnCoreFrom st c i).pendingOnCore c := by
+  rw [completeShootdownOnCoreFrom_eq, acknowledgeShootdown_frame_pending]
+  exact drainShootdownsFrom_preserves_foreign hmem hout
 
-/-- **WS-SM SM7.F.3**: the window round step acknowledges its core — for
-a window that reaches the round currently open.
+/-- **WS-SM SM7.F.3**: the initiator's round step acknowledges its core —
+when the initiator's own round is the round currently open.
 
-The hypothesis is the honest one: a catch-up whose window stops short of
-the current generation (because a *later* round has been committed since)
-discharges only its own rounds, and must not read as acknowledging the
-newer one.  That is exactly the PR #854 review finding. -/
-@[simp] theorem completeShootdownOnCoreInWindow_ackOnCore_self
-    (st : TlbShootdownState) (c : CoreId) (lo hi : Nat)
-    (hhi : st.roundGeneration ≤ hi) :
-    (completeShootdownOnCoreInWindow st c lo hi).ackOnCore c = true := by
-  rw [completeShootdownOnCoreInWindow_eq]
+The hypothesis is the honest one: a catch-up whose round is older than the
+current generation (because a *later* round has been committed since)
+discharges only its own round, and must not read as acknowledging the newer
+one.  That is exactly the PR #854 review finding. -/
+@[simp] theorem completeShootdownOnCoreFrom_ackOnCore_self
+    (st : TlbShootdownState) (c i : CoreId)
+    (hhi : st.roundGeneration ≤ st.openedThroughOnCore i) :
+    (completeShootdownOnCoreFrom st c i).ackOnCore c = true := by
+  rw [completeShootdownOnCoreFrom_eq]
   exact acknowledgeShootdown_ackOnCore_self _ _
-    (Nat.le_trans (Nat.le_of_eq (drainShootdownsInWindow_frame_roundGeneration st c lo hi)) hhi)
+    (Nat.le_trans (Nat.le_of_eq (drainShootdownsFrom_frame_roundGeneration st c i)) hhi)
 
-/-- **WS-SM SM7.F.3 (PR #854 review)**: the window round step records
+/-- **WS-SM SM7.F.3 (PR #854 review)**: the initiator's round step records
 exactly the round it drained — a core's acknowledged generation after a
-catch-up is its previous value joined with the window's upper bound, and
+catch-up is its previous value joined with the initiator's own round, and
 never more. -/
-@[simp] theorem completeShootdownOnCoreInWindow_ackedGenOnCore_self
-    (st : TlbShootdownState) (c : CoreId) (lo hi : Nat) :
-    (completeShootdownOnCoreInWindow st c lo hi).ackedGenOnCore c =
-      max (st.ackedGenOnCore c) hi := by
-  rw [completeShootdownOnCoreInWindow_eq,
-    acknowledgeShootdown_ackedGenOnCore_self,
-    drainShootdownsInWindow_frame_ackedGen _ c c lo hi]
+@[simp] theorem completeShootdownOnCoreFrom_ackedGenOnCore_self
+    (st : TlbShootdownState) (c i : CoreId) :
+    (completeShootdownOnCoreFrom st c i).ackedGenOnCore c =
+      max (st.ackedGenOnCore c) (st.openedThroughOnCore i) := by
+  rw [completeShootdownOnCoreFrom_eq, acknowledgeShootdown_ackedGenOnCore_self,
+    drainShootdownsFrom_frame_ackedGen _ c c i]
 
-/-- **WS-SM SM7.F.3 (PR #854 review, the headline)**: a catch-up whose
-window stops below a foreign round's generation does **not** acknowledge
-that round.
+/-- **WS-SM SM7.F.3 (PR #854 review, the headline)**: a catch-up whose own
+round is below a foreign round's generation does **not** acknowledge that
+round.
 
-The acknowledgment dual of `completeShootdownOnCoreInWindow_preserves_foreign`:
-that lemma says the foreign *descriptors* survive the drain, this one
-says the foreign *round* is still owed.  Together they are what makes a
+The acknowledgment dual of `completeShootdownOnCoreFrom_preserves_foreign`:
+that lemma says the foreign *descriptors* survive the drain, this one says
+the foreign *round* is still owed.  Together they are what makes a
 concurrently-committed round's work genuinely outstanding in the model
 rather than merely present-but-declared-done. -/
-theorem completeShootdownOnCoreInWindow_not_acks_foreign
-    {st : TlbShootdownState} {c : CoreId} {lo hi g : Nat}
-    (hW : st.ackedGenOnCore c < g) (hout : hi < g) :
-    (completeShootdownOnCoreInWindow st c lo hi).ackedGenOnCore c < g := by
-  rw [completeShootdownOnCoreInWindow_ackedGenOnCore_self]
+theorem completeShootdownOnCoreFrom_not_acks_foreign
+    {st : TlbShootdownState} {c i : CoreId} {g : Nat}
+    (hW : st.ackedGenOnCore c < g) (hout : st.openedThroughOnCore i < g) :
+    (completeShootdownOnCoreFrom st c i).ackedGenOnCore c < g := by
+  rw [completeShootdownOnCoreFrom_ackedGenOnCore_self]
   exact Nat.max_lt.mpr ⟨hW, hout⟩
 
-/-- **WS-SM SM7.F.3 (PR #854 review)**: the window round step preserves
-well-formedness, for a window that does not reach past the round counter.
-
-The hypothesis is the honest one and the live seam supplies it: the
-catch-up's window upper bound is the *post*-commit generation, and the
-catch-up runs on that post-state, so `hi ≤ roundGeneration` holds
-there.  A window claiming to discharge a round that has not been opened
-is exactly the state this invariant exists to exclude. -/
-theorem completeShootdownOnCoreInWindow_preserves_ackBounded
-    {st : TlbShootdownState} (hW : ackBounded st) (c : CoreId) {lo hi : Nat}
-    (hhi : hi ≤ st.roundGeneration) :
-    ackBounded (completeShootdownOnCoreInWindow st c lo hi) := by
-  rw [completeShootdownOnCoreInWindow_eq]
+/-- **WS-SM SM7.F.3 (PR #854 review)**: the initiator's round step preserves
+well-formedness, for an initiator whose own round has been opened (every
+round open records a generation it has just minted, so the live seam has
+this from `ackBounded`'s companion `openedBounded`). -/
+theorem completeShootdownOnCoreFrom_preserves_ackBounded
+    {st : TlbShootdownState} (hW : ackBounded st) (c i : CoreId)
+    (hhi : st.openedThroughOnCore i ≤ st.roundGeneration) :
+    ackBounded (completeShootdownOnCoreFrom st c i) := by
+  rw [completeShootdownOnCoreFrom_eq]
   exact acknowledgeShootdown_preserves_ackBounded
-    (drainShootdownsInWindow_preserves_ackBounded hW c lo hi) c
-    (Nat.le_trans hhi
-      (Nat.le_of_eq (drainShootdownsInWindow_frame_roundGeneration st c lo hi).symm))
+    (drainShootdownsFrom_preserves_ackBounded hW c i) c
+    (Nat.le_trans hhi (Nat.le_of_eq (drainShootdownsFrom_frame_roundGeneration st c i).symm))
 
-/-- **WS-SM SM7.F.3**: the window round step frames every other core's
+/-- **WS-SM SM7.F.3**: the initiator's round step frames every other core's
 queue. -/
-theorem completeShootdownOnCoreInWindow_frame_pending (st : TlbShootdownState)
-    {c c' : CoreId} (h : c' ≠ c) (lo hi : Nat) :
-    (completeShootdownOnCoreInWindow st c lo hi).pendingOnCore c' =
-      st.pendingOnCore c' := by
-  rw [completeShootdownOnCoreInWindow_eq, acknowledgeShootdown_frame_pending,
-      drainShootdownsInWindow_frame_pending st h]
+theorem completeShootdownOnCoreFrom_frame_pending (st : TlbShootdownState)
+    {c c' : CoreId} (h : c' ≠ c) (i : CoreId) :
+    (completeShootdownOnCoreFrom st c i).pendingOnCore c' = st.pendingOnCore c' := by
+  rw [completeShootdownOnCoreFrom_eq, acknowledgeShootdown_frame_pending,
+      drainShootdownsFrom_frame_pending st h]
 
-/-- **WS-SM SM7.F.3**: the window round step frames every other core's
+/-- **WS-SM SM7.F.3**: the initiator's round step frames every other core's
 flag. -/
-theorem completeShootdownOnCoreInWindow_frame_ack (st : TlbShootdownState)
-    {c c' : CoreId} (h : c' ≠ c) (lo hi : Nat) :
-    (completeShootdownOnCoreInWindow st c lo hi).ackOnCore c' =
-      st.ackOnCore c' := by
-  rw [completeShootdownOnCoreInWindow_eq, acknowledgeShootdown_ackOnCore_ne _ _ h,
-      drainShootdownsInWindow_frame_ack]
+theorem completeShootdownOnCoreFrom_frame_ack (st : TlbShootdownState)
+    {c c' : CoreId} (h : c' ≠ c) (i : CoreId) :
+    (completeShootdownOnCoreFrom st c i).ackOnCore c' = st.ackOnCore c' := by
+  rw [completeShootdownOnCoreFrom_eq, acknowledgeShootdown_ackOnCore_ne _ _ h,
+      drainShootdownsFrom_frame_ack]
 
-/-- **WS-SM SM7.F.3**: the window round step never allocates a round. -/
-theorem completeShootdownOnCoreInWindow_frame_roundGeneration
-    (st : TlbShootdownState) (c : CoreId) (lo hi : Nat) :
-    (completeShootdownOnCoreInWindow st c lo hi).roundGeneration =
-      st.roundGeneration := rfl
-
-/-- **WS-SM SM7.F.3**: the window round step preserves the capacity
-invariant. -/
-theorem completeShootdownOnCoreInWindow_preserves_pendingBounded
-    {st : TlbShootdownState} (hB : pendingBounded st) (c : CoreId)
-    (lo hi : Nat) :
-    pendingBounded (completeShootdownOnCoreInWindow st c lo hi) :=
+/-- **WS-SM SM7.F.3**: the initiator's round step keeps the lanes tied. -/
+theorem completeShootdownOnCoreFrom_preserves_pendingBounded
+    {st : TlbShootdownState} (hB : pendingBounded st) (c i : CoreId) :
+    pendingBounded (completeShootdownOnCoreFrom st c i) :=
   acknowledgeShootdown_preserves_pendingBounded
-    (drainShootdownsInWindow_preserves_pendingBounded hB c lo hi) c _
+    (drainShootdownsFrom_preserves_pendingBounded hB c i) c _
 
 /-- **WS-SM SM7.F.3 (the bridge, round-step form)**: under the
-round-serialisation regime — every descriptor pending on `c` belongs to
-this commit's window, whose upper bound is the round currently open —
-the generation-selective round step **is** the wholesale
-`completeShootdownOnCore`.
+round-serialisation regime — every descriptor pending on `c` was posted by
+`i`, whose own round is the round currently open — the initiator's round
+step **is** the wholesale `completeShootdownOnCore`.
 
-The `hhi` hypothesis is new in v0.32.113 and is what the regime supplies:
-serialised rounds mean the commit's own window reaches the current
-generation, so acknowledging `hi` and acknowledging `roundGeneration`
-coincide.  Without serialisation they do not — that difference is the
-whole point of the PR #854 review fix, and dropping the hypothesis would
-re-assert the identity the fix exists to deny. -/
-theorem completeShootdownOnCoreInWindow_eq_complete {st : TlbShootdownState}
-    {c : CoreId} {lo hi : Nat}
-    (hall : ∀ d ∈ st.pendingOnCore c, inRoundWindow lo hi d.generation = true)
-    (hhi : hi = st.roundGeneration) :
-    completeShootdownOnCoreInWindow st c lo hi = completeShootdownOnCore st c := by
-  rw [completeShootdownOnCoreInWindow_eq, completeShootdownOnCore_eq,
-      drainShootdownsInWindow_eq_drainShootdowns hall, hhi]
+Without serialisation the acknowledgments differ — that difference is the
+whole point of the PR #854 review fix, and dropping `hhi` would re-assert
+the identity the fix exists to deny. -/
+theorem completeShootdownOnCoreFrom_eq_complete {st : TlbShootdownState}
+    {c i : CoreId} (hB : pendingBounded st)
+    (hall : ∀ d ∈ st.pendingOnCore c, d.initiator = i)
+    (hhi : st.openedThroughOnCore i = st.roundGeneration) :
+    completeShootdownOnCoreFrom st c i = completeShootdownOnCore st c := by
+  rw [completeShootdownOnCoreFrom_eq, completeShootdownOnCore_eq,
+      drainShootdownsFrom_eq_drainShootdowns hB hall, hhi]
 
 /-- **WS-SM SM7.B**: round steps at *distinct* cores commute — each
 step writes only its own core's queue and flag.  This is the
@@ -2420,7 +2376,8 @@ theorem completeShootdownOnCore_comm {c₁ c₂ : CoreId} (h : c₁ ≠ c₂)
     (st : TlbShootdownState) :
     completeShootdownOnCore (completeShootdownOnCore st c₁) c₂ =
       completeShootdownOnCore (completeShootdownOnCore st c₂) c₁ := by
-  refine TlbShootdownState.ext_perCore ?_ ?_ rfl
+  refine TlbShootdownState.ext_perCore ?_ ?_ rfl (fun _ => rfl)
+    (ShootdownLanes.clearTarget_comm _ _ _)
   · intro c
     by_cases h1 : c = c₁
     · subst h1

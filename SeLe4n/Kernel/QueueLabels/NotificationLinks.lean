@@ -77,7 +77,7 @@ theorem tcb_entry {oid : SeLe4n.ObjId} {y : TCB}
     (hI : ∀ nid, y.ipcState = .blockedOnNotification nid →
       notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) = true)
     (hL : WaitRing.TcbLinksIn (threadWordLabel ctx) oid.word y) (hF : WaitRing.Fits oid.word) :
-    notificationEntryLabelsAgree ctx oid (.tcb y) := ⟨hI, hL, hF⟩
+    notificationEntryLabelsAgree ctx oid (.tcb y) := ⟨hI, hL.ringHeld, hF⟩
 
 /-- **A notification's queue word rewritten**, its first waiter and its bound
 thread admitted by the gate. -/
@@ -120,10 +120,11 @@ namespace NtfnLabelsKept
 
 /-- **The first waiter's detach**: the rings close over it, every link
 rewritten to a thread of its holder's label. -/
-theorem detachNtfnHead (st : SystemState) (h : SeLe4n.ThreadId) :
+theorem detachNtfnHead (st : SystemState) (h : SeLe4n.ThreadId)
+    (hH : WaitRing.HeldAt st.objects h.word) :
     NtfnLabelsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st h) := fun _ H =>
   notificationLabelsAgree.of_linkRewrite H (WaitRing.LinkRewrite.removeLinks _ _ _)
-    (H.linksLabelled.removeLinks _ _)
+    (H.linksLabelled.removeLinks _ _ hH)
 
 end NtfnLabelsKept
 
@@ -136,12 +137,41 @@ label: the insertion point the walk finds carries the first waiter's. -/
 theorem linkNtfnWaiter {st : SystemState} {w : SeLe4n.ThreadId} {headCode : UInt64}
     (H : notificationLabelsAgree ctx st)
     (hh : headCode ≠ 0 → threadWordLabel ctx headCode = ctx.threadLabelOf w)
+    (hhH : headCode ≠ 0 → WaitRing.HeldAt st.objects headCode)
+    (hbH : headCode ≠ 0 → WaitRing.insertPoint st.objects headCode w.word ≠ 0 →
+      WaitRing.HeldAt st.objects (WaitRing.insertPoint st.objects headCode w.word))
     (hwF : WaitRing.Fits w.word) (hhF : WaitRing.Fits headCode) :
     notificationLabelsAgree ctx (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode) :=
   of_linkRewrite H (WaitRing.LinkRewrite.insertLinks _ _ _ _)
     (H.linksLabelled.insertLinks hh (fun h0 hb =>
-      (WaitRing.label_insertPoint H.linksLabelled hb).trans (hh h0)) hwF hhF
+      (WaitRing.label_insertPoint H.linksLabelled hb).trans (hh h0)) hhH hbH hwF hhF
       (WaitRing.insertPoint_fits _ _ hhF))
+
+/-- **The parked waiter's own links name threads of its label**, as its record
+holds them: the insertion writes both of its wait links, and the run-leader
+links are labelled for every thread.  The waiter is not yet waiting on the
+ring, so the coherence above reads its pair as cleared; the block that follows
+makes the ring hold it, and needs this. -/
+theorem linkNtfnWaiter_own {st : SystemState} {w : SeLe4n.ThreadId} {headCode : UInt64}
+    (H : notificationLabelsAgree ctx st) (hw0 : w.word ≠ 0)
+    (hh : headCode ≠ 0 → threadWordLabel ctx headCode = ctx.threadLabelOf w)
+    (hhH : headCode ≠ 0 → WaitRing.HeldAt st.objects headCode)
+    (hbH : headCode ≠ 0 → WaitRing.insertPoint st.objects headCode w.word ≠ 0 →
+      WaitRing.HeldAt st.objects (WaitRing.insertPoint st.objects headCode w.word))
+    (hwF : WaitRing.Fits w.word) (hhF : WaitRing.Fits headCode) (x : TCB)
+    (hx : (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode).objects[w.toObjId]? = some (.tcb x)) :
+    WaitRing.TcbLinksIn (threadWordLabel ctx) w.toObjId.word x := by
+  obtain ⟨-, hL, -⟩ := linkNtfnWaiter H hh hhH hbH hwF hhF _ _ hx
+  have own := WaitRing.ownLinks_insertLinks H.linksLabelled hw0 hwF hh
+    (fun h0 hb => (WaitRing.label_insertPoint H.linksLabelled hb).trans (hh h0)) hhH hbH hhF
+    (WaitRing.insertPoint_fits _ _ hhF)
+  have e : ∀ f : TCB → UInt64, WaitRing.tcbWordAt
+      (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode).objects f w.word = f x := fun f => by
+    unfold WaitRing.tcbWordAt; rw [show WaitRing.keyOf w.word = w.toObjId from rfl, hx]
+  unfold _root_.SeLe4n.Kernel.linkNtfnWaiter at e
+  dsimp only at e
+  rw [e, e] at own
+  exact ⟨own.1, own.2, by simpa using hL.2.2.1, by simpa using hL.2.2.2⟩
 
 end notificationLabelsAgree
 
@@ -152,7 +182,7 @@ open notificationLabelsAgree in
 rings close over it, and the queue's new first waiter is its successor (of its
 label, the notification's) or the old first waiter. -/
 theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) :
     NtfnLabelsKept st (_root_.SeLe4n.Kernel.removeFromNotificationWaitQueue st t) := fun ctx H => by
   unfold _root_.SeLe4n.Kernel.removeFromNotificationWaitQueue
   split
@@ -164,11 +194,17 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
         dsimp only
         have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
         have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
-        obtain ⟨hSelf, ⟨hNx, -, -, -⟩, -⟩ := H _ _ hTo
+        have hHt : tcb.Holds :=
+          ⟨by rw [hI]; rfl, hRings.unqueued hTo (by rw [hI]; rfl)⟩
+        obtain ⟨hSelf, hL, -⟩ := H _ _ hTo
+        rw [TCB.ringHeld_of_holds hHt] at hL
+        obtain ⟨hNx, -, -, -⟩ := hL
         have hG : notificationFlowGate ctx oid t = true := hSelf oid hI
         obtain ⟨hB, hH, hHF⟩ := H _ _ hNo
         have H1 := of_linkRewrite H (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode t.word)
-          (H.linksLabelled.removeLinks _ _)
+          (H.linksLabelled.removeLinks _ _ fun x hx => by
+            rw [show WaitRing.keyOf t.word = t.toObjId from rfl, hTo] at hx
+            cases hx; exact hHt)
         have hI1 : (WaitRing.removeLinks st.objects notif.waitHeadCode t.word).invExt :=
           (WaitRing.LinkRewrite.removeLinks _ _ _).1 hInv
         refine notificationLabelsAgree.insert (st := { st with

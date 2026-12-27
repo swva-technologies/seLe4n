@@ -894,9 +894,8 @@ theorem enqueueRefusal?_of_receiveReadsKept {s' s : SystemState} (h : receiveRea
         all_goals try rfl
         next t' t =>
           have e1 : t'.ipcState = t.ipcState := (congrArg TCB.ipcState hT : (tcbOffBinding t').ipcState = (tcbOffBinding t).ipcState)
-          have e2 : t'.waitNextCode = t.waitNextCode := (congrArg TCB.waitNextCode hT : (tcbOffBinding t').waitNextCode = (tcbOffBinding t).waitNextCode)
           have hAll : ∀ tl, (lookupTcb s' tl).isSome = (lookupTcb s tl).isSome := h.kinds.lookupTcb
-          simp only [e1, e2]
+          simp only [e1]
 
 theorem receiveReadsKept_markKeyChangeFrom (pre st : SystemState) (tid : SeLe4n.ThreadId) :
     receiveReadsKept (markKeyChangeFrom pre st tid) st :=

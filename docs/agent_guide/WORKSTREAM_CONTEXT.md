@@ -4,7 +4,7 @@
 > assume.  Moved verbatim from `CLAUDE.md` (and its former `AGENTS.md` mirror) so the
 > auto-loaded agent guidance stays small; only relative link targets were
 > rewritten.  The sections for **closed** workstreams (WS-RA, WS-OD, WS-RM,
-> WS-HP, WS-LC, WS-ZA, WS-RB) are archived verbatim in
+> WS-HP, WS-LC, WS-ZA, WS-RB, WS-WQ) are archived verbatim in
 > [`docs/dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md`](../dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md).
 > Workstream status is canonical in
 > [`docs/REGISTERED_DEBT.md`](../REGISTERED_DEBT.md); per-version detail is in
@@ -117,7 +117,8 @@ and the heap capacity check (`CarveRequest.heapAdmitted`) retires. Rows UC1–UC
 and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default taken) are in
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
-closes. UC6 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+closes. UC6 landed at `v0.37.207` (no kernel path grows the object store).
+UC7 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object
@@ -641,29 +642,6 @@ use is `noncomputable` (`decEqVia` for equality), its computable copy in
 proofs and tests use is `noncomputable`; tests reach it through its generated
 copy, so never keep it computable for a suite.
 
-### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194; WQ2.1 v0.37.199)
-
-The endpoint and notification wait queues become seL4 MCS's: waiters by base
-priority, first-come within a priority, re-sorted on a priority change
-(`reorderEP` / `reorderNTFN`), linked through one thread link pair the run
-queue will share. The queue is a ring, so the object stores one word (its
-head), and the insert walks only the first waiter of each priority run, at
-most 256 steps. WQ1.1 built the ring library (`SeLe4n/Kernel/IPC/WaitRing/`)
-and WQ1.2 moved notifications onto it, priority change included
-(`reprioritiseThread`). WQ2.1 moved endpoints onto the same pair: one word
-and a side bit, the dual queue deleted, a priority change re-sorting an
-endpoint waiter too (`requeueEpWaiter`), and the endpoint bounded-wait
-corollary (`endpoint_waits_served_within`). WQ3.1 closed each ready bucket
-into a ring over the run links (one head word per bucket), and WQ3.2 packed
-each link pair into one word of two 32-bit thread codes. The run queue on the
-shared pair (WQ3.3) and the closure (WQ3.4) follow. Plan:
-[`WAIT_QUEUE_PLAN.md`](../planning/WAIT_QUEUE_PLAN.md).
-**Standing constraints for new code until it lands:** a thread off every
-wait ring (endpoint or notification) holds no wait or run-leader links; any write that changes
-the priority of a thread that may be waiting goes through
-`reprioritiseThread`; every SMP lock footprint that relinks a ring names the
-ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).
-
 ### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-CB and before WS-VZ, the owner's placement, 2026-12-24)
 
 seL4's caveats name kernel operations that cannot be preempted and leave
@@ -860,6 +838,7 @@ in the same change.
 | WS-ZA | [`ZERO_ALLOCATION_SYSCALL_PLAN.md`](../dev_history/planning/ZERO_ALLOCATION_SYSCALL_PLAN.md); its decisions are `WS-ZA D1`–`D5` | v0.37.0 |
 | WS-ZA ZA5.4 parts 11–41 | [`UNTYPED_RESET_PLAN.md`](../dev_history/planning/UNTYPED_RESET_PLAN.md); part *n* is the plan's row *n* (`WS-ZA ZA5.4 part 24`) | v0.37.0 |
 | WS-RB | [`RPI5_MACHINE_BOOT_PLAN.md`](../dev_history/planning/RPI5_MACHINE_BOOT_PLAN.md) | v0.37.30 |
+| WS-WQ | [`WAIT_QUEUE_PLAN.md`](../dev_history/planning/WAIT_QUEUE_PLAN.md) | v0.37.210 |
 
 WS-SM's open phase, SM10, keeps its plan under `docs/planning/` (see
 **Plans** above).  WS-RC's other phases are in the live
@@ -2697,6 +2676,17 @@ Plan: [`docs/planning/SMP_BOOT_PATH_PLAN.md`](../../docs/planning/SMP_BOOT_PATH_
 These are *current facts about the tree*, not history — they change what new
 code may assume:
 
+- **Every wait queue and run queue is a ring through one packed link pair
+  per thread (WS-WQ, closed `v0.37.210`).**  The pair belongs to whichever
+  queue the thread state names: a thread on a wait ring (`ringWait?` some) is
+  off every run queue, a thread queued to run (`runCoreCode < numCores`) is
+  ready, and a thread on neither holds a zero pair (`waitRingsConsistent`).
+  No write checks ownership, so a new transition that blocks, wakes, cancels
+  or moves a thread proves that fact kept.  A ring reads a thread through
+  `TCB.ringHeld`; a priority change of a thread that may wait goes through
+  `reprioritiseThread`; every SMP lock footprint that relinks a ring names
+  the ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`); a
+  thread id enqueued to run is linkable (`ThreadId.isLinkable`).
 - **Every QEMU lane boots `raspi5b` first (WS-RB, closed `v0.37.30`).**  A
   board-dependent constant the HAL reads is a `BoardMap` field
   (`rust/sele4n-hal/src/board.rs`), never a literal in the module that uses it;
@@ -2921,7 +2911,7 @@ code may assume:
   `ipcTransferSingleCap` is one function, so a receive that dequeues a
   caps-bearing sender mints a derivation node and adds an edge exactly as a send
   does; RR7.7 declared that on the two sending arms and RR7.11 on the two
-  receiving ones, and `capsCarryingIpcArms_footprints_share_serialization` is the
+  receiving ones, and `stateLevelLock_written_by_capsCarryingIpcArms` is the
   statement that no two of the four are ever disjoint.  (3) **`maxLockSetSize` is
   21** (PR #894's review; 16 at `v0.35.4`, 14 at OD3.13, 13 at OD3.7, 11 at OD3.5,
   9 at RR7.11, 8 before that): the widest declared
@@ -5795,7 +5785,7 @@ code may assume:
 - **...and the first eight arms' footprints are proved not to be false** (WS-RR
   RR8.12 Cut C6a, `v0.35.174`).  A footprint that omits a slot the transition
   writes is **false**, and the 2PL serialisation results,
-  `boundedWait_under_2pl` and the CC-5 contention bound are then *silent* about
+  `KernelExecution.boundedWait_under_2pl` and the CC-5 contention bound are then *silent* about
   that slot rather than conservative —
   `UncoveredLockDomain.syscallSeamSchedulerDomain` was the register entry saying
   the scheduler domain had not met that standard at the syscall seam (retired at
@@ -6919,7 +6909,7 @@ code may assume:
   statement about the deployed lock's admission order goes through `queuedSim`
   (`Locks/QueuedRwLockRefinement.lean`), whose ghost ledger is pinned to the
   machine words by `QueuedTicketWf` and whose capstones are
-  `queuedRwLock_refines_rwLockSpec` / `queuedRwLock_admits_in_spec_order`.
+  `RwLockState.refined_by_queuedRwLock` / `RwLockState.waiters_hold_queuedRwLock_tickets_in_order`.
   Those were proved **before** RR6.10 repointed the pool, so no released
   version carried an unrefined core lock, and the ordering is the rule for any
   future lock switch: the refinement lands first.  (2) **Cite the premise-free
@@ -6927,7 +6917,7 @@ code may assume:
   `rust_rwLock_refines_lean_via_rustImplementsRwLock` still take
   `ListBlockBisim` — which is their own conclusion, one block at a time — and
   are kept only as the general forms.  The results that assert something are
-  the `_honest` ones (`rust_rwLock_refines_lean_honest`,
+  the `_honest` ones (`RwLockState.refined_by_rust_rwLock_honest`,
   `…_via_rustImplementsRwLock_honest`, `rust_rwLock_refines_lean_from_unheld`),
   derived from the trace-shape predicate `honestBlock` through
   `listHonestBlocks_listBlockBisim`.  The same shape rule applies to new
@@ -6985,7 +6975,7 @@ code may assume:
   "`c` *leaves the queue*" is satisfied by a withdrawal and is unchanged
   (`rwLock_writer_admitted_within_release_budget`); a theorem concluding "`c`
   *becomes the holder*" is false of a window in which `c` withdraws, so
-  `rwLock_writer_liveness`, `rwLock_queued_liveness`, `rwLock_reader_liveness`
+  `rwLock_writer_liveness`, `rwLock_queued_liveness`, `RwLockExecution.reader_liveness`
   and every `admissionStep*_bounded` now take an explicit
   `RwLockExecution.noCancelIn c k₁ k₂` premise.  It narrows by `.mono`, and a
   concrete trace discharges it through the decidable whole-trace form
@@ -7023,7 +7013,7 @@ code may assume:
   the live entries and retire tombstones between them, because the old
   `promoteOps` gave promoted readers *consecutive* tickets, which a mid-queue
   withdrawal falsifies.  (5) **The FIFO capstone is about position, not
-  arithmetic**: `queuedRwLock_admits_in_spec_order` says the `i`-th waiter is
+  arithmetic**: `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` says the `i`-th waiter is
   the `i`-th live entry, holding some outstanding ticket — a sharper claim
   than the `now_serving + offset + i` it replaces, since that formula is
   simply false once anything has withdrawn.
@@ -7460,11 +7450,11 @@ code may assume:
   one lemma per primitive the operation is built from, composed by
   `preservesFieldsOutside_trans`, never by a second reading of the operation.
 - **Every declared `LockSet` footprint carries a size bound, stated at its own
-  arity** (WS-RR RR7.18, v0.34.69).  `boundedWait_under_2pl`, the
+  arity** (WS-RR RR7.18, v0.34.69).  `KernelExecution.boundedWait_under_2pl`, the
   `KernelOperation` invariant and the WCRT surface all take
   `S.size ≤ maxLockSetSize` as a premise, so a footprint without one is a
   transition that reasoning is **silent** about — worse than one it bounds
-  loosely.  `lockSetTransitions_within_bound` is a hand-written conjunction and
+  loosely.  `maxLockSetSize_bounds_ipcLockSets` is a hand-written conjunction and
   had 31 of the tree's **47** footprints; the missing thirteen included every
   state-resolved `*OnCore` form, which is what RR7.12's bracket actually
   acquires.  New code must respect two things.  (1) **The bound is stated over

@@ -1049,7 +1049,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "let pprevConsistent[^\n]*(\n(
 # writes (the wake and the priority-inheritance revert) left to the caller,
 # so the cancellation reclaim can reuse it without touching the run queues —
 # `cancelIpcBlocking_scheduler_eq` has four consumers and must stay true.
-run_check "INVARIANT" rg -n '^def abortPendingIpcOnEndpoint($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Timeout.lean
+run_check "INVARIANT" rg -n '^noncomputable def abortPendingIpcOnEndpoint($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Timeout.lean
 run_check "INVARIANT" rg -n '^theorem abortPendingIpcOnEndpoint_preserves_objects_invExt($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Timeout.lean
 run_check "INVARIANT" rg -n '^theorem abortPendingIpcOnEndpoint_scheduler_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Timeout.lean
 # Relation, not presence: `timeoutThread` must be the prefix *composed with*
@@ -1345,8 +1345,8 @@ run_check "INVARIANT" rg -n '^def descheduledHolderHigh($|[ ({:\[\]])' SeLe4n/Ke
 # labels every entry carries, and the reply-arm corollary is retired.
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem cancelIpcBlockingOnCore_cancellation_NI\n[^\n]*\n[^\n]*\n[^\n]*\n    \(hValid : LabelingContextValid ctx\)\n    \(hVictimHigh : threadObservable ctx observer victim = false\)\n    \(hObjInv : st\.objects\.invExt\)\n    \(hQ : endpointQueueLabelsAgree ctx st\) \(hN : notificationLabelsAgree ctx st\)\n" SeLe4n/Kernel/IPC/CrossCore/CancellationNI.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem cancelIpcBlockingOnCore_cancellation_NI_smp\n[^\n]*\n[^\n]*\n[^\n]*\n    \(hValid : LabelingContextValid ctx\)\n    \(hVictimHigh : threadObservable ctx observer victim = false\)\n    \(hObjInv : st\.objects\.invExt\)\n    \(hQ : endpointQueueLabelsAgree ctx st\) \(hN : notificationLabelsAgree ctx st\)\n" SeLe4n/Kernel/IPC/CrossCore/CancellationNI.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^theorem cancelIpcBlocking_preserves_projection_high[^\n]*(\n([ \t][^\n]*)?)*removeFromBlockingEndpoint_preserves_projection_high ctx observer st victim e hValid\n        hVictimHigh hQ hN hT hObjInv" SeLe4n/Kernel/IPC/CrossCore/CancellationNI.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^theorem cancelIpcBlocking_preserves_projection_high[^\n]*(\n([ \t][^\n]*)?)*removeFromNotificationWaitQueue_preserves_projection_high ctx observer st victim hValid\n        hVictimHigh hN hObjInv" SeLe4n/Kernel/IPC/CrossCore/CancellationNI.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^theorem cancelIpcBlocking_preserves_projection_high[^\n]*(\n([ \t][^\n]*)?)*removeFromBlockingEndpoint_preserves_projection_high ctx observer st victim e hValid\n        hVictimHigh hQ hN hT\x27 hObjInv" SeLe4n/Kernel/IPC/CrossCore/CancellationNI.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^theorem cancelIpcBlocking_preserves_projection_high[^\n]*(\n([ \t][^\n]*)?)*removeFromNotificationWaitQueue_preserves_projection_high ctx observer st victim hValid\n        hVictimHigh hN hRings hObjInv" SeLe4n/Kernel/IPC/CrossCore/CancellationNI.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem removeFromBlockingEndpoint_preserves_projection_high[^\n]*(\n([ \t][^\n]*)?)*endpointObjectHigh_of_admittedThreadHigh ctx observer e victim hValid" SeLe4n/Kernel/IPC/CrossCore/CancellationNI.lean'
 run_negative_check "INVARIANT" rg -n 'hTeardownProj|cancelIpcBlockingOnCore_reply_cancellation_NI' --glob '*.lean' SeLe4n tests
 # Its Lean surface is the section `CrossCoreCancellationNI` of tests/InvariantSurfaceChecks.lean,
@@ -3455,7 +3455,7 @@ run_check "INVARIANT" rg -n -U '^              if !heapOk then\n                
 # conjunction, so the compiled dispatch never performs a carve the heap cannot
 # hold; which refusal answers is the refusal's order, where the heap is last.
 run_check "INVARIANT" rg -n -U '^@\[inline\] noncomputable def untypedRetypeAdmittedAt [^\n]*\n[^\n]*\n  req\.heapAdmitted st childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^noncomputable def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes st childId ≤ st\.machine\.kernelHeapFreeBytes\)$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^noncomputable def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes ≤ st\.machine\.kernelHeapFreeBytes\) && st\.objects\.fits childId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 # The routed retype arm answers every refusal of the window from the checks'
 # words (`untypedRetypeWindowRefusalCode`) before any write, then makes the
 # carves in place (`untypedRetypeWindowCode`), so the general path (a second
@@ -3783,7 +3783,7 @@ run_check "INVARIANT" rg -n '^theorem RecordsStage\.of_step($|[ ({:\[\]])' SeLe4
 # notification-queue links and a notification's bound thread and queue ends, so
 # every records frame keeps them; the writes of those fields are core frames
 # (`RecordsCoreFrame`, the view without them), which keep the kernel records only.
-run_check "INVARIANT" rg -U -n '^(noncomputable )?def _root_\.SeLe4n\.Model\.TCB\.recordView \(t : TCB\) : TcbRecordView :=\n  ⟨t\.ipcState, t\.threadState, t\.pendingFault\.isSome, t\.waitPrevCode, t\.waitNextCode,\n    t\.runLeadPrevCode, t\.runLeadNextCode⟩$' SeLe4n/Kernel/KernelRecords/Frame.lean
+run_check "INVARIANT" rg -U -n '^(noncomputable )?def _root_\.SeLe4n\.Model\.TCB\.recordView \(t : TCB\) : TcbRecordView :=\n  ⟨t\.ipcState, t\.threadState, t\.pendingFault\.isSome, t\.ringHeld\.waitPrevCode,\n    t\.ringHeld\.waitNextCode, t\.runLeadPrevCode, t\.runLeadNextCode⟩$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -U -n '^(@\[inline\] )?(noncomputable )?def _root_\.SeLe4n\.Model\.Notification\.recordView \(n : Notification\) : NtfnRecordView :=\n  \(n\.boundTCBCode, n\.waitHeadCode\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^  \| some \(\.notification n\) => some \(\.inr \(\.inr \(\.inl n\.recordView\)\)\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^structure RecordsCoreFrame($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Frame.lean
@@ -4297,10 +4297,10 @@ run_check "INVARIANT" rg -n -F "((∃ e', (endpointReplyOnCore tid prevCaller ms
 run_check "INVARIANT" rg -n '^theorem replyRecvTransferStoppedState_induct($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingEntry.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvTransferStoppedState_mappingStage($|[ ({:\[\]])' SeLe4n/Kernel/MappingRecordStage/Entry.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvTransferStoppedState_stepCovers($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Entry.lean
-# The queue labels' growth at the server on its endpoint, and the lending labels on a well-formed
-# chain, hold across a refused reply-receive (WS-SX SX34).
+# The queue labels (a frame: the refusal grows no queue), and the lending labels on a
+# well-formed chain, hold across a refused reply-receive (WS-SX SX34).
 run_check "INVARIANT" rg -n '^theorem replyRecvTransferStoppedState_objects_invExt($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingEntry.lean
-run_check "INVARIANT" rg -n -U '^theorem QueueLabelsGrowFrame\.replyRecvTransferStoppedState [^\n]*\n(    [^\n]*\n)*    QueueLabelsGrowFrame tid epId st\n      \(replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st\)' SeLe4n/Kernel/QueueLabels/Entry.lean
+run_check "INVARIANT" rg -n -U '^theorem QueueLabelsFrame\.replyRecvTransferStoppedState [^\n]*\n(    [^\n]*\n)*    QueueLabelsFrame st\n      \(_root_\.SeLe4n\.Kernel\.replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st\)' SeLe4n/Kernel/QueueLabels/Entry.lean
 run_check "INVARIANT" rg -n '^theorem QueueLabelsStage\.replyRecvTransferStoppedState($|[ ({:\[\]])' SeLe4n/Kernel/QueueLabels/Entry.lean
 # A refused receive and a refused post-receive donation report the nothing-received outcome, so the
 # reply-receive's footprint names that outcome's cores on both error arms (WS-SX SX34): the receive's
@@ -4428,7 +4428,7 @@ run_check "INVARIANT" rg -n '^        rcases hA\.capFault_none_of_dispatch hRegs
 run_check "INVARIANT" rg -n -U '^theorem replyRecvTransferStoppedState_runQueueEntryStage [^\n]*\n(    [^\n]*\n)*    SystemState\.RunQueueEntryStage st\n      \(replyRecvTransferStoppedState epId tid rid prevCaller label msg grant c st\) := by' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Entry.lean
 # A refused reply-receive's stopped state keeps the kernel records (WS-SX SX34).
 run_check "INVARIANT" rg -n -U '^theorem RecordsStage\.replyRecvTransferStoppedState [^\n]*\n(    [^\n]*\n)*    RecordsStage st \(_root_\.SeLe4n\.Kernel\.replyRecvTransferStoppedState epId tid rid prevCaller\n      label msg grant c st\) := by' SeLe4n/Kernel/KernelRecords/SyscallEntry.lean
-run_check "INVARIANT" rg -n '^theorem RecordsFrame\.replyRecvNothingReceived($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/SyscallEntry.lean
+run_check "INVARIANT" rg -n '^theorem RecordsCoreFrame\.replyRecvNothingReceived($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/SyscallEntry.lean
 # A refused reply-receive's stopped state blocks no thread but its caller (WS-SX SX34).
 run_check "INVARIANT" rg -n -U '^theorem replyRecvTransferStoppedState_readyKeptStage [^\n]*\n(    [^\n]*\n)*    readyKeptStage \(· = tid\) st\n      \(replyRecvTransferStoppedState epId tid rid prevCaller label msg grant c st\) := by' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SyscallReadiness.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvNothingReceived_runQueueStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Ipc.lean
@@ -4531,7 +4531,7 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem cancelEndpointQueue_eq_impl($|[
 # seL4's `restart_thread_if_no_fault`: the compiled endpoint walk passes the
 # waiter's fault, asked of its kind code (no decoded record), to the cancel, and
 # a faulted waiter is popped and left `Inactive` with no wake.
-run_check "INVARIANT" rg -n '^theorem storeEndpointWaiterCancelled_readyEntry($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SyscallReadiness.lean
+run_check "INVARIANT" rg -n '^theorem storeEndpointWaiterCancelled_readyKeptStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SyscallReadiness.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointWaiterFaulted_runQueueEntryStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
 # WS-ZA ZA6.34: a middle reply's final delete, and the delete of a stack top
 # whose context is gone, read the frame links off the links themselves (seL4's
@@ -4558,10 +4558,10 @@ run_check "INVARIANT" rg -n -U 'def finaliseThreadSuspend [^\n]*\n  match st\.ge
 run_check "INVARIANT" rg -n -U '@\[inline\] def finalisedSuspendMark \(t : TCB\) : TCB :=\n  \{ t with threadState := \.Inactive, pendingMessage := none \}' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^theorem finalisedSuspendMark_keepsIpcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllPreservation.lean
 run_negative_check "INVARIANT" rg -n 'pendingMessage\.isNone' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-# A dequeue leaves the removed thread on no core with its own run links
-# cleared (the retire's quiescence reads all five), in the spec and the compiled
+# A dequeue leaves the removed thread on no core with its shared link pair
+# cleared (the retire's quiescence reads it), in the spec and the compiled
 # object-table form alike.
-run_check "INVARIANT" rg -n -U '@\[inline\] def TCB\.detachRun \(tcb : TCB\) : TCB :=\n  \{ tcb with runCoreCode := SeLe4n\.Kernel\.Concurrency\.numCores, runPrevCode := 0, runNextCode := 0 \}' SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean
+run_check "INVARIANT" rg -n -U '@\[inline\] def TCB\.detachRun \(tcb : TCB\) : TCB :=\n  \{ tcb with runCoreCode := SeLe4n\.Kernel\.Concurrency\.numCores, waitPrevWord := 0, waitNextWord := 0 \}' SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean
 run_check "INVARIANT" rg -n -U 'def runUnlinkLinks [^\n]*\n(  let [^\n]*\n){2}  st2\.mapTcbInPlace t TCB\.detachRun$' SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean
 run_check "INVARIANT" rg -n -U 'def unlinkLinkObjects [^\n]*\n[^\n]*\n(  let [^\n]*\n){2}  o2\.mapValueAt t\.toObjId \(KernelObject\.mapTcb TCB\.detachRun\)$' SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean
 run_check "INVARIANT" rg -n -U 'def finaliseThreadReleaseCores \(st : SystemState\) \(tid : SeLe4n\.ThreadId\) : SystemState :=\n  \{ st with machine := st\.machine\.releaseThread tid \}' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
@@ -4692,7 +4692,7 @@ run_check "INVARIANT" rg -n '^def _root_\.SeLe4n\.Model\.SystemState\.faultRecor
 run_check "INVARIANT" rg -n '^theorem threadHasPendingFault_eq_false_of_faultRecordParked($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Fault.lean
 run_check "INVARIANT" rg -n '^theorem faultRecordParked_restoreToReadyStaging($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Fault.lean
 run_check "INVARIANT" rg -n '^theorem abortPendingIpcOnEndpoint_faultRecordParked($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Fault.lean
-run_check "INVARIANT" bash -lc 'rg -n -U "^def abortPendingIpcOnEndpoint[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/IPC/Operations/Timeout.lean | rg -F "pendingReceiveReplyCode := 0 } none) .ready"'
+run_check "INVARIANT" bash -lc 'rg -n -U "^noncomputable def abortPendingIpcOnEndpoint[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/IPC/Operations/Timeout.lean | rg -F "pendingReceiveReplyCode := 0 } none) .ready"'
 run_check "INVARIANT" rg -n '^theorem retirePendingFaultForResume_savedRegsKeptOffCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegisters.lean
 run_check "INVARIANT" rg -n '^private def runCancelledFaultChecks($|[ ({:\[\]])' tests/FaultHandlingSuite.lean
 run_check "INVARIANT" rg -n '^  runCancelledFaultChecks$' tests/FaultHandlingSuite.lean
@@ -4908,7 +4908,7 @@ run_check "INVARIANT" rg -n '^theorem finaliseReply_hidden($|[ ({:\[\]])' SeLe4n
 run_negative_check "INVARIANT" rg -n 'finaliseThreadCleanup' SeLe4n
 run_check "INVARIANT" rg -n '^theorem finaliseSchedContextCleanup_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^theorem finaliseThread_closed($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllFrame.lean
-run_check "INVARIANT" rg -n '^theorem finaliseFinalObject_runQueueEntryStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
+run_check "INVARIANT" rg -n '^theorem finaliseFinalObject_runQueueEntryStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllReachability.lean
 run_negative_check "INVARIANT" rg -n '^theorem finaliseFinalObject_runQueueStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
 run_check "INVARIANT" rg -n '^theorem finaliseThread_hidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/FinaliseProjection.lean
 # v0.36.135: a final delete cancels an endpoint- or notification-blocked thread
@@ -4990,9 +4990,7 @@ run_negative_check "INVARIANT" rg -n 'childListAdopt|childListErase|childListReb
 # WS-SX SX43 (review): a released ASID's round retires the ASID on the
 # executing core's own view, in the specification and as compiled, and the
 # final-delete retire keeps every core's cached translations admissible.
-run_check "INVARIANT" rg -n -U 'noncomputable def asidReleaseRound \(executingCore[^\n]*\n[^\n]*\n  if a = SeLe4n\.ASID\.invalid then s else\n  Architecture\.tlbShootdownBroadcastCoalescing\n    \(Architecture\.tlbInvalidateOnCore \{ s with tlb := adapterFlushTlbByAsid s\.tlb a \}\n      executingCore \(Architecture\.encodeAsidInvalidation a\)\)\n    executingCore \(Architecture\.shootdownTargets executingCore\)\n    \(Architecture\.encodeAsidInvalidation a\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
-run_check "INVARIANT" rg -n -U 'def asidReleaseRoundImpl \(executingCore[^\n]*\n[^\n]*\n  if a = SeLe4n\.ASID\.invalid then s else\n  Architecture\.tlbShootdownBroadcastAsid\n    \(Architecture\.tlbInvalidateOnCore \{ s with tlb := adapterFlushTlbByAsid s\.tlb a \}\n      executingCore \(Architecture\.encodeAsidInvalidation a\)\)\n    executingCore \(Architecture\.shootdownTargets executingCore\) a$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem asidReleaseRound_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
+run_check "INVARIANT" rg -n -U '^def asidReleaseRound \(executingCore[^\n]*\n[^\n]*\n  if a = SeLe4n\.ASID\.invalid then s else\n  Architecture\.tlbShootdownBroadcastCoalescing\n    \(Architecture\.tlbInvalidateOnCore \{ s with tlb := adapterFlushTlbByAsid s\.tlb a \}\n      executingCore \(Architecture\.encodeAsidInvalidation a\)\)\n    executingCore \(Architecture\.shootdownTargets executingCore\)\n    \(Architecture\.encodeAsidInvalidation a\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
 run_check "INVARIANT" rg -n '^theorem asidReleaseRound_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem retireMemoryObject_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_negative_check "INVARIANT" rg -n 'unrecordChild|untypedWithoutChild' SeLe4n
@@ -5177,7 +5175,7 @@ run_check "INVARIANT" rg -n '^theorem cspaceRecordFrameMapping_preserves_capabil
 # PR #956 review: the map rewrites a CNode whose slots' links a capability
 # operation may relink, so it declares the tree's subject and meets every link writer.
 run_check "INVARIANT" rg -n '^theorem lockSet_vspaceMap_stateLevel_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
-run_check "INVARIANT" rg -n '^theorem vspaceMap_capabilityOps_share_serialization($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
+run_check "INVARIANT" rg -n '^theorem stateLevelLock_shared_by_vspaceMap_and_capabilityOps($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n 'RETIRED: the non-finalising delete left the deleted capability.s mapping in place' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n 'a stale record removes nothing: the other frame.s mapping survives' tests/VSpaceCapabilityBindingSuite.lean
 run_negative_check "INVARIANT" rg -n 'untypedResetUnmap' SeLe4n tests
@@ -5192,7 +5190,7 @@ run_check "INVARIANT" rg -n -U '                    Some\(decoded\) => \{(\n([ \
 run_check "INVARIANT" rg -n -U '                if op\.op_tag == ASIDE1_OP_TAG \{\n                    evict_retired_translation\(op\.asid\);\n                \}\n            \}\n        \}\n        _ => evict_user_translation\(\),\n    \}\n    crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n '^pub const fn translation_retired_by\(ttbr0: u64, retired: u16\) -> bool \{$' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n 'the revocation retires both roots and the frame, releasing the roots. ASIDs' tests/VSpaceCapabilityBindingSuite.lean
-run_check "INVARIANT" rg -n -F '(Architecture.shootdownPostedOps st1 stLive).contains (Architecture.encodeAsidInvalidation one))' tests/VSpaceCapabilityBindingSuite.lean
+run_check "INVARIANT" rg -n -F '(SeLe4n.Testing.owedBy stLive Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))' tests/VSpaceCapabilityBindingSuite.lean
 # WS-BP BP7.1 (v0.36.11): a thread runs in a carved address space.  The
 # space change refuses a thread the STATE runs or blocks, not only one whose
 # stored flag says so; the retired flag-only guard must not come back.
@@ -5227,7 +5225,7 @@ run_check "INVARIANT" rg -n '^theorem copyThreadSpaces_stepCovers ' SeLe4n/Kerne
 # capability to a populated CNode through the zombie loop, then asks the checks
 # again of the state the passes leave before it sets the slots.
 run_check "INVARIANT" rg -n '^theorem copyThreadSpacesZombie_stepCovers ' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
-run_check "INVARIANT" rg -n '^theorem copyThreadSpacesZombie_runQueueEntryStage ' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
+run_check "INVARIANT" rg -n '^theorem copyThreadSpacesZombie_runQueueEntryStage ' SeLe4n/Kernel/IPC/Invariant/DeleteReachability.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpacesZombie_preserves_ipcInvariantFull ' SeLe4n/Kernel/IPC/Invariant/CancelAllPreservation.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpacesZombie_preserves_capabilityInvariantBundle ' SeLe4n/Kernel/Capability/Invariant/Preservation/ThreadSpaceCopy.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpacesZombie_cases ' SeLe4n/Kernel/Capability/FrameFinalise.lean
@@ -5466,7 +5464,7 @@ run_check "INVARIANT" rg -n 'an unaligned virtual address inside a complete walk
 # ledger and leaves the physical one.
 run_check "INVARIANT" rg -n '^       Architecture\.clearPhysicalWrites \(Architecture\.clearIcacheMaintenance st'"''"'\)\)$' SeLe4n/Kernel/SyscallDispatchStep.lean
 run_negative_check "INVARIANT" rg -n '^       Architecture\.clearIcacheMaintenance st'"''"'\)$' SeLe4n/Kernel/SyscallDispatchStep.lean
-run_check "INVARIANT" rg -n -U '^  Platform\.FFI\.ffiSyscallReturnFrame [^\n]*\n([ \t]*\n)*  Platform\.FFI\.completePhysicalWrites rest\.2\.2\.2\.2\.2\.1\n  Concurrency\.fireRaisedReschedules rest\.1$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^  Platform\.FFI\.ffiSyscallReturnFrame [^\n]*\n([ \t]*\n)*  Platform\.FFI\.completePhysicalWrites rest\.2\.2\.1\n  Concurrency\.fireRaisedReschedules rest\.1$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^theorem syscallDispatchCrossCoreStep_drains_physicalWrites($|[ ({:\[\]])' SeLe4n/Kernel/SyscallDispatchStep.lean
 run_check "INVARIANT" rg -n '^theorem completePhysicalWrites_eq($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^  owed\.forM physicalWriteApply$' SeLe4n/Platform/FFI.lean
@@ -5551,7 +5549,7 @@ run_check "INVARIANT" rg -n 'switching away then saves every register the thread
 # into the in-flight frame with SPSR sanitised to EL0t.
 run_check "INVARIANT" rg -n -U '^      let stR := Architecture\.stageCallerReturnFor caller\? st'"'"' execCore outcome\n([ \t]*(--[^\n]*)?\n)*      let st'"''"' := activateThreadOnCore \(CoreDispatch\.settleResidencyOnCore\n        \(CoreDispatch\.scheduleLocalSuccessorFrom caller\?\n          \(dropReturnedContextCaller returnable caller\? stR execCore\) execCore\) execCore\) execCore$' SeLe4n/Kernel/SyscallDispatchStep.lean
 run_check "INVARIANT" rg -n -U '^  \| Except\.error e =>\n([ \t]*(--[^\n]*)?\n)*      absurd hD \(Platform\.FFI\.syscallDispatchFromAbi_ne_error ' SeLe4n/Kernel/SyscallDispatchStep.lean
-run_check "INVARIANT" rg -n -U '^  Platform\.FFI\.completeIcacheMaintenance rest\.2\.2\.2\.2\.1\n([ \t]*\n)*  Concurrency\.releaseSwitchedFpOwnerOnCore execCore\n([ \t]*\n)*  Platform\.FFI\.restoreTrapFrameParts restoreKind restoreContext restoreTableBase restoreAsid$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^  Platform\.FFI\.completeIcacheMaintenance rest\.2\.1\n([ \t]*\n)*  Concurrency\.releaseSwitchedFpOwnerOnCore execCore\n([ \t]*\n)*  Platform\.FFI\.restoreTrapFrameParts restoreKind restoreContext restoreTableBase restoreAsid$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # PR #904 (v0.36.41): the translation rides with the commit, which installs it
 # only once the frame is replaced — never before a commit that may decline.
 run_check "INVARIANT" rg -n -U '^    ffiRestoreStageContext ctx\n    ffiRestoreCommit \(if fpLive then 2 else 0\) tableBase asid$' SeLe4n/Platform/FFI.lean
@@ -5577,7 +5575,7 @@ run_check "INVARIANT" rg -n '^theorem switchToThreadOnCore_preserves_not_dispatc
 # agreement (`faultDeliveredState_runQueueEntryStage`), and nothing is stated of
 # the delivered state.  The faulting thread is no idle thread (an idle thread
 # never traps, and the entry delivers nothing for one).
-run_check "INVARIANT" rg -n -U '^    \(tid : SeLe4n\.ThreadId\) \(hCur : st\.scheduler\.currentOnCore c = some tid\)\n    \(hNI : isIdleThreadId tid = false\) \(hInv : st\.objects\.invExt\) \(hR : st\.runQueueRefined\)\n    \(hAct : st\.activeAt tid\) \(hHeads : endpointHeadsWakeable st\) :\n    ¬ dispatchableOnCore \(faultEntryDeliver ' SeLe4n/Kernel/FaultEntry.lean
+run_check "INVARIANT" rg -n -U '^    \(tid : SeLe4n\.ThreadId\) \(hCur : st\.scheduler\.currentOnCore c = some tid\)\n    \(hNI : isIdleThreadId tid = false\) \(hInv : st\.objects\.invExt\) \(hR : st\.runQueueRefined\)\n    \(hAct : st\.activeAt tid\) \(hHeads : endpointHeadsWakeable st\) \(hRings : waitRingsConsistent st\)\n    \(hU : [^\n]*\) :\n    ¬ dispatchableOnCore \(faultEntryDeliver ' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n '^theorem faultDeliveredState_runQueueEntryStage($|[ ({:\[\]])' SeLe4n/Kernel/FaultEntry.lean
 run_negative_check "INVARIANT" rg -n 'runQueueRefined[A-Za-z]* \(faultDeliveredState|\(faultDeliveredState [^)]*\)\.runQueueRefined' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n -U '^    Platform\.FFI\.restoreTrapFrameParts kind context tableBase asid\n    Concurrency\.recordCommittedCurrentThreadHw \(some \(c, SeLe4n\.ThreadId\.ofLinkCode code\)\)$' SeLe4n/Kernel/PerCoreTimerEntry.lean
@@ -6110,11 +6108,11 @@ run_negative_check "INVARIANT" rg -n 'value != "disabled"' SeLe4n/Platform/Devic
 # and `ctx.translate childBase` alone is the negative below.)
 run_check "INVARIANT" rg -n -U 'match ctx\.translate childBase size with\n            \| none => none\n            \| some base =>\n              some \{ name := node\.name, base := \(SeLe4n\.PAddr\.ofNat base\), size, compatible \}' SeLe4n/Platform/DeviceTree.lean
 run_negative_check "INVARIANT" rg -n 'ctx\.translate childBase with' SeLe4n/Platform/DeviceTree.lean
-# (Round 6 gave `translate` its span argument, so the refusal is `fun _ _`; the
-# one-argument spelling is the negative, since it would not typecheck against a
-# context whose translation is interval-aware.)
-run_check "INVARIANT" rg -n -U '\| none => \{ addressCells := childAddressCells, sizeCells := childSizeCells,\n                translate := fun _ _ => none \}' SeLe4n/Platform/DeviceTree.lean
-run_negative_check "INVARIANT" rg -n 'translate := fun _ => none' SeLe4n/Platform/DeviceTree.lean
+# A bus with no `ranges` gives its children an unmapped context: the context is
+# data (`mapped := false`, no ranges chain), so it captures nothing; a context
+# holding a translate function is the negative.
+run_check "INVARIANT" rg -n -U '\| none => \{ addressCells := childAddressCells, sizeCells := childSizeCells,\n                mapped := false, rangesChain := \[\] \}' SeLe4n/Platform/DeviceTree.lean
+run_negative_check "INVARIANT" rg -n 'translate := fun' SeLe4n/Platform/DeviceTree.lean
 # NEGATIVE: the pre-round classifier, reporting the raw `reg` base.
 run_negative_check "INVARIANT" rg -n -U 'let base := match readBE64 regBytes 0 with \| some v => v\.toNat \| none => 0' SeLe4n/Platform/DeviceTree.lean
 # PR #892 review round 5 audit: the Lean and Rust device-tree walkers answer
@@ -6373,10 +6371,10 @@ run_check "INVARIANT" rg -n '^private def runCheckedDispatchChecks($|[ ({:\[\]])
 # + lakefile registration.
 run_check "INVARIANT" rg -n '^structure TlbShootdownDescriptor($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^structure TlbShootdownState($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^def maxPendingPerCore : Nat := 16' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^noncomputable def maxPendingPerCore : Nat := lanePendingCapacity$' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^noncomputable def enqueueShootdown($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^noncomputable def drainShootdowns($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^def acknowledgeShootdown($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^@\[macro_inline\] def acknowledgeShootdown($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^noncomputable def beginShootdownRound($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^def pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^theorem enqueueShootdown_preserves_pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
@@ -6430,7 +6428,7 @@ run_check "INVARIANT" rg -n '^theorem lockSet_tlbShootdown_correct($|[ ({:\[\]])
 run_check "INVARIANT" rg -n '^theorem lockSet_tlbShootdown_covers_commit($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownLockSet.lean
 run_check "INVARIANT" rg -n '^def completeShootdownRounds($|[ ({:\[\]])' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^def acquireShootdownRoundLockServicingSelf($|[ ({:\[\]])' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n 'completeShootdownRounds rest' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n '^  completeShootdownRounds execCore$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^pub static SHOOTDOWN_ROUND_LOCK' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n '^pub fn wait_all_acked_bounded' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n '^pub fn tlb_shootdown_req_handler' rust/sele4n-hal/src/shootdown.rs
@@ -6528,7 +6526,7 @@ run_check "INVARIANT" rg -n '^private def runLiveDispatchChecks($|[ ({:\[\]])' t
 run_check "INVARIANT" bash -c "test -x scripts/test_qemu_smp_shootdown.sh"
 run_check "INVARIANT" rg -n 'test_qemu_smp_shootdown\.sh' scripts/test_tier4_smp_bootcheck.sh
 run_check "INVARIANT" rg -n '^theorem shootdownRoundFor_restores_quiescent($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^private def runMaskedRoundChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
+run_check "INVARIANT" rg -n '^private def runLaneChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
 run_check "INVARIANT" rg -n '^pub extern "C" fn ffi_shootdown_ack_round' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^pub extern "C" fn ffi_shootdown_self_service_round' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n 'extern "ffi_shootdown_ack_round"' SeLe4n/Platform/FFI.lean
@@ -6552,8 +6550,8 @@ run_check "INVARIANT" rg -n 'fn retire_torn_read_falls_back_to_full_flush' rust/
 run_check "INVARIANT" rg -n 'fn op_tag_decode_conformance' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n '^opaque ffiShootdownPublishSlot($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def shootdownPublishSlot($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
-run_check "INVARIANT" rg -n '^def publishShootdownOps($|[ ({:\[\]])' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n 'publishShootdownOps collapsed' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n '^def publishShootdownLanes($|[ ({:\[\]])' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n 'publishShootdownLanes lanes execCore roundGen' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The bracket's kernel half is its action's by `rfl` (WS-LS), so the pending
 # shootdown capacity carries through it with no per-phase lemma.
 run_check "INVARIANT" rg -n '^@\[simp\] theorem withLockSet_fst_kernel($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/BracketSpec.lean
@@ -6576,9 +6574,8 @@ run_check "INVARIANT" rg -n 'tlbInvalidationConsistent_perCore st' SeLe4n/Kernel
 # restricted to the round window — so the anchor asserted the live per-core
 # wiring while checking three docstrings.  Re-pointed at the call the seam
 # actually makes; the code view is what exposed it.  The seam now runs the
-# catch-up and the operands' return as one call, whose body the anchor on
-# `shootdownCatchUpStashingOps` in PerCoreTlbModel.lean pins to the catch-up.
-run_check "INVARIANT" rg -n 'Architecture.shootdownCatchUpStashingOps' \
+# initiator's catch-up over its own lanes (`shootdownCatchUpPerCoreFrom`).
+run_check "INVARIANT" rg -n 'Architecture.shootdownCatchUpPerCoreFrom st execCore' \
   SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^private def runPerCoreTlbOperationalChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
 # WS-SM SM7.F.4: live fill + initiator-atomic VSpace seams (the live `.vspaceMap`
@@ -6616,32 +6613,28 @@ run_negative_check "INVARIANT" rg -n 'getVSpaceRoot\?|root\.lookup|ipcBufferSlot
 # reset (an acknowledgment now names the round it discharged, so a stale
 # `.tlbShootdownReq` SGI cannot satisfy a later round's wait).
 run_check "INVARIANT" rg -n '^  generation : Nat' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^  roundGeneration : Nat' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^def roundDescriptor($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^def inRoundWindow($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^noncomputable def drainShootdownsInWindow($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^theorem drainShootdownsInWindow_preserves_foreign($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^theorem drainShootdownsInWindow_eq_drainShootdowns($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^noncomputable def completeShootdownOnCoreInWindow($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
-run_check "INVARIANT" rg -n '^noncomputable def shootdownRoundWindow($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
-run_check "INVARIANT" rg -n '^(noncomputable )?def handleTlbShootdownReqOnCoreInWindow($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
-run_check "INVARIANT" rg -n '^theorem handleTlbShootdownReqOnCoreInWindow_eq_handle($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
+run_check "INVARIANT" rg -n '^  roundGenerationGhost : SeLe4n.Erased Nat' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^noncomputable def roundDescriptor($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^noncomputable def drainShootdownsFrom($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^theorem drainShootdownsFrom_preserves_foreign($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^theorem drainShootdownsFrom_eq_drainShootdowns($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^noncomputable def completeShootdownOnCoreFrom($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def handleTlbShootdownReqOnCoreFrom($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
+run_check "INVARIANT" rg -n '^theorem handleTlbShootdownReqOnCoreFrom_eq_handle($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^theorem mem_shootdownPostedOps_iff($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
-run_check "INVARIANT" rg -n '^def shootdownCatchUpPerCoreInWindow($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n '^theorem shootdownCatchUpPerCoreInWindow_preserves_foreign($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n '^theorem shootdownCatchUpPerCoreInWindow_eq_catchUp($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n 'shootdownCatchUpStashingOps st execCore windowFrom windowTo ops\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n '^    \(shootdownCatchUpPerCoreInWindow st execCore \(collapseShootdownOps posted\) lo hi\) posted$' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n '^theorem shootdownCatchUpStashingOps_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n 'Architecture\.shootdownRoundWindowFrom gen0 st' SeLe4n/Kernel/SyscallDispatchStep.lean
+run_check "INVARIANT" rg -n '^noncomputable def shootdownCatchUpPerCoreFrom($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^theorem shootdownCatchUpPerCoreFrom_preserves_foreign($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^theorem shootdownCatchUpPerCoreFrom_eq_catchUp($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^@\[noinline\] def shootdownCatchUpPerCoreFromOnce($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem shootdownCatchUpPerCoreFrom_eq_once($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^private def runRoundGenerationChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
 # The 12th `proofLayerInvariantBundle` conjunct (`pendingBounded`) carried across
 # the transition the live catch-up seam runs.  A window drain deliberately leaves
 # foreign descriptors queued, so — unlike a whole-queue drain — it does not empty
 # the queues and the bound has to be carried rather than fall out.
-run_check "INVARIANT" rg -n '^theorem handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n '^theorem foldl_handleTlbShootdownReqOnCorePerCoreInWindow_preserves_pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n '^theorem shootdownCatchUpPerCoreInWindow_preserves_pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^theorem handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^theorem foldl_handleTlbShootdownReqOnCorePerCoreFrom_preserves_pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^theorem shootdownCatchUpPerCoreFrom_preserves_pendingBounded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 # The generation-carrying acknowledgment channel (Rust mirror).  The reset is
 # GONE by design — a negative anchor keeps it from coming back, since a reset
 # would erase the monotonicity the whole mechanism rests on.
@@ -6665,9 +6658,6 @@ run_check "INVARIANT" rg -n '^theorem setTlbOnCore_comm($|[ ({:\[\]])' SeLe4n/Ke
 run_check "INVARIANT" rg -n '^theorem handleTlbShootdownReqOnCorePerCore_comm($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^theorem foldl_handleTlbShootdownReqOnCorePerCore_swap($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^theorem tlbShootdown_outer_correct($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
-# The shootdown pools' capacity: a cell returned to a pool at its boot size is
-# dropped, so no pool grows past what boot provisioned.
-run_check "INVARIANT" rg -n '^theorem pushCellCapped_length_le($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^private def runConcurrentUnmapStressChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
 run_check "INVARIANT" rg -n '^private def runConcurrentUnmapDrainChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
 run_check "INVARIANT" rg -n '^private def runShootdownBackpressureChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
@@ -6708,25 +6698,27 @@ run_check "INVARIANT" rg -n '^pub fn ic_invalidate_page_inner_shareable' rust/se
 run_check "INVARIANT" rg -n '^pub const ICACHE_LINES_PER_PAGE' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n 'fn test_ic_invalidate_page_line_count' rust/sele4n-hal/src/cache.rs
 # SM7.D.1 emission ledger: the runtime gets the model's exact operand.
-run_check "INVARIANT" rg -n '  pendingIcacheMaintenance :' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n '^def recordIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^noncomputable def clearIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n '^  icacheOwedCode : UInt8 := 0$' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n '^  icacheOwedPage : SeLe4n\.PAddr' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n '^structure IcacheOwed($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def recordIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n -U '^def clearIcacheMaintenance \(st : SystemState\) : SystemState :=\n  \{ st with icacheOwedCode := 0 \}$' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'theorem recordIcacheMaintenance_of_nil($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'theorem recordIcacheMaintenance_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-# SM7.D ledger soundness: `iallu` is NOT a top element (it issues no DC CVAU),
-# so the ledger is a list under a coverage preorder, never a lossy join.
-run_check "INVARIANT" rg -n '^def ICacheInvalidation.covers($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+# SM7.D coverage: `iallu` is NOT a top element (it issues no DC CVAU), which is
+# why the unify rides the physical-write ledger and the slot holds invalidates only.
+run_check "INVARIANT" rg -n '^noncomputable def ICacheInvalidation.covers($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.iallu_not_covers_unifyPage($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.covers_trans($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^(noncomputable )?def recordIcacheMaintenanceList($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_mem_of_mem($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^theorem record_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^theorem record_keeps($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_negative_check "INVARIANT" rg -n 'recordIcacheMaintenanceList' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" bash -c "! rg -q 'ICacheInvalidation.join' SeLe4n/Kernel/Architecture/CacheInvalidation.lean"
 # SM7.D re-type clean-to-PoU: the scrub's zeroing stores must reach the Point of
 # Unification BEFORE the instruction caches are invalidated, or the next fetch
 # re-fills from the previous owner's content.  `iallu` cannot discharge that.
 run_check "INVARIANT" rg -n '  \| cleanRangeIallu \(base : SeLe4n\.PAddr\) \(size : Nat\)' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^def byteRangeContains($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^noncomputable def byteRangeContains($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem byteRangeContains_trans($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.iallu_not_covers_cleanRangeIallu($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.unifyPage_not_covers_cleanRangeIallu($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
@@ -7172,11 +7164,11 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem icBroadcastViews_eq_ghost($|[ (
 run_check "INVARIANT" rg -n '^noncomputable def vspaceUnmapPageWithShootdownAndIcacheBroadcast($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'vspaceUnmapPageWithShootdownAndIcacheBroadcast' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 # SM7.D FFI + Rust HAL realisation (broadcast primitives + fail-closed decode).
 run_check "INVARIANT" rg -n '^opaque ffiIcIalluIs($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n '^def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^noncomputable def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^pub fn ic_ivau' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub fn ic_invalidate_all_inner_shareable' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub const fn decode_icache_invalidation' rust/sele4n-hal/src/cache.rs
@@ -8254,7 +8246,7 @@ run_check "INVARIANT" rg -n '^@\[simp\] theorem toList_dropFront($|[ ({:\[\]])' 
 run_check "INVARIANT" rg -n '^theorem bounded \(r : AuditRing\) : auditLogBounded r\.toList' SeLe4n/Kernel/InformationFlow/AuditRecord.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem recordedSince_eq_ring($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TaintPropagation.lean
 run_check "INVARIANT" rg -n '^theorem SystemState\.withFreshAuditRing_eq($|[ ({:\[\]])' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n -U '^    \(\(Architecture\.withShootdownSparesSeeded\n      st\)\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)\.withFreshIcacheLedger$' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n -U '^    \(st\.withFreshShootdownLanes\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_copy($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_delete($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_ok_cases($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
@@ -11298,7 +11290,7 @@ run_check "INVARIANT" rg -n 'code_view_witness_block_comment_only' scripts/test_
 run_check "INVARIANT" rg -n 'SELF-TEST PASS \(12 checks\)' scripts/test_code_view_wiring.sh
 
 # WS-RR RR7.18: every declared `LockSet` footprint has a size bound, at its own
-# arity.  The bound is `boundedWait_under_2pl`'s premise, so an unbounded
+# arity.  The bound is `KernelExecution.boundedWait_under_2pl`'s premise, so an unbounded
 # footprint is a transition the WCRT reasoning is SILENT about — and a bound
 # stated at fewer arguments than the footprint takes is the same thing wearing
 # the right name, because a defaulted trailing `Option` is filled in silently at
@@ -13314,7 +13306,7 @@ run_negative_check "INVARIANT" rg -n 'map_cpuAffinity_eq_of_refines' SeLe4n/
 run_check "INVARIANT" rg -n '^theorem removeFromNotificationWaitQueue_getSchedContext\?_eq \(' SeLe4n/Kernel/Lifecycle/Invariant/CancellationNotificationShape.lean
 # WS-ZA ZA4.4: the unlink rewrites queue links, so its TCB frame is a field frame.
 run_check "INVARIANT" rg -n '^theorem removeFromNotificationWaitQueue_tcbField_frame \{' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
-run_check "INVARIANT" rg -n '^theorem removeFromNotificationWaitQueue_placement_frame \(' SeLe4n/Kernel/Lifecycle/Invariant/CancellationNotificationShape.lean
+run_check "INVARIANT" rg -n '^theorem removeFromNotificationWaitQueue_placement_frame \{' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
 # NEGATIVE: none of the five may come back as a private copy in the bundle they
 # left.  Scoped to that file, because each is LIVE at its new home; the §4
 # tombstone names them in prose, which the code view strips.  Mutation: restore
@@ -14533,7 +14525,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem lockSet_endpointRepl
 # The mechanism: a key already present costs nothing, which is what lets a
 # RESOLVED footprint be sharper than the parametric bound it is measured by.
 # NEGATIVE: the sharp bound must NOT be stated as the ceiling.  `maxLockSetSize`
-# is what `boundedWait_under_2pl` and the WCRT surface consume and must stay true
+# is what `KernelExecution.boundedWait_under_2pl` and the WCRT surface consume and must stay true
 # of every argument value; a cut that lowered the constant to the reachable
 # figure would make the parametric footprint unbounded.  Token-preserving: it
 # keeps the theorem and changes only the number it concludes.  WS-HP HP6.2: the
@@ -18288,7 +18280,7 @@ run_check "INVARIANT" rg -F -x -n 'tier1_targets+=(SeLe4n.Testing.SchedFootprint
 # ============================================================================
 #
 # A footprint that omits a slot the transition writes is FALSE, and the 2PL
-# serialisation results, `boundedWait_under_2pl` and the CC-5 bound are then
+# serialisation results, `KernelExecution.boundedWait_under_2pl` and the CC-5 bound are then
 # SILENT about that slot rather than conservative.  Cut C4 gave every declared
 # arm a footprint and C4b wired the seam to the resolver; this is the coverage,
 # which the numbering rule's semantic half puts before the bracket rather than
@@ -18874,12 +18866,11 @@ run_check "INVARIANT" rg -n '^def QueueLabelsStage($|[ ({:\[\]])' SeLe4n/Kernel/
 run_check "INVARIANT" bash -lc 'rg -U -n "^def QueueLabelsStage \(ctx : LabelingContext\) \(st st'"'"' : SystemState\) : Prop :=\n  endpointWaitersLabelsEqual ctx st ∧ notificationLabelsAgree ctx st ∧\n      endpointQueueLabelsAgree ctx st ∧ asidBindingsLabelled ctx st →\n    endpointWaitersLabelsEqual ctx st'"'"' ∧ notificationLabelsAgree ctx st'"'"' ∧\n      endpointQueueLabelsAgree ctx st'"'"' ∧ asidBindingsLabelled ctx st'"'"'$" SeLe4n/Kernel/QueueLabels/Stage.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem notificationLabelsCoherent_agree \{st : SystemState\} \{ctx : LabelingContext\}\n    \(h : notificationLabelsCoherent st ctx = true\) : notificationLabelsAgree ctx st :=" SeLe4n/Kernel/IPC/CrossCore/NotificationBindDispatch.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem drainBootPhysicalWrites_notificationLabelsAgree[^\n]*\n[^\n]*\(h : notificationLabelsCoherent ist\.state ctx = true\) :\n    notificationLabelsAgree ctx \(drainBootPhysicalWrites ist\)\.state :=" SeLe4n/Platform/FFI.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^theorem notificationWaitCrossCoreDispatchChecked[^\n]*\n[^\n]*\(hInv : st\.objects\.invExt\) :\n    QueueLabelsGatedFrame ctx st \(_root_\.SeLe4n\.Kernel\.notificationWaitCrossCoreDispatchChecked ctx nid" SeLe4n/Kernel/QueueLabels/IpcNotification.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^theorem notificationWaitCrossCoreDispatchChecked[^\n]*(\n[^\n]*)*\n      Concurrency\.numCores ≤ x\.runCoreCode\) :\n    QueueLabelsGatedFrame ctx st \(_root_\.SeLe4n\.Kernel\.notificationWaitCrossCoreDispatchChecked ctx nid" SeLe4n/Kernel/QueueLabels/IpcNotification.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem QueueLabelsGatedFrame\.tcbBindNotificationArmChecked[^\n]*(\n([ \t][^\n]*)?)*\n    \(h : tcbBindNotificationArm \(bindNotificationChecked ctx\) tid xc tcbObjId st = \.ok \(\(\), st'"'"'\)\) :\n    QueueLabelsGatedFrame ctx st st'"'"' :=" SeLe4n/Kernel/QueueLabels/Capability.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem dispatchCapabilityOnly_queueLabelsFrame[^\n]*(\n([ \t][^\n]*)?)*\n    \(hNB : ∀ o, decoded\.syscallId = \.tcbBindNotification → cap\.target ≠ \.object o\)" SeLe4n/Kernel/QueueLabels/Capability.lean'
 run_check "INVARIANT" rg -n '^theorem of_frame \{st st'"'"' : SystemState\} \(F : RecordsFrame st st'"'"'\) : EndpointWaitersShrink st st'"'"'' SeLe4n/Kernel/QueueLabels/Stage.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem waiters \{ctx : LabelingContext\} \{st st'"'"' : SystemState\} \(h : EndpointWaitersGrowAt w e st st'"'"'\)\n    \(hL : ctx\.threadLabelOf w = ctx\.endpointLabelOf e\)" SeLe4n/Kernel/QueueLabels/Stage.lean'
-run_check "INVARIANT" rg -n '^theorem QueueLabelsGrowFrame\.storeTcbIpcStateAndMessage($|[ ({:\[\]])' SeLe4n/Kernel/QueueLabels/Stage.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem endpointSendCrossCoreDispatchChecked[^\n]*(\n([ \t][^\n]*)?)*endpointFlowGate_implies_eq ctx endpointId" SeLe4n/Kernel/QueueLabels/Ipc.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem endpointCallCrossCoreDispatchChecked[^\n]*(\n([ \t][^\n]*)?)*endpointFlowGate_implies_eq ctx endpointId" SeLe4n/Kernel/QueueLabels/Ipc.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem endpointReceiveDualWithCapsOnCore[^\n]*(\n([ \t][^\n]*)?)*hGate : endpointFlowGate ctx endpointId \(ctx\.endpointLabelOf endpointId\)" SeLe4n/Kernel/QueueLabels/Ipc.lean'

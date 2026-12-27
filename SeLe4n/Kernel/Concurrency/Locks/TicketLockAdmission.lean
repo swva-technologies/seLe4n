@@ -17,7 +17,7 @@ import SeLe4n.Kernel.Concurrency.Locks.RwLock
 state has `nextTicket ≤ serving + numCores`.  That says how many cores can be
 ahead of a waiter; it does not say the waiter is ever admitted.  This module
 proves the admission itself, as `RwLock.lean` does for the reader-writer lock
-(`rwLock_writer_liveness`, `rwLock_reader_liveness`).
+(`rwLock_writer_liveness`, `RwLockExecution.reader_liveness`).
 
 * `TicketLockExecution` — a run of the lock from a reachable state: the
   kernel-facing step `TicketLockState.kernelStep` (the release is the composed

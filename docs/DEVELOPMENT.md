@@ -547,7 +547,7 @@ build rather than a review; documentation is not gated and is held by review:
 
 | Rule (in `CLAUDE.md`) | Enforced by |
 |---|---|
-| No `sorry` / `axiom` in the production proof surface (`TPI-D*` exceptions only) | Tier 0, `check_module_axioms.py` |
+| No `sorry` / `axiom` in the production proof surface | Tier 0, `check_module_axioms.py` |
 | Deterministic semantics; typed identifiers | Tier 2, review |
 | Internal-first naming — no workstream codes in identifiers or paths | `check_identifier_naming.py` (Tier 0, reads the git index) |
 | Fixture-backed evidence — `Main.lean` output matches its golden fixture line for line | `test_tier2_trace.sh` |

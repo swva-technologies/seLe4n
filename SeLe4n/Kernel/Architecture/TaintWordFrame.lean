@@ -577,7 +577,7 @@ theorem waitRingsConsistent_of_objectsAgreeOffTaint
   have hE := objectsAgreeOffTaint.getElem?_eq hA
   refine waitRingsConsistent_of_ringFrame hInv (fun k o' hO' hH' => ?_)
     (fun k o tid tcb hO _ _ hF => ?_) (fun tid ty oid hT _ => ?_) (fun tid tx oid hT hB => ?_)
-    (fun tid tx hT hNB => ?_)
+    (fun tid tx hT hNB hNQ => ?_) (fun tid tx oid hT hB => ?_)
   · change O[k]? = _ at hO'
     rw [hE k] at hO'
     cases h0 : st.objects[k]? with
@@ -598,7 +598,10 @@ theorem waitRingsConsistent_of_objectsAgreeOffTaint
   · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
     exact ⟨t0, hT0, rfl⟩
   · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    exact .inr ⟨t0, hT0, hNB, rfl, rfl⟩
+    exact .inr ⟨t0, hT0, hNB, hNQ, rfl, rfl⟩
+  · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
+    have hU := hInv.unqueued hT0 (show t0.ipcState.ringWait? = some oid from hB)
+    exact hU
 
 /-! ### The translation caches -/
 

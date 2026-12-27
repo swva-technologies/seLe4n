@@ -11,7 +11,7 @@
 seLe4n is a production-oriented microkernel written in Lean 4 with machine-checked
 proofs, improving on seL4 architecture. Every kernel transition is an executable
 pure function with zero `sorry`/`axiom`. First hardware target: Raspberry Pi 5.
-Lean 4.37.1 toolchain, Lake build system, version 0.37.208.
+Lean 4.37.1 toolchain, Lake build system, version 0.37.212.
 
 > The version line above is one of the version sites that
 > `scripts/check_version_sync.sh` (a Tier 0 gate, also run by the
@@ -211,8 +211,8 @@ Full text and examples for these three sections:
 - **Invariant/Operations split**: each kernel subsystem has
   `Operations.lean` (transitions) and `Invariant.lean` (proofs). Keep
   this separation.
-- **No axiom/sorry**: forbidden in production proof surface. Tracked
-  exceptions must carry a `TPI-D*` annotation.
+- **No axiom/sorry**: forbidden in production proof surface, with no
+  exceptions; Tier 0 excuses no line by annotation.
 - **Deterministic semantics**: all transitions return explicit
   success/failure. Never introduce non-deterministic branches.
 - **Fixture-backed evidence**: `Main.lean` output must match
@@ -228,9 +228,10 @@ Full text and examples for these three sections:
   sub-task numbers (`WS-*`, `AN3-*`, `AK7-*`, `ak9ce_01`, `I-H01`, …) **must
   not** appear in any identifier or file name; they belong only in
   docstrings, commit messages, CHANGELOG entries and `docs/` prose.
-  Historical names stay until a cut can rename them; new code complies from
-  day one. Enforced by `scripts/check_identifier_naming.py` (Tier 0, reads
-  the git index, baseline in `scripts/identifier_naming_baseline.json`).
+  No historical name remains: the gate's baseline,
+  `scripts/identifier_naming_baseline.json`, is empty, so every surface is
+  held at zero. Enforced by `scripts/check_identifier_naming.py` (Tier 0,
+  reads the git index).
 - **Deferrals are registered, never silent.** No in-source TODO that ages out
   with its workstream: every deferred item is a row in the *Registered debt
   index* of `docs/REGISTERED_DEBT.md` with an owner and a closure target, and

@@ -3473,3 +3473,27 @@ same count on both machines; a `raspi5b` lane boots the packaged
 `kernel8.img` at its `config.txt` addresses (`qemu_cut_image`), never a raw
 cut at QEMU's default address; rpi5_machine moves only by editing the pin in
 `scripts/setup_rpi5_machine.sh`, in its own PR.
+
+### WS-WQ Wait queues in seL4 MCS's shape — CLOSED (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194; WQ2.1 v0.37.199; WQ3.1 and WQ3.2 v0.37.203; WQ3.3 and WQ3.4 closed it at v0.37.210)
+
+The endpoint and notification wait queues become seL4 MCS's: waiters by base
+priority, first-come within a priority, re-sorted on a priority change
+(`reorderEP` / `reorderNTFN`), linked through one thread link pair the run
+queue shares. The queue is a ring, so the object stores one word (its
+head), and the insert walks only the first waiter of each priority run, at
+most 256 steps. WQ1.1 built the ring library (`SeLe4n/Kernel/IPC/WaitRing/`)
+and WQ1.2 moved notifications onto it, priority change included
+(`reprioritiseThread`). WQ2.1 moved endpoints onto the same pair: one word
+and a side bit, the dual queue deleted, a priority change re-sorting an
+endpoint waiter too (`requeueEpWaiter`), and the endpoint bounded-wait
+corollary (`endpoint_waits_served_within`). WQ3.1 closed each ready bucket
+into a ring over the run links (one head word per bucket), and WQ3.2 packed
+each link pair into one word of two 32-bit thread codes. WQ3.3 moved the run
+queue onto the shared pair, ownership read off the thread state, and WQ3.4
+closed the workstream. Plan:
+[`WAIT_QUEUE_PLAN.md`](WAIT_QUEUE_PLAN.md).
+**Standing constraints it left** (now in the live context's standing constraints): a thread off every
+wait ring (endpoint or notification) holds no wait or run-leader links; any write that changes
+the priority of a thread that may be waiting goes through
+`reprioritiseThread`; every SMP lock footprint that relinks a ring names the
+ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).

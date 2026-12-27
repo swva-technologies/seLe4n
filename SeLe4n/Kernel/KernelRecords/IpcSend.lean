@@ -88,9 +88,9 @@ theorem endpointSendDualOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.Thre
             have S2 := storeTcbReceiveComplete F1.invExt hRecv
               (F1.notParked (receiveHead_notParked hQ hEpO hHead))
             obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hRecv
-            have F3 := RecordsFrame.wakeThread st2 receiver c S2.invExt (fun y hy => by
+            have F3 := RecordsCoreFrame.wakeThread st2 receiver c S2.invExt (fun y hy => by
               rw [hx] at hy; cases hy; simp)
-            exact (of_coreFrame F1).trans (S2.trans (of_frame F3))
+            exact (of_coreFrame F1).trans (S2.trans (of_coreFrame F3))
     · split
       · exact refl hInv
       · rename_i st1 hEnq
@@ -100,9 +100,9 @@ theorem endpointSendDualOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.Thre
           have F1 := RecordsCoreFrame.endpointQueueEnqueue hInv hEnq
           have S2 := storeTcbIpcStateAndMessage F1.invExt hBlk
             (fun x hx => .inl (F1.notParked hSnd x hx))
-          have F3 := RecordsFrame.removeRunnableOnCore st2 sender c S2.invExt
+          have F3 := RecordsCoreFrame.removeRunnableOnCore st2 sender c S2.invExt
           have F4 := RecordsFrame.recordSendCap _ sender payload.badge payload.grant payload.grantReply F3.invExt
-          exact (of_coreFrame F1).trans (S2.trans ((of_frame F3).trans (of_frame F4)))
+          exact (of_coreFrame F1).trans (S2.trans ((of_coreFrame F3).trans (of_frame F4)))
   · split <;> exact refl hInv
 
 end RecordsStep

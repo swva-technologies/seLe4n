@@ -104,7 +104,7 @@ the leaf entry the unmap writes invalid is the only record (WS-SX words row). -/
 root's slot, its invalid descriptor on the ledger, the page's leaf entry written
 invalid in its table's slot (WS-SX SX53.3 part 3.5.2), the executing core's flush,
 the shootdown round (its descriptor written over the last drained one,
-`tlbShootdownBroadcastPage`), the initiator's drain, and — for an executable mapping —
+`tlbShootdownBroadcastCoalescing`, lane words written in place), the initiator's drain, and — for an executable mapping —
 the instruction-cache broadcast, whose operand is read before the write
 (`vspaceUnmapPageWithShootdownAndIcacheBroadcast`). -/
 noncomputable def vspaceUnmapPerformAt (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
@@ -114,8 +114,8 @@ noncomputable def vspaceUnmapPerformAt (ec : Concurrency.CoreId) (asid : SeLe4n.
   let st1 := Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)
   let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 st1
   let st2 := { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr }
-  let st3 := Architecture.tlbShootdownBroadcastPage st2 ec
-    (Architecture.shootdownTargets ec) asid vaddr
+  let st3 := Architecture.tlbShootdownBroadcastCoalescing st2 ec
+    (Architecture.shootdownTargets ec) (Architecture.encodePageInvalidation asid vaddr)
   let st4 := Architecture.drainInitiatorPageOnCore st3 ec asid vaddr
   match op? with
   | none => st4
@@ -185,7 +185,6 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted (ec : Concurr
   rw [Architecture.storeThenWriteLeaf, Architecture.storeThenWriteEntry_of_store hStore']
   unfold vspaceUnmapPerformAt
   dsimp only [Architecture.withShootdownRound]
-  simp only [Architecture.tlbShootdownBroadcastPage_eq]
   cases Architecture.unmapIcacheOperand st asid vaddr <;> rfl
 
 /-- The unmap's writes before its instruction-cache operand: the mapping erased
@@ -198,47 +197,29 @@ invalid, the flush, the shootdown round and the initiator's drain
   let st1 := Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)
   let st1 := Architecture.writeLeafEntryState rootId vaddr 0 0 st1
   let st2 := { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr }
-  let st3 := Architecture.tlbShootdownBroadcastPage st2 ec
-    (Architecture.shootdownTargets ec) asid vaddr
+  let st3 := Architecture.tlbShootdownBroadcastCoalescing st2 ec
+    (Architecture.shootdownTargets ec) (Architecture.encodePageInvalidation asid vaddr)
   Architecture.drainInitiatorPageOnCore st3 ec asid vaddr
 
-/-- An executable unmap's instruction-cache broadcast and its record, as
-`vspaceUnifyPerformAtCells` writes a unify's: over an empty ledger the operand
-is written over the drained ledger's cells first (`recordIcacheIvauCells`) and
-the broadcast reads it back, so neither an operand nor a list cell is built; a
-ledger that is not empty takes the specification's writes
-(`recordUnmapIvauAt_eq`). -/
+/-- An executable unmap's instruction-cache broadcast and its record: the
+page's invalidation merged into the ledger's two words (`IcacheOwed.recordIvau`),
+so neither an operand nor a list cell is built (`recordUnmapIvauAt_eq`). -/
 @[noinline] def recordUnmapIvauAt (paddr : SeLe4n.PAddr) (st : SystemState) : SystemState :=
-  match st.pendingIcacheMaintenance with
-  | [] =>
-    let st1 := Architecture.recordIcacheIvauCells st paddr
-    match st1.pendingIcacheMaintenance with
-    | op :: _ => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach op
-    | [] => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach (.ivauPage paddr)
-  | _ :: _ =>
-    Architecture.recordIcacheMaintenance
-      (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.ivauPage paddr))
-      (.ivauPage paddr)
+  Architecture.recordIcacheMaintenance
+    (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.ivauPage paddr))
+    (.ivauPage paddr)
 
 theorem recordUnmapIvauAt_eq (paddr : SeLe4n.PAddr) (st : SystemState) :
     recordUnmapIvauAt paddr st =
       Architecture.recordIcacheMaintenance
         (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.ivauPage paddr))
-        (.ivauPage paddr) := by
-  unfold recordUnmapIvauAt
-  cases hP : st.pendingIcacheMaintenance with
-  | nil =>
-    dsimp only
-    rw [Architecture.recordIcacheIvauCells_eq st paddr hP,
-      Architecture.recordIcacheMaintenance_of_nil hP]
-    rfl
-  | cons _ _ => rfl
+        (.ivauPage paddr) := rfl
 
 /-- **`vspaceUnmapPerformAt` as compiled**: whether the mapping is executable,
 and its frame's address, are read from the root before the first write, as
 words, so no operand or `Option` is built and the root is not held across its
 store; the writes follow (`vspaceUnmapWritesAt`), then, for an executable
-mapping, the instruction-cache broadcast over the ledger's spare cells
+mapping, the instruction-cache broadcast and its record
 (`recordUnmapIvauAt`).  Equal to the specification
 (`vspaceUnmapPerformAt_eq_cells`). -/
 def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
@@ -259,7 +240,7 @@ def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
     Architecture.unmapExecutablePaddrSpec
   rw [show vspaceUnmapWritesAt ec asid vaddr rootId st =
       Architecture.drainInitiatorPageOnCore
-        (Architecture.tlbShootdownBroadcastPage
+        (Architecture.tlbShootdownBroadcastCoalescing
           { Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
               (Architecture.recordPhysicalWrites (st.storeVSpaceRootWith rootId (rootWithoutMapping vaddr))
                 (mappedRootLedger (st.storeVSpaceRootWith rootId (rootWithoutMapping vaddr)) rootId vaddr)) with
@@ -268,7 +249,8 @@ def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
                 (Architecture.recordPhysicalWrites (st.storeVSpaceRootWith rootId (rootWithoutMapping vaddr))
                   (mappedRootLedger (st.storeVSpaceRootWith rootId (rootWithoutMapping vaddr)) rootId vaddr))).tlb
               asid vaddr }
-          ec (Architecture.shootdownTargets ec) asid vaddr) ec asid vaddr from rfl]
+          ec (Architecture.shootdownTargets ec) (Architecture.encodePageInvalidation asid vaddr))
+          ec asid vaddr from rfl]
   cases Architecture.resolveAsidRoot st asid with
   | none => rfl
   | some rr =>

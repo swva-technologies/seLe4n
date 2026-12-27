@@ -10,6 +10,7 @@ import SeLe4n.Kernel.ReschedulePendingArms.Tick
 import SeLe4n.Kernel.IPC.CrossCore.InterruptDelivery
 import SeLe4n.Kernel.ReplyRecvRefusalErrors
 import SeLe4n.Kernel.IPC.Invariant.EndpointsAndIpcStatesBack
+import SeLe4n.Kernel.Architecture.TaintWordFrame
 
 /-!
 # Every committing entry keeps the run-queue link agreement
@@ -29,9 +30,31 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 
 /-! ### The current contexts' placement -/
 
+/-- WS-WQ WQ3.3: **the drain keeps a `.ready` thread `.ready`**: the refill
+writes a context, and the wake marks its thread `.ready` and links it. -/
+theorem processReplenishmentsDueOnCore_readyOrAbsent (st : SystemState) (c : CoreId)
+    (now : UInt64) (hInv : st.objects.invExt) {t : SeLe4n.ThreadId} (h : st.readyOrAbsent t) :
+    (processReplenishmentsDueOnCore st c now).readyOrAbsent t := by
+  unfold processReplenishmentsDueOnCore
+  refine drainDueOnCore_preserves_of_invExt (fun s => s.readyOrAbsent t) c now
+    (fun s scId hs hR => ?_)
+    (fun s scId hR x hx => hR x (by rwa [replenishOnCore_getTcb?] at hx)) _ st hInv h
+  refine processOneReplenishmentOnCore_of_refillWake (fun s => s.readyOrAbsent t)
+    (fun _ _ => rfl) ?_
+  have hR1 : (refillSchedContext s scId now).readyOrAbsent t := fun x hx =>
+    hR x (by rwa [refillSchedContext_getTcb?_eq s scId now hs] at hx)
+  unfold refillWakeOnCore
+  dsimp only
+  split
+  · split
+    · exact hR1
+    · exact ((enqueueRunnableOnCore_stateMono _ _ _
+        (refillSchedContext_preserves_objects_invExt s scId now hs)) t).2.2.2.2 hR1
+  · exact hR1
+
 /-- ...and on the tick's prepared state, after the drain: the drain moves no
-thread, no binding and no current slot, and keeps the release queues refined
-and affinity-consistent. -/
+thread, no binding and no current slot, keeps a `.ready` thread `.ready`, and
+keeps the release queues refined and affinity-consistent. -/
 theorem timerTickOnCorePrepared_currentContextPlaceableOnCore (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined) (hD : st.currentDequeuedUnique)
     (hBi : schedContextBindingBidirectional st)
@@ -45,7 +68,20 @@ theorem timerTickOnCorePrepared_currentContextPlaceableOnCore (st : SystemState)
     exact processReplenishmentsDueOnCore_preserves_releaseQueueRefined _ c _ hInv
       (SystemState.releaseStateAgree.refined
         (SystemState.releaseStateAgree.of_objects_eq (st := st) (by rfl) (by rfl)) hRef)
-  exact ⟨by rw [hB]; rfl, releaseFreeFor_of_boundHome hRef'
+  have hCur0 : st.scheduler.currentOnCore c = some tid := by
+    unfold timerTickOnCorePrepared at hCur
+    rw [processReplenishmentsDueOnCore_currentOnCore_eq] at hCur
+    simpa using hCur
+  obtain ⟨x, hx, hr⟩ := hD.runnable hCur0
+  have hReady : (timerTickOnCorePrepared st c).readyOrAbsent tid := by
+    unfold timerTickOnCorePrepared
+    dsimp only
+    refine processReplenishmentsDueOnCore_readyOrAbsent _ c _ ?_ ?_
+    · exact hInv
+    intro y hy
+    have hy' : st.getTcb? tid = some y := hy
+    rw [hy'] at hx; cases hx; exact hr.1
+  exact ⟨hB, hReady tcb hT, releaseFreeFor_of_boundHome hRef'
     (timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore st c hInv hRef hAff)
     hS hB hH.1⟩
 
@@ -758,6 +794,52 @@ theorem replyRecvNothingReceivedAfterReply_entryFacts
   exact ⟨B.queueHeadBlocked hQ1, replyRecvNothingReceived_currentOnCore c ret?
     (replyRecvAnswerCaller_currentOnCore answer xs.capInfo hCp hNe)⟩
 
+/-- WS-WQ WQ3.3: **the after-reply nothing-received stop keeps the rings**: the
+reply leg, the donation pop, the reply's capability transfer and the caller's
+answer (`replyRecvAnswerState_waitRingsConsistent`), then the returned holder's
+deschedule — a run write, read off the answer's run queues. -/
+theorem replyRecvNothingReceivedAfterReply_waitRingsConsistent
+    {answer : Option Architecture.FaultReplyOutcome} {t prev : SeLe4n.ThreadId}
+    {msg : IpcMessage} {grant : Bool} {c : CoreId} {rid : SeLe4n.ReplyId}
+    {st st1 popped st1p : SystemState} {sgi : Option (CoreId × Concurrency.SgiKind)}
+    {ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {xs : CapTransferSummary}
+    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hC : waitRingsConsistent st)
+    (hR : endpointReplyOnCore t prev msg c st = (st1, .ok sgi))
+    (hPop : replyRecvPopDonation rid prev st1 = .ok (ret?, popped))
+    (hX : replyRecvReplyTransfer answer st t prev grant popped = .ok (xs, st1p)) :
+    waitRingsConsistent
+      (replyRecvNothingReceived c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) := by
+  have hR1 := endpointReplyOnCore_preserves_waitRingsConsistent t prev msg c st hC hInv hRf
+  have hE := endpointReplyOnCore_runQueueStage t prev msg c st
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD)
+  have hOk : (endpointReplyOnCore t prev msg c st).2 = .ok sgi := by rw [hR]
+  obtain ⟨-, tcb', ep, ex, hL, hS', -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+  have hNIp := notIdle_of_blocked hD (getTcb?_of_lookupTcb _ _ _ hL)
+    (by rw [hS']; exact fun h => by cases h)
+  have hRdy1 : st1.readyOrAbsent prev := fun x hx =>
+    endpointReplyOnCore_ok_target_ready _ _ _ _ _ hInv hOk (by rw [hR]; exact hx)
+  rw [hR] at hR1 hE
+  obtain ⟨hI1, hRf1⟩ := hE.1.links hInv hRf
+  have hX' := hX
+  rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX'
+  have hPopS := (replyRecvPopDonation_runQueueStage hPop).trans (receiveTransferCaps_runQueueStage hX')
+  obtain ⟨hIp, hRfp⟩ := hPopS.1.links hI1 hRf1
+  have hA := (replyRecvAnswerState_waitRingsConsistent answer st t prev grant rid st1 popped st1p
+    ret? xs hR1 hI1 hPop hX hRfp).1
+  have AS := replyRecvAnswerCaller_runQueueEntryStage answer st1p prev xs.capInfo
+    ((hPopS.2.2 hI1 hRf1).readyOrAbsent hRdy1) hNIp
+  exact replyRecvNothingReceived_preserves_waitRingsConsistent c ret? _ (AS.1.links hIp hRfp).2 hA
+
+/-- WS-WQ WQ3.3: the syscall's taint step writes taint words alone, which no
+ring reads. -/
+theorem applySyscallTaint_waitRingsConsistent (plan : TaintPlan) (pre x : SystemState)
+    (h : waitRingsConsistent x) : waitRingsConsistent (applySyscallTaint plan pre x) :=
+  waitRingsConsistent_of_objects_eq
+    (st := { x with objects := (applySyscallTaint plan pre x).objects }) rfl
+    (Architecture.waitRingsConsistent_of_objectsAgreeOffTaint
+      (applySyscallTaint_objectsAgreeOffTaint plan pre x) h)
+
 /-- **The holder-only deschedule keeps core `c`'s current thread** (WS-SX
 SX36.2): the holder current there stays, and another holder's deschedule does
 not touch the slot. -/
@@ -873,6 +955,120 @@ theorem replyTransferOnCoreChecked_keep_currentOnCore {ctx : LabelingContext}
       · cases h
     · cases h
 
+/-- The reply leg's answer to its caller links the run queues for any start:
+the ordinary staging and the restart are stages, the abandon a deschedule then
+an off-queue write. -/
+theorem replyRecvAnswerCaller_runQueueLinkStage (answer : Option Architecture.FaultReplyOutcome)
+    (st : SystemState) (prevCaller : SeLe4n.ThreadId) (capInfo : Nat) :
+    SystemState.RunQueueLinkStage st (replyRecvAnswerCaller answer st prevCaller capInfo) := by
+  cases answer with
+  | none => exact (stageDeliveredMessage_runQueueStage _ _ _).1
+  | some o =>
+    show SystemState.RunQueueLinkStage st (faultReplyApplyOnCore st prevCaller o)
+    unfold faultReplyApplyOnCore
+    split
+    · exact (SystemState.RunQueueStage.updateTcb
+        (f := fun tcb => ((tcb.withRestartFrame _).setPendingFault none)) _ _ (fun _ _ => rfl)).1
+    · unfold faultAbandonOnCore faultAbandonCore
+      exact (SystemState.RunQueueStage.runDescheduleOnCore _ _ _).1.trans
+        (SystemState.RunQueueLinkStage.updateTcb _ _ (fun _ _ => rfl))
+
+/-- **A refused receive's busy-reply cancel is a kernel-entry stage** (WS-SX
+SX4, SX34, SX36.1): nothing, the reply holder's cancel, or a reply-receive's
+stopped state, each with the refusal's taint pass. -/
+theorem cancelReceiveBusyReply_runQueueEntryStage (ctx : LabelingContext) (e : CoreId)
+    {st : SystemState} {tid : SeLe4n.ThreadId} (E : EntryPremises st)
+    (hCur : st.scheduler.currentOnCore e = some tid) (hNI : isIdleThreadId tid = false) :
+    SystemState.RunQueueEntryStage st (cancelReceiveBusyReply ctx e st) := by
+  rcases cancelReceiveBusyReply_cases_holder ctx e st with
+    hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
+  · rw [hEq]; exact (RunQueueStage.refl _).entry
+  · rw [hEq]; exact cancelReplyHolder_runQueueEntryStage _ hd E.rings
+  · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
+    rw [hCur] at hCt
+    cases hCt
+    rw [hEq]
+    refine replyRecvEntryRefusalTaint_induct (fun x => SystemState.RunQueueEntryStage _ x)
+      (fun _ _ x hx => SystemState.RunQueueEntryStage.trans hx
+        (RunQueueStage.of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
+          applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
+          (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
+          (by rw [applySyscallTaint_scheduler])).entry) ?_
+    exact replyRecvTransferStoppedState_runQueueEntryStage E.objInv E.refined E.dequeued
+      E.queueHeads hCur hNI
+  · -- WS-SX SX36.1: the after-reply stop is a stage
+    obtain ⟨t, -, decoded', gate, rid, prev, badge, grant, -, hCt, -, -, -, -, hEq⟩ := hB
+    rw [hCur] at hCt
+    cases hCt
+    rw [hEq]
+    refine replyRecvAfterReplyRefusalTaint_induct (fun x => SystemState.RunQueueEntryStage _ x)
+      (fun _ _ x hx => SystemState.RunQueueEntryStage.trans hx
+        (RunQueueStage.of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
+          applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
+          (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
+          (by rw [applySyscallTaint_scheduler])).entry) ?_
+    rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
+        decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
+    · rw [h0]; exact (RunQueueStage.refl _).entry
+    · rw [h1]; exact replyTransferOnCoreChecked_runQueueEntryStage E.objInv E.dequeued hR
+    · rw [h2]
+      exact replyRecvTransferThenStoppedState_runQueueEntryStage E.objInv E.refined
+        E.dequeued E.queueHeads hCur hNI
+
+/-- **What a capability fault raised past a refused receive's cancel reads**
+(WS-SX SX36.1): the endpoint heads blocked, the caller still core `e`'s current
+thread and the wait rings, on each state the fault can fire on
+(`cancelReceiveBusyReply_cases_of_fault`). -/
+theorem cancelReceiveBusyReply_faultFacts {ctx : LabelingContext} {e : CoreId}
+    {st : SystemState} {tid : SeLe4n.ThreadId} {ke : KernelError} (E : EntryPremises st)
+    (hCur : st.scheduler.currentOnCore e = some tid)
+    (hE : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32 st = .error ke) :
+    ∀ f, Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout st
+        (cancelReceiveBusyReply ctx e st) tid ke = some f →
+      queueHeadBlockedConsistent (cancelReceiveBusyReply ctx e st) ∧
+      (cancelReceiveBusyReply ctx e st).scheduler.currentOnCore e = some tid ∧
+      waitRingsConsistent (cancelReceiveBusyReply ctx e st) := by
+  intro f hF
+  rcases cancelReceiveBusyReply_cases_of_fault E.objInv hCur hE hF with
+    hEq | ⟨_, hd, -, -, hEq⟩ | hB
+  · rw [hEq]; exact ⟨E.queueHeads, hCur, E.rings⟩
+  · rw [hEq]
+    exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd E.objInv E.queueHeadCancelFacts,
+      by rw [cancelReplyHolder_currentOnCore]; exact hCur,
+      cancelReplyHolder_preserves_waitRingsConsistent _ hd E.objInv E.rings⟩
+  · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
+    -- state the signal arm's reply left, or on the nothing-received state
+    rcases hB.fault_stop E.objInv hCur hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant,
+        st1, hR, hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop,
+        hX, hS⟩⟩ <;>
+      refine hTS (fun x => queueHeadBlockedConsistent x ∧ x.scheduler.currentOnCore e = some tid ∧
+          waitRingsConsistent x)
+        (fun _ _ x hx => ⟨queueHeadBlockedConsistent_of_readViewAgreement
+          (ipcReadViewAgreement.of_objectsAgreeOffTaint
+            (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx.1,
+          by rw [applySyscallTaint_scheduler]; exact hx.2.1,
+          applySyscallTaint_waitRingsConsistent _ _ _ hx.2.2⟩) ?_ <;>
+      rw [hS]
+    · exact ⟨E.queueHeads, hCur, E.rings⟩
+    · obtain ⟨tcb0, hT0, hRun, -⟩ := E.dequeued.runnable hCur
+      refine ⟨(replyTransferOnCoreChecked_receiveLegFacts E.objInv E.queueHeads
+        (fun x hx => by rw [hT0] at hx; cases hx; exact hRun) hR).1, ?_,
+        replyTransferOnCoreChecked_preserves_waitRingsConsistent E.objInv E.refined
+          E.dequeued E.rings hR⟩
+      -- The signal arm's reply keeps the executing core's current thread: the
+      -- answered caller waits for its reply, so it is not that ready thread.
+      have hNe : prev ≠ tid := by
+        rintro rfl
+        have hA := replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok hR
+        unfold replyRecvCallerAwaitsReply lookupTcb at hA
+        cases hRes : prev.isReserved <;> simp [hRes, hT0, hRun] at hA
+      exact replyTransferOnCoreChecked_keep_currentOnCore E.objInv hR hCur hNe
+    · exact ⟨(replyRecvNothingReceivedAfterReply_entryFacts E.objInv E.queueHeads E.dequeued
+        hCur hR hPop hX).1, (replyRecvNothingReceivedAfterReply_entryFacts E.objInv
+        E.queueHeads E.dequeued hCur hR hPop hX).2,
+        replyRecvNothingReceivedAfterReply_waitRingsConsistent E.objInv E.refined E.dequeued
+          E.rings hR hPop hX⟩
+
 /-- **The ABI dispatch keeps the agreement**: the argument spill, then the
 checked entry, a capability-fault delivery, or a refusal record. -/
 theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : CoreId}
@@ -909,87 +1105,8 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     -- (`cancelReceiveBusyReply_cases_of_fault`), so the fault's delivery reads
     -- the heads and the current thread on the two cases it always took.
     rename_i ke hE
-    have hS : SystemState.RunQueueEntryStage
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
-          (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) := by
-      rcases cancelReceiveBusyReply_cases_holder ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
-        hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
-      · rw [hEq]; exact (RunQueueStage.refl _).entry
-      · rw [hEq]; exact cancelReplyHolder_runQueueEntryStage _ hd
-      · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
-        rw [hCur1] at hCt
-        cases hCt
-        rw [hEq]
-        refine replyRecvEntryRefusalTaint_induct (fun x => SystemState.RunQueueEntryStage _ x)
-          (fun _ _ x hx => SystemState.RunQueueEntryStage.trans hx
-            (RunQueueStage.of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-              applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler])).entry) ?_
-        exact replyRecvTransferStoppedState_runQueueEntryStage E1.objInv E1.refined E1.dequeued
-          E1.queueHeads hCur1 hNI
-      · -- WS-SX SX36.1: the after-reply stop is a stage
-        obtain ⟨t, -, decoded', gate, rid, prev, badge, grant, -, hCt, -, -, -, -, hEq⟩ := hB
-        rw [hCur1] at hCt
-        cases hCt
-        rw [hEq]
-        refine replyRecvAfterReplyRefusalTaint_induct (fun x => SystemState.RunQueueEntryStage _ x)
-          (fun _ _ x hx => SystemState.RunQueueEntryStage.trans hx
-            (RunQueueStage.of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-              applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler])).entry) ?_
-        rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
-            decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
-        · rw [h0]; exact (RunQueueStage.refl _).entry
-        · rw [h1]; exact replyTransferOnCoreChecked_runQueueEntryStage E1.objInv E1.dequeued hR
-        · rw [h2]
-          exact replyRecvTransferThenStoppedState_runQueueEntryStage E1.objInv E1.refined
-            E1.dequeued E1.queueHeads hCur1 hNI
-    have hFF : ∀ f, Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
-          (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke =
-          some f →
-        queueHeadBlockedConsistent (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) ∧
-        (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).scheduler.currentOnCore e
-          = some tid := by
-      intro f hF
-      rcases cancelReceiveBusyReply_cases_of_fault E1.objInv hCur1 hE hF with
-        hEq | ⟨_, hd, -, -, hEq⟩ | hB
-      · rw [hEq]; exact ⟨E1.queueHeads, hCur1⟩
-      · rw [hEq]
-        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd E1.objInv E1.queueHeadCancelFacts,
-          by rw [cancelReplyHolder_currentOnCore]; exact hCur1⟩
-      · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
-        -- state the signal arm's reply left, or on the nothing-received state
-        rcases hB.fault_stop E1.objInv hCur1 hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant,
-            st1, hR, hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop,
-            hX, hS⟩⟩ <;>
-          refine hTS (fun x => queueHeadBlockedConsistent x ∧ x.scheduler.currentOnCore e = some tid)
-            (fun _ _ x hx => ⟨queueHeadBlockedConsistent_of_readViewAgreement
-              (ipcReadViewAgreement.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx.1,
-              by rw [applySyscallTaint_scheduler]; exact hx.2⟩) ?_ <;>
-          rw [hS]
-        · exact ⟨E1.queueHeads, hCur1⟩
-        · obtain ⟨tcb0, hT0, hRun, -⟩ := E1.dequeued.runnable hCur1
-          refine ⟨(replyTransferOnCoreChecked_receiveLegFacts E1.objInv E1.queueHeads
-            (fun x hx => by rw [hT0] at hx; cases hx; exact hRun) hR).1, ?_⟩
-          -- The signal arm's reply keeps the executing core's current thread: the
-          -- answered caller waits for its reply, so it is not that ready thread.
-          have hNe : prev ≠ tid := by
-            rintro rfl
-            have hA := replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok hR
-            unfold replyRecvCallerAwaitsReply lookupTcb at hA
-            cases hRes : prev.isReserved <;> simp [hRes, hT0, hRun] at hA
-          exact replyTransferOnCoreChecked_keep_currentOnCore E1.objInv hR hCur1 hNe
-        · exact replyRecvNothingReceivedAfterReply_entryFacts E1.objInv E1.queueHeads E1.dequeued
-            hCur1 hR hPop hX
+    have hS := cancelReceiveBusyReply_runQueueEntryStage ctx e E1 hCur1 hNI
+    have hFF := cancelReceiveBusyReply_faultFacts E1 hCur1 hE
     obtain ⟨hIR, hRR⟩ := hS.1.links E1.objInv E1.refined
     have hDR := hS.2 E1.objInv E1.refined hRR E1.dequeued
     generalize cancelReceiveBusyReply ctx e
@@ -1005,7 +1122,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
           (hS := rfl) (hRes := rfl) :
             RunQueueStage stR { stR with declassificationRefusals := L })).entry).toOn _
       · rename_i fault hF _
-        obtain ⟨hQR, hCurR⟩ := hFF fault hF
+        obtain ⟨hQR, hCurR, hRingsR⟩ := hFF fault hF
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have hW2 := writeFaultRegistersToTcb_runQueueStage stR tid
@@ -1021,7 +1138,10 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
             = some tid := by rw [writeFaultRegistersToTcb_scheduler]; exact hCurR
         exact ((hW.entry.trans hS).trans (hW2.entry.trans
           (faultDeliverOnCoreChecked_runQueueEntryStage _ _ tid _ _ e
-            (endpointHeadsWakeable_of hD2 hQ2) hCur2 hNI hI2 hR2
+            (endpointHeadsWakeable_of hD2 hQ2)
+            (waitRingsConsistent_updateTcb_keeping hIR hRingsR
+              fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
+            (fun _ hx => hD2.unqueued hCur2 hx) hCur2 hNI hI2 hR2
             (hD2.runnable hCur2).activeAt))).toOn _
     · split at h
       · cases h
@@ -1191,7 +1311,8 @@ theorem faultEntryDeliver_runQueueEntryStage (lctx : LabelingContext) (st : Syst
     · exact (RunQueueStage.refl _).entry
     · rename_i hIdle
       exact (faultDeliveredState_runQueueEntryStage lctx st f ectx w c _ E.objInv E.refined
-        (E.dequeued.runnable hCur).activeAt E.endpointHeads hCur (by simpa using hIdle)).trans
+        (E.dequeued.runnable hCur).activeAt E.endpointHeads E.rings
+        (fun _ hx => E.dequeued.unqueued hCur hx) hCur (by simpa using hIdle)).trans
         (scheduleLocalSuccessorFrom_runQueueEntryStage _ _ c)
 
 theorem faultEntryStep_runQueueEntryStage (lctx : LabelingContext) (st : SystemState)
@@ -1593,12 +1714,13 @@ theorem setInterruptLineMask_runQueueStage (st : SystemState) (line : Nat) (mask
 seL4's `sendSignal` (the bound-aware signal's stage and the stash clear, then
 the donation to the thread it woke), then the mask. -/
 theorem handleInterruptOnCore_runQueueStage (st : SystemState) (c : CoreId) (line : Nat)
-    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st) :
+    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (handleInterruptOnCore st c line) := by
   unfold handleInterruptOnCore
   split
   · rename_i ntfn badge _
-    have hB := sendSignalOnCore_runQueueStage ntfn badge c st hHeads hBlk
+    have hB := sendSignalOnCore_runQueueStage ntfn badge c st hHeads hBlk hRings
     exact (hB).trans
       (setInterruptLineMask_runQueueStage _ _ _)
   · exact setInterruptLineMask_runQueueStage _ _ _
@@ -1606,7 +1728,7 @@ theorem handleInterruptOnCore_runQueueStage (st : SystemState) (c : CoreId) (lin
 theorem interruptEntryStep_runQueueStage (st : SystemState) (coreId intId : UInt64)
     (E : EntryPremises st) : RunQueueStage st (interruptEntryStep st coreId intId) :=
   interruptEntryStep_of (P := RunQueueStage st) st coreId intId (RunQueueStage.refl _)
-    (fun c _ _ => handleInterruptOnCore_runQueueStage st c _ E.ntfnHeads E.blocked)
+    (fun c _ _ => handleInterruptOnCore_runQueueStage st c _ E.ntfnHeads E.blocked E.rings)
 
 /-- **The interrupt entry's committed state keeps the agreement**: the save,
 the step, the settle and activation, and the ledger drains. -/

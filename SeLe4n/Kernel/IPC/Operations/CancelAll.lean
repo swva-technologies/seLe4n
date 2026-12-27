@@ -63,8 +63,8 @@ and the caller made inactive (`finaliseReply`, §4).
   notification, the waiter is blocked on it and linked into no endpoint queue
   (`notificationWaiterCancellable`).  A step that is refused ends the walk;
   the object is then not quiescent, and the retire refuses it.
-* **Fuel.**  Each walk takes at most the object table's size in steps, which
-  bounds the number of threads; nothing is proved about the walk emptying the
+* **Fuel.**  Each walk takes at most the object table's capacity in steps,
+  which bounds the number of threads; nothing is proved about the walk emptying the
   queue, because the retire asks that question itself (`passiveObjectQuiescent`).
 -/
 
@@ -240,7 +240,7 @@ def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) :
 
 /-- **seL4's `cancelAllIPC`**: every waiter of the endpoint's ring. -/
 def cancelAllIpc (endpointId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
-  cancelEndpointQueue endpointId st.objects.size st
+  cancelEndpointQueue endpointId st.objects.capacity st
 
 -- ============================================================================
 -- §3  `cancelAllSignals` and `unbindMaybeNotification`
@@ -389,7 +389,7 @@ def cancelNotificationQueueImpl (notificationId : SeLe4n.ObjId) :
 /-- **seL4's `cancelAllSignals`**: every waiter, compiled through the in-place step
 (`cancelNotificationQueue_eq_impl`, stated above it so the compiler takes it). -/
 def cancelAllSignals (notificationId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
-  cancelNotificationQueue notificationId st.objects.size st
+  cancelNotificationQueue notificationId st.objects.capacity st
 
 /-- **seL4's `unbindMaybeNotification`**: the thread the notification is bound
 to, when that thread is bound back to it, is unbound from it on both sides, each
@@ -668,9 +668,10 @@ thread. -/
   | none => false
 
 /-- **Whether the finalisation's cancel admits the IPC state of the thread
-`tid`**, read from its two codes: ready, holding no ring link or stashed
-reply (a message delivered to it is dropped by the suspend's mark,
-`finalisedSuspendMark`); or blocked on a notification, which the notification
+`tid`**, read from its two codes: ready, holding no stashed reply (a message
+delivered to it is dropped by the suspend's mark, `finalisedSuspendMark`) and
+no link in its shared pair unless a run queue holds it there (the suspend's
+dequeue takes it out, WS-WQ WQ3.3); or blocked on a notification, which the notification
 cancel admits (`notificationWaiterCancellable`), holding no stashed reply;
 or blocked sending, calling or receiving on an endpoint, which the endpoint
 cancel admits (`endpointCancelAdmitted`) — that cancel ends the message and the
@@ -680,7 +681,9 @@ stash; or blocked on a reply, which the reply cancel admits
     Bool :=
   let c := t.ipcStateCode
   if c = 0 then
-    t.pendingReceiveReplyCode == 0 && t.waitNextCode == 0 && t.waitPrevCode == 0
+    t.pendingReceiveReplyCode == 0 &&
+      (decide (t.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) ||
+        t.waitNextCode == 0 && t.waitPrevCode == 0)
   else if c = 1 then endpointCancelAdmitted st ⟨t.ipcObjectCode⟩ true tid t
   else if c = 2 then
     t.pendingReceiveReplyCode == 0 &&

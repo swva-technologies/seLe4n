@@ -115,9 +115,8 @@ the harness that hands an arm a capability (`invokeWithCapAsCurrentRefusing`). -
     (execCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId : UInt32)
     (x0 x1 x2 x3 x4 x5 : UInt64) (x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) :
-    (Architecture.SyscallOutcome × PerCoreFlags × List SeLe4n.Kernel.Concurrency.CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+    (Architecture.SyscallOutcome × PerCoreFlags ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
     x6 elr spsr spEl0 x30 st
@@ -128,9 +127,8 @@ def dispatchOperationCrossCoreStep (ctx : LabelingContext)
     (execCore : SeLe4n.Kernel.Concurrency.CoreId) (sid : SyscallId)
     (x0 x1 x2 x3 x4 x5 : UInt64) (x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) :
-    (Architecture.SyscallOutcome × PerCoreFlags × List SeLe4n.Kernel.Concurrency.CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+    (Architecture.SyscallOutcome × PerCoreFlags ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   dispatchCrossCoreStep ctx execCore sid.syscall.number.toUInt32 x0 (sid.msgInfoWithLabel x1)
     x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
@@ -140,9 +138,8 @@ is the cross-core step at the trapped context's words. -/
 def dispatchCrossCoreBracketedStep (ctx : LabelingContext)
     (execCore : SeLe4n.Kernel.Concurrency.CoreId)
     (trapped : Architecture.InFlightContext) (st : SystemState) :
-    (Architecture.SyscallOutcome × PerCoreFlags × List SeLe4n.Kernel.Concurrency.CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+    (Architecture.SyscallOutcome × PerCoreFlags ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   dispatchCrossCoreStep ctx execCore trapped.syscallId
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
@@ -153,9 +150,8 @@ def dispatchCrossCoreBracketedStep (ctx : LabelingContext)
     (execCore : SeLe4n.Kernel.Concurrency.CoreId)
     (trapped : Architecture.InFlightContext) :
     SeLe4n.Kernel.Concurrency.BracketSpec
-      (Architecture.SyscallOutcome × PerCoreFlags × List SeLe4n.Kernel.Concurrency.CoreId ×
-        List Architecture.TlbInvalidation × (Nat × Nat) ×
-        List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      (Architecture.SyscallOutcome × PerCoreFlags ×
+        Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
         Architecture.RestoreTarget × Option SeLe4n.ThreadId) :=
   { syscallDispatchBracket ctx execCore trapped with
     step := dispatchCrossCoreBracketedStep ctx execCore trapped }

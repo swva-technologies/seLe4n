@@ -2,7 +2,7 @@
 
 > **Workstream**: WS-UC (a carved object's cells in its untyped's memory).
 > **Status**: **ACTIVE** — registered at `v0.37.1`; UC1–UC5 landed
-> (`v0.37.2`–`v0.37.18`); UC6–UC11 to come.
+> (`v0.37.2`–`v0.37.18`); UC6 landed at `v0.37.207`; UC7–UC12 to come.
 > **Baseline**: refreshed against `v0.37.202` (`3b142a8`). Every `file:line`
 > and reading below was re-read there. Each row re-measures its own cells and
 > citations as its first step (the owner's rule, 2026-12-06).
@@ -192,6 +192,11 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 `carve_cells`; take main once before opening, as with any pin.
 
 ### UC6 — Kernel writes reach no growing store write
+
+**Landed at `v0.37.207`.** The store's growth path and its heap terms are
+deleted; a carve proves its child id below the store's capacity. One census
+row is left, `storeObjectPresentImpl._redArg` (2 fresh sites, the donation
+path's returned state), which the donation path's checks-first PR clears.
 
 - **Work.** Every compiled path from a kernel entry writes the store through
   `insertNoResize` with its room proven (F7; the bundle's `tablesPresized` and

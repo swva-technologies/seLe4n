@@ -24,24 +24,24 @@ audit-pass-3 atomicity-bridge and observational-serializability closures):
 
 * `.model` — `KernelTransitionInstance` + `applySequential` (SM3.E.2 infra).
 * `.conflict` — `ktiSharesConflictingLock` + `conflictOrder` (SM3.E.1).
-* `.strict2pl` — `followsStrict2PL` + `strictly_2pl_preserved` (SM3.E.4) + the
+* `.strict2pl` — `followsStrict2PL` + `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` (SM3.E.4) + the
   strict-2PL ⟹ commit-consistency lever.
 * `.commutativity` — `actionsCommute` + the adjacent-swap lever + the
   `CommutingReorder` closure + the SM3.E.5 commutativity lemmas (structural
   read/disjoint-field + observational `objStoreEquiv` write/write).
-* `.acyclicity` — the commit-oriented conflict graph + `conflictGraph_acyclic`
+* `.acyclicity` — the commit-oriented conflict graph + `conflictPrecedes_acyclic`
   (the acyclic conflict graph serializability reduces to).
 * `.serializability` — `commitSort` (the serialization order) + `serialEquivalent`
-  (SM3.E.2) + `serializability_under_2pl` (SM3.E.3, Theorem 2.1.10) +
+  (SM3.E.2) + `KernelTransitionInstance.serializability_under_2pl` (SM3.E.3, Theorem 2.1.10) +
   conflict-consistency of the sort.
-* `.preservation` — `singleCore_proof_preservation` (SM3.E.6, Corollary 2.1.11),
+* `.preservation` — `withLockSet_singleCore_proof_preservation` (SM3.E.6, Corollary 2.1.11),
   over the pair since **WS-LS LS2.1** (the §8b/§8c non-vacuous instantiations
   witnessed lock-insensitivity hypotheses the pair form no longer takes).
 * `.atomicityBridge` — `withLockSet_observation_eq_action` +
   `applySequentialWithLockSet_kernel` / `_observation` (SM3.E.2 grounding, §9),
   hypothesis-free over the pair since LS2.1 (the §9b scheduler-observer
   non-vacuity witness went with the hypotheses).
-* `.observational` — `serializability_under_2pl_obs` covering write/write on
+* `.observational` — `KernelTransitionInstance.serializability_under_2pl_obs` covering write/write on
   distinct objects up to `objStoreEquiv` (SM3.E.3/E.5, §10).
 
 ## Identifier validation
@@ -61,7 +61,7 @@ inductive SerializabilityCategory where
   | model
   /-- Conflict relation + `conflictOrder` (SM3.E.1). -/
   | conflict
-  /-- Strict-2PL discipline + `strictly_2pl_preserved` (SM3.E.4). -/
+  /-- Strict-2PL discipline + `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` (SM3.E.4). -/
   | strict2pl
   /-- Commutativity of non-conflicting operations (SM3.E.5). -/
   | commutativity
@@ -156,8 +156,8 @@ def serializabilityTheorems : List SerializabilityTheorem :=
       scheduleFollowsStrict2PL .strict2pl,
     serlt! "KernelTransitionInstance.ofWithLockSet — the withLockSet-built instance"
       KernelTransitionInstance.ofWithLockSet .strict2pl,
-    serlt! "strictly_2pl_preserved — SM3.E.4 withLockSet transitions follow strict 2PL"
-      strictly_2pl_preserved .strict2pl,
+    serlt! "KernelTransitionInstance.ofWithLockSet_followsStrict2PL — SM3.E.4 withLockSet transitions follow strict 2PL"
+      KernelTransitionInstance.ofWithLockSet_followsStrict2PL .strict2pl,
     serlt! "scheduleFollowsStrict2PL_of_ofWithLockSet — schedule-wide strict 2PL"
       scheduleFollowsStrict2PL_of_ofWithLockSet .strict2pl,
     serlt! "conflictOrder_commit_le — strict 2PL ⟹ conflict resolved in commit order"
@@ -193,8 +193,8 @@ def serializabilityTheorems : List SerializabilityTheorem :=
       setSchedulerAction .commutativity,
     serlt! "setTlb_setScheduler_commute — disjoint-field actions commute"
       setTlb_setScheduler_commute .commutativity,
-    serlt! "disjointField_actionsCommute — disjoint-subsystem instances commute"
-      disjointField_actionsCommute .commutativity,
+    serlt! "KernelTransitionInstance.actionsCommute_of_disjointField — disjoint-subsystem instances commute"
+      KernelTransitionInstance.actionsCommute_of_disjointField .commutativity,
     serlt! "objStoreEquiv — observational equivalence of the object store"
       objStoreEquiv .commutativity,
     serlt! "objStoreEquiv_refl — observational equivalence is reflexive"
@@ -222,8 +222,8 @@ def serializabilityTheorems : List SerializabilityTheorem :=
       conflictReaches_commitTime_lt .acyclicity,
     serlt! "ConflictAcyclic — no transition reaches itself"
       ConflictAcyclic .acyclicity,
-    serlt! "conflictGraph_acyclic — SM3.E.3 the acyclic conflict graph (Bernstein)"
-      conflictGraph_acyclic .acyclicity,
+    serlt! "conflictPrecedes_acyclic — SM3.E.3 the acyclic conflict graph (Bernstein)"
+      conflictPrecedes_acyclic .acyclicity,
     serlt! "conflictPrecedes_total_of_distinct_commit — orientation completeness (uses conflict)"
       conflictPrecedes_total_of_distinct_commit .acyclicity,
     serlt! "conflictPrecedes_strict_total_of_distinct_commit — conflict graph is a strict total order"
@@ -255,32 +255,32 @@ def serializabilityTheorems : List SerializabilityTheorem :=
       serialEquivalent .serializability,
     serlt! "serialEquivalent_refl — serial-equivalence is reflexive"
       serialEquivalent_refl .serializability,
-    serlt! "serializability_under_2pl — SM3.E.3 Theorem 2.1.10 (perm + sorted + equiv)"
-      serializability_under_2pl .serializability,
-    serlt! "serializability_under_2pl_exists — the existential serialization form"
-      serializability_under_2pl_exists .serializability,
+    serlt! "KernelTransitionInstance.serializability_under_2pl — SM3.E.3 Theorem 2.1.10 (perm + sorted + equiv)"
+      KernelTransitionInstance.serializability_under_2pl .serializability,
+    serlt! "KernelTransitionInstance.serializability_under_2pl_exists — the existential serialization form"
+      KernelTransitionInstance.serializability_under_2pl_exists .serializability,
     serlt! "outOfOrderCommute_of_forall_action_id — read-only schedules satisfy the hypothesis"
       outOfOrderCommute_of_forall_action_id .serializability,
-    serlt! "serializability_of_readOnly_schedule — unconditional serializability (non-vacuity)"
-      serializability_of_readOnly_schedule .serializability,
-    serlt! "commitSorted_respects_conflictPrecedes — the sort respects conflict order"
-      commitSorted_respects_conflictPrecedes .serializability,
-    serlt! "commitSorted_respects_conflictOrder — the sort respects the plan's SM3.E.1 conflictOrder"
-      commitSorted_respects_conflictOrder .serializability,
+    serlt! "KernelTransitionInstance.serializability_of_readOnly_schedule — unconditional serializability (non-vacuity)"
+      KernelTransitionInstance.serializability_of_readOnly_schedule .serializability,
+    serlt! "KernelTransitionInstance.commitSorted_respects_conflictPrecedes — the sort respects conflict order"
+      KernelTransitionInstance.commitSorted_respects_conflictPrecedes .serializability,
+    serlt! "KernelTransitionInstance.commitSorted_respects_conflictOrder — the sort respects the plan's SM3.E.1 conflictOrder"
+      KernelTransitionInstance.commitSorted_respects_conflictOrder .serializability,
     serlt! "conflictsCommitOrdered — strict-2PL lock-exclusion property (conflicts in commit order)"
       conflictsCommitOrdered .serializability,
     serlt! "outOfOrderCommute_of_conflictsCommitOrdered — grounds outOfOrderCommute in strict 2PL"
       outOfOrderCommute_of_conflictsCommitOrdered .serializability,
-    serlt! "serializability_under_2pl_of_conflicts_ordered — grounded Theorem 2.1.10 (honest under-2PL)"
-      serializability_under_2pl_of_conflicts_ordered .serializability,
+    serlt! "KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered — grounded Theorem 2.1.10 (honest under-2PL)"
+      KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered .serializability,
     -- §8 preservation (2) — WS-LS LS2.1: the two metatheorems are over the pair
     -- and hypothesis-free; the §8b/§8c non-vacuity witnesses for the dropped
     -- lock-insensitivity hypotheses are gone with them, and (LS3.1) the two
     -- word-level entries with the lock words.
     serlt! "withLockSet_invariant_preserved — SM3.E.6 Cor 2.1.11 invariant form (over the pair)"
       withLockSet_invariant_preserved .preservation,
-    serlt! "singleCore_proof_preservation — SM3.E.6 Cor 2.1.11 pre→post meta-theorem (over the pair)"
-      singleCore_proof_preservation .preservation,
+    serlt! "withLockSet_singleCore_proof_preservation — SM3.E.6 Cor 2.1.11 pre→post meta-theorem (over the pair)"
+      withLockSet_singleCore_proof_preservation .preservation,
     -- §9 atomicityBridge (4) — WS-LS LS2.1: over the pair, hypothesis-free
     serlt! "withLockSet_observation_eq_action — the bracket is observationally the bare action (SM3.C.7)"
       withLockSet_observation_eq_action .atomicityBridge,
@@ -319,8 +319,8 @@ def serializabilityTheorems : List SerializabilityTheorem :=
       insertByCommitTime_obs .observational,
     serlt! "commitSort_obs — the commit sort is observationally applySequential-equal"
       commitSort_obs .observational,
-    serlt! "serializability_under_2pl_obs — SM3.E.3 Theorem 2.1.10 OBSERVATIONAL form (covers write/write)"
-      serializability_under_2pl_obs .observational,
+    serlt! "KernelTransitionInstance.serializability_under_2pl_obs — SM3.E.3 Theorem 2.1.10 OBSERVATIONAL form (covers write/write)"
+      KernelTransitionInstance.serializability_under_2pl_obs .observational,
     serlt! "objStoreWriteInstance — the realistic object-store-write transition"
       objStoreWriteInstance .observational,
     serlt! "objStoreWriteInstance_wellBehavedObs — object-store writes are well-behaved"

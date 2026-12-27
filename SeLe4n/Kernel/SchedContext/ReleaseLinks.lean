@@ -3046,26 +3046,6 @@ theorem of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (hS : st'.scheduler.releaseSlots = st.scheduler.releaseSlots) : releaseStateAgree st' st :=
   ⟨.of_objects_eq hO, hS⟩
 
-/-- A step that keeps every context, forward and back, and writes no
-release-queue slot holds the release queues. -/
-theorem of_schedContexts {st st' : SystemState}
-    (hF : ∀ (oid : SeLe4n.ObjId) (sc : SchedContext),
-      st.objects[oid]? = some (.schedContext sc) → st'.objects[oid]? = some (.schedContext sc))
-    (hB : ∀ (oid : SeLe4n.ObjId) (sc : SchedContext),
-      st'.objects[oid]? = some (.schedContext sc) → st.objects[oid]? = some (.schedContext sc))
-    (hS : st'.scheduler.releaseSlots = st.scheduler.releaseSlots) : releaseStateAgree st' st := by
-  refine .of_getSchedContext? (fun s => ?_) hS
-  cases h1 : st.getSchedContext? s with
-  | some sc =>
-    exact (getSchedContext?_eq_some_iff _ _ _).mpr (hF _ sc ((getSchedContext?_eq_some_iff _ _ _).mp h1))
-  | none =>
-    cases h2 : st'.getSchedContext? s with
-    | none => rfl
-    | some sc =>
-      rw [(getSchedContext?_eq_some_iff _ _ _).mpr
-        (hB _ sc ((getSchedContext?_eq_some_iff _ _ _).mp h2))] at h1
-      cases h1
-
 /-- A store whose object gives its slot's release links holds the release
 queues. -/
 theorem storeObject {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}

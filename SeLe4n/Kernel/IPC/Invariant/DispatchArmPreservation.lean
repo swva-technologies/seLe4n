@@ -3604,7 +3604,7 @@ theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
     (hInv : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st) :
     ipcInvariantFull (retireFinalObject ec target finalWord st) ∧
       (retireFinalObject ec target finalWord st).objects.invExt := by
-  rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hSz, hAdm, -, hE⟩
+  rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hAdm, -, hE⟩
   · rw [hE]
     exact ⟨ipcInvariantFull_of_objects_eq (show (strandFinalObject finalWord st).objects = st.objects from rfl) hInv, hObjInv⟩
   rw [hE]
@@ -3613,16 +3613,15 @@ theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
     ipcInvariantFull_of_objects_eq (show (st.retireCarve x).objects = st.objects from rfl) hInv
   replace hAdm : finalRetireAdmitted (st.retireCarve x) x = true := hAdm
   replace hObjInv : (st.retireCarve x).objects.invExt := hObjInv
-  replace hSz : (st.retireCarve x).objects.size < (st.retireCarve x).objects.capacity := hSz
   replace hBudgets : allTimeoutBudgetsNone (st.retireCarve x) := hBudgets
-  generalize st.retireCarve x = st at hInv hAdm hBudgets hObjInv hSz ⊢
-  obtain ⟨i0, room0, -, -, -, -, ne0, -⟩ := eraseRetiredObject_frame st x hObjInv hSz
+  generalize st.retireCarve x = st at hInv hAdm hBudgets hObjInv ⊢
+  obtain ⟨i0, -, -, -, -, ne0, -⟩ := eraseRetiredObject_frame st x hObjInv
   have h0 : ipcInvariantFull (eraseRetiredObject st x) := by
     by_cases hP : erasableKernelObject st.objects[x]?
     · exact eraseWrite_preserves_ipcInvariantFull (eraseRetiredObject_self hP hObjInv) ne0
         (erasedTargetDetached_of_admitted hAdm hP hInv hBudgets) hInv
     · rw [eraseRetiredObject_of_not st x hP]; exact hInv
-  obtain ⟨hExt, -, -, -, hW⟩ := retireMemoryObject_frame ec x _ i0 room0
+  obtain ⟨hExt, -, -, -, hW⟩ := retireMemoryObject_frame ec x _ i0
   exact ⟨ipcInvariantFull_of_memoryKindWrite
     (hW.memoryKindOrAbsent (eraseRetiredObject_not_passive st x hObjInv)) h0, hExt⟩
 

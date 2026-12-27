@@ -93,8 +93,8 @@ theorem endpointQueuePopHead_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
     | _ => rfl
 
 /-- **The refusal `endpointQueueEnqueue` answers**, read off the state it is
-handed: no endpoint, an enqueued thread that is no thread, is not ready or
-still holds a ring link, or an endpoint the other side waits on; `none` when
+handed: no endpoint, an enqueued thread that is no thread, or is not ready,
+or an endpoint the other side waits on; `none` when
 the enqueue succeeds. -/
 def enqueueRefusal? (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st : SystemState) : Option KernelError :=
@@ -104,7 +104,6 @@ def enqueueRefusal? (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4
       | none => some .objectNotFound
       | some tcb =>
           if tcb.ipcState ≠ .ready then some .alreadyWaiting
-          else if tcb.waitNextCode ≠ 0 then some .illegalState
           else if ep.waitHeadCode ≠ 0 ∧ ep.receiversWait ≠ isReceiveQ then some .illegalState
           else none
   | some _ => some (.invalidCapability 0)
@@ -130,9 +129,6 @@ theorem endpointQueueEnqueue_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
         by_cases hS : tcb.ipcState ≠ .ready
         · rw [ite_eq_left hS, ite_eq_left hS]
         rw [ite_eq_right hS, ite_eq_right hS]
-        by_cases hL : tcb.waitNextCode ≠ 0
-        · rw [ite_eq_left hL, ite_eq_left hL]
-        rw [ite_eq_right hL, ite_eq_right hL]
         by_cases hW : ep.waitHeadCode ≠ 0 ∧ ep.receiversWait ≠ isReceiveQ
         · rw [ite_eq_left hW, ite_eq_left hW]
         rw [ite_eq_right hW, ite_eq_right hW, storeObject_eq_storedState]

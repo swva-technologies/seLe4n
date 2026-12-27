@@ -206,7 +206,9 @@ theorem requeueEpWaiter_objects_off (S : SystemState) (tid : SeLe4n.ThreadId)
       hO hInv
     have hL := linkNtfnWaiter_objects_off_ring (o := S.objects) (h := ep.waitHeadCode)
       (stP := SystemState.rewriteObject S e _ (SystemState.rewriteAdmissible_endpoint hE _))
-      hA k hkT (fun u hu => hR u (by unfold endpointJoinNeighbours; rw [hE]; exact hu))
+      hA.leads (.of_prev fun x => tcbWordAt_insert_notTcb hO (fun _ h => KernelObject.noConfusion h)
+        (fun _ h => KernelObject.noConfusion h) hInv _ x)
+      k hkT (fun u hu => hR u (by unfold endpointJoinNeighbours; rw [hE]; exact hu))
     rw [hL]
     exact SystemState.rewriteObject_objects_ne _ _ _ _ _ hkE hInv
   · rfl
@@ -281,9 +283,13 @@ theorem reprioritiseThread_objects_off (st : SystemState) (tid : SeLe4n.ThreadId
               (WaitRing.headAfterInsert
                 (updatePrioritySource (removeFromNotificationWaitQueue st tid) tid tcb p).objects
                 notif.waitHeadCode tid.word)) hO hI2
-            have hL := linkNtfnWaiter_objects_off_of_agree (nid := n)
+            have hL := linkNtfnWaiter_objects_off_ring
+              (h := notificationWaitHeadCode
+                (updatePrioritySource (removeFromNotificationWaitQueue st tid) tid tcb p) n)
               (stP := SystemState.rewriteObject _ n _ (SystemState.rewriteAdmissible_notification hNt _))
-              hA k hkT (fun u hu => hR' u (.inr hu))
+              hA.leads (.of_prev fun x => tcbWordAt_insert_notTcb hO (fun _ h => KernelObject.noConfusion h)
+                (fun _ h => KernelObject.noConfusion h) hI2 _ x)
+              k hkT (fun u hu => hR' u (.inr hu))
             rw [notificationWaitHeadCode_of_objects hO hPB'] at hL
             rw [hL]
             exact SystemState.rewriteObject_objects_ne _ _ _ _ _ (hkN t n hT (by rw [hB]; rfl)) hI2

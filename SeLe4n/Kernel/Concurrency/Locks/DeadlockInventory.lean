@@ -27,8 +27,8 @@ Nine categories matching the plan §5.4 sub-tasks and the audit-pass
 expansion:
 
 * `.model` — `KernelExecution` snapshot + `blockedAt` / `heldBy` (SM3.D.1).
-* `.hypotheses` — 2PL + ordering hypotheses + `ladder_of_2pl_and_order`.
-* `.order` — `lockOrder_strict` (+ class form) and the `LockKey` strict-order
+* `.hypotheses` — 2PL + ordering hypotheses + `KernelExecution.ladder_of_2pl_and_order`.
+* `.order` — `LockKey.lt_strict` (+ class form) and the `LockKey` strict-order
   helpers (SM3.D.2/D.3).
 * `.deadlock` — `noDeadlock` + decidability + Theorem 2.1.9 (SM3.D.1/D.4).
 * `.waitGraph` — wait-graph acyclicity (SM3.D.5).
@@ -37,7 +37,7 @@ expansion:
 * `.sizeBound` — the static `lockSet_<τ>` size bounds discharging the
   `maxLockSetSize` premise (audit-pass extension of SM3.D.6).
 * `.boundedWait` — the contention-sensitive `WCRT` + `KernelOperation` +
-  the full `boundedWait_under_2pl` (SM3.D.6).
+  the full `KernelExecution.boundedWait_under_2pl` (SM3.D.6).
 * `.grounding` — the §7/§7b bridges discharging the hypotheses from the
   SM3.B/C discipline and connecting the abstract model to the ghost lock
   table's `LockState.heldAll`.
@@ -50,7 +50,7 @@ helpers (`sum_const_map`, `sum_le_length_mul`, `sum_map_le_sum_map`,
 `Irreflexive`, `Transitive`) and the 25 individual `lockSet_<τ>_size_le`
 theorems are intentionally NOT inventoried: the former cannot be `@`-
 referenced without a universe metavariable (the macro's elaboration check
-fails); the latter are bundled by the `lockSetTransitions_within_bound`
+fails); the latter are bundled by the `maxLockSetSize_bounds_ipcLockSets`
 aggregate (a single entry that uses all 25).
 -/
 
@@ -64,7 +64,7 @@ inductive DeadlockCategory where
   | model
   /-- 2PL + ordering hypotheses + ladder invariant (SM3.D.4 setup). -/
   | hypotheses
-  /-- `lockOrder_strict` + `LockKey` strict-order helpers (SM3.D.2/D.3). -/
+  /-- `LockKey.lt_strict` + `LockKey` strict-order helpers (SM3.D.2/D.3). -/
   | order
   /-- `noDeadlock` + Theorem 2.1.9 (SM3.D.1/D.4). -/
   | deadlock
@@ -140,13 +140,13 @@ def deadlockTheorems : List DeadlockTheorem :=
       executionFollows2PL .hypotheses,
     dlt! "executionAcquiresInLockKeyOrder — execution-level ordering hypothesis"
       executionAcquiresInLockKeyOrder .hypotheses,
-    dlt! "ladder_of_2pl_and_order — the ladder invariant (held < wanted)"
-      ladder_of_2pl_and_order .hypotheses,
+    dlt! "KernelExecution.ladder_of_2pl_and_order — the ladder invariant (held < wanted)"
+      KernelExecution.ladder_of_2pl_and_order .hypotheses,
     -- §3 order (5)
-    dlt! "lockOrder_strict — SM3.D.3 LockKey strict order irreflexive + transitive"
-      lockOrder_strict .order,
-    dlt! "lockOrder_strict_classes — SM3.D.3 in the plan's Irreflexive ∧ Transitive form"
-      lockOrder_strict_classes .order,
+    dlt! "LockKey.lt_strict — SM3.D.3 LockKey strict order irreflexive + transitive"
+      LockKey.lt_strict .order,
+    dlt! "LockKey.lt_strict_classes — SM3.D.3 in the plan's Irreflexive ∧ Transitive form"
+      LockKey.lt_strict_classes .order,
     dlt! "LockKey.lt_irrefl — strict order irreflexive (SM3.D.3 half)"
       LockKey.lt_irrefl .order,
     dlt! "LockKey.lt_trans — strict order transitive (SM3.D.3 half)"
@@ -164,8 +164,8 @@ def deadlockTheorems : List DeadlockTheorem :=
       noDeadlock_iff_dec .deadlock,
     dlt! "noDeadlock_definition_decidable — Decidable (noDeadlock e) instance"
       noDeadlock_definition_decidable .deadlock,
-    dlt! "deadlockFreedom_under_2pl_and_ordering — SM3.D.4 Theorem 2.1.9"
-      deadlockFreedom_under_2pl_and_ordering .deadlock,
+    dlt! "KernelExecution.deadlockFreedom_under_2pl_and_ordering — SM3.D.4 Theorem 2.1.9"
+      KernelExecution.deadlockFreedom_under_2pl_and_ordering .deadlock,
     -- §5 waitGraph (9)
     dlt! "waitsForCore — wait-for edge (c blocked on a lock c' holds)"
       waitsForCore .waitGraph,
@@ -194,8 +194,8 @@ def deadlockTheorems : List DeadlockTheorem :=
       conflictWaitsFor .modeAware,
     dlt! "conflictWaitsFor_sub_blockedWaitsFor — conflict graph ⊆ wait graph"
       conflictWaitsFor_sub_blockedWaitsFor .modeAware,
-    dlt! "conflictWaitGraph_acyclic_under_2pl — mode-aware wait graph is a DAG"
-      conflictWaitGraph_acyclic_under_2pl .modeAware,
+    dlt! "KernelExecution.conflictWaitsFor_acyclic_under_2pl — mode-aware wait graph is a DAG"
+      KernelExecution.conflictWaitsFor_acyclic_under_2pl .modeAware,
     -- §6b sizeBound (8)
     dlt! "insertOrMerge_size_le — insertOrMerge grows size by ≤ 1"
       insertOrMerge_size_le .sizeBound,
@@ -211,8 +211,8 @@ def deadlockTheorems : List DeadlockTheorem :=
       size_le_3 .sizeBound,
     dlt! "size_le_4 — four optional extensions over a base list"
       size_le_4 .sizeBound,
-    dlt! "lockSetTransitions_within_bound — all 29 lockSet_<τ> sizes ≤ maxLockSetSize"
-      lockSetTransitions_within_bound .sizeBound,
+    dlt! "maxLockSetSize_bounds_ipcLockSets — all 29 lockSet_<τ> sizes ≤ maxLockSetSize"
+      maxLockSetSize_bounds_ipcLockSets .sizeBound,
     -- §6/§6c/§6d boundedWait (16)
     dlt! "maxLockSetSize — static worst-case lock-set size bound (=8)"
       maxLockSetSize .boundedWait,
@@ -244,8 +244,8 @@ def deadlockTheorems : List DeadlockTheorem :=
       WCRT .boundedWait,
     dlt! "WCRT_le_totalWaitCost — WCRT ≤ the uniform combinatorial bound"
       WCRT_le_totalWaitCost .boundedWait,
-    dlt! "boundedWait_under_2pl — SM3.D.6 noDeadlock ∧ WCRT ≤ maxLockSetSize*(numCores-1)*T_cs"
-      boundedWait_under_2pl .boundedWait,
+    dlt! "KernelExecution.boundedWait_under_2pl — SM3.D.6 noDeadlock ∧ WCRT ≤ maxLockSetSize*(numCores-1)*T_cs"
+      KernelExecution.boundedWait_under_2pl .boundedWait,
     -- §7/§7b/§7c grounding (9)
     dlt! "acquireOrder_nodup — projected acquire order has distinct LockKeys"
       acquireOrder_nodup .grounding,

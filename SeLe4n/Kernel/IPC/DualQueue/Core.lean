@@ -46,8 +46,7 @@ time (`WaitRing.removeLinks`). -/
 
 Refused when the endpoint is missing or another object (`objectNotFound`,
 `invalidCapability 0`), when the thread is missing, when it is not ready
-(`alreadyWaiting`), when it already holds a ring link (`illegalState`: a thread
-on no queue holds none), and when the other side waits (`illegalState`: the
+(`alreadyWaiting`), and when the other side waits (`illegalState`: the
 caller meets a waiter of the other side rather than queueing behind it, so one
 side waits at a time).  The endpoint's word is read before any write: the new
 first waiter is the newcomer when the ring was empty or the newcomer outranks
@@ -64,8 +63,6 @@ noncomputable def endpointQueueEnqueue
       | some tcb =>
           if tcb.ipcState ≠ .ready then
             .error .alreadyWaiting
-          else if tcb.waitNextCode ≠ 0 then
-            .error .illegalState
           else if ep.waitHeadCode ≠ 0 ∧ ep.receiversWait ≠ isReceiveQ then
             .error .illegalState
           else
@@ -108,8 +105,8 @@ constant time: its neighbours close the gap, the endpoint's word moves only
 when `tid` was the first waiter, and `tid` holds no link afterwards.
 
 Refused with `endpointQueueEmpty` when the side named has no waiter or `tid`
-holds no ring link (it is on no queue). -/
-def endpointQueueRemove
+holds no ring link (it is on no queue).  Compiled as `endpointQueueRemoveImpl`. -/
+noncomputable def endpointQueueRemove
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -131,6 +128,44 @@ def endpointQueueRemove
                 .ok { st1 with objects := WaitRing.removeLinks st1.objects h tid.word }
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
+
+/-- WS-UC UC6: `endpointQueueRemove` as compiled: the endpoint was read where
+it is stored, so its word is written over it in place (`storeObjectPresent`). -/
+def endpointQueueRemoveImpl
+    (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId)
+    (st : SystemState) : Except KernelError SystemState :=
+  match hO : st.getObject? endpointId with
+  | some o =>
+    match o with
+    | .endpoint ep =>
+      match lookupTcb st tid with
+      | none => .error .objectNotFound
+      | some tcb =>
+          let h := ep.headCodeOf isReceiveQ
+          if h = 0 ∨ tcb.waitNextCode = 0 then
+            .error .endpointQueueEmpty
+          else
+            let ep' : Endpoint :=
+              { ep with waitHeadCode := WaitRing.removeHead st.objects h tid.word }
+            match storeObjectPresent endpointId (.endpoint ep') st
+                (by rw [← SystemState.getObject?_eq_getElem, hO]; rfl) with
+            | .error e => .error e
+            | .ok ((), st1) =>
+                .ok { st1 with objects := WaitRing.removeLinks st1.objects h tid.word }
+    | _ => .error (.invalidCapability 0)
+  | none => .error .objectNotFound
+
+@[csimp] theorem endpointQueueRemove_eq_impl : @endpointQueueRemove = @endpointQueueRemoveImpl := by
+  funext endpointId isReceiveQ tid st
+  unfold endpointQueueRemove endpointQueueRemoveImpl
+  symm
+  split
+  · next o hO =>
+    simp only [hO]
+    cases o <;> simp only [storeObjectPresent_eq]
+  · next hO => simp only [hO]
 
 /-- The removal as a kernel step (the cancellation and rendezvous paths). -/
 @[inline] def endpointQueueRemoveStep
@@ -439,8 +474,6 @@ theorem endpointQueueEnqueue_ringWrite {endpointId : SeLe4n.ObjId} {isReceiveQ :
         · cases hStep
         split at hStep
         · cases hStep
-        split at hStep
-        · cases hStep
         cases hS : storeObject endpointId _ st with
         | error e => rw [hS] at hStep; cases hStep
         | ok p =>
@@ -663,15 +696,6 @@ theorem endpointQueueRemove_getTcb_upToReg
   endpointQueueRemove_getTcb_upToField TCB.registerContext (fun _ _ _ _ _ => rfl)
     endpointId isReceiveQ tid st st' hInv h a ot ha
 
-theorem endpointQueueRemove_getTcb_upToPlacement
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (a : SeLe4n.ObjId) (ot : TCB) (ha : st.objects[a]? = some (.tcb ot)) :
-    ∃ ot', st'.objects[a]? = some (.tcb ot') ∧ ot.placement = ot'.placement :=
-  endpointQueueRemove_getTcb_upToField TCB.placement (fun _ _ _ _ _ => rfl)
-    endpointId isReceiveQ tid st st' hInv h a ot ha
-
 /-- An object of a kind the removal never writes (no TCB, no endpoint) is kept,
 backwards. -/
 theorem endpointQueueRemove_unwritten_kind_backward
@@ -704,39 +728,6 @@ theorem endpointQueueRemove_unwritten_kind_forward
   · subst hk; obtain ⟨ep, hE⟩ := w.ep; rw [hE] at hPre; cases hPre; exact absurd hP (hEp ep)
   · exact (w.non_tcb hInv hk fun t e => by rw [hPre] at e; cases e; exact hTcb t hP).trans hPre
 
-theorem endpointQueueRemove_notification_backward
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (ntfn : Notification)
-    (hPost : st'.objects[oid]? = some (.notification ntfn)) :
-    st.objects[oid]? = some (.notification ntfn) :=
-  (endpointQueueRemove_ringWrite h).notification_backward hInv hPost
-
-theorem endpointQueueRemove_schedContext_backward
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (sc : SchedContext)
-    (hPost : st'.objects[oid]? = some (.schedContext sc)) :
-    st.objects[oid]? = some (.schedContext sc) :=
-  endpointQueueRemove_unwritten_kind_backward (fun o => ∃ c, o = .schedContext c)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    endpointId isReceiveQ tid st st' hInv h oid _ ⟨sc, rfl⟩ hPost
-
-theorem endpointQueueRemove_schedContext_forward
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (sc : SchedContext)
-    (hPre : st.objects[oid]? = some (.schedContext sc)) :
-    st'.objects[oid]? = some (.schedContext sc) :=
-  endpointQueueRemove_unwritten_kind_forward (fun o => ∃ c, o = .schedContext c)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    (fun _ hc => by obtain ⟨_, hc⟩ := hc; cases hc)
-    endpointId isReceiveQ tid st st' hInv h oid _ ⟨sc, rfl⟩ hPre
-
 theorem endpointQueueRemove_objects_present_backward
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
@@ -767,16 +758,6 @@ theorem endpointQueueRemove_tableReferenceFrame
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
     SystemState.TableReferenceFrame st st' :=
   (endpointQueueRemove_ringWrite h).tableReferenceFrame hInv
-
-theorem endpointQueueRemove_releaseStateAgree
-    {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    SystemState.releaseStateAgree st' st :=
-  .of_schedContexts
-    (endpointQueueRemove_schedContext_forward endpointId isReceiveQ tid st st' hInv h)
-    (endpointQueueRemove_schedContext_backward endpointId isReceiveQ tid st st' hInv h)
-    (by rw [endpointQueueRemove_scheduler_eq endpointId isReceiveQ tid st st' h])
 
 theorem endpointQueueRemove_objectIndexSet_eq
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)

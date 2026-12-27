@@ -24,7 +24,7 @@ the kernel image does not link, as the test-only `Repr`s do
 
 namespace SeLe4n.Testing
 
-deriving instance DecidableEq for SeLe4n.Kernel.Architecture.TlbShootdownState
+deriving instance DecidableEq for SeLe4n.Kernel.Architecture.ShootdownLanes
 
 deriving instance DecidableEq for SeLe4n.Kernel.Concurrency.QueueOwner
 
