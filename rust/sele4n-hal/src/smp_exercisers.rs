@@ -26691,6 +26691,14 @@ fn fault_entries() -> Option<bool> {
 /// Dispatch one round trip through the syscall seam with IRQs masked, reading
 /// this core's heap counter before and after: what it did (printing why when
 /// it did neither of the two things a round trip may do), and the two readings.
+#[cfg(feature = "hw_target")]
+fn dispatch_round_trip(trip: &RoundTrip) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {
+    dispatch_round_trip_at(trip, 0)
+}
+
+/// [`dispatch_round_trip`] with the frame's return address `pc`: the address
+/// the issuing thread resumes at, saved into its TCB when the syscall switches
+/// it out.
 ///
 /// A retype through an untyped capability with no derivation child resets the
 /// region first, in chunks, and stops at a preemption point while it clears
@@ -26702,14 +26710,17 @@ fn fault_entries() -> Option<bool> {
 /// the counter never goes back, so a reading of zero holds each call to
 /// allocating nothing.
 #[cfg(feature = "hw_target")]
-fn dispatch_round_trip(trip: &RoundTrip) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {
-    let (mut outcome, before, mut after, mut resumed) = dispatch_round_trip_at(trip, 0);
+fn dispatch_round_trip_at(
+    trip: &RoundTrip,
+    pc: u64,
+) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {
+    let (mut outcome, before, mut after, mut resumed) = dispatch_round_trip_once(trip, pc);
     let mut calls = 1u64;
     while trip.syscall == UNTYPED_RETYPE
         && matches!(outcome, Dispatched::Restarted)
         && calls < RETYPE_RESET_CALLS
     {
-        let (again, _, last, restored) = dispatch_round_trip_at(trip, 0);
+        let (again, _, last, restored) = dispatch_round_trip_once(trip, pc);
         outcome = again;
         after = if after.is_some() { last } else { None };
         resumed = restored;
@@ -26718,17 +26729,16 @@ fn dispatch_round_trip(trip: &RoundTrip) -> (Dispatched, Option<u64>, Option<u64
     (outcome, before, after, resumed)
 }
 
-/// The most calls [`dispatch_round_trip`] issues one retype for: a reset clears
-/// up to a hundred pages a call (`deleteWorkUnitLimit`), so this covers a
-/// region of 25 GiB, past any boot untyped of the boards the exercisers run on.
+/// The most calls [`dispatch_round_trip_at`] issues one retype for: a reset
+/// clears up to a hundred pages a call (`deleteWorkUnitLimit`), so this covers
+/// a region of 25 GiB, past any boot untyped of the boards the exercisers run on.
 #[cfg(feature = "hw_target")]
 const RETYPE_RESET_CALLS: u64 = 1 << 16;
 
-/// [`dispatch_round_trip`] with the frame's return address `pc`: the address
-/// the issuing thread resumes at, saved into its TCB when the syscall switches
-/// it out.
+/// One call of [`dispatch_round_trip_at`]: the trip issued once, whatever it
+/// answers.
 #[cfg(feature = "hw_target")]
-fn dispatch_round_trip_at(
+fn dispatch_round_trip_once(
     trip: &RoundTrip,
     pc: u64,
 ) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {
