@@ -26,7 +26,7 @@ namespace SeLe4n.Kernel
 open SeLe4n.Kernel.Architecture
 
 /-- Byte `k` (`k < 8`) of the little-endian encoding of `v`. -/
-def wordByte (v : UInt64) (k : Nat) : UInt8 := (v >>> (8 * k).toUInt64).toUInt8
+noncomputable def wordByte (v : UInt64) (k : Nat) : UInt8 := (v >>> (8 * k).toUInt64).toUInt8
 
 namespace Architecture.PhysicalWrite
 
@@ -38,7 +38,7 @@ def zeroes : PhysicalWrite → SeLe4n.PAddr → Prop
   | _, _ => False
 
 /-- **The word a write stores and where**: a store's address and value. -/
-def storedWord? : PhysicalWrite → Option (SeLe4n.PAddr × UInt64)
+noncomputable def storedWord? : PhysicalWrite → Option (SeLe4n.PAddr × UInt64)
   | .storeUserWord a v => some (a, v)
   | .storeDescriptor a v => some (a, v)
   | .storeTableDescriptor a v => some (a, v)

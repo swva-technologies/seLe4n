@@ -34,50 +34,50 @@ open SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency
 
 /-- The CNode holding the untyped capability. -/
-def cnId : SeLe4n.ObjId := ⟨10⟩
+noncomputable def cnId : SeLe4n.ObjId := ⟨10⟩
 /-- The untyped. -/
-def utId : SeLe4n.ObjId := ⟨11⟩
+noncomputable def utId : SeLe4n.ObjId := ⟨11⟩
 /-- The ASID pool. -/
-def poolId : SeLe4n.ObjId := ⟨12⟩
+noncomputable def poolId : SeLe4n.ObjId := ⟨12⟩
 /-- The address space's root. -/
-def rootId : SeLe4n.ObjId := ⟨13⟩
+noncomputable def rootId : SeLe4n.ObjId := ⟨13⟩
 /-- The capability's slot. -/
-def slot0 : SeLe4n.Slot := ⟨0⟩
+noncomputable def slot0 : SeLe4n.Slot := ⟨0⟩
 /-- The address space's ASID: pool slot 0, entry 1. -/
-def asid : SeLe4n.ASID := ⟨1⟩
+noncomputable def asid : SeLe4n.ASID := ⟨1⟩
 /-- The mapped virtual page. -/
-def vpage : SeLe4n.VAddr := SeLe4n.VAddr.ofWord 0x40000
+noncomputable def vpage : SeLe4n.VAddr := SeLe4n.VAddr.ofWord 0x40000
 /-- The mapped physical page, outside the untyped's region. -/
-def ppage : SeLe4n.PAddr := SeLe4n.PAddr.ofWord 0x10000
+noncomputable def ppage : SeLe4n.PAddr := SeLe4n.PAddr.ofWord 0x10000
 /-- Writable permissions. -/
-def permsW : PagePermissions := { write := true, user := true }
+noncomputable def permsW : PagePermissions := { write := true, user := true }
 
 /-- An 8 KiB RAM untyped at 1 GiB. -/
-def ut : UntypedObject := { regionBase := SeLe4n.PAddr.ofWord 0x40000000, regionSizeWord := 8192 }
+noncomputable def ut : UntypedObject := { regionBase := SeLe4n.PAddr.ofWord 0x40000000, regionSizeWord := 8192 }
 
 /-- The capability to it, full (its free index is its size, as the boot
 leaves it). -/
-def cap : Capability :=
+noncomputable def cap : Capability :=
   { Capability.of (.object utId) AccessRightSet.empty with freeIndexWord := 8192 }
 
 /-- The CNode: the capability at slot 0. -/
-def cn : CNode := CNode.ofSlots 1 [(slot0, cap)]
+noncomputable def cn : CNode := CNode.ofSlots 1 [(slot0, cap)]
 
 /-- No entry bound. -/
-def noEntries : AsidPoolEntries :=
+noncomputable def noEntries : AsidPoolEntries :=
   SeLe4n.WordVec.ofFn (n := asidPoolSize) (fun _ => 0) (SeLe4n.WordVec.fits_of_le (by decide))
 
 /-- The pool: ASID `asid` names the root. -/
-def pool : AsidPool := { slot := 0, entries := noEntries.write asid (asidEntryWord rootId) }
+noncomputable def pool : AsidPool := { slot := 0, entries := noEntries.write asid (asidEntryWord rootId) }
 
 /-- The root before the map: no translation. -/
-def root0 : VSpaceRoot := { asid := asid }
+noncomputable def root0 : VSpaceRoot := { asid := asid }
 
 /-- The root after the map: `vpage` translates to `ppage`, writable. -/
 noncomputable def root1 : VSpaceRoot := root0.withMappings (·.insert vpage (ppage, permsW))
 
 /-- The word the kernel stores into the mapped page. -/
-def storedWord : UInt64 := 0x5A5A
+noncomputable def storedWord : UInt64 := 0x5A5A
 
 /-- The starting state: the CNode, the untyped, the pool and the root stored
 on the empty state, and the pool made in the ASID table's slot 0. -/
@@ -88,7 +88,7 @@ noncomputable def s0 : SystemState :=
     asidPools := AsidPoolTable.empty.makePool 0 poolId }
 
 /-- The capability's address. -/
-def src : CSpaceAddr := ⟨cnId, slot0⟩
+noncomputable def src : CSpaceAddr := ⟨cnId, slot0⟩
 
 /-- After the reset: the kernel's loop from the capability's free index. -/
 noncomputable def r1 : SystemState := untypedResetLoop src ut 0 cap.freeIndexWord s0
@@ -156,7 +156,7 @@ theorem s0_invExt : s0.objects.invExt :=
 pool, the untyped, and the CNode whose one capability names the untyped with
 free index `idx`; nothing else; the pool made in slot 0; empty TLBs and no
 shootdown in flight. -/
-def Shape (X : SystemState) (R : VSpaceRoot) (idx : UInt64) : Prop :=
+noncomputable def Shape (X : SystemState) (R : VSpaceRoot) (idx : UInt64) : Prop :=
   X.objects.invExt ∧ X.objects[rootId]? = some (.vspaceRoot R) ∧
     X.objects[poolId]? = some (.asidPool pool) ∧ X.objects[utId]? = some (.untyped ut) ∧
     (∃ c : CNode, X.objects[cnId]? = some (.cnode c) ∧
@@ -365,10 +365,10 @@ theorem Shape.userLevel {X : SystemState} {R : VSpaceRoot} {i : UInt64} (h : Sha
     exact h.not_required_page hb
 
 /-- The run's states, each where a kernel entry exits or the run starts. -/
-def Inv (X : SystemState) : Prop := X = s0 ∨ X = t1 ∨ X = t2 ∨ X = t3
+noncomputable def Inv (X : SystemState) : Prop := X = s0 ∨ X = t1 ∨ X = t2 ∨ X = t3
 
 /-- The run's kernel entries: the reset, the map, the kernel's store. -/
-def Entry (X Y : SystemState) : Prop := (X = s0 ∧ Y = r1) ∨ (X = t1 ∧ Y = m2) ∨ (X = t2 ∧ Y = i3)
+noncomputable def Entry (X Y : SystemState) : Prop := (X = s0 ∧ Y = r1) ∨ (X = t1 ∧ Y = m2) ∨ (X = t2 ∧ Y = i3)
 
 theorem s0_pending : s0.pendingPhysicalWrites = [] := by
   show (if s0.physicalWritesDrained then [] else s0.physicalWrites.toList) = []
@@ -432,10 +432,10 @@ theorem userLevel : HwUserLevel Inv := by
   · exact t3_shape.userLevel h1
 
 /-- The translation the user store goes through: the map's. -/
-def storeEntry : TlbEntry := { asid := asid, vaddr := vpage, paddr := ppage, perms := permsW }
+noncomputable def storeEntry : TlbEntry := { asid := asid, vaddr := vpage, paddr := ppage, perms := permsW }
 
 /-- The bytes the user store writes: one word at the page's start. -/
-def storeBytes (a : SeLe4n.PAddr) : Prop := ppage.toNat ≤ a.toNat ∧ a.toNat < ppage.toNat + 8
+noncomputable def storeBytes (a : SeLe4n.PAddr) : Prop := ppage.toNat ≤ a.toNat ∧ a.toNat < ppage.toNat + 8
 
 theorem storeAdmitted (c : CoreId) : UserStoreAdmitted t3 c storeEntry :=
   ⟨.inr ⟨rootId, root1, t3_shape.resolve_asid rfl, by rw [root1_lookup]; rfl⟩, rfl⟩
