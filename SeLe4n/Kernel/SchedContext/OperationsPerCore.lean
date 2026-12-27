@@ -119,7 +119,7 @@ scheduler.
 
 The running core is resolved from the **pre-state**, before the demotion, so the
 transition acts on the placement it observed. -/
-def schedContextUnbindOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
+noncomputable def schedContextUnbindOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
     (st : SystemState) : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   -- read once, before the unbind, so the unbind is handed the state
   let rc? := schedContextRunningCore? st vScId.val
@@ -249,7 +249,7 @@ and its reply stack alone; otherwise its thread is unbound
 (`schedContextUnbindOnCore`, which refuses `illegalState` — seL4's
 `IllegalOperation` — when that thread is the executing core's current one), then
 its notification, then its reply stack. -/
-def schedContextUnbindAllOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
+noncomputable def schedContextUnbindAllOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
     (st : SystemState) : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => .error .objectNotFound
@@ -316,6 +316,45 @@ theorem schedContextUnbindAllOnCore_of_admitted (st : SystemState) (vScId : SeLe
       cases schedContextRunningCore? st vScId.val with
       | none => exact ⟨none, rfl⟩
       | some rc => exact ⟨_, rfl⟩
+
+/-- **The refusal the per-core unbinds answer when their checks fail**, read
+in place: an absent context, else `illegalState` (a context bound to no thread,
+or to another one, or whose thread the executing core runs). -/
+@[inline] def schedContextUnbindRefusal (st : SystemState) (vScId : SeLe4n.ValidObjId) :
+    KernelError :=
+  if (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val)).isSome then .illegalState
+  else .objectNotFound
+
+/-- A context bound to no thread is refused by the single-core unbind. -/
+theorem schedContextUnbind_of_unbound {st : SystemState} {vScId : SeLe4n.ValidObjId}
+    {sc : SchedContext} (hS : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) = some sc)
+    (h0 : sc.boundThreadCode = 0) : schedContextUnbind vScId st = .error .illegalState := by
+  unfold schedContextUnbind
+  rw [SystemState.getSchedContextWitnessed?_eq_some hS]
+  have hB : sc.boundThread = none := by
+    show SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = none
+    rw [h0]; rfl
+  simp only [hB]
+
+theorem schedContextUnbindAllOnCore_of_refused (st : SystemState) (vScId : SeLe4n.ValidObjId)
+    (executingCore : CoreId) (h : schedContextUnbindAllAdmitted st vScId executingCore = false) :
+    schedContextUnbindAllOnCore vScId executingCore st = .error (schedContextUnbindRefusal st vScId) := by
+  unfold schedContextUnbindAllAdmitted at h
+  unfold schedContextUnbindAllOnCore schedContextUnbindRefusal
+  cases hS : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
+  | none => rfl
+  | some sc =>
+    simp only [hS] at h ⊢
+    by_cases hC : sc.boundThreadCode = 0
+    · simp [hC] at h
+    · simp only [hC, ↓reduceIte, Bool.and_eq_false_iff, Bool.not_eq_false'] at h ⊢
+      rw [schedContextUnbindOnCore_eq]
+      rcases h with hR | hA
+      · simp only [hR, ↓reduceIte, Option.isSome_some]
+      · unfold schedContextUnbindAdmitted at hA
+        rw [SystemState.getSchedContextWitnessed?_eq_some hS] at hA
+        simp only [bne_eq_false_iff_eq] at hA
+        exact absurd hA hC
 
 /-- **What a successful unbind did**: on a context bound to no thread, nothing
 before the notification's unbind; otherwise the per-core thread unbind, on a
@@ -389,7 +428,7 @@ the operand resolver answers. -/
 `objectNotFound` for an absent context and `illegalState` (seL4's
 `IllegalOperation`) when the context is not bound to that thread; otherwise the
 per-core thread unbind, which refuses the executing core's current thread. -/
-def schedContextUnbindThreadObjectOnCore (vScId : SeLe4n.ValidObjId) (tid : SeLe4n.ThreadId)
+noncomputable def schedContextUnbindThreadObjectOnCore (vScId : SeLe4n.ValidObjId) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) (st : SystemState) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
@@ -441,6 +480,32 @@ theorem schedContextUnbindThreadObjectOnCore_of_admitted (st : SystemState)
     simp only [hB, ↓reduceIte, hR, Bool.false_eq_true,
       schedContextUnbind_of_admitted st vScId hA]
     cases schedContextRunningCore? st vScId.val <;> exact ⟨_, rfl⟩
+
+theorem schedContextUnbindThreadObjectOnCore_of_refused (st : SystemState)
+    (vScId : SeLe4n.ValidObjId) (tid : SeLe4n.ThreadId) (executingCore : CoreId)
+    (h : schedContextUnbindThreadObjectAdmitted st vScId tid executingCore = false) :
+    schedContextUnbindThreadObjectOnCore vScId tid executingCore st =
+      .error (schedContextUnbindRefusal st vScId) := by
+  unfold schedContextUnbindThreadObjectAdmitted at h
+  unfold schedContextUnbindThreadObjectOnCore schedContextUnbindRefusal
+  simp only [schedContextUnbindOnCore_eq]
+  cases hS : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
+  | none => rfl
+  | some sc =>
+    simp only [hS, Bool.and_eq_false_iff, Bool.not_eq_false', Option.isSome_some,
+      ↓reduceIte] at h ⊢
+    by_cases hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode tid = true
+    · simp only [hB, ↓reduceIte]
+      by_cases hR : schedContextRunsOn st vScId.val executingCore = true
+      · simp only [hR, ↓reduceIte]
+      · simp only [hR, Bool.false_eq_true, ↓reduceIte]
+        have hA : schedContextUnbindAdmitted st vScId = false := by
+          simp_all
+        unfold schedContextUnbindAdmitted at hA
+        rw [SystemState.getSchedContextWitnessed?_eq_some hS] at hA
+        simp only [bne_eq_false_iff_eq] at hA
+        rw [schedContextUnbind_of_unbound hS hA]
+    · simp only [hB, Bool.false_eq_true, ↓reduceIte]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in

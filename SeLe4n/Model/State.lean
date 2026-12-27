@@ -273,7 +273,7 @@ structure SchedulerState where
   releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
-  releaseCount : Vector Nat numCores := Vector.replicate numCores 0
+  releaseCount : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- AK2-D (S-M02): Diagnostic-only record of per-thread timeout errors
       collected during the most recent `timeoutBlockedThreads` run. A non-empty
       list indicates an invariant violation was observed (e.g., a TCB in the
@@ -360,7 +360,11 @@ noncomputable def replenishQueueOnCore (s : SchedulerState) (c : CoreId) :
 def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseHeadCode.get c
 /-- WS-ZA ZA6.3: how many contexts core `c`'s release queue holds. -/
-def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+noncomputable def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+  (s.releaseCount.get c).toNat
+/-- Core `c`'s release-queue count as the word it is stored in: what compiled
+code reads, so a count changes by word arithmetic. -/
+def releaseCountWordOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseCount.get c
 /-- Per-core active scheduling domain of `s` on core `c`. -/
 def activeDomainOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.DomainId :=
@@ -427,8 +431,11 @@ theorem modifyRunQueueEndsOnCore_eq (s : SchedulerState) (c : CoreId)
 def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) : SchedulerState :=
   { s with releaseHeadCode := s.releaseHeadCode.set c.val v c.isLt }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue count. -/
-def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
-  { s with releaseCount := s.releaseCount.set c.val v c.isLt }
+noncomputable def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val (UInt64.ofNat v) c.isLt }
+/-- Write core `c`'s release-queue count as a word (what compiled code writes). -/
+def setReleaseCountWordOnCore (s : SchedulerState) (c : CoreId) (w : UInt64) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val w c.isLt }
 /-- Write core `c`'s active-domain slot. -/
 def setActiveDomainOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.DomainId) :
     SchedulerState := { s with activeDomain := s.activeDomain.set c.val v c.isLt }
@@ -496,7 +503,8 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
   have h3 : s₁.replenishQueue = s₂.replenishQueue :=
     SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRepl c)
   have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec.ext fun c => hRH c
-  have hCounts : s₁.releaseCount = s₂.releaseCount := PerCoreVector.ext fun c => hRC c
+  have hCounts : s₁.releaseCount = s₂.releaseCount := SeLe4n.WordVec.ext fun c =>
+    UInt64.toNat_inj.mp (hRC c)
   have h4 : s₁.activeDomain = s₂.activeDomain := PerCoreVector.ext fun c => hAD c
   have h5 : s₁.domainTimeRemaining = s₂.domainTimeRemaining := PerCoreVector.ext fun c => hDTR c
   have h6 : s₁.domainScheduleIndex = s₂.domainScheduleIndex := PerCoreVector.ext fun c => hDSI c
@@ -1233,19 +1241,50 @@ per-core slot, and their own store-load algebra. -/
     s.setReleaseHeadOnCore c (s.releaseHeadOnCore c) = s := by
   unfold SchedulerState.setReleaseHeadOnCore SchedulerState.releaseHeadOnCore
   cases s; simp only [SeLe4n.WordVec.set_get_self]
+/-- A count reads back modulo the word it is stored in; every count a release
+queue keeps is below it (`releaseQueueRefinedOnCore`). -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
-    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v := by
+    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v % 2 ^ 64 := by
   simp [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Nat) (h : c ≠ c') :
     (s.setReleaseCountOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp only [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne _ c c' v h
+  rw [SeLe4n.WordVec.get_set_ne _ c c' _ h]
+
+/-- A count is below the word it is stored in. -/
+theorem releaseCountOnCore_lt (s : SchedulerState) (c : CoreId) :
+    s.releaseCountOnCore c < 2 ^ 64 := UInt64.toNat_lt _
+
+/-- A count raised by one is the word raised by one. -/
+theorem setReleaseCountOnCore_succ (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat + 1) = s.setReleaseCountWordOnCore c (w + 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+
+/-- A count lowered by one (stopping at zero) is the word lowered by one. -/
+theorem setReleaseCountOnCore_pred (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat - 1) =
+      s.setReleaseCountWordOnCore c (if w = 0 then 0 else w - 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+  apply UInt64.toNat_inj.mp
+  have hw := UInt64.toNat_lt w
+  by_cases h : w = 0
+  · subst h; simp
+  · rw [ite_eq_right h]
+    have h1 : 1 ≤ w.toNat := by
+      rcases Nat.eq_zero_or_pos w.toNat with e | e
+      · exact absurd (UInt64.toNat_inj.mp (by simpa using e)) h
+      · exact e
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]
+    simp only [UInt64.toNat_ofNat', UInt64.reduceToNat]
+    omega
 
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
   unfold SchedulerState.setReleaseCountOnCore SchedulerState.releaseCountOnCore
-  cases s; simp [Vector.get]
+  cases s; simp only [UInt64.ofNat_toNat, SeLe4n.WordVec.set_get_self]
 @[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_releaseHeadOnCore' (s : SchedulerState) (c c' : CoreId) (v : Nat) :
@@ -1526,7 +1565,7 @@ structure SystemState where
       from the pool whose range holds its untyped's id (`drawnObjId?`), never
       from the caller.  Empty by default: a state with no range has no id to
       give, and its retypes are refused with `objectStoreCapacityExceeded`. -/
-  idPools : Array ObjIdPool := #[]
+  idPools : IdPools := IdPools.empty
   /-- WS-SX SX53.2 (D84): **the kernel's ASID pool table**, seL4's
       `armKSASIDTable`: slot `k` holds the pool of the ASIDs
       `k * asidPoolSize` to `(k + 1) * asidPoolSize - 1`, as its binding
@@ -2037,7 +2076,7 @@ def SystemState.withFreshPerCoreSlots (st : SystemState) : SystemState :=
       domainTimeRemaining := st.scheduler.domainTimeRemaining.map opaqueId
       domainScheduleIndex := st.scheduler.domainScheduleIndex.map opaqueId
       releaseHeadCode := st.scheduler.releaseHeadCode.unshare
-      releaseCount := st.scheduler.releaseCount.map opaqueId
+      releaseCount := st.scheduler.releaseCount.unshare
       lastTimeoutErrors := st.scheduler.lastTimeoutErrors.map opaqueId } }
 
 theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
@@ -7044,7 +7083,7 @@ structure SystemState.bookkeepingAgreesUnbounded (st : SystemState) : Prop where
 
 /-- The agreement reads no id pool. -/
 theorem SystemState.bookkeepingAgreesUnbounded.withIdPools {st : SystemState}
-    (h : st.bookkeepingAgreesUnbounded) (pools : Array ObjIdPool) :
+    (h : st.bookkeepingAgreesUnbounded) (pools : IdPools) :
     ({ st with idPools := pools } : SystemState).bookkeepingAgreesUnbounded :=
   ⟨h.index, h.nodup, h.indexSet, h.types, ⟨h.presized.objectsBootSized⟩⟩
 
@@ -7055,7 +7094,7 @@ every id a retype draws is an index of the object store.  It reads the
 ranges alone, which a draw and a return keep (`drawObjIds_extent`,
 `returnObjId_extent`); the boot checks it of the configured ranges
 (`objIdRangesPlaced`). -/
-structure idPoolsPlaced (pools : Array ObjIdPool) : Prop where
+structure idPoolsPlaced (pools : IdPools) : Prop where
   disjoint : ∀ (k l : Nat) (p q : ObjIdPool), pools[k]? = some p → pools[l]? = some q → k ≠ l →
     p.base + p.size ≤ q.base ∨ q.base + q.size ≤ p.base
   clear : ∀ (k : Nat) (p : ObjIdPool), pools[k]? = some p → 0 < p.base ∧
@@ -7064,7 +7103,7 @@ structure idPoolsPlaced (pools : Array ObjIdPool) : Prop where
   dense : ∀ (k : Nat) (p : ObjIdPool), pools[k]? = some p → p.base + p.size ≤ maxObjects
 
 /-- Pools with the ranges of placed pools are placed. -/
-theorem idPoolsPlaced.of_extent {pools pools' : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.of_extent {pools pools' : IdPools} (h : idPoolsPlaced pools)
     (hE : ∀ k : Nat, (pools'[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent) :
     idPoolsPlaced pools' := by
   have get : ∀ (k : Nat) (p' : ObjIdPool), pools'[k]? = some p' →
@@ -7088,18 +7127,19 @@ theorem idPoolsPlaced.of_extent {pools pools' : Array ObjIdPool} (h : idPoolsPla
     rw [hb, hs]; exact h.dense k p hpOld
 
 /-- Pools with one another's ranges place an id alike. -/
-theorem poolIndexOf?_of_extent {pools pools' : Array ObjIdPool}
+theorem poolIndexOf?_of_extent {pools pools' : IdPools}
     (hE : ∀ k : Nat, (pools'[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent)
     (id : SeLe4n.ObjId) : poolIndexOf? pools' id = poolIndexOf? pools id := by
-  have h : pools'.toList.map ObjIdPool.extent = pools.toList.map ObjIdPool.extent :=
+  have h : pools'.toArray.toList.map ObjIdPool.extent =
+      pools.toArray.toList.map ObjIdPool.extent :=
     List.ext_getElem? fun k => by
-      simpa only [List.getElem?_map, Array.getElem?_toList] using hE k
-  have key : ∀ q : Array ObjIdPool, poolIndexOf? q id =
-      (q.toList.map ObjIdPool.extent).findIdx?
+      simpa only [List.getElem?_map, Array.getElem?_toList, IdPools.getElem?_toArray] using hE k
+  have key : ∀ q : IdPools, poolIndexOf? q id =
+      (q.toArray.toList.map ObjIdPool.extent).findIdx?
         fun e => decide (e.1 ≤ id.toNat ∧ id.toNat < e.1 + e.2) := by
     intro q
     unfold poolIndexOf?
-    cases q
+    rcases q with ⟨⟨l⟩, _⟩
     rw [List.findIdx?_toArray, List.findIdx?_map]
     congr 1 <;> funext p <;> simp [ObjIdPool.holds, ObjIdPool.extent]
   rw [key, key, h]
@@ -7110,7 +7150,7 @@ untyped's; and a recorded object that is lost lies in a range marked stranded
 (`ObjIdPool.stranded`), unless `p` excuses it: the object a delete under way has
 marked and not yet retired.  So an untyped of a range with no stranded object
 records only named objects, which is what a reset asks. -/
-structure carvesPooled (R : CarveRecords) (pools : Array ObjIdPool)
+structure carvesPooled (R : CarveRecords) (pools : IdPools)
     (p : SeLe4n.ObjId → Prop) : Prop where
   pooled : ∀ u x, R.recordsChild u x →
     ∃ k, poolIndexOf? pools u = some k ∧ poolIndexOf? pools x = some k
@@ -7118,7 +7158,7 @@ structure carvesPooled (R : CarveRecords) (pools : Array ObjIdPool)
 
 namespace carvesPooled
 
-variable {R : CarveRecords} {pools pools' : Array ObjIdPool} {p : SeLe4n.ObjId → Prop}
+variable {R : CarveRecords} {pools pools' : IdPools} {p : SeLe4n.ObjId → Prop}
 
 /-- No record says nothing of the pools. -/
 theorem of_empty : carvesPooled CarveRecords.empty pools p :=
@@ -7188,7 +7228,7 @@ theorem strand {x : SeLe4n.ObjId} (h : carvesPooled R pools (· = x)) :
   | none =>
     unfold poolIndexOf? at hk
     obtain ⟨hlt, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp hk
-    rw [Array.getElem?_eq_getElem hlt] at hp; cases hp
+    rw [IdPools.getElem?_eq_getElem pools hlt] at hp; cases hp
   | some q =>
     rw [hp] at hs
     simp only [Option.map_some]
@@ -7209,7 +7249,7 @@ theorem not_lost (h : carvesPooled R pools fun _ => False) {u x : SeLe4n.ObjId}
 end carvesPooled
 
 /-- A draw keeps every stranded range so. -/
-theorem strandedAt_drawObjIds (pools : Array ObjIdPool) (u : SeLe4n.ObjId) (n : Nat)
+theorem strandedAt_drawObjIds (pools : IdPools) (u : SeLe4n.ObjId) (n : Nat)
     (x : SeLe4n.ObjId) : strandedAt (drawObjIds pools u n) x = strandedAt pools x := by
   unfold strandedAt
   rw [poolIndexOf?_of_extent (drawObjIds_extent pools u n)]
@@ -7222,7 +7262,7 @@ theorem strandedAt_drawObjIds (pools : Array ObjIdPool) (u : SeLe4n.ObjId) (n : 
     | some p => simp only [Option.map_some]; split <;> simp
 
 /-- A return keeps every stranded range so. -/
-theorem strandedAt_returnObjId (pools : Array ObjIdPool) (y x : SeLe4n.ObjId) :
+theorem strandedAt_returnObjId (pools : IdPools) (y x : SeLe4n.ObjId) :
     strandedAt (returnObjId pools y) x = strandedAt pools x := by
   unfold strandedAt
   rw [poolIndexOf?_of_extent (returnObjId_extent pools y)]
@@ -7238,7 +7278,7 @@ theorem strandedAt_returnObjId (pools : Array ObjIdPool) (y x : SeLe4n.ObjId) :
 draw is a free id of a pool, inside its range, which ends at or below the
 bound (`idPoolsPlaced.dense`); past the pool's free ids the window reads the
 sentinel, id 0. -/
-theorem idPoolsPlaced.windowObjId_lt {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.windowObjId_lt {pools : IdPools} (h : idPoolsPlaced pools)
     (untypedId : SeLe4n.ObjId) (i : Nat) :
     (windowObjId pools untypedId i).toNat < maxObjects := by
   unfold windowObjId drawnObjId?
@@ -7260,7 +7300,7 @@ theorem idPoolsPlaced.windowObjId_lt {pools : Array ObjIdPool} (h : idPoolsPlace
 /-- **A window's draw is no reserved id**: the pools' ranges start above `0`
 (`idPoolsPlaced.clear`), so every id a window draws below the pool's free count
 is nonzero, as seL4's objects never sit at the null pointer. -/
-theorem idPoolsPlaced.windowObjId_pos {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.windowObjId_pos {pools : IdPools} (h : idPoolsPlaced pools)
     {untypedId : SeLe4n.ObjId} {i : Nat} (hi : i < drawableObjIds pools untypedId) :
     0 < (windowObjId pools untypedId i).toNat := by
   have hd := drawnObjId?_eq_windowObjId hi
@@ -7389,15 +7429,15 @@ theorem SystemState.bootEmpty_bookkeepingAgrees :
     rw [h₁, h₂]; rfl
   presized := SystemState.bootEmpty_tablesPresized
   poolsFresh _ _ hp := by
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     rw [this] at hp; simp at hp
   poolsPlaced := by
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     refine ⟨fun _ _ _ _ hp _ _ => ?_, fun _ _ hp => ?_, fun _ _ hp => ?_⟩ <;> rw [this] at hp <;>
       simp at hp
   poolsCounted := by
     have hI : (SystemState.bootEmpty ()).objectIndex = [] := default_objectIndex
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     unfold SystemState.idPoolsCounted idPoolsFreeCount
     rw [hI, this]; decide
   carvesPooled := by
@@ -8244,6 +8284,14 @@ theorem updateTcb_eq_self_of_none {st : SystemState} {tid : SeLe4n.ThreadId}
     st.updateTcb tid f = st := by
   unfold updateTcb
   rw [getTcbWitnessed?_eq_none h]
+
+/-- A stored thread reads back as its update. -/
+theorem updateTcb_getTcb?_of_some {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : st.getTcb? tid = some t) (f : TCB → TCB) :
+    (st.updateTcb tid f).getTcb? tid = some (f t) := by
+  rw [updateTcb_eq_of_some h, getTcb?_eq_some_iff]
+  exact ObjectStore.getElem?_insert_self_of_findsKey _
+    (ObjectStore.findsKey_of_getElem? ((getTcb?_eq_some_iff _ _ _).mp h))
 
 /-- WS-ZA ZA1.6: **the object at `id` updated in its slot**, the state record
 written in place.  Specialised at each call site, so `f` is compiled in and the

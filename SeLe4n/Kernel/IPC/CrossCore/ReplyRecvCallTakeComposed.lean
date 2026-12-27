@@ -1492,7 +1492,7 @@ pre-state in place of the replier's register file. -/
   match X.getTcb? r with
   | some t =>
     if t.ipcState = .ready then
-      let k := overflowSlotsFrom X r 0 (len - 4)
+      let k := overflowSlotsFrom X r 0 (overflowWordsOf len)
       overflowCopyStore
         (X.mapTcbInPlace r (withFrameWords
           (Architecture.badgeWordIf (badge.getD SeLe4n.Badge.zero) badge.isSome)
@@ -1501,7 +1501,7 @@ pre-state in place of the replier's register file. -/
           (replyFrameWord SeLe4n.arm64DefaultLayout len 1 m0 m1 m2 m3)
           (replyFrameWord SeLe4n.arm64DefaultLayout len 2 m0 m1 m2 m3)
           (replyFrameWord SeLe4n.arm64DefaultLayout len 3 m0 m1 m2 m3)))
-        r s 0 (len - 4)
+        r s 0 (overflowWordsOf len)
     else X.mapTcbInPlace r (holdMessage
       { registers := #[⟨m0⟩, ⟨m1⟩, ⟨m2⟩, ⟨m3⟩] ++ (overflowRegsFrom X s 0 (len - 4)).toArray,
         badge := SeLe4n.Badge.opt (badge.getD SeLe4n.Badge.zero) badge.isSome })
@@ -1750,7 +1750,7 @@ transfer reads of them, all read before the reply's writes. -/
   let X := arm.pop (storeReplyLegReady st c rid) c tid scId home
   capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    arm.callTakeLegsW lends (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    arm.callTakeLegsW lends (capStepsReport c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (receiveReturnSchedContextFast true
         (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
       c tid s rid epId scS dh rh layout len badge m0 m1 m2 m3
@@ -2072,7 +2072,7 @@ theorem replyRecvOnCore_arm_callTakeDeliveredLong (arm : ReplyRecvArm) (lends : 
   let X := arm.pop (storeReplyLegReady st c rid) c tid scId home
   capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    arm.callTakeLegsLongW lends (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    arm.callTakeLegsLongW lends (capStepsReport c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (receiveReturnSchedContextFast true
         (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
       c tid s rid epId scS dh rh len badge m0 m1 m2 m3

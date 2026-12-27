@@ -1114,7 +1114,7 @@ def retypedObjectIdWord (st : SystemState) (core : SeLe4n.Kernel.Concurrency.Cor
   match st.scheduler.currentOnCore core with
   | none => retypedObjectIdRefused
   | some tid =>
-    resolveRetypeSlotsK tid untyped root (SeLe4n.CPtr.ofNat 0) 0 offset 1 st
+    resolveRetypeSlotsK tid untyped root (SeLe4n.CPtr.ofNat 0) 0 (UInt64.ofNat offset) 1 st
       (fun _ => retypedObjectIdRefused)
       (fun _ _ cnode slot =>
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
@@ -3321,14 +3321,16 @@ theorem capFaultOfLookupWords_word (addr : SeLe4n.CPtr) (inRecv : Bool) (f : Loo
 
 /-- `syscallCapFaultOf` for a refusal handed on as its discriminant and payload
 words, compared on the words (`KernelError.lookupRefusalMatches`), so only the
-fault it raises is built (`capFaultOfLookupWords`). -/
+fault it raises is built (`capFaultOfLookupWords`).  It reads the decode's
+inline head (`decodeSyscallHead`): the fault depends on no message word, so no
+IPC-buffer word is read (`mergeOverflowWords_head`). -/
 def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : Option Fault :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>
-    match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+    match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallHead
         (threadOperationCode st tid layout tcb.registerContext)
-        st tid layout tcb.registerContext 32 with
+        layout tcb.registerContext 32 with
     | .error _ => none
     | .ok decoded =>
       match capFaultReceivePhase? decoded.syscallId with
@@ -3366,9 +3368,26 @@ theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : Syst
     have hRoot : callerCspaceRoot st tid = tcb.cspaceRootCap := by
       simp only [callerCspaceRoot, hObj]
     simp only [receiveReplyFaultsW_eq, capFaultOfLookupWords_word, hRoot]
-    split
-    · rfl
-    · next decoded _ =>
+    rw [SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_eq_impl,
+      SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromStateImpl_eq_head]
+    cases SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallHead
+        (threadOperationCode st tid layout tcb.registerContext) layout tcb.registerContext 32 with
+    | error _ => rfl
+    | ok decoded =>
+      obtain ⟨d, hd, hCap, hSid, hXc, hCan, hRep⟩ :
+          ∃ d, (if decoded.msgInfo.length ≤ decoded.msgRegs.size then Except.ok decoded
+              else SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords st tid decoded) =
+              .ok d ∧ d.capAddr = decoded.capAddr ∧ d.syscallId = decoded.syscallId ∧
+              d.msgInfo.extraCaps = decoded.msgInfo.extraCaps ∧ d.canReply = decoded.canReply ∧
+              d.replyCPtr = decoded.replyCPtr := by
+        split
+        · exact ⟨decoded, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · exact SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords_head st tid decoded
+      have hRecv : ∀ g, receiveReplyFaults g d st ke = receiveReplyFaults g decoded st ke := by
+        intro g
+        unfold receiveReplyFaults receiveReplyFault? receiveReplyAddr?
+        rw [hSid, hCan, hRep]
+      simp only [Except.bind, hd, hRecv, hCap, hSid, hXc]
       split
       · rfl
       · next inRecv _ =>

@@ -66,25 +66,17 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.MachineState.residentOnCores"]),
   -- one turn a message word or register
   (.turns ``Model.maxMessageRegisters, [
-    "List.mapM.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_0",
-    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_1",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlotW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
     "SeLe4n.Kernel.Architecture.overflowDeliveryWrites",
     "SeLe4n.Kernel.captureOverflowRuns",
     "SeLe4n.Kernel.faultOverflowStore",
-    "SeLe4n.Kernel.overflowCopyStore",
+    "SeLe4n.Kernel.overflowCopyLoop",
     "SeLe4n.Kernel.overflowRegsFrom",
-    "SeLe4n.Kernel.overflowSlotsFrom",
+    "SeLe4n.Kernel.overflowSlotsCount",
     "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0",
     "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.holdDeliveredBody.spec_1"]),
-  -- one turn an extra capability
-  (.turns ``Model.maxExtraCaps, [
-    "SeLe4n.Kernel.capStepsApply",
-    "SeLe4n.Kernel.capStepsInfoSummed",
-    "SeLe4n.Kernel.extraCapAddrsResolveFrom",
-    "SeLe4n.Kernel.extraCapsFailFrom"]),
   -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
@@ -104,8 +96,8 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalWokenPerform.spec_2"]),
   -- one turn a refill
   (.turns ``maxReplenishments, [
-    "SeLe4n.Kernel.SchedContext.mergeOverlapping",
-    "SeLe4n.Kernel.SchedContext.releaseReadyHeadN"]),
+    "SeLe4n.Kernel.SchedContext.mergeOverlappingW",
+    "SeLe4n.Kernel.SchedContext.releaseReadyHeadW"]),
   -- one unit a turn
   (.turns ``deleteWorkUnitLimit, [
     "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopReported.spec_0"]),
@@ -120,10 +112,10 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_3._redArg"]),
   -- one turn an object of the window
   (.turns ``Concurrency.retypeFanOutLimit, [
-    "SeLe4n.Kernel.retypeWindowAddressRefusal",
-    "SeLe4n.Kernel.retypeWindowSlotsRefusal",
+    "SeLe4n.Kernel.retypeWindowAddressRefusalW",
+    "SeLe4n.Kernel.retypeWindowSlotsRefusalW",
     "SeLe4n.Kernel.untypedRetypeWindowCode",
-    "SeLe4n.Model.ObjIdPool.popN"]),
+    "SeLe4n.Model.ObjIdPool.popNW"]),
   -- one turn a pool entry, or a pool slot (`asidPoolCount`, fewer)
   (.turns ``SeLe4n.asidPoolSize, [
     "SeLe4n.Kernel.Architecture.asidFreeSlotWordLoop",
@@ -145,8 +137,8 @@ def bounds : List (Bound × List String) := [
   (.asSeL4, [
     "SeLe4n.Kernel.cancelEndpointQueueImpl",
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
-    "SeLe4n.Kernel.drainDueOnCore",
-    "SeLe4n.Model.SystemState.releasePredBefore"]),
+    "SeLe4n.Kernel.drainDueOnCoreW",
+    "SeLe4n.Model.SystemState.releasePredBeforeW"]),
   -- the zero fill of a carved CNode
   (.owed, [
     "SeLe4n.WordArray.pushZeros"])]

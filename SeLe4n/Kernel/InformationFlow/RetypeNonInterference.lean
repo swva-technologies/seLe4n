@@ -124,10 +124,14 @@ theorem CarveRequest.scrub_preserves_projection {s : SystemState} {ut : UntypedO
         hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; exact h2)
   | vspaceRoot =>
     refine zeroMemoryRange_preserves_projection fun a h1 h2 => ?_
-    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; exact h2)
+    -- The scrub zeroes the walked page, the first of the object's bytes.
+    have hP : SeLe4n.pageBytes ≤ CarveRequest.vspaceRoot.size := by decide
+    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; omega)
   | pageTable =>
     refine zeroMemoryRange_preserves_projection fun a h1 h2 => ?_
-    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; exact h2)
+    -- The scrub zeroes the walked page, the first of the object's bytes.
+    have hP : SeLe4n.pageBytes ≤ CarveRequest.pageTable.size := by decide
+    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; omega)
   | _ => rfl
 
 /-- **A store through `storedState` at a hidden object is invisible**, and keeps

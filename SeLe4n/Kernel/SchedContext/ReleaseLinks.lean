@@ -704,7 +704,8 @@ theorem default_releaseQueueRefined : (default : SystemState).releaseQueueRefine
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
     (fun c => SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
-    (fun c => PerCoreVector.replicate_get _ _ c)
+    (fun c => congrArg UInt64.toNat
+      (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c))
     (fun c s => by
       have h : (default : SystemState).objects[s.toObjId]? = none :=
         SystemState.default_objects_getElem? _
@@ -738,7 +739,7 @@ noncomputable def releaseWalk (st : SystemState) (c : CoreId) : Nat → UInt64 �
 
 /-- The code of the member of core `c`'s queue after which a context released
 at `t` goes (`p` for the head). -/
-def releasePredBefore (st : SystemState) (c : CoreId) (t : UInt64) : Nat → UInt64 → UInt64 → UInt64
+noncomputable def releasePredBefore (st : SystemState) (c : CoreId) (t : UInt64) : Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
     if h = 0 then p
@@ -751,6 +752,81 @@ theorem releasePredBefore_eq (st : SystemState) (c : CoreId) (t : UInt64) :
   | 0, _, _ => rfl
   | f + 1, p, h => by
     simp only [releasePredBefore, predBefore, releasePredBefore_eq st c t f]
+
+/-- `releasePredBefore` with its bound on a word (`releasePredBeforeW_eq`): what
+compiled code runs, so a turn subtracts no number. -/
+def releasePredBeforeW (st : SystemState) (c : CoreId) (t : UInt64) (fuel p h : UInt64) : UInt64 :=
+  if _hf : fuel = 0 then p
+  else if h = 0 then p
+  else if t < st.releaseAtOn c (decode h) then p
+  else releasePredBeforeW st c t (fuel - 1) h (st.releaseNextOn c (decode h))
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp e)
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt64.reduceToNat]
+    omega
+
+theorem releasePredBeforeW_eq (st : SystemState) (c : CoreId) (t : UInt64) :
+    ∀ (fuel p h : UInt64), st.releasePredBeforeW c t fuel p h =
+      st.releasePredBefore c t fuel.toNat p h := by
+  intro fuel
+  induction hm : fuel.toNat generalizing fuel with
+  | zero =>
+    intro p h
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hm)
+    subst this
+    rw [releasePredBeforeW]; rfl
+  | succ m ih =>
+    intro p h
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hm
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt64.reduceToNat]; omega
+    rw [releasePredBeforeW, dite_eq_right hne]
+    simp only [releasePredBefore]
+    split
+    · rfl
+    · split
+      · rfl
+      · exact ih _ hf1 _ _
+
+/-- The walk bounded by core `c`'s count word is the walk bounded by its count. -/
+theorem releasePredBeforeW_count (st : SystemState) (c : CoreId) (t p h : UInt64) :
+    st.releasePredBeforeW c t (st.scheduler.releaseCountWordOnCore c) p h =
+      st.releasePredBefore c t (st.scheduler.releaseCountOnCore c) p h :=
+  releasePredBeforeW_eq st c t _ p h
+
+/-- A list of distinct nonzero context ids is shorter than the word range:
+what keeps a release queue's count inside its word. -/
+theorem nodup_nonzero_length_le (l : List SeLe4n.SchedContextId) (hnd : l.Nodup)
+    (hz : ∀ x ∈ l, x.val ≠ 0) : l.length ≤ 2 ^ 64 - 1 := by
+  have hinj : Function.Injective SeLe4n.SchedContextId.val := fun a b e => by
+    rw [← SeLe4n.SchedContextId.ofNat_val a, e, SeLe4n.SchedContextId.ofNat_val]
+  have h1 : (l.map SeLe4n.SchedContextId.val).Nodup :=
+    List.Pairwise.map _ (fun a b hab e => hab (hinj e)) hnd
+  have h2 : l.map SeLe4n.SchedContextId.val ⊆ List.range' 1 (2 ^ 64 - 1) := by
+    intro n hn
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hn
+    have := hz x hx
+    have hlt : x.val < 2 ^ 64 := UInt64.toNat_lt x.word
+    simp only [List.mem_range'_1]; omega
+  simpa using h1.length_le_of_subset h2
+
+/-- Raising core `c`'s count word by one is raising its count by one. -/
+theorem releaseCountWord_succ (st : SystemState) (sch : SchedulerState) (c : CoreId) :
+    sch.setReleaseCountWordOnCore c (st.scheduler.releaseCountWordOnCore c + 1) =
+      sch.setReleaseCountOnCore c (st.scheduler.releaseCountOnCore c + 1) :=
+  (SchedulerState.setReleaseCountOnCore_succ sch c _).symm
+
+/-- Lowering core `c`'s count word by one (stopping at zero) is lowering its
+count by one. -/
+theorem releaseCountWord_pred (st : SystemState) (sch : SchedulerState) (c : CoreId) :
+    sch.setReleaseCountWordOnCore c
+        (if st.scheduler.releaseCountWordOnCore c = 0 then 0
+          else st.scheduler.releaseCountWordOnCore c - 1) =
+      sch.setReleaseCountOnCore c (st.scheduler.releaseCountOnCore c - 1) :=
+  (SchedulerState.setReleaseCountOnCore_pred sch c _).symm
 
 /-- The code of `s`'s predecessor on core `c`'s queue, `0` when `s` is the
 head: the head word says so, and any other member's link names it. -/
@@ -796,16 +872,17 @@ and `s` marked on no queue, each context in its slot. -/
 
 /-- WS-ZA ZA6.3: `releaseUnlinkOn`'s scheduler writes: the head takes over `n`
 when `s` was the head (`p = 0`), and the count drops. -/
-@[noinline] def releaseUnlinkScheduler (sch : SchedulerState) (c : CoreId) (count : Nat) (p n : UInt64) :
+@[noinline] def releaseUnlinkScheduler (sch : SchedulerState) (c : CoreId) (count : UInt64) (p n : UInt64) :
     SchedulerState :=
-  (if p = 0 then sch.setReleaseHeadOnCore c n else sch).setReleaseCountOnCore c (count - 1)
+  (if p = 0 then sch.setReleaseHeadOnCore c n else sch).setReleaseCountWordOnCore c
+    (if count = 0 then 0 else count - 1)
 
 /-- WS-ZA ZA6.3: `releaseUnlinkOn`'s writes, handed the count, the predecessor
 `p` and the successor `n` it read: one record update whose fields are calls
 (`releaseUnlinkObjects`, `releaseUnlinkScheduler`), so every read is taken
 before the state is written and the update reuses the state's cell. -/
 @[noinline] def releaseUnlinkWrite (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (count : Nat) (p n : UInt64) : SystemState :=
+    (count : UInt64) (p n : UInt64) : SystemState :=
   { st with objects := releaseUnlinkObjects st.objects s p n
             scheduler := releaseUnlinkScheduler st.scheduler c count p n }
 
@@ -816,7 +893,7 @@ a new state.  Proven equal (`releaseUnlinkOn_eq_impl`). -/
 def releaseUnlinkOnImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     SystemState :=
   if st.releaseQueuedOn c s then
-    let count := st.scheduler.releaseCountOnCore c
+    let count := st.scheduler.releaseCountWordOnCore c
     st.releaseUnlinkWrite c s count
       (st.releasePredOn c s) (st.releaseNextOn c s)
   else st
@@ -825,9 +902,9 @@ def releaseUnlinkOnImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContext
   funext st c s
   unfold releaseUnlinkOn releaseUnlinkOnImpl releaseUnlinkWrite releaseUnlinkObjects
     releaseUnlinkScheduler releaseSetPrevObjects releaseSetPrev mapSchedContextInPlace
+  simp only [releaseCountWord_pred]
   split
-  · dsimp only
-    split <;> split <;> rfl
+  · split <;> split <;> rfl
   · rfl
 
 /-- WS-ZA ZA6.3: drop `s` from core `c`'s release queue — the links unlinked
@@ -866,14 +943,14 @@ neighbour (when it has one) linked to `s`, each context in its slot. -/
 /-- WS-ZA ZA6.3: `releaseLinkIn`'s scheduler writes: `s` is the head when it has
 no predecessor (`p = 0`), and the count rises. -/
 @[noinline] def releaseLinkScheduler (sch : SchedulerState) (c : CoreId)
-    (s : SeLe4n.SchedContextId) (count : Nat) (p : UInt64) : SchedulerState :=
-  (if p = 0 then sch.setReleaseHeadOnCore c (code s) else sch).setReleaseCountOnCore c (count + 1)
+    (s : SeLe4n.SchedContextId) (count : UInt64) (p : UInt64) : SchedulerState :=
+  (if p = 0 then sch.setReleaseHeadOnCore c (code s) else sch).setReleaseCountWordOnCore c (count + 1)
 
 /-- WS-ZA ZA6.3: `releaseLinkIn`'s writes, handed the count, the predecessor `p`
 and the successor `n` it read: one record update whose fields are calls, as
 `releaseUnlinkWrite` is. -/
 @[noinline] def releaseLinkWrite (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : UInt64) (count : Nat) (p n : UInt64) : SystemState :=
+    (t : UInt64) (count : UInt64) (p n : UInt64) : SystemState :=
   { st with objects := releaseLinkObjects st.objects c s t p n
             scheduler := releaseLinkScheduler st.scheduler c s count p }
 
@@ -882,8 +959,8 @@ call (`releaseLinkWrite`).  Proven equal (`releaseLinkIn_eq_impl`). -/
 def releaseLinkInImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
     SystemState :=
   let head := st.scheduler.releaseHeadOnCore c
-  let count := st.scheduler.releaseCountOnCore c
-  let p := st.releasePredBefore c t count 0 head
+  let count := st.scheduler.releaseCountWordOnCore c
+  let p := st.releasePredBeforeW c t count 0 head
   st.releaseLinkWrite c s t count p (if p = 0 then head else st.releaseNextOn c (decode p))
 
 @[csimp] theorem releaseLinkIn_eq_impl : @releaseLinkIn = @releaseLinkInImpl := by
@@ -891,6 +968,7 @@ def releaseLinkInImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId
   unfold releaseLinkIn releaseLinkInImpl releaseLinkWrite releaseLinkObjects releaseLinkScheduler
     releaseSetPrevObjects releaseSetPrev mapSchedContextInPlace
   dsimp only
+  simp only [releasePredBeforeW_count, releaseCountWord_succ]
   split <;> split <;> rfl
 
 /-- Does context `s`'s link name a core?  Read from the context alone. -/
@@ -1312,7 +1390,7 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
     intro d
     rw [hSch, SchedulerState.setReplenishQueueOnCore_releaseCountOnCore, hUs]
     by_cases hd : d = c
-    · subst hd; simp
+    · subst hd; have := st.scheduler.releaseCountOnCore_lt d; simp; omega
     · rw [ite_eq_right hd, SchedulerState.setReleaseCountOnCore_releaseCountOnCore_ne _ _ _ _ (Ne.symm hd)]
       split <;> simp
   rcases Decidable.em (c' = c) with rfl | hne
@@ -1663,7 +1741,19 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
     intro d
     rw [hSch, SchedulerState.setReplenishQueueOnCore_releaseCountOnCore, hLs]
     by_cases hd : d = c
-    · subst hd; simp
+    · subst hd
+      have hlenE : es.length = (A ++ B).length := by
+        rw [← hIds, hIds0, List.length_map]
+      have hb := nodup_nonzero_length_le (s :: (A ++ B)) (List.nodup_cons.mpr ⟨hsAB, hnd⟩)
+        (fun x hx => by
+          rcases List.mem_cons.mp hx with rfl | hx
+          · exact hs0
+          · exact hZ x hx)
+      simp only [List.length_cons] at hb
+      have hct : st.scheduler.releaseCountOnCore d = (A ++ B).length := by
+        rw [hc.count, hes, hlenE]
+      simp only [ite_true, SchedulerState.setReleaseCountOnCore_releaseCountOnCore_self, hct]
+      exact Nat.mod_eq_of_lt (by omega)
     · rw [ite_eq_right hd, SchedulerState.setReleaseCountOnCore_releaseCountOnCore_ne _ _ _ _ (Ne.symm hd)]
       split <;> simp
   rcases Decidable.em (c' = c) with rfl | hne
@@ -3009,7 +3099,7 @@ theorem releasePlace_noRefillStranded {st : SystemState} (h : st.releaseNoRefill
 counts. -/
 noncomputable def _root_.SeLe4n.Model.SchedulerState.releaseSlots (sch : SchedulerState) :
     SeLe4n.Erased (Vector SeLe4n.Kernel.ReplenishQueue SeLe4n.Kernel.Concurrency.numCores) ×
-      SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores × Vector Nat SeLe4n.Kernel.Concurrency.numCores :=
+      SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores × SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores :=
   (sch.replenishQueue, sch.releaseHeadCode, sch.releaseCount)
 
 /-- WS-ZA ZA6.3: `st'` holds `st`'s release queues exactly — every context's

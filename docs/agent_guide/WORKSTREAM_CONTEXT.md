@@ -118,7 +118,12 @@ and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default take
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
 closes. UC6 landed at `v0.37.207` (no kernel path grows the object store).
-UC7 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+UC7 landed at `v0.37.216`: every kind is charged its honest size (the smallest
+power of two, at least 512 B, holding its cells and range header), the ABI's
+size table is held to the compiled kernel by a boundary probe, and the retype
+window's and the id pools' arithmetic is words (`IdPools` carries its
+fewer-than-`2 ^ 32` count in its type). New code assumes those sizes, and a
+pools value made anywhere keeps the bound. UC8 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object
@@ -584,7 +589,9 @@ the chain facts, `contextLendersLabelsEqual`'s first, take them as entry
 premises. WS-PK closes that: the object table carries `objects.invExt` in its
 type (PK1, was CK1), every committing entry concludes the runtime invariant
 (PK2, with FZ1), and the runtime state carries the pack with each export's
-generated C unchanged (PK3, FZ2's switch). It owns the two
+generated C unchanged (PK3, FZ2's switch); then every entry run from two
+low-equivalent states ends in low-equivalent states, composed over a whole
+trace (PK4, Odo X9). It owns the two
 `docs/REGISTERED_DEBT.md` table C rows "`ipcReachable` is not carried across a
 trace of kernel entries" and "The dispatch payoff's per-arm inhabitation stops
 at the `.reply` arm's caller premise". Plan:
@@ -599,7 +606,17 @@ committing entry is checked before the first write, and the state-hold gate
 refuses a new hold; no frozen operation and no second representation, so a
 kernel transition is written once, over `SystemState`.
 
-### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-CB and before WS-VZ, the owner's placement, 2026-12-24)
+### WS-UR Uncached RAM for devices that do not snoop the caches — PLANNED (registered v0.37.213; after WS-CB, before WS-ET and v1.0.0, the owner's placement, 2026-12-27)
+
+One capability right lets its holder map uncached RAM for the buffers it
+shares with a non-coherent DMA master; without the right a RAM frame still
+maps cacheable or not at all. Odo's X18 needs it (no Raspberry Pi 5 device
+tree says `dma-coherent`). Scope and obligations: `docs/REGISTERED_DEBT.md`
+table B, "Uncached RAM for non-coherent DMA". No plan file yet; it is written
+when WS-UR is next. **Standing constraint until it lands:** the memory-type
+refusal stays the only answer for RAM (`frameMappingAdmissible`).
+
+### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-UR and before WS-VZ, the owner's placements, 2026-12-24 and 2026-12-27)
 
 seL4's caveats name kernel operations that cannot be preempted and leave
 worst-case execution time to each deployment. WS-ET turns the loop census

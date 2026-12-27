@@ -1,6 +1,6 @@
 # SM10 — Boot Path, Documentation, Tests, Version Closure (WS-SM Phase 10)
 
-> **Where this stands (2026-12-26, `v0.37.202`).** SM10 is the v1.0 release closure and stays last: it waits for the queue (WS-SX, WS-PK, WS-CB, WS-ET, WS-VZ; WS-KI closed at `v0.37.217`), Track D, LS3.2–LS3.4 and BP8.6. Its gate table is re-measured when it opens.
+> **Where this stands (2026-12-26, `v0.37.202`).** SM10 is the v1.0 release closure and stays last: it waits for the queue (WS-SX, WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ; WS-KI closed at `v0.37.217`), Track D, LS3.2–LS3.4 and BP8.6. Its gate table is re-measured when it opens.
 
 > **Status**: **PLANNED — UNBLOCKED at `v0.35.203`**, WS-RR RR8 having closed;
 > **WS-BP opens first**, since SM10.1's content is that workstream's.

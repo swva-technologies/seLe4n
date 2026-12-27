@@ -86,7 +86,7 @@ theorem retypeWindowAddressRefusal_none {st : SystemState} {untypedId : SeLe4n.O
 
 /-- **A window's id below `drawableObjIds` is a free id of some pool**: entry
 `m` below the top of the pool whose range holds the untyped's id. -/
-theorem windowObjId_mem_free {pools : Array ObjIdPool} {U : SeLe4n.ObjId} {m : Nat}
+theorem windowObjId_mem_free {pools : IdPools} {U : SeLe4n.ObjId} {m : Nat}
     (h : m < drawableObjIds pools U) :
     ∃ (k : Nat) (p : ObjIdPool), pools[k]? = some p ∧ windowObjId pools U m ∈ p.free.toList := by
   have hd := drawnObjId?_eq_windowObjId h
@@ -544,7 +544,7 @@ theorem alignUpNat_of_mod_eq_zero {n a : Nat} (h : n % a = 0) : alignUpNat n a =
 theorem CarveRequest.size_mod_carveAlignment (req : CarveRequest) :
     req.size % carveAlignment req.objectType req.size = 0 := by
   cases req <;> simp [carveAlignment, requiresPageAlignment, requiresSizeAlignment,
-    CarveRequest.size, CarveRequest.objectType, SeLe4n.pageBytes]
+    CarveRequest.size, CarveRequest.objectType, SeLe4n.pageBytes, objectTypeAllocSize]
 
 /-- A boundary is never 0 for an object of some bytes. -/
 theorem carveAlignment_pos (ty : KernelObjectType) {size : Nat} (h : 0 < size) :

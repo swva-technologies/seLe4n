@@ -106,9 +106,9 @@ def currentThreadInActiveDomain (st : SystemState) : Prop :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => True
   | some tid =>
-      match st.objects[tid.toObjId]? with
-      | some (.tcb tcb) => tcb.domain = (st.scheduler.activeDomainOnCore bootCoreId)
-      | _ => True
+      match st.getTcb? tid with
+      | some tcb => tcb.domain = (st.scheduler.activeDomainOnCore bootCoreId)
+      | none => True
 
 /-- Scheduler Invariant Bundle v1 entrypoint used by composed IPC/architecture bundles.
 
@@ -218,9 +218,9 @@ This ensures `timerTick` can always decrement without underflow, and that
 preemption only occurs when a thread has exhausted its quantum. -/
 def timeSlicePositive (st : SystemState) : Prop :=
   ∀ tid, tid ∈ st.scheduler.runnable →
-    match st.objects[tid.toObjId]? with
-    | some (.tcb tcb) => tcb.timeSlice > 0
-    | _ => True
+    match st.getTcb? tid with
+    | some tcb => tcb.timeSlice > 0
+    | none => True
 
 /-- WS-H12b: The current thread (if any) has a positive time-slice remaining.
 
@@ -232,9 +232,9 @@ def currentTimeSlicePositive (st : SystemState) : Prop :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => True
   | some tid =>
-    match st.objects[tid.toObjId]? with
-    | some (.tcb tcb) => tcb.timeSlice > 0
-    | _ => True
+    match st.getTcb? tid with
+    | some tcb => tcb.timeSlice > 0
+    | none => True
 
 -- ============================================================================
 -- WS-H12c/H-03: Per-TCB register context invariant
@@ -263,9 +263,9 @@ match on `st.objects[tid.toObjId]?` effectively a two-case analysis. -/
 def contextMatchesCurrent (st : SystemState) : Prop :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | some tid =>
-      match st.objects[tid.toObjId]? with
-      | some (.tcb tcb) => (st.machine.regs == tcb.registerContext) = true
-      | _ => True
+      match st.getTcb? tid with
+      | some tcb => (st.machine.regs == tcb.registerContext) = true
+      | none => True
   | none => True
 
 /-- AG7-D bridge: propositional RegisterFile equality implies BEq contextMatchesCurrent.
@@ -277,7 +277,7 @@ theorem contextMatchesCurrent_of_regs_eq {st : SystemState} {tid : SeLe4n.Thread
     (hObj : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hRegs : st.machine.regs = tcb.registerContext) :
     contextMatchesCurrent st := by
-  simp [contextMatchesCurrent, hCurr, hObj, hRegs]
+  simp [contextMatchesCurrent, SystemState.getTcb?, hCurr, hObj, hRegs]
 
 -- ============================================================================
 -- WS-H6: Full scheduler invariant bundle
@@ -314,10 +314,10 @@ thread under its recorded priority, so the pick of the highest non-empty queue
 is the pick of the highest thread priority. -/
 def schedulerPriorityMatch (st : SystemState) : Prop :=
   ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId) →
-    match st.objects[tid.toObjId]? with
-    | some (.tcb tcb) =>
+    match st.getTcb? tid with
+    | some tcb =>
         (st.scheduler.runQueueOnCore bootCoreId).priorityOf tid = some (tcb.priority)
-    | _ => True
+    | none => True
 
 /-- V5-H (M-HW-7): The scheduler's `domainTimeRemaining` is always positive (> 0).
 
@@ -684,10 +684,10 @@ what makes the pair satisfiable rather than merely tidier.
 It says what `schedulerPriorityMatch` says, read off the field. -/
 def effectiveParamsMatchRunQueue (st : SystemState) : Prop :=
   ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId) →
-    match st.objects[tid.toObjId]? with
-    | some (.tcb tcb) =>
+    match st.getTcb? tid with
+    | some tcb =>
       (st.scheduler.runQueueOnCore bootCoreId).priorityOf tid = some tcb.priority
-    | _ => True
+    | none => True
 
 -- ============================================================================
 -- Z4: Extended scheduler invariant bundle

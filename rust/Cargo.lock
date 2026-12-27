@@ -168,6 +168,7 @@ name = "sele4n-lean-boundary"
 version = "0.37.217"
 dependencies = [
  "cc",
+ "sele4n-abi",
 ]
 
 [[package]]
