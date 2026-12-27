@@ -546,6 +546,14 @@ theorem endpointBlockedCancellable_parts {st : SystemState} {e : SeLe4n.ObjId} {
   simp only [endpointBlockedCancellable, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
 
+/-- A thread blocked on a side of an endpoint waits on the endpoint's ring. -/
+theorem ringWait?_of_blockedOnQueueSide {q : Bool} {e : SeLe4n.ObjId} {u : TCB}
+    (h : blockedOnQueueSide q e u = true) : u.ipcState.ringWait? = some e := by
+  have hS := blockedOnQueueSide_ipcState h
+  cases q with
+  | true => rw [hS.1 rfl]; rfl
+  | false => rcases hS.2 rfl with hs | hs <;> rw [hs] <;> rfl
+
 /-- **A thread's endpoint cancel keeps the bundle**, wherever the thread waits
 in its ring.  The removal is an endpoint ring write (`storeQueueRemove_ringWrite`),
 which no conjunct reads; the thread, blocked sending, calling or receiving and

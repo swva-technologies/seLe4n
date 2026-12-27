@@ -196,6 +196,82 @@ theorem configureResumeBound_runQueueStage (st : SystemState) (t : SeLe4n.Thread
         · exact RunQueueStage.refl _
     · exact RunQueueStage.refl _
 
+/-- **The configure's writes before its resume tail**: the purge and the store
+of the reconfigured context are a stage once the context is closed — by its
+being unbound and on no release queue, or by its placement on its bound
+thread's home core. -/
+theorem schedContextConfigure_storeStage {vScId : SeLe4n.ValidObjId}
+    {budget period : UInt64} {extraRefills badge flags : UInt64} {st stStored : SystemState}
+    {sc : SchedContext}
+    (hSc : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) = some sc)
+    (hValid : SchedContextOps.validateSchedContextParams budget period = .ok ())
+    (hStore : storeObject vScId.val (KernelObject.schedContext
+      (SchedContextOps.configuredSchedContext budget period extraRefills badge flags
+        st.machine.timer (SchedContextOps.configureKeepsHead st sc budget period) sc))
+      (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩) = .ok ((), stStored)) :
+    (sc.boundThread = none → RunQueueStage st stStored) ∧
+    (∀ boundTid, sc.boundThread = some boundTid →
+      RunQueueStage st (stStored.releasePlace (determineTargetCore st boundTid)
+        ⟨vScId.val.word⟩)) := by
+  have hScRaw := (SystemState.getSchedContext?_eq_some_iff st
+    (SchedContextId.ofObjId vScId.val) sc).mp hSc
+  obtain ⟨scP, hScP, hScPw⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
+    (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
+    (show st.objects[vScId.val]? = _ from hScRaw)
+  have hScPy : scP.yieldFromCode = sc.yieldFromCode := by
+    have e := congrArg SchedContext.yieldFromCode hScPw
+    exact e
+  have hScPn : scP.notificationCode = sc.notificationCode := by
+    have e := congrArg SchedContext.notificationCode hScPw
+    exact e
+  -- The purge, then the store: a frame off the context, closed below by
+  -- its placement (bound) or by its being unbound and on no queue.
+  have hW : SystemState.RunQueueFrameStage (· = ⟨vScId.val.word⟩) st stStored :=
+    (SchedContextOps.purgeReplenishment_runQueueFrameStage st ⟨vScId.val.word⟩).trans
+      (SystemState.RunQueueFrameStage.storeObject hStore (fun c => by rw [hScP]; rfl)
+        (by rw [hScP]; exact SystemState.objStateMono_nonTcb rfl rfl)
+        (hY := by rw [hScP]; simp [objYieldCodes, hScPy])
+        (hN := by rw [hScP]; simp [Kernel.objNotificationLinkCodes, hScPn]) (hR := fun c => by
+          change _ = SystemState.objReleaseLinkOn (SchedContextOps.purgeReplenishment st
+            ⟨vScId.val.word⟩).objects[vScId.val]? c
+          have hN := (SystemState.releaseQueuedAnywhere_eq_false_iff _ _).mp
+            (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.word⟩) c
+          rw [SystemState.releaseLinkOn_eq_obj] at hN
+          change SystemState.objReleaseLinkOn (SchedContextOps.purgeReplenishment st
+            ⟨vScId.val.word⟩).objects[vScId.val]? c = none at hN
+          rw [hScP] at hN
+          rw [hScP, hN]; simp [SystemState.objReleaseLinkOn, SchedContext.releaseLinkOn,
+            SchedContextOps.configuredSchedContext_releaseCoreCode]))
+  -- What the store leaves: the configured context, on no queue.
+  have hN : ∀ hI : st.objects.invExt, st.releaseQueueRefined → ∀ c e,
+      e ∈ (stStored.scheduler.replenishQueueOnCore c).entries →
+      e.1 ≠ ⟨vScId.val.word⟩ := fun hI hR c e he => by
+    rw [storeObject_scheduler_eq _ _ _ _ hStore] at he
+    exact SystemState.not_mem_entries_of_not_queued
+      (SchedContextOps.purgeReplenishment_refined hR _)
+      (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.word⟩) c e he
+  have hYs : ∀ hI : st.objects.invExt, stStored.getSchedContext? ⟨vScId.val.word⟩ =
+      some (SchedContextOps.configuredSchedContext budget period extraRefills badge flags
+        st.machine.timer (SchedContextOps.configureKeepsHead st sc budget period) sc) := fun hI =>
+    (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
+      (storeObject_objects_eq _ _ _ _ (SchedContextOps.purgeReplenishment_objects_invExt st _ hI) hStore)
+  have hWF : ∀ S : SeLe4n.SchedContextId → Prop, ¬ S ⟨vScId.val.word⟩ →
+      st.refillsSoundExcept S → schedContextWellFormed
+        (SchedContextOps.configuredSchedContext budget period extraRefills badge flags
+          st.machine.timer (SchedContextOps.configureKeepsHead st sc budget period) sc) :=
+    fun S hs hS => SchedContextOps.configuredSchedContext_schedContextWellFormed _ _ _ _ _ _ _
+      hValid sc (schedContextWellFormed_refillsPositive (hS.1 _ sc hs hSc))
+  refine ⟨fun hUnb => ?_, fun boundTid hBnd => ?_⟩
+  · exact hW.withRefills fun S hs hI hRq hRel _ _ h0 h4 =>
+      SystemState.refillsSoundExcept_close_unbound h4
+        (fun a ha => by rw [hYs hI] at ha; cases ha; rfl)
+        (by rw [SchedContextOps.configuredSchedContext_boundThread, hUnb]; rfl)
+        (hWF S hs h0) (hN hI hRel)
+  · exact SystemState.RunQueueFrameStage.closePlace hW fun S hs hI _ hRel hS hXR =>
+      SystemState.closePlace_facts (hYs hI) (hN hI hRel) (hWF S hs hS)
+        (by rw [SchedContextOps.configuredSchedContext_boundThread, hBnd]; rfl)
+        (.refl _ _) hXR _
+
 /-- The configure purges the context's replenishment (a replenish-queue write),
 stores the reconfigured context over the old one, places it on its release
 queue, and runs the candidacy mark and the resume tail. -/
@@ -210,8 +286,6 @@ theorem schedContextConfigure_runQueueStage {vScId : SeLe4n.ValidObjId}
     · exact absurd h (by simp)
     · rw [hSc] at h; exact absurd h (by simp)
   | some sc =>
-    have hScRaw := (SystemState.getSchedContext?_eq_some_iff st
-      (SchedContextId.ofObjId vScId.val) sc).mp hSc
     unfold SchedContextOps.schedContextConfigure at h
     split at h
     · exact absurd h (by simp)
@@ -221,68 +295,14 @@ theorem schedContextConfigure_runQueueStage {vScId : SeLe4n.ValidObjId}
       split at h
       · exact absurd h (by simp)
       · rename_i stStored hStore
-        obtain ⟨scP, hScP, hScPw⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
-          (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
-          (show st.objects[vScId.val]? = _ from hScRaw)
-        have hScPy : scP.yieldFromCode = sc.yieldFromCode := by
-          have e := congrArg SchedContext.yieldFromCode hScPw
-          exact e
-        have hScPn : scP.notificationCode = sc.notificationCode := by
-          have e := congrArg SchedContext.notificationCode hScPw
-          exact e
-        -- The purge, then the store: a frame off the context, closed below by
-        -- its placement (bound) or by its being unbound and on no queue.
-        have hW : SystemState.RunQueueFrameStage (· = ⟨vScId.val.word⟩) st stStored :=
-          (SchedContextOps.purgeReplenishment_runQueueFrameStage st ⟨vScId.val.word⟩).trans
-            (SystemState.RunQueueFrameStage.storeObject hStore (fun c => by rw [hScP]; rfl)
-              (by rw [hScP]; exact SystemState.objStateMono_nonTcb rfl rfl)
-              (hY := by rw [hScP]; simp [objYieldCodes, hScPy])
-              (hN := by rw [hScP]; simp [Kernel.objNotificationLinkCodes, hScPn]) (hR := fun c => by
-                change _ = SystemState.objReleaseLinkOn (SchedContextOps.purgeReplenishment st
-                  ⟨vScId.val.word⟩).objects[vScId.val]? c
-                have hN := (SystemState.releaseQueuedAnywhere_eq_false_iff _ _).mp
-                  (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.word⟩) c
-                rw [SystemState.releaseLinkOn_eq_obj] at hN
-                change SystemState.objReleaseLinkOn (SchedContextOps.purgeReplenishment st
-                  ⟨vScId.val.word⟩).objects[vScId.val]? c = none at hN
-                rw [hScP] at hN
-                rw [hScP, hN]; simp [SystemState.objReleaseLinkOn, SchedContext.releaseLinkOn,
-                  SchedContextOps.configuredSchedContext_releaseCoreCode]))
-        -- What the store leaves: the configured context, on no queue.
-        have hN : ∀ hI : st.objects.invExt, st.releaseQueueRefined → ∀ c e,
-            e ∈ (stStored.scheduler.replenishQueueOnCore c).entries →
-            e.1 ≠ ⟨vScId.val.word⟩ := fun hI hR c e he => by
-          rw [storeObject_scheduler_eq _ _ _ _ hStore] at he
-          exact SystemState.not_mem_entries_of_not_queued
-            (SchedContextOps.purgeReplenishment_refined hR _)
-            (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.word⟩) c e he
-        have hYs : ∀ hI : st.objects.invExt, stStored.getSchedContext? ⟨vScId.val.word⟩ =
-            some (SchedContextOps.configuredSchedContext budget period extraRefills badge flags
-              st.machine.timer (SchedContextOps.configureKeepsHead st sc budget period) sc) := fun hI =>
-          (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
-            (storeObject_objects_eq _ _ _ _ (SchedContextOps.purgeReplenishment_objects_invExt st _ hI) hStore)
-        have hWF : ∀ S : SeLe4n.SchedContextId → Prop, ¬ S ⟨vScId.val.word⟩ →
-            st.refillsSoundExcept S → schedContextWellFormed
-              (SchedContextOps.configuredSchedContext budget period extraRefills badge flags
-                st.machine.timer (SchedContextOps.configureKeepsHead st sc budget period) sc) :=
-          fun S hs hS => SchedContextOps.configuredSchedContext_schedContextWellFormed _ _ _ _ _ _ _
-            hValid sc (schedContextWellFormed_refillsPositive (hS.1 _ sc hs hSc))
+        have K := schedContextConfigure_storeStage hSc hValid hStore
         split at h
         · rename_i hUnb
           rw [Except.ok.injEq, Prod.mk.injEq] at h
           rw [← h.2]
-          exact hW.withRefills fun S hs hI hRq hRel _ _ h0 h4 =>
-            SystemState.refillsSoundExcept_close_unbound h4
-              (fun a ha => by rw [hYs hI] at ha; cases ha; rfl)
-              (by rw [SchedContextOps.configuredSchedContext_boundThread, hUnb]; rfl)
-              (hWF S hs h0) (hN hI hRel)
+          exact K.1 hUnb
         · rename_i boundTid hBnd
-          have hP : RunQueueStage st (stStored.releasePlace (determineTargetCore st boundTid)
-              ⟨vScId.val.word⟩) :=
-            SystemState.RunQueueFrameStage.closePlace hW fun S hs hI _ hRel hS hXR =>
-              SystemState.closePlace_facts (hYs hI) (hN hI hRel) (hWF S hs hS)
-                (by rw [SchedContextOps.configuredSchedContext_boundThread, hBnd]; rfl)
-                (.refl _ _) hXR _
+          have hP := K.2 boundTid hBnd
           split at h
           · rw [Except.ok.injEq, Prod.mk.injEq] at h
             rw [← h.2]
@@ -595,13 +615,90 @@ theorem cutCancelledCallerHead_currentOnCore (st : SystemState) (tcb : TCB)
       rw [markKeyChangeFrom_currentOnCore, SystemState.updateTcb_scheduler]; exact h)
     st tcb rfl
 
+/-- WS-WQ WQ3.3: a store at one key that holds, before and after, neither a
+thread nor a ring holder keeps the rings. -/
+theorem waitRingsConsistent_of_plainStore {st st' : SystemState} (hC : waitRingsConsistent st)
+    {key : SeLe4n.ObjId} (hOff : ∀ k, k ≠ key → st'.objects[k]? = st.objects[k]?)
+    (hOld : ∀ o, st.objects[key]? = some o → (∀ x, o ≠ .tcb x) ∧ ¬ o.isRingHolder)
+    (hNew : ∀ o, st'.objects[key]? = some o → (∀ x, o ≠ .tcb x) ∧ ¬ o.isRingHolder) :
+    waitRingsConsistent st' := by
+  refine waitRingsConsistent_of_tcbLinkFrame hC ?_ ?_ ?_ ?_
+  · intro k obj hk hH
+    by_cases e : k = key
+    · subst e; exact absurd hH (hNew obj hk).2
+    · rwa [hOff k e] at hk
+  · intro k obj hk hH
+    by_cases e : k = key
+    · subst e; exact absurd hH (hOld obj hk).2
+    · rwa [hOff k e]
+  · intro k ty hk
+    by_cases e : k = key
+    · subst e; exact absurd rfl ((hOld _ hk).1 ty)
+    · exact ⟨ty, by rw [hOff k e]; exact hk, rfl, WaitRing.SameRingFields.refl ty⟩
+  · intro k tx hk
+    by_cases e : k = key
+    · subst e; exact absurd rfl ((hNew _ hk).1 tx)
+    · exact ⟨tx, by rw [← hOff k e]; exact hk, rfl, rfl, rfl, rfl⟩
+
+/-- WS-WQ WQ3.3: the suspend's head cut keeps the rings: a reply store, a
+context's head, and a thread's binding owner, none of which a ring reads. -/
+theorem cutCancelledCallerHead_waitRingsConsistent (st : SystemState) (tcb : TCB)
+    (hObjInv : st.objects.invExt) (hC : waitRingsConsistent st) :
+    waitRingsConsistent (cutCancelledCallerHead st tcb) :=
+  (cutCancelledCallerHead_closed (fun s => waitRingsConsistent s ∧ s.objects.invExt)
+    (fun s s1 rid r scId ⟨hR, hO⟩ _ hRp hS => by
+      have hO1 := storeObject_preserves_objects_invExt s _ _ _ hO hS
+      have hRp' := (SystemState.getReply?_eq_some_iff _ _ _).mp hRp
+      have hR1 : waitRingsConsistent s1 := waitRingsConsistent_of_plainStore hR
+        (fun k hk => storeObject_objects_ne s s1 _ k _ hk hO hS)
+        (fun o h => by
+          rw [hRp'] at h; cases h
+          exact ⟨fun _ e => (by cases e), by simp [KernelObject.isRingHolder]⟩)
+        (fun o h => by
+          rw [storeObject_objects_eq s s1 _ _ hO hS] at h; cases h
+          exact ⟨fun _ e => (by cases e), by simp [KernelObject.isRingHolder]⟩)
+      refine ⟨?_, SystemState.updateSchedContext_preserves_objects_invExt _ scId _ hO1⟩
+      cases hSc : s1.getSchedContext? scId with
+      | none => rw [SystemState.updateSchedContext_eq_self_of_none hSc]; exact hR1
+      | some sc =>
+        have hSc' := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
+        refine waitRingsConsistent_of_plainStore hR1
+          (fun k hk => SystemState.updateSchedContext_objects_ne _ _ _ k (Ne.symm hk) hO1)
+          (fun o h => by
+            rw [hSc'] at h; cases h
+            exact ⟨fun _ e => (by cases e), by simp [KernelObject.isRingHolder]⟩)
+          (fun o h => by
+            rw [SystemState.updateSchedContext_eq_of_some hSc] at h
+            rw [ObjectStore.getElem?_insert_self _ _ _ hO1] at h; cases h
+            exact ⟨fun _ e => (by cases e), by simp [KernelObject.isRingHolder]⟩))
+    (fun s _ holder _ _ ⟨hR, hO⟩ _ _ _ =>
+      ⟨waitRingsConsistent_of_objects_eq (markKeyChangeFrom_objects _ _ _)
+          (waitRingsConsistent_updateTcb_keeping (t := holder) hO hR
+            fun _ => ⟨rfl, WaitRing.SameRingFields.refl _, rfl⟩),
+        by rw [markKeyChangeFrom_objects]; exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hO⟩)
+    st tcb ⟨hC, hObjInv⟩).1
+
+/-- WS-WQ WQ3.3: the head cut writes no thread's IPC state, so a victim
+waiting on a ring before still waits on it after; a victim blocked on a reply,
+the only one the cut writes around, waits on no ring. -/
+theorem cancelVictimWaits_cutCancelledCallerHead {st : SystemState} {tid : SeLe4n.ThreadId}
+    {tcb : TCB} (hW : cancelVictimWaits st tid tcb) :
+    cancelVictimWaits (cutCancelledCallerHead st tcb) tid tcb := by
+  unfold cutCancelledCallerHead
+  split
+  · next r hS => intro e h; rw [hS] at h; cases h
+  · exact hW
+
 /-- WS-ZA ZA6.33: **the suspend's IPC cancel is a run-queue stage**: the head
 cut, then the teardown, which hands nothing back once the head is cut. -/
 theorem cancelIpcKeepingContexts_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) : RunQueueStage st (cancelIpcKeepingContexts st tid tcb) :=
+    (tcb : TCB) (hRings : waitRingsConsistent st) (hW : cancelVictimWaits st tid tcb) :
+    RunQueueStage st (cancelIpcKeepingContexts st tid tcb) :=
   RunQueueStage.of_invExt fun hInv =>
     (cutCancelledCallerHead_runQueueStage st tcb).trans
       (cancelIpcBlocking_runQueueStage _ tid tcb
+        (cutCancelledCallerHead_waitRingsConsistent st tcb hInv hRings)
+        (cancelVictimWaits_cutCancelledCallerHead hW)
         (cancelledCallerDonation?_cutCancelledCallerHead st tid tcb hInv))
 
 /-- WS-ZA ZA6.33: the suspend's IPC cancel places every thread where it was. -/
@@ -685,6 +782,72 @@ theorem runQueueEntryStage_trans_of_invExt {a b c : SystemState}
     fun h r => let ⟨h', r'⟩ := h1.1 h r; ((h2 h r).1.live h' r').trans (h1.1.live h r)⟩,
    fun h r r'' d => let ⟨h', r'⟩ := h1.1 h r; (h2 h r).2 h' r' r'' (h1.2 h r r' d)⟩
 
+/-- The thread suspend up to its scheduling point: seL4-MCS's `cancelIPC`, the
+removal from the pre-state's placement, the two writes to the victim,
+`tcbReleaseRemove` and the yield-link cancel. -/
+theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    (hNI : isIdleThreadId vtid.val = false) (hRings : waitRingsConsistent st)
+    (hT : st.getTcb? vtid.val = some tcb) (hA : ¬ (tcb.threadState == .Inactive) = true) :
+    SystemState.RunQueueEntryStage st
+      (cancelYieldTo (releaseRemoveThread
+        ((clearPendingStateValid (descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
+          (placedCoreOf? st vtid.val)) vtid).updateTcb vtid.val
+          fun t => { t with threadState := .Inactive }) vtid.val) vtid.val) := by
+  have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
+    (cancelVictimWaits.of_getTcb hT)
+  have hS12 : RunQueueStage (cancelIpcKeepingContexts st vtid.val tcb)
+      (cancelIpcKeepingContexts st vtid.val tcb) := by
+    exact RunQueueStage.refl _
+  have hP12 : (cancelIpcKeepingContexts st vtid.val tcb).objects.invExt →
+      placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
+        = placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val := by
+    intro hInv1
+    rfl
+  have hS3 := hS1.trans hS12
+  refine SystemState.RunQueueEntryStage.trans ?_
+    (SystemState.cancelYieldTo_runQueueStage _ vtid.val).entry
+  unfold clearPendingStateValid clearPendingState
+  refine runQueueEntryStage_trans_of_invExt ?_ fun hInv hR =>
+    (releaseRemoveThread_runQueueStage _ vtid.val fun t ht => ?_).entry
+  rotate_left
+  · obtain ⟨hI3, hR3⟩ := hS3.1.links hInv hR
+    rw [SystemState.updateTcb_getTcb?_self _ _ _ ?_] at ht
+    · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp ht
+      rfl
+    · exact SystemState.updateTcb_preserves_objects_invExt _ vtid.val _
+        ((descheduleAt_runQueueStage _ vtid.val _).1.links hI3 hR3).1
+  refine SystemState.RunQueueEntryStage.of_inv ?_ fun hInv hR _ => ?_
+  · exact (hS3.1.trans (descheduleAt_runQueueStage _ vtid.val _).1).trans
+      ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
+        (f := fun tcb => { tcb with
+          pendingMessage := none
+          timeoutBudget := none })
+        (fun _ _ => rfl)).trans
+        (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
+          (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
+  obtain ⟨hInv1, hR1⟩ := hS1.1 hInv hR
+  have hP := ((hP12 hInv1).trans (cancelIpcKeepingContexts_placedCoreOf? _ _ _ hInv _)).symm
+  have hRun3 := (hS12.mono hInv1 hR1).runnable
+      (cancelIpcKeepingContexts_victim_runnable st _ tcb hInv
+        (ValidThreadId.isReserved_false vtid) hT
+        (fun h => hA (by rw [h]; first | rfl | decide | simp)))
+  refine hS3.entry.trans ?_
+  have key : ∀ (M : SystemState) p, p = placedCoreOf? M vtid.val → M.runnable vtid.val →
+      SystemState.RunQueueEntryStage M
+        (((descheduleAt M vtid.val p).updateTcb vtid.val fun tcb => { tcb with
+            pendingMessage := none
+            timeoutBudget := none }).updateTcb vtid.val
+          fun t => { t with threadState := .Inactive }) := by
+    intro M p hp hRun
+    subst hp
+    exact descheduleAtPlacedThenOffWrites_runQueueEntryStage M vtid.val
+      (fun _ x hx => by
+        obtain ⟨y, hy, hr⟩ := hRun
+        rw [hx] at hy; cases hy; exact hr.1)
+      hNI (fun _ _ => rfl) (fun _ _ => rfl) (fun _ h => h)
+  exact key _ _ hP hRun3
+
 /-- The thread suspend: seL4-MCS's `cancelIPC` and the chain revert — stages
 that leave the victim runnable and placed where the pre-state placed it — then
 the removal from that placement, two writes to the victim no core runs and no
@@ -694,70 +857,18 @@ validator refuses one. -/
 theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {executingCore : Concurrency.CoreId}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
-    (hNI : isIdleThreadId vtid.val = false)
+    (hNI : isIdleThreadId vtid.val = false) (hRings : waitRingsConsistent st)
     (hStep : suspendThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
     SystemState.RunQueueEntryStage st st' := by
   simp only [suspendThreadOnCore] at hStep
   split at hStep
   case h_2 => exact absurd hStep (by simp)
   case h_1 tcb hT =>
-    have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb
     split at hStep
     case isTrue => cases hStep; exact (RunQueueStage.refl _).entry
     case isFalse hA =>
-      have hS12 : RunQueueStage (cancelIpcKeepingContexts st vtid.val tcb)
-          (cancelIpcKeepingContexts st vtid.val tcb) := by
-        exact RunQueueStage.refl _
-      have hP12 : (cancelIpcKeepingContexts st vtid.val tcb).objects.invExt →
-          placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
-            = placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val := by
-        intro hInv1
-        rfl
-      have hS3 := hS1.trans hS12
-      refine SystemState.RunQueueEntryStage.trans ?_
+      exact (suspendThreadOnCore_cancelled_runQueueEntryStage hNI hRings hT hA).trans
         (suspendRescheduleOnCore_runQueueEntryStage hStep)
-      refine SystemState.RunQueueEntryStage.trans ?_
-        (SystemState.cancelYieldTo_runQueueStage _ vtid.val).entry
-      unfold clearPendingStateValid clearPendingState
-      refine runQueueEntryStage_trans_of_invExt ?_ fun hInv hR =>
-        (releaseRemoveThread_runQueueStage _ vtid.val fun t ht => ?_).entry
-      rotate_left
-      · obtain ⟨hI3, hR3⟩ := hS3.1.links hInv hR
-        rw [SystemState.updateTcb_getTcb?_self _ _ _ ?_] at ht
-        · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp ht
-          rfl
-        · exact SystemState.updateTcb_preserves_objects_invExt _ vtid.val _
-            ((descheduleAt_runQueueStage _ vtid.val _).1.links hI3 hR3).1
-      refine SystemState.RunQueueEntryStage.of_inv ?_ fun hInv hR _ => ?_
-      · exact (hS3.1.trans (descheduleAt_runQueueStage _ vtid.val _).1).trans
-          ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
-            (f := fun tcb => { tcb with
-              pendingMessage := none
-              timeoutBudget := none })
-            (fun _ _ => rfl)).trans
-            (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
-              (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
-      obtain ⟨hInv1, hR1⟩ := hS1.1 hInv hR
-      have hP := ((hP12 hInv1).trans (cancelIpcKeepingContexts_placedCoreOf? _ _ _ hInv _)).symm
-      have hRun3 := (hS12.mono hInv1 hR1).runnable
-          (cancelIpcKeepingContexts_victim_runnable st _ tcb hInv
-            (ValidThreadId.isReserved_false vtid) hT
-            (fun h => hA (by rw [h]; first | rfl | decide | simp)))
-      refine hS3.entry.trans ?_
-      have key : ∀ (M : SystemState) p, p = placedCoreOf? M vtid.val → M.runnable vtid.val →
-          SystemState.RunQueueEntryStage M
-            (((descheduleAt M vtid.val p).updateTcb vtid.val fun tcb => { tcb with
-                pendingMessage := none
-                timeoutBudget := none }).updateTcb vtid.val
-              fun t => { t with threadState := .Inactive }) := by
-        intro M p hp hRun
-        subst hp
-        exact descheduleAtPlacedThenOffWrites_runQueueEntryStage M vtid.val
-          (fun _ x hx => by
-            obtain ⟨y, hy, hr⟩ := hRun
-            rw [hx] at hy; cases hy; exact hr.1)
-          hNI (fun _ _ => rfl) (fun _ _ => rfl) (fun _ h => h)
-      exact key _ _ hP hRun3
 
 /-- The resume's fault retirement: one TCB rewrite of the restart frame. -/
 theorem retirePendingFaultForResume_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId) :
@@ -907,6 +1018,54 @@ theorem resumeContext_runQueueFrameStage (st : SystemState) (tid : SeLe4n.Thread
     · exact ((SchedContextOps.purgeReplenishment_runQueueFrameStage _ s).trans
         (SchedContextOps.releasePlace_runQueueFrameStage' _ home s)).mono fun _ _ => trivial
 
+/-- The thread resume up to its scheduling point: the ready mark, the key hook,
+the context's resume and the wake on the home core. -/
+theorem resumeThreadOnCore_enqueued_runQueueEntryStage {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB} (hH : holdersNameTheirContexts st)
+    (hT : st.getTcb? vtid.val = some tcb) (hIn' : tcb.threadState = .Inactive) :
+    SystemState.RunQueueEntryStage st (enqueueRunnableOnCore
+      (resumeContext (markKeyChangeFrom st (resumeReadyMidState st vtid.val) vtid.val)
+        vtid.val (determineTargetCore st vtid.val))
+      (determineTargetCore st vtid.val) vtid.val) := by
+  have hFA : SystemState.RunQueueFrameStage (SystemState.HeldBy st vtid.val) st
+      (markKeyChangeFrom st (resumeReadyMidState st vtid.val) vtid.val) :=
+    (resumeReadyMidState_runQueueFrameStage st vtid.val).trans
+      ((markKeyChangeFrom_runQueueStage _ _ _).toFrame _)
+  have hAI : st.objects.invExt →
+      (markKeyChangeFrom st (resumeReadyMidState st vtid.val) vtid.val).objects.invExt :=
+    fun hInv => by
+      rw [markKeyChangeFrom_objects]
+      exact resumeReadyMidState_objects_invExt st _ hInv
+  have hSB := resumeContext_runQueueStage (determineTargetCore st vtid.val) hFA hH hT hAI
+    (fun hInv => by
+      rw [markKeyChangeFrom_getTcb?, resumeReadyMidState_binding st _ hInv, hT]; rfl)
+    (fun hInv s => by
+      rw [markKeyChangeFrom_getSchedContext?, resumeReadyMidState_getSchedContext? st _ hInv])
+  refine SystemState.RunQueueEntryStage.of_inv
+    (hSB.1.trans (enqueueRunnableOnCore_runQueueLinkStage _ _ _)) fun hInv _ d => ?_
+  have hBT : ∀ x, (resumeContext (markKeyChangeFrom st (resumeReadyMidState st vtid.val)
+      vtid.val) vtid.val (determineTargetCore st vtid.val)).getTcb? x =
+      (resumeReadyMidState st vtid.val).getTcb? x := fun x => by
+    rw [resumeContext_getTcb? _ _ _ (hAI hInv), markKeyChangeFrom_getTcb?]
+  refine (hSB.trans (enqueueRunnableOnCore_runQueueStage _ _ _ (fun c hc => ?_) ?_
+    (fun x hx => ?_))).entry
+  rotate_left 2
+  · obtain ⟨tm, htm, ha⟩ :=
+      CoreDispatch.resumeReadyMidState_getTcb?_affinity st _ tcb hT hInv
+    rw [hBT, htm] at hx; cases hx
+    rw [ha]; exact homedOn_determineTargetCore st _ tcb hT
+  · rw [resumeContext_currentOnCore, markKeyChangeFrom_currentOnCore] at hc
+    have hc' : st.scheduler.currentOnCore c = some vtid.val := by
+      unfold SchedulerState.currentOnCore at hc ⊢
+      rw [CoreDispatch.resumeReadyMidState_scheduler_eq] at hc; exact hc
+    obtain ⟨x, hx, ha⟩ := d.currentActive c _ hc'
+    rw [hT] at hx; cases hx
+    exact ha hIn'
+  · obtain ⟨tm, htm, hr⟩ :=
+      CoreDispatch.resumeReadyMidState_getTcb?_restart st _ tcb hT hInv
+    refine ⟨tm, ?_, by unfold TCB.Active; rw [hr]; decide⟩
+    rw [hBT]; exact htm
+
 /-- The thread resume: the ready mark and the key hook — a frame stage off the
 contexts the thread holds — closed by its context's resume (seL4-MCS's
 `refill_unblock_check` and `schedContext_resume`), then, when the thread is
@@ -941,34 +1100,7 @@ theorem resumeThreadOnCore_runQueueEntryStage {st st' : SystemState}
           rw [markKeyChangeFrom_getTcb?, resumeReadyMidState_binding st _ hInv, hT]; rfl)
         (fun hInv s => by
           rw [markKeyChangeFrom_getSchedContext?, resumeReadyMidState_getSchedContext? st _ hInv])
-      have hS : SystemState.RunQueueEntryStage st (enqueueRunnableOnCore
-          (resumeContext (markKeyChangeFrom st (resumeReadyMidState st vtid.val) vtid.val)
-            vtid.val (determineTargetCore st vtid.val))
-          (determineTargetCore st vtid.val) vtid.val) := by
-        refine SystemState.RunQueueEntryStage.of_inv
-          (hSB.1.trans (enqueueRunnableOnCore_runQueueLinkStage _ _ _)) fun hInv _ d => ?_
-        have hBT : ∀ x, (resumeContext (markKeyChangeFrom st (resumeReadyMidState st vtid.val)
-            vtid.val) vtid.val (determineTargetCore st vtid.val)).getTcb? x =
-            (resumeReadyMidState st vtid.val).getTcb? x := fun x => by
-          rw [resumeContext_getTcb? _ _ _ (hAI hInv), markKeyChangeFrom_getTcb?]
-        refine (hSB.trans (enqueueRunnableOnCore_runQueueStage _ _ _ (fun c hc => ?_) ?_
-          (fun x hx => ?_))).entry
-        rotate_left 2
-        · obtain ⟨tm, htm, ha⟩ :=
-            CoreDispatch.resumeReadyMidState_getTcb?_affinity st _ tcb hT hInv
-          rw [hBT, htm] at hx; cases hx
-          rw [ha]; exact homedOn_determineTargetCore st _ tcb hT
-        · rw [resumeContext_currentOnCore, markKeyChangeFrom_currentOnCore] at hc
-          have hc' : st.scheduler.currentOnCore c = some vtid.val := by
-            unfold SchedulerState.currentOnCore at hc ⊢
-            rw [CoreDispatch.resumeReadyMidState_scheduler_eq] at hc; exact hc
-          obtain ⟨x, hx, ha⟩ := d.currentActive c _ hc'
-          rw [hT] at hx; cases hx
-          exact ha hIn'
-        · obtain ⟨tm, htm, hr⟩ :=
-            CoreDispatch.resumeReadyMidState_getTcb?_restart st _ tcb hT hInv
-          refine ⟨tm, ?_, by unfold TCB.Active; rw [hr]; decide⟩
-          rw [hBT]; exact htm
+      have hS := resumeThreadOnCore_enqueued_runQueueEntryStage (vtid := vtid) hH hT hIn'
       split at h
       · split at h
         · split at h
@@ -992,19 +1124,139 @@ theorem rewriteNotificationOver_runQueueStage {st : SystemState} {k : SeLe4n.Obj
     (hR := fun c => by rw [hOld]; rfl) (hV := by rw [hOld]; rfl) (hY := by rw [hOld]; rfl)
     (hN := by rw [hOld]; simp only [objNotificationLinkCodes, hC])
 
+/-- WS-WQ WQ3.3: **the ring a waiter's removal leaves**: the other members, as
+the unlinking left them at every key they occupy, form a ring from the first
+waiter the removal names. -/
+theorem waitRing_removed {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : SeLe4n.ThreadId}
+    (ht : t.word ∈ q) {s : SystemState}
+    (hM : ∀ x ∈ q, x ≠ t.word → s.objects[WaitRing.keyOf x]? =
+      (WaitRing.removeLinks st.objects h t.word)[WaitRing.keyOf x]?) :
+    ∃ l : List WaitRing.Word, (∀ x ∈ l, x ∈ q ∧ x ≠ t.word) ∧
+      WaitRing.Inv (WaitRing.view s.objects (WaitRing.removeHead st.objects h t.word)) l ∧
+      ∀ x ∈ l, WaitRing.Live s.objects x := by
+  have hlive : ∀ x ∈ q, WaitRing.Live st.objects x := fun x hx => hq.live hx
+  obtain ⟨l1, l2, hqe, hI1⟩ := WaitRing.remove_inv hq.1 hlive ht
+  have hnd := hq.1.nodup
+  rw [hqe] at hnd
+  have hsub : ∀ x ∈ l1 ++ l2, x ∈ q ∧ x ≠ t.word := by
+    intro x hx
+    have hxq : x ∈ q := by
+      rw [hqe]; simp only [List.mem_append, List.mem_cons] at hx ⊢
+      rcases hx with h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inr h)
+    refine ⟨hxq, fun e => ?_⟩
+    subst e
+    rcases List.mem_append.mp hx with h | h
+    · exact (List.nodup_append.mp hnd).2.2 _ h _ (by simp) rfl
+    · exact (List.nodup_cons.mp (List.nodup_append.mp hnd).2.1).1 h
+  have hl1 : ∀ x ∈ l1 ++ l2, WaitRing.Live (WaitRing.removeLinks st.objects h t.word) x :=
+    fun x hx => WaitRing.live_removeLinks.mpr (hlive x (hsub x hx).1)
+  have hI : WaitRing.Inv (WaitRing.view s.objects (WaitRing.removeHead st.objects h t.word))
+      (l1 ++ l2) :=
+    hI1.view_ringFields hl1 fun x hx ty hy =>
+      ⟨ty, by rw [hM x (hsub x hx).1 (hsub x hx).2]; exact hy, WaitRing.SameRingFields.refl ty⟩
+  have hls : ∀ x ∈ l1 ++ l2, WaitRing.Live s.objects x := fun x hx => by
+    obtain ⟨hx0, y, hy⟩ := hl1 x hx
+    exact ⟨hx0, y, by rw [hM x (hsub x hx).1 (hsub x hx).2]; exact hy⟩
+  exact ⟨l1 ++ l2, hsub, hI, hls⟩
+
+/-- WS-WQ WQ3.3: **a waiter's re-join after its removal writes no queued
+thread**.  `t` left the ring `q` that `st` holds over `h`, and `s` holds, at
+every other member's key, what the removal left there; the join walks the ring
+that remains, so it writes `t` and members of `q` alone, and a member of `q`
+waits on it, so is on no run queue. -/
+theorem linkNtfnWaiter_get_queued_of_removed {st : SystemState}
+    (hRings : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : SeLe4n.ThreadId}
+    (ht : t.word ∈ q) {hd : UInt64} (hHd : hd = WaitRing.removeHead st.objects h t.word)
+    {s : SystemState}
+    (hM : ∀ x ∈ q, x ≠ t.word → s.objects[WaitRing.keyOf x]? =
+      (WaitRing.removeLinks st.objects h t.word)[WaitRing.keyOf x]?)
+    {k : SeLe4n.ObjId} {t0 : TCB} (h0 : s.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) (hkt : k.word ≠ t.word) :
+    (linkNtfnWaiter s t hd).objects[k]? = s.objects[k]? := by
+  subst hHd
+  obtain ⟨l, hsub, hI, hls⟩ := waitRing_removed hq ht hM
+  have hL := WaitRing.LinkRewrite.removeLinks st.objects h t.word
+  have hk : k = WaitRing.keyOf k.word := by cases k; rfl
+  by_cases hk0 : k.word = 0
+  · rw [hk, hk0]; exact WaitRing.insertLinks_get_zero _ _ _ _
+  have hy : k.word ∉ l := fun hm => by
+    obtain ⟨hmq, hmt⟩ := hsub _ hm
+    have e := hM _ hmq hmt
+    rw [← hk, h0] at e
+    obtain ⟨t1, h1, r⟩ := hL.tcb_bwd e.symm
+    obtain ⟨tcb, hT, hb⟩ := (hq.2 _).mp hmq
+    rw [← hk, h1] at hT; cases hT
+    have := hRings.unqueued (tid := SeLe4n.ThreadId.ofObjId k) h1 hb
+    rw [← tcbNtfnLinkRewrite.runCoreCode r] at this
+    omega
+  rw [hk]
+  exact WaitRing.insertLinks_get_of_not_mem hI hls
+    (fun x hx => hq.fits x (hsub x hx).1) (hq.fits _ ht) hy hkt hk0
+
+/-- WS-WQ WQ3.3: what a notification waiter's removal leaves: the
+notification names the ring's first waiter once the waiter has left, and every
+other key holds what the unlinking left there. -/
+theorem removeFromNotificationWaitQueue_removed {st : SystemState} {tid : SeLe4n.ThreadId}
+    (hInv : st.objects.invExt) {n : SeLe4n.ObjId} {notif : Notification}
+    (hN : st.objects[n]? = some (.notification notif)) {t : TCB}
+    (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hW : t.ipcState = .blockedOnNotification n) :
+    (∃ notif', (removeFromNotificationWaitQueue st tid).objects[n]? =
+        some (.notification notif') ∧
+      notif'.waitHeadCode = WaitRing.removeHead st.objects notif.waitHeadCode tid.word) ∧
+    ∀ k, k ≠ n → (removeFromNotificationWaitQueue st tid).objects[k]? =
+      (WaitRing.removeLinks st.objects notif.waitHeadCode tid.word)[k]? := by
+  unfold removeFromNotificationWaitQueue
+  rw [(SystemState.getTcb?_eq_some_iff st tid t).mpr hT]
+  simp only [hW]
+  rw [SystemState.getNotificationWitnessed?_eq_some
+    ((SystemState.getNotification?_eq_some_iff st n notif).mpr hN)]
+  dsimp only
+  have hInv1 := (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode tid.word).1 hInv
+  exact ⟨⟨_, SystemState.rewriteObject_objects_self _ _ _ _ hInv1, rfl⟩,
+    fun k hk => SystemState.rewriteObject_objects_ne _ _ _ _ _ (Ne.symm hk) hInv1⟩
+
+/-- WS-WQ WQ3.3: what an endpoint waiter's removal leaves, as for a
+notification. -/
+theorem removeFromBlockingEndpoint_removed {st : SystemState} {tid : SeLe4n.ThreadId}
+    (hInv : st.objects.invExt) {e : SeLe4n.ObjId} {ep : Endpoint}
+    (hE : st.objects[e]? = some (.endpoint ep)) :
+    (∃ ep', (removeFromBlockingEndpoint st tid e).objects[e]? = some (.endpoint ep') ∧
+      ep'.waitHeadCode = WaitRing.removeHead st.objects ep.waitHeadCode tid.word) ∧
+    ∀ k, k ≠ e → (removeFromBlockingEndpoint st tid e).objects[k]? =
+      (WaitRing.removeLinks st.objects ep.waitHeadCode tid.word)[k]? := by
+  unfold removeFromBlockingEndpoint
+  rw [SystemState.getEndpointWitnessed?_eq_some
+    ((SystemState.getEndpoint?_eq_some_iff st e ep).mpr hE)]
+  dsimp only
+  have hInv1 := (WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word).1 hInv
+  exact ⟨⟨_, SystemState.rewriteObject_objects_self _ _ _ _ hInv1, rfl⟩,
+    fun k hk => SystemState.rewriteObject_objects_ne _ _ _ _ _ (Ne.symm hk) hInv1⟩
+
 /-- WS-WQ: the notification unlink keeps the run-queue agreement: ring links,
-then the notification's first waiter. -/
-theorem removeFromNotificationWaitQueue_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId) :
+then the notification's first waiter.  WQ3.3: the unlinked thread's ring is
+the ring the rings invariant names, whose members are on no run queue. -/
+theorem removeFromNotificationWaitQueue_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hRings : waitRingsConsistent st) :
     RunQueueStage st (removeFromNotificationWaitQueue st tid) := by
   unfold removeFromNotificationWaitQueue
   split
-  · split
-    · split
+  · next tcb hG =>
+    split
+    · next oid hS =>
+      split
       · next notif hN _ =>
         have hN' := (SystemState.getNotification?_eq_some_iff st _ notif).mp hN
+        have hT := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hG
         have hL := WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode tid.word
-        exact (runQueueStage_of_ntfnLinksRewritten fun hInv =>
-            (ntfnLinksRewritten.refl hInv).ofLinkRewrite hL).trans
+        obtain ⟨q, hq⟩ := hRings.holderRing hN' trivial
+        exact (runQueueStage_of_ntfnLinksRewritten (fun hInv =>
+            (ntfnLinksRewritten.refl hInv).ofLinkRewrite hL)
+            fun _ _ _ _ h0 hQ => hRings.removeLinks_get_queued hq
+              (hq.mem_of_waits hT (by rw [hS]; rfl)) h0 hQ).trans
           (rewriteNotificationOver_runQueueStage (n := notif)
             (by rw [hL.non_tcb fun x e => by rw [hN'] at e; cases e]; exact hN') _ rfl)
       · exact RunQueueStage.of_eq rfl
@@ -1023,70 +1275,247 @@ theorem rewriteEndpointOver_runQueueStage {st : SystemState} {k : SeLe4n.ObjId}
     (hN := by rw [hOld]; rfl)
 
 /-- WS-WQ: the endpoint unlink keeps the run-queue agreement: ring links, then
-the endpoint's word. -/
+the endpoint's word.  WQ3.3: of a thread waiting on the endpoint, whose ring's
+members are on no run queue. -/
 theorem removeFromBlockingEndpoint_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) : RunQueueStage st (removeFromBlockingEndpoint st tid e) := by
+    (e : SeLe4n.ObjId) (hRings : waitRingsConsistent st) {t : TCB}
+    (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hB : t.ipcState.ringWait? = some e) :
+    RunQueueStage st (removeFromBlockingEndpoint st tid e) := by
   unfold removeFromBlockingEndpoint
   split
   · next ep hE _ =>
     have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
     have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word
-    exact (runQueueStage_of_ntfnLinksRewritten fun hInv =>
-        (ntfnLinksRewritten.refl hInv).ofLinkRewrite hL).trans
+    obtain ⟨q, hq⟩ := hRings.holderRing hE' trivial
+    exact (runQueueStage_of_ntfnLinksRewritten (fun hInv =>
+        (ntfnLinksRewritten.refl hInv).ofLinkRewrite hL)
+        fun _ _ _ _ h0 hQ => hRings.removeLinks_get_queued hq (hq.mem_of_waits hT hB) h0 hQ).trans
       (rewriteEndpointOver_runQueueStage (e := ep)
         (by rw [hL.non_tcb fun x h => by rw [hE'] at h; cases h]; exact hE') _)
   · exact RunQueueStage.of_eq rfl
 
-/-- WS-WQ: the endpoint re-queue keeps the run-queue agreement. -/
-theorem requeueEpWaiter_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) :
+/-- WS-WQ WQ3.3: what the re-join reads of the state its waiter's removal and
+priority write left: the holder names the ring's first waiter once the waiter
+had left, every other member holds what the unlinking left, and the waiter is
+on no run queue. -/
+structure RejoinPremises (st0 : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
+    (q : List WaitRing.Word) (tid : SeLe4n.ThreadId) (st : SystemState) (n : SeLe4n.ObjId) :
+    Prop where
+  rings : waitRingsConsistent st0
+  ring : waitRing st0 oid h q
+  member : tid.word ∈ q
+  head : ∀ o, st.objects[n]? = some o → o.ringHeadCode = WaitRing.removeHead st0.objects h tid.word
+  holder : ∀ o, st.objects[n]? = some o → ∀ x, o ≠ .tcb x
+  others : ∀ x ∈ q, x ≠ tid.word → st.objects[WaitRing.keyOf x]? =
+    (WaitRing.removeLinks st0.objects h tid.word)[WaitRing.keyOf x]?
+  unqueued : ∀ t0, st.objects[tid.toObjId]? = some (.tcb t0) →
+    SeLe4n.Kernel.Concurrency.numCores ≤ t0.runCoreCode
+
+/-- WS-WQ WQ3.3: the re-join, read off its premises, writes no queued thread. -/
+theorem RejoinPremises.linkQueuedKept {st0 st : SystemState} {oid n : SeLe4n.ObjId}
+    {h : UInt64} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
+    (P : RejoinPremises st0 oid h q tid st n) (hInv : st.objects.invExt) {o : KernelObject}
+    (hN : st.objects[n]? = some o) (o' : KernelObject) (hA : st.rewriteAdmissible n o')
+    (hO' : ∀ x, o' ≠ .tcb x) :
+    (st.rewriteObject n o' hA).objects.invExt → (st.rewriteObject n o' hA).runQueueRefined →
+    ∀ (k : SeLe4n.ObjId) (t0 : TCB), (st.rewriteObject n o' hA).objects[k]? = some (.tcb t0) →
+      t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores →
+      (linkNtfnWaiter (st.rewriteObject n o' hA) tid o.ringHeadCode).objects[k]? =
+        (st.rewriteObject n o' hA).objects[k]? := by
+  intro _ _ k t0 h0 hQ
+  have hkn : n ≠ k := fun e => by
+    subst e; rw [SystemState.rewriteObject_objects_self _ _ _ _ hInv] at h0; cases h0
+    exact hO' t0 rfl
+  rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hkn hInv] at h0
+  have hkt : k.word ≠ tid.word := fun e => by
+    have hk : k = tid.toObjId := by cases k; cases tid; cases e; rfl
+    subst hk; exact absurd hQ (Nat.not_lt.mpr (P.unqueued t0 h0))
+  refine linkNtfnWaiter_get_queued_of_removed P.rings P.ring P.member (P.head o hN)
+    (fun x hx hxt => ?_) (by rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hkn hInv]; exact h0)
+    hQ hkt
+  have hxn : n ≠ WaitRing.keyOf x := fun e => by
+    obtain ⟨_, y, hy⟩ := WaitRing.live_removeLinks (h := h) (t := tid.word) |>.mpr (P.ring.live hx)
+    rw [← P.others x hx hxt, ← e, hN] at hy; cases hy; exact P.holder _ hN y rfl
+  rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hxn hInv]
+  exact P.others x hx hxt
+
+/-- WS-WQ WQ3.3: **the re-join reads only pairs the ring holds**: the first
+waiter and the insertion point are members of the ring the removal left, each
+a waiter its unlinking kept waiting and off every run queue. -/
+theorem RejoinPremises.joinHeld {st0 st : SystemState} {oid n : SeLe4n.ObjId}
+    {h : UInt64} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
+    (P : RejoinPremises st0 oid h q tid st n) {o : KernelObject}
+    (hN : st.objects[n]? = some o) : WaitRing.JoinHeld st.objects o.ringHeadCode tid.word := by
+  obtain ⟨l, hsub, hI, -⟩ := waitRing_removed P.ring P.member P.others
+  rw [P.head o hN]
+  have hH : ∀ x ∈ l, WaitRing.HeldAt st.objects x := fun x hx tcb hT => by
+    obtain ⟨hxq, hxt⟩ := hsub x hx
+    rw [P.others x hxq hxt] at hT
+    obtain ⟨t1, h1, r⟩ := (WaitRing.LinkRewrite.removeLinks st0.objects h tid.word).tcb_bwd hT
+    have hh := P.ring.heldAt P.rings hxq t1 h1
+    exact ⟨by rw [tcbNtfnLinkRewrite.ipcState r]; exact hh.1,
+      by rw [tcbNtfnLinkRewrite.runCoreCode r]; exact hh.2⟩
+  intro h0
+  have hm : WaitRing.removeHead st0.objects h tid.word ∈ l := by
+    have hh := hI.head
+    cases l with
+    | nil => exact absurd (by simpa [WaitRing.view] using hh) h0
+    | cons a r => simp only [List.headD_cons, WaitRing.view] at hh; rw [hh]; exact List.mem_cons_self
+  exact ⟨hH _ hm, fun hb => (WaitRing.insertPoint_eq_zero_or_mem hI h0 _).elim
+    (fun e => absurd e hb) (hH _)⟩
+
+/-- WS-WQ: the endpoint re-queue keeps the run-queue agreement.  WQ3.3: after
+the waiter's removal, the join writes no queued thread. -/
+theorem requeueEpWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
+    (P : RejoinPremises st0 oid h q tid st e) :
     RunQueueStage st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+  refine RunQueueStage.of_invExt fun hInv => ?_
   unfold SchedContext.PriorityManagement.requeueEpWaiter
   split
   · next ep hE _ =>
-    exact (rewriteEndpointOver_runQueueStage (e := ep)
-      ((SystemState.getEndpoint?_eq_some_iff st e ep).mp hE) _).trans
-      (linkNtfnWaiter_runQueueStage rfl)
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    exact (rewriteEndpointOver_runQueueStage (e := ep) hE' _).trans
+      (linkNtfnWaiter_runQueueStage rfl
+        (P.linkQueuedKept hInv hE' _ _ fun _ h => by cases h))
   · exact RunQueueStage.of_eq rfl
 
-/-- WS-WQ: the re-queue keeps the run-queue agreement. -/
-theorem requeueNtfnWaiter_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (n : SeLe4n.ObjId) :
+/-- WS-WQ: the re-queue keeps the run-queue agreement.  WQ3.3: after the
+waiter's removal, the join writes no queued thread. -/
+theorem requeueNtfnWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (st : SystemState) (tid : SeLe4n.ThreadId) (n : SeLe4n.ObjId)
+    (P : RejoinPremises st0 oid h q tid st n) :
     RunQueueStage st (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
+  refine RunQueueStage.of_invExt fun hInv => ?_
   unfold SchedContext.PriorityManagement.requeueNtfnWaiter
   split
   · next notif hN _ =>
+    have hN' := (SystemState.getNotification?_eq_some_iff st n notif).mp hN
     split
     · exact RunQueueStage.of_eq rfl
     · dsimp only
       exact (rewriteNotificationOver_runQueueStage (n := notif)
         (n' := SchedContext.PriorityManagement.notificationRejoined notif
           (WaitRing.headAfterInsert st.objects notif.waitHeadCode tid.word))
-        ((SystemState.getNotification?_eq_some_iff st n notif).mp hN)
-        (SystemState.rewriteAdmissible_notification hN _) rfl).trans
-        (linkNtfnWaiter_runQueueStage rfl)
+        hN' (SystemState.rewriteAdmissible_notification hN _) rfl).trans
+        (linkNtfnWaiter_runQueueStage rfl
+          (P.linkQueuedKept hInv hN' _ _ fun _ h => by cases h))
   · exact RunQueueStage.of_eq rfl
 
+/-- WS-WQ WQ3.3: the re-join's premises after a waiter's removal and its
+priority write: what the removal left (`hHead`, `hRest`) is what the re-join
+reads, the priority write touches the waiter alone, and the waiter, a ring
+waiter before, is on no run queue. -/
+theorem rejoinPremises_of_removal {st s1 : SystemState} (hRings : waitRingsConsistent st)
+    {tid : SeLe4n.ThreadId} {t : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb t))
+    {n : SeLe4n.ObjId} (hW : t.ipcState.ringWait? = some n) {o : KernelObject}
+    (hO : st.objects[n]? = some o) (hH : o.isRingHolder) {q : List WaitRing.Word}
+    (hq : waitRing st n o.ringHeadCode q) (hInv1 : s1.objects.invExt)
+    (hHead : ∃ o1, s1.objects[n]? = some o1 ∧ (∀ x, o1 ≠ .tcb x) ∧
+      o1.ringHeadCode = WaitRing.removeHead st.objects o.ringHeadCode tid.word)
+    (hRest : ∀ k, k ≠ n → s1.objects[k]? =
+      (WaitRing.removeLinks st.objects o.ringHeadCode tid.word)[k]?)
+    (tcb : TCB) (p : SeLe4n.Priority) :
+    RejoinPremises st n o.ringHeadCode q tid
+      (SchedContext.PriorityManagement.updatePrioritySource s1 tid tcb p) n := by
+  obtain ⟨o1, hO1, hNT, hH1⟩ := hHead
+  have hNT0 : ∀ x, o ≠ .tcb x := fun x e => by subst e; exact absurd hH (by simp [KernelObject.isRingHolder])
+  have hTn : tid.toObjId ≠ n := fun e => by rw [e, hO] at hT; cases hT; exact hNT0 t rfl
+  have hS2 : ∀ k, k ≠ tid.toObjId →
+      (SchedContext.PriorityManagement.updatePrioritySource s1 tid tcb p).objects[k]? =
+        s1.objects[k]? := fun k hk =>
+    SystemState.updateTcb_objects_ne _ _ _ _ (Ne.symm hk) hInv1
+  have ht := hq.mem_of_waits hT hW
+  refine ⟨hRings, hq, ht, fun o' h' => ?_, fun o' h' => ?_, fun x hx hxt => ?_, fun t0 h0 => ?_⟩
+  · rw [hS2 n (Ne.symm hTn), hO1] at h'; cases h'; exact hH1
+  · rw [hS2 n (Ne.symm hTn), hO1] at h'; cases h'; exact hNT
+  · have hxk : WaitRing.keyOf x ≠ tid.toObjId := fun e => hxt (WaitRing.keyOf_eq_toObjId e)
+    have hxn : WaitRing.keyOf x ≠ n := fun e => by
+      obtain ⟨_, y, hy⟩ := hq.live hx
+      rw [e, hO] at hy; cases hy; exact hNT0 y rfl
+    rw [hS2 _ hxk, hRest _ hxn]
+  · obtain ⟨t1, h1, r⟩ := (WaitRing.LinkRewrite.removeLinks st.objects o.ringHeadCode tid.word).tcb_fwd hT
+    have h1' : s1.getTcb? tid = some t1 :=
+      (SystemState.getTcb?_eq_some_iff _ _ _).mpr (by rw [hRest _ hTn]; exact h1)
+    have h0' := (SystemState.getTcb?_eq_some_iff _ _ _).mpr h0
+    unfold SchedContext.PriorityManagement.updatePrioritySource at h0'
+    rw [SystemState.updateTcb_getTcb?_self s1 tid _ hInv1, h1'] at h0'
+    simp only [Option.map_some, Option.some.injEq] at h0'
+    subst h0'
+    show SeLe4n.Kernel.Concurrency.numCores ≤ t1.runCoreCode
+    rw [tcbNtfnLinkRewrite.runCoreCode r]
+    exact hRings.unqueued hT hW
+
+/-- WS-WQ WQ3.3: an endpoint waiter's re-sort, after its removal and priority
+write, re-joins on the premises its ring gives. -/
+theorem reprioritiseEp_rejoinPremises {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    {e : SeLe4n.ObjId} (hRings : waitRingsConsistent st) (hInv : st.objects.invExt)
+    (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hB : t.ipcState.ringWait? = some e)
+    (hNN : ∀ n, t.ipcState ≠ .blockedOnNotification n) (tcb : TCB) (p : SeLe4n.Priority) :
+    ∃ (h : UInt64) (q : List WaitRing.Word), RejoinPremises st e h q tid
+      (SchedContext.PriorityManagement.updatePrioritySource (removeFromBlockingEndpoint st tid e)
+        tid tcb p) e := by
+  obtain ⟨obj, hO, hF⟩ := hRings.holder hT hB
+  have hE : ∃ ep, obj = .endpoint ep := by
+    cases hS : t.ipcState <;> rw [hS] at hB hF hNN <;> cases hB <;>
+      cases obj <;> simp_all [ThreadIpcState.ringHolderFits]
+  obtain ⟨ep, rfl⟩ := hE
+  obtain ⟨q, hq⟩ := hRings.epRing hO
+  obtain ⟨⟨ep', hE1, hH1⟩, hRest⟩ := removeFromBlockingEndpoint_removed (tid := tid) hInv hO
+  exact ⟨_, q, rejoinPremises_of_removal (o := .endpoint ep) hRings hT hB hO trivial hq
+    (removeFromBlockingEndpoint_preserves_objects_invExt st tid e hInv)
+    ⟨_, hE1, fun _ h => (by cases h), hH1⟩ hRest tcb p⟩
+
+/-- WS-WQ WQ3.3: a notification waiter's re-sort re-joins on the premises its
+ring gives. -/
+theorem reprioritiseNtfn_rejoinPremises {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    {n : SeLe4n.ObjId} (hRings : waitRingsConsistent st) (hInv : st.objects.invExt)
+    (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hS : t.ipcState = .blockedOnNotification n)
+    (tcb : TCB) (p : SeLe4n.Priority) :
+    ∃ (h : UInt64) (q : List WaitRing.Word), RejoinPremises st n h q tid
+      (SchedContext.PriorityManagement.updatePrioritySource (removeFromNotificationWaitQueue st tid)
+        tid tcb p) n := by
+  have hB : t.ipcState.ringWait? = some n := by rw [hS]; rfl
+  obtain ⟨obj, hO, hF⟩ := hRings.holder hT hB
+  rw [hS] at hF
+  cases obj <;> simp only [ThreadIpcState.ringHolderFits] at hF
+  rename_i notif
+  obtain ⟨q, hq⟩ := hRings.ntfnRing hO
+  obtain ⟨⟨notif', hN1, hH1⟩, hRest⟩ := removeFromNotificationWaitQueue_removed hInv hO hT hS
+  exact ⟨_, q, rejoinPremises_of_removal (o := .notification notif) hRings hT hB hO trivial hq
+    (removeFromNotificationWaitQueue_preserves_objects_invExt st tid hInv)
+    ⟨_, hN1, fun _ h => (by cases h), hH1⟩ hRest tcb p⟩
+
 /-- WS-WQ: the priority write, a waiter's re-sort included, keeps the run-queue
-agreement. -/
+agreement.  WQ3.3: the re-sorted waiter's ring is the one the rings invariant
+names, so its removal and re-join write no queued thread. -/
 theorem reprioritiseThread_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (p : SeLe4n.Priority) :
+    (p : SeLe4n.Priority) (hRings : waitRingsConsistent st) :
     RunQueueStage st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  refine RunQueueStage.of_invExt fun hInv => ?_
+  have hEp : ∀ {t : TCB} (e : SeLe4n.ObjId), st.objects[tid.toObjId]? = some (.tcb t) →
+      t.ipcState.ringWait? = some e → (∀ n, t.ipcState ≠ .blockedOnNotification n) →
+      RunQueueStage st (SchedContext.PriorityManagement.requeueEpWaiter
+        (SchedContext.PriorityManagement.updatePrioritySource (removeFromBlockingEndpoint st tid e)
+          tid tcb p) tid e) := by
+    intro t e hT hB hNN
+    obtain ⟨_, _, P⟩ := reprioritiseEp_rejoinPremises hRings hInv hT hB hNN tcb p
+    exact ((removeFromBlockingEndpoint_runQueueStage st tid e hRings hT hB).trans
+      (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+      (requeueEpWaiter_runQueueStage _ tid e P)
   unfold SchedContext.PriorityManagement.reprioritiseThread
   split
-  · split
-    · exact ((removeFromNotificationWaitQueue_runQueueStage st tid).trans
+  · next t hG =>
+    have hT := (SystemState.getTcb?_eq_some_iff st tid t).mp hG
+    split
+    · next n hS =>
+      obtain ⟨_, _, P⟩ := reprioritiseNtfn_rejoinPremises hRings hInv hT hS tcb p
+      exact ((removeFromNotificationWaitQueue_runQueueStage st tid hRings).trans
         (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
-        (requeueNtfnWaiter_runQueueStage _ tid _)
-    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
-        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
-        (requeueEpWaiter_runQueueStage _ tid _)
-    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
-        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
-        (requeueEpWaiter_runQueueStage _ tid _)
-    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
-        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
-        (requeueEpWaiter_runQueueStage _ tid _)
+        (requeueNtfnWaiter_runQueueStage _ tid n P)
+    · next e hS => exact hEp e hT (by rw [hS]; rfl) (fun _ h => by rw [hS] at h; cases h)
+    · next e hS => exact hEp e hT (by rw [hS]; rfl) (fun _ h => by rw [hS] at h; cases h)
+    · next e hS => exact hEp e hT (by rw [hS]; rfl) (fun _ h => by rw [hS] at h; cases h)
     · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
   · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
 
@@ -1101,15 +1530,46 @@ theorem priorityRescheduleOnCore_runQueueEntryStage {st st' : SystemState}
   · exact (RunQueueStage.of_eq hEq).entry
   · exact handleRescheduleSgiOnCore_runQueueEntryStage hH
 
+/-- WS-WQ WQ3.3: a thread rewritten keeping its IPC state, what its ring reads
+of it and its run core keeps the rings (the ceiling write of
+`setMCPriorityOnCore`). -/
+theorem waitRingsConsistent_rewriteObject_tcb_keeping {st : SystemState} {tid : SeLe4n.ThreadId}
+    {t t' : TCB} (hInv : st.objects.invExt) (hT : st.objects[tid.toObjId]? = some (.tcb t))
+    (hA : st.rewriteAdmissible tid.toObjId (.tcb t')) (hC : waitRingsConsistent st)
+    (hI : t'.ipcState = t.ipcState) (hS : WaitRing.SameRingFields t' t)
+    (hc : t'.runCoreCode = t.runCoreCode) :
+    waitRingsConsistent (st.rewriteObject tid.toObjId (.tcb t') hA) := by
+  have hSelf := SystemState.rewriteObject_objects_self _ _ _ hA hInv
+  have hO : ∀ k, tid.toObjId ≠ k → (st.rewriteObject tid.toObjId (.tcb t') hA).objects[k]? =
+      st.objects[k]? := fun k hk => SystemState.rewriteObject_objects_ne _ _ _ _ _ hk hInv
+  refine waitRingsConsistent_of_tcbLinkFrame hC ?_ ?_ ?_ ?_
+  · intro k obj hk hH
+    by_cases e : tid.toObjId = k
+    · subst e; rw [hSelf] at hk; cases hk; exact absurd hH id
+    · rwa [hO k e] at hk
+  · intro k obj hk hH
+    by_cases e : tid.toObjId = k
+    · subst e; rw [hT] at hk; cases hk; exact absurd hH id
+    · rwa [hO k e]
+  · intro k ty hk
+    by_cases e : tid.toObjId = k
+    · subst e; rw [hT] at hk; cases hk; exact ⟨t', hSelf, hI, hS⟩
+    · exact ⟨ty, by rw [hO k e]; exact hk, rfl, WaitRing.SameRingFields.refl ty⟩
+  · intro k tx hk
+    by_cases e : tid.toObjId = k
+    · subst e; rw [hSelf] at hk; cases hk; exact ⟨t, hT, hI, hS.2.1, hS.1, hc⟩
+    · exact ⟨tx, by rw [← hO k e]; exact hk, rfl, rfl, rfl, rfl⟩
+
 /-- The priority ops' shared effect: the source write, the re-bucket, the key
 hook, the chain re-walk and the preemption seam. -/
 theorem applyPriorityChangeOnCore_runQueueEntryStage {st st' : SystemState}
     {tid : SeLe4n.ThreadId} {tcb : TCB} {p : SeLe4n.Priority} {ec : Concurrency.CoreId} {b : Bool}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hRings : waitRingsConsistent st)
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb p ec b =
       .ok (st', sgi?)) : SystemState.RunQueueEntryStage st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  exact ((((reprioritiseThread_runQueueStage st tid tcb p).trans
+  exact ((((reprioritiseThread_runQueueStage st tid tcb p hRings).trans
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid p
       (determineTargetCore st tid))).trans
     ((markKeyChangeFor_runQueueStage _ tid tcb.schedKey))).entry).trans
@@ -1118,6 +1578,7 @@ theorem applyPriorityChangeOnCore_runQueueEntryStage {st st' : SystemState}
 theorem setPriorityOnCore_runQueueEntryStage {st st' : SystemState}
     {vCallerTid vTargetTid : SeLe4n.ValidThreadId} {p : SeLe4n.Priority} {ec : Concurrency.CoreId}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hRings : waitRingsConsistent st)
     (h : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid p ec =
       .ok (st', sgi?)) : SystemState.RunQueueEntryStage st st' := by
   unfold SchedContext.PriorityManagement.setPriorityOnCore at h
@@ -1125,15 +1586,17 @@ theorem setPriorityOnCore_runQueueEntryStage {st st' : SystemState}
   · split at h
     · cases h
     · split at h
-      · exact applyPriorityChangeOnCore_runQueueEntryStage h
+      · exact applyPriorityChangeOnCore_runQueueEntryStage hRings h
       · cases h
   · cases h
 
 theorem setMCPriorityOnCore_runQueueEntryStage {st st' : SystemState}
     {vCallerTid vTargetTid : SeLe4n.ValidThreadId} {p : SeLe4n.Priority} {ec : Concurrency.CoreId}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hRings : waitRingsConsistent st)
     (h : SchedContext.PriorityManagement.setMCPriorityOnCore st vCallerTid vTargetTid p ec =
       .ok (st', sgi?)) : SystemState.RunQueueEntryStage st st' := by
+  refine SystemState.RunQueueEntryStage.of_invExt fun hInv => ?_
   unfold SchedContext.PriorityManagement.setMCPriorityOnCore at h
   split at h
   · split at h
@@ -1144,7 +1607,10 @@ theorem setMCPriorityOnCore_runQueueEntryStage {st st' : SystemState}
         have hS := RunQueueStage.rewriteObject_tcb (t' := { targetTcb with maxControlledPriority := p })
           hTarget (fun _ => by rfl) (SystemState.rewriteAdmissible_tcb hTarget _)
         split at h
-        · exact hS.entry.trans (applyPriorityChangeOnCore_runQueueEntryStage h)
+        · exact hS.entry.trans (applyPriorityChangeOnCore_runQueueEntryStage
+            (waitRingsConsistent_rewriteObject_tcb_keeping hInv
+              ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget) _ hRings rfl
+              (WaitRing.SameRingFields.refl _) rfl) h)
         · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hS.entry
       · cases h
   · cases h
@@ -1223,7 +1689,8 @@ theorem migrateRunQueueOnAffinityChange_runQueueLinkStage (st : SystemState)
         have hS := (RunQueueStage.runRemoveOnCore st fromCore tid).1 hInv hR
         refine ⟨SystemState.runEnqueueAdmitted_objects_invExt _ _ _ _ hS.1,
           SystemState.runEnqueueAdmitted_refined hS.2 ?_
-            (RunQueue.ne_zero_of_contains _ ((hR fromCore).contains_of_runCoreCode hTcb hC)) ?_⟩
+            (RunQueue.ne_zero_of_contains _ ((hR fromCore).contains_of_runCoreCode hTcb hC))
+            ((hR fromCore).linkable ((hR fromCore).contains_of_runCoreCode hTcb hC)).2 ?_⟩
         · rw [SystemState.runRemoveOnCore_getTcb?_isSome, hTcb]; rfl
         · intro c' hc'
           by_cases hf : c' = fromCore
@@ -1665,75 +2132,63 @@ theorem chargeBudget_tick_releaseKey (sc : SchedContext) (start now : UInt64)
 /-- WS-ZA ZA6.4: **core `c`'s current thread's context can be placed on `c`**:
 the context its binding names is bound and linked on `c`'s release queue or on
 none — what a charge's postpone needs, as seL4-MCS's `postpone` of the current
-scheduling context goes on the current core's release queue.  The binding pair
-and the placement invariants give it (`currentContextPlaceableOnCore_of_invariants`). -/
+scheduling context goes on the current core's release queue.  The context names
+the thread as its bound one and the thread is `.ready` (WS-WQ WQ3.3): the
+exhausting charge's timeout pass visits only the context's bound thread, so it
+finds nothing blocked to time out (`spendBudgetOnCore_timeoutPassQuiet`).  The
+binding pair, the placement invariants and the current threads' readiness give
+it (`timerTickOnCorePrepared_currentContextPlaceableOnCore`). -/
 def _root_.SeLe4n.Model.SystemState.currentContextPlaceableOnCore (st : SystemState)
     (c : Concurrency.CoreId) : Prop :=
   ∀ tid tcb scId sc, st.scheduler.currentOnCore c = some tid → st.getTcb? tid = some tcb →
     tcb.schedContextBinding.scId? = some scId → st.getSchedContext? scId = some sc →
-    sc.boundThread.isSome = true ∧ st.releaseFreeFor c scId = true
+    sc.boundThread = some tid ∧ tcb.ipcState = .ready ∧ st.releaseFreeFor c scId = true
 
-/-- The timeout of one IPC-blocked thread: the abort, the wake and the revert —
-inside a scheduling point other than a block, where the blocked thread is no
-core's current one. -/
-theorem timeoutThread_runQueueWindowStage {p : SchedPoint}
-    (hp : ∀ c, p ≠ .block c) {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId} {st : SystemState}
-    {r : SystemState × Option (Concurrency.CoreId × Concurrency.SgiKind)}
-    (h : timeoutThread epId isReceiveQ tid ec st = .ok r) (hB : blockedAt st tid) :
-    SystemState.RunQueueWindowStage p st r.1 := by
-  unfold timeoutThread at h
-  split at h
-  · cases h
-  · rename_i st2 hA
-    have hS := SystemState.RunQueueWindowStage.then_wake hp
-      (abortPendingIpcOnEndpoint_runQueueStage hA) ec (fun c' hc => by
-        unfold SchedulerState.currentOnCore at hc ⊢
-        rwa [abortPendingIpcOnEndpoint_scheduler_eq _ _ _ _ _ hA] at hc) hB
-    rw [Except.ok.injEq] at h; subst h; exact hS
+/-- **The timeout pass is quiet on a context whose bound thread is `.ready`**:
+the pass visits the context's one bound thread and times it out only when it is
+blocked in IPC (`tcbBlockingInfo`). -/
+theorem timeoutPassQuiet_of_boundReady {S : SystemState} {scId : SeLe4n.SchedContextId}
+    {tid : SeLe4n.ThreadId}
+    (hB : (S.getSchedContext? scId).map (·.boundThread) = some (some tid))
+    (hR : ∀ t, S.getTcb? tid = some t → t.ipcState = .ready) :
+    timeoutPassQuiet S scId = true := by
+  unfold timeoutPassQuiet
+  cases e : S.getSchedContext? scId with
+  | none => simp [e] at hB
+  | some sc =>
+    simp only [e, Option.map_some, Option.some.injEq] at hB
+    simp only [hB]
+    cases e2 : S.getTcb? tid with
+    | none => rfl
+    | some t => simp only [tcbBlockingInfo, hR t e2, Option.isNone_none]
 
-/-- The bound-context timeout pass: a fold of timeouts, each of a thread blocked
-in IPC. -/
-theorem timeoutBlockedThreads_runQueueWindowStage {p : SchedPoint}
-    (hp : ∀ c, p ≠ .block c) (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (ec : Concurrency.CoreId) :
-    SystemState.RunQueueWindowStage p st (timeoutBlockedThreads st scId ec).1 := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (Concurrency.CoreId × Concurrency.SgiKind)),
-      SystemState.RunQueueWindowStage p st acc.1 →
-      SystemState.RunQueueWindowStage p st (l.foldl (fun acc tid =>
-        let (st', errs, sgis) := acc
-        match st'.getTcb? tid with
-        | some tcb =>
-          match tcbBlockingInfo tcb with
-          | some ⟨epId, isReceiveQ⟩ =>
-            match timeoutThread epId isReceiveQ tid ec st' with
-            | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
-          | none => (st', errs, sgis)
-        | none => (st', errs, sgis)) acc).1 from
-    H _ _ (SystemState.RunQueueWindowStage.refl p st)
-  intro l
-  induction l with
-  | nil => intro acc h; exact h
-  | cons x xs ih =>
-    intro acc h
-    simp only [List.foldl_cons]
-    apply ih
-    obtain ⟨s, e, g⟩ := acc
-    dsimp only
-    split
-    · rename_i tcb hTcb
-      split
-      · rename_i epId isRQ hInfo
-        split
-        · rename_i r hT
-          refine h.trans (timeoutThread_runQueueWindowStage hp hT ⟨tcb, hTcb, fun hr => ?_⟩)
-          simp [tcbBlockingInfo, hr] at hInfo
-        · exact h
-      · exact h
-    · exact h
+/-- WS-WQ WQ3.3: **the exhausting charge's timeout pass is quiet** when the
+charged context names the charged thread as its bound one and that thread is
+`.ready` — as it is on every core's current thread
+(`SystemState.currentContextPlaceableOnCore`): the spend writes the context's
+refills and the thread's run-queue links, neither its binding nor its IPC
+state.  So the pass aborts nothing and wakes nothing. -/
+theorem spendBudgetOnCore_timeoutPassQuiet (st : SystemState) (c : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (preKey : SeLe4n.Priority × SeLe4n.DomainId)
+    (scId : SeLe4n.SchedContextId) (sc : SchedContext)
+    (hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64)
+    (hInv : st.objects.invExt) (hB : sc.boundThread = some tid)
+    (hR : ∀ t, st.getTcb? tid = some t → t.ipcState = .ready) :
+    timeoutPassQuiet (markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc start ticks)
+      tid preKey) scId = true := by
+  refine timeoutPassQuiet_of_boundReady (tid := tid) ?_ ?_
+  · rw [markKeyChangeFor_getSchedContext?]
+    unfold spendBudgetOnCore; dsimp only
+    rw [(SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _).getSchedContext?,
+      replenishOnCore_boundThread,
+      SystemState.rewriteObject_schedContext_getSchedContext?_self _ _ _ _ hInv, Option.map_some,
+      chargeBudget_boundThread, hB]
+  · intro t ht
+    rw [markKeyChangeFor_getTcb?] at ht
+    unfold spendBudgetOnCore at ht; dsimp only at ht
+    obtain ⟨t0, h0, e⟩ := (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _).getTcb?_some' ht
+    rw [replenishOnCore_getTcb?, SystemState.rewriteObject_schedContext_getTcb? _ _ _ _ hInv] at h0
+    exact (congrArg TCB.ipcState e).trans (hR t0 h0)
 
 /-- An unbound thread's slice end: a slice reset and the guarded enqueue.  The
 thread is core `c`'s current one, so the enqueue opens `c`'s scheduling point. -/
@@ -1777,12 +2232,18 @@ theorem budgetExhaustOnCore_runQueueWindowStage (st : SystemState) (c : Concurre
     (scId : SeLe4n.SchedContextId) (sc : SchedContext)
     (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
     (hCur : st.scheduler.currentOnCore c = some tid)
-    (hP : sc.boundThread.isSome = true ∧ st.releaseFreeFor c scId = true) :
+    (hP : sc.boundThread = some tid ∧ (∀ t, st.getTcb? tid = some t → t.ipcState = .ready) ∧
+      st.releaseFreeFor c scId = true) :
     SystemState.RunQueueWindowStage (.preempt c) st
       (budgetExhaustOnCore st c tid preKey scId sc hSc ticks) :=
-  (((spendBudgetOnCore_runQueueWindowStage st c tid scId sc hSc _ ticks hCur hP).trans
+  SystemState.RunQueueWindowStage.of_invExt fun hInv =>
+  (((spendBudgetOnCore_runQueueWindowStage st c tid scId sc hSc _ ticks hCur
+      ⟨by rw [hP.1]; rfl, hP.2.2⟩).trans
     ((markKeyChangeFor_runQueueStage _ tid preKey).window (.preempt c))).trans
-    (timeoutBlockedThreads_runQueueWindowStage (fun _ h => by cases h) _ scId c)).trans
+    (by
+      rw [timeoutBlockedThreads_of_quiet (spendBudgetOnCore_timeoutPassQuiet st c tid preKey scId
+        sc hSc _ ticks hInv hP.1 hP.2.1) c]
+      exact SystemState.RunQueueWindowStage.refl _ _)).trans
     ((RunQueueStage.of_frame
       (st := (timeoutBlockedThreads (markKeyChangeFor
         (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks)
@@ -1816,8 +2277,9 @@ theorem timerTickBudgetOnCore_runQueueWindowStage {st : SystemState} {c : Concur
     · rename_i sc hSc _
       dsimp only
       split
-      · exact budgetExhaustOnCore_runQueueWindowStage st c tid _ _ sc hSc 1 hCur
-          (hH tid tcb _ sc hCur hTcb (by rw [hBd]; rfl) hSc)
+      · have hP := hH tid tcb _ sc hCur hTcb (by rw [hBd]; rfl) hSc
+        exact budgetExhaustOnCore_runQueueWindowStage st c tid _ _ sc hSc 1 hCur
+          ⟨hP.1, fun t ht => by rw [hTcb] at ht; cases ht; exact hP.2.1, hP.2.2⟩
       · rename_i hEx
         exact (RunQueueStage.rewriteObject_schedContext_keyless hSc
           (SystemState.rewriteAdmissible_schedContext hSc _)
@@ -1875,8 +2337,9 @@ theorem yieldChargeOnCore_runQueueWindowStage {st st' : SystemState} {c : Concur
       split at h
       · rename_i sc hSc _
         rw [Except.ok.injEq] at h; subst h
+        have hP := hH tid tcb _ sc hCur hTcb (by rw [hBd]; rfl) hSc
         exact (spendBudgetOnCore_runQueueWindowStage st c tid _ sc hSc _ _ hCur
-          (hH tid tcb _ sc hCur hTcb (by rw [hBd]; rfl) hSc)).trans
+          ⟨by rw [hP.1]; rfl, hP.2.2⟩).trans
           ((markKeyChangeFor_runQueueStage _ _ _).window (.preempt c))
       · cases h
 

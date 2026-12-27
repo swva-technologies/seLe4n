@@ -319,24 +319,19 @@ theorem endpointQueueEnqueue_answer (Z : SystemState) (k : SeLe4n.ObjId) (isRecv
         dsimp only
         have hI : (if r = t then TCB.withAnswerSlots ρ μ id κ tcb else tcb).ipcState = tcb.ipcState := by
           split <;> rfl
-        have hN : (if r = t then TCB.withAnswerSlots ρ μ id κ tcb else tcb).waitNextCode =
-            tcb.waitNextCode := by
-          split <;> rfl
         have hHA : WaitRing.headAfterInsert (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)).objects
             ep.waitHeadCode t.word = WaitRing.headAfterInsert Z.objects ep.waitHeadCode t.word :=
           WaitRing.headAfterInsert_mapValueAt (withAnswerSlots_ringBlind ρ μ id κ) _ _ _ _
-        simp only [hI, hN, hHA]
+        simp only [hI, hHA]
         split
         · rfl
         · split
           · rfl
-          · split
-            · rfl
-            · rw [storeObject_mapTcbInPlace_of_fixed r Z k _ _ hk rfl rfl (hL _),
-                storeObject_eq_of_leaves (hL _)]
-              dsimp only
-              rw [linkNtfnWaiter_answer]
-              rfl
+          · rw [storeObject_mapTcbInPlace_of_fixed r Z k _ _ hk rfl rfl (hL _),
+              storeObject_eq_of_leaves (hL _)]
+            dsimp only
+            rw [linkNtfnWaiter_answer]
+            rfl
     | _ =>
       unfold SystemState.getObject? at hO ⊢
       rw [SystemState.objects_mapTcbInPlace, hO]

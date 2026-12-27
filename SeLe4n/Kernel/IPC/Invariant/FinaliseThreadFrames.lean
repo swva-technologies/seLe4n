@@ -195,17 +195,6 @@ theorem of_agreeOffReleaseLinks {s s' : SystemState}
     (h : SystemState.objectsAgreeOffReleaseLinks s' s) : tcbProjKept g s' s :=
   fun y => by rw [h.getTcb? y]
 
-/-- ...and an in-place write of one thread that keeps the projection. -/
-theorem mapTcbInPlace (s : SystemState) (w : SeLe4n.ThreadId) {f : TCB → TCB}
-    (hg : ∀ u, g (f u) = g u) : tcbProjKept g (s.mapTcbInPlace w f) s := fun y => by
-  by_cases hy : w.toObjId = y.toObjId
-  · rw [← SeLe4n.ThreadId.toObjId_injective _ _ hy, SystemState.mapTcbInPlace_getTcb?_self,
-      Option.map_map]
-    cases s.getTcb? w with
-    | none => rfl
-    | some u => exact congrArg some (hg u)
-  · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hy]
-
 /-- **The cancelled caller's donation return keeps every thread but its binding
 codes.** -/
 theorem returnDonationToCancelledCaller (s : SystemState) (w : SeLe4n.ThreadId) (t : TCB)
@@ -294,8 +283,8 @@ theorem runRemoveOnCore (s : SystemState) (c : CoreId) (w y : SeLe4n.ThreadId)
       unfold SystemState.runUnlinkLinks at ht'
       rw [SystemState.mapTcbInPlace_getTcb?_self] at ht'
       cases hm : (((s.updateTcbAtCode (s.runLinkOn c y).prev
-          (fun z => { z with runNextCode := (s.runLinkOn c y).next })).updateTcbAtCode
-          (s.runLinkOn c y).next (fun z => { z with runPrevCode := (s.runLinkOn c y).prev })).getTcb? y) with
+          (fun z => { z with waitNextWord := ((s.runLinkOn c y).next).toUInt32 })).updateTcbAtCode
+          (s.runLinkOn c y).next (fun z => { z with waitPrevWord := ((s.runLinkOn c y).prev).toUInt32 })).getTcb? y) with
       | none => rw [hm] at ht'; cases ht'
       | some tm =>
         rw [hm] at ht'
@@ -346,7 +335,7 @@ theorem start (hI : finaliseStepInvariant st) (hB : runCodeBounded st y) :
 
 theorem unbindStep : FinaliseUnbindStep (finaliseCarried st y) :=
   fun n s ntfn t ⟨hI, hR, hF, hB⟩ hN hBt hCode hIn =>
-    ⟨(finaliseStepInvariant.unbind hI hN hCode hIn).1,
+    ⟨(finaliseStepInvariant.unbind hI hN hBt hCode hIn).1,
       finaliseUnbindStep_runQueueEntryStage st n s ntfn t hR hN hBt hCode hIn,
       FinaliseFrameAny.unbindStep st n s ntfn t hF hN hBt hCode hIn,
       runCodeBounded.of_runCoresAgree
@@ -355,14 +344,14 @@ theorem unbindStep : FinaliseUnbindStep (finaliseCarried st y) :=
 theorem notificationCancelStep : FinaliseNotificationCancelStep (finaliseCarried st y) :=
   fun s n t tcb ntfn ⟨hI, hR, hF, hB⟩ hT hIpc hN hC =>
     ⟨(finaliseStepInvariant.cancel hI hT hIpc hN hC).1,
-      finaliseNotificationCancelStep_runQueueEntryStage st s n t tcb ntfn hR hT hIpc hN hC,
+      finaliseNotificationCancelStep_runQueueEntryStage st s n t tcb hR hI.2.2.1 hT hIpc,
       FinaliseFrameAny.notificationCancelStep st s n t tcb ntfn hF hT hIpc hN hC,
       runCodeBounded.of_runCoresAgree (cancelIpcBlocking_runCoresAgree s t tcb hI.2.1) hB⟩
 
 theorem endpointCancelStep : FinaliseEndpointCancelStep (finaliseCarried st y) :=
   fun s e q t ep tcb ⟨hI, hR, hF, hB⟩ hT hE hC =>
     ⟨(finaliseStepInvariant.endpointBlockedCancel hI hT hE hC).1,
-      finaliseEndpointCancelStep_runQueueEntryStage st s e q t ep tcb hR hT hE hC,
+      finaliseEndpointCancelStep_runQueueEntryStage st s e q t ep tcb hR hI.2.2.1 hT hE hC,
       FinaliseFrameAny.endpointCancelStep st s e q t ep tcb hF hT hE hC,
       runCodeBounded.of_runCoresAgree
         (tcbProjKept.storeEndpointBlockedCancelled s e q t ep hI.2.1
@@ -398,7 +387,8 @@ is a run-queue stage, a finalisation frame, and keeps every run-core code. -/
 theorem yieldStep : FinaliseYieldStep (finaliseCarried st y) :=
   ⟨fun s t ⟨hI, hR, hF, hB⟩ =>
     ⟨(hI.yieldStep (cancelYieldTo_preserves_ipcInvariantFull s t hI.2.1 hI.1)
-        (ReachFieldFrame.cancelYieldTo s t hI.2.1) (FinaliseFrame.cancelYieldTo s t hI.2.1)).1,
+        (ReachFieldFrame.cancelYieldTo s t hI.2.1) (FinaliseFrame.cancelYieldTo s t hI.2.1)
+        (SystemState.cancelYieldTo_runQueueStage s t)).1,
       hR.trans (SystemState.cancelYieldTo_runQueueStage s t).entry,
       (FinaliseFrameAny.yieldStep st).cancel s t hF,
       runCodeBounded.of_runCoresAgree
@@ -406,7 +396,8 @@ theorem yieldStep : FinaliseYieldStep (finaliseCarried st y) :=
    fun s c ⟨hI, hR, hF, hB⟩ =>
     ⟨(hI.yieldStep (completeYieldFrom_preserves_ipcInvariantFull s c hI.2.1 hI.1)
         (ReachFieldFrame.completeYieldFrom s c hI.2.1)
-        (FinaliseFrame.completeYieldFrom s c hI.2.1)).1,
+        (FinaliseFrame.completeYieldFrom s c hI.2.1)
+        (SystemState.completeYieldFrom_runQueueStage s c)).1,
       hR.trans (SystemState.completeYieldFrom_runQueueStage s c).entry,
       (FinaliseFrameAny.yieldStep st).complete s c hF,
       runCodeBounded.of_runCoresAgree
@@ -414,7 +405,7 @@ theorem yieldStep : FinaliseYieldStep (finaliseCarried st y) :=
 
 theorem replyStep : FinaliseReplyStep (finaliseCarried st y) := by
   intro s x r c t ⟨hI, hR, hF, hB⟩ hX hC hT hG
-  refine ⟨(hI.reply hX hC hT hG).1, finaliseReplyStep_runQueueEntryStage st s x r c t hR hX hC hT hG,
+  refine ⟨(hI.reply hX hC hT hG).1, finaliseReplyStep_runQueueEntryStage st s c t hR hI.2.2.1 hT,
     FinaliseFrameAny.replyStep st s x r c t hF hX hC hT hG, ?_⟩
   have hM : runCodeBounded (cancelIpcBlockingMigrated c t s) y :=
     runCodeBounded.of_runCoresAgree (SystemState.RunCoresAgree.trans
@@ -787,14 +778,15 @@ blocked state**: linked into no wait ring
 stashed reply (`pendingReceiveReplyWellFormed`) and no timeout budget
 (`blockedThreadTimeoutConsistent`). -/
 theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
-    (h : finaliseStepInvariant s) (hX : s.getTcb? x = some t) (hS : t.ipcStateCode = 0) :
+    (h : finaliseStepInvariant s) (hX : s.getTcb? x = some t) (hS : t.ipcStateCode = 0)
+    (hU : SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode) :
     t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.replyObjectCode = 0 ∧
       t.pendingReceiveReplyCode = 0 ∧ t.timeoutBudget = none := by
   have hR : t.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr hS
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hX
-  obtain ⟨hFull, -, hNtfn, -, -⟩ := h
+  obtain ⟨hFull, -, hNtfn, -, -, -⟩ := h
   obtain ⟨-, -, -, -, hTB, -, -, -, hLink, hPend, -, -⟩ := hFull
-  have hN := hNtfn.offRing hTo (by rw [hR]; rfl)
+  have hN := hNtfn.offRing hTo (by rw [hR]; rfl) hU
   have hRO : t.replyObjectCode = 0 := by
     refine Classical.byContradiction fun hc => ?_
     have hr : t.replyObject = some ⟨t.replyObjectCode⟩ := by

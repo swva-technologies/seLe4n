@@ -356,6 +356,7 @@ theorem cancelIpcKeepingContexts_preserves_projection_of_hidden {st : SystemStat
     {t : SeLe4n.ThreadId} {tcb : TCB} (hValid : LabelingContextValid ctx)
     (hHigh : threadObservable ctx observer t = false) (hInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
+    (hRings : waitRingsConsistent st)
     (hIdx : objectIndexSetComplete st) (hT : st.getTcb? t = some tcb)
     (hRh : replyHeadContextHidden ctx observer st tcb) :
     projectState ctx observer (Lifecycle.Suspend.cancelIpcKeepingContexts st t tcb) =
@@ -365,7 +366,8 @@ theorem cancelIpcKeepingContexts_preserves_projection_of_hidden {st : SystemStat
   obtain ⟨hIC, hCC⟩ := cutCancelledCallerHead_objectIndexFacts st tcb hInv hIdx
   have R := RecordsFrame.cutCancelledCallerHead st tcb hInv
   have F := QueueLabelsFrame.of_frame R
-  have hT1 : ∃ x, (Lifecycle.Suspend.cutCancelledCallerHead st tcb).getTcb? t = some x := by
+  have hT1 : ∃ x, (Lifecycle.Suspend.cutCancelledCallerHead st tcb).getTcb? t = some x ∧
+      x.ipcState = tcb.ipcState := by
     have hv := R.views t.toObjId
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hT, recordViewOf_tcb] at hv
     cases hO : (Lifecycle.Suspend.cutCancelledCallerHead st tcb).objects[t.toObjId]? with
@@ -373,9 +375,13 @@ theorem cancelIpcKeepingContexts_preserves_projection_of_hidden {st : SystemStat
     | some o =>
       rw [hO] at hv
       cases o <;> try (cases hv; done)
-      next x => exact ⟨x, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO⟩
+      next x =>
+        refine ⟨x, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO, ?_⟩
+        simp only [recordViewOf_tcb, Option.some.injEq, Sum.inl.injEq] at hv
+        exact congrArg TcbRecordView.ipc hv
   refine (cancelIpcBlocking_preserves_projection_high ctx observer _ t tcb hValid hHigh hIC
-    (F.endpointQueue ctx hN hQ) (F.ntfn ctx hN) hT1 hCC
+    (F.endpointQueue ctx hN hQ) (F.ntfn ctx hN)
+    (cutCancelledCallerHead_waitRingsConsistent st tcb hInv hRings) hT1 hCC
     (cancelledDonationContextHigh_of_no_donation ctx observer _ t tcb
       (Lifecycle.Suspend.cancelledCallerDonation?_cutCancelledCallerHead st t tcb hInv))
     ?_).trans hC
@@ -398,7 +404,7 @@ theorem suspendThreadOnCore_projection_schedulingPoint {st st' : SystemState}
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hBind : bindingLabelsEqual ctx st)
+    (hRings : waitRingsConsistent st) (hBind : bindingLabelsEqual ctx st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hIdx : objectIndexSetComplete st)
@@ -414,8 +420,8 @@ theorem suspendThreadOnCore_projection_schedulingPoint {st st' : SystemState}
     · rw [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.1]
       exact ⟨rfl, hSched, hRefined⟩
     have hP1 := cancelIpcKeepingContexts_preserves_projection_of_hidden (t := vtid.val) hValid
-      hVictimHigh hInv hQ hN hIdx hT (hRh tcb hT)
-    have hL1 := (cancelIpcKeepingContexts_runQueueStage st vtid.val tcb).1.links hInv hRefined
+      hVictimHigh hInv hQ hN hRings hIdx hT (hRh tcb hT)
+    have hL1 := (cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings (.of_getTcb hT)).1.links hInv hRefined
     have hF1 := LendersFrame.cancelIpcKeepingContexts st vtid.val tcb hInv
     have hK1 := schedulingPointShrink.cancelIpcKeepingContexts executingCore st vtid.val tcb
     exact suspendTail_projection_schedulingPoint hValid hVictimHigh hBind hSched hP1 hL1.1 hL1.2
@@ -434,14 +440,14 @@ theorem suspendThreadOnCore_preserves_projection {st st' : SystemState}
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hBind : bindingLabelsEqual ctx st)
+    (hRings : waitRingsConsistent st) (hBind : bindingLabelsEqual ctx st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hIdx : objectIndexSetComplete st)
     (hStep : Lifecycle.Suspend.suspendThreadOnCore st vtid executingCore = .ok (st', sgi)) :
     projectState ctx observer st' = projectState ctx observer st :=
   (suspendThreadOnCore_projection_schedulingPoint hValid hVictimHigh hRh hQ hN
-    hBind hSched hRefined hIdx hStep).1
+    hRings hBind hSched hRefined hIdx hStep).1
 
 /-- The retired closure form `suspendThread_preserves_projection` (its
 projection premise for every result the suspend reaches) follows from the step
@@ -451,14 +457,14 @@ example {st : SystemState} {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hBind : bindingLabelsEqual ctx st)
+    (hRings : waitRingsConsistent st) (hBind : bindingLabelsEqual ctx st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hIdx : objectIndexSetComplete st) :
     ∀ stFinal sgi, Lifecycle.Suspend.suspendThreadOnCore st vtid executingCore = .ok (stFinal, sgi) →
       projectState ctx observer stFinal = projectState ctx observer st :=
   fun _ _ hStep => suspendThreadOnCore_preserves_projection hValid hVictimHigh
-    hRh hQ hN hBind hSched hRefined hIdx hStep
+    hRh hQ hN hRings hBind hSched hRefined hIdx hStep
 
 /-- **The resume's ready mark is invisible** for a hidden thread: the IPC clear,
 then the state write, both in the thread's hidden slot. -/
@@ -647,7 +653,7 @@ theorem restartThreadOnCore_preserves_projection {st st' : SystemState}
     (hHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hBind : bindingLabelsEqual ctx st)
+    (hRings : waitRingsConsistent st) (hBind : bindingLabelsEqual ctx st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined) (hH : holdersNameTheirContexts st)
     (hIdx : objectIndexSetComplete st)
@@ -657,7 +663,7 @@ theorem restartThreadOnCore_preserves_projection {st st' : SystemState}
   rcases Lifecycle.Suspend.restartThreadOnCore_cases hStep with hRes | ⟨st1, sgi1, hSus, hRes⟩ |
     ⟨rfl, -⟩
   · exact retireThenResume_preserves_projection hValid hHigh hBind hSched hRefined hH hRes
-  · obtain ⟨hP1, hSP1, hR1⟩ := suspendThreadOnCore_projection_schedulingPoint hValid hHigh hRh hQ hN hBind hSched hRefined hIdx hSus
+  · obtain ⟨hP1, hSP1, hR1⟩ := suspendThreadOnCore_projection_schedulingPoint hValid hHigh hRh hQ hN hRings hBind hSched hRefined hIdx hSus
     exact (retireThenResume_preserves_projection hValid hHigh
       (bindingLabelsEqual_of_shrink hBind (LendersFrame.suspendThreadOnCore hInv hSus).links.binding)
       hSP1 hR1 (suspendThreadOnCore_holdersNameTheirContexts hInv hH hSus) hRes).trans hP1
@@ -671,14 +677,14 @@ example {st : SystemState} {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId
     (hHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hBind : bindingLabelsEqual ctx st)
+    (hRings : waitRingsConsistent st) (hBind : bindingLabelsEqual ctx st)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined) (hH : holdersNameTheirContexts st)
     (hIdx : objectIndexSetComplete st) :
     ∀ stFinal sgi, Lifecycle.Suspend.restartThreadOnCore st vtid executingCore = .ok (stFinal, sgi) →
       projectState ctx observer stFinal = projectState ctx observer st :=
   fun _ _ hStep => restartThreadOnCore_preserves_projection hValid hHigh hRh hQ
-    hN hBind hSched hRefined hH hIdx hStep
+    hN hRings hBind hSched hRefined hH hIdx hStep
 
 end SuspendResumeProjection
 

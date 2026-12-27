@@ -1,3 +1,145 @@
+## v0.37.211 — The lock claims state their subject; the claim ledger's lock entries are gone (WS-SX SX55.5)
+
+The rest of SX55.5 (`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`). The claim-subject
+census (`SeLe4n/Testing/ClaimSubjectCensus.lean`) requires every listed claim's
+subject constant to appear in its statement. Thirty-two lock theorems were held
+in its ledger, `lockStatementsUnstated`, because their names led with a word no
+constant of their statement carries. Each is now renamed so its name leads with
+a constant its statement mentions, and the ledger list is deleted; the census
+passes without it. No statement changed.
+
+- Most move under the namespace of the structure they are about, which the
+  census reads as their subject: `KernelExecution` (deadlock freedom, bounded
+  wait, the lock ladder), `KernelTransitionInstance` (serializability and the
+  commit-order lemmas), `RwLockState` and `TicketLockState` (the refinements
+  of the queued and Rust locks, now read as "the specification is refined by
+  …"), `RwLockExecution`, `QueuedRwLockConcrete`, `QueuedStutter` and `LockKey`.
+- The rest lead with the operation or definition they bound:
+  `maxLockSetSize_bounds_ipcLockSets`, `stateLevelLock_written_by_capabilityOps`,
+  `acquireOrder_releaseOrder_strict_2PL`, `conflictPrecedes_acyclic`,
+  `releaseBudgetCycles_rpi5_phase_witness`.
+- Every use is swept: kernel modules, the guarantee, footprint-bound and
+  primitive inventories, the suites, the Tier 1–3 scripts, the staged-module
+  allowlist, one HAL comment, the spec, the evidence index, the debt register
+  and the plans. Earlier CHANGELOG entries keep the old names.
+
+| Old name | New name (under `SeLe4n.Kernel.Concurrency`) |
+|---|---|
+| `lockSetTransitions_within_bound` | `maxLockSetSize_bounds_ipcLockSets` |
+| `ladder_of_2pl_and_order` | `KernelExecution.ladder_of_2pl_and_order` |
+| `boundedWait_under_2pl` | `KernelExecution.boundedWait_under_2pl` |
+| `lockOrder_strict` | `LockKey.lt_strict` |
+| `lockOrder_strict_classes` | `LockKey.lt_strict_classes` |
+| `deadlockFreedom_under_2pl_and_ordering` | `KernelExecution.deadlockFreedom_under_2pl_and_ordering` |
+| `conflictWaitGraph_acyclic_under_2pl` | `KernelExecution.conflictWaitsFor_acyclic_under_2pl` |
+| `withLockSet_satisfies_strict_2PL` | `acquireOrder_releaseOrder_strict_2PL` |
+| `vspaceMap_capabilityOps_share_serialization` | `stateLevelLock_shared_by_vspaceMap_and_capabilityOps` |
+| `capabilityOps_footprints_share_serialization` | `stateLevelLock_written_by_capabilityOps` |
+| `capsCarryingIpcArms_footprints_share_serialization` | `stateLevelLock_written_by_capsCarryingIpcArms` |
+| `queued_writer_admission_requires_empty_state` | `QueuedRwLockConcrete.writer_admission_requires_empty_state` |
+| `stutter_no_mode_store` | `QueuedStutter.no_mode_store` |
+| `queuedRwLock_refines_rwLockSpec` | `RwLockState.refined_by_queuedRwLock` |
+| `queuedRwLock_admits_in_spec_order` | `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` |
+| `releaseBudgetTicks_rpi5_phase_witness` | `releaseBudgetCycles_rpi5_phase_witness` |
+| `promote_readers_empty_writer_head` | `RwLockState.promote_readers_empty_writer_head` |
+| `writer_at_head_admitted_by_writer_release` | `RwLockState.writer_at_head_admitted_by_writer_release` |
+| `rwLock_reader_liveness` | `RwLockExecution.reader_liveness` |
+| `rust_rwLock_refines_lean_honest` | `RwLockState.refined_by_rust_rwLock_honest` |
+| `disjointField_actionsCommute` | `KernelTransitionInstance.actionsCommute_of_disjointField` |
+| `singleCore_proof_preservation` | `withLockSet_singleCore_proof_preservation` |
+| `serializability_under_2pl_obs` | `KernelTransitionInstance.serializability_under_2pl_obs` |
+| `strictly_2pl_preserved` | `KernelTransitionInstance.ofWithLockSet_followsStrict2PL` |
+| `conflictGraph_acyclic` | `conflictPrecedes_acyclic` |
+| `serializability_under_2pl` | `KernelTransitionInstance.serializability_under_2pl` |
+| `serializability_under_2pl_exists` | `KernelTransitionInstance.serializability_under_2pl_exists` |
+| `serializability_of_readOnly_schedule` | `KernelTransitionInstance.serializability_of_readOnly_schedule` |
+| `commitSorted_respects_conflictPrecedes` | `KernelTransitionInstance.commitSorted_respects_conflictPrecedes` |
+| `commitSorted_respects_conflictOrder` | `KernelTransitionInstance.commitSorted_respects_conflictOrder` |
+| `serializability_under_2pl_of_conflicts_ordered` | `KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered` |
+| `rust_ticketLock_refines_lean` | `TicketLockState.refined_by_rust_ticketLock` |
+
+## v0.37.210 — The run queue shares the wait link pair; WS-WQ closes (WS-WQ WQ3.3–WQ3.4)
+
+The last two rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). A thread's
+run-queue links are now the same pair as its wait-ring links, as seL4 MCS
+threads its scheduler and endpoint queues through one `tcbSchedNext` /
+`tcbSchedPrev` pair. Each TCB loses two link words (16 bytes). WS-WQ closes.
+
+### One link pair, owned by the thread state (WQ3.3)
+
+- `TCB.runPrevCode` / `runNextCode` are deleted; the run readers read
+  `waitPrevWord` / `waitNextWord`. A thread is queued to run exactly when
+  `runCoreCode < numCores`, and only a linkable id (`ThreadId.isLinkable`,
+  below the 32-bit code range) is enqueued (`RunQueue.Linkable`, the third
+  conjunct of `IsRing`).
+- No write checks who owns the pair. One ownership fact decides it, inside
+  `waitRingsConsistent`: a thread on a wait ring is not queued to run, and a
+  thread that is neither on a ring nor queued holds a zero pair. Every
+  transition that blocks, wakes, cancels, suspends, re-prioritises, donates
+  or deletes proves it kept.
+- `TCB.ringHeld` is the thread as a ring sees it: the record itself while
+  it waits on a ring and is off every run queue, else with the pair cleared.
+  Record views, the label invariant's TCB share and the ring footprints
+  read it, so a run-queue write keeps everything a ring owns
+  (`TCB.RunPairStep`, `objectsRunStep`, `RunPairStep.ringHeld_codes`).
+- Frames split into a core frame (`RecordsCoreFrame`, no links read) and a
+  full frame (`RecordsFrame`); run-queue writes are core frames, ring writes
+  full frames.
+- Ring preservation is now proved inside each kernel entry, not only for
+  the whole entry: cancel (every arm), the reply-holder and busy-reply
+  cancels, reply donation, the cross-core reply, fault reply, the reply
+  transfer and the reply-receive legs. Entry premises (`EntryPremises`,
+  `ReadyChain`, `JoinHeld` / `epJoinHeld` / `ntfnJoinHeld`) carry what each
+  join needs.
+- The budget-expiry timeout pass is proved quiet on every reachable state
+  (`spendBudgetOnCore_timeoutPassQuiet`): the expiring context is bound to
+  the running, ready thread, so the pass finds nothing to abort. Its
+  run-queue stage and six helpers are deleted.
+- The dispatch quiescence pack gains `blockedNowhere`: no blocked thread is
+  queued to run on any core.
+
+### Fixes found on the way
+
+- **Deleting the last capability of a runnable thread did not finalise
+  it.** The finalise admission (`threadIpcCancelAdmitted`) required a ready
+  thread's pair to be zero, which a queued thread's run links are not, so
+  the delete left the thread live. It now admits a ready thread whose pair
+  is zero or that is queued to run. Found by the suites before merge; the
+  fix shipped with the change that introduced it.
+- **The boot's label check refused every queued thread.**
+  `notificationEntryLabelsCoherent` (and the boot's inert-TCB arm in
+  `Platform/Boot/NotificationLabels.lean`) refused a nonzero pair outside a
+  notification wait; it now accepts the pair of a thread that waits on no
+  ring.
+- The test harness's ring check (`waitRingsConsistentChecks`) and trace
+  SCO-023 read the pair as the ring holds it.
+
+### Tests drive reachable states
+
+- `withCurrentOnCore` and `receiveOnCoreUnder` take the thread off its run
+  queue before making it current or blocking it, as the kernel does. Seven
+  suites that queued a blocked thread to run now start from reachable
+  states: `SmpNotificationSuite`, `SmpCrossCoreNotificationSuite`,
+  `SmpCrossCoreCallSuite`, `SmpCancellationSuite`, `NegativeStateSuite`,
+  `OperationChainSuite` and `VSpaceCapabilityBindingSuite`.
+
+### Clean-up
+
+- 37 helper theorems the shared pair left unused are deleted; two duplicate
+  pairs are merged (`RecordsFrame.core` kept over `RecordsCoreFrame.of_frame`,
+  `storeTcbReceiveComplete_ipcState_eq` over `storeTcbReceiveComplete_ready`).
+- Tier 3 anchors follow the moved theorems; the dethreading macro pins drop
+  (RunQueueAgreement/Endpoint 23 → 21, Ipc 13 → 12); the compiled-reach row
+  for `ThreadIpcState.ringWait?` is retired (the boot check now reads it).
+
+### Closure (WQ3.4)
+
+- WS-WQ is closed: endpoint, notification and run queues are rings through
+  one packed link pair per thread, waiters by priority with first-come ties,
+  inserts bounded by the 256 priorities. Its plan moves to
+  `docs/dev_history/planning/`.
+- Patch bump, not minor: the next minor version is reserved for the WS-SX
+  close.
 ## v0.37.209 — Zero-target pins, second batch: device-tree context as data, boot entries, the icache ledger as words, and no workstream code in any name
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.208): the

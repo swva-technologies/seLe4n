@@ -189,13 +189,13 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
               rw [← this, hSend]; simp))
             have N2 := NotParkedAt.modifyTcb F1.invExt hRdy (fun x _ => by simp) (hRcv.coreFrame F1)
             obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hRdy
-            have F3 := RecordsFrame.wakeThread st2 sender c S2.invExt (fun y hy => by
+            have F3 := RecordsCoreFrame.wakeThread st2 sender c S2.invExt (fun y hy => by
               rw [hx] at hy; cases hy; simp)
             split
             · rename_i st4 hRcvd
               have S4 := storeTcbIpcStateAndMessage F3.invExt hRcvd
-                (fun x hx => .inl (N2.frame F3 x hx))
-              exact (of_coreFrame F1).trans (S2.trans ((of_frame F3).trans S4))
+                (fun x hx => .inl (N2.coreFrame F3 x hx))
+              exact (of_coreFrame F1).trans (S2.trans ((of_coreFrame F3).trans S4))
             · exact refl hInv
     · -- no sender: block
       split
@@ -213,7 +213,7 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
               (fun x hx => .inl (hRcv.coreFrame F1 x hx))
             have P := (of_coreFrame F1).trans S2
             split
-            · exact P.trans (of_frame (RecordsFrame.removeRunnableOnCore _ _ _ S2.invExt))
+            · exact P.trans (of_coreFrame (RecordsCoreFrame.removeRunnableOnCore _ _ _ S2.invExt))
             · rename_i rTcb hT
               split
               · split
@@ -226,7 +226,7 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
                     (by rw [SystemState.recordReplyStasher_getTcb? _ _ _ S2.invExt]; exact hT)
                   have F3 := FR.trans (RecordsFrame.storeObject FR.invExt hS (by rw [hTR]; rfl))
                   exact P.trans ((of_frame F3).trans
-                    (of_frame (RecordsFrame.removeRunnableOnCore _ _ _ F3.invExt)))
+                    (of_coreFrame (RecordsCoreFrame.removeRunnableOnCore _ _ _ F3.invExt)))
               · exact refl hInv
   · split <;> exact refl hInv
 

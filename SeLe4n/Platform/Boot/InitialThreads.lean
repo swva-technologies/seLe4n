@@ -316,7 +316,9 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       (.of_pools_eq (startInitialThreadOnCore_asidPools ist.state tid)
         (SystemState.asidPoolView_congr (startInitialThreadOnCore_asidPools ist.state tid)
           (startInitialThreadOnCore_asidPoolAt? ist.state tid hInv))) hMaps⟩
-  · intro oid obj hObj
+  · have hStep := startInitialThreadOnCore_objectsRunStep ist.state tid hInv hRun
+      (fun x hx => ((hShape _ _ hx).1.2.2.2.1 x rfl).2.1)
+    intro oid obj hObj
     rcases startInitialThreadOnCore_objects_cases ist.state tid hInv oid obj hObj with
       hB | ⟨t, t', hT, rfl, he⟩
     · exact hShape oid obj hB
@@ -328,7 +330,18 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rotate_left
       · rcases he with he | he | he <;>
         exact (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceLinksClear he).trans (hC t rfl)
-      obtain ⟨t1, t2, t6, t7, t8, t9, t10, t11, t12⟩ := h4 t rfl
+      obtain ⟨t1, t2, t6, t7, t8, t9, tP, t12⟩ := h4 t rfl
+      -- the pair: a run step keeps it with the run core, or leaves an
+      -- unqueued thread holding none
+      have hPair : SeLe4n.Kernel.Concurrency.numCores ≤ t'.runCoreCode →
+          t'.waitPrev = none ∧ t'.waitNext = none := fun hq => by
+        rcases hStep oid t' t hObj hT with ⟨hP, hN, hC⟩ | ⟨-, h0⟩
+        · obtain ⟨e1, e2⟩ := tP (hC ▸ hq)
+          exact ⟨by simpa only [TCB.waitPrev, TCB.waitPrevCode, hP] using e1,
+            by simpa only [TCB.waitNext, TCB.waitNextCode, hN] using e2⟩
+        · obtain ⟨e1, e2⟩ := h0 hq
+          exact ⟨by simp [TCB.waitPrev, TCB.waitPrevCode, e1],
+            by simp [TCB.waitNext, TCB.waitNextCode, e2]⟩
       -- The start writes the thread's state, its IPC state (to `.ready`) and
       -- its run-queue links; every shape field reads past all three.
       rcases he with he | he | he <;>
@@ -338,8 +351,7 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he).trans t7,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject he).trans t8,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply he).trans t9,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrev he).trans t10,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNext he).trans t11,
+        hPair,
         bootSpaceSlotCapsSafe_of_cells_eq (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceCells he)
           t12.1, (TCB.proj_eq_of_withoutRunLinks_eq TCB.yieldToCode he).trans t12.2.1,
           (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingFault he).trans t12.2.2⟩
@@ -1513,7 +1525,7 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
     (config : PlatformConfig) (ist : IntermediateState)
     (h : bootFromPlatformCheckedWithIdleThreads config = .ok ist)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hT : ist.state.getTcb? tid = some tcb)
-    (hNotIdle : ∀ c, tid ≠ idleThreadId c) (h0 : tid.val ≠ 0)
+    (hNotIdle : ∀ c, tid ≠ idleThreadId c) (hLk : tid.isLinkable = true)
     (hSlice : 0 < tcb.timeSlice) :
     initialThreadStartable ist.state tid = true := by
   have hRun : runningOnSomeCore ist.state tid = false := by
@@ -1545,7 +1557,7 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
     rw [hEta, hRun, hQ, hI, hIpc]
     rfl
   unfold initialThreadStartable
-  rw [hT, hRun, hQ, hI]
-  simp [hInactive, hSlice, (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mp h0]
+  rw [hT, hRun, hQ, hI, hLk]
+  simp [hInactive, hSlice]
 
 end SeLe4n.Platform.Boot

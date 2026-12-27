@@ -388,11 +388,7 @@ theorem endpointQueueEnqueue {st st' : SystemState} {eid : SeLe4n.ObjId} {isRecv
     (h : SeLe4n.Kernel.endpointQueueEnqueue eid isRecv t st = .ok st') :
     chainObjectsKept st st' := by
   unfold SeLe4n.Kernel.endpointQueueEnqueue SystemState.getObject? at h
-  split at h <;> try cases h
-  split at h <;> try cases h
-  split at h <;> try cases h
-  split at h <;> try cases h
-  split at h <;> try cases h
+  repeat' (split at h <;> try cases h)
   exact (storeObject_other (o := .endpoint _) hInv rfl (fun _ e => by cases e)
     (fun _ e => by cases e)).trans (of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _))
 

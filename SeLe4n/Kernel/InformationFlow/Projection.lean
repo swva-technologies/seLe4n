@@ -308,8 +308,8 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                        -- domain; erased as `cpuAffinity` is — the scheduler's
                        -- own projection carries what an observer may see of
                        -- the run queue.
-                       runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0,
-                       runNextCode := 0,
+                       runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, waitPrevWord := 0,
+                       waitNextWord := 0,
                        -- WS-ZA ZA4.7: a blocked sender's badge, grant bit and
                        -- fault flag are the parked half of its message (seL4's
                        -- `blockingIPCBadge`/`blockingIPCCanGrant`/

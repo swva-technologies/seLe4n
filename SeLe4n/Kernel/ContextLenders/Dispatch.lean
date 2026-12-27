@@ -127,7 +127,7 @@ theorem receiveResolvedArm_lendersStage (ctx : LabelingContext) (decoded : Sysca
         hCaller.cancelReplyHolder hInv (Ne.symm hne)⟩
   obtain ⟨hS, hQC, hCC⟩ := hSC
   have hIC := hS.invExt
-  have hWC := (QueueLabelsFrame.cancelRecvBusyReply ctx tid gate decoded st hInv).waiters hW
+  have hWC := (QueueLabelsFrame.cancelRecvBusyReply ctx tid gate decoded st hInv hRings).waiters hW
   generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hP hS hIC hQC hCC hWC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · cases hRes : resolveRecvReplyId gate decoded stC with

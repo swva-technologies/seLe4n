@@ -114,28 +114,31 @@ theorem cancelIpcBlocking_victim_ready_of_ipcState
         Lifecycle.Suspend.restoreToReadyCancelled (removeFromBlockingEndpoint st v ep) v by
       unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hIp]]
     unfold Lifecycle.Suspend.restoreToReadyCancelled
-    obtain ⟨hI1, t1, hL1, _⟩ := removeFromBlockingEndpoint_tcb_lookup st v ep v.toObjId x hObjInv hAt
-    exact restoreVictimReady v _ t1 _ hI1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
+    have hR := removeFromBlockingEndpoint_reach st v ep hObjInv
+    obtain ⟨t1, hL1, _⟩ := hR.tcb_forward hAt
+    exact restoreVictimReady v _ t1 _ hR.1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
   | blockedOnReceive ep =>
     rw [show Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
         Lifecycle.Suspend.restoreToReadyCancelled (removeFromBlockingEndpoint st v ep) v by
       unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hIp]]
     unfold Lifecycle.Suspend.restoreToReadyCancelled
-    obtain ⟨hI1, t1, hL1, _⟩ := removeFromBlockingEndpoint_tcb_lookup st v ep v.toObjId x hObjInv hAt
-    exact restoreVictimReady v _ t1 _ hI1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
+    have hR := removeFromBlockingEndpoint_reach st v ep hObjInv
+    obtain ⟨t1, hL1, _⟩ := hR.tcb_forward hAt
+    exact restoreVictimReady v _ t1 _ hR.1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
   | blockedOnCall ep =>
     rw [show Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
         Lifecycle.Suspend.restoreToReadyCancelled (removeFromBlockingEndpoint st v ep) v by
       unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hIp]]
     unfold Lifecycle.Suspend.restoreToReadyCancelled
-    obtain ⟨hI1, t1, hL1, _⟩ := removeFromBlockingEndpoint_tcb_lookup st v ep v.toObjId x hObjInv hAt
-    exact restoreVictimReady v _ t1 _ hI1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
+    have hR := removeFromBlockingEndpoint_reach st v ep hObjInv
+    obtain ⟨t1, hL1, _⟩ := hR.tcb_forward hAt
+    exact restoreVictimReady v _ t1 _ hR.1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
   | blockedOnNotification nId =>
     rw [cancelIpcBlocking_notification_arm_eq st v tcbV nId hIp]
     unfold purgedAndRestored
-    obtain ⟨hI1, t1, hL1, _⟩ :=
-      removeFromNotificationWaitQueue_tcb_lookup st v v.toObjId x hObjInv hAt
-    exact restoreVictimReady v _ t1 _ hI1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
+    obtain ⟨t1, hL1, _⟩ := removeFromNotificationWaitQueue_tcb_forward st v v.toObjId x hObjInv hAt
+    exact restoreVictimReady v _ t1 _ (removeFromNotificationWaitQueue_reach st v hObjInv).1
+      (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
   | blockedOnReply ep =>
     rw [cancelIpcBlocking_reply_arm_eq st v tcbV ep hIp]
     -- the reclaim, then the splice: both keep a TCB at the victim's key
@@ -914,7 +917,10 @@ theorem cancelIpcBlocking_determineTargetCore_eq (st : SystemState)
     determineTargetCore (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) x
       = determineTargetCore st x :=
   determineTargetCore_congr st _ x
-    (TCB.map_cpuAffinity_of_placement (cancelIpcBlocking_placement_frame st victim tcb hInv x))
+    (by have h := cancelIpcBlocking_coreFields_frame st victim tcb hInv x
+        revert h
+        cases (Lifecycle.Suspend.cancelIpcBlocking st victim tcb).getTcb? x <;>
+          cases st.getTcb? x <;> simp_all)
 
 /-- WS-WQ: a ring's link writes keep every object's back-links: each key holds
 what it held or a TCB with only its ring links rewritten, and a thread's only
@@ -1100,14 +1106,15 @@ links** — it writes no scheduler slot (`cancelIpcBlocking_scheduler_eq`) and m
 no thread (`cancelIpcBlocking_placement_frame`).  WS-ZA ZA6.33: a frame stage off
 the context it returns, whose holder changes. -/
 theorem cancelIpcBlocking_runQueueFrameStage (st : SystemState) (victim : SeLe4n.ThreadId)
-    (tcb : TCB) (P : SeLe4n.SchedContextId → Prop)
+    (tcb : TCB) (hRings : waitRingsConsistent st) (hW : cancelVictimWaits st victim tcb)
+    (P : SeLe4n.SchedContextId → Prop)
     (hP : ∀ p, Lifecycle.Suspend.cancelledCallerDonation? st victim tcb = some p → P p.1) :
     SystemState.RunQueueFrameStage P st (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
   have hS := Lifecycle.Suspend.cancelIpcBlocking_scheduler_eq st victim tcb
   SystemState.RunQueueFrameStage.of_placement
     (fun hInv => Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st victim tcb hInv)
     (by rw [hS]) (by rw [hS])
-    (fun hInv x => cancelIpcBlocking_placement_frame st victim tcb hInv x)
+    (fun hInv x => cancelIpcBlocking_placement_frame st victim tcb hInv hRings hW x)
     (fun hInv => cancelIpcBlocking_stateMono st victim tcb hInv)
     (fun hInv => cancelIpcBlocking_releaseStateAgree st victim tcb hInv)
     (fun hInv => cancelIpcBlocking_refillsKeptOff st victim tcb hInv P hP)
@@ -1117,14 +1124,14 @@ theorem cancelIpcBlocking_runQueueFrameStage (st : SystemState) (victim : SeLe4n
 
 /-- ...and a stage wherever it keeps every refill view. -/
 theorem cancelIpcBlocking_runQueueStage_of_kept (st : SystemState) (victim : SeLe4n.ThreadId)
-    (tcb : TCB)
+    (tcb : TCB) (hRings : waitRingsConsistent st) (hW : cancelVictimWaits st victim tcb)
     (hK : st.objects.invExt → RefillViewsKept (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) st) :
     SystemState.RunQueueStage st (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
   have hS := Lifecycle.Suspend.cancelIpcBlocking_scheduler_eq st victim tcb
   SystemState.RunQueueStage.of_placement
     (fun hInv => Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st victim tcb hInv)
     (by rw [hS]) (by rw [hS])
-    (fun hInv x => cancelIpcBlocking_placement_frame st victim tcb hInv x)
+    (fun hInv x => cancelIpcBlocking_placement_frame st victim tcb hInv hRings hW x)
     (fun hInv => cancelIpcBlocking_stateMono st victim tcb hInv)
     (fun hInv => cancelIpcBlocking_releaseStateAgree st victim tcb hInv)
     hK
@@ -1135,9 +1142,10 @@ theorem cancelIpcBlocking_runQueueStage_of_kept (st : SystemState) (victim : SeL
 /-- ...so it is a stage when it returns nothing: every arm but a reply arm whose
 caller had donated. -/
 theorem cancelIpcBlocking_runQueueStage (st : SystemState) (victim : SeLe4n.ThreadId)
-    (tcb : TCB) (hD : Lifecycle.Suspend.cancelledCallerDonation? st victim tcb = none) :
+    (tcb : TCB) (hRings : waitRingsConsistent st) (hW : cancelVictimWaits st victim tcb)
+    (hD : Lifecycle.Suspend.cancelledCallerDonation? st victim tcb = none) :
     SystemState.RunQueueStage st (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
-  cancelIpcBlocking_runQueueStage_of_kept st victim tcb fun hInv =>
+  cancelIpcBlocking_runQueueStage_of_kept st victim tcb hRings hW fun hInv =>
     cancelIpcBlocking_refillViewsKept st victim tcb hInv hD
 
 /-- WS-ZA ZA6.33: the context the teardown returns is well formed after it
@@ -1190,21 +1198,22 @@ theorem cancelIpcBlocking_returned_refillsView (st : SystemState) (victim : SeLe
 /-- ...and so does the teardown with its returned context settled
 (`settleReturnedContext_runQueueStage`, WS-ZA ZA6.33). -/
 theorem cancelIpcBlockingMigrated_runQueueStage (st : SystemState) (victim : SeLe4n.ThreadId)
-    (tcb : TCB) : SystemState.RunQueueStage st (cancelIpcBlockingMigrated victim tcb st) := by
+    (tcb : TCB) (hRings : waitRingsConsistent st) (hW : cancelVictimWaits st victim tcb) :
+    SystemState.RunQueueStage st (cancelIpcBlockingMigrated victim tcb st) := by
   unfold cancelIpcBlockingMigrated
   cases hD : Lifecycle.Suspend.cancelledCallerDonation? st victim tcb with
-  | none => exact cancelIpcBlocking_runQueueStage st victim tcb hD
+  | none => exact cancelIpcBlocking_runQueueStage st victim tcb hRings hW hD
   | some p =>
     obtain ⟨scId, holder⟩ := p
     dsimp only
     cases hA : donationRecipientAcceptable st victim with
     | false =>
-      exact cancelIpcBlocking_runQueueStage_of_kept st victim tcb fun hInv =>
+      exact cancelIpcBlocking_runQueueStage_of_kept st victim tcb hRings hW fun hInv =>
         cancelIpcBlocking_refillViewsKept_of_not_acceptable st victim tcb hInv hA
     | true =>
     rw [ite_eq_left rfl]
     refine SchedContextOps.settleReturnedContext_runQueueStage
-      (cancelIpcBlocking_runQueueFrameStage st victim tcb (· = scId)
+      (cancelIpcBlocking_runQueueFrameStage st victim tcb hRings hW (· = scId)
         (fun p h => by rw [hD] at h; cases h; rfl)) ?_
     intro S hs hI hSnd _ a ha
     obtain ⟨b, hb, hv⟩ := cancelIpcBlocking_returned_refillsView st victim tcb hI scId a ha
@@ -1212,8 +1221,9 @@ theorem cancelIpcBlockingMigrated_runQueueStage (st : SystemState) (victim : SeL
 
 /-- ...and so does the reclaim-complete teardown: its last step is a dequeue. -/
 theorem cancelIpcBlockingReclaimed_runQueueStage (st : SystemState) (victim : SeLe4n.ThreadId)
-    (tcb : TCB) : SystemState.RunQueueStage st (cancelIpcBlockingReclaimed victim tcb st) := by
-  refine (cancelIpcBlockingMigrated_runQueueStage st victim tcb).trans ?_
+    (tcb : TCB) (hRings : waitRingsConsistent st) (hW : cancelVictimWaits st victim tcb) :
+    SystemState.RunQueueStage st (cancelIpcBlockingReclaimed victim tcb st) := by
+  refine (cancelIpcBlockingMigrated_runQueueStage st victim tcb hRings hW).trans ?_
   unfold cancelIpcBlockingReclaimed descheduleUnboundHolder descheduleAtPlacement
   split
   · exact .refl _

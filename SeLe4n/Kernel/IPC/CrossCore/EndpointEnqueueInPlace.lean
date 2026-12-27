@@ -57,10 +57,10 @@ need no guard: each maps one TCB cell where it stands. -/
   storeLeavesIndexAndTypes st endpointId .endpoint &&
   st.objects.findsKey endpointId
 
-/-- The thread may be enqueued: it is ready and on no ring
-(`endpointQueueEnqueue`'s own checks of the thread). -/
+/-- The thread may be enqueued: it is ready (`endpointQueueEnqueue`'s own
+check of the thread). -/
 @[inline] def enqueueAdmits (t : TCB) : Bool :=
-  decide (t.ipcState = .ready) && t.waitNextCode == 0
+  decide (t.ipcState = .ready)
 
 /-- The side may be joined: the ring is empty or its waiters wait on that side
 (`endpointQueueEnqueue`'s own check of the endpoint). -/
@@ -152,8 +152,7 @@ theorem endpointEnqueue_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId
   have hG0 := hG
   simp only [enqueuesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
   obtain ⟨⟨hRes, hLE⟩, hFE⟩ := hG
-  simp only [enqueueAdmits, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hA
-  obtain ⟨hReady, hNx⟩ := hA
+  have hReady : rt.ipcState = .ready := by simpa only [enqueueAdmits, decide_eq_true_eq] using hA
   have hLook : lookupTcb st tid = some rt := by
     simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
     exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hR
@@ -177,7 +176,7 @@ theorem endpointEnqueue_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId
     unfold storeEndpointEnqueue; rw [hS1]
   rw [hEqS]
   unfold endpointQueueEnqueue
-  simp only [SystemState.getObject?, hE, hLook, hReady, hNx, hSide', ne_eq, not_true_eq_false,
+  simp only [SystemState.getObject?, hE, hLook, hReady, hSide', ne_eq, not_true_eq_false,
     ↓reduceIte]
   rw [hSt]
 
@@ -240,9 +239,6 @@ theorem endpointQueueEnqueue_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Boo
         by_cases h1 : rt.ipcState ≠ .ready
         · rw [ite_eq_left h1] at h; cases h
         rw [ite_eq_right h1] at h
-        by_cases h2 : rt.waitNextCode ≠ 0
-        · rw [ite_eq_left h2] at h; cases h
-        rw [ite_eq_right h2] at h
         by_cases h3 : ep.waitHeadCode ≠ 0 ∧ ep.receiversWait ≠ isReceiveQ
         · rw [ite_eq_left h3] at h; cases h
         rw [ite_eq_right h3] at h
@@ -253,8 +249,8 @@ theorem endpointQueueEnqueue_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Boo
         rw [storeObject_eq_of_leaves (hLE _)] at h
         cases h
         refine ⟨ep, rt, hE, rfl, ?_, ?_, ?_⟩
-        · simp only [enqueueAdmits, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-          exact ⟨Classical.not_not.mp h1, Classical.not_not.mp h2⟩
+        · simp only [enqueueAdmits, decide_eq_true_eq]
+          exact Classical.not_not.mp h1
         · simp only [enqueueSideAdmits, Bool.or_eq_true, beq_iff_eq]
           by_cases hw : ep.waitHeadCode = 0
           · exact Or.inl hw

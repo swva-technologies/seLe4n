@@ -200,13 +200,22 @@ theorem activateThreadAt (st : SystemState) (coreId : UInt64) (hInv : st.objects
   · exact activateThreadOnCore st _ hInv
   · exact refl hInv
 
-theorem settleResidencyAt (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
+theorem settleResidencyAt (st : SystemState) (coreId : UInt64) (hR : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hInv : st.objects.invExt) :
     RecordsFrame st (CoreDispatch.settleResidencyAt st coreId) := by
   unfold CoreDispatch.settleResidencyAt
   split
-  · exact settleResidencyOnCore st _ hInv
+  · exact settleResidencyOnCore st _ hR hD hInv
   · exact refl hInv
 
 end RecordsFrame
+
+theorem RecordsCoreFrame.settleResidencyAt (st : SystemState) (coreId : UInt64)
+    (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (CoreDispatch.settleResidencyAt st coreId) := by
+  unfold CoreDispatch.settleResidencyAt
+  split
+  · exact RecordsCoreFrame.settleResidencyOnCore st _ hInv
+  · exact RecordsCoreFrame.refl hInv
 
 end SeLe4n.Kernel

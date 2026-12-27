@@ -20,8 +20,10 @@ are not label-coherent (`notificationLabelsCoherent`) before it installs
 anything; that refusal is the base case of the coherence the gates keep.
 
 This module discharges the refusal for the shipped deployments.  A
-*notification-inert* object (`notificationInertObject`) names no waiter, no
-bound thread and no queue neighbour, so no labeling can refuse it; every stage
+*notification-inert* object (`notificationInertObject`) names no waiter and no
+bound thread, and a thread waits on no ring and names no ring leader, so no
+labeling can refuse it (a run queue's use of the shared pair is not the ring's,
+`TCB.ringHeld`); every stage
 of the deployment boot pipeline keeps every stored object inert when the
 configuration's objects are (`bootPipeline_notificationInertObjects`), and an
 inert state is coherent under every labeling
@@ -42,10 +44,7 @@ noncomputable def notificationInertObject (k : SeLe4n.ObjId) : KernelObject → 
   | .endpoint e => e.waitHeadCode == 0
   | .tcb t =>
       WaitRing.fitsB k.word &&
-      ((match t.ipcState with
-        | .blockedOnNotification _ => false
-        | _ => true) && t.waitPrevCode == 0 && t.waitNextCode == 0 &&
-        t.runLeadPrevCode == 0 && t.runLeadNextCode == 0)
+      (t.ipcState.ringWait?.isNone && t.runLeadPrevCode == 0 && t.runLeadNextCode == 0)
   | _ => true
 
 /-- An inert object is coherent under every labeling. -/
@@ -63,12 +62,12 @@ theorem notificationEntryLabelsCoherent_of_inert (ctx : LabelingContext) (oid : 
     simp [notificationEntryLabelsCoherent, WaitRing.fitsB, h]
   | tcb t =>
     simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨hF, ⟨⟨⟨hI, hP⟩, hN⟩, hLp⟩, hLn⟩ := h
+    obtain ⟨hF, ⟨hI, hLp⟩, hLn⟩ := h
     unfold notificationEntryLabelsCoherent
     rw [hF, Bool.true_and]
     split
-    · next nid hIpc => simp only [hIpc] at hI; cases hI
-    · simp [hP, hN, hLp, hLn]
+    · next nid hIpc => simp only [hIpc, ThreadIpcState.ringWait?, Option.isNone_some] at hI; cases hI
+    · simp [hI, hLp, hLn]
   | _ => rfl
 
 /-- **Every stored object is notification-inert.** -/
@@ -223,7 +222,7 @@ theorem startInitialThreadOnCore_notificationInertObjects (st : SystemState)
     | true =>
       have hStarted : notificationInertObject tid.toObjId (.tcb (startedThread tcb)) = true := by
         simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at hTcb ⊢
-        exact ⟨hTcb.1, ⟨⟨⟨rfl, hTcb.2.1.1.1.2⟩, hTcb.2.1.1.2⟩, hTcb.2.1.2⟩, hTcb.2.2⟩
+        exact ⟨hTcb.1, ⟨rfl, hTcb.2.1.2⟩, hTcb.2.2⟩
       refine NotificationInertObjects.of_agreeOffRunLinks
         (startInitialThreadOnCore_objectsAgree hT hF hExt) ?_
       exact (h.insert hExt hReady).insert (ObjectStore.invExt_insert _ _ _ hExt) hStarted

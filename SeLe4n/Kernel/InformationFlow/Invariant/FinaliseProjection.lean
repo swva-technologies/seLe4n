@@ -494,7 +494,7 @@ theorem storeEndpointWaiterCancelled_hidden (ctx : LabelingContext) (observer : 
     split at hH
     · cases hH
     · next h0 => cases hH; exact ⟨rfl, h0⟩
-  obtain ⟨q, hq⟩ := hNC.2.2.2 x ep hEo
+  obtain ⟨q, hq⟩ := hNC.epRing hEo
   rw [hc.1] at hq
   have ht : t.word ∈ q := hq.word_mem hc.2
   obtain ⟨tw, hTw, hBw⟩ := (hq.2 t.word).mp ht
@@ -967,11 +967,11 @@ theorem finaliseThreadUnbindSchedContext_hidden (ctx : LabelingContext)
         projectState ctx observer s ∧
       (finaliseThreadUnbindSchedContext s tid).objects.invExt ∧
       ∃ t', (finaliseThreadUnbindSchedContext s tid).getTcb? tid = some t' ∧
-        t'.ipcState = t.ipcState ∧ t'.waitNext = t.waitNext := by
+        t'.ipcState = t.ipcState := by
   have hTo := (SystemState.getTcb?_eq_some_iff s tid t).mp hT
   unfold finaliseThreadUnbindSchedContext
   rw [hT]; dsimp only
-  split <;> (split; rotate_left; exact ⟨rfl, hInv, t, hT, rfl, rfl⟩)
+  split <;> (split; rotate_left; exact ⟨rfl, hInv, t, hT, rfl⟩)
   all_goals
     rename_i hG
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq, Bool.false_eq_true,
@@ -984,9 +984,8 @@ theorem finaliseThreadUnbindSchedContext_hidden (ctx : LabelingContext)
       have hP := cancelBoundDonationOnCore_hidden ctx observer hInv hBind (hSc hS) hTh hOk
       have hI := cancelBoundDonationOnCore_preserves_objects_invExt s st' tid _ hInv hOk
       obtain ⟨tx, hx, hk⟩ := (cancelBoundDonationOnCore_reachFieldFrame hInv hOk).fwd _ t hTo
-      exact ⟨hP, hI, tx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hx, hk.1, by
-        unfold TCB.waitNext; rw [show tx.waitNextCode = t.waitNextCode from congrArg (·.2.1) hk.2.1]⟩
-    · exact ⟨rfl, hInv, t, hT, rfl, rfl⟩
+      exact ⟨hP, hI, tx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hx, hk.1⟩
+    · exact ⟨rfl, hInv, t, hT, rfl⟩
 
 /-- **Every thread a TCB's four ring links name is hidden.** -/
 def ringLinksHidden (ctx : LabelingContext) (observer : IfObserver) (t : TCB) : Prop :=
@@ -1168,7 +1167,7 @@ theorem finaliseReplyCallerCancel_binding {s : SystemState} {c : SeLe4n.ThreadId
   refine ⟨hIc, ?_⟩
   -- The caller is still a thread after the cancel.
   obtain ⟨tv, hTv⟩ : ∃ tv, (Lifecycle.Suspend.cancelIpcBlocking S c t1).getTcb? c = some tv := by
-    obtain ⟨t2, hL1, -⟩ := Lifecycle.Suspend.cancelIpcBlocking_tcb_lookup S c t1 c.toObjId t1 hIS hTo
+    obtain ⟨t2, hL1⟩ := Lifecycle.Suspend.cancelIpcBlocking_tcb_present S c t1 c.toObjId t1 hIS hTo
     have hS1 : ((Lifecycle.Suspend.cancelIpcBlocking S c t1).getTcb? c).isSome := by
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hL1]; rfl
     exact Option.isSome_iff_exists.mp hS1
@@ -2022,7 +2021,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
         split
         · next hC =>
           simp only [Bool.and_eq_true, SeLe4n.ObjId.linkIs, bne_iff_ne, ne_eq, beq_iff_eq] at hC
-          have r := hP1.1.unbind hN hC.1.2 hC.2
+          have r := hP1.1.unbind hN hB hC.1.2 hC.2
           have p := storeUnbindNotification_hidden ctx observer s0 x n t hP1.1.2.1 hN hX
             (hBd1 n t hN hB)
           exact ⟨r.1, p.2.waitersHidden hP1.2.1, p.1.trans hP1.2.2⟩

@@ -649,10 +649,10 @@ theorem removeFromBlockingEndpoint_preserves_projection_high (ctx : LabelingCont
     (hValid : LabelingContextValid ctx)
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hT : ∃ x, st.getTcb? victim = some x) (hObjInv : st.objects.invExt) :
+    (hT : ∃ x, st.getTcb? victim = some x ∧ x.ringHeld = x) (hObjInv : st.objects.invExt) :
     projectState ctx observer (removeFromBlockingEndpoint st victim e)
       = projectState ctx observer st := by
-  obtain ⟨x, hTx⟩ := hT
+  obtain ⟨x, hTx, hHx⟩ := hT
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTx
   cases hE : st.getEndpoint? e with
   | none =>
@@ -664,6 +664,7 @@ theorem removeFromBlockingEndpoint_preserves_projection_high (ctx : LabelingCont
     rw [SystemState.getEndpointWitnessed?_eq_some hE]
     dsimp only
     obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2.1
+    rw [hHx] at lN lP
     have hR := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode victim.word
     have hI1 := hR.1 hObjInv
     -- A word the victim's record names is `0` or of the victim's label.
@@ -743,7 +744,8 @@ theorem removeFromNotificationWaitQueue_preserves_projection_high (ctx : Labelin
     (observer : IfObserver) (st : SystemState) (victim : SeLe4n.ThreadId)
     (hValid : LabelingContextValid ctx)
     (hVictimHigh : threadObservable ctx observer victim = false)
-    (hN : notificationLabelsAgree ctx st) (hObjInv : st.objects.invExt) :
+    (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st)
+    (hObjInv : st.objects.invExt) :
     projectState ctx observer (removeFromNotificationWaitQueue st victim)
       = projectState ctx observer st := by
   unfold removeFromNotificationWaitQueue
@@ -759,6 +761,7 @@ theorem removeFromNotificationWaitQueue_preserves_projection_high (ctx : Labelin
         have hOHigh := notificationObjectHigh_of_admittedThreadHigh ctx observer oid victim
           hGate hVictimHigh
         obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2.1
+        rw [hRings.ringHeld_eq hTo (oid := oid) (by rw [hI]; rfl)] at lN lP
         have hI1 := (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode victim.word).1
           hObjInv
         -- A word the victim's record names is `0` or of the victim's label.
@@ -814,7 +817,8 @@ theorem cancelIpcBlocking_preserves_projection_high (ctx : LabelingContext)
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hT : ∃ x, st.getTcb? victim = some x)
+    (hRings : waitRingsConsistent st)
+    (hT : ∃ x, st.getTcb? victim = some x ∧ x.ipcState = tcb.ipcState)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
     (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
@@ -826,10 +830,14 @@ theorem cancelIpcBlocking_preserves_projection_high (ctx : LabelingContext)
   | ready => unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
   | blockedOnSend e | blockedOnReceive e | blockedOnCall e =>
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
+    have hT' : ∃ x, st.getTcb? victim = some x ∧ x.ringHeld = x := by
+      obtain ⟨x, hx, hI⟩ := hT
+      exact ⟨x, hx, hRings.ringHeld_eq ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx) (oid := e)
+        (by rw [hI, hB]; rfl)⟩
     exact (restoreToReadyCancelled_preserves_projection_high ctx observer _ victim hObjHigh
       (removeFromBlockingEndpoint_preserves_objects_invExt st victim e hObjInv)).trans
       (removeFromBlockingEndpoint_preserves_projection_high ctx observer st victim e hValid
-        hVictimHigh hQ hN hT hObjInv)
+        hVictimHigh hQ hN hT' hObjInv)
   | blockedOnReply ep =>
     exact cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer st victim tcb ep
       hB hValid hVictimHigh hObjInv hIdxComplete hCtxHigh (hOwed ep hB)
@@ -842,7 +850,7 @@ theorem cancelIpcBlocking_preserves_projection_high (ctx : LabelingContext)
     exact (restoreToReadyCancelled_preserves_projection_high ctx observer _ victim hObjHigh
       (removeFromNotificationWaitQueue_preserves_objects_invExt st victim hObjInv)).trans
       (removeFromNotificationWaitQueue_preserves_projection_high ctx observer st victim hValid
-        hVictimHigh hN hObjInv)
+        hVictimHigh hN hRings hObjInv)
 
 /-- **The teardown of a hidden victim is invisible on every core**: it writes
 objects alone (`cancelIpcBlocking_scheduler_eq`, `cancelIpcBlocking_machine_eq`),
@@ -853,7 +861,8 @@ theorem cancelIpcBlocking_preserves_projectionOnCore_high (ctx : LabelingContext
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hT : ∃ x, st.getTcb? victim = some x)
+    (hRings : waitRingsConsistent st)
+    (hT : ∃ x, st.getTcb? victim = some x ∧ x.ipcState = tcb.ipcState)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
     (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
@@ -865,7 +874,7 @@ theorem cancelIpcBlocking_preserves_projectionOnCore_high (ctx : LabelingContext
   have hM := cancelIpcBlocking_machine_eq st victim tcb
   exact projectStateOnCore_congr ctx observer
     (cancelIpcBlocking_preserves_projection_high ctx observer st victim tcb hValid hVictimHigh
-      hObjInv hQ hN hT hIdxComplete hCtxHigh hOwed)
+      hObjInv hQ hN hRings hT hIdxComplete hCtxHigh hOwed)
     (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl)
     (by rw [hM])
 
@@ -893,7 +902,8 @@ theorem cancelIpcBlockingOnCore_cancellation_NI
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hT : ∃ x, st.getTcb? victim = some x)
+    (hRings : waitRingsConsistent st)
+    (hT : ∃ x, st.getTcb? victim = some x ∧ x.ipcState = tcb.ipcState)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hHolderHigh : descheduledHolderHigh ctx observer st victim tcb)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
@@ -908,7 +918,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI
   rw [descheduleUnboundHolder_preserves_projection ctx observer st victim tcb hHolderHigh,
       cancelIpcBlockingMigrated_preserves_projection ctx observer victim tcb st hCtxHigh]
   exact cancelIpcBlocking_preserves_projection_high ctx observer st victim tcb hValid hVictimHigh
-    hObjInv hQ hN hT hIdxComplete hCtxHigh hOwed
+    hObjInv hQ hN hRings hT hIdxComplete hCtxHigh hOwed
 
 /-- **WS-SM SM6.E (∀-core form): the cross-core cancellation of a hidden victim
 is invisible on every core**, on every arm — the per-core teardown is
@@ -921,7 +931,8 @@ theorem cancelIpcBlockingOnCore_cancellation_NI_smp
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
-    (hT : ∃ x, st.getTcb? victim = some x)
+    (hRings : waitRingsConsistent st)
+    (hT : ∃ x, st.getTcb? victim = some x ∧ x.ipcState = tcb.ipcState)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hHolderHigh : descheduledHolderHigh ctx observer st victim tcb)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
@@ -941,7 +952,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI_smp
         hHolderHigh,
       cancelIpcBlockingMigrated_preserves_projectionOnCore ctx observer victim tcb st c hCtxHigh]
   exact cancelIpcBlocking_preserves_projectionOnCore_high ctx observer st victim tcb hValid
-    hVictimHigh hObjInv hQ hN hT hIdxComplete hCtxHigh hOwed c
+    hVictimHigh hObjInv hQ hN hRings hT hIdxComplete hCtxHigh hOwed c
 
 -- ============================================================================
 -- §6  WS-RR RR8.9 — the deschedule obligation, discharged from the labelling

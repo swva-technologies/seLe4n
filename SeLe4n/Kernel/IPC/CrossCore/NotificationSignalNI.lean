@@ -239,12 +239,18 @@ theorem notificationWaitOnCore_block_path_NI
       = .ok st2 := by
     rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk']; exact hTcb
   have hInv' := storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
-  have hA : WaitRing.RingFieldsAgree st.objects st2.objects :=
+  have hA : WaitRing.LeadsAgree st.objects st2.objects :=
     (ringFieldsAgree_of_storeObject_nonTcb (fun _ e => by rw [hObj] at e; cases e)
-      (fun _ e => by cases e) hObjInv hStore).trans
-    (ringFieldsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
-      (.blockedOnNotification notificationId)) (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) hInv' hTcb')
+      (fun _ e => by cases e) hObjInv hStore).leads.trans
+    (leadsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
+      (.blockedOnNotification notificationId))
+      (fun _ => ⟨rfl, rfl, rfl⟩) hInv' hTcb')
   have hLinkHigh := linkNtfnWaiter_preserves_projection_of_agree ctx observer hA
+    (.of_prev fun x => (tcbWordAt_of_modifyTcb (f := fun t => TCB.setIpcState
+      { t with pendingMessage := none } (.blockedOnNotification notificationId))
+      (fun _ => rfl) hInv' hTcb' x).trans
+      (tcbWordAt_of_storeObject_nonTcb (fun _ e => by rw [hObj] at e; cases e)
+        (fun _ e => by cases e) hObjInv hStore _ x))
     hWaiterObjHigh hRingHigh
   rw [notificationWaitHeadCode_of_objects hObj hBadge] at hLinkHigh
   rw [notificationWaitOnCore_block_eq notificationId waiter executingCore st ntfn tcb st' st2
@@ -286,12 +292,18 @@ theorem notificationWaitOnCore_block_path_NI_smp
       = .ok st2 := by
     rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk']; exact hTcb
   have hInv' := storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
-  have hA : WaitRing.RingFieldsAgree st.objects st2.objects :=
+  have hA : WaitRing.LeadsAgree st.objects st2.objects :=
     (ringFieldsAgree_of_storeObject_nonTcb (fun _ e => by rw [hObj] at e; cases e)
-      (fun _ e => by cases e) hObjInv hStore).trans
-    (ringFieldsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
-      (.blockedOnNotification notificationId)) (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) hInv' hTcb')
+      (fun _ e => by cases e) hObjInv hStore).leads.trans
+    (leadsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
+      (.blockedOnNotification notificationId))
+      (fun _ => ⟨rfl, rfl, rfl⟩) hInv' hTcb')
   have hLinkHigh := linkNtfnWaiter_preserves_projection_of_agree ctx observer hA
+    (.of_prev fun x => (tcbWordAt_of_modifyTcb (f := fun t => TCB.setIpcState
+      { t with pendingMessage := none } (.blockedOnNotification notificationId))
+      (fun _ => rfl) hInv' hTcb' x).trans
+      (tcbWordAt_of_storeObject_nonTcb (fun _ e => by rw [hObj] at e; cases e)
+        (fun _ e => by cases e) hObjInv hStore _ x))
     hWaiterObjHigh hRingHigh
   rw [notificationWaitHeadCode_of_objects hObj hBadge] at hLinkHigh
   show projectStateOnCore ctx observer

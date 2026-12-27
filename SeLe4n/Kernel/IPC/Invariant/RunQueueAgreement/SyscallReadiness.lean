@@ -104,9 +104,12 @@ theorem notificationWait_block_readyKeptStage {st st1 st2 : SystemState}
     (hS1 : storeObject notificationId (.notification n') st = .ok ((), st1))
     (hCode : n'.schedContextCode = ntfn.schedContextCode)
     (hS2 : storeTcbIpcStateAndMessage_fromTcb st1 waiter tcb s m = .ok st2)
-    (hCur : st.scheduler.currentOnCore c = some waiter) (hNI : isIdleThreadId waiter = false) :
+    (hCur : st.scheduler.currentOnCore c = some waiter) (hNI : isIdleThreadId waiter = false)
+    (hHd : headCode = ntfn.waitHeadCode) (hRings : waitRingsConsistent st)
+    (hU : SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode) :
     readyKeptStage (· = waiter) st
       (removeRunnableOnCore (linkNtfnWaiter st2 waiter headCode) waiter c) := by
+  intro hInv hRq
   have hC1 : st1.scheduler.currentOnCore c = some waiter :=
     currentOnCore_of_scheduler_eq (storeObject_scheduler_eq _ _ _ _ hS1) hCur
   have hC3 : (linkNtfnWaiter st2 waiter headCode).scheduler.currentOnCore c = some waiter :=
@@ -135,12 +138,16 @@ theorem notificationWait_block_readyKeptStage {st st1 st2 : SystemState}
     · cases hS2
     · rename_i hS; cases hS2; exact storeObject_tcb_readyKeptStage hS
   have hL3 := linkNtfnWaiter_runQueueStage (st := st2) (w := waiter) (headCode := headCode) rfl
+    (notificationWait_link_keepsQueued hN hT hS1 hS2 hHd hRings hU hInv)
   exact r2.trans w.1 ((readyKeptStage.of_stage hL3).trans hL3.1
-    (.of_dispatch (SystemState.RunQueueDispatchStage.descheduleCurrent _ c waiter hC3)))
+    (.of_dispatch (SystemState.RunQueueDispatchStage.descheduleCurrent _ c waiter hC3))) hInv hRq
 
 theorem notificationWaitOnCore_readyKeptStage (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (c : CoreId) (st : SystemState)
-    (hCur : st.scheduler.currentOnCore c = some waiter) (hNI : isIdleThreadId waiter = false) :
+    (hCur : st.scheduler.currentOnCore c = some waiter) (hNI : isIdleThreadId waiter = false)
+    (hRings : waitRingsConsistent st)
+    (hU : ∀ x : TCB, st.objects[waiter.toObjId]? = some (.tcb x) →
+      SeLe4n.Kernel.Concurrency.numCores ≤ x.runCoreCode) :
     readyKeptStage (· = waiter) st (notificationWaitOnCore notificationId waiter c st).1 := by
   unfold notificationWaitOnCore
   repeat' (first | split | dsimp only)
@@ -149,7 +156,8 @@ theorem notificationWaitOnCore_readyKeptStage (notificationId : SeLe4n.ObjId)
     | exact .of_stage ((storeObject_notificationOver_runQueueStage (by assumption)
          (by assumption)).trans (storeTcbIpcState_runQueueStage (by assumption) rfl))
     | exact notificationWait_block_readyKeptStage (by assumption) (by assumption)
-         (by assumption) (by first | rfl | simp_all) (by assumption) hCur hNI
+         (by assumption) (by first | rfl | simp_all) (by assumption) hCur hNI rfl hRings
+         (hU _ (lookupTcb_some_objects _ _ _ (by assumption)))
 
 /-- The fault reply's outcome blocks no thread: a restart frame, or the abandon's
 deschedule and `.Inactive` mark. -/
@@ -162,24 +170,6 @@ theorem faultReplyApplyOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} (st 
       (f := fun tcb => ((tcb.withRestartFrame _).setPendingFault none)) _ _ (fun _ _ => rfl))
   · unfold faultAbandonOnCore faultAbandonCore
     exact removeRunnableThenWrite_readyKeptStage _ _ _ _ fun _ h => h
-
-/-- The reply leg's answer to its caller links the run queues for any start:
-the ordinary staging and the restart are stages, the abandon a deschedule then
-an off-queue write. -/
-theorem replyRecvAnswerCaller_runQueueLinkStage (answer : Option Architecture.FaultReplyOutcome)
-    (st : SystemState) (prevCaller : SeLe4n.ThreadId) (capInfo : Nat) :
-    SystemState.RunQueueLinkStage st (replyRecvAnswerCaller answer st prevCaller capInfo) := by
-  cases answer with
-  | none => exact (stageDeliveredMessage_runQueueStage _ _ _).1
-  | some o =>
-    show SystemState.RunQueueLinkStage st (faultReplyApplyOnCore st prevCaller o)
-    unfold faultReplyApplyOnCore
-    split
-    · exact (SystemState.RunQueueStage.updateTcb
-        (f := fun tcb => ((tcb.withRestartFrame _).setPendingFault none)) _ _ (fun _ _ => rfl)).1
-    · unfold faultAbandonOnCore faultAbandonCore
-      exact (SystemState.RunQueueStage.runDescheduleOnCore _ _ _).1.trans
-        (SystemState.RunQueueLinkStage.updateTcb _ _ (fun _ _ => rfl))
 
 /-- The reply leg's answer blocks no thread. -/
 theorem replyRecvAnswerCaller_readyKeptStage {S : SeLe4n.ThreadId → Prop}
@@ -274,11 +264,13 @@ theorem endpointReplyRecvOnCore_readyKeptStage {answer : Option Architecture.Fau
     {c : CoreId}
     {st st' : SystemState} {s : CapTransferSummary}
     (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
-    (hQ : queueHeadBlockedConsistent st)
+    (hQ : queueHeadBlockedConsistent st) (hRings : waitRingsConsistent st)
     (hCur : st.scheduler.currentOnCore c = some tid) (hNI : isIdleThreadId tid = false)
     (h : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant c st =
       .ok (s, st')) :
     readyKeptStage (· = tid) st st' := by
+  have hRings1 := endpointReplyOnCore_preserves_waitRingsConsistent tid prevCaller msg c st
+    hRings hInv hRf
   have hPrev : ∀ sgi?, (endpointReplyOnCore tid prevCaller msg c st).2 = .ok sgi? →
       (endpointReplyOnCore tid prevCaller msg c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
@@ -304,9 +296,10 @@ theorem endpointReplyRecvOnCore_readyKeptStage {answer : Option Architecture.Fau
       queueHeadBlockedConsistent (endpointReplyOnCore tid prevCaller msg c st).1 := fun _ hOk =>
     endpointReplyOnCore_preserves_queueHeadBlockedConsistent tid prevCaller msg c st hInv hQ hOk
   unfold endpointReplyRecvAnsweringOnCore at h
-  generalize endpointReplyOnCore tid prevCaller msg c st = p at hE h hC1 hInv1 hEB hCB hQ1 hPrev
+  generalize endpointReplyOnCore tid prevCaller msg c st = p
+    at hE h hC1 hInv1 hEB hCB hQ1 hPrev hRings1
   obtain ⟨st1, r⟩ := p
-  dsimp only at hE hC1 hInv1 hEB hCB hQ1 hPrev
+  dsimp only at hE hC1 hInv1 hEB hCB hQ1 hPrev hRings1
   cases r with
   | error => cases h
   | ok sgi =>
@@ -356,14 +349,22 @@ theorem endpointReplyRecvOnCore_readyKeptStage {answer : Option Architecture.Fau
   obtain ⟨hHa, hCura, hActa⟩ := replyRecvAnswerCaller_receiveEntryFacts answer xs.capInfo hIp hH2
     ((hPC c).trans hC1) hAp hNe
   obtain ⟨hIa, hRa⟩ := AS.1.links hIp hRp
-  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at AS AK hHa hCura hActa hIa hRa h
+  have hRingsA := (replyRecvAnswerState_waitRingsConsistent answer st tid prevCaller grant rid
+    st1 st1q st1p ret xs hRings1 hInv1 hPop hX hRp).1
+  generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
+    at AS AK hHa hCura hActa hIa hRa hRingsA h
   -- seL4-MCS `receiveIPC`'s `maybeReturnSchedContext`, before the receive leg.
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
   obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts true hIa hHa hCura hActa
+  have hPre := (((hE.trans hPopS).entry.trans AS).trans RR.entry)
+  have hDR := hPre.2 hInv hRf (hPre.1.links hInv hRf).2 hD
+  have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent true st1a tid hIa hRingsA
   have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
+    (receiveReturnSchedContext true st1a tid) hHR hRingsR
+    (fun _ hx => hDR.unqueued hCurR hx) hCurR hNI hActR
   have rR := endpointReceiveDualWithCapsOnCore_readyKeptStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
+    (receiveReturnSchedContext true st1a tid) hHR hRingsR
+    (fun _ hx => hDR.unqueued hCurR hx) hCurR hNI hActR
   generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) = q at hR rR h
   obtain ⟨st2, r2⟩ := q
@@ -641,11 +642,11 @@ theorem priorityRescheduleOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {
 
 theorem applyPriorityChangeOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     {st st' : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB} {p : SeLe4n.Priority} {ec : CoreId}
-    {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)} (hRings : waitRingsConsistent st)
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb p ec b =
       .ok (st', sgi?)) : readyKeptStage S st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  have A := (((reprioritiseThread_runQueueStage st tid tcb p).trans
+  have A := (((reprioritiseThread_runQueueStage st tid tcb p hRings).trans
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid p
       (determineTargetCore st tid))).trans
     ((markKeyChangeFor_runQueueStage _ tid tcb.schedKey)))
@@ -653,7 +654,7 @@ theorem applyPriorityChangeOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
 
 theorem setPriorityOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st' : SystemState}
     {vCallerTid vTargetTid : SeLe4n.ValidThreadId} {p : SeLe4n.Priority} {ec : CoreId}
-    {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    {sgi? : Option (CoreId × Concurrency.SgiKind)} (hRings : waitRingsConsistent st)
     (h : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid p ec =
       .ok (st', sgi?)) : readyKeptStage S st st' := by
   unfold SchedContext.PriorityManagement.setPriorityOnCore at h
@@ -661,13 +662,13 @@ theorem setPriorityOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st' 
   · split at h
     · cases h
     · split at h
-      · exact applyPriorityChangeOnCore_readyKeptStage h
+      · exact applyPriorityChangeOnCore_readyKeptStage hRings h
       · cases h
   · cases h
 
 theorem setMCPriorityOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st' : SystemState}
     {vCallerTid vTargetTid : SeLe4n.ValidThreadId} {p : SeLe4n.Priority} {ec : CoreId}
-    {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    {sgi? : Option (CoreId × Concurrency.SgiKind)} (hRings : waitRingsConsistent st)
     (h : SchedContext.PriorityManagement.setMCPriorityOnCore st vCallerTid vTargetTid p ec =
       .ok (st', sgi?)) : readyKeptStage S st st' := by
   unfold SchedContext.PriorityManagement.setMCPriorityOnCore at h
@@ -681,7 +682,11 @@ theorem setMCPriorityOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
           (t' := { targetTcb with maxControlledPriority := p })
           hTarget (fun _ => by rfl) (SystemState.rewriteAdmissible_tcb hTarget _)
         split at h
-        · exact (readyKeptStage.of_stage hS).trans hS.1 (applyPriorityChangeOnCore_readyKeptStage h)
+        · exact fun hInv => (readyKeptStage.of_stage hS).trans hS.1
+            (applyPriorityChangeOnCore_readyKeptStage
+              (waitRingsConsistent_rewriteObject_tcb_keeping hInv
+                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget) _ hRings rfl
+                (WaitRing.SameRingFields.refl _) rfl) h) hInv
         · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact .of_stage hS
       · cases h
   · cases h
@@ -835,14 +840,15 @@ ready, the chain revert is a stage, the removal's two off-queue writes keep the
 IPC state, and `tcbReleaseRemove` writes release links alone. -/
 theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId}
-    {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    {sgi? : Option (CoreId × Concurrency.SgiKind)} (hRings : waitRingsConsistent st)
     (hStep : suspendThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
     readyKeptStage S st st' := by
   simp only [suspendThreadOnCore] at hStep
   split at hStep
   case h_2 => exact absurd hStep (by simp)
   case h_1 tcb hT =>
-    have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb
+    have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
+      (cancelVictimWaits.of_getTcb hT)
     split at hStep
     case isTrue => cases hStep; exact readyKeptStage.refl st
     case isFalse hA =>
@@ -885,64 +891,94 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
 
 /-! ### The finalising deletes -/
 
-/-- A kernel entry from `st` that keeps readiness off `S`, extended by a stage. -/
-theorem readyEntry_stage {S : SeLe4n.ThreadId → Prop} {st s s' : SystemState}
-    (h : SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s)
-    (X : SystemState.RunQueueStage s s') :
-    SystemState.RunQueueEntryStage st s' ∧ readyKeptStage S st s' :=
-  ⟨h.1.trans X.entry, h.2.trans h.1.1 (.of_stage X)⟩
+/-- WS-WQ WQ3.3: **a kernel entry's delete chain so far**: the rings it reached,
+its run-queue stage, and the readiness it kept off `S`.  A cancel's removal
+from a wait ring rewrites its neighbours' shared link pair, which is safe only
+while a ring waiter is on no run queue (`waitRingsConsistent`), so the chain
+carries the rings beside the stage, as `deleteChainRunQueueCarried` does. -/
+abbrev ReadyChain (S : SeLe4n.ThreadId → Prop) (st s : SystemState) : Prop :=
+  deleteChainRunQueueCarried st s ∧ readyKeptStage S st s
+
+/-- The start of a kernel entry: nothing yet. -/
+theorem ReadyChain.refl {S : SeLe4n.ThreadId → Prop} {st : SystemState}
+    (hRings : waitRingsConsistent st) : ReadyChain S st st :=
+  ⟨deleteChainRunQueueCarried.start hRings, .refl _⟩
+
+/-- A chain extended by a step whose rings and stage are carried and whose
+readiness is kept. -/
+theorem ReadyChain.step {S : SeLe4n.ThreadId → Prop} {st s s' : SystemState}
+    (h : ReadyChain S st s) (C : deleteChainRunQueueCarried st s')
+    (r : readyKeptStage S s s') : ReadyChain S st s' :=
+  ⟨C, h.2.trans h.1.2.1 r⟩
 
 /-- **An endpoint waiter's cancel blocks no thread**: the restart and wake of a
 waiter with no fault, a stage, or the faulted waiter's head pop, a stage, then
 its `.ready` and `Inactive` write, which keeps every ready thread ready. -/
-theorem storeEndpointWaiterCancelled_readyEntry {S : SeLe4n.ThreadId → Prop}
-    {st s : SystemState} {endpointId : SeLe4n.ObjId} {ep : Endpoint}
+theorem storeEndpointWaiterCancelled_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {s : SystemState} {endpointId : SeLe4n.ObjId} {ep : Endpoint}
     {t : SeLe4n.ThreadId} {tcb : TCB}
-    (h : SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s)
     (hE : s.getEndpoint? endpointId = some ep)
     (hH : ep.waitHead = some t) (hT : s.getTcb? t = some tcb)
-    (hC : endpointWaiterCancellable s endpointId t tcb = true) (faulted : Bool) :
-    SystemState.RunQueueEntryStage st (storeEndpointWaiterCancelled s endpointId t faulted) ∧
-      readyKeptStage S st (storeEndpointWaiterCancelled s endpointId t faulted) := by
-  have hX := storeEndpointWaiterCancelled_runQueueEntryStage s endpointId ep t tcb
-    hE hH hT hC faulted
-  refine ⟨h.1.trans hX, h.2.trans h.1.1 ?_⟩
+    (hC : endpointWaiterCancellable s endpointId t tcb = true) (hRings : waitRingsConsistent s)
+    (faulted : Bool) :
+    readyKeptStage S s (storeEndpointWaiterCancelled s endpointId t faulted) := by
   unfold storeEndpointWaiterCancelled
   split
-  · have P := storePopHead_runQueueStage_of_cancellable s endpointId ep t tcb hE hH hT hC
+  · have P := storePopHead_runQueueStage_of_cancellable s endpointId ep t tcb hE hH hT hC hRings
     unfold storeEndpointWaiterFaulted
     exact (readyKeptStage.of_stage P).trans P.1
       (.updateTcb _ t faultedEndpointWaiterTcb (fun x _ => faultedEndpointWaiterTcb_ipcState x))
   · exact .of_stage (storeEndpointWaiterRestarted_runQueueStage s endpointId ep t tcb
-      hE hH hT hC)
+      hE hH hT hC hRings)
 
-/-- **A finalisation blocks no thread**: every cancel makes its thread ready or
-keeps it, and every other step is a stage or the suspend's deschedule and
-off-queue `.Inactive` mark, which keeps the IPC state. -/
-theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : UInt64)
-    {st s : SystemState} (h : SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s) :
-    SystemState.RunQueueEntryStage st (finaliseFinalObject target s) ∧
-      readyKeptStage S st (finaliseFinalObject target s) :=
-  finaliseFinalObject_closed (fun s => SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s)
-    (fun e s ep t tcb h hE hH hT hC =>
-      storeEndpointWaiterCancelled_readyEntry h hE hH hT hC _)
-    (fun n s _ t tcb h _ _ hT hC =>
-      readyEntry_stage h (notificationWaiterCancel_runQueueStage s n t tcb hT hC))
-    (fun n s _ t h _ _ hCode hIn => by
+/-- **Every step of a finalisation's walk extends a ready chain**: each step's
+rings and stage are the run-queue walk's (`finaliseRingsStage_cases`), and each
+step keeps readiness -- every cancel makes its thread ready or keeps it, and
+every other step is a stage or the suspend's deschedule and off-queue
+`.Inactive` mark, which keeps the IPC state. -/
+theorem finaliseReadyChain_cases {S : SeLe4n.ThreadId → Prop} (st : SystemState)
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined) :
+    (∀ (endpointId : SeLe4n.ObjId) (s : SystemState) (ep : Endpoint) (t : SeLe4n.ThreadId)
+      (tcb : TCB), ReadyChain S st s →
+      s.getEndpoint? endpointId = some ep → ep.waitHead = some t →
+      s.getTcb? t = some tcb → endpointWaiterCancellable s endpointId t tcb = true →
+      ReadyChain S st (storeEndpointWaiterCancelled s endpointId t tcb.pendingFault.isSome)) ∧
+    (∀ (notificationId : SeLe4n.ObjId) (s : SystemState) (n : Notification) (t : SeLe4n.ThreadId)
+      (tcb : TCB), ReadyChain S st s →
+      s.getNotification? notificationId = some n → n.waitHead = some t →
+      s.getTcb? t = some tcb → notificationWaiterCancellable s notificationId t tcb = true →
+      ReadyChain S st (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking s t tcb) t)) ∧
+    FinaliseUnbindStep (ReadyChain S st) ∧ FinaliseScDescheduleStep (ReadyChain S st) ∧
+    FinaliseScReleaseStep (ReadyChain S st) ∧
+    FinaliseNotificationCancelStep (ReadyChain S st) ∧
+    FinaliseEndpointCancelStep (ReadyChain S st) ∧ FinaliseSuspendStep (ReadyChain S st) ∧
+    FinaliseReleaseStep (ReadyChain S st) ∧ FinaliseUnstackStep (ReadyChain S st) ∧
+    FinaliseReplyStep (ReadyChain S st) ∧ FinaliseUnstashStep (ReadyChain S st) ∧
+    FinaliseYieldStep (ReadyChain S st) ∧ FinaliseUnheldStep (ReadyChain S st) ∧
+    FinaliseCutStep (ReadyChain S st) ∧ FinaliseNotificationLinkStep (ReadyChain S st) := by
+  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16⟩ :=
+    finaliseRingsStage_cases st hInv hR
+  obtain ⟨c13a, c13b⟩ := c13
+  exact ⟨
+    (fun e s ep t tcb h hE hH hT hC => h.step (c1 e s ep t tcb h.1 hE hH hT hC)
+      (storeEndpointWaiterCancelled_readyKeptStage hE hH hT hC h.1.1 _)),
+    (fun n s nt t tcb h hN hH hT hC => h.step (c2 n s nt t tcb h.1 hN hH hT hC)
+      (.of_stage (notificationWaiterCancel_runQueueStage s n t tcb hT hC h.1.1))),
+    (fun n s nt t h hN hBt hCode hIn => h.step (c3 n s nt t h.1 hN hBt hCode hIn) (by
       have hSpec := unbindNotification_of_inPlace s t hIn
       rw [hCode] at hSpec
-      exact readyEntry_stage h (unbindNotification_runQueueStage hSpec))
-    (fun s t _ h _ _ _ => readyEntry_stage h (descheduleAt_runQueueStage s t _))
-    (fun _ _ _ _ _ _ h _ _ _ _ hOk => readyEntry_stage h (cancelBoundDonationOnCore_runQueueStage hOk))
-    (fun s _ t tcb _ h _ hB _ _ => readyEntry_stage h (cancelIpcBlocking_runQueueStage s t tcb
-      (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hB])))
-    (fun s e q t ep tcb h hT hE hC =>
-      readyEntry_stage h (storeEndpointBlockedCancelled_runQueueStage s e q t ep tcb hT hE hC))
-    (fun s t tcb h hT hS _ hId =>
-      ⟨h.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId),
-        h.2.trans h.1.1 (descheduleAtThenWrite_readyKeptStage s t _ finalisedSuspendMark
-          fun _ h => h)⟩)
-    (fun s t h => readyEntry_stage h (SystemState.RunQueueStage.of_frameLive
+      exact .of_stage (unbindNotification_runQueueStage hSpec))),
+    (fun s t x h a b c => h.step (c4 s t x h.1 a b c) (.of_stage (descheduleAt_runQueueStage s t _))),
+    (fun a b c d e f h g i j k hOk => h.step (c5 a b c d e f h.1 g i j k hOk)
+      (.of_stage (cancelBoundDonationOnCore_runQueueStage hOk))),
+    (fun s n t tcb nt h hT hI hN hX => h.step (c6 s n t tcb nt h.1 hT hI hN hX)
+      (.of_stage (cancelIpcBlocking_runQueueStage s t tcb h.1.1 (cancelVictimWaits.of_getTcb hT)
+        (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hI])))),
+    (fun s e q t ep tcb h hT hE hC => h.step (c7 s e q t ep tcb h.1 hT hE hC)
+      (.of_stage (storeEndpointBlockedCancelled_runQueueStage s e q t ep tcb hT hE hC h.1.1))),
+    (fun s t tcb h hT hS hI hId => h.step (c8 s t tcb h.1 hT hS hI hId)
+      (descheduleAtThenWrite_readyKeptStage s t _ finalisedSuspendMark fun _ h => h)),
+    (fun s t h => h.step (c9 s t h.1) (.of_stage (SystemState.RunQueueStage.of_frameLive
       (st' := finaliseThreadReleaseCores s t)
       (finaliseThreadReleaseCores_objects s t)
       (by rw [finaliseThreadReleaseCores_scheduler]) (by rw [finaliseThreadReleaseCores_scheduler])
@@ -954,80 +990,115 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
         · cases hU
         · exact Or.inl hU)
       (by rw [finaliseThreadReleaseCores_scheduler])
-      (by rw [finaliseThreadReleaseCores_scheduler])))
-    (fun _ s1 x _ _ _ h _ _ hR _ hS _ _ _ _ =>
-      readyEntry_stage h ((storeObject_replyOver_runQueueStage hR hS).trans
-        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)))
-    (fun s _ _ c t h _ _ _ _ => readyEntry_stage h (cancelIpcBlockingReclaimed_runQueueStage s c t))
-    (fun s _ _ tid _ h _ _ e => e ▸ readyEntry_stage h
-      (SystemState.RunQueueStage.updateTcb s tid (f := TCB.stashCleared) (fun _ _ => rfl)))
-    ⟨fun s t h => readyEntry_stage h (SystemState.cancelYieldTo_runQueueStage s t),
-     fun s c h => readyEntry_stage h (SystemState.completeYieldFrom_runQueueStage s c)⟩
-    (fun s _ r c _ h _ _ _ _ => readyEntry_stage h (finaliseReplyUnheldPop_runQueueStage s r c))
-    (fun s _ _ _ t h _ _ _ _ => readyEntry_stage h (cutCancelledCallerHead_runQueueStage s t))
-    (fun s c h => readyEntry_stage h (unbindSchedContextNotification_runQueueStage s c))
-    target s h
+      (by rw [finaliseThreadReleaseCores_scheduler])))),
+    (fun a s1 x b c d h e f hR g hS i j k l => h.step (c10 a s1 x b c d h.1 e f hR g hS i j.1 k l)
+      (.of_stage ((storeObject_replyOver_runQueueStage hR hS).trans
+        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)))),
+    (fun s a b c t h d e hT f => h.step (c11 s a b c t h.1 d e hT f)
+      (.of_stage (cancelIpcBlockingReclaimed_runQueueStage s c t h.1.1
+        (cancelVictimWaits.of_getTcb hT)))),
+    (fun s a b tid d h f g e => h.step (c12 s a b tid d h.1 f g e) (by
+      subst e
+      exact .of_stage (SystemState.RunQueueStage.updateTcb s tid (f := TCB.stashCleared)
+        (fun _ _ => rfl)))),
+    ⟨fun s t h => h.step (c13a s t h.1) (.of_stage (SystemState.cancelYieldTo_runQueueStage s t)),
+     fun s c h => h.step (c13b s c h.1) (.of_stage (SystemState.completeYieldFrom_runQueueStage s c))⟩,
+    (fun s a r c b h d e f g => h.step (c14 s a r c b h.1 d e f g)
+      (.of_stage (finaliseReplyUnheldPop_runQueueStage s r c))),
+    (fun s a b d t h e f g i => h.step (c15 s a b d t h.1 e f g i)
+      (.of_stage (cutCancelledCallerHead_runQueueStage s t))),
+    (fun s c h => h.step (c16 s c h.1) (.of_stage (unbindSchedContextNotification_runQueueStage s c)))⟩
 
-theorem cspaceDeleteSlotFinalising_readyEntry {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
-    {addr : CSpaceAddr} {st s s' : SystemState}
-    (hQ : SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s)
-    (h : cspaceDeleteSlotFinalising ec addr s = .ok ((), s')) :
-    SystemState.RunQueueEntryStage st s' ∧ readyKeptStage S st s' := by
+/-- **A finalisation blocks no thread**: every step of its walk extends the
+chain (`finaliseReadyChain_cases`). -/
+theorem finaliseFinalObject_readyChain {S : SeLe4n.ThreadId → Prop} (target : UInt64)
+    {st s : SystemState} (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (h : ReadyChain S st s) : ReadyChain S st (finaliseFinalObject target s) := by
+  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16⟩ :=
+    finaliseReadyChain_cases (S := S) st hInv hR
+  exact finaliseFinalObject_closed (ReadyChain S st) c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12
+    c13 c14 c15 c16 target s h
+
+/-- A finalising delete's slot delete and page teardown extend the chain: link
+frames and stages. -/
+theorem cspaceDeleteSlotTeardown_readyChain {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
+    {addr : CSpaceAddr} {st s st1 st2 : SystemState} {named : List SeLe4n.ObjId}
+    {pages : List MappedPage} (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hQ : ReadyChain S st s)
+    (hD : cspaceDeleteSlot addr s = .ok ((), st1))
+    (hF : finaliseDestroyedCapabilities ec named pages st1 = .ok ((), st2)) : ReadyChain S st st2 := by
+  obtain ⟨hIs, -⟩ := hQ.1.2.1 hInv hR
+  have hI1 := cspaceDeleteSlot_preserves_objects_invExt s st1 addr hIs hD
+  have X := (cspaceDeleteSlot_runQueueStage hD).trans (finaliseDestroyedCapabilities_runQueueStage hF)
+  exact hQ.step
+    ⟨((ReachLinkFrame.cspaceDeleteSlot hIs hD).trans
+        (ReachLinkFrame.finaliseDestroyedCapabilities hI1 hF)).rings hQ.1.1,
+      hQ.1.2.trans X.entry⟩ (.of_stage X)
+
+theorem cspaceDeleteSlotFinalising_readyChain {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
+    {addr : CSpaceAddr} {st s s' : SystemState} (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hQ : ReadyChain S st s)
+    (h : cspaceDeleteSlotFinalising ec addr s = .ok ((), s')) : ReadyChain S st s' := by
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr s s' h
+  have Q2 : ReadyChain S st st2 := cspaceDeleteSlotTeardown_readyChain hInv hR hQ hD hF
+  have C := deleteChainRunQueueCarried.retire hInv hR ec (slotRetireTarget s addr.cnode addr.slot)
+    (s.slotFinalObject addr.cnode addr.slot) Q2.1
   rcases retireFinalisedObject_cases ec (slotRetireTarget s addr.cnode addr.slot)
     (s.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
-  · rw [hE]
-    exact readyEntry_stage (readyEntry_stage hQ ((cspaceDeleteSlot_runQueueStage hD).trans
-      (finaliseDestroyedCapabilities_runQueueStage hF))) (retireIrqNode_runQueueStage st2 _)
-  · rw [hE]
-    exact readyEntry_stage (finaliseFinalObject_readyEntry _ (readyEntry_stage hQ
-      ((cspaceDeleteSlot_runQueueStage hD).trans (finaliseDestroyedCapabilities_runQueueStage hF))))
-      (retireFinalObject_runQueueStage ec _ _ _)
+  · rw [hE] at C ⊢
+    exact Q2.step C (.of_stage (retireIrqNode_runQueueStage st2 _))
+  · rw [hE] at C ⊢
+    exact (finaliseFinalObject_readyChain _ hInv hR Q2).step C
+      (.of_stage (retireFinalObject_runQueueStage ec _ _ _))
 
-/-- The start of a kernel entry: nothing yet. -/
-theorem readyEntry_refl {S : SeLe4n.ThreadId → Prop} (st : SystemState) :
-    SystemState.RunQueueEntryStage st st ∧ readyKeptStage S st st :=
-  ⟨⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩, .refl _⟩
+/-- A finalising delete chain from `st`: each delete, finalisation and exchange
+a step of the chain. -/
+theorem FinalisingDeleteChain.readyChain {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
+    {st s : SystemState} (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hRings : waitRingsConsistent st) (hC : FinalisingDeleteChain ec st s) : ReadyChain S st s :=
+  hC.closed (ReadyChain S st)
+    (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyChain hInv hR hQ hD)
+    (fun _ _ hQ => finaliseFinalObject_readyChain _ hInv hR hQ)
+    (fun a b s hQ _ _ => hQ.step (deleteChainRunQueueCarried.exchange hInv hR a b s hQ.1)
+      (.of_stage (exchangeSlots_runQueueStage s a b)))
+    (ReadyChain.refl hRings)
 
 theorem cspaceRevokeCdtFinalising_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
-    {addr : CSpaceAddr} {st st' : SystemState}
+    {addr : CSpaceAddr} {st st' : SystemState} (hRings : waitRingsConsistent st)
     (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : readyKeptStage S st st' :=
-  (cspaceRevokeCdtFinalising_closed (fun s => SystemState.RunQueueEntryStage st s ∧
-      readyKeptStage S st s)
-    (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
-    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
-    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b)) (readyEntry_refl st) h).2
+  fun hInv hR => (cspaceRevokeCdtFinalising_closed (ReadyChain S st)
+    (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyChain hInv hR hQ hD)
+    (fun _ _ hQ => finaliseFinalObject_readyChain _ hInv hR hQ)
+    (fun a b s hQ _ _ => hQ.step (deleteChainRunQueueCarried.exchange hInv hR a b s hQ.1)
+      (.of_stage (exchangeSlots_runQueueStage s a b)))
+    (ReadyChain.refl hRings) h).2 hInv hR
 
 theorem copyThreadSpacesZombie_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
     {st st' : SystemState} {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr}
-    (h : copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') : readyKeptStage S st st' :=
-  (copyThreadSpacesZombie_closed (fun s => SystemState.RunQueueEntryStage st s ∧
-      readyKeptStage S st s)
-    (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
-    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
-    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b))
-    (fun _ _ hQ hS => readyEntry_stage hQ (copyThreadSpaces_runQueueStage hS))
-    (readyEntry_refl st) h).2
+    (hRings : waitRingsConsistent st)
+    (h : copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
+    readyKeptStage S st st' := fun hInv hR => by
+  rcases copyThreadSpacesZombie_cases h with h1 | ⟨s, hC, rfl | h2⟩
+  · exact readyKeptStage.of_stage (copyThreadSpaces_runQueueStage h1) hInv hR
+  · exact (hC.readyChain hInv hR hRings).2 hInv hR
+  · have Q : ReadyChain S st s := hC.readyChain hInv hR hRings
+    exact Q.2.trans Q.1.2.1 (.of_stage (copyThreadSpaces_runQueueStage h2)) hInv hR
 
-/-- The zombie delete as a stage pair, for a step that continues after it. -/
-theorem cspaceDeleteSlotZombie_readyEntry {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
-    {addr : CSpaceAddr} {st st' : SystemState}
-    (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) :
-    SystemState.RunQueueEntryStage st st' ∧ readyKeptStage S st st' :=
-  cspaceDeleteSlotZombie_closed (fun s => SystemState.RunQueueEntryStage st s ∧
-      readyKeptStage S st s)
-    (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
-    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
-    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b)) (readyEntry_refl st) h
+/-- The zombie delete as a chain, for a step that continues after it. -/
+theorem cspaceDeleteSlotZombie_readyChain {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
+    {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hRings : waitRingsConsistent st)
+    (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : ReadyChain S st st' :=
+  cspaceDeleteSlotZombie_closed (ReadyChain S st)
+    (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyChain hInv hR hQ hD)
+    (fun _ _ hQ => finaliseFinalObject_readyChain _ hInv hR hQ)
+    (fun a b s hQ _ _ => hQ.step (deleteChainRunQueueCarried.exchange hInv hR a b s hQ.1)
+      (.of_stage (exchangeSlots_runQueueStage s a b)))
+    (ReadyChain.refl hRings) h
 
 theorem cspaceDeleteSlotZombie_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
-    {addr : CSpaceAddr} {st st' : SystemState}
+    {addr : CSpaceAddr} {st st' : SystemState} (hRings : waitRingsConsistent st)
     (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : readyKeptStage S st st' :=
-  (cspaceDeleteSlotZombie_closed (fun s => SystemState.RunQueueEntryStage st s ∧
-      readyKeptStage S st s)
-    (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
-    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
-    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b)) (readyEntry_refl st) h).2
+  fun hInv hR => (cspaceDeleteSlotZombie_readyChain hInv hR hRings h).2 hInv hR
 
 /-! ### The dispatch -/
 
@@ -1038,7 +1109,8 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
-    (hD : st.currentDequeuedUnique) (hReady : st.retypeReady) (hStep : k st = .ok ((), st')) :
+    (hD : st.currentDequeuedUnique) (hReady : st.retypeReady) (hRings : waitRingsConsistent st)
+    (hStep : k st = .ok ((), st')) :
     readyKeptStage S st st' := by
   unfold dispatchCapabilityOnly at hArm
   cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
@@ -1069,15 +1141,17 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     case irqHandler line =>
       obtain ⟨_, _, -, hN⟩ := irqHandlerSetNotificationFromCap_ok _ _ _ _ _ _ hStep
       obtain ⟨-, st1, -, -, -, hZ, hC | rfl⟩ := irqHandlerSetNotification_ok_cases hN
-      · exact (readyEntry_stage (cspaceDeleteSlotZombie_readyEntry hZ)
-          (cspaceCopy_runQueueStage hC)).2
-      · exact (readyEntry_stage (cspaceDeleteSlotZombie_readyEntry hZ)
-          (cspaceCopyPerform_runQueueStage _ _ _ _)).2
+      · exact fun hInv hR => (cspaceDeleteSlotZombie_readyChain hInv hR hRings hZ |>.2.trans
+          (cspaceDeleteSlotZombie_readyChain (S := S) hInv hR hRings hZ).1.2.1
+          (.of_stage (cspaceCopy_runQueueStage hC))) hInv hR
+      · exact fun hInv hR => (cspaceDeleteSlotZombie_readyChain hInv hR hRings hZ |>.2.trans
+          (cspaceDeleteSlotZombie_readyChain (S := S) hInv hR hRings hZ).1.2.1
+          (.of_stage (cspaceCopyPerform_runQueueStage _ _ _ _))) hInv hR
     all_goals try cases hStep
   case irqHandlerClear =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
-      exact cspaceDeleteSlotZombie_readyKeptStage (irqHandlerClear_ok hStep).2
+      exact cspaceDeleteSlotZombie_readyKeptStage hRings (irqHandlerClear_ok hStep).2
     all_goals try cases hStep
   case cspaceDelete =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1089,7 +1163,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           simp only [hDec] at hStep
           split at hStep
           · cases hStep
-          exact cspaceDeleteSlotZombie_readyKeptStage hStep
+          exact cspaceDeleteSlotZombie_readyKeptStage hRings hStep
     all_goals try cases hStep
   case cspaceRevoke =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1101,7 +1175,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           simp only [hDec] at hStep
           split at hStep
           · cases hStep
-          exact cspaceRevokeCdtFinalising_readyKeptStage hStep
+          exact cspaceRevokeCdtFinalising_readyKeptStage hRings hStep
     all_goals try cases hStep
   case mintReplyCap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1355,7 +1429,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                   obtain ⟨stU, sgiU⟩ := pair
                   simp only [hSus] at hStep
                   cases hStep
-                  exact suspendThreadOnCore_readyKeptStage hSus
+                  exact suspendThreadOnCore_readyKeptStage hRings hSus
     all_goals try cases hStep
   case tcbResume =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1381,8 +1455,9 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                   (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage st vtid.val))
                   (resumeThreadOnCore_readyKeptStage hRes)
               · exact readyKeptStage.trans
-                  (suspendThreadOnCore_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVal) hSus).1
-                  (suspendThreadOnCore_readyKeptStage hSus)
+                  (suspendThreadOnCore_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVal)
+                    hRings hSus).1
+                  (suspendThreadOnCore_readyKeptStage hRings hSus)
                   (readyKeptStage.trans (retirePendingFaultForResume_runQueueStage st1 vtid.val).1
                     (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage st1 vtid.val))
                     (resumeThreadOnCore_readyKeptStage hRes))
@@ -1413,7 +1488,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact setPriorityOnCore_readyKeptStage hSet
+                      exact setPriorityOnCore_readyKeptStage hRings hSet
     all_goals try cases hStep
   case tcbSetMCPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1440,7 +1515,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact setMCPriorityOnCore_readyKeptStage hSet
+                      exact setMCPriorityOnCore_readyKeptStage hRings hSet
     all_goals try cases hStep
   case tcbSetIPCBuffer =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1511,7 +1586,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                   | ok stU =>
                       simp only [hSet] at hStep
                       cases hStep
-                      exact copyThreadSpacesZombie_readyKeptStage hSet
+                      exact copyThreadSpacesZombie_readyKeptStage hRings hSet
     all_goals try cases hStep
   case pageTableMap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1567,7 +1642,7 @@ theorem endpointSendCrossCoreDispatchChecked_readyKeptStage (ctx : LabelingConte
   all_goals first
     | exact .refl _
     | exact endpointSendDualWithCapsOnCore_readyKeptStage _ _ _ _ _ P.endpointHeads
-        P.current P.notIdle
+        P.rings P.unqueued P.current P.notIdle
 
 theorem endpointCallCrossCoreDispatchChecked_readyKeptStage (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
@@ -1578,7 +1653,7 @@ theorem endpointCallCrossCoreDispatchChecked_readyKeptStage (ctx : LabelingConte
   unfold endpointCallCrossCoreDispatchChecked
   split
   · exact endpointCallCrossCoreDispatch_readyKeptStage _ _ _ _ _ P.endpointHeads
-      P.current P.notIdle
+      P.rings P.unqueued P.current P.notIdle
   · exact .refl _
 
 theorem notificationWaitCrossCoreDispatchChecked_readyKeptStage (ctx : LabelingContext)
@@ -1590,7 +1665,7 @@ theorem notificationWaitCrossCoreDispatchChecked_readyKeptStage (ctx : LabelingC
   split
   · split
     · exact .refl _
-    · exact notificationWaitOnCore_readyKeptStage _ _ _ _ P.current P.notIdle
+    · exact notificationWaitOnCore_readyKeptStage _ _ _ _ P.current P.notIdle P.rings P.unqueued
   · exact .refl _
 
 /-- A receive run on its busy-reply-cancelled state keeps every ready thread
@@ -1618,17 +1693,19 @@ theorem receiveResolvedArm_readyKeptStage (ctx : LabelingContext)
       rw [e]
     · exact ⟨(SystemState.RunQueueStage.refl _).entry, .refl _, P.endpointHeads, P.current,
         P.currentActive⟩
-    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd,
+    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd P.rings,
         cancelReplyHolder_readyKeptStage st hd,
         cancelReplyHolder_endpointHeadsWakeable P.objInv P.dequeued
           P.toEntryPremises.queueHeadCancelFacts,
         by rw [cancelReplyHolder_currentOnCore]; exact P.current,
-        cancelReplyHolder_activeAt P.objInv P.refined (Ne.symm hne) P.currentActive⟩
+        cancelReplyHolder_activeAt P.objInv P.refined P.rings (Ne.symm hne) P.currentActive⟩
   obtain ⟨hS, hK, hHC, hCurC, hActC⟩ := hSC
   obtain ⟨hIC, hRC⟩ := hS.1.links P.objInv P.refined
   have hDC := hS.2 P.objInv P.refined hRC P.dequeued
+  have hRingsC := cancelRecvBusyReply_preserves_waitRingsConsistent ctx tid gate decoded st
+    P.objInv P.rings
   generalize cancelRecvBusyReply ctx tid gate decoded st = stC
-    at h hS hK hHC hCurC hActC hIC hRC hDC
+    at h hS hK hHC hCurC hActC hIC hRC hDC hRingsC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is active, so the receive
     -- completes it -- the wait's consumption, then the badge register written.
@@ -1642,9 +1719,11 @@ theorem receiveResolvedArm_readyKeptStage (ctx : LabelingContext)
     have hI := notificationWaitCrossCoreDispatchChecked_ok_inner hW
     exact readyKeptStage.trans hS.1 hK
       ((runQueueStage_of_pair_eq
-        (notificationWaitOnCore_readyKeptStage _ tid executingCore stC hCurC P.notIdle) hI).trans
+        (notificationWaitOnCore_readyKeptStage _ tid executingCore stC hCurC P.notIdle hRingsC
+          (fun _ hx => hDC.unqueued hCurC hx)) hI).trans
         (runQueueStage_of_pair_eq
-          (notificationWaitOnCore_runQueueEntryStage _ tid executingCore stC hCurC P.notIdle) hI).1
+          (notificationWaitOnCore_runQueueEntryStage _ tid executingCore stC hCurC P.notIdle hRingsC
+            (fun _ hx => hDC.unqueued hCurC hx)) hI).1
         (.of_stage ((writeReturnFrameToTcb_runQueueStage _ _ _).trans
           (maybeDonateSchedContext_runQueueStage _ _ _))))
   simp only [Bool.not_eq_true] at hSig
@@ -1675,14 +1754,16 @@ theorem receiveResolvedArm_readyKeptStage (ctx : LabelingContext)
     have hDR := R.entry.2 hIC hRC hRR hDC
     obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) hIC hHC hCurC hActC
+    have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent
+      (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hRingsC
     have E := runQueueStage_of_pair_eq
-      (endpointReceiveDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR
-        hCurR P.notIdle hActR) hRecv
+      (endpointReceiveDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR hRingsR
+        (fun _ hx => hDR.unqueued hCurR hx) hCurR P.notIdle hActR) hRecv
     obtain ⟨_, hR2⟩ := E.1.links hIR hRR
     exact readyKeptStage.trans hS.1 hK (readyKeptStage.trans R.1 (.of_stage R)
       ((runQueueStage_of_pair_eq
-      (endpointReceiveDualWithCapsOnCore_readyKeptStage _ _ _ _ _ hHR
-        hCurR P.notIdle hActR) hRecv).trans E.1
+      (endpointReceiveDualWithCapsOnCore_readyKeptStage _ _ _ _ _ hHR hRingsR
+        (fun _ hx => hDR.unqueued hCurR hx) hCurR P.notIdle hActR) hRecv).trans E.1
       (.of_stage ((applyReceiveRendezvousDonation_runQueueStage
           ((E.2 hIR hRR hR2 hDR).coherent _) hHand).trans
         (stageDeliveredMessage_runQueueStage _ _ _)))))
@@ -1822,7 +1903,7 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
   | some k =>
     rw [hC] at h
     exact dispatchCapabilityOnly_readyKeptStage decoded cap tid executingCore k st st' hC
-      P.dequeued P.ready (dispatchCapabilityOnlyChecked_ok hC h)
+      P.dequeued P.ready P.rings (dispatchCapabilityOnlyChecked_ok hC h)
   | none =>
   rw [hC] at h
   dsimp only at h
@@ -1919,7 +2000,7 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
       cases h
       exact .of_stage (runQueueStage_of_pair_eq
         (notificationSignalBoundCrossCoreDispatchChecked_runQueueStage _ _ _ _ _ _ P.ntfnHeads
-          P.blocked) hSig)
+          P.blocked P.rings) hSig)
     · cases h
   case none.notificationWait.object notifId =>
     split at h
@@ -1963,9 +2044,9 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
     rename_i summ stR hRR
     cases h
     replace hRR := (replyRecvTransferOnCore_ok hRR).2
-    exact (endpointReplyRecvOnCore_readyKeptStage P.objInv P.refined P.dequeued P.queueHeads
+    exact (endpointReplyRecvOnCore_readyKeptStage P.objInv P.refined P.dequeued P.queueHeads P.rings
       P.current P.notIdle hRR).trans (endpointReplyRecvOnCore_runQueueEntryStage P.objInv
-        P.refined P.dequeued P.queueHeads P.current P.notIdle hRR).1
+        P.refined P.dequeued P.queueHeads P.rings P.current P.notIdle hRR).1
       (.of_stage (stageDeliveredMessage_runQueueStage _ _ _))
   case none.declassify.auditTrail code =>
     split at h
@@ -1985,7 +2066,7 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
       cases h
       exact .of_stage (runQueueStage_of_pair_eq
         (notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage _ _ _ _ _ _ P.ntfnHeads
-          P.blocked) hSig)
+          P.blocked P.rings) hSig)
     · cases h
 
 /-- **The checked syscall dispatch keeps every ready thread other than the
@@ -2108,7 +2189,8 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
         hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
       · rw [hEq]; exact ⟨(SystemState.RunQueueStage.refl _).entry, .refl _⟩
       · rw [hEq]
-        exact ⟨cancelReplyHolder_runQueueEntryStage _ hd, cancelReplyHolder_readyKeptStage _ hd⟩
+        exact ⟨cancelReplyHolder_runQueueEntryStage _ hd E1.rings,
+          cancelReplyHolder_readyKeptStage _ hd⟩
       · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
         rw [hCur1] at hCt
         cases hCt
@@ -2159,48 +2241,7 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
               E1.dequeued E1.queueHeads hCur1 hNI,
             replyRecvTransferThenStoppedState_readyKeptStage E1.objInv E1.refined E1.dequeued
               E1.queueHeads hCur1 hNI⟩
-    have hFF : ∀ f, Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
-          (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke =
-          some f →
-        queueHeadBlockedConsistent (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) ∧
-        (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).scheduler.currentOnCore e
-          = some tid := by
-      intro f hF
-      rcases cancelReceiveBusyReply_cases_of_fault E1.objInv hCur1 hE hF with
-        hEq | ⟨_, hd, -, -, hEq⟩ | hB
-      · rw [hEq]; exact ⟨E1.queueHeads, hCur1⟩
-      · rw [hEq]
-        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd E1.objInv E1.queueHeadCancelFacts,
-          by rw [cancelReplyHolder_currentOnCore]; exact hCur1⟩
-      · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
-        -- state the signal arm's reply left, or on the nothing-received state
-        rcases hB.fault_stop E1.objInv hCur1 hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant,
-            st1, hR, hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop,
-            hX, hS⟩⟩ <;>
-          refine hTS (fun x => queueHeadBlockedConsistent x ∧ x.scheduler.currentOnCore e = some tid)
-            (fun _ _ x hx => ⟨queueHeadBlockedConsistent_of_readViewAgreement
-              (ipcReadViewAgreement.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx.1,
-              by rw [applySyscallTaint_scheduler]; exact hx.2⟩) ?_ <;>
-          rw [hS]
-        · exact ⟨E1.queueHeads, hCur1⟩
-        · obtain ⟨tcb0, hT0, hRun, -⟩ := E1.dequeued.runnable hCur1
-          refine ⟨(replyTransferOnCoreChecked_receiveLegFacts E1.objInv E1.queueHeads
-            (fun x hx => by rw [hT0] at hx; cases hx; exact hRun) hR).1, ?_⟩
-          -- The signal arm's reply keeps the executing core's current thread: the
-          -- answered caller waits for its reply, so it is not that ready thread.
-          have hNe : prev ≠ tid := by
-            rintro rfl
-            have hA := replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok hR
-            unfold replyRecvCallerAwaitsReply lookupTcb at hA
-            cases hRes : prev.isReserved <;> simp [hRes, hT0, hRun] at hA
-          exact replyTransferOnCoreChecked_keep_currentOnCore E1.objInv hR hCur1 hNe
-        · exact replyRecvNothingReceivedAfterReply_entryFacts E1.objInv E1.queueHeads E1.dequeued
-            hCur1 hR hPop hX
+    have hFF := cancelReceiveBusyReply_faultFacts E1 hCur1 hE
     obtain ⟨hS, hK⟩ := hC
     obtain ⟨hIR, hRR⟩ := hS.1.links E1.objInv E1.refined
     have hDR := hS.2 E1.objInv E1.refined hRR E1.dequeued
@@ -2219,7 +2260,7 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
           rfl rfl rfl rfl (hS := rfl) (hRes := rfl) :
             SystemState.RunQueueStage stR { stR with declassificationRefusals := L })))
       · rename_i fault hF _
-        obtain ⟨hQR, hCurR⟩ := hFF fault hF
+        obtain ⟨hQR, hCurR, hRingsR⟩ := hFF fault hF
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have hW2 := writeFaultRegistersToTcb_runQueueStage stR tid
@@ -2235,7 +2276,9 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
             = some tid := by rw [writeFaultRegistersToTcb_scheduler]; exact hCurR
         exact readyKeptStage.trans hL hKW (readyKeptStage.trans hW2.1 (.of_stage hW2)
           (faultDeliverOnCoreChecked_readyKeptStage _ _ tid _ _ e (endpointHeadsWakeable_of hD2 hQ2)
-            hCur2 hNI (hD2.runnable hCur2).activeAt))
+            (waitRingsConsistent_updateTcb_keeping hIR hRingsR
+              fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
+            (fun _ hx => hD2.unqueued hCur2 hx) hCur2 hNI (hD2.runnable hCur2).activeAt))
     · split at h
       · cases h
         exact readyKeptStage.trans hL hKW (.of_stage (SystemState.RunQueueStage.of_frame

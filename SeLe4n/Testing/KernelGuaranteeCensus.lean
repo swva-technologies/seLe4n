@@ -2675,7 +2675,7 @@ def recordsGuarantees : List Name := [
   ``SeLe4n.Kernel.RecordsFrame.erasure_links,
   ``SeLe4n.Kernel.RecordsFrame.fpAccessOnCore,
   ``SeLe4n.Kernel.RecordsFrame.modifyTcb,
-  ``SeLe4n.Kernel.RecordsFrame.perCoreRescheduleStep,
+  ``SeLe4n.Kernel.RecordsCoreFrame.perCoreRescheduleStep,
   ``SeLe4n.Kernel.RecordsFrame.ready,
   ``SeLe4n.Kernel.RecordsFrame.storeNotification,
   ``SeLe4n.Kernel.RecordsFrame.storeObject_tcbView,
