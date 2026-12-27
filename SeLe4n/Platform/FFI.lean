@@ -1114,7 +1114,7 @@ def retypedObjectIdWord (st : SystemState) (core : SeLe4n.Kernel.Concurrency.Cor
   match st.scheduler.currentOnCore core with
   | none => retypedObjectIdRefused
   | some tid =>
-    resolveRetypeSlotsK tid untyped root (SeLe4n.CPtr.ofNat 0) 0 offset 1 st
+    resolveRetypeSlotsK tid untyped root (SeLe4n.CPtr.ofNat 0) 0 (UInt64.ofNat offset) 1 st
       (fun _ => retypedObjectIdRefused)
       (fun _ _ cnode slot =>
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with

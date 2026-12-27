@@ -1,3 +1,34 @@
+## v0.37.216 — WS-UC UC7: honest object sizes; the retype window, carve size and id pools as words
+
+Pins only shrink and no pin gains a row.  Against main (v0.37.215): the
+no-allocation census 400 → 362 sites (allocation rows 132 → 120); the
+state-hold gate stays at 96 holds.
+
+**Every kind is charged its honest size** (WS-UC UC7, the plan's §6
+"Charged (UC7)" column; a TCB 2048 B).  `sele4n-abi`'s `object_size` is held
+to the compiled decode and `CarveRequest.size` by the boundary probe
+(`sele4n_probe_carve_size`, `tests/carve_size.rs`).  The exerciser prints
+each carve's charge and the heap gate holds every kind's built bytes under
+it, except the ASID pool, whose 8,248 heap bytes exceed its 8 KiB charge
+until UC10 (a `docs/REGISTERED_DEBT.md` row).
+
+**The retype window runs on words.**  Its refusal and carve loops count in
+`UInt64` (`untypedRetypeWindowRefusalCodeW`, `untypedRetypeWindowResultCodeW`;
+the `Nat` loops are proof-only); the range check reads the CNode's size as
+`1 <<< radix` (`retypeWindowRefusal`); a carve's size is read as a word,
+with whether it fits one (`CarveRequest.sizeWordW`, `sizeFitsW`); MakePool's
+walk refusal reads the compiled window refusal.  The id pools carry a count
+bound below `2 ^ 32` in their type (`IdPools`), so the pool walk counts in a
+32-bit word (`poolIndexWord`) and the counters are 32-bit words; the boot's
+id-range check refuses a configuration past the bound
+(`objIdRangesPlaced_length`).  New negative cases: room measured from the
+aligned index, and a pool past the bound.
+
+**Object ids as 32-bit words** and the store's four wide-id arms moved to
+the top of UC8.
+
+`scripts/setup_rpi5_machine.sh` pins rpi5_machine at `6c97138` (its PR 13: the SD card takes 1.8 V signals and runs as SDR104, and the slot's supply stays on as the firmware leaves it). The built-in device tree is unchanged, and every `raspi5b` lane passes on it.
+
 ## v0.37.215 — IPC and scheduler allocation pins: refusals in place, counts and depths as words
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.214): the

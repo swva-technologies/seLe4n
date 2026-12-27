@@ -1370,13 +1370,16 @@ def asidPoolSize : Nat := 2 ^ asidLowBits
 /-- The slots of the kernel's ASID pool table, `2 ^ asidHighBits`. -/
 def asidPoolCount : Nat := 2 ^ asidHighBits
 
-/-- **WS-SX SX53.2 part 6: an ASID pool's size in bits**, seL4's AArch64
-`seL4_ASIDPoolBits`: `ARM_ASIDControl_MakePool` takes an untyped of exactly
-`2 ^ asidPoolBits` bytes, one word per entry of the pool's `asidPoolSize`
-(`seL4_ASIDPoolIndexBits` = `asidLowBits` = 9, words of 8 bytes). -/
-noncomputable def asidPoolBits : Nat := 12
+/-- **WS-SX SX53.2 part 6: an ASID pool's size in bits**, the counterpart of
+seL4's AArch64 `seL4_ASIDPoolBits`: `ARM_ASIDControl_MakePool` takes an untyped
+of exactly `2 ^ asidPoolBits` bytes.  seL4's pool is one word per entry of the
+pool's `asidPoolSize` (`seL4_ASIDPoolIndexBits` = `asidLowBits` = 9, words of
+8 bytes), 4 KiB; seLe4n's pool is that word array and the pool's headers in
+its own range, so it is charged the next power of two, 8 KiB (WS-UC UC7, the
+owner's D1: the honest size of `objectTypeAllocSize .asidPool`). -/
+noncomputable def asidPoolBits : Nat := 13
 
-/-- The bytes of one ASID pool, `2 ^ asidPoolBits` (4 KiB): the region size of
+/-- The bytes of one ASID pool, `2 ^ asidPoolBits` (8 KiB): the region size of
 the untyped `ARM_ASIDControl_MakePool` carves it from. -/
 noncomputable def asidPoolBytes : Nat := 2 ^ asidPoolBits
 

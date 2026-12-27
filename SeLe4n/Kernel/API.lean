@@ -3839,12 +3839,62 @@ seL4's checks in its order: an offset past the last slot is
 (`Concurrency.retypeFanOutLimit`, seL4's `CONFIG_RETYPE_FAN_OUT_LIMIT`)
 `seL4_RangeError (1, limit)`; a window past the CNode's end
 `seL4_RangeError (1, size - offset)`. -/
-def retypeWindowRefusal (size offset count : Nat) : Option KernelError :=
+noncomputable def retypeWindowRefusalNat (size offset count : Nat) : Option KernelError :=
   if size - 1 < offset then some (.rangeError 0 (size - 1).toUInt64)
   else if count < 1 ∨ Concurrency.retypeFanOutLimit < count then
     some (.rangeError 1 Concurrency.retypeFanOutLimit.toUInt64)
   else if size - offset < count then some (.rangeError 1 (size - offset).toUInt64)
   else none
+
+/-- **`retypeWindowRefusalNat` as compiled** (WS-UC UC7): the CNode's size is
+the word `1 <<< radix`, below `2 ^ 58` since a CNode's radix is at most 57
+(`CNode.radixWidth_le`), and the offset and count are words, so no check makes
+a heap number (`retypeWindowRefusal_eq`). -/
+def retypeWindowRefusal (radix : Nat) (offset count : UInt64) : Option KernelError :=
+  let size : UInt64 := 1 <<< UInt64.ofNat radix
+  if size - 1 < offset then some (.rangeError 0 (size - 1))
+  else if count < 1 ∨ UInt64.ofNat Concurrency.retypeFanOutLimit < count then
+    some (.rangeError 1 (UInt64.ofNat Concurrency.retypeFanOutLimit))
+  else if size - offset < count then some (.rangeError 1 (size - offset))
+  else none
+
+private theorem retypeWindow_sizeWord {radix : Nat} (hr : radix ≤ 57) :
+    ((1 : UInt64) <<< UInt64.ofNat radix).toNat = 2 ^ radix := by
+  have hlt : radix < 2 ^ 64 := Nat.lt_of_le_of_lt hr (by decide)
+  have hPow : 2 ^ radix < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
+  rw [UInt64.toNat_shiftLeft, UInt64.toNat_ofNat_of_lt' hlt, Nat.mod_eq_of_lt (by omega : radix < 64)]
+  show (1 <<< radix) % 2 ^ 64 = 2 ^ radix
+  rw [Nat.one_shiftLeft, Nat.mod_eq_of_lt hPow]
+
+theorem retypeWindowRefusal_eq (radix offset count : Nat) (hr : radix ≤ 57)
+    (ho : offset < 2 ^ 64) (hc : count < 2 ^ 64) :
+    retypeWindowRefusal radix (UInt64.ofNat offset) (UInt64.ofNat count) =
+      retypeWindowRefusalNat (2 ^ radix) offset count := by
+  have hs := retypeWindow_sizeWord hr
+  have hp : 1 ≤ 2 ^ radix := Nat.one_le_two_pow
+  have hp' : 2 ^ radix ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) hr
+  have hF : Concurrency.retypeFanOutLimit < 2 ^ 64 := by decide
+  unfold retypeWindowRefusal retypeWindowRefusalNat
+  generalize hS : ((1 : UInt64) <<< UInt64.ofNat radix) = S at hs ⊢
+  have h1 : (S - 1).toNat = 2 ^ radix - 1 := by
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp [hs]
+  simp only [UInt64.lt_iff_toNat_lt, h1, UInt64.toNat_ofNat_of_lt' ho, UInt64.toNat_ofNat_of_lt' hc,
+    UInt64.toNat_ofNat_of_lt' hF, UInt64.toNat_one]
+  by_cases a : 2 ^ radix - 1 < offset
+  · simp only [a, ↓reduceIte, Option.some.injEq, KernelError.rangeError.injEq, true_and]
+    apply UInt64.toNat_inj.mp; rw [h1]; simp; omega
+  · simp only [a, ↓reduceIte]
+    have hsub : (S - UInt64.ofNat offset).toNat = 2 ^ radix - offset := by
+      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, UInt64.toNat_ofNat_of_lt' ho]; omega),
+        UInt64.toNat_ofNat_of_lt' ho, hs]
+    simp only [hsub]
+    by_cases b : count < 1 ∨ Concurrency.retypeFanOutLimit < count
+    · simp only [b, ↓reduceIte]
+    · simp only [b, ↓reduceIte]
+      by_cases c : 2 ^ radix - offset < count
+      · simp only [c, ↓reduceIte, Option.some.injEq, KernelError.rangeError.injEq, true_and]
+        apply UInt64.toNat_inj.mp; rw [hsub]; simp; omega
+      · simp [c]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -3855,7 +3905,7 @@ the first slot of the window: the root is the capability the caller names as
 extra capability 0 (`rootAddr`, looked up as the dispatch prologue's
 `lookupExtraCaps` looks it up — a failed walk is `seL4_FailedLookup`), the CNode
 the one the root, index and depth name (`retypeDestinationCNode`), and the slot
-the window's offset in it once the window is in range (`retypeWindowRefusal`).
+the window's offset in it once the window is in range (`retypeWindowRefusalNat`).
 The slot's emptiness is the carve's own check (`cspaceDstRefusal`). -/
 noncomputable def resolveRetypeSlots (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : SeLe4n.CPtr)
     (depth offset count : Nat) (st : SystemState) : Except KernelError (CSpaceAddr × CSpaceAddr) :=
@@ -3871,7 +3921,7 @@ noncomputable def resolveRetypeSlots (callerTid : SeLe4n.ThreadId) (srcAddr root
         match retypeDestinationCNode (SystemState.lookupSlotCap st rootRef) index depth st with
         | .error e => .error e
         | .ok (cnodeId, size) =>
-          match retypeWindowRefusal size offset count with
+          match retypeWindowRefusalNat size offset count with
           | some e => .error e
           | none => .ok (src, { cnode := cnodeId, slot := SeLe4n.Slot.ofNat offset })
 
@@ -3880,14 +3930,15 @@ set_option compiler.extract_closed false in
 /-- `retypeDestinationCNode` in continuation form: the walk is
 `lookupSlotForCNodeOpK`'s and the CNode is handed on as words, so no slot
 reference, option or pair is built (`retypeDestinationCNodeK_eq`).  The root is
-matched once, before the depth, so it is never held as an option. -/
+matched once, before the depth, so it is never held as an option.  WS-UC UC7:
+the CNode's size is handed on as its radix, never as the number `2 ^ radix`. -/
 @[inline] def retypeDestinationCNodeK {α : Type} (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) (onErr : KernelError → α)
     (onOk : SeLe4n.ObjId → Nat → α) : α :=
   let ofNode : Bool → UInt64 → α := fun isObject word =>
     if isObject then
       match st.getCNode? ⟨word⟩ with
-      | some cn => onOk ⟨word⟩ (2 ^ cn.radixWidth)
+      | some cn => onOk ⟨word⟩ cn.radixWidth
       | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
     else onErr (.failedLookup false (.missingCapability depth.toUInt8))
   match rootCap? with
@@ -3902,13 +3953,16 @@ matched once, before the depth, so it is never held as an option. -/
         | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
         | some nodeCap => ofNode (nodeCap.targetTag = 0) nodeCap.targetWord)
 
+/-- The continuation form is the destination's lookup, its success read at the
+CNode's size `2 ^ radix` (`hf`, for every radix a CNode can have). -/
 theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) (onErr : KernelError → α)
-    (onOk : SeLe4n.ObjId → Nat → α) :
+    (onOk : SeLe4n.ObjId → Nat → α) (f : SeLe4n.ObjId → Nat → α)
+    (hf : ∀ id r, r ≤ 57 → onOk id r = f id (2 ^ r)) :
     retypeDestinationCNodeK rootCap? index depth st onErr onOk =
       match retypeDestinationCNode rootCap? index depth st with
       | .error e => onErr e
-      | .ok (cnodeId, size) => onOk cnodeId size := by
+      | .ok (cnodeId, size) => f cnodeId size := by
   unfold retypeDestinationCNodeK retypeDestinationCNode
   by_cases hD : depth = 0
   · simp only [hD, ↓reduceIte]
@@ -3917,7 +3971,9 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
     · simp only
       by_cases hT : cap.targetTag = 0
       · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
-        cases st.getCNode? ⟨cap.targetWord⟩ <;> rfl
+        cases st.getCNode? ⟨cap.targetWord⟩ with
+        | none => rfl
+        | some cn => exact hf _ _ cn.radixWidth_le
       · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
         cases hc : cap.target with
         | object id => exact absurd hc (target_ne_object hT id)
@@ -3936,7 +3992,9 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
         · simp only
           by_cases hT : cap.targetTag = 0
           · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
-            cases st.getCNode? ⟨cap.targetWord⟩ <;> rfl
+            cases st.getCNode? ⟨cap.targetWord⟩ with
+            | none => rfl
+            | some cn => exact hf _ _ cn.radixWidth_le
           · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
             cases hc : cap.target with
             | object id => exact absurd hc (target_ne_object hT id)
@@ -3948,7 +4006,8 @@ set_option compiler.extract_closed false in
 `retypeDestinationCNodeK`'s, each slot handed on as words, so no slot reference
 or pair is built (`resolveRetypeSlotsK_eq`). -/
 @[inline] def resolveRetypeSlotsK {α : Type} (callerTid : SeLe4n.ThreadId)
-    (srcAddr rootAddr index : SeLe4n.CPtr) (depth offset count : Nat) (st : SystemState)
+    (srcAddr rootAddr index : SeLe4n.CPtr) (depth : Nat) (offset count : UInt64)
+    (st : SystemState)
     (onErr : KernelError → α)
     (onOk : SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α) : α :=
   match st.getTcb? callerTid with
@@ -3962,16 +4021,18 @@ or pair is built (`resolveRetypeSlotsK_eq`). -/
           (fun rCn rSlot =>
             retypeDestinationCNodeK
               (SystemState.lookupSlotCap st { cnode := rCn, slot := rSlot }) index depth st onErr
-              (fun cnodeId size =>
-                match retypeWindowRefusal size offset count with
+              (fun cnodeId radix =>
+                match retypeWindowRefusal radix offset count with
                 | some e => onErr e
-                | none => onOk srcCnode srcSlot cnodeId (SeLe4n.Slot.ofNat offset))))
+                | none => onOk srcCnode srcSlot cnodeId ⟨offset⟩)))
 
 theorem resolveRetypeSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     (srcAddr rootAddr index : SeLe4n.CPtr) (depth offset count : Nat) (st : SystemState)
     (onErr : KernelError → α)
-    (onOk : SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α) :
-    resolveRetypeSlotsK callerTid srcAddr rootAddr index depth offset count st onErr onOk =
+    (onOk : SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α)
+    (ho : offset < 2 ^ 64) (hc : count < 2 ^ 64) :
+    resolveRetypeSlotsK callerTid srcAddr rootAddr index depth (UInt64.ofNat offset)
+        (UInt64.ofNat count) st onErr onOk =
       match resolveRetypeSlots callerTid srcAddr rootAddr index depth offset count st with
       | .error e => onErr e
       | .ok (src, dst) => onOk src.cnode src.slot dst.cnode dst.slot := by
@@ -3990,13 +4051,18 @@ theorem resolveRetypeSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
       | error f => simp only [KernelError.lookupRefused_word]
       | ok rootRef =>
         simp only
-        rw [retypeDestinationCNodeK_eq]
+        rw [retypeDestinationCNodeK_eq _ _ _ _ _ _
+          (fun cnodeId size =>
+            match retypeWindowRefusalNat size offset count with
+            | some e => onErr e
+            | none => onOk src.cnode src.slot cnodeId (SeLe4n.Slot.ofNat offset))
+          (fun _ r hr => by simp only [retypeWindowRefusal_eq r offset count hr ho hc]; rfl)]
         cases retypeDestinationCNode (SystemState.lookupSlotCap st rootRef) index depth st with
         | error e => rfl
         | ok p =>
           obtain ⟨cnodeId, size⟩ := p
           simp only
-          cases retypeWindowRefusal size offset count <;> rfl
+          cases retypeWindowRefusalNat size offset count <;> rfl
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14: the
 carve a decoded `.untypedRetype` requests.**  A kind of fixed size — a frame, a
@@ -4510,11 +4576,10 @@ walk that stops short, so no state is held. -/
 def asidControlMakePoolWalkRefusalAt (tid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) : KernelError :=
   resolveMakePoolSlotsK tid utAddr rootAddr st id fun parent rootRef =>
-    match Architecture.asidControlMakePoolChecks parent (SystemState.lookupSlotCap st rootRef)
-        index depth st with
-    | .error e => e
-    -- Never taken on a walk that stops short (`asidControlMakePoolFromCap_of_walkRefused`).
-    | .ok _ => .illegalState
+    -- `illegalState`, the checks' answer when they admit, is never taken on a
+    -- walk that stops short (`asidControlMakePoolFromCap_of_walkRefused`).
+    Architecture.asidControlMakePoolChecksRefusal parent (SystemState.lookupSlotCap st rootRef)
+      index depth st
 
 /-- **A MakePool whose slots do not resolve is refused** with the refusal
 `asidControlMakePoolWalkRefusalAt` reads: the walk that stops short is the
@@ -4528,10 +4593,8 @@ theorem asidControlMakePoolFromCap_of_walkRefused {tid : SeLe4n.ThreadId}
       .error (asidControlMakePoolWalkRefusalAt tid utAddr rootAddr args.dstIndex args.dstDepth st) := by
   unfold asidControlMakePoolWalkRefusalAt
   rw [resolveMakePoolSlotsK_eq tid utAddr rootAddr st id (fun parent rootCap? =>
-    match Architecture.asidControlMakePoolChecks parent rootCap? args.dstIndex args.dstDepth
-        st with
-    | .error e => e
-    | .ok _ => .illegalState)]
+    Architecture.asidControlMakePoolChecksRefusal parent rootCap? args.dstIndex args.dstDepth st)]
+  simp only [Architecture.asidControlMakePoolChecksRefusal_eq]
   unfold asidControlMakePoolFromCap
   dsimp only
   cases hS : resolveMakePoolSlots tid utAddr rootAddr st with

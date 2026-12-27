@@ -225,20 +225,20 @@ theorem CarveRequest.ofWords_words (dom0 : SeLe4n.DomainId)
 no closed constant of them reaches the image. -/
 @[inline] def CarveRequest.sizeW (k n : Nat) : Nat :=
   match k with
-  | 0 => 4096 | 1 => 2 ^ n | 2 => 4096 | 3 => 4096
-  | 4 => 2048 | 5 => 16 | 6 => 64
+  | 0 => 4096 | 1 => 2 ^ n | 2 => 16384 | 3 => 16384
+  | 4 => 2048 | 5 => 512 | 6 => 512
   | 7 => 2 ^ (min n maxCSpaceDepth + cnodeSlotBits)
-  | 8 => 32 | 10 => 4096 | _ => 2 ^ n
+  | 8 => 512 | 10 => 8192 | _ => 2 ^ n
 
 /-- `CarveRequest.sizeW` as a word: a shift for the sized kinds, so no power
 is formed.  It is the size wherever the size is below the word's width
 (`CarveRequest.sizeWordW_toNat`), which every admitted carve's is. -/
 @[inline] def CarveRequest.sizeWordW (k n : Nat) : UInt64 :=
   match k with
-  | 0 => 4096 | 1 => 1 <<< UInt64.ofNat n | 2 => 4096 | 3 => 4096
-  | 4 => 2048 | 5 => 16 | 6 => 64
-  | 7 => 1 <<< (UInt64.ofNat (min n maxCSpaceDepth) + 5)
-  | 8 => 32 | 10 => 4096 | _ => 1 <<< UInt64.ofNat n
+  | 0 => 4096 | 1 => 1 <<< UInt64.ofNat n | 2 => 16384 | 3 => 16384
+  | 4 => 2048 | 5 => 512 | 6 => 512
+  | 7 => 1 <<< (UInt64.ofNat (min n maxCSpaceDepth) + 8)
+  | 8 => 512 | 10 => 8192 | _ => 1 <<< UInt64.ofNat n
 
 theorem CarveRequest.sizeWordW_toNat {k n : Nat} (h : CarveRequest.sizeW k n < 2 ^ 64) :
     (CarveRequest.sizeWordW k n).toNat = CarveRequest.sizeW k n := by
@@ -256,12 +256,37 @@ theorem CarveRequest.sizeWordW_toNat {k n : Nat} (h : CarveRequest.sizeW k n < 2
   | 1 => exact hpow n h
   | 9 => exact hpow n h
   | 7 =>
-    have hw : UInt64.ofNat (min n maxCSpaceDepth) + 5 =
+    have hw : UInt64.ofNat (min n maxCSpaceDepth) + 8 =
         UInt64.ofNat (min n maxCSpaceDepth + cnodeSlotBits) := by
       rw [UInt64.ofNat_add]; rfl
-    show ((1 : UInt64) <<< (UInt64.ofNat (min n maxCSpaceDepth) + 5)).toNat = _
+    show ((1 : UInt64) <<< (UInt64.ofNat (min n maxCSpaceDepth) + 8)).toNat = _
     rw [hw]; exact hpow _ h
   | _ + 11 => exact hpow n h
+
+/-- Whether `CarveRequest.sizeW` is below `2 ^ 64`, read off its exponent, so
+no power is formed (`CarveRequest.sizeFitsW_eq`). -/
+@[inline] def CarveRequest.sizeFitsW (k n : Nat) : Bool :=
+  match k with
+  | 0 | 2 | 3 | 4 | 5 | 6 | 8 | 10 => true
+  | 7 => decide (min n maxCSpaceDepth + cnodeSlotBits < 64)
+  | _ => decide (n < 64)
+
+theorem CarveRequest.sizeFitsW_eq (k n : Nat) :
+    CarveRequest.sizeFitsW k n = decide (CarveRequest.sizeW k n < 2 ^ 64) := by
+  have hp : ∀ m : Nat, decide (m < 64) = decide (2 ^ m < 2 ^ 64) := fun m => by
+    simp only [Nat.pow_lt_pow_iff_right (by decide : 1 < 2)]
+  unfold CarveRequest.sizeFitsW CarveRequest.sizeW
+  match k with
+  | 0 | 2 | 3 | 4 | 5 | 6 | 8 | 10 => rfl
+  | 1 => exact hp n
+  | 9 => exact hp n
+  | 7 => exact hp _
+  | _ + 11 => exact hp n
+
+/-- `CarveRequest.sizeWordW` is the size's word wherever the size fits one. -/
+theorem CarveRequest.sizeWordW_eq_ofNat {k n : Nat} (h : CarveRequest.sizeW k n < 2 ^ 64) :
+    CarveRequest.sizeWordW k n = UInt64.ofNat (CarveRequest.sizeW k n) :=
+  UInt64.toNat_inj.mp (by rw [CarveRequest.sizeWordW_toNat h, UInt64.toNat_ofNat_of_lt' h])
 
 /-- `CarveRequest.rights` of the words. -/
 @[inline] def CarveRequest.rightsW (k : Nat) : AccessRightSet :=
@@ -450,8 +475,9 @@ def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
       match st.getUntyped? untypedId with
       | some ut =>
         cspaceDstAdmitted dst st &&
-        untypedStageAdmitted st src.cnode src.slot utCap untypedId childId
-          (CarveRequest.objectTypeW k) (CarveRequest.sizeW k n) ut
+        untypedStageAdmittedW st src.cnode src.slot (lifecycleRetypeAuthority utCap untypedId)
+          utCap.freeIndexWord untypedId childId (CarveRequest.objectTypeW k)
+          (CarveRequest.sizeFitsW k n) (CarveRequest.sizeWordW k n) ut
       | none => false
     | _ => false
   | none => false
@@ -473,6 +499,8 @@ theorem untypedRetypeAdmittedCode_eq (st : SystemState) (src dst : CSpaceAddr)
       untypedRetypeAdmittedAt st src dst childId req := by
   conv => rhs; rw [← CarveRequest.ofWords_words dom0 core0 req]
   unfold untypedRetypeAdmittedCode untypedRetypeAdmittedAt
+  simp only [untypedStageAdmittedW_size _ _ _ _ _ _ _ _ _ _ _
+    (CarveRequest.sizeFitsW_eq _ _) CarveRequest.sizeWordW_eq_ofNat]
   simp only [← CarveRequest.heapAdmittedW_eq req.kindWord req.sizeWord (req.domainWord dom0)
       (req.coreWord core0),
     ← CarveRequest.objectTypeW_eq req.kindWord req.sizeWord (req.domainWord dom0)
@@ -510,6 +538,8 @@ theorem untypedRetypePerformCode_eq_words (srcCnode : SeLe4n.ObjId) (srcSlot : S
       | some ut =>
         simp only [hT, hU, Bool.and_eq_true] at hAdm
         have hFit := hAdm.2.2
+        rw [untypedStageAdmittedW_size _ _ _ _ _ _ _ _ _ _ _
+          (CarveRequest.sizeFitsW_eq _ _) CarveRequest.sizeWordW_eq_ofNat] at hFit
         unfold untypedStageAdmitted at hFit
         simp only [Bool.and_eq_true] at hFit
         have hIdx := alignedCarveIndexWord_toNat hFit.2

@@ -151,12 +151,12 @@ pub fn asid_pool_assign(
     })
 }
 
-/// Make an ASID pool from a 4 KiB untyped — seL4's
+/// Make an ASID pool from an 8 KiB untyped — seL4's
 /// `seL4_ARM_ASIDControl_MakePool`.
 ///
 /// `control_cap` names the ASID-control capability (held with `Write`);
 /// `untyped` is the address, **in the caller's CSpace**, of a capability to a
-/// non-device untyped of exactly 4 KiB with no derivation child, sent as the
+/// non-device untyped of exactly 8 KiB with no derivation child, sent as the
 /// message's extra capability 0; `root` is the address of a CNode capability,
 /// extra capability 1, and the pool capability is installed at the slot it
 /// names by `index` and `depth` (seL4's `lookupTargetSlot`), as a derivation

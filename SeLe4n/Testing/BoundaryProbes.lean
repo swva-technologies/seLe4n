@@ -7,6 +7,7 @@
 
 import SeLe4n.Machine
 import SeLe4n.Kernel.Architecture.ContextRestore
+import SeLe4n.Kernel.API
 
 /-!
 # The boundary-layout probes
@@ -159,5 +160,19 @@ def saveProbeContextWord (st : SeLe4n.Model.SystemState) (tid i : UInt64) : UInt
   match st.getTcb? ⟨tid⟩ with
   | some tcb => tcb.registerContext.word i.toNat
   | none => 0xFFFF_FFFF_FFFF_FFFF
+
+/-- WS-UC UC7: **the bytes a carve is charged**, for the ABI's type tag `tag`
+and size word `sizeBits`: the decode's words (`carveRequestWordsK`, the
+compiled `carveRequestOf?`) and the size the kernel computes from them
+(`CarveRequest.sizeW`, equal to `CarveRequest.size` by `CarveRequest.sizeW_eq`),
+or 0 where the decode refuses the pair.
+`sele4n-abi`'s `object_size` is held to it by `tests/carve_size.rs`. -/
+@[export sele4n_probe_carve_size]
+def probeCarveSize (tag sizeBits : UInt64) : UInt64 :=
+  match SeLe4n.Model.KernelObjectType.ofNat? tag.toNat with
+  | none => 0
+  | some ty =>
+    SeLe4n.Kernel.carveRequestWordsK default SeLe4n.Kernel.Concurrency.bootCoreId ty
+      sizeBits.toNat (fun _ => 0) (fun k n _ _ => (SeLe4n.Kernel.CarveRequest.sizeW k n).toUInt64)
 
 end SeLe4n.Testing.BoundaryProbes

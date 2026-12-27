@@ -3072,8 +3072,8 @@ theorem dispatchWithCapChecked_eq_retypeBy (ctx : LabelingContext)
 
 /-- `dispatchRetypeBy`, refusal-carrying: the root read in continuation form
 (`callerExtraCapAddrK`), the request as words (`carveRequestWordsK`), read by
-the window's checks and carves (`untypedRetypeWindowRefusalCode`,
-`untypedRetypeWindowCode`), so no request is built, and the slots in
+the window's checks and carves (`untypedRetypeWindowRefusalCodeW`,
+`untypedRetypeWindowResultCodeW`), so no request is built, and the slots in
 continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in
 (`dispatchRetypeByR_eq`). -/
 @[inline] def dispatchRetypeByR (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
@@ -3088,20 +3088,22 @@ continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in
     | .ok args =>
       carveRequestWordsK st executingCore args.newType args.sizeBits (fun e => .error (e, st))
         (fun k n dom core =>
-          resolveRetypeSlotsK tid capAddr rootAddr args.nodeIndex args.nodeDepth args.nodeOffset
-            args.numObjects st (fun e => .error (e, st))
+          resolveRetypeSlotsK tid capAddr rootAddr args.nodeIndex args.nodeDepth
+            (UInt64.ofNat args.nodeOffset) (UInt64.ofNat args.numObjects) st
+            (fun e => .error (e, st))
             (fun srcCnode srcSlot dstCnode dstSlot =>
               -- Every refusal of the window, read from the request's words in
               -- the state the arm was handed, before any write
-              -- (`untypedRetypeWindowRefusalCode`); then the carves, each its
+              -- (`untypedRetypeWindowRefusalCodeW`); then the carves, each its
               -- own compiled admission and writes, and the draw of their ids
-              -- (`untypedRetypeWindowResultCode`).
-              match untypedRetypeWindowRefusalCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩
-                  k n args.numObjects with
+              -- (`untypedRetypeWindowResultCodeW`).
+              -- WS-UC UC7: the loops count the count's word.
+              match untypedRetypeWindowRefusalCodeW st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩
+                  k n args.numObjects (UInt64.ofNat args.numObjects) with
               | some e => .error (e, st)
               | none =>
-                .ok ((), untypedRetypeWindowResultCode srcCnode srcSlot dstCnode dstSlot k n
-                  dom core args.numObjects st)))
+                .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n
+                  dom core args.numObjects (UInt64.ofNat args.numObjects) st)))
   | _ => .error (.invalidCapability 0, st)
 
 theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
@@ -3130,7 +3132,10 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
         simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX, hQ]
       | ok req =>
         dsimp only
-        rw [resolveRetypeSlotsK_eq]
+        have hW := decodeUntypedRetypeArgsBy_window_le hD
+        unfold windowWordBound at hW
+        have hN : args.numObjects < 2 ^ 64 := by omega
+        rw [resolveRetypeSlotsK_eq _ _ _ _ _ _ _ _ _ _ (by omega) hN]
         cases hR : resolveRetypeSlots tid capAddr rootAddr args.nodeIndex args.nodeDepth
             args.nodeOffset args.numObjects st with
         | error e =>
@@ -3139,6 +3144,8 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
         | ok pr =>
           obtain ⟨src, dst⟩ := pr
           dsimp only
+          rw [untypedRetypeWindowRefusalCodeW_eq _ _ _ _ _ _ hN,
+            untypedRetypeWindowResultCodeW_eq _ _ _ _ _ _ _ _ _ _ hN]
           rw [untypedRetypeWindowRefusalCode_eq_req st ⟨src.cnode, src.slot⟩
             ⟨dst.cnode, dst.slot⟩ (.ofNat 0) executingCore req args.numObjects,
             untypedRetypeWindowResultCode_eq ⟨src.cnode, src.slot⟩ ⟨dst.cnode, dst.slot⟩

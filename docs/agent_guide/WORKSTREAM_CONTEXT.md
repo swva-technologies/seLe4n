@@ -118,7 +118,12 @@ and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default take
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
 closes. UC6 landed at `v0.37.207` (no kernel path grows the object store).
-UC7 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+UC7 landed at `v0.37.216`: every kind is charged its honest size (the smallest
+power of two, at least 512 B, holding its cells and range header), the ABI's
+size table is held to the compiled kernel by a boundary probe, and the retype
+window's and the id pools' arithmetic is words (`IdPools` carries its
+fewer-than-`2 ^ 32` count in its type). New code assumes those sizes, and a
+pools value made anywhere keeps the bound. UC8 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object

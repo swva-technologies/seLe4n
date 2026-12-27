@@ -3460,7 +3460,7 @@ const fn configure(
 #[cfg(feature = "hw_target")]
 const TCB_TYPE: u64 = 0;
 #[cfg(feature = "hw_target")]
-const SCHED_CONTEXT_TYPE: u64 = 6 + (7 << 8);
+const SCHED_CONTEXT_TYPE: u64 = 6 + (9 << 8);
 /// `KernelObjectType` tags of the passive kinds; the CNode's size bits (its
 /// radix, 2: four slots) in the tag word's upper bits.
 #[cfg(feature = "hw_target")]
@@ -3484,11 +3484,14 @@ const PAGE_TABLE_TYPE: u64 = 9;
 const VSPACE_ROOT_TYPE: u64 = 4;
 #[cfg(feature = "hw_target")]
 const UNTYPED_TYPE: u64 = 5 + (12 << 8);
-/// A child untyped of two pages (size bits 13): an untyped the ASID-control
-/// make-pool refuses, its region not one pool's size (seL4's
-/// `seL4_ASIDPoolBits`).
+/// A child untyped of one ASID pool's size (size bits 13, `asidPoolBits`): the
+/// untyped the ASID-control make-pool takes (WS-UC UC7: a pool is 8 KiB).
 #[cfg(feature = "hw_target")]
-const TWO_PAGE_UNTYPED_TYPE: u64 = 5 + (13 << 8);
+const POOL_SIZED_UNTYPED_TYPE: u64 = 5 + (13 << 8);
+/// A child untyped of four pages (size bits 14): an untyped the ASID-control
+/// make-pool refuses, its region not one pool's size (`asidPoolBits`).
+#[cfg(feature = "hw_target")]
+const FOUR_PAGE_UNTYPED_TYPE: u64 = 5 + (14 << 8);
 /// A child untyped of 2^46 bytes, more than any region the exerciser holds:
 /// the carve the region refuses (`untyped-retype-region-exhausted`).
 #[cfg(feature = "hw_target")]
@@ -17873,7 +17876,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             [FRAME_SLOT, 0, 0, 0],
         ),
         // WS-SX SX53.2 part 8: the child untyped's capability deleted, which
-        // retires it, and a one-page untyped carved in its place from the
+        // retires it, and a pool-sized untyped carved in its place from the
         // untyped the pools are made from ([`POOL_UNTYPED_SLOT`]).
         invocation(
             "child-untyped-delete",
@@ -17884,11 +17887,11 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         retype(
             "untyped-retype-pool-untyped",
             POOL_UNTYPED_CAP,
-            [UNTYPED_TYPE, CNODE_CAP, FRAME_SLOT],
+            [POOL_SIZED_UNTYPED_TYPE, CNODE_CAP, FRAME_SLOT],
             ROOT_IPC_BUFFER,
         ),
         // WS-SX SX53.2 part 6: seL4's `ASIDControl_MakePool` of the childless
-        // one-page untyped into the emptied move slot, the pool in the table's
+        // pool-sized untyped into the emptied move slot, the pool in the table's
         // first free slot (a carve of the pool object's own cells, part 8);
         // the same call again is refused `RevokeFirst`, the pool's capability
         // now the untyped's derivation child (`ensureNoChildren`), before the
@@ -17919,25 +17922,25 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             returns: refused(INVALID_CAPABILITY),
             ..asid_control_make_pool("asid-control-make-pool-empty-untyped", FRAME_CAP, MOVE_SLOT)
         },
-        // A two-page untyped is no pool's region: refused `InvalidCapability`
+        // A four-page untyped is no pool's region: refused `InvalidCapability`
         // naming capability 1 (the untyped, extra capability 0), before the
         // derivation and the destination are read.
         retype(
-            "untyped-retype-two-page-untyped",
+            "untyped-retype-four-page-untyped",
             UNTYPED_CAP,
-            [TWO_PAGE_UNTYPED_TYPE, CNODE_CAP, FRAME_SLOT],
+            [FOUR_PAGE_UNTYPED_TYPE, CNODE_CAP, FRAME_SLOT],
             ROOT_IPC_BUFFER,
         ),
         RoundTrip {
             returns: refused_with(INVALID_CAPABILITY, 1, [Some(1), None, None, None]),
             ..asid_control_make_pool(
-                "asid-control-make-pool-two-page-untyped",
+                "asid-control-make-pool-four-page-untyped",
                 FRAME_CAP,
                 MOVE_SLOT,
             )
         },
         invocation(
-            "two-page-untyped-delete",
+            "four-page-untyped-delete",
             CSPACE_DELETE,
             CNODE_CAP,
             [FRAME_SLOT, 0, 0, 0],
@@ -18098,8 +18101,8 @@ fn carved_cnode_retire(which: &str) -> Option<bool> {
 
 /// **WS-SX SX53.3 part 2: deletes of more than 100 units, completed across
 /// restarts** (seL4's `preemptionPoint` in `cteRevoke` and `finaliseSlot`).
-/// A radix-8 CNode carved into the frame slot and a one-page untyped into the
-/// move slot, and [`PREEMPTED_DELETE_ENDPOINTS`] endpoints carved from the
+/// A radix-8 CNode carved into the frame slot and an untyped of
+/// [`PREEMPTED_DELETE_UNTYPED_TYPE`] into the move slot, and [`PREEMPTED_DELETE_ENDPOINTS`] endpoints carved from the
 /// untyped into the CNode, [`PREEMPTED_DELETE_WINDOW`] to a window.  The
 /// revoke of the untyped's capability deletes every endpoint's capability,
 /// and once they are carved again the delete of the CNode's only capability
@@ -18112,6 +18115,10 @@ const WIDE_CNODE_TYPE: u64 = 3 + (8 << 8);
 /// The endpoints each preempted delete finalises.
 #[cfg(feature = "hw_target")]
 const PREEMPTED_DELETE_ENDPOINTS: u64 = 220;
+/// The untyped the endpoints are carved from: 2^17 bytes, room for
+/// [`PREEMPTED_DELETE_ENDPOINTS`] endpoints of 512 bytes each (WS-UC UC7).
+#[cfg(feature = "hw_target")]
+const PREEMPTED_DELETE_UNTYPED_TYPE: u64 = 5 + (17 << 8);
 /// The endpoints one carve window of [`PREEMPTED_DELETE_CARVES`] makes, within
 /// the fan-out limit.
 #[cfg(feature = "hw_target")]
@@ -18129,7 +18136,7 @@ const PREEMPTED_DELETE_SETUP: [RoundTrip; 2] = [
     retype(
         "preempted-delete-untyped",
         UNTYPED_CAP,
-        [UNTYPED_TYPE, CNODE_CAP, MOVE_SLOT],
+        [PREEMPTED_DELETE_UNTYPED_TYPE, CNODE_CAP, MOVE_SLOT],
         ROOT_IPC_BUFFER,
     ),
 ];
@@ -28044,13 +28051,14 @@ fn heap_allocations_round_trip_at(
                         return Some(false);
                     }
                     crate::kprintln!(
-                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: carved {}/{} x{} at {} into {:#x}/{}",
+                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: carved {}/{} x{} at {} into {:#x}/{} charged {}",
                         carved_kind(trip.msg[0]),
                         trip.msg[1],
                         count,
                         child,
                         root,
-                        offset
+                        offset,
+                        charged_bytes(trip.msg[0], trip.msg[1])
                     );
                 }
             }
@@ -28073,10 +28081,11 @@ fn heap_allocations_round_trip_at(
                         return Some(false);
                     }
                     crate::kprintln!(
-                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: carved asid-pool/0 x1 at {} into {:#x}/{}",
+                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: carved asid-pool/0 x1 at {} into {:#x}/{} charged {}",
                         pool,
                         root,
-                        offset
+                        offset,
+                        ASID_POOL_BYTES
                     );
                 }
             }
@@ -28152,6 +28161,31 @@ const fn carved_kind(tag: u64) -> &'static str {
     }
 }
 
+/// **The bytes a retype charges its untyped for one object** of type tag `tag`
+/// and size word `size_bits`, 0 where the decode refuses the pair (WS-UC UC7):
+/// what the host-side gate holds each carve's measured bytes under.  The HAL
+/// links no `sele4n-abi`, so the table is restated here and held to
+/// `sele4n_abi::args::object_size` by `charged_bytes_match_sele4n_abi`, which
+/// the boundary test holds to the compiled Lean in turn.
+#[cfg(any(feature = "hw_target", test))]
+const fn charged_bytes(tag: u64, size_bits: u64) -> u64 {
+    match (tag, size_bits) {
+        (0, 0) => 1 << 11,
+        (1 | 2 | 7, 0) => 1 << 9,
+        (8, 0) => 1 << 12,
+        (4 | 9, 0) => 1 << 14,
+        (5, 12..=47) => 1 << size_bits,
+        (3, 1..=39) => 1 << (size_bits + 8),
+        (6, 9..=47) => 1 << size_bits,
+        _ => 0,
+    }
+}
+
+/// The bytes an ASID-control make-pool charges its untyped: the whole untyped,
+/// `2 ^ asidPoolBits` (WS-UC UC7: 8 KiB).
+#[cfg(any(feature = "hw_target", test))]
+const ASID_POOL_BYTES: u64 = 1 << 13;
+
 /// The HAL-only image links no Lean kernel, so there is no syscall to measure.
 #[cfg(not(feature = "hw_target"))]
 fn heap_allocations_per_syscall() -> Option<bool> {
@@ -28173,6 +28207,27 @@ mod tests {
         round_lock_held_by_in, round_lock_release_in, round_lock_try_acquire_in, ROUND_LOCK_FREE,
     };
     use core::cell::Cell;
+
+    /// The charged sizes the exerciser prints are the ABI's (WS-UC UC7): every
+    /// tag and size word, refusals included.
+    #[test]
+    fn charged_bytes_match_sele4n_abi() {
+        use sele4n_abi::args::{object_size, TypeTag, MAX_UNTYPED_SIZE_BITS};
+        for tag in 0..=10u64 {
+            for size_bits in 0..=MAX_UNTYPED_SIZE_BITS + 2 {
+                let abi = TypeTag::from_u64(tag)
+                    .ok()
+                    .and_then(|t| object_size(t, size_bits))
+                    .unwrap_or(0);
+                assert_eq!(
+                    charged_bytes(tag, size_bits),
+                    abi,
+                    "tag {tag}, size {size_bits}"
+                );
+            }
+        }
+        assert_eq!(ASID_POOL_BYTES, 8192);
+    }
 
     /// The operation table the scenarios trap with is the canonical one: every
     /// operation code the kernel decodes is issued with
