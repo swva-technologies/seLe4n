@@ -23,6 +23,7 @@ namespace SeLe4n.Platform.Boot
 
 open SeLe4n.Model
 open SeLe4n.Kernel
+open SeLe4n.Kernel.Architecture (clearPhysicalWrites)
 
 /-- Every untyped capability the boot installs is full. -/
 theorem bootFromPlatformCheckedStartedFor_capsFull
@@ -52,5 +53,34 @@ theorem bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex
     mappedWritablePagesBelowFreeIndex ist.state :=
   mappedWritablePagesBelowFreeIndex_of_capsFull
     (bootFromPlatformCheckedStartedFor_capsFull cores config ist h)
+
+/-- **WS-UC UC8.2: the boot hands a run its starting facts.**  The boot's
+owed writes (the root task's buffer) are performed by the first hardware entry,
+which drains the ledger before user code runs: the run starts from the drained
+state on the memory those writes leave.  There every core's TLB is empty (the
+boot writes no TLB), no shootdown round is in flight, no writable mapping
+reaches a byte required zero and the hardware's cleared bytes are zero — on
+any memory the hardware held before. -/
+theorem bootFromPlatformCheckedStartedFor_hwRunStart
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist)
+    (M : SeLe4n.GhostMemory) :
+    Architecture.tlbInvalidationConsistent_perCore (clearPhysicalWrites ist.state) ∧
+      Architecture.shootdownQuiescent (clearPhysicalWrites ist.state).tlbShootdown ∧
+      mappedWritablePagesBelowFreeIndex (clearPhysicalWrites ist.state) ∧
+      (clearPhysicalWrites ist.state).pendingPhysicalWrites = [] ∧
+      hwCleared (clearPhysicalWrites ist.state) (hwView M ist.state) := by
+  obtain ⟨-, ⟨-, hSd, hTlb, -, -⟩, -⟩ :=
+    bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h
+  have hFull := bootFromPlatformCheckedStartedFor_capsFull cores config ist h
+  refine ⟨fun c e he => ?_, ?_, mappedWritablePagesBelowFreeIndex_of_capsFull hFull,
+    Architecture.clearPhysicalWrites_pending _, hwCleared_of_capsFull hFull _⟩
+  · have hE : Architecture.tlbOnCore (clearPhysicalWrites ist.state) c = TlbState.empty := by
+      show (clearPhysicalWrites ist.state).perCoreTlb.get c = _
+      rw [show (clearPhysicalWrites ist.state).perCoreTlb = ist.state.perCoreTlb from rfl, hTlb]
+      exact Architecture.default_tlbOnCore c
+    rw [hE] at he; simp [TlbState.empty] at he
+  · show Architecture.shootdownQuiescent ist.state.tlbShootdown
+    rw [hSd]; exact SeLe4n.Model.default_tlbShootdown_quiescent
 
 end SeLe4n.Platform.Boot

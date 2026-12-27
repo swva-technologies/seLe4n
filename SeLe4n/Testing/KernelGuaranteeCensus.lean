@@ -1945,6 +1945,8 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.userStore_preserves_hwCleared,
   ``SeLe4n.Kernel.hwCleared_run,
   ``SeLe4n.Kernel.hwCleared_run_of_keeps,
+  ``SeLe4n.Kernel.HardwareRunWitness.hwRun_hypotheses_satisfiable,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwRunStart,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,

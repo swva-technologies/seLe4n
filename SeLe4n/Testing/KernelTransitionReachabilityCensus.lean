@@ -1423,6 +1423,19 @@ def nonExecutedTransitionsPlain : List Name :=
   -- bytes and then lowers the index (`untypedResetChunk_eq`).
   , `SeLe4n.Kernel.untypedRetypeWindow
   , `SeLe4n.Kernel.untypedResetClear
+  -- WS-UC UC8.2: the states of the witness run that shows the hardware-memory
+  -- run theorem's hypotheses can all hold at once
+  -- (`HardwareRunWitness.hwRun_hypotheses_satisfiable`): a starting state, the
+  -- state after a whole-region reset, after a mapping store and after an IPC
+  -- buffer store, each before and after its ledger is drained.  They are
+  -- evidence for a theorem, not kernel steps.
+  , `SeLe4n.Kernel.HardwareRunWitness.s0
+  , `SeLe4n.Kernel.HardwareRunWitness.r1
+  , `SeLe4n.Kernel.HardwareRunWitness.t1
+  , `SeLe4n.Kernel.HardwareRunWitness.m2
+  , `SeLe4n.Kernel.HardwareRunWitness.t2
+  , `SeLe4n.Kernel.HardwareRunWitness.i3
+  , `SeLe4n.Kernel.HardwareRunWitness.t3
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).
   , `SeLe4n.Kernel.switchDomainOnCore
