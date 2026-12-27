@@ -26699,28 +26699,33 @@ const FP_ROOT_MARKER: u64 = 0xa5a5_0000_0000_00a1;
 #[cfg(feature = "hw_target")]
 const FP_UPPER_MARKER: u64 = 0x5a5a_0000_0000_00b2;
 
-/// Write `value` into the executing PE's `d0`.  The kernel and this crate are
-/// built without FP/SIMD code, so `d0` holds what the last load or the thread
-/// left there; the instruction is encoded by hand for the same reason
-/// (`fmov d0, x9`).
+/// Write `value` into the executing PE's `d0`, as the thread the core resumes
+/// would at EL0.  The kernel and this crate are built without FP/SIMD code, so
+/// `d0` holds what the last load left there and no kernel code reads it; the
+/// instruction is encoded by hand for the same reason (`fmov d0, x9`).  The
+/// driver runs at EL1 with the trap armed after every entry, so the trap is
+/// lifted around the instruction and armed again after it.
 #[cfg(feature = "hw_target")]
 fn fp_write_d0(value: u64) {
+    crate::fp_context::set_trap_for_resume(true);
     #[cfg(target_arch = "aarch64")]
-    // SAFETY: called only after an access whose restore lifted the FP/SIMD
-    // trap for the thread the core resumes, so the write cannot trap; it
+    // SAFETY: the trap is lifted just above, so the write cannot trap; it
     // changes `d0` alone, which no kernel code reads.
     unsafe {
         core::arch::asm!(".inst 0x9e670120", in("x9") value, options(nostack, preserves_flags));
     }
     #[cfg(not(target_arch = "aarch64"))]
     let _ = value;
+    crate::fp_context::set_trap_for_resume(false);
 }
 
-/// Read the executing PE's `d0` (`fmov x9, d0`, encoded by hand as above).
+/// Read the executing PE's `d0` (`fmov x9, d0`, encoded by hand as above),
+/// the trap lifted around the instruction.
 #[cfg(feature = "hw_target")]
 fn fp_read_d0() -> u64 {
+    crate::fp_context::set_trap_for_resume(true);
     #[cfg(target_arch = "aarch64")]
-    {
+    let value = {
         let value: u64;
         // SAFETY: as in `fp_write_d0`: the trap is lifted, and the read
         // changes nothing.
@@ -26728,9 +26733,11 @@ fn fp_read_d0() -> u64 {
             core::arch::asm!(".inst 0x9e660009", out("x9") value, options(nostack, preserves_flags));
         }
         value
-    }
+    };
     #[cfg(not(target_arch = "aarch64"))]
-    0
+    let value = 0;
+    crate::fp_context::set_trap_for_resume(false);
+    value
 }
 
 /// One FP/SIMD access by the thread core 0 runs, measured: it must load (the
