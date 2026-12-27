@@ -58,8 +58,8 @@ theorem switchDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
     (h : switchDomainOnCore st c = .ok st') : MappingStage st st' := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase]; exact MappingStage.refl _
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact MappingStage.refl _
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     exact (requeueOutgoingOnCore_mappingStage st c).trans (MappingStage.of_objects_eq rfl)

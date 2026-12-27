@@ -65,37 +65,112 @@ structure DomainScheduleEntry where
 /-- The entry's ticks as a number: the proofs' reading of its `length` word. -/
 @[inline] def DomainScheduleEntry.ticks (e : DomainScheduleEntry) : Nat := e.length.toNat
 
-/-- **The list from its `k`-th element on**, the index a word: a walk that
-steps one element per decrement, so no number is built
-(`List.dropWord_eq`).  The domain switch finds its next entry this way. -/
-def List.dropWord {α : Type} : List α → UInt64 → List α
-  | [], _ => []
-  | l@(_ :: rest), k => if k = 0 then l else List.dropWord rest (k - 1)
+/-- **The domain schedule**, seL4's `ksDomSchedule`: an array of entries fixed
+at boot and read by index.  It holds fewer than `2 ^ 32` entries, so on every
+platform its length is its machine size (`usize_toUInt64_toNat`) and an index in
+range is read at a machine size with no number built (`entryAt`). -/
+structure DomainSchedule where
+  /-- The entries, in rotation order. -/
+  entries : Array DomainScheduleEntry
+  /-- Fewer than `2 ^ 32` entries. -/
+  size_lt : entries.size < 2 ^ 32
 
-theorem List.dropWord_eq {α : Type} (l : List α) (k : UInt64) :
-    List.dropWord l k = l.drop k.toNat := by
-  induction l generalizing k with
-  | nil => simp [List.dropWord]
-  | cons a rest ih =>
-    unfold List.dropWord
-    split
-    · next h => subst h; rfl
-    · next h =>
-      rw [ih]
-      have h0 : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
-      have : (k - 1).toNat = k.toNat - 1 := by
-        rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp
-      rw [this]
-      obtain ⟨n, hn⟩ : ∃ n, k.toNat = n + 1 := ⟨k.toNat - 1, by omega⟩
-      rw [hn]; simp
+namespace DomainSchedule
 
-/-- **seL4's `nextDomain` on a schedule** whose first entry is `first`: the
-index steps by one, as a word, and returns to `0` past the last entry; the
-entry it names is found by walking the schedule (`List.dropWord`).  Inline, so
-the pair is taken apart where it is made. -/
-@[inline] def domainScheduleNext (sched : List DomainScheduleEntry) (first : DomainScheduleEntry)
+/-- The empty schedule: single-domain mode. -/
+@[inline] def empty : DomainSchedule := ⟨#[], by decide⟩
+
+-- Inline, as the scheduler's own `Inhabited` instance, so no compiled copy is
+-- left that nothing reaches.
+@[inline] instance : Inhabited DomainSchedule := ⟨empty⟩
+
+/-- A schedule from a list of fewer than `2 ^ 32` entries. -/
+@[inline] def ofList (l : List DomainScheduleEntry) (h : l.length < 2 ^ 32 := by decide) :
+    DomainSchedule :=
+  ⟨l.toArray, by simpa using h⟩
+
+/-- The entries as a list: the proofs' reading of the schedule. -/
+@[inline] def toList (s : DomainSchedule) : List DomainScheduleEntry := s.entries.toList
+
+@[simp] theorem toList_ofList (l : List DomainScheduleEntry) (h : l.length < 2 ^ 32) :
+    (ofList l h).toList = l := rfl
+
+@[simp] theorem toList_empty : empty.toList = [] := rfl
+
+@[simp] theorem length_toList (s : DomainSchedule) : s.toList.length = s.entries.size := rfl
+
+/-- A schedule's length fits a word. -/
+theorem length_le_two_pow_64 (s : DomainSchedule) : s.toList.length ≤ 2 ^ 64 := by
+  have := s.size_lt; simp only [length_toList]; omega
+
+/-- The array's machine size, as a word, is its length. -/
+theorem usize_toUInt64_toNat (s : DomainSchedule) :
+    s.entries.usize.toUInt64.toNat = s.entries.size := by
+  simp only [Array.usize, USize.toNat_toUInt64, Nat.toUSize_eq]
+  exact USize.toNat_ofNat_of_lt_32 s.size_lt
+
+/-- An index in range is the same number as a machine size. -/
+theorem toNat_toUSize_of_lt (s : DomainSchedule) (i : UInt64) (h : i.toNat < s.entries.size) :
+    i.toUSize.toNat = i.toNat := by
+  rw [UInt64.toNat_toUSize]
+  have hBelow : i.toNat < 2 ^ 32 := Nat.lt_trans h s.size_lt
+  have : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by
+    rw [← USize.size_eq_two_pow]; exact USize.le_size
+  exact Nat.mod_eq_of_lt (by omega)
+
+/-- Is the schedule non-empty?  A comparison of the array's machine size. -/
+@[inline] def nonEmpty (s : DomainSchedule) : Bool := 0 < s.entries.usize.toUInt64
+
+theorem nonEmpty_iff (s : DomainSchedule) : s.nonEmpty = true ↔ s.toList ≠ [] := by
+  unfold nonEmpty
+  rw [decide_eq_true_iff, UInt64.lt_iff_toNat_lt, usize_toUInt64_toNat, ne_eq,
+    ← List.length_eq_zero_iff, length_toList]
+  show 0 < s.entries.size ↔ _
+  omega
+
+/-- The emptiness test as a decision on the list, for `simp`. -/
+@[simp] theorem nonEmpty_eq_decide (s : DomainSchedule) : s.nonEmpty = decide (s.toList ≠ []) := by
+  cases h : s.nonEmpty
+  · exact (decide_eq_false fun hc => absurd ((s.nonEmpty_iff).mpr hc) (by simp [h])).symm
+  · exact (decide_eq_true ((s.nonEmpty_iff).mp h)).symm
+
+theorem size_pos_of_nonEmpty (s : DomainSchedule) (h : s.nonEmpty = true) :
+    0 < s.entries.size := by
+  have := (s.nonEmpty_iff).mp h
+  rw [ne_eq, ← List.length_eq_zero_iff, length_toList] at this; omega
+
+/-- **seL4's `nextDomain` index step**: the index steps by one, as a word, and
+returns to `0` past the last entry. -/
+@[inline] def nextIndex (s : DomainSchedule) (idx : UInt64) : UInt64 :=
+  if idx + 1 < s.entries.usize.toUInt64 then idx + 1 else 0
+
+/-- On a non-empty schedule the next index is in range. -/
+theorem nextIndex_lt (s : DomainSchedule) (idx : UInt64) (h : 0 < s.entries.size) :
+    (s.nextIndex idx).toNat < s.entries.size := by
+  unfold nextIndex
+  split
+  · next hl => rw [UInt64.lt_iff_toNat_lt, usize_toUInt64_toNat] at hl; exact hl
+  · simpa using h
+
+/-- The entry at an index in range, read from the array at a machine size (seL4's
+`ksDomSchedule[idx]`); the array is borrowed, never copied. -/
+@[inline] def entryAt (s : DomainSchedule) (i : UInt64) (h : i.toNat < s.entries.size) :
+    DomainScheduleEntry :=
+  s.entries.uget i.toUSize (by rw [s.toNat_toUSize_of_lt i h]; exact h)
+
+theorem entryAt_eq (s : DomainSchedule) (i : UInt64) (h : i.toNat < s.entries.size) :
+    s.entryAt i h = s.entries[i.toNat] := by
+  simp only [entryAt, Array.uget, s.toNat_toUSize_of_lt i h]
+
+end DomainSchedule
+
+/-- **seL4's `nextDomain` on a schedule** whose first entry is `first` (the
+proofs' reading): the index steps by one, as a word, and returns to `0` past
+the last entry.  The kernel computes it on the array
+(`DomainSchedule.nextIndex_eq`, `DomainSchedule.entryAt_next_eq`). -/
+noncomputable def domainScheduleNext (sched : List DomainScheduleEntry) (first : DomainScheduleEntry)
     (idx : UInt64) : UInt64 × DomainScheduleEntry :=
-  match List.dropWord sched (idx + 1) with
+  match sched.drop (idx + 1).toNat with
   | entry :: _ => (idx + 1, entry)
   | [] => (0, first)
 
@@ -105,7 +180,6 @@ theorem domainScheduleNext_lt (first : DomainScheduleEntry) (rest : List DomainS
   unfold domainScheduleNext
   split
   · next entry tl h =>
-    rw [List.dropWord_eq] at h
     exact Nat.lt_of_not_le fun hc => by rw [List.drop_eq_nil_of_le hc] at h; cases h
   · show (0 : UInt64).toNat < _; simp
 
@@ -117,7 +191,6 @@ theorem domainScheduleNext_getElem? (first : DomainScheduleEntry) (rest : List D
   unfold domainScheduleNext
   split
   · next entry tl h =>
-    rw [List.dropWord_eq] at h
     have h2 := congrArg List.head? h
     rw [List.head?_drop] at h2
     simpa using h2
@@ -134,7 +207,6 @@ theorem domainScheduleNext_toNat (first : DomainScheduleEntry) (rest : List Doma
   unfold domainScheduleNext
   split
   · next entry tl h =>
-    rw [List.dropWord_eq] at h
     have hlt : (idx + 1).toNat < (first :: rest).length :=
       Nat.lt_of_not_le fun hc => by rw [List.drop_eq_nil_of_le hc] at h; cases h
     show (idx + 1).toNat = _
@@ -148,7 +220,6 @@ theorem domainScheduleNext_toNat (first : DomainScheduleEntry) (rest : List Doma
       have hl : (first :: rest).length = 2 ^ 64 := by omega
       rw [h0, hw, hl, Nat.mod_self]
   · next h =>
-    rw [List.dropWord_eq] at h
     have hge : (first :: rest).length ≤ (idx + 1).toNat := List.drop_eq_nil_iff.mp h
     have hNoWrap : idx.toNat + 1 < 2 ^ 64 := by
       refine Nat.lt_of_not_le fun hc => ?_
@@ -160,6 +231,36 @@ theorem domainScheduleNext_toNat (first : DomainScheduleEntry) (rest : List Doma
     have hEq : idx.toNat + 1 = (first :: rest).length := by omega
     show (0 : UInt64).toNat = _
     rw [hEq, Nat.mod_self]; rfl
+
+/-- **The kernel's array step is seL4's `nextDomain`**: on a schedule whose
+entries are `first :: rest`, the array's next index and the entry read there
+are `domainScheduleNext`'s. -/
+theorem DomainSchedule.next_eq (s : DomainSchedule) (first : DomainScheduleEntry)
+    (rest : List DomainScheduleEntry) (hs : s.toList = first :: rest) (idx : UInt64) :
+    s.nextIndex idx = (domainScheduleNext (first :: rest) first idx).1 ∧
+    ∀ h, s.entryAt (s.nextIndex idx) h = (domainScheduleNext (first :: rest) first idx).2 := by
+  have hsz : s.entries.size = (first :: rest).length := by rw [← hs]; rfl
+  by_cases hl : (idx + 1).toNat < (first :: rest).length
+  · have hlt : idx + 1 < s.entries.usize.toUInt64 := by
+      rw [UInt64.lt_iff_toNat_lt, s.usize_toUInt64_toNat, hsz]; exact hl
+    have hn : s.nextIndex idx = idx + 1 := by unfold DomainSchedule.nextIndex; exact ite_eq_left_of_eq_true _ _ (eq_true hlt)
+    have hd : domainScheduleNext (first :: rest) first idx = (idx + 1, (first :: rest)[(idx + 1).toNat]) := by
+      unfold domainScheduleNext; rw [List.drop_eq_getElem_cons hl]
+    refine ⟨by rw [hn, hd], fun h => ?_⟩
+    rw [DomainSchedule.entryAt_eq, hd]
+    simp only [hn, ← Array.getElem_toList]
+    show s.toList[(idx + 1).toNat]'_ = _
+    simp only [hs]
+  · have hlt : ¬ idx + 1 < s.entries.usize.toUInt64 := by
+      rw [UInt64.lt_iff_toNat_lt, s.usize_toUInt64_toNat, hsz]; exact hl
+    have hn : s.nextIndex idx = 0 := by unfold DomainSchedule.nextIndex; exact ite_eq_right_of_eq_false _ _ (eq_false hlt)
+    have hd : domainScheduleNext (first :: rest) first idx = (0, first) := by
+      unfold domainScheduleNext; rw [List.drop_eq_nil_of_le (by omega)]
+    refine ⟨by rw [hn, hd], fun h => ?_⟩
+    rw [DomainSchedule.entryAt_eq, hd]
+    simp only [hn, ← Array.getElem_toList]
+    show s.toList[(0 : UInt64).toNat]'_ = _
+    simp only [hs]; rfl
 
 /-- One flag per core packed into a word: bit `c` is core `c`'s flag.  A flag
 set is a scalar, so copying it (an entry's snapshot of the flags before its
@@ -347,7 +448,7 @@ structure SchedulerState where
   domainTimeRemaining : SeLe4n.WordVec numCores :=
     SeLe4n.WordVec.ofFn (fun _ => 5) (SeLe4n.WordVec.fits_of_le (by decide))
   /-- M-05/WS-E6: Round-robin domain schedule table. Empty = single-domain mode. -/
-  domainSchedule : List DomainScheduleEntry := []
+  domainSchedule : DomainSchedule := DomainSchedule.empty
   /-- M-05/WS-E6: Current index into `domainSchedule`. -/
   domainScheduleIndex : SeLe4n.WordVec numCores :=
     SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
@@ -494,36 +595,37 @@ def reschedulePendingOnCore (s : SchedulerState) (c : CoreId) : Bool :=
 /-- The schedule index seL4's `nextDomain` moves core `c` to (a proof view;
 `0` on an empty schedule, where nothing rotates). -/
 noncomputable def domainScheduleNextIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
-  match s.domainSchedule with
+  match s.domainSchedule.toList with
   | [] => 0
-  | first :: _ => (domainScheduleNext s.domainSchedule first (s.domainScheduleIndexWordOnCore c)).1.toNat
+  | first :: rest => (domainScheduleNext (first :: rest) first (s.domainScheduleIndexWordOnCore c)).1.toNat
 
 /-- On a non-empty schedule the next index is in bounds. -/
-theorem domainScheduleNextIndexOnCore_lt (s : SchedulerState) (c : CoreId) (h : s.domainSchedule ≠ []) :
-    s.domainScheduleNextIndexOnCore c < s.domainSchedule.length := by
+theorem domainScheduleNextIndexOnCore_lt (s : SchedulerState) (c : CoreId) (h : s.domainSchedule.toList ≠ []) :
+    s.domainScheduleNextIndexOnCore c < s.domainSchedule.toList.length := by
   unfold domainScheduleNextIndexOnCore
-  match hs : s.domainSchedule, h with
+  match hs : s.domainSchedule.toList, h with
   | first :: rest, _ => exact domainScheduleNext_lt first rest _
 
 /-- On a non-empty schedule, the entry at the next index is the one the switch loads. -/
 theorem domainScheduleNext_snd_of_lookup (s : SchedulerState) (c : CoreId)
     (first : DomainScheduleEntry) (rest : List DomainScheduleEntry) (e : DomainScheduleEntry)
-    (hs : s.domainSchedule = first :: rest)
-    (hL : s.domainSchedule[s.domainScheduleNextIndexOnCore c]? = some e) :
+    (hs : s.domainSchedule.toList = first :: rest)
+    (hL : s.domainSchedule.toList[s.domainScheduleNextIndexOnCore c]? = some e) :
     (domainScheduleNext (first :: rest) first (s.domainScheduleIndexWordOnCore c)).2 = e := by
   unfold domainScheduleNextIndexOnCore at hL
   rw [hs] at hL
   rw [domainScheduleNext_getElem?] at hL
   exact Option.some.inj hL
 
-/-- An in-bounds index of a schedule no longer than `2 ^ 64` moves to
-`(idx + 1) mod length`, the classic round-robin step. -/
+/-- An in-bounds index moves to `(idx + 1) mod length`, the classic
+round-robin step (a schedule's length fits a word,
+`DomainSchedule.length_le_two_pow_64`). -/
 theorem domainScheduleNextIndexOnCore_eq_mod (s : SchedulerState) (c : CoreId)
-    (hIdx : s.domainScheduleIndexOnCore c < s.domainSchedule.length)
-    (hFits : s.domainSchedule.length ≤ 2 ^ 64) :
-    s.domainScheduleNextIndexOnCore c = (s.domainScheduleIndexOnCore c + 1) % s.domainSchedule.length := by
+    (hIdx : s.domainScheduleIndexOnCore c < s.domainSchedule.toList.length) :
+    s.domainScheduleNextIndexOnCore c = (s.domainScheduleIndexOnCore c + 1) % s.domainSchedule.toList.length := by
+  have hFits := s.domainSchedule.length_le_two_pow_64
   unfold domainScheduleNextIndexOnCore
-  match hs : s.domainSchedule with
+  match hs : s.domainSchedule.toList with
   | [] => simp [hs] at hIdx
   | first :: rest =>
     rw [hs] at hIdx hFits
@@ -2438,9 +2540,9 @@ instance : Inhabited SystemState where
 positive length before installing the schedule. Returns `.error` on invalid
 input to prevent `switchDomainOnCore` from setting `domainTimeRemaining` to 0.
 Use this instead of directly setting `scheduler.domainSchedule`. -/
-noncomputable def setDomainScheduleChecked (st : SystemState) (schedule : List DomainScheduleEntry) :
+noncomputable def setDomainScheduleChecked (st : SystemState) (schedule : DomainSchedule) :
     Except String SystemState :=
-  if SchedulerState.domainScheduleAllPositive schedule then
+  if SchedulerState.domainScheduleAllPositive schedule.toList then
     .ok { st with scheduler := { st.scheduler with domainSchedule := schedule } }
   else
     .error "setDomainScheduleChecked: domain schedule contains zero-length entry"

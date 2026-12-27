@@ -56,7 +56,7 @@ def stepPrecondition (step : SchedulerStep) (st : SystemState) : Prop :=
       st.objects[tid.toObjId]? = some (.tcb tcb)
   | .schedule => True
   | .yield => (st.scheduler.currentOnCore bootCoreId).isSome
-  | .switchDomain => st.scheduler.domainSchedule.length > 0
+  | .switchDomain => st.scheduler.domainSchedule.toList.length > 0
   | .processReplenishmentsDue currentTime =>
       (st.scheduler.replenishQueueOnCore bootCoreId).hasDue currentTime
   | .ipcTimeoutTick scId =>

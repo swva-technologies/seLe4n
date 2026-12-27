@@ -159,8 +159,8 @@ example (D L_max N B P : Nat) (lockSet : List (LockKey × AccessMode)) (tCs : Na
 example (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (trace : Liveness.SchedulerTrace) (hyp : Liveness.WCRTHypothesesOnCore st tid c)
     (hValid : Liveness.ValidTrace st trace)
-    (hDom : ∃ k₁, k₁ ≤ Liveness.domainRotationBound st.scheduler.domainSchedule.length
-        (Liveness.maxDomainLength st.scheduler.domainSchedule) ∧
+    (hDom : ∃ k₁, k₁ ≤ Liveness.domainRotationBound st.scheduler.domainSchedule.toList.length
+        (Liveness.maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match Liveness.traceStateAt trace k₁ with
       | some st₁ => st₁.scheduler.activeDomainOnCore c = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore c).contains tid = true
@@ -170,8 +170,8 @@ example (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
       (st₁.scheduler.runQueueOnCore c).contains tid = true →
       ∃ k₂, k₂ ≤ Liveness.bandExhaustionBound hyp.N hyp.B hyp.P ∧
         Liveness.selectedAtOnCore trace (k₁ + k₂) tid c) :
-    ∃ k, k ≤ Liveness.wcrtBound st.scheduler.domainSchedule.length
-              (Liveness.maxDomainLength st.scheduler.domainSchedule) hyp.N hyp.B hyp.P ∧
+    ∃ k, k ≤ Liveness.wcrtBound st.scheduler.domainSchedule.toList.length
+              (Liveness.maxDomainLength st.scheduler.domainSchedule.toList) hyp.N hyp.B hyp.P ∧
       Liveness.selectedAtOnCore trace k tid c :=
   thread_eventually_scheduled_onCore st tid c trace hyp hValid hDom hBand
 

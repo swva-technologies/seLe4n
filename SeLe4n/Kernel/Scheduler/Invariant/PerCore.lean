@@ -1533,8 +1533,8 @@ any active domain value is admissible (the left disjunct).  Otherwise,
 the active domain must appear as the `.domain` field of some schedule
 entry. -/
 def activeDomainOnCore_isInDomainSchedule (st : SystemState) (c : CoreId) : Prop :=
-  st.scheduler.domainSchedule = [] ∨
-  ∃ e ∈ st.scheduler.domainSchedule, e.domain = st.scheduler.activeDomainOnCore c
+  st.scheduler.domainSchedule.toList = [] ∨
+  ∃ e ∈ st.scheduler.domainSchedule.toList, e.domain = st.scheduler.activeDomainOnCore c
 
 -- ============================================================================
 -- §9.1  Boot-core bridges for the cross-subsystem per-core predicates

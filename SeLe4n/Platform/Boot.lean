@@ -5688,7 +5688,7 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundleFull (config : P
     unfold bootFromPlatformWithIdleThreads
     rw [foldl_installIdleThread_domainTimeRemainingOnCore, bootFromPlatform_scheduler_eq]
     exact (default_state_perCoreInitialized SeLe4n.Kernel.Concurrency.bootCoreId).2.2.2.2.1
-  have hDS : (bootFromPlatformWithIdleThreads config).state.scheduler.domainSchedule = [] := by
+  have hDS : (bootFromPlatformWithIdleThreads config).state.scheduler.domainSchedule.toList = [] := by
     unfold bootFromPlatformWithIdleThreads
     rw [foldl_installIdleThread_domainSchedule, bootFromPlatform_scheduler_eq]
     decide
@@ -9001,7 +9001,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       exact (show (default : SchedulerState).domainTimeRemainingOnCore bootCoreId > 0 by
         rw [(default_state_perCoreInitialized bootCoreId).2.2.2.2.1]; decide)
     · intro e hMem
-      have hDS : ist.state.scheduler.domainSchedule = [] := by rw [hSch]; rfl
+      have hDS : ist.state.scheduler.domainSchedule.toList = [] := by rw [hSch]; rfl
       rw [hDS] at hMem
       simp at hMem
   -- WS-ZA ZA6.3: the default release slots queue nothing, and no boot context

@@ -342,7 +342,7 @@ theorem switchDomainOnCoreState_savedRegsKeptExcept (st : SystemState) (c : Core
         (switchDomainOnCoreState st c) ∧
       ∀ t, (switchDomainOnCoreState st c).scheduler.currentOnCore c = some t →
         st.scheduler.currentOnCore c = some t := by
-  cases hcase : st.scheduler.domainSchedule with
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact ⟨.refl _, fun _ h => h⟩
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]

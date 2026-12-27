@@ -125,7 +125,7 @@ theorem switchDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId
     (h : switchDomainOnCore st c = .ok st') : SystemState.RunQueueEntryStage st st' := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact (RunQueueStage.refl _).entry
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]

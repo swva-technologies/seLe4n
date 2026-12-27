@@ -447,8 +447,8 @@ private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemSt
   | .ok ((), stExpiredMut) => checkInvariants counter "post-timer-tick-expiry-mutated" stExpiredMut
   | .error _ => pure ()
   -- M-05: Domain scheduling — switch domain and verify active domain changes
-  let domSchedule : List DomainScheduleEntry :=
-    [{ domain := ⟨0⟩, length := 3 }, { domain := ⟨1⟩, length := 5 }]
+  let domSchedule : DomainSchedule :=
+    .ofList [{ domain := ⟨0⟩, length := 3 }, { domain := ⟨1⟩, length := 5 }]
   let stDomQ := queueBoot (resetBootQueue st1) [⟨1⟩, ⟨12⟩] (some ⟨1⟩)
   let stDom : SystemState := { stDomQ with
     scheduler := { (((stDomQ.scheduler).setActiveDomainOnCore bootCoreId ⟨0⟩).setDomainTimeRemainingOnCore bootCoreId 1).setDomainScheduleIndexOnCore bootCoreId 0 with domainSchedule := domSchedule } }

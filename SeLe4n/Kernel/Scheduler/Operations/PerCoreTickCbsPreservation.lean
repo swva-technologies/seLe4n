@@ -872,8 +872,8 @@ theorem switchDomainOnCore_replenishQueueOnCore (st : SystemState) (c : CoreId)
     st'.scheduler.replenishQueueOnCore c' = st.scheduler.replenishQueueOnCore c' := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase]
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     simp only [SchedulerState.setDomainScheduleIndexOnCore_replenishQueueOnCore,
@@ -890,8 +890,8 @@ theorem switchDomainOnCore_machine (st : SystemState) (c : CoreId)
     st'.machine = st.machine := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase]
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     exact (requeueOutgoingOnCore_machine st c).trans (saveOutgoingContextOnCore_machine st c)

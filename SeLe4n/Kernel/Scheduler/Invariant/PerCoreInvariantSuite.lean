@@ -1754,8 +1754,8 @@ theorem switchDomainOnCore_runQueueOnCore_ne (st : SystemState) (c c' : CoreId)
     st'.scheduler.runQueueOnCore c' = st.scheduler.runQueueOnCore c' := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase] <;> rfl
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler st c
@@ -1772,8 +1772,8 @@ theorem switchDomainOnCore_currentOnCore_ne (st : SystemState) (c c' : CoreId)
     st'.scheduler.currentOnCore c' = st.scheduler.currentOnCore c' := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase] <;> rfl
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
@@ -1792,8 +1792,8 @@ theorem switchDomainOnCore_getTcb?_isSome (st : SystemState) (c : CoreId)
     ∀ tid, (st.getTcb? tid).isSome → (st'.getTcb? tid).isSome := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase] <;> exact fun _ hh => hh
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact fun _ hh => hh
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     intro tid hSome
@@ -1808,7 +1808,7 @@ duplicate-free and all-TCB whenever the pre-state base safety invariant held on
 preserves; all members stay TCBs across the outgoing-context save. -/
 theorem switchDomainOnCore_operated_runQueue_props (st : SystemState) (c : CoreId)
     (st' : SystemState) (hInv : st.objects.invExt) (h : switchDomainOnCore st c = .ok st')
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hPre : schedulerInvariantStructuralRegNodup_perCore st c) :
     (st'.scheduler.runQueueOnCore c).toList.Nodup ∧
       runnableThreadsAreTCBsOnCore st' c := by
@@ -1822,7 +1822,7 @@ theorem switchDomainOnCore_operated_runQueue_props (st : SystemState) (c : CoreI
   -- Unfold once and reduce per-conjunct.
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase] at hgoal ⊢
@@ -1887,8 +1887,8 @@ theorem switchDomainOnCore_getTcb?_regContext (st : SystemState) (c₀ : CoreId)
           tcb'.registerContext = st.machine.regsOnCore c₀)) := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase] <;> exact ⟨tcb, htcb, Or.inl rfl⟩
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact ⟨tcb, htcb, Or.inl rfl⟩
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c₀ hd tl hcase]
     obtain ⟨t, ht, hR⟩ := saveOutgoingContextOnCore_getTcb?_regContext st c₀ tid tcb hInv htcb
@@ -1932,7 +1932,7 @@ theorem switchDomainOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
     (hPre : schedulerInvariantStructuralRegNodup_smp st)
     (h : switchDomainOnCore st c₀ = .ok st') :
     schedulerInvariantStructuralRegNodup_smp st' := by
-  by_cases hDS : st.scheduler.domainSchedule = []
+  by_cases hDS : st.scheduler.domainSchedule.toList = []
   · -- single-domain: `switchDomainOnCore` is the identity.
     have heq : st' = st := by
       rw [switchDomainOnCore_singleDomain_noop st c₀ hDS] at h
@@ -3989,8 +3989,8 @@ theorem switchDomainOnCore_preserves_allThreadsTimeSlicePositive (st : SystemSta
     allThreadsTimeSlicePositive st' := by
   rw [switchDomainOnCore_eq_state] at hStep
   cases hStep
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase] <;> exact h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact h
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks

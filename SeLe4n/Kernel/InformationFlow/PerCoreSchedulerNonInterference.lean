@@ -753,7 +753,7 @@ theorem switchDomainOnCore_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemSta
     (hStep₁ : switchDomainOnCore s₁ c = .ok s₁') (hStep₂ : switchDomainOnCore s₂ c = .ok s₂') :
     lowEquivalent_smp ctx observer s₁' s₂' := by
   have hP : projectStateOnCore ctx observer s₁ c = projectStateOnCore ctx observer s₂ c := hLow c
-  have hSched : s₁.scheduler.domainSchedule = s₂.scheduler.domainSchedule :=
+  have hSched : s₁.scheduler.domainSchedule.toList = s₂.scheduler.domainSchedule.toList :=
     congrArg ObservableState.domainSchedule hP
   have hIdx : s₁.scheduler.domainScheduleIndexOnCore c = s₂.scheduler.domainScheduleIndexOnCore c :=
     congrArg ObservableState.domainScheduleIndex hP
@@ -773,7 +773,7 @@ theorem switchDomainOnCore_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemSta
     UInt64.toNat_inj.mp hIdx
   rw [switchDomainOnCore_eq_state] at hStep₁ hStep₂
   cases hStep₁; cases hStep₂
-  cases hcase : s₁.scheduler.domainSchedule with
+  cases hcase : s₁.scheduler.domainSchedule.toList with
   | nil =>
     rw [switchDomainOnCoreState_nil s₁ c hcase, switchDomainOnCoreState_nil s₂ c (hSched.symm.trans hcase)]
     exact hLow

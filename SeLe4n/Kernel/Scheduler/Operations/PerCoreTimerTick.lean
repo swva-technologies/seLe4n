@@ -1018,9 +1018,9 @@ theorem scheduleEffectiveOnCore_preserves_objects_invExt (st : SystemState) (c :
 /-- WS-SM SM5.D.6: in single-domain mode (`domainSchedule = []`) the per-core
 domain switch is a no-op. -/
 theorem switchDomainOnCore_singleDomain_noop (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule = []) :
+    (hSched : st.scheduler.domainSchedule.toList = []) :
     switchDomainOnCore st c = .ok st := by
-  rw [switchDomainOnCore_eq_state]; unfold switchDomainOnCoreState; rw [hSched]
+  rw [switchDomainOnCore_eq_state]; rw [switchDomainOnCoreState_nil _ _ hSched]
 
 /-- WS-SM SM5.D.6 (preservation): `switchDomainOnCore` preserves the RobinHood
 object-store invariant.  The empty-schedule case is the identity; the domain-
@@ -1031,8 +1031,8 @@ theorem switchDomainOnCore_preserves_objects_invExt (st : SystemState) (c : Core
     (hStep : switchDomainOnCore st c = .ok st') : st'.objects.invExt := by
   rw [switchDomainOnCore_eq_state] at hStep
   cases hStep
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => unfold switchDomainOnCoreState; rw [hcase]; exact hInv
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact hInv
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
     exact requeueOutgoingOnCore_objects_invExt st c hInv
@@ -1042,11 +1042,11 @@ clears `currentOnCore c` (the outgoing thread is preempted and re-enqueued befor
 the next domain's selection picks a fresh current). -/
 theorem switchDomainOnCore_sets_currentOnCore_none (st : SystemState) (c : CoreId)
     (st' : SystemState) (hStep : switchDomainOnCore st c = .ok st')
-    (hSched : st.scheduler.domainSchedule ≠ []) :
+    (hSched : st.scheduler.domainSchedule.toList ≠ []) :
     st'.scheduler.currentOnCore c = none := by
   rw [switchDomainOnCore_eq_state] at hStep
   cases hStep
-  cases hcase : st.scheduler.domainSchedule with
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
@@ -1060,13 +1060,13 @@ domain to the domain of the next schedule entry (the per-core domain rotation
 that gives multi-domain SMP scheduling its round-robin shape). -/
 theorem switchDomainOnCore_rotates (st : SystemState) (c : CoreId) (st' : SystemState)
     (entry : DomainScheduleEntry)
-    (hLookup : st.scheduler.domainSchedule[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hLookup : st.scheduler.domainSchedule.toList[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.activeDomainOnCore c = DomainScheduleEntry.domain entry := by
   rw [switchDomainOnCore_eq_state] at hStep
   cases hStep
-  cases hcase : st.scheduler.domainSchedule with
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
     rw [← SchedulerState.domainScheduleNext_snd_of_lookup _ c hd tl entry hcase hLookup,
@@ -1081,13 +1081,13 @@ decrements core `c`'s domain time remaining (the lightweight in-domain tick);
 it does not rotate or re-dispatch.  (In single-domain mode there is no
 accounting at all — `scheduleDomainOnCore_singleDomain_inert`.) -/
 theorem scheduleDomainOnCore_decrements (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hle : st.scheduler.domainTimeRemainingOnCore c > 1) :
     ∃ st', scheduleDomainOnCore st c = .ok st' ∧
       st'.scheduler.domainTimeRemainingOnCore c = st.scheduler.domainTimeRemainingOnCore c - 1 := by
   refine ⟨decrementDomainTimeOnCore st c, ?_, ?_⟩
   · unfold scheduleDomainOnCore
-    cases hcase : st.scheduler.domainSchedule with
+    cases hcase : st.scheduler.domainSchedule.toList with
     | nil => exact absurd hcase hSched
     | cons hd tl =>
       rw [ite_eq_right (by rw [SchedulerState.domainTimeWordOnCore_le_one_iff]; omega)]

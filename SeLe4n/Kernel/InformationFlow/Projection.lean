@@ -819,7 +819,7 @@ noncomputable def projectDomainTimeRemaining (_ctx : LabelingContext) (_observer
 /-- WS-H8/A-36: Project domain schedule (scheduling transparency — always visible). -/
 noncomputable def projectDomainSchedule (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
     List DomainScheduleEntry :=
-  st.scheduler.domainSchedule
+  st.scheduler.domainSchedule.toList
 
 /-- WS-H8/A-36: Project domain schedule index (scheduling transparency — always visible). -/
 noncomputable def projectDomainScheduleIndex (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :

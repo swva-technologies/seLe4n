@@ -189,14 +189,14 @@ the budget tick's own re-dispatch (`timerTickOnCore`'s preemption arm runs
 theorem scheduleDomainOnCore_runs_idle (st : SystemState) (c : CoreId)
     (stMid st'' : SystemState)
     (hBoundary : st.scheduler.domainTimeRemainingOnCore c ≤ 1)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hSwitch : switchDomainOnCore st c = .ok stMid)
     (hChoose : chooseThreadEffectiveOnCore stMid c = .ok none)
     (hDisp : idleDispatchableOnCore (saveOutgoingContextOnCore stMid c) c = true)
     (hStep : scheduleDomainOnCore st c = .ok st'') :
     st''.scheduler.currentOnCore c = some (idleThreadId c) := by
   unfold scheduleDomainOnCore at hStep
-  cases hcase : st.scheduler.domainSchedule with
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
       rw [hcase] at hStep

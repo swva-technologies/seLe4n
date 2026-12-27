@@ -1212,7 +1212,7 @@ def runEnforcementBridgeChecks : IO Unit := do
   let timingState :=
     { (BootstrapBuilder.empty.buildChecked) with
         scheduler := { ((BootstrapBuilder.empty.buildChecked).scheduler.setDomainTimeRemainingOnCore bootCoreId 42).setDomainScheduleIndexOnCore bootCoreId 1 with
-          domainSchedule := [{ domain := ⟨0⟩, length := 10 }, { domain := ⟨1⟩, length := 5 }] } }
+          domainSchedule := .ofList [{ domain := ⟨0⟩, length := 10 }, { domain := ⟨1⟩, length := 5 }] } }
 
   let projection := SeLe4n.Kernel.projectStateByLinks sameDomainNtfnCtx
     { clearance := publicLabel } timingState

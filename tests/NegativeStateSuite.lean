@@ -792,7 +792,7 @@ private def runEndpointWaitRingNegativeChecks : IO Unit := do
   let scheduleDomainSwitchState : SystemState :=
     { mixedDomainFifoState with
       scheduler := { (((mixedDomainFifoState.scheduler.setActiveDomainOnCore bootCoreId ⟨0⟩).setCurrentOnCore bootCoreId (some (SeLe4n.ThreadId.ofNat 12))).setDomainTimeRemainingOnCore bootCoreId 1).setDomainScheduleIndexOnCore bootCoreId 0 with
-        domainSchedule := [
+        domainSchedule := .ofList [
           { domain := ⟨0⟩, length := 3 },
           { domain := ⟨1⟩, length := 2 }
         ] } }
@@ -3221,7 +3221,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
 
   -- X2-B: setDomainScheduleChecked rejects zero-length entries
   let st0 : SystemState := default
-  let badSchedule : List DomainScheduleEntry := [
+  let badSchedule : DomainSchedule := .ofList [
     { domain := ⟨0⟩, length := 10 },
     { domain := ⟨1⟩, length := 0 },   -- zero-length entry
     { domain := ⟨2⟩, length := 5 }
@@ -3233,13 +3233,13 @@ private def runX2RuntimeInvariantTests : IO Unit := do
     throw <| IO.userError "setDomainScheduleChecked should reject zero-length entry"
 
   -- X2-B: setDomainScheduleChecked accepts valid schedule
-  let goodSchedule : List DomainScheduleEntry := [
+  let goodSchedule : DomainSchedule := .ofList [
     { domain := ⟨0⟩, length := 10 },
     { domain := ⟨1⟩, length := 5 }
   ]
   match setDomainScheduleChecked st0 goodSchedule with
   | .ok st1 =>
-    if st1.scheduler.domainSchedule == goodSchedule then
+    if st1.scheduler.domainSchedule.entries == goodSchedule.entries then
       IO.println "positive check passed [X2-B-02]: setDomainScheduleChecked accepts valid schedule"
     else
       throw <| IO.userError "setDomainScheduleChecked result has wrong schedule"

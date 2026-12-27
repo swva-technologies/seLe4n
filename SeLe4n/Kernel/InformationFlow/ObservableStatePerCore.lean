@@ -1802,7 +1802,7 @@ theorem onCore_schedulingTransparency (ctx : LabelingContext) (c : CoreId)
     (ObservableState.onCore ctx c L s).activeDomain = s.scheduler.activeDomainOnCore c ∧
       (ObservableState.onCore ctx c L s).domainTimeRemaining =
         s.scheduler.domainTimeRemainingOnCore c ∧
-      (ObservableState.onCore ctx c L s).domainSchedule = s.scheduler.domainSchedule ∧
+      (ObservableState.onCore ctx c L s).domainSchedule = s.scheduler.domainSchedule.toList ∧
       (ObservableState.onCore ctx c L s).domainScheduleIndex =
         s.scheduler.domainScheduleIndexOnCore c :=
   ⟨rfl, rfl, rfl, rfl⟩

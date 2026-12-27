@@ -551,7 +551,7 @@ theorem scheduleDomainOnCoreState_stepCovers (e : CoreId) (st : SystemState)
   · split
     · have hSw : stepCovers e st (switchDomainOnCoreState st e) ∧
           (switchDomainOnCoreState st e).objects.invExt := by
-        cases hcase : st.scheduler.domainSchedule with
+        cases hcase : st.scheduler.domainSchedule.toList with
         | nil => rw [switchDomainOnCoreState_nil st e hcase]; exact ⟨stepCovers_refl e st, hInv⟩
         | cons hd tl =>
           rw [switchDomainOnCoreState_cons st e hd tl hcase]

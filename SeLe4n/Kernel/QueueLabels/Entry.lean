@@ -61,7 +61,7 @@ theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.object
     (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : RecordsFrame st st' := by
   rw [switchDomainOnCore_eq_state] at h
   cases h
-  cases hcase : st.scheduler.domainSchedule with
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact refl hInv
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
