@@ -1010,7 +1010,7 @@ one written, and the other root is the record's. -/
 /-- WS-H12c: Manual `BEq` for `TCB`: field-wise comparison, the saved
 `registerContext` by `RegisterFile`'s decidable equality.  Proofs that need
 propositional equality of TCBs use `TCB.ext`. -/
-instance : BEq TCB where
+noncomputable instance : BEq TCB where
   beq a b :=
     a.tid == b.tid && a.priority == b.priority && a.domain == b.domain &&
     a.spaceCells == b.spaceCells && a.spaceLinks == b.spaceLinks &&
@@ -1331,7 +1331,13 @@ structure Endpoint where
   /-- Whether the waiters are receivers (seL4's `EPState_Recv`); otherwise
       senders and callers (`EPState_Send`).  Meaningless while no thread waits. -/
   receiversWait : Bool := false
-  deriving DecidableEq
+
+/-- Equality of `Endpoint`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqEndpoint : DecidableEq Endpoint := fun x y =>
+  decidable_of_iff (x.waitHeadCode = y.waitHeadCode ∧ x.receiversWait = y.receiversWait) (by
+    cases x; cases y; simp)
 
 namespace Endpoint
 
@@ -1476,7 +1482,19 @@ structure Notification where
       (`maybeReturnSchedContext`), so a passive server bound to the
       notification runs on the context exactly while it handles a signal. -/
   schedContextCode : UInt64 := 0
-  deriving DecidableEq
+
+/-- Equality of `Notification`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqNotification : DecidableEq Notification := fun x y =>
+  decidable_of_iff (x.state = y.state ∧ x.waitHeadCode = y.waitHeadCode ∧
+      x.hasPendingBadge = y.hasPendingBadge ∧ x.pendingWord = y.pendingWord ∧
+      x.boundTCBCode = y.boundTCBCode ∧ x.taintTag0 = y.taintTag0 ∧
+      x.taintTag1 = y.taintTag1 ∧ x.taintTag2 = y.taintTag2 ∧ x.taintTag3 = y.taintTag3 ∧
+      x.taintTag4 = y.taintTag4 ∧ x.taintTag5 = y.taintTag5 ∧ x.taintTag6 = y.taintTag6 ∧
+      x.taintTag7 = y.taintTag7 ∧ x.taintCount = y.taintCount ∧
+      x.taintSaturated = y.taintSaturated ∧ x.schedContextCode = y.schedContextCode) (by
+    cases x; cases y; simp)
 
 /-- The scheduling context bound to the notification, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
@@ -1947,7 +1965,14 @@ structure UntypedObject where
   /-- Whether this untyped covers device memory (MMIO). Device untypeds
       cannot back TCBs, CNodes, or other kernel objects. -/
   isDevice : Bool := false
-  deriving DecidableEq
+
+/-- Equality of `UntypedObject`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqUntypedObject : DecidableEq UntypedObject := fun x y =>
+  decidable_of_iff (x.regionBase = y.regionBase ∧ x.regionSizeWord = y.regionSizeWord ∧
+      x.isDevice = y.isDevice) (by
+    cases x; cases y; simp)
 
 namespace UntypedObject
 
@@ -2162,7 +2187,11 @@ inductive SyscallId where
   | asidControlMakePool    -- WS-SX SX53.2 part 6: make an ASID pool from a
                            -- 4 KiB untyped (seL4_ARM_ASIDControl_MakePool),
                            -- through `asidControlMakePool`
-  deriving DecidableEq
+deriving DecidableEq
+
+/- The kernel compares `SyscallId`s: the derived index comparison is inlined at each
+use, so none is compiled on its own. -/
+attribute [inline] instDecidableEqSyscallId
 
 /-- `SyscallId`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -2765,7 +2794,14 @@ structure MessageInfo where
   extraCaps : Nat
   label     : Nat
   capsUnwrapped : Nat := 0
-  deriving DecidableEq
+
+/-- Equality of `MessageInfo`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqMessageInfo : DecidableEq MessageInfo := fun x y =>
+  decidable_of_iff (x.length = y.length ∧ x.extraCaps = y.extraCaps ∧ x.label = y.label ∧
+      x.capsUnwrapped = y.capsUnwrapped) (by
+    cases x; cases y; simp)
 
 /-- The empty message info, every field 0.  Only specifications and proofs
 name it, so it is never compiled. -/

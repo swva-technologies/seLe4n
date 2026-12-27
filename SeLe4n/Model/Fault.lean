@@ -73,7 +73,38 @@ inductive Fault where
       (lookupFailure : LookupFault)
   | unknownSyscall (syscallNumber : UInt64)
   | userException (number : UInt64) (code : UInt64)
-  deriving DecidableEq
+
+/-- Equality of `Fault`s, for proofs only: no kernel code compares two, so
+none is compiled (the suites run generated copies).  A constructor without
+fields is decided on its index, one with fields field by field. -/
+noncomputable def decEqFault : (a b : Fault) → Decidable (a = b)
+  | .vmFault x0 x1 x2, b =>
+    match b with
+    | .vmFault y0 y1 y2 => decidable_of_iff (x0 = y0 ∧ x1 = y1 ∧ x2 = y2) (by simp)
+    | .capFault _ _ _ => isFalse fun e => by cases e
+    | .unknownSyscall _ => isFalse fun e => by cases e
+    | .userException _ _ => isFalse fun e => by cases e
+  | .capFault x0 x1 x2, b =>
+    match b with
+    | .capFault y0 y1 y2 => decidable_of_iff (x0 = y0 ∧ x1 = y1 ∧ x2 = y2) (by simp)
+    | .vmFault _ _ _ => isFalse fun e => by cases e
+    | .unknownSyscall _ => isFalse fun e => by cases e
+    | .userException _ _ => isFalse fun e => by cases e
+  | .unknownSyscall x0, b =>
+    match b with
+    | .unknownSyscall y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .vmFault _ _ _ => isFalse fun e => by cases e
+    | .capFault _ _ _ => isFalse fun e => by cases e
+    | .userException _ _ => isFalse fun e => by cases e
+  | .userException x0 x1, b =>
+    match b with
+    | .userException y0 y1 => decidable_of_iff (x0 = y0 ∧ x1 = y1) (by simp)
+    | .vmFault _ _ _ => isFalse fun e => by cases e
+    | .capFault _ _ _ => isFalse fun e => by cases e
+    | .unknownSyscall _ => isFalse fun e => by cases e
+
+/-- `decEqFault` is the equality proofs decide. -/
+noncomputable instance instDecidableEqFault : DecidableEq Fault := decEqFault
 
 /-- WS-RR RR4.2: `BEq` derived from the decidable equality, so the two agree
 by construction rather than by a second hand-written traversal.  For proofs
@@ -178,7 +209,15 @@ structure FaultContext where
   x5 : UInt64 := 0
   x6 : UInt64 := 0
   x7 : UInt64 := 0
-  deriving DecidableEq
+
+/-- Equality of `FaultContext`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqFaultContext : DecidableEq FaultContext := fun x y =>
+  decidable_of_iff (x.faultIP = y.faultIP ∧ x.sp = y.sp ∧ x.lr = y.lr ∧ x.spsr = y.spsr ∧
+      x.x0 = y.x0 ∧ x.x1 = y.x1 ∧ x.x2 = y.x2 ∧ x.x3 = y.x3 ∧ x.x4 = y.x4 ∧ x.x5 = y.x5 ∧
+      x.x6 = y.x6 ∧ x.x7 = y.x7) (by
+    cases x; cases y; simp)
 
 namespace FaultContext
 
@@ -618,7 +657,17 @@ structure ThreadFaultWords where
   x5 : UInt64 := 0
   x6 : UInt64 := 0
   x7 : UInt64 := 0
-  deriving DecidableEq
+
+set_option synthInstance.maxSize 1024 in
+/-- Equality of `ThreadFaultWords`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqThreadFaultWords : DecidableEq ThreadFaultWords := fun x y =>
+  decidable_of_iff (x.kind = y.kind ∧ x.flag = y.flag ∧ x.word0 = y.word0 ∧
+      x.word1 = y.word1 ∧ x.lookup = y.lookup ∧ x.ip = y.ip ∧ x.sp = y.sp ∧ x.lr = y.lr ∧
+      x.spsr = y.spsr ∧ x.x0 = y.x0 ∧ x.x1 = y.x1 ∧ x.x2 = y.x2 ∧ x.x3 = y.x3 ∧
+      x.x4 = y.x4 ∧ x.x5 = y.x5 ∧ x.x6 = y.x6 ∧ x.x7 = y.x7) (by
+    cases x; cases y; simp)
 
 /-- The code of a fault's constructor, as `ThreadFaultWords.kind` stores it. -/
 @[inline] def Fault.kindCode : Fault → Nat

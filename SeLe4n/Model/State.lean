@@ -59,7 +59,13 @@ many ticks that domain runs before the scheduler advances to the next entry. -/
 structure DomainScheduleEntry where
   domain : SeLe4n.DomainId
   length : Nat
-  deriving DecidableEq
+
+/-- Equality of `DomainScheduleEntry`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqDomainScheduleEntry : DecidableEq DomainScheduleEntry := fun x y =>
+  decidable_of_iff (x.domain = y.domain ∧ x.length = y.length) (by
+    cases x; cases y; simp)
 
 /-- One flag per core packed into a word: bit `c` is core `c`'s flag.  A flag
 set is a scalar, so copying it (an entry's snapshot of the flags before its

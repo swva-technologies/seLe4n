@@ -240,7 +240,12 @@ structure TlbShootdownDescriptor where
   initiator : CoreId
   generation : Nat
 
-  deriving DecidableEq
+/-- Equality of `TlbShootdownDescriptor`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqTlbShootdownDescriptor : DecidableEq TlbShootdownDescriptor := fun x y =>
+  decidable_of_iff (x.op = y.op ∧ x.initiator = y.initiator ∧ x.generation = y.generation) (by
+    cases x; cases y; simp)
 
 /-- `TlbShootdownDescriptor`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/

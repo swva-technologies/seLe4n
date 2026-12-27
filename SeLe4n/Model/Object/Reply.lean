@@ -109,7 +109,7 @@ noncomputable instance : Inhabited Reply where
 
 /-- Manual `BEq` mirroring `BEq SchedContext`: dispatches to constituent `BEq`
 instances so `BEq KernelObject`'s `.reply` arm has a comparator. -/
-instance : BEq Reply where
+noncomputable instance : BEq Reply where
   beq a b :=
     a.replyId == b.replyId && a.caller == b.caller &&
     a.prev == b.prev && a.next == b.next && a.stasherCode == b.stasherCode

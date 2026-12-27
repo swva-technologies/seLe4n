@@ -546,7 +546,12 @@ inductive StateField where
   | physicalWritesDrained
   | declassificationAudit
   | declassificationRefusals
-  deriving DecidableEq
+
+/-- Equality of `StateField`s, decided on constructor indices, for proofs only: no
+kernel code compares two, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqStateField : DecidableEq StateField := fun x y =>
+  decidable_of_iff (x.ctorIdx = y.ctorIdx) (by cases x <;> cases y <;> simp [StateField.ctorIdx])
 
 /-- V6-A2 + Z9-E: Field read-sets for each cross-subsystem predicate.
     Each entry maps a predicate to the fields it inspects.

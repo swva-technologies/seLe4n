@@ -117,7 +117,12 @@ structure ObjId where
   /-- The id's machine word (WS-SX words row): an id is a scalar, so no
   arithmetic or comparison on it builds a number. -/
   word : UInt64
-deriving DecidableEq, Inhabited
+deriving Inhabited
+/-- Equality of object ids, decided on their words: a word comparison, inlined at each use, so no comparison is
+compiled on its own. -/
+@[inline] instance instDecidableEqObjId : DecidableEq ObjId := fun a b =>
+  if h : a.word = b.word then isTrue (by cases a; cases b; cases h; rfl)
+  else isFalse (fun e => h (by rw [e]))
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. -/
 @[inline] instance : Hashable ObjId where
@@ -222,8 +227,9 @@ theorem ext {a b : ThreadId} (h : a.val = b.val) : a = b := by
 
 end ThreadId
 
-/-- Equality of threads, decided on their words: a word comparison. -/
-instance instDecidableEqThreadId : DecidableEq ThreadId := fun a b =>
+/-- Equality of threads, decided on their words: a word comparison, inlined at
+each use, so no comparison is compiled on its own. -/
+@[inline] instance instDecidableEqThreadId : DecidableEq ThreadId := fun a b =>
   if h : a.word = b.word then isTrue (by cases a; cases b; cases h; rfl)
   else isFalse (fun e => h (by rw [e]))
 
@@ -498,7 +504,11 @@ domain always names a row of a core's ready-queue table. -/
 structure DomainId where
   /-- The domain's place among the kernel's domains. -/
   index : Fin numDomains
-deriving DecidableEq
+/-- Equality of domains, decided on their indices: inlined at each use, so no
+comparison is compiled on its own. -/
+@[inline] instance instDecidableEqDomainId : DecidableEq DomainId := fun a b =>
+  if h : a.index = b.index then isTrue (by cases a; cases b; cases h; rfl)
+  else isFalse (fun e => h (by rw [e]))
 
 /-- `DomainId`'s default, domain 0, for proofs: no kernel code asks for one, so it
 compiles to nothing. -/
@@ -530,7 +540,11 @@ priority always names a column of a core's ready-queue table. -/
 structure Priority where
   /-- The priority as the byte a thread holds. -/
   byte : UInt8
-deriving DecidableEq
+/-- Equality of priorities, decided on their bytes: a byte comparison, inlined
+at each use, so no comparison is compiled on its own. -/
+@[inline] instance instDecidableEqPriority : DecidableEq Priority := fun a b =>
+  if h : a.byte = b.byte then isTrue (by cases a; cases b; cases h; rfl)
+  else isFalse (fun e => h (by rw [e]))
 
 /-- The default priority is the lowest. -/
 noncomputable instance : Inhabited Priority := ⟨⟨0⟩⟩
@@ -586,7 +600,11 @@ Bandwidth Server) scheduling. Threads are bound to SchedContexts via capabilitie
 structure SchedContextId where
   /-- The id's machine word (WS-SX words row). -/
   word : UInt64
-deriving DecidableEq
+/-- Equality of scheduling-context ids, decided on their words: a word comparison, inlined at each use, so no comparison is
+compiled on its own. -/
+@[inline] instance instDecidableEqSchedContextId : DecidableEq SchedContextId := fun a b =>
+  if h : a.word = b.word then isTrue (by cases a; cases b; cases h; rfl)
+  else isFalse (fun e => h (by rw [e]))
 
 /-- `SchedContextId`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -2362,7 +2380,12 @@ inductive ObjectKind where
   | cnode
   | vspaceRoot
   | untyped
-  deriving DecidableEq
+
+/-- Equality of `ObjectKind`s, decided on constructor indices, for proofs only: no
+kernel code compares two, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqObjectKind : DecidableEq ObjectKind := fun x y =>
+  decidable_of_iff (x.ctorIdx = y.ctorIdx) (by cases x <;> cases y <;> simp [ObjectKind.ctorIdx])
 
 /-- AK7-F.1 (F-M04): An object identifier tagged with its declared kind.
 The `val` field is the same unbounded `Nat` used by the base `ObjId`;

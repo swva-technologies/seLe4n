@@ -354,7 +354,18 @@ structure RefusalSlot where
   receiverNamed : Bool
   /-- The receiver, when `receiverNamed`. -/
   receiver : SeLe4n.ThreadId
-  deriving DecidableEq
+
+/-- Equality of `RefusalSlot`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqRefusalSlot : DecidableEq RefusalSlot := fun x y =>
+  decidable_of_iff (x.occupied = y.occupied ∧ x.originatingCore = y.originatingCore ∧
+      x.subject = y.subject ∧ x.subjectDomain = y.subjectDomain ∧ x.syscall = y.syscall ∧
+      x.reasonCode = y.reasonCode ∧ x.reasonW0 = y.reasonW0 ∧ x.reasonW1 = y.reasonW1 ∧
+      x.reasonW2 = y.reasonW2 ∧ x.reasonW3 = y.reasonW3 ∧ x.reasonW4 = y.reasonW4 ∧
+      x.requestedTarget = y.requestedTarget ∧ x.receiverNamed = y.receiverNamed ∧
+      x.receiver = y.receiver) (by
+    cases x; cases y; simp)
 
 namespace RefusalSlot
 

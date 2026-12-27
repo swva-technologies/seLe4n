@@ -1108,7 +1108,7 @@ namespace TaintMap
 noncomputable def empty : TaintMap := fun _ => DeclassificationTaint.empty
 
 /-- Replace one object's provenance. -/
-def set (tbl : TaintMap) (oid : SeLe4n.ObjId) (T : DeclassificationTaint) : TaintMap :=
+noncomputable def set (tbl : TaintMap) (oid : SeLe4n.ObjId) (T : DeclassificationTaint) : TaintMap :=
   fun o => if o = oid then T else tbl o
 
 /-- WS-SM SM9.D.2: **add provenance to one object**, keeping what it had — the

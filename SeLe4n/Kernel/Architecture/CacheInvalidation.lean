@@ -164,7 +164,34 @@ inductive ICacheInvalidation where
       any address space.  Over-invalidation costs re-fetches; under-invalidation
       is the hazard. -/
   | cleanRangeIallu (base : SeLe4n.PAddr) (size : Nat)
-  deriving DecidableEq
+
+/-- Equality of `ICacheInvalidation`s, for proofs only: no kernel code compares two, so
+none is compiled (the suites run generated copies).  A constructor without
+fields is decided on its index, one with fields field by field. -/
+noncomputable def decEqICacheInvalidation : (a b : ICacheInvalidation) → Decidable (a = b)
+  | .iallu, b =>
+    decidable_of_iff (ICacheInvalidation.iallu.ctorIdx = b.ctorIdx) (by cases b <;> simp [ICacheInvalidation.ctorIdx])
+  | .ivauPage x0, b =>
+    match b with
+    | .ivauPage y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .iallu => isFalse fun e => by cases e
+    | .unifyPage _ => isFalse fun e => by cases e
+    | .cleanRangeIallu _ _ => isFalse fun e => by cases e
+  | .unifyPage x0, b =>
+    match b with
+    | .unifyPage y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .iallu => isFalse fun e => by cases e
+    | .ivauPage _ => isFalse fun e => by cases e
+    | .cleanRangeIallu _ _ => isFalse fun e => by cases e
+  | .cleanRangeIallu x0 x1, b =>
+    match b with
+    | .cleanRangeIallu y0 y1 => decidable_of_iff (x0 = y0 ∧ x1 = y1) (by simp)
+    | .iallu => isFalse fun e => by cases e
+    | .ivauPage _ => isFalse fun e => by cases e
+    | .unifyPage _ => isFalse fun e => by cases e
+
+/-- `decEqICacheInvalidation` is the equality proofs decide. -/
+noncomputable instance instDecidableEqICacheInvalidation : DecidableEq ICacheInvalidation := decEqICacheInvalidation
 
 /-- **WS-SM SM7.D.1**: encode an `ICacheInvalidation` to its FFI op tag.
 `0 = Iallu`, `1 = IvauPage`, `2 = UnifyPage`, `3 = CleanRangeIallu`; the

@@ -272,7 +272,14 @@ structure MemoryEvent where
   comparable across cores.  Strict-`<` ordering between distinct
   ops is implied by the `sequencedBefore` relation. -/
   seqNum  : Nat
-  deriving DecidableEq
+
+/-- Equality of `MemoryEvent`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqMemoryEvent : DecidableEq MemoryEvent := fun x y =>
+  decidable_of_iff (x.core = y.core ∧ x.loc = y.loc ∧ x.isWrite = y.isWrite ∧
+      x.order = y.order ∧ x.value = y.value ∧ x.seqNum = y.seqNum) (by
+    cases x; cases y; simp)
 
 -- ============================================================================
 -- SM2.A.4 — MemoryTrace + empty + append

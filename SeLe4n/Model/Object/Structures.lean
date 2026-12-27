@@ -543,7 +543,14 @@ structure FrameObject where
   writeMode : Bool := false
   /-- WS-SX SX43 (D72): the execute half of the frame's mode (`writeMode`). -/
   executeMode : Bool := false
-  deriving DecidableEq
+
+/-- Equality of `FrameObject`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqFrameObject : DecidableEq FrameObject := fun x y =>
+  decidable_of_iff (x.base = y.base ∧ x.isDevice = y.isDevice ∧ x.mapEpoch = y.mapEpoch ∧
+      x.writeMode = y.writeMode ∧ x.executeMode = y.executeMode) (by
+    cases x; cases y; simp)
 
 namespace FrameObject
 
@@ -672,7 +679,15 @@ structure PageTableObject where
   /-- WS-SX SX53.3 part 3.1 (D101): **the table's 512 entries**, as a seL4 page
       table holds its PTEs (`TableEntries`), built with the table. -/
   entries : TableEntries := TableEntries.fresh ()
-  deriving DecidableEq
+
+/-- Equality of `PageTableObject`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqPageTableObject : DecidableEq PageTableObject := fun x y =>
+  decidable_of_iff (x.base = y.base ∧ x.installed = y.installed ∧
+      x.installRoot = y.installRoot ∧ x.installLevel = y.installLevel ∧
+      x.installIndex = y.installIndex ∧ x.entries = y.entries) (by
+    cases x; cases y; simp)
 
 /-- WS-SX SX53.3 part 3.1: **the entries of one translation table**, ARMv8's
 4 KiB granule: 512, indexed by nine bits of the virtual address. -/
@@ -698,7 +713,13 @@ shifted by `asidLowBits`.  The array is built only through
 structure AsidPool where
   slot : Nat
   entries : AsidPoolEntries
-  deriving DecidableEq
+
+/-- Equality of `AsidPool`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqAsidPool : DecidableEq AsidPool := fun x y =>
+  decidable_of_iff (x.slot = y.slot ∧ x.entries = y.entries) (by
+    cases x; cases y; simp)
 
 namespace PageTableObject
 
@@ -738,7 +759,7 @@ end PageTableObject
 /-- `BEq` for `VSpaceRoot`: the ASID, the table page and its entries.  The
 translations live in the leaf tables, compared as
 the objects they are; the root's flat view is proof-only. -/
-instance : BEq VSpaceRoot where
+noncomputable instance : BEq VSpaceRoot where
   beq a b :=
     a.asid == b.asid &&
     a.tableBase == b.tableBase &&
@@ -2092,7 +2113,7 @@ slot array. Two CNodes are equal iff their radixWidth, all slot entries and (WS-
 link words agree: a comparison that ignored the links would pass a CNode whose
 links a step wrote wrongly. -/
 
-instance : BEq CNode where
+noncomputable instance : BEq CNode where
   beq a b :=
     a.radixWidth == b.radixWidth &&
     decide (a.caps.view = b.caps.view) && decide (a.links = b.links)
@@ -3790,7 +3811,7 @@ instances. CNode comparison uses the entry-wise `BEq CNode` instance above.
 Out of line: the instance's own body would be expanded, with every variant's
 field comparisons, at each `==` on objects (a test suite compares objects
 hundreds of times, and its functions outgrew the C size budget). -/
-@[noinline] protected def KernelObject.beq : KernelObject → KernelObject → Bool
+@[noinline] protected noncomputable def KernelObject.beq : KernelObject → KernelObject → Bool
     | .tcb a, .tcb b => a == b
     | .endpoint a, .endpoint b => a == b
     | .notification a, .notification b => a == b
@@ -3804,7 +3825,7 @@ hundreds of times, and its functions outgrew the C size budget). -/
     | .asidPool a, .asidPool b => decide (a = b)
     | _, _ => false
 
-instance : BEq KernelObject := ⟨KernelObject.beq⟩
+noncomputable instance : BEq KernelObject := ⟨KernelObject.beq⟩
 
 inductive KernelObjectType where
   | tcb

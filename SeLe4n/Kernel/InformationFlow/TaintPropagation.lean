@@ -346,7 +346,13 @@ structure TaintFlowEdge where
   sink : SeLe4n.ObjId
   /-- The object the content came from. -/
   source : SeLe4n.ObjId
-  deriving DecidableEq
+
+/-- Equality of `TaintFlowEdge`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqTaintFlowEdge : DecidableEq TaintFlowEdge := fun x y =>
+  decidable_of_iff (x.sink = y.sink ∧ x.source = y.source) (by
+    cases x; cases y; simp)
 
 /-- WS-SM SM9.D.7: **what one syscall does to the taint table** — the edges it
 declares and the objects whose provenance it destroys.

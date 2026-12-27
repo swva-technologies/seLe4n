@@ -534,7 +534,17 @@ structure Capability where
   cnodeGuardSize : UInt8 := 0
   /-- The constructor word is one of the eight. -/
   targetTag_lt : targetTag < 8
-  deriving DecidableEq
+
+/-- Equality of `Capability`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqCapability : DecidableEq Capability := fun x y =>
+  decidable_of_iff (x.targetTag = y.targetTag ∧ x.targetWord = y.targetWord ∧
+      x.rights = y.rights ∧ x.badgeWord = y.badgeWord ∧ x.badged = y.badged ∧
+      x.mapAsid = y.mapAsid ∧ x.mapVaddr = y.mapVaddr ∧ x.mapEpoch = y.mapEpoch ∧
+      x.mapped = y.mapped ∧ x.freeIndexWord = y.freeIndexWord ∧
+      x.cnodeGuard = y.cnodeGuard ∧ x.cnodeGuardSize = y.cnodeGuardSize) (by
+    cases x; cases y; simp)
 
 namespace Capability
 
@@ -1294,7 +1304,13 @@ structure IpcMessage where
       `returnMessageInfo` additionally clamps, so even an out-of-range label
       cannot produce a malformed return word. -/
   label : Nat := 0
-  deriving DecidableEq
+
+/-- Equality of `IpcMessage`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqIpcMessage : DecidableEq IpcMessage := fun x y =>
+  decidable_of_iff (x.registers = y.registers ∧ x.badge = y.badge ∧ x.label = y.label) (by
+    cases x; cases y; simp)
 
 namespace IpcMessage
 
