@@ -478,4 +478,37 @@ theorem carveRange_cleared {st : SystemState} {r : SlotRef} {cap : Capability}
     st.machine.memory a = 0 :=
   hC r cap oid ut hR hT hU hD a (by omega) (by omega)
 
+/-- **The reset a retype through `src` runs first** (WS-UC UC8, seL4's
+`invokeUntyped_Retype` calling `resetUntypedCap`): when the capability in `src`
+names an untyped and has no derivation child (`hasCdtChildren`, so the carve
+starts from 0, `retypeFreeIndex`), the untyped's region below the capability's
+free index is cleared, chunk by chunk, until the free index is `0` or the call
+reaches a preemption point (`untypedResetLoop`).  A device untyped is not
+cleared: its free index is set to `0` at once, as seL4 does.  A capability with
+a child, or a free index already `0`, is left as it is.  The progress lives in
+the capability's free index (`untypedResetPending`). -/
+@[inline] def untypedRetypeReset (src : CSpaceAddr) (st : SystemState) : SystemState :=
+  match SystemState.lookupSlotCap st src with
+  | some cap =>
+    match cap.target with
+    | .object untypedId =>
+      match st.getUntyped? untypedId with
+      | some ut =>
+        if hasCdtChildren st src then st
+        else if cap.freeIndexWord = 0 then st
+        else if ut.isDevice then setCapFreeIndexWord st src 0
+        else untypedResetLoop src ut 0 cap.freeIndexWord st
+      | none => st
+    | _ => st
+  | none => st
+
+/-- **Whether a retype through `src` still owes its reset**: the capability has
+no derivation child and a free index other than `0`.  Read after
+`untypedRetypeReset`, it is the preemption point's answer: the reset stopped
+before the region was clear, and the retype restarts. -/
+@[inline] def untypedResetPending (src : CSpaceAddr) (st : SystemState) : Bool :=
+  match SystemState.lookupSlotCap st src with
+  | some cap => !hasCdtChildren st src && cap.freeIndexWord != 0
+  | none => false
+
 end SeLe4n.Kernel
