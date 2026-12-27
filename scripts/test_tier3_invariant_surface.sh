@@ -3538,7 +3538,6 @@ run_check "INVARIANT" rg -n -U '^noncomputable def untypedStageAdmitted [^\n]*(\
 run_check "INVARIANT" rg -n -U '        \| \.ok \(\) =>\n          if ut\.isDevice && !ty\.deviceBackable then \.untypedDeviceRestriction$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^  ids : ∀ m, m < count →\n    isIrqNodeObjId InterruptLineSet\.capacity \(childIds m\) = false ∧$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_refused_allocSizeTooSmall($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n '^theorem untypedRetypeWindowCode_eq_ofWords($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeWindowResultCode_eq($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeWindow_admitsEveryCarve($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 # WS-SX SX53.1 part 7: the projection shows each observable range's free ids;

@@ -769,20 +769,6 @@ theorem untypedRetypeWindowCode_eq_natCode (srcCnode : SeLe4n.ObjId) (srcSlot : 
       · next hA => exact absurd (hw ▸ hA) hAW
       · rfl
 
-/-- **The compiled window is the window's carves and draw**, counted in words,
-for carves below `2 ^ 64`. -/
-theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : SeLe4n.ObjId)
-    (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (pools : IdPools) (count i c : Nat) (st : SystemState) (hP : st.idPools = pools)
-    (h : i + c < 2 ^ 64) :
-    untypedRetypeWindowCode src.cnode src.slot dst.cnode dst.slot untypedId k n dom core
-        count (UInt64.ofNat i) (UInt64.ofNat c) st =
-      { untypedRetypeWindowWrites src dst (windowObjId pools untypedId)
-          (CarveRequest.ofWords k n dom core) i c st with
-        idPools := drawObjIds pools untypedId count } :=
-  (untypedRetypeWindowCode_eq_natCode _ _ _ _ _ _ _ _ _ _ c i st h).trans
-    (untypedRetypeWindowCodeNat_eq_ofWords src dst untypedId k n dom core pools count i c st hP)
-
 /-- **An admitted window as compiled**: the compiled window
 (`untypedRetypeWindowCodeNat`, its carves and then their ids' draw) at the
 untyped the invoked capability names. -/

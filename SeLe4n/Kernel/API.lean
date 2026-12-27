@@ -3858,14 +3858,11 @@ def retypeWindowRefusal (radix : Nat) (offset count : UInt64) : Option KernelErr
   else if size - offset < count then some (.rangeError 1 (size - offset))
   else none
 
-private theorem retypeWindow_ofNat_toNat {n : Nat} (h : n < 2 ^ 64) : (UInt64.ofNat n).toNat = n := by
-  rw [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt h
-
 private theorem retypeWindow_sizeWord {radix : Nat} (hr : radix ≤ 57) :
     ((1 : UInt64) <<< UInt64.ofNat radix).toNat = 2 ^ radix := by
   have hlt : radix < 2 ^ 64 := Nat.lt_of_le_of_lt hr (by decide)
   have hPow : 2 ^ radix < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
-  rw [UInt64.toNat_shiftLeft, retypeWindow_ofNat_toNat hlt, Nat.mod_eq_of_lt (by omega : radix < 64)]
+  rw [UInt64.toNat_shiftLeft, UInt64.toNat_ofNat_of_lt' hlt, Nat.mod_eq_of_lt (by omega : radix < 64)]
   show (1 <<< radix) % 2 ^ 64 = 2 ^ radix
   rw [Nat.one_shiftLeft, Nat.mod_eq_of_lt hPow]
 
@@ -3881,15 +3878,15 @@ theorem retypeWindowRefusal_eq (radix offset count : Nat) (hr : radix ≤ 57)
   generalize hS : ((1 : UInt64) <<< UInt64.ofNat radix) = S at hs ⊢
   have h1 : (S - 1).toNat = 2 ^ radix - 1 := by
     rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp [hs]
-  simp only [UInt64.lt_iff_toNat_lt, h1, retypeWindow_ofNat_toNat ho, retypeWindow_ofNat_toNat hc,
-    retypeWindow_ofNat_toNat hF, UInt64.toNat_one]
+  simp only [UInt64.lt_iff_toNat_lt, h1, UInt64.toNat_ofNat_of_lt' ho, UInt64.toNat_ofNat_of_lt' hc,
+    UInt64.toNat_ofNat_of_lt' hF, UInt64.toNat_one]
   by_cases a : 2 ^ radix - 1 < offset
   · simp only [a, ↓reduceIte, Option.some.injEq, KernelError.rangeError.injEq, true_and]
     apply UInt64.toNat_inj.mp; rw [h1]; simp; omega
   · simp only [a, ↓reduceIte]
     have hsub : (S - UInt64.ofNat offset).toNat = 2 ^ radix - offset := by
-      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, retypeWindow_ofNat_toNat ho]; omega),
-        retypeWindow_ofNat_toNat ho, hs]
+      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, UInt64.toNat_ofNat_of_lt' ho]; omega),
+        UInt64.toNat_ofNat_of_lt' ho, hs]
     simp only [hsub]
     by_cases b : count < 1 ∨ Concurrency.retypeFanOutLimit < count
     · simp only [b, ↓reduceIte]

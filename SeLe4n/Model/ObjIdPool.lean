@@ -827,10 +827,6 @@ theorem getElem?_modify (pools : IdPools) (k : Nat) (f : ObjIdPool → ObjIdPool
     (pools.modify k f)[j]? = if k = j then (pools[j]?).map f else pools[j]? := by
   simp only [getElem?_toArray, modify_toArray, Array.getElem?_modify]
 
-/-- Two pools values with one array are one value. -/
-theorem ext {p q : IdPools} (h : p.toArray = q.toArray) : p = q := by
-  cases p; cases q; cases h; rfl
-
 end IdPools
 
 /-- **The pool whose range holds `id`**, by its index: the first such, and the
@@ -1118,21 +1114,6 @@ theorem windowObjIdW_eq (pools : IdPools) (untypedId : SeLe4n.ObjId) (i : UInt64
   by_cases hk : poolIndexWord pools u 0 < pools.toArray.size
   · simp only [ite_eq_left hk, dite_eq_left hk, IdPools.getElem?_eq_getElem pools hk]; rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]
-
-/-- **`drawableObjIds` as a word** (WS-UC UC7): the pool's count word, compared
-with the window's count word. -/
-@[inline] def drawableObjIdsW (pools : IdPools) (untypedId : SeLe4n.ObjId) : UInt64 :=
-  let k := poolIndexWord pools untypedId 0
-  if hk : k < pools.toArray.size then pools[k].countW.toUInt64 else 0
-
-theorem drawableObjIdsW_toNat (pools : IdPools) (untypedId : SeLe4n.ObjId) :
-    (drawableObjIdsW pools untypedId).toNat = drawableObjIds pools untypedId := by
-  rw [drawableObjIds_eq_code]
-  unfold drawableObjIdsW drawableObjIdsCode
-  dsimp only
-  split
-  · rw [UInt32.toNat_toUInt64]; rfl
-  · rfl
 
 /-- WS-WQ WQ3.2: **every window id bound fits a 32-bit code**: a pool's range
 ends below `2^32` (`ObjIdPool.fits`). -/
