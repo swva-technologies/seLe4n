@@ -77,6 +77,24 @@ theorem qemuVirtBootVSpaceRoot_translationsSafe :
          exact ⟨by decide, by decide, by decide, by decide⟩)
       | (cases h)
 
+/-- **WS-UC UC8: the pages the `virt` boot root maps** — the kernel's text,
+    data and stack pages and the console's and interrupt controller's register
+    pages, which the boot refuses an untyped over. -/
+def qemuVirtBootRootPages : List PAddr :=
+  [qemuVirtKernelTextBase, qemuVirtKernelDataBase, qemuVirtKernelStackBase, qemuVirtUartBase,
+    qemuVirtGicDistributorBase, qemuVirtGicCpuInterfaceBase]
+
+/-- **WS-UC UC8**: every page the `virt` boot root maps is listed. -/
+theorem qemuVirtBootVSpaceRoot_window (v : VAddr) (p : PAddr) (perms : SeLe4n.Model.PagePermissions)
+    (h : qemuVirtBootVSpaceRoot.mappings.get? v = some (p, perms)) : p ∈ qemuVirtBootRootPages := by
+  simp only [qemuVirtBootVSpaceRoot, insertIdentity, SeLe4n.Model.VSpaceRoot.mappings_withMappings,
+    SeLe4n.GhostMap.get?_insert, emptyBootRoot_mappingsVacant v] at h
+  repeat' split at h
+  all_goals first
+    | (simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h
+       simp [qemuVirtBootRootPages])
+    | (cases h)
+
 /-- The boot root passes the kernel boot root's safety check. -/
 theorem qemuVirtBootVSpaceRoot_bootSafeCheck :
     bootSafeVSpaceRootCheck qemuVirtBootVSpaceRoot = true :=
@@ -94,6 +112,8 @@ def qemuVirtBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   root := qemuVirtBootVSpaceRoot
   hEpochs := emptyBootRoot_epochsVacant
   hTranslations := qemuVirtBootVSpaceRoot_translationsSafe
+  window := qemuVirtBootRootPages
+  hWindow := qemuVirtBootVSpaceRoot_window
 
 /-- The index the untrusted domain begins at — the deployment's labeling
     boundary. -/

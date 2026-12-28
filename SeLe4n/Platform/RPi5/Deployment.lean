@@ -688,6 +688,46 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
       rpi5InitialUntyped_size, hb64]
     omega
 
+/-- **WS-UC UC8**: an untyped cut from an extension lies clear of a page below
+    the kernel's extent or at or above a device the kernel drives — every page
+    the boot root maps (`rpi5BootRootPages_placed`). -/
+private theorem extension_clear_of_page (mc : SeLe4n.MachineConfig)
+    (hDev : ∀ r ∈ mc.memoryMap, r.kind = .ram → ∀ d ∈ mc.kernelDevices, r.endAddr ≤ d.base.toNat)
+    (x : Nat × Nat) (hx : x ∈ bootRamExtensionsOf mc.memoryMap) (b sz : Nat) (hb : x.1 ≤ b)
+    (hle : b + sz ≤ x.1 + x.2) (hW : x.1 + x.2 < 2 ^ 64) (p : SeLe4n.PAddr)
+    (hp : p.toNat + SeLe4n.pageBytes ≤ rpi5KernelReservedEnd ∨
+      ∃ d ∈ mc.kernelDevices, d.base.toNat ≤ p.toNat) :
+    (decide (p.toNat + SeLe4n.pageBytes ≤ (rpi5InitialUntyped b sz).regionBase.toNat) ||
+      decide ((rpi5InitialUntyped b sz).regionBase.toNat + (rpi5InitialUntyped b sz).regionSize ≤
+        p.toNat)) = true := by
+  obtain ⟨r, hr, hk, _, hend, hkre, _⟩ := mem_bootRamExtensionsOf _ _ hx
+  have hb64 : b % 2 ^ 64 = b := Nat.mod_eq_of_lt (by omega)
+  simp only [Bool.or_eq_true, decide_eq_true_eq, rpi5InitialUntyped_base, rpi5InitialUntyped_size,
+    hb64]
+  rcases hp with hp | ⟨d, hd, hdp⟩
+  · left; omega
+  · right
+    have hE : x.1 + x.2 ≤ d.base.toNat := by
+      simpa [SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, hend] using hDev r hr hk d hd
+    omega
+
+/-- **WS-UC UC8**: every page the boot root maps lies below the kernel's extent
+    or at or above one of the devices the kernel drives. -/
+private theorem rpi5BootRootPages_placed (p : SeLe4n.PAddr)
+    (hp : p ∈ SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages) :
+    p.toNat + SeLe4n.pageBytes ≤ rpi5KernelReservedEnd ∨
+      ∃ d ∈ mmioRegions, d.base.toNat ≤ p.toNat := by
+  simp only [SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages, List.mem_cons,
+    List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Or.inl (by decide)
+  · exact Or.inl (by decide)
+  · exact Or.inl (by decide)
+  · exact Or.inr ⟨_, List.mem_cons_self .., Nat.le_refl _⟩
+  · exact Or.inr ⟨_, List.mem_cons_of_mem _ (List.mem_cons_self ..), Nat.le_refl _⟩
+  · exact Or.inr ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)),
+      Nat.le_refl _⟩
+
 /-- Every extension of an admissible configuration ends below `2^64`: it ends
     at a RAM region's end, which lies below the UART's base, a 64-bit word. -/
 private theorem extension_end_lt (v : BCM2712Config) (hv : v.Admissible) (x : Nat × Nat)
@@ -840,9 +880,17 @@ theorem rpi5BoundPlatformConfigAt_placement (v : BCM2712Config) (hv : v.Admissib
     | untyped ut =>
         obtain ⟨i, hi, _, rfl⟩ := untyped_of_mem v e ut he hObj
         obtain ⟨k, hk, hlo, hhi⟩ := labelled_inside_extension _ i hi
-        exact extension_placed (rpi5MachineConfigForVariant v) rfl
+        have hP := extension_placed (rpi5MachineConfigForVariant v) rfl
           (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
           (extension_end_lt v hv _ (List.getElem_mem hk))
+        simp only [Bool.and_eq_true] at hP ⊢
+        obtain ⟨⟨⟨hA, hB⟩, hC⟩, hD⟩ := hP
+        refine ⟨⟨⟨⟨hA, hB⟩, hC⟩, ?_⟩, hD⟩
+        unfold untypedClearOfBootRoot
+        refine List.all_eq_true.mpr fun p hp => ?_
+        exact extension_clear_of_page (rpi5MachineConfigForVariant v)
+          (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
+          (extension_end_lt v hv _ (List.getElem_mem hk)) p (rpi5BootRootPages_placed p hp)
     | _ => rfl
   · intro e₁ he₁ e₂ he₂
     replace he₁ := (List.mem_filter.mp he₁).1

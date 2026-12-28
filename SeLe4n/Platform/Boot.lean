@@ -1310,6 +1310,21 @@ def untypedClearOfKernelDevices (mc : MachineConfig) (ut : UntypedObject) : Bool
     decide (ut.regionBase.toNat + ut.regionSize ≤ d.base.toNat) ||
       decide (d.endAddr ≤ ut.regionBase.toNat))
 
+/-- **WS-UC UC8: the untyped overlaps no page the kernel's boot root maps**
+    (`BootVSpaceRootEntry.window`) — its text, data and stack and the registers
+    of the devices it drives — as seL4 hands out no untyped over the kernel's
+    own memory.  Either kind of untyped is refused there.  An object owns every
+    page its translations map (`KernelObject.ownsPage`), so an untyped over one
+    would, once reset, require zero a page the kernel's root maps, and the
+    retype's premise that the bytes it hands out lie in no owned page
+    (`retypeHandOutOwnsNoPage`) would fail at boot. -/
+def untypedClearOfBootRoot (config : PlatformConfig) (ut : UntypedObject) : Bool :=
+  match config.bootVSpaceRoot with
+  | none => true
+  | some entry => entry.window.all (fun p =>
+      decide (p.toNat + SeLe4n.pageBytes ≤ ut.regionBase.toNat) ||
+        decide (ut.regionBase.toNat + ut.regionSize ≤ p.toNat))
+
 /-- **WS-BP BP3.2**: two entries do not describe overlapping untyped memory —
     vacuous unless both are untypeds, and for one entry compared with
     itself. -/
@@ -1333,7 +1348,7 @@ def untypedEntriesDisjoint (e₁ e₂ : ObjectEntry) : Bool :=
     route to memory the kernel never meant to give out.  seL4's boot derives
     the root task's untypeds from free memory with the kernel image removed;
     this kernel takes them from the integrator's configuration, so it refuses
-    the configurations seL4's derivation cannot produce.  Five conditions:
+    the configurations seL4's derivation cannot produce.  Six conditions:
 
     * **inside one declared region of its own kind** — a normal untyped in
       `.ram`, a device untyped in `.device` (`untypedWithinDeclaredRegion`);
@@ -1342,6 +1357,8 @@ def untypedEntriesDisjoint (e₁ e₂ : ObjectEntry) : Bool :=
     * **clear of every device the kernel itself drives**
       (`untypedClearOfKernelDevices`, over `kernelDevices`), as seL4's boot
       excludes the kernel's devices from the device untypeds it hands out;
+    * **clear of every page the kernel's boot root maps**
+      (`untypedClearOfBootRoot`, WS-UC UC8);
     * **ending inside the physical address space** (`untypedEndsInAddressSpace`),
       so a reset of it never wraps;
     * **disjoint from every other boot untyped** (`untypedEntriesDisjoint`) —
@@ -1360,6 +1377,7 @@ def untypedPlacementRespected (config : PlatformConfig) : Bool :=
         untypedWithinDeclaredRegion config.machineConfig ut &&
           untypedClearOfKernel config.machineConfig ut &&
           untypedClearOfKernelDevices config.machineConfig ut &&
+          untypedClearOfBootRoot config ut &&
           untypedEndsInAddressSpace ut
     | _ => true) &&
   -- Pairwise over the untypeds alone: `untypedEntriesDisjoint` holds of every
@@ -1372,7 +1390,8 @@ def untypedPlacementRespected (config : PlatformConfig) : Bool :=
 /-- The sixth conjunct's diagnostic. -/
 def untypedPlacementBootError : String :=
   "boot: an untyped lies outside every declared region of its kind, overlaps the " ++
-    "kernel's reserved extent or a device the kernel drives, ends past the address " ++
+    "kernel's reserved extent, a device the kernel drives or a page the kernel's boot " ++
+    "root maps, ends past the address " ++
     "space, or overlaps another boot untyped (WS-BP BP3.2, WS-UC UC8)"
 
 /-- **WS-BP BP3.2**: the runtime conjunct decides the config-level

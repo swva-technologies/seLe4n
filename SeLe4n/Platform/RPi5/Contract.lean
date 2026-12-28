@@ -100,6 +100,8 @@ def rpi5BootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   root := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot
   hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant
   hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_translationsSafe
+  window := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages
+  hWindow := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_window
 
 /-- **WS-RR RR5.1**: the entity index at which the RPi5 deployment's untrusted
     domain begins — the one number `confinedLabelingContext` asks a deployment

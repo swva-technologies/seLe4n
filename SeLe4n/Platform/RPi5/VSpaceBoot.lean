@@ -225,6 +225,26 @@ theorem rpi5BootVSpaceRoot_translationsSafe :
       | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
       | (cases h)
 
+/-- **WS-UC UC8: the pages the canonical RPi5 boot root maps** — the kernel's
+    text, data and stack pages, the console's and the interrupt controller's
+    two register pages.  The boot refuses an untyped over any of them
+    (`Platform.Boot.untypedClearOfBootRoot`). -/
+def rpi5BootRootPages : List PAddr :=
+  [kernelTextBase, kernelDataBase, kernelStackBase, uart0Base, gicDistributorBase,
+    gicCpuInterfaceBase]
+
+/-- **WS-UC UC8**: every page the canonical RPi5 boot root maps is listed in
+    `rpi5BootRootPages`. -/
+theorem rpi5BootVSpaceRoot_window (v : VAddr) (p : PAddr) (perms : PagePermissions)
+    (h : rpi5BootVSpaceRoot.mappings.get? v = some (p, perms)) : p ∈ rpi5BootRootPages := by
+  simp only [rpi5BootVSpaceRoot, insertIdentity, VSpaceRoot.mappings_withMappings,
+    GhostMap.get?_insert, emptyBootRoot_mappingsVacant v] at h
+  repeat' split at h
+  all_goals first
+    | (simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h
+       simp [rpi5BootRootPages])
+    | (cases h)
+
 /-- **WS-SX SX53.3 part 3.4: the kernel's root carries no table page.**  It is
 the kernel's global address space (`globalVSpaceRoot`, seL4's
 `armKSGlobalUserVSpace`), which the boot installs in no `TTBR0_EL1` of a thread
