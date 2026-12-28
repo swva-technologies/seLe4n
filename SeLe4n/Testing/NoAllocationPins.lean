@@ -53,7 +53,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeCold", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeImpl", 1),
   ("fresh", "SeLe4n.Model.TableEntries.zeroBytes", 1),
-  ("fresh", "SeLe4n.Model.storeObjectPresentImpl._redArg", 2),
   ("fresh", "SeLe4n.WordVec.zero._redArg", 1)
 ]
 
