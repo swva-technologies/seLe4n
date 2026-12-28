@@ -1946,6 +1946,10 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.hwCleared_run,
   ``SeLe4n.Kernel.hwCleared_run_of_keeps,
   ``SeLe4n.Kernel.HardwareRunWitness.hwRun_hypotheses_satisfiable,
+  -- The retype's page premises R1 and R2 hold along that run, and R1 says
+  -- something there: a page is owned and a retype hands out bytes (WS-UC UC8).
+  ``SeLe4n.Kernel.HardwareRunWitness.retypeHandOutOwnsNoPage_and_requiredAtSourceOnly,
+  ``SeLe4n.Kernel.HardwareRunWitness.objectPage_and_retypeFreeIndex_below_end,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwRunStart,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex,
