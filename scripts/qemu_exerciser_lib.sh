@@ -34,7 +34,7 @@
 # serialising them means.
 
 EXERCISER_SUMMARY="[smp-test] exercisers: "
-EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall remote-stall)
+EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall remote-stall state-exclusive)
 
 # exerciser_parse_args "$@": `--lean-kernel` selects the Lean-linked image
 # (LEAN_KERNEL=1); any other argument is an error.
@@ -89,7 +89,9 @@ exerciser_boot() {
 # only, since the reader and the verdict are the kernel's),
 # `heap-allocations-per-syscall` (WS-CV CV0.1; Lean-linked only, it measures a
 # syscall through the Lean kernel), `remote-stall` (the remote-core stall's
-# protocol between the boot core and each secondary), or `all` for every
+# protocol between the boot core and each secondary), `state-exclusive` (the
+# kernel state's cell is the state's only holder at every kernel entry, on
+# every core; Lean-linked only), or `all` for every
 # driver the image runs and the summary tally.  Records a failure per finding;
 # returns 1 on any.
 exerciser_check() {
@@ -145,6 +147,8 @@ if lean:
     every.append("per-core-stats")
     every.append("heap-allocations-per-syscall")
 every.append("remote-stall")
+if lean:
+    every.append("state-exclusive")
 if "all" in drivers:
     drivers = every
     require(f"[smp-test] exercisers: {len(every)} passed, 0 failed")
@@ -223,6 +227,24 @@ for driver in drivers:
             sgis_by_core[core] = sgis
         if len(set(sgis_by_core.values())) != len(sgis_by_core):
             failures.append(f"per-core-stats: two cores report one SGI count ({sgis_by_core}), so a wrong slot could not be told from the right one")
+    elif driver == "state-exclusive":
+        # The state-hold gate reads a take from the kernel state's cell as the
+        # state's only reference (StateHoldAnalysis, reference cells), and
+        # every in-place write depends on it.  Each kernel entry reads the cell
+        # before it takes the state and after it puts it back: the boot core
+        # and at least one secondary must be read, and no reading may find the
+        # value shared.
+        readings = matches(r"\[smp-test\] state-exclusive: core (\d+): checked=(\d+) shared=(\d+)")
+        cores = {int(m.group(1)): (int(m.group(2)), int(m.group(3))) for m in readings}
+        if len(cores) != len(readings):
+            failures.append("state-exclusive: a core was reported twice")
+        if cores.get(0, (0, 0))[0] == 0:
+            failures.append("state-exclusive: no kernel entry on the boot core was read")
+        if not any(checked for core, (checked, _) in cores.items() if core != 0):
+            failures.append("state-exclusive: no kernel entry on a secondary core was read")
+        for core, (checked, shared) in sorted(cores.items()):
+            if shared:
+                failures.append(f"state-exclusive: core {core}: {shared} of {checked} readings found the state shared")
     elif driver == "remote-stall":
         # The remote-core stall (seL4's remoteTCBStall): per secondary, the
         # poke ended a wait on a core at user, and a core in the kernel was
