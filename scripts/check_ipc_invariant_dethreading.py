@@ -317,8 +317,15 @@ MACHINERY_PINS = {
     ("SeLe4n/Kernel/QueueLabels/Stage.lean", "macro_rules"): 1,
     # WS-SX SX53.2 part 8: the `ghosts_kept_given_pools` tactic, which
     # discharges `ghostsKept` from a pool-keeping premise; a tactic macro
-    # mints no declaration.
-    ("SeLe4n/Kernel/MappingRecordStage/Basic.lean", "macro"): 1,
+    # mints no declaration.  WS-UC UC8: and the `pending_kept` tactic, the
+    # default argument that discharges "this step leaves the physical writes
+    # owed as they were".
+    ("SeLe4n/Kernel/MappingRecordStage/Basic.lean", "macro"): 2,
+    # WS-UC UC8: the `ledger_field` tactic and one more `pending_kept` rule,
+    # which close the owed writes of an IPC step from its two ledger fields; a
+    # tactic macro mints no declaration.
+    ("SeLe4n/Kernel/MappingRecordStage/Ipc.lean", "macro"): 1,
+    ("SeLe4n/Kernel/MappingRecordStage/Ipc.lean", "macro_rules"): 1,
     # WS-SX SX53.2 part 7: the `asid_bindings_kept` tactic, which discharges
     # "this step binds no new ASID" (`SystemState.asidBindingsSub`) from the
     # step's keeping the pool table; a tactic macro mints no declaration.

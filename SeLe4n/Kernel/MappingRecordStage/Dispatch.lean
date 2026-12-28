@@ -27,6 +27,8 @@ nothing.
 
 namespace SeLe4n.Kernel
 
+variable {H : Prop}
+
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
 open Architecture.RegisterDecode
@@ -35,7 +37,7 @@ open Architecture.SyscallArgDecode
 /-- **The notification unbind keeps the mappings recorded**: a context and a
 notification, each rewritten as the kind it was. -/
 theorem unbindSchedContextNotification_mappingStage (st : SystemState)
-    (s : SeLe4n.SchedContextId) : SystemState.MappingStage st (unbindSchedContextNotification st s) := by
+    (s : SeLe4n.SchedContextId) : SystemState.MappingStage H st (unbindSchedContextNotification st s) := by
   refine SystemState.MappingStage.of_invExt fun hInv => ?_
   rcases unbindSchedContextNotification_shape st s hInv with h | ⟨sc, hS, h | ⟨n, ntfn, h1, h⟩⟩
   · rw [h]; exact SystemState.MappingStage.refl st
@@ -48,9 +50,9 @@ theorem unbindSchedContextNotification_mappingStage (st : SystemState)
 /-- **A context's reply-stack unlink keeps the mappings recorded**: a Reply
 stored over a Reply, then a context rewritten as the kind it was. -/
 theorem schedContextUnbindReply_mappingStage (st : SystemState) (x : SeLe4n.ObjId) :
-    SystemState.MappingStage st (schedContextUnbindReply st x) := by
+    SystemState.MappingStage H st (schedContextUnbindReply st x) := by
   refine SystemState.MappingStage.of_invExt fun _ => ?_
-  refine schedContextUnbindReply_induct (fun a b => SystemState.MappingStage a b) st x
+  refine schedContextUnbindReply_induct (fun a b => SystemState.MappingStage H a b) st x
     (SystemState.MappingStage.refl st) ?_
   intro _ rid r s1 _ _ hR _ hS
   exact (SystemState.MappingStage.storeObject hS ((SystemState.getReply?_eq_some_iff st rid r).mp hR)
@@ -61,7 +63,7 @@ theorem schedContextUnbindAllOnCore_mappingStage {vScId : SeLe4n.ValidObjId}
     {ec : Concurrency.CoreId} {st st' : SystemState}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (h : SchedContextOps.schedContextUnbindAllOnCore vScId ec st = .ok (st', sgi?)) :
-    SystemState.MappingStage st st' := by
+    SystemState.MappingStage H st st' := by
   obtain ⟨stU, hU | ⟨-, hU, -⟩, rfl⟩ := SchedContextOps.schedContextUnbindAllOnCore_ok h
   · obtain ⟨rfl, -⟩ := hU
     exact (unbindSchedContextNotification_mappingStage _ _).trans
@@ -76,7 +78,7 @@ theorem schedContextUnbindThreadObjectOnCore_mappingStage {vScId : SeLe4n.ValidO
     {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId} {st st' : SystemState}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (h : SchedContextOps.schedContextUnbindThreadObjectOnCore vScId tid ec st = .ok (st', sgi?)) :
-    SystemState.MappingStage st st' :=
+    SystemState.MappingStage H st st' :=
   schedContextUnbindOnCore_mappingStage (SchedContextOps.schedContextUnbindThreadObjectOnCore_ok h)
 
 /-- **`SchedContext_UnbindObject` on a notification keeps the mappings
@@ -84,7 +86,7 @@ recorded**: it is the notification unbind. -/
 theorem schedContextUnbindNotificationObject_mappingStage {vScId : SeLe4n.ValidObjId}
     {n : SeLe4n.ObjId} {st st' : SystemState}
     (h : SchedContextOps.schedContextUnbindNotificationObject vScId n st = .ok ((), st')) :
-    SystemState.MappingStage st st' := by
+    SystemState.MappingStage H st st' := by
   obtain ⟨-, rfl⟩ := SchedContextOps.schedContextUnbindNotificationObject_ok h
   exact unbindSchedContextNotification_mappingStage _ _
 
@@ -93,7 +95,7 @@ each rewritten as the kind it was, neither holding a mapping fact. -/
 theorem schedContextBindNotification_mappingStage {vScId : SeLe4n.ValidObjId}
     {n : SeLe4n.ObjId} {st st' : SystemState}
     (h : schedContextBindNotification vScId n st = .ok ((), st')) :
-    SystemState.MappingStage st st' := by
+    SystemState.MappingStage H st st' := by
   obtain ⟨hA, rfl⟩ := schedContextBindNotification_ok_admitted h
   obtain ⟨_, ntfn, hS, -, hN, -⟩ := schedContextBindNotificationAdmitted_facts hA
   refine SystemState.MappingStage.of_invExt fun hInv => ?_
@@ -109,7 +111,7 @@ the line's state, which no object holds, then installs a handler capability,
 which records no mapping, and its derivation edge. -/
 theorem irqControlGet_mappingStage {control dst : CSpaceAddr} {line : Nat}
     {st st' : SystemState} (h : irqControlGet control dst line st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   rw [irqControlGet_eq_signalThenInsert] at h
   cases hR : irqControlLineRefusal st line with
   | some e => rw [hR] at h; cases h
@@ -125,19 +127,38 @@ theorem irqControlGet_mappingStage {control dst : CSpaceAddr} {line : Nat}
       injection h with h
       injection h with hu h
       subst h
-      refine (MappingStage.of_objects_eq (Architecture.setIrqLineSignal_objects st line true)).trans
-        (MappingStage.of_preserves (fun hI0 => ?_) (fun hI0 hL => ?_) fun hI0 hB => ?_)
+      refine (MappingStage.of_objects_eq_page (Architecture.setIrqLineSignal_objects st line true)
+        (by unfold Architecture.setIrqLineSignal Architecture.setInterruptLineMask; ghosts_kept)
+        (.of_objects_eq_noStores (Architecture.setIrqLineSignal_objects st line true)
+          (ws := [.setInterruptMask line false])
+          (by rw [Architecture.setIrqLineSignal, Architecture.setInterruptLineMask,
+            Architecture.recordPhysicalWrites_pending]; rfl)
+          (by simp [Architecture.PhysicalWrite.stores, Architecture.PhysicalWrite.storedWord?]))).trans
+        (MappingStage.of_preserves (fun hI0 => ?_) (fun hI0 hL => ?_) (fun hI0 hB => ?_) fun hI0 => ?_)
       · have h1 : st1.objects.invExt := cspaceInsertSlot_objects_invExt hI0 hI
         exact (SystemState.cdtAddChild_reach st1 control dst .mint).invExt h1
       · exact cdtAddChild_preserves_liveMappingsRecorded (cspaceInsertSlot_objects_invExt hI0 hI)
           (cspaceInsertSlot_preserves_liveMappingsRecorded hI0 hI hL)
       · exact cdtAddChild_preserves_bookkeepingAgrees (cspaceInsertSlot_objects_invExt hI0 hI)
           (cspaceInsertSlot_preserves_bookkeepingAgrees hI0 hB hI)
+      · exact (SystemState.PageStep.cspaceInsertSlot hI0 hI
+          (fun _ _ hT => by simp [Capability.irqHandlerOf] at hT)).trans
+          (SystemState.PageStep.cdtAddChild (cspaceInsertSlot_objects_invExt hI0 hI) _ _ _)
+
+/-- **An interrupt mask write keeps the mapping records**: it writes the
+controller's mask, no object, and records one write that stores no byte. -/
+theorem setInterruptLineMask_mappingStage (st : SystemState) (line : Nat) (masked : Bool) :
+    MappingStage H st (Architecture.setInterruptLineMask st line masked) :=
+  MappingStage.of_objects_eq_page rfl
+    (by unfold Architecture.setInterruptLineMask; ghosts_kept)
+    (.of_objects_eq_noStores rfl (ws := [.setInterruptMask line masked])
+      (by rw [Architecture.setInterruptLineMask, Architecture.recordPhysicalWrites_pending]; rfl)
+      (by simp [Architecture.PhysicalWrite.stores, Architecture.PhysicalWrite.storedWord?]))
 
 theorem irqControlGetFromCap_mappingStage {tid : SeLe4n.ThreadId} {srcAddr : SeLe4n.CPtr}
     {root? : Option SeLe4n.CPtr}
     {args? : Except KernelError IrqControlGetArgs} {st st' : SystemState}
-    (h : irqControlGetFromCap tid srcAddr root? args? st = .ok ((), st')) : MappingStage st st' := by
+    (h : irqControlGetFromCap tid srcAddr root? args? st = .ok ((), st')) : MappingStage H st st' := by
   obtain ⟨_, _, _, _, _, _, hG⟩ := irqControlGetFromCap_ok tid srcAddr root? args? st st' h
   exact irqControlGet_mappingStage hG
 
@@ -147,11 +168,46 @@ mappings recorded and whose draw keeps the bookkeeping, as the `.untypedRetype`
 arm's do (`untypedRetypeFromCap_mappingStage`); its table write names a fresh
 pool in a free slot, which binds no ASID (`SystemState.asidLookup_of_freshPoolMade`),
 and touches no object. -/
+theorem asidControlMakePool_pageStep {parent : CSpaceAddr}
+    {rootCap? : Option Capability} {index : SeLe4n.CPtr} {depth : Nat} {st st' : SystemState}
+    (hReady : st.retypeReady) (hB : capabilityInvariantBundle st) (hFit : untypedRegionsFit st)
+    (h : Architecture.asidControlMakePool parent rootCap? index depth st = .ok ((), st')) :
+    (pagesBelowFreeIndex st → pagesBelowFreeIndex st') ∧ ClearedStage st st' := by
+  obtain ⟨cap, u, ut, dst, k, hL, hT, hG, hSz, -, -, -, -, -, -, -, hW, rfl⟩ :=
+    Architecture.asidControlMakePool_ok_decompose h
+  obtain ⟨s1, hChain, hE⟩ := untypedRetypeWindowResult_chain hReady hW
+  obtain ⟨cn, hO, hLk⟩ := SystemState.lookupSlotCap_cnode hL
+  have hSlot := (SystemState.slotCapAt_of_object hO).trans hLk
+  have hU : st.objects[u]? = some (.untyped ut) := by
+    unfold SystemState.getUntyped? at hG; split at hG <;> simp_all
+  obtain ⟨hP, hC⟩ := hChain.pageStep_filling
+    (fun _ _ _ _ hp => by simp [CarveRequest.object, KernelObject.ownsPage] at hp)
+    (fun _ _ _ _ e => by simp [CarveRequest.object] at e) hB hFit
+    (fun c U ut' hc hT' hU' => by
+      rw [hSlot] at hc; cases hc
+      rw [hT] at hT'; cases hT'
+      rw [hU] at hU'; cases hU'
+      rw [hSz]; exact Nat.le_refl _)
+  have hO1 : (Architecture.withAsidPoolMade (untypedRetypeWindowResult parent dst (.asidPool k) 1 st)
+      k (Architecture.asidControlPoolObjId st parent)).objects = s1.objects := by
+    rw [hE]; rfl
+  have hW1 : (Architecture.withAsidPoolMade (untypedRetypeWindowResult parent dst (.asidPool k) 1 st)
+      k (Architecture.asidControlPoolObjId st parent)).pendingPhysicalWrites =
+      s1.pendingPhysicalWrites := by
+    rw [hE]; rfl
+  exact ⟨fun hp => (hP hp).of_from (requiredFrom_of_objects_eq hO1) (pagesFrom_of_objects_eq hO1),
+    hC.trans (ClearedStage.of_pending_eq hW1 (requiredFrom_of_objects_eq hO1))⟩
+
 theorem asidControlMakePool_mappingStage {parent : CSpaceAddr}
     {rootCap? : Option Capability} {index : SeLe4n.CPtr} {depth : Nat} {st st' : SystemState}
-    (hReady : st.retypeReady)
+    (hReady : st.retypeReady) (hH : H → retypePagePremises st)
     (h : Architecture.asidControlMakePool parent rootCap? index depth st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
+  suffices hM0 : MappingStage False st st' from fun hI =>
+    let ⟨a, b, c, _⟩ := hM0 hI
+    ⟨a, b, c, fun hh hp => let ⟨hB, hFit, _⟩ := hH hh
+      let r := asidControlMakePool_pageStep hReady hB hFit h
+      ⟨r.1 hp, r.2⟩⟩
   obtain ⟨-, -, -, dst, k, -, -, -, -, -, -, -, -, -, -, hFree, hW, rfl⟩ :=
     Architecture.asidControlMakePool_ok_decompose h
   obtain ⟨hT, -, hMade, -⟩ := Architecture.asidPoolWindow_poolMade hReady hW
@@ -165,8 +221,9 @@ theorem asidControlMakePool_mappingStage {parent : CSpaceAddr}
       k (Architecture.asidControlPoolObjId st parent))
     (by rw [hT]; exact hFree) rfl rfl hMade
   refine (MappingStage.of_preserves (fun hI => (hC hI).1) (fun hI => (hC hI).2.1)
-    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hReady hW).trans ?_
-  refine MappingStage.of_preserves (fun hI => hI) (fun _ hL => ?_) fun _ hB => ?_
+    (fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hReady hW)
+    fun _ => .ofFalse).trans ?_
+  refine MappingStage.of_preserves (fun hI => hI) (fun _ hL => ?_) (fun _ hB => ?_) fun _ => .ofFalse
   · refine SystemState.liveMappingsRecorded.of_mappingFactsKept
       (st := untypedRetypeWindowResult parent dst (.asidPool k) 1 st)
       (fun _ => .inl rfl) (fun a o hB => ?_) hL
@@ -182,7 +239,7 @@ theorem asidControlMakePool_mappingStage {parent : CSpaceAddr}
 slot's zombie delete, then the copy of a notification capability. -/
 theorem irqHandlerSetNotification_mappingStage {ec : Concurrency.CoreId} {line : Nat}
     {src : CSpaceAddr} {st st' : SystemState} (P : MappingArmPremises st)
-    (h : irqHandlerSetNotification ec line src st = .ok ((), st')) : MappingStage st st' := by
+    (h : irqHandlerSetNotification ec line src st = .ok ((), st')) : MappingStage H st st' := by
   obtain ⟨-, st1, -, -, -, hZ, hC⟩ :=
     irqHandlerSetNotification_ok (objects_invExt_of_capabilityInvariantBundle _ P.caps) h
   exact (cspaceDeleteSlotZombie_mappingStage P hZ).trans
@@ -193,7 +250,7 @@ theorem irqHandlerSetNotification_mappingStage {ec : Concurrency.CoreId} {line :
 slot's zombie delete. -/
 theorem irqHandlerClear_mappingStage {ec : Concurrency.CoreId} {line : Nat}
     {st st' : SystemState} (P : MappingArmPremises st)
-    (h : irqHandlerClear ec line st = .ok ((), st')) : MappingStage st st' := by
+    (h : irqHandlerClear ec line st = .ok ((), st')) : MappingStage H st st' := by
   unfold irqHandlerClear at h
   split at h
   · cases h
@@ -206,8 +263,8 @@ theorem dispatchCapabilityOnly_mappingStage
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
-    (P : MappingArmPremises st) (hStep : k st = .ok ((), st')) :
-    MappingStage st st' := by
+    (P : MappingArmPremises st) (hH : H → retypePagePremises st) (hStep : k st = .ok ((), st')) :
+    MappingStage H st st' := by
   unfold dispatchCapabilityOnly at hArm
   cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
   case cspaceDelete =>
@@ -249,7 +306,7 @@ theorem dispatchCapabilityOnly_mappingStage
   case untypedRetype =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object _ =>
-      exact untypedRetypeFromCap_mappingStage P.retypeReady hStep
+      exact untypedRetypeFromCap_mappingStage P.retypeReady hH hStep
     all_goals try cases hStep
   case vspaceMap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -426,7 +483,7 @@ theorem dispatchCapabilityOnly_mappingStage
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
       rw [Architecture.irqHandlerAck_ok hStep]
-      exact MappingStage.of_objects_eq rfl
+      exact setInterruptLineMask_mappingStage _ _ _
     all_goals try cases hStep
   case irqControlGet =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -442,7 +499,7 @@ theorem dispatchCapabilityOnly_mappingStage
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case asidControl =>
       obtain ⟨_, _, _, _, _, -, -, -, -, hA⟩ := asidControlMakePoolFromCap_ok hStep
-      exact asidControlMakePool_mappingStage P.retypeReady hA
+      exact asidControlMakePool_mappingStage P.retypeReady hH hA
     all_goals try cases hStep
   case irqHandlerSetNotification =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -691,12 +748,12 @@ theorem dispatchCapabilityOnly_mappingStage
 stage the delivered frames. -/
 theorem clearStashStage_mappingStage {st s st' : SystemState}
     {woken? : Option SeLe4n.ThreadId} {stage : SystemState → SystemState}
-    (hS : MappingStage st s) (hStage : ∀ x, MappingStage x (stage x))
+    (hS : MappingStage H st s) (hStage : ∀ x, MappingStage H x (stage x))
     (h : (match clearWokenReceiverStash woken? s with
       | .error e => .error e
       | .ok ((), s') => .ok ((), stage s')) =
         (.ok ((), st') : Except KernelError (Unit × SystemState))) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   split at h
   · cases h
   · rename_i s3 hClr
@@ -707,7 +764,7 @@ theorem clearStashStage_mappingStage {st s st' : SystemState}
 cancel, the chain revert and the `Inactive` write. -/
 theorem cancelReplyHolder_mappingStage (st : SystemState) (holder : SeLe4n.ThreadId)
     :
-    MappingStage st (cancelReplyHolder st holder) := by
+    MappingStage H st (cancelReplyHolder st holder) := by
   rcases cancelReplyHolder_cases st holder with h | ⟨tcb, -, -, h⟩
   · rw [h]; exact MappingStage.refl st
   · rw [h]
@@ -717,7 +774,7 @@ theorem cancelReplyHolder_mappingStage (st : SystemState) (holder : SeLe4n.Threa
 theorem cancelRecvBusyReply_mappingStage (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) :
-    MappingStage st (cancelRecvBusyReply ctx tid gate decoded st) := by
+    MappingStage H st (cancelRecvBusyReply ctx tid gate decoded st) := by
   unfold cancelRecvBusyReply
   dsimp only
   split
@@ -727,15 +784,15 @@ theorem cancelRecvBusyReply_mappingStage (ctx : LabelingContext) (tid : SeLe4n.T
 /-- **A donation through a notification keeps the mapping records**: it is the
 identity or the bind's writes (`schedContextBindPerform_mappingStage`). -/
 theorem maybeDonateSchedContext_mappingStage (st : SystemState) (n : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) : MappingStage st (maybeDonateSchedContext st n tid) :=
-  maybeDonateSchedContext_induct MappingStage st n tid (MappingStage.refl _)
+    (tid : SeLe4n.ThreadId) : MappingStage H st (maybeDonateSchedContext st n tid) :=
+  maybeDonateSchedContext_induct (MappingStage H) st n tid (MappingStage.refl _)
     (fun _ _ _ _ => schedContextBindPerform_mappingStage _ _ _)
 
 /-- **seL4's return on a running receiver keeps the mapping records**: the
 context's thread link and the thread's binding written in place, then
 reschedule flags. -/
 theorem schedContextReturnLinks_mappingStage (st : SystemState) (vS : SeLe4n.ValidObjId)
-    (tid : SeLe4n.ThreadId) : MappingStage st (schedContextReturnLinks st vS tid) := by
+    (tid : SeLe4n.ThreadId) : MappingStage H st (schedContextReturnLinks st vS tid) := by
   unfold schedContextReturnLinks
   split
   · exact MappingStage.refl _
@@ -756,20 +813,20 @@ theorem schedContextReturnLinks_mappingStage (st : SystemState) (vS : SeLe4n.Val
 /-- **The return keeps the mapping records**: seL4's three writes, then the
 purge. -/
 theorem schedContextReturnPerform_mappingStage (st : SystemState) (vS : SeLe4n.ValidObjId)
-    (tid : SeLe4n.ThreadId) : MappingStage st (schedContextReturnPerform st vS tid) :=
+    (tid : SeLe4n.ThreadId) : MappingStage H st (schedContextReturnPerform st vS tid) :=
   (schedContextReturnLinks_mappingStage st vS tid).trans (purgeReplenishment_mappingStage _ _)
 
 /-- **seL4-MCS `maybeReturnSchedContext` is a mapping stage**: the identity, or
 seL4's writes and the purge (`schedContextReturnPerform_mappingStage`). -/
 theorem maybeReturnSchedContext_mappingStage (st : SystemState) (n : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) : MappingStage st (maybeReturnSchedContext st n tid) :=
-  maybeReturnSchedContext_induct MappingStage st n tid (MappingStage.refl _)
+    (tid : SeLe4n.ThreadId) : MappingStage H st (maybeReturnSchedContext st n tid) :=
+  maybeReturnSchedContext_induct (MappingStage H) st n tid (MappingStage.refl _)
     (fun vS _ _ _ => schedContextReturnPerform_mappingStage st vS tid)
 
 /-- **seL4 `receiveIPC`'s return keeps the mapping records.** -/
 theorem receiveReturnSchedContext_mappingStage (blocks : Bool) (st : SystemState)
-    (tid : SeLe4n.ThreadId) : MappingStage st (receiveReturnSchedContext blocks st tid) :=
-  receiveReturnSchedContext_induct MappingStage blocks st tid (MappingStage.refl _)
+    (tid : SeLe4n.ThreadId) : MappingStage H st (receiveReturnSchedContext blocks st tid) :=
+  receiveReturnSchedContext_induct (MappingStage H) blocks st tid (MappingStage.refl _)
     (fun vS _ _ _ => schedContextReturnPerform_mappingStage st vS tid)
 
 /-- **The `.replyRecv` composite keeps the mapping records**: the reply leg, the
@@ -782,9 +839,9 @@ theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.Fault
     {msg : IpcMessage} {grant : Bool}
     {executingCore : Concurrency.CoreId} {st st' : SystemState} {summary : CapTransferSummary}
     (h : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant executingCore st
-      = .ok (summary, st')) : MappingStage st st' := by
+      = .ok (summary, st')) : MappingStage H st st' := by
   unfold endpointReplyRecvAnsweringOnCore at h
-  have hR := endpointReplyOnCore_mappingStage (replier := tid) (target := prevCaller)
+  have hR : MappingStage H _ _ := endpointReplyOnCore_mappingStage (replier := tid) (target := prevCaller)
     (msg := msg) (executingCore := executingCore) (st := st)
   revert h hR
   generalize endpointReplyOnCore tid prevCaller msg executingCore st = r1
@@ -797,17 +854,17 @@ theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.Fault
   split at h
   · cases h
   rename_i ret st1q hPop
-  have hP := replyRecvPopDonation_mappingStage hPop
+  have hP : MappingStage H _ _ := replyRecvPopDonation_mappingStage hPop
   split at h
   · cases h
   rename_i xs st1p hX
   rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX
-  have hXs := receiveTransferCaps_mappingStage hX
+  have hXs : MappingStage H _ _ := receiveTransferCaps_mappingStage hX
   -- the caller's answer, in the reply step (WS-SX SX32)
-  have hA := replyRecvAnswerCaller_mappingStage answer st1p prevCaller xs.capInfo
+  have hA : MappingStage H _ _ := replyRecvAnswerCaller_mappingStage answer st1p prevCaller xs.capInfo
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at h hA
-  have hRet := receiveReturnSchedContext_mappingStage true st1a tid
-  have hV := endpointReceiveDualWithCapsOnCore_mappingStage (endpointId := epId)
+  have hRet : MappingStage H _ _ := receiveReturnSchedContext_mappingStage true st1a tid
+  have hV : MappingStage H _ _ := endpointReceiveDualWithCapsOnCore_mappingStage (endpointId := epId)
     (receiver := tid) (replyId := some rid)
     (executingCore := executingCore) (st := receiveReturnSchedContext true st1a tid)
   revert h hV
@@ -831,8 +888,8 @@ theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.Fault
 the donation's. -/
 theorem sendSignalOnCore_mappingStage {n : SeLe4n.ObjId}
     {badge : SeLe4n.Badge} {c : Concurrency.CoreId} {st : SystemState} :
-    MappingStage st (sendSignalOnCore n badge c st).1 :=
-  sendSignalOnCore_induct (MappingStage st) n badge c st
+    MappingStage H st (sendSignalOnCore n badge c st).1 :=
+  sendSignalOnCore_induct (MappingStage H st) n badge c st
     notificationSignalBoundOnCore_mappingStage
     (fun t _ _ _ => notificationSignalBoundOnCore_mappingStage.trans
       (maybeDonateSchedContext_mappingStage _ n t))
@@ -842,26 +899,26 @@ declassifying signal, then seL4's `sendSignal` donation. -/
 theorem notificationSignalDeclassifiedCrossCoreDispatch_mappingStage (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : Concurrency.CoreId) (st : SystemState) :
-    MappingStage st
+    MappingStage H st
       (notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy notificationId badge c st).1 :=
-  have hS := notificationSignalDeclassifiedOnCore_mappingStage ctx declPolicy notificationId badge c st
-  notificationSignalDeclassifiedCrossCoreDispatch_induct (MappingStage st) ctx declPolicy
+  have hS : MappingStage H _ _ := notificationSignalDeclassifiedOnCore_mappingStage ctx declPolicy notificationId badge c st
+  notificationSignalDeclassifiedCrossCoreDispatch_induct (MappingStage H st) ctx declPolicy
     notificationId badge c st hS
     (fun t _ _ _ => hS.trans (maybeDonateSchedContext_mappingStage _ notificationId t))
 
 theorem notificationSignalBoundCrossCoreDispatchChecked_mappingStage {ctx : LabelingContext}
     {notificationId : SeLe4n.ObjId} {signaler : SeLe4n.ThreadId} {badge : SeLe4n.Badge}
     {executingCore : Concurrency.CoreId} {st : SystemState} :
-    MappingStage st (notificationSignalBoundCrossCoreDispatchChecked ctx notificationId signaler
+    MappingStage H st (notificationSignalBoundCrossCoreDispatchChecked ctx notificationId signaler
       badge executingCore st).1 :=
-  notificationSignalBoundCrossCoreDispatchChecked_induct (MappingStage st) ctx notificationId
+  notificationSignalBoundCrossCoreDispatchChecked_induct (MappingStage H st) ctx notificationId
     signaler badge executingCore st (MappingStage.refl _) sendSignalOnCore_mappingStage
 
 /-- **A receive that completes its bound notification keeps the mapping
 records**: the checked wait's consumption and the badge register. -/
 theorem completeSignalArm_mappingStage {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
     {nid : SeLe4n.ObjId} {c : Concurrency.CoreId} {st st' : SystemState}
-    (h : completeSignalArm ctx tid nid c st = .ok ((), st')) : MappingStage st st' := by
+    (h : completeSignalArm ctx tid nid c st = .ok ((), st')) : MappingStage H st st' := by
   unfold completeSignalArm at h
   split at h
   · rename_i hW
@@ -881,7 +938,7 @@ theorem replyRecvCompletesSignalArm_mappingStage {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
     {c : Concurrency.CoreId} {st st' : SystemState}
     (h : replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_split h
   rcases hOr with rfl | ⟨_, _, hC⟩
   · exact replyTransferOnCoreChecked_mappingStage hR
@@ -894,7 +951,7 @@ theorem receiveResolvedArm_mappingStage {ctx : LabelingContext} {decoded : Sysca
     {gate : SyscallGate} {tid : SeLe4n.ThreadId} {epId : SeLe4n.ObjId}
     {c : Concurrency.CoreId} {st st' : SystemState}
     (h : receiveResolvedArm ctx decoded gate tid epId c st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold receiveResolvedArm at h
   split at h
   · cases h
@@ -916,14 +973,14 @@ and the declassification included. -/
 theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
-    (st st' : SystemState) (P : MappingArmPremises st)
+    (st st' : SystemState) (P : MappingArmPremises st) (hH : H → retypePagePremises st)
     (h : dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold dispatchWithCapChecked at h
   cases hC : dispatchCapabilityOnly decoded cap tid executingCore with
   | some k =>
     rw [hC] at h
-    exact dispatchCapabilityOnly_mappingStage decoded cap tid executingCore k st st' hC P
+    exact dispatchCapabilityOnly_mappingStage decoded cap tid executingCore k st st' hC P hH
       (dispatchCapabilityOnlyChecked_ok hC h)
   | none =>
   rw [hC] at h
@@ -936,7 +993,7 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
     rename_i hA
     cases h
     exact (auditReadFromCore_mappingStage hA).trans
-      (Architecture.writeCallReturnWord_of_frame (MappingStage _) (MappingStage.refl _)
+      (Architecture.writeCallReturnWord_of_frame (MappingStage H _) (MappingStage.refl _)
         (fun _ => writeReturnFrameToTcb_mappingStage _ _ _))
   case none.auditDrain =>
     repeat' split at h
@@ -944,7 +1001,7 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
     rename_i hA
     cases h
     exact (auditDrainVisiblePrefix_mappingStage hA).trans
-      (Architecture.writeCallReturnWord_of_frame (MappingStage _) (MappingStage.refl _)
+      (Architecture.writeCallReturnWord_of_frame (MappingStage H _) (MappingStage.refl _)
         (fun _ => writeReturnFrameToTcb_mappingStage _ _ _))
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
@@ -1015,7 +1072,7 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
     -- caller): the receive runs on the busy reply's cancel
     have hRecvLeg : ∀ {st'}, receiveResolvedArm ctx decoded gate tid epId executingCore
         (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st') →
-        MappingStage st st' := by
+        MappingStage H st st' := by
       intro st' h
       exact (cancelRecvBusyReply_mappingStage ctx tid gate decoded st).trans
         (receiveResolvedArm_mappingStage h)
@@ -1055,8 +1112,9 @@ taint ledger alone. -/
 theorem dispatchSyscallChecked_mappingStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (st st' : SystemState) (P : MappingArmPremises st)
+    (hH : H → retypePagePremises st)
     (h : dispatchSyscallChecked ctx decoded tid executingCore st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
@@ -1076,8 +1134,9 @@ theorem dispatchSyscallChecked_mappingStage (ctx : LabelingContext)
   refine MappingStage.trans (st' := stPost) ?_
     (MappingStage.of_objectsAgreeOffTaint checkedArmTaint_invExt
       (checkedArmTaint_objectsAgreeOffTaint _)
-      (checkedArmTaint_ghostsKept _))
+      (checkedArmTaint_ghostsKept _)
+      ((congrArg SystemState.pendingPhysicalWrites (checkedArmTaint_frame _)).trans rfl))
   obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
-  exact dispatchWithCapChecked_mappingStage ctx decoded tid executingCore _ cap _ stPost P hD
+  exact dispatchWithCapChecked_mappingStage ctx decoded tid executingCore _ cap _ stPost P hH hD
 
 end SeLe4n.Kernel
