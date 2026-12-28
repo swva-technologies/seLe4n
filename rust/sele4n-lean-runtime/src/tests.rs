@@ -74,8 +74,8 @@ fn a_persistent_object_is_never_freed_and_marking_reaches_everything() {
     // SAFETY: `arr` has room for two elements; `l` is shared by both slots.
     unsafe {
         inc(l);
-        (*array::elements(arr).as_ptr().cast_mut()) = l;
-        *array::elements(arr).as_ptr().cast_mut().add(1) = l;
+        array::elements_ptr(arr).write(l);
+        array::elements_ptr(arr).add(1).write(l);
         object::mark_persistent(arr);
         assert_eq!(rc(arr), 0);
         let mut o = l;
@@ -522,7 +522,9 @@ fn memcmp_slices_and_the_fast_paths() {
         let bytes = string::bytes(s);
         let size = bytes.len() + 1;
         assert_eq!(
-            string::utf8_get_fast_cold(bytes.as_ptr(), 1, size, bytes[1]),
+            // The object's own data pointer: `size` counts the terminator,
+            // which lies past `bytes`.
+            string::utf8_get_fast_cold(string::data(s), 1, size, bytes[1]),
             'é' as u32
         );
         assert_eq!(unbox(string::utf8_next_fast_cold(1, bytes[1])), 3);
