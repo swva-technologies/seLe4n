@@ -41,7 +41,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 /-- SM4.D: per-core form of `registerContextStableCheck` — the RPi5
 register-context stability runtime contract evaluated against core `c`'s
 current thread and run queue. -/
-def registerContextStableCheckOnCore (_st st' : SystemState) (c : CoreId) : Bool :=
+noncomputable def registerContextStableCheckOnCore (_st st' : SystemState) (c : CoreId) : Bool :=
   match (st'.scheduler.currentOnCore c) with
   | none => true
   | some tid =>

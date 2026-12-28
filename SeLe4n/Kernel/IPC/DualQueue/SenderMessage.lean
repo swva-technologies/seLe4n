@@ -132,7 +132,7 @@ theorem resolveExtraCaps_slot (cspaceRoot : Capability) (capAddrs : Array SeLe4n
 /-- WS-ZA ZA4.7: the decode of a blocked sender's saved frame — the entry's own
 decoder (`decodeSyscallArgsFromState`) on the registers the entry saved
 (`registerContext`), with the overflow words read from its IPC buffer. -/
-def blockedSenderDecode (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def blockedSenderDecode (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     Except KernelError SyscallDecodeResult :=
   Architecture.RegisterDecode.decodeSyscallArgsFromState
     (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout tcb.registerContext)
@@ -201,7 +201,7 @@ set_option compiler.extract_closed false in
 buffer's `caps_or_badges`.  A sender whose buffer the kernel may not read names
 none, and seL4 then transfers no capability; the words lie in one frame
 (`ipcBufferWords_within_alignment`), so a buffer resolves all of them or none. -/
-def senderExtraCapAddrs (st : SystemState) (tcb : TCB) (count : Nat) : Array SeLe4n.CPtr :=
+noncomputable def senderExtraCapAddrs (st : SystemState) (tcb : TCB) (count : Nat) : Array SeLe4n.CPtr :=
   match (List.range (min count maxExtraCaps)).mapM (senderExtraCapAddr? st tcb) with
   | some addrs => addrs.toArray
   | none => #[]
@@ -237,7 +237,7 @@ in the caller's CSpace and the capability it holds, `none` for an empty slot
 (seL4's null capability, which the invocation's decode then refuses as the
 wrong kind).  A failed lookup answers the address and its lookup fault, which
 the entry raises as `CapFault(cptr, false)`, the send phase. -/
-def lookupExtraCapsOf (st : SystemState) (tcb : TCB) :
+noncomputable def lookupExtraCapsOf (st : SystemState) (tcb : TCB) :
     List SeLe4n.CPtr → Except (SeLe4n.CPtr × LookupFault) (List (SlotRef × Option Capability))
   | [] => .ok []
   | cptr :: rest =>
@@ -254,7 +254,7 @@ invocation: the first `count` addresses of the caller's IPC buffer
 buffer does not resolve, as seL4's null buffer names none), each looked up in
 the caller's CSpace (`lookupExtraCapsOf`).  IPC transfers still look their
 capabilities up at the rendezvous (`resolveExtraCaps`, seL4's `thread.c`). -/
-@[inline] def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
+noncomputable def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
     Except (SeLe4n.CPtr × LookupFault) (List (SlotRef × Option Capability)) :=
   lookupExtraCapsOf st tcb (senderExtraCapAddrs st tcb count).toList
 
@@ -559,7 +559,7 @@ theorem extraCapsLookupK_eq {α : Type} (st : SystemState) (tcb : TCB) (count : 
 (seL4's `lookupExtraCaps` setting `current_fault` to `CapFault(cptr, false)`):
 the first extra capability address that does not resolve, and its lookup
 fault; `none` when every one resolves. -/
-@[inline] def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
+@[inline] noncomputable def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
     Option (SeLe4n.CPtr × LookupFault) :=
   match lookupExtraCaps st tcb count with
   | .error e => some e
@@ -658,7 +658,7 @@ no capability addresses, or no CSpace root capability.  The send that meets a
 waiting receiver and the receive that takes a blocked sender both resolve this
 request at the rendezvous (`receiveTransferCaps`), so no capability is looked up
 on the arm that blocks. -/
-def senderFrameCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def senderFrameCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB)
     (grant : Bool) : Option (Capability × Array SeLe4n.CPtr) :=
   if !grant then none else
   match blockedSenderDecode st sender tcb with
@@ -754,7 +754,7 @@ right, a frame that no longer decodes, no capability addresses, or a missing
 CSpace root.  `resolveExtraCaps` of the request is what the receive installs;
 `receiveInstallsCaps` is this function's `isSome`, so the receive's lock
 footprint and its install read one answer. -/
-@[inline] def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     Option (Capability × Array SeLe4n.CPtr) :=
   if tcb.ipcFaultSend then none else senderFrameCapRequest st sender tcb tcb.ipcCanGrant
 

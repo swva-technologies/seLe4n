@@ -49,7 +49,11 @@ inductive AccessMode where
   | read
   /-- Writer (exclusive) access. -/
   | write
-  deriving DecidableEq
+
+/-- Equality of access modes, decided on constructor indices, for proofs only:
+the compiled lock code matches on the mode, so none is compiled. -/
+noncomputable instance instDecidableEqAccessMode : DecidableEq AccessMode := fun x y =>
+  decidable_of_iff (x.ctorIdx = y.ctorIdx) (by cases x <;> cases y <;> simp [AccessMode.ctorIdx])
 
 /-- **WS-SM SM2.C.1**: the abstract state of an RwLock primitive.
 
@@ -73,7 +77,7 @@ lock at the operational-semantics level:
   protocol, and `queuedSim` (WS-RR RR6.6) relates `waiters` to the
   half-open ticket interval `[now_serving, next_ticket)` in order, so
   FIFO admission is a theorem of the implementation
-  (`queuedRwLock_admits_in_spec_order`).  The *other* Rust lock,
+  (`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).  The *other* Rust lock,
   `rw_lock::RwLock`, tracks waiters implicitly through its CAS-retry
   spin-loop and does not preserve FIFO (documented in SM2.C.20); it is
   retained as the second implementation the Tier-5 oracle cross-checks
@@ -112,7 +116,7 @@ noncomputable instance : Inhabited RwLockState := ⟨by first | (constructor <;>
 No writer holds; no readers; the wait queue is empty.  This is the
 state every reachable trace begins in (the operational-semantics seed
 for the reachability theorem). -/
-def RwLockState.unheld : RwLockState where
+noncomputable def RwLockState.unheld : RwLockState where
   writerHeld := none
   readers    := []
   waiters    := []

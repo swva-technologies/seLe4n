@@ -193,7 +193,7 @@ theorem timerTickOnCoreLockSet_pairwise_le (c : CoreId) :
 -- under the SM3.D `maxLockSetSize` cap), so the per-tick worst-case lock-wait
 -- is bounded by `3 · (numCores − 1) · T_per_lock` (plan §3.9) — the tick fits the
 -- WCRT budget.  The size pin (`_length` above) plus this bound are the SM5.D.7
--- surface; the full WCRT integration with SM3.D's `boundedWait_under_2pl` is
+-- surface; the full WCRT integration with SM3.D's `KernelExecution.boundedWait_under_2pl` is
 -- SM5.J.
 
 /-- WS-SM SM5.D.7 (WCRT bound): the timer-tick lock-set size is within the SM3.D
@@ -224,7 +224,7 @@ cannot name before it runs.
 
 `allCores` is `List.finRange numCores`, so the segment is already sorted and
 duplicate-free, and its length is exactly `numCores`. -/
-def allCoreRunQueueLockSegment : List (LockKey × Concurrency.AccessMode) :=
+noncomputable def allCoreRunQueueLockSegment : List (LockKey × Concurrency.AccessMode) :=
   allCores.map (fun d => (LockKey.runQueue d, .write))
 
 /-- **WS-RR RR7.39**: the segment's length is the core count. -/
@@ -350,7 +350,7 @@ over-approximation: the only replenish-queue writers the tick reaches are
 `processReplenishmentsDueOnCore` (which pops core `c`'s queue) and
 `replenishOnCore st c` (which inserts into it).  A wake moves a thread between
 *run* queues; it does not move a replenishment. -/
-def timerTickOnCoreCompleteLockSet (c : CoreId) :
+noncomputable def timerTickOnCoreCompleteLockSet (c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   (LockKey.objStore, .write) ::
     (allCoreRunQueueLockSegment ++ [(LockKey.replenishQueue c, .write)])

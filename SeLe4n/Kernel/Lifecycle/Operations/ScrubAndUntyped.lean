@@ -32,29 +32,32 @@ open SeLe4n.Model
 /-- WS-F2: The smallest allocation a kernel object type can be carved in — the
 floor the carve (`untypedRetypeObject`) holds every carve to (`untypedAllocSizeTooSmall`).
 
-WS-ZA ZA5.4 part 14: the kernel kinds are seL4's AArch64 MCS object sizes
-(`getObjectSize`, `libsel4/sel4_arch_include/aarch64/sel4/sel4_arch/constants.h`):
-a thread `2 ^ seL4_TCBBits` (11), an endpoint `2 ^ seL4_EndpointBits` (4), a
-notification `2 ^ seL4_NotificationBits` (6 under MCS), a reply
-`2 ^ seL4_ReplyBits` (5), and for the two kinds whose size the caller names, the
-least it may name: a CNode of one radix bit (`2 ^ (1 + seL4_SlotBits)`) and a
-scheduling context of `2 ^ seL4_MinSchedContextBits` (7).  A carve's own size is
-`CarveRequest.size`, which is never below these. -/
+WS-UC UC7 (D5, D7): **honest sizes**.  Each kind is charged the smallest power
+of two, at least 512 bytes, that holds what the kernel builds for it (its cells
+in the kernel heap, measured by the QEMU carve gate, `carve_cells`) and its
+region's range header (`24 + S/32` bytes for a range of `S`,
+`region::header_bytes`): an endpoint, a notification and a reply 512 B, a
+thread 2 KiB, a page table and a VSpace root 16 KiB (the walked page and its
+records, D1), an ASID pool 8 KiB.  A frame and a child untyped are a page
+each.  For the two kinds whose size the caller names, the least it may name: a
+CNode of one radix bit (`2 ^ (1 + cnodeSlotBits)`, a slot 256 bytes) and a
+scheduling context of `2 ^ minSchedContextSizeBits` (512 B).  seL4's AArch64 MCS
+sizes are smaller (an endpoint 16 B, a slot 32 B): its objects are the bytes
+themselves, where a seLe4n object is the cells the compiled kernel builds.  A
+carve's own size is `CarveRequest.size`, which is never below these. -/
 def objectTypeAllocSize : KernelObjectType → Nat
   | .tcb => 2 ^ 11
-  | .endpoint => 2 ^ 4
-  | .notification => 2 ^ 6
-  | .cnode => 2 ^ (1 + 5)
-  | .vspaceRoot => 4096
+  | .endpoint => 2 ^ 9
+  | .notification => 2 ^ 9
+  | .cnode => 2 ^ (1 + 8)
+  | .vspaceRoot => 2 ^ 14
   | .untyped => 4096
-  | .schedContext => 2 ^ 7
-  | .reply => 2 ^ 5
+  | .schedContext => 2 ^ 9
+  | .reply => 2 ^ 9
   -- WS-BP BP7.1: a frame is one page of the memory it is carved from.
   | .frame => SeLe4n.pageBytes
-  -- WS-BP BP7.1 (`v0.36.12`): so is a page table.
-  | .pageTable => SeLe4n.pageBytes
-  -- WS-SX SX53.2 part 8: an ASID pool is seL4's 4 KiB object (`asidPoolBytes`).
-  | .asidPool => 4096
+  | .pageTable => 2 ^ 14
+  | .asidPool => 2 ^ 13
 
 /-- S5-G: Predicate for object types that require page-aligned allocation bases.
 VSpace roots back page-table structures on ARM64, a page table is one, and a
@@ -362,6 +365,42 @@ so no product of two words is formed (`carveFits_eq`). -/
     have : size ≤ count * size := Nat.le_mul_of_pos_left _ hc
     omega
 
+/-- **`carveFits` at a size held as a word** (WS-UC UC7): `s` is the size's
+word and `fits` whether the size is below `2 ^ 64`, so the size's number is
+never formed; a size past the word fits nothing (`carveFitsWord_eq`). -/
+@[inline] def carveFitsWord (ty : KernelObjectType) (fits : Bool) (s : UInt64) (count : Nat)
+    (ut : UntypedObject) (idx : UInt64) : Bool :=
+  fits && decide (count < 2 ^ 64) &&
+  (let c := UInt64.ofNat count
+   let r := ut.regionSizeWord
+   let pad := carvePadWord ut.regionBase.word idx (carveAlignmentWord ty s)
+   s != 0 && c != 0 && idx ≤ r && pad ≤ r - idx && c ≤ (r - idx - pad) / s)
+
+theorem carveFitsWord_eq (ty : KernelObjectType) (size count : Nat) (ut : UntypedObject)
+    (idx : UInt64) (fits : Bool) (s : UInt64) (hf : fits = decide (size < 2 ^ 64))
+    (hs : size < 2 ^ 64 → s = UInt64.ofNat size) :
+    carveFitsWord ty fits s count ut idx = carveFits ty size count ut idx := by
+  subst hf
+  unfold carveFitsWord carveFits
+  by_cases h : size < 2 ^ 64
+  · rw [hs h]
+  · simp only [h, decide_false, Bool.false_and]
+
+/-- **The allocation-size check at a size held as a word**: `size <
+objectTypeAllocSize ty` read off the size's word `s` and whether it fits. -/
+theorem allocSizeBelow_word (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64)
+    (hf : fits = decide (size < 2 ^ 64)) (hs : size < 2 ^ 64 → s = UInt64.ofNat size) :
+    (fits && decide (s < UInt64.ofNat (objectTypeAllocSize ty))) =
+      decide (size < objectTypeAllocSize ty) := by
+  subst hf
+  have hA : objectTypeAllocSize ty < 2 ^ 64 := by cases ty <;> decide
+  by_cases h : size < 2 ^ 64
+  · rw [hs h]
+    simp only [h, decide_true, Bool.true_and, UInt64.lt_iff_toNat_lt,
+      UInt64.toNat_ofNat_of_lt' h, UInt64.toNat_ofNat_of_lt' hA]
+  · simp only [h, decide_false, Bool.false_and]
+    exact (decide_eq_false (by omega)).symm
+
 /-- `alignedCarveIndexWord` at a size word. -/
 @[inline] def alignedCarveIndexAt (ty : KernelObjectType) (size : UInt64) (ut : UntypedObject)
     (idx : UInt64) : UInt64 :=
@@ -400,8 +439,9 @@ theorem alignedCarveIndexWord_toNat {ty : KernelObjectType} {size count : Nat}
   rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega), hb]
   omega
 
-/-- The largest extent any object kind has: a page. -/
-def maxObjectAllocSize : Nat := SeLe4n.pageBytes
+/-- The largest extent any object kind has: a page table's or a root's
+16 KiB. -/
+def maxObjectAllocSize : Nat := 2 ^ 14
 
 theorem objectTypeAllocSize_le_max (ty : KernelObjectType) :
     objectTypeAllocSize ty ≤ maxObjectAllocSize := by
@@ -417,11 +457,12 @@ noncomputable def objectIdInAddressSpace (ms : MachineState) (childId : SeLe4n.O
   childId.toNat < 2 ^ ms.physicalAddressWidth / maxObjectAllocSize
 
 /-- `objectIdInAddressSpace` as compiled: the id's word shifted right by the
-address width less the page's twelve bits, so no number is formed. -/
+address width less the largest extent's fourteen bits, so no number is
+formed. -/
 def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
   let w := ms.physicalAddressWidth
-  if w < 12 then false
-  else if w < 76 then childId.word >>> (w.toUInt64 - 12) == 0
+  if w < 14 then false
+  else if w < 78 then childId.word >>> (w.toUInt64 - 14) == 0
   else true
 
 @[csimp] theorem objectIdInAddressSpace_eq_impl :
@@ -430,22 +471,22 @@ def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bo
   unfold objectIdInAddressSpace objectIdInAddressSpaceImpl
   dsimp only
   generalize ms.physicalAddressWidth = w
-  rw [show maxObjectAllocSize = 2 ^ 12 from rfl]
-  by_cases h1 : w < 12
+  rw [show maxObjectAllocSize = 2 ^ 14 from rfl]
+  by_cases h1 : w < 14
   · rw [ite_eq_left h1, Nat.div_eq_of_lt (Nat.pow_lt_pow_right (by omega) h1)]
     simp
   rw [ite_eq_right h1, Nat.pow_div (by omega) (by omega)]
-  by_cases h2 : w < 76
+  by_cases h2 : w < 78
   · have hw : w.toUInt64.toNat = w := by
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
-    have hs : (w.toUInt64 - 12).toNat = w - 12 := by
+    have hs : (w.toUInt64 - 14).toNat = w - 14 := by
       rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [hw]; simp; omega)), hw]
       rfl
-    have hp := Nat.pow_pos (n := w - 12) (show 0 < 2 by omega)
+    have hp := Nat.pow_pos (n := w - 14) (show 0 < 2 by omega)
     rw [ite_eq_left h2, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, ← UInt64.toNat_inj,
       UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt (by omega), Nat.shiftRight_eq_div_pow,
       UInt64.toNat_zero, Nat.div_eq_zero_iff]
-    show childId.word.toNat < 2 ^ (w - 12) ↔ _
+    show childId.word.toNat < 2 ^ (w - 14) ↔ _
     omega
   · rw [ite_eq_right h2, decide_eq_true_eq]
     exact Nat.lt_of_lt_of_le childId.word.toNat_lt
@@ -455,7 +496,7 @@ theorem objectIdInAddressSpace_extent (ms : MachineState) (childId : SeLe4n.ObjI
     (h : objectIdInAddressSpace ms childId = true) (ty : KernelObjectType) :
     childId.toNat * objectTypeAllocSize ty + objectTypeAllocSize ty ≤
       2 ^ ms.physicalAddressWidth := by
-  have hPos : 0 < maxObjectAllocSize := by simp [maxObjectAllocSize, SeLe4n.pageBytes]
+  have hPos : 0 < maxObjectAllocSize := by simp [maxObjectAllocSize]
   have hLt : childId.toNat < 2 ^ ms.physicalAddressWidth / maxObjectAllocSize := by
     simpa [objectIdInAddressSpace] using h
   have hLe : (childId.toNat + 1) * maxObjectAllocSize ≤ 2 ^ ms.physicalAddressWidth :=
@@ -585,16 +626,18 @@ noncomputable def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.Ob
   carveFits ty size 1 ut (retypeFreeIndexWord st { cnode := authCnode, slot := authSlot } authCap)
 
 /-- `untypedStageAdmitted` on what it asks of the authority capability: whether
-it names the untyped, and its free index. -/
+it names the untyped, and its free index; the size is its word `s` and whether
+it fits one (`fits`, WS-UC UC7), so no number is formed. -/
 def untypedStageAdmittedW (st : SystemState) (authCnode : SeLe4n.ObjId)
     (authSlot : SeLe4n.Slot) (names : Bool) (freeIndex : UInt64)
-    (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) : Bool :=
+    (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (fits : Bool) (s : UInt64)
+    (ut : UntypedObject) : Bool :=
   !(ut.isDevice && !ty.deviceBackable) &&
   objectIdInAddressSpace st.machine childId &&
-  !decide (size < objectTypeAllocSize ty) &&
+  !(fits && decide (s < UInt64.ofNat (objectTypeAllocSize ty))) &&
   names &&
   retypeResetAdmitted st { cnode := authCnode, slot := authSlot } untypedId &&
-  carveFits ty size 1 ut
+  carveFitsWord ty fits s 1 ut
     (if hasCdtChildren st { cnode := authCnode, slot := authSlot } then freeIndex else 0)
 
 /-- `untypedStageAdmitted` as compiled. -/
@@ -603,10 +646,29 @@ def untypedStageAdmittedW (st : SystemState) (authCnode : SeLe4n.ObjId)
     (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat)
     (ut : UntypedObject) : Bool :=
   untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
-    authCap.freeIndexWord untypedId childId ty size ut
+    authCap.freeIndexWord untypedId childId ty (decide (size < 2 ^ 64)) (UInt64.ofNat size) ut
 
 @[csimp] theorem untypedStageAdmitted_eq_impl :
-    @untypedStageAdmitted = @untypedStageAdmittedImpl := rfl
+    @untypedStageAdmitted = @untypedStageAdmittedImpl := by
+  funext st authCnode authSlot authCap untypedId childId ty size ut
+  unfold untypedStageAdmitted untypedStageAdmittedImpl untypedStageAdmittedW
+  rw [allocSizeBelow_word ty size _ _ rfl (fun _ => rfl),
+    carveFitsWord_eq ty size 1 ut _ _ _ rfl (fun _ => rfl)]
+  rfl
+
+/-- **The stage's checks at a size held as a word** are its checks at the size
+(`fits` whether it is below `2 ^ 64`, `s` its word wherever it is). -/
+theorem untypedStageAdmittedW_size (st : SystemState) (authCnode : SeLe4n.ObjId)
+    (authSlot : SeLe4n.Slot) (authCap : Capability) (untypedId childId : SeLe4n.ObjId)
+    (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64) (ut : UntypedObject)
+    (hf : fits = decide (size < 2 ^ 64)) (hs : size < 2 ^ 64 → s = UInt64.ofNat size) :
+    untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
+        authCap.freeIndexWord untypedId childId ty fits s ut =
+      untypedStageAdmitted st authCnode authSlot authCap untypedId childId ty size ut := by
+  rw [untypedStageAdmitted_eq_impl]
+  unfold untypedStageAdmittedImpl untypedStageAdmittedW
+  rw [allocSizeBelow_word ty size fits s hf hs, allocSizeBelow_word ty size _ _ rfl (fun _ => rfl),
+    carveFitsWord_eq ty size 1 ut _ fits s hf hs, carveFitsWord_eq ty size 1 ut _ _ _ rfl (fun _ => rfl)]
 
 /-- WS-ZA ZA5.4: **the carve's writes**: the new object stored at its id, and
 the authority capability's free index advanced past it in its slot.  The untyped
@@ -968,9 +1030,12 @@ with `kernelObjectRights`. -/
 noncomputable def kernelObjectCapability (childId : SeLe4n.ObjId) : Capability :=
   (Capability.of (.object childId) kernelObjectRights)
 
-/-- seL4's AArch64 CNode slot size, `seL4_SlotBits`: a CNode of `r` radix bits is
-`2 ^ (r + cnodeSlotBits)` bytes. -/
-def cnodeSlotBits : Nat := 5
+/-- WS-UC UC7 (D5): a CNode slot's charged size, 256 bytes: a slot is a
+capability's eight words, its derivation links and its occupancy (144 bytes of
+arrays) and its share of the range header, rounded up to a power of two.  A
+CNode of `r` radix bits is `2 ^ (r + cnodeSlotBits)` bytes.  seL4's slot is
+32 bytes (`seL4_SlotBits` 5). -/
+def cnodeSlotBits : Nat := 8
 
 /-- The CNode radix a carve accepts: at least one bit (seL4 refuses a
 zero-size CNode), and small enough that the CNode is no larger than the largest
@@ -982,9 +1047,10 @@ def maxCNodeRadixBits : Nat := maxUntypedSizeBits - cnodeSlotBits
 CNode request the decode builds carries its bound (`CarveRequest.cnode`). -/
 theorem maxCNodeRadixBits_le_maxCSpaceDepth : maxCNodeRadixBits ≤ maxCSpaceDepth := by decide
 
-/-- The scheduling-context sizes a carve accepts, as powers of two: from seL4's
-`seL4_MinSchedContextBits` (7) to the largest untyped. -/
-def minSchedContextSizeBits : Nat := 7
+/-- The scheduling-context sizes a carve accepts, as powers of two: from 512
+bytes (WS-UC UC7, D7: the context's cells and its range header; seL4's
+`seL4_MinSchedContextBits` is 7) to the largest untyped. -/
+def minSchedContextSizeBits : Nat := 9
 
 /-- **WS-ZA ZA5.4 part 14: the thread a carve makes** — seL4's `createObject`
 for `seL4_TCBObject`: inactive, at priority 0 with maximum controlled priority 0,
@@ -1127,7 +1193,7 @@ inductive CarveRequest where
   | schedContext (sizeBits : Nat)
   /-- **WS-SX SX53.2 part 8**: an ASID pool for pool-table slot `slot`, its
       binding array fresh with every entry empty — the object seL4's
-      `ARM_ASIDControl_MakePool` makes of a 4 KiB untyped.  Only the MakePool
+      `ARM_ASIDControl_MakePool` makes of an 8 KiB untyped.  Only the MakePool
       asks for one (`asidControlMakePool`); the retype decode makes none. -/
   | asidPool (slot : Nat)
 
@@ -1161,7 +1227,7 @@ noncomputable def vspaceRootCapability (rootId : SeLe4n.ObjId) : Capability :=
 
 /-- The type of the object a request carves, read without building it
 (`CarveRequest.object_objectType`).  WS-ZA ZA5.4. -/
-def CarveRequest.objectType : CarveRequest → KernelObjectType
+noncomputable def CarveRequest.objectType : CarveRequest → KernelObjectType
   | .frame => .frame
   | .untyped _ => .untyped
   | .vspaceRoot => .vspaceRoot
@@ -1244,11 +1310,11 @@ theorem CarveRequest.object_embeddedIdentityMatches (childId : SeLe4n.ObjId)
 /-- The bytes a request takes from the parent's region: a page for the page
 kinds, `2 ^ b` for a child untyped, and seL4's `getObjectSize` for a kernel
 object (`objectTypeAllocSize` for the fixed-size ones). -/
-def CarveRequest.size : CarveRequest → Nat
+noncomputable def CarveRequest.size : CarveRequest → Nat
   | .frame => SeLe4n.pageBytes
   | .untyped b => 2 ^ b
-  | .vspaceRoot => SeLe4n.pageBytes
-  | .pageTable => SeLe4n.pageBytes
+  | .vspaceRoot => objectTypeAllocSize .vspaceRoot
+  | .pageTable => objectTypeAllocSize .pageTable
   | .tcb _ _ => objectTypeAllocSize .tcb
   | .endpoint => objectTypeAllocSize .endpoint
   | .notification => objectTypeAllocSize .notification
@@ -1451,7 +1517,7 @@ def cnodeSlotHeapBytes : Nat := 256
 
 /-- The bytes of kernel heap the object a request carves takes: a CNode's
 scale with its slot count, every other kind's are fixed. -/
-def CarveRequest.objectHeapBytes : CarveRequest → Nat
+noncomputable def CarveRequest.objectHeapBytes : CarveRequest → Nat
   | .tcb _ _ => carvedTcbHeapBytes
   | .cnode r _ => carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ r
   | .vspaceRoot => carvedVSpaceRootHeapBytes
@@ -2083,13 +2149,13 @@ theorem untypedNextVSpaceRoot_of_retype_ok
     (hLk : cspaceLookupSlot authority st = .ok (cap, st))
     (hRegion : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hStep : UntypedStage authority untypedId childId
-      (.vspaceRoot (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap)))) SeLe4n.pageBytes st st') :
-    (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap))).tableBase =
-      some (untypedNextFrame ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap))).base ∧
-    ut.regionBase.toNat ≤ (untypedNextFrame ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap))).base.toNat ∧
-    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap))).base.toNat + SeLe4n.pageBytes ≤
+      (.vspaceRoot (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap)))) (objectTypeAllocSize .vspaceRoot) st st') :
+    (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).tableBase =
+      some (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base ∧
+    ut.regionBase.toNat ≤ (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base.toNat ∧
+    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base.toNat + SeLe4n.pageBytes ≤
       ut.regionBase.toNat + ut.regionSize ∧
-    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap))).base.toNat % SeLe4n.pageBytes = 0 ∧
+    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base.toNat % SeLe4n.pageBytes = 0 ∧
     ut.isDevice = false := by
   obtain ⟨ut₀, cap₀, _, hObj₀, hDev, _, hLk₀, _, hCan, _, _⟩ :=
     untypedStage_ok_decompose st st' authority untypedId childId _ _ hStep
@@ -2105,11 +2171,14 @@ theorem untypedNextVSpaceRoot_of_retype_ok
   simp only [UntypedObject.canAllocate, Bool.and_eq_true, decide_eq_true_eq] at hCan
   simp only [allocationBasePageAligned, beq_iff_eq] at hAligned
   -- The carve lies below the untyped's end, under `2 ^ 64`: its address does not wrap.
-  have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))).toNat =
-      ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
+  have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut₀ (retypeFreeIndex st authority cap₀))).toNat =
+      ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
+  have hSz : objectTypeAllocSize .vspaceRoot = 16384 := rfl
+  have hPg : SeLe4n.pageBytes = 4096 := rfl
+  simp only [hSz] at hCan hB hAligned ⊢
   refine ⟨rfl, ?_, ?_, ?_, ?_⟩
   · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
-  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB, hPg]; omega
   · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     simpa [SeLe4n.pageBytes] using hAligned
   · rcases hDev with h | h
@@ -2401,7 +2470,7 @@ theorem untypedRetypeObject_ok_vspaceRoot
   obtain ⟨hTb, hLo, hHi, hAl, hDev⟩ :=
     untypedNextVSpaceRoot_of_retype_ok st st1 src untypedId childId ut utCap hObj hLk
       (hRegions _ _ hObj) hRt
-  exact ⟨untypedId, ut, alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st src utCap), hObj, hAt (by intro _ h; simp [CarveRequest.object] at h)
+  exact ⟨untypedId, ut, alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st src utCap), hObj, hAt (by intro _ h; simp [CarveRequest.object] at h)
       (by intro _ h; simp [CarveRequest.object] at h),
     rfl, hTb, hLo, hHi, hAl, hDev, hCn⟩
 

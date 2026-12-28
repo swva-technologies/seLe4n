@@ -197,47 +197,139 @@ def acquireShootdownRoundLockServicingSelf
       simp; omega
   go shootdownRoundLockAcquireFuel.toUInt64
 
-/-- **WS-SM SM7.B (debt (1))**: publish a round's collapsed operand list
-into the Rust per-descriptor mailbox under the seqlock discipline —
-`begin`, one `slot` per operand (index-addressed, the index a word), then
-`commit len` with the number of slots written.
-Each `TlbInvalidation` is transmitted as its raw
-`(toOpTag, toAsid, toVaddr)` encoding, matching the Rust
-`decode_tlb_invalidation` decode (SM7.B op-tag conformance).  Called by
-the initiator under the round lock, before the SGIs fire.
+/-- The operation tag a slot's first word names, read the way
+`Architecture.TlbInvalidation.ofWords` reads it (`laneSlotOpTag_eq`): a tag
+past the last is the last, so the tag handed to the HAL is always one it
+accepts. -/
+@[inline] def laneSlotOpTag (h : UInt64) : UInt32 :=
+  let tag := h / 65536
+  if tag == 0 then 0 else if tag == 1 then 1 else if tag == 2 then 2 else 3
+
+theorem laneSlotOpTag_eq (h v : UInt64) :
+    laneSlotOpTag h = (Architecture.TlbInvalidation.ofWords h v).toOpTag := by
+  unfold laneSlotOpTag Architecture.TlbInvalidation.ofWords
+  by_cases h0 : h / 65536 = 0
+  · simp [h0, Architecture.TlbInvalidation.toOpTag]
+  by_cases h1 : h / 65536 = 1
+  · simp [h1, Architecture.TlbInvalidation.toOpTag]
+  by_cases h2 : h / 65536 = 2
+  · simp [h2, Architecture.TlbInvalidation.toOpTag]
+  · simp [h0, h1, h2, Architecture.TlbInvalidation.toOpTag]
+
+/-- Whether target `t'`'s lane from initiator `c` holds the same words as target
+`t`'s: publishing it after `t`'s would add nothing to the round. -/
+@[inline] def lanesAgree (L : Architecture.ShootdownLanes) (t t' c : CoreId) : Bool :=
+  L.word t c 0 (by decide) == L.word t' c 0 (by decide) &&
+  L.word t c 1 (by decide) == L.word t' c 1 (by decide) &&
+  L.word t c 2 (by decide) == L.word t' c 2 (by decide) &&
+  L.word t c 3 (by decide) == L.word t' c 3 (by decide) &&
+  L.word t c 4 (by decide) == L.word t' c 4 (by decide) &&
+  L.word t c 5 (by decide) == L.word t' c 5 (by decide) &&
+  L.word t c 6 (by decide) == L.word t' c 6 (by decide) &&
+  L.word t c 7 (by decide) == L.word t' c 7 (by decide) &&
+  L.word t c 8 (by decide) == L.word t' c 8 (by decide)
+
+/-- Publish slot `k` of the lane of target `t` and initiator `c` into mailbox
+slot `i` when the lane holds it, answering the next free mailbox slot. -/
+@[inline] def publishLaneSlot (L : Architecture.ShootdownLanes) (t c : CoreId) (k : Nat)
+    (hk : k < Architecture.laneSlots) (i : UInt64) : BaseIO UInt64 := do
+  if k.toUInt64 < L.count t c then
+    let h := L.word t c (1 + 2 * k) (Architecture.ShootdownLanes.slotHead_lt hk)
+    let v := L.word t c (2 + 2 * k) (Architecture.ShootdownLanes.slotAddr_lt hk)
+    Concurrency.shootdownPublishSlot i (laneSlotOpTag h) (h % 65536).toUInt16 v
+    pure (i + 1)
+  else
+    pure i
+
+/-- Publish every invalidation the lane of target `t` and initiator `c` holds,
+from mailbox slot `i`, answering the next free mailbox slot. -/
+@[inline] def publishLane (L : Architecture.ShootdownLanes) (t c : CoreId) (i : UInt64) :
+    BaseIO UInt64 := do
+  let i ← publishLaneSlot L t c 0 (by decide) i
+  let i ← publishLaneSlot L t c 1 (by decide) i
+  let i ← publishLaneSlot L t c 2 (by decide) i
+  publishLaneSlot L t c 3 (by decide) i
+
+/-- Issue slot `k` of the lane of target `t` and initiator `c` as a broadcast
+TLBI in `domain` when the lane holds it. -/
+@[inline] def tlbiLaneSlot (domain : Concurrency.SharingDomain)
+    (L : Architecture.ShootdownLanes) (t c : CoreId) (k : Nat)
+    (hk : k < Architecture.laneSlots) : BaseIO Unit := do
+  if k.toUInt64 < L.count t c then
+    let h := L.word t c (1 + 2 * k) (Architecture.ShootdownLanes.slotHead_lt hk)
+    let v := L.word t c (2 + 2 * k) (Architecture.ShootdownLanes.slotAddr_lt hk)
+    Platform.FFI.ffiTlbiForSharing domain.toTag (laneSlotOpTag h) (h % 65536).toUInt16 v
+
+/-- Issue every invalidation the lane of target `t` and initiator `c` holds as a
+broadcast TLBI in `domain`. -/
+@[inline] def tlbiLane (domain : Concurrency.SharingDomain) (L : Architecture.ShootdownLanes)
+    (t c : CoreId) : BaseIO Unit := do
+  tlbiLaneSlot domain L t c 0 (by decide)
+  tlbiLaneSlot domain L t c 1 (by decide)
+  tlbiLaneSlot domain L t c 2 (by decide)
+  tlbiLaneSlot domain L t c 3 (by decide)
+
+/-- **WS-SM SM7.B (debt (1))**: publish what initiator `execCore` owes into the
+Rust per-descriptor mailbox under the seqlock discipline — `begin`, one `slot`
+per invalidation (index-addressed, the index a word), then `commit len` with
+the number of slots written.  Every round posts to every target alike, so the
+targets' lanes normally hold the same words; a lane that agrees with the first
+target's (`lanesAgree`) is not published again, and one that differs is
+published after it, so the mailbox covers every lane.  A publish past the
+mailbox's capacity collapses to one `vmalle1` on the Rust side, which covers
+everything.  Each invalidation is transmitted as its raw
+`(opTag, asid, vaddr)` words, matching the Rust `decode_tlb_invalidation`
+decode (SM7.B op-tag conformance).  Called by the initiator under the round
+lock, before the SGIs fire.
 
 **WS-SM SM7.F.3**: the publish also carries the round's *generation*
 (`gen`), which each target's handler latches before any TLB work and
 acknowledges afterwards.  That is what makes an acknowledgment name the
 round it discharged, so a `.tlbShootdownReq` SGI left pending by an
 earlier round can never satisfy this one's wait. -/
-def publishShootdownOps (ops : List Architecture.TlbInvalidation)
+def publishShootdownLanes (L : Architecture.ShootdownLanes) (execCore : CoreId)
     (gen : UInt64) : BaseIO Unit := do
   Concurrency.shootdownPublishBegin
-  let mut i : UInt64 := 0
-  for op in ops do
-    Concurrency.shootdownPublishSlot i op.toOpTag op.toAsid op.toVaddr
-    i := i + 1
-  Concurrency.shootdownPublishCommit i gen
+  match Architecture.shootdownTargets execCore with
+  | [] => Concurrency.shootdownPublishCommit 0 gen
+  | t0 :: rest =>
+    let mut i ← publishLane L t0 execCore 0
+    for t in rest do
+      if !lanesAgree L t0 t execCore then
+        i ← publishLane L t execCore i
+    Concurrency.shootdownPublishCommit i gen
+
+/-- The initiator's own broadcast TLBIs for what it owes: the first target's
+lane, then every lane that differs from it (the same cover as
+`publishShootdownLanes`). -/
+def tlbiShootdownLanes (domain : Concurrency.SharingDomain) (L : Architecture.ShootdownLanes)
+    (execCore : CoreId) : BaseIO Unit := do
+  match Architecture.shootdownTargets execCore with
+  | [] => pure ()
+  | t0 :: rest =>
+    tlbiLane domain L t0 execCore
+    for t in rest do
+      if !lanesAgree L t0 t execCore then
+        tlbiLane domain L t execCore
 
 /-- **WS-SM SM7.B (the live round runtime)**: complete the shootdown
 round(s) a syscall commit posted — the runtime realisation of plan
 §3.2 steps 1–6 around the already-committed pure posting.
 
-`changed` is the posted-target set, the cores holding work of a round this
-commit opened (`Architecture.shootdownPostedTargets pre post`), `ops` the
-deduplicated posted operands (`Architecture.shootdownPostedOps`), and
-`(lo, hi)` the diff-recovered **round-generation window** this commit
-opened (`Architecture.shootdownRoundWindow pre post`); when no round was
-posted this is `pure ()` (single-syscall inertness — no existing
-syscall's runtime behaviour changes).
+What the rounds owe is read off the committed state: the executing core's own
+lanes (`Architecture.ShootdownLanes`), one per target, which only this core's
+commits append to and only this core's catch-up empties.  So nothing that
+another core commits between this core's commit and this read can change
+them, and nothing crosses the commit.  When the lanes hold nothing
+(`Architecture.shootdownPostedBy`) this is `pure ()` (single-syscall inertness:
+no existing syscall's runtime behaviour changes).
 
 Sequence, under THE global round lock (the SM7.B.7 hardware-round
 serialiser; acquired cooperatively,
 `acquireShootdownRoundLockServicingSelf`):
 
-1. **Publish the collapsed operands together with the round's
-   generation** (`publishShootdownOps`), BEFORE the SGIs — so each
+1. **Publish the lanes' invalidations together with the round's
+   generation** (`publishShootdownLanes`), BEFORE the SGIs — so each
    target's handler latches the generation, retires just this round's
    operands locally (matching the Lean `handleTlbShootdownReqOnCore`
    per-descriptor effect) instead of a blanket `vmalle1`, and then
@@ -259,23 +351,20 @@ serialiser; acquired cooperatively,
    round and nothing has to be cleared before a round opens.
 2. One `.tlbShootdownReq` SGI per **online** non-initiator core (the
    SM7.A PR #838 P1 target-set obligation).  The full non-initiator
-   set is poked — not just `changed` — because every online target owes
+   set is poked — not just the cores with work — because every online target owes
    this generation, and the handler is idempotent
    (`handleTlbShootdownReqOnCore_idempotent`); poking a subset could
    strand a target and hang the wait.
-3. The initiator's local broadcast TLBIs — one `tlbiForSharing` per
-   posted operand after the `vmalle1`-dominance collapse
-   (`collapseShootdownOps`; effect-exact by
-   `collapseShootdownOps_effect_eq`); each ends with the `dsb`+`isb`
-   bracket.
+3. The initiator's local broadcast TLBIs — one per invalidation the lanes
+   hold (`tlbiShootdownLanes`; a full lane has already collapsed to one
+   `vmalle1`); each ends with the `dsb`+`isb` bracket.
 4. Bounded wait for **this generation** acknowledged; timeout is a
    fail-closed panic (`shootdown_timeout_handling`: the verdict is
    exact, so the panic only fires on a genuinely hung round).
-5. Model catch-up: fold `handleTlbShootdownReqOnCorePerCoreInWindow`
-   over the targets — this commit's **own** descriptors drained on each
-   target and on the initiator's own view, every model flag re-set,
-   restoring quiescence (`shootdownRound_quiescent`) so the next round's
-   posting succeeds.  Committed after the hardware acknowledgments
+5. Model catch-up (`Architecture.shootdownCatchUpPerCoreFrom`): fold
+   `handleTlbShootdownReqOnCorePerCoreFrom` over the targets — this core's
+   **own** descriptors drained on each target and on the initiator's own view,
+   and its lanes emptied.  Committed after the hardware acknowledgments
    certified that every target's TLBIs retired
    (`shootdownAck_release_acquire`).
 
@@ -289,37 +378,33 @@ catch-up commit.
 catch-up rides a *second* atomic step; neither is under the
 `SHOOTDOWN_ROUND_LOCK`, which serialises only the hardware round.  A
 concurrently-committed round can therefore have posted descriptors
-between the two steps.  The catch-up is keyed on this commit's own
-round-generation window, so it drains exactly the descriptors its own
-rounds posted and leaves the other round's queued work for that round's
-own catch-up
-(`Architecture.shootdownCatchUpPerCoreInWindow_preserves_foreign`).  The
+between the two steps.  The catch-up is keyed on the initiator, so it drains
+exactly the descriptors this core posted and leaves another initiator's queued
+work for that initiator's own catch-up
+(`Architecture.shootdownCatchUpPerCoreFrom_preserves_foreign`).  The
 model can no longer report a core clean of an invalidation whose SGI has
 not yet fired.
 
-**Invariant carriage.**  Because a window drain deliberately leaves
+**Invariant carriage.**  Because an initiator's drain deliberately leaves
 foreign descriptors queued, it does *not* empty the pending queues the
 way a whole-queue drain does, so the 12th `proofLayerInvariantBundle`
 conjunct has to be carried rather than fall out:
-`Architecture.shootdownCatchUpPerCoreInWindow_preserves_pendingBounded`
-is the statement for this transition, resting on the per-core window
-handler and its fold. -/
-def completeShootdownRounds (changed : List Concurrency.CoreId)
-    (ops : List Architecture.TlbInvalidation)
-    (windowFrom windowTo : Nat)
-    (execCore : Concurrency.CoreId) : BaseIO Unit := do
-  if changed.isEmpty then
+`Architecture.shootdownCatchUpPerCoreFrom_preserves_pendingBounded`
+is the statement for this transition, resting on the per-core handler and
+its fold.
+
+The lanes are read from a state value that is dead before the catch-up
+commits, so the catch-up empties the state's own lanes in place. -/
+def completeShootdownRounds (execCore : Concurrency.CoreId) : BaseIO Unit := do
+  let st ← Platform.FFI.getKernelState
+  let lanes := st.tlbShootdown.lanes
+  if !Architecture.shootdownPostedBy st execCore then
     pure ()
   else do
-    -- A posted `vmalle1` supersedes every other operand — collapse to
-    -- it once (`collapseShootdownOps_effect_eq`: the collapsed list's
-    -- TLB effect is exactly the full list's) and reuse for both the
-    -- per-descriptor mailbox publish and the initiator's broadcast.
-    let collapsed := Architecture.collapseShootdownOps ops
     acquireShootdownRoundLockServicingSelf execCore
     -- WS-SM SM7.F.3 (PR #854 review P1): the round identity the HARDWARE
     -- side runs under is allocated HERE — under the round lock — and is
-    -- deliberately NOT the model's commit-time `windowTo`.
+    -- deliberately NOT a model generation.
     --
     -- The acknowledgment test is monotone (`acked_gen >= gen`), so this
     -- generation has to order the round against the rounds whose acks
@@ -344,12 +429,11 @@ def completeShootdownRounds (changed : List Concurrency.CoreId)
     -- `0 >= 0` would pass with nothing serviced).  The Rust side fails
     -- closed if the counter wraps.
     --
-    -- The model window (`windowFrom`, `windowTo`) keeps its own generations and still
-    -- keys the catch-up drain below — the two identities answer
-    -- different questions and are intentionally independent.  A commit
-    -- that opened two model rounds (the retype's destroyed + installed
-    -- ASID) still publishes both rounds' operands together and waits
-    -- once, now under this single hardware generation.
+    -- The model keys its catch-up on the initiator, not on a generation —
+    -- the two identities answer different questions and are intentionally
+    -- independent.  A commit that opened two model rounds (the retype's
+    -- destroyed + installed ASID) still publishes both rounds' operands
+    -- together and waits once, under this single hardware generation.
     let roundGen ← Concurrency.shootdownAllocateRoundGeneration
     -- WS-SM SM7.B (debt (1)) + SM7.F.3: publish the round's exact operands
     -- AND its generation into the per-descriptor mailbox BEFORE firing the
@@ -360,7 +444,7 @@ def completeShootdownRounds (changed : List Concurrency.CoreId)
     -- `dsb ish` in `sendSgiToCore` (SM1.F.8) orders this publish before any
     -- target can take the SGI.  There is no ack reset to race — see the
     -- header.
-    publishShootdownOps collapsed roundGen
+    publishShootdownLanes lanes execCore roundGen
     -- One CORE_IRQ_READY snapshot per round (the IRQ-serviceable set,
     -- not the CORE_READY release handshake — PR #839 review P1;
     -- bring-up never overlaps a round per the SM7.A P1 contract, so the
@@ -369,8 +453,7 @@ def completeShootdownRounds (changed : List Concurrency.CoreId)
     for c in Architecture.shootdownTargets execCore do
       if Concurrency.coreOnlineInMask onlineMask c then
         Concurrency.sendSgiToCore c .tlbShootdownReq
-    for op in collapsed do
-      Architecture.tlbiForSharing shootdownSharingDomain op
+    tlbiShootdownLanes shootdownSharingDomain lanes execCore
     -- PR #854 review: the wait is driven by **this round's** `onlineMask`,
     -- the same snapshot the SGI loop targeted, not by a fresh
     -- `CORE_IRQ_READY` read on the Rust side.  A secondary that publishes
@@ -397,40 +480,23 @@ def completeShootdownRounds (changed : List Concurrency.CoreId)
         target core is hung or deaf; halting fail-closed (a silently \
         skipped invalidation would be the SMP-C4 stale-TLB hazard)"
     -- WS-SM SM7.C + SM7.F.3: the model catch-up drains each *non-initiator*
-    -- target's **own** posted descriptors — those in this commit's round-
-    -- generation window — onto that core's per-core `perCoreTlb` view
-    -- (`handleTlbShootdownReqOnCorePerCoreInWindow`) AND retires the round's
-    -- collapsed operands on the *initiator's* own view
-    -- (`drainInitiatorPerCoreView`, via `shootdownCatchUpPerCoreInWindow`).
-    -- Keying on the window is the SM7.B v0.32.79 model-fidelity closure: a
-    -- concurrently-committed round's freshly-posted descriptors survive for
-    -- its own catch-up
-    -- (`shootdownCatchUpPerCoreInWindow_preserves_foreign`), so the model
-    -- never claims a core clean of an invalidation whose SGI has not fired.
-    -- Under round serialisation the window drain IS the whole-queue drain
-    -- (`shootdownCatchUpPerCoreInWindow_eq_catchUp`), so nothing about a
-    -- single-round commit changes.  The initiator drain is the PR #844 P1 fix:
-    -- the `tlbiForSharing` loop above is an inner-shareable broadcast that
-    -- reaches the issuing PE too, so the initiator's own per-core view must
-    -- retire the operands (`shootdownTargets execCore` explicitly excludes the
-    -- initiator).  This makes the mounted per-core TLB model reflect the live
-    -- round's real per-descriptor drain on **every** reached core, initiator
-    -- included — the operative form of Theorem 3.3.1
-    -- (`Architecture.shootdownRoundPerCore_invalidates_perCore`).  It stays
-    -- **trace-safe**: the initiator drain is `perCoreTlb`-only (the scalar
-    -- `st.tlb` boot-core view was already retired in the dispatch), so the
-    -- catch-up's `tlb` / `tlbShootdown` effect is definitionally the SM7.B
-    -- single-view target fold's (`shootdownCatchUpPerCore_agrees_singleView`);
-    -- only the projection-invisible `perCoreTlb` additionally evolves, so the
-    -- golden trace stays byte-identical.  The scalar `st.tlb` remains the
-    -- pre-SMP single-view (all-cores-conflated) model; `perCoreTlb` is the
-    -- per-core refinement.
-    -- WS-ZA ZA5.4: the catch-up keeps the round's operand list as the state's
-    -- operand spare, so the next commit's seam hands its operand over in
-    -- this cell (`Architecture.shootdownCatchUpStashingOps`, the catch-up
-    -- on `collapsed` itself, which it recomputes from `ops`).
+    -- target's descriptors **this core posted** onto that core's per-core
+    -- `perCoreTlb` view (`handleTlbShootdownReqOnCorePerCoreFrom`), retires the
+    -- same operands on the *initiator's* own view (`drainInitiatorPerCoreView`,
+    -- via `shootdownCatchUpPerCoreFrom`), and empties this core's lanes.
+    -- Keying on the initiator is the SM7.B model-fidelity closure: another
+    -- core's freshly-posted descriptors survive for its own catch-up
+    -- (`shootdownCatchUpPerCoreFrom_preserves_foreign`), so the model never
+    -- claims a core clean of an invalidation whose SGI has not fired.  Under
+    -- round serialisation the initiator's drain IS the whole-queue drain
+    -- (`shootdownCatchUpPerCoreFrom_eq_catchUp`).  The initiator drain is the
+    -- PR #844 P1 fix: the broadcast TLBIs above reach the issuing PE too, so
+    -- the initiator's own per-core view must retire the operands
+    -- (`shootdownTargets execCore` excludes the initiator) — the operative
+    -- form of Theorem 3.3.1
+    -- (`Architecture.shootdownRoundPerCore_invalidates_perCore`).
     Platform.FFI.modifyGetKernelState (fun st =>
-      ((), Architecture.shootdownCatchUpStashingOps st execCore windowFrom windowTo ops))
+      ((), Architecture.shootdownCatchUpPerCoreFrom st execCore))
     -- PR #854 review: the release is **after** the catch-up commit, so the
     -- lock brackets every access `shootdownRoundLock_release_acquire` names
     -- as `e_crit` — the operand publication, the posted queues, and the
@@ -446,7 +512,7 @@ def completeShootdownRounds (changed : List Concurrency.CoreId)
     -- commit on another core takes no round lock, so it can interleave with
     -- this read-modify-write and lose one of the two transitions entirely
     -- (`Platform.FFI.modifyGetKernelState`).  That would defeat
-    -- `shootdownCatchUpPerCoreInWindow_preserves_foreign` at runtime — the
+    -- `shootdownCatchUpPerCoreFrom_preserves_foreign` at runtime — the
     -- theorem says the *pure function* preserves a concurrent round's
     -- descriptors, which is only worth having once kernel entry is
     -- serialised.  Owed by SM5.I; unreachable today (SMP off by default —
@@ -464,16 +530,19 @@ def completeShootdownRounds (changed : List Concurrency.CoreId)
 -- same ledger now (a fault message's words past the fourth are user-word stores)
 -- and `FaultEntry` cannot reach this module.
 
-/-- **WS-SM SM7.B** (structural marker): a commit that posted no
-shootdown round runs no round — no lock traffic, no reset, no
-SGIs, no TLBIs, no wait.  This is the non-shootdown-syscall inertness
-of the runtime bracket at the definition level (the state-diff half is
-`shootdownPostedTargets_nil_of_eq`); the trace fixture's
-byte-identity across the SM7.B landing rests on it. -/
-theorem completeShootdownRounds_nil
-    (ops : List Architecture.TlbInvalidation) (windowFrom windowTo : Nat)
-    (execCore : Concurrency.CoreId) :
-    completeShootdownRounds [] ops windowFrom windowTo execCore = pure () := rfl
+/-- **WS-SM SM7.B** (structural marker): an entry whose core's lanes hold
+nothing runs no round — no lock traffic, no SGIs, no TLBIs, no wait, no
+catch-up: everything the round does sits behind the lanes' test
+(`Architecture.shootdownPostedBy`).  This is the non-shootdown-syscall
+inertness of the runtime bracket at the definition level; the trace fixture's
+byte-identity rests on it. -/
+theorem completeShootdownRounds_nil (execCore : Concurrency.CoreId) :
+    ∃ round : SystemState → BaseIO Unit,
+      completeShootdownRounds execCore =
+        (do
+          let st ← Platform.FFI.getKernelState
+          if !Architecture.shootdownPostedBy st execCore then pure () else round st) :=
+  ⟨_, rfl⟩
 
 /-- **WS-LS LS2.4: the syscall seam's bracket.**
 
@@ -509,8 +578,7 @@ and never kept: the state receives its words through the save's copy.  Inlined, 
 step's own application and the record is never built at runtime. -/
 @[inline] noncomputable def syscallDispatchBracket (ctx : LabelingContext) (execCore : CoreId)
     (trapped : Architecture.InFlightContext) :
-    BracketSpec (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
+    BracketSpec (Architecture.SyscallOutcome × PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) where
   declared := declaredUnifiedLockSetForAbiEntry ctx execCore trapped.syscallId
@@ -522,15 +590,15 @@ step's own application and the record is never built at runtime. -/
   covers := fun st S hInv hS =>
     syscallDispatchCrossCoreStep_coversWrites ctx execCore trapped.syscallId
       trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
-      trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st S hInv hS
+      trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st S hInv
+      (by simpa only [SeLe4n.GhostFn.read_ofFn] using hS)
 
 /-- The step the seam commits: the syscall bracket, run.  Kept under the name
 the entry, its definitional marker and the suites call. -/
 @[inline] noncomputable def syscallDispatchCrossCoreBracketedStep (ctx : LabelingContext)
     (execCore : CoreId) (trapped : Architecture.InFlightContext)
     (st : SystemState) :
-    (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
+    (Architecture.SyscallOutcome × PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   (syscallDispatchBracket ctx execCore trapped).run st
@@ -558,8 +626,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (execCore : CoreId) (trapped : Architecture.InFlightContext)
     (st : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
-      PerCoreFlags × List CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
+      PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   let r := syscallDispatchCrossCoreBracketedStep ctx execCore trapped st
@@ -572,8 +639,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (execCore : CoreId) (trapped : Architecture.InFlightContext)
     (st : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
-      PerCoreFlags × List CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
+      PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   syscallDispatchCrossCoreStepWords ctx execCore trapped.syscallId
@@ -1040,7 +1106,7 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
   -- before any core is poked and before the shootdown round: a remote core
   -- must not refill its TLB from a descriptor the model has already cleared,
   -- and a carved page must be zero before anything can name it.
-  Platform.FFI.completePhysicalWrites rest.2.2.2.2.2.1
+  Platform.FFI.completePhysicalWrites rest.2.2.1
   Concurrency.fireRaisedReschedules rest.1
   -- The remote-core stall (seL4's `remoteTCBStall`): a core this commit took a
   -- thread off — a final delete's finalisation or a suspend of a thread it was
@@ -1051,15 +1117,14 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
   Concurrency.stallChangedCores committedCodes execCore
   -- WS-SM SM7.B: run the shootdown round(s) this commit posted (inert
   -- when the syscall touched no pending-shootdown queue).
-  completeShootdownRounds rest.2.1 rest.2.2.1 rest.2.2.2.1.1
-    rest.2.2.2.1.2 execCore
+  completeShootdownRounds execCore
   -- WS-SM SM7.D.1: emit the instruction-cache maintenance this commit
   -- recorded.  Ordered *after* the shootdown round so the translations are
   -- already retired everywhere when the instruction lines fetched through them
   -- are dropped.  The operand is the model's own — the ledger was read and
   -- cleared in the atomic step above, so it is emitted exactly once and never
   -- stranded into the next syscall.  Inert when nothing was owed.
-  Platform.FFI.completeIcacheMaintenance rest.2.2.2.2.1
+  Platform.FFI.completeIcacheMaintenance rest.2.1
   -- **WS-BP BP7.9**: a thread whose FP/SIMD values this core holds and which
   -- the committed state no longer runs here has them saved into its TCB first.
   Concurrency.releaseSwitchedFpOwnerOnCore execCore
@@ -1075,7 +1140,7 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
   -- when the syscall vacated the core), and a syscall that left the core
   -- vacated clears the mirror rather than leaving it naming a blocked caller.
   Concurrency.recordCommittedCurrentThreadHw
-    (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2.2.2.2))
+    (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2))
   -- WS-RA: the export's scalar return is the outcome tag (0 = the mailbox
   -- frame is the caller's return; 1 = the caller blocked, no frame; 2 = the
   -- caller faulted at the seam, no frame — PR #887 review round 5; since WS-BP
@@ -1123,17 +1188,16 @@ theorem syscallDispatchCrossCoreEntry_def :
                 Architecture.restoreTableBaseOnCore post execCore,
                 Architecture.restoreAsidOnCore post execCore, post.scheduler.currentCode), post)
         Platform.FFI.ffiSyscallReturnFrame w0 w1 w2 w3 w4 w5
-        Platform.FFI.completePhysicalWrites rest.2.2.2.2.2.1
+        Platform.FFI.completePhysicalWrites rest.2.2.1
         Concurrency.fireRaisedReschedules rest.1
         Concurrency.stallChangedCores committedCodes execCore
-        completeShootdownRounds rest.2.1 rest.2.2.1 rest.2.2.2.1.1
-          rest.2.2.2.1.2 execCore
-        Platform.FFI.completeIcacheMaintenance rest.2.2.2.2.1
+        completeShootdownRounds execCore
+        Platform.FFI.completeIcacheMaintenance rest.2.1
         Concurrency.releaseSwitchedFpOwnerOnCore execCore
         Platform.FFI.restoreTrapFrameParts restoreKind restoreContext restoreTableBase
           restoreAsid
         Concurrency.recordCommittedCurrentThreadHw
-          (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2.2.2.2))
+          (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2))
         pure tag) := rfl
 
 /-- **WS-SM SM8.B** (PR #861 review rounds 39/41): the gating argument's

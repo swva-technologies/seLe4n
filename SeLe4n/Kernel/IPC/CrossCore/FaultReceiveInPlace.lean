@@ -39,7 +39,7 @@ object rewritten where it stands and free, the caller holding no reply object
 and blocked on a call through a cap that grants (seL4 `receiveIPC` links a
 caller to the reply only under `canGrant || canGrantReply`), and no
 SchedContext donated. -/
-@[inline] def receiveCallTakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[inline] noncomputable def receiveCallTakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Bool :=
   sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
@@ -60,7 +60,7 @@ SchedContext donated. -/
 
 /-- `receiveCallTakesInPlace` as it is compiled: the reply object asked
 through `replyLinkable` (`receiveCallTakesInPlace_eq_impl`). -/
-@[inline] def receiveCallTakesInPlaceImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[inline] noncomputable def receiveCallTakesInPlaceImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Bool :=
   sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&

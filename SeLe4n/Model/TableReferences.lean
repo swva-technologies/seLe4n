@@ -42,7 +42,7 @@ theorem objTableBackLinks_eq_map (o : Option KernelObject) :
 /-- The taint words a slot holds, read as the taint they name: the carved words
 (the empty taint) for an empty slot and for every kind but a thread and a
 notification. -/
-@[inline] def objTaint (o : Option KernelObject) : SeLe4n.Kernel.DeclassificationTaint :=
+@[inline] noncomputable def objTaint (o : Option KernelObject) : SeLe4n.Kernel.DeclassificationTaint :=
   (objTableBackLinks o).decode
 
 @[simp] theorem objTaint_none : objTaint none = SeLe4n.Kernel.DeclassificationTaint.empty := rfl

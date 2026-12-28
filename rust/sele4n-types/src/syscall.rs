@@ -185,7 +185,7 @@ pub enum SyscallId {
     /// capability (`Write` right) with the root's capability as extra
     /// capability 0 and no message registers.  Returns no value.
     AsidPoolAssign = 49,
-    /// WS-SX SX53.2 part 6: make an ASID pool from a 4 KiB untyped — seL4's
+    /// WS-SX SX53.2 part 6: make an ASID pool from an 8 KiB untyped — seL4's
     /// `seL4_ARM_ASIDControl_MakePool`.  Invoked on the ASID-control
     /// capability (`Write` right) with the untyped's capability as extra
     /// capability 0, a CNode root as extra capability 1, and the destination

@@ -228,7 +228,9 @@ structure QueuedRwLockConcrete where
   ahead in the spec's queue, or holding".  The mode is owner-written and
   never cleared; only a live request's entry is related. -/
   requestModes : List (CoreId × AccessMode)
-  deriving DecidableEq
+
+/- Equality of concrete states, for proofs and tests only. -/
+deriving noncomputable instance DecidableEq for QueuedRwLockConcrete
 
 /-- **WS-RR RR6.4**: the initial concrete state — `QueuedRwLock::new`.
 
@@ -400,7 +402,9 @@ inductive QueuedRwLockOp where
   review round 5).  Written by its own core only; read by every core's
   withdrawal scan. -/
   | requestModeStore (core : CoreId) (mode : AccessMode)
-  deriving DecidableEq
+
+/- Equality of steps, for proofs and tests only. -/
+deriving noncomputable instance DecidableEq for QueuedRwLockOp
 
 /-- **WS-RR RR6.4**: apply one atomic access to the concrete state.
 
@@ -1138,7 +1142,7 @@ instant the writer bit is set.
 The CAS — rather than a `fetch_or` after a load — is what makes this a
 property of the *operation* instead of a property of a preceding
 observation. -/
-theorem queued_writer_admission_requires_empty_state
+theorem QueuedRwLockConcrete.writer_admission_requires_empty_state
     (s : QueuedRwLockConcrete) (c : CoreId) (t : Nat)
     (h : (s.applyOp (.stateCasAcquireWrite c t)).2 = true) : s.state = 0 := by
   by_cases hZ : s.state = 0
@@ -2496,7 +2500,7 @@ theorem writerEnterOps_no_mode_store (x : CoreId) (t : Nat) :
   simp [writerEnterOps] at h
 
 /-- A stutter stores no mode word: the mode store is not an observation. -/
-theorem stutter_no_mode_store {ops : List QueuedRwLockOp} (h : QueuedStutter ops) :
+theorem QueuedStutter.no_mode_store {ops : List QueuedRwLockOp} (h : QueuedStutter ops) :
     ∀ c m, QueuedRwLockOp.requestModeStore c m ∉ ops := by
   intro c m hm
   have := h _ hm
@@ -4207,7 +4211,7 @@ This is the statement the deployed lock is claimed to satisfy, and it
 is proved before the lock is deployed (WS-RR RR6.10) rather than after,
 so no version ships a core concurrency primitive whose refinement to
 its own specification is open. -/
-theorem queuedRwLock_refines_rwLockSpec
+theorem RwLockState.refined_by_queuedRwLock
     (ops : List RwLockOp) (blocks : List (List QueuedRwLockOp))
     (hChain : ListQueuedBlocks RwLockState.unheld QueuedRwLockConcrete.unheld
       ops blocks) :
@@ -4231,7 +4235,7 @@ passes it, so the ticket a waiter holds is no longer
 `now_serving + offset + i`.  Its **position** among the live entries
 still is, and position is what FIFO is about — so this is a sharper
 claim than the arithmetic one it replaces, not a weaker one. -/
-theorem queuedRwLock_admits_in_spec_order
+theorem RwLockState.waiters_hold_queuedRwLock_tickets_in_order
     (ops : List RwLockOp) (blocks : List (List QueuedRwLockOp))
     (hChain : ListQueuedBlocks RwLockState.unheld QueuedRwLockConcrete.unheld
       ops blocks)
@@ -4243,6 +4247,6 @@ theorem queuedRwLock_admits_in_spec_order
           = some (t, c) ∧
       (queuedFoldBlock QueuedRwLockConcrete.unheld blocks.flatten).nowServing.toNat ≤ t ∧
       t < (queuedFoldBlock QueuedRwLockConcrete.unheld blocks.flatten).nextTicket.toNat :=
-  queuedSim_waiter_ticket (queuedRwLock_refines_rwLockSpec ops blocks hChain) hWaiter
+  queuedSim_waiter_ticket (RwLockState.refined_by_queuedRwLock ops blocks hChain) hWaiter
 
 end SeLe4n.Kernel.Concurrency

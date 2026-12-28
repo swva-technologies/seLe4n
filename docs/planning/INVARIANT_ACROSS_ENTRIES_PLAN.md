@@ -12,7 +12,7 @@
 > **Baseline**: none yet. Every `file:line` and estimate is measured at the
 > first row's start (the owner's rule, 2026-12-06); the citations below are
 > `v0.37.202`'s and only locate things.
-> **Rows**: PK1–PK3, in execution order, one PR each; each consumes only
+> **Rows**: PK1–PK4, in execution order, one PR each; each consumes only
 > lower-numbered rows. No two rows run in parallel.
 
 ## 1. The problem
@@ -61,6 +61,7 @@ same, and makes the state carry the proof.
 | PK1 | **The object table carries `objects.invExt` in its type** (CK1, the owner's ruling of 2026-11-26): every insert and erase returns it, and readers take it from the type. Each checks-first form's equality to its specification becomes unconditional; the defensive arms that run only off `invExt` retire as unreachable by type (WS-SX D60's two reply-receive `.error` arms), and `dispatchReplyRecvAfterReply` reads the receive capability after the reply in every case, its entry-order branch gone (WS-SX D63). | The store's lemmas over the carried proof; each checks-first equality without its guard. | Every `@[csimp]` on a checks-first form unconditional; every heap reading and census pin unchanged or lower. |
 | PK2 | **Every committing entry concludes `runtimeInvariant`** (WS-PK proper, and FZ1): the syscall, timer, reschedule, FP/SIMD, interrupt, fault and unknown-syscall entries, each from `runtimeInvariant` alone; the boot's installed state establishes it (the boot bridge restated). The per-entry theorems that took its conjuncts as premises take it instead, and the non-interference composition over a trace reads its standing facts from it. | One theorem per committing export. | The committing-export census (`SeLe4n/Testing/ExportCommitDisciplineCensus.lean`) gains a preservation column: each export it derives names its theorem, and one that names none fails. Boundary cell: an export that commits on one arm only names a theorem covering every arm. Closes the debt row of F1. |
 | PK3 | **The runtime state carries the pack** (FZ2's switch): `kernelStateRef` holds `{ state : SystemState, inv : runtimeInvariant state }`; the boot installs it from the checked boot's `.ok` arm with PK2's boot theorem; the four state accessors take and return it, each export passing its PK2 theorem. The proof is erased. | `initialiseKernelState`'s state is the drained, fresh-copied boot state, and the pack holds of it. | **Generated C as an enumerated budget**: each kernel-image export's C identical before and after, modulo symbol names; the boot's alone may change, by the same cells. QEMU heap readings at their pins. |
+| PK4 | **Non-interference for the observer's own steps, over a whole trace (Odo X9).** `NonInterferenceTrace` (`SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean:485`) admits only steps the observer cannot see, and each link takes `objects.invExt`, `objectIndexSetComplete` and `bindingLabelsEqual` as premises. This row adds the other half: every committing entry, run from two low-equivalent states that satisfy `runtimeInvariant`, ends in low-equivalent states (two-run step consistency, as l4v's `reads_respects`), and one trace type admits both kinds of step, each link's facts read from `runtimeInvariant` (PK2). Two-run theorems that exist for single operations (the notification lend, the domain switch) become cases of it. Needs WS-SX SX53.6's configured domains, so that the trace speaks of any number of isolated VMs. Measured at its start; parts by entry family if one PR cannot hold it. | One two-run theorem per committing entry; the trace theorem over both kinds of step. | The committing-export census (`SeLe4n/Testing/ExportCommitDisciplineCensus.lean`) gains a two-run column beside PK2's preservation column: each export names its two-run theorem, and one that names none fails. |
 
 **Moved to WS-KI:** FZ3, *no builder operation is reachable after boot*: the
 compiled-reachability gate refuses any path from a kernel-image export other
@@ -74,3 +75,4 @@ than the boot root to the builder's namespaces (`SeLe4n.Model.Builder`,
   `capabilityInvariantBundle` across every kernel entry" (PK2, with its
   two-state kind-stability clause), where the bundle is a conjunct of the pack.
 - WS-CK and WS-FZ, retired into this plan and the zero-pins work.
+- Odo's X9 (PK4).

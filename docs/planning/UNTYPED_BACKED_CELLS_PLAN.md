@@ -2,7 +2,8 @@
 
 > **Workstream**: WS-UC (a carved object's cells in its untyped's memory).
 > **Status**: **ACTIVE** — registered at `v0.37.1`; UC1–UC5 landed
-> (`v0.37.2`–`v0.37.18`); UC6 landed at `v0.37.207`; UC7–UC12 to come.
+> (`v0.37.2`–`v0.37.18`); UC6 landed at `v0.37.207`; UC7 landed at
+> `v0.37.216`; UC8–UC12 to come.
 > **Baseline**: refreshed against `v0.37.202` (`3b142a8`). Every `file:line`
 > and reading below was re-read there. Each row re-measures its own cells and
 > citations as its first step (the owner's rule, 2026-12-06).
@@ -265,11 +266,34 @@ path's returned state), which the donation path's checks-first PR clears.
 - **Acceptance.** About 39 census sites (the words above, and UC6's four
   wide-id arms) leave the pin; the
   carve pins are unchanged; the new negative case refuses.
+- **Landed** (`v0.37.216`). Every kind is charged its honest size (§6's
+  "Charged (UC7)" column, a TCB 2048 B), and `sele4n-abi`'s `object_size` is
+  held to the compiled decode and `CarveRequest.size` by the boundary probe
+  (`sele4n_probe_carve_size`, `tests/carve_size.rs`). The exerciser prints
+  each carve's charge and the heap gate holds every kind's built bytes under
+  it, except the ASID pool, whose 8,248 heap bytes exceed its 8 KiB charge
+  until UC10 (a `docs/REGISTERED_DEBT.md` row). The retype window's loops,
+  its range checks, the carve's size and the id pool's counters and walk are
+  words: the window's refusal and carve loops count in `UInt64`
+  (`untypedRetypeWindowRefusalCodeW`, `untypedRetypeWindowResultCodeW`), the
+  range check reads the CNode's size as `1 <<< radix`
+  (`retypeWindowRefusal`), a carve's size is read as a word and whether it
+  fits one (`CarveRequest.sizeWordW`, `sizeFitsW`), and the id pools carry a
+  count bound below `2 ^ 32` in their type (`IdPools`), so their walk counts
+  in a 32-bit word (`poolIndexWord`). The new negative cases refuse (room
+  measured from the aligned index; a pool the heap cannot hold). The
+  allocation census goes from 400 sites to 362 against `v0.37.215` (rows 132 to
+  120), with no new row in any pin and the state-hold gate unchanged at 96. **Moved to UC8:** object ids as 32-bit words and the store's
+  four wide-id arms. They were taken out of this row's PR (2026-12-27) and
+  now open UC8's work.
 
 ### UC8 — Clearing as seL4 does it: at the reset, preemptibly
 
 - **Work** (taken from WS-VZ's VZ3.20, which the hypervisor plan now marks
   done here).
+  - First, moved from UC7: object ids become 32-bit words, so the store holds
+    no id of `2^32` or more and its wide-id arms go (`slotIndex` 1,
+    `insertNoResizeCold` 2, `eraseCold` 1).
   - A carve from index 0 (the reset, F4) clears the untyped's region below its
     free index a fixed chunk at a time, with a preemption point after each, as
     seL4's `resetUntypedCap` does, through the physical-write ledger; the
@@ -278,7 +302,8 @@ path's returned state), which the donation path's checks-first PR clears.
     clears them (seL4 `src/kernel/boot.c`).
   - A carve no longer zeroes a frame, page table or VSpace root
     (`CarveRequest.scrubAt`, `RetypePerform.lean`); a frame's creation only
-    cleans the cache, as seL4's does. F6 is restated: every byte a new object
+    cleans it to the point of coherency, as seL4's `createObject` does, so a
+    guest that starts with its MMU off reads the zeroes (Odo X16). F6 is restated: every byte a new object
     or frame covers is zero because its range was cleared at a reset.
   - The preemption follows WS-ET's contract, so WS-ET's ET4 covers this walk.
 - **Proofs.** `frameCleared_before_capability`: every byte a new object or

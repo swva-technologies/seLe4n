@@ -1010,7 +1010,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCore
   -- WS-ZA ZA5.4: the compiled forms (`@[csimp]`) of the two non-executed
   -- transitions beside them, unreachable exactly as those are.
-  , `SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCorePerCoreOnce
   , `SeLe4n.Kernel.Architecture.icFetchOnCore
   , `SeLe4n.Kernel.Architecture.icInvalidateOnCore
   , `SeLe4n.Kernel.Architecture.interruptDispatchSequence
@@ -1046,6 +1045,9 @@ def nonExecutedTransitionsPlain : List Name :=
   -- WS-LS LS2.2: `BracketSpec.run` is what the scheduler seams execute (so
   -- the record's step field is reached through it); the ghost path is the
   -- proofs', and the pair's kernel half is a projection, not a transition.
+  -- A bracket's declared footprint, a proof-only function of the state
+  -- (`GhostFn`): the executed bracket is its step alone.
+  , `SeLe4n.Kernel.Concurrency.BracketSpec.declared
   , `SeLe4n.Kernel.Concurrency.BracketSpec.runGhost
   , `SeLe4n.Kernel.Concurrency.KernelTransitionInstance.action
   , `SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet
@@ -1409,6 +1411,12 @@ def nonExecutedTransitionsPlain : List Name :=
   -- statement runs as (`untypedRetypeObject_eq_code`, a `@[csimp]`): host
   -- suites drive it; the kernel carves through the window.
   , `SeLe4n.Kernel.untypedRetypeObjectCode
+  -- WS-UC UC7: the window's carve loop and result over a `Nat` count, the
+  -- statement the compiled word loops are proven equal to
+  -- (`untypedRetypeWindowCode_eq_natCode`, `untypedRetypeWindowResultCodeW_eq`);
+  -- the routed arm runs the word forms.
+  , `SeLe4n.Kernel.untypedRetypeWindowCodeNat
+  , `SeLe4n.Kernel.untypedRetypeWindowResultCode
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).
   , `SeLe4n.Kernel.switchDomainOnCore

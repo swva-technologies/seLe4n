@@ -439,7 +439,7 @@ theorem contextSwitchState_preserves_contextMatchesCurrent
   simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
   rcases SeLe4n.ThreadId.linkNorm_some_cases newTid with e | e <;> rw [e]
   · trivial
-  · simp [hLookup, hRegs]
+  · simp [SystemState.getTcb?, hLookup, hRegs]
 
 /-- X1-G: Context-switch preserves `currentThreadValid` when the target
     thread has a valid TCB in the object store. -/
@@ -1155,7 +1155,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   have hObjs : (contextSwitchState newTid newRegs st).objects = st.objects := rfl
   -- contextMatchesCurrent for the post-state: directly from BEq hypothesis
   have hCtxPost : contextMatchesCurrent (contextSwitchState newTid newRegs st) := by
-    simp [contextMatchesCurrent, contextSwitchState, SchedulerState.setCurrentOnCore_currentOnCore_self, hN, hLookup]; exact beq_iff_eq.mp hRegs
+    simp [contextMatchesCurrent, contextSwitchState, SystemState.getTcb?, SchedulerState.setCurrentOnCore_currentOnCore_self, hN, hLookup]; exact beq_iff_eq.mp hRegs
   -- currentThreadValid for the post-state
   have hValidPost : currentThreadValid (contextSwitchState newTid newRegs st) :=
     contextSwitchState_preserves_currentThreadValid st newTid newRegs tcb hLookup
@@ -1192,7 +1192,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   -- currentTimeSlicePositive for the post-state
   have hTsPost : currentTimeSlicePositive (contextSwitchState newTid newRegs st) := by
     show currentTimeSlicePositive { st with machine := _, scheduler := _ }
-    unfold currentTimeSlicePositive; simp [SchedulerState.setCurrentOnCore_currentOnCore_self, hN]; rw [hLookup]; exact hTimeSlice
+    unfold currentTimeSlicePositive; simp [SystemState.getTcb?, SchedulerState.setCurrentOnCore_currentOnCore_self, hN]; rw [hLookup]; exact hTimeSlice
   -- Compose the 12-tuple (WS-SM SM7.B: pendingBounded transports — the
   -- context switch frames `tlbShootdown` definitionally)
   refine ⟨?_, ?_, ?_, ?_, by exact hLife,

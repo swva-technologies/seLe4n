@@ -1072,7 +1072,7 @@ captures the taint words its step reads from the state it is handed
 through the operand address, the extra-capability count and the required
 right, so the entry hands it all three straight from the register file and
 builds no decode record. -/
-@[inline] def dispatchOperandCheckedR (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def dispatchOperandCheckedR (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) : RefusalCarrying Unit :=
   fun st =>

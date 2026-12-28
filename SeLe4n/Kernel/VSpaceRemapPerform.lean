@@ -62,7 +62,7 @@ theorem vspaceUnmapPerformAt_fields {ec : Concurrency.CoreId} {asid : SeLe4n.ASI
   have hMw : w.machine = st.machine := by rw [hWw]; exact hM1
   cases Architecture.unmapIcacheOperand st asid vaddr <;>
     simp [Architecture.drainInitiatorPageOnCore, Architecture.drainInitiatorPerCoreView,
-      Architecture.setTlbOnCore, Architecture.tlbShootdownBroadcastPage_eq,
+      Architecture.setTlbOnCore,
       Architecture.tlbShootdownBroadcastCoalescing,
       Architecture.recordIcacheMaintenance, SystemState.withIcacheOwed,
       Architecture.icInvalidateBroadcast, hOw, hAw, hMw]

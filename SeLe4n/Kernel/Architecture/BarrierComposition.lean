@@ -90,7 +90,42 @@ inductive BarrierKind where
   | isb       : BarrierKind
   /-- Sequential composition: `pre` fires first, then `post`. -/
   | sequenced (pre : BarrierKind) (post : BarrierKind) : BarrierKind
-  deriving DecidableEq
+
+/-- Equality of barrier sequences, for proofs only: no kernel code compares
+two, so none is compiled (the suites run generated copies).  A leaf is
+decided on its constructor index, a sequence part by part. -/
+noncomputable def decEqBarrierKind : (a b : BarrierKind) → Decidable (a = b)
+  | .none, b =>
+    decidable_of_iff (BarrierKind.none.ctorIdx = b.ctorIdx) (by cases b <;> simp [BarrierKind.ctorIdx])
+  | .dsbIsh, b =>
+    decidable_of_iff (BarrierKind.dsbIsh.ctorIdx = b.ctorIdx) (by cases b <;> simp [BarrierKind.ctorIdx])
+  | .dsbIshst, b =>
+    decidable_of_iff (BarrierKind.dsbIshst.ctorIdx = b.ctorIdx) (by cases b <;> simp [BarrierKind.ctorIdx])
+  | .dsbOsh, b =>
+    decidable_of_iff (BarrierKind.dsbOsh.ctorIdx = b.ctorIdx) (by cases b <;> simp [BarrierKind.ctorIdx])
+  | .dsbOshst, b =>
+    decidable_of_iff (BarrierKind.dsbOshst.ctorIdx = b.ctorIdx) (by cases b <;> simp [BarrierKind.ctorIdx])
+  | .dcCvacDsbIsh, b =>
+    decidable_of_iff (BarrierKind.dcCvacDsbIsh.ctorIdx = b.ctorIdx) (by cases b <;> simp [BarrierKind.ctorIdx])
+  | .isb, b =>
+    decidable_of_iff (BarrierKind.isb.ctorIdx = b.ctorIdx) (by cases b <;> simp [BarrierKind.ctorIdx])
+  | .sequenced p q, b =>
+    match b with
+    | .sequenced r s =>
+      match decEqBarrierKind p r, decEqBarrierKind q s with
+      | isTrue h₁, isTrue h₂ => isTrue (h₁ ▸ h₂ ▸ rfl)
+      | isFalse h, _ => isFalse fun e => h (by cases e; rfl)
+      | _, isFalse h => isFalse fun e => h (by cases e; rfl)
+    | .none => isFalse fun e => by cases e
+    | .dsbIsh => isFalse fun e => by cases e
+    | .dsbIshst => isFalse fun e => by cases e
+    | .dsbOsh => isFalse fun e => by cases e
+    | .dsbOshst => isFalse fun e => by cases e
+    | .dcCvacDsbIsh => isFalse fun e => by cases e
+    | .isb => isFalse fun e => by cases e
+
+/-- `decEqBarrierKind` is the equality proofs decide. -/
+noncomputable instance instDecidableEqBarrierKind : DecidableEq BarrierKind := decEqBarrierKind
 
 namespace BarrierKind
 

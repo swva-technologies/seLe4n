@@ -2607,7 +2607,7 @@ The member is a **list**, not a pair of cores, because that is the shape
 passes `cancelIpcBlockingReplenishCores st victim tcb`, which is empty on every
 arm but a reply arm whose caller had donated, and
 `cancelIpcBlockingOnCoreLockSet_covers_settle` is the relation. -/
-def cancelIpcBlockingOnCoreLockSet (placed holderPlaced : Option CoreId)
+noncomputable def cancelIpcBlockingOnCoreLockSet (placed holderPlaced : Option CoreId)
     (reclaimReplenish : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (placed.toList ++ holderPlaced.toList) reclaimReplenish

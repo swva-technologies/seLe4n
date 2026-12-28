@@ -295,4 +295,60 @@ def readPins (j : Json) : Except String (Array String × Array (String × String
     return (c, r)
   return (un, two)
 
+/-- Whether an `@[export]` symbol is a boot entry: `lean_kernel_main` and its
+per-board and exerciser forms, the primary core's entry, which builds the boot
+state and installs it.  Every other `@[export]` runs after boot. -/
+def isBootEntrySymbol (sym : Name) : Bool := sym.toString.startsWith "lean_kernel_main"
+
+/-- A module's post-boot roots: its `@[export]`s other than the boot entries
+(`isBootEntrySymbol`).  Its `[init]` declarations are no post-boot root: they
+run in the module initializers, which the boot entry calls. -/
+def envPostBootRoots (env : Environment) (i : Nat) : Array Name :=
+  (exportAttr.ext.getModuleEntries env i).filterMap fun (d, sym) =>
+    if isBootEntrySymbol sym then none else some d
+
+/-- Whether the constants `e` names reach a boot-state type (`bootTypes`), over
+an over-approximating closure: through the value of a definition of a type
+(`def BootM := StateM IntermediateState`) and through the constructors of an
+inductive type (a structure with an `IntermediateState` field).  `none` when a
+constant it names is not in the environment: the caller fails closed. -/
+def namesBootType (env : Environment) (bootTypes : Array Name) (e : Lean.Expr) : Option Bool := Id.run do
+  let mut seen : Std.HashSet Name := {}
+  let mut work := e.getUsedConstants.toList
+  while !work.isEmpty do
+    let c := work.head!
+    work := work.tail!
+    if seen.contains c then continue
+    seen := seen.insert c
+    if bootTypes.contains c then return some true
+    match env.find? c with
+    | none => return none
+    | some (.defnInfo d) =>
+      if d.type.getForallBody.isSort then work := d.value.getUsedConstants.toList ++ work
+    | some (.inductInfo d) =>
+      for k in d.ctors do
+        match env.find? k with
+        | some ci => work := ci.type.getUsedConstants.toList ++ work
+        | none => return none
+    | some _ => pure ()
+  return some false
+
+/-- The boot builders among `reach` (IR declarations): each whose constant's
+type names a boot-state type (`namesBootType`), with that constant, and each
+whose constant the environment cannot type, which the caller refuses. -/
+def bootBuildersIn (env : Environment) (bootTypes : Array Name) (reach : Std.HashSet Name) :
+    Array (Name × Name) × Array Name := Id.run do
+  let mut hits := #[]
+  let mut untyped := #[]
+  for n in reach do
+    let b := baseOf env n
+    match env.find? b with
+    | none => untyped := untyped.push n
+    | some ci =>
+      match namesBootType env bootTypes ci.type with
+      | some true => hits := hits.push (n, b)
+      | some false => pure ()
+      | none => untyped := untyped.push n
+  return (hits, untyped)
+
 end SeLe4n.Testing.CompiledReachAnalysis
