@@ -9559,7 +9559,7 @@ run_check "INVARIANT" rg -n -U '^    \}\n([ ]*\n)*    crate::mmu::init_mmu_secon
 # shellcheck disable=SC2016
 run_check "INVARIANT" rg -n -U '^    with_boot_uart\(\|uart\| \{\n(        [^\n]*\n|            [^\n]*\n)*        for value in values \{\n            value\.write_to\(uart\);\n        \}\n        if newline \{\n            uart\.puts\(b"\\n"\);\n        \}\n    \}\);$' rust/sele4n-hal/src/uart.rs
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -U '^macro_rules! kprintln \{\n    \(\$\(\$arg:expr\),\* \$\(,\)\?\) => \{\n        \$crate::uart::print_values\(&\[\$\(&\$arg as &dyn \$crate::uart::ConsoleWrite\),\*\], false, true\)\n    \};$' rust/sele4n-hal/src/uart.rs
+run_check "INVARIANT" rg -n -U '^macro_rules! kprintln \{\n    \(\$\(\$arg:expr\),\* \$\(,\)\?\) => \{\{\n        \$crate::console_arguments_are_values!\(\$\(\$arg\),\*\);\n        \$crate::uart::print_values\(&\[\$\(&\$arg as &dyn \$crate::uart::ConsoleWrite\),\*\], false, true\)\n    \}\};$' rust/sele4n-hal/src/uart.rs
 # shellcheck disable=SC2016
 run_negative_check "INVARIANT" rg -n -U '\$crate::kprint!\(\$\(\$arg\)\*\);\n[ ]*\$crate::kprint!\("\\n"\);' rust/sele4n-hal/src/uart.rs
 run_check "INVARIANT" rg -n '^    fn a_printed_line_takes_the_console_lock_once\(\) \{$' rust/sele4n-hal/src/uart.rs
