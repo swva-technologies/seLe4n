@@ -125,12 +125,27 @@ theorem simBootVSpaceRoot_translationsSafe :
       | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
       | (cases h)
 
+/-- **WS-UC UC8**: the one page the simulation boot root maps is its only
+    listed page. -/
+theorem simBootVSpaceRoot_window (v : VAddr) (p : PAddr) (perms : PagePermissions)
+    (h : simBootVSpaceRoot.mappings.get? v = some (p, perms)) : p ∈ [PAddr.ofNat 0x1000] := by
+  simp only [simBootVSpaceRoot, SeLe4n.Platform.RPi5.VSpaceBoot.insertIdentity,
+    VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert,
+    SeLe4n.Platform.RPi5.VSpaceBoot.emptyBootRoot_mappingsVacant v] at h
+  repeat' split at h
+  all_goals first
+    | (simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h
+       simp)
+    | (cases h)
+
 /-- **WS-RC R3**: The simulation `BootVSpaceRootEntry`. -/
 noncomputable def simBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   id := simBootVSpaceRootObjId
   root := simBootVSpaceRoot
   hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.emptyBootRoot_epochsVacant
   hTranslations := simBootVSpaceRoot_translationsSafe
+  window := [PAddr.ofNat 0x1000]
+  hWindow := simBootVSpaceRoot_window
 
 /-- Marker type for the simulation platform. -/
 structure SimPlatform where

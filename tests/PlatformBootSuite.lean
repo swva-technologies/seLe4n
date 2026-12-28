@@ -1759,6 +1759,61 @@ def bootRefusesUntypedOverKernelDevice : IO Unit := do
   expect "NEGATIVE the checked boot refuses the GIC-distributor untyped"
     ((SeLe4n.Platform.Boot.bootFromPlatformChecked (config gicDistributorBase)).isOk == false)
 
+/-- **WS-UC UC8: the boot keeps every untyped clear of the pages the kernel's
+boot root maps** (`untypedClearOfBootRoot`, over `BootVSpaceRootEntry.window`).
+An object owns every page its translations map, so an untyped over one would,
+once reset, require zero a page the kernel's root maps.  The machine here
+reserves only the table-page pool and declares no kernel device, so only this clearance
+can refuse: a RAM untyped over the kernel's text page and a device untyped over
+the console's register page are refused, and the CONTROLs — the same untypeds a
+few pages away, under the same root — boot. -/
+def bootRefusesUntypedOverBootRootPage : IO Unit := do
+  -- The reserved extent shrunk to the table-page pool alone, which the pool's
+  -- placement needs, and no kernel device.
+  let poolExtent : SeLe4n.MemoryRegion :=
+    { base := PAddr.ofNat rpi5BootTablePoolBase, size := rpi5BootTablePoolPages * 4096,
+      kind := .reserved }
+  let mc : SeLe4n.MachineConfig :=
+    { rpi5MachineConfig with
+      kernelReserved := [poolExtent]
+      kernelDevices := [] }
+  let entry (base : PAddr) (dev : Bool) : SeLe4n.Platform.Boot.ObjectEntry :=
+    { id := ObjId.ofNat 200
+      obj := .untyped { regionBase := base, regionSizeWord := 0x1000, isDevice := dev }
+      hSlots := fun _ h => nomatch h
+      hMappings := fun _ h => nomatch h }
+  let config (base : PAddr) (dev : Bool) : SeLe4n.Platform.Boot.PlatformConfig :=
+    { machineConfig := mc, initialObjects := [entry base dev]
+      bootVSpaceRoot := some SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry }
+  let ramPage := SeLe4n.Platform.RPi5.VSpaceBoot.kernelTextBase
+  let ramClear := PAddr.ofNat 0x400000
+  let devClear := PAddr.ofNat (uart0Base.toNat + 0x4000)
+  expect "UC8 the boot root maps the kernel's text page and the console's page"
+    (SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.window.contains ramPage &&
+      SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.window.contains uart0Base)
+  expect "UC8 CONTROL a RAM untyped clear of the boot root's pages boots"
+    ((config ramClear false).wellFormed == true)
+  expect "NEGATIVE UC8 a RAM untyped over the kernel's text page is refused by the clearance"
+    (SeLe4n.Platform.Boot.untypedClearOfBootRoot (config ramPage false)
+      { regionBase := ramPage, regionSizeWord := 0x1000 } == false)
+  expect "...and the refusal names the placement conjunct"
+    ((config ramPage false).wellFormed == false &&
+      SeLe4n.Platform.Boot.wellFormedDiagnostic (config ramPage false) ==
+        SeLe4n.Platform.Boot.untypedPlacementBootError)
+  expect "...and the checked boot refuses it"
+    ((SeLe4n.Platform.Boot.bootFromPlatformChecked (config ramPage false)).isOk == false)
+  expect "UC8 CONTROL a device untyped clear of the boot root's pages boots"
+    ((config devClear true).wellFormed == true)
+  expect "NEGATIVE UC8 a device untyped over the console's page is refused by the clearance"
+    (SeLe4n.Platform.Boot.untypedClearOfBootRoot (config uart0Base true)
+      { regionBase := uart0Base, regionSizeWord := 0x1000, isDevice := true } == false)
+  expect "...and the refusal names the placement conjunct"
+    ((config uart0Base true).wellFormed == false &&
+      SeLe4n.Platform.Boot.wellFormedDiagnostic (config uart0Base true) ==
+        SeLe4n.Platform.Boot.untypedPlacementBootError)
+  expect "...and the checked boot refuses it"
+    ((SeLe4n.Platform.Boot.bootFromPlatformChecked (config uart0Base true)).isOk == false)
+
 /-- **WS-BP BP7.10** — the `v0.36.2` audit's finding, closed.  A Raspberry Pi
 5's firmware reports its RAM as three ranges — `[0, 0x80000)`,
 `[0x80000, 0x3fc00000)` and `[0x40000000, top)` — withholding a few MiB at the
@@ -3187,6 +3242,7 @@ def main : IO Unit := do
   rangesWalkStarvedOfFuelRefuses
   bootRefusesConfiguredFrames
   bootRefusesUntypedOverKernelDevice
+  bootRefusesUntypedOverBootRootPage
   realFirmwareAccountBindsTheReportedRam
   review9_parser_conformance_and_reservations
   review9_runtime_contract_follows_the_installed_map
