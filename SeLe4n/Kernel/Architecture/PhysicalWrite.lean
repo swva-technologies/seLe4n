@@ -278,19 +278,6 @@ theorem size_pushZeros (b : ByteArray) (k : UInt64) :
   show (b.data ++ Array.replicate k.toNat 0).size = b.data.size + k.toNat
   rw [Array.size_append, Array.size_replicate]
 
-/-- A word of `b` below its end reads the same once zeros are appended. -/
-theorem le64At_pushZeros (b : ByteArray) (k : UInt64) (j : Nat) (h : j + 8 ≤ b.size) :
-    le64At (SeLe4n.WordArray.pushZeros b k) j = le64At b j := by
-  have hg : ∀ i, i < b.size →
-      (SeLe4n.WordArray.pushZeros b k).get! i = b.get! i := by
-    intro i hi
-    have hi' : i < b.data.size := hi
-    rw [SeLe4n.WordArray.pushZeros_eq]
-    simp only [SeLe4n.WordArray.get!_eq, Array.getD_eq_getD_getElem?,
-      Array.getElem?_append_left hi']
-  simp only [le64At]
-  repeat (rw [hg _ (by omega)])
-
 /-- Entries below `n` are words below byte `24 n`: a buffer that agrees below
 that byte decodes the same. -/
 theorem decodeLedger_congr (b b' : ByteArray) :
@@ -311,25 +298,6 @@ no bounds check (`ByteArray.uset`, `ByteArray.uget`) at a word offset.  Each
 is proved equal to the specification's checked store or read at that offset
 (`writeEntryU_val`, `ledgerEntryAtU_eq`). -/
 
-theorem uset_eq_set! (b : ByteArray) (i : USize) (v : UInt8) (h : i.toNat < b.size) :
-    b.uset i v h = b.set! i.toNat v := by
-  cases b with
-  | mk d =>
-    simp only [ByteArray.size] at h
-    simp only [ByteArray.uset, ByteArray.set!, Array.uset, Array.set!_eq_setIfInBounds,
-      Array.setIfInBounds, h, dite_true]
-
-theorem uget_eq_get! (b : ByteArray) (i : USize) (h : i.toNat < b.size) :
-    b.uget i h = b.get! i.toNat := by
-  cases b with
-  | mk d =>
-    simp only [ByteArray.size] at h
-    simp only [ByteArray.uget, ByteArray.get!, getElem!_pos d i.toNat h]; rfl
-
-theorem size_uset (b : ByteArray) (i : USize) (v : UInt8) (h : i.toNat < b.size) :
-    (b.uset i v h).size = b.size := by
-  rw [uset_eq_set!, ByteArray.size_set!]
-
 /-- Byte `k` of entry `i` sits at word offset `24 i + k`, with no wrap. -/
 theorem ledgerSlot_toNat (i : UInt64) (k : Nat) (hi : i.toNat < 1024) (hk : k < 24) :
     (i.toUSize * 24 + USize.ofNat k).toNat = 24 * i.toNat + k := by
@@ -342,12 +310,12 @@ theorem ledgerSlot_toNat (i : UInt64) (k : Nat) (hi : i.toNat < 1024) (hk : k < 
 @[inline] def ledgerSetByte (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
     (k : Nat) (hk : k < 24) (v : UInt8) : { b' : ByteArray // b'.size = 24576 } :=
   ⟨b.uset (i.toUSize * 24 + USize.ofNat k) v (by rw [ledgerSlot_toNat i k hi hk]; omega),
-    by rw [size_uset, hb]⟩
+    by rw [SeLe4n.WordArray.size_uset, hb]⟩
 
 theorem ledgerSetByte_val (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
     (k : Nat) (hk : k < 24) (v : UInt8) :
     (ledgerSetByte b hb i hi k hk v).1 = b.set! (24 * i.toNat + k) v := by
-  simp only [ledgerSetByte, uset_eq_set!, ledgerSlot_toNat i k hi hk]
+  simp only [ledgerSetByte, SeLe4n.WordArray.uset_eq_set!, ledgerSlot_toNat i k hi hk]
 
 /-- Word `x` stored little-endian at byte `8 j` of entry `i`. -/
 @[inline] def ledgerSetWord (b : { b : ByteArray // b.size = 24576 }) (i : UInt64)
@@ -413,7 +381,7 @@ theorem writeEntryU_val (b : { b : ByteArray // b.size = 24576 }) (i : UInt64)
 
 theorem ledgerByteAt_eq (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
     (k : Nat) (hk : k < 24) : ledgerByteAt b hb i hi k hk = b.get! (24 * i.toNat + k) := by
-  simp only [ledgerByteAt, uget_eq_get!, ledgerSlot_toNat i k hi hk]
+  simp only [ledgerByteAt, SeLe4n.WordArray.uget_eq_get!, ledgerSlot_toNat i k hi hk]
 
 /-- Word `j` of entry `i`, little-endian, read with no bounds check. -/
 @[inline] def ledgerWordAt (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)

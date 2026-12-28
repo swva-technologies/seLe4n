@@ -7974,7 +7974,10 @@ Every kernel object has a decidable well-formedness predicate:
   The checked dispatch appends at most `armWriteBound` = 512 writes
   (`DispatchWrites.dispatchSyscallChecked`), and from a drained start each
   entry hands the HAL at most: a syscall 512
-  (`syscallDispatchCrossCoreBracketedStepWords_ledger`), a fault or an
+  (`syscallDispatchCrossCoreBracketedStepWords_ledger`; at `v0.37.230` its
+  statement left out the kernel-heap reading the seam wraps around the frame
+  save and the IPC-buffer sync, and assumed a well-formed object table, so it
+  did not yet cover the seam's own closure; see the next item), a fault or an
   unknown syscall one fault delivery's `maxExtraCaps + maxOverflowSlots`
   (`faultEntryStepState_ledger`, `unknownSyscallEntryStepState_ledger`), an
   interrupt one mask write (`interruptBracket_ledger`), a timer tick or a
@@ -7983,18 +7986,42 @@ Every kernel object has a decidable well-formedness predicate:
   (`fpAccessStateOnCore_pending`, `fpReleaseOnCore_pending`), and every drain
   leaves the next entry a drained start (`clearPhysicalWrites_drains`).  All
   bounds lie under `ledgerCapacity`; the theorems are listed in the
-  kernel-guarantee census.  The buffer still grows on a write past its size,
-  which no entry reaches; the fixed buffer that removes the growth path, and
-  the bound on boot's own writes, are the next step.
+  kernel-guarantee census.
+- **The ledger is a fixed buffer, and every commit is a counted commit**
+  (`vLEDGER3`).  `PhysicalWriteLedger` carries its 24 KiB buffer's size in its
+  type (`size_eq`), counts its entries in a word (`count`, `count_eq`) and
+  stores each write at the count masked to the buffer (`pushWords`), with no
+  growth path and no overflow branch; a drain hands the HAL the buffer and the
+  count, and the word loop that performs it (`completePhysicalWrites`) is the
+  specification's write-by-write performance whenever at most 1024 are owed
+  (`completePhysicalWrites_eq`).  The syscall bound is now stated over any
+  drained state, with no premise on the object table: a reply-receive's
+  refused donation pop ends owing what it was handed
+  (`WritesStage/RefusalKept.lean`).  The boot owes at most the root server's
+  eight writes, every other boot stage keeping the ledger
+  (`Boot.bootFromPlatformCheckedStartedFor_pending_length_le`).
+  `Platform/LedgerRun.lean` writes out the commit closure of every
+  state-committing seam, the syscall's with its kernel-heap reading
+  (`LedgerCommit`), and proves that every state the kernel reference holds,
+  from the boot on, owes nothing (`LedgerRun.drained`) and that each commit
+  hands the HAL at most 512 writes, performed exactly (`LedgerRun.complete`);
+  both deployments' boot states hand at most eight
+  (`qemuVirtDeploymentBootState_complete`,
+  `rpi5DeploymentBootStateAt_complete`).  The export-commit census ties every
+  state-committing `@[export]` to the counted commits whose steps it reaches
+  (`ledgerCommitRegistry`), and on the booted machine the exerciser image
+  holds each entry kind's highest write count to its proved bound
+  (`ledger-high-water`: syscall 512, fault and unknown syscall 119, interrupt
+  1, the rest none, the boot 8).
 - **The physical-write ledger is provisioned at boot** (`v0.37.127`, SX53.3
   part 3.7.1).  The per-syscall ledger a committed transition records its
   physical writes in is a word buffer of `ledgerCapacity` = 1024 entries
   (`ledgerCapacityBytes`, 24 KiB), made once (`PhysicalWriteLedger.empty`,
   `empty_bytes_size`) and copied once into the installed state at boot
   (`PhysicalWriteLedger.fresh`, `size_fresh`); each seam marks it drained and
-  the next write starts it over.  A write recorded with fewer than
-  `ledgerCapacity` entries before it is stored where the buffer lies, which
-  neither grows nor reallocates it (`size_pushWords_of_room`).  The delete
+  the next write starts it over.  Every write is stored where the buffer
+  lies, which neither grows nor reallocates it (the buffer's size is part of
+  its type since `vLEDGER3`).  The delete
   loop's preemption check reads the same capacity: it stops before a unit
   when fewer than `deleteUnitLedgerMargin` = 512 entries remain
   (`deletePreemptAfter`, `deletePreemptAfter_false_room`).  The QEMU heap gate

@@ -1284,11 +1284,11 @@ def applyLedgerWords (b : ByteArray) (hb : b.size = 24576) (i k : UInt64) : Base
     let e := Architecture.ledgerEntryAtU b hb (i &&& 1023) (Architecture.ledgerMask_lt i)
     ffiApplyPhysicalWrite e.1 e.2.1 e.2.2
     applyLedgerWords b hb (i + 1) (k - 1)
-termination_by k.toNat
-decreasing_by
-  have : k.toNat ≠ 0 := fun h => hk (UInt64.toNat_inj.mp (by simpa using h))
-  rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
-  simp; omega
+  termination_by k.toNat
+  decreasing_by
+    have : k.toNat ≠ 0 := fun h => hk (UInt64.toNat_inj.mp (by simpa using h))
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+    simp; omega
 
 /-- **WS-ZA ZA5.4: the seam's writes, read off the ledger's buffer** — each
 entry's three words handed to the HAL in record order, with no list built and

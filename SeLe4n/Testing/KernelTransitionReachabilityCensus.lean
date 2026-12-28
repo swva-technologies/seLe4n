@@ -982,6 +982,12 @@ WS-ZA ZA6.37, and no seam runs them either (the live entries call
 `timerTickOnCore` and `handleInterruptOnCore` directly). -/
 def nonExecutedTransitionsPlain : List Name :=
   [ `SeLe4n.Kernel.Architecture.TlbCacheJointState.empty
+  -- `Platform.LedgerRun` names the two halves each per-core seam writes out
+  -- in full (the post-entry activation and the drained install), so its
+  -- `LedgerCommit` constructors read as the seams do; the seams run the
+  -- spelled-out forms, and the ledger census ties each seam to its constructor.
+  , `SeLe4n.Platform.drainedInstall
+  , `SeLe4n.Platform.entryPost
   , `SeLe4n.Kernel.Architecture.TlbCacheJointState.pageTableUpdate
   , `SeLe4n.Kernel.Architecture.TlbCacheJointState.sysState
   , `SeLe4n.Kernel.Architecture.ackInterruptAudit

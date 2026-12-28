@@ -218,7 +218,7 @@ theorem bootFromPlatformCheckedStartedFor_complete (cores : List Concurrency.Cor
 
 /-- A boot state owing at most eight writes hands the HAL a ledger it performs
 exactly. -/
-theorem bootLedger_complete (ist : IntermediateState)
+theorem drainedPhysicalWrites_complete (ist : IntermediateState)
     (h : ist.state.pendingPhysicalWrites.length ≤ 8) :
     ist.state.drainedPhysicalWrites.toList.length ≤ 8 ∧
       FFI.completePhysicalWrites ist.state.drainedPhysicalWrites =
@@ -233,7 +233,7 @@ theorem qemuVirtDeploymentBootState_complete :
     QemuVirt.qemuVirtDeploymentBootState.state.drainedPhysicalWrites.toList.length ≤ 8 ∧
       FFI.completePhysicalWrites QemuVirt.qemuVirtDeploymentBootState.state.drainedPhysicalWrites =
         FFI.performPhysicalWrites QemuVirt.qemuVirtDeploymentBootState.state.drainedPhysicalWrites.toList :=
-  bootLedger_complete _ (Boot.bootStages_pending_length_le _ _ _ _ (Boot.idleStage_pending _ _ _ _))
+  drainedPhysicalWrites_complete _ (Boot.bootStages_pending_length_le _ _ _ _ (Boot.idleStage_pending _ _ _ _))
 
 /-- **The Raspberry Pi 5 boot hands the HAL at most eight writes** on every
 variant, performed exactly. -/
@@ -241,6 +241,6 @@ theorem rpi5DeploymentBootStateAt_complete (v : RPi5.BCM2712Config) :
     (RPi5.rpi5DeploymentBootStateAt v).state.drainedPhysicalWrites.toList.length ≤ 8 ∧
       FFI.completePhysicalWrites (RPi5.rpi5DeploymentBootStateAt v).state.drainedPhysicalWrites =
         FFI.performPhysicalWrites (RPi5.rpi5DeploymentBootStateAt v).state.drainedPhysicalWrites.toList :=
-  bootLedger_complete _ (Boot.bootStages_pending_length_le _ _ _ _ (Boot.idleStage_pending _ _ _ _))
+  drainedPhysicalWrites_complete _ (Boot.bootStages_pending_length_le _ _ _ _ (Boot.idleStage_pending _ _ _ _))
 
 end SeLe4n.Platform
