@@ -2569,7 +2569,7 @@ def writerBitPos : Nat := 63
 def writerBit : Nat := 2 ^ writerBitPos
 
 /-- The reader-count mask (everything except the writer bit). -/
-def readerMask : Nat := writerBit - 1
+@[inline] def readerMask : Nat := writerBit - 1
 
 /-- **WS-SM SM2.C.16**: encode the abstract (writer-held, reader-count) state
 to the bit-packed Nat.  The reader count is bounded by `numCores` ≤
