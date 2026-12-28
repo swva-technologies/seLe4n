@@ -26784,6 +26784,8 @@ fn dispatch_round_trip_at(
     frame.gprs[7] = syscall_word;
     let trapped = trapped_upper(trip);
     frame.gprs[6..31].copy_from_slice(&trapped);
+    // The thread that issues the trip: the one this core runs now.
+    let caller = crate::ffi::ffi_per_core_current_thread(core as u64);
     if let Some((buffer, words)) = trip.caps_or_badges.map(|(b, w, _)| (b, w)) {
         // The extra capabilities' addresses: written here, before every
         // dispatch of the round trip, so a setup step's CNode operation names
@@ -26870,6 +26872,7 @@ fn dispatch_round_trip_at(
         pc: frame.elr_el1,
     };
     resumed.regs.copy_from_slice(&frame.gprs[..6]);
+    let resumed_thread = crate::ffi::ffi_per_core_current_thread(core as u64);
     for (slot, word) in LAST_RESUMED_UPPER.iter().zip(frame.gprs[6..31].iter()) {
         slot.store(*word, Ordering::Relaxed);
     }
@@ -26924,10 +26927,11 @@ fn dispatch_round_trip_at(
         }
     };
     // The caller resumed at once — returned, refused with its registers, or
-    // restarted — when the context restored is its own: the return frame, or
-    // the `x0`–`x5` it trapped with.  Then `x6`–`x30` are what it trapped with
-    // ([`trapped_upper`]).  Another thread restored in its place (a wake that
-    // preempts the caller) carries its own.
+    // restarted — when the thread restored is the caller and its context is
+    // its own: the return frame, or the `x0`–`x5` it trapped with.  Then
+    // `x6`–`x30` are what it trapped with ([`trapped_upper`]).  Another thread
+    // restored in its place (a wake that preempts the caller, a yield to a
+    // thread that trapped with the same `x0`–`x5`) carries its own.
     let own_frame = match outcome {
         Dispatched::Returned(regs) => Some(regs),
         Dispatched::Resumed | Dispatched::Restarted => Some([
@@ -26940,7 +26944,11 @@ fn dispatch_round_trip_at(
         ]),
         Dispatched::Blocked | Dispatched::Failed => None,
     };
-    if own_frame == Some(resumed.regs) && frame.gprs[6..31] != trapped {
+    if caller != crate::ffi::NO_CURRENT_THREAD
+        && resumed_thread == caller
+        && own_frame == Some(resumed.regs)
+        && frame.gprs[6..31] != trapped
+    {
         crate::kprintln!(
             "[smp-test] FAIL: register-preservation: {name}: the caller resumed with \
              x6..x30={:#x?}, it trapped with {trapped:#x?}",
@@ -26948,8 +26956,24 @@ fn dispatch_round_trip_at(
         );
         return (Dispatched::Failed, before, after, resumed);
     }
+    if caller != crate::ffi::NO_CURRENT_THREAD
+        && resumed_thread == caller
+        && own_frame == Some(resumed.regs)
+        && !FIRST_PRESERVED_RETURN.swap(true, Ordering::Relaxed)
+    {
+        crate::kprintln!(
+            "[smp-test] register-preservation: {name}: the caller resumed with the \
+             x6..x30 it trapped with"
+        );
+    }
     (outcome, before, after, resumed)
 }
+
+/// Whether a round trip has yet shown its caller resuming at once with the
+/// `x6`–`x30` it trapped with: printed once, so the log shows the check ran.
+#[cfg(feature = "hw_target")]
+static FIRST_PRESERVED_RETURN: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 
 /// **WS-ZA ZA6.29's requeue and linked branches**: the setup, the measured
 /// requeue, the partner raised, the measured linked round trip, the link's
