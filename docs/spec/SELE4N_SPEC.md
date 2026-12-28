@@ -8423,7 +8423,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   reads the derivation tree's shape for the reset case
   (`untypedOthersFull_of_childless`, shared with the reset), and the capability
   bundle's preservation reads `untypedStage_authority_noUntypedBelow`.
-- **The reset clears the region, preemptibly** (`v0.37.UC8`, WS-UC UC8.1):
+- **The reset clears the region, preemptibly** (`v0.37.222`, WS-UC UC8.1):
   seL4's `resetUntypedCap`.  Before a carve from 0, a retype through a
   childless RAM capability with a nonzero free index clears the region downward
   from the free index a chunk at a time, `min(4096, size)` bytes per chunk, each
@@ -8445,7 +8445,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   still zeroes each frame, page table and VSpace root it makes until WS-UC
   UC8.2 proves that every store lands below the free index of each untyped
   capability covering it and carries the cleared fact across every entry.
-- **The hardware memory and the user store** (`v0.37.UC82`, WS-UC UC8.2, first
+- **The hardware memory and the user store** (`v0.37.222`, WS-UC UC8.2, first
   part).  The model's own memory sees only the scrub's and the reset's writes;
   the hardware sees every entry's ledger as well.  The proof-only hardware
   memory `hwView M st` applies the ledger to `M` in hardware order
@@ -8477,7 +8477,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   zeroing until (A) and (B) are proved unconditionally; (B)'s TLB, quiescence
   and retype-premise carries across every entry are WS-PK's.
 - **No boot untyped over a boot-root page; IPC buffers on their alignment**
-  (`v0.37.UC82`).  Each boot VSpace root the platform supplies names the
+  (`v0.37.222`).  Each boot VSpace root the platform supplies names the
   window of physical pages it maps (`BootVSpaceRootEntry.window`, every
   mapping inside it), and `untypedPlacementRespected` refuses an untyped, RAM
   or device memory alike, that overlaps a page of that window

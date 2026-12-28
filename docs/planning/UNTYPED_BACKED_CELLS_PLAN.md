@@ -3,8 +3,8 @@
 > **Workstream**: WS-UC (a carved object's cells in its untyped's memory).
 > **Status**: **ACTIVE** — registered at `v0.37.1`; UC1–UC5 landed
 > (`v0.37.2`–`v0.37.18`); UC6 landed at `v0.37.207`; UC7 landed at
-> `v0.37.216`; UC8.1 landed at `v0.37.UC8`; UC8.2's first part at
-> `v0.37.UC82`; the rest of UC8.2 and UC8.3–UC12 to come.
+> `v0.37.216`; UC8.1 and UC8.2's first part landed together at
+> `v0.37.222`; the rest of UC8.2 and UC8.3–UC12 to come.
 > **Baseline**: refreshed against `v0.37.202` (`3b142a8`). Every `file:line`
 > and reading below was re-read there. Each row re-measures its own cells and
 > citations as its first step (the owner's rule, 2026-12-06).
@@ -359,7 +359,7 @@ either order; each consumes only UC8.1.
   from the cleared fact alone.
 - **Acceptance.** A frame carve after a reset writes no zero; every heap
   reading unchanged.
-- **First part, landed at `v0.37.UC82`.** The cleared fact is stated over a
+- **First part, landed at `v0.37.222`.** The cleared fact is stated over a
   proof-only hardware memory (`hwView`: the ledger applied in hardware order),
   since the model's memory never sees an IPC buffer store. Proved: the retype
   keeps it and its new frames read zero there without the zeroing; the user
