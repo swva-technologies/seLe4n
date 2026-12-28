@@ -441,10 +441,6 @@ theorem requiredFrom_pagesFrom_of_storeObject {k : SeLe4n.ObjId} {obj pre : Kern
   requiredFrom_pagesFrom_of_storeObject_caps hInv hS hPre
     (fun s c h => ⟨c, (hSl s).symm.trans h, rfl, Nat.le_refl _⟩) hUo hOwn
 
-/-- An object's own page is a page the state owns. -/
-theorem ownedPage_of_object {oid : SeLe4n.ObjId} {o : KernelObject} {p : SeLe4n.PAddr}
-    (h : st.objects[oid]? = some o) (hp : o.ownsPage p) : ownedPage st p := ⟨oid, o, h, hp⟩
-
 /-- **The table page a walk names is a page the state owns**: the root's own
 page, or a page table's. -/
 theorem ownedPage_of_tablePageAt {rootId : SeLe4n.ObjId} {level index : Nat} {p : SeLe4n.PAddr}

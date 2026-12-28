@@ -863,16 +863,36 @@ bytes (`ClearedStage`; from a drained start, `HwStepKeepsCleared`, what
 so only it takes the retype's page premises (`retypePagePremises`: WS-PK's
 carry, the premises R1 and R2). -/
 
-/-- A stage with the page invariant asked for, read off at its end. -/
-theorem pageInvariant_of_mappingStage {st s : SystemState} (h : MappingStage True st s)
-    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
-    pagesBelowFreeIndex s ∧ ClearedStage st s :=
-  (h hI).2.2.2 trivial hPg
+/-- **What a kernel entry owes the page invariant**, from the state `st` it
+starts from to the state `s` its committed state drains: the committed state
+keeps every owned page below every free index, and so every page an address
+space maps writable (the user-level fact `HwUserLevel` asks); the entry's writes
+are a cleared stage; and from a drained start they carry the hardware's cleared
+bytes across, the hardware half of `HwEntryObligation`. -/
+def EntryPageStep (st s : SystemState) : Prop :=
+  pagesBelowFreeIndex (Architecture.clearPhysicalWrites s) ∧
+    mappedWritablePagesBelowFreeIndex (Architecture.clearPhysicalWrites s) ∧
+    ClearedStage st s ∧
+    (st.pendingPhysicalWrites = [] → ∀ M, hwCleared st M → hwCleared s (hwView M s))
 
 /-- A drain writes no object: the page invariant holds after it. -/
 theorem pagesBelowFreeIndex_clearPhysicalWrites {s : SystemState} (h : pagesBelowFreeIndex s) :
     pagesBelowFreeIndex (Architecture.clearPhysicalWrites s) :=
   h.of_from (requiredFrom_of_objects_eq rfl) (pagesFrom_of_objects_eq rfl)
+
+/-- The page invariant and a cleared stage at a stage's end make the entry's
+page step. -/
+theorem EntryPageStep.of_cleared {st s : SystemState} (hPg : pagesBelowFreeIndex s)
+    (hC : ClearedStage st s) : EntryPageStep st s :=
+  have hD := pagesBelowFreeIndex_clearPhysicalWrites hPg
+  ⟨hD, mappedWritablePagesBelowFreeIndex_of_pagesBelowFreeIndex hD, hC,
+    fun hDr _ hM => hwCleared_step hM (hC.keeps_of_drained hDr)⟩
+
+/-- A stage with the page invariant asked for, read off at its end. -/
+theorem pageInvariant_of_mappingStage {st s : SystemState} (h : MappingStage True st s)
+    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) : EntryPageStep st s :=
+  let ⟨hPg', hC⟩ := (h hI).2.2.2 trivial hPg
+  .of_cleared hPg' hC
 
 /-- **The syscall entry keeps the page invariant**, from the kernel's invariant
 bundle, the records every entry carries and the retype's page premises of the
@@ -887,7 +907,7 @@ theorem syscallDispatchCrossCoreBracketedStepWords_pagesBelowFreeIndex (ctx : La
       (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
         (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 =
-        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s := by
+        Architecture.clearPhysicalWrites s ∧ EntryPageStep st s := by
   obtain ⟨s, hE, hS⟩ := syscallDispatchEntryState_mappingStage_of_premises (H := True) ctx e
     trapped frame bytes n st (MappingArmPremises.of_kernelRecordsSound hB hR) fun _ => hP
   exact ⟨s, hE, pageInvariant_of_mappingStage hS
@@ -901,7 +921,7 @@ theorem timerTickBracket_pagesBelowFreeIndex (coreId : UInt64)
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId)) =
-        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+        Architecture.clearPhysicalWrites s ∧ EntryPageStep st s :=
   ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
     (((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
       (perCoreTimerTickStep_mappingStage _ coreId)).trans
@@ -916,7 +936,7 @@ theorem rescheduleBracket_pagesBelowFreeIndex (coreId : UInt64)
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId)) =
-        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+        Architecture.clearPhysicalWrites s ∧ EntryPageStep st s :=
   ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
     (((((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
       (perCoreRescheduleStep_mappingStage _ coreId)).trans
@@ -931,7 +951,7 @@ theorem interruptEntryStep_pagesBelowFreeIndex (coreId intId : UInt64)
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId)) =
-        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+        Architecture.clearPhysicalWrites s ∧ EntryPageStep st s :=
   ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
     (((((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
       (interruptEntryStep_mappingStage _ coreId intId)).trans
@@ -947,7 +967,7 @@ theorem faultEntryStep_pagesBelowFreeIndex (lctx : LabelingContext) (coreId : UI
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId)) =
-        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+        Architecture.clearPhysicalWrites s ∧ EntryPageStep st s :=
   ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
     (((saveCapturedTrapFrameAt_mappingStage st coreId (some frame)).trans
       (faultEntryStep_mappingStage lctx _ ectx w coreId)).trans
@@ -964,7 +984,7 @@ theorem unknownSyscallEntryStep_pagesBelowFreeIndex (lctx : LabelingContext) (co
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId)) =
-        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+        Architecture.clearPhysicalWrites s ∧ EntryPageStep st s :=
   ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
     (((saveCapturedSyscallFrameAt_mappingStage st coreId (some frame)).trans
       (unknownSyscallEntryStep_mappingStage lctx _ ectx w coreId)).trans
@@ -972,15 +992,19 @@ theorem unknownSyscallEntryStep_pagesBelowFreeIndex (lctx : LabelingContext) (co
         (MappingStage.of_objects_eq rfl))) hI hPg⟩
 
 /-- **The FP/SIMD entry keeps the page invariant**: it drains nothing, so its
-committed state is the stage's end. -/
+committed state is the stage's end, and holds the invariant itself. -/
 theorem fpAccessEntryStep_pagesBelowFreeIndex (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
     pagesBelowFreeIndex (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) ∧
-    ClearedStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
+    EntryPageStep st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
-  refine pageInvariant_of_mappingStage ?_ hI hPg
+  suffices h : MappingStage True st (activateThreadAt (CoreDispatch.settleResidencyAt
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2
+      coreId) coreId) by
+    obtain ⟨hPg', hC⟩ := (h hI).2.2.2 trivial hPg
+    exact ⟨hPg', .of_cleared hPg' hC⟩
   refine (saveCapturedTrapFrameAt_mappingStage st coreId frame).trans ?_
   refine MappingStage.trans ?_ (activateThreadAt_mappingStage _ coreId)
   refine MappingStage.trans ?_ (settleResidencyAt_mappingStage _ coreId)

@@ -8473,8 +8473,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   state that holds it, and from a drained start the entry owes exactly
   `HwStepKeepsCleared` (`syscallDispatchCrossCoreBracketedStepWords_pagesBelowFreeIndex`
   and its six siblings for the timer, reschedule, interrupt, fault,
-  unknown-syscall and FP/SIMD entries).  It yields
-  `mappedWritablePagesBelowFreeIndex`.  The retype is the only arm that hands
+  unknown-syscall and FP/SIMD entries, each concluding `EntryPageStep`).
+  Each claim also gives `mappedWritablePagesBelowFreeIndex` on the committed
+  state, the user-level fact `HwUserLevel` asks, and, from a drained start,
+  the hardware half of `HwEntryObligation`.  The retype is the only arm that hands
   memory out, and its step rests on `retypePagePremises`: the capability
   bundle, every region inside the address space, **R1**
   (`retypeHandOutOwnsNoPage`: the bytes a retype through a slot hands out hold

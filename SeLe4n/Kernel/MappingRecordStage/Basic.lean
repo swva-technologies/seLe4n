@@ -145,11 +145,6 @@ theorem trans (h1 : MappingStage H st st') (h2 : MappingStage H st' st'') :
     let ⟨hI'', hL'', hB'', hP''⟩ := h2 hI'
     ⟨hI'', hL'' ∘ hL', hB'' ∘ hB', hP'.trans hP''⟩
 
-/-- **WS-UC UC8.2: a stage owes the hardware's cleared bytes their step**, from
-a state whose store keeps its table invariant. -/
-theorem pageStep (h : MappingStage H st st') (hI : st.objects.invExt) : PageStep H st st' :=
-  (h hI).2.2.2
-
 /-- **A stage keeps the mappings recorded.** -/
 theorem preserves (h : MappingStage H st st') (hI : st.objects.invExt)
     (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=

@@ -84,27 +84,11 @@ def pagesFrom (st st' : SystemState) : Prop :=
 
 theorem requiredFrom.refl (st : SystemState) : requiredFrom st st := fun _ h => h
 
-theorem requiredFrom.trans {s₁ s₂ s₃ : SystemState} (h₁ : requiredFrom s₁ s₂)
-    (h₂ : requiredFrom s₂ s₃) : requiredFrom s₁ s₃ := fun a h => h₁ a (h₂ a h)
-
-theorem pagesFrom.refl (st : SystemState) : pagesFrom st st := fun _ h => h
-
-theorem pagesFrom.trans {s₁ s₂ s₃ : SystemState} (h₁ : pagesFrom s₁ s₂)
-    (h₂ : pagesFrom s₂ s₃) : pagesFrom s₁ s₃ := fun a h => h₁ a (h₂ a h)
-
 /-- **A step that requires no new byte and owns no new page keeps the pages
 below the free index.** -/
 theorem pagesBelowFreeIndex.of_from {st st' : SystemState} (h : pagesBelowFreeIndex st)
     (hR : requiredFrom st st') (hP : pagesFrom st st') : pagesBelowFreeIndex st' :=
   fun a hA hReq => h a (hP a hA) (hR a hReq)
-
-/-- **A store into a page an entry's step owns misses every byte the entry's
-start requires zero**: what places each recorded store of a non-retype entry,
-given the pages below the free index at the start and no page owned that the
-start did not own. -/
-theorem not_clearedRequired_of_pagesFrom {st st' : SystemState} (h : pagesBelowFreeIndex st)
-    (hP : pagesFrom st st') {a : SeLe4n.PAddr} (hA : st'.objectPage a) : ¬ clearedRequired st a :=
-  h a (hP a hA)
 
 /-- **The user-level fact follows**: a page an address space maps is a page its
 root owns. -/
