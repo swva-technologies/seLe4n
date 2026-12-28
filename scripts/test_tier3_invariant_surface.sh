@@ -5444,15 +5444,15 @@ run_check "INVARIANT" rg -n '^  let wordCount ← captureEntryWords execCore tra
 # and its reply leg's (the caller the reply capability in the reply register,
 # x6, answers).
 run_check "INVARIANT" rg -n '^@\[noinline\] def replyRecvAnsweredCallerCode ' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n -U '      let k := replyRecvAnsweredCallerCode st tid opCode replyWord\n      if k = 0 then pure n3 else\n        match st\.getTcb\? ⟨k⟩ with\n        \| some rtcb => captureReceivePath st rtcb n3' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '      \(replyRecvAnsweredCallerCode st ⟨tidW⟩ opCode replyWord, st\)\n    if k = 0 then pure n3 else captureReceivePath k n3$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '9j: a granting reply-receive installs its extra cap into the caller.s receive slot' tests/SyscallReturnAbiSuite.lean
 run_check "INVARIANT" rg -n -U '^      let post := Architecture\.IpcBufferRead\.clearUserWords r\.2\n      \(\(r\.1, Architecture\.restoreCommitKindOnCore post execCore,$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n -U '^        Platform\.FFI\.ffiCaptureUserWords idx pa\.word len\n        captureOverflowRuns st tcb stop \(fuel - 1\) \(s \+ len\) \(idx \+ len\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n '^            let n2 ← captureOverflowRuns st stcb sstop sstop 0 n1$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^        Platform\.FFI\.ffiCaptureUserWords idx pa len\n        captureOverflowRuns k stop \(fuel - 1\) \(s \+ len\) \(idx \+ len\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n '^        let n2 ← captureOverflowRuns ks sstop sstop 0 n1$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # Each sender's extra-capability addresses are read from RAM: the caller's
 # after its overflow, a receive's blocked sender's after its own.
-run_check "INVARIANT" rg -n '^      let n1 ← captureSenderCapAddrs st tcb msgInfo n0$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n '^            captureSenderCapAddrs st stcb sInfo n2$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n '^    let n1 ← captureSenderCapAddrs tidW msgInfo n0$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n '^        captureSenderCapAddrs ks sInfo n2$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U '^    if captured\.is_none\(\) \{\n        crate::gic::halt_all\(\);$' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^          \(Architecture\.IpcBufferRead\.syncUserWords$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U '^          let st := Architecture\.saveCapturedTrapFrame st0 c \(some frame\)\n          let pending0 := reschedulePendingSnapshot st\n          let mid := faultEntryStepState lctx st ectx w coreId$' SeLe4n/Kernel/FaultEntry.lean
@@ -6492,7 +6492,7 @@ run_check "INVARIANT" rg -n 'fn op_tag_decode_conformance' rust/sele4n-hal/src/s
 run_check "INVARIANT" rg -n '^opaque ffiShootdownPublishSlot($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def shootdownPublishSlot($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^def publishShootdownLanes($|[ ({:\[\]])' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n 'publishShootdownLanes lanes execCore roundGen' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n 'publishShootdownLanes execCore roundGen' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The bracket's kernel half is its action's by `rfl` (WS-LS), so the pending
 # shootdown capacity carries through it with no per-phase lemma.
 run_check "INVARIANT" rg -n '^@\[simp\] theorem withLockSet_fst_kernel($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/BracketSpec.lean
@@ -9735,7 +9735,7 @@ run_check "INVARIANT" rg -n -F -- 'if ticks + sgis > irqs:' scripts/qemu_exercis
 run_check "INVARIANT" rg -n -F -- 'if irqs == 0 or ticks == 0:' scripts/qemu_exerciser_lib.sh
 run_check "INVARIANT" rg -n -F -- 'if not all(b <= w <= a for b, w, a in zip(before, words, after)):' scripts/qemu_exerciser_lib.sh
 run_check "INVARIANT" rg -n -F -- 'if len(set(sgis_by_core.values())) != len(sgis_by_core):' scripts/qemu_exerciser_lib.sh
-run_check "INVARIANT" rg -n '^EXERCISER_DRIVERS=\(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall remote-stall\)$' scripts/qemu_exerciser_lib.sh
+run_check "INVARIANT" rg -n '^EXERCISER_DRIVERS=\(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall remote-stall state-exclusive\)$' scripts/qemu_exerciser_lib.sh
 # The gate runs on the Lean-linked image alone and reports NOT RUN otherwise;
 # the Tier-4 runner runs it in that mode only, and the archive lane reaches it
 # through the all-driver gate's Lean run.

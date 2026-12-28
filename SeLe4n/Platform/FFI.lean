@@ -1085,8 +1085,11 @@ def initialiseKernelState (st : SystemState) : BaseIO Unit :=
 
 /-- WS-RC R2.A.2: Read the current kernel state.
 
-Used by every `@[export]` body on entry to obtain the live
-`SystemState` before invoking the verified Lean handler. -/
+For the host suites and censuses only.  A read leaves the value in the cell as
+well as with the reader, so a later commit could no longer write the state in
+place; no kernel entry reaches this, and the state-hold gate's reference-cell
+discipline fails if one does.  An entry reads what it needs off the state in its
+cell instead (`modifyGetKernelState` with `fun st => (a, st)`, `a` a scalar). -/
 def getKernelState : BaseIO SystemState :=
   kernelStateRef.get
 
@@ -1138,7 +1141,8 @@ kernel-entry bracket (`smp_exercisers::lean_retyped_object_id_word`, a
 @[export lean_retyped_object_id]
 def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 := do
   if h : wordLtNat coreId SeLe4n.Kernel.Concurrency.numCores = true then
-    let st ← getKernelState
+    -- Read off the state in its cell and answered as a word, so the state goes
+    -- back sharing nothing (`modifyGetKernelState`, which this file defines below).
     -- The addresses stay words (`CPtr.ofWord`): one at or above `2^63` through
     -- a `Nat` would be a heap number.  The core id is tested on its word, and
     -- the offset is read as the retype reads its window offset
@@ -1146,11 +1150,11 @@ def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 
     -- The core id is read through its low 32 bits (`wordToNatSmall`), which
     -- make no heap number: it is below `numCores`.
     have hc := (wordLtNat_iff _ _).mp h
-    pure (retypedObjectIdWord st ⟨wordToNatSmall coreId, by
+    kernelStateRef.modifyGet fun st => (retypedObjectIdWord st ⟨wordToNatSmall coreId, by
         rw [wordToNatSmall_eq (by unfold SeLe4n.Kernel.Concurrency.numCores at hc; omega)]
         exact hc⟩
       (SeLe4n.CPtr.ofWord untyped) (SeLe4n.CPtr.ofWord root)
-      (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset))
+      (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset), st)
   else pure retypedObjectIdRefused
 
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a

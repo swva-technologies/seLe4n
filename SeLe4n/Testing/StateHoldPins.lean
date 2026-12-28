@@ -32,66 +32,12 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 58 holds in 55 entries. -/
+/-- 18 holds in 18 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.ofFn.go._redArg",
       callee := "Array.push", count := 1 }
   , { kind := "alias", caller := "List.foldl._at_.Array.appendList.spec_0._redArg",
       callee := "Array.push", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.Concurrency.releaseSwitchedFpOwnerOnCore",
-      callee := "SeLe4n.Kernel.Architecture.fpReleaseOnCore", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.completeShootdownRounds",
-      callee := "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreFromOnce", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "SeLe4n.Kernel.CoreDispatch.dispatchVacatedCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "SeLe4n.Kernel.faultDeliverCheckedWords", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.writeFaultWordsToTcb.spec_0", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
-      callee := "SeLe4n.Kernel.Architecture.fpAccessStateOnCore", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
-      callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
-      callee := "SeLe4n.Kernel.CoreDispatch.dispatchVacatedCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
-      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
-      callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
-      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
-      callee := "SeLe4n.Kernel.interruptEntryStepImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
-      callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
-      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
-      callee := "SeLe4n.Kernel.perCoreRescheduleStepImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Kernel.perCoreTimerTickPost", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
-      callee := "SeLe4n.Kernel.Architecture.saveCapturedSyscallFrameImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
-      callee := "SeLe4n.Model.SystemState.withKernelHeapFreeBytes", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "SeLe4n.Kernel.Architecture.saveCapturedSyscallFrameImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "SeLe4n.Kernel.CoreDispatch.dispatchVacatedCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "SeLe4n.Kernel.faultDeliverCheckedWords", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.writeFaultWordsToTcb.spec_0", count := 1 }
   , { kind := "alias", caller := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg",
       callee := "Array.push", count := 1 }
   , { kind := "alias", caller := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg",
@@ -104,34 +50,18 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "«a closure»", count := 1 }
   , { kind := "capture", caller := "Fin.foldr.loop._at_.List.ofFn.spec_0._redArg",
       callee := "«a closure»", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.Concurrency.releaseSwitchedFpOwnerOnCore",
-      callee := "ST.Prim.Ref.put", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.Concurrency.releaseSwitchedFpOwnerOnCore",
-      callee := "ST.Prim.Ref.take", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingImpl",
       callee := "SeLe4n.Kernel.popHeldReplyHead", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingMigratedWords",
       callee := "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingReclaimedWords",
       callee := "SeLe4n.Kernel.cancelIpcBlockingMigratedWords", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.completeShootdownRounds",
-      callee := "ST.Prim.Ref.take", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.finaliseReplyImpl",
       callee := "SeLe4n.Kernel.returnUnheldSchedContextResolvedImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.finaliseReplyImpl",
       callee := "SeLe4n.Kernel.severUnheldSchedContextResolved", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.fpAccessEntry",
-      callee := "ST.Prim.Ref.take", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.interruptEntry",
-      callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.invocationRoutedArm",
       callee := "SeLe4n.Kernel.unmapPageStateInPlace", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
-      callee := "ST.Prim.Ref.take", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
       callee := "SeLe4n.Kernel.replyArmLongWritten", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
@@ -139,9 +69,5 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.requeueOutgoingOnCore",
       callee := "SeLe4n.Kernel.saveOutgoingContextOnCoreImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.startInitialThreadOnCore",
-      callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.startInitialThreadOnCore.spec_0", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
-      callee := "ST.Prim.Ref.take", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "ST.Prim.Ref.take", count := 1 } ]
+      callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.startInitialThreadOnCore.spec_0", count := 1 } ]
 end SeLe4n.Testing.StateHoldPins

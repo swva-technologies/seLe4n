@@ -66,8 +66,17 @@ unsafe def main (args : List String) : IO UInt32 := do
   if args.contains "--constructs" then
     for row in SeLe4n.Testing.StateHoldWitnesses.constructRows do
       IO.println s!"| `{row.tag}` | {row.rule} | {row.witness} | {if tags.contains row.tag then "yes" else "no"} |"
+  -- the reference cells used linearly, over the code every export reaches (a
+  -- read-only export can break the discipline as well as a committing one)
+  let exports := env.constants.toList.filterMap fun (n, _) =>
+    if n.components.any (· == `SeLe4n) && (getExportNameFor? env n).isSome then some n else none
+  let ((linear, refFails), _) ← (refDiscipline (irClosure env exports.toArray)).toIO coreCtx { env }
+  IO.println s!"reference cells holding the state, used linearly: {linear.toList}"
+  for f in refFails do failures := failures.push s!"reference cell discipline: {f}"
+  let linear := if refFails.isEmpty then linear else {}
   let act : CoreM Report :=
     analyseDecls decls (roots.foldl (·.insert ·) {}) (fun n => Lean.Compiler.LCNF.getMonoDecl? n)
+      (linearRefs := linear)
   let (r, _) ← act.toIO coreCtx { env }
   -- every partial derivation the kernel's run took has a row, and every row's witness ran
   let partialTags := r.partials.foldl (fun (m : Std.HashMap String Nat) e =>
