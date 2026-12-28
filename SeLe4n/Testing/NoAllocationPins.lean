@@ -65,7 +65,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Model.SystemState.popEntryReport", 1),
   ("bignum", "SeLe4n.Model.SystemState.pushEntryReport", 2),
   ("bignum", "SeLe4n.Platform.FFI.applyLedgerFrom", 26),
-  ("bignum", "SeLe4n.Platform.FFI.syscallCapFaultOfW", 1),
   ("bignum", "SeLe4n.WordVec.zero._redArg", 1),
   ("boxedWord", "SeLe4n.Kernel.callRoutedArm", 2),
   ("boxedWord", "SeLe4n.Kernel.deliverReplyRecvCapsFrameW", 4),
@@ -76,7 +75,6 @@ def pins : Array (String × String × Nat) := #[
   ("boxedWord", "SeLe4n.Kernel.performReceiveCallLending", 1),
   ("boxedWord", "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong", 5),
   ("boxedWord", "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong", 5),
-  ("boxedWord", "SeLe4n.Kernel.receiveReplyAddr?", 2),
   ("boxedWord", "SeLe4n.Kernel.writeReceiverMessageFrame", 1),
   ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.holdDeliveredBody.spec_1", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords", 1),
@@ -93,7 +91,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.Reply.empty", 1),
   ("fresh", "SeLe4n.Kernel.SchedContext.empty", 1),
   ("fresh", "SeLe4n.Kernel.SchedContextOps.configuredSchedContextKept", 1),
-  ("fresh", "SeLe4n.Kernel.asidControlMakePoolWalkRefusalAt", 2),
   ("fresh", "SeLe4n.Kernel.callDonatingStaged", 3),
   ("fresh", "SeLe4n.Kernel.callRendezvousStaged", 3),
   ("fresh", "SeLe4n.Kernel.carvedCNodeImpl", 3),
@@ -104,7 +101,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.holdLongSendMessage", 4),
   ("fresh", "SeLe4n.Kernel.holdReplyRecvBody", 3),
   ("fresh", "SeLe4n.Kernel.keepDonatedSchedContextWord", 3),
-  ("fresh", "SeLe4n.Kernel.lookupSlotForCNodeOpImpl", 3),
   ("fresh", "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbIpcStateImpl.spec_0", 2),
   ("fresh", "SeLe4n.Kernel.notificationWaitCrossCoreDispatchChecked", 2),
   ("fresh", "SeLe4n.Kernel.notificationWaitOnCoreImpl", 9),
@@ -113,7 +109,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.performReceiveCallLending", 4),
   ("fresh", "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong", 4),
   ("fresh", "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong", 4),
-  ("fresh", "SeLe4n.Kernel.receiveReplyAddr?", 2),
   ("fresh", "SeLe4n.Kernel.replyRecvAfterReplyRouteOn", 4),
   ("fresh", "SeLe4n.Kernel.replyRecvLongRendezvousW", 5),
   ("fresh", "SeLe4n.Kernel.replyRecvRendezvousW", 5),
@@ -137,8 +132,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeImpl", 1),
   ("fresh", "SeLe4n.Model.TableEntries.zeroBytes", 1),
   ("fresh", "SeLe4n.Model.storeObjectPresentImpl._redArg", 2),
-  ("fresh", "SeLe4n.Platform.FFI.capFaultOfLookupWords", 5),
-  ("fresh", "SeLe4n.Platform.FFI.syscallCapFaultOfW", 3),
   ("fresh", "SeLe4n.WordVec.zero._redArg", 1)
 ]
 
