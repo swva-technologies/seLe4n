@@ -361,6 +361,143 @@ theorem receiveResolvedArm {ctx : LabelingContext} {decoded : SyscallDecodeResul
     exact ((((a.trans b).trans d).trans (hStage _ _ _))).mono (by omega)
   · cases h
 
+/-- The ReplyRecv body with its receive endpoint read between the legs. -/
+theorem endpointReplyRecvAnsweringBodyThen {answer : Option FaultReplyOutcome}
+    {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage}
+    {c : Concurrency.CoreId} {req : Option (Capability × Array SeLe4n.CPtr)}
+    {target : Option (TCB × Option CSpaceAddr)} {st st' : SystemState}
+    {summary : CapTransferSummary} (hReq : CapRequestBounded req)
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg c req
+      target st = .ok (summary, st')) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots + maxExtraCaps) st st' := by
+  unfold Kernel.endpointReplyRecvAnsweringBodyThen at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i ret st1q hPop
+  split at h
+  · cases h
+  rename_i rs st1p hT
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i st2 _ _ _ hRecv
+  split at h
+  · cases h
+  cases h
+  have a : WritesStage P 0 st st1q :=
+    of_ledger_eq (by ledger_close) (by ledger_close)
+  have b := receiveTransferCaps hReq hBadge hT
+  have d := replyRecvAnswerCaller answer st1p prevCaller rs.capInfo hStage
+  have e : WritesStage P 0 (Kernel.replyRecvAnswerCaller answer st1p prevCaller rs.capInfo)
+      (Kernel.receiveReturnSchedContext true
+        (Kernel.replyRecvAnswerCaller answer st1p prevCaller rs.capInfo) tid) :=
+    of_ledger_eq (by ledger_close) (by ledger_close)
+  have f := of_pair hRecv (endpointReceiveDualWithCapsOnCore (P := P) (receiver := tid)
+    (replyId := some rid) (c := c) hBadge)
+  have g : WritesStage P 0 st2 st' := of_ledger_eq (by ledger_close) (by ledger_close)
+  exact ((((((a.trans b).trans d).trans e).trans f).trans g)).mono (by omega)
+
+/-- The ReplyRecv transfer with its endpoint read between the legs. -/
+theorem replyRecvTransferThen {recvEp : SystemState → Except KernelError SeLe4n.ObjId}
+    {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat}
+    {msg : IpcMessage} {grant : Bool} {c : Concurrency.CoreId} {st st' : SystemState}
+    {summary : CapTransferSummary}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.replyRecvTransferThen recvEp tid rid prevCaller label msg grant c st =
+      .ok (summary, st')) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots + maxExtraCaps) st st' := by
+  unfold Kernel.replyRecvTransferThen at h
+  split at h
+  · refine endpointReplyRecvAnsweringBodyThen ?_ hBadge hStage h
+    split
+    · exact capRequestBounded_none
+    · exact replyCapRequest_bounded st tid grant
+  · cases h
+
+/-- ReplyRecv's reply that completes a pending signal, with the endpoint read. -/
+theorem replyRecvCompletesSignalArmThen {ctx : LabelingContext}
+    {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid prevCaller : SeLe4n.ThreadId}
+    {label : Nat} {msg : IpcMessage} {grant : Bool} {c : Concurrency.CoreId}
+    {st st' : SystemState} {u : Unit}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.replyRecvCompletesSignalArmThen ctx recvEp tid prevCaller label msg grant c st =
+      .ok (u, st')) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st st' := by
+  unfold Kernel.replyRecvCompletesSignalArmThen at h
+  split at h
+  · cases h
+  rename_i st1 hT
+  have a := replyTransferOnCoreChecked hBadge hStage hT
+  split at h
+  · cases h
+  split at h
+  · exact (a.trans (k' := 0) (of_ledger_eq (LedgerKept.completeSignalArm_physicalWrites h)
+      (LedgerKept.completeSignalArm_physicalWritesDrained h))).mono (by omega)
+  · cases h; exact a
+
+/-- ReplyRecv after its reply, when the receive endpoint refuses before the legs. -/
+theorem replyRecvAnsweringThen {ctx : LabelingContext}
+    {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {rid : SeLe4n.ReplyId}
+    {prevCaller : SeLe4n.ThreadId} {replyBadge : Option SeLe4n.Badge} {replyGrant : Bool}
+    {st st' : SystemState} {u : Unit}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.replyRecvAnsweringThen ctx recvEp decoded tid c rid prevCaller replyBadge
+      replyGrant st = .ok (u, st')) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots + maxExtraCaps + maxOverflowSlots) st st' := by
+  unfold Kernel.replyRecvAnsweringThen at h
+  dsimp only at h
+  split at h
+  · exact (replyRecvCompletesSignalArmThen hBadge hStage h).mono (by omega)
+  · split at h
+    · rename_i summary st1 hT
+      cases h
+      exact ((replyRecvTransferThen hBadge hStage hT).trans (hStage _ _ _))
+    · cases h
+
+/-- Resolving the invoked capability reads and refuses; a success hands the
+state on unchanged. -/
+theorem syscallResolveCap_state {gate : SyscallGate} {st st' : SystemState} {cap : Capability}
+    (h : Kernel.syscallResolveCap gate st = .ok (cap, st')) : st' = st := by
+  unfold Kernel.syscallResolveCap at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  · cases h; rfl
+
+/-- A typed invocation resolves its capability, which writes nothing, and
+hands on to its operation. -/
+theorem syscallInvokeTyped {α : Type} {sid : SyscallId} {gate : SyscallGate}
+    {xf : Option (SeLe4n.CPtr × LookupFault)} {op : Capability → Kernel α} {n : Nat}
+    {st st' : SystemState} {v : α}
+    (hop : ∀ {cap s s'} {w : α}, op cap s = .ok (w, s') → WritesStage P n s s')
+    (h : Kernel.syscallInvokeTyped sid gate xf op st = .ok (v, st')) :
+    WritesStage P n st st' := by
+  unfold Kernel.syscallInvokeTyped at h
+  split at h
+  · split at h <;> cases h
+  rename_i cap s1 hR
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · rw [syscallResolveCap_state hR] at h; exact hop h
+  · cases h
+
 end WritesStage
 
 end SeLe4n.Kernel
