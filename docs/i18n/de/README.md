@@ -8,7 +8,6 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sicherheit" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.232-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Lizenz" /></a>
 </p>
@@ -154,17 +153,9 @@ folgenden Punkte verweisen darauf.
 
 ## Aktueller Stand
 
-<!-- Metrics below are synced from docs/codebase_map.json → readme_sync section.
-     Regenerate with: ./scripts/generate_codebase_map.py --pretty
-     Source of truth: docs/codebase_map.json (readme_sync) -->
-
 | Attribut | Wert |
 |----------|------|
-| **Version** | `0.37.232` |
 | **Lean-Toolchain** | `v4.37.1` |
-| **Produktions-LoC (Lean)** | 694.731 über 828 Dateien |
-| **Test-LoC (Lean)** | 84.865 über 66 Testsuiten |
-| **Bewiesene Deklarationen** | 28.207 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
 | **Rust-Crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (Userspace-Wrapper), `sele4n-hal` (die Hardwareschicht des Kernels), `sele4n-lean-runtime` (die Lean-Laufzeit, die Kernel und Benutzerprogramme linken) und der Host-Test `sele4n-lean-boundary` |
 | **Zielhardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot-Lanes** | Jede QEMU-Lane bootet zuerst das Raspberry-Pi-5-Image auf der Maschine `raspi5b` von [rpi5_machine](https://github.com/hatter6822/rpi5_machine), dann das `virt`-Image auf QEMUs `virt` |
@@ -172,11 +163,7 @@ folgenden Punkte verweisen darauf.
 | **Audits** | [`docs/audits/`](../../../docs/audits/README.md) — die Artefakte des aktiven Audits; frühere Audits sind archiviert |
 | **Codebase-Karte** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — maschinenlesbares Deklarationsinventar |
 
-Die Metriken werden von `./scripts/generate_codebase_map.py` aus dem Code
-abgeleitet und in [`docs/codebase_map.json`](../../../docs/codebase_map.json) unter dem
-Schlüssel `readme_sync` gespeichert. Aktualisieren Sie die gesamte
-Dokumentation gemeinsam mit `./scripts/sync_documentation_metrics.sh` (nur
-prüfen: `--check`).
+Die aktuelle Version und die Kennzahlen des Codes stehen im [englischen README](../../../README.md#current-state).
 
 ## Schnellstart
 

@@ -107,7 +107,7 @@ jobs:
               '- [ ] `./scripts/test_smoke.sh`',
               '- [ ] `./scripts/test_full.sh`',
               '- [ ] `NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh`',
-              '- [ ] Update `CHANGELOG.md` and patch version if merged as part of another WS slice',
+              '- [ ] Bump the patch version and write its `docs/changelog/entries/` file if merged as part of another WS slice',
               '',
               '## Notes',
               '- This issue is informational and does not auto-edit the repository.',
