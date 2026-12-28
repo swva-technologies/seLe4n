@@ -400,22 +400,6 @@ theorem zombieDeleteRun (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape �
     · exact (zombieDeleteSlot ec hP cnode slot st).mono (by omega)
     · exact deleteLoop ec hP cnode slot false 0 st
 
-/-- The delete loop with its exits pushed onto the report word appends what the
-loop does. -/
-theorem deleteLoopReported (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
-    (src : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (revoking : Bool) (units : UInt64)
-    (st : SystemState) :
-    WritesStage P (5 * (100 - units.toNat)) st
-      (Kernel.deleteLoopReported ec src srcSlot revoking units st) := by
-  unfold Kernel.deleteLoopReported
-  rw [deleteLoopK_eq]
-  have h := deleteLoop ec hP src srcSlot revoking units st
-  have e : ∀ c s, (deleteExitReported c s).pendingPhysicalWrites = s.pendingPhysicalWrites :=
-    fun c s => LedgerKept.pending_of_fields (by simp [deleteExitReported, SystemState.pushEntryReport])
-      (by simp [deleteExitReported, SystemState.pushEntryReport])
-  repeat' split
-  all_goals exact (h.trans (of_pending_eq (k := 0) (e _ _))).mono (by omega)
-
 end WritesStage
 
 /-- **A successful core delete records nothing**: it is the plain delete. -/
