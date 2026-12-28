@@ -28,10 +28,10 @@ file below.  `scripts/changelog_entries.py --check` (Tier 0) holds all of this.
 | Versions | File |
 | --- | --- |
 | The open series | [`docs/changelog/entries/`](docs/changelog/entries/), one file per version |
-| v0.37.130 to v0.37.229 | [`docs/changelog/v0.37.130-v0.37.229.md`](docs/changelog/v0.37.130-v0.37.229.md) |
-| v0.37.62 to v0.37.129 | [`docs/changelog/v0.37.62-v0.37.129.md`](docs/changelog/v0.37.62-v0.37.129.md) |
-| v0.37.4 to v0.37.61 | [`docs/changelog/v0.37.4-v0.37.61.md`](docs/changelog/v0.37.4-v0.37.61.md) |
-| v0.37.0 to v0.37.3 | [`docs/changelog/v0.37.0-v0.37.3.md`](docs/changelog/v0.37.0-v0.37.3.md) |
+| v0.37.131 to v0.37.231 | [`docs/changelog/v0.37.131-v0.37.231.md`](docs/changelog/v0.37.131-v0.37.231.md) |
+| v0.37.68 to v0.37.130 | [`docs/changelog/v0.37.68-v0.37.130.md`](docs/changelog/v0.37.68-v0.37.130.md) |
+| v0.37.6 to v0.37.67 | [`docs/changelog/v0.37.6-v0.37.67.md`](docs/changelog/v0.37.6-v0.37.67.md) |
+| v0.37.0 to v0.37.5 | [`docs/changelog/v0.37.0-v0.37.5.md`](docs/changelog/v0.37.0-v0.37.5.md) |
 | v0.36.139 to v0.36.206 | [`docs/changelog/v0.36.139-v0.36.206.md`](docs/changelog/v0.36.139-v0.36.206.md) |
 | v0.36.71 to v0.36.138 | [`docs/changelog/v0.36.71-v0.36.138.md`](docs/changelog/v0.36.71-v0.36.138.md) |
 | v0.36.6 to v0.36.70 | [`docs/changelog/v0.36.6-v0.36.70.md`](docs/changelog/v0.36.6-v0.36.70.md) |
