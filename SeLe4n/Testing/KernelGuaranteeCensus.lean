@@ -2732,7 +2732,16 @@ def dispatchGuarantees : List Name := [
   ``SeLe4n.Kernel.vspaceMapFromFrameCap_ok_inUserWindow,
   ``SeLe4n.Kernel.vspaceMapFromFrameCap_ok_records,
   ``SeLe4n.Kernel.waitFindsNothing_blocking,
-  ``SeLe4n.Kernel.waitFrame.refl]
+  ``SeLe4n.Kernel.waitFrame.refl,
+  ``SeLe4n.Kernel.WritesStage.syscallDispatchCrossCoreBracketedStepWords_ledger,
+  ``SeLe4n.Kernel.WritesStage.timerTickBracket_ledger,
+  ``SeLe4n.Kernel.WritesStage.rescheduleBracket_ledger,
+  ``SeLe4n.Kernel.WritesStage.interruptBracket_ledger,
+  ``SeLe4n.Kernel.WritesStage.faultEntryStepState_ledger,
+  ``SeLe4n.Kernel.WritesStage.unknownSyscallEntryStepState_ledger,
+  ``SeLe4n.Kernel.Architecture.fpAccessStateOnCore_pending,
+  ``SeLe4n.Kernel.Architecture.fpReleaseOnCore_pending,
+  ``SeLe4n.Kernel.Architecture.clearPhysicalWrites_drains]
 
 /-- Kernel records: mapping, lender and binding records. -/
 def recordsGuarantees : List Name := [
