@@ -131,7 +131,13 @@ writes memory a frame or object covers must keep that fact; the carve still
 zeroes frames and tables until UC8.2 proves every store stays below the free
 index of each untyped capability covering it. UC8.2's first part landed with it: the cleared fact over the proof-only hardware memory (`hwView`)
 and `hwCleared_run`, conditional on every entry keeping it and the TLB and
-mapping facts; new code that records a physical write must keep `hwCleared`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+mapping facts; new code that records a physical write must keep `hwCleared`.
+UC8.2's second part landed at `v0.37.227`: every arm's stage carries the page
+invariant `pagesBelowFreeIndex` (`MappingStage H`, `PageStep H`), and each
+entry's claim gives it on the committed state; the syscall entry takes the
+retype's page premises (R1, R2), named for WS-PK. New code that creates an
+object owning a page, maps a page or records a store must give its arm's
+`PageStep`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object

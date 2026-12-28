@@ -33,6 +33,35 @@ every offset is a multiple of eight (debug-asserted).
 
 Most of what remains per zeroed page is the Lean physical-write ledger's push
 and apply (about 450 and 290 instructions), which the ledger-bound work owns.
+## v0.37.227 — No owned page above a free index, through every kernel entry (WS-UC UC8.2, second part)
+
+**The page invariant rides every arm.**  The mapping stage each kernel step
+proves (`MappingStage H st st'`) gains a fourth part, the page step: given the
+premises `H`, a step that starts with no owned page above the free index of a
+RAM untyped capability covering it (`pagesBelowFreeIndex`) ends with none,
+and every write it records keeps the hardware's cleared bytes
+(`ClearedStage`).  Every arm carries it; `H` is asked only at the retype leaf,
+and every existing consumer instantiates it with `False`, so no claim gains a
+hypothesis.  Each entry's claim (`<entry>_pagesBelowFreeIndex`, seven entries)
+concludes the page invariant, the user-level mapping facts and the hardware
+half of the entry's obligation.
+
+**The retype's premises are named.**  At the retype leaf `H` is
+`retypePagePremises`: the capability bundle, every untyped region inside the
+address space, R1 (the bytes a retype hands out hold no owned page) and R2
+(they are required zero through the source alone).  Boot establishes them and
+the page invariant (`bootFromPlatformCheckedStartedFor_retypePagePremises`,
+`bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex`), a witness run
+satisfies R1 and R2 non-vacuously, and the carry across the other entries is
+listed beside B1–B4 in WS-PK's inventory.  The carve still zeroes; removing
+that belongs to WS-PK.
+
+**The ledger family's kept half.**  A step that records no physical write
+leaves the owed writes as they were; the page invariant reads that through
+`SeLe4n/Kernel/WritesStage/` (`Basic`, `SchedulingPoint`, `Kept`, `IpcKept`,
+`SchedulingKept`, `FinaliseKept`), the files the ledger-bound work shares,
+pruned to what this release uses.  The counted bounds stay with that work.
+Their tactic macros have machinery rows.
 
 ## v0.37.226 — The entry report's tag a byte; core ids, walk shifts, line words and the Page_Map index on words; configure written once
 

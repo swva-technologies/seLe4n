@@ -346,7 +346,7 @@ table moves. -/
 theorem objectsFall_of_slotWriteObjects {st st' : SystemState}
     (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
       ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
-        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none)) :
+        pre.mappingView = (none, none, none, (none, none)) ∧ post.mappingView = (none, none, none, (none, none))) :
     SeLe4n.Kernel.Architecture.objectsFall st st' := by
   refine SeLe4n.Kernel.Architecture.objectsFall_of_each fun k => ?_
   rcases hObj k with e | ⟨pre, post, -, hq, -, hv⟩
@@ -359,7 +359,7 @@ theorem objectsFall_of_slotWriteObjects {st st' : SystemState}
 theorem tableRefsRecorded_of_slotWriteObjects {st st' : SystemState}
     (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
       ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
-        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none))
+        pre.mappingView = (none, none, none, (none, none)) ∧ post.mappingView = (none, none, none, (none, none)))
     (h : SeLe4n.Kernel.Architecture.tableRefsRecorded st) :
     SeLe4n.Kernel.Architecture.tableRefsRecorded st' := by
   refine SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall h
@@ -376,7 +376,7 @@ records nothing. -/
 theorem liveMappingsRecorded.of_slotWriteKept {st st' : SystemState}
     (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
       ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
-        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none))
+        pre.mappingView = (none, none, none, (none, none)) ∧ post.mappingView = (none, none, none, (none, none)))
     (hKept : mappingRecordsKept st st')
     (hThreads : threadSlotsDrawnFrom st st') (hL : asidBindingsSub st st')
     (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
@@ -400,7 +400,7 @@ not mappings. -/
 theorem liveMappingsRecorded.of_slotWrite {st st' : SystemState}
     (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
       ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
-        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none))
+        pre.mappingView = (none, none, none, (none, none)) ∧ post.mappingView = (none, none, none, (none, none)))
     (hSlot : ∀ (r : SlotRef) (cap : Capability), st.slotCapAt r = some cap → cap.mapped = true →
       ∃ (r' : SlotRef) (cap' : Capability), st'.slotCapAt r' = some cap' ∧
         cap'.target = cap.target ∧ cap'.mapping = cap.mapping)
@@ -528,7 +528,7 @@ private theorem root_of_kind_view {pre : KernelObject} {r' : VSpaceRoot}
       r'.mappingEpochs = r.mappingEpochs ∧ r'.tableBased = r.tableBased ∧
       r'.topEntries = r.topEntries := by
   cases pre <;> simp [KernelObject.objectType, KernelObject.mappingView] at hT hV ⊢
-  exact ⟨hV.1, hV.2.1, hV.2.2.1, hV.2.2.2⟩
+  exact ⟨hV.1.1, hV.1.2.1, hV.1.2.2.1, hV.1.2.2.2⟩
 
 /-- A post-state object of a table's kind, holding a table's mapping facts, is a
 table with that install record and those entries. -/
@@ -537,7 +537,7 @@ private theorem table_of_kind_view {pre : KernelObject} {t' : PageTableObject}
     (hV : (KernelObject.pageTable t').mappingView = pre.mappingView) :
     ∃ t, pre = .pageTable t ∧ t'.installedIn = t.installedIn ∧ t'.entries = t.entries := by
   cases pre <;> simp [KernelObject.objectType, KernelObject.mappingView] at hT hV ⊢
-  exact hV
+  exact hV.1
 
 /-- A post-state object holding a table's kind and mapping facts is a table
 with its install record and entries. -/
@@ -546,7 +546,7 @@ private theorem table_of_kind_view_fwd {post : KernelObject} {t : PageTableObjec
     (hV : post.mappingView = (KernelObject.pageTable t).mappingView) :
     ∃ t', post = .pageTable t' ∧ t'.installedIn = t.installedIn ∧ t'.entries = t.entries := by
   cases post <;> simp [KernelObject.objectType, KernelObject.mappingView] at hT hV ⊢
-  exact hV
+  exact hV.1
 
 /-- **A write that keeps every object's mapping facts**: at every key the store
 is unchanged, or holds an object of the same kind, not a CNode, with the same

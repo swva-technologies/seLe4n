@@ -326,13 +326,14 @@ theorem RetypeResetKeeps.untypedRegionsFit (src : CSpaceAddr) :
 the address space**, from a state where the first carve starts at or past its
 capability's index: each carve keeps the capability bundle and leaves the next
 starting at its capability's index. -/
-theorem RetypeCarveChain.preserves_regions {src : CSpaceAddr} {st st' : SystemState}
-    (h : RetypeCarveChain src st st') :
+theorem RetypeCarveChain.preserves_regions {src : CSpaceAddr} {req : CarveRequest}
+    {st st' : SystemState}
+    (h : RetypeCarveChain src req st st') :
     capabilityInvariantBundle st → untypedRegionsFit st → untypedRetypeStartsAtIndex st src →
       untypedRegionsCleared st → untypedRegionsCleared st' ∧ untypedRegionsFit st' := by
   induction h with
   | done _ => exact fun _ hFit _ hC => ⟨hC, hFit⟩
-  | carve dst childId req hF hDst hStep _ ih =>
+  | carve dst childId hF hDst hStep _ ih =>
     intro hB hFit hS hC
     obtain ⟨hC1, hFit1⟩ := untypedRetypeObject_preserves_regions hB hF hStep hFit hS hC
     exact ih (untypedRetypeObject_preserves_capabilityInvariantBundle _ _ _ _ _ _ hB hF hStep)
@@ -465,13 +466,14 @@ theorem untypedRetypeObject_newFramesZeroed {src dst : CSpaceAddr} {childId : Se
 
 /-- **A chain of carves through one slot makes only zeroed RAM frames**, from a
 state where the first carve starts at or past its capability's index. -/
-theorem RetypeCarveChain.newFramesZeroed {src : CSpaceAddr} {st st' : SystemState}
-    (h : RetypeCarveChain src st st') :
+theorem RetypeCarveChain.newFramesZeroed {src : CSpaceAddr} {req : CarveRequest}
+    {st st' : SystemState}
+    (h : RetypeCarveChain src req st st') :
     capabilityInvariantBundle st → untypedRegionsFit st → untypedRetypeStartsAtIndex st src →
       untypedRegionsCleared st → NewFramesZeroed st st' := by
   induction h with
   | done s => exact fun _ _ _ _ => NewFramesZeroed.refl s
-  | carve dst childId req hF hDst hStep _ ih =>
+  | carve dst childId hF hDst hStep _ ih =>
     intro hB hFit hS hC
     obtain ⟨hC1, hFit1⟩ := untypedRetypeObject_preserves_regions hB hF hStep hFit hS hC
     exact (untypedRetypeObject_newFramesZeroed hB.2.2.2.2.1 hF hStep hFit hS hC).trans
