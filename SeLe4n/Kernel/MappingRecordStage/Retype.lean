@@ -11,6 +11,7 @@ import SeLe4n.Kernel.MappingRecordStage.Basic
 import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping
 import SeLe4n.Kernel.TableEntryDetach
 import SeLe4n.Kernel.TableRecordLifecycle
+import SeLe4n.Kernel.Lifecycle.Invariant.CarvePlacement
 
 /-! # The carve keeps the mappings recorded
 
@@ -26,6 +27,8 @@ every frame and every capability already recording a mapping keeps its key
 -/
 
 namespace SeLe4n.Kernel
+
+variable {H : Prop}
 
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
@@ -117,7 +120,7 @@ theorem CarveStage.of_invExt {st st' : SystemState}
   fun h => H h h
 
 /-- A stage that also keeps the agreement is a carve's stage. -/
-theorem CarveStage.of_mappingStage {st st' : SystemState} (h : MappingStage st st')
+theorem CarveStage.of_mappingStage {st st' : SystemState} (h : MappingStage False st st')
     (hB : st.objects.invExt → st.bookkeepingAgreesUnbounded → st'.bookkeepingAgreesUnbounded) :
     CarveStage st st' :=
   fun hI => ⟨h.invExt hI, h.preserves hI, hB hI⟩
@@ -159,8 +162,8 @@ theorem untypedRetypeObject_carveStage {src dst : CSpaceAddr} {childId : SeLe4n.
   rw [← CNode.setFreeIndex_of_lookup hLk, setCapFreeIndex_eq_storeObject hOCh] at hStIdx
   cases hStIdx
   refine (((((k2.trans ?_).trans
-    (.of_mappingStage (MappingStage.of_objects_eq (CarveRequest.scrub_objects _ _ _ _)
-      (CarveRequest.scrub_ghostsKept _ _ _ _)) fun _ hB =>
+    (.of_mappingStage (MappingStage.of_objects_eq_page (CarveRequest.scrub_objects _ _ _ _)
+      (CarveRequest.scrub_ghostsKept _ _ _ _) .ofFalse) fun _ hB =>
         hB.of_kept (.of_objects_eq (CarveRequest.scrub_objects _ _ _ _)
           (CarveRequest.scrub_ghostsKept _ _ _ _).index
           (CarveRequest.scrub_ghostsKept _ _ _ _).indexSet
@@ -169,19 +172,19 @@ theorem untypedRetypeObject_carveStage {src dst : CSpaceAddr} {childId : SeLe4n.
     (.of_mappingStage
       (MappingStage.of_preserves (fun hI => cspaceInsertSlot_objects_invExt hI hIns)
         (fun hI hL => cspaceInsertSlot_preserves_liveMappingsRecorded hI hIns hL)
-        fun hI hB => cspaceInsertSlot_preserves_bookkeepingAgrees hI hB hIns)
+        (fun hI hB => cspaceInsertSlot_preserves_bookkeepingAgrees hI hB hIns) fun _ => .ofFalse)
       fun hI hB => cspaceInsertSlot_preserves_bookkeepingAgreesUnbounded hI hB hIns)).trans
     (.of_mappingStage
       (MappingStage.of_preserves (fun hI => (SystemState.cdtAddChild_reach st2 _ _ _).invExt hI)
         (fun hI hL => cdtAddChild_preserves_liveMappingsRecorded hI hL)
-        fun hI hB => cdtAddChild_preserves_bookkeepingAgrees hI hB)
+        (fun hI hB => cdtAddChild_preserves_bookkeepingAgrees hI hB) fun _ => .ofFalse)
       fun hI hB => cdtAddChild_preserves_bookkeepingAgreesUnbounded hI hB))).trans
     (.recordCarve _ _ _)
   exact .of_mappingStage (MappingStage.of_preserves
     (fun _ => storeObject_preserves_objects_invExt _ _ _ _ hInvCh
       (setCapFreeIndex_eq_storeObject hOCh))
     (fun _ hL => setCapFreeIndex_preserves_liveMappingsRecorded hInvCh hL)
-    fun _ hB => setCapFreeIndex_preserves_bookkeepingAgrees hInvCh hB)
+    (fun _ hB => setCapFreeIndex_preserves_bookkeepingAgrees hInvCh hB) fun _ => .ofFalse)
     fun _ hB => setCapFreeIndex_preserves_bookkeepingAgreesUnbounded hInvCh hB
 
 /-- **A carve keeps every empty key but its child's empty**: its stores are at
@@ -426,20 +429,29 @@ reset leaves (`untypedRetypeInvoke_mid`). -/
 theorem untypedRetypeFromCap_mappingStage {tid : SeLe4n.ThreadId}
     {ec : Concurrency.CoreId} {srcAddr : SeLe4n.CPtr} {root? : Option SeLe4n.CPtr}
     {args? : Except KernelError SeLe4n.Kernel.Architecture.SyscallArgDecode.UntypedRetypeArgs}
-    {st st' : SystemState} (hReady : st.retypeReady)
+    {st st' : SystemState} (hReady : st.retypeReady) (hH : H → retypePagePremises st)
     (h : untypedRetypeFromCap tid ec srcAddr root? args? st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   obtain ⟨args, _, req, src, dst, _, _, _, _, hI⟩ :=
     untypedRetypeFromCap_ok tid ec srcAddr root? args? st st' h
+  suffices hM0 : MappingStage False st st' by
+    intro hInv
+    obtain ⟨h1, h2, h3, -⟩ := hM0 hInv
+    refine ⟨h1, h2, h3, fun hh hp => ?_⟩
+    have hP0 := hH hh
+    obtain ⟨hP, hC⟩ := untypedRetypeInvoke_pageStep hP0.1 hReady hP0.2.1
+      (hP0.handOutOwnsNoPage hReady.bookkeeping src) (hP0.2.2.2 src) hI
+    exact ⟨hP hp, hC⟩
   obtain ⟨mid, hS, hRm, hR, hE⟩ := untypedRetypeInvoke_mid hReady hI
-  have hM : MappingStage st mid :=
+  have hM : MappingStage False st mid :=
     hS.rel (P := fun _ => True) MappingStage.refl (fun h1 h2 => h1.trans h2)
       ⟨fun _ _ _ => trivial, fun _ _ _ _ _ _ _ _ _ _ _ => trivial⟩
       (fun ut fi _ _ hI => ⟨hI, id, fun hB =>
-        ((RetypeResetKeeps.retypeReady src).clear ut fi ⟨hI, hB⟩).bookkeeping⟩)
+        ((RetypeResetKeeps.retypeReady src).clear ut fi ⟨hI, hB⟩).bookkeeping,
+        SystemState.PageStep.ofFalse⟩)
       (fun _ _ _ _ _ _ _ _ _ _ _ hI => ⟨setCapFreeIndex_preserves_objects_invExt hI,
         setCapFreeIndex_preserves_liveMappingsRecorded hI,
-        setCapFreeIndex_preserves_bookkeepingAgrees hI⟩) trivial
+        setCapFreeIndex_preserves_bookkeepingAgrees hI, SystemState.PageStep.ofFalse⟩) trivial
   rcases hE with rfl | rfl
   · exact hM
   have hC : CarveStage mid (untypedRetypeWindowResult src dst req args.numObjects mid) :=
@@ -448,6 +460,7 @@ theorem untypedRetypeFromCap_mappingStage {tid : SeLe4n.ThreadId}
       (fun _ hF hC => untypedRetypeObject_carveStage hF hC)
       (fun _ _ hI => ⟨hI, id, fun h => h.withIdPools _⟩) trivial
   exact hM.trans (MappingStage.of_preserves (fun hI => (hC hI).1) (fun hI => (hC hI).2.1)
-    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hRm hR)
+    (fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hRm hR)
+    fun _ => SystemState.PageStep.ofFalse)
 
 end SeLe4n.Kernel

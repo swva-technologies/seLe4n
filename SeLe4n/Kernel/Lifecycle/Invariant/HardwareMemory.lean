@@ -494,12 +494,13 @@ theorem untypedRetypeObject_preserves_hwCleared (M : SeLe4n.GhostMemory) {src ds
 the first carve starts at or past its capability's index.  The model's cleared
 fact rides along, because each carve's fit is proved beside it. -/
 theorem RetypeCarveChain.preserves_hwCleared (M : SeLe4n.GhostMemory) {src : CSpaceAddr}
-    {st st' : SystemState} (h : RetypeCarveChain src st st') :
+    {req : CarveRequest}
+    {st st' : SystemState} (h : RetypeCarveChain src req st st') :
     capabilityInvariantBundle st → untypedRegionsFit st → untypedRetypeStartsAtIndex st src →
       untypedRegionsCleared st → hwCleared st (hwView M st) → hwCleared st' (hwView M st') := by
   induction h with
   | done _ => exact fun _ _ _ _ hC => hC
-  | carve dst childId req hF hDst hStep _ ih =>
+  | carve dst childId hF hDst hStep _ ih =>
     intro hB hFit hS hCm hC
     have hC1 := untypedRetypeObject_preserves_hwCleared M hB hF hStep hFit hS hC
     obtain ⟨hCm1, hFit1⟩ := untypedRetypeObject_preserves_regions hB hF hStep hFit hS hCm
@@ -614,12 +615,13 @@ theorem untypedRetypeObject_hwNewFramesZeroed (M : SeLe4n.GhostMemory) {src dst 
 
 /-- **A chain of carves makes only hardware-zero RAM frames.** -/
 theorem RetypeCarveChain.hwNewFramesZeroed (M : SeLe4n.GhostMemory) {src : CSpaceAddr}
-    {st st' : SystemState} (h : RetypeCarveChain src st st') :
+    {req : CarveRequest}
+    {st st' : SystemState} (h : RetypeCarveChain src req st st') :
     capabilityInvariantBundle st → untypedRegionsFit st → untypedRetypeStartsAtIndex st src →
       untypedRegionsCleared st → hwCleared st (hwView M st) → HwNewFramesZeroed M st st' := by
   induction h with
   | done s => exact fun _ _ _ _ _ => HwNewFramesZeroed.refl M s
-  | carve dst childId req hF hDst hStep _ ih =>
+  | carve dst childId hF hDst hStep _ ih =>
     intro hB hFit hS hCm hC
     obtain ⟨hCm1, hFit1⟩ := untypedRetypeObject_preserves_regions hB hF hStep hFit hS hCm
     have hC1 := untypedRetypeObject_preserves_hwCleared M hB hF hStep hFit hS hC

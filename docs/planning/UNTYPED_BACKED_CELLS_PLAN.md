@@ -4,7 +4,7 @@
 > **Status**: **ACTIVE** — registered at `v0.37.1`; UC1–UC5 landed
 > (`v0.37.2`–`v0.37.18`); UC6 landed at `v0.37.207`; UC7 landed at
 > `v0.37.216`; UC8.1 and UC8.2's first part landed together at
-> `v0.37.222`; the rest of UC8.2 and UC8.3–UC12 to come.
+> `v0.37.222`, UC8.2's second part at `v0.37.227`; UC8.3–UC12 to come.
 > **Baseline**: refreshed against `v0.37.202` (`3b142a8`). Every `file:line`
 > and reading below was re-read there. Each row re-measures its own cells and
 > citations as its first step (the owner's rule, 2026-12-06).
@@ -373,9 +373,25 @@ either order; each consumes only UC8.1.
   that PR: the boot refuses an untyped over a page the kernel's boot root maps
   (`untypedClearOfBootRoot`), the IPC buffer lookup answers only at its
   1024-byte alignment, and the window draws its ids in place.
-- **Second part (to come).** (A) proved arm by arm for the kernel's stores,
-  and (B)'s mapping facts (no writable mapping over a required byte; a
-  childless untyped capability covers no mapped page). UC8 closes with it.
+- **Second part, landed at `v0.37.227`.** The page invariant
+  `pagesBelowFreeIndex` (no page an object owns, a mapped page included, lies
+  above the free index of a RAM untyped capability covering it) is a
+  conjunct of every arm's stage (`MappingStage H`), and each kernel entry's
+  claim (`…_pagesBelowFreeIndex`, seven entries) gives it on the committed
+  state together with (A): the entry's writes keep the hardware's cleared
+  bytes (`ClearedStage`). It yields (B)'s mapping fact
+  (`mappedWritablePagesBelowFreeIndex`). The syscall entry, which can retype,
+  takes the retype's page premises (`retypePagePremises`: the capability
+  bundle, the regions fit, the **carve placement**, an owned page's bytes in a
+  RAM untyped's region lie in one of its carve records and the records lie
+  below every covering free index, and **R2**, the bytes a retype hands out are
+  required zero through its source alone), named premises WS-PK carries beside
+  B1, B2 and B4; boot proves them and the page invariant, and the witness run
+  satisfies the placement and R2 non-vacuously, a carved frame's page lying
+  in its record below the free index.  **R1**, the bytes a retype
+  hands out hold no owned page, was a premise until `v0.37.229` and is now a
+  theorem of the bundle, the bookkeeping and the placement
+  (`retypeHandOutOwnsNoPage_of_carvePlacement`).
 - **Moved to WS-PK** (coordinator, 2026-12-27): removing the carve's zeroing,
   and the `unifyPage`-only frame creation and MakePool's own zeroing with it.
   It waits for the TLB invariant, shootdown quiescence and the retype's

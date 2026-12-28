@@ -757,12 +757,12 @@ theorem untypedRetypeWindowCarves_chain_of_frame {st : SystemState} {src dst : C
     (C : RetypeWindowChecks st ids U req count ut0 a0) :
     ∀ (k j : Nat) (s : SystemState) (cap : Capability), j + k = count →
       RetypeWindowFrame st src dst ids U req count ut0 a0 j s cap →
-      RetypeCarveChain src s (untypedRetypeWindowCarves src dst ids req j k s)
+      RetypeCarveChain src req s (untypedRetypeWindowCarves src dst ids req j k s)
   | 0, _, s, _, _, _ => .done s
   | k + 1, j, s, cap, hjk, F => by
     obtain ⟨hA, F'⟩ := F.step C (by omega)
     unfold untypedRetypeWindowCarves
-    exact .carve (retypeChildSlot dst j) (ids j) req
+    exact .carve (retypeChildSlot dst j) (ids j)
       (F.carveIdFresh C (by omega)) (F.dstNz (by omega)) (untypedRetypeObject_of_admitted hA)
       (untypedRetypeWindowCarves_chain_of_frame C k (j + 1) _ _ (by omega) F')
 
@@ -982,7 +982,7 @@ carve's own checks. -/
 theorem untypedRetypeWindowResult_chain {src dst : CSpaceAddr} {req : CarveRequest}
     {count : Nat} {st : SystemState} (hR : st.retypeReady)
     (h : untypedRetypeWindowRefusal st src dst req count = none) :
-    ∃ s1, RetypeCarveChain src st s1 ∧
+    ∃ s1, RetypeCarveChain src req st s1 ∧
       untypedRetypeWindowResult src dst req count st =
         { s1 with idPools := drawObjIds st.idPools (windowUntypedId st src) count } := by
   obtain ⟨U, ut0, cap, a0, hU, C, F⟩ :=

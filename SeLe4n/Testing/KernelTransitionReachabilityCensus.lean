@@ -1454,6 +1454,10 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.HardwareRunWitness.t2
   , `SeLe4n.Kernel.HardwareRunWitness.i3
   , `SeLe4n.Kernel.HardwareRunWitness.t3
+  -- WS-UC UC8: the witness state holding a carved frame recorded as its
+  -- untyped's child (`HardwareRunWitness.w_placement_nonvacuous`), evidence
+  -- that the carve placement says something.
+  , `SeLe4n.Kernel.HardwareRunWitness.w
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).
   , `SeLe4n.Kernel.switchDomainOnCore

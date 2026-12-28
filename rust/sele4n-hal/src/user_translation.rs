@@ -419,7 +419,7 @@ pub fn apply_physical_write(write: PhysicalWrite) {
                 // Rust reference aliases (the kernel owns it as a thread's page
                 // and the Lean kernel names it only while carving it).
                 unsafe {
-                    core::ptr::write_bytes(page as *mut u8, 0, PAGE_BYTES as usize);
+                    crate::cache::zero_normal_memory(page as usize, PAGE_BYTES as usize);
                 }
             }
             #[cfg(not(target_arch = "aarch64"))]
@@ -479,7 +479,7 @@ pub fn apply_physical_write(write: PhysicalWrite) {
                 // which no Rust reference aliases: the Lean kernel names the
                 // range only while resetting the untyped that holds it.
                 unsafe {
-                    core::ptr::write_bytes(base as *mut u8, 0, bytes as usize);
+                    crate::cache::zero_normal_memory(base as usize, bytes as usize);
                 }
             }
             #[cfg(not(target_arch = "aarch64"))]

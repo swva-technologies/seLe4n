@@ -134,10 +134,9 @@
 //             CLOSED at AN9-G (DEF-R-HAL-L17): bounded WFE primitive
 //             `cpu::wfe_bounded` and `cpu::WFE_DEFAULT_TIMEOUT_TICKS`
 //             provide the required interrupt-wait timeout guard.
-// - R-HAL-L7  `dc_zva` options: `cache::dc_zva` uses
-//             `options(nostack)` without `preserves_flags` because
-//             hardware semantics for DC ZVA do not touch PSTATE flags
-//             (ARM ARM C6.2.62). The current encoding is correct.
+// - R-HAL-L7  `DC ZVA` options: `cache::zero_normal_memory` issues it
+//             with `options(nostack, preserves_flags)`: DC ZVA writes
+//             memory and leaves PSTATE's flags alone (ARM ARM C6.2.83).
 // - R-HAL-L8  Hard-coded GIC base: `GICD_BASE`/`GICC_BASE` are BCM2712
 //             constants (`Board.lean`). A generic `PlatformConfig` API
 //             would parameterize these.

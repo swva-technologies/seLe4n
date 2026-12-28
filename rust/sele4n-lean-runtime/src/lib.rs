@@ -540,16 +540,21 @@ pub unsafe fn ctor_set(o: Obj, i: usize, v: Obj) {
 ///
 /// # Safety
 ///
-/// `o` must be a live constructor object with eight scalar bytes at `offset`.
+/// `o` must be a live constructor object with eight scalar bytes at `offset`,
+/// a multiple of eight.
 #[must_use]
 pub unsafe fn ctor_get_u64(o: Obj, offset: usize) -> u64 {
-    // SAFETY: forwarded from the caller; constructor scalars are 8-aligned here
-    // because every caller's offset is a multiple of eight.
+    debug_assert!(offset.is_multiple_of(8));
+    // One aligned load: objects are 8-aligned (`word_after_header` reads
+    // their fields the same way) and `offset` is a multiple of eight.  The
+    // target requires strict alignment, so an unaligned read would be eight
+    // byte loads and seven merges.
+    // SAFETY: forwarded from the caller.
     unsafe {
         o.cast::<u8>()
             .add(HEADER_BYTES + offset)
             .cast::<u64>()
-            .read_unaligned()
+            .read()
     }
 }
 
@@ -558,14 +563,17 @@ pub unsafe fn ctor_get_u64(o: Obj, offset: usize) -> u64 {
 ///
 /// # Safety
 ///
-/// `o` must be a live constructor object with eight scalar bytes at `offset`.
+/// `o` must be a live constructor object with eight scalar bytes at `offset`,
+/// a multiple of eight.
 pub unsafe fn ctor_set_u64(o: Obj, offset: usize, v: u64) {
-    // SAFETY: forwarded from the caller, as for `ctor_get_u64`.
+    debug_assert!(offset.is_multiple_of(8));
+    // One aligned store, as for `ctor_get_u64`.
+    // SAFETY: forwarded from the caller.
     unsafe {
         o.cast::<u8>()
             .add(HEADER_BYTES + offset)
             .cast::<u64>()
-            .write_unaligned(v);
+            .write(v)
     }
 }
 
