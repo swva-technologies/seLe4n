@@ -713,6 +713,13 @@ theorem untypedRetypeWindowCodeNat_eq_ofWords (src dst : CSpaceAddr) (untypedId 
         (i + 1) c _ (by rw [untypedRetypePerformAt_idPools])
     · rw [dite_eq_right hAdm, ite_eq_right (by rw [← hA]; exact hAdm)]
 
+/-- **The window's id draw as one write** (WS-UC UC8): the state with the
+window's ids drawn from the untyped's pool.  Out of line, so the window hands
+it the state it owns and the record is updated in place rather than rebuilt. -/
+@[noinline] def _root_.SeLe4n.Model.SystemState.withWindowIdsDrawn (st : SystemState) (untypedId : SeLe4n.ObjId)
+    (count : Nat) : SystemState :=
+  { st with idPools := drawObjIds st.idPools untypedId count }
+
 /-- **`untypedRetypeWindowCodeNat` counted in words** (WS-UC UC7): the carve `i`
 and the carves left `c` are words, the slot read off the destination's word
 and the id at a word index (`windowObjIdW`), so the loop makes no number
@@ -721,7 +728,7 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (untypedId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (count : Nat) (i c : UInt64) (st : SystemState) : SystemState :=
-  if _hc : c = 0 then { st with idPools := drawObjIds st.idPools untypedId count }
+  if _hc : c = 0 then st.withWindowIdsDrawn untypedId count
   else if h : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
       ⟨dstCnode, ⟨dstSlot.word + i⟩⟩ (windowObjIdW st.idPools untypedId i) k n = true then
     untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
@@ -729,7 +736,7 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
       (untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + i⟩
         (windowObjIdW st.idPools untypedId i) k n dom core st
         (untypedRetypeAdmittedCode_room h))
-  else { st with idPools := drawObjIds st.idPools untypedId count }
+  else st.withWindowIdsDrawn untypedId count
   termination_by c.toNat
   decreasing_by
     have hc' : ¬ c = 0 := by assumption
