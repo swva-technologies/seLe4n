@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import SeLe4n.Kernel.Lifecycle.Invariant.HardwareRun
+import SeLe4n.Model.MappingRecords
 
 /-!
 # Every page the kernel or a thread can store into lies below the free index
@@ -53,11 +54,20 @@ theorem _root_.SeLe4n.Model.KernelObject.ownsPage_of_mappingView_eq {o o' : Kern
     simp_all [KernelObject.mappingView, KernelObject.objectType, KernelObject.ownsPage,
       VSpaceRoot.lookup]
 
-/-- **`a` is a byte of a page some object of `st` owns.** -/
+/-- **`a` is a byte of a page some object of `st` owns**: one of the
+`pageBytes` bytes from the page's base, the offset taken in machine words, as
+the kernel computes a table entry's address (`tableEntryAddress`). -/
 def _root_.SeLe4n.Model.SystemState.objectPage (st : SystemState) (a : SeLe4n.PAddr) : Prop :=
   ∃ (oid : SeLe4n.ObjId) (o : KernelObject) (p : SeLe4n.PAddr),
-    st.objects[oid]? = some o ∧ o.ownsPage p ∧
-    p.toNat ≤ a.toNat ∧ a.toNat < p.toNat + SeLe4n.pageBytes
+    st.objects[oid]? = some o ∧ o.ownsPage p ∧ (a.word - p.word).toNat < SeLe4n.pageBytes
+
+/-- A byte within a page's span from its base is a byte of the page. -/
+theorem pageOffset_lt_of_le {a p : SeLe4n.PAddr} (h1 : p.toNat ≤ a.toNat)
+    (h2 : a.toNat < p.toNat + SeLe4n.pageBytes) : (a.word - p.word).toNat < SeLe4n.pageBytes := by
+  have hp : p.word.toNat = p.toNat := rfl
+  have ha : a.word.toNat = a.toNat := rfl
+  have : p.word ≤ a.word := by rw [UInt64.le_iff_toNat_le, hp, ha]; exact h1
+  rw [UInt64.toNat_sub_of_le _ _ this, hp, ha]; omega
 
 /-- **Every owned page lies below every covering free index**: no byte of a page
 an object owns is one the state requires zero. -/
@@ -114,7 +124,103 @@ theorem mappedWritablePagesBelowFreeIndex_of_pagesBelowFreeIndex {st : SystemSta
           · cases hRes
         · cases hRes
       · cases hRes
-  exact h a ⟨rid, _, paddr, hO, .inr ⟨vaddr, perms, hLook⟩, h1, h2⟩
+  exact h a ⟨rid, _, paddr, hO, .inr ⟨vaddr, perms, hLook⟩, pageOffset_lt_of_le h1 h2⟩
+
+/-! ## Steps that keep every object's mapping facts -/
+
+/-- An object of an untyped's kind holding an untyped's mapping facts is an
+untyped over the same region. -/
+theorem untyped_of_kind_view {pre post : KernelObject} {ut : UntypedObject}
+    (hq : post = .untyped ut) (hT : post.objectType = pre.objectType)
+    (hV : post.mappingView = pre.mappingView) :
+    ∃ u, pre = .untyped u ∧ u.regionBase = ut.regionBase ∧ u.regionSizeWord = ut.regionSizeWord ∧
+      u.isDevice = ut.isDevice := by
+  subst hq
+  cases pre <;> simp_all [KernelObject.objectType, KernelObject.mappingView]
+
+/-- **A step that keeps every object's mapping facts requires no new byte**: it
+keeps every slot's capability and every untyped's region. -/
+theorem requiredFrom_of_mappingFactsKept {st st' : SystemState} (hK : st.mappingFactsKept st') :
+    requiredFrom st st' := by
+  rintro a ⟨r, cap, oid, ut, hc, ht, ho, hd, h1, h2⟩
+  have hc' : st.slotCapAt r = some cap := by
+    rw [SystemState.slotCapAt_eq_bind] at hc ⊢
+    rcases hK r.cnode with e | ⟨pre, post, hp, hq, hT, hn, hsl, -⟩
+    · rw [← e]; exact hc
+    · rw [hq] at hc; rw [hp]
+      simpa [(KernelObject.slots_eq_of_tcbSlots hT hn hsl).1] using hc
+  rcases hK oid with e | ⟨pre, post, hp, hq, hT, -, -, hm⟩
+  · exact ⟨r, cap, oid, ut, hc', ht, e ▸ ho, hd, h1, h2⟩
+  · rw [ho] at hq; cases hq
+    obtain ⟨u, rfl, hb, hs, hdv⟩ := untyped_of_kind_view rfl hT hm
+    refine ⟨r, cap, oid, u, hc', ht, hp, hdv ▸ hd, ?_, ?_⟩
+    · rw [hb]; exact h1
+    · have : u.regionSize = ut.regionSize := by
+        unfold UntypedObject.regionSize; rw [hs]
+      rw [hb, this]; exact h2
+
+/-- **A step that keeps every object's mapping facts owns no new page.** -/
+theorem pagesFrom_of_mappingFactsKept {st st' : SystemState} (hK : st.mappingFactsKept st') :
+    pagesFrom st st' := by
+  rintro a ⟨oid, o, p, ho, hp, hw⟩
+  rcases hK oid with e | ⟨pre, post, hpre, hq, hT, -, -, hm⟩
+  · exact ⟨oid, o, p, e ▸ ho, hp, hw⟩
+  · rw [ho] at hq; cases hq
+    exact ⟨oid, pre, p, hpre, (KernelObject.ownsPage_of_mappingView_eq hm hT p).mp hp, hw⟩
+
+/-- A step that keeps the objects requires no new byte. -/
+theorem requiredFrom_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects) :
+    requiredFrom st st' :=
+  requiredFrom_of_mappingFactsKept fun oid => .inl (by rw [hO])
+
+/-- A step that keeps the objects owns no new page. -/
+theorem pagesFrom_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects) :
+    pagesFrom st st' :=
+  pagesFrom_of_mappingFactsKept fun oid => .inl (by rw [hO])
+
+/-! ## Steps that write slots -/
+
+/-- **Every untyped capability after a step is covered by one before it**: each
+capability a slot holds after the step that names a RAM untyped requires no byte
+some capability before it to the same untyped did not — one with an index no
+higher, or the region already used up. -/
+def untypedCapsCovered (st st' : SystemState) : Prop :=
+  ∀ (r : SlotRef) (cap : Capability) (oid : SeLe4n.ObjId) (ut : UntypedObject),
+    st'.slotCapAt r = some cap → cap.target = .object oid →
+    st'.objects[oid]? = some (KernelObject.untyped ut) → ut.isDevice = false →
+    ut.regionSize ≤ cap.freeIndex ∨
+      ∃ (r₀ : SlotRef) (cap₀ : Capability), st.slotCapAt r₀ = some cap₀ ∧
+        cap₀.target = .object oid ∧ cap₀.freeIndex ≤ cap.freeIndex
+
+/-- Every key holds what it held, or an object holding no mapping facts before and
+after: what a write of slot holders (CNodes, threads) alone is. -/
+def slotHoldersOnly (st st' : SystemState) : Prop :=
+  ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
+    ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
+      pre.mappingView = (none, none, none, (none, none)) ∧
+      post.mappingView = (none, none, none, (none, none))
+
+/-- **A write of slot holders alone owns no new page.** -/
+theorem pagesFrom_of_slotHoldersOnly {st st' : SystemState} (h : slotHoldersOnly st st') :
+    pagesFrom st st' := by
+  rintro a ⟨oid, o, p, ho, hp, hw⟩
+  rcases h oid with e | ⟨pre, post, -, hq, -, hv⟩
+  · exact ⟨oid, o, p, e ▸ ho, hp, hw⟩
+  · rw [ho] at hq; cases hq
+    cases o <;> simp_all [KernelObject.mappingView, KernelObject.ownsPage]
+
+/-- **A write of slot holders alone, whose untyped capabilities are covered,
+requires no new byte.** -/
+theorem requiredFrom_of_slotHoldersOnly {st st' : SystemState} (h : slotHoldersOnly st st')
+    (hC : untypedCapsCovered st st') : requiredFrom st st' := by
+  rintro a ⟨r, cap, oid, ut, hc, ht, ho, hd, h1, h2⟩
+  have ho₀ : st.objects[oid]? = some (KernelObject.untyped ut) := by
+    rcases h oid with e | ⟨pre, post, -, hq, -, hv⟩
+    · rw [← e]; exact ho
+    · rw [ho] at hq; cases hq; simp [KernelObject.mappingView] at hv
+  rcases hC r cap oid ut hc ht ho hd with hF | ⟨r₀, cap₀, hc₀, ht₀, hle⟩
+  · omega
+  · exact ⟨r₀, cap₀, oid, ut, hc₀, ht₀, ho₀, hd, by omega, h2⟩
 
 /-! ## The cleared relation over a step's appended writes -/
 
@@ -184,5 +290,27 @@ theorem ClearedStage.of_confined {st st' : SystemState} {ws : List PhysicalWrite
     (hP : st'.pendingPhysicalWrites = st.pendingPhysicalWrites ++ ws) (hR : requiredFrom st st')
     (hC : ∀ w ∈ ws, ∀ a, w.stores a → ¬ clearedRequired st a) : ClearedStage st st' :=
   ⟨ws, hP, fun a h => .inl ⟨hR a h, fun w hw hs => hC w hw a hs (hR a h)⟩⟩
+
+/-- **Writes that store nothing keep the cleared bytes** when every byte the
+step newly requires zero is one of them zeroes: with no store among the writes,
+any zeroing of a byte is the last write reaching it. -/
+theorem HwStepKeepsCleared.of_noStores {st st' : SystemState} {ws : List PhysicalWrite}
+    (hNS : ∀ w ∈ ws, ∀ a, ¬ w.stores a)
+    (h : ∀ a, clearedRequired st' a → clearedRequired st a ∨ ∃ w ∈ ws, w.zeroes a) :
+    HwStepKeepsCleared st st' ws := by
+  intro a hR
+  rcases h a hR with h1 | ⟨w, hw, hz⟩
+  · exact .inl ⟨h1, fun w hw => hNS w hw a⟩
+  · obtain ⟨pre, post, rfl⟩ := List.append_of_mem hw
+    exact .inr ⟨pre, w, post, rfl, hz, fun w' hw' => hNS w' (by simp [hw']) a⟩
+
+/-- A step appending writes that store nothing, every byte it newly requires
+zero zeroed by one of them, is a cleared stage. -/
+theorem ClearedStage.of_noStores {st st' : SystemState} {ws : List PhysicalWrite}
+    (hP : st'.pendingPhysicalWrites = st.pendingPhysicalWrites ++ ws)
+    (hNS : ∀ w ∈ ws, ∀ a, ¬ w.stores a)
+    (h : ∀ a, clearedRequired st' a → clearedRequired st a ∨ ∃ w ∈ ws, w.zeroes a) :
+    ClearedStage st st' :=
+  ⟨ws, hP, HwStepKeepsCleared.of_noStores hNS h⟩
 
 end SeLe4n.Kernel
