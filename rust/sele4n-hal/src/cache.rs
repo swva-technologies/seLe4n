@@ -628,12 +628,17 @@ pub const fn zva_plan(base: usize, len: usize, dczid: u64) -> (usize, usize, usi
 /// fault).  `HCR_EL2.TDZ` is clear: the boot sets `HCR_EL2` to `RW` alone.
 pub unsafe fn zero_normal_memory(base: usize, len: usize) {
     let (head, blocks, block) = zva_plan(base, len, crate::read_sysreg!("dczid_el0"));
-    // SAFETY: the caller's contract covers every byte of the range.
-    unsafe { core::ptr::write_bytes(base as *mut u8, 0, head) };
-    let mut at = base + head;
-    let end = at + blocks;
+    // The range is memory the caller names, so `base + len` does not wrap and
+    // no address below it does: the arithmetic here wraps rather than carry
+    // an overflow check into the loop.
+    if head != 0 {
+        // SAFETY: the caller's contract covers every byte of the range.
+        unsafe { core::ptr::write_bytes(base as *mut u8, 0, head) };
+    }
+    let mut at = base.wrapping_add(head);
     // Four blocks a step while four fit: a page is 16 steps rather than 64.
-    while end - at >= 4 * block {
+    let quad = block.wrapping_mul(4);
+    for _ in 0..blocks.checked_div(quad).unwrap_or(0) {
         #[cfg(target_arch = "aarch64")]
         // SAFETY: four `block`-aligned blocks of the caller's Normal range,
         // each wholly inside it (`zva_plan`).
@@ -644,36 +649,39 @@ pub unsafe fn zero_normal_memory(base: usize, len: usize) {
                 "dc zva, {2}",
                 "dc zva, {3}",
                 in(reg) at,
-                in(reg) at + block,
-                in(reg) at + 2 * block,
-                in(reg) at + 3 * block,
+                in(reg) at.wrapping_add(block),
+                in(reg) at.wrapping_add(2 * block),
+                in(reg) at.wrapping_add(3 * block),
                 options(nostack, preserves_flags)
             );
         }
+        // The host has no `DC ZVA`; it stores the blocks.
         #[cfg(not(target_arch = "aarch64"))]
         // SAFETY: as for the head.
         unsafe {
-            core::ptr::write_bytes(at as *mut u8, 0, 4 * block);
+            core::ptr::write_bytes(at as *mut u8, 0, quad);
         }
-        at += 4 * block;
+        at = at.wrapping_add(quad);
     }
-    while at < end {
+    for _ in 0..(blocks % quad.max(1)).checked_div(block).unwrap_or(0) {
         #[cfg(target_arch = "aarch64")]
-        // SAFETY: `at` is a `block`-aligned address of the caller's Normal
-        // range, and the whole block lies inside it (`zva_plan`).
+        // SAFETY: a `block`-aligned block of the caller's Normal range,
+        // wholly inside it (`zva_plan`).
         unsafe {
             core::arch::asm!("dc zva, {0}", in(reg) at, options(nostack, preserves_flags));
         }
-        // The host has no `DC ZVA`; it stores the block.
         #[cfg(not(target_arch = "aarch64"))]
         // SAFETY: as for the head.
         unsafe {
             core::ptr::write_bytes(at as *mut u8, 0, block);
         }
-        at += block;
+        at = at.wrapping_add(block);
     }
-    // SAFETY: as for the head.
-    unsafe { core::ptr::write_bytes(end as *mut u8, 0, len - head - blocks) };
+    let tail = len.wrapping_sub(head).wrapping_sub(blocks);
+    if tail != 0 {
+        // SAFETY: as for the head; `at` is `base + head + blocks`.
+        unsafe { core::ptr::write_bytes(at as *mut u8, 0, tail) };
+    }
 }
 
 // ===========================================================================
