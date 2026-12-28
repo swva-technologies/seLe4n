@@ -368,7 +368,10 @@ either order; each consumes only UC8.1.
   entry keeps it across its recorded writes and (B) every entry keeps the TLB
   invariant, quiescence, `mappedWritablePagesBelowFreeIndex` and the retype's
   premises at its exit; a witness run meets both non-vacuously. Recorded: the
-  non-interference projection does not see IPC buffer stores (WS-PK).
+  non-interference projection does not see IPC buffer stores (WS-PK). Also in
+  that PR: the boot refuses an untyped over a page the kernel's boot root maps
+  (`untypedClearOfBootRoot`), the IPC buffer lookup answers only at its
+  1024-byte alignment, and the window draws its ids in place.
 - **Second part (to come).** (A) proved arm by arm for the kernel's stores,
   and (B)'s mapping facts (no writable mapping over a required byte; a
   childless untyped capability covers no mapped page). UC8 closes with it.

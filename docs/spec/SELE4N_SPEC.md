@@ -8462,6 +8462,18 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   (`HardwareRunWitness.hwRun_hypotheses_satisfiable`).  The carve keeps
   zeroing until (A) and (B) are proved unconditionally; (B)'s TLB, quiescence
   and retype-premise carries across every entry are WS-PK's.
+- **No boot untyped over a boot-root page; IPC buffers on their alignment**
+  (`v0.37.UC82`).  Each boot VSpace root the platform supplies names the
+  window of physical pages it maps (`BootVSpaceRootEntry.window`, every
+  mapping inside it), and `untypedPlacementRespected` refuses an untyped, RAM
+  or device memory alike, that overlaps a page of that window
+  (`untypedClearOfBootRoot`), so no reset or carve can clear or hand out a page
+  the kernel's boot root translates.  The RPi5, QEMU virt and simulator
+  configurations pass the check.  The IPC buffer lookup answers only at its
+  1024-byte alignment (`bufferFrameBase?`), so every buffer word lies inside
+  the buffer's frame.  A page table's clear overwrites its words in place
+  through a bounded copy (`WordArray.overwriteWithin`), which the allocation
+  census accepts by its shape.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
