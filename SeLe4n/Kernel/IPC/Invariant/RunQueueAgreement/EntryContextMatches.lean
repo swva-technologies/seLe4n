@@ -287,66 +287,35 @@ theorem contextMatchesCurrentOnCore_of_regContext {st st' : SystemState} {c : Co
       dsimp only
       rw [hR]; exact h
 
-/-- A TCB write that keeps the saved registers reads every thread back to one
-with the same saved registers. -/
-theorem updateTcb_registerContext_back (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
-    (hInv : st.objects.invExt) (hf : ∀ x, (f x).registerContext = x.registerContext)
-    (tid : SeLe4n.ThreadId) (tcb' : TCB) (h : (st.updateTcb t f).getTcb? tid = some tcb') :
-    ∃ tcb, st.getTcb? tid = some tcb ∧ tcb'.registerContext = tcb.registerContext := by
-  by_cases hx : t.toObjId = tid.toObjId
-  · obtain rfl := SeLe4n.ThreadId.toObjId_injective _ _ hx
-    rw [SystemState.updateTcb_getTcb?_self st t f hInv] at h
-    cases hT : st.getTcb? t with
-    | none => rw [hT] at h; cases h
-    | some x =>
-      rw [hT] at h
-      obtain rfl := Option.some.inj h
-      exact ⟨x, rfl, hf x⟩
-  · rw [SystemState.updateTcb_getTcb?_ne st t f hInv tid hx] at h
-    exact ⟨tcb', h, rfl⟩
-
-/-- Writing a thread's FP/SIMD context keeps every saved register. -/
-theorem writeFpContextToTcb_registerContext_back (st : SystemState) (o : SeLe4n.ThreadId)
-    (ctx : FpContext) (hInv : st.objects.invExt) (tid : SeLe4n.ThreadId) (tcb' : TCB)
-    (h : (Architecture.writeFpContextToTcb st o ctx).getTcb? tid = some tcb') :
-    ∃ tcb, st.getTcb? tid = some tcb ∧ tcb'.registerContext = tcb.registerContext :=
-  updateTcb_registerContext_back st o (fun t => { t with fpContext := ctx }) hInv (fun _ => rfl)
-    tid tcb' h
-
-/-- **The FP/SIMD switch keeps the core's match**: it writes a thread's FP/SIMD
-context and the core's FP owner, never a saved register or a bank. -/
+/-- **The FP/SIMD switch keeps the core's match**: it writes the core's FP owner,
+never a saved register or a bank. -/
 theorem fpAccessOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState) (c : CoreId)
-    (live : Option FpContext) (hInv : st.objects.invExt) (h : contextMatchesCurrentOnCore st c) :
-    contextMatchesCurrentOnCore (Architecture.fpAccessOnCore st c live).2 c := by
+    (h : contextMatchesCurrentOnCore st c) :
+    contextMatchesCurrentOnCore (Architecture.fpAccessOnCore st c).2 c := by
   unfold Architecture.fpAccessOnCore
   repeat' split
   all_goals first
     | exact h
     | exact contextMatchesCurrentOnCore_of_regContext (st := st) rfl rfl
         (fun _ _ ht => ⟨_, ht, rfl⟩) h
-    | exact contextMatchesCurrentOnCore_of_regContext (st := st)
-        (by simp [Architecture.writeFpContextToTcb, SystemState.updateTcb_scheduler])
-        (by simp only [Architecture.setFpOwner, Architecture.writeFpContextToTcb_machine]; rfl)
-        (fun tid tcb' ht => writeFpContextToTcb_registerContext_back st _ _ hInv tid tcb'
-          (by simp only [Architecture.setFpOwner_getTcb?] at ht; exact ht)) h
 
 /-- **The FP/SIMD entry keeps the executing core's bank its current thread's
 context.** -/
 theorem fpAccessEntryState_preserves_contextMatchesCurrentOnCore (coreId : UInt64)
     (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv : st.objects.invExt) (h : contextMatchesCurrentOnCore st c) :
     contextMatchesCurrentOnCore (activateThreadAt (CoreDispatch.settleResidencyAt
-      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2
         coreId) coreId) c := by
   simp only [activateThreadAt, CoreDispatch.settleResidencyAt, fpAccessEntryStep,
     Concurrency.saveCapturedTrapFrameAt, hc]
   have hSv := saveCapturedTrapFrame_preserves_objects_invExt st c frame hInv
   have hSc := saveCapturedTrapFrame_preserves_contextMatchesCurrentOnCore st c frame hInv h
   generalize Architecture.saveCapturedTrapFrame st c frame = S at hSv hSc
-  have hFI := fpAccessOnCore_invExt S c live hSv
-  have hF := fpAccessOnCore_preserves_contextMatchesCurrentOnCore S c live hSv hSc
-  generalize (Architecture.fpAccessOnCore S c live).2 = F at hFI hF
+  have hFI := fpAccessOnCore_invExt S c hSv
+  have hF := fpAccessOnCore_preserves_contextMatchesCurrentOnCore S c hSc
+  generalize (Architecture.fpAccessOnCore S c).2 = F at hFI hF
   have hDI := dispatchVacatedCore_preserves_objects_invExt c F hFI
   have hD := dispatchVacatedCore_preserves_contextMatchesCurrentOnCore F c hFI hF
   generalize dispatchVacatedCore F c = M at hDI hD

@@ -235,7 +235,7 @@ def runLockBridgeChecks : IO Unit := do
 
   IO.println "--- §4 Aggregator size verification ---"
   assertBool "the lock inventory has its full entry count"
-    (decide (SeLe4n.Kernel.Concurrency.lockPrimitives.length = 31))
+    (decide (SeLe4n.Kernel.Concurrency.lockPrimitives.length = 30))
   -- The partition, so a miscategorised entry cannot hide behind the total.
   assertBool "memory-model count = 1"
     (decide
@@ -252,11 +252,11 @@ def runLockBridgeChecks : IO Unit := do
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
           SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.rwLock)).length = 17))
-  assertBool "refinement count = 4"
+  assertBool "refinement count = 3"
     (decide
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
-          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 4))
+          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 3))
 
   IO.println "================================================"
   IO.println "All SM2.D.3 LockBridge RAII checks PASS."

@@ -1893,13 +1893,15 @@ private def runOverflowDeliveryWitnesses : IO Unit := do
       assertBool "12 RUNS: ...naming exactly the slots the decode reads"
         (Kernel.Architecture.IpcBufferRead.expandRuns runs ==
           Kernel.Architecture.IpcBufferRead.callerOverflowAddrs st0 peerTid sevenRegisters)
+      -- A buffer address off the buffer's 1024-byte alignment, which would put
+      -- the buffer's last words past its frame's page: the lookup finds no
+      -- buffer, so the entry reads nothing (`bufferFrameBase?`).
       let tcbS := { tcb with ipcBuffer := SeLe4n.VAddr.ofNat (8192 + 4096 - 16 - 40) }
       let stS : SystemState :=
         { st0 with objects := st0.objects.insert peerTid.toObjId (.tcb tcbS) }
       let runsS := Kernel.Architecture.IpcBufferRead.overflowRuns stS tcbS 3
-      assertBool "12 RUNS: a buffer straddling a page boundary is two runs"
-        (runsS == [(SeLe4n.PAddr.ofNat (txBufferPA + 4096 - 16), 2),
-                   (SeLe4n.PAddr.ofNat (txBufferPA + 4096), 1)])
+      assertBool "12 RUNS: a buffer address off the buffer's alignment resolves no run"
+        runsS.isEmpty
   | none => assertBool "12 RUNS: the sender's TCB exists" false
   -- WS-ZA ZA5.2: the entry's synced words replace the last entry's, and model
   -- memory is never written: a thousand entries carrying overflow words leave
@@ -1932,6 +1934,24 @@ private def runOverflowDeliveryWitnesses : IO Unit := do
         (SeLe4n.PAddr.ofNat (rxOverflowPA + 8 * i)) (104 + i).toUInt64))
   assertBool "12: ...and the handler's frame reports thirteen"
     ((SeLe4n.Model.MessageInfo.decode (stagedFrame stD callerTid).x1.toNat).map (·.length) == some 13)
+  -- The same delivery to a receiver whose buffer address is off the buffer's
+  -- 1024-byte alignment: its last words would lie past the frame's page, so
+  -- the lookup finds no buffer and nothing is written (`bufferFrameBase?`,
+  -- `bufferFrameBase_wordWithinFrame`).  No entry leaves a thread such an address —
+  -- the buffer set refuses one — so this is a state built by hand.
+  let stU : SystemState :=
+    match stW.objects[callerTid.toObjId]? with
+    | some (.tcb tcb) =>
+        let tcbU : TCB :=
+          { tcb with ipcBuffer := SeLe4n.VAddr.ofNat (tcb.ipcBuffer.toNat + 4096 - 512 + 8) }
+        let objsU := stW.objects.insert callerTid.toObjId (.tcb tcbU)
+        { stW with objects := objsU }
+    | _ => stW
+  let stDU := Kernel.Architecture.stageWokenDelivery stU (some callerTid) 0
+  assertBool "12: a receiver buffer off the buffer's alignment is written nothing"
+    (SeLe4n.Testing.pendingWrites stDU).isEmpty
+  assertBool "12: ...and its frame's length is the inline four"
+    ((SeLe4n.Model.MessageInfo.decode (stagedFrame stDU callerTid).x1.toNat).map (·.length) == some 4)
   -- CONTROL: a receiver whose buffer is read-only receives only the inline four.
   match overflowSendRun false true with
   | .error e => assertBool s!"12 CONTROL: the read-only send runs (got .error {reprStr e})" false

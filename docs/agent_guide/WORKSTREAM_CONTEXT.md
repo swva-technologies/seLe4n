@@ -123,7 +123,15 @@ power of two, at least 512 B, holding its cells and range header), the ABI's
 size table is held to the compiled kernel by a boundary probe, and the retype
 window's and the id pools' arithmetic is words (`IdPools` carries its
 fewer-than-`2 ^ 32` count in its type). New code assumes those sizes, and a
-pools value made anywhere keeps the bound. UC8 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+pools value made anywhere keeps the bound. UC8.1 landed at `v0.37.222`: a
+retype through a childless capability first clears the region preemptibly
+(seL4's `resetUntypedCap`), boot untyped capabilities start full, and
+`untypedRegionsCleared` holds at boot and across the retype. New code that
+writes memory a frame or object covers must keep that fact; the carve still
+zeroes frames and tables until UC8.2 proves every store stays below the free
+index of each untyped capability covering it. UC8.2's first part landed with it: the cleared fact over the proof-only hardware memory (`hwView`)
+and `hwCleared_run`, conditional on every entry keeping it and the TLB and
+mapping facts; new code that records a physical write must keep `hwCleared`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object
@@ -1416,10 +1424,11 @@ tree's only final binary** (`rust/sele4n-hal/src/bin/sele4n_kernel.rs`,
 requires the `kernel_image` feature, and the HAL's build script passes
 `-T link.ld` to that binary's link alone and only when `target_os = "none"`.
 A new binary target gets its own `[[bin]]`, since declaring one disables
-auto-discovery.  (2) **A panic halts the system**: the `#[panic_handler]` is
-`gic::halt_all`, not the per-PE `cpu::fatal_halt`, and prints nothing because
-the UART writer takes a lock the panicking core may hold.  A Tier 3 anchor pins
-that body.  (3) **The image is checked as an image**, not as objects:
+auto-discovery.  (2) **A panic halts the system**: the `#[panic_handler]`
+prints the panic's `file:line:column` through the console's unlocked writer
+(the panicking core may hold the console lock) and then calls
+`gic::halt_all`, not the per-PE `cpu::fatal_halt`.  A Tier 3 anchor pins that
+body.  (3) **The image is checked as an image**, not as objects:
 `scripts/check_kernel_image.py` (the cross lane's step [7/7], required by
 `check_aarch64_cross_target.py`) refuses an entry other than `_start` at
 `link.ld`'s `ORIGIN`, any undefined symbol (weak ones too, which a static link
@@ -6891,49 +6900,36 @@ code may assume:
   fail-closed by design, not SM10.1 placeholders.
 - **The deployed reader-writer lock is the ticket-FIFO one, and each lock has
   its own refinement bridge** (WS-RR RR6, v0.34.50).  `STATIC_RW_LOCK_POOL` is
-  `[QueuedRwLock; 4]` — `build.rs` pins the element type, so a revert to the
-  CAS-retry `RwLock` fails the build — and the four `rw_lock_*` helpers pass
-  the executing PE's id, which the ticket protocol needs.  Four things new code
-  must respect.  (1) **Cite the right relation.**  `rwLockSim`
-  (`Locks/RwLockRefinement.lean`) relates the writer bit and the reader count
-  and says in as many words that the abstract `waiters` field is **not**
-  represented — honest for the CAS-retry lock, useless for a FIFO claim.  A
-  statement about the deployed lock's admission order goes through `queuedSim`
+  `[QueuedRwLock; 4]` — `build.rs` pins the element type — and the four
+  `rw_lock_*` helpers pass the executing PE's id, which the ticket protocol
+  needs.  The CAS-retry lock RR6.10 retired from the pool, and its bridge, were
+  deleted once no image linked them.  Four things new code must respect.
+  (1) **Cite the right relation.**  A statement about the deployed lock's
+  admission order goes through `queuedSim`
   (`Locks/QueuedRwLockRefinement.lean`), whose ghost ledger is pinned to the
   machine words by `QueuedTicketWf` and whose capstones are
   `RwLockState.refined_by_queuedRwLock` / `RwLockState.waiters_hold_queuedRwLock_tickets_in_order`.
   Those were proved **before** RR6.10 repointed the pool, so no released
   version carried an unrefined core lock, and the ordering is the rule for any
-  future lock switch: the refinement lands first.  (2) **Cite the premise-free
-  capstone.**  `rust_rwLock_refines_lean` and
-  `rust_rwLock_refines_lean_via_rustImplementsRwLock` still take
-  `ListBlockBisim` — which is their own conclusion, one block at a time — and
-  are kept only as the general forms.  The results that assert something are
-  the `_honest` ones (`RwLockState.refined_by_rust_rwLock_honest`,
-  `…_via_rustImplementsRwLock_honest`, `rust_rwLock_refines_lean_from_unheld`),
-  derived from the trace-shape predicate `honestBlock` through
-  `listHonestBlocks_listBlockBisim`.  The same shape rule applies to new
-  bridges: `queuedTrace_preserves_queuedSim` and
+  future lock switch: the refinement lands first.  (2) **No capstone assumes
+  its own conclusion.**  `queuedTrace_preserves_queuedSim` and
   `ticketTrace_preserves_ticketLockSim` are both stated so they do not assume
   their own per-block conclusion, and a bridge that does is shipping the defect
-  RR6 exists to remove.  (3) **`rw_lock.rs` is retained deliberately**, for
-  three reasons recorded in its own module docs: it is the Tier-5 oracle's
-  second implementation (the oracle drives *both* real locks and checks them
-  against each other, against the ticket interval, the served ticket's
-  liveness, the per-core withdrawal slots and the per-core held words, and
+  RR6 exists to remove.  (3) **The Tier-5 oracle compares the deployed lock
+  with the Lean model.**  It drives the real `QueuedRwLock` and checks it
+  against the Lean fold, the ticket interval, the served ticket's liveness, the
+  per-core withdrawal slots and the per-core held words, and its `state` word
   against `encodeRwLock` after every operation — and it *excludes*, counted
-  and under a ceiling
-  rather than silently, a trace that asks a core to acquire while its own
-  withdrawal is unclaimed, which parks on hardware and no single-threaded
-  replay can execute), it owns the `WRITER_BIT` / `READER_MASK` layout
-  `queued_rw_lock.rs` now imports rather than re-declares, and its D-4
-  refinement was *completed* rather than deleted.  It is not a fallback: the
-  kernel instantiates it nowhere.  (4) **The lock inventory is 25**, partitioned
-  1 memory-model + 6 TicketLock + 14 RwLock + 4 refinement (25 at RR6; WS-LC
-  LC1 added the withdrawal's three payoff entries and LC5 the two
-  cycle-denominated bounds; WS-SX SX50 removed the two writer-named copies
-  of reader theorems and the three happens-before components the
-  partial-order entry states together), and
+  and under a ceiling rather than silently, a trace that asks a core to
+  acquire while its own withdrawal is unclaimed, which parks on hardware and
+  no single-threaded replay can execute.  `queued_rw_lock.rs` declares the
+  `WRITER_BIT` / `READER_MASK` layout.  (4) **The lock inventory is 30**,
+  partitioned 1 memory-model + 9 TicketLock + 17 RwLock + 3 refinement (25 at
+  RR6; WS-LC LC1 added the withdrawal's three payoff entries and LC5 the two
+  cycle-denominated bounds; WS-SX SX50 removed the two writer-named copies of
+  reader theorems and the three happens-before components the partial-order
+  entry states together; WS-SX SX55 added the admission bounds; deleting the
+  CAS-retry lock removed its refinement entry), and
   `LOCK_THEOREM_COUNT` in `lock_bridge.rs` must equal
   `lockPrimitives_count` (`scripts/check_lock_ffi_symmetry.sh`, Tier 0).  The
   R-10 entry names the *liveness* theorem `rwLock_writer_liveness` — admission
@@ -6975,10 +6971,8 @@ code may assume:
   the alphabet bound carry it, and `lockContentionRun` carries it per step, so
   an accepted run supplies it for free.  (2) **`leave_waiters_implies_holder`
   has a third disjunct**, not a narrower hypothesis — withdrawing *is* a way to
-  leave the queue.  (3) **Both refinement bridges relate it.**  The CAS-retry
-  one honestly performs no atomic access (`opCorresponds.cancel_no_queue`,
-  `honestBlock.cancel_no_queue`) — a queueless lock has no queue for a
-  withdrawal to disturb.  The ticket-FIFO one (v0.34.52) carries it properly;
+  leave the queue.  (3) **The refinement bridge relates it.**  The ticket-FIFO
+  one (v0.34.52) carries it;
   see the next bullet, and the deployed lock carries it at v0.34.53 — the one
   after that.  (4) **Both 2PL unwinds emit one** since v0.34.54 — see the
   shrinking-phase bullet below.
@@ -7113,14 +7107,8 @@ code may assume:
   no branch and the one-outstanding-ticket contract (`ledgerCoresNodup`) was
   what ruled the call out — `queuedBlock` said so by having no shape rather
   than a fictional stutter, and that honest gap is the one the class
-  closure filled.  (3) **The CAS-retry `rw_lock.rs` has no such no-ops
-  and its bridge no longer claims them**: it keeps no holder bookkeeping, so
-  its four `honestBlock` `_noop` constructors and `opCorresponds.noop` —
-  each a `[]` block for a call on which that code performs an atomic access
-  — are gone, and its trace-level theorems cover exactly the traces that
-  respect its caller contract (acquire only while uninvolved, release only
-  what you hold), stated in its module docs.  **The `TicketLock` bridge
-  makes the same choice** (round 4 — the sweep this fix owed its sibling):
+  closure filled.  (3) **The `TicketLock` bridge claims no such no-ops**
+  (round 4):
   `ticket_lock.rs` has no per-core word, so a re-acquiring holder parks
   forever and a non-holder's release admits the next waiter under the
   holder; `ticketBlock`'s `tryAcquire_noop` / `release_noop` were the same
@@ -7137,8 +7125,7 @@ code may assume:
   core actually held) to the real ticket lock and holds every core's word
   to the spec's holders after each op (`check_holders`); a queued
   waiter's re-acquisition is issued to the ticket lock since the class
-  closure (it was issued to neither at round 2), and the CAS-retry lock
-  is sent neither call.  On the host a std thread stands in for a PE and the
+  closure (it was issued to neither at round 2).  On the host a std thread stands in for a PE and the
   per-CPU stub answers core 0 to every thread, so the bridge's cross-thread
   tests give each thread its own PE identity (`per_cpu::HostCoreIdentity`,
   test-only): several threads under one id are one PE issuing overlapping
@@ -7265,9 +7252,7 @@ code may assume:
   store, `queuedRequestModesSim` (a live request's recorded mode is
   `specModeOf` — the queued mode, or `write` for the held writer) as
   `queuedSim`'s seventh conjunct, carried through the promotion with INV-R3;
-  the withdrawal block is `withdrawOps ++ cancelPromoteFrom`, the CAS-retry
-  bridge's `cancel_promoting` carries the run as a promoting release does,
-  and a `Holding` withdrawal has no block of its own — it is the deferred
+  the withdrawal block is `withdrawOps ++ cancelPromoteFrom`, and a `Holding` withdrawal has no block of its own — it is the deferred
   half of the entry the promoting block already folded, which is what makes
   the served interval sound to fold again.  (5) **The gates ask the lock.**
   The oracle holds each withdrawal's verdict to the spec's (`expect_outcome`:
@@ -7557,12 +7542,12 @@ code may assume:
   propositions, not registrations.**
   `SeLe4n/Kernel/Concurrency/PhaseTheoremManifest.lean` registers one entry per
   phase SM0..SM10, each naming the theorem inventories that phase owns.  Those
-  inventories hold **832 entries**, of which **668 are theorems**: the
-  inventories register a phase's whole surface, so 164 entries are `def`s —
+  inventories hold **831 entries**, of which **670 are theorems**: the
+  inventories register a phase's whole surface, so 161 entries are `def`s —
   lock-set footprints, per-core invariant predicates,
   WCRT cost functions — and
   every inventory's construction macro proves only that the name *resolves*,
-  never that its type is a `Prop`.  **Quote 668, and quote it as theorems; 832
+  never that its type is a `Prop`.  **Quote 670, and quote it as theorems; 831
   is the entry count.**  A `List.length` cannot tell the two apart, so the
   propositionality census at the end of that module resolves each identifier
   against the environment and fails elaboration on drift.  **Eight of the eleven

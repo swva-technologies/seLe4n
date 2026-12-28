@@ -675,18 +675,6 @@ def releaseSwitchedFpOwnerOnCore (c : CoreId) : BaseIO Unit := do
     let live ← Platform.FFI.ffiFpCaptureInto cell
     Platform.FFI.modifyGetKernelState (fun st => ((), Architecture.fpReleaseOnCore st c live))
 
-/-- **WS-BP BP7.9**: the live FP/SIMD values the executing core's registers hold
-for its recorded owner — `none` when the core owns nothing, since then the
-registers hold nothing the model tracks. -/
-def captureOwnedFp (coreId : UInt64) : BaseIO (Option SeLe4n.FpContext) := do
-  match coreIdOfUInt64? coreId with
-  | none => pure none
-  | some c =>
-    let st ← Platform.FFI.getKernelState
-    match Architecture.fpOwnerOf st c with
-    | none => pure none
-    | some _ => some <$> Platform.FFI.captureLiveFp
-
 /-- **WS-RR RR7.26**: the shared tail of the three state-committing per-core
 entries — record on the HAL what the committed post-state left running.
 

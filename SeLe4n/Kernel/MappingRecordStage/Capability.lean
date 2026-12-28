@@ -53,11 +53,10 @@ variable {st st' : SystemState}
 theorem objInv (P : MappingArmPremises st) : st.objects.invExt :=
   objects_invExt_of_capabilityInvariantBundle st P.caps
 
-/-- **The retype arm's premise**: the store's table invariant, the
-bookkeeping's agreement and the derivation tree's shape, all read off the
-arms' premises. -/
+/-- **The retype arm's premise**: the store's table invariant and the
+bookkeeping's agreement, read off the arms' premises. -/
 theorem retypeReady (P : MappingArmPremises st) : st.retypeReady :=
-  ⟨P.objInv, P.bookkeeping, P.caps.2.2.2.2.2.2.2⟩
+  ⟨P.objInv, P.bookkeeping⟩
 
 /-- A state with the same objects, derivation tree, ASID table and bookkeeping
 ghosts. -/

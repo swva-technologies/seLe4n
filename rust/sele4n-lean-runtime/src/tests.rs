@@ -331,6 +331,59 @@ fn copy_slice_clamps_and_grows_as_upstream() {
     assert_eq!(live(), before);
 }
 
+/// The bounded overwrite (`WordArray.overwriteWithin`): the whole of `src`
+/// copied from offset 0 to `dest_off`, with `dest_off + src.len() <=
+/// dest.len()`.  The census counts it as copy-if-shared, so the copy must
+/// keep `dest`'s size and, when `dest` is exclusive, be `dest` itself with
+/// nothing allocated, including a zero-length source and an offset at the end.
+#[test]
+fn bounded_copy_slice_writes_an_exclusive_destination_in_place() {
+    let before = live();
+    let mk = |b: &[u8]| {
+        let o = array::alloc_sarray(1, b.len(), b.len());
+        // SAFETY: `o` holds `b.len()` bytes.
+        unsafe { array::sarray_bytes_mut(o).copy_from_slice(b) };
+        o
+    };
+    // (src, dest, dest_off, expected)
+    type Case<'a> = (&'a [u8], &'a [u8], usize, &'a [u8]);
+    let cases: [Case<'_>; 5] = [
+        (b"ab", b"xyzw", 0, b"abzw"),
+        (b"ab", b"xyzw", 1, b"xabw"),
+        (b"ab", b"xyzw", 2, b"xyab"),
+        (b"", b"xyzw", 4, b"xyzw"),
+        (b"", b"", 0, b""),
+    ];
+    for (src, dest, dof, want) in cases {
+        let (s, d) = (mk(src), mk(dest));
+        let held = live();
+        // SAFETY: owned and borrowed byte arrays and scalar positions.
+        unsafe {
+            let r =
+                array::byte_array_copy_slice(s, boxed(0), d, boxed(dof), boxed(src.len()), true);
+            assert_eq!(r, d, "an exclusive destination is written in place");
+            assert_eq!(live(), held, "nothing is allocated");
+            assert_eq!(array::sarray_bytes(r), want);
+            dec(r);
+            dec(s);
+        }
+    }
+    // A shared destination is copied at its own size, and keeps its bytes.
+    let (s, d) = (mk(b"ab"), mk(b"xyzw"));
+    // SAFETY: as above; `d` is held twice and released twice.
+    unsafe {
+        inc(d);
+        let r = array::byte_array_copy_slice(s, boxed(0), d, boxed(2), boxed(2), true);
+        assert_ne!(r, d);
+        assert_eq!(array::sarray_bytes(r), b"xyab");
+        assert_eq!(array::sarray_bytes(d), b"xyzw");
+        dec(r);
+        dec(d);
+        dec(s);
+    }
+    assert_eq!(live(), before);
+}
+
 #[test]
 fn byte_array_push_and_copy_follow_sharing() {
     let before = live();

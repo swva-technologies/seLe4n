@@ -62,9 +62,9 @@ pub struct SyscallResponse {
 /// A label **below** `ERROR_LABEL_BASE` is not status at all: it is the
 /// delivered message's label, returned on the `Ok` response so a fault
 /// handler can read the `seL4_Fault_tag` it was sent (ABI v3).
-#[inline]
+#[inline(always)]
 pub fn decode_response(regs: [u64; 7]) -> KernelResult<SyscallResponse> {
-    let msg_info = MessageInfo::decode(regs[1]).map_err(|_| KernelError::InvalidMessageInfo)?;
+    let msg_info = MessageInfo::decode(regs[1])?;
     let label = msg_info.label();
     if label >= ERROR_LABEL_BASE {
         // The top-range carriage: label `ERROR_LABEL_BASE + d` names
@@ -97,7 +97,7 @@ pub fn decode_response(regs: [u64; 7]) -> KernelResult<SyscallResponse> {
 /// * **Every receive** (`Recv`, `NBRecv`, `Wait`, `NBWait`, `ReplyRecv`,
 ///   `NBSendRecv`, `NBSendWait`) — [`decode_received`]: the frame is the
 ///   received message, never a status, as libsel4's `seL4_Recv` returns it.
-#[inline]
+#[inline(always)]
 pub fn decode_issued(issued: Syscall, regs: [u64; 7]) -> KernelResult<SyscallResponse> {
     match issued {
         Syscall::Call => decode_response(regs),
@@ -121,9 +121,9 @@ pub fn decode_issued(issued: Syscall, regs: [u64; 7]) -> KernelResult<SyscallRes
 /// blocked is never resumed with a frame — the trap layer resumes the
 /// thread the committed state runs, and halts when the dispatch installed
 /// none (`sele4n-hal`'s `halt_after_unrestored_block`).
-#[inline]
+#[inline(always)]
 pub fn decode_received(regs: [u64; 7]) -> KernelResult<SyscallResponse> {
-    let msg_info = MessageInfo::decode(regs[1]).map_err(|_| KernelError::InvalidMessageInfo)?;
+    let msg_info = MessageInfo::decode(regs[1])?;
     Ok(SyscallResponse {
         x0: regs[0],
         msg_info,
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(outgoing.label(), MAX_LABEL);
         // `badgeReturnFrame`: the badge in `x0`, every other register the
         // caller's own.
-        let completed = [0x55, outgoing.encode().expect("in-field"), 11, 12, 0, 0, 0];
+        let completed = [0x55, outgoing.encode(), 11, 12, 0, 0, 0];
         for issued in [
             Syscall::ReplyRecv,
             Syscall::Recv,

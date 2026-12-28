@@ -848,11 +848,12 @@ private def ipcBufferDecodeTwoOverflowSlots : IO Unit := do
     A buffer at a non-page-aligned virtual address resolves through its
     containing page, and the offset within that page must reach the physical
     read — otherwise every slot would read the page's first word.  The pre-fix
-    read failed outright here (the address was not a mapping key). -/
+    read failed outright here (the address was not a mapping key).  The buffer
+    sits on its 1024-byte alignment, as the lookup requires. -/
 private def ipcBufferReadCarriesIntraPageOffset : IO Unit := do
-  -- Buffer 0x10 bytes into the mapped page at VA 0x10000 → PA 0x20000.
+  -- Buffer 0x400 bytes into the mapped page at VA 0x10000 → PA 0x20000.
   let st := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
-      (SeLe4n.VAddr.ofNat 0x10010) (SeLe4n.PAddr.ofNat 0x20000) true
+      (SeLe4n.VAddr.ofNat 0x10400) (SeLe4n.PAddr.ofNat 0x20000) true
   match ipcBufferReadMr st ⟨800⟩ 0 with
   | .ok _ => expect "a non-page-aligned IPC buffer resolves through its page" true
   | .error _ =>

@@ -452,7 +452,6 @@ deriving instance Inhabited for SeLe4n.Kernel.Concurrency.AccessMode
 
 deriving instance DecidableEq for SeLe4n.Kernel.Concurrency.RwLockOp
 
-deriving instance DecidableEq for SeLe4n.Kernel.Concurrency.ConcreteRwLockOp
 
 deriving instance Inhabited for SeLe4n.Kernel.Concurrency.LockKind
 

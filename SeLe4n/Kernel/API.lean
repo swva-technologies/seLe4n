@@ -34,7 +34,9 @@ import SeLe4n.Kernel.Capability.Invariant
 import SeLe4n.Kernel.Scheduler.Operations
 
 import SeLe4n.Kernel.Lifecycle.Operations
+import SeLe4n.Kernel.Lifecycle.Operations.RetypeReset
 import SeLe4n.Kernel.Lifecycle.Invariant
+import SeLe4n.Kernel.Lifecycle.Invariant.RegionsCleared
 import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.InformationFlow.Projection
@@ -3850,7 +3852,7 @@ noncomputable def retypeWindowRefusalNat (size offset count : Nat) : Option Kern
 the word `1 <<< radix`, below `2 ^ 58` since a CNode's radix is at most 57
 (`CNode.radixWidth_le`), and the offset and count are words, so no check makes
 a heap number (`retypeWindowRefusal_eq`). -/
-def retypeWindowRefusal (radix : Nat) (offset count : UInt64) : Option KernelError :=
+@[inline] def retypeWindowRefusal (radix : Nat) (offset count : UInt64) : Option KernelError :=
   let size : UInt64 := 1 <<< UInt64.ofNat radix
   if size - 1 < offset then some (.rangeError 0 (size - 1))
   else if count < 1 ∨ UInt64.ofNat Concurrency.retypeFanOutLimit < count then
@@ -4232,7 +4234,7 @@ noncomputable def untypedRetypeFromCap (tid : SeLe4n.ThreadId) (executingCore : 
         match resolveRetypeSlots tid srcAddr rootAddr args.nodeIndex args.nodeDepth
             args.nodeOffset args.numObjects st with
         | .error e => .error e
-        | .ok (src, dst) => untypedRetypeWindow src dst req args.numObjects st
+        | .ok (src, dst) => untypedRetypeInvoke src dst req args.numObjects st
 
 /-- A retype whose message is short is `seL4_TruncatedMessage` whether or not it
 names its root: seL4 answers both with the one error. -/
@@ -4707,7 +4709,7 @@ theorem untypedRetypeFromCap_ok (tid : SeLe4n.ThreadId) (ec : Concurrency.CoreId
       carveRequestOf? st ec args.newType args.sizeBits = .ok req ∧
       resolveRetypeSlots tid srcAddr rootAddr args.nodeIndex args.nodeDepth args.nodeOffset
         args.numObjects st = .ok (src, dst) ∧
-      untypedRetypeWindow src dst req args.numObjects st = .ok ((), st') := by
+      untypedRetypeInvoke src dst req args.numObjects st = .ok ((), st') := by
   unfold untypedRetypeFromCap at h
   cases hRt : root? with
   | none => rw [hRt] at h; cases h
@@ -4733,22 +4735,59 @@ theorem untypedRetypeFromCap_ok (tid : SeLe4n.ThreadId) (ec : Concurrency.CoreId
         simp only at h
         exact ⟨args, rootAddr, req, src, dst, rfl, rfl, hQ, hR, h⟩
 
-/-- **A successful `.untypedRetype` is a chain of successful carves, each at a
-fresh id, and a draw of their ids** (`untypedRetypeWindow_ok`), on a store
-`retypeReady` holds of (WS-SX SX53.1 part 5): every invariant a single carve and
-the draw keep, the arm keeps (`RetypeWindowSteps.preserves`,
-`RetypeWindowSteps.rel`). -/
+/-- **What a successful `.untypedRetype` writes, through the capability slot
+it invokes**: its reset's steps and, where the reset finished, a chain of
+successful carves at fresh ids and a draw of their ids
+(`untypedRetypeInvoke_steps`, WS-UC UC8), on a store `retypeReady` holds of
+(WS-SX SX53.1 part 5). -/
+def RetypeArmSteps (st st' : SystemState) : Prop :=
+  ∃ src, RetypeInvokeSteps src st st'
+
+/-- **An invariant the reset's writes, every carve and the draw keep, the arm
+keeps.** -/
+theorem RetypeArmSteps.preserves {P : SystemState → Prop}
+    (K : ∀ src, RetypeResetKeeps src P)
+    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
+      untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
+    (hDraw : ∀ {s : SystemState} (pools : IdPools), P s → P { s with idPools := pools })
+    {st st' : SystemState} (h : RetypeArmSteps st st') (hP : P st) : P st' := by
+  obtain ⟨src, h⟩ := h
+  exact h.preserves (K src) hKeep hDraw hP
+
+/-- **What the reset's writes, every carve and the draw do, the arm does.** -/
+theorem RetypeArmSteps.rel {P : SystemState → Prop} {R : SystemState → SystemState → Prop}
+    (hRefl : ∀ s, R s s) (hTrans : ∀ {a b c}, R a b → R b c → R a c)
+    (K : ∀ src, RetypeResetKeeps src P)
+    (hClear : ∀ {s : SystemState} (src : CSpaceAddr) (ut : UntypedObject) (fi : UInt64),
+      ResetClearAt src s ut fi → P s → R s (untypedResetClear ut fi s))
+    (hLower : ∀ {s : SystemState} (src : CSpaceAddr) (cn : CNode) (cap : Capability)
+      (utId : SeLe4n.ObjId) (ut : UntypedObject) (idx : Nat),
+      s.objects[src.cnode]? = some (.cnode cn) → cn.lookup src.slot = some cap →
+      cap.target = .object utId → s.objects[utId]? = some (.untyped ut) →
+      hasCdtChildren s src = false → P s → R s (setCapFreeIndex s src idx))
+    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
+      untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
+    (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
+      untypedRetypeObject src childId dst req s = .ok ((), s1) → R s s1)
+    (hDraw : ∀ {s : SystemState} (pools : IdPools), P s → R s { s with idPools := pools })
+    {st st' : SystemState} (h : RetypeArmSteps st st') (hP : P st) : R st st' := by
+  obtain ⟨src, h⟩ := h
+  exact h.rel hRefl hTrans (K src) (hClear src) (hLower src) hKeep hStep hDraw hP
+
+/-- **A successful `.untypedRetype` is its reset's steps and a chain of
+successful carves, each at a fresh id, and a draw of their ids**
+(`untypedRetypeInvoke_steps`), on a store `retypeReady` holds of (WS-SX SX53.1
+part 5): every invariant the reset's writes, a single carve and the draw keep,
+the arm keeps (`RetypeArmSteps.preserves`, `RetypeArmSteps.rel`). -/
 theorem untypedRetypeFromCap_chain {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     {srcAddr : SeLe4n.CPtr} {root? : Option SeLe4n.CPtr}
     {args? : Except KernelError UntypedRetypeArgs} {st st' : SystemState}
     (hReady : st.retypeReady)
     (h : untypedRetypeFromCap tid ec srcAddr root? args? st = .ok ((), st')) :
-    RetypeWindowSteps st st' := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, hW⟩ :=
+    RetypeArmSteps st st' := by
+  obtain ⟨_, _, _, src, _, _, _, _, _, hW⟩ :=
     untypedRetypeFromCap_ok tid ec srcAddr root? args? st st' h
-  obtain ⟨hRef, hEq⟩ := untypedRetypeWindow_ok hW
-  rw [hEq]
-  exact untypedRetypeWindowResult_steps hReady hRef
+  exact ⟨src, untypedRetypeInvoke_steps hReady hW⟩
 
 /-- **WS-ZA ZA5.4 part 17: the `.untypedRetype` arm preserves the capability
 bundle** — every carve of the window keeps every conjunct
@@ -4761,6 +4800,7 @@ theorem untypedRetypeFromCap_preserves_capabilityInvariantBundle (tid : SeLe4n.T
     (h : untypedRetypeFromCap tid ec srcAddr root? args? st = .ok ((), st')) :
     capabilityInvariantBundle st' :=
   (untypedRetypeFromCap_chain hReady h).preserves
+    (fun _ => RetypeResetKeeps.capabilityInvariantBundle _)
     (fun hP hF hC => untypedRetypeObject_preserves_capabilityInvariantBundle _ _ _ _ _ _ hP hF hC)
     (fun _ hP => hP) hInv
 
@@ -6372,6 +6412,9 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
     case object _ =>
       exact ((untypedRetypeFromCap_chain hReady hStep).preserves
         (P := fun s => s.objects.invExt ∧ ipcInvariantFull s)
+        (fun _ => ⟨fun ut fi hP => ⟨hP.1, ipcInvariantFull_of_objects_eq rfl hP.2⟩,
+          fun cn _ _ _ idx hO hL _ _ _ hP =>
+            (setCapFreeIndex_preserves_ipcInvariantFull _ cn _ idx _ hP.1 hP.2 hO hL).symm⟩)
         (fun hP hF hC => ⟨untypedRetypeObject_preserves_objects_invExt hP.1 hF hC,
           untypedRetypeObject_preserves_ipcInvariantFull _ _ _ _ _ _ hP.1 hP.2 hF hC⟩)
         (fun {s} _ hP => ⟨hP.1, ipcInvariantFull_of_objects_eq (st := s) rfl hP.2⟩)

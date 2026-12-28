@@ -25,7 +25,7 @@
 //!          bounded window, or the system halts (WS-BP BP6.3)
 
 /// Kernel version string — matches Lean lakefile.toml version.
-const KERNEL_VERSION: &str = "0.37.220";
+const KERNEL_VERSION: &str = "0.37.224";
 
 /// **PR #889 review round 21**: how many PEs the linked Lean kernel declares.
 ///
@@ -110,8 +110,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     crate::uart::init_boot_uart();
     crate::kprintln!();
     crate::kprintln!(
-        "seLe4n v{} booting on {}",
+        "seLe4n v",
         KERNEL_VERSION,
+        " booting on ",
         crate::board::BOARD.name
     );
     crate::kprintln!("  ARM64 / Cortex-A76");
@@ -123,14 +124,18 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // halts rather than guess (WS-BP BP5.5).
     let el = crate::registers::read_current_el();
     crate::kprintln!(
-        "[boot] Entered at EL{}, running at EL{}",
+        "[boot] Entered at EL",
         (entry_el >> 2) & 0x3,
+        ", running at EL",
         el
     );
     match crate::psci::select_conduit(entry_el) {
-        Some(conduit) => crate::kprintln!("[boot] PSCI conduit: {:?}", conduit),
+        Some(conduit) => crate::kprintln!("[boot] PSCI conduit: ", conduit),
         None => {
-            crate::kprintln!("[boot] FATAL: unrecognised entry level {:#x}", entry_el);
+            crate::kprintln!(
+                "[boot] FATAL: unrecognised entry level ",
+                crate::uart::hex(entry_el)
+            );
             crate::cpu::fatal_halt();
         }
     }
@@ -140,8 +145,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // so it executes on every build profile.
     crate::per_cpu::check_per_cpu_invariants();
     crate::kprintln!(
-        "[boot] per-cpu data verified ({} cores)",
-        crate::per_cpu::PER_CPU_DATA.len()
+        "[boot] per-cpu data verified (",
+        crate::per_cpu::PER_CPU_DATA.len(),
+        " cores)"
     );
 
     // WS-SM SM1.I audit-pass-4 (defense-in-depth for early-boot EL1
@@ -176,8 +182,8 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         crate::registers::write_tpidr_el1(boot_per_cpu);
         crate::barriers::isb();
         crate::kprintln!(
-            "[boot] TPIDR_EL1 set early (Phase 1) to PER_CPU_DATA[0] = {:#x}",
-            boot_per_cpu
+            "[boot] TPIDR_EL1 set early (Phase 1) to PER_CPU_DATA[0] = ",
+            crate::uart::hex(boot_per_cpu)
         );
     }
 
@@ -191,8 +197,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // must lie in the kernel's reserved extent and outside the image.
     crate::mmu::init_mmu(dtb_ptr);
     crate::kprintln!(
-        "[boot] MMU enabled (identity map, kernel extent to {:#x})",
-        crate::mmu::KERNEL_RESERVED_END
+        "[boot] MMU enabled (identity map, kernel extent to ",
+        crate::uart::hex(crate::mmu::KERNEL_RESERVED_END),
+        ")"
     );
 
     // Set VBAR_EL1 to exception vector table.  WS-SM SM1.C.2 extracted
@@ -219,9 +226,11 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     crate::kprintln!("[boot] Initializing the GICv2...");
     crate::gic::init_gic();
     crate::kprintln!(
-        "[boot] GIC initialized (distributor {:#x}, CPU interface {:#x})",
-        crate::gic::GICD_BASE,
-        crate::gic::GICC_BASE
+        "[boot] GIC initialized (distributor ",
+        crate::uart::hex(crate::gic::GICD_BASE),
+        ", CPU interface ",
+        crate::uart::hex(crate::gic::GICC_BASE),
+        ")"
     );
 
     // WS-SM SM7.B.3: register the `.tlbShootdownReq` (INTID 1) handler in
@@ -273,8 +282,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     }
     #[cfg(feature = "smp_exercisers")]
     crate::kprintln!(
-        "[boot] Tier-4 exerciser agent SGI handler registered (INTID {})",
-        crate::smp_exercisers::AGENT_SGI_INTID
+        "[boot] Tier-4 exerciser agent SGI handler registered (INTID ",
+        crate::smp_exercisers::AGENT_SGI_INTID,
+        ")"
     );
 
     crate::kprintln!("[boot] Initializing timer (1000 Hz)...");
@@ -286,13 +296,14 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     match crate::timer::init_timer(crate::timer::DEFAULT_TICK_HZ) {
         Ok(()) => {}
         Err(e) => {
-            crate::kprintln!("[boot] FATAL: timer init failed: {}", e);
+            crate::kprintln!("[boot] FATAL: timer init failed: ", e);
             idle_loop();
         }
     }
     crate::kprintln!(
-        "[boot] Timer initialized ({} Hz counter, 1ms ticks)",
-        crate::timer::read_frequency()
+        "[boot] Timer initialized (",
+        crate::timer::read_frequency(),
+        " Hz counter, 1ms ticks)"
     );
 
     // -----------------------------------------------------------------------
@@ -364,11 +375,11 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         crate::registers::write_tpidr_el1(boot_per_cpu);
         crate::barriers::isb();
         crate::kprintln!(
-            "[boot] TPIDR_EL1 re-confirmed at Phase 4: {:#x}",
-            boot_per_cpu
+            "[boot] TPIDR_EL1 re-confirmed at Phase 4: ",
+            crate::uart::hex(boot_per_cpu)
         );
         let live_id = crate::per_cpu::current_core_id_from_tpidr();
-        crate::kprintln!("[boot] current_core_id_from_tpidr() = {}", live_id);
+        crate::kprintln!("[boot] current_core_id_from_tpidr() = ", live_id);
     }
 
     // WS-BP BP6.2: IRQ delivery is NOT enabled here any more.  The boot core
@@ -402,6 +413,11 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // -----------------------------------------------------------------------
     #[cfg(feature = "hw_target")]
     let secondary_release = {
+        // The entry-word buffers are zero-filled (`.bss`); their `ByteArray`
+        // headers are written here, on the boot core alone, before the Lean
+        // library or any kernel entry can ask for one.
+        // SAFETY: no secondary is released and no Lean code has run.
+        unsafe { crate::user_translation::entry_word_buffers().install_headers() };
         // WS-BP BP2.3/BP2.4: initialize the Lean library, halting the system
         // if it refuses, then enter the kernel with the proof that it ran.
         #[cfg(not(feature = "lean_init_refusal_probe"))]
@@ -421,8 +437,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         // WS-SX SX5.3 (D15): the writes the boot owed — the root server's
         // page scrubs and descriptors — performed before the install.
         crate::kprintln!(
-            "[boot] Phase 5: {} owed boot physical write(s) performed",
-            crate::ffi::boot_physical_writes()
+            "[boot] Phase 5: ",
+            crate::ffi::boot_physical_writes(),
+            " owed boot physical write(s) performed"
         );
         crate::lean_entry::report_heap_census("the install");
         permit
@@ -491,8 +508,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // -----------------------------------------------------------------------
     let cmdline_cfg = crate::cmdline::parse_cmdline_from_dtb(dtb_ptr);
     crate::kprintln!(
-        "[boot] cmdline parsed: smp_enabled={}, smp_max_cores={}",
+        "[boot] cmdline parsed: smp_enabled=",
         cmdline_cfg.smp_enabled,
+        ", smp_max_cores=",
         cmdline_cfg.smp_max_cores
     );
     // Always call `apply_cmdline_and_start_smp` — this both stores
@@ -506,9 +524,11 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     let online = crate::cmdline::apply_cmdline_and_start_smp(&cmdline_cfg, secondary_release);
     if cmdline_cfg.smp_enabled {
         crate::kprintln!(
-            "[boot] Phase 6: {} secondary core(s) online (max requested: {})",
+            "[boot] Phase 6: ",
             online,
-            cmdline_cfg.smp_max_cores
+            " secondary core(s) online (max requested: ",
+            cmdline_cfg.smp_max_cores,
+            ")"
         );
     } else {
         crate::kprintln!("[boot] Phase 6: SMP disabled by cmdline (single-core boot)");
@@ -519,26 +539,30 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // -----------------------------------------------------------------------
     crate::kprintln!();
     crate::kprintln!("[boot] Hardware initialization complete:");
-    crate::kprintln!("  Board  : {}", crate::board::BOARD.name);
+    crate::kprintln!("  Board  : ", crate::board::BOARD.name);
     crate::kprintln!(
-        "  UART   : PL011 @ {:#x} (115200 8N1)",
-        crate::uart::UART0_BASE
+        "  UART   : PL011 @ ",
+        crate::uart::hex(crate::uart::UART0_BASE),
+        " (115200 8N1)"
     );
     crate::kprintln!("  MMU    : identity map (kernel extent + device window; board RAM after the verified parse)");
     crate::kprintln!("  VBAR   : exception vectors installed");
     crate::kprintln!("  GIC    : GICv2 distributor + CPU interface");
     crate::kprintln!(
-        "  Timer  : 1000 Hz ({} Hz counter)",
-        crate::timer::read_frequency()
+        "  Timer  : 1000 Hz (",
+        crate::timer::read_frequency(),
+        " Hz counter)"
     );
     crate::kprintln!(
-        "  SMP    : {} (max cores: {})",
+        "  SMP    : ",
         if cmdline_cfg.smp_enabled {
             "enabled"
         } else {
             "disabled"
         },
-        cmdline_cfg.smp_max_cores
+        " (max cores: ",
+        cmdline_cfg.smp_max_cores,
+        ")"
     );
     crate::kprintln!();
     crate::kprintln!("[boot] Boot complete");
@@ -593,11 +617,13 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         );
         if running_cores != LEAN_DECLARED_CORE_COUNT {
             crate::kprintln!(
-                "[boot] FATAL: {} PE(s) serving the kernel but the linked Lean kernel declares {} \
-                 ({} PSCI CPU_ON call(s) succeeded)",
+                "[boot] FATAL: ",
                 running_cores,
+                " PE(s) serving the kernel but the linked Lean kernel declares ",
                 LEAN_DECLARED_CORE_COUNT,
-                1 + online
+                " (",
+                1 + online,
+                " PSCI CPU_ON call(s) succeeded)"
             );
             // The v0.36.2 audit: name the PE and the half it is short of, so
             // a board with one dead core reports which one and whether it
@@ -607,7 +633,12 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
                 let (irq_ready, lean_ready) = crate::smp::core_readiness(core);
                 if !(irq_ready && lean_ready) {
                     crate::kprintln!(
-                        "[boot]   PE {core}: IRQ-ready {irq_ready}, Lean-ready {lean_ready}"
+                        "[boot]   PE ",
+                        core,
+                        ": IRQ-ready ",
+                        irq_ready,
+                        ", Lean-ready ",
+                        lean_ready
                     );
                 }
             }
@@ -628,8 +659,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         // cannot tell a boot that passed the topology check from one still in
         // it.  `scripts/test_qemu.sh --lean-kernel` requires it.
         crate::kprintln!(
-            "[boot] Phase 7: all {} declared PE(s) serve the kernel",
-            running_cores
+            "[boot] Phase 7: all ",
+            running_cores,
+            " declared PE(s) serve the kernel"
         );
     }
 
@@ -723,9 +755,9 @@ pub fn install_exception_vectors() {
         // one modulo and one comparison, once per core at boot.
         if !vbar.is_multiple_of(2048) {
             crate::kprintln!(
-                "[boot] FATAL: exception vector table is not 2048-byte aligned \
-                 (VBAR=0x{:016x}); ARM ARM D1.10.2 / D17.2.135",
-                vbar
+                "[boot] FATAL: exception vector table is not 2048-byte aligned (VBAR=0x",
+                crate::uart::hex_pad(vbar, 16),
+                "); ARM ARM D1.10.2 / D17.2.135"
             );
             crate::cpu::fatal_halt();
         }
@@ -838,7 +870,7 @@ mod tests {
         // update this test in lockstep with `lakefile.toml`.
         // `scripts/check_version_sync.sh` (Tier 0) provides the
         // canonical drift check; this test is the local pin.
-        assert_eq!(KERNEL_VERSION, "0.37.220");
+        assert_eq!(KERNEL_VERSION, "0.37.224");
     }
 
     /// PR #889 review round 21: the declared PE count this handoff enforces is

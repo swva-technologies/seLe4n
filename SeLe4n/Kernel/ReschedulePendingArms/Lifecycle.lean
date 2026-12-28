@@ -98,7 +98,8 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
         ((show tcbsKept st (Lifecycle.Suspend.resumeReadyMidState st vtid.val) from
           (tcbsKept.updateTcb _ _ _ hInv).trans (tcbsKept.updateTcb _ _ _
             (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv))).trans
-          (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _))).residentTcbKept⟩
+          (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _))).residentTcbKept, fpOwnerKeptOffCore_of_eq (by
+          rw [markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq])⟩
     have h1Inv : (markKeyChangeFrom st (Lifecycle.Suspend.resumeReadyMidState st vtid.val)
         vtid.val).objects.invExt := by rw [markKeyChangeFrom_objects]; exact hMidInv
     have hC := stepCovers_trans h1
@@ -110,7 +111,7 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
         ⟨enqueueRunnableOnCore_covers e (determineTargetCore st vtid.val) _ vtid.val hCInv,
          enqueueRunnableOnCore_monotone e (determineTargetCore st vtid.val) _ vtid.val, enqueueRunnableOnCore_currentKept e _ _ _,
          residentKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]), banksKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]),
-         (tcbsKept_enqueueRunnableOnCore _ _ _ hCInv).residentTcbKept⟩
+         (tcbsKept_enqueueRunnableOnCore _ _ _ hCInv).residentTcbKept, fpOwnerKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq])⟩
       have h2Inv := enqueueRunnableOnCore_preserves_objects_invExt _
         (determineTargetCore st vtid.val) vtid.val hCInv
       split at hStep
@@ -168,7 +169,7 @@ theorem descheduleAt_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.Th
   | some c => exact ⟨removeRunnableOnCore_covers e st tid c, removeRunnableOnCore_monotone e st tid c,
     removeRunnableOnCore_currentKept e st tid c,
     residentKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq]), banksKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq]),
-    (tcbsKept_removeRunnableOnCore st tid c).residentTcbKept⟩
+    (tcbsKept_removeRunnableOnCore st tid c).residentTcbKept, fpOwnerKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq])⟩
 
 theorem descheduleAt_objects_invExt (st : SystemState) (tid : SeLe4n.ThreadId)
     (placed : Option CoreId) (hInv : st.objects.invExt) :

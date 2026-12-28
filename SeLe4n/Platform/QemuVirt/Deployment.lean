@@ -443,12 +443,14 @@ noncomputable def qemuVirtDeploymentStartedState : IntermediateState :=
   (PlatformBinding.initialThreads (platform := QemuVirtPlatform)).foldl startInitialThread
     qemuVirtDeploymentIdleState
 
-/-- The state the `virt` boot installs: the started stage with its capabilities
-    linked into the derivation tree. -/
+/-- The state the `virt` boot installs: the started stage with its untyped
+    capabilities handed out full (WS-UC UC8) and its capabilities linked into
+    the derivation tree. -/
 noncomputable def qemuVirtDeploymentBootState : IntermediateState :=
   linkBootCapabilities qemuVirtBoundPlatformConfig
-    (installRootServer qemuVirtBoundPlatformConfig
-      (installIrqNodes (irqNodeLineCount qemuVirtBoundPlatformConfig) qemuVirtDeploymentStartedState))
+    (markBootUntypedsFull qemuVirtBoundPlatformConfig
+      (installRootServer qemuVirtBoundPlatformConfig
+        (installIrqNodes (irqNodeLineCount qemuVirtBoundPlatformConfig) qemuVirtDeploymentStartedState)))
 
 theorem qemuVirtBoundPlatformConfig_idleBoot :
     bootFromPlatformCheckedWithIdleThreadsFor
@@ -518,8 +520,8 @@ theorem qemuVirtBoundPlatformConfig_boot :
       .ok qemuVirtDeploymentBootState := by
   rw [bootFromPlatformCheckedStartedFor_of_idle _ _ _ qemuVirtBoundPlatformConfig_idleBoot]
   exact congrArg (Except.map fun started => linkBootCapabilities qemuVirtBoundPlatformConfig
-      (installRootServer qemuVirtBoundPlatformConfig
-        (installIrqNodes (irqNodeLineCount qemuVirtBoundPlatformConfig) started)))
+      (markBootUntypedsFull qemuVirtBoundPlatformConfig (installRootServer qemuVirtBoundPlatformConfig
+        (installIrqNodes (irqNodeLineCount qemuVirtBoundPlatformConfig) started))))
     qemuVirtDeployment_startInitialThreads
 
 /-- The started state leaves every interrupt node's id free. -/
@@ -535,7 +537,7 @@ theorem qemuVirtDeploymentBootState_witnessesInstalled :
     declaredWitnessesInstalled qemuVirtDeploymentBootState.state
       (PlatformBinding.labeling (platform := QemuVirtPlatform)) = true := by
   rw [qemuVirtDeploymentBootState, linkBootCapabilities_declaredWitnessesInstalled,
-    installRootServer_declaredWitnessesInstalled,
+    markBootUntypedsFull_declaredWitnessesInstalled, installRootServer_declaredWitnessesInstalled,
     installIrqNodes_declaredWitnessesInstalled qemuVirtDeploymentStartedState_irqNodesFresh]
   refine startInitialThreads_preserves_declaredWitnessesInstalled _ _ _
     qemuVirtDeployment_startInitialThreads _ ?_
@@ -631,6 +633,7 @@ theorem qemuVirtDeploymentBootState_untypedInstalled :
     qemuVirtDeploymentBootState.state.objects[qemuVirtRootTaskUntypedId]? =
       some (.untyped qemuVirtRootTaskUntyped) :=
   ((linkBootCapabilities_agree _ _).obj_iff (fun _ e => by cases e)).mpr <|
+  ((markBootUntypedsFull_frame _ _).other _ _ (fun _ e => by cases e)).mpr <|
   (fun h => installRootServer_objects_of_some h (fun _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e)) <|
   installIrqNodes_objects_of_some qemuVirtDeploymentStartedState_irqNodesFresh <|

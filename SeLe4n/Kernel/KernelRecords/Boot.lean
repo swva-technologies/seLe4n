@@ -48,7 +48,7 @@ theorem bootFromPlatformCheckedStartedFor_physicalAddressWidthWithinBound
     ist.state.physicalAddressWidthWithinBound := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   unfold SystemState.physicalAddressWidthWithinBound
-  rw [linkBootCapabilities_machine, installRootServer_machine, installIrqNodes_machine,
+  rw [linkBootCapabilities_machine, markBootUntypedsFull_machine, installRootServer_machine, installIrqNodes_machine,
     startInitialThreads_machine _ _ _ hStart]
   unfold bootFromPlatformCheckedWithIdleThreadsFor at hBase
   cases hB : bootFromPlatformChecked config with
@@ -82,7 +82,7 @@ theorem bootFromPlatformCheckedStartedFor_asidLookup_configured
         show (startInitialThreadOnCore i.state tid).asidLookup = _
         rw [startInitialThreadOnCore_asidLookup _ _ i.hAllTables.objects.1]; exact hP)
       _ _ _ hStart rfl
-  rw [linkBootCapabilities_asidLookup, installRootServer_asidLookup,
+  rw [linkBootCapabilities_asidLookup, markBootUntypedsFull_asidLookup, installRootServer_asidLookup,
     installIrqNodes_asidLookup
       (bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart),
     hS] at hL

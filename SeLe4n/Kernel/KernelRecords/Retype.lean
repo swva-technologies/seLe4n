@@ -217,7 +217,12 @@ theorem untypedRetypeFromCap {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     (h : _root_.SeLe4n.Kernel.untypedRetypeFromCap tid ec srcAddr root? args? st = .ok ((), st')) :
     RecordsStage st st' :=
   (untypedRetypeFromCap_chain hReady h).rel (P := fun _ => True) RecordsStage.refl
-    (fun h1 h2 => h1.trans h2) (fun _ _ _ => trivial)
+    (fun h1 h2 => h1.trans h2)
+    (fun _ => ⟨fun _ _ _ => trivial, fun _ _ _ _ _ _ _ _ _ _ _ => trivial⟩)
+    (fun _ _ _ _ _ => RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI rfl rfl)
+    (fun {s} src _ _ _ _ idx _ _ _ _ _ _ => RecordsStage.of_frameK fun hI =>
+      RecordsFrame.setCapFreeIndex s src idx hI)
+    (fun _ _ _ => trivial)
     (fun _ hF hC => untypedRetypeObject hF hC)
     (fun {s} _ _ => RecordsStage.refl s) trivial
 

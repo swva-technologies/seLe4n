@@ -176,28 +176,31 @@ theorem copySlice_zeros_halves (b : ByteArray) {n m : Nat} (h : b.size = m) (hm 
     simp [Array.getElem_append, h']
     omega
 
-/-- The zero block copied over 4096 bytes of `b` from `off`, in place when `b` is
-not shared. -/
-@[noinline] def zeroPageAt (b : ByteArray) (off : Nat) : ByteArray :=
-  WordArray.zeroBlock.copySlice 0 b off 4096
+/-- The zero block's size. -/
+theorem zeroBlock_size : WordArray.zeroBlock.size = 4096 := by
+  rw [WordArray.zeroBlock_eq]; exact Array.size_replicate
 
-/-- The zero block copied over each half of an 8192-byte array. -/
-theorem zeroPageAt_halves {b : ByteArray} (h : b.size = 8192) :
-    zeroPageAt (zeroPageAt b 0) 4096 = ⟨Array.replicate 8192 0⟩ := by
-  unfold zeroPageAt
-  have e := copySlice_zeros_halves b h (n := 4096) (by decide)
-  rwa [← WordArray.zeroBlock_eq] at e
+/-- The zero block written over the first half of an 8192-byte array. -/
+def clearFirstHalf (b : ByteArray) (h : b.size = 8192) : ByteArray :=
+  WordArray.overwriteWithin WordArray.zeroBlock b 0 (by rw [zeroBlock_size, h]; decide)
+
+theorem clearFirstHalf_size (b : ByteArray) (h : b.size = 8192) : (clearFirstHalf b h).size = 8192 := by
+  rw [clearFirstHalf, WordArray.overwriteWithin_size, h]
 
 /-- **Every entry cleared**: all of its bytes zero, as seL4's `clearMemory`
-zeroes an unmapped table's page.  Two copies of the 4096-byte zero block
-(`zeroPageAt`) over the table's own array, in place when the array is
-not shared. -/
+zeroes an unmapped table's page.  Two copies of the 4096-byte zero block over
+the halves of the table's own array (`WordArray.overwriteWithin`, whose bound
+keeps the array's size), in place when the array is not shared. -/
 def clearAll (t : TableEntries) : TableEntries :=
-  ⟨zeroPageAt (zeroPageAt t.bytes 0) 4096,
-    zeroPageAt_halves t.size_eq ▸ Array.size_replicate⟩
+  ⟨WordArray.overwriteWithin WordArray.zeroBlock (clearFirstHalf t.bytes t.size_eq) 4096
+      (by rw [zeroBlock_size, clearFirstHalf_size]; omega),
+    by rw [show _ = _ from WordArray.overwriteWithin_size _ _ _ _]; exact clearFirstHalf_size _ _⟩
 
 theorem clearAll_bytes (t : TableEntries) : t.clearAll.bytes = ⟨Array.replicate 8192 0⟩ := by
-  exact zeroPageAt_halves t.size_eq
+  have e := copySlice_zeros_halves t.bytes t.size_eq (n := 4096) (by decide)
+  rw [← WordArray.zeroBlock_eq] at e
+  simp only [clearAll, WordArray.overwriteWithin, clearFirstHalf, zeroBlock_size]
+  exact e
 
 /-- **Every entry of a cleared array is invalid**: both words zero. -/
 theorem clearAll_entryIs (t : TableEntries) (j : Nat) : t.clearAll.entryIs j 0 0 := by

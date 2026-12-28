@@ -222,15 +222,15 @@ pub enum CancelOutcome {
 /// still checks.
 pub const MAX_WAITERS: usize = crate::smp::MAX_SECONDARY_CORES + 1;
 
-// Bit-packed lock state: bit 63 writer-held, bits 0..62 reader count.
-//
-// Taken from `crate::rw_lock` rather than redeclared.  The two locks
-// share this layout by design — the module docs above say `state` keeps
-// it, `peek_state` reports it, and `lock_bridge::rw_lock_snapshot` hands
-// it to Lean as the abstract `encodeRwLock` form — and one question
-// answered in two places will eventually diverge.  There is one
-// definition of the layout and both locks read it.
-use crate::rw_lock::{READER_MASK, WRITER_BIT};
+/// Writer-held bit of the packed `state` word: bit 63 is set iff a writer
+/// holds the lock.  Refines the Lean spec's `writerHeld.isSome`; with
+/// [`READER_MASK`] it is the `encodeRwLock` layout `peek_state` reports and
+/// `lock_bridge::rw_lock_snapshot` hands to Lean.
+pub const WRITER_BIT: u64 = 1u64 << 63;
+
+/// Reader-count mask of the packed `state` word (bits 0..62): the spec's
+/// `readers.length`.
+pub const READER_MASK: u64 = !WRITER_BIT;
 
 /// **WS-SM SM2.C-defer D-5**: FIFO-preserving reader-writer lock.
 ///

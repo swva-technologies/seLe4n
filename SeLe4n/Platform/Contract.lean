@@ -168,6 +168,14 @@ def bootRootTranslationsSafe (root : VSpaceRoot) : Prop :=
     since no capability made its mappings, and what its proof-only
     translations are (`hTranslations`): no check can read a ghost.
 
+    **WS-UC UC8: the pages it maps are listed** (`window`), each the base of a
+    page a translation maps (`hWindow`), so the boot can read them: it refuses
+    an untyped over any of them (`Boot.untypedClearOfBootRoot`), as seL4 hands
+    out no untyped over the kernel's own image or devices.  An object owns
+    every page its translations map (`KernelObject.ownsPage`), so without the
+    refusal a reset of such an untyped would require zero a page the kernel's
+    root maps.
+
     Distinct from `Platform.Boot.ObjectEntry` because the boot VSpaceRoot
     has special ASID-pool registration semantics — handled by
     `installBootVSpaceRoot` rather than the standard `createObject`
@@ -179,6 +187,9 @@ structure BootVSpaceRootEntry where
   root : VSpaceRoot
   hEpochs : root.mappingEpochs.vacant
   hTranslations : bootRootTranslationsSafe root
+  window : List SeLe4n.PAddr
+  hWindow : ∀ (v : SeLe4n.VAddr) (p : SeLe4n.PAddr) (perms : PagePermissions),
+    root.mappings.get? v = some (p, perms) → p ∈ window
 
 /-- A complete platform binding bundles all architecture-boundary contracts
     together with the platform's machine configuration.

@@ -137,43 +137,6 @@ pub fn enable_serror() {
     }
 }
 
-/// Execute a closure with all interrupts disabled.
-///
-/// Saves the current DAIF state, masks all interrupts, executes the
-/// closure, then restores the original DAIF state. This correctly
-/// handles nesting: if interrupts were already disabled, they remain
-/// disabled after the closure returns.
-///
-/// # Usage
-///
-/// ```no_run
-/// # use sele4n_hal::interrupts::with_interrupts_disabled;
-/// # fn do_atomic_work() -> u64 { 42 }
-/// let result = with_interrupts_disabled(|| {
-///     // Critical section: scheduler transitions,
-///     // endpoint queue mutations, donation chain operations.
-///     do_atomic_work()
-/// });
-/// assert_eq!(result, 42);
-/// ```
-#[inline(always)]
-pub fn with_interrupts_disabled<F: FnOnce() -> R, R>(f: F) -> R {
-    let saved = disable_interrupts();
-    let result = f();
-    restore_interrupts(saved);
-    result
-}
-
-/// Check if IRQ interrupts are currently enabled.
-///
-/// Returns `true` if PSTATE.I = 0 (IRQ not masked).
-#[inline(always)]
-pub fn are_interrupts_enabled() -> bool {
-    let daif = crate::read_sysreg!("daif");
-    // Bit 7 is the I (IRQ) mask bit; 0 means enabled
-    (daif & (1 << 7)) == 0
-}
-
 // ============================================================================
 // Tests
 // ============================================================================
@@ -183,30 +146,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn with_interrupts_disabled_returns_value() {
-        let result = with_interrupts_disabled(|| 42);
-        assert_eq!(result, 42);
-    }
-
-    #[test]
-    fn with_interrupts_disabled_nesting() {
-        // Nested critical sections should work correctly
-        let result = with_interrupts_disabled(|| with_interrupts_disabled(|| 99));
-        assert_eq!(result, 99);
-    }
-
-    #[test]
     fn disable_interrupts_returns_saved_state() {
         // On non-aarch64, read_sysreg returns 0
         let saved = disable_interrupts();
         restore_interrupts(saved);
         // Should not panic
-    }
-
-    #[test]
-    fn are_interrupts_enabled_on_host() {
-        // On non-aarch64, DAIF reads as 0 → IRQ bit is 0 → enabled
-        #[cfg(not(target_arch = "aarch64"))]
-        assert!(are_interrupts_enabled());
     }
 }

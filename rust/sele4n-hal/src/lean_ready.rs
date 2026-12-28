@@ -165,6 +165,38 @@ pub enum CoreRuntimeRefused {
     HeapUnreachable,
 }
 
+impl crate::uart::ConsoleWrite for CoreRuntimeRefused {
+    fn write_to(&self, uart: &crate::uart::Uart) {
+        use crate::uart::hex;
+        match *self {
+            Self::OutOfRange => uart.puts(b"OutOfRange"),
+            Self::NotTheExecutingCore { core, executing } => crate::kwrite!(
+                uart,
+                "NotTheExecutingCore { core: ",
+                core,
+                ", executing: ",
+                executing,
+                " }"
+            ),
+            Self::AlreadyInitialised => uart.puts(b"AlreadyInitialised"),
+            Self::KernelNotInstalled => uart.puts(b"KernelNotInstalled"),
+            Self::TranslationDisabled => uart.puts(b"TranslationDisabled"),
+            Self::StackNotOwnSlot {
+                stack_pointer,
+                own_stack,
+            } => crate::kwrite!(
+                uart,
+                "StackNotOwnSlot { stack_pointer: ",
+                hex(stack_pointer),
+                ", own_stack: ",
+                own_stack.map(|(low, high)| (hex(low), hex(high))),
+                " }"
+            ),
+            Self::HeapUnreachable => uart.puts(b"HeapUnreachable"),
+        }
+    }
+}
+
 /// Proof that the per-PE half of the Lean runtime handshake succeeded on
 /// `core`, on `core` itself.
 ///
@@ -179,12 +211,6 @@ pub struct LeanRuntimeReadyOnCore {
 }
 
 impl LeanRuntimeReadyOnCore {
-    /// The core this token licenses.
-    #[must_use]
-    pub fn core(&self) -> usize {
-        self.core
-    }
-
     /// A token for `core_id` with no handshake behind it.
     ///
     /// # Safety
@@ -196,7 +222,9 @@ impl LeanRuntimeReadyOnCore {
     /// The caller must guarantee that the Lean runtime is initialized for that
     /// PE and the kernel state installed — or, as in the host tests that are
     /// this function's reason to exist, that no gated seam is compiled to call
-    /// Lean at all (`hw_target` off), so the promise is vacuous.
+    /// Lean at all (`hw_target` off), so the promise is vacuous.  A build that
+    /// can call Lean does not compile it.
+    #[cfg(any(test, not(feature = "hw_target")))]
     pub unsafe fn assume_initialised(core_id: usize) -> Self {
         LeanRuntimeReadyOnCore { core: core_id }
     }
@@ -362,8 +390,9 @@ pub fn become_ready_or_halt(core_id: usize, halt: fn() -> !) {
         Ok(ready) => mark_lean_ready(ready),
         Err(why) => {
             crate::kprintln!(
-                "[ready] core {}: FATAL: per-core Lean runtime refused: {:?}",
+                "[ready] core ",
                 core_id,
+                ": FATAL: per-core Lean runtime refused: ",
                 why
             );
             halt()
@@ -492,7 +521,7 @@ mod tests {
         for core in 0..4 {
             let guard = AtomicU8::new(0);
             let token = handshake(&guard, true, core, &posture(core), true).unwrap();
-            assert_eq!(token.core(), core);
+            assert_eq!(token.core, core);
         }
     }
 
