@@ -816,6 +816,254 @@ def mergeAll (q : Eqns) (ss : Array Src) : Eqns :=
   | some s0 => ss.foldl (fun q s => q.merge s0 s) q
   | none => q
 
+/-! ## Reference cells
+
+`ST.Prim.Ref.*` are externs, so the signature rule would read them: a `Ref σ α`
+is opaque, so it may hold a closure the extern may run, and every reference
+position would be written, and a value taken out of a cell would share the
+cell's and the global atom's storage.  Their runtime is the image's own
+(`rust/sele4n-lean-runtime/src/object.rs`, `st_ref_get` … `st_ref_swap`), and
+it says more:
+
+* No primitive runs a closure, and none tests the cell's reference count: the
+  cell is written in place whatever its count.  So a reference position is no
+  copy point (`refPrimRow`).
+* `st_ref_take` returns the cell's value with the cell's own reference and
+  leaves the cell empty (`null`); `st_ref_put` and `st_ref_swap` consume the
+  value they store.  None marks a value persistent or multi-threaded: the
+  port has no multi-threaded cell, and only an initializer's result is marked
+  persistent (`once.rs`, `mark_persistent`).
+
+From these, a value taken out of a cell is a **fresh atom** (`callEqns`)
+for a cell the code uses **linearly** (`refDiscipline`): its content may hold
+the state, and over every export's code
+
+* nothing reads it without taking it (no `Ref.get`, which keeps a second
+  reference in the cell), and no other primitive touches it;
+* every path from a take reaches a `put` on that cell before it returns, takes
+  it no second time, and calls nothing that uses the cell before the put;
+* a `put` follows a take on its path, and a `swap` (the boot install) meets a
+  full cell.
+
+The value a `put` or `swap` stores is then the cell's only reference exactly
+when it shares nothing still live and nothing global, and `siteHolds` checks
+both at every store (`isRefStore`): the value position is destructive.  A cell
+that breaks the discipline fails the gate; its takes would otherwise keep the
+signature rule, which the discipline replaces. -/
+
+def refTake : Name := `ST.Prim.Ref.take
+def refGet : Name := `ST.Prim.Ref.get
+def refPut : Name := `ST.Prim.Ref.put
+def refSwap : Name := `ST.Prim.Ref.swap
+def refPtrEq : Name := `ST.Prim.Ref.ptrEq
+def refMk : Name := `ST.Prim.mkRef
+
+/-- The reference cell's position in a primitive's IR arguments (`σ`, `α`
+erased first). -/
+def refArgIdx : Nat := 2
+
+/-- A primitive that stores a value into a cell: the value is at position 3. -/
+def isRefStore (c : Name) : Bool := c == refPut || c == refSwap
+
+/-- A reference primitive's destructive positions, from the runtime rather
+than the signature: a stored value is consumed (destructive), and nothing
+else is written in a way a reference count decides. -/
+def refPrimRow (c : Name) (n : Nat) : Option (Array Bool) :=
+  if c == refTake || c == refGet || c == refPtrEq then some (Array.replicate n false)
+  else if isRefStore c then some ((Array.replicate n false).set! 3 true)
+  else none
+
+/-- The content type of a constant whose type is a reference cell (`ST.Ref σ
+α`, `IO.Ref α`): `some α`; `none` for any other constant. -/
+def refContent? (c : Name) : CoreM (Option Lean.Expr) := do
+  let some ci := (← getEnv).find? c | return none
+  let t ← Meta.MetaM.run' (Meta.whnfR ci.type)
+  let t ← Meta.MetaM.run' (Meta.whnfD t)
+  match t.getAppFn, t.getAppArgs with
+  | .const ``ST.Ref _, #[_, a] => return some a
+  | _, _ => return none
+
+/-- The reference constant each variable of a body reads (`x := c`, no
+arguments). -/
+partial def refConstVars (refs : Std.HashSet Name) (b : FnBody) (acc : Std.HashMap Nat Name) : Std.HashMap Nat Name :=
+  match b with
+  | .vdecl x _ (.fap c ys) k => refConstVars refs k (if ys.isEmpty && refs.contains c then acc.insert x.idx c else acc)
+  | .jdecl _ _ v k => refConstVars refs k (refConstVars refs v acc)
+  | .case _ _ _ cs => cs.foldl (fun a alt => refConstVars refs alt.body a) acc
+  | .ret _ | .jmp _ _ | .unreachable => acc
+  | k => refConstVars refs k.body acc
+
+def isRefPrim (c : Name) : Bool :=
+  c == refTake || c == refGet || c == refPut || c == refSwap || c == refPtrEq || c == refMk
+
+/-- The cell a primitive call names: `some (some c)` a reference constant,
+`some none` one the gate cannot name, `none` not a primitive. -/
+def refOperand (vars : Std.HashMap Nat Name) (c : Name) (ys : Array Arg) : Option (Option Name) :=
+  if !isRefPrim c || c == refMk then none
+  else match ys[refArgIdx]? with
+    | some (.var r) => some (vars.get? r.idx)
+    | _ => some none
+
+structure RefWalk where
+  fails : Array String := #[]
+  seen : Std.HashSet (Nat × List Name × List (Nat × Name)) := {}
+
+/-- One body's paths, `taken` the state cells taken and not yet put. -/
+partial def refPaths (fn : Name) (state : Std.HashSet Name) (vars : Std.HashMap Nat Name)
+    (touch : Name → Std.HashSet Name) (closureTouch : Bool) (jps : Std.HashMap Nat (Array Param × FnBody))
+    (taken : List Name) (b : FnBody) : StateM RefWalk Unit := do
+  let fail (m : String) : StateM RefWalk Unit := modify fun w => { w with fails := w.fails.push s!"{fn}: {m}" }
+  match b with
+  | .vdecl _ _ e k =>
+    let mut taken := taken
+    match e with
+    | .fap c ys | .pap c ys =>
+      match refOperand vars c ys with
+      | some none => fail s!"{c} on a reference cell the gate cannot name"
+      | some (some r) =>
+        if state.contains r then
+          if c == refTake then
+            if taken.contains r then fail s!"takes {r} a second time on one path"
+            taken := r :: taken
+          else if c == refPut then
+            if !taken.contains r then fail s!"puts {r} on a path that did not take it"
+            taken := taken.erase r
+          else if c == refSwap then
+            if taken.contains r then fail s!"swaps {r} while it is taken"
+          else fail s!"{c} on {r}, which holds the state: read it by taking it"
+      | none =>
+        if !taken.isEmpty then
+          let t := touch c
+          if taken.any t.contains then fail s!"calls {c}, which uses {taken} while it is taken"
+    | .ap .. =>
+      if !taken.isEmpty && closureTouch then
+        fail s!"applies a closure while {taken} is taken, and a closure target uses a state cell"
+    | _ => pure ()
+    refPaths fn state vars touch closureTouch jps taken k
+  | .jdecl j xs v k => refPaths fn state vars touch closureTouch (jps.insert j.idx (xs, v)) taken k
+  | .case _ _ _ cs => for alt in cs do refPaths fn state vars touch closureTouch jps taken alt.body
+  | .ret _ => if !taken.isEmpty then fail s!"returns with {taken} taken: no put on this path"
+  | .jmp j ys =>
+    match jps.get? j.idx with
+    | some (xs, v) =>
+      -- a block's parameter names the cell its argument names on this path
+      let bound := (List.range xs.size).filterMap fun i => match ys[i]? with
+        | some (Arg.var y) => (vars.get? y.idx).map fun c => (xs[i]!.x.idx, c)
+        | _ => none
+      let key := (j.idx, taken, bound)
+      if (← get).seen.contains key then return
+      modify fun w => { w with seen := w.seen.insert key }
+      let vars := xs.foldl (fun m p => m.erase p.x.idx) vars
+      let vars := bound.foldl (fun m (x, c) => m.insert x c) vars
+      refPaths fn state vars touch closureTouch jps taken v
+    | none => fail s!"jumps to block {j.idx}, which it does not declare"
+  | .unreachable => pure ()
+  | k => refPaths fn state vars touch closureTouch jps taken k.body
+
+/-- The state cells a body's own primitive calls name. -/
+partial def refUses (state : Std.HashSet Name) (vars : Std.HashMap Nat Name) (b : FnBody)
+    (acc : Std.HashSet Name) : Std.HashSet Name :=
+  match b with
+  | .vdecl _ _ (.fap c ys) k | .vdecl _ _ (.pap c ys) k =>
+    refUses state vars k (match refOperand vars c ys with
+      | some (some r) => if state.contains r then acc.insert r else acc
+      -- a cell it does not name (a block's parameter): any of them
+      | some none => state.fold (·.insert ·) acc
+      | none => acc)
+  | .jdecl _ _ v k => refUses state vars k (refUses state vars v acc)
+  | .case _ _ _ cs => cs.foldl (fun a alt => refUses state vars alt.body a) acc
+  | .ret _ | .jmp _ _ | .unreachable => acc
+  | k => refUses state vars k.body acc
+
+/-- The callees a body partially applies: the targets its closures may run. -/
+partial def papCallees (b : FnBody) (acc : Array Name) : Array Name :=
+  match b with
+  | .vdecl _ _ (.pap c _) k => papCallees k (acc.push c)
+  | .jdecl _ _ v k => papCallees k (papCallees v acc)
+  | .case _ _ _ cs => cs.foldl (fun a alt => papCallees alt.body a) acc
+  | .ret _ | .jmp _ _ | .unreachable => acc
+  | k => papCallees k.body acc
+
+/-- The reference cells used linearly (the section above), over `decls`, the
+code every export reaches: the cells whose content may hold the state, and
+each way a body breaks the discipline.  A failure fails the gate. -/
+def refDiscipline (decls : Array Decl) : CoreM (Std.HashSet Name × Array String) := do
+  -- the reference constants the code reads, and those whose content may hold the state
+  let mut refs : Std.HashSet Name := {}
+  let mut state : Std.HashSet Name := {}
+  let mut memo : Std.HashMap Name Bool := {}
+  for d in decls do
+    if let .fdecl _ _ _ b _ := d then
+      for c in callees b #[] do
+        if refs.contains c then continue
+        if let some a ← refContent? c then
+          refs := refs.insert c
+          let (h, m) ← (mayHoldState a).run memo
+          memo := m
+          if h then state := state.insert c
+  -- what each body uses, itself or through its callees: a least fixpoint
+  let bodies : Std.HashMap Name FnBody := decls.foldl (fun m d => match d with
+    | .fdecl n _ _ b _ => m.insert n b | _ => m) {}
+  let direct : Std.HashMap Name (Std.HashSet Name) := bodies.fold (fun m n b =>
+    m.insert n (refUses state (refConstVars refs b {}) b {})) {}
+  let mut touch := direct
+  let mut grew := true
+  while grew do
+    grew := false
+    for (n, b) in bodies.toList do
+      let mine := touch.getD n {}
+      let more := (callees b #[]).foldl (fun a c => (touch.getD c {}).fold (·.insert ·) a) mine
+      if more.size != mine.size then touch := touch.insert n more; grew := true
+  -- a closure's target is a partial application's callee
+  let papTargets : Array Name := bodies.fold (fun a _ b => papCallees b a) #[]
+  let closureTouch := papTargets.any fun c => !(touch.getD c {}).isEmpty
+  let mut fails : Array String := #[]
+  for (n, b) in bodies.toList do
+    let vars := refConstVars refs b {}
+    let ((), w) := (refPaths n state vars (fun c => touch.getD c {}) closureTouch {} [] b).run {}
+    fails := fails ++ w.fails
+  return (state, fails)
+
+/-- The jumps a body makes: each block's id with the arguments of one jump. -/
+partial def jumpArgs (b : FnBody) (acc : Array (Nat × Array Arg)) : Array (Nat × Array Arg) :=
+  match b with
+  | .jmp j ys => acc.push (j.idx, ys)
+  | .jdecl _ _ v k => jumpArgs k (jumpArgs v acc)
+  | .case _ _ _ cs => cs.foldl (fun a alt => jumpArgs alt.body a) acc
+  | .ret _ | .unreachable => acc
+  | k => jumpArgs k.body acc
+
+/-- The blocks a body declares, with their parameters. -/
+partial def blockParams (b : FnBody) (acc : Std.HashMap Nat (Array Param)) : Std.HashMap Nat (Array Param) :=
+  match b with
+  | .jdecl j xs v k => blockParams k (blockParams v (acc.insert j.idx xs))
+  | .case _ _ _ cs => cs.foldl (fun a alt => blockParams alt.body a) acc
+  | .ret _ | .jmp _ _ | .unreachable => acc
+  | k => blockParams k.body acc
+
+/-- The variables of a body that hold one of `refs`: a read of the constant,
+or a block parameter every jump to the block passes one at (a greatest
+fixpoint would admit a loop's parameter no jump in from outside names; this is
+the least). -/
+def refCellVars (refs : Std.HashSet Name) (b : FnBody) : Std.HashSet Nat := Id.run do
+  let mut vs : Std.HashSet Nat := (refConstVars refs b {}).fold (fun s x _ => s.insert x) {}
+  let jumps := jumpArgs b #[]
+  let blocks := blockParams b {}
+  let mut grew := true
+  while grew do
+    grew := false
+    for (j, xs) in blocks.toList do
+      for i in [0:xs.size] do
+        let x := xs[i]!.x.idx
+        if vs.contains x then continue
+        let into := jumps.filter (·.1 == j)
+        if !into.isEmpty && into.all (fun (_, ys) => match ys[i]? with
+            | some (.var y) => vs.contains y.idx
+            | _ => false) then
+          vs := vs.insert x
+          grew := true
+  return vs
+
 structure BodyCtx where
   sig : Sig
   sums : Sums
@@ -828,6 +1076,8 @@ structure BodyCtx where
   known : Std.HashMap Nat (Array Arg)
   /-- each declaration's destructive positions (externs' by signature) -/
   d : PD
+  /-- the variables that read a cell used linearly (`refDiscipline`) -/
+  linearVars : Std.HashSet Nat := {}
 
 /-- The arguments a callee may write in place: `f`'s destructive positions from
 its parameter `k`, for the arguments from `s`; a callee with no positions
@@ -856,6 +1106,21 @@ def unseenEqns (x : Nat) (obj : Bool) (ys : Array Arg) (extra : Array Src) (q : 
   let q := mergeAll q (ss.push (.atom atomGlobal))
   ss.foldl (fun q s => match s with | .var y => q.write y | .atom _ => q) q
 
+/-- An extern's call (or a constant with no IR): its result by its signature,
+also the global atom; it may store any argument into any other, or into
+storage outside the code (a static the extern keeps). -/
+def externEqns (c : BodyCtx) (x : Nat) (obj : Bool) (f : Name) (ys : Array Arg) (q : Eqns) : Eqns :=
+  let fl (q : Eqns) (s : Src) (al : Bool) : Eqns := if obj then q.flow x s al else q
+  let q := fl (fl q (.atom x) false) (.atom atomGlobal) true
+  let q := match c.externRA.get? f with
+    | some ra => (List.range ys.size).foldl (fun q i => match ys[i]! with
+        | .var y =>
+          let (pt, hd, _) := ra.getD i (true, true, true)
+          if pt || hd then fl q (.var y.idx) true else q
+        | .erased => q) q
+    | none => (argSrcs ys).foldl (fun q s => fl q s true) q
+  writesAt c f ys 0 0 (mergeAll q ((argSrcs ys).push (.atom atomGlobal)))
+
 /-- A call of `f` (`fap`). -/
 def callEqns (c : BodyCtx) (x : Nat) (obj : Bool) (f : Name) (ys : Array Arg) (q : Eqns) : Eqns :=
   let fl (q : Eqns) (s : Src) (al : Bool) : Eqns := if obj then q.flow x s al else q
@@ -880,20 +1145,13 @@ def callEqns (c : BodyCtx) (x : Nat) (obj : Bool) (f : Name) (ys : Array Arg) (q
           | _, _ => q) q
         writesAt c f ys 0 0 { q with calls := q.calls.push (f, ys) }
       | none => unseenEqns x obj ys #[] (q.taken partialCalleeNoSummary)
-  | sg =>
-    -- an extern (or a constant with no IR): its result by its signature, also
-    -- the global atom; it may store any argument into any other, or into
-    -- storage outside the code (a static the extern keeps)
-    let q := fl (fl q (.atom x) false) (.atom atomGlobal) true
-    let q := if sg.isNone then q.taken partialCalleeNoIR else q
-    let q := match c.externRA.get? f with
-      | some ra => (List.range ys.size).foldl (fun q i => match ys[i]! with
-          | .var y =>
-            let (pt, hd, _) := ra.getD i (true, true, true)
-            if pt || hd then fl q (.var y.idx) true else q
-          | .erased => q) q
-      | none => (argSrcs ys).foldl (fun q s => fl q s true) q
-    writesAt c f ys 0 0 (mergeAll q ((argSrcs ys).push (.atom atomGlobal)))
+  | some (_, false) =>
+    if f == refTake && (match ys[refArgIdx]? with | some (.var r) => c.linearVars.contains r.idx | _ => false) then
+      -- a take from a cell used linearly: the cell's only reference, so its
+      -- storage is its own (the section on reference cells)
+      fl q (.atom x) false
+    else externEqns c x obj f ys q
+  | none => externEqns c x obj f ys (q.taken partialCalleeNoIR)
 
 /-- A closure application (`ap y ys`). -/
 def apEqns (c : BodyCtx) (x : Nat) (obj : Bool) (y : Nat) (ys : Array Arg) (q : Eqns) : Eqns :=
@@ -1323,6 +1581,11 @@ partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u : UF) (outsid
           let k := u.find am
           m.insert k ((m.getD k true) && al)) {}
         if mine.isEmpty then continue
+        -- a stored value must be the cell's only reference: nothing global
+        -- may share it (the section on reference cells)
+        if isRefStore g && mine.contains (u.find atomGlobal) then
+          acc := acc.push { site with kind := "alias", detail := "alias (shares global storage)", rel := atomGlobal }
+          continue
         let mut found : Option (Nat × Bool) := none
         for w in (ls.toList ++ borrowed.toList) do
           if w == a.idx || w == x.idx || free.contains w then continue
@@ -1559,7 +1822,8 @@ def arrayElementReaders : List Name :=
 `mono` gives each declaration's mono-phase body, which decides its closure
 applications by type; the rest are resolved by flow or reported unresolved. -/
 def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
-    (mono : Name → CoreM (Option (LCNF.Decl .pure))) (pathLimit : Nat := 3) : CoreM Report := do
+    (mono : Name → CoreM (Option (LCNF.Decl .pure))) (pathLimit : Nat := 3)
+    (linearRefs : Std.HashSet Name := {}) : CoreM Report := do
   -- reuse written out (Lean 4.37) read as reset tokens and reuses, as 4.28 wrote it
   let decls := decls.map withReuseTokens
   let mut sig : Sig := {}
@@ -1698,6 +1962,10 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       if ← monoClosureMayReturnFn monoArity (← mono (monoNameOf f)) then
         fnResults := fnResults.insert f
   let fdecls := decls.filter fun | .fdecl .. => true | _ => false
+  -- the variables each body reads a linearly used cell into
+  let linearVarsOf : Std.HashMap Name (Std.HashSet Nat) := fdecls.foldl (fun m dcl => match dcl with
+    | .fdecl n _ _ b _ => m.insert n (refCellVars linearRefs b)
+    | _ => m) {}
   -- the externs' summaries and the positions they may write, from their
   -- signatures; where a signature does not line up, every owned object
   let mut externRA : RA := {}
@@ -1709,7 +1977,10 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       let (r, m) ← (externSummary n ps).run memo
       memo := m
       match r with
-      | some (a, w, _) => externRA := externRA.insert n a; d := d.insert n w
+      | some (a, w, _) =>
+        externRA := externRA.insert n a
+        -- a reference primitive's positions are the runtime's, not the signature's
+        d := d.insert n ((refPrimRow n ps.size).getD w)
       | none =>
         -- a failed derivation is not an empty one: every object it is handed,
         -- borrowed or not, may be written (a borrowed closure may run), and
@@ -1858,7 +2129,7 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       sums := sums.insert n { result := (List.range (ps.size + 1)).toArray.map fun _ => false }
   let ctxOf (sums : Sums) (d : PD) (n : Name) (info : DeclInfo) : BodyCtx :=
     { sig, sums, externRA, apm, fnResults, fn := n, scalars := info.scalars,
-      known := knownCtors.getD n {}, d }
+      known := knownCtors.getD n {}, d, linearVars := linearVarsOf.getD n {} }
   let ctxClasses (pctx : Std.HashMap Name (Std.HashSet (Nat × Nat))) (n : Name) (ps : Array Param) (u0 : UF) : UF :=
     (pctx.getD n {}).fold (fun u (i, j) => u.union (paramAtom ps i) (paramAtom ps j)) u0
   -- the least fixpoint of the summaries, the destructive positions and the
