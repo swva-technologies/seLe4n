@@ -8,7 +8,9 @@
 -/
 
 import SeLe4n.Kernel.WritesStage.Frames
-import SeLe4n.Kernel.MappingRecordStage.SchedulingPoint
+import SeLe4n.Kernel.MappingRecordPreservation
+import SeLe4n.Kernel.SchedContext.SchedControl
+import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping
 
 /-! # The scheduling point appends no physical write
 
