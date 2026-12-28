@@ -1166,6 +1166,20 @@ fn with_kernel_heap<R>(f: impl FnOnce(&mut Heap<'static>) -> R) -> Result<R, Ker
     result
 }
 
+/// Take the arena into service: the first heap call's work, done once.  Out of
+/// line and cold, so the six entry points that open the heap do not each carry
+/// a copy of the arena's layout and metadata setup.
+#[cold]
+#[inline(never)]
+fn take_arena_into_service() -> Result<Heap<'static>, HeapInitError> {
+    let (start, len) = arena_extent();
+    // SAFETY: the extent is the linker's `.lean_heap` section (or, in a host
+    // test build, the static buffer standing in for it): memory no other code
+    // in the image names, taken into service exactly once because the caller
+    // stores the result in `KERNEL_HEAP.heap` under its lock.
+    unsafe { Heap::from_arena(start, len) }
+}
+
 /// [`with_kernel_heap`]'s body, run with interrupts masked.
 fn with_kernel_heap_masked<R>(
     f: impl FnOnce(&mut Heap<'static>) -> R,
@@ -1175,14 +1189,7 @@ fn with_kernel_heap_masked<R>(
         // this closure is the only place `heap` is accessed, so this is the only
         // live reference to it.
         let slot = unsafe { &mut *KERNEL_HEAP.heap.get() };
-        let heap = slot.get_or_insert_with(|| {
-            let (start, len) = arena_extent();
-            // SAFETY: the extent is the linker's `.lean_heap` section (or, in a
-            // host test build, the static buffer standing in for it): memory no
-            // other code in the image names, taken into service exactly once
-            // because the result is stored in `slot` under the lock.
-            unsafe { Heap::from_arena(start, len) }
-        });
+        let heap = slot.get_or_insert_with(take_arena_into_service);
         match heap {
             Ok(heap) => {
                 heap.set_allocating_core(crate::per_cpu::current_core_id_from_tpidr() as usize);

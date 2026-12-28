@@ -339,11 +339,10 @@ pub fn parse_cmdline(s: &str) -> CmdlineConfig {
 /// reuse the per-token discipline.  Side effect only — returns nothing
 /// and silently ignores unrecognised tokens.
 fn parse_token_into(token: &str, cfg: &mut CmdlineConfig) {
-    if let Some(eq_idx) = token.find('=') {
-        let key = &token[..eq_idx];
-        // Skip the '=' byte.  `find('=')` returns a byte offset; '=' is
-        // 1 byte in UTF-8, so `eq_idx + 1` is a valid char boundary.
-        let value_raw = &token[eq_idx + 1..];
+    // `split_once` rather than indexing at `find`'s offset: it cannot panic,
+    // so the image carries no string-slicing failure path (and with it none
+    // of `core::fmt`'s character escaping) for a command line.
+    if let Some((key, value_raw)) = token.split_once('=') {
         let value = trim_matching_quotes(value_raw);
         match key {
             "smp_enabled" => {
@@ -383,19 +382,12 @@ fn parse_token_into(token: &str, cfg: &mut CmdlineConfig) {
 /// without escape semantics; if escape support is ever needed, this
 /// function is the place to add it.
 fn trim_matching_quotes(s: &str) -> &str {
-    let bytes = s.as_bytes();
-    if bytes.len() < 2 {
-        return s;
-    }
-    let first = bytes[0];
-    let last = bytes[bytes.len() - 1];
-    if (first == b'"' && last == b'"') || (first == b'\'' && last == b'\'') {
-        // ASCII quote characters are single-byte; slicing past them is
-        // safe and produces a valid UTF-8 substring.
-        &s[1..s.len() - 1]
-    } else {
-        s
-    }
+    // A lone quote is not a quoted value: `"` strips to nothing at the front
+    // and then has no closing quote, so it is returned whole.
+    ['"', '\'']
+        .into_iter()
+        .find_map(|quote| s.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(s)
 }
 
 /// **WS-SM SM1.D.1**: Parse a boolean value from a cmdline token.

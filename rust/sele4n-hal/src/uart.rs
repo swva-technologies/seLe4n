@@ -647,18 +647,24 @@ impl ConsoleWrite for bool {
 /// Write `value` in decimal.
 #[inline(never)]
 pub fn put_decimal(uart: &Uart, value: u64) {
+    // The radix goes through `black_box` so the compiler cannot bound the
+    // loop by `u64::MAX`'s twenty digits and unroll it: unrolled, this was
+    // 1.7 KB of the image for a console that prints the odd count.
+    let radix = core::hint::black_box(10u64);
     let mut digits = [0u8; 20];
     let mut at = digits.len();
     let mut rest = value;
-    loop {
-        at -= 1;
-        digits[at] = b'0' + (rest % 10) as u8;
-        rest /= 10;
+    while let Some(slot) = at.checked_sub(1) {
+        at = slot;
+        if let Some(digit) = digits.get_mut(at) {
+            *digit = b'0' + (rest % radix) as u8;
+        }
+        rest /= radix;
         if rest == 0 {
             break;
         }
     }
-    uart.puts(&digits[at..]);
+    uart.puts(digits.get(at..).unwrap_or_default());
 }
 
 /// Write `value` in base `1 << shift` (1 binary, 4 hex), lower case, with at
