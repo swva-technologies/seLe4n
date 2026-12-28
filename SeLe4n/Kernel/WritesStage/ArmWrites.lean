@@ -142,6 +142,72 @@ theorem faultDeliverOnCoreChecked {ctx : LabelingContext} {st : SystemState}
     · exact faultDeliverOnCore hBadge hStage
     · writes_kept
 
+/-- Recording declassified hops writes the audit trail alone. -/
+theorem recordDeclassifiedHopsFrom {c : Concurrency.CoreId} {actor : DeclassificationActor}
+    {tags : TaintWords} {rs : List DeclassifiedHopRecord} {st st' : SystemState}
+    (h : Kernel.recordDeclassifiedHopsFrom c actor tags rs st = some st') :
+    WritesStage P 0 st st' := by
+  induction rs generalizing st tags with
+  | nil => exact of_eq (Option.some.inj h).symm
+  | cons r rest ih =>
+    unfold Kernel.recordDeclassifiedHopsFrom at h
+    split at h
+    · cases h
+    · exact ((of_ledger_eq (k := 0) rfl rfl).trans (ih h)).mono (by omega)
+
+/-- A declassifying signal: the bound signal, then the audit records. -/
+theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
+    {dp : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge}
+    {c : Concurrency.CoreId} {st : SystemState} :
+    WritesStage P 0 st (Kernel.notificationSignalDeclassifiedOnCore ctx dp nid badge c st).1 := by
+  unfold Kernel.notificationSignalDeclassifiedOnCore
+  dsimp only
+  split
+  · exact refl P 0 st
+  split
+  · split <;> exact refl P 0 st
+  split
+  · exact refl P 0 st
+  split
+  · exact refl P 0 st
+  rename_i st1 _ hS
+  split
+  · exact refl P 0 st
+  rename_i st2 hR
+  have a : WritesStage P 0 st st1 := of_pair hS (of_ledger_eq (by ledger_close) (by ledger_close))
+  exact (a.trans (recordDeclassifiedHopsFrom hR)).mono (by omega)
+
+/-- The declassifying dispatch: the signal, then the donation. -/
+theorem notificationSignalDeclassifiedCrossCoreDispatch {ctx : GenericLabelingContext}
+    {dp : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge}
+    {c : Concurrency.CoreId} {st : SystemState} :
+    WritesStage P 0 st
+      (Kernel.notificationSignalDeclassifiedCrossCoreDispatch ctx dp nid badge c st).1 := by
+  unfold Kernel.notificationSignalDeclassifiedCrossCoreDispatch
+  have a := notificationSignalDeclassifiedOnCore (P := P) (ctx := ctx) (dp := dp) (nid := nid)
+    (badge := badge) (c := c) (st := st)
+  split
+  · rename_i st' _ hEq
+    rw [hEq] at a
+    exact (a.trans (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close))).mono (by omega)
+  · rename_i st' _ hEq
+    rw [hEq] at a; exact a
+
+/-- The checked bound signal: two flow gates, then seL4's `sendSignal`. -/
+theorem notificationSignalBoundCrossCoreDispatchChecked {ctx : LabelingContext}
+    {nid : SeLe4n.ObjId} {signaler : SeLe4n.ThreadId} {badge : SeLe4n.Badge}
+    {c : Concurrency.CoreId} {st : SystemState} :
+    WritesStage P 0 st
+      (Kernel.notificationSignalBoundCrossCoreDispatchChecked ctx nid signaler badge c st).1 := by
+  unfold Kernel.notificationSignalBoundCrossCoreDispatchChecked
+  split
+  · split
+    · split
+      · writes_kept
+      · exact refl P 0 st
+    · writes_kept
+  · exact refl P 0 st
+
 end WritesStage
 
 end SeLe4n.Kernel
