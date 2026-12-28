@@ -8,9 +8,12 @@
 //! have a single, target-independent call site.
 
 use crate::decode::decode_issued;
+#[cfg(not(target_arch = "aarch64"))]
 use crate::encode::REG_SYSCALL_NUM;
 use crate::{encode_syscall, SyscallRequest, SyscallResponse};
-use sele4n_types::{KernelError, KernelResult, Syscall};
+use sele4n_types::KernelResult;
+#[cfg(not(target_arch = "aarch64"))]
+use sele4n_types::{KernelError, Syscall};
 
 /// Invoke a raw syscall by writing registers and executing `svc #0`.
 ///
@@ -25,27 +28,36 @@ use sele4n_types::{KernelError, KernelResult, Syscall};
 /// `InvalidSyscallNumber` error frame, and every other syscall its own
 /// registers back.
 ///
-/// # Register clobbers (U3-A / U-H11)
+/// # Registers the trap changes
 ///
-/// The `svc #0` instruction triggers an exception into EL1, where the kernel
-/// is free to modify any caller-saved register. We use `clobber_abi("C")` to
-/// inform the compiler that all AArch64 caller-saved registers (x8–x18,
-/// x29/x30, NZCV, SIMD/FP) may be clobbered by the kernel. Without this,
-/// the compiler may assume those registers are preserved across the `svc`,
-/// leading to silent register corruption.
+/// Exactly `x0`–`x5`, which are therefore `inout`; `x6` and `x7` are read and
+/// every other register is preserved.  That is seL4's aarch64 contract
+/// (libsel4's `arm_sys_send_recv` names `x0`–`x5` as `"+r"`, `x6`/`x7` as
+/// `"r"` and clobbers memory alone), and it is what this kernel does:
+///
+/// * the only registers a syscall return writes are a `SyscallReturnFrame`,
+///   whose six fields are `x0`–`x5` (`SeLe4n/Kernel/Architecture/
+///   SyscallReturn.lean`; the HAL's `TrapFrame::set_return_frame` writes
+///   `gprs[..6]` and nothing else), and a restart rewinds `ELR_EL1` alone;
+/// * `trap.S` restores every general-purpose register, `SP_EL0` and
+///   `TPIDR_EL0` from the frame it saved, and a thread that blocks resumes
+///   from its saved register file, which an interrupt at any instruction must
+///   already leave intact (a preemption is invisible to the thread).
+///
+/// It was `clobber_abi("C")`, which declares `x8`–`x18`, `x30` and the FP/SIMD
+/// registers destroyed: every value live across a syscall then had to sit in a
+/// callee-saved register, so each wrapper's caller saved and restored them in
+/// its prologue for nothing.  The asm still neither claims `nomem` nor
+/// `readonly`, so the compiler assumes the trap reads and writes memory (the
+/// IPC buffer), as seL4's `"memory"` clobber does.
 #[cfg(target_arch = "aarch64")]
 #[inline(always)]
 #[allow(unsafe_code)]
 pub unsafe fn raw_syscall(regs: &mut [u64; 8]) {
     // ARM64 ABI: x0=cap_addr, x1=msg_info, x2-x5=msg_regs, x6=reply register
     // (seL4-MCS `replyRegister`), x7=syscall_num.
-    // The kernel writes results back into x0-x5.
-    //
-    // U3-A: `clobber_abi("C")` tells the compiler that all caller-saved
-    // registers per the AAPCS64 calling convention may be modified by the
-    // kernel during the exception. This includes x8-x18, x29, x30, NZCV,
-    // and all SIMD/FP registers. The explicit `inout`/`in`/`lateout`
-    // operands for x0-x7 take precedence over the clobber set.
+    // The kernel writes results back into x0-x5 and preserves every other
+    // register (see "Registers the trap changes" above).
     //
     // The `unsafe` block is explicit rather than inherited from the `unsafe fn`
     // signature: the crate denies `unsafe_op_in_unsafe_fn`, so an unsafe
@@ -53,8 +65,10 @@ pub unsafe fn raw_syscall(regs: &mut [u64; 8]) {
     //
     // SAFETY: the operands describe the register effect of the trap exactly —
     // x0-x5 are read and written by the kernel (`inout`), x6 and x7 are read
-    // (`in`), and `clobber_abi("C")` covers every other
-    // AAPCS64 caller-saved register the kernel may touch. `nostack` is sound
+    // (`in`), and no other register changes: a syscall return writes only the
+    // six-word `SyscallReturnFrame` and `trap.S` restores the rest of the frame
+    // it saved.  The asm is not `nomem`, so memory (the IPC buffer) is assumed
+    // read and written.  `nostack` is sound
     // because the instruction pushes nothing: AAPCS64 has no red zone, and the
     // kernel switches to its own stack on the exception. The trap's *effect* on
     // kernel state is the caller's obligation, stated in `# Safety` above.
@@ -69,7 +83,6 @@ pub unsafe fn raw_syscall(regs: &mut [u64; 8]) {
             inout("x5") regs[5],
             in("x6") regs[6],
             in("x7") regs[7],
-            clobber_abi("C"),
             options(nostack),
         );
     }
@@ -141,10 +154,7 @@ const MOCK_ERROR_FRAME_X1: u64 = {
         0,
         sele4n_types::ERROR_LABEL_BASE + (KernelError::InvalidSyscallNumber as u64),
     );
-    match info.encode() {
-        Ok(word) => word,
-        Err(_) => panic!("the mock's error label must fit the MessageInfo label field"),
-    }
+    info.encode()
 };
 
 /// Mock raw_syscall for non-AArch64 targets (host testing).
@@ -211,17 +221,17 @@ pub unsafe fn raw_syscall(regs: &mut [u64; 8]) {
 /// and its registers, which the kernel leaves as the caller trapped with
 /// them, are not read.
 ///
-/// Returns `InvalidMessageInfo` if the MessageInfo label exceeds seL4's
-/// 52-bit field (detected during encode).
-#[inline]
+/// `#[inline(always)]`: every wrapper names its operation as a constant, so
+/// inlined the label, the syscall word and the response decode all fold, and
+/// the request and response stay in registers.  Out of line it was one shared
+/// 836-byte function that took a 72-byte request and returned a 64-byte
+/// result through memory and dispatched on the operation at run time.
+#[inline(always)]
 #[allow(unsafe_code)]
 pub fn invoke_syscall(req: SyscallRequest) -> KernelResult<SyscallResponse> {
-    let mut regs = encode_syscall(&req)?;
-    // The syscall the trap issues, read from the word it carries.  The
-    // encoder writes a `Syscall::word`, so this names one; a word that named
-    // none would be refused before trapping rather than decoded.
-    let issued =
-        Syscall::from_word(regs[REG_SYSCALL_NUM]).ok_or(KernelError::InvalidSyscallNumber)?;
+    // The syscall the trap issues: the one the encoder writes the word of.
+    let issued = req.syscall_id.syscall();
+    let mut regs = encode_syscall(&req);
     // SAFETY: `encode_syscall` produces a valid register array from a typed
     // `SyscallRequest`. The kernel validates all parameters on entry. This is
     // the single syscall boundary in the entire library.
@@ -287,7 +297,7 @@ mod tests {
         ] {
             assert!(sid.syscall().returns_nothing(), "{sid:?}");
             let req = request(sid, STATUS_RANGE_LABEL);
-            let regs = encode_syscall(&req).unwrap();
+            let regs = encode_syscall(&req);
             assert_eq!(
                 crate::decode_response([regs[0], regs[1], regs[2], regs[3], regs[4], regs[5], 0]),
                 Err(KernelError::ObjectNotFound),

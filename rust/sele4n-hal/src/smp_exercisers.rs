@@ -628,7 +628,7 @@ fn run_round(initiator: usize, op: ShootdownOp) -> (u64, RoundOutcome) {
         );
         if outcome == RoundOutcome::TimedOut {
             let acknowledged: [u64; CORE_COUNT] = core::array::from_fn(crate::shootdown::acked_gen);
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FATAL: shootdown round {generation} from core {initiator} timed out \
                  after {ROUND_WAIT_TIMEOUT_TICKS} ticks; acknowledged generations \
                  {acknowledged:?}, online {online:?}; halting fail-closed system-wide"
@@ -665,20 +665,20 @@ fn report_round(
 ) -> bool {
     match outcome {
         RoundOutcome::Complete => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] {label}: core {core} generation {generation}: round {round} complete"
             );
             true
         }
         RoundOutcome::LockWedged => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: {label}: core {core} generation {generation}: the round lock was \
                  not acquired within {ROUND_LOCK_ACQUIRE_FUEL} attempts"
             );
             false
         }
         RoundOutcome::SerialisationBroken => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: {label}: core {core} generation {generation}: a second initiator \
                  was inside the round-lock critical section"
             );
@@ -686,7 +686,7 @@ fn report_round(
         }
         // `run_round` halts on a timeout; this arm is unreachable from it.
         RoundOutcome::TimedOut => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: {label}: core {core} generation {generation}: round {round} timed out"
             );
             false
@@ -707,7 +707,7 @@ fn probe_all(core: usize, generation: u64) -> u64 {
         let expected = pattern(owner, generation);
         if read != expected {
             stale |= 1 << owner;
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] tlb-shootdown-stress: stale translation on core {core} for core \
                  {owner}'s page: read {read:#x}, expected {expected:#x}"
             );
@@ -721,7 +721,7 @@ fn probe_all(core: usize, generation: u64) -> u64 {
 fn execute(core: usize, source_cpu: u8, command: u32, arg: u64) -> u64 {
     match command {
         COMMAND_PING => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] core {core}: received SGI {AGENT_SGI_INTID} from core {source_cpu}, \
                  sending ack"
             );
@@ -730,14 +730,14 @@ fn execute(core: usize, source_cpu: u8, command: u32, arg: u64) -> u64 {
             1
         }
         COMMAND_ACK => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] core {core}: ack received from core {arg} (SGI source {source_cpu})"
             );
             1
         }
         COMMAND_STRESS => {
             for line in 0..arg {
-                crate::kprintln_core!("stress iter {line}");
+                crate::kprintln_core!("stress iter ", line);
             }
             arg
         }
@@ -862,7 +862,7 @@ fn sgi_round_trip() -> bool {
         let target_sgis = crate::per_cpu_stats::sgi_count_for(core);
         let boot_sgis = crate::per_cpu_stats::sgi_count_for(0);
         let acks_before = AGENTS[0].sequence_done.load(Ordering::Acquire);
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] sgi-round-trip: core 0 sending SGI {AGENT_SGI_INTID} to core {core}"
         );
         let ponged = command(core, COMMAND_PING, 0) == Some(1);
@@ -877,13 +877,13 @@ fn sgi_round_trip() -> bool {
         .is_some();
         let target_delta = crate::per_cpu_stats::sgi_count_for(core).saturating_sub(target_sgis);
         let boot_delta = crate::per_cpu_stats::sgi_count_for(0).saturating_sub(boot_sgis);
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] sgi-round-trip: core {core} SGI count +{target_delta}, core 0 SGI count \
              +{boot_delta}"
         );
         if !(ponged && acked && target_delta >= 1 && boot_delta >= 1) {
             pass = false;
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: sgi-round-trip: core {core}: ponged {ponged}, acked {acked}"
             );
         }
@@ -940,14 +940,14 @@ fn remote_stall() -> bool {
         }
         AT_USER[core].store(false, Ordering::SeqCst);
         if left {
-            crate::kprintln!("[smp-test] remote-stall: core {core}: at user, poked, entered the kernel before the stall returned");
+            crate::kprintln_fmt!("[smp-test] remote-stall: core {core}: at user, poked, entered the kernel before the stall returned");
         }
         // The request and the gate run together on the secondary: a request
         // made here could be met by a kernel entry of the secondary still in
         // flight (step 1's reschedule, or a tick) before the gate ran.
         let refused = command(core, COMMAND_EXIT_GATE, 0) == Some(0);
         if refused {
-            crate::kprintln!("[smp-test] remote-stall: core {core}: in the kernel, requested; its exit gate refused the return to user");
+            crate::kprintln_fmt!("[smp-test] remote-stall: core {core}: in the kernel, requested; its exit gate refused the return to user");
         }
         let met = if cfg!(feature = "hw_target") {
             // WS-ZA ZA6.11: the entry that meets the request is a locked entry,
@@ -965,7 +965,7 @@ fn remote_stall() -> bool {
             let met = !STALL_REQUESTED[core].load(Ordering::SeqCst)
                 && crate::remote_stall::SAVE_EPOCH[core].load(Ordering::Acquire) != epoch;
             if met {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] remote-stall: core {core}: its next kernel entry met the request"
                 );
             }
@@ -976,11 +976,11 @@ fn remote_stall() -> bool {
         crate::remote_stall::clear_stall_request(core);
         if !(left && refused && met) {
             pass = false;
-            crate::kprintln!("[smp-test] FAIL: remote-stall: core {core}: left {left}, refused {refused}, met {met}");
+            crate::kprintln_fmt!("[smp-test] FAIL: remote-stall: core {core}: left {left}, refused {refused}, met {met}");
         }
     }
     if pass {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] remote-stall: every core left user mode before the stall returned"
         );
     }
@@ -995,15 +995,15 @@ pub const STRESS_LINES: u64 = 32;
 fn kprintln_stress() -> bool {
     let results = command_all(COMMAND_STRESS, STRESS_LINES, || {
         for line in 0..STRESS_LINES {
-            crate::kprintln_core!("stress iter {line}");
+            crate::kprintln_core!("stress iter ", line);
         }
         STRESS_LINES
     });
     let pass = results.iter().all(|result| *result == Some(STRESS_LINES));
     if pass {
-        crate::kprintln!("[smp-test] kprintln-stress: every core printed {STRESS_LINES} lines");
+        crate::kprintln_fmt!("[smp-test] kprintln-stress: every core printed {STRESS_LINES} lines");
     } else {
-        crate::kprintln!("[smp-test] FAIL: kprintln-stress: results by core {results:?}");
+        crate::kprintln_fmt!("[smp-test] FAIL: kprintln-stress: results by core {results:?}");
     }
     pass
 }
@@ -1013,7 +1013,7 @@ fn kprintln_stress() -> bool {
 fn shootdown_round_trip() -> bool {
     let primed = command(1, COMMAND_PROBE, window_address(0));
     if primed != Some(pattern(0, 0)) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: tlb-shootdown: core 1 read {primed:?} before the remap, expected {:#x}",
             pattern(0, 0)
         );
@@ -1024,7 +1024,7 @@ fn shootdown_round_trip() -> bool {
         return false;
     }
     let acknowledged: [u64; CORE_COUNT] = core::array::from_fn(crate::shootdown::acked_gen);
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] tlb-shootdown: round generation {round} acknowledged: core 1 at {}, core 2 \
          at {}, core 3 at {}",
         acknowledged[1],
@@ -1036,7 +1036,7 @@ fn shootdown_round_trip() -> bool {
         crate::kprintln!("[smp-test] tlb-shootdown: stale translation removed");
         true
     } else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: tlb-shootdown: stale translation on core 1: read {after:?}, \
              expected {:#x}",
             pattern(0, 1)
@@ -1069,7 +1069,7 @@ fn shootdown_stress() -> bool {
         for (core, result) in rounds.iter().enumerate() {
             if *result != Some(RoundOutcome::Complete.code()) {
                 pass = false;
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: tlb-shootdown-stress: core {core} generation \
                      {generation}: round result {result:?}"
                 );
@@ -1079,7 +1079,7 @@ fn shootdown_stress() -> bool {
         for (core, result) in probes.iter().enumerate() {
             if *result != Some(0) {
                 pass = false;
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: tlb-shootdown-stress: core {core} generation \
                      {generation}: stale mask {result:?}"
                 );
@@ -1087,7 +1087,7 @@ fn shootdown_stress() -> bool {
         }
     }
     if pass {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] tlb-shootdown-stress: all cores completed ({STRESS_ROUNDS} generations, {} \
              rounds)",
             STRESS_ROUNDS * CORE_COUNT as u64
@@ -1122,17 +1122,17 @@ pub fn run_on_boot_core(smp_enabled: bool) {
         |core| crate::shootdown::online_from_mask(crate::shootdown::online_mask())[core],
     );
     if serviceable as usize != CORE_COUNT {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] exercisers: not run ({serviceable} of {CORE_COUNT} PEs IRQ-serviceable)"
         );
         return;
     }
     if let Err(refusal) = install_window() {
-        crate::kprintln!("[smp-test] FAIL: exercisers: the window was refused: {refusal:?}");
-        crate::kprintln!("[smp-test] exercisers: 0 passed, {DRIVER_COUNT} failed");
+        crate::kprintln_fmt!("[smp-test] FAIL: exercisers: the window was refused: {refusal:?}");
+        crate::kprintln_fmt!("[smp-test] exercisers: 0 passed, {DRIVER_COUNT} failed");
         return;
     }
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] exercisers: window installed at {WINDOW_BASE:#x} ({CORE_COUNT} pages)"
     );
     let mut passed = 0u32;
@@ -1142,7 +1142,7 @@ pub fn run_on_boot_core(smp_enabled: bool) {
             passed += 1;
         } else {
             failed += 1;
-            crate::kprintln!("[smp-test] FAIL: {name}");
+            crate::kprintln_fmt!("[smp-test] FAIL: {name}");
         }
     };
     tally("sgi-round-trip", sgi_round_trip());
@@ -1163,7 +1163,7 @@ pub fn run_on_boot_core(smp_enabled: bool) {
     // The remote-core stall's protocol between the boot core and each
     // secondary, last, so its extra SGIs reach no counter a driver above reads.
     tally("remote-stall", remote_stall());
-    crate::kprintln!("[smp-test] exercisers: {passed} passed, {failed} failed");
+    crate::kprintln_fmt!("[smp-test] exercisers: {passed} passed, {failed} failed");
 }
 
 // ============================================================================
@@ -1445,14 +1445,14 @@ fn per_core_stats() -> Option<bool> {
         let mut sent = 0u64;
         while crate::per_cpu_stats::sgi_count_for(core) < target {
             if sent == STATS_SPREAD_FUEL {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: per-core-stats: core {core}'s SGI count did not reach \
                      {target} within {STATS_SPREAD_FUEL} commands"
                 );
                 return Some(false);
             }
             if command(core, COMMAND_PROBE, window_address(core)).is_none() {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: per-core-stats: core {core} did not answer a spread command"
                 );
                 return Some(false);
@@ -1481,11 +1481,11 @@ fn per_core_stats() -> Option<bool> {
             },
             plausible,
         };
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] per-core-stats: core {core}: lean irqs={irqs} timer-ticks={timer_ticks} \
              sgis={sgis} syscalls={syscalls} plausible={plausible}"
         );
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] per-core-stats: core {core}: rust before irqs={} timer-ticks={} sgis={} \
              syscalls={} after irqs={} timer-ticks={} sgis={} syscalls={}",
             before.irqs,
@@ -1498,7 +1498,7 @@ fn per_core_stats() -> Option<bool> {
             after.syscalls,
         );
         if let Err(why) = stats_verdict(&before, &lean, &after) {
-            crate::kprintln!("[smp-test] FAIL: per-core-stats: core {core}: {why:?}");
+            crate::kprintln_fmt!("[smp-test] FAIL: per-core-stats: core {core}: {why:?}");
             pass = false;
         }
         *sgi_count = sgis;
@@ -1507,7 +1507,7 @@ fn per_core_stats() -> Option<bool> {
     for a in 0..CORE_COUNT {
         for b in (a + 1)..CORE_COUNT {
             if sgi_counts[a] == sgi_counts[b] {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: per-core-stats: cores {a} and {b} report one SGI count ({}), \
                      so a wrong slot could not be told from the right one",
                     sgi_counts[a]
@@ -1517,7 +1517,7 @@ fn per_core_stats() -> Option<bool> {
         }
     }
     if pass {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] per-core-stats: every core's snapshot is plausible, ticked, and inside \
              its own slot's bracket"
         );
@@ -1530,7 +1530,7 @@ fn per_core_stats() -> Option<bool> {
 /// than counting in either column.
 #[cfg(not(feature = "hw_target"))]
 fn per_core_stats() -> Option<bool> {
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] per-core-stats: not run (no Lean kernel linked; the reader and the verdict \
          are Lean's)"
     );
@@ -4185,6 +4185,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
                 ROOT_IPC_BUFFER,
             )
         },
+        // The timer is masked from the resume to the suspend: with the
+        // partner resumed beside the root task at one priority, a tick between
+        // the steps can end the root task's timeslice and make the partner
+        // current, and the set-space step then runs as the partner, whose IPC
+        // buffer names no extra capability (`truncatedMessage`).  Where the
+        // tick falls depends on how many instructions the run has taken, so
+        // an unrelated change to the image's size moved it onto this step.
+        kernel_step("set-space-running-mask-ticks", MASK_TICKS_STEP),
         invocation("tcb-resume", TCB_RESUME, PARTNER_TCB_CAP, [0; 4]),
         RoundTrip {
             returns: refused(ILLEGAL_STATE),
@@ -4197,6 +4205,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             )
         },
         invocation("tcb-suspend", TCB_SUSPEND, PARTNER_TCB_CAP, [0; 4]),
+        kernel_step("set-space-running-unmask-ticks", UNMASK_TICKS_STEP),
     ],
     // WS-ZA ZA5.4 part 24: a carved thread's last capability deleted while it
     // is inactive, and while it is bound to the boot notification; a carved
@@ -18080,18 +18089,18 @@ fn carved_cnode_retire(which: &str) -> Option<bool> {
         return Some(false);
     }
     let (Some((a0, f0)), Some((a1, f1))) = (before, after) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: owned-cnode-retire: the heap counters could not be read"
         );
         return Some(false);
     };
     if a1 < a0 || f1 < f0 {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: owned-cnode-retire: a counter went back"
         );
         return Some(false);
     }
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: owned-cnode-retire: core {core}{which}: allocated {} freed {}",
         a1 - a0,
         f1 - f0
@@ -18237,13 +18246,13 @@ fn heap_allocations_restarted(steps: &[RoundTrip], which: &str) -> Option<bool> 
         let name = step.name;
         let (outcome, before, after, resumed) = dispatch_round_trip_at(step, RESTART_TRAP_PC);
         let (Some(before), Some(after)) = (before, after) else {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
             );
             return Some(false);
         };
         if !matches!(outcome, Dispatched::Restarted) {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: did not stop at a preemption point"
             );
             return Some(false);
@@ -18259,7 +18268,7 @@ fn heap_allocations_restarted(steps: &[RoundTrip], which: &str) -> Option<bool> 
         ];
         let svc = crate::svc_dispatch::restart_at_svc(RESTART_TRAP_PC);
         if resumed.regs != trapped || resumed.pc != svc {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: restarted with x0..x5={:#x?} pc={:#x}, expected {trapped:#x?} pc={svc:#x}",
                 resumed.regs,
                 resumed.pc
@@ -18267,12 +18276,12 @@ fn heap_allocations_restarted(steps: &[RoundTrip], which: &str) -> Option<bool> 
             return Some(false);
         }
         if after < before {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the counter went back ({before} -> {after})"
             );
             return Some(false);
         }
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: resumed with its trapped registers"
         );
         print_reading(name, core, which, before, after, window_start());
@@ -18280,25 +18289,25 @@ fn heap_allocations_restarted(steps: &[RoundTrip], which: &str) -> Option<bool> 
     let name = last.name;
     let (outcome, before, after, _) = dispatch_round_trip_at(last, RESTART_TRAP_PC);
     let (Some(before), Some(after)) = (before, after) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
         );
         return Some(false);
     };
     let Dispatched::Returned(regs) = outcome else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: did not finish on its last call"
         );
         return Some(false);
     };
     if after < before {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the counter went back ({before} -> {after})"
         );
         return Some(false);
     }
     print_routed(last, core, which, &Dispatched::Returned(regs));
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: returned x0={:#x} x1={:#x}",
         regs[0],
         regs[1]
@@ -20978,14 +20987,14 @@ fn print_routed(trip: &RoundTrip, core: usize, which: &str, outcome: &Dispatched
     let (x7, x1) = frame_words(trip);
     let name = trip.name;
     match outcome {
-        Dispatched::Returned(regs) => crate::kprintln!(
+        Dispatched::Returned(regs) => crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered {:#x}",
             regs[1]
         ),
-        Dispatched::Resumed => crate::kprintln!(
+        Dispatched::Resumed => crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered resumed"
         ),
-        _ => crate::kprintln!(
+        _ => crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered blocked"
         ),
     }
@@ -21004,20 +21013,26 @@ fn print_reading(name: &str, core: usize, which: &str, before: u64, after: u64, 
             .flatten(),
         window_bytes(before, after),
     );
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: before={before} after={after} \
          delta={} {bytes}",
         after - before
     );
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] entry-ticks: {name}: core {core}{which}: ticks={ticks} frequency={}",
         crate::timer::read_frequency()
     );
     match entered_in_window(core, before, after) {
         Some(entered) => crate::kprintln!(
-            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: entered {entered}"
+            "[smp-test] heap-allocations-per-syscall: ",
+            name,
+            ": core ",
+            core,
+            which,
+            ": entered ",
+            entered
         ),
-        None => crate::kprintln!(
+        None => crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: entered unattributed"
         ),
     }
@@ -21049,6 +21064,62 @@ struct Resumed {
     pc: u64,
 }
 
+/// **The registers above the syscall's own a round trip traps with**, `x6`
+/// to `x30`: its reply register and syscall word, then for `x8`–`x30` a word
+/// of its name and the register's index, distinct for every trip and
+/// register.  A syscall writes only `x0`–`x5` (the `SyscallReturnFrame`), so
+/// a thread resumes from any syscall — at once, refused, restarted, or after
+/// blocking, on this core or another — with exactly these: what
+/// `sele4n-abi`'s `raw_syscall` relies on when it declares `x6`–`x30`
+/// preserved, as libsel4 does.
+#[cfg(feature = "hw_target")]
+fn trapped_upper(trip: &RoundTrip) -> [u64; 25] {
+    // FNV-1a over the name: a word no two trips' names share in practice.
+    let mut seed: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in trip.name.bytes() {
+        seed = (seed ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    let mut upper = [0u64; 25];
+    upper[0] = trip.reply.unwrap_or(0);
+    upper[1] = frame_words(trip).0;
+    for (i, word) in upper.iter_mut().enumerate().skip(2) {
+        *word = seed ^ ((i as u64 + 6).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    }
+    upper
+}
+
+/// The `x6`–`x30` of the context the last round trip's restore resumed.
+#[cfg(feature = "hw_target")]
+static LAST_RESUMED_UPPER: [AtomicU64; 25] = [const { AtomicU64::new(0) }; 25];
+
+/// Whether the context the last round trip resumed carries `trapped`'s
+/// [`trapped_upper`] words: the check for a thread that blocked in `trapped`
+/// and was resumed by a later round trip (`name`).
+#[cfg(feature = "hw_target")]
+fn resumed_upper_is(name: &str, trapped: &RoundTrip) -> bool {
+    let expected = trapped_upper(trapped);
+    let mismatch = LAST_RESUMED_UPPER
+        .iter()
+        .zip(expected.iter())
+        .position(|(got, want)| got.load(Ordering::Relaxed) != *want);
+    if let Some(i) = mismatch {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: register-preservation: {name}: the thread that blocked in {} \
+             resumed with x{}={:#x}, it trapped with {:#x}",
+            trapped.name,
+            i + 6,
+            LAST_RESUMED_UPPER[i].load(Ordering::Relaxed),
+            expected[i]
+        );
+        return false;
+    }
+    crate::kprintln_fmt!(
+        "[smp-test] register-preservation: {name}: x6..x30 as {} trapped with them",
+        trapped.name
+    );
+    true
+}
+
 /// Issue `trip` unmeasured, failing the driver with `why` unless it did what
 /// the trip says it does.
 #[cfg(feature = "hw_target")]
@@ -21060,7 +21131,7 @@ fn unmeasured(trip: &RoundTrip, why: &str) -> bool {
         Dispatched::Restarted | Dispatched::Failed => false,
     };
     if !ok {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {}: {why}",
             trip.name
         );
@@ -21099,7 +21170,7 @@ fn minted_badge_delivered(name: &str, badge: u64) -> bool {
     let delivered = match dispatch_round_trip(&wait).0 {
         Dispatched::Returned(regs) if regs[0] == badge => true,
         Dispatched::Returned(regs) => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the minted badge is {:#x}, \
                  not the {badge:#x} written in the IPC buffer",
                 regs[0]
@@ -21107,7 +21178,7 @@ fn minted_badge_delivered(name: &str, badge: u64) -> bool {
             false
         }
         _ => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the wait for the minted badge failed"
             );
             false
@@ -21171,7 +21242,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
     // host-side gate requires each production site to be entered by a
     // measured reading (the `entered` line beside each).
     for (path, line) in crate::kernel_entry::entered_sites::KERNEL_ENTRY_SITES {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: kernel-entry site {path}:{line}"
         );
     }
@@ -21315,7 +21386,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
         false,
     );
     if let Dispatched::Failed = dispatch_round_trip(&suspend).0 {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: suspend-partner: the partner was not suspended"
         );
         return Some(false);
@@ -21419,7 +21490,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
                     HOLD_SECOND_CORE_STEP => {
                         held = hold_core(1);
                         if held.is_none() {
-                            crate::kprintln!(
+                            crate::kprintln_fmt!(
                                 "[smp-test] FAIL: heap-allocations-per-syscall: {}: core 1 was not held",
                                 step.name
                             );
@@ -21430,7 +21501,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
                         Some(sequence) => {
                             let released = release_core(1, sequence);
                             if !released {
-                                crate::kprintln!(
+                                crate::kprintln_fmt!(
                                     "[smp-test] FAIL: heap-allocations-per-syscall: {}: core 1 did not report its release",
                                     step.name
                                 );
@@ -21451,7 +21522,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
                         let words = [step.msg[0], step.msg[1], step.msg[2]];
                         let written = write_buffer_words(step.cptr, RECEIVE_PATH_WORD, &words);
                         if !written {
-                            crate::kprintln!(
+                            crate::kprintln_fmt!(
                                 "[smp-test] FAIL: heap-allocations-per-syscall: {}: the receive path was not written",
                                 step.name
                             );
@@ -21613,11 +21684,11 @@ fn heap_allocations_per_syscall() -> Option<bool> {
         }
     }
     let checked = CAPTURED_WORDS_CHECKED.load(Ordering::Relaxed);
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: captured words: {checked} matched the words written"
     );
     if checked == 0 {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: no captured word was checked"
         );
         return Some(false);
@@ -21642,7 +21713,7 @@ fn secondary_core_windows(which: &str) -> bool {
     for core in 1..CORE_COUNT {
         let ticks = crate::per_cpu_stats::timer_tick_count_for(core);
         let Some(before) = own_heap_allocations(core) else {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: secondary-ticks: core {core}: the heap counter could not be read"
             );
             return false;
@@ -21655,13 +21726,13 @@ fn secondary_core_windows(which: &str) -> bool {
             return false;
         };
         if !ticked || after < before {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: secondary-ticks: core {core}: \
                  no {SECONDARY_WINDOW_TICKS} ticks, or the counter went back ({before} -> {after})"
             );
             return false;
         }
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: secondary-ticks: core {core}{which}: took {} ticks",
             crate::per_cpu_stats::timer_tick_count_for(core) - ticks
         );
@@ -21684,13 +21755,13 @@ fn secondary_core_windows(which: &str) -> bool {
             return false;
         };
         if !taken || after < before {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: secondary-reschedule: core {core}: \
                  the SGI was not taken, or the counter went back ({before} -> {after})"
             );
             return false;
         }
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: secondary-reschedule: core {core}{which}: took the SGI"
         );
         print_reading("secondary-reschedule", core, which, before, after, start);
@@ -21774,7 +21845,7 @@ fn heap_refused_retype(which: &str) -> bool {
         )
     };
     let Some(left) = memory_left_refusal(&region_refused, None) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: untyped-retype-heap-refused: \
              the region's refusal did not report the untyped's bytes left"
         );
@@ -21789,7 +21860,7 @@ fn heap_refused_retype(which: &str) -> bool {
     crate::lean_heap::set_reported_free_bytes_ceiling(None);
     let second = memory_left_refusal(&HEAP_REFUSED_RETYPE, Some(HEAP_REFUSED_SECOND_CEILING));
     if second != Some(left) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: untyped-retype-heap-refused: \
              under a second ceiling the refusal carried {second:?}, not the untyped's {left:#x}"
         );
@@ -21915,7 +21986,7 @@ fn heap_allocations_interrupt(entry: &KernelEntry, which: &str) -> bool {
         return false;
     }
     if !IRQ_LINE_TAKEN.load(Ordering::SeqCst) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {}: the raised line was not the one acknowledged",
             entry.name
         );
@@ -22256,22 +22327,22 @@ fn heap_allocations_kernel_entry(entry: &KernelEntry, which: &str) -> Option<boo
     crate::user_translation::install_translation(crate::user_translation::Translation::Kernel);
     crate::fp_context::set_trap_for_resume(false);
     let (Some(before), Some(after)) = (before, after) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
         );
         return Some(false);
     };
     if !restored {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: resumed no thread"
         );
         return Some(false);
     }
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: entered, a thread restored"
     );
     if after < before {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the counter went back ({before} -> {after})"
         );
         return Some(false);
@@ -23102,7 +23173,7 @@ fn restarted_as(name: &str, resumed: &Resumed, expected: FaultRestart) -> bool {
         && resumed.regs[0] == expected.x0
         && resumed.regs[1] == expected.x1;
     if !ok {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the faulted thread resumed at \
              pc={:#x} x0={:#x} x1={:#x}, its restart is pc={:#x} x0={:#x} x1={:#x}",
             resumed.pc,
@@ -23150,7 +23221,7 @@ fn restored_cap_fault() -> bool {
 #[cfg(feature = "hw_target")]
 fn fault_delivered(name: &str) -> bool {
     if !restored_cap_fault() {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the handler was not woken with the fault (x1={:#x})",
             TRAP_RESTORED_X1.load(Ordering::SeqCst)
         );
@@ -23164,7 +23235,7 @@ fn fault_delivered(name: &str) -> bool {
 #[cfg(feature = "hw_target")]
 fn fault_not_delivered(name: &str) -> bool {
     if restored_cap_fault() {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the handler was woken with the fault"
         );
         return false;
@@ -23211,26 +23282,26 @@ fn heap_allocations_trap(trip: &TrapTrip, which: &str) -> Option<bool> {
     crate::user_translation::install_translation(crate::user_translation::Translation::Kernel);
     crate::fp_context::set_trap_for_resume(false);
     let (Some(before), Some(after)) = (before, after) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
         );
         return Some(false);
     };
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: entered, a thread restored"
     );
     // A syscall trap is routed by the kernel's router as a round trip is:
     // its words go to the route coverage, the trapping thread answered by
     // no return (a capability fault blocks it on its handler).
     if trip.esr == ROUND_TRIP_ESR {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed x7={:#x} x1={:#x} answered blocked",
             trip.x7,
             trip.x1
         );
     }
     if after < before {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the counter went back ({before} -> {after})"
         );
         return Some(false);
@@ -23335,7 +23406,7 @@ fn scenario_span(first: &str, last: &str) -> Option<&'static [RoundTrip]> {
             }
         }
     }
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] FAIL: heap-allocations-per-syscall: no invocation scenario runs {first} to {last}"
     );
     None
@@ -23351,7 +23422,7 @@ fn unmeasured_steps(steps: &[RoundTrip], why: &str) -> bool {
             let words = [step.msg[0], step.msg[1], step.msg[2]];
             let written = write_buffer_words(step.cptr, RECEIVE_PATH_WORD, &words);
             if !written {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: heap-allocations-per-syscall: {}: {why}",
                     step.name
                 );
@@ -23525,7 +23596,7 @@ const CALL_TAKE_FAMILIES: [CallTakeFamily; 5] = [
 #[cfg(feature = "hw_target")]
 fn reply_recv_call_takes(family: u64, which: &str) -> bool {
     let Some(f) = CALL_TAKE_FAMILIES.iter().find(|f| f.family == family) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: no Call-take family {family}"
         );
         return false;
@@ -23696,7 +23767,7 @@ const DONATED_TAKES: u64 = 5;
 fn unmeasured_by_either(trip: &RoundTrip, why: &str) -> bool {
     let ok = !matches!(dispatch_round_trip(trip).0, Dispatched::Failed);
     if !ok {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {}: {why}",
             trip.name
         );
@@ -24022,7 +24093,7 @@ fn suspend_partner() -> bool {
         false,
     );
     if let Dispatched::Failed = dispatch_round_trip(&suspend).0 {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: suspend-partner: the partner was not suspended"
         );
         return false;
@@ -24157,7 +24228,7 @@ fn extra_cap_guard_mismatch(
     let info = TRAP_RESTORED_X1.load(Ordering::SeqCst);
     let lookup_type = TRAP_RESTORED_X5.load(Ordering::SeqCst);
     if info != CAP_FAULT_GUARD_MISMATCH_INFO || lookup_type != 4 {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the handler received x1={:#x} x5={:#x}",
             info,
             lookup_type
@@ -24172,7 +24243,7 @@ fn extra_cap_guard_mismatch(
     }
     let (waited, _, _, resumed) = dispatch_round_trip(handler_waits_again);
     if !matches!(waited, Dispatched::Blocked) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the handler did not wait again"
         );
         return false;
@@ -24305,7 +24376,7 @@ fn receive_side_faults(
                 || in_recv != 1
                 || lookup_type != fault.lookup_type
             {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the handler received x1={:#x} x3={:#x} x4={:#x} x5={:#x}",
                     info,
                     addr,
@@ -24331,7 +24402,7 @@ fn receive_side_faults(
             }
             let (waited, _, _, resumed) = dispatch_round_trip(handler_waits_again);
             if !matches!(waited, Dispatched::Blocked) {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the handler did not wait again"
                 );
                 return false;
@@ -24661,7 +24732,7 @@ fn partner_blocked_in_send(
         dispatch_round_trip_at(&send, FAULT_PC + 4).0,
         Dispatched::Blocked
     ) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the partner's send did not block"
         );
         return false;
@@ -24677,7 +24748,7 @@ fn partner_blocked_in_send(
 fn partner_restarts_send(name: &str, cptr: u64, handler_waits_again: &RoundTrip) -> bool {
     let (waited, _, _, resumed) = dispatch_round_trip(handler_waits_again);
     if !matches!(waited, Dispatched::Blocked) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the root task did not wait"
         );
         return false;
@@ -24750,7 +24821,7 @@ fn cancelled_ipc_restarts(
         let x1 = TRAP_RESTORED_X1.load(Ordering::SeqCst);
         let trapped = trap_trip_words(&partner_send_trap(name, carved)).1;
         if x1 != trapped {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the re-issued send resumed with x1 {x1:#x}, not its own {trapped:#x}"
             );
             return false;
@@ -24771,7 +24842,7 @@ fn cancelled_ipc_restarts(
             dispatch_round_trip_at(&resend, FAULT_PC + 4).0,
             Dispatched::Returned(_)
         ) {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the re-issued send did not reach the waiting root task"
             );
             return false;
@@ -24860,6 +24931,7 @@ fn stopped_in_syscall_restarts() -> bool {
                     x1: frame_words(&self_suspend_call).1,
                 }),
             ) != Some(true)
+            || !resumed_upper_is(past_svc.name, &self_suspend_call)
             || !unmeasured(&wake_root, "the waiting root task was not woken")
             || !suspend_partner()
         {
@@ -24878,6 +24950,7 @@ fn stopped_in_syscall_restarts() -> bool {
                     x1: frame_words(&call).1,
                 }),
             ) != Some(true)
+            || !resumed_upper_is(at_svc.name, &call)
             || heap_allocations_round_trip_at(&reissued, which, None, FAULT_PC + 4) != Some(true)
             || !suspend_partner()
         {
@@ -25181,7 +25254,7 @@ fn fault_entries() -> Option<bool> {
             }
             let (waited, _, _, resumed) = dispatch_round_trip(&handler_waits_again);
             if !matches!(waited, Dispatched::Blocked) {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] FAIL: heap-allocations-per-syscall: {}: the handler did not wait again",
                     FAULT_PLAIN_REPLIES[kind]
                 );
@@ -25544,7 +25617,7 @@ fn fault_entries() -> Option<bool> {
         }
         let (waited, _, _, resumed) = dispatch_round_trip(&handler_waits_again);
         if !matches!(waited, Dispatched::Blocked) {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: cap-fault-long-reply: the handler did not wait again"
             );
             return Some(false);
@@ -26570,7 +26643,7 @@ fn fault_entries() -> Option<bool> {
         let info = TRAP_RESTORED_X1.load(Ordering::SeqCst);
         let lookup_type = TRAP_RESTORED_X5.load(Ordering::SeqCst);
         if info != CAP_FAULT_GUARD_MISMATCH_INFO || lookup_type != 4 {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: cap-fault-guard-mismatch: the handler received x1={:#x} x5={:#x}",
                 info,
                 lookup_type
@@ -26584,7 +26657,7 @@ fn fault_entries() -> Option<bool> {
         }
         let (waited, _, _, resumed) = dispatch_round_trip(&handler_waits_again);
         if !matches!(waited, Dispatched::Blocked) {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: cap-fault-guard-mismatch-reply: the handler did not wait again"
             );
             return Some(false);
@@ -26767,7 +26840,7 @@ fn fp_domain_access(name: &'static str, which: &str, expected: Option<u64>, fore
         return false;
     }
     if !TRAP_LOADED_FP.load(Ordering::SeqCst) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the access loaded no \
              context, so the core still owned a thread's registers when the trap fired"
         );
@@ -26779,7 +26852,7 @@ fn fp_domain_access(name: &'static str, which: &str, expected: Option<u64>, fore
         None => d0 != foreign,
     };
     if !ok {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: d0={d0:#x} after the \
              load, expected {expected:#x?}, never {foreign:#x}"
         );
@@ -26941,12 +27014,16 @@ fn dispatch_round_trip_once(
     frame.gprs[5] = trip.msg[3];
     frame.gprs[6] = trip.reply.unwrap_or(0);
     frame.gprs[7] = syscall_word;
+    let trapped = trapped_upper(trip);
+    frame.gprs[6..31].copy_from_slice(&trapped);
+    // The thread that issues the trip: the one this core runs now.
+    let caller = crate::ffi::ffi_per_core_current_thread(core as u64);
     if let Some((buffer, words)) = trip.caps_or_badges.map(|(b, w, _)| (b, w)) {
         // The extra capabilities' addresses: written here, before every
         // dispatch of the round trip, so a setup step's CNode operation names
         // its source root as a measured one does.
         if !write_caps_or_badges(buffer, words) {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {}: the IPC buffer at \
                  {buffer:#x} has no translation",
                 trip.name
@@ -26964,7 +27041,7 @@ fn dispatch_round_trip_once(
     }
     if let Some((buffer, words)) = trip.overflow {
         if !write_buffer_words(buffer, OVERFLOW_BASE_WORD, &words) {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {}: the IPC buffer at \
                  {buffer:#x} has no translation",
                 trip.name
@@ -27027,6 +27104,10 @@ fn dispatch_round_trip_once(
         pc: frame.elr_el1,
     };
     resumed.regs.copy_from_slice(&frame.gprs[..6]);
+    let resumed_thread = crate::ffi::ffi_per_core_current_thread(core as u64);
+    for (slot, word) in LAST_RESUMED_UPPER.iter().zip(frame.gprs[6..31].iter()) {
+        slot.store(*word, Ordering::Relaxed);
+    }
     crate::interrupts::restore_interrupts(saved_daif);
     // The restore installed the resumed thread's translation and set the
     // FP/SIMD trap for it.  This core goes on with its bring-up, so both go
@@ -27037,7 +27118,7 @@ fn dispatch_round_trip_once(
     crate::fp_context::set_trap_for_resume(false);
     let name = trip.name;
     if !restored {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: resumed no thread"
         );
         return (Dispatched::Failed, before, after, resumed);
@@ -27054,7 +27135,7 @@ fn dispatch_round_trip_once(
             Dispatched::Returned(regs)
         }
         Ok(crate::svc_dispatch::SvcOutcome::Frame(regs)) => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: refused (x1 label {:#x}, length {})",
                 regs[1] >> 12,
                 regs[1] & 0x7f
@@ -27065,20 +27146,66 @@ fn dispatch_round_trip_once(
         Ok(crate::svc_dispatch::SvcOutcome::Resumed) => Dispatched::Resumed,
         Ok(crate::svc_dispatch::SvcOutcome::Restarted) => Dispatched::Restarted,
         Ok(other) => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: did not return: {other:?}"
             );
             Dispatched::Failed
         }
         Err(error) => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: refused: {error:?}"
             );
             Dispatched::Failed
         }
     };
+    // The caller resumed at once — returned, refused with its registers, or
+    // restarted — when the thread restored is the caller and its context is
+    // its own: the return frame, or the `x0`–`x5` it trapped with.  Then
+    // `x6`–`x30` are what it trapped with ([`trapped_upper`]).  Another thread
+    // restored in its place (a wake that preempts the caller, a yield to a
+    // thread that trapped with the same `x0`–`x5`) carries its own.
+    let own_frame = match outcome {
+        Dispatched::Returned(regs) => Some(regs),
+        Dispatched::Resumed | Dispatched::Restarted => Some([
+            trip.cptr,
+            msg_info,
+            trip.msg[0],
+            trip.msg[1],
+            trip.msg[2],
+            trip.msg[3],
+        ]),
+        Dispatched::Blocked | Dispatched::Failed => None,
+    };
+    if caller != crate::ffi::NO_CURRENT_THREAD
+        && resumed_thread == caller
+        && own_frame == Some(resumed.regs)
+        && frame.gprs[6..31] != trapped
+    {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: register-preservation: {name}: the caller resumed with \
+             x6..x30={:#x?}, it trapped with {trapped:#x?}",
+            &frame.gprs[6..31]
+        );
+        return (Dispatched::Failed, before, after, resumed);
+    }
+    if caller != crate::ffi::NO_CURRENT_THREAD
+        && resumed_thread == caller
+        && own_frame == Some(resumed.regs)
+        && !FIRST_PRESERVED_RETURN.swap(true, Ordering::Relaxed)
+    {
+        crate::kprintln_fmt!(
+            "[smp-test] register-preservation: {name}: the caller resumed with the \
+             x6..x30 it trapped with"
+        );
+    }
     (outcome, before, after, resumed)
 }
+
+/// Whether a round trip has yet shown its caller resuming at once with the
+/// `x6`–`x30` it trapped with: printed once, so the log shows the check ran.
+#[cfg(feature = "hw_target")]
+static FIRST_PRESERVED_RETURN: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 
 /// **WS-ZA ZA6.29's requeue and linked branches**: the setup, the measured
 /// requeue, the partner raised, the measured linked round trip, the link's
@@ -27445,7 +27572,7 @@ fn captured_words_match(core: usize, buffer: u64, words: &[u64], name: &str) -> 
                     CAPTURED_WORDS_CHECKED.fetch_add(1, Ordering::Relaxed);
                 }
                 Some(loaded) => {
-                    crate::kprintln!(
+                    crate::kprintln_fmt!(
                         "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the entry \
                          loaded {loaded:#x} at {pa:#x}, where the test wrote {word:#x}"
                     );
@@ -27551,7 +27678,7 @@ fn unmeasured_all(steps: &[RoundTrip], why: &str) -> bool {
 /// Report `why` for the running-thread move and fail.
 #[cfg(feature = "hw_target")]
 fn move_failed(why: &str) -> Option<bool> {
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] FAIL: heap-allocations-per-syscall: tcb-set-affinity-running: {why}"
     );
     Some(false)
@@ -27654,33 +27781,33 @@ fn heap_allocations_self_delete(which: &str) -> Option<bool> {
     let (outcome, before, after, resumed) = dispatch_round_trip(&SELF_TCB_DELETE);
     print_routed(&SELF_TCB_DELETE, core, which, &outcome);
     let (Some(before), Some(after)) = (before, after) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
         );
         return Some(false);
     };
     let Dispatched::Blocked = outcome else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the destroyed caller was answered"
         );
         return Some(false);
     };
     if resumed.regs[2] != MOVE_MARKER {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the root task was not restored"
         );
         return Some(false);
     }
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: blocked, the other thread restored"
     );
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: deleted {:#x}/{}",
         SELF_TCB_DELETE.cptr,
         SELF_TCB_DELETE.msg[0]
     );
     if after < before {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the counter went back ({before} -> {after})"
         );
         return Some(false);
@@ -27725,7 +27852,10 @@ const FP_READ_PROGRAM: [u32; 2] = [0x9e66_0009, 0x1400_0000];
 /// Report `why` for the remote-delete FP/SIMD scenario and fail.
 #[cfg(feature = "hw_target")]
 fn fp_remote_failed(why: &str) -> bool {
-    crate::kprintln!("[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: {why}");
+    crate::kprintln!(
+        "[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: ",
+        why
+    );
     false
 }
 
@@ -27824,7 +27954,7 @@ fn fp_remote_delete_leaves_nothing() -> bool {
             .get(1)
             .map_or(FP_DELETED_MARKER, |buf| buf.words()[0]);
         if loaded != 0 {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: core 1 loaded \
                  d0={loaded:#x} for the next thread, not its own fresh context"
             );
@@ -27951,7 +28081,7 @@ fn remote_stage(page: u64, stage: u64) {
 /// Report `why` for the remote-core scenario and fail.
 #[cfg(feature = "hw_target")]
 fn remote_failed(why: &str) -> Option<bool> {
-    crate::kprintln!("[smp-test] FAIL: heap-allocations-per-syscall: remote-core: {why}");
+    crate::kprintln_fmt!("[smp-test] FAIL: heap-allocations-per-syscall: remote-core: {why}");
     Some(false)
 }
 
@@ -28042,7 +28172,7 @@ fn heap_allocations_any_restore(trip: &RoundTrip, which: &str) -> Option<bool> {
     if matches!(outcome, Dispatched::Failed) {
         return Some(false);
     }
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: entered, a thread restored"
     );
     if after < before {
@@ -28209,19 +28339,19 @@ fn heap_allocations_yield_to_linked(which: &str) -> Option<bool> {
     match linked {
         Dispatched::Returned(regs) if regs[1] != CONSUMED_INFO_WORD => {}
         Dispatched::Returned(_) => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the consumed time returned at once, so the yield was not linked"
             );
             return Some(false);
         }
         Dispatched::Blocked => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the yieldTo blocked its caller"
             );
             return Some(false);
         }
         Dispatched::Resumed | Dispatched::Restarted => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the yieldTo was refused"
             );
             return Some(false);
@@ -28232,31 +28362,31 @@ fn heap_allocations_yield_to_linked(which: &str) -> Option<bool> {
     let (blocked, _, after, resumed) = dispatch_round_trip(&YIELD_TO_PARTNER_BLOCKS);
     print_routed(&YIELD_TO_PARTNER_BLOCKS, core, which, &blocked);
     if !matches!(blocked, Dispatched::Blocked) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the partner's wait did not block"
         );
         return Some(false);
     }
     let (Some(before), Some(after)) = (before, after) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
         );
         return Some(false);
     };
     if resumed.regs[1] != CONSUMED_INFO_WORD {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the caller resumed with x1={:#x}, expected the consumed-info word {CONSUMED_INFO_WORD:#x}",
             resumed.regs[1]
         );
         return Some(false);
     }
-    crate::kprintln!(
+    crate::kprintln_fmt!(
         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: returned x0={:#x} x1={:#x}",
         resumed.regs[0],
         resumed.regs[1]
     );
     if after < before {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the counter went back ({before} -> {after})"
         );
         return Some(false);
@@ -28295,7 +28425,7 @@ fn busy_and_stashed_reply_scenarios(suspend: &RoundTrip) -> bool {
             }
         }
         if let Dispatched::Failed = dispatch_round_trip(suspend).0 {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: suspend-partner: the partner was not suspended"
             );
             return false;
@@ -28337,7 +28467,7 @@ fn heap_allocations_round_trip_at(
     // written by the dispatch itself (`dispatch_round_trip_at`).
     if let Some((buffer, _, Some(path))) = trip.caps_or_badges {
         if !write_buffer_words(buffer, RECEIVE_PATH_WORD, &path) {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the IPC buffer at \
                  {buffer:#x} has no translation"
             );
@@ -28351,7 +28481,7 @@ fn heap_allocations_round_trip_at(
         }
     }
     let (Some(before), Some(after)) = (before, after) else {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
         );
         return Some(false);
@@ -28362,7 +28492,7 @@ fn heap_allocations_round_trip_at(
             .enumerate()
             .all(|(i, mr)| mr.is_none_or(|mr| regs[2 + i] == mr));
         if regs[1] != x1 || !mrs_match {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: returned x1={:#x} \
                  x2..x5={:#x?}, expected x1={x1:#x} x2..x5={mrs:?}",
                 regs[1],
@@ -28374,7 +28504,7 @@ fn heap_allocations_round_trip_at(
     print_routed(trip, core, which, &outcome);
     match outcome {
         Dispatched::Returned(regs) if !trip.blocks && !trip.resumes => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: returned x0={:#x} x1={:#x}",
                 regs[0],
                 regs[1]
@@ -28397,12 +28527,12 @@ fn heap_allocations_round_trip_at(
                 if regs[1] >> 12 < crate::svc_dispatch::ERROR_LABEL_BASE {
                     let child = lean_retyped_object_id_word(trip.cptr, root, offset);
                     if child == RETYPED_OBJECT_ID_REFUSED {
-                        crate::kprintln!(
+                        crate::kprintln_fmt!(
                             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the carved object's id could not be read"
                         );
                         return Some(false);
                     }
-                    crate::kprintln!(
+                    crate::kprintln_fmt!(
                         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: carved {}/{} x{} at {} into {:#x}/{} charged {}",
                         carved_kind(trip.msg[0]),
                         trip.msg[1],
@@ -28427,12 +28557,12 @@ fn heap_allocations_round_trip_at(
                     let offset = trip.msg[0] & !ROOT_CNODE_GUARD;
                     let pool = lean_retyped_object_id_word(untyped, root, offset);
                     if pool == RETYPED_OBJECT_ID_REFUSED {
-                        crate::kprintln!(
+                        crate::kprintln_fmt!(
                             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the made pool's id could not be read"
                         );
                         return Some(false);
                     }
-                    crate::kprintln!(
+                    crate::kprintln_fmt!(
                         "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: carved asid-pool/0 x1 at {} into {:#x}/{} charged {}",
                         pool,
                         root,
@@ -28444,34 +28574,34 @@ fn heap_allocations_round_trip_at(
             if trip.syscall == CSPACE_DELETE
                 && regs[1] >> 12 < crate::svc_dispatch::ERROR_LABEL_BASE
             {
-                crate::kprintln!(
+                crate::kprintln_fmt!(
                     "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: deleted {:#x}/{}",
                     trip.cptr,
                     trip.msg[0]
                 );
             }
         }
-        Dispatched::Blocked if trip.blocks => crate::kprintln!(
+        Dispatched::Blocked if trip.blocks => crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: blocked, the other thread restored"
         ),
-        Dispatched::Resumed if trip.resumes => crate::kprintln!(
+        Dispatched::Resumed if trip.resumes => crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: resumed with its trapped registers"
         ),
         Dispatched::Failed => return Some(false),
         Dispatched::Resumed => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: resumed with no frame"
             );
             return Some(false);
         }
         Dispatched::Restarted => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: restarted where it should finish"
             );
             return Some(false);
         }
         Dispatched::Returned(regs) => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: did not block, returned x0={:#x} x1={:#x}",
                 regs[0],
                 regs[1]
@@ -28479,14 +28609,14 @@ fn heap_allocations_round_trip_at(
             return Some(false);
         }
         Dispatched::Blocked => {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: {name}: did not return"
             );
             return Some(false);
         }
     }
     if after < before {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the counter went back ({before} -> {after})"
         );
         return Some(false);
@@ -28541,7 +28671,9 @@ const ASID_POOL_BYTES: u64 = 1 << 13;
 /// The HAL-only image links no Lean kernel, so there is no syscall to measure.
 #[cfg(not(feature = "hw_target"))]
 fn heap_allocations_per_syscall() -> Option<bool> {
-    crate::kprintln!("[smp-test] heap-allocations-per-syscall: not run (no Lean kernel linked)");
+    crate::kprintln_fmt!(
+        "[smp-test] heap-allocations-per-syscall: not run (no Lean kernel linked)"
+    );
     None
 }
 

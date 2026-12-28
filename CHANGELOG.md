@@ -1,3 +1,56 @@
+## v0.37.223 — The HAL and the user-space wrappers slimmed: a console without `core::fmt`, the unreached code and the undeployed reader-writer lock deleted
+
+Rust outside the Lean kernel only: the HAL, its exercisers and the
+user-space crates.  No kernel transition, theorem statement or allocation
+pin changes.
+
+**The user-space syscall path.**  `MessageInfo` is its encoded word, encoding
+cannot fail, `invoke_syscall` is `#[inline(always)]` and its `svc` names x0–x5
+alone as libsel4 does: the wrappers' code went from 1,644 to 512 bytes.
+`RegisterFile` is deleted.  A boot check (`register-preservation`) holds the
+kernel to the ABI it now relies on: a thread that traps resumes with the
+x6–x30 it trapped with.
+
+**Code no image reaches, deleted.**  About 1,650 lines of HAL functions no
+feature combination of any image calls, found by building every feature set
+with the HAL's modules crate-private and intersecting the dead-code
+warnings.  `region/` stays (the untyped workstream makes it live).
+
+**The CAS-retry reader-writer lock, deleted.**  No image linked it; the
+deployed queued lock keeps its own refinement and its Tier-5 oracle, which
+now compares the queued lock's state against the Lean encoding.  Removed with
+it: `RwLockRefinement.lean` (57 declarations, among them
+`rust_rwLock_refines_lean`, `rwLockSim_preserved_by_load` and
+`rwLock_refinement_preservation_noop`) and RwLock.lean's concrete section; the
+lock inventory goes 31 → 30 (refinement 4 → 3) and the SMP theorem manifest
+loses one entry.  `readerMask` is `@[inline]`, so the compiled-reach gate reads
+it as an inline copy.
+
+**A console without `core::fmt`.**  `kprintln!` and its siblings take a
+comma-separated list of `uart::ConsoleWrite` values instead of a format
+string, each message one out-of-line `uart::print_values` call under one lock
+acquisition; each error type the boot prints has its own writer.  Every
+console macro refuses, at compile time, a string literal holding a placeholder
+(`console_argument_is_value`).  `kprintln_fmt!` keeps the format-string form
+for the exercisers and host tests only, and `check_kernel_image.py` refuses an
+image that implements a `core::fmt` trait for a HAL type.  The panic handler
+now prints the panic's `file:line:column` through the console's unlocked
+writer before it halts the system.
+
+**Smaller image, measured.**  The per-core entry-word buffers start zeroed in
+`.bss` and boot writes their headers before Lean runs (`.data` 17,384 → 1,640
+bytes); the command-line reader has no string-slicing panic path; the decimal
+printer is not unrolled; the kernel heap takes its arena into service in one
+cold function rather than in each of six entry points.  Against v0.37.222's
+HAL linked with the same Lean archive, the Raspberry Pi 5 `kernel8.img` goes
+3,965,944 → 3,921,528 bytes (−44,416) and the image's instructions 973,198 →
+965,539.
+
+**An exerciser made deterministic.**  The running-thread set-space scenario
+masks ticks from the partner's resume to its suspend, as the other
+resume-the-partner scenarios do: a tick between them made the partner current,
+and where it fell depended on the run's instruction count.
+
 ## v0.37.222 — An untyped region is cleared by a preemptible reset, and the hardware's cleared bytes are carried over a run (WS-UC UC8.1, UC8.2 first part)
 
 Against v0.37.221: allocation pin rows 73 → 70, pinned sites 226 → 218;

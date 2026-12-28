@@ -149,6 +149,19 @@ pub enum PsciResult {
     Unknown = -999,
 }
 
+crate::console_variant_names!(PsciResult {
+    Success,
+    NotSupported,
+    InvalidParameters,
+    Denied,
+    AlreadyOn,
+    OnPending,
+    InternalFailure,
+    NotPresent,
+    Disabled,
+    Unknown,
+});
+
 impl PsciResult {
     /// Decode a raw 32-bit PSCI return value into the canonical enum
     /// variant.  Unknown values are mapped to `Unknown` rather than
@@ -167,18 +180,6 @@ impl PsciResult {
             -8 => Self::Disabled,
             _ => Self::Unknown,
         }
-    }
-
-    /// Raw 32-bit value matching the ARM DEN0022D encoding.
-    #[inline]
-    pub const fn to_raw(self) -> i32 {
-        self as i32
-    }
-
-    /// Shorthand for the success path.
-    #[inline]
-    pub const fn is_success(self) -> bool {
-        matches!(self, Self::Success)
     }
 }
 
@@ -219,6 +220,8 @@ pub enum Conduit {
     /// `smc #0` — PSCI served by the EL3 firmware.
     Smc,
 }
+
+crate::console_variant_names!(Conduit { Hvc, Smc });
 
 /// `CurrentEL` as `boot.S`'s `.L_enter_el1` reports it for an EL1 entry.
 pub const CURRENT_EL_EL1: u64 = 0x4;
@@ -391,456 +394,25 @@ pub fn cpu_on(target_mpidr: u64, entry_point: usize, context_id: u64) -> PsciRes
 // SM1.A.1 — cpu_off
 // ============================================================================
 
-/// WS-SM SM1.A.1: PSCI `CPU_OFF` — power down the calling PE.
-///
-/// ARM DEN0022D §5.1.3 (function id `0x8400_0002`, SMC32).
-///
-/// **Caller must not return on success.**  On success the calling PE
-/// is powered down and this function does not return.  On failure
-/// the function returns and the caller continues executing.
-/// Per DEN0022D §5.1.3, the only documented failure codes for CPU_OFF
-/// are `Denied` (-3, not allowed in current state) and
-/// `InternalFailure` (-6, firmware bug).  On host this returns
-/// `Success` so the call graph can be exercised; production callers
-/// must treat any return (including `Success`) as the hardware
-/// failure case and park the PE:
-///
-/// ```text
-/// // power-off discipline (pseudocode — uses crate-internal kprintln
-/// // which is not reachable from a doctest's external-crate context,
-/// // hence `text` block rather than `rust,ignore` doctest)
-/// let res = psci::cpu_off();
-/// // We get here only if cpu_off failed (or we're on host stub);
-/// // log and park.
-/// crate::kprintln!("[psci] cpu_off returned (failure): {:?}", res);
-/// loop { core::hint::spin_loop(); }
-/// ```
-///
-/// AN9-I integration: emits `dsb osh` before HVC so any pending
-/// stores from this PE are observable in the outer-shareable domain
-/// before the PE leaves; this ensures other cores see the most-
-/// recent kernel state at the moment of power-down (e.g., released
-/// locks, BKL state, run-queue updates the calling PE made before
-/// requesting CPU_OFF).
-#[inline]
-#[must_use]
-pub fn cpu_off() -> PsciResult {
-    crate::barriers::dsb_osh();
-
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: the caller guarantees the PE has nothing to lose by
-        // powering down (hand-off state to another core, e.g., the BKL
-        // released and the per-core run queue empty).
-        let ret = unsafe { psci_call(PSCI_FN_CPU_OFF, 0, 0, 0) };
-        PsciResult::from_raw(ret as i32)
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        // Host stub: deterministic success.  Production callers
-        // never observe this return because the real HVC does not
-        // return on success; tests that exercise the failure path
-        // can use `PsciResult::from_raw(-3)` directly to simulate
-        // `Denied`.
-        PsciResult::Success
-    }
-}
-
 // ============================================================================
 // SM1.A.2 — affinity_info + AffinityInfoState
 // ============================================================================
-
-/// WS-SM SM1.A.2: PSCI `AFFINITY_INFO` result.
-///
-/// ARM DEN0022D §5.1.5 returns one of three non-negative values:
-/// - 0 = `On`         (the target PE is on)
-/// - 1 = `Off`        (the target PE is off)
-/// - 2 = `OnPending`  (transitioning on)
-///
-/// Negative return values are decoded as [`PsciResult`] failures
-/// (typically `InvalidParameters` for an unknown MPIDR or
-/// `NotSupported` if the firmware lacks the call).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum AffinityInfoState {
-    On = 0,
-    Off = 1,
-    OnPending = 2,
-}
-
-impl AffinityInfoState {
-    /// Decode a non-negative raw PSCI return value into the canonical
-    /// enum variant.  Returns `None` for values outside the documented
-    /// range [0, 2]; the caller maps `None` to [`PsciResult::Unknown`].
-    pub const fn from_raw(raw: i32) -> Option<Self> {
-        match raw {
-            0 => Some(Self::On),
-            1 => Some(Self::Off),
-            2 => Some(Self::OnPending),
-            _ => None,
-        }
-    }
-
-    /// Raw 32-bit value matching the ARM DEN0022D encoding.
-    #[inline]
-    pub const fn to_raw(self) -> i32 {
-        self as i32
-    }
-}
-
-/// WS-SM SM1.A.2: pure decoder for the raw `AFFINITY_INFO` return.
-///
-/// Extracted from [`affinity_info`] so the failure path (`ret < 0` and
-/// `ret > 2`) is unit-testable without the HVC trap.  Semantics:
-///
-/// - `raw == 0`  ⇒ `Ok(On)`
-/// - `raw == 1`  ⇒ `Ok(Off)`
-/// - `raw == 2`  ⇒ `Ok(OnPending)`
-/// - `raw  < 0`  ⇒ `Err(PsciResult::from_raw(raw))` (firmware error)
-/// - `raw  > 2`  ⇒ `Err(PsciResult::Unknown)` (vendor extension)
-///
-/// The split between "negative → PsciResult::from_raw" and "non-negative
-/// out-of-range → PsciResult::Unknown" matters: a firmware that
-/// returns `-2` reports `InvalidParameters`, which the caller may
-/// recover from (try a different MPIDR); a firmware that returns `42`
-/// is a bug / extension we can only flag as `Unknown`.
-#[inline]
-pub const fn decode_affinity_info_result(raw: i32) -> Result<AffinityInfoState, PsciResult> {
-    if raw < 0 {
-        return Err(PsciResult::from_raw(raw));
-    }
-    match AffinityInfoState::from_raw(raw) {
-        Some(state) => Ok(state),
-        None => Err(PsciResult::Unknown),
-    }
-}
-
-/// WS-SM SM1.A.2: PSCI `AFFINITY_INFO` — query the on/off state of a
-/// target PE.
-///
-/// ARM DEN0022D §5.1.5 (function id `0xC400_0004`, SMC64).
-///
-/// `target_affinity` — the affinity-mask MPIDR_EL1 of the target PE.
-/// `lowest_affinity_level` — the lowest affinity level that is valid
-///   in `target_affinity`.  Typically 0 for a per-PE query (mask down
-///   to Aff0); non-zero values query cluster-level state.
-///
-/// Returns:
-/// - `Ok(state)` on success — the target's on/off state.
-/// - `Err(PsciResult)` on failure — typically `InvalidParameters` for
-///   an unknown MPIDR or `NotSupported` if the firmware lacks the
-///   call.
-///
-/// AN9-I note: `dsb osh` is emitted before the HVC as a defensive
-/// measure carried over from the plan skeleton.  As a pure query the
-/// call does not transfer caller state to the target PE, so the
-/// barrier is not required for correctness; it is retained because
-/// HVC latency dominates the wrapper's cost (the barrier is a
-/// few-cycle no-op compared to the secure-monitor round-trip) and
-/// removing it would not measurably help.
-#[inline]
-pub fn affinity_info(
-    target_affinity: u64,
-    lowest_affinity_level: u32,
-) -> Result<AffinityInfoState, PsciResult> {
-    // Defensive barrier (see docstring) — not required for correctness.
-    crate::barriers::dsb_osh();
-
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: AFFINITY_INFO is a query (DEN0022D §5.1.5): x1 carries
-        // the target affinity (MPIDR mask), x2 the lowest affinity level,
-        // and no state is transferred.
-        let ret = unsafe {
-            psci_call(
-                PSCI_FN_AFFINITY_INFO,
-                target_affinity,
-                lowest_affinity_level as u64,
-                0,
-            )
-        };
-        decode_affinity_info_result(ret as i32)
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        // Host stub: assume the queried PE is on.  Tests that need to
-        // exercise the off / pending / failure paths can call
-        // `decode_affinity_info_result` directly to construct a
-        // synthetic response.
-        let _ = (target_affinity, lowest_affinity_level);
-        Ok(AffinityInfoState::On)
-    }
-}
 
 // ============================================================================
 // SM1.A.3 — system_off
 // ============================================================================
 
-/// WS-SM SM1.A.3: PSCI `SYSTEM_OFF` — power off the entire system.
-///
-/// ARM DEN0022D §5.1.9 (function id `0x8400_0008`, SMC32).
-///
-/// **Does not return.**  The return type `!` documents this at the
-/// type level: any continuation after a `system_off()` call is
-/// unreachable code.
-///
-/// ## Defensive design — handling `NOT_SUPPORTED` returns
-///
-/// Per DEN0022D §5.1.9, the call does not return on success, but a
-/// firmware that does not implement SYSTEM_OFF may return
-/// `NOT_SUPPORTED` (-1).  Therefore the asm block must NOT be marked
-/// `noreturn` — doing so would invoke undefined behaviour if the HVC
-/// returned (the Rust reference defines `noreturn` violation as UB).
-/// Instead the function emits the HVC and falls into an explicit
-/// `loop { spin_loop() }` so:
-///
-/// 1. On a conforming firmware, the HVC powers off and the trailing
-///    loop is never reached.
-/// 2. On a non-conforming firmware, the trailing loop guarantees
-///    `-> !` is honoured by spinning indefinitely (the safest state
-///    when power-off failed) rather than triggering UB or falling
-///    off the end of the function.
-///
-/// AN9-I integration: emits `dsb osh` before HVC so any pending
-/// kernel state (e.g., journalled writes, final UART output) is
-/// observable in the outer-shareable domain prior to power-down.
-pub fn system_off() -> ! {
-    crate::barriers::dsb_osh();
-
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: per DEN0022D §5.1.9 a conforming firmware does not
-        // return; a non-conforming one may return `NOT_SUPPORTED`, in
-        // which case the spin loop below parks the PE.  The `dsb osh`
-        // above has published everything the system leaves behind.
-        let _ = unsafe { psci_call(PSCI_FN_SYSTEM_OFF, 0, 0, 0) };
-    }
-
-    // Spin-park.  Reached only if (a) the HVC firmware does not
-    // implement SYSTEM_OFF and returned NOT_SUPPORTED, or (b) we're
-    // running on host without aarch64 inline asm.  In either case,
-    // the kernel is stuck in the safest possible state — no further
-    // execution, no privilege escalation surface, no UB.
-    loop {
-        core::hint::spin_loop();
-    }
-}
-
 // ============================================================================
 // SM1.A.4 — system_reset
 // ============================================================================
-
-/// WS-SM SM1.A.4: PSCI `SYSTEM_RESET` — perform a cold system reset.
-///
-/// ARM DEN0022D §5.1.10 (function id `0x8400_0009`, SMC32).
-///
-/// **Does not return.**  Like [`system_off`] the call powers the
-/// system down then back on; any continuation after the call is
-/// unreachable.  Used by the kernel panic handler when a fatal
-/// invariant violation is detected and the safest recovery is to
-/// boot fresh.
-///
-/// ## Defensive design — handling `NOT_SUPPORTED` returns
-///
-/// Per DEN0022D §5.1.10 a conforming firmware does not return, but a
-/// non-conforming firmware may return `NOT_SUPPORTED` (-1).  Same
-/// design as [`system_off`]: the asm block omits `noreturn` (which
-/// would be UB if firmware returns) and the trailing
-/// `loop { spin_loop() }` guarantees `-> !` even on non-conforming
-/// firmware.  See [`system_off`] for the full rationale.
-///
-/// AN9-I integration: emits `dsb osh` before HVC so any pending
-/// kernel state is observable prior to reset.
-pub fn system_reset() -> ! {
-    crate::barriers::dsb_osh();
-
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: per DEN0022D §5.1.10 a conforming firmware does not
-        // return; a non-conforming one may return NOT_SUPPORTED, in
-        // which case the spin loop below parks the PE (the `system_off`
-        // pattern).
-        let _ = unsafe { psci_call(PSCI_FN_SYSTEM_RESET, 0, 0, 0) };
-    }
-
-    // Spin-park.  Reached only if firmware doesn't implement
-    // SYSTEM_RESET, or on host.  See `system_off` for full rationale.
-    loop {
-        core::hint::spin_loop();
-    }
-}
 
 // ============================================================================
 // SM1.A.5 — psci_version + PsciVersion
 // ============================================================================
 
-/// WS-SM SM1.A.5: PSCI version, decoded from the 32-bit raw return.
-///
-/// ARM DEN0022D §5.1.1 encodes the version as `(major << 16) | minor`:
-///
-/// ```text
-/// bits 31..16 : major version (16 bits)
-/// bits 15..0  : minor version (16 bits)
-/// ```
-///
-/// seLe4n targets PSCI 1.1 (the version implemented by RPi5 firmware);
-/// older firmware reporting PSCI 0.2 is also supported (every wrapper
-/// in this module uses a function id from the 0.2 base set).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PsciVersion {
-    pub major: u16,
-    pub minor: u16,
-}
-
-impl PsciVersion {
-    /// Decode a raw 32-bit `PSCI_VERSION` return into a structured
-    /// [`PsciVersion`].  Round-trip with [`PsciVersion::to_raw`] is
-    /// exact.
-    #[inline]
-    pub const fn from_raw(raw: u32) -> Self {
-        Self {
-            major: ((raw >> 16) & 0xFFFF) as u16,
-            minor: (raw & 0xFFFF) as u16,
-        }
-    }
-
-    /// Encode a [`PsciVersion`] back to the 32-bit raw format.
-    #[inline]
-    pub const fn to_raw(self) -> u32 {
-        ((self.major as u32) << 16) | (self.minor as u32)
-    }
-
-    /// True iff this version is ≥ the requested (major, minor).
-    /// Used to gate optional 1.x features behind a version probe.
-    #[inline]
-    pub const fn at_least(self, major: u16, minor: u16) -> bool {
-        self.major > major || (self.major == major && self.minor >= minor)
-    }
-}
-
-/// WS-SM SM1.A.5: PSCI `PSCI_VERSION` — query the firmware-implemented
-/// PSCI revision.
-///
-/// ARM DEN0022D §5.1.1 (function id `0x8400_0000`, SMC32).
-///
-/// This is a pure query and emits no `dsb osh` (no cross-cluster
-/// ordering required).  Returns a [`PsciVersion`] decoded from the
-/// 32-bit return value.
-///
-/// On host this returns `PsciVersion { major: 1, minor: 1 }` (PSCI 1.1),
-/// matching the version reported by `armstub8-rpi5` on real hardware.
-#[must_use]
-pub fn psci_version() -> PsciVersion {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: PSCI_VERSION is a query that always returns
-        // (DEN0022D §5.1.1); the 32-bit version word comes back in x0.
-        let raw = unsafe { psci_call(PSCI_FN_PSCI_VERSION, 0, 0, 0) };
-        PsciVersion::from_raw(raw as u32)
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        // Host stub: pretend PSCI 1.1 so the version-gate logic in
-        // `at_least` is exercised.
-        PsciVersion { major: 1, minor: 1 }
-    }
-}
-
 // ============================================================================
 // SM1.A.6 — migrate_info_type + MigrateInfoType
 // ============================================================================
-
-/// WS-SM SM1.A.6: PSCI `MIGRATE_INFO_TYPE` result.
-///
-/// ARM DEN0022D §5.1.7 returns one of three non-negative values:
-/// - 0 = `UniProcessor` (Trusted OS is uniprocessor-only; migration required)
-/// - 1 = `Multiprocessor` (Trusted OS supports multiprocessor; migration not required)
-/// - 2 = `NotRequired` (no Trusted OS, or trust path is stateless)
-///
-/// A `NotSupported` return code (no Trusted-OS-aware firmware) is mapped
-/// by the caller to `Err(PsciResult::NotSupported)`; the kernel treats
-/// this as semantically equivalent to `NotRequired` for SMP planning.
-///
-/// For seLe4n's usage on RPi5 (no Trusted OS), the firmware returns
-/// `NotRequired`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum MigrateInfoType {
-    UniProcessor = 0,
-    Multiprocessor = 1,
-    NotRequired = 2,
-}
-
-impl MigrateInfoType {
-    /// Decode a non-negative raw PSCI return value into the canonical
-    /// enum variant.  Returns `None` for values outside [0, 2]; the
-    /// caller maps `None` to [`PsciResult::Unknown`].
-    pub const fn from_raw(raw: i32) -> Option<Self> {
-        match raw {
-            0 => Some(Self::UniProcessor),
-            1 => Some(Self::Multiprocessor),
-            2 => Some(Self::NotRequired),
-            _ => None,
-        }
-    }
-
-    /// Raw 32-bit value matching the ARM DEN0022D encoding.
-    #[inline]
-    pub const fn to_raw(self) -> i32 {
-        self as i32
-    }
-}
-
-/// WS-SM SM1.A.6: pure decoder for the raw `MIGRATE_INFO_TYPE` return.
-///
-/// Extracted from [`migrate_info_type`] so the failure path (negative
-/// or out-of-range) is unit-testable without the HVC trap.  Semantics
-/// match [`decode_affinity_info_result`]:
-///
-/// - `raw == 0` ⇒ `Ok(UniProcessor)`
-/// - `raw == 1` ⇒ `Ok(Multiprocessor)`
-/// - `raw == 2` ⇒ `Ok(NotRequired)`
-/// - `raw  < 0` ⇒ `Err(PsciResult::from_raw(raw))`
-/// - `raw  > 2` ⇒ `Err(PsciResult::Unknown)`
-#[inline]
-pub const fn decode_migrate_info_type_result(raw: i32) -> Result<MigrateInfoType, PsciResult> {
-    if raw < 0 {
-        return Err(PsciResult::from_raw(raw));
-    }
-    match MigrateInfoType::from_raw(raw) {
-        Some(typ) => Ok(typ),
-        None => Err(PsciResult::Unknown),
-    }
-}
-
-/// WS-SM SM1.A.6: PSCI `MIGRATE_INFO_TYPE` — query Trusted-OS
-/// migration requirements.
-///
-/// ARM DEN0022D §5.1.7 (function id `0x8400_0006`, SMC32).
-///
-/// Returns:
-/// - `Ok(type)` on success — the firmware's migration-type
-///   indication.
-/// - `Err(PsciResult)` on failure — typically `NotSupported` if the
-///   firmware lacks a Trusted OS (in which case the kernel can treat
-///   the system as `MigrateInfoType::NotRequired`).
-///
-/// This is a pure query and emits no `dsb osh`.
-pub fn migrate_info_type() -> Result<MigrateInfoType, PsciResult> {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: MIGRATE_INFO_TYPE is a query with no arguments beyond
-        // the function id (DEN0022D §5.1.7).
-        let ret = unsafe { psci_call(PSCI_FN_MIGRATE_INFO_TYPE, 0, 0, 0) };
-        decode_migrate_info_type_result(ret as i32)
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        // Host stub: NotRequired matches the no-Trusted-OS case
-        // RPi5 firmware reports.
-        Ok(MigrateInfoType::NotRequired)
-    }
-}
 
 // ============================================================================
 // SM1.A.7 — Function-id pinning + invariant compile-time guards
@@ -1009,36 +581,9 @@ mod tests {
     // ------------------------------------------------------------------------
 
     #[test]
-    fn psci_result_roundtrip() {
-        for &raw in &[0i32, -1, -2, -3, -4, -5, -6, -7, -8] {
-            let r = PsciResult::from_raw(raw);
-            assert_eq!(r.to_raw(), raw, "round-trip failed for raw {}", raw);
-        }
-    }
-
-    #[test]
     fn psci_result_unknown_for_undocumented_code() {
         assert_eq!(PsciResult::from_raw(-999), PsciResult::Unknown);
         assert_eq!(PsciResult::from_raw(42), PsciResult::Unknown);
-    }
-
-    #[test]
-    fn psci_result_is_success_only_for_zero() {
-        // Exhaustive check: only the `Success` variant (encoded as 0)
-        // returns true from `is_success`.  Every other variant
-        // (including `Unknown`) returns false.  A future PR that
-        // accidentally redefines `is_success` to match on a wider
-        // pattern would fail this test.
-        assert!(PsciResult::Success.is_success());
-        assert!(!PsciResult::NotSupported.is_success());
-        assert!(!PsciResult::InvalidParameters.is_success());
-        assert!(!PsciResult::Denied.is_success());
-        assert!(!PsciResult::AlreadyOn.is_success());
-        assert!(!PsciResult::OnPending.is_success());
-        assert!(!PsciResult::InternalFailure.is_success());
-        assert!(!PsciResult::NotPresent.is_success());
-        assert!(!PsciResult::Disabled.is_success());
-        assert!(!PsciResult::Unknown.is_success());
     }
 
     // ------------------------------------------------------------------------
@@ -1190,56 +735,9 @@ mod tests {
         assert_eq!(r, PsciResult::Success);
     }
 
-    #[test]
-    fn psci_cpu_off_returns_psci_result_type() {
-        // SM1.A.1: on host, cpu_off returns Success.  On real
-        // hardware a successful call does not return (the PE is
-        // powered down); failure paths return the firmware's raw
-        // error.  This test exercises the host stub's call graph.
-        let r = cpu_off();
-        assert_eq!(r, PsciResult::Success);
-    }
-
     // ------------------------------------------------------------------------
     // SM1.A.2 — affinity_info / AffinityInfoState
     // ------------------------------------------------------------------------
-
-    #[test]
-    fn affinity_info_state_from_raw_decodes_documented_values() {
-        // SM1.A.2: ARM DEN0022D §5.1.5 documents three values.
-        assert_eq!(AffinityInfoState::from_raw(0), Some(AffinityInfoState::On));
-        assert_eq!(AffinityInfoState::from_raw(1), Some(AffinityInfoState::Off));
-        assert_eq!(
-            AffinityInfoState::from_raw(2),
-            Some(AffinityInfoState::OnPending)
-        );
-    }
-
-    #[test]
-    fn affinity_info_state_from_raw_rejects_undocumented_values() {
-        // SM1.A.2: a vendor extension or firmware bug returning a
-        // value outside [0, 2] must not panic — the caller maps to
-        // PsciResult::Unknown.
-        assert_eq!(AffinityInfoState::from_raw(3), None);
-        assert_eq!(AffinityInfoState::from_raw(-1), None);
-        assert_eq!(AffinityInfoState::from_raw(i32::MAX), None);
-    }
-
-    #[test]
-    fn affinity_info_state_to_raw_roundtrips() {
-        // SM1.A.2: encode → decode must be the identity.
-        for &raw in &[0i32, 1, 2] {
-            let state = AffinityInfoState::from_raw(raw).expect("valid raw");
-            assert_eq!(state.to_raw(), raw, "round-trip failed for raw {}", raw);
-        }
-    }
-
-    #[test]
-    fn affinity_info_host_stub_returns_on() {
-        // SM1.A.2: host stub returns On for any MPIDR.
-        let r = affinity_info(0x0000_0001, 0);
-        assert_eq!(r, Ok(AffinityInfoState::On));
-    }
 
     // ------------------------------------------------------------------------
     // SM1.A.2 — decode_affinity_info_result coverage (failure paths).
@@ -1250,66 +748,6 @@ mod tests {
     // so coverage on the decoder gives coverage on the wrapper's
     // failure path.
     // ------------------------------------------------------------------------
-
-    #[test]
-    fn decode_affinity_info_result_success_values() {
-        // SM1.A.2: 0/1/2 decode to On/Off/OnPending.
-        assert_eq!(decode_affinity_info_result(0), Ok(AffinityInfoState::On));
-        assert_eq!(decode_affinity_info_result(1), Ok(AffinityInfoState::Off));
-        assert_eq!(
-            decode_affinity_info_result(2),
-            Ok(AffinityInfoState::OnPending)
-        );
-    }
-
-    #[test]
-    fn decode_affinity_info_result_negative_codes_map_to_psci_result() {
-        // SM1.A.2: every documented negative PSCI return code decodes
-        // through `PsciResult::from_raw`.  This is the production path
-        // when firmware rejects the AFFINITY_INFO query with e.g.
-        // `InvalidParameters` for an unknown MPIDR.
-        assert_eq!(
-            decode_affinity_info_result(-1),
-            Err(PsciResult::NotSupported)
-        );
-        assert_eq!(
-            decode_affinity_info_result(-2),
-            Err(PsciResult::InvalidParameters)
-        );
-        assert_eq!(decode_affinity_info_result(-3), Err(PsciResult::Denied));
-        assert_eq!(
-            decode_affinity_info_result(-6),
-            Err(PsciResult::InternalFailure)
-        );
-        assert_eq!(decode_affinity_info_result(-7), Err(PsciResult::NotPresent));
-        assert_eq!(decode_affinity_info_result(-8), Err(PsciResult::Disabled));
-    }
-
-    #[test]
-    fn decode_affinity_info_result_negative_unknown_maps_to_unknown() {
-        // SM1.A.2: negative values outside the documented range
-        // (-9..) decode to PsciResult::Unknown via from_raw's catch-
-        // all arm.
-        assert_eq!(decode_affinity_info_result(-9), Err(PsciResult::Unknown));
-        assert_eq!(decode_affinity_info_result(-100), Err(PsciResult::Unknown));
-        assert_eq!(
-            decode_affinity_info_result(i32::MIN),
-            Err(PsciResult::Unknown)
-        );
-    }
-
-    #[test]
-    fn decode_affinity_info_result_out_of_range_maps_to_unknown() {
-        // SM1.A.2: a non-negative value outside [0, 2] is a vendor
-        // extension or firmware bug.  We map to PsciResult::Unknown
-        // rather than panicking.
-        assert_eq!(decode_affinity_info_result(3), Err(PsciResult::Unknown));
-        assert_eq!(decode_affinity_info_result(42), Err(PsciResult::Unknown));
-        assert_eq!(
-            decode_affinity_info_result(i32::MAX),
-            Err(PsciResult::Unknown)
-        );
-    }
 
     // ------------------------------------------------------------------------
     // SM1.A.3 / SM1.A.4 — system_off / system_reset
@@ -1341,199 +779,9 @@ mod tests {
     // SM1.A.5 — psci_version / PsciVersion
     // ------------------------------------------------------------------------
 
-    #[test]
-    fn psci_version_from_raw_decodes_major_and_minor() {
-        // SM1.A.5: PSCI 1.1 encodes as (1 << 16) | 1 = 0x0001_0001.
-        let v = PsciVersion::from_raw(0x0001_0001);
-        assert_eq!(v.major, 1);
-        assert_eq!(v.minor, 1);
-    }
-
-    #[test]
-    fn psci_version_from_raw_decodes_psci_0_2() {
-        // SM1.A.5: PSCI 0.2 encodes as 0x0000_0002.
-        let v = PsciVersion::from_raw(0x0000_0002);
-        assert_eq!(v.major, 0);
-        assert_eq!(v.minor, 2);
-    }
-
-    #[test]
-    fn psci_version_roundtrip() {
-        // SM1.A.5: encode → decode is the identity for every
-        // version we expect to encounter, plus boundary values
-        // (0.0, u16::MAX.u16::MAX, asymmetric high-major / high-
-        // minor combinations) so any bit-shift bug in the encoder
-        // / decoder pair is caught.
-        for &(major, minor) in &[
-            // Real versions
-            (0u16, 2u16),
-            (1, 0),
-            (1, 1),
-            (1, 2),
-            (1, 3),
-            // Boundary values
-            (0, 0),
-            (u16::MAX, u16::MAX),
-            (u16::MAX, 0),
-            (0, u16::MAX),
-            // Mid-range with non-zero in both halves to catch
-            // bit-shift overlap
-            (0x1234, 0xABCD),
-            (0x8000, 0x7FFF),
-        ] {
-            let v = PsciVersion { major, minor };
-            let decoded = PsciVersion::from_raw(v.to_raw());
-            assert_eq!(decoded, v, "round-trip failed for {}.{}", major, minor);
-        }
-    }
-
-    #[test]
-    fn psci_version_from_raw_zero_is_zero_zero() {
-        // SM1.A.5: defense-in-depth — raw 0 should decode to
-        // major=0, minor=0 (the smallest representable version).
-        // A bug where the decoder mishandles the all-zero case
-        // would manifest here.
-        let v = PsciVersion::from_raw(0);
-        assert_eq!(v.major, 0);
-        assert_eq!(v.minor, 0);
-    }
-
-    #[test]
-    fn psci_version_to_raw_zero_zero_is_zero() {
-        // SM1.A.5: defense-in-depth — encoding (0, 0) should
-        // produce raw 0.
-        let v = PsciVersion { major: 0, minor: 0 };
-        assert_eq!(v.to_raw(), 0);
-    }
-
-    #[test]
-    fn psci_version_from_raw_u32_max_is_u16_max_u16_max() {
-        // SM1.A.5: defense-in-depth — raw u32::MAX (all bits set)
-        // should decode to (u16::MAX, u16::MAX).
-        let v = PsciVersion::from_raw(u32::MAX);
-        assert_eq!(v.major, u16::MAX);
-        assert_eq!(v.minor, u16::MAX);
-    }
-
-    #[test]
-    fn psci_version_to_raw_u16_max_u16_max_is_u32_max() {
-        // SM1.A.5: defense-in-depth — encoding (u16::MAX, u16::MAX)
-        // should produce raw u32::MAX.
-        let v = PsciVersion {
-            major: u16::MAX,
-            minor: u16::MAX,
-        };
-        assert_eq!(v.to_raw(), u32::MAX);
-    }
-
-    #[test]
-    fn psci_version_at_least_compares_correctly() {
-        // SM1.A.5: at_least is monotonic.  Used to gate optional
-        // features behind a version probe.
-        let v_1_1 = PsciVersion { major: 1, minor: 1 };
-        assert!(v_1_1.at_least(0, 0));
-        assert!(v_1_1.at_least(0, 2));
-        assert!(v_1_1.at_least(1, 0));
-        assert!(v_1_1.at_least(1, 1));
-        assert!(!v_1_1.at_least(1, 2));
-        assert!(!v_1_1.at_least(2, 0));
-
-        let v_0_2 = PsciVersion { major: 0, minor: 2 };
-        assert!(v_0_2.at_least(0, 0));
-        assert!(v_0_2.at_least(0, 2));
-        assert!(!v_0_2.at_least(0, 3));
-        assert!(!v_0_2.at_least(1, 0));
-
-        // Edge: (0, 0) is the smallest representable PsciVersion.
-        // It is at_least(0, 0) but not at_least anything higher.
-        let v_0_0 = PsciVersion { major: 0, minor: 0 };
-        assert!(v_0_0.at_least(0, 0));
-        assert!(!v_0_0.at_least(0, 1));
-        assert!(!v_0_0.at_least(1, 0));
-
-        // Edge: u16::MAX.u16::MAX is the largest representable
-        // PsciVersion — at_least every smaller value.
-        let v_max = PsciVersion {
-            major: u16::MAX,
-            minor: u16::MAX,
-        };
-        assert!(v_max.at_least(0, 0));
-        assert!(v_max.at_least(u16::MAX, 0));
-        assert!(v_max.at_least(u16::MAX, u16::MAX));
-
-        // Major-only comparison: a higher major dominates regardless
-        // of minor.
-        let v_2_0 = PsciVersion { major: 2, minor: 0 };
-        assert!(
-            v_2_0.at_least(1, u16::MAX),
-            "(2, 0) should be >= (1, u16::MAX) — major dominates"
-        );
-    }
-
-    #[test]
-    fn psci_version_host_stub_returns_1_1() {
-        // SM1.A.5: host stub matches RPi5 firmware (armstub8-rpi5
-        // implements PSCI 1.1).
-        let v = psci_version();
-        assert_eq!(v, PsciVersion { major: 1, minor: 1 });
-    }
-
-    #[test]
-    fn psci_version_high_bits_extract_major() {
-        // SM1.A.5: defense-in-depth — verify the decoder isolates
-        // the high 16 bits as the major version, even when the
-        // low 16 bits are non-trivial.
-        let v = PsciVersion::from_raw(0x0007_FFFF);
-        assert_eq!(v.major, 7);
-        assert_eq!(v.minor, 0xFFFF);
-    }
-
     // ------------------------------------------------------------------------
     // SM1.A.6 — migrate_info_type / MigrateInfoType
     // ------------------------------------------------------------------------
-
-    #[test]
-    fn migrate_info_type_from_raw_decodes_documented_values() {
-        // SM1.A.6: ARM DEN0022D §5.1.7 documents three values.
-        assert_eq!(
-            MigrateInfoType::from_raw(0),
-            Some(MigrateInfoType::UniProcessor)
-        );
-        assert_eq!(
-            MigrateInfoType::from_raw(1),
-            Some(MigrateInfoType::Multiprocessor)
-        );
-        assert_eq!(
-            MigrateInfoType::from_raw(2),
-            Some(MigrateInfoType::NotRequired)
-        );
-    }
-
-    #[test]
-    fn migrate_info_type_from_raw_rejects_undocumented_values() {
-        // SM1.A.6: vendor extensions or firmware bugs returning
-        // values outside [0, 2] must not panic — the caller maps
-        // to PsciResult::Unknown.
-        assert_eq!(MigrateInfoType::from_raw(3), None);
-        assert_eq!(MigrateInfoType::from_raw(-1), None);
-        assert_eq!(MigrateInfoType::from_raw(i32::MAX), None);
-    }
-
-    #[test]
-    fn migrate_info_type_to_raw_roundtrips() {
-        // SM1.A.6: encode → decode must be the identity.
-        for &raw in &[0i32, 1, 2] {
-            let typ = MigrateInfoType::from_raw(raw).expect("valid raw");
-            assert_eq!(typ.to_raw(), raw, "round-trip failed for raw {}", raw);
-        }
-    }
-
-    #[test]
-    fn migrate_info_host_stub_returns_not_required() {
-        // SM1.A.6: host stub matches the RPi5 no-Trusted-OS state.
-        let r = migrate_info_type();
-        assert_eq!(r, Ok(MigrateInfoType::NotRequired));
-    }
 
     // ------------------------------------------------------------------------
     // SM1.A.6 — decode_migrate_info_type_result coverage (failure paths).
@@ -1542,72 +790,6 @@ mod tests {
     // decoder is exposed so production failure paths can be unit-tested
     // without an HVC trap.
     // ------------------------------------------------------------------------
-
-    #[test]
-    fn decode_migrate_info_type_result_success_values() {
-        // SM1.A.6: 0/1/2 decode to UniProcessor/Multiprocessor/NotRequired.
-        assert_eq!(
-            decode_migrate_info_type_result(0),
-            Ok(MigrateInfoType::UniProcessor)
-        );
-        assert_eq!(
-            decode_migrate_info_type_result(1),
-            Ok(MigrateInfoType::Multiprocessor)
-        );
-        assert_eq!(
-            decode_migrate_info_type_result(2),
-            Ok(MigrateInfoType::NotRequired)
-        );
-    }
-
-    #[test]
-    fn decode_migrate_info_type_result_negative_codes_map_to_psci_result() {
-        // SM1.A.6: NotSupported is the most common negative return
-        // (firmware lacks Trusted-OS migration awareness); other
-        // negative codes propagate through PsciResult::from_raw.
-        assert_eq!(
-            decode_migrate_info_type_result(-1),
-            Err(PsciResult::NotSupported)
-        );
-        assert_eq!(
-            decode_migrate_info_type_result(-2),
-            Err(PsciResult::InvalidParameters)
-        );
-        assert_eq!(
-            decode_migrate_info_type_result(-6),
-            Err(PsciResult::InternalFailure)
-        );
-    }
-
-    #[test]
-    fn decode_migrate_info_type_result_negative_unknown_maps_to_unknown() {
-        // SM1.A.6: negative values outside the documented PSCI range
-        // decode to PsciResult::Unknown.
-        assert_eq!(
-            decode_migrate_info_type_result(-9),
-            Err(PsciResult::Unknown)
-        );
-        assert_eq!(
-            decode_migrate_info_type_result(i32::MIN),
-            Err(PsciResult::Unknown)
-        );
-    }
-
-    #[test]
-    fn decode_migrate_info_type_result_out_of_range_maps_to_unknown() {
-        // SM1.A.6: a non-negative value outside [0, 2] is a vendor
-        // extension or firmware bug.  We map to PsciResult::Unknown
-        // rather than panicking.
-        assert_eq!(decode_migrate_info_type_result(3), Err(PsciResult::Unknown));
-        assert_eq!(
-            decode_migrate_info_type_result(42),
-            Err(PsciResult::Unknown)
-        );
-        assert_eq!(
-            decode_migrate_info_type_result(i32::MAX),
-            Err(PsciResult::Unknown)
-        );
-    }
 
     // ------------------------------------------------------------------------
     // SM1.A.2 / SM1.A.5 / SM1.A.6 — const-context evaluation test.
@@ -1629,71 +811,15 @@ mod tests {
         const PR_DENIED: PsciResult = PsciResult::from_raw(-3);
         const PR_UNKNOWN: PsciResult = PsciResult::from_raw(42);
 
-        // AffinityInfoState::from_raw is const fn.
-        const AIS_ON: Option<AffinityInfoState> = AffinityInfoState::from_raw(0);
-        const AIS_NONE: Option<AffinityInfoState> = AffinityInfoState::from_raw(-1);
-
-        // MigrateInfoType::from_raw is const fn.
-        const MIT_UNI: Option<MigrateInfoType> = MigrateInfoType::from_raw(0);
-        const MIT_NONE: Option<MigrateInfoType> = MigrateInfoType::from_raw(5);
-
-        // The orchestrating decoders are also const fn.
-        const AIR_OK: Result<AffinityInfoState, PsciResult> = decode_affinity_info_result(2);
-        const AIR_ERR: Result<AffinityInfoState, PsciResult> = decode_affinity_info_result(-2);
-        const AIR_VEN: Result<AffinityInfoState, PsciResult> = decode_affinity_info_result(99);
-
-        const MIR_OK: Result<MigrateInfoType, PsciResult> = decode_migrate_info_type_result(2);
-        const MIR_ERR: Result<MigrateInfoType, PsciResult> = decode_migrate_info_type_result(-1);
-
-        // PsciVersion encoders are const fn.
-        const PV: PsciVersion = PsciVersion::from_raw(0x0001_0001);
-        const PV_RAW: u32 = PV.to_raw();
-        const PV_AT_LEAST_1_0: bool = PV.at_least(1, 0);
-        const PV_AT_LEAST_2_0: bool = PV.at_least(2, 0);
-
         // Spot-check the compile-time-evaluated values via runtime
         // locals (which is the form clippy accepts without
-        // `assertions_on_constants` complaints).  The compile-time
-        // proof was the bindings above; these assertions just confirm
-        // the semantics match the documented decoder contract.
+        // `assertions_on_constants` complaints).
         let pr_success = PR_SUCCESS;
         let pr_denied = PR_DENIED;
         let pr_unknown = PR_UNKNOWN;
         assert_eq!(pr_success, PsciResult::Success);
         assert_eq!(pr_denied, PsciResult::Denied);
         assert_eq!(pr_unknown, PsciResult::Unknown);
-
-        let ais_on = AIS_ON;
-        let ais_none = AIS_NONE;
-        assert_eq!(ais_on, Some(AffinityInfoState::On));
-        assert_eq!(ais_none, None);
-
-        let mit_uni = MIT_UNI;
-        let mit_none = MIT_NONE;
-        assert_eq!(mit_uni, Some(MigrateInfoType::UniProcessor));
-        assert_eq!(mit_none, None);
-
-        let air_ok = AIR_OK;
-        let air_err = AIR_ERR;
-        let air_ven = AIR_VEN;
-        assert_eq!(air_ok, Ok(AffinityInfoState::OnPending));
-        assert_eq!(air_err, Err(PsciResult::InvalidParameters));
-        assert_eq!(air_ven, Err(PsciResult::Unknown));
-
-        let mir_ok = MIR_OK;
-        let mir_err = MIR_ERR;
-        assert_eq!(mir_ok, Ok(MigrateInfoType::NotRequired));
-        assert_eq!(mir_err, Err(PsciResult::NotSupported));
-
-        let pv = PV;
-        let pv_raw = PV_RAW;
-        let pv_at_least_1_0 = PV_AT_LEAST_1_0;
-        let pv_at_least_2_0 = PV_AT_LEAST_2_0;
-        assert_eq!(pv.major, 1);
-        assert_eq!(pv.minor, 1);
-        assert_eq!(pv_raw, 0x0001_0001);
-        assert!(pv_at_least_1_0);
-        assert!(!pv_at_least_2_0);
     }
 
     // ------------------------------------------------------------------------
@@ -1755,23 +881,6 @@ mod tests {
     // back to `fn()`) would fail to elaborate the test.  This gives
     // us the same regression-detection power without the hang.
     // ------------------------------------------------------------------------
-
-    #[test]
-    fn system_off_signature_is_diverging() {
-        // SM1.A.3: structural check — `system_off : fn() -> !`.
-        // Binding the function pointer to a typed slot forces the
-        // compiler to verify the signature.  We deliberately do NOT
-        // invoke it because the host stub spins forever (would hang
-        // the test runner).
-        let _f: fn() -> ! = system_off;
-    }
-
-    #[test]
-    fn system_reset_signature_is_diverging() {
-        // SM1.A.4: structural check — `system_reset : fn() -> !`.
-        // See `system_off_signature_is_diverging` for rationale.
-        let _f: fn() -> ! = system_reset;
-    }
 
     // ------------------------------------------------------------------------
     // WS-BP BP5.5 — the conduit follows the entry level

@@ -34,7 +34,7 @@ impl sele4n_lean_runtime::Platform for KernelLeanPlatform {
         #[cfg(feature = "hw_target")]
         {
             let text = core::str::from_utf8(message).unwrap_or("<non-UTF-8 message>");
-            crate::kprintln!("[lean_runtime] {}{}", prefix, text);
+            crate::kprintln!("[lean_runtime] ", prefix, text);
         }
         #[cfg(not(feature = "hw_target"))]
         {

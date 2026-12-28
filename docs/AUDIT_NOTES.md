@@ -36,12 +36,11 @@ hardware-binding FFI layer landing in AN9-F (DEF-R-HAL-L14 closure).
 No `#[cfg(test)]` gating is applied; the type is part of the public
 API contract.
 
-### R-ABI-L5 — `lateout("x6") _` AAPCS64 redundancy
+### R-ABI-L5 — `raw_syscall`'s register operands (closed)
 
-`rust/sele4n-abi/src/trap.rs` (the `raw_syscall` inline-asm site) has an
-inline-comment annotation
-explaining the `clobber_abi("C")` redundancy. Removing the explicit
-`lateout("x6") _` is a no-op; it stays for clarity.
+The `svc #0` asm in `rust/sele4n-abi/src/trap.rs` names exactly the registers
+the trap changes (`x0`–`x5` `inout`, `x6`/`x7` `in`), as libsel4 does; the
+`clobber_abi("C")` and the redundant `lateout("x6") _` are gone.
 
 ### R-ABI-L6 — Cross-crate constant duplication
 

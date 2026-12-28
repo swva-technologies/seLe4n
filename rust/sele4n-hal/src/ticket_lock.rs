@@ -443,13 +443,6 @@ impl<'a> TicketLockGuard<'a> {
             _ticket: ticket,
         }
     }
-
-    /// **WS-SM SM2.B.16**: get the captured ticket for diagnostic use.
-    #[must_use]
-    #[inline]
-    pub fn ticket(&self) -> u64 {
-        self._ticket
-    }
 }
 
 impl<'a> Drop for TicketLockGuard<'a> {
@@ -558,22 +551,6 @@ mod tests {
         // Both locks released.
         assert_eq!(lock_a.serving.load(Ordering::Acquire), 1);
         assert_eq!(lock_b.serving.load(Ordering::Acquire), 1);
-    }
-
-    /// **SM2.B.16 test**: TicketLockGuard exposes the captured ticket.
-    #[test]
-    fn guard_exposes_ticket() {
-        let lock = TicketLock::new();
-        // First acquire captures ticket 0.
-        {
-            let guard = TicketLockGuard::acquire(&lock);
-            assert_eq!(guard.ticket(), 0);
-        }
-        // Second acquire captures ticket 1.
-        {
-            let guard = TicketLockGuard::acquire(&lock);
-            assert_eq!(guard.ticket(), 1);
-        }
     }
 
     /// **SM2.B.16 test**: cache-line alignment.

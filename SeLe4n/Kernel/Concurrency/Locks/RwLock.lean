@@ -14,9 +14,9 @@
 -- marker was removed at SM3.A landing per the implement-the-improvement
 -- rule — every kernel object now carries a per-object lock state and
 -- consuming code (SM3.B `LockId.lookup`, SM3.C `withLockSet`) is built
--- on top.  The abstract operational specification here continues to be
--- refined by `rust/sele4n-hal/src/rw_lock.rs` per SM2.C.19 and the
--- SM2.C.20 refinement bridge `Locks/RwLockRefinement.lean`.
+-- on top.  The abstract operational specification here is refined by
+-- `rust/sele4n-hal/src/queued_rw_lock.rs` through the bridge
+-- `Locks/QueuedRwLockRefinement.lean`.
 
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Types
@@ -30,7 +30,7 @@ import SeLe4n.Kernel.Concurrency.Locks.RwLockState
 
 This module contains the abstract operational specification of the
 reader-writer lock primitive that the Rust HAL's
-`rust/sele4n-hal/src/rw_lock.rs` refines.  The spec is **pure**
+`rust/sele4n-hal/src/queued_rw_lock.rs` refines.  The spec is **pure**
 (no `IO`, no `Unsafe`, zero added axioms, zero proof gaps): every
 transition is a total function on the abstract `RwLockState`, and
 every theorem is mechanically discharged.
@@ -2569,7 +2569,7 @@ def writerBitPos : Nat := 63
 def writerBit : Nat := 2 ^ writerBitPos
 
 /-- The reader-count mask (everything except the writer bit). -/
-def readerMask : Nat := writerBit - 1
+@[inline] def readerMask : Nat := writerBit - 1
 
 /-- **WS-SM SM2.C.16**: encode the abstract (writer-held, reader-count) state
 to the bit-packed Nat.  The reader count is bounded by `numCores` ≤
@@ -3359,9 +3359,7 @@ private theorem waiters_nodup_of_wf
 /-- **WS-SM SM2.C-defer helper**: for a Nodup list with member `x`, the
 filter `(· ≠ x)` reduces length by exactly 1.
 
-Promoted from `private` to `theorem` (D-4.9 follow-on): the lemma is
-consumed by `blockBisim_releaseRead_no_promote` in `RwLockRefinement.lean`
-for the bisim discharge. -/
+Public because refinement bridges discharge a reader's release with it. -/
 theorem filter_ne_length_of_nodup
     {α : Type _} [DecidableEq α] (l : List α) (h_nodup : l.Nodup)
     (x : α) (h_in : x ∈ l) :
@@ -4991,292 +4989,13 @@ theorem promoteIfReadersEmpty_eq_onWriterRelease (s : RwLockState)
 
 
 -- ============================================================================
--- SM2.C-defer §4.4 + D-4 — Concrete event model + bisimulation infrastructure
+-- SM2.C-defer D-4.6 — the encoded word of a state with a reader
 -- ============================================================================
 
-/-- **WS-SM SM2.C-defer D-4.1**: a concrete Rust-level operation on the
-lock state.
-
-Each constructor represents one atomic memory operation the Rust impl
-performs.  The abstract `RwLockOp` may map to multiple
-`ConcreteRwLockOp`s (e.g., a `tryAcquireRead` is a load + CAS sequence,
-possibly with CAS-retry under contention).
-
-All constructors carry a `core : CoreId` (the executing core) for
-fairness-reasoning compositionality (closes audit finding L-7). -/
-inductive ConcreteRwLockOp where
-  /-- Load(Acquire): observes current state. -/
-  | load            (core : CoreId)
-  /-- CAS s → s+1 (acquire-read success). -/
-  | casAcquireRead  (core : CoreId) (expected new : UInt64)
-  /-- `fetch_sub(1, Release)` for release-read. -/
-  | fetchSubRead    (core : CoreId)
-  /-- CAS 0 → WRITER_BIT (acquire-write success). -/
-  | casAcquireWrite (core : CoreId)
-  /-- `fetch_and(READER_MASK, Release)` for release-write. -/
-  | fetchAndWrite   (core : CoreId)
-  /-- SEV broadcast from `core`. -/
-  | sev             (core : CoreId)
-  /-- `wfe_bounded` park (no state change). -/
-  | wfeWait         (core : CoreId)
-
-/-- **WS-SM SM2.C-defer D-4.1**: apply a single concrete operation to the
-bit-packed state.
-
-Returns `(new_state, succeeded)`: the new state and whether the op
-succeeded (CAS may fail).  For non-CAS ops (load, fetch_sub, fetch_and,
-sev, wfe), `succeeded` is always `true`.
-
-`UInt64` arithmetic is modular over `2^64`, faithfully matching the
-Rust impl's `fetch_sub` / `fetch_and` behaviour on a `u64` field —
-including underflow (`0 - 1 = u64::MAX`) and bitmask composition
-(closes audit finding M-4). -/
-noncomputable def concreteApplyOp (state : UInt64) (op : ConcreteRwLockOp) :
-    UInt64 × Bool :=
-  match op with
-  | .load _ => (state, true)
-  | .casAcquireRead _ expected new =>
-      if state = expected then (new, true) else (state, false)
-  | .fetchSubRead _ => (state - 1, true)
-  | .casAcquireWrite _ =>
-      if state = 0 then (writerBit.toUInt64, true) else (state, false)
-  | .fetchAndWrite _ => (state &&& readerMask.toUInt64, true)
-  | .sev _ => (state, true)
-  | .wfeWait _ => (state, true)
-
-/-- **WS-RR RR6.16**: a run of admissions — the concrete ops the cores a
-release promotes perform as they re-acquire.
-
-The abstract release helpers admit either a single writer or a
-contiguous run of readers, so a promotion is a sequence of
-`[load, CAS]` pairs, one per admitted core.  This is the shape the
-release blocks below carry as a tail. -/
-inductive AdmissionSequence : List ConcreteRwLockOp → Prop where
-  /-- Nothing queued: the release admits nobody. -/
-  | nil : AdmissionSequence []
-  /-- One promoted reader joins the count, then the rest of the run. -/
-  | reader (c : CoreId) (e n : UInt64) (rest : List ConcreteRwLockOp) :
-      AdmissionSequence rest →
-      AdmissionSequence ([.load c, .casAcquireRead c e n] ++ rest)
-  /-- A promoted writer takes the lock; the spec admits at most one, so
-  the run ends there — but the inductive does not need to say so, and
-  the honest-trace predicate in `RwLockRefinement.lean` is what pins the
-  tail to what the spec actually promotes. -/
-  | writer (c : CoreId) (rest : List ConcreteRwLockOp) :
-      AdmissionSequence rest →
-      AdmissionSequence ([.load c, .casAcquireWrite c] ++ rest)
-
-/-- **WS-SM SM2.C-defer D-4.2**: admissible concrete sequences for each
-abstract op.
-
-A single abstract `RwLockOp` maps to a FAMILY of permissible concrete
-sequences (closes audits M-5 / M-6):
-1. **CAS-retry under contention** — `tryAcquireRead` loops on CAS failure.
-2. **Park-and-retry under writer held** — `wfe_bounded`-parks + reloads.
-3. **Conditional SEV emission** — `release_read` emits SEV only when
-   post-state would be empty; otherwise no SEV.
-
-The constructors below enumerate the base "success" shapes; the
-inductive `tryRead_cas_retry` / `tryRead_park_retry` /
-`tryWrite_cas_retry` / `tryWrite_park_retry` constructors close the
-family under contention-retry.
-
-**No shape corresponds to the spec's no-ops** — a re-acquire by an
-involved core, or a release by a non-holder (PR #890 review round 2).
-`rw_lock.rs` keeps no holder bookkeeping, so on those calls it performs
-an atomic access the spec does not (a second count, an underflowing
-`fetch_sub`, a cleared writer bit); the empty block a `noop` constructor
-used to claim for them was a stutter no code path performs.  Those calls
-are outside that lock's caller contract, stated in its module docs, and
-the trace-level theorems in `Locks/RwLockRefinement.lean` cover exactly
-the traces that respect it. -/
-inductive opCorresponds : RwLockOp → List ConcreteRwLockOp → Prop where
-  /-- tryAcquireRead success: load + CAS-success. -/
-  | tryRead_success (c : CoreId) (e n : UInt64) :
-      opCorresponds (.tryAcquireRead c) [.load c, .casAcquireRead c e n]
-  /-- tryAcquireRead CAS-retry: load + CAS-fail + recurse. -/
-  | tryRead_cas_retry (c : CoreId) (e n : UInt64) (tail : List ConcreteRwLockOp) :
-      opCorresponds (.tryAcquireRead c) tail →
-      opCorresponds (.tryAcquireRead c)
-        ([.load c, .casAcquireRead c e n] ++ tail)
-  /-- tryAcquireRead park-retry: load + wfeWait + recurse. -/
-  | tryRead_park_retry (c : CoreId) (tail : List ConcreteRwLockOp) :
-      opCorresponds (.tryAcquireRead c) tail →
-      opCorresponds (.tryAcquireRead c)
-        ([.load c, .wfeWait c] ++ tail)
-  /-- releaseRead: SEV-suppressed (post-state still has holders). -/
-  | releaseRead_no_sev (c : CoreId) :
-      opCorresponds (.releaseRead c) [.fetchSubRead c]
-  /-- releaseRead: SEV-emitted (post-state empty). -/
-  | releaseRead_with_sev (c : CoreId) :
-      opCorresponds (.releaseRead c) [.fetchSubRead c, .sev c]
-  /-- tryAcquireWrite success: load + CAS-success. -/
-  | tryWrite_success (c : CoreId) :
-      opCorresponds (.tryAcquireWrite c) [.load c, .casAcquireWrite c]
-  /-- tryAcquireWrite CAS-retry: load + CAS-fail + recurse. -/
-  | tryWrite_cas_retry (c : CoreId) (tail : List ConcreteRwLockOp) :
-      opCorresponds (.tryAcquireWrite c) tail →
-      opCorresponds (.tryAcquireWrite c)
-        ([.load c, .casAcquireWrite c] ++ tail)
-  /-- tryAcquireWrite park-retry: load + wfeWait + recurse. -/
-  | tryWrite_park_retry (c : CoreId) (tail : List ConcreteRwLockOp) :
-      opCorresponds (.tryAcquireWrite c) tail →
-      opCorresponds (.tryAcquireWrite c)
-        ([.load c, .wfeWait c] ++ tail)
-  /-- releaseWrite: SEV-suppressed. -/
-  | releaseWrite_no_sev (c : CoreId) :
-      opCorresponds (.releaseWrite c) [.fetchAndWrite c]
-  /-- releaseWrite: SEV-emitted. -/
-  | releaseWrite_with_sev (c : CoreId) :
-      opCorresponds (.releaseWrite c) [.fetchAndWrite c, .sev c]
-  -- ---------------------------------------------------------------
-  -- WS-RR RR6.16 — the outcomes the original ten could not express
-  -- ---------------------------------------------------------------
-  /-- **WS-RR RR6.16**: `tryAcquireRead` **enqueues**.
-  Under contention the reader parks and the block *ends there* — the
-  abstract op appends to `waiters` and no atomic access changes the
-  packed word.  The original ten constructors had no such shape: every
-  `tryAcquireRead` block ended in a CAS, so the correspondence could
-  only express the branch of `applyOp` that acquires.  A correspondence
-  that cannot express two of the four outcomes of the operation it
-  corresponds to is incomplete, not conservative. -/
-  | tryRead_enqueue (c : CoreId) :
-      opCorresponds (.tryAcquireRead c) [.load c, .wfeWait c]
-  /-- **WS-RR RR6.16**: `tryAcquireWrite` enqueues.  Symmetric. -/
-  | tryWrite_enqueue (c : CoreId) :
-      opCorresponds (.tryAcquireWrite c) [.load c, .wfeWait c]
-  /-- A **withdrawal**, on a lock with no queue.
-
-  `rw_lock.rs` is the CAS-retry implementation: a core that fails to
-  acquire simply has not acquired, and no record of the attempt exists
-  anywhere in the lock word.  There is therefore nothing for a cancel to
-  withdraw, and the honest concrete block is empty — not as a
-  convenience, but because a withdrawal is a *queue* operation and this
-  lock has no queue.  That is the same absence `rwLockSim` records when
-  it declines to represent `waiters` at all, and it is exactly why the
-  FIFO half of the specification is carried by
-  `QueuedRwLockRefinement.lean` instead.
-
-  Stated as its own constructor rather than left to `noop` so the claim
-  is legible: `noop` says "the abstract step did nothing", whereas this
-  says "the abstract step did something the implementation cannot
-  observe, and here is why that is sound". -/
-  | cancel_no_queue (c : CoreId) :
-      opCorresponds (.cancel c) []
-  /-- **PR #890 review round 5**: a withdrawal **carrying the promotion**.
-
-  The abstract withdrawal hands the head's turn on (`cancelPromotes`): the
-  reader run it uncovers is admitted, and on the CAS-retry lock those
-  readers re-acquire in their own retry loops — the same admission tail a
-  promoting release carries, for the same reason.  The honest-trace
-  predicate pins the tail to the run the spec actually promotes. -/
-  | cancel_promoting (c : CoreId) (tail : List ConcreteRwLockOp) :
-      AdmissionSequence tail →
-      opCorresponds (.cancel c) tail
-  /-- **WS-RR RR6.16**: a release block **carrying the promotion**.
-
-  This is the block-contract extension the composition needs.
-  `applyOp .releaseRead` and `.releaseWrite` do not merely drop a
-  holder: they run `promoteWaitersIfReadersEmpty` /
-  `promoteWaitersOnWriterRelease`, which admit the head of the queue.
-  The concrete lock has no queue to promote from, so the cores the spec
-  admits re-acquire — and a concrete block that stops at `fetch_sub` or
-  `fetch_and` has modelled the drop and not the admission.
-
-  Concretely: from `unheld`, the trace
-  `tryAcquireWrite c₀ · tryAcquireRead c₁ · releaseWrite c₀` leaves the
-  abstract state with `readers = [c₁]` (encoding `1`) while
-  `fetch_and(READER_MASK)` leaves the word at `0`, so the simulation is
-  **false** at that point.  The four release discharges that predate
-  this carry `_no_promote` / `_empty_queue` side conditions precisely to
-  dodge it.  With the admission tail the case is covered rather than
-  excluded. -/
-  | releaseRead_promoting (c : CoreId) (tail : List ConcreteRwLockOp) :
-      AdmissionSequence tail →
-      opCorresponds (.releaseRead c) ([.fetchSubRead c, .sev c] ++ tail)
-  /-- **WS-RR RR6.16**: the writer-release counterpart. -/
-  | releaseWrite_promoting (c : CoreId) (tail : List ConcreteRwLockOp) :
-      AdmissionSequence tail →
-      opCorresponds (.releaseWrite c) ([.fetchAndWrite c, .sev c] ++ tail)
-
-/-- **WS-SM SM2.C-defer D-4.4**: `load` doesn't modify state.
-
-This is the foundational "no-op state preservation" lemma for the
-bisimulation: a load operation is a pure observation that doesn't
-change the lock state. -/
-theorem concreteApplyOp_preserves_sim_load
-    (state : UInt64) (c : CoreId) :
-    (concreteApplyOp state (.load c)).1 = state := by
-  unfold concreteApplyOp
-  rfl
-
-/-- **WS-SM SM2.C-defer D-4.4**: `wfeWait` doesn't modify state.
-
-Same shape as `load`: parking on the WFE event register doesn't change
-the lock's bit-packed state. -/
-theorem concreteApplyOp_preserves_sim_wfe
-    (state : UInt64) (c : CoreId) :
-    (concreteApplyOp state (.wfeWait c)).1 = state := by
-  unfold concreteApplyOp
-  rfl
-
-/-- **WS-SM SM2.C-defer D-4.4**: `sev` doesn't modify state.
-
-SEV is a wake-broadcast signal; it doesn't touch the lock's state. -/
-theorem concreteApplyOp_preserves_sim_sev
-    (state : UInt64) (c : CoreId) :
-    (concreteApplyOp state (.sev c)).1 = state := by
-  unfold concreteApplyOp
-  rfl
-
-/-- **WS-SM SM2.C-defer D-4.5 (failed CAS path)**: a failed
-`casAcquireRead` doesn't modify state.
-
-When the observed value doesn't match `expected`, the CAS leaves state
-unchanged.  This is the building block for `tryRead_cas_retry`'s
-inductive step (the failure step preserves the simulation). -/
-theorem concreteApplyOp_preserves_sim_cas_acquire_read_fail
-    (state expected new : UInt64) (c : CoreId)
-    (h_ne : state ≠ expected) :
-    (concreteApplyOp state (.casAcquireRead c expected new)).1 = state := by
-  unfold concreteApplyOp
-  simp [h_ne]
-
-/-- **WS-SM SM2.C-defer D-4.5 (success CAS path)**: a successful
-`casAcquireRead` produces the new state.
-
-When `state = expected`, the CAS succeeds and returns `new`.  This is
-the building block for `tryRead_success`. -/
-theorem concreteApplyOp_cas_acquire_read_success
-    (state expected new : UInt64) (c : CoreId)
-    (h_eq : state = expected) :
-    (concreteApplyOp state (.casAcquireRead c expected new)).1 = new := by
-  unfold concreteApplyOp
-  simp [h_eq]
-
-/-- **WS-SM SM2.C-defer D-4.7 (failed CAS path)**: a failed
-`casAcquireWrite` doesn't modify state. -/
-theorem concreteApplyOp_preserves_sim_cas_acquire_write_fail
-    (state : UInt64) (c : CoreId)
-    (h_ne : state ≠ 0) :
-    (concreteApplyOp state (.casAcquireWrite c)).1 = state := by
-  unfold concreteApplyOp
-  simp [h_ne]
-
-/-- **WS-SM SM2.C-defer D-4.7 (success CAS path)**: a successful
-`casAcquireWrite` from state 0 produces `writerBit.toUInt64`. -/
-theorem concreteApplyOp_cas_acquire_write_success
-    (state : UInt64) (c : CoreId)
-    (h_eq : state = 0) :
-    (concreteApplyOp state (.casAcquireWrite c)).1 = writerBit.toUInt64 := by
-  unfold concreteApplyOp
-  simp [h_eq]
-
 /-- **WS-SM SM2.C-defer D-4.6 (abstract building block)**: when the
-abstract state has a reader, its encoded form is ≥ 1.
-
-This is the no-`rwLockSim`-dependency version of the underflow-corner
-lemma; the `rwLockSim`-aware form lives in `RwLockRefinement.lean`. -/
+abstract state has a reader, its encoded form is ≥ 1: the underflow
+corner of a reader's release, which the queued lock's refinement
+(`QueuedRwLockRefinement.lean`) discharges with it. -/
 theorem encodeRwLock_at_least_one_when_reader
     (abstract : RwLockState) (c : CoreId) (h_holder : c ∈ abstract.readers) :
     encodeRwLock abstract.writerHeld.isSome abstract.readers.length ≥ 1 := by

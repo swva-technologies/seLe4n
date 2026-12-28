@@ -12,8 +12,9 @@
 //! (`Architecture.fpAccessOnCore`, `Architecture.fpReleaseOnCore`); this module
 //! is what moves the values.  Two per-core buffers of [`FP_CONTEXT_WORDS`]
 //! doublewords — the Lean `FpContext.word` layout — carry them across the FFI,
-//! the whole context in **one** call each way (`ffi::fp_context_to_lean`,
-//! `ffi::fp_context_of_lean`), where the seam used to move one word per call:
+//! the whole context in **one** call each way (`ffi::ffi_fp_capture_into`,
+//! which writes it into the owner's context, and `ffi::fp_context_of_lean`),
+//! where the seam used to move one word per call:
 //!
 //! * [`capture`] stores the live registers into the core's **capture** buffer
 //!   (`sele4n_fp_save_context`) and hands the buffer's words over, which the
@@ -179,15 +180,6 @@ pub fn stage_context_in(buffers: &FpBuffers, core: usize, words: &FpContextWords
             true
         }
         None => false,
-    }
-}
-
-/// **WS-BP BP7.9**: stage the executing PE's load, the whole context in one
-/// call (`Platform.FFI.ffiFpStageContext`).  A core past the buffers is a
-/// kernel defect, so it halts the system rather than loading nothing.
-pub fn stage_context(words: &FpContextWords) {
-    if !stage_context_in(&LOAD, core_index(), words) {
-        crate::gic::halt_all();
     }
 }
 

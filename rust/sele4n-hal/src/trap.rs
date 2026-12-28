@@ -267,8 +267,9 @@ impl InFlightContextObjects {
     }
 
     /// Core `core`'s context object, or `None` past the last core.
+    #[cfg(test)]
     #[must_use]
-    pub fn context_object(&self, core: usize) -> Option<crate::lean_runtime::Obj> {
+    pub(crate) fn context_object(&self, core: usize) -> Option<crate::lean_runtime::Obj> {
         Some(self.contexts.get(core)?.get().cast())
     }
 
@@ -321,14 +322,6 @@ pub fn in_flight_context_objects() -> &'static InFlightContextObjects {
 #[must_use]
 pub fn in_flight_frames() -> &'static InFlightSlots {
     &IN_FLIGHT_FRAMES
-}
-
-/// **WS-BP BP7.3**: the context of the executing PE's in-flight frame, or
-/// `None` when no frame is published.
-#[must_use]
-pub fn in_flight_context() -> Option<TrapContextWords> {
-    let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
-    in_flight_context_in(in_flight_frames(), core)
 }
 
 /// **WS-BP BP7.4: the context each PE is about to resume**, staged whole by
@@ -458,7 +451,7 @@ pub fn take_first_idle_report_in(flags: &FirstIdleFlags, core: usize) -> bool {
 pub fn report_first_idle_dispatch() {
     let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
     if take_first_idle_report_in(&FIRST_IDLE, core) {
-        crate::kprintln!("[sched] core {core}: first idle dispatch");
+        crate::kprintln!("[sched] core ", core, ": first idle dispatch");
     }
 }
 
@@ -619,12 +612,6 @@ pub fn restore_staging() -> &'static RestoreStaging {
     &RESTORE_STAGING
 }
 
-/// **WS-BP BP7.4**: stage the executing PE's whole resume context.
-pub fn restore_stage_context(context: &TrapContextWords) -> Result<(), RestoreRefusal> {
-    let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
-    restore_stage_context_in(restore_staging(), core, context)
-}
-
 /// **WS-BP BP7.4**: commit the executing PE's staged resume.
 ///
 /// **WS-BP BP7.9**: and set the FP/SIMD trap for what it resumes — lifted for
@@ -678,90 +665,10 @@ pub fn take_restored() -> bool {
 }
 
 impl TrapFrame {
-    /// ABI register accessors matching the seLe4n syscall convention:
-    /// x0 = capability pointer, x1 = message info, x2-x5 = message registers,
-    /// x7 = syscall number.
-    /// x0 — capability pointer / first argument.
-    #[inline(always)]
-    pub fn x0(&self) -> u64 {
-        self.gprs[0]
-    }
-
-    /// x1 — message info / second argument.
-    #[inline(always)]
-    pub fn x1(&self) -> u64 {
-        self.gprs[1]
-    }
-
-    /// x2 — message register 0.
-    #[inline(always)]
-    pub fn x2(&self) -> u64 {
-        self.gprs[2]
-    }
-
-    /// x3 — message register 1.
-    #[inline(always)]
-    pub fn x3(&self) -> u64 {
-        self.gprs[3]
-    }
-
-    /// x4 — message register 2.
-    #[inline(always)]
-    pub fn x4(&self) -> u64 {
-        self.gprs[4]
-    }
-
-    /// x5 — message register 3.
-    #[inline(always)]
-    pub fn x5(&self) -> u64 {
-        self.gprs[5]
-    }
-
-    /// x7 — syscall number.
+    /// x7 — the syscall word (seL4-MCS syscall number).
     #[inline(always)]
     pub fn x7(&self) -> u64 {
         self.gprs[7]
-    }
-
-    /// Set x0 (the primary return value: badge / queried word / `0`).
-    #[inline(always)]
-    pub fn set_x0(&mut self, val: u64) {
-        self.gprs[0] = val;
-    }
-
-    /// Set x1 (the returned `MessageInfo` word — its label carries the
-    /// kernel status in the top of the label range: `0` = success,
-    /// `ERROR_LABEL_BASE + d` = `KernelError` discriminant `d`, anything
-    /// below the base a delivered message's own label).
-    #[inline(always)]
-    pub fn set_x1(&mut self, val: u64) {
-        self.gprs[1] = val;
-    }
-
-    /// Set x2 (message register 0).  WS-RA: added with the return
-    /// convention — before the flip nothing wrote any register but `x0`
-    /// back, which is the defect the workstream exists to fix.
-    #[inline(always)]
-    pub fn set_x2(&mut self, val: u64) {
-        self.gprs[2] = val;
-    }
-
-    /// Set x3 (message register 1).
-    #[inline(always)]
-    pub fn set_x3(&mut self, val: u64) {
-        self.gprs[3] = val;
-    }
-
-    /// Set x4 (message register 2).
-    #[inline(always)]
-    pub fn set_x4(&mut self, val: u64) {
-        self.gprs[4] = val;
-    }
-
-    /// Set x5 (message register 3).
-    #[inline(always)]
-    pub fn set_x5(&mut self, val: u64) {
-        self.gprs[5] = val;
     }
 
     /// WS-RA (plan §3.3): restore a full six-register return frame —
@@ -787,43 +694,6 @@ impl TrapFrame {
     #[inline(always)]
     pub fn set_elr_el1(&mut self, val: u64) {
         self.elr_el1 = val;
-    }
-
-    /// **WS-RR RR4.24**: set the saved user stack pointer (`SP_EL0`).
-    ///
-    /// The second word a fault reply may override — seL4's
-    /// `fault_messages[MessageID_Syscall]` and `[MessageID_Exception]` both
-    /// carry `SP_EL0` — mirroring `FaultRestartFrame.sp`.
-    #[inline(always)]
-    pub fn set_sp_el0(&mut self, val: u64) {
-        self.sp_el0 = val;
-    }
-
-    /// **WS-RR RR4.16/RR4.24**: install a fault-restart frame.
-    ///
-    /// The Rust half of the verified `RegisterFile.stageRestartFrame`, in the
-    /// same field order: `x0`-`x7`, the link register, the restart PC, and the
-    /// stack pointer.  `regs` is `[x0..x7, lr, pc, sp]` — the flat encoding
-    /// the Lean `FaultRestartFrame` marshals to, so the two sides carry one
-    /// layout and not two.
-    ///
-    /// `SPSR_EL1` is deliberately **not** written: this model keeps PSTATE out
-    /// of a fault handler's reach (see `Model.FaultContext.spsr`), which is
-    /// strictly the fail-closed side of seL4's `sanitiseRegister`.
-    ///
-    /// **Consumer**: none on the live path.  The restart frame is installed
-    /// into the *Lean* TCB by `applyFaultRestart` at reply time, and since
-    /// WS-BP BP7.6 it reaches hardware through the context restore, which
-    /// copies the whole saved context (`restore_commit_in`) rather than
-    /// calling a per-field mutator.  This mutator and its two siblings remain
-    /// the Rust half of the verified `stageRestartFrame` layout and are held
-    /// to it by the host tests.
-    #[inline(always)]
-    pub fn set_fault_restart_frame(&mut self, regs: [u64; 11]) {
-        self.gprs[..8].copy_from_slice(&regs[..8]);
-        self.gprs[30] = regs[8];
-        self.elr_el1 = regs[9];
-        self.sp_el0 = regs[10];
     }
 }
 
@@ -958,12 +828,16 @@ fn exception_taken_from_el0(spsr: u64) -> bool {
 fn halt_if_kernel_origin(frame: &TrapFrame, esr: u64) {
     if !exception_taken_from_el0(frame.spsr_el1) {
         crate::kprintln!(
-            "kernel-origin synchronous exception: EC=0x{:02x} ESR=0x{:016x} ELR=0x{:016x} FAR=0x{:016x} SPSR=0x{:016x}",
-            esr_ec(esr),
-            esr,
-            frame.elr_el1,
-            frame.far_el1,
-            frame.spsr_el1
+            "kernel-origin synchronous exception: EC=0x",
+            crate::uart::hex_pad(esr_ec(esr), 2),
+            " ESR=0x",
+            crate::uart::hex_pad(esr, 16),
+            " ELR=0x",
+            crate::uart::hex_pad(frame.elr_el1, 16),
+            " FAR=0x",
+            crate::uart::hex_pad(frame.far_el1, 16),
+            " SPSR=0x",
+            crate::uart::hex_pad(frame.spsr_el1, 16)
         );
         crate::cpu::fatal_halt();
     }
@@ -977,11 +851,14 @@ fn halt_if_kernel_origin(frame: &TrapFrame, esr: u64) {
 #[inline(always)]
 fn halt_on_kernel_abort(frame: &TrapFrame, esr: u64) -> ! {
     crate::kprintln!(
-        "kernel abort: EC=0x{:02x} ESR=0x{:016x} ELR=0x{:016x} FAR=0x{:016x}",
-        esr_ec(esr),
-        esr,
-        frame.elr_el1,
-        frame.far_el1
+        "kernel abort: EC=0x",
+        crate::uart::hex_pad(esr_ec(esr), 2),
+        " ESR=0x",
+        crate::uart::hex_pad(esr, 16),
+        " ELR=0x",
+        crate::uart::hex_pad(frame.elr_el1, 16),
+        " FAR=0x",
+        crate::uart::hex_pad(frame.far_el1, 16)
     );
     crate::cpu::fatal_halt()
 }
@@ -1201,10 +1078,13 @@ fn deliver_fault(frame: &mut TrapFrame, fallback_discriminant: u32) {
                 return;
             }
             crate::kprintln!(
-                "[core {}] fault delivered and no context restored; halting (ESR=0x{:016x} ELR=0x{:016x})",
+                "[core ",
                 core_id,
-                esr,
-                frame.elr_el1
+                "] fault delivered and no context restored; halting (ESR=0x",
+                crate::uart::hex_pad(esr, 16),
+                " ELR=0x",
+                crate::uart::hex_pad(frame.elr_el1, 16),
+                ")"
             );
             crate::cpu::fatal_halt();
         }
@@ -1278,9 +1158,11 @@ fn deliver_fp_access(frame: &mut TrapFrame) {
                 return;
             }
             crate::kprintln!(
-                "[core {}] FP/SIMD access switched and no context restored; halting (ELR=0x{:016x})",
+                "[core ",
                 core_id,
-                frame.elr_el1
+                "] FP/SIMD access switched and no context restored; halting (ELR=0x",
+                crate::uart::hex_pad(frame.elr_el1, 16),
+                ")"
             );
             crate::cpu::fatal_halt();
         }
@@ -1315,9 +1197,11 @@ fn deliver_fp_access(frame: &mut TrapFrame) {
 /// panics, and by `scan_trap_rs_faulted_outcome_halts` in `build.rs`.
 fn halt_after_delivered_syscall_fault(frame: &TrapFrame) -> ! {
     crate::kprintln!(
-        "syscall fault delivered and no context restored; halting (x7=0x{:x} ELR=0x{:016x})",
-        frame.x7(),
-        frame.elr_el1
+        "syscall fault delivered and no context restored; halting (x7=0x",
+        crate::uart::hex_pad(frame.x7(), 1),
+        " ELR=0x",
+        crate::uart::hex_pad(frame.elr_el1, 16),
+        ")"
     );
     crate::cpu::fatal_halt()
 }
@@ -1328,9 +1212,11 @@ fn halt_after_delivered_syscall_fault(frame: &TrapFrame) -> ! {
 /// unblocking delivery is what resumes it, so the core stops instead.
 fn halt_after_unrestored_block(frame: &TrapFrame) -> ! {
     crate::kprintln!(
-        "syscall left its caller blocked and no context restored; halting (x7=0x{:x} ELR=0x{:016x})",
-        frame.x7(),
-        frame.elr_el1
+        "syscall left its caller blocked and no context restored; halting (x7=0x",
+        crate::uart::hex_pad(frame.x7(), 1),
+        " ELR=0x",
+        crate::uart::hex_pad(frame.elr_el1, 16),
+        ")"
     );
     crate::cpu::fatal_halt()
 }
@@ -1338,10 +1224,13 @@ fn halt_after_unrestored_block(frame: &TrapFrame) -> ! {
 #[cfg_attr(not(feature = "hw_target"), allow(dead_code))]
 fn halt_abort_before_lean_ready(core_id: u64, esr: u64, elr: u64) -> ! {
     crate::kprintln!(
-        "[core {}] EL0 abort before the Lean runtime is ready; halting (ESR=0x{:016x} ELR=0x{:016x})",
+        "[core ",
         core_id,
-        esr,
-        elr
+        "] EL0 abort before the Lean runtime is ready; halting (ESR=0x",
+        crate::uart::hex_pad(esr, 16),
+        " ELR=0x",
+        crate::uart::hex_pad(elr, 16),
+        ")"
     );
     crate::cpu::fatal_halt()
 }
@@ -1423,10 +1312,13 @@ fn deliver_unknown_syscall(frame: &mut TrapFrame) {
                 return;
             }
             crate::kprintln!(
-                "[core {}] unknown syscall delivered and no context restored; halting (x7=0x{:x} ELR=0x{:016x})",
+                "[core ",
                 core_id,
-                frame.gprs[7],
-                frame.elr_el1
+                "] unknown syscall delivered and no context restored; halting (x7=0x",
+                crate::uart::hex_pad(frame.gprs[7], 1),
+                " ELR=0x",
+                crate::uart::hex_pad(frame.elr_el1, 16),
+                ")"
             );
             crate::cpu::fatal_halt();
         }
@@ -1640,9 +1532,10 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
             // WS-SM SM1.I.4: per-core user-exception attribution.
             let _ = crate::per_cpu_stats::record_user_exception();
             crate::kprintln!(
-                "unhandled exception class: EC=0x{:02x} ESR=0x{:016x}",
-                esr_ec(esr),
-                esr
+                "unhandled exception class: EC=0x",
+                crate::uart::hex_pad(esr_ec(esr), 2),
+                " ESR=0x",
+                crate::uart::hex_pad(esr, 16)
             );
             deliver_fault(frame, error_code::USER_EXCEPTION);
         }
@@ -1791,12 +1684,12 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
             // Audit-pass-4: per-line atomicity via `kprintln_core!`
             // (see SGI branch above for rationale).
             crate::gic::set_interrupt_line_masked(intid, true);
-            crate::kprintln_core!("IRQ: PPI {} masked (no handler)", intid);
+            crate::kprintln_core!("IRQ: PPI ", intid, " masked (no handler)");
         } else {
             // Past the lines this board's distributor implements: never
             // enabled, so never raised; logged if a distributor erratum
             // delivers one.
-            crate::kprintln_core!("IRQ: unhandled INTID {}", intid);
+            crate::kprintln_core!("IRQ: unhandled INTID ", intid);
         }
     });
     // WS-BP BP8.1: the dispatch's kernel-entry bracket is released here.
@@ -1857,7 +1750,13 @@ pub(crate) fn device_interrupt(intid: u32) {
         }
     }
     crate::gic::set_interrupt_line_masked(intid, true);
-    crate::kprintln_core!("IRQ: INTID {} masked (core {} not ready)", intid, core_id);
+    crate::kprintln_core!(
+        "IRQ: INTID ",
+        intid,
+        " masked (core ",
+        core_id,
+        " not ready)"
+    );
 }
 
 /// **WS-SM SM0.H / SM5.C.5**: the `.reschedule` SGI INTID, matching
@@ -2025,10 +1924,7 @@ pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
         crate::shootdown::self_service_round,
     );
     if waited == crate::remote_stall::SaveWait::TimedOut {
-        crate::kprintln!(
-            "[FATAL] remote stall: a core this core's commit took a thread off \
-             completed no kernel entry to save it; halting fail-closed"
-        );
+        crate::kprintln!("[FATAL] remote stall: a core this core's commit took a thread off completed no kernel entry to save it; halting fail-closed");
         crate::gic::halt_all()
     }
     while frame.spsr_el1 & SPSR_MODE_MASK == 0 && !crate::remote_stall::enter_user(core as usize) {
@@ -2064,12 +1960,16 @@ pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
 /// because they are what a wrong board constant leaves behind.
 #[no_mangle]
 pub extern "C" fn handle_serror(frame: &mut TrapFrame) -> ! {
-    use core::fmt::Write;
+    use crate::uart::hex;
     let (esr, elr) = (frame.esr_el1, frame.elr_el1);
     crate::uart::with_boot_uart_unlocked_for_fatal(|uart| {
-        let _ = writeln!(
+        crate::kwrite!(
             uart,
-            "FATAL: SError exception (ESR_EL1 = {esr:#x}, ELR_EL1 = {elr:#x})"
+            "FATAL: SError exception (ESR_EL1 = ",
+            hex(esr),
+            ", ELR_EL1 = ",
+            hex(elr),
+            ")\n"
         );
     });
     loop {
@@ -2582,34 +2482,10 @@ mod tests {
     }
 
     #[test]
-    fn trap_frame_gpr_accessors() {
+    fn trap_frame_syscall_word_accessor() {
         let mut frame = zero_frame();
-
-        // Set ABI registers
-        frame.gprs[0] = 0xCAFE;
-        frame.gprs[1] = 0xBEEF;
-        frame.gprs[2] = 0x1111;
-        frame.gprs[3] = 0x2222;
-        frame.gprs[4] = 0x3333;
-        frame.gprs[5] = 0x4444;
         frame.gprs[7] = 0x7777;
-
-        assert_eq!(frame.x0(), 0xCAFE);
-        assert_eq!(frame.x1(), 0xBEEF);
-        assert_eq!(frame.x2(), 0x1111);
-        assert_eq!(frame.x3(), 0x2222);
-        assert_eq!(frame.x4(), 0x3333);
-        assert_eq!(frame.x5(), 0x4444);
         assert_eq!(frame.x7(), 0x7777);
-    }
-
-    #[test]
-    fn trap_frame_setters() {
-        let mut frame = zero_frame();
-        frame.set_x0(42);
-        frame.set_x1(99);
-        assert_eq!(frame.gprs[0], 42);
-        assert_eq!(frame.gprs[1], 99);
     }
 
     // ========================================================================
@@ -2661,12 +2537,15 @@ mod tests {
         frame.esr_el1 = ec::DABT_LOWER << 26;
         frame.far_el1 = 0xFFFF_0000_DEAD_0000;
         drive_sync(&mut frame);
-        assert_eq!(frame.x0(), 0);
+        assert_eq!(frame.gprs[0], 0);
         assert_eq!(
-            frame.x1(),
+            frame.gprs[1],
             (crate::svc_dispatch::ERROR_LABEL_BASE + u64::from(error_code::VM_FAULT)) << 12
         );
-        assert_eq!([frame.x2(), frame.x3(), frame.x4(), frame.x5()], [0; 4]);
+        assert_eq!(
+            [frame.gprs[2], frame.gprs[3], frame.gprs[4], frame.gprs[5]],
+            [0; 4]
+        );
         // FAR is preserved in the frame (not mutated by the handler).
         assert_eq!(frame.far_el1, 0xFFFF_0000_DEAD_0000);
     }
@@ -2876,48 +2755,6 @@ mod tests {
         assert_eq!(frame.elr_el1, 0xDEAD_BEEF_0000);
     }
 
-    /// **WS-RR RR4.24**: and so is the saved user stack pointer.
-    #[test]
-    fn trap_frame_sp_el0_mutator() {
-        let mut frame = zero_frame();
-        frame.set_sp_el0(0x7FFF_0000);
-        assert_eq!(frame.sp_el0, 0x7FFF_0000);
-    }
-
-    /// **WS-RR RR4.16/RR4.24**: a fault-restart frame installs `x0`-`x7`, the
-    /// link register, the restart PC and the stack pointer — and **nothing
-    /// else**.  `SPSR_EL1` in particular survives: this model keeps PSTATE out
-    /// of a fault handler's reach.
-    #[test]
-    fn trap_frame_fault_restart_frame() {
-        let mut frame = zero_frame();
-        frame.spsr_el1 = 0x3C5;
-        frame.gprs[8] = 0xC0FFEE;
-        frame.gprs[29] = 0xFEEDFACE;
-        // [x0..x7, lr, pc, sp]
-        frame.set_fault_restart_frame([10, 11, 12, 13, 14, 15, 16, 17, 0x30, 0x9000, 0x8000]);
-        assert_eq!(
-            [
-                frame.x0(),
-                frame.x1(),
-                frame.x2(),
-                frame.x3(),
-                frame.x4(),
-                frame.x5(),
-                frame.gprs[6],
-                frame.gprs[7]
-            ],
-            [10, 11, 12, 13, 14, 15, 16, 17]
-        );
-        assert_eq!(frame.gprs[30], 0x30);
-        assert_eq!(frame.elr_el1, 0x9000);
-        assert_eq!(frame.sp_el0, 0x8000);
-        // Untouched: PSTATE, and every register outside the restart window.
-        assert_eq!(frame.spsr_el1, 0x3C5);
-        assert_eq!(frame.gprs[8], 0xC0FFEE);
-        assert_eq!(frame.gprs[29], 0xFEEDFACE);
-    }
-
     /// **WS-RR RR4.22**: every exception arm that is not `SVC` publishes a
     /// **status-label** frame (ABI v3) — `x0 = 0`, the error in the top of
     /// `x1`'s label range, `x2`-`x5` cleared — and never the retired raw
@@ -2945,16 +2782,18 @@ mod tests {
             frame.gprs[0] = 0xDEAD;
             drive_sync(&mut frame);
             assert_eq!(
-                frame.x0(),
-                0,
+                frame.gprs[0], 0,
                 "EC 0x{raw_ec:02x}: x0 must be the value channel, not the status"
             );
             assert_eq!(
-                frame.x1(),
+                frame.gprs[1],
                 (crate::svc_dispatch::ERROR_LABEL_BASE + u64::from(disc)) << 12,
                 "EC 0x{raw_ec:02x}: x1 must carry the status label"
             );
-            assert_eq!([frame.x2(), frame.x3(), frame.x4(), frame.x5()], [0; 4]);
+            assert_eq!(
+                [frame.gprs[2], frame.gprs[3], frame.gprs[4], frame.gprs[5]],
+                [0; 4]
+            );
         }
     }
 
@@ -3142,11 +2981,15 @@ mod tests {
         let _guard = PER_CORE_STATS_OBSERVATION_MUTEX
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let before = crate::per_cpu_stats::vm_fault_count_for(0);
+        let before = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .vmfault_count
+            .load(Ordering::Relaxed);
         let mut frame = zero_frame();
         frame.esr_el1 = ec::DABT_LOWER << 26;
         handle_synchronous_exception(&mut frame);
-        let after = crate::per_cpu_stats::vm_fault_count_for(0);
+        let after = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .vmfault_count
+            .load(Ordering::Relaxed);
         assert!(
             after > before,
             "DABT must increment per-core vm_fault_count (was {}, now {})",
@@ -3160,11 +3003,15 @@ mod tests {
         let _guard = PER_CORE_STATS_OBSERVATION_MUTEX
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let before = crate::per_cpu_stats::vm_fault_count_for(0);
+        let before = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .vmfault_count
+            .load(Ordering::Relaxed);
         let mut frame = zero_frame();
         frame.esr_el1 = ec::IABT_LOWER << 26;
         handle_synchronous_exception(&mut frame);
-        let after = crate::per_cpu_stats::vm_fault_count_for(0);
+        let after = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .vmfault_count
+            .load(Ordering::Relaxed);
         assert!(
             after > before,
             "IABT must increment per-core vm_fault_count (was {}, now {})",
@@ -3178,11 +3025,15 @@ mod tests {
         let _guard = PER_CORE_STATS_OBSERVATION_MUTEX
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let before = crate::per_cpu_stats::user_exception_count_for(0);
+        let before = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .user_exception_count
+            .load(Ordering::Relaxed);
         let mut frame = zero_frame();
         frame.esr_el1 = ec::PC_ALIGN << 26;
         handle_synchronous_exception(&mut frame);
-        let after = crate::per_cpu_stats::user_exception_count_for(0);
+        let after = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .user_exception_count
+            .load(Ordering::Relaxed);
         assert!(
             after > before,
             "PC alignment must increment per-core user_exception_count (was {}, now {})",
@@ -3196,11 +3047,15 @@ mod tests {
         let _guard = PER_CORE_STATS_OBSERVATION_MUTEX
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let before = crate::per_cpu_stats::user_exception_count_for(0);
+        let before = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .user_exception_count
+            .load(Ordering::Relaxed);
         let mut frame = zero_frame();
         frame.esr_el1 = ec::SP_ALIGN << 26;
         handle_synchronous_exception(&mut frame);
-        let after = crate::per_cpu_stats::user_exception_count_for(0);
+        let after = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .user_exception_count
+            .load(Ordering::Relaxed);
         assert!(
             after > before,
             "SP alignment must increment per-core user_exception_count (was {}, now {})",
@@ -3214,12 +3069,16 @@ mod tests {
         let _guard = PER_CORE_STATS_OBSERVATION_MUTEX
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let before = crate::per_cpu_stats::user_exception_count_for(0);
+        let before = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .user_exception_count
+            .load(Ordering::Relaxed);
         let mut frame = zero_frame();
         // EC = 0x3F (RES1, not a valid known class) → unknown branch.
         frame.esr_el1 = 0x3Fu64 << 26;
         handle_synchronous_exception(&mut frame);
-        let after = crate::per_cpu_stats::user_exception_count_for(0);
+        let after = crate::per_cpu_stats::PER_CPU_STATS[0]
+            .user_exception_count
+            .load(Ordering::Relaxed);
         assert!(
             after > before,
             "Unknown EC must increment per-core user_exception_count (was {}, now {})",

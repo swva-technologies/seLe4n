@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.222` (`lakefile.toml`) |
+| **Package version** | `0.37.223` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 683,798 across 794 Lean files |
-| **Test LoC** | 85,083 across 66 Lean test suites |
-| **Proved declarations** | 27,213 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 681,776 across 793 Lean files |
+| **Test LoC** | 84,865 across 66 Lean test suites |
+| **Proved declarations** | 27,161 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -977,14 +977,17 @@ The kernel is one bare-metal binary, `sele4n-kernel`
   ELF entry.  The image is not position-independent, so `_start` compares its
   PC-relative address with its link-time address before writing anything and
   parks the PE (`.L_load_address_mismatch`) if a loader placed it elsewhere.
-- **A panic halts the system.**  The binary's `#[panic_handler]` is
-  `gic::halt_all`, the barrier every boot-fatal refusal in the HAL uses.  It
-  prints nothing, because the UART writer takes a lock the panicking core may
-  hold.
+- **A panic reports where it failed and halts the system.**  The binary's
+  `#[panic_handler]` prints the panic's `file:line:column`
+  (`uart::report_panic`) through the console's unlocked writer, since the
+  panicking core may hold the console lock, and then calls `gic::halt_all`,
+  the barrier every boot-fatal refusal in the HAL uses.  It prints no message:
+  rendering one is `core::fmt`'s work, which the console does not use (below).
 - **Checked as an image.**  `scripts/check_kernel_image.py`, the cross lane's
   step [7/7], checks five things of the release image.  It is an AArch64
   executable entered at `_start` at `link.ld`'s `ORIGIN` and `.text.boot`'s
-  first byte.  It leaves no symbol undefined, weak ones included.  Every
+  first byte.  It leaves no symbol undefined, weak ones included, and links
+  no `core::fmt` trait implementation for a HAL type.  Every
   allocated section is one `link.ld` names, in its order and of its kind: a
   `NOLOAD` section holds no file bytes and lies at or after `__bss_start`, and
   every other section lies inside `[_start, __image_load_end)`.
@@ -1313,10 +1316,20 @@ Two console rules came out of its first run:
   of an invalid PSCI context id.  With translation off the console cannot take
   its ticket lock and writes unlocked, which is sound only while no other PE
   prints; a secondary's banner there tore against the others' characters.
-- **A line is one lock acquisition.**  `kprintln!` writes its body and newline
-  under a single `with_boot_uart`, as `kprintln_core!` already did;
+- **A line is one lock acquisition.**  Every console macro is one call of
+  `uart::print_values`, which writes the line's values and its newline under a
+  single `with_boot_uart`;
   `uart::tests::a_printed_line_takes_the_console_lock_once` counts the lock's
   tickets per line.
+- **The console formats without `core::fmt`.**  `kprintln!` and its siblings
+  take a comma-separated list of `uart::ConsoleWrite` values, not a format
+  string: a string as is, an integer in decimal, `uart::hex` / `hex_pad` /
+  `bin` in their base, and each error type its own variant names.  The
+  format-string form, `kprintln_fmt!`, exists only in the exerciser and host
+  test builds, and each console macro refuses at compile time a string
+  literal holding a placeholder (`uart::console_argument_is_value`), which
+  would otherwise compile and print its braces.  `core::fmt`'s formatter and every `Debug` it pulled in were
+  about 14 KB of the image, and the per-message lock code another 8 KB.
 
 **The Tier-4 gates execute on the test images (BP8.4, v0.36.28; on
 `raspi5b` first since WS-RB, §6.2.18a).**  The
@@ -2249,34 +2262,12 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `rwLock_encode_writer_bit_clear`,
    `rwLock_reader_count_no_overflow_under_numCores`).
 
-   **Refinement bridge** (`SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement`):
-   `rwLockSim` relation between abstract `RwLockState` and the
-   bit-packed `AtomicU64` `RwLockEncoded`; 5 witness theorems
-   (`rwLockSim_unheld`, `rwLockSim_writer_only`,
-   `rwLockSim_readers_only`, `rwLockSim_writer_bit_iff`,
-   `rwLockSim_reader_count_iff`).  Documents the **FIFO
-   divergence**: the CAS-retry `rw_lock.rs` satisfies the mutex +
-   exclusion invariants but not the spec's FIFO admission — it has
-   no waiters queue, so `rwLockSim` relates the writer bit and the
-   reader count only, and says so.  **WS-RR RR6 (v0.34.50) closed
-   the bridge in both directions.**
-
-   *The bridge no longer assumes its own conclusion.*
-   `rust_rwLock_refines_lean` used to take `ListBlockBisim` as a
-   hypothesis, which is that theorem's own conclusion one block at
-   a time.  `honestBlock` is the load-then-CAS trace-shape
-   predicate that **derives** it — each CAS's `expected` is the
-   value the block's own preceding load observed, and its `new` is
-   what `rw_lock.rs` computes from that value — and
-   `listHonestBlocks_listBlockBisim` composes the now-total
-   `honestBlock_blockBisim` family over a chain.  The crux was the
-   promoting release (`releaseWrite` batch-promotes the abstract
-   queue head while `fetch_and(READER_MASK)` leaves the concrete
-   word at `0`), closed by extending the block contract so a
-   release block carries the promoted waiters' re-acquisition
-   (`casPromoteOps`).  `RwLockState.refined_by_rust_rwLock_honest` and
-   `rust_rwLock_refines_lean_via_rustImplementsRwLock_honest`
-   therefore carry **no** `ListBlockBisim` premise.
+   **Refinement bridge.**  A CAS-retry lock over one word
+   (`rw_lock.rs`) and its bridge (`RwLockRefinement`) were the first
+   implementation; that lock had no waiters queue and so did not
+   satisfy the spec's FIFO admission.  WS-RR RR6 (v0.34.50) retired
+   it from the deployed pool, and it was deleted, bridge included,
+   once no kernel image linked it.
 
    *The deployed lock has its own bridge, and it is a FIFO one.*
    `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]` as of v0.34.50, so
@@ -2339,37 +2330,10 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    point in every state, and `build.rs` holds that matrix's list to
    the lock's `pub fn`s taking `core_id` and pins, for all twelve,
    that the words are loaded before the first shared write within
-   the entry point's own brace-matched body.  The CAS-retry `rw_lock.rs` keeps
-   no such word: its `honestBlock` has no `_noop` constructor, and
-   its trace-level theorems cover exactly the traces that respect
-   its caller contract (acquire only while uninvolved, release only
-   what you hold).
-
-   **Rust impl** (`rust/sele4n-hal/src/rw_lock.rs`): bit-packed
-   `RwLock` `#[repr(C, align(64))]` with one `AtomicU64` `state`
-   field.  Public API: `acquire_read` / `release_read` /
-   `acquire_write` / `release_write`; RAII guards
-   `RwLockReadGuard<'a>` / `RwLockWriteGuard<'a>`;
-   `with_read` / `with_write` combinators.  Audit-pass
-   release-build hardening: `release_read` uses
-   `fetch_sub(1, Release)` (audit fix H-3: prior CAS-retry with
-   `count - 1` arithmetic could wrap to u64::MAX in release
-   builds, silently corrupting state); `release_write` uses
-   `fetch_and(READER_MASK, Release)` (audit fix H-4: prior
-   `store(0)` would wipe reader bits on misuse); SEV broadcast
-   gated on `prev count = 1` for reader-release (M-3: avoids
-   spurious wakeups under heavy reader contention); single-load
-   debug asserts (M-7: avoids torn observations).  28 unit
-   tests including panic-safety (`with_read/with_write_releases_on_panic`),
-   debug-assert misuse detection, cache-line alignment,
-   const-fn pinning, and 4 cross-thread stress tests (4-reader
-   stress, mixed reader/writer with counter, deterministic
-   reader-multiplicity via two-phase Barrier, deterministic
-   writer-readers exclusion verifying `RwLockState.wf_writerReadersExclusion`
-   at runtime).  Zero clippy warnings.
+   the entry point's own brace-matched body.
 
    **Axiom budget for SM2.C**: 0 Lean axioms, 0 sorries.
-   `RwLock.lean` ~2300 LoC; `RwLockRefinement.lean` ~230 LoC.
+   `RwLock.lean` ~2300 LoC at SM2.C.
 
 2.7. **WS-SM Phase SM2.D (post-v0.31.9) completes SM2.D** — the
    FFI bridge and integration layer.  Closes the fourth sub-phase
@@ -2413,11 +2377,10 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      exercise one lock per core.  The reader-writer pool is the
      **ticket-FIFO** `QueuedRwLock` as of v0.34.50 (WS-RR RR6.10),
      so the deployed lock is the one the Lean FIFO spec describes;
-     `build.rs` pins the element type, so a revert to the
-     CAS-retry `RwLock` fails the build.  The four `rw_lock_*`
+     `build.rs` pins the element type.  The four `rw_lock_*`
      helpers pass the executing PE's id
      (`per_cpu::current_core_id_from_tpidr()`), which the ticket
-     protocol needs and the CAS-retry lock did not.
+     protocol needs.
    - Always-on Relaxed atomic trace counters (6 arrays × 4
      entries) recording acquire/release call counts per slot;
      wait-free, off the correctness path.
@@ -2443,7 +2406,6 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `ticketLockSim_preserved_by_tryAcquire` /
    `_release` / `_observeServing`).  The F-01 aggregator theorem
    `TicketLockState.refined_by_rust_ticketLock` packages all four witnesses.
-   Mirrors the `Locks/RwLockRefinement.lean` structure.
 
    **WS-RR RR6.12–RR6.14 (v0.34.50)** raised F-01 to the RwLock
    standard.  What landed originally related two counters by
@@ -2671,12 +2633,12 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
 
    **SM2.D.7 lockPrimitives aggregator** (MODULE
    `SeLe4n/Kernel/Concurrency/LockPrimitives.lean`):
-   typed `LockPrimitiveTheorem` list aggregating **31** SM2
-   theorems (1 memory-model + 9 TicketLock + 17 RwLock + 4
+   typed `LockPrimitiveTheorem` list aggregating **30** SM2
+   theorems (1 memory-model + 9 TicketLock + 17 RwLock + 3
    refinement) with size + per-category count + NoDup witnesses.
-   The four refinement entries are one per lock kind — TicketLock,
-   the CAS-retry RwLock, the deployed `QueuedRwLock` — plus the
-   deployed lock's FIFO-admission payoff.  WS-RR RR6.24 also
+   The three refinement entries are one per deployed lock kind —
+   TicketLock, `QueuedRwLock` — plus the queued lock's
+   FIFO-admission payoff.  WS-RR RR6.24 also
    repointed the R-10 aggregator entry at the theorem that proves
    writer *liveness* (`rwLock_writer_liveness`: admission under
    `FairTrace`, which WS-LC LC1 gave its explicit no-withdrawal
@@ -2701,9 +2663,10 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    together.  WS-SX SX55 took it to 31: the ticket lock's
    admission bound and its two cycle-budget forms, and the RwLock
    reader's three cycle-denominated admission bounds, with the two
-   ordering theorems in the pairing lemmas' places.
+   ordering theorems in the pairing lemmas' places.  Deleting the
+   undeployed CAS-retry lock took its refinement entry with it (30).
    Cross-language symmetry: the
-   Rust-side `LOCK_THEOREM_COUNT = 31` constant in
+   Rust-side `LOCK_THEOREM_COUNT = 30` constant in
    `lock_bridge.rs` is enforced equal via
    `scripts/check_lock_ffi_symmetry.sh` (wired into Tier 0
    hygiene).
@@ -2848,8 +2811,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `Model.Object.Types`'s new import of
    `Concurrency.Locks.RwLock`).  The `STATUS: staged` markers in
    those files are removed in the same cut per the
-   implement-the-improvement rule.  `RwLockRefinement` remains
-   staged-only (not yet wired to a runtime consumer).
+   implement-the-improvement rule.
 
    **Test coverage**: NEW FILE
    `tests/PerObjectLockSuite.lean` (~646 LoC post-audit-pass-4)
@@ -8426,9 +8388,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
 - **The reset clears the region, preemptibly** (`v0.37.222`, WS-UC UC8.1):
   seL4's `resetUntypedCap`.  Before a carve from 0, a retype through a
   childless RAM capability with a nonzero free index clears the region downward
-  from the free index a chunk at a time, each chunk the part of one physical page
-  below the free index (`untypedResetOffset_withinPage`: no chunk crosses a page,
-  whatever the region's alignment), each
+  from the free index a chunk at a time, `min(4096, size)` bytes per chunk, each
   chunk one `PhysicalWrite.zeroRange` ledger entry over `[chunk start, free
   index)`, and stores its progress in the capability's free index
   (`untypedRetypeReset`, `UntypedRegionReset.lean`).  After

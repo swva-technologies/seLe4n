@@ -44,18 +44,21 @@ context and every unsafe operation sits in a block the compiler can count; the
 earlier wording named one block in `raw_syscall`, where under edition 2021 there
 was none:
 
-- **`MessageInfo`**: Bitfield encode/decode (7-bit length, 2-bit extraCaps,
-  3-bit capsUnwrapped, 52-bit label, seL4's `seL4_MessageInfo_t`). Fields are private (U3-B); construct via `new()` or `decode()`,
-  access via `length()`, `extra_caps()`, `label()` accessors
+- **`MessageInfo`**: seL4's `seL4_MessageInfo_t` word (7-bit length, 2-bit
+  extraCaps, 3-bit capsUnwrapped, 52-bit label), held as the encoded word
+  itself, so `encode()` is the identity and cannot fail. Construct via `new()`,
+  `new_const()` or `decode()` (each bounds the fields); read via `length()`,
+  `extra_caps()`, `caps_unwrapped()` and `label()`
 - **`SyscallRequest` / `SyscallResponse`**: Register structures
-- **`raw_syscall`**: Inline `svc #0` — the single `unsafe fn`. Uses
-  `clobber_abi("C")` to declare all caller-saved registers clobbered (U3-A).
+- **`raw_syscall`**: Inline `svc #0` — the single `unsafe fn`. Declares
+  exactly the registers the trap changes, `x0`–`x5`, as seL4's libsel4 does:
+  a syscall return writes only the six-word `SyscallReturnFrame` and the trap
+  path restores every other register (it once declared `clobber_abi("C")`,
+  which made every caller save `x8`–`x18` around each syscall for nothing).
   Two definitions exist under a `cfg` split — the AArch64 trap and a host mock —
   of which exactly one is compiled; the mock is `unsafe fn` for signature parity
   and its body needs no `unsafe` block, which the lint above makes a
   compiler-checked fact rather than a docstring claim
-- **`RegisterFile`**: Safe bounds-checked wrapper for the 7-element register
-  array; `get()`/`set()` return `Option` (U3-G)
 - **Per-syscall argument structures**: CSpace, Lifecycle, VSpace,
   SchedContext and TCB families — 18 `*Args` structures in the crate's
   `args/` tree (5 at the layer's introduction). The notification,
@@ -200,9 +203,7 @@ ARM Architecture Reference Manual.
 | `mmio` | MMIO volatile I/O | `mmio_read32/write32/read64/write64`, runtime alignment `assert!` (AJ5-A) |
 | `ffi` | Lean FFI bridge | 31 `#[no_mangle] extern "C"` exports for timer, GIC, TLB, MMIO, UART, interrupts, suspendThread bracket, cache+TLB composition, per-CPU core id (`ffi_current_core_id` at SM1.B.5), **`ffi_tlbi_for_sharing` / `ffi_send_sgi*` (WS-SM SM1.E.4 + SM1.F.6 v0.31.7)**, **`ffi_idle_wait` / `ffi_idle_wait_bounded` (WS-SM SM1.I.3 v0.31.8)** + **`ffi_per_core_irq_count` / `ffi_per_core_timer_tick_count` / `ffi_per_core_sgi_count` / `ffi_per_core_syscall_count` (WS-SM SM1.I.4 v0.31.8 — each performs a defense-in-depth u64 bound check before the `as usize` cast)** (AG7 + AN9-A/D + WS-SM SM1.B/E/F/I) |
 | `per_cpu_stats` | Per-core exception / interrupt statistics | **WS-SM SM1.I.4 v0.31.8 — NEW MODULE** (~700 LoC).  `PerCpuStats` `#[repr(C, align(64))]` cache-line-aligned struct (6 AtomicU64 counters: `irq_count` / `timer_tick_count` / `sgi_count` / `syscall_count` / `vmfault_count` / `user_exception_count` + 2-slot reserved tail for SM5+ growth); `PER_CPU_STATS: [PerCpuStats; 4]` global array; compile-time `const _: ()` assertions pin size + alignment.  Write path: `record_*` functions (Relaxed atomics, `fetch_add(1).wrapping_add(1)` overflow-safe at u64::MAX boundary, wait-free); read path: `*_count_for(core_id: usize)` Relaxed-snapshot accessors with defensive out-of-range return-0 contract; inner forms `record_*_in_slice` for unit-testing cross-core scenarios without racing on the global static; aggregate `total_irq_count` / `total_syscall_count` helpers |
-| `profiling` | Performance profiling | `LatencyStats`, PMCCNTR_EL0 cycle counter (AG9) |
 | `ticket_lock` | Verified FIFO spinlock | **WS-SM SM2.B v0.31.9 — NEW MODULE**.  `TicketLock` `#[repr(C, align(64))]` cache-line aligned struct with two `AtomicU64` fields (`next_ticket`, `serving`); `acquire(&self) -> u64` (atomic `fetch_add(1, Acquire)` capture + spin-loop on `serving.load(Acquire)` with `wfe_bounded` parking); `release(&self)` (atomic `fetch_add(1, Release)` advance + `sev` broadcast + debug-assert misuse detection); `with_lock<F, R>(&self, f: F) -> R` RAII combinator + `TicketLockGuard<'a>` panic-safe guard.  21 unit tests including panic-safety, cross-thread mutex/FIFO stress, debug-assert misuse, cache-line alignment, const-fn pinning, signature pinning, 100-cycle monotone counter.  Refines the Lean spec at `SeLe4n/Kernel/Concurrency/Locks/TicketLock.lean` (all 6 substantive theorems machine-checked) |
-| `rw_lock` | Verified reader-writer lock | **WS-SM SM2.C — NEW MODULE**.  `RwLock` `#[repr(C, align(64))]` cache-line aligned struct with one bit-packed `AtomicU64` `state` field (bit 63 = writer-held, bits 0..62 = reader count); `acquire_read` / `release_read` / `acquire_write` / `release_write` (audit-pass release-build hardening: `release_read` uses `fetch_sub(1, Release)` defending against state corruption on misuse; `release_write` uses `fetch_and(READER_MASK, Release)` preserving reader bits on misuse); `with_read<F, R>` / `with_write<F, R>` RAII combinators + `RwLockReadGuard<'a>` / `RwLockWriteGuard<'a>` panic-safe guards; `snapshot() -> (bool, u64)` introspection.  27 unit tests including 3 cross-thread stress tests (4-reader stress, mixed reader/writer, deterministic reader-multiplicity via two-phase `std::sync::Barrier`).  Refines the Lean spec at `SeLe4n/Kernel/Concurrency/Locks/RwLock.lean` (all 10 substantive theorems machine-checked) via the `RwLockRefinement.lean` bridge (the bridge documents the FIFO divergence: the Rust CAS-retry impl satisfies mutex + exclusion but not the spec's strict FIFO admission, since the Rust state has no explicit waiters queue) |
 
 Assembly files: `boot.S` (entry point), `vectors.S` (exception vector table),
 `trap.S` (context save/restore). Linker script: `link.ld` (0x80000 entry).

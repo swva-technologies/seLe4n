@@ -9,7 +9,6 @@
 
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
 import SeLe4n.Kernel.Concurrency.Locks.RwLockOrdering
-import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Types
 import SeLe4n.Testing.SpecCopies
 
@@ -39,7 +38,7 @@ inside `runRwLockChecks`.
 ## Coverage
 
 * **§1: Surface anchors** — 90+ `#check` lines covering every public
-  symbol exported by `RwLock.lean` and `RwLockRefinement.lean`.
+  symbol exported by `RwLock.lean`.
 * **§2: Decidable examples** — 35+ `example : ... := by decide` /
   `rfl` examples covering the data-type constructors, the
   `unheld` initial state, the wf predicate's decide-time behavior,
@@ -159,14 +158,6 @@ retained for backwards compatibility. -/
 #check @SeLe4n.Kernel.Concurrency.rwLock_encode_writer_bit_set
 #check @SeLe4n.Kernel.Concurrency.rwLock_encode_writer_bit_clear
 #check @SeLe4n.Kernel.Concurrency.rwLock_reader_count_no_overflow_under_numCores
-
-/-! ## SM2.C.20 — Refinement bridge -/
-#check @SeLe4n.Kernel.Concurrency.rwLockSim
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_unheld
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_writer_only
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_readers_only
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_writer_bit_iff
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_reader_count_iff
 
 -- ============================================================================
 -- §2 — Decidable examples: behavioural pinning for canonical states
@@ -347,16 +338,6 @@ example : encodeRwLock true 0 = writerBit := by decide
 example : decodeRwLock 0 = (false, 0) := by decide
 example : decodeRwLock 5 = (false, 5) := by decide
 
-/-! ## §2.16 — Refinement witnesses -/
-
-example : rwLockSim RwLockState.unheld 0 := by decide
-example : rwLockSim { writerHeld := some bootCoreId, readers := [], waiters := [] } writerBit := by
-  decide
-example :
-    rwLockSim
-      { writerHeld := none, readers := [bootCoreId, ⟨1, by decide⟩], waiters := [] }
-      2 := by decide
-
 /-! ## §2.17 — Reader multiplicity witness -/
 
 example : ∃ s : RwLockState, s.wf ∧ s.readers.length ≥ 2 :=
@@ -508,24 +489,6 @@ private def runEncodingChecks : IO Unit := do
     (decide (SeLe4n.Kernel.Concurrency.decodeRwLock
               (SeLe4n.Kernel.Concurrency.encodeRwLock true 0) = (true, 0)))
 
-private def runRefinementChecks : IO Unit := do
-  IO.println "--- §3.10 refinement bridge witnesses ---"
-  assertBool "rwLockSim unheld 0"
-    (decide (SeLe4n.Kernel.Concurrency.rwLockSim
-              SeLe4n.Kernel.Concurrency.RwLockState.unheld 0))
-  assertBool "rwLockSim writer-only writerBit"
-    (decide (SeLe4n.Kernel.Concurrency.rwLockSim
-              { writerHeld := some SeLe4n.Kernel.Concurrency.bootCoreId,
-                readers := [], waiters := [] }
-              SeLe4n.Kernel.Concurrency.writerBit))
-  let c1 : SeLe4n.Kernel.Concurrency.CoreId := ⟨1, by decide⟩
-  assertBool "rwLockSim 2-readers encoded as 2"
-    (decide (SeLe4n.Kernel.Concurrency.rwLockSim
-              { writerHeld := none,
-                readers := [SeLe4n.Kernel.Concurrency.bootCoreId, c1],
-                waiters := [] }
-              2))
-
 private def runDeterminismChecks : IO Unit := do
   IO.println "--- §3.11 applyOp determinism ---"
   let s := SeLe4n.Kernel.Concurrency.RwLockState.unheld
@@ -628,7 +591,6 @@ def runRwLockChecks : IO Unit := do
   runFifoChecks
   runNoOpChecks
   runEncodingChecks
-  runRefinementChecks
   runDeterminismChecks
   runBoundedWaitShapeChecks
   runAuditFixesChecks

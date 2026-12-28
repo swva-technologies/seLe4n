@@ -600,6 +600,11 @@ const _: () = assert!(ENTRY_WORD_OBJECT_BYTES == 24 + ENTRY_WORD_BYTES);
 /// into (`Platform.FFI.ffiEntryWordBuffer`, `ffiCaptureUserWords`), so the
 /// words cross from RAM without a list, a batch array or a cell per word.
 ///
+/// The static starts all zero, so it occupies `.bss` rather than 15 KB of
+/// initialised data in the image; the boot core writes every header with
+/// [`Self::install_headers`] before the Lean library initialises, and
+/// [`Self::object`] refuses a buffer whose header is not yet written.
+///
 /// Each buffer lives outside the heap with a non-heap header (`m_rc = 0`, so
 /// `lean_inc`/`lean_dec` leave it alone and `lean_is_exclusive` is false, so
 /// compiled Lean never frees it or writes into it; `m_cs_sz` the object's byte
@@ -621,7 +626,21 @@ pub struct EntryWordBuffers {
 unsafe impl Sync for EntryWordBuffers {}
 
 impl EntryWordBuffers {
-    /// Every core's buffer, header set, bytes zero.
+    /// The header each core's buffer carries once installed.
+    const HEADER: crate::lean_runtime::SArrayObject = crate::lean_runtime::SArrayObject {
+        header: crate::lean_runtime::LeanObject {
+            rc: 0,
+            cs_sz: ENTRY_WORD_OBJECT_BYTES as u16,
+            other: 1,
+            tag: crate::lean_runtime::TAG_SCALAR_ARRAY,
+        },
+        size: ENTRY_WORD_BYTES,
+        capacity: ENTRY_WORD_BYTES,
+    };
+
+    /// Every core's buffer, all zero — header included, so a `static` of it
+    /// is zero-filled at boot rather than stored in the image.  No buffer is
+    /// usable until [`Self::install_headers`] has run.
     #[must_use]
     pub const fn new() -> Self {
         EntryWordBuffers {
@@ -630,18 +649,32 @@ impl EntryWordBuffers {
                     header: crate::lean_runtime::SArrayObject {
                         header: crate::lean_runtime::LeanObject {
                             rc: 0,
-                            cs_sz: ENTRY_WORD_OBJECT_BYTES as u16,
-                            other: 1,
-                            tag: crate::lean_runtime::TAG_SCALAR_ARRAY,
+                            cs_sz: 0,
+                            other: 0,
+                            tag: 0,
                         },
-                        size: ENTRY_WORD_BYTES,
-                        capacity: ENTRY_WORD_BYTES,
+                        size: 0,
+                        capacity: 0,
                     },
                     data: [0; ENTRY_WORD_BYTES],
                 })
             }; crate::svc_dispatch::RETURN_FRAME_CORES],
             pairs: [const { core::cell::UnsafeCell::new(0) };
                 crate::svc_dispatch::RETURN_FRAME_CORES],
+        }
+    }
+
+    /// Write every core's `ByteArray` header.
+    ///
+    /// # Safety
+    ///
+    /// The caller is the only code running that uses `self`: the boot core
+    /// before the Lean library initialises and before any secondary is
+    /// released (or a test that owns `self`).
+    pub unsafe fn install_headers(&self) {
+        for cell in &self.cells {
+            // SAFETY: nothing else uses `self` for the call (contract).
+            unsafe { (*cell.get()).header = Self::HEADER };
         }
     }
 
@@ -659,10 +692,15 @@ impl EntryWordBuffers {
         }
     }
 
-    /// Core `core`'s buffer object, or `None` past the last core.
+    /// Core `core`'s buffer object, or `None` past the last core or before
+    /// [`Self::install_headers`] has written its header.
     #[must_use]
     pub fn object(&self, core: usize) -> Option<crate::lean_runtime::Obj> {
-        Some(self.cells.get(core)?.get().cast())
+        let cell = self.cells.get(core)?.get();
+        // SAFETY: the header is written once, at boot, before any core can
+        // ask for its buffer, and never again; reading its tag races nothing.
+        let tag = unsafe { (*cell).header.header.tag };
+        (tag == crate::lean_runtime::TAG_SCALAR_ARRAY).then(|| cell.cast())
     }
 
     /// Read the run `[base, base + 8 · count)` into core `core`'s buffer as
@@ -1307,6 +1345,10 @@ mod tests {
     #[test]
     fn an_entry_word_capture_writes_its_pairs() {
         let buffers = EntryWordBuffers::new();
+        // Zero-filled, no buffer is handed out until its header is written.
+        assert!(buffers.object(0).is_none());
+        // SAFETY: this test owns `buffers`.
+        unsafe { buffers.install_headers() };
         let o = buffers.object(0).expect("core 0");
         // SAFETY: `o` is core 0's live cell, which this test alone uses.
         let header = unsafe { &*o.cast::<crate::lean_runtime::SArrayObject>() };

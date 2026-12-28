@@ -117,6 +117,16 @@ pub enum InitialisationRefused {
     },
 }
 
+impl crate::uart::ConsoleWrite for InitialisationRefused {
+    fn write_to(&self, uart: &crate::uart::Uart) {
+        match *self {
+            Self::AlreadyRan => uart.puts(b"AlreadyRan"),
+            Self::Error => uart.puts(b"Error"),
+            Self::Malformed { tag } => crate::kwrite!(uart, "Malformed { tag: ", tag, " }"),
+        }
+    }
+}
+
 /// Run `initializer` once under `guard` and classify its result.
 ///
 /// The guard is set before the initializer runs, so a second call is refused
@@ -170,10 +180,7 @@ unsafe fn initialise_or_halt(initializer: impl FnOnce() -> Obj) -> LeanLibraryIn
     match outcome {
         Ok(token) => token,
         Err(why) => {
-            crate::kprintln!(
-                "[boot] FATAL: Lean library initialization refused: {:?}",
-                why
-            );
+            crate::kprintln!("[boot] FATAL: Lean library initialization refused: ", why);
             crate::gic::halt_all()
         }
     }
@@ -259,14 +266,18 @@ pub fn initialise_lean_library() -> LeanLibraryInitialised {
 pub fn report_heap_census(stage: &str) {
     match crate::lean_heap::kernel_heap_census() {
         Ok(census) => crate::kprintln!(
-            "[boot] Lean heap after {}: {} live allocation(s), {} of {} page(s) in use, invariants hold",
+            "[boot] Lean heap after ",
             stage,
+            ": ",
             census.live_allocations,
+            " live allocation(s), ",
             census.used_pages,
-            census.pages
+            " of ",
+            census.pages,
+            " page(s) in use, invariants hold"
         ),
         Err(error) => {
-            crate::kprintln!("[boot] FATAL: Lean heap after {}: {:?}", stage, error);
+            crate::kprintln!("[boot] FATAL: Lean heap after ", stage, ": ", error);
             crate::gic::halt_all()
         }
     }
@@ -309,6 +320,12 @@ pub mod refusal_probe {
         Twice,
     }
 
+    crate::console_variant_names!(ProbeMode {
+        Error,
+        Malformed,
+        Twice
+    });
+
     /// The mode a command line names, if it names exactly one known mode.
     #[must_use]
     pub fn mode_of(cmdline: &str) -> Option<ProbeMode> {
@@ -343,14 +360,10 @@ pub mod refusal_probe {
         let mut buffer = [0u8; 256];
         let cmdline = crate::cmdline::extract_bootargs_into(dtb_ptr, &mut buffer);
         let Some(mode) = mode_of(cmdline) else {
-            crate::kprintln!(
-                "[probe] FATAL: no {}=<error|malformed|twice> on the command line; \
-                 the probe image does not boot the kernel",
-                MODE_KEY
-            );
+            crate::kprintln!("[probe] FATAL: no ", MODE_KEY, "=<error|malformed|twice> on the command line; the probe image does not boot the kernel");
             crate::gic::halt_all()
         };
-        crate::kprintln!("[probe] Lean initialization refusal probe: mode {:?}", mode);
+        crate::kprintln!("[probe] Lean initialization refusal probe: mode ", mode);
         match mode {
             // SAFETY: a fresh `IO` error constructor whose one reference is
             // handed over.

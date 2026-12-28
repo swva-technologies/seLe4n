@@ -8,10 +8,8 @@
 //! ## Operation
 //!
 //! Reads an op-sequence on stdin (textual wire format), replays it
-//! against **both deployed lock implementations** —
-//! `sele4n_hal::rw_lock::RwLock` (CAS-retry) and
-//! `sele4n_hal::queued_rw_lock::QueuedRwLock` (ticket FIFO) — and
-//! prints the serialised state on stdout, one line per step: the initial
+//! against **the deployed lock**, `sele4n_hal::queued_rw_lock::QueuedRwLock`
+//! (ticket FIFO), and prints the serialised state on stdout, one line per step: the initial
 //! state, then the state after every operation.
 //!
 //! ## What changed at RR6.2, and why
@@ -26,29 +24,27 @@
 //! could ever send the `sev` to wake itself.
 //!
 //! RR6.1 removed the obstacle by adding non-blocking single-attempt
-//! entry points — `RwLock::try_acquire_read` / `try_acquire_write` and
-//! `QueuedRwLock::try_acquire_read` / `try_acquire_write` — each one
-//! iteration of the corresponding blocking loop with the retry removed.
-//! This driver holds two real locks in process memory and moves them
-//! only through those entry points and the real `release_*` methods.
+//! entry points — `QueuedRwLock::try_acquire_read` / `try_acquire_write`
+//! — each one iteration of the corresponding blocking loop with the retry
+//! removed.  This driver holds the real lock in process memory and moves
+//! it only through those entry points and the real `release_*` methods.
 //!
 //! ## What is driven, and what is bookkeeping
 //!
-//! The abstract spec's state has three fields; the concrete locks
-//! represent two of them:
+//! The abstract spec's state has three fields; the ticket lock represents
+//! all three:
 //!
-//! | Abstract field | CAS-retry lock | Ticket lock | Source here |
-//! |----------------|----------------|-------------|-------------|
-//! | `writerHeld` | bit 63 of `state` (the flag only) | the `held` words | **read from the ticket lock's words** |
-//! | `readers` | bits 0..62 of `state` (the count only) | the `held` words | **read from the ticket lock's words** |
-//! | `waiters` | not represented | the `request` words, ordered by ticket, with the `request_mode` words | **read from the ticket lock's words** |
+//! | Abstract field | Ticket lock | Source here |
+//! |----------------|-------------|-------------|
+//! | `writerHeld` | the `held` words | **read from the ticket lock's words** |
+//! | `readers` | the `held` words | **read from the ticket lock's words** |
+//! | `waiters` | the `request` words, ordered by ticket, with the `request_mode` words | **read from the ticket lock's words** |
 //!
 //! So the whole rendered line — *which* core holds the writer, *which*
 //! cores hold as readers, and the queue *in order with each request's
 //! mode* — is read back out of the ticket lock's per-core words after
-//! every operation (PR #890 review round 5); the CAS-retry lock's packed
-//! flag and count are cross-checked against it (`check_implementations_agree`)
-//! and against the spec's counts (`check_encoding`).  Before this round
+//! every operation (PR #890 review round 5); the lock's packed `state`
+//! word is held to the spec's counts (`check_encoding`).  Before this round
 //! both oracles printed `W=<flag>;R=<count>;Q=<length>`, so a spec
 //! regression that promoted the wrong waiter, reordered the queue or
 //! changed a queued mode was invisible to the comparison: the counts
@@ -123,10 +119,7 @@
 //! request word existed a queued waiter's re-acquisition was issued to
 //! neither lock, because the lock had no record of the waiter's request
 //! and a second ticket was the caller contract's violation rather than
-//! a path the lock had.  The CAS-retry lock is still not sent the
-//! no-ops: it has no holder bookkeeping, a non-holder's release there is
-//! an unconditional `fetch_sub`, and its refinement bridge carries no
-//! block for the call — that is its caller contract, not a no-op.
+//! a path the lock had.
 //!
 //! ## Wire format
 //!
@@ -148,8 +141,7 @@
 
 use std::io::Read;
 
-use sele4n_hal::queued_rw_lock::{CancelOutcome, HeldMode, QueuedRwLock};
-use sele4n_hal::rw_lock::{RwLock, WRITER_BIT};
+use sele4n_hal::queued_rw_lock::{CancelOutcome, HeldMode, QueuedRwLock, WRITER_BIT};
 
 /// Cores the wire format may name.  Matches the Lean oracle's
 /// `numCores` gate and `QueuedRwLock::MAX_WAITERS`.
@@ -248,8 +240,7 @@ struct Driver {
     /// abstract, so the ticket lock never had more than one outstanding
     /// ticket and its queue was never exercised — and a withdrawal, which
     /// is an operation *on* the queue, would have had nothing to
-    /// withdraw.  The CAS-retry lock has no queue and so takes no part in
-    /// this; that asymmetry is `opCorresponds.cancel_no_queue`.
+    /// withdraw.
     waiters: Vec<(u8, bool, u64)>,
     /// **WS-LC LC3.6**: `(core, ticket)` for each withdrawn ticket the
     /// lock has not yet skipped, oldest first.
@@ -260,8 +251,6 @@ struct Driver {
     /// so `check_withdrawal_slots` can hold each per-core slot to the
     /// one withdrawal the spec says is pending for that core.
     tombstones: Vec<(u8, u64)>,
-    /// The deployed CAS-retry lock (`rust/sele4n-hal/src/rw_lock.rs`).
-    cas: RwLock,
     /// The deployed ticket FIFO lock
     /// (`rust/sele4n-hal/src/queued_rw_lock.rs`).
     queued: QueuedRwLock,
@@ -274,7 +263,6 @@ impl Driver {
             readers: Vec::new(),
             waiters: Vec::new(),
             tombstones: Vec::new(),
-            cas: RwLock::new(),
             queued: QueuedRwLock::new(),
         }
     }
@@ -296,16 +284,10 @@ impl Driver {
     // Concrete admission / release — the only places the real locks move
     // ---------------------------------------------------------------
 
-    /// Admit `c` as a reader on both real locks.  Both attempts must
-    /// succeed: the spec admits here, so an implementation that refuses
-    /// has diverged from it.
+    /// Admit `c` as a reader on the real lock.  The lock must be serving
+    /// its ticket: the spec admits here, so a lock that is not has
+    /// diverged from it.
     fn admit_reader(&mut self, c: u8, ticket: u64) -> Result<(), Halt> {
-        if !self.cas.try_acquire_read() {
-            return Err(Halt::Divergence(format!(
-                "cas-retry lock refused a read admission the spec grants (core {c}, state 0x{:x})",
-                self.packed_cas()
-            )));
-        }
         if !self.queued.is_served(ticket) {
             return Err(Halt::Divergence(format!(
                 "ticket lock is not serving the ticket the spec admits (core {c}, ticket \
@@ -318,14 +300,8 @@ impl Driver {
         Ok(())
     }
 
-    /// Admit `c` as the writer on both real locks.
+    /// Admit `c` as the writer on the real lock.
     fn admit_writer(&mut self, c: u8, ticket: u64) -> Result<(), Halt> {
-        if !self.cas.try_acquire_write() {
-            return Err(Halt::Divergence(format!(
-                "cas-retry lock refused a write admission the spec grants (core {c}, state 0x{:x})",
-                self.packed_cas()
-            )));
-        }
         if !self.queued.is_served(ticket) {
             return Err(Halt::Divergence(format!(
                 "ticket lock is not serving the ticket the spec admits (core {c}, ticket \
@@ -367,17 +343,15 @@ impl Driver {
         Ok(())
     }
 
-    /// Release `c`'s read lock on both real locks.
+    /// Release `c`'s read lock on the real lock.
     fn release_reader(&mut self, c: u8) {
         self.readers.retain(|x| x.0 != c);
-        self.cas.release_read();
         self.queued.release_read(c);
     }
 
-    /// Release the write lock on both real locks.
+    /// Release the write lock on the real lock.
     fn release_writer(&mut self, c: u8) {
         self.writer_held = None;
-        self.cas.release_write();
         self.queued.release_write(c);
     }
 
@@ -417,8 +391,7 @@ impl Driver {
                     // The spec's no-op, issued to the real ticket lock:
                     // its held word must make `release_read` return
                     // without touching the count, which `check_all`
-                    // then verifies.  The CAS-retry lock is not sent it —
-                    // a non-holder's release is outside its contract.
+                    // then verifies.
                     self.queued.release_read(c);
                     return Ok(());
                 }
@@ -623,26 +596,6 @@ impl Driver {
     // Cross-checks
     // ---------------------------------------------------------------
 
-    /// The CAS-retry lock's packed word, recomposed from `snapshot`.
-    fn packed_cas(&self) -> u64 {
-        let (writer, count) = self.cas.snapshot();
-        (if writer { WRITER_BIT } else { 0 }) | count
-    }
-
-    /// Both deployed implementations must hold the same packed state
-    /// after every operation.  They are different algorithms refining
-    /// one spec; a disagreement is a refinement defect in one of them.
-    fn check_implementations_agree(&self) -> Result<(), Halt> {
-        let cas = self.packed_cas();
-        let queued = self.queued.peek_state();
-        if cas != queued {
-            return Err(Halt::Divergence(format!(
-                "deployed implementations disagree: cas-retry 0x{cas:x} vs ticket 0x{queued:x}"
-            )));
-        }
-        Ok(())
-    }
-
     /// The ticket lock's outstanding-ticket count is the held writer,
     /// plus the queued waiters, plus the withdrawals nobody has skipped
     /// yet.
@@ -691,7 +644,7 @@ impl Driver {
     /// `encodeRwLock`: bit 63 is `writerHeld.isSome`, bits 0..62 are
     /// `readers.length`.
     fn check_encoding(&self) -> Result<(), Halt> {
-        let packed = self.packed_cas();
+        let packed = self.queued.peek_state();
         let expected = (if self.writer_held.is_some() {
             WRITER_BIT
         } else {
@@ -844,7 +797,6 @@ impl Driver {
 
     /// Every invariant checked after each operation.
     fn check_all(&self) -> Result<(), Halt> {
-        self.check_implementations_agree()?;
         self.check_ticket_interval()?;
         self.check_head_live()?;
         self.check_withdrawal_slots()?;
@@ -1022,8 +974,8 @@ mod tests {
     }
 
     /// A writer release promotes the queued reader — and the promotion
-    /// is replayed on both real locks, so the reader count reported here
-    /// came out of two live atomic words.
+    /// is replayed on the real lock, so the reader reported here came out
+    /// of its live words.
     #[test]
     fn release_promotes_waiter() {
         assert_eq!(render("W0,R1,w0,"), "W=-;R=1;Q=");
@@ -1041,8 +993,7 @@ mod tests {
         assert_eq!(render("R0,W1,r0,"), "W=1;R=;Q=");
     }
 
-    /// Strict FIFO: a reader arriving behind a queued writer waits, even
-    /// though the CAS-retry lock's own `acquire_read` would admit it.
+    /// Strict FIFO: a reader arriving behind a queued writer waits.
     /// The driver follows the spec, which is what makes the harness a
     /// refinement check rather than an implementation echo.
     #[test]
@@ -1118,9 +1069,7 @@ mod tests {
     /// Releasing without holding is a no-op.  It **reaches the real
     /// ticket lock** (PR #890 review round 2), whose held word must make
     /// `release_read` / `release_write` return without touching a word —
-    /// the identity the two-phase-locking unwind relies on — and must
-    /// not reach the CAS-retry lock, whose unconditional `fetch_sub`
-    /// would underflow.
+    /// the identity the two-phase-locking unwind relies on.
     #[test]
     fn release_without_hold_is_a_noop() {
         assert_eq!(render("r0,"), "W=-;R=;Q=");
@@ -1282,8 +1231,8 @@ mod tests {
             }
         }
         let ops = parse_trace(&trace).expect("parse");
-        // Any divergence between the abstract spec, the CAS-retry lock
-        // and the ticket lock fails here.
+        // Any divergence between the abstract spec and the ticket lock
+        // fails here.
         run_trace(&ops).expect("no divergence over 256 ops");
     }
 
@@ -1381,23 +1330,6 @@ mod tests {
             "unexpected report: {}",
             err.message()
         );
-    }
-
-    /// And for the implementation cross-check: move one lock and not
-    /// the other.
-    #[test]
-    fn check_implementations_agree_reports_a_planted_divergence() {
-        let driver = Driver::new();
-        assert!(driver.cas.try_acquire_read());
-        let err = driver
-            .check_implementations_agree()
-            .expect_err("must report");
-        assert!(
-            err.message().contains("deployed implementations disagree"),
-            "unexpected report: {}",
-            err.message()
-        );
-        driver.cas.release_read();
     }
 
     // ------------------------------------------------------------------

@@ -646,9 +646,11 @@ pub extern "C" fn ffi_fatal_halt_all() -> ! {
 pub extern "C" fn ffi_extend_boot_ram_map(base: u64, size: u64) -> crate::lean_runtime::Obj {
     if let Err(refusal) = crate::mmu::extend_boot_ram_map(base, size) {
         crate::kprintln!(
-            "[boot] FATAL: the boot map refuses RAM [{:#x}, +{:#x}): {:?}",
-            base,
-            size,
+            "[boot] FATAL: the boot map refuses RAM [",
+            crate::uart::hex(base),
+            ", +",
+            crate::uart::hex(size),
+            "): ",
             refusal
         );
         crate::gic::halt_all();
@@ -694,10 +696,13 @@ pub extern "C" fn ffi_reserve_region_map(
     };
     if let Err(fault) = reserved {
         crate::kprintln!(
-            "[boot] FATAL: the region map refuses RAM [{:#x}, +{:#x}) with its map at {:#x}: {:?}",
-            covered_base,
-            covered_size,
-            map_base,
+            "[boot] FATAL: the region map refuses RAM [",
+            crate::uart::hex(covered_base),
+            ", +",
+            crate::uart::hex(covered_size),
+            ") with its map at ",
+            crate::uart::hex(map_base),
+            ": ",
             fault
         );
         crate::gic::halt_all();
@@ -1133,9 +1138,9 @@ pub extern "C" fn ffi_stall_if_changed(
         }
         if outcome == crate::remote_stall::StallOutcome::TimedOut {
             crate::kprintln!(
-                "[FATAL] remote stall: core {} did not leave user mode after its thread \
-                 was taken off it; halting fail-closed",
-                core_id
+                "[FATAL] remote stall: core ",
+                core_id,
+                " did not leave user mode after its thread was taken off it; halting fail-closed"
             );
             crate::gic::halt_all()
         }
@@ -1640,9 +1645,13 @@ const _: () =
     assert!(TRAP_CONTEXT_SCALAR_BYTES == 8 * crate::trap::TRAP_FRAME_CONTEXT_WORDS as usize);
 const _: () = assert!(TRAP_CONTEXT_SCALAR_BYTES == 280);
 
-/// A Lean `SeLe4n.RegisterFile` holding `words`.
+/// A Lean `SeLe4n.RegisterFile` holding `words`: the host tests' way to
+/// build the object the kernel hands the restore seam.
+#[cfg(test)]
 #[must_use]
-pub fn trap_context_to_lean(words: &crate::trap::TrapContextWords) -> crate::lean_runtime::Obj {
+pub(crate) fn trap_context_to_lean(
+    words: &crate::trap::TrapContextWords,
+) -> crate::lean_runtime::Obj {
     scalar_words_to_lean(words)
 }
 
@@ -1799,7 +1808,10 @@ const _: () = assert!(FP_CONTEXT_OBJECT_BYTES == 536);
 const _: () = assert!(FP_CONTEXT_OBJECT_BYTES.is_multiple_of(crate::lean_heap::OBJECT_SIZE_DELTA));
 const _: () = assert!(FP_CONTEXT_OBJECT_BYTES <= crate::lean_heap::MAX_SMALL_OBJECT_SIZE);
 
-/// A Lean `FpContext` holding `words`.
+/// A Lean `FpContext` holding `words`: the tests' way to build one.  The
+/// kernel never builds a context from words — a release rewrites the owner's
+/// own context in place ([`ffi_fp_capture_into`]) — so no image carries this.
+#[cfg(test)]
 #[must_use]
 pub fn fp_context_to_lean(words: &crate::fp_context::FpContextWords) -> crate::lean_runtime::Obj {
     scalar_words_to_lean(words)
@@ -2244,6 +2256,7 @@ mod tests {
         let buffers = crate::user_translation::EntryWordBuffers::new();
         // SAFETY: this test is the only user of `buffers`.
         unsafe {
+            buffers.install_headers();
             assert_eq!(
                 capture_user_words_in(&buffers, 1, 0, ram_page + 16, 3, covered),
                 Some(())
@@ -3343,7 +3356,7 @@ mod tests {
         ffi_rw_lock_acquire_read(h);
         let snap = ffi_rw_lock_snapshot(h);
         let writer = (snap >> 63) & 1;
-        let count = snap & crate::rw_lock::READER_MASK;
+        let count = snap & crate::queued_rw_lock::READER_MASK;
         assert_eq!(writer, 0, "writer bit must be clear during a read-hold");
         assert!(
             count >= 1,

@@ -203,12 +203,7 @@ pub const KERNEL_ENTRY_ACQUIRE_FUEL: u64 = 1_000_000;
 #[inline]
 pub fn assert_not_holding_round_lock(core_id: usize) {
     if crate::shootdown::round_lock_held_by(core_id) {
-        crate::kprintln!(
-            "[kernel-entry] FATAL: WS-SM SM5.I lock order violated on core {} — the \
-             kernel-entry lock must be acquired OUTSIDE SHOOTDOWN_ROUND_LOCK; \
-             acquiring it while holding the round lock closes a lock-order cycle",
-            core_id
-        );
+        crate::kprintln!("[kernel-entry] FATAL: WS-SM SM5.I lock order violated on core ", core_id, " — the kernel-entry lock must be acquired OUTSIDE SHOOTDOWN_ROUND_LOCK; acquiring it while holding the round lock closes a lock-order cycle");
         crate::cpu::fatal_halt();
     }
 }
@@ -271,9 +266,9 @@ pub fn acquire_kernel_entry(core_id: usize) -> u64 {
         crate::shootdown::self_service_round,
     ) {
         crate::kprintln!(
-            "[FATAL] WS-SM SM5.I: kernel-entry lock acquire exhausted its \
-             fuel on core {} — the holder is wedged; halting fail-closed",
-            core_id
+            "[FATAL] WS-SM SM5.I: kernel-entry lock acquire exhausted its fuel on core ",
+            core_id,
+            " — the holder is wedged; halting fail-closed"
         );
         crate::gic::halt_all()
     }
@@ -351,24 +346,23 @@ pub mod entered_sites {
         pub [u32; KERNEL_ENTRY_SITE_SLOTS],
     );
 
-    impl core::fmt::Display for Entered {
-        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    impl crate::uart::ConsoleWrite for Entered {
+        fn write_to(&self, uart: &crate::uart::Uart) {
             let mut any = false;
             for slot in 0..KERNEL_ENTRY_SITE_SLOTS {
                 if self.1[slot] == self.0[slot] {
                     continue;
                 }
-                f.write_str(if any { "," } else { "" })?;
+                uart.puts(if any { b"," } else { b"" });
                 any = true;
                 match KERNEL_ENTRY_SITES.get(slot) {
-                    Some((path, line)) => write!(f, "{path}:{line}")?,
-                    None => f.write_str("unlisted")?,
+                    Some((path, line)) => crate::kwrite!(uart, *path, ":", *line),
+                    None => uart.puts(b"unlisted"),
                 }
             }
             if !any {
-                f.write_str("none")?;
+                uart.puts(b"none");
             }
-            Ok(())
         }
     }
 }
@@ -406,7 +400,7 @@ where
 mod tests {
     // The crate is `no_std`; tests may use std (threads for the SM5.I
     // contention witnesses) — same pattern as the shootdown.rs /
-    // gic.rs / rw_lock.rs test mods.
+    // gic.rs test mods.
     extern crate std;
 
     use super::*;

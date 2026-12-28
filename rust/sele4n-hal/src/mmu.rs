@@ -189,11 +189,15 @@ pub fn asid_bits_of_this_pe_or_halt(halt: fn() -> !) -> u32 {
             Some(ASID_BITS_REQUIRED) => ASID_BITS_REQUIRED,
             other => {
                 crate::kprintln!(
-                    "[mmu] FATAL: ID_AA64MMFR0_EL1 = {features:#x}: ASIDBits {:#06b} ({other:?} \
-                     bits); the kernel tags address spaces with {} bit ASIDs; refusing to \
-                     enable translation",
-                    (features >> 4) & 0xF,
-                    ASID_BITS_REQUIRED
+                    "[mmu] FATAL: ID_AA64MMFR0_EL1 = ",
+                    crate::uart::hex(features),
+                    ": ASIDBits ",
+                    crate::uart::bin((features >> 4) & 0xF, 4),
+                    " (",
+                    other,
+                    " bits); the kernel tags address spaces with ",
+                    ASID_BITS_REQUIRED,
+                    " bit ASIDs; refusing to enable translation"
                 );
                 halt();
             }
@@ -316,18 +320,21 @@ pub fn physical_address_size_of_this_pe_or_halt(halt: fn() -> !) -> PhysicalAddr
         let features = crate::read_sysreg!("id_aa64mmfr0_el1");
         let Some(size) = physical_address_size_of(features) else {
             crate::kprintln!(
-                "[mmu] FATAL: ID_AA64MMFR0_EL1 = {features:#x}: PARange {:#06b} is a reserved \
-                 encoding; refusing to enable translation",
-                features & 0xF
+                "[mmu] FATAL: ID_AA64MMFR0_EL1 = ",
+                crate::uart::hex(features),
+                ": PARange ",
+                crate::uart::bin(features & 0xF, 4),
+                " is a reserved encoding; refusing to enable translation"
             );
             halt();
         };
         if size.bits < BOOT_TABLE_PA_BITS_REQUIRED {
             crate::kprintln!(
-                "[mmu] FATAL: this PE implements a {}-bit physical address space and the boot \
-                 tables describe {} bits; refusing to enable translation",
+                "[mmu] FATAL: this PE implements a ",
                 size.bits,
-                BOOT_TABLE_PA_BITS_REQUIRED
+                "-bit physical address space and the boot tables describe ",
+                BOOT_TABLE_PA_BITS_REQUIRED,
+                " bits; refusing to enable translation"
             );
             halt();
         }
@@ -547,10 +554,11 @@ pub const KERNEL_RESERVED_END: u64 = crate::board::BOARD.kernel_reserved_end;
 pub const KERNEL_RESERVED_BASE: u64 = crate::board::BOARD.ram_base;
 
 /// **WS-BP BP8.1**: is `addr` inside the kernel's reserved extent
-/// `[KERNEL_RESERVED_BASE, KERNEL_RESERVED_END)`?  The one spelling of the
-/// question: an address below the base wraps to above the extent's length.
+/// `[KERNEL_RESERVED_BASE, KERNEL_RESERVED_END)`?  An address below the base
+/// wraps to above the extent's length.  The `virt` host tests' question.
+#[cfg(all(test, feature = "board_qemu_virt"))]
 #[must_use]
-pub const fn in_kernel_reserved_extent(addr: u64) -> bool {
+pub(crate) const fn in_kernel_reserved_extent(addr: u64) -> bool {
     addr.wrapping_sub(KERNEL_RESERVED_BASE) < KERNEL_RESERVED_END - KERNEL_RESERVED_BASE
 }
 
@@ -682,10 +690,11 @@ pub enum BootMapping {
 }
 
 impl BootMapping {
-    /// Is this Normal (cacheable RAM), whatever its permissions?  The Lean map
-    /// has one kind of RAM; the boot map's three are its permissions.
+    /// Normal memory, whatever its permissions: the host tests' question
+    /// (the boot map's three Normal kinds are its permissions).
+    #[cfg(test)]
     #[must_use]
-    pub const fn is_normal(self) -> bool {
+    pub(crate) const fn is_normal(self) -> bool {
         matches!(
             self,
             BootMapping::KernelText | BootMapping::KernelReadOnly | BootMapping::NormalRam
@@ -715,6 +724,24 @@ pub struct ImageLayout {
     pub rodata_end: u64,
     /// The base of each kernel stack's guard page, in address order.
     pub stack_guards: [u64; STACK_GUARD_COUNT],
+}
+
+impl crate::uart::ConsoleWrite for ImageLayout {
+    fn write_to(&self, uart: &crate::uart::Uart) {
+        use crate::uart::{hex, HexWords};
+        crate::kwrite!(
+            uart,
+            "ImageLayout { text_start: ",
+            hex(self.text_start),
+            ", text_end: ",
+            hex(self.text_end),
+            ", rodata_end: ",
+            hex(self.rodata_end),
+            ", stack_guards: ",
+            HexWords(&self.stack_guards),
+            " }"
+        );
+    }
 }
 
 /// **PR #904 (`v0.36.41`)**: bytes of one kernel-stack guard page
@@ -1202,6 +1229,18 @@ pub enum RamExtensionRefusal {
     /// walking these tables, and the tables are no longer single-writer.
     Sealed,
 }
+
+crate::console_variant_names!(RamExtensionRefusal {
+    Empty,
+    Overflow,
+    Unaligned,
+    InsideKernelReserved,
+    BeyondTableReach,
+    PartialGigabyte,
+    AlreadyMapped,
+    RecordFull,
+    Sealed,
+});
 
 /// **WS-BP BP4.6**: the per-gigabyte step both passes of
 /// [`extend_boot_tables`] walk — `(gigabyte index, lo, hi)` for the part of
@@ -1831,20 +1870,21 @@ pub fn init_mmu(dtb_ptr: u64) {
     let layout = image_layout();
     if !layout.is_well_formed() {
         crate::kprintln!(
-            "[boot] FATAL: the image layout {:#x?} is not one the boot tables can describe; \
-             refusing to enable translation",
-            layout
+            "[boot] FATAL: the image layout ",
+            layout,
+            " is not one the boot tables can describe; refusing to enable translation"
         );
         crate::cpu::fatal_halt();
     }
     if !dtb_window_admissible(dtb_window(dtb_ptr), kernel_extent()) {
         crate::kprintln!(
-            "[boot] FATAL: the device tree at {:#x} is not in the kernel's reserved extent \
-             below the boot table pool [{:#x}, {:#x}) outside the image, its stacks and the \
-             Lean heap arena; refusing to read it",
-            dtb_ptr,
-            KERNEL_RESERVED_BASE,
-            BOOT_TABLE_POOL_BASE
+            "[boot] FATAL: the device tree at ",
+            crate::uart::hex(dtb_ptr),
+            " is not in the kernel's reserved extent below the boot table pool [",
+            crate::uart::hex(KERNEL_RESERVED_BASE),
+            ", ",
+            crate::uart::hex(BOOT_TABLE_POOL_BASE),
+            ") outside the image, its stacks and the Lean heap arena; refusing to read it"
         );
         crate::cpu::fatal_halt();
     }
