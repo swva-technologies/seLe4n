@@ -1937,7 +1937,7 @@ private def runOverflowDeliveryWitnesses : IO Unit := do
   -- The same delivery to a receiver whose buffer address is off the buffer's
   -- 1024-byte alignment: its last words would lie past the frame's page, so
   -- the lookup finds no buffer and nothing is written (`bufferFrameBase?`,
-  -- `bufferWordPAddr_withinFrame`).  No entry leaves a thread such an address —
+  -- `bufferFrameBase_wordWithinFrame`).  No entry leaves a thread such an address —
   -- the buffer set refuses one — so this is a state built by hand.
   let stU : SystemState :=
     match stW.objects[callerTid.toObjId]? with

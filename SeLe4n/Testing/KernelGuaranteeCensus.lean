@@ -1997,6 +1997,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.InFlightContext.snapshotInto_word,
   ``SeLe4n.Kernel.Architecture.InFlightContext.snapshot_ofRegisterFile,
   ``SeLe4n.Kernel.Architecture.InFlightContext.snapshot_word,
+  ``SeLe4n.Kernel.Architecture.IpcBufferRead.bufferFrameBase_wordWithinFrame,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.expandRuns_overflowRuns,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.expandRuns_overflowRunsFrom,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr_captured,

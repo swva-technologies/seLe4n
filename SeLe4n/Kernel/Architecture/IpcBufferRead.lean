@@ -133,7 +133,7 @@ kernel writes, needs `.write`; a sender, which the kernel reads, needs
 The buffer lies in the one frame: the lookup answers only for a buffer
 address aligned to the buffer's size (`ipcBufferWords_within_alignment`), so
 every word of it is at a fixed offset from this address inside the frame
-(`bufferWordPAddr_withinFrame`), and no word is looked up through the thread's
+(`bufferFrameBase_wordWithinFrame`), and no word is looked up through the thread's
 address space.  Every buffer address a thread can hold is aligned — the
 validator refuses any other and boot and retype write `0` — so the alignment
 check answers `none` only in states no entry reaches, and the lookup agrees
@@ -583,7 +583,7 @@ names, all eight of its bytes no further than a page from the frame's base:
 the lookup answers only for an address aligned to the buffer's 1024 bytes, so
 the buffer starts at one of the page's four 1024-byte offsets and its 128
 words end inside the page. -/
-theorem bufferWordPAddr_withinFrame {st : SystemState} {isReceiver : Bool}
+theorem bufferFrameBase_wordWithinFrame {st : SystemState} {isReceiver : Bool}
     {cell : Option Capability} {buf : VAddr} {idx : Nat} {pa : PAddr}
     (h : ipcBufferWordPAddrIn? (bufferFrameBase? st isReceiver cell buf) idx = some pa) :
     ∃ (cap : Capability) (id : SeLe4n.ObjId) (f : FrameObject),
