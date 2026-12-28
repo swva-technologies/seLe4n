@@ -68,12 +68,6 @@ theorem mono (h : WritesStage P k st st') (hk : k ≤ k') : WritesStage P k' st 
   obtain ⟨ws, e, l, p⟩ := h
   exact ⟨ws, e, Nat.le_trans l hk, p⟩
 
-/-- A weaker predicate holds of the same writes. -/
-theorem weaken {Q : PhysicalWrite → Prop} (h : WritesStage P k st st') (hPQ : ∀ w, P w → Q w) :
-    WritesStage Q k st st' := by
-  obtain ⟨ws, e, l, p⟩ := h
-  exact ⟨ws, e, l, fun w hw => hPQ w (p w hw)⟩
-
 /-- **The frame**: a step that keeps the ledger and its drained flag appends
 nothing. -/
 theorem of_ledger_eq (hL : st'.physicalWrites = st.physicalWrites)
@@ -93,30 +87,6 @@ theorem recordPhysicalWrites (st : SystemState) (ws : List PhysicalWrite)
     (hLen : ws.length ≤ k) (hP : ∀ w ∈ ws, P w) :
     WritesStage P k st (Architecture.recordPhysicalWrites st ws) :=
   ⟨ws, Architecture.recordPhysicalWrites_pending st ws, hLen, hP⟩
-
-/-- **Recording one write appends that write.** -/
-theorem recordPhysicalWrite (st : SystemState) (w : PhysicalWrite) (hk : 1 ≤ k) (hP : P w) :
-    WritesStage P k st (st.recordPhysicalWrite w) :=
-  ⟨[w], by simp, by simpa using hk, by simpa using hP⟩
-
-/-- The appended list of a stage with count `0` is empty. -/
-theorem pending_eq_of_zero (h : WritesStage P 0 st st') :
-    st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
-  obtain ⟨ws, e, l, -⟩ := h
-  rw [List.length_eq_zero_iff.mp (Nat.le_zero.mp l), List.append_nil] at e
-  exact e
-
-/-- **From a drained start, a stage's count bounds the owed list.** -/
-theorem length_le_of_drained (h : WritesStage P k st st') (hD : st.pendingPhysicalWrites = []) :
-    st'.pendingPhysicalWrites.length ≤ k := by
-  obtain ⟨ws, e, l, -⟩ := h
-  rw [e, hD, List.nil_append]; exact l
-
-/-- From a drained start, every owed write satisfies the stage's predicate. -/
-theorem forall_of_drained (h : WritesStage P k st st') (hD : st.pendingPhysicalWrites = []) :
-    ∀ w ∈ st'.pendingPhysicalWrites, P w := by
-  obtain ⟨ws, e, -, p⟩ := h
-  rw [e, hD, List.nil_append]; exact p
 
 end WritesStage
 

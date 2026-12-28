@@ -30,17 +30,6 @@ set_option maxHeartbeats 600000 in
     (SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState st a1).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState; ledger_pure
 
--- @@ SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid
-set_option maxHeartbeats 600000 in
-@[simp] theorem clearPendingStateValid_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid st a1).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem clearPendingStateValid_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid st a1).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid; ledger_pure
-
 -- @@ SeLe4n.Kernel.Lifecycle.Suspend.releaseRemoveThread
 set_option maxHeartbeats 600000 in
 @[simp] theorem releaseRemoveThread_physicalWrites (st : SystemState) (a1) :
@@ -292,7 +281,6 @@ theorem setThreadCpuAffinityOnCore_physicalWritesDrained {st st' : SystemState} 
     (h : SeLe4n.Kernel.setThreadCpuAffinityOnCore st a1 a2 a3 = .ok (st', r)) : st'.physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.setThreadCpuAffinityOnCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (setThreadCpuAffinityOnCore_physicalWritesDrained (by assumption)) ?_)
-
 
 @[simp] theorem yieldToLinkPrefix_physicalWrites (st : SystemState) (c s caller t pc pt) :
     (SeLe4n.Kernel.SchedContextOps.yieldToLinkPrefix st c s caller t pc pt).physicalWrites = st.physicalWrites := by

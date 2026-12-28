@@ -344,7 +344,7 @@ theorem syscallDispatchCrossCoreStep_ledger {ctx : LabelingContext} {e : Concurr
 /-- **The syscall entry hands the HAL at most `armWriteBound` physical writes**:
 the entry saves the trapped frame and hands the step the overflow words it
 read, from a state that owes none. -/
-theorem syscallDispatchEntry_ledger (ctx : LabelingContext) (e : Concurrency.CoreId)
+theorem syscallDispatchCrossCoreBracketedStepWords_ledger (ctx : LabelingContext) (e : Concurrency.CoreId)
     (trapped : Architecture.InFlightContext) (frame : Option Architecture.InFlightContext)
     (bytes : ByteArray) (n : Nat) {st : SystemState} (hInv : st.objects.invExt)
     (hD : st.pendingPhysicalWrites = []) :
@@ -394,7 +394,7 @@ theorem saveCapturedTrapFrame (st : SystemState) (c : Concurrency.CoreId)
   of_ledger_eq (by ledger_close) (by ledger_close)
 
 /-- **The timer entry hands the HAL no physical write** from a drained start. -/
-theorem perCoreTimerTickEntry_ledger (coreId : UInt64) (c : Concurrency.CoreId)
+theorem timerTickBracket_ledger (coreId : UInt64) (c : Concurrency.CoreId)
     (frame : Option Architecture.InFlightContext) {st : SystemState}
     (hD : st.pendingPhysicalWrites = []) :
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
@@ -411,7 +411,7 @@ theorem perCoreTimerTickEntry_ledger (coreId : UInt64) (c : Concurrency.CoreId)
 
 /-- **The reschedule entry hands the HAL no physical write** from a drained
 start; the secondary core's first entry runs the same step. -/
-theorem perCoreRescheduleEntry_ledger (coreId : UInt64) (c : Concurrency.CoreId)
+theorem rescheduleBracket_ledger (coreId : UInt64) (c : Concurrency.CoreId)
     (frame : Option Architecture.InFlightContext) {st : SystemState}
     (hD : st.pendingPhysicalWrites = []) :
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
@@ -440,7 +440,7 @@ theorem handleInterruptOnCore (st : SystemState) (c : Concurrency.CoreId) (line 
 
 /-- **The interrupt entry hands the HAL at most one physical write**, the
 line's mask, from a drained start. -/
-theorem interruptEntry_ledger (coreId intId : UInt64) (c : Concurrency.CoreId)
+theorem interruptBracket_ledger (coreId intId : UInt64) (c : Concurrency.CoreId)
     (frame : Option Architecture.InFlightContext) {st0 : SystemState}
     (hD : st0.pendingPhysicalWrites = []) :
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
@@ -478,7 +478,7 @@ theorem faultEntryDeliverState (lctx : LabelingContext) (st : SystemState) (f : 
 
 /-- **The fault entry hands the HAL at most one fault delivery's writes** from
 a drained start. -/
-theorem faultEntry_ledger (lctx : LabelingContext) (coreId : UInt64) (c : Concurrency.CoreId)
+theorem faultEntryStepState_ledger (lctx : LabelingContext) (coreId : UInt64) (c : Concurrency.CoreId)
     (frame : Architecture.InFlightContext) (ectx : ExceptionContext) (w : FaultRegisterWindow)
     {st0 : SystemState} (hD : st0.pendingPhysicalWrites = []) :
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
@@ -502,7 +502,7 @@ theorem faultEntry_ledger (lctx : LabelingContext) (coreId : UInt64) (c : Concur
 
 /-- **The unknown-syscall entry hands the HAL at most one fault delivery's
 writes** from a drained start. -/
-theorem unknownSyscallEntry_ledger (lctx : LabelingContext) (coreId : UInt64)
+theorem unknownSyscallEntryStepState_ledger (lctx : LabelingContext) (coreId : UInt64)
     (c : Concurrency.CoreId) (frame : Architecture.InFlightContext) (ectx : ExceptionContext)
     (w : FaultRegisterWindow) {st0 : SystemState} (hD : st0.pendingPhysicalWrites = []) :
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
@@ -524,7 +524,7 @@ theorem unknownSyscallEntry_ledger (lctx : LabelingContext) (coreId : UInt64)
       (entryTail _ c)).mono (by omega)) hD
 
 /-- The lazy FP/SIMD switch's state writes the core's owner slot and nothing else. -/
-theorem fpAccessStateOnCore (st : SystemState) (c : Concurrency.CoreId) :
+theorem fpAccessStateOnCore_writes (st : SystemState) (c : Concurrency.CoreId) :
     WritesStage P 0 st (Architecture.fpAccessStateOnCore st c) := by
   unfold Architecture.fpAccessStateOnCore
   repeat' split
@@ -532,19 +532,23 @@ theorem fpAccessStateOnCore (st : SystemState) (c : Concurrency.CoreId) :
     | exact refl _ _ _
     | exact of_ledger_eq (by ledger_close) (by ledger_close)
 
+end WritesStage
+
+namespace Architecture
+
 /-- **The FP/SIMD entry records no physical write**: it commits without a
 drain, so it keeps the ledger as drained as it found it. -/
-theorem fpAccessEntry_pending (c : Concurrency.CoreId) (frame : Option Architecture.InFlightContext)
+theorem fpAccessStateOnCore_pending (c : Concurrency.CoreId) (frame : Option Architecture.InFlightContext)
     (st0 : SystemState) :
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
       (CoreDispatch.dispatchVacatedCore (Architecture.fpAccessStateOnCore
         (Architecture.saveCapturedTrapFrame st0 c frame) c) c) c) c).pendingPhysicalWrites =
       st0.pendingPhysicalWrites := by
-  have h : WritesStage anyWrite 0 st0 (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+  have h : WritesStage WritesStage.anyWrite 0 st0 (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
       (CoreDispatch.dispatchVacatedCore (Architecture.fpAccessStateOnCore
         (Architecture.saveCapturedTrapFrame st0 c frame) c) c) c) c) :=
-    (((saveCapturedTrapFrame st0 c frame).trans (fpAccessStateOnCore _ c)).trans
-      ((of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).trans (entryTail _ c))).mono
+    (((WritesStage.saveCapturedTrapFrame st0 c frame).trans (WritesStage.fpAccessStateOnCore_writes _ c)).trans
+      ((WritesStage.of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).trans (WritesStage.entryTail _ c))).mono
       (by decide)
   obtain ⟨ws, e, l, -⟩ := h
   rw [e, List.eq_nil_of_length_eq_zero (Nat.le_zero.mp l), List.append_nil]
@@ -552,30 +556,30 @@ theorem fpAccessEntry_pending (c : Concurrency.CoreId) (frame : Option Architect
 /-- **The FP owner's release after an entry keeps the ledger**: the take of
 the owner's saved context and the release that writes it back record nothing,
 so the next entry still starts drained. -/
-theorem fpRelease_pending (c : Concurrency.CoreId) (live : SeLe4n.FpContext) (st : SystemState) :
+theorem fpReleaseOnCore_pending (c : Concurrency.CoreId) (live : SeLe4n.FpContext) (st : SystemState) :
     (Architecture.fpReleaseOnCore (Concurrency.fpTakeOwnerCell st c).2 c live).pendingPhysicalWrites =
       st.pendingPhysicalWrites := by
-  have hT : WritesStage anyWrite 0 st (Concurrency.fpTakeOwnerCell st c).2 := by
+  have hT : WritesStage WritesStage.anyWrite 0 st (Concurrency.fpTakeOwnerCell st c).2 := by
     unfold Concurrency.fpTakeOwnerCell
     repeat' split
     all_goals first
-      | exact refl _ _ _
-      | exact of_ledger_eq (by ledger_close) (by ledger_close)
-  have hR : ∀ s : SystemState, WritesStage anyWrite 0 s (Architecture.fpReleaseOnCore s c live) := by
+      | exact WritesStage.refl _ _ _
+      | exact WritesStage.of_ledger_eq (by ledger_close) (by ledger_close)
+  have hR : ∀ s : SystemState, WritesStage WritesStage.anyWrite 0 s (Architecture.fpReleaseOnCore s c live) := by
     intro s
     unfold Architecture.fpReleaseOnCore
     split
-    · exact of_ledger_eq (by unfold setFpOwner writeFpContextToTcb; ledger_close)
+    · exact WritesStage.of_ledger_eq (by unfold setFpOwner writeFpContextToTcb; ledger_close)
         (by unfold setFpOwner writeFpContextToTcb; ledger_close)
-    · exact refl _ _ _
+    · exact WritesStage.refl _ _ _
   obtain ⟨ws, e, l, -⟩ := hT.trans (hR _)
   rw [e, List.eq_nil_of_length_eq_zero (Nat.le_zero.mp l), List.append_nil]
 
 /-- Every committing entry's drain leaves a drained ledger: the start the next
 entry's bound needs. -/
-theorem clearPhysicalWrites_pending (st : SystemState) :
+theorem clearPhysicalWrites_drains (st : SystemState) :
     (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites st)).pendingPhysicalWrites
       = [] := rfl
 
-end WritesStage
+end Architecture
 end SeLe4n.Kernel

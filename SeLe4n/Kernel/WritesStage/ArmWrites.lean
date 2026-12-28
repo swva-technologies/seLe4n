@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.WritesStage.IpcWrites
 import SeLe4n.Kernel.WritesStage.KernelKept.Tail1
+import SeLe4n.Kernel.ReschedulePendingArms.Dispatch
 
 /-! # The fault, ReplyRecv and signal arms' physical writes, counted
 
@@ -106,16 +107,6 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option FaultReplyOutcome}
     (receiver := tid) (replyId := some rid) (c := c) hBadge)
   have g : WritesStage P 0 st2 st' := of_ledger_eq (by ledger_close) (by ledger_close)
   exact ((((((a.trans b).trans d).trans e).trans f).trans g)).mono (by omega)
-
-/-- The plain ReplyRecv composite: the answering one with no fault answer. -/
-theorem endpointReplyRecvOnCore {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
-    {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage} {grant : Bool}
-    {c : Concurrency.CoreId} {st st' : SystemState} {summary : CapTransferSummary}
-    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
-    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
-    (h : Kernel.endpointReplyRecvOnCore epId tid rid prevCaller msg grant c st = .ok (summary, st')) :
-    WritesStage P (maxExtraCaps + maxOverflowSlots + maxExtraCaps) st st' :=
-  endpointReplyRecvAnsweringOnCore hBadge hStage h
 
 /-- The `.replyRecv` arm's transition: the composite at the caller's answer. -/
 theorem replyRecvTransferOnCore {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
@@ -465,19 +456,6 @@ theorem replyRecvAnsweringThen {ctx : LabelingContext}
       exact ((replyRecvTransferThen hBadge hStage hT).trans (hStage _ _ _))
     · cases h
 
-/-- Resolving the invoked capability reads and refuses; a success hands the
-state on unchanged. -/
-theorem syscallResolveCap_state {gate : SyscallGate} {st st' : SystemState} {cap : Capability}
-    (h : Kernel.syscallResolveCap gate st = .ok (cap, st')) : st' = st := by
-  unfold Kernel.syscallResolveCap at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  · cases h; rfl
-
 /-- A typed invocation resolves its capability, which writes nothing, and
 hands on to its operation. -/
 theorem syscallInvokeTyped {α : Type} {sid : SyscallId} {gate : SyscallGate}
@@ -495,7 +473,7 @@ theorem syscallInvokeTyped {α : Type} {sid : SyscallId} {gate : SyscallGate}
   split at h
   · cases h
   split at h
-  · rw [syscallResolveCap_state hR] at h; exact hop h
+  · rw [SeLe4n.Kernel.syscallResolveCap_state hR] at h; exact hop h
   · cases h
 
 /-- ReplyRecv after its reply: the checked capability dispatch, or the answering

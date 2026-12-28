@@ -34,15 +34,6 @@ theorem badgeStores_length_le (pa? : Option SeLe4n.PAddr) (b : SeLe4n.Badge) :
     (badgeStores pa? b).length ≤ 1 := by
   cases pa? <;> simp [badgeStores]
 
-/-- **The badge record appends exactly its store.** -/
-theorem recordBadgeOf_pending (st : SystemState) (cell : Option Capability) (buf : SeLe4n.VAddr)
-    (i : Nat) (b : SeLe4n.Badge) :
-    (recordBadgeOf st cell buf i b).pendingPhysicalWrites =
-      st.pendingPhysicalWrites ++
-        badgeStores (bufferWordPAddrOf? st cell buf (ipcBufferCapsOrBadgesWord i) true) b := by
-  unfold recordBadgeOf badgeStores
-  split <;> rename_i h <;> simp [h, recordPhysicalWrites_pending]
-
 /-- **The unwrapped-badge record appends exactly its store.** -/
 theorem recordUnwrappedBadge_pending (st : SystemState) (tcb : TCB) (i : Nat) (b : SeLe4n.Badge) :
     (recordUnwrappedBadge st tcb i b).pendingPhysicalWrites =
@@ -67,21 +58,6 @@ theorem recordErrorOverflow_pending (st : SystemState) (tid : SeLe4n.ThreadId) (
   unfold recordErrorOverflow errorWordStores
   split <;> rename_i h <;> simp [h]
 
-/-- **The out-of-line error-word record appends exactly its store.** -/
-theorem recordErrorOverflowWord_pending (st : SystemState) (tid : SeLe4n.ThreadId) (len : Nat)
-    (w4 : UInt64) :
-    (recordErrorOverflowWord st tid len w4).pendingPhysicalWrites =
-      st.pendingPhysicalWrites ++ errorWordStores
-        (if len ≤ 4 then none else match st.getTcb? tid with
-          | some tcb => IpcBufferRead.ipcBufferSlotPAddr? st tcb 0 true
-          | none => none) w4 := by
-  unfold recordErrorOverflowWord errorWordStores
-  split
-  · simp
-  · split
-    · rename_i tcb hT; split <;> rename_i h <;> simp [hT, h]
-    · rename_i hT; simp [hT]
-
 namespace WritesStage
 
 variable {P : PhysicalWrite → Prop} {k : Nat}
@@ -91,14 +67,6 @@ theorem of_pending_append {st st' : SystemState} {ws : List PhysicalWrite}
     (h : st'.pendingPhysicalWrites = st.pendingPhysicalWrites ++ ws) (hLen : ws.length ≤ k)
     (hP : ∀ w ∈ ws, P w) : WritesStage P k st st' :=
   ⟨ws, h, hLen, hP⟩
-
-theorem recordBadgeOf (st : SystemState) (cell : Option Capability) (buf : SeLe4n.VAddr)
-    (i : Nat) (b : SeLe4n.Badge) (hk : 1 ≤ k)
-    (hP : ∀ w ∈ badgeStores (bufferWordPAddrOf? st cell buf (ipcBufferCapsOrBadgesWord i) true) b,
-      P w) :
-    WritesStage P k st (Kernel.recordBadgeOf st cell buf i b) :=
-  of_pending_append (recordBadgeOf_pending st cell buf i b)
-    (Nat.le_trans (badgeStores_length_le _ _) hk) hP
 
 theorem recordUnwrappedBadge (st : SystemState) (tcb : TCB) (i : Nat) (b : SeLe4n.Badge)
     (hk : 1 ≤ k)

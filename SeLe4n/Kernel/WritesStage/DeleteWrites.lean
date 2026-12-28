@@ -51,14 +51,6 @@ open SeLe4n.Model
     (st.linkExchangeNodes ac as bc bs).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SystemState.linkExchangeNodes; simp [SystemState.linkSetAll]
 
-@[simp] theorem linkMoveNode_physicalWrites (st : SystemState) (a0 a1 a2 a3) :
-    (st.linkMoveNode a0 a1 a2 a3).physicalWrites = st.physicalWrites := by
-  unfold SystemState.linkMoveNode; simp [SystemState.linkSetAll]
-
-@[simp] theorem linkMoveNode_physicalWritesDrained (st : SystemState) (a0 a1 a2 a3) :
-    (st.linkMoveNode a0 a1 a2 a3).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SystemState.linkMoveNode; simp [SystemState.linkSetAll]
-
 @[simp] theorem cdtMove_physicalWrites (st : SystemState) (a0 a1) :
     (st.cdtMove a0 a1).physicalWrites = st.physicalWrites := by
   rw [SystemState.cdtMove_fields]
@@ -535,15 +527,6 @@ macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspac
   rw [SystemState.cdtSplice_fields]; dsimp only
   simp only [SystemState.loseCarve]
   (try split) <;> (unfold SeLe4n.Kernel.slotCleared SeLe4n.Kernel.threadSlotCleared; split <;> simp)
-
-@[simp] theorem cspaceDeletePerformAt_physicalWrites (st : SystemState) (a0 a1) :
-    (SeLe4n.Kernel.cspaceDeletePerformAt a0 a1 st).physicalWrites = st.physicalWrites :=
-  cspaceDeletePerform_physicalWrites st _
-
-@[simp] theorem cspaceDeletePerformAt_physicalWritesDrained (st : SystemState) (a0 a1) :
-    (SeLe4n.Kernel.cspaceDeletePerformAt a0 a1 st).physicalWritesDrained =
-      st.physicalWritesDrained :=
-  cspaceDeletePerform_physicalWritesDrained st _
 
 end SeLe4n.Kernel.LedgerKept
 

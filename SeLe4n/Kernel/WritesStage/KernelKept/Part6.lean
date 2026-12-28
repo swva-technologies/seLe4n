@@ -97,14 +97,4 @@ set_option maxHeartbeats 600000 in
     (SeLe4n.Kernel.processOneReplenishmentOnCore st a1 a2 a3).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.processOneReplenishmentOnCore; ledger_pure
 
-set_option maxHeartbeats 600000 in
-@[simp] theorem removeFromEndpointWaitQueue_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.removeFromEndpointWaitQueue st a1).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.removeFromEndpointWaitQueue; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem removeFromEndpointWaitQueue_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.removeFromEndpointWaitQueue st a1).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.removeFromEndpointWaitQueue; ledger_pure
-
 end SeLe4n.Kernel.LedgerKept

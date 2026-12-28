@@ -280,22 +280,6 @@ theorem vspaceUnmapFrameCap {ec : Concurrency.CoreId} {addr : CSpaceAddr} {st st
   unfold slotMappedPages
   cases (st.slotCapAt addr).bind (capabilityMappedPage st) <;> simp
 
-/-- **One page's unmap, as a step that cannot fail, appends at most its leaf
-descriptor store.** -/
-theorem unmapPageState (ec : Concurrency.CoreId) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (hP : ∀ a d, P (.storeDescriptor a d)) (st : SystemState) :
-    WritesStage P 1 st (Kernel.unmapPageState ec asid vaddr st) := by
-  cases hR : Architecture.resolveAsidRoot st asid with
-  | none => unfold Kernel.unmapPageState; rw [hR]; exact refl P 1 st
-  | some p =>
-    obtain ⟨rootId, root⟩ := p
-    cases hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rootId vaddr == 0) with
-    | false =>
-      exact vspaceUnmapPageWithShootdownAndIcacheBroadcast
-        (vspaceUnmap_eq_unmapPageState ec asid vaddr st rootId root hR hT) hP
-    | true =>
-      unfold Kernel.unmapPageState; rw [hR]; simp only [hT, ↓reduceIte]; exact refl P 1 st
-
 /-- **The live pages' teardown, as a step that cannot fail**, appends at most
 one leaf descriptor store a page. -/
 theorem unmapLivePagesState (ec : Concurrency.CoreId) (hP : ∀ a d, P (.storeDescriptor a d))

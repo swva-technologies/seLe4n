@@ -156,7 +156,6 @@ theorem endpointQueuePopHead_physicalWritesDrained {st st' : SystemState} {a0 a1
   unfold SeLe4n.Kernel.endpointQueuePopHead at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (endpointQueuePopHead_physicalWritesDrained (by assumption)) ?_)
 
-
 set_option maxHeartbeats 1000000 in
 @[simp] theorem linkNtfnWaiter_physicalWrites (st : SystemState) (a1 a2) :
     (SeLe4n.Kernel.linkNtfnWaiter st a1 a2).physicalWrites = st.physicalWrites := by
@@ -200,16 +199,6 @@ theorem endpointSendDual_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 
     (h : SeLe4n.Kernel.endpointSendDual a0 a1 a2 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.endpointSendDual at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (endpointSendDual_physicalWritesDrained (by assumption)) ?_)
-
-set_option maxHeartbeats 1000000 in
-@[simp] theorem wakeThread_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.wakeThread st a1 a2).1.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.wakeThread; ledger_pure
-
-set_option maxHeartbeats 1000000 in
-@[simp] theorem wakeThread_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.wakeThread st a1 a2).1.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.wakeThread; ledger_pure
 
 set_option maxHeartbeats 1000000 in
 @[simp] theorem endpointSendDualOnCore_physicalWrites (st : SystemState) (a0 a1 a2 a3) :
@@ -292,16 +281,6 @@ set_option maxHeartbeats 1000000 in
   unfold SeLe4n.Model.SystemState.cdtAddChild; ledger_pure
 
 set_option maxHeartbeats 1000000 in
-@[simp] theorem transferInstallPerform_physicalWrites (st : SystemState) (a0 a1 a2 a3 a4) :
-    (SeLe4n.Kernel.transferInstallPerform a0 a1 a2 a3 a4 st).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.transferInstallPerform; ledger_pure
-
-set_option maxHeartbeats 1000000 in
-@[simp] theorem transferInstallPerform_physicalWritesDrained (st : SystemState) (a0 a1 a2 a3 a4) :
-    (SeLe4n.Kernel.transferInstallPerform a0 a1 a2 a3 a4 st).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.transferInstallPerform; ledger_pure
-
-set_option maxHeartbeats 1000000 in
 theorem storeDonationHeadClear_physicalWrites {st st' : SystemState} {a0}
     (h : SeLe4n.Kernel.storeDonationHeadClear a0 st = .ok st') : st'.physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.storeDonationHeadClear at h; ledger_ok h
@@ -371,8 +350,6 @@ set_option maxHeartbeats 1000000 in
     (SeLe4n.Model.SystemState.markReschedulePendingOnCore st a1).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Model.SystemState.markReschedulePendingOnCore; ledger_pure
 
-
-
 set_option maxHeartbeats 1000000 in
 @[simp] theorem markCandidacyGainFor_physicalWrites (st : SystemState) (a1 a2) :
     (SeLe4n.Kernel.markCandidacyGainFor st a1 a2).physicalWrites = st.physicalWrites := by
@@ -382,7 +359,6 @@ set_option maxHeartbeats 1000000 in
 @[simp] theorem markCandidacyGainFor_physicalWritesDrained (st : SystemState) (a1 a2) :
     (SeLe4n.Kernel.markCandidacyGainFor st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.markCandidacyGainFor; ledger_pure
-
 
 set_option maxHeartbeats 1000000 in
 @[simp] theorem markKeyChangeFor_physicalWrites (st : SystemState) (a1 a2) :
@@ -1020,7 +996,6 @@ set_option maxHeartbeats 1000000 in
     (SeLe4n.Kernel.faultReplyOnCore a0 a1 a2 a3 a4 st a6).1.physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.faultReplyOnCore; ledger_pure
 
-
 set_option maxHeartbeats 1000000 in
 @[simp] theorem notificationSignalOnCore_physicalWrites (st : SystemState) (a0 a1 a2) :
     (SeLe4n.Kernel.notificationSignalOnCore a0 a1 a2 st).1.physicalWrites = st.physicalWrites := by
@@ -1130,16 +1105,6 @@ theorem replyRecvPostReceiveDonation_physicalWritesDrained {st st' : SystemState
     (h : SeLe4n.Kernel.replyRecvPostReceiveDonation a0 a1 a2 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.replyRecvPostReceiveDonation at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (replyRecvPostReceiveDonation_physicalWritesDrained (by assumption)) ?_)
-
-set_option maxHeartbeats 1000000 in
-@[simp] theorem writeDeliveredFrameToTcb_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Architecture.writeDeliveredFrameToTcb st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.Architecture.writeDeliveredFrameToTcb; ledger_pure
-
-set_option maxHeartbeats 1000000 in
-@[simp] theorem writeDeliveredFrameToTcb_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Architecture.writeDeliveredFrameToTcb st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.Architecture.writeDeliveredFrameToTcb; ledger_pure
 
 set_option maxHeartbeats 1000000 in
 theorem cspaceInsertSlot_physicalWrites {st st' : SystemState} {a0 a1 r0}

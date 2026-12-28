@@ -198,28 +198,6 @@ set_option maxHeartbeats 600000 in
     (SeLe4n.Kernel.Architecture.stageCallerReturnFor a0 st a2 a3).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.Architecture.stageCallerReturnFor; ledger_pure
 
--- @@ SeLe4n.Kernel.activateThreadAt
-set_option maxHeartbeats 600000 in
-@[simp] theorem activateThreadAt_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.activateThreadAt st a1).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.activateThreadAt; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem activateThreadAt_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.activateThreadAt st a1).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.activateThreadAt; ledger_pure
-
--- @@ SeLe4n.Kernel.CoreDispatch.settleResidencyAt
-set_option maxHeartbeats 600000 in
-@[simp] theorem settleResidencyAt_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.CoreDispatch.settleResidencyAt st a1).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.CoreDispatch.settleResidencyAt; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem settleResidencyAt_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.CoreDispatch.settleResidencyAt st a1).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.CoreDispatch.settleResidencyAt; ledger_pure
-
 -- SKIP SeLe4n.Kernel.tickClockedState ['st c', '0', 'pure']
 
 -- SKIP SeLe4n.Kernel.timerTickOnCore ['st c', '0', 'pure']
@@ -306,17 +284,6 @@ set_option maxHeartbeats 600000 in
     (SeLe4n.Kernel.Architecture.saveCapturedTrapFrame st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.Architecture.saveCapturedTrapFrame; ledger_pure
 
--- @@ SeLe4n.Kernel.Concurrency.saveCapturedTrapFrameAt
-set_option maxHeartbeats 600000 in
-@[simp] theorem saveCapturedTrapFrameAt_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Concurrency.saveCapturedTrapFrameAt st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.Concurrency.saveCapturedTrapFrameAt; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem saveCapturedTrapFrameAt_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Concurrency.saveCapturedTrapFrameAt st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.Concurrency.saveCapturedTrapFrameAt; ledger_pure
-
 -- @@ SeLe4n.Kernel.Architecture.saveCapturedSyscallFrame
 set_option maxHeartbeats 600000 in
 @[simp] theorem saveCapturedSyscallFrame_physicalWrites (st : SystemState) (a1 a2) :
@@ -327,16 +294,5 @@ set_option maxHeartbeats 600000 in
 @[simp] theorem saveCapturedSyscallFrame_physicalWritesDrained (st : SystemState) (a1 a2) :
     (SeLe4n.Kernel.Architecture.saveCapturedSyscallFrame st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.Architecture.saveCapturedSyscallFrame; ledger_pure
-
--- @@ SeLe4n.Kernel.Concurrency.saveCapturedSyscallFrameAt
-set_option maxHeartbeats 600000 in
-@[simp] theorem saveCapturedSyscallFrameAt_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Concurrency.saveCapturedSyscallFrameAt st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.Concurrency.saveCapturedSyscallFrameAt; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem saveCapturedSyscallFrameAt_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Concurrency.saveCapturedSyscallFrameAt st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.Concurrency.saveCapturedSyscallFrameAt; ledger_pure
 
 end SeLe4n.Kernel.LedgerKept
