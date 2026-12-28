@@ -141,7 +141,8 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
     "SeLe4n.Kernel.drainDueOnCoreW",
     "SeLe4n.Model.SystemState.releasePredBeforeW"]),
-  -- the zero fill of a carved CNode
+  -- the zero fill of a fresh array: the ledger's growth (gone with its
+  -- fixed-size buffer) and the carve builders (WS-UC UC9's region cells)
   (.owed, [
     "SeLe4n.WordArray.pushZeros"])]
 

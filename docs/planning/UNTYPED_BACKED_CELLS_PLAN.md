@@ -396,6 +396,9 @@ either order; each consumes only UC8.1.
     `some` cell in the same window, and leaves the context.
   - The census gains the `regionCell` class (D8), tested by breaking the
     relation: a builder also reached from an entry without the extern fails.
+  - The allocation pin's `WordArray.pushZeros` row (the zero fill of a fresh
+    array) leaves here, once the physical-write ledger's fixed-size buffer
+    (the pins work) has removed its other caller, the ledger's growth.
   - A carved CNode's slot, link and occupancy arrays are taken from the
     cleared range without a fill (UC8), which closes the debt row "The zero
     fill of a carved CNode": `LoopBounds` then holds no `owed` row.
