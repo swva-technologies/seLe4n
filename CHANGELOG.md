@@ -1,3 +1,33 @@
+## v0.37.226 — The entry report's tag a byte; core ids, walk shifts, line words and the Page_Map index on words; configure written once
+
+**The report tag is a byte.**  The one-slot entry report kept its code as a
+`Nat` that packed the continuation and the refusal's discriminant, so every
+push and read did `Nat` arithmetic.  The slot now holds a byte tag
+(`MachineState.entryReportTag`: the continuation, plus 4 on a refusal) and
+the discriminant apart (`entryReportDiscriminant`); `entryReportCode`,
+`entryReportOk` and `entryReportError` are retired, and the report lemmas keep
+their statements.
+
+**Words where a number was built.**  The timer tick compares and narrows its
+core id on the word (`wordLtNat`, `wordToNatSmall`).  A page-table walk's
+level shift is a word (`PageTableSlot.shiftWord`, `shiftWord_eq`; `shift` is a
+specification only).  The granted extra-capability count is read on a byte
+(`grantedExtraCaps_eq_impl`), the remap's address bound by a shift
+(`vspaceRemapRefusal_eq_impl`), the IRQ acknowledge's line on its word
+(`deviceInterruptLineWord`), the IRQ handler clear's node by word
+(`irqNodeAddrW`, `irqNodeIdW_eq`), and the Page_Map permission index on a byte
+(`pageMapPermissionIndex_eq_byte`).
+
+**Configure writes the kept context once.**  `configuredSchedContextKept`
+built its result in a join point after its branches, so the record was always
+fresh.  It now computes the scalars and hands them to one branch-free
+out-of-line writer (`configuredKeptWrite`), proven equal to the
+specification; `updateHeadAmount` and `updateHeadAt` borrow the context.
+
+**Measured.**  Against v0.37.225: allocation pin rows 52 → 48, bignum sites
+112 → 94, no new row; state holds 58, unchanged; both compiled-reach lists
+stay empty; the QEMU heap gate reads 0 on every entry.
+
 ## v0.37.225 — Refusals handed on inline: the capability-fault classifier, the MakePool walk and ReplyRecv's endpoint read build nothing
 
 **The capability-fault classifier returns scalars.**  Every fault the

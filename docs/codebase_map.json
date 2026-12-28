@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "ipc-sched-rows",
-      "commit_sha": "80c89ceb1deccdb0494e543b5cf9617817be1db7",
-      "tree_sha": "eaaff162738598fe935d1dad0803b6677117a8ba",
-      "committed_at_utc": "2026-12-28T17:09:02+00:00"
+      "commit_sha": "fd52e996c7a35588341b48c3f79f5bc44d5dce69",
+      "tree_sha": "7596a3580bc93c53ede33d247ad5bec12d2dfaa2",
+      "committed_at_utc": "2026-12-28T17:43:47+00:00"
     }
   },
   "source_sync": {
@@ -24,7 +24,7 @@
     "declaration_count": 41274
   },
   "readme_sync": {
-    "version": "0.37.225",
+    "version": "0.37.226",
     "lean_toolchain": "v4.37.1",
     "production_files": 793,
     "production_loc": 682742,
