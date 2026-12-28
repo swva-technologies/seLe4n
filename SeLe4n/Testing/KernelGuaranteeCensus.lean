@@ -1957,6 +1957,18 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises_drained,
+  -- The page invariant through every kernel entry (WS-UC UC8): the committed
+  -- state is a drain of a state where no owned page lies above a covering
+  -- capability's free index, and the entry's writes keep the hardware's
+  -- cleared bytes; the syscall entry, which can retype, takes the retype's
+  -- page premises.
+  ``SeLe4n.Kernel.syscallDispatchCrossCoreBracketedStepWords_pagesBelowFreeIndex,
+  ``SeLe4n.Kernel.timerTickBracket_pagesBelowFreeIndex,
+  ``SeLe4n.Kernel.rescheduleBracket_pagesBelowFreeIndex,
+  ``SeLe4n.Kernel.interruptEntryStep_pagesBelowFreeIndex,
+  ``SeLe4n.Kernel.faultEntryStep_pagesBelowFreeIndex,
+  ``SeLe4n.Kernel.unknownSyscallEntryStep_pagesBelowFreeIndex,
+  ``SeLe4n.Kernel.fpAccessEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,

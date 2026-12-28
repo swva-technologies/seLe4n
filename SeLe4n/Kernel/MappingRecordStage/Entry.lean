@@ -381,22 +381,60 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
         ((congrArg SystemState.pendingPhysicalWrites (applySyscallTaint_frame _ _ _)).trans rfl)))
       hInv hInv
 
+/-- **A thread record rewrite that keeps its space slots keeps the retype's page
+premises**: a register write. -/
+theorem retypePagePremises_updateTcb {st : SystemState} (h : retypePagePremises st)
+    (tid : SeLe4n.ThreadId) (f : TCB → TCB)
+    (hf : ∀ t, (f t).spaceCells = t.spaceCells ∧ (f t).spaceLinks = t.spaceLinks ∧
+      (f t).boundNotificationCode = t.boundNotificationCode := by
+      intro _; exact ⟨rfl, rfl, rfl⟩)
+    (hW : ∀ t, (f t).taintWords = t.taintWords := by taint_words_kept) :
+    retypePagePremises (st.updateTcb tid f) :=
+  have hI := h.1.2.2.2.2.1
+  retypePagePremises.of_kindPreserving h (SystemState.updateTcb_kindPreservingWrite st tid f hI hf hW)
+    (SystemState.updateTcb_cdt _ _ _) (by unfold SystemState.updateTcb; split <;> rfl)
+    (SystemState.updateTcb_preserves_objects_invExt st tid f hI)
+
+/-- The error overflow word: its page step: it stores into the caller's IPC
+buffer frame. -/
+theorem recordErrorOverflow_pageStep (s : SystemState) (t : SeLe4n.ThreadId) (k : KernelError) :
+    SystemState.PageStep H s (Architecture.recordErrorOverflow s t k) := by
+  unfold Architecture.recordErrorOverflow Architecture.errorOverflowPAddr?
+  split
+  · next pa hpa =>
+    split at hpa
+    · cases hpa
+    · split at hpa
+      · next tcb _ =>
+        unfold Architecture.IpcBufferRead.ipcBufferSlotPAddr? at hpa
+        split at hpa
+        · exact SystemState.PageStep.of_stores
+            (SeLe4n.Kernel.requiredFrom_of_objects_eq rfl) (SeLe4n.Kernel.pagesFrom_of_objects_eq rfl)
+            (ws := [.storeUserWord pa (k.payloadWord 4)]) (by simp)
+            fun w hw a hs => by
+              simp only [List.mem_singleton] at hw; subst hw
+              exact objectPage_of_bufferWordStore hpa hs
+        · cases hpa
+      · cases hpa
+  · exact SystemState.PageStep.refl _
+
 /-- **The ABI dispatch keeps the mappings recorded**: the argument spill (a
 register write, which keeps the premises), then the checked entry, a
 capability-fault delivery, or a refusal record. -/
-theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
+theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} {e : CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (P : MappingArmPremises st)
+    (hH : H → retypePagePremises st)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
-    MappingStage False st st' := by
+    MappingStage H st st' := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
   split at h
   · cases h; exact MappingStage.refl _
   rename_i tid hCur
   split at h
   · cases h; exact MappingStage.refl _
-  have hW : MappingStage False st
+  have hW : MappingStage H st
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact updateTcb_mappingStage _ _ _
@@ -406,20 +444,23 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
     exact P.updateTcb _ _
   -- the refusal's reported state: the spill, or its busy reply's holder
   -- cancelled on it
-  have hC : MappingStage False st (cancelReceiveBusyReply ctx e
+  have hC : MappingStage H st (cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) :=
     hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)
   have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
-      MappingStage False s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
+      MappingStage H s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
     MappingStage.of_objects_eq_page
       (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
       (by unfold Platform.FFI.recordSyscallRefusal; split
           · exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
           · split <;> (try split) <;>
               exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
-      .ofFalse
+      (.of_objects_eq (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
+        (by unfold Platform.FFI.recordSyscallRefusal; split
+            · rfl
+            · split <;> (try split) <;> rfl))
   have hDrop : ∀ (s : SystemState) (op : UInt32) (f : Fault),
-      MappingStage False s (Platform.FFI.recordDroppedFault ctx e op tid x0 f s) := fun s op f => by
+      MappingStage H s (Platform.FFI.recordDroppedFault ctx e op tid x0 f s) := fun s op f => by
     cases f with
     | capFault a r lf => rw [Platform.FFI.recordDroppedFault_capFault]; exact hRec _ _ _
     | _ => exact MappingStage.refl _
@@ -438,17 +479,29 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
     · split at h
       · cases h
         have hOv : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (k : KernelError),
-            MappingStage False s (Architecture.recordErrorOverflow s t k) := fun s t k =>
+            MappingStage H s (Architecture.recordErrorOverflow s t k) := fun s t k =>
           MappingStage.of_objects_eq_page (Architecture.recordErrorOverflow_objects s t k)
             (by unfold Architecture.recordErrorOverflow; split <;>
                   exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
-            .ofFalse
+            (recordErrorOverflow_pageStep s t k)
         exact (hC.trans (hOv _ _ _)).trans (hRec _ _ _)
       · cases h
         exact hC.trans (hRec _ _ _)
   · rename_i hE
     cases h
-    exact hW.trans (syscallEntryChecked_mappingStage P1 False.elim hE)
+    exact hW.trans (syscallEntryChecked_mappingStage P1
+      (fun hh => retypePagePremises_updateTcb (hH hh) _ _) hE)
+
+/-- **The ABI dispatch keeps the mappings recorded**, the page invariant asked
+of none of it. -/
+theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
+    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (P : MappingArmPremises st)
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+      x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
+    MappingStage False st st' :=
+  syscallDispatchFromAbi_mappingStage_of_premises P False.elim h
+
 
 /-- The caller's return staging writes its TCB's return frame and, when it is
 still current, the core's registers. -/
@@ -532,6 +585,101 @@ theorem syscallDispatchEntryState_mappingStage (ctx : LabelingContext) (e : Core
     (MappingStage.of_objects_eq (Architecture.IpcBufferRead.syncUserWords_objects _ _ _)
       (by unfold Architecture.IpcBufferRead.clearUserWords Architecture.IpcBufferRead.syncUserWords
           exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩))
+
+/-- The syscall trap-frame save writes thread registers and the core's
+registers alone: the retype's page premises hold after it. -/
+theorem saveCapturedSyscallFrame_retypePagePremises {st : SystemState} (c : CoreId)
+    (frame : Option Architecture.InFlightContext) (h : retypePagePremises st) :
+    retypePagePremises (Architecture.saveCapturedSyscallFrame st c frame) := by
+  have hT : ∀ (s : SystemState) (rf : SeLe4n.RegisterFile), retypePagePremises s →
+      retypePagePremises (Architecture.saveTrapFrameOnCore s c rf) := fun s rf Q => by
+    unfold Architecture.saveTrapFrameOnCore
+    split
+    · split
+      next tid _ =>
+        split
+        · exact retypePagePremises.of_objects_eq (retypePagePremises_updateTcb Q tid _) rfl rfl rfl
+        · exact Q
+      · exact Q
+    · exact Q
+  have hV : ∀ (s : SystemState) (rf saved : SeLe4n.RegisterFile), retypePagePremises s →
+      retypePagePremises (Architecture.saveVacatedFrameOnCore s c rf saved) := fun s rf saved Q => by
+    unfold Architecture.saveVacatedFrameOnCore
+    split
+    · split
+      · split
+        · exact retypePagePremises_updateTcb Q _ _
+        · exact Q
+      · exact Q
+    · exact Q
+  cases frame with
+  | none => exact h
+  | some ic => exact hV _ _ _ (hT _ _ h)
+
+/-- **The syscall step, read before its ledger drain**: the step's state is a
+drain of a state the ABI dispatch, the return staging, the scheduling point and
+the activation reach as a stage, the page invariant carried from the retype's
+page premises of the state it starts from. -/
+theorem syscallDispatchCrossCoreStep_mappingStage_of_premises {ctx : LabelingContext}
+    {e : CoreId} {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {st : SystemState} (P : MappingArmPremises st) (hH : H → retypePagePremises st) :
+    ∃ s, (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+      x6 elr spsr spEl0 x30 st).2 = Architecture.clearPhysicalWrites s ∧ MappingStage H st s := by
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+    x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+  rw [syscallDispatchCrossCoreStep_of_ok hD]
+  exact ⟨_, rfl, (syscallDispatchFromAbi_mappingStage_of_premises P hH hD).trans
+    (((((stageCallerReturnFor_mappingStage _ _ e outcome).trans
+    (dropReturnedContextCaller_mappingStage _ _ _ e)).trans
+    (scheduleLocalSuccessorFrom_mappingStage _ _ e)).trans
+    (settleResidencyOnCore_mappingStage _ e)).trans
+    ((activateThreadOnCore_mappingStage _ e).trans (MappingStage.of_objects_eq rfl)))⟩
+
+/-- **The syscall entry, read before its ledger drain**: its committed state is
+a drain of a state the trap-frame save, the entry words and the step reach as a
+stage, the page invariant carried from the retype's page premises of the state
+the entry starts from. -/
+theorem syscallDispatchEntryState_mappingStage_of_premises (ctx : LabelingContext) (e : CoreId)
+    (trapped : Architecture.InFlightContext)
+    (frame : Option Architecture.InFlightContext) (bytes : ByteArray) (n : Nat)
+    (st : SystemState) (P : MappingArmPremises st) (hH : H → retypePagePremises st) :
+    ∃ s, Architecture.IpcBufferRead.clearUserWords
+      (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
+        (Architecture.IpcBufferRead.syncUserWords
+          (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 =
+        Architecture.clearPhysicalWrites s ∧ MappingStage H st s := by
+  have hS : MappingStage H _ _ := (saveCapturedSyscallFrame_mappingStage st e frame).trans
+    (MappingStage.of_objects_eq (Architecture.IpcBufferRead.syncUserWords_objects _ bytes n)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl))
+  have P1 : MappingArmPremises (Architecture.IpcBufferRead.syncUserWords
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n) :=
+    (saveCapturedSyscallFrame_mappingArmPremises e frame P).of_tables_eq
+      (Architecture.IpcBufferRead.syncUserWords_objects _ _ _)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> ghosts_kept)
+  have hH1 : H → retypePagePremises (Architecture.IpcBufferRead.syncUserWords
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n) := fun hh =>
+    retypePagePremises.of_objects_eq (saveCapturedSyscallFrame_retypePagePremises e frame (hH hh))
+      (Architecture.IpcBufferRead.syncUserWords_objects _ _ _)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
+  obtain ⟨s, hE, hSt⟩ := syscallDispatchCrossCoreStep_mappingStage_of_premises
+    (ctx := ctx) (e := e) (syscallId := trapped.syscallId) (x0 := trapped.x0)
+    (x1 := trapped.x1) (x2 := trapped.x2) (x3 := trapped.x3) (x4 := trapped.x4)
+    (x5 := trapped.x5) (x6 := trapped.x6) (elr := trapped.pc) (spsr := trapped.pstate)
+    (spEl0 := trapped.sp) (x30 := trapped.x30) P1 hH1
+  refine ⟨Architecture.IpcBufferRead.clearUserWords s, ?_, hS.trans (hSt.trans
+    (MappingStage.of_objects_eq (Architecture.IpcBufferRead.syncUserWords_objects _ _ _)
+      (by unfold Architecture.IpcBufferRead.clearUserWords Architecture.IpcBufferRead.syncUserWords
+          exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+      (by unfold Architecture.IpcBufferRead.clearUserWords Architecture.IpcBufferRead.syncUserWords; rfl)))⟩
+  show Architecture.IpcBufferRead.clearUserWords (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+    trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
+    trapped.pstate trapped.sp trapped.x30 _).2 = _
+  rw [hE]; rfl
 
 /-- **The syscall entry keeps every live mapping recorded**, from the kernel's
 invariant bundle and the records every kernel entry carries on the state it
@@ -696,6 +844,143 @@ theorem fpAccessEntryState_mappingStage (coreId : UInt64)
     (st : SystemState) :
     MappingStage False st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+  refine (saveCapturedTrapFrameAt_mappingStage st coreId frame).trans ?_
+  refine MappingStage.trans ?_ (activateThreadAt_mappingStage _ coreId)
+  refine MappingStage.trans ?_ (settleResidencyAt_mappingStage _ coreId)
+  unfold fpAccessEntryStep
+  split
+  · exact MappingStage.refl _
+  · exact (fpAccessOnCore_mappingStage _ _ live).trans (dispatchVacatedCore_mappingStage _ _)
+
+/-! ### The page invariant, through every kernel entry
+
+WS-UC UC8: each entry's committed state is a ledger drain of a state the entry
+reaches as a stage, so the page invariant (`pagesBelowFreeIndex`: no page an
+object owns lies above the free index of a capability covering it) holds on the
+committed state, and the writes the entry hands the hardware keep its cleared
+bytes (`ClearedStage`; from a drained start, `HwStepKeepsCleared`, what
+`HwEntryObligation.of_keeps` asks).  Only the syscall entry can run a retype,
+so only it takes the retype's page premises (`retypePagePremises`: WS-PK's
+carry, the premises R1 and R2). -/
+
+/-- A stage with the page invariant asked for, read off at its end. -/
+theorem pageInvariant_of_mappingStage {st s : SystemState} (h : MappingStage True st s)
+    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
+    pagesBelowFreeIndex s ∧ ClearedStage st s :=
+  (h hI).2.2.2 trivial hPg
+
+/-- A drain writes no object: the page invariant holds after it. -/
+theorem pagesBelowFreeIndex_clearPhysicalWrites {s : SystemState} (h : pagesBelowFreeIndex s) :
+    pagesBelowFreeIndex (Architecture.clearPhysicalWrites s) :=
+  h.of_from (requiredFrom_of_objects_eq rfl) (pagesFrom_of_objects_eq rfl)
+
+/-- **The syscall entry keeps the page invariant**, from the kernel's invariant
+bundle, the records every entry carries and the retype's page premises of the
+state it starts from: the committed state holds it, and the entry's writes keep
+the hardware's cleared bytes. -/
+theorem syscallDispatchCrossCoreBracketedStepWords_pagesBelowFreeIndex (ctx : LabelingContext) (e : CoreId)
+    (trapped : Architecture.InFlightContext)
+    (frame : Option Architecture.InFlightContext) (bytes : ByteArray) (n : Nat)
+    (st : SystemState) (hB : Architecture.proofLayerInvariantBundle st)
+    (hR : st.kernelRecordsSound) (hP : retypePagePremises st) (hPg : pagesBelowFreeIndex st) :
+    ∃ s, Architecture.IpcBufferRead.clearUserWords
+      (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
+        (Architecture.IpcBufferRead.syncUserWords
+          (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 =
+        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s := by
+  obtain ⟨s, hE, hS⟩ := syscallDispatchEntryState_mappingStage_of_premises (H := True) ctx e
+    trapped frame bytes n st (MappingArmPremises.of_kernelRecordsSound hB hR) fun _ => hP
+  exact ⟨s, hE, pageInvariant_of_mappingStage hS
+    (objects_invExt_of_capabilityInvariantBundle _ hB.2.1) hPg⟩
+
+/-- **The timer entry keeps the page invariant.** -/
+theorem timerTickBracket_pagesBelowFreeIndex (coreId : UInt64)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
+    ∃ s, Architecture.clearIcacheMaintenance
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
+        ((timerTickBracket coreId).run
+          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId)) =
+        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+  ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
+    (((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
+      (perCoreTimerTickStep_mappingStage _ coreId)).trans
+      (((settleResidencyAt_mappingStage _ coreId).trans (activateThreadAt_mappingStage _ coreId)).trans
+        (MappingStage.of_objects_eq rfl))) hI hPg⟩
+
+/-- **The reschedule entry keeps the page invariant.** -/
+theorem rescheduleBracket_pagesBelowFreeIndex (coreId : UInt64)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
+    ∃ s, Architecture.clearIcacheMaintenance
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
+        ((rescheduleBracket coreId).run
+          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId)) =
+        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+  ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
+    (((((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
+      (perCoreRescheduleStep_mappingStage _ coreId)).trans
+      (settleResidencyAt_mappingStage _ coreId)).trans (activateThreadAt_mappingStage _ coreId)).trans
+      (MappingStage.of_objects_eq rfl)) hI hPg⟩
+
+/-- **The interrupt entry keeps the page invariant.** -/
+theorem interruptEntryStep_pagesBelowFreeIndex (coreId intId : UInt64)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
+    ∃ s, Architecture.clearIcacheMaintenance
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
+        (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
+        coreId) coreId)) =
+        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+  ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
+    (((((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
+      (interruptEntryStep_mappingStage _ coreId intId)).trans
+      (settleResidencyAt_mappingStage _ coreId)).trans (activateThreadAt_mappingStage _ coreId)).trans
+      (MappingStage.of_objects_eq rfl)) hI hPg⟩
+
+/-- **The fault entry keeps the page invariant.** -/
+theorem faultEntryStep_pagesBelowFreeIndex (lctx : LabelingContext) (coreId : UInt64)
+    (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
+    (w : FaultRegisterWindow) (st : SystemState)
+    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
+    ∃ s, Architecture.clearIcacheMaintenance
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
+        (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
+          coreId).2 coreId) coreId)) =
+        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+  ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
+    (((saveCapturedTrapFrameAt_mappingStage st coreId (some frame)).trans
+      (faultEntryStep_mappingStage lctx _ ectx w coreId)).trans
+      (((settleResidencyAt_mappingStage _ coreId).trans (activateThreadAt_mappingStage _ coreId)).trans
+        (MappingStage.of_objects_eq rfl))) hI hPg⟩
+
+/-- **The unknown-syscall entry keeps the page invariant.** -/
+theorem unknownSyscallEntryStep_pagesBelowFreeIndex (lctx : LabelingContext) (coreId : UInt64)
+    (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
+    (w : FaultRegisterWindow) (st : SystemState)
+    (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
+    ∃ s, Architecture.clearIcacheMaintenance
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
+        (unknownSyscallEntryStep lctx
+        (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
+        coreId) coreId)) =
+        Architecture.clearPhysicalWrites s ∧ pagesBelowFreeIndex s ∧ ClearedStage st s :=
+  ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
+    (((saveCapturedSyscallFrameAt_mappingStage st coreId (some frame)).trans
+      (unknownSyscallEntryStep_mappingStage lctx _ ectx w coreId)).trans
+      (((settleResidencyAt_mappingStage _ coreId).trans (activateThreadAt_mappingStage _ coreId)).trans
+        (MappingStage.of_objects_eq rfl))) hI hPg⟩
+
+/-- **The FP/SIMD entry keeps the page invariant**: it drains nothing, so its
+committed state is the stage's end. -/
+theorem fpAccessEntryStep_pagesBelowFreeIndex (coreId : UInt64)
+    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
+    (st : SystemState) (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
+    pagesBelowFreeIndex (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) ∧
+    ClearedStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+  refine pageInvariant_of_mappingStage ?_ hI hPg
   refine (saveCapturedTrapFrameAt_mappingStage st coreId frame).trans ?_
   refine MappingStage.trans ?_ (activateThreadAt_mappingStage _ coreId)
   refine MappingStage.trans ?_ (settleResidencyAt_mappingStage _ coreId)

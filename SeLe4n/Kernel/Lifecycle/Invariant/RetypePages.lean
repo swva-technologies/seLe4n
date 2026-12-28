@@ -807,4 +807,59 @@ def retypePagePremises (st : SystemState) : Prop :=
   capabilityInvariantBundle st ∧ untypedRegionsFit st ∧
     ∀ src, retypeHandOutOwnsNoPage st src ∧ retypeHandOutRequiredAtSourceOnly st src
 
+/-- **A kind-preserving write keeps the retype's page premises**: it keeps every
+slot's capability, every untyped record and every object's mapping facts, so
+no page appears and no hand-out range moves (the links agree with the tree
+before and after, and the tree is unchanged).  A register write, a trap-frame
+save and a reply-word store are such writes. -/
+theorem retypePagePremises.of_kindPreserving {st st' : SystemState} (h : retypePagePremises st)
+    (hK : kindPreservingWrite st st') (hCdt : st'.cdt = st.cdt)
+    (hPools : st'.idPools = st.idPools) (hI : st'.objects.invExt) : retypePagePremises st' := by
+  obtain ⟨hB, hFit, hR⟩ := h
+  have hB' := capabilityInvariantBundle_of_kindPreserving hB hCdt hI hK
+  have hM := hK.mappingFactsKept
+  have hSl : ∀ r, st'.slotCapAt r = st.slotCapAt r := fun r => by
+    rw [SystemState.slotCapAt_eq_bind, SystemState.slotCapAt_eq_bind]
+    rcases hK r.cnode with e | ⟨pre, post, hp, hq, hT, hn, hsl, -⟩
+    · rw [e]
+    · rw [hp, hq]; simp [(KernelObject.slots_eq_of_tcbSlots hT hn hsl).1]
+  have hCh : ∀ r, hasCdtChildren st' r = hasCdtChildren st r := fun r => by
+    rw [hasCdtChildren_eq_tree hB'.2.2.2.2.2.2.1.1, hasCdtChildren_eq_tree hB.2.2.2.2.2.2.1.1, hCdt]
+  have hUt : ∀ oid (ut : UntypedObject), st'.objects[oid]? = some (KernelObject.untyped ut) →
+      st.objects[oid]? = some (KernelObject.untyped ut) := fun oid ut ho => by
+    have hU := hK.untyped oid
+    rw [ho] at hU
+    cases hO : st.objects[oid]? with
+    | none => rw [hO] at hU; cases hU
+    | some o =>
+      rw [hO] at hU
+      cases o <;> simp_all [KernelObject.untyped?]
+  refine ⟨hB', fun oid ut ho => hFit oid ut (hUt oid ut ho), fun src => ⟨?_, ?_⟩⟩
+  · intro cap utId ut hS hT hU hD hStr a h1 h2 hPg
+    rw [hSl] at hS; rw [hPools] at hStr
+    rw [retypeFreeIndex_eq_ite, hCh, ← retypeFreeIndex_eq_ite] at h1
+    exact (hR src).1 cap utId ut hS hT (hUt _ _ hU) hD hStr a h1 h2
+      (pagesFrom_of_mappingFactsKept hM a hPg)
+  · intro cap utId ut hS hT hU a h1 h2 r c oid u hRc hTc hUo hD h3 h4
+    rw [hSl] at hS hRc
+    rw [retypeFreeIndex_eq_ite, hCh, ← retypeFreeIndex_eq_ite] at h1
+    exact (hR src).2 cap utId ut hS hT (hUt _ _ hU) a h1 h2 r c oid u hRc hTc (hUt _ _ hUo) hD h3 h4
+
+/-- **A step that keeps the objects, the tree and the id pools keeps the
+retype's page premises.** -/
+theorem retypePagePremises.of_objects_eq {st st' : SystemState} (h : retypePagePremises st)
+    (hO : st'.objects = st.objects) (hCdt : st'.cdt = st.cdt)
+    (hPools : st'.idPools = st.idPools) : retypePagePremises st' := by
+  obtain ⟨hB, hFit, hR⟩ := h
+  have hB' := capabilityInvariantBundle_of_objects_and_cdt_eq hB hO hCdt
+  have hCh : ∀ r, hasCdtChildren st' r = hasCdtChildren st r := fun r => by
+    rw [hasCdtChildren_eq_tree hB'.2.2.2.2.2.2.1.1, hasCdtChildren_eq_tree hB.2.2.2.2.2.2.1.1, hCdt]
+  refine ⟨hB', fun oid ut ho => hFit oid ut (hO ▸ ho), fun src => ⟨?_,
+    retypeHandOutRequiredAtSourceOnly_of_objects_eq hO (hCh src) (hR src).2⟩⟩
+  intro cap utId ut hS hT hU hD hStr a h1 h2 hPg
+  rw [SystemState.slotCapAt_eq_bind, hO, ← SystemState.slotCapAt_eq_bind] at hS
+  rw [hO] at hU; rw [hPools] at hStr
+  rw [retypeFreeIndex_eq_ite, hCh, ← retypeFreeIndex_eq_ite] at h1
+  exact (hR src).1 cap utId ut hS hT hU hD hStr a h1 h2 (pagesFrom_of_objects_eq hO a hPg)
+
 end SeLe4n.Kernel
