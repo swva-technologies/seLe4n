@@ -1,3 +1,87 @@
+## v0.37.217 — Image slimming closes: no kernel code only tests reach, no boot builder after boot (WS-KI KI4 step 5, KI5)
+
+Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:
+`classTwoOnly` 150 → 0 against main (v0.37.216), `unreached` stays 0, and the
+kernel image's reach from its roots is unchanged up to specialisation names
+(3,430 declarations on the merged tree).  Main's decode now reads extra
+capabilities through compiled walkers, so the old address read and lookup
+(`senderExtraCapAddrs`, `lookupExtraCapsOf`, `lookupExtraCaps`,
+`extraCapsLookupFault?`) are proof-only too.  No pin gains a row; no theorem is deleted.
+
+**Lock brackets and lock sets.**  A bracket's declared lock set is a ghost
+function, so the compiled entries no longer build one; the lock sets only
+proofs and the export census name are `noncomputable`.
+
+**Equality of kernel types.**  Derived `DecidableEq` instances only proofs
+and tests use are written out as `noncomputable` instances, field by field or
+on constructor indices (`deriving noncomputable instance` for the two
+queued-lock records).  Where kernel code compares values (object, thread and
+scheduling-context ids, domains, priorities, lookup faults, reply-stack
+links), the instance compares the fields' words inline; `MemoryKind` and
+`SyscallId` keep the derived instance, inlined.
+
+**Inline or proof-only, by what reaches it.**  Each remaining definition is
+`@[inline]` where the compiler already inlined it into a kernel caller
+(the board checks `budgetSufficientCheck` and `registerContextStableCheck`,
+the boot table pages, the donation
+frame push, the run-queue footprint helpers and others), or `noncomputable`
+together with the specification-only callers that reach it (the spec-level
+sender decode and capability request chain, the declassification event, the
+donation specification the harness drives, the default machine
+configuration, TLB-entry comparison).  The suites, the harness and the
+probes run their generated test copies.  One Tier 3 negative anchor is
+narrowed: `keepDonatedSchedContextResolvedImpl` may be `@[inline]`, since it
+replaces no constant through `@[csimp]` and never names the resolved pop;
+`keptPopCommitsImpl` stays refused.
+
+**The platform binding carries no runtime contract.**  Nothing read
+`PlatformBinding.runtimeContract`: the boot takes the machine configuration,
+the boot and interrupt contracts and the boot root, and the runtime adapters'
+proofs name a board's contract directly.  The field carried the board's
+register-context and memory-access decisions into the kernel image, where
+only a suite ran them.  It is removed, and `rpi5RuntimeContract` and its two
+decisions are `noncomputable`.
+
+**Named test copies for the boundary probes.**  `test_copy f …`
+(`SeLe4n.Testing.SpecCopy`) copies the named specifications under
+`SeLe4n.Testing.ProbeCopy` and refuses a name it cannot copy, so the boundary
+probe library carries its own three copies rather than importing every
+kernel module.  The IPC-dethreading grammar learns the command, and the
+module-axiom cross-check reads a constructor's axioms through its inductive.
+
+**No boot builder after boot (KI5, from WS-FZ FZ3, the owner's move of
+2026-12-26).**  The compiled-reach gate walks the IR call graph a second time
+from the post-boot roots, every kernel-image `@[export]` other than the
+`lean_kernel_main*` boot entries, and fails on any declaration whose type
+names a boot-state type (`IntermediateState`, `PlatformConfig`, closed over
+type definitions and structure fields), and on any reached declaration it
+cannot type.  Boot builders are derived from their types, never listed.
+Measured before landing: the 11 post-boot roots reach 2,578 IR declarations
+and no boot builder, so nothing moved.  Counting the boot entries as
+post-boot fails the gate on 106 builders; a planted witness (a post-boot
+root routed through a builder of a witness boot-state type) is refused, the
+same builder under a boot entry is not.
+
+**WS-KI closes.**  Every row landed; nothing moved elsewhere.  The context
+section and `KERNEL_IMAGE_PLAN.md` move to `docs/dev_history/planning/`, the
+standing constraints join the live list, and the queue reads WS-SX, WS-PK,
+WS-CB, WS-ET, WS-VZ.  Measured on the Raspberry Pi 5 Lean image against main
+`7658450c` (`v0.37.190`, before KI1; the tree between includes other
+workstreams):
+
+| Measured on the Raspberry Pi 5 Lean image | Before (main `7658450c`, `v0.37.190`) | After (`v0.37.217`, on main `v0.37.216`) |
+|---|---:|---:|
+| `kernel8.img` (loaded extent) | 7,030,080 B (6.70 MiB) | 4,060,136 B (3.87 MiB) |
+| `.text` | 6,643,712 | 3,985,408 |
+| `.rodata` | 360,448 | 49,152 |
+| `.data` | 17,728 | 17,384 |
+| `.bss` | 233,120 | 88,144 |
+| instructions in the image | 1,661,043 | 996,344 |
+| symbols defined (the Lean kernel's) | 46,862 (12,512) | 5,511 (3,302) |
+| archive: modules, compiled IR declarations | 554, 41,682 | 537, 30,247 |
+| IR declarations reached from the roots | 3,707 | 3,430 |
+| pins: `unreached`, `classTwoOnly`, survivors per board | 2,289, 1,161, 980 | 0, 0, none (the survivor pin retired) |
+
 ## v0.37.216 — WS-UC UC7: honest object sizes; the retype window, carve size and id pools as words
 
 Pins only shrink and no pin gains a row.  Against main (v0.37.215): the

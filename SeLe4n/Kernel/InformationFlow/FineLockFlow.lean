@@ -947,7 +947,7 @@ enough to contain the admission, and the core does not **withdraw** inside the
 window (`RwLockOp.cancel` — a withdrawn acquisition never becomes an admission,
 so it yields no observation to code).  A run is therefore exactly the set of
 acquisitions the channel can actually be read off. -/
-def lockContentionRun (maxDelay : Nat) (e : SeLe4n.Kernel.Concurrency.RwLockExecution)
+noncomputable def lockContentionRun (maxDelay : Nat) (e : SeLe4n.Kernel.Concurrency.RwLockExecution)
     (c : CoreId) (enqueueSteps : List Nat) : Prop :=
   SeLe4n.Kernel.Concurrency.FairTrace e maxDelay ∧
   e.initial = RwLockState.unheld ∧
@@ -3201,7 +3201,7 @@ Stated as a computed `Prop` rather than as a string, for the reason SM8.B's
 the name resolves, so mapping a claim at the *wrong* theorem passes it.  Here
 each arm is the conclusion of the theorem `fineLockClaimTheorem` names, so
 supplying a different one is a type error. -/
-def FineLockClaimId.evidenceProp : FineLockClaimId → Prop
+noncomputable def FineLockClaimId.evidenceProp : FineLockClaimId → Prop
   | .lockStateInvisible =>
       ∀ (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel) (s : LockedSystemState)
         (k : LockKey) (l₁ l₂ : RwLockState),

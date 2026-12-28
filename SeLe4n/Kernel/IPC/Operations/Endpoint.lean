@@ -1052,7 +1052,7 @@ it. -/
     registerContext := { tcb.registerContext with x0 := badge.word } } .ready
 
 /-- The store of a bound thread a signal wakes (`TCB.signalBoundWoken`). -/
-def storeTcbSignalBoundWoken (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def storeTcbSignalBoundWoken (st : SystemState) (tid : SeLe4n.ThreadId)
     (badge : SeLe4n.Badge) : Except KernelError SystemState :=
   modifyTcb st tid (TCB.signalBoundWoken badge)
 
@@ -1926,7 +1926,7 @@ defence-in-depth posture as the pop's own head
 validation and `donateSchedContext`'s AUD-3b `boundThread` guard: the guard is
 O(1), commits nothing when it refuses, and turns a whole-store obligation into a
 consequence of the operation succeeding. -/
-def donationPushFrame? (st : SystemState) (clientTcb : TCB) :
+@[inline] def donationPushFrame? (st : SystemState) (clientTcb : TCB) :
     Except KernelError (SeLe4n.ReplyId × Reply) :=
   match clientTcb.replyObject with
   | none => .error .replyCapInvalid
@@ -2050,7 +2050,7 @@ Fail-closed on an old head that does not resolve (`.objectNotFound`): under
 the arm is unreachable on a reachable state, and a store that could not repair
 the frame below would otherwise leave a head whose `prev` names a frame that does
 not point back — the shape every pop validator refuses. -/
-def storeDonationFramePush (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.ReplyId)
+@[inline] def storeDonationFramePush (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.ReplyId)
     (pushReply : Reply) (oldHead? : Option SeLe4n.ReplyId) (st : SystemState) :
     Except KernelError SystemState :=
   -- A frame cannot be pushed onto itself: the old head is a *different* Reply or
@@ -2621,7 +2621,7 @@ is well formed the stores move none of these answers
 (`donationPushRefusal?_some_exact`),
 so the admission refuses exactly what the later checks would, and they stay as
 defensive checks that run only off `objects.invExt`. -/
-def donationPushRefusal? (st : SystemState) (serverTid : SeLe4n.ThreadId)
+@[inline] def donationPushRefusal? (st : SystemState) (serverTid : SeLe4n.ThreadId)
     (oldHead? : Option SeLe4n.ReplyId) (pushRid : SeLe4n.ReplyId) : Option KernelError :=
   -- Asked of the link itself, so the test builds no `some pushRid`.
   match oldHead? with
@@ -2736,7 +2736,7 @@ caller receives `.error` with no access to the partial state. There is no
 "partial state leak" risk in the pure model.
 On hardware, kernel transitions execute with interrupts disabled (single-core
 microkernel), so no concurrent observer can see intermediate states. -/
-def donateSchedContext
+noncomputable def donateSchedContext
     (st : SystemState)
     (clientTid : SeLe4n.ThreadId) (serverTid : SeLe4n.ThreadId)
     (clientScId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
@@ -9406,7 +9406,7 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
 -- destructures; tracked under AN10-A.handler-internal-hygiene.
 
 /-- AN10-H5: typed entry-point for `donateSchedContext`. -/
-@[inline] def donateSchedContextValid (st : SystemState)
+@[inline] noncomputable def donateSchedContextValid (st : SystemState)
     (clientVtid serverVtid : SeLe4n.ValidThreadId)
     (clientScId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
   donateSchedContext st clientVtid.val serverVtid.val clientScId

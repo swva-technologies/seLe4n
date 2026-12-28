@@ -78,7 +78,29 @@ inductive TlbShootdownLockId where
   | round (r : ShootdownRoundLockId)
   /-- Core `q.core`'s pending-shootdown-queue lock. -/
   | queue (q : ShootdownQueueLockId)
-  deriving DecidableEq
+
+/-- Equality of `TlbShootdownLockId`s, for proofs only: no kernel code compares two, so
+none is compiled (the suites run generated copies).  A constructor without
+fields is decided on its index, one with fields field by field. -/
+noncomputable def decEqTlbShootdownLockId : (a b : TlbShootdownLockId) → Decidable (a = b)
+  | .object x0, b =>
+    match b with
+    | .object y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .round _ => isFalse fun e => by cases e
+    | .queue _ => isFalse fun e => by cases e
+  | .round x0, b =>
+    match b with
+    | .round y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .object _ => isFalse fun e => by cases e
+    | .queue _ => isFalse fun e => by cases e
+  | .queue x0, b =>
+    match b with
+    | .queue y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .object _ => isFalse fun e => by cases e
+    | .round _ => isFalse fun e => by cases e
+
+/-- `decEqTlbShootdownLockId` is the equality proofs decide. -/
+noncomputable instance instDecidableEqTlbShootdownLockId : DecidableEq TlbShootdownLockId := decEqTlbShootdownLockId
 
 namespace TlbShootdownLockId
 

@@ -217,7 +217,9 @@ structure QueuedRwLockConcrete where
   ahead in the spec's queue, or holding".  The mode is owner-written and
   never cleared; only a live request's entry is related. -/
   requestModes : List (CoreId × AccessMode)
-  deriving DecidableEq
+
+/- Equality of concrete states, for proofs and tests only. -/
+deriving noncomputable instance DecidableEq for QueuedRwLockConcrete
 
 /-- **WS-RR RR6.4**: the initial concrete state — `QueuedRwLock::new`.
 
@@ -389,7 +391,9 @@ inductive QueuedRwLockOp where
   review round 5).  Written by its own core only; read by every core's
   withdrawal scan. -/
   | requestModeStore (core : CoreId) (mode : AccessMode)
-  deriving DecidableEq
+
+/- Equality of steps, for proofs and tests only. -/
+deriving noncomputable instance DecidableEq for QueuedRwLockOp
 
 /-- **WS-RR RR6.4**: apply one atomic access to the concrete state.
 

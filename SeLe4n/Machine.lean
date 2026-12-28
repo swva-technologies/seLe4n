@@ -308,7 +308,11 @@ inductive MemoryKind where
   | ram
   | device
   | reserved
-  deriving DecidableEq
+deriving DecidableEq
+
+/- The kernel compares `MemoryKind`s: the derived index comparison is inlined at each
+use, so none is compiled on its own. -/
+attribute [inline] instDecidableEqMemoryKind
 
 /-- H3-prep: A contiguous physical memory region with a declared kind.
 
@@ -321,7 +325,13 @@ structure MemoryRegion where
   base : PAddr
   size : Nat
   kind : MemoryKind
-  deriving DecidableEq
+
+/-- Equality of `MemoryRegion`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqMemoryRegion : DecidableEq MemoryRegion := fun x y =>
+  decidable_of_iff (x.base = y.base ∧ x.size = y.size ∧ x.kind = y.kind) (by
+    cases x; cases y; simp)
 
 namespace MemoryRegion
 
@@ -482,6 +492,10 @@ structure RegisterFile where
   between any two threads that share a core.  seL4 carries it as `TLS_BASE`. -/
   tpidr : UInt64 := 0
   deriving DecidableEq, Inhabited
+
+/- The board contract compares register files; its comparison is inlined there,
+so none is compiled on its own. -/
+attribute [inline] instDecidableEqRegisterFile.decEq
 
 /-- R6-C/R7-B: Number of general-purpose register indices (`x0`–`x30` and the
     zero register).
@@ -858,7 +872,30 @@ structure FpContext where
   fpcr : UInt64
   /-- `FPSR` (word 65). -/
   fpsr : UInt64
-  deriving DecidableEq
+
+set_option synthInstance.maxSize 1024 in
+/-- Equality of `FpContext`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqFpContext : DecidableEq FpContext := fun x y =>
+  decidable_of_iff (x.v0Lo = y.v0Lo ∧ x.v0Hi = y.v0Hi ∧ x.v1Lo = y.v1Lo ∧ x.v1Hi = y.v1Hi ∧
+      x.v2Lo = y.v2Lo ∧ x.v2Hi = y.v2Hi ∧ x.v3Lo = y.v3Lo ∧ x.v3Hi = y.v3Hi ∧
+      x.v4Lo = y.v4Lo ∧ x.v4Hi = y.v4Hi ∧ x.v5Lo = y.v5Lo ∧ x.v5Hi = y.v5Hi ∧
+      x.v6Lo = y.v6Lo ∧ x.v6Hi = y.v6Hi ∧ x.v7Lo = y.v7Lo ∧ x.v7Hi = y.v7Hi ∧
+      x.v8Lo = y.v8Lo ∧ x.v8Hi = y.v8Hi ∧ x.v9Lo = y.v9Lo ∧ x.v9Hi = y.v9Hi ∧
+      x.v10Lo = y.v10Lo ∧ x.v10Hi = y.v10Hi ∧ x.v11Lo = y.v11Lo ∧ x.v11Hi = y.v11Hi ∧
+      x.v12Lo = y.v12Lo ∧ x.v12Hi = y.v12Hi ∧ x.v13Lo = y.v13Lo ∧ x.v13Hi = y.v13Hi ∧
+      x.v14Lo = y.v14Lo ∧ x.v14Hi = y.v14Hi ∧ x.v15Lo = y.v15Lo ∧ x.v15Hi = y.v15Hi ∧
+      x.v16Lo = y.v16Lo ∧ x.v16Hi = y.v16Hi ∧ x.v17Lo = y.v17Lo ∧ x.v17Hi = y.v17Hi ∧
+      x.v18Lo = y.v18Lo ∧ x.v18Hi = y.v18Hi ∧ x.v19Lo = y.v19Lo ∧ x.v19Hi = y.v19Hi ∧
+      x.v20Lo = y.v20Lo ∧ x.v20Hi = y.v20Hi ∧ x.v21Lo = y.v21Lo ∧ x.v21Hi = y.v21Hi ∧
+      x.v22Lo = y.v22Lo ∧ x.v22Hi = y.v22Hi ∧ x.v23Lo = y.v23Lo ∧ x.v23Hi = y.v23Hi ∧
+      x.v24Lo = y.v24Lo ∧ x.v24Hi = y.v24Hi ∧ x.v25Lo = y.v25Lo ∧ x.v25Hi = y.v25Hi ∧
+      x.v26Lo = y.v26Lo ∧ x.v26Hi = y.v26Hi ∧ x.v27Lo = y.v27Lo ∧ x.v27Hi = y.v27Hi ∧
+      x.v28Lo = y.v28Lo ∧ x.v28Hi = y.v28Hi ∧ x.v29Lo = y.v29Lo ∧ x.v29Hi = y.v29Hi ∧
+      x.v30Lo = y.v30Lo ∧ x.v30Hi = y.v30Hi ∧ x.v31Lo = y.v31Lo ∧ x.v31Hi = y.v31Hi ∧
+      x.fpcr = y.fpcr ∧ x.fpsr = y.fpsr) (by
+    cases x; cases y; simp)
 
 /-- **WS-BP BP7.9**: the words an `FpContext` occupies on the wire. -/
 @[inline] noncomputable def fpContextWordCount : Nat := 66
@@ -867,7 +904,7 @@ namespace FpContext
 
 /-- **WS-BP BP7.9**: word `i` of a context, in the wire layout — the 64 vector
 doublewords, `FPCR`, `FPSR`, and `0` past them. -/
-def word (c : FpContext) : Nat → UInt64
+noncomputable def word (c : FpContext) : Nat → UInt64
   | 0 => c.v0Lo
   | 1 => c.v0Hi
   | 2 => c.v1Lo
@@ -2223,7 +2260,7 @@ set_option compiler.extract_closed false in
     `RuntimeBoundaryContract.memoryAccessAllowed`; the contract adapter
     continues to enforce the full state-level predicate, while these
     helpers capture the sublety at the `MachineState` layer. -/
-@[inline] def MachineState.addrInRange (ms : MachineState) (addr : PAddr) : Bool :=
+@[inline] noncomputable def MachineState.addrInRange (ms : MachineState) (addr : PAddr) : Bool :=
   addr.toNat < 2 ^ ms.physicalAddressWidth &&
   ms.memoryMap.any (fun r => r.kind == .ram && r.contains addr)
 
@@ -2706,7 +2743,7 @@ structure MachineConfig where
     - `maxASID := 65536` (16-bit ASID, ARM64)
     - `memoryMap := []` (no regions by default)
     - `registerCount := 32` (ARM64 GPR count) -/
-def defaultMachineConfig : MachineConfig where
+noncomputable def defaultMachineConfig : MachineConfig where
   registerWidth        := 64
   virtualAddressWidth  := 48
   physicalAddressWidth := 48

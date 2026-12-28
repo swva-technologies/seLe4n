@@ -59,7 +59,13 @@ many ticks that domain runs before the scheduler advances to the next entry. -/
 structure DomainScheduleEntry where
   domain : SeLe4n.DomainId
   length : Nat
-  deriving DecidableEq
+
+/-- Equality of `DomainScheduleEntry`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqDomainScheduleEntry : DecidableEq DomainScheduleEntry := fun x y =>
+  decidable_of_iff (x.domain = y.domain ∧ x.length = y.length) (by
+    cases x; cases y; simp)
 
 /-- One flag per core packed into a word: bit `c` is core `c`'s flag.  A flag
 set is a scalar, so copying it (an entry's snapshot of the flags before its
@@ -1294,7 +1300,7 @@ noncomputable abbrev SchedulerState.runnable (s : SchedulerState) : List SeLe4n.
 /-- X2-B/H-2: Check that all domain schedule entries have positive length.
 This is a runtime-checkable predicate for validating domain schedule
 configurations before they are installed. -/
-def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
+noncomputable def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
   schedule.all (fun e => e.length > 0)
 
 -- `SlotRef` and its `Hashable` instance live in `Model/Object/Types.lean`,
@@ -1365,7 +1371,11 @@ structure TlbEntry where
   vaddr : SeLe4n.VAddr
   paddr : SeLe4n.PAddr
   perms : PagePermissions
-  deriving BEq
+
+/-- Entry equality, field by field.  Only proofs and tests compare TLB
+entries; the kernel invalidates by ASID and address, so none is compiled. -/
+noncomputable instance instBEqTlbEntry : BEq TlbEntry where
+  beq a b := a.asid == b.asid && a.vaddr == b.vaddr && a.paddr == b.paddr && a.perms == b.perms
 
 /-- R7-A.1/M-17: Abstract TLB state: a collection of cached translation entries.
 
@@ -2245,7 +2255,7 @@ theorem bootTableCapacity_eq_pow : bootTableCapacity = 2 ^ 17 := rfl
 /-- WS-UC UC3: the boot-sized capacity is at least 4, the floor every table keeps. -/
 theorem four_le_bootTableCapacity : 4 ≤ bootTableCapacity := by decide
 
-instance : Inhabited SystemState where
+@[inline] instance : Inhabited SystemState where
   default := {
     machine := default
     objects := {}
@@ -4678,7 +4688,7 @@ scalars before the arm (`InformationFlow.applySyscallTaint`).
 projection erases them on every kind (`projectKernelObject_eraseTaint`) — and
 no syscall exports them.  What a monitor sees is the per-event snapshot
 `DeclassificationEvent.predecessorTags`. -/
-@[inline] def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
+@[inline] noncomputable def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
   fun k => (st.taintWordsAt k).decode
 
 /-- WS-ZA ZA5.12: the taint words at an id, read off the stored object. -/

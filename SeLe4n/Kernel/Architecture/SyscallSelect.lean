@@ -123,7 +123,7 @@ receiver reads; a reply
 capability is replied through; a failed lookup and an empty slot select
 `base`, whose gate refuses them; every other type is decoded
 by the label. -/
-def invocationOperation (base : SyscallId) (ty : Option CapType) (label : Nat) :
+@[inline] def invocationOperation (base : SyscallId) (ty : Option CapType) (label : Nat) :
     Option SyscallId :=
   match ty with
   | none => some base
@@ -169,7 +169,7 @@ compound syscalls select their receive phase here; their invoking phase is
 a `ReplyRecv` whose reply register names a reply capability (or none the
 lookup finds) and whose capability register names an endpoint, which is the
 model's fused reply-receive. -/
-def Syscall.selectOperation (sys : Syscall) (ty : Option CapType) (label : Nat) :
+@[inline] def Syscall.selectOperation (sys : Syscall) (ty : Option CapType) (label : Nat) :
     Option SyscallId :=
   match sys with
   | .yield => some .yield

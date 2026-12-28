@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.37.216"
+version = "0.37.217"
 defaultTargets = ["sele4n"]
 
 # Every Lean warning is an error, in every library, test and executable target:
@@ -25,7 +25,7 @@ name = "SeLe4n"
 # — nothing here reaches the kernel's archive.
 [[lean_lib]]
 name = "SeLe4nBoundaryProbes"
-roots = ["SeLe4n.Testing.BoundaryProbes"]
+roots = ["SeLe4n.Testing.BoundaryProbes", "SeLe4n.Testing.SpecCopy"]
 
 # The allocation exerciser (`SeLe4n/Platform/Exerciser.lean`): its deployment,
 # the labeling that permits the declassification and audit calls it measures,

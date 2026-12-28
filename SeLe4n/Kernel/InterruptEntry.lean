@@ -98,7 +98,7 @@ and at a line bound to a notification (`Architecture.irqBinding?`, the line's
 interrupt node slot) the cores the signal wakes onto and, where seL4's donation
 guard holds on the entry state, the woken thread's home core the donation
 places it on (`signalWakeDonationCores`). -/
-def interruptRunCores (st : SystemState) (c : CoreId) (line : Nat) : List CoreId :=
+noncomputable def interruptRunCores (st : SystemState) (c : CoreId) (line : Nat) : List CoreId :=
   c :: match Architecture.irqBinding? st line with
     | some (ntfn, _) => notificationSignalBoundWriteSet st ntfn ++ signalWakeDonationCores st ntfn
     | none => []
@@ -106,7 +106,7 @@ def interruptRunCores (st : SystemState) (c : CoreId) (line : Nat) : List CoreId
 /-- **The release queues the interrupt entry declares**: at a line bound to a
 notification, the donated context's home core where seL4's donation guard holds
 on the entry state (`signalWakeDonationCores`); none otherwise. -/
-def interruptReplenishCores (st : SystemState) (line : Nat) : List CoreId :=
+noncomputable def interruptReplenishCores (st : SystemState) (line : Nat) : List CoreId :=
   match Architecture.irqBinding? st line with
   | some (ntfn, _) => signalWakeDonationCores st ntfn
   | none => []
@@ -115,7 +115,7 @@ def interruptReplenishCores (st : SystemState) (line : Nat) : List CoreId :=
 run queues `interruptRunCores` names and the release queues
 `interruptReplenishCores` names; nothing for an id naming no core or a line
 that is no device line, on which the step commits nothing. -/
-def declaredLockSetForInterrupt (coreId intId : UInt64) : SystemState → Option LockSet :=
+noncomputable def declaredLockSetForInterrupt (coreId intId : UInt64) : SystemState → Option LockSet :=
   fun st => (Concurrency.coreIdOfUInt64? coreId).bind fun c =>
     if Architecture.deviceInterruptLine st intId.toNat then
       LockSet.ofList? (schedFootprintOfCores (interruptRunCores st c intId.toNat)
@@ -227,7 +227,8 @@ application and the record is never built at runtime. -/
   declared := declaredLockSetForInterrupt coreId intId
   step := fun s => ((), interruptEntryStep s coreId intId)
   inv := fun s => s.objects.invExt
-  covers := fun st S hInv hS => interruptEntryStep_coversWrites coreId intId st S hInv hS
+  covers := fun st S hInv hS => interruptEntryStep_coversWrites coreId intId st S hInv
+    (by simpa only [SeLe4n.GhostFn.read_ofFn] using hS)
 
 /-- What the entry executes is the step: `rfl`, because `BracketSpec.run` is
 the step. -/

@@ -49,7 +49,11 @@ inductive AccessMode where
   | read
   /-- Writer (exclusive) access. -/
   | write
-  deriving DecidableEq
+
+/-- Equality of access modes, decided on constructor indices, for proofs only:
+the compiled lock code matches on the mode, so none is compiled. -/
+noncomputable instance instDecidableEqAccessMode : DecidableEq AccessMode := fun x y =>
+  decidable_of_iff (x.ctorIdx = y.ctorIdx) (by cases x <;> cases y <;> simp [AccessMode.ctorIdx])
 
 /-- **WS-SM SM2.C.1**: the abstract state of an RwLock primitive.
 
@@ -107,7 +111,7 @@ noncomputable instance : Inhabited RwLockState := ⟨by first | (constructor <;>
 No writer holds; no readers; the wait queue is empty.  This is the
 state every reachable trace begins in (the operational-semantics seed
 for the reachability theorem). -/
-def RwLockState.unheld : RwLockState where
+noncomputable def RwLockState.unheld : RwLockState where
   writerHeld := none
   readers    := []
   waiters    := []

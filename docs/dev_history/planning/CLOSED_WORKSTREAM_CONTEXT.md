@@ -3497,3 +3497,60 @@ wait ring (endpoint or notification) holds no wait or run-leader links; any writ
 the priority of a thread that may be waiting goes through
 `reprioritiseThread`; every SMP lock footprint that relinks a ring names the
 ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).
+
+### WS-KI The kernel image holds only kernel code — CLOSED (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202; KI4 step 4 v0.37.208; KI4 step 5 v0.37.217, both lists empty; KI5 and the closure v0.37.217)
+
+SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
+`SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
+`_auto` constants are compiled into the archive. The compiled-reach gate pins
+them shrink-only (`scripts/compiled_reach_pins.json`). KI1 stopped the boot
+calling Lean's module initializers, which had kept every constant of every
+module in the image: the archive builder's `lean_initialize_live_constants`
+initializes only the constants kernel code reads, and the linked images carry
+nothing outside the roots' call graph (the survivor pin is retired). KI2
+moves derived instances of kernel types off the kernel's modules (its first
+part, at v0.37.191, moved every `Repr`/`ToString` and the comparison and
+default instances nothing kernel-side names to `SeLe4n.Testing.ObjectRepr` and
+`SeLe4n.Testing.ObjectComparison`; a new kernel type adds such instances
+there, never in a kernel module; its second part, at v0.37.196, made the
+instances only proofs name `noncomputable`, with computable copies for the
+suites in the testing module). KI3 (v0.37.196) gave the gate a class for the
+code Lean marks compile-time (`isMarkedMeta`: autoParam scripts, tactic syntax,
+macro rules), and KI4's first step exempted the eliminators Lean generates for
+every inductive (`isAuxRecursor`); its second step did the same for the
+enumeration decoders the `DecidableEq` derivation compiles (`T.ofNat`, read
+from the theorem `T.ofNat_ctorIdx` beside it); all are refused in reached code
+and in the image. Its third step (v0.37.202) emptied the `unreached` list: the
+gate reads each test executable before optimisation, so kernel code a suite
+runs only through inlining is on the suite-only list. Its fourth step
+(v0.37.208) gave the tests generated copies: `SeLe4n.Testing.SpecCopies`
+(`test_copy_all`) copies every kernel definition with no compiled form into a
+`TestCopy` constant joined to it by an `rfl` `@[csimp]`, and the suites, the
+harness and the probes import it while no kernel module does, so about 1,300
+definitions only proofs and tests need are `noncomputable` (`classTwoOnly`
+912 → 158). Its fifth step (v0.37.217) emptied `classTwoOnly`: the ghost
+lock brackets left the compiled entries, the derived equality of kernel types
+became `noncomputable` instances (inline word compares where kernel code
+compares), each remaining definition became `@[inline]` where the compiler
+already inlined it into kernel code or `noncomputable` with its
+specification-only callers, and the platform binding's runtime contract,
+which nothing read, was removed. KI5 added the post-boot rule: the gate walks
+the call graph again from every kernel-image `@[export]` but the
+`lean_kernel_main*` boot entries and fails on any declaration whose type names
+`IntermediateState` or `PlatformConfig` (none is reached today). Plan:
+[`KERNEL_IMAGE_PLAN.md`](KERNEL_IMAGE_PLAN.md).
+The closure measured the Raspberry Pi 5 Lean image against main `7658450c`:
+`kernel8.img` 6.70 → 3.87 MiB, `.text` 6.34 → 3.80 MiB, `.rodata` 352 → 48 KiB,
+symbols 46,862 → 5,511, every pin empty (the whole tree between, not WS-KI
+alone; the table is in the plan).
+**Standing constraints it left** (now in the live context's standing constraints): a new compiled declaration of the
+kernel image is reached from its roots or is on a pin with its reason; no
+entry other than boot reaches code typed over boot state; the
+pins only shrink; nothing the HAL names is excluded; the HAL calls no module
+initializer, and a constant kernel code reads is initialized by the builder's
+initializer, never by hand. A new instance of a kernel type that only proofs
+use is `noncomputable` (`decEqVia`, a written-out instance or
+`deriving noncomputable instance` for equality); suites reach it through its
+generated copy. A specification only
+proofs and tests use is `noncomputable`; tests reach it through its generated
+copy, so never keep it computable for a suite.

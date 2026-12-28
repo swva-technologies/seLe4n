@@ -40,7 +40,7 @@ open SeLe4n.Kernel.Concurrency
 `sendSignal` (`sendSignalOnCore`: the bound-aware cross-core wake, then the
 donation of the notification's context to the thread it woke) at the core the
 syscall trapped on. -/
-def notificationSignalBoundCrossCoreDispatch (notificationId : SeLe4n.ObjId)
+@[inline] def notificationSignalBoundCrossCoreDispatch (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   sendSignalOnCore notificationId badge executingCore st

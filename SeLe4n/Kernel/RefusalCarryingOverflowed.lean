@@ -134,7 +134,7 @@ and holds a capability and the extra capabilities are looked up, as seL4's
 
 /-- `dispatchSyscallChecked` for an invocation whose message is shorter than its
 arguments (`dispatchShortArgsCheckedR_eq`). -/
-@[inline] def dispatchShortArgsCheckedR (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchShortArgsCheckedR (sid : SyscallId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (shortArgsOperandArmR sid)
 
@@ -385,7 +385,7 @@ and checked (`dispatchShortArgsCheckedR`). -/
 /-- `dispatchSyscallChecked` for a one-overflow-word invocation `sid` whose
 fifth word is `w` (`dispatchOverflowOneCheckedR_eq`).  The last arm is never
 taken: the route names only `routedOverflowOne` calls. -/
-@[inline] def dispatchOverflowOneCheckedR (ctx : LabelingContext) (sid : SyscallId)
+@[inline] noncomputable def dispatchOverflowOneCheckedR (ctx : LabelingContext) (sid : SyscallId)
     (capAddr : SeLe4n.CPtr) (regs : RegisterFile) (w : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   match sid with

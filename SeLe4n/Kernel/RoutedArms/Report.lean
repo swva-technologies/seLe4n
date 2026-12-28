@@ -122,7 +122,7 @@ failed resolution as the error itself. -/
 
 /-- **The report, handed on**: `entryReportOutcomeW` into continuations on
 results, each refusal rebuilt from its words. -/
-@[inline] def entryReportOutcome {β : Type}
+@[inline] noncomputable def entryReportOutcome {β : Type}
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : KernelError → SystemState → β) (kReplyAt : UInt64 → KernelError → SystemState → β)
     (s : SystemState) : β :=

@@ -434,7 +434,7 @@ every reference by id an endpoint, a notification, a reply or a CNode can have
 in an object; a capability naming it lies in a slot, which finality reads.
 The retire reads none of these: each is answered by the object's own links
 under the reachable invariants (`passiveObjectQuiescent.namedByNone`). -/
-@[inline] def objectNamesById (o : KernelObject) (x : SeLe4n.ObjId) : Bool :=
+@[inline] noncomputable def objectNamesById (o : KernelObject) (x : SeLe4n.ObjId) : Bool :=
   match o with
   | .tcb t =>
     ipcCodesName t.ipcObjectCode t.ipcStateCode x || SeLe4n.ObjId.linkIs t.boundNotificationCode x ||
