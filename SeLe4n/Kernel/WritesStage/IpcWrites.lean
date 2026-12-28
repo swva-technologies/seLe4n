@@ -163,4 +163,270 @@ theorem ipcUnwrapCaps {caps : Array TransferCap} {endpointId : Option SeLe4n.Obj
 
 end WritesStage
 
+/-! ### At most three extra capabilities -/
+
+/-- A capability-transfer request names at most `maxExtraCaps` addresses. -/
+def CapRequestBounded (req : Option (Capability × Array SeLe4n.CPtr)) : Prop :=
+  ∀ root addrs, req = some (root, addrs) → addrs.size ≤ maxExtraCaps
+
+theorem capRequestBounded_none : CapRequestBounded none := fun _ _ h => by cases h
+
+private theorem optionMapM_length {α β : Type} (f : α → Option β) :
+    ∀ (l : List α) (ys : List β), l.mapM f = some ys → ys.length = l.length
+  | [], ys, h => by simp at h; subst h; rfl
+  | x :: xs, ys, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at h
+    obtain ⟨y, -, zs, hz, rfl⟩ := h
+    simp [optionMapM_length f xs zs hz]
+
+theorem senderExtraCapAddrs_size_le (st : SystemState) (tcb : TCB) (n : Nat) :
+    (senderExtraCapAddrs st tcb n).size ≤ maxExtraCaps := by
+  unfold senderExtraCapAddrs
+  split
+  · rename_i addrs h
+    rw [List.size_toArray, optionMapM_length _ _ _ h, List.length_range]
+    exact Nat.min_le_right _ _
+  · simp
+
+theorem senderFrameCapRequest_bounded (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB)
+    (grant : Bool) : CapRequestBounded (senderFrameCapRequest st sender tcb grant) := by
+  intro root addrs h
+  unfold senderFrameCapRequest at h
+  dsimp only at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (cases h; exact senderExtraCapAddrs_size_le _ _ _)
+
+theorem blockedSenderCapRequest_bounded (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+    CapRequestBounded (blockedSenderCapRequest st sender tcb) := by
+  unfold blockedSenderCapRequest
+  split
+  · exact capRequestBounded_none
+  · exact senderFrameCapRequest_bounded _ _ _ _
+
+theorem receiveCapRequest_bounded (st : SystemState) (endpointId : SeLe4n.ObjId) :
+    CapRequestBounded (receiveCapRequest st endpointId) := by
+  unfold receiveCapRequest
+  split
+  · exact capRequestBounded_none
+  · split
+    · exact capRequestBounded_none
+    · exact blockedSenderCapRequest_bounded _ _ _
+
+theorem sendCapRequest_bounded (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (sender : SeLe4n.ThreadId) (payload : SendPayload) :
+    CapRequestBounded (sendCapRequest st endpointId sender payload) := by
+  unfold sendCapRequest
+  split
+  · exact capRequestBounded_none
+  · split
+    · exact capRequestBounded_none
+    · cases payload with
+      | frame _ g _ => exact senderFrameCapRequest_bounded _ _ _ _
+      | fault _ _ _ _ => exact capRequestBounded_none
+
+theorem replyCapRequest_bounded (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool) :
+    CapRequestBounded (replyCapRequest st replier grant) := by
+  unfold replyCapRequest
+  split
+  · exact capRequestBounded_none
+  · exact senderFrameCapRequest_bounded _ _ _ _
+
+private theorem extraCapsFromSlots_size (st : SystemState) :
+    ∀ (refs : List SlotRef) (acc : Array TransferCap),
+      (extraCapsFromSlots st refs acc).size ≤ acc.size + refs.length
+  | [], acc => by simp [extraCapsFromSlots]
+  | ref :: rest, acc => by
+    simp only [extraCapsFromSlots]
+    split
+    · simp
+    · rename_i cap _
+      have := extraCapsFromSlots_size st rest (acc.push (TransferCap.fromSlot cap ref))
+      simp at this ⊢; omega
+
+theorem resolveExtraCaps_size_le (root : Capability) (addrs : Array SeLe4n.CPtr) (g : Bool)
+    (st : SystemState) : (resolveExtraCaps root addrs g st).size ≤ addrs.size := by
+  unfold resolveExtraCaps
+  split
+  · simp
+  · split
+    · simp
+    · rename_i refs h
+      have hl := optionMapM_length _ _ _ h
+      have := extraCapsFromSlots_size st refs #[]
+      simp at this; rw [hl] at this; simpa using this
+
+namespace WritesStage
+
+variable {P : PhysicalWrite → Prop}
+
+/-- **A capability transfer appends at most one badge per extra capability**, so
+at most three. -/
+theorem receiveTransferCaps {req : Option (Capability × Array SeLe4n.CPtr)}
+    {endpointId : Option SeLe4n.ObjId} {target? : Option (TCB × Option CSpaceAddr)}
+    {st st' : SystemState} {summary : CapTransferSummary} (hReq : CapRequestBounded req)
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (h : Kernel.receiveTransferCaps req endpointId target? st = .ok (summary, st')) :
+    WritesStage P maxExtraCaps st st' := by
+  unfold Kernel.receiveTransferCaps at h
+  split at h
+  · cases h; exact refl P _ _
+  · rename_i root addrs
+    dsimp only at h
+    split at h
+    · cases h; exact refl P _ _
+    · split at h
+      · cases h; exact refl P _ _
+      · exact (ipcUnwrapCaps (hBadge _) h).mono (Nat.le_trans
+          (resolveExtraCaps_size_le _ _ _ _) (hReq _ _ rfl))
+
+theorem replyTransferCaps {pre st st' : SystemState} {replier caller : SeLe4n.ThreadId}
+    {grant : Bool} {summary : CapTransferSummary}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (h : Kernel.replyTransferCaps pre replier caller grant st = .ok (summary, st')) :
+    WritesStage P maxExtraCaps st st' :=
+  receiveTransferCaps (replyCapRequest_bounded _ _ _) hBadge h
+
+end WritesStage
+
+/-! ### The arms that transfer capabilities -/
+
+namespace WritesStage
+
+variable {P : PhysicalWrite → Prop}
+
+/-- Closes a stage goal over a step that keeps the ledger and its drained flag. -/
+macro "writes_kept" : tactic => `(tactic| (apply WritesStage.of_ledger_eq <;> (ledger_close; done)))
+
+/-- Closes a stage goal whose last step is a capability transfer `hR`, every step
+before it keeping the ledger. -/
+macro "writes_after_transfer " hReq:term:max hB:term:max : tactic =>
+  `(tactic| (rename_i hR
+             exact ((of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).trans
+               (receiveTransferCaps $hReq $hB hR)).mono (by simp)))
+
+theorem endpointSendDualWithCapsOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId}
+    {payload : SendPayload} {c : Concurrency.CoreId} {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
+    WritesStage P maxExtraCaps st
+      (Kernel.endpointSendDualWithCapsOnCore endpointId sender payload c st).1 := by
+  unfold Kernel.endpointSendDualWithCapsOnCore
+  dsimp only
+  repeat' split
+  all_goals first
+    | writes_kept
+    | writes_after_transfer (sendCapRequest_bounded _ _ _ _) hBadge
+
+theorem endpointReceiveDualWithCapsOnCore {endpointId : SeLe4n.ObjId}
+    {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {c : Concurrency.CoreId}
+    {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
+    WritesStage P maxExtraCaps st
+      (Kernel.endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st).1 := by
+  unfold Kernel.endpointReceiveDualWithCapsOnCore
+  dsimp only
+  repeat' split
+  all_goals first
+    | writes_kept
+    | writes_after_transfer (receiveCapRequest_bounded _ _) hBadge
+
+theorem endpointCallWithCapsOnCore {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId}
+    {payload : SendPayload} {c : Concurrency.CoreId} {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
+    WritesStage P maxExtraCaps st
+      (Kernel.endpointCallWithCapsOnCore endpointId caller payload c st).1 := by
+  unfold Kernel.endpointCallWithCapsOnCore
+  dsimp only
+  repeat' split
+  all_goals first
+    | writes_kept
+    | writes_after_transfer (sendCapRequest_bounded _ _ _ _) hBadge
+
+theorem endpointSendCrossCoreDispatchChecked {ctx : LabelingContext}
+    {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId} {payload : SendPayload}
+    {c : Concurrency.CoreId} {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
+    WritesStage P maxExtraCaps st
+      (Kernel.endpointSendCrossCoreDispatchChecked ctx endpointId sender payload c st).1 := by
+  unfold Kernel.endpointSendCrossCoreDispatchChecked
+  split
+  · exact endpointSendDualWithCapsOnCore hBadge
+  · exact refl P _ _
+
+/-- A stage to a pair's state is a stage to the state a match on the pair names. -/
+theorem of_pair {α : Type} {st a : SystemState} {b : α} {p : SystemState × α} {k : Nat}
+    (hp : p = (a, b)) (h : WritesStage P k st p.1) : WritesStage P k st a := by
+  subst hp; exact h
+
+theorem endpointCallCrossCoreDispatch {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId}
+    {payload : SendPayload} {c : Concurrency.CoreId} {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
+    WritesStage P maxExtraCaps st
+      (Kernel.endpointCallCrossCoreDispatch endpointId caller payload c st).1 := by
+  have hW := endpointCallWithCapsOnCore (P := P) (endpointId := endpointId) (caller := caller)
+    (payload := payload) (c := c) (st := st) hBadge
+  unfold Kernel.endpointCallCrossCoreDispatch
+  dsimp only
+  split
+  · rename_i hp; exact of_pair hp hW
+  · rename_i hp
+    have h1 := of_pair hp hW
+    repeat' split
+    all_goals first
+      | exact h1
+      | exact (h1.trans (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close))).mono
+          (by simp)
+
+theorem endpointCallCrossCoreDispatchChecked {ctx : LabelingContext}
+    {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId} {payload : SendPayload}
+    {c : Concurrency.CoreId} {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
+    WritesStage P maxExtraCaps st
+      (Kernel.endpointCallCrossCoreDispatchChecked ctx endpointId caller payload c st).1 := by
+  unfold Kernel.endpointCallCrossCoreDispatchChecked
+  split
+  · exact endpointCallCrossCoreDispatch hBadge
+  · exact refl P _ _
+
+/-- **A ReplyRecv's answer stages at most one message's overflow.** -/
+theorem replyRecvAnswerCaller (answer : Option FaultReplyOutcome) (st : SystemState)
+    (prevCaller : SeLe4n.ThreadId) (capInfo : Nat)
+    (hStage : ∀ s tid ci, WritesStage P IpcBufferRead.maxOverflowSlots s
+      (Architecture.stageDeliveredMessage s tid ci)) :
+    WritesStage P IpcBufferRead.maxOverflowSlots st
+      (Kernel.replyRecvAnswerCaller answer st prevCaller capInfo) := by
+  unfold Kernel.replyRecvAnswerCaller
+  split
+  · exact hStage _ _ _
+  · writes_kept
+
+/-- **A checked reply transfers at most three capabilities and stages at most one
+message's overflow.** -/
+theorem replyTransferOnCoreChecked {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId}
+    {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
+    {c : Concurrency.CoreId} {keep : Bool} {st st' : SystemState} {u : Unit}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P IpcBufferRead.maxOverflowSlots s
+      (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
+      .ok (u, st')) :
+    WritesStage P (maxExtraCaps + IpcBufferRead.maxOverflowSlots) st st' := by
+  unfold Kernel.replyTransferOnCoreChecked at h
+  split at h
+  · split at h
+    · cases h; writes_kept
+    · cases h
+  · split at h
+    · split at h
+      · rename_i hR
+        cases h
+        exact ((of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).trans
+          ((replyTransferCaps hBadge hR).trans (hStage _ _ _))).mono (by simp)
+      · cases h
+    · cases h
+
+end WritesStage
+
 end SeLe4n.Kernel
