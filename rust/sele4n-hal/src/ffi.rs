@@ -2257,6 +2257,7 @@ mod tests {
         let buffers = crate::user_translation::EntryWordBuffers::new();
         // SAFETY: this test is the only user of `buffers`.
         unsafe {
+            buffers.install_headers();
             assert_eq!(
                 capture_user_words_in(&buffers, 1, 0, ram_page + 16, 3, covered),
                 Some(())

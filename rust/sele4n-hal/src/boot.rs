@@ -402,6 +402,11 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // -----------------------------------------------------------------------
     #[cfg(feature = "hw_target")]
     let secondary_release = {
+        // The entry-word buffers are zero-filled (`.bss`); their `ByteArray`
+        // headers are written here, on the boot core alone, before the Lean
+        // library or any kernel entry can ask for one.
+        // SAFETY: no secondary is released and no Lean code has run.
+        unsafe { crate::user_translation::entry_word_buffers().install_headers() };
         // WS-BP BP2.3/BP2.4: initialize the Lean library, halting the system
         // if it refuses, then enter the kernel with the proof that it ran.
         #[cfg(not(feature = "lean_init_refusal_probe"))]
