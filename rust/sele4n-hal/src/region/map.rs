@@ -152,21 +152,37 @@ impl<'a> RangeMap<'a> {
     /// address order.  The part of `[lo, hi)` the map does not cover holds no
     /// recorded range.
     pub fn for_each_meeting(&self, lo: usize, hi: usize, mut f: impl FnMut(Range)) {
-        let mut at = lo.max(self.base) & !(GRANULE - 1);
+        let lo = lo.max(self.base);
         let hi = hi.min(self.end());
-        // `[at, hi)` lies inside the map, so each step reads its granule
-        // directly: `range_of`'s coverage check would hold at every one.
-        while at < hi {
-            let log2 = u32::from(self.granule(at).load(Ordering::Acquire));
-            // A byte past `MAX_RANGE_LOG2` (or 0, no range) is no range;
-            // `Range::new` refuses it.
+        if lo >= hi {
+            return;
+        }
+        // The granules of `[lo, hi)` by index, `first..=last`: `base <= lo <
+        // hi <= end()`, so both lie inside `granules`.  A zero byte (no range)
+        // is skipped before any range arithmetic, so a page with nothing
+        // recorded costs a load and a test per granule.
+        let mut i = (lo - self.base) >> GRANULE_LOG2;
+        let last = (hi - self.base - 1) >> GRANULE_LOG2;
+        while i <= last {
+            let Some(granule) = self.granules.get(i) else {
+                return;
+            };
+            let log2 = u32::from(granule.load(Ordering::Acquire));
+            if log2 == 0 {
+                i += 1;
+                continue;
+            }
+            let at = self.base + (i << GRANULE_LOG2);
+            // A byte past `MAX_RANGE_LOG2` is no range; `Range::new` refuses it.
             let base = 1usize.checked_shl(log2).map_or(at, |size| at & !(size - 1));
             match Range::new(base, log2) {
                 Some(range) => {
                     f(range);
-                    at = range.end();
+                    // The range holds granule `i`, so it ends past it: the
+                    // next index is greater than `i`.
+                    i = (range.end() - self.base) >> GRANULE_LOG2;
                 }
-                None => at += GRANULE,
+                None => i += 1,
             }
         }
     }
