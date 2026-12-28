@@ -204,7 +204,7 @@ theorem processOneReplenishmentOnCore_stepCovers (st : SystemState) (e : CoreId)
       (congrArg MachineState.coreRegs (processOneReplenishmentOnCore_machine_eq st e scId now)),
     (((tcbsKept.of_getTcb? (refillSchedContext_getTcb?_eq st scId now hInv)).trans
       (tcbsKept.of_views fun t => (hV t).1)).trans
-      (tcbsKept.of_objects_eq (markRefillKeyChange_objects _ _ _))).residentTcbKept⟩
+      (tcbsKept.of_objects_eq (markRefillKeyChange_objects _ _ _))).residentTcbKept, fpOwnerKeptOffCore_of_eq (congrArg MachineState.fpOwnerCode (processOneReplenishmentOnCore_machine_eq st e scId now))⟩
   rotate_left
   · rw [processOneReplenishmentOnCore, markRefillKeyChange_extract_frame
       (fun s => s.scheduler.currentOnCore c) st _ scId (fun _ _ => by
@@ -274,12 +274,13 @@ theorem stepCovers_of_objects_eq {e : CoreId} {pre post : SystemState}
     (hCur : ∀ c, c ≠ e → post.scheduler.currentOnCore c = pre.scheduler.currentOnCore c)
     (hMono : reschedulePendingMonotone e pre post)
     (hRes : post.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFp : post.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre post :=
   have hKeys := keyInputsEq_of_objects_eq hObj
   stepCovers_of_frame (schedKeyView_eq_of_keyInputsEq hKeys)
     (budgetEligibleView_eq_of_keyInputsEq hKeys)
-    (fun c _ t ht => (hKeys.runCoresAgree.queuedOn c t) ▸ ht) hCur hMono hRes hBank
+    (fun c _ t ht => (hKeys.runCoresAgree.queuedOn c t) ▸ ht) hCur hMono hRes hBank hFp
 
 /-- The drain keeps the binding pair. -/
 theorem processReplenishmentsDueOnCore_preserves_bidirectional (st : SystemState) (c : CoreId)
@@ -533,6 +534,10 @@ theorem tickClockedState_residentCode (st : SystemState) (c : CoreId) :
     (tickClockedState st c).machine.residentCode = st.machine.residentCode := by
   unfold tickClockedState; split <;> rfl
 
+theorem tickClockedState_fpOwnerCode (st : SystemState) (c : CoreId) :
+    (tickClockedState st c).machine.fpOwnerCode = st.machine.fpOwnerCode := by
+  unfold tickClockedState; split <;> rfl
+
 /-- ...and no core's bank. -/
 theorem tickClockedState_coreRegs (st : SystemState) (c : CoreId) :
     (tickClockedState st c).machine.coreRegs = st.machine.coreRegs := by
@@ -550,6 +555,7 @@ theorem perCoreTimerTickStep_stepCovers (st : SystemState) (coreId : UInt64)
     stepCovers_of_objects_eq (tickClockedState_objects _ _) (fun _ _ => by simp)
       (fun _ _ hp => by simpa using hp) (tickClockedState_residentCode _ _)
       (banksKeptOffCore_of_eq (tickClockedState_coreRegs _ _))
+      (tickClockedState_fpOwnerCode _ _)
   have hCInv : (tickClockedState st ⟨coreId.toNat, h⟩).objects.invExt := by
     rw [tickClockedState_objects]; exact hInv
   have hCBi : schedContextBindingBidirectional (tickClockedState st ⟨coreId.toNat, h⟩) := by

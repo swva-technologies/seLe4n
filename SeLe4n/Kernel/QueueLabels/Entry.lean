@@ -221,30 +221,29 @@ theorem perCoreRescheduleEntryState_queueLabelsStage (ctx : LabelingContext) (co
 
 /-- **The FP/SIMD entry's committed state keeps the endpoint waiters' labels.** -/
 theorem fpAccessEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hD : st.currentDequeuedUnique) :
     QueueLabelsStage ctx st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
   obtain ⟨hR0, hD0⟩ := runQueueEntryStage_carry
     (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry hInv hR hD
   have SS : SystemState.RunQueueEntryStage (Concurrency.saveCapturedTrapFrameAt st coreId frame)
-      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 := by
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 := by
     unfold fpAccessEntryStep
     split
     · exact (SystemState.RunQueueStage.refl _).entry
-    · exact (fpAccessOnCore_runQueueStage _ _ live).entry.trans
+    · exact (fpAccessOnCore_runQueueStage _ _).entry.trans
         (dispatchVacatedCore_runQueueEntryStage _ _)
   have hStep : RecordsFrame (Concurrency.saveCapturedTrapFrameAt st coreId frame)
-      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 := by
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 := by
     unfold fpAccessEntryStep
     split
     · exact RecordsFrame.refl F1.invExt
-    · refine (RecordsFrame.fpAccessOnCore _ _ live F1.invExt).trans
+    · refine (RecordsFrame.fpAccessOnCore _ _ F1.invExt).trans
         (RecordsFrame.dispatchVacatedCore _ _ ?_
-          (RecordsFrame.fpAccessOnCore _ _ live F1.invExt).invExt)
-      exact ((fpAccessOnCore_runQueueStage _ _ live).1.links F1.invExt hR0).2
+          (RecordsFrame.fpAccessOnCore _ _ F1.invExt).invExt)
+      exact ((fpAccessOnCore_runQueueStage _ _).1.links F1.invExt hR0).2
   obtain ⟨hR2, hD2⟩ := runQueueEntryStage_carry SS F1.invExt hR0 hD0
   have F3 := (F1.trans hStep).trans (RecordsFrame.settleResidencyAt _ coreId hR2 hD2 hStep.invExt)
   exact (QueueLabelsFrame.of_frame (F3.trans (RecordsFrame.activateThreadAt _ coreId F3.invExt))).stage

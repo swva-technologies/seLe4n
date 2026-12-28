@@ -86,6 +86,7 @@ theorem preemptCurrentOnCore_stepCovers (e : CoreId) (st : SystemState)
         · exact hp
   · simp
   · exact banksKeptOffCore_of_eq (by simp)
+  · simp
 
 /-- A step that writes only core `e`'s run queue and `current` slot of the
 scheduler, keeps the object store's key inputs and every flag, covers. -/
@@ -97,10 +98,11 @@ theorem stepCovers_of_local_slots {e : CoreId} {pre post : SystemState}
       post.scheduler.currentOnCore c = pre.scheduler.currentOnCore c ∧
       post.scheduler.reschedulePendingOnCore c = pre.scheduler.reschedulePendingOnCore c)
     (hRes : post.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFp : post.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre post :=
   stepCovers_of_frame hKeys hElig hRq (fun c hc => (hSched c hc).1)
-    (fun c hc hp => by rw [(hSched c hc).2]; exact hp) hRes hBank
+    (fun c hc hp => by rw [(hSched c hc).2]; exact hp) hRes hBank hFp
 
 /-- A step whose object store is a removal's queues nothing new on any core. -/
 theorem queuedOn_imp_of_runRemove {st post : SystemState} {e : CoreId} {t' : SeLe4n.ThreadId}
@@ -264,6 +266,7 @@ theorem restoreIncomingContextOnCore_stepCovers (e : CoreId) (st : SystemState)
     (fun c _ hp => by rw [restoreIncomingContextOnCore_scheduler]; exact hp)
     (restoreIncomingContextOnCore_residentCode st e tid)
     (fun d hd => restoreIncomingContextOnCore_regsOnCore_ne st e d tid (Ne.symm hd))
+    (restoreIncomingContextOnCore_fpOwnerCode st e tid)
 
 /-- Deferring a thread still resident elsewhere reloads its saved context into
 the executing core's bank, then switches the core to its idle thread, or
@@ -363,12 +366,14 @@ theorem stageCallerReturnFor_stepCovers (e : CoreId) (caller? : Option SeLe4n.Th
       · exact ⟨stepCovers_of_scheduler_eq (hW tid f) (hWriteSched tid f)
           (by simp [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine])
           (banksKeptOffCore_of_setRegsOnCore (by
-            simp only [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine]; rfl)),
+            simp only [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine]; rfl))
+          (by simp [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine]),
           hWInv tid f⟩
       · exact ⟨stepCovers_of_scheduler_eq (hW tid f) (hWriteSched tid f)
           (by simp [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine])
           (banksKeptOffCore_of_eq
-            (by simp [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine])),
+            (by simp [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine]))
+          (by simp [Architecture.writeReturnFrameToTcb, SystemState.updateTcb_machine]),
           hWInv tid f⟩
   | restarts =>
     cases caller? with
@@ -400,7 +405,8 @@ theorem removeRunnableOnCore_stepCovers (e : CoreId) (st : SystemState) (tid : S
   ⟨removeRunnableOnCore_covers e st tid c, removeRunnableOnCore_monotone e st tid c,
     removeRunnableOnCore_currentKept e st tid c,
     residentKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq]), banksKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq]),
-    (tcbsKept_removeRunnableOnCore st tid c).residentTcbKept⟩
+    (tcbsKept_removeRunnableOnCore st tid c).residentTcbKept,
+    fpOwnerKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq])⟩
 
 /-- The scheduling point's drop of a caller whose lent context went back
 (WS-SX SX36.2) is a run-queue removal on core `e`. -/

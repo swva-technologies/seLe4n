@@ -120,9 +120,10 @@ theorem cdtRecord_keyFrame (stM : SystemState) (src dst : CSpaceAddr)
 theorem capabilityKeyFrame.stepCovers {e : CoreId} {st st' : SystemState}
     (h : capabilityKeyFrame st st')
     (hRes : st'.machine.residentCode = st.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e st st' := by bank_kept) :
+    (hBank : banksKeptOffCore e st st' := by bank_kept)
+    (hFp : st'.machine.fpOwnerCode = st.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e st st' :=
-  stepCovers_of_scheduler_eq h.1 h.2.1 hRes hBank
+  stepCovers_of_scheduler_eq h.1 h.2.1 hRes hBank hFp
 
 theorem cspaceDeleteSlot_keyInputsEq (st st' : SystemState) (addr : CSpaceAddr)
     (hObjInv : st.objects.invExt)

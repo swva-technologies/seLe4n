@@ -64,7 +64,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.asidControlMakePoolRefusalAt", 2),
   ("fresh", "SeLe4n.Kernel.CarveRequest.objectW", 15),
-  ("fresh", "SeLe4n.Kernel.Concurrency.captureOwnedFp", 2),
   ("fresh", "SeLe4n.Kernel.Reply.empty", 1),
   ("fresh", "SeLe4n.Kernel.SchedContext.empty", 1),
   ("fresh", "SeLe4n.Kernel.SchedContextOps.configuredSchedContextKept", 1),

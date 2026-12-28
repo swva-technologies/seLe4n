@@ -525,11 +525,10 @@ theorem perCoreRescheduleEntryState_preserves_kernelRecordsSound (coreId : UInt6
 
 /-- **The FP/SIMD entry preserves the records.** -/
 theorem fpAccessEntryState_preserves_kernelRecordsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hK : st.kernelRecordsSound) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hK : st.kernelRecordsSound) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).kernelRecordsSound :=
-  fpAccessEntryState_recordsStage coreId frame live st hK
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).kernelRecordsSound :=
+  fpAccessEntryState_recordsStage coreId frame st hK
 
 /-- **The interrupt entry preserves the records**, from the reachable state the
 step runs from. -/

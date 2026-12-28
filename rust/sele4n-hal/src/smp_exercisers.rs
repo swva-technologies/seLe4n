@@ -21550,6 +21550,15 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             }
         }
     }
+    // A thread using FP/SIMD on core 1, deleted from core 0, then the next
+    // thread to run there: it traps on its first access and loads its own
+    // context, never the deleted thread's values.  The timer masked across it.
+    let saved = crate::interrupts::disable_interrupts();
+    let ok = fp_remote_delete_leaves_nothing();
+    crate::interrupts::restore_interrupts(saved);
+    if !ok {
+        return Some(false);
+    }
     // The entries a remote core's work reaches: a shootdown with a remote
     // target, a syscall on a core another core vacated, an FP/SIMD access
     // whose values another core holds; each run set up afresh, the timer
@@ -26679,6 +26688,17 @@ fn fault_entries() -> Option<bool> {
             return Some(false);
         }
     }
+    // Two threads of different labels share the core's FP/SIMD registers,
+    // the timer masked across each run so only their yields switch them.
+    for first in [true, false] {
+        let which = if first { " (first call)" } else { "" };
+        let saved = crate::interrupts::disable_interrupts();
+        let ok = fp_alternates_across_domains(which);
+        crate::interrupts::restore_interrupts(saved);
+        if !ok {
+            return Some(false);
+        }
+    }
     if !unmeasured(
         &delete_handler,
         "the fault handler's capability was not deleted",
@@ -26686,6 +26706,165 @@ fn fault_entries() -> Option<bool> {
         return Some(false);
     }
     Some(true)
+}
+
+/// The value the root task leaves in `d0` before it yields the core.
+#[cfg(feature = "hw_target")]
+const FP_ROOT_MARKER: u64 = 0xa5a5_0000_0000_00a1;
+/// The value the upper-domain thread leaves in `d0` before it yields the core.
+#[cfg(feature = "hw_target")]
+const FP_UPPER_MARKER: u64 = 0x5a5a_0000_0000_00b2;
+
+/// Write `value` into the executing PE's `d0`, as the thread the core resumes
+/// would at EL0.  The kernel and this crate are built without FP/SIMD code, so
+/// `d0` holds what the last load left there and no kernel code reads it; the
+/// instruction is encoded by hand for the same reason (`fmov d0, x9`).  The
+/// driver runs at EL1 with the trap armed after every entry, so the trap is
+/// lifted around the instruction and armed again after it.
+#[cfg(feature = "hw_target")]
+fn fp_write_d0(value: u64) {
+    crate::fp_context::set_trap_for_resume(true);
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: the trap is lifted just above, so the write cannot trap; it
+    // changes `d0` alone, which no kernel code reads.
+    unsafe {
+        core::arch::asm!(".inst 0x9e670120", in("x9") value, options(nostack, preserves_flags));
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    let _ = value;
+    crate::fp_context::set_trap_for_resume(false);
+}
+
+/// Read the executing PE's `d0` (`fmov x9, d0`, encoded by hand as above),
+/// the trap lifted around the instruction.
+#[cfg(feature = "hw_target")]
+fn fp_read_d0() -> u64 {
+    crate::fp_context::set_trap_for_resume(true);
+    #[cfg(target_arch = "aarch64")]
+    let value = {
+        let value: u64;
+        // SAFETY: as in `fp_write_d0`: the trap is lifted, and the read
+        // changes nothing.
+        unsafe {
+            core::arch::asm!(".inst 0x9e660009", out("x9") value, options(nostack, preserves_flags));
+        }
+        value
+    };
+    #[cfg(not(target_arch = "aarch64"))]
+    let value = 0;
+    crate::fp_context::set_trap_for_resume(false);
+    value
+}
+
+/// One FP/SIMD access by the thread core 0 runs, measured: it must load (the
+/// core owns nobody's registers when the trap fires,
+/// `Architecture.fpOwner_none_of_trapArmed`), and `d0` must then hold
+/// `expected`, the value that thread left there before it last yielded, or
+/// anything but `foreign` on its first access.
+#[cfg(feature = "hw_target")]
+fn fp_domain_access(name: &'static str, which: &str, expected: Option<u64>, foreign: u64) -> bool {
+    if heap_allocations_trap(&fp_access(name), which) != Some(true) {
+        return false;
+    }
+    if !TRAP_LOADED_FP.load(Ordering::SeqCst) {
+        crate::kprintln!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the access loaded no \
+             context, so the core still owned a thread's registers when the trap fired"
+        );
+        return false;
+    }
+    let d0 = fp_read_d0();
+    let ok = match expected {
+        Some(value) => d0 == value,
+        None => d0 != foreign,
+    };
+    if !ok {
+        crate::kprintln!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: d0={d0:#x} after the \
+             load, expected {expected:#x?}, never {foreign:#x}"
+        );
+    }
+    ok
+}
+
+/// **Two threads in different domains alternate on the FP/SIMD registers
+/// across traps**: the root task (boot domain) and a thread carved from the
+/// untrusted-domain untyped (upper domain), given the root task's spaces and
+/// priority, are the core's only runnable threads, and each yield hands the
+/// core to the other.  Each access traps, loads the faulting thread's own
+/// saved context and leaves a marker in `d0`; each yield's release saves the
+/// marker into the yielding thread's TCB.  Twice round, each access checks
+/// that `d0` holds its own thread's marker and never the other's: no value
+/// one domain leaves in the registers is ever seen by the other, and none is
+/// lost.  The accesses and the yields are measured; the upper thread's setup
+/// and delete are not.
+#[cfg(feature = "hw_target")]
+fn fp_alternates_across_domains(which: &str) -> bool {
+    let setup = [
+        UPPER_THREAD_CARVE,
+        set_space(
+            "fp-domains-upper-set-space",
+            UPPER_THREAD_CAP,
+            [ENDPOINT_CAP, CNODE_CAP, VSPACE_CAP],
+            0,
+            ROOT_IPC_BUFFER,
+        ),
+        set_priority(
+            "fp-domains-upper-set-priority",
+            TCB_SET_PRIORITY,
+            UPPER_THREAD_CAP,
+            PARTNER_PRIORITY,
+            ROOT_IPC_BUFFER,
+        ),
+        invocation(
+            "fp-domains-upper-resume",
+            TCB_RESUME,
+            UPPER_THREAD_CAP,
+            [0; 4],
+        ),
+    ];
+    // Each round's steps carry their own names: the gate reads each name once
+    // a run.
+    let rounds = [
+        (
+            "fp-domains-root-access",
+            "fp-domains-root-yields",
+            "fp-domains-upper-access",
+            "fp-domains-upper-yields",
+        ),
+        (
+            "fp-domains-root-access-again",
+            "fp-domains-root-yields-again",
+            "fp-domains-upper-access-again",
+            "fp-domains-upper-yields-again",
+        ),
+    ];
+    if !unmeasured_all(&setup, "the upper-domain thread's setup failed") {
+        return false;
+    }
+    let mut root_has = None;
+    let mut upper_has = None;
+    for (root_access, root_yields, upper_access, upper_yields) in rounds {
+        if !fp_domain_access(root_access, which, root_has, FP_UPPER_MARKER) {
+            return false;
+        }
+        fp_write_d0(FP_ROOT_MARKER);
+        root_has = Some(FP_ROOT_MARKER);
+        if heap_allocations_round_trip(&kernel_step(root_yields, YIELD), which) != Some(true)
+            || !fp_domain_access(upper_access, which, upper_has, FP_ROOT_MARKER)
+        {
+            return false;
+        }
+        fp_write_d0(FP_UPPER_MARKER);
+        upper_has = Some(FP_UPPER_MARKER);
+        if heap_allocations_round_trip(&kernel_step(upper_yields, YIELD), which) != Some(true) {
+            return false;
+        }
+    }
+    unmeasured(
+        &UPPER_THREAD_DELETE,
+        "the upper-domain thread was not deleted",
+    )
 }
 
 /// Dispatch one round trip through the syscall seam with IRQs masked, reading
@@ -27484,6 +27663,141 @@ fn deleted_thread_teardown() -> bool {
         &MOVE_TEARDOWN[4..],
         "the deleted thread's page was not taken down",
     )
+}
+
+/// The value the first remote thread leaves in `d0` before core 0 deletes it.
+#[cfg(feature = "hw_target")]
+const FP_DELETED_MARKER: u64 = 0xa5a5_0000_0000_5eed;
+/// The first remote thread's program: `d0` set to [`FP_DELETED_MARKER`] (its
+/// first FP/SIMD instruction, so it traps once and core 1 becomes its owner),
+/// then a spin.
+///
+/// ```text
+///   0: mov x9, #0x5eed ; movk x9, #0xa5a5, lsl #48
+///   8: fmov d0, x9
+///   c: b .
+/// ```
+#[cfg(feature = "hw_target")]
+const FP_MARKER_PROGRAM: [u32; 4] = [0xd28b_dda9, 0xf2f4_b4a9, 0x9e67_0120, 0x1400_0000];
+/// The next thread's program on core 1: a read of `d0`, its first FP/SIMD
+/// instruction, then a spin (`fmov x9, d0 ; b .`).
+#[cfg(feature = "hw_target")]
+const FP_READ_PROGRAM: [u32; 2] = [0x9e66_0009, 0x1400_0000];
+
+/// Report `why` for the remote-delete FP/SIMD scenario and fail.
+#[cfg(feature = "hw_target")]
+fn fp_remote_failed(why: &str) -> bool {
+    crate::kprintln!("[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: {why}");
+    false
+}
+
+/// One run of a thread on core 1 executing `program` from the code page's
+/// start, set up as [`running_thread_delete`]'s remote run is and taken down
+/// the same way, every step unmeasured: `at_user` checks it while it runs,
+/// then core 0 deletes it and its pages go.
+#[cfg(feature = "hw_target")]
+fn remote_thread_run(program: &[u32], at_user: impl FnOnce() -> bool) -> bool {
+    if !unmeasured_all(&MOVE_SETUP_PAGE, "the code page's setup failed")
+        || !unmeasured(&MOVE_MAP_CODE, "the code page was not mapped")
+        || !unmeasured_all(&MOVE_SETUP_THREAD, "the moved thread's setup failed")
+    {
+        return false;
+    }
+    let Some(page) = root_user_page(FRAME_VADDR) else {
+        return fp_remote_failed("the code page has no translation");
+    };
+    if page < crate::mmu::KERNEL_RESERVED_END || !page.is_multiple_of(4096) {
+        return fp_remote_failed("the code page's translation names no frame");
+    }
+    for (i, word) in program.iter().enumerate() {
+        // SAFETY: as in `affinity_move_running`: the frame the root task's
+        // tables map at the code address, which no thread runs yet; one
+        // aligned 32-bit store per instruction, inside the page.
+        unsafe { core::ptr::write_volatile((page + 4 * i as u64) as *mut u32, *word) };
+    }
+    core::sync::atomic::fence(Ordering::SeqCst);
+    if !unmeasured(&MOVE_UNIFY, "the code page was not unified")
+        || !unmeasured(&MOVE_RESUME, "the moved thread was not resumed")
+        || !unmeasured(&MOVE_ROOT_RECEIVES, "the root task's receive did not block")
+        || !unmeasured(&MOVE_THREAD_SENDS, "the thread's send failed")
+    {
+        return false;
+    }
+    let (received, _, _, resumed) = dispatch_round_trip_at(&MOVE_THREAD_RECEIVES, FRAME_VADDR);
+    if !matches!(received, Dispatched::Blocked) || resumed.regs[2] != MOVE_MARKER {
+        return fp_remote_failed(
+            "the thread's receive did not switch core 0 back to the root task",
+        );
+    }
+    if !unmeasured(&MOVE_HOME_SECOND, "the thread was not homed on core 1")
+        || !unmeasured(&MOVE_ROOT_WAKES, "the root task's send failed")
+    {
+        return false;
+    }
+    if !second_core_at_user() {
+        return fp_remote_failed("core 1 did not run the thread at EL0");
+    }
+    if !at_user() {
+        return false;
+    }
+    if !unmeasured(&REMOTE_TCB_DELETE, "the running thread was not deleted") {
+        return false;
+    }
+    if !second_core_left_user() {
+        return fp_remote_failed("core 1 still runs the deleted thread");
+    }
+    deleted_thread_teardown()
+}
+
+/// **A remote final delete leaves no FP/SIMD values behind**: a thread on
+/// core 1 traps on its first FP/SIMD instruction, loads its context and sets
+/// `d0` to [`FP_DELETED_MARKER`]; core 0 deletes it while it runs, which clears
+/// core 1's owner while the registers still hold the marker.  The next thread
+/// on core 1 must then trap on its first FP/SIMD access (core 1's next exit
+/// armed the trap, `Architecture.restoreCommitKindOnCore_ne_lifted_of_ownerFree`)
+/// and load its own, fresh, context: never the deleted thread's marker.
+#[cfg(feature = "hw_target")]
+fn fp_remote_delete_leaves_nothing() -> bool {
+    let loads = crate::fp_context::load_commits_on(1);
+    let marked = remote_thread_run(&FP_MARKER_PROGRAM, || {
+        if !wait_until(|| crate::fp_context::load_commits_on(1) != loads) {
+            crate::kprintln!(
+                "[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: the first \
+                 thread's FP/SIMD access on core 1 loaded no context"
+            );
+            return false;
+        }
+        // The marker's store is the instruction after the trap returns.
+        second_core_at_user()
+    });
+    if !marked {
+        return false;
+    }
+    let loads = crate::fp_context::load_commits_on(1);
+    remote_thread_run(&FP_READ_PROGRAM, || {
+        if !wait_until(|| crate::fp_context::load_commits_on(1) != loads) {
+            crate::kprintln!(
+                "[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: the next \
+                 thread's first FP/SIMD access on core 1 did not trap"
+            );
+            return false;
+        }
+        let loaded = crate::fp_context::load_buffers()
+            .get(1)
+            .map_or(FP_DELETED_MARKER, |buf| buf.words()[0]);
+        if loaded != 0 {
+            crate::kprintln!(
+                "[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: core 1 loaded \
+                 d0={loaded:#x} for the next thread, not its own fresh context"
+            );
+            return false;
+        }
+        crate::kprintln!(
+            "[smp-test] heap-allocations-per-syscall: fp-remote-delete: the next thread on core 1 \
+             trapped and loaded its own context"
+        );
+        true
+    })
 }
 
 /// **The final delete of a running thread**, measured once per call: the
