@@ -57,28 +57,6 @@ open SeLe4n.Model
 -- relocation, not a re-proof; every consumer here resolves them through the
 -- `Structural` import unchanged.
 
-/-- WS-RR RR2.14: the capability transfer preserves
-`blockedThreadTimeoutConsistent` — every post-state TCB is its pre-state self
-off its slot links,
-and a pre-state SchedContext survives the transfer forward. -/
-theorem ipcUnwrapCaps_preserves_blockedThreadTimeoutConsistent
-    (caps : Array TransferCap) (endpointId : Option SeLe4n.ObjId)
-    (rtcb : TCB) (slot? : Option CSpaceAddr)
-    (st st' : SystemState) (summary : CapTransferSummary)
-    (hObjInv : st.objects.invExt)
-    (hInv : blockedThreadTimeoutConsistent st)
-    (hStep : ipcUnwrapCaps caps endpointId rtcb slot? st
-             = .ok (summary, st')) :
-    blockedThreadTimeoutConsistent st' := by
-  intro tid tcb scId hTcb' hBudget
-  obtain ⟨t0, h0, hw⟩ := ipcUnwrapCaps_tcb_backward caps endpointId rtcb slot?
-    st st' summary tid.toObjId tcb hObjInv hStep hTcb'
-  obtain ⟨⟨sc, hSc⟩, hBlk⟩ := hInv tid t0 scId h0
-    (TCB.of_withoutLinks_eq hw.symm (fun _ => Iff.rfl) hBudget)
-  exact ⟨⟨sc, ipcUnwrapCaps_preserves_schedContext_objects caps endpointId rtcb
-    slot? st st' summary scId.toObjId sc hSc hObjInv hStep⟩,
-    TCB.of_withoutLinks_eq hw (fun _ => Iff.rfl) hBlk⟩
-
 /-- **WS-RR RR2.14 / RR2.6: the capability transfer preserves `ipcInvariantFull`.**
 
 Every conjunct is established from the pre-state.  `badgeWellFormed` needs
@@ -130,8 +108,6 @@ theorem ipcUnwrapCaps_preserves_ipcInvariantFull
     hBadge',
     ipcUnwrapCaps_preserves_blockedThreadsPendingMessageConsistent caps endpointId
       rtcb slot? st st' summary hObjInv hInv.blockedThreadsPendingMessageConsistent hStep,
-    ipcUnwrapCaps_preserves_blockedThreadTimeoutConsistent caps endpointId rtcb
-      slot? st st' summary hObjInv hInv.blockedThreadTimeoutConsistent hStep,
     donationOwnerValid_implies_donationChainAcyclic st' hDOV', hDOV',
     donationBudgetTransfer_of_sameSchedContextBindings hSame hInv.donationBudgetTransfer,
     ⟨ipcUnwrapCaps_preserves_replyCallerLinkageReciprocal caps endpointId rtcb

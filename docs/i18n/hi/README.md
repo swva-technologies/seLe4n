@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="सुरक्षा" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.218-blue" alt="संस्करण" />
+  <img src="https://img.shields.io/badge/version-0.37.219-blue" alt="संस्करण" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="लाइसेंस" /></a>
 </p>
@@ -78,8 +78,6 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
   ([`docs/planning/HIERARCHICAL_CBS_PLAN.md`](../../../docs/planning/HIERARCHICAL_CBS_PLAN.md))
 - **निष्क्रिय सर्वर** — सर्वर उस शेड्यूलिंग संदर्भ पर चलता है जो IPC के दौरान उसका
   क्लाइंट दान करता है; `donationChainAcyclic` चक्रीय दान को बाहर रखता है
-- **बजट-संचालित IPC टाइमआउट** — जिस अवरुद्ध थ्रेड का बजट समाप्त हो जाए, वह अपने
-  एंडपॉइंट की कतार से हटा दिया जाता है (`timeoutThread`)
 - **स्थिर-समय शेड्यूलिंग** — seL4 की तरह हर डोमेन और प्राथमिकता के लिए एक तैयार कतार
   और एक बिटमैप: थ्रेड को चुनना, कतार में लगाना और हटाना निश्चित चरणों में होता है, और
   चुना गया थ्रेड सर्वोच्च प्राथमिकता वाला सिद्ध है
@@ -139,11 +137,11 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 
 | विशेषता | मान |
 |---------|-----|
-| **संस्करण** | `0.37.218` |
+| **संस्करण** | `0.37.219` |
 | **Lean टूलचेन** | `v4.37.1` |
-| **उत्पादन Lean LoC** | 786 फ़ाइलों में 684,060 |
-| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 85,077 |
-| **प्रमाणित घोषणाएँ** | 27,174 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
+| **उत्पादन Lean LoC** | 784 फ़ाइलों में 677,710 |
+| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 84,853 |
+| **प्रमाणित घोषणाएँ** | 26,919 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
 | **Rust क्रेट** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (उपयोगकर्ता-स्थान रैपर), `sele4n-hal` (कर्नेल की हार्डवेयर परत), `sele4n-lean-runtime` (Lean रनटाइम जिसे कर्नेल और उपयोगकर्ता प्रोग्राम लिंक करते हैं), और होस्ट परीक्षण `sele4n-lean-boundary` |
 | **लक्ष्य हार्डवेयर** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **बूट लेन** | हर QEMU लेन पहले [rpi5_machine](https://github.com/hatter6822/rpi5_machine) की `raspi5b` मशीन पर Raspberry Pi 5 इमेज बूट करती है, फिर QEMU की `virt` पर `virt` इमेज |

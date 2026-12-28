@@ -1376,17 +1376,6 @@ noncomputable def capInfo (s : CapTransferSummary) : Nat :=
 
 end CapTransferSummary
 
-/-- WS-Z Z6-H: Result of a timeout-aware IPC operation.
-Distinguishes successful message delivery from budget-driven timeout.
-Used by `timeoutAwareReceive` and related timeout-aware IPC wrappers. -/
-inductive IpcTimeoutResult where
-  /-- IPC completed successfully with a delivered message. -/
-  | completed (msg : IpcMessage)
-  /-- The thread's SchedContext budget expired while blocked — IPC timed out.
-      The thread has been unblocked, removed from the endpoint queue, and
-      re-enqueued in the RunQueue with a timeout error code. -/
-  | timedOut
-
 /-- Per-thread IPC scheduler-visible status.
 
 WS-E3/H-09: Endpoint-local blocking states for deterministic handshake.

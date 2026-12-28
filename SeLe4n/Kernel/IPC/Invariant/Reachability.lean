@@ -44,8 +44,7 @@ preconditions nobody can establish is conditional in a different way.
 This module is where they are established.  Three kinds appear across the
 family, and they are answered differently:
 
-* **State-shaped** — `st.objects.invExt`, `allTimeoutBudgetsNone`,
-  `ipcInvariantFull` itself.  Collected
+* **State-shaped** — `st.objects.invExt` and `ipcInvariantFull` itself.  Collected
   into `ipcReachable`, one predicate per pack discharge, with
   `ipcReachable_default` (RR3.14) showing the boot state satisfies it, so the
   bundle is inhabited rather than vacuous.  Carrying it *along a trace* —
@@ -83,9 +82,7 @@ family, as one predicate.
 `ipcInvariantFull` is the bundle the family preserves; the other three are the
 side conditions its members read of their pre-state and nothing establishes for
 them.  `objects.invExt` is the object store's own extended invariant (every
-`storeObject` frame needs it), `allTimeoutBudgetsNone` is what
-`blockedThreadTimeoutConsistent` is established from, and
-`waitRingsConsistent` is the notification bundles' companion.  There is
+`storeObject` frame needs it), and `waitRingsConsistent` is the notification bundles' companion.  There is
 no in-flight badge condition: a message holds no capability, so the capability
 transfer installs only what it resolves from a CNode at the rendezvous, whose
 badges `badgeWellFormed` already bounds.
@@ -111,7 +108,6 @@ so the agreement the dispatch reads is carried, not assumed. -/
 def ipcReachable (st : SystemState) : Prop :=
   ipcInvariantFull st ∧
   st.objects.invExt ∧
-  allTimeoutBudgetsNone st ∧
   waitRingsConsistent st ∧
   donationChainWellFormed st ∧
   st.runQueueRefined
@@ -122,16 +118,14 @@ theorem ipcInvariantFull {st : SystemState} (h : ipcReachable st) :
     _root_.SeLe4n.Kernel.ipcInvariantFull st := h.1
 theorem objects_invExt {st : SystemState} (h : ipcReachable st) :
     st.objects.invExt := h.2.1
-theorem allTimeoutBudgetsNone {st : SystemState} (h : ipcReachable st) :
-    _root_.SeLe4n.Kernel.allTimeoutBudgetsNone st := h.2.2.1
 theorem waitRingsConsistent {st : SystemState} (h : ipcReachable st) :
-    _root_.SeLe4n.Kernel.waitRingsConsistent st := h.2.2.2.1
+    _root_.SeLe4n.Kernel.waitRingsConsistent st := h.2.2.1
 /-- WS-OD OD2.6: the SchedContext donation chain is well formed. -/
 theorem donationChainWellFormed {st : SystemState} (h : ipcReachable st) :
-    _root_.SeLe4n.Kernel.donationChainWellFormed st := h.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationChainWellFormed st := h.2.2.2.1
 /-- WS-ZA ZA4.5: every core's run queue agrees with the threads' run-queue links. -/
 theorem runQueueRefined {st : SystemState} (h : ipcReachable st) : st.runQueueRefined :=
-  h.2.2.2.2.2
+  h.2.2.2.2
 
 end ipcReachable
 
@@ -257,12 +251,8 @@ whole de-threading phase exists to remove, reintroduced one level up.
 Every conjunct is discharged from the empty boot object store, the IPC bundle
 through the architecture layer's `default_ipcInvariantFull`. -/
 theorem ipcReachable_default : ipcReachable (default : SystemState) := by
-  refine ⟨Architecture.default_ipcInvariantFull, ?_, ?_,
+  refine ⟨Architecture.default_ipcInvariantFull, default_allTablesInvExtK.1,
     default_waitRingsConsistent, ?_, SystemState.default_runQueueRefined⟩
-  · exact default_allTablesInvExtK.1
-  · intro tid tcb hTcb
-    rw [SystemState.default_objects_getElem?] at hTcb
-    cases hTcb
   · -- WS-OD OD2.6: the empty boot store holds no Reply and no SchedContext, so
     -- the chain invariant holds with nothing to walk.
     refine donationChainWellFormed_of_no_reply_or_schedContext _ ?_ ?_
@@ -709,17 +699,15 @@ theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.Co
 
 /-- **The final-delete retire keeps the reachable state** (`ipcReachable`): the
 IPC bundle (`retireFinalObject_preserves_ipcInvariantFull`), the store's
-invariant, the timeout budgets and run-queue links (it keeps every thread and
-the scheduler), the notification queues and the donation chains. -/
+invariant, the run-queue links (it keeps every thread and the scheduler), the notification queues and the donation chains. -/
 theorem retireFinalObject_preserves_ipcReachable (ec : Concurrency.CoreId)
     (target finalWord : UInt64) {st : SystemState} (h : ipcReachable st) :
     ipcReachable (retireFinalObject ec target finalWord st) := by
   have hObjInv := h.objects_invExt
   obtain ⟨hI, hE⟩ := retireFinalObject_preserves_ipcInvariantFull ec target finalWord st hObjInv
-    h.ipcInvariantFull h.allTimeoutBudgetsNone
+    h.ipcInvariantFull
   have hS := (retireFinalObject_fields ec target finalWord st).2.1
-  refine ⟨hI, hE, fun tid tcb hT => h.allTimeoutBudgetsNone tid tcb
-      (retireFinalObject_tcb_back ec target finalWord st hObjInv hT),
+  refine ⟨hI, hE,
     retireFinalObject_preserves_waitRingsConsistent ec target finalWord hObjInv
       h.waitRingsConsistent,
     retireFinalObject_preserves_donationChainWellFormed ec target finalWord hObjInv
@@ -879,7 +867,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     {k : SeLe4n.ObjId} {o : KernelObject}
     (hK : st.objects[k]? = some o) : objectNamesThread o x.word = false := by
   have hI := h.ipcInvariantFull
-  obtain ⟨-, -, -, -, -, hRC, hSC, -, hBN, -, -, -, -⟩ :=
+  obtain ⟨-, -, -, -, -, hRC, hSC, -, hBN, -, -, -⟩ :=
     threadLinksQuiescent_codes hQ
   have hReady := threadLinksQuiescent_ipcState hQ
   have hX : st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb t) := hTx
@@ -1007,7 +995,7 @@ theorem threadRetirable.namedByNone {st : SystemState} (h : ipcReachable st)
 /-- **No object names a scheduling context the retire admits**
 (`objectNamesSchedContext`), under the reachable invariants and the binding
 pair, though the guard reads the context's own links alone.  A thread bound to
-it, as its own or on loan, or holding it as its timeout budget, is answered by
+it, as its own or on loan, is answered by
 `schedContextRetirable.tcbNamesNone`; a reply heading its stack by the context's
 own head link (`donationChainWellFormed.headLinkResolves`), which it has none
 of. -/
@@ -1019,8 +1007,7 @@ theorem schedContextRetirable.namedByNone {st : SystemState} (h : ipcReachable s
   obtain ⟨sc, hS, -, hRep, -⟩ := schedContextRetirable_parts hR
   cases o with
   | tcb t =>
-    exact schedContextRetirable.tcbNamesNone hR hBind h.ipcInvariantFull.donationOwnerValid
-      h.allTimeoutBudgetsNone hK
+    exact schedContextRetirable.tcbNamesNone hR hBind h.ipcInvariantFull.donationOwnerValid hK
   | reply r =>
     simp only [objectNamesSchedContext]
     cases hn : r.next with

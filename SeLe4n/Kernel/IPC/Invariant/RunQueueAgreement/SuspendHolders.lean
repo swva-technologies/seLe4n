@@ -318,7 +318,7 @@ theorem restartCancel_holdersNameTheirContexts {st : SystemState}
   unfold Lifecycle.Suspend.restartCancel Lifecycle.Suspend.clearPendingStateValid
     Lifecycle.Suspend.clearPendingState
   have hI2 := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-    (fun tcb => { tcb with pendingMessage := none, timeoutBudget := none }) hI1
+    (fun tcb => { tcb with pendingMessage := none }) hI1
   exact holdersNameTheirContexts.of_binding
     (bindingLinksAgree.updateTcb _ _ _ hI2 (fun _ => ⟨rfl, rfl⟩))
     (holdersNameTheirContexts.of_binding (bindingLinksAgree.updateTcb _ _ _ hI1 (fun _ => ⟨rfl, rfl⟩))

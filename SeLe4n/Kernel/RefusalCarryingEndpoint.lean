@@ -2277,7 +2277,7 @@ theorem endpointCallCheckedArmR_eq_general (ctx : LabelingContext)
               obtain ⟨hNe, hRR, hCR, hS⟩ := callDispatchLinkRefusal?_none hRef.symm
               obtain ⟨rfl, rfl, -⟩ := endpointCallCrossCoreDispatch_link_ok hE hH hT hRid hLk hReq' hD
               rw [hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply) hS,
-                callLinkDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ hT hRR hCR hNe]
+                callLinkDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ hT hRR hCR hNe hSz]
               rfl
       | none =>
         simp only

@@ -19,8 +19,7 @@ keeps it in use.
   thread, lent from no one, heading no reply stack, recording no yielder.
 * **The thread** (`finaliseThread_quiesces`): `.Inactive` and `.ready`, linked
   into no queue and heading none, bound to no notification and to no
-  scheduling context, holding no reply link or stash and no timeout budget,
-  and held by no core — every field `threadLinksQuiescent` reads, the space
+  scheduling context, holding no reply link or stash, and held by no core — every field `threadLinksQuiescent` reads, the space
   slots aside, which the zombie loop empties after the finalisation.
 
 What the record does not say — that no *other* object still names the
@@ -322,7 +321,7 @@ theorem finaliseThread_admissionCarried (x : SeLe4n.ObjId) (st : SystemState)
   have hCancel := threadIpcCancelAdmitted_after_unbind hI.2.1 hA
   refine ⟨hCancel, ?_⟩
   unfold finaliseThreadAfterRelease finaliseThreadAfterCancel
-  obtain ⟨tx0, hX0, -, -, -, -, -, -, hBnc, hSBA⟩ := threadFinaliseAdmitted_parts hA
+  obtain ⟨tx0, hX0, -, -, -, -, -, hBnc, hSBA⟩ := threadFinaliseAdmitted_parts hA
   have hBB0 : bindingBack st ⟨x.word⟩ := by
     intro t ht
     rw [hX0] at ht; cases ht
@@ -390,7 +389,7 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
   unfold finaliseThreadAfterRelease at hBind
   unfold finaliseThreadAfterCancel at hBind
   -- The admission's reads of the thread.
-  obtain ⟨tx0, hX0, hTid, -, hIdle, -, -, -, hBnc, -⟩ := threadFinaliseAdmitted_parts hA
+  obtain ⟨tx0, hX0, hTid, -, hIdle, -, -, hBnc, -⟩ := threadFinaliseAdmitted_parts hA
   -- The notification unbind.
   have C0 := finaliseCarried.start st ⟨x.word⟩ hI hBd
   have hX1 := finaliseThreadUnbindNotification_self hI.2.1 hX0
@@ -472,7 +471,7 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
   have kq := kc5y.trans (kc5.trans k2)
   simp only [TCB.cancelKey, TCB.quietKey, TCB.bindKey, Prod.mk.injEq] at kq
   obtain ⟨q2, q6, q7⟩ := kq
-  obtain ⟨n1, n2, r1, r2, r3⟩ := readyThread_unlinked C7.1 hX7 q2 (Nat.le_of_eq hz5y.symm)
+  obtain ⟨n1, n2, r1, r2⟩ := readyThread_unlinked C7.1 hX7 q2 (Nat.le_of_eq hz5y.symm)
   refine ⟨t8, (SystemState.getTcb?_eq_some_iff _ _ _).mp hX8, ?_, ?_, hHeld8⟩
   · have htid : t8.tid = t5y.tid := by have e := congrArg TCB.tid e8; exact e
     rw [htid]

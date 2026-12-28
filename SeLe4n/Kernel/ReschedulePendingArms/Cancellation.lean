@@ -366,21 +366,6 @@ theorem restoreToReadyStaging_keyInputsEq (st : SystemState) (tid : SeLe4n.Threa
     cases restart <;> simp [tcbKeyFields, TCB.restoredToRestart])
     (fun t => by cases restart <;> simp [TCB.restoredToRestart])
 
-/-- The endpoint-queue removal rewrites the endpoint's word and ring links
-only (`endpointQueueRemove_ringWrite`): no key field. -/
-theorem endpointQueueRemove_keyInputsEq {epId : SeLe4n.ObjId} {isRecvQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : endpointQueueRemove epId isRecvQ tid st = .ok st') :
-    keyInputsEq st st' := by
-  obtain ⟨-, ⟨ep', hEp'⟩, hOff⟩ := (endpointQueueRemove_ringWrite h).objects hInv
-  obtain ⟨ep, hEp⟩ := (endpointQueueRemove_ringWrite h).ep
-  intro oid
-  by_cases hk : oid = epId
-  · subst hk; rw [hEp, hEp']; rfl
-  · rcases hOff oid hk with e | ⟨t, t', h0, h1, ⟨_, _, _, _, rfl⟩⟩
-    · rw [e]
-    · rw [h0, h1]; rfl
-
 /-- The caller-link teardown consumes a Reply and clears the caller's reply
 object: no key field. -/
 theorem consumeCallerReply_keyInputsEq {st st' : SystemState} {caller : SeLe4n.ThreadId}

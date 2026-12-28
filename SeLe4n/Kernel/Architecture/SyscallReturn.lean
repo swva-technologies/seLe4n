@@ -480,7 +480,7 @@ theorem _root_.SeLe4n.RegisterFile.stageReturnFrame_reads_back
 /-- Stage a return frame into a TCB's saved register context — the single
 record update every staging site goes through (`registerContext` moves,
 all 25 other TCB fields definitionally unchanged). -/
-def _root_.SeLe4n.Model.TCB.withReturnFrame (tcb : TCB) (f : SyscallReturnFrame) : TCB :=
+@[inline] def _root_.SeLe4n.Model.TCB.withReturnFrame (tcb : TCB) (f : SyscallReturnFrame) : TCB :=
   { tcb with registerContext := tcb.registerContext.stageReturnFrame f }
 
 /-- The fields the IPC and scheduler invariants read, pinned unchanged.
@@ -589,13 +589,13 @@ the witnessed lookup around `rewriteObject`, whose bookkeeping-neutrality is a
 theorem, so the staging cannot register, unregister or re-kind anything — and
 the identity where the thread resolves to no TCB, which is the totality
 posture stated above (`writeReturnFrameToTcb_id_when_not_tcb`). -/
-def writeReturnFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def writeReturnFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
     (frame : SyscallReturnFrame) : SystemState :=
   st.updateTcb tid (·.withReturnFrame frame)
 
 /-- **WS-ZA ZA4.7**: the delivery write — `writeReturnFrameToTcb` that also
 drops the delivered message (`TCB.withDeliveredFrame`), one `updateTcb`. -/
-def writeDeliveredFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def writeDeliveredFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
     (frame : SyscallReturnFrame) : SystemState :=
   st.updateTcb tid (·.withDeliveredFrame frame)
 
@@ -641,7 +641,7 @@ theorem writeDeliveredFrameToTcb_cdt_eq (st : SystemState) (tid : SeLe4n.ThreadI
 register context — `Platform.FFI.readReturnValue` generalised to the
 `x0`-`x5` range (that function remains this one's `x0` projection).  A
 non-TCB target reads as the zero frame, the same totality posture. -/
-def readReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
+noncomputable def readReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
     SyscallReturnFrame :=
   match st.getTcb? tid with
   | some tcb =>
@@ -657,7 +657,7 @@ def readReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
 (WS-SX SX7.2): seL4's `doNBRecvFailedTransfer` writes `0` to the badge
 register (`x0`) and nothing else, so every other return register keeps the
 value it holds. -/
-@[inline] def nbRecvFailedFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
+@[inline] noncomputable def nbRecvFailedFrame (st : SystemState) (tid : SeLe4n.ThreadId) :
     SyscallReturnFrame :=
   { readReturnFrame st tid with x0 := 0 }
 
@@ -679,7 +679,7 @@ file in place, no frame record built. -/
 `receiveSignal` on an active notification, `setRegister(thread, badgeRegister,
 ...)`): the badge in `x0`, every other return register keeping the value it
 holds. -/
-@[inline] def badgeReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) (b : Badge) :
+@[inline] noncomputable def badgeReturnFrame (st : SystemState) (tid : SeLe4n.ThreadId) (b : Badge) :
     SyscallReturnFrame :=
   { readReturnFrame st tid with x0 := b.word }
 
@@ -849,7 +849,7 @@ seam drains (`Architecture.recordPhysicalWrites`) rather than written into the
 model's `machine.memory`: the model holds no thread's memory — the entry reads a
 sender's words from RAM when it needs them (`IpcBufferRead.syncUserWords`) — so
 the store is owed to RAM, exactly as a descriptor store is. -/
-def overflowDeliveryWrites (st : SystemState) (tcb : TCB) :
+noncomputable def overflowDeliveryWrites (st : SystemState) (tcb : TCB) :
     List SeLe4n.RegValue → Nat → List PhysicalWrite
   | [], _ => []
   | w :: rest, idx =>
@@ -864,7 +864,7 @@ noncomputable def messageOverflowWrites (st : SystemState) (tcb : TCB) (msg : Ip
 
 /-- **WS-ZA ZA4.7**: the compiled `messageOverflowWrites` — a message of at most
 four words writes nothing, answered without listing its words. -/
-@[inline] def messageOverflowWritesImpl (st : SystemState) (tcb : TCB) (msg : IpcMessage) :
+@[inline] noncomputable def messageOverflowWritesImpl (st : SystemState) (tcb : TCB) (msg : IpcMessage) :
     List PhysicalWrite :=
   if msg.registers.size ≤ 4 then [] else overflowDeliveryWrites st tcb (msg.registers.toList.drop 4) 0
 
@@ -927,7 +927,7 @@ number of addresses the sender's frame names, which records what the sender
 **WS-BP BP7.8**: the registers past the fourth are written into the
 receiver's IPC buffer (`messageOverflowWrites`), recorded on the physical-write
 ledger, and the frame's length counts them. -/
-def stageDeliveredMessage (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def stageDeliveredMessage (st : SystemState) (tid : SeLe4n.ThreadId)
     (capInfo : Nat) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
@@ -1137,7 +1137,7 @@ the wake did not actually happen (the transition errored short of the
 wake, the counterparty vanished, or it is still blocked).
 `capInfo` per `stageDeliveredMessage` (PR #866 round-2): the
 delivering transfer's `capInfo`, `0` on transfer-free paths. -/
-@[inline] def stageWokenDelivery (st : SystemState) (woken? : Option SeLe4n.ThreadId)
+@[inline] noncomputable def stageWokenDelivery (st : SystemState) (woken? : Option SeLe4n.ThreadId)
     (capInfo : Nat) : SystemState :=
   match woken? with
   | some tid => stageDeliveredMessage st tid capInfo
@@ -1303,16 +1303,6 @@ theorem ofErrorLabel?_none_of_lt_base (label : Nat) (h : label < errorLabelBase)
     ofErrorLabel? label = none := by
   unfold ofErrorLabel?
   rw [ite_eq_right (Nat.not_le.mpr h)]
-
-/-- RA.A.5 — every error's code survives the label round trip; the payload
-rides in the message registers (`errorFrame_payload_roundtrip`).  An
-internal code has no label a caller decodes (`ofErrorLabel?`). -/
-theorem errorLabel_roundtrip (e : KernelError) (h : e.isInternal = false) :
-    ofErrorLabel? (errorLabel e) = some e.erasePayload := by
-  unfold ofErrorLabel? errorLabel
-  rw [ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
-    ite_eq_left (KernelError.toDiscriminant_lt_abi e h)]
-  exact KernelError.ofDiscriminant?_toDiscriminant e
 
 /-- The decode side over the whole status range: the base plus
 each discriminant below `kernelErrorAbiBound` that is not retired hits
@@ -1562,76 +1552,6 @@ theorem readReturnFrame_recordErrorOverflow (st : SystemState) (tid : SeLe4n.Thr
     readReturnFrame (recordErrorOverflow st tid e) t = readReturnFrame st t := by
   unfold readReturnFrame SystemState.getTcb?
   rw [recordErrorOverflow_objects]
-
--- ============================================================================
--- §5b  Staging the timeout frame for a timed-out thread (WS-RR RR7.14)
--- ============================================================================
-
-/-- **WS-RR RR7.14: the frame a timed-out thread is owed.**
-
-`timeoutThread` takes a thread out of a blocking IPC with **no value to
-deliver**.  A blocked thread's boundary crossing ended in `.blocks`, so its
-`x0`-`x5` still hold whatever the argument spill left there; the context restore
-(WS-BP BP7.6) delivers whatever `registerContext` holds, so the thread would
-resume reading its own stale request registers as a return value.  The timeout
-is the SchedContext budget expiring under a live operation, and the frame is
-`.ipcTimeout`, which the enum has carried since WS-Z Z6 for exactly this.
-
-A **cancelled** IPC is answered differently (WS-SX SX4): the operation was
-destroyed under the thread, and the thread restarts the system call, as seL4's
-`ThreadState_Restart` does — its saved program counter is moved back to the
-`SVC` (`TCB.restartPc`) and no frame is staged. -/
-def timeoutFrame : SyscallReturnFrame := errorFrame .ipcTimeout false
-
-/-- **WS-RR RR7.14**: stage the timeout frame into a thread's saved register
-context.  The state-level spelling, for a call site that holds a `SystemState`;
-a site already building the TCB record uses `TCB.withReturnFrame timeoutFrame`,
-and `stageTimeoutFrame_eq_withReturnFrame` below holds the two together so the
-two spellings cannot answer "what frame does a timeout owe" differently. -/
-noncomputable def stageTimeoutFrame (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
-  writeReturnFrameToTcb st tid timeoutFrame
-
-/-- **WS-RR RR7.14**: the state-level stager IS the TCB-level record update at
-the target, so a transition that folds the staging into a TCB record it is
-already writing commits exactly what the state-level stager would have. -/
-theorem stageTimeoutFrame_eq_withReturnFrame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb) :
-    stageTimeoutFrame st tid
-      = { st with
-          objects := st.objects.insert tid.toObjId
-              (.tcb (tcb.withReturnFrame timeoutFrame)) } := by
-  unfold stageTimeoutFrame writeReturnFrameToTcb
-  exact SystemState.updateTcb_eq_of_some hTcb _
-
-/-- **WS-RR RR7.14**: what a timed-out thread reads back is the timeout error,
-not its own stale request registers. -/
-theorem readReturnFrame_stageTimeoutFrame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (hTcb : st.getTcb? tid = some tcb) (hObjInv : st.objects.invExt) :
-    readReturnFrame (stageTimeoutFrame st tid) tid = timeoutFrame :=
-  readReturnFrame_writeReturnFrame st tid _ tcb hTcb hObjInv
-
-/-- **WS-RR RR7.14**: the timeout frame is not the success frame — a timed-out
-thread never reads back a `0` status label, which is what `x1 = 0` means on
-every other return path. -/
-theorem timeoutFrame_ne_success : timeoutFrame ≠ ({} : SyscallReturnFrame) := by
-  decide
-
-/-- **WS-RR RR7.14**: the frame decodes back to the error that names it, so a
-userspace caller reading `x1` through `ofErrorLabel?` gets the disposition, not
-an opaque word. -/
-theorem timeoutFrame_decode :
-    ofErrorLabel? (MessageInfo.decode timeoutFrame.x1.toNat).get!.label
-        = some KernelError.ipcTimeout := by
-  unfold timeoutFrame
-  rw [errorFrame_x1_decodes]
-  exact errorLabel_roundtrip _ rfl
-
-/-- **WS-RR RR7.14**: the stager touches no object but the thread's own. -/
-theorem stageTimeoutFrame_objects_ne (st : SystemState) (tid : SeLe4n.ThreadId)
-    (oid : SeLe4n.ObjId) (hNe : oid ≠ tid.toObjId) (hObjInv : st.objects.invExt) :
-    (stageTimeoutFrame st tid).objects[oid]? = st.objects[oid]? :=
-  writeReturnFrameToTcb_objects_ne st tid _ oid hNe hObjInv
-
 
 -- ============================================================================
 -- §6  SyscallOutcome — returns or blocks (RA.A.4, plan §3.5)

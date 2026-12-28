@@ -328,10 +328,10 @@ def reachableDeleteBundle (s : SystemState) : Prop :=
 /-- The reachable state, from the bundle the delete carries and the queues. -/
 theorem ipcReachable_of_bundle {s : SystemState} (h : finalisingDeleteBundle s)
     (hQ : reachQueueInvariant s) : ipcReachable s :=
-  ⟨h.1.1, h.1.2.1, h.2.budgets, hQ⟩
+  ⟨h.1.1, h.1.2.1, hQ⟩
 
 theorem ipcReachable.reachQueueInvariant {s : SystemState} (h : ipcReachable s) :
-    reachQueueInvariant s := h.2.2.2
+    reachQueueInvariant s := h.2.2
 
 /-- **The finalisation keeps the reachable state and the bundle.** -/
 theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : UInt64) (st : SystemState)
@@ -408,8 +408,7 @@ theorem cspaceDeleteSlotZombie_preserves_reachableDeleteBundle (ec : CoreId)
 -- ============================================================================
 
 /-- **A thread slot's copy keeps the reachable state**: the IPC bundle by its
-own theorem, the budgets by the scheduling-link frame, the queues by this
-module's frame. -/
+own theorem, the queues by this module's frame. -/
 theorem threadSlotCopied_preserves_ipcReachable {st : SystemState} {tid : SeLe4n.ThreadId}
     {t : TCB} (h : ipcReachable st) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
@@ -417,8 +416,6 @@ theorem threadSlotCopied_preserves_ipcReachable {st : SystemState} {tid : SeLe4n
   ⟨threadSlotCopied_preserves_ipcInvariantFull h.objects_invExt h.ipcInvariantFull hT slot
       srcCNode srcSlot rights data,
     (threadSlotCopied_tcb h.objects_invExt hT slot srcCNode srcSlot rights data).2,
-    allTimeoutBudgetsNone_of_aux (SchedLinkFrame.threadSlotCopied h.objects_invExt hT slot
-      srcCNode srcSlot rights data).aux h.allTimeoutBudgetsNone,
     (ReachLinkFrame.threadSlotCopied h.objects_invExt hT slot srcCNode srcSlot rights data).preserves
       h.reachQueueInvariant⟩
 

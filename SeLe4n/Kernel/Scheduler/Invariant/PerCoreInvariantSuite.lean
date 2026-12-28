@@ -811,8 +811,7 @@ theorem decrementDomainTimeOnCore_preserves_schedulerInvariantStructural_smp
 --     `decrementDomainTimeOnCore` (§3.8, proved).  `scheduleEffectiveOnCore`'s
 --     structural preservation is §3.3; `switchDomainOnCore` is single-core (it
 --     writes only core `c`'s slots, no cross-core wake) so it frames sibling cores.
---   * `timerTickOnCore` clears core `c`'s `lastTimeoutErrors` (frame), folds the
---     due CBS replenishments — each of which is a `wakeThread` whose structural
+--   * `timerTickOnCore` folds the due CBS replenishments — each of which is a `wakeThread` whose structural
 --     preservation is §3.2 — charges the running thread's budget, and on preemption
 --     re-dispatches via `scheduleEffectiveOnCore` (§3.3).  Unlike every other
 --     transition here it is genuinely *multi-core* (a cross-core replenish wake
@@ -2013,7 +2012,6 @@ theorem scheduleDomainOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
 -- Unlike the domain composites, `timerTickOnCore`'s CBS replenishment fold can
 -- `wakeThread` onto a *remote* core, so it threads the per-step `wakeThread`
 -- preservation through the fold rather than framing siblings.  Phases:
---   (0) clear `lastTimeoutErrors` on `c`  — pure scheduler frame
 --   (1) `processReplenishmentsDueOnCore` — drain of `refillSchedContext` + wakes
 --   (2) `timerTickBudgetOnCore` (+ `scheduleEffectiveOnCore` on preempt)
 
@@ -2130,8 +2128,8 @@ theorem processReplenishmentsDueOnCore_preserves_schedulerInvariantStructuralReg
     (fun s scId h => replenishOnCore_preserves_schedulerInvariantStructuralRegNodup_smp s c scId h)
     _ st hInv hPre
 
--- ── §8.3b  The IPC timeout-path base preservation (ensureRunnable / timeoutThread
---           / timeoutBlockedThreads), feeding the budget phase of the tick ──
+-- ── §8.3b  `ensureRunnable`'s base preservation, feeding the budget phase of
+--           the tick ──
 
 /-- WS-ZA ZA4.5: `ensureRunnable` is the identity, or it inserts a resolving,
 unqueued thread into the boot core's run queue (ghost queue and concrete ends)
@@ -2233,302 +2231,6 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
         (fun t tcb' _ ht => ⟨tcb', ht, RegisterFile.beq_self _⟩) ((hPre c').1.1.2.1) ((hPre c').1.2)
     · exact (runQueueUniqueOnCore_frame hRq).mpr (hPre c').2
 
-/-- WS-SM SM5.I.8 (general object atom): any objects-only change that leaves the
-scheduler and register banks fixed, keeps every `getTcb?` resolvable, and
-preserves the current thread's saved `registerContext`, preserves the base safety
-invariant.  Subsumes the TCB-insert atom; reused for `storeObject` and
-`endpointQueueRemove`.
-
-**WS-RR RR7.14**: `hReg` is scoped to the **current** thread of a core.
-`contextMatchesCurrentOnCore` compares a core's register bank against its own
-current thread's saved context and reads no other TCB's, so a write that moves
-`registerContext` at a thread nobody is running preserves the invariant.  The
-premise was previously stated for every thread, which is strictly stronger than
-what the conclusion needs and refused exactly the write the timeout path now
-performs (staging the `.ipcTimeout` return frame into the thread it just took
-off an endpoint queue). -/
-theorem objects_change_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st st' : SystemState)
-    (hsch : st'.scheduler = st.scheduler)
-    (hmac : st'.machine = st.machine)
-    (hSome : ∀ x : SeLe4n.ThreadId, (st.getTcb? x).isSome → (st'.getTcb? x).isSome)
-    (hReg : ∀ (c : CoreId) (x : SeLe4n.ThreadId) (txcb : TCB),
-       st.scheduler.currentOnCore c = some x → st.getTcb? x = some txcb →
-       ∃ tcb', st'.getTcb? x = some tcb' ∧ txcb.registerContext = tcb'.registerContext)
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp st' := by
-  intro c
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · refine schedulerInvariantStructural_perCore_frame ?_ ?_ hSome (hPre c).1.1
-    · rw [hsch]
-    · rw [hsch]
-  · refine contextMatchesCurrentOnCore_frame_at ?_ ?_ ?_ ((hPre c).1.1.2.1) ((hPre c).1.2)
-    · rw [hsch]
-    · rw [hmac]
-    · intro x txcb hcur htcb
-      obtain ⟨tcb', htcb', hr⟩ := hReg c x txcb hcur htcb
-      exact ⟨tcb', htcb', by rw [hr]; exact RegisterFile.beq_self _⟩
-  · exact (runQueueUniqueOnCore_frame (by rw [hsch])).mpr (hPre c).2
-
-/-- WS-SM SM5.I.8 (timeout atom): `storeObject` of a TCB preserves the base
-safety invariant (objects insert + index / lifecycle changes the invariant never
-reads; scheduler + machine fixed), **provided** the written thread's saved
-register context still matches its core's bank where it is current.
-
-**WS-RR RR7.14**: `hReg` is a *disjunction* rather than an equality, because the
-two live writers satisfy different halves.  A write that keeps
-`registerContext` (the left disjunct) is safe outright; a write that moves it —
-the timeout's staged `.ipcTimeout` return frame — is safe because the written
-thread is current on no core (the right disjunct), which is the same `hNotCur`
-its caller already carries for the wake.  Demanding the equality alone would
-have refused the staging; dropping the premise entirely would let a running
-thread's context diverge from its bank. -/
-theorem storeObject_tcb_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (tid : SeLe4n.ThreadId) (tcb tcb' : TCB) (st2 : SystemState)
-    (hInv : st.objects.invExt) (hOld : st.getTcb? tid = some tcb)
-    (hReg : tcb'.registerContext = tcb.registerContext
-      ∨ ∀ c : CoreId, st.scheduler.currentOnCore c ≠ some tid)
-    (hStore : storeObject tid.toObjId (.tcb tcb') st = .ok ((), st2))
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp st2 := by
-  have hobj : st2.objects = st.objects.insert tid.toObjId (.tcb tcb') := by
-    have h := hStore; unfold storeObject at h
-    simp only [Except.ok.injEq, Prod.mk.injEq] at h
-    rw [← h.2]
-  refine objects_change_preserves_schedulerInvariantStructuralRegNodup_smp st st2
-    (storeObject_scheduler_eq st st2 _ _ hStore) (storeObject_machine_eq st st2 _ _ hStore)
-    ?_ ?_ hPre
-  · intro x hx
-    by_cases hEq : x = tid
-    · subst hEq
-      simp only [SystemState.getTcb?, hobj]
-      rw [ObjectStore.getElem?_insert_self st.objects x.toObjId _ hInv]; rfl
-    · have hNe : ¬ (tid.toObjId == x.toObjId) = true := fun h =>
-        hEq (SeLe4n.ThreadId.toObjId_injective _ _ (eq_of_beq h)).symm
-      simp only [SystemState.getTcb?, hobj]
-      rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hInv]
-      simpa only [SystemState.getTcb?] using hx
-  · intro c x txcb hcur htcb
-    by_cases hEq : x = tid
-    · subst hEq
-      -- The right disjunct rules this branch out: `x` IS current on `c`.
-      have hEqReg : tcb'.registerContext = tcb.registerContext := by
-        cases hReg with
-        | inl h => exact h
-        | inr h => exact absurd hcur (h c)
-      rw [hOld] at htcb
-      have hxt : txcb = tcb := (Option.some.injEq _ _).mp htcb.symm
-      refine ⟨tcb', ?_, by rw [hEqReg, hxt]⟩
-      simp only [SystemState.getTcb?, hobj]
-      rw [ObjectStore.getElem?_insert_self st.objects x.toObjId _ hInv]
-    · have hNe : ¬ (tid.toObjId == x.toObjId) = true := fun h =>
-        hEq (SeLe4n.ThreadId.toObjId_injective _ _ (eq_of_beq h)).symm
-      refine ⟨txcb, ?_, rfl⟩
-      simp only [SystemState.getTcb?, hobj]
-      rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hInv]
-      simpa only [SystemState.getTcb?] using htcb
-
--- ── §8.3c  endpointQueueRemove → timeoutThread → timeoutBlockedThreads
---           base-safety preservation (the IPC dequeue feeding the budget tick) ──
-
-/-- WS-SM SM5.I.8 (bridge): `endpointQueueRemove`'s `registerContext`-preservation
-lifted from the raw object store (`endpointQueueRemove_getTcb_upToReg`) to the
-typed `getTcb?` accessor the base-safety invariant reads. -/
-theorem endpointQueueRemove_getTcb?_upToReg
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (x : SeLe4n.ThreadId) (t : TCB) (hx : st.getTcb? x = some t) :
-    ∃ t', st'.getTcb? x = some t' ∧ t.registerContext = t'.registerContext := by
-  rw [SystemState.getTcb?_eq_some_iff] at hx
-  obtain ⟨t', ht', hreg⟩ :=
-    endpointQueueRemove_getTcb_upToReg endpointId isReceiveQ tid st st' hInv hStep x.toObjId t hx
-  exact ⟨t', by rw [SystemState.getTcb?_eq_some_iff]; exact ht', hreg⟩
-
-/-- WS-SM SM5.I.8 (timeout atom): `endpointQueueRemove` preserves the base safety
-invariant.  It writes only the object store (scheduler + register banks framed by
-`endpointQueueRemove_scheduler_eq` / `_machine`), and keeps every TCB resolvable
-with an unchanged `registerContext` (`endpointQueueRemove_getTcb_upToReg`), so the
-generic objects-change atom discharges it. -/
-theorem endpointQueueRemove_preserves_schedulerInvariantStructuralRegNodup_smp
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp st' := by
-  refine objects_change_preserves_schedulerInvariantStructuralRegNodup_smp st st'
-    (endpointQueueRemove_scheduler_eq endpointId isReceiveQ tid st st' hStep)
-    (endpointQueueRemove_machine endpointId isReceiveQ tid st st' hStep)
-    ?_ ?_ hPre
-  · intro x hx
-    cases hgt : st.getTcb? x with
-    | none => simp [hgt] at hx
-    | some t =>
-      obtain ⟨t', ht', _⟩ :=
-        endpointQueueRemove_getTcb?_upToReg endpointId isReceiveQ tid st st' hInv hStep x t hgt
-      simp [ht']
-  · intro _c x txcb _hcur htcb
-    exact endpointQueueRemove_getTcb?_upToReg endpointId isReceiveQ tid st st' hInv hStep x txcb htcb
-
-/-- WS-OD OD1.2: the timeout's object-only prefix preserves the register-nodup
-scheduler bundle.  `hNotCur` is what pays for the TCB store: the staged
-`.ipcTimeout` frame *moves* `registerContext`, so the equality disjunct is
-false and the right one — the thread runs on no core — carries it. -/
-theorem abortPendingIpcOnEndpoint_preserves_schedulerInvariantStructuralRegNodup_smp
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (hNotCur : ∀ c, st.scheduler.currentOnCore c ≠ some tid)
-    (hStep : abortPendingIpcOnEndpoint endpointId isReceiveQ tid st = .ok st')
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp st' := by
-  unfold abortPendingIpcOnEndpoint at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st1 hEQR
-    have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hEQR
-    have hPre1 := endpointQueueRemove_preserves_schedulerInvariantStructuralRegNodup_smp
-      _ _ _ _ _ hInv hEQR hPre
-    have hSch1 := endpointQueueRemove_scheduler_eq _ _ _ _ _ hEQR
-    split at hStep
-    · simp at hStep
-    · rename_i tcb hLook
-      have hOld1 : st1.getTcb? tid = some tcb :=
-        (SystemState.getTcb?_eq_some_iff st1 tid tcb).mpr (lookupTcb_some_objects st1 tid tcb hLook)
-      simp only [] at hStep
-      split at hStep
-      · simp at hStep
-      · rename_i st2 heq
-        simp only [Except.ok.injEq] at hStep
-        subst hStep
-        refine storeObject_tcb_preserves_schedulerInvariantStructuralRegNodup_smp
-          st1 tid tcb _ st2 hInv1 hOld1 ?_ heq hPre1
-        refine Or.inr (fun c hc => hNotCur c ?_)
-        rw [← hSch1]; exact hc
-
-/-- WS-SM SM5.I.8 (timeout atom): `timeoutThread` preserves the base safety
-invariant.  It composes `endpointQueueRemove` (preserves — atom above), the
-`storeObject` of the unblocked TCB (same `registerContext`; `ipcState` / state
-fields change, which the base invariant never reads), the target-aware `wakeThread`
-(re-enqueue of the timed-out thread onto its home core, which is not any core's
-current thread — `hNotCur`, every-core since PR #880 round 8).  `hNotCur` propagates unchanged across
-the object writes (neither `endpointQueueRemove` nor `storeObject` touches the
-scheduler); the wake's guard instantiates it at the wake target core. -/
-theorem timeoutThread_preserves_schedulerInvariantStructuralRegNodup_smp
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (execCore : CoreId) (st : SystemState)
-    (r : SystemState × Option (CoreId × SgiKind)) (hInv : st.objects.invExt)
-    (hNotCur : ∀ c, st.scheduler.currentOnCore c ≠ some tid)
-    (hStep : timeoutThread endpointId isReceiveQ tid execCore st = .ok r)
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp r.1 := by
-  -- WS-OD OD1.2: the two object writes are the abort's; what is left here is
-  -- the wake (whose guard needs the target core).
-  unfold timeoutThread at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st2 hAbort
-    have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    have hSch2 := abortPendingIpcOnEndpoint_scheduler_eq _ _ _ _ _ hAbort
-    have hPre2 := abortPendingIpcOnEndpoint_preserves_schedulerInvariantStructuralRegNodup_smp
-      _ _ _ _ _ hInv hNotCur hAbort hPre
-    -- round 8: the target-aware wake needs the guard on the wake TARGET core
-    have hNotCur2 : st2.scheduler.currentOnCore (determineTargetCore st2 tid) ≠ some tid := by
-      rw [hSch2]; exact hNotCur _
-    have hPre3 := wakeThread_preserves_schedulerInvariantStructuralRegNodup_smp
-      st2 tid execCore hInv2 hNotCur2 hPre2
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
-    exact hPre3
-
-/-- WS-SM SM5.I.8 (timeout atom; every-core since PR #880 round 8): `timeoutThread`
-preserves **every** core's current thread — `endpointQueueRemove` / `storeObject`
-never touch the scheduler, and the target-aware wake only enqueues.  This is the invariant the
-`timeoutBlockedThreads` fold maintains so each step's timed-out thread stays
-distinct from every (unchanging) core's current. -/
-theorem timeoutThread_currentOnCore_eq
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (execCore : CoreId) (st : SystemState)
-    (r : SystemState × Option (CoreId × SgiKind)) (c' : CoreId)
-    (hStep : timeoutThread endpointId isReceiveQ tid execCore st = .ok r) :
-    r.1.scheduler.currentOnCore c' = st.scheduler.currentOnCore c' := by
-  -- WS-OD OD1.2: the abort writes no scheduler state at all, so the whole
-  -- object half collapses to one frame.
-  unfold timeoutThread at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st2 hAbort
-    have hAbortSched := abortPendingIpcOnEndpoint_scheduler_eq _ _ _ _ _ hAbort
-    have hWake : (wakeThread st2 tid execCore).1.scheduler.currentOnCore c'
-        = st2.scheduler.currentOnCore c' := by
-      rw [wakeThread_state_eq_enqueue]
-      exact enqueueRunnableOnCore_currentOnCore st2 _ tid c'
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
-    rw [hWake, hAbortSched]
-
-/-- WS-SM SM5.I.8 (timeout atom): `timeoutBlockedThreads` preserves the base
-safety invariant.  It folds `timeoutThread` over the SchedContext's blocked
-threads; each step preserves the invariant (atom above) provided the timed-out
-thread is not any core's current thread.  `hNotCur` (no core's current is
-among the SchedContext's indexed threads) supplies that for every step —
-it holds because a blocked thread is never the running thread on any core,
-discharged from the IPC↔scheduler contract at the integration site. -/
-theorem timeoutBlockedThreads_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (scId : SeLe4n.SchedContextId) (execCore : CoreId)
-    (hInv : st.objects.invExt)
-    (hNotCur : ∀ t c'', st.scheduler.currentOnCore c'' = some t →
-      t ∉ (schedContextTimeoutThreads st scId))
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp (timeoutBlockedThreads st scId execCore).1 := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  suffices H : ∀ (L : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
-      schedulerInvariantStructuralRegNodup_smp acc.1 →
-      acc.1.objects.invExt →
-      (∀ c'', acc.1.scheduler.currentOnCore c'' = st.scheduler.currentOnCore c'') →
-      (∀ t ∈ L, ∀ c'', st.scheduler.currentOnCore c'' ≠ some t) →
-      schedulerInvariantStructuralRegNodup_smp
-        (L.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
-          let (st', errs, sgis) := acc
-          match st'.getTcb? tid with
-          | some tcb =>
-            match tcbBlockingInfo tcb with
-            | some ⟨epId, isReceiveQ⟩ =>
-              match timeoutThread epId isReceiveQ tid execCore st' with
-              | .ok r => (r.1, errs, sgis ++ r.2.toList)
-              | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
-            | none => (st', errs, sgis)
-          | none => (st', errs, sgis)) acc).1 by
-    refine H (schedContextTimeoutThreads st scId) (st, [], []) hPre hInv (fun _ => rfl) ?_
-    intro t ht c'' hc
-    exact hNotCur t c'' hc ht
-  intro L
-  induction L with
-  | nil => intro acc hP _ _ _; exact hP
-  | cons hd tl ih =>
-    intro acc hP hI hC hN
-    rw [List.foldl_cons]
-    obtain ⟨st', errs, sgis⟩ := acc
-    simp only []
-    split
-    · rename_i tcb _
-      rcases hbi : tcbBlockingInfo tcb with _ | ⟨epId, isReceiveQ⟩
-      · exact ih _ hP hI hC (fun t ht => hN t (List.mem_cons_of_mem hd ht))
-      · dsimp only
-        split
-        · rename_i r heqT
-          apply ih
-          · exact timeoutThread_preserves_schedulerInvariantStructuralRegNodup_smp
-              epId isReceiveQ hd execCore st' r hI
-              (fun c'' => by rw [hC c'']; exact hN hd List.mem_cons_self c'') heqT hP
-          · exact timeoutThread_preserves_objects_invExt epId isReceiveQ hd execCore st' r hI heqT
-          · intro c''
-            rw [timeoutThread_currentOnCore_eq epId isReceiveQ hd execCore st' r c'' heqT]
-            exact hC c''
-          · intro t ht; exact hN t (List.mem_cons_of_mem hd ht)
-        · exact ih _ hP hI hC (fun t ht => hN t (List.mem_cons_of_mem hd ht))
-    · exact ih _ hP hI hC (fun t ht => hN t (List.mem_cons_of_mem hd ht))
-
 -- ════════════════════════════════════════════════════════════════════════════
 -- §8.4  Budget-tick discharge — the qcc-free run-queue safety sub-bundle
 -- ════════════════════════════════════════════════════════════════════════════
@@ -2538,8 +2240,8 @@ theorem timeoutBlockedThreads_preserves_schedulerInvariantStructuralRegNodup_smp
 -- preempt paths RE-ENQUEUE the current thread — breaking `queueCurrentConsistent`
 -- (current ∈ run queue) but NOT the three run-queue conjuncts (none read
 -- `current`).  This section bundles exactly those three qcc-free conjuncts and
--- proves the budget tick — *including* the budget-exhausted `timeoutBlockedThreads`
--- path (the former SM5.F tracked gap) — preserves them UNCONDITIONALLY (no
+-- proves the budget tick — *including* the budget-exhausted path (the former
+-- SM5.F tracked gap) — preserves them UNCONDITIONALLY (no
 -- `hNotCur`), so the capstone needs no budget hypotheses.
 
 /-- WS-SM SM5.I.8: the qcc-free run-queue safety conjuncts on core `c` —
@@ -2678,46 +2380,6 @@ theorem ensureRunnable_preserves_runQueueSafetyOnCore (st : SystemState)
   · exact runQueue_frame_preserves_runQueueSafetyOnCore st _ c
       (ensureRunnable_runQueueOnCore_ne st tid c hc) hSome h
 
-/-- WS-SM (PR #880 round 8): `enqueueRunnableOnCore` preserves the qcc-free
-run-queue safety bundle on **every** core `c` — a sibling core's queue is framed;
-the target core's enqueue is a membership-preserving `insert` whose one new
-member (the woken thread) resolves to the ready TCB; the reject / no-TCB
-branches are the identity.  The only object write is the woken thread's
-`ipcState := .ready` save, which keeps every `getTcb?` resolvable. -/
-theorem enqueueRunnableOnCore_preserves_runQueueSafetyOnCore (st : SystemState)
-    (tc : CoreId) (tid : SeLe4n.ThreadId) (c : CoreId) (hInv : st.objects.invExt)
-    (h : runQueueSafetyOnCore st c) :
-    runQueueSafetyOnCore (enqueueRunnableOnCore st tc tid) c := by
-  cases hTcb : st.getTcb? tid with
-  | none => rw [enqueueRunnableOnCore_no_tcb_noop st tc tid hTcb]; exact h
-  | some tcb =>
-    cases hFresh : wakeDeclines st tc tid with
-    | true => rw [enqueueRunnableOnCore_eq_self_of_declines st tc tid hFresh]; exact h
-    | false =>
-      have hSome : ∀ x : SeLe4n.ThreadId, (st.getTcb? x).isSome →
-          ((enqueueRunnableOnCore st tc tid).getTcb? x).isSome := fun x hx => by
-        obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp hx
-        obtain ⟨t', ht'⟩ := enqueueRunnableOnCore_getTcb?_isSome st tc tid x t hInv ht
-        rw [ht']; rfl
-      by_cases hc : c = tc
-      · subst hc
-        exact runQueue_insert_preserves_runQueueSafetyOnCore st _ c tid tcb.priority
-          (enqueueRunnableOnCore_runQueueOnCore_of_fresh st c tid tcb hTcb hFresh) hSome
-          (hSome tid (by rw [hTcb]; rfl)) h
-      · exact runQueue_frame_preserves_runQueueSafetyOnCore st _ c
-          (enqueueRunnableOnCore_runQueueOnCore_ne st tc c tid (fun he => hc he.symm))
-          hSome h
-
-/-- WS-SM (PR #880 round 8): a target-aware wake preserves the qcc-free run-queue
-safety bundle on every core (the wake's state component is exactly the
-target-core enqueue). -/
-theorem wakeThread_preserves_runQueueSafetyOnCore (st : SystemState)
-    (tid : SeLe4n.ThreadId) (executingCore : CoreId) (c : CoreId)
-    (hInv : st.objects.invExt) (h : runQueueSafetyOnCore st c) :
-    runQueueSafetyOnCore (wakeThread st tid executingCore).1 c := by
-  rw [wakeThread_state_eq_enqueue]
-  exact enqueueRunnableOnCore_preserves_runQueueSafetyOnCore st _ tid c hInv h
-
 /-- KSC-1: `markKeyChangeFor` only raises reschedule-pending flags, so the
 run-queue safety bundle carries across it on every core. -/
 theorem runQueueSafetyOnCore_of_markKeyChangeFor (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -2740,114 +2402,6 @@ theorem storeObject_tcb_getTcb?_isSome (st1 st2 : SystemState) (tid : SeLe4n.Thr
     rw [storeObject_objects_ne st1 st2 tid.toObjId x.toObjId (.tcb v)
       (fun hh => hxt (SeLe4n.ThreadId.toObjId_injective _ _ hh)) hInv1 heq]
     exact hx
-
-/-- WS-OD OD1.2: the timeout's object-only prefix preserves the qcc-free
-run-queue safety bundle on core `c` — both of its writes are object-store
-frames, and neither touches the scheduler. -/
-theorem abortPendingIpcOnEndpoint_preserves_runQueueSafetyOnCore
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (c : CoreId) (hInv : st.objects.invExt)
-    (hStep : abortPendingIpcOnEndpoint endpointId isReceiveQ tid st = .ok st')
-    (h : runQueueSafetyOnCore st c) : runQueueSafetyOnCore st' c := by
-  unfold abortPendingIpcOnEndpoint at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st1 hEQR
-    have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hEQR
-    have h1 : runQueueSafetyOnCore st1 c :=
-      objects_frame_preserves_runQueueSafetyOnCore st st1 c
-        (endpointQueueRemove_scheduler_eq endpointId isReceiveQ tid st st1 hEQR)
-        (fun x hx => by
-          cases hgt : st.getTcb? x with
-          | none => rw [hgt] at hx; exact absurd hx (by simp)
-          | some t =>
-            obtain ⟨t', ht', _⟩ :=
-              endpointQueueRemove_getTcb?_upToReg endpointId isReceiveQ tid st st1 hInv hEQR x t hgt
-            simp [ht']) h
-    split at hStep
-    · simp at hStep
-    · rename_i tcb hLook
-      simp only [] at hStep
-      split at hStep
-      · simp at hStep
-      · rename_i st2 heq
-        simp only [Except.ok.injEq] at hStep
-        subst hStep
-        exact objects_frame_preserves_runQueueSafetyOnCore st1 st2 c
-          (storeObject_scheduler_eq st1 st2 _ _ heq)
-          (fun x hx => storeObject_tcb_getTcb?_isSome st1 st2 tid _ hInv1 heq x hx) h1
-
-/-- WS-SM SM5.I.8 (timeout atom): `timeoutThread` preserves the qcc-free run-queue
-safety bundle on core `c`, UNCONDITIONALLY (no `hNotCur` — the three conjuncts
-never read `current`).  Composes the `endpointQueueRemove` / `storeObject`
-objects-frames with the target-aware `wakeThread` re-enqueue, each of which preserves run-queue safety. -/
-theorem timeoutThread_preserves_runQueueSafetyOnCore
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (execCore : CoreId) (st : SystemState)
-    (r : SystemState × Option (CoreId × SgiKind)) (c : CoreId)
-    (hInv : st.objects.invExt)
-    (hStep : timeoutThread endpointId isReceiveQ tid execCore st = .ok r)
-    (h : runQueueSafetyOnCore st c) : runQueueSafetyOnCore r.1 c := by
-  -- WS-OD OD1.2: the two object writes are the abort's; what is left here is
-  -- the wake.
-  unfold timeoutThread at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st2 hAbort
-    have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    have h2 : runQueueSafetyOnCore st2 c :=
-      abortPendingIpcOnEndpoint_preserves_runQueueSafetyOnCore _ _ _ _ _ c hInv hAbort h
-    have h3 := wakeThread_preserves_runQueueSafetyOnCore st2 tid execCore c hInv2 h2
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
-    exact h3
-
-/-- WS-SM SM5.I.8 (timeout fold): `timeoutBlockedThreads` preserves the qcc-free
-run-queue safety bundle on core `c` UNCONDITIONALLY.  Folds the `timeoutThread`
-atom over the SchedContext's blocked threads — no `hNotCur` needed, since the
-three conjuncts never read `current`.  This closes the budget-exhausted path
-(the former SM5.F tracked gap) for the run-queue conjuncts. -/
-theorem timeoutBlockedThreads_preserves_runQueueSafetyOnCore (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (execCore : CoreId) (c : CoreId)
-    (hInv : st.objects.invExt) (h : runQueueSafetyOnCore st c) :
-    runQueueSafetyOnCore (timeoutBlockedThreads st scId execCore).1 c := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  suffices H : ∀ (L : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
-      runQueueSafetyOnCore acc.1 c → acc.1.objects.invExt →
-      runQueueSafetyOnCore
-        (L.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
-          let (st', errs, sgis) := acc
-          match st'.getTcb? tid with
-          | some tcb =>
-            match tcbBlockingInfo tcb with
-            | some ⟨epId, isReceiveQ⟩ =>
-              match timeoutThread epId isReceiveQ tid execCore st' with
-              | .ok r => (r.1, errs, sgis ++ r.2.toList)
-              | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
-            | none => (st', errs, sgis)
-          | none => (st', errs, sgis)) acc).1 c by
-    exact H (schedContextTimeoutThreads st scId) (st, [], []) h hInv
-  intro L
-  induction L with
-  | nil => intro acc hP _; exact hP
-  | cons hd tl ih =>
-    intro acc hP hI
-    rw [List.foldl_cons]
-    obtain ⟨st', errs, sgis⟩ := acc
-    simp only []
-    split
-    · rename_i tcb _
-      rcases hbi : tcbBlockingInfo tcb with _ | ⟨epId, isReceiveQ⟩
-      · exact ih _ hP hI
-      · dsimp only
-        split
-        · rename_i r heqT
-          apply ih
-          · exact timeoutThread_preserves_runQueueSafetyOnCore epId isReceiveQ hd execCore st' r c hI heqT hP
-          · exact timeoutThread_preserves_objects_invExt epId isReceiveQ hd execCore st' r hI heqT
-        · exact ih _ hP hI
-    · exact ih _ hP hI
 
 -- ----------------------------------------------------------------------------
 -- WS-SM SM5.I global strengthening: allThreadsTimeSlicePositive through the
@@ -2884,31 +2438,6 @@ private theorem tsAgree_insert_nontcb {base T : ObjectStore}
   · rw [ObjectStore.getElem?_insert_ne T V (Ne.symm hkK) hInvT] at hk
     exact hA k t hk
 
-/-- WS-SM SM5.I global strengthening: `endpointQueueRemove` preserves
-`allThreadsTimeSlicePositive`.  It writes the endpoint and ring links only
-(`endpointQueueRemove_ringWrite`), so every thread keeps its `timeSlice`. -/
-theorem endpointQueueRemove_preserves_allThreadsTimeSlicePositive
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (st st' : SystemState)
-    (hInv : st.objects.invExt)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (h : allThreadsTimeSlicePositive st) : allThreadsTimeSlicePositive st' := by
-  have hAgree : tsAgree st.objects st'.objects := by
-    intro k t hk
-    obtain ⟨-, -, hOff⟩ := (endpointQueueRemove_ringWrite hStep).objects hInv
-    by_cases hkE : k = endpointId
-    · obtain ⟨ep', hEp'⟩ := ((endpointQueueRemove_ringWrite hStep).objects hInv).2.1
-      subst hkE; rw [hEp'] at hk; cases hk
-    · rcases hOff k hkE with hEq | ⟨t0, t', h0, h', ⟨_, _, _, _, hR⟩⟩
-      · exact ⟨t, hEq ▸ hk, rfl⟩
-      · rw [h'] at hk; cases hk; exact ⟨t0, h0, by rw [hR]⟩
-  intro x tcb' hx
-  have hx' : st'.objects[x.toObjId]? = some (.tcb tcb') := by
-    exact (SystemState.getTcb?_eq_some_iff st' x tcb').mp hx
-  obtain ⟨t0, h0, hts⟩ := hAgree x.toObjId tcb' hx'
-  have h0' : st.getTcb? x = some t0 := by
-    rw [SystemState.getTcb?_eq_some_iff]; exact h0
-  rw [hts]; exact h x t0 h0'
-
 /-- Derive `allThreadsTimeSlicePositive` of the post-state from a `tsAgree`
 relation (post→pre timeSlice agreement) and the pre-state invariant. -/
 private theorem allThreadsTimeSlicePositive_of_tsAgree {st st' : SystemState}
@@ -2919,25 +2448,6 @@ private theorem allThreadsTimeSlicePositive_of_tsAgree {st st' : SystemState}
   have h0' : st.getTcb? x = some t0 := (SystemState.getTcb?_eq_some_iff st x t0).mpr h0
   rw [hts]; exact h x t0 h0'
 
-/-- `storeObject` of a `timeSlice`-preserving TCB update preserves
-`allThreadsTimeSlicePositive`. -/
-private theorem storeObject_tcb_preserves_allThreads {st st' : SystemState}
-    {tid : SeLe4n.ThreadId} {tcb tcb' : TCB} (hInv : st.objects.invExt)
-    (hpre : st.getTcb? tid = some tcb)
-    (hStore : storeObject tid.toObjId (.tcb tcb') st = .ok ((), st'))
-    (hts : tcb'.timeSlice = tcb.timeSlice)
-    (h : allThreadsTimeSlicePositive st) : allThreadsTimeSlicePositive st' := by
-  refine allThreadsTimeSlicePositive_of_tsAgree (st := st) ?_ h
-  intro k t hk
-  by_cases hktid : k = tid.toObjId
-  · subst hktid
-    rw [storeObject_objects_eq st st' tid.toObjId (.tcb tcb') hInv hStore] at hk
-    simp only [Option.some.injEq, KernelObject.tcb.injEq] at hk
-    refine ⟨tcb, (SystemState.getTcb?_eq_some_iff st tid tcb).mp hpre, ?_⟩
-    rw [← hk]; exact hts
-  · rw [storeObject_objects_ne st st' tid.toObjId k (.tcb tcb') hktid hInv hStore] at hk
-    exact ⟨t, hk, rfl⟩
-
 /-- The cross-core wake preserves `allThreadsTimeSlicePositive` (its state
 component is a `enqueueRunnableOnCore`, which preserves every thread's slice). -/
 theorem wakeThread_preserves_allThreadsTimeSlicePositive (st : SystemState)
@@ -2947,104 +2457,6 @@ theorem wakeThread_preserves_allThreadsTimeSlicePositive (st : SystemState)
   simp only [wakeThread]
   exact enqueueRunnableOnCore_preserves_allThreadsTimeSlicePositive st
     (determineTargetCore st tid) tid hInv h
-
-/-- WS-OD OD1.2: the timeout's object-only prefix preserves
-`allThreadsTimeSlicePositive` — its two writes are the queue removal (which
-preserves it) and one TCB store that names no `timeSlice`. -/
-theorem abortPendingIpcOnEndpoint_preserves_allThreadsTimeSlicePositive
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (hStep : abortPendingIpcOnEndpoint endpointId isReceiveQ tid st = .ok st')
-    (h : allThreadsTimeSlicePositive st) : allThreadsTimeSlicePositive st' := by
-  unfold abortPendingIpcOnEndpoint at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st1 hEQR
-    have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hEQR
-    have h1 : allThreadsTimeSlicePositive st1 :=
-      endpointQueueRemove_preserves_allThreadsTimeSlicePositive _ _ _ st st1 hInv hEQR h
-    split at hStep
-    · simp at hStep
-    · rename_i tcb hLook
-      simp only [] at hStep
-      split at hStep
-      · simp at hStep
-      · rename_i st2 heq
-        have hpre : st1.getTcb? tid = some tcb :=
-          (SystemState.getTcb?_eq_some_iff st1 tid tcb).mpr (lookupTcb_some_objects st1 tid tcb hLook)
-        simp only [Except.ok.injEq] at hStep
-        subst hStep
-        exact storeObject_tcb_preserves_allThreads hInv1 hpre heq rfl h1
-
-/-- WS-SM SM5.I global strengthening: `timeoutThread` preserves
-`allThreadsTimeSlicePositive`.  Composes the four sub-ops: endpointQueueRemove
-(step 2d), the TCB `storeObject` (`{tcb with ipcState/threadState/… := …}`,
-timeSlice-preserving) and the target-aware wake (ready-save is
-timeSlice-preserving).  Mirrors
-`timeoutThread_preserves_runQueueSafetyOnCore`. -/
-theorem timeoutThread_preserves_allThreadsTimeSlicePositive
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (execCore : CoreId) (st : SystemState)
-    (r : SystemState × Option (CoreId × SgiKind)) (hInv : st.objects.invExt)
-    (hStep : timeoutThread endpointId isReceiveQ tid execCore st = .ok r)
-    (h : allThreadsTimeSlicePositive st) : allThreadsTimeSlicePositive r.1 := by
-  -- WS-OD OD1.2: the two object writes are the abort's, so the carriage across
-  -- them is stated at that level; what is left here is the wake.
-  unfold timeoutThread at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st2 hAbort
-    have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    have h2 : allThreadsTimeSlicePositive st2 :=
-      abortPendingIpcOnEndpoint_preserves_allThreadsTimeSlicePositive _ _ _ _ _ hInv hAbort h
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
-    exact wakeThread_preserves_allThreadsTimeSlicePositive st2 tid execCore hInv2 h2
-
-/-- WS-SM SM5.I global strengthening: `timeoutBlockedThreads` preserves
-`allThreadsTimeSlicePositive` (folds the `timeoutThread` atom).  Mirrors
-`timeoutBlockedThreads_preserves_runQueueSafetyOnCore`. -/
-theorem timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (execCore : CoreId) (hInv : st.objects.invExt)
-    (h : allThreadsTimeSlicePositive st) :
-    allThreadsTimeSlicePositive (timeoutBlockedThreads st scId execCore).1 := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  suffices H : ∀ (L : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
-      allThreadsTimeSlicePositive acc.1 → acc.1.objects.invExt →
-      allThreadsTimeSlicePositive
-        (L.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
-          let (st', errs, sgis) := acc
-          match st'.getTcb? tid with
-          | some tcb =>
-            match tcbBlockingInfo tcb with
-            | some ⟨epId, isReceiveQ⟩ =>
-              match timeoutThread epId isReceiveQ tid execCore st' with
-              | .ok r => (r.1, errs, sgis ++ r.2.toList)
-              | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
-            | none => (st', errs, sgis)
-          | none => (st', errs, sgis)) acc).1 by
-    exact H (schedContextTimeoutThreads st scId) (st, [], []) h hInv
-  intro L
-  induction L with
-  | nil => intro acc hP _; exact hP
-  | cons hd tl ih =>
-    intro acc hP hI
-    rw [List.foldl_cons]
-    obtain ⟨st', errs, sgis⟩ := acc
-    simp only []
-    split
-    · rename_i tcb _
-      rcases hbi : tcbBlockingInfo tcb with _ | ⟨epId, isReceiveQ⟩
-      · exact ih _ hP hI
-      · dsimp only
-        split
-        · rename_i r heqT
-          apply ih
-          · exact timeoutThread_preserves_allThreadsTimeSlicePositive epId isReceiveQ hd execCore st' r hI heqT hP
-          · exact timeoutThread_preserves_objects_invExt epId isReceiveQ hd execCore st' r hI heqT
-        · exact ih _ hP hI
-    · exact ih _ hP hI
 
 /-- Inserting a TCB with a positive `timeSlice` preserves `allThreadsTimeSlicePositive`
 (the budget-tick reset / decrement cases). -/
@@ -3076,9 +2488,9 @@ private theorem allThreadsTimeSlicePositive_of_insert_schedContext {st result : 
 `timeSlice`-writer — preserves `allThreadsTimeSlicePositive`.  Four cases:
 unbound reset (`configDefaultTimeSlice > 0`, via `hConfigTS`) / unbound decrement
 (`timeSlice - 1 > 0` under the `> 1` guard) — both `_of_insert_pos`; bound budget
-exhausted (SchedContext insert + replenish + re-enqueue + `timeoutBlockedThreads`,
-all objects-`timeSlice`-preserving) / bound budget>1 (SchedContext consume) — both
-via the SchedContext-insert and timeout-chain frames.  Mirrors the case structure
+exhausted (SchedContext insert + replenish + re-enqueue, all
+objects-`timeSlice`-preserving) / bound budget>1 (SchedContext consume) — both
+via the SchedContext-insert frame.  Mirrors the case structure
 of `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore` (the run-queue reasoning
 drops out — `allThreads` reads only `objects`). -/
 theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
@@ -3117,26 +2529,16 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
         have h1 : allThreadsTimeSlicePositive
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } :=
           allThreadsTimeSlicePositive_of_insert_schedContext hInv rfl h
-        have hInv1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-            : SystemState).objects.invExt :=
-          ObjectStore.invExt_insert st.objects scId.toObjId _ hInv
         have h2 : allThreadsTimeSlicePositive (replenishOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
             c scId) :=
           replenishOnCore_preserves_allThreadsTimeSlicePositive _ c scId h1
-        have hInv2 := replenishOnCore_preserves_objects_invExt
-          { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-          c scId hInv1
         have h3 := allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
           (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid
             (resolveInsertPriority
               { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)) h2
-        have h3' := allThreadsTimeSlicePositive_of_objects_eq
+        exact allThreadsTimeSlicePositive_of_objects_eq
           (markKeyChangeFor_objects _ tid tcb.schedKey) h3
-        have h4 := timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive _ scId c
-          (by rw [markKeyChangeFor_objects]
-              exact SystemState.runEnqueueOnCore_objects_invExt _ c tid _ hInv2) h3'
-        exact allThreadsTimeSlicePositive_of_objects_eq rfl h4
       · -- case #4: consume budget (SchedContext insert only)
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
@@ -3155,26 +2557,16 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
         have h1 : allThreadsTimeSlicePositive
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } :=
           allThreadsTimeSlicePositive_of_insert_schedContext hInv rfl h
-        have hInv1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-            : SystemState).objects.invExt :=
-          ObjectStore.invExt_insert st.objects scId.toObjId _ hInv
         have h2 : allThreadsTimeSlicePositive (replenishOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
             c scId) :=
           replenishOnCore_preserves_allThreadsTimeSlicePositive _ c scId h1
-        have hInv2 := replenishOnCore_preserves_objects_invExt
-          { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-          c scId hInv1
         have h3 := allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
           (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid
             (resolveInsertPriority
               { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)) h2
-        have h3' := allThreadsTimeSlicePositive_of_objects_eq
+        exact allThreadsTimeSlicePositive_of_objects_eq
           (markKeyChangeFor_objects _ tid tcb.schedKey) h3
-        have h4 := timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive _ scId c
-          (by rw [markKeyChangeFor_objects]
-              exact SystemState.runEnqueueOnCore_objects_invExt _ c tid _ hInv2) h3'
-        exact allThreadsTimeSlicePositive_of_objects_eq rfl h4
       · -- case #4
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
@@ -3195,7 +2587,7 @@ theorem replenishOnCore_preserves_runQueueSafetyOnCore (st : SystemState) (c : C
 /-- WS-SM SM5.I.8 (budget tick): `timerTickBudgetOnCore` preserves the qcc-free
 run-queue safety bundle on core `c` for ALL four `.ok` outcomes — the two
 not-preempted object inserts, the unbound-preempt re-enqueue, AND the
-bound-budget-exhausted `timeoutBlockedThreads` path (the former SM5.F gap).  The
+bound-budget-exhausted re-enqueue.  The
 preempt paths re-enqueue the current thread (breaking qcc, which this bundle
 deliberately excludes).  `hTid` (the current thread resolves to `tcb`) discharges
 the re-enqueued thread's TCB-ness on the budget-exhausted path. -/
@@ -3242,7 +2634,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
       have hOldSc : st.objects[scId.toObjId]? = some (.schedContext sc) := by
         exact (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hSc
       split at hStep
-      · -- case #3: budget exhausted → replenish + re-enqueue + timeoutBlockedThreads
+      · -- case #3: budget exhausted → replenish + re-enqueue
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
         generalize ((sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
@@ -3251,15 +2643,9 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
           objects_frame_preserves_runQueueSafetyOnCore st _ c rfl
             (fun x hx => by
               rw [getTcb?_insert_schedContext_eq st _ scId sc scNew hInv hOldSc rfl x]; exact hx) h
-        have hInv1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-            : SystemState).objects.invExt :=
-          ObjectStore.invExt_insert st.objects scId.toObjId _ hInv
         have h2 := replenishOnCore_preserves_runQueueSafetyOnCore
           { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
           c scId c h1
-        have hInv2 := replenishOnCore_preserves_objects_invExt
-          { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-          c scId hInv1
         have hTidR : (replenishOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
             c scId).getTcb? tid = some tcb := by
@@ -3269,17 +2655,10 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
           (resolveInsertPriority
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)
           tcb hTidR h2
-        have h3' := runQueue_frame_preserves_runQueueSafetyOnCore _
+        exact runQueue_frame_preserves_runQueueSafetyOnCore _
           (markKeyChangeFor _ tid tcb.schedKey) c
           (markKeyChangeFor_runQueueOnCore _ tid _ c)
           (fun x hx => by rw [markKeyChangeFor_getTcb?]; exact hx) h3
-        have h4 := timeoutBlockedThreads_preserves_runQueueSafetyOnCore _ scId c c
-          (by rw [markKeyChangeFor_objects]
-              exact SystemState.runEnqueueOnCore_objects_invExt _ c tid _ hInv2) h3'
-        refine runQueue_frame_preserves_runQueueSafetyOnCore _ _ c ?_ ?_ h4
-        · simp only [markRescheduleTargets_runQueueOnCore,
-            SchedulerState.setLastTimeoutErrorsOnCore_runQueueOnCore]
-        · exact fun x hx => hx
       · -- case #4: not preempted, consume budget (schedContext insert only)
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
@@ -3307,15 +2686,9 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
           objects_frame_preserves_runQueueSafetyOnCore st _ c rfl
             (fun x hx => by
               rw [getTcb?_insert_schedContext_eq st _ scId sc scNew hInv hOldSc rfl x]; exact hx) h
-        have hInv1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-            : SystemState).objects.invExt :=
-          ObjectStore.invExt_insert st.objects scId.toObjId _ hInv
         have h2 := replenishOnCore_preserves_runQueueSafetyOnCore
           { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
           c scId c h1
-        have hInv2 := replenishOnCore_preserves_objects_invExt
-          { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
-          c scId hInv1
         have hTidR : (replenishOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
             c scId).getTcb? tid = some tcb := by
@@ -3325,17 +2698,10 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
           (resolveInsertPriority
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)
           tcb hTidR h2
-        have h3' := runQueue_frame_preserves_runQueueSafetyOnCore _
+        exact runQueue_frame_preserves_runQueueSafetyOnCore _
           (markKeyChangeFor _ tid tcb.schedKey) c
           (markKeyChangeFor_runQueueOnCore _ tid _ c)
           (fun x hx => by rw [markKeyChangeFor_getTcb?]; exact hx) h3
-        have h4 := timeoutBlockedThreads_preserves_runQueueSafetyOnCore _ scId c c
-          (by rw [markKeyChangeFor_objects]
-              exact SystemState.runEnqueueOnCore_objects_invExt _ c tid _ hInv2) h3'
-        refine runQueue_frame_preserves_runQueueSafetyOnCore _ _ c ?_ ?_ h4
-        · simp only [markRescheduleTargets_runQueueOnCore,
-            SchedulerState.setLastTimeoutErrorsOnCore_runQueueOnCore]
-        · exact fun x hx => hx
       · -- case #4
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
@@ -3404,9 +2770,7 @@ theorem timerTickOnCorePrepared_preserves_runnableThreadsAreTCBsOnCore (st : Sys
   simp only [timerTickOnCorePrepared]
   apply processReplenishmentsDueOnCore_preserves_runnableThreadsAreTCBsOnCore
   · exact hInv
-  · intro t ht
-    simp only [SchedulerState.setLastTimeoutErrorsOnCore_runQueueOnCore] at ht
-    exact h t ht
+  · exact h
 
 /-- `processOneReplenishmentOnCore` keeps every core's current thread a TCB: the
 refill frames the scheduler and every `getTcb?`, and the wake enqueues without
@@ -3450,9 +2814,7 @@ theorem timerTickOnCorePrepared_preserves_currentThreadValidOnCore (st : SystemS
   · unfold currentThreadValidOnCore at h ⊢
     simp only [replenishOnCore_currentOnCore, replenishOnCore_getTcb?]
     exact h
-  · unfold currentThreadValidOnCore at h ⊢
-    simp only [SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore]
-    exact h
+  · exact h
 
 -- ── §8.3e  Prepared-phase discharge — `contextMatchesCurrentOnCore` (register bank) ──
 
@@ -3562,9 +2924,7 @@ theorem timerTickOnCorePrepared_preserves_contextMatchesCurrentOnCore (st : Syst
   simp only [timerTickOnCorePrepared]
   apply processReplenishmentsDueOnCore_preserves_contextMatchesCurrentOnCore
   · exact hInv
-  · unfold contextMatchesCurrentOnCore at h ⊢
-    simp only [SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore]
-    exact h
+  · exact h
 
 /-- WS-SM SM5.I.8 (capstone): the per-core timer tick preserves the full
 register-bank+Nodup base safety invariant on the operated core `c`, composing the
@@ -3573,8 +2933,7 @@ unconditional; the other four are supplied their `prepared`-state conjunct
 (`hPrep*`) — the prepared (cross-core replenishment-wake) discharge is the SM5
 cross-core follow-on — and `runnableTCBs` / `Nodup` additionally
 take their budget-tick preservation (`hBudget*`), discharged for ALL four budget
-outcomes — including the budget-exhausted `timeoutBlockedThreads` path, whose
-target-aware wake preserves the qcc-free safety bundle — by
+outcomes — including the budget-exhausted path — by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore` (see the `_closed` capstone). -/
 theorem timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore
     (st : SystemState) (c : CoreId)
@@ -3612,8 +2971,7 @@ automatically via the prepared-discharge cascade (qcc / Nodup / rat / ctx —
 `timerTickOnCorePrepared_preserves_*`).
 
 The two `hBudget*` budget-tick hypotheses remain parameterized — discharged for
-ALL four budget outcomes (including the budget-exhausted `timeoutBlockedThreads`
-path, whose target-aware `wakeThread` re-enqueue preserves the qcc-free safety bundle) by
+ALL four budget outcomes (including the budget-exhausted path) by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore` in the `_closed` capstone. -/
 theorem timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_of_pre
     (st : SystemState) (c : CoreId)
@@ -3658,7 +3016,7 @@ st c` (and `hInv`) — **no budget hypotheses**.
 The two budget-tick obligations (`hBudget*` of `…_of_pre`) are discharged by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore`, which covers ALL four
 `timerTickBudgetOnCore` outcomes — including the bound-budget-exhausted
-`timeoutBlockedThreads` path.  The
+path.  The
 qcc-free `runQueueSafetyOnCore` sub-bundle is what makes this work: the budget
 tick's preempt paths re-enqueue the current thread (breaking `qcc`), but the two
 run-queue conjuncts (rat / Nodup) never read `current`, so they survive —
@@ -3752,7 +3110,6 @@ theorem timerTickOnCorePrepared_configDefaultTimeSlice (st : SystemState) (c : C
       = st.scheduler.configDefaultTimeSlice := by
   simp only [timerTickOnCorePrepared]
   rw [processReplenishmentsDueOnCore_configDefaultTimeSlice]
-  simp
 
 /-- `refillSchedContext` preserves `allThreadsTimeSlicePositive` (it leaves every
 `getTcb?` unchanged — it touches only a SchedContext). -/
@@ -3798,8 +3155,7 @@ theorem processReplenishmentsDueOnCore_preserves_allThreadsTimeSlicePositive (st
     (fun s scId h => replenishOnCore_preserves_allThreadsTimeSlicePositive s c scId h) _ st hInv h
 
 /-- WS-SM SM5.I global strengthening: the prepared phase preserves
-`allThreadsTimeSlicePositive` (the entry `lastTimeoutErrors` clear is
-object-neutral; the replenishment phase preserves it). -/
+`allThreadsTimeSlicePositive` (the replenishment phase preserves it). -/
 theorem timerTickOnCorePrepared_preserves_allThreadsTimeSlicePositive (st : SystemState)
     (c : CoreId) (hInv : st.objects.invExt) (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive (timerTickOnCorePrepared st c) := by

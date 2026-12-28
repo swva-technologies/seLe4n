@@ -246,15 +246,13 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
   generalize descheduleAt S2 vtid.val p = S3 at hStep hP3 hL3 hF3 hK3
   unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState at hStep
   generalize hS4 : S3.updateTcb vtid.val (fun tcb => { tcb with
-      pendingMessage := none
-      timeoutBudget := none }) = S4 at hStep
+      pendingMessage := none }) = S4 at hStep
   have hI4 : S4.objects.invExt := hS4 ▸ SystemState.updateTcb_preserves_objects_invExt S3 vtid.val _ hL3.1
   have hP4 : projectState ctx observer S4 = projectState ctx observer S2 :=
     hS4 ▸ (updateTcb_high_preserves_projection ctx observer S3 vtid.val _ hObjHigh hL3.1).trans hP3
   have hL4 : S4.objects.invExt ∧ S4.runQueueRefined :=
     hS4 ▸ (SystemState.RunQueueLinkStage.updateTcb S3 vtid.val (f := fun tcb => { tcb with
-      pendingMessage := none
-      timeoutBudget := none }) (fun _ _ => rfl)).links hL3.1 hL3.2
+      pendingMessage := none }) (fun _ _ => rfl)).links hL3.1 hL3.2
   have hF4 : LendersFrame S2 S4 := hS4 ▸ hF3.andThen fun h => LendersFrame.updateTcb S3 vtid.val _ h
   have hK4 : schedulingPointShrink ec S2 S4 := hS4 ▸ hK3.trans (schedulingPointShrink.updateTcb ec S3 _ _)
   clear hS4 hP3 hL3 hF3 hK3
@@ -626,7 +624,7 @@ theorem restartCancel_projection_schedulingPoint {st : SystemState}
   dsimp only []
   generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = S2 at hP1 hL1 hK1
   have hL4 := (SystemState.RunQueueLinkStage.updateTcb S2 vtid.val
-    (f := fun tcb => { tcb with pendingMessage := none, timeoutBudget := none })
+    (f := fun tcb => { tcb with pendingMessage := none })
     (fun _ _ => rfl)).links hL1.1 hL1.2
   have hL5 := (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
     (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)).links hL4.1 hL4.2

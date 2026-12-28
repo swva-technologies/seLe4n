@@ -486,7 +486,7 @@ theorem storeEndpointWaiterCancelled_hidden (ctx : LabelingContext) (observer : 
     projectState ctx observer (storeEndpointWaiterCancelled s x t faulted) =
         projectState ctx observer s ∧
       waitFrame s (storeEndpointWaiterCancelled s x t faulted) := by
-  obtain ⟨-, -, hG⟩ := endpointWaiterCancellable_parts hC
+  obtain ⟨-, hG⟩ := endpointWaiterCancellable_parts hC
   have hEo := (SystemState.getEndpoint?_eq_some_iff s x ep).mp hE
   have hTo := (SystemState.getTcb?_eq_some_iff s t tcb).mp hT
   have hc : ep.waitHeadCode = t.word ∧ t.word ≠ 0 := by
@@ -1139,7 +1139,7 @@ theorem finaliseReplyCallerCancel_binding {s : SystemState} {c : SeLe4n.ThreadId
     rw [hS, hT1, hT] at e
     exact Option.some.inj e
   have hTo := (SystemState.getTcb?_eq_some_iff S c t1).mp hT1
-  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hF1
+  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hF1
   have hD : Lifecycle.Suspend.cancelledCallerDonation? S c t1 = none := by
     rcases replyCallerFinalisable_cases hX1 hF1 with ⟨-, hD⟩ | ⟨_, _, _, _, hN, -⟩
     · exact hD
@@ -1189,7 +1189,7 @@ theorem cancelledDonationContextHigh_of_replyHeadHidden (ctx : LabelingContext)
     cancelledDonationContextHigh ctx observer s c t := by
   intro scId holder hRes
   obtain ⟨-, rid, hRO', -, hH⟩ := Lifecycle.Suspend.cancelledCallerDonation?_eq_some hRes
-  obtain ⟨-, -, -, -, -, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, -, -, -, -, hRO, -, -⟩ := replyCallerFinalisable_parts hF
   rw [hRO] at hRO'
   cases hRO'
   obtain ⟨hHd, -⟩ := replyFrameHeadHolder?_eq_some hH
@@ -1233,7 +1233,7 @@ theorem finaliseReplyCallerCancel_hidden (ctx : LabelingContext) (observer : IfO
   have hNoOwe := replyFrameHeadHolderDonation_of_not_head (c := c) hX1 hNH1 hRo1
   obtain ⟨hI0, hC0⟩ := cutCancelledCallerHead_objectIndexFacts s t hInv hIdx
   generalize Lifecycle.Suspend.cutCancelledCallerHead s t = S at hP0 hI0 hC0 hT1 hF1 hNoDon hNoOwe
-  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hF1
+  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hF1
   have eC : finaliseReplyCancel S r1 c t1 = Lifecycle.Suspend.cancelIpcBlocking S c t1 := by
     unfold finaliseReplyCancel; rw [hNH1]; rfl
   rw [eC]
@@ -1308,7 +1308,7 @@ theorem finaliseThreadCancel_scBinding {s : SystemState} {tid : SeLe4n.ThreadId}
     · next ep hE =>
       split
       · next hC =>
-        obtain ⟨-, -, hG⟩ := endpointBlockedCancellable_parts hC
+        obtain ⟨-, hG⟩ := endpointBlockedCancellable_parts hC
         have hEo := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
         obtain ⟨-, hFr⟩ := queueRemove_inPlace s e q tid ep t hEo hTo hG
         have hI1 := ((storeQueueRemove_ringWrite (isReceiveQ := q) (tid := tid) hEo).objects hInv).1
@@ -1764,7 +1764,7 @@ theorem finaliseReplyUnheldPop_hidden (ctx : LabelingContext) (observer : IfObse
     unfold replyUnheldPopAdmitted at hU
     rw [hN] at hU
     simp only [Bool.and_eq_true] at hU
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hHd, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hU
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hU
     cases hG : st.getSchedContext? s with
     | none => rw [hG] at hHd; cases hHd
     | some sc =>
@@ -1842,7 +1842,7 @@ theorem finaliseReplyUnheld_hidden (ctx : LabelingContext) (observer : IfObserve
             rw [hT] at hT1; cases hT1
             rw [hF0] at hF; cases hF
           · rw [hx] at hX1; cases hX1; rfl
-        obtain ⟨-, -, -, -, ⟨ep, hB⟩, hRo1, -, -, -⟩ := replyCallerFinalisable_parts hF
+        obtain ⟨-, -, -, -, ⟨ep, hB⟩, hRo1, -, -⟩ := replyCallerFinalisable_parts hF
         have hP1 := cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer st1
           c t1 ep hB hValid hHigh hI1 hC1
           (cancelledDonationContextHigh_of_no_donation ctx observer st1 c t1
@@ -1886,7 +1886,7 @@ theorem finaliseReply_hidden (ctx : LabelingContext) (observer : IfObserver)
       · next t hT =>
         split
         · next hF =>
-          obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hF
+          obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hF
           obtain ⟨-, hOwed, -, -⟩ := finaliseReply_armPremises hInv hFull hLc hX hT hF
           have hHigh := hH.1 r hX (by simpa using h0)
           have hP1 := cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer st
@@ -1956,13 +1956,13 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
       have r := hP.1.endpointCancel hE hH hT hC
       have p := storeEndpointWaiterCancelled_hidden ctx observer s x ep t tcb hP.1.2.1 hP.1.2.2.1
         hX hP.2.1 hE hH hT hC _
-      ⟨r.1, p.2.waitersHidden hP.2.1, p.1.trans hP.2.2⟩)
+      ⟨r, p.2.waitersHidden hP.2.1, p.1.trans hP.2.2⟩)
   have hNt : ∀ (fuel : Nat) (s : SystemState), P s → P (cancelNotificationQueue x fuel s) :=
     cancelNotificationQueue_closed P x (fun s n t tcb hP hN _ hT hC =>
       have r := hP.1.notificationCancel hN hT hC
       have p := notificationWaiterCancel_hidden ctx observer s x n t tcb hP.1.2.1 hP.1.2.2.1 hX
         hP.2.1 hN hT hC
-      ⟨r.1, p.2.waitersHidden hP.2.1, p.1.trans hP.2.2⟩)
+      ⟨r, p.2.waitersHidden hP.2.1, p.1.trans hP.2.2⟩)
   have hP0 : P st := ⟨.of_ipcReachable h hLc, hW h0, rfl⟩
   split
   · exact (hEp _ _ hP0).2.2
@@ -1970,7 +1970,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
         ∀ sc, s.getSchedContext? c = some sc →
           objectObservable ctx observer ⟨sc.notificationCode⟩ = false) →
         P (unbindSchedContextNotification s c) := fun s c hP hHc =>
-      ⟨(hP.1.notificationLink c).1, (fun t tcb ht hw => by
+      ⟨hP.1.notificationLink c, (fun t tcb ht hw => by
         obtain ⟨o0, h0', r | ⟨_, rfl, r⟩ | ⟨_, rfl, r⟩⟩ :=
           unbindSchedContextNotification_objects_back s c hP.1.2.1 _ _ ht
         · exact hP.2.1 t tcb (by rw [r]; exact h0') hw
@@ -2024,7 +2024,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
           have r := hP1.1.unbind hN hB hC.1.2 hC.2
           have p := storeUnbindNotification_hidden ctx observer s0 x n t hP1.1.2.1 hN hX
             (hBd1 n t hN hB)
-          exact ⟨r.1, p.2.waitersHidden hP1.2.1, p.1.trans hP1.2.2⟩
+          exact ⟨r, p.2.waitersHidden hP1.2.1, p.1.trans hP1.2.2⟩
         · exact hP1
       · exact hP1
     · exact hP1

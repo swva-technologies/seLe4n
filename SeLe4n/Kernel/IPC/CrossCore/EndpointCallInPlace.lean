@@ -218,7 +218,7 @@ holding no reply object, the reply object free, and no SchedContext donated. -/
 receiver popped and handed the message, woken on its home core; the caller
 blocked on its reply, linked to the reply object the receiver stashed and taken off
 its core. -/
-@[noinline] def storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   let s2 := (storePopHead st endpointId r).updateTcb r (callReceiverTcb msg)
@@ -272,7 +272,7 @@ donation's checks). -/
 
 /-- The call rendezvous's state: what the call dispatch commits on a rendezvous
 that donates nothing. -/
-@[noinline] def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   (storeCallRendezvous st endpointId caller r rid msg core)

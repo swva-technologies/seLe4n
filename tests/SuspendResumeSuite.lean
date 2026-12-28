@@ -83,19 +83,17 @@ private def sr003_suspendMissing : IO Unit := do
   | .error e =>
     expect "error is invalidArgument" (e == (.invalidArgument 0))
 
-/-- SR-004: Suspend clears pending state (pendingMessage, timeoutBudget, queue links). -/
+/-- SR-004: Suspend clears pending state (pendingMessage, queue links). -/
 private def sr004_suspendClearsPending : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let tcb := { mkTcb 1 .Ready with
-    pendingMessage := some { registers := #[], badge := SeLe4n.Badge.ofNatMasked 42 }
-    timeoutBudget := some (SeLe4n.SchedContextId.ofNat 100) }
+    pendingMessage := some { registers := #[], badge := SeLe4n.Badge.ofNatMasked 42 } }
   let st := mkState [(⟨1⟩, .tcb tcb)]
   match bootSuspendThread st ⟨tid, by decide⟩ with
   | .ok st' =>
     match st'.objects[tid.toObjId]? with
     | some (.tcb tcb') =>
       expect "pendingMessage cleared" tcb'.pendingMessage.isNone
-      expect "timeoutBudget cleared" tcb'.timeoutBudget.isNone
       expect "waitPrev clear" tcb'.waitPrev.isNone
       expect "waitNext clear" tcb'.waitNext.isNone
     | _ => throw <| IO.userError "TCB not found"

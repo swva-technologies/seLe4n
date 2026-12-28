@@ -6228,8 +6228,7 @@ so the payoff theorem below carries no post-state obligation. -/
 structure capabilityDispatchQuiescence (decoded : SyscallDecodeResult)
     (cap : Capability) (st : SystemState) : Prop where
   /-- **The scheduling links a final delete's context retire reads against**
-  (`schedContextLinkInvariant`): no thread holds a timeout budget, the binding
-  pair, and every context a replenishment queue holds is bound and queued on its
+  (`schedContextLinkInvariant`): the binding pair, and every context a replenishment queue holds is bound and queued on its
   holder's home core.  The retire reads a context's own links alone — bound to no
   thread, lent from none, heading no stack — and these are what make that the
   whole truth; the delete's own steps keep them
@@ -6731,7 +6730,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
                   simp only [hSet] at hStep
                   cases hStep
                   exact setIPCBufferOp_preserves_ipcInvariantFull executingCore st st' vtid _ _ _
-                    hObjInv hInv hPack.schedContextLinks.budgets hSet
+                    hObjInv hInv hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -7314,7 +7313,7 @@ purge under seL4's guard, the receive's return; `isActive` is kept).  The consum
 `Wait` on an active notification performs
 (`notificationWaitCrossCoreDispatchChecked`), so a receive and a wait that
 take a notification's word ask one transition. -/
-@[inline] def completeSignalArm (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def completeSignalArm (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (notifId : SeLe4n.ObjId) (executingCore : Concurrency.CoreId) : Kernel Unit :=
   fun st =>
     match notificationWaitCrossCoreDispatchChecked ctx notifId tid executingCore st with

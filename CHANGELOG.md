@@ -1,3 +1,52 @@
+## v0.37.219 — The budget-expiry IPC timeout pass, which never fires, is deleted; call, signal and donation-pop arms in place (WS-SX)
+
+Against v0.37.218: allocation pin rows 94 → 77, state holds 90 → 83; both
+compiled-reach lists stay empty and no pin gains a row.
+
+**The timeout pass never fires.**  `timerTickOnCorePrepared_currentContextPlaceableOnCore`
+proves, over every state meeting the invariants the tick entry reads (the same
+fact is `EntryPremises.placeable`), that core c's current thread's context names
+that thread as its bound thread and the thread is ready.  The exhausted
+context's bound thread is therefore the running thread, never a blocked one, so
+the pass had nothing to abort: a donation rebinds the context to the server it
+runs on, as seL4's `sc->scTcb` does.  seL4 MCS has no such pass; on an overrun it
+raises a timeout fault, which the SX69 row now adds alone.  Carrying the entry
+premises across a whole trace is the open WS-PK row.
+
+Deleted: the pass (`timeoutBlockedThreads`, `timeoutBlockedThreadStep`,
+`timeoutThread`), `abortPendingIpcOnEndpoint`, `timeoutAwareReceive`,
+`IpcTimeoutResult`, the timeout frame staging, `markRescheduleTargets`, the
+per-core `lastTimeoutErrors` diagnostic, `Timeout.lean` and
+`TimeoutAbortPreservation.lean`; then `TCB.timeoutBudget`, the `timedOut` flag,
+`allTimeoutBudgetsNone`, the `blockedThreadTimeoutConsistent` conjunct of
+`ipcInvariantFull` (12 → 11) and `timeoutBudgetFrame`.  No theorem gained a
+hypothesis.  Error code 42 (`ipcTimeout`) is ABI and stays.  Nine fixture lines
+of the removed timeout scenarios are dropped with their registry entries.  The
+website links `Timeout.lean`; the link manifest drops it, as the Robin Hood and
+service-registry removals did.
+
+**Call arms.**  The call's held-message fallback (`callRendezvousStaged`,
+`callDonatingStaged`) ran only for a message longer than four registers, which
+the route sends to the linking call first; the delivered forms are now
+unconditional, their equalities taking the short-message bound.  The call's
+staged rendezvous are recorded as non-executed transitions.
+
+**Signal completion.**  `completeSignalArm` compiles to the gated in-place wait
+(`completeSignalArmImpl`, `@[csimp]` through `notificationWaitGatedR_eq`), so the
+specification's wait, its pair returns and the message staging under it leave
+the kernel image and are proof-only; the gated wait's refusals use the
+out-of-line `invalidCapabilityZero`.
+
+**Held donation pop.**  `keepDonatedSchedContextWord` compiles to
+`keepDonatedSchedContextWordImpl` (`@[csimp]`): the context's head link and the
+holder's binding are rewritten in their slots once their tests have read them
+(`storedState_schedContext_eq_updateSchedContext`).
+
+The return-frame writes the suites call (`writeReturnFrameToTcb`,
+`writeDeliveredFrameToTcb`, `TCB.withReturnFrame`) are `@[inline]`, as the
+kernel already inlined them, so no kernel code is compiled for the suites
+alone.
+
 ## v0.37.218 — Restart as seL4-MCS does; delivered messages never held on a not-ready receiver (WS-SX)
 
 Against main (v0.37.217): allocation pin rows 120 → 94, state holds 96 → 90;

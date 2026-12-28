@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Безпека" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.218-blue" alt="Версія" />
+  <img src="https://img.shields.io/badge/version-0.37.219-blue" alt="Версія" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Ліцензія" /></a>
 </p>
@@ -91,8 +91,6 @@ seLe4n — мікроядро, побудоване з нуля на Lean 4. К�
 - **Пасивні сервери** — сервер працює на контексті планування, який йому
   передає клієнт під час IPC; `donationChainAcyclic` виключає циклічні
   передачі
-- **Тайм-аути IPC за бюджетом** — заблокований потік із вичерпаним бюджетом
-  видаляється з черги свого endpoint (`timeoutThread`)
 - **Планування за сталий час** — одна черга готових на домен і пріоритет з
   бітовою картою, як у seL4: вибір, додавання та вилучення потоку займають
   фіксовану кількість кроків, і доведено, що вибрано потік з найвищим
@@ -158,11 +156,11 @@ seLe4n — мікроядро, побудоване з нуля на Lean 4. К�
 
 | Атрибут | Значення |
 |---------|----------|
-| **Версія** | `0.37.218` |
+| **Версія** | `0.37.219` |
 | **Тулчейн Lean** | `v4.37.1` |
-| **Продуктовий код (Lean LoC)** | 684 060 рядків у 786 файлах |
-| **Тестовий код (Lean LoC)** | 85 077 рядків у 66 тест-сьютах |
-| **Доведені декларації** | 27 174 декларації theorem/lemma (нуль sorry/axiom) |
+| **Продуктовий код (Lean LoC)** | 677 710 рядків у 784 файлах |
+| **Тестовий код (Lean LoC)** | 84 853 рядки у 66 тест-сьютах |
+| **Доведені декларації** | 26 919 декларацій theorem/lemma (нуль sorry/axiom) |
 | **Крейти Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (обгортки простору користувача), `sele4n-hal` (апаратний шар ядра), `sele4n-lean-runtime` (середовище виконання Lean, яке компонують ядро й програми користувача) і хостовий тест `sele4n-lean-boundary` |
 | **Цільове обладнання** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Лінії завантаження** | Кожна лінія QEMU спершу завантажує образ Raspberry Pi 5 на машині `raspi5b` з [rpi5_machine](https://github.com/hatter6822/rpi5_machine), потім образ `virt` на машині `virt` QEMU |

@@ -847,8 +847,7 @@ theorem restartCancel_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st : System
   unfold restartCancel clearPendingStateValid clearPendingState
   exact (readyKeptStage.of_stage (S := S) hS1).trans hS1.1 fun hI _ =>
     (readyKeptExcept_updateTcb _ vtid.val (fun tcb => { tcb with
-          pendingMessage := none
-          timeoutBudget := none }) hI fun _ h => h).trans
+          pendingMessage := none }) hI fun _ h => h).trans
       (readyKeptExcept_updateTcb _ vtid.val (fun t => { t with threadState := .Inactive })
         (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) fun _ h => h)
 
@@ -878,29 +877,25 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
       have L := (hS3.1.trans hD3.1).trans
         ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
           (f := fun tcb => { tcb with
-            pendingMessage := none
-            timeoutBudget := none })
+            pendingMessage := none })
           (fun _ _ => rfl)).trans
           (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
             (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
       have r := (readyKeptStage.of_stage (S := S) hS3).trans hS3.1
         ((readyKeptStage.of_stage hD3).trans hD3.1 fun hI _ =>
           (readyKeptExcept_updateTcb _ vtid.val (fun tcb => { tcb with
-                pendingMessage := none
-                timeoutBudget := none }) hI fun _ h => h).trans
+                pendingMessage := none }) hI fun _ h => h).trans
             (readyKeptExcept_updateTcb _ vtid.val (fun t => { t with threadState := .Inactive })
               (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) fun _ h => h))
       have hRR := releaseRemoveThread_runQueueFrameStage
         (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
-              pendingMessage := none
-              timeoutBudget := none }).updateTcb vtid.val
+              pendingMessage := none }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) vtid.val
       have hY := SystemState.cancelYieldTo_runQueueStage (releaseRemoveThread
         (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
-              pendingMessage := none
-              timeoutBudget := none }).updateTcb vtid.val
+              pendingMessage := none }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) vtid.val) vtid.val
       unfold clearPendingStateValid clearPendingState at hStep
       exact r.trans L ((readyKeptStage.of_frame hRR).transFrame hRR

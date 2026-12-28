@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sécurité" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.218-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.219-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licence" /></a>
 </p>
@@ -93,8 +93,6 @@ points ci-dessous y renvoient.
 - **Serveurs passifs** — un serveur s'exécute sur le contexte d'ordonnancement
   que son client lui donne pendant l'IPC ; `donationChainAcyclic` exclut les
   donations circulaires
-- **Délais d'IPC pilotés par le budget** — un thread bloqué dont le budget est
-  épuisé est retiré de la file de son endpoint (`timeoutThread`)
 - **Ordonnancement en temps constant** — une file d'attente par domaine et
   priorité avec une table de bits, comme dans seL4 : choisir, insérer et retirer
   un thread prennent un nombre fixe d'étapes, et le choix est prouvé être le plus
@@ -164,11 +162,11 @@ points ci-dessous y renvoient.
 
 | Attribut | Valeur |
 |----------|--------|
-| **Version** | `0.37.218` |
+| **Version** | `0.37.219` |
 | **Chaîne d'outils Lean** | `v4.37.1` |
-| **LoC Lean de production** | 684 060 réparties sur 786 fichiers |
-| **LoC Lean de test** | 85 077 réparties sur 66 suites de tests |
-| **Déclarations prouvées** | 27 174 déclarations theorem/lemma (zéro sorry/axiom) |
+| **LoC Lean de production** | 677 710 réparties sur 784 fichiers |
+| **LoC Lean de test** | 84 853 réparties sur 66 suites de tests |
+| **Déclarations prouvées** | 26 919 déclarations theorem/lemma (zéro sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (enveloppes en espace utilisateur), `sele4n-hal` (la couche matérielle du noyau), `sele4n-lean-runtime` (le runtime Lean que lient le noyau et les programmes utilisateur), et le test hôte `sele4n-lean-boundary` |
 | **Matériel cible** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Voies de démarrage** | Chaque voie QEMU démarre d'abord l'image Raspberry Pi 5 sur la machine `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine), puis l'image `virt` sur la machine `virt` de QEMU |

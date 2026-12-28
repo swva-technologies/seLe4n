@@ -592,7 +592,7 @@ theorem finaliseReplyReturn_keepsLentContextHeads {s : SystemState} {x : SeLe4n.
       ∀ (holder : SeLe4n.ThreadId) (ht : TCB) (sd : SeLe4n.SchedContextId),
         (Lifecycle.Suspend.returnDonationToCancelledCaller s c t).objects[holder.toObjId]? =
           some (.tcb ht) → ht.schedContextBinding ≠ .donated sd c := by
-  obtain ⟨-, -, -, -, -, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, -, -, -, -, hRO, -, -⟩ := replyCallerFinalisable_parts hF
   have hCc : SeLe4n.ThreadId.linkIs r.callerCode c = true :=
     Lifecycle.Suspend.callerCode_of_replyRecordsCaller hX
       (Lifecycle.Suspend.replyRecordsCaller_of_linkage hFull.replyCallerLinkage.1
@@ -732,7 +732,7 @@ theorem finaliseReplyStep_keepsLentContextHeads {s : SystemState} {x : SeLe4n.Ob
     (hF : replyCallerFinalisable s x r c t = true) :
     lentContextHeadsLenderFrame
       (cancelIpcBlockingReclaimed c t s) := by
-  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hF
   obtain ⟨hW0, hNo⟩ := finaliseReplyReturn_keepsLentContextHeads hInv hFull hW hX hT hF
   have i0 := (FinaliseFrameAny.returnDonationToCancelledCaller s c t hInv).invExt
   have hCancel : loanWriteOff c (Lifecycle.Suspend.returnDonationToCancelledCaller s c t)

@@ -791,46 +791,11 @@ scenarios:
     function: runTimeoutEndpointTrace
     subsystem: IPC
     description: "endpointQueueRemove no-endpoint: SeLe4n.Model.KernelError.objectNotFound"
-  SCO-023:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutThread blocked: ready=true threadStateKept=true budgetCleared=true errCod"
-  SCO-024:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutThread not-found: SeLe4n.Model.KernelError.objectNotFound"
-  SCO-025:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutThread re-enqueue: in_runQueue=true"
   SCO-026:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runTimeoutEndpointTrace
     subsystem: IPC
     description: "endpointQueueRemove non-endpoint: SeLe4n.Model.KernelError.invalidCapability 0"
-  SCO-027:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutBlockedThreads: tid1_timed_out=true"
-  SCO-028:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutBlockedThreads non-matching: still_blocked=true"
-  SCO-029:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutAwareReceive timeout-detect: timedOut=true"
-  SCO-030:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutAwareReceive normal: error SeLe4n.Model.KernelError.endpointQueueEmpty"
   SCO-031:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runTimeoutEndpointTrace
@@ -846,16 +811,6 @@ scenarios:
     function: runTimeoutEndpointTrace
     subsystem: IPC
     description: "endpointQueueRemove receiveQ: head=tid2:true sendQ_unchanged:true"
-  SCO-034:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutThread blockedOnCall: ready=true errCode=true"
-  SCO-035:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runTimeoutEndpointTrace
-    subsystem: IPC
-    description: "timeoutBlockedThreads one context: tid1_ready=true tid2_still_blocked=true"
   SCD-001:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDonationTrace
