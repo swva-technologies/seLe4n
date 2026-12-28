@@ -1,0 +1,104 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+/-
+  seLe4n  - A Lean Microkernel
+  Copyright (C) 2026  Adam Hall
+  This program comes with ABSOLUTELY NO WARRANTY.
+  This is free software, and you are welcome to redistribute it
+  under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
+-/
+
+import SeLe4n.Kernel.WritesStage.KernelKept.Part2
+
+/-! # Kernel steps that record no physical write, part 3
+
+Continues `KernelKept/Part2.lean`; see `KernelKept/Part1.lean`. -/
+
+namespace SeLe4n.Kernel.LedgerKept
+open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
+open SeLe4n.Kernel.Concurrency (CoreId)
+
+set_option maxHeartbeats 600000 in
+theorem clearWokenReceiverStash_physicalWrites {st st' : SystemState} {a0 r0}
+    (h : SeLe4n.Kernel.clearWokenReceiverStash a0 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.clearWokenReceiverStash at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (clearWokenReceiverStash_physicalWrites (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+theorem clearWokenReceiverStash_physicalWritesDrained {st st' : SystemState} {a0 r0}
+    (h : SeLe4n.Kernel.clearWokenReceiverStash a0 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.clearWokenReceiverStash at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (clearWokenReceiverStash_physicalWritesDrained (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextBindPerform_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.SchedContextOps.schedContextBindPerform st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.SchedContextOps.schedContextBindPerform; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextBindPerform_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.SchedContextOps.schedContextBindPerform st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.SchedContextOps.schedContextBindPerform; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem maybeDonateSchedContext_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.maybeDonateSchedContext st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.maybeDonateSchedContext; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem maybeDonateSchedContext_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.maybeDonateSchedContext st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.maybeDonateSchedContext; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextReturnPerform_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.schedContextReturnPerform st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.schedContextReturnPerform; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextReturnPerform_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.schedContextReturnPerform st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.schedContextReturnPerform; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem maybeReturnSchedContext_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.maybeReturnSchedContext st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.maybeReturnSchedContext; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem maybeReturnSchedContext_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.maybeReturnSchedContext st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.maybeReturnSchedContext; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem writeReturnFrameToTcb_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.Architecture.writeReturnFrameToTcb st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.Architecture.writeReturnFrameToTcb; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem writeReturnFrameToTcb_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.Architecture.writeReturnFrameToTcb st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.Architecture.writeReturnFrameToTcb; ledger_pure
+
+set_option maxHeartbeats 600000 in
+theorem completeSignalArm_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 r0}
+    (h : SeLe4n.Kernel.completeSignalArm a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.completeSignalArm at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (completeSignalArm_physicalWrites (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+theorem completeSignalArm_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 a3 r0}
+    (h : SeLe4n.Kernel.completeSignalArm a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.completeSignalArm at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (completeSignalArm_physicalWritesDrained (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem setConsumed_physicalWrites (st : SystemState) (a1 a2 a3) :
+    (SeLe4n.Kernel.setConsumed st a1 a2 a3).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.setConsumed; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem setConsumed_physicalWritesDrained (st : SystemState) (a1 a2 a3) :
+    (SeLe4n.Kernel.setConsumed st a1 a2 a3).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.setConsumed; ledger_pure
+
+end SeLe4n.Kernel.LedgerKept

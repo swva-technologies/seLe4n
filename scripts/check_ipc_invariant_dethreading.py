@@ -336,6 +336,25 @@ MACHINERY_PINS = {
     ("SeLe4n/Kernel/WritesStage/Kept.lean", "macro_rules"): 2,
     ("SeLe4n/Kernel/WritesStage/IpcKept.lean", "macro_rules"): 94,
     ("SeLe4n/Kernel/WritesStage/SchedulingPoint.lean", "macro"): 2,
+    # The ledger bound's own tactics: `ledger_step` rules for the kernel steps'
+    # kept ledger lemmas (`KernelKept`, the delete loop's steps), the dispatch
+    # arms' `arm_leaf` tactic, and the IPC writers' two stage macros.  A tactic
+    # macro mints no declaration.
+    ("SeLe4n/Kernel/WritesStage/DeleteWrites.lean", "macro_rules"): 4,
+    ("SeLe4n/Kernel/WritesStage/DispatchWrites.lean", "syntax"): 1,
+    ("SeLe4n/Kernel/WritesStage/DispatchWrites.lean", "macro_rules"): 1,
+    ("SeLe4n/Kernel/WritesStage/IpcWrites.lean", "macro"): 2,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part1.lean", "macro_rules"): 10,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part3.lean", "macro_rules"): 4,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part4.lean", "macro_rules"): 14,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part5.lean", "macro_rules"): 6,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part6.lean", "macro_rules"): 4,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part7.lean", "macro_rules"): 4,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part8.lean", "macro_rules"): 4,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Tail1.lean", "macro_rules"): 4,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Tail2.lean", "macro_rules"): 32,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Tail3.lean", "macro_rules"): 12,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Tail4.lean", "macro_rules"): 2,
     # WS-SX SX53.2 part 7: the `asid_bindings_kept` tactic, which discharges
     # "this step binds no new ASID" (`SystemState.asidBindingsSub`) from the
     # step's keeping the pool table; a tactic macro mints no declaration.

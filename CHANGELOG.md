@@ -1,3 +1,37 @@
+## v0.37.230 — Every kernel entry's physical writes are bounded (ledger bound, step 2)
+
+**A bound per entry.**  From a drained start, each kernel entry hands the HAL
+a bounded number of physical writes: a syscall at most `armWriteBound` = 512
+(`syscallDispatchCrossCoreBracketedStepWords_ledger`), a fault or an unknown
+syscall one fault delivery's `maxExtraCaps + maxOverflowSlots`
+(`faultEntryStepState_ledger`, `unknownSyscallEntryStepState_ledger`), an
+interrupt one mask write (`interruptBracket_ledger`), a timer tick or a
+reschedule none (`timerTickBracket_ledger`, `rescheduleBracket_ledger`).  The
+FP/SIMD trap and the owner's release record nothing
+(`Architecture.fpAccessStateOnCore_pending`,
+`Architecture.fpReleaseOnCore_pending`), and every drain leaves the next entry
+a drained start (`Architecture.clearPhysicalWrites_drains`).  All lie under
+the buffer's 1,024 entries.  The theorems are in the kernel-guarantee census.
+
+**How.**  `WritesStage P k st st'` says a step appends at most `k` writes to
+the ledger's ghost list, each satisfying `P`; stages compose by adding bounds.
+Every kernel step has its stage lemma: the steps that record nothing keep both
+ledger fields (`KernelKept`, generated, plus `IpcKept`, `SchedulingKept`,
+`FinaliseKept`), the IPC writers append their exact stores (`IpcWrites`,
+`Message`, `Frames`), and the checked dispatch's arms are bounded one by one
+(`ArmWrites`, `DispatchWrites.dispatchSyscallChecked`).  The refusal states
+that end a ReplyRecv are bounded by their own counted inductions
+(`replyRecvTransferStoppedState`), since the generic induction cannot sum
+bounds.  The untyped side's VSpace, retype, delete and IRQ writers
+(`VSpaceWrites`, `RetypeWrites`, `DeleteWrites`, `IrqWrites`) came with v0.37.227.
+
+**Gates.**  No code changes.  The 67 lemmas no root reaches are deleted, with
+a copy of `syscallResolveCap_state` that duplicated
+`ReschedulePendingArms.Dispatch`'s; `MACHINERY_PINS` lists the ledger
+family's tactic macros.  The buffer still grows on a write past its size,
+which no entry now reaches; step 3 fixes its size, makes the count a word,
+deletes the growth path and bounds boot's own writes.
+
 ## v0.37.229 — R1 derived from the carve records: the retype rests on the carve placement (WS-UC UC8.2, last part)
 
 **R1 is a theorem.**  The retype's page step assumed R1, that the bytes a
