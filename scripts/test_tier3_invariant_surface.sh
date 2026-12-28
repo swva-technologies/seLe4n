@@ -3229,7 +3229,7 @@ run_negative_check "INVARIANT" rg -n '\b(bootSafeObjectCheck_admits_rpi5BootVSpa
 run_check "INVARIANT" rg -n '^def bootVSpaceAsidsDistinct \(config : PlatformConfig\) : Bool :=' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^      if bootVSpaceAsidsDistinct config then$' SeLe4n/Platform/Boot.lean
 # BP3.2 — untyped placement is a conjunct of `wellFormed`, with its own row.
-run_check "INVARIANT" rg -n -U 'objectBudgetRespected config && declaredCoreCountInRange config &&\n    untypedPlacementRespected config && bootRootTablesPlaced config &&\n    untypedCapabilitiesUnique config && bootIssuesNoInterruptHandler config &&\n    bootCapabilitiesNameInstalledObjects config && bootCapabilitiesNameObjectsOfTheirKind config &&\n    bootNotificationBindingsReciprocal config &&\n    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U 'objectBudgetRespected config && declaredCoreCountInRange config &&\n    untypedPlacementRespected config && bootRootTablesPlaced config &&\n    untypedCapabilitiesUnique config && bootIssuesNoInterruptHandler config &&\n    bootCapabilitiesNameInstalledObjects config && bootCapabilitiesNameObjectsOfTheirKind config &&\n    bootNotificationBindingsReciprocal config &&\n    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config &&\n    bootThreadSlotsHoldTheirKinds config$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -F '(untypedPlacementRespected config, untypedPlacementBootError)' SeLe4n/Platform/Boot.lean
 # WS-SX SX2 — every boot CNode capability's guard and its CNode's radix fit
 # the 64-bit address, a conjunct of `wellFormed` with its own row.
@@ -3269,7 +3269,7 @@ run_negative_check "INVARIANT" rg -n '\b(rootInvoke|rootInvocation|rootIpcBuffer
 # hands out no device untyped over them: the clause is in the placement
 # conjunct, and each binding names the windows it programs.
 run_check "INVARIANT" rg -n '^def untypedClearOfKernelDevices\b' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '          untypedClearOfKernel config\.machineConfig ut &&\n          untypedClearOfKernelDevices config\.machineConfig ut$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '          untypedClearOfKernel config\.machineConfig ut &&\n          untypedClearOfKernelDevices config\.machineConfig ut &&$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^    kernelDevices := mmioRegions$' SeLe4n/Platform/RPi5/Board.lean
 run_check "INVARIANT" rg -n '^    kernelDevices := qemuVirtMmioRegions$' SeLe4n/Platform/QemuVirt/Board.lean
 run_check "INVARIANT" rg -n '^theorem rpi5MemoryMapForConfig_ram_below_devices($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Board.lean
@@ -3405,11 +3405,14 @@ run_check "INVARIANT" rg -n -U '^              if !heapOk then\n                
 run_check "INVARIANT" rg -n -U '^@\[inline\] noncomputable def untypedRetypeAdmittedAt [^\n]*\n[^\n]*\n  req\.heapAdmitted st childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^noncomputable def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes ≤ st\.machine\.kernelHeapFreeBytes\) && st\.objects\.fits childId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 # The routed retype arm answers every refusal of the window from the checks'
-# words (`untypedRetypeWindowRefusalCodeW`) before any write, then makes the
-# carves in place (`untypedRetypeWindowResultCodeW`), so the general path (a second
+# words (`untypedRetypeWindowRefusalCodeW`) before any write, then resets the
+# untyped (`untypedRetypeResetK`, answering `preempted` through the
+# `retypeResetPreempted` exit in the state it reached while the region is
+# still being cleared) and makes the carves in place from
+# the reset's state (`untypedRetypeWindowResultCodeW`), so the general path (a second
 # decode) never runs for a carve; and a refusal crosses the boundary as scalar
 # words, building no frame or outcome.
-run_check "INVARIANT" rg -n -U '^            \(fun srcCnode srcSlot dstCnode dstSlot =>\n([ \t]*(--[^\n]*)?\n)*              match untypedRetypeWindowRefusalCodeW st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩\n                  k n args\.numObjects \(UInt64\.ofNat args\.numObjects\) with\n              \| some e => \.error \(e, st\)\n              \| none =>\n                \.ok \(\(\), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n\n                  dom core args\.numObjects \(UInt64\.ofNat args\.numObjects\) st\)\)\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
+run_check "INVARIANT" rg -n -U '^            \(fun srcCnode srcSlot dstCnode dstSlot =>\n([ \t]*(--[^\n]*)?\n)*              match untypedRetypeWindowRefusalCodeW st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩\n                  k n args\.numObjects \(UInt64\.ofNat args\.numObjects\) with\n              \| some e => \.error \(e, st\)\n              \| none =>\n([ \t]*(--[^\n]*)?\n)*                untypedRetypeResetK\n                  \(fun st1 => \.ok \(\(\), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode\n                    dstSlot k n dom core args\.numObjects \(UInt64\.ofNat args\.numObjects\) st1\)\)\n                  retypeResetPreempted ⟨srcCnode, srcSlot⟩ st\)\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_negative_check "INVARIANT" rg -n 'fun ke s => \(\(Architecture\.SyscallOutcome\.returns \(Architecture\.errorFrame ke\)\)\.words' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n -U 'def untypedNextVSpaceRoot[^\n]*\n  \{ asid := SeLe4n\.ASID\.invalid, tableBaseWord := \(untypedNextFrame ut idx\)\.base\.word, tableBased := true \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_ok_vspaceRoot($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
@@ -3447,7 +3450,7 @@ run_check "INVARIANT" rg -n '^theorem carveBaseAligned_alignedCarveIndex($|[ ({:
 run_check "INVARIANT" rg -n -U 'def CarveRequest\.carveIndex[^\n]*(\n([ \t][^\n]*)?)*  alignedCarveIndex req\.objectType req\.size ut idx' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_ok_tcb($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_stepCovers($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
-run_check "INVARIANT" rg -n -U 'def untypedRetypeFromCap[^\n]*(\n([ \t][^\n]*)?)*        \| \.ok \(src, dst\) => untypedRetypeWindow src dst req args\.numObjects st$' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n -U 'def untypedRetypeFromCap[^\n]*(\n([ \t][^\n]*)?)*        \| \.ok \(src, dst\) => untypedRetypeInvoke src dst req args\.numObjects st$' SeLe4n/Kernel/API.lean
 # A window's refusals all precede its writes, in seL4's order (every slot
 # empty, then the region for every object), and an admitted window's result is
 # a chain of carves at fresh ids, read from its refusal and the store's retype
@@ -3471,7 +3474,7 @@ run_negative_check "INVARIANT" rg -n '^theorem untypedRetypeWindowWrites_chain($
 # kernel's records.
 run_check "INVARIANT" rg -n -U '^def carveIdFresh \(st : SystemState\) \(childId : SeLe4n\.ObjId\) : Prop :=\n  st\.objects\[childId\]\? = none ∧\n    isIrqNodeObjId InterruptLineSet\.capacity childId = false ∧\n' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^def UntypedStage [^\n]*(\n([ \t][^\n]*)?)*      newObj\.objectType allocSize ut = true ∧\n    carveIdFresh st childId ∧\n    st. = untypedStageWrites authority' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^  \| carve \{st st1 st. : SystemState\} \(src dst : CSpaceAddr\) \(childId : SeLe4n\.ObjId\)\n      \(req : CarveRequest\) \(hF : carveIdFresh st childId\)\n      \(h : untypedRetypeObject src childId dst req st = \.ok \(\(\), st1\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
+run_check "INVARIANT" rg -n -U '^  \| carve \{st st1 st. : SystemState\} \(dst : CSpaceAddr\) \(childId : SeLe4n\.ObjId\)\n      \(req : CarveRequest\) \(hF : carveIdFresh st childId\) \(hDst : dst\.cnode\.word ≠ 0\)\n      \(h : untypedRetypeObject src childId dst req st = \.ok \(\(\), st1\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_check "INVARIANT" rg -n -U '^theorem of_kernelRecordsSound \(hB : Architecture\.proofLayerInvariantBundle st\)\n    \(hR : st\.kernelRecordsSound\) : MappingArmPremises st :=\n  ⟨hB\.2\.1, hR\.1, hB\.bookkeepingAgrees, hR\.2\.2⟩$' SeLe4n/Kernel/MappingRecordStage/Capability.lean
 run_check "INVARIANT" rg -n -U '^      exact untypedRetypeFromCap_mappingStage P\.retypeReady hStep$' SeLe4n/Kernel/MappingRecordStage/Dispatch.lean
 run_check "INVARIANT" rg -n -U '^      exact RecordsStage\.untypedRetypeFromCap P\.ready hStep$' SeLe4n/Kernel/KernelRecords/Dispatch.lean
@@ -3584,7 +3587,7 @@ run_check "INVARIANT" rg -n -U '^theorem untypedStage_preserves_capabilityInvari
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeObject_preserves_capabilityInvariantBundle(\n([ \t][^\n]*)?)*  have hInv1 := untypedStage_preserves_capabilityInvariantBundle [^\n]*(\n([ \t][^\n]*)?)*  have hCdt := cdt_addEdge_after_insert _ st2 src dst _ \.retype [^\n]*(\n([ \t][^\n]*)?)*  have hShape := treeShape_addEdge_after_fresh _ st2 src dst _ \.retype ' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
 run_check "INVARIANT" rg -n '^  \| cnode \(radixBits : Nat\) \(bounded : radixBits ≤ maxCSpaceDepth\)$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem maxCNodeRadixBits_le_maxCSpaceDepth : maxCNodeRadixBits ≤ maxCSpaceDepth := by decide$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^theorem untypedRetypeFromCap_preserves_capabilityInvariantBundle[^\n]*(\n([ \t][^\n]*)?)*  \(untypedRetypeFromCap_chain hReady h\)\.preserves\n    \(fun hP hF hC => untypedRetypeObject_preserves_capabilityInvariantBundle _ _ _ _ _ _ hP hF hC\)\n    \(fun _ hP => hP\) hInv$' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n -U '^theorem untypedRetypeFromCap_preserves_capabilityInvariantBundle[^\n]*(\n([ \t][^\n]*)?)*  \(untypedRetypeFromCap_chain hReady h\)\.preserves\n    \(fun _ => RetypeResetKeeps\.capabilityInvariantBundle _\)\n    \(fun hP hF hC => untypedRetypeObject_preserves_capabilityInvariantBundle _ _ _ _ _ _ hP hF hC\)\n    \(fun _ hP => hP\) hInv$' SeLe4n/Kernel/API.lean
 run_negative_check "INVARIANT" rg -n '\bdepthBounded\b' SeLe4n
 run_check "INVARIANT" rg -n '^  \| \.untypedRetype   => none$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^  \| untypedRetype\s*$' SeLe4n/Model/Object/Types.lean
@@ -4615,7 +4618,7 @@ run_check "INVARIANT" rg -n -U '^def residentTcbKeptOffCore \(e : CoreId\) \(pre
 run_check "INVARIANT" rg -n '^  residentTcbKept : residentTcbKeptOffCore e pre post$' SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean
 run_check "INVARIANT" rg -n -U '^def tcbsKept \(pre post : SystemState\) : Prop :=\n  ∀ t, \(pre\.getTcb\? t\)\.isSome → \(post\.getTcb\? t\)\.isSome$' SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean
 run_check "INVARIANT" rg -n -U '^    \(st : SystemState\) \(hObjInv : st\.objects\.invExt\) :\n    residentTcbKeptOffCore e st \(retireFinalObject ec target finalWord st\) :=' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
-run_check "INVARIANT" rg -n '^    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv⟩,$' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
+run_check "INVARIANT" rg -n '^    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv,$' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem of_tail($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
 run_check "INVARIANT" rg -n '^theorem settleThenActivateOnCore_residentsHaveTcbs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
 run_check "INVARIANT" rg -n '^theorem settleThenActivateAt_residentsHaveTcbs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
@@ -6446,13 +6449,9 @@ run_negative_check "INVARIANT" rg -n -U 'let irqs ← perCoreIrqCount core\n  le
 # The Rust half of the same relation: the subtype increments publish with
 # `Release` and the subtype loads take `Acquire`, so a snapshot read from
 # another PE sees the order the handler wrote.  The total stays `Relaxed`.
-# Per SITE, not per token: the same increment exists in the current-core and
-# the slice-addressed spelling, and one demoted to `Relaxed` must fail while
-# the other still carries `Release`.
+# Per SITE, not per token: each increment is pinned where it is written.
 run_check "INVARIANT" rg -n -U 'pub fn record_timer_tick\(\) -> u64 \{\n    current_per_cpu_stats\(\)\n        \.timer_tick_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
 run_check "INVARIANT" rg -n -U 'pub fn record_sgi_dispatch\(\) -> u64 \{\n    current_per_cpu_stats\(\)\n        \.sgi_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
-run_check "INVARIANT" rg -n -U 'pub fn record_timer_tick_in_slice\(slots: &\[PerCpuStats\], core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.timer_tick_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
-run_check "INVARIANT" rg -n -U 'pub fn record_sgi_dispatch_in_slice\(slots: &\[PerCpuStats\], core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.sgi_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
 run_check "INVARIANT" rg -n -U 'pub fn timer_tick_count_for\(core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.timer_tick_count\n        \.load\(Ordering::Acquire\)' rust/sele4n-hal/src/per_cpu_stats.rs
 run_check "INVARIANT" rg -n -U 'pub fn sgi_count_for\(core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.sgi_count\.load\(Ordering::Acquire\)' rust/sele4n-hal/src/per_cpu_stats.rs
 # NEGATIVE: a subtype increment that publishes nothing.
@@ -6539,7 +6538,7 @@ run_check "INVARIANT" rg -n '^private def runPerCoreTlbAccessFillChecks($|[ ({:\
 run_check "INVARIANT" rg -n '^noncomputable def VAddr.pageBase($|[ ({:\[\]])' SeLe4n/Prelude.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def lookupIPCBuffer[^\n]*(\n([ \t][^\n]*)?)*bufferFrameBase\? st isReceiver tcb\.ipcBufferCap tcb\.ipcBuffer" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_check "INVARIANT" rg -n -U '^@\[reducible\] noncomputable def TCB\.ipcBufferCap [^\n]*\n  t\.spaceCells\[2\]$' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def bufferFrameBase\?[^\n]*(\n([ \t][^\n]*)?)*if !f\.isDevice && cap\.rights\.mem \(if isReceiver then \.write else \.read\) then" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def bufferFrameBase\?[^\n]*(\n([ \t][^\n]*)?)*if !f\.isDevice && cap\.rights\.mem \(if isReceiver then \.write else \.read\) &&\n            buf\.word % 1024 == 0 then" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def ipcBufferReadMr[^\n]*(\n([ \t][^\n]*)?)*match lookupIPCBuffer false st tcb with" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_negative_check "INVARIANT" rg -n 'getVSpaceRoot\?|root\.lookup|ipcBufferSlotPage|firstPageSlots|overflowSecondRead' SeLe4n/Kernel/Architecture/IpcBufferRead.lean
 # WS-SM SM7.F.5: whole-bundle carriage across a `perCoreTlb` write.
@@ -6636,7 +6635,6 @@ run_check "INVARIANT" bash -c "! rg -q 'STATUS: staged' SeLe4n/Kernel/Architectu
 # SM7.D.1 granularity contract: the page operand vs the line-granular IC IVAU.
 run_check "INVARIANT" rg -n '^theorem icacheLinesPerPage_covers_page($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^pub fn ic_invalidate_page_inner_shareable' rust/sele4n-hal/src/cache.rs
-run_check "INVARIANT" rg -n '^pub const ICACHE_LINES_PER_PAGE' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n 'fn test_ic_invalidate_page_line_count' rust/sele4n-hal/src/cache.rs
 # SM7.D.1 emission ledger: the runtime gets the model's exact operand.
 run_check "INVARIANT" rg -n '^  icacheOwedCode : UInt8 := 0$' SeLe4n/Model/State.lean
@@ -6945,11 +6943,11 @@ run_negative_check "INVARIANT" rg -n '\b(rpi5RootTaskRamUntypeds|rpi5RootTaskRam
 run_check "INVARIANT" rg -n '^theorem rpi5RootTaskCNodeFor_slotsAddressable($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
 run_negative_check "INVARIANT" rg -n '\brpi5InitialObjects\b|\brpi5RootTaskCNode\b' SeLe4n tests
 # WS-BP BP5.1: the kernel image is one bare-metal binary, gated behind its own
-# feature so no ordinary build links it; its panic handler halts the SYSTEM
-# (never this PE alone); and `link.ld` reaches that binary's link, on a
+# feature so no ordinary build links it; its panic handler reports where it
+# failed and halts the SYSTEM (never this PE alone); and `link.ld` reaches that binary's link, on a
 # bare-metal target only.
 run_check "INVARIANT" rg -U -n '^\[\[bin\]\]\nname = "sele4n-kernel"\npath = "src/bin/sele4n_kernel\.rs"\nrequired-features = \["kernel_image"\]$' rust/sele4n-hal/Cargo.toml
-run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(_info: &core::panic::PanicInfo<._>\) -> ! \{\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
+run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(info: &core::panic::PanicInfo<._>\) -> ! \{\n    sele4n_hal::uart::report_panic\(info\.location\(\)\);\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
 run_check "INVARIANT" rg -U -n '^    if std::env::var\("CARGO_CFG_TARGET_OS"\)\.as_deref\(\) == Ok\("none"\) \{[^\n]*(\n([ \t][^\n]*)?)*?        println!\("cargo:rustc-link-arg-bin=sele4n-kernel=-T\{board_script\}"\);$' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n '^    let board_script = board_link_script\(&manifest_dir\);$' rust/sele4n-hal/build.rs
 # WS-BP BP5.2: with `hw_target` the image links the Lean archive AND the roots
@@ -9206,7 +9204,7 @@ run_check "INVARIANT" rg -n '^  fpContext : SeLe4n\.FpContext := default$' SeLe4
 run_check "INVARIANT" rg -n '^                       fpContext := default,$' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n '^  fpOwnerCode : WordVec numCores :=$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_load_eq_own_context($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
-run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_saves_owner($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
+run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_retry_of_owner($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
 # PR #904 (v0.36.41): a remotely vacated core's frame reaches its resident
 # thread, and every state-committing entry settles what the core resumes.  The
 # positives name the relation (the save keyed on the resident record; the settle
@@ -9308,7 +9306,7 @@ run_check "INVARIANT" rg -n '^theorem startInitialThreadOnCore_preserves_threadS
 run_check "INVARIANT" rg -n '^theorem startInitialThreadOnCore_preserves_runQueueBootSound($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
 run_check "INVARIANT" rg -n '^theorem initialThreadStartable_of_start_ne($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
 run_check "INVARIANT" rg -n '^  initialThreads : List SeLe4n\.ThreadId := \[\]$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -U -n '^    Except String IntermediateState :=\n  \(bootFromPlatformCheckedWithIdleThreadsFor cores config\)\.bind fun base =>\n    \(startInitialThreads config\.initialThreads base\)\.map fun started =>\n      linkBootCapabilities config\n        \(installRootServer config \(installIrqNodes \(irqNodeLineCount config\) started\)\)$' SeLe4n/Platform/Boot/InitialThreads.lean
+run_check "INVARIANT" rg -U -n '^    Except String IntermediateState :=\n  \(bootFromPlatformCheckedWithIdleThreadsFor cores config\)\.bind fun base =>\n    \(startInitialThreads config\.initialThreads base\)\.map fun started =>\n      linkBootCapabilities config \(markBootUntypedsFull config\n        \(installRootServer config \(installIrqNodes \(irqNodeLineCount config\) started\)\)\)$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -U -n '^      if initialThreadStartable ist\.state tid then\n        startInitialThreads rest \(startInitialThread ist tid\)\n      else\n        \.error unstartableInitialThreadBootError$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^  state := startInitialThreadOnCore ist\.state tid$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem startInitialThread_preserves_bootStartShape($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
@@ -9340,7 +9338,6 @@ run_check "INVARIANT" rg -n '^board_qemu_virt = \[\]$' rust/sele4n-hal/Cargo.tom
 # The reserved extent sits at the base of the board's RAM, and the boot tables
 # put `l2_ram` at that gigabyte, never at index 0.
 run_check "INVARIANT" rg -n '^pub const KERNEL_RESERVED_BASE: u64 = crate::board::BOARD\.ram_base;$' rust/sele4n-hal/src/mmu.rs
-run_check "INVARIANT" rg -n -U '^pub const fn in_kernel_reserved_extent\(addr: u64\) -> bool \{\n    addr\.wrapping_sub\(KERNEL_RESERVED_BASE\) < KERNEL_RESERVED_END - KERNEL_RESERVED_BASE\n\}$' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n '^    tables\.l1\[RAM_GIB\] = table_descriptor\(base_pa, L2_RAM_TABLE\);$' rust/sele4n-hal/src/mmu.rs
 run_negative_check "INVARIANT" rg -n 'tables\.l1\[0\] = table_descriptor' rust/sele4n-hal/src/mmu.rs
 # The `virt` link script is derived from `link.ld`: three board lines rewritten
@@ -9510,7 +9507,7 @@ run_check "INVARIANT" rg -n -U '^        if kind == RESTORE_KIND_IDLE \{\n      
 run_check "INVARIANT" rg -n -F -- '    first_reschedule(core_idx, crate::cpu::fatal_halt);' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n -U '^pub\(crate\) fn first_reschedule\(core_idx: usize, halt: fn\(\) -> !\) \{$' rust/sele4n-hal/src/smp.rs
 # The boot log says the topology check passed, and the lane requires it.
-run_check "INVARIANT" rg -n -F -- '"[boot] Phase 7: all {} declared PE(s) serve the kernel",' rust/sele4n-hal/src/boot.rs
+run_check "INVARIANT" rg -n -U '"\[boot\] Phase 7: all ",\n\s+running_cores,\n\s+" declared PE\(s\) serve the kernel"' rust/sele4n-hal/src/boot.rs
 run_check "INVARIANT" rg -n -F -- 'TOPOLOGY         | [boot] Phase 7: all 4 declared PE(s) serve the kernel' tests/fixtures/qemu_lean_boot_expected.txt
 # The lane: the Lean-linked image, four PEs, the clock counted in instructions,
 # until the fourth first idle dispatch; and the archive lane runs it, requiring
@@ -9557,11 +9554,14 @@ run_check "INVARIANT" rg -n -F -- 'secondary | [smp] core {N}: ready, entering k
 run_check "INVARIANT" rg -n -F -- 'boot | [boot] Phase 6: 3 secondary core(s) online (max requested: 4)' tests/fixtures/qemu_smp_bringup_expected.txt
 # A PE prints nothing before its own MMU is on: nothing stands between a
 # secondary's release wait and its MMU enable, and its first banner follows it.
-run_check "INVARIANT" rg -n -U '^    \}\n([ ]*\n)*    crate::mmu::init_mmu_secondary\(core_id\);\n    crate::kprintln!\("\[smp\] core \{core_id\}: entering per-core init"\);$' rust/sele4n-hal/src/smp.rs
-# A console line is one lock acquisition, and the retired two-`kprint!` body
-# must not come back.
+run_check "INVARIANT" rg -n -U '^    \}\n([ ]*\n)*    crate::mmu::init_mmu_secondary\(core_id\);\n    crate::kprintln!\("\[smp\] core ", core_id, ": entering per-core init"\);$' rust/sele4n-hal/src/smp.rs
+# A console line is one lock acquisition: every console macro is one call of
+# `print_values`, whose values and newline are written under one
+# `with_boot_uart`; and the retired two-`kprint!` body must not come back.
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -U '^        \$crate::uart::with_boot_uart\(\|uart\| \{\n            let _ = uart\.write_fmt\(format_args!\(\$\(\$arg\)\*\)\);\n            let _ = uart\.write_str\("\\n"\);\n        \}\);' rust/sele4n-hal/src/uart.rs
+run_check "INVARIANT" rg -n -U '^    with_boot_uart\(\|uart\| \{\n(        [^\n]*\n|            [^\n]*\n)*        for value in values \{\n            value\.write_to\(uart\);\n        \}\n        if newline \{\n            uart\.puts\(b"\\n"\);\n        \}\n    \}\);$' rust/sele4n-hal/src/uart.rs
+# shellcheck disable=SC2016
+run_check "INVARIANT" rg -n -U '^macro_rules! kprintln \{\n    \(\$\(\$arg:expr\),\* \$\(,\)\?\) => \{\{\n        \$crate::console_arguments_are_values!\(\$\(\$arg\),\*\);\n        \$crate::uart::print_values\(&\[\$\(&\$arg as &dyn \$crate::uart::ConsoleWrite\),\*\], false, true\)\n    \}\};$' rust/sele4n-hal/src/uart.rs
 # shellcheck disable=SC2016
 run_negative_check "INVARIANT" rg -n -U '\$crate::kprint!\(\$\(\$arg\)\*\);\n[ ]*\$crate::kprint!\("\\n"\);' rust/sele4n-hal/src/uart.rs
 run_check "INVARIANT" rg -n '^    fn a_printed_line_takes_the_console_lock_once\(\) \{$' rust/sele4n-hal/src/uart.rs
@@ -9623,7 +9623,7 @@ run_check "INVARIANT" rg -n '^pub const AGENT_SGI_INTID: u8 = 15;$' rust/sele4n-
 # stale probe, and a torn line a failure.
 run_check "INVARIANT" rg -n -F -- 'crate::kprintln!("[smp-test] SGI round-trip complete");' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -F -- 'crate::kprintln!("[smp-test] tlb-shootdown: stale translation removed");' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -F -- 'crate::kprintln!("[smp-test] kprintln-stress: every core printed {STRESS_LINES} lines");' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -F -- 'crate::kprintln_fmt!("[smp-test] kprintln-stress: every core printed {STRESS_LINES} lines");' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^pub const STRESS_LINES: u64 = 32;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -F -- 'if re.search(r".\[(smp|boot|sched|tick|smp-test|gic|kernel-entry|core \d)\] ", line):' scripts/qemu_exerciser_lib.sh
 run_check "INVARIANT" rg -n -F -- 'if acked < generation:' scripts/qemu_exerciser_lib.sh
@@ -9821,7 +9821,7 @@ run_check "INVARIANT" rg -n -U '^qemu_gate_boards "\$\{LEAN_KERNEL\}"\nfor board
 # log to the relations: the install allocated (more live allocations after it
 # than before), the heap's invariants hold at both points, and the install
 # precedes the release, which precedes every secondary's first line.
-run_check "INVARIANT" rg -n -U 'crate::lean_entry::report_heap_census\("the library initializer"\);\n\s+let permit = crate::lean_entry::enter_lean_kernel\(initialised, dtb_ptr\);\n\s+crate::kprintln!\("\[boot\] Phase 5: kernel state installed"\);\n\s+crate::kprintln!\(\n\s+"\[boot\] Phase 5: \{\} owed boot physical write\(s\) performed",\n\s+crate::ffi::boot_physical_writes\(\)\n\s+\);\n\s+crate::lean_entry::report_heap_census\("the install"\);' rust/sele4n-hal/src/boot.rs
+run_check "INVARIANT" rg -n -U 'crate::lean_entry::report_heap_census\("the library initializer"\);\n\s+let permit = crate::lean_entry::enter_lean_kernel\(initialised, dtb_ptr\);\n\s+crate::kprintln!\("\[boot\] Phase 5: kernel state installed"\);\n\s+crate::kprintln!\(\n\s+"\[boot\] Phase 5: ",\n\s+crate::ffi::boot_physical_writes\(\),\n\s+" owed boot physical write\(s\) performed"\n\s+\);\n\s+crate::lean_entry::report_heap_census\("the install"\);' rust/sele4n-hal/src/boot.rs
 run_check "INVARIANT" rg -n -F -- 'heap.check_invariants().map_err(|_| HeapFault::Corrupt)?;' rust/sele4n-hal/src/lean_heap.rs
 run_check "INVARIANT" rg -n -U 'let crate::lean_entry::SecondaryReleasePermit \{ \.\. \} = permit;\n\s+if !enabled\.load\(Ordering::Acquire\) \{\n\s+return 0;\n\s+\}\n(\s+//[^\n]*\n)*\s+crate::kprintln!\("\[smp\] releasing the secondaries under the install permit"\);' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n -F -- 'RELEASE          | [smp] releasing the secondaries under the install permit' tests/fixtures/qemu_lean_boot_expected.txt
@@ -9896,7 +9896,7 @@ run_check "INVARIANT" rg -n -U '^theorem SystemState\.bookkeepingAgreesBut\.coun
 run_check "INVARIANT" rg -n -U '^def SystemState\.idPoolsFresh \(st : SystemState\) : Prop :=\n  ∀ \(k : Nat\) \(p : ObjIdPool\), st\.idPools\[k\]\? = some p → ∀ x ∈ p\.free\.toList,\n    st\.objects\[x\]\? = none$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^theorem storeObject_preserves_bookkeepingAgrees \{p : SeLe4n\.ObjId → Prop\}\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n    \(hSome : \(st\.objects\[id\]\?\)\.isSome\)' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindowResult_preserves_bookkeepingAgrees \{src dst : CSpaceAddr\}\n    \{req : CarveRequest\} \{count : Nat\} \{st : SystemState\} \(hReady : st\.retypeReady\)\n    \(hR : untypedRetypeWindowRefusal st src dst req count = none\) :\n[^\n]*\n  have hInv := hReady\.objectsInv\n  have hB := hReady\.bookkeeping\n  have hD := untypedRetypeWindowRefusal_none_drawable hR$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
-run_check "INVARIANT" rg -n -U '    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hReady hR$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
+run_check "INVARIANT" rg -n -U '    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hRm hR\)$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_idPoolsCounted($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n -U '^    \(bootFromPlatformCheckedStartedFor_idPoolsSound cores config ist h\)\.2\n    \(bootFromPlatformCheckedStartedFor_idPoolsCounted cores hNodup config ist h\)$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n 'hRefill, hYield, ⟨ist\.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,$' SeLe4n/Platform/Boot.lean
@@ -9997,7 +9997,7 @@ run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_currentN
 run_check "INVARIANT" rg -n -U '^        let pending := post\.scheduler\.reschedulePending\n        let post := activateThreadOnCore \(CoreDispatch\.settleResidencyOnCore post c\) c\n        \(\(raisedAndFlag\.1\.union \(pending\.raised post\.scheduler\.reschedulePending\),$' SeLe4n/Kernel/PerCoreTimerEntry.lean
 run_check "INVARIANT" rg -n -U '^        let post := activateThreadOnCore \(CoreDispatch\.settleResidencyOnCore mid c\) c\n        \(\(rescheduleEntryPokes pending post\.scheduler\.reschedulePending c, ' SeLe4n/Kernel/PerCoreRescheduleEntry.lean
 run_check "INVARIANT" rg -n -U '^          let pending := mid\.scheduler\.reschedulePending\n          let post := activateThreadOnCore \(CoreDispatch\.settleResidencyOnCore mid c\) c\n          \(\(\(pending0\.raised pending\)\.union \(pending\.raised post\.scheduler\.reschedulePending\),$' SeLe4n/Kernel/FaultEntry.lean
-run_check "INVARIANT" rg -n -U '^        let tag := Architecture\.fpAccessTagOnCore st c live\n        let switched := Architecture\.fpAccessStateOnCore st c live\n        let ctx := Architecture\.fpLoadedContext switched c$' SeLe4n/Kernel/FaultEntry.lean
+run_check "INVARIANT" rg -n -U '^        let tag := Architecture\.fpAccessTagOnCore st c\n        let switched := Architecture\.fpAccessStateOnCore st c\n        let ctx := Architecture\.fpLoadedContext switched c$' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n -U '^    applyFpAccessTag tag ctx\n    Concurrency\.fireRaisedReschedules raised$' SeLe4n/Kernel/FaultEntry.lean
 # WS-ZA ZA6.31: the fault, unknown-syscall and FP/SIMD access entries take
 # ZA3.1's form: the raw core id decoded once, the restore target's parts, the
@@ -12449,10 +12449,11 @@ run_check "INVARIANT" rg -n '^#assert_decoder_arities ' SeLe4n/Testing/DecoderAr
 run_check "INVARIANT" rg -n '^tier1_targets\+=\(SeLe4n\.Testing\.DecoderArityCheck\)$' scripts/test_tier1_build.sh
 # WS-SX SX53.3 (D95): the internal codes are confined by a check over the
 # environment, not a theorem.  The invocation names both internal codes, the
-# decoders, the loop's two exits and the predicate the arm list is pinned to;
+# decoders, the runs' exits (every preemption exit, then the stuck exit last)
+# and the predicate the arm list is pinned to;
 # the two audit reads are trusted only through these statements.
 run_check "INVARIANT" rg -n -U '^#assert_internal_codes_confined\n  entries \[SeLe4n\.Kernel\.syscallEntryChecked, SeLe4n\.Kernel\.syscallEntryCheckedR,\n    SeLe4n\.Kernel\.syscallEntryRoutedWith\]\n  internal \[SeLe4n\.Model\.KernelError\.preempted, SeLe4n\.Model\.KernelError\.deleteStuck\]\n  mark SeLe4n\.Model\.KernelError\.isInternal\n  decoders \[SeLe4n\.Model\.KernelError\.ofDiscriminant\?, SeLe4n\.Model\.KernelError\.ofPayloadWords,\n    SeLe4n\.Kernel\.Architecture\.ofErrorLabel\?\]' SeLe4n/Testing/InternalCodeConfinement.lean
-run_check "INVARIANT" rg -n -U '^  exits \[SeLe4n\.Kernel\.deleteRunPreempted, SeLe4n\.Kernel\.deleteRunStuck\]\n  loops \[SeLe4n\.Kernel\.deleteLoopK, SeLe4n\.Kernel\.zombieDeleteRunK\]$' SeLe4n/Testing/InternalCodeConfinement.lean
+run_check "INVARIANT" rg -n -U '^  exits \[SeLe4n\.Kernel\.deleteRunPreempted, SeLe4n\.Kernel\.retypeResetPreempted,\n    SeLe4n\.Kernel\.deleteRunStuck\]\n  loops \[SeLe4n\.Kernel\.deleteLoopK, SeLe4n\.Kernel\.zombieDeleteRunK,\n    SeLe4n\.Kernel\.untypedRetypeResetK\]$' SeLe4n/Testing/InternalCodeConfinement.lean
 run_check "INVARIANT" rg -n '^  preemptible SeLe4n\.Kernel\.invocationPreemptible$' SeLe4n/Testing/InternalCodeConfinement.lean
 run_check "INVARIANT" rg -n '^tier1_targets\+=\(SeLe4n\.Testing\.InternalCodeConfinement\)$' scripts/test_tier1_build.sh
 run_check "INVARIANT" rg -n -U '^theorem auditReadWordRefusal_not_internal [^\n]*\n[^\n]*\n    \(auditReadWordRefusal ctx reader st opcode index chunk\)\.isInternal = false :=' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
@@ -13767,8 +13768,9 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 # Its Lean surface is the section `RwLock` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
-# WS-SM SM2.C.20 — RwLock refinement bridge surface anchors.
-# Its Lean surface is the section `RwLockRefinement` of tests/InvariantSurfaceChecks.lean,
+# WS-SM SM2.C-defer — the RwLock specification's execution, FIFO and
+# liveness surface.
+# Its Lean surface is the section `RwLockExecution` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
 # WS-SM SM2.D — LockBridge typed FFI wrapper + RAII combinator surface
@@ -13804,9 +13806,9 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 
 # The refinement bridge of the DEPLOYED queued lock.
 # `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`, so this covers the lock the
-# kernel actually runs.  `rwLockSim` relates only the writer bit and the
-# reader count; `queuedSim` adds what the FIFO spec is about — the abstract
-# `waiters` list against the half-open ticket interval, in order.
+# kernel actually runs.  `queuedSim` relates the holder words and what the
+# FIFO spec is about — the abstract `waiters` list against the half-open
+# ticket interval, in order.
 # Its Lean surface is the section `QueuedRwLockRefinement` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
@@ -19360,8 +19362,8 @@ run_check "INVARIANT" rg -n '^theorem BootLinks\.Sound\.foldl_done($|[ ({:\[\]])
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedWithIdleThreadsFor_bootSlotsListed($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem startInitialThreads_bootSlotsListed($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_negative_check "INVARIANT" rg -n '\b(bootFromPlatformUnchecked|proofLayerInvariantBundle_of_bootStartShape|bootFromPlatform_proofLayerInvariantBundle_general|bootFromPlatformCheckedWithIdleThreadsFor_proofLayerInvariantBundle|bootToRuntime_invariantBridge_checked)\b' SeLe4n/ tests/
-run_check "INVARIANT" rg -n -U '^  linkBootCapabilities qemuVirtBoundPlatformConfig\n    \(installRootServer qemuVirtBoundPlatformConfig\n      \(installIrqNodes \(irqNodeLineCount qemuVirtBoundPlatformConfig\) qemuVirtDeploymentStartedState\)\)$' SeLe4n/Platform/QemuVirt/Deployment.lean
-run_check "INVARIANT" rg -n -U '^  linkBootCapabilities \(rpi5BoundPlatformConfigAt v\)\n    \(installRootServer \(rpi5BoundPlatformConfigAt v\)\n      \(installIrqNodes \(irqNodeLineCount \(rpi5BoundPlatformConfigAt v\)\) \(rpi5DeploymentStartedStateAt v\)\)\)$' SeLe4n/Platform/RPi5/Deployment.lean
+run_check "INVARIANT" rg -n -U '^  linkBootCapabilities qemuVirtBoundPlatformConfig\n    \(markBootUntypedsFull qemuVirtBoundPlatformConfig\n      \(installRootServer qemuVirtBoundPlatformConfig\n        \(installIrqNodes \(irqNodeLineCount qemuVirtBoundPlatformConfig\) qemuVirtDeploymentStartedState\)\)\)$' SeLe4n/Platform/QemuVirt/Deployment.lean
+run_check "INVARIANT" rg -n -U '^  linkBootCapabilities \(rpi5BoundPlatformConfigAt v\)\n    \(markBootUntypedsFull \(rpi5BoundPlatformConfigAt v\)\n      \(installRootServer \(rpi5BoundPlatformConfigAt v\)\n        \(installIrqNodes \(irqNodeLineCount \(rpi5BoundPlatformConfigAt v\)\)\n          \(rpi5DeploymentStartedStateAt v\)\)\)\)$' SeLe4n/Platform/RPi5/Deployment.lean
 # WS-ZA ZA5.4 part 18 (v0.36.129): the tree shape holds every capability to a
 # live object and every capability naming another object than its parent below
 # that parent; boot refuses a configured capability naming an object it does
@@ -19377,7 +19379,7 @@ run_check "INVARIANT" rg -n '^   \(bootCapabilitiesNameInstalledObjects config, 
 run_check "INVARIANT" rg -n '^    bootNotificationBindingsReciprocal config &&$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^   \(bootNotificationBindingsReciprocal config, bootNotificationBindingBootError\),$' SeLe4n/Platform/Boot.lean
 # The diagnostic rows after the eleventh conjunct follow it in order.
-run_check "INVARIANT" rg -n -U '^   \(bootNotificationBindingsReciprocal config, bootNotificationBindingBootError\),\n   \(irqNodeIdsReserved config, irqNodeIdReservationBootError\),\n   \(bootCapabilitiesHaveCNodeGeometry config, bootCapabilityGeometryBootError\),\n   \(rootServerPlaced config, rootServerPlacementBootError\),\n   \(objIdRangesPlaced config, objIdRangePlacementBootError\),\n   \(bootUntypedsLabelled config, bootUntypedLabelBootError\),\n   \(bootAsidsPooled config, bootAsidPoolBootError\),\n   \(bootRootsAsidLabelled config, bootRootAsidLabelBootError\)\]$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^   \(bootNotificationBindingsReciprocal config, bootNotificationBindingBootError\),\n   \(irqNodeIdsReserved config, irqNodeIdReservationBootError\),\n   \(bootCapabilitiesHaveCNodeGeometry config, bootCapabilityGeometryBootError\),\n   \(rootServerPlaced config, rootServerPlacementBootError\),\n   \(objIdRangesPlaced config, objIdRangePlacementBootError\),\n   \(bootUntypedsLabelled config, bootUntypedLabelBootError\),\n   \(bootAsidsPooled config, bootAsidPoolBootError\),\n   \(bootRootsAsidLabelled config, bootRootAsidLabelBootError\),\n   \(bootThreadSlotsHoldTheirKinds config, bootThreadSlotKindBootError\)\]$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '^   \(bootIssuesNoInterruptHandler config, bootInterruptHandlerBootError\),\n   \(bootCapabilitiesNameInstalledObjects config, bootCapabilityDanglingBootError\),$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^  applyMachineConfig withObjects config\.machineConfig$' SeLe4n/Platform/Boot.lean
 # WS-ZA ZA5.5: the configure is routed on the register file, one overflow
@@ -19492,10 +19494,10 @@ run_negative_check "INVARIANT" rg -n '\b(irqHandlers|irqBound|irqTable|registerI
 # --- The interrupt nodes (WS-ZA ZA6.32, seL4's interrupt_irq_node) ---
 # The started stage installs one node per board line before it links the boot
 # capabilities, so a node exists at every boot that comes up.
-run_check "INVARIANT" rg -n -U '^  \(bootFromPlatformCheckedWithIdleThreadsFor cores config\)\.bind fun base =>\n    \(startInitialThreads config\.initialThreads base\)\.map fun started =>\n      linkBootCapabilities config\n        \(installRootServer config \(installIrqNodes \(irqNodeLineCount config\) started\)\)$' SeLe4n/Platform/Boot/InitialThreads.lean
+run_check "INVARIANT" rg -n -U '^  \(bootFromPlatformCheckedWithIdleThreadsFor cores config\)\.bind fun base =>\n    \(startInitialThreads config\.initialThreads base\)\.map fun started =>\n      linkBootCapabilities config \(markBootUntypedsFull config\n        \(installRootServer config \(installIrqNodes \(irqNodeLineCount config\) started\)\)\)$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_irqNodesFresh($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 # The node ids are the kernel's: a wellFormed conjunct, and the budget counts them.
-run_check "INVARIANT" rg -n -U '^    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config &&\n    bootThreadSlotsHoldTheirKinds config$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '^def objectBudgetRespected \(config : PlatformConfig\) : Bool :=\n  config\.initialObjects\.length \+ 1 \+ SeLe4n\.Kernel\.Concurrency\.numCores \+\n    InterruptLineSet\.capacity \+ rootServerPages ≤ maxObjects$' SeLe4n/Platform/Boot.lean
 # No resolved capability reaches a node.
 run_check "INVARIANT" rg -n '^theorem syscallResolveCap_ok_not_irqNode($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
@@ -19606,7 +19608,7 @@ run_check "INVARIANT" rg -n '^    interruptLineCount := qemuVirtGicSpiCount \+ 3
 run_check "INVARIANT" rg -n '^      interruptLineCount := config\.interruptLineCount \} \}$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootAndInitialisePlatform_checked_interruptLineCount($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def bootIssuesNoInterruptHandler \(' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '^    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config &&\n    bootThreadSlotsHoldTheirKinds config$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -F -- '++ [s!"gicIntIds {bootMapHex rpi5MachineConfig.interruptLineCount}"]' tests/
 run_check "INVARIANT" rg -n -F -- '++ [s!"gicIntIds {bootMapHex qemuVirtMachineConfig.interruptLineCount}"]' tests/
 run_check "INVARIANT" rg -n '^  SeLe4n\.Testing\.runOffBoardInterruptLineChecks$' tests/NegativeStateSuite.lean

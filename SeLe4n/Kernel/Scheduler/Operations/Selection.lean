@@ -424,11 +424,26 @@ theorem restoreIncomingContextOnCoreUnlessCurrent_getTcb? (st : SystemState) (c 
   unfold restoreIncomingContextOnCore
   split <;> rfl
 
+@[simp] theorem restoreIncomingContextOnCore_fpOwnerCode (st : SystemState) (c : CoreId)
+    (tid : SeLe4n.ThreadId) :
+    (restoreIncomingContextOnCore st c tid).machine.fpOwnerCode = st.machine.fpOwnerCode := by
+  unfold restoreIncomingContextOnCore
+  split <;> rfl
+
 /-- ...with the current-thread guard. -/
 @[simp] theorem restoreIncomingContextOnCoreUnlessCurrent_residentCode (st : SystemState)
     (c : CoreId) (tid : SeLe4n.ThreadId) :
     (restoreIncomingContextOnCoreUnlessCurrent st c tid).machine.residentCode =
       st.machine.residentCode := by
+  unfold restoreIncomingContextOnCoreUnlessCurrent restoreIncomingContextOnCore
+  split
+  · rfl
+  · split <;> rfl
+
+@[simp] theorem restoreIncomingContextOnCoreUnlessCurrent_fpOwnerCode (st : SystemState)
+    (c : CoreId) (tid : SeLe4n.ThreadId) :
+    (restoreIncomingContextOnCoreUnlessCurrent st c tid).machine.fpOwnerCode =
+      st.machine.fpOwnerCode := by
   unfold restoreIncomingContextOnCoreUnlessCurrent restoreIncomingContextOnCore
   split
   · rfl

@@ -83,7 +83,6 @@ SeLe4n.Kernel.sumReplenishments_nil	a closed statement over concrete definitions
 SeLe4n.Kernel.syscallDelegates_irqControlGet	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.bootTableCapacity_eq_pow	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.default_objectCount_le_maxObjects	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Model.default_pendingPhysicalWrites	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.mkEmptyIntermediateState_valid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.ObjId.default_eq_sentinel	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.ObjId.sentinel_isReserved	a closed statement over concrete definitions: elaborating it is a build-time check

@@ -32,18 +32,17 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-! ### The dispatch premises across register writes -/
 
-/-- A step that writes no object, keeps the scheduler, the derivation tree and
-the bookkeeping ghosts keeps the dispatch premises. -/
+/-- A step that writes no object and keeps the scheduler and the bookkeeping
+ghosts keeps the dispatch premises. -/
 theorem RecordsArmPremises.of_objects_scheduler_eq {s s' : SystemState}
     (hO : s'.objects = s.objects) (hS : s'.scheduler = s.scheduler) (P : RecordsArmPremises s)
-    (hC : s'.cdt = s.cdt)
     (hK : SystemState.ghostsKept s' s := by ghosts_kept) :
     RecordsArmPremises s' := by
   have hG : ∀ t, s'.getTcb? t = s.getTcb? t := fun t => by unfold SystemState.getTcb?; rw [hO]
   have F := finalisingDeleteBundle.of_objects_scheduler_eq hO hS P.deletes.2
   refine ⟨⟨ipcReachable_of_bundle F ((ReachLinkFrame.of_objects_eq hO hS).preserves
     P.deletes.1.reachQueueInvariant), F⟩, fun t tcb ht hI => ?_,
-    P.ready.of_tables_eq hO hC hK⟩
+    P.ready.of_tables_eq hO hK⟩
   rw [hG] at ht
   have Q := P.inactiveQuiescent t tcb ht hI
   exact ⟨fun x hx => Q.ready x (by rw [← hG]; exact hx),
@@ -132,7 +131,7 @@ theorem syscallEntryChecked_recordsStage {ctx : LabelingContext}
   exact (RecordsStage.of_frameK fun hI =>
     RecordsFrame.of_objects_eq (st' := st) hI rfl rfl).trans
     (dispatchSyscallChecked_recordsStage ctx decoded tid e _ st'
-      (RecordsArmPremises.of_objects_scheduler_eq (s := st) rfl rfl P rfl) (hR e tid hCur) h)
+      (RecordsArmPremises.of_objects_scheduler_eq (s := st) rfl rfl P) (hR e tid hCur) h)
 
 /-- The nothing-received outcome keeps the records: a placement deschedule where
 the pop handed a context back. -/
@@ -531,11 +530,10 @@ theorem perCoreRescheduleEntryState_preserves_kernelRecordsSound (coreId : UInt6
 
 /-- **The FP/SIMD entry preserves the records.** -/
 theorem fpAccessEntryState_preserves_kernelRecordsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hK : st.kernelRecordsSound) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hK : st.kernelRecordsSound) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).kernelRecordsSound :=
-  fpAccessEntryState_recordsStage coreId frame live st hK
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).kernelRecordsSound :=
+  fpAccessEntryState_recordsStage coreId frame st hK
 
 /-- **The interrupt entry preserves the records**, from the reachable state the
 step runs from. -/

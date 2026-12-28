@@ -112,10 +112,26 @@ migration set no core's resident thread. -/
   repeat' split
   all_goals simp
 
+@[simp] theorem configureResumeBound_fpOwnerCode (st : SystemState) (t : SeLe4n.ThreadId)
+    (sc : SchedContext) :
+    (SchedContextOps.configureResumeBound st t sc).machine.fpOwnerCode =
+      st.machine.fpOwnerCode := by
+  unfold SchedContextOps.configureResumeBound
+  dsimp only
+  repeat' split
+  all_goals simp
+
 @[simp] theorem migrateRunQueueBucketOnCore_residentCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (c : CoreId) :
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore st tid p c).machine.residentCode =
       st.machine.residentCode := by
+  unfold SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
+  split <;> simp
+
+@[simp] theorem migrateRunQueueBucketOnCore_fpOwnerCode (st : SystemState) (tid : SeLe4n.ThreadId)
+    (p : SeLe4n.Priority) (c : CoreId) :
+    (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore st tid p c).machine.fpOwnerCode =
+      st.machine.fpOwnerCode := by
   unfold SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
   split <;> simp
 
@@ -149,10 +165,11 @@ theorem stepCovers_of_keys_slots {e : CoreId} {pre post : SystemState}
         post.scheduler.currentOnCore c = pre.scheduler.currentOnCore c))
     (hMono : reschedulePendingMonotone e pre post) (hKept : currentKeptOffCore e pre post)
     (hResK : residentKeptOffCore e pre post := by resident_kept)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFpK : fpOwnerKeptOffCore e pre post := by fp_owner_kept) :
     stepCovers e pre post :=
   ⟨reschedulePendingCovers_of_frame hKeys hElig hSlots, hMono, hKept, hResK, hBank,
-    (tcbsKept.of_views hKeys).residentTcbKept⟩
+    (tcbsKept.of_views hKeys).residentTcbKept, hFpK⟩
 
 /-- **A release-queue edit covers**: it writes the contexts' release links and
 the release-queue slots alone, which no key input, run queue, current slot or
@@ -161,6 +178,7 @@ theorem stepCovers_of_releaseOnlyWrite (e : CoreId) {st st' : SystemState}
     (hW : st'.releaseOnlyWrite st) (hA : st'.objectsAgreeOffReleaseLinks st) :
     stepCovers e st st' := by
   apply stepCovers_of_keys_slots (hResK := residentKeptOffCore_of_eq (by rw [hW.1]))
+    (hFpK := fpOwnerKeptOffCore_of_eq (by rw [hW.1]))
     (hBank := banksKeptOffCore_of_eq (by rw [hW.1]))
     (schedKeyView_eq_of_keyInputsEq (keyInputsEq_of_objectsAgreeOffReleaseLinks hA))
     (budgetEligibleView_eq_of_keyInputsEq (keyInputsEq_of_objectsAgreeOffReleaseLinks hA))
@@ -526,6 +544,7 @@ theorem configureResumeBound_stepCovers (e : CoreId) (st : SystemState) (t : SeL
     (sc : SchedContext) : stepCovers e st (SchedContextOps.configureResumeBound st t sc) := by
   have hA := SchedContextOps.configureResumeBound_objectsAgreeOffRunLinks st t sc
   apply stepCovers_of_keys_slots (hResK := residentKeptOffCore_of_eq (by simp))
+    (hFpK := fpOwnerKeptOffCore_of_eq (by simp))
     (hBank := banksKeptOffCore_of_eq (by simp))
     (schedKeyView_of_objectsAgreeOffRunLinks hA)
     (budgetEligibleView_of_objectsAgreeOffRunLinks hA)
@@ -624,6 +643,8 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
           rw [storeObject_machine_eq _ _ _ _ hStore, SchedContextOps.purgeReplenishment_machine]
         have hBkSt : stStored.machine.coreRegs = st.machine.coreRegs := by
           rw [storeObject_machine_eq _ _ _ _ hStore, SchedContextOps.purgeReplenishment_machine]
+        have hFpSt : stStored.machine.fpOwnerCode = st.machine.fpOwnerCode := by
+          rw [storeObject_machine_eq _ _ _ _ hStore, SchedContextOps.purgeReplenishment_machine]
         have hFlSt : ∀ c, stStored.scheduler.reschedulePendingOnCore c =
             st.scheduler.reschedulePendingOnCore c := by
           intro c; rw [hSchedSt]
@@ -663,7 +684,8 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
             (fun c _ => Or.inr ⟨fun t ht => by rwa [hRqSt] at ht, hCurSt c⟩),
            fun c _ h => by rw [hFlSt]; exact h, currentKeptOffCore_of_eq fun c _ => hCurSt c, residentKeptOffCore_of_eq hResSt,
              banksKeptOffCore_of_eq hBkSt,
-             (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept⟩
+             (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept,
+             fpOwnerKeptOffCore_of_eq hFpSt⟩
         split at hStep
         · rename_i hBT
           cases hStep
@@ -693,6 +715,9 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
           have hBkSt : (stStored.releasePlace (determineTargetCore st boundTid)
               ⟨vScId.val.word⟩).machine.coreRegs = st.machine.coreRegs := by
             rw [hWP.1]; exact hBkSt
+          have hFpSt : (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).machine.fpOwnerCode = st.machine.fpOwnerCode := by
+            rw [hWP.1]; exact hFpSt
           have hFlSt : ∀ c, (stStored.releasePlace (determineTargetCore st boundTid)
               ⟨vScId.val.word⟩).scheduler.reschedulePendingOnCore c =
               st.scheduler.reschedulePendingOnCore c := fun c => by
@@ -710,7 +735,7 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
             (budgetEligibleView_eq_of_keyInputsEq
               (keyInputsEq_of_objectsAgreeOffReleaseLinks hAP) t).trans (hEligSt t hNo)
           generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ = stP
-            at hStep hInvSt hGetSt hRqSt hCurSt hFlSt hKeySt hEligSt hResSt hBkSt
+            at hStep hInvSt hGetSt hRqSt hCurSt hFlSt hKeySt hEligSt hResSt hBkSt hFpSt
           have hNoReader : (∀ t tcb, st.getTcb? t = some tcb →
               tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
               stepCovers e st stP := fun hNo =>
@@ -718,7 +743,8 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
               (fun c _ => Or.inr ⟨fun t ht => by rwa [hRqSt] at ht, hCurSt c⟩),
              fun c _ h => by rw [hFlSt]; exact h, currentKeptOffCore_of_eq fun c _ => hCurSt c, residentKeptOffCore_of_eq hResSt,
              banksKeptOffCore_of_eq hBkSt,
-             (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept⟩
+             (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept,
+             fpOwnerKeptOffCore_of_eq hFpSt⟩
           split at hStep
           · rename_i boundTcb hBound
             cases hStep
@@ -746,7 +772,8 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
                 residentKeptOffCore_of_eq (by rw [markCandidacyGainFor_machine]; exact hResSt),
                 banksKeptOffCore_of_eq (by rw [markCandidacyGainFor_machine]; exact hBkSt),
                 ((tcbsKept.of_getTcb? (pre := st) (post := stP) hGetSt).trans
-                  (tcbsKept.of_objects_eq (markCandidacyGainFor_objects _ _ _))).residentTcbKept⟩,
+                  (tcbsKept.of_objects_eq (markCandidacyGainFor_objects _ _ _))).residentTcbKept,
+                fpOwnerKeptOffCore_of_eq (by rw [markCandidacyGainFor_machine]; exact hFpSt)⟩,
                 by rw [markCandidacyGainFor_objects]; exact hInvSt⟩
             exact ⟨stepCovers_trans hX.1 (configureResumeBound_stepCovers e _ _ _),
               SchedContextOps.configureResumeBound_objects_invExt _ _ _ hX.2⟩
@@ -859,7 +886,7 @@ theorem spendBudgetKeyHook_stepCovers (st : SystemState) (e : CoreId)
         rw [replenishOnCore_getTcb?,
           SystemState.rewriteObject_schedContext_getTcb? _ _ _ _ hObjInv]).trans
       ((tcbsKept.of_runLinks (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ e tid _)).trans
-        (tcbsKept.of_objects_eq (markKeyChangeFor_objects _ _ _))))).residentTcbKept⟩, ?_⟩
+        (tcbsKept.of_objects_eq (markKeyChangeFor_objects _ _ _))))).residentTcbKept, by fp_owner_kept⟩, ?_⟩
   · rw [schedKeyView_of_objectsAgreeOffRunLinks
       (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ e tid _) t,
       schedKeyView_eq_of_keyInputsEq
@@ -1086,7 +1113,7 @@ theorem schedContextBindPerform_stepCovers (st : SystemState) (vScId : SeLe4n.Va
   -- WS-SX SX6.4: the bind writes the two links alone, so no thread's key
   -- moves; the placement of a parked thread flags its core.
   refine ⟨stepCovers_trans ⟨reschedulePendingCovers_of_keysKept (fun t => ?_)
-    (fun _ _ _ t _ => ?_) ?_, ?_, ?_, by resident_kept, by bank_kept, ?bindTcbs⟩
+    (fun _ _ _ t _ => ?_) ?_, ?_, ?_, by resident_kept, by bank_kept, ?bindTcbs, by fp_owner_kept⟩
     (releasePlace_stepCovers e _ _ _), ?_⟩
   case bindTcbs =>
     refine tcbsKept.residentTcbKept ((tcbsKept.of_getTcb? (post := st.rewriteObject
@@ -1204,7 +1231,7 @@ theorem stepCovers_of_schedSlots {e : CoreId} (st : SystemState) (s : SchedulerS
   ⟨reschedulePendingCovers_of_frame (fun _ => rfl) (fun _ => rfl)
     (fun c _ => (hC c).imp id fun h => ⟨fun _ ht => ht, h⟩), fun c _ h => hM c h,
     fun c _ t ht => hK c t ht, residentKeptOffCore_refl e st, banksKeptOffCore_refl e st,
-    (tcbsKept.refl st).residentTcbKept⟩
+    (tcbsKept.refl st).residentTcbKept, by fp_owner_kept⟩
 
 theorem priorityRescheduleOnCore_invExt (e : CoreId) (st st' : SystemState)
     (running? : Option CoreId) (sp : Bool) (sgi? : Option (CoreId × SgiKind))
@@ -1355,7 +1382,7 @@ theorem unbindTail_stepCovers (e : CoreId) (st1 : SystemState) (vScId : SeLe4n.V
         ((tcbsKept.of_runLinks
           (SchedContextOps.schedContextUnbindQueueStage_objectsAgreeOffRunLinks _ _ _ _ _)).trans
           ((tcbsKept.of_getTcb? fun t => SchedContextOps.purgeReplenishment_getTcb? _ _ t).trans
-            (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _)))))).residentTcbKept⟩
+            (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _)))))).residentTcbKept, by fp_owner_kept⟩
   · exact slots_bridge hA2
       (by simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler])
       (unbindTailStage_slots _ _ _ _ _ _ c)
@@ -1410,7 +1437,8 @@ theorem schedContextUnbind_stepCovers (st st' : SystemState) (vScId : SeLe4n.Val
           (budgetEligibleView_eq_of_keyInputsEq hK2)
           (fun c _ t ht => ?_) (fun c _ => ?_) (fun c _ hF => ?_)
           (hRes := by erw [SchedContextOps.purgeReplenishment_machine]; rfl)
-          (hBank := banksKeptOffCore_of_eq (by erw [SchedContextOps.purgeReplenishment_machine]; rfl)), ?_⟩
+          (hBank := banksKeptOffCore_of_eq (by erw [SchedContextOps.purgeReplenishment_machine]; rfl))
+          (hFp := by erw [SchedContextOps.purgeReplenishment_machine]; rfl), ?_⟩
         · rw [SystemState.queuedOn_of_getTcb? (SchedContextOps.purgeReplenishment_getTcb? _ _ t),
             (SystemState.RunCoresAgree.rewriteObject_not_tcb hAdm hObjInv
               (fun t h => by rw [hScRaw] at h; cases h) (fun t h => by cases h)).queuedOn] at ht
@@ -1486,6 +1514,7 @@ theorem applyPriorityChangeOnCore_stepCovers (st st' : SystemState) (tid : SeLe4
         (reprioritiseThread_bindingsAgree st tid tcb p hInv))) hT)
     (residentKeptOffCore_of_eq (by rw [← hMid]; simp))
     (banksKeptOffCore_of_eq (by rw [← hMid]; simp))
+    (fpOwnerKeptOffCore_of_eq (by rw [← hMid]; simp))
   have hInvMk : (markKeyChangeFor mid tid tcb.schedKey).objects.invExt := by
     rw [markKeyChangeFor_objects, ← hMid]
     exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ _ _ _ hInvU

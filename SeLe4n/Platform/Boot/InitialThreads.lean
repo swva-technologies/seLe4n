@@ -11,6 +11,7 @@ import SeLe4n.Platform.Boot
 import SeLe4n.Platform.Boot.CapabilityLinks
 import SeLe4n.Platform.Boot.IrqNodes
 import SeLe4n.Platform.Boot.RootServer
+import SeLe4n.Platform.Boot.UntypedsFull
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement
 
 /-!
@@ -101,14 +102,16 @@ installed before the linking (`installIrqNodes`, seL4's `init_irqs` creating
 `intStateIRQNode`), at ids no configured object holds (`irqNodeIdsReserved`, a
 `wellFormed` conjunct; `bootFromPlatformCheckedStartedFor_irqNodesFresh`), and
 (WS-SX SX5.3) the root task's IPC buffer built after them (`installRootServer`,
-seL4's `create_ipcbuf_frame_cap` and `create_it_pt_cap`). -/
+seL4's `create_ipcbuf_frame_cap` and `create_it_pt_cap`), and (WS-UC UC8) its
+untyped capabilities set full before the linking (`markBootUntypedsFull`, seL4's
+`MAX_FREE_INDEX`), so the first retype through each resets it. -/
 def bootFromPlatformCheckedStartedFor
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig) :
     Except String IntermediateState :=
   (bootFromPlatformCheckedWithIdleThreadsFor cores config).bind fun base =>
     (startInitialThreads config.initialThreads base).map fun started =>
-      linkBootCapabilities config
-        (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
+      linkBootCapabilities config (markBootUntypedsFull config
+        (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))
 
 -- ============================================================================
 -- §2  The stage's shape
@@ -137,8 +140,8 @@ theorem bootFromPlatformCheckedStartedFor_of_nil
     (h : config.initialThreads = []) :
     bootFromPlatformCheckedStartedFor cores config =
       (bootFromPlatformCheckedWithIdleThreadsFor cores config).map fun base =>
-        linkBootCapabilities config
-          (installRootServer config (installIrqNodes (irqNodeLineCount config) base)) := by
+        linkBootCapabilities config (markBootUntypedsFull config
+          (installRootServer config (installIrqNodes (irqNodeLineCount config) base))) := by
   unfold bootFromPlatformCheckedStartedFor
   rw [h]
   cases bootFromPlatformCheckedWithIdleThreadsFor cores config <;> rfl
@@ -162,8 +165,8 @@ theorem bootFromPlatformCheckedStartedFor_of_idle
     (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok base) :
     bootFromPlatformCheckedStartedFor cores config =
       (startInitialThreads config.initialThreads base).map fun started =>
-        linkBootCapabilities config
-          (installRootServer config (installIrqNodes (irqNodeLineCount config) started)) := by
+        linkBootCapabilities config (markBootUntypedsFull config
+          (installRootServer config (installIrqNodes (irqNodeLineCount config) started))) := by
   unfold bootFromPlatformCheckedStartedFor
   rw [h]
   rfl
@@ -177,8 +180,8 @@ theorem bootFromPlatformCheckedStartedFor_ok
     (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
     ∃ base started, bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok base ∧
       startInitialThreads config.initialThreads base = .ok started ∧
-      ist = linkBootCapabilities config
-        (installRootServer config (installIrqNodes (irqNodeLineCount config) started)) := by
+      ist = linkBootCapabilities config (markBootUntypedsFull config
+        (installRootServer config (installIrqNodes (irqNodeLineCount config) started))) := by
   unfold bootFromPlatformCheckedStartedFor at h
   cases hB : bootFromPlatformCheckedWithIdleThreadsFor cores config with
   | error e => rw [hB] at h; cases h
@@ -629,10 +632,12 @@ theorem bootFromPlatformCheckedStartedFor_objectIndex_length_le
   have hN : (irqNodeEntries (irqNodeLineCount config)).length ≤ InterruptLineSet.capacity := by
     simp only [irqNodeEntries, List.length_map, List.length_range, irqNodeLineCount]
     exact Nat.min_le_right _ _
-  have hL : (linkBootCapabilities config
-      (installRootServer config (installIrqNodes (irqNodeLineCount config) started))).state.objectIndex =
+  have hL : (linkBootCapabilities config (markBootUntypedsFull config
+      (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))).state.objectIndex =
       (installRootServer config (installIrqNodes (irqNodeLineCount config) started)).state.objectIndex := by
     rw [linkBootCapabilities_fields]
+    show (markBootUntypedsFull config _).state.objectIndex = _
+    rw [markBootUntypedsFull_fields]
   have hR := installRootServer_objectIndex_length_le config
     (installIrqNodes (irqNodeLineCount config) started)
   rw [hL]
@@ -702,10 +707,12 @@ theorem bootFromPlatformCheckedStartedFor_asidsPooled
       (fun i tid _ hQ => by
         show (startInitialThreadOnCore i.state tid).asidPools = _
         rw [startInitialThreadOnCore_asidPools]; exact hQ) _ _ _ hStart rfl
-  have hT : (linkBootCapabilities config (installRootServer config
-      (installIrqNodes (irqNodeLineCount config) started))).state.asidPools =
+  have hT : (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config
+      (installIrqNodes (irqNodeLineCount config) started)))).state.asidPools =
       AsidPoolTable.withPools (bootPoolPairs config.initialObjects) := by
     rw [linkBootCapabilities_fields]
+    show (markBootUntypedsFull config _).state.asidPools = _
+    rw [markBootUntypedsFull_fields]
     simp only [installRootServer_asidPools, installIrqNodes_asidPools, hS]
     exact bootFromPlatformCheckedWithIdleThreadsFor_asidPools cores config base hBase
   refine ⟨hT, hP.1, fun e he r hr => ?_⟩
@@ -924,22 +931,26 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   have hPl := config.wellFormed_objIdRangesPlaced
     (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase)
-  have hPools : (linkBootCapabilities config (installRootServer config
-      (installIrqNodes (irqNodeLineCount config) started))).state.idPools =
-      bootIdPools config.objIdRanges (installRootServer config
-        (installIrqNodes (irqNodeLineCount config) started)).state := by
+  have hPools : (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config
+      (installIrqNodes (irqNodeLineCount config) started)))).state.idPools =
+      bootIdPools config.objIdRanges (markBootUntypedsFull config (installRootServer config
+        (installIrqNodes (irqNodeLineCount config) started))).state := by
     rw [linkBootCapabilities_state]
-  have hIdx : (linkBootCapabilities config (installRootServer config
-      (installIrqNodes (irqNodeLineCount config) started))).state.objectIndex =
-      (installRootServer config (installIrqNodes (irqNodeLineCount config) started)).state.objectIndex := by
+  have hIdx : (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config
+      (installIrqNodes (irqNodeLineCount config) started)))).state.objectIndex =
+      (markBootUntypedsFull config (installRootServer config
+        (installIrqNodes (irqNodeLineCount config) started))).state.objectIndex := by
     rw [linkBootCapabilities_fields]
+  have hFr := markBootUntypedsFull_frame config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
   unfold SystemState.idPoolsCounted idPoolsFreeCount
   rw [hPools, bootIdPools_toList _ _ (objIdRangesPlaced_length hPl)]
   by_cases hE : config.objIdRanges = []
   · rw [hE]; simpa using hLen
   rw [hIdx]
-  generalize hSt : installRootServer config (installIrqNodes (irqNodeLineCount config) started) = S
-    at hIdx ⊢
+  generalize hSt : markBootUntypedsFull config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started)) = S
+    at hIdx hFr ⊢
   have hL : S.state.objectIndex.Nodup := S.hLifecycleConsistent.nodup
   have hF : ∀ p ∈ config.objIdRanges.map (bootIdPool S.state), ∀ x ∈ p.free.toList,
       x ∉ S.state.objectIndex := by
@@ -973,8 +984,7 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
         (config.bootVSpaceRoot.map (·.id)).toList := by
     intro x hx
     obtain ⟨hxL, hn⟩ := List.mem_filter.mp hx
-    have hP := (S.hLifecycleConsistent.index x).mp hxL
-    rw [← hSt] at hP
+    have hP := (hFr.present x).mp ((S.hLifecycleConsistent.index x).mp hxL)
     rcases bootFromPlatformCheckedStartedFor_objId_cases cores config base started hBase hStart x hP
       with hl | ⟨c, rfl⟩ | hq | ⟨v, hv, rfl⟩
     · exfalso
@@ -1020,10 +1030,12 @@ theorem bootFromPlatformCheckedStartedFor_objectIndexBounded
   unfold bootObjIdsIndexed at hB
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hB
   obtain ⟨hLab, hRoot⟩ := hB
-  have hIdx : (linkBootCapabilities config (installRootServer config
-      (installIrqNodes (irqNodeLineCount config) started))).state.objectIndex =
+  have hIdx : (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config
+      (installIrqNodes (irqNodeLineCount config) started)))).state.objectIndex =
       (installRootServer config (installIrqNodes (irqNodeLineCount config) started)).state.objectIndex := by
     rw [linkBootCapabilities_fields]
+    show (markBootUntypedsFull config _).state.objectIndex = _
+    rw [markBootUntypedsFull_fields]
   intro x hx
   rw [hIdx] at hx
   have hP := ((installRootServer config
@@ -1068,24 +1080,28 @@ theorem bootFromPlatformCheckedStartedFor_bootLinkedShape
     hSole
     (startInitialThreads_untypedNamed _ _ _ hStart
       (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedNamed cores config base hBase))
-  obtain ⟨hListed, hLive, hUnique, hNamedU⟩ :=
+  obtain ⟨hListed1, hLive1, hUnique1, hNamedU1⟩ :=
     installRootServer_linkInputs config _ hListed0 hLive0 hUnique0 hNamedU0
+  obtain ⟨hListed, hLive, hUnique, hNamedU⟩ :=
+    markBootUntypedsFull_linkInputs config _ hListed1 hLive1 hUnique1 hNamedU1
+  have hMF := markBootUntypedsFull_frame config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
   exact linkBootCapabilities_bootLinkedShape config _
-    (installRootServer_bootStartShape config _
+    (markBootUntypedsFull_bootStartShape config _ (installRootServer_bootStartShape config _
       (installIrqNodes_bootStartShape hFresh (startInitialThreads_induct bootStartShape
         (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
         _ _ _ hStart
-        (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase))))
+        (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase)))))
     hListed hLive hUnique hNamedU
-    (installRootServer_capTargetKindBacked config _
+    (hMF.capTargetKindBacked (installRootServer_capTargetKindBacked config _
       (installIrqNodes_capTargetKindBacked hFresh (startInitialThreads_capTargetKindBacked _ _ _ hStart
-        (bootFromPlatformCheckedWithIdleThreadsFor_ok_capTargetKindBacked cores config base hBase))))
-    (installRootServer_cnodeCapGeometry config _
+        (bootFromPlatformCheckedWithIdleThreadsFor_ok_capTargetKindBacked cores config base hBase)))))
+    (hMF.cnodeCapGeometry (installRootServer_cnodeCapGeometry config _
       (installIrqNodes_cnodeCapGeometry hFresh
         (startInitialThreads_capabilitiesLive _ _ _ hStart
           (bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive cores config base hBase))
         (startInitialThreads_cnodeCapGeometry _ _ _ hStart
-          (bootFromPlatformCheckedWithIdleThreadsFor_ok_cnodeCapGeometry cores config base hBase))))
+          (bootFromPlatformCheckedWithIdleThreadsFor_ok_cnodeCapGeometry cores config base hBase)))))
     hZ
 
 /-- **WS-SX SX53.1 (D87): every boot untyped draws from a pool** — where ranges
@@ -1110,8 +1126,8 @@ theorem bootFromPlatformCheckedStartedFor_untypedsPooled
   simp only [hu, untypedLabelled, List.any_eq_true, Bool.and_eq_true] at hE
   obtain ⟨rp, hrp, hIn, -⟩ := hE
   obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp (List.of_mem_zip hrp).1
-  refine ⟨k, bootIdPool (installRootServer config
-    (installIrqNodes (irqNodeLineCount config) started)).state rp.1, ?_, ?_⟩
+  refine ⟨k, bootIdPool (markBootUntypedsFull config (installRootServer config
+    (installIrqNodes (irqNodeLineCount config) started))).state rp.1, ?_, ?_⟩
   · rw [linkBootCapabilities_state]
     show (bootIdPools config.objIdRanges _)[k]? = _
     rw [bootIdPools_getElem? _ _ (objIdRangesPlaced_length (config.wellFormed_objIdRangesPlaced
@@ -1237,9 +1253,114 @@ theorem bootFromPlatformCheckedStartedFor_faultRecordParked
   faultRecordParked_of_bootLinkedShape ist
     (bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h)
 
+/-! ### WS-UC UC8: every booted untyped capability is full
+
+seL4's boot hands each untyped out with its free index at the untyped's size
+(`create_untypeds_for_region`, `MAX_FREE_INDEX`), so the first retype through it
+resets the region.  The boot pass `markBootUntypedsFull` does the same, and it
+reaches every untyped capability: the linking lists every slot holding one, and
+each sits in a CNode — the boot check refuses a thread space slot naming an
+untyped (`bootThreadSlotsHoldTheirKinds`), and no later stage writes one. -/
+
+/-- Slots naming an untyped from a store that names none from a thread slot sit
+in CNodes. -/
+theorem untypedCapInCNode_of_threadSlots {st : SystemState}
+    (h : ∀ (oid : SeLe4n.ObjId) (t : TCB) (s : SeLe4n.Slot) (c : Capability) (u : SeLe4n.ObjId),
+      st.objects[oid]? = some (.tcb t) → t.spaceSlotCap s = some c →
+      c.target = .object u → st.getUntyped? u = none) (r : SlotRef) :
+    untypedCapInCNode st r := by
+  intro c u ut hc ht hu
+  rw [SystemState.slotCapAt_eq_bind] at hc
+  cases hO : st.objects[r.cnode]? with
+  | none => rw [hO] at hc; cases hc
+  | some o =>
+    rw [hO] at hc
+    simp only [Option.bind_some] at hc
+    cases o with
+    | cnode cn => exact ⟨cn, rfl⟩
+    | tcb t => rw [h r.cnode t r.slot c u hO hc ht] at hu; cases hu
+    | _ => simp [KernelObject.slotCap] at hc
+
+/-- A start writes one thread and no capability slot. -/
+theorem startInitialThreadOnCore_untypedCapInCNode (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) {r : SlotRef} (h : untypedCapInCNode st r) :
+    untypedCapInCNode (startInitialThreadOnCore st tid) r := by
+  intro c u ut hc ht hu
+  rw [startInitialThreadOnCore_getUntyped? st tid hInv] at hu
+  have hc0 := (startInitialThreadOnCore_slotCapAt_of_ne_none st tid hInv r
+    (by rw [hc]; exact Option.some_ne_none _)).symm.trans hc
+  obtain ⟨cn, hO⟩ := h c u ut hc0 ht hu
+  exact ⟨cn, startInitialThreadOnCore_objects_of_nonTcb st tid hInv _ _ (fun _ e => by cases e) hO⟩
+
+theorem installIrqNodes_untypedCapInCNode {n : Nat} {ist : IntermediateState}
+    (hFresh : irqNodesFresh n ist.state = true) {r : SlotRef} (h : untypedCapInCNode ist.state r) :
+    untypedCapInCNode (installIrqNodes n ist).state r := by
+  intro c u ut hc ht hu
+  rw [installIrqNodes_slotCapAt hFresh] at hc
+  rw [installIrqNodes_getUntyped? hFresh] at hu
+  obtain ⟨cn, hO⟩ := h c u ut hc ht hu
+  rcases installIrqNodes_objects_cases hFresh r.cnode with e | ⟨e0, -⟩
+  · exact ⟨cn, e.trans hO⟩
+  · rw [e0] at hO; cases hO
+
+theorem installRootServer_untypedCapInCNode (config : PlatformConfig) (ist : IntermediateState)
+    {r : SlotRef} (h : untypedCapInCNode ist.state r) :
+    untypedCapInCNode (installRootServer config ist).state r := by
+  intro c u ut hc ht hu
+  rw [installRootServer_getUntyped?] at hu
+  rcases installRootServer_slotCapAt_some config ist r c hc with h0 | ⟨-, o, ho, h0, -⟩
+  · obtain ⟨cn, hO⟩ := h c u ut h0 ht hu
+    rcases installRootServer_objects_cases config ist r.cnode with e | ⟨_, _, hc' | hc' | hc' | hc'⟩
+    · exact ⟨cn, e.trans hO⟩
+    · rw [hO] at hc'; cases hc'.1
+    · obtain ⟨vs, e, -⟩ := hc'; rw [hO] at e; cases e
+    · obtain ⟨cn0, asid, -, e⟩ := hc'; exact ⟨_, e⟩
+    · obtain ⟨t, -, e, -⟩ := hc'; rw [hO] at e; cases e
+  · rw [ho] at ht; cases ht
+    rw [SystemState.getUntyped?_eq_bind, h0] at hu; cases hu
+
+/-- **WS-UC UC8: every untyped capability the started boot leaves is full**:
+its free index is its untyped's size, as seL4's boot leaves it. -/
+theorem bootFromPlatformCheckedStartedFor_untypedCapsFull
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    ∀ r, untypedCapFullAt ist.state r := by
+  obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
+  have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
+  have hSole := startInitialThreads_untypedCapUnique _ _ _ hStart
+    (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase)
+  obtain ⟨hListed0, hLive0, hUnique0, hNamedU0⟩ := installIrqNodes_linkInputs hFresh _
+    (startInitialThreads_bootSlotsListed _ _ _ _ hStart
+      (bootFromPlatformCheckedWithIdleThreadsFor_bootSlotsListed cores config base hBase))
+    (startInitialThreads_capabilitiesLive _ _ _ hStart
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive cores config base hBase))
+    hSole
+    (startInitialThreads_untypedNamed _ _ _ hStart
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedNamed cores config base hBase))
+  obtain ⟨hListed1, -, -, -⟩ :=
+    installRootServer_linkInputs config _ hListed0 hLive0 hUnique0 hNamedU0
+  have hCN : ∀ r, untypedCapInCNode started.state r :=
+    startInitialThreads_induct (fun i => ∀ r, untypedCapInCNode i.state r)
+      (fun i tid _ hP r => startInitialThreadOnCore_untypedCapInCNode i.state tid
+        i.hAllTables.objects.1 (hP r))
+      _ _ _ hStart (untypedCapInCNode_of_threadSlots
+        (bootFromPlatformCheckedWithIdleThreadsFor_ok_threadSlotsNameNoUntyped cores config base hBase))
+  have hCNX : ∀ r, untypedCapInCNode (installRootServer config (installIrqNodes (irqNodeLineCount config) started)).state r := fun r =>
+    installRootServer_untypedCapInCNode config _ (installIrqNodes_untypedCapInCNode hFresh (hCN r))
+  have hFull : ∀ r, untypedCapFullAt (markBootUntypedsFull config (installRootServer config (installIrqNodes (irqNodeLineCount config) started))).state r := by
+    rw [markBootUntypedsFull_state]
+    exact markUntypedsFull_full _ _ (installRootServer config (installIrqNodes (irqNodeLineCount config) started)).hAllTables.objects.1 fun r c u ut hc ht hu =>
+      ⟨hListed1 r (by rw [hc]; exact Option.some_ne_none _), hCNX r c u ut hc ht hu⟩
+  have hA := linkBootCapabilities_agree config (markBootUntypedsFull config (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))
+  intro r c u ut hc ht hu
+  rw [hA.slotCapAt] at hc
+  rw [hA.getUntyped?] at hu
+  exact hFull r c u ut hc ht hu
+
 /-- WS-ZA ZA5.4 part 36: **the state the started boot installs satisfies the
-untyped memory invariant.**  Every capability is a configured one at free index
-0 (`bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero`), nothing is carved
+untyped memory invariant.**  Every untyped capability is full, its free index
+its untyped's size (`bootFromPlatformCheckedStartedFor_untypedCapsFull`, WS-UC
+UC8), nothing is carved
 (the tree is empty until the linking, which keeps its carve records) and no
 untyped is named from two slots
 (`bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique`); the starts
@@ -1251,38 +1372,84 @@ theorem bootFromPlatformCheckedStartedFor_untypedMemoryInvariant
     untypedMemoryInvariant ist.state := by
   have hK := (bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist
     h).2.2.2.2.2.2.2.1.2.2.2.2.2.2
+  have hFull := bootFromPlatformCheckedStartedFor_untypedCapsFull cores config ist h
+  have hIdx : untypedFreeIndexInvariant ist.state := fun r c oid ut hc ht hO => by
+    unfold UntypedObject.freeIndexValid
+    exact Nat.le_of_eq (hFull r c oid ut hc ht ((SystemState.getUntyped?_eq_some_iff _ _ _).mpr hO))
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   have hSole := startInitialThreads_untypedCapUnique _ _ _ hStart
     (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase)
-  have hIdx : ∀ r c, started.state.slotCapAt r = some c → c.freeIndex = 0 :=
-    startInitialThreads_induct (fun i => ∀ r c, i.state.slotCapAt r = some c → c.freeIndex = 0)
-      (fun i tid _ hP r c hc => by
-        have hc' : (startInitialThreadOnCore i.state tid).slotCapAt r = some c := hc
-        exact hP r c ((startInitialThreadOnCore_slotCapAt_of_ne_none i.state tid i.hAllTables.objects.1 r
-          (by rw [hc']; exact Option.some_ne_none _)).symm.trans hc'))
-      _ _ _ hStart (bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero cores config base hBase)
   have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
   have hCI : ∀ r, (installIrqNodes (irqNodeLineCount config) started).state.slotCapAt r =
       started.state.slotCapAt r := fun r => congrFun (installIrqNodes_slotCapAt hFresh) r
   have hUI := installIrqNodes_getUntyped? hFresh (n := irqNodeLineCount config) (ist := started)
-  have hA := linkBootCapabilities_agree config
-    (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
-  have hIdxM := installRootServer_freeIndexZero config (installIrqNodes (irqNodeLineCount config) started)
-    (fun r c hc => hIdx r c ((hCI r).symm.trans hc))
+  have hMF := markBootUntypedsFull_frame config (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
+  have hA := linkBootCapabilities_agree config (markBootUntypedsFull config (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))
   have hBack : ∀ {r u}, SystemState.untypedCapAt
-      (linkBootCapabilities config (installRootServer config
-        (installIrqNodes (irqNodeLineCount config) started))).state.slotCapAt
-      (linkBootCapabilities config (installRootServer config
-        (installIrqNodes (irqNodeLineCount config) started))).state.getUntyped? r u →
+      (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))).state.slotCapAt
+      (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))).state.getUntyped? r u →
       SystemState.untypedCapAt started.state.slotCapAt started.state.getUntyped? r u :=
     fun {r u} ⟨c, hc, ht, hu⟩ => by
       obtain ⟨c', hc', ht', hu'⟩ := installRootServer_untypedCapAt config _ r u
-        ⟨c, (hA.slotCapAt r).symm.trans hc, ht, hA.getUntyped? ▸ hu⟩
+        ((hMF.untypedCapAt r u).mp ⟨c, (hA.slotCapAt r).symm.trans hc, ht, hA.getUntyped? ▸ hu⟩)
       exact ⟨c', (hCI r).symm.trans hc', ht', hUI ▸ hu'⟩
-  exact untypedMemoryInvariant_of_pristine
-    (fun r c hc => hIdxM r c ((hA.slotCapAt r).symm.trans hc))
+  exact untypedMemoryInvariant_of_pristine hIdx
     (fun u => by rw [hK]; rfl)
     (fun u r r' hr hr' => hSole u r r' (hBack hr) (hBack hr'))
+
+/-- **WS-UC UC8: the started boot's untyped regions are cleared from each
+capability's free index**, vacuously: the boot hands every untyped capability
+out full (`bootFromPlatformCheckedStartedFor_untypedCapsFull`, seL4's
+`MAX_FREE_INDEX`), so no byte of any region lies above an index, and the first
+retype through each capability resets the region before it carves. -/
+theorem bootFromPlatformCheckedStartedFor_untypedRegionsCleared
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    untypedRegionsCleared ist.state := by
+  have hFull := bootFromPlatformCheckedStartedFor_untypedCapsFull cores config ist h
+  intro r c oid ut hc ht hO _ a h1 h2
+  have hE := hFull r c oid ut hc ht ((SystemState.getUntyped?_eq_some_iff _ _ _).mpr hO)
+  exact absurd h2 (by omega)
+
+/-- A step that keeps every untyped record keeps every region inside the
+address space. -/
+theorem untypedRegionsFit_of_getUntyped {st st' : SystemState}
+    (hU : st'.getUntyped? = st.getUntyped?) (h : untypedRegionsFit st) : untypedRegionsFit st' :=
+  fun oid u hO => h oid u ((SystemState.getUntyped?_eq_some_iff _ _ _).mp
+    (hU ▸ (SystemState.getUntyped?_eq_some_iff _ _ _).mpr hO))
+
+/-- **WS-UC UC8**: the starts keep every region inside the address space: they
+keep every untyped record. -/
+theorem startInitialThreads_untypedRegionsFit (L : List SeLe4n.ThreadId)
+    (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
+    (hL : untypedRegionsFit ist.state) : untypedRegionsFit ist'.state :=
+  startInitialThreads_induct (fun i => untypedRegionsFit i.state)
+    (fun i tid _ hP => by
+      show untypedRegionsFit (startInitialThreadOnCore i.state tid)
+      exact untypedRegionsFit_of_getUntyped
+        (startInitialThreadOnCore_getUntyped? i.state tid i.hAllTables.objects.1) hP)
+    L ist ist' h hL
+
+/-- **WS-UC UC8: every untyped the started boot holds ends inside the address
+space**: the boot checks it of every configured untyped
+(`untypedEndsInAddressSpace`), and no later stage writes an untyped record. -/
+theorem bootFromPlatformCheckedStartedFor_untypedRegionsFit
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    untypedRegionsFit ist.state := by
+  obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
+  have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
+  have hS := startInitialThreads_untypedRegionsFit _ _ _ hStart
+    (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedRegionsFit cores config base hBase)
+  have hMF := markBootUntypedsFull_frame config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
+  have hA := linkBootCapabilities_agree config (markBootUntypedsFull config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))
+  refine untypedRegionsFit_of_getUntyped hA.getUntyped? ?_
+  intro oid u hU
+  exact untypedRegionsFit_of_getUntyped (installRootServer_getUntyped? config _)
+    (untypedRegionsFit_of_getUntyped (installIrqNodes_getUntyped? hFresh) hS) oid u
+    ((hMF.other oid _ (fun _ e => by cases e)).mp hU)
 
 /-- **WS-SX SX5.3 (D15): the end-to-end bridge for the state the boot entry
 installs** — the started boot's state with the physical writes it owes
@@ -1349,8 +1516,8 @@ theorem bootFromPlatformCheckedStartedFor_started
     config base hBase
   have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
   exact fun tid hT => threadStarted_of_agree (linkBootCapabilities_agree config _)
-    (installRootServer_threadStarted
-      (installIrqNodes_threadStarted hFresh (startInitialThreads_ok_started _ _ _ hRun hStart tid hT)))
+    (markBootUntypedsFull_threadStarted config _ (installRootServer_threadStarted
+      (installIrqNodes_threadStarted hFresh (startInitialThreads_ok_started _ _ _ hRun hStart tid hT))))
 
 /-- **WS-BP BP7.11**: **the started boot keeps the full thread-state
 classification** — the idle boot's (`bootFromPlatformCheckedWithIdleThreads_threadStateConsistent`)
@@ -1367,7 +1534,8 @@ theorem bootFromPlatformCheckedStartedFor_allCores_threadStateConsistent
   rw [bootFromPlatformCheckedWithIdleThreadsFor_allCores] at hBase
   refine threadStateConsistent_of_agree (linkBootCapabilities_agree config _)
     (linkBootCapabilities_scheduler config _)
-    (installRootServer_threadStateConsistent (installIrqNodes_threadStateConsistent hFresh ?_))
+    (markBootUntypedsFull_threadStateConsistent config _
+      (installRootServer_threadStateConsistent (installIrqNodes_threadStateConsistent hFresh ?_)))
   exact (startInitialThreads_induct (fun i => i.state.runQueueRefined ∧ threadStateConsistent i.state)
     (fun i t hs hP => ⟨startInitialThreadOnCore_runQueueRefined _ _ i.hAllTables.objects.1 hP.1,
       startInitialThreadOnCore_preserves_threadStateConsistent hs i.hAllTables.objects.1 hP.1 hP.2⟩)
@@ -1422,23 +1590,24 @@ theorem bootFromPlatformCheckedStartedFor_allCores_currentDequeuedUnique
     config base hBase
   have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh _ config base started hBase hStart
   rw [bootFromPlatformCheckedWithIdleThreadsFor_allCores] at hBase
-  have hA := linkBootCapabilities_agree config
-    (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
-  have hSch : (linkBootCapabilities config (installRootServer config
-      (installIrqNodes (irqNodeLineCount config) started))).state.scheduler = started.state.scheduler :=
-    (linkBootCapabilities_scheduler config _).trans
-      ((installRootServer_scheduler _ _).trans (installIrqNodes_scheduler _ _))
+  have hA := linkBootCapabilities_agree config (markBootUntypedsFull config
+    (installRootServer config (installIrqNodes (irqNodeLineCount config) started)))
+  have hSch : (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config
+      (installIrqNodes (irqNodeLineCount config) started)))).state.scheduler =
+      started.state.scheduler :=
+    (linkBootCapabilities_scheduler config _).trans ((markBootUntypedsFull_scheduler _ _).trans
+      ((installRootServer_scheduler _ _).trans (installIrqNodes_scheduler _ _)))
   have hTcb := installIrqNodes_getTcb? hFresh
-  have hRL : ∀ c t, (linkBootCapabilities config (installRootServer config
-      (installIrqNodes (irqNodeLineCount config) started))).state.runLinkOn c t =
+  have hRL : ∀ c t, (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config
+      (installIrqNodes (irqNodeLineCount config) started)))).state.runLinkOn c t =
       started.state.runLinkOn c t := fun c t =>
-    (runLinkOn_of_agree hA c t).trans ((installRootServer_runLinkOn _ _ c t).trans
-      (SystemState.runLinkOn_of_getTcb? (hTcb t) c))
+    (runLinkOn_of_agree hA c t).trans ((markBootUntypedsFull_runLinkOn _ _ c t).trans
+      ((installRootServer_runLinkOn _ _ c t).trans (SystemState.runLinkOn_of_getTcb? (hTcb t) c)))
   suffices hP : started.state.runQueueRefined ∧ started.state.currentDequeuedUnique from
     ⟨SystemState.runQueueRefined_of_frame hRL (by rw [hSch]) (by rw [hSch]) hP.1,
      SystemState.currentDequeuedUniqueExcept_of_eq (by rw [hSch]) hRL
-      (((SystemState.StateMono.of_getTcb hTcb).trans (installRootServer_stateMono _ _)).trans
-        (stateMono_of_agree hA)) hP.2⟩
+      ((((SystemState.StateMono.of_getTcb hTcb).trans (installRootServer_stateMono _ _)).trans
+        (markBootUntypedsFull_stateMono _ _)).trans (stateMono_of_agree hA)) hP.2⟩
   exact startInitialThreads_induct
     (fun i => i.state.runQueueRefined ∧ i.state.currentDequeuedUnique)
     (fun i t hs hP => by

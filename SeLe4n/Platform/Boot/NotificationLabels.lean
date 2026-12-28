@@ -273,6 +273,15 @@ theorem linkBootCapabilities_notificationInertObjects (config : PlatformConfig)
     NotificationInertObjects (linkBootCapabilities config ist).state :=
   NotificationInertObjects.of_agreeOffDerivationLinks (linkBootCapabilities_agree config ist) h
 
+/-- WS-UC UC8: the boot pass rewrites CNode slots alone, and a CNode is inert. -/
+theorem markBootUntypedsFull_notificationInertObjects (config : PlatformConfig)
+    (ist : IntermediateState) (h : NotificationInertObjects ist.state) :
+    NotificationInertObjects (markBootUntypedsFull config ist).state := by
+  intro k o hk
+  rcases (markBootUntypedsFull_frame config ist).objects_cases k with e | ⟨cn', cn, e1, -, -⟩
+  · rw [e] at hk; exact h k o hk
+  · rw [e1] at hk; cases hk; rfl
+
 /-- **The deployment boot pipeline keeps every object inert** when the
 configuration's objects are: the plain boot, the boot VSpace root, interrupt
 enable, the idle threads, the initial threads' start, the interrupt nodes, the
@@ -284,13 +293,14 @@ theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
     (hn : n ≤ InterruptLineSet.capacity) :
     NotificationInertObjects
       (linkBootCapabilities config
-        (installRootServer config
+        (markBootUntypedsFull config (installRootServer config
           (installIrqNodes n
             (threads.foldl startInitialThread
               (cores.foldl storeIdleThread
                 (bootEnableInterruptsOp
-                  (installBootVSpaceRoot (bootFromPlatform config) id vsr))))))).state :=
+                  (installBootVSpaceRoot (bootFromPlatform config) id vsr)))))))).state :=
   linkBootCapabilities_notificationInertObjects _ _ <|
+  markBootUntypedsFull_notificationInertObjects _ _ <|
   installRootServer_notificationInertObjects _ _ <|
   installIrqNodes_notificationInertObjects _ hn _ <|
   foldl_startInitialThread_notificationInertObjects _ _ <|

@@ -336,7 +336,7 @@ def elabAssertInternalCodesConfined : CommandElab := fun stx => do
   let preemptible ← liftCoreM
     (realizeGlobalConstNoOverloadWithInfo (TSyntax.mk (ks := identKind) stx[36]))
   let env ← getEnv
-  if internal.isEmpty || runs.isEmpty || exitNames.size != 2 || loops.isEmpty || arms.isEmpty then
+  if internal.isEmpty || runs.isEmpty || exitNames.size < 2 || loops.isEmpty || arms.isEmpty then
     throwError "#assert_internal_codes_confined: an empty list decides nothing"
   let errTy ← inductOf internal[0]!
   for c in internal do
@@ -361,9 +361,12 @@ def elabAssertInternalCodesConfined : CommandElab := fun stx => do
   for c in arms do
     unless preemptibleArms.contains c do
       failures := failures.push m!"the delete arm {c} is not marked by {preemptible}"
-  -- The exits stand as the loop's stopped and stuck continuations: arguments 2
-  -- and 3, after the result type and the finished continuation.
-  let exits : Array (Name × Nat) := #[(exitNames[0]!, 2), (exitNames[1]!, 3)]
+  -- The exits stand as the loops' stopped and stuck continuations, after the
+  -- result type and the finished continuation: every exit but the last is a
+  -- preemption exit, the stopped continuation (argument 2); the last is the
+  -- stuck one (argument 3).
+  let exits : Array (Name × Nat) :=
+    (exitNames.pop.map (·, 2)).push (exitNames.back!, 3)
   -- (4) each trusted theorem's subject
   let mut cuts : Array Name := #[]
   for t in trusted do
@@ -389,18 +392,35 @@ def elabAssertInternalCodesConfined : CommandElab := fun stx => do
     for b in internal ++ decoders do
       if seenR.contains b then
         failures := failures.push m!"{r} reaches {b} other than through an exit: {pathTo seenR b}"
-  -- (3) only the delete arms name a run
+  -- (3) only the preemptible arms name a run.  A definition that names a run
+  -- outside any arm carries it: it is held to the same rule in turn, so every
+  -- path from an entry to a run passes through a listed arm, and an entry
+  -- that names one outside an arm fails.
   let (seenAll, _) := (walk env errTy roots fun n => runs.contains n).run cache
   let mut found : Array Name := #[]
-  for (n, _) in seenAll.toList do
-    if runs.contains n then continue
-    let some body := bodyOf? env n | continue
-    unless (termConsts body).any runs.contains do continue
-    let ((), s) := (armScan env runs sidTy body).run {}
-    for msg in s.stray do failures := failures.push m!"{n}: a delete run is named in {msg}"
-    for a in s.arms do
-      if arms.contains a then found := found.push a
-      else failures := failures.push m!"{n}: the arm {a} names a delete run and is not a delete arm"
+  let mut carriers : Array Name := #[]
+  let mut stray : Array MessageData := #[]
+  let mut changed := true
+  while changed do
+    changed := false
+    found := #[]
+    stray := #[]
+    let carried := runs ++ carriers
+    for (n, _) in seenAll.toList do
+      if runs.contains n then continue
+      let some body := bodyOf? env n | continue
+      unless (termConsts body).any carried.contains do continue
+      let ((), s) := (armScan env carried sidTy body).run {}
+      unless s.stray.isEmpty do
+        if roots.contains n then
+          for msg in s.stray do stray := stray.push m!"{n}: a preemptible run is named in {msg}"
+        else if !carriers.contains n then
+          carriers := carriers.push n
+          changed := true
+      for a in s.arms do
+        if arms.contains a then found := found.push a
+        else stray := stray.push m!"{n}: the arm {a} names a preemptible run and is not a preemptible arm"
+  failures := failures ++ stray
   for a in arms do
     unless found.contains a do failures := failures.push m!"the delete arm {a} names no delete run"
   unless failures.isEmpty do
@@ -413,10 +433,11 @@ end SeLe4n.Testing.InternalCodeConfinement
 /-! **The check, run.**  The entries are the register-sourced syscall entry's
 specification (`syscallEntryChecked`), its refusal-carrying form the seam reads
 (`syscallEntryCheckedR`) and the compiled entry (`syscallEntryRoutedWith`).  The
-runs are the three arms' delete runs; the exits are the loop's preemption and
-stuck answers, in that order; the arms are the four syscalls whose arm runs the
-delete loop, a list checked to be exactly the constructors
-`invocationPreemptible` marks.  An audit read decodes ledger words into
+runs are the three arms' delete runs and (WS-UC UC8) the retype arm, whose
+reset stops at a preemption point (`untypedRetypeResetK`); the exits are the
+loops' preemption answers and then the delete loop's stuck answer; the arms
+are the four syscalls whose arm runs the delete loop and the untyped retype, a
+list checked to be exactly the constructors `invocationPreemptible` marks.  An audit read decodes ledger words into
 a refusal record, and each form of it is trusted by its theorem. -/
 #assert_internal_codes_confined
   entries [SeLe4n.Kernel.syscallEntryChecked, SeLe4n.Kernel.syscallEntryCheckedR,
@@ -426,11 +447,14 @@ a refusal record, and each form of it is trusted by its theorem. -/
   decoders [SeLe4n.Model.KernelError.ofDiscriminant?, SeLe4n.Model.KernelError.ofPayloadWords,
     SeLe4n.Kernel.Architecture.ofErrorLabel?]
   runs [SeLe4n.Kernel.zombieDeleteRunR, SeLe4n.Kernel.cspaceRevokeRunR,
-    SeLe4n.Kernel.copyThreadSpacesZombieRunR]
-  exits [SeLe4n.Kernel.deleteRunPreempted, SeLe4n.Kernel.deleteRunStuck]
-  loops [SeLe4n.Kernel.deleteLoopK, SeLe4n.Kernel.zombieDeleteRunK]
+    SeLe4n.Kernel.copyThreadSpacesZombieRunR, SeLe4n.Kernel.dispatchRetypeByR]
+  exits [SeLe4n.Kernel.deleteRunPreempted, SeLe4n.Kernel.retypeResetPreempted,
+    SeLe4n.Kernel.deleteRunStuck]
+  loops [SeLe4n.Kernel.deleteLoopK, SeLe4n.Kernel.zombieDeleteRunK,
+    SeLe4n.Kernel.untypedRetypeResetK]
   arms [SeLe4n.Model.SyscallId.cspaceDelete, SeLe4n.Model.SyscallId.cspaceRevoke,
-    SeLe4n.Model.SyscallId.irqHandlerClear, SeLe4n.Model.SyscallId.tcbSetSpace]
+    SeLe4n.Model.SyscallId.irqHandlerClear, SeLe4n.Model.SyscallId.tcbSetSpace,
+    SeLe4n.Model.SyscallId.untypedRetype]
   trusted [SeLe4n.Kernel.auditReadWordRefusal_not_internal,
     SeLe4n.Kernel.auditReadWord_error_not_internal]
   preemptible SeLe4n.Kernel.invocationPreemptible

@@ -17,7 +17,11 @@ same questions, and the ones only a real link can answer, of the image itself
      firmware jumps to, and the one `boot.S`'s FP-trap prologue must occupy;
   3. **nothing is left undefined**: no unresolved reference, and no weak
      undefined symbol, which a static link resolves to address `0` rather
-     than refusing (the probe link ignores both; the image may not);
+     than refusing (the probe link ignores both; the image may not), and no
+     HAL type implements a `core::fmt` trait in it: the console writes
+     through `uart::ConsoleWrite`, so such an impl is linked only when
+     something formats a HAL value through `core::fmt`, which only the
+     exerciser and host builds may do;
   4. every allocated section is one `link.ld` names, in the order it names
      them — an orphan the linker placed on its own is outside every boundary
      the boot map's permissions are built from — and each has the kind the
@@ -202,6 +206,20 @@ def carried_symbols(table: dict[str, int], excluded: set[str]) -> list[str]:
     return sorted(set(table) & excluded)
 
 
+# A HAL type implementing one of `core::fmt`'s traits, in the legacy mangling
+# (`_ZN…$LT$sele4n_hal..uart..Uart$u20$as$u20$core..fmt..Write$GT$…`) or the
+# demangled form: the kernel console writes through `uart::ConsoleWrite`, and
+# such an impl is compiled into the image only when something formats a HAL
+# value through `core::fmt`, which only the exerciser and host builds may do.
+HAL_FMT_IMPL = re.compile(r"(\$LT\$|<)sele4n_hal(\.\.|::)[^ ]*?(\$u20\$| )as(\$u20\$| )"
+                          r"core(\.\.|::)fmt(\.\.|::)")
+
+
+def hal_fmt_impls(table: dict[str, int]) -> list[str]:
+    """The image's symbols that implement a `core::fmt` trait for a HAL type."""
+    return sorted(name for name in table if HAL_FMT_IMPL.search(name))
+
+
 def check_image(image: Image, script: Script, table: dict[str, int], undefined: list[str],
                 reserved: tuple[int, int], lean_roots: list[str] | None = None,
                 excluded: set[str] | None = None) -> list[str]:
@@ -216,6 +234,10 @@ def check_image(image: Image, script: Script, table: dict[str, int], undefined: 
     if undefined:
         problems.append(f"the link leaves {len(undefined)} symbol(s) undefined: "
                         f"{', '.join(sorted(undefined)[:8])}")
+    formatted = hal_fmt_impls(table)
+    if formatted:
+        problems.append(f"the image formats {len(formatted)} HAL type(s) through core::fmt, "
+                        f"which its console does not use: {', '.join(formatted[:4])}")
     by_name = {s.name: s for s in image.sections}
     missing = [n for n in REQUIRED_SECTIONS if n not in by_name]
     if missing:
@@ -351,6 +373,12 @@ def self_test() -> int:
         ("a named text section placed past the text",
          _with_section(".text.sele4n_fp_context", addr=0x81800),
          _SCRIPT, _TABLE, [], "outside the text"),
+        ("a HAL value formatted through core::fmt", _IMAGE, _SCRIPT,
+         {**_TABLE, "_ZN59_$LT$sele4n_hal..uart..Uart$u20$as$u20$core..fmt..Write$GT$"
+                    "9write_str17ha7321ecc0ee2d52aE": 0x80a40}, [], "through core::fmt"),
+        ("a HAL Debug impl, demangled", _IMAGE, _SCRIPT,
+         {**_TABLE, "<sele4n_hal::psci::Conduit as core::fmt::Debug>::fmt": 0x80a40}, [],
+         "through core::fmt"),
         ("an arena shorter than its constant", _IMAGE, _SCRIPT,
          {**_TABLE, "__lean_heap_end": _TABLE["__lean_heap_end"] - 4096}, [],
          "not LEAN_HEAP_SIZE"),

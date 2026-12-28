@@ -185,6 +185,29 @@ theorem linkBootCapabilities_tableFacts (config : PlatformConfig) (ist : Interme
   exact ⟨tableRefsRecorded_of_agree hA h.1,
     tableEntriesAgree_of_tableLinksKept (tableLinksKept_of_agree hA) h.1 h.2⟩
 
+/-- WS-UC UC8: **the boot pass keeps the table facts**: it rewrites capability
+free indices in CNodes, and no walk reads a CNode. -/
+theorem markBootUntypedsFull_tableFacts (config : PlatformConfig) (ist : IntermediateState)
+    (h : tableRefsRecorded ist.state ∧ tableEntriesAgree ist.state) :
+    tableRefsRecorded (markBootUntypedsFull config ist).state ∧
+      tableEntriesAgree (markBootUntypedsFull config ist).state := by
+  have hF := markBootUntypedsFull_frame config ist
+  have hPT : ∀ (oid : SeLe4n.ObjId) (pt : PageTableObject),
+      (markBootUntypedsFull config ist).state.objects[oid]? = some (.pageTable pt) ↔
+        ist.state.objects[oid]? = some (.pageTable pt) :=
+    fun oid pt => hF.other oid _ (fun _ e => by cases e)
+  have hVS : ∀ (oid : SeLe4n.ObjId) (r : VSpaceRoot),
+      (markBootUntypedsFull config ist).state.objects[oid]? = some (.vspaceRoot r) ↔
+        ist.state.objects[oid]? = some (.vspaceRoot r) :=
+    fun oid r => hF.other oid _ (fun _ e => by cases e)
+  have hK : tableLinksKept ist.state (markBootUntypedsFull config ist).state :=
+    ⟨fun id r' hr' => ⟨r', (hVS id r').1 hr', rfl, rfl, rfl, rfl⟩, hPT⟩
+  have hR := tableRefsRecorded_of_objectsFall h.1
+    ⟨fun id r' hr => ⟨r', (hVS id r').1 hr, rootFalls.refl r'⟩,
+      fun id t' ht => ⟨t', (hPT id t').1 ht, entriesFall.refl _⟩⟩
+    (fun id pt hp => ⟨pt, (hPT id pt).2 hp, rfl⟩)
+  exact ⟨hR, tableEntriesAgree_of_tableLinksKept hK h.1 h.2⟩
+
 -- ============================================================================
 -- The checked boot
 -- ============================================================================
@@ -238,10 +261,10 @@ theorem bootFromPlatformCheckedStartedFor_tableFacts
     (startInitialThreads_induct bootStartShape
       (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
       _ _ _ hStart (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase))
-  exact linkBootCapabilities_tableFacts config _
+  exact linkBootCapabilities_tableFacts config _ (markBootUntypedsFull_tableFacts config _
     ⟨installRootServer_preserves_tableRefsRecorded config _ hI.1,
       installRootServer_preserves_tableEntriesAgree config _ hI.1
-        (rootServerBufferAligned_of_wellFormed hBaseAbsent.2) hI.2⟩
+        (rootServerBufferAligned_of_wellFormed hBaseAbsent.2) hI.2⟩)
 
 /-- **Every table a walk of the boot's result finds records where it is found.** -/
 theorem bootFromPlatformCheckedStartedFor_tableRefsRecorded

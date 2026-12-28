@@ -24,7 +24,7 @@ overflow slots.  When the slots lie on one page, the decode reads them exactly
 when it reads the first, and its TLB walk is that one page's, so the call is
 the short route's dispatch on the decode the long message reads to
 (`overflowedDecode`), which refuses in the state it was handed
-(`dispatchOverflowedCheckedR_eq`).  A slot that does not read clamps the
+(`dispatchOverflowedCheckedR_agrees`).  A slot that does not read clamps the
 message to its inline words (`clampedFrameDecode`), as seL4's
 `handleInvocation` clamps a message with no IPC buffer, and the invocation is
 then short of its fifth argument.
@@ -342,37 +342,43 @@ theorem overflowedDecode_agree (S : SystemState) (tid : SeLe4n.ThreadId)
   simp only [overflowedDecode, hm]
   exact h
 
-/-- **The overflowed dispatch is the checked dispatch of the decode the long
-message reads to**, refusing in the state it was handed: a five-word
-invocation's fifth argument is slot 0's word. -/
-theorem dispatchOverflowedCheckedR_eq (ctx : LabelingContext) (S : SystemState)
+/-- **The overflowed dispatch agrees with the checked dispatch of the decode
+the long message reads to**, refusing in the state it was handed: a five-word
+invocation's fifth argument is slot 0's word.  Every arm is that dispatch
+itself, but the untyped retype, whose reset may stop at a preemption point
+(`dispatchRetypeCheckedR_agrees`). -/
+theorem dispatchOverflowedCheckedR_agrees (ctx : LabelingContext) (S : SystemState)
     (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
     (mi : MessageInfo) (executingCore : Concurrency.CoreId)
     (hRt : routedOverflowOne sid = true) (hLen : 5 < mi.length) (st : SystemState) :
-    dispatchOverflowedCheckedR ctx sid capAddr rf (overflowWordAt S tid 0)
+    RefusalCarrying.Agrees st
+      (dispatchOverflowedCheckedR ctx sid capAddr rf (overflowWordAt S tid 0)
         (overflowWordAt S tid 1) mi.length tid executingCore
-        (syscallExtraCapCount sid mi.extraCaps) st =
-      RefusalCarrying.ofKernel
-        (dispatchSyscallChecked ctx (overflowedDecode S tid rf sid capAddr mi) tid executingCore)
-        st := by
-  refine congrFun ?_ st
+        (syscallExtraCapCount sid mi.extraCaps) st)
+      (dispatchSyscallChecked ctx (overflowedDecode S tid rf sid capAddr mi) tid executingCore
+        st) := by
   have hA5 := overflowedDecode_agree S tid rf sid capAddr mi (by omega)
   have hA6 := overflowedDecode_agree_two S tid rf sid capAddr mi hLen
   rcases routedOverflowOne_cases hRt with rfl | rfl | rfl | rfl
-  · exact dispatchConfigureCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ tid
-      executingCore rfl hA5 (show 5 ≤ mi.length by omega)
-  · exact dispatchCopyCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ tid
-      executingCore rfl hA5 (show 5 ≤ mi.length by omega)
-  · exact dispatchMintCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ _ tid
-      executingCore rfl hA6 (show 6 ≤ mi.length by omega)
+  · exact RefusalCarrying.agrees_of_eq (congrFun
+      (dispatchConfigureCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ tid
+        executingCore rfl hA5 (show 5 ≤ mi.length by omega)) st)
+  · exact RefusalCarrying.agrees_of_eq (congrFun
+      (dispatchCopyCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ tid
+        executingCore rfl hA5 (show 5 ≤ mi.length by omega)) st)
+  · exact RefusalCarrying.agrees_of_eq (congrFun
+      (dispatchMintCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ _ tid
+        executingCore rfl hA6 (show 6 ≤ mi.length by omega)) st)
   · simp only [dispatchOverflowedCheckedR]
     split
     · next hT =>
-      exact dispatchShortArgsCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) tid
-        executingCore rfl hT
+      exact RefusalCarrying.agrees_of_eq (congrFun
+        (dispatchShortArgsCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) tid
+          executingCore rfl hT) st)
     · next hT =>
-      exact dispatchRetypeCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ _ tid
-        executingCore rfl hA6 (by simp only [truncationMinimum] at hT; show 6 ≤ mi.length; omega)
+      exact dispatchRetypeCheckedR_agrees ctx (overflowedDecode S tid rf _ capAddr mi) rf _ _ tid
+        executingCore rfl hA6
+        (by simp only [truncationMinimum] at hT; show 6 ≤ mi.length; omega) st
 
 /-! ## The one-overflow-word invocations
 

@@ -1,3 +1,167 @@
+## v0.37.223 — The HAL and the user-space wrappers slimmed: a console without `core::fmt`, the unreached code and the undeployed reader-writer lock deleted
+
+Rust outside the Lean kernel only: the HAL, its exercisers and the
+user-space crates.  No kernel transition, theorem statement or allocation
+pin changes.
+
+**The user-space syscall path.**  `MessageInfo` is its encoded word, encoding
+cannot fail, `invoke_syscall` is `#[inline(always)]` and its `svc` names x0–x5
+alone as libsel4 does: the wrappers' code went from 1,644 to 512 bytes.
+`RegisterFile` is deleted.  A boot check (`register-preservation`) holds the
+kernel to the ABI it now relies on: a thread that traps resumes with the
+x6–x30 it trapped with.
+
+**Code no image reaches, deleted.**  About 1,650 lines of HAL functions no
+feature combination of any image calls, found by building every feature set
+with the HAL's modules crate-private and intersecting the dead-code
+warnings.  `region/` stays (the untyped workstream makes it live).
+
+**The CAS-retry reader-writer lock, deleted.**  No image linked it; the
+deployed queued lock keeps its own refinement and its Tier-5 oracle, which
+now compares the queued lock's state against the Lean encoding.  Removed with
+it: `RwLockRefinement.lean` (57 declarations, among them
+`rust_rwLock_refines_lean`, `rwLockSim_preserved_by_load` and
+`rwLock_refinement_preservation_noop`) and RwLock.lean's concrete section; the
+lock inventory goes 31 → 30 (refinement 4 → 3) and the SMP theorem manifest
+loses one entry.  `readerMask` is `@[inline]`, so the compiled-reach gate reads
+it as an inline copy.
+
+**A console without `core::fmt`.**  `kprintln!` and its siblings take a
+comma-separated list of `uart::ConsoleWrite` values instead of a format
+string, each message one out-of-line `uart::print_values` call under one lock
+acquisition; each error type the boot prints has its own writer.  Every
+console macro refuses, at compile time, a string literal holding a placeholder
+(`console_argument_is_value`).  `kprintln_fmt!` keeps the format-string form
+for the exercisers and host tests only, and `check_kernel_image.py` refuses an
+image that implements a `core::fmt` trait for a HAL type.  The panic handler
+now prints the panic's `file:line:column` through the console's unlocked
+writer before it halts the system.
+
+**Smaller image, measured.**  The per-core entry-word buffers start zeroed in
+`.bss` and boot writes their headers before Lean runs (`.data` 17,384 → 1,640
+bytes); the command-line reader has no string-slicing panic path; the decimal
+printer is not unrolled; the kernel heap takes its arena into service in one
+cold function rather than in each of six entry points.  Against v0.37.222's
+HAL linked with the same Lean archive, the Raspberry Pi 5 `kernel8.img` goes
+3,965,944 → 3,921,528 bytes (−44,416) and the image's instructions 973,198 →
+965,539.
+
+**An exerciser made deterministic.**  The running-thread set-space scenario
+masks ticks from the partner's resume to its suspend, as the other
+resume-the-partner scenarios do: a tick between them made the partner current,
+and where it fell depended on the run's instruction count.
+
+## v0.37.222 — An untyped region is cleared by a preemptible reset, and the hardware's cleared bytes are carried over a run (WS-UC UC8.1, UC8.2 first part)
+
+Against v0.37.221: allocation pin rows 73 → 70, pinned sites 226 → 218;
+state holds unchanged; both compiled-reach lists stay empty and no pin gains a row.
+
+**The reset clears the region, preemptibly (UC8.1).**  A retype through a
+childless RAM untyped capability with a nonzero free index first clears the
+region, as seL4's `resetUntypedCap`: `UntypedRegionReset.lean` zeroes it
+downward from the free index, one physical page per chunk and never across one
+whatever the region's alignment (`untypedResetOffset_withinPage`), each chunk a
+`PhysicalWrite.zeroRange` ledger entry (tag 7, in the Lean codec, the HAL's
+ledger apply and `check_physical_write_tags.py`); it lowers the capability's free index as it goes,
+and leaves through `retypeResetPreempted` when a preemption point fires; the
+caller re-issues the retype (`.preempted`, the restart seL4 gives).  The
+compiled arm runs the reset loop over words with an out-of-line chunk, so it
+allocates nothing.  The spec invocation is the reset then the window
+(`RetypeReset.lean`), joined to the compiled arm by `*_agrees` lemmas up to the
+entry, including the overflowed route.
+
+**Boot untypeds start full.**  A boot pass, `markBootUntypedsFull`, sets every
+boot untyped capability's free index to its size, as seL4 does, before
+capability linking (which reads and writes no free index); the boot check also
+refuses a thread whose space slots hold the wrong kind of capability
+(`bootThreadSlotsHoldTheirKinds`: CSpace CNode, VSpace root, IPC buffer frame,
+fault endpoint), which the normal paths already enforce, and an untyped whose
+region runs past 2^64 (`untypedEndsInAddressSpace`).
+
+**The cleared fact.**  `untypedRegionsCleared` (every byte at or above a RAM
+untyped capability's free index is zero) holds at boot and is kept by the reset,
+including a preempted one, and by every carve
+(`untypedRetypeInvoke_preserves_untypedRegionsCleared`); a frame a retype hands
+out reads zero (`untypedRetypeInvoke_newFramesZeroed`), and
+`VSpaceCapabilityBindingSuite` checks it after a preempted and then finished
+reset.  The QEMU exercisers run with full boot untypeds, so each first retype is
+a whole-region reset that restarts; `dispatch_round_trip` re-issues it.
+
+**The hardware memory over a run (UC8.2, first part).**  The cleared fact is
+stated over a proof-only copy of the hardware's memory (`hwView`: the model's
+memory with the recorded physical writes applied in hardware order).  The reset
+and every carve keep `hwCleared`; a user store into a page mapped writable below
+every free index keeps it (`userStore_confined`), and a stale TLB entry cannot
+reach another page, because no shootdown round is in flight at user level
+(`userStoreTranslation_consistent`).  `hwCleared_run` carries it over every run
+of kernel entries, user stores and stale-TLB steps, **conditionally**: on each
+entry meeting `HwEntryObligation` (the retype does,
+`untypedRetypeInvoke_hwEntryCleared`) and the run's invariant giving the TLB,
+shootdown and writable-mapping facts (`HwUserLevel`).  Boot supplies the run's
+start facts (`bootFromPlatformCheckedStartedFor_hwRunStart`), and a witness run
+shows the hypotheses can be met together. The carve keeps zeroing; removing it
+is registered under WS-PK with the carry inventory.
+
+**Finding, registered.**  The non-interference projection reads
+`machine.memory`, which the kernel's IPC buffer stores never reach, so today's
+non-interference does not cover flows through IPC buffers.  This is stated in
+the spec and the claim index and registered as an open proof item under WS-PK;
+it is not fixed here.
+
+**Boot refusal (changes what boots).**  The boot refuses an untyped, RAM or
+device memory, over a page the kernel's boot root maps
+(`untypedClearOfBootRoot`; each `BootVSpaceRootEntry` names its `window` of
+mapped pages).  RPi5, QEMU virt and the simulator pass, and
+`tests/PlatformBootSuite.lean` refuses one RAM case and one device case.
+
+**The IPC buffer on its alignment.**  The IPC buffer lookup answers only at the
+buffer's 1024-byte alignment, so its words stay inside the buffer's frame
+(`bufferFrameBase_wordWithinFrame`, listed as a kernel guarantee; a
+`SyscallReturnAbiSuite` case).
+
+**Allocation pins in the retype window.**  Ids are drawn in place
+(`withWindowIdsDrawn`), the window refusal is inline, and the CNode carve's size
+is tested without a number.  A page table's clear is a bounded in-place
+overwrite (`WordArray.overwriteWithin`, which the census accepts by IR shape and
+elaborated type).  That is a reclassification backed by a proof, not an
+allocation removed (5,111 ns against 59 ns).
+
+Not proved here: user stores confined to mapped frames below every covering
+capability's free index for entries other than the retype, and the cleared fact
+across the other entries (WS-PK's carry). MakePool carves from index 0
+without a reset, and child-untyped and kernel-object carves are not
+scrubbed. Both stay safe while the carve zeroes.
+
+## v0.37.221 — The FP access trap captures nothing: an owner-free core is an invariant, and an owner at the trap retries (WS-SX)
+
+Against v0.37.220: allocation pin rows 74 → 73, pinned sites 228 → 226; state
+holds unchanged; both compiled-reach lists stay empty and no pin gains a row.
+
+**The FP access entry captures nothing.**  `fpAccessOnCore` no longer takes the
+live registers: with no owner on the core it loads the thread's saved FP/SIMD
+state and lifts the trap; with an owner present it returns `.retry` and changes
+no state.  `captureOwnedFp`, `ffiFpCapture` and the HAL's `ffi_fp_capture` are
+deleted, retiring the capture's fresh row (2 sites).
+
+**Why an owner is never there.**  `FpTrapSoundness.lean` states the exit
+invariant `FpExitSound`: a core leaving the kernel to user code either has no
+FP owner, or its owner is the resumed thread with the trap lifted.  Boot
+establishes it; every entry's shared release tail keeps it
+(`fpExitSound_release`), including a remote step between commit and release;
+an own exit lifts the trap exactly when the resumed thread is the owner
+(`fpExit_lifted_iff_owner`); and a remote delete's cleared owner leaves the trap
+armed at the next exit (`restoreCommitKindOnCore_ne_lifted_of_ownerFree`).  So
+the trap only fires on an owner-free core (`fpOwner_none_of_trapArmed`).  No
+entry makes a thread another core's owner: `stepCovers` gains a seventh field,
+`fpOwnerKept`, discharged by the `fp_owner_frame` tactic.  The module is rooted
+in the staged closure, not the image.
+
+**Hardware cases.**  Two QEMU exerciser cases are added: two threads in
+different domains alternating FP use across traps, whose `fp-domains-*` steps
+join the expected set; and `fp_remote_delete_leaves_nothing`, where a thread
+owning core 1's FP state is deleted from core 0 and the next thread on core 1
+must trap and read zeroed state.
+
 ## v0.37.220 — The domain schedule is words and an array, read by index as seL4's `ksDomSchedule` (WS-SX)
 
 Against v0.37.219: allocation pin rows 77 → 74, pinned sites 232 → 228; state

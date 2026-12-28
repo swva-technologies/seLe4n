@@ -268,7 +268,7 @@ no power is formed (`CarveRequest.sizeFitsW_eq`). -/
 @[inline] def CarveRequest.sizeFitsW (k n : Nat) : Bool :=
   match k with
   | 0 | 2 | 3 | 4 | 5 | 6 | 8 | 10 => true
-  | 7 => decide (min n maxCSpaceDepth + cnodeSlotBits < 64)
+  | 7 => decide (min n maxCSpaceDepth < 64 - cnodeSlotBits)
   | _ => decide (n < 64)
 
 theorem CarveRequest.sizeFitsW_eq (k n : Nat) :
@@ -280,7 +280,12 @@ theorem CarveRequest.sizeFitsW_eq (k n : Nat) :
   | 0 | 2 | 3 | 4 | 5 | 6 | 8 | 10 => rfl
   | 1 => exact hp n
   | 9 => exact hp n
-  | 7 => exact hp _
+  | 7 =>
+    show decide (min n maxCSpaceDepth < 64 - cnodeSlotBits) =
+      decide (2 ^ (min n maxCSpaceDepth + cnodeSlotBits) < 2 ^ 64)
+    rw [← hp]
+    unfold cnodeSlotBits
+    exact decide_eq_decide.mpr (by omega)
   | _ + 11 => exact hp n
 
 /-- `CarveRequest.sizeWordW` is the size's word wherever the size fits one. -/

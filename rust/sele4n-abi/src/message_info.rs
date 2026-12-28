@@ -43,26 +43,44 @@ const _: () = {
     );
 };
 
-/// Decoded message-info word, matching `seL4_MessageInfo_t`.
+/// Field masks and shifts of the word (seL4's `seL4_MessageInfo_t`).
+const LENGTH_MASK: u64 = 0x7F;
+const EXTRA_CAPS_SHIFT: u32 = 7;
+const EXTRA_CAPS_MASK: u64 = 0x3;
+const CAPS_UNWRAPPED_SHIFT: u32 = 9;
+const CAPS_UNWRAPPED_MASK: u64 = 0x7;
+const LABEL_SHIFT: u32 = 12;
+
+/// A message-info word, `seL4_MessageInfo_t`.
 ///
-/// U3-B / U-M32: Fields are private to enforce construction through
-/// validated paths (`new()` or `decode()`) only. Direct struct literal
-/// construction is no longer possible, preventing silent truncation of
-/// out-of-range values via bitmask in `encode()`.
+/// **It is the encoded word itself**, as seL4's `seL4_MessageInfo_t` is: the
+/// value that travels in `x1` is the value held, so encoding is the identity
+/// and every accessor is a shift and a mask.  It was a four-field struct (16
+/// bytes, three of them padding) re-packed on every trap, and its `encode`
+/// returned a `Result` for a label the constructors had already bounded: an
+/// error path no input could reach, carried by every wrapper.
+///
+/// The only ways in are validated: [`MessageInfo::new`] and
+/// [`MessageInfo::new_const`] bound every field, and [`MessageInfo::decode`]
+/// refuses a word whose length exceeds [`MAX_MSG_LENGTH`].  A word's
+/// `extraCaps` field is two bits and its label 52, so those bounds hold of
+/// every word and need no check.  A held value therefore always satisfies
+/// `length ≤ 120`, `extraCaps ≤ 3` and `label ≤ 2^52 - 1`.
 ///
 /// Lean: `SeLe4n.Model.MessageInfo` (Types.lean:717)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MessageInfo {
-    /// Number of message registers (0..=120).
-    length: u8,
-    /// Number of extra capability addresses (0..=3).
-    extra_caps: u8,
-    /// User-defined label (must fit in 52 bits: 0..=2^52-1; seL4's field).
-    label: u64,
-    /// Which extra capabilities the kernel unwrapped to their badge on
-    /// delivery (bit `i` for capability `i`), seL4's `capsUnwrapped`.  A
-    /// sender's value is ignored by the kernel.
-    caps_unwrapped: u8,
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct MessageInfo(u64);
+
+impl core::fmt::Debug for MessageInfo {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("MessageInfo")
+            .field("length", &self.length())
+            .field("extra_caps", &self.extra_caps())
+            .field("caps_unwrapped", &self.caps_unwrapped())
+            .field("label", &self.label())
+            .finish()
+    }
 }
 
 impl MessageInfo {
@@ -70,27 +88,19 @@ impl MessageInfo {
     ///
     /// Returns `InvalidMessageInfo` if length > 120, extraCaps > 3,
     /// or label >= 2^52.
+    #[inline]
     pub const fn new(length: u8, extra_caps: u8, label: u64) -> Result<Self, KernelError> {
         if length as u64 > MAX_MSG_LENGTH || extra_caps as u64 > MAX_EXTRA_CAPS || label > MAX_LABEL
         {
             Err(KernelError::InvalidMessageInfo)
         } else {
-            Ok(Self {
-                length,
-                extra_caps,
-                label,
-                caps_unwrapped: 0,
-            })
+            Ok(Self::pack(length, extra_caps, label))
         }
     }
 
     /// V1-D (M-RS-2): Infallible constructor for compile-time-known-valid
     /// arguments. Panics at compile time (const eval) if bounds are violated,
     /// but this can never happen for valid constant arguments.
-    ///
-    /// This replaces 13 `MessageInfo::new(...).unwrap()` calls in `sele4n-sys`
-    /// where all arguments are known-valid constants (e.g., length ≤ 5,
-    /// extra_caps = 0, label = 0).
     pub const fn new_const(length: u8, extra_caps: u8, label: u64) -> Self {
         assert!(
             length as u64 <= MAX_MSG_LENGTH,
@@ -101,36 +111,45 @@ impl MessageInfo {
             "extra_caps exceeds MAX_EXTRA_CAPS"
         );
         assert!(label <= MAX_LABEL, "label exceeds MAX_LABEL");
-        Self {
-            length,
-            extra_caps,
-            label,
-            caps_unwrapped: 0,
-        }
+        Self::pack(length, extra_caps, label)
+    }
+
+    /// The word of in-range fields, `capsUnwrapped` zero (a sender's value is
+    /// ignored by the kernel).  Private: callers bound the fields first.
+    #[inline(always)]
+    const fn pack(length: u8, extra_caps: u8, label: u64) -> Self {
+        Self((length as u64) | ((extra_caps as u64) << EXTRA_CAPS_SHIFT) | (label << LABEL_SHIFT))
+    }
+
+    /// This word with its label replaced by `label`, which must be at most
+    /// [`MAX_LABEL`]; the length and extra-capability count are kept and
+    /// `capsUnwrapped` is cleared, as [`MessageInfo::new`] would build it.
+    /// Private: the encoder calls it with the operation's own invocation
+    /// label, which `encode::INVOCATION_LABELS_FIT` checks fits.
+    #[inline(always)]
+    pub(crate) const fn with_label(self, label: u64) -> Self {
+        Self(
+            (self.0 & (LENGTH_MASK | (EXTRA_CAPS_MASK << EXTRA_CAPS_SHIFT)))
+                | (label << LABEL_SHIFT),
+        )
     }
 
     /// Number of message registers (0..=120).
-    ///
-    /// U3-B: Read-only accessor replacing the former `pub` field.
     #[inline]
     pub const fn length(&self) -> u8 {
-        self.length
+        (self.0 & LENGTH_MASK) as u8
     }
 
     /// Number of extra capability addresses (0..=3).
-    ///
-    /// U3-B: Read-only accessor replacing the former `pub` field.
     #[inline]
     pub const fn extra_caps(&self) -> u8 {
-        self.extra_caps
+        ((self.0 >> EXTRA_CAPS_SHIFT) & EXTRA_CAPS_MASK) as u8
     }
 
     /// User-defined label (0..=2^52-1; seL4's 52-bit field).
-    ///
-    /// U3-B: Read-only accessor replacing the former `pub` field.
     #[inline]
     pub const fn label(&self) -> u64 {
-        self.label
+        self.0 >> LABEL_SHIFT
     }
 
     /// Which extra capabilities a delivery unwrapped to their badge (bit `i`
@@ -138,10 +157,10 @@ impl MessageInfo {
     /// `caps_or_badges[i]`.
     #[inline]
     pub const fn caps_unwrapped(&self) -> u8 {
-        self.caps_unwrapped
+        ((self.0 >> CAPS_UNWRAPPED_SHIFT) & CAPS_UNWRAPPED_MASK) as u8
     }
 
-    /// Encode into a single 64-bit register word.
+    /// The 64-bit register word.  Infallible: the value *is* the word.
     ///
     /// ## Bit layout (U3-H / U-L10)
     ///
@@ -154,52 +173,23 @@ impl MessageInfo {
     ///                                     caps_unwrapped, extra_caps
     /// ```
     ///
-    /// Returns `InvalidMessageInfo` if `self.label >= 2^52`, seL4's 52-bit
-    /// label field.
-    ///
     /// Lean: `MessageInfo.encode` (Types.lean:737)
-    #[inline]
-    pub const fn encode(&self) -> Result<u64, KernelError> {
-        if self.label > MAX_LABEL {
-            return Err(KernelError::InvalidMessageInfo);
-        }
-        Ok((self.length as u64 & 0x7F)
-            | ((self.extra_caps as u64 & 0x3) << 7)
-            | ((self.caps_unwrapped as u64 & 0x7) << 9)
-            | (self.label << 12))
+    #[inline(always)]
+    pub const fn encode(self) -> u64 {
+        self.0
     }
 
     /// Decode a raw 64-bit word into MessageInfo.
     ///
-    /// ## Bit layout (V2-H / M-API-3)
-    ///
-    /// ```text
-    /// 63                                12 11  9  8  7  6                  0
-    /// ┌───────────────────────────────────┬─────┬────┬────────────────────┐
-    /// │          label (52 bits)          │ cu  │ ec │  length (7 bits)   │
-    /// └───────────────────────────────────┴─────┴────┴────────────────────┘
-    /// ```
-    ///
-    /// Returns `InvalidMessageInfo` if length > 120 or extraCaps > 3; every
-    /// label a word carries is within seL4's 52-bit field.
+    /// Returns `InvalidMessageInfo` if length > 120.  Every word's
+    /// `extraCaps` (two bits) and label (52 bits) are in range, so the length
+    /// is the one field to check.
     ///
     /// Lean: `MessageInfo.decode` (Types.lean:742)
-    #[inline]
+    #[inline(always)]
     pub const fn decode(raw: u64) -> Result<Self, KernelError> {
-        let length = (raw & 0x7F) as u8;
-        let extra_caps = ((raw >> 7) & 0x3) as u8;
-        let caps_unwrapped = ((raw >> 9) & 0x7) as u8;
-        let label = raw >> 12;
-        if length as u64 <= MAX_MSG_LENGTH
-            && extra_caps as u64 <= MAX_EXTRA_CAPS
-            && label <= MAX_LABEL
-        {
-            Ok(Self {
-                length,
-                extra_caps,
-                label,
-                caps_unwrapped,
-            })
+        if raw & LENGTH_MASK <= MAX_MSG_LENGTH {
+            Ok(Self(raw))
         } else {
             Err(KernelError::InvalidMessageInfo)
         }
@@ -213,7 +203,7 @@ mod tests {
     #[test]
     fn encode_decode_roundtrip() {
         let mi = MessageInfo::new(42, 2, 0x1234).unwrap();
-        let encoded = mi.encode().unwrap();
+        let encoded = mi.encode();
         let decoded = MessageInfo::decode(encoded).unwrap();
         assert_eq!(decoded, mi);
     }
@@ -221,13 +211,13 @@ mod tests {
     #[test]
     fn roundtrip_zero() {
         let mi = MessageInfo::new(0, 0, 0).unwrap();
-        assert_eq!(MessageInfo::decode(mi.encode().unwrap()).unwrap(), mi);
+        assert_eq!(MessageInfo::decode(mi.encode()).unwrap(), mi);
     }
 
     #[test]
     fn roundtrip_max_valid() {
         let mi = MessageInfo::new(120, 3, 0xFFFF).unwrap();
-        assert_eq!(MessageInfo::decode(mi.encode().unwrap()).unwrap(), mi);
+        assert_eq!(MessageInfo::decode(mi.encode()).unwrap(), mi);
     }
 
     #[test]
@@ -243,19 +233,19 @@ mod tests {
     #[test]
     fn bit_layout_length() {
         let mi = MessageInfo::new(42, 0, 0).unwrap();
-        assert_eq!(mi.encode().unwrap(), 42);
+        assert_eq!(mi.encode(), 42);
     }
 
     #[test]
     fn bit_layout_extra_caps() {
         let mi = MessageInfo::new(0, 3, 0).unwrap();
-        assert_eq!(mi.encode().unwrap(), 3 << 7);
+        assert_eq!(mi.encode(), 3 << 7);
     }
 
     #[test]
     fn bit_layout_label() {
         let mi = MessageInfo::new(0, 0, 5).unwrap();
-        assert_eq!(mi.encode().unwrap(), 5 << 12);
+        assert_eq!(mi.encode(), 5 << 12);
     }
 
     #[test]
@@ -265,7 +255,7 @@ mod tests {
         assert_eq!(mi.caps_unwrapped(), 0b101);
         assert_eq!(mi.extra_caps(), 2);
         assert_eq!(mi.label(), 0x1234);
-        assert_eq!(mi.encode().unwrap(), raw);
+        assert_eq!(mi.encode(), raw);
     }
 
     #[test]
@@ -287,7 +277,7 @@ mod tests {
     #[test]
     fn encode_max_label_succeeds() {
         let mi = MessageInfo::new(0, 0, MAX_LABEL).unwrap();
-        assert!(mi.encode().is_ok());
+        assert_eq!(mi.encode(), MAX_LABEL << 12);
     }
 
     // The label is the whole word above bit 12: every label a word carries
@@ -296,7 +286,7 @@ mod tests {
     fn decode_accepts_the_widest_label() {
         let raw: u64 = MAX_LABEL << 12;
         assert_eq!(MessageInfo::decode(raw).map(|mi| mi.label()), Ok(MAX_LABEL));
-        assert_eq!(MessageInfo::decode(raw).and_then(|mi| mi.encode()), Ok(raw));
+        assert_eq!(MessageInfo::decode(raw).map(|mi| mi.encode()), Ok(raw));
     }
 
     // U3-B: Accessor method tests

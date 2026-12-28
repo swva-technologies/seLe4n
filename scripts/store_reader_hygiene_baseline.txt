@@ -22,7 +22,7 @@ store_write_spec         = 512 (diagnostic)
 
 ## Typed-helper adoption (should-grow)
 
-gettcb_adoption          = 4933
+gettcb_adoption          = 4929
 getschedctx_adoption     = 1485
 getendpoint_adoption     = 456
 getnotification_adoption = 315
@@ -3730,7 +3730,7 @@ STORE_READ_CODE=0
 STORE_READ_SPEC=8569
 STORE_WRITE_CODE=0
 STORE_WRITE_SPEC=512
-GETTCB_ADOPTION=4933
+GETTCB_ADOPTION=4929
 GETSCHEDCTX_ADOPTION=1485
 GETENDPOINT_ADOPTION=456
 GETNOTIFICATION_ADOPTION=315

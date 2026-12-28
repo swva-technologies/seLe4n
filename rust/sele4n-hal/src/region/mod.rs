@@ -143,6 +143,59 @@ pub enum RegionFault {
     ReservationUnmapped,
 }
 
+impl crate::uart::ConsoleWrite for RegionFault {
+    fn write_to(&self, uart: &crate::uart::Uart) {
+        use crate::uart::hex;
+        let name: &str = match *self {
+            Self::NotRegion => "NotRegion",
+            Self::Misaligned => "Misaligned",
+            Self::Uncovered => "Uncovered",
+            Self::NotAtStart => "NotAtStart",
+            Self::NotLive => "NotLive",
+            Self::Corrupt => "Corrupt",
+            Self::LiveRange { base, log2, live } => {
+                crate::kwrite!(
+                    uart,
+                    "LiveRange { base: ",
+                    hex(base),
+                    ", log2: ",
+                    log2,
+                    ", live: ",
+                    live,
+                    " }"
+                );
+                return;
+            }
+            Self::PastEnd {
+                base,
+                log2,
+                cursor,
+                size,
+            } => {
+                crate::kwrite!(
+                    uart,
+                    "PastEnd { base: ",
+                    hex(base),
+                    ", log2: ",
+                    log2,
+                    ", cursor: ",
+                    hex(cursor),
+                    ", size: ",
+                    hex(size),
+                    " }"
+                );
+                return;
+            }
+            Self::Alignment => "Alignment",
+            Self::ContextBusy => "ContextBusy",
+            Self::MapFull => "MapFull",
+            Self::ReservationOverlap => "ReservationOverlap",
+            Self::ReservationUnmapped => "ReservationUnmapped",
+        };
+        uart.puts(name.as_bytes());
+    }
+}
+
 impl From<MapRefusal> for RegionFault {
     fn from(refusal: MapRefusal) -> Self {
         match refusal {
@@ -849,7 +902,7 @@ pub fn kernel_live_count(base: usize) -> Result<u64, RegionFault> {
 /// the system, as the heap halts on its own faults.  The host has no system
 /// to halt, so a host build panics.
 pub fn halt(fault: RegionFault) -> ! {
-    crate::kprintln!("[region] FATAL: {:?}", fault);
+    crate::kprintln!("[region] FATAL: ", fault);
     #[cfg(target_arch = "aarch64")]
     {
         crate::gic::halt_all()

@@ -8,7 +8,6 @@
 -/
 
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
-import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Testing.SpecCopies
 
 /-!
@@ -132,53 +131,10 @@ open SeLe4n.Kernel.Concurrency
 -- D-3.2 supporting truncation lemma
 #check @RwLockExecution.stateAt_of_ge_length
 
--- D-4.9 FULL MAIN THEOREM (NEW — bisim infrastructure)
-#check @concreteFoldBlock
-#check @blockBisim
-#check @ListBlockBisim
-#check @rust_rwLock_refines_lean
-#check @rust_rwLock_refines_lean_via_rustImplementsRwLock
-
--- D-4.9 per-block discharge lemmas (NEW)
-#check @concreteFoldBlock_load
-#check @concreteFoldBlock_wfe
-#check @concreteFoldBlock_sev
-#check @blockBisim_of_noop
-#check @blockBisim_tryRead_success
-#check @blockBisim_tryRead_cas_fail_chain
-#check @blockBisim_tryRead_park_retry_chain
-#check @blockBisim_tryWrite_success
-#check @blockBisim_releaseRead_no_promote
-#check @blockBisim_releaseRead_no_promote_with_sev
-#check @blockBisim_releaseWrite_no_sev_empty_queue
-#check @blockBisim_releaseWrite_with_sev_empty_queue
-
--- D-4 concrete event model
-#check @ConcreteRwLockOp
-#check @concreteApplyOp
-#check @opCorresponds
-#check @concreteApplyOp_preserves_sim_load
-#check @concreteApplyOp_preserves_sim_wfe
-#check @concreteApplyOp_preserves_sim_sev
-#check @concreteApplyOp_preserves_sim_cas_acquire_read_fail
-#check @concreteApplyOp_cas_acquire_read_success
-#check @concreteApplyOp_preserves_sim_cas_acquire_write_fail
-#check @concreteApplyOp_cas_acquire_write_success
+-- D-4 abstract building blocks
 #check @encodeRwLock_at_least_one_when_reader
 #check @tryAcquireRead_direct_acquire_shape
 #check @tryAcquireWrite_direct_acquire_shape
-
--- RwLockRefinement: D-4 bisimulation infrastructure
-#check @ListCorresponds
-#check @rustImplementsRwLock
-#check @rust_rwLock_refines_lean_nil
-#check @concreteApplyOp_preserves_sim_load
-#check @concreteApplyOp_preserves_sim_wfe
-#check @concreteApplyOp_preserves_sim_sev
-#check @concreteApplyOp_fetch_sub_no_underflow
-#check @rwLockSim_preserved_by_direct_acquire_read
-#check @rwLockSim_preserved_by_direct_acquire_write
-#check @rwLockSim_preserved_by_noop_chain
 
 -- ============================================================================
 -- Decidable examples (operational sanity checks)
@@ -310,23 +266,6 @@ example :
         waiters := [(c0, .read), (c1, .read), (c2, .write)] }
     let s' := s.promoteWaitersOnWriterRelease
     s'.readers = [c0, c1] ∧ s'.waiters = [(c2, .write)] := by decide
-
--- D-4.4: load doesn't change state.
-example : (concreteApplyOp 0xDEADBEEF (.load c0)).1 = 0xDEADBEEF := by decide
-
--- D-4.4: wfeWait doesn't change state.
-example : (concreteApplyOp 42 (.wfeWait c0)).1 = 42 := by decide
-
--- D-4.4: sev doesn't change state.
-example : (concreteApplyOp 7 (.sev c0)).1 = 7 := by decide
-
--- D-4.5: successful CAS produces the new value.
-example :
-    (concreteApplyOp 0 (.casAcquireRead c0 0 5)).1 = 5 := by decide
-
--- D-4.5: failed CAS preserves state.
-example :
-    (concreteApplyOp 1 (.casAcquireRead c0 0 5)).1 = 1 := by decide
 
 -- §4.5: FairTrace placeholder constant.
 example : MAX_RELEASE_DELAY = 1024 := by decide
@@ -482,14 +421,6 @@ def runDeferredChecks : IO Unit := do
   assertBool "reader head batch: writer remains queued"
     (decide (s_head_r_post.waiters = [(c2, .write)]))
 
-  IO.println "--- D-4 concrete event model ---"
-  assertBool "load preserves state (UInt64 modular)"
-    (decide ((concreteApplyOp 0xCAFE (.load c0)).1 = 0xCAFE))
-  assertBool "successful CAS produces new value"
-    (decide ((concreteApplyOp 0 (.casAcquireRead c0 0 1)).1 = 1))
-  assertBool "failed CAS preserves state"
-    (decide ((concreteApplyOp 1 (.casAcquireRead c0 0 1)).1 = 1))
-
   IO.println "--- §4.5 FairTrace structure ---"
   assertBool "MAX_RELEASE_DELAY = 1024"
     (decide (MAX_RELEASE_DELAY = 1024))
@@ -519,26 +450,8 @@ def runDeferredChecks : IO Unit := do
   assertBool "D-2.4: monotone: post(c2) + 1 ≤ pre(c2)"
     (decide (writerWaitDepth post_state c2 + 1 ≤ writerWaitDepth pre_state c2))
 
-  IO.println "--- D-4.9 bisim (concrete trace) ---"
-  -- Verify concreteFoldBlock on a simple block.
-  -- Block: [.load c0, .casAcquireRead c0 0 1] from concrete state 0.
-  -- load doesn't change state; CAS-success with expected=0 returns 1.
-  let conc_block : List ConcreteRwLockOp := [.load c0, .casAcquireRead c0 0 1]
-  let conc_post : UInt64 := concreteFoldBlock 0 conc_block
-  assertBool "D-4.9: concreteFoldBlock [load, casAcquireRead 0 1] from state 0 = 1"
-    (decide (conc_post = 1))
-  -- Verify concreteFoldBlock on an empty block.
-  assertBool "D-4.9: concreteFoldBlock [] from state 42 = 42"
-    (decide (concreteFoldBlock 42 [] = 42))
-  -- Verify load is state-preserving.
-  assertBool "D-4.9: concreteFoldBlock_load preserves state"
-    (decide (concreteFoldBlock 0xFEEDBEEF [.load c0] = 0xFEEDBEEF))
-  -- Verify wfeWait is state-preserving.
-  assertBool "D-4.9: concreteFoldBlock_wfe preserves state"
-    (decide (concreteFoldBlock 0xCAFE [.wfeWait c0] = 0xCAFE))
-
   IO.println "==============================="
-  IO.println "All SM2.C-defer D-1..D-4 checks PASS."
+  IO.println "All SM2.C-defer D-1..D-3 checks PASS."
 
 end SeLe4n.Tests.RwLockDeferred
 

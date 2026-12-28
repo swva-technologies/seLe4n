@@ -80,8 +80,9 @@ the kernel that runs, the lock the kernel deploys has to be the one the spec
 describes.
 
 Through v0.34.48 it was not.  `lock_bridge.rs`'s `STATIC_RW_LOCK_POOL` held
-`rw_lock::RwLock`, the CAS-retry implementation, whose refinement relation
-(`rwLockSim`) represents no queue at all: a reader arriving while a writer is
+`rw_lock::RwLock`, a CAS-retry implementation (since deleted, with its
+refinement bridge) whose refinement relation represented no queue at all: a
+reader arriving while a writer is
 queued may be admitted ahead of it, so a contending core's admission delay is
 not bounded by its position in any queue and §3's alphabet bound described a
 lock nothing ran.

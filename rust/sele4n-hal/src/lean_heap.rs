@@ -212,6 +212,16 @@ pub enum HeapFault {
     Corrupt,
 }
 
+crate::console_variant_names!(HeapFault {
+    OutsideArena,
+    FreePage,
+    WrongKind,
+    NotAtStart,
+    NotLive,
+    SlotMismatch,
+    Corrupt,
+});
+
 /// Why an arena could not be taken into service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeapInitError {
@@ -224,6 +234,13 @@ pub enum HeapInitError {
     /// The metadata slices do not have the lengths the page count implies.
     MetadataShape,
 }
+
+crate::console_variant_names!(HeapInitError {
+    Misaligned,
+    TooSmall,
+    TooLarge,
+    MetadataShape,
+});
 
 /// Where an arena's metadata and data pages lie.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -359,9 +376,10 @@ impl AllocationSizes {
 }
 
 impl HeapStats {
-    /// Successful allocations on every core.
+    /// Successful allocations on every core (the host tests' total).
+    #[cfg(test)]
     #[must_use]
-    pub fn allocations(&self) -> u64 {
+    pub(crate) fn allocations(&self) -> u64 {
         self.allocations_by_core.iter().sum()
     }
 }
@@ -1053,6 +1071,17 @@ pub enum KernelHeapError {
     Region(crate::region::RegionFault),
 }
 
+impl crate::uart::ConsoleWrite for KernelHeapError {
+    fn write_to(&self, uart: &crate::uart::Uart) {
+        match self {
+            Self::Init(why) => crate::kwrite!(uart, "Init(", why, ")"),
+            Self::Fault(why) => crate::kwrite!(uart, "Fault(", why, ")"),
+            Self::Exhausted => uart.puts(b"Exhausted"),
+            Self::Region(why) => crate::kwrite!(uart, "Region(", why, ")"),
+        }
+    }
+}
+
 /// The kernel heap: taken into service on first use, from the extent the
 /// linker placed, and never again.
 struct KernelHeap {
@@ -1137,6 +1166,20 @@ fn with_kernel_heap<R>(f: impl FnOnce(&mut Heap<'static>) -> R) -> Result<R, Ker
     result
 }
 
+/// Take the arena into service: the first heap call's work, done once.  Out of
+/// line and cold, so the six entry points that open the heap do not each carry
+/// a copy of the arena's layout and metadata setup.
+#[cold]
+#[inline(never)]
+fn take_arena_into_service() -> Result<Heap<'static>, HeapInitError> {
+    let (start, len) = arena_extent();
+    // SAFETY: the extent is the linker's `.lean_heap` section (or, in a host
+    // test build, the static buffer standing in for it): memory no other code
+    // in the image names, taken into service exactly once because the caller
+    // stores the result in `KERNEL_HEAP.heap` under its lock.
+    unsafe { Heap::from_arena(start, len) }
+}
+
 /// [`with_kernel_heap`]'s body, run with interrupts masked.
 fn with_kernel_heap_masked<R>(
     f: impl FnOnce(&mut Heap<'static>) -> R,
@@ -1146,14 +1189,7 @@ fn with_kernel_heap_masked<R>(
         // this closure is the only place `heap` is accessed, so this is the only
         // live reference to it.
         let slot = unsafe { &mut *KERNEL_HEAP.heap.get() };
-        let heap = slot.get_or_insert_with(|| {
-            let (start, len) = arena_extent();
-            // SAFETY: the extent is the linker's `.lean_heap` section (or, in a
-            // host test build, the static buffer standing in for it): memory no
-            // other code in the image names, taken into service exactly once
-            // because the result is stored in `slot` under the lock.
-            unsafe { Heap::from_arena(start, len) }
-        });
+        let heap = slot.get_or_insert_with(take_arena_into_service);
         match heap {
             Ok(heap) => {
                 heap.set_allocating_core(crate::per_cpu::current_core_id_from_tpidr() as usize);
@@ -1420,7 +1456,7 @@ pub fn reported_kernel_heap_free_bytes() -> u64 {
 /// (`with_kernel_heap`).
 #[cfg(feature = "hw_target")]
 fn heap_halt(error: KernelHeapError) -> ! {
-    crate::kprintln!("[lean_heap] FATAL: {:?}", error);
+    crate::kprintln!("[lean_heap] FATAL: ", error);
     crate::gic::halt_all()
 }
 

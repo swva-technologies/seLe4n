@@ -15,6 +15,11 @@
 //! which asserts the bit is *unset* when it starts; and on the host lane every
 //! seam reads a constant core id of `0`, so there is no second core to borrow.
 //! These tests therefore live where marking core `0` disturbs nobody.
+//!
+//! Only without `hw_target`: with it the seams call Lean, so marking a core
+//! ready without the handshake is a promise this binary cannot keep, and the
+//! token it would need is not compiled.
+#![cfg(not(feature = "hw_target"))]
 
 use sele4n_hal::lean_ready::LeanRuntimeReadyOnCore;
 use sele4n_hal::svc_dispatch::{
@@ -93,7 +98,7 @@ fn syscall_word_on_ready_core_is_dispatched() {
         frame.esr_el1 = EC_SVC_AARCH64 << 26;
         frame.gprs[7] = sys.word();
         handle_synchronous_exception(&mut frame);
-        assert_eq!(frame.x1(), (ERROR_LABEL_BASE + 17) << 12, "{sys:?}");
+        assert_eq!(frame.gprs[1], (ERROR_LABEL_BASE + 17) << 12, "{sys:?}");
     }
 }
 
@@ -111,9 +116,12 @@ fn unknown_syscall_id_on_ready_core_publishes_status_frame() {
     frame.gprs[7] = 0xFFFF; // no such syscall
     frame.gprs[0] = 0xDEAD;
     handle_synchronous_exception(&mut frame);
-    assert_eq!(frame.x0(), 0);
-    assert_eq!(frame.x1(), (ERROR_LABEL_BASE + 31) << 12);
-    assert_eq!([frame.x2(), frame.x3(), frame.x4(), frame.x5()], [0; 4]);
+    assert_eq!(frame.gprs[0], 0);
+    assert_eq!(frame.gprs[1], (ERROR_LABEL_BASE + 31) << 12);
+    assert_eq!(
+        [frame.gprs[2], frame.gprs[3], frame.gprs[4], frame.gprs[5]],
+        [0; 4]
+    );
 }
 
 /// Moved from `trap`'s unit tests at PR #889 review (see above): the syscall
@@ -129,9 +137,9 @@ fn wide_syscall_number_on_ready_core_is_unknown_syscall() {
     frame.esr_el1 = EC_SVC_AARCH64 << 26;
     frame.gprs[7] = 0x1_0000_0002;
     handle_synchronous_exception(&mut frame);
-    assert_eq!(frame.x0(), 0);
-    assert_eq!(frame.x1(), (ERROR_LABEL_BASE + 31) << 12);
-    assert_ne!(frame.x1(), (ERROR_LABEL_BASE + 17) << 12);
+    assert_eq!(frame.gprs[0], 0);
+    assert_eq!(frame.gprs[1], (ERROR_LABEL_BASE + 31) << 12);
+    assert_ne!(frame.gprs[1], (ERROR_LABEL_BASE + 17) << 12);
 }
 
 /// PR #889 review: with the core ready, the prefilter runs and refuses as
@@ -153,7 +161,7 @@ fn prefilter_still_refuses_on_a_ready_core() {
         frame.esr_el1 = EC_SVC_AARCH64 << 26;
         frame.gprs[7] = word;
         handle_synchronous_exception(&mut frame);
-        assert_eq!(frame.x1(), (ERROR_LABEL_BASE + 31) << 12, "x7 = {word}");
+        assert_eq!(frame.gprs[1], (ERROR_LABEL_BASE + 31) << 12, "x7 = {word}");
     }
 }
 
@@ -201,7 +209,7 @@ fn svc_arm_never_publishes_a_success_label() {
     frame.esr_el1 = (EC_SVC_AARCH64 << 26) | 0x42; // lower bits ignored
     frame.gprs[7] = Syscall::Send.word();
     handle_synchronous_exception(&mut frame);
-    let label = frame.x1() >> 12;
+    let label = frame.gprs[1] >> 12;
     assert_ne!(
         label, 0,
         "an SVC outcome must not decode as success (label 0)"
@@ -230,9 +238,12 @@ fn handle_sync_reads_esr_from_frame() {
     frame.esr_el1 = (EC_SVC_AARCH64 << 26) | 0x42; // lower bits ignored
     frame.gprs[7] = Syscall::Send.word();
     handle_synchronous_exception(&mut frame);
-    assert_eq!(frame.x0(), 0);
-    assert_eq!(frame.x1(), (ERROR_LABEL_BASE + 17) << 12);
-    assert_eq!([frame.x2(), frame.x3(), frame.x4(), frame.x5()], [0; 4]);
+    assert_eq!(frame.gprs[0], 0);
+    assert_eq!(frame.gprs[1], (ERROR_LABEL_BASE + 17) << 12);
+    assert_eq!(
+        [frame.gprs[2], frame.gprs[3], frame.gprs[4], frame.gprs[5]],
+        [0; 4]
+    );
 }
 
 /// **WS-RR RR7.37**, moved from `trap`'s unit tests for the same reason: each
@@ -248,11 +259,15 @@ fn handle_sync_reads_esr_from_frame() {
 fn svc_does_not_advance_the_vm_fault_counter() {
     mark_this_core_ready();
     let core = sele4n_hal::per_cpu::current_core_id_from_tpidr() as usize;
-    let before = sele4n_hal::per_cpu_stats::vm_fault_count_for(core);
+    let before = sele4n_hal::per_cpu_stats::PER_CPU_STATS[core]
+        .vmfault_count
+        .load(core::sync::atomic::Ordering::Relaxed);
     let mut frame = zero_frame();
     frame.esr_el1 = EC_SVC_AARCH64 << 26;
     handle_synchronous_exception(&mut frame);
-    let after = sele4n_hal::per_cpu_stats::vm_fault_count_for(core);
+    let after = sele4n_hal::per_cpu_stats::PER_CPU_STATS[core]
+        .vmfault_count
+        .load(core::sync::atomic::Ordering::Relaxed);
     assert_eq!(
         after, before,
         "SVC must not increment vm_fault_count (was {before}, now {after})"

@@ -24,9 +24,11 @@
 //!   with an SGI and then this one with its interrupts masked.  Halting only
 //!   this PE would leave the others running on state the panicking core may
 //!   have left half-written — the shape `shootdown.rs` records for its round
-//!   generation wrap.  No diagnostic is printed: the UART writer takes a lock
-//!   the panicking core may already hold, and a best-effort message that can
-//!   deadlock is not best-effort.
+//!   generation wrap.  Before it halts, the handler prints the panic's
+//!   `file:line:column` ([`sele4n_hal::uart::report_panic`]) through the
+//!   console's unlocked writer, since the panicking core may already hold the
+//!   console lock.  It prints no message: rendering one is `core::fmt`'s
+//!   work, and the image carries none of it.
 //!
 //! On a hosted target this file is a program that refuses to run: the HAL's
 //! host lanes build every target (`cargo clippy --all-targets
@@ -55,7 +57,8 @@ use sele4n_hal as _;
 
 #[cfg(target_os = "none")]
 #[panic_handler]
-fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {
+fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
+    sele4n_hal::uart::report_panic(info.location());
     sele4n_hal::gic::halt_all()
 }
 

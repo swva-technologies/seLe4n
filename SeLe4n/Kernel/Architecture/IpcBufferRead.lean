@@ -130,10 +130,14 @@ when the capability lacks the right the access needs: a receiver, which the
 kernel writes, needs `.write`; a sender, which the kernel reads, needs
 `.read` (seL4's `VMReadWrite`, or `VMReadOnly` for a sender).
 
-The buffer lies in the one frame: a buffer address the validator admits is
-aligned to the buffer's size (`ipcBufferWords_within_alignment`), so every
-word of it is at a fixed offset from this address, and no word is looked up
-through the thread's address space. -/
+The buffer lies in the one frame: the lookup answers only for a buffer
+address aligned to the buffer's size (`ipcBufferWords_within_alignment`), so
+every word of it is at a fixed offset from this address inside the frame
+(`bufferFrameBase_wordWithinFrame`), and no word is looked up through the thread's
+address space.  Every buffer address a thread can hold is aligned — the
+validator refuses any other and boot and retype write `0` — so the alignment
+check answers `none` only in states no entry reaches, and the lookup agrees
+with seL4's on every reachable one. -/
 @[inline] def bufferFrameBase? (st : SystemState) (isReceiver : Bool)
     (cell : Option Capability) (buf : VAddr) : Option PAddr :=
   match cell with
@@ -142,7 +146,8 @@ through the thread's address space. -/
     | .object id =>
       match st.getFrame? id with
       | some f =>
-        if !f.isDevice && cap.rights.mem (if isReceiver then .write else .read) then
+        if !f.isDevice && cap.rights.mem (if isReceiver then .write else .read) &&
+            buf.word % 1024 == 0 then
           some (PAddr.ofWord (f.base.word + buf.word % 4096))
         else none
       | none => none
@@ -165,7 +170,8 @@ caller builds no `Option` (`bufferFrameBaseK_eq`). -/
     | .object id =>
       match st.getFrame? id with
       | some f =>
-        if !f.isDevice && cap.rights.mem (if isReceiver then .write else .read) then
+        if !f.isDevice && cap.rights.mem (if isReceiver then .write else .read) &&
+            buf.word % 1024 == 0 then
           k (PAddr.ofWord (f.base.word + buf.word % 4096))
         else kNone ()
       | none => kNone ()
@@ -570,6 +576,65 @@ names no address in either direction that this function did not. -/
   | some base => ipcBufferWordIn? base idx
   | none => none
 
+/-- **Every byte a buffer word names lies inside the buffer's frame.**  The
+word the kernel stores at (or reads from) answered for slot `idx` of a buffer
+the lookup found is a word of one non-device frame the buffer's capability
+names, all eight of its bytes no further than a page from the frame's base:
+the lookup answers only for an address aligned to the buffer's 1024 bytes, so
+the buffer starts at one of the page's four 1024-byte offsets and its 128
+words end inside the page. -/
+theorem bufferFrameBase_wordWithinFrame {st : SystemState} {isReceiver : Bool}
+    {cell : Option Capability} {buf : VAddr} {idx : Nat} {pa : PAddr}
+    (h : ipcBufferWordPAddrIn? (bufferFrameBase? st isReceiver cell buf) idx = some pa) :
+    ∃ (cap : Capability) (id : SeLe4n.ObjId) (f : FrameObject),
+      cell = some cap ∧ cap.target = .object id ∧ st.getFrame? id = some f ∧
+      f.isDevice = false ∧ (pa.word - f.base.word).toNat + 8 ≤ 4096 := by
+  unfold ipcBufferWordPAddrIn? bufferFrameBase? at h
+  rcases cell with _ | cap
+  · cases h
+  dsimp only at h
+  cases hT : cap.target with
+  | object id =>
+    rw [hT] at h
+    dsimp only at h
+    cases hF : st.getFrame? id with
+    | none => rw [hF] at h; cases h
+    | some f =>
+      rw [hF] at h
+      dsimp only at h
+      by_cases hC : (!f.isDevice && cap.rights.mem (if isReceiver then .write else .read) &&
+          buf.word % 1024 == 0) = true
+      · rw [ite_eq_left hC] at h
+        dsimp only at h
+        simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hC
+        obtain ⟨⟨hD, -⟩, hA⟩ := hC
+        unfold ipcBufferWordIn? at h
+        by_cases hI : idx < ipcBufferWords
+        · rw [ite_eq_left hI] at h
+          dsimp only at h
+          by_cases hW : bufferWordAligned (ipcBufferWordAt (PAddr.ofWord (f.base.word + buf.word % 4096)) idx) = true
+          · rw [ite_eq_left hW] at h
+            cases h
+            refine ⟨cap, id, f, rfl, hT, hF, hD, ?_⟩
+            rw [ipcBufferWords_eq] at hI
+            have hA' : buf.word.toNat % 1024 = 0 := by
+              have := congrArg UInt64.toNat hA
+              rwa [UInt64.toNat_mod] at this
+            have hb := f.base.word.toNat_lt_size
+            have h5 : (UInt64.ofNat (1 + 4)).toNat = 5 := rfl
+            have hx : (UInt64.ofNat idx).toNat = idx := by
+              rw [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+            have h8 : (8 : UInt64).toNat = 8 := rfl
+            have h4 : (4096 : UInt64).toNat = 4096 := rfl
+            simp only [ipcBufferWordAt, ipcBufferOverflowBaseWord, UInt64.toNat_sub,
+              UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_mod, Nat.toUInt64,
+              PAddr.ofWord, UInt64.size, h5, hx, h8, h4] at hb ⊢
+            omega
+          · rw [ite_eq_right hW] at h; cases h
+        · rw [ite_eq_right hI] at h; cases h
+      · rw [ite_eq_right hC] at h; cases h
+  | _ => rw [hT] at h; cases h
+
 /-- **Where overflow slot `idx` lives**: word `idx` of the thread's buffer,
 for a slot of the message's overflow; the words past the message are not
 message registers. -/
@@ -753,6 +818,9 @@ def _root_.SeLe4n.Model.SystemState.withKernelHeapFreeBytes (st : SystemState) (
 
 @[simp] theorem withKernelHeapFreeBytes_residentCode (st : SystemState) (free : Nat) :
     (st.withKernelHeapFreeBytes free).machine.residentCode = st.machine.residentCode := rfl
+
+@[simp] theorem withKernelHeapFreeBytes_fpOwnerCode (st : SystemState) (free : Nat) :
+    (st.withKernelHeapFreeBytes free).machine.fpOwnerCode = st.machine.fpOwnerCode := rfl
 
 /-- The refresh and the words' sync write disjoint fields, so either order
 commits the same state: an entry-state theorem stated over
