@@ -208,8 +208,12 @@ DECLARED_TAINT_CONSUMERS = {
     # is the route over a receive leg (`replyRecvAfterReplyRunWith`).  The
     # compiled route runs its written form (`replyRecvAfterReplyRunW`, proven
     # the specification's by `replyRecvAfterReplyRunW_eq`), whose reply step
-    # is written and whose receive leg is taken at the pop's code.
+    # is written and whose receive leg is taken at the pop's code.  The entry
+    # runs that route with its endpoint read handed on through continuations
+    # (`replyRecvAfterReplyRunK`, proven the written form's report by
+    # `replyRecvAfterReplyRunK_eq`).
     "SeLe4n.Kernel.replyRecvAfterReplyRunR",
+    "SeLe4n.Kernel.replyRecvAfterReplyRunK",
     "SeLe4n.Kernel.replyRecvAfterReplyRunWith",
     "SeLe4n.Kernel.replyRecvAfterReplyRunW",
     "SeLe4n.Kernel.replyRecvAfterReplyRefusalTaint",
