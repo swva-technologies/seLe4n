@@ -28,8 +28,6 @@ leaves the owed writes as they were; the page invariant reads that through
 pruned to what this release uses.  The counted bounds stay with that work.
 Their tactic macros have machinery rows.
 
-**Stacked.**  This release contains v0.37.226 (PR 1290).
-
 ## v0.37.226 — The entry report's tag a byte; core ids, walk shifts, line words and the Page_Map index on words; configure written once
 
 **The report tag is a byte.**  The one-slot entry report kept its code as a
