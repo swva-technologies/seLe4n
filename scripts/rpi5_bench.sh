@@ -71,7 +71,10 @@ BENCH_CONFIG_LINE="uart_2ndstage=1"
 # The plug switches the board off and turns itself back on after this many
 # seconds: one request, so a power cycle completes even if this computer stops
 # mid-way.  Long enough for the PMIC to drop the board.
-POWER_OFF_SECONDS=3
+POWER_OFF_SECONDS="${RPI5_BENCH_POWER_OFF_SECONDS:-3}"
+# After the last awaited line, how long the capture runs on for whatever is
+# still in flight on the line.  The self-test shortens both.
+DRAIN_SECONDS="${RPI5_BENCH_DRAIN_SECONDS:-1}"
 
 die() { echo "rpi5_bench.sh: $*" >&2; exit 1; }
 
@@ -317,8 +320,7 @@ boot() {
         sleep 0.1
         waited=$((waited + 1))
     done
-    # Whatever is still in flight on the line.
-    sleep 1
+    sleep "${DRAIN_SECONDS}"
     stop_capture
     trap - EXIT
     log_section "TRACE" "${label}: ${seen} of 4 'first idle dispatch' line(s) after $((waited / 10))s"
@@ -421,6 +423,8 @@ self_test() {
         "${work}/good.log" > "${work}/fatal.log"
     export RPI5_BENCH_TREE="${work}/tree.dtb"
     local bench="${SCRIPT_DIR}/rpi5_bench.sh"
+    export RPI5_BENCH_POWER_OFF_SECONDS=1 RPI5_BENCH_DRAIN_SECONDS=0.3
+    POWER_OFF_SECONDS=1
 
     write_config() {
         export RPI5_BENCH_CONFIG="${work}/bench.conf"
@@ -448,7 +452,7 @@ self_test() {
 
     start_fake "${work}/core3.log" "${work}"
     write_config "127.0.0.1:${FAKE_PORT}" "${FAKE_SERIAL}"
-    self_check "a core that never dispatches fails at the deadline" fail "${bench}" boot --timeout 4
+    self_check "a core that never dispatches fails at the deadline" fail "${bench}" boot --timeout 2
     stop_fake
 
     start_fake "${work}/fatal.log" "${work}"

@@ -11,7 +11,7 @@ Serves the part of a Shelly Gen2+ plug's RPC the bench calls
 loopback port, and plays a recorded serial log into a pseudo-terminal each
 time the plug switches on, as the board prints on its UART once powered.
 
-    rpi5_bench_fakes.py LOG [--password PW]
+    rpi5_bench_fakes.py LOG [--password PW] [--on-command CMD]
 
 Prints `PORT <n>` and `SERIAL <path>`, then serves until its standard input
 closes.  With a password the plug answers 401 with a digest challenge until a
@@ -19,32 +19,59 @@ request carries an `Authorization: Digest` header naming user `admin`; the
 fake checks the header's presence and user, not the digest arithmetic, which
 is curl's.  Each request is appended to the journal on standard error as
 `<method> <query>`, so a self-test can hold the bench to the calls it made.
+
+With `--on-command` the board is a program instead of a recording: each
+switch-on runs CMD under `sh -c` with its standard output streamed into the
+pseudo-terminal, and each switch-off ends it -- an emulated board, such as
+rpi5_machine's `raspi5b` booting the files the bench staged.
 """
 
 import http.server
 import json
 import os
 import pty
+import signal
+import subprocess
 import sys
 import threading
 import urllib.parse
 
 
 def main(argv):
-    if len(argv) not in (2, 4) or (len(argv) == 4 and argv[2] != "--password"):
+    options = {}
+    rest = argv[2:]
+    while rest and len(rest) >= 2 and rest[0] in ("--password", "--on-command"):
+        options[rest[0]] = rest[1]
+        rest = rest[2:]
+    if len(argv) < 2 or rest:
         print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
         return 2
     with open(argv[1], encoding="utf-8") as handle:
         log_lines = handle.read().splitlines()
-    password = argv[3] if len(argv) == 4 else None
+    password = options.get("--password")
+    command = options.get("--on-command")
+    running = {}
     master, slave = pty.openpty()
     slave_path = os.ttyname(slave)
     state = {"output": True}
     lock = threading.Lock()
 
     def play():
-        for line in log_lines:
-            os.write(master, (line + "\r\n").encode())
+        if command is None:
+            for line in log_lines:
+                os.write(master, (line + "\r\n").encode())
+            return
+        child = subprocess.Popen(["sh", "-c", command], stdout=subprocess.PIPE,
+                                 start_new_session=True)
+        running["child"] = child
+        for chunk in iter(lambda: child.stdout.read1(4096), b""):
+            os.write(master, chunk.replace(b"\n", b"\r\n"))
+
+    def power_down():
+        child = running.pop("child", None)
+        if child is not None and child.poll() is None:
+            os.killpg(child.pid, signal.SIGTERM)
+            child.wait()
 
     def switch(on):
         with lock:
@@ -52,6 +79,8 @@ def main(argv):
             state["output"] = on
         if on and not was:
             threading.Thread(target=play, daemon=True).start()
+        elif was and not on:
+            power_down()
 
     class Plug(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -101,6 +130,7 @@ def main(argv):
     print(f"SERIAL {slave_path}", flush=True)
     sys.stdin.read()
     server.shutdown()
+    power_down()
     return 0
 
 
