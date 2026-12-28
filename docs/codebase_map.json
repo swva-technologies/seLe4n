@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "uc82",
-      "commit_sha": "2a83f40fe1742f152865e5380cce6f499e7dc90f",
-      "tree_sha": "0390b262ff7920d45331ff71418facc784841dcb",
-      "committed_at_utc": "2026-12-28T12:14:02+00:00"
+      "commit_sha": "1b55b13fa56887b136fd6fd2493d62732932b317",
+      "tree_sha": "81cc0f8a8065680c081a7be8fb4b96a607c4398e",
+      "committed_at_utc": "2026-12-28T12:30:35+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "9ddb0edfef01b023417f51e8edca158698efbff692b5ea677462bdcb352a73ab"
+    "source_digest": "89c4eba151e945f59009a5667545eb1bb5976740297d48123a8b7c78a03c846f"
   },
   "summary": {
     "module_count": 860,
-    "declaration_count": 41301
+    "declaration_count": 41306
   },
   "readme_sync": {
     "version": "0.37.222",
     "lean_toolchain": "v4.37.1",
     "production_files": 794,
-    "production_loc": 683755,
+    "production_loc": 683798,
     "test_files": 66,
-    "test_loc": 85055,
-    "proved_theorem_lemma_decls": 27211,
+    "test_loc": 85083,
+    "proved_theorem_lemma_decls": 27213,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -359366,24 +359366,25 @@
     {
       "module": "SeLe4n.Kernel.Lifecycle.Operations.UntypedRegionReset",
       "path": "SeLe4n/Kernel/Lifecycle/Operations/UntypedRegionReset.lean",
-      "declaration_count": 38,
+      "declaration_count": 41,
       "declarations": [
         {
           "kind": "def",
-          "name": "untypedResetChunkWord",
-          "full_name": "SeLe4n.Kernel.untypedResetChunkWord",
-          "line": 43,
+          "name": "untypedResetBaseInPage",
+          "full_name": "SeLe4n.Kernel.untypedResetBaseInPage",
+          "line": 45,
           "called": [
-            "SeLe4n.Model.UntypedObject"
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr"
           ]
         },
         {
-          "kind": "theorem",
-          "name": "untypedResetChunkWord_le",
-          "full_name": "SeLe4n.Kernel.untypedResetChunkWord_le",
-          "line": 47,
+          "kind": "def",
+          "name": "untypedResetPageOffset",
+          "full_name": "SeLe4n.Kernel.untypedResetPageOffset",
+          "line": 51,
           "called": [
-            "SeLe4n.Kernel.untypedResetChunkWord",
+            "SeLe4n.Kernel.untypedResetBaseInPage",
             "SeLe4n.Model.UntypedObject"
           ]
         },
@@ -359391,40 +359392,68 @@
           "kind": "def",
           "name": "untypedResetOffset",
           "full_name": "SeLe4n.Kernel.untypedResetOffset",
-          "line": 60,
+          "line": 61,
           "called": [
-            "SeLe4n.Kernel.untypedResetChunkWord",
+            "SeLe4n.Kernel.untypedResetBaseInPage",
+            "SeLe4n.Kernel.untypedResetPageOffset",
             "SeLe4n.Model.UntypedObject"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetBaseInPage_toNat",
+          "full_name": "SeLe4n.Kernel.untypedResetBaseInPage_toNat",
+          "line": 66,
+          "called": [
+            "SeLe4n.Kernel.untypedResetBaseInPage",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "untypedResetPageOffset_toNat",
+          "full_name": "SeLe4n.Kernel.untypedResetPageOffset_toNat",
+          "line": 72,
+          "called": [
+            "SeLe4n.Kernel.untypedResetBaseInPage_toNat",
+            "SeLe4n.Kernel.untypedResetPageOffset",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr.toNat"
           ]
         },
         {
           "kind": "theorem",
           "name": "untypedResetOffset_toNat",
           "full_name": "SeLe4n.Kernel.untypedResetOffset_toNat",
-          "line": 64,
+          "line": 92,
           "called": [
-            "SeLe4n.Kernel.untypedResetChunkWord",
+            "SeLe4n.Kernel.untypedResetBaseInPage",
+            "SeLe4n.Kernel.untypedResetBaseInPage_toNat",
             "SeLe4n.Kernel.untypedResetOffset",
-            "SeLe4n.Model.UntypedObject"
+            "SeLe4n.Kernel.untypedResetPageOffset",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr.toNat"
           ]
         },
         {
           "kind": "theorem",
           "name": "untypedResetOffset_lt",
           "full_name": "SeLe4n.Kernel.untypedResetOffset_lt",
-          "line": 82,
+          "line": 108,
           "called": [
-            "SeLe4n.Kernel.untypedResetChunkWord",
             "SeLe4n.Kernel.untypedResetOffset",
             "SeLe4n.Kernel.untypedResetOffset_toNat",
-            "SeLe4n.Model.UntypedObject"
+            "SeLe4n.Kernel.untypedResetPageOffset_toNat",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr.toNat"
           ]
         },
         {
           "kind": "def",
           "name": "untypedResetLength",
           "full_name": "SeLe4n.Kernel.untypedResetLength",
-          "line": 94,
+          "line": 129,
           "called": [
             "SeLe4n.Kernel.untypedResetOffset",
             "SeLe4n.Model.UntypedObject"
@@ -359434,7 +359463,7 @@
           "kind": "theorem",
           "name": "untypedResetLength_toNat",
           "full_name": "SeLe4n.Kernel.untypedResetLength_toNat",
-          "line": 98,
+          "line": 133,
           "called": [
             "SeLe4n.Kernel.untypedResetLength",
             "SeLe4n.Kernel.untypedResetOffset",
@@ -359444,24 +359473,38 @@
         },
         {
           "kind": "theorem",
+          "name": "untypedResetOffset_withinPage",
+          "full_name": "SeLe4n.Kernel.untypedResetOffset_withinPage",
+          "line": 143,
+          "called": [
+            "SeLe4n.Kernel.untypedResetOffset",
+            "SeLe4n.Kernel.untypedResetOffset_toNat",
+            "SeLe4n.Kernel.untypedResetPageOffset_toNat",
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.PAddr.toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
           "name": "untypedResetLength_le",
           "full_name": "SeLe4n.Kernel.untypedResetLength_le",
-          "line": 107,
+          "line": 158,
           "called": [
-            "SeLe4n.Kernel.untypedResetChunkWord",
-            "SeLe4n.Kernel.untypedResetChunkWord_le",
             "SeLe4n.Kernel.untypedResetLength",
             "SeLe4n.Kernel.untypedResetLength_toNat",
-            "SeLe4n.Kernel.untypedResetOffset_toNat",
+            "SeLe4n.Kernel.untypedResetOffset_lt",
+            "SeLe4n.Kernel.untypedResetOffset_withinPage",
             "SeLe4n.Model.UntypedObject",
-            "SeLe4n.Model.UntypedObject.regionSize"
+            "SeLe4n.Model.UntypedObject.regionSize",
+            "SeLe4n.PAddr.toNat"
           ]
         },
         {
           "kind": "def",
           "name": "untypedResetChunk",
           "full_name": "SeLe4n.Kernel.untypedResetChunk",
-          "line": 127,
+          "line": 169,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.setCapFreeIndexWord",
@@ -359478,7 +359521,7 @@
           "kind": "def",
           "name": "untypedResetLoop",
           "full_name": "SeLe4n.Kernel.untypedResetLoop",
-          "line": 140,
+          "line": 182,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.deletePreemptAfter",
@@ -359493,7 +359536,7 @@
           "kind": "def",
           "name": "untypedResetChunkW",
           "full_name": "SeLe4n.Kernel.untypedResetChunkW",
-          "line": 152,
+          "line": 194,
           "called": [
             "SeLe4n.Kernel.untypedResetChunk",
             "SeLe4n.Model.SystemState",
@@ -359506,7 +359549,7 @@
           "kind": "def",
           "name": "untypedResetLoopW",
           "full_name": "SeLe4n.Kernel.untypedResetLoopW",
-          "line": 159,
+          "line": 201,
           "called": [
             "SeLe4n.Kernel.deletePreemptAfter",
             "SeLe4n.Kernel.untypedResetChunkW",
@@ -359522,7 +359565,7 @@
           "kind": "theorem",
           "name": "untypedResetLoopW_eq",
           "full_name": "SeLe4n.Kernel.untypedResetLoopW_eq",
-          "line": 169,
+          "line": 211,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.untypedResetLoop",
@@ -359535,7 +359578,7 @@
           "kind": "def",
           "name": "untypedResetLoopCode",
           "full_name": "SeLe4n.Kernel.untypedResetLoopCode",
-          "line": 182,
+          "line": 224,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.untypedResetLoopW",
@@ -359547,7 +359590,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_eq_code",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_eq_code",
-          "line": 186,
+          "line": 228,
           "called": [
             "SeLe4n.Kernel.untypedResetLoop",
             "SeLe4n.Kernel.untypedResetLoopCode",
@@ -359558,7 +359601,7 @@
           "kind": "def",
           "name": "untypedResetLoopIndex",
           "full_name": "SeLe4n.Kernel.untypedResetLoopIndex",
-          "line": 193,
+          "line": 235,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.deletePreemptAfter",
@@ -359573,7 +359616,7 @@
           "kind": "theorem",
           "name": "untypedResetLoopIndex_le",
           "full_name": "SeLe4n.Kernel.untypedResetLoopIndex_le",
-          "line": 204,
+          "line": 246,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.untypedResetLoop",
@@ -359587,7 +359630,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_stopped",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_stopped",
-          "line": 216,
+          "line": 258,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.deletePreemptAfter",
@@ -359601,7 +359644,7 @@
           "kind": "theorem",
           "name": "untypedResetLoopIndex_lt",
           "full_name": "SeLe4n.Kernel.untypedResetLoopIndex_lt",
-          "line": 232,
+          "line": 274,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.deletePreemptAfter",
@@ -359616,7 +359659,7 @@
           "kind": "def",
           "name": "untypedResetClear",
           "full_name": "SeLe4n.Kernel.untypedResetClear",
-          "line": 241,
+          "line": 283,
           "called": [
             "SeLe4n.Kernel.untypedResetLength",
             "SeLe4n.Kernel.untypedResetOffset",
@@ -359631,7 +359674,7 @@
           "kind": "theorem",
           "name": "untypedResetChunk_eq",
           "full_name": "SeLe4n.Kernel.untypedResetChunk_eq",
-          "line": 247,
+          "line": 289,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.setCapFreeIndex",
@@ -359647,7 +359690,7 @@
           "kind": "theorem",
           "name": "untypedResetClear_objects",
           "full_name": "SeLe4n.Kernel.untypedResetClear_objects",
-          "line": 255,
+          "line": 297,
           "called": [
             "SeLe4n.Kernel.untypedResetClear",
             "SeLe4n.Model.SystemState",
@@ -359658,7 +359701,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_capAt",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_capAt",
-          "line": 260,
+          "line": 302,
           "called": [
             "SeLe4n.Kernel.CNode.lookup_setFreeIndex_ne",
             "SeLe4n.Kernel.CNode.setFreeIndex_of_lookup",
@@ -359688,7 +359731,7 @@
           "kind": "def",
           "name": "untypedRegionZeroFrom",
           "full_name": "SeLe4n.Kernel.untypedRegionZeroFrom",
-          "line": 294,
+          "line": 336,
           "called": [
             "SeLe4n.GhostMemory",
             "SeLe4n.Model.UntypedObject",
@@ -359701,7 +359744,7 @@
           "kind": "theorem",
           "name": "untypedResetClear_memory",
           "full_name": "SeLe4n.Kernel.untypedResetClear_memory",
-          "line": 299,
+          "line": 341,
           "called": [
             "SeLe4n.GhostMemory.read_zeroRange",
             "SeLe4n.Kernel.untypedResetClear",
@@ -359724,7 +359767,7 @@
           "kind": "theorem",
           "name": "untypedResetChunk_zeroFrom",
           "full_name": "SeLe4n.Kernel.untypedResetChunk_zeroFrom",
-          "line": 327,
+          "line": 369,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.setCapFreeIndex_machine",
@@ -359744,7 +359787,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_zeroFrom",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_zeroFrom",
-          "line": 342,
+          "line": 384,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.untypedRegionZeroFrom",
@@ -359763,7 +359806,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_memory_outside",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_memory_outside",
-          "line": 361,
+          "line": 403,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.setCapFreeIndex_machine",
@@ -359783,7 +359826,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_objects_ne",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_objects_ne",
-          "line": 379,
+          "line": 421,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.setCapFreeIndex_objects_ne",
@@ -359802,7 +359845,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_memory_zero_or_kept",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_memory_zero_or_kept",
-          "line": 398,
+          "line": 440,
           "called": [
             "SeLe4n.GhostMemory.read_zeroRange",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -359823,7 +359866,7 @@
           "kind": "theorem",
           "name": "untypedRegionZeroFrom_of_clears",
           "full_name": "SeLe4n.Kernel.untypedRegionZeroFrom_of_clears",
-          "line": 424,
+          "line": 466,
           "called": [
             "SeLe4n.GhostMemory",
             "SeLe4n.Kernel.untypedRegionZeroFrom",
@@ -359834,7 +359877,7 @@
           "kind": "def",
           "name": "untypedRegionsCleared",
           "full_name": "SeLe4n.Kernel.untypedRegionsCleared",
-          "line": 437,
+          "line": 479,
           "called": [
             "SeLe4n.Kernel.untypedRegionZeroFrom",
             "SeLe4n.MachineState",
@@ -359853,7 +359896,7 @@
           "kind": "theorem",
           "name": "untypedResetLoop_preserves_untypedRegionsCleared",
           "full_name": "SeLe4n.Kernel.untypedResetLoop_preserves_untypedRegionsCleared",
-          "line": 446,
+          "line": 488,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.untypedRegionZeroFrom_of_clears",
@@ -359887,7 +359930,7 @@
           "kind": "def",
           "name": "untypedRegionsFit",
           "full_name": "SeLe4n.Kernel.untypedRegionsFit",
-          "line": 492,
+          "line": 534,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.SystemState",
@@ -359901,7 +359944,7 @@
           "kind": "theorem",
           "name": "setCapFreeIndexWord_preserves_untypedRegionsCleared",
           "full_name": "SeLe4n.Kernel.setCapFreeIndexWord_preserves_untypedRegionsCleared",
-          "line": 500,
+          "line": 542,
           "called": [
             "SeLe4n.Kernel.CNode.lookup_setFreeIndex_ne",
             "SeLe4n.Kernel.CNode.lookup_setFreeIndex_self",
@@ -359935,7 +359978,7 @@
           "kind": "def",
           "name": "untypedRetypeReset",
           "full_name": "SeLe4n.Kernel.untypedRetypeReset",
-          "line": 548,
+          "line": 590,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.hasCdtChildren",
@@ -359950,7 +359993,7 @@
           "kind": "def",
           "name": "untypedResetPending",
           "full_name": "SeLe4n.Kernel.untypedResetPending",
-          "line": 569,
+          "line": 611,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.hasCdtChildren",
@@ -359962,7 +360005,7 @@
           "kind": "def",
           "name": "untypedRetypeResetK",
           "full_name": "SeLe4n.Kernel.untypedRetypeResetK",
-          "line": 578,
+          "line": 620,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.untypedResetPending",
@@ -591099,6 +591142,7 @@
             "SeLe4n.Kernel.untypedResetLoop_objects_ne",
             "SeLe4n.Kernel.untypedResetLoop_preserves_untypedRegionsCleared",
             "SeLe4n.Kernel.untypedResetLoop_stopped",
+            "SeLe4n.Kernel.untypedResetOffset_withinPage",
             "SeLe4n.Kernel.untypedRetypeFromCap_preserves_tableRefsRecorded",
             "SeLe4n.Kernel.untypedRetypeInvoke_newFramesZeroed",
             "SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending",
@@ -591137,7 +591181,7 @@
           "kind": "def",
           "name": "capabilityGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
-          "line": 2361,
+          "line": 2362,
           "called": [
             "SeLe4n.Kernel.CNode.remove_radixWidth_eq",
             "SeLe4n.Kernel.CNode.remove_slots_sub",
@@ -591271,7 +591315,7 @@
           "kind": "def",
           "name": "lifecycleGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.lifecycleGuarantees",
-          "line": 2490,
+          "line": 2491,
           "called": [
             "SeLe4n.Kernel.CarveRequest.heapAdmittedW_words",
             "SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_local_no_sgi",
@@ -591385,7 +591429,7 @@
           "kind": "def",
           "name": "dispatchGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.dispatchGuarantees",
-          "line": 2599,
+          "line": 2600,
           "called": [
             "SeLe4n.Kernel.SecurityDomain.ext",
             "SeLe4n.Kernel.SecurityDomain.ofNat_toNat",
@@ -591496,7 +591540,7 @@
           "kind": "def",
           "name": "recordsGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.recordsGuarantees",
-          "line": 2705,
+          "line": 2706,
           "called": [
             "SeLe4n.Kernel.NoFaultAt.frame",
             "SeLe4n.Kernel.RecordsCoreFrame.perCoreRescheduleStep",
@@ -591542,7 +591586,7 @@
           "kind": "def",
           "name": "platformGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.platformGuarantees",
-          "line": 2756,
+          "line": 2757,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig.fromDeviceTree_deployment",
             "SeLe4n.Platform.Boot.PlatformConfig.wellFormed_bootIssuesNoInterruptHandler",
@@ -591794,7 +591838,7 @@
           "kind": "def",
           "name": "modelGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.modelGuarantees",
-          "line": 3029,
+          "line": 3030,
           "called": [
             "SeLe4n.ASID.ext",
             "SeLe4n.ASID.ofNat_injective",
@@ -592291,7 +592335,7 @@
           "kind": "def",
           "name": "otherGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.otherGuarantees",
-          "line": 3521,
+          "line": 3522,
           "called": [
             "SeLe4n.Kernel.footprintCoversWrites_of_table",
             "SeLe4n.Kernel.interruptBracket_run",
@@ -592303,7 +592347,7 @@
           "kind": "def",
           "name": "refusalGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.refusalGuarantees",
-          "line": 3529,
+          "line": 3530,
           "called": [
             "SeLe4n.Kernel.bindNotification_of_refusalAt",
             "SeLe4n.Kernel.copyThreadSpaces_of_refused",
@@ -592332,7 +592376,7 @@
           "kind": "def",
           "name": "guaranteeTheorems",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
-          "line": 3553,
+          "line": 3554,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.architectureGuarantees",
             "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
@@ -592352,7 +592396,7 @@
           "kind": "def",
           "name": "permittedAxioms",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.permittedAxioms",
-          "line": 3568,
+          "line": 3569,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
             "SeLe4n.Testing.TheoremLiveness.axiomsReachedFromAny",
@@ -658847,7 +658891,7 @@
     {
       "module": "tests.VSpaceCapabilityBindingSuite",
       "path": "tests/VSpaceCapabilityBindingSuite.lean",
-      "declaration_count": 201,
+      "declaration_count": 203,
       "declarations": [
         {
           "kind": "def",
@@ -660281,9 +660325,34 @@
         },
         {
           "kind": "def",
+          "name": "resetClears",
+          "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.resetClears",
+          "line": 1297,
+          "called": [
+            "SeLe4n.Kernel.untypedResetLength",
+            "SeLe4n.Kernel.untypedResetOffset",
+            "SeLe4n.Model.UntypedObject"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
+          "name": "runResetPageGeometryChecks",
+          "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runResetPageGeometryChecks",
+          "line": 1307,
+          "called": [
+            "SeLe4n.Model.UntypedObject",
+            "SeLe4n.PAddr.ofNat",
+            "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.assertBool",
+            "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.resetClears"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
           "name": "runStaleDataChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runStaleDataChecks",
-          "line": 1304,
+          "line": 1331,
           "called": [
             "SeLe4n.PAddr.ofNat",
             "SeLe4n.pageBytes",
@@ -660305,7 +660374,7 @@
           "kind": "def",
           "name": "untypedTagOfSize",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.untypedTagOfSize",
-          "line": 1338,
+          "line": 1365,
           "called": [],
           "private": true
         },
@@ -660313,7 +660382,7 @@
           "kind": "def",
           "name": "runChildUntypedChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runChildUntypedChecks",
-          "line": 1340,
+          "line": 1367,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.untypedCapability",
@@ -660354,7 +660423,7 @@
           "kind": "def",
           "name": "decodeDelete",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeDelete",
-          "line": 1446,
+          "line": 1473,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult",
@@ -660367,7 +660436,7 @@
           "kind": "def",
           "name": "decodeOwnUnmap",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeOwnUnmap",
-          "line": 1455,
+          "line": 1482,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult"
@@ -660378,7 +660447,7 @@
           "kind": "def",
           "name": "recordAt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.recordAt",
-          "line": 1462,
+          "line": 1489,
           "called": [
             "SeLe4n.Model.FrameMapping",
             "SeLe4n.Model.SystemState",
@@ -660392,7 +660461,7 @@
           "kind": "def",
           "name": "recordLive",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.recordLive",
-          "line": 1467,
+          "line": 1494,
           "called": [
             "SeLe4n.Kernel.capabilityMappingLive",
             "SeLe4n.Model.SystemState",
@@ -660406,7 +660475,7 @@
           "kind": "def",
           "name": "retiredRecordLive",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.retiredRecordLive",
-          "line": 1475,
+          "line": 1502,
           "called": [
             "SeLe4n.Kernel.Architecture.leafMapsTo",
             "SeLe4n.Kernel.Architecture.resolveAsidRoot",
@@ -660422,7 +660491,7 @@
           "kind": "def",
           "name": "vspaceRootTag",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.vspaceRootTag",
-          "line": 1496,
+          "line": 1523,
           "called": [],
           "private": true
         },
@@ -660430,7 +660499,7 @@
           "kind": "def",
           "name": "mapVia",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.mapVia",
-          "line": 1501,
+          "line": 1528,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
@@ -660443,7 +660512,7 @@
           "kind": "def",
           "name": "rootAt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.rootAt",
-          "line": 1506,
+          "line": 1533,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getVSpaceRoot?",
@@ -660456,7 +660525,7 @@
           "kind": "def",
           "name": "runCarvedRootChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runCarvedRootChecks",
-          "line": 1509,
+          "line": 1536,
           "called": [
             "SeLe4n.ASID.invalid",
             "SeLe4n.ASID.ofNat",
@@ -660497,7 +660566,7 @@
           "kind": "def",
           "name": "runFrameFinaliseChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runFrameFinaliseChecks",
-          "line": 1586,
+          "line": 1613,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.cspaceDeleteSlot",
@@ -660549,7 +660618,7 @@
           "kind": "def",
           "name": "runAuthorizedChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runAuthorizedChecks",
-          "line": 1749,
+          "line": 1776,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Testing.pendingWrites",
@@ -660580,7 +660649,7 @@
           "kind": "def",
           "name": "spaceWorker",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.spaceWorker",
-          "line": 1813,
+          "line": 1840,
           "called": [
             "SeLe4n.ThreadId"
           ],
@@ -660590,7 +660659,7 @@
           "kind": "def",
           "name": "slotWorkerTcb",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.slotWorkerTcb",
-          "line": 1814,
+          "line": 1841,
           "called": [],
           "private": true
         },
@@ -660598,7 +660667,7 @@
           "kind": "def",
           "name": "slotOwnerTcb",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.slotOwnerTcb",
-          "line": 1815,
+          "line": 1842,
           "called": [],
           "private": true
         },
@@ -660606,7 +660675,7 @@
           "kind": "def",
           "name": "spaceScenario",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.spaceScenario",
-          "line": 1824,
+          "line": 1851,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
@@ -660628,7 +660697,7 @@
           "kind": "def",
           "name": "flagOnlySuspended",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.flagOnlySuspended",
-          "line": 1844,
+          "line": 1871,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -660640,7 +660709,7 @@
           "kind": "def",
           "name": "rootsOf",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.rootsOf",
-          "line": 1850,
+          "line": 1877,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -660653,7 +660722,7 @@
           "kind": "def",
           "name": "spaceSlotEmpty",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.spaceSlotEmpty",
-          "line": 1854,
+          "line": 1881,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -660666,7 +660735,7 @@
           "kind": "def",
           "name": "runSetSpaceChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runSetSpaceChecks",
-          "line": 1859,
+          "line": 1886,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -660715,7 +660784,7 @@
           "kind": "def",
           "name": "pageTableTag",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.pageTableTag",
-          "line": 1971,
+          "line": 1998,
           "called": [],
           "private": true
         },
@@ -660723,7 +660792,7 @@
           "kind": "def",
           "name": "tableScenario",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.tableScenario",
-          "line": 1976,
+          "line": 2003,
           "called": [
             "SeLe4n.Model.CNode.ofList",
             "SeLe4n.Model.SystemState",
@@ -660740,7 +660809,7 @@
           "kind": "def",
           "name": "decodeTableMap",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeTableMap",
-          "line": 2000,
+          "line": 2027,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult",
@@ -660753,7 +660822,7 @@
           "kind": "def",
           "name": "decodeRawMap",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeRawMap",
-          "line": 2010,
+          "line": 2037,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult",
@@ -660765,7 +660834,7 @@
           "kind": "def",
           "name": "decodeRawTableMap",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeRawTableMap",
-          "line": 2017,
+          "line": 2044,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult",
@@ -660777,7 +660846,7 @@
           "kind": "def",
           "name": "tableMap",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.tableMap",
-          "line": 2025,
+          "line": 2052,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
@@ -660790,7 +660859,7 @@
           "kind": "def",
           "name": "tableMapSt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.tableMapSt",
-          "line": 2030,
+          "line": 2057,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
@@ -660802,7 +660871,7 @@
           "kind": "def",
           "name": "decodeTableUnmap",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeTableUnmap",
-          "line": 2035,
+          "line": 2062,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult"
@@ -660813,7 +660882,7 @@
           "kind": "def",
           "name": "installOf",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.installOf",
-          "line": 2042,
+          "line": 2069,
           "called": [
             "SeLe4n.Model.PageTableInstall",
             "SeLe4n.Model.SystemState",
@@ -660826,7 +660895,7 @@
           "kind": "def",
           "name": "slotsOf",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.slotsOf",
-          "line": 2047,
+          "line": 2074,
           "called": [
             "SeLe4n.Kernel.Architecture.walkTableW",
             "SeLe4n.Model.SystemState",
@@ -660839,7 +660908,7 @@
           "kind": "def",
           "name": "runPageTableChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runPageTableChecks",
-          "line": 2061,
+          "line": 2088,
           "called": [
             "SeLe4n.ASID.ofNat",
             "SeLe4n.Kernel.Architecture.cnodeHoldsInstalledPageTableCap",
@@ -660901,7 +660970,7 @@
           "kind": "def",
           "name": "recordedBy",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.recordedBy",
-          "line": 2312,
+          "line": 2339,
           "called": [
             "SeLe4n.Kernel.Architecture.PhysicalWrite",
             "SeLe4n.Model.SystemState",
@@ -660913,7 +660982,7 @@
           "kind": "def",
           "name": "store",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.store",
-          "line": 2315,
+          "line": 2342,
           "called": [
             "SeLe4n.Kernel.Architecture.PhysicalWrite",
             "SeLe4n.PAddr.ofNat"
@@ -660924,7 +660993,7 @@
           "kind": "def",
           "name": "tstore",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.tstore",
-          "line": 2319,
+          "line": 2346,
           "called": [
             "SeLe4n.Kernel.Architecture.PhysicalWrite",
             "SeLe4n.PAddr.ofNat"
@@ -660935,7 +661004,7 @@
           "kind": "def",
           "name": "zero",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.zero",
-          "line": 2322,
+          "line": 2349,
           "called": [
             "SeLe4n.Kernel.Architecture.PhysicalWrite",
             "SeLe4n.PAddr.ofNat"
@@ -660946,7 +661015,7 @@
           "kind": "def",
           "name": "tableDesc",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.tableDesc",
-          "line": 2327,
+          "line": 2354,
           "called": [],
           "private": true
         },
@@ -660954,7 +661023,7 @@
           "kind": "def",
           "name": "assignCn",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignCn",
-          "line": 2333,
+          "line": 2360,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -660964,7 +661033,7 @@
           "kind": "def",
           "name": "assignRoot",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignRoot",
-          "line": 2334,
+          "line": 2361,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -660974,7 +661043,7 @@
           "kind": "def",
           "name": "assignNamed",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignNamed",
-          "line": 2335,
+          "line": 2362,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -660984,7 +661053,7 @@
           "kind": "def",
           "name": "assignCaller",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignCaller",
-          "line": 2336,
+          "line": 2363,
           "called": [
             "SeLe4n.ThreadId"
           ],
@@ -660994,7 +661063,7 @@
           "kind": "def",
           "name": "assignPoolSlot",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignPoolSlot",
-          "line": 2339,
+          "line": 2366,
           "called": [],
           "private": true
         },
@@ -661002,7 +661071,7 @@
           "kind": "def",
           "name": "assignStrayPool",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignStrayPool",
-          "line": 2343,
+          "line": 2370,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -661012,7 +661081,7 @@
           "kind": "def",
           "name": "assignScenario",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignScenario",
-          "line": 2350,
+          "line": 2377,
           "called": [
             "SeLe4n.ASID.invalid",
             "SeLe4n.ASID.ofNat",
@@ -661044,7 +661113,7 @@
           "kind": "def",
           "name": "decodeAssign",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeAssign",
-          "line": 2381,
+          "line": 2408,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult"
@@ -661055,7 +661124,7 @@
           "kind": "def",
           "name": "assignUnder",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignUnder",
-          "line": 2388,
+          "line": 2415,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -661073,7 +661142,7 @@
           "kind": "def",
           "name": "assignAs",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.assignAs",
-          "line": 2393,
+          "line": 2420,
           "called": [
             "SeLe4n.Kernel.harnessLabelingContext",
             "SeLe4n.Model.KernelError",
@@ -661087,7 +661156,7 @@
           "kind": "def",
           "name": "runAsidPoolAssignChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runAsidPoolAssignChecks",
-          "line": 2397,
+          "line": 2424,
           "called": [
             "SeLe4n.ASID.ofNat",
             "SeLe4n.Kernel.Architecture.resolveAsidRoot",
@@ -661125,7 +661194,7 @@
           "kind": "def",
           "name": "runUnassignedRootChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runUnassignedRootChecks",
-          "line": 2464,
+          "line": 2491,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.PageMapArgs",
@@ -661157,7 +661226,7 @@
           "kind": "def",
           "name": "makeCn",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.makeCn",
-          "line": 2498,
+          "line": 2525,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -661167,7 +661236,7 @@
           "kind": "def",
           "name": "makeUt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.makeUt",
-          "line": 2499,
+          "line": 2526,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -661177,7 +661246,7 @@
           "kind": "def",
           "name": "makeBigUt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.makeBigUt",
-          "line": 2500,
+          "line": 2527,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -661187,7 +661256,7 @@
           "kind": "def",
           "name": "makeVs",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.makeVs",
-          "line": 2501,
+          "line": 2528,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -661197,7 +661266,7 @@
           "kind": "def",
           "name": "makeCaller",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.makeCaller",
-          "line": 2502,
+          "line": 2529,
           "called": [
             "SeLe4n.ThreadId"
           ],
@@ -661207,7 +661276,7 @@
           "kind": "def",
           "name": "makeScenario",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.makeScenario",
-          "line": 2508,
+          "line": 2535,
           "called": [
             "SeLe4n.ASID.ofNat",
             "SeLe4n.Model.AccessRight",
@@ -661238,7 +661307,7 @@
           "kind": "def",
           "name": "decodeMakePool",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeMakePool",
-          "line": 2535,
+          "line": 2562,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult",
@@ -661250,7 +661319,7 @@
           "kind": "def",
           "name": "makePoolAs",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.makePoolAs",
-          "line": 2542,
+          "line": 2569,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -661268,7 +661337,7 @@
           "kind": "def",
           "name": "runAsidControlMakePoolChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runAsidControlMakePoolChecks",
-          "line": 2549,
+          "line": 2576,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -661297,7 +661366,7 @@
           "kind": "def",
           "name": "runPhysicalWriteChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runPhysicalWriteChecks",
-          "line": 2619,
+          "line": 2646,
           "called": [
             "SeLe4n.ASID.ofNat",
             "SeLe4n.ASID.toNat",
@@ -661351,7 +661420,7 @@
           "kind": "def",
           "name": "recordsChildAt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.recordsChildAt",
-          "line": 2760,
+          "line": 2787,
           "called": [
             "SeLe4n.Model.SlotRef",
             "SeLe4n.Model.SystemState",
@@ -661367,7 +661436,7 @@
           "kind": "def",
           "name": "recordsChildAt.under",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.recordsChildAt.under",
-          "line": 2764,
+          "line": 2791,
           "called": [
             "SeLe4n.Model.SlotRef"
           ],
@@ -661377,7 +661446,7 @@
           "kind": "def",
           "name": "runFinalDeleteRetireChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runFinalDeleteRetireChecks",
-          "line": 2771,
+          "line": 2798,
           "called": [
             "SeLe4n.ASID.invalid",
             "SeLe4n.ASID.ofNat",
@@ -661415,7 +661484,7 @@
           "kind": "def",
           "name": "endpointTag",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.endpointTag",
-          "line": 2869,
+          "line": 2896,
           "called": [],
           "private": true
         },
@@ -661423,7 +661492,7 @@
           "kind": "def",
           "name": "notificationTag",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.notificationTag",
-          "line": 2870,
+          "line": 2897,
           "called": [],
           "private": true
         },
@@ -661431,7 +661500,7 @@
           "kind": "def",
           "name": "replyTag",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.replyTag",
-          "line": 2871,
+          "line": 2898,
           "called": [],
           "private": true
         },
@@ -661439,7 +661508,7 @@
           "kind": "def",
           "name": "cnodeTagOfRadix",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.cnodeTagOfRadix",
-          "line": 2873,
+          "line": 2900,
           "called": [],
           "private": true
         },
@@ -661447,7 +661516,7 @@
           "kind": "def",
           "name": "decodeBindNotification",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeBindNotification",
-          "line": 2878,
+          "line": 2905,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult"
@@ -661458,7 +661527,7 @@
           "kind": "def",
           "name": "bindStep",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.bindStep",
-          "line": 2887,
+          "line": 2914,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -661476,7 +661545,7 @@
           "kind": "def",
           "name": "storedAt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.storedAt",
-          "line": 2896,
+          "line": 2923,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId.ofNat"
@@ -661487,7 +661556,7 @@
           "kind": "def",
           "name": "runPassiveRetireChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runPassiveRetireChecks",
-          "line": 2899,
+          "line": 2926,
           "called": [
             "SeLe4n.ASID.ofNat",
             "SeLe4n.Kernel.cspaceDeleteSlot",
@@ -661527,7 +661596,7 @@
           "kind": "def",
           "name": "tcbTag",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.tcbTag",
-          "line": 2975,
+          "line": 3002,
           "called": [],
           "private": true
         },
@@ -661535,7 +661604,7 @@
           "kind": "def",
           "name": "schedContextTag",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.schedContextTag",
-          "line": 2978,
+          "line": 3005,
           "called": [],
           "private": true
         },
@@ -661543,7 +661612,7 @@
           "kind": "def",
           "name": "decodeBindSchedContext",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.decodeBindSchedContext",
-          "line": 2983,
+          "line": 3010,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SyscallDecodeResult"
@@ -661554,7 +661623,7 @@
           "kind": "def",
           "name": "scCodeOf",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.scCodeOf",
-          "line": 2991,
+          "line": 3018,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?"
@@ -661565,7 +661634,7 @@
           "kind": "def",
           "name": "stageThreadState",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.stageThreadState",
-          "line": 2996,
+          "line": 3023,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.updateTcb",
@@ -661577,7 +661646,7 @@
           "kind": "def",
           "name": "kernelState",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.kernelState",
-          "line": 3000,
+          "line": 3027,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState"
@@ -661588,7 +661657,7 @@
           "kind": "def",
           "name": "runThreadFinaliseChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runThreadFinaliseChecks",
-          "line": 3006,
+          "line": 3033,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -661643,7 +661712,7 @@
           "kind": "def",
           "name": "replyAt",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.replyAt",
-          "line": 3315,
+          "line": 3342,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.SystemState",
@@ -661655,7 +661724,7 @@
           "kind": "def",
           "name": "stageCallerOn",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.stageCallerOn",
-          "line": 3323,
+          "line": 3350,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.linkCallerReply",
@@ -661668,7 +661737,7 @@
           "kind": "def",
           "name": "stageReplyCallerOn",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.stageReplyCallerOn",
-          "line": 3333,
+          "line": 3360,
           "called": [
             "SeLe4n.Model.SystemState",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.stageCallerOn"
@@ -661679,7 +661748,7 @@
           "kind": "def",
           "name": "stageWaitersOn",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.stageWaitersOn",
-          "line": 3337,
+          "line": 3364,
           "called": [
             "SeLe4n.Model.SystemState",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.stageCallerOn"
@@ -661690,7 +661759,7 @@
           "kind": "def",
           "name": "waiterEnded",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.waiterEnded",
-          "line": 3346,
+          "line": 3373,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?"
@@ -661701,7 +661770,7 @@
           "kind": "def",
           "name": "waiterOrphaned",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.waiterOrphaned",
-          "line": 3352,
+          "line": 3379,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -661713,7 +661782,7 @@
           "kind": "def",
           "name": "stageReplyCaller",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.stageReplyCaller",
-          "line": 3360,
+          "line": 3387,
           "called": [
             "SeLe4n.Model.SystemState",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.stageReplyCallerOn"
@@ -661724,7 +661793,7 @@
           "kind": "def",
           "name": "runReplyFinaliseChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runReplyFinaliseChecks",
-          "line": 3363,
+          "line": 3390,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SystemState",
@@ -661757,7 +661826,7 @@
           "kind": "def",
           "name": "runReplyWaiterFinaliseChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runReplyWaiterFinaliseChecks",
-          "line": 3631,
+          "line": 3658,
           "called": [
             "SeLe4n.Model.storeObject",
             "SeLe4n.ObjId.ofNat",
@@ -661783,7 +661852,7 @@
           "kind": "def",
           "name": "restageReply",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.restageReply",
-          "line": 3707,
+          "line": 3734,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.SystemState",
@@ -661797,7 +661866,7 @@
           "kind": "def",
           "name": "runContextlessStackChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runContextlessStackChecks",
-          "line": 3720,
+          "line": 3747,
           "called": [
             "SeLe4n.Model.SystemState",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.assertBool",
@@ -661823,7 +661892,7 @@
           "kind": "def",
           "name": "runMiddleReplyFinaliseChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runMiddleReplyFinaliseChecks",
-          "line": 3761,
+          "line": 3788,
           "called": [
             "SeLe4n.Model.SystemState",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.assertBool",
@@ -661849,7 +661918,7 @@
           "kind": "def",
           "name": "ownSlotHolds",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.ownSlotHolds",
-          "line": 3807,
+          "line": 3834,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.lookupSlotCap",
@@ -661862,7 +661931,7 @@
           "kind": "def",
           "name": "runZombieDeleteChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runZombieDeleteChecks",
-          "line": 3810,
+          "line": 3837,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.DeclassificationTaint.singleton",
@@ -661902,7 +661971,7 @@
           "kind": "def",
           "name": "runVSpaceCapabilityBindingChecks",
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runVSpaceCapabilityBindingChecks",
-          "line": 3897,
+          "line": 3924,
           "called": [
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runAlignmentChecks",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runAsidControlMakePoolChecks",
@@ -661924,6 +661993,7 @@
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runPredicateChecks",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runReplyFinaliseChecks",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runReplyWaiterFinaliseChecks",
+            "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runResetPageGeometryChecks",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runRetypeResetChecks",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runRevokeThenCarveChecks",
             "_private.tests.VSpaceCapabilityBindingSuite.0.SeLe4n.Testing.VSpaceCapabilityBinding.runSetSpaceChecks",
@@ -661940,7 +662010,7 @@
           "kind": "def",
           "name": "main",
           "full_name": "main",
-          "line": 3936,
+          "line": 3964,
           "called": [
             "SeLe4n.Testing.VSpaceCapabilityBinding.runVSpaceCapabilityBindingChecks"
           ]

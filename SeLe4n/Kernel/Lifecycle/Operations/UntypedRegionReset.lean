@@ -19,10 +19,12 @@ after each chunk the free index is lowered to the chunk's start.  The progress
 lives in the capability's free index, as in seL4, so a call that stops at a
 preemption point leaves a state from which the restarted retype carries on.
 
-* A chunk is the smaller of a page and the region (`untypedResetChunkWord`),
-  aligned to its size; one clear writes the chunk below the free index from its
-  start up to the free index (`untypedResetLength`, at most a chunk), so no clear
-  reaches past the region's end whatever its size.  It is one ledger entry
+* A chunk is a physical page: one clear writes the bytes below the free index
+  from the start of the physical page holding the byte just below it, or from
+  the region's start, up to the free index (`untypedResetOffset`,
+  `untypedResetLength`), so no clear crosses a page or reaches past the
+  region's end, whatever the region's alignment and size
+  (`untypedResetOffset_withinPage`).  It is one ledger entry
   (`PhysicalWrite.zeroRange`), and the model performs the same write on its
   memory.  A free index past the region's end is first lowered to the end.
 * The loop stops where the delete loop stops (`deletePreemptAfter`, D91, D92):
@@ -38,59 +40,92 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- **The bytes one chunk of a reset clears**: a page, or the whole region when
-it is smaller. -/
-@[inline] def untypedResetChunkWord (ut : UntypedObject) : UInt64 :=
-  if ut.regionSizeWord < 4096 then ut.regionSizeWord else 4096
+/-- **The region's base within its physical page**: the bytes of that page that
+lie below the region. -/
+@[inline] def untypedResetBaseInPage (ut : UntypedObject) : UInt64 :=
+  ut.regionBase.word % 4096
 
-/-- A chunk is at most a page. -/
-theorem untypedResetChunkWord_le (ut : UntypedObject) :
-    (untypedResetChunkWord ut).toNat ≤ 4096 := by
-  unfold untypedResetChunkWord
-  split
-  · next h =>
-    rw [UInt64.lt_iff_toNat_lt] at h
-    have h4 : (4096 : UInt64).toNat = 4096 := rfl
-    omega
-  · simp
+/-- **The page the clear below free index `fi` lies in**, as an offset from the
+start of the region's first page: the byte just below `fi`, counted from that
+page's start, rounded down to a page. -/
+@[inline] def untypedResetPageOffset (ut : UntypedObject) (fi : UInt64) : UInt64 :=
+  (fi - 1 + untypedResetBaseInPage ut) / 4096 * 4096
 
-/-- **Where the chunk below free index `fi` starts**: `fi - 1` rounded down to
-the chunk, so the chunk `[offset, offset + chunk)` covers the byte just below
-`fi`. -/
+/-- **Where the clear below free index `fi` starts**, as an offset into the
+region: the start of the physical page holding the byte just below `fi`, or the
+region's start when that page begins below the region.  The chunk is the
+physical page, not a page counted from the region's base, so a clear never
+crosses a physical page whatever the region's alignment
+(`untypedResetOffset_withinPage`): the HAL's zero-range entry refuses one that
+does, and halts. -/
 @[inline] def untypedResetOffset (ut : UntypedObject) (fi : UInt64) : UInt64 :=
-  (fi - 1) / untypedResetChunkWord ut * untypedResetChunkWord ut
+  if untypedResetBaseInPage ut ≤ untypedResetPageOffset ut fi then
+    untypedResetPageOffset ut fi - untypedResetBaseInPage ut
+  else 0
 
-/-- The offset's number: `fi - 1` rounded down to the chunk, with no wrap. -/
-theorem untypedResetOffset_toNat (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0) :
-    (untypedResetOffset ut fi).toNat =
-      (fi.toNat - 1) / (untypedResetChunkWord ut).toNat * (untypedResetChunkWord ut).toNat := by
+theorem untypedResetBaseInPage_toNat (ut : UntypedObject) :
+    (untypedResetBaseInPage ut).toNat = ut.regionBase.toNat % 4096 := by
+  unfold untypedResetBaseInPage; rw [UInt64.toNat_mod]; rfl
+
+/-- The page offset's number, before any wrap is excluded: the byte below `fi`,
+counted from the region's first page, reduced to a word, rounded down to a page. -/
+theorem untypedResetPageOffset_toNat (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0) :
+    (untypedResetPageOffset ut fi).toNat =
+      (fi.toNat - 1 + ut.regionBase.toNat % 4096) % 2 ^ 64 / 4096 * 4096 := by
   have hfi : 0 < fi.toNat := by
     rcases Nat.eq_zero_or_pos fi.toNat with h0 | h0
     · exact absurd (UInt64.toNat_inj.mp (by simpa using h0)) h
     · exact h0
   have hsub : (fi - 1).toNat = fi.toNat - 1 := by
     rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp
-  unfold untypedResetOffset
-  rw [UInt64.toNat_mul, UInt64.toNat_div, hsub]
+  unfold untypedResetPageOffset
+  rw [UInt64.toNat_mul, UInt64.toNat_div, UInt64.toNat_add, hsub, untypedResetBaseInPage_toNat]
+  have h4 : (4096 : UInt64).toNat = 4096 := rfl
+  rw [h4]
   apply Nat.mod_eq_of_lt
-  have hle := Nat.div_mul_le_self (fi.toNat - 1) (untypedResetChunkWord ut).toNat
-  have := fi.toNat_lt_size
-  simp only [UInt64.size] at this
+  have := Nat.div_mul_le_self ((fi.toNat - 1 + ut.regionBase.toNat % 4096) % 2 ^ 64) 4096
+  have := Nat.mod_lt (fi.toNat - 1 + ut.regionBase.toNat % 4096) (by decide : 0 < 2 ^ 64)
   omega
+
+/-- The offset's number: the page offset less the base's place in its page, when
+the page starts inside the region, else `0`. -/
+theorem untypedResetOffset_toNat (ut : UntypedObject) (fi : UInt64) :
+    (untypedResetOffset ut fi).toNat =
+      if ut.regionBase.toNat % 4096 ≤ (untypedResetPageOffset ut fi).toNat then
+        (untypedResetPageOffset ut fi).toNat - ut.regionBase.toNat % 4096
+      else 0 := by
+  unfold untypedResetOffset
+  by_cases hle : untypedResetBaseInPage ut ≤ untypedResetPageOffset ut fi
+  · have hle' := UInt64.le_iff_toNat_le.mp hle
+    rw [untypedResetBaseInPage_toNat] at hle'
+    simp only [hle, hle', ↓reduceIte]
+    rw [UInt64.toNat_sub_of_le _ _ hle, untypedResetBaseInPage_toNat]
+  · have hle' : ¬ ut.regionBase.toNat % 4096 ≤ (untypedResetPageOffset ut fi).toNat := by
+      rw [← untypedResetBaseInPage_toNat]; exact fun h' => hle (UInt64.le_iff_toNat_le.mpr h')
+    simp only [hle, hle', ↓reduceIte]; rfl
 
 /-- **Each chunk lowers the free index.** -/
 theorem untypedResetOffset_lt (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0) :
     (untypedResetOffset ut fi).toNat < fi.toNat := by
-  rw [untypedResetOffset_toNat ut h]
+  rw [untypedResetOffset_toNat ut fi, untypedResetPageOffset_toNat ut h]
   have hfi : fi.toNat ≠ 0 := fun h0 => h (UInt64.toNat_inj.mp (by simpa using h0))
-  have := Nat.div_mul_le_self (fi.toNat - 1) (untypedResetChunkWord ut).toNat
-  omega
+  have hF := fi.toNat_lt_size
+  have hR := Nat.mod_lt ut.regionBase.toNat (by decide : 0 < 4096)
+  simp only [UInt64.size] at hF
+  have hdm := Nat.div_mul_le_self ((fi.toNat - 1 + ut.regionBase.toNat % 4096) % 2 ^ 64) 4096
+  split
+  · rcases Nat.lt_or_ge (fi.toNat - 1 + ut.regionBase.toNat % 4096) (2 ^ 64) with hl | hl
+    · rw [Nat.mod_eq_of_lt hl] at hdm ⊢; omega
+    · have : (fi.toNat - 1 + ut.regionBase.toNat % 4096) % 2 ^ 64 =
+          fi.toNat - 1 + ut.regionBase.toNat % 4096 - 2 ^ 64 := by
+        rw [Nat.mod_eq_sub_mod hl, Nat.mod_eq_of_lt (by omega)]
+      omega
+  · omega
 
-/-- **The bytes one clear writes**: the chunk below free index `fi` from its
-start up to `fi`, at most a chunk.  The bytes from `fi` up are already zero
-(`untypedRegionsCleared`), so clearing the whole chunk would write nothing more
-on a reachable state, and would reach past the end of a region whose size the
-chunk does not divide. -/
+/-- **The bytes one clear writes**: from the clear's start up to `fi`.  The
+bytes from `fi` up are already zero (`untypedRegionsCleared`), so clearing
+further would write nothing more on a reachable state, and would reach past the
+end of a region that ends inside a page. -/
 @[inline] def untypedResetLength (ut : UntypedObject) (fi : UInt64) : UInt64 :=
   fi - untypedResetOffset ut fi
 
@@ -101,24 +136,31 @@ theorem untypedResetLength_toNat (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 
   exact UInt64.toNat_sub_of_le _ _
     (UInt64.le_iff_toNat_le.mpr (Nat.le_of_lt (untypedResetOffset_lt ut h)))
 
-/-- **A clear writes at most a page** (the bound the HAL's zero-range entry
-is held to): from a free index inside the region, the bytes from the chunk's
-start up to the index are at most a chunk, and a chunk is at most a page. -/
-theorem untypedResetLength_le (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0)
-    (hfi : fi.toNat ≤ ut.regionSize) : (untypedResetLength ut fi).toNat ≤ 4096 := by
-  rw [untypedResetLength_toNat ut h, untypedResetOffset_toNat ut h]
-  have hc := untypedResetChunkWord_le ut
+/-- **A clear stays inside one physical page** (what the HAL's zero-range entry
+is held to): for a region that ends inside the address space and a free index
+inside it, the first and the last byte a clear writes lie in the same page, so
+it writes at most a page. -/
+theorem untypedResetOffset_withinPage (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0)
+    (hfi : fi.toNat ≤ ut.regionSize) (hEnd : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64) :
+    (ut.regionBase.toNat + (untypedResetOffset ut fi).toNat) / 4096 =
+      (ut.regionBase.toNat + fi.toNat - 1) / 4096 := by
+  rw [untypedResetOffset_toNat ut fi, untypedResetPageOffset_toNat ut h]
   have hfi0 : fi.toNat ≠ 0 := fun h0 => h (UInt64.toNat_inj.mp (by simpa using h0))
-  have hpos : 0 < (untypedResetChunkWord ut).toNat := by
-    unfold untypedResetChunkWord
-    split
-    · show 0 < ut.regionSizeWord.toNat
-      have : ut.regionSize = ut.regionSizeWord.toNat := rfl
-      omega
-    · decide
-  have hmod := Nat.mod_add_div (fi.toNat - 1) (untypedResetChunkWord ut).toNat
-  have hlt := Nat.mod_lt (fi.toNat - 1) hpos
-  rw [Nat.mul_comm] at hmod
+  have hmb := Nat.mod_add_div ut.regionBase.toNat 4096
+  have hR := Nat.mod_lt ut.regionBase.toNat (by decide : 0 < 4096)
+  have hl : fi.toNat - 1 + ut.regionBase.toNat % 4096 < 2 ^ 64 := by omega
+  rw [Nat.mod_eq_of_lt hl]
+  have hq := Nat.mod_add_div (fi.toNat - 1 + ut.regionBase.toNat % 4096) 4096
+  have hq' := Nat.mod_lt (fi.toNat - 1 + ut.regionBase.toNat % 4096) (by decide : 0 < 4096)
+  split <;> omega
+
+/-- **A clear writes at most a page.** -/
+theorem untypedResetLength_le (ut : UntypedObject) {fi : UInt64} (h : fi ≠ 0)
+    (hfi : fi.toNat ≤ ut.regionSize) (hEnd : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64) :
+    (untypedResetLength ut fi).toNat ≤ 4096 := by
+  have hW := untypedResetOffset_withinPage ut h hfi hEnd
+  have hO := untypedResetOffset_lt ut h
+  rw [untypedResetLength_toNat ut h]
   omega
 
 /-- **One chunk of a reset**: the chunk below free index `fi` cleared (the

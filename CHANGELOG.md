@@ -5,10 +5,11 @@ state holds unchanged; both compiled-reach lists stay empty and no pin gains a r
 
 **The reset clears the region, preemptibly (UC8.1).**  A retype through a
 childless RAM untyped capability with a nonzero free index first clears the
-region, as seL4's `resetUntypedCap`: `UntypedRegionReset.lean` zeroes it one
-chunk per call (`min(4096, size)` bytes, a `PhysicalWrite.zeroRange` ledger
-entry, tag 7, in the Lean codec, the HAL's ledger apply and
-`check_physical_write_tags.py`), lowers the capability's free index as it goes,
+region, as seL4's `resetUntypedCap`: `UntypedRegionReset.lean` zeroes it
+downward from the free index, one physical page per chunk and never across one
+whatever the region's alignment (`untypedResetOffset_withinPage`), each chunk a
+`PhysicalWrite.zeroRange` ledger entry (tag 7, in the Lean codec, the HAL's
+ledger apply and `check_physical_write_tags.py`); it lowers the capability's free index as it goes,
 and leaves through `retypeResetPreempted` when a preemption point fires; the
 caller re-issues the retype (`.preempted`, the restart seL4 gives).  The
 compiled arm runs the reset loop over words with an out-of-line chunk, so it

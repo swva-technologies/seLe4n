@@ -300,7 +300,8 @@ either order; each consumes only UC8.1.
   - A retype through an untyped capability with no derivation child and a
     nonzero free index first resets it, as seL4's `resetUntypedCap` does: it
     clears the region downward from the free index a chunk at a time
-    (`min(4096, size)`, one `PhysicalWrite.zeroRange` ledger entry per chunk),
+    (one physical page per chunk, never crossing one whatever the region's
+    alignment, one `PhysicalWrite.zeroRange` ledger entry per chunk),
     stores the progress in the capability's free index, and stops at
     `deletePreemptAfter` chunks with `.preempted`; the re-issued call resumes
     from the saved index (`untypedRetypeReset`, `UntypedRegionReset.lean`;
