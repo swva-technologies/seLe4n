@@ -4473,7 +4473,8 @@ run_check "INVARIANT" rg -n '^    finaliseThreadSuspend \(cancelHeadReplyCaller 
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem callWakesInPlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCallInPlace.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem callTakesReplyInPlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCallInPlace.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem receiveCallTakesInPlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultReceiveInPlace.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem cancelEndpointQueue_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem cancelAllIpc_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^theorem cancelEndpointQueueW_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # seL4's `restart_thread_if_no_fault`: the compiled endpoint walk passes the
 # waiter's fault, asked of its kind code (no decoded record), to the cancel, and
 # a faulted waiter is popped and left `Inactive` with no wake.
@@ -4896,13 +4897,13 @@ run_check "INVARIANT" rg -n '^theorem cspaceDeleteSlotFinalising_framed_of_cores
 run_check "INVARIANT" rg -n '^theorem retireFinalisedObject_framed_of_quiet($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/MemoryArms.lean
 run_check "INVARIANT" rg -n '^theorem schedLockSet_cspaceDeleteSlotZombie_coversWrites($|[ ({:\[\]])' SeLe4n/Kernel/SyscallSchedContainment.lean
 run_check "INVARIANT" rg -n '^theorem schedLockSet_cspaceRevokeCdtFinalising_coversWrites($|[ ({:\[\]])' SeLe4n/Kernel/SyscallSchedContainment.lean
-# The notification step is compiled as its in-place writes, and the walk that
-# cancelAllSignals runs is defined AFTER the substitution, so the compiler takes
-# it (a definition compiled before a @[csimp] keeps the specification's body).
+# The notification step is compiled as its in-place writes: the compiled walk
+# (`cancelNotificationQueueW`, bounded by a word) takes the in-place step, and
+# cancelAllSignals is substituted by it.
 run_check "INVARIANT" rg -n '^theorem cancelIpcBlocking_notification_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n 'cancelIpcBlocking_notificationHead_inPlace|storeNotificationWaiterCancelled|cancelPoppedObject' SeLe4n
-run_check "INVARIANT" rg -n -U '@\[csimp\] theorem cancelNotificationQueue_eq_impl :\n    @cancelNotificationQueue = @cancelNotificationQueueImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n -U '@\[csimp\] theorem cancelNotificationQueue_eq_impl :(\n[^\n]*){0,40}\ndef cancelAllSignals ' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U '@\[csimp\] theorem cancelAllSignals_eq_impl :\n    @cancelAllSignals = @cancelAllSignalsImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^theorem cancelNotificationQueueW_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # A carved endpoint or notification is rebuilt into its own cells, by a call
 # the compiler may not hoist into a shared constant.
 run_check "INVARIANT" rg -n -U '@\[csimp\] theorem CarveRequest\.object_eq_impl :\n    @CarveRequest\.object = @CarveRequest\.objectImpl' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean

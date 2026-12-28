@@ -5932,7 +5932,7 @@ allocate nothing (`busy-endpoint-delete`, `busy-notification-delete`,
 slot, and a notification's is compiled as its in-place writes
 (`storeNotificationBlockedCancelled`, equal to the specification's
 `cancelIpcBlocking` step by `cancelIpcBlocking_notification_inPlace`,
-substituted by `cancelNotificationQueue_eq_impl`).  So does the receive, wait
+compiled through the word-bounded walk `cancelNotificationQueueW`).  So does the receive, wait
 or bind that made each object busy (`receive-on-carved`, `wait-on-carved`,
 `bind-carved-notification` read 0): a carved endpoint or notification is built
 from constant fields, which the compiler holds as one shared static value, so

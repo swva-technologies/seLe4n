@@ -192,13 +192,18 @@ noncomputable def cancelEndpointQueue (endpointId : SeLe4n.ObjId) :
       | none => st
     | none => st
 
+/-- The bound on a cancel-all walk, as a word: more turns than a ring can hold
+waiters, since a ring links its threads by their 32-bit codes and admits only
+a linkable thread (`ThreadId.isLinkable`). -/
+def cancelWalkFuel : UInt64 := 0x100000000
+
 /-- `cancelEndpointQueue` as it is compiled: the ring's first waiter read as its
-word and the fault as its word, so no option cell is built
-(`cancelEndpointQueue_eq_impl`). -/
-def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) :
-    Nat → SystemState → SystemState
-  | 0, st => st
-  | fuel + 1, st =>
+word and the fault as its word, so no option cell is built, and the bound a
+word, so a turn subtracts no number (`cancelEndpointQueueW_eq`). -/
+def cancelEndpointQueueW (endpointId : SeLe4n.ObjId) (fuel : UInt64) (st : SystemState) :
+    SystemState :=
+  if _hf : fuel = 0 then st
+  else
     match st.getEndpoint? endpointId with
     | some ep =>
       let k := ep.waitHeadCode
@@ -207,20 +212,36 @@ def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) :
         match st.getTcb? ⟨k⟩ with
         | some tcb =>
           if endpointWaiterCancellable st endpointId ⟨k⟩ tcb then
-            cancelEndpointQueueImpl endpointId fuel
+            cancelEndpointQueueW endpointId (fuel - 1)
               (storeEndpointWaiterCancelled st endpointId ⟨k⟩ tcb.faultWords.isFault)
           else st
         | none => st
     | none => st
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp e)
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt64.reduceToNat]
+    omega
 
-@[csimp] theorem cancelEndpointQueue_eq_impl :
-    @cancelEndpointQueue = @cancelEndpointQueueImpl := by
-  funext endpointId fuel
-  induction fuel with
-  | zero => funext st; rfl
-  | succ fuel ih =>
-    funext st
-    unfold cancelEndpointQueue cancelEndpointQueueImpl
+theorem cancelEndpointQueueW_eq (endpointId : SeLe4n.ObjId) :
+    ∀ (fuel : UInt64) (st : SystemState),
+      cancelEndpointQueueW endpointId fuel st = cancelEndpointQueue endpointId fuel.toNat st := by
+  intro fuel
+  induction hm : fuel.toNat generalizing fuel with
+  | zero =>
+    intro st
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hm)
+    subst this
+    rw [cancelEndpointQueueW]; rfl
+  | succ m ih =>
+    intro st
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hm
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt64.reduceToNat]; omega
+    rw [cancelEndpointQueueW, dite_eq_right hne]
+    unfold cancelEndpointQueue
     cases st.getEndpoint? endpointId with
     | none => rfl
     | some ep =>
@@ -234,11 +255,19 @@ def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) :
         | none => rfl
         | some tcb =>
           dsimp only
-          rw [← TCB.pendingFault_isSome, ih]
+          rw [← TCB.pendingFault_isSome, ih _ hf1]
 
 /-- **seL4's `cancelAllIPC`**: every waiter of the endpoint's ring. -/
-def cancelAllIpc (endpointId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
-  cancelEndpointQueue endpointId st.objects.capacity st
+noncomputable def cancelAllIpc (endpointId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
+  cancelEndpointQueue endpointId cancelWalkFuel.toNat st
+
+/-- `cancelAllIpc` as compiled: the walk's bound a word (`cancelEndpointQueueW`). -/
+def cancelAllIpcImpl (endpointId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
+  cancelEndpointQueueW endpointId cancelWalkFuel st
+
+@[csimp] theorem cancelAllIpc_eq_impl : @cancelAllIpc = @cancelAllIpcImpl := by
+  funext endpointId st
+  exact (cancelEndpointQueueW_eq endpointId cancelWalkFuel st).symm
 
 -- ============================================================================
 -- §3  `cancelAllSignals` and `unbindMaybeNotification`
@@ -339,11 +368,12 @@ theorem cancelIpcBlocking_notification_inPlace {st : SystemState}
 
 /-- **`cancelNotificationQueue` as compiled**: each admitted head is cancelled
 by `storeNotificationBlockedCancelled`, in place, then woken, which is the
-specification's step (`cancelIpcBlocking_notification_inPlace`). -/
-def cancelNotificationQueueImpl (notificationId : SeLe4n.ObjId) :
-    Nat → SystemState → SystemState
-  | 0, st => st
-  | fuel + 1, st =>
+specification's step (`cancelIpcBlocking_notification_inPlace`), and the bound
+is a word, so a turn subtracts no number (`cancelNotificationQueueW_eq`). -/
+def cancelNotificationQueueW (notificationId : SeLe4n.ObjId) (fuel : UInt64)
+    (st : SystemState) : SystemState :=
+  if _hf : fuel = 0 then st
+  else
     match st.getNotification? notificationId with
     | some n =>
       match n.waitHead with
@@ -351,22 +381,39 @@ def cancelNotificationQueueImpl (notificationId : SeLe4n.ObjId) :
         match st.getTcb? t with
         | some tcb =>
           if notificationWaiterCancellable st notificationId t tcb then
-            cancelNotificationQueueImpl notificationId fuel
+            cancelNotificationQueueW notificationId (fuel - 1)
               (wakeCancelledWaiter
                 (storeNotificationBlockedCancelled st notificationId t n.waitHeadCode) t)
           else st
         | none => st
       | none => st
     | none => st
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp e)
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt64.reduceToNat]
+    omega
 
-@[csimp] theorem cancelNotificationQueue_eq_impl :
-    @cancelNotificationQueue = @cancelNotificationQueueImpl := by
-  funext notificationId fuel
-  induction fuel with
-  | zero => funext st; rfl
-  | succ fuel ih =>
-    funext st
-    unfold cancelNotificationQueue cancelNotificationQueueImpl
+theorem cancelNotificationQueueW_eq (notificationId : SeLe4n.ObjId) :
+    ∀ (fuel : UInt64) (st : SystemState),
+      cancelNotificationQueueW notificationId fuel st =
+        cancelNotificationQueue notificationId fuel.toNat st := by
+  intro fuel
+  induction hm : fuel.toNat generalizing fuel with
+  | zero =>
+    intro st
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hm)
+    subst this
+    rw [cancelNotificationQueueW]; rfl
+  | succ m ih =>
+    intro st
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hm
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt64.reduceToNat]; omega
+    rw [cancelNotificationQueueW, dite_eq_right hne]
+    unfold cancelNotificationQueue
     split
     · rename_i n hN
       split
@@ -378,16 +425,25 @@ def cancelNotificationQueueImpl (notificationId : SeLe4n.ObjId) :
             have hB : tcb.ipcState = .blockedOnNotification notificationId := by
               simp only [notificationWaiterCancellable, Bool.and_eq_true, decide_eq_true_eq] at hC
               exact hC.1.2
-            rw [cancelIpcBlocking_notification_inPlace hN hT hB, ih]
+            rw [cancelIpcBlocking_notification_inPlace hN hT hB, ih _ hf1]
           · rfl
         · rfl
       · rfl
     · rfl
 
 /-- **seL4's `cancelAllSignals`**: every waiter, compiled through the in-place step
-(`cancelNotificationQueue_eq_impl`, stated above it so the compiler takes it). -/
-def cancelAllSignals (notificationId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
-  cancelNotificationQueue notificationId st.objects.capacity st
+(`cancelNotificationQueueW`, with the walk's bound a word). -/
+noncomputable def cancelAllSignals (notificationId : SeLe4n.ObjId) (st : SystemState) :
+    SystemState :=
+  cancelNotificationQueue notificationId cancelWalkFuel.toNat st
+
+/-- `cancelAllSignals` as compiled. -/
+def cancelAllSignalsImpl (notificationId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
+  cancelNotificationQueueW notificationId cancelWalkFuel st
+
+@[csimp] theorem cancelAllSignals_eq_impl : @cancelAllSignals = @cancelAllSignalsImpl := by
+  funext notificationId st
+  exact (cancelNotificationQueueW_eq notificationId cancelWalkFuel st).symm
 
 /-- **seL4's `unbindMaybeNotification`**: the thread the notification is bound
 to, when that thread is bound back to it, is unbound from it on both sides, each
