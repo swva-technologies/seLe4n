@@ -423,8 +423,8 @@ self_test() {
         "${work}/good.log" > "${work}/fatal.log"
     export RPI5_BENCH_TREE="${work}/tree.dtb"
     local bench="${SCRIPT_DIR}/rpi5_bench.sh"
-    export RPI5_BENCH_POWER_OFF_SECONDS=1 RPI5_BENCH_DRAIN_SECONDS=0.3
-    POWER_OFF_SECONDS=1
+    export RPI5_BENCH_POWER_OFF_SECONDS=0.2 RPI5_BENCH_DRAIN_SECONDS=0.1
+    POWER_OFF_SECONDS=0.2
 
     write_config() {
         export RPI5_BENCH_CONFIG="${work}/bench.conf"
@@ -452,7 +452,7 @@ self_test() {
 
     start_fake "${work}/core3.log" "${work}"
     write_config "127.0.0.1:${FAKE_PORT}" "${FAKE_SERIAL}"
-    self_check "a core that never dispatches fails at the deadline" fail "${bench}" boot --timeout 2
+    self_check "a core that never dispatches fails at the deadline" fail "${bench}" boot --timeout 1
     stop_fake
 
     start_fake "${work}/fatal.log" "${work}"
