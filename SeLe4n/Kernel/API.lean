@@ -3165,7 +3165,7 @@ set_option compiler.extract_closed false in
 message-register address** — `resolveCallerCapSlot`'s answer without the slot,
 so the two cannot disagree on a resolution or a refusal.  Returned with the
 capability, so a caller may ask for a second right beside the gate's. -/
-def resolveCallerCapObject (callerTid : SeLe4n.ThreadId) (addr : SeLe4n.CPtr)
+noncomputable def resolveCallerCapObject (callerTid : SeLe4n.ThreadId) (addr : SeLe4n.CPtr)
     (right : Option AccessRight) (st : SystemState) :
     Except KernelError (Capability × SeLe4n.ObjId) :=
   match resolveCallerCapSlot callerTid addr right st with
@@ -3360,7 +3360,7 @@ extra capability 0, resolved through the caller's own CSpace with
 `.truncatedMessage`; an empty slot, a capability to a kernel-reserved object or
 one naming no object is `invalidCapability 1`, a capability without the right
 `.illegalAuthority`. -/
-@[inline] def resolveDeclassifyTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
+@[inline] noncomputable def resolveDeclassifyTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
     Except KernelError (Capability × SeLe4n.ObjId) :=
   match callerExtraCapAddr? st tid xc 0 with
   | none => .error .truncatedMessage
@@ -3374,7 +3374,7 @@ set_option compiler.extract_closed false in
 /-- **WS-SX SX6.7: the notification a `.declassifySignal` signals**, extra
 capability 0 (`resolveDeclassifyTarget`), which must name a notification
 (`objectKindIs`; anything else is `invalidCapability 1`). -/
-@[inline] def resolveDeclassifySignalTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
+@[inline] noncomputable def resolveDeclassifySignalTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
     Except KernelError (Capability × SeLe4n.ObjId) :=
   match resolveDeclassifyTarget tid xc st with
   | .error e => .error e

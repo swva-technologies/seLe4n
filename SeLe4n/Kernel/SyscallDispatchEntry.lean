@@ -590,7 +590,8 @@ step's own application and the record is never built at runtime. -/
   covers := fun st S hInv hS =>
     syscallDispatchCrossCoreStep_coversWrites ctx execCore trapped.syscallId
       trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
-      trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st S hInv hS
+      trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st S hInv
+      (by simpa only [SeLe4n.GhostFn.read_ofFn] using hS)
 
 /-- The step the seam commits: the syscall bracket, run.  Kept under the name
 the entry, its definitional marker and the suites call. -/

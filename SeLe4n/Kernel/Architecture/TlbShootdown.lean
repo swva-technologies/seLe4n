@@ -741,7 +741,7 @@ sent up to `g`.  Representing the model's discharged generations as a
 independently sound rather than sound-relative-to-quiescence — is
 registered as tracked debt in WS-SM SM7
 §SM7.F.3. -/
-def allAcked (st : TlbShootdownState) : Prop :=
+noncomputable def allAcked (st : TlbShootdownState) : Prop :=
   ∀ c : CoreId, st.ackOnCore c = true
 
 noncomputable instance (st : TlbShootdownState) : Decidable (allAcked st) :=

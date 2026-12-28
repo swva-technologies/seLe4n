@@ -115,7 +115,7 @@ def qemuVirtBootTablePool : List SeLe4n.PAddr :=
     (fun i => SeLe4n.PAddr.ofNat (qemuVirtBootTablePoolBase + i * 4096))
 
 /-- The `i`-th page of the pool. -/
-def qemuVirtBootTablePage (i : Nat) : SeLe4n.PAddr :=
+@[inline] def qemuVirtBootTablePage (i : Nat) : SeLe4n.PAddr :=
   SeLe4n.PAddr.ofNat (qemuVirtBootTablePoolBase + i * 4096)
 
 /-- The MMIO windows the kernel programs — each inside the register block the

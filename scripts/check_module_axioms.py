@@ -191,7 +191,17 @@ run_cmd do
     -- after it, is re-derived with `Lean.collectAxioms` and must agree as a
     -- set.
     if !extra.isEmpty || total % 37 == 1 then
-      let ref ← liftCoreM (Lean.collectAxioms n)
+      -- A constructor is held to its inductive's answer: Lean records an
+      -- imported constructor's axioms as they stood when the inductive's walk
+      -- reached it, behind the sentinel that breaks the inductive-constructor
+      -- cycle, so its recorded set leaves out what the inductive's other
+      -- constructors reach.  The walk here steps from a constructor into its
+      -- type, hence into the inductive and every constructor, which is the
+      -- inductive's set.
+      let refName := match env.find? n with
+        | some (ConstantInfo.ctorInfo v) => v.induct
+        | _ => n
+      let ref ← liftCoreM (Lean.collectAxioms refName)
       checked := checked + 1
       let refSorted := ref.qsort (fun a b => a.toString < b.toString)
       let mine := axs.qsort (fun a b => a.toString < b.toString)

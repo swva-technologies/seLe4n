@@ -198,7 +198,14 @@ structure SyscallReturnFrame where
   x3 : UInt64 := 0
   x4 : UInt64 := 0
   x5 : UInt64 := 0
-  deriving DecidableEq
+
+/-- Equality of `SyscallReturnFrame`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqSyscallReturnFrame : DecidableEq SyscallReturnFrame := fun x y =>
+  decidable_of_iff (x.x0 = y.x0 ∧ x.x1 = y.x1 ∧ x.x2 = y.x2 ∧ x.x3 = y.x3 ∧ x.x4 = y.x4 ∧
+      x.x5 = y.x5) (by
+    cases x; cases y; simp)
 
 /-- `SyscallReturnFrame`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -1916,7 +1923,14 @@ structure FaultRestartFrame where
   x5 : UInt64 := 0
   x6 : UInt64 := 0
   x7 : UInt64 := 0
-  deriving DecidableEq
+
+/-- Equality of `FaultRestartFrame`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqFaultRestartFrame : DecidableEq FaultRestartFrame := fun x y =>
+  decidable_of_iff (x.pc = y.pc ∧ x.sp = y.sp ∧ x.lr = y.lr ∧ x.x0 = y.x0 ∧ x.x1 = y.x1 ∧
+      x.x2 = y.x2 ∧ x.x3 = y.x3 ∧ x.x4 = y.x4 ∧ x.x5 = y.x5 ∧ x.x6 = y.x6 ∧ x.x7 = y.x7) (by
+    cases x; cases y; simp)
 
 namespace FaultRestartFrame
 

@@ -201,7 +201,7 @@ set_option compiler.extract_closed false in
 buffer's `caps_or_badges`.  A sender whose buffer the kernel may not read names
 none, and seL4 then transfers no capability; the words lie in one frame
 (`ipcBufferWords_within_alignment`), so a buffer resolves all of them or none. -/
-def senderExtraCapAddrs (st : SystemState) (tcb : TCB) (count : Nat) : Array SeLe4n.CPtr :=
+noncomputable def senderExtraCapAddrs (st : SystemState) (tcb : TCB) (count : Nat) : Array SeLe4n.CPtr :=
   match (List.range (min count maxExtraCaps)).mapM (senderExtraCapAddr? st tcb) with
   | some addrs => addrs.toArray
   | none => #[]
@@ -237,7 +237,7 @@ in the caller's CSpace and the capability it holds, `none` for an empty slot
 (seL4's null capability, which the invocation's decode then refuses as the
 wrong kind).  A failed lookup answers the address and its lookup fault, which
 the entry raises as `CapFault(cptr, false)`, the send phase. -/
-def lookupExtraCapsOf (st : SystemState) (tcb : TCB) :
+noncomputable def lookupExtraCapsOf (st : SystemState) (tcb : TCB) :
     List SeLe4n.CPtr → Except (SeLe4n.CPtr × LookupFault) (List (SlotRef × Option Capability))
   | [] => .ok []
   | cptr :: rest =>
@@ -254,7 +254,7 @@ invocation: the first `count` addresses of the caller's IPC buffer
 buffer does not resolve, as seL4's null buffer names none), each looked up in
 the caller's CSpace (`lookupExtraCapsOf`).  IPC transfers still look their
 capabilities up at the rendezvous (`resolveExtraCaps`, seL4's `thread.c`). -/
-@[inline] def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
+noncomputable def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
     Except (SeLe4n.CPtr × LookupFault) (List (SlotRef × Option Capability)) :=
   lookupExtraCapsOf st tcb (senderExtraCapAddrs st tcb count).toList
 
@@ -559,7 +559,7 @@ theorem extraCapsLookupK_eq {α : Type} (st : SystemState) (tcb : TCB) (count : 
 (seL4's `lookupExtraCaps` setting `current_fault` to `CapFault(cptr, false)`):
 the first extra capability address that does not resolve, and its lookup
 fault; `none` when every one resolves. -/
-@[inline] def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
+@[inline] noncomputable def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
     Option (SeLe4n.CPtr × LookupFault) :=
   match lookupExtraCaps st tcb count with
   | .error e => some e

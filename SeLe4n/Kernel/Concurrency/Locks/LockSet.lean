@@ -204,7 +204,7 @@ extension now refuses to act on a chain it does not hold.  `none` is the honest
 answer for a list this domain cannot acquire correctly, and it is safe: the
 caller keeps whatever coarser serialisation it already has, exactly as an
 undeclared footprint leaves it. -/
-def ofList? (pairs : List (LockKey × AccessMode)) : Option LockSet :=
+noncomputable def ofList? (pairs : List (LockKey × AccessMode)) : Option LockSet :=
   if h : (pairs.map (·.fst)).Nodup then some ⟨pairs, h⟩ else none
 
 /-- **PR #892 review round 2**: an accepted footprint carries exactly the list
@@ -258,7 +258,7 @@ def size (S : LockSet) : Nat := S.pairs.length
     (singleton l m).size = 1 := rfl
 
 /-- WS-SM SM3.B: check whether a `LockKey` is present in a `LockSet`. -/
-def containsKey (l : LockKey) (S : LockSet) : Bool :=
+noncomputable def containsKey (l : LockKey) (S : LockSet) : Bool :=
   S.pairs.any (fun p => decide (p.fst = l))
 
 @[simp] theorem containsKey_empty (l : LockKey) :
@@ -622,7 +622,7 @@ anyway, so the result is deterministic regardless.
 This is the input that `withLockSet` (SM3.C.1) folds to acquire
 locks in ascending order, then folds in reverse to release in
 descending order. -/
-def lockAcquireSequence (S : LockSet) : List (LockKey × AccessMode) :=
+noncomputable def lockAcquireSequence (S : LockSet) : List (LockKey × AccessMode) :=
   Concurrency.lockAcquireSequence S.pairs
 
 @[simp] theorem lockAcquireSequence_empty :

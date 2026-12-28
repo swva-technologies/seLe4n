@@ -413,7 +413,7 @@ from RPi5 — the current RPi5 (BCM2712, Cortex-A76, ARMv8.2) lacks MPAM/RME.
 | W8-M | — | **Define ARMv9 `RuntimeContract` and `BootContract`.** Follow RPi5 pattern. `armv9RuntimeContract`: timer monotonicity (same as RPi5 — ARM Generic Timer), register context stability (strengthened with partition ID tracking), memory access (RAM regions only). `armv9BootContract`: empty initial state. ~30 lines | `RuntimeContract.lean`, `BootContract.lean` | Small |
 | W8-N | — | **Define `armv9CacheFlushOnSwitch`.** Same-partition switch: `.none`. Cross-partition switch: `.wayFlush` of the outgoing partition's cache ways. Add GIC-700 consideration: interrupt handling within a partition uses the partition's cache allocation. ~15 lines | `PartitionContract.lean` | Trivial |
 | W8-O | — | **Assemble `armv9PartitionBoundaryContract`.** Bundle W8-G through W8-N into the contract structure. ~15 lines | `PartitionContract.lean` | Trivial |
-| W8-P | — | **Assemble `armv9PlatformBinding`.** Create `SeLe4n/Platform/ARMv9/Contract.lean` with `instance : PlatformBinding ARMv9Platform`. Wire `runtimeContract`, `bootContract`, `interruptContract`, and `partitionContract := some armv9PartitionBoundaryContract`. ~20 lines | `Contract.lean` | Small |
+| W8-P | — | **Assemble `armv9PlatformBinding`.** Create `SeLe4n/Platform/ARMv9/Contract.lean` with `instance : PlatformBinding ARMv9Platform`. Wire `bootContract`, `interruptContract`, and `partitionContract := some armv9PartitionBoundaryContract`. ~20 lines | `Contract.lean` | Small |
 
 **Intra-phase ordering constraints:**
 - W8-A → W8-B → W8-C (board constants → memory map → MachineConfig)

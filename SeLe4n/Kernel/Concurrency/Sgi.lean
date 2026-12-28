@@ -57,7 +57,12 @@ inductive SgiKind where
   | tlbShootdownAck    -- INTID 2
   | cacheBroadcast     -- INTID 3
   | haltAll            -- INTID 4
-  deriving DecidableEq
+
+/-- Equality of `SgiKind`s, decided on constructor indices, for proofs only: no
+kernel code compares two, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqSgiKind : DecidableEq SgiKind := fun x y =>
+  decidable_of_iff (x.ctorIdx = y.ctorIdx) (by cases x <;> cases y <;> simp [SgiKind.ctorIdx])
 
 /-- WS-SM SM0.H: map an `SgiKind` to its reserved GIC-400 INTID.
 The result is `Fin 16` so the in-range obligation is structurally

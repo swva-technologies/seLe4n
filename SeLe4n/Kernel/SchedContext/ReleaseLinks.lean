@@ -2324,7 +2324,7 @@ theorem releaseRemoveAnywhere_replenishQueueOnCore_ne (st : SystemState)
   rw [releaseRemoveAnywhere_replenishQueueOnCore, ite_eq_right h]
 
 /-- The entries a removal keeps. -/
-abbrev dropEntriesOf (s : SeLe4n.SchedContextId) (es : List (SeLe4n.SchedContextId × UInt64)) :
+noncomputable abbrev dropEntriesOf (s : SeLe4n.SchedContextId) (es : List (SeLe4n.SchedContextId × UInt64)) :
     List (SeLe4n.SchedContextId × UInt64) :=
   es.filter (fun (id, _) => !(id == s))
 

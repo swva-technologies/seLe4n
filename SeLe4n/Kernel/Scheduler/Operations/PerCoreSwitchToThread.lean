@@ -123,7 +123,7 @@ genuinely per-core, so switches on distinct cores never contend on it.  The
 runtime `withLockSet` acquisition over this footprint — in the ascending
 `LockKey` order certified by `switchToThreadOnCoreLockSet_pairwise_le` — is
 SM5.C work. -/
-def switchToThreadOnCoreLockSet (c : CoreId) :
+noncomputable def switchToThreadOnCoreLockSet (c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.objStore, .write)
   , (LockKey.runQueue c, .write) ]

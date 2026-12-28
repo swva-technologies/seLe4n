@@ -420,7 +420,7 @@ CAS parameters always match the current state).  We make the
 consistency explicit in the bisim theorem rather than baking it into
 `opCorresponds` (avoiding a breaking refactor of the existing
 inductive). -/
-def blockBisim (abs : RwLockState) (conc : UInt64)
+noncomputable def blockBisim (abs : RwLockState) (conc : UInt64)
     (abs_op : RwLockOp) (conc_block : List ConcreteRwLockOp) : Prop :=
   rwLockSim (abs.applyOp abs_op) (concreteFoldBlock conc conc_block).toNat
 

@@ -99,7 +99,7 @@ one-directional, and the Rust side decodes with its own
 `KernelError::from_u32`.  WS-RA's error-label carriage needs the Lean-side
 round trip (RA.A.5).  Fail-closed: out-of-range discriminants map to
 `none`, exactly as `from_u32` yields its `UnknownKernelError` sentinel. -/
-def ofDiscriminant? : Nat → Option KernelError
+noncomputable def ofDiscriminant? : Nat → Option KernelError
   | 0  => some (.invalidCapability 0)
   | 1  => some .objectNotFound
   | 2  => some .illegalState
@@ -446,7 +446,7 @@ noncomputable def withPayloadWords : KernelError → UInt64 → UInt64 → UInt6
 
 /-- `withPayloadWords` as it runs: a payload of zeros is the closed constant,
 so rebuilding a refusal that carries no data builds nothing. -/
-def withPayloadWordsFast : KernelError → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → KernelError
+noncomputable def withPayloadWordsFast : KernelError → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → KernelError
   | .invalidCapability _, w0, _, _, _, _ =>
       if w0 = 0 then .invalidCapability 0 else .invalidCapability w0
   | .invalidArgument _, w0, _, _, _, _ =>
@@ -464,7 +464,7 @@ def withPayloadWordsFast : KernelError → UInt64 → UInt64 → UInt64 → UInt
 
 /-- The error whose discriminant is `d` and whose payload words are `w0`–`w4`
 (`illegalState` for a discriminant that names none). -/
-@[inline] def ofPayloadWords (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : KernelError :=
+@[inline] noncomputable def ofPayloadWords (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : KernelError :=
   match ofDiscriminant? d with
   | some e => e.withPayloadWords w0 w1 w2 w3 w4
   | none => .illegalState

@@ -271,7 +271,7 @@ round.  This is the SM7.A `acknowledgeShootdown_monotone` property at
 the trace level: mid-round, flags are only ever *set* (by handlers);
 only the next round's `beginShootdownRoundFor` clears them, and the
 round lock orders that after the current round's exit. -/
-def ackMonotone (states : Nat → TlbShootdownState) : Prop :=
+noncomputable def ackMonotone (states : Nat → TlbShootdownState) : Prop :=
   ∀ (n : Nat) (c : CoreId),
     (states n).ackOnCore c = true → (states (n + 1)).ackOnCore c = true
 
