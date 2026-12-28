@@ -235,8 +235,8 @@ fetch() {
     archive=$(mktemp)
     gh api "repos/swva-technologies/seLe4n/actions/artifacts/${id}/zip" > "${archive}"
     while IFS= read -r entry; do
-        [[ "${entry}" =~ ^[A-Za-z0-9._-]+$ ]] || { rm -f "${archive}"; die "the artifact holds ${entry}, not a plain file name"; }
-    done < <(unzip -Z1 "${archive}")
+        [[ "${entry}" =~ ^[[:alnum:]._-]+$ ]] || { rm -f "${archive}"; die "the artifact holds ${entry}, not a plain file name"; }
+    done < <(unzip -Z -1 "${archive}")
     mkdir -p -- "${dir}"
     unzip -q -o "${archive}" -d "${dir}"
     rm -f "${archive}"
