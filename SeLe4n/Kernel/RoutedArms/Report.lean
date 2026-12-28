@@ -11,15 +11,15 @@ import SeLe4n.Kernel.RefusalCarryingEntry
 import SeLe4n.Kernel.EntryReportStack
 
 /-!
-# The routed entry's report codes
+# The routed entry's report tags
 
 The routed syscall entry (`syscallEntryCheckedK`) runs each syscall's arm out
 of line, one function per route (`RoutedArms`), so the kernel is compiled once
 per arm and never once per entry.  An arm's result is the state alone, with
-what it decided pushed onto the state's report word
+what it decided written into the state's report slot
 (`SystemState.pushEntryReport`, `EntryReportStack`): which continuation of the
 continued entry its result is for, and whether it committed or refused, with
-which error.  This module holds those codes and the entry's pop of them
+which error.  This module holds those tags and the entry's read of them
 (`entryReportOutcomeW`).
 -/
 
@@ -27,31 +27,21 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- The code of a committed result for continuation `kind`. -/
-@[inline] def entryReportOk (kind : Nat) : Nat := kind
+/-- The tag of a refusal for continuation `kind` (`0`–`3`): the continuation
+with the refused bit `4` set.  Byte arithmetic, which never allocates; the
+discriminant rides beside the tag rather than inside it. -/
+@[inline] def entryReportRefusedTag (kind : UInt8) : UInt8 := kind + 4
 
-/-- The code of a refusal with discriminant `d` for continuation `kind`.  Out
-of line, so its arithmetic is compiled once rather than at every refusal site
-of every arm (each `Nat` addition and multiplication is a bignum-capable site,
-`SeLe4n.Testing.NoAllocationCensus`).  Never extracted: a call with literal
-arguments would otherwise become a module constant built at boot, one per
-refusal kind, each kept in the linked image. -/
-@[noinline, never_extract] def entryReportCode (kind d : Nat) : Nat :=
-  kind + 4 * (d + 1)
+/-- Push a committed result for continuation `kind`: its tag and no payload. -/
+@[inline] def entryReportPushOk (kind : UInt8) (s : SystemState) : SystemState :=
+  s.pushEntryReport kind 0 0 0 0 0 0
 
-/-- The code of a refusal with `e` for continuation `kind`. -/
-@[inline] def entryReportError (kind : Nat) (e : KernelError) : Nat :=
-  entryReportCode kind e.toDiscriminant
-
-/-- Push a committed result for continuation `kind`: its code and no payload. -/
-@[inline] def entryReportPushOk (kind : Nat) (s : SystemState) : SystemState :=
-  s.pushEntryReport (entryReportOk kind) 0 0 0 0 0
-
-/-- Push a refusal with `e` for continuation `kind`: its code and its payload
-words, as scalars (D2b). -/
-@[inline] def entryReportPushError (kind : Nat) (e : KernelError) (s : SystemState) : SystemState :=
-  s.pushEntryReport (entryReportError kind e) (e.payloadWord 0) (e.payloadWord 1)
-    (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4)
+/-- Push a refusal with `e` for continuation `kind`: its tag, its discriminant
+and its payload words, as scalars (D2b). -/
+@[inline] def entryReportPushError (kind : UInt8) (e : KernelError) (s : SystemState) :
+    SystemState :=
+  s.pushEntryReport (entryReportRefusedTag kind) e.toDiscriminant (e.payloadWord 0)
+    (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4)
 
 /-- The continued entry's first continuation, as a report: a committed state
 or a refusal, pushed under kind `0`. -/
@@ -88,8 +78,8 @@ the refusal taken as its discriminant and payload words. -/
     kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
       (e.payloadWord 3) (e.payloadWord 4) s
 
-/-- **The report, handed on as words**: pop the arm's code and payload words
-and hand its state to the continuation the code names — a refusal as its
+/-- **The report, handed on as words**: pop the arm's tag, discriminant and
+payload words and hand its state to the continuation the tag names — a refusal as its
 discriminant and payload words, so no error is built (D2b); an operand's
 failed resolution as the error itself. -/
 @[inline] def entryReportOutcomeW {β : Type} (kGenOk kResOk : SystemState → β)
@@ -97,21 +87,20 @@ failed resolution as the error itself. -/
     (kLook : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (kReply : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (s : SystemState) : β :=
-  let c := s.entryReportCode
+  let t := s.entryReportTag
+  let d := s.entryReportDiscriminant
   let w0 := s.machine.entryReportWord0
   let w1 := s.machine.entryReportWord1
   let w2 := s.machine.entryReportWord2
   let w3 := s.machine.entryReportWord3
   let w4 := s.machine.entryReportWord4
   let s' := s.popEntryReport
-  if c < 4 then
-    if c = 1 then kResOk s' else kGenOk s'
-  else
-    let d := c / 4 - 1
-    if c % 4 = 0 then kGenErr d w0 w1 w2 w3 w4 s'
-    else if c % 4 = 1 then kResErr d w0 w1 w2 w3 w4 s'
-    else if c % 4 = 2 then kLook d w0 w1 w2 w3 w4 s'
-    else kReply w0 w1 w2 w3 w4 s'
+  if t < 4 then
+    if t = 1 then kResOk s' else kGenOk s'
+  else if t = 4 then kGenErr d w0 w1 w2 w3 w4 s'
+  else if t = 5 then kResErr d w0 w1 w2 w3 w4 s'
+  else if t = 6 then kLook d w0 w1 w2 w3 w4 s'
+  else kReply w0 w1 w2 w3 w4 s'
 
 /-- **The report, handed on**: `entryReportOutcomeW` into continuations on
 results, each refusal rebuilt from its words. -/
@@ -137,16 +126,15 @@ theorem liftReport_ofPayloadWords {β : Type}
   · simp only [liftReport, KernelError.ofPayloadWords_payloadWord]
   · rfl
 
-private theorem entryReportError_div (kind : Nat) (hk : kind < 4) (e : KernelError) :
-    entryReportError kind e / 4 - 1 = e.toDiscriminant ∧ entryReportError kind e % 4 = kind ∧
-      ¬ entryReportError kind e < 4 := by
-  unfold entryReportError entryReportCode
-  omega
+private theorem entryReportRefusedTag_cases (kind : UInt8) (hk : kind < 4) :
+    ¬ entryReportRefusedTag kind < 4 ∧ (entryReportRefusedTag kind = 4 ↔ kind = 0) ∧
+      (entryReportRefusedTag kind = 5 ↔ kind = 1) ∧ (entryReportRefusedTag kind = 6 ↔ kind = 2) := by
+  revert kind; unfold entryReportRefusedTag; decide
 
 private theorem entryReportOutcomeW_pushError {β : Type} (kGenOk kResOk : SystemState → β)
     (kGenErr kResErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (kLook : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
-    (kReply : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β) (kind : Nat) (hk : kind < 4)
+    (kReply : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β) (kind : UInt8) (hk : kind < 4)
     (e : KernelError)
     (s : SystemState) :
     entryReportOutcomeW kGenOk kResOk kGenErr kResErr kLook kReply (entryReportPushError kind e s) =
@@ -158,13 +146,15 @@ private theorem entryReportOutcomeW_pushError {β : Type} (kGenOk kResOk : Syste
           (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4) s.popEntryReport
        else kReply (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
           (e.payloadWord 4) s.popEntryReport) := by
-  obtain ⟨h1, h2, h3⟩ := entryReportError_div kind hk e
+  obtain ⟨h0, h4, h5, h6⟩ := entryReportRefusedTag_cases kind hk
   obtain ⟨hw0, hw1, hw2, hw3, hw4⟩ :=
-    s.entryReportWords_pushEntryReport (code := entryReportError kind e) (w0 := e.payloadWord 0)
+    s.entryReportWords_pushEntryReport (tag := entryReportRefusedTag kind)
+      (d := e.toDiscriminant) (w0 := e.payloadWord 0)
       (w1 := e.payloadWord 1) (w2 := e.payloadWord 2) (w3 := e.payloadWord 3)
       (w4 := e.payloadWord 4)
-  simp only [entryReportOutcomeW, entryReportPushError, s.entryReportCode_pushEntryReport,
-    s.popEntryReport_pushEntryReport, h1, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
+  simp only [entryReportOutcomeW, entryReportPushError, s.entryReportTag_pushEntryReport,
+    s.entryReportDiscriminant_pushEntryReport, s.popEntryReport_pushEntryReport, h0, h4, h5, h6,
+    hw0, hw1, hw2, hw3, hw4, ite_false]
 
 theorem entryReportOutcomeW_general {β : Type} (kGenOk kResOk : SystemState → β)
     (kGenErr kResErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
@@ -176,8 +166,8 @@ theorem entryReportOutcomeW_general {β : Type} (kGenOk kResOk : SystemState →
   rcases r with ⟨e, s⟩ | ⟨⟨⟩, s⟩
   · simp only [entryReportGeneral, entryReportOutcomeW_pushError _ _ _ _ _ _ 0 (by decide),
       ite_true, liftReport, reportCleared]
-  · simp only [entryReportOutcomeW, entryReportGeneral, entryReportPushOk, entryReportOk,
-      s.entryReportCode_pushEntryReport, s.popEntryReport_pushEntryReport, liftReport,
+  · simp only [entryReportOutcomeW, entryReportGeneral, entryReportPushOk,
+      s.entryReportTag_pushEntryReport, s.popEntryReport_pushEntryReport, liftReport,
       reportCleared]
     simp
 
@@ -192,8 +182,8 @@ theorem entryReportOutcomeW_resolved {β : Type} (kGenOk kResOk : SystemState �
   · simp only [entryReportResolved, entryReportOutcomeW_pushError _ _ _ _ _ _ 1 (by decide),
       liftReport, reportCleared]
     simp
-  · simp only [entryReportOutcomeW, entryReportResolved, entryReportPushOk, entryReportOk,
-      s.entryReportCode_pushEntryReport, s.popEntryReport_pushEntryReport, liftReport,
+  · simp only [entryReportOutcomeW, entryReportResolved, entryReportPushOk,
+      s.entryReportTag_pushEntryReport, s.popEntryReport_pushEntryReport, liftReport,
       reportCleared]
     simp
 
@@ -242,7 +232,8 @@ is built.  A receive's reply capability (seL4-MCS's `lookupReply`) and an
 invocation's extra capability (seL4's `lookupExtraCaps`) report this way. -/
 @[inline] def entryReportPushLookupAtW (addrWord w1 w2 w3 w4 : UInt64) (s : SystemState) :
     SystemState :=
-  s.pushEntryReport (entryReportError 3 (.failedLookup false .invalidRoot)) addrWord w1 w2 w3 w4
+  s.pushEntryReport (entryReportRefusedTag 3) (KernelError.failedLookup false .invalidRoot).toDiscriminant
+    addrWord w1 w2 w3 w4
 
 /-- The failed lookup at `addrWord` with fault `lf`, as a report.  A
 specification: the compiled arms push it as words (`entryReportLookupAtW`). -/
@@ -272,14 +263,10 @@ theorem entryReportOutcomeW_lookupAt {β : Type} (kGenOk kResOk : SystemState �
     entryReportOutcomeW kGenOk kResOk kGenErr kResErr kLook kReply
         (entryReportPushLookupAtW replyWord w1 w2 w3 w4 s) =
       kReply replyWord w1 w2 w3 w4 s.popEntryReport := by
-  obtain ⟨h1, h2, h3⟩ := entryReportError_div 3 (by decide) (.failedLookup false .invalidRoot)
-  obtain ⟨hw0, hw1, hw2, hw3, hw4⟩ :=
-    s.entryReportWords_pushEntryReport
-      (code := entryReportError 3 (.failedLookup false .invalidRoot)) (w0 := replyWord)
-      (w1 := w1) (w2 := w2) (w3 := w3) (w4 := w4)
-  simp only [entryReportOutcomeW, entryReportPushLookupAtW, s.entryReportCode_pushEntryReport,
-    s.popEntryReport_pushEntryReport, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
+  simp only [entryReportOutcomeW, entryReportPushLookupAtW, s.entryReportTag_pushEntryReport,
+    s.popEntryReport_pushEntryReport, entryReportRefusedTag]
   simp
+  rfl
 
 theorem entryReportOutcome_lookupAt {β : Type}
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
@@ -385,9 +372,9 @@ theorem liftReport_replyLookupRefusalW {β : Type} (names : Bool) (tid : SeLe4n.
 
 /-- Push a refusal for continuation `kind` given as its discriminant `d` and
 payload words, as `entryReportPushError` pushes an error with those words. -/
-@[inline] def entryReportPushErrorW (kind d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+@[inline] def entryReportPushErrorW (kind : UInt8) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
     (s : SystemState) : SystemState :=
-  s.pushEntryReport (entryReportCode kind d) w0 w1 w2 w3 w4
+  s.pushEntryReport (entryReportRefusedTag kind) d w0 w1 w2 w3 w4
 
 /-- An operand arm's result, its halves pushed as words, is `entryReportResolved`. -/
 theorem liftReport_entryReportResolved :
