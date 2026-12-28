@@ -147,7 +147,7 @@ theorem switchToThreadOnCore_mappingStage {st st' : SystemState} {c : CoreId}
       (switchToThreadOnCore_ghostsKept h)
       (by
         rw [SeLe4n.Kernel.LedgerKept.preemptCurrentOnCore_pending]
-        exact pendingPhysicalWrites_of_ledger
+        exact SeLe4n.Kernel.LedgerKept.pending_of_fields
           (by unfold switchToThreadOnCore at h; ledger_ok h)
           (by unfold switchToThreadOnCore at h; ledger_ok h)))
 

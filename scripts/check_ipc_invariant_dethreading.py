@@ -326,6 +326,16 @@ MACHINERY_PINS = {
     # tactic macro mints no declaration.
     ("SeLe4n/Kernel/MappingRecordStage/Ipc.lean", "macro"): 1,
     ("SeLe4n/Kernel/MappingRecordStage/Ipc.lean", "macro_rules"): 1,
+    # WS-UC UC8: the ledger family's tactics.  `ledger_step` is an
+    # extensible tactic (one `syntax`, one `macro_rules` per rewrite rule:
+    # the pair projections here, one per ledger-keeping step in `IpcKept`);
+    # `ledger_close`, `ledger_pure` and `ledger_ok` (and `ledger_field`,
+    # `ledger_kept` in the scheduling point) close a ledger-field goal.  A tactic macro mints no declaration.
+    ("SeLe4n/Kernel/WritesStage/Kept.lean", "syntax"): 1,
+    ("SeLe4n/Kernel/WritesStage/Kept.lean", "macro"): 3,
+    ("SeLe4n/Kernel/WritesStage/Kept.lean", "macro_rules"): 2,
+    ("SeLe4n/Kernel/WritesStage/IpcKept.lean", "macro_rules"): 94,
+    ("SeLe4n/Kernel/WritesStage/SchedulingPoint.lean", "macro"): 2,
     # WS-SX SX53.2 part 7: the `asid_bindings_kept` tactic, which discharges
     # "this step binds no new ASID" (`SystemState.asidBindingsSub`) from the
     # step's keeping the pool table; a tactic macro mints no declaration.

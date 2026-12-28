@@ -14,20 +14,15 @@ import SeLe4n.Kernel.Architecture.HardwareTables
 `SystemState.pendingPhysicalWrites` is the ghost list of the writes a commit owes
 the hardware, in record order; the exit hands it to the HAL and drains it.  A
 `WritesStage P k` is a step that appends at most `k` writes to that list, each
-satisfying `P`, and changes nothing else about it.  Stages compose
-(`WritesStage.trans`, the counts adding), so a kernel entry's statement is the
-composition of its steps'.
+satisfying `P`, and changes nothing else about it.
 
 Two uses share the one family: with `P` true the count bounds the ledger a
-commit fills (the buffer provisioned at boot holds `ledgerCapacity` entries),
-and with `P` a confinement predicate read at the entry's start state it says
-where every write lands.  `P` is fixed across the steps of an entry: a
-predicate that reads a state reads the entry's start state, closed over by the
-caller.
-
-A step that records nothing keeps the ledger and its drained flag
-(`WritesStage.of_ledger_eq`); a recording step appends exactly the list it
-records (`WritesStage.recordPhysicalWrites`).
+commit fills, and with `P` a confinement predicate read at the entry's start
+state it says where every write lands.  This file holds the frame, the case
+the page invariant needs: a step that records nothing keeps the ledger and its
+drained flag (`WritesStage.of_ledger_eq`), so it appends nothing.  The counted
+bounds of the recording steps, and their composition into each entry's bound,
+belong to the ledger work.
 -/
 
 namespace SeLe4n.Kernel

@@ -7,7 +7,9 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.WritesStage.Frames
+import SeLe4n.Kernel.WritesStage.Basic
+import SeLe4n.Kernel.Architecture.SyscallReturn
+import SeLe4n.Kernel.IPC.Invariant.CancelAllFrame
 import SeLe4n.Kernel.MappingRecordPreservation
 import SeLe4n.Kernel.SchedContext.SchedControl
 import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping

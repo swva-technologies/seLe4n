@@ -36,14 +36,6 @@ open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
 open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 
-/-- A step that keeps the ledger and its drained flag owes the writes it was
-owed. -/
-theorem pendingPhysicalWrites_of_ledger {st st' : SystemState}
-    (h1 : st'.physicalWrites = st.physicalWrites)
-    (h2 : st'.physicalWritesDrained = st.physicalWritesDrained) :
-    st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
-  simp only [SystemState.pendingPhysicalWrites, h1, h2]
-
 open SeLe4n.Kernel.LedgerKept in
 /-- Closes one ledger-field goal of a step that writes no physical memory. -/
 macro "ledger_field" : tactic => `(tactic| first
@@ -51,7 +43,7 @@ macro "ledger_field" : tactic => `(tactic| first
   | (rfl))
 
 macro_rules | `(tactic| pending_kept) => `(tactic|
-  exact pendingPhysicalWrites_of_ledger (by ledger_field) (by ledger_field))
+  exact LedgerKept.pending_of_fields (by ledger_field) (by ledger_field))
 
 /-- A per-core leg that agrees off the scheduler links with a kind-preserving
 single-core leg, and shrinks no object table, keeps the mappings recorded. -/
@@ -594,7 +586,7 @@ theorem popUnheldReplyHead_mappingStage {st st' : SystemState} {rid : SeLe4n.Rep
   · exact (MappingStage.of_kindPreservingWrite
       (fun hI => returnUnheldSchedContext_objects_invExt hI hP)
       (fun hI => returnUnheldSchedContext_kindPreservingWrite hI hP)
-      (pendingPhysicalWrites_of_ledger (LedgerKept.returnUnheldSchedContext_physicalWrites hP)
+      (LedgerKept.pending_of_fields (LedgerKept.returnUnheldSchedContext_physicalWrites hP)
         (LedgerKept.returnUnheldSchedContext_physicalWritesDrained hP))).trans
       (MappingStage.of_kindPreservingWrite
         (SchedContextOps.settleReturnedContext_objects_invExt _ _ _)
