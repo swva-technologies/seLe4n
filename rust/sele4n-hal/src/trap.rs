@@ -1061,9 +1061,11 @@ fn deliver_fault(frame: &mut TrapFrame, fallback_discriminant: u32) {
             // checked), with the frame published (`_in_flight` above) and
             // inside the kernel-entry lock (taken below), which is what
             // serialises its `IO.Ref` commit.
-            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, || unsafe {
-                lean_handle_fault(core_id, esr, far)
-            });
+            let res = crate::kernel_entry::with_kernel_entry(
+                core_id as usize,
+                crate::kernel_entry::LedgerEntry::Fault,
+                || unsafe { lean_handle_fault(core_id, esr, far) },
+            );
             // The export returns its `BaseIO Unit` value, `lean_box(0)`,
             // checked outside the bracket so a malformed one halts this PE
             // without holding the kernel-entry lock
@@ -1146,9 +1148,11 @@ fn deliver_fp_access(frame: &mut TrapFrame) {
             // exception context once this core's Lean runtime is initialized
             // (the gate just checked) and inside the kernel-entry lock (taken
             // here), which serialises its `IO.Ref` commits.
-            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, || unsafe {
-                lean_handle_fp_access(core_id)
-            });
+            let res = crate::kernel_entry::with_kernel_entry(
+                core_id as usize,
+                crate::kernel_entry::LedgerEntry::FpAccess,
+                || unsafe { lean_handle_fp_access(core_id) },
+            );
             // SAFETY: `res` is the value the export just returned; if it is
             // a heap object this caller owns its one reference.
             unsafe { crate::lean_runtime::discharge_base_io(res, "lean_handle_fp_access") };
@@ -1296,9 +1300,11 @@ fn deliver_unknown_syscall(frame: &mut TrapFrame) {
             // frame published (`_in_flight` in the handler) and inside the
             // kernel-entry lock (taken below), which serialises its `IO.Ref`
             // commit.
-            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, || unsafe {
-                lean_handle_unknown_syscall(core_id, esr, far)
-            });
+            let res = crate::kernel_entry::with_kernel_entry(
+                core_id as usize,
+                crate::kernel_entry::LedgerEntry::UnknownSyscall,
+                || unsafe { lean_handle_unknown_syscall(core_id, esr, far) },
+            );
             // The export returns its `BaseIO Unit` value, `lean_box(0)`,
             // checked outside the bracket so a malformed one halts this PE
             // without holding the kernel-entry lock
@@ -1740,9 +1746,11 @@ pub(crate) fn device_interrupt(intid: u32) {
             // `Kernel.interruptEntry`); calling it is sound from EL1 IRQ
             // context on this ready core, inside the kernel-entry bracket,
             // which serialises its `IO.Ref` commit against every other entry.
-            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, || unsafe {
-                lean_handle_interrupt(core_id, u64::from(intid))
-            });
+            let res = crate::kernel_entry::with_kernel_entry(
+                core_id as usize,
+                crate::kernel_entry::LedgerEntry::Interrupt,
+                || unsafe { lean_handle_interrupt(core_id, u64::from(intid)) },
+            );
             // SAFETY: `res` is the value the export just returned; if it is a
             // heap object this caller owns its one reference.
             unsafe { crate::lean_runtime::discharge_base_io(res, "lean_handle_interrupt") };
@@ -1839,9 +1847,11 @@ fn reschedule_sgi_handler(_intid: u8, _source_cpu: u8) {
             // core's per-core hardware init has completed and its Lean runtime
             // is initialized -- and inside the kernel-entry bracket, which
             // serialises its `IO.Ref` commit against every other entry.
-            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, || unsafe {
-                lean_per_core_reschedule(core_id)
-            });
+            let res = crate::kernel_entry::with_kernel_entry(
+                core_id as usize,
+                crate::kernel_entry::LedgerEntry::Reschedule,
+                || unsafe { lean_per_core_reschedule(core_id) },
+            );
             // The export returns its `BaseIO Unit` value, `lean_box(0)`,
             // checked outside the bracket so a malformed one halts this PE
             // without holding the kernel-entry lock

@@ -367,15 +367,135 @@ pub mod entered_sites {
     }
 }
 
+/// **Which kernel entry a bracket runs**, and the most physical writes its
+/// commit may hand the HAL.  Each production entry names itself, so the
+/// exerciser image can hold every commit's writes to the bound the kernel
+/// proves for that entry (`Platform.LedgerRun`: `LedgerCommit.handed_le`, and
+/// the per-entry theorems it is built from in `WritesStage/EntryWrites.lean`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LedgerEntry {
+    /// `syscallDispatchCrossCoreEntry`: at most `armWriteBound`, 512.
+    Syscall,
+    /// `faultEntry`: at most 119 (`faultEntryStepState_ledger`).
+    Fault,
+    /// `unknownSyscallEntry`: at most 119 (`unknownSyscallEntryStepState_ledger`).
+    UnknownSyscall,
+    /// `interruptEntry`: at most one (`interruptBracket_ledger`).
+    Interrupt,
+    /// `perCoreTimerTickEntry`: none (`timerTickBracket_ledger`).
+    TimerTick,
+    /// `perCoreRescheduleEntry` and `secondaryKernelMain`: none
+    /// (`rescheduleBracket_ledger`).
+    Reschedule,
+    /// `fpAccessEntry`: none (`Architecture.fpAccessStateOnCore_pending`).
+    FpAccess,
+    /// An exerciser's own bracket, which runs no Lean commit: none.
+    Probe,
+}
+
+impl LedgerEntry {
+    /// Every entry, in the order the exerciser prints them.
+    pub const ALL: [LedgerEntry; 8] = [
+        LedgerEntry::Syscall,
+        LedgerEntry::Fault,
+        LedgerEntry::UnknownSyscall,
+        LedgerEntry::Interrupt,
+        LedgerEntry::TimerTick,
+        LedgerEntry::Reschedule,
+        LedgerEntry::FpAccess,
+        LedgerEntry::Probe,
+    ];
+
+    /// The most physical writes the kernel proves this entry's commit hands.
+    #[must_use]
+    pub const fn proved_bound(self) -> u32 {
+        match self {
+            LedgerEntry::Syscall => 512,
+            LedgerEntry::Fault | LedgerEntry::UnknownSyscall => 119,
+            LedgerEntry::Interrupt => 1,
+            LedgerEntry::TimerTick
+            | LedgerEntry::Reschedule
+            | LedgerEntry::FpAccess
+            | LedgerEntry::Probe => 0,
+        }
+    }
+
+    /// The name the exerciser prints.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            LedgerEntry::Syscall => "syscall",
+            LedgerEntry::Fault => "fault",
+            LedgerEntry::UnknownSyscall => "unknown-syscall",
+            LedgerEntry::Interrupt => "interrupt",
+            LedgerEntry::TimerTick => "timer-tick",
+            LedgerEntry::Reschedule => "reschedule",
+            LedgerEntry::FpAccess => "fp-access",
+            LedgerEntry::Probe => "probe",
+        }
+    }
+}
+
+/// **The physical writes each entry's commit handed the HAL**, for the
+/// exerciser: a per-core count of the writes performed inside the current
+/// bracket, folded at the bracket's close into the highest count each entry
+/// kind has reached.  A write outside any bracket — the boot's, before the
+/// map is sealed — is the boot's own count (`ffi::boot_physical_writes`).
+/// Only the exerciser image carries it.
+#[cfg(feature = "smp_exercisers")]
+pub mod ledger_high_water {
+    use super::LedgerEntry;
+    use core::sync::atomic::{AtomicU32, Ordering};
+
+    const CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
+
+    /// Writes performed on each core inside its open bracket.  Each slot has
+    /// one writer, its own core, inside the kernel-entry lock.
+    static OPEN: [AtomicU32; CORES] = [const { AtomicU32::new(0) }; CORES];
+
+    /// The highest count each entry kind's commit has reached.
+    static HIGH: [AtomicU32; LedgerEntry::ALL.len()] =
+        [const { AtomicU32::new(0) }; LedgerEntry::ALL.len()];
+
+    /// Open `core`'s bracket: nothing written yet.
+    pub(super) fn open(core: usize) {
+        if let Some(c) = OPEN.get(core) {
+            c.store(0, Ordering::Relaxed);
+        }
+    }
+
+    /// Close `core`'s bracket for `entry`, keeping the highest count.
+    pub(super) fn close(core: usize, entry: LedgerEntry) {
+        if let Some(c) = OPEN.get(core) {
+            HIGH[entry as usize].fetch_max(c.load(Ordering::Relaxed), Ordering::Relaxed);
+        }
+    }
+
+    /// One physical write on `core`, inside its bracket.
+    pub fn note_write(core: usize) {
+        if let Some(c) = OPEN.get(core) {
+            c.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// The highest count `entry`'s commit has reached.
+    #[must_use]
+    pub fn high(entry: LedgerEntry) -> u32 {
+        HIGH[entry as usize].load(Ordering::Relaxed)
+    }
+}
+
 /// **WS-SM SM5.I**: run `f` with kernel entry serialised.
 ///
 /// The bracket every kernel entry point uses. `f` must not itself
 /// enter the kernel (the lock is not reentrant) and must not acquire
 /// the shootdown round lock *before* this bracket — inside is correct
 /// and is what `completeShootdownRounds` does.  The exerciser image tallies
-/// each entry by its caller's location ([`entered_sites`]).
+/// each entry by its caller's location ([`entered_sites`]) and holds the
+/// physical writes its commit performs to `entry`'s proved bound
+/// ([`ledger_high_water`]).
 #[cfg_attr(feature = "smp_exercisers", track_caller)]
-pub fn with_kernel_entry<F, R>(core_id: usize, f: F) -> R
+pub fn with_kernel_entry<F, R>(core_id: usize, entry: LedgerEntry, f: F) -> R
 where
     F: FnOnce() -> R,
 {
@@ -386,7 +506,13 @@ where
     // The entry decides on the committed state, so a remote commit's stall
     // request against this core is met by this decision.
     crate::remote_stall::clear_stall_request(core_id);
+    #[cfg(feature = "smp_exercisers")]
+    ledger_high_water::open(core_id);
     let out = f();
+    #[cfg(feature = "smp_exercisers")]
+    ledger_high_water::close(core_id, entry);
+    #[cfg(not(feature = "smp_exercisers"))]
+    let _ = entry;
     // The entry has committed, and its commit's first stage saved the frame
     // this core trapped with: a remote stall waiting on this core's save
     // (`remote_stall::await_remote_saves_in`) may now proceed.  Inside the

@@ -1983,6 +1983,12 @@ pub extern "C" fn mmu_apply_physical_write(
     }
     if !crate::mmu::boot_map_sealed() {
         BOOT_PHYSICAL_WRITES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    } else {
+        // The exerciser image holds each entry's writes to its proved bound.
+        #[cfg(feature = "smp_exercisers")]
+        crate::kernel_entry::ledger_high_water::note_write(
+            crate::per_cpu::current_core_id_from_tpidr() as usize,
+        );
     }
     crate::lean_runtime::base_io_unit()
 }

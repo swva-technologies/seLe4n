@@ -34,7 +34,7 @@
 # serialising them means.
 
 EXERCISER_SUMMARY="[smp-test] exercisers: "
-EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall remote-stall)
+EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall ledger-high-water remote-stall)
 
 # exerciser_parse_args "$@": `--lean-kernel` selects the Lean-linked image
 # (LEAN_KERNEL=1); any other argument is an error.
@@ -144,6 +144,7 @@ every = ["sgi-round-trip", "kprintln-stress", "tlb-shootdown", "tlb-shootdown-st
 if lean:
     every.append("per-core-stats")
     every.append("heap-allocations-per-syscall")
+    every.append("ledger-high-water")
 every.append("remote-stall")
 if "all" in drivers:
     drivers = every
@@ -234,6 +235,33 @@ for driver in drivers:
             require(f"[smp-test] remote-stall: core {core}: in the kernel, requested; its exit gate refused the return to user")
             if lean:
                 require(f"[smp-test] remote-stall: core {core}: its next kernel entry met the request")
+    elif driver == "ledger-high-water":
+        # Every commit hands the HAL at most the physical writes the kernel
+        # proves for its entry (Platform.LedgerRun).  The driver prints each
+        # entry kind's highest count beside its bound; the gate reads both and
+        # holds every count to its bound itself, and requires every kind the
+        # HAL's bracket names, once.
+        kinds = {}
+        for m in matches(r"\[smp-test\] ledger-high-water: ([a-z-]+): highest (\d+) of proved (\d+)"):
+            if m.group(1) in kinds:
+                failures.append(f"ledger-high-water: {m.group(1)} reported twice")
+            kinds[m.group(1)] = (int(m.group(2)), int(m.group(3)))
+        expected = {"syscall": 512, "fault": 119, "unknown-syscall": 119, "interrupt": 1,
+                    "timer-tick": 0, "reschedule": 0, "fp-access": 0, "probe": 0}
+        if set(kinds) != set(expected):
+            failures.append(f"ledger-high-water: kinds {sorted(kinds)}, expected {sorted(expected)}")
+        for kind, (high, bound) in kinds.items():
+            if expected.get(kind) != bound:
+                failures.append(f"ledger-high-water: {kind}: printed bound {bound}, proved {expected.get(kind)}")
+            if high > bound:
+                failures.append(f"ledger-high-water: {kind}: {high} writes in one commit, above {bound}")
+        if kinds.get("syscall", (0, 0))[0] == 0:
+            failures.append("ledger-high-water: no syscall's commit wrote, so the count reaches no write")
+        boot = matches(r"\[smp-test\] ledger-high-water: boot: (\d+) of proved 8")
+        if len(boot) != 1:
+            failures.append(f"ledger-high-water: expected one boot line, found {len(boot)}")
+        elif int(boot[0].group(1)) > 8:
+            failures.append(f"ledger-high-water: boot: {boot[0].group(1)} writes, above 8")
     elif driver == "heap-allocations-per-syscall":
         # A kernel entry allocates nothing (CLAUDE.md; WS-CV CV0.1, WS-ZA
         # ZA4.1 to ZA6.35).  Each round trip runs twice on the boot core, its

@@ -956,9 +956,11 @@ pub(crate) fn first_reschedule(core_idx: usize, halt: fn() -> !) {
             // fail-closed, so even an out-of-range context_id commits
             // nothing.  This core's Lean runtime is initialized (the
             // `lean_ready` gate just checked).
-            let res = crate::kernel_entry::with_kernel_entry(core_idx, || unsafe {
-                lean_secondary_kernel_main(core_id)
-            });
+            let res = crate::kernel_entry::with_kernel_entry(
+                core_idx,
+                crate::kernel_entry::LedgerEntry::Reschedule,
+                || unsafe { lean_secondary_kernel_main(core_id) },
+            );
             #[cfg(feature = "smp_exercisers")]
             match (
                 before,

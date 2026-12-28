@@ -454,9 +454,11 @@ pub fn per_core_timer_tick_isr(core_id: u64) {
             // this core's Lean runtime is initialized (the readiness gate above
             // established that) and inside the kernel-entry bracket, which
             // serialises its `IO.Ref` commit against every other entry.
-            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, || unsafe {
-                lean_per_core_timer_tick(core_id)
-            });
+            let res = crate::kernel_entry::with_kernel_entry(
+                core_id as usize,
+                crate::kernel_entry::LedgerEntry::TimerTick,
+                || unsafe { lean_per_core_timer_tick(core_id) },
+            );
             // The export returns its `BaseIO Unit` value, `lean_box(0)`,
             // checked outside the bracket so a malformed one halts this PE
             // without holding the kernel-entry lock

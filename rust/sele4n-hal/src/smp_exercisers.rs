@@ -617,26 +617,31 @@ fn run_round(initiator: usize, op: ShootdownOp) -> (u64, RoundOutcome) {
         now: crate::timer::read_counter,
     };
     let saved = crate::interrupts::disable_interrupts();
-    let (generation, outcome) = crate::kernel_entry::with_kernel_entry(initiator, || {
-        let (generation, outcome) = run_round_in(
-            &production_protocol(),
-            &online,
-            initiator,
-            op,
-            ROUND_WAIT_TIMEOUT_TICKS,
-            &mut hardware,
-        );
-        if outcome == RoundOutcome::TimedOut {
-            let acknowledged: [u64; CORE_COUNT] = core::array::from_fn(crate::shootdown::acked_gen);
-            crate::kprintln_fmt!(
+    let (generation, outcome) = crate::kernel_entry::with_kernel_entry(
+        initiator,
+        crate::kernel_entry::LedgerEntry::Probe,
+        || {
+            let (generation, outcome) = run_round_in(
+                &production_protocol(),
+                &online,
+                initiator,
+                op,
+                ROUND_WAIT_TIMEOUT_TICKS,
+                &mut hardware,
+            );
+            if outcome == RoundOutcome::TimedOut {
+                let acknowledged: [u64; CORE_COUNT] =
+                    core::array::from_fn(crate::shootdown::acked_gen);
+                crate::kprintln_fmt!(
                 "[smp-test] FATAL: shootdown round {generation} from core {initiator} timed out \
                  after {ROUND_WAIT_TIMEOUT_TICKS} ticks; acknowledged generations \
                  {acknowledged:?}, online {online:?}; halting fail-closed system-wide"
             );
-            crate::gic::halt_all();
-        }
-        (generation, outcome)
-    });
+                crate::gic::halt_all();
+            }
+            (generation, outcome)
+        },
+    );
     crate::interrupts::restore_interrupts(saved);
     (generation, outcome)
 }
@@ -1160,10 +1165,75 @@ pub fn run_on_boot_core(smp_enabled: bool) {
     if let Some(ok) = heap_allocations_per_syscall() {
         tally("heap-allocations-per-syscall", ok);
     }
+    // Each entry's commit handed the HAL at most the writes the kernel proves
+    // for that entry, read after every driver above has run its entries.
+    if let Some(ok) = ledger_high_water() {
+        tally("ledger-high-water", ok);
+    }
     // The remote-core stall's protocol between the boot core and each
     // secondary, last, so its extra SGIs reach no counter a driver above reads.
     tally("remote-stall", remote_stall());
     crate::kprintln_fmt!("[smp-test] exercisers: {passed} passed, {failed} failed");
+}
+
+// ============================================================================
+// The physical-write ledger's bound, held on the booted machine
+// ============================================================================
+
+/// The most physical writes the boot owes: the root server's, which the boot
+/// performs before it installs the drained state
+/// (`Boot.bootFromPlatformCheckedStartedFor_pending_length_le`).
+#[cfg(feature = "hw_target")]
+const BOOT_WRITE_BOUND: usize = 8;
+
+/// **Each kernel entry's commit handed the HAL no more physical writes than
+/// the kernel proves for that entry** (`Platform.LedgerRun`).  The bracket
+/// counts the writes each commit performs and keeps each entry kind's highest
+/// count ([`crate::kernel_entry::ledger_high_water`]); this prints every
+/// kind's highest beside its bound, and the boot's own count beside eight.
+/// It fails on any count above its bound, and when no syscall wrote at all,
+/// since the drivers above carve and delete objects and a counter that never
+/// moved would be one the writes do not reach.
+#[cfg(feature = "hw_target")]
+fn ledger_high_water() -> Option<bool> {
+    use crate::kernel_entry::{ledger_high_water::high, LedgerEntry};
+    let mut ok = true;
+    for entry in LedgerEntry::ALL {
+        let (h, bound) = (high(entry), entry.proved_bound());
+        crate::kprintln_fmt!(
+            "[smp-test] ledger-high-water: {}: highest {h} of proved {bound}",
+            entry.name()
+        );
+        if h > bound {
+            ok = false;
+            crate::kprintln_fmt!(
+                "[smp-test] FAIL: ledger-high-water: {}: {h} writes in one commit, above the proved {bound}",
+                entry.name()
+            );
+        }
+    }
+    let boot = crate::ffi::boot_physical_writes();
+    crate::kprintln_fmt!("[smp-test] ledger-high-water: boot: {boot} of proved {BOOT_WRITE_BOUND}");
+    if boot > BOOT_WRITE_BOUND {
+        ok = false;
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: ledger-high-water: boot: {boot} writes, above the proved {BOOT_WRITE_BOUND}"
+        );
+    }
+    if high(LedgerEntry::Syscall) == 0 {
+        ok = false;
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: ledger-high-water: syscall: no syscall's commit wrote, so the count reaches no write"
+        );
+    }
+    Some(ok)
+}
+
+/// The HAL-only image links no Lean kernel, so no commit hands it a write.
+#[cfg(not(feature = "hw_target"))]
+fn ledger_high_water() -> Option<bool> {
+    crate::kprintln_fmt!("[smp-test] ledger-high-water: not run (no Lean kernel linked)");
+    None
 }
 
 // ============================================================================
@@ -1343,19 +1413,23 @@ fn lean_stats_component(core: usize, selector: u64) -> u64 {
         // another core holding the kernel-entry lock does, and every core
         // runs out of kernel-entry fuel (Lean Action CI run 36499869963).
         let saved_daif = crate::interrupts::disable_interrupts();
-        let word = crate::kernel_entry::with_kernel_entry(core_id as usize, || {
-            // SAFETY: `lean_per_core_stats_component` is the C-callable
-            // wrapper the Lean compiler emits for
-            // `Concurrency.perCoreStatsComponentExport`: two `u64` in, a `u64`
-            // out (a `BaseIO UInt64` crosses as `uint64_t`, which
-            // `scripts/check_kernel_entry_exports.py` holds this declaration
-            // to), reading the counters through this crate's own accessors and
-            // touching no kernel state; this core's Lean runtime is
-            // initialised — the `lean_ready` gate just checked — and no other
-            // core runs Lean while this one holds the kernel-entry lock, so
-            // entering the symbol is within the runtime's contract.
-            unsafe { lean_per_core_stats_component(core as u64, selector) }
-        });
+        let word = crate::kernel_entry::with_kernel_entry(
+            core_id as usize,
+            crate::kernel_entry::LedgerEntry::Probe,
+            || {
+                // SAFETY: `lean_per_core_stats_component` is the C-callable
+                // wrapper the Lean compiler emits for
+                // `Concurrency.perCoreStatsComponentExport`: two `u64` in, a `u64`
+                // out (a `BaseIO UInt64` crosses as `uint64_t`, which
+                // `scripts/check_kernel_entry_exports.py` holds this declaration
+                // to), reading the counters through this crate's own accessors and
+                // touching no kernel state; this core's Lean runtime is
+                // initialised — the `lean_ready` gate just checked — and no other
+                // core runs Lean while this one holds the kernel-entry lock, so
+                // entering the symbol is within the runtime's contract.
+                unsafe { lean_per_core_stats_component(core as u64, selector) }
+            },
+        );
         crate::interrupts::restore_interrupts(saved_daif);
         word
     } else {
@@ -1395,16 +1469,20 @@ fn lean_retyped_object_id_word(untyped: u64, root: u64, offset: u64) -> u64 {
             fn lean_retyped_object_id(core_id: u64, untyped: u64, root: u64, offset: u64) -> u64;
         }
         let saved_daif = crate::interrupts::disable_interrupts();
-        let word = crate::kernel_entry::with_kernel_entry(core_id as usize, || {
-            // SAFETY: `lean_retyped_object_id` is the C-callable wrapper the
-            // Lean compiler emits for `FFI.retypedObjectIdExport`: four `u64`
-            // in, a `u64` out (a `BaseIO UInt64` crosses as `uint64_t`),
-            // reading the kernel state and writing none of it; this core's
-            // Lean runtime is initialised — the `lean_ready` gate just checked
-            // — and no other core runs Lean while this one holds the
-            // kernel-entry lock.
-            unsafe { lean_retyped_object_id(core_id, untyped, root, offset) }
-        });
+        let word = crate::kernel_entry::with_kernel_entry(
+            core_id as usize,
+            crate::kernel_entry::LedgerEntry::Probe,
+            || {
+                // SAFETY: `lean_retyped_object_id` is the C-callable wrapper the
+                // Lean compiler emits for `FFI.retypedObjectIdExport`: four `u64`
+                // in, a `u64` out (a `BaseIO UInt64` crosses as `uint64_t`),
+                // reading the kernel state and writing none of it; this core's
+                // Lean runtime is initialised — the `lean_ready` gate just checked
+                // — and no other core runs Lean while this one holds the
+                // kernel-entry lock.
+                unsafe { lean_retyped_object_id(core_id, untyped, root, offset) }
+            },
+        );
         crate::interrupts::restore_interrupts(saved_daif);
         word
     } else {
