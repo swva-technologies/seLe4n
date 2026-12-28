@@ -1,3 +1,83 @@
+## v0.37.222 — An untyped region is cleared by a preemptible reset, and the hardware's cleared bytes are carried over a run (WS-UC UC8.1, UC8.2 first part)
+
+Against v0.37.221: allocation pin rows 73 → 70, pinned sites 226 → 218;
+state holds unchanged; both compiled-reach lists stay empty and no pin gains a row.
+
+**The reset clears the region, preemptibly (UC8.1).**  A retype through a
+childless RAM untyped capability with a nonzero free index first clears the
+region, as seL4's `resetUntypedCap`: `UntypedRegionReset.lean` zeroes it one
+chunk per call (`min(4096, size)` bytes, a `PhysicalWrite.zeroRange` ledger
+entry, tag 7, in the Lean codec, the HAL's ledger apply and
+`check_physical_write_tags.py`), lowers the capability's free index as it goes,
+and leaves through `retypeResetPreempted` when a preemption point fires; the
+caller re-issues the retype (`.preempted`, the restart seL4 gives).  The
+compiled arm runs the reset loop over words with an out-of-line chunk, so it
+allocates nothing.  The spec invocation is the reset then the window
+(`RetypeReset.lean`), joined to the compiled arm by `*_agrees` lemmas up to the
+entry, including the overflowed route.
+
+**Boot untypeds start full.**  A boot pass, `markBootUntypedsFull`, sets every
+boot untyped capability's free index to its size, as seL4 does, before
+capability linking (which reads and writes no free index); the boot check also
+refuses a thread whose space slots hold the wrong kind of capability
+(`bootThreadSlotsHoldTheirKinds`: CSpace CNode, VSpace root, IPC buffer frame,
+fault endpoint), which the normal paths already enforce, and an untyped whose
+region runs past 2^64 (`untypedEndsInAddressSpace`).
+
+**The cleared fact.**  `untypedRegionsCleared` (every byte at or above a RAM
+untyped capability's free index is zero) holds at boot and is kept by the reset,
+including a preempted one, and by every carve
+(`untypedRetypeInvoke_preserves_untypedRegionsCleared`); a frame a retype hands
+out reads zero (`untypedRetypeInvoke_newFramesZeroed`), and
+`VSpaceCapabilityBindingSuite` checks it after a preempted and then finished
+reset.  The QEMU exercisers run with full boot untypeds, so each first retype is
+a whole-region reset that restarts; `dispatch_round_trip` re-issues it.
+
+**The hardware memory over a run (UC8.2, first part).**  The cleared fact is
+stated over a proof-only copy of the hardware's memory (`hwView`: the model's
+memory with the recorded physical writes applied in hardware order).  The reset
+and every carve keep `hwCleared`; a user store into a page mapped writable below
+every free index keeps it (`userStore_confined`), and a stale TLB entry cannot
+reach another page, because no shootdown round is in flight at user level
+(`userStoreTranslation_consistent`).  `hwCleared_run` carries it over every run
+of kernel entries, user stores and stale-TLB steps, **conditionally**: on each
+entry meeting `HwEntryObligation` (the retype does,
+`untypedRetypeInvoke_hwEntryCleared`) and the run's invariant giving the TLB,
+shootdown and writable-mapping facts (`HwUserLevel`).  Boot supplies the run's
+start facts (`bootFromPlatformCheckedStartedFor_hwRunStart`), and a witness run
+shows the hypotheses can be met together. The carve keeps zeroing; removing it
+is registered under WS-PK with the carry inventory.
+
+**Finding, registered.**  The non-interference projection reads
+`machine.memory`, which the kernel's IPC buffer stores never reach, so today's
+non-interference does not cover flows through IPC buffers.  This is stated in
+the spec and the claim index and registered as an open proof item under WS-PK;
+it is not fixed here.
+
+**Boot refusal (changes what boots).**  The boot refuses an untyped, RAM or
+device memory, over a page the kernel's boot root maps
+(`untypedClearOfBootRoot`; each `BootVSpaceRootEntry` names its `window` of
+mapped pages).  RPi5, QEMU virt and the simulator pass, and
+`tests/PlatformBootSuite.lean` refuses one RAM case and one device case.
+
+**The IPC buffer on its alignment.**  The IPC buffer lookup answers only at the
+buffer's 1024-byte alignment, so its words stay inside the buffer's frame
+(`bufferFrameBase_wordWithinFrame`, listed as a kernel guarantee; a
+`SyscallReturnAbiSuite` case).
+
+**Allocation pins in the retype window.**  Ids are drawn in place
+(`withWindowIdsDrawn`), the window refusal is inline, and the CNode carve's size
+is tested without a number.  A page table's clear is a bounded in-place
+overwrite (`WordArray.overwriteWithin`, which the census accepts by IR shape and
+elaborated type).  That is a reclassification backed by a proof, not an
+allocation removed (5,111 ns against 59 ns).
+
+Not proved here: user stores confined to mapped frames below every covering
+capability's free index for entries other than the retype, and the cleared fact
+across the other entries (WS-PK's carry). MakePool carves from index 0
+without a reset, and child-untyped and kernel-object carves are not
+scrubbed. Both stay safe while the carve zeroes.
+
 ## v0.37.221 — The FP access trap captures nothing: an owner-free core is an invariant, and an owner at the trap retries (WS-SX)
 
 Against v0.37.220: allocation pin rows 74 → 73, pinned sites 228 → 226; state

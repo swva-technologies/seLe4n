@@ -58,6 +58,11 @@ pub const PHYSICAL_WRITE_SET_INTERRUPT_MASK: u64 = 5;
 /// unify's maintenance ([`icache_maintenance`]) for the page at the address
 /// operand.  The value operand is `0`.
 pub const PHYSICAL_WRITE_UNIFY_PAGE: u64 = 6;
+/// Tag of a range zeroing (`PhysicalWrite.zeroRange`, WS-UC UC8): one chunk of
+/// an untyped's reset.  The address operand is the chunk's base, the value its
+/// length in bytes: a power of two no larger than a page, with the base aligned
+/// to it, so the chunk lies inside one page.
+pub const PHYSICAL_WRITE_ZERO_RANGE: u64 = 7;
 
 /// Bits `[1:0]` of a valid page (level 3) or table (levels 0–2) descriptor.
 const DESC_PAGE_OR_TABLE: u64 = 0b11;
@@ -132,6 +137,9 @@ pub enum PhysicalWrite {
     /// Unify the instruction side of the page at this address with its data
     /// side: no store, only the maintenance ([`icache_maintenance`]).
     UnifyPage(u64),
+    /// Zero this many bytes from this address, inside one page: a chunk of an
+    /// untyped's reset (WS-UC UC8).  A data-side store with no maintenance.
+    ZeroRange { base: u64, bytes: u64 },
 }
 
 /// Why a physical write was refused.
@@ -325,6 +333,28 @@ pub fn decode_physical_write(
                 Ok(PhysicalWrite::UnifyPage(addr))
             }
         }
+        PHYSICAL_WRITE_ZERO_RANGE => {
+            // The Lean side clears an untyped's region a chunk at a time, from
+            // the chunk's start up to the capability's free index: the chunk
+            // is the smaller of a page and the region, and the region is
+            // aligned to its own size, so the range starts on the chunk's
+            // boundary, is at most a chunk long and lies inside one page
+            // (`untypedResetLength_le`).  Its length is any count up to the
+            // chunk, so only an empty range, one past a page and one crossing
+            // a page are refused.
+            if value == 0 || value > PAGE_BYTES {
+                Err(PhysicalWriteRefusal::Misaligned(value))
+            } else if (addr & (PAGE_BYTES - 1)) + value > PAGE_BYTES {
+                Err(PhysicalWriteRefusal::Misaligned(addr))
+            } else if !thread_page_admissible(addr & !(PAGE_BYTES - 1), covered) {
+                Err(PhysicalWriteRefusal::NotAThreadPage(addr))
+            } else {
+                Ok(PhysicalWrite::ZeroRange {
+                    base: addr,
+                    bytes: value,
+                })
+            }
+        }
         other => Err(PhysicalWriteRefusal::UnknownTag(other)),
     }
 }
@@ -357,7 +387,8 @@ pub const fn icache_maintenance(write: PhysicalWrite) -> Option<crate::cache::IC
         | PhysicalWrite::StoreTableDescriptor { .. }
         | PhysicalWrite::InvalidateAsid(_)
         | PhysicalWrite::StoreUserWord { .. }
-        | PhysicalWrite::SetInterruptMask { .. } => None,
+        | PhysicalWrite::SetInterruptMask { .. }
+        | PhysicalWrite::ZeroRange { .. } => None,
     }
 }
 
@@ -433,6 +464,28 @@ pub fn apply_physical_write(write: PhysicalWrite) {
         }
         // Stores nothing: the unify is its maintenance, below.
         PhysicalWrite::UnifyPage(_) => {}
+        PhysicalWrite::ZeroRange { base, bytes } => {
+            // The region allocator's backstop, asked before each chunk: no
+            // zero lands on a range with a live cell.
+            if let Err(fault) = crate::region::admit_page_zero(base as usize, bytes as usize) {
+                crate::region::halt(fault);
+            }
+            #[cfg(target_arch = "aarch64")]
+            {
+                // SAFETY: `base` passed the decode: `bytes` is at most a page
+                // and `[base, base + bytes)` lies inside one page, which is a
+                // thread page (`thread_page_admissible`) of RAM outside the
+                // kernel image, mapped Normal write-back by the identity map,
+                // which no Rust reference aliases: the Lean kernel names the
+                // range only while resetting the untyped that holds it.
+                unsafe {
+                    core::ptr::write_bytes(base as *mut u8, 0, bytes as usize);
+                }
+            }
+            #[cfg(not(target_arch = "aarch64"))]
+            let _ = (base, bytes);
+            crate::barriers::dsb_ish();
+        }
     }
     // The maintenance follows the store and its `DSB ISH`, so the clean reads
     // the zeroes rather than the page's previous contents.  The host performs
@@ -854,6 +907,7 @@ mod tests {
         assert_eq!(PHYSICAL_WRITE_STORE_TABLE_DESCRIPTOR, 4);
         assert_eq!(PHYSICAL_WRITE_SET_INTERRUPT_MASK, 5);
         assert_eq!(PHYSICAL_WRITE_UNIFY_PAGE, 6);
+        assert_eq!(PHYSICAL_WRITE_ZERO_RANGE, 7);
     }
 
     #[test]
@@ -871,6 +925,76 @@ mod tests {
         assert!(!thread_page_admissible(0x8000_0000, covered));
         // Nor is a page not on a page boundary.
         assert!(!thread_page_admissible(RAM_PAGE + 8, covered));
+    }
+
+    #[test]
+    fn a_reset_chunk_is_decoded_inside_one_page() {
+        // A page, and a smaller chunk aligned to its own length.
+        assert_eq!(
+            decode_physical_write(PHYSICAL_WRITE_ZERO_RANGE, RAM_PAGE, PAGE_BYTES, covered),
+            Ok(PhysicalWrite::ZeroRange {
+                base: RAM_PAGE,
+                bytes: PAGE_BYTES
+            })
+        );
+        assert_eq!(
+            decode_physical_write(PHYSICAL_WRITE_ZERO_RANGE, RAM_PAGE + 0x40, 0x40, covered),
+            Ok(PhysicalWrite::ZeroRange {
+                base: RAM_PAGE + 0x40,
+                bytes: 0x40
+            })
+        );
+        // A chunk's start up to a free index the chunk does not divide: any
+        // length up to the chunk.
+        assert_eq!(
+            decode_physical_write(PHYSICAL_WRITE_ZERO_RANGE, RAM_PAGE, 0x30, covered),
+            Ok(PhysicalWrite::ZeroRange {
+                base: RAM_PAGE,
+                bytes: 0x30
+            })
+        );
+        // A length of zero or past a page is refused.
+        for bad in [0, PAGE_BYTES + 1, PAGE_BYTES * 2] {
+            assert_eq!(
+                decode_physical_write(PHYSICAL_WRITE_ZERO_RANGE, RAM_PAGE, bad, covered),
+                Err(PhysicalWriteRefusal::Misaligned(bad))
+            );
+        }
+        // A range that would cross into the next page is refused, by one byte.
+        assert_eq!(
+            decode_physical_write(
+                PHYSICAL_WRITE_ZERO_RANGE,
+                RAM_PAGE + 0x40,
+                PAGE_BYTES - 0x3F,
+                covered
+            ),
+            Err(PhysicalWriteRefusal::Misaligned(RAM_PAGE + 0x40))
+        );
+        assert_eq!(
+            decode_physical_write(
+                PHYSICAL_WRITE_ZERO_RANGE,
+                RAM_PAGE + 0x40,
+                PAGE_BYTES - 0x40,
+                covered
+            ),
+            Ok(PhysicalWrite::ZeroRange {
+                base: RAM_PAGE + 0x40,
+                bytes: PAGE_BYTES - 0x40
+            })
+        );
+        // The kernel's own image is never cleared.
+        assert_eq!(
+            decode_physical_write(PHYSICAL_WRITE_ZERO_RANGE, 0x8_0000, PAGE_BYTES, covered),
+            Err(PhysicalWriteRefusal::NotAThreadPage(0x8_0000))
+        );
+        // It owes no instruction-side maintenance.
+        assert_eq!(
+            icache_maintenance(PhysicalWrite::ZeroRange {
+                base: RAM_PAGE,
+                bytes: PAGE_BYTES
+            }),
+            None
+        );
     }
 
     #[test]
@@ -965,8 +1089,8 @@ mod tests {
             Err(PhysicalWriteRefusal::InterruptLineRefused(2))
         );
         assert_eq!(
-            decode_physical_write(7, RAM_PAGE, 0, covered),
-            Err(PhysicalWriteRefusal::UnknownTag(7))
+            decode_physical_write(8, RAM_PAGE, 0, covered),
+            Err(PhysicalWriteRefusal::UnknownTag(8))
         );
     }
 

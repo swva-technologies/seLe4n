@@ -26951,8 +26951,46 @@ fn dispatch_round_trip(trip: &RoundTrip) -> (Dispatched, Option<u64>, Option<u64
 /// [`dispatch_round_trip`] with the frame's return address `pc`: the address
 /// the issuing thread resumes at, saved into its TCB when the syscall switches
 /// it out.
+///
+/// A retype through an untyped capability with no derivation child resets the
+/// region first, in chunks, and stops at a preemption point while it clears
+/// (`SvcOutcome::Restarted`, WS-UC UC8); the boot hands every untyped
+/// capability out full, so the first retype through each one clears its whole
+/// region.  The issuing thread re-issues it, as seL4's does (the restart
+/// rewinds its PC onto the `SVC`), so it is re-issued here until it finishes,
+/// at most [`RETYPE_RESET_CALLS`] times.  The readings span every call, and
+/// the counter never goes back, so a reading of zero holds each call to
+/// allocating nothing.
 #[cfg(feature = "hw_target")]
 fn dispatch_round_trip_at(
+    trip: &RoundTrip,
+    pc: u64,
+) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {
+    let (mut outcome, before, mut after, mut resumed) = dispatch_round_trip_once(trip, pc);
+    let mut calls = 1u64;
+    while trip.syscall == UNTYPED_RETYPE
+        && matches!(outcome, Dispatched::Restarted)
+        && calls < RETYPE_RESET_CALLS
+    {
+        let (again, _, last, restored) = dispatch_round_trip_once(trip, pc);
+        outcome = again;
+        after = if after.is_some() { last } else { None };
+        resumed = restored;
+        calls += 1;
+    }
+    (outcome, before, after, resumed)
+}
+
+/// The most calls [`dispatch_round_trip_at`] issues one retype for: a reset
+/// clears up to a hundred pages a call (`deleteWorkUnitLimit`), so this covers
+/// a region of 25 GiB, past any boot untyped of the boards the exercisers run on.
+#[cfg(feature = "hw_target")]
+const RETYPE_RESET_CALLS: u64 = 1 << 16;
+
+/// One call of [`dispatch_round_trip_at`]: the trip issued once, whatever it
+/// answers.
+#[cfg(feature = "hw_target")]
+fn dispatch_round_trip_once(
     trip: &RoundTrip,
     pc: u64,
 ) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {

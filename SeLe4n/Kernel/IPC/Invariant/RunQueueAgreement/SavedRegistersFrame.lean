@@ -258,7 +258,9 @@ theorem untypedRetypeFromCap_savedRegsKept {tid : SeLe4n.ThreadId} {ec : CoreId}
     (hStep : untypedRetypeFromCap tid ec srcAddr root? args? st = .ok ((), st')) :
     savedRegsKept st st' := by
   exact (untypedRetypeFromCap_chain hReady hStep).rel (P := fun s => s.objects.invExt)
-    savedRegsKept.refl (fun h1 h2 => h1.trans h2)
+    savedRegsKept.refl (fun h1 h2 => h1.trans h2) (fun _ => RetypeResetKeeps.objects_invExt _)
+    (fun _ _ _ _ _ => savedRegsKept.of_objects_eq rfl)
+    (fun _ _ _ _ _ idx _ _ _ _ _ hP => savedRegsKept.setCapFreeIndex _ _ idx hP)
     (fun hP hF hC => untypedRetypeObject_preserves_objects_invExt hP hF hC)
     (fun hP hF hC => untypedRetypeObject_savedRegsKept hP hF hC)
     (fun {s} _ _ => savedRegsKept.refl s) hInv

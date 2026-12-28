@@ -1569,7 +1569,7 @@ theorem bootAndInitialisePlatform_checked_declaredCoreCount (platform : Type)
         (bindPlatformConfig platform config) = .ok ist) :
     ist.state.machine.declaredCoreCount = PlatformBinding.coreCount (platform := platform) := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok _ _ ist h
-  rw [linkBootCapabilities_machine, installRootServer_machine, installIrqNodes_machine, startInitialThreads_machine _ _ _ hStart,
+  rw [linkBootCapabilities_machine, markBootUntypedsFull_machine, installRootServer_machine, installIrqNodes_machine, startInitialThreads_machine _ _ _ hStart,
     bootFromPlatformCheckedWithIdleThreadsFor_declaredCoreCount _ _ _ hBase]
   exact bindPlatformConfig_declaredCoreCount platform config
 
@@ -1585,7 +1585,7 @@ theorem bootAndInitialisePlatform_checked_interruptLineCount (platform : Type)
     ist.state.machine.interruptLineCount =
       (bindPlatformConfig platform config).machineConfig.interruptLineCount := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok _ _ ist h
-  rw [linkBootCapabilities_machine, installRootServer_machine, installIrqNodes_machine, startInitialThreads_machine _ _ _ hStart,
+  rw [linkBootCapabilities_machine, markBootUntypedsFull_machine, installRootServer_machine, installIrqNodes_machine, startInitialThreads_machine _ _ _ hStart,
     bootFromPlatformCheckedWithIdleThreadsFor_interruptLineCount _ _ _ hBase]
 
 /-- **WS-BP BP7.11**: the bound configuration starts the binding's labeling's

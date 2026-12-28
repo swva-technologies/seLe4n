@@ -1886,6 +1886,45 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.vspaceMapOrRemapFromFrameCap_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.untypedRetypeObject_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.untypedRetypeFromCap_preserves_tableEntriesAgree,
+  -- WS-UC UC8: the untyped reset.  Each clear writes at most a page (the HAL's
+  -- bound on a zero-range entry); a restart resumes it lower (it ends); it
+  -- writes nothing outside the region and no object but the capability's
+  -- CNode; it keeps every RAM untyped's region cleared above each free index,
+  -- run to the end or stopped at a preemption point, and so does a whole
+  -- retype invocation, its carves included; the boot leaves the regions
+  -- cleared (vacuously: its untyped capabilities are full) and inside the
+  -- address space; a frame a retype makes reads zero, whatever the region held
+  -- before (no stale data between domains); and
+  -- a retype through a capability with a child is the window alone.
+  ``SeLe4n.Kernel.untypedResetLength_le,
+  ``SeLe4n.Kernel.untypedResetLoopIndex_lt,
+  ``SeLe4n.Kernel.untypedResetLoop_stopped,
+  ``SeLe4n.Kernel.untypedResetLoop_memory_outside,
+  ``SeLe4n.Kernel.untypedResetLoop_objects_ne,
+  ``SeLe4n.Kernel.untypedResetLoop_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedRetypeReset_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_preserves_untypedRegionsCleared,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_newFramesZeroed,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedRegionsCleared,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedRegionsFit,
+  -- The hardware's memory (WS-UC UC8.2): each entry applies its zeroings
+  -- and its ledger in hardware order; the reset clears the hardware's bytes
+  -- over the range it gives back and every carve keeps them zero, so a frame
+  -- a retype makes is zero in the hardware; a user store through a translation
+  -- its core may use never reaches a byte required zero, a stale TLB entry
+  -- included; a run from the boot keeps every byte above every free index
+  -- zero, given each entry's obligation.
+  ``SeLe4n.Kernel.untypedRetypeInvoke_preserves_hwCleared,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_newFramesZeroedInHardware,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_hwEntryCleared,
+  ``SeLe4n.Kernel.userStore_preserves_hwCleared,
+  ``SeLe4n.Kernel.hwCleared_run,
+  ``SeLe4n.Kernel.hwCleared_run_of_keeps,
+  ``SeLe4n.Kernel.HardwareRunWitness.hwRun_hypotheses_satisfiable,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwRunStart,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_retireUnnamed,
@@ -1933,6 +1972,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.InFlightContext.snapshotInto_word,
   ``SeLe4n.Kernel.Architecture.InFlightContext.snapshot_ofRegisterFile,
   ``SeLe4n.Kernel.Architecture.InFlightContext.snapshot_word,
+  ``SeLe4n.Kernel.Architecture.IpcBufferRead.bufferFrameBase_wordWithinFrame,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.expandRuns_overflowRuns,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.expandRuns_overflowRunsFrom,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr_captured,
@@ -1951,7 +1991,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.withKernelHeapFreeBytes_syncUserWords,
   ``SeLe4n.Kernel.Architecture.IpcBufferValidation.ipcBuffer_within_page,
   ``SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance_isSome_iff,
-  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_six,
+  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_seven,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_push,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAll,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAllAfter_cons,
@@ -2755,10 +2795,12 @@ def platformGuarantees : List Name := [
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_endpointWaitersLabelsEqual,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_of_nil,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_rejects_invalid,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedCapsFull,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_untypedMemoryInvariant,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_yieldLinkedNotResident,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreadsFor_objectCountBounded,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreadsFor_ok_threadSlotsNameNoUntyped,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreadsFor_undeclared_affinity_refused,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreadsFor_undeclared_idle_absent,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreads_currentDequeuedUnique,

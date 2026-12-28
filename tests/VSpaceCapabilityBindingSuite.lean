@@ -744,8 +744,10 @@ private def slotCarved    : Nat := 8   -- where each carve installs its frame ca
 
 /-- The carve scenario with an untyped of `utBytes` and a device untyped of
 `devBytes`, with one non-zero byte at each untyped's base so the scrub — and
-its absence on a device page — is observable. -/
-private def carveScenarioSized (utBytes devBytes : UInt64) : SystemState :=
+its absence on a device page — is observable.  The owner's capability to the
+untyped starts at free index `utFreeIndex`. -/
+private def carveScenarioSized (utBytes devBytes : UInt64) (utFreeIndex : UInt64 := 0) :
+    SystemState :=
   let st :=
     (BootstrapBuilder.empty
       |>.withMappableRoot carveVsp carveAsid (SeLe4n.PAddr.ofNat 0x7D000)
@@ -755,7 +757,8 @@ private def carveScenarioSized (utBytes devBytes : UInt64) : SystemState :=
           { regionBase := SeLe4n.PAddr.ofNat carveDevBase, regionSizeWord := devBytes,
             isDevice := true })
       |>.withObject carveCn (.cnode
-          (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat slotUtRetype, frameCapTo carveUt [.read, .write, .retype]),
+          (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat slotUtRetype,
+                 { frameCapTo carveUt [.read, .write, .retype] with freeIndexWord := utFreeIndex }),
                (SeLe4n.Slot.ofNat slotOwnCnRW, frameCapTo carveCn [.read, .write]),
                (SeLe4n.Slot.ofNat slotOwnVsp, frameCapTo carveVsp [.read, .write]),
                (SeLe4n.Slot.ofNat slotUtNoRetype, frameCapTo carveUt [.read, .write]),
@@ -1255,6 +1258,77 @@ private def runRetypeResetChecks : IO Unit := do
     (match carve slotUtRetype 955 slotCarved carveScenario with | .ok _ => true | .error _ => false)
   assertBool "a carve over an untyped whose range has a stranded object is refused (revocationRequired)"
     (isErr .revocationRequired (carve slotUtRetype 955 slotCarved stStranded))
+
+/-- Whether the writes recorded from `before` to `after` clear the whole page at
+`page` through the reset's zero-range entries (`PhysicalWrite.zeroRange`): the
+ledger is what the HAL executes, and machine memory is proof-only. -/
+private def resetClearedPage (before after : SystemState) (page : Nat) : Bool :=
+  let covers (w : Architecture.PhysicalWrite) : Bool :=
+    match w with
+    | .zeroRange b n => b.toNat ≤ page && page + SeLe4n.pageBytes ≤ b.toNat + n.toNat
+    | _ => false
+  (SeLe4n.Testing.pendingWrites before).countP covers <
+    (SeLe4n.Testing.pendingWrites after).countP covers
+
+/-- The owner's frame carve into `slotCarved` through the compiled entry, each
+refusal with the state it reports. -/
+private def carveRefusing (child : Nat) (st : SystemState) :
+    Except (KernelError × SystemState) (Unit × SystemState) :=
+  let c := decodeCarve slotUtRetype frameTag child slotCarved
+  SeLe4n.Testing.syscallEntryCompiledRefusing SeLe4n.Kernel.harnessLabelingContext
+    Concurrency.bootCoreId
+    (SeLe4n.Testing.withDecodedRegisters
+      (SeLe4n.Testing.withCurrentOnCore
+        (match c.seed with | some n => withNextObjId st n | none => st)
+        Concurrency.bootCoreId carveOwner) carveOwner c.d)
+
+/-- Re-issue a frame carve as a thread re-issues a restarted call, at most
+`fuel` times: the calls it took and the state it left once the frame is stored. -/
+private def carveCalls (child : Nat) : Nat → Nat → SystemState → Option (Nat × SystemState)
+  | 0, _, _ => none
+  | fuel + 1, calls, st =>
+    match carveRefusing child st with
+    | .ok ((), st') => some (calls + 1, st')
+    | .error (.preempted, st') => carveCalls child fuel (calls + 1) st'
+    | .error _ => none
+
+/-- WS-UC UC8: **a frame carved from a region another domain used holds none of
+its data.**  The untyped capability starts full, as the boot hands it out
+(seL4's `MAX_FREE_INDEX`), and a thread of another domain left a word at the
+top of the region.  The first retype resets the region in chunks: it stops at a
+preemption point with the region partly cleared and nothing carved, the
+re-issued call finishes the clear and carves, and every page of the region,
+the written one included, was cleared by the reset's zero-range writes before
+any capability to the new frame existed.  The proved counterpart is
+`untypedRetypeInvoke_newFramesZeroed`. -/
+private def runStaleDataChecks : IO Unit := do
+  IO.println "-- §5e a frame retyped from a region another domain used reads zero (WS-UC UC8)"
+  let regionBytes : Nat := 128 * SeLe4n.pageBytes
+  let st0 := carveScenarioSized (UInt64.ofNat regionBytes) 0x1000 (UInt64.ofNat regionBytes)
+  let top := carveUtBase + regionBytes - SeLe4n.pageBytes
+  let st := { st0 with machine := SeLe4n.writeMem st0.machine (SeLe4n.PAddr.ofNat top) 0x5A }
+  assertBool "setup: the capability is full and has no child, so the next retype resets"
+    (freeIndexAt st slotUtRetype == some regionBytes && carveResets st slotUtRetype)
+  match carveRefusing 950 st with
+  | .ok _ => assertBool "the first retype call stops at a preemption point" false
+  | .error (.preempted, st1) => do
+    assertBool "the first call stops at a preemption point: nothing carved, the index lowered"
+      ((frameAt st1 950).isNone &&
+        (match freeIndexAt st1 slotUtRetype with
+         | some fi => 0 < fi && fi < regionBytes
+         | none => false))
+    assertBool "and the page the other domain wrote is already cleared (the reset runs downward)"
+      (resetClearedPage st st1 top)
+  | .error (e, _) => assertBool s!"the first retype call is admitted (got {repr e})" false
+  match carveCalls 950 4 0 st with
+  | none => assertBool "the re-issued retype finishes and carves" false
+  | some (calls, st') =>
+    assertBool "the re-issued retype finishes within its bound of calls and carves"
+      (calls == 2 &&
+        frameAt st' 950 == some { base := SeLe4n.PAddr.ofNat carveUtBase } &&
+        freeIndexAt st' slotUtRetype == some SeLe4n.pageBytes)
+    assertBool "every page of the region was cleared by the reset, the new frame's included"
+      ((List.range 128).all fun i => resetClearedPage st st' (carveUtBase + i * SeLe4n.pageBytes))
 
 -- ============================================================================
 -- §5g  WS-BP BP7.1 slice 4 (`v0.36.8`) — child untypeds, and subtree resets
@@ -3835,6 +3909,7 @@ def runVSpaceCapabilityBindingChecks : IO Unit := do
   runUntypedCopyChecks
   runRevokeThenCarveChecks
   runRetypeResetChecks
+  runStaleDataChecks
   runChildUntypedChecks
   runCarvedRootChecks
   runSetSpaceChecks

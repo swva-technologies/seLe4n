@@ -524,13 +524,16 @@ theorem untypedRetypeWindowWrites_idPools (src dst : CSpaceAddr) (ids : Nat → 
 to another: what an admitted window writes on a store whose bookkeeping agrees
 (`untypedRetypeWindowResult_steps`, WS-SX SX53.1 part 5).  An invariant every
 single carve at a fresh id keeps is kept by the chain
-(`RetypeCarveChain.preserves`). -/
-inductive RetypeCarveChain : SystemState → SystemState → Prop
-  | done (st : SystemState) : RetypeCarveChain st st
-  | carve {st st1 st' : SystemState} (src dst : CSpaceAddr) (childId : SeLe4n.ObjId)
-      (req : CarveRequest) (hF : carveIdFresh st childId)
+(`RetypeCarveChain.preserves`).  Every carve of a chain is through one
+source slot `src`, as every carve of a window is, into a CNode at a nonzero id,
+so the derivation link the carve writes to its destination reads back as a
+link. -/
+inductive RetypeCarveChain (src : CSpaceAddr) : SystemState → SystemState → Prop
+  | done (st : SystemState) : RetypeCarveChain src st st
+  | carve {st st1 st' : SystemState} (dst : CSpaceAddr) (childId : SeLe4n.ObjId)
+      (req : CarveRequest) (hF : carveIdFresh st childId) (hDst : dst.cnode.word ≠ 0)
       (h : untypedRetypeObject src childId dst req st = .ok ((), st1))
-      (rest : RetypeCarveChain st1 st') : RetypeCarveChain st st'
+      (rest : RetypeCarveChain src st1 st') : RetypeCarveChain src st st'
 
 /-- **A carve keeps the object table well formed**: its stores, the scrub
 (which moves no object), the capability's insert and the derivation edge each
@@ -561,26 +564,29 @@ theorem RetypeCarveChain.rel {P : SystemState → Prop} {R : SystemState → Sys
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
     (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → R s s1)
-    {st st' : SystemState} (h : RetypeCarveChain st st') (hP : P st) : R st st' := by
+    {src : CSpaceAddr} {st st' : SystemState} (h : RetypeCarveChain src st st') (hP : P st) :
+    R st st' := by
   induction h with
   | done s => exact hRefl s
-  | carve src dst childId req hF hC _ ih => exact hTrans (hStep hP hF hC) (ih (hKeep hP hF hC))
+  | carve dst childId req hF _ hC _ ih => exact hTrans (hStep hP hF hC) (ih (hKeep hP hF hC))
 
 /-- **An invariant every single carve keeps, the chain keeps.** -/
 theorem RetypeCarveChain.preserves {P : SystemState → Prop}
     (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
-    {st st' : SystemState} (h : RetypeCarveChain st st') (hP : P st) : P st' := by
+    {src : CSpaceAddr} {st st' : SystemState} (h : RetypeCarveChain src st st') (hP : P st) :
+    P st' := by
   induction h with
   | done _ => exact hP
-  | carve _ _ _ _ hF hC _ ih => exact ih (hKeep hP hF hC)
+  | carve _ _ _ hF _ hC _ ih => exact ih (hKeep hP hF hC)
 
 /-- **What a successful window writes**: a chain of successful carves, then a
 draw of ids from the pools (WS-SX SX53.1, D87).  What the carves keep and the
 draw keeps, the window keeps (`RetypeWindowSteps.rel`,
 `RetypeWindowSteps.preserves`). -/
 inductive RetypeWindowSteps : SystemState → SystemState → Prop
-  | mk {st s1 : SystemState} (chain : RetypeCarveChain st s1) (pools : IdPools) :
+  | mk {src : CSpaceAddr} {st s1 : SystemState} (chain : RetypeCarveChain src st s1)
+      (pools : IdPools) :
       RetypeWindowSteps st { s1 with idPools := pools }
 
 /-- **What every single carve and the draw do, the window does.** -/
@@ -707,6 +713,13 @@ theorem untypedRetypeWindowCodeNat_eq_ofWords (src dst : CSpaceAddr) (untypedId 
         (i + 1) c _ (by rw [untypedRetypePerformAt_idPools])
     · rw [dite_eq_right hAdm, ite_eq_right (by rw [← hA]; exact hAdm)]
 
+/-- **The window's id draw as one write** (WS-UC UC8): the state with the
+window's ids drawn from the untyped's pool.  Out of line, so the window hands
+it the state it owns and the record is updated in place rather than rebuilt. -/
+@[noinline] def _root_.SeLe4n.Model.SystemState.withWindowIdsDrawn (st : SystemState) (untypedId : SeLe4n.ObjId)
+    (count : Nat) : SystemState :=
+  { st with idPools := drawObjIds st.idPools untypedId count }
+
 /-- **`untypedRetypeWindowCodeNat` counted in words** (WS-UC UC7): the carve `i`
 and the carves left `c` are words, the slot read off the destination's word
 and the id at a word index (`windowObjIdW`), so the loop makes no number
@@ -715,7 +728,7 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (untypedId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (count : Nat) (i c : UInt64) (st : SystemState) : SystemState :=
-  if _hc : c = 0 then { st with idPools := drawObjIds st.idPools untypedId count }
+  if _hc : c = 0 then st.withWindowIdsDrawn untypedId count
   else if h : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
       ⟨dstCnode, ⟨dstSlot.word + i⟩⟩ (windowObjIdW st.idPools untypedId i) k n = true then
     untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
@@ -723,7 +736,7 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
       (untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + i⟩
         (windowObjIdW st.idPools untypedId i) k n dom core st
         (untypedRetypeAdmittedCode_room h))
-  else { st with idPools := drawObjIds st.idPools untypedId count }
+  else st.withWindowIdsDrawn untypedId count
   termination_by c.toNat
   decreasing_by
     have hc' : ¬ c = 0 := by assumption
