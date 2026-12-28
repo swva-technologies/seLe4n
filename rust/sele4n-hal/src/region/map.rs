@@ -154,8 +154,14 @@ impl<'a> RangeMap<'a> {
     pub fn for_each_meeting(&self, lo: usize, hi: usize, mut f: impl FnMut(Range)) {
         let mut at = lo.max(self.base) & !(GRANULE - 1);
         let hi = hi.min(self.end());
+        // `[at, hi)` lies inside the map, so each step reads its granule
+        // directly: `range_of`'s coverage check would hold at every one.
         while at < hi {
-            match self.range_of(at) {
+            let log2 = u32::from(self.granule(at).load(Ordering::Acquire));
+            // A byte past `MAX_RANGE_LOG2` (or 0, no range) is no range;
+            // `Range::new` refuses it.
+            let base = 1usize.checked_shl(log2).map_or(at, |size| at & !(size - 1));
+            match Range::new(base, log2) {
                 Some(range) => {
                     f(range);
                     at = range.end();
