@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.WritesStage.Kept
-import SeLe4n.Kernel.MappingRecordStage.Entry
+import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping
 
 /-! # The IPC steps that record no physical write
 
