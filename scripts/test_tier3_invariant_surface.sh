@@ -3526,7 +3526,7 @@ run_negative_check "INVARIANT" rg -n '^theorem untypedRetypeWindowWrites_chain($
 # kernel's records.
 run_check "INVARIANT" rg -n -U '^def carveIdFresh \(st : SystemState\) \(childId : SeLe4n\.ObjId\) : Prop :=\n  st\.objects\[childId\]\? = none ∧\n    isIrqNodeObjId InterruptLineSet\.capacity childId = false ∧\n' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^def UntypedStage [^\n]*(\n([ \t][^\n]*)?)*      newObj\.objectType allocSize ut = true ∧\n    carveIdFresh st childId ∧\n    st. = untypedStageWrites authority' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^  \| carve \{st st1 st. : SystemState\} \(dst : CSpaceAddr\) \(childId : SeLe4n\.ObjId\)\n      \(req : CarveRequest\) \(hF : carveIdFresh st childId\) \(hDst : dst\.cnode\.word ≠ 0\)\n      \(h : untypedRetypeObject src childId dst req st = \.ok \(\(\), st1\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
+run_check "INVARIANT" rg -n -U '^  \| carve \{st st1 st. : SystemState\} \(dst : CSpaceAddr\) \(childId : SeLe4n\.ObjId\)\n      \(hF : carveIdFresh st childId\) \(hDst : dst\.cnode\.word ≠ 0\)\n      \(h : untypedRetypeObject src childId dst req st = \.ok \(\(\), st1\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_check "INVARIANT" rg -n -U '^theorem of_kernelRecordsSound \(hB : Architecture\.proofLayerInvariantBundle st\)\n    \(hR : st\.kernelRecordsSound\) : MappingArmPremises st :=\n  ⟨hB\.2\.1, hR\.1, hB\.bookkeepingAgrees, hR\.2\.2⟩$' SeLe4n/Kernel/MappingRecordStage/Capability.lean
 run_check "INVARIANT" rg -n -U '^      exact untypedRetypeFromCap_mappingStage P\.retypeReady hH hStep$' SeLe4n/Kernel/MappingRecordStage/Dispatch.lean
 run_check "INVARIANT" rg -n -U '^      exact RecordsStage\.untypedRetypeFromCap P\.ready hStep$' SeLe4n/Kernel/KernelRecords/Dispatch.lean
@@ -6596,7 +6596,7 @@ run_check "INVARIANT" rg -n '^private def runPerCoreTlbAccessFillChecks($|[ ({:\
 run_check "INVARIANT" rg -n '^noncomputable def VAddr.pageBase($|[ ({:\[\]])' SeLe4n/Prelude.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def lookupIPCBuffer[^\n]*(\n([ \t][^\n]*)?)*bufferFrameBase\? st isReceiver tcb\.ipcBufferCap tcb\.ipcBuffer" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_check "INVARIANT" rg -n -U '^@\[reducible\] noncomputable def TCB\.ipcBufferCap [^\n]*\n  t\.spaceCells\[2\]$' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def bufferFrameBase\?[^\n]*(\n([ \t][^\n]*)?)*if !f\.isDevice && cap\.rights\.mem \(if isReceiver then \.write else \.read\) then" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def bufferFrameBase\?[^\n]*(\n([ \t][^\n]*)?)*if !f\.isDevice && cap\.rights\.mem \(if isReceiver then \.write else \.read\) &&\n            buf\.word % 1024 == 0 then" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def ipcBufferReadMr[^\n]*(\n([ \t][^\n]*)?)*match lookupIPCBuffer false st tcb with" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_negative_check "INVARIANT" rg -n 'getVSpaceRoot\?|root\.lookup|ipcBufferSlotPage|firstPageSlots|overflowSecondRead' SeLe4n/Kernel/Architecture/IpcBufferRead.lean
 # WS-SM SM7.F.5: whole-bundle carriage across a `perCoreTlb` write.
@@ -9954,7 +9954,7 @@ run_check "INVARIANT" rg -n -U '^theorem SystemState\.bookkeepingAgreesBut\.coun
 run_check "INVARIANT" rg -n -U '^def SystemState\.idPoolsFresh \(st : SystemState\) : Prop :=\n  ∀ \(k : Nat\) \(p : ObjIdPool\), st\.idPools\[k\]\? = some p → ∀ x ∈ p\.free\.toList,\n    st\.objects\[x\]\? = none$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^theorem storeObject_preserves_bookkeepingAgrees \{p : SeLe4n\.ObjId → Prop\}\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n    \(hSome : \(st\.objects\[id\]\?\)\.isSome\)' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindowResult_preserves_bookkeepingAgrees \{src dst : CSpaceAddr\}\n    \{req : CarveRequest\} \{count : Nat\} \{st : SystemState\} \(hReady : st\.retypeReady\)\n    \(hR : untypedRetypeWindowRefusal st src dst req count = none\) :\n[^\n]*\n  have hInv := hReady\.objectsInv\n  have hB := hReady\.bookkeeping\n  have hD := untypedRetypeWindowRefusal_none_drawable hR$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
-run_check "INVARIANT" rg -n -U '    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hRm hR\)$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
+run_check "INVARIANT" rg -n -U '    \(fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hRm hR\)$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_idPoolsCounted($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n -U '^    \(bootFromPlatformCheckedStartedFor_idPoolsSound cores config ist h\)\.2\n    \(bootFromPlatformCheckedStartedFor_idPoolsCounted cores hNodup config ist h\)$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n 'hRefill, hYield, ⟨ist\.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,$' SeLe4n/Platform/Boot.lean
@@ -9970,7 +9970,7 @@ run_check "INVARIANT" rg -n -U '^@\[noinline, never_extract\]\ndef SystemState\.
 run_check "INVARIANT" rg -n -U '^@\[noinline, never_extract\]\ndef mkEmptyIntermediateState \(_ : Unit\) : IntermediateState where$' SeLe4n/Model/IntermediateState.lean
 run_check "INVARIANT" rg -n -U '^@\[noinline, never_extract\]\ndef emptyFresh ' SeLe4n/Model/ObjectStore.lean
 run_check "INVARIANT" rg -n '^theorem emptyBoot_bootLinkedShape($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '^def MappingStage \(st st. : SystemState\) : Prop :=\n[^\n]*\n    \(st\.bookkeepingAgrees → st.\.bookkeepingAgrees\)$' SeLe4n/Kernel/MappingRecordStage/Basic.lean
+run_check "INVARIANT" rg -n -U '^def MappingStage \(H : Prop\) \(st st. : SystemState\) : Prop :=\n[^\n]*\n    \(st\.bookkeepingAgrees → st.\.bookkeepingAgrees\) ∧ PageStep H st st.$' SeLe4n/Kernel/MappingRecordStage/Basic.lean
 run_check "INVARIANT" rg -n '^theorem syscallDispatchEntryState_preserves_bookkeepingAgrees($|[ ({:\[\]])' SeLe4n/Kernel/MappingRecordStage/Entry.lean
 run_check "INVARIANT" rg -n 'bBook\.of_kept \(\.of_map KernelObject\.eraseTaint' SeLe4n/Kernel/Architecture/TaintWordFrame.lean
 # The 19th conjunct, its per-core form, and the default state's establishment
