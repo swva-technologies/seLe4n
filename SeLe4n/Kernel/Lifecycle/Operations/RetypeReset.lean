@@ -125,6 +125,24 @@ theorem hasCdtChildren_setCapFreeIndex {st : SystemState} {a : CSpaceAddr} {idx 
       · rw [setCapFreeIndex_objects_ne hInv hr]
     | _ => all_goals (unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hO])
 
+/-- A free-index write leaves every other slot's capability as it was. -/
+theorem setCapFreeIndex_slotCapAt_ne {st : SystemState} (hInv : st.objects.invExt)
+    {a r : SlotRef} (idx : Nat) (h : r ≠ a) :
+    (setCapFreeIndex st a idx).slotCapAt r = st.slotCapAt r := by
+  by_cases e : r.cnode = a.cnode
+  · cases hC : st.objects[a.cnode]? with
+    | some o =>
+      cases o with
+      | cnode cn =>
+        rw [SystemState.slotCapAt_of_object (show st.objects[r.cnode]? = _ by rw [e]; exact hC),
+          SystemState.slotCapAt_of_object (show (setCapFreeIndex st a idx).objects[r.cnode]? = _ by
+            rw [e]; exact setCapFreeIndex_objects_self hInv hC)]
+        exact CNode.lookup_setFreeIndex_ne _ _ (fun es => h (by cases r; cases a; simp_all))
+      | _ => unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hC]
+    | none => unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hC]
+  · rw [SystemState.slotCapAt_eq_bind, SystemState.slotCapAt_eq_bind,
+      setCapFreeIndex_objects_ne hInv e]
+
 /-- A chunk's clearing writes no object, no tree and no pool. -/
 @[simp] theorem untypedResetClear_cdt (ut : UntypedObject) (fi : UInt64) (st : SystemState) :
     (untypedResetClear ut fi st).cdt = st.cdt := rfl

@@ -285,10 +285,10 @@ slot write's object half. -/
 theorem storeObject_slotWriteObjects {st st' : SystemState} {k : SeLe4n.ObjId}
     {pre post : KernelObject} (hInv : st.objects.invExt)
     (hS : storeObject k post st = .ok ((), st')) (hPre : st.objects[k]? = some pre)
-    (hp : pre.mappingView = (none, none, none)) (hq : post.mappingView = (none, none, none)) :
+    (hp : pre.mappingView = (none, none, none, (none, none))) (hq : post.mappingView = (none, none, none, (none, none))) :
     ∀ j : SeLe4n.ObjId, st'.objects[j]? = st.objects[j]? ∨
       ∃ pre post : KernelObject, st.objects[j]? = some pre ∧ st'.objects[j]? = some post ∧
-        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none) := fun j => by
+        pre.mappingView = (none, none, none, (none, none)) ∧ post.mappingView = (none, none, none, (none, none)) := fun j => by
   by_cases hj : j = k
   · subst hj; exact .inr ⟨pre, post, hPre, storeObject_objects_eq _ _ _ _ hInv hS, hp, hq⟩
   · exact .inl (storeObject_objects_ne _ _ _ _ _ hj hInv hS)
@@ -540,9 +540,9 @@ theorem cspaceDeleteSlotCore_preserves_liveMappingsRecorded {addr : CSpaceAddr}
       ∃ r, r ≠ addr ∧ st.slotCapAt r = some cap)
     (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
   obtain ⟨o, hO, hH, hS⟩ := cspaceDeleteSlotCore_ok h
-  have hp : o.mappingView = (none, none, none) := by
+  have hp : o.mappingView = (none, none, none, (none, none)) := by
     cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.mappingView]
-  have hq : (o.removeSlotCap addr.slot).mappingView = (none, none, none) := by
+  have hq : (o.removeSlotCap addr.slot).mappingView = (none, none, none, (none, none)) := by
     cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.mappingView,
       KernelObject.removeSlotCap]
   obtain ⟨-, hOther⟩ := cspaceDeleteSlotCore_slotCapAt hInv h
@@ -749,7 +749,7 @@ theorem exchangeSlots_preserves_liveMappingsRecorded {st : SystemState} {a b : S
     SystemState.exchangeSlots_decompose hInv ha hb
   have F1 := SlotRefilled.of_store hInv hOa hHa hSa h1
   have F2 := SlotRefilled.of_store F1.invExt hOb hHb hSb h2
-  have hV : ∀ {o : KernelObject}, o.holdsSlots = true → o.mappingView = (none, none, none) := by
+  have hV : ∀ {o : KernelObject}, o.holdsSlots = true → o.mappingView = (none, none, none, (none, none)) := by
     intro o h; cases o <;> first | rfl | simp [KernelObject.holdsSlots] at h
   have hP : ∀ {s : SystemState} {r : SlotRef} {o : KernelObject}, s.objects[r.cnode]? = some o →
       o.holdsSlots = true → ∀ {s' : SystemState} {c : Capability}, s.objects.invExt →
@@ -766,7 +766,7 @@ theorem exchangeSlots_preserves_liveMappingsRecorded {st : SystemState} {a b : S
     (hV (by rw [KernelObject.holdsSlots_insertSlotCap]; exact hHb))
   have w : ∀ j : SeLe4n.ObjId, st2.objects[j]? = st.objects[j]? ∨
       ∃ pre post : KernelObject, st.objects[j]? = some pre ∧ st2.objects[j]? = some post ∧
-        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none) := by
+        pre.mappingView = (none, none, none, (none, none)) ∧ post.mappingView = (none, none, none, (none, none)) := by
     intro j
     rcases w2 j with e2 | ⟨p2, q2, hpNext, hq2, vp2, vq2⟩ <;>
       rcases w1 j with e1 | ⟨p1, q1, hpFirst, hq1, vp1, vq1⟩

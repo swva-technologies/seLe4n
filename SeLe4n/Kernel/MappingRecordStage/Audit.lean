@@ -19,6 +19,8 @@ thread's stash code.  Each is a `MappingStage`.
 
 namespace SeLe4n.Kernel
 
+variable {H : Prop}
+
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
 open SeLe4n.Kernel.Concurrency (CoreId)
@@ -27,7 +29,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 theorem auditReadFromCore_mappingStage {ctx : GenericLabelingContext}
     {monitorClearance : Option SecurityDomain} {c : CoreId} {op : AuditReadOp}
     {st st' : SystemState} {w : Nat}
-    (h : auditReadFromCore ctx monitorClearance c op st = .ok (w, st')) : MappingStage st st' :=
+    (h : auditReadFromCore ctx monitorClearance c op st = .ok (w, st')) : MappingStage H st st' :=
   MappingStage.of_eq (auditReadFromCore_frame _ _ _ _ _ _ _ h)
 
 /-- **The audit drain keeps the mappings recorded**: it writes the trail alone. -/
@@ -35,7 +37,7 @@ theorem auditDrainVisiblePrefix_mappingStage {ctx : GenericLabelingContext}
     {monitorClearance : Option SecurityDomain} {c : CoreId} {count n : Nat}
     {st st' : SystemState}
     (h : auditDrainVisiblePrefix ctx monitorClearance c count st = .ok (n, st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold auditDrainVisiblePrefix at h
   split at h
   · dsimp only at h
@@ -50,7 +52,7 @@ theorem declassifyObjectFromCore_mappingStage {ctx : GenericLabelingContext}
     {declPolicy : DeclassificationPolicy} {c : CoreId} {targetId : SeLe4n.ObjId}
     {st st' : SystemState}
     (h : declassifyObjectFromCore ctx declPolicy c targetId st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold declassifyObjectFromCore at h
   repeat' split at h
   all_goals first | (cases h; done) | skip
@@ -62,7 +64,7 @@ then the trail's records. -/
 theorem notificationSignalDeclassifiedOnCore_mappingStage (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) :
-    MappingStage st
+    MappingStage H st
       (notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge c st).1 := by
   unfold notificationSignalDeclassifiedOnCore
   split
@@ -72,7 +74,7 @@ theorem notificationSignalDeclassifiedOnCore_mappingStage (ctx : GenericLabeling
   dsimp only
   split
   · exact MappingStage.refl _
-  have hB : MappingStage st (notificationSignalBoundOnCore notificationId badge c st).1 :=
+  have hB : MappingStage H st (notificationSignalBoundOnCore notificationId badge c st).1 :=
     notificationSignalBoundOnCore_mappingStage
   generalize notificationSignalBoundOnCore notificationId badge c st = r at hB
   obtain ⟨st1, res⟩ := r
@@ -90,7 +92,7 @@ theorem notificationSignalDeclassifiedOnCore_mappingStage (ctx : GenericLabeling
 rewrites one thread's stash code. -/
 theorem clearWokenReceiverStash_mappingStage (receiver? : Option SeLe4n.ThreadId)
     {st st' : SystemState} (h : clearWokenReceiverStash receiver? st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold clearWokenReceiverStash at h
   split at h
   · cases h; exact MappingStage.refl _
