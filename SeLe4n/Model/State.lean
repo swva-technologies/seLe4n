@@ -1656,6 +1656,13 @@ the object types, where the reserved-object refusal reads them. -/
 /-- The address of line `line`'s node slot. -/
 @[inline] def irqNodeAddr (line : Nat) : SlotRef := ⟨irqNodeId line, irqNodeSlot⟩
 
+/-- The address of line word `line`'s node slot, with no number made of the
+word (`irqNodeAddrW_eq`). -/
+@[inline] def irqNodeAddrW (line : UInt64) : SlotRef := ⟨irqNodeIdW line, irqNodeSlot⟩
+
+theorem irqNodeAddrW_eq (line : UInt64) : irqNodeAddrW line = irqNodeAddr line.toNat := by
+  unfold irqNodeAddrW irqNodeAddr; rw [irqNodeIdW_eq]
+
 /-- R7-A.3: Per-VAddr TLB flush — invalidates entries for a specific (ASID, VAddr).
     On ARM64 this corresponds to `TLBI VAE1, <asid, vaddr>`.
 

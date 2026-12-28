@@ -1216,12 +1216,12 @@ noncomputable def SchedContext.refillUpdate (sc : SchedContext) (nb np now : UIn
 
 /-- The head's amount `refill_update` starts from: what the head holds, or the
 first pending refill's when it is used up, or, with neither, the new budget. -/
-@[noinline] def SchedContext.updateHeadAmount (sc : SchedContext) (nb : UInt64) : UInt64 :=
+@[noinline] def SchedContext.updateHeadAmount (sc : @& SchedContext) (nb : UInt64) : UInt64 :=
   if 0 < sc.budgetRemaining.word then sc.budgetRemaining.word
   else if sc.refillHeadPresent then sc.refillHeadAmount else nb
 
 /-- Its release time. -/
-@[noinline] def SchedContext.updateHeadAt (sc : SchedContext) (now : UInt64) : UInt64 :=
+@[noinline] def SchedContext.updateHeadAt (sc : @& SchedContext) (now : UInt64) : UInt64 :=
   if 0 < sc.budgetRemaining.word then sc.periodStart
   else if sc.refillHeadPresent then sc.refillHeadEligibleAt else now
 

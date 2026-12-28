@@ -371,9 +371,22 @@ structure PageMapArgs where
     clear, cacheable its `PageCacheable` bit (bit 0); and the mapping is a
     user mapping, as every `Page_Map` mapping is.  Every other bit of either
     word is ignored, as seL4 ignores it. -/
-@[inline] def pageMapPermissionIndex (rights attr : UInt64) : Nat :=
+noncomputable def pageMapPermissionIndex (rights attr : UInt64) : Nat :=
   (if rights &&& 2 != 0 then 1 else 0) + (if rights &&& 1 != 0 then 2 else 0) +
     (if attr &&& 4 == 0 then 4 else 0) + 8 + (if attr &&& 1 != 0 then 16 else 0)
+
+/-- `pageMapPermissionIndex` as it runs: the five flags assembled on a byte, as
+`PagePermissions.bitsIndex` assembles them, so no number is added
+(`pageMapPermissionIndex_eq_byte`). -/
+@[inline] def pageMapPermissionIndexByte (rights attr : UInt64) : Nat :=
+  ((if rights &&& 2 != 0 then (1 : UInt8) else 0) ||| (if rights &&& 1 != 0 then 2 else 0) |||
+    (if attr &&& 4 == 0 then 4 else 0) ||| 8 ||| (if attr &&& 1 != 0 then 16 else 0)).toNat
+
+@[csimp] theorem pageMapPermissionIndex_eq_byte :
+    @pageMapPermissionIndex = @pageMapPermissionIndexByte := by
+  funext rights attr
+  unfold pageMapPermissionIndex pageMapPermissionIndexByte
+  split <;> split <;> split <;> split <;> rfl
 
 theorem pageMapPermissionIndex_lt (rights attr : UInt64) :
     pageMapPermissionIndex rights attr < 32 := by
