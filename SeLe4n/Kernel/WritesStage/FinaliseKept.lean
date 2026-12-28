@@ -156,7 +156,7 @@ theorem finaliseFinalObject_pendingPhysicalWrites (target : UInt64) (st : System
       exact (hC ((hK _ _ _).trans ((hU _ _ _).trans h2))).trans h
     · cases hOk
   · exact (hC (hS s1 _ _)).trans ((hSt hSt1).trans h)
-  · obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hG
+  · obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hG
     have hRecl : (cancelIpcBlockingReclaimed c t s).pendingPhysicalWrites =
         (Lifecycle.Suspend.cancelIpcBlocking s c t).pendingPhysicalWrites := by
       unfold cancelIpcBlockingReclaimed
