@@ -21049,6 +21049,62 @@ struct Resumed {
     pc: u64,
 }
 
+/// **The registers above the syscall's own a round trip traps with**, `x6`
+/// to `x30`: its reply register and syscall word, then for `x8`–`x30` a word
+/// of its name and the register's index, distinct for every trip and
+/// register.  A syscall writes only `x0`–`x5` (the `SyscallReturnFrame`), so
+/// a thread resumes from any syscall — at once, refused, restarted, or after
+/// blocking, on this core or another — with exactly these: what
+/// `sele4n-abi`'s `raw_syscall` relies on when it declares `x6`–`x30`
+/// preserved, as libsel4 does.
+#[cfg(feature = "hw_target")]
+fn trapped_upper(trip: &RoundTrip) -> [u64; 25] {
+    // FNV-1a over the name: a word no two trips' names share in practice.
+    let mut seed: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in trip.name.bytes() {
+        seed = (seed ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    let mut upper = [0u64; 25];
+    upper[0] = trip.reply.unwrap_or(0);
+    upper[1] = frame_words(trip).0;
+    for (i, word) in upper.iter_mut().enumerate().skip(2) {
+        *word = seed ^ ((i as u64 + 6).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    }
+    upper
+}
+
+/// The `x6`–`x30` of the context the last round trip's restore resumed.
+#[cfg(feature = "hw_target")]
+static LAST_RESUMED_UPPER: [AtomicU64; 25] = [const { AtomicU64::new(0) }; 25];
+
+/// Whether the context the last round trip resumed carries `trapped`'s
+/// [`trapped_upper`] words: the check for a thread that blocked in `trapped`
+/// and was resumed by a later round trip (`name`).
+#[cfg(feature = "hw_target")]
+fn resumed_upper_is(name: &str, trapped: &RoundTrip) -> bool {
+    let expected = trapped_upper(trapped);
+    let mismatch = LAST_RESUMED_UPPER
+        .iter()
+        .zip(expected.iter())
+        .position(|(got, want)| got.load(Ordering::Relaxed) != *want);
+    if let Some(i) = mismatch {
+        crate::kprintln!(
+            "[smp-test] FAIL: register-preservation: {name}: the thread that blocked in {} \
+             resumed with x{}={:#x}, it trapped with {:#x}",
+            trapped.name,
+            i + 6,
+            LAST_RESUMED_UPPER[i].load(Ordering::Relaxed),
+            expected[i]
+        );
+        return false;
+    }
+    crate::kprintln!(
+        "[smp-test] register-preservation: {name}: x6..x30 as {} trapped with them",
+        trapped.name
+    );
+    true
+}
+
 /// Issue `trip` unmeasured, failing the driver with `why` unless it did what
 /// the trip says it does.
 #[cfg(feature = "hw_target")]
@@ -24851,6 +24907,7 @@ fn stopped_in_syscall_restarts() -> bool {
                     x1: frame_words(&self_suspend_call).1,
                 }),
             ) != Some(true)
+            || !resumed_upper_is(past_svc.name, &self_suspend_call)
             || !unmeasured(&wake_root, "the waiting root task was not woken")
             || !suspend_partner()
         {
@@ -24869,6 +24926,7 @@ fn stopped_in_syscall_restarts() -> bool {
                     x1: frame_words(&call).1,
                 }),
             ) != Some(true)
+            || !resumed_upper_is(at_svc.name, &call)
             || heap_allocations_round_trip_at(&reissued, which, None, FAULT_PC + 4) != Some(true)
             || !suspend_partner()
         {
@@ -26724,6 +26782,8 @@ fn dispatch_round_trip_at(
     frame.gprs[5] = trip.msg[3];
     frame.gprs[6] = trip.reply.unwrap_or(0);
     frame.gprs[7] = syscall_word;
+    let trapped = trapped_upper(trip);
+    frame.gprs[6..31].copy_from_slice(&trapped);
     if let Some((buffer, words)) = trip.caps_or_badges.map(|(b, w, _)| (b, w)) {
         // The extra capabilities' addresses: written here, before every
         // dispatch of the round trip, so a setup step's CNode operation names
@@ -26810,6 +26870,9 @@ fn dispatch_round_trip_at(
         pc: frame.elr_el1,
     };
     resumed.regs.copy_from_slice(&frame.gprs[..6]);
+    for (slot, word) in LAST_RESUMED_UPPER.iter().zip(frame.gprs[6..31].iter()) {
+        slot.store(*word, Ordering::Relaxed);
+    }
     crate::interrupts::restore_interrupts(saved_daif);
     // The restore installed the resumed thread's translation and set the
     // FP/SIMD trap for it.  This core goes on with its bring-up, so both go
@@ -26860,6 +26923,31 @@ fn dispatch_round_trip_at(
             Dispatched::Failed
         }
     };
+    // The caller resumed at once — returned, refused with its registers, or
+    // restarted — when the context restored is its own: the return frame, or
+    // the `x0`–`x5` it trapped with.  Then `x6`–`x30` are what it trapped with
+    // ([`trapped_upper`]).  Another thread restored in its place (a wake that
+    // preempts the caller) carries its own.
+    let own_frame = match outcome {
+        Dispatched::Returned(regs) => Some(regs),
+        Dispatched::Resumed | Dispatched::Restarted => Some([
+            trip.cptr,
+            msg_info,
+            trip.msg[0],
+            trip.msg[1],
+            trip.msg[2],
+            trip.msg[3],
+        ]),
+        Dispatched::Blocked | Dispatched::Failed => None,
+    };
+    if own_frame == Some(resumed.regs) && frame.gprs[6..31] != trapped {
+        crate::kprintln!(
+            "[smp-test] FAIL: register-preservation: {name}: the caller resumed with \
+             x6..x30={:#x?}, it trapped with {trapped:#x?}",
+            &frame.gprs[6..31]
+        );
+        return (Dispatched::Failed, before, after, resumed);
+    }
     (outcome, before, after, resumed)
 }
 
