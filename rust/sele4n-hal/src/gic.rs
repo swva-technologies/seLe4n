@@ -113,10 +113,6 @@ pub const SPURIOUS_THRESHOLD: u32 = 1020;
 /// distributor whose `GICD_TYPER.ITLinesNumber` reports fewer.
 pub const MAX_INTID: u32 = crate::board::BOARD.gic_intid_count;
 
-/// Number of SPI lines this board wires (INTIDs `32..MAX_INTID`).
-/// Matches Lean `gicSpiCount` (RPi5) / `qemuVirtGicSpiCount` (`virt`).
-pub const SPI_COUNT: u32 = MAX_INTID - 32;
-
 // ============================================================================
 // GIC-400 Distributor Register Offsets
 // ============================================================================
@@ -314,7 +310,7 @@ pub fn acknowledge_irq(base: usize) -> u32 {
 /// 2. **EOI correctness** — GIC-400 TRM §4.4.5: "For SGIs, the CPUID
 ///    field of the write to `GICC_EOIR` must match the CPUID field of
 ///    the `GICC_IAR` read."  EOI-ing an SGI with the masked INTID only
-///    (the pre-SM7.B [`dispatch_irq`] path) fails to deactivate the
+///    (the retired masked-form dispatch did) fails to deactivate the
 ///    per-source SGI instance, leaving it active and blocking every
 ///    subsequent same-INTID SGI from that source — a lost-wakeup /
 ///    lost-shootdown-request hazard on any multi-core configuration.
@@ -659,19 +655,6 @@ pub enum AckResult {
     OutOfRange(u32),
     /// INTID ≥ 1020 — spurious per GIC spec; no EOI required.
     Spurious,
-}
-
-/// AK3-C.4 (A-H02 / HIGH): Acknowledge and classify an interrupt.
-#[inline(always)]
-pub fn acknowledge_irq_classified(base: usize) -> AckResult {
-    let intid = acknowledge_irq(base);
-    if intid >= SPURIOUS_THRESHOLD {
-        AckResult::Spurious
-    } else if intid >= MAX_SUPPORTED_INTID {
-        AckResult::OutOfRange(intid)
-    } else {
-        AckResult::Handled(intid)
-    }
 }
 
 /// **WS-ZA ZA6.32: mask (`masked`) or unmask a device interrupt line at the
@@ -1166,37 +1149,6 @@ pub unsafe fn register_sgi_handler(intid: u8, handler: SgiHandler) {
     }
 }
 
-/// **WS-SM SM1.F.5**: Look up the registered handler for an SGI INTID.
-///
-/// Returns `Some(handler)` if a handler was registered via
-/// [`register_sgi_handler`], else `None`.  Public so test code can
-/// verify registration without invoking the handler.
-///
-/// # Safety
-///
-/// Reading `static mut` is unsafe in general, but per the
-/// [`SGI_HANDLERS`] discipline (boot-time write-only, read-only
-/// thereafter), the read is sound after `bring_up_secondaries`
-/// completes.  Test code that calls this between handler
-/// registrations on the same thread is also sound (no concurrent
-/// writes can occur in single-threaded test execution).
-pub fn lookup_sgi_handler(intid: u8) -> Option<SgiHandler> {
-    // Audit-pass-1: route through the testable inner form.
-    //
-    // Use `&raw const` to obtain a raw pointer without going through
-    // an intermediate `&SGI_HANDLERS` reference (which would trip
-    // the `static_mut_refs` lint, a hard error in edition 2024).
-    //
-    // SAFETY: `SGI_HANDLERS` is read-only after the boot-time
-    // registration phase — see the static's docstring.  The `&*ptr`
-    // dereference is sound under the boot-time-only-writes contract.
-    let handlers_ptr: *const [Option<SgiHandler>; MAX_SGI_INTID as usize] = &raw const SGI_HANDLERS;
-    // SAFETY: `SGI_HANDLERS` is read-only after the boot-time registration
-    // phase (see the static's docstring), so the shared `&*ptr` dereference
-    // races with no writer.
-    unsafe { lookup_sgi_handler_in(&*handlers_ptr, intid) }
-}
-
 /// **WS-SM SM1.F.5**: Dispatch an SGI to its registered handler.
 ///
 /// Called from the IRQ handler when an SGI INTID (`0..15`) is
@@ -1246,12 +1198,69 @@ pub const fn iar_source_cpu(iar: u32) -> u8 {
     ((iar >> 10) & 0x7) as u8
 }
 
-/// Handle an IRQ from the GIC: acknowledge → EOI → dispatch (handler
-/// runs with the interrupt already retired in the GIC).
+/// **WS-SM SM7.B.3**: classify a FULL `GICC_IAR` value — classification
+/// uses the INTID field only; the source-CPU bits ride along untouched.
+#[inline(always)]
+pub const fn classify_iar(raw_iar: u32) -> AckResult {
+    let intid = iar_intid(raw_iar);
+    if intid >= SPURIOUS_THRESHOLD {
+        AckResult::Spurious
+    } else if intid >= MAX_SUPPORTED_INTID {
+        AckResult::OutOfRange(intid)
+    } else {
+        AckResult::Handled(intid)
+    }
+}
+
+/// **WS-SM SM7.B.3**: the dispatch state machine, full-IAR form.  Differences from the pre-SM7.B masked form:
 ///
-/// Called from `handle_irq_per_core` in trap.rs. The dispatch callback
-/// receives the INTID and should handle the interrupt (e.g., reprogram
-/// timer, signal notification).
+/// * **EOI carries the full IAR** (INTID + source-CPU bits) — required
+///   by GIC-400 TRM §4.4.5 to deactivate the correct per-source SGI
+///   instance (see [`acknowledge_irq_raw`]); for non-SGI INTIDs bits
+///   `[12:10]` are RES0 in the IAR, so the write value is identical to
+///   the masked form's.
+/// * **The handler receives `(intid, source_cpu)`** so the trap layer
+///   can route SGIs through [`dispatch_sgi`] with genuine source
+///   attribution (the SM1.F.5 handler-table contract).
+///
+/// Ordering (AN8-C.1, preserved): EOI before `csdb` before handler.
+#[inline(always)]
+fn dispatch_irq_with_iar_inner<E, F>(raw_iar: u32, mut eoi: E, handler: F) -> bool
+where
+    E: FnMut(u32),
+    F: FnOnce(u32, u8),
+{
+    match classify_iar(raw_iar) {
+        AckResult::Spurious => false,
+        AckResult::Handled(intid) => {
+            // AK3-C.4 / AN8-C.1: EOI fires BEFORE the handler — with the
+            // FULL IAR value (GIC-400 TRM §4.4.5 SGI CPUID matching).
+            eoi(raw_iar);
+            // AG9-F: Speculation barrier resolves the classification
+            // check before running code that might materialise
+            // attacker-influenced data from the INTID.
+            crate::barriers::csdb();
+            handler(intid, iar_source_cpu(raw_iar));
+            true
+        }
+        AckResult::OutOfRange(_) => {
+            // AK3-C.4: EOI must fire for out-of-range INTIDs to close
+            // the interrupt cycle; no handler dispatch because the
+            // INTID is unsupported on this platform.
+            eoi(raw_iar);
+            crate::barriers::csdb();
+            true
+        }
+    }
+}
+
+/// **WS-SM SM7.B.3**: Handle an IRQ from the GIC with full-IAR
+/// preservation: acknowledge (raw) → EOI (raw) → dispatch with
+/// `(intid, source_cpu)`.
+///
+/// This is the IRQ entry the trap layer routes through
+/// (`handle_irq_per_core`): SGI dispatch with genuine `source_cpu`, and
+/// GICv2-correct SGI EOI (see [`acknowledge_irq_raw`]).
 ///
 /// # AN8-C (H-19) — Ordering rationale
 ///
@@ -1311,123 +1320,7 @@ pub const fn iar_source_cpu(iar: u32) -> u8 {
 /// Returns `true` if a real (non-spurious) interrupt was acknowledged;
 /// this includes both handled and out-of-range cases because both
 /// participate in the interrupt lifecycle (IAR read + EOI).
-/// WS-SM SM7.B: **deprecated in favour of [`dispatch_irq_with_iar`]** —
-/// this legacy form EOIs with the source-CPU bits masked to zero, which
-/// per GIC-400 TRM §4.4.5 strands per-source SGI instances active on
-/// any multi-core build (the defect the SM7.B trap-layer flip fixed).
-/// Correct only in single-core contexts where no SGI ever carries a
-/// non-zero source-CPU field.  No production caller remains; the tests
-/// that pin the legacy adapter's behaviour carry `#[allow(deprecated)]`.
-#[deprecated(note = "EOIs with masked source-CPU bits — strands per-source SGI \
-            instances on multi-core builds; use dispatch_irq_with_iar")]
-pub fn dispatch_irq<F: FnOnce(u32)>(handler: F) -> bool {
-    dispatch_irq_inner(
-        acknowledge_irq_classified(GICC_BASE),
-        |id| end_of_interrupt(GICC_BASE, id),
-        handler,
-    )
-}
-
-/// AN8-C.5 audit: pure dispatch state machine factored out of
-/// [`dispatch_irq`] so unit tests can substitute mock `eoi`/`handler`
-/// closures and observe the relative ordering of EOI vs. handler
-/// invocation. The production caller passes the real GIC EOI write and
-/// the kernel's handler closure; tests pass instrumented closures that
-/// record their relative call order via an `AtomicU32`.
 ///
-/// **Invariant**: this function is the SOLE definition of the dispatch
-/// state machine. `dispatch_irq` is a thin adapter that wires the GIC
-/// MMIO functions in. Refactoring this function therefore changes the
-/// observable ordering for both production and tests in lockstep —
-/// preventing the "test doesn't reflect production" drift.
-#[inline(always)]
-fn dispatch_irq_inner<E, F>(ack: AckResult, eoi: E, handler: F) -> bool
-where
-    E: FnMut(u32),
-    F: FnOnce(u32),
-{
-    // WS-SM SM7.B.3: the AckResult-shaped legacy adapter reconstructs a
-    // raw IAR with zero source-CPU bits (exactly what the pre-SM7.B
-    // masked path EOI'd with), so the observable behaviour of every
-    // existing caller and test is unchanged, while the state machine
-    // itself now has a single definition in
-    // [`dispatch_irq_with_iar_inner`].
-    let raw_iar = match ack {
-        AckResult::Handled(intid) | AckResult::OutOfRange(intid) => intid,
-        AckResult::Spurious => SPURIOUS_THRESHOLD,
-    };
-    dispatch_irq_with_iar_inner(raw_iar, eoi, |intid, _source_cpu| handler(intid))
-}
-
-/// **WS-SM SM7.B.3**: classify a FULL `GICC_IAR` value (the raw-IAR
-/// analogue of [`acknowledge_irq_classified`]) — classification uses
-/// the INTID field only; the source-CPU bits ride along untouched.
-#[inline(always)]
-pub const fn classify_iar(raw_iar: u32) -> AckResult {
-    let intid = iar_intid(raw_iar);
-    if intid >= SPURIOUS_THRESHOLD {
-        AckResult::Spurious
-    } else if intid >= MAX_SUPPORTED_INTID {
-        AckResult::OutOfRange(intid)
-    } else {
-        AckResult::Handled(intid)
-    }
-}
-
-/// **WS-SM SM7.B.3**: the dispatch state machine, full-IAR form — the
-/// SOLE definition ([`dispatch_irq_inner`] is a thin AckResult adapter
-/// over it).  Differences from the pre-SM7.B masked form:
-///
-/// * **EOI carries the full IAR** (INTID + source-CPU bits) — required
-///   by GIC-400 TRM §4.4.5 to deactivate the correct per-source SGI
-///   instance (see [`acknowledge_irq_raw`]); for non-SGI INTIDs bits
-///   `[12:10]` are RES0 in the IAR, so the write value is identical to
-///   the masked form's.
-/// * **The handler receives `(intid, source_cpu)`** so the trap layer
-///   can route SGIs through [`dispatch_sgi`] with genuine source
-///   attribution (the SM1.F.5 handler-table contract).
-///
-/// Ordering (AN8-C.1, preserved): EOI before `csdb` before handler.
-#[inline(always)]
-fn dispatch_irq_with_iar_inner<E, F>(raw_iar: u32, mut eoi: E, handler: F) -> bool
-where
-    E: FnMut(u32),
-    F: FnOnce(u32, u8),
-{
-    match classify_iar(raw_iar) {
-        AckResult::Spurious => false,
-        AckResult::Handled(intid) => {
-            // AK3-C.4 / AN8-C.1: EOI fires BEFORE the handler — with the
-            // FULL IAR value (GIC-400 TRM §4.4.5 SGI CPUID matching).
-            eoi(raw_iar);
-            // AG9-F: Speculation barrier resolves the classification
-            // check before running code that might materialise
-            // attacker-influenced data from the INTID.
-            crate::barriers::csdb();
-            handler(intid, iar_source_cpu(raw_iar));
-            true
-        }
-        AckResult::OutOfRange(_) => {
-            // AK3-C.4: EOI must fire for out-of-range INTIDs to close
-            // the interrupt cycle; no handler dispatch because the
-            // INTID is unsupported on this platform.
-            eoi(raw_iar);
-            crate::barriers::csdb();
-            true
-        }
-    }
-}
-
-/// **WS-SM SM7.B.3**: Handle an IRQ from the GIC with full-IAR
-/// preservation: acknowledge (raw) → EOI (raw) → dispatch with
-/// `(intid, source_cpu)`.
-///
-/// This is the production IRQ entry the trap layer routes through
-/// since SM7.B (superseding [`dispatch_irq`], which is retained as the
-/// masked-form adapter for its existing tests): it closes the two
-/// deferred SM1.F items at once — SGI dispatch with genuine
-/// `source_cpu`, and GICv2-correct SGI EOI (see
-/// [`acknowledge_irq_raw`]).
 pub fn dispatch_irq_with_iar<F: FnOnce(u32, u8)>(handler: F) -> bool {
     dispatch_irq_with_iar_inner(
         acknowledge_irq_raw(GICC_BASE),
@@ -1474,7 +1367,6 @@ mod tests {
             u64::from(MAX_INTID),
             crate::mmu::lean_boot_map_scalar("gicIntIds")
         );
-        assert_eq!(SPI_COUNT, MAX_INTID - 32);
     }
 
     #[test]
@@ -1589,19 +1481,6 @@ mod tests {
         init_gic();
     }
 
-    #[test]
-    #[allow(deprecated)]
-    fn dispatch_irq_calls_handler() {
-        // On non-aarch64, acknowledge_irq returns 0 (INTID 0, not spurious).
-        // Handler should be called with INTID 0.
-        let mut called_with = None;
-        let handled = dispatch_irq(|intid| {
-            called_with = Some(intid);
-        });
-        assert!(handled);
-        assert_eq!(called_with, Some(0));
-    }
-
     // ========================================================================
     // AN8-C (H-19): EOI-before-handler ordering tests
     //
@@ -1638,13 +1517,13 @@ mod tests {
         let clock = EventClock::new();
         let eoi_tick = AtomicU32::new(u32::MAX);
         let handler_tick = AtomicU32::new(u32::MAX);
-        let handled = dispatch_irq_inner(
-            AckResult::Handled(30),
+        let handled = dispatch_irq_with_iar_inner(
+            30,
             |id| {
                 assert_eq!(id, 30, "EOI must receive the Handled INTID");
                 eoi_tick.store(clock.tick(), Ordering::SeqCst);
             },
-            |id| {
+            |id, _| {
                 assert_eq!(id, 30, "handler must receive the Handled INTID");
                 handler_tick.store(clock.tick(), Ordering::SeqCst);
             },
@@ -1667,13 +1546,13 @@ mod tests {
         // stays zero.
         let eoi_count = AtomicU32::new(0);
         let handler_count = AtomicU32::new(0);
-        let handled = dispatch_irq_inner(
-            AckResult::OutOfRange(500),
+        let handled = dispatch_irq_with_iar_inner(
+            500,
             |id| {
                 assert_eq!(id, 500, "EOI must receive the OutOfRange raw INTID");
                 eoi_count.fetch_add(1, Ordering::SeqCst);
             },
-            |_id| {
+            |_id, _| {
                 handler_count.fetch_add(1, Ordering::SeqCst);
             },
         );
@@ -1699,12 +1578,12 @@ mod tests {
         // un-invoked.
         let eoi_count = AtomicU32::new(0);
         let handler_count = AtomicU32::new(0);
-        let handled = dispatch_irq_inner(
-            AckResult::Spurious,
+        let handled = dispatch_irq_with_iar_inner(
+            1023,
             |_id| {
                 eoi_count.fetch_add(1, Ordering::SeqCst);
             },
-            |_id| {
+            |_id, _| {
                 handler_count.fetch_add(1, Ordering::SeqCst);
             },
         );
@@ -1736,19 +1615,19 @@ mod tests {
         static EOI_FIRED_BEFORE_PANIC: AtomicU32 = AtomicU32::new(0);
         EOI_FIRED_BEFORE_PANIC.store(0, Ordering::SeqCst);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            dispatch_irq_inner(
-                AckResult::Handled(30),
+            dispatch_irq_with_iar_inner(
+                30,
                 |_id| {
                     EOI_FIRED_BEFORE_PANIC.fetch_add(1, Ordering::SeqCst);
                 },
-                |_id| {
+                |_id, _| {
                     panic!("simulated handler fault after EOI");
                 },
             )
         }));
         assert!(
             result.is_err(),
-            "handler panic must propagate up out of dispatch_irq_inner"
+            "handler panic must propagate up out of dispatch_irq_with_iar_inner"
         );
         assert_eq!(
             EOI_FIRED_BEFORE_PANIC.load(Ordering::SeqCst),
@@ -1756,46 +1635,6 @@ mod tests {
             "AN8-C.1: EOI must have fired exactly once BEFORE the \
              handler panic — the panic cannot un-fire it"
         );
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn dispatch_irq_real_calls_handler() {
-        // Smoke test: the production `dispatch_irq` (which wires
-        // `dispatch_irq_inner` to real GIC MMIO) calls the handler on
-        // the host where MMIO returns 0 (Handled(0)).
-        let calls = AtomicU32::new(0);
-        let handled = dispatch_irq(|_intid| {
-            calls.fetch_add(1, Ordering::SeqCst);
-        });
-        assert!(handled);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn dispatch_irq_real_handler_observes_intid() {
-        let seen = AtomicU32::new(u32::MAX);
-        let handled = dispatch_irq(|intid| {
-            seen.store(intid, Ordering::SeqCst);
-        });
-        assert!(handled);
-        assert_eq!(seen.load(Ordering::SeqCst), 0);
-    }
-
-    // Unwind safety smoke for the public `dispatch_irq` wrapper. AN8-C
-    // removed the EoiGuard RAII pattern; this test fails the build if
-    // a future refactor reintroduces an unwind-observable Drop side
-    // channel.
-    #[test]
-    #[allow(deprecated)]
-    fn dispatch_irq_real_handler_panic_propagates() {
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            dispatch_irq(|_intid| {
-                panic!("simulated handler fault");
-            });
-        }));
-        assert!(result.is_err(), "handler panic must propagate to caller");
     }
 
     // ========================================================================
@@ -2271,10 +2110,10 @@ mod tests {
     #[test]
     fn lookup_returns_none_for_out_of_range_intid() {
         // SM1.F.5: out-of-range INTID returns None defensively.
-        // Tests the GLOBAL wrapper; no state mutation needed.
-        assert!(lookup_sgi_handler(16).is_none());
-        assert!(lookup_sgi_handler(100).is_none());
-        assert!(lookup_sgi_handler(255).is_none());
+        let handlers = [None; 16];
+        assert!(lookup_sgi_handler_in(&handlers, 16).is_none());
+        assert!(lookup_sgi_handler_in(&handlers, 100).is_none());
+        assert!(lookup_sgi_handler_in(&handlers, 255).is_none());
     }
     // Note: a per-INTID "is-unregistered" test against the global
     // SGI_HANDLERS table would be race-prone under cargo test (any
@@ -2422,17 +2261,14 @@ mod tests {
 
     #[test]
     fn global_wrapper_routes_through_inner_form() {
-        // SM1.F.5 audit-pass-1: the global `dispatch_sgi` /
-        // `lookup_sgi_handler` wrappers must route through the
-        // `_in`-form helpers so production and test exercise the
+        // SM1.F.5 audit-pass-1: the global `dispatch_sgi` wrapper must
+        // route through the `_in`-form helper so production and test exercise the
         // same code path.
         //
         // We exercise the global wrappers on out-of-range INTIDs
         // (no global state mutation), which the `_in`-form helpers
         // handle identically.  This pins the wrapper-to-inner
         // delegation at the type/behaviour level.
-        assert!(lookup_sgi_handler(16).is_none());
-        assert!(lookup_sgi_handler(255).is_none());
         // Dispatching to an out-of-range INTID is a no-op (no panic).
         dispatch_sgi(16, 0);
         dispatch_sgi(255, 0);
@@ -2457,12 +2293,6 @@ mod tests {
         // SM1.F.5: pin the public registration ABI.  `unsafe fn`
         // pointer types pin the unsafe contract too.
         let _: unsafe fn(u8, SgiHandler) = register_sgi_handler;
-    }
-
-    #[test]
-    fn lookup_signature_pinned() {
-        // SM1.F.5: pin the public lookup ABI.
-        let _: fn(u8) -> Option<SgiHandler> = lookup_sgi_handler;
     }
 
     #[test]

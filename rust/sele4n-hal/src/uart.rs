@@ -44,10 +44,6 @@ mod regs {
 mod flags {
     /// Transmit FIFO Full.
     pub const TXFF: u32 = 1 << 5;
-    /// Receive FIFO Empty.
-    pub const RXFE: u32 = 1 << 4;
-    /// UART Busy transmitting data.
-    pub const BUSY: u32 = 1 << 3;
 }
 
 /// BCM2712 UART10 base address (Board.lean `uart0Base`; the two are held
@@ -207,22 +203,6 @@ impl Uart {
                 self.putc(b'\r');
             }
             self.putc(c);
-        }
-    }
-
-    /// Non-blocking receive. Returns `Some(byte)` if data is available.
-    pub fn getc(&self) -> Option<u8> {
-        if (self.read_reg(regs::UARTFR) & flags::RXFE) != 0 {
-            None
-        } else {
-            Some((self.read_reg(regs::UARTDR) & 0xFF) as u8)
-        }
-    }
-
-    /// Wait until the UART is no longer busy transmitting.
-    pub fn flush(&self) {
-        while (self.read_reg(regs::UARTFR) & flags::BUSY) != 0 {
-            core::hint::spin_loop();
         }
     }
 }
@@ -798,8 +778,6 @@ mod tests {
     #[test]
     fn flag_register_bits() {
         assert_eq!(flags::TXFF, 1 << 5);
-        assert_eq!(flags::RXFE, 1 << 4);
-        assert_eq!(flags::BUSY, 1 << 3);
     }
 
     // AK5-K (R-HAL-M10) + AN8-D (RUST-M02): `init_with_baud(0)` triggers

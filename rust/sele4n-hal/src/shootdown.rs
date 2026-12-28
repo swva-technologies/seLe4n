@@ -370,14 +370,6 @@ fn irq_ready_online() -> [bool; MAX_SECONDARY_CORES + 1] {
     ]
 }
 
-/// **WS-SM SM7.F.3**: has every IRQ-serviceable non-initiator core
-/// acknowledged round generation `gen`?  The initiator wait-loop's exit
-/// condition (plan §3.2 step 5; polled by SM7.B.5's bounded wait).
-#[inline]
-pub fn all_acked_for_round(gen: u64, initiator: usize) -> bool {
-    all_acked_for_round_in_slice(&SHOOTDOWN_ACK, gen, initiator, &irq_ready_online())
-}
-
 // ============================================================================
 // Tests
 // ============================================================================
@@ -513,18 +505,6 @@ pub fn round_lock_try_acquire() -> bool {
 /// publishes the completed round's writes to the next acquirer).
 pub fn round_lock_release() {
     round_lock_release_in(&SHOOTDOWN_ROUND_LOCK)
-}
-
-/// **WS-SM SM5.I**: is the global round lock currently held by **any**
-/// core?
-///
-/// Diagnostic only — the value is a snapshot and any caller that
-/// *acted* on it would be racing.  Not the lock-order tripwire's
-/// question (PR #889 review): that one is `round_lock_held_by`, which
-/// asks whether the *executing* core holds it.
-#[must_use]
-pub fn round_lock_is_held() -> bool {
-    SHOOTDOWN_ROUND_LOCK.load(Ordering::Acquire) != ROUND_LOCK_FREE
 }
 
 /// **PR #889 review**: does core `core` hold the global round lock?
@@ -844,13 +824,6 @@ pub fn publish_round_ops_in(mb: &ShootdownOpMailbox, ops: &[ShootdownOp], gen: u
 #[inline]
 pub fn current_generation_in(mb: &ShootdownOpMailbox) -> u64 {
     mb.generation.load(Ordering::Acquire)
-}
-
-/// **WS-SM SM7.F.3**: the round generation currently published in the
-/// global mailbox.
-#[inline]
-pub fn current_generation() -> u64 {
-    current_generation_in(&SHOOTDOWN_OPS)
 }
 
 /// **WS-SM SM7.B** (testable inner form): read a stable snapshot of an
@@ -1443,7 +1416,12 @@ mod tests {
         }
         // Generation 0 is trivially satisfied — the first wait before any
         // round would exit at once rather than deadlock.
-        assert!(all_acked_for_round(0, 0));
+        assert!(all_acked_for_round_in_slice(
+            &SHOOTDOWN_ACK,
+            0,
+            0,
+            &irq_ready_online()
+        ));
     }
 
     #[test]
@@ -2106,7 +2084,7 @@ mod tests {
     fn handler_acks_executing_core() {
         tlb_shootdown_req_handler(TLB_SHOOTDOWN_REQ_INTID, 2);
         assert!(
-            acked_gen(0) >= current_generation(),
+            acked_gen(0) >= current_generation_in(&SHOOTDOWN_OPS),
             "the handler acknowledges at least the published generation"
         );
     }
@@ -2438,7 +2416,7 @@ mod tests {
         // dispatch through the table: the handler runs (host: no-op
         // flush + ack of core 0) without panicking.
         crate::gic::dispatch_sgi_in(&table, TLB_SHOOTDOWN_REQ_INTID, 3);
-        assert!(acked_gen(0) >= current_generation());
+        assert!(acked_gen(0) >= current_generation_in(&SHOOTDOWN_OPS));
     }
 
     /// SM7.B.2: the boot core is always in the online mask.

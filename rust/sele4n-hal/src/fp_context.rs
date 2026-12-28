@@ -182,15 +182,6 @@ pub fn stage_context_in(buffers: &FpBuffers, core: usize, words: &FpContextWords
     }
 }
 
-/// **WS-BP BP7.9**: stage the executing PE's load, the whole context in one
-/// call (`Platform.FFI.ffiFpStageContext`).  A core past the buffers is a
-/// kernel defect, so it halts the system rather than loading nothing.
-pub fn stage_context(words: &FpContextWords) {
-    if !stage_context_in(&LOAD, core_index(), words) {
-        crate::gic::halt_all();
-    }
-}
-
 /// **WS-BP BP7.9**: load the executing PE's staged context into its FP/SIMD
 /// registers (`Platform.FFI.ffiFpLoadCommit`).
 ///

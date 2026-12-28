@@ -359,9 +359,10 @@ impl AllocationSizes {
 }
 
 impl HeapStats {
-    /// Successful allocations on every core.
+    /// Successful allocations on every core (the host tests' total).
+    #[cfg(test)]
     #[must_use]
-    pub fn allocations(&self) -> u64 {
+    pub(crate) fn allocations(&self) -> u64 {
         self.allocations_by_core.iter().sum()
     }
 }

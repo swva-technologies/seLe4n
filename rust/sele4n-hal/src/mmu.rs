@@ -547,10 +547,11 @@ pub const KERNEL_RESERVED_END: u64 = crate::board::BOARD.kernel_reserved_end;
 pub const KERNEL_RESERVED_BASE: u64 = crate::board::BOARD.ram_base;
 
 /// **WS-BP BP8.1**: is `addr` inside the kernel's reserved extent
-/// `[KERNEL_RESERVED_BASE, KERNEL_RESERVED_END)`?  The one spelling of the
-/// question: an address below the base wraps to above the extent's length.
+/// `[KERNEL_RESERVED_BASE, KERNEL_RESERVED_END)`?  An address below the base
+/// wraps to above the extent's length.  The `virt` host tests' question.
+#[cfg(all(test, feature = "board_qemu_virt"))]
 #[must_use]
-pub const fn in_kernel_reserved_extent(addr: u64) -> bool {
+pub(crate) const fn in_kernel_reserved_extent(addr: u64) -> bool {
     addr.wrapping_sub(KERNEL_RESERVED_BASE) < KERNEL_RESERVED_END - KERNEL_RESERVED_BASE
 }
 
@@ -682,10 +683,11 @@ pub enum BootMapping {
 }
 
 impl BootMapping {
-    /// Is this Normal (cacheable RAM), whatever its permissions?  The Lean map
-    /// has one kind of RAM; the boot map's three are its permissions.
+    /// Normal memory, whatever its permissions: the host tests' question
+    /// (the boot map's three Normal kinds are its permissions).
+    #[cfg(test)]
     #[must_use]
-    pub const fn is_normal(self) -> bool {
+    pub(crate) const fn is_normal(self) -> bool {
         matches!(
             self,
             BootMapping::KernelText | BootMapping::KernelReadOnly | BootMapping::NormalRam

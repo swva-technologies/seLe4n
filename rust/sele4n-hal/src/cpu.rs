@@ -288,32 +288,6 @@ pub fn sev() {
     }
 }
 
-/// **WS-SM SM1.I.5**: Send Event Local — sets only the calling PE's
-/// local event register.
-///
-/// Useful for "first iteration falls through" patterns where the
-/// initial `wfe` after a spin-wait setup should observe a pre-set
-/// event so the loop runs at least one iteration before parking the
-/// PE.  Distinct from [`sev`], which broadcasts to every PE in the IS
-/// domain.
-///
-/// ARM ARM C6.2.244: SEVL sets only the local event register of the
-/// calling PE.
-///
-/// # Host (non-aarch64) behaviour
-///
-/// No-op.
-#[inline(always)]
-pub fn sevl() {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: SEVL is a hint instruction that only affects the
-        // local PE's event register.  Always safe at any execution
-        // level.  (ARM ARM C6.2.244)
-        unsafe { core::arch::asm!("sevl", options(nomem, nostack, preserves_flags)) }
-    }
-}
-
 /// **WS-SM SM1.I.3** (per-core IDLE thread Rust stub): park the calling
 /// core on `wfe` waiting for an event or interrupt.
 ///
@@ -376,18 +350,6 @@ pub fn wfi() {
     core::hint::spin_loop();
 }
 
-/// NOP — no operation hint instruction.
-///
-/// ARM ARM C6.2.202: NOP does nothing. Used for alignment or timing.
-#[inline(always)]
-pub fn nop() {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: NOP has no side effects. (ARM ARM C6.2.202)
-        unsafe { core::arch::asm!("nop", options(nomem, nostack, preserves_flags)) }
-    }
-}
-
 /// **WS-SM SM7.B.6 + SM7.B.7 — the fail-closed barrier's actual stop.**
 ///
 /// Park this PE permanently.  Never returns.
@@ -434,24 +396,6 @@ pub fn fatal_halt() -> ! {
              not be completed; continuing would be the SMP-C4 stale-TLB hazard"
         );
     }
-}
-
-/// Exception Return — returns from EL1 to the exception level recorded in
-/// SPSR_EL1, restoring PC from ELR_EL1.
-///
-/// ARM ARM C6.2.67: ERET restores PSTATE from SPSR and branches to ELR.
-///
-/// # Safety
-///
-/// Caller must ensure ELR_EL1 and SPSR_EL1 contain valid values for the
-/// target exception level. This function does not return.
-#[cfg(target_arch = "aarch64")]
-#[inline(always)]
-pub unsafe fn eret() -> ! {
-    // SAFETY: ERET transfers control to the address in ELR_EL1 with the
-    // processor state from SPSR_EL1. Caller guarantees valid state.
-    // (ARM ARM C6.2.67)
-    unsafe { core::arch::asm!("eret", options(noreturn)) }
 }
 
 /// Mask covering Aff0..Aff2 (bits [23:0]) of MPIDR_EL1.
@@ -517,33 +461,6 @@ const _: () = assert!(MPIDR_CORE_ID_MASK == 0x00FF_FFFF);
 // migration to ≥ 1.83 is tracked alongside the AN8-E (R-HAL-L8)
 // `mmio.rs` MSRV note; once it lands the static-ref check can be
 // re-instated for compile-time enforcement.
-
-/// Read the MPIDR_EL1 register to determine the current core ID.
-///
-/// AK5-I (R-HAL-M02/M09): Returns Aff1:Aff0 packed in bits [15:8] | [7:0].
-/// Previously only Aff0 was returned, which aliased secondary-cluster cores
-/// to the boot core on BCM2712 (2-cluster topology).
-///
-/// Use the result as an opaque core identifier; do not index arrays by it
-/// directly (the space is non-contiguous). Equality with `0` still means
-/// "cluster 0, core 0" and is the accepted primary-core identifier.
-///
-/// ARM ARM D17.2.98: MPIDR_EL1 Multiprocessor Affinity Register.
-#[inline(always)]
-pub fn current_core_id() -> u64 {
-    #[cfg(target_arch = "aarch64")]
-    {
-        let mpidr: u64;
-        // SAFETY: Reading MPIDR_EL1 is always safe at EL1. It is a read-only
-        // identification register. (ARM ARM D17.2.98)
-        unsafe {
-            core::arch::asm!("mrs {}, mpidr_el1", out(reg) mpidr, options(nomem, nostack, preserves_flags));
-        }
-        mpidr & MPIDR_CORE_ID_MASK
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    0
-}
 
 /// The EL0 access-enable bits of `CNTKCTL_EL1` the kernel sets: none.
 ///
@@ -667,13 +584,6 @@ mod tests {
                 "MPIDR {raw:#x} incorrectly alias to boot core"
             );
         }
-    }
-
-    #[test]
-    fn current_core_id_on_host() {
-        // On non-aarch64 hosts, current_core_id returns 0 (boot core alias).
-        #[cfg(not(target_arch = "aarch64"))]
-        assert_eq!(current_core_id(), 0);
     }
 
     // ========================================================================
@@ -807,15 +717,9 @@ mod tests {
     }
 
     #[test]
-    fn sevl_no_panic_on_host() {
-        sevl();
-    }
-
-    #[test]
     fn sev_signatures_pinned() {
         // ABI pin: changes to the signatures break this coercion.
         let _: fn() = sev;
-        let _: fn() = sevl;
     }
 
     #[test]

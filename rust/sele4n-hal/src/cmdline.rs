@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The DTB walker is reached from `extract_bootargs_into`, whose memory read
+// is compiled only for the kernel target; on the host it runs under the
+// unit tests alone.
+#![cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
 //! **WS-SM SM1.D**: DTB `/chosen/bootargs` command-line parser.
 //!
 //! At boot time U-Boot (or ARM Trusted Firmware) hands the kernel a
@@ -1165,7 +1169,7 @@ pub fn extract_bootargs_into(dtb_ptr: u64, buffer: &mut [u8]) -> &str {
     let result = {
         // Host-side stub: cargo tests never pass a non-zero `dtb_ptr`
         // (they use [`parse_cmdline`] directly or
-        // [`extract_bootargs_from_blob_into`] with a synthesised
+        // `bootargs_to_buffer` with a synthesised
         // buffer), so the unsafe slice construction would be UB.
         // Return empty deterministically.
         let _ = dtb_ptr;
@@ -1235,28 +1239,6 @@ pub(crate) unsafe fn dtb_blob_from_ptr<'a>(dtb_ptr: u64) -> Option<&'a [u8]> {
     // `validate_fdt_header` to cover the structure and strings blocks and
     // bounded above by `MAX_DTB_SIZE`.
     Some(unsafe { core::slice::from_raw_parts(dtb_ptr as *const u8, total) })
-}
-
-/// **WS-SM SM1.D.1**: Test-friendly entry point: extract bootargs
-/// from a DTB blob in memory (no raw pointer needed).
-///
-/// Unit tests use this to exercise the parser with synthesised DTBs
-/// — much cleaner than constructing a raw pointer from a `Vec<u8>` and
-/// calling [`extract_bootargs_into`].
-///
-/// The slice returned is into `buffer`, so the buffer's lifetime
-/// drives the returned `&str`.
-///
-/// Audit-pass-1: blobs larger than [`MAX_DTB_SIZE`] are rejected with
-/// an empty result, matching the [`extract_bootargs_into`] safety
-/// bound on aarch64.  This keeps the two entry points behaviourally
-/// symmetric — a unit test cannot bypass the bound the production
-/// path enforces.
-pub fn extract_bootargs_from_blob_into<'b>(blob: &[u8], buffer: &'b mut [u8]) -> &'b str {
-    if blob.len() > MAX_DTB_SIZE {
-        return "";
-    }
-    bootargs_to_buffer(blob, buffer)
 }
 
 /// **WS-SM SM1.D.1**: Internal helper: walk a DTB blob, locate
@@ -1869,10 +1851,10 @@ mod tests {
 
     #[test]
     fn extract_bootargs_from_synthesised_dtb_into_buffer() {
-        // SM1.D.1: end-to-end through extract_bootargs_from_blob_into.
+        // SM1.D.1: end-to-end through bootargs_to_buffer.
         let dtb = build_dtb_with_bootargs(b"smp_enabled=false");
         let mut buf = [0u8; 64];
-        let bootargs = extract_bootargs_from_blob_into(&dtb, &mut buf);
+        let bootargs = bootargs_to_buffer(&dtb, &mut buf);
         assert_eq!(bootargs, "smp_enabled=false");
     }
 
@@ -1881,7 +1863,7 @@ mod tests {
         // SM1.D.1 + SM1.D.2: full pipeline ending in CmdlineConfig.
         let dtb = build_dtb_with_bootargs(b"smp_enabled=false smp_max_cores=2");
         let mut buf = [0u8; 64];
-        let bootargs = extract_bootargs_from_blob_into(&dtb, &mut buf);
+        let bootargs = bootargs_to_buffer(&dtb, &mut buf);
         let cfg = parse_cmdline(bootargs);
         assert!(!cfg.smp_enabled);
         assert_eq!(cfg.smp_max_cores, 2);
@@ -1933,7 +1915,7 @@ mod tests {
         // (unknown keys ignored, malformed values keep defaults).
         let dtb = build_dtb_with_bootargs(b"smp_enabled=false");
         let mut tiny_buf = [0u8; 4];
-        let bootargs = extract_bootargs_from_blob_into(&dtb, &mut tiny_buf);
+        let bootargs = bootargs_to_buffer(&dtb, &mut tiny_buf);
         // First 4 chars of "smp_enabled=false" = "smp_"
         assert_eq!(bootargs, "smp_");
     }
@@ -1943,7 +1925,7 @@ mod tests {
         // SM1.D.1: zero-length buffer → empty (defensive).
         let dtb = build_dtb_with_bootargs(b"smp_enabled=false");
         let mut empty_buf = [0u8; 0];
-        let bootargs = extract_bootargs_from_blob_into(&dtb, &mut empty_buf);
+        let bootargs = bootargs_to_buffer(&dtb, &mut empty_buf);
         assert_eq!(bootargs, "");
     }
 
@@ -1956,7 +1938,7 @@ mod tests {
                           unknown_option=value debug log_level=info";
         let dtb = build_dtb_with_bootargs(realistic);
         let mut buf = [0u8; MAX_BOOTARGS_LEN];
-        let bootargs = extract_bootargs_from_blob_into(&dtb, &mut buf);
+        let bootargs = bootargs_to_buffer(&dtb, &mut buf);
         let cfg = parse_cmdline(bootargs);
         assert!(cfg.smp_enabled);
         assert_eq!(cfg.smp_max_cores, 4);
@@ -2232,47 +2214,6 @@ mod tests {
             find_bootargs_in_dtb(&blob).is_some(),
             "DTB at the parser's exact version must remain accepted"
         );
-    }
-
-    /// **Audit-pass-1 regression**: when read directly from a blob
-    /// larger than [`MAX_DTB_SIZE`], `extract_bootargs_from_blob_into`
-    /// must short-circuit to empty (defense-in-depth: mirrors the
-    /// aarch64 raw-pointer path's MAX_DTB_SIZE bound).
-    #[test]
-    fn extract_bootargs_from_oversize_blob_yields_empty() {
-        // Build a 2 MiB + 1-byte blob containing a valid DTB at
-        // the start (it would otherwise parse cleanly).  Even though
-        // the actual structure block is small, the blob length
-        // exceeds MAX_DTB_SIZE so we refuse to walk.
-        let mut blob = build_dtb_with_bootargs(b"smp_enabled=false");
-        blob.resize(MAX_DTB_SIZE + 1, 0u8);
-        let mut buf = [0u8; 64];
-        let bootargs = extract_bootargs_from_blob_into(&blob, &mut buf);
-        assert_eq!(
-            bootargs, "",
-            "blob > MAX_DTB_SIZE must yield empty (size guard)"
-        );
-    }
-
-    /// **Audit-pass-1 regression**: a blob exactly at
-    /// [`MAX_DTB_SIZE`] must still parse normally (boundary
-    /// condition of the size guard).
-    #[test]
-    fn extract_bootargs_from_blob_at_max_size_succeeds() {
-        // Smaller than MAX_DTB_SIZE — we can't actually allocate
-        // 2 MiB cheaply for every test run, so we test a blob whose
-        // size is well below the cap.  The boundary semantics are
-        // pinned by the inequality `blob.len() > MAX_DTB_SIZE` in
-        // the guard: `<=` always passes, `>` always fails.  We
-        // verify that a small blob still works:
-        let dtb = build_dtb_with_bootargs(b"smp_enabled=false");
-        assert!(
-            dtb.len() <= MAX_DTB_SIZE,
-            "synthesised DTB must fit within the size guard"
-        );
-        let mut buf = [0u8; 64];
-        let bootargs = extract_bootargs_from_blob_into(&dtb, &mut buf);
-        assert_eq!(bootargs, "smp_enabled=false");
     }
 
     /// **Audit-pass-1 sanity**: MAX_DTB_SIZE is set to a generous

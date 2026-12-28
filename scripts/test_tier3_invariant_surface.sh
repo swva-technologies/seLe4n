@@ -6500,13 +6500,9 @@ run_negative_check "INVARIANT" rg -n -U 'let irqs ← perCoreIrqCount core\n  le
 # The Rust half of the same relation: the subtype increments publish with
 # `Release` and the subtype loads take `Acquire`, so a snapshot read from
 # another PE sees the order the handler wrote.  The total stays `Relaxed`.
-# Per SITE, not per token: the same increment exists in the current-core and
-# the slice-addressed spelling, and one demoted to `Relaxed` must fail while
-# the other still carries `Release`.
+# Per SITE, not per token: each increment is pinned where it is written.
 run_check "INVARIANT" rg -n -U 'pub fn record_timer_tick\(\) -> u64 \{\n    current_per_cpu_stats\(\)\n        \.timer_tick_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
 run_check "INVARIANT" rg -n -U 'pub fn record_sgi_dispatch\(\) -> u64 \{\n    current_per_cpu_stats\(\)\n        \.sgi_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
-run_check "INVARIANT" rg -n -U 'pub fn record_timer_tick_in_slice\(slots: &\[PerCpuStats\], core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.timer_tick_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
-run_check "INVARIANT" rg -n -U 'pub fn record_sgi_dispatch_in_slice\(slots: &\[PerCpuStats\], core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.sgi_count\n        \.fetch_add\(1, Ordering::Release\)' rust/sele4n-hal/src/per_cpu_stats.rs
 run_check "INVARIANT" rg -n -U 'pub fn timer_tick_count_for\(core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.timer_tick_count\n        \.load\(Ordering::Acquire\)' rust/sele4n-hal/src/per_cpu_stats.rs
 run_check "INVARIANT" rg -n -U 'pub fn sgi_count_for\(core_id: usize\) -> u64 \{[^\n]*(\n([ \t][^\n]*)?)*?\.sgi_count\.load\(Ordering::Acquire\)' rust/sele4n-hal/src/per_cpu_stats.rs
 # NEGATIVE: a subtype increment that publishes nothing.
@@ -6690,7 +6686,6 @@ run_check "INVARIANT" bash -c "! rg -q 'STATUS: staged' SeLe4n/Kernel/Architectu
 # SM7.D.1 granularity contract: the page operand vs the line-granular IC IVAU.
 run_check "INVARIANT" rg -n '^theorem icacheLinesPerPage_covers_page($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^pub fn ic_invalidate_page_inner_shareable' rust/sele4n-hal/src/cache.rs
-run_check "INVARIANT" rg -n '^pub const ICACHE_LINES_PER_PAGE' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n 'fn test_ic_invalidate_page_line_count' rust/sele4n-hal/src/cache.rs
 # SM7.D.1 emission ledger: the runtime gets the model's exact operand.
 run_check "INVARIANT" rg -n '^  icacheOwedCode : UInt8 := 0$' SeLe4n/Model/State.lean
@@ -9395,7 +9390,6 @@ run_check "INVARIANT" rg -n '^board_qemu_virt = \[\]$' rust/sele4n-hal/Cargo.tom
 # The reserved extent sits at the base of the board's RAM, and the boot tables
 # put `l2_ram` at that gigabyte, never at index 0.
 run_check "INVARIANT" rg -n '^pub const KERNEL_RESERVED_BASE: u64 = crate::board::BOARD\.ram_base;$' rust/sele4n-hal/src/mmu.rs
-run_check "INVARIANT" rg -n -U '^pub const fn in_kernel_reserved_extent\(addr: u64\) -> bool \{\n    addr\.wrapping_sub\(KERNEL_RESERVED_BASE\) < KERNEL_RESERVED_END - KERNEL_RESERVED_BASE\n\}$' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n '^    tables\.l1\[RAM_GIB\] = table_descriptor\(base_pa, L2_RAM_TABLE\);$' rust/sele4n-hal/src/mmu.rs
 run_negative_check "INVARIANT" rg -n 'tables\.l1\[0\] = table_descriptor' rust/sele4n-hal/src/mmu.rs
 # The `virt` link script is derived from `link.ld`: three board lines rewritten

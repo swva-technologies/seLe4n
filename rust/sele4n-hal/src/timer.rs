@@ -57,10 +57,6 @@ pub const COUNTER_FREQ_HZ: u32 = 54_000_000;
 /// Default tick rate in Hz (1 ms ticks).
 pub const DEFAULT_TICK_HZ: u32 = 1000;
 
-/// Counter increments per tick at default rate: 54000000 / 1000 = 54000.
-/// Matches Lean `rpi5TimerConfig` `countsPerTick` computation.
-pub const COUNTS_PER_TICK: u32 = COUNTER_FREQ_HZ / DEFAULT_TICK_HZ;
-
 /// Global tick counter — the Rust-side shadow of the Lean model's
 /// `MachineState.timer`, incremented on each **committed** model-clock
 /// advance (via `ffi::ffi_timer_advance_tick_count`, driven by the Lean
@@ -109,18 +105,6 @@ pub fn set_comparator(value: u64) {
     crate::write_sysreg!("cntp_cval_el0", value);
 }
 
-/// Read the timer control register (CNTP_CTL_EL0).
-///
-/// Bit 0: ENABLE — timer enabled
-/// Bit 1: IMASK — interrupt mask (1 = masked)
-/// Bit 2: ISTATUS — interrupt status (read-only, 1 = condition met)
-///
-/// ARM ARM D13.8.4: CNTP_CTL_EL0.
-#[inline(always)]
-pub fn read_timer_ctl() -> u64 {
-    crate::read_sysreg!("cntp_ctl_el0")
-}
-
 /// Enable the timer: CNTP_CTL_EL0 = ENABLE=1, IMASK=0.
 ///
 /// After this, the timer will fire an interrupt when CNTPCT_EL0 >= CNTP_CVAL_EL0.
@@ -128,20 +112,6 @@ pub fn read_timer_ctl() -> u64 {
 pub fn enable_timer() {
     // Bit 0 = ENABLE = 1, Bit 1 = IMASK = 0
     crate::write_sysreg!("cntp_ctl_el0", 1u64);
-}
-
-/// Disable the timer: CNTP_CTL_EL0 = 0.
-#[inline(always)]
-pub fn disable_timer() {
-    crate::write_sysreg!("cntp_ctl_el0", 0u64);
-}
-
-/// Check if the timer interrupt is pending.
-///
-/// Returns `true` if CNTP_CTL_EL0.ISTATUS = 1 (counter >= comparator).
-#[inline(always)]
-pub fn is_timer_pending() -> bool {
-    (read_timer_ctl() & (1 << 2)) != 0
 }
 
 // ============================================================================
@@ -529,12 +499,6 @@ mod tests {
     fn timer_frequency_matches_board_lean() {
         // Board.lean: timerFrequencyHz := 54000000
         assert_eq!(COUNTER_FREQ_HZ, 54_000_000);
-    }
-
-    #[test]
-    fn counts_per_tick_at_1khz() {
-        // 54 MHz / 1000 Hz = 54000 counts per tick
-        assert_eq!(COUNTS_PER_TICK, 54_000);
     }
 
     #[test]

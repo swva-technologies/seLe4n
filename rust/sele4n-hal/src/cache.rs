@@ -76,85 +76,6 @@ pub fn verify_cache_line_stride_or_halt(halt: fn() -> !) {
     }
 }
 
-/// Clean and Invalidate by VA to Point of Coherency (DC CIVAC).
-///
-/// Writes back dirty data to the Point of Coherency and invalidates the
-/// cache line. Required before DMA reads (ensures device sees latest data)
-/// and after page table updates (ensures all agents see the update).
-///
-/// ARM ARM C6.2.60: DC CIVAC, Xt
-#[inline(always)]
-pub fn dc_civac(addr: u64) {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: DC CIVAC operates on the cache line containing `addr`.
-        // It writes dirty data back and invalidates — no corruption if the
-        // address is valid. (ARM ARM C6.2.60)
-        unsafe {
-            core::arch::asm!("dc civac, {0}", in(reg) addr, options(nostack, preserves_flags));
-        }
-    }
-    let _ = addr;
-}
-
-/// Clean by VA to Point of Coherency (DC CVAC).
-///
-/// Writes back dirty data without invalidating. Used when data must be
-/// visible to other agents but the cache line should remain valid.
-///
-/// ARM ARM C6.2.61: DC CVAC, Xt
-#[inline(always)]
-pub fn dc_cvac(addr: u64) {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: DC CVAC writes back dirty data without invalidating.
-        // Safe for any valid address. (ARM ARM C6.2.61)
-        unsafe {
-            core::arch::asm!("dc cvac, {0}", in(reg) addr, options(nostack, preserves_flags));
-        }
-    }
-    let _ = addr;
-}
-
-/// Invalidate by VA to Point of Coherency (DC IVAC).
-///
-/// Discards the cache line without writing back. Use with caution — only
-/// safe when the cache line is known to not contain dirty data (e.g.,
-/// after DMA write completes, the device has written the authoritative copy).
-///
-/// ARM ARM C6.2.62: DC IVAC, Xt
-#[inline(always)]
-pub fn dc_ivac(addr: u64) {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: DC IVAC discards cache data. Caller must ensure no dirty
-        // data is lost. (ARM ARM C6.2.62)
-        unsafe {
-            core::arch::asm!("dc ivac, {0}", in(reg) addr, options(nostack, preserves_flags));
-        }
-    }
-    let _ = addr;
-}
-
-/// Zero by VA (DC ZVA).
-///
-/// Zeroes a cache-line-sized block of memory. On Cortex-A76, this is 64 bytes.
-/// Much faster than store-based zeroing for large regions.
-///
-/// ARM ARM C6.2.62: DC ZVA, Xt
-#[inline(always)]
-pub fn dc_zva(addr: u64) {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: DC ZVA zeroes a naturally aligned cache-line block.
-        // The address should be cache-line aligned. (ARM ARM C6.2.62)
-        unsafe {
-            core::arch::asm!("dc zva, {0}", in(reg) addr, options(nostack));
-        }
-    }
-    let _ = addr;
-}
-
 /// Invalidate all instruction caches to Point of Unification (IC IALLU).
 ///
 /// Invalidates all instruction cache entries. Required after code
@@ -198,13 +119,6 @@ pub fn ic_ialluis() {
 /// maintenance operand (`ICacheInvalidation::IvauPage`).  Pinned against the
 /// Lean `Architecture.pageBytes`.
 pub const PAGE_SIZE: u64 = 4096;
-
-/// **WS-SM SM7.D.1**: how many `IC IVAU` instructions cover one page.
-///
-/// The expansion factor between the model's page-granular operand and the
-/// architecture's line-granular instruction.  Pinned against the Lean
-/// `Architecture.icacheLinesPerPage` (and its `…_covers_page` theorem).
-pub const ICACHE_LINES_PER_PAGE: u64 = PAGE_SIZE / CACHE_LINE_SIZE;
 
 /// **WS-SM SM7.D.1**: Invalidate one instruction-cache line by VA to Point of
 /// Unification (IC IVAU) — the bare instruction, no barriers.
@@ -630,22 +544,6 @@ pub fn cache_range(op: fn(u64), start: u64, end: u64) {
     memory_fence();
 }
 
-/// Clean and invalidate a range of data cache lines (convenience wrapper).
-pub fn clean_invalidate_range(start: u64, end: u64) {
-    cache_range(dc_civac, start, end);
-}
-
-/// Clean a range of data cache lines (convenience wrapper).
-pub fn clean_range(start: u64, end: u64) {
-    cache_range(dc_cvac, start, end);
-}
-
-/// Invalidate a range of data cache lines (convenience wrapper).
-/// CAUTION: Discards dirty data. Only use when dirty data loss is acceptable.
-pub fn invalidate_range(start: u64, end: u64) {
-    cache_range(dc_ivac, start, end);
-}
-
 /// AK5-D.1: Clean a contiguous range of addresses by VA to the Point of
 /// Coherency.
 ///
@@ -736,26 +634,6 @@ mod tests {
     }
 
     #[test]
-    fn test_dc_civac_compiles() {
-        dc_civac(0x1000);
-    }
-
-    #[test]
-    fn test_dc_cvac_compiles() {
-        dc_cvac(0x1000);
-    }
-
-    #[test]
-    fn test_dc_ivac_compiles() {
-        dc_ivac(0x1000);
-    }
-
-    #[test]
-    fn test_dc_zva_compiles() {
-        dc_zva(0x1000);
-    }
-
-    #[test]
     fn test_ic_iallu_compiles() {
         ic_iallu();
     }
@@ -768,8 +646,8 @@ mod tests {
     #[test]
     fn test_cache_range_empty() {
         // Should not panic on empty range
-        cache_range(dc_civac, 0x2000, 0x1000);
-        cache_range(dc_civac, 0x1000, 0x1000);
+        cache_range(dc_cvau, 0x2000, 0x1000);
+        cache_range(dc_cvau, 0x1000, 0x1000);
     }
 
     #[test]
@@ -806,7 +684,7 @@ mod tests {
     #[test]
     fn test_cache_range_single_line() {
         // Single cache line
-        cache_range(dc_civac, 0x1000, 0x1001);
+        cache_range(dc_cvau, 0x1000, 0x1001);
     }
 
     #[test]
@@ -814,17 +692,7 @@ mod tests {
         // Start not aligned — should round down
         // 0x1020 rounds down to 0x1000 (64-byte aligned)
         // Range covers 0x1000..0x1080 → 2 cache lines
-        cache_range(dc_civac, 0x1020, 0x1080);
-    }
-
-    #[test]
-    fn test_clean_invalidate_range() {
-        clean_invalidate_range(0x1000, 0x2000);
-    }
-
-    #[test]
-    fn test_clean_range() {
-        clean_range(0x1000, 0x2000);
+        cache_range(dc_cvau, 0x1020, 0x1080);
     }
 
     // WS-SM SM7.D.1: instruction-cache maintenance primitives.
@@ -856,7 +724,7 @@ mod tests {
             let end = aligned.saturating_add(PAGE_SIZE);
             let mut n = 0usize;
             while addr < end {
-                assert!(n < out.len(), "page loop exceeded ICACHE_LINES_PER_PAGE");
+                assert!(n < out.len(), "page loop exceeded one page of lines");
                 out[n] = addr;
                 n += 1;
                 addr = addr.saturating_add(CACHE_LINE_SIZE);
@@ -865,8 +733,8 @@ mod tests {
         }
         let mut lines = [0u64; 64];
         let n = lines_for_page(0x4000, &mut lines);
-        assert_eq!(n as u64, ICACHE_LINES_PER_PAGE);
-        assert_eq!(ICACHE_LINES_PER_PAGE, 64);
+        assert_eq!(n as u64, PAGE_SIZE / CACHE_LINE_SIZE);
+        assert_eq!(n, 64);
         assert_eq!(lines[0], 0x4000);
         assert_eq!(lines[n - 1], 0x4000 + PAGE_SIZE - CACHE_LINE_SIZE);
         // No gaps: consecutive entries are exactly one cache line apart.
@@ -939,13 +807,6 @@ mod tests {
         clean_range_pou_then_invalidate_all_inner_shareable(0x1000, 0);
         // Saturating arithmetic keeps a near-u64::MAX base terminating.
         clean_range_pou_then_invalidate_all_inner_shareable(u64::MAX - 128, 4096);
-    }
-
-    #[test]
-    fn test_page_and_line_constants_agree() {
-        // Pinned against the Lean `Architecture.icacheLinesPerPage_covers_page`.
-        assert_eq!(ICACHE_LINES_PER_PAGE * CACHE_LINE_SIZE, PAGE_SIZE);
-        assert_eq!(PAGE_SIZE, 4096);
     }
 
     #[test]
@@ -1062,7 +923,7 @@ mod tests {
     fn test_cache_range_empty_uses_memory_fence() {
         // Empty range → cache_range delegates to memory_fence; both behave
         // identically on host. This test documents the invariant.
-        cache_range(dc_civac, 0x1000, 0x1000);
+        cache_range(dc_cvau, 0x1000, 0x1000);
         memory_fence();
     }
 }

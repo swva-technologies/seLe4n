@@ -456,79 +456,6 @@ pub fn bring_up_secondaries_inner(
     online
 }
 
-/// AN9-J: bring up all secondary cores listed in
-/// [`SECONDARY_MPIDR_TABLE`] using the global static state.
-///
-/// Production-path entry point.  Calls [`bring_up_secondaries_inner`]
-/// with the global atomics; tests use the inner form with local
-/// state to avoid global-state races under parallel cargo test.
-///
-/// Returns the number of secondaries successfully brought up.
-pub fn bring_up_secondaries(permit: crate::lean_entry::SecondaryReleasePermit) -> u32 {
-    bring_up_secondaries_inner(
-        permit,
-        &SMP_ENABLED,
-        &CORE_READY,
-        &SECONDARY_CORES_ONLINE,
-        &SECONDARY_MPIDR_TABLE,
-    )
-}
-
-/// **WS-SM SM1.D.6**: bring up secondary cores subject to an upper
-/// bound on the total number of cores online.
-///
-/// Used by `boot.rs::rust_boot_main` Phase 5 when a `smp_max_cores=N`
-/// option appears on the kernel command line.  Lets operators boot
-/// with fewer cores than the platform supports — useful for:
-///
-///   - QEMU `-smp 2` regression testing without touching this
-///     binary's `MAX_SECONDARY_CORES` constant.
-///   - Single-secondary diagnostic boots (`smp_max_cores=2`) when
-///     hunting a multi-core bug.
-///   - Hardware bring-up on a partial production board where one
-///     core has failed.
-///
-/// ## Semantics
-///
-/// The argument names a **total core count** (including the boot
-/// core), not a secondary count.  Translation:
-///
-///   - `max_cores = 0` → no cores brought up (returns 0).
-///   - `max_cores = 1` → boot core only; no secondaries (returns 0).
-///   - `max_cores = N (2..=MAX_SECONDARY_CORES + 1)` → bring up
-///     `N - 1` secondaries from the head of the MPIDR table.
-///   - `max_cores > MAX_SECONDARY_CORES + 1` → saturated to
-///     `MAX_SECONDARY_CORES + 1` (the platform bound; defensive
-///     against caller-side parsing errors).
-///
-/// Returns the number of secondaries actually brought up (NOT the
-/// total core count — same return shape as
-/// [`bring_up_secondaries`]).
-///
-/// ## Why a separate function vs adding a parameter to
-/// [`bring_up_secondaries`]
-///
-/// The pre-existing `bring_up_secondaries()` is the
-/// no-limit / full-platform call site preserved for callers that
-/// don't need command-line-driven configuration.  The two entry
-/// points are otherwise identical in semantics; mechanical
-/// refactors should NOT collapse them into one with a default
-/// argument since `bring_up_secondaries` is already in the public
-/// API and renaming it would break downstream consumers.
-pub fn bring_up_secondaries_with_limit(
-    permit: crate::lean_entry::SecondaryReleasePermit,
-    max_cores: usize,
-) -> u32 {
-    bring_up_secondaries_with_limit_inner(
-        permit,
-        max_cores,
-        &SMP_ENABLED,
-        &CORE_READY,
-        &SECONDARY_CORES_ONLINE,
-        &SECONDARY_MPIDR_TABLE,
-    )
-}
-
 /// **WS-SM SM1.D.6 audit-pass-1** (test-isolation form): the inner
 /// implementation of [`bring_up_secondaries_with_limit`] taking
 /// explicit state references.
@@ -1360,15 +1287,6 @@ mod tests {
     // exhaustive layout/behaviour tests live in `per_cpu::tests`.
 
     #[test]
-    fn back_compat_per_cpu_data_re_export_resolves() {
-        // The re-exports in this module make `crate::smp::PerCpuData`
-        // and friends point at `crate::per_cpu::*` — proven by
-        // constructing a value via the legacy path and inspecting it.
-        let pcd: PerCpuData = PerCpuData::zero();
-        assert_eq!(pcd.core_id, 0);
-    }
-
-    #[test]
     fn back_compat_per_cpu_data_static_re_export_resolves() {
         // The `PER_CPU_DATA` static is reachable via both
         // `crate::per_cpu::PER_CPU_DATA` and `crate::smp::PER_CPU_DATA`.
@@ -1895,32 +1813,6 @@ mod tests {
         assert_eq!(online, 0);
     }
 
-    #[test]
-    fn with_limit_function_resolves_via_crate_smp() {
-        // SM1.D.6: the public function exists and has the documented
-        // signature `fn(SecondaryReleasePermit, usize) -> u32` (the permit
-        // since WS-BP BP4.2).  Pinning the signature at the type-system level
-        // catches a future PR that renames or re-types it.
-        let _: fn(SecondaryReleasePermit, usize) -> u32 = bring_up_secondaries_with_limit;
-    }
-
-    #[test]
-    fn with_limit_callable_on_host_via_global_state() {
-        // SM1.D.6: the helper compiles and runs on host via the
-        // global statics.  We invoke it with `max_cores = 1` (no
-        // secondaries spawned, no global atomic perturbations) so
-        // the global SMP_ENABLED atomic must be false at module load
-        // for the call to return 0 deterministically.
-        //
-        // Note: this test races with other cargo tests that mutate
-        // the global SMP_ENABLED.  We avoid the race by reading the
-        // result behaviour: with max_cores = 1, secondaries_to_spawn
-        // = 0 and the inner loop is empty regardless of the
-        // SMP_ENABLED state.
-        let result = bring_up_secondaries_with_limit(SecondaryReleasePermit::no_lean_kernel(), 1);
-        assert_eq!(result, 0);
-    }
-
     // ========================================================================
     // WS-SM SM1.D.6 audit-pass-1 — bring_up_secondaries_with_limit_inner
     //
@@ -2110,43 +2002,6 @@ mod tests {
     // against.
     // ========================================================================
 
-    /// Cross-core stats accumulation: every secondary's
-    /// `record_irq_dispatch_in_slice` writes its own slot without
-    /// aliasing the boot slot or other secondaries.
-    #[test]
-    fn per_core_stats_no_cross_slot_aliasing() {
-        let slots = [
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-        ];
-        // Simulate every core incrementing a different counter
-        // category (the "no two cores share a counter" property).
-        let _ = crate::per_cpu_stats::record_irq_dispatch_in_slice(&slots, 0);
-        let _ = crate::per_cpu_stats::record_timer_tick_in_slice(&slots, 1);
-        let _ = crate::per_cpu_stats::record_sgi_dispatch_in_slice(&slots, 2);
-        let _ = crate::per_cpu_stats::record_irq_dispatch_in_slice(&slots, 3);
-        let _ = crate::per_cpu_stats::record_irq_dispatch_in_slice(&slots, 3);
-        // Slot 0: irq_count = 1, other counters = 0.
-        assert_eq!(slots[0].irq_count.load(Ordering::Relaxed), 1);
-        assert_eq!(slots[0].timer_tick_count.load(Ordering::Relaxed), 0);
-        assert_eq!(slots[0].sgi_count.load(Ordering::Relaxed), 0);
-        // Slot 1: timer_tick_count = 1, irq_count = 0 (inner form
-        // does not auto-increment irq_count).
-        assert_eq!(slots[1].timer_tick_count.load(Ordering::Relaxed), 1);
-        assert_eq!(slots[1].irq_count.load(Ordering::Relaxed), 0);
-        assert_eq!(slots[1].sgi_count.load(Ordering::Relaxed), 0);
-        // Slot 2: sgi_count = 1.
-        assert_eq!(slots[2].sgi_count.load(Ordering::Relaxed), 1);
-        assert_eq!(slots[2].irq_count.load(Ordering::Relaxed), 0);
-        assert_eq!(slots[2].timer_tick_count.load(Ordering::Relaxed), 0);
-        // Slot 3: irq_count = 2.
-        assert_eq!(slots[3].irq_count.load(Ordering::Relaxed), 2);
-        assert_eq!(slots[3].timer_tick_count.load(Ordering::Relaxed), 0);
-        assert_eq!(slots[3].sgi_count.load(Ordering::Relaxed), 0);
-    }
-
     /// PSCI context_id validator's cross-core dispatch: each
     /// secondary's primary-emitted context_id maps to its expected
     /// core_idx with no aliasing.
@@ -2254,61 +2109,6 @@ mod tests {
         assert_eq!(count.load(Ordering::Acquire), MAX_SECONDARY_CORES as u32);
     }
 
-    /// Per-core stats: the cumulative total across all slots equals
-    /// the sum of individual `record_*_in_slice` calls.
-    #[test]
-    fn per_core_stats_total_equals_sum() {
-        let slots = [
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-        ];
-        // Simulate: each core processes a different IRQ count.
-        let counts = [3u64, 5, 7, 11]; // arbitrary distinct values
-        for (idx, &n) in counts.iter().enumerate() {
-            for _ in 0..n {
-                let _ = crate::per_cpu_stats::record_irq_dispatch_in_slice(&slots, idx);
-            }
-        }
-        let mut total = 0u64;
-        for (idx, &expected) in counts.iter().enumerate() {
-            let actual = slots[idx].irq_count.load(Ordering::Relaxed);
-            assert_eq!(actual, expected, "slot {} count mismatch", idx);
-            total += actual;
-        }
-        assert_eq!(total, counts.iter().sum::<u64>());
-    }
-
-    /// Cross-core SGI INTID accumulation: every kernel-reserved SGI
-    /// (SM0.H, INTIDs 0..4) per-core dispatch is recorded.
-    #[test]
-    fn per_core_sgi_dispatch_kernel_reserved_intids() {
-        let slots = [
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-        ];
-        // Simulate: each core receives all 5 kernel-reserved SGIs.
-        for core_idx in 0..4 {
-            for _intid in 0u8..5 {
-                let _ = crate::per_cpu_stats::record_sgi_dispatch_in_slice(&slots, core_idx);
-            }
-        }
-        for (idx, slot) in slots.iter().enumerate() {
-            assert_eq!(
-                slot.sgi_count.load(Ordering::Relaxed),
-                5,
-                "slot {} should have 5 SGIs",
-                idx
-            );
-            // Cross-counter independence.
-            assert_eq!(slot.irq_count.load(Ordering::Relaxed), 0);
-            assert_eq!(slot.timer_tick_count.load(Ordering::Relaxed), 0);
-        }
-    }
-
     /// `bring_up_secondaries_with_limit_inner`'s per-core dispatch
     /// honours the limit boundary: passing `max_cores = i` brings
     /// up exactly `i - 1` secondaries (boot core is included in the
@@ -2331,65 +2131,6 @@ mod tests {
                 online, expected,
                 "limit {} should bring up {} secondaries (got {})",
                 limit, expected, online
-            );
-        }
-    }
-
-    /// Composition: per-core bring-up + per-core stats accumulation +
-    /// validator dispatch all compose without inter-test
-    /// contamination.  This is the canonical "end-to-end on host"
-    /// scenario.
-    #[test]
-    fn full_cross_core_composition() {
-        // Step 1: bring up all secondaries with local state.
-        let (enabled, ready, count) = fresh_local_state();
-        enabled.store(true, Ordering::Release);
-        let online = bring_up_secondaries_inner(
-            SecondaryReleasePermit::no_lean_kernel(),
-            &enabled,
-            &ready,
-            &count,
-            &SECONDARY_MPIDR_TABLE,
-        );
-        assert_eq!(online, MAX_SECONDARY_CORES as u32);
-
-        // Step 2: validate every primary-emitted context_id.
-        for idx in 0..MAX_SECONDARY_CORES {
-            let context_id = (idx as u64) + 1;
-            let validated = validate_secondary_context_id(context_id);
-            assert_eq!(validated, Some(idx + 1));
-        }
-
-        // Step 3: simulate per-core stats accumulation for the
-        // newly-online cores.
-        let slots = [
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-            crate::per_cpu_stats::PerCpuStats::zero(),
-        ];
-        for core_idx in 1..=MAX_SECONDARY_CORES {
-            // Each core takes its first timer tick.
-            let _ = crate::per_cpu_stats::record_irq_dispatch_in_slice(&slots, core_idx);
-            let _ = crate::per_cpu_stats::record_timer_tick_in_slice(&slots, core_idx);
-        }
-
-        // Step 4: verify every brought-up core has stats > 0; boot
-        // core (slot 0) has stats = 0 because it didn't run the
-        // simulated tick path.
-        assert_eq!(slots[0].irq_count.load(Ordering::Relaxed), 0);
-        for (core_idx, slot) in slots.iter().enumerate().skip(1).take(MAX_SECONDARY_CORES) {
-            assert_eq!(
-                slot.irq_count.load(Ordering::Relaxed),
-                1,
-                "core {} should have 1 IRQ after the simulated tick",
-                core_idx
-            );
-            assert_eq!(
-                slot.timer_tick_count.load(Ordering::Relaxed),
-                1,
-                "core {} should have 1 timer tick",
-                core_idx
             );
         }
     }

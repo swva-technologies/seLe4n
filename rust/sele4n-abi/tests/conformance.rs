@@ -1869,9 +1869,8 @@ fn sys_sched_context_module_exports() {
 
 /// WS-RA (plan §3.6): the ABI version pin — the canonical constant is the
 /// frame convention.  Lean pins the same literal
-/// (`Architecture.syscallAbiVersion_pinned`), the HAL mirrors it
-/// (`svc_dispatch::SYSCALL_ABI_VERSION`, pinned by its own mirror test),
-/// and a half-bumped tree fails whichever suite still reads the old value.
+/// (`Architecture.syscallAbiVersion_pinned`), and a half-bumped tree fails
+/// whichever side still reads the old value.
 #[test]
 fn syscall_abi_version_pinned() {
     assert_eq!(sele4n_types::SYSCALL_ABI_VERSION, 5);

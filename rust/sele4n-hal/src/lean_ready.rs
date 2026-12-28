@@ -179,12 +179,6 @@ pub struct LeanRuntimeReadyOnCore {
 }
 
 impl LeanRuntimeReadyOnCore {
-    /// The core this token licenses.
-    #[must_use]
-    pub fn core(&self) -> usize {
-        self.core
-    }
-
     /// A token for `core_id` with no handshake behind it.
     ///
     /// # Safety
@@ -196,7 +190,9 @@ impl LeanRuntimeReadyOnCore {
     /// The caller must guarantee that the Lean runtime is initialized for that
     /// PE and the kernel state installed — or, as in the host tests that are
     /// this function's reason to exist, that no gated seam is compiled to call
-    /// Lean at all (`hw_target` off), so the promise is vacuous.
+    /// Lean at all (`hw_target` off), so the promise is vacuous.  A build that
+    /// can call Lean does not compile it.
+    #[cfg(any(test, not(feature = "hw_target")))]
     pub unsafe fn assume_initialised(core_id: usize) -> Self {
         LeanRuntimeReadyOnCore { core: core_id }
     }
@@ -492,7 +488,7 @@ mod tests {
         for core in 0..4 {
             let guard = AtomicU8::new(0);
             let token = handshake(&guard, true, core, &posture(core), true).unwrap();
-            assert_eq!(token.core(), core);
+            assert_eq!(token.core, core);
         }
     }
 

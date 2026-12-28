@@ -184,26 +184,6 @@ impl Syscall {
     }
 }
 
-/// WS-RA: the syscall ABI version this HAL speaks — the seL4 frame
-/// convention (`x0` value, kernel status in the top of `x1`'s label range,
-/// `x2`-`x5` message registers).  Version 1 was the retired bit-63
-/// protocol; version 2 carried the status as label `d + 1`, which made a
-/// delivered fault message's `seL4_Fault_tag` decode as a kernel error
-/// (retired at WS-RR RR4); version 4 took seL4's `seL4_MessageInfo_t`
-/// layout; version 5 carries seL4's error payload in an error frame's
-/// message registers, with its length in `x1`.  Mirrors
-/// `sele4n-types::SYSCALL_ABI_VERSION` and Lean's
-/// `Architecture.syscallAbiVersion`.  The HAL carries zero runtime
-/// dependencies by design (the mirror discipline documented in
-/// `Cargo.toml`), so the cross-crate agreement is pinned where
-/// `sele4n-types` is visible: a `#[cfg(test)]` `const` assertion makes
-/// any drift fail **test compilation** (not merely a test run), and the
-/// abi-crate conformance suite pins the same literal from the userspace
-/// side — so a half-bumped tree cannot build its own test lane, let
-/// alone pass it (plan §3.6).  The Lean side is a `decide` theorem
-/// (`syscallAbiVersion_pinned`), failing the kernel build itself.
-pub const SYSCALL_ABI_VERSION: u64 = 5;
-
 /// WS-RR RR4 (ABI v3): the first kernel-status label — `2^52 - 256`, the
 /// top 256 labels of seL4's 52-bit field.  Hand-duplicated from
 /// `sele4n-types::ERROR_LABEL_BASE` per this crate's zero-runtime-deps
@@ -700,23 +680,14 @@ mod tests {
         );
     }
 
-    // WS-RA (plan 3.6): the HAL mirror and the sele4n-types canonical
-    // constant must agree, and the agreement must fail at test
-    // *compilation* — a `const` assertion, not a runtime `assert_eq!` —
-    // so a half-bumped tree cannot even build the test lane.  Lean pins
-    // the same literal via `syscallAbiVersion_pinned` (a `decide`
-    // theorem, failing the kernel build), and the abi-crate conformance
-    // suite pins its own read of the canonical constant.
-    const _: () = assert!(SYSCALL_ABI_VERSION == sele4n_types::SYSCALL_ABI_VERSION);
     // WS-RR RR4 (ABI v3): the status-range base mirror, held to the canonical
     // constant the same way.
     const _: () = assert!(ERROR_LABEL_BASE == sele4n_types::ERROR_LABEL_BASE);
 
     #[test]
-    fn syscall_abi_version_matches_canonical_pin() {
-        // The literal itself, pinned at runtime so a coordinated bump of
-        // both mirrors without a protocol change still surfaces here.
-        assert_eq!(SYSCALL_ABI_VERSION, 5);
+    fn error_label_base_matches_canonical_pin() {
+        // The literal itself, pinned at runtime so a coordinated change of
+        // both mirrors still surfaces here.
         assert_eq!(ERROR_LABEL_BASE, 0xF_FFFF_FFFF_FF00);
     }
 

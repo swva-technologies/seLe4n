@@ -27,8 +27,6 @@
 //! - `mmio` — MMIO volatile read/write primitives (AG7-C)
 //! - `ffi` — Lean FFI bridge exports (AG7-A + AN9-A/D +
 //!   WS-SM SM1.B.5 `ffi_current_core_id`)
-//! - `profiling` — Performance profiling (PMCCNTR_EL0 cycle counter,
-//!   AG9)
 //! - `svc_dispatch` — Typed SVC argument marshalling (AN9-F / DEF-R-HAL-L14)
 //! - `psci` — Power State Coordination Interface wrappers
 //!   (AN9-J.1 `cpu_on` + WS-SM SM1.A full DEN0022D §5 surface)
@@ -225,7 +223,6 @@ pub mod gic;
 pub mod interrupts;
 pub mod mmio;
 pub mod mmu;
-pub mod profiling;
 pub mod registers;
 pub mod timer;
 pub mod tlb;

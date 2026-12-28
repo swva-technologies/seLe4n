@@ -367,47 +367,6 @@ pub fn syscall_count_for(core_id: usize) -> u64 {
     PER_CPU_STATS[core_id].syscall_count.load(Ordering::Relaxed)
 }
 
-/// **WS-SM SM1.I.4**: read a specific core's VM-fault count.
-#[inline]
-pub fn vm_fault_count_for(core_id: usize) -> u64 {
-    if core_id >= PER_CPU_STATS.len() {
-        return 0;
-    }
-    PER_CPU_STATS[core_id].vmfault_count.load(Ordering::Relaxed)
-}
-
-/// **WS-SM SM1.I.4**: read a specific core's user-exception count.
-#[inline]
-pub fn user_exception_count_for(core_id: usize) -> u64 {
-    if core_id >= PER_CPU_STATS.len() {
-        return 0;
-    }
-    PER_CPU_STATS[core_id]
-        .user_exception_count
-        .load(Ordering::Relaxed)
-}
-
-/// **WS-SM SM1.I.4**: read the total IRQ count across all cores.
-///
-/// Sums every core's `irq_count`.  Useful as a single-line aggregate
-/// in a boot diagnostic ("kernel handled N IRQs since boot").
-#[inline]
-pub fn total_irq_count() -> u64 {
-    PER_CPU_STATS
-        .iter()
-        .map(|s| s.irq_count.load(Ordering::Relaxed))
-        .sum()
-}
-
-/// **WS-SM SM1.I.4**: read the total syscall count across all cores.
-#[inline]
-pub fn total_syscall_count() -> u64 {
-    PER_CPU_STATS
-        .iter()
-        .map(|s| s.syscall_count.load(Ordering::Relaxed))
-        .sum()
-}
-
 // ============================================================================
 // Inner forms — testable variants taking explicit slice references
 // ============================================================================
@@ -416,54 +375,6 @@ pub fn total_syscall_count() -> u64 {
 // core" lookup), which on host always returns slot 0.  Tests that need
 // to exercise cross-core stats accumulation use these `_in_slice`
 // helpers with stack-local arrays so each test owns its own state.
-
-/// **WS-SM SM1.I.4** (testable inner form): record an IRQ dispatch on
-/// a specific slot in an explicit slice.
-///
-/// Returns the post-increment counter value.  Out-of-range `core_id`
-/// is a programming error and panics in debug builds.
-#[inline]
-pub fn record_irq_dispatch_in_slice(slots: &[PerCpuStats], core_id: usize) -> u64 {
-    debug_assert!(
-        core_id < slots.len(),
-        "WS-SM SM1.I.4: record_irq_dispatch_in_slice: core_id {} out of range",
-        core_id
-    );
-    slots[core_id]
-        .irq_count
-        .fetch_add(1, Ordering::Relaxed)
-        .wrapping_add(1)
-}
-
-/// **WS-SM SM1.I.4** (testable inner form): record a timer tick on
-/// a specific slot in an explicit slice.
-#[inline]
-pub fn record_timer_tick_in_slice(slots: &[PerCpuStats], core_id: usize) -> u64 {
-    debug_assert!(
-        core_id < slots.len(),
-        "WS-SM SM1.I.4: record_timer_tick_in_slice: core_id {} out of range",
-        core_id
-    );
-    slots[core_id]
-        .timer_tick_count
-        .fetch_add(1, Ordering::Release)
-        .wrapping_add(1)
-}
-
-/// **WS-SM SM1.I.4** (testable inner form): record an SGI dispatch on
-/// a specific slot in an explicit slice.
-#[inline]
-pub fn record_sgi_dispatch_in_slice(slots: &[PerCpuStats], core_id: usize) -> u64 {
-    debug_assert!(
-        core_id < slots.len(),
-        "WS-SM SM1.I.4: record_sgi_dispatch_in_slice: core_id {} out of range",
-        core_id
-    );
-    slots[core_id]
-        .sgi_count
-        .fetch_add(1, Ordering::Release)
-        .wrapping_add(1)
-}
 
 // ============================================================================
 // Tests
@@ -586,74 +497,6 @@ mod tests {
     // SM1.I.4.D — inner-form recorders (test-only, stack-local state)
     // ------------------------------------------------------------------------
 
-    fn fresh_stats_array() -> [PerCpuStats; 4] {
-        [
-            PerCpuStats::zero(),
-            PerCpuStats::zero(),
-            PerCpuStats::zero(),
-            PerCpuStats::zero(),
-        ]
-    }
-
-    #[test]
-    fn record_irq_dispatch_in_slice_increments_only_named_slot() {
-        let slots = fresh_stats_array();
-        let v = record_irq_dispatch_in_slice(&slots, 2);
-        assert_eq!(v, 1);
-        assert_eq!(slots[0].irq_count.load(Ordering::Relaxed), 0);
-        assert_eq!(slots[1].irq_count.load(Ordering::Relaxed), 0);
-        assert_eq!(slots[2].irq_count.load(Ordering::Relaxed), 1);
-        assert_eq!(slots[3].irq_count.load(Ordering::Relaxed), 0);
-    }
-
-    #[test]
-    fn record_irq_dispatch_in_slice_returns_post_increment_value() {
-        let slots = fresh_stats_array();
-        assert_eq!(record_irq_dispatch_in_slice(&slots, 1), 1);
-        assert_eq!(record_irq_dispatch_in_slice(&slots, 1), 2);
-        assert_eq!(record_irq_dispatch_in_slice(&slots, 1), 3);
-    }
-
-    #[test]
-    fn record_timer_tick_in_slice_independent_of_irq_count() {
-        // Per-counter independence: incrementing `timer_tick_count`
-        // does not increment `irq_count` in the inner form (the
-        // production handler increments both separately).
-        let slots = fresh_stats_array();
-        let _ = record_timer_tick_in_slice(&slots, 0);
-        assert_eq!(slots[0].timer_tick_count.load(Ordering::Relaxed), 1);
-        assert_eq!(slots[0].irq_count.load(Ordering::Relaxed), 0);
-    }
-
-    #[test]
-    fn record_sgi_dispatch_in_slice_independent_of_other_counters() {
-        let slots = fresh_stats_array();
-        let _ = record_sgi_dispatch_in_slice(&slots, 3);
-        assert_eq!(slots[3].sgi_count.load(Ordering::Relaxed), 1);
-        assert_eq!(slots[3].irq_count.load(Ordering::Relaxed), 0);
-        assert_eq!(slots[3].timer_tick_count.load(Ordering::Relaxed), 0);
-    }
-
-    #[test]
-    fn recorders_in_slice_accumulate_across_all_slots() {
-        let slots = fresh_stats_array();
-        // Simulate: every core takes one timer tick.
-        for i in 0..slots.len() {
-            let _ = record_irq_dispatch_in_slice(&slots, i);
-            let _ = record_timer_tick_in_slice(&slots, i);
-        }
-        let total_irq: u64 = slots
-            .iter()
-            .map(|s| s.irq_count.load(Ordering::Relaxed))
-            .sum();
-        let total_ticks: u64 = slots
-            .iter()
-            .map(|s| s.timer_tick_count.load(Ordering::Relaxed))
-            .sum();
-        assert_eq!(total_irq, slots.len() as u64);
-        assert_eq!(total_ticks, slots.len() as u64);
-    }
-
     // ------------------------------------------------------------------------
     // SM1.I.4.E — Out-of-range reads return 0 (defensive)
     // ------------------------------------------------------------------------
@@ -672,20 +515,11 @@ mod tests {
         assert_eq!(timer_tick_count_for(bad), 0);
         assert_eq!(sgi_count_for(bad), 0);
         assert_eq!(syscall_count_for(bad), 0);
-        assert_eq!(vm_fault_count_for(bad), 0);
-        assert_eq!(user_exception_count_for(bad), 0);
     }
 
     // ------------------------------------------------------------------------
     // SM1.I.4.F — Inner-form panic on out-of-range (debug builds)
     // ------------------------------------------------------------------------
-
-    #[test]
-    #[should_panic(expected = "core_id 4 out of range")]
-    fn record_irq_dispatch_in_slice_panics_on_out_of_range() {
-        let slots = fresh_stats_array();
-        let _ = record_irq_dispatch_in_slice(&slots, 4);
-    }
 
     // ------------------------------------------------------------------------
     // SM1.I.4.G — Audit-pass-1: wrapping-add overflow defense
@@ -702,34 +536,4 @@ mod tests {
     // `AtomicU64` field, then verify the `record_*_in_slice`
     // functions correctly wrap.
     // ------------------------------------------------------------------------
-
-    #[test]
-    fn record_irq_dispatch_in_slice_wraps_at_u64_max() {
-        // Pre-seed the counter to u64::MAX - 1 and verify two
-        // increments produce u64::MAX then 0 (wrapping).
-        let slots = fresh_stats_array();
-        slots[0].irq_count.store(u64::MAX - 1, Ordering::Relaxed);
-        let v1 = record_irq_dispatch_in_slice(&slots, 0);
-        assert_eq!(v1, u64::MAX, "first increment should produce u64::MAX");
-        let v2 = record_irq_dispatch_in_slice(&slots, 0);
-        assert_eq!(v2, 0, "second increment must wrap to 0 (not panic)");
-        let v3 = record_irq_dispatch_in_slice(&slots, 0);
-        assert_eq!(v3, 1, "third increment after wrap should produce 1");
-    }
-
-    #[test]
-    fn record_timer_tick_in_slice_wraps_at_u64_max() {
-        let slots = fresh_stats_array();
-        slots[1].timer_tick_count.store(u64::MAX, Ordering::Relaxed);
-        let v = record_timer_tick_in_slice(&slots, 1);
-        assert_eq!(v, 0, "increment of u64::MAX counter must wrap");
-    }
-
-    #[test]
-    fn record_sgi_dispatch_in_slice_wraps_at_u64_max() {
-        let slots = fresh_stats_array();
-        slots[2].sgi_count.store(u64::MAX, Ordering::Relaxed);
-        let v = record_sgi_dispatch_in_slice(&slots, 2);
-        assert_eq!(v, 0, "increment of u64::MAX counter must wrap");
-    }
 }

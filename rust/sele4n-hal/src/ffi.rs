@@ -1640,9 +1640,13 @@ const _: () =
     assert!(TRAP_CONTEXT_SCALAR_BYTES == 8 * crate::trap::TRAP_FRAME_CONTEXT_WORDS as usize);
 const _: () = assert!(TRAP_CONTEXT_SCALAR_BYTES == 280);
 
-/// A Lean `SeLe4n.RegisterFile` holding `words`.
+/// A Lean `SeLe4n.RegisterFile` holding `words`: the host tests' way to
+/// build the object the kernel hands the restore seam.
+#[cfg(test)]
 #[must_use]
-pub fn trap_context_to_lean(words: &crate::trap::TrapContextWords) -> crate::lean_runtime::Obj {
+pub(crate) fn trap_context_to_lean(
+    words: &crate::trap::TrapContextWords,
+) -> crate::lean_runtime::Obj {
     scalar_words_to_lean(words)
 }
 
