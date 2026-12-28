@@ -147,9 +147,9 @@ open SeLe4n.Testing
 
 -- SM5.G.2 cyclic: rotating `length` times returns the index to its start.
 example (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule ≠ [])
-    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length) :
-    (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.domainScheduleIndexOnCore c
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
+    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.toList.length) :
+    (advanceDomainOnCoreN st c st.scheduler.domainSchedule.toList.length).scheduler.domainScheduleIndexOnCore c
       = st.scheduler.domainScheduleIndexOnCore c :=
   advanceDomainOnCore_cyclic st c hSched hidx
 
@@ -161,8 +161,8 @@ example (st : SystemState) (c : CoreId) :
 -- SM5.G.3: the plan §3.7 Theorem 3.7.1 membership form.
 example (st : SystemState) (c : CoreId)
     (hPred : activeDomainOnCore_isInDomainSchedule st c)
-    (hNe : st.scheduler.domainSchedule ≠ []) :
-    st.scheduler.activeDomainOnCore c ∈ st.scheduler.domainSchedule.map (·.domain) :=
+    (hNe : st.scheduler.domainSchedule.toList ≠ []) :
+    st.scheduler.activeDomainOnCore c ∈ st.scheduler.domainSchedule.toList.map (·.domain) :=
   activeDomainOnCore_isInDomainSchedule_mem st c hPred hNe
 
 -- SM5.G.4: a selected thread is in core c's active domain (the domain barrier).
@@ -200,18 +200,18 @@ example (st : SystemState) (c : CoreId) (st' : SystemState)
 -- SM5.G completion: the cyclic theorem discharged from the (maintained) index-bounds
 -- invariant — the form SM5.I uses (no raw `idx < length` obligation).
 example (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hInv : domainScheduleIndexInBoundsOnCore st c) :
-    (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.domainScheduleIndexOnCore c
+    (advanceDomainOnCoreN st c st.scheduler.domainSchedule.toList.length).scheduler.domainScheduleIndexOnCore c
       = st.scheduler.domainScheduleIndexOnCore c :=
   advanceDomainOnCore_cyclic_of_inBounds st c hSched hInv
 
 -- SM5.G completion: the active domain (not just the index) cycles with period length.
 example (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule ≠ [])
-    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.length)
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
+    (hidx : st.scheduler.domainScheduleIndexOnCore c < st.scheduler.domainSchedule.toList.length)
     (hConsistent : domainConsistentOnCore st c) :
-    (advanceDomainOnCoreN st c st.scheduler.domainSchedule.length).scheduler.activeDomainOnCore c
+    (advanceDomainOnCoreN st c st.scheduler.domainSchedule.toList.length).scheduler.activeDomainOnCore c
       = st.scheduler.activeDomainOnCore c :=
   advanceDomainOnCore_cyclic_activeDomain st c hSched hidx hConsistent
 
@@ -226,8 +226,8 @@ example (st : SystemState) (c : CoreId) (st' : SystemState)
 -- SM5.G completion: the §3.7 Theorem 3.7.1 over the SystemState-level accessor.
 example (st : SystemState) (c : CoreId)
     (hPred : activeDomainOnCore_isInDomainSchedule st c)
-    (hNe : st.scheduler.domainSchedule ≠ []) :
-    st.activeDomainOnCore c ∈ st.scheduler.domainSchedule.map (·.domain) :=
+    (hNe : st.scheduler.domainSchedule.toList ≠ []) :
+    st.activeDomainOnCore c ∈ st.scheduler.domainSchedule.toList.map (·.domain) :=
   activeDomainOnCore_systemState_mem st c hPred hNe
 
 -- SM5.G completion: budget-aware respects-domain WITHOUT the prior `hwf` asymmetry.
@@ -265,8 +265,8 @@ private def tidA : SeLe4n.ThreadId := ThreadId.ofNat 100
 private def tidB : SeLe4n.ThreadId := ThreadId.ofNat 101
 
 /-- A two-entry domain schedule: domain 0 for 5 ticks, then domain 1 for 3 ticks. -/
-private def twoDomainSchedule : List DomainScheduleEntry :=
-  [ { domain := ⟨0⟩, length := 5 }, { domain := ⟨1⟩, length := 3 } ]
+private def twoDomainSchedule : DomainSchedule :=
+  .ofList [ { domain := ⟨0⟩, length := 5 }, { domain := ⟨1⟩, length := 3 } ]
 
 /-- Core 1 (a non-boot core), used by the cross-core-independence scenario. -/
 private def core1 : CoreId := ⟨1, by decide⟩
@@ -319,15 +319,15 @@ private def runDomainScenarios : IO Unit := do
     ((advanceDomainOnCoreN stTwoDomain bootCoreId 2).scheduler.activeDomainOnCore bootCoreId == ⟨0⟩)
   -- Scenario 3: cyclic — advancing `length` (= 2) times returns the index to start (0).
   assertBool "scenario 3: cyclic — advancing length (=2) times returns the schedule index to 0"
-    ((advanceDomainOnCoreN stTwoDomain bootCoreId stTwoDomain.scheduler.domainSchedule.length).scheduler.domainScheduleIndexOnCore bootCoreId == 0)
+    ((advanceDomainOnCoreN stTwoDomain bootCoreId stTwoDomain.scheduler.domainSchedule.toList.length).scheduler.domainScheduleIndexOnCore bootCoreId == 0)
   assertBool "scenario 3: the schedule length is invariant across rotations (still 2)"
-    ((advanceDomainOnCoreN stTwoDomain bootCoreId 5).scheduler.domainSchedule.length == 2)
+    ((advanceDomainOnCoreN stTwoDomain bootCoreId 5).scheduler.domainSchedule.toList.length == 2)
   -- Scenario 4: after a rotation the active domain is a member of the schedule.
   assertBool "scenario 4: post-rotation active domain (1) is in the schedule's domain list"
     ((advanceDomainOnCore stTwoDomain bootCoreId).scheduler.activeDomainOnCore bootCoreId
-      ∈ ((advanceDomainOnCore stTwoDomain bootCoreId).scheduler.domainSchedule.map (·.domain)))
+      ∈ ((advanceDomainOnCore stTwoDomain bootCoreId).scheduler.domainSchedule.toList.map (·.domain)))
   assertBool "scenario 4: the starting active domain (0) is in the schedule's domain list"
-    (stTwoDomain.scheduler.activeDomainOnCore bootCoreId ∈ (stTwoDomain.scheduler.domainSchedule.map (·.domain)))
+    (stTwoDomain.scheduler.activeDomainOnCore bootCoreId ∈ (stTwoDomain.scheduler.domainSchedule.toList.map (·.domain)))
   -- Scenario 5: selection respects the active-domain barrier (active domain 0).
   assertBool "scenario 5: chooseThreadEffectiveOnCore selects the in-domain thread A (domain 0)"
     (kernelSelects stDomainSelect bootCoreId tidA)
@@ -386,8 +386,8 @@ private def runInventoryChecks : IO Unit := do
 
 /-- A three-entry domain schedule: domains 0, 1, 2.  Used by the completion cyclic
 and non-zero-start scenarios. -/
-private def threeDomainSchedule : List DomainScheduleEntry :=
-  [ { domain := ⟨0⟩, length := 5 }, { domain := ⟨1⟩, length := 3 },
+private def threeDomainSchedule : DomainSchedule :=
+  .ofList [ { domain := ⟨0⟩, length := 5 }, { domain := ⟨1⟩, length := 3 },
     { domain := ⟨2⟩, length := 2 } ]
 
 /-- A three-domain state at index 0.  Per-core defaults match the first entry. -/
@@ -446,14 +446,14 @@ private def runCompletionScenarios : IO Unit := do
     (!kernelSelects (advanceDomainOnCore stDomainSelect bootCoreId) bootCoreId tidA)
   -- Index-bounds invariant holds on the fixtures (boot empty + after rotation).
   assertBool "index-bounds: boot (empty schedule) satisfies the invariant"
-    (decide (stSingleDomain.scheduler.domainSchedule = []
-              ∨ stSingleDomain.scheduler.domainScheduleIndexOnCore bootCoreId < stSingleDomain.scheduler.domainSchedule.length))
+    (decide (stSingleDomain.scheduler.domainSchedule.toList = []
+              ∨ stSingleDomain.scheduler.domainScheduleIndexOnCore bootCoreId < stSingleDomain.scheduler.domainSchedule.toList.length))
   assertBool "index-bounds: after rotation the index is in bounds (< length)"
     (decide ((advanceDomainOnCore stThreeDomain bootCoreId).scheduler.domainScheduleIndexOnCore bootCoreId
-              < (advanceDomainOnCore stThreeDomain bootCoreId).scheduler.domainSchedule.length))
+              < (advanceDomainOnCore stThreeDomain bootCoreId).scheduler.domainSchedule.toList.length))
   -- Domain consistency holds after a rotation (active domain = entry-at-index domain).
   assertBool "consistency: after rotation, active domain matches the entry at the new index"
-    (((advanceDomainOnCore stThreeDomain bootCoreId).scheduler.domainSchedule[(advanceDomainOnCore stThreeDomain bootCoreId).scheduler.domainScheduleIndexOnCore bootCoreId]?.map (·.domain))
+    (((advanceDomainOnCore stThreeDomain bootCoreId).scheduler.domainSchedule.toList[(advanceDomainOnCore stThreeDomain bootCoreId).scheduler.domainScheduleIndexOnCore bootCoreId]?.map (·.domain))
       == some ((advanceDomainOnCore stThreeDomain bootCoreId).scheduler.activeDomainOnCore bootCoreId))
 
 def main : IO Unit := do

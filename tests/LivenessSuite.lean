@@ -110,7 +110,7 @@ open SeLe4n.Model
 #check @maxDomainLength
 #check @maxDomainLength_ge_each
 #check @domainRotationTotal_le_bound
-#check @SeLe4n.Kernel.switchDomain_index_in_bounds
+#check @SeLe4n.Model.domainScheduleNext_lt
 
 -- ============================================================================
 -- Surface anchor: WCRT theorem (the crown jewel)

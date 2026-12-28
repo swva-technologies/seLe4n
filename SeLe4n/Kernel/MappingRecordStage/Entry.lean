@@ -56,14 +56,13 @@ theorem requeueOutgoingOnCore_mappingStage (st : SystemState) (c : CoreId) :
 /-- The domain switch: the re-enqueue, then scheduler writes alone. -/
 theorem switchDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
     (h : switchDomainOnCore st c = .ok st') : MappingStage st st' := by
-  unfold switchDomainOnCore at h
-  split at h
-  · cases h; exact MappingStage.refl _
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact (requeueOutgoingOnCore_mappingStage st c).trans (MappingStage.of_objects_eq rfl)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact MappingStage.refl _
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    exact (requeueOutgoingOnCore_mappingStage st c).trans (MappingStage.of_objects_eq rfl)
 
 theorem scheduleDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
     (h : scheduleDomainOnCore st c = .ok st') : MappingStage st st' := by
