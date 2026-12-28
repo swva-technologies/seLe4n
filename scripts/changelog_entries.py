@@ -27,6 +27,7 @@ Exit codes: 0 pass, 1 check failed, 2 setup error.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 import tempfile
@@ -156,6 +157,26 @@ def check(root: Path) -> list[str]:
     return problems
 
 
+_LINK = re.compile(r"(\]\()([^)\s#][^)\s]*)(\))")
+
+
+def rebase_links(text: str, source: Path, target: Path) -> str:
+    """Rewrite each relative Markdown link written in `source` to resolve from `target`.
+
+    Both are directories relative to the repository root.  A URL, an absolute
+    path and a bare `#fragment` are left alone.
+    """
+    def fix(m: re.Match) -> str:
+        link = m.group(2)
+        if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", link) or link.startswith("/"):
+            return m.group(0)
+        path, _, fragment = link.partition("#")
+        resolved = os.path.normpath(os.path.join(source.as_posix(), path))
+        new = os.path.relpath(resolved, target.as_posix())
+        return m.group(1) + new + ("#" + fragment if fragment else "") + m.group(3)
+    return _LINK.sub(fix, text)
+
+
 def fold(root: Path) -> list[Path]:
     """Move every closed series' entries into one archive file per series."""
     current = current_version(root)
@@ -174,7 +195,8 @@ def fold(root: Path) -> list[Path]:
                 f"`{ENTRY_DIR.as_posix()}/` when the v{series[0]}.{series[1]} series closed.",
                 "The index is the root [`CHANGELOG.md`](../../CHANGELOG.md).", ""]
         for version in versions:
-            body.append(found[version].read_text(encoding="utf-8").rstrip("\n"))
+            text = found[version].read_text(encoding="utf-8").rstrip("\n")
+            body.append(rebase_links(text, ENTRY_DIR, ARCHIVE_DIR))
             body.append("")
         (root / name).write_text("\n".join(body), encoding="utf-8")
         for version in versions:
@@ -234,7 +256,7 @@ def self_test() -> int:
     # 4. Too long.
     write(root, "0.2.4", "## v0.2.4 — Long\n" + "line\n" * ENTRY_MAX_LINES)
     expect(root, "at most", "over-long entry")
-    write(root, "0.2.4", "## v0.2.4 — Short\n")
+    write(root, "0.2.4", "## v0.2.4 — Short\n\nSee [the plan](../../planning/P.md#s2) and [a site](https://x.org/a).\n")
     expect(root, None, "short entry")
     # 5. A new minor series: the old entries are closed until folded, and the
     #    fold archives them newest first and keeps the index right.
@@ -250,6 +272,8 @@ def self_test() -> int:
         text = archive.read_text(encoding="utf-8")
         if text.find("## v0.2.4") > text.find("## v0.2.3") or (root / ENTRY_DIR / "v0.2.3.md").exists():
             failures.append("fold: not newest first, or the entry file survived")
+        if "](../planning/P.md#s2)" not in text or "](https://x.org/a)" not in text:
+            failures.append("fold: a relative link was not rebased to the archive's directory")
     # 6. A stale index (an archive added by hand) is refused.
     (root / ARCHIVE_DIR / "v0.0.md").write_text("# older\n", encoding="utf-8")
     expect(root, "index is stale", "stale index")
@@ -266,7 +290,7 @@ def self_test() -> int:
         print(f"SELF-TEST FAIL: {failure}", file=sys.stderr)
     if failures:
         return 1
-    print("PASS: changelog_entries self-test (7 witnesses).")
+    print("PASS: changelog_entries self-test (8 witnesses).")
     return 0
 
 
