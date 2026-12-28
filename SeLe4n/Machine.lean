@@ -630,7 +630,7 @@ theorem ext_word {a b : RegisterFile} (h : ∀ i, i < trapFrameWordCount → a.w
 
 /-- **General-purpose register `r`** as a `RegValue`: `x0`–`x30` for `r.val < 31`;
 `x31` — the zero register — and every index past it read as `0`. -/
-def gpr (rf : RegisterFile) (r : RegName) : RegValue :=
+@[inline] def gpr (rf : RegisterFile) (r : RegName) : RegValue :=
   if r.val < 31 then ⟨rf.word r.val⟩ else ⟨0⟩
 
 /-- A register file from its `pc`, `sp` and a function giving each of the
@@ -2091,7 +2091,7 @@ updates the single-core `regs` view. -/
 @[simp] theorem MachineState.setRegsOnCore_systemRegisters (ms : MachineState) (c : CoreId)
     (v : RegisterFile) : (ms.setRegsOnCore c v).systemRegisters = ms.systemRegisters := rfl
 
-def readReg (rf : RegisterFile) (r : RegName) : RegValue :=
+@[inline] def readReg (rf : RegisterFile) (r : RegName) : RegValue :=
   rf.gpr r
 
 /-- WS-ZA ZA4.2: register `r`'s word, as `readReg` reads it, without the
