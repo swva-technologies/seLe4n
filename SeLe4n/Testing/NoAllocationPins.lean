@@ -23,7 +23,6 @@ def pins : Array (String × String × Nat) := #[
   ("arrayGrowth", "SeLe4n.Kernel.deliverReplyRecvCapsFrameW", 4),
   ("arrayGrowth", "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong", 4),
   ("arrayGrowth", "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong", 4),
-  ("arrayGrowth", "SeLe4n.Model.TableEntries.zeroPageAt", 1),
   -- The zero fill of a fresh array: reached from the physical-write ledger's
   -- growth (cleared by the ledger's fixed-size buffer) and from the carve
   -- builders (cleared by WS-UC UC9's region cells).
