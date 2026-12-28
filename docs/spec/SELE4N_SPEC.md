@@ -7959,6 +7959,31 @@ Every kernel object has a decidable well-formedness predicate:
   (`errorLabelBase` plus its discriminant until SX73).  The refusal reads
   only the table page and slots of the address space the caller's capability
   names (`asidWalkRefusal_congr`).
+- **Every kernel entry's physical writes are bounded** (`v0.37.230`).  The
+  family `WritesStage P k st st'` (`SeLe4n/Kernel/WritesStage/Basic.lean`)
+  says a step appends at most `k` writes to the ledger's ghost list, each
+  satisfying `P`; stages compose by adding their bounds (`WritesStage.trans`).
+  Every kernel step has its stage lemma: the steps that record nothing keep
+  both ledger fields (`KernelKept`, `IpcKept`, `SchedulingKept`,
+  `FinaliseKept`), the IPC writers append their exact badge, error-word and
+  overflow stores (`IpcWrites`), the delete and reset loops append at most
+  three writes a unit (`DeleteWrites`), and the VSpace, table and retype
+  writers append their entries (`VSpaceWrites`, `RetypeWrites`, `IrqWrites`).
+  The checked dispatch appends at most `armWriteBound` = 512 writes
+  (`DispatchWrites.dispatchSyscallChecked`), and from a drained start each
+  entry hands the HAL at most: a syscall 512
+  (`syscallDispatchCrossCoreBracketedStepWords_ledger`), a fault or an
+  unknown syscall one fault delivery's `maxExtraCaps + maxOverflowSlots`
+  (`faultEntryStepState_ledger`, `unknownSyscallEntryStepState_ledger`), an
+  interrupt one mask write (`interruptBracket_ledger`), a timer tick or a
+  reschedule none (`timerTickBracket_ledger`, `rescheduleBracket_ledger`).
+  The FP/SIMD trap and the owner's release record nothing
+  (`fpAccessStateOnCore_pending`, `fpReleaseOnCore_pending`), and every drain
+  leaves the next entry a drained start (`clearPhysicalWrites_drains`).  All
+  bounds lie under `ledgerCapacity`; the theorems are listed in the
+  kernel-guarantee census.  The buffer still grows on a write past its size,
+  which no entry reaches; the fixed buffer that removes the growth path, and
+  the bound on boot's own writes, are the next step.
 - **The physical-write ledger is provisioned at boot** (`v0.37.127`, SX53.3
   part 3.7.1).  The per-syscall ledger a committed transition records its
   physical writes in is a word buffer of `ledgerCapacity` = 1024 entries
