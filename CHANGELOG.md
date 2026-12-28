@@ -1,3 +1,11 @@
+## v0.37.232 — Reply unlink, the IRQ handler bind, reply-receive's message and the configure's core build nothing
+
+The allocation pin goes from 48 rows (94 heap-number sites) to 34 (88), with no
+row added and the state holds unchanged at 58: the reply unlink and the IRQ
+handler bind work on words keyed by the node, the reply-receive paths build no
+message array, the configure reads its core by word, and the ASID-pool refusal
+and the present-object store build nothing.  Details are in the PR description.
+
 ## v0.37.231 — Plan the kernel's ownership of an Arm SMMU (WS-VZ VZ8, documents only)
 
 **A new phase of WS-VZ.**  `docs/planning/HYPERVISOR_SUPPORT_PLAN.md` gains
