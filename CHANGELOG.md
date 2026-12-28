@@ -25,8 +25,11 @@ report, proved equal to the recorded form (`replyRecvAfterReplyRunK_eq`).
 recorded form is a specification only (listed as a non-executed transition).
 
 **Measured.**  Allocation pin rows 60 → 52 (fresh 79 → 55 sites, boxed words
-4 → 2, bignum 113 → 112), no new row; the image's `.text` is a page smaller
-than before the change.  No statement changed.
+4 → 2, bignum 113 → 112), no new row.  The out-of-line refusal code is gone
+without growing the walks: measured on v0.37.219, the change took the kernel's
+`.text` from 0x3cca8c to 0x3cba8c (one page smaller); on this tree it is
+3,877,516 bytes.  The QEMU heap gate reads 0 on every entry, and both
+compiled-reach lists stay empty.  No statement changed.
 
 ## v0.37.224 — Donation, sever and configure read before they write; the cancel walks bounded by words; the entry's report one slot
 
