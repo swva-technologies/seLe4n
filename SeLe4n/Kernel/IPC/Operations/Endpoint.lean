@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Model.State
+import SeLe4n.Model.StoredState
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.IPC.WaitRing.Store
@@ -8295,6 +8296,74 @@ theorem keepDonatedSchedContextWord_eq_store (st : SystemState) (holder : SeLe4n
           · next hH => simp only [hH]
           · next ht hH => simp only [hH] <;> rfl
   · next hS => simp only [hS]
+
+/-- The kept binding the held pop writes on its holder: the context's id as
+its word, the outer caller kept only while the holder held a donated binding. -/
+@[inline] def keptDonatedBinding (scId : SeLe4n.SchedContextId) (outer : UInt64) (t : TCB) : TCB :=
+  { t with
+    scBindingScCode := scId.word,
+    scBindingOwnerCode :=
+      if t.scBindingScCode != 0 && t.scBindingOwnerCode != 0 then outer else 0 }
+
+/-- `keepDonatedSchedContextWord` as compiled: the context and the holder are
+each rewritten in their slot (`updateSchedContext`, `updateTcb`) once their
+tests have read them, so neither record is copied out of the table to be
+stored back (`keepDonatedSchedContextWord_eq_impl`). -/
+def keepDonatedSchedContextWordImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    Except KernelError SystemState :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThread != some holder then .error (.invalidArgument 0)
+    else
+    if !outerCallerAcceptableCode st holder holder (heldPopOuterCode st holder outer) then
+      .error (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => .error e
+    | .ok head? =>
+      let nextCode := SeLe4n.ReplyId.linkCode (head?.bind (fun p => p.2.prev))
+      match storeDonationHeadPop scId head?
+          (st.updateSchedContext scId (fun c => { c with scReplyCode := nextCode })) with
+      | .error e => .error e
+      | .ok st2 =>
+        match lookupTcb st2 holder with
+        | none => .error .objectNotFound
+        | some ht =>
+          if !SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId then .error (.invalidArgument 0)
+          else .ok (st2.updateTcb holder (keptDonatedBinding scId outer))
+  | none => .error .objectNotFound
+
+@[csimp] theorem keepDonatedSchedContextWord_eq_impl :
+    @keepDonatedSchedContextWord = @keepDonatedSchedContextWordImpl := by
+  funext st holder scId outer
+  rw [keepDonatedSchedContextWord_eq_store]
+  unfold keepDonatedSchedContextWordImpl
+  split
+  · next sc hS =>
+    split; · rfl
+    split; · rfl
+    cases donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok head? =>
+      have hW := storedState_schedContext_eq_updateSchedContext hS
+        (fun c => { c with scReplyCode := SeLe4n.ReplyId.linkCode (head?.bind (fun p => p.2.prev)) })
+      simp only [donationSeverSchedContext, storeObject_eq_storedState] at hW ⊢
+      rw [hW]
+      cases storeDonationHeadPop scId head? (st.updateSchedContext scId
+          (fun c => { c with scReplyCode := SeLe4n.ReplyId.linkCode (head?.bind (fun p => p.2.prev)) })) with
+      | error e => rfl
+      | ok st2 =>
+        simp only
+        split
+        · rfl
+        · next ht hH =>
+          split; · rfl
+          have hG : st2.getTcb? holder = some ht := by
+            unfold lookupTcb at hH; split at hH; · cases hH
+            exact hH
+          exact congrArg Except.ok (storedState_tcb_eq_updateTcb hG (keptDonatedBinding scId outer))
+  · rfl
 
 theorem keepDonatedSchedContextWord_eq (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (outer : UInt64) :

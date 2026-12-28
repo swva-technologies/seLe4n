@@ -114,7 +114,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.carvedCNodeImpl", 3),
   ("fresh", "SeLe4n.Kernel.carvedTcb", 2),
   ("fresh", "SeLe4n.Kernel.donationHeadOfImpl", 1),
-  ("fresh", "SeLe4n.Kernel.keepDonatedSchedContextWord", 3),
   ("fresh", "SeLe4n.Kernel.lookupSlotForCNodeOpImpl", 3),
   ("fresh", "SeLe4n.Kernel.overflowRegsFrom", 1),
   ("fresh", "SeLe4n.Kernel.perCoreTimerTickPost", 1),
