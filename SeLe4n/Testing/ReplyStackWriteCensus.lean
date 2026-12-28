@@ -341,10 +341,12 @@ def chainNeutralConstructors : List (Name × String) :=
       "a footprint: builds the suspend's intermediate states only to read the cores the release removal purges from, and returns those cores; stores nothing")
   , (`SeLe4n.Kernel.Lifecycle.Suspend.suspendPerform,
       "the admitted suspend: the notification wait's cancel in its slots or the specification's cancel and revert (`suspendCancelRevert`, through `cancelIpcKeepingContexts`, whose reply arm's chain writes are the registered head cut and frame cut), the deschedule, the TCB's state, `tcbReleaseRemove`'s purge (release links alone) and the yield cancel; its own body builds no chain-bearing record")
+  , (`SeLe4n.Kernel.Lifecycle.Suspend.restartCancel,
+      "seL4-MCS `restart`'s `cancelIPC` on a blocked thread: `cancelIpcKeepingContexts` (whose reply arm's chain writes are the registered head cut and frame cut), then the TCB's pending state and `threadState`; its own body builds no chain-bearing record")
+  , (`SeLe4n.Kernel.Lifecycle.Suspend.restartCancelWrites,
+      "the compiled form of the same cancel (`restartCancelWrites_eq`), through the suspend's teardown state; same reason")
   , (`SeLe4n.Kernel.cancelReplyHolder,
       "a busy reply's holder cancelled by a receive (seL4-MCS `receiveIPC`'s `cancelIPC(replyTCB)`): the specification's cancel and revert (`suspendCancelRevert`, through `cancelIpcKeepingContexts`, whose reply arm's chain writes are the registered head cut and frame cut) and the holder's `threadState`; its own body builds no chain-bearing record")
-  , (`SeLe4n.Kernel.dispatchInvocationByR,
-      "WS-ZA ZA5.2: its own stores are `updateTcb` writes of `maxControlledPriority`, `ipcBuffer`, the fault handler and the CSpace/VSpace roots; every SchedContext or Reply it reaches is written by a helper (the affinity's replenishment migration, the suspend and resume performs) that answers for its own update")
   , (`SeLe4n.Kernel.timerTickBudgetOnCore,
       "the budget accounting plus the TCB's time slice; `scReply` is untouched")
   , (`SeLe4n.Kernel.refillSchedContext,
@@ -917,6 +919,10 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.returnUnheldSchedContextR, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.severUnheldSchedContextR, .mirrors `SeLe4n.Kernel.severUnheldSchedContext)
   , (`SeLe4n.Kernel.keepDonatedSchedContextWord, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
+    -- Its compiled form (`keepDonatedSchedContextWord_eq_impl`, `@[csimp]`):
+    -- the context and the holder rewritten in their slots.
+  , (`SeLe4n.Kernel.keepDonatedSchedContextWordImpl,
+      .mirrors `SeLe4n.Kernel.keepDonatedSchedContextWord)
     -- The context store of the donation returns' word forms, out of line: the
     -- same rebinding and head write the specification's return makes.
   , (`SeLe4n.Kernel.storeReturnedContextWords, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)

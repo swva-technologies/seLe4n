@@ -9,7 +9,6 @@
 
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.SchedContext.Budget
-import SeLe4n.Kernel.IPC.Operations.Timeout
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.SchedContext.ReleaseLinks
 
@@ -40,9 +39,6 @@ import SeLe4n.Kernel.SchedContext.ReleaseLinks
      domain switch) continue to use `tcb.priority`, eliminating
      the priority-inversion vector.  `tcb.priority` is the priority the
      selection reads: a thread has no other.
-- AK2-D (S-M02): `timeoutBlockedThreads` errors surfaced via
-  `SchedulerState.lastTimeoutErrors` diagnostic field, cleared at each
-  `timerTickOnCore` entry.
 - AK2-F (S-M04): `ReplenishQueue.insertSorted` strict `<` comparator
   enforces FIFO within equal-eligibility ties.
 - AK2-G (S-M05): `schedContextConfigure` purges stale replenishQueue
@@ -206,106 +202,6 @@ def refillSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
     (now : UInt64) : SystemState :=
   st.updateSchedContext scId fun sc =>
     (sc.releaseReadyHead now)
-
--- ============================================================================
--- Z6-E: Timeout blocked threads on budget expiry
--- ============================================================================
-
-/-- The endpoint a thread is blocked on and whether it waits in the receive
-queue: `tcbBlockingInfo`'s answer.  Its own structure rather than a pair, so the
-endpoint id is a plain word field and is never boxed. -/
-structure IpcBlocking where
-  /-- The endpoint the thread is blocked on. -/
-  endpoint : SeLe4n.ObjId
-  /-- Whether the thread waits in the endpoint's receive queue. -/
-  receiveQ : Bool
-
-/-- Z6-E: Helper to determine if a TCB's IPC state is a blocking state
-that should be timed out, and returns the endpoint ID and queue type.
-
-WS-SM SM5.D.5: de-privatized (was `private`) so the per-core timer-tick
-preservation proofs (`timeoutBlockedThreads_preserves_objects_invExt`, which fold
-over `tcbBlockingInfo`'s `Option` result) can `cases` on it as an opaque
-`Option (ObjId × Bool)` rather than splitting it into `ipcState` constructor
-cases. -/
-def tcbBlockingInfo (tcb : TCB) : Option IpcBlocking :=
-  match tcb.ipcState with
-  | .blockedOnSend epId => some ⟨epId, false⟩      -- send side
-  | .blockedOnReceive epId => some ⟨epId, true⟩     -- receive side
-  | .blockedOnCall epId => some ⟨epId, false⟩       -- send side (Call uses send side)
-  | .blockedOnReply epId => some ⟨epId, false⟩    -- not in queue but still blocked
-  | _ => none
-
-/-- The one timeout step of `timeoutBlockedThreads`: a thread blocked in IPC is
-timed out of its endpoint, any other thread is left as it is.  A timeout wake is
-target-aware (PR #880 round 8): it lands on the thread's home core, and a remote
-home core's `.reschedule` SGI is accumulated for the caller to emit after its
-state commit.  A refused timeout is collected rather than swallowed (AG1-B);
-under `crossSubsystemInvariant` it is unreachable. -/
-def timeoutBlockedThreadStep (execCore : CoreId)
-    (acc : SystemState × List TimeoutError × List (CoreId × SgiKind))
-    (tid : SeLe4n.ThreadId) :
-    SystemState × List TimeoutError × List (CoreId × SgiKind) :=
-  let (st', errs, sgis) := acc
-  match st'.getTcb? tid with
-  | some tcb =>
-    match tcbBlockingInfo tcb with
-    | some ⟨epId, isReceiveQ⟩ =>
-      match timeoutThread epId isReceiveQ tid execCore st' with
-      | .ok r => (r.1, errs, sgis ++ r.2.toList)
-      | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
-    | none => (st', errs, sgis)  -- not blocked on IPC
-  | none => (st', errs, sgis)
-
-/-- The threads an exhausted context's timeout pass visits: the one thread the
-context is bound to (`SchedContext.boundThread`, seL4's `sc->scTcb`), which a
-donation moves to the server running on it, or none. -/
-noncomputable def schedContextTimeoutThreads (st : SystemState) (scId : SeLe4n.SchedContextId) :
-    List SeLe4n.ThreadId :=
-  match st.getSchedContext? scId with
-  | some sc => sc.boundThread.toList
-  | none => []
-
-/-- Z6-E: Timeout the thread blocked on IPC whose SchedContext budget has been
-exhausted.
-
-When a SchedContext's budget reaches zero, the thread relying on it to bound
-its IPC blocking time must be unblocked.  That thread is the context's bound
-thread: a context names at most one thread (`SchedContext.boundThread`, seL4's
-`sc->scTcb`), and a donation rebinds it to the server it lends to, so a
-descheduled donor is never visited.  Reading the context replaces the
-per-context thread index (`scThreadIndex`, retired in WS-ZA ZA5.2), which
-held the same one thread in a list every bind consed into.
-
-Note: threads in `blockedOnReply` are also timed out. In seL4 MCS, this
-handles the case where a client's donated budget expires while the server
-is running — the client is unblocked with a timeout error (Z6-E integration
-with Z7 donation).
-
-The definition matches on the context directly, so the pass builds no list;
-`timeoutBlockedThreads_eq_fold` states it as the fold of
-`timeoutBlockedThreadStep` over `schedContextTimeoutThreads`, the form proofs
-reason about. -/
-def timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (execCore : CoreId)
-    : SystemState × List TimeoutError × List (CoreId × SgiKind) :=
-  match st.getSchedContext? scId with
-  | some sc =>
-    match sc.boundThread with
-    | some tid => timeoutBlockedThreadStep execCore (st, [], []) tid
-    | none => (st, [], [])
-  | none => (st, [], [])
-
-/-- The timeout pass is the fold of its step over the context's threads. -/
-theorem timeoutBlockedThreads_eq_fold (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (execCore : CoreId) :
-    timeoutBlockedThreads st scId execCore =
-      (schedContextTimeoutThreads st scId).foldl (timeoutBlockedThreadStep execCore)
-        (st, [], []) := by
-  unfold timeoutBlockedThreads schedContextTimeoutThreads
-  cases st.getSchedContext? scId with
-  | none => rfl
-  | some sc => dsimp only; cases sc.boundThread <;> rfl
 
 -- ============================================================================
 -- M-05/WS-E6: Domain scheduling
@@ -909,12 +805,6 @@ theorem markRefillKeyChange_extract_frame {F : Type} (extract : SystemState → 
   markRefillKeyChange_extract_frame (fun s => s.scheduler.domainScheduleIndexOnCore c) pre st scId
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markRefillKeyChange_lastTimeoutErrorsOnCore (pre st : SystemState) (scId : SeLe4n.SchedContextId) (c : CoreId) :
-    (markRefillKeyChange pre st scId).scheduler.lastTimeoutErrorsOnCore c
-      = st.scheduler.lastTimeoutErrorsOnCore c :=
-  markRefillKeyChange_extract_frame (fun s => s.scheduler.lastTimeoutErrorsOnCore c) pre st scId
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markRefillKeyChange_domainSchedule (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
     (markRefillKeyChange pre st scId).scheduler.domainSchedule = st.scheduler.domainSchedule :=
   markRefillKeyChange_extract_frame (fun s => s.scheduler.domainSchedule) pre st scId
@@ -1074,7 +964,7 @@ it back where its refills now say (`SystemState.releasePlace`: off every queue
 when it holds no pending refill, otherwise at its earliest), as seL4-MCS's
 `awaken` loop takes the release queue's head while its refill is ready.  At
 most `fuel` heads are taken. -/
-def drainDueOnCore (c : CoreId) (now : UInt64) : Nat → SystemState → SystemState
+noncomputable def drainDueOnCore (c : CoreId) (now : UInt64) : Nat → SystemState → SystemState
   | 0, st => st
   | f + 1, st =>
     let h := st.scheduler.releaseHeadOnCore c
@@ -1095,9 +985,62 @@ reschedule flags and the object store).  Pure; deterministic; no list is built
 (WS-ZA ZA6.3).  What the wakes owe — a `.reschedule` SGI to each remote core
 whose flag went up, and the local decision when the executing core's did — is
 read off the reschedule flags (WS-ZA ZA6.2). -/
-def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64) :
+noncomputable def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64) :
     SystemState :=
   drainDueOnCore c now (st.scheduler.releaseCountOnCore c) st
+
+/-- `drainDueOnCore` with its bound on a word (`drainDueOnCoreW_eq`): what compiled
+code runs, so a turn subtracts no number. -/
+def drainDueOnCoreW (c : CoreId) (now : UInt64) (fuel : UInt64) (st : SystemState) : SystemState :=
+  if _hf : fuel = 0 then st
+  else
+    let h := st.scheduler.releaseHeadOnCore c
+    if h = 0 then st
+    else if st.releaseAtOn c (ReleaseChain.decode h) ≤ now then
+      drainDueOnCoreW c now (fuel - 1)
+        ((processOneReplenishmentOnCore st c (ReleaseChain.decode h) now).releasePlace c
+          (ReleaseChain.decode h))
+    else st
+  termination_by fuel.toNat
+  decreasing_by
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp e)
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+    simp only [UInt64.reduceToNat]
+    omega
+
+theorem drainDueOnCoreW_eq (c : CoreId) (now : UInt64) :
+    ∀ (fuel : UInt64) (st : SystemState),
+      drainDueOnCoreW c now fuel st = drainDueOnCore c now fuel.toNat st := by
+  intro fuel
+  induction hm : fuel.toNat generalizing fuel with
+  | zero =>
+    intro st
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hm)
+    subst this
+    rw [drainDueOnCoreW]; rfl
+  | succ m ih =>
+    intro st
+    have hne : fuel ≠ 0 := fun e => by subst e; simp at hm
+    have hf1 : (fuel - 1).toNat = m := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp only [UInt64.reduceToNat]; omega
+    rw [drainDueOnCoreW, dite_eq_right hne]
+    simp only [drainDueOnCore]
+    split
+    · rfl
+    · split
+      · exact ih _ hf1 _
+      · rfl
+
+/-- The drain bounded by core `c`'s count word: what compiled code runs. -/
+def processReplenishmentsDueOnCoreImpl (st : SystemState) (c : CoreId) (now : UInt64) :
+    SystemState :=
+  drainDueOnCoreW c now (st.scheduler.releaseCountWordOnCore c) st
+
+@[csimp] theorem processReplenishmentsDueOnCore_eq_impl :
+    @processReplenishmentsDueOnCore = @processReplenishmentsDueOnCoreImpl := by
+  funext st c now
+  exact (drainDueOnCoreW_eq c now _ st).symm
 
 /-- WS-ZA ZA6.3: **a property every refill keeps and every re-placement keeps
 holds after the drain** — the induction the drain's preservation proofs share,
@@ -1132,12 +1075,6 @@ fields alone: every other scheduler slot and every thread read the same. -/
     (s : SystemState) (c : CoreId) (scId : SeLe4n.SchedContextId) (c' : CoreId) :
     (s.releasePlace c scId).scheduler.reschedulePendingOnCore c' =
       s.scheduler.reschedulePendingOnCore c' := by
-  rw [(SystemState.releasePlace_releaseOnlyWrite s c scId).2]; rfl
-
-@[simp] theorem _root_.SeLe4n.Model.SystemState.releasePlace_lastTimeoutErrorsOnCore
-    (s : SystemState) (c : CoreId) (scId : SeLe4n.SchedContextId) (c' : CoreId) :
-    (s.releasePlace c scId).scheduler.lastTimeoutErrorsOnCore c' =
-      s.scheduler.lastTimeoutErrorsOnCore c' := by
   rw [(SystemState.releasePlace_releaseOnlyWrite s c scId).2]; rfl
 
 @[simp] theorem _root_.SeLe4n.Model.SystemState.releasePlace_machine (s : SystemState)
@@ -1330,171 +1267,18 @@ theorem spendBudgetOnCore_objects_invExt (st : SystemState) (c : CoreId)
       (SystemState.rewriteObject_preserves_objects_invExt st _ _
         (SystemState.rewriteAdmissible_schedContext hSc _) hObjInv))
 
-/-- Mark the reschedule flag of every core an SGI list names: the cores a
-step's wakes owe a scheduling point, recorded where the step's seam reads them
-(`rescheduleSgisFromFlags`, WS-ZA ZA6.2). -/
-def markRescheduleTargets (s : SchedulerState) : List (CoreId × SgiKind) → SchedulerState
-  | [] => s
-  | p :: ps => markRescheduleTargets (s.markReschedulePendingOnCore p.1) ps
-
-/-- The marks write the reschedule flags alone. -/
-theorem markRescheduleTargets_eq (s : SchedulerState) (l : List (CoreId × SgiKind)) :
-    markRescheduleTargets s l = { s with reschedulePending := (markRescheduleTargets s l).reschedulePending } := by
-  induction l generalizing s with
-  | nil => rfl
-  | cons p ps ih =>
-    simp only [markRescheduleTargets]
-    rw [ih]
-    rfl
-
-@[simp] theorem markRescheduleTargets_currentOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).currentOnCore c' = s.currentOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_runQueueOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).runQueueOnCore c' = s.runQueueOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_runQueueEndsOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_replenishQueueOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).replenishQueueOnCore c' = s.replenishQueueOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_activeDomainOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).activeDomainOnCore c' = s.activeDomainOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_domainTimeRemainingOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_domainScheduleIndexOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_lastTimeoutErrorsOnCore (s : SchedulerState) (l : List (CoreId × SgiKind)) (c' : CoreId) :
-    (markRescheduleTargets s l).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  rw [markRescheduleTargets_eq]; rfl
-
-@[simp] theorem markRescheduleTargets_domainSchedule (s : SchedulerState) (l : List (CoreId × SgiKind)) :
-    (markRescheduleTargets s l).domainSchedule = s.domainSchedule := by
-  rw [markRescheduleTargets_eq]
-
-@[simp] theorem markRescheduleTargets_configDefaultTimeSlice (s : SchedulerState) (l : List (CoreId × SgiKind)) :
-    (markRescheduleTargets s l).configDefaultTimeSlice = s.configDefaultTimeSlice := by
-  rw [markRescheduleTargets_eq]
-
-/-- The marks lower no flag. -/
-theorem markRescheduleTargets_reschedulePendingOnCore_mono (s : SchedulerState)
-    (l : List (CoreId × SgiKind)) (d : CoreId) (h : s.reschedulePendingOnCore d = true) :
-    (markRescheduleTargets s l).reschedulePendingOnCore d = true := by
-  induction l generalizing s with
-  | nil => exact h
-  | cons p ps ih =>
-    apply ih
-    by_cases hd : p.1 = d
-    · subst hd; simp
-    · rw [SchedulerState.markReschedulePendingOnCore_reschedulePendingOnCore_ne _ _ _ hd]; exact h
-
-/-- Every core the list names is flagged. -/
-theorem markRescheduleTargets_marks (s : SchedulerState) (l : List (CoreId × SgiKind))
-    (p : CoreId × SgiKind) (hp : p ∈ l) :
-    (markRescheduleTargets s l).reschedulePendingOnCore p.1 = true := by
-  induction l generalizing s with
-  | nil => cases hp
-  | cons q qs ih =>
-    simp only [markRescheduleTargets]
-    rcases List.mem_cons.mp hp with h | h
-    · subst h
-      exact markRescheduleTargets_reschedulePendingOnCore_mono _ _ _ (by simp)
-    · exact ih _ h
-
 /-- A bound thread's budget runs out on the timer tick: the budget is spent
 (`spendBudgetOnCore`) under the thread's key hook (`markKeyChangeFor` against
-`preKey`, its key before the spend),
-and the IPC-blocked threads the SchedContext bounded time out, their errors
-recorded in core `c`'s `lastTimeoutErrorsOnCore` diagnostic and each woken
-thread's home core flagged (`markRescheduleTargets`), so its `.reschedule` SGI is
-read off the flags (WS-ZA ZA6.2).  The hook is the yield's
+`preKey`, its key before the spend).  The hook is the yield's
 (`yieldChargeOnCore`), so the two exhausting charges answer the coverage
-question alike. -/
+question alike.  As seL4-MCS's, an exhausted budget times out no blocked IPC:
+the context's bound thread is the running one. -/
 @[inline] def budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (preKey : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext)
     (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64) : SystemState :=
-  -- PR #880 round 8: timeout wakes land on each thread's HOME core.
-  let timedOut := timeoutBlockedThreads
-    (markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks) tid preKey) scId c
-  { timedOut.1 with scheduler := (markRescheduleTargets
-      (timedOut.1.scheduler.setLastTimeoutErrorsOnCore c timedOut.2.1) timedOut.2.2) }
-
-/-- WS-ZA ZA6.2: the timeout pass has nothing to do: the context names no
-thread the store holds blocked on IPC (`tcbBlockingInfo`), so the pass records
-no error and owes no wake (`timeoutBlockedThreads_of_quiet`). -/
-@[inline] def timeoutPassQuiet (st : SystemState) (scId : SchedContextId) : Bool :=
-  match st.getSchedContext? scId with
-  | some sc =>
-    match sc.boundThread with
-    | some t =>
-      match st.getTcb? t with
-      | some tcb => (tcbBlockingInfo tcb).isNone
-      | none => true
-    | none => true
-  | none => true
-
-theorem timeoutBlockedThreads_of_quiet {st : SystemState} {scId : SchedContextId}
-    (h : timeoutPassQuiet st scId = true) (execCore : CoreId) :
-    timeoutBlockedThreads st scId execCore = (st, [], []) := by
-  unfold timeoutPassQuiet at h
-  unfold timeoutBlockedThreads
-  split
-  · rename_i sc hS
-    rw [hS] at h; dsimp only at h
-    split
-    · rename_i t hB
-      rw [hB] at h; dsimp only at h
-      unfold timeoutBlockedThreadStep
-      dsimp only
-      cases hT : st.getTcb? t with
-      | none => rfl
-      | some tcb =>
-        rw [hT] at h; dsimp only at h
-        cases hI : tcbBlockingInfo tcb with
-        | none => simp only [hI]
-        | some _ => rw [hI] at h; cases h
-    · rfl
-  · rfl
-
-/-- WS-ZA ZA6.2: the compiled `budgetExhaustOnCore`.  The timeout pass visits
-the context's one bound thread and times it out only when it is blocked on IPC;
-on every other path (`timeoutPassQuiet`) it records no error and owes no wake,
-so the diagnostic is cleared in its slot with no triple built for the pass's
-result.  A bound thread blocked on IPC runs the specification. -/
-@[inline] def budgetExhaustOnCoreImpl (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (preKey : SeLe4n.Priority × SeLe4n.DomainId)
-    (scId : SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64) : SystemState :=
-  let spent := markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks) tid preKey
-  if timeoutPassQuiet spent scId then
-    { spent with scheduler := spent.scheduler.setLastTimeoutErrorsOnCore c [] }
-  else
-    let timedOut := timeoutBlockedThreads spent scId c
-    { timedOut.1 with scheduler := (markRescheduleTargets
-        (timedOut.1.scheduler.setLastTimeoutErrorsOnCore c timedOut.2.1) timedOut.2.2) }
-
-@[csimp] theorem budgetExhaustOnCore_eq_impl :
-    @budgetExhaustOnCore = @budgetExhaustOnCoreImpl := by
-  funext st c tid preKey scId sc hSc ticks
-  unfold budgetExhaustOnCore budgetExhaustOnCoreImpl
-  dsimp only
-  split
-  · rename_i hQ
-    rw [timeoutBlockedThreads_of_quiet hQ]
-    rfl
-  · rfl
+  markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks)
+    tid preKey
 
 /-- WS-SM SM5.D.5 (per-core budget/time-slice tick): charges the current thread `tid` (with TCB `tcb`) one tick of
 budget on core `c`, returning `(updatedState, wasPreempted)`.
@@ -1508,17 +1292,13 @@ Dispatches on `tcb.schedContextBinding`:
   just run (`SchedContext.chargeBudget`, WS-ZA ZA6.4); no preemption.
 - **Bound, head used up**: budget exhausted — charge it, put the context on
   core `c`'s release queue at its place, re-enqueue `tid` into core `c`'s run queue,
-  run `tid`'s key hook against its key before the spend, time out any IPC-blocked threads the SC bounded (recording errors in core `c`'s
-  `lastTimeoutErrorsOnCore` diagnostic, flagging each woken thread's home core),
-  signal preemption.
+  run `tid`'s key hook against its key before the spend, signal preemption.
 - **Bound, SC missing**: charged nothing, as an idle core is (WS-ZA ZA6.2: the
   tick is total, as seL4's `timerTick` is; the arm is unreachable under
   `schedContextStoreConsistent`, which the theorems that need the charge consume).
 
 Reads / writes core `c`'s scheduler slots (`runQueueOnCore c`,
-`replenishQueueOnCore c`, `lastTimeoutErrorsOnCore c`), the object store, and —
-via the round-8 target-aware timeout wakes — the woken threads' home-core run
-queues and reschedule flags.
+`replenishQueueOnCore c`) and the object store.
 
 **No `machine.timer` advance**: the per-core tick is
 read-only w.r.t. the shared global tick counter (see the SM5.D section header —
@@ -1649,9 +1429,8 @@ theorem timerTickChargeCurrentOnCore_none {st : SystemState} {c : CoreId}
 
 /-- Core `c`'s scheduling point after its tick's charge: the local reschedule
 decision (`handleRescheduleOnCoreState`) when core `c`'s reschedule flag is up,
-the state as it is otherwise.  The flag is what the drain's wakes and the
-charge's timeout wakes raise on the core whose decision they staled
-(WS-ZA ZA6.2), and a decision clears it. -/
+the state as it is otherwise.  The flag is what the drain's wakes raise on
+the core whose decision they staled (WS-ZA ZA6.2), and a decision clears it. -/
 @[inline] def rescheduleIfPendingOnCore (st : SystemState) (c : CoreId) : SystemState :=
   if st.scheduler.reschedulePendingOnCore c then handleRescheduleOnCoreState st c else st
 
@@ -1659,19 +1438,17 @@ charge's timeout wakes raise on the core whose decision they staled
 
 Processing order (on core `c`, at the current global time `now := machine.timer`,
 which the tick reads but does not advance — see the SM5.D section header):
-1. **SM5.D.9**: clear core `c`'s `lastTimeoutErrorsOnCore` diagnostic, so a stale
-   timeout-error record never survives across rounds.
-2. **SM5.D.4**: process core `c`'s due CBS replenishments
+1. **SM5.D.4**: process core `c`'s due CBS replenishments
    (`processReplenishmentsDueOnCore`); each wake flags the core whose decision
    it staled.
-3. **SM5.D.5**: charge the running thread one tick (`timerTickBudgetOnCore`); if
+2. **SM5.D.5**: charge the running thread one tick (`timerTickBudgetOnCore`); if
    that exhausts its budget / time-slice (preemption), re-select and dispatch the
    highest-priority budget-eligible runnable thread on core `c`
    (`scheduleEffectiveOnCoreState`).  An idle core (`currentOnCore c = none`), a
    current thread the store does not hold and a bound context the store does
    not hold are charged nothing.
-4. **Local reschedule** (PR #880 round 7, read off the flag since ZA6.2): when
-   step 3 did not re-dispatch and core `c`'s reschedule flag is up — a drain
+3. **Local reschedule** (PR #880 round 7, read off the flag since ZA6.2): when
+   step 2 did not re-dispatch and core `c`'s reschedule flag is up — a drain
    wake landed on core `c` itself, or an earlier entry staled its decision —
    run the receiver-side reschedule decision locally
    (`handleRescheduleOnCoreState`: switch only if the best candidate outranks
@@ -1692,10 +1469,8 @@ are the remote cores whose reschedule flag it raised; the run-loop step reads
 them off the flags (`perCoreTimerTickStep`), as the syscall seam does, and the
 runtime ISR (SM5.D.1) fires them after the state write is visible. -/
 def timerTickOnCore (st : SystemState) (c : CoreId) : SystemState :=
-  -- SM5.D.9: clear core c's timeout-error diagnostic at tick entry.
-  let st0 := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] }
   -- SM5.D.4: process core c's due CBS replenishments (+ cross-core wakes).
-  let st1 := processReplenishmentsDueOnCore st0 c st0.machine.timer
+  let st1 := processReplenishmentsDueOnCore st c st.machine.timer
   -- SM5.D.5: per-core budget/time-slice tick + local preemption.  The tick does
   -- **budget accounting only** (audit-pass-2): rotation folded into the tick
   -- left a running thread outside the rotated domain; the run loop invokes
@@ -1710,8 +1485,8 @@ def timerTickOnCore (st : SystemState) (c : CoreId) : SystemState :=
 
 -- ── the prepared state + the `timerTickOnCore` characterisation ──
 
-/-- WS-SM SM5.D.2: the state `timerTickOnCore` reaches after the SM5.D.9 clear +
-SM5.D.4 replenishment, **before** the SM5.D.5 budget tick / preemption.
+/-- WS-SM SM5.D.2: the state `timerTickOnCore` reaches after the SM5.D.4
+replenishment, **before** the SM5.D.5 budget tick / preemption.
 Audit-pass-2: the tick does **no** in-tick domain accounting (rotation is the
 separate `scheduleDomainOnCore`), so the prepared state is exactly the
 post-replenishment state.  Naming it lets the SM5.D headline theorems
@@ -1720,8 +1495,7 @@ characterise `timerTickOnCore`'s behaviour without restating its internal
 reschedule flags, so the prepared state is the whole of what the drain hands
 the charge. -/
 noncomputable def timerTickOnCorePrepared (st : SystemState) (c : CoreId) : SystemState :=
-  let st0 := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] }
-  processReplenishmentsDueOnCore st0 c st0.machine.timer
+  processReplenishmentsDueOnCore st c st.machine.timer
 
 /-- WS-SM SM5.D.2: `timerTickOnCore` is the SM5.D.5 budget tick / preemption —
 plus the local reschedule decision — dispatched on the SM5.D.2/.4 prepared
@@ -3247,7 +3021,7 @@ its TCB, as seL4's `remoteTCBStall` waits for the remote reschedule
 (`RemoteSaveObligation.saved`).  Before that save no other core resumes the
 thread (`deferResidentElsewhere`).  The identity when the home does not move or the
 thread is not running there. -/
-def vacateForAffinityChange (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def vacateForAffinityChange (st : SystemState) (tid : SeLe4n.ThreadId)
     (oldCore newCore : CoreId) : SystemState :=
   if oldCore ≠ newCore ∧ st.scheduler.currentOnCore oldCore = some tid then
     { st with scheduler :=
@@ -3334,7 +3108,7 @@ authority is the dispatch-layer write-capability gate on the target TCB
 (`syscallRequiredRight .tcbSetAffinity = .write`, identical to `tcbSetPriority`).
 A caller reaching this op already holds `.write` on the target via
 `syscallLookupCap`. -/
-def setThreadCpuAffinityWithMigration (st : SystemState) (targetTid : SeLe4n.ThreadId)
+noncomputable def setThreadCpuAffinityWithMigration (st : SystemState) (targetTid : SeLe4n.ThreadId)
     (affinity : Option CoreId) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   match st.getTcb? targetTid with
@@ -3405,7 +3179,7 @@ was lost.  What was wrong is that the value was computed against the wrong core
 and then thrown away, which is a defect waiting for its first consumer.
 
 This form threads the real core and returns the SGI. -/
-def setThreadCpuAffinityOnCore (st : SystemState) (vTargetTid : ValidThreadId)
+noncomputable def setThreadCpuAffinityOnCore (st : SystemState) (vTargetTid : ValidThreadId)
     (affinity : Option CoreId) (executingCore : CoreId) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   setThreadCpuAffinityWithMigration st vTargetTid.val affinity executingCore

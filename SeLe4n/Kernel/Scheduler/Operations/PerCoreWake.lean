@@ -183,7 +183,7 @@ reschedule-SGI handler `handleRescheduleSgiOnCore c`.  The handler re-chooses
 write footprint) on core `c`; the switch's write footprint subsumes the
 selection's read footprint, so the handler's footprint *is* the switch's
 (`switchToThreadOnCoreLockSet c`): the object-store + run-queue write locks. -/
-def handleRescheduleSgiOnCoreLockSet (c : CoreId) :
+noncomputable def handleRescheduleSgiOnCoreLockSet (c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   switchToThreadOnCoreLockSet c
 

@@ -174,7 +174,6 @@ deriving instance DecidableEq for SeLe4n.Model.MappedPage
 
 deriving instance DecidableEq for SeLe4n.Model.TransferCap
 
-deriving instance DecidableEq for SeLe4n.Model.IpcTimeoutResult
 
 deriving instance Inhabited for SeLe4n.Model.ThreadState
 
@@ -270,7 +269,6 @@ end SeLe4n.Model.PerCoreFlags
 
 namespace SeLe4n.Testing
 
-deriving instance DecidableEq for SeLe4n.Model.TimeoutError
 
 deriving instance DecidableEq for SeLe4n.Model.TlbEntry
 

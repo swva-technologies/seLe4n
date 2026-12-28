@@ -58,7 +58,7 @@ against a base that already carries them describe the state the action saw.
 
 Inlined into the entry (WS-ZA ZA3.2), so the entry reads each component of the
 result where it is computed and the nested tuple is never built. -/
-@[inline] def syscallDispatchCrossCoreStep (ctx : LabelingContext) (execCore : CoreId)
+@[inline] noncomputable def syscallDispatchCrossCoreStep (ctx : LabelingContext) (execCore : CoreId)
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
     (x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags ×

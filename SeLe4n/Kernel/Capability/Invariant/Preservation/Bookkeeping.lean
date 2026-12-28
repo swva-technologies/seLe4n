@@ -106,7 +106,7 @@ range stranded at most**: given the new carve records agree with the new pools,
 the objects excused changing with them. -/
 theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgreesBut.of_carves
     {p q : SeLe4n.ObjId → Prop} {st : SystemState} (h : st.bookkeepingAgreesBut p)
-    {cdt : CapDerivationTree} {pools : Array ObjIdPool}
+    {cdt : CapDerivationTree} {pools : IdPools}
     (hP : pools = st.idPools ∨ ∃ x, pools = strandObjId st.idPools x)
     (hC : carvesPooled cdt.carves pools q) :
     ({ st with cdt := cdt, idPools := pools } : SystemState).bookkeepingAgreesBut q where
@@ -154,7 +154,7 @@ theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgreesBut.excused
       rw [hx] at hk; cases hk)⟩
 
 /-- No range holds an id outside every placed range. -/
-theorem poolIndexOf?_none_of_placed {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem poolIndexOf?_none_of_placed {pools : IdPools} (h : idPoolsPlaced pools)
     {x : SeLe4n.ObjId}
     (hx : x.toNat = 0 ∨ isIrqNodeObjId InterruptLineSet.capacity x = true) :
     poolIndexOf? pools x = none := by
@@ -162,8 +162,8 @@ theorem poolIndexOf?_none_of_placed {pools : Array ObjIdPool} (h : idPoolsPlaced
   rw [Array.findIdx?_eq_none_iff]
   intro P hP
   obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.mp hP
-  obtain ⟨h0, hN⟩ := h.clear k _ (Array.getElem?_eq_getElem hk)
-  cases hH : (pools[k]).holds x with
+  obtain ⟨h0, hN⟩ := h.clear k _ (IdPools.getElem?_eq_getElem pools hk)
+  cases hH : (pools[k]'hk).holds x with
   | false => rfl
   | true =>
     simp only [ObjIdPool.holds, Bool.and_eq_true, decide_eq_true_eq] at hH

@@ -561,13 +561,6 @@ def bootIdPoolsInto (st : SystemState) : List (Nat × Nat) → Array ObjIdPool �
   | [], acc => acc
   | r :: rs, acc => bootIdPoolsInto st rs (acc.push (bootIdPool st r))
 
-/-- **WS-SX SX53.1 (D87): the boot's id pools**, one per configured range
-(`PlatformConfig.objIdRanges`), in order: every id of the range free that no
-object of `st` holds and that is no idle thread's, no interrupt node's and not
-the sentinel (`bootIdTaken`), the lowest on top. -/
-def bootIdPools (ranges : List (Nat × Nat)) (st : SystemState) : Array ObjIdPool :=
-  bootIdPoolsInto st ranges #[]
-
 theorem bootIdPoolsInto_eq (st : SystemState) :
     ∀ (rs : List (Nat × Nat)) (acc : Array ObjIdPool),
       bootIdPoolsInto st rs acc = acc ++ (rs.map (bootIdPool st)).toArray
@@ -577,10 +570,31 @@ theorem bootIdPoolsInto_eq (st : SystemState) :
     apply Array.toList_inj.mp
     simp
 
+/-- **WS-SX SX53.1 (D87): the boot's id pools**, one per configured range
+(`PlatformConfig.objIdRanges`), in order: every id of the range free that no
+object of `st` holds and that is no idle thread's, no interrupt node's and not
+the sentinel (`bootIdTaken`), the lowest on top.  The pools number fewer than
+`2 ^ 32` (`IdPools.size_lt`): the boot's check holds the ranges to that count
+(`objIdRangesPlaced`), and a list of more would give no pools at all. -/
+def bootIdPools (ranges : List (Nat × Nat)) (st : SystemState) : IdPools :=
+  if h : (bootIdPoolsInto st ranges #[]).size < 2 ^ 32 then ⟨bootIdPoolsInto st ranges #[], h⟩
+  else IdPools.empty
+
+/-- The boot's pools, below the count bound, are the pools of its ranges. -/
+theorem bootIdPools_toArray (ranges : List (Nat × Nat)) (st : SystemState)
+    (h : ranges.length < 2 ^ 32) :
+    (bootIdPools ranges st).toArray = (ranges.map (bootIdPool st)).toArray := by
+  have hs : (bootIdPoolsInto st ranges #[]).size < 2 ^ 32 := by
+    rw [bootIdPoolsInto_eq]; simpa using h
+  rw [bootIdPools, dite_eq_left hs]
+  show bootIdPoolsInto st ranges #[] = _
+  rw [bootIdPoolsInto_eq]; simp
+
 /-- **The boot's pool at position `k` is the pool of the `k`-th range.** -/
-theorem bootIdPools_getElem? (ranges : List (Nat × Nat)) (st : SystemState) (k : Nat) :
+theorem bootIdPools_getElem? (ranges : List (Nat × Nat)) (st : SystemState)
+    (h : ranges.length < 2 ^ 32) (k : Nat) :
     (bootIdPools ranges st)[k]? = (ranges[k]?).map (bootIdPool st) := by
-  rw [bootIdPools, bootIdPoolsInto_eq]; simp
+  rw [IdPools.getElem?_toArray, bootIdPools_toArray ranges st h]; simp
 
 /-- **A boot pool's free id is held by no object of the state it was built
 from** (`bootIdTaken`). -/
@@ -641,12 +655,13 @@ theorem linkBootCapabilities_idPoolsSound (config : PlatformConfig) (ist : Inter
   have hReach := linkBootSlots_reach ist.state (bootLinkOrder config ist.state)
   unfold objIdRangesPlaced at hPl
   simp only [Bool.and_eq_true, List.all_eq_true] at hPl
-  obtain ⟨⟨⟨⟨hDisj, -⟩, hAll⟩, -⟩, -⟩ := hPl
+  obtain ⟨⟨⟨⟨⟨hLen, hDisj⟩, -⟩, hAll⟩, -⟩, -⟩ := hPl
+  simp only [decide_eq_true_eq] at hLen
   have get : ∀ (k : Nat) (p : ObjIdPool),
       (bootIdPools config.objIdRanges ist.state)[k]? = some p →
         ∃ r, config.objIdRanges[k]? = some r ∧ p = bootIdPool ist.state r := by
     intro k p hp
-    rw [bootIdPools_getElem?] at hp
+    rw [bootIdPools_getElem? _ _ hLen] at hp
     cases hr : config.objIdRanges[k]? with
     | none => rw [hr] at hp; cases hp
     | some r =>

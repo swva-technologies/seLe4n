@@ -498,8 +498,11 @@ MACHINERY_PINS = {
     # noncomputable kernel specification, a compiled test copy under
     # `SeLe4n.Testing.TestCopy`, its unsafe implementation and an `rfl`
     # `@[csimp]` equation.  It defines no theorem about the kernel and no
-    # command beyond itself; kernel modules never import it.
-    ("SeLe4n/Testing/SpecCopy.lean", "elab"): 1,
+    # command beyond itself; kernel modules never import it.  The second,
+    # `test_copy f …`, mints the same three declarations for the named
+    # definitions only, under `SeLe4n.Testing.ProbeCopy`, for the boundary
+    # probes, whose archive cannot link `SeLe4n.Testing.SpecCopies`.
+    ("SeLe4n/Testing/SpecCopy.lean", "elab"): 2,
 }
 
 # The declaration modifiers and top-level commands this gate's grammars
@@ -584,8 +587,10 @@ _COMMANDS = (
     # The test-copy command (`SeLe4n/Testing/SpecCopy.lean`, its `elab` pinned
     # below): it mints only `SeLe4n.Testing.TestCopy.*` copies of kernel
     # specifications, each equal to its original by `rfl`, so no family
-    # statement can be among them.
+    # statement can be among them.  `test_copy` mints the same, for the
+    # definitions it names, under `SeLe4n.Testing.ProbeCopy`.
     "test_copy_all",
+    "test_copy",
 )
 _MODIFIER_ALT = "|".join(sorted(_MODIFIERS, key=len, reverse=True))
 _COMMAND_ALT = "|".join(sorted(_COMMANDS, key=len, reverse=True))

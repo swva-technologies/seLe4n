@@ -45,7 +45,34 @@ inductive LockKey where
   | runQueue (c : CoreId)
   /-- Core `c`'s replenish-queue lock. -/
   | replenishQueue (c : CoreId)
-  deriving DecidableEq
+
+/-- Equality of `LockKey`s, for proofs only: no kernel code compares two, so
+none is compiled (the suites run generated copies).  A constructor without
+fields is decided on its index, one with fields field by field. -/
+noncomputable def decEqLockKey : (a b : LockKey) → Decidable (a = b)
+  | .objStore, b =>
+    decidable_of_iff (LockKey.objStore.ctorIdx = b.ctorIdx) (by cases b <;> simp [LockKey.ctorIdx])
+  | .object x0, b =>
+    match b with
+    | .object y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .objStore => isFalse fun e => by cases e
+    | .runQueue _ => isFalse fun e => by cases e
+    | .replenishQueue _ => isFalse fun e => by cases e
+  | .runQueue x0, b =>
+    match b with
+    | .runQueue y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .objStore => isFalse fun e => by cases e
+    | .object _ => isFalse fun e => by cases e
+    | .replenishQueue _ => isFalse fun e => by cases e
+  | .replenishQueue x0, b =>
+    match b with
+    | .replenishQueue y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .objStore => isFalse fun e => by cases e
+    | .object _ => isFalse fun e => by cases e
+    | .runQueue _ => isFalse fun e => by cases e
+
+/-- `decEqLockKey` is the equality proofs decide. -/
+noncomputable instance instDecidableEqLockKey : DecidableEq LockKey := decEqLockKey
 
 namespace LockKey
 
@@ -97,12 +124,12 @@ noncomputable def objId? : LockKey → Option SeLe4n.ObjId
 @[simp] theorem objId?_replenishQueue (c : CoreId) :
     (LockKey.replenishQueue c).objId? = none := rfl
 
-instance decLe (a b : LockKey) : Decidable (LockKey.le a b) := by
+noncomputable instance decLe (a b : LockKey) : Decidable (LockKey.le a b) := by
   cases a <;> cases b <;> simp only [LockKey.le] <;> infer_instance
 
 noncomputable instance : LE LockKey := ⟨LockKey.le⟩
 noncomputable instance : LT LockKey := ⟨fun a b => a ≤ b ∧ a ≠ b⟩
-instance (a b : LockKey) : Decidable (a ≤ b) := decLe a b
+noncomputable instance (a b : LockKey) : Decidable (a ≤ b) := decLe a b
 noncomputable instance (a b : LockKey) : Decidable (a < b) :=
   inferInstanceAs (Decidable (a ≤ b ∧ a ≠ b))
 
@@ -261,7 +288,7 @@ end LockKey
 ascending, whatever order it was declared or resolved in.  The one sort
 `LockSet.lockAcquireSequence` and `LockSet.lockAcquireSequence` each
 spelled for their own key; LS1.2 points both at it. -/
-def lockAcquireSequence (pairs : List (LockKey × AccessMode)) :
+noncomputable def lockAcquireSequence (pairs : List (LockKey × AccessMode)) :
     List (LockKey × AccessMode) :=
   pairs.mergeSort (fun p₁ p₂ => decide (p₁.fst ≤ p₂.fst))
 

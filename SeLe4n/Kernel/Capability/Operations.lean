@@ -933,6 +933,50 @@ theorem lookupSlotForCNodeOpK_eq {α : Type} (isSource : Bool) (root : Capabilit
           exact congrArg onErr
             (KernelError.failedLookupOfWords_word isSource (.depthMismatch rem.toUInt8 0))
 
+/-- `lookupSlotForCNodeOpK` for a depth already range-checked as a word: the
+depth reaches the walk as its byte, never as a number
+(`lookupSlotForCNodeOpInRangeK_eq`), so a depth read off a buffer word costs
+no heap `Nat`. -/
+@[inline] def lookupSlotForCNodeOpInRangeK {α : Type} (isSource : Bool) (root : Capability)
+    (cptr : SeLe4n.CPtr) (depthWord : UInt64) (st : SystemState)
+    (onErr : KernelError → α) (onOk : SeLe4n.ObjId → SeLe4n.Slot → α) : α :=
+  if !isCNodeCap st root then onErr (.failedLookupOfWords isSource 1 0 0 0)
+  else
+    resolveAddressBitsK root cptr depthWord.toUInt8 st
+      (fun t a b c => onErr (.failedLookupOfWords isSource t a b c))
+      (fun cnode slot rem =>
+        if rem = 0 then onOk cnode slot
+        else onErr (.failedLookupOfWords isSource 3 rem.toUInt64 0 0))
+
+theorem lookupSlotForCNodeOpInRangeK_eq {α : Type} (isSource : Bool) (root : Capability)
+    (cptr : SeLe4n.CPtr) (d : UInt64) (st : SystemState)
+    (onErr : KernelError → α) (onOk : SeLe4n.ObjId → SeLe4n.Slot → α)
+    (hd : ¬(d == 0 || (64 : UInt64) < d) = true) :
+    lookupSlotForCNodeOpInRangeK isSource root cptr d st onErr onOk =
+      lookupSlotForCNodeOpK isSource root cptr d.toNat st onErr onOk := by
+  have h0 : d.toNat ≠ 0 := by
+    intro h; apply hd; simp [← UInt64.toNat_inj, h]
+  have hWide : d.toNat ≤ 64 := by
+    have : ¬ (64 : UInt64) < d := by intro h; apply hd; simp [h]
+    rw [UInt64.lt_iff_toNat_lt] at this; simpa using this
+  have hB : d.toNat.toUInt8 = d.toUInt8 := by
+    rw [← UInt8.toNat_inj, Nat.toUInt8_eq, UInt8.toNat_ofNat', UInt64.toNat_toUInt8]
+  unfold lookupSlotForCNodeOpInRangeK lookupSlotForCNodeOpK
+  rw [ite_eq_right (show ¬(d.toNat < 1 ∨ 64 < d.toNat) by omega), hB]
+
+/-- `lookupSlotForCNodeOpInRangeK_eq` behind the word's range check, the shape
+every caller writes. -/
+theorem lookupSlotForCNodeOpInRangeK_guarded {α : Type} (isSource : Bool) (root : Capability)
+    (cptr : SeLe4n.CPtr) (d : UInt64) (st : SystemState)
+    (onErr : KernelError → α) (onOk : SeLe4n.ObjId → SeLe4n.Slot → α) (x : α) :
+    (if (d == 0 || (64 : UInt64) < d) = true then x
+      else lookupSlotForCNodeOpInRangeK isSource root cptr d st onErr onOk) =
+    (if (d == 0 || (64 : UInt64) < d) = true then x
+      else lookupSlotForCNodeOpK isSource root cptr d.toNat st onErr onOk) := by
+  split
+  · rfl
+  · next hd => exact lookupSlotForCNodeOpInRangeK_eq _ _ _ _ _ _ _ hd
+
 /-- `lookupSlotForCNodeOp` as compiled: the continuation form's walk, its
 refusal built out of line (`KernelError.failedLookupBuilt`) and its answer at
 the end. -/
@@ -2826,7 +2870,7 @@ theorem cnodeInvoked_of_lookupSlotCap {addr : CSpaceAddr} {st : SystemState}
 
 /-- WS-ZA ZA5.4: **`cspaceInsertSlot`'s refusals of `dst`**, with its error
 codes, for an operation that asks them before its other writes (the retype). -/
-def cspaceDstRefusal (dst : CSpaceAddr) (st : SystemState) : Except KernelError Unit :=
+noncomputable def cspaceDstRefusal (dst : CSpaceAddr) (st : SystemState) : Except KernelError Unit :=
   match st.getCNode? dst.cnode with
   | some cn =>
       if !cn.slotAddressable dst.slot then .error (.invalidArgument 0)

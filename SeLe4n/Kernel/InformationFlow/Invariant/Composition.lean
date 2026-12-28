@@ -862,9 +862,8 @@ gate is `endpointFlowGate ctx epId (threadLabelOf tid) (endpointLabelOf epId)`,
 and that gate is two-way, so `endpointFlowGate_implies_eq` gives the conclusion
 at the instant the thread blocks.
 
-The two blocked states are the ones that name a *send* queue, which is the queue
-`abortPendingIpcOnEndpoint` splices; `.blockedOnReceive` is
-`blockedReceiverLabelsEqual`'s. -/
+The two blocked states are the ones that name a *send* queue; `.blockedOnReceive`
+is `blockedReceiverLabelsEqual`'s. -/
 def blockedSenderLabelsEqual (ctx : LabelingContext) (st : SystemState) : Prop :=
   ∀ (tid : SeLe4n.ThreadId) (t : TCB) (epId : SeLe4n.ObjId),
     lookupTcb st tid = some t →

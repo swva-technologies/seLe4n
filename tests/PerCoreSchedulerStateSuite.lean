@@ -19,15 +19,15 @@ import SeLe4n.Testing.SpecCopies
 Tier-2 (runtime) + Tier-3 (surface anchor) coverage for the WS-SM Phase
 SM4.B "SchedulerState path-a replacement" foundation:
 
-* **SM4.B.8** — the seven per-core accessors
+* **SM4.B.8** — the six per-core accessors
   (`SchedulerState.currentOnCore` / `runQueueOnCore` /
   `replenishQueueOnCore` / `activeDomainOnCore` /
-  `domainTimeRemainingOnCore` / `domainScheduleIndexOnCore` /
-  `lastTimeoutErrorsOnCore`), each taking an explicit `c : CoreId`, plus
-  the seven matching `set…OnCore` writers (the path-a write API).
-* **SM4.B.phase-2 store/load algebra** — the 63 `@[simp]` lemmas that
-  reduce post-write reads: the 7 read-after-write `set…OnCore_…OnCore_self`
-  lemmas, the 42 cross-field `set…OnCore_…OnCore` frames, and the 14
+  `domainTimeRemainingOnCore` / `domainScheduleIndexOnCore`), each taking
+  an explicit `c : CoreId`, plus the six matching `set…OnCore` writers
+  (the path-a write API).
+* **SM4.B.phase-2 store/load algebra** — the 48 `@[simp]` lemmas that
+  reduce post-write reads: the 6 read-after-write `set…OnCore_…OnCore_self`
+  lemmas, the 30 cross-field `set…OnCore_…OnCore` frames, and the 12
   system-wide-field frames. (Anchored + exercised through proven `example`s
   here; consumed pervasively in the downstream preservation/NI proofs.)
 * **SM4.B.9** — `default_state_perCoreInitialized`: the default scheduler
@@ -61,20 +61,18 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Model.SchedulerState.activeDomainOnCore
 #check @SeLe4n.Model.SchedulerState.domainTimeRemainingOnCore
 #check @SeLe4n.Model.SchedulerState.domainScheduleIndexOnCore
-#check @SeLe4n.Model.SchedulerState.lastTimeoutErrorsOnCore
 #check @SeLe4n.Model.default_state_perCoreInitialized
 #check @SeLe4n.Model.SchedulerState.ext_perCore
 
--- SM4.B.phase-2: the seven per-core setters (the path-a write API).
+-- SM4.B.phase-2: the six per-core setters (the path-a write API).
 #check @SeLe4n.Model.SchedulerState.setCurrentOnCore
 #check @SeLe4n.Model.SchedulerState.setRunQueueOnCore
 #check @SeLe4n.Model.SchedulerState.setReplenishQueueOnCore
 #check @SeLe4n.Model.SchedulerState.setActiveDomainOnCore
 #check @SeLe4n.Model.SchedulerState.setDomainTimeRemainingOnCore
 #check @SeLe4n.Model.SchedulerState.setDomainScheduleIndexOnCore
-#check @SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore
 
--- SM4.B.phase-2: the `@[simp]` store/load algebra — the seven read-after-write
+-- SM4.B.phase-2: the `@[simp]` store/load algebra — the six read-after-write
 -- (`_self`) lemmas, a representative cross-field frame lemma, and a
 -- system-wide-field frame lemma. These are what reduce post-write reads in
 -- every downstream proof; a rename fails here at elaboration time.
@@ -84,8 +82,7 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Model.SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self
 #check @SeLe4n.Model.SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self
 #check @SeLe4n.Model.SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self
-#check @SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self
--- SM4.B.phase-2: per-core independence — the seven same-field cross-core
+-- SM4.B.phase-2: per-core independence — the six same-field cross-core
 -- (`_ne`) frames (a write to core `c` leaves a different core `c'`'s same-field
 -- slot unchanged). The theorem-level statement of the path-a per-core
 -- independence property.
@@ -95,7 +92,6 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Model.SchedulerState.setActiveDomainOnCore_activeDomainOnCore_ne
 #check @SeLe4n.Model.SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_ne
 #check @SeLe4n.Model.SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_ne
-#check @SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_ne
 #check @SeLe4n.Model.SchedulerState.setRunQueueOnCore_currentOnCore        -- cross-field frame
 #check @SeLe4n.Model.SchedulerState.setRunQueueOnCore_domainSchedule        -- system-wide frame
 
@@ -117,12 +113,10 @@ example (c : CoreId) : (default : SchedulerState).activeDomainOnCore c = ⟨0⟩
 example (c : CoreId) : (default : SchedulerState).domainTimeRemainingOnCore c = 5 :=
   (default_state_perCoreInitialized c).2.2.2.2.1
 example (c : CoreId) : (default : SchedulerState).domainScheduleIndexOnCore c = 0 :=
-  (default_state_perCoreInitialized c).2.2.2.2.2.1
-example (c : CoreId) : (default : SchedulerState).lastTimeoutErrorsOnCore c = [] :=
-  (default_state_perCoreInitialized c).2.2.2.2.2.2
+  (default_state_perCoreInitialized c).2.2.2.2.2
 
 -- SM4.B.phase-2: each per-core accessor reads back a value written into its
--- own field at the same core (read-after-write at one core), via the seven
+-- own field at the same core (read-after-write at one core), via the six
 -- `_self` store/load lemmas.
 example (c : CoreId) :
     ((default : SchedulerState).setCurrentOnCore c (some (SeLe4n.ThreadId.ofNat 1))).currentOnCore c
@@ -143,18 +137,15 @@ example (c : CoreId) (n : UInt64) :
 example (c : CoreId) (n : UInt64) :
     ((default : SchedulerState).setDomainScheduleIndexOnCore c n).domainScheduleIndexOnCore c = n.toNat :=
   SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self _ c _
-example (c : CoreId) (es : List TimeoutError) :
-    ((default : SchedulerState).setLastTimeoutErrorsOnCore c es).lastTimeoutErrorsOnCore c = es :=
-  SchedulerState.setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self _ c _
 
 -- SM4.B.phase-2: cross-field frame — writing `current` leaves `runQueue`
--- untouched at every core (the 42 cross-field lemmas; representative).
+-- untouched at every core (the 30 cross-field lemmas; representative).
 example (c c' : CoreId) (s : SchedulerState) (v : Option SeLe4n.ThreadId) :
     (s.setCurrentOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' :=
   SchedulerState.setCurrentOnCore_runQueueOnCore _ c c' _
 
 -- SM4.B.phase-2: system-wide frame — per-core writes never touch the shared
--- `domainSchedule` (the 14 system-wide-field lemmas; representative).
+-- `domainSchedule` (the 12 system-wide-field lemmas; representative).
 example (c : CoreId) (s : SchedulerState) (rq : SeLe4n.Kernel.RunQueue) :
     (s.setRunQueueOnCore c rq).domainSchedule = s.domainSchedule :=
   SchedulerState.setRunQueueOnCore_domainSchedule _ c _
@@ -201,7 +192,7 @@ example (s : SchedulerState) (c c' : CoreId) (h : c ≠ c')
 -- on the system-wide fields) collapses two states to equal.
 example : (default : SchedulerState) = (default : SchedulerState) :=
   SchedulerState.ext_perCore (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) rfl rfl (fun _ => rfl)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) rfl rfl (fun _ => rfl)
     (fun _ => rfl) (fun _ => rfl)
 
 -- ============================================================================
@@ -233,15 +224,13 @@ private def runDefaultInitChecks : IO Unit := do
   -- and count, from which the walk along the contexts' release links starts.
   assertBool "the release queue is empty (head 0, count 0) on every core"
     (allCores.all (fun c => (default : SchedulerState).releaseHeadOnCore c == 0 &&
-      (default : SchedulerState).releaseCountOnCore c == 0))
+      (default : SchedulerState).releaseCountWordOnCore c == 0))
   assertBool "activeDomainOnCore = ⟨0⟩ on every core"
     (allCores.all (fun c => decide ((default : SchedulerState).activeDomainOnCore c = ⟨0⟩)))
   assertBool "domainTimeRemainingOnCore = 5 on every core"
     (allCores.all (fun c => decide ((default : SchedulerState).domainTimeRemainingOnCore c = 5)))
   assertBool "domainScheduleIndexOnCore = 0 on every core"
     (allCores.all (fun c => decide ((default : SchedulerState).domainScheduleIndexOnCore c = 0)))
-  assertBool "lastTimeoutErrorsOnCore = [] on every core"
-    (allCores.all (fun c => decide ((default : SchedulerState).lastTimeoutErrorsOnCore c = [])))
 
 /-- SM4.B.8 runtime mirror: an accessor reads back a value written at the boot
     core, the write frames `runQueue`, and (per-core independence) the other

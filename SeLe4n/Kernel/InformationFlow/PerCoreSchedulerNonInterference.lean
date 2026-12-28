@@ -125,12 +125,6 @@ theorem markReschedulePendingOnCoreIf_lowEquivalent (st : SystemState) (c : Core
     lowEquivalent_smp ctx observer
       { st with scheduler := st.scheduler.markReschedulePendingOnCoreIf c b } st := fun _ => rfl
 
-/-- The timeout diagnostic is no view's. -/
-theorem setLastTimeoutErrorsOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (v : List TimeoutError) :
-    lowEquivalent_smp ctx observer
-      { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c v } st := fun _ => rfl
-
 /-- The shared fragment from its parts: the projected store, and the index, the
 IRQ table, memory, the domain schedule and the id pools kept. -/
 theorem sharedViewUnchanged_of_parts {st st' : SystemState}
@@ -1112,9 +1106,7 @@ end Drain
 The tick's charge of a hidden current thread, the yield's charge, and the
 tick itself.  The charge writes the thread's TCB or its context, places the
 context on the core's release queue, and requeues the thread: all hidden when
-the thread and its context are.  The exhausting charge's timeout pass is
-required to be quiet (`timeoutPassQuiet`): the context's bound thread is the
-running thread, which is not blocked in IPC. -/
+the thread and its context are. -/
 
 section Charges
 
@@ -1148,43 +1140,28 @@ theorem spendBudgetOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : S
     (lowEquivalent_smp_trans (replenishOnCore_lowEquivalent _ c scId hS)
       (rewriteObject_lowEquivalent st _ _ _ hInv hS))
 
-/-- The exhausting charge's timeout pass, at the spent state, has nothing to do. -/
-def exhaustQuiet (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) (scId : SchedContextId)
-    (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64) : Prop :=
-  timeoutPassQuiet (markKeyChangeFor
-    (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks) tid k) scId = true
-
 /-- **A budget exhausted on the tick** is invisible when the thread and its
-context are hidden and the timeout pass is quiet. -/
+context are hidden. -/
 theorem budgetExhaustOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId) (scId : SchedContextId)
     (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
     (hT : threadHidden ctx observer tid) (hS : objectObservable ctx observer scId.toObjId = false)
-    (hInv : st.objects.invExt) (hQ : exhaustQuiet st c tid k scId sc hSc ticks) :
-    lowEquivalent_smp ctx observer (budgetExhaustOnCore st c tid k scId sc hSc ticks) st := by
-  unfold budgetExhaustOnCore
-  dsimp only
-  rw [timeoutBlockedThreads_of_quiet hQ c]
-  exact lowEquivalent_smp_trans (fun _ => rfl)
-    (lowEquivalent_smp_trans (markKeyChangeFor_lowEquivalent _ tid k)
-      (spendBudgetOnCore_lowEquivalent st c tid scId sc hSc _ ticks hT hS hInv))
+    (hInv : st.objects.invExt) :
+    lowEquivalent_smp ctx observer (budgetExhaustOnCore st c tid k scId sc hSc ticks) st :=
+  lowEquivalent_smp_trans (markKeyChangeFor_lowEquivalent _ tid k)
+    (spendBudgetOnCore_lowEquivalent st c tid scId sc hSc _ ticks hT hS hInv)
 
-/-- **What the tick's charge of `tid` reads, hidden**: the context its binding
-names, and the exhausting arm's timeout pass quiet. -/
-def chargeHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) : Prop :=
-  (∀ scId, tcb.schedContextBinding.scId? = some scId →
-    objectObservable ctx observer scId.toObjId = false) ∧
-  ∀ scId sc (hSc : st.getSchedContext? scId = some sc),
-    tcb.schedContextBinding.scId? = some scId →
-    exhaustQuiet st c tid tcb.schedKey scId sc hSc 1
+/-- **What the tick's charge of a thread reads, hidden**: the context its
+binding names. -/
+def chargeHidden (ctx : LabelingContext) (observer : IfObserver) (tcb : TCB) : Prop :=
+  ∀ scId, tcb.schedContextBinding.scId? = some scId →
+    objectObservable ctx observer scId.toObjId = false
 
-/-- **The tick's charge** is invisible when the charged thread, its context and
-the timeout pass are hidden. -/
+/-- **The tick's charge** is invisible when the charged thread and its context
+are hidden. -/
 theorem timerTickBudgetOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (hT : threadHidden ctx observer tid) (hC : chargeHidden ctx observer st c tid tcb)
+    (hT : threadHidden ctx observer tid) (hC : chargeHidden ctx observer tcb)
     (hInv : st.objects.invExt) :
     lowEquivalent_smp ctx observer (timerTickBudgetOnCore st c tid tcb hTcb).1 st := by
   unfold timerTickBudgetOnCore
@@ -1197,10 +1174,9 @@ theorem timerTickBudgetOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     split
     · rename_i sc hSc _
       dsimp only
-      have hS := hC.1 _ (by rw [hBind]; rfl)
+      have hS := hC _ (by rw [hBind]; rfl)
       split
       · exact budgetExhaustOnCore_lowEquivalent st c tid _ _ sc hSc 1 hT hS hInv
-          (hC.2 _ sc hSc (by rw [hBind]; rfl))
       · exact rewriteObject_lowEquivalent st _ _ (SystemState.rewriteAdmissible_schedContext hSc _)
           hInv hS
     · exact lowEquivalent_smp_refl st
@@ -1235,7 +1211,7 @@ theorem queueHiddenOn_spendBudgetOnCore (st : SystemState) (c d : CoreId) (tid :
 queues is the charged one. -/
 theorem queueHiddenOn_timerTickBudgetOnCore (st : SystemState) (c d : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (hT : threadObservable ctx observer tid = false) (hC : chargeHidden ctx observer st c tid tcb)
+    (hT : threadObservable ctx observer tid = false)
     (hQ : queueHiddenOn ctx observer st d) :
     queueHiddenOn ctx observer (timerTickBudgetOnCore st c tid tcb hTcb).1 d := by
   unfold timerTickBudgetOnCore
@@ -1244,17 +1220,11 @@ theorem queueHiddenOn_timerTickBudgetOnCore (st : SystemState) (c d : CoreId)
     · exact queueHiddenOn_runEnqueueOnCore _ hT hQ
     · exact hQ
   all_goals
-    rename_i hBind
     split
     · rename_i sc hSc _
       dsimp only
       split
       · unfold budgetExhaustOnCore
-        dsimp only
-        rw [timeoutBlockedThreads_of_quiet (hC.2 _ sc hSc (by rw [hBind]; rfl)) c]
-        refine queueHiddenOn_of_runQueueOnCore_eq (by
-          show (markRescheduleTargets _ _).runQueueOnCore d = _
-          rw [markRescheduleTargets_eq]; rfl) ?_
         refine queueHiddenOn_of_runQueueOnCore_eq (markKeyChangeFor_extract_frame
           (fun s => s.scheduler.runQueueOnCore d) _ tid _ (fun _ _ => by simp)) ?_
         exact queueHiddenOn_spendBudgetOnCore st c d tid _ sc hSc _ 1 hT hQ
@@ -1277,30 +1247,20 @@ structure tickHidden (ctx : LabelingContext) (observer : IfObserver) (st : Syste
   placeable : (timerTickOnCorePrepared st c).currentContextPlaceableOnCore c
   charge : ∀ tid tcb, (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid →
     (timerTickOnCorePrepared st c).getTcb? tid = some tcb →
-    chargeHidden ctx observer (timerTickOnCorePrepared st c) c tid tcb
+    chargeHidden ctx observer tcb
 
 /-- **The per-core timer tick is invisible on every core** when what it reads
-is hidden (`tickHidden`): the diagnostic clear, the drain of core `c`'s release
+is hidden (`tickHidden`): the drain of core `c`'s release
 queue, the charge of its current thread, and the dispatch or the local
 reschedule decision. -/
 theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     (h : tickHidden ctx observer st c) :
     lowEquivalent_smp ctx observer (timerTickOnCore st c) st := by
-  have hRef0 : ({ st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } :
-      SystemState).releaseQueueRefined :=
-    SystemState.releaseStateAgree.refined
-      (SystemState.releaseStateAgree.of_objects_eq (st := st) (by rfl) (by rfl)) h.releaseRefined
-  have hD := processReplenishmentsDueOnCore_drainHidden
-    { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } c c st.machine.timer
-    h.objects hRef0 h.release h.queue
-  have hL0 : lowEquivalent_smp ctx observer (timerTickOnCorePrepared st c) st :=
-    lowEquivalent_smp_trans hD.1 (setLastTimeoutErrorsOnCore_lowEquivalent st c [])
+  have hD := processReplenishmentsDueOnCore_drainHidden st c c st.machine.timer
+    h.objects h.releaseRefined h.release h.queue
+  have hL0 : lowEquivalent_smp ctx observer (timerTickOnCorePrepared st c) st := hD.1
   have hStage : SystemState.RunQueueStage st (timerTickOnCorePrepared st c) :=
-    (SystemState.RunQueueStage.of_frame (st := st)
-      (st' := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] })
-      rfl rfl rfl).trans
-      (processReplenishmentsDueOnCore_runQueueStage
-      { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } c st.machine.timer)
+    processReplenishmentsDueOnCore_runQueueStage st c st.machine.timer
   obtain ⟨hIP, hRP⟩ := hStage.1 h.objects h.runRefined
   have hCurP : ∀ t, (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some t →
       threadHidden ctx observer t := fun t ht => by
@@ -1317,7 +1277,7 @@ theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     intro tid tcb hTcb st3 b hCur hB hI3 hR3
     have hC := h.charge tid tcb hCur hTcb
     have hL := timerTickBudgetOnCore_lowEquivalent _ c tid tcb hTcb (hCurP tid hCur) hC hIP
-    have hQ := queueHiddenOn_timerTickBudgetOnCore _ c c tid tcb hTcb (hCurP tid hCur).1 hC
+    have hQ := queueHiddenOn_timerTickBudgetOnCore _ c c tid tcb hTcb (hCurP tid hCur).1
       hD.2.2.2.2
     have hK := timerTickBudgetOnCore_currentOnCore _ c tid tcb hTcb c
     rw [hB] at hL hQ hK
@@ -1335,8 +1295,7 @@ theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     exact lowEquivalent_smp_trans (rescheduleIfPendingOnCore_lowEquivalent st3 c hS3) hL3
 
 /-- **The yield's charge** is invisible when the caller and the context its
-binding names are hidden, and keeps every hidden queue hidden.  It runs no
-timeout pass. -/
+binding names are hidden, and keeps every hidden queue hidden. -/
 theorem yieldChargeOnCore_lowEquivalent {st st' : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
     (h : yieldChargeOnCore st c tid = .ok st') (hT : threadHidden ctx observer tid)
     (hS : ∀ tcb scId, st.getTcb? tid = some tcb → tcb.schedContextBinding.scId? = some scId →
@@ -2435,7 +2394,7 @@ inductive PerCoreNonInterferenceStep (ctx : LabelingContext) (observer : IfObser
       (k : SeLe4n.Priority × SeLe4n.DomainId) (scId : SchedContextId)
       (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
       (hT : threadHidden ctx observer tid) (hS : objectObservable ctx observer scId.toObjId = false)
-      (hInv : st.objects.invExt) (hQ : exhaustQuiet st c tid k scId sc hSc ticks) :
+      (hInv : st.objects.invExt) :
       PerCoreNonInterferenceStep ctx observer st (budgetExhaustOnCore st c tid k scId sc hSc ticks)
   | yieldCharge {st st' : SystemState} (c : CoreId) (tid : SeLe4n.ThreadId)
       (h : yieldChargeOnCore st c tid = .ok st') (hT : threadHidden ctx observer tid)
@@ -2482,8 +2441,8 @@ theorem perCoreNonInterferenceStep_sound {ctx : LabelingContext} {observer : IfO
   | tick c h => exact timerTickOnCore_lowEquivalent _ c h
   | replenishmentDrain c now hInv hRef hRH =>
     exact processReplenishmentsDueOnCore_lowEquivalent _ c now hInv hRef hRH
-  | budgetExhaust c tid k scId sc hSc ticks hT hS hInv hQ =>
-    exact budgetExhaustOnCore_lowEquivalent _ c tid k scId sc hSc ticks hT hS hInv hQ
+  | budgetExhaust c tid k scId sc hSc ticks hT hS hInv =>
+    exact budgetExhaustOnCore_lowEquivalent _ c tid k scId sc hSc ticks hT hS hInv
   | yieldCharge c tid h hT hS hInv => exact (yieldChargeOnCore_lowEquivalent h hT hS hInv).1
   | yieldStep c h hH => exact yieldOnCore_lowEquivalent h hH
   | activateHiddenYielder c hInv hX hCur => exact activateThreadOnCore_lowEquivalent _ c hInv hX hCur

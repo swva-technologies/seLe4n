@@ -344,8 +344,6 @@ TAINT_WORD_CONSTRUCTIONS = {
     "SeLe4n.Kernel.Lifecycle.Suspend.waitWords":
         ("builds", "a read view of a waiting thread over the four words a "
                    "cancel reads, with no provenance; no state stores it"),
-    "SeLe4n.Model.instDecidableEqNotification.decEq":
-        ("reads", "the derived equality, which destructures two notifications"),
     "SeLe4n.Platform.Boot.notificationReferencesReservedIdleSlot":
         ("reads", "a boot reader that destructures a notification"),
     "SeLe4n.Platform.Boot.tcbReferencesReservedIdleSlot":

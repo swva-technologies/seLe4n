@@ -341,7 +341,7 @@ exhaustion is a scheduling event here, not a delivered fault. -/
 layouts: under `CONFIG_KERNEL_MCS` it is `Timeout 5` then `VMFault 6` (with
 `VGICMaintenance 7`, `VCPUFault 8`, `VPPIEvent 9` under the hypervisor
 option); without MCS the arch tags start at `VMFault 5`.  This kernel is the
-MCS shape — scheduling contexts, CBS budgets, timeout budgets — so its
+MCS shape — scheduling contexts and CBS budgets — so its
 handlers decode the MCS layout, and `6` is the tag a `seL4_Fault_VMFault`
 arrives under.  The review of PR #887 read the non-MCS layout and reported
 `6` as a timeout; `faultLabel_ne_timeout` below is the pin that keeps the two

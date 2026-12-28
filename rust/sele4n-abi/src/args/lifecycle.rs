@@ -22,14 +22,14 @@ use sele4n_types::{CPtr, KernelError, KernelResult};
 ///
 /// Lean: `UntypedRetypeArgs` (SyscallArgDecode.lean), decoded by
 /// `decodeUntypedRetypeArgs`.  The syscall is invoked on the **untyped**
-/// capability, and every kind is carved (WS-ZA ZA5.4 part 14), with seL4's
-/// sizes: [`TypeTag::Frame`], [`TypeTag::PageTable`], [`TypeTag::VSpaceRoot`],
+/// capability, and every kind is carved (WS-ZA ZA5.4 part 14), at the sizes
+/// [`object_size`] gives: [`TypeTag::Frame`], [`TypeTag::PageTable`], [`TypeTag::VSpaceRoot`],
 /// [`TypeTag::Tcb`], [`TypeTag::Endpoint`], [`TypeTag::Notification`] and
 /// [`TypeTag::Reply`] take `size_bits = 0`; [`TypeTag::Untyped`] takes
 /// `size_bits` in [`MIN_UNTYPED_SIZE_BITS`, `MAX_UNTYPED_SIZE_BITS`];
 /// [`TypeTag::CNode`] takes its radix in [`MIN_CNODE_RADIX_BITS`,
-/// [`MAX_CNODE_RADIX_BITS`]] (seL4's `seL4_SlotBits` is 5, so a CNode of radix
-/// `r` is `2^(r+5)` bytes); [`TypeTag::SchedContext`] takes its size in
+/// [`MAX_CNODE_RADIX_BITS`]] (a CNode of radix `r` is `2^(r +`
+/// [`CNODE_SLOT_BITS`]`)` bytes); [`TypeTag::SchedContext`] takes its size in
 /// [`MIN_SCHED_CONTEXT_SIZE_BITS`, `MAX_UNTYPED_SIZE_BITS`].  Anything else is
 /// `InvalidArgument`.  The object count is at most [`RETYPE_FAN_OUT_LIMIT`].
 ///
@@ -58,15 +58,53 @@ pub const MIN_UNTYPED_SIZE_BITS: u64 = 12;
 pub const MAX_UNTYPED_SIZE_BITS: u64 = 47;
 /// The smallest CNode radix a carve makes.  Lean: `minCNodeRadixBits`.
 pub const MIN_CNODE_RADIX_BITS: u64 = 1;
-/// seL4's `seL4_SlotBits` on AArch64: a CNode slot is `2^5` bytes.  Lean:
-/// `cnodeSlotBits`.
-pub const CNODE_SLOT_BITS: u64 = 5;
+/// A CNode slot's charged size: `2^8` bytes, a capability's words, its
+/// derivation links and its occupancy with its share of the range header
+/// (seL4's `seL4_SlotBits` is 5).  Lean: `cnodeSlotBits`.
+pub const CNODE_SLOT_BITS: u64 = 8;
 /// The largest CNode radix a carve makes: one that fills the largest untyped.
 /// Lean: `maxCNodeRadixBits`.
 pub const MAX_CNODE_RADIX_BITS: u64 = MAX_UNTYPED_SIZE_BITS - CNODE_SLOT_BITS;
-/// seL4's `seL4_MinSchedContextBits` on AArch64.  Lean:
+/// The smallest scheduling context a carve makes, as a power of two: 512
+/// bytes (seL4's `seL4_MinSchedContextBits` is 7).  Lean:
 /// `minSchedContextSizeBits`.
-pub const MIN_SCHED_CONTEXT_SIZE_BITS: u64 = 7;
+pub const MIN_SCHED_CONTEXT_SIZE_BITS: u64 = 9;
+
+/// The bytes a retype of `new_type` with `size_bits` charges its untyped for
+/// each object, or `None` where the kernel refuses the pair (Lean:
+/// `carveRequestOf?` then `CarveRequest.size`).  The fixed kinds take
+/// `size_bits = 0`: a thread 2 KiB, an endpoint, a notification and a reply
+/// 512 B, a frame 4 KiB, a page table and a VSpace root 16 KiB.  A child
+/// untyped is `2^size_bits`, a CNode of radix `r` is `2^(r + CNODE_SLOT_BITS)`
+/// and a scheduling context `2^size_bits`, each within its bounds.  The
+/// boundary test (`sele4n-lean-boundary`, `tests/carve_size.rs`) holds this
+/// table to the compiled Lean.
+pub const fn object_size(new_type: TypeTag, size_bits: u64) -> Option<u64> {
+    match new_type {
+        TypeTag::Tcb if size_bits == 0 => Some(1 << 11),
+        TypeTag::Endpoint | TypeTag::Notification | TypeTag::Reply if size_bits == 0 => {
+            Some(1 << 9)
+        }
+        TypeTag::Frame if size_bits == 0 => Some(1 << 12),
+        TypeTag::PageTable | TypeTag::VSpaceRoot if size_bits == 0 => Some(1 << 14),
+        TypeTag::Untyped
+            if size_bits >= MIN_UNTYPED_SIZE_BITS && size_bits <= MAX_UNTYPED_SIZE_BITS =>
+        {
+            Some(1 << size_bits)
+        }
+        TypeTag::CNode
+            if size_bits >= MIN_CNODE_RADIX_BITS && size_bits <= MAX_CNODE_RADIX_BITS =>
+        {
+            Some(1 << (size_bits + CNODE_SLOT_BITS))
+        }
+        TypeTag::SchedContext
+            if size_bits >= MIN_SCHED_CONTEXT_SIZE_BITS && size_bits <= MAX_UNTYPED_SIZE_BITS =>
+        {
+            Some(1 << size_bits)
+        }
+        _ => None,
+    }
+}
 
 impl UntypedRetypeArgs {
     /// Encode into message registers (the fifth and sixth go to the IPC
@@ -162,9 +200,9 @@ mod tests {
             size_bits: MIN_SCHED_CONTEXT_SIZE_BITS,
             ..base
         };
-        assert_eq!(sc.encode()[1], 7);
+        assert_eq!(sc.encode()[1], 9);
         assert_eq!(UntypedRetypeArgs::decode(&sc.encode()).unwrap(), sc);
-        assert_eq!(MAX_CNODE_RADIX_BITS, 42);
+        assert_eq!(MAX_CNODE_RADIX_BITS, 39);
     }
 
     // V1-C: invalid type tag values must be rejected

@@ -255,7 +255,7 @@ for driver in drivers:
         for m in unparsed:
             failures.append(f"heap-allocations-per-syscall: a reading whose bytes could not be read: {m.group(0)!r}")
         returned = matches(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: (?:returned x0=0x[0-9a-f]+ x1=0x[0-9a-f]+|blocked, the other thread restored|resumed with its trapped registers|entered, a thread restored)$")
-        carves = matches(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: carved ([a-z-]+/\d+) x(\d+) at (\d+) into (0x[0-9a-f]+/\d+)$")
+        carves = matches(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: carved ([a-z-]+/\d+) x(\d+) at (\d+) into (0x[0-9a-f]+/\d+) charged (\d+)$")
         names = [m.group(1) for m in readings]
         # The cells of the object a carve makes, by kind and size bits, and
         # their bytes: the object's record and the cells it is built of, its
@@ -266,7 +266,7 @@ for driver in drivers:
         # bytes: a kind whose object changes shape changes its pins, and a
         # kind the exerciser carves that has no pin fails.  The breakdown of
         # each pin is the table in docs/planning/UNTYPED_BACKED_CELLS_PLAN.md.
-        # sched-context/7's record is the 280-byte cell since WS-SX SX6.4 (was
+        # sched-context/9's record is the 280-byte cell since WS-SX SX6.4 (was
         # 288): the generated constructor is `lean_alloc_ctor(0, 32, 11)`,
         # 8 + 32 * 8 + 11 = 275 bytes, where it was 34 boxed fields and 2 scalar
         # bytes (282).  The context lost its priority, deadline and domain (three
@@ -355,11 +355,14 @@ for driver in drivers:
         # so the four ring links take two words: 1856 bytes (was 1872).
         # WS-WQ WQ3.3: the run queue links through the wait pair, so the two
         # run link words go: 1840 bytes (was 1856).
+        # WS-SX: the deleted timeout pass's budget and timed-out flag leave the
+        # thread: 1832 bytes (was 1840).
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1840), "sched-context/7": (3, 312), "cnode/2": (6, 728),
+            "tcb/0": (8, 1832), "sched-context/9": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
-            "untyped/12": (3, 64), "untyped/13": (3, 64),
+            "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
+            "untyped/17": (3, 64),
             "asid-pool/0": (4, 8248),
         }
         # The scenario set is pinned: a round trip renamed or dropped from
@@ -422,17 +425,17 @@ for driver in drivers:
             # beside pool 0's.
             "untyped-retype-empty-pool-root", "empty-pool-root-asid-pool-assign",
             "empty-pool-root-delete", "delete-empty-asid-pool-capability",
-            # WS-SX SX53.2 part 6: a pool made from the childless one-page
+            # WS-SX SX53.2 part 6: a pool made from the childless pool-sized
             # untyped (a carve of the pool's own cells), the same make-pool
             # refused `RevokeFirst`, the made pool's capability deleted; a
-            # two-page untyped carved, refused `InvalidCapability` and
+            # four-page untyped carved, refused `InvalidCapability` and
             # deleted; the ASID-control capability's delete beside the pools'.
             "asid-control-make-pool", "asid-control-make-pool-revoke-first",
-            "made-asid-pool-delete", "untyped-retype-two-page-untyped",
-            # WS-SX SX53.2 part 8: the pool made from a one-page untyped
+            "made-asid-pool-delete", "untyped-retype-four-page-untyped",
+            # WS-SX SX53.2 part 8: the pool made from a pool-sized untyped
             # carved from the untyped the pools are made from, deleted after.
             "untyped-retype-pool-untyped", "pool-untyped-delete",
-            "asid-control-make-pool-two-page-untyped", "two-page-untyped-delete",
+            "asid-control-make-pool-four-page-untyped", "four-page-untyped-delete",
             "asid-control-make-pool-short",
             "delete-asid-control-capability",
             "declassified-signal", "declassified-signal-bound", "declassified-signal-pending",
@@ -1834,6 +1837,23 @@ for driver in drivers:
             if key in carved:
                 failures.append(f"heap-allocations-per-syscall: {m.group(1)}: named two carves in one run")
             carved[key] = (m.group(3), int(m.group(4)))
+            # WS-UC UC7: an object's own cells fit the bytes its carve charged
+            # the untyped (the exerciser prints the kernel's charged size, its
+            # table held to sele4n-abi's `object_size` and that to the compiled
+            # Lean): an honest size is never below what the carve builds.
+            # The ASID pool alone is held to it from UC10, which carves the
+            # pool's cells into its own range; until then its 4120-byte word
+            # array is a page-rounded heap cell (docs/REGISTERED_DEBT.md, the
+            # WS-UC UC10 pool row), and the retype's heap check still asks the
+            # heap for all of it.  The exemption fails once the pool fits, so
+            # it cannot outlive its reason, and names no other kind.
+            if m.group(3) not in carve_cells:
+                pass
+            elif m.group(3) == "asid-pool/0":
+                if carve_cells[m.group(3)][1] <= int(m.group(7)):
+                    failures.append(f"heap-allocations-per-syscall: {m.group(1)} carved {m.group(3)} within the {m.group(7)} bytes it was charged: the pool's UC10 exemption is retired, remove it: {m.group(0)!r}")
+            elif carve_cells[m.group(3)][1] > int(m.group(7)):
+                failures.append(f"heap-allocations-per-syscall: {m.group(1)} carved {m.group(3)}, whose {carve_cells[m.group(3)][1]} bytes exceed the {m.group(7)} its carve charged: {m.group(0)!r}")
         for name in sorted(observed | expected):
             for first in (True, False):
                 which = "first call" if first else "steady state"
@@ -1973,7 +1993,7 @@ for driver in drivers:
                 kinds.append(re.sub(r"([A-Z])", lambda c: "-" + c.group(1).lower(), m.group(2)))
             if not kinds:
                 failures.append("heap-allocations-per-syscall: the retype's decode answered no object kind")
-        carve_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: carved ([a-z-]+)/\d+ x\d+ at (\d+) into (0x[0-9a-f]+/\d+)$")
+        carve_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: carved ([a-z-]+)/\d+ x\d+ at (\d+) into (0x[0-9a-f]+/\d+) charged \d+$")
         delete_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: deleted (0x[0-9a-f]+/\d+)$")
         events = []
         for line in lines:

@@ -177,8 +177,10 @@ noncomputable def perCoreTimerTickStep (st : SystemState) (coreId : UInt64) :
   else (st, PerCoreFlags.none)
 
 /-- The state the step commits on a valid core: the domain accounting over the
-tick over the clocked state. -/
-abbrev perCoreTimerTickPost (st : SystemState) (c : CoreId) : SystemState :=
+tick over the clocked state.  Out of line: the compiled step calls it with the
+state it owns, so the entry that takes the state from the kernel's cell passes
+it on once rather than through each phase. -/
+@[reducible, noinline] def perCoreTimerTickPost (st : SystemState) (c : CoreId) : SystemState :=
   scheduleDomainOnCoreState (timerTickOnCore (tickClockedState st c) c) c
 
 /-- **WS-SM SM5.I**: an out-of-range core id is a no-op (state unchanged, no SGIs). -/

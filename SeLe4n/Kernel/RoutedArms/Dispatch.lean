@@ -135,7 +135,7 @@ continuations are compiled once. -/
 
 /-- **The routed entry**, its reports handed on by `entryReportOutcome` into
 continuations on results. -/
-@[inline] def syscallEntryRoutedK {β : Type} (ctx : LabelingContext)
+@[inline] noncomputable def syscallEntryRoutedK {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=

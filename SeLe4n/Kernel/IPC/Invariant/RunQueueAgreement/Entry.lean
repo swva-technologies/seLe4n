@@ -30,31 +30,9 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 
 /-! ### The current contexts' placement -/
 
-/-- WS-WQ WQ3.3: **the drain keeps a `.ready` thread `.ready`**: the refill
-writes a context, and the wake marks its thread `.ready` and links it. -/
-theorem processReplenishmentsDueOnCore_readyOrAbsent (st : SystemState) (c : CoreId)
-    (now : UInt64) (hInv : st.objects.invExt) {t : SeLe4n.ThreadId} (h : st.readyOrAbsent t) :
-    (processReplenishmentsDueOnCore st c now).readyOrAbsent t := by
-  unfold processReplenishmentsDueOnCore
-  refine drainDueOnCore_preserves_of_invExt (fun s => s.readyOrAbsent t) c now
-    (fun s scId hs hR => ?_)
-    (fun s scId hR x hx => hR x (by rwa [replenishOnCore_getTcb?] at hx)) _ st hInv h
-  refine processOneReplenishmentOnCore_of_refillWake (fun s => s.readyOrAbsent t)
-    (fun _ _ => rfl) ?_
-  have hR1 : (refillSchedContext s scId now).readyOrAbsent t := fun x hx =>
-    hR x (by rwa [refillSchedContext_getTcb?_eq s scId now hs] at hx)
-  unfold refillWakeOnCore
-  dsimp only
-  split
-  · split
-    · exact hR1
-    · exact ((enqueueRunnableOnCore_stateMono _ _ _
-        (refillSchedContext_preserves_objects_invExt s scId now hs)) t).2.2.2.2 hR1
-  · exact hR1
-
 /-- ...and on the tick's prepared state, after the drain: the drain moves no
-thread, no binding and no current slot, keeps a `.ready` thread `.ready`, and
-keeps the release queues refined and affinity-consistent. -/
+thread, no binding and no current slot, and keeps the release queues refined and
+affinity-consistent. -/
 theorem timerTickOnCorePrepared_currentContextPlaceableOnCore (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined) (hD : st.currentDequeuedUnique)
     (hBi : schedContextBindingBidirectional st)
@@ -65,23 +43,8 @@ theorem timerTickOnCorePrepared_currentContextPlaceableOnCore (st : SystemState)
   have hB := hH.2 scId sc hb hS
   have hRef' : (timerTickOnCorePrepared st c).releaseQueueRefined := by
     simp only [timerTickOnCorePrepared]
-    exact processReplenishmentsDueOnCore_preserves_releaseQueueRefined _ c _ hInv
-      (SystemState.releaseStateAgree.refined
-        (SystemState.releaseStateAgree.of_objects_eq (st := st) (by rfl) (by rfl)) hRef)
-  have hCur0 : st.scheduler.currentOnCore c = some tid := by
-    unfold timerTickOnCorePrepared at hCur
-    rw [processReplenishmentsDueOnCore_currentOnCore_eq] at hCur
-    simpa using hCur
-  obtain ⟨x, hx, hr⟩ := hD.runnable hCur0
-  have hReady : (timerTickOnCorePrepared st c).readyOrAbsent tid := by
-    unfold timerTickOnCorePrepared
-    dsimp only
-    refine processReplenishmentsDueOnCore_readyOrAbsent _ c _ ?_ ?_
-    · exact hInv
-    intro y hy
-    have hy' : st.getTcb? tid = some y := hy
-    rw [hy'] at hx; cases hx; exact hr.1
-  exact ⟨hB, hReady tcb hT, releaseFreeFor_of_boundHome hRef'
+    exact processReplenishmentsDueOnCore_preserves_releaseQueueRefined _ c _ hInv hRef
+  exact ⟨hB, releaseFreeFor_of_boundHome hRef'
     (timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore st c hInv hRef hAff)
     hS hB hH.1⟩
 

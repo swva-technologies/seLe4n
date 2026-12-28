@@ -15,62 +15,13 @@ import SeLe4n.Kernel.MappingRecordStage.Scheduling
 
 WS-ZA ZA6.37.  A slice or budget charge, a reschedule and a replenishment write
 counters, contexts, run-queue links and the scheduler, so each is a
-`RecordsFrame`.  A budget exhaustion times out the context's IPC-blocked thread:
-the abort makes it `.ready` with its fault retired (`abortPendingIpcOnEndpoint`
-clears it, as seL4's `cancelIPC` resets `tcbFault`), so every fault record
-stays parked.
-The tick is therefore a `RecordsStage`.
+`RecordsFrame`.  The tick is therefore a `RecordsStage`.
 -/
 
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-
-namespace RecordsStep
-
-/-- **The IPC abort**: the queue removal, then the aborted thread made `.ready`
-with its fault retired.  The thread it leaves is `.ready`. -/
-theorem abortPendingIpcOnEndpoint {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    RecordsStep st st' ∧ ∀ x, st'.getTcb? tid = some x → x.ipcState = .ready := by
-  unfold _root_.SeLe4n.Kernel.abortPendingIpcOnEndpoint at h
-  split at h
-  · cases h
-  · rename_i st1 hR
-    split at h
-    · cases h
-    · rename_i tcb hT
-      dsimp only at h
-      split at h
-      · cases h
-      · rename_i hS
-        cases h
-        have F := RecordsCoreFrame.endpointQueueRemove hInv hR
-        refine ⟨(of_coreFrame F).trans (storeObject_tcb F.invExt (lookupTcb_some_objects _ _ _ hT) hS
-          (TcbStaysParked.of_noFault ?_)), fun x hx => ?_⟩
-        · exact TCB.pendingFault_setPendingFault _ none
-        · have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
-          rw [storeObject_objects_eq _ _ _ _ F.invExt hS] at hO
-          cases hO
-          exact (TCB.withReturnFrame_ipcState _ _).trans (TCB.ipcState_setIpcState _ .ready)
-
-/-- **A timeout**: the abort and the wake. -/
-theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
-    {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st = .ok r) :
-    RecordsStep st r.1 := by
-  unfold _root_.SeLe4n.Kernel.timeoutThread at h
-  split at h
-  · cases h
-  · rename_i st2 hA
-    obtain ⟨S, hRdy⟩ := abortPendingIpcOnEndpoint hInv hA
-    have S1 := S.trans (of_coreFrame (RecordsCoreFrame.wakeThread st2 tid ec S.invExt hRdy))
-    rw [Except.ok.injEq] at h; subst h; exact S1
-
-end RecordsStep
 
 namespace RecordsCoreFrame
 
@@ -208,61 +159,14 @@ theorem of_frameK {st st' : SystemState} (F : st.objects.invExt → RecordsFrame
 theorem of_coreFrameK {st st' : SystemState} (F : st.objects.invExt → RecordsCoreFrame st st') :
     RecordsStage st st' := fun h => (F (KernelRecords.objects_invExt h)).preserves h
 
-/-- **A timeout keeps the records.** -/
-theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
-    {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
-    (h : _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st = .ok r) :
-    RecordsStage st r.1 := fun hK => by
-  have hInv := KernelRecords.objects_invExt hK
-  obtain ⟨s, g⟩ := r
-  exact (RecordsStep.timeoutThread hInv h).preserves hK
-
-/-- The bound-context timeout pass: a fold of timeouts. -/
-theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) (ec : CoreId) :
-    RecordsStage st (_root_.SeLe4n.Kernel.timeoutBlockedThreads st scId ec).1 := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (CoreId × Concurrency.SgiKind)),
-      RecordsStage st acc.1 →
-      RecordsStage st (l.foldl (fun acc tid =>
-        let (st', errs, sgis) := acc
-        match st'.getTcb? tid with
-        | some tcb =>
-          match tcbBlockingInfo tcb with
-          | some ⟨epId, isReceiveQ⟩ =>
-            match _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st' with
-            | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
-          | none => (st', errs, sgis)
-        | none => (st', errs, sgis)) acc).1 from
-    H _ _ (RecordsStage.refl st)
-  intro l
-  induction l with
-  | nil => intro acc h; exact h
-  | cons x xs ih =>
-    intro acc h
-    simp only [List.foldl_cons]
-    apply ih
-    obtain ⟨s, e, g⟩ := acc
-    dsimp only
-    split
-    · split
-      · split
-        · rename_i r hT
-          exact h.trans (timeoutThread hT)
-        · exact h
-      · exact h
-    · exact h
-
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) :
     RecordsStage st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
-  ((of_coreFrameK (RecordsCoreFrame.chain
+  of_coreFrameK (RecordsCoreFrame.chain
     (RecordsCoreFrame.spendBudgetOnCore st c tid scId sc hSc _ ticks)
-    fun h => (RecordsFrame.markKeyChangeFor _ tid k h).core)).trans (timeoutBlockedThreads _ scId c)).trans
-    (of_frameK fun h => RecordsFrame.withScheduler _ _ h)
+    fun h => (RecordsFrame.markKeyChangeFor _ tid k h).core)
 
 /-- The tick's charge of a thread: a slice or budget step. -/
 theorem timerTickBudgetOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId} {tcb : TCB}
@@ -285,15 +189,12 @@ theorem timerTickBudgetOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.Thre
           (SystemState.rewriteAdmissible_schedContext hSc _))
     · exact RecordsStage.refl _
 
-/-- **The timer tick keeps the records**: the diagnostic clear, the
-replenishment drain, the charge (whose exhaustion times out the context's
-blocked thread), and the reschedule or the scheduling point. -/
+/-- **The timer tick keeps the records**: the replenishment drain, the charge,
+and the reschedule or the scheduling point. -/
 theorem timerTickOnCore (st : SystemState) (c : CoreId) :
     RecordsStage st (_root_.SeLe4n.Kernel.timerTickOnCore st c) := by
   have hP : RecordsStage st (timerTickOnCorePrepared st c) :=
-    of_coreFrameK (RecordsCoreFrame.chain (fun h => RecordsCoreFrame.withScheduler st
-      (st.scheduler.setLastTimeoutErrorsOnCore c []) h)
-      (RecordsCoreFrame.processReplenishmentsDueOnCore _ c st.machine.timer))
+    of_coreFrameK (RecordsCoreFrame.processReplenishmentsDueOnCore st c st.machine.timer)
   refine timerTickOnCore_of (P := RecordsStage st) st c hP ?_ ?_ ?_
   · intro s hs
     exact hs.trans (of_coreFrameK fun h =>

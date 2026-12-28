@@ -183,7 +183,6 @@ example (oldCore newCore : SeLe4n.Kernel.Concurrency.CoreId) :
 #check @setThreadCpuAffinityWithMigration_sgi_happensBefore
 
 -- SM5.H.2 (A2/A4, §14) the live-tick CBS bridge:
-#check @timeoutBlockedThreads_replenishQueueOnCore
 #check @timerTickBudgetOnCore_bound_exhausted_replenish_eq
 #check @timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
 
@@ -357,7 +356,7 @@ private def stCbs : SystemState :=
 assertions): the walk along the contexts' release links from the core's head
 reads as many entries as the core's count records. -/
 private def sizeConsistentB (st : SystemState) (c : CoreId) : Bool :=
-  (st.releaseEntriesOn c).length == st.scheduler.releaseCountOnCore c
+  (st.releaseEntriesOn c).length == (st.scheduler.releaseCountWordOnCore c).toNat
 
 private def assertBool (name : String) (b : Bool) : IO Unit := do
   if b then
@@ -726,8 +725,8 @@ private def runLiveTickScenarios : IO Unit := do
 /-- §3.8: the SM5.H theorem-inventory partition counts (compiled-`decide` guards). -/
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §3.7 SM5.H inventory partition counts ---"
-  assertBool "inventory has 109 entries"
-    (decide (perCoreCbsTheorems.length = 109))
+  assertBool "inventory has 107 entries"
+    (decide (perCoreCbsTheorems.length = 107))
   assertBool "predicate category has 6 entries"
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .predicate)).length = 6))
   assertBool "replenish category has 14 entries"
@@ -744,8 +743,8 @@ private def runInventoryChecks : IO Unit := do
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .budget)).length = 6))
   assertBool "lockSet category has 20 entries"
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .lockSet)).length = 20))
-  assertBool "liveTick category has 6 entries"
-    (decide ((perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 6))
+  assertBool "liveTick category has 4 entries"
+    (decide ((perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 4))
   assertBool "memoryModel category has 1 entry"
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .memoryModel)).length = 1))
 
@@ -797,7 +796,6 @@ open SeLe4n.Kernel
 #check @timerTickOnCore_preserves_perCoreCbsInvariant_discharged
 #check @timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
 #check @budgetExhaustOnCore_preserves_replenishQueueAffinityConsistentOnCore
-#check @timeoutBlockedThreads_homeBindFrame
 #check @releaseFreeFor_of_boundHome
 #check @spendBudget_requeue_releaseFreeFor
 #check @currentBoundHomedOnCore_of_placement

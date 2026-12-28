@@ -943,7 +943,7 @@ private def runUntypedF2NegativeChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject f2UntypedObjId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10001)  -- deliberately misaligned (not 4KB-aligned)
-        regionSizeWord := 8192
+        regionSizeWord := 32768
         isDevice := false
       })
       |>.withObject f2UntypedAuthCnode (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
@@ -953,13 +953,14 @@ private def runUntypedF2NegativeChecks : IO Unit := do
       |>.withLifecycleObjectType f2UntypedAuthCnode .cnode
       |>.buildChecked)
   -- WS-ZA ZA5.4 part 14: as seL4's `alignUp(freeRef, objectSize)`, a
-  -- misaligned base is rounded up to the next page, not refused: the root's page
-  -- is `[0x11000, 0x12000)`, so the capability's index lands at `0x2000 - 1`.
+  -- misaligned base is rounded up to the next page, not refused: the root's
+  -- 16 KiB is `[0x11000, 0x15000)`, so the capability's index lands at
+  -- `0x5000 - 1`.
   expectCond "S5-G" "a misaligned base for a VSpace root is rounded up to the next page"
     (match SeLe4n.Kernel.untypedRetypeObject f2UntypedAuthSlot f2UntypedChildId f2CarveDst
       .vspaceRoot f2MisalignedState with
      | .ok ((), st') =>
-       (SystemState.lookupSlotCap st' f2UntypedAuthSlot).map (·.freeIndex) == some (0x1FFF)
+       (SystemState.lookupSlotCap st' f2UntypedAuthSlot).map (·.freeIndex) == some (0x4FFF)
      | .error _ => false)
 
   IO.println "untyped memory negative checks passed (incl. S5-G alignment)"
@@ -1706,7 +1707,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
       |>.buildChecked)
   let carve (st : SystemState) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) .notification st
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
+  let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
   let low := roomy.withKernelHeapFreeBytes 4096
   expectCond "heap" "the default capacity is the whole arena"
     (roomy.machine.kernelHeapFreeBytes == kernelHeapArenaBytes)
@@ -1726,8 +1727,10 @@ def runRetypeHeapCapacityChecks : IO Unit := do
          s.machine.kernelHeapFreeBytes == low.machine.kernelHeapFreeBytes &&
          (s.objects[(⟨155⟩ : SeLe4n.ObjId)]?).isNone
      | .ok _ => false)
-  expectCond "heap" "the split carve's admission refuses it too"
-    (!SeLe4n.Kernel.untypedRetypeAdmittedAt low (slotAt 0) (slotAt 1) ⟨155⟩ .notification)
+  expectCond "heap" "the split carve's compiled admission refuses it too"
+    (!SeLe4n.Kernel.untypedRetypeAdmittedCode low (slotAt 0) (slotAt 1) ⟨155⟩
+      (SeLe4n.Kernel.CarveRequest.kindWord .notification)
+      (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
   expectCond "heap" "the carve at exactly its need succeeds"
     (match carve (roomy.withKernelHeapFreeBytes need) with
      | .ok _ => true
@@ -1737,14 +1740,28 @@ def runRetypeHeapCapacityChecks : IO Unit := do
      | .ok _ => true
      | .error _ => false)
   expectCond "heap" "a CNode's need grows with its slots"
-    (SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 4 (by decide)) <
-      SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 8 (by decide)))
+    ((SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.cnode 4 (by decide))) (SeLe4n.Kernel.CarveRequest.sizeWord (.cnode 4 (by decide))) 1) <
+      (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.cnode 8 (by decide))) (SeLe4n.Kernel.CarveRequest.sizeWord (.cnode 8 (by decide))) 1))
   -- WS-UC UC6: a child id with no slot of the object store is not admitted,
   -- since no kernel path grows the store; the next free id is.
   expectCond "heap" "a child id past the store's capacity is not admitted"
-    (SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification ⟨155⟩ &&
-      !SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification
-        (.ofNat (4 * roomy.objects.capacity)))
+    (SeLe4n.Kernel.CarveRequest.heapAdmittedW roomy ⟨155⟩ (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) &&
+      !SeLe4n.Kernel.CarveRequest.heapAdmittedW roomy (.ofNat (4 * roomy.objects.capacity)) (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
+  -- WS-UC UC7: an ASID pool is charged 8 KiB of its untyped, while its heap
+  -- cells measure 8,248 bytes until UC10 carves them into the pool's range.
+  -- The heap is still asked for all of them, so a pool the heap cannot hold
+  -- is refused, one byte short included, whatever its region is charged.
+  let poolNeed := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.asidPool 0)) (SeLe4n.Kernel.CarveRequest.sizeWord (.asidPool 0)) 1)
+  expectCond "heap" "a pool's heap need covers its measured cells, not only its charged region"
+    (8248 ≤ poolNeed - SeLe4n.Kernel.retypeHeapReserveBytes)
+  let carvePool (st : SystemState) :=
+    SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) (.asidPool 0) st
+  expectErr "a pool one byte short of its heap need"
+    (carvePool (roomy.withKernelHeapFreeBytes (poolNeed - 1))) (.untypedRegionExhausted 0x4000)
+  expectCond "heap" "a pool at exactly its heap need is carved"
+    (match carvePool (roomy.withKernelHeapFreeBytes poolNeed) with
+     | .ok _ => true
+     | .error _ => false)
 
 /-- A heap refusal's payload is the issuing untyped's own bytes left (seL4's
 `memoryLeft`) and does not read the kernel heap's free bytes: after one carve
@@ -1775,7 +1792,7 @@ def runRetypeHeapPayloadChecks : IO Unit := do
   let carveAt (free : Nat) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨156⟩ (slotAt 2) .notification
       (carved.withKernelHeapFreeBytes free)
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
+  let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
   expectErr "heap refusal at 4096 free bytes" (carveAt 4096) (.untypedRegionExhausted left)
   expectErr "heap refusal one byte short" (carveAt (need - 1)) (.untypedRegionExhausted left)
   expectErr "heap refusal with no free bytes" (carveAt 0) (.untypedRegionExhausted left)
@@ -1859,7 +1876,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
        | .error (e, s) => e == .objectStoreCapacityExceeded &&
            s.objectIds.length == full.objectIds.length &&
            s.machine.kernelHeapFreeBytes == full.machine.kernelHeapFreeBytes &&
-           s.idPools.size == full.idPools.size &&
+           s.idPools.toArray.size == full.idPools.toArray.size &&
            (s.getCNode? cnId).map (fun cn => (cn.lookup (SeLe4n.Slot.ofNat 2)).isNone)
              == some true
        | .ok _ => false)
@@ -1950,9 +1967,9 @@ def runWSH16LifecycleChecks : IO Unit := do
 
   -- H16-NEG-06: a carve is made on its own boundary, the capability's free index
   -- rounded up to it (seL4's `alignUp(freeRef, objectSize)`), never refused.
-  -- From an index of 16 (an endpoint's worth): a TCB lands at 2048, an endpoint
+  -- From an index of 512 (an endpoint's worth): a TCB lands at 2048, an endpoint
   -- at 4096, a frame at the next page (8192), and a TCB after the frame on its
-  -- own 2048-byte boundary (12288).  The index of 16 is reached by carving an
+  -- own 2048-byte boundary (12288).  The index of 512 is reached by carving an
   -- endpoint, so the capability has a child and the carves start at its free
   -- index; a childless capability is reset and starts at 0 (seL4's
   -- `ensureNoChildren` in `decodeUntypedInvocation`).
@@ -1984,12 +2001,12 @@ def runWSH16LifecycleChecks : IO Unit := do
   match alignedRun with
   | none => expectCond "H16-NEG-06" "the aligned carve sequence succeeds" false
   | some (s0, s1, s2, s3, s4) =>
-    expectCond "H16-NEG-06" "an endpoint carved first leaves the free index at 16"
-      (indexOf s0 == some 16)
-    expectCond "H16-NEG-06" "a TCB at free index 16 is carved at 2048, the index past it 4096"
+    expectCond "H16-NEG-06" "an endpoint carved first leaves the free index at 512"
+      (indexOf s0 == some 512)
+    expectCond "H16-NEG-06" "a TCB at free index 512 is carved at 2048, the index past it 4096"
       (indexOf s1 == some 4096)
-    expectCond "H16-NEG-06" "an endpoint after it needs no rounding (index 4112)"
-      (indexOf s2 == some 4112)
+    expectCond "H16-NEG-06" "an endpoint after it needs no rounding (index 4608)"
+      (indexOf s2 == some 4608)
     expectCond "H16-NEG-06" "a frame after the endpoint is carved on the next page (0x42000)"
       (indexOf s3 == some 12288 &&
         (s3.getFrame? ⟨157⟩).map (·.base.toNat) == some 0x42000)
@@ -1997,7 +2014,7 @@ def runWSH16LifecycleChecks : IO Unit := do
       (indexOf s4 == some 14336 &&
         (0x40000 + 12288) % 2048 == 0)
   -- A child untyped is aligned to its own size, as seL4's `alignUp(freeRef, 2^b)`:
-  -- after an endpoint (index 16), a 2^14-byte child lands at 16384 (0x44000),
+  -- after an endpoint (index 512), a 2^14-byte child lands at 16384 (0x44000),
   -- not at the next page (4096), and the index past it is 32768.
   let childBase (s : SystemState) : Option Nat :=
     match (s.objects[(⟨166⟩ : SeLe4n.ObjId)]? : Option KernelObject) with
@@ -2020,7 +2037,7 @@ def runWSH16LifecycleChecks : IO Unit := do
   | none => expectCond "H16-NEG-06" "an endpoint then a child untyped are carved" false
   | some (s1, s2) =>
     expectCond "H16-NEG-06" "a 2^14-byte child untyped after an endpoint lands on its own size (0x44000, index 32768)"
-      (indexOf s1 == some 16 && childBase s2 == some 0x44000 && indexOf s2 == some 32768)
+      (indexOf s1 == some 512 && childBase s2 == some 0x44000 && indexOf s2 == some 32768)
 
   -- H16-NEG-07: a carve from an exhausted untyped (the authority capability's free index at the region boundary) → regionExhausted.
   -- The region holds one endpoint, and carving it leaves the capability's free
@@ -2033,7 +2050,7 @@ def runWSH16LifecycleChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject fullRegionUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10000)
-        regionSizeWord := 16
+        regionSizeWord := 512
         isDevice := false
       })
       |>.withObject fullRegionCnodeId (.cnode (CNode.ofList 2 [
@@ -2047,12 +2064,51 @@ def runWSH16LifecycleChecks : IO Unit := do
   | .error e => expectCond "H16-NEG-07" s!"the endpoint filling the region is carved ({reprStr e})" false
   | .ok ((), fullRegionState) =>
     expectCond "H16-NEG-07" "the carve leaves the free index at the region's end, with a child"
-      ((SystemState.lookupSlotCap fullRegionState fullRegionAuthSlot).map (·.freeIndex) == some 16 &&
+      ((SystemState.lookupSlotCap fullRegionState fullRegionAuthSlot).map (·.freeIndex) == some 512 &&
         SeLe4n.Kernel.hasCdtChildren fullRegionState fullRegionAuthSlot)
     expectErr "H16 carve from an exhausted untyped"
       (SeLe4n.Kernel.untypedRetypeObject fullRegionAuthSlot ⟨162⟩
         { cnode := fullRegionCnodeId, slot := SeLe4n.Slot.ofNat 2 } .endpoint fullRegionState)
       (.untypedRegionExhausted 0)
+
+  -- H16-NEG-07b (WS-UC UC7): the room is measured from the ALIGNED index.
+  -- After an endpoint (index 512) a TCB is carved at 2048, so a 4096-byte
+  -- region holds it exactly, and a region one endpoint's alignment short
+  -- (3584 bytes, still 3072 free past the index) refuses it.
+  let alignedRoomState (bytes : UInt64) : Option SystemState :=
+    let fresh : SystemState :=
+      (BootstrapBuilder.empty
+        |>.withObject fullRegionUntypedId (.untyped {
+          regionBase := (SeLe4n.PAddr.ofNat 0x10000)
+          regionSizeWord := bytes
+          isDevice := false
+        })
+        |>.withObject fullRegionCnodeId (.cnode (CNode.ofList 2 [
+            (SeLe4n.Slot.ofNat 0, (Capability.of (.object fullRegionUntypedId) (AccessRightSet.ofList [.read, .write, .grant, .retype])))
+          ]))
+        |>.withLifecycleObjectType fullRegionUntypedId .untyped
+        |>.withLifecycleObjectType fullRegionCnodeId .cnode
+        |>.buildChecked)
+    match SeLe4n.Kernel.untypedRetypeObject fullRegionAuthSlot ⟨167⟩
+        { cnode := fullRegionCnodeId, slot := SeLe4n.Slot.ofNat 1 } .endpoint fresh with
+    | .ok ((), s) => some s
+    | .error _ => none
+  let tcbAfterEndpoint (s : SystemState) : Except KernelError (Unit × SystemState) :=
+    SeLe4n.Kernel.untypedRetypeObject fullRegionAuthSlot ⟨162⟩
+      { cnode := fullRegionCnodeId, slot := SeLe4n.Slot.ofNat 2 } (.tcb ⟨0⟩ bootCoreId) s
+  expectCond "H16-NEG-07b" "a TCB fits a region whose room past the aligned index is its size"
+    (match alignedRoomState 4096 with
+     | some s => match tcbAfterEndpoint s with
+       | .ok ((), s') =>
+         (SystemState.lookupSlotCap s' fullRegionAuthSlot).map (·.freeIndex) == some 4096
+       | .error _ => false
+     | none => false)
+  expectCond "H16-NEG-07b" "one alignment unit fewer is refused (untypedRegionExhausted)"
+    (match alignedRoomState 3584 with
+     | some s => match tcbAfterEndpoint s with
+       | .error (.untypedRegionExhausted _) => true
+       | _ => false
+     | none => false)
 
   -- H16-NEG-08: a carve through a capability to a non-untyped → untypedTypeMismatch
   -- The capability names an endpoint, not an untyped, triggering the type
@@ -2452,11 +2508,11 @@ private def runIpcBoundaryChecks : IO Unit := do
   -- for a CNode, a size for a scheduling context and a child untyped).
   let reqState : SystemState := BootstrapBuilder.empty.buildChecked
   for (ty, bits) in [(KernelObjectType.tcb, 0), (.endpoint, 0), (.notification, 0), (.cnode, 1),
-      (.vspaceRoot, 0), (.untyped, 12), (.schedContext, 7), (.reply, 0), (.frame, 0),
+      (.vspaceRoot, 0), (.untyped, 12), (.schedContext, 9), (.reply, 0), (.frame, 0),
       (.pageTable, 0)] do
     match SeLe4n.Kernel.carveRequestOf? reqState bootCoreId ty bits with
     | .ok req =>
-        unless req.objectType == ty do
+        unless SeLe4n.Kernel.CarveRequest.objectTypeW req.kindWord == ty do
           throw <| IO.userError s!"K-G-NEG-18: carve request for {repr ty} names another kind"
     | .error e => throw <| IO.userError s!"K-G-NEG-18: carve request for {repr ty} failed: {toString e}"
   IO.println "negative check passed [K-G-NEG-18 a carve request forms for every kind]"
@@ -3189,7 +3245,7 @@ private def runS2HLifecycleErrorTests : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject exhaustedUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10000)
-        regionSizeWord := 16
+        regionSizeWord := 512
         isDevice := false
       })
       |>.withObject exhaustedAuthCnode (.cnode (CNode.ofList 2 [

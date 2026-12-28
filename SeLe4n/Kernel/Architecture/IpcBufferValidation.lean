@@ -95,7 +95,7 @@ for a nonzero address, as `checkValidIPCBuffer` refuses the derived capability:
 an empty slot or a capability that is no frame's, or a frame of device memory
 (`illegalState`), an untyped capability the derivation refuses
 (`revocationRequired`), an unaligned address (`alignmentError`). -/
-def setIPCBufferFrom (executingCore : Concurrency.CoreId) (st : SystemState)
+noncomputable def setIPCBufferFrom (executingCore : Concurrency.CoreId) (st : SystemState)
     (vtid : ValidThreadId) (srcCNode : ObjId) (srcSlot : Slot) (addr : VAddr) :
     Except KernelError SystemState :=
   match st.getTcb? vtid.val with
@@ -188,6 +188,75 @@ theorem setIPCBufferFrom_of_admitted {ec : Concurrency.CoreId} {st : SystemState
       ipcBufferSourceAdmitted_spec (hA.resolve_left h0)
     have hAl' : addr.ipcBufferOffset = 0 := hAl
     simp only [hL, hU, hTg, hF, hD, hAl', Bool.false_eq_true, ↓reduceIte, bne_self_eq_false]
+
+/-- **The refusal `setIPCBufferFrom` answers when its checks fail**, read in
+place in the order it reads them: a target that is no thread, then the source
+slot's capability, its derivation, its frame, the frame's memory and the
+address's alignment. -/
+@[inline] def setIPCBufferRefusal (st : SystemState) (vtid : ValidThreadId) (srcCNode : ObjId)
+    (srcSlot : Slot) (addr : VAddr) : KernelError :=
+  match st.getTcb? vtid.val with
+  | none => .objectNotFound
+  | some _ =>
+    match SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } with
+    | none => .illegalState
+    | some cap =>
+      if untypedDeriveRefused st { cnode := srcCNode, slot := srcSlot } cap then
+        .revocationRequired
+      else
+        match cap.target with
+        | .object id =>
+          match st.getFrame? id with
+          | some f =>
+            if f.isDevice then .illegalState
+            else if addr.ipcBufferOffset != 0 then .alignmentError
+            else .illegalState
+          | none => .illegalState
+        | _ => .illegalState
+
+theorem setIPCBufferFrom_of_refused {ec : Concurrency.CoreId} {st : SystemState}
+    {vtid : ValidThreadId} {srcCNode : ObjId} {srcSlot : Slot} {addr : VAddr}
+    (h : setIPCBufferAdmitted st vtid srcCNode srcSlot addr = false) :
+    setIPCBufferFrom ec st vtid srcCNode srcSlot addr =
+      .error (setIPCBufferRefusal st vtid srcCNode srcSlot addr) := by
+  unfold setIPCBufferAdmitted at h
+  unfold setIPCBufferFrom setIPCBufferRefusal
+  cases hT : st.getTcb? vtid.val with
+  | none => rfl
+  | some t =>
+    simp only [hT, Option.isSome_some, Bool.true_and, Bool.or_eq_false_iff,
+      decide_eq_false_iff_not] at h
+    obtain ⟨h0, hA⟩ := h
+    simp only [ite_eq_right h0]
+    unfold ipcBufferSourceAdmitted at hA
+    split
+    · rfl
+    · next cap hL =>
+      rw [hL] at hA
+      simp only [Bool.and_eq_false_iff, Bool.not_eq_false'] at hA
+      by_cases hU : untypedDeriveRefused st { cnode := srcCNode, slot := srcSlot } cap = true
+      · simp only [hU, ↓reduceIte]
+      · simp only [hU, Bool.false_eq_true, ↓reduceIte] at hA ⊢
+        simp only [Bool.not_eq_true] at hU
+        rcases hA with hA | hA
+        · exact absurd hA (by simp)
+        split
+        · next id hTg =>
+          rw [hTg] at hA
+          dsimp only at hA
+          split
+          · next f hF =>
+            rw [hF] at hA
+            simp only [Bool.and_eq_false_iff, Bool.not_eq_false', beq_eq_false_iff_ne] at hA
+            by_cases hD : f.isDevice = true
+            · simp only [hD, ↓reduceIte]
+            · simp only [hD, Bool.false_eq_true, ↓reduceIte]
+              rcases hA with hA | hA
+              · exact absurd hA hD
+              · have : (addr.ipcBufferOffset != 0) = true := by simpa using hA
+                simp only [this, ↓reduceIte]
+          · rfl
+        · rfl
 
 /-- **What a successful buffer change from a slot consists of**: the thread was
 a stored TCB, a nonzero address's source was admitted, and the state is the

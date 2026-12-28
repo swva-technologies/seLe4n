@@ -70,9 +70,9 @@
 [STD-011] domain switch active domain: 1
 [STD-012] domain switch time remaining: 5
 [UMT-002] retype-from-untyped success object kind: some (SeLe4n.Model.KernelObjectType.endpoint)
-[UMT-003] untyped free index after retype: 16
+[UMT-003] untyped free index after retype: 512
 [UMT-004] untyped children count: 1
-[UMT-007] untyped free index after second retype: 32
+[UMT-007] untyped free index after second retype: 1024
 [UMT-009] retype-from-untyped type-mismatch branch: SeLe4n.Model.KernelError.untypedTypeMismatch
 [UMT-011] retype-from-untyped region-exhausted branch: SeLe4n.Model.KernelError.untypedRegionExhausted 16384
 [UMT-013] retype-from-untyped not-found branch: SeLe4n.Model.KernelError.objectNotFound
@@ -149,19 +149,10 @@
 [SCO-020e] reclaim queued_holder queued_before=true queued_after=false holder_unplaced=true holder_core_named=true
 [SCO-021] endpointQueueRemove not-found: SeLe4n.Model.KernelError.objectNotFound
 [SCO-022] endpointQueueRemove no-endpoint: SeLe4n.Model.KernelError.objectNotFound
-[SCO-023] timeoutThread blocked: ready=true threadStateKept=true budgetCleared=true errCode=true linksCleared=true
-[SCO-024] timeoutThread not-found: SeLe4n.Model.KernelError.objectNotFound
-[SCO-025] timeoutThread re-enqueue: in_runQueue=true
 [SCO-026] endpointQueueRemove non-endpoint: SeLe4n.Model.KernelError.invalidCapability 0
-[SCO-027] timeoutBlockedThreads: tid1_timed_out=true
-[SCO-028] timeoutBlockedThreads non-matching: still_blocked=true
-[SCO-029] timeoutAwareReceive timeout-detect: timedOut=true
-[SCO-030] timeoutAwareReceive normal: error SeLe4n.Model.KernelError.endpointQueueEmpty
 [SCO-031] endpointQueueRemove tail: head=tid1:true tail=tid1:true
 [SCO-032] endpointQueueRemove mid: head=tid1:true tail=tid3:true tid1.next=tid3:true tid3.prev=tid1:true
 [SCO-033] endpointQueueRemove receiveQ: head=tid2:true sendQ_unchanged:true
-[SCO-034] timeoutThread blockedOnCall: ready=true errCode=true
-[SCO-035] timeoutBlockedThreads one context: tid1_ready=true tid2_still_blocked=true
 [SCD-001] donateSchedContext: server_bound=true sc_points_server=true
 [SCD-002] returnDonatedSchedContext: server_unbound=true caller_rebound=true sc_points_caller=true
 [SCD-003] applyCallDonation passive: server_got_sc=true

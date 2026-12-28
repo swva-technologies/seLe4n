@@ -92,9 +92,9 @@ private theorem ipcInvariantFull_of_exceptDonationOwner_of_no_edge
       st.objects[s.toObjId]? = some (.tcb sTcb) →
       sTcb.schedContextBinding ≠ .donated sc0 woken) :
     ipcInvariantFull st := by
-  obtain ⟨hIpc, hBnd, hBadge, hBTPM, hBTT, hDCA, hDOVexc, hDBT, hRCL, hPRR, hDOU,
+  obtain ⟨hIpc, hBnd, hBadge, hBTPM, hDCA, hDOVexc, hDBT, hRCL, hPRR, hDOU,
     hNBR⟩ := hExc
-  refine ⟨hIpc, hBnd, hBadge, hBTPM, hBTT, hDCA, ?_, hDBT, hRCL, hPRR, hDOU, hNBR⟩
+  refine ⟨hIpc, hBnd, hBadge, hBTPM, hDCA, ?_, hDBT, hRCL, hPRR, hDOU, hNBR⟩
   intro tid tcb scId owner hT hB
   obtain ⟨hSC, ownerTcb, hOT, hOU, hDisj⟩ := hDOVexc tid tcb scId owner hT hB
   refine ⟨hSC, ownerTcb, hOT, hOU, ?_⟩
@@ -152,7 +152,6 @@ theorem replyTransferOnCore_preserves_ipcInvariantFull
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
     (msg : IpcMessage) (grant : Bool) (c : CoreId) (st st' : SystemState)
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
-    (hBudgets : allTimeoutBudgetsNone st)
     (hFaultP : threadHasPendingFault st callerTid = true →
       ReplyLegPremises replier callerTid IpcMessage.empty c st)
     (hReplyP : threadHasPendingFault st callerTid = false →
@@ -163,7 +162,7 @@ theorem replyTransferOnCore_preserves_ipcInvariantFull
   · rw [replyTransferOnCore_of_fault replier callerTid mi regs msg grant c st hF keep] at hStep
     obtain ⟨hFDon, hFHolderDon, hFStack, hFUnheld⟩ := hFaultP hF
     have hFaultInv := faultReplyOnCore_preserves_ipcInvariantFull replier callerTid mi regs c st
-      hInv hObjInv hBudgets hFDon hFHolderDon hFStack
+      hInv hObjInv hFDon hFHolderDon hFStack
       (unheldReplyPopCoherent_of_answered hFDon hFUnheld) keep
     have hFaultObj := faultReplyOnCore_preserves_objects_invExt replier callerTid mi regs c st
       hObjInv keep
@@ -180,7 +179,7 @@ theorem replyTransferOnCore_preserves_ipcInvariantFull
     obtain ⟨hDon, hHolderDon, hReplyStack, hUnheldB⟩ := hReplyP hF
     rw [replyTransferOnCore_of_no_fault replier callerTid mi regs msg grant c st hF keep] at hStep
     have hReplyInv := endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull replier
-      callerTid msg c st hInv hObjInv hDon hHolderDon hBudgets hReplyStack
+      callerTid msg c st hInv hObjInv hDon hHolderDon hReplyStack
       (unheldReplyPopCoherent_of_answered hDon hUnheldB) keep
     have hReplyObj := endpointReplyCrossCoreDispatch_preserves_objects_invExt replier callerTid
       msg c st hObjInv keep
@@ -262,7 +261,7 @@ theorem replyRecvReplyStep_preserves_ipcInvariantFull
       (replyRecvReplyStepState answer st tid grant rid prevCaller st1).objects.invExt := by
   have hExc1 := endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner tid
     prevCaller msg ec st hReach.ipcInvariantFull hReach.objects_invExt
-    hReach.allTimeoutBudgetsNone
+
   have hObjInv1 := endpointReplyOnCore_preserves_objects_invExt tid prevCaller msg ec st
     hReach.objects_invExt
   rw [hR] at hExc1 hObjInv1
@@ -340,9 +339,6 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
       (replyRecvReceiveLegState answer st tid grant rid prevCaller
         (endpointReplyOnCore tid prevCaller msg ec st).1).getTcb? tid = some tcb ∧
       tcb.ipcState = .ready)
-    (hBudgets1 : allTimeoutBudgetsNone
-      (replyRecvReceiveLegState answer st tid grant rid prevCaller
-        (endpointReplyOnCore tid prevCaller msg ec st).1))
     (hReplyIdValid1 : replyIdEstablishFresh
       (replyRecvReceiveLegState answer st tid grant rid prevCaller
         (endpointReplyOnCore tid prevCaller msg ec st).1) rid)
@@ -367,7 +363,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
   unfold endpointReplyRecvAnsweringOnCore at hStep
   have hExc1 := endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner tid
     prevCaller msg ec st hReach.ipcInvariantFull hReach.objects_invExt
-    hReach.allTimeoutBudgetsNone
+
   have hObjInv1 := endpointReplyOnCore_preserves_objects_invExt tid prevCaller msg ec st
     hReach.objects_invExt
   have hInv1 : ipcInvariantFull (endpointReplyOnCore tid prevCaller msg ec st).1 :=
@@ -379,7 +375,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
   have hE1 := endpointReplyOnCore_runQueueStage tid prevCaller msg ec st hBlk
   cases hReply : endpointReplyOnCore tid prevCaller msg ec st with
   | mk st1 res1 =>
-      rw [hReply] at hStep hInv1 hObjInv1 hHolderDonation1 hStackValid1 hNoEdge1 hUnheldBound1 hCleanupStack1 hReceiverReady1 hBudgets1 hRings1 hReplyIdValid1 hReturnStage hE1
+      rw [hReply] at hStep hInv1 hObjInv1 hHolderDonation1 hStackValid1 hNoEdge1 hUnheldBound1 hCleanupStack1 hReceiverReady1 hRings1 hReplyIdValid1 hReturnStage hE1
       cases res1 with
       | error e => simp only at hStep; cases hStep
       | ok u =>
@@ -396,7 +392,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
             obtain ⟨⟨xs, st1p⟩, hX⟩ := replyRecvReplyTransfer_ok answer st tid prevCaller grant st1q
             rw [hX] at hStep
             simp only at hStep
-            rw [replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ st1 st1q st1p returnedSc? xs hPop hX] at hCleanupStack1 hReceiverReady1 hBudgets1 hReplyIdValid1 hReturnStage
+            rw [replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ st1 st1q st1p returnedSc? xs hPop hX] at hCleanupStack1 hReceiverReady1 hReplyIdValid1 hReturnStage
             rw [replyRecvPoppedDonation_eq_of_ok _ _ st1 st1q returnedSc? hPop] at hReturnStage
             have hInv1q : ipcInvariantFull st1q :=
               replyRecvPopDonation_preserves_ipcInvariantFull
@@ -426,7 +422,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
               prevCaller xs.capInfo hObjInv1p0 hInv1p0
             have hObjInv1a := replyRecvAnswerCaller_preserves_objects_invExt answer st1p
               prevCaller xs.capInfo hObjInv1p0
-            generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hInv1a hObjInv1a hRingsA hStep hCleanupStack1 hReceiverReady1 hBudgets1 hReplyIdValid1 hReturnStage
+            generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hInv1a hObjInv1a hRingsA hStep hCleanupStack1 hReceiverReady1 hReplyIdValid1 hReturnStage
             -- seL4-MCS `receiveIPC`'s `maybeReturnSchedContext`, before the
             -- receive leg; the leg's obligations are stated at its post-state.
             obtain ⟨hInv1p, hObjInv1p⟩ :=
@@ -437,7 +433,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
             have hT1obj := (SystemState.getTcb?_eq_some_iff _ tid tcbR).mp hT1
             have hInv2 := endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
               epId tid (some rid) ec (receiveReturnSchedContext true st1a tid)
-              hInv1p hObjInv1p hRingsP hCleanupStack1 hBudgets1
+              hInv1p hObjInv1p hRingsP hCleanupStack1
               (fun r hr => by obtain rfl := Option.some.inj hr; exact hReplyIdValid1)
               (fun tcb hTcb => by
                 rw [hT1] at hTcb
@@ -621,11 +617,6 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
           (replyRecvArmLegMessage decoded st prevCaller replyBadge)
           executingCore st).1).getTcb? tid = some tcb ∧
       tcb.ipcState = .ready) ∧
-    allTimeoutBudgetsNone (replyRecvReceiveLegState
-        (replyRecvArmAnswer decoded st prevCaller replyBadge) st tid replyGrant rid prevCaller
-      (endpointReplyOnCore tid prevCaller
-        (replyRecvArmLegMessage decoded st prevCaller replyBadge)
-        executingCore st).1) ∧
     replyIdEstablishFresh (replyRecvReceiveLegState
         (replyRecvArmAnswer decoded st prevCaller replyBadge) st tid replyGrant rid prevCaller
       (endpointReplyOnCore tid prevCaller
@@ -668,15 +659,7 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
     (threadHasPendingFault st prevCaller = false →
       ReplyLegPremises tid prevCaller
         { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-          badge := replyBadge } executingCore st) ∧
-    (∀ st1, replyTransferOnCore tid prevCaller
-        (replyRecvReplyMessageInfo decoded.msgInfo.label
-          { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-            badge := replyBadge })
-        (extractMessageRegisters decoded.msgRegs decoded.msgInfo)
-        { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-          badge := replyBadge } replyGrant executingCore st true = .ok ((), st1) →
-      allTimeoutBudgetsNone st1)
+          badge := replyBadge } executingCore st)
   /-- **WS-RR RR8.16 (`v0.35.195`) — the faulted caller's stage.**
 
       Since RR4 the `.reply` arm is seL4's `doReplyTransfer`, which branches on
@@ -782,7 +765,6 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
     (hStep : receiveResolvedArm ctx decoded gate tid epId executingCore
       (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     ipcInvariantFull st' := by
-  have hBudgets := hPack.reachable.allTimeoutBudgetsNone
   have hInv := hPack.reachable.ipcInvariantFull
   have hObjInv := hPack.reachable.objects_invExt
   rw [cancelRecvBusyReply_eq_self_of_busyReplyHolder?_none
@@ -812,7 +794,7 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
             obtain rfl := Option.some.inj hTcb
             exact readyThread_notBlockedOnReply tcbC hReadyC)
           (fun _ _ _ => hPack.callerUnqueued)
-          hBudgets
+          
         have hObjInv1 := notificationWaitCrossCoreDispatch_preserves_objects_invExt
           (receiverBoundNotification st tid) tid executingCore st hObjInv
         unfold notificationWaitCrossCoreDispatch at hWaitInv hObjInv1
@@ -847,21 +829,16 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
       have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent
         (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid hObjInv
         hPack.reachable.waitRingsConsistent
-      have hBudgetsR : allTimeoutBudgetsNone
-          (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid) := by
-        intro t x hx
-        obtain ⟨y, hy, hxy⟩ := receiveReturnSchedContext_tcb _ st tid hObjInv _ x hx
-        rcases hxy with h | h <;> rw [h] <;> exact hBudgets t y hy
       obtain ⟨tcbC, hTCRaw, hTC0'⟩ := receiveReturnSchedContext_tcb_fwd
         (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid hObjInv _ tcbC0
         ((SystemState.getTcb?_eq_some_iff st tid tcbC0).mp hTC0)
       have hReadyC : tcbC.ipcState = .ready := by rcases hTC0' with rfl | rfl <;> exact hReadyC0
       generalize receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid
-        = stR at hStep hCleanupStack hRidFresh hRecvInvExt hRecvNotOwner hInvR hObjInvR hBudgetsR hTCRaw hRingsR
+        = stR at hStep hCleanupStack hRidFresh hRecvInvExt hRecvNotOwner hInvR hObjInvR hTCRaw hRingsR
       have hTC : stR.getTcb? tid = some tcbC := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTCRaw
       have hRecvInv := endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
         epId tid replyIdOpt
-        executingCore stR hInvR hObjInvR hRingsR hCleanupStack hBudgetsR
+        executingCore stR hInvR hObjInvR hRingsR hCleanupStack
         hRidFresh
         (fun tcb hTcb => by
           rw [hTC] at hTcb
@@ -927,14 +904,12 @@ theorem replyRecvCompletesSignalArm_preserves_ipcInvariantFull (ctx : LabelingCo
     (tid prevCaller : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage) (grant : Bool)
     (c : CoreId) (st st' : SystemState)
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
-    (hBudgets : allTimeoutBudgetsNone st) (hP : schedContextBindingPair st)
+ (hP : schedContextBindingPair st)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) = true)
     (hFaultP : threadHasPendingFault st prevCaller = true →
       ReplyLegPremises tid prevCaller IpcMessage.empty c st)
     (hReplyP : threadHasPendingFault st prevCaller = false →
       ReplyLegPremises tid prevCaller msg c st)
-    (hBud1 : ∀ st1, replyTransferOnCore tid prevCaller (replyRecvReplyMessageInfo label msg)
-      msg.registers msg grant c st true = .ok ((), st1) → allTimeoutBudgetsNone st1)
     (hStep : replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st
       = .ok ((), st')) :
     ipcInvariantFull st' := by
@@ -943,7 +918,7 @@ theorem replyRecvCompletesSignalArm_preserves_ipcInvariantFull (ctx : LabelingCo
   rw [replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed ctx tid prevCaller _ _ _ _ c st
     hFlow true] at hR
   obtain ⟨hInv1, hObj1⟩ := replyTransferOnCore_preserves_ipcInvariantFull tid prevCaller _ _
-    msg grant c st st1 hInv hObjInv hBudgets hFaultP hReplyP hR
+    msg grant c st st1 hInv hObjInv hFaultP hReplyP hR
   rcases hOr with rfl | ⟨st2, badge, hSig1, ⟨tcbC, hTC, hReadyC⟩, hW, _, rfl⟩
   · exact hInv1
   · have hFst := notificationWaitCrossCoreDispatchChecked_fst_of_ok ctx _ tid c st1 st2 _ hW
@@ -958,7 +933,6 @@ theorem replyRecvCompletesSignalArm_preserves_ipcInvariantFull (ctx : LabelingCo
         obtain rfl := Option.some.inj hTcb
         exact readyThread_notBlockedOnReply tcbC hReadyC)
       (fun _ hN hB => absurd hB (receiveCompletesSignal_pendingBadge_ne_none hSig1 hN))
-      (hBud1 st1 hR)
     have hObjInv2 := notificationWaitCrossCoreDispatch_preserves_objects_invExt
       (receiverBoundNotification st1 tid) tid c st1 hObj1
     unfold notificationWaitCrossCoreDispatch at hWaitInv hObjInv2
@@ -988,7 +962,6 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
     (hStep : dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st')) :
     ipcInvariantFull st' := by
   have hPack := hQ.base
-  have hBudgets := hPack.reachable.allTimeoutBudgetsNone
   have hInv := hQ.base.reachable.ipcInvariantFull
   have hObjInv := hQ.base.reachable.objects_invExt
   unfold dispatchWithCapChecked at hStep
@@ -1024,7 +997,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
             have hSendInv := endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
               epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
               executingCore st
-              hInv hObjInv hPack.reachable.waitRingsConsistent hBudgets
+              hInv hObjInv hPack.reachable.waitRingsConsistent
               (fun tcb hTcb => by
                 rw [hTC] at hTcb
                 obtain rfl := Option.some.inj hTcb
@@ -1098,7 +1071,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
             have hCallInv := endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
               epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
               executingCore st
-              hInv hObjInv hPack.reachable.waitRingsConsistent hBudgets
+              hInv hObjInv hPack.reachable.waitRingsConsistent
               (fun tcb hTcb => by
                 rw [hTC] at hTcb
                 obtain rfl := Option.some.inj hTcb
@@ -1153,7 +1126,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                           executingCore st hFlow] at hStep
                     refine (replyTransferOnCore_preserves_ipcInvariantFull tid callerTid
                       decoded.msgInfo decoded.msgRegs _ _ executingCore st st' hInv hObjInv
-                      hBudgets (fun hF => ?_) (fun hF => ?_) hStep).1
+                      (fun hF => ?_) (fun hF => ?_) hStep).1
                     · obtain ⟨hFDon, hFHolderDon, hFStack, hFUnheld⟩ :=
                         hPack.replyFaultStage rid reply callerTid hSy hTgt hRep hCaller hF
                       exact ⟨hFDon, hFHolderDon, hFStack, hFUnheld⟩
@@ -1245,7 +1218,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
               -- the woken thread.
               have hSigInv := notificationSignalBoundCrossCoreDispatchChecked_preserves_ipcInvariantFull
                 ctx notifId tid cap.signalBadge executingCore st hInv hObjInv
-                hPack.reachable.waitRingsConsistent hBudgets
+                hPack.reachable.waitRingsConsistent
                 (schedContextBindingBidirectional_of_consistent
                   hPack.capOnly.schedContextLinks.binding hInv.donationOwnerValid)
               cases hSig : notificationSignalBoundCrossCoreDispatchChecked ctx notifId tid
@@ -1293,7 +1266,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                     obtain rfl := Option.some.inj hTcb
                     exact readyThread_notBlockedOnReply tcbC hReadyC)
                   (fun _ _ _ => hPack.callerUnqueued)
-                  hBudgets
+                  
                 cases hWait : notificationWaitCrossCoreDispatch notifId tid executingCore st with
                 | mk st1 res1 =>
                     rw [hWait] at hStep hWaitInv
@@ -1373,15 +1346,15 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                 rw [ite_eq_left hAns] at hStep
                 by_cases hSigR : receiveCompletesSignal ctx st tid = true
                 · rw [ite_eq_left hSigR] at hStep
-                  obtain ⟨hFP, hRP, hB1⟩ :=
+                  obtain ⟨hFP, hRP⟩ :=
                     hPack.replyRecvSignalStage rid prevCaller replyBadge replyGrant epId hSy hTgt hRR
                   exact replyRecvCompletesSignalArm_preserves_ipcInvariantFull ctx tid prevCaller
-                    _ _ replyGrant executingCore st st' hInv hObjInv hBudgets
+                    _ _ replyGrant executingCore st st' hInv hObjInv
                     (schedContextBindingPair_of_consistent hPack.capOnly.schedContextLinks.binding
-                      hInv.donationOwnerValid) hRF hFP hRP hB1 hStep
+                      hInv.donationOwnerValid) hRF hFP hRP hStep
                 rw [ite_eq_right hSigR] at hStep
                 obtain ⟨hNoEdge1, hHolderDon1, hStackValid1, hUnheldB1,
-                    hCleanupStack1, hReady1, hBudgets1, hRidFresh1, hRetStage⟩ :=
+                    hCleanupStack1, hReady1, hRidFresh1, hRetStage⟩ :=
                   hPack.replyRecvStage rid prevCaller replyBadge replyGrant epId hSy hTgt hRR
                 cases hBody : replyRecvTransferOnCore epId tid rid prevCaller decoded.msgInfo.label
                     { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
@@ -1395,7 +1368,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                       epId tid rid prevCaller _ replyGrant
                       executingCore st stB summary
                       hPack.reachable hPack.blockedNowhere hNoEdge1 hHolderDon1 hStackValid1
-                      hUnheldB1 hCleanupStack1 hReady1 hBudgets1 hRidFresh1
+                      hUnheldB1 hCleanupStack1 hReady1 hRidFresh1
                       hRetStage
                       (replyRecvTransferOnCore_ok hBody).2
                     rw [← hStep]
@@ -1439,7 +1412,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                           (liftLegacyContext ctx) ctx.declassificationPolicy notifId
                           ntfnCap.signalBadge executingCore st st1 sgi1
                           hInv hObjInv hQ.base.reachable.waitRingsConsistent
-                          hQ.base.reachable.allTimeoutBudgetsNone
+
                           (schedContextBindingBidirectional_of_consistent
                             hPack.capOnly.schedContextLinks.binding hInv.donationOwnerValid) hDisp
                       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
@@ -1731,7 +1704,7 @@ private theorem witnessInv2 : ipcInvariantFull witnessSt2 := by
 private theorem witnessInv3 : ipcInvariantFull witnessSt3 := by
   refine ipcInvariantFull_of_schedBindingRewrite witnessSt2 witnessSt3 witnessTid
     witnessScId witnessTcbFresh witnessTcbBound witnessScFresh witnessScBound
-    witnessInv2 ?_ ?_ ?_ ?_ ?_ rfl rfl rfl rfl rfl ?_
+    witnessInv2 ?_ ?_ ?_ ?_ ?_ rfl rfl rfl rfl ?_
   · rw [witnessSt2_lookup]
     simp [show (witnessScId.toObjId == witnessTid.toObjId) = false from by decide]
   · rw [witnessSt3_lookup]
@@ -1814,14 +1787,7 @@ private theorem witnessSt3_blockedCurrentNowhere : blockedCurrentNowhere witness
   fun _ _ hT hB => absurd (witnessSt3_tcb_ready _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)) hB
 
 private theorem witnessReachable3 : ipcReachable witnessSt3 := by
-  refine ⟨witnessInv3, witnessObjInv3, ?_, ?_, ?_, ?_⟩
-  · intro tid tcb hLk
-    rw [witnessSt3_lookup] at hLk
-    split at hLk
-    · cases hLk
-    · split at hLk
-      · cases hLk; rfl
-      · cases hLk
+  refine ⟨witnessInv3, witnessObjInv3, ?_, ?_, ?_⟩
   · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk _ _ => ?_,
     fun oid ep hLk => ?_, fun tid tcb oid hLk hBl => ?_⟩
     · rw [witnessSt3_lookup] at hLk
@@ -1904,16 +1870,16 @@ private theorem witnessSt3_noLoans :
       simp [witnessTcbBound, witnessTcbFresh, TCB.schedContextBinding, witnessScId_bound]
     · cases hLk
 
-/-- **The witness state's scheduling links**: its one thread holds no budget
-and is bound to its one context, which names it back, and no core queues a
+/-- **The witness state's scheduling links**: its one thread is bound to its
+one context, which names it back, and no core queues a
 replenishment. -/
 private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
   have hQ : ∀ c, witnessSt3.scheduler.replenishQueueOnCore c = SeLe4n.Kernel.ReplenishQueue.empty :=
     fun c => (default_state_perCoreInitialized c).2.2.1
-  refine ⟨witnessReachable3.allTimeoutBudgetsNone, ⟨?_, ?_⟩, fun c s t hMem => ?_,
+  refine ⟨⟨?_, ?_⟩, fun c s t hMem => ?_,
     fun c s t hMem => ?_, SystemState.releaseQueueRefined_of_empty
       (fun c => by rw [hQ c]; rfl) (fun c => SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
-      (fun c => PerCoreVector.replicate_get _ _ c) (fun c s => ?_)⟩
+      (fun c => congrArg UInt64.toNat (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)) (fun c s => ?_)⟩
   · intro tid tcb hLk scId hB
     rw [witnessSt3_lookup] at hLk
     split at hLk
@@ -2532,12 +2498,7 @@ private theorem witnessSt4_blockedCurrentNowhere : blockedCurrentNowhere witness
 
 set_option maxHeartbeats 1000000 in
 private theorem witnessReachable4 : ipcReachable witnessSt4 := by
-  refine ⟨witnessInv4, witnessObjInv4, ?_, ?_, ?_, ?_⟩
-  · intro tid tcb hLk
-    rw [witnessSt4_lookup] at hLk
-    split at hLk
-    · cases hLk
-    · exact witnessReachable3.allTimeoutBudgetsNone _ _ hLk
+  refine ⟨witnessInv4, witnessObjInv4, ?_, ?_, ?_⟩
   · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk hNB => ?_,
       fun oid ep hLk => ?_, fun tid tcb oid hLk hBl => ?_⟩
     · rw [witnessSt4_lookup] at hLk

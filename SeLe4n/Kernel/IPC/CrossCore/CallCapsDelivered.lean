@@ -249,6 +249,50 @@ theorem receiveTransferCaps_carriesThreads
           (fun s i b B h => h.recordUnwrappedBadge rtcb i b) _ _ _ _ _ _ _
           (fun _ _ _ _ _ _ hT B h => h.ipcTransferSingleCap _ _ _ hT) h B hK
 
+/-- A run that keeps every thread's binding keeps a thread every record reads
+as ready read so. -/
+theorem KeepsBindings.keepsReady {B Y : SystemState} {r : SeLe4n.ThreadId}
+    (hK : KeepsBindings B Y) (hB : ∀ t, B.getTcb? r = some t → t.ipcState = .ready) :
+    ∀ t, Y.getTcb? r = some t → t.ipcState = .ready := fun t h => by
+  obtain ⟨t0, h0, e0⟩ := hK r t ((SystemState.getTcb?_eq_some_iff _ _ _).mp h)
+  have hI : t.ipcState = t0.ipcState := by
+    have h' := congrArg TCB.ipcState (show t.withoutLinks = t0.withoutLinks from e0)
+    exact h'
+  rw [hI]
+  exact hB t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h0)
+
+/-- A run that carries every thread forward carries a thread's IPC state. -/
+theorem ipcStateHolds.of_carriesThreads {B Y : SystemState} {r : SeLe4n.ThreadId}
+    {P : ThreadIpcState → Prop} (hK : CarriesThreads B Y) (h : ipcStateHolds B r P) :
+    ipcStateHolds Y r P := by
+  obtain ⟨t0, h0, hp⟩ := h
+  obtain ⟨t1, h1, e1⟩ := hK r t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mp h0)
+  refine ⟨t1, (SystemState.getTcb?_eq_some_iff _ _ _).mpr h1, ?_⟩
+  have hI : t1.ipcState = t0.ipcState := by
+    have h' := congrArg TCB.ipcState (show t1.withoutLinks = t0.withoutLinks from e1)
+    exact h'
+  rw [hI]; exact hp
+
+/-- A thread made ready before a run that keeps every thread's binding is
+still ready after it. -/
+theorem ready_of_keepsBindings_receiverReady {W Y : SystemState} {r : SeLe4n.ThreadId}
+    (hK : KeepsBindings (W.updateTcb r receiverReady) Y)
+    {t : TCB} (h : Y.getTcb? r = some t) : t.ipcState = .ready := by
+  obtain ⟨t0, h0, e0⟩ := hK r t ((SystemState.getTcb?_eq_some_iff _ _ _).mp h)
+  have h0' := (SystemState.getTcb?_eq_some_iff _ _ _).mpr h0
+  rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+    SystemState.mapTcbInPlace_getTcb?_self] at h0'
+  have hI : t.ipcState = t0.ipcState := by
+    have h' := congrArg TCB.ipcState (show t.withoutLinks = t0.withoutLinks from e0)
+    exact h'
+  cases hW : W.getTcb? r with
+  | none => rw [hW] at h0'; cases h0'
+  | some w =>
+    rw [hW] at h0'
+    simp only [Option.map_some, Option.some.injEq] at h0'
+    rw [hI, ← h0']
+    simp only [receiverReady, TCB.ipcState_setIpcState]
+
 /-! ## The call, delivered -/
 
 /-- **A donating call's last writes, with the transfer's report**: the
@@ -292,11 +336,11 @@ them (`capTransferK`), read before the rendezvous. -/
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     if donate then
       finishCallCapsDonating
-        (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+        (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         caller r scId donorHome doneeHome layout rf len badgeWord badged
     else
-    finishCallCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishCallCaps (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout rf len badgeWord badged
 
@@ -309,7 +353,7 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
-    (hNe : caller ≠ r)
+    (hNe : caller ≠ r) (hRT : st.getTcb? r = some rt)
     (hSz : Architecture.regMessageLength layout len ≤ 4) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
@@ -336,7 +380,8 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
   dsimp -failIfUnchanged only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ hNe]
-  generalize storeCallRendezvousReady st endpointId caller r rid core = X
+  have hX := storeCallRendezvousReady_ready_of_tcb st endpointId caller r rt rid core hRT hNe
+  generalize storeCallRendezvousReady st endpointId caller r rid core = X at hX
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) X
@@ -346,6 +391,8 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]
+  rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _) (ipcStateHolds.of_carriesThreads
+    (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl X) hT) hX).forall]
   rfl
 
 /-! ## The call that links no reply, with a transfer -/
@@ -369,7 +416,7 @@ one the rewind writes, so no reference to it may be held across that write. -/
   let X := storeCallNoReplyReady st endpointId caller r true core
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    deliverCapsFrameWords (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    deliverCapsFrameWords (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout len badgeWord badged w0 w1 w2 w3
 
@@ -425,6 +472,9 @@ theorem callNoReplyCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.Obj
     stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]
+  rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _) (fun t h => by
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1] at h
+    cases h; exact hR1)]
   rfl
 
 /-! ## The take of a blocked send, delivered -/
@@ -456,29 +506,75 @@ transfer reads of them (`capTransferK`), read before the take. -/
     s receiverReady) s core).1.updateTcb receiver receiverReady
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
-    finishTakeCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+    finishTakeCaps (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver layout len w0 w2 w3 w4 w5
 
-/-- A thread made ready before a run that keeps every thread's binding is
-still ready after it. -/
-theorem ready_of_keepsBindings_receiverReady {W Y : SystemState} {r : SeLe4n.ThreadId}
-    (hK : KeepsBindings (W.updateTcb r receiverReady) Y)
-    {t : TCB} (h : Y.getTcb? r = some t) : t.ipcState = .ready := by
-  obtain ⟨t0, h0, e0⟩ := hK r t ((SystemState.getTcb?_eq_some_iff _ _ _).mp h)
-  have h0' := (SystemState.getTcb?_eq_some_iff _ _ _).mpr h0
-  rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
-    SystemState.mapTcbInPlace_getTcb?_self] at h0'
-  have hI : t.ipcState = t0.ipcState := by
-    have h' := congrArg TCB.ipcState (show t.withoutLinks = t0.withoutLinks from e0)
-    exact h'
-  cases hW : W.getTcb? r with
-  | none => rw [hW] at h0'; cases h0'
-  | some w =>
-    rw [hW] at h0'
-    simp only [Option.map_some, Option.some.injEq] at h0'
-    rw [hI, ← h0']
-    simp only [receiverReady, TCB.ipcState_setIpcState]
+/-- **The staged send rendezvous that transfers capabilities is the delivered
+one**, for a message of at most four words read in the sender's registers: the
+specification's transfer after the rendezvous, then the woken receiver's stage
+with the transfer's report. -/
+theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (r : SeLe4n.ThreadId)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (stcb rt : TCB) (count : Nat)
+    (hSz : Architecture.regMessageLength layout len ≤ 4) :
+    (match receiveTransferCaps (frameCapRequestOf st stcb count) (some endpointId)
+        (capTargetOf st rt)
+        (wakeThread (storeSendRendezvous st endpointId r
+          { registers := Architecture.regMessageBody layout rf len,
+            badge := SeLe4n.Badge.opt badgeWord badged }) r core).1 with
+      | .ok (s, st'') =>
+        Architecture.stageWokenDelivery (clearWokenReceiverStashPure (some r) st'') (some r)
+          s.capInfo
+      | .error _ => st) =
+      performSendCapsDelivered st endpointId r layout rf len badgeWord badged
+        core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
+          rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize := by
+  have hA := ipcBufferReadsAgree_sendWoken st endpointId r core
+  unfold performSendCapsDelivered
+  have hK := capTransferK_eq
+    (wakeThread (storeSendRendezvousReady st endpointId r) r core).1
+    endpointId stcb count rt
+    (fun i Y => deliverCapsFrame i Y r layout rf len badgeWord badged)
+  dsimp -failIfUnchanged only at hK
+  rw [hK, hA.frameCapRequestOf, hA.capTargetOf]
+  unfold storeSendRendezvousReady
+  rw [storeSendRendezvous_eq_with, receiveCompleteTcb_eq_slots, receiveReadyTcb_eq_slots,
+    storeSendRendezvousWith_comp _ _ _ _ _, storeSendRendezvousWith_comp _ _ _ _ _]
+  simp only [receiveCompleteSlots, clearMessageSlots]
+  rw [wakeThread_msg _ _ _ _ _ _ _, wakeThread_msg _ _ _ _ _ _ _]
+  dsimp only
+  generalize hY0e : (wakeThread (storeSendRendezvousWith st endpointId r ipcReadyTcb) r core).1 = Y0
+  rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0,
+    receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0]
+  obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st stcb count) (some endpointId)
+    (capTargetOf st rt) Y0
+  rw [hT]
+  simp only [mapStepState]
+  have hD : ∀ M : IpcMessage,
+      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
+        holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
+  rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
+    hD, ← SystemState.mapTcbInPlace_mapTcbInPlace,
+    Architecture.stageWokenDelivery_some,
+    stageDeliveredMessage_holdMessage_caps _ _ _ _
+      (by rw [Architecture.regMessageBody_size]; exact hSz),
+    returnFrameOfMessage_regMessageBody_caps]
+  have hY0 : ∀ t, Y0.getTcb? r = some t → t.ipcState = .ready := by
+    rw [← hY0e]
+    exact wakeThread_keepsReady _ r core (fun t h => by
+      unfold storeSendRendezvousWith at h
+      rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+        SystemState.mapTcbInPlace_getTcb?_self] at h
+      obtain ⟨t0, -, rfl⟩ := Option.map_eq_some_iff.mp h
+      simp only [ipcReadyTcb, TCB.ipcState_setIpcState])
+  exact writeDeliveredFrameIfReady_of_ready _ _ _
+    (mapTcbInPlace_keepsReady _ r (TCB.withMessageSlots id (fun _ => none) (fun _ => 0))
+      (fun _ => rfl)
+      ((receiveTransferCaps_keepsBindings _ _ _ (KeepsBindings.refl _) hT).keepsReady hY0))
 
 /-- The take's state before its transfer reads every buffer and CNode where the
 receive found it. -/

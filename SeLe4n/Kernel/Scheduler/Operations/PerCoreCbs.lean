@@ -1246,11 +1246,7 @@ theorem setThreadCpuAffinityWithMigration_preserves_perCoreCbsInvariant_smp
 -- `replenishOnCore` is the named SM5.H.2 CBS-replenishment
 -- primitive.  `timerTickBudgetOnCore`'s bound-budget-exhausted branch open-codes
 -- the *same* insert; this section proves they coincide, making the abstract
--- primitives the verified characterisation of the live CBS engine.  The bridge
--- rests on a small replenish-queue frame chain: the budget-exhausted branch's
--- only post-insert step (`timeoutBlockedThreads`) re-enqueues
--- IPC-blocked threads, touching only run-queue + object-store slots — never the
--- replenish queue.
+-- primitives the verified characterisation of the live CBS engine.
 -- ============================================================================
 
 /-- WS-SM SM5.H (frame): making a thread runnable never touches any replenish
@@ -1278,68 +1274,6 @@ theorem ensureRunnable_replenishQueueOnCore (st : SystemState) (tid : SeLe4n.Thr
 -- order to declare an empty replenish segment could not read it; the `_local`
 -- suffix was the signal that the owner was in the wrong layer.
 
-/-- WS-SM SM5.H (frame): timing out one IPC-blocked thread never touches any
-replenish queue.  Its steps are an endpoint-queue removal (scheduler-invariant),
-a TCB store (scheduler-invariant) and a target-aware wake (run-queue insert — the
-round-8 home-core re-enqueue) — all
-replenish-queue-preserving. -/
-theorem timeoutThread_replenishQueueOnCore (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (execCore : CoreId)
-    (st : SystemState) (r : SystemState × Option (CoreId × SgiKind)) (c : CoreId)
-    (h : timeoutThread epId isReceiveQ tid execCore st = .ok r) :
-    r.1.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
-  -- WS-OD OD1.2: the queue removal and the TCB store are the abort's, and the
-  -- abort writes no scheduler state at all, so this composes
-  -- `abortPendingIpcOnEndpoint_scheduler_eq` rather than re-deriving it.
-  unfold timeoutThread at h
-  split at h
-  · simp at h
-  · rename_i st2 hAbort
-    have hSched2 := abortPendingIpcOnEndpoint_scheduler_eq epId isReceiveQ tid st st2 hAbort
-    simp only [Except.ok.injEq] at h
-    subst h
-    rw [wakeThread_replenishQueueOnCore]
-    show st2.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c
-    rw [hSched2]
-
-/-- WS-SM SM5.H (frame): timing out **all** of a SchedContext's IPC-blocked threads
-never touches any replenish queue (each step is a `timeoutThread`). -/
-theorem timeoutBlockedThreads_replenishQueueOnCore (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (execCore : CoreId) (c : CoreId) :
-    (timeoutBlockedThreads st scId execCore).1.scheduler.replenishQueueOnCore c
-      = st.scheduler.replenishQueueOnCore c := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  -- prove the fold preserves the queue from any accumulator
-  suffices hFold : ∀ (tids : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
-      (tids.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
-        match acc.1.getTcb? tid with
-        | some tcb =>
-          match tcbBlockingInfo tcb with
-          | some ⟨epId, isReceiveQ⟩ =>
-            match timeoutThread epId isReceiveQ tid execCore acc.1 with
-            | .ok r => (r.1, acc.2.1, acc.2.2 ++ r.2.toList)
-            | .error e => (acc.1, acc.2.1 ++ [⟨tid, e⟩], acc.2.2)
-          | none => (acc.1, acc.2.1, acc.2.2)
-        | none => (acc.1, acc.2.1, acc.2.2)) acc).1.scheduler.replenishQueueOnCore c
-        = acc.1.scheduler.replenishQueueOnCore c by
-    exact hFold _ (st, [], [])
-  intro tids
-  induction tids with
-  | nil => intro acc; rfl
-  | cons hd tail ih =>
-    intro acc
-    rw [List.foldl_cons, ih]
-    -- the single head step preserves the queue
-    split
-    · split
-      · split
-        · next r heqTo =>
-            exact timeoutThread_replenishQueueOnCore _ _ hd execCore acc.1 r c heqTo
-        · rfl
-      · rfl
-    · rfl
-
 /-- WS-ZA ZA6.3: the context a budget-exhausting tick writes back — the unit run
 from `now - 1` charged by `now` (WS-ZA ZA6.4, `SchedContext.chargeBudget`). -/
 abbrev spentSchedContext (sc : SchedContext) (now : UInt64) : SchedContext :=
@@ -1357,9 +1291,8 @@ theorem spentSchedContext_releaseKey_gt (sc : SchedContext) (now : UInt64) :
 live per-core timer tick's replenish-queue write on **every** core is exactly the
 abstract `replenishOnCore` primitive's, over the store holding the charged
 context (`spentSchedContext`), placing `scId` at its earliest pending refill.
-The post-insert `timeoutBlockedThreads` + `setLastTimeoutErrors` steps frame every
-replenish queue, so the abstract primitive is the verified characterisation of the
-live CBS engine. -/
+The post-insert key hook frames every replenish queue, so the abstract primitive
+is the verified characterisation of the live CBS engine. -/
 theorem timerTickBudgetOnCore_bound_exhausted_replenish_eq
     (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (st' : SystemState) (b : Bool)
@@ -1377,9 +1310,7 @@ theorem timerTickBudgetOnCore_bound_exhausted_replenish_eq
   obtain ⟨hst, _⟩ := hStep
   subst hst
   simp only [
-    markRescheduleTargets_replenishQueueOnCore,
-    SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore,
-    timeoutBlockedThreads_replenishQueueOnCore, markKeyChangeFor_replenishQueueOnCore,
+    markKeyChangeFor_replenishQueueOnCore,
     SeLe4n.Model.SystemState.runEnqueueOnCore_replenishQueueOnCore]
 
 /-- **WS-RR RR7.39 (frame)**: the per-core budget charge writes **only core `c`'s**
@@ -1387,9 +1318,7 @@ replenish queue.
 
 The two unbound arms and the bound-not-exhausted arm write objects and core `c`'s
 run queue; the exhausted arm inserts through `replenishOnCore st' c` — core `c`'s
-slot — and then runs `timeoutBlockedThreads`, whose wakes are target-aware but
-touch only *run* queues (`timeoutBlockedThreads_replenishQueueOnCore`), and a
-diagnostic write.
+slot — and then runs the key hook, which touches no replenish queue.
 
 This is the fact that makes `replenishQueue ⟨c⟩` alone the exact — not
 over-approximated — replenish segment of the tick's declared footprint
@@ -1419,9 +1348,7 @@ theorem timerTickBudgetOnCore_replenishQueueOnCore_ne (st : SystemState) (c : Co
          simp only [Prod.mk.injEq] at hStep
          obtain ⟨hst, _⟩ := hStep
          subst hst
-         simp only [markRescheduleTargets_replenishQueueOnCore,
-           SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore,
-           timeoutBlockedThreads_replenishQueueOnCore, markKeyChangeFor_replenishQueueOnCore,
+         simp only [markKeyChangeFor_replenishQueueOnCore,
     SeLe4n.Model.SystemState.runEnqueueOnCore_replenishQueueOnCore]
          exact replenishOnCore_replenishQueueOnCore_ne _ c c' _ hne
        · -- not exhausted: an object write only
@@ -1457,9 +1384,7 @@ theorem timerTickBudgetOnCore_donated_exhausted_replenish_eq
   obtain ⟨hst, _⟩ := hStep
   subst hst
   simp only [
-    markRescheduleTargets_replenishQueueOnCore,
-    SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore,
-    timeoutBlockedThreads_replenishQueueOnCore, markKeyChangeFor_replenishQueueOnCore,
+    markKeyChangeFor_replenishQueueOnCore,
     SeLe4n.Model.SystemState.runEnqueueOnCore_replenishQueueOnCore]
 
 theorem timerTickBudgetOnCore_preserves_replenishQueueValidOnCore

@@ -420,10 +420,10 @@ def untrustedCNode : CNode :=
   { asid := asid
     tableBaseWord := (tablePage page).word, tableBased := true }
 
-/-- **WS-SX SX53.2 part 8: the bytes of `poolUntyped`**: four pages, the
-    untyped's first carve and each run's one-page child untyped a pool is made
-    from. -/
-def poolUntypedBytes : Nat := 4 * 4096
+/-- **WS-SX SX53.2 part 8: the bytes of `poolUntyped`**: four pools' worth
+    (8 KiB each since WS-UC UC7), the untyped's first carve and each run's
+    pool-sized child untyped a pool is made from, each on its own boundary. -/
+def poolUntypedBytes : Nat := 4 * 8192
 
 /-- The root task's untyped: the boot domain's part (`lowerLabelPartOf`) of the
     first extension's untyped part (`untypedExtentsOf`: below the region map's

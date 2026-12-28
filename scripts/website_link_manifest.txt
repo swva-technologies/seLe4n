@@ -68,7 +68,6 @@ SeLe4n/Kernel/SchedContext/Invariant.lean
 SeLe4n/Kernel/SchedContext.lean
 
 # IPC (WS-Z additions)
-SeLe4n/Kernel/IPC/Operations/Timeout.lean
 SeLe4n/Kernel/IPC/Operations/Donation.lean
 
 # Architecture

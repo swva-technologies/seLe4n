@@ -127,7 +127,7 @@ theorem cutReplyFrameOutOrSelfInPlace_mapTcbInPlace (r : SeLe4n.ThreadId) (g : T
 /-- The reply leg's writes to the answered caller and its reply object, each in
 its slot: the caller handed the message and woken on its home core, its reply
 object consumed and released. -/
-@[inline] def storeReplyLeg (st : SystemState) (c : SeLe4n.ThreadId)
+@[inline] noncomputable def storeReplyLeg (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (msg : IpcMessage) : SystemState :=
   let s1 := st.updateTcb c (callReceiverTcb msg)
   let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c

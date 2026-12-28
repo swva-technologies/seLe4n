@@ -34,18 +34,18 @@ theorem detachNtfnHead_preserves_objects_invExt (st : SystemState) (head : SeLe4
 
 namespace SchedLinkFrame
 
-/-- A thread rewritten through `modifyTcb` keeping its binding codes, budget and
+/-- A thread rewritten through `modifyTcb` keeping its binding codes and
 affinity. -/
 theorem modifyTcb {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
     (hInv : st.objects.invExt) (h : SeLe4n.Kernel.modifyTcb st tid f = .ok st')
     (hf : ∀ x, (f x).scBindingScCode = x.scBindingScCode ∧
-      (f x).scBindingOwnerCode = x.scBindingOwnerCode ∧ (f x).timeoutBudget = x.timeoutBudget ∧
-      (f x).cpuAffinity = x.cpuAffinity := by intro _; exact ⟨rfl, rfl, rfl, rfl⟩) :
+      (f x).scBindingOwnerCode = x.scBindingOwnerCode ∧
+      (f x).cpuAffinity = x.cpuAffinity := by intro _; exact ⟨rfl, rfl, rfl⟩) :
     SchedLinkFrame st st' := by
   obtain ⟨tcb, hL, hS⟩ := modifyTcb_ok_decompose h
   have hPre := lookupTcb_some_objects st tid tcb hL
-  obtain ⟨h1, h2, h3, h4⟩ := hf tcb
-  exact SchedLinkFrame.storeObject hInv hS (by rw [hPre]; simp [tcbSchedAuxOf, h3, h4])
+  obtain ⟨h1, h2, h4⟩ := hf tcb
+  exact SchedLinkFrame.storeObject hInv hS (by rw [hPre]; simp [tcbSchedAuxOf, h4])
     (by rw [hPre]; simp [schedBindingLinksOf, h1, h2]) (by rw [hPre]; rfl)
 
 /-- A notification stored over a notification. -/

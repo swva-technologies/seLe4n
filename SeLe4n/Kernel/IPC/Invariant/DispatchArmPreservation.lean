@@ -217,7 +217,6 @@ theorem storeObject_tcbFieldUpdate_preserves_ipcInvariantFull
     (hStore : storeObject tid.toObjId (.tcb tcb') st = .ok ((), st'))
     (hIpc : tcb'.ipcState = tcb.ipcState)
     (hMsg : tcb'.pendingMessage = tcb.pendingMessage)
-    (hBudget : tcb'.timeoutBudget = tcb.timeoutBudget)
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
     (hBind : tcb'.schedContextBinding = tcb.schedContextBinding)
@@ -230,7 +229,7 @@ theorem storeObject_tcbFieldUpdate_preserves_ipcInvariantFull
     fun oid hNe => storeObject_objects_ne st st' tid.toObjId oid (.tcb tcb') hNe hObjInv hStore
   have hSched := storeObject_scheduler_eq st st' tid.toObjId (.tcb tcb') hStore
   exact ipcInvariantFull_of_tcbFieldUpdate st st' tid.toObjId tcb tcb'
-    hInv hPre hAt hFrame hIpc hMsg hBudget hReply hStash hBind hBnc
+    hInv hPre hAt hFrame hIpc hMsg hReply hStash hBind hBnc
 
 -- ============================================================================
 -- §5  Notification-binding arms (`.tcbBindNotification`, `.tcbUnbindNotification`)
@@ -548,7 +547,6 @@ theorem insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
     (hPre : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hIpc : tcb'.ipcState = tcb.ipcState)
     (hMsg : tcb'.pendingMessage = tcb.pendingMessage)
-    (hBudget : tcb'.timeoutBudget = tcb.timeoutBudget)
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
     (hBind : tcb'.schedContextBinding = tcb.schedContextBinding)
@@ -560,7 +558,7 @@ theorem insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
         : SystemState).objects[oid]? = st.objects[oid]? :=
     fun oid hNe => insertObjects_getElem_ne st tid.toObjId (.tcb tcb') oid hNe hObjInv
   exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb tcb'
-    hInv hPre hAt hFrame hIpc hMsg hBudget hReply hStash hBind hBnc
+    hInv hPre hAt hFrame hIpc hMsg hReply hStash hBind hBnc
 
 /-- Raw-insert form of the SchedContext-content bundle lever. -/
 theorem insertObjects_schedContextContentUpdate_preserves_ipcInvariantFull
@@ -1756,7 +1754,6 @@ theorem ipcInvariantFull_of_schedBindingRewrite
       st'.objects[oid]? = st.objects[oid]?)
     (hIpc : tcb'.ipcState = tcb.ipcState)
     (hMsg : tcb'.pendingMessage = tcb.pendingMessage)
-    (hBudget : tcb'.timeoutBudget = tcb.timeoutBudget)
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
     (hCase :
@@ -1778,7 +1775,7 @@ theorem ipcInvariantFull_of_schedBindingRewrite
   have hBwd : ∀ (oid : SeLe4n.ObjId) (tx : TCB), st'.objects[oid]? = some (.tcb tx) →
       ∃ ty, st.objects[oid]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.timeoutBudget = ty.timeoutBudget ∧ tx.replyObject = ty.replyObject ∧
+        tx.replyObject = ty.replyObject ∧
         tx.pendingReceiveReply = ty.pendingReceiveReply ∧
         (oid ≠ tid.toObjId → tx.schedContextBinding = ty.schedContextBinding) := by
     intro oid tx hx
@@ -1787,12 +1784,12 @@ theorem ipcInvariantFull_of_schedBindingRewrite
       obtain rfl : tcb' = tx := by
         simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hx
       exact ⟨tcb, by rw [hT]; exact hPreT, hIpc, hMsg,
-        hBudget, hReply, hStash, fun h => absurd hT h⟩
+        hReply, hStash, fun h => absurd hT h⟩
     · by_cases hS : oid = scId.toObjId
       · rw [hS, hAtS] at hx
         exact absurd (Option.some.inj hx) (fun h => KernelObject.noConfusion h)
       · rw [hFrame oid hT hS] at hx
-        exact ⟨tx, hx, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+        exact ⟨tx, hx, rfl, rfl, rfl, rfl, fun _ => rfl⟩
   have hFwd : ∀ (oid : SeLe4n.ObjId) (ty : TCB), st.objects[oid]? = some (.tcb ty) →
       ∃ tx, st'.objects[oid]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧
@@ -1842,20 +1839,20 @@ theorem ipcInvariantFull_of_schedBindingRewrite
     refine ⟨?_, ?_, ?_, replyLinkageFrame.callerAgree_of_objectAgree hRA,
       replyStasherAgree_of_objectAgree hRA, ?_, ?_⟩
     · intro oid tx hx
-      obtain ⟨ty, hy, h1, h2, h6, h7, h8, _⟩ := hBwd oid tx hx
-      exact ⟨ty, hy, h1, pendingMessageReadAgrees_of_eq h2, h6, h7, h8⟩
+      obtain ⟨ty, hy, h1, h2, h6, h7, _⟩ := hBwd oid tx hx
+      exact ⟨ty, hy, h1, pendingMessageReadAgrees_of_eq h2, h6, h7⟩
     · intro oid ty hy
       by_cases hT : oid = tid.toObjId
       · rw [hT, hPreT] at hy
         obtain rfl : tcb = ty := by
           simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hy
         exact ⟨tcb', by rw [hT]; exact hAtT, hIpc, pendingMessageReadAgrees_of_eq hMsg,
-          hBudget, hReply, hStash⟩
+          hReply, hStash⟩
       · by_cases hS : oid = scId.toObjId
         · rw [hS, hPreS] at hy
           exact absurd (Option.some.inj hy) (fun h => KernelObject.noConfusion h)
         · exact ⟨ty, by rw [hFrame oid hT hS]; exact hy,
-            rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+            rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
     · intro oid k hkT hkS _
       by_cases hT : oid = tid.toObjId
       · rw [hT, hAtT, hPreT]
@@ -1882,8 +1879,8 @@ theorem ipcInvariantFull_of_schedBindingRewrite
   refine ipcInvariantFull_of_donationReadAgreement st st' hInv hAgree ?_ ?_ ?_ ?_
   · -- donationChainAcyclic
     intro t1 t2 tcb1 tcb2 s1 s2 h1 h2 hB1 hB2
-    obtain ⟨y1, hy1, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
-    obtain ⟨y2, hy2, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
+    obtain ⟨y1, hy1, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
+    obtain ⟨y2, hy2, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
     by_cases hT1 : t1.toObjId = tid.toObjId
     · rw [hT1, hAtT] at h1
       obtain rfl : tcb' = tcb1 := by
@@ -1903,7 +1900,7 @@ theorem ipcInvariantFull_of_schedBindingRewrite
       obtain rfl : tcb' = tcbT := by
         simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hT
       exact absurd hB (hTidNotDonated s0 owner)
-    · obtain ⟨y, hy, _, _, _, _, _, hb⟩ := hBwd t.toObjId tcbT hT
+    · obtain ⟨y, hy, _, _, _, _, hb⟩ := hBwd t.toObjId tcbT hT
       have hBpre : y.schedContextBinding = .donated s0 owner := (hb hTt) ▸ hB
       obtain ⟨⟨scD, hScD, hBoundD⟩, oTcb, hO, hOU, hOB⟩ :=
         hInv.donationOwnerValid t y s0 owner hy hBpre
@@ -1940,8 +1937,8 @@ theorem ipcInvariantFull_of_schedBindingRewrite
           exact ⟨oTcb', hO', by rw [hOBind hOt]; exact hOU, by rw [hOIpc]; exact hOB⟩
   · -- donationBudgetTransfer
     intro t1 t2 tcb1 tcb2 s0 h1 h2 hNe12 hS1 hS2
-    obtain ⟨y1, hy1, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
-    obtain ⟨y2, hy2, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
+    obtain ⟨y1, hy1, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
+    obtain ⟨y2, hy2, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
     by_cases hT1 : t1.toObjId = tid.toObjId
     · have ht1 : t1 = tid := SeLe4n.ThreadId.toObjId_injective _ _ hT1
       rw [hT1, hAtT] at h1
@@ -1976,8 +1973,8 @@ theorem ipcInvariantFull_of_schedBindingRewrite
           ((hb1 hT1) ▸ hS1) ((hb2 hT2) ▸ hS2)
   · -- donationOwnerUnique
     intro t1 t2 tcb1 tcb2 s1 s2 owner h1 h2 hB1 hB2
-    obtain ⟨y1, hy1, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
-    obtain ⟨y2, hy2, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
+    obtain ⟨y1, hy1, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
+    obtain ⟨y2, hy2, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
     by_cases hT1 : t1.toObjId = tid.toObjId
     · rw [hT1, hAtT] at h1
       obtain rfl : tcb' = tcb1 := by
@@ -2061,7 +2058,7 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
     { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }
     sc { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
     hInv hPreT hAtT2 hPreS hAtS2 hFrame2
-    rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl
     (Or.inl ⟨hUnbound,
       SeLe4n.Kernel.SchedContextBinding.ofCodes_codes (.bound _) (by
         obtain ⟨⟨n⟩, hn⟩ := vScId
@@ -2376,9 +2373,9 @@ private theorem insertObjects_schedContextClear_preserves_ipcInvariantFull
     refine ⟨?_, ?_, ?_, replyLinkageFrame.callerAgree_of_objectAgree hRA,
       replyStasherAgree_of_objectAgree hRA, ?_, ?_⟩
     · intro oid tx hx
-      exact ⟨tx, (hTcbEq oid tx).mp hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+      exact ⟨tx, (hTcbEq oid tx).mp hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
     · intro oid ty hy
-      exact ⟨ty, (hTcbEq oid ty).mpr hy, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+      exact ⟨ty, (hTcbEq oid ty).mpr hy, rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
     · intro oid k hkT hkS _
       by_cases h : oid = scObj
       · rw [h, hAt, hPre]
@@ -2463,7 +2460,7 @@ theorem schedContextUnbindTail_preserves_ipcInvariantFull
     sc sc'
     hInvA hPreT (hScObjEq ▸ hAtT3) hPreS' (hScObjEq ▸ hAtS3)
     (fun oid hT hS => hFrame3 oid hT (hScObjEq ▸ hS))
-    rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl
     (Or.inr ⟨rfl, hBoundEq, hClear⟩)
   exact ipcInvariantFull_of_objects_eq rfl hInv3
 
@@ -2779,7 +2776,7 @@ back at, and `notificationBindingReciprocal` reads it as an unbound slot. -/
 def retypeReplacementFresh : KernelObject → Prop
   | .tcb t => t.ipcState = .ready ∧ t.pendingMessage = none ∧
       t.schedContextBinding = .unbound ∧ t.replyObject = none ∧
-      t.pendingReceiveReply = none ∧ t.timeoutBudget = none ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
+      t.pendingReceiveReply = none ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       t.spaceSlotCaps = [] ∧ t.boundNotificationCode = 0
   | .endpoint _ => True
   | .notification n => n.state = .idle ∧ n.waitHead = none ∧ n.pendingBadge = none ∧
@@ -2868,14 +2865,11 @@ structure retypeTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
 /-- **The part of the detachment the bundle's erase-or-replace write reads.**
 A replace (the carve) and an erase (the final-delete retire) of the object at
 `target` keep `ipcInvariantFull` exactly when nothing the bundle reads names
-`target`: no reply link or stash pointing at it, no thread's timeout or donation naming it as their scheduling context, and, when it
+`target`: no reply link or stash pointing at it, no thread's donation naming it as its scheduling context, and, when it
 holds a thread, that thread owns no pending reply.  The carve's `retypeTargetDetached` gives it
 (`retypeTargetDetached.toErased`); the retire builds it from its admission scans
 for a passive object, a thread and a scheduling context. -/
 structure erasedTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop where
-  scNotBudget : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
-    st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.timeoutBudget = some scId →
-    scId.toObjId ≠ target
   scNotDonated : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId)
     (owner : SeLe4n.ThreadId), st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.schedContextBinding = .donated scId owner → scId.toObjId ≠ target
@@ -2891,16 +2885,12 @@ structure erasedTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
       (`retypeTargetDetached.unbound`). -/
   unbound : notificationBindingCodes st.objects[target]? = (0, 0)
 
-/-- The carve's detachment gives the erase-or-replace part: its two
-scheduling-context clauses follow from the target holding no scheduling context,
-since a thread's timeout and donation name live ones
-(`blockedThreadTimeoutConsistent`, `donationOwnerValid`). -/
+/-- The carve's detachment gives the erase-or-replace part: its
+scheduling-context clause follows from the target holding no scheduling context,
+since a thread's donation names a live one (`donationOwnerValid`). -/
 theorem retypeTargetDetached.toErased {st : SystemState} {target : SeLe4n.ObjId}
     (h : retypeTargetDetached st target) (hInv : ipcInvariantFull st) :
     erasedTargetDetached st target where
-  scNotBudget tid tcb scId hT hTB hEq := by
-    obtain ⟨⟨sc, hSc⟩, -⟩ := hInv.blockedThreadTimeoutConsistent tid tcb scId hT hTB
-    exact h.notSc sc (hEq ▸ hSc)
   scNotDonated tid tcb scId owner hT hB hEq := by
     obtain ⟨⟨sc, hSc, -⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT hB
     exact h.notSc sc (hEq ▸ hSc)
@@ -2970,7 +2960,7 @@ private theorem retypeWrite_capabilityBadgesWellFormed
       cases hLk
     | tcb t =>
       obtain ⟨_, hm⟩ := TCB.mem_spaceSlotCaps hLk
-      rw [hFresh.2.2.2.2.2.2.2.1] at hm
+      rw [hFresh.2.2.2.2.2.2.1] at hm
       cases hm
     | _ => simp [KernelObject.slotCap] at hLk
   · rw [hNe _ hK] at hObj
@@ -3011,28 +3001,6 @@ private theorem retypeWrite_blockedThreadsPendingMessageConsistent
     trivial
   · rw [hNe _ hK] at hT
     exact hInv tid tcb hT
-
-private theorem retypeWrite_blockedThreadTimeoutConsistent
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : blockedThreadTimeoutConsistent st) :
-    blockedThreadTimeoutConsistent st' := by
-  intro tid tcb scId hT hTB
-  by_cases hK : tid.toObjId = target
-  · rw [hK] at hT
-    obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
-    obtain ⟨-, -, -, -, -, hTBn, -⟩ := hFresh
-    rw [hTBn] at hTB
-    cases hTB
-  · rw [hNe _ hK] at hT
-    obtain ⟨⟨sc, hSc⟩, hBlk⟩ := hInv tid tcb scId hT hTB
-    refine ⟨⟨sc, ?_⟩, hBlk⟩
-    have hneT : scId.toObjId ≠ target := hDet.scNotBudget tid tcb scId hT hTB
-    rw [hNe _ hneT]
-    exact hSc
 
 private theorem retypeWrite_donationChainAcyclic
     {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
@@ -3256,7 +3224,7 @@ private theorem retypeWrite_codes_at_target
   rcases hAt with hAt | hAt
   · rw [hAt]
     cases newObj with
-    | tcb t => simp [notificationBindingCodes, KernelObject.bindingCodes, hFresh.2.2.2.2.2.2.2.2]
+    | tcb t => simp [notificationBindingCodes, KernelObject.bindingCodes, hFresh.2.2.2.2.2.2.2]
     | notification n => simp [notificationBindingCodes, KernelObject.bindingCodes, SeLe4n.ThreadId.ofLinkCode, hFresh.2.2.2]
     | _ => rfl
   · rw [hAt]; rfl
@@ -3300,8 +3268,6 @@ private theorem retypeOrEraseWrite_preserves_ipcInvariantFull
     retypeWrite_capabilityBadgesWellFormed hAt hNe hFresh hInv.badgeWellFormed.2⟩,
    retypeWrite_blockedThreadsPendingMessageConsistent hAt hNe hFresh
      hInv.blockedThreadsPendingMessageConsistent,
-   retypeWrite_blockedThreadTimeoutConsistent hAt hNe hFresh hDet
-     hInv.blockedThreadTimeoutConsistent,
    retypeWrite_donationChainAcyclic hAt hNe hFresh hInv.donationChainAcyclic,
    retypeWrite_donationOwnerValid hAt hNe hFresh hDet hInv.donationOwnerValid,
    retypeWrite_donationBudgetTransfer hAt hNe hFresh hInv.donationBudgetTransfer,
@@ -3424,10 +3390,8 @@ theorem erasedTargetDetached_of_unreferenced {st : SystemState} {x : SeLe4n.ObjI
     refine ⟨h1, ?_⟩
     have : rid = ⟨x.word⟩ := by rw [← hEq]; rfl
     rw [this]; exact h2
-  refine ⟨fun tid tcb scId hT hTB => ?_, fun tid tcb scId owner hT hB => ?_,
+  refine ⟨fun tid tcb scId owner hT hB => ?_,
     fun t h => absurd h (hNo _), ?_, ?_, passiveObjectQuiescent_bindingCodes hP hQ⟩
-  · obtain ⟨⟨sc, hSc⟩, -⟩ := hInv.blockedThreadTimeoutConsistent tid tcb scId hT hTB
-    exact hNoSc _ _ hSc
   · obtain ⟨⟨sc, hSc, -⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT hB
     exact hNoSc _ _ hSc
   · intro tid tcb rid hT hRO hEq
@@ -3441,7 +3405,7 @@ theorem erasedTargetDetached_of_unreferenced {st : SystemState} {x : SeLe4n.ObjI
 
 /-- **A retirable thread is detached from everything the bundle reads**: it is
 no endpoint, reply or scheduling context, so no blocked thread, reply link,
-stash, timeout or donation names it (each names a live object of its own
+stash or donation names it (each names a live object of its own
 kind); and it is ready (`threadQuiescent`), so it owns no pending reply. -/
 theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.ObjId}
     (h : threadRetirable st x = true) (hInv : ipcInvariantFull st) :
@@ -3451,10 +3415,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
     rw [hT] at h'; cases h'
   have hNoSc : ∀ sc : SchedContext, st.objects[x]? ≠ some (.schedContext sc) := fun sc h' => by
     rw [hT] at h'; cases h'
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro tid tcb scId hT' hTB hEq
-    obtain ⟨⟨sc, hSc⟩, -⟩ := hInv.blockedThreadTimeoutConsistent tid tcb scId hT' hTB
-    exact hNoSc sc (hEq ▸ hSc)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro tid tcb scId owner hT' hB hEq
     obtain ⟨⟨sc, hSc, -⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT' hB
     exact hNoSc sc (hEq ▸ hSc)
@@ -3512,16 +3473,15 @@ theorem schedContextRetirable_boundThread {st : SystemState} {x : SeLe4n.ObjId}
 /-- **No thread names a context the retire admits** (`objectNamesSchedContext`),
 though the guard reads the context's own links alone: a thread bound to it, as
 its own or on loan, is named by it back (`schedContextBindingConsistent`, the
-loan record `donationOwnerValid`), and it is bound to no thread; and no thread
-holds a timeout budget at all (`allTimeoutBudgetsNone`). -/
+loan record `donationOwnerValid`), and it is bound to no thread. -/
 theorem schedContextRetirable.tcbNamesNone {st : SystemState} {x : SeLe4n.ObjId}
     (h : schedContextRetirable st x = true) (hC : schedContextBindingConsistent st)
-    (hD : donationOwnerValid st) (hB : allTimeoutBudgetsNone st)
+    (hD : donationOwnerValid st)
     {k : SeLe4n.ObjId} {t : TCB} (hK : st.objects[k]? = some (.tcb t)) :
     objectNamesSchedContext (.tcb t) ⟨x.word⟩ = false := by
   obtain ⟨sc, hS, -⟩ := schedContextRetirable_parts h
   have hT : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb t) := hK
-  simp only [objectNamesSchedContext, hB _ _ hT, Bool.or_false]
+  simp only [objectNamesSchedContext]
   cases hc : (SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.word⟩) with
   | false => rfl
   | true =>
@@ -3536,22 +3496,20 @@ theorem schedContextRetirable.tcbNamesNone {st : SystemState} {x : SeLe4n.ObjId}
 read backwards). -/
 theorem schedContextRetirable_false_of_tcbNamed {st : SystemState} {x k : SeLe4n.ObjId}
     {t : TCB} (hC : schedContextBindingConsistent st) (hD : donationOwnerValid st)
-    (hB : allTimeoutBudgetsNone st) (hK : st.objects[k]? = some (.tcb t))
+    (hK : st.objects[k]? = some (.tcb t))
     (hN : objectNamesSchedContext (.tcb t) ⟨x.word⟩ = true) :
     schedContextRetirable st x = false := by
   cases hR : schedContextRetirable st x with
   | false => rfl
-  | true => rw [schedContextRetirable.tcbNamesNone hR hC hD hB hK] at hN; cases hN
+  | true => rw [schedContextRetirable.tcbNamesNone hR hC hD hK] at hN; cases hN
 
 /-- **A retirable scheduling context is detached from everything the bundle
 reads**: it is no thread, endpoint or reply, so every clause about a thread at
-the key is vacuous and no reply link or stash names it; no thread's timeout names it, since no thread holds a timeout
-budget (`allTimeoutBudgetsNone`); and no thread's loan names it, since a lent
+the key is vacuous and no reply link or stash names it; and no thread's loan names it, since a lent
 context names its borrower back (`donationOwnerValid`) and an admitted one is
 bound to no thread. -/
 theorem erasedTargetDetached_of_schedContextRetirable {st : SystemState} {x : SeLe4n.ObjId}
-    (h : schedContextRetirable st x = true) (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st) :
+    (h : schedContextRetirable st x = true) (hInv : ipcInvariantFull st) :
     erasedTargetDetached st x := by
   obtain ⟨sc, hT, -⟩ := schedContextRetirable_parts h
   have hSb := schedContextRetirable_boundThread h hT
@@ -3559,9 +3517,7 @@ theorem erasedTargetDetached_of_schedContextRetirable {st : SystemState} {x : Se
     rw [hT] at h'; cases h'
   have hNo : ∀ t : TCB, st.objects[x]? ≠ some (.tcb t) := fun t h' => by
     rw [hT] at h'; cases h'
-  refine ⟨?_, ?_, fun t h => absurd h (hNo _), ?_, ?_, by rw [hT]; rfl⟩
-  · intro tid tcb scId hT' hTB _
-    rw [hBudgets tid tcb hT'] at hTB; cases hTB
+  refine ⟨?_, fun t h => absurd h (hNo _), ?_, ?_, by rw [hT]; rfl⟩
   · intro tid tcb scId owner hT' hB hEq
     obtain ⟨⟨sc', hS', hb⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT' hB
     rw [hEq, hT] at hS'; cases hS'
@@ -3579,8 +3535,7 @@ quiescent and a thread or scheduling context only retirable, and each gives
 the pack. -/
 theorem erasedTargetDetached_of_admitted {st : SystemState} {x : SeLe4n.ObjId}
     (hAdm : finalRetireAdmitted st x = true) (hE : erasableKernelObject st.objects[x]?)
-    (hInv : ipcInvariantFull st)
-    (hBudgets : allTimeoutBudgetsNone st) : erasedTargetDetached st x := by
+    (hInv : ipcInvariantFull st) : erasedTargetDetached st x := by
   by_cases hP : passiveKernelObject st.objects[x]?
   · have hParts := (finalRetireAdmitted.retirable hAdm hP)
     exact erasedTargetDetached_of_unreferenced hP hParts hInv
@@ -3593,7 +3548,7 @@ theorem erasedTargetDetached_of_admitted {st : SystemState} {x : SeLe4n.ObjId}
     unfold schedulingObjectRetirable at hR
     rcases Bool.or_eq_true_iff.mp hR with hR | hR
     · exact erasedTargetDetached_of_threadRetirable hR hInv
-    · exact erasedTargetDetached_of_schedContextRetirable hR hInv hBudgets
+    · exact erasedTargetDetached_of_schedContextRetirable hR hInv
 
 /-- **The final-delete retire preserves the bundle**: the passive erase takes
 out an object nothing the bundle reads names (`eraseWrite_preserves_ipcInvariantFull`,
@@ -3601,7 +3556,7 @@ out an object nothing the bundle reads names (`eraseWrite_preserves_ipcInvariant
 touches only the memory kinds (`finalRetireWrite.memoryKindOrAbsent`). -/
 theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
     (target finalWord : UInt64) (st : SystemState) (hObjInv : st.objects.invExt)
-    (hInv : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st) :
+    (hInv : ipcInvariantFull st) :
     ipcInvariantFull (retireFinalObject ec target finalWord st) ∧
       (retireFinalObject ec target finalWord st).objects.invExt := by
   rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hAdm, -, hE⟩
@@ -3613,13 +3568,12 @@ theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
     ipcInvariantFull_of_objects_eq (show (st.retireCarve x).objects = st.objects from rfl) hInv
   replace hAdm : finalRetireAdmitted (st.retireCarve x) x = true := hAdm
   replace hObjInv : (st.retireCarve x).objects.invExt := hObjInv
-  replace hBudgets : allTimeoutBudgetsNone (st.retireCarve x) := hBudgets
-  generalize st.retireCarve x = st at hInv hAdm hBudgets hObjInv ⊢
+  generalize st.retireCarve x = st at hInv hAdm hObjInv ⊢
   obtain ⟨i0, -, -, -, -, ne0, -⟩ := eraseRetiredObject_frame st x hObjInv
   have h0 : ipcInvariantFull (eraseRetiredObject st x) := by
     by_cases hP : erasableKernelObject st.objects[x]?
     · exact eraseWrite_preserves_ipcInvariantFull (eraseRetiredObject_self hP hObjInv) ne0
-        (erasedTargetDetached_of_admitted hAdm hP hInv hBudgets) hInv
+        (erasedTargetDetached_of_admitted hAdm hP hInv) hInv
     · rw [eraseRetiredObject_of_not st x hP]; exact hInv
   obtain ⟨hExt, -, -, -, hW⟩ := retireMemoryObject_frame ec x _ i0
   exact ⟨ipcInvariantFull_of_memoryKindWrite
@@ -3905,12 +3859,11 @@ theorem lifecyclePreRetypeCleanup_detached_frame
 
 /-- The IPC-side quiescent shape a suspended thread is left in (and the shape
 the resume path re-enters from): `.ready`, no stashed receive reply, no
-pending message and no timeout budget.  Pre-state facts, dischargeable before the step. -/
+and no pending message.  Pre-state facts, dischargeable before the step. -/
 structure threadIpcFieldsQuiescent (st : SystemState) (tid : SeLe4n.ThreadId) : Prop where
   ready : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.ipcState = .ready
   noStash : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.pendingReceiveReply = none
   noPendingMsg : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.pendingMessage = none
-  noBudget : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.timeoutBudget = none
 
 /-- Under the quiescent shape, restoring a thread to ready rewrites every
 cleared field to the value it already holds — the write is pointwise inert. -/
@@ -4164,11 +4117,11 @@ theorem threadIpcFieldsQuiescent_retirePendingFaultForResume
             split
             · exact discardPendingFault_getTcb?_self st tid tcb hT hObjInv
             · exact applyFaultRestart_pc st tid _ tcb hT hObjInv
-          refine ⟨?_, ?_, ?_, ?_⟩ <;> intro tcb' hT' <;> rw [hPost] at hT' <;>
+          refine ⟨?_, ?_, ?_⟩ <;> intro tcb' hT' <;> rw [hPost] at hT' <;>
             cases hT' <;> split <;>
             first
               | exact hQ.ready tcb hT | exact hQ.noStash tcb hT
-              | exact hQ.noPendingMsg tcb hT | exact hQ.noBudget tcb hT
+              | exact hQ.noPendingMsg tcb hT
 
 /-- **WS-BP BP7.2**: recording physical writes touches only the ledger, which
 no conjunct of the bundle reads. -/
@@ -4351,7 +4304,7 @@ private theorem clearPendingState_getElem_eq_of_quiescent
     (st : SystemState) (tid : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
     (hFields : ∀ tcbX : TCB, st.getTcb? tid = some tcbX →
-      tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none) :
+      tcbX.pendingMessage = none) :
     ∀ oid : SeLe4n.ObjId,
       (Lifecycle.Suspend.clearPendingState st tid).objects[oid]? = st.objects[oid]? := by
   intro oid
@@ -4361,8 +4314,8 @@ private theorem clearPendingState_getElem_eq_of_quiescent
   | some tcb =>
       rw [SystemState.updateTcb_eq_of_some hLk]
       dsimp only
-      obtain ⟨h1, h2⟩ := hFields tcb hLk
-      have hSame : ({ tcb with pendingMessage := none, timeoutBudget := none } : TCB) = tcb := by
+      have h1 := hFields tcb hLk
+      have hSame : ({ tcb with pendingMessage := none } : TCB) = tcb := by
         cases tcb
         simp_all
       rw [hSame]
@@ -4446,7 +4399,7 @@ theorem cancelBoundDonationOnCore_view_preserves_ipcInvariantFull
       refine ipcInvariantFull_of_schedBindingRewrite st _ tid scId tcb
         { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 } sc
         { sc with boundThreadCode := 0, isActive := false } hInv hStored ?_ hScPre ?_ ?_
-        rfl rfl rfl rfl rfl (Or.inr ⟨rfl, hScBack, rfl⟩)
+        rfl rfl rfl rfl (Or.inr ⟨rfl, hScBack, rfl⟩)
       · show ((st.objects.insert scId.toObjId (KernelObject.schedContext { sc with boundThreadCode := 0, isActive := false })).insert tid.toObjId (KernelObject.tcb { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }))[tid.toObjId]? = some (KernelObject.tcb { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 })
         exact ObjectStore.getElem?_insert_self _ _ _ hObjInv1
       · show ((st.objects.insert scId.toObjId (KernelObject.schedContext { sc with boundThreadCode := 0, isActive := false })).insert tid.toObjId (KernelObject.tcb { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }))[scId.toObjId]? = some (KernelObject.schedContext { sc with boundThreadCode := 0, isActive := false })
@@ -4478,12 +4431,12 @@ private theorem suspendClearStore_preserves_ipcInvariantFull
     (stR2 : SystemState) (tid : SeLe4n.ThreadId)
     (hObjInvR : stR2.objects.invExt)
     (hShapeR : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
-      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none)
+      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none)
     (hInvR : ipcInvariantFull stR2) :
     ipcInvariantFull ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }) ∧
     ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }).objects.invExt := by
   have hFields : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
-      tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none :=
+      tcbX.pendingMessage = none :=
     fun tcbX hX => (hShapeR tcbX hX).2
   have hEq := clearPendingState_getElem_eq_of_quiescent stR2 tid hObjInvR hFields
   have hObjInvC : (Lifecycle.Suspend.clearPendingState stR2 tid).objects.invExt := by
@@ -4522,12 +4475,12 @@ private theorem suspendDescheduleTail_shape
     (stD : SystemState) (tid : SeLe4n.ThreadId) (placed : Option CoreId)
     (hObjInvD : stD.objects.invExt)
     (hShape : ∀ tcbX : TCB, stD.getTcb? tid = some tcbX →
-      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none)
+      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none)
     (hInvD : ipcInvariantFull stD) :
     ipcInvariantFull (descheduleAt stD tid placed) ∧
     (descheduleAt stD tid placed).objects.invExt ∧
     (∀ tcbX : TCB, (descheduleAt stD tid placed).getTcb? tid = some tcbX →
-      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none) := by
+      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none) := by
   refine ⟨descheduleAt_preserves_ipcInvariantFull stD tid placed hInvD, ?_, ?_⟩
   · unfold descheduleAt
     cases placed with
@@ -4584,7 +4537,7 @@ theorem updateTcb_yieldWrite_preserves_ipcInvariantFull (st : SystemState)
     rw [SystemState.updateTcb_eq_of_some hT]
     have e := hf t
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t _ hObjInv hInv
-      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl)
+      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl)
       (by rw [e] <;> rfl)
 
 /-- A context rewritten keeping its bound thread keeps the bundle. -/
@@ -4752,11 +4705,10 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
         rw [hC] at hStep
         unfold Lifecycle.Suspend.clearPendingStateValid at hStep
         have hShapeD : ∀ tcbX : TCB, st.getTcb? vtid.val = some tcbX →
-            tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧
-            tcbX.timeoutBudget = none := fun tcbX hX => by
+            tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none := fun tcbX hX => by
           rw [hLk] at hX
           obtain rfl : tcb = tcbX := Option.some.inj hX
-          exact ⟨hReady, hQ.noPendingMsg tcb hLk, hQ.noBudget tcb hLk⟩
+          exact ⟨hReady, hQ.noPendingMsg tcb hLk⟩
         obtain ⟨hInv2, hObjInv2, hShape2⟩ := suspendDescheduleTail_shape st vtid.val
           (placedCoreOf? st vtid.val) hObjInv hShapeD hInv
         obtain ⟨hInvI, hObjInvI⟩ := suspendClearStore_preserves_ipcInvariantFull _ vtid.val

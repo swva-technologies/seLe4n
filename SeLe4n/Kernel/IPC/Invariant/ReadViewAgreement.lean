@@ -755,16 +755,6 @@ theorem ipcStateQueueConsistent_of_readViewAgreement {s1 s2 : SystemState}
   revert h1
   cases t0.ipcState <;> simp only [] <;> first | exact fwd _ | exact fun _ => trivial
 
-/-- Read-view transport of `blockedThreadTimeoutConsistent`. -/
-theorem blockedThreadTimeoutConsistent_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : blockedThreadTimeoutConsistent s1) : blockedThreadTimeoutConsistent s2 := by
-  intro tid tcb scId hTcb hBudget
-  run_links_back hView at tcb hTcb
-  obtain ⟨⟨sc, hSc⟩, hBlk⟩ := h tid tcb scId hTcb hBudget
-  obtain ⟨sc', hSc', _⟩ := hView.schedContext _ sc hSc
-  exact ⟨⟨sc', hSc'⟩, hBlk⟩
-
 /-- Read-view transport of `donationChainAcyclic`. -/
 theorem donationChainAcyclic_of_readViewAgreement {s1 s2 : SystemState}
     (hView : ipcReadViewAgreement s1 s2)
@@ -869,7 +859,6 @@ theorem ipcInvariantFull_of_readViewAgreement_of_reciprocal {s1 s2 : SystemState
    ⟨notificationBadgesWellFormed_of_readViewAgreement hView h.badgeWellFormed.1, hCapBadges⟩,
    blockedThreadsPendingMessageConsistent_of_readViewAgreement hView
      h.blockedThreadsPendingMessageConsistent,
-   blockedThreadTimeoutConsistent_of_readViewAgreement hView h.blockedThreadTimeoutConsistent,
    donationChainAcyclic_of_readViewAgreement hView h.donationChainAcyclic,
    donationOwnerValid_of_readViewAgreement hView h.donationOwnerValid,
    donationBudgetTransfer_of_readViewAgreement hView h.donationBudgetTransfer,
@@ -899,12 +888,6 @@ theorem donationOwnerFrame.of_readViewAgreement {s1 s2 : SystemState}
   have eI : t'.ipcReadView.ipcState = ownerTcb.ipcReadView.ipcState := congrArg TCB.ipcState e
   obtain ⟨ep, hb⟩ := hR
   exact ⟨t', ht, by rw [show t'.schedContextBinding = _ from eB]; exact hU, ep, eI.trans hb⟩
-
-/-- The IPC read view frames the timeout budget: it is inside the view. -/
-theorem timeoutBudgetFrame.of_readViewAgreement {s1 s2 : SystemState}
-    (h : ipcReadViewAgreement s1 s2) : timeoutBudgetFrame s1 s2 := fun tid tcb' hT => by
-  obtain ⟨t, ht, e⟩ := h.tcb tid.toObjId tcb' hT
-  exact ⟨t, ht, (congrArg TCB.timeoutBudget e).symm⟩
 
 /-- The IPC read view frames the reply links: a reply's caller and a thread's `replyObject` and IPC
 state are inside the view. -/

@@ -345,17 +345,6 @@ production `.call` leg's own binding frame reads it.  It lives beside that leg i
 scheduler layer cannot name `sameSchedContextBindings`. -/
 
 open SeLe4n.Model.SystemState in
-/-- D5 (per-core): a `wakeThread` of a `.ready` thread preserves every TCB's `timeoutBudget` (its
-state effect is `enqueueRunnableOnCore` — a scheduler-only step leaving the object store
-pointwise-unchanged for a `.ready` target). -/
-theorem wakeThread_timeoutBudgetFrame_of_ready
-    (st : SystemState) (wtid : SeLe4n.ThreadId) (ec : CoreId) (wtcb : TCB)
-    (hWGet : st.getTcb? wtid = some wtcb) (hWReady : wtcb.ipcState = .ready)
-    (hObjInv : st.objects.invExt) :
-    timeoutBudgetFrame st (wakeThread st wtid ec).1 :=
-  .of_objectsAgreeOffRunLinks (wakeThread_objectsAgreeOffRunLinks_of_ready st wtid ec wtcb hWGet hWReady hObjInv)
-
-open SeLe4n.Model.SystemState in
 /-- D6 (per-core): `wakeThread` frames the SchedContext/owner side forward when the woken thread
 is already `.ready` — it then leaves the object map element-wise unchanged. -/
 theorem wakeThread_donationOwnerFrame_of_ready
@@ -373,103 +362,6 @@ production `.call` footprint now has to read — it is the licence that the
 narrowed donation member omits no lock (`endpointCallDonatedSc?_some_of_post`).
 It lives beside the transition it frames, in `IPC/CrossCore/EndpointCall.lean`,
 with its name, namespace and proof unchanged. -/
-
-open SeLe4n.Model.SystemState in
-/-- D5 (per-core): `endpointCallOnCore` frames `timeoutBudgetFrame` (the cross-core mirror of
-`endpointCall_timeoutBudgetFrame`; `wakeThread`/`removeRunnableOnCore` are scheduler-only, the
-store/link ops never write any TCB's `timeoutBudget`). -/
-theorem endpointCallOnCore_timeoutBudgetFrame
-    (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
-    (executingCore : CoreId) (st : SystemState)
-    (hObjInv : st.objects.invExt) :
-    timeoutBudgetFrame st (endpointCallOnCore endpointId caller payload executingCore st).1 := by
-  unfold endpointCallOnCore
-  cases hEp : st.getEndpoint? endpointId with
-  | none => simp only; split <;> exact timeoutBudgetFrame.refl st
-  | some ep =>
-    simp only
-    cases hHead : ep.recvHead with
-    | none =>
-      simp only
-      cases hEnq : endpointQueueEnqueue endpointId false caller st with
-      | error e => simp only; exact timeoutBudgetFrame.refl st
-      | ok st' =>
-        simp only
-        have hS1 := endpointQueueEnqueue_timeoutBudgetFrame endpointId false caller st st' hObjInv hEnq
-        have hObj1 := endpointQueueEnqueue_preserves_objects_invExt endpointId false caller st st' hObjInv hEnq
-        cases hMsg : storeTcbIpcStateAndMessage st' caller (.blockedOnCall endpointId) none with
-        | error e => simp only; exact timeoutBudgetFrame.refl st
-        | ok st'' =>
-          simp only
-          have hS2 := hS1.trans (storeTcbIpcStateAndMessage_timeoutBudgetFrame st' st'' caller (.blockedOnCall endpointId) none hObj1 hMsg)
-          refine (show timeoutBudgetFrame st (removeRunnableOnCore st'' caller executingCore) from ?_).trans (timeoutBudgetFrame.of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _))
-          show timeoutBudgetFrame st (removeRunnableOnCore st'' caller executingCore)
-          exact hS2.trans (timeoutBudgetFrame.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks st'' caller executingCore))
-    | some rHd =>
-      simp only
-      by_cases hLk : callRendezvousLinks st rHd payload = true
-      rotate_left
-      · rw [ite_eq_right hLk]
-        cases hPop : endpointQueuePopHead endpointId true st with
-        | error e => simp only; exact timeoutBudgetFrame.refl st
-        | ok pair =>
-          simp only
-          have hS1 := endpointQueuePopHead_timeoutBudgetFrame endpointId true st pair.2.2 pair.1 _ hObjInv hPop
-          have hObj1 := endpointQueuePopHead_preserves_objects_invExt endpointId true st pair.2.2 pair.1 _ hObjInv hPop
-          cases hMsg : storeTcbReceiveComplete pair.2.2 pair.1 (some (sendPayloadMessage st caller payload)) with
-          | error e => simp only; exact timeoutBudgetFrame.refl st
-          | ok st2 =>
-            simp only
-            rcases hCl : lookupTcb st caller with _ | _
-            · simp only; exact timeoutBudgetFrame.refl st
-            simp only
-            have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
-            exact (hS1.trans (storeTcbReceiveComplete_timeoutBudgetFrame _ st2 pair.1 _ hObj1 hMsg)).trans (timeoutBudgetFrame.of_readViewAgreement hAgNR)
-      rw [ite_eq_left hLk]
-      cases hPop : endpointQueuePopHead endpointId true st with
-      | error e => simp only; exact timeoutBudgetFrame.refl st
-      | ok pair =>
-        simp only
-        have hS1 := endpointQueuePopHead_timeoutBudgetFrame endpointId true st pair.2.2 pair.1 _ hObjInv hPop
-        have hObj1 := endpointQueuePopHead_preserves_objects_invExt endpointId true st pair.2.2 pair.1 _ hObjInv hPop
-        cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready (some (sendPayloadMessage st caller payload)) with
-        | error e => simp only; exact timeoutBudgetFrame.refl st
-        | ok st2 =>
-          simp only
-          have hS2 := hS1.trans (storeTcbIpcStateAndMessage_timeoutBudgetFrame pair.2.2 st2 pair.1 .ready (some (sendPayloadMessage st caller payload)) hObj1 hMsg)
-          have hObj2 := storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2.2 st2 pair.1 _ _ hObj1 hMsg
-          obtain ⟨tr, hTrGet, hTrReady⟩ :=
-            storeTcbIpcStateAndMessage_getTcb?_ipcState pair.2.2 st2 pair.1 .ready (some (sendPayloadMessage st caller payload)) hObj1 hMsg
-          have hS3 := hS2.trans (wakeThread_timeoutBudgetFrame_of_ready st2 pair.1 executingCore tr hTrGet hTrReady hObj2)
-          have hObjW := wakeThread_preserves_objects_invExt st2 pair.1 executingCore hObj2
-          cases hCS : storeTcbIpcStateAndMessage (wakeThread st2 pair.1 executingCore).1 caller
-              (.blockedOnReply endpointId) none with
-          | error e => simp only; exact timeoutBudgetFrame.refl st
-          | ok st4 =>
-            simp only
-            have hS4 := hS3.trans (storeTcbIpcStateAndMessage_timeoutBudgetFrame (wakeThread st2 pair.1 executingCore).1 st4 caller (.blockedOnReply endpointId) none hObjW hCS)
-            have hObjInv4 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-              (wakeThread st2 pair.1 executingCore).1 st4 caller _ _ hObjW hCS
-            cases hLink : SystemState.linkServerStashedReply caller pair.1 st4 with
-            | error e => simp only; exact timeoutBudgetFrame.refl st
-            | ok pL =>
-              obtain ⟨_, st5⟩ := pL
-              simp only
-              have hS5 := hS4.trans (linkServerStashedReply_timeoutBudgetFrame st4 st5 caller pair.1 hObjInv4 hLink)
-              show timeoutBudgetFrame st (removeRunnableOnCore st5 caller executingCore)
-              exact hS5.trans (timeoutBudgetFrame.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore))
-
-open SeLe4n.Model.SystemState in
-/-- IPC de-threading D5 (per-core): `endpointCallOnCore` preserves `blockedThreadTimeoutConsistent`
-from the pre-state `allTimeoutBudgetsNone`. -/
-theorem endpointCallOnCore_preserves_blockedThreadTimeoutConsistent
-    (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
-    (executingCore : CoreId) (st : SystemState)
-    (hObjInv : st.objects.invExt)
-    (hAll : allTimeoutBudgetsNone st) :
-    blockedThreadTimeoutConsistent (endpointCallOnCore endpointId caller payload executingCore st).1 :=
-  blockedThreadTimeoutConsistent_of_frame
-    (endpointCallOnCore_timeoutBudgetFrame endpointId caller payload executingCore st hObjInv) hAll
 
 open SeLe4n.Model.SystemState in
 /-- WS-RR RR3.3: `endpointCallOnCore` **establishes**
@@ -909,10 +801,6 @@ consumes them via import. -/
 -- ============================================================================
 
 set_option linter.unusedSimpArgs false in
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
 open SeLe4n.Model.SystemState in
 -- ============================================================================
 -- §7  SM6.A.1 — the remaining derivable conjuncts + full `ipcInvariantFull`
@@ -1361,7 +1249,6 @@ theorem endpointCallOnCore_preserves_ipcInvariantFull
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
     (hRings : waitRingsConsistent st)
     (hStep : (endpointCallOnCore endpointId caller payload executingCore st).1 = st')
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     -- IPC de-threading D6: the syscall caller is running, not awaiting a reply.
@@ -1385,8 +1272,6 @@ theorem endpointCallOnCore_preserves_ipcInvariantFull
     -- WS-RR RR3.3: `blockedThreadsPendingMessageConsistent` **established** from the pre-state.
     endpointCallOnCore_preserves_blockedThreadsPendingMessageConsistent endpointId caller payload
       executingCore st hObjInv hInv.blockedThreadsPendingMessageConsistent,
-    -- IPC de-threading D5: `blockedThreadTimeoutConsistent` **established** from `allTimeoutBudgetsNone`.
-    endpointCallOnCore_preserves_blockedThreadTimeoutConsistent endpointId caller payload executingCore st hObjInv hAllBudgetsNone,
     -- IPC de-threading D7: derive `donationChainAcyclic` from the post-state
     -- `donationOwnerValid` via the subsumption lemma; D6: `donationBudgetTransfer` and
     -- `donationOwnerUnique` ride the `sameSchedContextBindings` frame.
@@ -1431,7 +1316,6 @@ theorem endpointCallOnCore_preserves_ipcInvariantFull_perCore
     (hInv : ipcInvariantFull_smp st) (hObjInv : st.objects.invExt)
     (hRings : waitRingsConsistent st)
     (hStep : (endpointCallOnCore endpointId caller payload executingCore st).1 = st')
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
@@ -1440,7 +1324,7 @@ theorem endpointCallOnCore_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointCallOnCore_preserves_ipcInvariantFull endpointId caller payload executingCore st st'
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hStep hAllBudgetsNone hCallerNotRecv
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings hStep hCallerNotRecv
       (fun tcb hRaw => hCallerNotReply tcb ((getTcb?_eq_some_iff st caller tcb).mpr hRaw)))
 
 -- ============================================================================
