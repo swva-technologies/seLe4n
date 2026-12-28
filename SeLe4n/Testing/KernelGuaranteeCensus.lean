@@ -1949,6 +1949,14 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwRunStart,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex,
+  -- The retype's page premises (WS-UC UC8): the started boot establishes
+  -- them — every page a boot object owns lies clear of every boot untyped
+  -- (R1), and every untyped capability is full (R2) — and the boot refuses an
+  -- untyped over a page the kernel's boot root maps.
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypeHandOutOwnsNoPage,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises_drained,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,
