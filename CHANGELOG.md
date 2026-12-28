@@ -10,7 +10,7 @@ two pull requests never edit the same changelog file.
 replace the `<summary>` placeholder and keep the entry short:
 
 ```markdown
-## v0.37.232 — The change log split into one file per entry
+## v0.37.233 — The change log split into one file per entry
 
 One to five lines: what changed, and what a reader or contributor must now do
 differently, if anything.  The measurements, proof details and review history
@@ -28,7 +28,7 @@ file below.  `scripts/changelog_entries.py --check` (Tier 0) holds all of this.
 | Versions | File |
 | --- | --- |
 | The open series | [`docs/changelog/entries/`](docs/changelog/entries/), one file per version |
-| v0.37.131 to v0.37.231 | [`docs/changelog/v0.37.131-v0.37.231.md`](docs/changelog/v0.37.131-v0.37.231.md) |
+| v0.37.131 to v0.37.232 | [`docs/changelog/v0.37.131-v0.37.232.md`](docs/changelog/v0.37.131-v0.37.232.md) |
 | v0.37.68 to v0.37.130 | [`docs/changelog/v0.37.68-v0.37.130.md`](docs/changelog/v0.37.68-v0.37.130.md) |
 | v0.37.6 to v0.37.67 | [`docs/changelog/v0.37.6-v0.37.67.md`](docs/changelog/v0.37.6-v0.37.67.md) |
 | v0.37.0 to v0.37.5 | [`docs/changelog/v0.37.0-v0.37.5.md`](docs/changelog/v0.37.0-v0.37.5.md) |

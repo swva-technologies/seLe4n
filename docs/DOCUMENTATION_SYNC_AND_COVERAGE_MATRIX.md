@@ -126,6 +126,6 @@ For documentation/planning PRs:
   `scripts/sync_gitbook_metrics.py` drives the four GitBook surfaces that
   quote them; run it (or `scripts/sync_documentation_metrics.sh`) after a
   metrics change.  The translated READMEs quote no figures; they point at
-  the root README (v0.37.232).
+  the root README (v0.37.233).
   **This file still pins no figure of its own**, and should not start: run
   `python3 scripts/report_current_state.py` for the live numbers.

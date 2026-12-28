@@ -296,7 +296,7 @@ noncomputable def replyRecvDecodeNorm (d : SyscallDecodeResult) : SyscallDecodeR
 
 /-- **The decode a routed reply-receive stands for**, built from its routed
 operands. -/
-def replyRecvRoutedDecode (capAddr : SeLe4n.CPtr) (msgRegs : Array SeLe4n.RegValue)
+noncomputable def replyRecvRoutedDecode (capAddr : SeLe4n.CPtr) (msgRegs : Array SeLe4n.RegValue)
     (replyCPtr : SeLe4n.CPtr) (len extraCaps label : Nat) : SyscallDecodeResult :=
   { capAddr := capAddr, msgInfo := { length := len, extraCaps := extraCaps, label := label },
     syscallId := .replyRecv, msgRegs := msgRegs, replyCPtr := replyCPtr }

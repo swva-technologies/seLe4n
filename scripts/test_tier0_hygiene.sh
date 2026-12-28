@@ -166,7 +166,7 @@ run_check "HYGIENE" "${SCRIPT_DIR}/check_website_links.sh"
 # AH4-F: Version sync — validate all version-bearing files match lakefile.toml.
 run_check "HYGIENE" "${SCRIPT_DIR}/check_version_sync.sh"
 
-# v0.37.232: one changelog entry file per version, at most ten lines, none
+# v0.37.233: one changelog entry file per version, at most ten lines, none
 # left in a closed series, and the root index the archive generates.
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/changelog_entries.py" --self-test
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/changelog_entries.py" --check

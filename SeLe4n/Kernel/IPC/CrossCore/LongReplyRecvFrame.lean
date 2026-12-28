@@ -31,7 +31,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 (`longSendMessage`'s).  seL4-MCS names the reply capability in the reply
 register, never in the message, so the reply carries every word the replier
 wrote. -/
-@[inline] def longReplyRecvRegs (rf : SeLe4n.RegisterFile) (S : SystemState)
+@[inline] noncomputable def longReplyRecvRegs (rf : SeLe4n.RegisterFile) (S : SystemState)
     (s : SeLe4n.ThreadId) (len : Nat) : Array SeLe4n.RegValue :=
   (longSendMessage SeLe4n.arm64DefaultLayout rf S s len none).registers
 

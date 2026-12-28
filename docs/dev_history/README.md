@@ -16,7 +16,7 @@ Nothing here drives active development, planning, or execution.
 
 | File | Description |
 |---|---|
-| `REGISTERED_DEBT_HISTORY.md` | Closed rows of `docs/REGISTERED_DEBT.md`'s tables A–C, the WS-OD, WS-IN and WS-AP sections, and the registry's long version cells, moved unchanged at v0.37.232 |
+| `REGISTERED_DEBT_HISTORY.md` | Closed rows of `docs/REGISTERED_DEBT.md`'s tables A–C, the WS-OD, WS-IN and WS-AP sections, and the registry's long version cells, moved unchanged at v0.37.233 |
 
 ### Historical audits (`audits/`)
 

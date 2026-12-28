@@ -44,7 +44,7 @@ identifier is the last row of §C.  (§C.1's numbers are a real column and are
 stable.)
 
 Closed rows, the sections of closed workstreams and the registry's long version cells moved at
-v0.37.232 to [`dev_history/REGISTERED_DEBT_HISTORY.md`](dev_history/REGISTERED_DEBT_HISTORY.md).
+v0.37.233 to [`dev_history/REGISTERED_DEBT_HISTORY.md`](dev_history/REGISTERED_DEBT_HISTORY.md).
 Every row left is open or partly open, except the closed teardown row in §C that
 `teardownWellFormed`'s docstring still cites by name.
 

@@ -324,8 +324,9 @@ here one finalising delete), then the copy of `src` into it
 capability (`irqHandlerSetNotificationOverFinalPerform`), on the source slot's
 words, so the live arm builds no address record (each perform is inlined, so
 every read of the source is a read of its words); of the source's capability it
-takes only whether it is a real one (`notNull`). -/
-def irqHandlerSetNotificationBindAt (executingCore : Concurrency.CoreId) (line : Nat)
+takes only whether it is a real one (`notNull`).  The live arm runs its
+node-keyed form (`irqHandlerSetNotificationBindAtOfNode`). -/
+noncomputable def irqHandlerSetNotificationBindAt (executingCore : Concurrency.CoreId) (line : Nat)
     (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (notNull : Bool) (st : SystemState) :
     SystemState :=
   if irqHandlerSetNotificationInPlaceOf st line srcCnode notNull then
@@ -394,6 +395,86 @@ capability with the send right (`invalidCapability 1`), a line with no node
   else if !(irqHandlerSetNotificationInPlace st line srcCnode cap ||
       irqHandlerSetNotificationOverFinal st line srcCnode cap) then some .illegalState
   else none
+
+/-! ### The bind keyed by its node
+
+The compiled `.irqHandlerSetNotification` arm holds the handler capability's
+line as a word.  These forms take the line's node (`irqNodeIdW` of the word)
+instead of the line's number, so the arm makes no number of the word; each is
+its line form at the line's node (`irqHandlerSetNotificationAdmitted_eq_ofNode`,
+`irqHandlerSetNotificationBindAt_eq_ofNode`,
+`irqHandlerSetNotificationRefusalAt_eq_ofNode`). -/
+
+/-- `irqHandlerSetNotificationInPlaceOf` at the node `node`. -/
+@[inline] def irqHandlerSetNotificationInPlaceOfNode (st : SystemState) (node : SeLe4n.ObjId)
+    (srcCnode : SeLe4n.ObjId) (notNull : Bool) : Bool :=
+  notNull && srcCnode != node &&
+    cspaceDeleteAdmitted ⟨node, irqNodeSlot⟩ st &&
+    (match st.getCNode? node with
+     | some cn => cn.slotAddressable irqNodeSlot
+     | none => false)
+
+/-- `irqNodeHoldsNotificationCap` at the node `node`. -/
+@[inline] def irqNodeHoldsNotificationCapOfNode (st : SystemState) (node : SeLe4n.ObjId) : Bool :=
+  match st.slotCapAt ⟨node, irqNodeSlot⟩ with
+  | some c =>
+    match c.target with
+    | .object n => (st.getNotification? n).isSome
+    | _ => false
+  | none => false
+
+/-- `irqHandlerSetNotificationOverFinal` at the node `node`. -/
+@[inline] def irqHandlerSetNotificationOverFinalOfNode (st : SystemState) (node : SeLe4n.ObjId)
+    (srcCnode : SeLe4n.ObjId) (cap : Capability) : Bool :=
+  cap.isNotNull && srcCnode != node && irqNodeHoldsNotificationCapOfNode st node &&
+    (match st.getCNode? node with
+     | some cn => cn.slotAddressable irqNodeSlot
+     | none => false)
+
+/-- `irqHandlerSetNotificationAdmitted` at the node `node`. -/
+@[inline] def irqHandlerSetNotificationAdmittedOfNode (st : SystemState) (node : SeLe4n.ObjId)
+    (srcCnode : SeLe4n.ObjId) (cap : Capability) : Bool :=
+  irqNotificationCapAdmitted st cap && cnodeInvoked node st &&
+    (irqHandlerSetNotificationInPlaceOfNode st node srcCnode cap.isNotNull ||
+      irqHandlerSetNotificationOverFinalOfNode st node srcCnode cap)
+
+/-- `irqHandlerSetNotificationBindAt` at the node `node`. -/
+def irqHandlerSetNotificationBindAtOfNode (executingCore : Concurrency.CoreId)
+    (node : SeLe4n.ObjId) (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (notNull : Bool)
+    (st : SystemState) : SystemState :=
+  if irqHandlerSetNotificationInPlaceOfNode st node srcCnode notNull then
+    cspaceCopyPerform ⟨srcCnode, srcSlot⟩ ⟨node, irqNodeSlot⟩ .full
+      (cspaceDeletePerform ⟨node, irqNodeSlot⟩ st)
+  else
+    cspaceCopyPerform ⟨srcCnode, srcSlot⟩ ⟨node, irqNodeSlot⟩ .full
+      (zombieDeleteRun executingCore node irqNodeSlot st)
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `irqHandlerSetNotificationRefusalAt` at the node `node`. -/
+@[inline] def irqHandlerSetNotificationRefusalAtOfNode (st : SystemState) (node : SeLe4n.ObjId)
+    (srcCnode : SeLe4n.ObjId) (cap : Capability) : Option KernelError :=
+  if !irqNotificationCapAdmitted st cap then
+    some (.invalidCapability irqHandlerNotificationCapNumber)
+  else if !cnodeInvoked node st then some .objectNotFound
+  else if !(irqHandlerSetNotificationInPlaceOfNode st node srcCnode cap.isNotNull ||
+      irqHandlerSetNotificationOverFinalOfNode st node srcCnode cap) then some .illegalState
+  else none
+
+theorem irqHandlerSetNotificationAdmitted_eq_ofNode (st : SystemState) (line : Nat)
+    (srcCnode : SeLe4n.ObjId) (cap : Capability) :
+    irqHandlerSetNotificationAdmitted st line srcCnode cap =
+      irqHandlerSetNotificationAdmittedOfNode st (irqNodeId line) srcCnode cap := rfl
+
+theorem irqHandlerSetNotificationBindAt_eq_ofNode (ec : Concurrency.CoreId) (line : Nat)
+    (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (notNull : Bool) (st : SystemState) :
+    irqHandlerSetNotificationBindAt ec line srcCnode srcSlot notNull st =
+      irqHandlerSetNotificationBindAtOfNode ec (irqNodeId line) srcCnode srcSlot notNull st := rfl
+
+theorem irqHandlerSetNotificationRefusalAt_eq_ofNode (st : SystemState) (line : Nat)
+    (srcCnode : SeLe4n.ObjId) (cap : Capability) :
+    irqHandlerSetNotificationRefusalAt st line srcCnode cap =
+      irqHandlerSetNotificationRefusalAtOfNode st (irqNodeId line) srcCnode cap := rfl
 
 /-- A bind its capability or line check refuses fails with that refusal,
 before any write. -/

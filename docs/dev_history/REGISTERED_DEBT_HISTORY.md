@@ -1,6 +1,6 @@
 # Registered debt: closed rows and finished-workstream history
 
-Moved unchanged from `docs/REGISTERED_DEBT.md` at v0.37.232: every closed row of tables
+Moved unchanged from `docs/REGISTERED_DEBT.md` at v0.37.233: every closed row of tables
 A, B and C, the sections of three closed workstreams (WS-OD, WS-IN, WS-AP), and the
 long version cells of the workstream registry.  Nothing here is open; the register
 holds every open row.
