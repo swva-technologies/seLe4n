@@ -1,0 +1,383 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+/-
+  seLe4n  - A Lean Microkernel
+  Copyright (C) 2026  Adam Hall
+  This program comes with ABSOLUTELY NO WARRANTY.
+  This is free software, and you are welcome to redistribute it
+  under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
+-/
+
+import SeLe4n.Kernel.WritesStage.DispatchWrites
+import SeLe4n.Kernel.WritesStage.KernelKept.Tail4
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.EntryContextMatches
+import SeLe4n.Kernel.SyscallDispatchEntry
+
+/-! # Each kernel entry's physical writes, counted
+
+Every entry starts from a drained ledger and hands the HAL the writes its
+commit owes.  This file bounds that list for each entry: the refusal states a
+reply-receive reports, the ABI dispatch, the step's return staging and
+scheduling point, and the entry around them. -/
+
+namespace SeLe4n.Kernel
+open SeLe4n.Model
+open SeLe4n.Kernel.Architecture SeLe4n.Kernel.Architecture.IpcBufferRead
+namespace WritesStage
+
+/-- A reply-receive that received nothing hands back its lent context: no write. -/
+theorem replyRecvNothingReceived (core : Concurrency.CoreId)
+    (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState) :
+    WritesStage P 0 s (Kernel.replyRecvNothingReceived core ret? s) := by
+  unfold Kernel.replyRecvNothingReceived
+  cases ret? with
+  | none => exact refl _ _ s
+  | some p =>
+    obtain ⟨_, holder⟩ := p
+    dsimp only
+    exact of_ledger_eq (by ledger_close) (by ledger_close)
+
+/-- **A refused reply-receive's stopped state**: the reply, the donation pop,
+the receive's capability transfer, the caller's answer and the context's
+return, each run at most once before it stopped. -/
+theorem replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
+    {grant : Bool} {core : Concurrency.CoreId} {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (hInv : st.objects.invExt) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st
+      (Kernel.replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st) := by
+  rcases replyRecvTransferStoppedState_cases epId tid rid prevCaller label msg grant core st with
+    hE | ⟨hA, e, hB⟩
+  · rw [hE]; exact refl _ _ st
+  have hReq : CapRequestBounded (if (replyRecvCallerFaultAnswer? st prevCaller label msg).isSome
+      then none else replyCapRequest st tid grant) := by
+    split
+    · exact capRequestBounded_none
+    · exact replyCapRequest_bounded st tid grant
+  generalize Kernel.replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st = s
+    at hB ⊢
+  revert hB hReq
+  generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
+  generalize replyRecvLegMessage a msg = m
+  generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
+  generalize receiverCapTarget? st prevCaller = target
+  intro hReq hB
+  rcases endpointReplyRecvAnsweringBodyR_stopped hInv hA hB with
+    ⟨-, hS⟩ | ⟨sgi, ret?, popped, hR1, hPop1, -, hTail⟩
+  · rw [hS]; exact refl _ _ st
+  rw [hTail]
+  have h1 : WritesStage P 0 st popped :=
+    of_ledger_eq
+      ((LedgerKept.replyRecvPopDonation_physicalWrites hPop1).trans
+        (LedgerKept.endpointReplyOnCore_physicalWrites _ _ _ _ _))
+      ((LedgerKept.replyRecvPopDonation_physicalWritesDrained hPop1).trans
+        (LedgerKept.endpointReplyOnCore_physicalWritesDrained _ _ _ _ _))
+  have h2 := receiveTransferCaps hReq hBadge (receiveTransferCaps_eq_done req none target popped)
+  have h3 := replyRecvAnswerCaller a (receiveTransferCapsDone req none target popped).2 prevCaller
+    (receiveTransferCapsDone req none target popped).1.capInfo hStage
+  have h4 : WritesStage P 0 (Kernel.replyRecvAnswerCaller a (receiveTransferCapsDone req none target popped).2 prevCaller
+        (receiveTransferCapsDone req none target popped).1.capInfo) (Kernel.receiveReturnSchedContext true
+      (Kernel.replyRecvAnswerCaller a (receiveTransferCapsDone req none target popped).2 prevCaller
+        (receiveTransferCapsDone req none target popped).1.capInfo) tid) :=
+    of_ledger_eq (by ledger_close) (by ledger_close)
+  refine ((((h1.trans h2).trans h3).trans h4).trans (replyRecvNothingReceived _ _ _)).mono ?_
+  omega
+
+/-- The answering body's stopped state: the reply, the donation pop, the
+transfer, the answer and the context's return, each at most once. -/
+theorem endpointReplyRecvAnsweringBodyThenRStopped
+    {answer : Option Architecture.FaultReplyOutcome}
+    {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage}
+    {core : Concurrency.CoreId}
+    {req : Option (Capability × Array SeLe4n.CPtr)} {target : Option (TCB × Option CSpaceAddr)}
+    {st : SystemState} (hReq : CapRequestBounded req)
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (hInv : st.objects.invExt) (hA : replyRecvPopAdmits st rid prevCaller = true) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st
+      (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState (endpointReplyRecvAnsweringBodyThenR
+        answer recvEp tid rid prevCaller msg core req target) st) := by
+  unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState endpointReplyRecvAnsweringBodyThenR
+  have h1 : WritesStage P 0 st (endpointReplyOnCore tid prevCaller msg core st).1 :=
+    of_ledger_eq (by ledger_close) (by ledger_close)
+  have hInv1 := endpointReplyOnCore_preserves_objects_invExt tid prevCaller msg core st hInv
+  generalize hRp : endpointReplyOnCore tid prevCaller msg core st = Rp at h1 hInv1
+  obtain ⟨st1, r1⟩ := Rp
+  cases r1 with
+  | error e1 => exact h1.mono (Nat.zero_le _)
+  | ok sgi =>
+  dsimp only
+  obtain ⟨⟨ret?, popped⟩, hPop1⟩ := replyRecvPopDonation_ok_of_admits (replier := tid) (msg := msg)
+    (core := core) hInv (by rw [hRp]) hA
+  rw [hRp] at hPop1
+  dsimp only at hPop1
+  have hPopR : replyRecvPopDonationR rid prevCaller st1 = .ok (ret?, popped) := by
+    have := replyRecvPopDonationR_eq rid prevCaller st1
+    rw [hPop1] at this
+    cases hq : replyRecvPopDonationR rid prevCaller st1 with
+    | error es => rw [hq] at this; cases this
+    | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hRp hPop1]
+  dsimp only
+  rw [hPopR]
+  dsimp only
+  have h2 : WritesStage P 0 st popped := h1.trans (k' := 0)
+    (of_ledger_eq (LedgerKept.replyRecvPopDonation_physicalWrites hPop1)
+      (LedgerKept.replyRecvPopDonation_physicalWritesDrained hPop1))
+  have hXo := receiveTransferCaps_eq_done req none target popped
+  generalize receiveTransferCapsDone req none target popped = D at hXo ⊢
+  obtain ⟨summary, st1p⟩ := D
+  dsimp only
+  have h3 := h2.trans (receiveTransferCaps hReq hBadge hXo)
+  have h4 := h3.trans (replyRecvAnswerCaller answer st1p prevCaller summary.capInfo hStage)
+  generalize Kernel.replyRecvAnswerCaller answer st1p prevCaller summary.capInfo = stA at h4 ⊢
+  cases recvEp stA with
+  | error e => exact (h4.trans (replyRecvNothingReceived _ _ _)).mono (by omega)
+  | ok epId =>
+  dsimp only
+  have h5 := h4.trans (k' := 0) (of_ledger_eq (st' := Kernel.receiveReturnSchedContext true stA tid)
+    (by ledger_close) (by ledger_close))
+  generalize Kernel.receiveReturnSchedContext true stA tid = X at h5 ⊢
+  generalize hV : Kernel.endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V
+  obtain ⟨st2, r2⟩ := V
+  cases r2 with
+  | error e2 =>
+    rw [endpointReceiveDualWithCapsOnCore_error_state hV]
+    exact (h5.trans (replyRecvNothingReceived _ _ _)).mono (by omega)
+  | ok v =>
+  obtain ⟨next, summary', sgi'⟩ := v
+  dsimp only
+  cases replyRecvPostReceiveDonationR tid next ret? st2 with
+  | ok u => exact refl _ _ st
+  | error es =>
+    obtain ⟨e3, s3⟩ := es
+    exact (h5.trans (replyRecvNothingReceived _ _ _)).mono (by omega)
+
+/-- The after-reply transfer arm's stopped state. -/
+theorem replyRecvTransferThenRStopped
+    {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
+    {grant : Bool} {core : Concurrency.CoreId} {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (hInv : st.objects.invExt) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st
+      (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState (replyRecvTransferThenR recvEp tid rid
+        prevCaller label msg grant core) st) := by
+  by_cases hA : replyRecvPopAdmits st rid prevCaller = true
+  · have hReq : CapRequestBounded (if (replyRecvCallerFaultAnswer? st prevCaller label msg).isSome
+        then none else replyCapRequest st tid grant) := by
+      split
+      · exact capRequestBounded_none
+      · exact replyCapRequest_bounded st tid grant
+    have h := endpointReplyRecvAnsweringBodyThenRStopped (recvEp := recvEp)
+      (answer := replyRecvCallerFaultAnswer? st prevCaller label msg)
+      (msg := replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg)
+      (target := receiverCapTarget? st prevCaller) (core := core) (tid := tid) hReq hBadge hStage hInv hA
+    unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState at h ⊢
+    unfold replyRecvTransferThenR
+    rw [ite_eq_left hA]
+    exact h
+  · unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState replyRecvTransferThenR
+    rw [ite_eq_right hA]
+    exact refl _ _ st
+
+/-- The reply-first composite's stopped state: the signal arm's, or the
+transfer arm's. -/
+theorem replyRecvAnsweringThenRStopped {ctx : LabelingContext}
+    {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {core : Concurrency.CoreId} {rid : SeLe4n.ReplyId}
+    {prevCaller : SeLe4n.ThreadId} {replyBadge : Option SeLe4n.Badge} {replyGrant : Bool}
+    {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (hInv : st.objects.invExt) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st
+      (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState (replyRecvAnsweringThenR ctx recvEp
+        decoded tid core rid prevCaller replyBadge replyGrant) st) := by
+  have hS := replyRecvCompletesSignalArmThenR_stoppedState_induct (ctx := ctx) (recvEp := recvEp)
+    (tid := tid) (prevCaller := prevCaller) (label := decoded.msgInfo.label)
+    (msg := { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }) (grant := replyGrant) (core := core)
+    (fun a b => WritesStage P (maxExtraCaps + maxOverflowSlots) a b) (fun s _ => refl _ _ s)
+    (fun s s' _ hT => replyTransferOnCoreChecked hBadge hStage hT) hInv
+  have hX := replyRecvTransferThenRStopped (recvEp := recvEp) (tid := tid) (rid := rid)
+    (prevCaller := prevCaller) (label := decoded.msgInfo.label)
+    (msg := { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }) (grant := replyGrant) (core := core)
+    hBadge hStage hInv
+  unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState at hS hX ⊢
+  unfold replyRecvAnsweringThenR
+  dsimp only
+  by_cases hSig : receiveCompletesSignal ctx st tid = true
+  · rw [ite_eq_left hSig]; exact hS
+  · rw [ite_eq_right hSig]
+    cases hY : replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
+        { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
+        replyGrant core st with
+    | error es => rw [hY] at hX; exact hX
+    | ok r => exact refl _ _ st
+
+/-- **The state a refusal of the checked entry reports** appends at most a
+reply-receive's writes before it stopped. -/
+theorem cancelReceiveBusyReply (ctx : LabelingContext) (e : Concurrency.CoreId)
+    {st : SystemState}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (hInv : st.objects.invExt) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st (Kernel.cancelReceiveBusyReply ctx e st) := by
+  rcases cancelReceiveBusyReply_cases_holder ctx e st with h | ⟨_, _, -, -, h⟩ | hA | hB
+  · rw [h]; exact refl _ _ st
+  · rw [h]; exact of_ledger_eq (by ledger_close) (by ledger_close)
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
+    rw [h]
+    exact replyRecvEntryRefusalTaint_induct (fun x => WritesStage P (maxExtraCaps + maxOverflowSlots) st x)
+      (fun _ _ _ h => (h.trans applySyscallTaint).mono (by omega))
+      (replyRecvTransferStoppedState hBadge hStage hInv)
+  · obtain ⟨tid, -, decoded, gate, rid, prevCaller, replyBadge, replyGrant, -, -, -, -, -, -, h⟩ := hB
+    rw [h]
+    exact replyRecvAfterReplyRefusalTaint_induct
+      (fun x => WritesStage P (maxExtraCaps + maxOverflowSlots) st x)
+      (fun _ _ x hx => (hx.trans applySyscallTaint).mono (by omega))
+      (replyRecvAnsweringThenRStopped hBadge hStage hInv)
+
+/-- **The checked syscall entry appends at most `armWriteBound` writes**: the
+register and decode reads write nothing, then the checked dispatch. -/
+theorem syscallEntryChecked {ctx : LabelingContext}
+    {layout : SeLe4n.SyscallRegisterLayout} {e : Concurrency.CoreId} {regCount : Nat}
+    {st st' : SystemState} (h : Kernel.syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Kernel.syscallEntryChecked at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  exact dispatchSyscallChecked h
+
+/-- **The ABI dispatch appends at most `armWriteBound` writes**: the argument
+spill writes a register file, then the checked entry, or a refusal's reported
+state with a capability-fault delivery or a refusal record. -/
+theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
+    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (hInv : st.objects.invExt)
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+      x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Platform.FFI.syscallDispatchFromAbi at h
+  split at h
+  · cases h; exact refl _ _ _
+  rename_i tid hCur
+  split at h
+  · cases h; exact refl _ _ _
+  have hW : WritesStage anyWrite 0 st
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+    of_ledger_eq (by rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]; ledger_close)
+      (by rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]; ledger_close)
+  have iW : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects.invExt := by
+    rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]
+    exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv
+  have hPop : ∀ s : SystemState, WritesStage anyWrite 0 s s.popEntryReport := fun s =>
+    of_ledger_eq (by ledger_close) (by ledger_close)
+  have hC : WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st (Kernel.cancelReceiveBusyReply ctx e
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
+    ((hW.trans (cancelReceiveBusyReply ctx e badgeAny stageAny iW)).trans (hPop _)).mono (by omega)
+  have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
+      WritesStage anyWrite 0 s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
+    of_ledger_eq (by unfold Platform.FFI.recordSyscallRefusal; split <;> (try split) <;> (try split) <;> ledger_close)
+      (by unfold Platform.FFI.recordSyscallRefusal; split <;> (try split) <;> (try split) <;> ledger_close)
+  have hDrop : ∀ (s : SystemState) (op : UInt32) (f : Fault),
+      WritesStage anyWrite 0 s (Platform.FFI.recordDroppedFault ctx e op tid x0 f s) := fun s op f => by
+    cases f with
+    | capFault a r lf => rw [Platform.FFI.recordDroppedFault_capFault]; exact hRec _ _ _
+    | _ => exact refl _ _ _
+  dsimp only at h
+  split at h
+  · split at h
+    · split at h
+      · cases h
+        exact (hC.trans (hDrop _ _ _)).mono (by decide)
+      · cases h
+        unfold Platform.FFI.deliverSyscallCapFault
+        exact ((hC.trans (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close))).trans
+          (faultDeliverOnCoreChecked badgeAny stageAny)).mono (by decide)
+    · split at h
+      · cases h
+        exact ((hC.trans (recordErrorOverflow (k := 1) _ _ _ (Nat.le_refl 1)
+          (fun _ _ => trivial))).trans (hRec _ _ _)).mono (by decide)
+      · cases h
+        exact (hC.trans (hRec _ _ _)).mono (by decide)
+  · rename_i hE
+    cases h
+    exact ((hW.trans (syscallEntryChecked hE)).trans (hPop _)).mono (by decide)
+
+/-- From a drained start, a stage's owed list is its appended writes. -/
+theorem pending_length_le_of_drained {k : Nat} {st st' : SystemState}
+    (h : WritesStage P k st st') (hD : st.pendingPhysicalWrites = []) :
+    st'.pendingPhysicalWrites.length ≤ k := by
+  obtain ⟨ws, e, l, -⟩ := h
+  rw [e, hD, List.nil_append]; exact l
+
+/-- **A syscall hands the HAL at most `armWriteBound` physical writes** from a
+drained start: the ABI dispatch, then the return staging, the scheduling point
+and the activation, which write none. -/
+theorem syscallDispatchCrossCoreStep_ledger {ctx : LabelingContext} {e : Concurrency.CoreId}
+    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {st : SystemState} (hInv : st.objects.invExt) (hD : st.pendingPhysicalWrites = []) :
+    (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+      x6 elr spsr spEl0 x30 st).1.2.2.2.1.toList.length ≤ armWriteBound := by
+  obtain ⟨outcome, st', hA⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+    x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+  rw [syscallDispatchCrossCoreStep_of_ok hA]
+  dsimp only
+  rw [SystemState.toList_drainedPhysicalWrites]
+  refine pending_length_le_of_drained (P := anyWrite) ?_ hD
+  refine ((syscallDispatchFromAbi hInv hA).trans (k' := 0) ?_).mono (by decide)
+  exact of_ledger_eq (by ledger_close) (by ledger_close)
+
+/-- **The syscall entry hands the HAL at most `armWriteBound` physical writes**:
+the entry saves the trapped frame and hands the step the overflow words it
+read, from a state that owes none. -/
+theorem syscallDispatchEntry_ledger (ctx : LabelingContext) (e : Concurrency.CoreId)
+    (trapped : Architecture.InFlightContext) (frame : Option Architecture.InFlightContext)
+    (bytes : ByteArray) (n : Nat) {st : SystemState} (hInv : st.objects.invExt)
+    (hD : st.pendingPhysicalWrites = []) :
+    (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
+      (Architecture.IpcBufferRead.syncUserWords
+        (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).1.2.2.2.2.2.2.2.2.2.1.toList.length
+      ≤ armWriteBound := by
+  have hInvS : (Architecture.IpcBufferRead.syncUserWords
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n).objects.invExt := by
+    rw [Architecture.IpcBufferRead.syncUserWords_objects]
+    exact saveCapturedSyscallFrame_preserves_objects_invExt st e frame hInv
+  have hDS : (Architecture.IpcBufferRead.syncUserWords
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n).pendingPhysicalWrites = [] := by
+    rw [← hD]
+    unfold SystemState.pendingPhysicalWrites
+    have h1 : (Architecture.IpcBufferRead.syncUserWords
+        (Architecture.saveCapturedSyscallFrame st e frame) bytes n).physicalWrites = st.physicalWrites := by
+      unfold Architecture.IpcBufferRead.syncUserWords; split <;> ledger_close
+    have h2 : (Architecture.IpcBufferRead.syncUserWords
+        (Architecture.saveCapturedSyscallFrame st e frame) bytes n).physicalWritesDrained =
+        st.physicalWritesDrained := by
+      unfold Architecture.IpcBufferRead.syncUserWords; split <;> ledger_close
+    rw [h1, h2]
+  have hL := syscallDispatchCrossCoreStep_ledger (ctx := ctx) (e := e)
+    (syscallId := trapped.syscallId) (x0 := trapped.x0) (x1 := trapped.x1) (x2 := trapped.x2)
+    (x3 := trapped.x3) (x4 := trapped.x4) (x5 := trapped.x5) (x6 := trapped.x6)
+    (elr := trapped.pc) (spsr := trapped.pstate) (spEl0 := trapped.sp) (x30 := trapped.x30) hInvS hDS
+  rw [syscallDispatchCrossCoreBracketedStepWords_eq_impl]
+  unfold syscallDispatchCrossCoreBracketedStepWordsImpl
+  rw [syscallDispatchCrossCoreStepWords_eq]
+  revert hL
+  generalize syscallDispatchCrossCoreStep ctx e trapped.syscallId trapped.x0 trapped.x1 trapped.x2
+    trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 _ = r
+  obtain ⟨⟨o, a, b, c, d, f⟩, s⟩ := r
+  intro hL
+  exact hL
+
+end WritesStage
+end SeLe4n.Kernel
