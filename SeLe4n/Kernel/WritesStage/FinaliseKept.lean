@@ -26,7 +26,7 @@ open SeLe4n.Kernel.LedgerKept
 theorem settleReturnedContext_pendingPhysicalWrites (st : SystemState) (c : Concurrency.CoreId)
     (s : SeLe4n.SchedContextId) :
     (SchedContextOps.settleReturnedContext st c s).pendingPhysicalWrites = st.pendingPhysicalWrites :=
-  pendingPhysicalWrites_of_ledger (by simp) (by simp)
+  LedgerKept.pending_of_fields (by simp) (by simp)
 
 /-- **The finalisation records no physical write**, on any state: every step
 of it writes objects, the scheduler and the per-core holds alone, or stores an
@@ -99,8 +99,8 @@ theorem finaliseFinalObject_pendingPhysicalWrites (target : UInt64) (st : System
       · obtain ⟨_, _, _, s1, s2, s3, -, -, -, -, -, hS1, hClear, -, hS3, hEq⟩ :=
           returnUnheldSchedContext_ok_storeChain _ _ _ _ _ hOk
         rw [e, settleReturnedContext_pendingPhysicalWrites, hEq, markKeyChangeFrom_pendingPhysicalWrites]
-        exact (hSt hS3).trans ((pendingPhysicalWrites_of_ledger (storeDonationHeadPop_physicalWrites hClear) (storeDonationHeadPop_physicalWritesDrained hClear)).trans (hSt hS1))
-      · rw [e]; exact pendingPhysicalWrites_of_ledger (severUnheldSchedContext_physicalWrites hOk) (severUnheldSchedContext_physicalWritesDrained hOk))
+        exact (hSt hS3).trans ((LedgerKept.pending_of_fields (storeDonationHeadPop_physicalWrites hClear) (storeDonationHeadPop_physicalWritesDrained hClear)).trans (hSt hS1))
+      · rw [e]; exact LedgerKept.pending_of_fields (severUnheldSchedContext_physicalWrites hOk) (severUnheldSchedContext_physicalWritesDrained hOk))
     (fun s _ _ _ t h _ _ _ _ =>
       Lifecycle.Suspend.cutCancelledCallerHead_closed (fun s => s.pendingPhysicalWrites = st.pendingPhysicalWrites)
         (fun s0 s1 _ _ scId h0 _ _ hS => by
@@ -166,11 +166,11 @@ theorem finaliseFinalObject_pendingPhysicalWrites (target : UInt64) (st : System
     have hRet : (Lifecycle.Suspend.returnDonationToCancelledCaller s c t).pendingPhysicalWrites = s.pendingPhysicalWrites := by
       refine Lifecycle.Suspend.returnDonationToCancelledCaller_elimPops
         (P := fun a => a.pendingPhysicalWrites = s.pendingPhysicalWrites) rfl (fun _ _ n _ _ hPop => ?_)
-        (fun _ _ _ _ _ hK => pendingPhysicalWrites_of_ledger (keepDonatedSchedContext_physicalWrites hK) (keepDonatedSchedContext_physicalWritesDrained hK))
+        (fun _ _ _ _ _ hK => LedgerKept.pending_of_fields (keepDonatedSchedContext_physicalWrites hK) (keepDonatedSchedContext_physicalWritesDrained hK))
       obtain ⟨_, _, _, _, s1, s2, s3, s4, -, -, -, -, hS1, hClear, -, hS3, -, hS4, hEq⟩ :=
         returnDonatedSchedContext_ok_storeChain _ _ _ _ _ n hPop
       have eC := congrArg SystemState.pendingPhysicalWrites hEq
-      exact eC.trans ((hSt hS4).trans ((hSt hS3).trans ((pendingPhysicalWrites_of_ledger (storeDonationHeadPop_physicalWrites hClear) (storeDonationHeadPop_physicalWritesDrained hClear)).trans
+      exact eC.trans ((hSt hS4).trans ((hSt hS3).trans ((LedgerKept.pending_of_fields (storeDonationHeadPop_physicalWrites hClear) (storeDonationHeadPop_physicalWritesDrained hClear)).trans
         (hSt hS1))))
     rw [hRecl, cancelIpcBlocking_replyArm_unfold s c t hB]
     replace h : (Lifecycle.Suspend.returnDonationToCancelledCaller s c t).pendingPhysicalWrites = st.pendingPhysicalWrites :=
@@ -203,6 +203,6 @@ theorem finaliseFinalObject_pendingPhysicalWrites (target : UInt64) (st : System
     unfold cutThreadReplyFrameOut
     split
     · exact h
-    · exact (pendingPhysicalWrites_of_ledger (by simp) (by simp)).trans h
+    · exact (LedgerKept.pending_of_fields (by simp) (by simp)).trans h
 
 end SeLe4n.Kernel
