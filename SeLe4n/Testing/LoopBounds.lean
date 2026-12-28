@@ -78,7 +78,7 @@ def bounds : List (Bound × List String) := [
   -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
-    "SeLe4n.Platform.FFI.applyLedgerFrom"]),
+    "SeLe4n.Platform.FFI.applyLedgerWords._redArg"]),
   -- one turn an audit entry
   (.turns ``maxDeclassificationAuditEntries, [
     "SeLe4n.Kernel.auditWindowAllVisible",

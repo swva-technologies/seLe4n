@@ -223,7 +223,7 @@ provisioned with at boot** — its one allocation (`PhysicalWriteLedger.empty`,
 copied once into the installed state by `PhysicalWriteLedger.fresh`).  The
 delete loop plans against it (`deletePreemptAfter`): it stops before a unit
 when fewer than `deleteUnitLedgerMargin` entries remain.  A write recorded
-below it is stored where the buffer lies (`size_pushWords_of_room`).
+is stored where the buffer lies, whose size is in its type (`PhysicalWriteLedger.size_eq`).
 Noncomputable, so compiled code holds no constant for it: the buffer's size is
 the literal (`ledgerCapacity_eq`). -/
 noncomputable def ledgerCapacity : Nat := 1024
@@ -302,61 +302,70 @@ theorem decodeLedger_congr (b b' : ByteArray) :
     rw [decodeLedger_congr b b' n (fun j hj => h j (by simp only [ledgerEntryBytes] at hj; omega)),
       h _ (by omega), h _ (by omega), h _ (by omega)]
 
-/-- **WS-ZA ZA5.4: the physical writes a transition owes, as the HAL reads them**
-— a buffer of `count` three-word entries (`decodeLedger`), the entry for a write
-its `PhysicalWrite.words`.  `ghost` is the list the proofs reason about, and
-`encodes` ties the buffer to it, so the list is never built: a write is three
-words stored where the buffer lies (`push`), and draining the ledger
-(`clear`) keeps the buffer for the next transition. -/
-structure PhysicalWriteLedger where
-  ghost : SeLe4n.Erased (List PhysicalWrite)
-  bytes : ByteArray
-  count : Nat
-  encodes : decodeLedger bytes count = ghost.out.map PhysicalWrite.words
-  room : ledgerEntryBytes * count ≤ bytes.size
+/-! ### Unchecked stores and reads into a ledger buffer
 
-namespace PhysicalWriteLedger
+A ledger buffer is `ledgerCapacityBytes` bytes, a fact its type carries
+(`PhysicalWriteLedger.size_eq`), and an entry index below `ledgerCapacity`
+names bytes inside it, so the compiled kernel stores and reads each byte with
+no bounds check (`ByteArray.uset`, `ByteArray.uget`) at a word offset.  Each
+is proved equal to the specification's checked store or read at that offset
+(`writeEntryU_val`, `ledgerEntryAtU_eq`). -/
 
-/-- The writes the ledger holds, in record order. -/
-noncomputable def toList (l : PhysicalWriteLedger) : List PhysicalWrite := l.ghost.out
+theorem uset_eq_set! (b : ByteArray) (i : USize) (v : UInt8) (h : i.toNat < b.size) :
+    b.uset i v h = b.set! i.toNat v := by
+  cases b with
+  | mk d =>
+    simp only [ByteArray.size] at h
+    simp only [ByteArray.uset, ByteArray.set!, Array.uset, Array.set!_eq_setIfInBounds,
+      Array.setIfInBounds, h, dite_true]
 
-/-- An empty ledger provisioned with `ledgerCapacity` entries
-(`empty_bytes_size`). -/
-def empty : PhysicalWriteLedger where
-  ghost := SeLe4n.Erased.mk []
-  bytes := SeLe4n.WordArray.pushZeros (ByteArray.emptyWithCapacity 24576) 24576
-  count := 0
-  encodes := by simp [decodeLedger]
-  room := Nat.zero_le _
+theorem uget_eq_get! (b : ByteArray) (i : USize) (h : i.toNat < b.size) :
+    b.uget i h = b.get! i.toNat := by
+  cases b with
+  | mk d =>
+    simp only [ByteArray.size] at h
+    simp only [ByteArray.uget, ByteArray.get!, getElem!_pos d i.toNat h]; rfl
 
-@[simp] theorem toList_empty : empty.toList = [] := by simp [toList, empty]
+theorem size_uset (b : ByteArray) (i : USize) (v : UInt8) (h : i.toNat < b.size) :
+    (b.uset i v h).size = b.size := by
+  rw [uset_eq_set!, ByteArray.size_set!]
 
-/-- WS-SX SX53.3 part 3.7.1: **the empty ledger is provisioned with
-`ledgerCapacity` entries.** -/
-theorem empty_bytes_size : empty.bytes.size = ledgerCapacityBytes := by
-  rw [ledgerCapacityBytes_eq]
-  simp only [empty, size_pushZeros]
-  rfl
+/-- Byte `k` of entry `i` sits at word offset `24 i + k`, with no wrap. -/
+theorem ledgerSlot_toNat (i : UInt64) (k : Nat) (hi : i.toNat < 1024) (hk : k < 24) :
+    (i.toUSize * 24 + USize.ofNat k).toNat = 24 * i.toNat + k := by
+  have hb : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by
+    cases System.Platform.numBits_eq <;> simp_all
+  simp [USize.toNat_add, USize.toNat_mul, USize.toNat_ofNat, UInt64.toNat_toUSize]
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
 
-/-- The buffer with room for one more entry: a full one grown by an entry of
-zeros (`WordArray.pushZeros`), its allocation doubling. -/
-@[inline] def roomFor (b : ByteArray) (n : Nat) : ByteArray :=
-  if ledgerEntryBytes * n + ledgerEntryBytes ≤ b.size then b
-  else SeLe4n.WordArray.pushZeros b 24
+/-- Byte `k` of entry `i` of a ledger buffer set to `v`, with no bounds check. -/
+@[inline] def ledgerSetByte (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
+    (k : Nat) (hk : k < 24) (v : UInt8) : { b' : ByteArray // b'.size = 24576 } :=
+  ⟨b.uset (i.toUSize * 24 + USize.ofNat k) v (by rw [ledgerSlot_toNat i k hi hk]; omega),
+    by rw [size_uset, hb]⟩
 
-theorem size_roomFor (b : ByteArray) (n : Nat) (h : ledgerEntryBytes * n ≤ b.size) :
-    ledgerEntryBytes * n + ledgerEntryBytes ≤ (roomFor b n).size := by
-  unfold roomFor
-  split
-  · assumption
-  · rw [size_pushZeros]; exact Nat.add_le_add_right h _
+theorem ledgerSetByte_val (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
+    (k : Nat) (hk : k < 24) (v : UInt8) :
+    (ledgerSetByte b hb i hi k hk v).1 = b.set! (24 * i.toNat + k) v := by
+  simp only [ledgerSetByte, uset_eq_set!, ledgerSlot_toNat i k hi hk]
 
-theorem le64At_roomFor (b : ByteArray) (n j : Nat) (h : j + 8 ≤ b.size) :
-    le64At (roomFor b n) j = le64At b j := by
-  unfold roomFor
-  split
-  · rfl
-  · exact le64At_pushZeros b _ j h
+/-- Word `x` stored little-endian at byte `8 j` of entry `i`. -/
+@[inline] def ledgerSetWord (b : { b : ByteArray // b.size = 24576 }) (i : UInt64)
+    (hi : i.toNat < 1024) (j : Nat) (hj : j < 3) (x : UInt64) :
+    { b' : ByteArray // b'.size = 24576 } :=
+  let b := ledgerSetByte b.1 b.2 i hi (8 * j) (by omega) x.toUInt8
+  let b := ledgerSetByte b.1 b.2 i hi (8 * j + 1) (by omega) (x >>> 8).toUInt8
+  let b := ledgerSetByte b.1 b.2 i hi (8 * j + 2) (by omega) (x >>> 16).toUInt8
+  let b := ledgerSetByte b.1 b.2 i hi (8 * j + 3) (by omega) (x >>> 24).toUInt8
+  let b := ledgerSetByte b.1 b.2 i hi (8 * j + 4) (by omega) (x >>> 32).toUInt8
+  let b := ledgerSetByte b.1 b.2 i hi (8 * j + 5) (by omega) (x >>> 40).toUInt8
+  let b := ledgerSetByte b.1 b.2 i hi (8 * j + 6) (by omega) (x >>> 48).toUInt8
+  ledgerSetByte b.1 b.2 i hi (8 * j + 7) (by omega) (x >>> 56).toUInt8
+
+theorem ledgerSetWord_val (b : { b : ByteArray // b.size = 24576 }) (i : UInt64)
+    (hi : i.toNat < 1024) (j : Nat) (hj : j < 3) (x : UInt64) :
+    (ledgerSetWord b i hi j hj x).1 = setLe64 b.1 (24 * i.toNat + 8 * j) x := by
+  simp only [ledgerSetWord, ledgerSetByte_val, setLe64, Nat.add_assoc]
 
 /-- The entry `n` of `b` written with `t`, `a`, `v`. -/
 @[inline] def writeEntry (b : ByteArray) (n : Nat) (t a v : UInt64) : ByteArray :=
@@ -385,67 +394,152 @@ theorem decodeLedger_writeEntry (b : ByteArray) (n : Nat) (t a v : UInt64)
       le64At_setLe64_same _ _ _ (by simp only [size_setLe64]; omega)]
   · rw [le64At_setLe64_same _ _ _ (by simp only [size_setLe64]; omega)]
 
-/-- The entries a write is stored after: none when the ledger was `drained`
-(its entries handed to the HAL, so the write starts it over), else all of them. -/
-@[inline] def baseCount (l : PhysicalWriteLedger) (drained : Bool) : Nat :=
+/-- Entry `i` written with `t`, `a`, `v`, with no bounds check. -/
+@[inline] def writeEntryU (b : { b : ByteArray // b.size = 24576 }) (i : UInt64)
+    (hi : i.toNat < 1024) (t a v : UInt64) : { b' : ByteArray // b'.size = 24576 } :=
+  ledgerSetWord (ledgerSetWord (ledgerSetWord b i hi 0 (by decide) t) i hi 1 (by decide) a) i hi 2
+    (by decide) v
+
+theorem writeEntryU_val (b : { b : ByteArray // b.size = 24576 }) (i : UInt64)
+    (hi : i.toNat < 1024) (t a v : UInt64) :
+    (writeEntryU b i hi t a v).1 = writeEntry b.1 i.toNat t a v := by
+  simp only [writeEntryU, ledgerSetWord_val, writeEntry, ledgerEntryBytes, Nat.mul_zero, Nat.add_zero,
+    Nat.mul_one, show (8 * 2 : Nat) = 16 from rfl]
+
+/-- Byte `k` of entry `i`, read with no bounds check. -/
+@[inline] def ledgerByteAt (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
+    (k : Nat) (hk : k < 24) : UInt8 :=
+  b.uget (i.toUSize * 24 + USize.ofNat k) (by rw [ledgerSlot_toNat i k hi hk]; omega)
+
+theorem ledgerByteAt_eq (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
+    (k : Nat) (hk : k < 24) : ledgerByteAt b hb i hi k hk = b.get! (24 * i.toNat + k) := by
+  simp only [ledgerByteAt, uget_eq_get!, ledgerSlot_toNat i k hi hk]
+
+/-- Word `j` of entry `i`, little-endian, read with no bounds check. -/
+@[inline] def ledgerWordAt (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
+    (j : Nat) (hj : j < 3) : UInt64 :=
+  (ledgerByteAt b hb i hi (8 * j) (by omega)).toUInt64 |||
+  ((ledgerByteAt b hb i hi (8 * j + 1) (by omega)).toUInt64 <<< 8) |||
+  ((ledgerByteAt b hb i hi (8 * j + 2) (by omega)).toUInt64 <<< 16) |||
+  ((ledgerByteAt b hb i hi (8 * j + 3) (by omega)).toUInt64 <<< 24) |||
+  ((ledgerByteAt b hb i hi (8 * j + 4) (by omega)).toUInt64 <<< 32) |||
+  ((ledgerByteAt b hb i hi (8 * j + 5) (by omega)).toUInt64 <<< 40) |||
+  ((ledgerByteAt b hb i hi (8 * j + 6) (by omega)).toUInt64 <<< 48) |||
+  ((ledgerByteAt b hb i hi (8 * j + 7) (by omega)).toUInt64 <<< 56)
+
+theorem ledgerWordAt_eq (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024)
+    (j : Nat) (hj : j < 3) : ledgerWordAt b hb i hi j hj = le64At b (24 * i.toNat + 8 * j) := by
+  simp only [ledgerWordAt, ledgerByteAt_eq, le64At, Nat.add_assoc]
+
+/-- Entry `i` of a ledger buffer, read with no bounds check. -/
+@[inline] def ledgerEntryAtU (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024) :
+    UInt64 × UInt64 × UInt64 :=
+  (ledgerWordAt b hb i hi 0 (by decide), ledgerWordAt b hb i hi 1 (by decide), ledgerWordAt b hb i hi 2 (by decide))
+
+theorem ledgerEntryAtU_eq (b : ByteArray) (hb : b.size = 24576) (i : UInt64) (hi : i.toNat < 1024) :
+    ledgerEntryAtU b hb i hi = ledgerEntryAt b i.toNat := by
+  simp only [ledgerEntryAtU, ledgerWordAt_eq, ledgerEntryAt, ledgerEntryBytes, Nat.mul_zero, Nat.add_zero,
+    Nat.mul_one, show (8 * 2 : Nat) = 16 from rfl]
+
+/-- An index masked to the buffer's entries. -/
+theorem ledgerMask_lt (x : UInt64) : (x &&& 1023).toNat < 1024 := by
+  rw [UInt64.toNat_and]
+  exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+
+/-- Below the buffer's entries the mask is the index itself. -/
+theorem ledgerMask_of_lt {x : UInt64} (h : x.toNat < 1024) : (x &&& 1023).toNat = x.toNat := by
+  rw [UInt64.toNat_and, show (1023 : UInt64).toNat = 2 ^ 10 - 1 from rfl,
+    Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt h]
+
+/-- **WS-ZA ZA5.4: the physical writes a transition owes, as the HAL reads them**
+— a buffer of exactly `ledgerCapacity` three-word entries, its size in its type
+(`size_eq`), holding the writes of the list `ghost` while it has at most
+`ledgerCapacity` of them (`encodes`); `count` is that list's length as a word.
+The list is never built: a write is three words stored where the buffer lies
+(`pushWords`), at its index masked to the buffer, so no store is checked and
+the buffer never grows.  Every kernel entry records at most `ledgerCapacity`
+writes from a drained start (the `WritesStage` entry theorems), so the mask
+never wraps on a ledger the HAL reads. -/
+structure PhysicalWriteLedger where
+  ghost : SeLe4n.Erased (List PhysicalWrite)
+  bytes : ByteArray
+  size_eq : bytes.size = 24576
+  count : UInt64
+  count_eq : count.toNat = ghost.out.length % 2 ^ 64
+  encodes : ghost.out.length ≤ 1024 →
+    decodeLedger bytes ghost.out.length = ghost.out.map PhysicalWrite.words
+
+namespace PhysicalWriteLedger
+
+/-- The writes the ledger holds, in record order. -/
+noncomputable def toList (l : PhysicalWriteLedger) : List PhysicalWrite := l.ghost.out
+
+/-- An empty ledger, its buffer provisioned with `ledgerCapacity` entries
+(`empty_bytes_size`): the one allocation, made at boot. -/
+def empty : PhysicalWriteLedger where
+  ghost := SeLe4n.Erased.mk []
+  bytes := SeLe4n.WordArray.pushZeros (ByteArray.emptyWithCapacity 24576) 24576
+  size_eq := by rw [size_pushZeros]; rfl
+  count := 0
+  count_eq := by simp
+  encodes := by simp [decodeLedger]
+
+@[simp] theorem toList_empty : empty.toList = [] := by simp [toList, empty]
+
+/-- WS-SX SX53.3 part 3.7.1: **every ledger's buffer is `ledgerCapacity`
+entries.** -/
+theorem bytes_size (l : PhysicalWriteLedger) : l.bytes.size = ledgerCapacityBytes := by
+  rw [ledgerCapacityBytes_eq]; exact l.size_eq
+
+theorem empty_bytes_size : empty.bytes.size = ledgerCapacityBytes := bytes_size _
+
+/-- The index a write is stored at: none written when the ledger was `drained`
+(its entries handed to the HAL, so the write starts it over), else after all
+of them. -/
+@[inline] def baseCount (l : PhysicalWriteLedger) (drained : Bool) : UInt64 :=
   if drained then 0 else l.count
 
-/-- The writes a write is recorded after: `baseCount`'s entries. -/
+/-- The writes a write is recorded after. -/
 noncomputable def baseList (l : PhysicalWriteLedger) (drained : Bool) : List PhysicalWrite :=
   if drained then [] else l.ghost.out
 
-theorem decodeLedger_baseCount (l : PhysicalWriteLedger) (drained : Bool) :
-    decodeLedger l.bytes (l.baseCount drained) = (l.baseList drained).map PhysicalWrite.words := by
-  unfold baseCount baseList
-  split
+theorem baseCount_toNat (l : PhysicalWriteLedger) (drained : Bool) :
+    (l.baseCount drained).toNat = (l.baseList drained).length % 2 ^ 64 := by
+  unfold baseCount baseList; split
   · rfl
-  · exact l.encodes
+  · exact l.count_eq
 
-theorem room_baseCount (l : PhysicalWriteLedger) (drained : Bool) :
-    ledgerEntryBytes * l.baseCount drained ≤ l.bytes.size := by
-  unfold baseCount
-  split
-  · simp
-  · exact l.room
+theorem decode_baseList (l : PhysicalWriteLedger) (drained : Bool)
+    (h : (l.baseList drained).length ≤ 1024) :
+    decodeLedger l.bytes (l.baseList drained).length =
+      (l.baseList drained).map PhysicalWrite.words := by
+  unfold baseList at h ⊢; split
+  · rfl
+  · next hd => simp only [hd] at h; exact l.encodes h
 
-/-- **Record one write, as its words**: `t`, `a`, `v` stored as the entry after
-`baseCount`, in the buffer where it lies when it has room; the write itself is
-ghost.  Out of line, so a caller's `{ st with physicalWrites := … }` hands the
-ledger over and the state is written in its cell rather than copied. -/
+/-- **Record one write, as its words**: `t`, `a`, `v` stored as entry
+`baseCount &&& 1023`, where the buffer lies, with no bounds check; the write
+itself is ghost.  Out of line, so a caller's `{ st with physicalWrites := … }`
+hands the ledger over and the state is written in its cell rather than
+copied. -/
 @[noinline] def pushWords (l : PhysicalWriteLedger) (drained : Bool)
     (w : SeLe4n.Erased PhysicalWrite) (t a v : UInt64) (h : w.out.words = (t, a, v)) :
     PhysicalWriteLedger where
   ghost := SeLe4n.Erased.mk (l.baseList drained ++ [w.out])
-  bytes := writeEntry (roomFor l.bytes (l.baseCount drained)) (l.baseCount drained) t a v
+  bytes := (writeEntryU ⟨l.bytes, l.size_eq⟩ (l.baseCount drained &&& 1023) (ledgerMask_lt _) t a v).1
+  size_eq := (writeEntryU ⟨l.bytes, l.size_eq⟩ (l.baseCount drained &&& 1023) (ledgerMask_lt _) t a v).2
   count := l.baseCount drained + 1
+  count_eq := by
+    rw [SeLe4n.Erased.out_mk, List.length_append, List.length_singleton, UInt64.toNat_add,
+      baseCount_toNat, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_add_mod]
   encodes := by
-    rw [decodeLedger_writeEntry _ _ _ _ _ (size_roomFor _ _ (l.room_baseCount drained)), SeLe4n.Erased.out_mk,
-      List.map_append, ← decodeLedger_baseCount, List.map_singleton, h]
-    congr 1
-    apply decodeLedger_congr
-    intro j hj
-    apply le64At_roomFor
-    have := l.room_baseCount drained
-    omega
-  room := by
-    simp only [writeEntry, size_setLe64]
-    have := size_roomFor l.bytes (l.baseCount drained) (l.room_baseCount drained)
-    simp only [ledgerEntryBytes] at this ⊢
-    omega
-
-/-- WS-SX SX53.3 part 3.7.1: **a write recorded below the capacity is stored
-where the buffer lies**: on a provisioned buffer, with fewer than
-`ledgerCapacity` entries before it, `pushWords` neither grows nor reallocates
-the buffer — its size is the provisioned size after the write. -/
-theorem size_pushWords_of_room (l : PhysicalWriteLedger) (drained : Bool)
-    (w : SeLe4n.Erased PhysicalWrite) (t a v : UInt64) (h : w.out.words = (t, a, v))
-    (hSize : l.bytes.size = ledgerCapacityBytes) (hRoom : l.baseCount drained < ledgerCapacity) :
-    (l.pushWords drained w t a v h).bytes.size = ledgerCapacityBytes := by
-  have hFits : ledgerEntryBytes * l.baseCount drained + ledgerEntryBytes ≤ l.bytes.size := by
-    rw [hSize]; unfold ledgerCapacityBytes ledgerEntryBytes
-    rw [ledgerCapacity_eq] at hRoom ⊢; omega
-  simp only [pushWords, writeEntry, size_setLe64, roomFor]
-  rw [ite_eq_left hFits, hSize]
+    intro hL
+    rw [SeLe4n.Erased.out_mk, List.length_append, List.length_singleton] at hL ⊢
+    have hb : (l.baseCount drained).toNat = (l.baseList drained).length := by
+      rw [baseCount_toNat, Nat.mod_eq_of_lt (by omega)]
+    rw [writeEntryU_val, ledgerMask_of_lt (by omega), hb,
+      decodeLedger_writeEntry _ _ _ _ _ (by rw [l.size_eq]; simp only [ledgerEntryBytes]; omega),
+      decode_baseList l drained (by omega), List.map_append, List.map_singleton, h]
 
 /-- **Record one write after `baseCount`'s entries**: its three words, through
 `pushWords`, so the write is never built. -/

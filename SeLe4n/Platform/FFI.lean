@@ -1265,19 +1265,38 @@ def unperformedBootPhysicalWritesBootError : String :=
 @[extern "mmu_apply_physical_write"]
 opaque ffiApplyPhysicalWrite : UInt64 → UInt64 → UInt64 → BaseIO Unit
 
-/-- The `k` ledger entries of `b` from entry `i`, each handed to the HAL. -/
-def applyLedgerFrom (b : ByteArray) : Nat → Nat → BaseIO Unit
+/-- The `k` ledger entries of `b` from entry `i`, each handed to the HAL: the
+specification, over the checked reads. -/
+noncomputable def applyLedgerFrom (b : ByteArray) : Nat → Nat → BaseIO Unit
   | _, 0 => pure ()
   | i, k + 1 => do
     let e := Architecture.ledgerEntryAt b i
     ffiApplyPhysicalWrite e.1 e.2.1 e.2.2
     applyLedgerFrom b (i + 1) k
 
+/-- The `k` ledger entries of a buffer from entry `i`, each handed to the HAL —
+on words, each entry read at its index masked to the buffer with no bounds
+check (`Architecture.ledgerEntryAtU`); below `ledgerCapacity` entries,
+`applyLedgerFrom` (`applyLedgerWords_eq`). -/
+def applyLedgerWords (b : ByteArray) (hb : b.size = 24576) (i k : UInt64) : BaseIO Unit :=
+  if hk : k = 0 then pure ()
+  else do
+    let e := Architecture.ledgerEntryAtU b hb (i &&& 1023) (Architecture.ledgerMask_lt i)
+    ffiApplyPhysicalWrite e.1 e.2.1 e.2.2
+    applyLedgerWords b hb (i + 1) (k - 1)
+termination_by k.toNat
+decreasing_by
+  have : k.toNat ≠ 0 := fun h => hk (UInt64.toNat_inj.mp (by simpa using h))
+  rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+  simp; omega
+
 /-- **WS-ZA ZA5.4: the seam's writes, read off the ledger's buffer** — each
-entry's three words handed to the HAL in record order, with no list built;
-`performPhysicalWrites` of the ledger's list (`completePhysicalWrites_eq`). -/
+entry's three words handed to the HAL in record order, with no list built and
+no bounds check; for a ledger holding at most `ledgerCapacity` writes, which
+every kernel entry's does, `performPhysicalWrites` of the ledger's list
+(`completePhysicalWrites_eq`). -/
 def completePhysicalWrites (owed : Architecture.PhysicalWriteLedger) : BaseIO Unit :=
-  applyLedgerFrom owed.bytes 0 owed.count
+  applyLedgerWords owed.bytes owed.size_eq 0 owed.count
 
 /-- PR #889 review round 3: the boot wrapper over a **declared core list** and a
 labeling — the shared body of `bootAndInitialiseFromPlatform` (every model
@@ -5367,10 +5386,36 @@ theorem applyLedgerFrom_eq (b : ByteArray) :
     rw [applyLedgerFrom, applyLedgerFrom_eq b (i + 1) k]
     rfl
 
-theorem completePhysicalWrites_eq (owed : Architecture.PhysicalWriteLedger) :
+theorem applyLedgerWords_eq (b : ByteArray) (hb : b.size = 24576) :
+    ∀ (n : Nat) (i k : UInt64), k.toNat = n → i.toNat + n ≤ 1024 →
+      applyLedgerWords b hb i k = applyLedgerFrom b i.toNat n
+  | 0, i, k, hk, _ => by
+    have : k = 0 := UInt64.toNat_inj.mp (by simpa using hk)
+    subst this; rw [applyLedgerWords]; simp [applyLedgerFrom]
+  | n + 1, i, k, hk, hle => by
+    have hk0 : k ≠ 0 := fun h => by subst h; simp at hk
+    have hi1 : (i + 1).toNat = i.toNat + 1 := by
+      rw [UInt64.toNat_add]; simp; omega
+    rw [applyLedgerWords]; simp only [hk0, ↓reduceDIte]
+    rw [applyLedgerFrom,
+      Architecture.ledgerEntryAtU_eq, Architecture.ledgerMask_of_lt (by omega),
+      applyLedgerWords_eq b hb n (i + 1) (k - 1) (by
+        rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp; omega)
+        (by rw [hi1]; omega), hi1]
+
+/-- **The seam hands the HAL exactly the ledger's writes, in order**, for a
+ledger holding at most `ledgerCapacity` of them: the bound every kernel entry's
+ledger meets from a drained start. -/
+theorem completePhysicalWrites_eq (owed : Architecture.PhysicalWriteLedger)
+    (hLen : owed.toList.length ≤ 1024) :
     completePhysicalWrites owed = performPhysicalWrites owed.toList := by
-  unfold completePhysicalWrites performPhysicalWrites
-  rw [applyLedgerFrom_eq, ← Architecture.decodeLedger_eq_from, owed.encodes]
+  have hc : owed.count.toNat = owed.toList.length := by
+    rw [owed.count_eq, Nat.mod_eq_of_lt (by unfold Architecture.PhysicalWriteLedger.toList at hLen; omega)]; rfl
+  unfold completePhysicalWrites
+  rw [applyLedgerWords_eq _ _ owed.toList.length 0 owed.count hc (by simp; exact hLen)]
+  unfold Architecture.PhysicalWriteLedger.toList at hLen ⊢
+  unfold performPhysicalWrites
+  rw [show (0 : UInt64).toNat = 0 from rfl, applyLedgerFrom_eq, ← Architecture.decodeLedger_eq_from, owed.encodes hLen]
   show _ = owed.ghost.out.forM physicalWriteApply
   induction owed.ghost.out with
   | nil => rfl
