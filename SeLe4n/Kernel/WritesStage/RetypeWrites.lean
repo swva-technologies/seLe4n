@@ -16,7 +16,8 @@ a turn and records one `zeroRange` per chunk (`resetChunkWrite`), at most
 `deleteWorkUnitLimit` turns a call, because it stops at the delete loop's
 preemption check; each carve records the one page zeroing its scrub owes, or
 nothing (`CarveRequest.scrubStores`).  So a retype of `count` objects appends at
-most `100 + count` writes (`untypedRetypeFromCap_writes`).
+most `100 + count` writes, and the window's range check bounds the count by
+the fan-out limit (`WritesStage.untypedRetypeFromCap`).
 -/
 
 namespace SeLe4n.Kernel
@@ -178,21 +179,40 @@ theorem untypedRetypeInvoke {src dst : CSpaceAddr} {req : CarveRequest} {count :
   · exact (untypedRetypeReset src hR st).mono (by omega)
   · exact (untypedRetypeReset src hR st).trans (untypedRetypeWindowResult src dst req count hP _)
 
-/-- **A retype from its capability appends at most `100` plus its object count
-writes.** -/
+/-- **The slots a retype resolves bound its object count by the fan-out limit**:
+the window's range check (`retypeWindowRefusalNat`) runs on the success path and
+refuses a count past `Concurrency.retypeFanOutLimit`. -/
+theorem resolveRetypeSlots_count_le {tid : SeLe4n.ThreadId} {srcAddr rootAddr index : SeLe4n.CPtr}
+    {depth offset count : Nat} {st : SystemState} {p : CSpaceAddr × CSpaceAddr}
+    (h : resolveRetypeSlots tid srcAddr rootAddr index depth offset count st = .ok p) :
+    count ≤ Concurrency.retypeFanOutLimit := by
+  unfold resolveRetypeSlots retypeWindowRefusalNat at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (rename_i hN; revert hN
+       split <;> (try split) <;> (try split) <;> intro hN <;> first
+         | (cases hN; done)
+         | omega)
+
+/-- **A retype from its capability appends at most `100` plus the fan-out limit
+writes**: at most `100` reset chunks a call, and one zeroing for each object of
+a count the window's range check bounds by `Concurrency.retypeFanOutLimit`. -/
 theorem untypedRetypeFromCap {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     {srcAddr : SeLe4n.CPtr} {root? : Option SeLe4n.CPtr} {args : SyscallArgDecode.UntypedRetypeArgs}
     {st st' : SystemState}
     (h : Kernel.untypedRetypeFromCap tid ec srcAddr root? (.ok args) st = .ok ((), st'))
     (hR : ∀ ut fi, P (resetChunkWrite ut fi))
     (hP : ∀ req : CarveRequest, ∀ ut idx, ∀ w ∈ req.scrubStores ut idx, P w) :
-    WritesStage P (100 + args.numObjects) st st' := by
+    WritesStage P (100 + Concurrency.retypeFanOutLimit) st st' := by
   unfold Kernel.untypedRetypeFromCap at h
   dsimp only at h
   repeat' split at h
   all_goals first
     | cases h
-    | exact untypedRetypeInvoke h hR (hP _)
+    | skip
+  rename_i hS
+  exact (untypedRetypeInvoke h hR (hP _)).mono (by have := resolveRetypeSlots_count_le hS; omega)
 
 /-- A stage whose every write satisfies `False` appends nothing. -/
 theorem pending_eq_of_false {k : Nat} {st st' : SystemState}
