@@ -534,7 +534,17 @@ structure Capability where
   cnodeGuardSize : UInt8 := 0
   /-- The constructor word is one of the eight. -/
   targetTag_lt : targetTag < 8
-  deriving DecidableEq
+
+/-- Equality of `Capability`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqCapability : DecidableEq Capability := fun x y =>
+  decidable_of_iff (x.targetTag = y.targetTag ∧ x.targetWord = y.targetWord ∧
+      x.rights = y.rights ∧ x.badgeWord = y.badgeWord ∧ x.badged = y.badged ∧
+      x.mapAsid = y.mapAsid ∧ x.mapVaddr = y.mapVaddr ∧ x.mapEpoch = y.mapEpoch ∧
+      x.mapped = y.mapped ∧ x.freeIndexWord = y.freeIndexWord ∧
+      x.cnodeGuard = y.cnodeGuard ∧ x.cnodeGuardSize = y.cnodeGuardSize) (by
+    cases x; cases y; simp)
 
 namespace Capability
 
@@ -1019,7 +1029,7 @@ noncomputable def auditTrailRead : Capability :=
 audit monitor.  Draining additionally requires the configured
 `LabelingContext.auditMonitorClearance`, so this right is necessary and not
 sufficient. -/
-def auditTrailManage : Capability :=
+@[inline] def auditTrailManage : Capability :=
   (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
 
 /-- WS-SM SM9.A.9 (**the separation, as a theorem**): a read-only audit
@@ -1294,7 +1304,13 @@ structure IpcMessage where
       `returnMessageInfo` additionally clamps, so even an out-of-range label
       cannot produce a malformed return word. -/
   label : Nat := 0
-  deriving DecidableEq
+
+/-- Equality of `IpcMessage`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqIpcMessage : DecidableEq IpcMessage := fun x y =>
+  decidable_of_iff (x.registers = y.registers ∧ x.badge = y.badge ∧ x.label = y.label) (by
+    cases x; cases y; simp)
 
 namespace IpcMessage
 
@@ -1359,17 +1375,6 @@ noncomputable def capInfo (s : CapTransferSummary) : Nat :=
 @[simp] theorem capInfo_empty : capInfo { results := #[] } = 0 := rfl
 
 end CapTransferSummary
-
-/-- WS-Z Z6-H: Result of a timeout-aware IPC operation.
-Distinguishes successful message delivery from budget-driven timeout.
-Used by `timeoutAwareReceive` and related timeout-aware IPC wrappers. -/
-inductive IpcTimeoutResult where
-  /-- IPC completed successfully with a delivered message. -/
-  | completed (msg : IpcMessage)
-  /-- The thread's SchedContext budget expired while blocked — IPC timed out.
-      The thread has been unblocked, removed from the endpoint queue, and
-      re-enqueued in the RunQueue with a timeout error code. -/
-  | timedOut
 
 /-- Per-thread IPC scheduler-visible status.
 

@@ -15,6 +15,7 @@ import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Kernel.Scheduler.ActivateThread
 import SeLe4n.Testing.SpecCopies
+import SeLe4n.Testing.Helpers
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Lifecycle.Suspend
@@ -82,19 +83,17 @@ private def sr003_suspendMissing : IO Unit := do
   | .error e =>
     expect "error is invalidArgument" (e == (.invalidArgument 0))
 
-/-- SR-004: Suspend clears pending state (pendingMessage, timeoutBudget, queue links). -/
+/-- SR-004: Suspend clears pending state (pendingMessage, queue links). -/
 private def sr004_suspendClearsPending : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let tcb := { mkTcb 1 .Ready with
-    pendingMessage := some { registers := #[], badge := SeLe4n.Badge.ofNatMasked 42 }
-    timeoutBudget := some (SeLe4n.SchedContextId.ofNat 100) }
+    pendingMessage := some { registers := #[], badge := SeLe4n.Badge.ofNatMasked 42 } }
   let st := mkState [(⟨1⟩, .tcb tcb)]
   match bootSuspendThread st ⟨tid, by decide⟩ with
   | .ok st' =>
     match st'.objects[tid.toObjId]? with
     | some (.tcb tcb') =>
       expect "pendingMessage cleared" tcb'.pendingMessage.isNone
-      expect "timeoutBudget cleared" tcb'.timeoutBudget.isNone
       expect "waitPrev clear" tcb'.waitPrev.isNone
       expect "waitNext clear" tcb'.waitNext.isNone
     | _ => throw <| IO.userError "TCB not found"
@@ -350,6 +349,74 @@ private def restartOfBlockedThreadResumesAtSvc : IO Unit := do
       expect "SR-020c and resumes at its SVC" (tcb'.registerContext.pc == 0x1000)
     | _ => throw <| IO.userError "SR-020c TCB not found"
   | .error e => throw <| IO.userError s!"SR-020c restart should succeed, got {repr e}"
+
+/-- The `.tcbResume` invocation, its capability at pointer 0. -/
+private def resumeInvocation : SyscallDecodeResult :=
+  { capAddr := SeLe4n.CPtr.ofNat 0,
+    msgInfo := { length := 0, extraCaps := 0, label := 0 },
+    syscallId := .tcbResume, msgRegs := #[] }
+
+/-- SR-020e (seL4-MCS `restart`, the compiled `.tcbResume` arm): **the arm the
+kernel runs restarts the target from every state `isStopped` names, and leaves
+a thread that is not stopped as it is**.  Thread 2, current on the boot core,
+invokes a capability to thread 1 through the compiled invocation arm
+(`invokeWithCapAsCurrent`, the out-of-line copy the entry calls).  Thread 1 is
+blocked on a send, on a receive, on a call, on a reply, on a notification it
+waits alone on, or `Inactive`: each comes back `Restart` with its IPC
+cancelled, at its restart PC, the notification left with no waiter.  A ready
+thread keeps its state.  Every case also matches the specification
+(`restartThreadOnCore`) run on the same entry state. -/
+private def compiledRestartFromEachState : IO Unit := do
+  let target : SeLe4n.ThreadId := ⟨1⟩
+  let caller : SeLe4n.ThreadId := ⟨2⟩
+  let ntfnId : SeLe4n.ObjId := ⟨11⟩
+  let blocked (ts : ThreadState) (ipc : ThreadIpcState) : TCB :=
+    let t := mkTcb 1 .Ready
+    TCB.setIpcState { t with
+      threadState := ts
+      registerContext := { t.registerContext with pc := 0x1004 } } ipc
+  let cases : List (String × TCB × List (ObjId × KernelObject) × ThreadState) :=
+    [ ("send", blocked .BlockedSend (.blockedOnSend ⟨10⟩), [], .Restart)
+    , ("receive", blocked .BlockedRecv (.blockedOnReceive ⟨10⟩), [], .Restart)
+    , ("call", blocked .BlockedCall (.blockedOnCall ⟨10⟩), [], .Restart)
+    , ("reply", blocked .BlockedReply (.blockedOnReply ⟨10⟩), [], .Restart)
+    , ("notification", SeLe4n.Testing.aloneOnRing (blocked .BlockedNotif
+          (.blockedOnNotification ntfnId)),
+        [(ntfnId, .notification { state := .waiting, waitHeadCode := target.word })], .Restart)
+    , ("inactive", mkTcb 1 .Inactive, [], .Restart)
+    , ("ready", mkTcb 1 .Ready, [], .Ready) ]
+  let cap : Capability :=
+    Capability.of (.object target.toObjId) (AccessRightSet.ofList [.read, .write])
+  for (label, tcb, extra, want) in cases do
+    let st := mkState ([(target.toObjId, .tcb tcb), (caller.toObjId, .tcb (mkTcb 2 .Running))]
+      ++ extra)
+    let (st1, r) := SeLe4n.Testing.invokeWithCapAsCurrentRefusing
+      SeLe4n.Kernel.harnessLabelingContext resumeInvocation caller
+      SeLe4n.Kernel.Concurrency.bootCoreId cap st
+    match r, restartThreadOnCore st1 ⟨target, by decide⟩ SeLe4n.Kernel.Concurrency.bootCoreId with
+    | .ok (_, st'), .ok (stS, _) =>
+      match st'.getTcb? target, stS.getTcb? target with
+      | some t', some tS =>
+        expect s!"SR-020e {label}: the compiled arm leaves the target {repr want}"
+          (t'.threadState == want)
+        expect s!"SR-020e {label}: its IPC is cancelled" (t'.ipcState == .ready)
+        expect s!"SR-020e {label}: the compiled arm and the specification agree on the target"
+          (t'.threadState == tS.threadState && t'.ipcState == tS.ipcState &&
+            t'.registerContext.pc == tS.registerContext.pc &&
+            t'.waitPrev == tS.waitPrev && t'.waitNext == tS.waitNext)
+        expect s!"SR-020e {label}: ...and on the boot core's run queue"
+          (st'.runQueueWalk SeLe4n.Kernel.Concurrency.bootCoreId ==
+            stS.runQueueWalk SeLe4n.Kernel.Concurrency.bootCoreId)
+        if want == .Restart && label != "inactive" then
+          expect s!"SR-020e {label}: it resumes at its SVC" (t'.registerContext.pc == 0x1000)
+        if label == "notification" then
+          expect "SR-020e notification: no thread waits on the notification any more"
+            (match st'.getNotification? ntfnId with
+             | some n => n.waitHeadCode == 0
+             | none => false)
+      | _, _ => throw <| IO.userError s!"SR-020e {label}: target TCB not found"
+    | .error (e, _), _ => throw <| IO.userError s!"SR-020e {label}: the compiled arm refused: {repr e}"
+    | _, .error e => throw <| IO.userError s!"SR-020e {label}: the specification refused: {repr e}"
 
 /-- SR-020d (WS-SX SX4, seL4's `suspend`): **the suspend's program counter**: a
 blocked thread is left `Inactive` at its restart PC, and a thread not blocked
@@ -1244,6 +1311,7 @@ def main : IO Unit := do
   IO.println "--- D1-Q7: restart and suspend of a blocked thread ---"
   restartOfBlockedReceiverCancelsIpc
   restartOfBlockedThreadResumesAtSvc
+  compiledRestartFromEachState
   suspendLeavesRestartPc
   IO.println "--- R5.A: cancelDonationArmOnCore split ---"
   sr022_cancelBoundDonationClearsBinding
@@ -1283,4 +1351,4 @@ def main : IO Unit := do
   sr054_yieldToReturnsNow
   IO.println "--- ZA6.33: the resume resumes the context ---"
   sr055_exhaustedContextRoundTrip
-  IO.println "=== All D1 suspend/resume tests passed (48 tests) ==="
+  IO.println "=== All D1 suspend/resume tests passed (49 tests) ==="

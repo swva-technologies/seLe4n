@@ -149,16 +149,18 @@ every id of the range, so neither a draw nor a return allocates. -/
 structure ObjIdPool where
   base : Nat
   size : Nat
-  count : Nat
+  /-- The free ids' count, a word (WS-UC UC7): a range holds fewer than
+  `2 ^ 32` ids, so a draw and a return count down and up without a number. -/
+  countW : UInt32
   /-- The range ends below `2 ^ 32`, so an id's offset in it is an index. -/
   fits : base + size < 2 ^ 32
   stack : WordVec size
   member : ByteArray
-  inRange : ∀ x ∈ (stackIds stack count).toList, base ≤ x.toNat ∧ x.toNat < base + size
-  nodup : (stackIds stack count).toList.Nodup
+  inRange : ∀ x ∈ (stackIds stack countW.toNat).toList, base ≤ x.toNat ∧ x.toNat < base + size
+  nodup : (stackIds stack countW.toNat).toList.Nodup
   memberSize : member.data.size = size
   memberAgrees : ∀ x : SeLe4n.ObjId, base ≤ x.toNat → x.toNat < base + size →
-    (member.data[x.toNat - base]? = some 1 ↔ x ∈ (stackIds stack count).toList)
+    (member.data[x.toNat - base]? = some 1 ↔ x ∈ (stackIds stack countW.toNat).toList)
   /-- Whether an object of the range outlived its last capability: its
   finalisation left it in use, so no capability names it and none ever will.
   An untyped of the range is not reset once it is set, as the object may lie in
@@ -166,6 +168,11 @@ structure ObjIdPool where
   stranded : Bool := false
 
 namespace ObjIdPool
+
+/-- The number of free ids (`countW` as a number). -/
+@[inline] def count (p : ObjIdPool) : Nat := p.countW.toNat
+
+theorem count_def (p : ObjIdPool) : p.count = p.countW.toNat := rfl
 
 /-- The free ids, the top last (a proof view of the stack's words). -/
 noncomputable def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
@@ -278,29 +285,70 @@ theorem top_range (p : ObjIdPool) (h : p.count ≠ 0) :
   obtain ⟨hl, e⟩ := p.top_facts h
   rw [← e]; exact p.inRange _ (List.getLast_mem hl)
 
+/-- A non-empty pool's count less one, on words. -/
+theorem countW_pred_toNat (p : ObjIdPool) (h : p.count ≠ 0) :
+    (p.countW - 1).toNat = p.count - 1 := by
+  have h1 : (1 : UInt32) ≤ p.countW := UInt32.le_iff_toNat_le.mpr (by
+    show 1 ≤ p.countW.toNat; unfold count at h; omega)
+  rw [UInt32.toNat_sub_of_le _ _ h1]; rfl
+
+/-- **The stack index of entry `j` below the top, on words**: the count less
+one less `j`, read in 32 bits, so no number is made. -/
+@[inline] def topIndexW (p : ObjIdPool) (j : UInt32) : Nat := (p.countW - 1 - j).toNat
+
+/-- Below the count, the word index is the stack index. -/
+theorem topIndexW_eq (p : ObjIdPool) {j : UInt32} (h : j.toNat < p.count) :
+    p.topIndexW j = p.count - 1 - j.toNat := by
+  have hc : p.countW.toNat = p.count := rfl
+  have h1 : (1 : UInt32) ≤ p.countW := UInt32.le_iff_toNat_le.mpr (by
+    rw [UInt32.toNat_one, hc]; omega)
+  have h2 : j ≤ p.countW - 1 := UInt32.le_iff_toNat_le.mpr (by
+    rw [UInt32.toNat_sub_of_le _ _ h1, UInt32.toNat_one, hc]; omega)
+  unfold topIndexW
+  rw [UInt32.toNat_sub_of_le _ _ h2, UInt32.toNat_sub_of_le _ _ h1, UInt32.toNat_one, hc]
+
+/-- A count below a pool's count is its own 32-bit word. -/
+theorem toUInt32_toNat_of_lt_count (p : ObjIdPool) {i : Nat} (h : i < p.count) :
+    i.toUInt32.toNat = i := by
+  have hlt : p.count < 2 ^ 32 := p.countW.toNat_lt
+  rw [Nat.toUInt32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+
+/-- A pool with room's count plus one, on words: a range holds fewer than
+`2 ^ 32` ids. -/
+theorem countW_succ_toNat (p : ObjIdPool) (h : p.count < p.size) :
+    (p.countW + 1).toNat = p.count + 1 := by
+  have hF := p.fits
+  have h' : p.countW.toNat < p.size := h
+  rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+  rfl
+
 /-- **Draw the top id**: the pool without it, its byte cleared in place; an
 empty pool as it was. -/
 @[inline] def pop (p : ObjIdPool) : ObjIdPool :=
   if h : p.count = 0 then p
   else
+    have hP := p.countW_pred_toNat h
     { base := p.base
       size := p.size
-      count := p.count - 1
+      countW := p.countW - 1
       fits := p.fits
       stack := p.stack
-      member := setMember p.member p.base p.size (stackId p.stack (p.count - 1)) 0 p.fits
-        p.memberSize (p.top_range h).1 (p.top_range h).2
+      member := setMember p.member p.base p.size (stackId p.stack (p.countW - 1).toNat) 0 p.fits
+        p.memberSize (hP ▸ (p.top_range h).1) (hP ▸ (p.top_range h).2)
       inRange := fun x hx => p.inRange x (by
+        rw [hP] at hx
         rw [stackIds_pred, Array.toList_pop] at hx; exact (List.dropLast_sublist _).subset hx)
       nodup := by
-        rw [stackIds_pred, Array.toList_pop]
+        rw [hP, stackIds_pred, Array.toList_pop]
         exact List.Nodup.sublist (List.dropLast_sublist _) p.nodup
       memberSize := by
         rw [setMember_eq, data_set!, Array.size_setIfInBounds]; exact p.memberSize
       memberAgrees := fun x h1 h2 => by
         obtain ⟨hl, hT⟩ := p.top_facts h
         have hTop := p.top_range h
-        rw [setMember_eq, data_set!, stackIds_pred, Array.toList_pop,
+        rw [setMember_eq, data_set!]
+        simp only [hP]
+        rw [stackIds_pred, Array.toList_pop,
           Array.getElem?_setIfInBounds]
         rw [mem_dropLast_iff (l := (stackIds p.stack p.count).toList) hl p.nodup,
           show (stackIds p.stack p.count).toList.getLast hl = _ from hT]
@@ -324,7 +372,9 @@ empty pool as it was. -/
   · next h =>
     have : p.free = #[] := Array.eq_empty_of_size_eq_zero (by rw [free_size, h])
     rw [this]; rfl
-  · exact stackIds_pred _ _
+  · next h =>
+    show stackIds p.stack (p.countW - 1).toNat = _
+    rw [p.countW_pred_toNat h]; exact stackIds_pred _ _
 
 /-- **`x` can be returned to the pool**: its range holds it and its byte says it
 is not free. -/
@@ -379,19 +429,20 @@ pool it is handed is its own parameter, taken out of the pools array
     have h := of_decide_eq_true hp
     have hN := not_mem_of_pushable h.1 h.2.1 h.2.2
     have hC := p.count_lt_of_not_mem h.1 h.2.1 hN
+    have hS := p.countW_succ_toNat hC
     { base := p.base
       size := p.size
-      count := p.count + 1
+      countW := p.countW + 1
       fits := p.fits
       stack := p.stack.set p.count x.word hC
       member := setMember p.member p.base p.size x 1 p.fits p.memberSize h.1 h.2.1
       inRange := fun y hy => by
-        rw [stackIds_set, Array.toList_push] at hy
+        rw [hS, stackIds_set, Array.toList_push] at hy
         rcases List.mem_append.mp hy with hy | hy
         · exact p.inRange y hy
         · rw [List.mem_singleton.mp hy]; exact ⟨h.1, h.2.1⟩
       nodup := by
-        rw [stackIds_set, Array.toList_push]
+        rw [hS, stackIds_set, Array.toList_push]
         refine List.nodup_append.mpr ⟨p.nodup, by simp, ?_⟩
         intro a ha b hb e
         rw [List.mem_singleton.mp hb] at e
@@ -400,7 +451,7 @@ pool it is handed is its own parameter, taken out of the pools array
       memberSize := by
         rw [setMember_eq, data_set!, Array.size_setIfInBounds]; exact p.memberSize
       memberAgrees := fun y h1 h2 => by
-        rw [setMember_eq, data_set!, Array.getElem?_setIfInBounds, stackIds_set,
+        rw [hS, setMember_eq, data_set!, Array.getElem?_setIfInBounds, stackIds_set,
           Array.toList_push, List.mem_append, List.mem_singleton]
         split
         · next hj =>
@@ -411,7 +462,7 @@ pool it is handed is its own parameter, taken out of the pools array
         · next hj =>
           have hy : y ≠ x := fun e => hj (by rw [e])
           rw [p.memberAgrees y h1 h2]
-          simp [hy]
+          simp [hy, count_def]
       stranded := p.stranded }
   else p
 
@@ -420,11 +471,15 @@ theorem push_free (p : ObjIdPool) (x : SeLe4n.ObjId) :
     (p.push x).free = if p.pushable x then p.free.push x else p.free := by
   unfold push
   split
-  · exact stackIds_set _ _ _ _
+  · next hp =>
+    have h := of_decide_eq_true hp
+    have hC := p.count_lt_of_not_mem h.1 h.2.1 (not_mem_of_pushable h.1 h.2.1 h.2.2)
+    show stackIds (p.stack.set p.count x.word hC) (p.countW + 1).toNat = p.free.push x
+    rw [p.countW_succ_toNat hC]; exact stackIds_set _ _ _ _
   · rfl
 
 /-- Draw the top `n` ids. -/
-def popN (p : ObjIdPool) : Nat → ObjIdPool
+noncomputable def popN (p : ObjIdPool) : Nat → ObjIdPool
   | 0 => p
   | n + 1 => (p.pop).popN n
 
@@ -487,6 +542,14 @@ theorem rangeMember_agrees {base size : Nat} {present : SeLe4n.ObjId → Bool}
   · rintro ⟨-, hp⟩
     cases hq : present x <;> simp_all
 
+/-- A range's free ids number fewer than `2 ^ 32`, so their count is its word. -/
+theorem toUInt32_size_toNat {base size : Nat} {present : SeLe4n.ObjId → Bool}
+    {free : Array SeLe4n.ObjId} (fits : base + size < 2 ^ 32)
+    (hF : free = (rangeFreeIds base size present).toArray) :
+    free.size.toUInt32.toNat = free.size := by
+  have hL : free.size ≤ size := by subst hF; simpa using rangeFreeIds_length_le _ _ _
+  rw [Nat.toUInt32_eq, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+
 /-- **The pool of the range `[base, base + size)`**, its stack and its bytes
 handed in, each equal to the range's ids that `present` does not hold
 (`rangeFreeIds`, `rangeMember`): what lets a builder compute them in loops. -/
@@ -496,27 +559,32 @@ def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size <
     (hM : member = rangeMember base size present) : ObjIdPool where
   base := base
   size := size
-  count := free.size
+  countW := free.size.toUInt32
   fits := fits
   stack := stackOf size hw free
   member := member
   inRange x hx := rangeFreeIds_inRange (by
+    rw [toUInt32_size_toNat fits hF] at hx
     rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)] at hx
     subst hF; simpa using hx)
   nodup := by
-    rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
+    rw [toUInt32_size_toNat fits hF,
+      stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
     subst hF; simpa using rangeFreeIds_nodup base size present
   memberSize := by subst hM; simp [rangeMember]
   memberAgrees x h1 h2 := by
-    rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
+    rw [toUInt32_size_toNat fits hF,
+      stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
     subst hF hM; rw [rangeMember_agrees h1 h2, List.toList_toArray]
 
 theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
     (present : SeLe4n.ObjId → Bool) (free : Array SeLe4n.ObjId) (member : ByteArray)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) :
-    (ofRangeWith base size fits hw present free member hF hM).free = free :=
-  stackIds_stackOf (n := size) _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
+    (ofRangeWith base size fits hw present free member hF hM).free = free := by
+  show stackIds _ free.size.toUInt32.toNat = _
+  rw [toUInt32_size_toNat fits hF]
+  exact stackIds_stackOf (n := size) _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
@@ -617,6 +685,72 @@ theorem peek_not_mem_popN {p : ObjIdPool} {n i : Nat} {x : SeLe4n.ObjId} (hi : i
   | 0 => rfl
   | n + 1 => (popN_stranded p.pop n).trans (pop_stranded p)
 
+/-- An empty pool pops to itself. -/
+theorem pop_of_count_eq_zero {p : ObjIdPool} (h : p.count = 0) : p.pop = p := by
+  unfold pop; rw [dite_eq_left h]
+
+/-- A pop takes one from the count. -/
+theorem pop_count (p : ObjIdPool) : p.pop.count = p.count - 1 := by
+  unfold pop
+  split
+  · next h => rw [h]
+  · next h => exact p.countW_pred_toNat h
+
+/-- Popping an empty pool any number of times leaves it as it was. -/
+theorem popN_of_count_eq_zero {p : ObjIdPool} (h : p.count = 0) : ∀ n, p.popN n = p
+  | 0 => rfl
+  | n + 1 => by
+    show p.pop.popN n = p
+    rw [pop_of_count_eq_zero h]; exact popN_of_count_eq_zero h n
+
+/-- **A draw of more ids than are free draws them all.** -/
+theorem popN_eq_min (p : ObjIdPool) : ∀ n, p.popN n = p.popN (min n p.count)
+  | 0 => by simp
+  | n + 1 => by
+    by_cases h : p.count = 0
+    · rw [popN_of_count_eq_zero h, popN_of_count_eq_zero h]
+    · have hm : min (n + 1) p.count = min n p.pop.count + 1 := by rw [pop_count]; omega
+      rw [hm]
+      show p.pop.popN n = p.pop.popN (min n p.pop.count)
+      exact popN_eq_min p.pop n
+
+/-- **`popN` counted by a word** (WS-UC UC7): the draw counts down a word, so it
+makes no number. -/
+def popNW (p : ObjIdPool) (n : UInt32) : ObjIdPool :=
+  if h : n = 0 then p else popNW p.pop (n - 1)
+  termination_by n.toNat
+  decreasing_by
+    have : n.toNat ≠ 0 := fun e => h (UInt32.toNat_inj.mp (by simpa using e))
+    rw [UInt32.toNat_sub_of_le _ _ (UInt32.le_iff_toNat_le.mpr (by simp; omega))]; simp; omega
+
+theorem popNW_eq (p : ObjIdPool) (n : UInt32) : p.popNW n = p.popN n.toNat := by
+  induction h : n.toNat generalizing p n with
+  | zero =>
+    have : n = 0 := UInt32.toNat_inj.mp (by simpa using h)
+    subst this; unfold popNW; simp; rfl
+  | succ k ih =>
+    have hn : n ≠ 0 := fun e => by subst e; simp at h
+    rw [popNW, dite_eq_right hn]
+    have h1 : (n - 1).toNat = k := by
+      rw [UInt32.toNat_sub_of_le _ _ (UInt32.le_iff_toNat_le.mpr (by simp; omega))]; simp; omega
+    rw [ih p.pop (n - 1) h1]; rfl
+
+/-- **`popN` as compiled**: at most the free ids are drawn, so the count fits
+the pool's word. -/
+@[inline] def popNImpl (p : ObjIdPool) (n : Nat) : ObjIdPool :=
+  if n ≤ p.count then p.popNW (UInt32.ofNat n) else p.popNW p.countW
+
+@[csimp] theorem popN_eq_impl : @popN = @popNImpl := by
+  funext p n
+  unfold popNImpl
+  rw [popN_eq_min]
+  split
+  · next h =>
+    rw [popNW_eq, Nat.min_eq_left h, UInt32.toNat_ofNat', Nat.mod_eq_of_lt]
+    have := p.countW.toNat_lt; unfold count at h; omega
+  · next h =>
+    rw [popNW_eq, Nat.min_eq_right (by omega)]; rfl
+
 @[simp] theorem push_stranded (p : ObjIdPool) (x : SeLe4n.ObjId) :
     (p.push x).stranded = p.stranded := by
   unfold push; split <;> rfl
@@ -643,58 +777,126 @@ end ObjIdPool
 -- The pools of every range
 -- ============================================================================
 
+/-- **The pools of every id range**, one per range the boot configuration
+names (WS-UC UC7).  The array holds fewer than `2 ^ 32` pools, so a walk over
+it counts its index in a 32-bit word (`poolIndexWord`) that never wraps; the
+bound is carried with the array, as a table on the kernel heap carries its
+bound in its type (`LabelMap.size_lt`), because the compiled walk is joined to
+its specification for every value of this type (`poolIndexOf?_eq_code`).
+Every pools value is made by the boot (`bootIdPools`, which stops at the
+bound) or by a draw, a return or a mark, which keep the count. -/
+structure IdPools where
+  /-- The pools, by index. -/
+  toArray : Array ObjIdPool
+  /-- Fewer than `2 ^ 32` pools. -/
+  size_lt : toArray.size < 2 ^ 32
+
+namespace IdPools
+
+/-- No pools. -/
+def empty : IdPools := ⟨#[], by decide⟩
+
+@[simp] theorem empty_toArray : empty.toArray = #[] := rfl
+
+/-- **Pool `k` rewritten by `f`**, every other as it was; the count is kept.
+`Array.modify` takes the pool out of the array before `f` runs, so a uniquely
+held array and pool are updated in place. -/
+@[inline] def modify (pools : IdPools) (k : Nat) (f : ObjIdPool → ObjIdPool) : IdPools :=
+  ⟨pools.toArray.modify k f, by rw [Array.size_modify]; exact pools.size_lt⟩
+
+@[simp] theorem modify_toArray (pools : IdPools) (k : Nat) (f : ObjIdPool → ObjIdPool) :
+    (pools.modify k f).toArray = pools.toArray.modify k f := rfl
+
+instance : GetElem? IdPools Nat ObjIdPool (fun p i => i < p.toArray.size) where
+  getElem p i h := p.toArray[i]
+  getElem? p i := p.toArray[i]?
+
+/-- Pool `k` is the array's entry `k`. -/
+@[simp] theorem getElem?_toArray (pools : IdPools) (k : Nat) : pools[k]? = pools.toArray[k]? := rfl
+
+/-- Pool `k` is the array's entry `k`. -/
+@[simp] theorem getElem_toArray (pools : IdPools) (k : Nat) (h : k < pools.toArray.size) :
+    pools[k] = pools.toArray[k] := rfl
+
+/-- Below the count, pool `k` is some pool. -/
+theorem getElem?_eq_getElem (pools : IdPools) {k : Nat} (h : k < pools.toArray.size) :
+    pools[k]? = some pools[k] := Array.getElem?_eq_getElem h
+
+/-- **The pools after `modify`, pool by pool.** -/
+theorem getElem?_modify (pools : IdPools) (k : Nat) (f : ObjIdPool → ObjIdPool) (j : Nat) :
+    (pools.modify k f)[j]? = if k = j then (pools[j]?).map f else pools[j]? := by
+  simp only [getElem?_toArray, modify_toArray, Array.getElem?_modify]
+
+end IdPools
+
 /-- **The pool whose range holds `id`**, by its index: the first such, and the
 boot checks that the ranges are disjoint, so the only one. -/
-@[inline] def poolIndexOf? (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Option Nat :=
-  pools.findIdx? (·.holds id)
+@[inline] def poolIndexOf? (pools : IdPools) (id : SeLe4n.ObjId) : Option Nat :=
+  pools.toArray.findIdx? (·.holds id)
 
 /-- **`poolIndexOf?` as compiled, as a word**: an explicit walk over the
-indices from `i`, at most `fuel` of them, answering the first index whose range
-holds `id`, or `pools.size` for none.  `Array.findIdx?`'s predicate captures
-`id`, so it allocates a closure on every call, and an `Option` answer allocates
-its `some`; this loop reads each pool's range in place and allocates nothing
-(`poolIndexOf?_eq_word`). -/
-def poolIndexWord (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Nat → Nat → Nat
-  | 0, _ => pools.size
-  | fuel + 1, i =>
-    if h : i < pools.size then
-      if pools[i].holds id then i else poolIndexWord pools id fuel (i + 1)
-    else pools.size
+indices from `i`, answering the first index whose range holds `id`, or the
+pools' count for none.  The index is a 32-bit word: the pools number fewer than
+`2 ^ 32` (`IdPools.size_lt`), so it never wraps and no number is made.
+`Array.findIdx?`'s predicate captures `id`, so it allocates a closure on every
+call, and an `Option` answer allocates its `some`; this loop reads each pool's
+range in place and allocates nothing (`poolIndexOf?_eq_word`). -/
+def poolIndexWord (pools : IdPools) (id : SeLe4n.ObjId) (i : UInt32) : Nat :=
+  if h : i.toNat < pools.toArray.size then
+    if pools.toArray[i.toNat].holds id then i.toNat else poolIndexWord pools id (i + 1)
+  else pools.toArray.size
+  termination_by pools.toArray.size - i.toNat
+  decreasing_by
+    have := pools.size_lt
+    rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+    omega
 
-theorem poolIndexWord_eq (l : List ObjIdPool) (id : SeLe4n.ObjId) :
-    ∀ fuel i, fuel + i = l.length →
-      (if poolIndexWord l.toArray id fuel i < l.length
-        then some (poolIndexWord l.toArray id fuel i) else none) =
-        ((l.drop i).findIdx? (·.holds id)).map (· + i)
-  | 0, i, h => by simp [poolIndexWord, show i = l.length by omega]
-  | fuel + 1, i, h => by
-    have hi : i < l.length := by omega
-    unfold poolIndexWord
-    rw [dite_eq_left (by simpa using hi), List.drop_eq_getElem_cons hi, List.findIdx?_cons]
-    simp only [List.getElem_toArray]
-    split
-    · simp
-    · rw [poolIndexWord_eq l id fuel (i + 1) (by omega), Option.map_map]
-      congr 1; funext j; simp only [Function.comp_apply]; omega
+theorem poolIndexWord_eq (pools : IdPools) (id : SeLe4n.ObjId) :
+    ∀ (n : Nat) (i : UInt32), pools.toArray.size - i.toNat = n →
+      i.toNat ≤ pools.toArray.size →
+      (if poolIndexWord pools id i < pools.toArray.size
+        then some (poolIndexWord pools id i) else none) =
+        ((pools.toArray.toList.drop i.toNat).findIdx? (·.holds id)).map (· + i.toNat)
+  | n, i, hn, hle => by
+    by_cases hi : i.toNat < pools.toArray.size
+    · have hl : i.toNat < pools.toArray.toList.length := by simpa using hi
+      rw [poolIndexWord, dite_eq_left hi, List.drop_eq_getElem_cons hl, List.findIdx?_cons]
+      simp only [Array.getElem_toList]
+      split
+      · simp
+      · have hs := pools.size_lt
+        have h1 : (i + 1).toNat = i.toNat + 1 := by
+          rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+        have := poolIndexWord_eq pools id (pools.toArray.size - (i + 1).toNat) (i + 1) rfl
+          (by omega)
+        rw [this, h1, Option.map_map]
+        congr 1; funext j; simp only [Function.comp_apply]; omega
+    · have he : i.toNat = pools.toArray.size := by omega
+      rw [poolIndexWord, dite_eq_right hi, he,
+        show pools.toArray.size = pools.toArray.toList.length by simp, List.drop_length]
+      simp
+  termination_by n => n
+  decreasing_by
+    all_goals (have := pools.size_lt; subst hn
+               rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]; omega)
 
 /-- **`poolIndexOf?` is the word walk**: the index it answers, when below the
 pools' count. -/
-theorem poolIndexOf?_eq_word (pools : Array ObjIdPool) (id : SeLe4n.ObjId) :
+theorem poolIndexOf?_eq_word (pools : IdPools) (id : SeLe4n.ObjId) :
     poolIndexOf? pools id =
-      if poolIndexWord pools id pools.size 0 < pools.size
-        then some (poolIndexWord pools id pools.size 0) else none := by
-  rcases pools with ⟨l⟩
-  have h := poolIndexWord_eq l id l.length 0 (by simp)
-  rw [show (⟨l⟩ : Array ObjIdPool) = l.toArray from rfl, List.size_toArray, h]
+      if poolIndexWord pools id 0 < pools.toArray.size
+        then some (poolIndexWord pools id 0) else none := by
+  rw [poolIndexWord_eq pools id _ 0 rfl (by simp)]
+  rcases pools with ⟨⟨l⟩, _⟩
   simp [poolIndexOf?]
 
 /-- **`poolIndexOf?` as compiled**: the word walk, its answer wrapped, so
 every body that still reads `poolIndexOf?` runs the closure-free walk
 (`poolIndexOf?_eq_code`); the kernel's draws and returns read the word itself
 (`windowObjIdCode` and its siblings below). -/
-@[inline] def poolIndexOfCode (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Option Nat :=
-  let w := poolIndexWord pools id pools.size 0
-  if w < pools.size then some w else none
+@[inline] def poolIndexOfCode (pools : IdPools) (id : SeLe4n.ObjId) : Option Nat :=
+  let w := poolIndexWord pools id 0
+  if w < pools.toArray.size then some w else none
 
 @[csimp] theorem poolIndexOf?_eq_code : @poolIndexOf? = @poolIndexOfCode := by
   funext pools id; exact poolIndexOf?_eq_word pools id
@@ -705,7 +907,7 @@ the sentinel (id 0) a window reads beyond the pool's free ids
 (`windowObjId_lt_windowIdBound`).  It bounds every child id below `2 ^ 32`
 (`windowIdBound_lt_two_pow_32`), the width a ring link stores.  Proofs read it;
 nothing compiled does. -/
-noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
+noncomputable def windowIdBound (pools : IdPools) (untypedId : SeLe4n.ObjId) : Nat :=
   match poolIndexOf? pools untypedId with
   | none => 1
   | some k => match pools[k]? with
@@ -716,7 +918,7 @@ noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.Ob
 draws**: entry `i` below the top of the pool whose range holds the untyped's
 id, or `none` when no range holds it or the pool has fewer than `i + 1` free
 ids. -/
-noncomputable def drawnObjId? (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : Nat) :
+noncomputable def drawnObjId? (pools : IdPools) (untypedId : SeLe4n.ObjId) (i : Nat) :
     Option SeLe4n.ObjId :=
   match poolIndexOf? pools untypedId with
   | none => none
@@ -728,8 +930,8 @@ noncomputable def drawnObjId? (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjI
 drawn its ids**: that pool popped `n` times, every other as it was.
 `Array.modify` takes the pool out of the array before it pops it, so a
 uniquely held array is updated in place. -/
-noncomputable def drawObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :
-    Array ObjIdPool :=
+noncomputable def drawObjIds (pools : IdPools) (untypedId : SeLe4n.ObjId) (n : Nat) :
+    IdPools :=
   match poolIndexOf? pools untypedId with
   | none => pools
   | some k => pools.modify k (·.popN n)
@@ -738,21 +940,21 @@ noncomputable def drawObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId
 the pool whose range holds it, when it is not already free there
 (`ObjIdPool.push`, a constant-time membership read), every other pool as it
 was.  `Array.modify` updates a uniquely held array in place. -/
-noncomputable def returnObjId (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
+noncomputable def returnObjId (pools : IdPools) (x : SeLe4n.ObjId) : IdPools :=
   match poolIndexOf? pools x with
   | none => pools
   | some k => pools.modify k (·.push x)
 
 /-- **The pools once object `x` is left stranded** (`ObjIdPool.stranded`): the
 pool whose range holds it is marked, every other as it was. -/
-noncomputable def strandObjId (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
+noncomputable def strandObjId (pools : IdPools) (x : SeLe4n.ObjId) : IdPools :=
   match poolIndexOf? pools x with
   | none => pools
   | some k => pools.modify k ObjIdPool.strand
 
 /-- **Whether the range holding `id` has a stranded object**
 (`ObjIdPool.stranded`); an id outside every range is in none that has. -/
-noncomputable def strandedAt (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
+noncomputable def strandedAt (pools : IdPools) (id : SeLe4n.ObjId) : Bool :=
   match poolIndexOf? pools id with
   | none => false
   | some k => match pools[k]? with
@@ -761,7 +963,7 @@ noncomputable def strandedAt (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Boo
 
 /-- **A window's drawn ids are distinct**: two positions drawing one id are one
 position. -/
-theorem drawnObjId?_injective {pools : Array ObjIdPool} {untypedId x : SeLe4n.ObjId}
+theorem drawnObjId?_injective {pools : IdPools} {untypedId x : SeLe4n.ObjId}
     {i j : Nat} (hi : drawnObjId? pools untypedId i = some x)
     (hj : drawnObjId? pools untypedId j = some x) : i = j := by
   unfold drawnObjId? at hi hj
@@ -776,7 +978,7 @@ theorem drawnObjId?_injective {pools : Array ObjIdPool} {untypedId x : SeLe4n.Ob
 
 /-- **How many ids a window carved out of `untypedId` can draw**: the free ids
 of the pool whose range holds the untyped's id, `0` when no range holds it. -/
-noncomputable def drawableObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
+noncomputable def drawableObjIds (pools : IdPools) (untypedId : SeLe4n.ObjId) : Nat :=
   match poolIndexOf? pools untypedId with
   | none => 0
   | some k => match pools[k]? with
@@ -786,12 +988,12 @@ noncomputable def drawableObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.O
 /-- **The id object `i` of a window carved out of `untypedId` takes**: its draw
 (`drawnObjId?`), read only below `drawableObjIds`, where it is always some id
 (`drawnObjId?_eq_windowObjId`). -/
-noncomputable def windowObjId (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (i : Nat) :
+noncomputable def windowObjId (pools : IdPools) (untypedId : SeLe4n.ObjId) (i : Nat) :
     SeLe4n.ObjId :=
   (drawnObjId? pools untypedId i).getD SeLe4n.ObjId.sentinel
 
 /-- Below `drawableObjIds`, a window's draw is some id: `windowObjId`'s. -/
-theorem drawnObjId?_eq_windowObjId {pools : Array ObjIdPool} {untypedId : SeLe4n.ObjId}
+theorem drawnObjId?_eq_windowObjId {pools : IdPools} {untypedId : SeLe4n.ObjId}
     {i : Nat} (h : i < drawableObjIds pools untypedId) :
     drawnObjId? pools untypedId i = some (windowObjId pools untypedId i) := by
   unfold windowObjId
@@ -812,7 +1014,7 @@ theorem drawnObjId?_eq_windowObjId {pools : Array ObjIdPool} {untypedId : SeLe4n
       rfl
 
 /-- **A window's ids are distinct** below `drawableObjIds`. -/
-theorem windowObjId_injective {pools : Array ObjIdPool} {untypedId : SeLe4n.ObjId}
+theorem windowObjId_injective {pools : IdPools} {untypedId : SeLe4n.ObjId}
     {i j : Nat} (hi : i < drawableObjIds pools untypedId) (hj : j < drawableObjIds pools untypedId)
     (h : windowObjId pools untypedId i = windowObjId pools untypedId j) : i = j :=
   drawnObjId?_injective (drawnObjId?_eq_windowObjId hi)
@@ -821,7 +1023,7 @@ theorem windowObjId_injective {pools : Array ObjIdPool} {untypedId : SeLe4n.ObjI
 /-- **Every id a window draws is below `windowIdBound`**: a draw is a free id
 of the pool, inside its range (`ObjIdPool.inRange`); past the pool's free ids
 the window reads the sentinel, id 0. -/
-theorem windowObjId_lt_windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId)
+theorem windowObjId_lt_windowIdBound (pools : IdPools) (untypedId : SeLe4n.ObjId)
     (i : Nat) : (windowObjId pools untypedId i).toNat < windowIdBound pools untypedId := by
   have h0 : SeLe4n.ObjId.sentinel.toNat = 0 := rfl
   unfold windowObjId drawnObjId? windowIdBound
@@ -843,39 +1045,79 @@ theorem windowObjId_lt_windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe
 
 /-- **`windowObjId` as compiled**: the word walk's pool, its entry `i` below
 the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
-@[inline] def windowObjIdCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId)
+@[inline] def windowObjIdCode (pools : IdPools) (untypedId : SeLe4n.ObjId)
     (i : Nat) : SeLe4n.ObjId :=
-  let k := poolIndexWord pools untypedId pools.size 0
-  if hk : k < pools.size then
+  let k := poolIndexWord pools untypedId 0
+  if hk : k < pools.toArray.size then
     let p := pools[k]
-    if i < p.count then stackId p.stack (p.count - 1 - i) else SeLe4n.ObjId.sentinel
+    if i < p.count then stackId p.stack (p.topIndexW i.toUInt32) else SeLe4n.ObjId.sentinel
   else SeLe4n.ObjId.sentinel
 
 @[csimp] theorem windowObjId_eq_code : @windowObjId = @windowObjIdCode := by
   funext pools u i
   unfold windowObjId windowObjIdCode drawnObjId?
   rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk, ObjIdPool.peek]
-    split <;> rfl
+  by_cases hk : poolIndexWord pools u 0 < pools.toArray.size
+  · simp only [ite_eq_left hk, dite_eq_left hk, IdPools.getElem?_eq_getElem pools hk, ObjIdPool.peek]
+    split
+    · next hi =>
+      rw [ObjIdPool.topIndexW_eq _ (by rw [ObjIdPool.toUInt32_toNat_of_lt_count _ hi]; exact hi),
+        ObjIdPool.toUInt32_toNat_of_lt_count _ hi]; rfl
+    · rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]; rfl
 
+/-- **`windowObjId` at a word index** (WS-UC UC7): the window's loops count in
+words, so the index is one and no number is made (`windowObjIdW_eq`). -/
+@[inline] def windowObjIdW (pools : IdPools) (untypedId : SeLe4n.ObjId)
+    (i : UInt64) : SeLe4n.ObjId :=
+  let k := poolIndexWord pools untypedId 0
+  if hk : k < pools.toArray.size then
+    let p := pools[k]
+    if i < p.countW.toUInt64 then stackId p.stack (p.topIndexW i.toUInt32)
+    else SeLe4n.ObjId.sentinel
+  else SeLe4n.ObjId.sentinel
+
+theorem windowObjIdW_eq (pools : IdPools) (untypedId : SeLe4n.ObjId) (i : UInt64) :
+    windowObjIdW pools untypedId i = windowObjId pools untypedId i.toNat := by
+  rw [windowObjId_eq_code]
+  unfold windowObjIdW windowObjIdCode
+  dsimp only
+  split
+  · next hk =>
+    have hc : pools[poolIndexWord pools untypedId 0].countW.toUInt64.toNat =
+        pools[poolIndexWord pools untypedId 0].count := by
+      rw [UInt32.toNat_toUInt64]; rfl
+    by_cases hi : i.toNat < pools[poolIndexWord pools untypedId 0].count
+    · have hi' : i < pools[poolIndexWord pools untypedId 0].countW.toUInt64 :=
+        UInt64.lt_iff_toNat_lt.mpr (by rw [hc]; exact hi)
+      have hj : i.toUInt32.toNat = i.toNat := by
+        have hlt : pools[poolIndexWord pools untypedId 0].count < 2 ^ 32 :=
+          UInt32.toNat_lt _
+        rw [UInt64.toNat_toUInt32, Nat.mod_eq_of_lt (by omega)]
+      have hj' : i.toNat.toUInt32 = i.toUInt32 := UInt32.toNat_inj.mp (by
+        rw [hj, ObjIdPool.toUInt32_toNat_of_lt_count _ hi])
+      rw [ite_eq_left hi', ite_eq_left hi, hj']
+    · have hi' : ¬ i < pools[poolIndexWord pools untypedId 0].countW.toUInt64 :=
+        fun h => hi (by have := UInt64.lt_iff_toNat_lt.mp h; rw [hc] at this; exact this)
+      rw [ite_eq_right hi', ite_eq_right hi]
+  · rfl
+
 /-- **`drawableObjIds` as compiled.** -/
-@[inline] def drawableObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
-  let k := poolIndexWord pools untypedId pools.size 0
-  if hk : k < pools.size then pools[k].count else 0
+@[inline] def drawableObjIdsCode (pools : IdPools) (untypedId : SeLe4n.ObjId) : Nat :=
+  let k := poolIndexWord pools untypedId 0
+  if hk : k < pools.toArray.size then pools[k].count else 0
 
 @[csimp] theorem drawableObjIds_eq_code : @drawableObjIds = @drawableObjIdsCode := by
   funext pools u
   unfold drawableObjIds drawableObjIdsCode
   rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]; rfl
+  by_cases hk : poolIndexWord pools u 0 < pools.toArray.size
+  · simp only [ite_eq_left hk, dite_eq_left hk, IdPools.getElem?_eq_getElem pools hk]; rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]
 
 /-- WS-WQ WQ3.2: **every window id bound fits a 32-bit code**: a pool's range
 ends below `2^32` (`ObjIdPool.fits`). -/
-theorem windowIdBound_lt_two_pow_32 (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) :
+theorem windowIdBound_lt_two_pow_32 (pools : IdPools) (untypedId : SeLe4n.ObjId) :
     windowIdBound pools untypedId < 2 ^ 32 := by
   unfold windowIdBound
   split
@@ -885,56 +1127,56 @@ theorem windowIdBound_lt_two_pow_32 (pools : Array ObjIdPool) (untypedId : SeLe4
     · next p _ => have := p.fits; omega
 
 /-- **`drawObjIds` as compiled.** -/
-@[noinline] def drawObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :
-    Array ObjIdPool :=
-  let k := poolIndexWord pools untypedId pools.size 0
-  if k < pools.size then pools.modify k (·.popN n) else pools
+@[noinline] def drawObjIdsCode (pools : IdPools) (untypedId : SeLe4n.ObjId) (n : Nat) :
+    IdPools :=
+  let k := poolIndexWord pools untypedId 0
+  if k < pools.toArray.size then pools.modify k (·.popN n) else pools
 
 @[csimp] theorem drawObjIds_eq_code : @drawObjIds = @drawObjIdsCode := by
   funext pools u n
   unfold drawObjIds drawObjIdsCode
   rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
+  by_cases hk : poolIndexWord pools u 0 < pools.toArray.size
   · simp only [ite_eq_left hk]
   · simp only [ite_eq_right hk]
 
 /-- **`returnObjId` as compiled.** -/
-@[noinline] def returnObjIdCode (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
-  let k := poolIndexWord pools x pools.size 0
-  if k < pools.size then pools.modify k (·.push x) else pools
+@[noinline] def returnObjIdCode (pools : IdPools) (x : SeLe4n.ObjId) : IdPools :=
+  let k := poolIndexWord pools x 0
+  if k < pools.toArray.size then pools.modify k (·.push x) else pools
 
 @[csimp] theorem returnObjId_eq_code : @returnObjId = @returnObjIdCode := by
   funext pools x
   unfold returnObjId returnObjIdCode
   rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools x pools.size 0 < pools.size
+  by_cases hk : poolIndexWord pools x 0 < pools.toArray.size
   · simp only [ite_eq_left hk]
   · simp only [ite_eq_right hk]
 
 /-- **`strandObjId` as compiled.** -/
-@[noinline] def strandObjIdCode (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
-  let k := poolIndexWord pools x pools.size 0
-  if k < pools.size then pools.modify k ObjIdPool.strand else pools
+@[noinline] def strandObjIdCode (pools : IdPools) (x : SeLe4n.ObjId) : IdPools :=
+  let k := poolIndexWord pools x 0
+  if k < pools.toArray.size then pools.modify k ObjIdPool.strand else pools
 
 @[csimp] theorem strandObjId_eq_code : @strandObjId = @strandObjIdCode := by
   funext pools x
   unfold strandObjId strandObjIdCode
   rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools x pools.size 0 < pools.size
+  by_cases hk : poolIndexWord pools x 0 < pools.toArray.size
   · simp only [ite_eq_left hk]
   · simp only [ite_eq_right hk]
 
 /-- **`strandedAt` as compiled.** -/
-@[inline] def strandedAtCode (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
-  let k := poolIndexWord pools id pools.size 0
-  if hk : k < pools.size then pools[k].stranded else false
+@[inline] def strandedAtCode (pools : IdPools) (id : SeLe4n.ObjId) : Bool :=
+  let k := poolIndexWord pools id 0
+  if hk : k < pools.toArray.size then pools[k].stranded else false
 
 @[csimp] theorem strandedAt_eq_code : @strandedAt = @strandedAtCode := by
   funext pools id
   unfold strandedAt strandedAtCode
   rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools id pools.size 0 < pools.size
-  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]
+  by_cases hk : poolIndexWord pools id 0 < pools.toArray.size
+  · simp only [ite_eq_left hk, dite_eq_left hk, IdPools.getElem?_eq_getElem pools hk]
   · simp only [ite_eq_right hk, dite_eq_right hk]
 
 -- ============================================================================
@@ -943,28 +1185,28 @@ theorem windowIdBound_lt_two_pow_32 (pools : Array ObjIdPool) (untypedId : SeLe4
 
 /-- **The pools after a draw, pool by pool**: the untyped's pool drawn `n`
 times, every other as it was. -/
-theorem drawObjIds_getElem? (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n k : Nat) :
+theorem drawObjIds_getElem? (pools : IdPools) (untypedId : SeLe4n.ObjId) (n k : Nat) :
     (drawObjIds pools untypedId n)[k]? =
       (pools[k]?).map fun p => if poolIndexOf? pools untypedId = some k then p.popN n else p := by
   unfold drawObjIds
   split
   · next h => simp [h]
   · next k' h =>
-    rw [Array.getElem?_modify, h]
+    rw [IdPools.getElem?_modify, h]
     by_cases e : k' = k
     · subst e; simp
     · simp [e]
 
 /-- **The pools after a return, pool by pool**: the pool whose range holds
 `x` with `x` pushed, every other as it was. -/
-theorem returnObjId_getElem? (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+theorem returnObjId_getElem? (pools : IdPools) (x : SeLe4n.ObjId) (k : Nat) :
     (returnObjId pools x)[k]? =
       (pools[k]?).map fun p => if poolIndexOf? pools x = some k then p.push x else p := by
   unfold returnObjId
   split
   · next h => simp [h]
   · next k' h =>
-    rw [Array.getElem?_modify, h]
+    rw [IdPools.getElem?_modify, h]
     by_cases e : k' = k
     · subst e; simp
     · simp [e]
@@ -973,39 +1215,39 @@ theorem returnObjId_getElem? (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : N
 @[inline] def ObjIdPool.extent (p : ObjIdPool) : Nat × Nat := (p.base, p.size)
 
 /-- **A draw keeps every pool's range.** -/
-theorem drawObjIds_extent (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n k : Nat) :
+theorem drawObjIds_extent (pools : IdPools) (untypedId : SeLe4n.ObjId) (n k : Nat) :
     ((drawObjIds pools untypedId n)[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent := by
   rw [drawObjIds_getElem?, Option.map_map]
   congr 1; funext p; simp only [Function.comp_apply, ObjIdPool.extent]; split <;> simp
 
 /-- **A return keeps every pool's range.** -/
-theorem returnObjId_extent (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+theorem returnObjId_extent (pools : IdPools) (x : SeLe4n.ObjId) (k : Nat) :
     ((returnObjId pools x)[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent := by
   rw [returnObjId_getElem?, Option.map_map]
   congr 1; funext p; simp only [Function.comp_apply, ObjIdPool.extent]; split <;> simp
 
 /-- **The pools after a mark, pool by pool**: the pool whose range holds `x`
 marked, every other as it was. -/
-theorem strandObjId_getElem? (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+theorem strandObjId_getElem? (pools : IdPools) (x : SeLe4n.ObjId) (k : Nat) :
     (strandObjId pools x)[k]? =
       (pools[k]?).map fun p => if poolIndexOf? pools x = some k then p.strand else p := by
   unfold strandObjId
   split
   · next h => simp [h]
   · next k' h =>
-    rw [Array.getElem?_modify, h]
+    rw [IdPools.getElem?_modify, h]
     by_cases e : k' = k
     · subst e; simp
     · simp [e]
 
 /-- **A mark keeps every pool's range.** -/
-theorem strandObjId_extent (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+theorem strandObjId_extent (pools : IdPools) (x : SeLe4n.ObjId) (k : Nat) :
     ((strandObjId pools x)[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent := by
   rw [strandObjId_getElem?, Option.map_map]
   congr 1; funext p; simp only [Function.comp_apply, ObjIdPool.extent]; split <;> simp
 
 /-- **A mark keeps every pool's free ids.** -/
-theorem strandObjId_free (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+theorem strandObjId_free (pools : IdPools) (x : SeLe4n.ObjId) (k : Nat) :
     ((strandObjId pools x)[k]?).map ObjIdPool.free = (pools[k]?).map ObjIdPool.free := by
   rw [strandObjId_getElem?, Option.map_map]
   congr 1; funext p; simp only [Function.comp_apply]; split <;> simp
@@ -1016,8 +1258,8 @@ theorem strandObjId_free (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) 
 
 /-- **WS-SX SX53.1 part 3 (D87): how many ids the pools hold free**, all ranges
 together: the objects a retype can still add. -/
-noncomputable def idPoolsFreeCount (pools : Array ObjIdPool) : Nat :=
-  (pools.toList.map fun p => p.free.size).sum
+noncomputable def idPoolsFreeCount (pools : IdPools) : Nat :=
+  (pools.toArray.toList.map fun p => p.free.size).sum
 
 /-- A sum over a list with one entry rewritten moves by that entry's change. -/
 theorem sum_map_modify {α : Type} (g : α → Nat) (f : α → α) :
@@ -1052,7 +1294,7 @@ theorem ObjIdPool.push_free_size_le (p : ObjIdPool) (x : SeLe4n.ObjId) :
 
 /-- **A window's draw takes exactly its ids out of the pools**: below
 `drawableObjIds`, the pools hold `n` fewer free ids. -/
-theorem drawObjIds_freeCount {pools : Array ObjIdPool} {untypedId : SeLe4n.ObjId} {n : Nat}
+theorem drawObjIds_freeCount {pools : IdPools} {untypedId : SeLe4n.ObjId} {n : Nat}
     (h : n ≤ drawableObjIds pools untypedId) :
     idPoolsFreeCount (drawObjIds pools untypedId n) + n = idPoolsFreeCount pools := by
   unfold drawableObjIds at h
@@ -1062,7 +1304,7 @@ theorem drawObjIds_freeCount {pools : Array ObjIdPool} {untypedId : SeLe4n.ObjId
   · next k hk =>
     rw [hk] at h
     simp only at h
-    rw [Array.toList_modify]
+    rw [IdPools.modify_toArray, Array.toList_modify]
     cases hp : pools[k]? with
     | none =>
       rw [hp] at h; simp only [Nat.le_zero] at h; subst h
@@ -1072,37 +1314,38 @@ theorem drawObjIds_freeCount {pools : Array ObjIdPool} {untypedId : SeLe4n.ObjId
     | some p =>
       rw [hp] at h
       simp only [ObjIdPool.available, ← ObjIdPool.free_size] at h
-      have hl : pools.toList[k]? = some p := by simpa using hp
-      have := sum_map_modify (fun q : ObjIdPool => q.free.size) (·.popN n) pools.toList k p hl
+      have hl : pools.toArray.toList[k]? = some p := by simpa using hp
+      have := sum_map_modify (fun q : ObjIdPool => q.free.size) (·.popN n) pools.toArray.toList k p hl
       simp only [ObjIdPool.popN_free_size] at this
       omega
 
 /-- **A return frees at most the id it returns.** -/
-theorem returnObjId_freeCount_le (pools : Array ObjIdPool) (x : SeLe4n.ObjId) :
+theorem returnObjId_freeCount_le (pools : IdPools) (x : SeLe4n.ObjId) :
     idPoolsFreeCount (returnObjId pools x) ≤ idPoolsFreeCount pools + 1 := by
   unfold returnObjId idPoolsFreeCount
   split
   · omega
   · next k _ =>
-    rw [Array.toList_modify]
-    cases hp : pools.toList[k]? with
+    rw [IdPools.modify_toArray, Array.toList_modify]
+    cases hp : pools.toArray.toList[k]? with
     | none =>
       rw [List.modify_eq_self (by simpa using List.getElem?_eq_none_iff.mp hp)]
       omega
     | some p =>
-      have h1 : ((pools.toList.modify k (·.push x)).map (fun q : ObjIdPool => q.free.size)).sum +
+      have h1 : ((pools.toArray.toList.modify k (·.push x)).map (fun q : ObjIdPool => q.free.size)).sum +
           p.free.size =
-          (pools.toList.map (fun q : ObjIdPool => q.free.size)).sum + (p.push x).free.size :=
-        sum_map_modify (fun q : ObjIdPool => q.free.size) (·.push x) pools.toList k p hp
+          (pools.toArray.toList.map (fun q : ObjIdPool => q.free.size)).sum + (p.push x).free.size :=
+        sum_map_modify (fun q : ObjIdPool => q.free.size) (·.push x) pools.toArray.toList k p hp
       have := ObjIdPool.push_free_size_le p x
       omega
 
 /-- **A mark frees no id.** -/
-theorem strandObjId_freeCount (pools : Array ObjIdPool) (x : SeLe4n.ObjId) :
+theorem strandObjId_freeCount (pools : IdPools) (x : SeLe4n.ObjId) :
     idPoolsFreeCount (strandObjId pools x) = idPoolsFreeCount pools := by
-  have h : (strandObjId pools x).toList.map ObjIdPool.free = pools.toList.map ObjIdPool.free :=
+  have h : (strandObjId pools x).toArray.toList.map ObjIdPool.free =
+      pools.toArray.toList.map ObjIdPool.free :=
     List.ext_getElem? fun k => by
-      simpa only [List.getElem?_map, Array.getElem?_toList] using strandObjId_free pools x k
+      simpa only [List.getElem?_map, Array.getElem?_toList, IdPools.getElem?_toArray] using strandObjId_free pools x k
   have hf : ∀ l : List ObjIdPool, l.map (fun p => p.free.size) =
       (l.map ObjIdPool.free).map Array.size := fun l => by rw [List.map_map]; rfl
   unfold idPoolsFreeCount; rw [hf, hf, h]

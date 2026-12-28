@@ -4,7 +4,7 @@
 > assume.  Moved verbatim from `CLAUDE.md` (and its former `AGENTS.md` mirror) so the
 > auto-loaded agent guidance stays small; only relative link targets were
 > rewritten.  The sections for **closed** workstreams (WS-RA, WS-OD, WS-RM,
-> WS-HP, WS-LC, WS-ZA, WS-RB, WS-WQ) are archived verbatim in
+> WS-HP, WS-LC, WS-ZA, WS-RB, WS-WQ, WS-KI) are archived verbatim in
 > [`docs/dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md`](../dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md).
 > Workstream status is canonical in
 > [`docs/REGISTERED_DEBT.md`](../REGISTERED_DEBT.md); per-version detail is in
@@ -118,7 +118,12 @@ and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default take
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
 closes. UC6 landed at `v0.37.207` (no kernel path grows the object store).
-UC7 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
+UC7 landed at `v0.37.216`: every kind is charged its honest size (the smallest
+power of two, at least 512 B, holding its cells and range header), the ABI's
+size table is held to the compiled kernel by a boundary probe, and the retype
+window's and the id pools' arithmetic is words (`IdPools` carries its
+fewer-than-`2 ^ 32` count in its type). New code assumes those sizes, and a
+pools value made anywhere keeps the bound. UC8 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
 fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
 heap's free bytes open between domains. The plan was refreshed, and the object
@@ -575,7 +580,7 @@ marked by `invocationPreemptible`; a page table is found by walking the entries
 from its root (`walkTable`), the only record of it, and new code
 adds no list whose length a user program sets.
 
-### WS-PK The invariant across entries — PLANNED (registered v0.37.36 by WS-SX SX8, owner decision D29; opens after WS-KI; WS-CK's CK1 and WS-FZ's FZ1 and FZ2 merged into it, the owner's decision of 2026-12-26)
+### WS-PK The invariant across entries — PLANNED (registered v0.37.36 by WS-SX SX8, owner decision D29; opens next in the queue now that WS-KI closed at v0.37.217; WS-CK's CK1 and WS-FZ's FZ1 and FZ2 merged into it, the owner's decision of 2026-12-26)
 
 `ipcReachable` (the IPC bundle, `objects.invExt`, the donation-chain facts,
 `replyCallerLinkageReciprocal` among them) is proved across one transition but
@@ -600,49 +605,6 @@ needs a chain fact takes it as a premise read off the state the step runs from
 committing entry is checked before the first write, and the state-hold gate
 refuses a new hold; no frozen operation and no second representation, so a
 kernel transition is written once, over `SystemState`.
-
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202; KI4 step 4 v0.37.208)
-
-SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
-`SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
-`_auto` constants are compiled into the archive. The compiled-reach gate pins
-them shrink-only (`scripts/compiled_reach_pins.json`). KI1 stopped the boot
-calling Lean's module initializers, which had kept every constant of every
-module in the image: the archive builder's `lean_initialize_live_constants`
-initializes only the constants kernel code reads, and the linked images carry
-nothing outside the roots' call graph (the survivor pin is retired). KI2
-moves derived instances of kernel types off the kernel's modules (its first
-part, at v0.37.191, moved every `Repr`/`ToString` and the comparison and
-default instances nothing kernel-side names to `SeLe4n.Testing.ObjectRepr` and
-`SeLe4n.Testing.ObjectComparison`; a new kernel type adds such instances
-there, never in a kernel module; its second part, at v0.37.196, made the
-instances only proofs name `noncomputable`, with computable copies for the
-suites in the testing module). KI3 (v0.37.196) gave the gate a class for the
-code Lean marks compile-time (`isMarkedMeta`: autoParam scripts, tactic syntax,
-macro rules), and KI4's first step exempted the eliminators Lean generates for
-every inductive (`isAuxRecursor`); its second step did the same for the
-enumeration decoders the `DecidableEq` derivation compiles (`T.ofNat`, read
-from the theorem `T.ofNat_ctorIdx` beside it); all are refused in reached code
-and in the image. Its third step (v0.37.202) emptied the `unreached` list: the
-gate reads each test executable before optimisation, so kernel code a suite
-runs only through inlining is on the suite-only list. Its fourth step
-(v0.37.208) gave the tests generated copies: `SeLe4n.Testing.SpecCopies`
-(`test_copy_all`) copies every kernel definition with no compiled form into a
-`TestCopy` constant joined to it by an `rfl` `@[csimp]`, and the suites, the
-harness and the probes import it while no kernel module does, so about 1,300
-definitions only proofs and tests need are `noncomputable` (`classTwoOnly`
-912 → 158). KI4 step 5 takes the ghost lock brackets out of the compiled
-entries' code and replaces the derived equality instances the rest hold. Plan:
-[`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
-**Standing constraints for new code:** a new compiled declaration of the
-kernel image is reached from its roots or is on a pin with its reason; the
-pins only shrink; nothing the HAL names is excluded; the HAL calls no module
-initializer, and a constant kernel code reads is initialized by the builder's
-initializer, never by hand. A new instance of a kernel type that only proofs
-use is `noncomputable` (`decEqVia` for equality), its computable copy in
-`SeLe4n.Testing.ObjectComparison` if a suite runs it. A specification only
-proofs and tests use is `noncomputable`; tests reach it through its generated
-copy, so never keep it computable for a suite.
 
 ### WS-UR Uncached RAM for devices that do not snoop the caches — PLANNED (registered v0.37.213; after WS-CB, before WS-ET and v1.0.0, the owner's placement, 2026-12-27)
 
@@ -851,6 +813,7 @@ in the same change.
 | WS-ZA ZA5.4 parts 11–41 | [`UNTYPED_RESET_PLAN.md`](../dev_history/planning/UNTYPED_RESET_PLAN.md); part *n* is the plan's row *n* (`WS-ZA ZA5.4 part 24`) | v0.37.0 |
 | WS-RB | [`RPI5_MACHINE_BOOT_PLAN.md`](../dev_history/planning/RPI5_MACHINE_BOOT_PLAN.md) | v0.37.30 |
 | WS-WQ | [`WAIT_QUEUE_PLAN.md`](../dev_history/planning/WAIT_QUEUE_PLAN.md) | v0.37.210 |
+| WS-KI | [`KERNEL_IMAGE_PLAN.md`](../dev_history/planning/KERNEL_IMAGE_PLAN.md) | v0.37.217 |
 
 WS-SM's open phase, SM10, keeps its plan under `docs/planning/` (see
 **Plans** above).  WS-RC's other phases are in the live
@@ -2688,6 +2651,23 @@ Plan: [`docs/planning/SMP_BOOT_PATH_PLAN.md`](../../docs/planning/SMP_BOOT_PATH_
 These are *current facts about the tree*, not history — they change what new
 code may assume:
 
+- **The kernel image holds only kernel code (WS-KI, closed `v0.37.217`).**
+  A compiled declaration of a kernel-image module is reached from the
+  image's roots or is exempt by a class the compiled-reach gate reads from
+  Lean's own marking (inline copies, compiler-derived copies, compile-time
+  code, eliminators, foreign-function adapters, enumeration decoders); both
+  lists of `scripts/compiled_reach_pins.json` are empty and only shrink.  No
+  post-boot root (every image `@[export]` but `lean_kernel_main*`) reaches a
+  declaration whose type names `IntermediateState` or `PlatformConfig`.  The
+  HAL calls no module initializer; a constant kernel code reads is
+  initialized by the archive builder's `lean_initialize_live_constants`,
+  never by hand.  A `Repr`, `ToString` or other instance of a kernel type
+  only tests use lives in `SeLe4n.Testing.ObjectRepr` /
+  `SeLe4n.Testing.ObjectComparison`; one only proofs use is `noncomputable`
+  (`decEqVia`, a written-out instance or `deriving noncomputable instance`).
+  A specification only proofs and tests use is `noncomputable`, and tests
+  reach it through its generated copy (`test_copy_all`, `test_copy`), so
+  never keep it computable for a suite.
 - **Every wait queue and run queue is a ring through one packed link pair
   per thread (WS-WQ, closed `v0.37.210`).**  The pair belongs to whichever
   queue the thread state names: a thread on a wait ring (`ringWait?` some) is

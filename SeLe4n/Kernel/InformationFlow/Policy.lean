@@ -2237,7 +2237,7 @@ def legacyDomainFlows : Option SecurityLabel → Option SecurityLabel → Bool
 @[simp] theorem legacyDomainFlows_none_right (s : Option SecurityLabel) :
     legacyDomainFlows s none = false := by cases s <;> rfl
 
-def DomainFlowPolicy.legacyLattice : DomainFlowPolicy :=
+@[inline] def DomainFlowPolicy.legacyLattice : DomainFlowPolicy :=
   { canFlow := fun src dst =>
       decide (src = dst) ||
         legacyDomainFlows (unembedLegacyDomain src) (unembedLegacyDomain dst) }

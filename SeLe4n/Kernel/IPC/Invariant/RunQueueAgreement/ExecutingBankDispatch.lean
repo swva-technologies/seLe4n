@@ -179,9 +179,12 @@ theorem tcbResume_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sys
   exact Q.bankAgree (.refl _) (F.bankAgree hA)
 
 /-- **The restart keeps the agreement**: a stopped thread's resume as above; an
-IPC-blocked thread's suspend keeps it through its prefix and scheduling point,
-and the resume after it as above, from the run-queue invariants the suspend
-keeps; a running thread's restart writes nothing. -/
+IPC-blocked thread's `cancelIPC` writes only that thread, which no core runs,
+and keeps the core's current thread and bank, so it is a prefix with no
+scheduling point; the resume after it is as above, from the run-queue
+invariants the cancel keeps, and a declined resume leaves only the fault
+retire, which writes the cancelled thread alone; a running thread's restart
+writes nothing. -/
 theorem tcbRestart_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {sgi? : Option (CoreId × Concurrency.SgiKind)} (hne : e ≠ e')
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
@@ -191,12 +194,28 @@ theorem tcbRestart_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sy
     (h : Lifecycle.Suspend.restartThreadOnCore st vtid e = .ok (st', sgi?)) :
     bankAgree e c0 st' := by
   rcases Lifecycle.Suspend.restartThreadOnCore_cases h with
-    hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
+    hRes | ⟨tcb, hT, hIn, hBl, hRest⟩ | ⟨rfl, _⟩
   · exact tcbResume_bankAgree hne hInv hR hD hA hRes
-  · obtain ⟨_, P⟩ := suspendThreadOnCore_schedPointPrefix hInv hB hBN hSus
-    have S := suspendThreadOnCore_runQueueEntryStage hNI hRings hSus
+  · have C1 := restartCancel_stepCovers e st vtid tcb hInv
+    have hK : ∀ d, currentKeptOnCore d st (Lifecycle.Suspend.restartCancel st vtid tcb) :=
+      fun d => .of_stepCovers fun e'' => (restartCancel_stepCovers e'' st vtid tcb hInv).1
+    have P0 : SchedPointPrefix e st st (Lifecycle.Suspend.restartCancel st vtid tcb)
+        (Lifecycle.Suspend.restartCancel st vtid tcb) :=
+      ⟨fun _ => restartCancel_savedRegsWrittenFree hInv hB hBN hT, hK e,
+        (restartCancel_stepCovers (otherCore e) st vtid tcb hInv).1.banksKept e (ne_otherCore e),
+        C1.2, .inl rfl⟩
+    have hA1 := P0.bankAgree (.refl _) hA
+    have S := restartCancel_runQueueEntryStage hNI hRings hT hIn hBl
     obtain ⟨hI1, hR1⟩ := S.1.links hInv hR
-    exact tcbResume_bankAgree hne hI1 hR1 (S.2 hInv hR hR1 hD) (P.bankAgree (.refl _) hA) hRes
+    rcases hRest with hRes | ⟨rfl, -⟩
+    · exact tcbResume_bankAgree hne hI1 hR1 (S.2 hInv hR hR1 hD) hA1 hRes
+    · have hCur : ∀ d, d ≠ e' →
+          (Lifecycle.Suspend.restartCancel st vtid tcb).scheduler.currentOnCore d ≠
+            some vtid.val := fun d _ hd => hB vtid.val tcb hT hBl d (hK d vtid.val hd)
+      exact (bankFrame.of_offCore hne ((retirePendingFaultForResume_keyFrame _ _ hI1).stepCovers
+        (e := e') (hRes := by rw [retirePendingFaultForResume_machine])
+        (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine])))
+        (retirePendingFaultForResume_savedRegsKeptOffCore hI1 hCur)).bankAgree hA1
   · exact hA
 
 /-- WS-ZA ZA6.28: **every arm `dispatchCapabilityOnly` routes keeps the executing

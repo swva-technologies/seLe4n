@@ -9,6 +9,7 @@
 
 import SeLe4n.Platform.FFI
 import SeLe4n.Kernel.SyscallDispatchEntry
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # Out-of-line syscall entries for the test suites

@@ -512,7 +512,7 @@ theorem of_placement {st st' : SystemState}
 /-- A thread rewritten in its slot keeping its budget and affinity. -/
 theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
     (hInv : st.objects.invExt)
-    (hf : ∀ x, (f x).timeoutBudget = x.timeoutBudget ∧ (f x).cpuAffinity = x.cpuAffinity) :
+    (hf : ∀ x, (f x).cpuAffinity = x.cpuAffinity) :
     homeCoresKept st (st.updateTcb t f) :=
   of_schedAuxAgree (schedAuxAgree.updateTcb st t f hInv hf)
 
@@ -650,21 +650,21 @@ theorem stageDeliveredMessage_homeCoresKept (st : SystemState) (tid : SeLe4n.Thr
     · simp only [hReady, ite_eq_left]
       cases tcb.pendingMessage with
       | none => exact .refl st
-      | some msg => exact homeCoresKept.updateTcb st tid _ hObjInv (fun _ => ⟨rfl, rfl⟩)
+      | some msg => exact homeCoresKept.updateTcb st tid _ hObjInv (fun _ => rfl)
     · simp only [hReady, ite_false]; exact .refl st
 
 theorem faultReplyApplyOnCore_homeCoresKept (st : SystemState) (faulted : SeLe4n.ThreadId)
     (o : Architecture.FaultReplyOutcome) (hObjInv : st.objects.invExt) :
     homeCoresKept st (faultReplyApplyOnCore st faulted o) := by
   cases o with
-  | restart frame => exact homeCoresKept.updateTcb st faulted _ hObjInv (fun _ => ⟨rfl, rfl⟩)
+  | restart frame => exact homeCoresKept.updateTcb st faulted _ hObjInv (fun _ => rfl)
   | abandon =>
     show homeCoresKept st (faultAbandonOnCore st faulted _)
     unfold faultAbandonOnCore
     exact (homeCoresKept.of_offRunLinks
       (removeRunnableOnCore_objectsAgreeOffRunLinks st faulted _)).trans
       (homeCoresKept.updateTcb _ faulted _
-        (removeRunnableOnCore_objects_invExt st faulted _ hObjInv) (fun _ => ⟨rfl, rfl⟩))
+        (removeRunnableOnCore_objects_invExt st faulted _ hObjInv) (fun _ => rfl))
 
 theorem faultReplyOnCore_homeCoresKept (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (c : CoreId) (st : SystemState)

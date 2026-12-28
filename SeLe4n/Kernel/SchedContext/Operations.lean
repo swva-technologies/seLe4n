@@ -1481,7 +1481,7 @@ not reason about an intermediate non-runnable state: there is none.
 
 **WS-AL AL8 (cascades AK7-E)**: `scId` is `ValidObjId` for compile-time
 sentinel rejection. -/
-def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
+noncomputable def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
   fun st =>
     -- AN10-B (DEF-AK7-F.reader.hygiene): typed-helper migration. The
     -- original `_ => .error .objectNotFound` arm collapsed wrong-variant
@@ -2357,7 +2357,7 @@ the reserved id `0` that the yield link's `0` stands for (seL4's `NULL`), names
 nothing to yield to (`.invalidCapability`), and a bound thread or a
 caller with no TCB is `.objectNotFound`, which a kernel whose bindings name
 threads never meets. -/
-def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
+noncomputable def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
     (st : SystemState) : Except KernelError SystemState :=
   match st.scheduler.currentOnCore c with
   | none => .error .illegalState
@@ -2413,6 +2413,66 @@ def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreI
     | some sc =>
       let k := sc.boundThreadCode
       if k = 0 then st else yieldToBound st c s caller ⟨k⟩
+
+/-- The yieldTo invocation's refusal, read in place in the order
+`schedContextYieldToOnCore` asks its checks. -/
+@[inline] def schedContextYieldToRefusal (st : SystemState) (s : SeLe4n.SchedContextId)
+    (c : Concurrency.CoreId) : KernelError :=
+  match st.scheduler.currentOnCore c with
+  | none => .illegalState
+  | some caller =>
+    if s.word == 0 then .invalidCapability 0 else
+    match st.getSchedContext? s with
+    | none => .invalidCapability 0
+    | some sc =>
+      let k := sc.boundThreadCode
+      if k = 0 then .illegalState else
+        if k == caller.word then .illegalState
+        else
+          match st.getTcb? ⟨k⟩ with
+          | none => .objectNotFound
+          | some _ =>
+            match st.getTcb? caller with
+            | none => .objectNotFound
+            | some _ => .illegalState
+
+theorem schedContextYieldToOnCore_of_refused (st : SystemState) (s : SeLe4n.SchedContextId)
+    (c : Concurrency.CoreId) (h : schedContextYieldToAdmitted st s c = false) :
+    schedContextYieldToOnCore s c st = .error (schedContextYieldToRefusal st s c) := by
+  unfold schedContextYieldToAdmitted at h
+  unfold schedContextYieldToOnCore schedContextYieldToRefusal
+  cases hC : st.scheduler.currentOnCore c with
+  | none => rfl
+  | some caller =>
+    simp only [hC] at h ⊢
+    by_cases hs0 : (s.word == 0) = true
+    · simp only [hs0, ↓reduceIte]
+    simp only [hs0, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    cases hS : st.getSchedContext? s with
+    | none => rfl
+    | some sc =>
+      simp only [hS] at h ⊢
+      by_cases hk : sc.boundThreadCode = 0
+      · simp only [hk, ↓reduceIte]
+      · simp only [hk, ↓reduceIte] at h ⊢
+        by_cases hne : (sc.boundThreadCode == caller.word) = true
+        · simp only [hne, ↓reduceIte]
+        · simp only [hne, Bool.false_eq_true, ↓reduceIte] at h ⊢
+          cases hT : st.getTcb? ⟨sc.boundThreadCode⟩ with
+          | none => rfl
+          | some tT =>
+            simp only [hT] at h ⊢
+            cases hCT : st.getTcb? caller with
+            | none => rfl
+            | some cT =>
+              simp only [hCT, Bool.and_eq_false_iff, Bool.not_eq_false', decide_eq_true_eq,
+                beq_eq_false_iff_ne, ne_eq] at h ⊢
+              rcases h with h | h
+              · simp only [h, ↓reduceIte]
+              · by_cases hM : cT.maxControlledPriority.val < tT.priority.val
+                · simp only [hM, ↓reduceIte]
+                · have : (cT.yieldToCode != 0) = true := by simpa using h
+                  simp only [hM, ↓reduceIte, this]
 
 theorem schedContextYieldToOnCore_of_admitted (st : SystemState) (s : SeLe4n.SchedContextId)
     (c : Concurrency.CoreId) (h : schedContextYieldToAdmitted st s c = true) :

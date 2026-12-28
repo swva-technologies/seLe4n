@@ -8,7 +8,13 @@
 -/
 
 import SeLe4n.Kernel.Lifecycle.Suspend
-import SeLe4n.Kernel.IPC.Invariant.TimeoutAbortPreservation
+import SeLe4n.Kernel.IPC.Invariant.QueueSplicePreservation
+import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Architecture.SyscallReturn
+import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 -- WS-SM SM6.E: cleanup-primitive `objects.invExt` lemmas
 -- (`removeFromAll*_preserves_objects_invExt`,
 -- `cancelDonatedDonationOnCore_preserves_objects_invExt`), composed by the

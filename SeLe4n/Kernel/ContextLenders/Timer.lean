@@ -18,8 +18,7 @@ stack head (`SchedContext.scReply`): the charge, the refill and the release
 placement edit a context's budget, refills and release links alone
 (`SchedContext.fields_of_refillsErased`).  So each step is a
 `LendersFrame`: its writes only shrink the stack views (here they keep them),
-and it keeps the store's invariant, which the next step reads.  The tick's
-timeouts abort IPC blocks and wake, all on threads and endpoints.  The entry therefore needs no
+and it keeps the store's invariant, which the next step reads.  The entry therefore needs no
 premise but the store's invariant at the state it runs from.
 -/
 
@@ -405,100 +404,14 @@ theorem processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UI
     (fun s scId h => h.andThen fun h' => processOneReplenishmentOnCore s c scId now h')
     (fun s scId h => h.andThen fun h' => releasePlace s c scId h') _ st (refl hInv)
 
-/-! ### The timeouts -/
-
-theorem abortPendingIpcOnEndpoint {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    chainObjectsKept st st' :=
-  ⟨fun x r hx => abortPendingIpcOnEndpoint_unwritten_kind_backward (fun o => ∃ r, o = .reply r)
-      (fun _ ⟨_, e⟩ => by cases e) (fun _ ⟨_, e⟩ => by cases e) epId isReceiveQ tid st st' hInv h x _
-      ⟨r, rfl⟩ hx,
-   fun x sc hx => abortPendingIpcOnEndpoint_unwritten_kind_backward
-      (fun o => ∃ sc, o = .schedContext sc)
-      (fun _ ⟨_, e⟩ => by cases e) (fun _ ⟨_, e⟩ => by cases e) epId isReceiveQ tid st st' hInv h x _
-      ⟨sc, rfl⟩ hx,
-   bindingViewsShrink_of_objects fun x => by
-    cases hx : st'.objects[x]? with
-    | none => exact .of_free rfl
-    | some o =>
-      cases o with
-      | tcb t' =>
-        obtain ⟨t, ht, hb⟩ := abortPendingIpcOnEndpoint_binding_backward epId isReceiveQ tid st st'
-          hInv h x t' hx
-        exact .ofTcbBinding ht hb.symm
-      | notification n =>
-        exact .of_eq (by
-          rw [abortPendingIpcOnEndpoint_notification_backward epId isReceiveQ tid st st' hInv h x n hx])
-      | schedContext sc =>
-        exact .of_eq (by
-          rw [abortPendingIpcOnEndpoint_schedContext_backward epId isReceiveQ tid st st' hInv h x sc hx])
-      | _ => exact .of_free rfl⟩
-
-theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
-    {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st = .ok r) :
-    LendersFrame st r.1 := by
-  unfold _root_.SeLe4n.Kernel.timeoutThread at h
-  split at h
-  · cases h
-  · rename_i st2 hA
-    obtain ⟨S, hRdy⟩ := RecordsStep.abortPendingIpcOnEndpoint hInv hA
-    have L0 : LendersFrame st st2 := ⟨(abortPendingIpcOnEndpoint hInv hA).linksShrink, S.invExt⟩
-    have L1 := L0.andThen fun h => wakeThread st2 tid ec h hRdy
-    rw [Except.ok.injEq] at h; subst h; exact L1
-
-end LendersFrame
-
-namespace LendersFrame
-
-/-- The bound-context timeout pass: a fold of timeouts. -/
-theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) (ec : CoreId)
-    (hInv : st.objects.invExt) :
-    LendersFrame st (_root_.SeLe4n.Kernel.timeoutBlockedThreads st scId ec).1 := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (CoreId × Concurrency.SgiKind)),
-      LendersFrame st acc.1 →
-      LendersFrame st (l.foldl (fun acc tid =>
-        let (st', errs, sgis) := acc
-        match st'.getTcb? tid with
-        | some tcb =>
-          match tcbBlockingInfo tcb with
-          | some ⟨epId, isReceiveQ⟩ =>
-            match _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st' with
-            | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
-          | none => (st', errs, sgis)
-        | none => (st', errs, sgis)) acc).1 from
-    H _ _ (refl hInv)
-  intro l
-  induction l with
-  | nil => intro acc h; exact h
-  | cons x xs ih =>
-    intro acc h
-    simp only [List.foldl_cons]
-    apply ih
-    obtain ⟨s, e, g⟩ := acc
-    dsimp only
-    split
-    · split
-      · split
-        · rename_i r hT
-          exact h.andThen fun h' => timeoutThread h' hT
-        · exact h
-      · exact h
-    · exact h
 
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
-  (((spendBudgetOnCore st c tid scId sc hSc _ ticks hInv).andThen
-    fun h => markKeyChangeFor _ tid k h).andThen fun h => timeoutBlockedThreads _ scId c h).andThen
-    fun h => withScheduler _ _ h
+  (spendBudgetOnCore st c tid scId sc hSc _ ticks hInv).andThen
+    fun h => markKeyChangeFor _ tid k h
 
 /-- The tick's charge of a thread: a slice or budget step. -/
 theorem timerTickBudgetOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId} {tcb : TCB}
@@ -520,14 +433,12 @@ theorem timerTickBudgetOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.Thre
           (SystemState.rewriteAdmissible_schedContext hSc _) hInv
     · exact refl hInv
 
-/-- **The timer tick keeps the stack views**: the diagnostic clear, the
-replenishment drain, the charge (whose exhaustion times out the context's
-blocked threads), and the reschedule or the scheduling point. -/
+/-- **The timer tick keeps the stack views**: the replenishment drain, the
+charge, and the reschedule or the scheduling point. -/
 theorem timerTickOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.timerTickOnCore st c) := by
   have hP : LendersFrame st (timerTickOnCorePrepared st c) :=
-    (withScheduler st (st.scheduler.setLastTimeoutErrorsOnCore c []) hInv).andThen
-      fun h => processReplenishmentsDueOnCore _ c st.machine.timer h
+    processReplenishmentsDueOnCore st c st.machine.timer hInv
   refine timerTickOnCore_of (P := LendersFrame st) st c hP ?_ ?_ ?_
   · intro s hs
     exact hs.andThen fun h => handleRescheduleSgiOnCore h (handleRescheduleSgiOnCore_eq_state s c)

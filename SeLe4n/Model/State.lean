@@ -60,7 +60,13 @@ structure DomainScheduleEntry where
   domain : SeLe4n.DomainId
   /-- The entry's ticks, a machine word as seL4's `dschedule_t.length`. -/
   length : UInt64
-  deriving DecidableEq
+
+/-- Equality of `DomainScheduleEntry`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqDomainScheduleEntry : DecidableEq DomainScheduleEntry := fun x y =>
+  decidable_of_iff (x.domain = y.domain ∧ x.length = y.length) (by
+    cases x; cases y; simp)
 
 /-- The entry's ticks as a number: the proofs' reading of its `length` word. -/
 @[inline] def DomainScheduleEntry.ticks (e : DomainScheduleEntry) : Nat := e.length.toNat
@@ -409,15 +415,6 @@ def raised (pre post : PerCoreFlags) : PerCoreFlags :=
 
 end PerCoreFlags
 
-/-- A thread the timeout pass could not time out, and why: a record rather
-than a pair, so the thread's word is a field of the record, never a boxed word
-in a pair. -/
-structure TimeoutError where
-  /-- The thread. -/
-  thread : SeLe4n.ThreadId
-  /-- What `timeoutThread` answered. -/
-  error : KernelError
-
 structure SchedulerState where
   /-- WS-G4/F-P02: Priority-bucketed run queue replacing the flat list.
       Provides O(1) amortized membership, insert, remove; O(1) best-candidate
@@ -470,16 +467,7 @@ structure SchedulerState where
   releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
-  releaseCount : Vector Nat numCores := Vector.replicate numCores 0
-  /-- AK2-D (S-M02): Diagnostic-only record of per-thread timeout errors
-      collected during the most recent `timeoutBlockedThreads` run. A non-empty
-      list indicates an invariant violation was observed (e.g., a TCB in the
-      per-SchedContext index that could not be looked up in the object store).
-      Under `crossSubsystemInvariant` the list is always empty. The field is
-      cleared at the start of each timer tick so stale diagnostics never
-      survive across rounds. -/
-  lastTimeoutErrors : Vector (List TimeoutError) numCores :=
-    Vector.replicate numCores []
+  releaseCount : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- The reschedule-SGI accumulator (the KSC-1 / HAL-3 row of
       `docs/REGISTERED_DEBT.md`; WS-CB's per-core `reschedulePendingOnCore`
       flag is this field and WS-CB adds no second one).  `true` from the
@@ -557,7 +545,11 @@ noncomputable def replenishQueueOnCore (s : SchedulerState) (c : CoreId) :
 def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseHeadCode.get c
 /-- WS-ZA ZA6.3: how many contexts core `c`'s release queue holds. -/
-def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+noncomputable def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+  (s.releaseCount.get c).toNat
+/-- Core `c`'s release-queue count as the word it is stored in: what compiled
+code reads, so a count changes by word arithmetic. -/
+def releaseCountWordOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseCount.get c
 /-- Per-core active scheduling domain of `s` on core `c`. -/
 def activeDomainOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.DomainId :=
@@ -584,10 +576,6 @@ theorem domainTimeWordOnCore_le_one_iff (s : SchedulerState) (c : CoreId) :
 reading of `domainScheduleIndexWordOnCore`. -/
 @[inline] def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
   (s.domainScheduleIndex.get c).toNat
-/-- Per-core diagnostic timeout-error log of `s` on core `c`. -/
-noncomputable def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
-    List TimeoutError :=
-  s.lastTimeoutErrors.get c
 /-- Is a scheduling point owed on core `c` (the reschedule-SGI accumulator)? -/
 def reschedulePendingOnCore (s : SchedulerState) (c : CoreId) : Bool :=
   s.reschedulePending.get c
@@ -679,8 +667,11 @@ theorem modifyRunQueueEndsOnCore_eq (s : SchedulerState) (c : CoreId)
 def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) : SchedulerState :=
   { s with releaseHeadCode := s.releaseHeadCode.set c.val v c.isLt }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue count. -/
-def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
-  { s with releaseCount := s.releaseCount.set c.val v c.isLt }
+noncomputable def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val (UInt64.ofNat v) c.isLt }
+/-- Write core `c`'s release-queue count as a word (what compiled code writes). -/
+def setReleaseCountWordOnCore (s : SchedulerState) (c : CoreId) (w : UInt64) : SchedulerState :=
+  { s with releaseCount := s.releaseCount.set c.val w c.isLt }
 /-- Write core `c`'s active-domain slot. -/
 def setActiveDomainOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.DomainId) :
     SchedulerState := { s with activeDomain := s.activeDomain.set c.val v c.isLt }
@@ -690,10 +681,6 @@ def setDomainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) 
 /-- Write core `c`'s domain-schedule-index slot. -/
 def setDomainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) :
     SchedulerState := { s with domainScheduleIndex := s.domainScheduleIndex.set c.val v c.isLt }
-/-- Write core `c`'s diagnostic timeout-error-log slot. -/
-def setLastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId)
-    (v : List TimeoutError) : SchedulerState :=
-  { s with lastTimeoutErrors := s.lastTimeoutErrors.set c.val v c.isLt }
 /-- Write core `c`'s reschedule-pending flag. -/
 def setReschedulePendingOnCore (s : SchedulerState) (c : CoreId) (v : Bool) : SchedulerState :=
   { s with reschedulePending := s.reschedulePending.set c v }
@@ -733,7 +720,6 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
     (hAD   : ∀ c : CoreId, s₁.activeDomainOnCore c = s₂.activeDomainOnCore c)
     (hDTR  : ∀ c : CoreId, s₁.domainTimeRemainingOnCore c = s₂.domainTimeRemainingOnCore c)
     (hDSI  : ∀ c : CoreId, s₁.domainScheduleIndexOnCore c = s₂.domainScheduleIndexOnCore c)
-    (hLTE  : ∀ c : CoreId, s₁.lastTimeoutErrorsOnCore c = s₂.lastTimeoutErrorsOnCore c)
     (hRP   : ∀ c : CoreId, s₁.reschedulePendingOnCore c = s₂.reschedulePendingOnCore c)
     (hSched : s₁.domainSchedule = s₂.domainSchedule)
     (hSlice : s₁.configDefaultTimeSlice = s₂.configDefaultTimeSlice)
@@ -748,19 +734,18 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
   have h3 : s₁.replenishQueue = s₂.replenishQueue :=
     SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRepl c)
   have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec.ext fun c => hRH c
-  have hCounts : s₁.releaseCount = s₂.releaseCount := PerCoreVector.ext fun c => hRC c
+  have hCounts : s₁.releaseCount = s₂.releaseCount := SeLe4n.WordVec.ext fun c =>
+    UInt64.toNat_inj.mp (hRC c)
   have h4 : s₁.activeDomain = s₂.activeDomain := PerCoreVector.ext fun c => hAD c
   have h5 : s₁.domainTimeRemaining = s₂.domainTimeRemaining := SeLe4n.WordVec.ext fun c =>
     UInt64.toNat_inj.mp (hDTR c)
   have h6 : s₁.domainScheduleIndex = s₂.domainScheduleIndex := SeLe4n.WordVec.ext fun c =>
     UInt64.toNat_inj.mp (hDSI c)
-  have h7 : s₁.lastTimeoutErrors = s₂.lastTimeoutErrors := PerCoreVector.ext fun c => hLTE c
   have h8 : s₁.reschedulePending = s₂.reschedulePending := PerCoreFlags.ext fun c => hRP c
   have h9 : s₁.runQueueEnds = s₂.runQueueEnds := PerCoreVector.ext fun c => hRQE c
-  obtain ⟨rq1, rqe1, cu1, act1, dtr1, dsch1, dsi1, cdts1, rpl1, rh1, cnt1, lte1, rp1⟩ := s₁
-  obtain ⟨rq2, rqe2, cu2, act2, dtr2, dsch2, dsi2, cdts2, rpl2, rh2, cnt2, lte2, rp2⟩ := s₂
+  obtain ⟨rq1, rqe1, cu1, act1, dtr1, dsch1, dsi1, cdts1, rpl1, rh1, cnt1, rp1⟩ := s₁
+  obtain ⟨rq2, rqe2, cu2, act2, dtr2, dsch2, dsi2, cdts2, rpl2, rh2, cnt2, rp2⟩ := s₂
   simp_all
-
 
 /-! ### WS-SM SM4.B phase-2: per-core setter/accessor reduction algebra
 
@@ -799,9 +784,6 @@ theorem setCurrentOnCore_currentOnCore_some (s : SchedulerState) (c : CoreId) (t
     (s.setDomainScheduleIndexOnCore c v).domainScheduleIndexOnCore c = v.toNat := by
   simp only [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainScheduleIndexOnCore]
   rw [SeLe4n.WordVec.get_set_eq]
-@[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self (s : SchedulerState) (c : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).lastTimeoutErrorsOnCore c = v := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 /-! Per-core independence: writing core `c`'s slot leaves a *different* core
 `c'`'s slot of the *same* field unchanged.  These are the same-field
 cross-core frames (conditional on `c ≠ c'`), lifted from
@@ -835,10 +817,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setDomainScheduleIndexOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp only [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainScheduleIndexOnCore]
   rw [SeLe4n.WordVec.get_set_ne s.domainScheduleIndex c c' v h]
-@[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) (h : c ≠ c') :
-    (s.setLastTimeoutErrorsOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp only [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.lastTimeoutErrorsOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne s.lastTimeoutErrors c c' v h
 @[simp] theorem setCurrentOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : Option SeLe4n.ThreadId) :
     (s.setCurrentOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := by
   simp [SchedulerState.setCurrentOnCore, SchedulerState.runQueueOnCore]
@@ -855,9 +833,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setCurrentOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setCurrentOnCore, SchedulerState.domainScheduleIndexOnCore]
 
-@[simp] theorem setCurrentOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : Option SeLe4n.ThreadId) :
-    (s.setCurrentOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setCurrentOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setRunQueueOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueue) :
     (s.setRunQueueOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setRunQueueOnCore, SchedulerState.currentOnCore]
@@ -873,9 +848,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
 @[simp] theorem setRunQueueOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueue) :
     (s.setRunQueueOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setRunQueueOnCore, SchedulerState.domainScheduleIndexOnCore]
-@[simp] theorem setRunQueueOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueue) :
-    (s.setRunQueueOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setRunQueueOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setReplenishQueueOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.ReplenishQueue) :
     (s.setReplenishQueueOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setReplenishQueueOnCore, SchedulerState.currentOnCore]
@@ -892,9 +864,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setReplenishQueueOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setReplenishQueueOnCore, SchedulerState.domainScheduleIndexOnCore]
 
-@[simp] theorem setReplenishQueueOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.ReplenishQueue) :
-    (s.setReplenishQueueOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setReplenishQueueOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setActiveDomainOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.DomainId) :
     (s.setActiveDomainOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.currentOnCore]
@@ -911,9 +880,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setActiveDomainOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setActiveDomainOnCore, SchedulerState.domainScheduleIndexOnCore]
 
-@[simp] theorem setActiveDomainOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.DomainId) :
-    (s.setActiveDomainOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setActiveDomainOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setDomainTimeRemainingOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.currentOnCore]
@@ -929,9 +895,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
 @[simp] theorem setDomainTimeRemainingOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainTimeRemainingOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.domainScheduleIndexOnCore]
-@[simp] theorem setDomainTimeRemainingOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
-    (s.setDomainTimeRemainingOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setDomainTimeRemainingOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setDomainScheduleIndexOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.currentOnCore]
@@ -948,27 +911,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setDomainScheduleIndexOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainTimeRemainingOnCore]
 
-@[simp] theorem setDomainScheduleIndexOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
-    (s.setDomainScheduleIndexOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.lastTimeoutErrorsOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).currentOnCore c' = s.currentOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.currentOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.runQueueOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).replenishQueueOnCore c' = s.replenishQueueOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.replenishQueueOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).activeDomainOnCore c' = s.activeDomainOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.activeDomainOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.domainTimeRemainingOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.domainScheduleIndexOnCore]
 @[simp] theorem setCurrentOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : Option SeLe4n.ThreadId) :
     (s.setCurrentOnCore c v).domainSchedule = s.domainSchedule := by
   simp [SchedulerState.setCurrentOnCore]
@@ -1014,13 +956,6 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setDomainScheduleIndexOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := by
   simp [SchedulerState.setDomainScheduleIndexOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).domainSchedule = s.domainSchedule := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore]
-
-@[simp] theorem setLastTimeoutErrorsOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore]
 /-! ### The reschedule-SGI accumulator's store/load algebra
 
 The same shape as the seven fields above: `_self`, the same-field cross-core
@@ -1053,9 +988,6 @@ own reductions rather than asking `simp` to see through the definition. -/
 @[simp] theorem setReschedulePendingOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : Bool) :
     (s.setReschedulePendingOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setReschedulePendingOnCore, SchedulerState.domainScheduleIndexOnCore]
-@[simp] theorem setReschedulePendingOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : Bool) :
-    (s.setReschedulePendingOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setReschedulePendingOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setReschedulePendingOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : Bool) :
     (s.setReschedulePendingOnCore c v).domainSchedule = s.domainSchedule := by
   simp [SchedulerState.setReschedulePendingOnCore]
@@ -1077,8 +1009,6 @@ state) leaves every other per-core slot alone. -/
     ({ s with reschedulePending := v } : SchedulerState).domainTimeRemainingOnCore c = s.domainTimeRemainingOnCore c := rfl
 @[simp] theorem withReschedulePending_domainScheduleIndexOnCore (s : SchedulerState) (v : PerCoreFlags) (c : CoreId) :
     ({ s with reschedulePending := v } : SchedulerState).domainScheduleIndexOnCore c = s.domainScheduleIndexOnCore c := rfl
-@[simp] theorem withReschedulePending_lastTimeoutErrorsOnCore (s : SchedulerState) (v : PerCoreFlags) (c : CoreId) :
-    ({ s with reschedulePending := v } : SchedulerState).lastTimeoutErrorsOnCore c = s.lastTimeoutErrorsOnCore c := rfl
 @[simp] theorem setCurrentOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : Option SeLe4n.ThreadId) :
     (s.setCurrentOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setCurrentOnCore, SchedulerState.reschedulePendingOnCore]
@@ -1098,9 +1028,6 @@ state) leaves every other per-core slot alone. -/
 @[simp] theorem setDomainScheduleIndexOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.reschedulePendingOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.reschedulePendingOnCore]
 @[simp] theorem markReschedulePendingOnCore_reschedulePendingOnCore_self (s : SchedulerState) (c : CoreId) :
     (s.markReschedulePendingOnCore c).reschedulePendingOnCore c = true := by
   simp [SchedulerState.markReschedulePendingOnCore]
@@ -1124,9 +1051,6 @@ state) leaves every other per-core slot alone. -/
   simp [SchedulerState.markReschedulePendingOnCore]
 @[simp] theorem markReschedulePendingOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) :
     (s.markReschedulePendingOnCore c).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
-  simp [SchedulerState.markReschedulePendingOnCore]
-@[simp] theorem markReschedulePendingOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) :
-    (s.markReschedulePendingOnCore c).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp [SchedulerState.markReschedulePendingOnCore]
 @[simp] theorem markReschedulePendingOnCore_domainSchedule (s : SchedulerState) (c : CoreId) :
     (s.markReschedulePendingOnCore c).domainSchedule = s.domainSchedule := by
@@ -1160,9 +1084,6 @@ state) leaves every other per-core slot alone. -/
     (s.clearReschedulePendingOnCore c).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.clearReschedulePendingOnCore]
 
-@[simp] theorem clearReschedulePendingOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) :
-    (s.clearReschedulePendingOnCore c).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.clearReschedulePendingOnCore]
 @[simp] theorem clearReschedulePendingOnCore_domainSchedule (s : SchedulerState) (c : CoreId) :
     (s.clearReschedulePendingOnCore c).domainSchedule = s.domainSchedule := by
   simp [SchedulerState.clearReschedulePendingOnCore]
@@ -1193,9 +1114,6 @@ state) leaves every other per-core slot alone. -/
   simp [SchedulerState.markReschedulePendingOnCoreIf]
 @[simp] theorem markReschedulePendingOnCoreIf_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (b : Bool) :
     (s.markReschedulePendingOnCoreIf c b).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
-  simp [SchedulerState.markReschedulePendingOnCoreIf]
-@[simp] theorem markReschedulePendingOnCoreIf_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (b : Bool) :
-    (s.markReschedulePendingOnCoreIf c b).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp [SchedulerState.markReschedulePendingOnCoreIf]
 @[simp] theorem markReschedulePendingOnCoreIf_domainSchedule (s : SchedulerState) (c : CoreId) (b : Bool) :
     (s.markReschedulePendingOnCoreIf c b).domainSchedule = s.domainSchedule := by
@@ -1247,9 +1165,6 @@ cross-field frames in both directions. -/
 @[simp] theorem setRunQueueEndsOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueueEnds) :
     (s.setRunQueueEndsOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setRunQueueEndsOnCore, SchedulerState.domainScheduleIndexOnCore]
-@[simp] theorem setRunQueueEndsOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueueEnds) :
-    (s.setRunQueueEndsOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
-  simp [SchedulerState.setRunQueueEndsOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 @[simp] theorem setRunQueueEndsOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueueEnds) :
     (s.setRunQueueEndsOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setRunQueueEndsOnCore, SchedulerState.reschedulePendingOnCore]
@@ -1304,10 +1219,6 @@ theorem setRunQueueOnCore_setRunQueueEndsOnCore (s : SchedulerState) (c c' : Cor
     (s.setDomainScheduleIndexOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.runQueueEndsOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.runQueueEndsOnCore]
-
 @[simp] theorem setReschedulePendingOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : Bool) :
     (s.setReschedulePendingOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
   simp [SchedulerState.setReschedulePendingOnCore, SchedulerState.runQueueEndsOnCore]
@@ -1340,8 +1251,6 @@ per-core slot, and their own store-load algebra. -/
     (s.setReleaseHeadOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := rfl
 @[simp] theorem setReleaseHeadOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
-    (s.setReleaseHeadOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := rfl
 @[simp] theorem setReleaseHeadOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := rfl
 @[simp] theorem setReleaseHeadOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
@@ -1362,8 +1271,6 @@ per-core slot, and their own store-load algebra. -/
     (s.setReleaseCountOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setReleaseCountOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := rfl
-@[simp] theorem setReleaseCountOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
-    (s.setReleaseCountOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setReleaseCountOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
@@ -1399,10 +1306,6 @@ per-core slot, and their own store-load algebra. -/
 @[simp] theorem setDomainScheduleIndexOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setDomainScheduleIndexOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.releaseHeadOnCore]
-
-@[simp] theorem setLastTimeoutErrorsOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.releaseHeadOnCore]
 
 @[simp] theorem setReschedulePendingOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : Bool) :
     (s.setReschedulePendingOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
@@ -1452,10 +1355,6 @@ per-core slot, and their own store-load algebra. -/
     (s.setDomainScheduleIndexOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.releaseCountOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
-    (s.setLastTimeoutErrorsOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
-  simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.releaseCountOnCore]
-
 @[simp] theorem setReschedulePendingOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : Bool) :
     (s.setReschedulePendingOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp [SchedulerState.setReschedulePendingOnCore, SchedulerState.releaseCountOnCore, SchedulerState.setReschedulePendingOnCore]
@@ -1489,19 +1388,50 @@ per-core slot, and their own store-load algebra. -/
     s.setReleaseHeadOnCore c (s.releaseHeadOnCore c) = s := by
   unfold SchedulerState.setReleaseHeadOnCore SchedulerState.releaseHeadOnCore
   cases s; simp only [SeLe4n.WordVec.set_get_self]
+/-- A count reads back modulo the word it is stored in; every count a release
+queue keeps is below it (`releaseQueueRefinedOnCore`). -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
-    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v := by
+    (s.setReleaseCountOnCore c v).releaseCountOnCore c = v % 2 ^ 64 := by
   simp [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Nat) (h : c ≠ c') :
     (s.setReleaseCountOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp only [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne _ c c' v h
+  rw [SeLe4n.WordVec.get_set_ne _ c c' _ h]
+
+/-- A count is below the word it is stored in. -/
+theorem releaseCountOnCore_lt (s : SchedulerState) (c : CoreId) :
+    s.releaseCountOnCore c < 2 ^ 64 := UInt64.toNat_lt _
+
+/-- A count raised by one is the word raised by one. -/
+theorem setReleaseCountOnCore_succ (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat + 1) = s.setReleaseCountWordOnCore c (w + 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+
+/-- A count lowered by one (stopping at zero) is the word lowered by one. -/
+theorem setReleaseCountOnCore_pred (s : SchedulerState) (c : CoreId) (w : UInt64) :
+    s.setReleaseCountOnCore c (w.toNat - 1) =
+      s.setReleaseCountWordOnCore c (if w = 0 then 0 else w - 1) := by
+  unfold setReleaseCountOnCore setReleaseCountWordOnCore
+  congr 2
+  apply UInt64.toNat_inj.mp
+  have hw := UInt64.toNat_lt w
+  by_cases h : w = 0
+  · subst h; simp
+  · rw [ite_eq_right h]
+    have h1 : 1 ≤ w.toNat := by
+      rcases Nat.eq_zero_or_pos w.toNat with e | e
+      · exact absurd (UInt64.toNat_inj.mp (by simpa using e)) h
+      · exact e
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]
+    simp only [UInt64.toNat_ofNat', UInt64.reduceToNat]
+    omega
 
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
   unfold SchedulerState.setReleaseCountOnCore SchedulerState.releaseCountOnCore
-  cases s; simp [Vector.get]
+  cases s; simp only [UInt64.ofNat_toNat, SeLe4n.WordVec.set_get_self]
 @[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_releaseHeadOnCore' (s : SchedulerState) (c c' : CoreId) (v : Nat) :
@@ -1517,7 +1447,7 @@ noncomputable abbrev SchedulerState.runnable (s : SchedulerState) : List SeLe4n.
 /-- X2-B/H-2: Check that all domain schedule entries have positive length.
 This is a runtime-checkable predicate for validating domain schedule
 configurations before they are installed. -/
-def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
+noncomputable def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
   schedule.all (fun e => e.length > 0)
 
 -- `SlotRef` and its `Hashable` instance live in `Model/Object/Types.lean`,
@@ -1588,7 +1518,11 @@ structure TlbEntry where
   vaddr : SeLe4n.VAddr
   paddr : SeLe4n.PAddr
   perms : PagePermissions
-  deriving BEq
+
+/-- Entry equality, field by field.  Only proofs and tests compare TLB
+entries; the kernel invalidates by ASID and address, so none is compiled. -/
+noncomputable instance instBEqTlbEntry : BEq TlbEntry where
+  beq a b := a.asid == b.asid && a.vaddr == b.vaddr && a.paddr == b.paddr && a.perms == b.perms
 
 /-- R7-A.1/M-17: Abstract TLB state: a collection of cached translation entries.
 
@@ -1722,7 +1656,6 @@ the object types, where the reserved-object refusal reads them. -/
 /-- The address of line `line`'s node slot. -/
 @[inline] def irqNodeAddr (line : Nat) : SlotRef := ⟨irqNodeId line, irqNodeSlot⟩
 
-
 /-- R7-A.3: Per-VAddr TLB flush — invalidates entries for a specific (ASID, VAddr).
     On ARM64 this corresponds to `TLBI VAE1, <asid, vaddr>`.
 
@@ -1778,7 +1711,7 @@ structure SystemState where
       from the pool whose range holds its untyped's id (`drawnObjId?`), never
       from the caller.  Empty by default: a state with no range has no id to
       give, and its retypes are refused with `objectStoreCapacityExceeded`. -/
-  idPools : Array ObjIdPool := #[]
+  idPools : IdPools := IdPools.empty
   /-- WS-SX SX53.2 (D84): **the kernel's ASID pool table**, seL4's
       `armKSASIDTable`: slot `k` holds the pool of the ASIDs
       `k * asidPoolSize` to `(k + 1) * asidPoolSize - 1`, as its binding
@@ -2289,19 +2222,15 @@ def SystemState.withFreshPerCoreSlots (st : SystemState) : SystemState :=
       domainTimeRemaining := st.scheduler.domainTimeRemaining.unshare
       domainScheduleIndex := st.scheduler.domainScheduleIndex.unshare
       releaseHeadCode := st.scheduler.releaseHeadCode.unshare
-      releaseCount := st.scheduler.releaseCount.map opaqueId
-      lastTimeoutErrors := st.scheduler.lastTimeoutErrors.map opaqueId } }
+      releaseCount := st.scheduler.releaseCount.unshare } }
 
 theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
     st.withFreshPerCoreSlots = st := by
   have hR : RegisterFile.fresh = id := rfl
   have hE := SeLe4n.Kernel.RunQueueEnds.fresh_eq
-  have hN : (opaqueId : Nat → Nat) = id := rfl
   have hD : (opaqueId : SeLe4n.DomainId → SeLe4n.DomainId) = id := rfl
   have hO : (opaqueId : Option SeLe4n.ThreadId → Option SeLe4n.ThreadId) = id := rfl
-  have hL : (opaqueId : List TimeoutError → List TimeoutError)
-      = id := rfl
-  simp only [SystemState.withFreshPerCoreSlots, hR, hE, hN, hD, hL, Vector.map_id,
+  simp only [SystemState.withFreshPerCoreSlots, hR, hE, hD, Vector.map_id,
     SeLe4n.WordVec.unshare_eq]
 
 /-- WS-ZA ZA6.32: the physical-write ledger rebuilt with its own buffer.  The
@@ -2438,9 +2367,8 @@ theorem default_state_perCoreInitialized (c : CoreId) :
     (default : SchedulerState).replenishQueueOnCore c = SeLe4n.Kernel.ReplenishQueue.empty ∧
     (default : SchedulerState).activeDomainOnCore c = ⟨0⟩ ∧
     (default : SchedulerState).domainTimeRemainingOnCore c = 5 ∧
-    (default : SchedulerState).domainScheduleIndexOnCore c = 0 ∧
-    (default : SchedulerState).lastTimeoutErrorsOnCore c = [] := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    (default : SchedulerState).domainScheduleIndexOnCore c = 0 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     first
     | exact PerCoreVector.replicate_get _ _ c
     | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c) = none
@@ -2474,7 +2402,7 @@ theorem bootTableCapacity_eq_pow : bootTableCapacity = 2 ^ 17 := rfl
 /-- WS-UC UC3: the boot-sized capacity is at least 4, the floor every table keeps. -/
 theorem four_le_bootTableCapacity : 4 ≤ bootTableCapacity := by decide
 
-instance : Inhabited SystemState where
+@[inline] instance : Inhabited SystemState where
   default := {
     machine := default
     objects := {}
@@ -2600,7 +2528,6 @@ theorem SystemState.bootEmpty_objects_getElem? (k : SeLe4n.ObjId) :
 theorem SystemState.default_objects_getElem? (k : SeLe4n.ObjId) :
     (default : SystemState).objects[k]? = none :=
   ObjectStore.getElem?_emptyCollection _
-
 
 /-- WS-UC UC3: the boot's empty state satisfies `allTablesInvExtK`: its tables
 are empty, the two boot-sized ones as much as the default's. -/
@@ -2772,7 +2699,7 @@ into its decode and its perform.  `admitted` is the checks, read from the state
 before anything is written; when they pass, `perform` is the write, total, and
 the state is handed to it alone, so every table it writes is written in place.
 Refused, it runs the operation `k` that `K` wraps, and `next` on its result,
-rather than `K` itself (`ofCheckedThen_eq`).  `K` hands `k`'s refusal on as a refusal of another type,
+rather than `K` itself.  `K` hands `k`'s refusal on as a refusal of another type,
 which builds a cell whenever `k`'s refusal is a shared constant; here `k`'s
 refusal meets the caller's own match and is never rebuilt. -/
 @[inline] def RefusalCarrying.ofCheckedThen (admitted : Bool)
@@ -2787,25 +2714,6 @@ refusal meets the caller's own match and is never rebuilt. -/
         match next b with
         | .error e => .error (e, st)
         | .ok r => .ok r
-
-/-- `ofCheckedThen` is `ofKernel K` when `K` is `k` then `next`, and an
-admitted `K` is `perform`. -/
-theorem RefusalCarrying.ofCheckedThen_eq (admitted : Bool)
-    (perform : SystemState → SystemState) (k : SystemState → Except KernelError β)
-    (next : β → Except KernelError (Unit × SystemState)) (K : Kernel Unit) (st : SystemState)
-    (hK : K st = match k st with
-      | .error e => .error e
-      | .ok b => next b)
-    (h : admitted = true → K st = .ok ((), perform st)) :
-    RefusalCarrying.ofCheckedThen admitted perform k next st = RefusalCarrying.ofKernel K st := by
-  unfold RefusalCarrying.ofCheckedThen
-  cases admitted with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, RefusalCarrying.ofKernel, hK]
-    cases k st with
-    | error e => rfl
-    | ok b => dsimp only; cases next b <;> rfl
-  | true => simp only [↓reduceIte, RefusalCarrying.ofKernel, h rfl]
 
 /-- **The split form whose refusal is read from the state**: the checks read
 before any write; admitted, `perform` on the state handed to it alone; refused,
@@ -4907,7 +4815,7 @@ scalars before the arm (`InformationFlow.applySyscallTaint`).
 projection erases them on every kind (`projectKernelObject_eraseTaint`) — and
 no syscall exports them.  What a monitor sees is the per-event snapshot
 `DeclassificationEvent.predecessorTags`. -/
-@[inline] def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
+@[inline] noncomputable def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
   fun k => (st.taintWordsAt k).decode
 
 /-- WS-ZA ZA5.12: the taint words at an id, read off the stored object. -/
@@ -6632,7 +6540,7 @@ theorem consumeCallerReply_nonTcbNonReply_agree
 /-- WS-SM SM6.D (PR #827 #3 fold), transport (b, forward): a post-`consumeCallerReply`
 `.tcb` lookup transports back to a pre-state `.tcb` lookup agreeing on every field
 any `ipcInvariantFull` conjunct reads (ipcState, pendingMessage,
-waitNext/Prev, schedContextBinding, timeoutBudget).  The consume's only TCB
+waitNext/Prev, schedContextBinding).  The consume's only TCB
 write is the caller's `replyObject := none`, whose other projections are
 definitionally unchanged; every other slot is untouched. -/
 theorem consumeCallerReply_tcb_forward
@@ -6643,8 +6551,7 @@ theorem consumeCallerReply_tcb_forward
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
         tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
-        tx.schedContextBinding = ty.schedContextBinding ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.schedContextBinding = ty.schedContextBinding := by
   intro s tx hObj
   unfold consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
@@ -6658,13 +6565,12 @@ theorem consumeCallerReply_tcb_forward
     have hLeg2 : ∃ t1, st1.objects[s]? = some (.tcb t1) ∧
         tx.ipcState = t1.ipcState ∧ tx.pendingMessage = t1.pendingMessage ∧
         tx.waitNext = t1.waitNext ∧ tx.waitPrev = t1.waitPrev ∧
-        tx.schedContextBinding = t1.schedContextBinding ∧
-        tx.timeoutBudget = t1.timeoutBudget := by
+        tx.schedContextBinding = t1.schedContextBinding := by
       cases hT : st1.getTcb? caller with
       | none =>
         simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
         rw [hStep]
-        exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl⟩
       | some tcb =>
         simp only [hT] at hStep
         by_cases hs : s = caller.toObjId
@@ -6672,9 +6578,9 @@ theorem consumeCallerReply_tcb_forward
           rw [storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep] at hObj
           cases hObj
           exact ⟨tcb, (getTcb?_eq_some_iff st1 caller tcb).mp hT,
-            rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl⟩
         · rw [storeObject_objects_ne st1 st' caller.toObjId s _ hs hObjInv1 hStep] at hObj
-          exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl⟩
     -- Transport through the `consumeReply` leg (a `.reply` write, TCB-invisible).
     obtain ⟨t1, hT1, hEqs⟩ := hLeg2
     have hLeg1 : st.objects[s]? = some (.tcb t1) := by
@@ -6703,8 +6609,7 @@ theorem consumeCallerReply_tcb_backward
       ∃ tx, st'.objects[s]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
         tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
-        tx.schedContextBinding = ty.schedContextBinding ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.schedContextBinding = ty.schedContextBinding := by
   intro s ty hObj
   unfold consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
@@ -6732,7 +6637,7 @@ theorem consumeCallerReply_tcb_backward
     | none =>
       simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       rw [← hStep]
-      exact ⟨ty, hLeg1, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨ty, hLeg1, rfl, rfl, rfl, rfl, rfl⟩
     | some tcb =>
       simp only [hT] at hStep
       by_cases hs : s = caller.toObjId
@@ -6743,8 +6648,8 @@ theorem consumeCallerReply_tcb_backward
         subst hEq
         exact ⟨{ ty with replyObjectCode := 0 },
           storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · refine ⟨ty, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl⟩
+      · refine ⟨ty, ?_, rfl, rfl, rfl, rfl, rfl⟩
         rw [storeObject_objects_ne st1 st' caller.toObjId s _ hs hObjInv1 hStep]
         exact hLeg1
 
@@ -7179,8 +7084,6 @@ theorem default_systemState_objectTypeMetadataConsistent :
     SystemState.default_objects_getElem? oid
   rw [h₁, h₂]; rfl
 
-
-
 -- ============================================================================
 -- WS-H16/A-13: objectIndex liveness — index membership implies object existence
 -- ============================================================================
@@ -7302,7 +7205,7 @@ structure SystemState.bookkeepingAgreesUnbounded (st : SystemState) : Prop where
 
 /-- The agreement reads no id pool. -/
 theorem SystemState.bookkeepingAgreesUnbounded.withIdPools {st : SystemState}
-    (h : st.bookkeepingAgreesUnbounded) (pools : Array ObjIdPool) :
+    (h : st.bookkeepingAgreesUnbounded) (pools : IdPools) :
     ({ st with idPools := pools } : SystemState).bookkeepingAgreesUnbounded :=
   ⟨h.index, h.nodup, h.indexSet, h.types, ⟨h.presized.objectsBootSized⟩⟩
 
@@ -7313,7 +7216,7 @@ every id a retype draws is an index of the object store.  It reads the
 ranges alone, which a draw and a return keep (`drawObjIds_extent`,
 `returnObjId_extent`); the boot checks it of the configured ranges
 (`objIdRangesPlaced`). -/
-structure idPoolsPlaced (pools : Array ObjIdPool) : Prop where
+structure idPoolsPlaced (pools : IdPools) : Prop where
   disjoint : ∀ (k l : Nat) (p q : ObjIdPool), pools[k]? = some p → pools[l]? = some q → k ≠ l →
     p.base + p.size ≤ q.base ∨ q.base + q.size ≤ p.base
   clear : ∀ (k : Nat) (p : ObjIdPool), pools[k]? = some p → 0 < p.base ∧
@@ -7322,7 +7225,7 @@ structure idPoolsPlaced (pools : Array ObjIdPool) : Prop where
   dense : ∀ (k : Nat) (p : ObjIdPool), pools[k]? = some p → p.base + p.size ≤ maxObjects
 
 /-- Pools with the ranges of placed pools are placed. -/
-theorem idPoolsPlaced.of_extent {pools pools' : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.of_extent {pools pools' : IdPools} (h : idPoolsPlaced pools)
     (hE : ∀ k : Nat, (pools'[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent) :
     idPoolsPlaced pools' := by
   have get : ∀ (k : Nat) (p' : ObjIdPool), pools'[k]? = some p' →
@@ -7346,18 +7249,19 @@ theorem idPoolsPlaced.of_extent {pools pools' : Array ObjIdPool} (h : idPoolsPla
     rw [hb, hs]; exact h.dense k p hpOld
 
 /-- Pools with one another's ranges place an id alike. -/
-theorem poolIndexOf?_of_extent {pools pools' : Array ObjIdPool}
+theorem poolIndexOf?_of_extent {pools pools' : IdPools}
     (hE : ∀ k : Nat, (pools'[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent)
     (id : SeLe4n.ObjId) : poolIndexOf? pools' id = poolIndexOf? pools id := by
-  have h : pools'.toList.map ObjIdPool.extent = pools.toList.map ObjIdPool.extent :=
+  have h : pools'.toArray.toList.map ObjIdPool.extent =
+      pools.toArray.toList.map ObjIdPool.extent :=
     List.ext_getElem? fun k => by
-      simpa only [List.getElem?_map, Array.getElem?_toList] using hE k
-  have key : ∀ q : Array ObjIdPool, poolIndexOf? q id =
-      (q.toList.map ObjIdPool.extent).findIdx?
+      simpa only [List.getElem?_map, Array.getElem?_toList, IdPools.getElem?_toArray] using hE k
+  have key : ∀ q : IdPools, poolIndexOf? q id =
+      (q.toArray.toList.map ObjIdPool.extent).findIdx?
         fun e => decide (e.1 ≤ id.toNat ∧ id.toNat < e.1 + e.2) := by
     intro q
     unfold poolIndexOf?
-    cases q
+    rcases q with ⟨⟨l⟩, _⟩
     rw [List.findIdx?_toArray, List.findIdx?_map]
     congr 1 <;> funext p <;> simp [ObjIdPool.holds, ObjIdPool.extent]
   rw [key, key, h]
@@ -7368,7 +7272,7 @@ untyped's; and a recorded object that is lost lies in a range marked stranded
 (`ObjIdPool.stranded`), unless `p` excuses it: the object a delete under way has
 marked and not yet retired.  So an untyped of a range with no stranded object
 records only named objects, which is what a reset asks. -/
-structure carvesPooled (R : CarveRecords) (pools : Array ObjIdPool)
+structure carvesPooled (R : CarveRecords) (pools : IdPools)
     (p : SeLe4n.ObjId → Prop) : Prop where
   pooled : ∀ u x, R.recordsChild u x →
     ∃ k, poolIndexOf? pools u = some k ∧ poolIndexOf? pools x = some k
@@ -7376,7 +7280,7 @@ structure carvesPooled (R : CarveRecords) (pools : Array ObjIdPool)
 
 namespace carvesPooled
 
-variable {R : CarveRecords} {pools pools' : Array ObjIdPool} {p : SeLe4n.ObjId → Prop}
+variable {R : CarveRecords} {pools pools' : IdPools} {p : SeLe4n.ObjId → Prop}
 
 /-- No record says nothing of the pools. -/
 theorem of_empty : carvesPooled CarveRecords.empty pools p :=
@@ -7446,7 +7350,7 @@ theorem strand {x : SeLe4n.ObjId} (h : carvesPooled R pools (· = x)) :
   | none =>
     unfold poolIndexOf? at hk
     obtain ⟨hlt, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp hk
-    rw [Array.getElem?_eq_getElem hlt] at hp; cases hp
+    rw [IdPools.getElem?_eq_getElem pools hlt] at hp; cases hp
   | some q =>
     rw [hp] at hs
     simp only [Option.map_some]
@@ -7467,7 +7371,7 @@ theorem not_lost (h : carvesPooled R pools fun _ => False) {u x : SeLe4n.ObjId}
 end carvesPooled
 
 /-- A draw keeps every stranded range so. -/
-theorem strandedAt_drawObjIds (pools : Array ObjIdPool) (u : SeLe4n.ObjId) (n : Nat)
+theorem strandedAt_drawObjIds (pools : IdPools) (u : SeLe4n.ObjId) (n : Nat)
     (x : SeLe4n.ObjId) : strandedAt (drawObjIds pools u n) x = strandedAt pools x := by
   unfold strandedAt
   rw [poolIndexOf?_of_extent (drawObjIds_extent pools u n)]
@@ -7480,7 +7384,7 @@ theorem strandedAt_drawObjIds (pools : Array ObjIdPool) (u : SeLe4n.ObjId) (n : 
     | some p => simp only [Option.map_some]; split <;> simp
 
 /-- A return keeps every stranded range so. -/
-theorem strandedAt_returnObjId (pools : Array ObjIdPool) (y x : SeLe4n.ObjId) :
+theorem strandedAt_returnObjId (pools : IdPools) (y x : SeLe4n.ObjId) :
     strandedAt (returnObjId pools y) x = strandedAt pools x := by
   unfold strandedAt
   rw [poolIndexOf?_of_extent (returnObjId_extent pools y)]
@@ -7496,7 +7400,7 @@ theorem strandedAt_returnObjId (pools : Array ObjIdPool) (y x : SeLe4n.ObjId) :
 draw is a free id of a pool, inside its range, which ends at or below the
 bound (`idPoolsPlaced.dense`); past the pool's free ids the window reads the
 sentinel, id 0. -/
-theorem idPoolsPlaced.windowObjId_lt {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.windowObjId_lt {pools : IdPools} (h : idPoolsPlaced pools)
     (untypedId : SeLe4n.ObjId) (i : Nat) :
     (windowObjId pools untypedId i).toNat < maxObjects := by
   unfold windowObjId drawnObjId?
@@ -7518,7 +7422,7 @@ theorem idPoolsPlaced.windowObjId_lt {pools : Array ObjIdPool} (h : idPoolsPlace
 /-- **A window's draw is no reserved id**: the pools' ranges start above `0`
 (`idPoolsPlaced.clear`), so every id a window draws below the pool's free count
 is nonzero, as seL4's objects never sit at the null pointer. -/
-theorem idPoolsPlaced.windowObjId_pos {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.windowObjId_pos {pools : IdPools} (h : idPoolsPlaced pools)
     {untypedId : SeLe4n.ObjId} {i : Nat} (hi : i < drawableObjIds pools untypedId) :
     0 < (windowObjId pools untypedId i).toNat := by
   have hd := drawnObjId?_eq_windowObjId hi
@@ -7647,15 +7551,15 @@ theorem SystemState.bootEmpty_bookkeepingAgrees :
     rw [h₁, h₂]; rfl
   presized := SystemState.bootEmpty_tablesPresized
   poolsFresh _ _ hp := by
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     rw [this] at hp; simp at hp
   poolsPlaced := by
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     refine ⟨fun _ _ _ _ hp _ _ => ?_, fun _ _ hp => ?_, fun _ _ hp => ?_⟩ <;> rw [this] at hp <;>
       simp at hp
   poolsCounted := by
     have hI : (SystemState.bootEmpty ()).objectIndex = [] := default_objectIndex
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     unfold SystemState.idPoolsCounted idPoolsFreeCount
     rw [hI, this]; decide
   carvesPooled := by
@@ -8366,7 +8270,6 @@ theorem rewriteObject_preserves_bookkeepingAgrees (st : SystemState)
     bookkeepingAgrees (st.rewriteObject id new h) :=
   hA.of_kept (rewriteObject_bookkeepingKept st id new h hInv)
 
-
 -- ----------------------------------------------------------------------------
 -- The witnessed lookups: the typed read with its own equation
 -- ----------------------------------------------------------------------------
@@ -8502,6 +8405,14 @@ theorem updateTcb_eq_self_of_none {st : SystemState} {tid : SeLe4n.ThreadId}
     st.updateTcb tid f = st := by
   unfold updateTcb
   rw [getTcbWitnessed?_eq_none h]
+
+/-- A stored thread reads back as its update. -/
+theorem updateTcb_getTcb?_of_some {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : st.getTcb? tid = some t) (f : TCB → TCB) :
+    (st.updateTcb tid f).getTcb? tid = some (f t) := by
+  rw [updateTcb_eq_of_some h, getTcb?_eq_some_iff]
+  exact ObjectStore.getElem?_insert_self_of_findsKey _
+    (ObjectStore.findsKey_of_getElem? ((getTcb?_eq_some_iff _ _ _).mp h))
 
 /-- WS-ZA ZA1.6: **the object at `id` updated in its slot**, the state record
 written in place.  Specialised at each call site, so `f` is compiled in and the
@@ -9468,7 +9379,6 @@ theorem BookkeepingKept.updateSchedContext (st : SystemState) (scId : SeLe4n.Sch
   · exact rewriteObject_bookkeepingKept _ _ _ _ hInv
   · exact .refl st
 
-
 -- ============================================================================
 -- The endpoint and notification twins of the witnessed lookup (`v0.35.74`) —
 -- what the two queue sweeps read before they rewrite
@@ -9852,7 +9762,6 @@ theorem withObjectStored_objectIndex_length_le (st : SystemState) (id : SeLe4n.O
     (obj : KernelObject) :
     (st.withObjectStored id obj).objectIndex.length ≤ st.objectIndex.length + 1 :=
   storeObject_objectIndex_length_le st _ id obj (storeObject_eq_withObjectStored st id obj)
-
 
 /-! ### WS-UC UC3: the state-level table writes never shrink a table
 

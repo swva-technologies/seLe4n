@@ -11,6 +11,7 @@ import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
 import SeLe4n.Kernel.InformationFlow.AuditRead
 import SeLe4n.Kernel.InformationFlow.RefusalRecord
 import SeLe4n.Kernel.Scheduler.RunQueue
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # Test-only decisions over kernel records

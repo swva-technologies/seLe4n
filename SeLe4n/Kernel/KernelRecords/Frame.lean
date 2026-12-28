@@ -677,13 +677,6 @@ theorem endpointQueueEnqueue {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.
     RecordsCoreFrame st st' :=
   of_endpointRingWrite (endpointQueueEnqueue_ringWrite hStep) hInv
 
-/-- The endpoint ring's removal. -/
-theorem endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemove eid isRecv tid st = .ok st') :
-    RecordsCoreFrame st st' :=
-  of_endpointRingWrite (endpointQueueRemove_ringWrite hStep) hInv
-
 /-- The endpoint ring's removal, as a kernel step. -/
 theorem endpointQueueRemoveStep {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
     {st st' : SystemState} (hInv : st.objects.invExt)

@@ -36,7 +36,7 @@ theorem finaliseReplyRevertCancel_noHead (st : SystemState) {x : SeLe4n.ObjId}
       Lifecycle.Suspend.cancelledCallerDonation? st c t = none ∧
       (finaliseReplyCancel st r c t) = ((Lifecycle.Suspend.consumeReplyLink
             (Lifecycle.Suspend.restoreToReadyCancelled (cutThreadReplyFrameOut st t) c) c t)) := by
-  obtain ⟨-, -, -, -, ⟨ep, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, -, -, -, ⟨ep, hB⟩, hRO, -, -⟩ := replyCallerFinalisable_parts hF
   have hD : Lifecycle.Suspend.cancelledCallerDonation? st c t = none := by
     rcases replyCallerFinalisable_cases hR hF with ⟨-, hD⟩ | ⟨s, -, -, -, hN, -⟩
     · exact hD

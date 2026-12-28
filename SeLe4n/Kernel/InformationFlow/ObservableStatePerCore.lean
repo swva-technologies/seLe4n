@@ -959,14 +959,6 @@ theorem onCore_setReplenishQueueOnCore (ctx : LabelingContext) (L : SecurityLabe
       = ObservableState.onCore ctx c L s := by
   refine onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl ?_ ?_ ?_ ?_ ?_ rfl <;> simp
 
-/-- SM8.A.4: the diagnostic timeout-error log is invisible on any core. -/
-theorem onCore_setLastTimeoutErrorsOnCore (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) (c c' : CoreId) (v : List TimeoutError) :
-    ObservableState.onCore ctx c L
-        { s with scheduler := s.scheduler.setLastTimeoutErrorsOnCore c' v }
-      = ObservableState.onCore ctx c L s := by
-  refine onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl ?_ ?_ ?_ ?_ ?_ rfl <;> simp
-
 /-- SM8.A.4: the machine timer is invisible to every per-core observer.
 
 This is the per-core restatement of the deliberate `ObservableState`

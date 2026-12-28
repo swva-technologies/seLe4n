@@ -201,7 +201,7 @@ set_option compiler.extract_closed false in
 buffer's `caps_or_badges`.  A sender whose buffer the kernel may not read names
 none, and seL4 then transfers no capability; the words lie in one frame
 (`ipcBufferWords_within_alignment`), so a buffer resolves all of them or none. -/
-def senderExtraCapAddrs (st : SystemState) (tcb : TCB) (count : Nat) : Array SeLe4n.CPtr :=
+noncomputable def senderExtraCapAddrs (st : SystemState) (tcb : TCB) (count : Nat) : Array SeLe4n.CPtr :=
   match (List.range (min count maxExtraCaps)).mapM (senderExtraCapAddr? st tcb) with
   | some addrs => addrs.toArray
   | none => #[]
@@ -237,7 +237,7 @@ in the caller's CSpace and the capability it holds, `none` for an empty slot
 (seL4's null capability, which the invocation's decode then refuses as the
 wrong kind).  A failed lookup answers the address and its lookup fault, which
 the entry raises as `CapFault(cptr, false)`, the send phase. -/
-def lookupExtraCapsOf (st : SystemState) (tcb : TCB) :
+noncomputable def lookupExtraCapsOf (st : SystemState) (tcb : TCB) :
     List SeLe4n.CPtr → Except (SeLe4n.CPtr × LookupFault) (List (SlotRef × Option Capability))
   | [] => .ok []
   | cptr :: rest =>
@@ -254,7 +254,7 @@ invocation: the first `count` addresses of the caller's IPC buffer
 buffer does not resolve, as seL4's null buffer names none), each looked up in
 the caller's CSpace (`lookupExtraCapsOf`).  IPC transfers still look their
 capabilities up at the rendezvous (`resolveExtraCaps`, seL4's `thread.c`). -/
-@[inline] def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
+noncomputable def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
     Except (SeLe4n.CPtr × LookupFault) (List (SlotRef × Option Capability)) :=
   lookupExtraCapsOf st tcb (senderExtraCapAddrs st tcb count).toList
 
@@ -325,7 +325,7 @@ theorem lookupExtraCaps_zero (st : SystemState) (tcb : TCB) :
 /-- Whether the `caps_or_badges` words `i, …, i + k - 1` of a sender's IPC
 buffer all resolve (`senderExtraCapAddr?`): a counted loop over the words,
 building no list. -/
-def extraCapAddrsResolveFrom (st : SystemState) (tcb : TCB) : Nat → Nat → Bool
+noncomputable def extraCapAddrsResolveFrom (st : SystemState) (tcb : TCB) : Nat → Nat → Bool
   | _, 0 => true
   | i, k + 1 => (senderExtraCapAddr? st tcb i).isSome && extraCapAddrsResolveFrom st tcb (i + 1) k
 
@@ -334,7 +334,7 @@ fails**, `i + k` when every one resolves: each word read and walked
 (`lookupSlotK`) in turn, a counted loop that returns a number, so no address
 array, slot list or continuation is built.  Read where every word resolves
 (`extraCapAddrsResolveFrom`, `extraCapsFailFrom_spec`). -/
-def extraCapsFailFrom (st : SystemState) (tcb : TCB) : Nat → Nat → Nat
+noncomputable def extraCapsFailFrom (st : SystemState) (tcb : TCB) : Nat → Nat → Nat
   | i, 0 => i
   | i, k + 1 =>
     match senderExtraCapAddr? st tcb i with
@@ -342,6 +342,105 @@ def extraCapsFailFrom (st : SystemState) (tcb : TCB) : Nat → Nat → Nat
     | some cptr =>
       lookupSlotK tcb cptr st (fun _ _ _ _ => i)
         (fun _ _ => extraCapsFailFrom st tcb (i + 1) k)
+
+/-- Whether the first `count` (at most `maxExtraCaps`) addresses all resolve:
+`extraCapAddrsResolveFrom` from the first word. -/
+noncomputable def extraCapsResolveBelow (st : SystemState) (tcb : TCB) (count : Nat) : Bool :=
+  extraCapAddrsResolveFrom st tcb 0 (min count maxExtraCaps)
+
+/-- The index of the first of the first `count` (at most `maxExtraCaps`)
+addresses whose lookup fails: `extraCapsFailFrom` from the first word. -/
+noncomputable def extraCapsFailBelow (st : SystemState) (tcb : TCB) (count : Nat) : Nat :=
+  extraCapsFailFrom st tcb 0 (min count maxExtraCaps)
+
+/-- `extraCapsResolveBelow` as compiled (`extraCapsResolveBelow_eq_impl`): the
+three words, each read when the count reaches it, with no counter. -/
+def extraCapsResolveBelowImpl (st : SystemState) (tcb : TCB) (count : Nat) : Bool :=
+  (count < 1 || (senderExtraCapAddr? st tcb 0).isSome) &&
+    (count < 2 || (senderExtraCapAddr? st tcb 1).isSome) &&
+    (count < 3 || (senderExtraCapAddr? st tcb 2).isSome)
+
+@[csimp] theorem extraCapsResolveBelow_eq_impl :
+    @extraCapsResolveBelow = @extraCapsResolveBelowImpl := by
+  funext st tcb count
+  unfold extraCapsResolveBelow extraCapsResolveBelowImpl
+  rcases count with _ | _ | _ | k
+  · rfl
+  · simp [extraCapAddrsResolveFrom, maxExtraCaps]
+  · simp [extraCapAddrsResolveFrom, maxExtraCaps]
+  · simp [extraCapAddrsResolveFrom, maxExtraCaps, show min (k + 1 + 1 + 1) 3 = 3 by omega,
+      show ¬ (k + 1 + 1 + 1 < 2) by omega, show ¬ (k + 1 + 1 + 1 < 3) by omega, Bool.and_assoc]
+
+/-- The last of `extraCapsFailBelowImpl`'s lookups, at index 2, when the
+count `n` reaches it. -/
+def extraCapsFailLast (st : SystemState) (tcb : TCB) (n : Nat) : Nat :=
+  if n < 3 then n else
+  match senderExtraCapAddr? st tcb 2 with
+  | none => n
+  | some c2 => lookupSlotK tcb c2 st (fun _ _ _ _ => 2) fun _ _ => n
+
+/-- `extraCapsFailBelowImpl`'s lookups from index 1, when the count `n`
+reaches them. -/
+def extraCapsFailMiddle (st : SystemState) (tcb : TCB) (n : Nat) : Nat :=
+  if n < 2 then n else
+  match senderExtraCapAddr? st tcb 1 with
+  | none => n
+  | some c1 => lookupSlotK tcb c1 st (fun _ _ _ _ => 1) fun _ _ => extraCapsFailLast st tcb n
+
+/-- `extraCapsFailBelow` as compiled (`extraCapsFailBelow_eq_impl`): the three
+lookups written out, each answering its own index as a literal, and the count
+itself when every lookup it reaches succeeds or a word does not read. -/
+def extraCapsFailBelowImpl (st : SystemState) (tcb : TCB) (count : Nat) : Nat :=
+  let n := min count 3
+  if n < 1 then n else
+  match senderExtraCapAddr? st tcb 0 with
+  | none => n
+  | some c0 => lookupSlotK tcb c0 st (fun _ _ _ _ => 0) fun _ _ => extraCapsFailMiddle st tcb n
+
+@[csimp] theorem extraCapsFailBelow_eq_impl : @extraCapsFailBelow = @extraCapsFailBelowImpl := by
+  funext st tcb count
+  have hLast : ∀ k, k ≤ 1 → extraCapsFailFrom st tcb 2 k = extraCapsFailLast st tcb (2 + k) := by
+    intro k hk
+    match k, hk with
+    | 0, _ => rfl
+    | 1, _ =>
+      unfold extraCapsFailLast
+      simp only [extraCapsFailFrom, show ¬ (2 + 1 < 3) by decide, ↓reduceIte]
+  have hMid : ∀ k, k ≤ 2 → extraCapsFailFrom st tcb 1 k = extraCapsFailMiddle st tcb (1 + k) := by
+    intro k hk
+    match k, hk with
+    | 0, _ => rfl
+    | j + 1, hj =>
+      unfold extraCapsFailMiddle
+      rw [ite_eq_right (by omega)]
+      simp only [extraCapsFailFrom]
+      cases senderExtraCapAddr? st tcb 1 with
+      | none => show 1 + (j + 1) = 1 + (j + 1); rfl
+      | some c1 =>
+        simp only [lookupSlotK_eq]
+        cases lookupSlot tcb c1 st with
+        | error _ => rfl
+        | ok _ =>
+          show extraCapsFailFrom st tcb 2 j = extraCapsFailLast st tcb (1 + (j + 1))
+          rw [hLast j (by omega), show 1 + (j + 1) = 2 + j by omega]
+  unfold extraCapsFailBelow extraCapsFailBelowImpl
+  simp only [maxExtraCaps]
+  generalize hn : min count 3 = n
+  have hn3 : n ≤ 3 := by omega
+  match n, hn3 with
+  | 0, _ => rfl
+  | j + 1, hj =>
+    rw [ite_eq_right (by omega)]
+    simp only [extraCapsFailFrom]
+    cases senderExtraCapAddr? st tcb 0 with
+    | none => show 0 + (j + 1) = j + 1; omega
+    | some c0 =>
+      simp only [lookupSlotK_eq]
+      cases lookupSlot tcb c0 st with
+      | error _ => rfl
+      | ok _ =>
+        show extraCapsFailFrom st tcb 1 j = extraCapsFailMiddle st tcb (j + 1)
+        rw [hMid j (by omega), Nat.add_comm]
 
 /-- WS-SX SX6.1: **seL4's `lookupExtraCaps` as the entry runs it**: the
 `count` extra capabilities (at most `maxExtraCaps`) read word by word and
@@ -353,7 +452,7 @@ form of `lookupExtraCaps` (`extraCapsLookupK_eq`). -/
 @[inline] def extraCapsLookupK {α : Type} (st : SystemState) (tcb : TCB) (count : Nat)
     (onErr : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (onOk : Unit → α) : α :=
   let n := min count maxExtraCaps
-  let i := if extraCapAddrsResolveFrom st tcb 0 n then extraCapsFailFrom st tcb 0 n else n
+  let i := if extraCapsResolveBelow st tcb count then extraCapsFailBelow st tcb count else n
   if i < n then
     match senderExtraCapAddr? st tcb i with
     | some cptr => lookupSlotK tcb cptr st (onErr cptr) (fun _ _ => onOk ())
@@ -434,11 +533,12 @@ theorem extraCapsLookupK_eq {α : Type} (st : SystemState) (tcb : TCB) (count : 
       match lookupExtraCaps st tcb count with
       | .error (cptr, f) => onErr cptr (f.word 0) (f.word 1) (f.word 2) (f.word 3)
       | .ok _ => onOk () := by
-  unfold extraCapsLookupK lookupExtraCaps senderExtraCapAddrs
+  unfold extraCapsLookupK lookupExtraCaps senderExtraCapAddrs extraCapsResolveBelow
+    extraCapsFailBelow
   rw [List.range_eq_range']
   cases hR : extraCapAddrsResolveFrom st tcb 0 (min count maxExtraCaps) with
   | false =>
-    simp only [hR, extraCapAddrs_mapM_none hR, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl]
+    simp only [extraCapAddrs_mapM_none hR, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl]
     rfl
   | true =>
     obtain ⟨addrs, hM, hE, hO⟩ := extraCapsFailFrom_spec hR
@@ -449,17 +549,17 @@ theorem extraCapsLookupK_eq {α : Type} (st : SystemState) (tcb : TCB) (count : 
       obtain ⟨-, h2, h3, h4⟩ := hE cptr f hL
       have h2' : extraCapsFailFrom st tcb 0 (min count maxExtraCaps) < min count maxExtraCaps := by
         omega
-      simp only [hR, h2', ↓reduceIte, h3, lookupSlotK_eq, h4]
+      simp only [h2', ↓reduceIte, h3, lookupSlotK_eq, h4]
     | ok refs =>
       have h0 := hO refs hL
       simp only [Nat.zero_add] at h0
-      simp only [hR, h0, Nat.lt_irrefl, ↓reduceIte]
+      simp only [h0, Nat.lt_irrefl, ↓reduceIte]
 
 /-- WS-SX SX6.1: **the extra-capability lookup failure an invocation raises**
 (seL4's `lookupExtraCaps` setting `current_fault` to `CapFault(cptr, false)`):
 the first extra capability address that does not resolve, and its lookup
 fault; `none` when every one resolves. -/
-@[inline] def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
+@[inline] noncomputable def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
     Option (SeLe4n.CPtr × LookupFault) :=
   match lookupExtraCaps st tcb count with
   | .error e => some e

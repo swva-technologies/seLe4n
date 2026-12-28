@@ -172,7 +172,7 @@ theorem endpointReplyCrossCoreDispatch_receiveLegFacts {replier target t : SeLe4
         hInv hQ (sgi? := s0) (by rw [hR])
       rw [hR] at hQ1
       have hR1 : ∀ x, st1.getTcb? t = some x → x.ipcState = .ready := fun x hx => by
-        obtain ⟨z, hz, -, -, hZ⟩ := hTB t x hx
+        obtain ⟨z, hz, -, hZ⟩ := hTB t x hx
         rcases hZ with hZ | ⟨hZ, -⟩
         · exact hZ
         · rw [hZ]; exact hReady z hz

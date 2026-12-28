@@ -1320,18 +1320,6 @@ theorem schedulerInvariant_perCore_independent_of_setDomainScheduleIndexOnCore
     schedulerInvariant_perCore st c := by
   apply schedulerInvariant_perCore_frame <;> simp
 
-/-- WS-SM SM4.C.30: writing any other core's last-timeout-errors slot leaves
-this core's per-core invariant unchanged.  The aggregate does not read
-`lastTimeoutErrorsOnCore` (only used diagnostically), so the corollary holds
-for any target core. -/
-theorem schedulerInvariant_perCore_independent_of_setLastTimeoutErrorsOnCore
-    {st : SystemState} {c c' : CoreId} (_hne : c ≠ c')
-    (v : List TimeoutError) :
-    schedulerInvariant_perCore
-      { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c' v } c ↔
-    schedulerInvariant_perCore st c := by
-  apply schedulerInvariant_perCore_frame <;> simp
-
 /-- WS-SM SM4.C.30 (plan §5.6): **per-core pairwise independence**.  For two
 distinct cores `c₁ ≠ c₂`, simultaneously overwriting *all three* of core
 `c₂`'s slots that the per-core invariant reads (`current`, `runQueue`,

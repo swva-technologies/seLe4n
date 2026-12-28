@@ -68,7 +68,7 @@ over-approximated once for all of them: the reserve and `count` carved objects
 an ASID; WS-UC UC6: no carve grows the object store).  It is at least what each
 carve of the window asks (`CarveRequest.heapBytes`), so the heap admits every
 carve of an admitted window. -/
-def CarveRequest.windowHeapBytes (req : CarveRequest) (count : Nat) : Nat :=
+noncomputable def CarveRequest.windowHeapBytes (req : CarveRequest) (count : Nat) : Nat :=
   retypeHeapReserveBytes + count * req.objectHeapBytes
 
 /-- `CarveRequest.objectHeapBytes` of the words. -/
@@ -103,7 +103,7 @@ the CNode `dstCnode` from slot `dstSlot`: each an addressable, empty slot
 (`cspaceDstRefusal`, read inlined as `untypedRetypeDstRefusal` so no slot
 reference is built), as seL4's `decodeUntypedInvocation` asks `ensureEmptySlot`
 of every slot before it reads the untyped (`seL4_DeleteFirst`). -/
-def retypeWindowSlotsRefusal (st : SystemState) (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) :
+noncomputable def retypeWindowSlotsRefusal (st : SystemState) (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) :
     Nat → Nat → Option KernelError
   | _, 0 => none
   | i, k + 1 =>
@@ -128,13 +128,92 @@ child the untyped records and the sentinel, which the store's bookkeeping
 carries (`SystemState.bookkeepingAgrees`: `idPoolsFresh`, `idPoolsPlaced`) and
 the window's admission takes in their place
 (`untypedRetypeWindowRefusal_none_frame`). -/
-def retypeWindowAddressRefusal (st : SystemState) (untypedId : SeLe4n.ObjId) :
+noncomputable def retypeWindowAddressRefusal (st : SystemState) (untypedId : SeLe4n.ObjId) :
     Nat → Nat → Option KernelError
   | _, 0 => none
   | i, k + 1 =>
     if !objectIdInAddressSpace st.machine (windowObjId st.idPools untypedId i) then
       some .addressOutOfBounds
     else retypeWindowAddressRefusal st untypedId (i + 1) k
+
+/-- **`retypeWindowSlotsRefusal` counted in words** (WS-UC UC7): the slot `i`
+and the slots left `k` are words, so the loop makes no number
+(`retypeWindowSlotsRefusalW_eq`). -/
+def retypeWindowSlotsRefusalW (st : SystemState) (dstCnode : SeLe4n.ObjId)
+    (dstSlot : SeLe4n.Slot) (i k : UInt64) : Option KernelError :=
+  if _hk : k = 0 then none
+  else
+    match untypedRetypeDstRefusal ⟨dstCnode, ⟨dstSlot.word + i⟩⟩ st with
+    | .error e => some e
+    | .ok () => retypeWindowSlotsRefusalW st dstCnode dstSlot (i + 1) (k - 1)
+  termination_by k.toNat
+  decreasing_by
+    have hk' : ¬ k = 0 := by assumption
+    have h0 : k.toNat ≠ 0 := fun h => hk' (UInt64.toNat_inj.mp (by simpa using h))
+    have h1 : (1 : UInt64) ≤ k := UInt64.le_iff_toNat_le.mpr (by simp; omega)
+    rw [UInt64.toNat_sub_of_le _ _ h1, UInt64.toNat_one]
+    omega
+
+/-- A word count below `2 ^ 64` steps down as its number does. -/
+private theorem toUInt64_succ_sub_one (k : Nat) (h : k + 1 < 2 ^ 64) :
+    UInt64.ofNat (k + 1) - 1 = UInt64.ofNat k ∧ UInt64.ofNat (k + 1) ≠ 0 := by
+  constructor
+  · apply UInt64.toNat_inj.mp
+    have h1 : (1 : UInt64) ≤ UInt64.ofNat (k + 1) := UInt64.le_iff_toNat_le.mpr (by
+      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt h, UInt64.toNat_one]; omega)
+    rw [UInt64.toNat_sub_of_le _ _ h1, UInt64.toNat_one,
+      UInt64.toNat_ofNat', UInt64.toNat_ofNat', Nat.mod_eq_of_lt h, Nat.mod_eq_of_lt (by omega)]
+    omega
+  · intro h0
+    have := congrArg UInt64.toNat h0
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt h] at this
+    simp at this
+
+/-- The word loop is the window's slot refusal, for a count below `2 ^ 64`. -/
+theorem retypeWindowSlotsRefusalW_eq (st : SystemState) (dstCnode : SeLe4n.ObjId)
+    (dstSlot : SeLe4n.Slot) : ∀ (k i : Nat), k < 2 ^ 64 →
+    retypeWindowSlotsRefusalW st dstCnode dstSlot (UInt64.ofNat i) (UInt64.ofNat k) =
+      retypeWindowSlotsRefusal st dstCnode dstSlot i k
+  | 0, i, _ => by rw [retypeWindowSlotsRefusalW]; rfl
+  | k + 1, i, hk => by
+    obtain ⟨hs, hne⟩ := toUInt64_succ_sub_one k hk
+    rw [retypeWindowSlotsRefusalW, dite_eq_right hne, retypeWindowSlotsRefusal, hs]
+    have hi : UInt64.ofNat i + 1 = UInt64.ofNat (i + 1) := by
+      simp only [UInt64.ofNat_add, UInt64.ofNat_one]
+    rw [hi, ← retypeWindowSlotsRefusalW_eq st dstCnode dstSlot k (i + 1) (by omega)]
+    rfl
+
+/-- **`retypeWindowAddressRefusal` counted in words** (WS-UC UC7): the draw `i`
+read at a word index (`windowObjIdW`) and the draws left `k` a word
+(`retypeWindowAddressRefusalW_eq`). -/
+def retypeWindowAddressRefusalW (st : SystemState) (untypedId : SeLe4n.ObjId)
+    (i k : UInt64) : Option KernelError :=
+  if _hk : k = 0 then none
+  else if !objectIdInAddressSpace st.machine (windowObjIdW st.idPools untypedId i) then
+    some .addressOutOfBounds
+  else retypeWindowAddressRefusalW st untypedId (i + 1) (k - 1)
+  termination_by k.toNat
+  decreasing_by
+    have hk' : ¬ k = 0 := by assumption
+    have h0 : k.toNat ≠ 0 := fun h => hk' (UInt64.toNat_inj.mp (by simpa using h))
+    have h1 : (1 : UInt64) ≤ k := UInt64.le_iff_toNat_le.mpr (by simp; omega)
+    rw [UInt64.toNat_sub_of_le _ _ h1, UInt64.toNat_one]
+    omega
+
+/-- The word loop is the window's address refusal, for draws below `2 ^ 64`. -/
+theorem retypeWindowAddressRefusalW_eq (st : SystemState) (untypedId : SeLe4n.ObjId) :
+    ∀ (k i : Nat), i + k < 2 ^ 64 →
+    retypeWindowAddressRefusalW st untypedId (UInt64.ofNat i) (UInt64.ofNat k) =
+      retypeWindowAddressRefusal st untypedId i k
+  | 0, i, _ => by rw [retypeWindowAddressRefusalW]; rfl
+  | k + 1, i, hk => by
+    obtain ⟨hs, hne⟩ := toUInt64_succ_sub_one k (by omega)
+    rw [retypeWindowAddressRefusalW, dite_eq_right hne, retypeWindowAddressRefusal, hs]
+    have hi : UInt64.ofNat i + 1 = UInt64.ofNat (i + 1) := by
+      simp only [UInt64.ofNat_add, UInt64.ofNat_one]
+    have hw : windowObjIdW st.idPools untypedId (UInt64.ofNat i) = windowObjId st.idPools untypedId i := by
+      rw [windowObjIdW_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+    rw [hi, hw, ← retypeWindowAddressRefusalW_eq st untypedId k (i + 1) (by omega)]
 
 /-- **The untyped the capability in `src` names**, whose id range the window's
 ids are drawn from (the sentinel when it names none, which the window's
@@ -161,7 +240,7 @@ all of them (`heapOk`).  Both memory refusals answer the untyped's own bytes
 left (`untypedMemoryLeft`, seL4's `memoryLeft`), never the kernel heap's free
 bytes, which every security label shares.
 `none` is an admitted window. -/
-@[inline] def untypedRetypeWindowRefusalWith (st : SystemState) (src dst : CSpaceAddr)
+noncomputable def untypedRetypeWindowRefusalWith (st : SystemState) (src dst : CSpaceAddr)
     (ty : KernelObjectType) (size : Nat) (heapOk : Bool)
     (count : Nat) : Option KernelError :=
   match SystemState.lookupSlotCap st src with
@@ -197,16 +276,74 @@ bytes, which every security label shares.
               else none
     | _ => some .invalidCapabilityZero
 
+/-- **`untypedRetypeWindowRefusalWith` with its loops counted in words**
+(WS-UC UC7): `countW` is the count's word, which the slot and address loops
+count down, and the size is its word `s` and whether it fits one (`fits`), so
+no number is formed (`untypedRetypeWindowRefusalWithW_eq`). -/
+@[inline] def untypedRetypeWindowRefusalWithW (st : SystemState) (src dst : CSpaceAddr)
+    (ty : KernelObjectType) (fits : Bool) (s : UInt64) (heapOk : Bool)
+    (count : Nat) (countW : UInt64) : Option KernelError :=
+  match SystemState.lookupSlotCap st src with
+  | none =>
+    match st.getCNode? src.cnode with
+    | some _ => some .invalidCapabilityZero
+    | none => some .objectNotFound
+  | some utCap =>
+    match utCap.target with
+    | .object untypedId =>
+      match st.getUntyped? untypedId with
+      | none => some .untypedTypeMismatch
+      | some ut =>
+        match retypeWindowSlotsRefusalW st dst.cnode dst.slot 0 countW with
+        | some e => some e
+        | none =>
+          if !retypeResetAdmitted st src untypedId then some .revocationRequired
+          else
+          -- The free index read once, for the check and for the bytes left.
+          let idx := retypeFreeIndexWord st src utCap
+          if !carveFitsWord ty fits s count ut idx then
+            some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
+          else if ut.isDevice && !ty.deviceBackable then some .untypedDeviceRestriction
+          else if fits && decide (s < UInt64.ofNat (objectTypeAllocSize ty)) then
+            some .untypedAllocSizeTooSmall
+          else if drawableObjIds st.idPools untypedId < count then
+            some .objectStoreCapacityExceeded
+          else
+            match retypeWindowAddressRefusalW st untypedId 0 countW with
+            | some e => some e
+            | none =>
+              if !heapOk then
+                some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
+              else none
+    | _ => some .invalidCapabilityZero
+
+theorem untypedRetypeWindowRefusalWithW_eq (st : SystemState) (src dst : CSpaceAddr)
+    (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64) (heapOk : Bool) (count : Nat)
+    (hf : fits = decide (size < 2 ^ 64)) (hs : size < 2 ^ 64 → s = UInt64.ofNat size)
+    (h : count < 2 ^ 64) :
+    untypedRetypeWindowRefusalWithW st src dst ty fits s heapOk count (UInt64.ofNat count) =
+      untypedRetypeWindowRefusalWith st src dst ty size heapOk count := by
+  have hS : ∀ c s, retypeWindowSlotsRefusalW st c s 0 (UInt64.ofNat count) =
+      retypeWindowSlotsRefusal st c s 0 count := fun c s =>
+    retypeWindowSlotsRefusalW_eq st c s count 0 h
+  have hA : ∀ u, retypeWindowAddressRefusalW st u 0 (UInt64.ofNat count) =
+      retypeWindowAddressRefusal st u 0 count := fun u =>
+    retypeWindowAddressRefusalW_eq st u count 0 (by omega)
+  have hC : ∀ ut idx, carveFitsWord ty fits s count ut idx = carveFits ty size count ut idx :=
+    fun ut idx => carveFitsWord_eq ty size count ut idx fits s hf hs
+  unfold untypedRetypeWindowRefusalWithW untypedRetypeWindowRefusalWith
+  simp only [hS, hA, hC, allocSizeBelow_word ty size fits s hf hs, decide_eq_true_eq]
+
 /-- **Every refusal of a window of `count` objects `req` names**
 (`untypedRetypeWindowRefusalWith` at the request's kind and size, and its
 heap). -/
-def untypedRetypeWindowRefusal (st : SystemState) (src dst : CSpaceAddr)
+noncomputable def untypedRetypeWindowRefusal (st : SystemState) (src dst : CSpaceAddr)
     (req : CarveRequest) (count : Nat) : Option KernelError :=
   untypedRetypeWindowRefusalWith st src dst req.objectType req.size
     (decide (req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes)) count
 
 /-- `untypedRetypeWindowRefusal` read off the request's words. -/
-@[inline] def untypedRetypeWindowRefusalCode (st : SystemState) (src dst : CSpaceAddr)
+noncomputable def untypedRetypeWindowRefusalCode (st : SystemState) (src dst : CSpaceAddr)
     (k n count : Nat) : Option KernelError :=
   untypedRetypeWindowRefusalWith st src dst (CarveRequest.objectTypeW k)
     (CarveRequest.sizeW k n)
@@ -221,6 +358,22 @@ theorem untypedRetypeWindowRefusalCode_eq (st : SystemState) (src dst : CSpaceAd
   unfold untypedRetypeWindowRefusalCode untypedRetypeWindowRefusal
   rw [CarveRequest.objectTypeW_eq k n dom core, CarveRequest.sizeW_eq k n dom core,
     CarveRequest.windowHeapBytesW_eq k n count dom core]
+
+/-- **`untypedRetypeWindowRefusalCode` with its loops counted in words**
+(WS-UC UC7), at the count's word `countW`. -/
+@[inline] def untypedRetypeWindowRefusalCodeW (st : SystemState) (src dst : CSpaceAddr)
+    (k n count : Nat) (countW : UInt64) : Option KernelError :=
+  untypedRetypeWindowRefusalWithW st src dst (CarveRequest.objectTypeW k)
+    (CarveRequest.sizeFitsW k n) (CarveRequest.sizeWordW k n)
+    (decide (CarveRequest.windowHeapBytesW k n count ≤ st.machine.kernelHeapFreeBytes)) count
+    countW
+
+theorem untypedRetypeWindowRefusalCodeW_eq (st : SystemState) (src dst : CSpaceAddr)
+    (k n count : Nat) (h : count < 2 ^ 64) :
+    untypedRetypeWindowRefusalCodeW st src dst k n count (UInt64.ofNat count) =
+      untypedRetypeWindowRefusalCode st src dst k n count :=
+  untypedRetypeWindowRefusalWithW_eq _ _ _ _ _ _ _ _ _ (CarveRequest.sizeFitsW_eq k n)
+    CarveRequest.sizeWordW_eq_ofNat h
 
 /-- **A window's refusal reads the kernel heap's free bytes only through its
 admission bit** `heapOk`: two states that differ only in the heap's free bytes
@@ -427,7 +580,7 @@ draw of ids from the pools (WS-SX SX53.1, D87).  What the carves keep and the
 draw keeps, the window keeps (`RetypeWindowSteps.rel`,
 `RetypeWindowSteps.preserves`). -/
 inductive RetypeWindowSteps : SystemState → SystemState → Prop
-  | mk {st s1 : SystemState} (chain : RetypeCarveChain st s1) (pools : Array ObjIdPool) :
+  | mk {st s1 : SystemState} (chain : RetypeCarveChain st s1) (pools : IdPools) :
       RetypeWindowSteps st { s1 with idPools := pools }
 
 /-- **What every single carve and the draw do, the window does.** -/
@@ -437,7 +590,7 @@ theorem RetypeWindowSteps.rel {P : SystemState → Prop} {R : SystemState → Sy
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
     (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → R s s1)
-    (hDraw : ∀ {s : SystemState} (pools : Array ObjIdPool), P s → R s { s with idPools := pools })
+    (hDraw : ∀ {s : SystemState} (pools : IdPools), P s → R s { s with idPools := pools })
     {st st' : SystemState} (h : RetypeWindowSteps st st') (hP : P st) : R st st' := by
   cases h with
   | mk chain pools =>
@@ -447,7 +600,7 @@ theorem RetypeWindowSteps.rel {P : SystemState → Prop} {R : SystemState → Sy
 theorem RetypeWindowSteps.preserves {P : SystemState → Prop}
     (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
-    (hDraw : ∀ {s : SystemState} (pools : Array ObjIdPool), P s → P { s with idPools := pools })
+    (hDraw : ∀ {s : SystemState} (pools : IdPools), P s → P { s with idPools := pools })
     {st st' : SystemState} (h : RetypeWindowSteps st st') (hP : P st) : P st' := by
   cases h with
   | mk chain pools => exact hDraw pools (chain.preserves hKeep hP)
@@ -477,6 +630,8 @@ theorem untypedRetypeAdmittedCode_eq_ofWords (st : SystemState) (src dst : CSpac
     untypedRetypeAdmittedCode st src dst childId k n =
       untypedRetypeAdmittedAt st src dst childId (CarveRequest.ofWords k n dom core) := by
   unfold untypedRetypeAdmittedCode untypedRetypeAdmittedAt
+  simp only [untypedStageAdmittedW_size _ _ _ _ _ _ _ _ _ _ _
+    (CarveRequest.sizeFitsW_eq _ _) CarveRequest.sizeWordW_eq_ofNat]
   rw [CarveRequest.heapAdmittedW_eq k n dom core st childId,
     CarveRequest.objectTypeW_eq k n dom core, CarveRequest.sizeW_eq k n dom core]
   cases SystemState.lookupSlotCap st src with
@@ -497,12 +652,12 @@ the carves stop, the draw of the window's `count` ids from those pools, popped
 in place.  The draw is made here, at the end of the carves, so that no value
 read from the state the carves start from is held across them.  It builds no
 request, slot reference or list: each carve allocates only what its own object
-and capability take (`untypedRetypeWindowCode_eq_ofWords`).  The carve's
+and capability take (`untypedRetypeWindowCodeNat_eq_ofWords`).  The carve's
 admission it reads is never false behind an admitted window on a store whose
 tables are well formed (`untypedRetypeWindow_admitsEveryCarve`); it is read so
 that this form is the window's result on every state, which is what lets the
 dispatch use it without a proof of those invariants in hand. -/
-def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+noncomputable def untypedRetypeWindowCodeNat (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (untypedId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (count : Nat) : Nat → Nat → SystemState → SystemState
@@ -511,7 +666,7 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     if h : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
         ⟨dstCnode, dstSlot.offset i⟩ (windowObjId st.idPools untypedId i)
         k n = true then
-      untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
+      untypedRetypeWindowCodeNat srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
         count (i + 1) c
         (untypedRetypePerformCode srcCnode srcSlot dstCnode (dstSlot.offset i)
           (windowObjId st.idPools untypedId i) k n dom core st
@@ -520,21 +675,21 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
 
 /-- **The compiled window is the window's carves and draw**, at the pools of
 the state the window starts in. -/
-theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : SeLe4n.ObjId)
+theorem untypedRetypeWindowCodeNat_eq_ofWords (src dst : CSpaceAddr) (untypedId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (pools : Array ObjIdPool) (count : Nat) :
+    (pools : IdPools) (count : Nat) :
     ∀ (i c : Nat) (st : SystemState), st.idPools = pools →
-    untypedRetypeWindowCode src.cnode src.slot dst.cnode dst.slot untypedId k n dom core
+    untypedRetypeWindowCodeNat src.cnode src.slot dst.cnode dst.slot untypedId k n dom core
         count i c st =
       { untypedRetypeWindowWrites src dst (windowObjId pools untypedId)
           (CarveRequest.ofWords k n dom core) i c st with
         idPools := drawObjIds pools untypedId count }
   | _, 0, st, hP => by
-    unfold untypedRetypeWindowCode untypedRetypeWindowWrites
+    unfold untypedRetypeWindowCodeNat untypedRetypeWindowWrites
     rw [hP]
   | i, c + 1, st, hP => by
     subst hP
-    unfold untypedRetypeWindowCode untypedRetypeWindowWrites
+    unfold untypedRetypeWindowCodeNat untypedRetypeWindowWrites
     have hA := untypedRetypeAdmittedCode_eq_ofWords st src (retypeChildSlot dst i)
       (windowObjId st.idPools untypedId i) k n dom core
     unfold retypeChildSlot at hA ⊢
@@ -548,18 +703,80 @@ theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : S
       have hPf := untypedRetypePerformCode_eq_words src.cnode src.slot dst.cnode
         (dst.slot.offset i) (windowObjId st.idPools untypedId i) k n dom core st hAdm
       rw [hPf, ← hW]
-      exact untypedRetypeWindowCode_eq_ofWords src dst untypedId k n dom core st.idPools count
+      exact untypedRetypeWindowCodeNat_eq_ofWords src dst untypedId k n dom core st.idPools count
         (i + 1) c _ (by rw [untypedRetypePerformAt_idPools])
     · rw [dite_eq_right hAdm, ite_eq_right (by rw [← hA]; exact hAdm)]
 
+/-- **`untypedRetypeWindowCodeNat` counted in words** (WS-UC UC7): the carve `i`
+and the carves left `c` are words, the slot read off the destination's word
+and the id at a word index (`windowObjIdW`), so the loop makes no number
+(`untypedRetypeWindowCode_eq_natCode`). -/
+def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (untypedId : SeLe4n.ObjId)
+    (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (count : Nat) (i c : UInt64) (st : SystemState) : SystemState :=
+  if _hc : c = 0 then { st with idPools := drawObjIds st.idPools untypedId count }
+  else if h : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
+      ⟨dstCnode, ⟨dstSlot.word + i⟩⟩ (windowObjIdW st.idPools untypedId i) k n = true then
+    untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
+      count (i + 1) (c - 1)
+      (untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + i⟩
+        (windowObjIdW st.idPools untypedId i) k n dom core st
+        (untypedRetypeAdmittedCode_room h))
+  else { st with idPools := drawObjIds st.idPools untypedId count }
+  termination_by c.toNat
+  decreasing_by
+    have hc' : ¬ c = 0 := by assumption
+    have h0 : c.toNat ≠ 0 := fun h => hc' (UInt64.toNat_inj.mp (by simpa using h))
+    have h1 : (1 : UInt64) ≤ c := UInt64.le_iff_toNat_le.mpr (by simp; omega)
+    rw [UInt64.toNat_sub_of_le _ _ h1, UInt64.toNat_one]
+    omega
+
+/-- The word loop is the compiled window, for carves below `2 ^ 64`. -/
+theorem untypedRetypeWindowCode_eq_natCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (untypedId : SeLe4n.ObjId)
+    (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (count : Nat) : ∀ (c i : Nat) (st : SystemState), i + c < 2 ^ 64 →
+    untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core count
+        (UInt64.ofNat i) (UInt64.ofNat c) st =
+      untypedRetypeWindowCodeNat srcCnode srcSlot dstCnode dstSlot untypedId k n dom core count
+        i c st
+  | 0, i, st, _ => by rw [untypedRetypeWindowCode]; rfl
+  | c + 1, i, st, hc => by
+    obtain ⟨hs, hne⟩ := toUInt64_succ_sub_one c (by omega)
+    have hi : UInt64.ofNat i + 1 = UInt64.ofNat (i + 1) := by
+      simp only [UInt64.ofNat_add, UInt64.ofNat_one]
+    have hw : windowObjIdW st.idPools untypedId (UInt64.ofNat i) =
+        windowObjId st.idPools untypedId i := by
+      rw [windowObjIdW_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+    rw [untypedRetypeWindowCode, dite_eq_right hne, hs, hi, untypedRetypeWindowCodeNat]
+    have hP : ∀ (a b : SeLe4n.ObjId) (hab : a = b) p q,
+        untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + UInt64.ofNat i⟩ a k n
+            dom core st p =
+          untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + UInt64.ofNat i⟩ b k n
+            dom core st q :=
+      by intro a b hab p q; subst hab; rfl
+    split
+    · next hAW =>
+      split
+      · next hA =>
+        rw [hP _ _ hw _ (untypedRetypeAdmittedCode_room hA)]
+        exact untypedRetypeWindowCode_eq_natCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom
+          core count c (i + 1) _ (by omega)
+      · next hA => exact absurd (hw ▸ hAW) hA
+    · next hAW =>
+      split
+      · next hA => exact absurd (hw ▸ hA) hAW
+      · rfl
+
 /-- **An admitted window as compiled**: the compiled window
-(`untypedRetypeWindowCode`, its carves and then their ids' draw) at the
+(`untypedRetypeWindowCodeNat`, its carves and then their ids' draw) at the
 untyped the invoked capability names. -/
-@[inline] def untypedRetypeWindowResultCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+noncomputable def untypedRetypeWindowResultCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (k n : Nat) (dom : SeLe4n.DomainId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (count : Nat)
     (st : SystemState) : SystemState :=
-  untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot
+  untypedRetypeWindowCodeNat srcCnode srcSlot dstCnode dstSlot
     (windowUntypedId st ⟨srcCnode, srcSlot⟩) k n dom core count 0 count st
 
 /-- **The compiled window is the window's result**, at a request's own words. -/
@@ -570,11 +787,29 @@ theorem untypedRetypeWindowResultCode_eq (src dst : CSpaceAddr)
         (req.domainWord dom0) (req.coreWord core0) count st =
       untypedRetypeWindowResult src dst req count st := by
   unfold untypedRetypeWindowResultCode untypedRetypeWindowResult
-  have hW := untypedRetypeWindowCode_eq_ofWords src dst (windowUntypedId st src) req.kindWord
+  have hW := untypedRetypeWindowCodeNat_eq_ofWords src dst (windowUntypedId st src) req.kindWord
     req.sizeWord (req.domainWord dom0) (req.coreWord core0) st.idPools
     count 0 count st rfl
   rw [CarveRequest.ofWords_words] at hW
   exact hW
+
+/-- **An admitted window as compiled, counted in words** (WS-UC UC7), at the
+count's word `countW`. -/
+@[inline] def untypedRetypeWindowResultCodeW (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (k n : Nat) (dom : SeLe4n.DomainId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (count : Nat) (countW : UInt64)
+    (st : SystemState) : SystemState :=
+  untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot
+    (windowUntypedId st ⟨srcCnode, srcSlot⟩) k n dom core count 0 countW st
+
+theorem untypedRetypeWindowResultCodeW_eq (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (k n : Nat) (dom : SeLe4n.DomainId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (count : Nat) (st : SystemState)
+    (h : count < 2 ^ 64) :
+    untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n dom core count
+        (UInt64.ofNat count) st =
+      untypedRetypeWindowResultCode srcCnode srcSlot dstCnode dstSlot k n dom core count st :=
+  untypedRetypeWindowCode_eq_natCode _ _ _ _ _ _ _ _ _ _ count 0 st (by omega)
 
 /-- **The compiled refusal is the window's**, at a request's own words. -/
 theorem untypedRetypeWindowRefusalCode_eq_req (st : SystemState) (src dst : CSpaceAddr)
@@ -584,25 +819,5 @@ theorem untypedRetypeWindowRefusalCode_eq_req (st : SystemState) (src dst : CSpa
       untypedRetypeWindowRefusal st src dst req count := by
   rw [untypedRetypeWindowRefusalCode_eq st src dst _ _ count (req.domainWord dom0)
     (req.coreWord core0), CarveRequest.ofWords_words]
-
-/-- **A window as compiled**: the compiled refusal, then the compiled carves
-and their ids' draw (`untypedRetypeWindowRefusalCode`,
-`untypedRetypeWindowResultCode`) at the request's own words. -/
-noncomputable def untypedRetypeWindowCompiled (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
-    Kernel Unit :=
-  fun st =>
-    match untypedRetypeWindowRefusalCode st src dst req.kindWord req.sizeWord count with
-    | some e => .error e
-    | none => .ok ((), untypedRetypeWindowResultCode src.cnode src.slot dst.cnode dst.slot
-        req.kindWord req.sizeWord (req.domainWord default) (req.coreWord default) count st)
-
-/-- **The window runs as compiled**: `untypedRetypeWindow` (whose Nat
-arithmetic is proof-only) is its compiled form. -/
-@[csimp] theorem untypedRetypeWindow_eq_compiled :
-    @untypedRetypeWindow = @untypedRetypeWindowCompiled := by
-  funext src dst req count st
-  unfold untypedRetypeWindow untypedRetypeWindowCompiled
-  rw [untypedRetypeWindowRefusalCode_eq_req st src dst default default req count,
-    untypedRetypeWindowResultCode_eq src dst default default req count st]
 
 end SeLe4n.Kernel

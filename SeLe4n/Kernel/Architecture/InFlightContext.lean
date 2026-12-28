@@ -111,7 +111,7 @@ namespace InFlightContext
 
 /-- **The words as a register file** — a new object, the specification of
 `snapshotInto`. -/
-def snapshot (c : @& InFlightContext) : SeLe4n.RegisterFile :=
+noncomputable def snapshot (c : @& InFlightContext) : SeLe4n.RegisterFile :=
   ⟨c.x0, c.x1, c.x2, c.x3, c.x4, c.x5, c.x6, c.x7, c.x8, c.x9, c.x10, c.x11, c.x12, c.x13, c.x14, c.x15, c.x16, c.x17, c.x18, c.x19, c.x20, c.x21, c.x22, c.x23, c.x24, c.x25, c.x26, c.x27, c.x28, c.x29, c.x30, c.sp, c.pc, c.pstate, c.tpidr⟩
 
 /-- **The words written into `rf`**: the file `snapshot` answers, built in
@@ -145,7 +145,7 @@ theorem snapshotInto_word (c : InFlightContext) (rf : SeLe4n.RegisterFile) (i : 
 
 /-- The context holding a register file's words — the form a test or a probe
 builds an in-flight context from. -/
-def ofRegisterFile (rf : SeLe4n.RegisterFile) : InFlightContext :=
+noncomputable def ofRegisterFile (rf : SeLe4n.RegisterFile) : InFlightContext :=
   ⟨rf.x0, rf.x1, rf.x2, rf.x3, rf.x4, rf.x5, rf.x6, rf.x7, rf.x8, rf.x9, rf.x10, rf.x11, rf.x12, rf.x13, rf.x14, rf.x15, rf.x16, rf.x17, rf.x18, rf.x19, rf.x20, rf.x21, rf.x22, rf.x23, rf.x24, rf.x25, rf.x26, rf.x27, rf.x28, rf.x29, rf.x30, rf.sp, rf.pc, rf.pstate, rf.tpidr⟩
 
 /-- A context built from a file snapshots back to that file. -/

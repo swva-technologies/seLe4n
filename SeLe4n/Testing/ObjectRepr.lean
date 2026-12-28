@@ -336,7 +336,6 @@ deriving instance Repr for SeLe4n.Model.TransferCap
 
 deriving instance Repr for SeLe4n.Model.IpcMessage
 
-deriving instance Repr for SeLe4n.Model.IpcTimeoutResult
 
 deriving instance Repr for SeLe4n.Model.ThreadIpcState
 

@@ -330,7 +330,7 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rotate_left
       · rcases he with he | he | he <;>
         exact (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceLinksClear he).trans (hC t rfl)
-      obtain ⟨t1, t2, t6, t7, t8, t9, tP, t12⟩ := h4 t rfl
+      obtain ⟨t1, t2, t7, t8, t9, tP, t12⟩ := h4 t rfl
       -- the pair: a run step keeps it with the run core, or leaves an
       -- unqueued thread holding none
       have hPair : SeLe4n.Kernel.Concurrency.numCores ≤ t'.runCoreCode →
@@ -347,7 +347,6 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rcases he with he | he | he <;>
       exact ⟨(TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage he).trans t1,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState he).trans (by first | exact t2 | rfl),
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget he).trans t6,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he).trans t7,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject he).trans t8,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply he).trans t9,
@@ -786,9 +785,10 @@ theorem bootIdPool_holds (st : SystemState) {r : Nat × Nat} (hR : r.1 + r.2 ≤
   rw [bootIdPool_base hR, bootIdPool_size hR]
 
 /-- The boot's pools are the pools of its ranges, in order. -/
-theorem bootIdPools_toList (ranges : List (Nat × Nat)) (st : SystemState) :
-    (bootIdPools ranges st).toList = ranges.map (bootIdPool st) := by
-  rw [bootIdPools, bootIdPoolsInto_eq]; simp
+theorem bootIdPools_toList (ranges : List (Nat × Nat)) (st : SystemState)
+    (h : ranges.length < 2 ^ 32) :
+    (bootIdPools ranges st).toArray.toList = ranges.map (bootIdPool st) := by
+  rw [bootIdPools_toArray ranges st h]
 
 /-- **Every object the checked boot holds is a configured object or the boot
 VSpace root.** -/
@@ -934,7 +934,7 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
       (installRootServer config (installIrqNodes (irqNodeLineCount config) started)).state.objectIndex := by
     rw [linkBootCapabilities_fields]
   unfold SystemState.idPoolsCounted idPoolsFreeCount
-  rw [hPools, bootIdPools_toList]
+  rw [hPools, bootIdPools_toList _ _ (objIdRangesPlaced_length hPl)]
   by_cases hE : config.objIdRanges = []
   · rw [hE]; simpa using hLen
   rw [hIdx]
@@ -1114,7 +1114,8 @@ theorem bootFromPlatformCheckedStartedFor_untypedsPooled
     (installIrqNodes (irqNodeLineCount config) started)).state rp.1, ?_, ?_⟩
   · rw [linkBootCapabilities_state]
     show (bootIdPools config.objIdRanges _)[k]? = _
-    rw [bootIdPools_getElem?, hk]; rfl
+    rw [bootIdPools_getElem? _ _ (objIdRangesPlaced_length (config.wellFormed_objIdRangesPlaced
+      (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase))), hk]; rfl
   · have hPl := config.wellFormed_objIdRangesPlaced
       (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase)
     unfold objIdRangesPlaced at hPl
@@ -1144,7 +1145,7 @@ theorem bindingFreeObject_of_bootObjectShapeOffLinks {o : KernelObject}
     (h : bootObjectShapeOffLinks o) : bindingFreeObject o := by
   cases o with
   | tcb t =>
-    have hU := ((h.2.2.2.1 t rfl).2.2.2.1 : t.schedContextBinding = .unbound)
+    have hU := ((h.2.2.2.1 t rfl).2.2.1 : t.schedContextBinding = .unbound)
     show t.scBindingScCode = 0
     unfold TCB.schedContextBinding SchedContextBinding.ofCodes at hU
     split at hU

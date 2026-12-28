@@ -587,6 +587,98 @@ theorem resumeAdmitted_retirePendingFault {st : SystemState}
         simp only [hClear, Bool.not_false, Bool.true_or, Bool.and_true]
         exact h.1
 
+/-- A thread the store holds is found where it lies. -/
+theorem findsKey_of_getTcb? {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : st.getTcb? tid = some t) : st.objects.findsKey tid.toObjId = true :=
+  ObjectStore.findsKey_of_getElem? ((SystemState.getTcb?_eq_some_iff st tid t).1 h)
+
+/-- A thread that is `Inactive` is admitted to the resume. -/
+theorem resumeAdmitted_of_inactive {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (hT : st.getTcb? tid = some t) (hI : t.threadState = .Inactive) :
+    Lifecycle.Suspend.resumeAdmitted st tid = true := by
+  unfold Lifecycle.Suspend.resumeAdmitted
+  simp [hT, hI, findsKey_of_getTcb? hT]
+
+/-- A resume refused by its check is refused by the resume. -/
+theorem resumeThreadOnCore_error_of_not_admitted {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {executingCore : Concurrency.CoreId}
+    (h : Lifecycle.Suspend.resumeAdmitted st vtid.val = false) :
+    ∃ e, Lifecycle.Suspend.resumeThreadOnCore st vtid executingCore = .error e := by
+  unfold Lifecycle.Suspend.resumeAdmitted at h
+  unfold Lifecycle.Suspend.resumeThreadOnCore
+  dsimp only
+  cases hT : st.getTcb? vtid.val with
+  | none => exact ⟨_, rfl⟩
+  | some t =>
+    rw [hT] at h
+    simp only [findsKey_of_getTcb? hT, Bool.or_true, Bool.and_true, Bool.not_eq_false'] at h
+    simp only [h, ↓reduceIte]
+    exact ⟨_, rfl⟩
+
+/-- **seL4's `restart`, as compiled**: the thread record read once for its
+state; an `Inactive` thread's fault retired and the thread resumed; a blocked
+thread's IPC cancelled (`restartCancel`), its fault retired, and the thread
+resumed when the cancel left it to resume; any other thread left as it is.
+Every check is read before the write it guards, on the state that write is
+handed, so no state is kept beside the writes. -/
+def restartPerform (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (executingCore : Concurrency.CoreId) : SystemState :=
+  match st.getTcb? vtid.val with
+  | none => st
+  | some tcb =>
+    if tcb.threadState == .Inactive then
+      Lifecycle.Suspend.resumePerform (retirePendingFaultForResume st vtid.val) vtid.val
+        executingCore
+    else if tcb.ipcState != .ready then
+      let st1 := retirePendingFaultForResume (Lifecycle.Suspend.restartCancelWrites st vtid) vtid.val
+      if Lifecycle.Suspend.resumeAdmitted st1 vtid.val then
+        Lifecycle.Suspend.resumePerform st1 vtid.val executingCore
+      else st1
+    else st
+
+/-- **The restart of a thread commits as `restartPerform`**: once the target is
+a thread (`suspendAdmitted`), every arm of the restart succeeds, and its state
+is `restartPerform`'s. -/
+theorem restartThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (executingCore : Concurrency.CoreId) (h : Lifecycle.Suspend.suspendAdmitted st vtid.val = true) :
+    ∃ sgi, Lifecycle.Suspend.restartThreadOnCore st vtid executingCore =
+      .ok (restartPerform st vtid executingCore, sgi) := by
+  unfold Lifecycle.Suspend.suspendAdmitted at h
+  cases hT : st.getTcb? vtid.val with
+  | none => rw [hT] at h; cases h
+  | some tcb =>
+    unfold Lifecycle.Suspend.restartThreadOnCore restartPerform
+    simp only [hT]
+    by_cases hI : (tcb.threadState == .Inactive) = true
+    · simp only [hI, ↓reduceIte]
+      exact Lifecycle.Suspend.resumeThreadOnCore_of_admitted _ _ executingCore
+        (resumeAdmitted_retirePendingFault
+          (resumeAdmitted_of_inactive hT (by simpa using hI)))
+    · simp only [hI, Bool.false_eq_true, ↓reduceIte]
+      by_cases hB : (tcb.ipcState != .ready) = true
+      · simp only [hB, ↓reduceIte, Lifecycle.Suspend.restartCancelWrites_eq hT]
+        cases hA : Lifecycle.Suspend.resumeAdmitted
+            (retirePendingFaultForResume (Lifecycle.Suspend.restartCancel st vtid tcb) vtid.val)
+            vtid.val with
+        | true =>
+          obtain ⟨sgi, hR⟩ := Lifecycle.Suspend.resumeThreadOnCore_of_admitted _ _ executingCore hA
+          exact ⟨sgi, by simp only [hR, ↓reduceIte]⟩
+        | false =>
+          obtain ⟨e, hR⟩ := resumeThreadOnCore_error_of_not_admitted (executingCore := executingCore) hA
+          exact ⟨none, by simp only [hR, Bool.false_eq_true, ↓reduceIte]⟩
+      · simp only [hB, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨none, rfl⟩
+
+/-- **A restart of no thread is refused** with `invalidArgument`. -/
+theorem restartThreadOnCore_of_refused (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (executingCore : Concurrency.CoreId) (h : Lifecycle.Suspend.suspendAdmitted st vtid.val = false) :
+    Lifecycle.Suspend.restartThreadOnCore st vtid executingCore = .error (.invalidArgument 0) := by
+  unfold Lifecycle.Suspend.suspendAdmitted at h
+  unfold Lifecycle.Suspend.restartThreadOnCore
+  cases hT : st.getTcb? vtid.val with
+  | none => rfl
+  | some _ => rw [hT] at h; cases h
+
 /-- WS-ZA ZA5.2: `dispatchInvocationBy`, refusal-carrying, with each arm whose
 write has been split into its checks and its in-slot write
 (`RefusalCarrying.ofCheckedExact`, `RefusalCarrying.ofCheckedRefusing`) reading
@@ -623,14 +715,13 @@ refusal is read where it is, never rebuilt. -/
                   match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
                   | .error e => .error (e, st)
                   | .ok vTargetTid =>
-                    RefusalCarrying.ofCheckedThen
+                    RefusalCarrying.ofCheckedExact
                       (SchedContext.PriorityManagement.setPriorityAdmitted st vCallerTid vTargetTid
                         (Priority.ofNat args.newPriority) executingCore)
                       (fun st => SchedContext.PriorityManagement.setPriorityPerform st vTargetTid.val
                         (Priority.ofNat args.newPriority) executingCore)
-                      (fun st => SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid
-                        vTargetTid (Priority.ofNat args.newPriority) executingCore)
-                      (fun r => .ok ((), r.1)) st
+                      (fun st => SchedContext.PriorityManagement.priorityRefusal st vCallerTid
+                        (Priority.ofNat args.newPriority)) st
     | _ => .error (.invalidCapability 0, st)
   | .tcbSetMCPriority =>
     match cap.target with
@@ -653,14 +744,13 @@ refusal is read where it is, never rebuilt. -/
                   match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
                   | .error e => .error (e, st)
                   | .ok vTargetTid =>
-                    RefusalCarrying.ofCheckedThen
+                    RefusalCarrying.ofCheckedExact
                       (SchedContext.PriorityManagement.setMCPriorityAdmitted st vCallerTid vTargetTid
                         (Priority.ofNat args.newMCP))
-                      (fun st => st.updateTcb vTargetTid.val
-                        (fun t => { t with maxControlledPriority := Priority.ofNat args.newMCP }))
-                      (fun st => SchedContext.PriorityManagement.setMCPriorityOnCore st vCallerTid
-                        vTargetTid (Priority.ofNat args.newMCP) executingCore)
-                      (fun r => .ok ((), r.1)) st
+                      (fun st => SchedContext.PriorityManagement.setMCPriorityPerform st
+                        vTargetTid.val (Priority.ofNat args.newMCP) executingCore)
+                      (fun st => SchedContext.PriorityManagement.priorityRefusal st vCallerTid
+                        (Priority.ofNat args.newMCP)) st
     | _ => .error (.invalidCapability 0, st)
   | .tcbSetIPCBuffer =>
     match cap.target with
@@ -680,14 +770,13 @@ refusal is read where it is, never rebuilt. -/
               lookupSlotK callerTcb cptr st
                 (fun t a b c => .error (.lookupRefused t a b c, st))
                 fun cnode slot =>
-                  RefusalCarrying.ofCheckedThen
+                  RefusalCarrying.ofCheckedExact
                     (Architecture.IpcBufferValidation.setIPCBufferAdmitted st vtid cnode slot
                       args.bufferAddr)
                     (fun st => Architecture.IpcBufferValidation.setIPCBufferPerform executingCore st
                       vtid.val cnode slot args.bufferAddr)
-                    (fun st => Architecture.IpcBufferValidation.setIPCBufferFrom executingCore st vtid
-                      cnode slot args.bufferAddr)
-                    (fun st' => .ok ((), st')) st
+                    (fun st => Architecture.IpcBufferValidation.setIPCBufferRefusal st vtid
+                      cnode slot args.bufferAddr) st
     | _ => .error (.invalidCapability 0, st)
   | .tcbSetAffinity =>
     match cap.target with
@@ -700,10 +789,9 @@ refusal is read where it is, never rebuilt. -/
         | .ok vtid =>
           decodeAffinityK args.affinityRaw
             (fun affinity =>
-              RefusalCarrying.ofCheckedThen (setAffinityAdmitted st vtid.val affinity)
+              RefusalCarrying.ofCheckedExact (setAffinityAdmitted st vtid.val affinity)
                 (fun st => setAffinityPerform st vtid.val affinity)
-                (fun st => setThreadCpuAffinityOnCore st vtid affinity executingCore)
-                (fun r => .ok ((), r.1)) st)
+                (fun st => setAffinityRefusalAt st vtid.val affinity) st)
             (fun e => .error (e, st))
     | _ => .error (.invalidCapability 0, st)
   | .tcbSuspend =>
@@ -712,10 +800,9 @@ refusal is read where it is, never rebuilt. -/
       match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | .error e => .error (e, st)
       | .ok vtid =>
-        RefusalCarrying.ofCheckedThen (Lifecycle.Suspend.suspendAdmitted st vtid.val)
+        RefusalCarrying.ofCheckedExact (Lifecycle.Suspend.suspendAdmitted st vtid.val)
           (fun st => Lifecycle.Suspend.suspendPerform st vtid executingCore)
-          (fun st => Lifecycle.Suspend.suspendThreadOnCore st vtid executingCore)
-          (fun r => .ok ((), r.1)) st
+          (fun _ => .invalidArgument 0) st
     | _ => .error (.invalidCapability 0, st)
   | .tcbResume =>
     match cap.target with
@@ -723,14 +810,12 @@ refusal is read where it is, never rebuilt. -/
       match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | .error e => .error (e, st)
       | .ok vtid =>
-        -- A thread that is not stopped is left as it is
-        -- (`restartThreadOnCore_of_leavesAsIs`): the state handed back whole.
-        if Lifecycle.Suspend.restartLeavesAsIs st vtid.val then .ok ((), st) else
-        RefusalCarrying.ofCheckedThen (Lifecycle.Suspend.resumeAdmitted st vtid.val)
-          (fun st => Lifecycle.Suspend.resumePerform
-            (retirePendingFaultForResume st vtid.val) vtid.val executingCore)
-          (fun st => Lifecycle.Suspend.restartThreadOnCore st vtid executingCore)
-          (fun r => .ok ((), r.1)) st
+        -- seL4's `restart`: refused only when the target is no thread
+        -- (`restartThreadOnCore_of_refused`); otherwise every arm commits as
+        -- `restartPerform` (`restartThreadOnCore_of_admitted`).
+        RefusalCarrying.ofCheckedExact (Lifecycle.Suspend.suspendAdmitted st vtid.val)
+          (fun st => restartPerform st vtid executingCore)
+          (fun _ => .invalidArgument 0) st
     | _ => .error (.invalidCapability 0, st)
   | .tcbSetSpace =>
     match cap.target with
@@ -813,11 +898,10 @@ refusal is read where it is, never rebuilt. -/
       match validateObjIdArg scObjId with
       | .error e => .error (e, st)
       | .ok vScId =>
-        RefusalCarrying.ofCheckedThen
+        RefusalCarrying.ofCheckedExact
           (SchedContextOps.schedContextUnbindAllAdmitted st vScId executingCore)
           (fun st => SchedContextOps.schedContextUnbindAllPerform st vScId)
-          (SchedContextOps.schedContextUnbindAllOnCore vScId executingCore)
-          (fun r => .ok ((), r.1)) st
+          (fun st => SchedContextOps.schedContextUnbindRefusal st vScId) st
     | _ => .error (.invalidCapability 0, st)
   | .schedContextUnbindObject =>
     match cap.target with
@@ -860,13 +944,11 @@ refusal is read where it is, never rebuilt. -/
                         match validateObjIdArg scObjId with
                         | .error e => .error (e, st)
                         | .ok vScId =>
-                          RefusalCarrying.ofCheckedThen
+                          RefusalCarrying.ofCheckedExact
                             (SchedContextOps.schedContextUnbindThreadObjectAdmitted st vScId
                               vThreadId.val executingCore)
                             (fun st => SchedContextOps.schedContextUnbindPerform st vScId)
-                            (SchedContextOps.schedContextUnbindThreadObjectOnCore vScId
-                              vThreadId.val executingCore)
-                            (fun r => .ok ((), r.1)) st
+                            (fun st => SchedContextOps.schedContextUnbindRefusal st vScId) st
                   | _ => .error (.invalidCapability bindThreadCapNumber, st))
         | none => .error (.objectNotFound, st)
     | _ => .error (.invalidCapability 0, st)
@@ -876,12 +958,11 @@ refusal is read where it is, never rebuilt. -/
       match validateObjIdArg scObjId with
       | .error e => .error (e, st)
       | .ok vScId =>
-        RefusalCarrying.ofCheckedThen
+        RefusalCarrying.ofCheckedExact
           (schedContextConsumedAdmitted st (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore)
           (fun st => schedContextConsumedPerform st (SeLe4n.SchedContextId.ofObjId vScId.val)
             executingCore)
-          (schedContextConsumedOnCore (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore)
-          (fun st' => .ok ((), st')) st
+          (fun st => schedContextConsumedRefusal st executingCore) st
     | _ => .error (.invalidCapability 0, st)
   | .schedContextYieldTo =>
     match cap.target with
@@ -889,14 +970,13 @@ refusal is read where it is, never rebuilt. -/
       match validateObjIdArg scObjId with
       | .error e => .error (e, st)
       | .ok vScId =>
-        RefusalCarrying.ofCheckedThen
+        RefusalCarrying.ofCheckedExact
           (SchedContextOps.schedContextYieldToAdmitted st
             (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore)
           (fun st => SchedContextOps.schedContextYieldToPerform st
             (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore)
-          (SchedContextOps.schedContextYieldToOnCore
-            (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore)
-          (fun st' => .ok ((), st')) st
+          (fun st => SchedContextOps.schedContextYieldToRefusal st
+            (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore) st
     | _ => .error (.invalidCapability 0, st)
   -- WS-ZA ZA6.32: the acknowledge refuses only a line that is no device line
   -- of this board (`deviceInterruptLine`, the board's line count), read
@@ -1333,13 +1413,14 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                 | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hR, hC, hT]
                 | ok vT =>
                   dsimp only
-                  refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                  · simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT]
-                    split <;> simp_all
-                  intro hA
-                  obtain ⟨sgi, hS⟩ :=
-                    SchedContext.PriorityManagement.setPriorityOnCore_of_admitted _ _ _ _ _ hA
-                  simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT, hS]
+                  refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+                  · intro hA
+                    obtain ⟨sgi, hS⟩ :=
+                      SchedContext.PriorityManagement.setPriorityOnCore_of_admitted _ _ _ _ _ hA
+                    simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT, hS]
+                  · intro hRf
+                    simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT,
+                      SchedContext.PriorityManagement.setPriorityOnCore_of_refused _ _ _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetMCPriority =>
     cases hTgt : cap.target
@@ -1377,12 +1458,14 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                 | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hR, hC, hT]
                 | ok vT =>
                   dsimp only
-                  refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                  · simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT]
-                    split <;> simp_all
-                  intro hA
-                  simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT,
-                    SchedContext.PriorityManagement.setMCPriorityOnCore_of_admitted _ _ _ _ _ hA]
+                  refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+                  · intro hA
+                    obtain ⟨sgi, hS⟩ :=
+                      SchedContext.PriorityManagement.setMCPriorityOnCore_of_admitted _ _ _ _ executingCore hA
+                    simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT, hS]
+                  · intro hRf
+                    simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT,
+                      SchedContext.PriorityManagement.setMCPriorityOnCore_of_refused _ _ _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetIPCBuffer =>
     cases hTgt : cap.target
@@ -1415,14 +1498,15 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                   Architecture.IpcBufferValidation.setIPCBufferOp, KernelError.lookupRefused_word]
               | ok ref =>
                 dsimp only
-                refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                · simp only [dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
-                    Architecture.IpcBufferValidation.setIPCBufferOp]
-                  split <;> simp_all
-                intro hA
-                simp only [dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
-                  Architecture.IpcBufferValidation.setIPCBufferOp,
-                  Architecture.IpcBufferValidation.setIPCBufferFrom_of_admitted hA]
+                refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+                · intro hA
+                  simp only [dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
+                    Architecture.IpcBufferValidation.setIPCBufferOp,
+                    Architecture.IpcBufferValidation.setIPCBufferFrom_of_admitted hA]
+                · intro hRf
+                  simp only [dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
+                    Architecture.IpcBufferValidation.setIPCBufferOp,
+                    Architecture.IpcBufferValidation.setIPCBufferFrom_of_refused hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetAffinity =>
     cases hTgt : cap.target
@@ -1440,12 +1524,13 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT, hF]
           | ok affinity =>
             dsimp only
-            refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-            · simp only [dispatchInvocationBy, hTgt, hD, hT, hF]
-              split <;> simp_all
-            intro hA
-            obtain ⟨sgi, hS⟩ := setThreadCpuAffinityOnCore_of_admitted _ _ _ executingCore hA
-            simp only [dispatchInvocationBy, hTgt, hD, hT, hF, hS]
+            refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+            · intro hA
+              obtain ⟨sgi, hS⟩ := setThreadCpuAffinityOnCore_of_admitted _ _ _ executingCore hA
+              simp only [dispatchInvocationBy, hTgt, hD, hT, hF, hS]
+            · intro hRf
+              simp only [dispatchInvocationBy, hTgt, hD, hT, hF, setThreadCpuAffinityOnCore,
+                setThreadCpuAffinityWithMigration_of_refused _ _ _ executingCore hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSuspend =>
     cases hTgt : cap.target
@@ -1455,12 +1540,13 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT]
       | ok vT =>
         dsimp only
-        refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hTgt, hT]
-          split <;> simp_all
-        intro hA
-        obtain ⟨sgi, hS⟩ := Lifecycle.Suspend.suspendThreadOnCore_of_admitted _ _ executingCore hA
-        simp only [dispatchInvocationBy, hTgt, hT, hS]
+        refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+        · intro hA
+          obtain ⟨sgi, hS⟩ := Lifecycle.Suspend.suspendThreadOnCore_of_admitted _ _ executingCore hA
+          simp only [dispatchInvocationBy, hTgt, hT, hS]
+        · intro hR
+          simp only [dispatchInvocationBy, hTgt, hT,
+            Lifecycle.Suspend.suspendThreadOnCore_of_refused _ _ executingCore hR]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbResume =>
     cases hTgt : cap.target
@@ -1470,19 +1556,12 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT]
       | ok vT =>
         dsimp only
-        split
-        · next hL =>
-          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT,
-            Lifecycle.Suspend.restartThreadOnCore_of_leavesAsIs (executingCore := executingCore) hL]
-        refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hTgt, hT]
-          split <;> simp_all
-        intro hA
-        obtain ⟨sgi, hS⟩ := Lifecycle.Suspend.resumeThreadOnCore_of_admitted _ _ executingCore
-          (resumeAdmitted_retirePendingFault hA)
-        simp only [dispatchInvocationBy, hTgt, hT,
-          Lifecycle.Suspend.restartThreadOnCore_of_resumeAdmitted (executingCore := executingCore) hA,
-          hS]
+        refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+        · intro hA
+          obtain ⟨sgi, hS⟩ := restartThreadOnCore_of_admitted _ _ executingCore hA
+          simp only [dispatchInvocationBy, hTgt, hT, hS]
+        · intro hR
+          simp only [dispatchInvocationBy, hTgt, hT, restartThreadOnCore_of_refused _ _ executingCore hR]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetSpace => simp [invocationPreemptible] at hO
   case schedContextBind =>
@@ -1673,19 +1752,20 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                           | ok vScId =>
                             simp only [hIdle, hNt, hT, hV, Bool.false_eq_true,
                               ↓reduceIte]
-                            refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                            · simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
-                              syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
-                              hTg, hNt, hT, hV, hS, Bool.false_eq_true, ↓reduceIte]
-                              rcases SchedContextOps.schedContextUnbindThreadObjectOnCore vScId
-                                vThreadId.val executingCore st with _ | ⟨st', _⟩ <;> rfl
-                            intro hA
-                            obtain ⟨sgi, hU⟩ :=
-                              SchedContextOps.schedContextUnbindThreadObjectOnCore_of_admitted st
-                                vScId vThreadId.val executingCore hA
-                            simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
+                            refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+                            · intro hA
+                              obtain ⟨sgi, hU⟩ :=
+                                SchedContextOps.schedContextUnbindThreadObjectOnCore_of_admitted st
+                                  vScId vThreadId.val executingCore hA
+                              simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
                               syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                               hTg, hNt, hT, hV, hS, Bool.false_eq_true, ↓reduceIte, hU]
+                            · intro hRf
+                              simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
+                              syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
+                              hTg, hNt, hT, hV, hS, Bool.false_eq_true, ↓reduceIte,
+                                SchedContextOps.schedContextUnbindThreadObjectOnCore_of_refused st
+                                  vScId vThreadId.val executingCore hRf]
                   | _ => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
                     resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                     syscallResolveCap, hRes, hL, hIdle, hRight, hTg]
@@ -1698,14 +1778,14 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
       | ok vScId =>
         dsimp only
-        refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hTgt, hS]
-          rcases SchedContextOps.schedContextUnbindAllOnCore vScId executingCore st with
-            _ | ⟨st', _⟩ <;> rfl
-        intro hA
-        obtain ⟨sgi, hU⟩ := SchedContextOps.schedContextUnbindAllOnCore_of_admitted st vScId
-          executingCore hA
-        simp only [dispatchInvocationBy, hTgt, hS, hU]
+        refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+        · intro hA
+          obtain ⟨sgi, hU⟩ := SchedContextOps.schedContextUnbindAllOnCore_of_admitted st vScId
+            executingCore hA
+          simp only [dispatchInvocationBy, hTgt, hS, hU]
+        · intro hRf
+          simp only [dispatchInvocationBy, hTgt, hS,
+            SchedContextOps.schedContextUnbindAllOnCore_of_refused st vScId executingCore hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextConsumed =>
     cases hTgt : cap.target
@@ -1715,11 +1795,11 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
       | ok vScId =>
         dsimp only
-        refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hTgt, hS]
-          split <;> simp_all
-        intro hA
-        simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_admitted _ _ _ hA]
+        refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_admitted _ _ _ hA]
+        · intro hRf
+          simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextYieldTo =>
     cases hTgt : cap.target
@@ -1729,12 +1809,13 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
       | ok vScId =>
         dsimp only
-        refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hTgt, hS]
-          split <;> simp_all
-        intro hA
-        simp only [dispatchInvocationBy, hTgt, hS,
-          SchedContextOps.schedContextYieldToOnCore_of_admitted _ _ _ hA]
+        refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, hS,
+            SchedContextOps.schedContextYieldToOnCore_of_admitted _ _ _ hA]
+        · intro hRf
+          simp only [dispatchInvocationBy, hTgt, hS,
+            SchedContextOps.schedContextYieldToOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqHandlerAck =>
     cases hTgt : cap.target
@@ -2558,7 +2639,7 @@ then `dispatchConfigureByR`. -/
 
 /-- `dispatchSyscallChecked` for a configure whose fifth word is `w`
 (`dispatchConfigureCheckedR_eq`). -/
-@[inline] def dispatchConfigureCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
+@[inline] noncomputable def dispatchConfigureCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
     (w : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat) :
     RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (configureOperandArmR regs w tid xc)
@@ -2758,7 +2839,7 @@ then `dispatchCopyByR`. -/
 
 /-- `dispatchSyscallChecked` for a CNode copy whose fifth word is `w`
 (`dispatchCopyCheckedR_eq`). -/
-@[inline] def dispatchCopyCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchCopyCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : RegisterFile) (w : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (copyOperandArmR ctx tid xc regs w)
@@ -2984,7 +3065,7 @@ then `dispatchMintByR`. -/
 
 /-- `dispatchSyscallChecked` for a CNode mint whose fifth and sixth words are
 `w0` and `w1` (`dispatchMintCheckedR_eq`). -/
-@[inline] def dispatchMintCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchMintCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : RegisterFile) (w0 w1 : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (mintOperandArmR ctx tid xc regs w0 w1)
@@ -3074,8 +3155,8 @@ theorem dispatchWithCapChecked_eq_retypeBy (ctx : LabelingContext)
 
 /-- `dispatchRetypeBy`, refusal-carrying: the root read in continuation form
 (`callerExtraCapAddrK`), the request as words (`carveRequestWordsK`), read by
-the window's checks and carves (`untypedRetypeWindowRefusalCode`,
-`untypedRetypeWindowCode`), so no request is built, and the slots in
+the window's checks and carves (`untypedRetypeWindowRefusalCodeW`,
+`untypedRetypeWindowResultCodeW`), so no request is built, and the slots in
 continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in
 (`dispatchRetypeByR_eq`). -/
 @[inline] def dispatchRetypeByR (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
@@ -3090,20 +3171,22 @@ continuation form (`resolveRetypeSlotsK`); a refusal is in the state handed in
     | .ok args =>
       carveRequestWordsK st executingCore args.newType args.sizeBits (fun e => .error (e, st))
         (fun k n dom core =>
-          resolveRetypeSlotsK tid capAddr rootAddr args.nodeIndex args.nodeDepth args.nodeOffset
-            args.numObjects st (fun e => .error (e, st))
+          resolveRetypeSlotsK tid capAddr rootAddr args.nodeIndex args.nodeDepth
+            (UInt64.ofNat args.nodeOffset) (UInt64.ofNat args.numObjects) st
+            (fun e => .error (e, st))
             (fun srcCnode srcSlot dstCnode dstSlot =>
               -- Every refusal of the window, read from the request's words in
               -- the state the arm was handed, before any write
-              -- (`untypedRetypeWindowRefusalCode`); then the carves, each its
+              -- (`untypedRetypeWindowRefusalCodeW`); then the carves, each its
               -- own compiled admission and writes, and the draw of their ids
-              -- (`untypedRetypeWindowResultCode`).
-              match untypedRetypeWindowRefusalCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩
-                  k n args.numObjects with
+              -- (`untypedRetypeWindowResultCodeW`).
+              -- WS-UC UC7: the loops count the count's word.
+              match untypedRetypeWindowRefusalCodeW st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩
+                  k n args.numObjects (UInt64.ofNat args.numObjects) with
               | some e => .error (e, st)
               | none =>
-                .ok ((), untypedRetypeWindowResultCode srcCnode srcSlot dstCnode dstSlot k n
-                  dom core args.numObjects st)))
+                .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode dstSlot k n
+                  dom core args.numObjects (UInt64.ofNat args.numObjects) st)))
   | _ => .error (.invalidCapability 0, st)
 
 theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
@@ -3132,7 +3215,10 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
         simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD, hX, hQ]
       | ok req =>
         dsimp only
-        rw [resolveRetypeSlotsK_eq]
+        have hW := decodeUntypedRetypeArgsBy_window_le hD
+        unfold windowWordBound at hW
+        have hN : args.numObjects < 2 ^ 64 := by omega
+        rw [resolveRetypeSlotsK_eq _ _ _ _ _ _ _ _ _ _ (by omega) hN]
         cases hR : resolveRetypeSlots tid capAddr rootAddr args.nodeIndex args.nodeDepth
             args.nodeOffset args.numObjects st with
         | error e =>
@@ -3141,6 +3227,8 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
         | ok pr =>
           obtain ⟨src, dst⟩ := pr
           dsimp only
+          rw [untypedRetypeWindowRefusalCodeW_eq _ _ _ _ _ _ hN,
+            untypedRetypeWindowResultCodeW_eq _ _ _ _ _ _ _ _ _ _ hN]
           rw [untypedRetypeWindowRefusalCode_eq_req st ⟨src.cnode, src.slot⟩
             ⟨dst.cnode, dst.slot⟩ (.ofNat 0) executingCore req args.numObjects,
             untypedRetypeWindowResultCode_eq ⟨src.cnode, src.slot⟩ ⟨dst.cnode, dst.slot⟩
@@ -3183,7 +3271,7 @@ right, then `dispatchRetypeByR`. -/
 
 /-- `dispatchSyscallChecked` for an untyped retype whose fifth and sixth words
 are `w0` and `w1` (`dispatchRetypeCheckedR_eq`). -/
-@[inline] def dispatchRetypeCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
+@[inline] noncomputable def dispatchRetypeCheckedR (capAddr : SeLe4n.CPtr) (regs : RegisterFile)
     (w0 w1 : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc

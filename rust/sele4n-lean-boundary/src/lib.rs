@@ -173,6 +173,10 @@ pub mod lean {
         /// `st` must be an owned reference to a live `SystemState`, which the
         /// probe consumes.
         fn sele4n_probe_saved_context_word(st: RawObj, tid: u64, i: u64) -> u64;
+        /// # Safety
+        ///
+        /// The module must be initialised; the probe takes and answers words.
+        fn sele4n_probe_carve_size(tag: u64, size_bits: u64) -> u64;
     }
 
     static RUNTIME: Once = Once::new();
@@ -436,5 +440,15 @@ pub mod lean {
             // SAFETY: the probe consumes the reference handed over.
             unsafe { sele4n_probe_saved_context_word(self.handed_over(), tid, i) }
         }
+    }
+
+    /// The bytes the compiled kernel charges one object of the retype with type
+    /// tag `tag` and size word `size_bits` (`CarveRequest.size` of the decode's
+    /// request), or 0 where the decode refuses the pair.
+    #[must_use]
+    pub fn carve_size(tag: u64, size_bits: u64) -> u64 {
+        initialize();
+        // SAFETY: the module is initialised; the probe takes and answers words.
+        unsafe { sele4n_probe_carve_size(tag, size_bits) }
     }
 }

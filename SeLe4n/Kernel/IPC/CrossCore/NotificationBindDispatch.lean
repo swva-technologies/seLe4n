@@ -40,7 +40,7 @@ open SeLe4n.Kernel.Concurrency
 `sendSignal` (`sendSignalOnCore`: the bound-aware cross-core wake, then the
 donation of the notification's context to the thread it woke) at the core the
 syscall trapped on. -/
-def notificationSignalBoundCrossCoreDispatch (notificationId : SeLe4n.ObjId)
+noncomputable def notificationSignalBoundCrossCoreDispatch (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   sendSignalOnCore notificationId badge executingCore st
@@ -57,7 +57,7 @@ but denying flow to a *low* bound TCB would be bypassed (codex review #3): the b
 would leak to the low receiver.  Fail-closed with `.flowDenied` on either denial.
 A passed signal is seL4's `sendSignal` (`sendSignalOnCore`): the wake, then
 the donation of the notification's context to the thread it woke. -/
-@[inline] def notificationSignalBoundCrossCoreDispatchChecked (ctx : LabelingContext)
+@[inline] noncomputable def notificationSignalBoundCrossCoreDispatchChecked (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
     (executingCore : CoreId)
     (st : SystemState) : SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
@@ -176,7 +176,7 @@ noncomputable def notificationWaitCrossCoreDispatch (notificationId : SeLe4n.Obj
 on the two-way `notificationFlowGate` (the badge flows from the notification to
 the waiter, and a blocking wait writes the waiter into the notification's queue;
 matching `notificationWaitChecked`), fail-closed with `.flowDenied`. -/
-def notificationWaitCrossCoreDispatchChecked (ctx : LabelingContext)
+noncomputable def notificationWaitCrossCoreDispatchChecked (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=
@@ -274,12 +274,11 @@ theorem notificationWaitCrossCoreDispatch_preserves_ipcInvariantFull
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hU : ∀ ntfn, st.getNotification? notificationId = some ntfn → ntfn.pendingBadge = none →
-      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+      ∀ t, st.getTcb? waiter = some t → SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode) :
     ipcInvariantFull (notificationWaitCrossCoreDispatch notificationId waiter executingCore st).1 :=
   notificationWaitOnCore_preserves_ipcInvariantFull notificationId waiter
     executingCore st hInv hObjInv hWaiterNotRecv
-    hWaiterNotReply hU hAllBudgetsNone
+    hWaiterNotReply hU
 
 
 -- ============================================================================

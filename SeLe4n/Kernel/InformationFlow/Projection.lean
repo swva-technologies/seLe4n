@@ -227,17 +227,17 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
       -- X5-I (L-6): Confirmed v0.22.17 audit — register stripping is sound at
       -- the logical level. The projection model intentionally abstracts away
       -- architectural register state for NI purposes.
-      -- AK6-G (NI-M01): Strip `pendingMessage` and `timedOut`.
-      -- Historically these two fields survived projection (see commentary
+      -- AK6-G (NI-M01): Strip `pendingMessage`.
+      -- Historically the field survived projection (see commentary
       -- below) because the NI invariants `runnableThreadIpcReady`,
       -- `currentNotEndpointQueueHead`, and domain scheduling together made
       -- cross-domain exposure "unreachable under the live invariants" —
       -- but the projection itself is defined as a pure function of the
       -- state and must not depend on a deployment-time invariant witness.
       -- A malformed state or any path that bypasses the invariants would
-      -- expose cross-domain IPC and timeout signal to non-current
-      -- observers. AK6-G closes the covert channel by stripping both
-      -- fields structurally at projection time.
+      -- expose cross-domain IPC to non-current observers. AK6-G closes
+      -- the covert channel by stripping the field structurally at
+      -- projection time.
       --
       -- M-07/AH5-A (historical rationale — now preserved as defense-in-
       -- depth): `pendingMessage` leakage is unreachable under the NI
@@ -249,12 +249,6 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
       --    queue, preventing it from receiving cross-domain messages while observable.
       -- 3. Domain scheduling: only threads in the current domain are observable,
       --    and IPC messages across domains require a domain switch.
-      --
-      -- `timedOut` is set by `timeoutThread` on budget exhaustion during
-      -- cross-domain IPC — propagating its value across projection would
-      -- leak the fact that a different domain's budget expired. The flag
-      -- is purely internal scheduling plumbing (cleared by
-      -- `timeoutAwareReceive`), not a security-relevant property.
       --
       -- AI4-A: Also strip schedContextBinding — internal scheduling plumbing
       -- (donation chain state), not security-relevant observable state. Donation
@@ -270,7 +264,7 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
       -- placement decisions once setThreadCpuAffinity (SM5.C) can change it.
       -- Stripped structurally (not by a "no operation sets it yet" invariant
       -- witness) per the projection's pure-function discipline — mirrors AK6-G's
-      -- structural stripping of pendingMessage/timedOut.
+      -- structural stripping of pendingMessage.
       -- WS-SM SM6.D (PR #822 review, Reply objects): Strip `replyObject` — the
       -- forward TCB→Reply link (seL4's `tcb->tcbReply`) names which first-class
       -- Reply object a blocked caller is waiting on.  Linking a high caller to a
@@ -293,7 +287,7 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                              threadWordShown ctx observer tcb.scBindingOwnerCode then
                            tcb.scBindingOwnerCode
                          else 0,
-                       pendingMessage := none, timedOut := false,
+                       pendingMessage := none,
                        replyObjectCode := 0,
                        pendingReceiveReplyCode := 0,
                        -- WS-BP BP7.9: the saved FP/SIMD context is the thread's
@@ -497,23 +491,11 @@ theorem projectKernelObject_erases_cross_domain_ipc
     | _ => True := by
   simp [projectKernelObject]
 
-/-- AK6-G (NI-M01): `projectKernelObject` strips the IPC timeout flag from
-    projected TCBs. `timedOut` is set by `timeoutThread` when a
-    SchedContext budget expires during cross-domain IPC; leaking that
-    value across projection would expose another domain's scheduling
-    state. The projection always shows `false`. -/
-theorem projectKernelObject_erases_timeout_signal
-    (ctx : LabelingContext) (observer : IfObserver) (tcb : TCB) :
-    match projectKernelObject ctx observer (.tcb tcb) with
-    | .tcb tcb' => tcb'.timedOut = false
-    | _ => True := by
-  simp [projectKernelObject]
-
 /-- WS-SM SM6.D (PR #822 review, Reply objects): `projectKernelObject` strips the
     forward TCB→Reply link (`replyObject`) from projected TCBs (resets it to
     `none`).  The link names which first-class Reply object a blocked caller is
     waiting on; leaking it would expose the cross-domain Call→Reply rendezvous.
-    Mirrors `projectKernelObject_erases_timeout_signal`. -/
+    Mirrors `projectKernelObject_erases_cross_domain_ipc`. -/
 theorem projectKernelObject_erases_replyObject
     (ctx : LabelingContext) (observer : IfObserver) (tcb : TCB) :
     match projectKernelObject ctx observer (.tcb tcb) with
@@ -951,7 +933,7 @@ def idPoolsLabelled (ctx : LabelingContext) (st : SystemState) : Prop :=
     ctx.objectLabelOf x = ctx.objectLabelOf (SeLe4n.ObjId.ofNat p.base)
 
 /-- **The pool `poolIndexOf?` names holds the id.** -/
-theorem poolIndexOf?_holds {pools : Array ObjIdPool} {id : SeLe4n.ObjId} {k : Nat}
+theorem poolIndexOf?_holds {pools : IdPools} {id : SeLe4n.ObjId} {k : Nat}
     (h : poolIndexOf? pools id = some k) : ∃ p, pools[k]? = some p ∧ p.holds id = true := by
   unfold poolIndexOf? at h; rw [Array.findIdx?_eq_some_iff_getElem] at h
   obtain ⟨hk, hp, -⟩ := h; exact ⟨_, Array.getElem?_eq_getElem hk, hp⟩
@@ -1041,14 +1023,14 @@ theorem projectFreeIds_strandObjId {ctx : LabelingContext} {observer : IfObserve
 /-- **Pools `P` in place of `st`'s that are labelled and show the observer
 `st`'s free ids.** -/
 def freeIdsKept (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (P : Array ObjIdPool) : Prop :=
+    (P : IdPools) : Prop :=
   idPoolsLabelled ctx { st with idPools := P } ∧
     projectFreeIds ctx observer { st with idPools := P } = projectFreeIds ctx observer st
 
 /-- **Returning a hidden id keeps `freeIdsKept`.** -/
 theorem freeIdsKept_returnObjId {ctx : LabelingContext} {observer : IfObserver}
     {st : SystemState} {x : SeLe4n.ObjId} (hx : objectObservable ctx observer x = false)
-    {P : Array ObjIdPool} (h : freeIdsKept ctx observer st P) :
+    {P : IdPools} (h : freeIdsKept ctx observer st P) :
     freeIdsKept ctx observer st (returnObjId P x) :=
   ⟨idPoolsLabelled_of_extent h.1 (fun k => returnObjId_extent P x k),
     (projectFreeIds_returnObjId (st := { st with idPools := P }) h.1 hx rfl).trans h.2⟩
@@ -1056,7 +1038,7 @@ theorem freeIdsKept_returnObjId {ctx : LabelingContext} {observer : IfObserver}
 /-- **Marking a hidden object's range keeps `freeIdsKept`.** -/
 theorem freeIdsKept_strandObjId {ctx : LabelingContext} {observer : IfObserver}
     {st : SystemState} {x : SeLe4n.ObjId} (hx : objectObservable ctx observer x = false)
-    {P : Array ObjIdPool} (h : freeIdsKept ctx observer st P) :
+    {P : IdPools} (h : freeIdsKept ctx observer st P) :
     freeIdsKept ctx observer st (strandObjId P x) :=
   ⟨idPoolsLabelled_of_extent h.1 (fun k => strandObjId_extent P x k),
     (projectFreeIds_strandObjId (st := { st with idPools := P }) h.1 hx rfl).trans h.2⟩
@@ -1458,7 +1440,7 @@ theorem endpointAdmissionRefusesMixedLabels
 /-- **New pools that show the observer the same free ids leave the whole view
 as it was**: the free ids are the one component that reads the pools. -/
 theorem projectState_setIdPools (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (P : Array ObjIdPool)
+    (st : SystemState) (P : IdPools)
     (h : projectFreeIds ctx observer { st with idPools := P } = projectFreeIds ctx observer st) :
     projectState ctx observer { st with idPools := P } = projectState ctx observer st := by
   unfold projectState; rw [h]; rfl
