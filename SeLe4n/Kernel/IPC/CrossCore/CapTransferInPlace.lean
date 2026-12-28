@@ -160,11 +160,11 @@ theorem bufferFrameBase?_bufferCellOf (st : SystemState) (w : Bool) (t : TCB)
   simp only [Capability.of_target, Capability.of_rights]
   have hE : ∀ r : AccessRight, AccessRightSet.empty.mem r = false := by intro r; cases r <;> decide
   cases t.ipcBufferCap with
-  | none => simp only [hE, Bool.and_false, Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+  | none => simp only [hE, Bool.and_false]; split <;> rfl
   | some cap =>
     by_cases h : cap.targetTag = 0
     · simp only [target_of_targetTag_zero h, h, ↓reduceIte]
-    · simp only [h, hE, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    · simp only [h, hE, Bool.and_false, ↓reduceIte]
       cases hT : cap.target with
       | object id => exact absurd hT (target_ne_object h id)
       | _ => simp only []; split <;> rfl

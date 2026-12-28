@@ -401,11 +401,49 @@ budget left) is a candidacy gain the chooser reads, so it flags `tid`'s queued
 cores too (`markCandidacyGainFor`).  The binding writers (donation, its
 return, the donation cancels) end in this, once per thread whose binding they
 moved. -/
-def markKeyChangeFrom (pre post : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+@[inline] def markKeyChangeFrom (pre post : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match pre.getTcb? tid with
   | some tcb => markKeyChangeFor (markCandidacyGainFor post tid (hasSufficientBudget pre tcb)) tid
       tcb.schedKey
   | none => markQueuedOrCurrent tid post allCores
+
+/-- `markKeyChangeFrom` with what it reads of the pre-state handed in as
+words: whether `tid` had a TCB, its budget eligibility and its key's two parts
+(`markKeyChangeFrom_eq_read`).  A writer reads them before its first write, so
+the pre-state is not held across its writes.  Out of line, so the writer wraps
+one answer, whichever arm gave it. -/
+@[noinline] def markKeyChangeRead (post : SystemState) (tid : SeLe4n.ThreadId)
+    (present budget : Bool) (p0 : SeLe4n.Priority) (dom0 : SeLe4n.DomainId) : SystemState :=
+  if present then markKeyChangeParts (markCandidacyGainFor post tid budget) tid p0 dom0
+  else markQueuedOrCurrent tid post allCores
+
+/-- `tid`'s budget eligibility on `pre`, `false` with no TCB. -/
+@[inline] def keyReadBudget (pre : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+  match pre.getTcb? tid with
+  | some t => hasSufficientBudget pre t
+  | none => false
+
+/-- `tid`'s priority on `pre`, `0` with no TCB. -/
+@[inline] def keyReadPriority (pre : SystemState) (tid : SeLe4n.ThreadId) : SeLe4n.Priority :=
+  match pre.getTcb? tid with
+  | some t => t.priority
+  | none => ⟨0⟩
+
+/-- `tid`'s domain on `pre`, the first domain with no TCB. -/
+@[inline] def keyReadDomain (pre : SystemState) (tid : SeLe4n.ThreadId) : SeLe4n.DomainId :=
+  match pre.getTcb? tid with
+  | some t => t.domain
+  | none => ⟨⟨0, by decide⟩⟩
+
+/-- The key hook is the hook on what it reads of the pre-state. -/
+theorem markKeyChangeFrom_eq_read (pre post : SystemState) (tid : SeLe4n.ThreadId) :
+    markKeyChangeFrom pre post tid =
+      markKeyChangeRead post tid (pre.getTcb? tid).isSome (keyReadBudget pre tid)
+        (keyReadPriority pre tid) (keyReadDomain pre tid) := by
+  unfold markKeyChangeFrom markKeyChangeRead keyReadBudget keyReadPriority keyReadDomain
+  cases pre.getTcb? tid with
+  | none => rfl
+  | some t => exact markKeyChangeFor_eq_parts _ _ _
 
 theorem markKeyChangeFrom_extract_frame {F : Type} (extract : SystemState → F)
     (pre post : SystemState) (tid : SeLe4n.ThreadId)

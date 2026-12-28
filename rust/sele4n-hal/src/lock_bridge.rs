@@ -10,14 +10,14 @@
 //! ## Which reader-writer lock this pool holds (WS-RR RR6.10)
 //!
 //! `STATIC_RW_LOCK_POOL` holds [`QueuedRwLock`](crate::queued_rw_lock::QueuedRwLock),
-//! the **ticket FIFO** lock — not `rw_lock::RwLock`, the CAS-retry one it
+//! the **ticket FIFO** lock — not the CAS-retry one it
 //! held through v0.34.48.
 //!
 //! The Lean specification this pool is claimed to satisfy was tightened to
 //! strict FIFO admission at SM2.C-defer D-3, and the CAS-retry lock does not
 //! satisfy it: a reader that arrives while a writer is queued can be admitted
 //! ahead of that writer, because there is no queue in the concrete state to
-//! order them.  `rwLockSim`, the CAS-retry lock's simulation relation, says
+//! order them; its simulation relation (since deleted with the lock) said
 //! so in as many words — the abstract `waiters` field is **not represented**.
 //! So the deployed lock was not the lock the spec described.
 //!
@@ -29,13 +29,9 @@
 //! divergence.  It was proved before this switch, so no version ships a
 //! deployed lock with no refinement to its own specification.
 //!
-//! `rw_lock::RwLock` is **retained** (WS-RR RR6.11): it is the second
-//! implementation the Tier-5 oracle checks the ticket lock against
-//! (`src/bin/rw_lock_oracle.rs` drives both and fails on any disagreement),
-//! and its own D-4 refinement is completed rather than deleted.  Two
-//! independent algorithms refining one specification and agreeing word for
-//! word on every generated trace is worth more than one algorithm agreeing
-//! with itself.
+//! The Tier-5 oracle (`src/bin/rw_lock_oracle.rs`) replays generated traces
+//! on `QueuedRwLock` and compares its words, step by step, with the Lean
+//! specification's own fold (`tests/Tier5/RwLockOracle.lean`).
 //!
 //! ## The `core_id` the queued entry points take
 //!
@@ -871,8 +867,8 @@ pub fn rw_lock_release_write_count(handle: u64) -> u64 {
 ///   withdrawal theorems).  Queue occupancy and RA pairing are each one
 ///   theorem for both modes: readers and writers share the queue and the
 ///   packed lock word.
-/// * 4 refinement theorems (TicketLock, CAS-retry RwLock, deployed
-///   QueuedRwLock, and the deployed lock's FIFO-admission payoff)
+/// * 3 refinement theorems (TicketLock, the deployed QueuedRwLock, and
+///   the deployed lock's FIFO-admission payoff)
 ///
 /// **WS-RR RR6.9 / RR6.19 / RR6.24 moved this from 22 to 25.**  The
 /// liveness entry pointed at a single-step *safety* alias, the RwLock
@@ -884,9 +880,10 @@ pub fn rw_lock_release_write_count(handle: u64) -> u64 {
 /// to 25: the three happens-before components, which the partial-order
 /// entry states together.  WS-SX SX55 moved it to 31: each lock's waiter
 /// admission bound in steps, in cycles and at unit cost (the ticket lock's
-/// three and the RwLock reader's three).
+/// three and the RwLock reader's three).  Deleting the undeployed
+/// CAS-retry lock took its refinement entry with it: 30.
 /// See `LockPrimitives.lean`'s header for the detail.
-pub const LOCK_THEOREM_COUNT: usize = 31;
+pub const LOCK_THEOREM_COUNT: usize = 30;
 
 // ============================================================================
 // SM2.D.5 — Static linker-time check (build.rs scanner anchor)
@@ -1055,10 +1052,10 @@ mod tests {
     ///
     /// A type-level pin, not a size or a name: the binding below only
     /// elaborates if the pool's element type *is*
-    /// `queued_rw_lock::QueuedRwLock`.  Reverting the pool to
-    /// `rw_lock::RwLock` — which has no queue, and so does not satisfy
-    /// the strict-FIFO specification this bridge is claimed to
-    /// implement — fails to compile here as well as failing
+    /// `queued_rw_lock::QueuedRwLock`.  Changing the pool to a lock
+    /// with no queue — which would not satisfy the strict-FIFO
+    /// specification this bridge is claimed to implement — fails to
+    /// compile here as well as failing
     /// `build.rs`'s `scan_lock_bridge_rs_intact`.
     ///
     /// No state is asserted: the pool is global and the runtime tests
@@ -1086,12 +1083,12 @@ mod tests {
 
         lock.acquire_read(0);
         assert_eq!(
-            lock.peek_state() & crate::rw_lock::READER_MASK,
+            lock.peek_state() & crate::queued_rw_lock::READER_MASK,
             1,
             "one reader is reader-count 1"
         );
         assert_eq!(
-            lock.peek_state() & crate::rw_lock::WRITER_BIT,
+            lock.peek_state() & crate::queued_rw_lock::WRITER_BIT,
             0,
             "and the writer bit is clear"
         );
@@ -1100,7 +1097,7 @@ mod tests {
         lock.acquire_write(0);
         assert_eq!(
             lock.peek_state(),
-            crate::rw_lock::WRITER_BIT,
+            crate::queued_rw_lock::WRITER_BIT,
             "a writer encodes as exactly the writer bit"
         );
         lock.release_write(0);
@@ -1137,9 +1134,9 @@ mod tests {
     /// a test whose name says one thing and whose body checks another.
     #[test]
     fn theorem_count_equals_its_category_breakdown() {
-        assert_eq!(LOCK_THEOREM_COUNT, 31);
-        // 1 memory-model + 9 TicketLock + 17 RwLock + 4 refinement = 31.
-        assert_eq!(1 + 9 + 17 + 4, LOCK_THEOREM_COUNT);
+        assert_eq!(LOCK_THEOREM_COUNT, 30);
+        // 1 memory-model + 9 TicketLock + 17 RwLock + 3 refinement = 30.
+        assert_eq!(1 + 9 + 17 + 3, LOCK_THEOREM_COUNT);
     }
 
     // --------------------------------------------------------------------
@@ -1318,13 +1315,13 @@ mod runtime_tests {
         // We DO verify the bit-mask encoding shape: writer bit at
         // position 63, reader bits at 0..62.
         let writer_bit = (snap >> 63) & 1;
-        let reader_count = snap & crate::rw_lock::READER_MASK;
+        let reader_count = snap & crate::queued_rw_lock::READER_MASK;
         assert!(writer_bit <= 1, "writer bit must be 0 or 1");
-        assert!(reader_count <= crate::rw_lock::READER_MASK);
+        assert!(reader_count <= crate::queued_rw_lock::READER_MASK);
         // Acquire a read and check the count advances by 1.
         rw_lock_acquire_read(h);
         let snap_held = rw_lock_snapshot(h);
-        let count_held = snap_held & crate::rw_lock::READER_MASK;
+        let count_held = snap_held & crate::queued_rw_lock::READER_MASK;
         let writer_held = (snap_held >> 63) & 1;
         assert!(
             count_held >= 1,
@@ -1461,7 +1458,7 @@ mod runtime_tests {
                 for _ in 0..OPS_PER_READER {
                     rw_lock_acquire_read(h);
                     let snap = rw_lock_snapshot(h);
-                    let count = snap & crate::rw_lock::READER_MASK;
+                    let count = snap & crate::queued_rw_lock::READER_MASK;
                     {
                         let mut m = max_arc.lock().unwrap_or_else(|e| e.into_inner());
                         if count > *m {
@@ -1540,7 +1537,7 @@ mod runtime_tests {
                     // Verify: writer held and zero readers.
                     let snap = rw_lock_snapshot(h);
                     let writer = (snap >> 63) & 1;
-                    let count = snap & crate::rw_lock::READER_MASK;
+                    let count = snap & crate::queued_rw_lock::READER_MASK;
                     if writer != 1 || count != 0 {
                         ib.fetch_add(1, Ordering::Relaxed);
                     }
@@ -1559,7 +1556,7 @@ mod runtime_tests {
                     // Verify: no writer.
                     let snap = rw_lock_snapshot(h);
                     let writer = (snap >> 63) & 1;
-                    let count = snap & crate::rw_lock::READER_MASK;
+                    let count = snap & crate::queued_rw_lock::READER_MASK;
                     if writer != 0 || count == 0 {
                         ib.fetch_add(1, Ordering::Relaxed);
                     }

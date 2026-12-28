@@ -34,17 +34,6 @@
 # landing notes in the same cut per the implement-the-improvement
 # rule.
 #
-# `Kernel.Concurrency.Locks.RwLockRefinement` was added to the
-# allowlist by the WS-SM SM2.C landing (entry below; entry text
-# preserved verbatim from that landing's WS-SM SM2.C.20 rationale
-# at v0.31.9).  SM3.A does **not** remove this entry — the import
-# direction is `RwLockRefinement → Locks.RwLock` rather than the
-# reverse, so `Locks.RwLock`'s promotion to production does NOT
-# transitively pull in `RwLockRefinement`.  A future phase
-# (SM3.B `LockId.lookup` discharge, SM3.C `withLockSet` 2PL
-# proofs) may consume the refinement bridge and promote it; until
-# then it stays staged-only.
-
 SeLe4n.Kernel.Architecture.ExceptionModel     # marker (STATUS: staged for H3)
 SeLe4n.Kernel.Architecture.InterruptDispatch  # transitively-staged via ExceptionModel
 SeLe4n.Kernel.Architecture.VSpaceARMv8        # marker (AG6-C/AG6-D ARMv8 VSpaceBackend instance + refinement proof; integrated into no execution path — SELE4N_SPEC.md §8.15.1 item 4 — and in no library root until v0.35.76, when the store-access census's domain reconciliation found it built by tests/WxDefenseSuite.lean alone)
@@ -64,7 +53,6 @@ SeLe4n.Kernel.Concurrency.Locks.ResolvedFootprintBounds # infra (WS-RR RR7.18: s
 SeLe4n.Kernel.Capability.CSpaceWalkFootprint  # marker (WS-RR RR7.41 walk-interior CSpace footprint; staged at v0.35.76 for RR7.18's reason — its conflict theorem is stated against SM3.E's `ktiSharesConflictingLock`, so its chain runs through Serializability → Deadlock, which no kernel image links; its header claimed PRODUCTION from v0.34.90 while no library root imported it, and the store-access census's domain reconciliation found it)
 SeLe4n.Kernel.Concurrency.Locks.Serializability # infra (WS-SM SM3.E serializability: KernelTransitionInstance schedule model, Theorem 2.1.10, conflict-graph acyclicity, commutativity lemmas, Cor 2.1.11; SM5+ first runtime exerciser)
 SeLe4n.Kernel.Concurrency.Locks.SerializabilityInventory # infra (WS-SM SM3.E 96-entry inventory aggregator; mirrors the SM3.B/SM3.D inventories)
-SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement # infra (WS-SM SM2.C.20 RwLock refinement bridge; Lean→Rust bit-packed-state simulation; staged-only — not yet wired to a runtime consumer)
 SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement # infra (WS-RR RR6.4..RR6.9 QueuedRwLock refinement bridge; ticket-protocol invariant + waiters-to-ticket-interval simulation for the deployed FIFO lock)
 SeLe4n.Kernel.Concurrency.Locks.Refinement # infra (WS-RR RR7.24 lock-refinement methodology hub; the generic block fold the three bridges' folds are pinned to, plus the method's two rules — staged with the bridges it reconciles)
 SeLe4n.Kernel.Concurrency.Locks.TicketLock    # infra (WS-SM SM2.B abstract TicketLock spec; SM3 first runtime exerciser)
@@ -152,6 +140,7 @@ SeLe4n.Kernel.SchedContext.Invariant.NotificationLinkStages # infra (WS-SX SX7: 
 SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry # infra (WS-ZA ZA4.5: the run-queue link agreement carried through every committing entry — syscall, tick, reschedule, fault, unknown syscall, FP access, suspend; imports the staged entry reschedule-flag arms)
 SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.YieldLinkedNotResident # infra (WS-ZA ZA6.8: no core's current or resident thread holds a yield link, carried through every committing entry from boot; imports the staged run-queue entry stages)
 SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.CurrentNotResidentElsewhere # infra (WS-ZA ZA6.10: a core's non-idle current thread is resident on no other core, carried through every committing entry from boot; imports the staged run-queue entry stages)
+SeLe4n.Kernel.Architecture.FpTrapSoundness # infra (the FP trap is armed whenever no thread owns the registers: the exit invariant from boot, the own-exit lifted-iff-owner statement and the remote-delete case; imports CurrentNotResidentElsewhere, which is staged)
 SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.EntryContextMatches # infra (WS-ZA ZA6.10: the executing core's bank is its current thread's context across the settle and the timer, reschedule and FP/SIMD entries; imports the staged entry stages)
 SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.RemoteSave # infra (WS-ZA ZA6.11: the remote stall waits for the remote save -- the target's entry state, its save stage, every entry's tail and the HAL obligation; imports the staged entry stages)
 SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SavedRegisters # infra (WS-ZA ZA6.14: the saved-register census -- no step writes the saved registers of a thread another core holds current or resident; the relation, its composition and the executing core's own writes)

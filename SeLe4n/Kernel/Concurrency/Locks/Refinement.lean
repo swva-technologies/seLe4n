@@ -8,7 +8,6 @@
 -/
 
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
-import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.LockState
 
@@ -22,7 +21,7 @@ the same prose in isolation.
 
 This is that hub, and it is not only prose: the **block fold** every bridge is
 built on is defined once here, and each bridge's own fold is pinned to it by
-`rfl`.  A hub that merely described the method would be a fourth statement of
+`rfl`.  A hub that merely described the method would be a third statement of
 it; one that *is* the method has something to fail when a bridge drifts.
 
 ## The method
@@ -33,41 +32,36 @@ specification reasons about — and shows that every concrete execution the
 implementation can perform maps onto a specification execution.  Three moving
 parts, in every bridge:
 
-1. **A simulation relation.**  `ticketLockSim`, `rwLockSim`, `queuedSim`.  It
-   says what the concrete words mean.  Its conjuncts are the honest content of
-   the bridge: `rwLockSim` deliberately does *not* represent the abstract
-   `waiters` field, and says so, because the CAS-retry lock has no queue —
-   which is why a FIFO claim goes through `queuedSim` and not through it.
+1. **A simulation relation.**  `ticketLockSim`, `queuedSim`.  It says what the
+   concrete words mean.  Its conjuncts are the honest content of the bridge:
+   `queuedSim` represents the abstract `waiters` field against the ticket
+   interval, which is what lets a FIFO claim go through it.
 
 2. **A block decomposition.**  One abstract operation is many concrete
    instructions, so the bridge folds a *list* of concrete operations and relates
    the endpoints.  That fold is `foldBlock` below; the per-bridge folds
-   (`ticketFoldBlock`, `concreteFoldBlock`, `queuedFoldBlock`) are its
+   (`ticketFoldBlock`, `queuedFoldBlock`) are its
    instances, pinned as such in §3.
 
 3. **A trace lifting.**  A list of blocks, related pairwise, lifts to a whole
    execution.  Each bridge states this as an inductive relation over lists
-   (`ListTicketBlocks`, `ListBlockBisim`, the queued sibling) and a capstone
+   (`ListTicketBlocks`, `ListQueuedBlocks`) and a capstone
    over it.
 
 ## The two rules a bridge must not break
 
-**A bridge may not assume its own conclusion.**  `rust_rwLock_refines_lean`
-takes `ListBlockBisim` — which is the per-block form of what it concludes — so
-it is kept only as the general form; the results that *assert* something are
-the `_honest` ones, derived from the trace-shape predicate `honestBlock`.  A
-new bridge states its capstone so that the hypothesis is a property of the
-trace, not a per-block instance of the conclusion.
+**A bridge may not assume its own conclusion.**  A capstone's hypothesis is a
+property of the trace (`ListQueuedBlocks` relates each abstract operation to the
+concrete block that implements it), never a per-block instance of the
+simulation it concludes.
 
 **A block shape may not exist for a call the code does not make.**  A `[]`
 block for an operation the implementation performs atomically is a fiction, and
-it was one: the CAS-retry lock's four `_noop` constructors and the ticket lock's
-two claimed no-op blocks for calls that really do touch memory, and they were
-deleted (PR #890 review rounds 2 and 4) rather than kept as harmless.  The
-deployed `QueuedRwLock` is the only lock whose no-ops are real, because it
-carries a per-core `held` word and branches on it; the others state their caller
-contract instead (`TicketLockState.callerContract`,
-`rw_lock.rs`'s module docs).
+it was one: the ticket lock's two claimed no-op blocks for calls that really do
+touch memory, and they were deleted (PR #890 review rounds 2 and 4) rather than
+kept as harmless.  The deployed `QueuedRwLock` is the only lock whose no-ops are
+real, because it carries a per-core `held` word and branches on it; the ticket
+lock states its caller contract instead (`TicketLockState.callerContract`).
 -/
 
 namespace SeLe4n.Kernel.Concurrency.Refinement
@@ -78,7 +72,7 @@ namespace SeLe4n.Kernel.Concurrency.Refinement
 
 /-- WS-RR RR7.24: apply a block of concrete operations in order.
 
-The one definition all three bridges' folds are instances of. -/
+The one definition both bridges' folds are instances of. -/
 noncomputable def foldBlock {S Op : Type} (step : S → Op → S) (s : S) (ops : List Op) : S :=
   ops.foldl step s
 
@@ -108,7 +102,7 @@ def StepPreserves {S Op : Type} (step : S → Op → S) (obs : Op → Bool) : Pr
 the end is the state at the start.
 
 Each bridge states this for its own fold (`ticketFoldBlock_stutter`,
-`queuedFoldBlock_stutter`, and the CAS-retry lock's noop chain); the argument is
+`queuedFoldBlock_stutter`); the argument is
 an induction on the list and does not depend on the lock. -/
 theorem foldBlock_stutter {S Op : Type} (step : S → Op → S) (obs : Op → Bool)
     (hStep : StepPreserves step obs) (s : S) (ops : List Op)
@@ -145,7 +139,7 @@ theorem foldBlock_changes_state_needs_a_write {S Op : Type} (step : S → Op →
   fun hAll => hChanged (foldBlock_stutter step obs hStep s ops hAll)
 
 -- ============================================================================
--- §3  The three bridges' folds *are* this fold
+-- §3  The two bridges' folds *are* this fold
 -- ============================================================================
 
 open SeLe4n.Kernel.Concurrency in
@@ -155,23 +149,12 @@ theorem ticketFoldBlock_eq_foldBlock (conc : TicketLockConcrete)
     ticketFoldBlock conc blk = foldBlock TicketLockConcrete.applyOp conc blk := rfl
 
 open SeLe4n.Kernel.Concurrency in
-/-- WS-RR RR7.24: the CAS-retry lock's block fold is the generic one. -/
-theorem concreteFoldBlock_eq_foldBlock (conc : UInt64)
-    (blk : List ConcreteRwLockOp) :
-    concreteFoldBlock conc blk
-      = foldBlock (fun s op => (concreteApplyOp s op).1) conc blk := rfl
-
-open SeLe4n.Kernel.Concurrency in
 /-- WS-RR RR7.24: the deployed ticket-FIFO lock's block fold is the generic
 one. -/
 theorem queuedFoldBlock_eq_foldBlock (conc : QueuedRwLockConcrete)
     (blk : List QueuedRwLockOp) :
     queuedFoldBlock conc blk
       = foldBlock (fun s op => (s.applyOp op).1) conc blk := rfl
-
--- ============================================================================
--- §3  The three bridges' folds *are* this fold
--- ============================================================================
 
 end SeLe4n.Kernel.Concurrency.Refinement
 

@@ -216,7 +216,7 @@ theorem wakeThread_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.Thre
   rw [wakeThread_state_eq_enqueue]
   exact ⟨enqueueRunnableOnCore_covers e _ st tid hInv, enqueueRunnableOnCore_monotone e _ st tid, enqueueRunnableOnCore_currentKept e _ _ _,
     residentKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]), banksKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]),
-    (tcbsKept_enqueueRunnableOnCore _ _ _ hInv).residentTcbKept⟩
+    (tcbsKept_enqueueRunnableOnCore _ _ _ hInv).residentTcbKept, fpOwnerKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq])⟩
 
 /-- WS-ZA ZA4.7: the send-cap record of a blocking sender writes a badge word and
 two flags, none a key input. -/
@@ -554,6 +554,7 @@ theorem donateSchedContext_stepCovers (e : CoreId) {st st' : SystemState}
   refine ⟨?_, donateSchedContext_preserves_objects_invExt _ _ _ _ _ hInv h⟩
   have hM := congrArg MachineState.residentCode (donateSchedContext_machine_eq _ _ _ _ _ h)
   have hMB := congrArg MachineState.coreRegs (donateSchedContext_machine_eq _ _ _ _ _ h)
+  have hMF := congrArg MachineState.fpOwnerCode (donateSchedContext_machine_eq _ _ _ _ _ h)
   unfold donateSchedContext at h
   revert h
   cases hSc : st.getSchedContext? clientScId with
@@ -639,6 +640,7 @@ theorem donateSchedContext_stepCovers (e : CoreId) {st st' : SystemState}
                         (tcbsKept_storeObject_tcb hInv3 (lookupTcb_some_objects _ _ _ hL2) hS4))
                       (by simpa only [markKeyChangeFrom_machine] using hM)
                       (banksKeptOffCore_of_eq (by simpa only [markKeyChangeFrom_machine] using hMB))
+                      (by simpa only [markKeyChangeFrom_machine] using hMF)
                     · show schedKeyView s4 t = schedKeyView st t ∧
                         budgetEligibleView s4 t = budgetEligibleView st t
                       exact ⟨by rw [schedKeyView_eq_of_keyInputsEqExcept k4 hs,
@@ -914,6 +916,8 @@ theorem endpointReplyOnCore_stepCovers (e : CoreId) {replier target : SeLe4n.Thr
         have hM1 := congrArg MachineState.residentCode
           (storeTcbIpcStateAndMessage_fromTcb_machine_eq hS)
         have hM1B := congrArg MachineState.coreRegs (storeTcbIpcStateAndMessage_fromTcb_machine_eq hS)
+        have hM1F := congrArg MachineState.fpOwnerCode
+          (storeTcbIpcStateAndMessage_fromTcb_machine_eq hS)
         unfold storeTcbIpcStateAndMessage_fromTcb at hS
         have hF1 : capabilityKeyFrame st st1 := by
           revert hS
@@ -924,7 +928,7 @@ theorem endpointReplyOnCore_stepCovers (e : CoreId) {replier target : SeLe4n.Thr
             intro h; cases h
             exact storeObject_tcbKeyKeeping_keyFrame hInv (lookupTcb_some_objects _ _ _ hL) hSt rfl
         obtain ⟨hW, hWInv⟩ := wakeThread_stepCovers e st1 target executingCore hF1.2.2
-        have hPre := stepCovers_trans (hF1.stepCovers hM1) hW
+        have hPre := stepCovers_trans (hF1.stepCovers hM1 (hFp := hM1F)) hW
         split
         · exact hRefl
         · split
@@ -1155,7 +1159,8 @@ theorem replyTransferOnCoreChecked_stepCovers (e : CoreId) {ctx : LabelingContex
         have hF := receiveTransferCaps_keyFrame hRInv hU
         have hX := stepCovers_trans hR (hF.stepCovers (congrArg MachineState.residentCode
           (receiveTransferCaps_preserves_machine hU)) (banksKeptOffCore_of_eq
-            (congrArg MachineState.coreRegs (receiveTransferCaps_preserves_machine hU))))
+            (congrArg MachineState.coreRegs (receiveTransferCaps_preserves_machine hU)))
+          (congrArg MachineState.fpOwnerCode (receiveTransferCaps_preserves_machine hU)))
         have hS := stageDeliveredMessage_keyFrame sX callerTid summary.capInfo hF.2.2
         exact ⟨stepCovers_trans hX hS.stepCovers, hS.2.2⟩
 

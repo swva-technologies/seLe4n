@@ -39,8 +39,7 @@ ignored.  Example: `"R0,R1,r0,W2,w2,"` is the 5-op sequence
 **`c` is the withdrawal**, and it means something on the Rust side only
 because that side now drives *queued* waiters: the oracle's driver takes a
 real ticket for every acquisition, admitted or not, so a withdrawal has a
-request to withdraw.  The CAS-retry lock takes no part — it has no queue —
-which is the same asymmetry `opCorresponds.cancel_no_queue` states.
+request to withdraw.
 
 ## Output format
 

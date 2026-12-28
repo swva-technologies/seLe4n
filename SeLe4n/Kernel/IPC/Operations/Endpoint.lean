@@ -3350,7 +3350,7 @@ says it cannot happen, so this is defence in depth on the same reading as
 would be the strictly worse failure, since the pop would then leave a Reply
 naming a context that no longer names it, which is the stale-link shape the
 whole chain design exists to refuse. -/
-def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
     (sc : SchedContext) : Except KernelError (Option StackFrame) :=
   match sc.scReply with
   | none => .ok none
@@ -3370,7 +3370,7 @@ def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
 words (`ReplyStackLink.ofCodes_eq_head_iff`), so no link value is built to compare.
 Out of line, as the specification is: its answer is held across writes by the
 pops that read it. -/
-@[noinline] def donationHeadOfImpl (st : SystemState) (scId : SeLe4n.SchedContextId)
+@[inline] def donationHeadOfImpl (st : SystemState) (scId : SeLe4n.SchedContextId)
     (sc : SchedContext) : Except KernelError (Option StackFrame) :=
   match sc.scReply with
   | none => .ok none
@@ -4704,7 +4704,7 @@ matched: the head's id is not wrapped in an `Option` to hand to the clear, and
 no `Option` of the frame below is held across the first write (each was
 boxed).  The compiler runs it in the pop's place
 (`storeDonationHeadPop_eq_impl`). -/
-def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
+@[inline] def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
     Option StackFrame → SystemState → Except KernelError SystemState
   | none, st => .ok st
   | some ⟨rid, r⟩, st =>
@@ -4754,6 +4754,63 @@ def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
           · next rb hb => simp only [storeReplyReHead, hb] <;> rfl
           · next hb => simp only [storeReplyReHead, hb]
     · next h0 => simp only [h0]
+
+/-- The id word of the frame below a context's stack head, 0 when the stack is
+empty: the context's next head once the head is popped.  Inlined, so a pop reads
+it off the frame before its first write. -/
+@[inline] def donationHeadPrevCode (head? : Option StackFrame) : UInt64 :=
+  match head? with
+  | none => 0
+  | some p => p.reply.prevCode
+
+/-- The pop with its frame handed in as words: whether there is a head
+(`present`), the head's id and its frame-below link.  A caller reads all three
+before its first write, so the frame is not held across that write
+(`storeDonationHeadPop_eq_words`). -/
+@[inline] def storeDonationHeadPopWords (scId : SeLe4n.SchedContextId) (present : Bool)
+    (rid : SeLe4n.ReplyId) (pc : UInt64) (st : SystemState) : Except KernelError SystemState :=
+  if !present then .ok st
+  else
+    match h0 : st.getReply? rid with
+    | some r0 =>
+      match storeObjectPresent rid.toObjId
+          (.reply { r0 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st
+          (SystemState.isSome_of_getReply? h0) with
+      | .error e => .error e
+      | .ok ((), st1) =>
+        match SeLe4n.ReplyId.ofLinkCode pc with
+        | none => .ok st1
+        | some b =>
+          match hb : st1.getReply? b with
+          | some rb =>
+            match storeObjectPresent b.toObjId
+                (.reply { rb with nextFrameCode := 0, headOfCode := scId.word }) st1
+                (SystemState.isSome_of_getReply? hb) with
+            | .error e => .error e
+            | .ok ((), st') => .ok st'
+          | none => .error .objectNotFound
+    | none => .error .objectNotFound
+
+/-- Whether a validated head is there, as a flag. -/
+@[inline] def donationHeadPresent (head? : Option StackFrame) : Bool := head?.isSome
+
+/-- A validated head's id (`0` when there is none: the pop reads it only when
+there is one). -/
+@[inline] def donationHeadId (head? : Option StackFrame) : SeLe4n.ReplyId :=
+  match head? with
+  | none => ⟨0⟩
+  | some p => p.id
+
+/-- The pop of a frame is the pop of its words. -/
+theorem storeDonationHeadPop_eq_words (scId : SeLe4n.SchedContextId)
+    (head? : Option StackFrame) (st : SystemState) :
+    storeDonationHeadPop scId head? st =
+      storeDonationHeadPopWords scId (donationHeadPresent head?) (donationHeadId head?)
+        (donationHeadPrevCode head?) st := by
+  rw [storeDonationHeadPop_eq_impl]
+  rcases head? with _ | ⟨rid, r⟩
+  · rfl
+  · rfl
 
 /-- The pop's two halves, decomposed. -/
 theorem storeDonationHeadPop_cases
@@ -7824,14 +7881,6 @@ noncomputable def returnDonatedSchedContextResolved (st : SystemState)
   | .error e => .error e
   | .ok newOwner? => returnDonatedSchedContext st serverTid scId originalOwner newOwner?
 
-/-- The id word of the frame below a context's stack head, 0 when the stack is
-empty: the context's next head once the head is popped.  Out of line, so the pops
-that read it keep one copy of the writes after it. -/
-@[noinline] def donationHeadPrevCode (head? : Option StackFrame) : UInt64 :=
-  match head? with
-  | none => 0
-  | some p => p.reply.prevCode
-
 /-- The returned context's record, its next head written as a word. -/
 theorem donationReturnSchedContext_prevCode (sc : SchedContext) (owner : SeLe4n.ThreadId)
     (head? : Option StackFrame) :
@@ -7903,6 +7952,45 @@ theorem storeTcbBindingWords_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   · next h => simp only [h]
   · next t h => simp only [h, storeObjectPresent_eq]
 
+/-- The donation return's binding writes and key hooks, the pre-write keys
+handed in as words.  Out of line, so each arm of the pop runs one copy. -/
+@[noinline] def returnDonatedBindings (st2 : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt64)
+    (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId)
+    (sPresent sBudget : Bool) (sPrio : SeLe4n.Priority) (sDom : SeLe4n.DomainId) :
+    Except KernelError SystemState :=
+  match storeTcbBindingWords st2 originalOwner scId.word outer with
+  | .error e => .error e
+  | .ok st3 =>
+    match storeTcbBindingWords st3 serverTid 0 0 with
+    | .error e => .error e
+    | .ok st4 =>
+      .ok (markKeyChangeRead (markKeyChangeRead st4 originalOwner oPresent oBudget oPrio oDom)
+        serverTid sPresent sBudget sPrio sDom)
+
+/-- The donation return's writes, with everything they read of the pre-state
+handed in as words: the popped frame (`storeDonationHeadPopWords`) and the two
+threads' pre-write keys (`markKeyChangeRead`).  Out of line, so those words are
+read before the first write and the pre-state is not held across the writes. -/
+@[noinline] def returnDonatedWrites (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt64)
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64)
+    (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId)
+    (sPresent sBudget : Bool) (sPrio : SeLe4n.Priority) (sDom : SeLe4n.DomainId) :
+    Except KernelError SystemState :=
+  match storeReturnedContextWords st scId originalOwner.word pc with
+  | .error e => .error e
+  | .ok st1 =>
+    if !present then
+      returnDonatedBindings st1 serverTid scId originalOwner outer
+        oPresent oBudget oPrio oDom sPresent sBudget sPrio sDom
+    else
+    match storeDonationHeadPopWords scId true rid pc st1 with
+    | .error e => .error e
+    | .ok st2 =>
+      returnDonatedBindings st2 serverTid scId originalOwner outer
+        oPresent oBudget oPrio oDom sPresent sBudget sPrio sDom
+
 /-- `returnDonatedSchedContext` with the outer caller as its word (`0`: none), so
 no `Option` of it is built. -/
 def returnDonatedSchedContextWord
@@ -7924,19 +8012,12 @@ def returnDonatedSchedContextWord
     match donationHeadOf? st scId sc with
     | .error e => .error e
     | .ok head? =>
-      match storeReturnedContextWords st scId originalOwner.word (donationHeadPrevCode head?) with
-      | .error e => .error e
-      | .ok st1 =>
-        match storeDonationHeadPop scId head? st1 with
-        | .error e => .error e
-        | .ok st2 =>
-          match storeTcbBindingWords st2 originalOwner scId.word outer with
-          | .error e => .error e
-          | .ok st3 =>
-            match storeTcbBindingWords st3 serverTid 0 0 with
-            | .error e => .error e
-            | .ok st4 =>
-              .ok (markKeyChangeFrom st (markKeyChangeFrom st st4 originalOwner) serverTid)
+      returnDonatedWrites st serverTid scId originalOwner outer
+        (donationHeadPresent head?) (donationHeadId head?) (donationHeadPrevCode head?)
+        (st.getTcb? originalOwner).isSome (keyReadBudget st originalOwner)
+        (keyReadPriority st originalOwner) (keyReadDomain st originalOwner)
+        (st.getTcb? serverTid).isSome (keyReadBudget st serverTid)
+        (keyReadPriority st serverTid) (keyReadDomain st serverTid)
   | none => .error .objectNotFound
 
 theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.ThreadId)
@@ -7957,15 +8038,40 @@ theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.
     cases donationHeadOf? st scId sc with
     | error e => rfl
     | ok head? =>
-      simp only [storeReturnedContextWords_eq, hS]
+      simp only [returnDonatedWrites, storeReturnedContextWords_eq, hS,
+        storeDonationHeadPop_eq_words, markKeyChangeFrom_eq_read]
       generalize storeObject scId.toObjId _ st = r1
       rcases r1 with e | ⟨⟨⟩, st1⟩
       · rfl
       simp only
-      generalize storeDonationHeadPop scId head? st1 = r2
+      have hPop : ∀ st1 : SystemState, (match storeDonationHeadPopWords scId (donationHeadPresent head?)
+            (donationHeadId head?) (donationHeadPrevCode head?) st1 with
+          | .error e => .error e
+          | .ok st2 => returnDonatedBindings st2 serverTid scId originalOwner outer
+              (st.getTcb? originalOwner).isSome (keyReadBudget st originalOwner)
+              (keyReadPriority st originalOwner) (keyReadDomain st originalOwner)
+              (st.getTcb? serverTid).isSome (keyReadBudget st serverTid)
+              (keyReadPriority st serverTid) (keyReadDomain st serverTid)) =
+          (if !donationHeadPresent head? then returnDonatedBindings st1 serverTid scId originalOwner outer
+              (st.getTcb? originalOwner).isSome (keyReadBudget st originalOwner)
+              (keyReadPriority st originalOwner) (keyReadDomain st originalOwner)
+              (st.getTcb? serverTid).isSome (keyReadBudget st serverTid)
+              (keyReadPriority st serverTid) (keyReadDomain st serverTid)
+           else match storeDonationHeadPopWords scId true (donationHeadId head?)
+               (donationHeadPrevCode head?) st1 with
+             | .error e => .error e
+             | .ok st2 => returnDonatedBindings st2 serverTid scId originalOwner outer
+                 (st.getTcb? originalOwner).isSome (keyReadBudget st originalOwner)
+                 (keyReadPriority st originalOwner) (keyReadDomain st originalOwner)
+                 (st.getTcb? serverTid).isSome (keyReadBudget st serverTid)
+                 (keyReadPriority st serverTid) (keyReadDomain st serverTid)) := by
+        intro st1
+        cases donationHeadPresent head? <;> rfl
+      rw [← hPop]
+      generalize storeDonationHeadPopWords scId _ _ _ st1 = r2
       rcases r2 with e | st2
       · rfl
-      simp only
+      simp only [returnDonatedBindings]
       simp only [storeTcbBindingWords_eq]
       cases lookupTcb st2 originalOwner with
       | none => rfl

@@ -330,20 +330,42 @@ noncomputable def perCoreRescheduleStep (st : SystemState) (coreId : UInt64) : S
     | .error _ => st
   else st
 
+/-- A core id word below the core count, as its index: the word is compared
+as a word and narrowed before it becomes a number, so no conversion of a full
+machine word to a `Nat` is compiled (`coreOfWordLt_val`). -/
+@[inline] def coreOfWordLt (coreId : UInt64) (h : coreId < 4) : CoreId :=
+  ⟨coreId.toUInt32.toNat, by
+    have h4 : coreId.toNat < 4 := UInt64.lt_iff_toNat_lt.mp h
+    have : coreId.toUInt32.toNat = coreId.toNat := by
+      rw [UInt64.toNat_toUInt32]; omega
+    unfold numCores; omega⟩
+
+theorem coreOfWordLt_val (coreId : UInt64) (h : coreId < 4) :
+    (coreOfWordLt coreId h).val = coreId.toNat := by
+  have h4 : coreId.toNat < 4 := UInt64.lt_iff_toNat_lt.mp h
+  show coreId.toUInt32.toNat = coreId.toNat
+  rw [UInt64.toNat_toUInt32]; omega
+
 /-- **WS-ZA ZA6.1**: the compiled `perCoreRescheduleStep`: the handler's state
 form (`handleRescheduleOnCoreState`), which never refuses, so nothing keeps the
-pre-state for a refusal and the step writes the state in place. -/
+pre-state for a refusal and the step writes the state in place.  The core id is
+checked and narrowed as a word (`coreOfWordLt`). -/
 def perCoreRescheduleStepImpl (st : SystemState) (coreId : UInt64) : SystemState :=
-  if h : coreId.toNat < numCores then handleRescheduleOnCoreState st ⟨coreId.toNat, h⟩
+  if h : coreId < 4 then handleRescheduleOnCoreState st (coreOfWordLt coreId h)
   else st
 
 @[csimp] theorem perCoreRescheduleStep_eq_impl :
     @perCoreRescheduleStep = @perCoreRescheduleStepImpl := by
   funext st coreId
   unfold perCoreRescheduleStep perCoreRescheduleStepImpl
-  split
-  · rw [handleRescheduleSgiOnCore_eq_state]
-  · rfl
+  have hIff : coreId.toNat < numCores ↔ coreId < 4 := by
+    rw [UInt64.lt_iff_toNat_lt]; unfold numCores; simp
+  by_cases h : coreId < 4
+  · rw [dite_eq_left (hIff.mpr h), dite_eq_left h, handleRescheduleSgiOnCore_eq_state]
+    show handleRescheduleOnCoreState st _ = _
+    congr 1
+    exact Fin.ext (coreOfWordLt_val coreId h).symm
+  · rw [dite_eq_right (fun e => h (hIff.mp e)), dite_eq_right h]
 
 /-- **WS-SM SM5.C.5**: an out-of-range core id is a no-op (state unchanged). -/
 theorem perCoreRescheduleStep_invalid_core (st : SystemState) (coreId : UInt64)

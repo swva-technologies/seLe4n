@@ -100,8 +100,7 @@ impl IpcMessage {
 /// Lean: `apiEndpointSend` (API.lean) — requires `.write` right.
 #[inline]
 pub fn endpoint_send(dest: CPtr, msg: &IpcMessage) -> KernelResult<()> {
-    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)
-        .map_err(|_| sele4n_types::KernelError::InvalidMessageInfo)?;
+    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)?;
     invoke_syscall(SyscallRequest {
         cap_addr: dest,
         msg_info,
@@ -184,8 +183,7 @@ pub fn endpoint_receive_with_reply(
 /// members.
 #[inline]
 pub fn endpoint_call(dest: CPtr, msg: &IpcMessage) -> KernelResult<(Badge, SyscallResponse)> {
-    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)
-        .map_err(|_| sele4n_types::KernelError::InvalidMessageInfo)?;
+    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)?;
     let resp = invoke_syscall(SyscallRequest {
         cap_addr: dest,
         msg_info,
@@ -205,8 +203,7 @@ pub fn endpoint_call(dest: CPtr, msg: &IpcMessage) -> KernelResult<(Badge, Sysca
 /// Lean: `apiEndpointReply` (API.lean) — requires `.write` right.
 #[inline]
 pub fn endpoint_reply(reply_cap: CPtr, msg: &IpcMessage) -> KernelResult<()> {
-    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)
-        .map_err(|_| sele4n_types::KernelError::InvalidMessageInfo)?;
+    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)?;
     invoke_syscall(SyscallRequest {
         cap_addr: reply_cap,
         msg_info,
@@ -289,8 +286,7 @@ pub fn endpoint_reply_recv(
     reply_cap: CPtr,
     msg: &IpcMessage,
 ) -> KernelResult<(Badge, SyscallResponse)> {
-    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)
-        .map_err(|_| sele4n_types::KernelError::InvalidMessageInfo)?;
+    let msg_info = MessageInfo::new(msg.length(), 0, msg.label)?;
     let resp = invoke_syscall(SyscallRequest {
         cap_addr: recv_cap,
         msg_info,

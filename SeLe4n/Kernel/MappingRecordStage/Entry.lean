@@ -56,14 +56,13 @@ theorem requeueOutgoingOnCore_mappingStage (st : SystemState) (c : CoreId) :
 /-- The domain switch: the re-enqueue, then scheduler writes alone. -/
 theorem switchDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
     (h : switchDomainOnCore st c = .ok st') : MappingStage st st' := by
-  unfold switchDomainOnCore at h
-  split at h
-  · cases h; exact MappingStage.refl _
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact (requeueOutgoingOnCore_mappingStage st c).trans (MappingStage.of_objects_eq rfl)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact MappingStage.refl _
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    exact (requeueOutgoingOnCore_mappingStage st c).trans (MappingStage.of_objects_eq rfl)
 
 theorem scheduleDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
     (h : scheduleDomainOnCore st c = .ok st') : MappingStage st st' := by
@@ -398,10 +397,13 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact P.updateTcb _ _
   -- the refusal's reported state: the spill, or its busy reply's holder
-  -- cancelled on it
+  -- cancelled on it, its report slot cleared (a write to no object)
+  have hPop : ∀ s : SystemState, MappingStage s s.popEntryReport := fun s =>
+    MappingStage.of_objects_eq (SystemState.popEntryReport_objects s)
+      ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
   have hC : MappingStage st (cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) :=
-    hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
+    (hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)).trans (hPop _)
   have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
       MappingStage s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
     MappingStage.of_objects_eq
@@ -439,7 +441,7 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
         exact hC.trans (hRec _ _ _)
   · rename_i hE
     cases h
-    exact hW.trans (syscallEntryChecked_mappingStage P1 hE)
+    exact (hW.trans (syscallEntryChecked_mappingStage P1 hE)).trans (hPop _)
 
 /-- The caller's return staging writes its TCB's return frame and, when it is
 still current, the core's registers. -/
@@ -653,15 +655,9 @@ theorem unknownSyscallEntryState_mappingStage (lctx : LabelingContext) (coreId :
     (((settleResidencyAt_mappingStage _ coreId).trans (activateThreadAt_mappingStage _ coreId)).trans
       (clearLedgers_mappingStage _))
 
-/-- The lazy FP/SIMD switch writes the previous owner's saved FP context and the
-core's owner slot. -/
-theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId)
-    (live : Option FpContext) :
-    MappingStage st (Architecture.fpAccessOnCore st c live).2 := by
-  have hW : ∀ (s : SystemState) (o : SeLe4n.ThreadId) (ctx : FpContext),
-      MappingStage s (Architecture.writeFpContextToTcb s o ctx) := fun s o _ => by
-    unfold Architecture.writeFpContextToTcb
-    exact updateTcb_mappingStage _ _ _
+/-- The lazy FP/SIMD switch writes the core's owner slot and nothing else. -/
+theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId) :
+    MappingStage st (Architecture.fpAccessOnCore st c).2 := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), MappingStage st s →
       MappingStage st (Architecture.setFpOwner s c t?) := fun s _ h =>
     h.trans (MappingStage.of_objects_eq (st := s) rfl)
@@ -674,25 +670,20 @@ theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId)
       · exact MappingStage.refl _
       · split
         · exact MappingStage.refl _
-        · dsimp only
-          apply hSet
-          split
-          · exact hW _ _ _
-          · exact MappingStage.refl _
+        · exact hSet _ _ (MappingStage.refl _)
 
 /-- **The FP/SIMD entry's committed state keeps the mappings recorded.** -/
 theorem fpAccessEntryState_mappingStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) :
     MappingStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_mappingStage st coreId frame).trans ?_
   refine MappingStage.trans ?_ (activateThreadAt_mappingStage _ coreId)
   refine MappingStage.trans ?_ (settleResidencyAt_mappingStage _ coreId)
   unfold fpAccessEntryStep
   split
   · exact MappingStage.refl _
-  · exact (fpAccessOnCore_mappingStage _ _ live).trans (dispatchVacatedCore_mappingStage _ _)
+  · exact (fpAccessOnCore_mappingStage _ _).trans (dispatchVacatedCore_mappingStage _ _)
 
 /-! ### The bookkeeping, through every kernel entry
 
@@ -778,12 +769,11 @@ theorem unknownSyscallEntryState_preserves_bookkeepingAgrees (lctx : LabelingCon
 
 /-- **The FP/SIMD entry keeps the bookkeeping in agreement with the objects.** -/
 theorem fpAccessEntryState_preserves_bookkeepingAgrees (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hB : Architecture.proofLayerInvariantBundle st) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hB : Architecture.proofLayerInvariantBundle st) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId)
       coreId).bookkeepingAgrees :=
-  (fpAccessEntryState_mappingStage coreId frame live st).bookkeeping
+  (fpAccessEntryState_mappingStage coreId frame st).bookkeeping
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1) hB.bookkeepingAgrees
 
 end SeLe4n.Kernel

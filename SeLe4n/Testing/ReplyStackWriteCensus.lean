@@ -317,6 +317,8 @@ def chainNeutralConstructors : List (Name × String) :=
       "stores `configuredSchedContext`, whose update assigns the CBS parameters and the refill head; `scReply` is untouched")
   , (`SeLe4n.Kernel.SchedContextOps.schedContextConfigurePerformImpl,
       "the compiled form of the same configure, written one field at a time in the slot; `scReply` is untouched")
+  , (`SeLe4n.Kernel.SchedContextOps.schedContextConfigureBoundWrites,
+      "the compiled configure's writes for a bound context, the same `configuredSchedContext` update; `scReply` is untouched")
   , (`SeLe4n.Kernel.SchedContextOps.schedContextBindPerform,
       "`{ sc with boundThreadCode := _ }` and the TCB's binding codes; `scReply` is untouched")
   , (`SeLe4n.Kernel.SchedContextOps.schedContextBindPerformImpl,
@@ -857,6 +859,8 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
     -- the same two stores written out, the frame below read as its word.
   , (`SeLe4n.Kernel.storeDonationHeadPopImpl,
       .mirrors `SeLe4n.Kernel.storeDonationHeadPop)
+    -- The pop with its frame handed in as words (`storeDonationHeadPop_eq_words`).
+  , (`SeLe4n.Kernel.storeDonationHeadPopWords, .mirrors `SeLe4n.Kernel.storeDonationHeadPop)
   , (`SeLe4n.Kernel.returnDonatedSchedContext,
       .states [`SeLe4n.Kernel.returnDonatedSchedContext_preserves_donationChainWellFormed,
                `SeLe4n.Kernel.returnDonatedSchedContext_preserves_donationChainWellFormed_of_except]
@@ -918,6 +922,8 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.returnDonatedSchedContextR, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
   , (`SeLe4n.Kernel.returnUnheldSchedContextR, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.severUnheldSchedContextR, .mirrors `SeLe4n.Kernel.severUnheldSchedContext)
+    -- The sever's compiled writes (`severUnheldSchedContext_eq_impl`, `@[csimp]`).
+  , (`SeLe4n.Kernel.severUnheldWrites, .mirrors `SeLe4n.Kernel.severUnheldSchedContext)
   , (`SeLe4n.Kernel.keepDonatedSchedContextWord, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
     -- Its compiled form (`keepDonatedSchedContextWord_eq_impl`, `@[csimp]`):
     -- the context and the holder rewritten in their slots.
@@ -926,8 +932,6 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
     -- The context store of the donation returns' word forms, out of line: the
     -- same rebinding and head write the specification's return makes.
   , (`SeLe4n.Kernel.storeReturnedContextWords, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
-  , (`SeLe4n.Kernel.returnDonatedSchedContextWord, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
-  , (`SeLe4n.Kernel.returnUnheldSchedContextWord, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.keepDonatedSchedContextR, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
     -- ---------------------------------------------------------------------
     -- The tree's own depth-2 chain fixture (WS-OD OD2.4).  It stores a

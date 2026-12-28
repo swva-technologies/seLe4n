@@ -655,11 +655,12 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
     (hle : b + sz ≤ x.1 + x.2) (hW : x.1 + x.2 < 2 ^ 64) :
     (untypedWithinDeclaredRegion mc (rpi5InitialUntyped b sz) &&
       untypedClearOfKernel mc (rpi5InitialUntyped b sz) &&
-      untypedClearOfKernelDevices mc (rpi5InitialUntyped b sz)) = true := by
+      untypedClearOfKernelDevices mc (rpi5InitialUntyped b sz) &&
+      untypedEndsInAddressSpace (rpi5InitialUntyped b sz)) = true := by
   obtain ⟨r, hr, hk, hlo, hend, hkre, _⟩ := mem_bootRamExtensionsOf _ _ hx
   have hb64 : b % 2 ^ 64 = b := Nat.mod_eq_of_lt (by omega)
   simp only [Bool.and_eq_true]
-  refine ⟨⟨?_, ?_⟩, ?_⟩
+  refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
   · unfold untypedWithinDeclaredRegion
     refine List.any_eq_true.mpr ⟨r, hr, ?_⟩
     simp only [untypedRegionKind, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
@@ -683,6 +684,49 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
       simpa [SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, hend] using this
     simp only [SeLe4n.PAddr.toNat] at hE ⊢
     omega
+  · simp only [untypedEndsInAddressSpace, decide_eq_true_eq, rpi5InitialUntyped_base,
+      rpi5InitialUntyped_size, hb64]
+    omega
+
+/-- **WS-UC UC8**: an untyped cut from an extension lies clear of a page below
+    the kernel's extent or at or above a device the kernel drives — every page
+    the boot root maps (`rpi5BootRootPages_placed`). -/
+private theorem extension_clear_of_page (mc : SeLe4n.MachineConfig)
+    (hDev : ∀ r ∈ mc.memoryMap, r.kind = .ram → ∀ d ∈ mc.kernelDevices, r.endAddr ≤ d.base.toNat)
+    (x : Nat × Nat) (hx : x ∈ bootRamExtensionsOf mc.memoryMap) (b sz : Nat) (hb : x.1 ≤ b)
+    (hle : b + sz ≤ x.1 + x.2) (hW : x.1 + x.2 < 2 ^ 64) (p : SeLe4n.PAddr)
+    (hp : p.toNat + SeLe4n.pageBytes ≤ rpi5KernelReservedEnd ∨
+      ∃ d ∈ mc.kernelDevices, d.base.toNat ≤ p.toNat) :
+    (decide (p.toNat + SeLe4n.pageBytes ≤ (rpi5InitialUntyped b sz).regionBase.toNat) ||
+      decide ((rpi5InitialUntyped b sz).regionBase.toNat + (rpi5InitialUntyped b sz).regionSize ≤
+        p.toNat)) = true := by
+  obtain ⟨r, hr, hk, _, hend, hkre, _⟩ := mem_bootRamExtensionsOf _ _ hx
+  have hb64 : b % 2 ^ 64 = b := Nat.mod_eq_of_lt (by omega)
+  simp only [Bool.or_eq_true, decide_eq_true_eq, rpi5InitialUntyped_base, rpi5InitialUntyped_size,
+    hb64]
+  rcases hp with hp | ⟨d, hd, hdp⟩
+  · left; omega
+  · right
+    have hE : x.1 + x.2 ≤ d.base.toNat := by
+      simpa [SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, hend] using hDev r hr hk d hd
+    omega
+
+/-- **WS-UC UC8**: every page the boot root maps lies below the kernel's extent
+    or at or above one of the devices the kernel drives. -/
+private theorem rpi5BootRootPages_placed (p : SeLe4n.PAddr)
+    (hp : p ∈ SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages) :
+    p.toNat + SeLe4n.pageBytes ≤ rpi5KernelReservedEnd ∨
+      ∃ d ∈ mmioRegions, d.base.toNat ≤ p.toNat := by
+  simp only [SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages, List.mem_cons,
+    List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Or.inl (by decide)
+  · exact Or.inl (by decide)
+  · exact Or.inl (by decide)
+  · exact Or.inr ⟨_, List.mem_cons_self .., Nat.le_refl _⟩
+  · exact Or.inr ⟨_, List.mem_cons_of_mem _ (List.mem_cons_self ..), Nat.le_refl _⟩
+  · exact Or.inr ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)),
+      Nat.le_refl _⟩
 
 /-- Every extension of an admissible configuration ends below `2^64`: it ends
     at a RAM region's end, which lies below the UART's base, a 64-bit word. -/
@@ -836,9 +880,17 @@ theorem rpi5BoundPlatformConfigAt_placement (v : BCM2712Config) (hv : v.Admissib
     | untyped ut =>
         obtain ⟨i, hi, _, rfl⟩ := untyped_of_mem v e ut he hObj
         obtain ⟨k, hk, hlo, hhi⟩ := labelled_inside_extension _ i hi
-        exact extension_placed (rpi5MachineConfigForVariant v) rfl
+        have hP := extension_placed (rpi5MachineConfigForVariant v) rfl
           (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
           (extension_end_lt v hv _ (List.getElem_mem hk))
+        simp only [Bool.and_eq_true] at hP ⊢
+        obtain ⟨⟨⟨hA, hB⟩, hC⟩, hD⟩ := hP
+        refine ⟨⟨⟨⟨hA, hB⟩, hC⟩, ?_⟩, hD⟩
+        unfold untypedClearOfBootRoot
+        refine List.all_eq_true.mpr fun p hp => ?_
+        exact extension_clear_of_page (rpi5MachineConfigForVariant v)
+          (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
+          (extension_end_lt v hv _ (List.getElem_mem hk)) p (rpi5BootRootPages_placed p hp)
     | _ => rfl
   · intro e₁ he₁ e₂ he₂
     replace he₁ := (List.mem_filter.mp he₁).1
@@ -1185,12 +1237,15 @@ noncomputable def rpi5DeploymentStartedStateAt (v : BCM2712Config) : Intermediat
     are its labeling's two separation witnesses — with the configuration's
     capabilities then linked into the derivation tree (WS-ZA ZA5.4,
     `linkBootCapabilities`), after the board's interrupt nodes are installed
-    (WS-ZA ZA6.32, `installIrqNodes`) and the root task's IPC buffer built
-    (WS-SX SX5.3, `installRootServer`). -/
+    (WS-ZA ZA6.32, `installIrqNodes`), the root task's IPC buffer built
+    (WS-SX SX5.3, `installRootServer`) and the untyped capabilities handed out
+    full (WS-UC UC8, `markBootUntypedsFull`). -/
 noncomputable def rpi5DeploymentBootStateAt (v : BCM2712Config) : IntermediateState :=
   linkBootCapabilities (rpi5BoundPlatformConfigAt v)
-    (installRootServer (rpi5BoundPlatformConfigAt v)
-      (installIrqNodes (irqNodeLineCount (rpi5BoundPlatformConfigAt v)) (rpi5DeploymentStartedStateAt v)))
+    (markBootUntypedsFull (rpi5BoundPlatformConfigAt v)
+      (installRootServer (rpi5BoundPlatformConfigAt v)
+        (installIrqNodes (irqNodeLineCount (rpi5BoundPlatformConfigAt v))
+          (rpi5DeploymentStartedStateAt v))))
 
 /-- **WS-BP BP3.3**: the idle-thread boot on the binding's cores succeeds on
     every variant, and this is what it returns. -/
@@ -1323,6 +1378,7 @@ theorem rpi5DeploymentBootStateAt_witnessesInstalled (v : BCM2712Config)
     declaredWitnessesInstalled (rpi5DeploymentBootStateAt v).state
       (PlatformBinding.labeling (platform := RPi5Platform)) = true :=
   (linkBootCapabilities_declaredWitnessesInstalled _ _ _).trans <|
+  (markBootUntypedsFull_declaredWitnessesInstalled _ _ _).trans <|
   (installRootServer_declaredWitnessesInstalled _ _ _).trans <|
   (installIrqNodes_declaredWitnessesInstalled (rpi5DeploymentStartedStateAt_irqNodesFresh v hv) _).trans <|
   startInitialThreads_preserves_declaredWitnessesInstalled _ _ _
@@ -1596,6 +1652,7 @@ theorem rpi5DeploymentBootStateAt_untypedInstalled (v : BCM2712Config)
     (hu : u ∈ rpi5RootTaskUntypeds v) :
     (rpi5DeploymentBootStateAt v).state.objects[u.1]? = some (.untyped u.2) :=
   ((linkBootCapabilities_agree _ _).obj_iff (fun _ e => by cases e)).mpr <|
+  ((markBootUntypedsFull_frame _ _).other _ _ (fun _ e => by cases e)).mpr <|
   (fun h => installRootServer_objects_of_some h (fun _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e)) <|
   installIrqNodes_objects_of_some (rpi5DeploymentStartedStateAt_irqNodesFresh v hv) <|

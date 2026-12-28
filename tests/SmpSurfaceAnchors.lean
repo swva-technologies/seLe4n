@@ -14,7 +14,6 @@ import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
-import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.Refinement
 import SeLe4n.Kernel.Concurrency.LockSet
@@ -259,10 +258,9 @@ example (abs : SeLe4n.Kernel.Concurrency.TicketLockState) (c : SeLe4n.Kernel.Con
 -- ============================================================================
 --
 -- `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`, so this is the refinement that
--- covers the lock the kernel actually runs.  `rwLockSim` (§6a below) relates
--- only the writer bit and the reader count and says so; `queuedSim` adds what
--- the FIFO spec is *about* — the abstract `waiters` list against the half-open
--- ticket interval `[now_serving, next_ticket)`, in order.
+-- covers the lock the kernel actually runs.  `queuedSim` relates the holder
+-- words and what the FIFO spec is *about* — the abstract `waiters` list against
+-- the half-open ticket interval `[now_serving, next_ticket)`, in order.
 
 #check @SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete
 #check @SeLe4n.Kernel.Concurrency.QueuedRwLockOp
@@ -428,8 +426,7 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
 -- PR #890 review round 5: the withdrawal ops are the three loads, the request
 -- clear, the publish, the stutter and the skip loop, in that order; the
 -- promotion the withdrawal hands on is the reader-run admission exactly when
--- the spec promotes, and nothing otherwise; the queued bridge folds it and the
--- CAS-retry bridge carries the run as a promoting release does.
+-- the spec promotes, and nothing otherwise; the queued bridge folds it.
 example (c : SeLe4n.Kernel.Concurrency.CoreId) (t : Nat)
     (spin : List SeLe4n.Kernel.Concurrency.QueuedRwLockOp)
     (conc : SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete) :
@@ -450,9 +447,6 @@ example (conc : SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete)
 #check @SeLe4n.Kernel.Concurrency.queuedBlock_step_withdraw
 #check @SeLe4n.Kernel.Concurrency.readerRun_preserves_queuedSim
 #check @SeLe4n.Kernel.Concurrency.queuedBlock_step_cancel_queued
-#check @SeLe4n.Kernel.Concurrency.casPromoteReaderRun_preserves_rwLockSim
-#check @SeLe4n.Kernel.Concurrency.honestBlock.cancel_promoting
-#check @SeLe4n.Kernel.Concurrency.opCorresponds.cancel_promoting
 -- PR #890 review round 5: the mode words.  The relation has a seventh conjunct
 -- that pins each live request to the mode the spec queued it in (write for the
 -- held writer), the issue stores the mode BEFORE the request word, and the
@@ -490,32 +484,6 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
 #check @SeLe4n.Kernel.Concurrency.RwLockState.waiters_hold_queuedRwLock_tickets_in_order
 
 -- ============================================================================
--- §6a-ii — WS-RR RR6.15-RR6.19 — the CAS-retry lock's D-4 bridge, completed
--- ============================================================================
---
--- `rust_rwLock_refines_lean` used to take `ListBlockBisim` — which is its own
--- conclusion, one block at a time — as a hypothesis.  `honestBlock` is the
--- load-then-CAS trace-shape predicate that derives it instead: each CAS's
--- `expected` is the value the block's own preceding load observed.  The
--- `_honest` forms below therefore carry NO `ListBlockBisim` premise.
-
-#check @SeLe4n.Kernel.Concurrency.honestBlock
-#check @SeLe4n.Kernel.Concurrency.honestBlock_opCorresponds
-#check @SeLe4n.Kernel.Concurrency.honestBlock_blockBisim
-#check @SeLe4n.Kernel.Concurrency.ListHonestBlocks
-#check @SeLe4n.Kernel.Concurrency.listHonestBlocks_listBlockBisim
-#check @SeLe4n.Kernel.Concurrency.listHonestBlocks_listCorresponds
-
--- The crux: a release block carries the promoted waiters' re-acquisition, so
--- the promoting discharges close rather than dodging via `_no_promote`.
-#check @SeLe4n.Kernel.Concurrency.casPromoteOps
-#check @SeLe4n.Kernel.Concurrency.casPromoteOps_preserves_rwLockSim
-
-#check @SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_via_rustImplementsRwLock_honest
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_from_unheld
-
--- ============================================================================
 -- §6a-iii — WS-RR RR6.23 — the D-2.5 writer bounded-wait statement
 -- ============================================================================
 --
@@ -523,7 +491,6 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
 -- `_weak` corollary had landed.  Both now exist, and the budget form states
 -- the bound a deployment can act on.
 
-#check @SeLe4n.Kernel.Concurrency.AdmissionSequence
 #check @SeLe4n.Kernel.Concurrency.RwLockExecution.countEffectiveReleases
 #check @SeLe4n.Kernel.Concurrency.writerWaitDepth_release_count_bound_offset
 #check @SeLe4n.Kernel.Concurrency.rwLock_bounded_wait_write_distinct
@@ -656,7 +623,7 @@ example : 0 < SeLe4n.Kernel.Concurrency.staticRwLockPoolSize := by decide
 
 /-! ## Aggregator structure (SM2.D.7) -/
 
-example : SeLe4n.Kernel.Concurrency.lockPrimitives.length = 31 := by decide
+example : SeLe4n.Kernel.Concurrency.lockPrimitives.length = 30 := by decide
 
 example :
     (SeLe4n.Kernel.Concurrency.lockPrimitives.filter
@@ -675,7 +642,7 @@ example :
 
 example :
     (SeLe4n.Kernel.Concurrency.lockPrimitives.filter
-      (·.category = SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 4 := by
+      (·.category = SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 3 := by
   decide
 
 /-! ## Bit-layout extractors (SM2.D.1) -/
@@ -774,7 +741,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
 
   IO.println "--- §3 Aggregator size + per-category counts ---"
   assertBool "the lock inventory has its full entry count"
-    (decide (SeLe4n.Kernel.Concurrency.lockPrimitives.length = 31))
+    (decide (SeLe4n.Kernel.Concurrency.lockPrimitives.length = 30))
   assertBool "memory-model count = 1"
     (decide
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
@@ -790,11 +757,11 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
           SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.rwLock)).length = 17))
-  assertBool "refinement count = 4"
+  assertBool "refinement count = 3"
     (decide
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
-          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 4))
+          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 3))
 
   IO.println "--- §4 Bit-layout extractor algebra ---"
   -- Standard cases.

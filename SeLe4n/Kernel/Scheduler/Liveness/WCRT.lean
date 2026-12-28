@@ -31,8 +31,8 @@ structure WCRTHypotheses (st : SystemState) (tid : ThreadId) where
   targetPrio : Priority
   targetDomain : DomainId
   /-- Thread's domain appears in the static domain schedule -/
-  threadInDomain : ∃ i, i < st.scheduler.domainSchedule.length ∧
-    (st.scheduler.domainSchedule[i]?).map DomainScheduleEntry.domain = some targetDomain
+  threadInDomain : ∃ i, i < st.scheduler.domainSchedule.toList.length ∧
+    (st.scheduler.domainSchedule.toList[i]?).map DomainScheduleEntry.domain = some targetDomain
   /-- At most N threads with effective priority ≥ target's in same domain -/
   N : Nat
   higherPriorityBound : countHigherOrEqualEffectivePriority st targetPrio targetDomain ≤ N
@@ -43,14 +43,14 @@ structure WCRTHypotheses (st : SystemState) (tid : ThreadId) where
   P : Nat
   maxPeriodBound : maxPeriodInBand st targetPrio targetDomain ≤ P
   /-- Domain schedule entry for target domain has sufficient length -/
-  domainScheduleAdequate : ∃ entry ∈ st.scheduler.domainSchedule,
+  domainScheduleAdequate : ∃ entry ∈ st.scheduler.domainSchedule.toList,
     DomainScheduleEntry.domain entry = targetDomain ∧
-    DomainScheduleEntry.length entry ≥ N * (B + P)
+    DomainScheduleEntry.ticks entry ≥ N * (B + P)
   /-- All domain schedule entries have positive length -/
-  domainEntriesPositive : ∀ e ∈ st.scheduler.domainSchedule,
-    DomainScheduleEntry.length e > 0
+  domainEntriesPositive : ∀ e ∈ st.scheduler.domainSchedule.toList,
+    DomainScheduleEntry.ticks e > 0
   /-- Domain schedule is non-empty -/
-  domainScheduleNonEmpty : st.scheduler.domainSchedule ≠ []
+  domainScheduleNonEmpty : st.scheduler.domainSchedule.toList ≠ []
 
 /- AF1-D: **WCRTHypotheses Instantiation Guide**
 
@@ -111,8 +111,8 @@ scheduler steps — the hypotheses are not invalidated by progress. -/
 theorem wcrtBound_stable_domain_schedule
     (st st' : SystemState)
     (hSched : st'.scheduler.domainSchedule = st.scheduler.domainSchedule) :
-    maxDomainLength st'.scheduler.domainSchedule =
-    maxDomainLength st.scheduler.domainSchedule := by
+    maxDomainLength st'.scheduler.domainSchedule.toList =
+    maxDomainLength st.scheduler.domainSchedule.toList := by
   rw [hSched]
 
 /-- D5-K: The WCRT bound parameters (D, L_max) are determined entirely by
@@ -123,10 +123,10 @@ theorem wcrtBound_stable_across_states
     (st st' : SystemState)
     (hSched : st'.scheduler.domainSchedule = st.scheduler.domainSchedule)
     (N B P : Nat) :
-    wcrtBound st'.scheduler.domainSchedule.length
-      (maxDomainLength st'.scheduler.domainSchedule) N B P =
-    wcrtBound st.scheduler.domainSchedule.length
-      (maxDomainLength st.scheduler.domainSchedule) N B P := by
+    wcrtBound st'.scheduler.domainSchedule.toList.length
+      (maxDomainLength st'.scheduler.domainSchedule.toList) N B P =
+    wcrtBound st.scheduler.domainSchedule.toList.length
+      (maxDomainLength st.scheduler.domainSchedule.toList) N B P := by
   rw [hSched]
 
 -- ============================================================================
@@ -148,8 +148,8 @@ theorem wcrtBound_stable_across_states
 theorem wcrtBound_unfold
     (st : SystemState) (tid : ThreadId)
     (hyp : WCRTHypotheses st tid) :
-    let D := st.scheduler.domainSchedule.length
-    let L_max := maxDomainLength st.scheduler.domainSchedule
+    let D := st.scheduler.domainSchedule.toList.length
+    let L_max := maxDomainLength st.scheduler.domainSchedule.toList
     wcrtBound D L_max hyp.N hyp.B hyp.P =
     D * L_max + hyp.N * (hyp.B + hyp.P) := by
   simp [wcrtBound]
@@ -188,8 +188,8 @@ theorem bounded_scheduling_latency_exists
     (_hValid : ValidTrace st trace)
     -- Domain-activation-with-membership: at domain activation point, thread is still runnable
     (hDomainActiveRunnable : ∃ k₁, k₁ ≤ domainRotationBound
-        st.scheduler.domainSchedule.length
-        (maxDomainLength st.scheduler.domainSchedule) ∧
+        st.scheduler.domainSchedule.toList.length
+        (maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match traceStateAt trace k₁ with
       | some st₁ => (st₁.scheduler.activeDomainOnCore bootCoreId) = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore bootCoreId).contains tid = true
@@ -203,8 +203,8 @@ theorem bounded_scheduling_latency_exists
       ∃ k₂, k₂ ≤ bandExhaustionBound hyp.N hyp.B hyp.P ∧
         selectedAt trace (k₁ + k₂) tid) :
     ∃ k, k ≤ wcrtBound
-              st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule)
+              st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList)
               hyp.N hyp.B hyp.P ∧
       selectedAt trace k tid := by
   -- Decompose: get domain activation + runnability point
@@ -219,12 +219,12 @@ theorem bounded_scheduling_latency_exists
     obtain ⟨k₂, hk₂_bound, hSelected⟩ := hBandProgress k₁ st₁ hSt₁ hDomEq hRunnable
     exact ⟨k₁ + k₂, by
       calc k₁ + k₂
-          ≤ domainRotationBound st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule) +
+          ≤ domainRotationBound st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList) +
             bandExhaustionBound hyp.N hyp.B hyp.P :=
               Nat.add_le_add hk₁_bound hk₂_bound
-        _ = wcrtBound st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule) hyp.N hyp.B hyp.P := by
+        _ = wcrtBound st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList) hyp.N hyp.B hyp.P := by
               simp [wcrtBound, domainRotationBound, bandExhaustionBound],
       hSelected⟩
 
@@ -232,8 +232,8 @@ theorem bounded_scheduling_latency_exists
 theorem wcrt_decomposition
     (st : SystemState) (tid : ThreadId)
     (hyp : WCRTHypotheses st tid) :
-    let D := st.scheduler.domainSchedule.length
-    let L_max := maxDomainLength st.scheduler.domainSchedule
+    let D := st.scheduler.domainSchedule.toList.length
+    let L_max := maxDomainLength st.scheduler.domainSchedule.toList
     wcrtBound D L_max hyp.N hyp.B hyp.P =
     domainRotationBound D L_max + bandExhaustionBound hyp.N hyp.B hyp.P := by
   simp [wcrtBound, domainRotationBound, bandExhaustionBound]
@@ -330,8 +330,8 @@ structure WCRTHypothesesOnCore (st : SystemState) (tid : ThreadId) (c : CoreId) 
   targetPrio : Priority
   targetDomain : DomainId
   /-- Thread's domain appears in the static (shared) domain schedule. -/
-  threadInDomain : ∃ i, i < st.scheduler.domainSchedule.length ∧
-    (st.scheduler.domainSchedule[i]?).map DomainScheduleEntry.domain = some targetDomain
+  threadInDomain : ∃ i, i < st.scheduler.domainSchedule.toList.length ∧
+    (st.scheduler.domainSchedule.toList[i]?).map DomainScheduleEntry.domain = some targetDomain
   /-- At most N threads with effective priority ≥ target's in core `c`'s band. -/
   N : Nat
   higherPriorityBound :
@@ -343,14 +343,14 @@ structure WCRTHypothesesOnCore (st : SystemState) (tid : ThreadId) (c : CoreId) 
   P : Nat
   maxPeriodBound : maxPeriodInBandOnCore st targetPrio targetDomain c ≤ P
   /-- Domain schedule entry for target domain has sufficient length. -/
-  domainScheduleAdequate : ∃ entry ∈ st.scheduler.domainSchedule,
+  domainScheduleAdequate : ∃ entry ∈ st.scheduler.domainSchedule.toList,
     DomainScheduleEntry.domain entry = targetDomain ∧
-    DomainScheduleEntry.length entry ≥ N * (B + P)
+    DomainScheduleEntry.ticks entry ≥ N * (B + P)
   /-- All domain schedule entries have positive length. -/
-  domainEntriesPositive : ∀ e ∈ st.scheduler.domainSchedule,
-    DomainScheduleEntry.length e > 0
+  domainEntriesPositive : ∀ e ∈ st.scheduler.domainSchedule.toList,
+    DomainScheduleEntry.ticks e > 0
   /-- Domain schedule is non-empty. -/
-  domainScheduleNonEmpty : st.scheduler.domainSchedule ≠ []
+  domainScheduleNonEmpty : st.scheduler.domainSchedule.toList ≠ []
 
 /-- WS-SM SM5.J.4: the single-core `WCRTHypotheses` is exactly the boot-core
 instance of `WCRTHypothesesOnCore`.  Every field type is `rfl`-defeq (the
@@ -379,8 +379,8 @@ noncomputable def WCRTHypotheses.toOnCore {st : SystemState} {tid : ThreadId}
 theorem wcrtBound_unfold_onCore
     (st : SystemState) (tid : ThreadId) (c : CoreId)
     (hyp : WCRTHypothesesOnCore st tid c) :
-    let D := st.scheduler.domainSchedule.length
-    let L_max := maxDomainLength st.scheduler.domainSchedule
+    let D := st.scheduler.domainSchedule.toList.length
+    let L_max := maxDomainLength st.scheduler.domainSchedule.toList
     wcrtBound D L_max hyp.N hyp.B hyp.P =
     D * L_max + hyp.N * (hyp.B + hyp.P) := by
   simp [wcrtBound]
@@ -408,8 +408,8 @@ theorem bounded_scheduling_latency_exists_onCore
     (hyp : WCRTHypothesesOnCore st tid c)
     (_hValid : ValidTrace st trace)
     (hDomainActiveRunnable : ∃ k₁, k₁ ≤ domainRotationBound
-        st.scheduler.domainSchedule.length
-        (maxDomainLength st.scheduler.domainSchedule) ∧
+        st.scheduler.domainSchedule.toList.length
+        (maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match traceStateAt trace k₁ with
       | some st₁ => (st₁.scheduler.activeDomainOnCore c) = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore c).contains tid = true
@@ -421,8 +421,8 @@ theorem bounded_scheduling_latency_exists_onCore
       ∃ k₂, k₂ ≤ bandExhaustionBound hyp.N hyp.B hyp.P ∧
         selectedAtOnCore trace (k₁ + k₂) tid c) :
     ∃ k, k ≤ wcrtBound
-              st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule)
+              st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList)
               hyp.N hyp.B hyp.P ∧
       selectedAtOnCore trace k tid c := by
   obtain ⟨k₁, hk₁_bound, hk₁_active⟩ := hDomainActiveRunnable
@@ -434,12 +434,12 @@ theorem bounded_scheduling_latency_exists_onCore
     obtain ⟨k₂, hk₂_bound, hSelected⟩ := hBandProgress k₁ st₁ hSt₁ hDomEq hRunnable
     exact ⟨k₁ + k₂, by
       calc k₁ + k₂
-          ≤ domainRotationBound st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule) +
+          ≤ domainRotationBound st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList) +
             bandExhaustionBound hyp.N hyp.B hyp.P :=
               Nat.add_le_add hk₁_bound hk₂_bound
-        _ = wcrtBound st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule) hyp.N hyp.B hyp.P := by
+        _ = wcrtBound st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList) hyp.N hyp.B hyp.P := by
               simp [wcrtBound, domainRotationBound, bandExhaustionBound],
       hSelected⟩
 

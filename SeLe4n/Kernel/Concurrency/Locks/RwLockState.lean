@@ -77,12 +77,7 @@ lock at the operational-semantics level:
   protocol, and `queuedSim` (WS-RR RR6.6) relates `waiters` to the
   half-open ticket interval `[now_serving, next_ticket)` in order, so
   FIFO admission is a theorem of the implementation
-  (`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).  The *other* Rust lock,
-  `rw_lock::RwLock`, tracks waiters implicitly through its CAS-retry
-  spin-loop and does not preserve FIFO (documented in SM2.C.20); it is
-  retained as the second implementation the Tier-5 oracle cross-checks
-  (WS-RR RR6.11) and is no longer what `lock_bridge.rs` deploys
-  (WS-RR RR6.10).
+  (`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).
 
 `Inhabited` is derived (every field has `Inhabited` — `Option` via
 `none`, `List` via `[]`).  Per WS-SM SM3.A audit-pass-5, the

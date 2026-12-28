@@ -113,7 +113,6 @@ import SeLe4n.Kernel.Concurrency.Locks.Refinement
 import SeLe4n.Kernel.Concurrency.Locks.ReleaseBudgetTiming
 import SeLe4n.Kernel.Concurrency.Locks.ResolvedFootprintBounds
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
-import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.RwLockState
 import SeLe4n.Kernel.Concurrency.Locks.Serializability
 import SeLe4n.Kernel.Concurrency.Locks.SerializabilityInventory

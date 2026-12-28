@@ -19,27 +19,16 @@ The refinement between the Lean abstract `RwLockState` (in
 `Locks/RwLock.lean`) and the **ticket** lock the kernel deploys
 (`rust/sele4n-hal/src/queued_rw_lock.rs`).
 
-## Why this module exists, and why it is not `RwLockRefinement.lean`
+## Why the queue is the point
 
-`RwLockRefinement.lean` models `rust/sele4n-hal/src/rw_lock.rs`: a
-CAS-retry lock over a **single** `AtomicU64`, whose `ConcreteRwLockOp`
-alphabet has no way to express a ticket.  `QueuedRwLock` holds **four**
-atomic words — `state`, `next_ticket`, `now_serving`, `last_enqueued` —
-and its whole correctness argument is about the first three.  So the
-concrete model, the protocol invariant, the simulation relation, the
-per-entry-point block lemmas and their composition are separate objects
-from the CAS-retry ones, and they live here.
-
-The two locks also fail to satisfy the spec for *different* reasons,
-which is the substantive point.  The CAS-retry lock does not enforce
-FIFO admission at all: `rwLockSim` relates the writer bit and the reader
-count and says in as many words that the abstract `waiters` field is
-**not represented**.  For a lock the spec constrains chiefly through
-`waiters`, that relation carries almost nothing.  The ticket lock does
-represent the queue — as the half-open interval `[now_serving,
-next_ticket)` — so `queuedSim` below relates `waiters` to it, in order,
-and the FIFO admission property becomes a theorem rather than a
-documented divergence.
+`QueuedRwLock` holds **four** atomic words — `state`, `next_ticket`,
+`now_serving`, `last_enqueued` — and its whole correctness argument is about
+the first three.  The spec constrains a reader-writer lock chiefly through
+its `waiters` queue, and the ticket lock represents that queue — as the
+half-open interval `[now_serving, next_ticket)` — so `queuedSim` below
+relates `waiters` to it, in order, and FIFO admission is a theorem.  (A
+CAS-retry lock over one word, which WS-RR RR6.10 retired from the deployed
+pool, had no queue to relate; it and its bridge have since been deleted.)
 
 ## The machine words, and the one ghost field
 
@@ -138,7 +127,7 @@ The machine words plus the ghost ledger; see the module docstring for
 what each abstracts and why the ledger is sound. -/
 structure QueuedRwLockConcrete where
   /-- Bit-packed lock word: bit 63 writer-held, bits 0..62 reader count.
-  Same layout as the CAS-retry lock's, so `encodeRwLock` reads it. -/
+  `encodeRwLock` reads it. -/
   state : UInt64
   /-- The next ticket to hand out.  Monotone; `fetch_add` is the single
   issue point, which is what makes admission order total. -/
@@ -1182,13 +1171,9 @@ theorem queued_await_turn_terminates {s : QueuedRwLockConcrete}
 -- §3 (RR6.6) — The simulation relation
 -- ============================================================================
 --
--- `rwLockSim` (in `RwLockRefinement.lean`) relates the writer bit and the
--- reader count, and states that the abstract `waiters` field is not
--- represented.  For the CAS-retry lock that is honest — it has no queue —
--- but it is also almost the whole of what the FIFO spec constrains, so the
--- relation carries very little.  The ticket lock *does* represent the
--- queue, as the half-open interval `[now_serving, next_ticket)`, and
--- `queuedSim` says so.
+-- The writer bit and the reader count are almost nothing of what the FIFO
+-- spec constrains.  The ticket lock represents the queue as well, as the
+-- half-open interval `[now_serving, next_ticket)`, and `queuedSim` says so.
 
 /-- **WS-RR RR6.6**: whether the abstract state's writer occupies a
 ticket.  A writer holds its ticket from admission until `release_write`
@@ -1476,9 +1461,7 @@ theorem mode_of_head_of_cores_nodup {c : CoreId} {hm : AccessMode}
 `RwLockState` and the deployed ticket lock.
 
 Six conjuncts:
-1. The packed word encodes the holder state, exactly as `rwLockSim`
-   requires of the CAS-retry lock — the two locks share the `state`
-   layout, so this half of the refinement is common.
+1. The packed word encodes the holder state (`encodeRwLock`).
 2. The ticket protocol is well-formed (§2).  Carrying it inside the
    relation is what lets the block lemmas below use the interval
    without re-deriving it, and what forbids a "simulation" that moves
@@ -1887,12 +1870,10 @@ private theorem queuedWriterPart_length (abs : RwLockState) :
 abstract waiter is the `i`-th **live** ledger entry after the writer,
 and the ticket it holds is outstanding.
 
-This is the payoff of §3 and the reason `queuedSim` is worth more than
-`rwLockSim`.  Admission order in the implementation **is** ticket order
-— `await_turn` admits `now_serving` and `pass_turn` advances it by one —
-so this says the implementation admits waiters in exactly the spec's
-queue order.  For the CAS-retry lock the corresponding statement is
-false, which is the documented FIFO divergence at `rwLockSim`.
+This is the payoff of §3.  Admission order in the implementation **is**
+ticket order — `await_turn` admits `now_serving` and `pass_turn` advances it
+by one — so this says the implementation admits waiters in exactly the spec's
+queue order.
 
 The ticket is no longer computable as `now_serving + writerOffset + i`:
 a withdrawal ahead of the waiter leaves an outstanding ticket that
@@ -1933,9 +1914,8 @@ theorem queuedSim_waiter_ticket {abs : RwLockState} {conc : QueuedRwLockConcrete
 -- §4 (RR6.7) — Per-entry-point block shapes and their step lemmas
 -- ============================================================================
 --
--- One abstract `RwLockOp` maps to one concrete block, mirroring the
--- `blockBisim_*` shape in `RwLockRefinement.lean`.  Two things differ from
--- that family, and both are forced by the protocol rather than chosen:
+-- One abstract `RwLockOp` maps to one concrete block.  Two things shape
+-- the blocks, and both are forced by the protocol rather than chosen:
 --
 -- * Every acquire block admits an arbitrary **stutter prefix** — the
 --   `await_turn` spin, which is unbounded in the implementation.  It must
@@ -1947,11 +1927,9 @@ theorem queuedSim_waiter_ticket {abs : RwLockState} {conc : QueuedRwLockConcrete
 --   `releaseWrite` batch-promotes through `promoteWaitersOnWriterRelease`,
 --   and the concrete `fetch_and` + `pass_turn` alone leaves the promoted
 --   cores outside the lock — so `queuedSim` is false in between and the
---   block has to reach the next quiescent point.  This is the same
---   block-contract extension the CAS-retry refinement needs (WS-RR RR6.16),
---   arrived at here for the same reason: the spec's release is a
+--   block has to reach the next quiescent point: the spec's release is a
 --   promotion, and a concrete block that stops before the promotion has
---   not modelled it.
+--   not modelled it (WS-RR RR6.16).
 
 /-- **WS-RR RR6.7**: `take_ticket` — the issue, the mode word recording the
 mode asked for (PR #890 review round 5, stored before the request word so
@@ -2968,7 +2946,7 @@ and indexing on `conc` pins it (`conc.nextTicket.toNat` for a freshly
 issued ticket, `conc.nowServing.toNat` for the served one).  A block
 predicate that left the ticket free would admit
 `stateFetchAddReader c 999` — the shape of the defect WS-RR RR6.15
-removes from the CAS-retry inductive, which parameterizes
+removed from the retired CAS-retry bridge, which parameterized
 `tryRead_success` by arbitrary CAS operands.  Building the constraint in
 from the start is cheaper than removing it later.
 
@@ -4073,8 +4051,7 @@ carries the simulation across its abstract operation.
 
 The case analysis is over `queuedBlock`'s constructors, so a
 constructor added later is a **missing case** rather than a silent gap
-— the same derivation-not-enumeration discipline the CAS-retry
-refinement's `opCorresponds` coverage needs (WS-RR RR6.17).
+— derivation, not enumeration (WS-RR RR6.17).
 
 The no-op cases are where `queuedHeldSim` and `queuedRequestsSim` pay
 (PR #890 review round 2 and the class closure behind it): each block is
@@ -4152,9 +4129,8 @@ Note what this inductive does **not** carry: any per-block simulation
 obligation.  The blocks are related to the states by *shape* alone
 (`queuedBlock`), and the composition below discharges the simulation
 from that shape via `queuedBlock_preserves_queuedSim`.  Taking the
-per-block conclusion as a hypothesis — which is what
-`ListBlockBisim` does in the CAS-retry refinement, and what WS-RR
-RR6.19 exists to remove — would make the main theorem assume the thing
+per-block conclusion as a hypothesis — what WS-RR RR6.19 removed from
+the retired CAS-retry bridge — would make the main theorem assume the thing
 it is supposed to prove. -/
 inductive ListQueuedBlocks :
     RwLockState → QueuedRwLockConcrete → List RwLockOp →
@@ -4225,9 +4201,7 @@ outstanding ticket.
 
 Admission order in the implementation is ticket order, so this says the
 deployed lock admits waiters in exactly the order the spec's
-`rwLock_fifo_admission` prescribes.  It is the property the CAS-retry
-lock does **not** have — `rwLockSim` cannot even state it, because that
-relation represents no queue at all.
+`rwLock_fifo_admission` prescribes.
 
 **Live**, because the trace may contain withdrawals: `RwLockOp.cancel`
 removes a *request* while its ticket stays outstanding until somebody

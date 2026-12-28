@@ -86,23 +86,22 @@ theorem requeueOutgoingOnCore_runQueueWindowStage (st : SystemState) (c : CoreId
 scheduling point, and emptying `c`'s current slot closes it. -/
 theorem switchDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId}
     (h : switchDomainOnCore st c = .ok st') : SystemState.RunQueueEntryStage st st' := by
-  unfold switchDomainOnCore at h
-  split at h
-  · cases h; exact (RunQueueStage.refl _).entry
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      refine (requeueOutgoingOnCore_runQueueWindowStage st c).dispatch
-        (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_)
-      show _ = if c' = c then _ else _
-      by_cases hc : c' = c
-      · subst hc; simp
-      · rw [ite_eq_right hc]
-        simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
-          SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
-          SchedulerState.setActiveDomainOnCore_currentOnCore]
-        exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact (RunQueueStage.refl _).entry
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    refine (requeueOutgoingOnCore_runQueueWindowStage st c).dispatch
+      (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_)
+    show _ = if c' = c then _ else _
+    by_cases hc : c' = c
+    · subst hc; simp
+    · rw [ite_eq_right hc]
+      simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
+        SchedulerState.setActiveDomainOnCore_currentOnCore]
+      exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
 
 theorem scheduleDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId}
     (h : scheduleDomainOnCore st c = .ok st') : SystemState.RunQueueEntryStage st st' := by
@@ -1075,40 +1074,46 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
       at h hS hFF hIR hRR hDR
+    -- the entry clears the report slot, which writes no object and no queue
+    have hP : RunQueueStage stR stR.popEntryReport :=
+      RunQueueStage.of_frame rfl rfl rfl rfl (hS := rfl) (hRes := rfl)
+    have hSP := hS.trans hP.entry
     split at h
     · split at h
       · -- a dropped fault: the refusal's state and its ledger record
         cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR
+        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
         rw [hL]
-        exact ((hW.entry.trans hS).trans ((RunQueueStage.of_frame rfl rfl rfl rfl
+        exact ((hW.entry.trans hSP).trans ((RunQueueStage.of_frame rfl rfl rfl rfl
           (hS := rfl) (hRes := rfl) :
-            RunQueueStage stR { stR with declassificationRefusals := L })).entry).toOn _
+            RunQueueStage stR.popEntryReport
+              { stR.popEntryReport with declassificationRefusals := L })).entry).toOn _
       · rename_i fault hF _
         obtain ⟨hQR, hCurR, hRingsR⟩ := hFF fault hF
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        have hW2 := writeFaultRegistersToTcb_runQueueStage stR tid
+        have hW2 := writeFaultRegistersToTcb_runQueueStage stR.popEntryReport tid
           (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
         obtain ⟨hI2, hR2⟩ := hW2.1.links hIR hRR
-        have hD2 : SystemState.currentDequeuedUnique _ := hW2.2.1 none hIR hRR hR2 hDR
-        have hQ2 : queueHeadBlockedConsistent (writeFaultRegistersToTcb stR tid
+        have hD2 : SystemState.currentDequeuedUnique _ := hW2.2.1 none hIR hRR hR2 (hP.entry.2 hIR hRR hRR hDR)
+        have hQ2 : queueHeadBlockedConsistent (writeFaultRegistersToTcb stR.popEntryReport tid
             (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)) := by
           unfold writeFaultRegistersToTcb
           exact queueHeadBlockedConsistent_updateTcb_of_ipcState_eq _ _ _ hIR (fun _ => rfl) hQR
-        have hCur2 : (writeFaultRegistersToTcb stR tid
+        have hCur2 : (writeFaultRegistersToTcb stR.popEntryReport tid
             (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)).scheduler.currentOnCore e
             = some tid := by rw [writeFaultRegistersToTcb_scheduler]; exact hCurR
-        exact ((hW.entry.trans hS).trans (hW2.entry.trans
+        exact ((hW.entry.trans hSP).trans (hW2.entry.trans
           (faultDeliverOnCoreChecked_runQueueEntryStage _ _ tid _ _ e
             (endpointHeadsWakeable_of hD2 hQ2)
-            (waitRingsConsistent_updateTcb_keeping hIR hRingsR
+            (waitRingsConsistent_updateTcb_keeping hIR
+              (waitRingsConsistent_of_objects_eq (SystemState.popEntryReport_objects stR) hRingsR)
               fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
             (fun _ hx => hD2.unqueued hCur2 hx) hCur2 hNI hI2 hR2
             (hD2.runnable hCur2).activeAt))).toOn _
     · split at h
       · cases h
-        exact ((hW.entry.trans hS).trans (RunQueueStage.of_frame
+        exact ((hW.entry.trans hSP).trans (RunQueueStage.of_frame
           ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
             (Architecture.recordErrorOverflow_objects _ _ _))
           (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
@@ -1118,7 +1123,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
           (hRes := by
             rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine])).entry).toOn _
       · cases h
-        exact ((hW.entry.trans hS).trans (RunQueueStage.of_frame
+        exact ((hW.entry.trans hSP).trans (RunQueueStage.of_frame
           (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
           (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
           (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
@@ -1129,9 +1134,14 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     cases h
     rw [← SystemState.currentObjOn_congr (st' := Platform.FFI.writeFfiRegistersToTcb st tid syscallId
       x0 x1 x2 x3 x4 x5 x6) (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler])]
-    exact (hW.entry.toOn _).trans (syscallEntryChecked_runQueueEntryStage E1
+    refine ((hW.entry.toOn _).trans (syscallEntryChecked_runQueueEntryStage E1
       (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady)
-      (fun t ht => by rw [hCur1] at ht; cases ht; exact hNI) hE)
+      (fun t ht => by rw [hCur1] at ht; cases ht; exact hNI) hE)).trans ?_
+    -- the entry clears the report slot, which writes no object and no queue
+    have hPopS : ∀ s : SystemState, RunQueueStage s s.popEntryReport := fun s =>
+      RunQueueStage.of_frame (st := s) (st' := s.popEntryReport) rfl rfl rfl rfl
+        (hS := rfl) (hRes := rfl)
+    exact SystemState.RunQueueEntryStage.toOn (hPopS _).entry _
 
 /-- The caller's return staging writes its TCB's return frame and, when it is
 still current, the core's registers. -/
@@ -1343,15 +1353,9 @@ theorem unknownSyscallEntryState_runQueueEntryStage (lctx : LabelingContext) (co
     (E.of_ipcFrame hS hF))).trans
     ((settleThenActivateAt_runQueueEntryStage _ coreId).trans (clearLedgers_runQueueStage _).entry))
 
-/-- The lazy FP/SIMD switch writes the previous owner's saved FP context and the
-core's owner slot. -/
-theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId)
-    (live : Option FpContext) :
-    RunQueueStage st (Architecture.fpAccessOnCore st c live).2 := by
-  have hW : ∀ (s : SystemState) (o : SeLe4n.ThreadId) (ctx : FpContext),
-      RunQueueStage s (Architecture.writeFpContextToTcb s o ctx) := fun s o _ => by
-    unfold Architecture.writeFpContextToTcb
-    exact RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
+/-- The lazy FP/SIMD switch writes the core's owner slot and nothing else. -/
+theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId) :
+    RunQueueStage st (Architecture.fpAccessOnCore st c).2 := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), RunQueueStage st s →
       RunQueueStage st (Architecture.setFpOwner s c t?) := fun s _ h =>
     h.trans (RunQueueStage.of_frame (st := s) rfl rfl rfl)
@@ -1364,24 +1368,19 @@ theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId)
       · exact RunQueueStage.refl _
       · split
         · exact RunQueueStage.refl _
-        · dsimp only
-          apply hSet
-          split
-          · exact hW _ _ _
-          · exact RunQueueStage.refl _
+        · exact hSet _ _ (RunQueueStage.refl _)
 
 /-- **The FP/SIMD entry's committed state keeps the agreement.** -/
 theorem fpAccessEntryState_runQueueEntryStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) :
     SystemState.RunQueueEntryStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry.trans ?_
   refine SystemState.RunQueueEntryStage.trans ?_ (settleThenActivateAt_runQueueEntryStage _ coreId)
   unfold fpAccessEntryStep
   split
   · exact (RunQueueStage.refl _).entry
-  · exact (fpAccessOnCore_runQueueStage _ _ live).entry.trans
+  · exact (fpAccessOnCore_runQueueStage _ _).entry.trans
       (dispatchVacatedCore_runQueueEntryStage _ _)
 
 /-! ### The refill state across every entry -/
@@ -1476,12 +1475,11 @@ theorem unknownSyscallEntryState_preserves_refillsSound (lctx : LabelingContext)
 
 /-- **The FP/SIMD entry keeps the refill state sound.** -/
 theorem fpAccessEntryState_preserves_refillsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).refillsSound :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).refillsSound hInv hR hRel hS
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).refillsSound :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).refillsSound hInv hR hRel hS
 
 /-! ### The yield link across every entry -/
 
@@ -1568,12 +1566,11 @@ theorem unknownSyscallEntryState_preserves_yieldLinksAgree (lctx : LabelingConte
 
 /-- **The FP/SIMD entry keeps the yield link in agreement.** -/
 theorem fpAccessEntryState_preserves_yieldLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : st.yieldLinksAgree) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).yieldLinksAgree :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).yieldLinksAgree hInv hR hY
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).yieldLinksAgree :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).yieldLinksAgree hInv hR hY
 
 /-! ### The notification link across every entry -/
 
@@ -1659,12 +1656,11 @@ theorem unknownSyscallEntryState_preserves_notificationLinksAgree (lctx : Labeli
 
 /-- **The FP/SIMD entry keeps the notification link in agreement.** -/
 theorem fpAccessEntryState_preserves_notificationLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : notificationLinksAgree st) :
     notificationLinksAgree (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).notificationLinksAgree hInv hR hY
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).notificationLinksAgree hInv hR hY
 
 /-! ### The interrupt entry (WS-ZA ZA6.32) -/
 

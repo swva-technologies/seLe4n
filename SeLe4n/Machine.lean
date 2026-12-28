@@ -723,7 +723,7 @@ save and load routines store and load them (`fp_context.S`, one `stp qN, qN+1`
 per pair); then `FPCR`, then `FPSR` — `fpContextWordCount` words in all.
 
 This is the boundary representation of the context: the HAL moves the whole of
-it across the FFI in **one** call each way (`Platform.FFI.ffiFpCapture` in,
+it across the FFI in **one** call each way (`Platform.FFI.ffiFpCaptureInto` in,
 `Platform.FFI.ffiFpStageContext` out), where the seam used to issue one call per
 word.  A structure whose fields are all `UInt64` compiles to a single
 constructor object with no object fields and `8 · 66` scalar bytes, field `i` at
@@ -1252,51 +1252,32 @@ structure MachineState where
       16-bit word: the HAL's buffer holds a few hundred pairs, and the bound
       lets the read address every pair with a 32-bit offset. -/
   entryWordCount : UInt16 := 0
-  /-- **The routed syscall entry's report word**: how an out-of-line syscall
+  /-- **The routed syscall entry's report slot**: how an out-of-line syscall
       arm hands its caller what the arm decided, beside the state it returns.
       Each arm of the routed entry is its own function, called with machine
       words and the state passed owned, and returns the state alone, so it
-      pushes its result's code onto this word
-      (`SystemState.pushEntryReport`) and the entry pops it
-      (`SystemState.popEntryReport`).  A push followed by its pop is the
-      identity on every state (`SystemState.popEntryReport_pushEntryReport`),
-      whatever the word held, so the state the entry continues with is the
-      arm's own and no specification reads the word.  Every committed state
-      holds what the entry was handed: `0` from boot. -/
+      writes its result's code here (`SystemState.pushEntryReport`) and the
+      entry reads it back and clears the slot (`SystemState.popEntryReport`).
+      Every committed state holds an empty slot: `0` from boot, and the entry
+      commits the arm's state cleared. -/
   entryReport : Nat := 0
-  /-- **The report's payload words**, beside the report word: a refusal's
-      five payload words (`KernelError.payloadWord`, seL4's message-register
+  /-- **The report's payload words**, beside the code: a refusal's five
+      payload words (`KernelError.payloadWord`, seL4's message-register
       order), so that a refusal carrying data hands it on as scalars rather
-      than as a built error (D2b).  Each is the top of a stack pushed and
-      popped with the report word (`SystemState.pushEntryReport`): the top
-      word itself, unboxed, and the words beneath it in `entryReportBelow0`
-      (radix `2^64`), so a push followed by its pop is the identity on these
-      too.  The top is a `UInt64`, never a `Nat`: a `Nat` at or above `2^63`
-      is a heap cell, and a payload word is a full machine word (a
-      `rangeError`'s maximum `0xFFFF_FFFF_FFFF_FFFF`).  A committed result
-      pushes `0`s.  `0` from boot. -/
+      than as a built error (D2b).  Written and cleared with the code
+      (`SystemState.pushEntryReport`).  A `UInt64`, never a `Nat`: a `Nat` at
+      or above `2^63` is a heap cell, and a payload word is a full machine word
+      (a `rangeError`'s maximum `0xFFFF_FFFF_FFFF_FFFF`).  A committed result
+      writes `0`s.  `0` from boot. -/
   entryReportWord0 : UInt64 := 0
-  /-- The report's payload word 1's top (see `entryReportWord0`). -/
+  /-- The report's payload word 1 (see `entryReportWord0`). -/
   entryReportWord1 : UInt64 := 0
-  /-- The report's payload word 2's top (see `entryReportWord0`). -/
+  /-- The report's payload word 2 (see `entryReportWord0`). -/
   entryReportWord2 : UInt64 := 0
-  /-- The report's payload word 3's top (see `entryReportWord0`). -/
+  /-- The report's payload word 3 (see `entryReportWord0`). -/
   entryReportWord3 : UInt64 := 0
-  /-- The report's payload word 4's top (see `entryReportWord0`). -/
+  /-- The report's payload word 4 (see `entryReportWord0`). -/
   entryReportWord4 : UInt64 := 0
-  /-- **The words beneath `entryReportWord0`'s top**, radix `2^64`: `0` while
-      at most one report is pushed, which is every state the entry holds (an
-      arm pushes one report and the entry pops it), so the push and the pop
-      leave it `0` without a conversion (`reportBelowPush_eq_fast`). -/
-  entryReportBelow0 : Nat := 0
-  /-- The words beneath `entryReportWord1` (see `entryReportBelow0`). -/
-  entryReportBelow1 : Nat := 0
-  /-- The words beneath `entryReportWord2` (see `entryReportBelow0`). -/
-  entryReportBelow2 : Nat := 0
-  /-- The words beneath `entryReportWord3` (see `entryReportBelow0`). -/
-  entryReportBelow3 : Nat := 0
-  /-- The words beneath `entryReportWord4` (see `entryReportBelow0`). -/
-  entryReportBelow4 : Nat := 0
   /-- **The kernel heap's free bytes**, as the HAL last reported them: its free
       pages times the page size (`lean_heap::kernel_heap_free_bytes`, read
       through `Platform.FFI.ffiKernelHeapFreeBytes`).  The syscall entry

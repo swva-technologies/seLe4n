@@ -591,6 +591,9 @@ discharges are proved over it — a contract change, not a lemma.
 `rust_rwLock_refines_lean_via_rustImplementsRwLock_honest` therefore state the
 result **without** the `ListBlockBisim` premise, and the corollary's
 correspondence hypothesis is used rather than bound as `_h_corresponds`.
+The undeployed CAS-retry lock and this bridge were later deleted together, once
+no kernel image linked the lock; the deployed `QueuedRwLock`'s bridge never
+depended on them.
 
 #### 9. suspend_thread_inner is still exported and commits kernel state outside the kernel-entry bracket
 

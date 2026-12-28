@@ -76,10 +76,9 @@ pub use rights::{AccessRight, AccessRights, AccessRightsError};
 ///   word is written to the caller's IPC buffer `msg[4]`, counted only when
 ///   written ([`SyscallError`]).
 ///
-/// Mirrored by Lean's `Architecture.syscallAbiVersion` and the HAL's
-/// `svc_dispatch::SYSCALL_ABI_VERSION`; each side's conformance suite
-/// pins its own constant to the same literal, so a half-bumped tree
-/// fails its own suite rather than mis-decoding at runtime.
+/// Mirrored by Lean's `Architecture.syscallAbiVersion`; each side pins its
+/// own constant to the same literal, so a half-bumped tree fails its own
+/// check rather than mis-decoding at runtime.
 pub const SYSCALL_ABI_VERSION: u64 = 5;
 
 /// WS-RR RR4 (ABI v3): the first kernel-status label.  A `MessageInfo`

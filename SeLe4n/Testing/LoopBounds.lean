@@ -102,9 +102,11 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Model.operationCodeOfWordsImpl.spec_1._redArg",
     "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Model.operationCodeOfWordsImpl.spec_2._redArg",
     "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Model.operationCodeOfWordsImpl.spec_3._redArg"]),
-  -- one unit a turn
+  -- one unit a turn; the untyped reset clears one chunk a turn under the same
+  -- preemption check (`deletePreemptAfter`)
   (.turns ``deleteWorkUnitLimit, [
-    "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopReported.spec_0"]),
+    "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopRun.spec_0",
+    "SeLe4n.Kernel.untypedResetLoopW"]),
   -- one slot down a turn
   (.turns ``deleteDescentLimit, [
     "SeLe4n.Kernel.deleteUnitAt"]),
@@ -133,11 +135,12 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.haltFailClosed"]),
   -- the threads queued on a deleted object, the contexts due, or the release queue's sorted insertion, as seL4 walks them
   (.asSeL4, [
-    "SeLe4n.Kernel.cancelEndpointQueueImpl",
-    "SeLe4n.Kernel.cancelNotificationQueueImpl",
+    "SeLe4n.Kernel.cancelEndpointQueueW",
+    "SeLe4n.Kernel.cancelNotificationQueueW",
     "SeLe4n.Kernel.drainDueOnCoreW",
     "SeLe4n.Model.SystemState.releasePredBeforeW"]),
-  -- the zero fill of a carved CNode
+  -- the zero fill of a fresh array: the ledger's growth (gone with its
+  -- fixed-size buffer) and the carve builders (WS-UC UC9's region cells)
   (.owed, [
     "SeLe4n.WordArray.pushZeros"])]
 

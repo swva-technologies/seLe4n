@@ -145,6 +145,16 @@ theorem residentKeptOffCore_trans {e : CoreId} {a b d : SystemState}
 @[simp] theorem MachineState.setFpOwnerOnCore_residentCode (ms : MachineState) (c : CoreId)
     (t? : Option SeLe4n.ThreadId) : (ms.setFpOwnerOnCore c t?).residentCode = ms.residentCode := rfl
 
+/-- The register-bank and residency writes leave the FP/SIMD owners alone
+(`fp_owner_frame` closes the owners' equation through them by `simp`). -/
+@[simp] theorem MachineState.setRegsOnCore_fpOwnerCode (ms : MachineState) (c : CoreId)
+    (v : RegisterFile) : (ms.setRegsOnCore c v).fpOwnerCode = ms.fpOwnerCode := rfl
+@[simp] theorem MachineState.modifyRegsOnCore_fpOwnerCode (ms : MachineState) (c : CoreId)
+    (f : RegisterFile → RegisterFile) :
+    (ms.modifyRegsOnCore c f).fpOwnerCode = ms.fpOwnerCode := rfl
+@[simp] theorem MachineState.setResidentOnCore_fpOwnerCode (ms : MachineState) (c : CoreId)
+    (t? : Option SeLe4n.ThreadId) : (ms.setResidentOnCore c t?).fpOwnerCode = ms.fpOwnerCode := rfl
+
 /-- The idle dispatch and the idle fallback write a register bank and core
 slots, never a residency record. -/
 @[simp] theorem dispatchIdleOnCore_residentCode (st : SystemState) (c : CoreId) :
@@ -159,6 +169,22 @@ slots, never a residency record. -/
 
 @[simp] theorem saveOutgoingContextOnCore_residentCode (st : SystemState) (c : CoreId) :
     (saveOutgoingContextOnCore st c).machine.residentCode = st.machine.residentCode := by
+  unfold saveOutgoingContextOnCore; split
+  · rfl
+  · rw [SystemState.updateTcb_machine]
+
+@[simp] theorem dispatchIdleOnCore_fpOwnerCode (st : SystemState) (c : CoreId) :
+    (dispatchIdleOnCore st c).machine.fpOwnerCode = st.machine.fpOwnerCode := by
+  simp [dispatchIdleOnCore]
+
+@[simp] theorem idleFallbackOnCore_fpOwnerCode (st : SystemState) (c : CoreId) :
+    (idleFallbackOnCore st c).machine.fpOwnerCode = st.machine.fpOwnerCode := by
+  unfold idleFallbackOnCore; split
+  · exact dispatchIdleOnCore_fpOwnerCode st c
+  · rfl
+
+@[simp] theorem saveOutgoingContextOnCore_fpOwnerCode (st : SystemState) (c : CoreId) :
+    (saveOutgoingContextOnCore st c).machine.fpOwnerCode = st.machine.fpOwnerCode := by
   unfold saveOutgoingContextOnCore; split
   · rfl
   · rw [SystemState.updateTcb_machine]
@@ -183,6 +209,11 @@ macro_rules | `(tactic| resident_frame) => `(tactic|
 @[simp] theorem sliceExpireOnCore_residentCode (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb) :
     (sliceExpireOnCore st c tid tcb hTcb).machine.residentCode = st.machine.residentCode := by
+  simp [sliceExpireOnCore, SystemState.rewriteObject_machine]
+
+@[simp] theorem sliceExpireOnCore_fpOwnerCode (st : SystemState) (c : CoreId)
+    (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb) :
+    (sliceExpireOnCore st c tid tcb hTcb).machine.fpOwnerCode = st.machine.fpOwnerCode := by
   simp [sliceExpireOnCore, SystemState.rewriteObject_machine]
 
 /-- Closes `post.machine = pre.machine` along a chain of writes that keep the
@@ -218,6 +249,64 @@ macro "resident_kept" : tactic =>
   `(tactic| first
     | exact residentKeptOffCore_refl _ _
     | exact residentKeptOffCore_of_eq (by resident_frame))
+
+/-- **The step makes no thread a remote core's FP/SIMD owner**: every core other
+than the executing core `e` keeps its FP/SIMD owner or loses it.  A core's owner
+(`MachineState.fpOwnerOnCore`) is recorded only by that core's own FP/SIMD
+access entry and cleared by its own release; a final delete's core release
+only clears one.  This is the frame that lets an owner-free exit stay
+owner-free until the core next enters the kernel
+(`Architecture.fpOwner_none_of_trapArmed`). -/
+def fpOwnerKeptOffCore (e : CoreId) (pre post : SystemState) : Prop :=
+  ∀ c, c ≠ e → ∀ t, post.machine.fpOwnerOnCore c = some t →
+    pre.machine.fpOwnerOnCore c = some t
+
+theorem fpOwnerKeptOffCore_refl (e : CoreId) (st : SystemState) : fpOwnerKeptOffCore e st st :=
+  fun _ _ _ h => h
+
+theorem fpOwnerKeptOffCore_trans {e : CoreId} {a b d : SystemState}
+    (h₁ : fpOwnerKeptOffCore e a b) (h₂ : fpOwnerKeptOffCore e b d) : fpOwnerKeptOffCore e a d :=
+  fun c hc t h => h₁ c hc t (h₂ c hc t h)
+
+/-- A step that keeps every core's FP/SIMD owner keeps it. -/
+theorem fpOwnerKeptOffCore_of_eq {e : CoreId} {pre post : SystemState}
+    (h : post.machine.fpOwnerCode = pre.machine.fpOwnerCode) :
+    fpOwnerKeptOffCore e pre post :=
+  fun _ _ _ ht => by unfold MachineState.fpOwnerOnCore at ht ⊢; rw [← h]; exact ht
+
+/-- Recording the executing core's FP/SIMD owner keeps every other core's. -/
+theorem fpOwnerKeptOffCore_of_setFpOwnerOnCore {e : CoreId} {pre post : SystemState}
+    {t? : Option SeLe4n.ThreadId} (h : post.machine = pre.machine.setFpOwnerOnCore e t?) :
+    fpOwnerKeptOffCore e pre post :=
+  fun c hc _ ht => by
+    rw [h, MachineState.fpOwnerOnCore_setFpOwnerOnCore_ne _ e c _ (Ne.symm hc)] at ht; exact ht
+
+/-- Closes `post.machine.fpOwnerCode = pre.machine.fpOwnerCode` for a step that
+writes no core's FP/SIMD owner.  Every way `resident_frame` closes the residency
+record's equation goes through the machine's equation or through `simp`, so it is
+tried first; the FP-owner rules cover the rest. -/
+syntax "fp_owner_frame" : tactic
+
+macro_rules | `(tactic| fp_owner_frame) => `(tactic| resident_frame)
+macro_rules | `(tactic| fp_owner_frame) => `(tactic| rfl)
+macro_rules | `(tactic| fp_owner_frame) => `(tactic|
+  (apply congrArg MachineState.fpOwnerCode; assumption))
+macro_rules | `(tactic| fp_owner_frame) => `(tactic|
+  (apply congrArg MachineState.fpOwnerCode; machine_chain))
+macro_rules | `(tactic| fp_owner_frame) => `(tactic|
+  (simp [SystemState.rewriteObject_machine, SystemState.updateTcb_machine,
+    SystemState.updateSchedContext_machine]; done))
+macro_rules | `(tactic| fp_owner_frame) => `(tactic|
+  ((repeat' split) <;> (simp [SystemState.rewriteObject_machine, SystemState.updateTcb_machine,
+    SystemState.updateSchedContext_machine]) <;> done))
+macro_rules | `(tactic| fp_owner_frame) => `(tactic| (simp_all only [SystemState.machine]; done))
+
+/-- Closes `fpOwnerKeptOffCore e pre post` for a step that writes no core's FP/SIMD
+owner. -/
+macro "fp_owner_kept" : tactic =>
+  `(tactic| first
+    | exact fpOwnerKeptOffCore_refl _ _
+    | exact fpOwnerKeptOffCore_of_eq (by fp_owner_frame))
 
 /-- Recording the executing core's resident thread keeps every other core's. -/
 theorem residentKeptOffCore_of_setResidentOnCore {e : CoreId} {pre post : SystemState}
@@ -1681,18 +1770,20 @@ structure stepCovers (e : CoreId) (pre post : SystemState) : Prop where
   banksKept : banksKeptOffCore e pre post
   /-- WS-ZA ZA6.21: the cross-core frame of the residents' TCBs. -/
   residentTcbKept : residentTcbKeptOffCore e pre post
+  /-- The cross-core frame of the FP/SIMD owners. -/
+  fpOwnerKept : fpOwnerKeptOffCore e pre post
 
 theorem stepCovers_refl (e : CoreId) (st : SystemState) : stepCovers e st st :=
   ⟨reschedulePendingCovers_refl e st, reschedulePendingMonotone_refl e st,
     currentKeptOffCore_refl e st, residentKeptOffCore_refl e st, banksKeptOffCore_refl e st,
-    residentTcbKeptOffCore_refl e st⟩
+    residentTcbKeptOffCore_refl e st, fpOwnerKeptOffCore_refl e st⟩
 
 theorem stepCovers_trans {e : CoreId} {a b d : SystemState}
     (h₁ : stepCovers e a b) (h₂ : stepCovers e b d) : stepCovers e a d :=
   ⟨reschedulePendingCovers_trans h₁.1 h₂.1 h₂.2,
    reschedulePendingMonotone_trans h₁.2 h₂.2, currentKeptOffCore_trans h₁.3 h₂.3,
    residentKeptOffCore_trans h₁.4 h₂.4, banksKeptOffCore_trans h₁.5 h₂.5,
-   residentTcbKeptOffCore_trans h₁.6 h₂.6 h₂.4⟩
+   residentTcbKeptOffCore_trans h₁.6 h₂.6 h₂.4, fpOwnerKeptOffCore_trans h₁.7 h₂.7⟩
 
 /-- **A step that moves no key input, no remote slot and no remote flag down
 covers.**  The discharge for every object-only step. -/
@@ -1703,11 +1794,12 @@ theorem stepCovers_of_frame {e : CoreId} {pre post : SystemState}
     (hCur : ∀ c, c ≠ e → post.scheduler.currentOnCore c = pre.scheduler.currentOnCore c)
     (hMono : reschedulePendingMonotone e pre post)
     (hRes : post.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFp : post.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre post :=
   ⟨reschedulePendingCovers_of_frame hView hElig (fun c hc => Or.inr ⟨hRq c hc, hCur c hc⟩), hMono,
     currentKeptOffCore_of_eq hCur, residentKeptOffCore_of_eq hRes, hBank,
-    (tcbsKept.of_views hView).residentTcbKept⟩
+    (tcbsKept.of_views hView).residentTcbKept, fpOwnerKeptOffCore_of_eq hFp⟩
 
 /-- The common shape: the scheduler is unchanged but for the flags, which only
 rise. -/
@@ -1717,12 +1809,13 @@ theorem stepCovers_of_scheduler_eq_except_reschedule {e : CoreId} {pre post : Sy
       { pre.scheduler with reschedulePending := post.scheduler.reschedulePending })
     (hMono : reschedulePendingMonotone e pre post)
     (hRes : post.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFp : post.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre post :=
   stepCovers_of_frame (schedKeyView_eq_of_keyInputsEq hKeys)
     (budgetEligibleView_eq_of_keyInputsEq hKeys)
     (fun c _ t ht => (hKeys.runCoresAgree.queuedOn c t) ▸ ht) (fun c _ => by rw [hSched]; rfl) hMono
-    hRes hBank
+    hRes hBank hFp
 
 theorem reschedulePendingMonotone_of_scheduler_eq {e : CoreId} {pre post : SystemState}
     (h : post.scheduler = pre.scheduler) : reschedulePendingMonotone e pre post :=
@@ -1732,24 +1825,26 @@ theorem reschedulePendingMonotone_of_scheduler_eq {e : CoreId} {pre post : Syste
 theorem stepCovers_of_scheduler_eq {e : CoreId} {pre post : SystemState}
     (hKeys : keyInputsEq pre post) (hSched : post.scheduler = pre.scheduler)
     (hRes : post.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFp : post.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre post :=
   stepCovers_of_scheduler_eq_except_reschedule hKeys (by rw [hSched])
-    (reschedulePendingMonotone_of_scheduler_eq hSched) hRes hBank
+    (reschedulePendingMonotone_of_scheduler_eq hSched) hRes hBank hFp
 
 /-- A scheduler-silent step moving no key input and no remote residency record
 covers: the residency settle's record on the executing core. -/
 theorem stepCovers_of_scheduler_eq_residentKept {e : CoreId} {pre post : SystemState}
     (hKeys : keyInputsEq pre post) (hSched : post.scheduler = pre.scheduler)
     (hResK : residentKeptOffCore e pre post)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFpK : fpOwnerKeptOffCore e pre post := by fp_owner_kept) :
     stepCovers e pre post :=
   ⟨reschedulePendingCovers_of_frame (schedKeyView_eq_of_keyInputsEq hKeys)
     (budgetEligibleView_eq_of_keyInputsEq hKeys)
     (fun c _ => Or.inr ⟨fun t ht => (hKeys.runCoresAgree.queuedOn c t) ▸ ht, by rw [hSched]⟩),
    reschedulePendingMonotone_of_scheduler_eq hSched,
    currentKeptOffCore_of_eq fun c _ => by rw [hSched], hResK, hBank,
-   (tcbsKept.of_keyInputsEq hKeys).residentTcbKept⟩
+   (tcbsKept.of_keyInputsEq hKeys).residentTcbKept, hFpK⟩
 
 /-- Equal eligibility views keep a TCB a TCB. -/
 theorem getTcb?_isSome_of_budgetEligibleView {pre post : SystemState} {t : SeLe4n.ThreadId}
@@ -1773,7 +1868,8 @@ theorem stepCovers_markKeyChangeFor {e : CoreId} {pre mid : SystemState}
     (hMono : reschedulePendingMonotone e pre mid) (hKept : currentKeptOffCore e pre mid)
     (hTid : (mid.getTcb? tid).isSome)
     (hResK : residentKeptOffCore e pre mid := by resident_kept)
-    (hBank : banksKeptOffCore e pre mid := by bank_kept) :
+    (hBank : banksKeptOffCore e pre mid := by bank_kept)
+    (hFpK : fpOwnerKeptOffCore e pre mid := by fp_owner_kept) :
     stepCovers e pre (markKeyChangeFor mid tid tcb.schedKey) :=
   ⟨markKeyChangeFor_covers hPre (fun _ ht => schedKeyView_eq_of_keyInputsEqExcept hKeys ht)
     (fun _ _ _ t _ => by
@@ -1787,7 +1883,8 @@ theorem stepCovers_markKeyChangeFor {e : CoreId} {pre mid : SystemState}
    fun c hc => by rw [markKeyChangeFor_machine]; exact hBank c hc,
    fun c hc t ht hT => by
      rw [markKeyChangeFor_getTcb?]
-     exact tcbsKept.of_keysExcept hKeys hTid t hT⟩
+     exact tcbsKept.of_keysExcept hKeys hTid t hT,
+   fun c hc t ht => hFpK c hc t (by rwa [markKeyChangeFor_machine] at ht)⟩
 
 /-! ### The coverage reads what the chooser reads
 

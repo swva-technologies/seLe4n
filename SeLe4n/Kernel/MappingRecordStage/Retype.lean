@@ -417,24 +417,37 @@ theorem untypedRetypeWindowResult_preserves_bookkeepingAgrees {src dst : CSpaceA
     exact hCP.of_pools (drawObjIds_extent _ _ _) fun x hx => by
       exact (strandedAt_drawObjIds _ _ _ _).trans hx
 
-/-- The live `.untypedRetype` arm: the window's carves keep the mappings
+/-- The live `.untypedRetype` arm: the reset's writes keep the mappings
+recorded and the bookkeeping (a chunk's clearing writes no object; a free-index
+write stores a CNode over a CNode), the window's carves keep the mappings
 recorded, and the window keeps the bookkeeping
-(`untypedRetypeWindowResult_preserves_bookkeepingAgrees`). -/
+(`untypedRetypeWindowResult_preserves_bookkeepingAgrees`), from the state the
+reset leaves (`untypedRetypeInvoke_mid`). -/
 theorem untypedRetypeFromCap_mappingStage {tid : SeLe4n.ThreadId}
     {ec : Concurrency.CoreId} {srcAddr : SeLe4n.CPtr} {root? : Option SeLe4n.CPtr}
     {args? : Except KernelError SeLe4n.Kernel.Architecture.SyscallArgDecode.UntypedRetypeArgs}
     {st st' : SystemState} (hReady : st.retypeReady)
     (h : untypedRetypeFromCap tid ec srcAddr root? args? st = .ok ((), st')) :
     MappingStage st st' := by
-  obtain ⟨args, _, req, src, dst, _, _, _, _, hW⟩ :=
+  obtain ⟨args, _, req, src, dst, _, _, _, _, hI⟩ :=
     untypedRetypeFromCap_ok tid ec srcAddr root? args? st st' h
-  obtain ⟨hR, rfl⟩ := untypedRetypeWindow_ok hW
-  have hC : CarveStage st (untypedRetypeWindowResult src dst req args.numObjects st) :=
-    (untypedRetypeWindowResult_steps hReady hR).rel (P := fun _ => True)
+  obtain ⟨mid, hS, hRm, hR, hE⟩ := untypedRetypeInvoke_mid hReady hI
+  have hM : MappingStage st mid :=
+    hS.rel (P := fun _ => True) MappingStage.refl (fun h1 h2 => h1.trans h2)
+      ⟨fun _ _ _ => trivial, fun _ _ _ _ _ _ _ _ _ _ _ => trivial⟩
+      (fun ut fi _ _ hI => ⟨hI, id, fun hB =>
+        ((RetypeResetKeeps.retypeReady src).clear ut fi ⟨hI, hB⟩).bookkeeping⟩)
+      (fun _ _ _ _ _ _ _ _ _ _ _ hI => ⟨setCapFreeIndex_preserves_objects_invExt hI,
+        setCapFreeIndex_preserves_liveMappingsRecorded hI,
+        setCapFreeIndex_preserves_bookkeepingAgrees hI⟩) trivial
+  rcases hE with rfl | rfl
+  · exact hM
+  have hC : CarveStage mid (untypedRetypeWindowResult src dst req args.numObjects mid) :=
+    (untypedRetypeWindowResult_steps hRm hR).rel (P := fun _ => True)
       (fun s hI => ⟨hI, id, id⟩) (fun h1 h2 => h1.trans h2) (fun _ _ _ => trivial)
       (fun _ hF hC => untypedRetypeObject_carveStage hF hC)
       (fun _ _ hI => ⟨hI, id, fun h => h.withIdPools _⟩) trivial
-  exact MappingStage.of_preserves (fun hI => (hC hI).1) (fun hI => (hC hI).2.1)
-    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hReady hR
+  exact hM.trans (MappingStage.of_preserves (fun hI => (hC hI).1) (fun hI => (hC hI).2.1)
+    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hRm hR)
 
 end SeLe4n.Kernel

@@ -130,18 +130,6 @@ impl PerCpuData {
             _reserved: [0; 7],
         }
     }
-
-    /// **WS-SM SM0.N legacy constructor**: zero-initialised
-    /// [`PerCpuData`] instance.
-    ///
-    /// Equivalent to `Self::new(0)`.  Retained for callers and tests
-    /// that wrote against the SM0.N interface before SM1.B added the
-    /// `core_id` field; new code should use [`Self::new`] with the
-    /// caller's actual `core_id`.
-    #[inline]
-    pub const fn zero() -> Self {
-        Self::new(0)
-    }
 }
 
 /// **WS-SM SM1.B.1** / SM0.N (closes SMP-M4): per-CPU data array, one
@@ -601,22 +589,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn per_cpu_data_zero_constructor_yields_zero_bytes() {
-        // SM0.N back-compat: `PerCpuData::zero()` must produce all
-        // zero bytes (same as `PerCpuData::new(0)`).
-        let pcd = PerCpuData::zero();
-        assert_eq!(pcd.core_id, 0);
-        // SAFETY: read-only inspection of bytes (see above).
-        let bytes = unsafe {
-            core::slice::from_raw_parts(
-                &pcd as *const PerCpuData as *const u8,
-                core::mem::size_of::<PerCpuData>(),
-            )
-        };
-        assert!(bytes.iter().all(|&b| b == 0));
-    }
-
     // ========================================================================
     // WS-SM SM1.B.2 — Static array layout + slot-address invariants
     // ========================================================================
@@ -931,14 +903,14 @@ mod tests {
     fn check_per_cpu_invariants_in_panics_on_zero_default_regression() {
         // SM1.B.6: the gate catches the "every slot is zero" regression
         // — the case where someone reverts SM1.B.2's per-slot
-        // initialiser back to the SM0.N `PerCpuData::zero()` pattern.
+        // initialiser back to an all-zero pattern.
         // Pre-SM1.B the SM0.N initialiser produced this exact layout;
         // catching it at boot now is the SM1.B contract.
         let slots = [
-            PerCpuData::zero(), // core_id = 0 ✓
-            PerCpuData::zero(), // core_id = 0 but index 1 — FAIL HERE
-            PerCpuData::zero(),
-            PerCpuData::zero(),
+            PerCpuData::new(0), // core_id = 0 ✓
+            PerCpuData::new(0), // core_id = 0 but index 1 — FAIL HERE
+            PerCpuData::new(0),
+            PerCpuData::new(0),
         ];
         check_per_cpu_invariants_in(&slots);
     }

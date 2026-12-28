@@ -17,15 +17,14 @@ import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
 import SeLe4n.Kernel.Concurrency.Locks.RwLockOrdering
-import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 
 /-!
 # WS-SM SM2.D.7 — Lock-primitive theorem inventory
 
-This module aggregates the 31 substantive lock-primitive theorems
-(1 memory model + 9 TicketLock + 17 RwLock + 4 refinement) into a
-single typed inventory with a size witness `lockPrimitives.length = 31`.
+This module aggregates the 30 substantive lock-primitive theorems
+(1 memory model + 9 TicketLock + 17 RwLock + 3 refinement) into a
+single typed inventory with a size witness `lockPrimitives.length = 30`.
 The RwLock category was 11 at WS-RR RR6 (inventory 25); WS-LC LC1 added
 the withdrawal's three payoff entries (28) and WS-LC LC5 the two
 cycle-denominated admission bounds (30). WS-SX SX50 removed the
@@ -34,7 +33,8 @@ theorem under a second name (28), and the three happens-before components,
 which the partial-order entry states together (25). WS-SX SX55 added each
 lock's waiter admission bound in steps, in cycles and at unit cost: the
 ticket lock's three (`Locks/TicketLockAdmission.lean`) and the RwLock
-reader's three, beside the writer's (31).
+reader's three, beside the writer's (31). Deleting the undeployed
+CAS-retry lock took its refinement entry with it (30).
 
 **WS-RR RR6.9 / RR6.19 / RR6.24 repointed two entries and added three.**
 
@@ -48,18 +48,14 @@ reader's three, beside the writer's (31).
   the liveness entry at `rwLock_writer_liveness`, the theorem that
   proves it, and keeps the safety theorem registered under its own
   accurate description.
-* The RwLock refinement entry pointed at `rust_rwLock_refines_lean`,
-  which takes `ListBlockBisim` — the per-block simulation obligation —
-  as a hypothesis, i.e. assumes its own conclusion block by block.
-  RR6.19 points it at `RwLockState.refined_by_rust_rwLock_honest`, whose only
-  hypotheses are the initial simulation, well-formedness, and the
-  trace's *shape*.
+* The undeployed CAS-retry lock's refinement entry went with that lock
+  (the Rust slimming PR): no kernel image linked it, and the deployed
+  lock's entries below never depended on it.
 * RR6.9 registers the **deployed** lock's refinement: `lock_bridge.rs`'s
   pool holds `QueuedRwLock` since RR6.10, and
   `RwLockState.refined_by_queuedRwLock` plus
   `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` are what say that lock satisfies
-  the specification — including the FIFO admission the CAS-retry lock
-  does not have.
+  the specification, FIFO admission included.
 
 The inventory serves three purposes:
 
@@ -71,7 +67,7 @@ The inventory serves three purposes:
    regression that renames or removes a theorem fails the surface
    check.
 3. **Cross-language symmetry** (`scripts/check_lock_ffi_symmetry.sh`):
-   the Rust-side `LOCK_THEOREM_COUNT = 31` constant in
+   the Rust-side `LOCK_THEOREM_COUNT = 30` constant in
    `lock_bridge.rs` is cross-checked against `lockPrimitives.length`
    in this module.  A regression on either side without updating the
    other fails the symmetry script.
@@ -140,7 +136,7 @@ structure LockPrimitiveTheorem where
   category    : LockPrimitiveCategory
   deriving Inhabited
 
-/-- **WS-SM SM2.D.7 / WS-RR RR6 / WS-LC / WS-SX SX55**: the inventory of 31
+/-- **WS-SM SM2.D.7 / WS-RR RR6 / WS-LC / WS-SX SX55**: the inventory of 30
     substantive lock-primitive theorems.
 
     The order is canonical: memory model → TicketLock → RwLock →
@@ -233,14 +229,11 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "RwLock withdrawal fairness: a cancel never increases another core's wait depth",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_cancel_does_not_increase_wait_depth,
     category    := .rwLock },
-  -- Refinement (4) — one per lock kind, plus the deployed lock's FIFO
-  -- payoff.  See `Locks.TicketLockRefinement`, `Locks.RwLockRefinement`
-  -- and `Locks.QueuedRwLockRefinement`.
+  -- Refinement (3) — one per deployed lock kind, plus the queued lock's
+  -- FIFO payoff.  See `Locks.TicketLockRefinement` and
+  -- `Locks.QueuedRwLockRefinement`.
   { description := "TicketLock Rust impl refines Lean spec over traces (WS-RR RR6.14)",
     identifier  := `SeLe4n.Kernel.Concurrency.TicketLockState.refined_by_rust_ticketLock,
-    category    := .refinement },
-  { description := "CAS-retry RwLock refines the Lean spec over honest traces, assuming no per-block obligation (WS-RR RR6.19)",
-    identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest,
     category    := .refinement },
   { description := "Deployed QueuedRwLock refines the Lean spec end to end, queue included (WS-RR RR6.9)",
     identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock,
@@ -251,13 +244,13 @@ def lockPrimitives : List LockPrimitiveTheorem := [
 ]
 
 /-- **WS-SM SM2.D.7**: size witness — the inventory contains exactly
-    31 substantive lock-primitive theorems.
+    30 substantive lock-primitive theorems.
 
-    The Rust-side `LOCK_THEOREM_COUNT = 31` constant in
+    The Rust-side `LOCK_THEOREM_COUNT = 30` constant in
     `rust/sele4n-hal/src/lock_bridge.rs` mirrors this value; the
     cross-language symmetry script (`scripts/check_lock_ffi_symmetry.sh`)
     verifies both sides agree. -/
-theorem lockPrimitives_count : lockPrimitives.length = 31 := by
+theorem lockPrimitives_count : lockPrimitives.length = 30 := by
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of memory-model theorems.  Pins the
@@ -289,11 +282,11 @@ theorem lockPrimitives_rwLock_count :
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of refinement theorems.  Pins the
-    Lean ↔ Rust refinement bridge at 4: one per lock kind
-    (TicketLock, CAS-retry RwLock, deployed QueuedRwLock) plus the
-    deployed lock's FIFO-admission payoff (WS-RR RR6.9). -/
+    Lean ↔ Rust refinement bridge at 3: one per deployed lock kind
+    (TicketLock, QueuedRwLock) plus the queued lock's FIFO-admission
+    payoff (WS-RR RR6.9). -/
 theorem lockPrimitives_refinement_count :
-    (lockPrimitives.filter (·.category = .refinement)).length = 4 := by
+    (lockPrimitives.filter (·.category = .refinement)).length = 3 := by
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: the four category counts sum to the total.

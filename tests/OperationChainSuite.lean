@@ -531,7 +531,7 @@ private def schedulerStressChecks : IO Unit := do
   let domainState :=
     { domainStateBase with
       scheduler := { ((domainStateBase.scheduler.setActiveDomainOnCore bootCoreId ⟨0⟩).setDomainScheduleIndexOnCore bootCoreId 0).setDomainTimeRemainingOnCore bootCoreId 2 with
-        domainSchedule := [
+        domainSchedule := .ofList [
           { domain := ⟨0⟩, length := 2 },
           { domain := ⟨1⟩, length := 2 },
           { domain := ⟨2⟩, length := 2 },

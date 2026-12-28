@@ -70,6 +70,11 @@ theorem activateThreadOnCore_residentCode (st : SystemState) (c : CoreId) :
   rcases activateThreadOnCore_machine st c with h | ⟨w, h⟩ <;> rw [h]
   exact MachineState.modifyRegsOnCore_residentCode _ _ _
 
+theorem activateThreadOnCore_fpOwnerCode (st : SystemState) (c : CoreId) :
+    (activateThreadOnCore st c).machine.fpOwnerCode = st.machine.fpOwnerCode := by
+  rcases activateThreadOnCore_machine st c with h | ⟨w, h⟩ <;> rw [h]
+  exact MachineState.modifyRegsOnCore_fpOwnerCode _ _ _
+
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (recordPendingFault_machine _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
@@ -84,6 +89,9 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
    machine_chain))
 macro_rules | `(tactic| resident_frame) => `(tactic|
   (rw [activateThreadOnCore_residentCode]))
+
+macro_rules | `(tactic| fp_owner_frame) => `(tactic|
+  (rw [activateThreadOnCore_fpOwnerCode]))
 
 /-- The suspend-and-record disposition covers. -/
 theorem faultSuspendRecord_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -284,8 +292,13 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
   split at h
   · -- the refusal's reported state: the spill, or its busy reply's holder
     -- cancelled on it
-    obtain ⟨hC, hCInv⟩ := cancelReceiveBusyReply_stepCovers e ctx e
+    obtain ⟨hC0, hCInv0⟩ := cancelReceiveBusyReply_stepCovers e ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) hW.2.2
+    -- the entry clears the report slot, which no key reads
+    obtain ⟨hC, hCInv⟩ := stepCoversInv_trans hC0 (capabilityKeyFrame.stepCoversInv
+      (capabilityKeyFrame_of_objects_scheduler_eq (st' := (cancelReceiveBusyReply ctx e
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
+        hCInv0 rfl rfl))
     split at h
     · split at h
       · -- an NBSend lookup fault is dropped: the refusal's state and its
@@ -295,15 +308,17 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
           (Platform.FFI.seamOperationCode
             (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
           tid x0 _ (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
         rw [hL]
         refine stepCoversInv_trans (stepCovers_trans hW.stepCovers hC)
           (capabilityKeyFrame.stepCoversInv ?_)
         exact capabilityKeyFrame_of_objects_scheduler_eq hCInv rfl rfl
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        have hF := writeFaultRegistersToTcb_keyFrame _ tid
-          (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hCInv
+        have hF := writeFaultRegistersToTcb_keyFrame
+          (cancelReceiveBusyReply ctx e
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+          tid (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hCInv
         exact stepCoversInv_trans
           (stepCovers_trans (stepCovers_trans hW.stepCovers hC) hF.stepCovers)
           (faultDeliverOnCoreChecked_stepCovers e hF.2.2)
@@ -340,9 +355,11 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
         (SystemState.RunCoresAgree.updateTcb (f := Platform.FFI.ffiRegisterSpill syscallId x0 x1 x2 x3 x4 x5 x6)
           hInv fun _ => rfl).queuedOn c t]
       exact hAwayCur t ht c
-    exact stepCoversInv_trans hW.stepCovers
-      (syscallEntryChecked_stepCovers hW.2.2 hB' hPl
-        (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hAwayW hE)
+    obtain ⟨hA, hAInv⟩ := syscallEntryChecked_stepCovers hW.2.2 hB' hPl
+      (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hAwayW hE
+    exact stepCoversInv_trans (stepCovers_trans hW.stepCovers hA)
+      (capabilityKeyFrame.stepCoversInv
+        (capabilityKeyFrame_of_objects_scheduler_eq (st' := SystemState.popEntryReport _) hAInv rfl rfl))
 
 /-! ### The committing seams
 

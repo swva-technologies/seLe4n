@@ -341,7 +341,7 @@ when advancing to the next schedule entry. The domain schedule is set once
 at boot and is immutable at runtime, so this predicate is trivially preserved
 by all scheduler operations (frame lemma — `domainSchedule` unchanged). -/
 def domainScheduleEntriesPositive (st : SystemState) : Prop :=
-  ∀ e, e ∈ st.scheduler.domainSchedule → e.length > 0
+  ∀ e, e ∈ st.scheduler.domainSchedule.toList → e.length > 0
 
 /-- R6-D/L-12/V5-H/X2-A: Extended full scheduler invariant bundle.
     8-tuple: base triad + timeSlice + context + runnableAreTCBs +

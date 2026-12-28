@@ -32,18 +32,17 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-! ### The dispatch premises across register writes -/
 
-/-- A step that writes no object, keeps the scheduler, the derivation tree and
-the bookkeeping ghosts keeps the dispatch premises. -/
+/-- A step that writes no object and keeps the scheduler and the bookkeeping
+ghosts keeps the dispatch premises. -/
 theorem RecordsArmPremises.of_objects_scheduler_eq {s s' : SystemState}
     (hO : s'.objects = s.objects) (hS : s'.scheduler = s.scheduler) (P : RecordsArmPremises s)
-    (hC : s'.cdt = s.cdt)
     (hK : SystemState.ghostsKept s' s := by ghosts_kept) :
     RecordsArmPremises s' := by
   have hG : ∀ t, s'.getTcb? t = s.getTcb? t := fun t => by unfold SystemState.getTcb?; rw [hO]
   have F := finalisingDeleteBundle.of_objects_scheduler_eq hO hS P.deletes.2
   refine ⟨⟨ipcReachable_of_bundle F ((ReachLinkFrame.of_objects_eq hO hS).preserves
     P.deletes.1.reachQueueInvariant), F⟩, fun t tcb ht hI => ?_,
-    P.ready.of_tables_eq hO hC hK⟩
+    P.ready.of_tables_eq hO hK⟩
   rw [hG] at ht
   have Q := P.inactiveQuiescent t tcb ht hI
   exact ⟨fun x hx => Q.ready x (by rw [← hG]; exact hx),
@@ -132,7 +131,7 @@ theorem syscallEntryChecked_recordsStage {ctx : LabelingContext}
   exact (RecordsStage.of_frameK fun hI =>
     RecordsFrame.of_objects_eq (st' := st) hI rfl rfl).trans
     (dispatchSyscallChecked_recordsStage ctx decoded tid e _ st'
-      (RecordsArmPremises.of_objects_scheduler_eq (s := st) rfl rfl P rfl) (hR e tid hCur) h)
+      (RecordsArmPremises.of_objects_scheduler_eq (s := st) rfl rfl P) (hR e tid hCur) h)
 
 /-- The nothing-received outcome keeps the records: a placement deschedule where
 the pop handed a context back. -/
@@ -424,22 +423,26 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
             (hR1 e tid hCur1) hR hPop hX).1
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR at h hS hFF
+    -- the entry clears the report slot, which writes no object
+    have hSP := hS.trans (RecordsStage.of_frameK (st' := stR.popEntryReport) fun hI =>
+      RecordsFrame.of_objects_eq hI rfl rfl rfl)
     split at h
     · split at h
       · -- a dropped fault: the refusal's state and its ledger record
         cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR
+        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
         rw [hL]
-        exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI =>
+        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI =>
           RecordsFrame.of_objects_eq hI rfl rfl rfl)
       · rename_i fault hF _
-        have hQR := hFF fault hF
+        have hQR : queueHeadBlockedConsistent stR.popEntryReport :=
+          queueHeadBlockedConsistent_of_readViewAgreement (.of_getElem_eq (fun _ => rfl)) (hFF fault hF)
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        exact (hW.trans hS).trans (RecordsStage.faultDeliverAfterSpill ctx _ _ _ _ e tid hQR)
+        exact (hW.trans hSP).trans (RecordsStage.faultDeliverAfterSpill ctx _ _ _ _ e tid hQR)
     · split at h
       · cases h
-        exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
+        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
           ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
             (Architecture.recordErrorOverflow_objects _ _ _))
           (by
@@ -448,13 +451,15 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
             split <;> rfl)
           (by rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine]))
       · cases h
-        exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
+        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
           (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
           (Platform.FFI.recordSyscallRefusal_asidPools _ _ _ _ _ _ _)
           (by rw [Platform.FFI.recordSyscallRefusal_machine_eq]))
   · rename_i hE
     cases h
-    exact hW.trans (syscallEntryChecked_recordsStage P1 hR1 hE)
+    exact (hW.trans (syscallEntryChecked_recordsStage P1 hR1 hE)).trans
+      (RecordsStage.of_frameK (st' := SystemState.popEntryReport _) fun hI =>
+        RecordsFrame.of_objects_eq hI rfl rfl rfl)
 
 /-- **The syscall step keeps the records**: the ABI dispatch, the caller's
 return staging, the local scheduling point, the residency settlement, the
@@ -525,11 +530,10 @@ theorem perCoreRescheduleEntryState_preserves_kernelRecordsSound (coreId : UInt6
 
 /-- **The FP/SIMD entry preserves the records.** -/
 theorem fpAccessEntryState_preserves_kernelRecordsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hK : st.kernelRecordsSound) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hK : st.kernelRecordsSound) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).kernelRecordsSound :=
-  fpAccessEntryState_recordsStage coreId frame live st hK
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).kernelRecordsSound :=
+  fpAccessEntryState_recordsStage coreId frame st hK
 
 /-- **The interrupt entry preserves the records**, from the reachable state the
 step runs from. -/

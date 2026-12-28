@@ -245,6 +245,7 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.vspaceMapOrRemapFromFrameCap_preserves_projection,
   ``SeLe4n.Kernel.untypedRetypeWindow_preserves_projection,
   ``SeLe4n.Kernel.untypedRetypeFromCap_preserves_projection,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_preserves_projection,
   ``SeLe4n.Kernel.windowObjId_hidden,
   ``SeLe4n.Kernel.projectFreeIds_drawObjIds,
   ``SeLe4n.Kernel.projectFreeIds_returnObjId,
