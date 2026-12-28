@@ -1141,4 +1141,28 @@ set_option maxHeartbeats 1000000 in
     (SeLe4n.Kernel.Architecture.writeDeliveredFrameToTcb st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.Architecture.writeDeliveredFrameToTcb; ledger_pure
 
+set_option maxHeartbeats 1000000 in
+theorem cspaceInsertSlot_physicalWrites {st st' : SystemState} {a0 a1 r0}
+    (h : SeLe4n.Kernel.cspaceInsertSlot a0 a1 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.cspaceInsertSlot at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceInsertSlot_physicalWrites (by assumption)) ?_)
+
+set_option maxHeartbeats 1000000 in
+theorem cspaceInsertSlot_physicalWritesDrained {st st' : SystemState} {a0 a1 r0}
+    (h : SeLe4n.Kernel.cspaceInsertSlot a0 a1 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.cspaceInsertSlot at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceInsertSlot_physicalWritesDrained (by assumption)) ?_)
+
+set_option maxHeartbeats 1000000 in
+theorem ipcTransferSingleCap_physicalWrites {st st' : SystemState} {a0 a1 a2 r0}
+    (h : SeLe4n.Kernel.ipcTransferSingleCap a0 a1 a2 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.ipcTransferSingleCap at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (ipcTransferSingleCap_physicalWrites (by assumption)) ?_)
+
+set_option maxHeartbeats 1000000 in
+theorem ipcTransferSingleCap_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 r0}
+    (h : SeLe4n.Kernel.ipcTransferSingleCap a0 a1 a2 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.ipcTransferSingleCap at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (ipcTransferSingleCap_physicalWritesDrained (by assumption)) ?_)
+
 end SeLe4n.Kernel.LedgerKept
