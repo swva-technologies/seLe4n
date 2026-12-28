@@ -1,3 +1,36 @@
+## v0.37.225 — Refusals handed on inline: the capability-fault classifier, the MakePool walk and ReplyRecv's endpoint read build nothing
+
+**The capability-fault classifier returns scalars.**  Every fault the
+classifier raises carries the lookup fault the refusal already names, so it
+needs only three facts: whether it fires, whether it is in the receive phase,
+and the address.  `syscallCapFaultOfW` and `capFaultOfLookupWords` are deleted;
+the entry asks one out-of-line walk (`syscallCapFaultSelW`) for a code (0 none,
+1 send phase, 2 receive phase) or the address, chosen by a `Bool` argument so
+the walk is compiled once, and delivers through the existing
+`deliverSyscallLookupFault` / `recordDroppedLookupW`.  `receiveReplyAddr?` is
+inlined, and the reply check reads the thread's root through `lookupSlotK`
+(`receiveReplyFaultsTcbW`), so neither the decode record nor a capability is
+built.  The proofs go through `syscallCapFaultW_branch`.
+
+**The MakePool walk and the CNode-operation lookup.**  ASID control's MakePool
+walk matches the root first and builds its refusal at the one site that
+returns it (`asidControlMakePoolHeadRefusal`); `lookupSlotForCNodeOpImpl`,
+which only tests called, is deleted.
+
+**ReplyRecv's endpoint read.**  After the reply leg, the route reads the
+receive endpoint through continuations (`replyRecvAfterReplyRunK`,
+`replyRecvReceiveEndpointK`) that hand the refusal straight to the entry's
+report, proved equal to the recorded form (`replyRecvAfterReplyRunK_eq`).
+`failedLookupBuilt`, the out-of-line refusal it used, is deleted, and the
+recorded form is a specification only (listed as a non-executed transition).
+
+**Measured.**  Allocation pin rows 60 → 52 (fresh 79 → 55 sites, boxed words
+4 → 2, bignum 113 → 112), no new row.  The out-of-line refusal code is gone
+without growing the walks: measured on v0.37.219, the change took the kernel's
+`.text` from 0x3cca8c to 0x3cba8c (one page smaller); on this tree it is
+3,877,516 bytes.  The QEMU heap gate reads 0 on every entry, and both
+compiled-reach lists stay empty.  No statement changed.
+
 ## v0.37.224 — Donation, sever and configure read before they write; the cancel walks bounded by words; the entry's report one slot
 
 **Pre-state reads taken before the first write.**  The donation returns

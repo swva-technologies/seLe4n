@@ -371,7 +371,7 @@ structure PageMapArgs where
     clear, cacheable its `PageCacheable` bit (bit 0); and the mapping is a
     user mapping, as every `Page_Map` mapping is.  Every other bit of either
     word is ignored, as seL4 ignores it. -/
-def pageMapPermissionIndex (rights attr : UInt64) : Nat :=
+noncomputable def pageMapPermissionIndex (rights attr : UInt64) : Nat :=
   (if rights &&& 2 != 0 then 1 else 0) + (if rights &&& 1 != 0 then 2 else 0) +
     (if attr &&& 4 == 0 then 4 else 0) + 8 + (if attr &&& 1 != 0 then 16 else 0)
 

@@ -591,7 +591,7 @@ theorem extractAuditAuthority_rejects_non_audit_capability (oid : SeLe4n.ObjId) 
 and every `.replyRecv`, read as each arm reads it (`resolveRecvReplyId`,
 `resolveReplyRecvReply`): seL4-MCS's `handleRecv` with `canReply`, which
 `SysReplyRecv` passes as true.  `none` on every other syscall. -/
-def receiveReplyAddr? (decoded : SyscallDecodeResult) : Option SeLe4n.CPtr :=
+@[inline] def receiveReplyAddr? (decoded : SyscallDecodeResult) : Option SeLe4n.CPtr :=
   match decoded.syscallId with
   | .receive => if decoded.canReply then some decoded.replyCPtr else none
   | .replyRecv => some decoded.replyCPtr
@@ -1889,6 +1889,19 @@ noncomputable def receiveReplyFaults (gate : SyscallGate) (decoded : SyscallDeco
   match receiveReplyFault? gate decoded st with
   | some (replyAddr, lf) => if ke = .failedLookup false lf then some (replyAddr, lf) else none
   | none => none
+
+/-- The fault a receive's refusal raises at its reply capability is the
+refusal's own lookup fault. -/
+theorem receiveReplyFaults_capFaultLookup {gate : SyscallGate} {decoded : SyscallDecodeResult}
+    {st : SystemState} {ke : KernelError} {replyAddr : SeLe4n.CPtr} {lf : LookupFault}
+    (h : receiveReplyFaults gate decoded st ke = some (replyAddr, lf)) :
+    lf = ke.capFaultLookup := by
+  unfold receiveReplyFaults at h
+  split at h
+  · split at h
+    · next hk => cases h; rw [hk]; rfl
+    · cases h
+  · cases h
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -4357,8 +4370,8 @@ noncomputable def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr roo
 set_option compiler.extract_closed false in
 /-- `resolveMakePoolSlots` in continuation form (`resolveMakePoolSlotsK_eq`):
 the untyped's and the root's slots handed on, the root's capability read where
-it is used.  Its one caller answers with the refusal itself, so a failed lookup's
-is built out of line (`KernelError.failedLookupBuilt`). -/
+it is used, and a failed lookup handed on as the refusal made where it fails
+(`KernelError.lookupRefused`), so its caller's report takes it apart. -/
 @[inline] def resolveMakePoolSlotsK {α : Type} (callerTid : SeLe4n.ThreadId)
     (utAddr rootAddr : SeLe4n.CPtr) (st : SystemState) (onErr : KernelError → α)
     (onOk : CSpaceAddr → CSpaceAddr → α) : α :=
@@ -4366,10 +4379,10 @@ is built out of line (`KernelError.failedLookupBuilt`). -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb utAddr st
-      (fun t a b c => onErr (.failedLookupBuilt false t a b c))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       fun pCnode pSlot =>
         lookupSlotK callerTcb rootAddr st
-          (fun t a b c => onErr (.failedLookupBuilt false t a b c))
+          (fun t a b c => onErr (.lookupRefused t a b c))
           fun rCnode rSlot =>
             onOk { cnode := pCnode, slot := pSlot } { cnode := rCnode, slot := rSlot }
 
@@ -4385,8 +4398,7 @@ theorem resolveMakePoolSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
   cases st.getTcb? callerTid with
   | none => rfl
   | some callerTcb =>
-    simp only [lookupSlotK_eq, KernelError.failedLookupBuilt_eq,
-      KernelError.failedLookupOfWords_word]
+    simp only [lookupSlotK_eq, KernelError.lookupRefused_word]
     cases lookupSlot callerTcb utAddr st with
     | error f => rfl
     | ok parent =>
@@ -4569,13 +4581,16 @@ theorem asidControlMakePoolFromCap_of_refused {tid : SeLe4n.ThreadId}
         unfold Architecture.asidControlMakePool
         rw [Architecture.asidControlMakePoolChecks_of_refused hD hA]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The refusal a MakePool whose slots do not resolve answers**, read from
 the state: the slot resolution's (`resolveMakePoolSlots`), then seL4's checks
 in its order (`Architecture.asidControlMakePoolChecks`), which a destination
 walk that stops short refuses at the latest
 (`asidControlMakePoolFromCap_of_walkRefused`).  The live arm answers it on a
-walk that stops short, so no state is held. -/
-def asidControlMakePoolWalkRefusalAt (tid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
+walk that stops short, inline, so its report takes the refusal apart and none is
+built. -/
+@[inline] def asidControlMakePoolWalkRefusalAt (tid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) : KernelError :=
   resolveMakePoolSlotsK tid utAddr rootAddr st id fun parent rootRef =>
     -- `illegalState`, the checks' answer when they admit, is never taken on a
@@ -9200,8 +9215,8 @@ taken through words captured as scalars -- the server's before the reply
 (`wT`), the receive leg's bound notification and sender on the state the
 receive capability is read on (`wN`, `wS`) -- so the step reads no taint map
 (`replyRecvAfterReplyRunR_eq`).  The specification's form of the after-reply
-route: the compiled route runs its written form (`replyRecvAfterReplyRunW`),
-which runs no specification step. -/
+route: the compiled route runs its written form (`replyRecvAfterReplyRunW`) in
+continuation form (`replyRecvAfterReplyRunK`), which runs no specification step. -/
 @[inline] noncomputable def replyRecvAfterReplyRunWith
     (leg : SeLe4n.ObjId → SeLe4n.ThreadId → SeLe4n.ReplyId → Concurrency.CoreId →
       Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) → RefusalCarrying Unit)
@@ -9279,7 +9294,8 @@ which runs no specification step. -/
 /-- The after-reply route over the staged receive leg
 (`replyRecvAnsweringReceiveLegS`), as the specification runs it.  The compiled
 route runs its written form (`replyRecvAfterReplyRunW`, by
-`replyRecvAfterReplyRunW_eq`), which takes no specification step. -/
+`replyRecvAfterReplyRunW_eq`) in continuation form (`replyRecvAfterReplyRunK_eq`),
+which takes no specification step. -/
 @[inline] noncomputable def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
