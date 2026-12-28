@@ -5247,6 +5247,47 @@ a remap that passes these is refused by nothing the unmap leaves behind. -/
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
+/-- `vspaceRemapRefusal` as it runs: the frame's base checked against the
+physical address width by a shift on its word, so no `Nat` is made of the
+address or of the bound. -/
+@[inline] def vspaceRemapRefusalImpl (st : SystemState) (args : VSpaceMapArgs) (frameCap : Capability)
+    (frame : FrameObject) : Except KernelError Unit :=
+  match Architecture.resolveAsidRoot st args.asid with
+  | none => .error .asidNotBound
+  | some (rootId, _) =>
+    if !Architecture.pageMappingAligned args.vaddr frame.base then .error .alignmentError
+    else if frameCap.mapAsid != args.asid then .error (.invalidCapability pageMapVSpaceCapNumber)
+    else if frameCap.mapVaddr != args.vaddr then .error (.invalidArgument 0)
+    else if !(Architecture.walkMissingLevel? st rootId args.vaddr).isNone then
+      Architecture.mapWalkRefused st rootId args.vaddr
+    else
+      match frameMappingAdmissible frameCap frame args.perms with
+      | .error e => .error e
+      | .ok () =>
+        if !args.vaddr.inUserWindow then .error .addressOutOfBounds
+        else
+          match validateVSpaceMapPermsForMemoryKind frame.base args.perms st.machine.memoryMap with
+          | .error e => .error e
+          | .ok _ =>
+            if !args.vaddr.isCanonical then .error .addressOutOfBounds
+            else if !wordBelowPow2 frame.base.word st.machine.physicalAddressWidth then
+              .error .addressOutOfBounds
+            else if !args.perms.wxCompliant then .error .policyDenied
+            -- WS-SX SX53.3 part 3.1 (D101): the new mapping's epoch, after
+            -- every refusal seL4 makes and before the unmap writes, as the
+            -- fresh map's tag checks it (`tagFrameMapping`); unreachable in
+            -- practice.
+            else if !mapEpochRoomFor frame.mapEpoch then .error .resourceExhausted
+            else .ok ()
+
+@[csimp] theorem vspaceRemapRefusal_eq_impl : @vspaceRemapRefusal = @vspaceRemapRefusalImpl := by
+  funext st args frameCap frame
+  unfold vspaceRemapRefusal vspaceRemapRefusalImpl
+  simp only [wordBelowPow2_eq, SeLe4n.PAddr.toNat, SeLe4n.PAddr.val]
+  rfl
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-SX SX6.3 (D6): `seL4_ARM_Page_Map`'s address space and operands.**
 The address space is extra capability 0 (`vspaceRootCap =
 current_extra_caps.excaprefs[0]->cap`), resolved through the caller's own

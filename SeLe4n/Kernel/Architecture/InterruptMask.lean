@@ -51,6 +51,35 @@ configuration (`MachineState.interruptLineCount`,
 @[inline] def deviceInterruptLine (st : SystemState) (line : Nat) : Bool :=
   deviceInterruptLineUnder st.machine.interruptLineCount line
 
+/-- **`deviceInterruptLine` of a line a capability names as a word**, decided on
+the word: a word at or past the model's line count is no device line, and one
+below it is read through its low half (`wordToNatSmall`), so no number is built
+from a full-width word (`deviceInterruptLineWord_eq`). -/
+@[inline] def deviceInterruptLineWord (st : SystemState) (w : UInt64) : Bool :=
+  wordLtNat w modelInterruptLineCount && deviceInterruptLine st (wordToNatSmall w)
+
+/-- An admitted line's word is below the model's line count, so its low half is
+its number. -/
+theorem wordToNatSmall_of_deviceInterruptLineWord {st : SystemState} {w : UInt64}
+    (h : deviceInterruptLineWord st w = true) : wordToNatSmall w = w.toNat := by
+  unfold deviceInterruptLineWord at h
+  simp only [Bool.and_eq_true] at h
+  have := (wordLtNat_iff _ _).mp h.1
+  exact wordToNatSmall_eq (by unfold modelInterruptLineCount at this; omega)
+
+theorem deviceInterruptLineWord_eq (st : SystemState) (w : UInt64) :
+    deviceInterruptLineWord st w = deviceInterruptLine st w.toNat := by
+  cases hW : wordLtNat w modelInterruptLineCount
+  · have := fun h => hW ▸ (wordLtNat_iff w modelInterruptLineCount).mpr h
+    have hGe : ¬ w.toNat < modelInterruptLineCount := fun h => by simpa using this h
+    unfold deviceInterruptLineWord deviceInterruptLine deviceInterruptLineUnder
+    simp [hW, hGe]
+  · have hLt := (wordLtNat_iff _ _).mp hW
+    have hS : wordToNatSmall w = w.toNat :=
+      wordToNatSmall_eq (by unfold modelInterruptLineCount at hLt; omega)
+    unfold deviceInterruptLineWord
+    rw [hW, hS, Bool.true_and]
+
 /-! ### The interrupt node
 
 seL4 keeps, for every interrupt line, one capability slot the kernel owns

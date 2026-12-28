@@ -19639,7 +19639,7 @@ run_check "INVARIANT" rg -n 'unsafe \{ crate::lean_runtime::discharge_base_io\(r
 run_check "INVARIANT" rg -n '^  \| \.irqHandlerAck =>$' SeLe4n/Kernel/API.lean
 # The acknowledge's refusal-carrying arm writes the mask in place.
 run_check "INVARIANT" rg -n '^  \| \.irqHandlerAck =>$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n '^        RefusalCarrying\.ofCheckedExact \(Architecture\.deviceInterruptLine st line\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
+run_check "INVARIANT" rg -n '^        RefusalCarrying\.ofCheckedExact \(Architecture\.deviceInterruptLineWord st lineW\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 # WS-SX SX39 (D51, D68) — the state-hold gate, sound by construction.  It runs
 # in Tier 2 over the IR call graph of the census's own committing exports,
 # fails on every closure application it cannot decide and on a declaration
