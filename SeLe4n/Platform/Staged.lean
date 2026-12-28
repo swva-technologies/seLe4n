@@ -64,6 +64,7 @@ import SeLe4n.Kernel.SecondaryEntry
 -- The per-entry bounds on the physical-write ledger (`WritesStage`), listed
 -- in the kernel-guarantee census.
 import SeLe4n.Kernel.WritesStage.EntryWrites
+import SeLe4n.Platform.LedgerRun
 -- WS-SM SM1.E.4: typed `tlbiForSharing` FFI wrapper.
 -- PRODUCTION since SM7.B: `SyscallDispatchEntry.completeShootdownRounds`
 -- (the live shootdown round's initiator-local broadcast TLBI) consumes
