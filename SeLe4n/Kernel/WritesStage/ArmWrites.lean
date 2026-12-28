@@ -208,6 +208,60 @@ theorem notificationSignalBoundCrossCoreDispatchChecked {ctx : LabelingContext}
     · writes_kept
   · exact refl P 0 st
 
+/-- ReplyRecv's reply that completes a pending signal: the checked reply, then
+the signal completion, which writes nothing to the ledger. -/
+theorem replyRecvCompletesSignalArm {ctx : LabelingContext} {tid prevCaller : SeLe4n.ThreadId}
+    {label : Nat} {msg : IpcMessage} {grant : Bool} {c : Concurrency.CoreId}
+    {st st' : SystemState} {u : Unit}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok (u, st')) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st st' := by
+  unfold Kernel.replyRecvCompletesSignalArm at h
+  split at h
+  · cases h
+  rename_i st1 hT
+  have a := replyTransferOnCoreChecked hBadge hStage hT
+  split at h
+  · exact (a.trans (k' := 0) (of_ledger_eq (LedgerKept.completeSignalArm_physicalWrites h)
+      (LedgerKept.completeSignalArm_physicalWritesDrained h))).mono (by omega)
+  · cases h; exact a
+
+/-- The scheduling-context bind's label gate reads and refuses; a pass is its
+continuation's. -/
+theorem schedContextBindLabelGate {ctx : LabelingContext} {xc : Nat} {tid : SeLe4n.ThreadId}
+    {scId : SeLe4n.ObjId} {k : Kernel Unit} {n : Nat} {st st' : SystemState} {u : Unit}
+    (hk : ∀ {s'} {v : Unit}, k st = .ok (v, s') → WritesStage P n st s')
+    (h : Kernel.schedContextBindLabelGate ctx xc tid scId k st = .ok (u, st')) :
+    WritesStage P n st st' := by
+  unfold Kernel.schedContextBindLabelGate at h
+  split at h
+  · split at h
+    · exact hk h
+    · cases h
+  · split at h
+    · exact hk h
+    · split at h
+      · exact hk h
+      · cases h
+
+/-- The notification bind's arm resolves its capability and hands on to `bind`. -/
+theorem tcbBindNotificationArm {bind : SeLe4n.ObjId → SeLe4n.ThreadId → Kernel Unit}
+    {tid : SeLe4n.ThreadId} {xc : Nat} {tcbObjId : SeLe4n.ObjId} {n : Nat}
+    {st st' : SystemState} {u : Unit}
+    (hb : ∀ {nid t s'} {v : Unit}, bind nid t st = .ok (v, s') → WritesStage P n st s')
+    (h : Kernel.tcbBindNotificationArm bind tid xc tcbObjId st = .ok (u, st')) :
+    WritesStage P n st st' := by
+  unfold Kernel.tcbBindNotificationArm at h
+  split at h
+  · cases h
+  split at h
+  · dsimp only at h
+    split at h
+    · cases h
+    · exact hb h
+  · cases h
+
 end WritesStage
 
 end SeLe4n.Kernel
