@@ -22,11 +22,11 @@ entry makes a thread another core's owner: `stepCovers` gains a seventh field,
 `fpOwnerKept`, discharged by the `fp_owner_frame` tactic.  The module is rooted
 in the staged closure, not the image.
 
-**Hardware cases.**  Two QEMU exerciser cases join the expected set: two
-threads in different domains alternating FP use across traps
-(`fp-domains-*`), and a thread whose owner core-1 state is deleted from core 0,
-after which the next thread on core 1 traps and reads zeroed state
-(`fp-remote-delete`).
+**Hardware cases.**  Two QEMU exerciser cases are added: two threads in
+different domains alternating FP use across traps, whose `fp-domains-*` steps
+join the expected set; and `fp_remote_delete_leaves_nothing`, where a thread
+owning core 1's FP state is deleted from core 0 and the next thread on core 1
+must trap and read zeroed state.
 
 ## v0.37.220 — The domain schedule is words and an array, read by index as seL4's `ksDomSchedule` (WS-SX)
 
