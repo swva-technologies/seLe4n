@@ -132,7 +132,7 @@ zeroes frames and tables until UC8.2 proves every store stays below the free
 index of each untyped capability covering it. UC8.2's first part landed with it: the cleared fact over the proof-only hardware memory (`hwView`)
 and `hwCleared_run`, conditional on every entry keeping it and the TLB and
 mapping facts; new code that records a physical write must keep `hwCleared`.
-UC8.2's second part landed at `v0.37.UC8B`: every arm's stage carries the page
+UC8.2's second part landed at `v0.37.227`: every arm's stage carries the page
 invariant `pagesBelowFreeIndex` (`MappingStage H`, `PageStep H`), and each
 entry's claim gives it on the committed state; the syscall entry takes the
 retype's page premises (R1, R2), named for WS-PK. New code that creates an
