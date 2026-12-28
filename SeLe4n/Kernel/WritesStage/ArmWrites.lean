@@ -498,6 +498,49 @@ theorem syscallInvokeTyped {α : Type} {sid : SyscallId} {gate : SyscallGate}
   · rw [syscallResolveCap_state hR] at h; exact hop h
   · cases h
 
+/-- ReplyRecv after its reply: the checked capability dispatch, or the answering
+form when the receive endpoint refuses.  The dispatch's own bound is a premise
+until every arm it reaches is counted. -/
+theorem dispatchReplyRecvAfterReply {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate} {n : Nat}
+    {st st' : SystemState} {u : Unit}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (hDisp : ∀ {cap s s'} {v : Unit},
+      Kernel.dispatchWithCapChecked ctx decoded tid c gate cap s = .ok (v, s') → WritesStage P n s s')
+    (h : Kernel.dispatchReplyRecvAfterReply ctx decoded tid c gate st = .ok (u, st')) :
+    WritesStage P (max n (maxExtraCaps + maxOverflowSlots + maxExtraCaps + maxOverflowSlots))
+      st st' := by
+  unfold Kernel.dispatchReplyRecvAfterReply at h
+  split at h
+  · exact (syscallInvokeTyped hDisp h).mono (Nat.le_max_left _ _)
+  · split at h
+    · exact (syscallInvokeTyped hDisp h).mono (Nat.le_max_left _ _)
+    · exact (replyRecvAnsweringThen hBadge hStage h).mono (Nat.le_max_right _ _)
+
+/-- The capability-only arms' label gates: the notification bind writes nothing
+to the ledger, and the other two gates are their continuation's.  The ASID
+pool gate's bound is a premise (it is the untyped side's step). -/
+theorem dispatchCapabilityOnlyChecked {ctx : LabelingContext} {sid : SyscallId} {xc : Nat}
+    {tid : SeLe4n.ThreadId} {cap : Capability} {k : Kernel Unit} {n : Nat}
+    {st st' : SystemState} {u : Unit}
+    (hk : ∀ {s'} {v : Unit}, k st = .ok (v, s') → WritesStage P n st s')
+    (hA : ∀ {pool s'} {v : Unit}, Kernel.asidPoolAssignLabelGate ctx xc tid pool k st = .ok (v, s') →
+      WritesStage P n st s')
+    (h : Kernel.dispatchCapabilityOnlyChecked ctx sid xc tid cap k st = .ok (u, st')) :
+    WritesStage P n st st' := by
+  unfold Kernel.dispatchCapabilityOnlyChecked at h
+  have hbn : ∀ {nid t s'} {v : Unit}, Kernel.bindNotificationChecked ctx nid t st = .ok (v, s') →
+      WritesStage P n st s' := fun hb => of_ledger_eq
+    (LedgerKept.bindNotificationChecked_physicalWrites hb)
+    (LedgerKept.bindNotificationChecked_physicalWritesDrained hb)
+  split at h <;> (revert h; cases cap.target <;> intro h) <;>
+    first
+    | exact hk h
+    | exact tcbBindNotificationArm hbn h
+    | exact schedContextBindLabelGate hk h
+    | exact hA h
+
 end WritesStage
 
 end SeLe4n.Kernel
