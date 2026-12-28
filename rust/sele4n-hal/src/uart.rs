@@ -871,12 +871,56 @@ pub fn print_values(values: &[&dyn ConsoleWrite], core: bool, newline: bool) {
     });
 }
 
+/// Whether `source`, one console argument as written, is anything but a
+/// string literal holding a format placeholder (`{name}`, `{}`, `{:#x}`).
+/// The console macros take values, so a format string passed to them would
+/// compile and print its braces; each macro asserts this of every argument at
+/// compile time instead.  A brace followed by a space (`"Malformed { tag: "`)
+/// is text.
+#[doc(hidden)]
+#[must_use]
+pub const fn console_argument_is_value(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    if bytes.is_empty() || bytes[0] != b'"' {
+        return true;
+    }
+    let mut at = 1;
+    while at + 1 < bytes.len() {
+        let next = bytes[at + 1];
+        if bytes[at] == b'{'
+            && (next.is_ascii_alphanumeric() || next == b'_' || next == b':' || next == b'}')
+        {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// The compile-time check every console macro makes of its arguments.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! console_arguments_are_values {
+    ($($arg:expr),*) => {
+        $(
+            const {
+                assert!(
+                    $crate::uart::console_argument_is_value(stringify!($arg)),
+                    "a console argument is a format string: kprintln! takes values \
+                     (\"x = \", x), kprintln_fmt! formats"
+                );
+            };
+        )*
+    };
+}
+
 /// Print values to the boot UART: `kprint!("x = ", x)`.
 #[macro_export]
 macro_rules! kprint {
-    ($($arg:expr),* $(,)?) => {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
         $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], false, false)
-    };
+    }};
 }
 
 /// Print values and a newline to the boot UART, as one line:
@@ -888,9 +932,10 @@ macro_rules! kprint {
 /// to be a whole line).
 #[macro_export]
 macro_rules! kprintln {
-    ($($arg:expr),* $(,)?) => {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
         $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], false, true)
-    };
+    }};
 }
 
 /// **WS-SM SM1.G.4**: [`kprintln!`] with the calling core's id in front,
@@ -905,18 +950,20 @@ macro_rules! kprintln {
 /// ```
 #[macro_export]
 macro_rules! kprintln_core {
-    ($($arg:expr),* $(,)?) => {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
         $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], true, true)
-    };
+    }};
 }
 
 /// **WS-SM SM1.G.4**: [`kprintln_core!`] without the trailing newline; the
 /// whole `[core N] <values>` under one lock acquisition.
 #[macro_export]
 macro_rules! kprint_core {
-    ($($arg:expr),* $(,)?) => {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
         $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], true, false)
-    };
+    }};
 }
 
 /// The format-string console, for the boot exercisers and host tests only:
@@ -1323,6 +1370,29 @@ mod tests {
     /// can only raise a sample, so the minimum over several is the macro's
     /// own count: the retired `kprintln!` — body and newline as two
     /// `kprint!`s — takes two tickets on every call, and fails this.
+    #[test]
+    fn a_format_string_is_not_a_console_value() {
+        // The check every console macro makes at compile time: a placeholder
+        // inside a string literal is refused, a brace followed by a space is
+        // text, and anything that is not a string literal is a value.
+        for placeholder in [r#""x = {x}""#, r#""{}""#, r#""at {:#x}""#, r#""{name}: ""#] {
+            assert!(
+                !super::console_argument_is_value(placeholder),
+                "{placeholder}"
+            );
+        }
+        for value in [
+            r#""Malformed { tag: ""#,
+            r#"" }""#,
+            r#""plain""#,
+            "x",
+            "hex(x)",
+            "",
+        ] {
+            assert!(super::console_argument_is_value(value), "{value}");
+        }
+    }
+
     #[test]
     fn a_printed_line_takes_the_console_lock_once() {
         let _guard = UART_OBSERVATION_MUTEX

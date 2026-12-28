@@ -1326,7 +1326,9 @@ Two console rules came out of its first run:
   string: a string as is, an integer in decimal, `uart::hex` / `hex_pad` /
   `bin` in their base, and each error type its own variant names.  The
   format-string form, `kprintln_fmt!`, exists only in the exerciser and host
-  test builds.  `core::fmt`'s formatter and every `Debug` it pulled in were
+  test builds, and each console macro refuses at compile time a string
+  literal holding a placeholder (`uart::console_argument_is_value`), which
+  would otherwise compile and print its braces.  `core::fmt`'s formatter and every `Debug` it pulled in were
   about 14 KB of the image, and the per-message lock code another 8 KB.
 
 **The Tier-4 gates execute on the test images (BP8.4, v0.36.28; on

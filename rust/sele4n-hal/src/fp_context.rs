@@ -12,8 +12,9 @@
 //! (`Architecture.fpAccessOnCore`, `Architecture.fpReleaseOnCore`); this module
 //! is what moves the values.  Two per-core buffers of [`FP_CONTEXT_WORDS`]
 //! doublewords — the Lean `FpContext.word` layout — carry them across the FFI,
-//! the whole context in **one** call each way (`ffi::fp_context_to_lean`,
-//! `ffi::fp_context_of_lean`), where the seam used to move one word per call:
+//! the whole context in **one** call each way (`ffi::ffi_fp_capture_into`,
+//! which writes it into the owner's context, and `ffi::fp_context_of_lean`),
+//! where the seam used to move one word per call:
 //!
 //! * [`capture`] stores the live registers into the core's **capture** buffer
 //!   (`sele4n_fp_save_context`) and hands the buffer's words over, which the

@@ -1808,7 +1808,10 @@ const _: () = assert!(FP_CONTEXT_OBJECT_BYTES == 536);
 const _: () = assert!(FP_CONTEXT_OBJECT_BYTES.is_multiple_of(crate::lean_heap::OBJECT_SIZE_DELTA));
 const _: () = assert!(FP_CONTEXT_OBJECT_BYTES <= crate::lean_heap::MAX_SMALL_OBJECT_SIZE);
 
-/// A Lean `FpContext` holding `words`.
+/// A Lean `FpContext` holding `words`: the tests' way to build one.  The
+/// kernel never builds a context from words — a release rewrites the owner's
+/// own context in place ([`ffi_fp_capture_into`]) — so no image carries this.
+#[cfg(test)]
 #[must_use]
 pub fn fp_context_to_lean(words: &crate::fp_context::FpContextWords) -> crate::lean_runtime::Obj {
     scalar_words_to_lean(words)

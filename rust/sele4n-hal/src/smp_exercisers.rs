@@ -26840,7 +26840,7 @@ fn fp_domain_access(name: &'static str, which: &str, expected: Option<u64>, fore
         return false;
     }
     if !TRAP_LOADED_FP.load(Ordering::SeqCst) {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the access loaded no \
              context, so the core still owned a thread's registers when the trap fired"
         );
@@ -26852,7 +26852,7 @@ fn fp_domain_access(name: &'static str, which: &str, expected: Option<u64>, fore
         None => d0 != foreign,
     };
     if !ok {
-        crate::kprintln!(
+        crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: d0={d0:#x} after the \
              load, expected {expected:#x?}, never {foreign:#x}"
         );
@@ -27814,7 +27814,10 @@ const FP_READ_PROGRAM: [u32; 2] = [0x9e66_0009, 0x1400_0000];
 /// Report `why` for the remote-delete FP/SIMD scenario and fail.
 #[cfg(feature = "hw_target")]
 fn fp_remote_failed(why: &str) -> bool {
-    crate::kprintln!("[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: {why}");
+    crate::kprintln!(
+        "[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: ",
+        why
+    );
     false
 }
 
@@ -27913,7 +27916,7 @@ fn fp_remote_delete_leaves_nothing() -> bool {
             .get(1)
             .map_or(FP_DELETED_MARKER, |buf| buf.words()[0]);
         if loaded != 0 {
-            crate::kprintln!(
+            crate::kprintln_fmt!(
                 "[smp-test] FAIL: heap-allocations-per-syscall: fp-remote-delete: core 1 loaded \
                  d0={loaded:#x} for the next thread, not its own fresh context"
             );
