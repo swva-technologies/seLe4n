@@ -8,7 +8,6 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.229-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -128,17 +127,9 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 
 ## 当前状态
 
-<!-- Metrics below are synced from docs/codebase_map.json → readme_sync section.
-     Regenerate with: ./scripts/generate_codebase_map.py --pretty
-     Source of truth: docs/codebase_map.json (readme_sync) -->
-
 | 属性 | 值 |
 |------|-----|
-| **版本** | `0.37.229` |
 | **Lean 工具链** | `v4.37.1` |
-| **生产代码行数** | 689,299 行，分布于 805 个文件 |
-| **测试代码行数** | 84,865 行，分布于 66 个测试套件 |
-| **已证明的声明** | 27,700 个定理/引理声明（零 sorry/axiom） |
 | **Rust crate** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（用户态封装）、`sele4n-hal`（内核硬件层）、`sele4n-lean-runtime`（内核与用户程序链接的 Lean 运行时），以及主机测试 `sele4n-lean-boundary` |
 | **目标硬件** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **启动通道** | 每条 QEMU 通道先在 [rpi5_machine](https://github.com/hatter6822/rpi5_machine) 的 `raspi5b` 机器上启动 Raspberry Pi 5 镜像，再在 QEMU 的 `virt` 上启动 `virt` 镜像 |
@@ -146,9 +137,7 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 | **审计** | [`docs/audits/`](../../../docs/audits/README.md) — 当前审计的产物；更早的审计已归档 |
 | **代码库地图** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 机器可读的声明清单 |
 
-指标由 `./scripts/generate_codebase_map.py` 从代码导出，保存在
-[`docs/codebase_map.json`](../../../docs/codebase_map.json) 的 `readme_sync` 键下。请用
-`./scripts/sync_documentation_metrics.sh`（仅校验：`--check`）一并更新全部文档。
+当前版本和代码数据见[英文 README](../../../README.md#current-state)。
 
 ## 快速开始
 

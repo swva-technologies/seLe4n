@@ -8,7 +8,6 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.229-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -158,17 +157,9 @@ los puntos siguientes remiten a ella.
 
 ## Estado actual
 
-<!-- Metrics below are synced from docs/codebase_map.json → readme_sync section.
-     Regenerate with: ./scripts/generate_codebase_map.py --pretty
-     Source of truth: docs/codebase_map.json (readme_sync) -->
-
 | Atributo | Valor |
 |----------|-------|
-| **Versión** | `0.37.229` |
 | **Toolchain de Lean** | `v4.37.1` |
-| **LoC de producción en Lean** | 689.299 en 805 archivos |
-| **LoC de pruebas en Lean** | 84.865 en 66 suites de pruebas |
-| **Declaraciones demostradas** | 27.700 declaraciones theorem/lemma (cero sorry/axiom) |
 | **Crates de Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (envoltorios en espacio de usuario), `sele4n-hal` (la capa de hardware del núcleo), `sele4n-lean-runtime` (el entorno de ejecución de Lean que enlazan el núcleo y los programas de usuario) y la prueba de host `sele4n-lean-boundary` |
 | **Hardware objetivo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Carriles de arranque** | Cada carril de QEMU arranca primero la imagen de Raspberry Pi 5 en la máquina `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine) y después la imagen `virt` en la máquina `virt` de QEMU |
@@ -176,10 +167,7 @@ los puntos siguientes remiten a ella.
 | **Auditorías** | [`docs/audits/`](../../../docs/audits/README.md) — los artefactos de la auditoría activa; las anteriores están archivadas |
 | **Mapa del código** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — inventario de declaraciones legible por máquina |
 
-Las métricas se derivan del código con `./scripts/generate_codebase_map.py` y se
-guardan en [`docs/codebase_map.json`](../../../docs/codebase_map.json) bajo la clave
-`readme_sync`. Actualice toda la documentación a la vez con
-`./scripts/sync_documentation_metrics.sh` (solo verificación: `--check`).
+La versión actual y las cifras del código están en el [README en inglés](../../../README.md#current-state).
 
 ## Inicio rápido
 

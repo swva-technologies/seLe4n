@@ -647,8 +647,13 @@ list is `scripts/version_locations.sh`.
 ./scripts/check_version_sync.sh       # verify only (Tier 0 + pre-commit)
 ```
 
-Then add `## v<new-version> — <summary>` at the top of
-[`CHANGELOG.md`](../CHANGELOG.md); the bumper reminds you but does not write it.
+The bumper also writes the PR's changelog entry,
+`docs/changelog/entries/v<new-version>.md`, holding only its heading line.
+Replace the `<summary>` placeholder and add up to nine more lines: what
+changed, and what a reader or contributor must now do differently.  The
+detail stays in the PR.  [`CHANGELOG.md`](../CHANGELOG.md) is the index and
+says how entries are folded into the archive; `./scripts/changelog_entries.py
+--check` verifies them (Tier 0 and the pre-commit hook).
 
 ---
 
@@ -780,8 +785,8 @@ Copy the checklist in [`CLAUDE.md`](../CLAUDE.md) *PR checklist* into the PR bod
 - Tier 0–3 green; Tier 4 honest about what it could not run.
 - Every claim the change makes is cited in `CLAIM_EVIDENCE_INDEX.md`.
 - Every deferral it creates is a row in the debt register with an owner.
-- The CHANGELOG entry says what changed, what it found, and how it was
-  verified.
+- The changelog entry says in a few lines what changed; the PR body says
+  what it found and how it was verified.
 
 ---
 
