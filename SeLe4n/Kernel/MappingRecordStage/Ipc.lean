@@ -158,13 +158,13 @@ theorem ipcTransferSingleCap_mappingStage {cap : Capability} {srcNode : SlotRef}
     SystemState.PageStep.derive hInv hSrc hIns (by simp) (Nat.le_of_eq rfl)⟩
 
 /-- **A word stored at an IPC buffer word the lookup answered lands in a page
-the state owns**: the buffer's frame's (`bufferWordPAddr_withinFrame`). -/
+the state owns**: the buffer's frame's (`bufferFrameBase_wordWithinFrame`). -/
 theorem objectPage_of_bufferWordStore {s : SystemState} {isReceiver : Bool}
     {cell : Option Capability} {buf : SeLe4n.VAddr} {idx : Nat} {pa a : SeLe4n.PAddr} {w : UInt64}
     (h : Architecture.IpcBufferRead.ipcBufferWordPAddrIn? (Architecture.IpcBufferRead.bufferFrameBase? s isReceiver cell buf) idx =
       some pa)
     (hs : (Architecture.PhysicalWrite.storeUserWord pa w).stores a) : s.objectPage a := by
-  obtain ⟨-, id, f, -, -, hF, -, hoff⟩ := Architecture.IpcBufferRead.bufferWordPAddr_withinFrame h
+  obtain ⟨-, id, f, -, -, hF, -, hoff⟩ := Architecture.IpcBufferRead.bufferFrameBase_wordWithinFrame h
   obtain ⟨q, v, hq, h1, h2⟩ := hs
   simp only [Architecture.PhysicalWrite.storedWord?, Option.some.injEq, Prod.mk.injEq] at hq
   obtain ⟨rfl, -⟩ := hq
