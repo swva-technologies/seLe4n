@@ -222,7 +222,7 @@ theorem dispatchSyscallArmChecked {ctx : LabelingContext} {decoded : SyscallDeco
     WritesStage anyWrite armWriteBound st st' := by
   unfold Kernel.dispatchSyscallArmChecked at h
   split at h
-  · exact (dispatchReplyRecvAfterReply badgeAny stageAny
+  · exact (dispatchReplyRecvAfterReply_writes badgeAny stageAny
       (fun hD => dispatchWithCapChecked hD) h).mono (by decide)
   · exact syscallInvokeTyped (fun hD => dispatchWithCapChecked hD) h
 

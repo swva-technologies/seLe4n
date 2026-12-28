@@ -479,7 +479,7 @@ theorem syscallInvokeTyped {α : Type} {sid : SyscallId} {gate : SyscallGate}
 /-- ReplyRecv after its reply: the checked capability dispatch, or the answering
 form when the receive endpoint refuses.  The dispatch's own bound is a premise
 until every arm it reaches is counted. -/
-theorem dispatchReplyRecvAfterReply {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+theorem dispatchReplyRecvAfterReply_writes {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate} {n : Nat}
     {st st' : SystemState} {u : Unit}
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
