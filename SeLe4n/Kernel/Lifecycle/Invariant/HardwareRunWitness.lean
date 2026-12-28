@@ -8,7 +8,7 @@
 -/
 import SeLe4n.Kernel.Lifecycle.Invariant.HardwareRun
 import SeLe4n.Platform.Boot.UntypedsFull
-import SeLe4n.Kernel.Lifecycle.Invariant.RetypePages
+import SeLe4n.Kernel.Lifecycle.Invariant.CarvePlacement
 
 /-!
 # A run that meets the run theorem's hypotheses
@@ -499,16 +499,27 @@ theorem Shape.objectPage {X : SystemState} {R : VSpaceRoot} {i : UInt64} (h : Sh
   · subst h4; rw [hC] at ho; cases ho; exact hp.elim
   · rw [hN _ h1 h2 h3 h4] at ho; cases ho
 
-/-- **R1 at every slot of a state of the shape**: the one owned page lies below
-the untyped's region. -/
-theorem Shape.retypeHandOutOwnsNoPage {X : SystemState} {R : VSpaceRoot} {i : UInt64}
+/-- **The carve placement at a state of the shape with no carve records**: the
+one owned page lies below the untyped's region, and no record exists to lie
+above an index. -/
+theorem Shape.carvePlacement {X : SystemState} {R : VSpaceRoot} {i : UInt64}
     (h : Shape X R i) (hR : ∀ v p pm, R.lookup v = some (p, pm) → p = ppage)
-    (hT : R.tableBase = none) (src : CSpaceAddr) : retypeHandOutOwnsNoPage X src := by
-  intro c u U hS hTg hU _ _ a h1 _ hA
-  obtain ⟨-, -, rfl⟩ := h.slotCapAt hS
-  rw [cap_target] at hTg; cases hTg
-  rw [h.2.2.2.1] at hU; cases hU
+    (hT : R.tableBase = none) (hK : ∀ u, X.cdt.carves.kids u = []) :
+    SeLe4n.Kernel.carvePlacement X := by
+  refine ⟨fun u U a hU _ h1 _ hA => ?_, fun _ _ u _ _ _ _ => by rw [hK u]; intro _ hc; cases hc⟩
   have hw := h.objectPage hR hT hA
+  have hUt : U = ut := by
+    obtain ⟨-, hRt, hP, hU', ⟨cn', hC, -⟩, hN, -⟩ := h
+    by_cases h1 : u = rootId
+    · subst h1; rw [hRt] at hU; cases hU
+    by_cases h2 : u = poolId
+    · subst h2; rw [hP] at hU; cases hU
+    by_cases h3 : u = utId
+    · subst h3; rw [hU'] at hU; cases hU; rfl
+    by_cases h4 : u = cnId
+    · subst h4; rw [hC] at hU; cases hU
+    · rw [hN _ h1 h2 h3 h4] at hU; cases hU
+  subst hUt
   have hb : ut.regionBase.toNat = 0x40000000 := rfl
   have hp : ppage.word.toNat = 0x10000 := rfl
   have ha : a.word.toNat = a.toNat := rfl
@@ -527,9 +538,53 @@ theorem Shape.retypeHandOutRequiredAtSourceOnly {X : SystemState} {R : VSpaceRoo
   obtain ⟨h3, h4, -⟩ := h.slotCapAt hRc
   cases r; cases src; simp_all
 
-/-- **R1 and R2 hold at every state of the run, at every slot.** -/
-theorem retypeHandOutOwnsNoPage_and_requiredAtSourceOnly (X : SystemState) (hX : Inv X) (src : CSpaceAddr) :
-    retypeHandOutOwnsNoPage X src ∧ retypeHandOutRequiredAtSourceOnly X src := by
+/-- A store keeps the derivation tree. -/
+theorem withObjectStored_cdt (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject) :
+    (st.withObjectStored id obj).cdt = st.cdt := by
+  have h := SystemState.storeObject_eq_withObjectStored st id obj
+  generalize st.withObjectStored id obj = st' at h ⊢
+  unfold storeObject at h; cases h; rfl
+
+/-- The reset loop keeps the derivation tree. -/
+theorem untypedResetLoop_cdt (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
+    (st : SystemState) : (untypedResetLoop src ut units fi st).cdt = st.cdt := by
+  induction units, fi, st using untypedResetLoop.induct src ut with
+  | case1 units st => rw [untypedResetLoop]; simp only [↓reduceDIte]
+  | case2 units fi st hz hP =>
+    rw [untypedResetLoop]; simp only [hz, ↓reduceDIte, hP, ↓reduceIte]
+  | case3 units fi st hz hP ih =>
+    rw [untypedResetLoop]
+    simp only [hz, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
+    refine ih.trans ?_
+    unfold untypedResetChunk
+    rw [setCapFreeIndexWord_eq, SeLe4n.Platform.Boot.setCapFreeIndex_fields]; rfl
+
+/-- **No state of the run records a carve.** -/
+theorem kids_nil (X : SystemState) (hX : Inv X) (u : SeLe4n.ObjId) : X.cdt.carves.kids u = [] := by
+  have h0 : s0.cdt.carves.kids u = [] := by
+    have e : s0.cdt = (default : SystemState).cdt := by
+      unfold s0; simp only [withObjectStored_cdt]
+    rw [e]
+    show CapDerivationTree.empty.carves.kids u = []
+    rw [CapDerivationTree.empty_carves]; rfl
+  have hc : ∀ Y : SystemState, (clearPhysicalWrites Y).cdt = Y.cdt := fun _ => rfl
+  have hr : ∀ (Y : SystemState) ws, (recordPhysicalWrites Y ws).cdt = Y.cdt := fun _ _ => rfl
+  have h1 : t1.cdt = s0.cdt := by
+    unfold t1 r1; rw [hc, untypedResetLoop_cdt]
+  have h2 : t2.cdt = s0.cdt := by
+    unfold t2 m2; rw [hc, withObjectStored_cdt, h1]
+  have h3 : t3.cdt = s0.cdt := by
+    unfold t3 i3; rw [hc, hr, h2]
+  rcases hX with rfl | rfl | rfl | rfl
+  · exact h0
+  · rw [h1]; exact h0
+  · rw [h2]; exact h0
+  · rw [h3]; exact h0
+
+/-- **The page premises' carve placement and R2 hold at every state of the run,
+at every slot.** -/
+theorem carvePlacement_and_requiredAtSourceOnly (X : SystemState) (hX : Inv X) :
+    SeLe4n.Kernel.carvePlacement X ∧ ∀ src, retypeHandOutRequiredAtSourceOnly X src := by
   have h0 : ∀ v p pm, root0.lookup v = some (p, pm) → p = ppage := fun v p pm h => by
     rw [root0_lookup] at h; cases h
   have h1 : ∀ v p pm, root1.lookup v = some (p, pm) → p = ppage := fun v p pm h => by
@@ -538,16 +593,16 @@ theorem retypeHandOutOwnsNoPage_and_requiredAtSourceOnly (X : SystemState) (hX :
     · cases h
   have hT0 : root0.tableBase = none := rfl
   have hT1 : root1.tableBase = none := rfl
+  have hK := kids_nil X hX
   rcases hX with rfl | rfl | rfl | rfl
-  · exact ⟨s0_shape.retypeHandOutOwnsNoPage h0 hT0 src, s0_shape.retypeHandOutRequiredAtSourceOnly src⟩
-  · exact ⟨t1_shape.retypeHandOutOwnsNoPage h0 hT0 src, t1_shape.retypeHandOutRequiredAtSourceOnly src⟩
-  · exact ⟨m2_shape.clear.retypeHandOutOwnsNoPage h1 hT1 src,
-      m2_shape.clear.retypeHandOutRequiredAtSourceOnly src⟩
-  · exact ⟨t3_shape.retypeHandOutOwnsNoPage h1 hT1 src, t3_shape.retypeHandOutRequiredAtSourceOnly src⟩
+  · exact ⟨s0_shape.carvePlacement h0 hT0 hK, s0_shape.retypeHandOutRequiredAtSourceOnly⟩
+  · exact ⟨t1_shape.carvePlacement h0 hT0 hK, t1_shape.retypeHandOutRequiredAtSourceOnly⟩
+  · exact ⟨m2_shape.clear.carvePlacement h1 hT1 hK, m2_shape.clear.retypeHandOutRequiredAtSourceOnly⟩
+  · exact ⟨t3_shape.carvePlacement h1 hT1 hK, t3_shape.retypeHandOutRequiredAtSourceOnly⟩
 
-/-- **R1 says something on the run**: after the map the root owns a page, and a
-retype through the capability hands out bytes, from its free index to its
-region's end. -/
+/-- **The placement says something on the run**: after the map the root owns a
+page, and a retype through the capability hands out bytes, from its free index
+to its region's end. -/
 theorem objectPage_and_retypeFreeIndex_below_end :
     t3.objectPage ppage ∧ ∃ c, t3.slotCapAt src = some c ∧
       ut.regionBase.toNat + retypeFreeIndex t3 src c < ut.regionBase.toNat + ut.regionSize := by

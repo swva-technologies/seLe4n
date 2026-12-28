@@ -1313,8 +1313,9 @@ def untypedClearOfKernelDevices (mc : MachineConfig) (ut : UntypedObject) : Bool
     own memory.  Either kind of untyped is refused there.  An object owns every
     page its translations map (`KernelObject.ownsPage`), so an untyped over one
     would, once reset, require zero a page the kernel's root maps, and the
-    retype's premise that the bytes it hands out lie in no owned page
-    (`retypeHandOutOwnsNoPage`) would fail at boot. -/
+    carve placement (`carvePlacement`: every owned page of an untyped's region
+    lies in one of its carve records), from which the retype's fact that the
+    bytes it hands out lie in no owned page follows, would fail at boot. -/
 def untypedClearOfBootRoot (config : PlatformConfig) (ut : UntypedObject) : Bool :=
   match config.bootVSpaceRoot with
   | none => true
@@ -9018,8 +9019,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedRegionsFit
 
 /-! ### WS-UC UC8: every page a boot object owns lies clear of every boot untyped
 
-The retype's premise that the bytes it hands out lie in no page an object owns
-(`retypeHandOutOwnsNoPage`) holds at boot because each page a boot object can
+The carve placement (`carvePlacement`), from which the retype's fact that the
+bytes it hands out lie in no page an object owns follows, holds at boot because
+no untyped records a child and each page a boot object can
 own is placed clear of every configured untyped by a boot check: a configured
 root's table page is a page of the pool, inside the kernel's reserved extent
 (`bootRootTablesPlaced`, `untypedClearOfKernel`); a page the kernel's boot root

@@ -1922,22 +1922,28 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.hwCleared_run,
   ``SeLe4n.Kernel.hwCleared_run_of_keeps,
   ``SeLe4n.Kernel.HardwareRunWitness.hwRun_hypotheses_satisfiable,
-  -- The retype's page premises R1 and R2 hold along that run, and R1 says
-  -- something there: a page is owned and a retype hands out bytes (WS-UC UC8).
-  ``SeLe4n.Kernel.HardwareRunWitness.retypeHandOutOwnsNoPage_and_requiredAtSourceOnly,
+  -- The retype's page premises (the carve placement and R2) hold along that
+  -- run, and say something there: a page is owned and a retype hands out bytes
+  -- (WS-UC UC8).
+  ``SeLe4n.Kernel.HardwareRunWitness.carvePlacement_and_requiredAtSourceOnly,
   ``SeLe4n.Kernel.HardwareRunWitness.objectPage_and_retypeFreeIndex_below_end,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwRunStart,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex,
   -- The retype's page premises (WS-UC UC8): the started boot establishes
-  -- them — every page a boot object owns lies clear of every boot untyped
-  -- (R1), and every untyped capability is full (R2) — and the boot refuses an
+  -- them — every page a boot object owns lies clear of every boot untyped and
+  -- no untyped records a carve (the carve placement, from which R1 follows),
+  -- and every untyped capability is full (R2) — and the boot refuses an
   -- untyped over a page the kernel's boot root maps.
-  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypeHandOutOwnsNoPage,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_carvePlacement,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises_drained,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex,
+  -- R1 is no premise: the bytes a retype hands out hold no owned page, from
+  -- the capability tree's shape, the bookkeeping's pool records and the carve
+  -- placement (WS-UC UC8).
+  ``SeLe4n.Kernel.retypeHandOutOwnsNoPage_of_carvePlacement,
   -- The page invariant through every kernel entry (WS-UC UC8): the committed
   -- state is a drain of a state where no owned page lies above a covering
   -- capability's free index, and the entry's writes keep the hardware's

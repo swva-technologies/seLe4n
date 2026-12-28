@@ -391,8 +391,7 @@ theorem retypePagePremises_updateTcb {st : SystemState} (h : retypePagePremises 
     retypePagePremises (st.updateTcb tid f) :=
   have hI := h.1.2.2.2.2.1
   retypePagePremises.of_kindPreserving h (SystemState.updateTcb_kindPreservingWrite st tid f hI hf hW)
-    (SystemState.updateTcb_cdt _ _ _) (by unfold SystemState.updateTcb; split <;> rfl)
-    (SystemState.updateTcb_preserves_objects_invExt st tid f hI)
+    (SystemState.updateTcb_cdt _ _ _) (SystemState.updateTcb_preserves_objects_invExt st tid f hI)
 
 /-- The error overflow word: its page step: it stores into the caller's IPC
 buffer frame. -/
@@ -600,7 +599,7 @@ theorem saveCapturedSyscallFrame_retypePagePremises {st : SystemState} (c : Core
     · split
       next tid _ =>
         split
-        · exact retypePagePremises.of_objects_eq (retypePagePremises_updateTcb Q tid _) rfl rfl rfl
+        · exact retypePagePremises.of_objects_eq (retypePagePremises_updateTcb Q tid _) rfl rfl
         · exact Q
       · exact Q
     · exact Q
@@ -666,7 +665,6 @@ theorem syscallDispatchEntryState_mappingStage_of_premises (ctx : LabelingContex
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n) := fun hh =>
     retypePagePremises.of_objects_eq (saveCapturedSyscallFrame_retypePagePremises e frame (hH hh))
       (Architecture.IpcBufferRead.syncUserWords_objects _ _ _)
-      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
       (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
   obtain ⟨s, hE, hSt⟩ := syscallDispatchCrossCoreStep_mappingStage_of_premises
     (ctx := ctx) (e := e) (syscallId := trapped.syscallId) (x0 := trapped.x0)

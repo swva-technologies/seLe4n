@@ -8477,15 +8477,25 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   state, the user-level fact `HwUserLevel` asks, and, from a drained start,
   the hardware half of `HwEntryObligation`.  The retype is the only arm that hands
   memory out, and its step rests on `retypePagePremises`: the capability
-  bundle, every region inside the address space, **R1**
-  (`retypeHandOutOwnsNoPage`: the bytes a retype through a slot hands out hold
-  no owned page) and **R2** (`retypeHandOutRequiredAtSourceOnly`: they are
-  required zero through that slot alone).  These are named premises, taken
-  only by the syscall entry's claim; every `MappingStage False` statement
-  takes none.  Boot establishes them and the page invariant
-  (`bootFromPlatformCheckedStartedFor_retypePagePremises`,
+  bundle, every region inside the address space, the **carve placement**
+  (`carvePlacement`: a byte of a RAM untyped's region that an owned page covers
+  lies in one of the untyped's carve records, and every record lies below the
+  free index of every capability naming the untyped) and **R2**
+  (`retypeHandOutRequiredAtSourceOnly`: the bytes a retype through a slot hands
+  out are required zero through that slot alone).  **R1**
+  (`retypeHandOutOwnsNoPage`: those bytes hold no owned page) is no premise
+  since `v0.37.UC8R1`: it follows from the bundle's tree shape, the
+  bookkeeping's pool records and the placement
+  (`retypeHandOutOwnsNoPage_of_carvePlacement`), because a slot with a
+  derivation child hands out bytes above every record and one without, the
+  reset, belongs to an untyped with no records (`kids_nil_of_reset`).  The
+  premises are taken only by the syscall entry's claim; every
+  `MappingStage False` statement takes none.  Boot establishes them and the
+  page invariant (`bootFromPlatformCheckedStartedFor_retypePagePremises`,
+  `bootFromPlatformCheckedStartedFor_carvePlacement`,
   `bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex`), and the witness run
-  satisfies R1 and R2 at every state with a page owned and bytes to hand out.
+  satisfies the placement and R2 at every state with a page owned and bytes to
+  hand out.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
