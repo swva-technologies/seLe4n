@@ -336,4 +336,24 @@ theorem suspendThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Val
     exact ⟨stepCovers_trans h6b h7, h7Inv⟩
   · contradiction
 
+/-- WS-SX SX4: the restart's cancel (seL4-MCS's `cancelIPC`) covers: the
+suspend's cancel, then two thread rewrites that move no key. -/
+theorem restartCancel_stepCovers (e : CoreId) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (tcb : TCB) (hInv : st.objects.invExt) :
+    stepCovers e st (Lifecycle.Suspend.restartCancel st vtid tcb) ∧
+      (Lifecycle.Suspend.restartCancel st vtid tcb).objects.invExt := by
+  unfold Lifecycle.Suspend.restartCancel
+  obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st vtid.val tcb hInv
+  generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at h1 h1Inv ⊢
+  have h5 := stepCovers_trans h1 (stepCovers_of_keys_sched
+    (clearPendingState_keyInputsEq _ vtid.val h1Inv) (SystemState.updateTcb_scheduler _ _ _))
+  have h5Inv : (Lifecycle.Suspend.clearPendingStateValid s2 vtid).objects.invExt := by
+    unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+    exact SystemState.updateTcb_preserves_objects_invExt _ _ _ h1Inv
+  have h6 := stepCovers_trans h5 (stepCovers_of_keys_sched
+    (keyInputsEq_updateTcb h5Inv (tid := vtid.val)
+      (f := fun t => { t with threadState := .Inactive }) (fun _ => rfl))
+    (SystemState.updateTcb_scheduler _ _ _))
+  exact ⟨h6, SystemState.updateTcb_preserves_objects_invExt _ vtid.val _ h5Inv⟩
+
 end SeLe4n.Kernel

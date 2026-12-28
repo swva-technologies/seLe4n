@@ -1517,10 +1517,17 @@ theorem restartThreadOnCore_stepCovers {st st' : SystemState} {vtid : SeLe4n.Val
     {e : CoreId} {sgi : Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
     (hU : Lifecycle.Suspend.restartThreadOnCore st vtid e = .ok (st', sgi)) :
     stepCovers e st st' ∧ st'.objects.invExt := by
-  rcases Lifecycle.Suspend.restartThreadOnCore_cases hU with h | ⟨st1, _, hS, h⟩ | ⟨rfl, _⟩
+  rcases Lifecycle.Suspend.restartThreadOnCore_cases hU with
+    h | ⟨tcb, -, -, -, h | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
   · exact retiredResume_stepCovers hInv h
-  · have h1 := suspendThreadOnCore_stepCovers _ _ _ _ _ hInv hS
+  · have h1 := restartCancel_stepCovers e st vtid tcb hInv
     exact stepCoversInv_trans h1.1 (retiredResume_stepCovers h1.2 h)
+  · have h1 := restartCancel_stepCovers e st vtid tcb hInv
+    exact stepCoversInv_trans h1.1
+      ⟨(retirePendingFaultForResume_keyFrame _ vtid.val h1.2).stepCovers
+        (hRes := by rw [retirePendingFaultForResume_machine])
+        (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine])),
+      (retirePendingFaultForResume_keyFrame _ vtid.val h1.2).2.2⟩
   · exact ⟨stepCovers_refl e _, hInv⟩
 
 /-- **Every arm `dispatchCapabilityOnly` routes covers**, on the executing core,

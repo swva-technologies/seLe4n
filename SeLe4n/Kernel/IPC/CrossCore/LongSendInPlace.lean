@@ -620,22 +620,15 @@ theorem longFrameLengthWord_eq (len k : Nat) :
   rw [Architecture.deliveredInfoWord_eq _ _
     (Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by decide)), longFrameLengthWord_eq]
 
-/-- The long message held where the woken receiver is, unexpectedly, not ready.
-Out of line, so the message is built only on that path, its badge option
-with it: the callers pass the badge as a word and a flag. -/
-@[noinline] def holdLongSendMessage (X : SystemState) (r : SeLe4n.ThreadId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
-  X.mapTcbInPlace r (holdMessage (longSendMessage layout rf X s len
-    (SeLe4n.Badge.opt badgeWord badged)))
-
 /-- **A long send's delivery to a woken receiver, in place**: the frame
 written into the receiver's saved registers, its length counting the overflow
 words the receiver's buffer takes (`overflowSlotsFrom`) and its message info
 carrying the capability transfer's report `capInfo`, then those words
-copied from the sender's buffer (`overflowCopyStore`).  A receiver that is,
-unexpectedly, not ready holds the message (`holdLongSendMessage`).  Each step
-reads what it needs before it writes (`deliverLongSendFrame_eq`). -/
+copied from the sender's buffer (`overflowCopyStore`).  It is called only on a
+receiver the rendezvous has just made ready, as seL4's `doIPCTransfer` writes
+straight into a receiver it has woken: a receiver that is not ready is left as
+it is, and no message is ever held (`deliverLongSendFrame_eq` takes the
+readiness).  Each step reads what it needs before it writes. -/
 @[inline] def deliverLongSendFrame (X : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (capInfo : Nat) :
@@ -650,7 +643,7 @@ reads what it needs before it writes (`deliverLongSendFrame_eq`). -/
           (Architecture.regMessageWord layout rf len 1) (Architecture.regMessageWord layout rf len 2)
           (Architecture.regMessageWord layout rf len 3)))
         r s 0 (overflowWordsOf len)
-    else holdLongSendMessage X r layout rf len s badgeWord badged
+    else X
   | none => X
 
 /-- **A long delivery to a ready receiver, from words**: `deliverLongSendFrame`
@@ -673,15 +666,13 @@ not ready is left as it is: the delivery is only called on one made ready. -/
 
 theorem deliverLongSendFrameWords_eq (X : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (capInfo : Nat) (t : TCB)
-    (hT : X.getTcb? r = some t) (hR : t.ipcState = .ready) :
+    (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (capInfo : Nat) :
     deliverLongSendFrameWords X r len s badgeWord badged capInfo
         (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
         (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3) =
       deliverLongSendFrame X r layout rf len s badgeWord badged capInfo := by
   unfold deliverLongSendFrameWords deliverLongSendFrame
-  rw [hT]
-  simp only [hR, ↓reduceIte]
+  rfl
 
 theorem longSendMessage_size (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (S : SystemState) (s : SeLe4n.ThreadId) (len : Nat) (badge : Option SeLe4n.Badge)
@@ -747,13 +738,47 @@ theorem longSendFrame_eq (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.Re
     longSendMessage_size layout rf S s len _ hSize hLen]
   rfl
 
+/-- **An enqueue keeps another thread's IPC state**: off the enqueued thread
+it writes only run-queue links. -/
+theorem ipcStateHolds_enqueueRunnableOnCore_ne {S : SystemState} {c : Concurrency.CoreId}
+    {r tid : SeLe4n.ThreadId} {P : ThreadIpcState → Prop} (hNe : r ≠ tid)
+    (h : ipcStateHolds S r P) : ipcStateHolds (enqueueRunnableOnCore S c tid) r P := by
+  cases hT : S.getTcb? tid with
+  | none => rw [enqueueRunnableOnCore_no_tcb_noop _ _ _ hT]; exact h
+  | some tcb =>
+    cases hF : wakeDeclines S c tid with
+    | true => rw [enqueueRunnableOnCore_eq_self_of_declines _ _ _ hF]; exact h
+    | false =>
+      refine ipcStateHolds.of_carried (ipcStateCarried_of_agree
+        (enqueueRunnableOnCore_objectsAgree_marked S c tid tcb hT hF)) ?_
+      obtain ⟨x, hx, hp⟩ := h
+      refine ⟨x, ?_, hp⟩
+      have hx' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
+      refine (SystemState.getTcb?_eq_some_iff _ _ _).mpr ?_
+      show (S.objects.insert tid.toObjId _)[r.toObjId]? = _
+      have hK : (tid.toObjId == r.toObjId) = false := by
+        cases e : (tid.toObjId == r.toObjId) with
+        | false => rfl
+        | true =>
+          exact absurd (SeLe4n.ThreadId.toObjId_injective _ _ (beq_iff_eq.mp e)).symm hNe
+      rw [ObjectStore.getElem?_insert', hK]
+      exact hx'
+
+/-- **A wake keeps another thread's IPC state.** -/
+theorem ipcStateHolds_wakeThread_ne {S : SystemState} {c : Concurrency.CoreId}
+    {r tid : SeLe4n.ThreadId} {P : ThreadIpcState → Prop} (hNe : r ≠ tid)
+    (h : ipcStateHolds S r P) : ipcStateHolds (wakeThread S tid c).1 r P := by
+  rw [wakeThread_state_eq_enqueue]
+  exact ipcStateHolds_enqueueRunnableOnCore_ne hNe h
+
 /-- **The in-place delivery is the specification's stage** of the long message,
 its overflow words read in a state `Y` that reads every buffer as the
 delivery's own does. -/
 theorem deliverLongSendFrame_eq (X Y : SystemState) (r s : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (capInfo : Nat)
-    (hA : ipcWordReadsAgree X Y) (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
+    (hA : ipcWordReadsAgree X Y) (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
+    (hR : ∀ t, X.getTcb? r = some t → t.ipcState = .ready) :
     deliverLongSendFrame X r layout rf len s badgeWord badged capInfo =
       Architecture.stageDeliveredMessage (X.mapTcbInPlace r (holdMessage
         (longSendMessage layout rf Y s len (SeLe4n.Badge.opt badgeWord badged)))) r capInfo := by
@@ -783,8 +808,7 @@ theorem deliverLongSendFrame_eq (X Y : SystemState) (r s : SeLe4n.ThreadId)
       rw [overflowSlotsFrom_overflowWordsOf, overflowCopyStore_overflowWordsOf,
         overflowCopyStore_eq r s X t Y _ 0 _ (hS _ _ _ _ _ _) (hAg _ _ _ _ _ _), hC,
         longSendFrame_eq layout rf Y s len _ capInfo badgeWord badged hSize hLen]
-    · unfold holdLongSendMessage longSendMessage
-      rw [hA.overflowRegsFrom]
+    · rename_i hN; exact absurd (hR t hT) hN
 
 /-- **The long send rendezvous, delivered**: the receiver woken without the
 message, then the inline words written into its saved registers and the

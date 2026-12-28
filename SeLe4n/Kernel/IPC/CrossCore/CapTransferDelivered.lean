@@ -164,13 +164,13 @@ theorem stageDeliveredMessage_holdMessage_caps (X : SystemState) (r : SeLe4n.Thr
 
 /-- **A delivery's last write, with the transfer's report**: the frame, its
 message-info word carrying the report, written into the ready receiver's saved
-registers; the message held where the receiver is, unexpectedly, not ready.
-The report comes first, so it is read before the state is handed over. -/
+registers; a receiver that is not ready is left as it is, the delivery being
+only called on one made ready.  The report comes first, so it is read before the state is handed over. -/
 @[noinline] def deliverCapsFrame (capInfo : Nat) (Y : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
   writeDeliveredFrameIfReady Y r (regMessageFrameCapsW layout rf len badgeWord badged capInfo)
-    (fun _ => holdDeliveredBody Y r layout rf len badgeWord badged)
+    (fun _ => Y)
 
 /-- **`deliverCapsFrame` from words**: its four message words read before the
 call, so a caller whose register file a write before the delivery changes holds
@@ -219,61 +219,6 @@ the transfer reads of them (`capTransferK`), read before the rendezvous. -/
     deliverCapsFrame (capStepsReport endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X n free)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout rf len badgeWord badged
-
-/-- **The staged send rendezvous that transfers capabilities is the delivered
-one**, for a message of at most four words read in the sender's registers: the
-specification's transfer after the rendezvous, then the woken receiver's stage
-with the transfer's report. -/
-theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (stcb rt : TCB) (count : Nat)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
-    (match receiveTransferCaps (frameCapRequestOf st stcb count) (some endpointId)
-        (capTargetOf st rt)
-        (wakeThread (storeSendRendezvous st endpointId r
-          { registers := Architecture.regMessageBody layout rf len,
-            badge := SeLe4n.Badge.opt badgeWord badged }) r core).1 with
-      | .ok (s, st'') =>
-        Architecture.stageWokenDelivery (clearWokenReceiverStashPure (some r) st'') (some r)
-          s.capInfo
-      | .error _ => st) =
-      performSendCapsDelivered st endpointId r layout rf len badgeWord badged
-        core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
-          stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
-          rt.bufferFrame rt.bufferRights rt.ipcBuffer
-        rt.rootNode rt.rootGuard rt.rootGuardSize := by
-  have hA := ipcBufferReadsAgree_sendWoken st endpointId r core
-  unfold performSendCapsDelivered
-  have hK := capTransferK_eq
-    (wakeThread (storeSendRendezvousReady st endpointId r) r core).1
-    endpointId stcb count rt
-    (fun i Y => deliverCapsFrame i Y r layout rf len badgeWord badged)
-  dsimp -failIfUnchanged only at hK
-  rw [hK, hA.frameCapRequestOf, hA.capTargetOf]
-  unfold storeSendRendezvousReady
-  rw [storeSendRendezvous_eq_with, receiveCompleteTcb_eq_slots, receiveReadyTcb_eq_slots,
-    storeSendRendezvousWith_comp _ _ _ _ _, storeSendRendezvousWith_comp _ _ _ _ _]
-  simp only [receiveCompleteSlots, clearMessageSlots]
-  rw [wakeThread_msg _ _ _ _ _ _ _, wakeThread_msg _ _ _ _ _ _ _]
-  dsimp only
-  generalize (wakeThread (storeSendRendezvousWith st endpointId r ipcReadyTcb) r core).1 = Y0
-  rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0,
-    receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0]
-  obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st stcb count) (some endpointId)
-    (capTargetOf st rt) Y0
-  rw [hT]
-  simp only [mapStepState]
-  have hD : ∀ M : IpcMessage,
-      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
-        holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
-  rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
-    hD, ← SystemState.mapTcbInPlace_mapTcbInPlace,
-    Architecture.stageWokenDelivery_some,
-    stageDeliveredMessage_holdMessage_caps _ _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz),
-    returnFrameOfMessage_regMessageBody_caps]
-  rfl
 
 /-! ### The request a routed frame makes -/
 

@@ -1,3 +1,44 @@
+## v0.37.218 — Restart as seL4-MCS does; delivered messages never held on a not-ready receiver (WS-SX)
+
+Against main (v0.37.217): allocation pin rows 120 → 94, state holds 96 → 90;
+both compiled-reach lists stay empty and no pin gains a row.
+
+**Restart.**  `TCB_Resume` (`restartThreadOnCore`) follows seL4-MCS's
+`restart` (`src/kernel/thread.c`): a thread blocked in an IPC has its IPC
+cancelled as `cancelIPC` does (`restartCancel`: the IPC teardown, the
+pending-state clear and the `Inactive` mark), its fault retired, and it is
+resumed; before, the blocked case ran the whole suspend first.  The compiled
+arm is `restartPerform` under `ofCheckedExact`, refused only for a target that
+is no thread.  Against the old suspend-then-resume, for a thread blocked in an
+IPC: no deschedule (a blocked thread is placed on no core,
+`placedCoreOf?_eq_none_of_blocked`), no suspend scheduling point (the thread is
+current nowhere), and no release removal or yield-link cancel, which seL4's
+restart does not do either; the resume's context step settles the context's
+release state.  The declined-resume fallback is unreachable
+(`restartThreadOnCore_blocked_resumes`, a kernel-guarantee census entry): the
+cancel leaves an `Inactive` TCB, which the resume admits.  Were it taken, the
+thread would be left `Inactive`, its IPC cancelled and its fault retired, on no
+queue.  Every proof family over the arm is restated over the new operation
+with the premises it had.  `suspendThreadOnCore` and `resumeThreadOnCore` are
+proof-only; `suspendRescheduleOnCoreImpl` and 15 theorems only the old proof
+used are deleted.
+
+**Delivered messages.**  Every compiled delivery wrote the message frame when
+the receiver was ready and otherwise built an `IpcMessage` and held it in the
+receiver's slots.  On every path the same step makes the receiver ready just
+before the write (the rendezvous, the take, the reply), so the hold was
+unreachable code that still allocated; each fallback now leaves the state as
+it is.  The `@[csimp]` entry equalities (`dispatchSyscallChecked_eq_impl`,
+`syscallDispatchCrossCoreBracketedStepWords_eq_impl`) are unchanged and
+unconditional; 26 staging lemmas carry the receiver's readiness, proved at
+each call site from the step's own guard and writes
+(`writeDeliveredFrameIfReady_of_ready`, `ReplyRecvArm.CallReady.receiverReady`).
+Deleted: `holdLongSendMessage`, `holdDeliveredBody`, `holdReplyRecvBody`,
+`replyBodyOfWords`, `regMessageBody_eq_words`, `regMessageRegs_arm64_eq_words`.
+`SmpIpcSuite` drives a delivery through the checked dispatch from every state a
+receiver is dequeued in and checks it ends ready with the message in its
+registers.
+
 ## v0.37.217 — Image slimming closes: no kernel code only tests reach, no boot builder after boot (WS-KI KI4 step 5, KI5)
 
 Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:

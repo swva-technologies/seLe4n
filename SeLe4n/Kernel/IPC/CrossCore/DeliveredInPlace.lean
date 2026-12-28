@@ -71,6 +71,17 @@ message of at most four words (`stageDeliveredMessage_holdMessage`). -/
       else otherwise ()
   | none => st
 
+/-- **A ready thread never reaches the fallback**: on a thread that is ready,
+`writeDeliveredFrameIfReady` does not depend on its `otherwise`. -/
+theorem writeDeliveredFrameIfReady_of_ready {st : SystemState} {r : SeLe4n.ThreadId}
+    (f : Architecture.SyscallReturnFrame) (g g' : Unit → SystemState)
+    (hR : ∀ t, st.getTcb? r = some t → t.ipcState = .ready) :
+    writeDeliveredFrameIfReady st r f g = writeDeliveredFrameIfReady st r f g' := by
+  unfold writeDeliveredFrameIfReady
+  cases h : st.getTcb? r with
+  | none => rfl
+  | some t => simp only [hR t h, ↓reduceIte]
+
 /-- **Staging a held message is writing its frame**: a thread holding a message of at most four words stages exactly the frame
 `writeDeliveredFrameIfReady` writes, with the message never held. -/
 theorem stageDeliveredMessage_holdMessage (X : SystemState) (r : SeLe4n.ThreadId)
@@ -156,20 +167,10 @@ theorem storeCallRendezvous_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjI
   rw [updateTcb_msg _ _ _ _ _ _ _ ?_, removeRunnableOnCore_msg]
   intros; rfl
 
-/-- The fallback of a delivery: the message built and held, as the
-specification holds it.  Kept out of line so the message record is built only
-on this path, never shared with the frame's reads. -/
-@[noinline] def holdDeliveredBody (X : SystemState) (r : SeLe4n.ThreadId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
-  X.mapTcbInPlace r (holdMessage
-    { registers := Architecture.regMessageBody layout rf len,
-      badge := SeLe4n.Badge.opt badgeWord badged })
-
 /-- **The call rendezvous, delivered**: the receiver woken without the message,
-then the message's frame written into the receiver's saved
-registers.  The message is built only where the receiver is, unexpectedly, not
-ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
+then the message's frame written into the receiver's saved registers.  The
+receiver has just been made ready, so the write's fallback leaves the state as
+it is and builds no message. -/
 @[noinline] def performCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
@@ -177,7 +178,7 @@ ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
     (core : Concurrency.CoreId) : SystemState :=
   let X := (storeCallRendezvousReady st endpointId caller r rid core)
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
+    (fun _ => X)
 
 /-- **The staged call rendezvous is the delivered one** for a message of at most
 four words. -/
@@ -187,7 +188,8 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) (hNe : caller ≠ r)
     (hSz : Architecture.regMessageLength layout len ≤ 4)
-    :
+    (hR : ∀ t, (storeCallRendezvousReady st endpointId caller r rid core).getTcb? r = some t →
+      t.ipcState = .ready) :
     Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r rid
           { registers := Architecture.regMessageBody layout rf len,
@@ -200,7 +202,7 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
+  exact writeDeliveredFrameIfReady_of_ready _ _ _ hR
 
 /-- `storeReplyLeg` with the caller woken holding no message. -/
 @[inline] def storeReplyLegReady (st : SystemState) (c : SeLe4n.ThreadId)
@@ -367,15 +369,15 @@ theorem holdMessage_clearMessageSlots (msg : IpcMessage) :
   storeSendRendezvousWith st endpointId head receiveReadyTcb
 
 /-- **The send rendezvous, delivered**: the receiver woken without the message,
-then the message's frame written into its saved registers.  The message is
-built only where the receiver is, unexpectedly, not ready. -/
+then the message's frame written into its saved registers.  The receiver has
+just been made ready, so the write's fallback leaves the state as it is. -/
 @[noinline] def performSendDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) : SystemState :=
   let X := (wakeThread (storeSendRendezvousReady st endpointId r) r core).1
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
+    (fun _ => X)
 
 /-! ### A signal waking a waiter
 

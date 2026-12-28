@@ -33,47 +33,6 @@ open SeLe4n.Kernel.Concurrency
 section
 attribute [local irreducible] LookupFault.ofStored
 
-/-- **The linking call's receiver is ready**, for every queue shape, the caller
-another thread: the pop leaves the head a thread, the receive completion makes
-it ready, and no later write of the rendezvous touches its IPC state. -/
-theorem storeCallRendezvousReady_ready_of_tcb (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) (core : CoreId)
-    (hT : st.getTcb? r = some rt) (hCR : caller ≠ r) :
-    ipcStateHolds (storeCallRendezvousReady st endpointId caller r rid core) r
-      (· = .ready) := by
-  unfold storeCallRendezvousReady
-  dsimp only
-  have hM := getTcb?_storePopHead_map (fun _ => ()) st endpointId r r (fun _ _ _ => rfl)
-  generalize storePopHead st endpointId r = S1 at hM
-  rw [hT] at hM
-  obtain ⟨t1, hT1⟩ : ∃ t1, S1.getTcb? r = some t1 := by
-    cases h : S1.getTcb? r with
-    | none => rw [h] at hM; cases hM
-    | some t1 => exact ⟨t1, rfl⟩
-  have hFH1 : S1.objects.findsKey r.toObjId = true :=
-    ObjectStore.findsKey_of_getElem? ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT1)
-  have hT2 := updateTcb_getTcb?_self_of_findsKey receiverReady hT1 hFH1
-  have hF2 := (updateTcb_findsKey receiverReady hT1 hFH1 r.toObjId).trans hFH1
-  have hR2 : (receiverReady t1).ipcState = .ready := by
-    simp only [receiverReady, TCB.ipcState_setIpcState]
-  have hA3 := enqueueRunnableOnCore_agree_of_findsKey _
-    (determineTargetCore (S1.updateTcb r receiverReady) r) r _ hT2 hR2 hF2
-  have h3 : ipcStateHolds (enqueueRunnableOnCore (S1.updateTcb r receiverReady)
-      (determineTargetCore (S1.updateTcb r receiverReady) r) r) r (· = .ready) :=
-    ipcStateHolds.of_carried (ipcStateCarried_of_agree hA3) ⟨_, hT2, hR2⟩
-  generalize enqueueRunnableOnCore (S1.updateTcb r receiverReady)
-    (determineTargetCore (S1.updateTcb r receiverReady) r) r = S3 at h3
-  have h4 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId) hCR h3
-  have h5 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
-    (replyWithCaller caller) (fun _ => rfl)) h4
-  have h6 := ipcStateHolds.updateTcb_ne
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hCR h5
-  have h7 := ipcStateHolds.of_carried (ipcStateCarried_updateTcb _ r
-    (fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)) h6
-  have h8 := ipcStateHolds.of_carried
-    (ipcStateCarried_of_agree (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller core)) h7
-  exact h8
-
 /-- **The fault's linking Call, delivered in place**: the donating rendezvous
 where the handler holds no context and the faulting thread runs on one, the
 plain one otherwise, the fault's words written into the handler's frame and

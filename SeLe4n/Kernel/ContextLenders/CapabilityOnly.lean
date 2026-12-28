@@ -1050,19 +1050,36 @@ theorem resumeThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
 
 end LendersFrame
 
-/-- **The thread restart** (seL4 `restart`), a labelled step: a resume, or a
-suspend then a resume, each after the fault retire; or nothing. -/
+/-- **The restart's cancel** (seL4-MCS's `cancelIPC`), a labelled step: the
+suspend's cancel, then the pending-state clear and the `.Inactive` mark. -/
+theorem LendersStep.restartCancel {ctx : LabelingContext} {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB} (hInv : st.objects.invExt) :
+    LendersStep ctx st (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+  have S1 := LendersStep.cancelIpcKeepingContexts (ctx := ctx) st vtid.val tcb hInv
+  have S4 := S1.andThen fun h => LendersStep.of_frame
+    (show LendersFrame _ (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
+      unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+      exact LendersFrame.updateTcb _ _ _ h)
+  exact S4.andThen fun h => LendersStep.of_frame
+    (LendersFrame.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h)
+
+/-- **The thread restart** (seL4-MCS `restart`), a labelled step: a resume
+after the fault retire; or `cancelIPC`, the fault retire and a resume that may
+decline; or nothing. -/
 theorem LendersStep.restartThreadOnCore {ctx : LabelingContext} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId}
     {sgi? : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
     (h : Lifecycle.Suspend.restartThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
     LendersStep ctx st st' := by
-  rcases Lifecycle.Suspend.restartThreadOnCore_cases h with hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
+  rcases Lifecycle.Suspend.restartThreadOnCore_cases h with
+    hRes | ⟨tcb, -, -, -, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
   · exact .of_frame ((LendersFrame.retirePendingFaultForResume st vtid.val hInv).andThen fun h' =>
       LendersFrame.resumeThreadOnCore h' hRes)
-  · exact (LendersStep.suspendThreadOnCore hInv hSus).andThen fun h' => .of_frame
-      ((LendersFrame.retirePendingFaultForResume st1 vtid.val h').andThen fun h' =>
+  · exact (LendersStep.restartCancel (tcb := tcb) hInv).andThen fun h' => .of_frame
+      ((LendersFrame.retirePendingFaultForResume _ vtid.val h').andThen fun h' =>
         LendersFrame.resumeThreadOnCore h' hRes)
+  · exact (LendersStep.restartCancel (tcb := tcb) hInv).andThen fun h' => .of_frame
+      (LendersFrame.retirePendingFaultForResume _ vtid.val h')
   · exact .refl hInv
 
 /-- **A carve shrinks the links**: the watermark, the fresh child (a new reply

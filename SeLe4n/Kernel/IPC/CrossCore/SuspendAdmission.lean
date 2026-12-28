@@ -60,6 +60,26 @@ def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemStat
     else cancelIpcKeepingContexts st tid tcb
   | none => st
 
+/-- **The teardown is the specification's cancel** on any thread the store
+holds: the in-place notification cancel is `cancelIpcBlocking`'s notification
+arm, and every other arm is the specification's own cancel. -/
+theorem suspendTeardownState_eq_cancel {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
+    (hT : st.getTcb? tid = some tcb) :
+    suspendTeardownState st tid = cancelIpcKeepingContexts st tid tcb := by
+  unfold suspendTeardownState
+  rw [hT]
+  by_cases hc : tcb.ipcStateCode = 2
+  · simp only [hc, ↓reduceIte]
+    cases hN : st.getNotification? ⟨tcb.ipcObjectCode⟩ with
+    | none => rfl
+    | some ntfn =>
+      have hB : tcb.ipcState = .blockedOnNotification ⟨tcb.ipcObjectCode⟩ := by
+        simp [TCB.ipcState, ThreadIpcState.ofCodes, hc]
+      simp only []
+      rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ h; cases h)]
+      exact (cancelIpcBlocking_notification_inPlace hN hT hB).symm
+  · simp only [hc, ↓reduceIte]
+
 /-- Whether `tid` names a thread whose state is `.Inactive`. -/
 @[inline] def threadIsInactive (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   match st.getTcb? tid with
@@ -131,21 +151,7 @@ theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidT
     have hTI : threadIsInactive st vtid.val = false := by
       simp only [threadIsInactive, hT, hI]
     -- The teardown is the specification's cancel.
-    have hMid : suspendTeardownState st vtid.val =
-        cancelIpcKeepingContexts st vtid.val tcb := by
-      unfold suspendTeardownState
-      rw [hT]
-      by_cases hc : tcb.ipcStateCode = 2
-      · simp only [hc, ↓reduceIte]
-        cases hN : st.getNotification? ⟨tcb.ipcObjectCode⟩ with
-        | none => rfl
-        | some ntfn =>
-          have hB : tcb.ipcState = .blockedOnNotification ⟨tcb.ipcObjectCode⟩ := by
-            simp [TCB.ipcState, ThreadIpcState.ofCodes, hc]
-          simp only []
-          rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ h; cases h)]
-          exact (cancelIpcBlocking_notification_inPlace hN hT hB).symm
-      · simp only [hc, ↓reduceIte]
+    have hMid := suspendTeardownState_eq_cancel hT
     unfold suspendThreadOnCore suspendPerform
     simp only [hT, hI, hTI, Bool.false_eq_true, ↓reduceIte, hMid]
     exact suspendRescheduleOnCore_eq_state _ _ _ _

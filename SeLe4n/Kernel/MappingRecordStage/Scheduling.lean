@@ -405,6 +405,15 @@ theorem suspendThreadOnCore_mappingStage {st st' : SystemState}
       exact (((updateTcb_mappingStage _ _ _).trans (releaseRemoveThread_mappingStage _ _)).trans
         (cancelYieldTo_mappingStage _ _)).trans (suspendRescheduleOnCore_mappingStage hStep)
 
+/-- The restart's cancel (seL4-MCS's `cancelIPC`): the suspend's cancel, then
+two thread rewrites. -/
+theorem restartCancel_mappingStage (st : SystemState) (vtid : SeLe4n.ValidThreadId) (tcb : TCB) :
+    MappingStage st (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+  unfold Lifecycle.Suspend.restartCancel Lifecycle.Suspend.clearPendingStateValid
+    Lifecycle.Suspend.clearPendingState
+  exact (cancelIpcKeepingContexts_mappingStage st vtid.val tcb).trans
+    ((updateTcb_mappingStage _ _ _).trans (updateTcb_mappingStage _ _ _))
+
 /-- The resume's ready mark: two thread rewrites. -/
 theorem resumeReadyMidState_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
     MappingStage st (Lifecycle.Suspend.resumeReadyMidState st tid) := by

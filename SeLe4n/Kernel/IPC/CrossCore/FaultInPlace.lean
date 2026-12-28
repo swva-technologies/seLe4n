@@ -117,6 +117,14 @@ end IpcStateCarried
 def ipcStateHolds (X : SystemState) (r : SeLe4n.ThreadId) (P : ThreadIpcState → Prop) : Prop :=
   ∃ t, X.getTcb? r = some t ∧ P t.ipcState
 
+/-- A thread whose IPC state holds `P` has it in every record the state reads
+for it. -/
+theorem ipcStateHolds.forall {X : SystemState} {r : SeLe4n.ThreadId}
+    {P : ThreadIpcState → Prop} (h : ipcStateHolds X r P) :
+    ∀ t, X.getTcb? r = some t → P t.ipcState := fun t ht => by
+  obtain ⟨x, hx, hp⟩ := h
+  rw [hx] at ht; cases ht; exact hp
+
 theorem ipcStateHolds.of_carried {s s' : SystemState} {r : SeLe4n.ThreadId}
     {P : ThreadIpcState → Prop} (h : ipcStateCarried s s') (hP : ipcStateHolds s r P) :
     ipcStateHolds s' r P := by

@@ -419,6 +419,55 @@ theorem ipcStateCarried_of_agree {s s' : SystemState} (h : s'.objectsAgreeOffRun
   obtain ⟨x', h', e⟩ := h.getTcb?_some hx
   exact ⟨x', h', TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState e⟩
 
+/-- A write in place of a thread's record that keeps its IPC state keeps the
+thread ready. -/
+theorem mapTcbInPlace_keepsReady (X : SystemState) (r : SeLe4n.ThreadId) (g : TCB → TCB)
+    (hg : ∀ t, (g t).ipcState = t.ipcState)
+    (hR : ∀ t, X.getTcb? r = some t → t.ipcState = .ready) :
+    ∀ t, (X.mapTcbInPlace r g).getTcb? r = some t → t.ipcState = .ready := fun t h => by
+  rw [SystemState.mapTcbInPlace_getTcb?_self] at h
+  obtain ⟨t0, h0, rfl⟩ := Option.map_eq_some_iff.mp h
+  rw [hg]; exact hR t0 h0
+
+/-- A write in place of a thread's record that makes it ready leaves it ready. -/
+theorem mapTcbInPlace_makesReady (X : SystemState) (r : SeLe4n.ThreadId) (g : TCB → TCB)
+    (hg : ∀ t, (g t).ipcState = .ready) :
+    ∀ t, (X.mapTcbInPlace r g).getTcb? r = some t → t.ipcState = .ready := fun t h => by
+  rw [SystemState.mapTcbInPlace_getTcb?_self] at h
+  obtain ⟨t0, -, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact hg t0
+
+/-- **An enqueue keeps a ready thread ready**: the enqueued thread is marked
+ready, or left as it was when the enqueue declines, so a thread that every record
+reads as ready is read so after its own enqueue. -/
+theorem enqueueRunnableOnCore_keepsReady (S : SystemState) (c : Concurrency.CoreId)
+    (r : SeLe4n.ThreadId) (hR : ∀ t, S.getTcb? r = some t → t.ipcState = .ready) :
+    ∀ t, (enqueueRunnableOnCore S c r).getTcb? r = some t → t.ipcState = .ready := by
+  intro t ht
+  cases hT : S.getTcb? r with
+  | none => rw [enqueueRunnableOnCore_no_tcb_noop _ _ _ hT, hT] at ht; cases ht
+  | some tcb =>
+    cases hF : wakeDeclines S c r with
+    | true => rw [enqueueRunnableOnCore_eq_self_of_declines _ _ _ hF] at ht; exact hR t ht
+    | false =>
+      have hM : ({ S with objects := (S.objects.insert r.toObjId
+          (.tcb (tcb.setIpcState .ready))) } : SystemState).getTcb? r =
+            some (tcb.setIpcState .ready) := by
+        simp only [SystemState.getTcb?_eq_some_iff]
+        rw [ObjectStore.getElem?_insert', ite_eq_left (beq_self_eq_true _)]
+      have h := (enqueueRunnableOnCore_objectsAgree_marked S c r tcb hT hF).getTcb? r
+      rw [hM, ht] at h
+      have e := Option.some.inj h
+      rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState e]
+      exact TCB.ipcState_setIpcState _ _
+
+/-- **A wake keeps a ready thread ready** (`enqueueRunnableOnCore_keepsReady`). -/
+theorem wakeThread_keepsReady (S : SystemState) (r : SeLe4n.ThreadId) (c : Concurrency.CoreId)
+    (hR : ∀ t, S.getTcb? r = some t → t.ipcState = .ready) :
+    ∀ t, (wakeThread S r c).1.getTcb? r = some t → t.ipcState = .ready := by
+  rw [wakeThread_state_eq_enqueue]
+  exact enqueueRunnableOnCore_keepsReady S _ r hR
+
 theorem ipcStateCarried_of_objects_eq {s s' : SystemState} (h : s'.objects = s.objects) :
     ipcStateCarried s s' := by
   intro t x hx
@@ -451,15 +500,6 @@ theorem stageDeliveredMessage_writeDeliveredFrameIfReady_blocked (X : SystemStat
     · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hNe]; exact hT
     · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hNe]; exact hT
   · exact hT
-
-/-- The fallback of a reply-receive's delivery: the reply's message built and
-held, as the specification holds it.  Out of line, so the message record is
-built only on this path. -/
-@[noinline] def holdReplyRecvBody (X : SystemState) (c : SeLe4n.ThreadId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badge : Option SeLe4n.Badge) : SystemState :=
-  X.mapTcbInPlace c (holdMessage
-    { registers := Architecture.regMessageBody layout rf len, badge := badge })
 
 end ReplyRecvDelivered
 

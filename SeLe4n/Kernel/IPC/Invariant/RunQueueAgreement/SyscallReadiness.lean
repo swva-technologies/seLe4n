@@ -835,6 +835,23 @@ theorem resumeThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st'
       · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact .of_frame hFB
   · cases h
 
+/-- WS-SX SX4: the restart's cancel keeps every ready thread ready: the
+suspend's cancel, then the pending-state clear and the `.Inactive` mark on the
+cancelled thread. -/
+theorem restartCancel_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB} (hRings : waitRingsConsistent st)
+    (hT : st.getTcb? vtid.val = some tcb) :
+    readyKeptStage S st (restartCancel st vtid tcb) := by
+  have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
+    (cancelVictimWaits.of_getTcb hT)
+  unfold restartCancel clearPendingStateValid clearPendingState
+  exact (readyKeptStage.of_stage (S := S) hS1).trans hS1.1 fun hI _ =>
+    (readyKeptExcept_updateTcb _ vtid.val (fun tcb => { tcb with
+          pendingMessage := none
+          timeoutBudget := none }) hI fun _ h => h).trans
+      (readyKeptExcept_updateTcb _ vtid.val (fun t => { t with threadState := .Inactive })
+        (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) fun _ h => h)
+
 /-- **The suspend blocks no thread**: seL4-MCS's `cancelIPC` makes its victim
 ready, the chain revert is a stage, the removal's two off-queue writes keep the
 IPC state, and `tcbReleaseRemove` writes release links alone. -/
@@ -1450,17 +1467,22 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
               simp only [hRes] at hStep
               cases hStep
               rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
-                hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
+                hRes | ⟨tcb, hT, hA, hB, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
               · exact readyKeptStage.trans (retirePendingFaultForResume_runQueueStage st vtid.val).1
                   (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage st vtid.val))
                   (resumeThreadOnCore_readyKeptStage hRes)
               · exact readyKeptStage.trans
-                  (suspendThreadOnCore_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVal)
-                    hRings hSus).1
-                  (suspendThreadOnCore_readyKeptStage hRings hSus)
-                  (readyKeptStage.trans (retirePendingFaultForResume_runQueueStage st1 vtid.val).1
-                    (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage st1 vtid.val))
+                  (restartCancel_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVal)
+                    hRings hT hA hB).1
+                  (restartCancel_readyKeptStage hRings hT)
+                  (readyKeptStage.trans (retirePendingFaultForResume_runQueueStage _ vtid.val).1
+                    (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage _ vtid.val))
                     (resumeThreadOnCore_readyKeptStage hRes))
+              · exact readyKeptStage.trans
+                  (restartCancel_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVal)
+                    hRings hT hA hB).1
+                  (restartCancel_readyKeptStage hRings hT)
+                  (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage _ vtid.val))
               · exact readyKeptStage.refl _
     all_goals try cases hStep
   case tcbSetPriority =>

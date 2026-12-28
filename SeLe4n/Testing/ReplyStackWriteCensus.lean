@@ -341,6 +341,10 @@ def chainNeutralConstructors : List (Name × String) :=
       "a footprint: builds the suspend's intermediate states only to read the cores the release removal purges from, and returns those cores; stores nothing")
   , (`SeLe4n.Kernel.Lifecycle.Suspend.suspendPerform,
       "the admitted suspend: the notification wait's cancel in its slots or the specification's cancel and revert (`suspendCancelRevert`, through `cancelIpcKeepingContexts`, whose reply arm's chain writes are the registered head cut and frame cut), the deschedule, the TCB's state, `tcbReleaseRemove`'s purge (release links alone) and the yield cancel; its own body builds no chain-bearing record")
+  , (`SeLe4n.Kernel.Lifecycle.Suspend.restartCancel,
+      "seL4-MCS `restart`'s `cancelIPC` on a blocked thread: `cancelIpcKeepingContexts` (whose reply arm's chain writes are the registered head cut and frame cut), then the TCB's pending state and `threadState`; its own body builds no chain-bearing record")
+  , (`SeLe4n.Kernel.Lifecycle.Suspend.restartCancelWrites,
+      "the compiled form of the same cancel (`restartCancelWrites_eq`), through the suspend's teardown state; same reason")
   , (`SeLe4n.Kernel.cancelReplyHolder,
       "a busy reply's holder cancelled by a receive (seL4-MCS `receiveIPC`'s `cancelIPC(replyTCB)`): the specification's cancel and revert (`suspendCancelRevert`, through `cancelIpcKeepingContexts`, whose reply arm's chain writes are the registered head cut and frame cut) and the holder's `threadState`; its own body builds no chain-bearing record")
   , (`SeLe4n.Kernel.timerTickBudgetOnCore,

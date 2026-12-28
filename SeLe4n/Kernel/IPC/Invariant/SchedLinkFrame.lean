@@ -528,15 +528,6 @@ end SchedLinkFrame
 
 namespace SchedLinkFrame
 
-/-- A step that writes run-queue links and the scheduler's other fields alone. -/
-theorem descheduleAt (st : SystemState) (t : SeLe4n.ThreadId) (p : Option CoreId) :
-    SchedLinkFrame st (SeLe4n.Kernel.descheduleAt st t p) := by
-  cases p with
-  | none => exact .refl st
-  | some c =>
-    exact of_agreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks st t c)
-      (removeRunnableOnCore_releaseSlots st t c)
-
 theorem descheduleAtPlacement (st : SystemState) (t : SeLe4n.ThreadId) :
     SchedLinkFrame st (SeLe4n.Kernel.descheduleAtPlacement st t) :=
   of_agreeOffRunLinks (descheduleAtPlacement_objectsAgreeOffRunLinks st t)
