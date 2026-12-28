@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import SeLe4n.Platform.Boot.HardwareMemory
-import SeLe4n.Kernel.Lifecycle.Invariant.RetypePages
+import SeLe4n.Kernel.Lifecycle.Invariant.CarvePlacement
 import SeLe4n.Kernel.MappingRecordStage.PageSteps
 
 /-!
@@ -234,6 +234,22 @@ theorem bootFromPlatformCheckedStartedFor_retypeHandOutOwnsNoPage
     (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist)
     (src : CSpaceAddr) : retypeHandOutOwnsNoPage ist.state src := by
   intro _ utId ut _ _ hu _ _ a ha1 ha2 ⟨oid, o, p, hO, hp, hw⟩
+  obtain ⟨e, he, hE⟩ := bootFromPlatformCheckedStartedFor_untyped_of_config cores config ist h
+    utId ut hu
+  obtain ⟨hEnd, hCl⟩ := bootFromPlatformCheckedStartedFor_ownedPagesClear cores config ist h
+    oid o p hO hp
+  have hc := hCl e he ut hE
+  have hB := page_bounds_of_offset hw hEnd
+  omega
+
+/-- **WS-UC UC8: the carve placement holds at boot** — no page an object owns
+meets any untyped the started boot holds, and no untyped records a child. -/
+theorem bootFromPlatformCheckedStartedFor_carvePlacement
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    carvePlacement ist.state := by
+  refine ⟨fun utId ut a hu _ ha1 ha2 ⟨oid, o, p, hO, hp, hw⟩ => ?_,
+    (bootFromPlatformCheckedStartedFor_untypedMemoryInvariant cores config ist h).2.1⟩
   obtain ⟨e, he, hE⟩ := bootFromPlatformCheckedStartedFor_untyped_of_config cores config ist h
     utId ut hu
   obtain ⟨hEnd, hCl⟩ := bootFromPlatformCheckedStartedFor_ownedPagesClear cores config ist h
