@@ -18,6 +18,28 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 set_option maxHeartbeats 600000 in
+@[simp] theorem completeYieldFrom_physicalWrites (st : SystemState) (a1) :
+    (SeLe4n.Kernel.completeYieldFrom st a1).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.completeYieldFrom; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem completeYieldFrom_physicalWritesDrained (st : SystemState) (a1) :
+    (SeLe4n.Kernel.completeYieldFrom st a1).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.completeYieldFrom; ledger_pure
+
+set_option maxHeartbeats 600000 in
+theorem cspaceLookupSlot_physicalWrites {st st' : SystemState} {a0 r0}
+    (h : SeLe4n.Kernel.cspaceLookupSlot a0 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.cspaceLookupSlot at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceLookupSlot_physicalWrites (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+theorem cspaceLookupSlot_physicalWritesDrained {st st' : SystemState} {a0 r0}
+    (h : SeLe4n.Kernel.cspaceLookupSlot a0 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.cspaceLookupSlot at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceLookupSlot_physicalWritesDrained (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
 theorem cspaceCopy_physicalWrites {st st' : SystemState} {a0 a1 a2 r0}
     (h : SeLe4n.Kernel.cspaceCopy a0 a1 a2 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.cspaceCopy at h; ledger_ok h
@@ -90,17 +112,5 @@ theorem declassifyObjectFromCore_physicalWritesDrained {st st' : SystemState} {a
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (declassifyObjectFromCore_physicalWritesDrained (by assumption)) ?_)
 
 -- SKIP SeLe4n.Kernel.dispatchCapabilityOnly ['decoded cap tid executingCore', '999', 'other:Option (SeLe4n.Model.Kernel Unit)']
-
-set_option maxHeartbeats 600000 in
-theorem cspaceCopyChecked_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.cspaceCopyChecked a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.cspaceCopyChecked at h; ledger_ok h
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceCopyChecked_physicalWrites (by assumption)) ?_)
-
-set_option maxHeartbeats 600000 in
-theorem cspaceCopyChecked_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.cspaceCopyChecked a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.cspaceCopyChecked at h; ledger_ok h
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceCopyChecked_physicalWritesDrained (by assumption)) ?_)
 
 end SeLe4n.Kernel.LedgerKept

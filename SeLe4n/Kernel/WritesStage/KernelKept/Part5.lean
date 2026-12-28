@@ -18,6 +18,18 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 set_option maxHeartbeats 600000 in
+theorem cspaceCopyChecked_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 r0}
+    (h : SeLe4n.Kernel.cspaceCopyChecked a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.cspaceCopyChecked at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceCopyChecked_physicalWrites (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+theorem cspaceCopyChecked_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 a3 r0}
+    (h : SeLe4n.Kernel.cspaceCopyChecked a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.cspaceCopyChecked at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceCopyChecked_physicalWritesDrained (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
 @[simp] theorem writeCallReturnWord_physicalWrites (st : SystemState) (a1 a2) :
     (SeLe4n.Kernel.Architecture.writeCallReturnWord st a1 a2).physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.Architecture.writeCallReturnWord; ledger_pure

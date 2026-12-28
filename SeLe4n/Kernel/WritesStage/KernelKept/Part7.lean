@@ -18,16 +18,6 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 set_option maxHeartbeats 600000 in
-@[simp] theorem removeFromEndpointWaitQueue_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.removeFromEndpointWaitQueue st a1).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.removeFromEndpointWaitQueue; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem removeFromEndpointWaitQueue_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.removeFromEndpointWaitQueue st a1).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.removeFromEndpointWaitQueue; ledger_pure
-
-set_option maxHeartbeats 600000 in
 @[simp] theorem discardPendingFault_physicalWrites (st : SystemState) (a1) :
     (SeLe4n.Kernel.discardPendingFault st a1).physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.discardPendingFault; ledger_pure
@@ -104,5 +94,33 @@ macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (sched
 -- SKIP schedContextUnbindNotificationObject ['MISSING']
 
 -- SKIP schedContextUnbindOnCore ['MISSING']
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextUnbindReply_physicalWrites (st : SystemState) (a1) :
+    (SeLe4n.Kernel.schedContextUnbindReply st a1).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.schedContextUnbindReply; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextUnbindReply_physicalWritesDrained (st : SystemState) (a1) :
+    (SeLe4n.Kernel.schedContextUnbindReply st a1).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.schedContextUnbindReply; ledger_pure
+
+-- SKIP schedContextUnbindThreadObjectOnCore ['MISSING']
+
+-- SKIP schedContextYieldToOnCore ['MISSING']
+
+-- SKIP schedControlConfigure ['MISSING']
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem setYieldLink_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.setYieldLink st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.setYieldLink; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem setYieldLink_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.setYieldLink st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.setYieldLink; ledger_pure
+
+-- SKIP settleReturnedContext ['MISSING']
 
 end SeLe4n.Kernel.LedgerKept

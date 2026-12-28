@@ -18,16 +18,6 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 set_option maxHeartbeats 600000 in
-@[simp] theorem replenishOnCore_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.replenishOnCore st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.replenishOnCore; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem replenishOnCore_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.replenishOnCore st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.replenishOnCore; ledger_pure
-
-set_option maxHeartbeats 600000 in
 @[simp] theorem spendBudgetOnCore_physicalWrites (st : SystemState) (a1 a2 a3 a4 a5 a6 a7) :
     (SeLe4n.Kernel.spendBudgetOnCore st a1 a2 a3 a4 a5 a6 a7).physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.spendBudgetOnCore; ledger_pure
@@ -36,6 +26,56 @@ set_option maxHeartbeats 600000 in
 @[simp] theorem spendBudgetOnCore_physicalWritesDrained (st : SystemState) (a1 a2 a3 a4 a5 a6 a7) :
     (SeLe4n.Kernel.spendBudgetOnCore st a1 a2 a3 a4 a5 a6 a7).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.spendBudgetOnCore; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem budgetExhaustOnCore_physicalWrites (st : SystemState) (a1 a2 a3 a4 a5 a6 a7) :
+    (SeLe4n.Kernel.budgetExhaustOnCore st a1 a2 a3 a4 a5 a6 a7).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.budgetExhaustOnCore; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem budgetExhaustOnCore_physicalWritesDrained (st : SystemState) (a1 a2 a3 a4 a5 a6 a7) :
+    (SeLe4n.Kernel.budgetExhaustOnCore st a1 a2 a3 a4 a5 a6 a7).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.budgetExhaustOnCore; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem cutCancelledCallerHead_physicalWrites (st : SystemState) (a1) :
+    (SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead st a1).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem cutCancelledCallerHead_physicalWritesDrained (st : SystemState) (a1) :
+    (SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead st a1).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem Kernel_Lifecycle_Suspend_cancelIpcKeepingContexts_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem Kernel_Lifecycle_Suspend_cancelIpcKeepingContexts_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem cancelReplyHolder_physicalWrites (st : SystemState) (a1) :
+    (SeLe4n.Kernel.cancelReplyHolder st a1).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.cancelReplyHolder; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem cancelReplyHolder_physicalWritesDrained (st : SystemState) (a1) :
+    (SeLe4n.Kernel.cancelReplyHolder st a1).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.cancelReplyHolder; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem cancelRecvBusyReply_physicalWrites (st : SystemState) (a0 a1 a2 a3) :
+    (SeLe4n.Kernel.cancelRecvBusyReply a0 a1 a2 a3 st).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.cancelRecvBusyReply; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem cancelRecvBusyReply_physicalWritesDrained (st : SystemState) (a0 a1 a2 a3) :
+    (SeLe4n.Kernel.cancelRecvBusyReply a0 a1 a2 a3 st).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.cancelRecvBusyReply; ledger_pure
 
 set_option maxHeartbeats 600000 in
 @[simp] theorem cancelYieldFrom_physicalWrites (st : SystemState) (a1) :
@@ -58,37 +98,5 @@ set_option maxHeartbeats 600000 in
   unfold SeLe4n.Kernel.cancelYieldTo; ledger_pure
 
 -- SKIP clearStashStage ['MISSING']
-
-set_option maxHeartbeats 600000 in
-theorem clearWokenReceiverStash_physicalWrites {st st' : SystemState} {a0 r0}
-    (h : SeLe4n.Kernel.clearWokenReceiverStash a0 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.clearWokenReceiverStash at h; ledger_ok h
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (clearWokenReceiverStash_physicalWrites (by assumption)) ?_)
-
-set_option maxHeartbeats 600000 in
-theorem clearWokenReceiverStash_physicalWritesDrained {st st' : SystemState} {a0 r0}
-    (h : SeLe4n.Kernel.clearWokenReceiverStash a0 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.clearWokenReceiverStash at h; ledger_ok h
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (clearWokenReceiverStash_physicalWritesDrained (by assumption)) ?_)
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem schedContextBindPerform_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.SchedContextOps.schedContextBindPerform st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.SchedContextOps.schedContextBindPerform; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem schedContextBindPerform_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.SchedContextOps.schedContextBindPerform st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.SchedContextOps.schedContextBindPerform; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem maybeDonateSchedContext_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.maybeDonateSchedContext st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.maybeDonateSchedContext; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem maybeDonateSchedContext_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.maybeDonateSchedContext st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.maybeDonateSchedContext; ledger_pure
 
 end SeLe4n.Kernel.LedgerKept

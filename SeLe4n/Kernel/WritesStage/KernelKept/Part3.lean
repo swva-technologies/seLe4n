@@ -18,6 +18,38 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 set_option maxHeartbeats 600000 in
+theorem clearWokenReceiverStash_physicalWrites {st st' : SystemState} {a0 r0}
+    (h : SeLe4n.Kernel.clearWokenReceiverStash a0 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.clearWokenReceiverStash at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (clearWokenReceiverStash_physicalWrites (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+theorem clearWokenReceiverStash_physicalWritesDrained {st st' : SystemState} {a0 r0}
+    (h : SeLe4n.Kernel.clearWokenReceiverStash a0 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.clearWokenReceiverStash at h; ledger_ok h
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (clearWokenReceiverStash_physicalWritesDrained (by assumption)) ?_)
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextBindPerform_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.SchedContextOps.schedContextBindPerform st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.SchedContextOps.schedContextBindPerform; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem schedContextBindPerform_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.SchedContextOps.schedContextBindPerform st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.SchedContextOps.schedContextBindPerform; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem maybeDonateSchedContext_physicalWrites (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.maybeDonateSchedContext st a1 a2).physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.maybeDonateSchedContext; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem maybeDonateSchedContext_physicalWritesDrained (st : SystemState) (a1 a2) :
+    (SeLe4n.Kernel.maybeDonateSchedContext st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.maybeDonateSchedContext; ledger_pure
+
+set_option maxHeartbeats 600000 in
 @[simp] theorem schedContextReturnPerform_physicalWrites (st : SystemState) (a1 a2) :
     (SeLe4n.Kernel.schedContextReturnPerform st a1 a2).physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.schedContextReturnPerform; ledger_pure
@@ -68,27 +100,5 @@ set_option maxHeartbeats 600000 in
 @[simp] theorem setConsumed_physicalWritesDrained (st : SystemState) (a1 a2 a3) :
     (SeLe4n.Kernel.setConsumed st a1 a2 a3).physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.setConsumed; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem completeYieldFrom_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.completeYieldFrom st a1).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.completeYieldFrom; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem completeYieldFrom_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.completeYieldFrom st a1).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.completeYieldFrom; ledger_pure
-
-set_option maxHeartbeats 600000 in
-theorem cspaceLookupSlot_physicalWrites {st st' : SystemState} {a0 r0}
-    (h : SeLe4n.Kernel.cspaceLookupSlot a0 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.cspaceLookupSlot at h; ledger_ok h
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceLookupSlot_physicalWrites (by assumption)) ?_)
-
-set_option maxHeartbeats 600000 in
-theorem cspaceLookupSlot_physicalWritesDrained {st st' : SystemState} {a0 r0}
-    (h : SeLe4n.Kernel.cspaceLookupSlot a0 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.cspaceLookupSlot at h; ledger_ok h
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceLookupSlot_physicalWritesDrained (by assumption)) ?_)
 
 end SeLe4n.Kernel.LedgerKept

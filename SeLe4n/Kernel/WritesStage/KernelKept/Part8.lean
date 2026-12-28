@@ -18,34 +18,6 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 set_option maxHeartbeats 600000 in
-@[simp] theorem schedContextUnbindReply_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.schedContextUnbindReply st a1).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.schedContextUnbindReply; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem schedContextUnbindReply_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.schedContextUnbindReply st a1).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.schedContextUnbindReply; ledger_pure
-
--- SKIP schedContextUnbindThreadObjectOnCore ['MISSING']
-
--- SKIP schedContextYieldToOnCore ['MISSING']
-
--- SKIP schedControlConfigure ['MISSING']
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem setYieldLink_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.setYieldLink st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.setYieldLink; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem setYieldLink_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.setYieldLink st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.setYieldLink; ledger_pure
-
--- SKIP settleReturnedContext ['MISSING']
-
-set_option maxHeartbeats 600000 in
 @[simp] theorem sliceExpireOnCore_physicalWrites (st : SystemState) (a1 a2 a3 a4) :
     (SeLe4n.Kernel.sliceExpireOnCore st a1 a2 a3 a4).physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.sliceExpireOnCore; ledger_pure
@@ -60,6 +32,16 @@ set_option maxHeartbeats 600000 in
 -- SKIP suspendThreadOnCore ['MISSING']
 
 -- SKIP SeLe4n.Kernel.timeoutThread ['endpointId isReceiveQ tid executingCore st', '4', 'exOther']
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem timerTickBudgetOnCore_physicalWrites (st : SystemState) (a1 a2 a3 a4) :
+    (SeLe4n.Kernel.timerTickBudgetOnCore st a1 a2 a3 a4).1.physicalWrites = st.physicalWrites := by
+  unfold SeLe4n.Kernel.timerTickBudgetOnCore; ledger_pure
+
+set_option maxHeartbeats 600000 in
+@[simp] theorem timerTickBudgetOnCore_physicalWritesDrained (st : SystemState) (a1 a2 a3 a4) :
+    (SeLe4n.Kernel.timerTickBudgetOnCore st a1 a2 a3 a4).1.physicalWritesDrained = st.physicalWritesDrained := by
+  unfold SeLe4n.Kernel.timerTickBudgetOnCore; ledger_pure
 
 set_option maxHeartbeats 600000 in
 theorem unbindNotification_physicalWrites {st st' : SystemState} {a0 r0}
