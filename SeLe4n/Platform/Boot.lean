@@ -9016,6 +9016,214 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedRegionsFit
     (config.wellFormed_untypedPlacementRespected
       (bootFromPlatformCheckedWithIdleThreadsFor_ok_checks cores config ist h).1) e he ut hE
 
+/-! ### WS-UC UC8: every page a boot object owns lies clear of every boot untyped
+
+The retype's premise that the bytes it hands out lie in no page an object owns
+(`retypeHandOutOwnsNoPage`) holds at boot because each page a boot object can
+own is placed clear of every configured untyped by a boot check: a configured
+root's table page is a page of the pool, inside the kernel's reserved extent
+(`bootRootTablesPlaced`, `untypedClearOfKernel`); a page the kernel's boot root
+maps is listed in its window (`untypedClearOfBootRoot`); and the root server's
+four pages lie in its reservation (`rootServerMemoryPlaced`).  Each also ends
+inside the address space, so a byte's offset from it never wraps. -/
+
+/-- **A page clear of every boot untyped**: it ends inside the address space
+and overlaps no configured untyped. -/
+def bootPageClear (config : PlatformConfig) (p : SeLe4n.PAddr) : Prop :=
+  p.toNat + SeLe4n.pageBytes ≤ 2 ^ 64 ∧
+    ∀ e ∈ config.initialObjects, ∀ ut, e.obj = .untyped ut →
+      p.toNat + SeLe4n.pageBytes ≤ ut.regionBase.toNat ∨
+        ut.regionBase.toNat + ut.regionSize ≤ p.toNat
+
+/-- A well-formed config places its root server. -/
+theorem PlatformConfig.wellFormed_rootServerPlaced (config : PlatformConfig)
+    (h : config.wellFormed = true) : rootServerPlaced config = true := by
+  simp_all only [PlatformConfig.wellFormed, Bool.and_eq_true]
+
+/-- The placement facts of one configured untyped. -/
+private theorem untypedPlacementRespected_entry {config : PlatformConfig}
+    (h : untypedPlacementRespected config = true) {e : ObjectEntry} (he : e ∈ config.initialObjects)
+    {ut : UntypedObject} (hO : e.obj = .untyped ut) :
+    untypedClearOfKernel config.machineConfig ut = true ∧
+      untypedClearOfBootRoot config ut = true := by
+  simp only [untypedPlacementRespected, Bool.and_eq_true, List.all_eq_true] at h
+  have hE := h.1 e he
+  rw [hO] at hE
+  simp only [Bool.and_eq_true] at hE
+  exact ⟨hE.1.1.1.2, hE.1.2⟩
+
+/-- **A page of the table-page pool is clear**: it is page aligned inside the
+kernel's reserved extent, which no untyped overlaps. -/
+theorem bootPageClear_of_pool {config : PlatformConfig} (hWf : config.wellFormed = true)
+    {p : SeLe4n.PAddr} (hp : p ∈ config.machineConfig.bootTablePool) : bootPageClear config p := by
+  have h7 := config.wellFormed_bootRootTablesPlaced hWf
+  have hPl := config.wellFormed_untypedPlacementRespected hWf
+  unfold bootRootTablesPlaced at h7
+  simp only [Bool.and_eq_true, List.all_eq_true] at h7
+  have hAdm := h7.2 p hp
+  unfold bootTablePoolPageAdmissible at hAdm
+  simp only [Bool.and_eq_true, beq_iff_eq, List.any_eq_true, decide_eq_true_eq] at hAdm
+  obtain ⟨hAl, k, hk, hkb, hke⟩ := hAdm
+  have hlt : p.toNat < 2 ^ 64 := SeLe4n.PAddr.val_lt p
+  have hPB : SeLe4n.pageBytes = 4096 := rfl
+  refine ⟨by omega, fun e he ut hO => ?_⟩
+  have hK := List.all_eq_true.mp (untypedPlacementRespected_entry hPl he hO).1 k hk
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at hK
+  unfold SeLe4n.MemoryRegion.endAddr at hke hK
+  omega
+
+/-- **A configured root's table page is clear**: it is a page of the pool. -/
+theorem bootPageClear_of_configuredRoot {config : PlatformConfig} (hWf : config.wellFormed = true)
+    {e : ObjectEntry} (he : e ∈ config.initialObjects) {r : VSpaceRoot}
+    (hO : e.obj = .vspaceRoot r) {p : SeLe4n.PAddr} (hp : r.tableBase = some p) :
+    bootPageClear config p := by
+  have h7 := config.wellFormed_bootRootTablesPlaced hWf
+  unfold bootRootTablesPlaced at h7
+  simp only [Bool.and_eq_true, List.all_eq_true] at h7
+  have hMem : r.tableBase ∈ configuredRootTableBases config := by
+    unfold configuredRootTableBases
+    exact List.mem_filterMap.mpr ⟨e, he, by rw [hO]⟩
+  have hIn := h7.1.1 _ hMem
+  rw [hp] at hIn
+  simp only [Option.any_some, List.contains_iff_mem] at hIn
+  exact bootPageClear_of_pool hWf hIn
+
+/-- **A page the kernel's boot root maps is clear**: it is below `2 ^ 40` and
+listed in the root's window, which no untyped overlaps. -/
+theorem bootPageClear_of_bootRoot {config : PlatformConfig} (hWf : config.wellFormed = true)
+    {entry : BootVSpaceRootEntry} (hE : config.bootVSpaceRoot = some entry)
+    {v : SeLe4n.VAddr} {p : SeLe4n.PAddr} {perms : PagePermissions}
+    (hp : entry.root.mappings.get? v = some (p, perms)) : bootPageClear config p := by
+  have hPl := config.wellFormed_untypedPlacementRespected hWf
+  have hBelowPhys := (entry.hTranslations.2 v p perms hp).2.1
+  have hW := entry.hWindow v p perms hp
+  have hPB : SeLe4n.pageBytes = 4096 := rfl
+  refine ⟨by omega, fun e he ut hO => ?_⟩
+  have hC := (untypedPlacementRespected_entry hPl he hO).2
+  unfold untypedClearOfBootRoot at hC
+  rw [hE] at hC
+  have := List.all_eq_true.mp hC p hW
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at this
+  exact this
+
+/-- **The root server's pages are clear**: they lie in its reservation, which no
+untyped overlaps, inside a RAM region the checked boot bounds below `2 ^ 48`. -/
+theorem bootPageClear_of_rootServer {config : PlatformConfig} {ist : IntermediateState}
+    (hOk : bootFromPlatformChecked config = .ok ist) {r : RootServerReservation}
+    (hr : config.rootServer = some r) {l : Nat} (hl : l < rootServerPages) :
+    bootPageClear config (r.pageAddr l) := by
+  have hWf := (bootFromPlatformChecked_ok_shape config ist hOk).1
+  have hMcWf := bootFromPlatformChecked_ok_implies_machineConfigWellFormed config ist hOk
+  have hW48 := bootFromPlatformChecked_ok_implies_physicalAddressWidth_bound config ist hOk
+  have hPl := config.wellFormed_rootServerPlaced hWf
+  unfold rootServerPlaced at hPl
+  rw [hr] at hPl
+  simp only [Bool.and_eq_true] at hPl
+  have hMem := hPl.1.1.1
+  unfold rootServerMemoryPlaced at hMem
+  simp only [Bool.and_eq_true, List.all_eq_true, List.any_eq_true, beq_iff_eq,
+    decide_eq_true_eq] at hMem
+  obtain ⟨⟨⟨⟨⟨-, ⟨reg, hreg, ⟨-, -⟩, hEnd⟩⟩, hUt⟩, -⟩, -⟩, -⟩ := hMem
+  unfold SeLe4n.MachineConfig.wellFormed at hMcWf
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hMcWf
+  have hRegEnd := hMcWf.2 reg hreg
+  have hPow : 2 ^ config.machineConfig.physicalAddressWidth ≤ 2 ^ 48 :=
+    Nat.pow_le_pow_right (by decide) hW48
+  have hPB : SeLe4n.pageBytes = 4096 := rfl
+  have hRB : rootServerReserveBytes = 4 * 4096 := rfl
+  have hRP : rootServerPages = 4 := rfl
+  have hAddr : (r.pageAddr l).toNat = r.base.toNat + l * SeLe4n.pageBytes := by
+    unfold RootServerReservation.pageAddr
+    simp only [SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, SeLe4n.PAddr.val, UInt64.toNat_ofNat']
+    apply Nat.mod_eq_of_lt
+    rw [hPB]; rw [hRB] at hEnd; rw [hRP] at hl
+    show r.base.toNat + l * 4096 < 2 ^ 64
+    omega
+  rw [hRB] at hEnd; rw [hRP] at hl
+  refine ⟨by rw [hAddr, hPB]; omega, fun e he ut hO => ?_⟩
+  have := hUt e he
+  rw [hO] at this
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at this
+  rw [hAddr, hPB]
+  rw [hRB] at this
+  omega
+
+/-- **The pages the checked boot's objects own are clear**: it holds no frame
+and no page table, and each address space it holds — a configured root or the
+kernel's — names a clear table page, if any, and maps only clear pages. -/
+theorem bootFromPlatformChecked_ok_pagesClear (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
+    (oid : SeLe4n.ObjId) (o : KernelObject) (hO : ist.state.objects[oid]? = some o) :
+    (∀ f, o ≠ .frame f) ∧ (∀ t, o ≠ .pageTable t) ∧
+      ∀ r, o = .vspaceRoot r → (∀ p, r.tableBase = some p → bootPageClear config p) ∧
+        ∀ v p perms, r.mappings.get? v = some (p, perms) → bootPageClear config p := by
+  obtain ⟨hWf, hSafe, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
+  have hCfg : ∀ o, (bootFromPlatform config).state.objects[oid]? = some o →
+      (∀ f, o ≠ .frame f) ∧ (∀ t, o ≠ .pageTable t) ∧
+        ∀ r, o = .vspaceRoot r → (∀ p, r.tableBase = some p → bootPageClear config p) ∧
+          ∀ v p perms, r.mappings.get? v = some (p, perms) → bootPageClear config p := by
+    intro o hB
+    obtain ⟨e, he, -, rfl⟩ := bootFromPlatform_objects_of_config config oid o hB
+    have hS := List.all_eq_true.mp hSafe e he
+    refine ⟨bootSafeObjectCheck_not_frame _ hS, bootSafeObjectCheck_not_pageTable _ hS,
+      fun r hr => ⟨fun p hp => bootPageClear_of_configuredRoot hWf he hr hp,
+        fun v p perms hp => ?_⟩⟩
+    rw [e.hMappings r hr v] at hp
+    cases hp
+  rcases hShape with ⟨_, rfl⟩ | ⟨entry, hE, rfl⟩
+  · rw [bootEnableInterruptsOp_objects_eq] at hO
+    exact hCfg o hO
+  · rw [bootEnableInterruptsOp_objects_eq] at hO
+    by_cases hEq : entry.id = oid
+    · subst hEq
+      rw [installBootVSpaceRoot_objects_lookup] at hO
+      cases hO
+      have hGate := (bootFromPlatformChecked_ok_vspaceGates config _ h).2
+      unfold bootVSpaceRootSafe at hGate
+      rw [hE] at hGate
+      have hNo := SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTablePage hGate
+      refine ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun r hr => ?_⟩
+      cases hr
+      exact ⟨fun p hp => (by rw [hNo] at hp; cases hp),
+        fun v p perms hp => bootPageClear_of_bootRoot hWf hE hp⟩
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hO
+      exact hCfg o hO
+
+/-- **...and the idle store keeps them so**: an idle thread owns no page. -/
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_pagesClear
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist)
+    (oid : SeLe4n.ObjId) (o : KernelObject) (hO : ist.state.objects[oid]? = some o) :
+    (∀ f, o ≠ .frame f) ∧ (∀ t, o ≠ .pageTable t) ∧
+      ∀ r, o = .vspaceRoot r → (∀ p, r.tableBase = some p → bootPageClear config p) ∧
+        ∀ v p perms, r.mappings.get? v = some (p, perms) → bootPageClear config p := by
+  cases hChecked : bootFromPlatformChecked config with
+  | error e =>
+    rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config e hChecked] at h
+    cases h
+  | ok base =>
+    have hNd := bootFromPlatformCheckedWithIdleThreadsFor_ok_nodup cores config ist h
+    rw [bootFromPlatformCheckedWithIdleThreadsFor_map_ok cores config base hChecked
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_affinitiesDeclared cores config ist h)
+      hNd] at h
+    injection h with h
+    subst h
+    rcases foldl_storeIdleThread_objects_cases cores base oid o hO with hB | ⟨c, _, rfl⟩
+    · exact bootFromPlatformChecked_ok_pagesClear config base hChecked oid o hB
+    · exact ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e)⟩
+
+/-- **The idle-storing boot passed the checked boot**, which the root server's
+page placement reads. -/
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_checked
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist) :
+    ∃ base, bootFromPlatformChecked config = .ok base := by
+  cases hChecked : bootFromPlatformChecked config with
+  | error e =>
+    rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config e hChecked] at h
+    cases h
+  | ok base => exact ⟨base, rfl⟩
+
 /-- **WS-ZA ZA5.4 part 19**: **the idle-storing boot names each untyped from one
     slot at most** — the capability invariant's untyped-chain conjuncts at boot.
     Two slots naming one untyped are configured objects' slots, so the

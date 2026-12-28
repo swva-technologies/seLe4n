@@ -689,16 +689,21 @@ to a physical page under an epoch, and a frame owns the page at its base
 (`SystemState.liveMappingsRecorded`).  WS-SX SX43 (D72): and a frame's
 write-or-execute mode, which every mapping it records must be admitted by.  A
 frame's own epoch counter is not read: the map advances it and no record names
-it. -/
+it.  WS-UC UC8.2: and the page each table lives in (a root's table page, a page
+table's base) and an untyped's region (base, size, device flag), which the
+bytes required zero read (`clearedRequired`) and the pages a recorded store
+lands in. -/
 noncomputable def mappingView (o : KernelObject) :
     Option (SeLe4n.ASID × SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
       SeLe4n.GhostMap SeLe4n.VAddr UInt64 × Bool × TableEntries) ×
-      Option (SeLe4n.PAddr × Bool × Bool) × Option (Option PageTableInstall × TableEntries) :=
+      Option (SeLe4n.PAddr × Bool × Bool) × Option (Option PageTableInstall × TableEntries) ×
+      (Option SeLe4n.PAddr × Option (SeLe4n.PAddr × UInt64 × Bool)) :=
   match o with
-  | .vspaceRoot r => (some (r.asid, r.mappings, r.mappingEpochs, r.tableBased, r.topEntries), none, none)
-  | .frame f => (none, some (f.base, f.writeMode, f.executeMode), none)
-  | .pageTable t => (none, none, some (t.installedIn, t.entries))
-  | _ => (none, none, none)
+  | .vspaceRoot r => (some (r.asid, r.mappings, r.mappingEpochs, r.tableBased, r.topEntries), none, none, (r.tableBase, none))
+  | .frame f => (none, some (f.base, f.writeMode, f.executeMode), none, (none, none))
+  | .pageTable t => (none, none, some (t.installedIn, t.entries), (some t.base, none))
+  | .untyped ut => (none, none, none, (none, some (ut.regionBase, ut.regionSizeWord, ut.isDevice)))
+  | _ => (none, none, none, (none, none))
 
 /-- Clearing an object's derivation links keeps its table back-links. -/
 @[simp] theorem tableBackLinks_withoutLinks (o : KernelObject) :
