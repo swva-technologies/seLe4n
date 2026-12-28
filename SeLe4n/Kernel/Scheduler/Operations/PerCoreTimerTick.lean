@@ -43,8 +43,8 @@ invariant suite will consume:
 * **§4b — SM5.D.6** full per-core domain re-dispatch: `switchDomainOnCore` /
   `scheduleDomainOnCore` no-op / decrement / rotation / current-clearing +
   objects-`invExt` preservation (the domain-boundary counterparts of §2).
-* **§5 — SM5.D.2 / .9** `timerTickOnCore` semantics: idle case, the
-  no-global-timer-advance SMP property, `lastTimeoutErrors` clearing (SM5.D.9),
+* **§5 — SM5.D.2** `timerTickOnCore` semantics: idle case, the
+  no-global-timer-advance SMP property,
   the headline `timerTickOnCore_advances_per_core`, and the foundation invariant
   preservation (objects `invExt`, run-queue `wellFormed`).
 * **§6 — SM5.D.8** decidability witnesses for the SM5.D.10 unit tests.
@@ -79,7 +79,7 @@ lock-set footprint of `timerTickOnCore c`, over SM5.A's `LockKey` (extended at
 SM5.D.3 with the replenish-queue domain).
 
 The tick's *own* writes (the SM5.D.4 replenishment, SM5.D.6 domain accounting,
-SM5.D.5 budget tick on its non-timeout branches, and the SM5.D.2 reschedule) touch
+SM5.D.5 budget tick, and the SM5.D.2 reschedule) touch
 three lock domains on core `c`:
 * the RobinHood **object store** (write): CBS refills + budget/time-slice writes +
   the context save/restore on preemption all `objects.insert`.  Per SM3.A.10 the
@@ -97,19 +97,17 @@ So the static footprint is the three-lock set in plan §4.4 ascending order
 `[(objStore, .write), (runQueue c, .write), (replenishQueue c, .write)]`.
 
 **Dynamic wake extension (the honest footprint caveat).**  This static set is
-**not** the *complete* footprint.  Two of the tick's arms wake a thread on the
-**woken thread's own home core**, which the tick cannot name before it runs:
-the SM5.D.4 replenishment drain (`processOneReplenishmentOnCore → wakeThread`,
-placing via `determineTargetCore`) and the SM5.D.5 budget tick's
-bound-budget-exhausted branch (`timeoutBlockedThreads → timeoutThread`, likewise
-target-aware since PR #880 round 8).  Per plan §3.4 the timer lock-set is
+**not** the *complete* footprint.  The SM5.D.4 replenishment drain wakes a
+thread on the **woken thread's own home core** (`processOneReplenishmentOnCore →
+wakeThread`, placing via `determineTargetCore`), which the tick cannot name
+before it runs.  Per plan §3.4 the timer lock-set is
 "computed dynamically; lock-set may grow with the bound thread count": that
-extension is declared explicitly as `timerTickOnCoreTimeoutDynamicLockSet`, and
+extension is declared explicitly as `timerTickOnCoreWakeDynamicLockSet`, and
 the **complete** over-approximated footprint a bracket must acquire is
 `timerTickOnCoreCompleteLockSet` (below).
 
 **WS-RR RR7.39** widened both.  Until then the extension was the single
-`runQueue ⟨bootCoreId⟩`, on the grounds that the timeout paths were
+`runQueue ⟨bootCoreId⟩`, on the grounds that the wake paths were
 `bootCoreId`-pinned "pre-SM5.F" — true when it was written, false once SM5.F
 landed and PR #880 rounds 7 and 8 made the wakes target-aware.  A footprint that
 does not cover a write is a *false* footprint, so the extension is now **every**
@@ -215,7 +213,7 @@ theorem timerTickOnCoreLockSet_size_le_maxLockSetSize (c : CoreId) :
     (timerTickOnCoreLockSet c).length ≤ Concurrency.maxLockSetSize := by
   rw [timerTickOnCoreLockSet_length]; decide
 
--- ── SM5.D.3 (honest-footprint completion): the dynamic IPC-timeout extension + the
+-- ── SM5.D.3 (honest-footprint completion): the dynamic wake extension + the
 --    complete over-approximated lock-set ──
 
 /-- **WS-RR RR7.39**: every core's run-queue **write** lock, in `CoreId`-ascending
@@ -264,20 +262,17 @@ theorem allCoreRunQueueLockSegment_pairwise_le :
   simp only [List.map_map]
   decide
 
-/-- **WS-RR RR7.39 (the target-aware timeout / replenish footprint)**: the
-**additional** run-queue write locks the SM5.D.5 budget tick and the SM5.D.4
-replenishment drain take beyond the static `timerTickOnCoreLockSet` — **every**
-core's.
+/-- **WS-RR RR7.39 (the target-aware replenish footprint)**: the
+**additional** run-queue write locks the SM5.D.4 replenishment drain takes
+beyond the static `timerTickOnCoreLockSet` — **every** core's.
 
 ## Why every core, and not the boot core
 
 Until WS-RR RR7.39 this set was the single `runQueue ⟨bootCoreId⟩`, on the stated
-grounds that `timeoutThread`'s re-enqueue was "`bootCoreId`-pinned pre-SM5.F".  SM5.F landed and PR #880
-rounds 7 and 8 made both wake paths **target-aware**: the replenish drain's
-`processOneReplenishmentOnCore` calls `wakeThread`, which enqueues on
-`determineTargetCore` — the woken thread's `cpuAffinity`, hence an arbitrary core
-— and the bound-exhausted arm's `timeoutThread` does the same, its own comment
-saying in as many words "not the boot queue".  The declaration was not updated
+grounds that the tick's re-enqueues were "`bootCoreId`-pinned pre-SM5.F".  SM5.F
+landed and PR #880 rounds 7 and 8 made the wakes **target-aware**: the replenish
+drain's `processOneReplenishmentOnCore` calls `wakeThread`, which enqueues on
+`determineTargetCore` — the woken thread's `cpuAffinity`, hence an arbitrary core.  The declaration was not updated
 with the code, so a tick on core `c` could write `runQueue ⟨d⟩` for a `d` the
 footprint did not name.
 
@@ -312,33 +307,33 @@ A target-resolving footprint would buy back nothing until the object store is
 locked at finer than table granularity, which is the SM3.A.10 representation
 cut.  It is an optimisation to make *there*, not the correctness fix to make
 here. -/
-noncomputable def timerTickOnCoreTimeoutDynamicLockSet :
+noncomputable def timerTickOnCoreWakeDynamicLockSet :
     List (LockKey × Concurrency.AccessMode) :=
   allCoreRunQueueLockSegment
 
-/-- **WS-RR RR7.39**: the dynamic timeout extension is every core's run-queue
+/-- **WS-RR RR7.39**: the dynamic wake extension is every core's run-queue
 write lock.  (Before RR7.39 this said `[(runQueue ⟨bootCoreId⟩, .write)]`, which
 the target-aware wakes had made false.) -/
-theorem timerTickOnCoreTimeoutDynamicLockSet_eq :
-    timerTickOnCoreTimeoutDynamicLockSet = allCoreRunQueueLockSegment := rfl
+theorem timerTickOnCoreWakeDynamicLockSet_eq :
+    timerTickOnCoreWakeDynamicLockSet = allCoreRunQueueLockSegment := rfl
 
-/-- SM5.D.3: the dynamic timeout extension is write-only. -/
-theorem timerTickOnCoreTimeoutDynamicLockSet_write_only :
-    ∀ p ∈ timerTickOnCoreTimeoutDynamicLockSet, p.2 = Concurrency.AccessMode.write :=
+/-- SM5.D.3: the dynamic wake extension is write-only. -/
+theorem timerTickOnCoreWakeDynamicLockSet_write_only :
+    ∀ p ∈ timerTickOnCoreWakeDynamicLockSet, p.2 = Concurrency.AccessMode.write :=
   allCoreRunQueueLockSegment_write_only
 
-/-- **WS-RR RR7.39**: the timeout extension covers the wake target of *any*
+/-- **WS-RR RR7.39**: the wake extension covers the wake target of *any*
 thread — the statement the pre-RR7.39 single-boot-core set could not make, and
 the one the tick's target-aware wakes need. -/
-theorem timerTickOnCoreTimeoutDynamicLockSet_covers_any_target (d : CoreId) :
+theorem timerTickOnCoreWakeDynamicLockSet_covers_any_target (d : CoreId) :
     (LockKey.runQueue d, Concurrency.AccessMode.write)
-      ∈ timerTickOnCoreTimeoutDynamicLockSet :=
+      ∈ timerTickOnCoreWakeDynamicLockSet :=
   mem_allCoreRunQueueLockSegment d
 
 /-- WS-SM SM5.D.3 (the **complete** over-approximated footprint): the full set of
 locks a bracket must acquire for `timerTickOnCore c` — the object-store table
 write lock, **every** core's run-queue write lock (RR7.39: the tick's wakes are
-target-aware, see `timerTickOnCoreTimeoutDynamicLockSet`), and core `c`'s
+target-aware, see `timerTickOnCoreWakeDynamicLockSet`), and core `c`'s
 replenish-queue write lock.
 
 Ordered ascending in the SM5.A.2 ladder — object < runQueue (`CoreId`-ascending,
@@ -366,10 +361,10 @@ theorem timerTickOnCoreCompleteLockSet_contains_static (c : CoreId) :
   · exact List.mem_cons_of_mem _ (List.mem_append_left _ (mem_allCoreRunQueueLockSegment c))
   · exact List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_singleton.mpr rfl))
 
-/-- SM5.D.3: the complete footprint contains the dynamic timeout extension — now
+/-- SM5.D.3: the complete footprint contains the dynamic wake extension — now
 every core's run-queue write lock, not just the boot core's. -/
-theorem timerTickOnCoreCompleteLockSet_contains_timeout (c : CoreId) :
-    ∀ p ∈ timerTickOnCoreTimeoutDynamicLockSet, p ∈ timerTickOnCoreCompleteLockSet c := by
+theorem timerTickOnCoreCompleteLockSet_contains_wake (c : CoreId) :
+    ∀ p ∈ timerTickOnCoreWakeDynamicLockSet, p ∈ timerTickOnCoreCompleteLockSet c := by
   intro p hp
   exact List.mem_cons_of_mem _ (List.mem_append_left _ hp)
 
@@ -379,7 +374,7 @@ footprints already share the object-store **table** write lock.
 `LockKey.objStore` is a single key of the ghost lock table, not a per-core
 one — so two ticks on distinct cores exclude each other on it whatever
 their run-queue segments contain.  That is why widening the run-queue segment
-from two locks to every core (see `timerTickOnCoreTimeoutDynamicLockSet`) costs
+from two locks to every core (see `timerTickOnCoreWakeDynamicLockSet`) costs
 no achievable concurrency: the ticks were already fully serialised against one
 another, and the correction only stops the footprint from *lying* about which
 queues the tick writes.
@@ -518,12 +513,17 @@ domain unchanged — the pure decrement never rotates (rotation is
   simp [decrementDomainTimeOnCore, SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore]
 
 /-- WS-SM SM5.D.6: `decrementDomainTimeOnCore` decrements core `c`'s domain time by
-one (unconditionally — the pure non-boundary accounting advance; `scheduleDomainOnCore`
-invokes it only when `domainTimeRemainingOnCore c > 1`, so the result stays `≥ 1`). -/
-theorem decrementDomainTimeOnCore_decrements (st : SystemState) (c : CoreId) :
+one when any is left (the pure non-boundary accounting advance, a word decrement as
+seL4's `ksDomainTime--`; `scheduleDomainOnCore` invokes it only when
+`domainTimeRemainingOnCore c > 1`, so the result stays `≥ 1`). -/
+theorem decrementDomainTimeOnCore_decrements (st : SystemState) (c : CoreId)
+    (hPos : 0 < st.scheduler.domainTimeRemainingOnCore c) :
     (decrementDomainTimeOnCore st c).scheduler.domainTimeRemainingOnCore c
       = st.scheduler.domainTimeRemainingOnCore c - 1 := by
-  simp [decrementDomainTimeOnCore, SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self]
+  simp only [decrementDomainTimeOnCore, SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self]
+  rw [SchedulerState.domainTimeRemainingOnCore_eq_word] at hPos ⊢
+  rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+  simp
 
 /-- WS-SM SM5.D.6 (per-core independence): for a sibling core `c' ≠ c`,
 `decrementDomainTimeOnCore st c` leaves core `c'`'s domain-time slot unchanged. -/
@@ -545,7 +545,7 @@ theorem decrementDomainTimeOnCore_preserves_domainTimeRemainingPositiveOnCore
     (h : 1 < st.scheduler.domainTimeRemainingOnCore c) :
     domainTimeRemainingPositiveOnCore (decrementDomainTimeOnCore st c) c := by
   unfold domainTimeRemainingPositiveOnCore
-  rw [decrementDomainTimeOnCore_decrements]
+  rw [decrementDomainTimeOnCore_decrements st c (by omega)]
   omega
 
 -- ============================================================================
@@ -698,76 +698,12 @@ theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : Cor
     Bool.false_eq_true, ite_false]
 
 -- ============================================================================
--- §4  SM5.D.5 — Per-core budget tick (+ the IPC-timeout objects preservation
---      chain) + the headline `timerTickOnCore_preempts_local`
+-- §4  SM5.D.5 — Per-core budget tick + the headline `timerTickOnCore_preempts_local`
 -- ============================================================================
---
--- `timerTickBudgetOnCore`'s bound-budget-exhausted branch invokes the
--- cross-subsystem `timeoutBlockedThreads` (IPC endpoint dequeue).
--- To prove the per-core tick preserves the RobinHood object-store invariant
--- (`objects.invExt` — the security-critical structural invariant SM5.B/C also
--- proved), this section first establishes the (reusable, previously-missing)
--- preservation lemmas for that IPC-timeout chain:
--- `timeoutThread` → `timeoutBlockedThreads`.  Each step's only object writes are
--- `ObjectStore.insert`s (TCB / endpoint / SchedContext), all `invExt`-preserving.
--- The timeout wakes are target-aware since PR #880 round 8 (`timeoutThread`
--- wakes through `wakeThread` on the thread's home core), and since WS-ZA ZA6.2
--- each woken thread's home core is flagged (`markRescheduleTargets`), so its
--- `.reschedule` SGI is read off the flags with the drain's.
-
-/-- WS-SM SM5.D.5 (preservation): `timeoutThread` preserves the object-store
-invariant — its writes are endpointQueueRemove (preserves), the TCB `storeObject`
-(insert) and `ensureRunnable` (object-neutral). -/
-theorem timeoutThread_preserves_objects_invExt (epId : SeLe4n.ObjId) (isRecvQ : Bool)
-    (tid : SeLe4n.ThreadId) (execCore : CoreId) (st : SystemState)
-    (r : SystemState × Option (CoreId × SgiKind)) (hInv : st.objects.invExt)
-    (hStep : timeoutThread epId isRecvQ tid execCore st = .ok r) : r.1.objects.invExt := by
-  -- WS-OD OD1.2: the two object writes are the abort's, so this composes
-  -- `abortPendingIpcOnEndpoint_preserves_objects_invExt` rather than re-running
-  -- its case analysis; what is left here is the wake, which preserves
-  -- `invExt` on the state component.
-  unfold timeoutThread at hStep
-  split at hStep
-  · simp at hStep
-  · rename_i st2 hAbort
-    have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
-    exact wakeThread_preserves_objects_invExt _ _ execCore hInv2
-
-/-- WS-SM SM5.D.5 (preservation): `timeoutBlockedThreads` preserves the
-object-store invariant — each fold step either keeps the state or applies
-`timeoutThread` (which preserves it). -/
-theorem timeoutBlockedThreads_preserves_objects_invExt (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (execCore : CoreId) (hInv : st.objects.invExt) :
-    (timeoutBlockedThreads st scId execCore).1.objects.invExt := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  generalize (schedContextTimeoutThreads st scId) = tids
-  have hAccInv : ((st, ([] : List TimeoutError),
-      ([] : List (CoreId × SgiKind)))).1.objects.invExt := hInv
-  generalize ((st, ([] : List TimeoutError),
-      ([] : List (CoreId × SgiKind)))) = acc at hAccInv ⊢
-  induction tids generalizing acc with
-  | nil => exact hAccInv
-  | cons hd tl ih =>
-      rw [List.foldl_cons]
-      apply ih
-      obtain ⟨st', errs, sgis⟩ := acc
-      simp only at hAccInv ⊢
-      split
-      · rename_i tcb _
-        rcases hbi : tcbBlockingInfo tcb with _ | ⟨epId, isRecvQ⟩
-        · exact hAccInv
-        · dsimp only
-          split
-          · next r h => exact timeoutThread_preserves_objects_invExt _ _ _ _ _ _ hAccInv h
-          · exact hAccInv
-      · exact hAccInv
 
 /-- WS-SM SM5.D.5 (preservation): the per-core budget tick preserves the
 object-store invariant in every OK branch — each writes only `ObjectStore.insert`s
-(TCB reset / SchedContext budget) plus, in the budget-exhausted branch, the
-`timeoutBlockedThreads` call (preserved above). -/
+(TCB reset / SchedContext budget, the exhausted branch's spend). -/
 theorem timerTickBudgetOnCore_preserves_objects_invExt (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (st' : SystemState) (b : Bool)
     (hInv : st.objects.invExt)
@@ -785,14 +721,13 @@ theorem timerTickBudgetOnCore_preserves_objects_invExt (st : SystemState) (c : C
       obtain ⟨hst, _⟩ := hStep; subst hst
       exact ObjectStore.invExt_insert st.objects _ _ hInv
   all_goals
-    -- bound + donated (identical: SchedContext insert, exhausted ⇒ + timeout);
+    -- bound + donated (identical: SchedContext insert, or the exhausting spend);
     -- a context the store does not hold is charged nothing
     split at hStep
     · split at hStep
       · simp only [Prod.mk.injEq] at hStep
         obtain ⟨hst, _⟩ := hStep; subst hst
-        apply timeoutBlockedThreads_preserves_objects_invExt
-        rw [markKeyChangeFor_objects]
+        rw [budgetExhaustOnCore, markKeyChangeFor_objects]
         exact spendBudgetOnCore_objects_invExt _ _ _ _ _ _ _ _ hInv
       · simp only [Prod.mk.injEq] at hStep
         obtain ⟨hst, _⟩ := hStep; subst hst
@@ -1013,9 +948,9 @@ theorem scheduleEffectiveOnCore_preserves_objects_invExt (st : SystemState) (c :
 /-- WS-SM SM5.D.6: in single-domain mode (`domainSchedule = []`) the per-core
 domain switch is a no-op. -/
 theorem switchDomainOnCore_singleDomain_noop (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule = []) :
+    (hSched : st.scheduler.domainSchedule.toList = []) :
     switchDomainOnCore st c = .ok st := by
-  unfold switchDomainOnCore; rw [hSched]
+  rw [switchDomainOnCore_eq_state]; rw [switchDomainOnCoreState_nil _ _ hSched]
 
 /-- WS-SM SM5.D.6 (preservation): `switchDomainOnCore` preserves the RobinHood
 object-store invariant.  The empty-schedule case is the identity; the domain-
@@ -1024,32 +959,28 @@ which preserves `invExt`) plus scheduler-field slots. -/
 theorem switchDomainOnCore_preserves_objects_invExt (st : SystemState) (c : CoreId)
     (st' : SystemState) (hInv : st.objects.invExt)
     (hStep : switchDomainOnCore st c = .ok st') : st'.objects.invExt := by
-  unfold switchDomainOnCore at hStep
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => rw [hcase] at hStep; simp only [Except.ok.injEq] at hStep; subst hStep; exact hInv
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact hInv
   | cons hd tl =>
-    rw [hcase] at hStep; dsimp only at hStep
-    split at hStep
-    · simp at hStep
-    · simp only [Except.ok.injEq] at hStep; subst hStep
-      exact requeueOutgoingOnCore_objects_invExt st c hInv
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    exact requeueOutgoingOnCore_objects_invExt st c hInv
 
 /-- WS-SM SM5.D.6: a successful per-core domain switch on a non-empty schedule
 clears `currentOnCore c` (the outgoing thread is preempted and re-enqueued before
 the next domain's selection picks a fresh current). -/
 theorem switchDomainOnCore_sets_currentOnCore_none (st : SystemState) (c : CoreId)
     (st' : SystemState) (hStep : switchDomainOnCore st c = .ok st')
-    (hSched : st.scheduler.domainSchedule ≠ []) :
+    (hSched : st.scheduler.domainSchedule.toList ≠ []) :
     st'.scheduler.currentOnCore c = none := by
-  unfold switchDomainOnCore at hStep
-  cases hcase : st.scheduler.domainSchedule with
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
-    rw [hcase] at hStep; dsimp only at hStep
-    split at hStep
-    · simp at hStep
-    · simp only [Except.ok.injEq] at hStep; subst hStep
-      simp [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    simp [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
         SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
         SchedulerState.setActiveDomainOnCore_currentOnCore,
         SchedulerState.setCurrentOnCore_currentOnCore_self]
@@ -1059,21 +990,17 @@ domain to the domain of the next schedule entry (the per-core domain rotation
 that gives multi-domain SMP scheduling its round-robin shape). -/
 theorem switchDomainOnCore_rotates (st : SystemState) (c : CoreId) (st' : SystemState)
     (entry : DomainScheduleEntry)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hLookup : st.scheduler.domainSchedule.toList[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.activeDomainOnCore c = DomainScheduleEntry.domain entry := by
-  unfold switchDomainOnCore at hStep
-  cases hcase : st.scheduler.domainSchedule with
+  rw [switchDomainOnCore_eq_state] at hStep
+  cases hStep
+  cases hcase : st.scheduler.domainSchedule.toList with
   | nil => exact absurd hcase hSched
   | cons hd tl =>
-    rw [hcase] at hStep
-    dsimp only at hStep
-    simp only [hcase] at hLookup
-    rw [hLookup] at hStep
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
+    rw [← SchedulerState.domainScheduleNext_snd_of_lookup _ c hd tl entry hcase hLookup,
+      switchDomainOnCoreState_cons st c hd tl hcase]
     simp [SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
       SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
       SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self]
@@ -1084,16 +1011,17 @@ decrements core `c`'s domain time remaining (the lightweight in-domain tick);
 it does not rotate or re-dispatch.  (In single-domain mode there is no
 accounting at all — `scheduleDomainOnCore_singleDomain_inert`.) -/
 theorem scheduleDomainOnCore_decrements (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hle : st.scheduler.domainTimeRemainingOnCore c > 1) :
     ∃ st', scheduleDomainOnCore st c = .ok st' ∧
       st'.scheduler.domainTimeRemainingOnCore c = st.scheduler.domainTimeRemainingOnCore c - 1 := by
   refine ⟨decrementDomainTimeOnCore st c, ?_, ?_⟩
   · unfold scheduleDomainOnCore
-    cases hcase : st.scheduler.domainSchedule with
+    cases hcase : st.scheduler.domainSchedule.toList with
     | nil => exact absurd hcase hSched
-    | cons hd tl => rw [ite_eq_right (by omega)]
-  · exact decrementDomainTimeOnCore_decrements st c
+    | cons hd tl =>
+      rw [ite_eq_right (by rw [SchedulerState.domainTimeWordOnCore_le_one_iff]; omega)]
+  · exact decrementDomainTimeOnCore_decrements st c (by omega)
 
 /-- WS-SM SM5.D.6 (preservation): `scheduleDomainOnCore` preserves the RobinHood
 object-store invariant.  On a domain boundary it composes `switchDomainOnCore`
@@ -1118,24 +1046,12 @@ theorem scheduleDomainOnCore_preserves_objects_invExt (st : SystemState) (c : Co
       simp only [Except.ok.injEq] at hStep; subst hStep; exact hInv
 
 -- ============================================================================
--- §5  SM5.D.2 / .9 — `timerTickOnCore` semantics (idle, no-global-timer-advance,
---      lastTimeoutErrors clearing, the headlines, objects-invExt preservation)
+-- §5  SM5.D.2 — `timerTickOnCore` semantics (idle, no-global-timer-advance,
+--      the headlines, objects-invExt preservation)
 -- ============================================================================
 
 -- ── frame helpers: the per-core tick reads but does not advance the global
---    machine, and clears (never spuriously re-sets) core `c`'s timeout-error
---    diagnostic on the idle path. ──
-
-/-- WS-SM SM5.C: `enqueueRunnableOnCore` leaves every core's `lastTimeoutErrors`
-slot unchanged. -/
-theorem enqueueRunnableOnCore_lastTimeoutErrorsOnCore (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (c' : CoreId) :
-    (enqueueRunnableOnCore st c tid).scheduler.lastTimeoutErrorsOnCore c'
-      = st.scheduler.lastTimeoutErrorsOnCore c' := by
-  rcases enqueueRunnableOnCore_scheduler_cases st c tid with h | ⟨E, p, h⟩ <;> rw [h]
-  simp only [SchedulerState.markReschedulePendingOnCore_lastTimeoutErrorsOnCore,
-    SchedulerState.setRunQueueOnCore_lastTimeoutErrorsOnCore,
-    SchedulerState.setRunQueueEndsOnCore_lastTimeoutErrorsOnCore]
+--    machine. ──
 
 /-- WS-SM SM5.D.4: `processOneReplenishmentOnCore` leaves the machine unchanged. -/
 theorem processOneReplenishmentOnCore_machine_eq (st : SystemState) (ec : CoreId)
@@ -1150,23 +1066,6 @@ theorem processOneReplenishmentOnCore_machine_eq (st : SystemState) (ec : CoreId
       rw [wakeThread_state_eq_enqueue, enqueueRunnableOnCore_machineEq, refillSchedContext_machine_eq]
   · rw [refillSchedContext_machine_eq]
 
-/-- WS-SM SM5.D.4: `processOneReplenishmentOnCore` leaves every core's
-`lastTimeoutErrors` slot unchanged. -/
-theorem processOneReplenishmentOnCore_lastTimeoutErrorsOnCore_eq (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : UInt64) (c' : CoreId) :
-    (processOneReplenishmentOnCore st ec scId now).scheduler.lastTimeoutErrorsOnCore c'
-      = st.scheduler.lastTimeoutErrorsOnCore c' := by
-  rw [processOneReplenishmentOnCore, markRefillKeyChange_lastTimeoutErrorsOnCore]
-  simp only [refillWakeOnCore]
-  split
-  · split
-    · rw [refillSchedContext_scheduler_eq]
-    · dsimp only
-      rw [SchedulerState.markReschedulePendingOnCoreIf_lastTimeoutErrorsOnCore,
-        wakeThread_state_eq_enqueue, enqueueRunnableOnCore_lastTimeoutErrorsOnCore,
-        refillSchedContext_scheduler_eq]
-  · rw [refillSchedContext_scheduler_eq]
-
 /-- WS-SM SM5.D.4: `processReplenishmentsDueOnCore` leaves the machine unchanged —
 the per-core CBS replenishment reads `now := machine.timer` but never advances the
 global timer. -/
@@ -1175,17 +1074,6 @@ theorem processReplenishmentsDueOnCore_machine_eq (st : SystemState) (c : CoreId
   processReplenishmentsDueOnCore_frame (·.machine) st c now
     (fun s scId => processOneReplenishmentOnCore_machine_eq s c scId now)
     (fun s scId => SystemState.releasePlace_machine s c scId)
-
-/-- WS-SM SM5.D.4: `processReplenishmentsDueOnCore` leaves every core's
-`lastTimeoutErrors` slot unchanged (the re-placements write only the release
-queues; the wakes write run queues / objects / flags). -/
-theorem processReplenishmentsDueOnCore_lastTimeoutErrorsOnCore_eq (st : SystemState)
-    (c : CoreId) (now : UInt64) (c' : CoreId) :
-    (processReplenishmentsDueOnCore st c now).scheduler.lastTimeoutErrorsOnCore c'
-      = st.scheduler.lastTimeoutErrorsOnCore c' :=
-  processReplenishmentsDueOnCore_frame (·.scheduler.lastTimeoutErrorsOnCore c') st c now
-    (fun s scId => processOneReplenishmentOnCore_lastTimeoutErrorsOnCore_eq s c scId now c')
-    (fun s scId => SystemState.releasePlace_lastTimeoutErrorsOnCore s c scId c')
 
 /-- WS-SM SM5.D.4: `processOneReplenishmentOnCore` leaves every core's `current`
 slot unchanged — it refills a SchedContext and may *enqueue* a woken thread, but
@@ -1283,28 +1171,12 @@ theorem processReplenishmentsDueOnCore_flags_wake_target (st : SystemState) (c :
     (fun s scId hA => by simpa only [SystemState.releasePlace_reschedulePendingOnCore] using hA) g _ ?_
   simpa only [SystemState.releasePlace_reschedulePendingOnCore] using hMark
 
-/-- WS-SM SM5.D.6: `decrementDomainTimeOnCore` leaves every core's
-`lastTimeoutErrors` slot unchanged (it writes only domain slots). -/
-theorem decrementDomainTimeOnCore_lastTimeoutErrorsOnCore (st : SystemState) (c c' : CoreId) :
-    (decrementDomainTimeOnCore st c).scheduler.lastTimeoutErrorsOnCore c'
-      = st.scheduler.lastTimeoutErrorsOnCore c' := by
-  simp [decrementDomainTimeOnCore, SchedulerState.setDomainTimeRemainingOnCore_lastTimeoutErrorsOnCore]
-
 /-- WS-SM SM5.D.2: the prepared state preserves the machine — the per-core tick
 reads `machine.timer` but never advances the global timer. -/
 theorem timerTickOnCorePrepared_machine_eq (st : SystemState) (c : CoreId) :
     (timerTickOnCorePrepared st c).machine = st.machine := by
   simp only [timerTickOnCorePrepared]
   rw [processReplenishmentsDueOnCore_machine_eq]
-
-/-- WS-SM SM5.D.9: the prepared state has core `c`'s `lastTimeoutErrors` cleared —
-the tick clears core `c`'s diagnostic at entry, and the replenishment step never
-re-sets it. -/
-theorem timerTickOnCorePrepared_lastTimeoutErrors_eq (st : SystemState) (c : CoreId) :
-    (timerTickOnCorePrepared st c).scheduler.lastTimeoutErrorsOnCore c = [] := by
-  simp only [timerTickOnCorePrepared]
-  rw [processReplenishmentsDueOnCore_lastTimeoutErrorsOnCore_eq]
-  simp [SchedulerState.setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self]
 
 /-- WS-SM SM8.B (PR #861 review round 17): the prepared state does not dispatch —
 it leaves every core's `current` slot exactly as it found it. -/
@@ -1313,7 +1185,6 @@ theorem timerTickOnCorePrepared_currentOnCore_eq (st : SystemState) (c c' : Core
       = st.scheduler.currentOnCore c' := by
   simp only [timerTickOnCorePrepared]
   rw [processReplenishmentsDueOnCore_currentOnCore_eq]
-  simp [SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore]
 
 /-- WS-SM SM8.B (PR #861 review round 17): **the timer tick cannot rescue a
 vacated core** on its own: a core that enters its tick with no current thread,
@@ -1386,14 +1257,6 @@ theorem timerTickOnCore_advances_per_core (st : SystemState) (c : CoreId)
     (timerTickOnCore st c).machine = st.machine := by
   rw [timerTickOnCore_idle st c hCur hNoWake, timerTickOnCorePrepared_machine_eq]
 
-/-- WS-SM SM5.D.9: on the quiet idle path, the tick leaves core `c`'s
-`lastTimeoutErrors` cleared — a stale timeout-error record never survives a tick. -/
-theorem timerTickOnCore_clears_lastTimeoutErrors (st : SystemState) (c : CoreId)
-    (hCur : (timerTickOnCorePrepared st c).scheduler.currentOnCore c = none)
-    (hNoWake : (timerTickOnCorePrepared st c).scheduler.reschedulePendingOnCore c = false) :
-    (timerTickOnCore st c).scheduler.lastTimeoutErrorsOnCore c = [] := by
-  rw [timerTickOnCore_idle st c hCur hNoWake, timerTickOnCorePrepared_lastTimeoutErrors_eq]
-
 -- WS-SM SM5.D.6 (audit-pass-2): the per-core *timer tick* deliberately does **no**
 -- in-tick domain rotation.  Domain rotation is the separate, atomic
 -- `scheduleDomainOnCore` transition (its boundary branch is `switchDomainOnCore` +
@@ -1417,9 +1280,8 @@ theorem timerTickOnCore_preempts_local (st : SystemState) (c : CoreId)
 
 /-- WS-SM SM5.D.2 (preservation): the per-core timer tick preserves the RobinHood
 object-store invariant (`objects.invExt`) through the whole composition — the
-SM5.D.9 clear (object-neutral), the SM5.D.4 replenishment (preserves), the SM5.D.5
-budget tick (preserves, incl. the IPC-timeout chain), the dispatch and the local
-decision (preserve). -/
+SM5.D.4 replenishment (preserves), the SM5.D.5 budget tick (preserves), the
+dispatch and the local decision (preserve). -/
 theorem timerTickOnCore_preserves_objects_invExt (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) : (timerTickOnCore st c).objects.invExt := by
   have hPrep : (timerTickOnCorePrepared st c).objects.invExt :=
@@ -1465,8 +1327,7 @@ noncomputable instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (
 --   non-preempting charge ends in the local decision on the charged state.
 --   The facts about the prepared phase (`hPrep*`) and about the budget tick's
 --   run-queue effect (`hBudget*`) are hypotheses here; `PerCoreInvariantSuite`
---   discharges both, the latter over all four budget outcomes — the exhausted
---   branch's timeout wakes included — through
+--   discharges both, the latter over all four budget outcomes, through
 --   `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore`.
 -- ============================================================================
 
@@ -2118,8 +1979,7 @@ theorem timerTickOnCorePrepared_preserves_queueCurrentConsistentOnCore (st : Sys
     queueCurrentConsistentOnCore (timerTickOnCorePrepared st c).scheduler c := by
   simp only [timerTickOnCorePrepared]
   apply processReplenishmentsDueOnCore_preserves_queueCurrentConsistentOnCore
-  simpa only [queueCurrentConsistentOnCore, SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore,
-    SchedulerState.setLastTimeoutErrorsOnCore_runQueueOnCore] using hcons
+  simpa only [queueCurrentConsistentOnCore] using hcons
 
 -- ── §6d  Prepared-phase discharge — `runQueueUnique` (Nodup) ──
 
@@ -2160,7 +2020,7 @@ theorem timerTickOnCorePrepared_preserves_runQueueUnique (st : SystemState) (c :
     ((timerTickOnCorePrepared st c).scheduler.runQueueOnCore c).toList.Nodup := by
   simp only [timerTickOnCorePrepared]
   apply processReplenishmentsDueOnCore_preserves_runQueueUnique
-  simpa only [SchedulerState.setLastTimeoutErrorsOnCore_runQueueOnCore] using hnd
+  simpa only [] using hnd
 
 /-- A not-preempted budget tick keeps every pre-state TCB resolvable: its only
 object write is the running thread's time-slice (a TCB→TCB update) or the bound

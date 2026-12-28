@@ -466,8 +466,8 @@ noncomputable def acceptedCovertChannel_scheduling_perCore : CovertChannel :=
        (schedulingChannel_trace_capacity into boundedCodeTraces). The quantum \
        cap is a required hypothesis, not a formality: \
        schedulingChannel_not_bounded_by_scheduleLength proves that \
-       |domainSchedule| alone bounds nothing, because domainTimeRemaining is an \
-       unrestricted Nat carried unfiltered."
+       |domainSchedule| alone bounds nothing, because domainTimeRemaining is a \
+       full word carried unfiltered."
     severity := .medium
     modelVisible := true
     perCoreInstance := true }
@@ -888,7 +888,7 @@ elements, and that -- not the whole channel -- is what a
 theorem schedulingChannelIndex_alphabet_bounded (ctx : LabelingContext) (c : CoreId)
     (L : SecurityLabel) (s : SystemState)
     (hBounds : domainScheduleIndexInBoundsOnCore s c) :
-    s.scheduler.domainSchedule = [] ∨
+    s.scheduler.domainSchedule.toList = [] ∨
       (ObservableState.onCore ctx c L s).domainScheduleIndex
         < (ObservableState.onCore ctx c L s).domainSchedule.length := by
   rcases hBounds with hEmpty | hLt
@@ -975,17 +975,17 @@ bits/second rather than the switch-paced figure this once quoted.
 The two hypotheses are exactly what the fourth review round showed to be
 necessary rather than decorative: `schedulingChannel_not_bounded_by_scheduleLength`
 proves that `|domainSchedule|` **alone** bounds nothing, because
-`domainTimeRemaining` is an unrestricted `Nat` carried unfiltered.  A deployment
+`domainTimeRemaining` is a full word carried unfiltered.  A deployment
 that does not cap the countdown does not get this bound — which is a statement
 about the deployment, not a hole in the theorem. -/
 theorem schedulingChannel_alphabet_bounded (quantumBound : Nat) (ctx : LabelingContext)
     (c : CoreId) (L : SecurityLabel) (s : SystemState)
     (hBounds : domainScheduleIndexInBoundsOnCore s c)
-    (hNonEmpty : s.scheduler.domainSchedule ≠ [])
+    (hNonEmpty : s.scheduler.domainSchedule.toList ≠ [])
     (hQuantum : s.scheduler.domainTimeRemainingOnCore c ≤ quantumBound) :
     schedulingObservationCode quantumBound ctx c L s
-      < s.scheduler.domainSchedule.length * (quantumBound + 1) := by
-  have hIdx : s.scheduler.domainScheduleIndexOnCore c < s.scheduler.domainSchedule.length := by
+      < s.scheduler.domainSchedule.toList.length * (quantumBound + 1) := by
+  have hIdx : s.scheduler.domainScheduleIndexOnCore c < s.scheduler.domainSchedule.toList.length := by
     rcases hBounds with hEmpty | hLt
     · exact absurd hEmpty hNonEmpty
     · exact hLt
@@ -997,7 +997,7 @@ theorem schedulingChannel_alphabet_bounded (quantumBound : Nat) (ctx : LabelingC
         omega
     _ = (s.scheduler.domainScheduleIndexOnCore c + 1) * (quantumBound + 1) := by
         rw [Nat.add_mul, Nat.one_mul]
-    _ ≤ s.scheduler.domainSchedule.length * (quantumBound + 1) :=
+    _ ≤ s.scheduler.domainSchedule.toList.length * (quantumBound + 1) :=
         Nat.mul_le_mul_right _ hIdx
 
 /-- SM8.B.9: **the complete scheduling observation**, active domain included.
@@ -1025,18 +1025,18 @@ theorem schedulingObservation_activeDomain_determined (ctx : LabelingContext) (c
     (L : SecurityLabel) (s : SystemState)
     (hCons : domainConsistentOnCore s c)
     (hBounds : domainScheduleIndexInBoundsOnCore s c)
-    (hNonEmpty : s.scheduler.domainSchedule ≠ []) :
+    (hNonEmpty : s.scheduler.domainSchedule.toList ≠ []) :
     ∃ entry : DomainScheduleEntry,
-      s.scheduler.domainSchedule[(ObservableState.onCore ctx c L s).domainScheduleIndex]?
+      s.scheduler.domainSchedule.toList[(ObservableState.onCore ctx c L s).domainScheduleIndex]?
           = some entry
       ∧ (ObservableState.onCore ctx c L s).activeDomain = DomainScheduleEntry.domain entry := by
   have hTrans := onCore_schedulingTransparency ctx c L s
-  have hIdx : s.scheduler.domainScheduleIndexOnCore c < s.scheduler.domainSchedule.length := by
+  have hIdx : s.scheduler.domainScheduleIndexOnCore c < s.scheduler.domainSchedule.toList.length := by
     rcases hBounds with hEmpty | hLt
     · exact absurd hEmpty hNonEmpty
     · exact hLt
   obtain ⟨entry, hEntry⟩ :
-      ∃ e, s.scheduler.domainSchedule[s.scheduler.domainScheduleIndexOnCore c]? = some e :=
+      ∃ e, s.scheduler.domainSchedule.toList[s.scheduler.domainScheduleIndexOnCore c]? = some e :=
     ⟨_, List.getElem?_eq_getElem hIdx⟩
   refine ⟨entry, ?_, ?_⟩
   · rw [hTrans.2.2.2]; exact hEntry
@@ -1054,7 +1054,7 @@ through it. -/
 theorem schedulingChannel_full_observation_determined (quantumBound : Nat)
     (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel) (s₁ s₂ : SystemState)
     (hSched : s₁.scheduler.domainSchedule = s₂.scheduler.domainSchedule)
-    (hNonEmpty : s₁.scheduler.domainSchedule ≠ [])
+    (hNonEmpty : s₁.scheduler.domainSchedule.toList ≠ [])
     (hCons₁ : domainConsistentOnCore s₁ c) (hCons₂ : domainConsistentOnCore s₂ c)
     (hBounds₁ : domainScheduleIndexInBoundsOnCore s₁ c)
     (hBounds₂ : domainScheduleIndexInBoundsOnCore s₂ c)
@@ -1104,7 +1104,7 @@ gives no capacity bound in that configuration, exactly as it gives none without
 a countdown cap. -/
 def schedulingCapacityPreconditions (quantumBound : Nat) (s : SystemState) (c : CoreId) :
     Prop :=
-  s.scheduler.domainSchedule ≠ []
+  s.scheduler.domainSchedule.toList ≠ []
   ∧ domainScheduleIndexInBoundsOnCore s c
   ∧ domainConsistentOnCore s c
   ∧ s.scheduler.domainTimeRemainingOnCore c ≤ quantumBound
@@ -1115,7 +1115,7 @@ theorem schedulingChannel_alphabet_bounded_of_preconditions (quantumBound : Nat)
     (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel) (s : SystemState)
     (hPre : schedulingCapacityPreconditions quantumBound s c) :
     schedulingObservationCode quantumBound ctx c L s
-      < s.scheduler.domainSchedule.length * (quantumBound + 1) :=
+      < s.scheduler.domainSchedule.toList.length * (quantumBound + 1) :=
   schedulingChannel_alphabet_bounded quantumBound ctx c L s hPre.2.1 hPre.1 hPre.2.2.2
 
 /-- SM8.B.9: **the cross-state premise the per-state bundle cannot carry.**
@@ -1188,7 +1188,7 @@ theorem schedulingObservation_changes_on_domain_tick (ctx : LabelingContext)
         hTransPost.2.1,
       show (schedulingObservationOnCore ctx c L s).2
         = s.scheduler.domainTimeRemainingOnCore c from hTransPre.2.1,
-      decrementDomainTimeOnCore_decrements] at hSnd
+      decrementDomainTimeOnCore_decrements s c hPos] at hSnd
   omega
 
 /-- SM8.B.9: **every code trace of length `n` over an alphabet of size `a`**,
@@ -1300,7 +1300,7 @@ determines the *full* observation trace. -/
 theorem schedulingChannel_trace_capacity (quantumBound : Nat) (ctx : LabelingContext)
     (c : CoreId) (L : SecurityLabel) (run : List SystemState) (alphabet : Nat)
     (hRun : schedulingCapacityRun quantumBound run c)
-    (hAlphabet : ∀ s ∈ run, s.scheduler.domainSchedule.length * (quantumBound + 1) ≤ alphabet) :
+    (hAlphabet : ∀ s ∈ run, s.scheduler.domainSchedule.toList.length * (quantumBound + 1) ≤ alphabet) :
     schedulingObservationTrace quantumBound ctx c L run
       ∈ boundedCodeTraces alphabet run.length := by
   refine (mem_boundedCodeTraces alphabet run.length _).mpr ⟨by simp [schedulingObservationTrace], ?_⟩
@@ -1367,7 +1367,7 @@ lands inside it. -/
 example : (2 : Nat) * (3 + 1) = 8 := by decide
 
 /-- SM8.B.9 (**the load-bearing negative**): schedule length does *not* bound
-CC-1.  `domainTimeRemaining` is an unrestricted `Nat` carried through the
+CC-1.  `domainTimeRemaining` is a full word carried through the
 projection unfiltered, so for any two values -- however far apart, and with the
 schedule and the index held fixed -- the observer distinguishes the two states.
 
@@ -1377,14 +1377,14 @@ switch-frequency hypothesis, neither of which the model carries.  Temporal
 partitioning is still the right mitigation; it is just not a proven capacity
 bound. -/
 theorem schedulingChannel_not_bounded_by_scheduleLength (ctx : LabelingContext) (c : CoreId)
-    (L : SecurityLabel) (s : SystemState) (t₁ t₂ : Nat) (hNe : t₁ ≠ t₂) :
+    (L : SecurityLabel) (s : SystemState) (t₁ t₂ : UInt64) (hNe : t₁ ≠ t₂) :
     (ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setDomainTimeRemainingOnCore c t₁ }).domainTimeRemaining
       ≠ (ObservableState.onCore ctx c L
           { s with scheduler := s.scheduler.setDomainTimeRemainingOnCore c t₂ }).domainTimeRemaining := by
   rw [(onCore_schedulingTransparency ctx c L _).2.1,
     (onCore_schedulingTransparency ctx c L _).2.1]
-  simpa using hNe
+  simpa [UInt64.toNat_inj] using hNe
 
 -- ----------------------------------------------------------------------------
 -- The classification is exhaustive *and* evidence-bound

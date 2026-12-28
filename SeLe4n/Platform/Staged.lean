@@ -268,6 +268,7 @@ import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Dispatch
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.YieldLinkedNotResident
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.CurrentNotResidentElsewhere
+import SeLe4n.Kernel.Architecture.FpTrapSoundness
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.EntryContextMatches
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.RemoteSave
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SavedRegisters
@@ -375,9 +376,8 @@ import SeLe4n.Kernel.Scheduler.Operations.CrossCoreWakeInventory
 -- lock-set (`timerTickOnCoreLockSet` over the `LockKey` extended with the
 -- replenish-queue domain) + WCRT bound, SM5.D.6 domain rotation, SM5.D.4 CBS
 -- replenishment + cross-core wake (`cbsReplenish_can_wake_remote_core`), SM5.D.5
--- budget tick + the IPC-timeout objects-`invExt` preservation chain, and the
--- SM5.D.2 `timerTickOnCore` headlines (advances-per-core / preempts-local /
--- clears-lastTimeoutErrors / preserves-currentThreadInActiveDomainOnCore) +
+-- budget tick, and the SM5.D.2 `timerTickOnCore` headlines (advances-per-core /
+-- preempts-local / preserves-currentThreadInActiveDomainOnCore) +
 -- objects-`invExt` preservation + SM5.D.8 decidability (domain rotation is the
 -- separate atomic `scheduleDomainOnCore`, not the budget-only tick).  The
 -- production transitions are in `Scheduler.Operations.Core`; SM5.I's per-core

@@ -2908,51 +2908,6 @@ theorem endpointQueueRemove_preserves_projection
   (endpointQueueRemove_preserves_projection_and_invExt ctx observer st st' endpointId
     isReceiveQ tid hHigh hObjInv hStep).1
 
-/-- **WS-RR RR8.8 (`v0.35.193`)**: the timeout's object-only prefix is invisible
-to an observer that sees none of the objects the removal writes.
-
-`abortPendingIpcOnEndpoint` is the removal followed by **one** TCB store, at the
-thread the removal just unblocked — which `endpointSpliceHigh`'s second clause
-already calls non-observable, so the composite needs no hypothesis the removal
-does not. -/
-theorem abortPendingIpcOnEndpoint_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (st st' : SystemState) (epId : SeLe4n.ObjId) (isRecvQ : Bool)
-    (tid : SeLe4n.ThreadId)
-    (hHigh : endpointSpliceHigh ctx observer st epId tid)
-    (hObjInv : st.objects.invExt)
-    (hStep : abortPendingIpcOnEndpoint epId isRecvQ tid st = .ok st') :
-    projectState ctx observer st' = projectState ctx observer st := by
-  unfold abortPendingIpcOnEndpoint at hStep
-  split at hStep
-  · exact absurd hStep (by simp)
-  · rename_i st1 hRemove
-    obtain ⟨eRemove, iRemove⟩ :=
-      endpointQueueRemove_preserves_projection_and_invExt ctx observer st st1 epId isRecvQ
-        tid hHigh hObjInv hRemove
-    -- the final store is written under a `have`-bound record, which `split`
-    -- cannot open; generalising the object is what lets the store's own frame
-    -- apply, and the *value* is irrelevant — the key is the one the splice
-    -- hypothesis already calls non-observable.
-    have hFinal : ∀ o : KernelObject,
-        (match storeObject tid.toObjId o st1 with
-          | .error e => Except.error e
-          | .ok ((), st2) => Except.ok st2) = Except.ok st' →
-        projectState ctx observer st' = projectState ctx observer st := by
-      intro o h
-      cases hStore : storeObject tid.toObjId o st1 with
-      | error e => rw [hStore] at h; exact absurd h (by simp)
-      | ok pair =>
-          obtain ⟨_, st2⟩ := pair
-          rw [hStore] at h
-          simp only [Except.ok.injEq] at h
-          subst h
-          exact (storeObject_preserves_projection ctx observer st1 st2 tid.toObjId o
-            hHigh.2.1 iRemove hStore).trans eRemove
-    split at hStep
-    · exact absurd hStep (by simp)
-    · exact hFinal _ hStep
-
 end EndpointQueueRemoveProjection
 
 -- ============================================================================

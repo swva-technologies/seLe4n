@@ -372,9 +372,10 @@ theorem notificationSignalDeclassifiedOnCore_stepCovers (e : CoreId)
 theorem capabilityKeyFrame.stepCoversInv {e : CoreId} {st st' : SystemState}
     (h : capabilityKeyFrame st st')
     (hRes : st'.machine.residentCode = st.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e st st' := by bank_kept) :
+    (hBank : banksKeptOffCore e st st' := by bank_kept)
+    (hFp : st'.machine.fpOwnerCode = st.machine.fpOwnerCode := by fp_owner_frame) :
     SeLe4n.Kernel.stepCovers e st st' ∧ st'.objects.invExt :=
-  ⟨h.stepCovers hRes hBank, h.2.2⟩
+  ⟨h.stepCovers hRes hBank hFp, h.2.2⟩
 
 /-- **`SchedContext_Unbind`**: the single-core thread unbind (the per-core
 form's seam writes nothing once the current thread's context is refused), then
@@ -392,6 +393,7 @@ theorem schedContextUnbindAllOnCore_stepCovers (st st' : SystemState) (vScId : S
       (hRes := by rw [schedContextUnbindReply_machine, unbindSchedContextNotification_machine])
       (hBank := banksKeptOffCore_of_eq
         (by rw [schedContextUnbindReply_machine, unbindSchedContextNotification_machine]))
+        (hFp := by rw [schedContextUnbindReply_machine, unbindSchedContextNotification_machine])
   · obtain ⟨C, hI⟩ := schedContextUnbind_stepCovers st stU vScId e hObjInv hU
     have K := unbindSchedContextNotification_keyFrame _
       (SeLe4n.SchedContextId.ofObjId vScId.val) hI
@@ -400,6 +402,7 @@ theorem schedContextUnbindAllOnCore_stepCovers (st st' : SystemState) (vScId : S
       (hRes := by rw [schedContextUnbindReply_machine, unbindSchedContextNotification_machine])
       (hBank := banksKeptOffCore_of_eq
         (by rw [schedContextUnbindReply_machine, unbindSchedContextNotification_machine]))
+        (hFp := by rw [schedContextUnbindReply_machine, unbindSchedContextNotification_machine])
     exact ⟨stepCovers_trans C C2, hI2⟩
 
 /-- **`SchedContext_UnbindObject` on a thread**: the single-core thread unbind
@@ -424,6 +427,7 @@ theorem schedContextUnbindNotificationObject_stepCovers {e : CoreId} {st st' : S
   exact (unbindSchedContextNotification_keyFrame _ _ hObjInv).stepCoversInv
     (hRes := by rw [unbindSchedContextNotification_machine])
     (hBank := banksKeptOffCore_of_eq (by rw [unbindSchedContextNotification_machine]))
+      (hFp := by rw [unbindSchedContextNotification_machine])
 
 /-- **WS-SX SX53.2 part 3: the ASID assign** stores an address space over itself
 with an ASID, which keeps every scheduling key. -/
@@ -440,6 +444,7 @@ theorem asidPoolAssignFromCap_stepCovers {e : CoreId} {st st' : SystemState}
     rw [SystemState.withAsidEntry_eq_objects]
   exact (asidPoolAssign_keyFrame _ _ _ _ hObjInv hA).stepCoversInv
     (hRes := by rw [hM]) (hBank := banksKeptOffCore_of_eq (by rw [hM]))
+      (hFp := by rw [hM])
 
 /-- The `Call`-gated reply write keeps the capability key frame: it is a
 return-frame write or the identity (`Architecture.writeCallReturnWord_of_frame`). -/
@@ -486,14 +491,14 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target finalWord
       have hN : objectNamesSchedContext (.tcb x) ⟨sc.toObjId.word⟩ = true := by
         have hc := SchedContextBinding.scCode_of_scId? hsc
         rw [SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes] at hc
-        simp only [objectNamesSchedContext, Bool.or_eq_true]
+        simp only [objectNamesSchedContext]
         have h0 : x.scBindingScCode ≠ 0 := fun e => by
           unfold TCB.schedContextBinding at hsc
           rw [e] at hsc
           simp [SchedContextBinding.ofCodes, SchedContextBinding.scId?] at hsc
-        exact .inl ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc, h0⟩)
+        exact (SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc, h0⟩
       rw [retireFinalObject_schedContext ec target finalWord st hObjInv hS
-        (schedContextRetirable_false_of_tcbNamed hL.binding hI.donationOwnerValid hL.budgets
+        (schedContextRetirable_false_of_tcbNamed hL.binding hI.donationOwnerValid
           hk hN)]
     | _ =>
       cases hP : (retireFinalObject ec target finalWord st).objects[sc.toObjId]? with
@@ -593,7 +598,8 @@ theorem retireFinalObject_stepCovers (e ec : CoreId) (target finalWord : UInt64)
     reschedulePendingMonotone_of_scheduler_eq hS,
     currentKeptOffCore_of_eq fun c _ => by rw [hS],
     residentKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]), banksKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]),
-    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv⟩,
+    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv,
+    fpOwnerKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2])⟩,
     (retireFinalObject_frame ec target finalWord st hObjInv).1⟩
   unfold SystemState.queuedOn at ht
   cases hx : (retireFinalObject ec target finalWord st).getTcb? t with
@@ -626,11 +632,11 @@ theorem copyThreadSpaces_stepCovers (e ec : CoreId) (st st' : SystemState)
     (hStep : copyThreadSpaces ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
     stepCovers e st st' ∧ st'.objects.invExt := by
   obtain ⟨tcb, t1, t2, hT, -, -, -, hT1, hI1, hT2, hI2, rfl⟩ := copyThreadSpaces_ok_steps hObjInv hStep
-  have I1 := (threadSlotSet_preserves_ipcInvariantFull ec hObjInv hI hL.budgets hT
+  have I1 := (threadSlotSet_preserves_ipcInvariantFull ec hObjInv hI hT
     TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData).1
   have L1 := threadSlotSet_preserves_schedContextLinkInvariant ec hObjInv hL hT
     TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
-  have I2 := (threadSlotSet_preserves_ipcInvariantFull ec hI1 I1 L1.budgets hT1
+  have I2 := (threadSlotSet_preserves_ipcInvariantFull ec hI1 I1 hT1
     TCB.vspaceRootSlot vrSrc.cnode vrSrc.slot TCB.vspaceRootRights 0).1
   have L2 := threadSlotSet_preserves_schedContextLinkInvariant ec hI1 L1 hT1
     TCB.vspaceRootSlot vrSrc.cnode vrSrc.slot TCB.vspaceRootRights 0
@@ -655,7 +661,8 @@ theorem setIPCBufferOp_stepCovers (e ec : CoreId) {st st' : SystemState}
   unfold Architecture.IpcBufferValidation.setIPCBufferPerform
   exact stepCoversInv_trans h1.1 ((updateTcb_ipcBuffer_keyFrame _ vtid.val addr h1.2).stepCoversInv
     (hRes := by rw [SystemState.updateTcb_machine])
-    (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine])))
+    (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine]))
+      (hFp := by rw [SystemState.updateTcb_machine]))
 
 /-! ### Retype -/
 
@@ -743,7 +750,8 @@ theorem stepCovers_of_freshSlot (e : CoreId) {pre post : SystemState} {X : SeLe4
     (hSched : post.scheduler = pre.scheduler)
     (hBi : boundSchedContextsPresent pre) (hPlaced : placedThreadsHaveTcbs pre)
     (hRes : post.machine.residentCode = pre.machine.residentCode)
-    (hBk : post.machine.coreRegs = pre.machine.coreRegs) :
+    (hBk : post.machine.coreRegs = pre.machine.coreRegs)
+    (hFp : post.machine.fpOwnerCode = pre.machine.fpOwnerCode) :
     stepCovers e pre post := by
   have hKeyNe : ∀ t, t.toObjId ≠ X → schedKeyView post t = schedKeyView pre t := by
     intro t ht
@@ -754,7 +762,7 @@ theorem stepCovers_of_freshSlot (e : CoreId) {pre post : SystemState} {X : SeLe4
     tcbsKept.residentTcbKept fun t hT => tcbsKept.of_view (hKeyNe t fun hEq => by
       obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp hT
       have := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
-      rw [hEq, hAbs] at this; cases this) hT⟩
+      rw [hEq, hAbs] at this; cases this) hT, fpOwnerKeptOffCore_of_eq hFp⟩
   · have hne : t.toObjId ≠ X := fun hEq => by rw [hUnq c t hEq] at ht; cases ht
     refine ⟨(queuedOn_of_keyInputsOf (hFrame _ hne) c) ▸ ht, (hKeyNe t hne).symm,
       candidacyNotGained_of_eq (budgetEligibleView_eq_of_slotUnread hFrame hne ?_).symm⟩
@@ -780,6 +788,20 @@ theorem untypedRetypeObject_residentCode {src dst : CSpaceAddr} {childId : SeLe4
   show (st2.cdtAddChild src dst .retype).machine.residentCode = _
   rw [SystemState.cdtAddChild_machine, cspaceInsertSlot_preserves_machine _ _ _ _ hIns,
     CarveRequest.scrub_residentCode, storeObject_machine_eq _ _ _ _ hStIdx,
+    storeObject_machine_eq _ _ _ _ hStCh]
+
+theorem untypedRetypeObject_fpOwnerCode {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
+    {req : CarveRequest} {st st' : SystemState} (hInv : st.objects.invExt)
+    (hIdFresh : carveIdFresh st childId)
+    (h : untypedRetypeObject src childId dst req st = .ok ((), st')) :
+    st'.machine.fpOwnerCode = st.machine.fpOwnerCode := by
+  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
+    untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hStCh, _, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  show (st2.cdtAddChild src dst .retype).machine.fpOwnerCode = _
+  rw [SystemState.cdtAddChild_machine, cspaceInsertSlot_preserves_machine _ _ _ _ hIns,
+    CarveRequest.scrub_fpOwnerCode, storeObject_machine_eq _ _ _ _ hStIdx,
     storeObject_machine_eq _ _ _ _ hStCh]
 
 /-- The scrub writes memory alone, no core's bank. -/
@@ -823,7 +845,8 @@ theorem untypedRetypeObject_stepCovers (e : CoreId) {src dst : CSpaceAddr}
   obtain ⟨hFrame, hAbs, hUnq, hSched, hInv'⟩ :=
     untypedRetypeObject_keyFrameOffChild src dst childId req st st' hInv hIdFresh h
   exact ⟨stepCovers_of_freshSlot e hFrame hAbs hUnq hSched hBi hPlaced
-    (untypedRetypeObject_residentCode hInv hIdFresh h) (untypedRetypeObject_coreRegs hInv hIdFresh h), hInv'⟩
+    (untypedRetypeObject_residentCode hInv hIdFresh h) (untypedRetypeObject_coreRegs hInv hIdFresh h)
+    (untypedRetypeObject_fpOwnerCode hInv hIdFresh h), hInv'⟩
 
 /-- A carve keeps every placed thread's TCB: it moves no scheduler state, and
 every slot but the fresh child's keeps its key inputs. -/
@@ -989,7 +1012,7 @@ theorem storeEndpointWaiterCancelled_stepCovers (e : CoreId) (st : SystemState)
     ⟨enqueueRunnableOnCore_covers e (determineTargetCore (s1.updateTcb t cancelledEndpointWaiterTcb) t)
       _ t hI2, enqueueRunnableOnCore_monotone e _ _ t, enqueueRunnableOnCore_currentKept e _ _ _,
       residentKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]), banksKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]),
-      (tcbsKept_enqueueRunnableOnCore _ _ _ hI2).residentTcbKept⟩
+      (tcbsKept_enqueueRunnableOnCore _ _ _ hI2).residentTcbKept, fpOwnerKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq])⟩
 
 /-- WS-ZA ZA5.4 part 24, WS-WQ: **a thread's endpoint cancel covers**: the
 removal from the ring (`storeQueueRemove_ringWrite`) and the thread's rewrite
@@ -1021,7 +1044,8 @@ theorem notificationWaiterCancel_stepCovers (e : CoreId) (st : SystemState)
        unfold wakeCancelledWaiter; rw [enqueueRunnableOnCore_machineEq]), banksKeptOffCore_of_eq (by
        unfold wakeCancelledWaiter; rw [enqueueRunnableOnCore_machineEq]),
      (tcbsKept_enqueueRunnableOnCore _ _ _
-       (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st t tcb hInv)).residentTcbKept⟩
+       (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st t tcb hInv)).residentTcbKept, fpOwnerKeptOffCore_of_eq (by
+       unfold wakeCancelledWaiter; rw [enqueueRunnableOnCore_machineEq])⟩
 
 /-- **A finalised reply's pop off an unheld context, and its settle, cover**:
 the pop (`returnUnheldSchedContext_stepCovers`), then a release-only write
@@ -1097,7 +1121,14 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : Syst
           split at hU
           · cases hU
           · exact hU)
-        (banksKeptOffCore_of_eq (finaliseThreadReleaseCores_coreRegs s t))), ?_⟩
+        (banksKeptOffCore_of_eq (finaliseThreadReleaseCores_coreRegs s t))
+        (fun c _ u hU => by
+          rw [finaliseThreadReleaseCores_machine] at hU
+          unfold MachineState.releaseThread at hU
+          rw [MachineState.releaseThreadOnCores_fpOwnerOnCore] at hU
+          split at hU
+          · cases hU
+          · exact hU)), ?_⟩
       rw [hO]; exact h.2)
     (fun s s1 x _ _ r h _ _ hR _ hS _ _ _ _ => by
       have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2 hS
@@ -1117,23 +1148,27 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : Syst
       exact ⟨h1, hI1⟩)
     (fun s _ _ tid _ h _ _ e => e ▸
       stepCoversInv_trans h.1 ((updateTcb_keyFrame s tid (f := TCB.stashCleared) (fun _ => rfl)
-        h.2).stepCoversInv (hRes := by rw [SystemState.updateTcb_machine]) (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine]))))
+        h.2).stepCoversInv (hRes := by rw [SystemState.updateTcb_machine]) (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine]))
+        (hFp := by rw [SystemState.updateTcb_machine])))
     ⟨fun s t h => ⟨stepCovers_trans h.1 (stepCovers_of_keys_sched
         (keyInputsEq_of_objectsAgreeOffYield (SystemState.cancelYieldTo_objectsAgreeOffYield s t h.2))
         (SystemState.cancelYieldTo_scheduler s t)
-        (hRes := by rw [SystemState.cancelYieldTo_machine]) (hBank := banksKeptOffCore_of_eq (by rw [SystemState.cancelYieldTo_machine]))),
+        (hRes := by rw [SystemState.cancelYieldTo_machine]) (hBank := banksKeptOffCore_of_eq (by rw [SystemState.cancelYieldTo_machine]))
+        (hFp := by rw [SystemState.cancelYieldTo_machine])),
         SystemState.cancelYieldTo_preserves_objects_invExt _ _ h.2⟩,
      fun s c h => ⟨stepCovers_trans h.1 (stepCovers_of_keys_sched
         (keyInputsEq_of_objectsAgreeOffYield
           (SystemState.completeYieldFrom_objectsAgreeOffYield s c h.2))
         (SystemState.completeYieldFrom_scheduler s c)
-        (hRes := by rw [completeYieldFrom_machine]) (hBank := banksKeptOffCore_of_eq (by rw [completeYieldFrom_machine]))),
+        (hRes := by rw [completeYieldFrom_machine]) (hBank := banksKeptOffCore_of_eq (by rw [completeYieldFrom_machine]))
+        (hFp := by rw [completeYieldFrom_machine])),
         SystemState.completeYieldFrom_preserves_objects_invExt _ _ h.2⟩⟩
     (fun s _ r c _ h _ _ _ _ => stepCoversInv_trans h.1 (finaliseReplyUnheldPop_stepCovers e s r c h.2))
     (fun s _ _ _ t h _ _ _ _ => stepCoversInv_trans h.1 (cutCancelledCallerHead_stepCovers e s t h.2))
     (fun s c h => stepCoversInv_trans h.1 ((unbindSchedContextNotification_keyFrame s c h.2).stepCoversInv
       (e := e) (hRes := by rw [unbindSchedContextNotification_machine])
-      (hBank := banksKeptOffCore_of_eq (by rw [unbindSchedContextNotification_machine]))))
+      (hBank := banksKeptOffCore_of_eq (by rw [unbindSchedContextNotification_machine]))
+      (hFp := by rw [unbindSchedContextNotification_machine])))
     target st ⟨stepCovers_refl e st, hInv⟩
 
 /-- WS-ZA ZA6.32: a node's retire writes the tree's issued lines and the mask
@@ -1177,10 +1212,12 @@ theorem cspaceDeleteSlotFinalising_stepCovers (e ec : CoreId) (addr : CSpaceAddr
       rw [(finaliseDestroyedCapabilities_framed ec _ _ st1 st2 hF).2,
         (cspaceDeleteSlot_scheduler_machine addr st st1 hD).2]
     exact stepCoversInv_trans
-      (hk.stepCovers (hRes := by rw [hM]) (hBank := banksKeptOffCore_of_eq (by rw [hM])))
+      (hk.stepCovers (hRes := by rw [hM]) (hBank := banksKeptOffCore_of_eq (by rw [hM]))
+      (hFp := by rw [hM]))
       (retireIrqNode_stepCovers e st2 _ hk.2.2)
   · rw [hE]
-    exact stepCoversInv_trans (stepCovers_trans (h2.stepCovers (hRes := by rw [hM2]) (hBank := banksKeptOffCore_of_eq (by rw [hM2]))) h3.1)
+    exact stepCoversInv_trans (stepCovers_trans (h2.stepCovers (hRes := by rw [hM2]) (hBank := banksKeptOffCore_of_eq (by rw [hM2]))
+        (hFp := by rw [hM2])) h3.1)
       (retireFinalObject_stepCovers e ec _ _ _ h3.2 hB3.1.1 hB3.2)
 
 /-- What the delete loops carry: coverage from the start state, and the bundle
@@ -1209,6 +1246,7 @@ theorem exchangeSlots_stepCovers (e : CoreId) {st : SystemState} (hInv : st.obje
   (exchangeSlots_keyFrame hInv a b).stepCoversInv
     (hRes := by rw [exchangeSlots_machine hInv])
     (hBank := banksKeptOffCore_of_eq (by rw [exchangeSlots_machine hInv]))
+      (hFp := by rw [exchangeSlots_machine hInv])
 
 /-- An exchange inside a loop extends the coverage and keeps the bundle. -/
 theorem coversWithDeleteBundle.exchange {e : CoreId} {st s : SystemState} (a b : SlotRef)
@@ -1375,6 +1413,7 @@ theorem yieldToLinkPrefix_stepCovers (S : SystemState) (e : CoreId) (s : SeLe4n.
       (SystemState.setYieldLink_scheduler S s caller)
       (hRes := by rw [SystemState.setYieldLink_eq_objects])
       (hBank := banksKeptOffCore_of_eq (by rw [SystemState.setYieldLink_eq_objects]))
+      (hFp := by rw [SystemState.setYieldLink_eq_objects])
   refine stepCovers_trans h1 ?_
   unfold SchedContextOps.yieldToLinkPrefix
   generalize setYieldLink S s caller = Y
@@ -1413,6 +1452,7 @@ theorem schedContextYieldToOnCore_stepCovers {e : CoreId} {s : SeLe4n.SchedConte
       (SystemState.completeYieldFrom_scheduler st s)
       (hRes := by rw [SystemState.completeYieldFrom_eq_objects])
       (hBank := banksKeptOffCore_of_eq (by rw [SystemState.completeYieldFrom_eq_objects]))
+      (hFp := by rw [SystemState.completeYieldFrom_eq_objects])
   have h2 := releasePlace_stepCovers e (completeYieldFrom st s)
     (determineTargetCore (completeYieldFrom st s) t) s
   have hInv2 := SystemState.releasePlace_objects_invExt _
@@ -1479,7 +1519,8 @@ theorem irqControlGet_stepCovers {e : CoreId} {control dst : CSpaceAddr} {line :
       (Architecture.setIrqLineSignal st line true).machine := by
     rw [SystemState.cdtAddChild_machine, cspaceInsertSlot_preserves_machine _ _ _ _ hI]
   exact stepCoversInv_trans (k0.stepCovers (hRes := rfl) (hBank := banksKeptOffCore_of_eq rfl))
-    (k2.stepCoversInv (hRes := by rw [hM]) (hBank := banksKeptOffCore_of_eq (by rw [hM])))
+    (k2.stepCoversInv (hRes := by rw [hM]) (hBank := banksKeptOffCore_of_eq (by rw [hM]))
+      (hFp := by rw [hM]))
 
 /-- WS-ZA ZA6.32: **`seL4_IRQHandler_SetNotification` covers**: the node slot's
 finalising delete, then the copy. -/
@@ -1491,7 +1532,8 @@ theorem irqHandlerSetNotification_stepCovers {e ec : CoreId} {line : Nat} {src :
   have h1 := cspaceDeleteSlotZombie_stepCovers e ec _ st st1 hB hD
   exact stepCoversInv_trans h1.1 ((cspaceCopy_keyFrame _ _ _ _ _ h1.2 hC).stepCoversInv
     (hRes := by rw [cspaceCopy_machine_eq hC])
-    (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq hC])))
+    (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq hC]))
+      (hFp := by rw [cspaceCopy_machine_eq hC]))
 
 /-- WS-ZA ZA6.32: **`seL4_IRQHandler_Clear` covers**: the node slot's
 finalising delete. -/
@@ -1509,7 +1551,8 @@ theorem retiredResume_stepCovers {st st' : SystemState} {vtid : SeLe4n.ValidThre
       = .ok (st', sgi)) : stepCovers e st st' ∧ st'.objects.invExt :=
   stepCoversInv_trans ((retirePendingFaultForResume_keyFrame _ _ hInv).stepCovers
       (hRes := by rw [retirePendingFaultForResume_machine])
-      (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine])))
+      (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine]))
+      (hFp := by rw [retirePendingFaultForResume_machine]))
     (resumeThreadOnCore_stepCovers _ _ _ _ _ (retirePendingFaultForResume_keyFrame _ _ hInv).2.2 hU)
 
 /-- WS-SX SX4: **the restart covers** — on each of its three arms. -/
@@ -1517,10 +1560,18 @@ theorem restartThreadOnCore_stepCovers {st st' : SystemState} {vtid : SeLe4n.Val
     {e : CoreId} {sgi : Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
     (hU : Lifecycle.Suspend.restartThreadOnCore st vtid e = .ok (st', sgi)) :
     stepCovers e st st' ∧ st'.objects.invExt := by
-  rcases Lifecycle.Suspend.restartThreadOnCore_cases hU with h | ⟨st1, _, hS, h⟩ | ⟨rfl, _⟩
+  rcases Lifecycle.Suspend.restartThreadOnCore_cases hU with
+    h | ⟨tcb, -, -, -, h | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
   · exact retiredResume_stepCovers hInv h
-  · have h1 := suspendThreadOnCore_stepCovers _ _ _ _ _ hInv hS
+  · have h1 := restartCancel_stepCovers e st vtid tcb hInv
     exact stepCoversInv_trans h1.1 (retiredResume_stepCovers h1.2 h)
+  · have h1 := restartCancel_stepCovers e st vtid tcb hInv
+    exact stepCoversInv_trans h1.1
+      ⟨(retirePendingFaultForResume_keyFrame _ vtid.val h1.2).stepCovers
+        (hRes := by rw [retirePendingFaultForResume_machine])
+        (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine]))
+        (hFp := by rw [retirePendingFaultForResume_machine]),
+      (retirePendingFaultForResume_keyFrame _ vtid.val h1.2).2.2⟩
   · exact ⟨stepCovers_refl e _, hInv⟩
 
 /-- **Every arm `dispatchCapabilityOnly` routes covers**, on the executing core,
@@ -1556,6 +1607,7 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
     | exact cspaceRevokeCdtFinalising_stepCovers _ _ _ _ _ hB h
     | exact (mintReplyCapWithCdt_keyFrame _ _ _ _ hInv h).stepCoversInv
         (hRes := by rw [mintReplyCapWithCdt_machine_eq h]) (hBank := banksKeptOffCore_of_eq (by rw [mintReplyCapWithCdt_machine_eq h]))
+        (hFp := by rw [mintReplyCapWithCdt_machine_eq h])
     | exact (vspaceMapOrRemapFromFrameCap_keyFrame _ _ _ _ _ hInv h).stepCoversInv
     | exact (vspaceUnmapFrameCap_keyFrame _ _ _ _ hInv h).stepCoversInv
     | exact asidPoolAssignFromCap_stepCovers hInv h
@@ -1564,11 +1616,13 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         (Architecture.vspaceUnifyInstructionPage_frame h).1
         (Architecture.vspaceUnifyInstructionPage_frame h).2.2.1).stepCoversInv
         (hRes := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]) (hBank := banksKeptOffCore_of_eq (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
+        (hFp := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])
     | exact (schedControlConfigure_stepCovers _ _ _ _ _ _ _ _ _ _ hInv hBi h)
     | exact (schedContextBind_stepCovers _ _ _ _ _ hInv hBi h)
     | exact (schedContextBindNotification_keyFrame hInv h).stepCoversInv
         (hRes := by rw [schedContextBindNotification_machine h])
         (hBank := banksKeptOffCore_of_eq (by rw [schedContextBindNotification_machine h]))
+        (hFp := by rw [schedContextBindNotification_machine h])
     | exact (bindNotification_keyFrame _ _ _ _ hInv h).stepCoversInv
     | exact (schedContextUnbindNotificationObject_stepCovers hInv h)
     | exact (pageTableMap_keyFrame _ _ _ _ _ hInv h).stepCoversInv
@@ -1581,6 +1635,7 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         | exact (schedContextYieldToOnCore_stepCovers hInv hU)
         | exact (unbindNotification_keyFrame _ _ _ hInv hU).stepCoversInv
             (hRes := by rw [unbindNotification_machine_eq hU]) (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hU]))
+            (hFp := by rw [unbindNotification_machine_eq hU])
         | exact (suspendThreadOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact restartThreadOnCore_stepCovers hInv hU
         | exact (setPriorityOnCore_stepCovers _ _ _ _ _ _ _ hInv hU)
@@ -1613,7 +1668,9 @@ theorem stepCovers_clearStash_stage {e : CoreId} {st s st' : SystemState}
     (hStageM : ∀ x, (stage x).machine.residentCode = x.machine.residentCode := by
       intro x; resident_frame)
     (hStageB : ∀ x, (stage x).machine.coreRegs = x.machine.coreRegs := by
-      intro x; bank_frame) :
+      intro x; bank_frame)
+    (hStageF : ∀ x, (stage x).machine.fpOwnerCode = x.machine.fpOwnerCode := by
+      intro x; fp_owner_frame) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   split at h
   · cases h
@@ -1622,7 +1679,7 @@ theorem stepCovers_clearStash_stage {e : CoreId} {st s st' : SystemState}
     have hF := clearWokenReceiverStash_keyFrame woken? hInv hClr
     exact stepCoversInv_trans (stepCovers_trans hS hF.stepCovers)
       ((hStage _ hF.2.2).stepCoversInv (hRes := hStageM _)
-        (hBank := banksKeptOffCore_of_eq (hStageB _)))
+        (hBank := banksKeptOffCore_of_eq (hStageB _)) (hFp := hStageF _))
 
 /-- **A reply holder's cancel covers** (seL4-MCS `cancelIPC` on the reply's
 holder): the suspend's IPC cancel and the key-free
@@ -1726,7 +1783,8 @@ theorem schedContextReturnLinks_stepCovers (e : CoreId) (st : SystemState)
     fun c _ hF => markKeyChangeFrom_reschedulePendingOnCore_mono _ _ _ _
       (hMono3 c (by rw [hSch2]; exact hF)),
     currentKeptOffCore_of_eq fun c _ => by rw [markKeyChangeFrom_currentOnCore, hCur3],
-    residentKeptOffCore_of_eq (by rw [hM]), banksKeptOffCore_of_eq (by rw [hM]), ?_⟩, ?_⟩
+    residentKeptOffCore_of_eq (by rw [hM]), banksKeptOffCore_of_eq (by rw [hM]), ?_,
+    fpOwnerKeptOffCore_of_eq (by rw [hM])⟩, ?_⟩
   · refine ((tcbsKept.of_getTcb? (post := st.rewriteObject vS.val _ adm) fun t =>
         SystemState.rewriteObject_schedContext_getTcb? _ _ _ _ hInv t).trans ?_).residentTcbKept
     rw [← hS2] at hObj3
@@ -2031,6 +2089,7 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     exact (writeCallReturnWord_keyFrame _ _ _ hInv).stepCoversInv
       (hRes := by rw [Architecture.writeCallReturnWord_machine])
       (hBank := banksKeptOffCore_of_eq (by rw [Architecture.writeCallReturnWord_machine]))
+      (hFp := by rw [Architecture.writeCallReturnWord_machine])
   case none.auditDrain =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
@@ -2093,6 +2152,7 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
       split at h
       · exact (cspaceMintWithCdt_keyFrame _ _ _ _ _ _ hInv h).stepCoversInv
           (hRes := by rw [cspaceMintWithCdt_machine_eq h]) (hBank := banksKeptOffCore_of_eq (by rw [cspaceMintWithCdt_machine_eq h]))
+          (hFp := by rw [cspaceMintWithCdt_machine_eq h])
       · cases h
   case none.cspaceCopy.object cnodeId =>
     repeat' split at h
@@ -2102,6 +2162,7 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     split at h
     · exact (cspaceCopy_keyFrame _ _ _ _ _ hInv h).stepCoversInv
         (hRes := by rw [cspaceCopy_machine_eq h]) (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq h]))
+        (hFp := by rw [cspaceCopy_machine_eq h])
     · cases h
   case none.cspaceMove.object cnodeId =>
     repeat' split at h
@@ -2111,6 +2172,7 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     split at h
     · exact (cspaceMove_keyFrame _ _ _ _ hInv h).stepCoversInv
         (hRes := by rw [cspaceMove_machine_eq h]) (hBank := banksKeptOffCore_of_eq (by rw [cspaceMove_machine_eq h]))
+        (hFp := by rw [cspaceMove_machine_eq h])
     · cases h
   case none.notificationSignal.object notifId =>
     try dsimp only at h
@@ -2252,6 +2314,6 @@ theorem syscallEntryChecked_stepCovers {ctx : LabelingContext}
     (finalisingDeleteBundle.of_objects_scheduler_eq (s := st) rfl rfl hB) hPlaced hReady
     (fun t ht c => hAwayCur t ht c)
     h
-  exact ⟨⟨hD.1.1, hD.1.2, hD.1.3, hD.1.4, hD.1.5, hD.1.6⟩, hD.2⟩
+  exact ⟨⟨hD.1.1, hD.1.2, hD.1.3, hD.1.4, hD.1.5, hD.1.6, hD.1.7⟩, hD.2⟩
 
 end SeLe4n.Kernel

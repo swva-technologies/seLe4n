@@ -723,7 +723,7 @@ save and load routines store and load them (`fp_context.S`, one `stp qN, qN+1`
 per pair); then `FPCR`, then `FPSR` — `fpContextWordCount` words in all.
 
 This is the boundary representation of the context: the HAL moves the whole of
-it across the FFI in **one** call each way (`Platform.FFI.ffiFpCapture` in,
+it across the FFI in **one** call each way (`Platform.FFI.ffiFpCaptureInto` in,
 `Platform.FFI.ffiFpStageContext` out), where the seam used to issue one call per
 word.  A structure whose fields are all `UInt64` compiles to a single
 constructor object with no object fields and `8 · 66` scalar bytes, field `i` at

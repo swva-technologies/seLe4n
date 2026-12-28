@@ -1,3 +1,150 @@
+## v0.37.221 — The FP access trap captures nothing: an owner-free core is an invariant, and an owner at the trap retries (WS-SX)
+
+Against v0.37.220: allocation pin rows 74 → 73, pinned sites 228 → 226; state
+holds unchanged; both compiled-reach lists stay empty and no pin gains a row.
+
+**The FP access entry captures nothing.**  `fpAccessOnCore` no longer takes the
+live registers: with no owner on the core it loads the thread's saved FP/SIMD
+state and lifts the trap; with an owner present it returns `.retry` and changes
+no state.  `captureOwnedFp`, `ffiFpCapture` and the HAL's `ffi_fp_capture` are
+deleted, retiring the capture's fresh row (2 sites).
+
+**Why an owner is never there.**  `FpTrapSoundness.lean` states the exit
+invariant `FpExitSound`: a core leaving the kernel to user code either has no
+FP owner, or its owner is the resumed thread with the trap lifted.  Boot
+establishes it; every entry's shared release tail keeps it
+(`fpExitSound_release`), including a remote step between commit and release;
+an own exit lifts the trap exactly when the resumed thread is the owner
+(`fpExit_lifted_iff_owner`); and a remote delete's cleared owner leaves the trap
+armed at the next exit (`restoreCommitKindOnCore_ne_lifted_of_ownerFree`).  So
+the trap only fires on an owner-free core (`fpOwner_none_of_trapArmed`).  No
+entry makes a thread another core's owner: `stepCovers` gains a seventh field,
+`fpOwnerKept`, discharged by the `fp_owner_frame` tactic.  The module is rooted
+in the staged closure, not the image.
+
+**Hardware cases.**  Two QEMU exerciser cases are added: two threads in
+different domains alternating FP use across traps, whose `fp-domains-*` steps
+join the expected set; and `fp_remote_delete_leaves_nothing`, where a thread
+owning core 1's FP state is deleted from core 0 and the next thread on core 1
+must trap and read zeroed state.
+
+## v0.37.220 — The domain schedule is words and an array, read by index as seL4's `ksDomSchedule` (WS-SX)
+
+Against v0.37.219: allocation pin rows 77 → 74, pinned sites 232 → 228; state
+holds unchanged; both compiled-reach lists stay empty and no pin gains a row.
+
+**Per-core domain time and schedule index are words.**  `domainTimeRemaining`
+and `domainScheduleIndex` are word vectors, and a schedule entry's `length` is a
+`UInt64` (`DomainScheduleEntry.ticks` is the proofs' number view).  The in-domain
+decrement is a word decrement; its theorem takes the positive time the tick
+already checks.
+
+**The schedule is an array fixed at boot.**  `DomainSchedule` holds an
+`Array DomainScheduleEntry` of fewer than `2 ^ 32` entries, so an index in range
+is read at machine size (`entryAt`, `Array.uget`) with no number built.  The
+switch steps the index by seL4's `nextDomain` rule (`nextIndex`: one word step,
+back to 0 past the last entry) and loads the entry through
+`loadDomainEntryOnCore`, so no index/entry pair is built.
+`DomainSchedule.next_eq` proves the array step equal to `domainScheduleNext`,
+now the proofs' reading only.  The length bound lives in the type
+(`DomainSchedule.length_le_two_pow_64`), so the cyclic theorems take no extra
+hypothesis.  `List.dropWord` and its boot loop-bound row retire.
+
+Retired allocation rows: the timer tick's Nat add/mod and fresh schedule lookup
+(`perCoreTimerTickPost` bignum 2 and fresh 1), and the decrement's Nat
+subtraction (`decrementDomainTimeOnCore` bignum 1).  Suites build schedules
+with `DomainSchedule.ofList` and state slot values as words.
+
+## v0.37.219 — The budget-expiry IPC timeout pass, which never fires, is deleted; call, signal and donation-pop arms in place (WS-SX)
+
+Against v0.37.218: allocation pin rows 94 → 77, state holds 90 → 83; both
+compiled-reach lists stay empty and no pin gains a row.
+
+**The timeout pass never fires.**  `timerTickOnCorePrepared_currentContextPlaceableOnCore`
+proves, over every state meeting the invariants the tick entry reads (the same
+fact is `EntryPremises.placeable`), that core c's current thread's context names
+that thread as its bound thread and the thread is ready.  The exhausted
+context's bound thread is therefore the running thread, never a blocked one, so
+the pass had nothing to abort: a donation rebinds the context to the server it
+runs on, as seL4's `sc->scTcb` does.  seL4 MCS has no such pass; on an overrun it
+raises a timeout fault, which the SX69 row now adds alone.  Carrying the entry
+premises across a whole trace is the open WS-PK row.
+
+Deleted: the pass (`timeoutBlockedThreads`, `timeoutBlockedThreadStep`,
+`timeoutThread`), `abortPendingIpcOnEndpoint`, `timeoutAwareReceive`,
+`IpcTimeoutResult`, the timeout frame staging, `markRescheduleTargets`, the
+per-core `lastTimeoutErrors` diagnostic, `Timeout.lean` and
+`TimeoutAbortPreservation.lean`; then `TCB.timeoutBudget`, the `timedOut` flag,
+`allTimeoutBudgetsNone`, the `blockedThreadTimeoutConsistent` conjunct of
+`ipcInvariantFull` (12 → 11) and `timeoutBudgetFrame`.  No theorem gained a
+hypothesis.  Error code 42 (`ipcTimeout`) is ABI and stays.  Nine fixture lines
+of the removed timeout scenarios are dropped with their registry entries.  The
+website links `Timeout.lean`; the link manifest drops it, as the Robin Hood and
+service-registry removals did.
+
+**Call arms.**  The call's held-message fallback (`callRendezvousStaged`,
+`callDonatingStaged`) ran only for a message longer than four registers, which
+the route sends to the linking call first; the delivered forms are now
+unconditional, their equalities taking the short-message bound.  The call's
+staged rendezvous are recorded as non-executed transitions.
+
+**Signal completion.**  `completeSignalArm` compiles to the gated in-place wait
+(`completeSignalArmImpl`, `@[csimp]` through `notificationWaitGatedR_eq`), so the
+specification's wait, its pair returns and the message staging under it leave
+the kernel image and are proof-only; the gated wait's refusals use the
+out-of-line `invalidCapabilityZero`.
+
+**Held donation pop.**  `keepDonatedSchedContextWord` compiles to
+`keepDonatedSchedContextWordImpl` (`@[csimp]`): the context's head link and the
+holder's binding are rewritten in their slots once their tests have read them
+(`storedState_schedContext_eq_updateSchedContext`).
+
+The return-frame writes the suites call (`writeReturnFrameToTcb`,
+`writeDeliveredFrameToTcb`, `TCB.withReturnFrame`) are `@[inline]`, as the
+kernel already inlined them, so no kernel code is compiled for the suites
+alone.
+
+## v0.37.218 — Restart as seL4-MCS does; delivered messages never held on a not-ready receiver (WS-SX)
+
+Against main (v0.37.217): allocation pin rows 120 → 94, state holds 96 → 90;
+both compiled-reach lists stay empty and no pin gains a row.
+
+**Restart.**  `TCB_Resume` (`restartThreadOnCore`) follows seL4-MCS's
+`restart` (`src/kernel/thread.c`): a thread blocked in an IPC has its IPC
+cancelled as `cancelIPC` does (`restartCancel`: the IPC teardown, the
+pending-state clear and the `Inactive` mark), its fault retired, and it is
+resumed; before, the blocked case ran the whole suspend first.  The compiled
+arm is `restartPerform` under `ofCheckedExact`, refused only for a target that
+is no thread.  Against the old suspend-then-resume, for a thread blocked in an
+IPC: no deschedule (a blocked thread is placed on no core,
+`placedCoreOf?_eq_none_of_blocked`), no suspend scheduling point (the thread is
+current nowhere), and no release removal or yield-link cancel, which seL4's
+restart does not do either; the resume's context step settles the context's
+release state.  The declined-resume fallback is unreachable
+(`restartThreadOnCore_blocked_resumes`, a kernel-guarantee census entry): the
+cancel leaves an `Inactive` TCB, which the resume admits.  Were it taken, the
+thread would be left `Inactive`, its IPC cancelled and its fault retired, on no
+queue.  Every proof family over the arm is restated over the new operation
+with the premises it had.  `suspendThreadOnCore` and `resumeThreadOnCore` are
+proof-only; `suspendRescheduleOnCoreImpl` and 15 theorems only the old proof
+used are deleted.
+
+**Delivered messages.**  Every compiled delivery wrote the message frame when
+the receiver was ready and otherwise built an `IpcMessage` and held it in the
+receiver's slots.  On every path the same step makes the receiver ready just
+before the write (the rendezvous, the take, the reply), so the hold was
+unreachable code that still allocated; each fallback now leaves the state as
+it is.  The `@[csimp]` entry equalities (`dispatchSyscallChecked_eq_impl`,
+`syscallDispatchCrossCoreBracketedStepWords_eq_impl`) are unchanged and
+unconditional; 26 staging lemmas carry the receiver's readiness, proved at
+each call site from the step's own guard and writes
+(`writeDeliveredFrameIfReady_of_ready`, `ReplyRecvArm.CallReady.receiverReady`).
+Deleted: `holdLongSendMessage`, `holdDeliveredBody`, `holdReplyRecvBody`,
+`replyBodyOfWords`, `regMessageBody_eq_words`, `regMessageRegs_arm64_eq_words`.
+`SmpIpcSuite` drives a delivery through the checked dispatch from every state a
+receiver is dequeued in and checks it ends ready with the message in its
+registers.
+
 ## v0.37.217 — Image slimming closes: no kernel code only tests reach, no boot builder after boot (WS-KI KI4 step 5, KI5)
 
 Both zero-target lists of `scripts/compiled_reach_pins.json` are empty:

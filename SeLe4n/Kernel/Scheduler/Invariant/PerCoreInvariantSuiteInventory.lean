@@ -57,8 +57,7 @@ inductive PerCoreInvariantSuiteCategory where
   system-wide preservation by every transition. -/
   | registerBank
   /-- SM5.I.8 / SM5.F: the qcc-free `runQueueSafetyOnCore` sub-bundle preserved
-  through `timerTickBudgetOnCore` (incl. the bound-budget-exhausted
-  `timeoutBlockedThreads` path), and the
+  through `timerTickBudgetOnCore`, and the
   FULLY CLOSED per-core timer-tick capstone that discharges the budget
   obligations internally (no `hBudget*`). -/
   | budgetClosure
@@ -279,10 +278,6 @@ def perCoreInvariantSuiteTheorems : List PerCoreInvariantSuiteTheorem :=
       storeObject_tcb_getTcb?_isSome .budgetClosure,
     pcist! "ensureRunnable_preserves_runQueueSafetyOnCore: the re-enqueue preserves run-queue safety"
       ensureRunnable_preserves_runQueueSafetyOnCore .budgetClosure,
-    pcist! "timeoutThread_preserves_runQueueSafetyOnCore: the IPC timeout preserves run-queue safety (no hNotCur)"
-      timeoutThread_preserves_runQueueSafetyOnCore .budgetClosure,
-    pcist! "timeoutBlockedThreads_preserves_runQueueSafetyOnCore: the timeout fold preserves run-queue safety (closes SM5.F gap)"
-      timeoutBlockedThreads_preserves_runQueueSafetyOnCore .budgetClosure,
     pcist! "replenishOnCore_preserves_runQueueSafetyOnCore: the CBS replenishment preserves run-queue safety"
       replenishOnCore_preserves_runQueueSafetyOnCore .budgetClosure,
     pcist! "timerTickBudgetOnCore_preserves_runQueueSafetyOnCore: the budget tick preserves run-queue safety (all 4 outcomes)"
@@ -296,8 +291,8 @@ def perCoreInvariantSuiteTheorems : List PerCoreInvariantSuiteTheorem :=
     pcist! "timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_closed: the FULLY CLOSED per-core capstone (no budget hyps)"
       timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_closed .budgetClosure]
 
-/-- WS-SM SM5.I: the inventory has 89 entries. -/
-theorem perCoreInvariantSuiteTheorems_count : perCoreInvariantSuiteTheorems.length = 89 := by decide
+/-- WS-SM SM5.I: the inventory has 87 entries. -/
+theorem perCoreInvariantSuiteTheorems_count : perCoreInvariantSuiteTheorems.length = 87 := by decide
 
 /-- WS-SM SM5.I: 13 entries in the `structural` category. -/
 theorem perCoreInvariantSuiteTheorems_structural_count :
@@ -315,9 +310,9 @@ theorem perCoreInvariantSuiteTheorems_suite_count :
 theorem perCoreInvariantSuiteTheorems_registerBank_count :
     (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .registerBank)).length = 39 := by decide
 
-/-- WS-SM SM5.I.8 / SM5.F: 14 entries in the `budgetClosure` category. -/
+/-- WS-SM SM5.I.8 / SM5.F: 12 entries in the `budgetClosure` category. -/
 theorem perCoreInvariantSuiteTheorems_budgetClosure_count :
-    (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .budgetClosure)).length = 14 := by decide
+    (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .budgetClosure)).length = 12 := by decide
 
 /-- WS-SM SM5.I: per-category counts sum to the total. -/
 theorem perCoreInvariantSuiteTheorems_partition_sum :

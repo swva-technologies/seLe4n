@@ -31,7 +31,6 @@ inductive SchedulerStep where
   | yield
   | switchDomain
   | processReplenishmentsDue (currentTime : UInt64)
-  | ipcTimeoutTick (scId : SchedContextId)
 
 -- ============================================================================
 -- D5-A2: SchedulerTrace type
@@ -56,12 +55,9 @@ def stepPrecondition (step : SchedulerStep) (st : SystemState) : Prop :=
       st.objects[tid.toObjId]? = some (.tcb tcb)
   | .schedule => True
   | .yield => (st.scheduler.currentOnCore bootCoreId).isSome
-  | .switchDomain => st.scheduler.domainSchedule.length > 0
+  | .switchDomain => st.scheduler.domainSchedule.toList.length > 0
   | .processReplenishmentsDue currentTime =>
       (st.scheduler.replenishQueueOnCore bootCoreId).hasDue currentTime
-  | .ipcTimeoutTick scId =>
-      ∃ sc, st.objects[scId.toObjId]? = some (.schedContext sc) ∧
-        sc.budgetRemaining.isZero
 
 -- ============================================================================
 -- D5-A4 helper: Step execution function
@@ -83,10 +79,6 @@ noncomputable def stepPost (step : SchedulerStep) (st : SystemState) : Except Ke
   | .switchDomain => switchDomainOnCore st bootCoreId
   | .processReplenishmentsDue currentTime =>
     .ok (processReplenishmentsDueOnCore st bootCoreId currentTime)
-  | .ipcTimeoutTick scId =>
-    -- The trace model is `bootCoreId`-pinned (SM4.C.11); the round-8
-    -- target-aware timeout wake takes the executing core explicitly.
-    .ok (timeoutBlockedThreads st scId bootCoreId).1
 
 -- ============================================================================
 -- D5-A4: Valid trace predicate

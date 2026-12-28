@@ -188,7 +188,7 @@ theorem replyRecvReceiveLegFacts {answer : Option Architecture.FaultReplyOutcome
   refine ⟨queueHeadBlockedConsistent_of_endpoint_tcb_backward _ _ hPE hPT hQ1, fun x hx => ?_,
     fun e ep h => hEB e ep (hPE e ep h)⟩
   obtain ⟨y, hy, hS⟩ := hPT tid x ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx)
-  obtain ⟨z, hz, -, -, hZ⟩ := hTB tid y ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hy)
+  obtain ⟨z, hz, -, hZ⟩ := hTB tid y ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hy)
   rw [← hS]
   rcases hZ with hZ | ⟨hZ, -⟩
   · exact hZ

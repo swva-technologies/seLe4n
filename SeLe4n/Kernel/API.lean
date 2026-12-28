@@ -138,7 +138,7 @@ completed before implementation.
 | `setPriority` | `seL4_TCB_SetPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetPriority` to `setPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
 | `setMCPriority` | `seL4_TCB_SetMCPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetMCPriority` to `setMCPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
 | `suspend` | `seL4_TCB_Suspend` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM6.E). Wired as `SyscallId.tcbSuspend` to `suspendThreadOnCore` in `IPC/CrossCore/Cancellation.lean`. | Complete |
-| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `SyscallId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is, one blocked in an IPC has the IPC cancelled through the suspend, and an `Inactive` one is resumed by `resumeThreadOnCore`. | Complete |
+| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `SyscallId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is; one blocked in an IPC has the IPC cancelled as seL4-MCS's `cancelIPC` does (`restartCancel`: the IPC teardown, the pending-state clear and the `Inactive` mark, with no deschedule, release removal, yield cancel or scheduling point, since a blocked thread is placed on no core), then its fault retired and the resume run; an `Inactive` one is resumed by `resumeThreadOnCore` after its fault is retired. The compiled arm is `restartPerform`, refused only for a target that is no thread. | Complete |
 | `setIPCBuffer` | `seL4_TCB_SetIPCBuffer` | **IMPLEMENTED** (D3, v0.24.2). `setIPCBufferOp` in `Architecture/IpcBufferValidation.lean`, wired as `SyscallId.tcbSetIPCBuffer`. | Complete |
 -/
 
@@ -6053,9 +6053,10 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
         -- branch and rewound to the old fault PC.  A thread carrying no fault
         -- is untouched (`retirePendingFaultForResume_of_no_fault`).
         --
-        -- WS-SX SX4: the arm is seL4's `restart` (`restartThreadOnCore`): a
-        -- thread blocked in an IPC is stopped too, so its IPC is cancelled and
-        -- it is resumed; a thread that is not stopped is left as it is.
+        -- WS-SX SX4: the arm is seL4-MCS's `restart` (`restartThreadOnCore`):
+        -- a thread blocked in an IPC is stopped too, so its IPC is cancelled
+        -- (`restartCancel`, seL4's `cancelIPC`) and it is resumed; a thread
+        -- that is not stopped is left as it is.
         match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
@@ -6227,8 +6228,7 @@ so the payoff theorem below carries no post-state obligation. -/
 structure capabilityDispatchQuiescence (decoded : SyscallDecodeResult)
     (cap : Capability) (st : SystemState) : Prop where
   /-- **The scheduling links a final delete's context retire reads against**
-  (`schedContextLinkInvariant`): no thread holds a timeout budget, the binding
-  pair, and every context a replenishment queue holds is bound and queued on its
+  (`schedContextLinkInvariant`): the binding pair, and every context a replenishment queue holds is bound and queued on its
   holder's home core.  The retire reads a context's own links alone — bound to no
   thread, lent from none, heading no stack — and these are what make that the
   whole truth; the delete's own steps keep them
@@ -6730,7 +6730,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
                   simp only [hSet] at hStep
                   cases hStep
                   exact setIPCBufferOp_preserves_ipcInvariantFull executingCore st st' vtid _ _ _
-                    hObjInv hInv hPack.schedContextLinks.budgets hSet
+                    hObjInv hInv hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -7313,7 +7313,7 @@ purge under seL4's guard, the receive's return; `isActive` is kept).  The consum
 `Wait` on an active notification performs
 (`notificationWaitCrossCoreDispatchChecked`), so a receive and a wait that
 take a notification's word ask one transition. -/
-@[inline] def completeSignalArm (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def completeSignalArm (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (notifId : SeLe4n.ObjId) (executingCore : Concurrency.CoreId) : Kernel Unit :=
   fun st =>
     match notificationWaitCrossCoreDispatchChecked ctx notifId tid executingCore st with
@@ -11547,8 +11547,9 @@ theorem dispatchWithCapChecked_layer2_decode_pure
       deschedule, the state writes, the release removal, the yield-link
       cancel and the scheduling point.
     - `.tcbResume` → `restartThreadOnCore_preserves_projection` (AK6F.19):
-      the fault retire and the resume, after the suspend for a thread blocked
-      in an IPC.
+      the fault retire and the resume, after the IPC cancel
+      (`restartCancel_projection_schedulingPoint`) for a thread blocked in an
+      IPC.
 
     The finalising delete, the step `.cspaceDelete`, `.cspaceRevoke` and
     `.tcbSetSpace` run, at a hidden CNode, hidden roots for the tables and

@@ -188,7 +188,6 @@ theorem faultDeliverOnCore_preserves_ipcInvariantFull
     (c : CoreId)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? tid = some tcb → tcb.ipcState = .ready)
     (hNotSelf : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (receiverTid : SeLe4n.ThreadId),
       st.getEndpoint? epId = some ep → ep.recvHead = some receiverTid →
@@ -207,7 +206,7 @@ theorem faultDeliverOnCore_preserves_ipcInvariantFull
       (faultSuspendOnCore_preserves_ipcInvariantFull st tid c hObjInv hInv)
   · have hCall := endpointCallCrossCoreDispatch_preserves_ipcInvariantFull tgt.endpoint tid
       (SendPayload.fault f ctx tgt.cap.badge tgt.cap.canLinkReply)
-      c st hInv hObjInv hRings hAllBudgetsNone hNotRecv hNotReply
+      c st hInv hObjInv hRings hNotRecv hNotReply
       (fun ep r hEp hHead => hNotSelf tgt.endpoint ep r hEp hHead)
     have hCallObj := endpointCallCrossCoreDispatch_preserves_objects_invExt tgt.endpoint tid
       (SendPayload.fault f ctx tgt.cap.badge tgt.cap.canLinkReply)
@@ -270,7 +269,6 @@ theorem faultDeliverOnCoreChecked_preserves_ipcInvariantFull
     (ctx : FaultContext) (c : CoreId)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? tid = some tcb → tcb.ipcState = .ready)
     (hNotSelf : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (receiverTid : SeLe4n.ThreadId),
       st.getEndpoint? epId = some ep → ep.recvHead = some receiverTid →
@@ -289,7 +287,7 @@ theorem faultDeliverOnCoreChecked_preserves_ipcInvariantFull
           (lctx.endpointLabelOf tgt.endpoint) = true
       · simp only [hGate, ite_true]
         exact faultDeliverOnCore_preserves_ipcInvariantFull st tid f ctx c hInv hObjInv
-          hRings hAllBudgetsNone hCallerReady hNotSelf
+          hRings hCallerReady hNotSelf
       · simp only [Bool.not_eq_true] at hGate
         simpa only [hRes, hGate, Bool.false_eq_true, ite_false] using hSusp
 
@@ -349,7 +347,6 @@ theorem faultReplyOnCore_preserves_ipcInvariantFull
     (regs : Array SeLe4n.RegValue) (c : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     -- **WS-RR RR8.16**: the five conditions
     -- `endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull` carries, at
     -- the empty message this seam replies with.  Each is a pre-state-computable
@@ -386,7 +383,7 @@ theorem faultReplyOnCore_preserves_ipcInvariantFull
       | some tf =>
           have hRep := endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull replier
             faulted IpcMessage.empty c st hInv hObjInv hDonationReturned hHolderDonation
-            hAllBudgetsNone hStackValid hUnheld keep
+            hStackValid hUnheld keep
           have hRepObj := endpointReplyCrossCoreDispatch_preserves_objects_invExt replier
             faulted IpcMessage.empty c st hObjInv keep
           rcases hStep : endpointReplyCrossCoreDispatch replier faulted IpcMessage.empty c st

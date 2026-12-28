@@ -66,12 +66,13 @@ reply-receive's message, its overflow words read in a state `Y` that reads
 every buffer as the delivery's own does. -/
 theorem deliverLongReplyRecvFrame_eq (X Y : SystemState) (r s : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (capInfo : Nat)
-    (hA : ipcWordReadsAgree X Y) (hLen : 4 ≤ len) :
+    (hA : ipcWordReadsAgree X Y) (hLen : 4 ≤ len)
+    (hR : ∀ t, X.getTcb? r = some t → t.ipcState = .ready) :
     deliverLongReplyRecvFrame X r rf len s badge capInfo =
       Architecture.stageDeliveredMessage (X.mapTcbInPlace r (holdMessage
         { registers := longReplyRecvRegs rf Y s len, badge := badge })) r capInfo := by
   unfold deliverLongReplyRecvFrame
-  rw [deliverLongSendFrame_eq X Y r s _ rf len _ _ capInfo hA rfl hLen,
+  rw [deliverLongSendFrame_eq X Y r s _ rf len _ _ capInfo hA rfl hLen hR,
     Badge.opt_getD_isSome, longReplyRecvMessage_eq]
 
 theorem deliverLongReplyRecvFrame_getTcb?_ne (X : SystemState) (r s t : SeLe4n.ThreadId)
@@ -85,8 +86,7 @@ theorem deliverLongReplyRecvFrame_getTcb?_ne (X : SystemState) (r s t : SeLe4n.T
     simp only []
     split
     · rw [overflowCopyStore_getTcb?, SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hNe]
-    · unfold holdLongSendMessage
-      rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hNe]
+    · rfl
 
 /-! ## The blocking reply-receive -/
 

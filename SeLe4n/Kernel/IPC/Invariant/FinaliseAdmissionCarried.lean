@@ -408,15 +408,13 @@ theorem finaliseThreadUnbindNotification_readsKept (st : SystemState) (x : SeLe4
 
 /-- **What the thread finalisation's admission reads**, as facts: the thread
 stored under its own id, no reserved or idle thread, holding
-no reply unless blocked on one, holding no timeout budget, its
-cancel's admission, and its two bindings bound back (a thread naming no context
+no reply unless blocked on one, its cancel's admission, and its two bindings bound back (a thread naming no context
 naming no lender). -/
 theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
     (hA : threadFinaliseAdmitted st x = true) :
     ∃ tx, st.getTcb? ⟨x.word⟩ = some tx ∧ tx.tid.val = x.val ∧
       (⟨x.word⟩ : SeLe4n.ThreadId).isReserved = false ∧ isIdleThreadId ⟨x.word⟩ = false ∧
       (5 ≤ tx.ipcStateCode ∨ tx.replyObjectCode = 0) ∧
-      tx.timeoutBudget = none ∧
       threadIpcCancelAdmitted st ⟨x.word⟩ tx = true ∧
       notificationUnbindAdmitted st ⟨x.word⟩ tx = true ∧
       (tx.scBindingScCode = 0 ∧ tx.scBindingOwnerCode = 0 ∨
@@ -430,10 +428,10 @@ theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
   rename_i tx hO
   dsimp only at hA
   simp only [Bool.and_eq_true] at hA
-  obtain ⟨⟨⟨⟨⟨⟨⟨hTid, hRes⟩, hIdle⟩, hRw⟩, hTB⟩, hC⟩, hN⟩, hS⟩ := hA
+  obtain ⟨⟨⟨⟨⟨⟨hTid, hRes⟩, hIdle⟩, hRw⟩, hC⟩, hN⟩, hS⟩ := hA
   refine ⟨tx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO,
     congrArg UInt64.toNat (by simpa using hTid : tx.tid.word = x.word),
-    by simpa using hRes, by simpa using hIdle, ?_, by simpa using hTB, hC, hN, ?_⟩
+    by simpa using hRes, by simpa using hIdle, ?_, hC, hN, ?_⟩
   · simp only [Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at hRw
     exact hRw
   · simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at hS
@@ -455,7 +453,7 @@ theorem threadIpcCancelAdmitted_after_unbind {st : SystemState} {x : SeLe4n.ObjI
     (hInv : st.objects.invExt) (hA : threadFinaliseAdmitted st x = true) :
     ∀ t1, (finaliseThreadUnbindNotification st ⟨x.word⟩).getTcb? ⟨x.word⟩ = some t1 →
       threadIpcCancelAdmitted (finaliseThreadUnbindNotification st ⟨x.word⟩) ⟨x.word⟩ t1 = true := by
-  obtain ⟨tx, hX, -, -, -, -, -, hC, hBnc, -⟩ := threadFinaliseAdmitted_parts hA
+  obtain ⟨tx, hX, -, -, -, -, hC, hBnc, -⟩ := threadFinaliseAdmitted_parts hA
   intro t1 h1
   rw [finaliseThreadUnbindNotification_self hInv hX] at h1
   cases h1

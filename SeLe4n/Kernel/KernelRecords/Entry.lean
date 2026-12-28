@@ -52,15 +52,14 @@ theorem requeueOutgoingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects
 /-- The domain switch: the re-enqueue, then scheduler writes alone. -/
 theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : RecordsCoreFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.switchDomainOnCore at h
-  split at h
-  · cases h; exact refl hInv
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      have F := requeueOutgoingOnCore st c hInv
-      exact F.trans (RecordsFrame.core (RecordsFrame.of_objects_eq F.invExt rfl rfl))
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact refl hInv
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    have F := requeueOutgoingOnCore st c hInv
+    exact F.trans (RecordsFrame.core (RecordsFrame.of_objects_eq F.invExt rfl rfl))
 
 theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.scheduleDomainOnCore st c = .ok st') : RecordsCoreFrame st st' := by
@@ -90,10 +89,8 @@ end RecordsCoreFrame
 
 namespace RecordsFrame
 
-/-- The lazy FP/SIMD switch writes the previous owner's saved FP context and the
-core's owner slot. -/
-theorem fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext)
-    (hInv : st.objects.invExt) : RecordsFrame st (Architecture.fpAccessOnCore st c live).2 := by
+/-- The lazy FP/SIMD switch writes the core's owner slot and nothing else. -/
+theorem fpAccessOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) : RecordsFrame st (Architecture.fpAccessOnCore st c).2 := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), RecordsFrame st s →
       RecordsFrame st (Architecture.setFpOwner s c t?) := fun s _ F =>
     F.trans (of_objects_eq F.invExt rfl rfl)
@@ -106,12 +103,7 @@ theorem fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext)
       · exact refl hInv
       · split
         · exact refl hInv
-        · dsimp only
-          apply hSet
-          split
-          · unfold Architecture.writeFpContextToTcb
-            exact updateTcb _ _ hInv fun _ => rfl
-          · exact refl hInv
+        · exact hSet _ _ (refl hInv)
 
 end RecordsFrame
 
@@ -169,10 +161,9 @@ theorem perCoreRescheduleEntryState_recordsStage (coreId : UInt64)
 
 /-- **The FP/SIMD entry's committed state keeps the records.** -/
 theorem fpAccessEntryState_recordsStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) :
     RecordsStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   refine (RecordsStage.of_frameK fun h =>
     RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans ?_
   refine RecordsStage.trans ?_ (RecordsStage.of_frameK fun h => RecordsFrame.activateThreadAt _ coreId h)
@@ -182,8 +173,8 @@ theorem fpAccessEntryState_recordsStage (coreId : UInt64)
   split
   · exact RecordsStage.refl _
   · exact RecordsStage.of_coreFrameK fun h =>
-      (RecordsFrame.fpAccessOnCore _ _ live h).core.trans
-        (RecordsCoreFrame.dispatchVacatedCore _ _ (RecordsFrame.fpAccessOnCore _ _ live h).invExt)
+      (RecordsFrame.fpAccessOnCore _ _ h).core.trans
+        (RecordsCoreFrame.dispatchVacatedCore _ _ (RecordsFrame.fpAccessOnCore _ _ h).invExt)
 
 /-! ### The interrupt entry -/
 

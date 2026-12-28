@@ -121,27 +121,20 @@ theorem spendBudgetOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId
     at hT
   exact hRdy x hT
 
-/-- The tick's exhausted bound arm: the spend, the key hook, the quiet timeout
-pass (`spendBudgetOnCore_timeoutPassQuiet`) and the diagnostic. -/
+/-- The tick's exhausted bound arm: the spend and the key hook. -/
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
-    (hB : sc.boundThread = some tid) (hRdy : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) := by
-  have F := (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks hInv hR
+    (hRdy : ∀ x, st.getTcb? tid = some x → x.ipcState = .ready) :
+    RecordsFrame st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
+  (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks hInv hR
     hRdy).andThen fun h => markKeyChangeFor _ tid k h
-  unfold _root_.SeLe4n.Kernel.budgetExhaustOnCore
-  dsimp only
-  rw [timeoutBlockedThreads_of_quiet (spendBudgetOnCore_timeoutPassQuiet st c tid k scId sc hSc _
-    ticks hInv hB hRdy) c]
-  exact F.andThen fun h => withScheduler _ _ h
 
 /-- The tick's charge of core `c`'s ready current thread. -/
 theorem timerTickBudgetOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId} {tcb : TCB}
     {hTcb : st.getTcb? tid = some tcb} {r : SystemState × Bool} (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) (hRdy : tcb.ipcState = .ready)
-    (hCur : st.scheduler.currentOnCore c = some tid) (hH : st.currentContextPlaceableOnCore c)
     (h : _root_.SeLe4n.Kernel.timerTickBudgetOnCore st c tid tcb hTcb = r) :
     RecordsFrame st r.1 := by
   subst h
@@ -156,8 +149,7 @@ theorem timerTickBudgetOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.Thre
     · rename_i sc hSc _
       dsimp only
       split
-      · have hP := hH tid tcb _ sc hCur hTcb (by rw [hBd]; rfl) hSc
-        exact budgetExhaustOnCore st c tid _ _ sc hSc 1 hInv hR hP.1
+      · exact budgetExhaustOnCore st c tid _ _ sc hSc 1 hInv hR
           fun t ht => by rw [hTcb] at ht; cases ht; exact hRdy
       · exact rewriteObject_schedContext hSc _
           (SystemState.rewriteAdmissible_schedContext hSc _) hInv
@@ -198,22 +190,16 @@ theorem scheduleEffectiveOnCore {st st' : SystemState} {c : CoreId} (hInv : st.o
     · cases h
 
 /-- **The timer tick keeps the records' full reads** between scheduling points:
-the diagnostic clear and the drain, the charge of the ready current thread, and
+the drain, the charge of the ready current thread, and
 the reschedule. -/
 theorem timerTickOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
     (hH : (timerTickOnCorePrepared st c).currentContextPlaceableOnCore c) :
     RecordsFrame st (_root_.SeLe4n.Kernel.timerTickOnCore st c) := by
   have hP : RecordsFrame st (timerTickOnCorePrepared st c) :=
-    (withScheduler st (st.scheduler.setLastTimeoutErrorsOnCore c []) hInv).andThen fun h =>
-      processReplenishmentsDueOnCore _ c st.machine.timer h
-        (SystemState.runQueueRefined_of_frame (fun _ _ => rfl) rfl rfl hR)
+    processReplenishmentsDueOnCore st c st.machine.timer hInv hR
   have hS : SystemState.RunQueueStage st (timerTickOnCorePrepared st c) :=
-    (SystemState.RunQueueStage.of_frame (st := st)
-      (st' := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] })
-      rfl rfl rfl).trans
-      (processReplenishmentsDueOnCore_runQueueStage
-      { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } c st.machine.timer)
+    processReplenishmentsDueOnCore_runQueueStage st c st.machine.timer
   have hRP := (hS.1.links hInv hR).2
   have hDP := hS.entry.2 hInv hR hRP hD
   have hRs : ∀ s, RecordsFrame st s → SystemState.RunQueueStage st s →
@@ -231,12 +217,12 @@ theorem timerTickOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invEx
   · exact hRs _ hP hS
   · have hRdy := currentReadyOn_of_dequeued hDP c tid tcb hCur
       ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb)
-    have F3 := hP.trans (timerTickBudgetOnCore hP.invExt hRP hRdy hCur hH hB)
+    have F3 := hP.trans (timerTickBudgetOnCore hP.invExt hRP hRdy hB)
     have hR3 := ((timerTickBudgetOnCore_runQueueWindowStage hB hCur hH).1.links hP.invExt hRP).2
     exact F3.trans (scheduleEffectiveOnCore F3.invExt hR3 (scheduleEffectiveOnCore_eq_state st3 c))
   · have hRdy := currentReadyOn_of_dequeued hDP c tid tcb hCur
       ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb)
-    exact hRs _ (hP.trans (timerTickBudgetOnCore hP.invExt hRP hRdy hCur hH hB))
+    exact hRs _ (hP.trans (timerTickBudgetOnCore hP.invExt hRP hRdy hB))
       (hS.trans (timerTickBudgetOnCore_runQueueStage_of_not_preempted hB))
 
 /-- The yield's charge of core `c`'s current thread, `.ready` as every current

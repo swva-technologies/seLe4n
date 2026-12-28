@@ -1280,7 +1280,7 @@ a write-only invariant. -/
 theorem blockedOnReply_caller_is_answerable (st : SystemState)
     (h : replyCallerLinkage st)
     (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (ep : SeLe4n.ObjId) 
+    (ep : SeLe4n.ObjId)
     (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hBlk : tcb.ipcState = .blockedOnReply ep) :
     ∃ (rid : SeLe4n.ReplyId) (r : Reply),
@@ -2000,116 +2000,6 @@ theorem ipcStateQueueConsistent_of_ntfnLinksRewritten {st st' : SystemState}
 -- ============================================================================
 -- Z6-J: Blocked thread timeout consistency
 -- ============================================================================
-
-/-- Z6-J: Blocked thread timeout consistency invariant.
-
-For every thread with `timeoutBudget = some scId`:
-1. The referenced SchedContext exists in the object store
-2. The thread's `ipcState` is one of the blocking states
-   (blockedOnSend, blockedOnReceive, blockedOnCall, blockedOnReply)
-
-This prevents dangling timeout references and ensures `timeoutBlockedThreads`
-only encounters valid state when scanning for timed-out threads.
-
-Note: In Z6, `timeoutBudget` defaults to `none` (timeout metadata is deferred
-to Z7 donation). This invariant is trivially satisfied when all threads have
-`timeoutBudget = none`, which is the case for Z6. The invariant definition is
-provided here for completeness and future Z7 integration. -/
-def blockedThreadTimeoutConsistent (st : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
-    st.objects[tid.toObjId]? = some (.tcb tcb) →
-    tcb.timeoutBudget = some scId →
-    -- (1) The SchedContext exists
-    (∃ sc, st.objects[scId.toObjId]? = some (.schedContext sc)) ∧
-    -- (2) The thread is in a blocking IPC state
-    (match tcb.ipcState with
-     | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ | .blockedOnReply _ => True
-     | _ => False)
-
-/-- Z6-J: Any state where all timeoutBudget fields are `none` trivially
-satisfies `blockedThreadTimeoutConsistent`. This covers all states in Z6
-since timeout metadata is not set until Z7 donation. -/
-theorem blockedThreadTimeoutConsistent_of_all_none
-    (st : SystemState)
-    (hNone : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-      st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.timeoutBudget = none) :
-    blockedThreadTimeoutConsistent st := by
-  intro tid tcb scId hTcb hBudget
-  have := hNone tid tcb hTcb
-  rw [this] at hBudget
-  cases hBudget
-
-/-- IPC de-threading D5: the strong, transition-invariant form of the timeout-budget discipline —
-**no** thread carries a timeout budget.  The seL4-faithful `blockedThreadTimeoutConsistent`
-(budget ⇒ blocking IPC state) is strictly *weaker*; this form is what every IPC transition actually
-preserves, because no transition ever writes `timeoutBudget := some` (every TCB store either omits
-the `timeoutBudget` field or sets it `none`).  A state with all budgets `none` satisfies
-`blockedThreadTimeoutConsistent` vacuously (`blockedThreadTimeoutConsistent_of_all_none`), so a
-bundle can establish the conjunct on the post-state from this single, uniformly-dischargeable
-pre-state precondition — no per-thread "woken thread carries no budget" side-conditions. -/
-def allTimeoutBudgetsNone (st : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.timeoutBudget = none
-
-/-- IPC de-threading D5: the reusable timeout-budget preservation frame.  Every post-state thread's
-`timeoutBudget` matches a pre-state thread at the same key — true of every IPC transition, whose TCB
-stores all preserve the `timeoutBudget` field (none ever writes `timeoutBudget := some`).  A
-fresh-TCB retype is handled directly rather than through this frame, since the retyped slot has no
-pre-state TCB to transport back from. -/
-def timeoutBudgetFrame (st st' : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb' : TCB),
-    st'.objects[tid.toObjId]? = some (.tcb tcb') →
-    ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧ tcb.timeoutBudget = tcb'.timeoutBudget
-
-namespace timeoutBudgetFrame
-
-/-- Reflexivity. -/
-theorem refl (st : SystemState) : timeoutBudgetFrame st st :=
-  fun _ tcb' h => ⟨tcb', h, rfl⟩
-
-/-- Transitivity: chain two frames. -/
-theorem trans {st st' st'' : SystemState}
-    (h1 : timeoutBudgetFrame st st') (h2 : timeoutBudgetFrame st' st'') :
-    timeoutBudgetFrame st st'' := by
-  intro tid tcb'' h
-  obtain ⟨tcb', h', hB'⟩ := h2 tid tcb'' h
-  obtain ⟨tcb, hh, hB⟩ := h1 tid tcb' h'
-  exact ⟨tcb, hh, hB.trans hB'⟩
-
-/-- A step that leaves the object map untouched frames trivially. -/
-theorem of_objects_eq {st st' : SystemState} (hEq : st'.objects = st.objects) :
-    timeoutBudgetFrame st st' :=
-  fun _ tcb' h => ⟨tcb', by rw [hEq] at h; exact h, rfl⟩
-
-/-- WS-ZA ZA4.5: a step writing only run-queue links frames every budget. -/
-theorem of_objectsAgreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st) :
-    timeoutBudgetFrame st st' := by
-  intro tid tcb' hObj
-  run_links_back h at tcb' hObj
-  exact ⟨tcb', hObj, rfl⟩
-
-theorem of_ntfnLinksRewritten {st st' : SystemState} (h : ntfnLinksRewritten st st') :
-    timeoutBudgetFrame st st' := by
-  intro tid tcb' hObj
-  ntfn_links_back h at tcb' hObj
-  exact ⟨tcb', hObj, rfl⟩
-
-end timeoutBudgetFrame
-
-/-- IPC de-threading D5: a timeout-budget frame carries `allTimeoutBudgetsNone` forward. -/
-theorem allTimeoutBudgetsNone_of_frame {st st' : SystemState}
-    (hFrame : timeoutBudgetFrame st st') (hAll : allTimeoutBudgetsNone st) :
-    allTimeoutBudgetsNone st' := by
-  intro tid tcb' hTcb'
-  obtain ⟨tcb, hTcb, hBudgetEq⟩ := hFrame tid tcb' hTcb'
-  rw [← hBudgetEq]; exact hAll tid tcb hTcb
-
-/-- IPC de-threading D5: establish `blockedThreadTimeoutConsistent` on the post-state of a
-budget-framing transition from the pre-state `allTimeoutBudgetsNone` precondition. -/
-theorem blockedThreadTimeoutConsistent_of_frame {st st' : SystemState}
-    (hFrame : timeoutBudgetFrame st st') (hAll : allTimeoutBudgetsNone st) :
-    blockedThreadTimeoutConsistent st' :=
-  blockedThreadTimeoutConsistent_of_all_none st' (allTimeoutBudgetsNone_of_frame hFrame hAll)
 
 -- ============================================================================
 -- Z7-F: Donation chain acyclicity
@@ -5126,12 +5016,11 @@ reply capability, so a reply-blocked thread may record none. -/
 def ipcInvariantCore (st : SystemState) : Prop :=
   ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValid st ∧
   donationBudgetTransfer st
 
-/-- WS-SM SM6.D (PR #822 review): the full IPC invariant — **twelve conjuncts**:
-the eight structural conjuncts (`ipcInvariantCore`) **plus** the bidirectional
+/-- WS-SM SM6.D (PR #822 review): the full IPC invariant — **eleven conjuncts**:
+the seven structural conjuncts (`ipcInvariantCore`) **plus** the bidirectional
 `replyCallerLinkage` tying every `TCB.replyObject` to a reciprocating
 `Reply.caller`, **plus** the `pendingReceiveReplyWellFormed` server-first stash
 conjunct (PR #822 review 6J9Kjg/6J9Kp6) tying every
@@ -5149,7 +5038,6 @@ reciprocal link — can be sequenced through the core before `linkCallerReply` /
 def ipcInvariantFull (st : SystemState) : Prop :=
   ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValid st ∧
   donationBudgetTransfer st ∧
   replyCallerLinkage st ∧
@@ -5246,14 +5134,6 @@ theorem blockedThreadsPendingMessageConsistent_of_storeAgrees {st st' : SystemSt
   rw [hA] at hTcb
   exact h tid tcb hTcb
 
-theorem blockedThreadTimeoutConsistent_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : blockedThreadTimeoutConsistent st) :
-    blockedThreadTimeoutConsistent st' := by
-  intro tid tcb scId hTcb hBudget
-  rw [hA] at hTcb
-  obtain ⟨⟨sc, hSc⟩, hBlocked⟩ := h tid tcb scId hTcb hBudget
-  exact ⟨⟨sc, by rw [hA]; exact hSc⟩, hBlocked⟩
-
 theorem donationChainAcyclic_of_storeAgrees {st st' : SystemState}
     (hA : objectStoreAgrees st st') (h : donationChainAcyclic st) :
     donationChainAcyclic st' := by
@@ -5347,7 +5227,6 @@ def ipcInvariantFullExceptDonationOwner (st : SystemState) (woken : SeLe4n.Threa
     Prop :=
   ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValidExcept st woken ∧
   donationBudgetTransfer st ∧
   replyCallerLinkage st ∧
@@ -5358,9 +5237,9 @@ def ipcInvariantFullExceptDonationOwner (st : SystemState) (woken : SeLe4n.Threa
 theorem ipcInvariantFullExceptDonationOwner_of_full {st : SystemState}
     (woken : SeLe4n.ThreadId) (h : ipcInvariantFull st) :
     ipcInvariantFullExceptDonationOwner st woken :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
-   donationOwnerValidExcept_of_donationOwnerValid woken h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1,
+   donationOwnerValidExcept_of_donationOwnerValid woken h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
+   h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2⟩
 
 /-- WS-RR RR3.12: the relaxed bundle plus the full `donationOwnerValid` is the full
 bundle.  The donation return supplies the second argument
@@ -5371,8 +5250,8 @@ theorem ipcInvariantFull_of_exceptDonationOwner {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken)
     (hDOV : donationOwnerValid st) :
     ipcInvariantFull st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, hDOV, h.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, hDOV, h.2.2.2.2.2.2.1,
+   h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2⟩
 
 /-! ### WS-RR RR8.7 — the bundle relaxed at a woken caller's reply linkage
 
@@ -5491,7 +5370,6 @@ def ipcInvariantFullExceptReplyLinkage (st : SystemState) (woken : SeLe4n.Thread
     Prop :=
   ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValid st ∧
   donationBudgetTransfer st ∧
   replyCallerLinkageExcept st woken ∧
@@ -5531,45 +5409,45 @@ theorem ipcInvariantFull_of_exceptReplyLinkage {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken)
     (hRCL : replyCallerLinkage st) :
     ipcInvariantFull st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.1, hRCL, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
+   h.2.2.2.2.2.2.1, hRCL, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1,
+   h.2.2.2.2.2.2.2.2.2.2⟩
 
 /-- WS-RR RR8.7: the relaxed bundle's thirteen structural conjuncts are
 `ipcInvariantCore` verbatim — the relaxation is the fourteenth. -/
 theorem ipcInvariantFullExceptReplyLinkage.toCore {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     ipcInvariantCore st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1⟩
 
 /-- WS-RR RR8.7: the relaxed fourteenth conjunct. -/
 theorem ipcInvariantFullExceptReplyLinkage.replyCallerLinkageExcept {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.replyCallerLinkageExcept st woken :=
-  h.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.1
 
 /-- WS-RR RR8.7: the relaxed bundle's remaining named projections. -/
 theorem ipcInvariantFullExceptReplyLinkage.pendingReceiveReplyWellFormed {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st :=
-  h.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.1
 
 theorem ipcInvariantFullExceptReplyLinkage.donationOwnerUnique {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.donationOwnerUnique st :=
-  h.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.1
 
 theorem ipcInvariantFullExceptReplyLinkage.notificationBindingReciprocal {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.notificationBindingReciprocal st :=
-  h.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2
 
 /-- WS-RR RR3.12: the relaxed bundle's own `donationOwnerValidExcept` projection. -/
 theorem ipcInvariantFullExceptDonationOwner.donationOwnerValidExcept
     {st : SystemState} {woken : SeLe4n.ThreadId}
     (h : ipcInvariantFullExceptDonationOwner st woken) :
     _root_.SeLe4n.Kernel.donationOwnerValidExcept st woken :=
-  h.2.2.2.2.2.2.1
+  h.2.2.2.2.2.1
 
 /-- WS-RR RR3.12: the relaxed bundle's `donationOwnerUnique` projection — the
 companion the donation return needs alongside the relaxed validity. -/
@@ -5577,7 +5455,7 @@ theorem ipcInvariantFullExceptDonationOwner.donationOwnerUnique
     {st : SystemState} {woken : SeLe4n.ThreadId}
     (h : ipcInvariantFullExceptDonationOwner st woken) :
     _root_.SeLe4n.Kernel.donationOwnerUnique st :=
-  h.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.1
 
 /-- WS-RR RR3.12: the relaxed bundle's remaining named projections — the same
 surface `ipcInvariantFull` exposes, minus the one conjunct that is relaxed. -/
@@ -5597,31 +5475,27 @@ theorem ipcInvariantFullExceptDonationOwner.blockedThreadsPendingMessageConsiste
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
     _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.1
 
-theorem ipcInvariantFullExceptDonationOwner.blockedThreadTimeoutConsistent {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2.1
-
 theorem ipcInvariantFullExceptDonationOwner.donationChainAcyclic {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.donationBudgetTransfer {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.replyCallerLinkage {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.replyCallerLinkage st := h.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.replyCallerLinkage st := h.2.2.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.pendingReceiveReplyWellFormed {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st := h.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st := h.2.2.2.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.notificationBindingReciprocal {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.notificationBindingReciprocal st := h.2.2.2.2.2.2.2.2.2.2.2
+    _root_.SeLe4n.Kernel.notificationBindingReciprocal st := h.2.2.2.2.2.2.2.2.2.2
 
 /-- WS-SM SM6.D (PR #822 review): the structural core is exactly the first 13
 conjuncts of `ipcInvariantFull`. -/
 theorem ipcInvariantFull.toCore {st : SystemState} (h : ipcInvariantFull st) :
     ipcInvariantCore st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1⟩
 
 /-- WS-SM SM6.D (PR #822 review): assemble `ipcInvariantFull` from its structural
 core plus the reply linkage and the server-first stash well-formedness — the seam
@@ -5634,7 +5508,7 @@ theorem ipcInvariantFull_of_core_replyCallerLinkage {st : SystemState}
     (hNBR : notificationBindingReciprocal st) :
     ipcInvariantFull st :=
   ⟨hCore.1, hCore.2.1, hCore.2.2.1, hCore.2.2.2.1, hCore.2.2.2.2.1, hCore.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2, hLink, hPRR, hUnique, hNBR⟩
+   hCore.2.2.2.2.2.2, hLink, hPRR, hUnique, hNBR⟩
 
 /-- **WS-RR RR8.16: the relaxed bundle's assembler**, the sibling of
 `ipcInvariantFull_of_core_replyCallerLinkage` one strength down.
@@ -5650,7 +5524,7 @@ theorem ipcInvariantFullExceptReplyLinkage_of_core_replyCallerLinkageExcept
     (hNBR : notificationBindingReciprocal st) :
     ipcInvariantFullExceptReplyLinkage st woken :=
   ⟨hCore.1, hCore.2.1, hCore.2.2.1, hCore.2.2.2.1, hCore.2.2.2.2.1, hCore.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2, hLink, hPRR, hUnique, hNBR⟩
+   hCore.2.2.2.2.2.2, hLink, hPRR, hUnique, hNBR⟩
 
 -- ============================================================================
 -- AN3-B (IPC-M01 / Theme 4.2): Named-projection refactor for ipcInvariantFull.
@@ -5693,7 +5567,6 @@ structure IpcInvariantFull (st : SystemState) : Prop where
   allPendingMessagesBounded : allPendingMessagesBounded st
   badgeWellFormed : badgeWellFormed st
   blockedThreadsPendingMessageConsistent : blockedThreadsPendingMessageConsistent st
-  blockedThreadTimeoutConsistent : blockedThreadTimeoutConsistent st
   donationChainAcyclic : donationChainAcyclic st
   donationOwnerValid : donationOwnerValid st
   donationBudgetTransfer : donationBudgetTransfer st
@@ -5732,45 +5605,40 @@ elaborator. -/
     _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st :=
   h.2.2.2.1
 
-@[simp] theorem blockedThreadTimeoutConsistent {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st :=
-  h.2.2.2.2.1
-
 @[simp] theorem donationChainAcyclic {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationChainAcyclic st :=
-  h.2.2.2.2.2.1
+  h.2.2.2.2.1
 
 @[simp] theorem donationOwnerValid {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationOwnerValid st :=
-  h.2.2.2.2.2.2.1
+  h.2.2.2.2.2.1
 
 @[simp] theorem donationBudgetTransfer {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationBudgetTransfer st :=
-  h.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.1
 
 @[simp] theorem replyCallerLinkage {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.replyCallerLinkage st :=
-  h.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.1
 
 @[simp] theorem pendingReceiveReplyWellFormed {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st :=
-  h.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.1
 
 @[simp] theorem donationOwnerUnique {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationOwnerUnique st :=
-  h.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.1
 
 @[simp] theorem notificationBindingReciprocal {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.notificationBindingReciprocal st :=
-  h.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2
 
 end ipcInvariantFull
 
@@ -5787,14 +5655,12 @@ theorem badgeWellFormed {st : SystemState} (h : ipcInvariantCore st) :
     _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.1
 theorem blockedThreadsPendingMessageConsistent {st : SystemState} (h : ipcInvariantCore st) :
     _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.1
-theorem blockedThreadTimeoutConsistent {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2.1
 theorem donationChainAcyclic {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.1
 theorem donationOwnerValid {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.donationOwnerValid st := h.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationOwnerValid st := h.2.2.2.2.2.1
 theorem donationBudgetTransfer {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2.2
+    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2
 
 end ipcInvariantCore
 
@@ -5810,8 +5676,7 @@ it does read lets the donation return run from a pre-state whose
 therefore the state the reply chain's composite bundles have to start from. -/
 def ipcInvariantCoreNonDonation (st : SystemState) : Prop :=
   ipcInvariant st ∧ allPendingMessagesBounded st ∧
-  badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  blockedThreadTimeoutConsistent st
+  badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st
 
 namespace ipcInvariantCoreNonDonation
 
@@ -5823,24 +5688,21 @@ theorem badgeWellFormed {st : SystemState} (h : ipcInvariantCoreNonDonation st) 
     _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.1
 theorem blockedThreadsPendingMessageConsistent {st : SystemState}
     (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.1
-theorem blockedThreadTimeoutConsistent {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2
-
+    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2
 end ipcInvariantCoreNonDonation
 
 /-- WS-RR RR3.12: the structural core drops its donation conjuncts. -/
 theorem ipcInvariantCoreNonDonation_of_core {st : SystemState} (h : ipcInvariantCore st) :
     ipcInvariantCoreNonDonation st :=
   ⟨h.ipcInvariant, h.allPendingMessagesBounded, h.badgeWellFormed,
-   h.blockedThreadsPendingMessageConsistent, h.blockedThreadTimeoutConsistent⟩
+   h.blockedThreadsPendingMessageConsistent⟩
 
 /-- WS-RR RR3.12: the relaxed bundle contains the eleven binding-free conjuncts
 outright — the relaxation touches only `donationOwnerValid`. -/
 theorem ipcInvariantCoreNonDonation_of_exceptDonationOwner {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
     ipcInvariantCoreNonDonation st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 /-- AN3-B.1 bridge: `ipcInvariantFull` (tuple form) and `IpcInvariantFull`
 (named-field form) are logically equivalent.  Proven by constructor-then-
@@ -5851,13 +5713,13 @@ theorem ipcInvariantFull_iff_IpcInvariantFull (st : SystemState) :
   constructor
   · intro h
     exact ⟨h.ipcInvariant, h.allPendingMessagesBounded, h.badgeWellFormed,
-           h.blockedThreadsPendingMessageConsistent, h.blockedThreadTimeoutConsistent,
+           h.blockedThreadsPendingMessageConsistent,
            h.donationChainAcyclic, h.donationOwnerValid, h.donationBudgetTransfer,
            h.replyCallerLinkage, h.pendingReceiveReplyWellFormed, h.donationOwnerUnique,
            h.notificationBindingReciprocal⟩
   · intro h
     exact ⟨h.ipcInvariant, h.allPendingMessagesBounded, h.badgeWellFormed,
-           h.blockedThreadsPendingMessageConsistent, h.blockedThreadTimeoutConsistent,
+           h.blockedThreadsPendingMessageConsistent,
            h.donationChainAcyclic, h.donationOwnerValid, h.donationBudgetTransfer,
            h.replyCallerLinkage, h.pendingReceiveReplyWellFormed, h.donationOwnerUnique,
            h.notificationBindingReciprocal⟩
@@ -6117,27 +5979,6 @@ theorem returnDonatedSchedContext_tcb_ipcState_replyObject_backward
     returnDonatedSchedContext_tcb_rewrite_backward st st' serverTid scId originalOwner
       newOwner? hObjInv h tid tcb' hTcb'
   exact ⟨tcb, hPre, rfl, rfl⟩
-
-/-- IPC de-threading D5: `returnDonatedSchedContext` preserves each TCB's `timeoutBudget` backward —
-its three stores rewrite only a `SchedContext`'s `boundThread` and two TCBs' `schedContextBinding`,
-never `timeoutBudget`, so each store frames the field (`rfl`).  Mirrors
-`returnDonatedSchedContext_tcb_ipcState_replyObject_backward`; feeds the donation-return leg of the
-receive family's `timeoutBudgetFrame`. -/
-theorem returnDonatedSchedContext_tcb_timeoutBudget_backward
-    (st st' : SystemState) (serverTid : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (newOwner? : Option SeLe4n.ThreadId)
-    (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st')
-    (tid : SeLe4n.ObjId) (tcb' : TCB)
-    (hTcb' : st'.objects[tid]? = some (.tcb tcb')) :
-    ∃ tcb, st.objects[tid]? = some (.tcb tcb) ∧
-      tcb.timeoutBudget = tcb'.timeoutBudget := by
-  -- WS-OD OD3.2: an instance of the shared TCB binding rewrite.
-  obtain ⟨tcb, hPre, _, _, rfl⟩ :=
-    returnDonatedSchedContext_tcb_rewrite_backward st st' serverTid scId originalOwner
-      newOwner? hObjInv h tid tcb' hTcb'
-  exact ⟨tcb, hPre, rfl⟩
 
 /-- IPC de-threading D6: characterise each TCB's `schedContextBinding` after
 `returnDonatedSchedContext`.  Unlike `ipcState`/`replyObject` (preserved), the binding *changes*

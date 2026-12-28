@@ -618,12 +618,11 @@ bundle view. -/
 example (st st' : SystemState) (ntfnId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (hInv : ipcInvariantFull_smp st) (hObjInv : st.objects.invExt)
     (hNWC : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hStep : notificationSignal ntfnId badge st = .ok ((), st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
   notificationSignal_preserves_ipcInvariantFull_perCore st st' ntfnId badge hInv hObjInv
-    hNWC hAllBudgetsNone hStep c
+    hNWC hStep c
 
 /-- SM6.D: the freshly-booted system satisfies every core's bundle view. -/
 example (c : CoreId) : ipcInvariantFull_perCore (default : SystemState) c :=
@@ -633,11 +632,10 @@ example (c : CoreId) : ipcInvariantFull_perCore (default : SystemState) c :=
 every core's bundle view, unconditionally over success/failure. -/
 example (st : SystemState) (ntfnId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (ec c : CoreId)
     (hInv : ipcInvariantFull_smp st) (hObjInv : st.objects.invExt)
-    (hNWC : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+    (hNWC : waitRingsConsistent st) :
     ipcInvariantFull_perCore (notificationSignalOnCore ntfnId badge ec st).1 c :=
   notificationSignalOnCore_preserves_ipcInvariantFull_perCore ntfnId badge ec st hInv hObjInv
-    hNWC hAllBudgetsNone c
+    hNWC c
 
 /-- SM6.D completion (representative): the **cross-core** reply preserves the
 whole nineteen-conjunct bundle for any reply-cap holder (delegated authority
@@ -651,11 +649,10 @@ example (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (ec : CoreId)
     (hNoDonationOwnedBy : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB)
       (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.schedContextBinding ≠ .donated scId target)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+      tcb.schedContextBinding ≠ .donated scId target) :
     ipcInvariantFull (endpointReplyOnCore replier target msg ec st).1 :=
   endpointReplyOnCore_preserves_ipcInvariantFull replier target msg ec st hInv hObjInv
-    hNoDonationOwnedBy hAllBudgetsNone
+    hNoDonationOwnedBy
 
 /-- WS-RR RR3.12: the cross-core reply's **unconditional** bundle statement — the
 one that holds on the donating path too, with `donationOwnerValid` relaxed at the
@@ -663,12 +660,11 @@ answered caller. No hypothesis about the result at all; the relaxation is exactl
 the transient the donation return closes. -/
 example (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (ec : CoreId)
     (st : SystemState)
-    (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+    (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt) :
     ipcInvariantFullExceptDonationOwner
       (endpointReplyOnCore replier target msg ec st).1 target :=
   endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner replier target msg ec st
-    hInv hObjInv hAllBudgetsNone
+    hInv hObjInv
 
 /-- WS-RR RR3.14: the reachability bundle is **inhabited** — the boot state
 satisfies it. Without this the pre-state conditions the de-threaded bundles now
@@ -846,7 +842,6 @@ example (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (ec : CoreId)
             = some (sc, s))
     (hHolderDonation : ∀ rid : SeLe4n.ReplyId, answeredReplyObject? st target = some rid →
       replyFrameHeadHolderDonation (endpointReplyOnCore replier target msg ec st).1 rid target)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     -- **WS-OD OD4.4**: the donation return resolves its new owner off the
     -- context's reply stack, so the chain's shape at the state that return runs
     -- on — the post-reply-leg store — is an obligation of the composite.  Stated
@@ -862,7 +857,7 @@ example (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (ec : CoreId)
       unheldReplyPopCoherent (endpointReplyOnCore replier target msg ec st).fst rid target) :
     ipcInvariantFull (endpointReplyCrossCoreDispatch replier target msg ec st).1 :=
   endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull replier target msg ec st hInv
-    hObjInv hDonationReturned hHolderDonation hAllBudgetsNone hStackValid
+    hObjInv hDonationReturned hHolderDonation hStackValid
     hUnheld
 
 /-- WS-RR RR3.12: the donation return **upgrades** the relaxed invariant back to the
@@ -918,7 +913,6 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (st st' : SystemState) (summary : CapTransferSummary) (c : CoreId)
     (hInv : ipcInvariantFull_smp st) (hObjInv : st.objects.invExt)
     (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -928,7 +922,7 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     ipcInvariantFull_perCore st' c :=
   endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore endpointId sender payload
     st st' summary hInv hObjInv hRings
-    hAllBudgetsNone
+    
     hSenderNotRecv hSenderNotReply hStep c
 
 /-- **WS-OD OD3.11** fixture (rendezvous branch): two receivers queued, so the

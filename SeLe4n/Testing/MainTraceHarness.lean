@@ -447,8 +447,8 @@ private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemSt
   | .ok ((), stExpiredMut) => checkInvariants counter "post-timer-tick-expiry-mutated" stExpiredMut
   | .error _ => pure ()
   -- M-05: Domain scheduling — switch domain and verify active domain changes
-  let domSchedule : List DomainScheduleEntry :=
-    [{ domain := ⟨0⟩, length := 3 }, { domain := ⟨1⟩, length := 5 }]
+  let domSchedule : DomainSchedule :=
+    .ofList [{ domain := ⟨0⟩, length := 3 }, { domain := ⟨1⟩, length := 5 }]
   let stDomQ := queueBoot (resetBootQueue st1) [⟨1⟩, ⟨12⟩] (some ⟨1⟩)
   let stDom : SystemState := { stDomQ with
     scheduler := { (((stDomQ.scheduler).setActiveDomainOnCore bootCoreId ⟨0⟩).setDomainTimeRemainingOnCore bootCoreId 1).setDomainScheduleIndexOnCore bootCoreId 0 with domainSchedule := domSchedule } }
@@ -2246,111 +2246,11 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   | .error err => IO.println s!"[SCO-022] endpointQueueRemove no-endpoint: {reprStr err}"
   | .ok _ => IO.println s!"[SCO-022] endpointQueueRemove no-endpoint: unexpected success"
 
-  -- SCO-023: timeoutThread — successful timeout of a blocked thread
-  -- Thread tid1 is blockedOnSend, in the send queue — should be unblocked
-  match SeLe4n.Kernel.timeoutThread epId false tid1 bootCoreId stQ with
-  | .error err =>
-    IO.println s!"[SCO-023] timeoutThread blocked: error {reprStr err}"
-  | .ok (stTimeout, _sgi) =>
-    match stTimeout.getTcb? tid1 with
-    | some tcbAfter =>
-      let stateReady := tcbAfter.ipcState == .ready
-      -- WS-ZA ZA6.33: the abort ends the IPC block and leaves the thread state
-      -- as it was (seL4's timeout reaches the thread through `cancelIPC`, which
-      -- never makes an `Inactive` thread runnable).
-      let threadStateKept := tcbAfter.threadState == tcb1.threadState
-      let budgetCleared := tcbAfter.timeoutBudget == none
-      let timedOutSet := tcbAfter.timedOut  -- AG8-A: explicit timedOut flag
-      -- WS-WQ WQ3.3: the run queue shares the wait pair, so a thread the
-      -- timeout made runnable holds its run queue's links there; what must be
-      -- gone is the endpoint ring's hold (`TCB.ringHeld`).
-      let linksCleared := decide (tcbAfter.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) ||
-        (tcbAfter.waitPrev == none && tcbAfter.waitNext == none)
-      IO.println s!"[SCO-023] timeoutThread blocked: ready={stateReady} threadStateKept={threadStateKept} budgetCleared={budgetCleared} errCode={timedOutSet} linksCleared={linksCleared}"
-    | none => IO.println s!"[SCO-023] timeoutThread blocked: tcb not found after timeout"
-
-  -- SCO-024: timeoutThread — thread not found returns error
-  match SeLe4n.Kernel.timeoutThread epId false ⟨9999⟩ bootCoreId stQ with
-  | .error err => IO.println s!"[SCO-024] timeoutThread not-found: {reprStr err}"
-  | .ok _ => IO.println s!"[SCO-024] timeoutThread not-found: unexpected success"
-
-  -- SCO-025: timeoutThread — after timeout, thread is in RunQueue
-  match SeLe4n.Kernel.timeoutThread epId false tid1 bootCoreId stQ with
-  | .error err =>
-    IO.println s!"[SCO-025] timeoutThread re-enqueue: error {reprStr err}"
-  | .ok (stTimeout, _sgi) =>
-    let inRq := (stTimeout.queuedOn bootCoreId tid1)
-    IO.println s!"[SCO-025] timeoutThread re-enqueue: in_runQueue={inRq}"
-
   -- SCO-026: endpointQueueRemove — non-endpoint object returns invalidCapability
   let stNonEp := stQ.withObjectStored ⟨6050⟩ (.tcb tcb1)
   match SeLe4n.Kernel.endpointQueueRemove ⟨6050⟩ false tid1 stNonEp with
   | .error err => IO.println s!"[SCO-026] endpointQueueRemove non-endpoint: {reprStr err}"
   | .ok _ => IO.println s!"[SCO-026] endpointQueueRemove non-endpoint: unexpected success"
-
-  -- SCO-027: timeoutBlockedThreads — scans and times out matching threads
-  -- Build state: tid1 is blockedOnSend with schedContextBinding matching scId 6010
-  let scId : SeLe4n.SchedContextId := ⟨6010⟩
-  -- The context names its bound thread (seL4's `sc->scTcb`); the timeout pass
-  -- reads it there (WS-ZA ZA5.2 retired the separate context-to-threads index).
-  let sc : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scId with
-    boundThreadCode := SeLe4n.ThreadId.linkCode (some tid1) }
-  let tcb1Bound : TCB := { tcb1 with
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
-  let stBound := stQ.withObjectStored scId.toObjId (.schedContext sc)
-        |>.withObjectStored tid1.toObjId (.tcb tcb1Bound)
-  let (stAfterTimeout, timeoutErrs, _timeoutSgis) := SeLe4n.Kernel.timeoutBlockedThreads stBound scId bootCoreId
-  -- AG1-B audit: surface diagnostic errors if any
-  if !timeoutErrs.isEmpty then
-    IO.println s!"[SCO-027] DIAGNOSTIC: timeoutBlockedThreads returned {timeoutErrs.length} error(s)"
-  match stAfterTimeout.getTcb? tid1 with
-  | some tcbAfter =>
-    let wasTimedOut := tcbAfter.ipcState == .ready
-    IO.println s!"[SCO-027] timeoutBlockedThreads: tid1_timed_out={wasTimedOut}"
-  | none => IO.println s!"[SCO-027] timeoutBlockedThreads: tcb1 not found"
-
-  -- SCO-028: timeoutBlockedThreads — skips threads with non-matching SchedContext
-  let otherScId : SeLe4n.SchedContextId := ⟨6011⟩
-  let (stAfterOther, otherErrs, _otherSgis) := SeLe4n.Kernel.timeoutBlockedThreads stBound otherScId bootCoreId
-  if !otherErrs.isEmpty then
-    IO.println s!"[SCO-028] DIAGNOSTIC: timeoutBlockedThreads returned {otherErrs.length} error(s)"
-  match stAfterOther.getTcb? tid1 with
-  | some tcbAfter =>
-    let stillBlocked := tcbAfter.ipcState == .blockedOnSend epId
-    IO.println s!"[SCO-028] timeoutBlockedThreads non-matching: still_blocked={stillBlocked}"
-  | none => IO.println s!"[SCO-028] timeoutBlockedThreads non-matching: tcb1 not found"
-
-  -- SCO-029: timeoutAwareReceive — detects timeout via timedOut flag (AG8-A)
-  -- Build a thread with timedOut := true and ready state
-  let rcvTid : SeLe4n.ThreadId := ⟨6003⟩
-  let tcbTimedOut : TCB := {
-    tid := rcvTid, priority := ⟨50⟩, domain := ⟨0⟩,
-    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 12288),
-    timedOut := true }
-  let stRcv := st1.withObjectStored rcvTid.toObjId (.tcb tcbTimedOut)
-  match SeLe4n.Kernel.timeoutAwareReceive rcvTid stRcv with
-  | .error err =>
-    IO.println s!"[SCO-029] timeoutAwareReceive timeout-detect: error {reprStr err}"
-  | .ok (result, _) =>
-    let isTimeout := match result with
-      | .timedOut => true
-      | _ => false
-    IO.println s!"[SCO-029] timeoutAwareReceive timeout-detect: timedOut={isTimeout}"
-
-  -- SCO-030: timeoutAwareReceive — normal path (no timeout, no pending message)
-  let tcbNormal : TCB := {
-    tid := rcvTid, priority := ⟨50⟩, domain := ⟨0⟩,
-    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 12288)
-    }
-  let stNorm := st1.withObjectStored rcvTid.toObjId (.tcb tcbNormal)
-  match SeLe4n.Kernel.timeoutAwareReceive rcvTid stNorm with
-  | .error err =>
-    IO.println s!"[SCO-030] timeoutAwareReceive normal: error {reprStr err}"
-  | .ok (result, _) =>
-    let isCompleted := match result with
-      | .completed _ => true
-      | _ => false
-    IO.println s!"[SCO-030] timeoutAwareReceive normal: completed={isCompleted}"
 
   -- SCO-031: endpointQueueRemove — tail removal (remove tid2 from 2-thread queue)
   match SeLe4n.Kernel.endpointQueueRemove epId false tid2 stQ with
@@ -2427,63 +2327,6 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
       let sendUnchanged := ep'.sendHead == none
       IO.println s!"[SCO-033] endpointQueueRemove receiveQ: head=tid2:{newHead} sendQ_unchanged:{sendUnchanged}"
     | none => IO.println s!"[SCO-033] endpointQueueRemove receiveQ: endpoint not found"
-
-  -- SCO-034: timeoutThread on a blockedOnCall thread
-  let tcb1Call : TCB := (TCB.setIpcState {
-    tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
-    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    waitPrevWord := tid1.word.toUInt32, waitNextWord := tid1.word.toUInt32, runLeadPrevWord := tid1.word.toUInt32, runLeadNextWord := tid1.word.toUInt32 } (.blockedOnCall epId))
-  let epCall : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
-  let stCall := st1.withObjectStored epId (.endpoint epCall)
-      |>.withObjectStored tid1.toObjId (.tcb tcb1Call)
-  match SeLe4n.Kernel.timeoutThread epId false tid1 bootCoreId stCall with
-  | .error err =>
-    IO.println s!"[SCO-034] timeoutThread blockedOnCall: error {reprStr err}"
-  | .ok (stTimeout, _sgi) =>
-    match stTimeout.getTcb? tid1 with
-    | some tcbAfter =>
-      let stateReady := tcbAfter.ipcState == .ready
-      let timedOutSet := tcbAfter.timedOut  -- AG8-A: explicit timedOut flag
-      IO.println s!"[SCO-034] timeoutThread blockedOnCall: ready={stateReady} errCode={timedOutSet}"
-    | none => IO.println s!"[SCO-034] timeoutThread blockedOnCall: tcb not found"
-
-  -- SCO-035: timeoutBlockedThreads — two threads blocked on one endpoint, each
-  -- bound to its own context (a context binds at most one thread, seL4's
-  -- `sc->scTcb`): timing out one context times out its thread only.  Until
-  -- WS-ZA ZA5.2 this built two threads bound to one context, a state no
-  -- operation produces, and expected both timed out.
-  let scIdMulti : SeLe4n.SchedContextId := ⟨6020⟩
-  let scIdOther : SeLe4n.SchedContextId := ⟨6021⟩
-  let scMulti : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scIdMulti with
-    boundThreadCode := SeLe4n.ThreadId.linkCode (some tid1) }
-  let scOther : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scIdOther with
-    boundThreadCode := SeLe4n.ThreadId.linkCode (some tid2) }
-  let epMulti : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
-  let tcbM1 : TCB := (TCB.setIpcState {
-    tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
-    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdMulti), scBindingOwnerCode := 0,
-    waitPrevWord := tid2.word.toUInt32, waitNextWord := tid2.word.toUInt32, runLeadPrevWord := tid1.word.toUInt32, runLeadNextWord := tid1.word.toUInt32 } (.blockedOnSend epId))
-  let tcbM2 : TCB := (TCB.setIpcState {
-    tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
-    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0,
-    waitPrevWord := tid1.word.toUInt32, waitNextWord := tid1.word.toUInt32 } (.blockedOnSend epId))
-  let stMulti := st1.withObjectStored scIdMulti.toObjId (.schedContext scMulti)
-        |>.withObjectStored scIdOther.toObjId (.schedContext scOther)
-        |>.withObjectStored epId (.endpoint epMulti)
-        |>.withObjectStored tid1.toObjId (.tcb tcbM1)
-        |>.withObjectStored tid2.toObjId (.tcb tcbM2)
-  let (stAfterMulti, multiErrs, _multiSgis) := SeLe4n.Kernel.timeoutBlockedThreads stMulti scIdMulti bootCoreId
-  if !multiErrs.isEmpty then
-    IO.println s!"[SCO-035] DIAGNOSTIC: timeoutBlockedThreads returned {multiErrs.length} error(s)"
-  let t1Ready := match stAfterMulti.getTcb? tid1 with
-    | some t => t.ipcState == ThreadIpcState.ready
-    | none => false
-  let t2Blocked := match stAfterMulti.getTcb? tid2 with
-    | some t => t.ipcState == ThreadIpcState.blockedOnSend epId
-    | none => false
-  IO.println s!"[SCO-035] timeoutBlockedThreads one context: tid1_ready={t1Ready} tid2_still_blocked={t2Blocked}"
 
 -- ============================================================================
 -- Z7: SchedContext Donation / Passive Server trace tests

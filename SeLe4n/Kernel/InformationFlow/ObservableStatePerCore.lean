@@ -914,7 +914,7 @@ theorem onCore_setActiveDomainOnCore_ne (ctx : LabelingContext) (L : SecurityLab
 /-- SM8.A.4: writing a *different* core's remaining domain ticks is invisible
 to the observer on core `c`. -/
 theorem onCore_setDomainTimeRemainingOnCore_ne (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : Nat) :
+    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : UInt64) :
     ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setDomainTimeRemainingOnCore c' v }
       = ObservableState.onCore ctx c L s := by
@@ -924,7 +924,7 @@ theorem onCore_setDomainTimeRemainingOnCore_ne (ctx : LabelingContext) (L : Secu
 /-- SM8.A.4: writing a *different* core's domain-schedule index is invisible
 to the observer on core `c`. -/
 theorem onCore_setDomainScheduleIndexOnCore_ne (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : Nat) :
+    (s : SystemState) {c c' : CoreId} (hne : c ≠ c') (v : UInt64) :
     ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setDomainScheduleIndexOnCore c' v }
       = ObservableState.onCore ctx c L s := by
@@ -956,14 +956,6 @@ theorem onCore_setReplenishQueueOnCore (ctx : LabelingContext) (L : SecurityLabe
     (s : SystemState) (c c' : CoreId) (v : SeLe4n.Kernel.ReplenishQueue) :
     ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setReplenishQueueOnCore c' v }
-      = ObservableState.onCore ctx c L s := by
-  refine onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl ?_ ?_ ?_ ?_ ?_ rfl <;> simp
-
-/-- SM8.A.4: the diagnostic timeout-error log is invisible on any core. -/
-theorem onCore_setLastTimeoutErrorsOnCore (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) (c c' : CoreId) (v : List TimeoutError) :
-    ObservableState.onCore ctx c L
-        { s with scheduler := s.scheduler.setLastTimeoutErrorsOnCore c' v }
       = ObservableState.onCore ctx c L s := by
   refine onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl ?_ ?_ ?_ ?_ ?_ rfl <;> simp
 
@@ -1802,7 +1794,7 @@ theorem onCore_schedulingTransparency (ctx : LabelingContext) (c : CoreId)
     (ObservableState.onCore ctx c L s).activeDomain = s.scheduler.activeDomainOnCore c ∧
       (ObservableState.onCore ctx c L s).domainTimeRemaining =
         s.scheduler.domainTimeRemainingOnCore c ∧
-      (ObservableState.onCore ctx c L s).domainSchedule = s.scheduler.domainSchedule ∧
+      (ObservableState.onCore ctx c L s).domainSchedule = s.scheduler.domainSchedule.toList ∧
       (ObservableState.onCore ctx c L s).domainScheduleIndex =
         s.scheduler.domainScheduleIndexOnCore c :=
   ⟨rfl, rfl, rfl, rfl⟩

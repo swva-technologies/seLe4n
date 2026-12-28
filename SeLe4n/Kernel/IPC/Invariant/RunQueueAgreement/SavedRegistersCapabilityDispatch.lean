@@ -282,69 +282,6 @@ theorem handleRescheduleSgiOnCore_savedRegsWrittenFree_of_freeOrMatched {e : Cor
       (fun _ h => h.elim)
   · exact handleRescheduleSgiOnCore_savedRegsWrittenFree hInv (hQ.free_of_not_match hM) h
 
-/-- **A switch to a thread not already current makes the bank its saved
-context**: the restore loads the incoming thread's context. -/
-theorem switchToThreadOnCore_contextMatches_of_ne {st st' : SystemState} {c : CoreId}
-    {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hself : st.scheduler.currentOnCore c ≠ some tid)
-    (h : switchToThreadOnCore st c tid = .ok st') : contextMatchesCurrentOnCore st' c := by
-  have hPre : ∃ tidTcb, st.getTcb? tid = some tidTcb := by
-    cases hTcb : st.getTcb? tid with
-    | none => simp [switchToThreadOnCore, hTcb] at h
-    | some t => exact ⟨t, rfl⟩
-  obtain ⟨tidTcb, hTcb⟩ := hPre
-  obtain ⟨t', hgt, hE⟩ := switchToThreadOnCore_getTcb?_incoming st c tid st' tidTcb hTcb hInv h
-  unfold contextMatchesCurrentOnCore
-  rw [switchToThreadOnCore_sets_current_norm st c tid st' h]
-  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
-  · trivial
-  simp only [hgt]
-  rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hE,
-    switchToThreadOnCore_machine_regsOnCore_self st c tid st' tidTcb hTcb hInv hself h]
-  exact SeLe4n.RegisterFile.beq_self _
-
-/-- **The scheduling point keeps the property**: a matching core stays matched
-(`handleRescheduleSgiOnCore_preserves_contextMatchesCurrentOnCore`); off the
-match, the point keeps the current thread, which is free at `base`, vacates the
-core, or switches in a thread whose context it restores into the bank. -/
-theorem handleRescheduleSgiOnCore_currentFreeOrMatched {e : CoreId} {base s s' : SystemState}
-    (hInv : s.objects.invExt) (hQ : currentFreeOrMatched e base s)
-    (h : handleRescheduleSgiOnCore s e = .ok s') : currentFreeOrMatched e base s' := by
-  by_cases hM : contextMatchesCurrentOnCore s e
-  · exact fun _ _ =>
-      .inr (handleRescheduleSgiOnCore_preserves_contextMatchesCurrentOnCore s e s' hInv hM h)
-  have hF := hQ.free_of_not_match hM
-  unfold handleRescheduleSgiOnCore at h
-  split at h
-  · exact absurd h (by simp)
-  · split at h
-    · rw [Except.ok.injEq] at h; subst h
-      exact fun _ _ => .inr (parkUnfundedHeadOnCore_contextMatchesCurrentOnCore
-        (dropCurrentOnCore_contextMatchesCurrentOnCore s e))
-    · rw [Except.ok.injEq] at h; subst h
-      exact fun t ht => .inl (hF t (by rwa [parkUnfundedHeadOnCore_currentOnCore] at ht))
-  · split at h
-    · split at h
-      · rename_i sSw hSw
-        rw [Except.ok.injEq] at h; subst h
-        have hC := switchToThreadOnCore_sets_current_norm _ _ _ sSw hSw
-        show currentFreeOrMatched e base sSw
-        intro t ht
-        rw [hC] at ht
-        have ht' := SeLe4n.ThreadId.of_linkNorm_eq_some ht
-        by_cases hself : s.scheduler.currentOnCore e = some t
-        · exact .inl (hF t hself)
-        · exact .inr (switchToThreadOnCore_contextMatches_of_ne hInv
-            (by rw [Option.some.inj ht']; exact hself) hSw)
-      · split at h
-        · rw [Except.ok.injEq] at h; subst h
-          exact fun _ _ => .inr (parkUnfundedHeadOnCore_contextMatchesCurrentOnCore
-        (dropCurrentOnCore_contextMatchesCurrentOnCore s e))
-        · rw [Except.ok.injEq] at h; subst h
-          exact fun t ht => .inl (hF t (by rwa [parkUnfundedHeadOnCore_currentOnCore] at ht))
-    · rw [Except.ok.injEq] at h; subst h
-      exact fun t ht => .inl (hF t ht)
-
 /-! ### One slot written -/
 
 namespace savedRegsKeptExcept
@@ -749,16 +686,6 @@ theorem SchedPointPrefix.writtenFree_of_freeOrMatched {e : CoreId} {base st s st
   · exact P.writes e
   · exact (P.writes e).trans (handleRescheduleSgiOnCore_savedRegsWrittenFree_of_freeOrMatched
       P.inv (hQ.of_frame P.current P.bank (P.writes e)) h)
-
-/-- A scheduling arm keeps its core's current thread free at `base` or matched
-by the bank. -/
-theorem SchedPointPrefix.currentFreeOrMatched {e : CoreId} {base st s st' : SystemState}
-    (P : SchedPointPrefix e base st s st') (hQ : currentFreeOrMatched e base st) :
-    currentFreeOrMatched e base st' := by
-  rcases P.point with rfl | h
-  · exact hQ.of_frame P.current P.bank (P.writes e)
-  · exact handleRescheduleSgiOnCore_currentFreeOrMatched P.inv
-      (hQ.of_frame P.current P.bank (P.writes e)) h
 
 /-- **`SchedContext_Unbind` writes no saved register**: the thread unbind (the
 current thread's context is refused, so no scheduling point runs), then the
@@ -1349,16 +1276,34 @@ theorem retirePendingFaultForResume_savedRegs_ne {st : SystemState} {tid t : SeL
     · rfl
   · rfl
 
+/-- **The restart's cancel writes no saved register but its blocked target's**
+(seL4-MCS's `cancelIPC`): the suspend's cancel, then the pending-state clear and
+the `.Inactive` mark, which write no register. -/
+theorem restartCancel_savedRegsWrittenFree {e : CoreId} {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB} (hInv : st.objects.invExt)
+    (hB : blockedCurrentNowhere st) (hBN : st.blockedNotResident)
+    (hT : st.getTcb? vtid.val = some tcb) :
+    savedRegsWrittenFree e st st (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+  have hW1 := cancelIpcKeepingContexts_savedRegsWrittenFree (e := e) hInv hB hBN hT
+  have h1Inv := (cancelIpcKeepingContexts_stepCovers e st vtid.val tcb hInv).2
+  unfold Lifecycle.Suspend.restartCancel
+  generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at hW1 h1Inv ⊢
+  have h5Inv : (Lifecycle.Suspend.clearPendingStateValid s2 vtid).objects.invExt :=
+    SystemState.updateTcb_preserves_objects_invExt _ _ _ h1Inv
+  exact hW1.trans (.of_kept (W := fun _ => False)
+    ((show savedRegsKeptExcept _ s2 (Lifecycle.Suspend.clearPendingStateValid s2 vtid) from
+      .updateTcb _ vtid.val _ h1Inv (fun _ => rfl)).trans
+      (.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h5Inv (fun _ => rfl)))
+    (fun _ h => h.elim))
+
 /-- **The restart writes the saved registers of no thread another core holds.**
 On an `Inactive` target it is the resume (`tcbResume_savedRegsKeptOffCore`); on
 a target that is not stopped it writes nothing.  On a target blocked in an IPC
-it is the suspend, the fault retire and the resume, so two scheduling points
-on the executing core: the suspend's may switch in a thread that another core
-holds resident, which the resume's then saves.  That save writes back the
-context the switch restored into the bank, so it changes no saved register
-(`currentFreeOrMatched`); every other write is of a thread free at the entry's
-start, the target among them, since a blocked thread no core runs or holds
-(`offCoreFree_of_blocked`). -/
+it is seL4-MCS's `cancelIPC`, the fault retire and the resume: the cancel and
+the retire write only the target, which is free at the entry's start since a
+blocked thread no core runs or holds (`offCoreFree_of_blocked`), and the
+resume's one scheduling point saves the core's current thread, which the
+earlier writes left free or matched by the bank (`currentFreeOrMatched`). -/
 theorem tcbRestart_savedRegsKeptOffCore {e : CoreId} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
@@ -1374,34 +1319,44 @@ theorem tcbRestart_savedRegsKeptOffCore {e : CoreId} {st st' : SystemState}
     · exact tcbResume_savedRegsKeptOffCore hInv hR hD hN h
     · split at h
       · rename_i hBlk
+        dsimp only [] at h
+        have hS : tcb.ipcState ≠ .ready := by simpa [bne_iff_ne] using hBlk
+        have hVF : offCoreFree e st vtid.val := offCoreFree_of_blocked hB hBN hT hS
+        have C1 := restartCancel_stepCovers e st vtid tcb hInv
+        have W1 := restartCancel_savedRegsWrittenFree (e := e) hInv hB hBN hT
+        have hQ0 : currentFreeOrMatched e st st := fun t ht =>
+          .inl (offCoreFree_of_currentOn hU hN t ht)
+        have hK1 : currentKeptOnCore e st (Lifecycle.Suspend.restartCancel st vtid tcb) :=
+          .of_stepCovers fun e' => (restartCancel_stepCovers e' st vtid tcb hInv).1
+        have hB1 : (Lifecycle.Suspend.restartCancel st vtid tcb).machine.regsOnCore e =
+            st.machine.regsOnCore e :=
+          (restartCancel_stepCovers (otherCore e) st vtid tcb hInv).1.banksKept e (ne_otherCore e)
+        generalize Lifecycle.Suspend.restartCancel st vtid tcb = st1 at h C1 W1 hK1 hB1
+        have W2 : savedRegsWrittenFree e st st1 (retirePendingFaultForResume st1 vtid.val) :=
+          fun t => by
+            by_cases hNe : t = vtid.val
+            · rw [hNe]; exact .inr hVF
+            · exact .inl (retirePendingFaultForResume_savedRegs_ne C1.2 hNe)
+        have hSch := retirePendingFaultForResume_scheduler_eq st1 vtid.val
+        have hMach := retirePendingFaultForResume_machine st1 vtid.val
+        have hK2 : currentKeptOffCore e st (retirePendingFaultForResume st1 vtid.val) :=
+          currentKeptOffCore_trans C1.1.currentKept (currentKeptOffCore_of_eq fun _ _ => by rw [hSch])
+        have hRk2 : residentKeptOffCore e st (retirePendingFaultForResume st1 vtid.val) :=
+          residentKeptOffCore_trans C1.1.residentKept (residentKeptOffCore_of_eq (by rw [hMach]))
+        have hInv2 := retirePendingFaultForResume_preserves_objects_invExt st1 vtid.val C1.2
         split at h
-        · cases h
-        · rename_i st1 sgi1 hSus
-          have hS : tcb.ipcState ≠ .ready := by simpa [bne_iff_ne] using hBlk
-          have hVF : offCoreFree e st vtid.val := offCoreFree_of_blocked hB hBN hT hS
-          obtain ⟨_, P⟩ := suspendThreadOnCore_schedPointPrefix hInv hB hBN hSus
-          have C1 := suspendThreadOnCore_stepCovers st st1 vtid e _ hInv hSus
-          have hQ0 : currentFreeOrMatched e st st := fun t ht =>
-            .inl (offCoreFree_of_currentOn hU hN t ht)
-          have W2 : savedRegsWrittenFree e st st1 (retirePendingFaultForResume st1 vtid.val) :=
-            fun t => by
-              by_cases hNe : t = vtid.val
-              · rw [hNe]; exact .inr hVF
-              · exact .inl (retirePendingFaultForResume_savedRegs_ne C1.2 hNe)
-          have hSch := retirePendingFaultForResume_scheduler_eq st1 vtid.val
-          have hMach := retirePendingFaultForResume_machine st1 vtid.val
+        · rename_i r hRes
+          cases h
           have Q2 : currentFreeOrMatched e st (retirePendingFaultForResume st1 vtid.val) :=
-            (P.currentFreeOrMatched hQ0).of_frame (fun t ht => by rw [hSch] at ht; exact ht)
-              (by rw [hMach]) W2
-          have hInv2 := retirePendingFaultForResume_preserves_objects_invExt st1 vtid.val C1.2
-          obtain ⟨_, P2⟩ := resumeThreadOnCore_schedPointPrefix (base := st) hInv2 h
-          have C3 := (resumeThreadOnCore_stepCovers _ st' vtid e sgi? hInv2 h).1
-          exact ((P.writtenFree_of_freeOrMatched hQ0).trans
-            (W2.trans (P2.writtenFree_of_freeOrMatched Q2))).census
-            (currentKeptOffCore_trans (currentKeptOffCore_trans C1.1.currentKept
-              (currentKeptOffCore_of_eq fun _ _ => by rw [hSch])) C3.currentKept)
-            (residentKeptOffCore_trans (residentKeptOffCore_trans C1.1.residentKept
-              (residentKeptOffCore_of_eq (by rw [hMach]))) C3.residentKept)
+            (hQ0.of_frame hK1 hB1 W1).of_frame
+              (fun t ht => by rw [hSch] at ht; exact ht) (by rw [hMach]) W2
+          obtain ⟨_, P2⟩ := resumeThreadOnCore_schedPointPrefix (base := st) hInv2 hRes
+          have C3 := (resumeThreadOnCore_stepCovers _ _ vtid e _ hInv2 hRes).1
+          exact ((W1.trans (W2.trans (P2.writtenFree_of_freeOrMatched Q2)))).census
+            (currentKeptOffCore_trans hK2 C3.currentKept)
+            (residentKeptOffCore_trans hRk2 C3.residentKept)
+        · cases h
+          exact (W1.trans W2).census hK2 hRk2
       · cases h
         exact savedRegsKeptOffCore_refl e st
 
@@ -1615,7 +1570,8 @@ theorem irqHandlerSetNotification_savedRegsKeptOffCore {e ec : CoreId} {line : N
   have C : stepCovers e st1 st' :=
     ((cspaceCopy_keyFrame _ _ _ _ _ hInv1 hC).stepCoversInv
       (hRes := by rw [cspaceCopy_machine_eq hC])
-      (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq hC]))).1
+      (hBank := banksKeptOffCore_of_eq (by rw [cspaceCopy_machine_eq hC]))
+      (hFp := by rw [cspaceCopy_machine_eq hC])).1
   have hK : savedRegsKept st1 st' := by
     obtain ⟨_, st2, -, -, hIns, -, rfl⟩ := cspaceCopy_ok_decompose hC
     have i2 := cspaceInsertSlot_preserves_objects_invExt _ _ _ _ hInv1 hIns

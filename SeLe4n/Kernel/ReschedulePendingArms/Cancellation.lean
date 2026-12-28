@@ -115,7 +115,8 @@ theorem stepCovers_markKeyChangeFrom_pair {e : CoreId} {pre m : SystemState}
     (hSched : m.scheduler = pre.scheduler) (hRun : SystemState.RunCoresAgree m pre)
     (hTcbs : tcbsKept pre m)
     (hRes : m.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre m := by bank_kept) :
+    (hBank : banksKeptOffCore e pre m := by bank_kept)
+    (hFp : m.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre (markKeyChangeFrom pre (markKeyChangeFrom pre m a) b) := by
   refine ⟨reschedulePendingCovers_of_keyChangeFlagged (fun t => ?_)
     (fun c _ => Or.inr ⟨fun t ht => ?_, ?_⟩), fun c _ h => ?_,
@@ -123,7 +124,8 @@ theorem stepCovers_markKeyChangeFrom_pair {e : CoreId} {pre m : SystemState}
     residentKeptOffCore_of_eq (by simp only [markKeyChangeFrom_machine]; exact hRes),
     fun c hc => by simp only [markKeyChangeFrom_machine]; exact hBank c hc,
     (hTcbs.trans ((tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _)).trans
-      (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _)))).residentTcbKept⟩
+      (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _)))).residentTcbKept,
+    fpOwnerKeptOffCore_of_eq (by simp only [markKeyChangeFrom_machine]; exact hFp)⟩
   · by_cases hb : t = b
     · subst hb; exact Or.inr (markKeyChangeFrom_flagged _ _ _)
     by_cases ha : t = a
@@ -214,6 +216,8 @@ theorem returnDonatedSchedContext_stepCovers (e : CoreId) {st st' : SystemState}
     (returnDonatedSchedContext_machine_eq _ _ _ _ _ _ h)
   have hMB := congrArg MachineState.coreRegs
     (returnDonatedSchedContext_machine_eq _ _ _ _ _ _ h)
+  have hMF := congrArg MachineState.fpOwnerCode
+    (returnDonatedSchedContext_machine_eq _ _ _ _ _ _ h)
   unfold returnDonatedSchedContext SystemState.getSchedContext? at h
   revert h
   cases hObj : st.objects[scId.toObjId]? with
@@ -276,7 +280,8 @@ theorem returnDonatedSchedContext_stepCovers (e : CoreId) {st st' : SystemState}
                     exact ⟨stepCovers_markKeyChangeFrom_pair
                       (fun t ho hs => hK t ho hs) hS hR hTk
                       (by simpa only [markKeyChangeFrom_machine] using hM)
-                      (banksKeptOffCore_of_eq (by simpa only [markKeyChangeFrom_machine] using hMB)),
+                      (banksKeptOffCore_of_eq (by simpa only [markKeyChangeFrom_machine] using hMB))
+                      (by simpa only [markKeyChangeFrom_machine] using hMF),
                       by simp only [markKeyChangeFrom_objects]; exact hI⟩
     | _ => intro h; cases h
 
@@ -366,21 +371,6 @@ theorem restoreToReadyStaging_keyInputsEq (st : SystemState) (tid : SeLe4n.Threa
     cases restart <;> simp [tcbKeyFields, TCB.restoredToRestart])
     (fun t => by cases restart <;> simp [TCB.restoredToRestart])
 
-/-- The endpoint-queue removal rewrites the endpoint's word and ring links
-only (`endpointQueueRemove_ringWrite`): no key field. -/
-theorem endpointQueueRemove_keyInputsEq {epId : SeLe4n.ObjId} {isRecvQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : endpointQueueRemove epId isRecvQ tid st = .ok st') :
-    keyInputsEq st st' := by
-  obtain ⟨-, ⟨ep', hEp'⟩, hOff⟩ := (endpointQueueRemove_ringWrite h).objects hInv
-  obtain ⟨ep, hEp⟩ := (endpointQueueRemove_ringWrite h).ep
-  intro oid
-  by_cases hk : oid = epId
-  · subst hk; rw [hEp, hEp']; rfl
-  · rcases hOff oid hk with e | ⟨t, t', h0, h1, ⟨_, _, _, _, rfl⟩⟩
-    · rw [e]
-    · rw [h0, h1]; rfl
-
 /-- The caller-link teardown consumes a Reply and clears the caller's reply
 object: no key field. -/
 theorem consumeCallerReply_keyInputsEq {st st' : SystemState} {caller : SeLe4n.ThreadId}
@@ -465,9 +455,10 @@ macro_rules | `(tactic| bank_frame) => `(tactic|
 theorem stepCovers_of_keys_sched {e : CoreId} {pre post : SystemState}
     (hKeys : keyInputsEq pre post) (hSched : post.scheduler = pre.scheduler)
     (hRes : post.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre post := by bank_kept) :
+    (hBank : banksKeptOffCore e pre post := by bank_kept)
+    (hFp : post.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre post :=
-  stepCovers_of_scheduler_eq hKeys hSched hRes hBank
+  stepCovers_of_scheduler_eq hKeys hSched hRes hBank hFp
 
 /-- **The cancelled caller's reclaim covers**: the return ends in its two
 hooks. -/
@@ -530,14 +521,16 @@ theorem stepCovers_markKeyChangeFrom {e : CoreId} {pre m : SystemState} {a : SeL
       m.scheduler.reschedulePendingOnCore c = true)
     (hTcbs : tcbsKept pre m)
     (hRes : m.machine.residentCode = pre.machine.residentCode := by resident_frame)
-    (hBank : banksKeptOffCore e pre m := by bank_kept) :
+    (hBank : banksKeptOffCore e pre m := by bank_kept)
+    (hFp : m.machine.fpOwnerCode = pre.machine.fpOwnerCode := by fp_owner_frame) :
     stepCovers e pre (markKeyChangeFrom pre m a) := by
   refine ⟨reschedulePendingCovers_of_keyChangeFlagged (fun t => ?_)
     (fun c _ => Or.inr ⟨fun t ht => ?_, ?_⟩), fun c _ h => ?_,
     currentKeptOffCore_of_eq fun c _ => ?_,
     residentKeptOffCore_of_eq (by simp only [markKeyChangeFrom_machine]; exact hRes),
     fun c hc => by simp only [markKeyChangeFrom_machine]; exact hBank c hc,
-    (hTcbs.trans (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _))).residentTcbKept⟩
+    (hTcbs.trans (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _))).residentTcbKept,
+    fpOwnerKeptOffCore_of_eq (by simp only [markKeyChangeFrom_machine]; exact hFp)⟩
   · by_cases ha : t = a
     · subst ha; exact Or.inr (markKeyChangeFrom_flagged _ _ _)
     · left

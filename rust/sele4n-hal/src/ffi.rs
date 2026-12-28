@@ -1832,18 +1832,9 @@ pub unsafe fn fp_context_of_lean(
     unsafe { scalar_words_of_lean(o) }
 }
 
-/// **WS-BP BP7.9**: save the executing PE's live FP/SIMD registers into its
-/// capture buffer, arming the trap, and hand the whole context over as a Lean
-/// `FpContext` in one call (`fp_context::capture`); the seam used to read it
-/// back one word per call.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiFpCapture`.
-#[no_mangle]
-pub extern "C" fn ffi_fp_capture() -> crate::lean_runtime::Obj {
-    fp_context_to_lean(&crate::fp_context::capture())
-}
-
-/// **WS-ZA ZA6.31**: [`ffi_fp_capture`] into the context the Lean side hands
+/// **WS-BP BP7.9 / WS-ZA ZA6.31**: save the executing PE's live FP/SIMD
+/// registers into its capture buffer, arming the trap (`fp_context::capture`),
+/// and write the whole context, in one call, into the context the Lean side hands
 /// over — the switched-out owner's own saved context, taken out of its TCB
 /// (`Concurrency.fpTakeOwnerCell`).  Held by no one else, it is rewritten in
 /// place and handed back ([`scalar_words_into_lean`]), so a release allocates
@@ -2533,23 +2524,6 @@ mod tests {
             crate::lean_runtime::dec(freed);
             assert_eq!(crate::lean_runtime::allocated_bytes(freed), None);
             assert_eq!(fp_context_of_lean(freed), None);
-        }
-    }
-
-    /// `ffi_fp_capture` answers the capture buffer as a Lean `FpContext` — on
-    /// the host, where no register is saved, the zero buffer, 66 words of the
-    /// constructor's shape — and the object is the caller's to release.
-    #[test]
-    fn ffi_fp_capture_answers_the_buffer_as_a_lean_fp_context() {
-        let o = ffi_fp_capture();
-        assert!(!crate::lean_runtime::is_scalar(o));
-        // SAFETY: `o` is the live object the capture just built.
-        unsafe {
-            assert_eq!(
-                fp_context_of_lean(o),
-                Some([0; crate::fp_context::FP_CONTEXT_WORDS])
-            );
-            crate::lean_runtime::dec(o);
         }
     }
 

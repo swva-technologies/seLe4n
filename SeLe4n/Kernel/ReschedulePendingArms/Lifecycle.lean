@@ -98,7 +98,8 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
         ((show tcbsKept st (Lifecycle.Suspend.resumeReadyMidState st vtid.val) from
           (tcbsKept.updateTcb _ _ _ hInv).trans (tcbsKept.updateTcb _ _ _
             (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv))).trans
-          (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _))).residentTcbKept⟩
+          (tcbsKept.of_objects_eq (markKeyChangeFrom_objects _ _ _))).residentTcbKept, fpOwnerKeptOffCore_of_eq (by
+          rw [markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq])⟩
     have h1Inv : (markKeyChangeFrom st (Lifecycle.Suspend.resumeReadyMidState st vtid.val)
         vtid.val).objects.invExt := by rw [markKeyChangeFrom_objects]; exact hMidInv
     have hC := stepCovers_trans h1
@@ -110,7 +111,7 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
         ⟨enqueueRunnableOnCore_covers e (determineTargetCore st vtid.val) _ vtid.val hCInv,
          enqueueRunnableOnCore_monotone e (determineTargetCore st vtid.val) _ vtid.val, enqueueRunnableOnCore_currentKept e _ _ _,
          residentKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]), banksKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]),
-         (tcbsKept_enqueueRunnableOnCore _ _ _ hCInv).residentTcbKept⟩
+         (tcbsKept_enqueueRunnableOnCore _ _ _ hCInv).residentTcbKept, fpOwnerKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq])⟩
       have h2Inv := enqueueRunnableOnCore_preserves_objects_invExt _
         (determineTargetCore st vtid.val) vtid.val hCInv
       split at hStep
@@ -168,7 +169,7 @@ theorem descheduleAt_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.Th
   | some c => exact ⟨removeRunnableOnCore_covers e st tid c, removeRunnableOnCore_monotone e st tid c,
     removeRunnableOnCore_currentKept e st tid c,
     residentKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq]), banksKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq]),
-    (tcbsKept_removeRunnableOnCore st tid c).residentTcbKept⟩
+    (tcbsKept_removeRunnableOnCore st tid c).residentTcbKept, fpOwnerKeptOffCore_of_eq (by rw [removeRunnableOnCore_machine_eq])⟩
 
 theorem descheduleAt_objects_invExt (st : SystemState) (tid : SeLe4n.ThreadId)
     (placed : Option CoreId) (hInv : st.objects.invExt) :
@@ -335,5 +336,25 @@ theorem suspendThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Val
     obtain ⟨h7, h7Inv⟩ := suspendRescheduleOnCore_stepCovers e h6bInv hStep
     exact ⟨stepCovers_trans h6b h7, h7Inv⟩
   · contradiction
+
+/-- WS-SX SX4: the restart's cancel (seL4-MCS's `cancelIPC`) covers: the
+suspend's cancel, then two thread rewrites that move no key. -/
+theorem restartCancel_stepCovers (e : CoreId) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (tcb : TCB) (hInv : st.objects.invExt) :
+    stepCovers e st (Lifecycle.Suspend.restartCancel st vtid tcb) ∧
+      (Lifecycle.Suspend.restartCancel st vtid tcb).objects.invExt := by
+  unfold Lifecycle.Suspend.restartCancel
+  obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st vtid.val tcb hInv
+  generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at h1 h1Inv ⊢
+  have h5 := stepCovers_trans h1 (stepCovers_of_keys_sched
+    (clearPendingState_keyInputsEq _ vtid.val h1Inv) (SystemState.updateTcb_scheduler _ _ _))
+  have h5Inv : (Lifecycle.Suspend.clearPendingStateValid s2 vtid).objects.invExt := by
+    unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+    exact SystemState.updateTcb_preserves_objects_invExt _ _ _ h1Inv
+  have h6 := stepCovers_trans h5 (stepCovers_of_keys_sched
+    (keyInputsEq_updateTcb h5Inv (tid := vtid.val)
+      (f := fun t => { t with threadState := .Inactive }) (fun _ => rfl))
+    (SystemState.updateTcb_scheduler _ _ _))
+  exact ⟨h6, SystemState.updateTcb_preserves_objects_invExt _ vtid.val _ h5Inv⟩
 
 end SeLe4n.Kernel

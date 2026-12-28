@@ -96,7 +96,7 @@
         {
           "name": "perCoreTimerTheorems",
           "module": "SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerInventory.lean",
-          "count": 91
+          "count": 83
         },
         {
           "name": "perCoreIdleTheorems",
@@ -111,12 +111,12 @@
         {
           "name": "perCoreCbsTheorems",
           "module": "SeLe4n/Kernel/Scheduler/Operations/PerCoreCbsInventory.lean",
-          "count": 109
+          "count": 107
         },
         {
           "name": "perCoreInvariantSuiteTheorems",
           "module": "SeLe4n/Kernel/Scheduler/Invariant/PerCoreInvariantSuiteInventory.lean",
-          "count": 89
+          "count": 87
         },
         {
           "name": "perCoreWcrtTheorems",
@@ -124,8 +124,8 @@
           "count": 41
         }
       ],
-      "entryCount": 538,
-      "theoremCount": 481
+      "entryCount": 526,
+      "theoremCount": 469
     },
     {
       "phase": "SM6",
@@ -173,10 +173,10 @@
       "theoremCount": 0
     }
   ],
-  "entryTotal": 831,
-  "theoremTotal": 670,
+  "entryTotal": 819,
+  "theoremTotal": 658,
   "ledgerEntryTotal": 14,
-  "registeredEntryTotal": 845,
+  "registeredEntryTotal": 833,
   "theoremInventoryCount": 11,
   "ledgerInventoryCount": 2
 }

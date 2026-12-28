@@ -91,7 +91,7 @@ a step to bracket — and carries, as its proof field,
 for a footprint the step writes outside of.  (RR7.39 also corrected the
 footprint itself: its run-queue segment named the boot core where the tick's
 target-aware wakes can enqueue on any core.  See
-`timerTickOnCoreTimeoutDynamicLockSet`.)
+`timerTickOnCoreWakeDynamicLockSet`.)
 
 What the entry executes is `BracketSpec.run`, which is the step and nothing
 else (`timerTickBracket_run`, `rfl`): since LS2.2 no lock word exists on the

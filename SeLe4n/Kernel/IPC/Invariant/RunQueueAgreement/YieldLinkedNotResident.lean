@@ -360,23 +360,23 @@ theorem unknownSyscallEntryState_preserves_yieldLinkedNotResident (lctx : Labeli
 
 /-- **The FP/SIMD entry keeps no linked thread current or resident.** -/
 theorem fpAccessEntryState_preserves_yieldLinkedNotResident (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hY : st.yieldLinkedNotResident) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId)
         coreId).yieldLinkedNotResident := by
   have hSv := (saveCapturedTrapFrameAt_runQueueStage st coreId frame).1.links hInv0 hR0
   have hFp : ∀ c, (Architecture.fpAccessOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) c live).2.objects.invExt := fun c =>
-    ((fpAccessOnCore_runQueueStage _ c live).1.links hSv.1 hSv.2).1
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) c).2.objects.invExt := fun c =>
+    ((fpAccessOnCore_runQueueStage _ c).1.links hSv.1 hSv.2).1
   have hInvM : (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame)
-      coreId live).2.objects.invExt := by
+      coreId).2.objects.invExt := by
     unfold fpAccessEntryStep
     split
     · exact hSv.1
     · exact dispatchVacatedCore_preserves_objects_invExt _ _ (hFp _)
   refine yieldLinkedNotResident_of_live hY
-    ((fpAccessEntryState_runQueueEntryStage coreId frame live st).1.live hInv0 hR0)
+    ((fpAccessEntryState_runQueueEntryStage coreId frame st).1.live hInv0 hR0)
     (settleThenActivateAt_currentsRecordUnlinked hInvM ?_ ?_)
   · intro c hc
     unfold fpAccessEntryStep

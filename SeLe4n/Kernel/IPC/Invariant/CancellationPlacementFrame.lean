@@ -8,7 +8,13 @@
 -/
 
 import SeLe4n.Kernel.Lifecycle.Invariant.CancellationNotificationShape
-import SeLe4n.Kernel.IPC.Invariant.TimeoutAbortPreservation
+import SeLe4n.Kernel.IPC.Invariant.QueueSplicePreservation
+import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Architecture.SyscallReturn
+import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
 /-!
 # The IPC teardown's placement frame
@@ -55,21 +61,6 @@ private theorem restoreToReadyStaging_placement_frame (st : SystemState)
         rw [restoreToReadyStaging_objects_ne st tid restart x.toObjId hInv
           (fun hc => hk (SeLe4n.ThreadId.toObjId_injective x tid hc))]
       rw [hPost]
-
-/-- WS-RR RR8.11, WS-WQ: the guarded endpoint-queue removal rewrites ring links
-only, in **both** directions (`EndpointRingWrite.getTcb_map`): it materialises
-no thread and drops none. -/
-theorem endpointQueueRemove_map_frame {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) np nn lp ln,
-      f { t with
-        waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } = f t)
-    {endpointId : SeLe4n.ObjId}
-    {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') (x : SeLe4n.ThreadId) :
-    (st'.getTcb? x).map f = (st.getTcb? x).map f :=
-  (endpointQueueRemove_ringWrite h).getTcb_map hInv f
-    (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; exact (hLinkFree _ _ _ _ _).symm) x
 
 /-- WS-WQ WQ3.3: **the guarded endpoint-queue removal leaves every queued thread
 as it was** when the thread it removes waits on that endpoint: the removal
@@ -140,18 +131,6 @@ theorem endpointQueueRemove_queued_kept {endpointId : SeLe4n.ObjId}
               hy h0
             exact e.trans (h1 _ hk)
     | _ => cases h
-
-/-- The timeout's abort keeps the table references: the splice's frame, then a
-thread stored over the removed thread. -/
-theorem abortPendingIpcOnEndpoint_tableReferenceFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hA : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st') :
-    SystemState.TableReferenceFrame st st' := by
-  obtain ⟨st1, tcb1, hRem, hLook, hStore⟩ := abortPendingIpcOnEndpoint_shape hA
-  have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hRem
-  exact (endpointQueueRemove_tableReferenceFrame hInv hRem).trans
-    (.storeObject hInv1 hStore
-      (SystemState.TableReferenceFrame.tcb_over (lookupTcb_some_objects _ _ _ hLook)))
 
 /-- WS-RR RR8.11: the reclaim moves no thread's home core — the pop rebinds
 scheduling contexts (`returnDonatedSchedContext_getTcb?_placement_eq`). -/

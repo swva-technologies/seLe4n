@@ -163,7 +163,6 @@ open SeLe4n.Testing
 -- WS-RR RR7.22 (register finding 4): the queue splice decomposed once, and every
 -- `ipcInvariantFull` conjunct carried across it:
 #check @endpointQueueRemoveStep_preserves_donationOwnerValid
-#check @endpointQueueRemoveStep_preserves_blockedThreadTimeoutConsistent
 -- WS-RR RR7.22 (residual): the pair closes.  The store that unblocks the spliced
 -- thread restores the one relaxed conjunct and carries the other nineteen; the
 -- splice establishes the three detachment facts it asks for; and the live

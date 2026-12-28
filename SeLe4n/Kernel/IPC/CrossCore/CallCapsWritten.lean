@@ -35,7 +35,7 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
-    (count : Nat) (hNe : caller ≠ r)
+    (count : Nat) (hNe : caller ≠ r) (hRT : st.getTcb? r = some rt)
     (hSz : Architecture.regMessageLength layout len ≤ 4) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
@@ -64,10 +64,16 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
     else finishCallCaps i Y r layout rf len badgeWord badged)
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ hNe]
-  generalize storeCallRendezvousReady st endpointId caller r rid core = X
+  have hX := storeCallRendezvousReady_ready_of_tcb st endpointId caller r rt rid core hRT hNe
+  generalize storeCallRendezvousReady st endpointId caller r rid core = X at hX
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) X
+  have hY := ipcStateHolds.of_carried
+    ((donateSchedContextInPlace_ipcStateCarried Y1 caller r scId).trans
+      (ipcStateCarried_migrateSchedContextReplenishment _ scId donorHome doneeHome))
+    (ipcStateHolds.of_carriesThreads
+      (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl X) hT) hX)
   rw [hT]
   simp only [mapStepState]
   rw [donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
@@ -75,6 +81,7 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
     stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]
+  rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _) hY.forall]
   rfl
 
 /-- **The staged long donating call that transfers capabilities is the
@@ -85,7 +92,7 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
     (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
-    (count : Nat) (hNe : caller ≠ r)
+    (count : Nat) (hNe : caller ≠ r) (hRT : st.getTcb? r = some rt)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
@@ -114,13 +121,19 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
     else finishCallCapsLong i Y r layout rf len caller badgeWord badged)
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ hNe]
+  have hX := storeCallRendezvousReady_ready_of_tcb st endpointId caller r rt rid core hRT hNe
   generalize storeCallRendezvousReady st endpointId caller r rid core = X
-    at hA
+    at hA hX
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) X
   have hAY1 : ipcWordReadsAgree Y1 st :=
     (ipcWordReadsAgree_receiveTransferCaps _ _ _ hT).trans hA.words
+  have hY := ipcStateHolds.of_carried
+    ((donateSchedContextInPlace_ipcStateCarried Y1 caller r scId).trans
+      (ipcStateCarried_migrateSchedContextReplenishment _ scId donorHome doneeHome))
+    (ipcStateHolds.of_carriesThreads
+      (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl X) hT) hX)
   rw [hT]
   simp only [mapStepState]
   rw [donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
@@ -129,7 +142,7 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
       donorHome doneeHome) st r caller layout rf len badgeWord badged s.capInfo
     (((ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome)).words.trans
       hAY1)
-    hSize hLen).symm
+    hSize hLen hY.forall).symm
 
 /-! ### The linking call that transfers capabilities, written in place -/
 
@@ -197,14 +210,14 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     have h := callRendezvousCaps_eq_delivered st endpointId caller r rid layout rf
       len badgeWord badged core ctcb rt count (callerScId st caller)
-      (determineTargetCore st caller) (determineTargetCore st r) hNe hSz
+      (determineTargetCore st caller) (determineTargetCore st r) hNe hT hSz
      
     rw [hOk] at h
     exact h.symm
   · simp only [↓reduceIte]
     have h := callRendezvousDonatingCaps_eq_delivered st endpointId caller r rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) layout rf
-      len badgeWord badged core ctcb rt count hNe hSz
+      len badgeWord badged core ctcb rt count hNe hT hSz
     rw [hOk] at h
     exact h.symm
 
@@ -259,14 +272,13 @@ theorem callLinkCapsDeliveredLong_eq (st : SystemState) (endpointId : SeLe4n.Obj
   · simp only [Bool.false_eq_true, ↓reduceIte]
     have h := callRendezvousCaps_eq_deliveredLong st endpointId caller r rid layout rf
       len badgeWord badged core ctcb rt count (callerScId st caller)
-      (determineTargetCore st caller) (determineTargetCore st r) hNe hSize hLen
-     
+      (determineTargetCore st caller) (determineTargetCore st r) hNe hT hSize hLen
     rw [hOk] at h
     exact h.symm
   · simp only [↓reduceIte]
     have h := callRendezvousDonatingCaps_eq_deliveredLong st endpointId caller r rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) layout rf
-      len badgeWord badged core ctcb rt count hNe hSize hLen
+      len badgeWord badged core ctcb rt count hNe hT hSize hLen
     rw [hOk] at h
     exact h.symm
 

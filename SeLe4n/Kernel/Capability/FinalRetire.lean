@@ -518,7 +518,7 @@ reachable invariants and the binding pair no object names a retirable thread
 /-- **Whether a thread's own record is quiescent but for its space slots**, so
 seL4's `suspend` has nothing left to do and nothing it holds names another
 object: `.Inactive` and `.ready`, with no pending message, no stashed or
-awaited reply, no timeout budget; linked into no endpoint, notification or run
+awaited reply; linked into no endpoint, notification or run
 queue; bound to no notification and to no
 scheduling context; and (WS-ZA ZA6.6) yielded to no context, its yield link
 cancelled as seL4's `suspend` cancels it.  What a thread's finalisation leaves, before the zombie
@@ -532,7 +532,7 @@ the guard does not read them; the retire erases the record with them. -/
     t.pendingMessage.isNone && t.waitNextCode == 0 && t.waitPrevCode == 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores &&
     t.scBindingScCode == 0 && t.scBindingOwnerCode == 0 &&
     t.boundNotificationCode == 0 && t.replyObjectCode == 0 && t.pendingReceiveReplyCode == 0 &&
-    t.timeoutBudget.isNone && t.yieldToCode == 0
+    t.yieldToCode == 0
 
 /-- **Whether a thread's own record is quiescent**: quiescent but for its space
 slots (`threadLinksQuiescent`), and its three space slots empty. -/
@@ -555,15 +555,14 @@ outlives its last capability. -/
   | _ => false
 
 /-- **Whether an object names the scheduling context `c`** by id: a thread
-bound to it, lent it, or holding it as its timeout budget; a reply whose stack it
+bound to it or lent it; a reply whose stack it
 heads.  The retire guard does not ask it:
 on the states the delete chain carries, no object names an admitted context
 (`schedContextRetirable.tcbNamesNone`, `schedContextRetirable.namedByNone`). -/
 @[inline] def objectNamesSchedContext (o : KernelObject) (c : SeLe4n.SchedContextId) : Bool :=
   match o with
   | .tcb t =>
-    SeLe4n.SchedContextId.linkIs t.scBindingScCode c ||
-      (match t.timeoutBudget with | some s => s.val == c.val | none => false)
+    SeLe4n.SchedContextId.linkIs t.scBindingScCode c
   | .reply r => match r.next with | some (.head s) => s.val == c.val | _ => false
   | _ => false
 
@@ -579,7 +578,7 @@ notification, its notification link cleared as seL4-MCS's
 naming a context that is gone.  Nothing outside the context is walked.  What makes these the whole
 truth is the scheduling links the delete chain carries
 (`schedContextLinkInvariant`): a thread bound to a context, as its own or on
-loan, is named by it back, no thread holds a timeout budget, and every context a
+loan, is named by it back, and every context a
 replenishment queue holds is bound — so no object names an admitted context
 (`schedContextRetirable.namedByNone`) and no core queues it.  The finalisation
 (`finaliseSchedulingObject`) is what brings a context here. -/
@@ -1520,7 +1519,7 @@ theorem threadQuiescent_codes {t : TCB} (h : threadQuiescent t = true) :
     t.pendingMessage = none ∧ t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     t.scBindingScCode = 0 ∧ t.scBindingOwnerCode = 0 ∧
     t.boundNotificationCode = 0 ∧ t.replyObjectCode = 0 ∧ t.pendingReceiveReplyCode = 0 ∧
-    t.timeoutBudget = none ∧ t.yieldToCode = 0 ∧ t.cspaceRootCap = none ∧
+    t.yieldToCode = 0 ∧ t.cspaceRootCap = none ∧
     t.vspaceRootCap = none ∧ t.ipcBufferCap = none ∧ t.faultHandlerCap = none := by
   unfold threadQuiescent threadLinksQuiescent at h
   simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none, and_assoc] at h
@@ -1540,7 +1539,7 @@ theorem threadLinksQuiescent_codes {t : TCB} (h : threadLinksQuiescent t = true)
     t.pendingMessage = none ∧ t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     t.scBindingScCode = 0 ∧ t.scBindingOwnerCode = 0 ∧
     t.boundNotificationCode = 0 ∧ t.replyObjectCode = 0 ∧ t.pendingReceiveReplyCode = 0 ∧
-    t.timeoutBudget = none ∧ t.yieldToCode = 0 := by
+    t.yieldToCode = 0 := by
   unfold threadLinksQuiescent at h
   simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none, and_assoc] at h
   exact h
@@ -2210,7 +2209,7 @@ theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target named
         obtain ⟨t', hT', -, -, hQ, -⟩ :=
           threadRetirable_parts (schedulingObjectRetirable_tcb hR hP)
         rw [hP] at hT'; cases hT'
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h0, -⟩ :=
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, h0, -⟩ :=
           threadQuiescent_codes hQ
         simp [objYieldCodes, h0]
       | schedContext sc =>

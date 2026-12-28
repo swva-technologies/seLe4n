@@ -48,8 +48,7 @@ theorem RecordsArmPremises.of_objects_scheduler_eq {s s' : SystemState}
   have Q := P.inactiveQuiescent t tcb ht hI
   exact ⟨fun x hx => Q.ready x (by rw [← hG]; exact hx),
     fun x hx => Q.noStash x (by rw [← hG]; exact hx),
-    fun x hx => Q.noPendingMsg x (by rw [← hG]; exact hx),
-    fun x hx => Q.noBudget x (by rw [← hG]; exact hx)⟩
+    fun x hx => Q.noPendingMsg x (by rw [← hG]; exact hx)⟩
 
 /-- A TCB write that keeps the thread state and every quiescent field keeps
 every `.Inactive` thread quiescent. -/
@@ -57,7 +56,7 @@ theorem inactiveQuiescent_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {
     (hInv : st.objects.invExt)
     (hf : ∀ x, (f x).threadState = x.threadState ∧ (f x).ipcState = x.ipcState ∧
       (f x).pendingReceiveReply = x.pendingReceiveReply ∧
-      (f x).pendingMessage = x.pendingMessage ∧ (f x).timeoutBudget = x.timeoutBudget)
+      (f x).pendingMessage = x.pendingMessage)
     (hQ : ∀ t tcb, st.getTcb? t = some tcb → tcb.threadState = .Inactive →
       threadIpcFieldsQuiescent st t) :
     ∀ t tcb, (st.updateTcb tid f).getTcb? t = some tcb → tcb.threadState = .Inactive →
@@ -71,19 +70,17 @@ theorem inactiveQuiescent_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {
     | some x =>
       rw [hx, Option.map_some] at hG
       cases hG
-      obtain ⟨h0, h1, h5, h6, h7⟩ := hf x
+      obtain ⟨h0, h1, h5, h6⟩ := hf x
       have Q := hQ t x hx (by rw [← h0]; exact hI)
       have E : ∀ y, (st.updateTcb tid f).getTcb? t = some y → y = f x := fun y hy =>
         Option.some.inj (hy.symm.trans ht)
       exact ⟨fun y hy => by rw [E y hy]; exact h1.trans (Q.ready x hx),
         fun y hy => by rw [E y hy]; exact h5.trans (Q.noStash x hx),
-        fun y hy => by rw [E y hy]; exact h6.trans (Q.noPendingMsg x hx),
-        fun y hy => by rw [E y hy]; exact h7.trans (Q.noBudget x hx)⟩
+        fun y hy => by rw [E y hy]; exact h6.trans (Q.noPendingMsg x hx)⟩
   · have Q := hQ t tcb hG.symm hI
     have E : ∀ y, (st.updateTcb tid f).getTcb? t = some y → st.getTcb? t = some y :=
       fun y hy => by rw [← hy, ht]; exact hG.symm
-    exact ⟨fun y hy => Q.ready y (E y hy), fun y hy => Q.noStash y (E y hy), fun y hy => Q.noPendingMsg y (E y hy),
-      fun y hy => Q.noBudget y (E y hy)⟩
+    exact ⟨fun y hy => Q.ready y (E y hy), fun y hy => Q.noStash y (E y hy), fun y hy => Q.noPendingMsg y (E y hy)⟩
 
 /-- The ABI argument spill writes one thread's registers alone, so it keeps
 the dispatch premises. -/
@@ -96,7 +93,7 @@ theorem RecordsArmPremises.writeFfiRegistersToTcb {st : SystemState} (tid : SeLe
     P.deletes.2
   unfold Platform.FFI.writeFfiRegistersToTcb at F ⊢
   refine ⟨⟨ipcReachable_of_bundle F ?_, F⟩,
-    inactiveQuiescent_updateTcb hInv (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩)
+    inactiveQuiescent_updateTcb hInv (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
       P.inactiveQuiescent, P.ready.updateTcb _ _⟩
   refine ReachLinkFrame.preserves (st := st) ?_ P.deletes.1.reachQueueInvariant
   exact ReachLinkFrame.updateTcb st tid _ hInv fun _ => rfl
@@ -528,11 +525,10 @@ theorem perCoreRescheduleEntryState_preserves_kernelRecordsSound (coreId : UInt6
 
 /-- **The FP/SIMD entry preserves the records.** -/
 theorem fpAccessEntryState_preserves_kernelRecordsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hK : st.kernelRecordsSound) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hK : st.kernelRecordsSound) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).kernelRecordsSound :=
-  fpAccessEntryState_recordsStage coreId frame live st hK
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).kernelRecordsSound :=
+  fpAccessEntryState_recordsStage coreId frame st hK
 
 /-- **The interrupt entry preserves the records**, from the reachable state the
 step runs from. -/

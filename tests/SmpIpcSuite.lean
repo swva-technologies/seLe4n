@@ -4813,6 +4813,86 @@ private def runLiveFootprintChecks : IO Unit := do
         == stWrote.objects.toList)
   | none => assertBool "refusal control setup: client A blocks sending" false
 
+-- ============================================================================
+-- Delivery to a receiver in every state it can be dequeued in
+-- ============================================================================
+
+/-- Each compiled delivery writes the message into a receiver the same step has
+just made ready; it holds no message for a receiver that is not.  This drives a
+delivery through the kernel's checked dispatch from every state a receiver can
+be dequeued in and checks the receiver ends `.ready` with the message in its
+registers: blocked receiving (a send, and a call that hands over a reply),
+blocked on its reply (the reply, and the reply leg of a reply-receive), and the
+receiving thread itself taking a sender blocked sending or calling (a receive,
+and the receive leg of a reply-receive). -/
+private def runDeliveryPerDequeueStateChecks : IO Unit := do
+  IO.println "--- delivery to a receiver in every state it can be dequeued in ---"
+  let sendPl : SeLe4n.Kernel.SendPayload := .frame callMsgA.badge false true
+  -- Blocked receiving, no reply object: a send delivers.
+  match okPair (recvRead epAB serverB none c1 stFourCore) with
+  | none => assertBool "dequeue state setup: server B blocks receiving" false
+  | some (stR, _) =>
+    assertBool "server B is blocked receiving before the send"
+      (ipcStateIs stR serverB (.blockedOnReceive epAB))
+    match okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stR) with
+    | none => assertBool "a send to a receiver blocked receiving succeeded" false
+    | some (stS, _) =>
+      assertBool "a send makes the receiver blocked receiving ready with the message"
+        (ipcStateIs stS serverB .ready && receivedIs stS serverB callMsgA)
+  -- Blocked receiving with a reply object: a call delivers; the caller is then
+  -- blocked on its reply, and the reply delivers to it.
+  match okPair (recvRead epAB serverB (some replyB) c1 stFourCore) with
+  | none => assertBool "dequeue state setup: server B blocks receiving with a reply" false
+  | some (stR, _) =>
+    assertBool "server B is blocked receiving before the call"
+      (ipcStateIs stR serverB (.blockedOnReceive epAB))
+    match okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stR) with
+    | none => assertBool "a call to a receiver blocked receiving succeeded" false
+    | some (stC, _) =>
+      assertBool "a call makes the receiver blocked receiving ready with the message"
+        (ipcStateIs stC serverB .ready && receivedIs stC serverB callMsgA)
+      assertBool "the caller is blocked on its reply before the reply"
+        (ipcStateIs stC clientA (.blockedOnReply epAB))
+      match okExcept (handleRescheduleSgiOnCore stC c1) with
+      | none => assertBool "core 1 runs the woken server" false
+      | some stB =>
+        match okPair (replyArmAsCurrent serverB clientA replyMsgB c1 stB) with
+        | none => assertBool "a reply to a caller blocked on its reply succeeded" false
+        | some (stP, _) =>
+          assertBool "a reply makes the caller blocked on its reply ready with the message"
+            (ipcStateIs stP clientA .ready && receivedIs stP clientA replyMsgB)
+  -- The receiver takes a sender blocked sending.
+  match sendRendezvous? with
+  | none => assertBool "a receive taking a sender blocked sending succeeded" false
+  | some (st2, _, _) =>
+    assertBool "a receive taking a sender blocked sending leaves the receiver ready with the message"
+      (ipcStateIs st2 serverB .ready && receivedIs st2 serverB sendMsgE)
+  -- The receiver takes a caller blocked calling: by a receive, and by the
+  -- receive leg of a reply-receive, whose reply leg delivers to a caller blocked
+  -- on its reply.
+  match okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stFourCore) with
+  | none => assertBool "dequeue state setup: client A blocks calling" false
+  | some (stK, _) =>
+    assertBool "client A is blocked calling before the receive"
+      (ipcStateIs stK clientA (.blockedOnCall epAB))
+    match okPair (recvRead epAB serverB (some replyB) c1 stK) with
+    | none => assertBool "a receive taking a caller blocked calling succeeded" false
+    | some (stT, _) =>
+      assertBool "a receive taking a caller blocked calling leaves the receiver ready with the message"
+        (ipcStateIs stT serverB .ready && receivedIs stT serverB callMsgA)
+      match okPair (ipcSendAsCurrent .call epAB clientC (.frame callMsgC.badge false true) c2 stT) with
+      | none => assertBool "dequeue state setup: client C blocks calling" false
+      | some (stK2, _) =>
+        assertBool "client C is blocked calling before the reply-receive"
+          (ipcStateIs stK2 clientC (.blockedOnCall epAB))
+        match SeLe4n.Testing.replyRecvAsCurrent epAB serverB replyB replyMsgB false c1 stK2 with
+        | .error _ => assertBool "a reply-receive taking a caller blocked calling succeeded" false
+        | .ok (_, stRR) =>
+          assertBool "the reply leg makes the caller blocked on its reply ready with the message"
+            (ipcStateIs stRR clientA .ready && deliveredInRegisters stRR clientA replyMsgB)
+          assertBool "the receive leg leaves the receiver ready with the taken caller's message"
+            (ipcStateIs stRR serverB .ready && receivedIs stRR serverB callMsgC)
+
 def runSmpIpcChecks : IO Unit := do
   IO.println "WS-SM SM6.F.1 — Aggregate SMP cross-core IPC suite (4 threads / 4 cores)"
   IO.println "===================================="
@@ -4854,6 +4934,7 @@ def runSmpIpcChecks : IO Unit := do
   runReceiveLinkRuleLockChecks
   runLiveFootprintChecks
   runTraceFixtureCheck
+  runDeliveryPerDequeueStateChecks
   IO.println "===================================="
   IO.println "All SM6.F cross-core IPC checks PASS."
 

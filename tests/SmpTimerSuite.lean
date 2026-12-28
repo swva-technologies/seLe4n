@@ -80,18 +80,15 @@ open SeLe4n.Testing
 #check @processReplenishmentsDueOnCore_preserves_objects_invExt
 #check @processReplenishmentsDueOnCore_machine_eq
 
--- SM5.D.5 budget tick (+ IPC-timeout objects preservation chain).
+-- SM5.D.5 budget tick.
 #check @timerTickBudgetOnCore_unbound_not_preempted
 #check @timerTickBudgetOnCore_unbound_preempts
 #check @timerTickBudgetOnCore_preserves_objects_invExt
-#check @timeoutThread_preserves_objects_invExt
-#check @timeoutBlockedThreads_preserves_objects_invExt
 #check @scheduleEffectiveOnCore_preserves_objects_invExt
 
 -- SM5.D.2 headline theorems + preservation.
 #check @timerTickOnCore_idle
 #check @timerTickOnCore_advances_per_core
-#check @timerTickOnCore_clears_lastTimeoutErrors
 #check @timerTickOnCore_preempts_local
 #check @timerTickOnCore_preserves_objects_invExt
 -- audit-pass-2 capstone: the budget-only tick preserves currentThreadInActiveDomain.
@@ -204,9 +201,8 @@ example (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB) (st3
 (via `switchDomainOnCore`), NOT the tick — so a running thread never outlives its
 domain.  `switchDomainOnCore_rotates` is the rotation witness. -/
 example (st : SystemState) (c : CoreId) (entry : DomainScheduleEntry) (st' : SystemState)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hLookup : st.scheduler.domainSchedule.toList[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.activeDomainOnCore c = DomainScheduleEntry.domain entry :=
   switchDomainOnCore_rotates st c st' entry hLookup hSched hStep
@@ -245,7 +241,7 @@ example (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
 current thread on core `c`. -/
 example (st : SystemState) (c : CoreId) (st' : SystemState)
     (hStep : switchDomainOnCore st c = .ok st')
-    (hSched : st.scheduler.domainSchedule ≠ []) :
+    (hSched : st.scheduler.domainSchedule.toList ≠ []) :
     st'.scheduler.currentOnCore c = none :=
   switchDomainOnCore_sets_currentOnCore_none st c st' hStep hSched
 
@@ -278,7 +274,7 @@ two-entry domain schedule, so `switchDomainOnCore` rotates to `dom1`. -/
 private def stDomain : SystemState :=
   let st := BootstrapBuilder.empty.build
   { st with scheduler :=
-      ({ st.scheduler with domainSchedule := [dom0, dom1] }).setDomainTimeRemainingOnCore bootCoreId 1 }
+      ({ st.scheduler with domainSchedule := .ofList [dom0, dom1] }).setDomainTimeRemainingOnCore bootCoreId 1 }
 
 /-- A state holding one unbound thread `300` whose time-slice is `ts`, **stored**, so
 the witnessed lookup the budget tick consumes can find it: since the raw-write
@@ -418,15 +414,12 @@ private def runBudgetPreemptChecks : IO Unit := do
   assertBool "budget tick does not advance machine.timer"
     (budgetTickKeepsTimer (stUnbound 5) bootCoreId tid)
 
-/-- §3.6 SM5.D.2 / .9: the idle tick preserves the global timer and clears the
-timeout-error diagnostic (the tick is total: there is no refusal to test). -/
+/-- §3.6 SM5.D.2: the idle tick preserves the global timer (the tick is total:
+there is no refusal to test). -/
 private def runIdleTickChecks : IO Unit := do
-  IO.println "--- §3.6 SM5.D.2/.9 idle tick ---"
+  IO.println "--- §3.6 SM5.D.2 idle tick ---"
   assertBool "idle tick does not advance the global machine timer"
     (tickMachineTimer stIdle bootCoreId == stIdle.machine.timer)
-  -- the prepared state has the boot core's lastTimeoutErrors cleared.
-  assertBool "the prepared state clears core's lastTimeoutErrors (SM5.D.9)"
-    ((timerTickOnCorePrepared stIdle bootCoreId).scheduler.lastTimeoutErrorsOnCore bootCoreId == [])
   -- the quiet idle tick leaves the core idle and raises no flag.
   assertBool "quiet idle tick leaves the core idle"
     ((timerTickOnCore stIdle bootCoreId).scheduler.currentOnCore bootCoreId == none)
@@ -469,22 +462,10 @@ private def runRunLoopStepChecks : IO Unit := do
   -- The step raises nothing the tick did not: the idle fixture wakes nothing.
   assertBool "step on valid core 3 raises no flag on the idle fixture"
     ((perCoreTimerTickStep st 3).2 == PerCoreFlags.none)
-  -- Success path COMMITS a genuine state change (vs the fail-closed no-op):
-  -- seed core 0's lastTimeoutErrors with a stale record, then a valid-core step
-  -- runs the SM5.D.9 clear so the post-step record is empty — proving the step
-  -- took the valid-core branch and installed the new state, not `(st, none)`.
-  let staleErrs : List TimeoutError := [⟨ThreadId.ofNat 1, KernelError.invalidArgument 0⟩]
-  let stStale : SystemState :=
-    { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore bootCoreId staleErrs }
-  assertBool "step on valid core 0 commits the tick (SM5.D.9 clears lastTimeoutErrors)"
-    (((perCoreTimerTickStep stStale 0).1.scheduler.lastTimeoutErrorsOnCore bootCoreId).isEmpty)
-  -- ... whereas the fail-closed out-of-range step leaves the stale record untouched
-  -- (it returns the input state unchanged, never committing a partial tick).
-  assertBool "step on out-of-range core 99 does NOT clear lastTimeoutErrors (true no-op)"
-    (((perCoreTimerTickStep stStale 99).1.scheduler.lastTimeoutErrorsOnCore bootCoreId).length == 1)
-  -- Single-authority clock (the boot-core advance re-homed at the composition
+  -- Success path COMMITS a genuine state change (vs the fail-closed no-op above,
+  -- which leaves the timer untouched).  Single-authority clock (the boot-core advance re-homed at the composition
   -- point): a committed boot-core step advances `machine.timer` by exactly one —
-  -- the CBS/timeout clock ticks on the live path, matching the single-core
+  -- the CBS clock ticks on the live path, matching the single-core
   -- `timerTick` which advanced it on every committed path.
   assertBool "step on boot core 0 advances machine.timer by exactly 1"
     ((perCoreTimerTickStep st 0).1.machine.timer == timeAdd st.machine.timer 1)
@@ -498,7 +479,7 @@ private def runRunLoopStepChecks : IO Unit := do
   -- boundary, a committed step decrements the ticked core's domain time
   -- remaining — pinned on a state whose remaining time is safely above the
   -- boundary.  (Single-domain mode is inert — pinned below.)
-  let schedTwoDomains := { st.scheduler with domainSchedule := [dom0, dom1] }
+  let schedTwoDomains := { st.scheduler with domainSchedule := .ofList [dom0, dom1] }
   let stMidDomain : SystemState :=
     { st with scheduler := schedTwoDomains.setDomainTimeRemainingOnCore bootCoreId 10 }
   assertBool "step runs the domain transition (in-domain decrement 10 -> 9, non-empty schedule)"
@@ -516,7 +497,7 @@ private def runRunLoopStepChecks : IO Unit := do
 /-- A single-domain (empty schedule) idle state, for the SM5.D.6 no-op witness. -/
 private def stSingleDomain : SystemState :=
   let st := BootstrapBuilder.empty.build
-  { st with scheduler := { st.scheduler with domainSchedule := [] } }
+  { st with scheduler := { st.scheduler with domainSchedule := .empty } }
 
 /-- §3.9 SM5.D.6: the full per-core domain re-dispatch (switchDomainOnCore /
 scheduleDomainOnCore). -/
@@ -578,7 +559,7 @@ perpetual boundary) — and the composed live step preserves all three. -/
 private def runEmptyBoundaryRequeueChecks : IO Unit := do
   IO.println "--- §3.10 single-domain mode is inert ---"
   assertBool "fixture: single-domain mode (empty schedule)"
-    (stBoundaryBusy.scheduler.domainSchedule.isEmpty)
+    (!stBoundaryBusy.scheduler.domainSchedule.nonEmpty)
   assertBool "fixture: countdown at the old boundary value (1)"
     (stBoundaryBusy.scheduler.domainTimeRemainingOnCore bootCoreId == 1)
   assertBool "fixture: high-priority thread current, low-priority thread queued"
@@ -786,142 +767,6 @@ private def runReplenishNoWakeBlockedChecks : IO Unit := do
       (!((timerTickOnCore stDue bootCoreId).queuedOn bootCoreId tidB) &&
         (timerTickOnCore stDue bootCoreId).scheduler.currentOnCore bootCoreId != some tidB)
 
-/-- §3.14 fixture: core 1 runs `tidCur`, charged on an SC one charge from
-exhaustion; `tidW` — blocked on the endpoint's send queue with the given
-`cpuAffinity` — is the SC's bound thread, the one thread the exhaustion
-timeout visits (`timeoutBlockedThreads` reads `sc.boundThread`, as seL4's
-`sc->scTcb`).  The two-sided binding is deliberately split so the charge and
-the timeout name different threads: the check is the timeout's wake routing,
-not how the state arose. -/
-private def mkTimeoutWakeState (aff : Option CoreId) : SystemState :=
-  let tidCur := ThreadId.ofNat 320
-  let tidW := ThreadId.ofNat 321
-  let scW : SeLe4n.SchedContextId := ⟨90⟩
-  let epW : SeLe4n.ObjId := ⟨91⟩
-  let tcbCur : TCB := { mkTcb 320 15 0 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scW), scBindingOwnerCode := 0 }
-  let tcbW : TCB := (TCB.setIpcState (SeLe4n.Testing.aloneOnRing { mkTcb 321 12 0 with
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scW), scBindingOwnerCode := 0,
-    cpuAffinity := aff }) (.blockedOnSend epW))
-  let scObj : SchedContext :=
-    { (default : SchedContext) with
-        boundThreadCode := SeLe4n.ThreadId.linkCode (some tidW),
-        budget := ⟨5⟩, period := ⟨10⟩, budgetRemaining := ⟨1⟩ }
-  let epObj : Endpoint := { waitHeadCode := tidW.word }
-  let stBase : SystemState :=
-    ((((BootstrapBuilder.empty.withObject tidCur.toObjId (.tcb tcbCur)).withObject
-        tidW.toObjId (.tcb tcbW)).withObject
-        scW.toObjId (.schedContext scObj)).withObject
-        epW (.endpoint epObj)).build
-  { stBase with
-    scheduler := stBase.scheduler.setCurrentOnCore core1 (some tidCur) }
-
-/-- §3.14 (PR #880 round 8 — affinity-aware budget-timeout wakes): a thread
-whose budget-bounded IPC times out on a secondary core's tick wakes onto its
-HOME core (its `cpuAffinity`; the boot core when unbound) — never hard-pinned
-to the boot queue — and a remote home core's reschedule flag is raised, so the
-step's raised word names it and the entry fires its `.reschedule` SGI.  Before round 8 the timeout wake was
-`ensureRunnable` (bootCoreId-pinned, no SGI): an affinity-bound waiter landed
-on a queue whose dispatch gate refuses it (`affinityAdmitsCore` fail-closed)
-or ran off its affinity core, and no poke ever reached its home core. -/
-private def runAffinityTimeoutWakeChecks : IO Unit := do
-  IO.println "--- §3.14 affinity-aware budget-timeout wake ---"
-  let core2 : CoreId := ⟨2, by decide⟩
-  let tidW := ThreadId.ofNat 321
-  -- Remote-affinity waiter: the exhaustion tick on core 1 wakes it onto core 2.
-  let stRemote := mkTimeoutWakeState (some core2)
-  assertBool "remote-affinity waiter wakes onto its HOME core's queue (core 2)"
-    ((timerTickOnCore stRemote core1).queuedOn core2 tidW)
-  assertBool "remote-affinity waiter is NOT parked on the boot queue (the round-8 bug)"
-    (! (timerTickOnCore stRemote core1).queuedOn bootCoreId tidW)
-  assertBool "the remote home core's flag is raised by the tick"
-    ((timerTickOnCore stRemote core1).scheduler.reschedulePendingOnCore core2)
-  assertBool "the remote home core is poked: (core 2, .reschedule) is in the step's raised word"
-    ((sgisOfRaised (perCoreTimerTickStep stRemote 1).2).contains (core2, SgiKind.reschedule))
-  -- Local-affinity waiter: the wake stays on the ticking core, so no other core
-  -- is poked.  The tick's dispatch finds the exhausted `tidCur` at the head of
-  -- its queue, parks it and keeps its own flag up, so the core pokes itself for
-  -- the decision over what stood behind it (`parkUnfundedHeadOnCore`).
-  let stLocal := mkTimeoutWakeState (some core1)
-  assertBool "local-affinity waiter wakes onto the ticking core's own queue"
-    ((timerTickOnCore stLocal core1).queuedOn core1 tidW)
-  assertBool "a local timeout wake pokes no other core"
-    ((sgisOfRaised (perCoreTimerTickStep stLocal 1).2).all (·.1 == core1))
-  assertBool "the exhausted thread the dispatch parked left the queue"
-    (!(timerTickOnCore stLocal core1).queuedOn core1 (ThreadId.ofNat 320))
-  assertBool "the core that parked it owes itself the next decision"
-    ((perCoreTimerTickStep stLocal 1).2 == PerCoreFlags.none.set core1 true)
-  -- Unbound waiter: boot-core placement (as before round 8) — but the boot
-  -- core now gets its `.reschedule` poke, since the wake is remote to core 1.
-  let stUnbound := mkTimeoutWakeState none
-  assertBool "unbound waiter wakes onto the boot queue"
-    ((timerTickOnCore stUnbound core1).queuedOn bootCoreId tidW)
-  assertBool "the boot core is poked for the unbound waiter woken from core 1"
-    ((sgisOfRaised (perCoreTimerTickStep stUnbound 1).2).contains (bootCoreId, SgiKind.reschedule))
-
-/-- §3.15 (WS-RR RR7.14 — the timeout return frame): a thread whose blocking IPC
-budget expires is woken `.ready` with `timedOut := true`, and until this row it
-was handed **no answer at all**: its boundary crossing ended in `.blocks`, so
-`x0`-`x5` still held its own argument spill, and the SM10.1 context restore
-would have delivered that back as a return value.
-
-`timedOut` and the frame are not substitutes.  The flag is the *kernel-side*
-fact the scheduler and the invariants read; the frame is the *userspace-side*
-answer, and only one of them crosses the ABI.  The checks are written against a
-victim carrying a recognisable stale window, so "the frame is `.ipcTimeout`" and
-"the stale window is gone" are two assertions and both are made. -/
-private def runTimeoutFrameStagingChecks : IO Unit := do
-  IO.println "--- §3.15 WS-RR RR7.14 the timeout return frame ---"
-  let tidW := ThreadId.ofNat 321
-  let stLocal := mkTimeoutWakeState (some core1)
-  assertBool "setup: the budget-blocked waiter holds a window that is not the timeout frame"
-    (decide (Architecture.readReturnFrame stLocal tidW ≠ Architecture.timeoutFrame))
-  assertBool "a timed-out waiter reads back .ipcTimeout after the exhaustion tick"
-    (decide (Architecture.readReturnFrame (timerTickOnCore stLocal core1) tidW
-      = Architecture.timeoutFrame))
-  assertBool "…while `timedOut` is still set — the flag and the frame are both carried"
-    (match (timerTickOnCore stLocal core1).getTcb? tidW with
-     | some t => decide (t.timedOut = true ∧ t.ipcState = ThreadIpcState.ready)
-     | none => false)
-  assertBool "…and x7/pc/sp survive the staging (it writes x0-x5 only)"
-    (match stLocal.getTcb? tidW with
-     | some pre =>
-         match (timerTickOnCore stLocal core1).getTcb? tidW with
-         | some t => decide (t.registerContext.gpr ⟨7⟩ = pre.registerContext.gpr ⟨7⟩
-                             ∧ t.registerContext.pc = pre.registerContext.pc
-                             ∧ t.registerContext.sp = pre.registerContext.sp)
-         | none => false
-     | none => false)
-  -- NEGATIVE: the still-running current thread on the ticking core is NOT
-  -- handed a timeout frame — only the thread whose blocking IPC expired is.
-  let tidCur := ThreadId.ofNat 320
-  assertBool "NEGATIVE: the ticking core's current thread is handed no timeout frame"
-    (decide (Architecture.readReturnFrame (timerTickOnCore stLocal core1) tidCur
-      ≠ Architecture.timeoutFrame))
-
-/-- §3.15b (WS-BP BP7.5 — the timeout frame, delivered): staging the frame is
-half an answer; the other half is that the thread *reads* it.  A thread becomes
-a core's current thread only by a switch, and the restore resumes a core from
-its committed current thread's context (`Architecture.restoreTargetOnCore`),
-so the witness switches to the woken waiter and asks what the restore delivers.
-The CONTROL switches to it before the tick: the same switch, with no frame
-staged, delivers the stale window, so the assertion is about the staging and
-not about the switch. -/
-private def runTimeoutFrameDeliveryChecks : IO Unit := do
-  IO.println "--- §3.15b WS-BP BP7.5 the timeout frame is what the waiter resumes with ---"
-  let tidW := ThreadId.ofNat 321
-  let stLocal := mkTimeoutWakeState (some core1)
-  assertBool "a timed-out waiter, once switched to, resumes reading .ipcTimeout"
-    (match switchToThreadOnCore (timerTickOnCore stLocal core1) core1 tidW with
-     | .ok st' => decide ((Architecture.restoreTargetOnCore st' core1).deliveredFrame?
-                            = some Architecture.timeoutFrame)
-     | .error _ => false)
-  assertBool "CONTROL: switched to before the tick, it would resume with its stale window"
-    (match switchToThreadOnCore stLocal core1 tidW with
-     | .ok st' => decide ((Architecture.restoreTargetOnCore st' core1).deliveredFrame?
-                            = some (Architecture.readReturnFrame stLocal tidW)
-                          ∧ Architecture.readReturnFrame stLocal tidW ≠ Architecture.timeoutFrame)
-     | .error _ => false)
-
 def runAll : IO Unit := do
   IO.println "=== WS-SM SM5.D — Per-core timer tick suite ==="
   runLockSetChecks
@@ -938,9 +783,6 @@ def runAll : IO Unit := do
   runClockAdvanceReplenishChecks
   runLocalReplenishRescheduleChecks
   runReplenishNoWakeBlockedChecks
-  runAffinityTimeoutWakeChecks
-  runTimeoutFrameStagingChecks
-  runTimeoutFrameDeliveryChecks
   IO.println "=== SM5.D timer suite: all checks passed ==="
 
 end SeLe4n.Testing.SmpTimer

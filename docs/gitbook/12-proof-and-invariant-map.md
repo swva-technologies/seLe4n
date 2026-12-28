@@ -218,12 +218,12 @@ invariant in the representation when you can.
 
 ### 3.3 IPC — `SeLe4n/Kernel/IPC/Invariant/`
 
-`ipcInvariantFull` is the kernel's largest bundle — **twelve conjuncts**, with the queues' shape carried beside it (`waitRingsConsistent`, a part of `ipcReachable`; since WS-WQ WQ2.1 every endpoint and notification queue is one priority ring):
+`ipcInvariantFull` is the kernel's largest bundle — **eleven conjuncts**, with the queues' shape carried beside it (`waitRingsConsistent`, a part of `ipcReachable`; since WS-WQ WQ2.1 every endpoint and notification queue is one priority ring):
 
 | Group | Conjuncts |
 |-------|-----------|
 | Notification and message well-formedness | `ipcInvariant`, `allPendingMessagesBounded`, `badgeWellFormed` |
-| Blocked-thread coherence | `blockedThreadsPendingMessageConsistent`, `blockedThreadTimeoutConsistent`, `pendingReceiveReplyWellFormed` |
+| Blocked-thread coherence | `blockedThreadsPendingMessageConsistent`, `pendingReceiveReplyWellFormed` |
 | Reply and notification linkage | `replyCallerLinkage`, `notificationBindingReciprocal` |
 | SchedContext donation | `donationChainAcyclic`, `donationOwnerValid`, `donationOwnerUnique`, `donationBudgetTransfer` |
 
@@ -816,8 +816,7 @@ platform rather than with the lock.
 > [`docs/spec/SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md) §6.2.21.
 
 > **The answer a forcibly unblocked thread gets** (WS-RR RR7.14, `v0.34.67`;
-> WS-SX SX4, `v0.37.27`).  `timeoutThread` stages `Architecture.timeoutFrame`
-> (`.ipcTimeout`).  A cancelled IPC restarts, as seL4's does: the thread is set
+> WS-SX SX4, `v0.37.27`).  A cancelled IPC restarts, as seL4's does: the thread is set
 > `ThreadState.Restart` and its saved PC moved back to its `SVC`
 > (`TCB.restartPc`), so it re-issues the call.  The former `.ipcCancelled` is
 > retired (discriminant 57 reserved).  The specification is

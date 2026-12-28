@@ -355,9 +355,11 @@ for driver in drivers:
         # so the four ring links take two words: 1856 bytes (was 1872).
         # WS-WQ WQ3.3: the run queue links through the wait pair, so the two
         # run link words go: 1840 bytes (was 1856).
+        # WS-SX: the deleted timeout pass's budget and timed-out flag leave the
+        # thread: 1832 bytes (was 1840).
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1840), "sched-context/9": (3, 312), "cnode/2": (6, 728),
+            "tcb/0": (8, 1832), "sched-context/9": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),
@@ -480,6 +482,12 @@ for driver in drivers:
             "held-cap-fault-delivered-to-reply-recv-long", "held-fault-root-reply-recv-long",
             "cap-fault-to-handler-without-reply", "irq-wakes-handler-without-reply",
             "failed-lookup-missing-source", "fp-access", "fp-access-partner", "fp-owner-blocks",
+            # Two threads of different labels alternating on the FP/SIMD
+            # registers: each access loads its own thread's values.
+            "fp-domains-root-access", "fp-domains-root-yields",
+            "fp-domains-upper-access", "fp-domains-upper-yields",
+            "fp-domains-root-access-again", "fp-domains-root-yields-again",
+            "fp-domains-upper-access-again", "fp-domains-upper-yields-again",
             "fp-owner-wakes-root", "frame-copy-delete", "frame-copy-for-revoke",
             "frame-copy-mapped", "frame-delete", "frame-revoke", "frame-multi-revoke-copy-1",
             "frame-multi-revoke-map-1", "frame-multi-revoke-copy-2", "frame-multi-revoke-map-2",

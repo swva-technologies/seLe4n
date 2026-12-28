@@ -30,31 +30,9 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 
 /-! ### The current contexts' placement -/
 
-/-- WS-WQ WQ3.3: **the drain keeps a `.ready` thread `.ready`**: the refill
-writes a context, and the wake marks its thread `.ready` and links it. -/
-theorem processReplenishmentsDueOnCore_readyOrAbsent (st : SystemState) (c : CoreId)
-    (now : UInt64) (hInv : st.objects.invExt) {t : SeLe4n.ThreadId} (h : st.readyOrAbsent t) :
-    (processReplenishmentsDueOnCore st c now).readyOrAbsent t := by
-  unfold processReplenishmentsDueOnCore
-  refine drainDueOnCore_preserves_of_invExt (fun s => s.readyOrAbsent t) c now
-    (fun s scId hs hR => ?_)
-    (fun s scId hR x hx => hR x (by rwa [replenishOnCore_getTcb?] at hx)) _ st hInv h
-  refine processOneReplenishmentOnCore_of_refillWake (fun s => s.readyOrAbsent t)
-    (fun _ _ => rfl) ?_
-  have hR1 : (refillSchedContext s scId now).readyOrAbsent t := fun x hx =>
-    hR x (by rwa [refillSchedContext_getTcb?_eq s scId now hs] at hx)
-  unfold refillWakeOnCore
-  dsimp only
-  split
-  · split
-    · exact hR1
-    · exact ((enqueueRunnableOnCore_stateMono _ _ _
-        (refillSchedContext_preserves_objects_invExt s scId now hs)) t).2.2.2.2 hR1
-  · exact hR1
-
 /-- ...and on the tick's prepared state, after the drain: the drain moves no
-thread, no binding and no current slot, keeps a `.ready` thread `.ready`, and
-keeps the release queues refined and affinity-consistent. -/
+thread, no binding and no current slot, and keeps the release queues refined and
+affinity-consistent. -/
 theorem timerTickOnCorePrepared_currentContextPlaceableOnCore (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined) (hD : st.currentDequeuedUnique)
     (hBi : schedContextBindingBidirectional st)
@@ -65,23 +43,8 @@ theorem timerTickOnCorePrepared_currentContextPlaceableOnCore (st : SystemState)
   have hB := hH.2 scId sc hb hS
   have hRef' : (timerTickOnCorePrepared st c).releaseQueueRefined := by
     simp only [timerTickOnCorePrepared]
-    exact processReplenishmentsDueOnCore_preserves_releaseQueueRefined _ c _ hInv
-      (SystemState.releaseStateAgree.refined
-        (SystemState.releaseStateAgree.of_objects_eq (st := st) (by rfl) (by rfl)) hRef)
-  have hCur0 : st.scheduler.currentOnCore c = some tid := by
-    unfold timerTickOnCorePrepared at hCur
-    rw [processReplenishmentsDueOnCore_currentOnCore_eq] at hCur
-    simpa using hCur
-  obtain ⟨x, hx, hr⟩ := hD.runnable hCur0
-  have hReady : (timerTickOnCorePrepared st c).readyOrAbsent tid := by
-    unfold timerTickOnCorePrepared
-    dsimp only
-    refine processReplenishmentsDueOnCore_readyOrAbsent _ c _ ?_ ?_
-    · exact hInv
-    intro y hy
-    have hy' : st.getTcb? tid = some y := hy
-    rw [hy'] at hx; cases hx; exact hr.1
-  exact ⟨hB, hReady tcb hT, releaseFreeFor_of_boundHome hRef'
+    exact processReplenishmentsDueOnCore_preserves_releaseQueueRefined _ c _ hInv hRef
+  exact ⟨hB, releaseFreeFor_of_boundHome hRef'
     (timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore st c hInv hRef hAff)
     hS hB hH.1⟩
 
@@ -123,23 +86,22 @@ theorem requeueOutgoingOnCore_runQueueWindowStage (st : SystemState) (c : CoreId
 scheduling point, and emptying `c`'s current slot closes it. -/
 theorem switchDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId}
     (h : switchDomainOnCore st c = .ok st') : SystemState.RunQueueEntryStage st st' := by
-  unfold switchDomainOnCore at h
-  split at h
-  · cases h; exact (RunQueueStage.refl _).entry
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      refine (requeueOutgoingOnCore_runQueueWindowStage st c).dispatch
-        (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_)
-      show _ = if c' = c then _ else _
-      by_cases hc : c' = c
-      · subst hc; simp
-      · rw [ite_eq_right hc]
-        simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
-          SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
-          SchedulerState.setActiveDomainOnCore_currentOnCore]
-        exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact (RunQueueStage.refl _).entry
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    refine (requeueOutgoingOnCore_runQueueWindowStage st c).dispatch
+      (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_)
+    show _ = if c' = c then _ else _
+    by_cases hc : c' = c
+    · subst hc; simp
+    · rw [ite_eq_right hc]
+      simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
+        SchedulerState.setActiveDomainOnCore_currentOnCore]
+      exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
 
 theorem scheduleDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId}
     (h : scheduleDomainOnCore st c = .ok st') : SystemState.RunQueueEntryStage st st' := by
@@ -1380,15 +1342,9 @@ theorem unknownSyscallEntryState_runQueueEntryStage (lctx : LabelingContext) (co
     (E.of_ipcFrame hS hF))).trans
     ((settleThenActivateAt_runQueueEntryStage _ coreId).trans (clearLedgers_runQueueStage _).entry))
 
-/-- The lazy FP/SIMD switch writes the previous owner's saved FP context and the
-core's owner slot. -/
-theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId)
-    (live : Option FpContext) :
-    RunQueueStage st (Architecture.fpAccessOnCore st c live).2 := by
-  have hW : ∀ (s : SystemState) (o : SeLe4n.ThreadId) (ctx : FpContext),
-      RunQueueStage s (Architecture.writeFpContextToTcb s o ctx) := fun s o _ => by
-    unfold Architecture.writeFpContextToTcb
-    exact RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
+/-- The lazy FP/SIMD switch writes the core's owner slot and nothing else. -/
+theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId) :
+    RunQueueStage st (Architecture.fpAccessOnCore st c).2 := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), RunQueueStage st s →
       RunQueueStage st (Architecture.setFpOwner s c t?) := fun s _ h =>
     h.trans (RunQueueStage.of_frame (st := s) rfl rfl rfl)
@@ -1401,24 +1357,19 @@ theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId)
       · exact RunQueueStage.refl _
       · split
         · exact RunQueueStage.refl _
-        · dsimp only
-          apply hSet
-          split
-          · exact hW _ _ _
-          · exact RunQueueStage.refl _
+        · exact hSet _ _ (RunQueueStage.refl _)
 
 /-- **The FP/SIMD entry's committed state keeps the agreement.** -/
 theorem fpAccessEntryState_runQueueEntryStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) :
     SystemState.RunQueueEntryStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry.trans ?_
   refine SystemState.RunQueueEntryStage.trans ?_ (settleThenActivateAt_runQueueEntryStage _ coreId)
   unfold fpAccessEntryStep
   split
   · exact (RunQueueStage.refl _).entry
-  · exact (fpAccessOnCore_runQueueStage _ _ live).entry.trans
+  · exact (fpAccessOnCore_runQueueStage _ _).entry.trans
       (dispatchVacatedCore_runQueueEntryStage _ _)
 
 /-! ### The refill state across every entry -/
@@ -1513,12 +1464,11 @@ theorem unknownSyscallEntryState_preserves_refillsSound (lctx : LabelingContext)
 
 /-- **The FP/SIMD entry keeps the refill state sound.** -/
 theorem fpAccessEntryState_preserves_refillsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).refillsSound :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).refillsSound hInv hR hRel hS
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).refillsSound :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).refillsSound hInv hR hRel hS
 
 /-! ### The yield link across every entry -/
 
@@ -1605,12 +1555,11 @@ theorem unknownSyscallEntryState_preserves_yieldLinksAgree (lctx : LabelingConte
 
 /-- **The FP/SIMD entry keeps the yield link in agreement.** -/
 theorem fpAccessEntryState_preserves_yieldLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : st.yieldLinksAgree) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).yieldLinksAgree :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).yieldLinksAgree hInv hR hY
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId).yieldLinksAgree :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).yieldLinksAgree hInv hR hY
 
 /-! ### The notification link across every entry -/
 
@@ -1696,12 +1645,11 @@ theorem unknownSyscallEntryState_preserves_notificationLinksAgree (lctx : Labeli
 
 /-- **The FP/SIMD entry keeps the notification link in agreement.** -/
 theorem fpAccessEntryState_preserves_notificationLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : notificationLinksAgree st) :
     notificationLinksAgree (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) :=
-  (fpAccessEntryState_runQueueEntryStage coreId frame live st).notificationLinksAgree hInv hR hY
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) :=
+  (fpAccessEntryState_runQueueEntryStage coreId frame st).notificationLinksAgree hInv hR hY
 
 /-! ### The interrupt entry (WS-ZA ZA6.32) -/
 

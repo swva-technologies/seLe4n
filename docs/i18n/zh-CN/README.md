@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.217-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.221-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -82,8 +82,6 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
   流 WS-CB（[`docs/planning/HIERARCHICAL_CBS_PLAN.md`](../../../docs/planning/HIERARCHICAL_CBS_PLAN.md)）
 - **被动服务器** — 服务器在 IPC 期间使用客户端捐赠的调度上下文运行；
   `donationChainAcyclic` 排除循环捐赠
-- **预算驱动的 IPC 超时** — 预算耗尽的阻塞线程会被移出其端点队列
-  （`timeoutThread`）
 - **常数时间调度** — 与 seL4 一样，每个域和优先级一条就绪队列，并配有位图：选取、入队
   和移除线程的步数固定，且已证明选中的是优先级最高的线程
   （`chooseThreadEffectiveOnCore_selects_highest`）
@@ -136,11 +134,11 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 
 | 属性 | 值 |
 |------|-----|
-| **版本** | `0.37.217` |
+| **版本** | `0.37.221` |
 | **Lean 工具链** | `v4.37.1` |
-| **生产代码行数** | 681,257 行，分布于 785 个文件 |
-| **测试代码行数** | 84,708 行，分布于 66 个测试套件 |
-| **已证明的声明** | 27,083 个定理/引理声明（零 sorry/axiom） |
+| **生产代码行数** | 678,509 行，分布于 785 个文件 |
+| **测试代码行数** | 84,865 行，分布于 66 个测试套件 |
+| **已证明的声明** | 26,983 个定理/引理声明（零 sorry/axiom） |
 | **Rust crate** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（用户态封装）、`sele4n-hal`（内核硬件层）、`sele4n-lean-runtime`（内核与用户程序链接的 Lean 运行时），以及主机测试 `sele4n-lean-boundary` |
 | **目标硬件** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **启动通道** | 每条 QEMU 通道先在 [rpi5_machine](https://github.com/hatter6822/rpi5_machine) 的 `raspi5b` 机器上启动 Raspberry Pi 5 镜像，再在 QEMU 的 `virt` 上启动 `virt` 镜像 |

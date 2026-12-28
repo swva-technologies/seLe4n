@@ -24,12 +24,12 @@ noncomputable def domainRotationBound (numDomains : Nat) (maxDomainLength : Nat)
 /-- D5-J: Maximum domain schedule entry length (recursive, avoiding foldl). -/
 noncomputable def maxDomainLength : List DomainScheduleEntry → Nat
   | [] => 0
-  | e :: rest => Nat.max (DomainScheduleEntry.length e) (maxDomainLength rest)
+  | e :: rest => Nat.max (DomainScheduleEntry.ticks e) (maxDomainLength rest)
 
 /-- D5-J: Total ticks for one full rotation (recursive). -/
 noncomputable def domainRotationTotal : List DomainScheduleEntry → Nat
   | [] => 0
-  | e :: rest => DomainScheduleEntry.length e + domainRotationTotal rest
+  | e :: rest => DomainScheduleEntry.ticks e + domainRotationTotal rest
 
 /-- D5-J: Domain rotation bound is monotone. -/
 theorem domainRotationBound_mono {D₁ D₂ L₁ L₂ : Nat}
@@ -46,7 +46,7 @@ theorem domainRotationBound_empty :
 theorem maxDomainLength_ge_each
     (schedule : List DomainScheduleEntry) (e : DomainScheduleEntry)
     (hMem : e ∈ schedule) :
-    DomainScheduleEntry.length e ≤ maxDomainLength schedule := by
+    DomainScheduleEntry.ticks e ≤ maxDomainLength schedule := by
   induction schedule with
   | nil => simp at hMem
   | cons hd tl ih =>
@@ -66,19 +66,19 @@ theorem domainRotationTotal_le_bound
     simp only [domainRotationTotal, maxDomainLength, domainRotationBound,
                List.length_cons]
     -- Need: hd.length + total(tl) ≤ (1 + tl.length) * max(hd.length, maxDomainLength tl)
-    have h1 : DomainScheduleEntry.length hd ≤ Nat.max (DomainScheduleEntry.length hd) (maxDomainLength tl) :=
+    have h1 : DomainScheduleEntry.ticks hd ≤ Nat.max (DomainScheduleEntry.ticks hd) (maxDomainLength tl) :=
       Nat.le_max_left _ _
-    have h2 : maxDomainLength tl ≤ Nat.max (DomainScheduleEntry.length hd) (maxDomainLength tl) :=
+    have h2 : maxDomainLength tl ≤ Nat.max (DomainScheduleEntry.ticks hd) (maxDomainLength tl) :=
       Nat.le_max_right _ _
     have h3 : domainRotationTotal tl ≤ tl.length * maxDomainLength tl := ih
     have h4 : tl.length * maxDomainLength tl ≤
-              tl.length * Nat.max (DomainScheduleEntry.length hd) (maxDomainLength tl) :=
+              tl.length * Nat.max (DomainScheduleEntry.ticks hd) (maxDomainLength tl) :=
       Nat.mul_le_mul_left _ h2
-    calc DomainScheduleEntry.length hd + domainRotationTotal tl
-        ≤ Nat.max (DomainScheduleEntry.length hd) (maxDomainLength tl) +
-          tl.length * Nat.max (DomainScheduleEntry.length hd) (maxDomainLength tl) := by
+    calc DomainScheduleEntry.ticks hd + domainRotationTotal tl
+        ≤ Nat.max (DomainScheduleEntry.ticks hd) (maxDomainLength tl) +
+          tl.length * Nat.max (DomainScheduleEntry.ticks hd) (maxDomainLength tl) := by
           omega
-      _ = (tl.length + 1) * Nat.max (DomainScheduleEntry.length hd) (maxDomainLength tl) := by
+      _ = (tl.length + 1) * Nat.max (DomainScheduleEntry.ticks hd) (maxDomainLength tl) := by
           rw [Nat.succ_mul, Nat.add_comm]
 
 end SeLe4n.Kernel.Liveness

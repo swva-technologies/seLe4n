@@ -334,8 +334,8 @@ theorem wcrt_bound_rpi5
     (hyp : WCRTHypotheses st tid)
     (_hValid : ValidTrace st trace)
     (hDomainActiveRunnable : ∃ k₁, k₁ ≤ domainRotationBound
-        st.scheduler.domainSchedule.length
-        (maxDomainLength st.scheduler.domainSchedule) ∧
+        st.scheduler.domainSchedule.toList.length
+        (maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match traceStateAt trace k₁ with
       | some st₁ => (st₁.scheduler.activeDomainOnCore bootCoreId) = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore bootCoreId).contains tid = true
@@ -347,8 +347,8 @@ theorem wcrt_bound_rpi5
       ∃ k₂, k₂ ≤ bandExhaustionBound hyp.N hyp.B hyp.P ∧
         selectedAt trace (k₁ + k₂) tid) :
     ∃ k, k ≤ wcrtBound
-              st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule)
+              st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList)
               hyp.N hyp.B hyp.P ∧
       selectedAt trace k tid :=
   bounded_scheduling_latency_exists st tid trace hyp _hValid
@@ -520,8 +520,8 @@ theorem wcrt_bound_rpi5_onCore
     (hyp : WCRTHypothesesOnCore st tid c)
     (_hValid : ValidTrace st trace)
     (hDomainActiveRunnable : ∃ k₁, k₁ ≤ domainRotationBound
-        st.scheduler.domainSchedule.length
-        (maxDomainLength st.scheduler.domainSchedule) ∧
+        st.scheduler.domainSchedule.toList.length
+        (maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match traceStateAt trace k₁ with
       | some st₁ => (st₁.scheduler.activeDomainOnCore c) = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore c).contains tid = true
@@ -533,8 +533,8 @@ theorem wcrt_bound_rpi5_onCore
       ∃ k₂, k₂ ≤ bandExhaustionBound hyp.N hyp.B hyp.P ∧
         selectedAtOnCore trace (k₁ + k₂) tid c) :
     ∃ k, k ≤ wcrtBound
-              st.scheduler.domainSchedule.length
-              (maxDomainLength st.scheduler.domainSchedule)
+              st.scheduler.domainSchedule.toList.length
+              (maxDomainLength st.scheduler.domainSchedule.toList)
               hyp.N hyp.B hyp.P ∧
       selectedAtOnCore trace k tid c :=
   bounded_scheduling_latency_exists_onCore st tid c trace hyp _hValid

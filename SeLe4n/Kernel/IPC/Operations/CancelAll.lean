@@ -57,8 +57,8 @@ and the caller made inactive (`finaliseReply`, §4).
   core's reschedule flag (`enqueueRunnableOnCore`), and a remote core takes its
   interrupt from that flag.
 * **Checks before writes.**  A step runs only when its waiter is active, runs
-  on no core (`cancelledWaiterWakeable`), and, at an endpoint, waits with no
-  timeout budget and every write of the pop stays in its slot
+  on no core (`cancelledWaiterWakeable`), and, at an endpoint, every write of
+  the pop stays in its slot
   (`endpointWaiterCancellable`), or, at a
   notification, the waiter is blocked on it and linked into no endpoint queue
   (`notificationWaiterCancellable`).  A step that is refused ends the walk;
@@ -111,9 +111,7 @@ is cleared), so it re-issues the system call it was blocked in. -/
   { c with registerContext := { c.registerContext with pc := p }, threadState := s }
 
 /-- **Whether the first waiter `t` of an endpoint's ring may be cancelled**: a
-cancel may wake it, it waits with no timeout budget (a `.ready` thread holding one
-would break `blockedThreadTimeoutConsistent`; no transition gives a waiter one),
-every write of its pop stays in its slot (`sendWakesInPlace`, under which the pop
+cancel may wake it, every write of its pop stays in its slot (`sendWakesInPlace`, under which the pop
 is `storePopHead`, `popHead_inPlace`), and it is blocked in an IPC other than a
 reply (its IPC-state tag is neither `.ready`'s `0` nor a reply's, at least `5`),
 as a ring's first waiter, blocked on the ring's endpoint, is whenever the ring
@@ -122,7 +120,7 @@ of a faulted waiter, leaving it `Inactive`, reads, and it holds no reply, which
 the reply linkage reads when the cancel makes it `.ready`. -/
 @[inline] def endpointWaiterCancellable (st : SystemState) (endpointId : SeLe4n.ObjId)
     (t : SeLe4n.ThreadId) (tcb : TCB) : Bool :=
-  cancelledWaiterWakeable st t tcb && tcb.timeoutBudget.isNone &&
+  cancelledWaiterWakeable st t tcb &&
     sendWakesInPlace st endpointId t &&
     !(tcb.ipcStateCode == 0) && tcb.ipcStateCode < 5
 
@@ -416,13 +414,12 @@ def unbindMaybeNotification (notificationId : SeLe4n.ObjId) (st : SystemState) :
 `endpointId`, may be cancelled off that endpoint's ring, wherever it waits
 there**: it is blocked on the side named (`blockedOnQueueSide`, which the
 receive-completing store needs: a thread blocked on a reply holds a link that
-store does not end), it waits with no timeout budget (a `.ready` thread holding
-one would break `blockedThreadTimeoutConsistent`; no transition gives a waiter
-one), and every write of the removal stays in its slot (`queueRemoveInPlace`,
-under which the removal is `storeQueueRemove`, `queueRemove_inPlace`). -/
+store does not end), and every write of the removal stays in its slot
+(`queueRemoveInPlace`, under which the removal is `storeQueueRemove`,
+`queueRemove_inPlace`). -/
 @[inline] def endpointBlockedCancellable (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : Bool :=
-  blockedOnQueueSide isReceiveQ endpointId tcb && tcb.timeoutBudget.isNone &&
+  blockedOnQueueSide isReceiveQ endpointId tcb &&
     queueRemoveInPlace st endpointId isReceiveQ tid ep tcb
 
 /-- **Cancel the thread `tid`, blocked on an endpoint, off its ring** (seL4's
@@ -497,7 +494,7 @@ branch, `reply_pop`); a reply heading none is spliced out
 (the non-head branch).  The caller is no reserved or idle thread and is on no
 run queue — a core's FP/SIMD or resident hold on it stays, as seL4 keeps a
 lazily saved context across `setThreadState Inactive` — is blocked on this
-reply, is linked into no ring, and waits with no timeout budget.  Each
+reply and is linked into no ring.  Each
 check reads the reply, the caller and, for a head, the context and its holder,
 in `O(1)`.  No check walks the store for a loan of the caller's: a thread lending
 a context finds its own reply heading that context's stack (seL4 MCS pushes the
@@ -509,8 +506,7 @@ to the thread the pop takes it from (`donationOwnerUnique`). -/
     (c : SeLe4n.ThreadId) (t : TCB) : Bool :=
   replyHeadPopCommits st x r c && !c.isReserved && !isIdleThreadId c &&
     t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && decide (5 ≤ t.ipcStateCode) &&
-    SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.word⟩ && t.waitNextCode == 0 && t.waitPrevCode == 0 &&
-    t.timeoutBudget.isNone
+    SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.word⟩ && t.waitNextCode == 0 && t.waitPrevCode == 0
 
 /-- **Whether a reply heading a context's stack is named back by that context**
 (`sc.scReply` is the reply at `x`): the frame the head cut finds
@@ -533,8 +529,7 @@ thread-side cut hands no context back (seL4-MCS's `reply_remove_tcb`). -/
     (c : SeLe4n.ThreadId) (t : TCB) : Bool :=
   replyHeadNamedBack st x r && !c.isReserved && !isIdleThreadId c &&
     t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && decide (5 ≤ t.ipcStateCode) &&
-    SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.word⟩ && t.waitNextCode == 0 && t.waitPrevCode == 0 &&
-    t.timeoutBudget.isNone
+    SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.word⟩ && t.waitNextCode == 0 && t.waitPrevCode == 0
 
 /-- **A finalised reply's caller cancel** (seL4's `reply_remove`): the pop of a
 head reply — the context handed back to the caller, its replenishments moved to
@@ -553,7 +548,7 @@ reply's own link, which the admission has already read. -/
 admitted**, read on the state it runs on before any write: the reply `t` waits on
 (its reply code) is stored, names `c` back as its caller, and admits its caller's
 cut (`replyCallerCuttable`: a head reply is named back by its context, the caller
-is on no run queue, no endpoint queue, and waits with no timeout budget).  Each
+is on no run queue and no endpoint queue).  Each
 read is `O(1)`. -/
 @[inline] def replyCallerCancelAdmitted (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
     Bool :=
@@ -716,7 +711,7 @@ a core as its FP/SIMD owner or its resident), blocked on a notification, or
 blocked receiving, sending or calling on an endpoint, wherever it waits in that
 queue, or blocked on a reply, whose cancel removes the reply as the reply's own
 thread's own cancel does (seL4's `reply_remove_tcb`: a head reply cut off its
-context, which stays with the thread holding it); a thread not blocked on a reply holds no reply link; it holds no timeout budget;
+context, which stays with the thread holding it); a thread not blocked on a reply holds no reply link;
 the callers waiting on it for a reply are no reason to refuse it: a caller waits
 on its reply and names no server, as in seL4;
 
@@ -736,7 +731,6 @@ unbind rests on, and none of them refuses after an earlier step has written. -/
     t.tid.word == x.word && !tid.isReserved && !isIdleThreadId tid &&
     (decide (5 ≤ t.ipcStateCode) ||
       t.replyObjectCode == 0) &&
-    t.timeoutBudget.isNone &&
     threadIpcCancelAdmitted st tid t &&
     notificationUnbindAdmitted st tid t &&
     (t.scBindingScCode == 0 && t.scBindingOwnerCode == 0 ||
@@ -1304,8 +1298,7 @@ checks `replyCallerFinalisable` reads.  Each read is `O(1)`. -/
      | none => false) &&
       unheldPopCommits st s c && !c.isReserved && !isIdleThreadId c &&
       t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && decide (5 ≤ t.ipcStateCode) &&
-      SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.word⟩ && t.waitNextCode == 0 && t.waitPrevCode == 0 &&
-      t.timeoutBudget.isNone
+      SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.word⟩ && t.waitNextCode == 0 && t.waitPrevCode == 0
   | _ => false
 
 /-- **The pop of a reply heading a context no thread holds** (seL4-MCS's

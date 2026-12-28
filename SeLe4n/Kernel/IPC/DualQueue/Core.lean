@@ -105,7 +105,7 @@ constant time: its neighbours close the gap, the endpoint's word moves only
 when `tid` was the first waiter, and `tid` holds no link afterwards.
 
 Refused with `endpointQueueEmpty` when the side named has no waiter or `tid`
-holds no ring link (it is on no queue).  Compiled as `endpointQueueRemoveImpl`. -/
+holds no ring link (it is on no queue). -/
 noncomputable def endpointQueueRemove
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
@@ -129,46 +129,8 @@ noncomputable def endpointQueueRemove
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
 
-/-- WS-UC UC6: `endpointQueueRemove` as compiled: the endpoint was read where
-it is stored, so its word is written over it in place (`storeObjectPresent`). -/
-def endpointQueueRemoveImpl
-    (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId)
-    (st : SystemState) : Except KernelError SystemState :=
-  match hO : st.getObject? endpointId with
-  | some o =>
-    match o with
-    | .endpoint ep =>
-      match lookupTcb st tid with
-      | none => .error .objectNotFound
-      | some tcb =>
-          let h := ep.headCodeOf isReceiveQ
-          if h = 0 ∨ tcb.waitNextCode = 0 then
-            .error .endpointQueueEmpty
-          else
-            let ep' : Endpoint :=
-              { ep with waitHeadCode := WaitRing.removeHead st.objects h tid.word }
-            match storeObjectPresent endpointId (.endpoint ep') st
-                (by rw [← SystemState.getObject?_eq_getElem, hO]; rfl) with
-            | .error e => .error e
-            | .ok ((), st1) =>
-                .ok { st1 with objects := WaitRing.removeLinks st1.objects h tid.word }
-    | _ => .error (.invalidCapability 0)
-  | none => .error .objectNotFound
-
-@[csimp] theorem endpointQueueRemove_eq_impl : @endpointQueueRemove = @endpointQueueRemoveImpl := by
-  funext endpointId isReceiveQ tid st
-  unfold endpointQueueRemove endpointQueueRemoveImpl
-  symm
-  split
-  · next o hO =>
-    simp only [hO]
-    cases o <;> simp only [storeObjectPresent_eq]
-  · next hO => simp only [hO]
-
 /-- The removal as a kernel step (the cancellation and rendezvous paths). -/
-@[inline] def endpointQueueRemoveStep
+noncomputable def endpointQueueRemoveStep
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) : Kernel Unit :=
@@ -559,39 +521,6 @@ theorem endpointQueueRemove_preserves_objects_invExt
     (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
     st'.objects.invExt := ((endpointQueueRemove_ringWrite hStep).objects hObjInv).1
 
-theorem endpointQueueRemove_scheduler_eq
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st st' : SystemState)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    st'.scheduler = st.scheduler := (endpointQueueRemove_ringWrite hStep).scheduler_eq
-
-theorem endpointQueueRemove_machine
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st st' : SystemState)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    st'.machine = st.machine := (endpointQueueRemove_ringWrite hStep).machine_eq
-
-/-- WS-WQ: the removal of a thread that waits on the side named succeeds: the
-side has a first waiter and the thread holds a ring link. -/
-theorem endpointQueueRemove_succeeds
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st : SystemState) (ep : Endpoint) (tcb : TCB)
-    (hEp : st.objects[endpointId]? = some (.endpoint ep))
-    (hLk : lookupTcb st tid = some tcb)
-    (hH : ep.headCodeOf isReceiveQ ≠ 0) (hN : tcb.waitNextCode ≠ 0) :
-    ∃ st', endpointQueueRemove endpointId isReceiveQ tid st = .ok st' := by
-  have hLE : ∀ e : Endpoint, storeLeavesIndexAndTypes st endpointId
-      (KernelObject.endpoint e).objectType = true := fun _ => by
-    unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hEp]; rfl
-  have hC : ¬ (ep.headCodeOf isReceiveQ = 0 ∨ tcb.waitNextCode = 0) := by
-    rintro (h | h)
-    · exact hH h
-    · exact hN h
-  unfold endpointQueueRemove
-  simp only [SystemState.getObject?, hEp, hLk, hC, ↓reduceIte]
-  rw [storeObject_eq_of_leaves (hLE _)]
-  exact ⟨_, rfl⟩
-
 namespace EndpointRingWrite
 
 theorem objects_present_backward {st st' : SystemState} {e : SeLe4n.ObjId}
@@ -656,77 +585,6 @@ theorem endpointQueueEnqueue_cdt_eq
     {tid : SeLe4n.ThreadId} {st st' : SystemState}
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
     st'.cdt = st.cdt := (endpointQueueEnqueue_ringWrite hStep).cdt_eq
-
-/-- A field the removal's ring writes leave alone reads after it as before. -/
-theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (a b c d : UInt32),
-      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
-        f t)
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (a : SeLe4n.ObjId) (ot : TCB) (ha : st.objects[a]? = some (.tcb ot)) :
-    ∃ ot', st'.objects[a]? = some (.tcb ot') ∧ f ot = f ot' := by
-  have w := endpointQueueRemove_ringWrite h
-  by_cases hk : a = endpointId
-  · subst hk; obtain ⟨ep, hE⟩ := w.ep; rw [hE] at ha; cases ha
-  · rcases (w.objects hInv).2.2 a hk with h' | ⟨t, t', h1, h2, np, nn, lp, ln, rfl⟩
-    · exact ⟨ot, h'.trans ha, rfl⟩
-    · rw [ha] at h1; cases h1; exact ⟨_, h2, (hLinkFree ot np nn lp ln).symm⟩
-
-theorem endpointQueueRemove_getTcb_backward_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (a b c d : UInt32),
-      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
-        f t)
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (a : SeLe4n.ObjId) (ot' : TCB) (ha : st'.objects[a]? = some (.tcb ot')) :
-    ∃ ot, st.objects[a]? = some (.tcb ot) ∧ f ot = f ot' :=
-  (endpointQueueRemove_ringWrite h).tcb_field_backward hInv f
-    (fun t t' ⟨a, b, c, d, e⟩ => by subst e; exact (hLinkFree t a b c d).symm) ha
-
-theorem endpointQueueRemove_getTcb_upToReg
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (a : SeLe4n.ObjId) (ot : TCB) (ha : st.objects[a]? = some (.tcb ot)) :
-    ∃ ot', st'.objects[a]? = some (.tcb ot') ∧
-      ot.registerContext = ot'.registerContext :=
-  endpointQueueRemove_getTcb_upToField TCB.registerContext (fun _ _ _ _ _ => rfl)
-    endpointId isReceiveQ tid st st' hInv h a ot ha
-
-/-- An object of a kind the removal never writes (no TCB, no endpoint) is kept,
-backwards. -/
-theorem endpointQueueRemove_unwritten_kind_backward
-    (P : KernelObject → Prop)
-    (hTcb : ∀ t, ¬ P (.tcb t)) (hEp : ∀ e, ¬ P (.endpoint e))
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (o : KernelObject) (hP : P o)
-    (hPost : st'.objects[oid]? = some o) :
-    st.objects[oid]? = some o := by
-  have w := endpointQueueRemove_ringWrite h
-  by_cases hk : oid = endpointId
-  · subst hk; obtain ⟨ep', hE⟩ := (w.objects hInv).2.1; rw [hE] at hPost; cases hPost
-    exact absurd hP (hEp ep')
-  · exact w.non_tcb_backward hInv hk hPost fun t e => hTcb t (e ▸ hP)
-
-/-- ...and forwards. -/
-theorem endpointQueueRemove_unwritten_kind_forward
-    (P : KernelObject → Prop)
-    (hTcb : ∀ t, ¬ P (.tcb t)) (hEp : ∀ e, ¬ P (.endpoint e))
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (oid : SeLe4n.ObjId) (o : KernelObject) (hP : P o)
-    (hPre : st.objects[oid]? = some o) :
-    st'.objects[oid]? = some o := by
-  have w := endpointQueueRemove_ringWrite h
-  by_cases hk : oid = endpointId
-  · subst hk; obtain ⟨ep, hE⟩ := w.ep; rw [hE] at hPre; cases hPre; exact absurd hP (hEp ep)
-  · exact (w.non_tcb hInv hk fun t e => by rw [hPre] at e; cases e; exact hTcb t hP).trans hPre
 
 theorem endpointQueueRemove_objects_present_backward
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
