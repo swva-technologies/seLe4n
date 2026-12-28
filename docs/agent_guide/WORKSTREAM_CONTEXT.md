@@ -135,7 +135,8 @@ mapping facts; new code that records a physical write must keep `hwCleared`.
 UC8.2's second part landed at `v0.37.227`: every arm's stage carries the page
 invariant `pagesBelowFreeIndex` (`MappingStage H`, `PageStep H`), and each
 entry's claim gives it on the committed state; the syscall entry takes the
-retype's page premises (R1, R2), named for WS-PK. New code that creates an
+retype's page premises (the carve placement and R2), named for WS-PK; R1
+follows from them since `v0.37.229`. New code that creates an
 object owning a page, maps a page or records a store must give its arm's
 `PageStep`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
@@ -660,8 +661,14 @@ one-register reply, the doorbell and the guest step; VZ6 virtual
 interrupts and time, the interrupt line capability, hardware-linked
 interrupts, speculation hardening and the bundle's closure; VZ7 device
 memory access confined through the PCIe inbound windows, if Odo's VM4.9 shows
-they confine; VZ8 domains on their own cores; VZ9 the performance rows Odo's
-profile justifies. VZ3 also carries reclaim-if-empty for the merges of Odo's
+they confine; VZ8 device memory access confined by a kernel-owned Arm
+SMMUv3 (owner's cards, 2026-12-28: a phase right after VZ7 sharing its
+device-space interface, VZ2.4; frames mapped one by one; odo-drive's Lean
+model as a pinned dependency; memory held, never halted, while the SMMU has
+not confirmed a flush; guests may own devices, through their own stage-2
+tables), for boards other than the Pi 5,
+which has no SMMU; VZ9 domains on their own cores; VZ10 the performance rows
+Odo's profile justifies. VZ3 also carries reclaim-if-empty for the merges of Odo's
 grant core and the object-capacity measurement, and VZ4 a register-set
 completeness gate. Each phase joins its invariants to
 `proofLayerInvariantBundle` before it dispatches. Plan:

@@ -446,7 +446,7 @@ receive leg at the code of what the pop returns (`replyRecvReceiveLegCode`).
 It is `replyRecvRendezvousR` on a reply of at most four words from a replier
 whose frame asks for the count its message-info word names
 (`replyRecvRendezvousW_eq`). -/
-@[noinline] def replyRecvRendezvousW (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
+@[inline] def replyRecvRendezvousW (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
@@ -1208,7 +1208,7 @@ refusal reporting the state the refusing step stopped in
 four words (`replyRecvReplyWrittenLong`).  It is `replyRecvLongRendezvousR`
 from a replier whose frame asks for the count its message-info word names
 (`replyRecvLongRendezvousW_eq`). -/
-@[noinline] def replyRecvLongRendezvousW (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
+@[inline] def replyRecvLongRendezvousW (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool) (rf : SeLe4n.RegisterFile)
     (len label : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>

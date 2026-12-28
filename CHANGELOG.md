@@ -1,3 +1,109 @@
+## v0.37.232 — Reply unlink, the IRQ handler bind, reply-receive's message and the configure's core build nothing
+
+The allocation pin goes from 48 rows (94 heap-number sites) to 34 (88), with no
+row added and the state holds unchanged at 58: the reply unlink and the IRQ
+handler bind work on words keyed by the node, the reply-receive paths build no
+message array, the configure reads its core by word, and the ASID-pool refusal
+and the present-object store build nothing.  Details are in the PR description.
+
+## v0.37.231 — Plan the kernel's ownership of an Arm SMMU (WS-VZ VZ8, documents only)
+
+**A new phase of WS-VZ.**  `docs/planning/HYPERVISOR_SUPPORT_PLAN.md` gains
+VZ8, *Device memory access confined by an SMMU*: twenty rows by which the
+kernel takes an Arm SMMUv3, so that its isolation theorems cover devices that
+read and write memory by themselves, and a revoke cuts a device off before the
+bytes are used again.  The owner's cards of 2026-12-28 are its decisions
+D13–D17: a phase right after VZ7, planned now so the two share one interface;
+device spaces of single 4 KiB or 2 MiB frames in stage-2 tables that share
+VZ3's code; odo-drive's Lean model of the SMMU as a pinned dependency (D12
+amended for that one library); memory held, never the kernel halted, while
+the SMMU has not confirmed a flush; and guests owning devices from the first
+version.  For the last, the plan binds a guest's device to the guest space's
+own stage-2 tables, with a VMID from a pool of the SMMU's own and explicit
+invalidation, and records the alternatives it rejected.  The Raspberry Pi 5
+has no SMMU, so the phase serves other boards and is tested on QEMU's `virt`.
+
+**One interface for VZ7 and VZ8.**  New row VZ2.4 designs device spaces,
+`deviceControl` and `deviceGroup` capabilities as types; VZ7.2 and VZ7.3 are
+restated over it, so a driver sees the same calls whether a board confines
+devices with PCIe windows or with an SMMU.  Old VZ8 and VZ9 become VZ9 and
+VZ10; 128 rows in ten phases.
+
+**Facts checked.**  F16–F21 were read at `v0.37.227`, at odo-drive `8a55946`
+(0.1.19) and in Arm's standard, IHI 0070 issue H.a: among them, that an SMMU
+reporting translation off still finishes what it took in (6.3.9.6), what a
+completed `CMD_SYNC` guarantees (3.21.1, 3.21.3), and the registers that may
+be written only while their enable is off.  The first row, VZ8.1, compares
+every fact the proofs will rest on with the standard before any proof does.
+
+**Registers.**  `docs/REGISTERED_DEBT.md`: the WS-VZ index entry, and a new
+row for what a kernel-owned SMMU leaves off (MSI, fault queue, stall, ATS,
+a virtual SMMU for guests).  `docs/agent_guide/WORKSTREAM_CONTEXT.md`: the
+WS-VZ section.  No code changes.
+
+## v0.37.230 — Every kernel entry's physical writes are bounded (ledger bound, step 2)
+
+**A bound per entry.**  From a drained start, each kernel entry hands the HAL
+a bounded number of physical writes: a syscall at most `armWriteBound` = 512
+(`syscallDispatchCrossCoreBracketedStepWords_ledger`), a fault or an unknown
+syscall one fault delivery's `maxExtraCaps + maxOverflowSlots`
+(`faultEntryStepState_ledger`, `unknownSyscallEntryStepState_ledger`), an
+interrupt one mask write (`interruptBracket_ledger`), a timer tick or a
+reschedule none (`timerTickBracket_ledger`, `rescheduleBracket_ledger`).  The
+FP/SIMD trap and the owner's release record nothing
+(`Architecture.fpAccessStateOnCore_pending`,
+`Architecture.fpReleaseOnCore_pending`), and every drain leaves the next entry
+a drained start (`Architecture.clearPhysicalWrites_drains`).  All lie under
+the buffer's 1,024 entries.  The theorems are in the kernel-guarantee census.
+
+**How.**  `WritesStage P k st st'` says a step appends at most `k` writes to
+the ledger's ghost list, each satisfying `P`; stages compose by adding bounds.
+Every kernel step has its stage lemma: the steps that record nothing keep both
+ledger fields (`KernelKept`, generated, plus `IpcKept`, `SchedulingKept`,
+`FinaliseKept`), the IPC writers append their exact stores (`IpcWrites`,
+`Message`, `Frames`), and the checked dispatch's arms are bounded one by one
+(`ArmWrites`, `DispatchWrites.dispatchSyscallChecked`).  The refusal states
+that end a ReplyRecv are bounded by their own counted inductions
+(`replyRecvTransferStoppedState`), since the generic induction cannot sum
+bounds.  The untyped side's VSpace, retype, delete and IRQ writers
+(`VSpaceWrites`, `RetypeWrites`, `DeleteWrites`, `IrqWrites`) came with v0.37.227.
+
+**Gates.**  No code changes.  The 67 lemmas no root reaches are deleted, with
+a copy of `syscallResolveCap_state` that duplicated
+`ReschedulePendingArms.Dispatch`'s; `MACHINERY_PINS` lists the ledger
+family's tactic macros.  The buffer still grows on a write past its size,
+which no entry now reaches; step 3 fixes its size, makes the count a word,
+deletes the growth path and bounds boot's own writes.
+
+## v0.37.229 — R1 derived from the carve records: the retype rests on the carve placement (WS-UC UC8.2, last part)
+
+**R1 is a theorem.**  The retype's page step assumed R1, that the bytes a
+retype hands out hold no owned page.  It now rests on the **carve placement**
+instead (`carvePlacement`, new file
+`SeLe4n/Kernel/Lifecycle/Invariant/CarvePlacement.lean`): a byte of a RAM
+untyped's region that an owned page covers lies in one of the untyped's carve
+records (`ownedPagesInRecords`), and every record lies below the free index of
+every capability naming the untyped (`untypedChildrenBoundsInvariant`).  R1
+follows (`retypeHandOutOwnsNoPage_of_carvePlacement`): a slot with a
+derivation child hands out bytes above every record, and a slot without one,
+the reset, belongs to an untyped with no records (`kids_nil_of_reset`).
+`retypePagePremises` is now the capability bundle, `untypedRegionsFit`, the
+placement and R2; the retype leaf reads R1 off it with the bookkeeping the
+retype's readiness carries (`retypePagePremises.handOutOwnsNoPage`).
+
+**Boot and a witness.**  Boot establishes the placement
+(`bootFromPlatformCheckedStartedFor_carvePlacement`; the boot untypeds hold no
+records).  A witness state with a carved frame satisfies it with a record
+covering the frame's page (`HardwareRunWitness.w_carvePlacement`,
+`w_placement_nonvacuous`), so the premise is not vacuous; the witness state is
+listed among the non-executed transitions.
+
+**Left to WS-PK.**  Carrying the placement across every other kernel entry is
+listed beside B1–B4 in WS-PK's inventory, in place of R1.  It needs each
+object's pages inside one record, overlapping records related by derivation,
+untyped regions disjoint, and every mapped page a live frame's page or outside
+every untyped.
+
 ## v0.37.228 — A syscall's page zeroing and context staging, cheaper in the HAL and the runtime
 
 Measured by counting every instruction QEMU virt executes inside `dispatch_svc`

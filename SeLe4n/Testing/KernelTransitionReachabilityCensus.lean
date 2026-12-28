@@ -1226,6 +1226,9 @@ def nonExecutedTransitionsPlain : List Name :=
   -- entry pops the slot itself (`SystemState.popEntryReport`), joined to it by
   -- `syscallEntryCheckedK_eq_routed`.
   , `SeLe4n.Kernel.reportCleared
+  -- The IRQ handler bind keyed by its line, which the live arm runs keyed by
+  -- the line's node (`irqHandlerSetNotificationBindAt_eq_ofNode`).
+  , `SeLe4n.Kernel.irqHandlerSetNotificationBindAt
   -- The long call's, reply's and reply-receive's and the capability-carrying
   -- send's and call's route specifications, which the compiled entry runs as
   -- the routed arms proven equal to them (`dispatchCallLongCheckedR_eq`,
@@ -1451,6 +1454,10 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.HardwareRunWitness.t2
   , `SeLe4n.Kernel.HardwareRunWitness.i3
   , `SeLe4n.Kernel.HardwareRunWitness.t3
+  -- WS-UC UC8: the witness state holding a carved frame recorded as its
+  -- untyped's child (`HardwareRunWitness.w_placement_nonvacuous`), evidence
+  -- that the carve placement says something.
+  , `SeLe4n.Kernel.HardwareRunWitness.w
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).
   , `SeLe4n.Kernel.switchDomainOnCore

@@ -409,7 +409,7 @@ theorem ipcBufferReadsAgree.overflowWordAt {S S' : SystemState} (h : ipcBufferRe
   h.words.overflowWordAt s i
 
 /-- The registers `n` overflow slots of thread `s`'s buffer hold, from slot `i`. -/
-def overflowRegsFrom (S : SystemState) (s : SeLe4n.ThreadId) : Nat → Nat → List SeLe4n.RegValue
+noncomputable def overflowRegsFrom (S : SystemState) (s : SeLe4n.ThreadId) : Nat → Nat → List SeLe4n.RegValue
   | _, 0 => []
   | i, n + 1 => (⟨overflowWordAt S s i⟩ : SeLe4n.RegValue) :: overflowRegsFrom S s (i + 1) n
 
@@ -561,7 +561,7 @@ theorem overflowCopyStore_getTcb? (r s t : SeLe4n.ThreadId) :
 /-- The message a send of `len` words delivers whose first words are the
 layout's message registers of `rf` and the rest the overflow slots of thread
 `s`'s buffer: the message the specification holds in the receiver. -/
-@[inline] def longSendMessage (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
+@[inline] noncomputable def longSendMessage (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (S : SystemState) (s : SeLe4n.ThreadId) (len : Nat) (badge : Option SeLe4n.Badge) :
     IpcMessage :=
   { registers := Architecture.regMessageRegs layout rf ++ (overflowRegsFrom S s 0 (len - 4)).toArray,
