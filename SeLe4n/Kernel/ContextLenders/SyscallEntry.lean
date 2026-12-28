@@ -252,8 +252,9 @@ theorem LendersStep.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
 /-- **What the ABI dispatch reads**: for the caller the core runs, the checked
 entry's premises at the state the arguments are spilled to, and a capability
 fault's delivery premises at the state its registers are spilled to after a
-refused receive's busy-reply cancel, with the context read off the spilled
-registers (`Platform.FFI.deliverSyscallCapFault`). -/
+refused receive's busy-reply cancel and the entry's clearing of its report slot,
+with the context read off the spilled registers
+(`Platform.FFI.deliverSyscallCapFault`). -/
 structure SyscallAbiLendPremises (ctx : LabelingContext) (e : CoreId) (syscallId : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) : Prop where
   entry : ∀ tid, st.scheduler.currentOnCore e = some tid →
@@ -261,7 +262,7 @@ structure SyscallAbiLendPremises (ctx : LabelingContext) (e : CoreId) (syscallId
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
   capFault : ∀ tid (f : Fault), st.scheduler.currentOnCore e = some tid →
     let stW := writeFaultRegistersToTcb (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid
       (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
     FaultLendPremises stW tid f
       (Architecture.faultContextOfThread stW tid (Platform.FFI.svcFaultIP elr) spsr) e
@@ -305,21 +306,28 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
   dsimp only at h
   split at h
   · rename_i ke hE
-    have F := (LendersStep.of_frame (ctx := ctx) F1).andThen fun hI =>
-      LendersStep.cancelReceiveBusyReply ctx e _ hI (P.entry tid hCur)
+    -- the entry clears the report slot, which writes no object
+    have hPopL : ∀ s : SystemState, s.objects.invExt → LendersStep ctx s s.popEntryReport :=
+      fun s hI => LendersStep.of_frame (LendersFrame.of_kept (chainObjectsKept.of_objects_eq rfl)
+        (RecordsFrame.of_objects_eq hI rfl rfl rfl))
+    have hPopQ : ∀ s : SystemState, s.objects.invExt → QueueLabelsFrame s s.popEntryReport :=
+      fun _ hI => QueueLabelsFrame.of_objects_eq hI rfl
+    have F := ((LendersStep.of_frame (ctx := ctx) F1).andThen fun hI =>
+      LendersStep.cancelReceiveBusyReply ctx e _ hI (P.entry tid hCur)).andThen (hPopL _)
     split at h
     · rename_i fault hF
       split at h
       · cases h
         obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _
           (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
         rw [hL]
         exact F.stage.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq rfl))
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have W := (W1.andThen fun hI => QueueLabelsFrame.cancelReceiveBusyReply ctx e _ hI
             E1.rings E1.refined E1.dequeued (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur) hE hF).andThen
+          (hPopQ _) |>.andThen
           fun hI => QueueLabelsFrame.writeFaultRegistersToTcb _ tid
             (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hI
         exact F.stage.trans fun hFl => faultDeliverOnCoreChecked_preserves_lendingLabelsEqual _ tid _ _
@@ -339,6 +347,7 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
       E1.dequeued
       (W1.waiters hW) (W1.ntfn ctx hA)
       (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hE)
+      |>.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq (st' := SystemState.popEntryReport _) rfl))
 
 /-- **The syscall step keeps the lenders' flow**: the ABI dispatch, the
 caller's return staging, the local scheduling point, the residency settlement,

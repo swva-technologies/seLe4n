@@ -43,13 +43,6 @@ refusal kind, each kept in the linked image. -/
 @[inline] def entryReportError (kind : Nat) (e : KernelError) : Nat :=
   entryReportCode kind e.toDiscriminant
 
-theorem entryReportError_lt {kind : Nat} (hk : kind < 4) (e : KernelError) :
-    entryReportError kind e < entryReportBase := by
-  have := KernelError.toDiscriminant_lt e
-  unfold entryReportError entryReportCode entryReportBase
-  unfold KernelError.kernelErrorEncodingBound at this
-  omega
-
 /-- Push a committed result for continuation `kind`: its code and no payload. -/
 @[inline] def entryReportPushOk (kind : Nat) (s : SystemState) : SystemState :=
   s.pushEntryReport (entryReportOk kind) 0 0 0 0 0
@@ -158,21 +151,20 @@ private theorem entryReportOutcomeW_pushError {β : Type} (kGenOk kResOk : Syste
     (s : SystemState) :
     entryReportOutcomeW kGenOk kResOk kGenErr kResErr kLook kReply (entryReportPushError kind e s) =
       (if kind = 0 then kGenErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1)
-          (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4) s
+          (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4) s.popEntryReport
        else if kind = 1 then kResErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1)
-          (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4) s
+          (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4) s.popEntryReport
        else if kind = 2 then kLook e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1)
-          (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4) s
+          (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4) s.popEntryReport
        else kReply (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
-          (e.payloadWord 4) s) := by
+          (e.payloadWord 4) s.popEntryReport) := by
   obtain ⟨h1, h2, h3⟩ := entryReportError_div kind hk e
-  have hl := entryReportError_lt hk e
   obtain ⟨hw0, hw1, hw2, hw3, hw4⟩ :=
     s.entryReportWords_pushEntryReport (code := entryReportError kind e) (w0 := e.payloadWord 0)
       (w1 := e.payloadWord 1) (w2 := e.payloadWord 2) (w3 := e.payloadWord 3)
       (w4 := e.payloadWord 4)
-  simp only [entryReportOutcomeW, entryReportPushError, s.entryReportCode_pushEntryReport hl,
-    s.popEntryReport_pushEntryReport hl, h1, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
+  simp only [entryReportOutcomeW, entryReportPushError, s.entryReportCode_pushEntryReport,
+    s.popEntryReport_pushEntryReport, h1, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
 
 theorem entryReportOutcomeW_general {β : Type} (kGenOk kResOk : SystemState → β)
     (kGenErr kResErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
@@ -180,13 +172,13 @@ theorem entryReportOutcomeW_general {β : Type} (kGenOk kResOk : SystemState →
     (kReply : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (r : Except (KernelError × SystemState) (Unit × SystemState)) :
     entryReportOutcomeW kGenOk kResOk kGenErr kResErr kLook kReply (entryReportGeneral r) =
-      liftReport kGenOk kGenErr r := by
+      liftReport kGenOk kGenErr (reportCleared r) := by
   rcases r with ⟨e, s⟩ | ⟨⟨⟩, s⟩
   · simp only [entryReportGeneral, entryReportOutcomeW_pushError _ _ _ _ _ _ 0 (by decide),
-      ite_true, liftReport]
-  · have hl : (0 : Nat) < entryReportBase := by decide
-    simp only [entryReportOutcomeW, entryReportGeneral, entryReportPushOk, entryReportOk,
-      s.entryReportCode_pushEntryReport hl, s.popEntryReport_pushEntryReport hl, liftReport]
+      ite_true, liftReport, reportCleared]
+  · simp only [entryReportOutcomeW, entryReportGeneral, entryReportPushOk, entryReportOk,
+      s.entryReportCode_pushEntryReport, s.popEntryReport_pushEntryReport, liftReport,
+      reportCleared]
     simp
 
 theorem entryReportOutcomeW_resolved {β : Type} (kGenOk kResOk : SystemState → β)
@@ -195,14 +187,14 @@ theorem entryReportOutcomeW_resolved {β : Type} (kGenOk kResOk : SystemState �
     (kReply : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (r : Except (KernelError × SystemState) (Unit × SystemState)) :
     entryReportOutcomeW kGenOk kResOk kGenErr kResErr kLook kReply (entryReportResolved r) =
-      liftReport kResOk kResErr r := by
+      liftReport kResOk kResErr (reportCleared r) := by
   rcases r with ⟨e, s⟩ | ⟨⟨⟩, s⟩
   · simp only [entryReportResolved, entryReportOutcomeW_pushError _ _ _ _ _ _ 1 (by decide),
-      liftReport]
+      liftReport, reportCleared]
     simp
-  · have hl : (1 : Nat) < entryReportBase := by decide
-    simp only [entryReportOutcomeW, entryReportResolved, entryReportPushOk, entryReportOk,
-      s.entryReportCode_pushEntryReport hl, s.popEntryReport_pushEntryReport hl, liftReport]
+  · simp only [entryReportOutcomeW, entryReportResolved, entryReportPushOk, entryReportOk,
+      s.entryReportCode_pushEntryReport, s.popEntryReport_pushEntryReport, liftReport,
+      reportCleared]
     simp
 
 theorem entryReportOutcomeW_lookup {β : Type} (kGenOk kResOk : SystemState → β)
@@ -212,7 +204,7 @@ theorem entryReportOutcomeW_lookup {β : Type} (kGenOk kResOk : SystemState → 
     (s : SystemState) :
     entryReportOutcomeW kGenOk kResOk kGenErr kResErr kLook kReply (entryReportLookup e s) =
       kLook e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
-        (e.payloadWord 3) (e.payloadWord 4) s := by
+        (e.payloadWord 3) (e.payloadWord 4) s.popEntryReport := by
   simp only [entryReportLookup, entryReportOutcomeW_pushError _ _ _ _ _ _ 2 (by decide)]
   simp
 
@@ -220,7 +212,8 @@ theorem entryReportOutcome_general {β : Type}
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : KernelError → SystemState → β) (kReplyAt : UInt64 → KernelError → SystemState → β)
     (r : Except (KernelError × SystemState) (Unit × SystemState)) :
-    entryReportOutcome kGen kRes kLook kReplyAt (entryReportGeneral r) = kGen r := by
+    entryReportOutcome kGen kRes kLook kReplyAt (entryReportGeneral r) =
+      kGen (reportCleared r) := by
   unfold entryReportOutcome
   rw [entryReportOutcomeW_general, liftReport_ofPayloadWords]
 
@@ -228,7 +221,8 @@ theorem entryReportOutcome_resolved {β : Type}
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : KernelError → SystemState → β) (kReplyAt : UInt64 → KernelError → SystemState → β)
     (r : Except (KernelError × SystemState) (Unit × SystemState)) :
-    entryReportOutcome kGen kRes kLook kReplyAt (entryReportResolved r) = kRes r := by
+    entryReportOutcome kGen kRes kLook kReplyAt (entryReportResolved r) =
+      kRes (reportCleared r) := by
   unfold entryReportOutcome
   rw [entryReportOutcomeW_resolved, liftReport_ofPayloadWords]
 
@@ -236,7 +230,8 @@ theorem entryReportOutcome_lookup {β : Type}
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : KernelError → SystemState → β) (kReplyAt : UInt64 → KernelError → SystemState → β)
     (e : KernelError) (s : SystemState) :
-    entryReportOutcome kGen kRes kLook kReplyAt (entryReportLookup e s) = kLook e s := by
+    entryReportOutcome kGen kRes kLook kReplyAt (entryReportLookup e s) =
+      kLook e s.popEntryReport := by
   unfold entryReportOutcome
   rw [entryReportOutcomeW_lookup, KernelError.ofPayloadWords_payloadWord]
 
@@ -275,15 +270,15 @@ theorem entryReportOutcomeW_lookupAt {β : Type} (kGenOk kResOk : SystemState �
     (kReply : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (replyWord w1 w2 w3 w4 : UInt64) (s : SystemState) :
     entryReportOutcomeW kGenOk kResOk kGenErr kResErr kLook kReply
-        (entryReportPushLookupAtW replyWord w1 w2 w3 w4 s) = kReply replyWord w1 w2 w3 w4 s := by
-  have hl := entryReportError_lt (kind := 3) (by decide) (.failedLookup false .invalidRoot)
+        (entryReportPushLookupAtW replyWord w1 w2 w3 w4 s) =
+      kReply replyWord w1 w2 w3 w4 s.popEntryReport := by
   obtain ⟨h1, h2, h3⟩ := entryReportError_div 3 (by decide) (.failedLookup false .invalidRoot)
   obtain ⟨hw0, hw1, hw2, hw3, hw4⟩ :=
     s.entryReportWords_pushEntryReport
       (code := entryReportError 3 (.failedLookup false .invalidRoot)) (w0 := replyWord)
       (w1 := w1) (w2 := w2) (w3 := w3) (w4 := w4)
-  simp only [entryReportOutcomeW, entryReportPushLookupAtW, s.entryReportCode_pushEntryReport hl,
-    s.popEntryReport_pushEntryReport hl, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
+  simp only [entryReportOutcomeW, entryReportPushLookupAtW, s.entryReportCode_pushEntryReport,
+    s.popEntryReport_pushEntryReport, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
   simp
 
 theorem entryReportOutcome_lookupAt {β : Type}
@@ -291,7 +286,7 @@ theorem entryReportOutcome_lookupAt {β : Type}
     (kLook : KernelError → SystemState → β) (kReplyAt : UInt64 → KernelError → SystemState → β)
     (replyWord : UInt64) (lf : LookupFault) (s : SystemState) :
     entryReportOutcome kGen kRes kLook kReplyAt (entryReportLookupAt replyWord lf s) =
-      kReplyAt replyWord (.failedLookup false lf) s := by
+      kReplyAt replyWord (.failedLookup false lf) s.popEntryReport := by
   unfold entryReportOutcome entryReportLookupAt
   rw [entryReportOutcomeW_lookupAt, LookupFault.ofWords_word]
 

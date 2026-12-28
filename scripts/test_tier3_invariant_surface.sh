@@ -5069,9 +5069,10 @@ run_check "INVARIANT" rg -n -U '^theorem deleteMeasureLt_wellFounded :\n    Well
 run_check "INVARIANT" rg -n -U '^theorem deleteLoopK_progress [^\n]*(\n[^\n]*){0,10}\n    deleteLoopK \(fun _ => True\) \(fun s => deleteMeasureLt s0 s\) \(fun _ => True\) ec src srcSlot\n      revoking units st := by$' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
 run_check "INVARIANT" rg -n -U '^theorem zombieDeleteRunR_preempted_lower [^\n]*(\n[^\n]*){0,1}\n    \(h : zombieDeleteRunR ec cnode slot st = \.error \(\.preempted, s.\)\) :\n    deleteMeasureLt st s. :=' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
 run_check "INVARIANT" rg -n -U '^theorem cspaceRevokeRunR_preempted_lower [^\n]*(\n[^\n]*){0,1}\n    \(h : cspaceRevokeRunR ec cnode slot st = \.error \(\.preempted, s.\)\) :\n    deleteMeasureLt st s. :=' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
-# WS-SX SX53.3 part 2 (D99): the delete loop's exits pushed onto the report word and popped in
-# the arm, joined to the specification by csimp; a preemption point at the goal finishes.
-run_check "INVARIANT" rg -n -U '^@\[inline\] def deleteExitReported \(code : Nat\) \(s : SystemState\) : SystemState :=\n  s\.pushEntryReport code 0 0 0 0 0$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+# WS-SX SX53.3 part 2 (D99): the delete loop returns its state alone and its exit is read off
+# that state by the loop's own tests, joined to the specification by csimp; a preemption point
+# at the goal finishes.
+run_check "INVARIANT" rg -n -U '^  if revoking && zc\.word == 0 then done s\n  else if \(s\.slotCapAt ⟨zc, zs⟩\)\.isNone then \(if revoking then illegal s else done s\)\n  else stopped s$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^noncomputable def deleteWorkUnitLimit : UInt64 := 100$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^  decidable_of_iff \(100 ≤ units\) \(by rw \[deleteWorkUnitLimit_eq\]\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(512 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq\]; omega\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
@@ -5085,7 +5086,7 @@ run_check "INVARIANT" rg -n -U '^    Architecture\.ledgerCapacity < st\.physical
 run_negative_check "INVARIANT" rg -n '(deleteLedgerCapacity|ledgerInitialEntries)' SeLe4n
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem cspaceRevokeRunR_eq_reported : @cspaceRevokeRunR = @cspaceRevokeRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem zombieDeleteRunR_eq_reported : @zombieDeleteRunR = @zombieDeleteRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n '^theorem deleteRunOfReport_preempted($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^theorem deleteLoopK_eq_exit($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '^  else if \(st\.slotCapAt ⟨zc, zs⟩\)\.isNone then \(if revoking then illegal st else done st\)\n  else if _hU : units ≠ 0 ∧ deletePreemptAfter units st = true then stopped st\n  else deleteLoopK done stopped illegal ec src srcSlot revoking \(units \+ 1\) \(deleteUnit ec zc zs st\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Capability\.Invariant\.Preservation\.DeleteProgress$' SeLe4n/Platform/Staged.lean
 run_negative_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Capability\.Invariant\.Preservation\.DeleteProgress$' SeLe4n.lean

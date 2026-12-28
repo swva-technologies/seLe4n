@@ -97,7 +97,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.SchedContext.releaseReadyHeadW"]),
   -- one unit a turn
   (.turns ``deleteWorkUnitLimit, [
-    "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopReported.spec_0"]),
+    "SeLe4n.Kernel.deleteLoopK._at_.SeLe4n.Kernel.deleteLoopRun.spec_0"]),
   -- one slot down a turn
   (.turns ``deleteDescentLimit, [
     "SeLe4n.Kernel.deleteUnitAt"]),

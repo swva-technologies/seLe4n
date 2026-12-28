@@ -2397,10 +2397,14 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
     refine footprintCoversWrites_trans U (footprintCoversWrites_trans U
       (footprintCoversWrites_trans U (footprintCoversWrites_of_scheduler_eq U hTable hRegsSch)
         (footprintCoversWrites_of_objects_scheduler_eq U hFillObj hFillSch)) ?_)
-      (syscallCommitTail_coversWrites U e _ _ st' _ hTable hRunE)
-    exact unifiedLockSetForSyscall_coversWrites _ _ _ _ S U stSpilled st' hSched hU
-      (dispatchSyscallChecked_coversWrites ctx decoded tid e stSpilled st' ops S hFillObjInv
-        hFillHeads hOps hSched hDisp)
+      (syscallCommitTail_coversWrites U e _ _ st'.popEntryReport _ hTable hRunE)
+    -- the entry clears the report slot, which writes no object and no queue
+    exact footprintCoversWrites_trans U
+      (unifiedLockSetForSyscall_coversWrites _ _ _ _ S U stSpilled st' hSched hU
+        (dispatchSyscallChecked_coversWrites ctx decoded tid e stSpilled st' ops S hFillObjInv
+          hFillHeads hOps hSched hDisp))
+      (footprintCoversWrites_of_objects_scheduler_eq U
+        (SystemState.popEntryReport_objects st') (SystemState.popEntryReport_scheduler st'))
   | error ke =>
     rw [hDisp] at hD
     simp only at hD
@@ -2552,7 +2556,10 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
       refine footprintCoversWrites_trans U (footprintCoversWrites_trans U
         (footprintCoversWrites_trans U
           (footprintCoversWrites_trans U
-            (footprintCoversWrites_of_scheduler_eq U hTable hRegsSch) hCancel)
+            (footprintCoversWrites_trans U
+              (footprintCoversWrites_of_scheduler_eq U hTable hRegsSch) hCancel)
+            (footprintCoversWrites_of_scheduler_eq U hTable
+              (SystemState.popEntryReport_scheduler _)))
           (footprintCoversWrites_of_scheduler_eq U hTable
             (Architecture.recordErrorOverflow_scheduler _ tid ke.abi)))
         (footprintCoversWrites_of_scheduler_eq U hTable
@@ -2563,7 +2570,10 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
       dsimp only
       refine footprintCoversWrites_trans U (footprintCoversWrites_trans U
         (footprintCoversWrites_trans U
-          (footprintCoversWrites_of_scheduler_eq U hTable hRegsSch) hCancel)
+          (footprintCoversWrites_trans U
+            (footprintCoversWrites_of_scheduler_eq U hTable hRegsSch) hCancel)
+          (footprintCoversWrites_of_scheduler_eq U hTable
+            (SystemState.popEntryReport_scheduler _)))
         (footprintCoversWrites_of_scheduler_eq U hTable
           (Platform.FFI.recordSyscallRefusal_scheduler_eq ctx e _ tid ke x0 _)))
         (syscallCommitTail_coversWrites U e _ _ _ _ hTable hRunE)

@@ -2309,41 +2309,16 @@ theorem deleteLoopK_map {α β : Type} (f : α → β) (done stopped illegal : S
   case case4 h1 h2 h3 => rw [ite_eq_right h1, ite_eq_right h2, dite_eq_left h3]; rfl
   case case5 h1 h2 h3 ih => rw [ite_eq_right h1, ite_eq_right h2, dite_eq_right h3]; exact ih
 
-/-- **A delete loop's exit, pushed onto the state's report word**: code `0`
-finished, `1` preempted, `2` stuck, with no payload
-(`SystemState.pushEntryReport`).  The loop is a recursion, so what it returns
-is built before the arm can take it apart: an exit that returned a
-`DeleteRunResult` would be two heap cells on every delete.  Pushed, the exit is
-a write to the state the loop already owns. -/
-@[inline] def deleteExitReported (code : Nat) (s : SystemState) : SystemState :=
-  s.pushEntryReport code 0 0 0 0 0
-
-/-- **The delete loop as it runs**: its exits pushed onto the report word
-(`deleteExitReported`), out of line, so every caller calls one function and
-none hands the loop its exits as closures. -/
-@[noinline] def deleteLoopReported (ec : Concurrency.CoreId) (src : SeLe4n.ObjId)
+/-- **The delete loop as it runs**: the loop with no exits of its own, out of
+line, so every caller calls one function and none hands the loop its exits as
+closures.  A caller that needs the exit the run took reads it off the state the
+run leaves (`deleteExitK`, `deleteLoopK_eq_exit`): the loop returns the state
+alone, so nothing is built when it returns. -/
+@[noinline] def deleteLoopRun (ec : Concurrency.CoreId) (src : SeLe4n.ObjId)
     (srcSlot : SeLe4n.Slot) (revoking : Bool) (units : UInt64) (st : SystemState) : SystemState :=
-  deleteLoopK (deleteExitReported 0) (deleteExitReported 1) (deleteExitReported 2) ec src srcSlot
-    revoking units st
+  deleteLoopK id id id ec src srcSlot revoking units st
 
-/-- A pushed exit, popped, is the state the exit was handed. -/
-theorem popEntryReport_deleteExitReported {code : Nat} (h : code < entryReportBase) :
-    SystemState.popEntryReport ∘ deleteExitReported code = id := by
-  funext s
-  exact s.popEntryReport_pushEntryReport h
-
-/-- `deleteLoop` as it runs: the loop with its exits pushed, the push popped. -/
-@[inline] def deleteLoopPopped (ec : Concurrency.CoreId) (src : SeLe4n.ObjId)
-    (srcSlot : SeLe4n.Slot) (revoking : Bool) (units : UInt64) (st : SystemState) : SystemState :=
-  (deleteLoopReported ec src srcSlot revoking units st).popEntryReport
-
-@[csimp] theorem deleteLoop_eq_popped : @deleteLoop = @deleteLoopPopped := by
-  funext ec src srcSlot revoking units st
-  unfold deleteLoop deleteLoopPopped deleteLoopReported
-  rw [deleteLoopK_map SystemState.popEntryReport,
-    popEntryReport_deleteExitReported (by decide : (0 : Nat) < entryReportBase),
-    popEntryReport_deleteExitReported (by decide : (1 : Nat) < entryReportBase),
-    popEntryReport_deleteExitReported (by decide : (2 : Nat) < entryReportBase)]
+@[csimp] theorem deleteLoop_eq_run : @deleteLoop = @deleteLoopRun := rfl
 
 /-- WS-SX SX53.3 part 2: **every answer of the loop is its state and its
 exit**: the exit the loop takes is read by `deleteLoopStops` and
@@ -2369,6 +2344,55 @@ theorem deleteLoopK_eq {α : Type} (done stopped illegal : SystemState → α)
   have h4 := hm fun p =>
     if p.2 == 1 then stopped p.1 else if p.2 == 2 then illegal p.1 else done p.1
   exact (h4.symm.trans (by rw [← h1, ← h2, ← h3]; rfl))
+
+/-- **The exit a delete run took, read off the state it left**: the loop's own
+first two tests (`deleteLoopK`), which read the state alone -- its goal reached
+is `done`, a first child holding no capability is `illegal` on a revocation and
+`done` otherwise -- and `stopped` when neither holds, since only a preemption
+point ends a run anywhere else.  The test is the loop's, so a run hands its
+exit on without returning it (`deleteLoopK_eq_exit`). -/
+@[inline] def deleteExitK {α : Type} (done stopped illegal : SystemState → α) (revoking : Bool)
+    (src : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (s : SystemState) : α :=
+  let zc := deleteGoalNode revoking src srcSlot s
+  let zs := deleteGoalSlot revoking src srcSlot s
+  if revoking && zc.word == 0 then done s
+  else if (s.slotCapAt ⟨zc, zs⟩).isNone then (if revoking then illegal s else done s)
+  else stopped s
+
+/-- **A delete run's exit is the one its state names**: the loop into exits is
+the loop's state handed to the exit `deleteExitK` reads off it. -/
+theorem deleteLoopK_eq_exit {α : Type} (done stopped illegal : SystemState → α)
+    (ec : Concurrency.CoreId) (src : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (revoking : Bool)
+    (units : UInt64) (st : SystemState) :
+    deleteLoopK done stopped illegal ec src srcSlot revoking units st =
+      deleteExitK done stopped illegal revoking src srcSlot
+        (deleteLoop ec src srcSlot revoking units st) := by
+  unfold deleteLoop
+  fun_induction deleteLoopK done stopped illegal ec src srcSlot revoking units st
+  all_goals conv => rhs; rw [deleteLoopK.eq_def]
+  all_goals dsimp only
+  case case1 _ st _ h =>
+    have h' : (revoking && (deleteGoalNode revoking src srcSlot st).word == 0) = true := h
+    rw [ite_eq_left h]; simp only [deleteExitK, h', ite_true, id]
+  case case2 _ st _ _ h1 h2 h3 =>
+    have h1' : ¬(revoking && (deleteGoalNode revoking src srcSlot st).word == 0) = true := h1
+    have h2' : (st.slotCapAt ⟨deleteGoalNode revoking src srcSlot st,
+      deleteGoalSlot revoking src srcSlot st⟩).isNone = true := h2
+    rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left h3]
+    simp only [deleteExitK, h1', h2', ite_true, id]; simp [h3]
+  case case3 _ st _ _ h1 h2 h3 =>
+    have h1' : ¬(revoking && (deleteGoalNode revoking src srcSlot st).word == 0) = true := h1
+    have h2' : (st.slotCapAt ⟨deleteGoalNode revoking src srcSlot st,
+      deleteGoalSlot revoking src srcSlot st⟩).isNone = true := h2
+    rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right h3]
+    simp only [deleteExitK, h1', h2', ite_true, id]; simp [h3]
+  case case4 _ st _ _ h1 h2 h3 =>
+    have h1' : ¬(revoking && (deleteGoalNode revoking src srcSlot st).word == 0) = true := h1
+    have h2' : ¬(st.slotCapAt ⟨deleteGoalNode revoking src srcSlot st,
+      deleteGoalSlot revoking src srcSlot st⟩).isNone = true := h2
+    rw [ite_eq_right h1, ite_eq_right h2, dite_eq_left h3]
+    simp only [deleteExitK, h1', h2', id]; rfl
+  case case5 h1 h2 h3 ih => rw [ite_eq_right h1, ite_eq_right h2, dite_eq_right h3]; exact ih
 
 /-- WS-SX SX53.3 part 2: **a revoke the loop does not stop ends at its goal**:
 the source has no first child, the only way a revocation is done. -/
@@ -2459,95 +2483,34 @@ noncomputable def zombieDeleteRunR (executingCore : Concurrency.CoreId) (cnode :
     (slot : SeLe4n.Slot) (st : SystemState) : DeleteRunResult :=
   zombieDeleteRunK deleteRunDone deleteRunPreempted deleteRunStuck executingCore cnode slot st
 
-/-- **A delete loop's exit, read off the report it pushed**
-(`deleteExitReported`): the exit the code names, handed the state with the code
-popped. -/
-@[inline] def deleteReportK {α : Type} (done stopped illegal : SystemState → α)
-    (s : SystemState) : α :=
-  let c := s.entryReportCode
-  let s' := s.popEntryReport
-  if c = 0 then done s'
-  else if c = 1 then stopped s'
-  else illegal s'
-
-theorem deleteReportK_exit {α : Type} (done stopped illegal : SystemState → α) :
-    deleteReportK done stopped illegal ∘ deleteExitReported 0 = done ∧
-      deleteReportK done stopped illegal ∘ deleteExitReported 1 = stopped ∧
-      deleteReportK done stopped illegal ∘ deleteExitReported 2 = illegal := by
-  have h0 : (0 : Nat) < entryReportBase := by decide
-  have h1 : (1 : Nat) < entryReportBase := by decide
-  have h2 : (2 : Nat) < entryReportBase := by decide
-  refine ⟨?_, ?_, ?_⟩ <;> funext s <;>
-    simp only [Function.comp, deleteReportK, deleteExitReported,
-      s.entryReportCode_pushEntryReport h0, s.popEntryReport_pushEntryReport h0,
-      s.entryReportCode_pushEntryReport h1, s.popEntryReport_pushEntryReport h1,
-      s.entryReportCode_pushEntryReport h2, s.popEntryReport_pushEntryReport h2] <;> rfl
-
-/-- A map of a report's exit is the report read into the mapped exits. -/
-theorem deleteReportK_map {α β : Type} (f : α → β) (done stopped illegal : SystemState → α)
-    (s : SystemState) :
-    f (deleteReportK done stopped illegal s) =
-      deleteReportK (f ∘ done) (f ∘ stopped) (f ∘ illegal) s := by
-  unfold deleteReportK
-  dsimp only
-  by_cases h0 : s.entryReportCode = 0
-  · simp only [h0, ite_true, Function.comp]
-  · by_cases h1 : s.entryReportCode = 1 <;> simp [h0, h1, Function.comp]
-
-/-- **A delete run's result, popped off the report its exit pushed**
-(`deleteExitReported`): built in the inlined arm, where the dispatch takes it
-apart as it is built. -/
-@[inline] def deleteRunOfReport (s : SystemState) : DeleteRunResult :=
-  deleteReportK deleteRunDone deleteRunPreempted deleteRunStuck s
-
-theorem deleteRunOfReport_done : deleteRunOfReport ∘ deleteExitReported 0 = deleteRunDone :=
-  (deleteReportK_exit deleteRunDone deleteRunPreempted deleteRunStuck).1
-
-theorem deleteRunOfReport_preempted :
-    deleteRunOfReport ∘ deleteExitReported 1 = deleteRunPreempted :=
-  (deleteReportK_exit deleteRunDone deleteRunPreempted deleteRunStuck).2.1
-
-theorem deleteRunOfReport_stuck : deleteRunOfReport ∘ deleteExitReported 2 = deleteRunStuck :=
-  (deleteReportK_exit deleteRunDone deleteRunPreempted deleteRunStuck).2.2
-
-/-- **The zombie delete as it runs**: its end pushed onto the report word, the
-loop's out of line (`deleteLoopReported`). -/
-@[inline] def zombieDeleteReported (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
-    (slot : SeLe4n.Slot) (st : SystemState) : SystemState :=
-  if cspaceDeleteAdmitted ⟨cnode, slot⟩ st then deleteExitReported 0 (cspaceDeletePerformAt cnode slot st)
-  else if zombieSlotClass st cnode slot = .leaf then
-    deleteExitReported 0 (zombieDeleteSlot executingCore cnode slot st)
-  else deleteLoopReported executingCore cnode slot false 0 st
-
-/-- **The zombie delete's ends are read off its report**. -/
-theorem zombieDeleteRunK_eq_report {α : Type} (done stopped illegal : SystemState → α)
+/-- **The zombie delete's ends, the loop's read off the state it leaves**
+(`deleteExitK`): the loop runs out of line (`deleteLoopRun`) and returns the
+state alone. -/
+theorem zombieDeleteRunK_eq_run {α : Type} (done stopped illegal : SystemState → α)
     (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (st : SystemState) :
     zombieDeleteRunK done stopped illegal ec cnode slot st =
-      deleteReportK done stopped illegal (zombieDeleteReported ec cnode slot st) := by
-  obtain ⟨h0, h1, h2⟩ := deleteReportK_exit done stopped illegal
-  unfold zombieDeleteRunK zombieDeleteReported deleteLoopReported
-  split
-  · exact (congrFun h0 _).symm
-  split
-  · exact (congrFun h0 _).symm
-  · rw [deleteLoopK_map (deleteReportK done stopped illegal), h0, h1, h2]
+      if cspaceDeleteAdmitted ⟨cnode, slot⟩ st then done (cspaceDeletePerformAt cnode slot st)
+      else if zombieSlotClass st cnode slot = .leaf then
+        done (zombieDeleteSlot ec cnode slot st)
+      else deleteExitK done stopped illegal false cnode slot
+        (deleteLoopRun ec cnode slot false 0 st) := by
+  unfold zombieDeleteRunK
+  rw [deleteLoopK_eq_exit]; rfl
 
-/-- `zombieDeleteRunR` as it runs: the loop's exits pushed
-(`deleteLoopReported`) and popped in the arm (`zombieDeleteRunR_eq_reported`). -/
+/-- `zombieDeleteRunR` as it runs: the loop out of line, its exit read off the
+state it leaves, the result built in the inlined arm, where the dispatch takes
+it apart as it is built. -/
 @[inline] def zombieDeleteRunReported (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) (st : SystemState) : DeleteRunResult :=
-  deleteRunOfReport (zombieDeleteReported executingCore cnode slot st)
+  if cspaceDeleteAdmitted ⟨cnode, slot⟩ st then deleteRunDone (cspaceDeletePerformAt cnode slot st)
+  else if zombieSlotClass st cnode slot = .leaf then
+    deleteRunDone (zombieDeleteSlot executingCore cnode slot st)
+  else deleteExitK deleteRunDone deleteRunPreempted deleteRunStuck false cnode slot
+    (deleteLoopRun executingCore cnode slot false 0 st)
 
 @[csimp] theorem zombieDeleteRunR_eq_reported : @zombieDeleteRunR = @zombieDeleteRunReported := by
   funext ec cnode slot st
-  unfold zombieDeleteRunR zombieDeleteRunReported zombieDeleteReported zombieDeleteRunK
-    deleteLoopReported
-  split
-  · rw [← deleteRunOfReport_done]; rfl
-  split
-  · rw [← deleteRunOfReport_done]; rfl
-  · rw [deleteLoopK_map deleteRunOfReport, deleteRunOfReport_done, deleteRunOfReport_preempted,
-      deleteRunOfReport_stuck]
+  exact zombieDeleteRunK_eq_run _ _ _ ec cnode slot st
 
 /-- **`.cspaceDelete`: seL4's `cteDelete`**: when an object holding slots stands
 at the address (`cspaceDeleteFinalisingAdmitted`), the zombie delete of its slot
@@ -2829,44 +2792,32 @@ noncomputable def copyThreadSpacesZombieRunR (executingCore : Concurrency.CoreId
         vrSlot cnData fhCNode fhSlot s))
       deleteRunPreempted deleteRunStuck executingCore vtid.val.toObjId TCB.cspaceRootSlot st
 
-/-- `copyThreadSpacesZombieRunR` as it runs: the old root's delete with its end
-pushed, the space change run on a finished delete and its own end pushed, out of
-line, so the arm pops one code (`copyThreadSpacesZombieRunR_eq_reported`). -/
-@[noinline] def copyThreadSpacesZombieReported (executingCore : Concurrency.CoreId)
-    (st : SystemState) (vtid : SeLe4n.ValidThreadId) (cnCNode : SeLe4n.ObjId)
-    (cnSlot : SeLe4n.Slot) (vrCNode : SeLe4n.ObjId) (vrSlot : SeLe4n.Slot) (cnData : UInt64)
-    (fhCNode : SeLe4n.ObjId) (fhSlot : SeLe4n.Slot) : SystemState :=
-  if zombieSlotClass st vtid.val.toObjId TCB.cspaceRootSlot = .leaf then
-    deleteExitReported 0 (copyThreadSpacesPerform executingCore st vtid.val cnCNode cnSlot vrCNode
-      vrSlot cnData fhCNode fhSlot)
-  else
-    deleteReportK
-      (fun s => deleteExitReported 0 (copyThreadSpacesAfterDelete executingCore vtid cnCNode cnSlot
-        vrCNode vrSlot cnData fhCNode fhSlot s))
-      (deleteExitReported 1) (deleteExitReported 2)
-      (zombieDeleteReported executingCore vtid.val.toObjId TCB.cspaceRootSlot st)
-
-/-- The space change's run, its end popped in the arm. -/
+/-- `copyThreadSpacesZombieRunR` as it runs: the old root's zombie delete, the
+loop out of line and its exit read off the state it leaves (`deleteExitK`), the
+space change's sets on a finished delete (`copyThreadSpacesAfterDelete`), and
+the result built in the inlined arm. -/
 @[inline] def copyThreadSpacesZombieRunReportedR (executingCore : Concurrency.CoreId)
     (st : SystemState) (vtid : SeLe4n.ValidThreadId) (cnCNode : SeLe4n.ObjId)
     (cnSlot : SeLe4n.Slot) (vrCNode : SeLe4n.ObjId) (vrSlot : SeLe4n.Slot) (cnData : UInt64)
     (fhCNode : SeLe4n.ObjId) (fhSlot : SeLe4n.Slot) : DeleteRunResult :=
-  deleteRunOfReport (copyThreadSpacesZombieReported executingCore st vtid cnCNode cnSlot vrCNode
-    vrSlot cnData fhCNode fhSlot)
+  if zombieSlotClass st vtid.val.toObjId TCB.cspaceRootSlot = .leaf then
+    .ok ((), copyThreadSpacesPerform executingCore st vtid.val cnCNode cnSlot vrCNode vrSlot cnData
+      fhCNode fhSlot)
+  else
+    let done := fun s => deleteRunDone (copyThreadSpacesAfterDelete executingCore vtid cnCNode
+      cnSlot vrCNode vrSlot cnData fhCNode fhSlot s)
+    if cspaceDeleteAdmitted ⟨vtid.val.toObjId, TCB.cspaceRootSlot⟩ st then
+      done (cspaceDeletePerformAt vtid.val.toObjId TCB.cspaceRootSlot st)
+    else if zombieSlotClass st vtid.val.toObjId TCB.cspaceRootSlot = .leaf then
+      done (zombieDeleteSlot executingCore vtid.val.toObjId TCB.cspaceRootSlot st)
+    else deleteExitK done deleteRunPreempted deleteRunStuck false vtid.val.toObjId
+      TCB.cspaceRootSlot (deleteLoopRun executingCore vtid.val.toObjId TCB.cspaceRootSlot false 0 st)
 
 @[csimp] theorem copyThreadSpacesZombieRunR_eq_reported :
     @copyThreadSpacesZombieRunR = @copyThreadSpacesZombieRunReportedR := by
   funext ec st vtid cnCNode cnSlot vrCNode vrSlot cnData fhCNode fhSlot
-  obtain ⟨h0, h1, h2⟩ := deleteReportK_exit deleteRunDone deleteRunPreempted deleteRunStuck
   unfold copyThreadSpacesZombieRunR copyThreadSpacesZombieRunReportedR
-    copyThreadSpacesZombieReported
-  split
-  · exact (congrFun h0 _).symm
-  · rw [zombieDeleteRunK_eq_report, deleteReportK_map deleteRunOfReport]
-    congr 1
-    · funext s; exact (congrFun h0 _).symm
-    · exact h1.symm
-    · exact h2.symm
+  rw [zombieDeleteRunK_eq_run]
 
 /-- **An admitted space change's writes, the old CSpace root deleted as
 `cteDelete` deletes it**: when the old root names nothing holding a capability
@@ -2991,17 +2942,16 @@ theorem cspaceRevokeRunR_eq (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId) (sl
       else deleteRunDone (cspaceRevokePerformAt ec cnode slot st) :=
   deleteLoopK_eq _ _ _ ec cnode slot true 0 st
 
-/-- `cspaceRevokeRunR` as it runs: the loop's exits pushed
-(`deleteExitReported`) and popped in the arm (`cspaceRevokeRunR_eq_reported`). -/
+/-- `cspaceRevokeRunR` as it runs: the loop out of line (`deleteLoopRun`), its
+exit read off the state it leaves (`deleteExitK`). -/
 @[inline] def cspaceRevokeRunReported (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) (st : SystemState) : DeleteRunResult :=
-  deleteRunOfReport (deleteLoopReported executingCore cnode slot true 0 st)
+  deleteExitK deleteRunDone deleteRunPreempted deleteRunStuck true cnode slot
+    (deleteLoopRun executingCore cnode slot true 0 st)
 
 @[csimp] theorem cspaceRevokeRunR_eq_reported : @cspaceRevokeRunR = @cspaceRevokeRunReported := by
   funext ec cnode slot st
-  unfold cspaceRevokeRunR cspaceRevokeRunReported deleteLoopReported
-  rw [deleteLoopK_map deleteRunOfReport, deleteRunOfReport_done, deleteRunOfReport_preempted,
-    deleteRunOfReport_stuck]
+  exact deleteLoopK_eq_exit _ _ _ ec cnode slot true 0 st
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in

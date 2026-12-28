@@ -2523,7 +2523,7 @@ noncomputable def replyRecvAfterReplyOutcome {β : Type} (tid : SeLe4n.ThreadId)
 /-- **The routed reply-receive, continued** (WS-SX SX36.1): `k` where the entry's
 order holds (`replyRecvRefusedOnEntry?`); otherwise the after-reply route's
 result (`replyRecvRoutedR`), handed on as `replyRecvAfterReplyOutcome` reads it.
-A specification, as `syscallEntryCheckedK` is. -/
+A specification, as `syscallEntryCheckedKBy` is. -/
 noncomputable def replyRecvRoutedK {β : Type} (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (st : SystemState)
     (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
@@ -2590,11 +2590,12 @@ resolution, and every call not routed to an operand dispatch -- is handed to
 `kGen` as `syscallEntryCheckedR` returns it.  The routing, the arms and the
 resolution are `syscallEntryCheckedR`'s own.
 
-A specification too: compiled, it is the dispatch over the out-of-line arms
+A specification too: with each result's report slot cleared
+(`syscallEntryCheckedK`) it is the dispatch over the out-of-line arms
 (`syscallEntryRoutedK`, through `syscallEntryCheckedK_eq_routed`), so an entry
 that inlines it holds one dispatch rather than every arm, and no code is
 generated for this form. -/
-noncomputable def syscallEntryCheckedK {β : Type} (ctx : LabelingContext)
+noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
@@ -2791,6 +2792,21 @@ noncomputable def syscallEntryCheckedK {β : Type} (ctx : LabelingContext)
           (syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32) st)
     | some _ => kGen (.error (.illegalState, st))
     | none => kGen (.error (.objectNotFound, st))
+
+/-- **The continued entry, each result handed on with its report slot
+cleared**: `syscallEntryCheckedKBy` into continuations that receive the arm's
+result, or a failed resolution's state, with the report slot cleared
+(`reportCleared`, `SystemState.popEntryReport`).  The compiled entry runs each
+arm out of line and reads the arm's result back from that slot
+(`syscallEntryRoutedK`), clearing it as it does, so this is the form it is
+equal to (`syscallEntryCheckedK_eq_routed`).  Clearing the slot changes no
+other field (`SystemState.popEntryReport_eq`). -/
+noncomputable def syscallEntryCheckedK {β : Type} (ctx : LabelingContext)
+    (executingCore : Concurrency.CoreId) (st : SystemState)
+    (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
+    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
+  syscallEntryCheckedKBy ctx executingCore st (fun r => kGen (reportCleared r))
+    (fun r => kRes (reportCleared r)) (fun sid a e s => kLook sid a e s.popEntryReport)
 
 /-- **A label nothing selects, refused by the operand dispatch**: run on
 the operand and extra capabilities the caller's message names with the arm
@@ -3178,9 +3194,9 @@ theorem replyRecv_entryOperandOutcome {β : Type} (ctx : LabelingContext)
     (hReply : decoded.replyCPtr =
       SeLe4n.CPtr.ofWord (readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.replyReg)) :
     EntryOperandOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) ∨
       ReplyRecvAfterReplyOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) := by
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) := by
   have hRD : replyRecvRoutedDecode decoded.capAddr
       (Architecture.regMessageRegs SeLe4n.arm64DefaultLayout tcb.registerContext)
       (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.replyReg))
@@ -3199,7 +3215,7 @@ theorem replyRecv_entryOperandOutcome {β : Type} (ctx : LabelingContext)
     simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
     unfold dispatchReplyRecvCheckedR
     rw [hRD]
-  simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+  simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
   rw [hRD]
   exact (entryOutcome_of_replyRecvRouted ctx executingCore st kGen kRes kLook tid tcb
     decoded _ _ hCur hObj hDec hSid hRArm (fun hFl hR => entryOperandOutcome_of_replyDispatch ctx
@@ -3209,7 +3225,7 @@ theorem replyRecv_entryOperandOutcome {β : Type} (ctx : LabelingContext)
       (fun h => nomatch h)))
 
 /-- The long reply-receive route's operand dispatch, once its caller's TCB is
-found, ends in the outcome `EntryOperandOutcome` names: `syscallEntryCheckedK`
+found, ends in the outcome `EntryOperandOutcome` names: `syscallEntryCheckedKBy`
 hands nothing to `kGen` on it. -/
 theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
@@ -3223,9 +3239,9 @@ theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .replyRecvLong capAddr msgInfo) :
     EntryOperandOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) ∨
       ReplyRecvAfterReplyOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) := by
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) := by
   obtain ⟨hGt, hMax, -⟩ :=
     SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReplyRecvLong
       st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 capAddr msgInfo hRt
@@ -3239,7 +3255,7 @@ theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
     have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
     have h120 : maxMessageRegisters = 120 := rfl
     rw [h116]; rw [h120] at hMax; omega
-  simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+  simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
   rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
   cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
   | error e =>
@@ -3340,34 +3356,34 @@ def UnselectedLabelOutcome {β : Type} (ctx : LabelingContext)
         SeLe4n.arm64DefaultLayout.msgInfoReg))
       (labelOperandArmR .send true) st
 
-/-- **What `syscallEntryCheckedK` hands on**: `syscallEntryCheckedR`'s result to
+/-- **What `syscallEntryCheckedKBy` hands on**: `syscallEntryCheckedR`'s result to
 `kGen`, or, on a call routed to an operand dispatch whose caller's TCB, decode
 and CSpace root were found, the outcome `EntryOperandOutcome` names. -/
 theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) :
-    syscallEntryCheckedK ctx executingCore st kGen kRes kLook =
+    syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook =
         kGen (syscallEntryCheckedR ctx executingCore st) ∨
       EntryOperandOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) ∨
       ReplyRecvAfterReplyOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) ∨
       UnselectedLabelOutcome ctx executingCore st kGen kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) := by
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) := by
   by_cases hCtx : isInsecureDefaultContext ctx = true
-  · exact .inl (by simp only [syscallEntryCheckedK, syscallEntryCheckedR, hCtx, ↓reduceIte])
+  · exact .inl (by simp only [syscallEntryCheckedKBy, syscallEntryCheckedR, hCtx, ↓reduceIte])
   cases hCur : st.scheduler.currentOnCore executingCore with
   | none =>
-    exact .inl (by simp only [syscallEntryCheckedK, syscallEntryCheckedR, hCtx, hCur,
+    exact .inl (by simp only [syscallEntryCheckedKBy, syscallEntryCheckedR, hCtx, hCur,
       Bool.false_eq_true, ↓reduceIte])
   | some tid =>
   cases hObj : st.getObject? tid.toObjId with
   | none =>
-    exact .inl (by simp only [syscallEntryCheckedK, syscallEntryCheckedR, hCtx, hCur, hObj,
+    exact .inl (by simp only [syscallEntryCheckedKBy, syscallEntryCheckedR, hCtx, hCur, hObj,
       Bool.false_eq_true, ↓reduceIte])
   | some o =>
-  cases o <;> try (refine .inl ?_; simp only [syscallEntryCheckedK, syscallEntryCheckedR, hCtx,
+  cases o <;> try (refine .inl ?_; simp only [syscallEntryCheckedKBy, syscallEntryCheckedR, hCtx,
     hCur, hObj, Bool.false_eq_true, ↓reduceIte]; done)
   rename_i tcb
   · have hD := entryOperandOutcome_of_dispatch ctx executingCore st kGen kRes kLook tid tcb
@@ -3380,7 +3396,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedSignal
           st tid _ _ 32 capAddr hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (by decide) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
@@ -3390,7 +3406,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedWait
           st tid _ _ 32 capAddr hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (by decide) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
@@ -3400,7 +3416,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedSend
           st tid _ _ 32 capAddr msgInfo hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (by decide) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
@@ -3410,7 +3426,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedCall
           st tid _ _ 32 capAddr msgInfo hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (by decide) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
@@ -3420,7 +3436,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReply
           st tid _ _ 32 capAddr msgInfo hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (by decide) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
@@ -3430,7 +3446,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReceive
           st tid _ _ 32 capAddr canReply replyAddr hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       refine (entryOperandOutcome_of_replyDispatch ctx executingCore st kGen kRes kLook tid tcb
         decoded _ _ canReply replyAddr (hFl := replyRecvLooksUpAfterReply_of_ne (by rw [hSid]; decide))
         hCur hObj hDec hSid (by
@@ -3452,7 +3468,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedInvoke
           st tid _ _ 32 sid capAddr hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (syscallNamesReply_of_routedInvocation hRI) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
@@ -3462,7 +3478,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedAudited
           st tid _ _ 32 sid capAddr hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (syscallNamesReply_of_routedAudited hRA) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
@@ -3472,7 +3488,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedOverflowOne
           st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 sid capAddr hRt
       have hNRs := syscallNamesReply_of_routedOverflowOne hRouted
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
       cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
       | error e =>
@@ -3521,7 +3537,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
         have h120 : maxMessageRegisters = 120 := rfl
         rw [h116]; rw [h120] at hMax; omega
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
       cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
       | error e =>
@@ -3557,7 +3573,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
         have h120 : maxMessageRegisters = 120 := rfl
         rw [h116]; rw [h120] at hMax; omega
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
       cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
       | error e =>
@@ -3593,7 +3609,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
         have h120 : maxMessageRegisters = 120 := rfl
         rw [h116]; rw [h120] at hMax; omega
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
       cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
       | error e =>
@@ -3629,7 +3645,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
             st tid _ _ 32 sid capAddr msgInfo hRt
         have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
         have hDec := hShortDec (by rw [hSz]; exact hShort)
-        simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, hShort, Bool.false_eq_true,
+        simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, hShort, Bool.false_eq_true,
           ↓reduceIte]
         exact hD
           ({ capAddr := capAddr, msgInfo := msgInfo, syscallId := sid,
@@ -3661,7 +3677,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
           have h120 : maxMessageRegisters = 120 := rfl
           rw [h116]; rw [h120] at hMax; omega
-        simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, hShort, Bool.false_eq_true,
+        simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, hShort, Bool.false_eq_true,
           ↓reduceIte]
         rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
         cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
@@ -3701,7 +3717,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         have h116 : SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
         have h120 : maxMessageRegisters = 120 := rfl
         rw [h116]; rw [h120] at hMax; omega
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
       cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
       | error e =>
@@ -3732,7 +3748,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedShortArgs
           st tid _ _ 32 sid capAddr hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (by
           rcases Bool.or_eq_true _ _ ▸ hRS with h | h
           · exact syscallNamesReply_of_routedInvocation h
@@ -3741,7 +3757,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         rfl)
     | yield | viaDecode =>
       refine Or.imp_right Or.inl ?_
-      exact .inl (by simp only [syscallEntryCheckedK, syscallEntryCheckedR, hCtx, hCur, hObj,
+      exact .inl (by simp only [syscallEntryCheckedKBy, syscallEntryCheckedR, hCtx, hCur, hObj,
         hRt, Bool.false_eq_true, ↓reduceIte])
     | refused e =>
       have hR : syscallEntryCheckedR ctx executingCore st = .error (routedRefusalOf st tcb e, st) := by
@@ -3753,13 +3769,13 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         · refine .inr (.inr (.inr ⟨tid, tcb, Bool.eq_false_iff.2 hCtx, hCur, hObj,
             SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedRefused
               st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 _ hRt, hS, ?_, ?_⟩))
-          · simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, hS, Bool.false_eq_true,
+          · simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, hS, Bool.false_eq_true,
               ↓reduceIte]
           · rw [hR, dispatchOperandCheckedR_unselected _ _ _ _ _ tcb hCur hObj]
             simp only [routedRefusalOf, ite_eq_left hS]
         · refine .inl ?_
           rw [hR]
-          simp only [syscallEntryCheckedK, routedRefusalOf, hCtx, hCur, hObj, hRt, hS,
+          simp only [syscallEntryCheckedKBy, routedRefusalOf, hCtx, hCur, hObj, hRt, hS,
             Bool.false_eq_true, ↓reduceIte]
       · refine .inl ?_
         have hRO : routedRefusalOf st tcb e = e := by
@@ -3767,7 +3783,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           · exact absurd rfl hE
           · rfl
         rw [hR, hRO]
-        simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+        simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
 
 
 /-- `syscallEntryCheckedK_spec` with the report told apart: a result handed to
@@ -3778,15 +3794,15 @@ theorem syscallEntryCheckedK_spec_fixedReport {β : Type} (ctx : LabelingContext
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) :
-    (syscallEntryCheckedK ctx executingCore st kGen kRes kLook =
+    (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook =
         kGen (syscallEntryCheckedR ctx executingCore st) ∧
       cancelReceiveBusyReply ctx executingCore st = st) ∨
       EntryOperandOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) ∨
       ReplyRecvAfterReplyOutcome ctx executingCore st kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) ∨
       UnselectedLabelOutcome ctx executingCore st kGen kRes kLook
-        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) := by
+        (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook) := by
   by_cases hFix : cancelReceiveBusyReply ctx executingCore st = st
   · exact (syscallEntryCheckedK_spec ctx executingCore st kGen kRes kLook).imp_left
       (fun h => ⟨h, hFix⟩)
@@ -3806,7 +3822,7 @@ theorem syscallEntryCheckedK_spec_fixedReport {β : Type} (ctx : LabelingContext
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReceive
           st tid _ _ 32 capAddr canReply replyAddr hRt
       subst hCap
-      simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       rcases entryOperandOutcome_of_replyDispatch ctx executingCore st kGen kRes kLook tid tcb
         decoded _ _ canReply replyAddr (hFl := replyRecvLooksUpAfterReply_of_ne (by rw [hSid]; decide))
         hCur hObj hDec hSid (by

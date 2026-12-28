@@ -1075,40 +1075,46 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
       at h hS hFF hIR hRR hDR
+    -- the entry clears the report slot, which writes no object and no queue
+    have hP : RunQueueStage stR stR.popEntryReport :=
+      RunQueueStage.of_frame rfl rfl rfl rfl (hS := rfl) (hRes := rfl)
+    have hSP := hS.trans hP.entry
     split at h
     · split at h
       · -- a dropped fault: the refusal's state and its ledger record
         cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR
+        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
         rw [hL]
-        exact ((hW.entry.trans hS).trans ((RunQueueStage.of_frame rfl rfl rfl rfl
+        exact ((hW.entry.trans hSP).trans ((RunQueueStage.of_frame rfl rfl rfl rfl
           (hS := rfl) (hRes := rfl) :
-            RunQueueStage stR { stR with declassificationRefusals := L })).entry).toOn _
+            RunQueueStage stR.popEntryReport
+              { stR.popEntryReport with declassificationRefusals := L })).entry).toOn _
       · rename_i fault hF _
         obtain ⟨hQR, hCurR, hRingsR⟩ := hFF fault hF
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        have hW2 := writeFaultRegistersToTcb_runQueueStage stR tid
+        have hW2 := writeFaultRegistersToTcb_runQueueStage stR.popEntryReport tid
           (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
         obtain ⟨hI2, hR2⟩ := hW2.1.links hIR hRR
-        have hD2 : SystemState.currentDequeuedUnique _ := hW2.2.1 none hIR hRR hR2 hDR
-        have hQ2 : queueHeadBlockedConsistent (writeFaultRegistersToTcb stR tid
+        have hD2 : SystemState.currentDequeuedUnique _ := hW2.2.1 none hIR hRR hR2 (hP.entry.2 hIR hRR hRR hDR)
+        have hQ2 : queueHeadBlockedConsistent (writeFaultRegistersToTcb stR.popEntryReport tid
             (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)) := by
           unfold writeFaultRegistersToTcb
           exact queueHeadBlockedConsistent_updateTcb_of_ipcState_eq _ _ _ hIR (fun _ => rfl) hQR
-        have hCur2 : (writeFaultRegistersToTcb stR tid
+        have hCur2 : (writeFaultRegistersToTcb stR.popEntryReport tid
             (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)).scheduler.currentOnCore e
             = some tid := by rw [writeFaultRegistersToTcb_scheduler]; exact hCurR
-        exact ((hW.entry.trans hS).trans (hW2.entry.trans
+        exact ((hW.entry.trans hSP).trans (hW2.entry.trans
           (faultDeliverOnCoreChecked_runQueueEntryStage _ _ tid _ _ e
             (endpointHeadsWakeable_of hD2 hQ2)
-            (waitRingsConsistent_updateTcb_keeping hIR hRingsR
+            (waitRingsConsistent_updateTcb_keeping hIR
+              (waitRingsConsistent_of_objects_eq (SystemState.popEntryReport_objects stR) hRingsR)
               fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
             (fun _ hx => hD2.unqueued hCur2 hx) hCur2 hNI hI2 hR2
             (hD2.runnable hCur2).activeAt))).toOn _
     · split at h
       · cases h
-        exact ((hW.entry.trans hS).trans (RunQueueStage.of_frame
+        exact ((hW.entry.trans hSP).trans (RunQueueStage.of_frame
           ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
             (Architecture.recordErrorOverflow_objects _ _ _))
           (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
@@ -1118,7 +1124,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
           (hRes := by
             rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine])).entry).toOn _
       · cases h
-        exact ((hW.entry.trans hS).trans (RunQueueStage.of_frame
+        exact ((hW.entry.trans hSP).trans (RunQueueStage.of_frame
           (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
           (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
           (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
@@ -1129,9 +1135,14 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     cases h
     rw [← SystemState.currentObjOn_congr (st' := Platform.FFI.writeFfiRegistersToTcb st tid syscallId
       x0 x1 x2 x3 x4 x5 x6) (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler])]
-    exact (hW.entry.toOn _).trans (syscallEntryChecked_runQueueEntryStage E1
+    refine ((hW.entry.toOn _).trans (syscallEntryChecked_runQueueEntryStage E1
       (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady)
-      (fun t ht => by rw [hCur1] at ht; cases ht; exact hNI) hE)
+      (fun t ht => by rw [hCur1] at ht; cases ht; exact hNI) hE)).trans ?_
+    -- the entry clears the report slot, which writes no object and no queue
+    have hPopS : ∀ s : SystemState, RunQueueStage s s.popEntryReport := fun s =>
+      RunQueueStage.of_frame (st := s) (st' := s.popEntryReport) rfl rfl rfl rfl
+        (hS := rfl) (hRes := rfl)
+    exact SystemState.RunQueueEntryStage.toOn (hPopS _).entry _
 
 /-- The caller's return staging writes its TCB's return frame and, when it is
 still current, the core's registers. -/

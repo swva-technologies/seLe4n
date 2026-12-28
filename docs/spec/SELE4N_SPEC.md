@@ -3685,11 +3685,16 @@ caller's IPC buffer at `msg[4]` when it has one, and the length in x1 as
 `setMR` returns it (`errorFrame_payload_roundtrip`, `errorFrame_x1_decodes`).
 The error path's frame theorem is restated: a refusal changes only the caller's
 `msg[4]`, and only on a five-word payload with a buffer.  A compiled refusal
-hands its payload on unboxed: the routed entry report keeps five word stacks
-beside its code stack, each an unboxed `UInt64` top
-(`entryReportWord0`–`entryReportWord4`) over the words beneath it
-(`entryReportBelow0`–`entryReportBelow4`, `0` on every state the entry holds),
-so no payload word is ever a `Nat` (a heap cell at or above 2^63), and the FFI
+hands its payload on unboxed: the routed entry report is one slot, a code
+beside five unboxed `UInt64` payload words (`entryReportWord0`–`entryReportWord4`),
+which the arm writes and the entry reads back and clears, as seL4 returns a
+result in registers, so no payload word is ever a `Nat` (a heap cell at or
+above 2^63).  The entry commits the arm's state with the slot cleared
+(`SystemState.popEntryReport`), on a success and on a refusal alike: the
+specification of the FFI entry (`syscallDispatchFromAbi`) and of the continued
+entry (`syscallEntryCheckedK`) are stated so, the clear writes the report
+fields and nothing else, and the capability-fault classifier reads none of
+them (`syscallCapFaultOf_popEntryReport`).  The FFI
 words entry (`abiEntryFinishW`) builds the frame from the discriminant and the
 words, rebuilding the error only where the declassification ledger records it,
 so a refusal reads 0 heap cells.  `syscallAbiVersion` is 5; the Rust mirror is
@@ -6328,9 +6333,12 @@ units or when the next unit could overrun the per-syscall ledger
 has no child, a delete's slot is empty), as seL4 checks for preemption only
 while work remains (`deletePreemptionExit`); the arm answers the internal code
 `preempted`, the seam answers `.restarts`, and the thread re-issues the
-syscall.  The loop's exits push a code onto the state's report word and the arm
-pops it (`deleteExitReported`, `deleteRunOfReport`, joined to the loop at fixed
-exits by `@[csimp]`), so no exit builds a result on the heap.  The loop ends
+syscall.  The loop returns its state alone, and its exit is read off that state
+by the loop's own first two tests (`deleteExitK`, `deleteLoopK_eq_exit`): the
+goal reached, the goal's slot emptied, or else the run preempted, since only a
+preemption point ends a run anywhere else; the compiled runs are joined to the
+specification at its fixed exits by `@[csimp]`, so no exit builds a result on
+the heap and the loop leaves the entry's report slot alone.  The loop ends
 because it counts at most 100 turns.  **Progress:** no unit fills an empty slot
 (`SlotsShrink`, each step a `FinalisingDeleteChain`), and every unit lowers a
 well-founded measure (`deleteMeasureLt`, `deleteUnit_lower`): the occupied
