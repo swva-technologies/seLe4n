@@ -1089,8 +1089,9 @@ For the host suites and censuses only.  A read leaves the value in the cell as
 well as with the reader, so a later commit could no longer write the state in
 place; no kernel entry reaches this, and the state-hold gate's reference-cell
 discipline fails if one does.  An entry reads what it needs off the state in its
-cell instead (`modifyGetKernelState` with `fun st => (a, st)`, `a` a scalar). -/
-def getKernelState : BaseIO SystemState :=
+cell instead (`modifyGetKernelState` with `fun st => (a, st)`, `a` a scalar).
+Noncomputable: no compiled code reads the cell this way. -/
+noncomputable def getKernelState : BaseIO SystemState :=
   kernelStateRef.get
 
 /-- WS-RC R2.A.2: Apply a state-transforming function to the current

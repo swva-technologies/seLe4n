@@ -4530,12 +4530,12 @@ run_check "INVARIANT" rg -n '^theorem stallChangedCores_eq($|[ ({:\[\]])' SeLe4n
 run_check "INVARIANT" rg -n '^theorem threadRetirable_currentNowhere($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U '@\[extern "ffi_stall_if_changed"\]\nopaque ffiStallIfChanged ' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n -U 'pub extern "C" fn ffi_stall_if_changed\(\n    core_id: u64,\n    committed_code: u64,\n\)' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n -U 'let _ticket = acquire_kernel_entry\(core_id\);\n([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::clear_stall_request\(core_id\);\n    let out = f\(\);' rust/sele4n-hal/src/kernel_entry.rs
+run_check "INVARIANT" rg -n -U 'let _ticket = acquire_kernel_entry\(core_id\);\n([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::clear_stall_request\(core_id\);\n(    #\[cfg\(all\(feature = "smp_exercisers", feature = "hw_target"\)\)\]\n    state_exclusive::check\(core_id\);\n)?    let out = f\(\);' rust/sele4n-hal/src/kernel_entry.rs
 # The remote stall waits for the remote save: every locked entry advances its
 # core's save epoch after its body and before the release, the stall records
 # each stalled core's next epoch under the lock, and the exit gate waits on
 # those epochs before anything else it does, halting if the wait times out.
-run_check "INVARIANT" rg -n -U '    let out = f\(\);\n([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::note_locked_entry\(core_id\);\n    release_kernel_entry\(\);\n    out\n\}' rust/sele4n-hal/src/kernel_entry.rs
+run_check "INVARIANT" rg -n -U '    let out = f\(\);\n(    #\[cfg\(all\(feature = "smp_exercisers", feature = "hw_target"\)\)\]\n    state_exclusive::check\(core_id\);\n)?([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::note_locked_entry\(core_id\);\n    release_kernel_entry\(\);\n    out\n\}' rust/sele4n-hal/src/kernel_entry.rs
 run_check "INVARIANT" rg -n -U 'pub fn note_locked_entry_in\(epochs: &CoreEpochs, core: usize\) \{\n    if let Some\(epoch\) = epochs\.get\(core\) \{\n        epoch\.fetch_add\(1, Ordering::Release\);' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n -U 'StallOutcome::NotAtUser \| crate::remote_stall::StallOutcome::Left\n        \) \{\n            crate::remote_stall::record_pending_save\(executing as usize, core_id as usize\);' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n    let waited = crate::remote_stall::await_remote_saves_in\(\n        &crate::remote_stall::SAVE_EPOCH,\n        &crate::remote_stall::PENDING_SAVES,\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
@@ -11993,7 +11993,7 @@ run_negative_check "INVARIANT" rg -n 'def encodeOk' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^initialize kernelStateRef' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^initialize kernelLabelingContextRef' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def initialiseKernelState($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n '^def getKernelState($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^noncomputable def getKernelState($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^noncomputable def updateKernelState($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def initialiseKernelLabelingContext($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def getKernelLabelingContext($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
@@ -19712,7 +19712,7 @@ run_check "INVARIANT" rg -U -n '^  let env0 ← importModules #\[\{ module := \x
 run_check "INVARIANT" rg -n '^  ss\.foldl \(fun q s => match s with \| \.var y => q\.write y \| \.atom _ => q\) q$' SeLe4n/Testing/StateHoldAnalysis.lean
 run_check "INVARIANT" rg -n '^        let q := if \(List\.range k\)\.any \(fun j => \(\(c\.d\.get\? f\)\.map \(·\.getD j true\)\)\.getD true\) then q\.write y else q$' SeLe4n/Testing/StateHoldAnalysis.lean
 run_check "INVARIANT" rg -n '^      dw := dw\.push \(\(!p\.borrow && holds\) \|\| runs\)$' SeLe4n/Testing/StateHoldAnalysis.lean
-run_check "INVARIANT" rg -n '^    writesAt c f ys 0 0 \(mergeAll q \(\(argSrcs ys\)\.push \(\.atom atomGlobal\)\)\)$' SeLe4n/Testing/StateHoldAnalysis.lean
+run_check "INVARIANT" rg -n '^  writesAt c f ys 0 0 \(mergeAll q \(\(argSrcs ys\)\.push \(\.atom atomGlobal\)\)\)$' SeLe4n/Testing/StateHoldAnalysis.lean
 run_check "INVARIANT" rg -n '^  if c == \x60\x60Thunk \|\| c == \x60\x60Task \|\| c == \x60\x60NonScalar \|\| c == \x60\x60PNonScalar then return true$' SeLe4n/Testing/StateHoldAnalysis.lean
 run_check "INVARIANT" rg -n '^            ty := b\.instantiate1 \(if k ≥ ii\.numParams && takesType d then placeholder 0 else \.sort \.zero\)$' SeLe4n/Testing/StateHoldAnalysis.lean
 run_check "INVARIANT" rg -n '^          if esc\.contains x then m else m\.insert x ys$' SeLe4n/Testing/StateHoldAnalysis.lean
