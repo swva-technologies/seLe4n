@@ -1039,9 +1039,8 @@ refusal is read where it is, never rebuilt. -/
   | .irqHandlerClear =>
     match cap.target with
     | .irqHandler lineW =>
-        let line := lineW.toNat
-        RefusalCarrying.ofCheckedRunRefusing (cnodeInvoked (irqNodeAddr line).cnode st)
-          (fun st => zombieDeleteRunR executingCore (irqNodeAddr line).cnode (irqNodeAddr line).slot st)
+        RefusalCarrying.ofCheckedRunRefusing (cnodeInvoked (irqNodeAddrW lineW).cnode st)
+          (fun st => zombieDeleteRunR executingCore (irqNodeAddrW lineW).cnode (irqNodeAddrW lineW).slot st)
           (fun _ => .objectNotFound) st
     | _ => .error (.invalidCapability 0, st)
   | .tcbBindNotification =>
@@ -2363,6 +2362,7 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
     cases hTgt : cap.target
     case irqHandler lineW =>
       dsimp only
+      simp only [irqNodeAddrW_eq]
       apply RefusalCarrying.ofCheckedRunRefusing_agrees
       · intro hA
         have hF : cspaceDeleteFinalisingAdmitted (irqNodeAddr lineW.toNat) st = true :=
