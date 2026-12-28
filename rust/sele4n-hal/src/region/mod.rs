@@ -279,12 +279,19 @@ impl<'a> Region<'a> {
     /// ranges through the map only, so bytes outside every recorded range,
     /// such as padding, stale contents or a forged header, are never read.
     pub fn for_each_live_range(&self, lo: usize, hi: usize, mut f: impl FnMut(Range, u64)) {
-        self.map.for_each_meeting(lo, hi, |range| {
-            let live = self.header(range).live();
+        self.for_each_range(lo, hi, |range, live| {
             if live > 0 {
                 f(range, live);
             }
         });
+    }
+
+    /// Calls `f` with each recorded range meeting `[lo, hi)` and its live
+    /// count, 0 included.  Found through the map only, as
+    /// [`Region::for_each_live_range`] is.
+    pub fn for_each_range(&self, lo: usize, hi: usize, mut f: impl FnMut(Range, u64)) {
+        self.map
+            .for_each_meeting(lo, hi, |range| f(range, self.header(range).live()));
     }
 
     /// The backstop.  It refuses to hand out `[lo, hi)` again while any
@@ -776,17 +783,26 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
     let hi = page.saturating_add(len);
     with_change_lock(|| {
         let mut first = None;
+        let mut meets = false;
         for region in segments() {
-            region.for_each_live_range(page, hi, |range, live| {
-                first.get_or_insert(RegionFault::LiveRange {
-                    base: range.base,
-                    log2: range.log2,
-                    live,
-                });
+            region.for_each_range(page, hi, |range, live| {
+                meets = true;
+                if live > 0 {
+                    first.get_or_insert(RegionFault::LiveRange {
+                        base: range.base,
+                        log2: range.log2,
+                        live,
+                    });
+                }
             });
         }
         if let Some(fault) = first {
             return Err(fault);
+        }
+        // Nothing recorded meets the page, so there is nothing to retire: the
+        // walk just taken is the one `retire_meeting` would repeat twice.
+        if !meets {
+            return Ok(());
         }
         segments().try_for_each(|region| region.retire_meeting(page, hi))
     })

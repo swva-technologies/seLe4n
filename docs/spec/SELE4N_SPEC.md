@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.227` (`lakefile.toml`) |
+| **Package version** | `0.37.228` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 689,002 across 804 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -5364,7 +5364,9 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   - **The backstop.** Beginning a range (`Region::begin_range`) or zeroing a
     page (`admit_page_zero`, called by `apply_physical_write`) over bytes of a
     recorded range whose live count is above 0 halts. Otherwise those ranges
-    are unrecorded whole.
+    are unrecorded whole. A page zeroing walks the page's granules once and
+    unrecords only when a range meets it; the zeroing itself clears whole
+    `DCZID_EL0` blocks with `DC ZVA` (`cache::zero_normal_memory`).
   - **Inert.** Allocations go to a range only while a core holds an
     allocation context (`region::enter_context`, interrupts masked while it is
     held), and nothing sets one yet. So every carve still reads its heap pin.
