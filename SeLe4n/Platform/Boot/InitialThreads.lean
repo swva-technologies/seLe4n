@@ -330,7 +330,7 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rotate_left
       · rcases he with he | he | he <;>
         exact (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceLinksClear he).trans (hC t rfl)
-      obtain ⟨t1, t2, t6, t7, t8, t9, tP, t12⟩ := h4 t rfl
+      obtain ⟨t1, t2, t7, t8, t9, tP, t12⟩ := h4 t rfl
       -- the pair: a run step keeps it with the run core, or leaves an
       -- unqueued thread holding none
       have hPair : SeLe4n.Kernel.Concurrency.numCores ≤ t'.runCoreCode →
@@ -347,7 +347,6 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rcases he with he | he | he <;>
       exact ⟨(TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage he).trans t1,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState he).trans (by first | exact t2 | rfl),
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget he).trans t6,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he).trans t7,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject he).trans t8,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply he).trans t9,
@@ -1146,7 +1145,7 @@ theorem bindingFreeObject_of_bootObjectShapeOffLinks {o : KernelObject}
     (h : bootObjectShapeOffLinks o) : bindingFreeObject o := by
   cases o with
   | tcb t =>
-    have hU := ((h.2.2.2.1 t rfl).2.2.2.1 : t.schedContextBinding = .unbound)
+    have hU := ((h.2.2.2.1 t rfl).2.2.1 : t.schedContextBinding = .unbound)
     show t.scBindingScCode = 0
     unfold TCB.schedContextBinding SchedContextBinding.ofCodes at hU
     split at hU

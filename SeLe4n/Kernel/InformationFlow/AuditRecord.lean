@@ -114,7 +114,20 @@ inductive DeclassificationBasis where
       kernel neither issues nor verifies these; `authority` is the integrator's
       own designation, reproduced verbatim in the rendered audit record. -/
   | integratorOverride (authority : String)
-  deriving DecidableEq
+
+/-- Equality of `DeclassificationBasis`s, for proofs only: no kernel code compares two, so
+none is compiled (the suites run generated copies).  A constructor without
+fields is decided on its index, one with fields field by field. -/
+noncomputable def decEqDeclassificationBasis : (a b : DeclassificationBasis) → Decidable (a = b)
+  | .policyRule, b =>
+    decidable_of_iff (DeclassificationBasis.policyRule.ctorIdx = b.ctorIdx) (by cases b <;> simp [DeclassificationBasis.ctorIdx])
+  | .integratorOverride x0, b =>
+    match b with
+    | .integratorOverride y0 => decidable_of_iff (x0 = y0) (by simp)
+    | .policyRule => isFalse fun e => by cases e
+
+/-- `decEqDeclassificationBasis` is the equality proofs decide. -/
+noncomputable instance instDecidableEqDeclassificationBasis : DecidableEq DeclassificationBasis := decEqDeclassificationBasis
 
 /-- WS-SM SM8.C.5: the audit record's external rendering, **with the trust bit
     carried as data** rather than left for a consumer to infer from the
@@ -250,7 +263,13 @@ structure DeclassificationActor where
   /-- That thread's security domain, resolved from the labeling at production
       time. -/
   domain : SecurityDomain
-  deriving DecidableEq
+
+/-- Equality of `DeclassificationActor`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqDeclassificationActor : DecidableEq DeclassificationActor := fun x y =>
+  decidable_of_iff (x.subject = y.subject ∧ x.domain = y.domain) (by
+    cases x; cases y; simp)
 
 -- ============================================================================
 -- V6-H (M-IF-6): the declassification event and the audit log
@@ -369,7 +388,16 @@ structure DeclassificationEvent where
       would be a tag list built on every record.  The taint it stands for is
       `predecessorTags`, its decode. -/
   predecessorWords : TaintWords
-  deriving DecidableEq
+
+/-- Equality of `DeclassificationEvent`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqDeclassificationEvent : DecidableEq DeclassificationEvent := fun x y =>
+  decidable_of_iff (x.srcDomain = y.srcDomain ∧ x.dstDomain = y.dstDomain ∧
+      x.targetObject = y.targetObject ∧ x.authorizationBasis = y.authorizationBasis ∧
+      x.stamp = y.stamp ∧ x.originatingCore = y.originatingCore ∧ x.actor = y.actor ∧
+      x.predecessorWords = y.predecessorWords) (by
+    cases x; cases y; simp)
 
 /-- The event's timestamp as a number: the proof view of its stamp word. -/
 @[inline] noncomputable def DeclassificationEvent.timestamp (e : DeclassificationEvent) : Nat := e.stamp.toNat

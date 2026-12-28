@@ -7,7 +7,7 @@
 > this plan has landed.
 > **Queue**: after WS-CB and before WS-VZ (the owner's placement on a card,
 > 2026-12-24; WS-CK and WS-FZ were merged into WS-PK on 2026-12-26), so the
-> queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ. The bound is proved once,
+> queue is WS-SX, WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ; WS-KI closed at `v0.37.217`. The bound is proved once,
 > against the final scheduler (WS-CB) and the runtime state that carries its
 > invariant (WS-PK), and WS-VZ's new entries are written to meet it.
 > **Baseline**: `v0.37.179` (`f88e049`). Every figure below is re-measured by

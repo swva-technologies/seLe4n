@@ -83,13 +83,12 @@ theorem notificationSignal_preserves_ipcInvariantFull_perCore
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt)
     (hNWC : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hStep : notificationSignal notificationId badge st = .ok ((), st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (notificationSignal_preserves_ipcInvariantFull st st' notificationId badge
-      (ipcInvariantFull_of_smp hInv) hObjInv hNWC hAllBudgetsNone hStep)
+      (ipcInvariantFull_of_smp hInv) hObjInv hNWC hStep)
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D.2 (wait): `notificationWait` preserves every core's view of the
@@ -103,7 +102,6 @@ theorem notificationWait_preserves_ipcInvariantFull_perCore
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hStep : notificationWait notificationId waiter st = .ok (result, st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
@@ -111,7 +109,7 @@ theorem notificationWait_preserves_ipcInvariantFull_perCore
     (notificationWait_preserves_ipcInvariantFull st st' notificationId waiter result
       (ipcInvariantFull_of_smp hInv) hObjInv hWaiterNotRecv
       (fun tcb hRaw => hWaiterNotReply tcb ((getTcb?_eq_some_iff st waiter tcb).mpr hRaw))
-      hAllBudgetsNone hStep)
+      hStep)
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D.2 (send): `endpointSendDual` preserves every core's view of the
@@ -121,7 +119,6 @@ theorem endpointSendDual_preserves_ipcInvariantFull_perCore
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -131,7 +128,7 @@ theorem endpointSendDual_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointSendDual_preserves_ipcInvariantFull st st' endpointId sender payload
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hAllBudgetsNone
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings
       hSenderNotRecv
       (fun tcb hRaw => hSenderNotReply tcb ((getTcb?_eq_some_iff st sender tcb).mpr hRaw))
       hStep)
@@ -148,7 +145,6 @@ theorem endpointReceiveDual_preserves_ipcInvariantFull_perCore
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -159,7 +155,7 @@ theorem endpointReceiveDual_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointReceiveDual_preserves_ipcInvariantFull endpointId receiver senderId replyId st st'
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid hAllBudgetsNone
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid
       hReplyIdValid hReceiverNotRecv
       (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))
       hStep)
@@ -172,7 +168,6 @@ theorem endpointCall_preserves_ipcInvariantFull_perCore
     (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
@@ -182,7 +177,7 @@ theorem endpointCall_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointCall_preserves_ipcInvariantFull st st' endpointId caller payload
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hAllBudgetsNone
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings
       hCallerNotRecv
       (fun tcb hRaw => hCallerNotReply tcb ((getTcb?_eq_some_iff st caller tcb).mpr hRaw))
       hStep)
@@ -195,7 +190,6 @@ theorem endpointReply_preserves_ipcInvariantFull_perCore
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     -- WS-RR RR3.12: replaces the threaded post-state `hDOV'`, which no state on the
     -- donating path satisfies. A pre-state condition, hence dischargeable.
     (hNoDonationOwnedBy : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB)
@@ -207,7 +201,7 @@ theorem endpointReply_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointReply_preserves_ipcInvariantFull st st' replier target msg
-      (ipcInvariantFull_of_smp hInv) hObjInv hAllBudgetsNone hNoDonationOwnedBy hStep)
+      (ipcInvariantFull_of_smp hInv) hObjInv hNoDonationOwnedBy hStep)
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D.2 (reply-receive): `endpointReplyRecv` preserves every core's
@@ -224,7 +218,6 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull_perCore
     (hStackValid : ∀ s : SystemState,
       endpointReply receiver replyTarget msg st = .ok ((), s) →
       cleanupDonationStackValid s receiver)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     -- WS-RR RR3.12: replaces the threaded post-state `hDOV'`, which no state on the
     -- donating path satisfies. A pre-state condition, hence dischargeable.
     (hNoDonationOwnedBy : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB)
@@ -241,7 +234,7 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointReplyRecv_preserves_ipcInvariantFull st st' endpointId receiver replyTarget msg replyId
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hRQ hStackValid hAllBudgetsNone hNoDonationOwnedBy
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings hRQ hStackValid hNoDonationOwnedBy
       hReplyIdValid hReceiverNotRecv
       (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))
       hStep)
@@ -267,7 +260,6 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
     (st st' : SystemState) (summary : CapTransferSummary)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -279,7 +271,7 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
   ipcInvariantFull_perCore_of_full
     (endpointSendDualWithCaps_preserves_ipcInvariantFull endpointId sender payload
       st st' summary (ipcInvariantFull_of_smp hInv) hObjInv hRings
-      hAllBudgetsNone
+      
       hSenderNotRecv
       (fun tcb hRaw => hSenderNotReply tcb ((getTcb?_eq_some_iff st sender tcb).mpr hRaw))
       hStep)
@@ -295,7 +287,6 @@ theorem endpointReceiveDualWithCaps_preserves_ipcInvariantFull_perCore
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     -- **WS-OD OD4.4**: see `endpointReceiveDualWithCaps_preserves_ipcInvariantFull`.
     (hStackValid : cleanupDonationStackValid st receiver)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -306,7 +297,7 @@ theorem endpointReceiveDualWithCaps_preserves_ipcInvariantFull_perCore
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
     (endpointReceiveDualWithCaps_preserves_ipcInvariantFull endpointId receiver replyId st st' senderId summary
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid hAllBudgetsNone
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid
       hReplyIdValid hReceiverNotRecv
       (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))
       hStep)
@@ -320,7 +311,6 @@ theorem endpointCallWithCaps_preserves_ipcInvariantFull_perCore
     (st st' : SystemState) (summary : CapTransferSummary)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
@@ -332,7 +322,7 @@ theorem endpointCallWithCaps_preserves_ipcInvariantFull_perCore
   ipcInvariantFull_perCore_of_full
     (endpointCallWithCaps_preserves_ipcInvariantFull endpointId caller payload
       st st' summary (ipcInvariantFull_of_smp hInv) hObjInv hRings
-      hAllBudgetsNone
+      
       hCallerNotRecv
       (fun tcb hRaw => hCallerNotReply tcb ((getTcb?_eq_some_iff st caller tcb).mpr hRaw))
       hStep)

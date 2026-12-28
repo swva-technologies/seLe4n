@@ -1024,7 +1024,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- the seam runs `stageCallerReturnFor` over the caller it captured.  Its
   -- last executed reader was the deleted refusal result.
   , `SeLe4n.Kernel.Architecture.stageCallerReturn
-  , `SeLe4n.Kernel.Architecture.stageTimeoutFrame
   , `SeLe4n.Kernel.Architecture.timerInterruptHandler
   , `SeLe4n.Kernel.Architecture.tlbFlushByPage
   , `SeLe4n.Kernel.Architecture.tlbFlushByPageWithShootdown
@@ -1045,6 +1044,9 @@ def nonExecutedTransitionsPlain : List Name :=
   -- WS-LS LS2.2: `BracketSpec.run` is what the scheduler seams execute (so
   -- the record's step field is reached through it); the ghost path is the
   -- proofs', and the pair's kernel half is a projection, not a transition.
+  -- A bracket's declared footprint, a proof-only function of the state
+  -- (`GhostFn`): the executed bracket is its step alone.
+  , `SeLe4n.Kernel.Concurrency.BracketSpec.declared
   , `SeLe4n.Kernel.Concurrency.BracketSpec.runGhost
   , `SeLe4n.Kernel.Concurrency.KernelTransitionInstance.action
   , `SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet
@@ -1256,6 +1258,14 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.callLinkCapsWritten
   , `SeLe4n.Kernel.callLinkTransfer
   , `SeLe4n.Kernel.clearWokenReceiverStashPure
+  -- The call's staged rendezvous, plain and donating, which the in-place
+  -- delivered forms are proven equal to on every message the short call
+  -- carries (`callRendezvousDelivered_eq_of_ne`,
+  -- `callRendezvousDonatingDelivered_eq_of_ne`): a longer message is routed to
+  -- the linking call before either runs, so no compiled path stages it.
+  , `SeLe4n.Kernel.performCallRendezvous
+  , `SeLe4n.Kernel.storeCallRendezvous
+  , `SeLe4n.Kernel.performCallDonating
   -- The declassification's specification arm and its general form, which the
   -- compiled target arm, refusing in place, is proven equal to
   -- (`declassifyTargetArmR_eq`).
@@ -1344,10 +1354,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- non-interference theorem; `perCoreRescheduleEntry_commits` restates the
   -- entry, which builds the same state inline, over it.
   , `SeLe4n.Kernel.perCoreRescheduleEntryState
-  -- WS-ZA ZA6.2: the timer step's committed state, named for the theorems the
-  -- step's flag word is read against; the step and its compiled form build the
-  -- same state inline.
-  , `SeLe4n.Kernel.perCoreTimerTickPost
   , `SeLe4n.Kernel.purgedAndRestored
   , `SeLe4n.Kernel.removeRunnable
   , `SeLe4n.Kernel.removeRunnableValid
@@ -1421,7 +1427,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.syscallEntryUnderDeclaredLockSet
   , `SeLe4n.Kernel.syscallEntryUnderLockSet
   , `SeLe4n.Kernel.storeReplyLeg
-  , `SeLe4n.Kernel.timeoutAwareReceive
   , `SeLe4n.Kernel.timerTickOnCorePrepared
   -- WS-ZA ZA6.31: a specification the fault, unknown-syscall and FP/SIMD
   -- access entries no longer run: each entry runs the state-only or tagged

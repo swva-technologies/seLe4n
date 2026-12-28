@@ -83,33 +83,6 @@ theorem cancelIpcKeepingContexts (st : SystemState) (t : SeLe4n.ThreadId) (tcb :
     cancelIpcBlockingOfNoDonation _ t tcb h
       (Lifecycle.Suspend.cancelledCallerDonation?_cutCancelledCallerHead st t tcb hInv)
 
-/-- **The thread suspend is a lenders frame**: its cancel hands nothing back
-(`cancelIpcKeepingContexts`), and every later step is a frame. -/
-theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
-    {executingCore : CoreId} {sgi? : Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
-    (hStep : Lifecycle.Suspend.suspendThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
-    LendersFrame st st' := by
-  simp only [Lifecycle.Suspend.suspendThreadOnCore] at hStep
-  split at hStep
-  case h_2 => exact absurd hStep (by simp)
-  case h_1 tcb hT =>
-    split at hStep
-    case isTrue => cases hStep; exact refl hInv
-    case isFalse hA =>
-      have S1 := cancelIpcKeepingContexts st vtid.val tcb hInv
-      have S2 : LendersFrame st
-          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        exact S1
-      have S3 := S2.andThen fun h => descheduleAt _ vtid.val (placedCoreOf? st vtid.val) h
-      have S4 := S3.andThen fun h =>
-        (show LendersFrame _ (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
-          unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
-          exact updateTcb _ _ _ h)
-      have S5 := S4.andThen fun h => updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h
-      have S6 := S5.andThen fun h => releaseRemoveThread _ vtid.val h
-      have S7 := S6.andThen fun h => cancelYieldTo _ vtid.val h
-      exact S7.andThen fun h => suspendRescheduleOnCore h hStep
-
 end LendersFrame
 
 /-! ### The executing core's scheduling point across the teardown -/
@@ -273,15 +246,13 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
   generalize descheduleAt S2 vtid.val p = S3 at hStep hP3 hL3 hF3 hK3
   unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState at hStep
   generalize hS4 : S3.updateTcb vtid.val (fun tcb => { tcb with
-      pendingMessage := none
-      timeoutBudget := none }) = S4 at hStep
+      pendingMessage := none }) = S4 at hStep
   have hI4 : S4.objects.invExt := hS4 ▸ SystemState.updateTcb_preserves_objects_invExt S3 vtid.val _ hL3.1
   have hP4 : projectState ctx observer S4 = projectState ctx observer S2 :=
     hS4 ▸ (updateTcb_high_preserves_projection ctx observer S3 vtid.val _ hObjHigh hL3.1).trans hP3
   have hL4 : S4.objects.invExt ∧ S4.runQueueRefined :=
     hS4 ▸ (SystemState.RunQueueLinkStage.updateTcb S3 vtid.val (f := fun tcb => { tcb with
-      pendingMessage := none
-      timeoutBudget := none }) (fun _ _ => rfl)).links hL3.1 hL3.2
+      pendingMessage := none }) (fun _ _ => rfl)).links hL3.1 hL3.2
   have hF4 : LendersFrame S2 S4 := hS4 ▸ hF3.andThen fun h => LendersFrame.updateTcb S3 vtid.val _ h
   have hK4 : schedulingPointShrink ec S2 S4 := hS4 ▸ hK3.trans (schedulingPointShrink.updateTcb ec S3 _ _)
   clear hS4 hP3 hL3 hF3 hK3
@@ -601,6 +572,67 @@ theorem resumeThreadOnCore_preserves_projection {st st' : SystemState}
     · rw [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.1]; exact hPB
   · cases hStep
 
+/-- **The fault retire is invisible** for a hidden thread: it rewrites that
+thread's record alone (a restart frame or the fault's discard). -/
+theorem retirePendingFaultForResume_preserves_projection (st : SystemState)
+    {vtid : SeLe4n.ValidThreadId} (hValid : LabelingContextValid ctx)
+    (hHigh : threadObservable ctx observer vtid.val = false) (hInv : st.objects.invExt) :
+    projectState ctx observer (retirePendingFaultForResume st vtid.val) =
+      projectState ctx observer st := by
+  have hObjHigh := hValid.coherenceImpliesObjectHigh observer vtid.val hHigh
+  unfold retirePendingFaultForResume
+  split
+  · split
+    · split
+      · unfold discardPendingFault
+        exact updateTcb_high_preserves_projection ctx observer st vtid.val _ hObjHigh hInv
+      · unfold applyFaultRestart
+        exact updateTcb_high_preserves_projection ctx observer st vtid.val _ hObjHigh hInv
+    · rfl
+  · rfl
+
+/-- **The restart's cancel (seL4-MCS's `cancelIPC`) is invisible** for a hidden
+thread, and it leaves the executing core's scheduling point hidden and the run
+queues refined: the suspend's IPC cancel
+(`cancelIpcKeepingContexts_preserves_projection_of_hidden`), then the
+pending-state clear and the `.Inactive` mark, both in the thread's hidden slot;
+the scheduler reads only what it read at the entry, less what the cancel took
+off. -/
+theorem restartCancel_projection_schedulingPoint {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB} {executingCore : CoreId}
+    (hValid : LabelingContextValid ctx)
+    (hHigh : threadObservable ctx observer vtid.val = false)
+    (hT : st.getTcb? vtid.val = some tcb) (hRh : replyHeadContextHidden ctx observer st tcb)
+    (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
+    (hRings : waitRingsConsistent st)
+    (hSched : schedulingPointHidden ctx observer st executingCore)
+    (hRefined : st.runQueueRefined) (hIdx : objectIndexSetComplete st) :
+    projectState ctx observer (Lifecycle.Suspend.restartCancel st vtid tcb) =
+        projectState ctx observer st ∧
+      schedulingPointHidden ctx observer (Lifecycle.Suspend.restartCancel st vtid tcb)
+        executingCore ∧
+      (Lifecycle.Suspend.restartCancel st vtid tcb).runQueueRefined := by
+  have hInv := hSched.objects
+  have hObjHigh := hValid.coherenceImpliesObjectHigh observer vtid.val hHigh
+  have hP1 := cancelIpcKeepingContexts_preserves_projection_of_hidden (t := vtid.val) hValid
+    hHigh hInv hQ hN hRings hIdx hT hRh
+  have hL1 := (cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
+    (.of_getTcb hT)).1.links hInv hRefined
+  have hK1 := schedulingPointShrink.cancelIpcKeepingContexts executingCore st vtid.val tcb
+  unfold Lifecycle.Suspend.restartCancel Lifecycle.Suspend.clearPendingStateValid
+    Lifecycle.Suspend.clearPendingState
+  dsimp only []
+  generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = S2 at hP1 hL1 hK1
+  have hL4 := (SystemState.RunQueueLinkStage.updateTcb S2 vtid.val
+    (f := fun tcb => { tcb with pendingMessage := none })
+    (fun _ _ => rfl)).links hL1.1 hL1.2
+  have hL5 := (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
+    (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)).links hL4.1 hL4.2
+  refine ⟨(updateTcb_high_preserves_projection ctx observer _ vtid.val _ hObjHigh hL4.1).trans
+    ((updateTcb_high_preserves_projection ctx observer S2 vtid.val _ hObjHigh hL1.1).trans hP1),
+    hSched.of_shrink ((hK1.trans (schedulingPointShrink.updateTcb executingCore S2 vtid.val _)).trans
+      (schedulingPointShrink.updateTcb executingCore _ vtid.val _)) hL5.1 hL5.2, hL5.2⟩
+
 /-- **The resume after the fault retire is invisible**: the retire rewrites the
 hidden thread's record alone (`retirePendingFaultForResume`, a restart frame or
 the fault's discard), keeping the scheduler, the binding words and the context
@@ -617,19 +649,7 @@ theorem retireThenResume_preserves_projection {st st' : SystemState}
       executingCore = .ok (st', sgi)) :
     projectState ctx observer st' = projectState ctx observer st := by
   have hInv := hSched.objects
-  have hObjHigh := hValid.coherenceImpliesObjectHigh observer vtid.val hHigh
-  have hP : projectState ctx observer (retirePendingFaultForResume st vtid.val) =
-      projectState ctx observer st := by
-    unfold retirePendingFaultForResume
-    split
-    · split
-      · split
-        · unfold discardPendingFault
-          exact updateTcb_high_preserves_projection ctx observer st vtid.val _ hObjHigh hInv
-        · unfold applyFaultRestart
-          exact updateTcb_high_preserves_projection ctx observer st vtid.val _ hObjHigh hInv
-      · rfl
-    · rfl
+  have hP := retirePendingFaultForResume_preserves_projection st hValid hHigh hInv
   have hF := LendersFrame.retirePendingFaultForResume st vtid.val hInv
   have hL := (retirePendingFaultForResume_runQueueStage st vtid.val).1.links hInv hRefined
   have hE := retirePendingFaultForResume_scheduler_eq st vtid.val
@@ -638,15 +658,16 @@ theorem retireThenResume_preserves_projection {st st' : SystemState}
     (hSched.of_shrink (schedulingPointShrink.of_scheduler_eq hE) hL.1 hL.2) hL.2
     (hH.retirePendingFaultForResume vtid.val hInv) hStep).trans hP
 
-/-- **The live `.tcbResume` arm (`restartThreadOnCore`, seL4's `restart`)
+/-- **The live `.tcbResume` arm (`restartThreadOnCore`, seL4-MCS's `restart`)
 preserves the projection** when the thread is hidden, under the suspend's
 premises and the context holders' agreement with the bindings: a thread that is
 not stopped is left as it is; an `Inactive` one is resumed after its fault is
-retired (`retireThenResume_preserves_projection`); one blocked in an IPC is
-suspended first (`suspendThreadOnCore_projection_schedulingPoint`), which keeps
-the executing core's scheduling point hidden, the run queues refined, the
-binding words (`LendersFrame.suspendThreadOnCore`) and the holders
-(`suspendThreadOnCore_holdersNameTheirContexts`). -/
+retired (`retireThenResume_preserves_projection`); one blocked in an IPC has
+its IPC cancelled first (`restartCancel_projection_schedulingPoint`), which
+keeps the executing core's scheduling point hidden, the run queues refined, the
+binding words (`LendersFrame.cancelIpcKeepingContexts` and two record writes)
+and the holders (`restartCancel_holdersNameTheirContexts`); a resume that then
+declines leaves the cancel and the fault retire alone. -/
 theorem restartThreadOnCore_preserves_projection {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId} {sgi : Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
@@ -660,13 +681,22 @@ theorem restartThreadOnCore_preserves_projection {st st' : SystemState}
     (hStep : Lifecycle.Suspend.restartThreadOnCore st vtid executingCore = .ok (st', sgi)) :
     projectState ctx observer st' = projectState ctx observer st := by
   have hInv := hSched.objects
-  rcases Lifecycle.Suspend.restartThreadOnCore_cases hStep with hRes | ⟨st1, sgi1, hSus, hRes⟩ |
+  rcases Lifecycle.Suspend.restartThreadOnCore_cases hStep with hRes | ⟨tcb, hT, -, -, hRest⟩ |
     ⟨rfl, -⟩
   · exact retireThenResume_preserves_projection hValid hHigh hBind hSched hRefined hH hRes
-  · obtain ⟨hP1, hSP1, hR1⟩ := suspendThreadOnCore_projection_schedulingPoint hValid hHigh hRh hQ hN hRings hBind hSched hRefined hIdx hSus
-    exact (retireThenResume_preserves_projection hValid hHigh
-      (bindingLabelsEqual_of_shrink hBind (LendersFrame.suspendThreadOnCore hInv hSus).links.binding)
-      hSP1 hR1 (suspendThreadOnCore_holdersNameTheirContexts hInv hH hSus) hRes).trans hP1
+  · obtain ⟨hP1, hSP1, hR1⟩ := restartCancel_projection_schedulingPoint hValid hHigh hT
+      (hRh tcb hT) hQ hN hRings hSched hRefined hIdx
+    rcases hRest with hRes | ⟨rfl, -⟩
+    · have hF1 : LendersFrame st (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+        have F := LendersFrame.cancelIpcKeepingContexts st vtid.val tcb hInv
+        unfold Lifecycle.Suspend.restartCancel Lifecycle.Suspend.clearPendingStateValid
+          Lifecycle.Suspend.clearPendingState
+        exact (F.andThen fun h => LendersFrame.updateTcb _ vtid.val _ h).andThen fun h =>
+          LendersFrame.updateTcb _ vtid.val _ h
+      exact (retireThenResume_preserves_projection hValid hHigh
+        (bindingLabelsEqual_of_shrink hBind hF1.links.binding)
+        hSP1 hR1 (restartCancel_holdersNameTheirContexts hInv hH) hRes).trans hP1
+    · exact (retirePendingFaultForResume_preserves_projection _ hValid hHigh hSP1.objects).trans hP1
   · rfl
 
 /-- The retired closure form `resumeThread_preserves_projection` (its

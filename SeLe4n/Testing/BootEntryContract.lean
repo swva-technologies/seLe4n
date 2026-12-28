@@ -24,6 +24,7 @@ import SeLe4n.Platform.Staged
 -- boot entries are symbols of the exerciser images' archive, so they are in this
 -- environment beside the production ones.
 import SeLe4n.Platform.Exerciser
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # The hardware boot entry's contract, decided by the elaborator

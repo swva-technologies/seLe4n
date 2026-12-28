@@ -79,10 +79,9 @@ Machine-readable mirror: [`docs/codebase_map.json`](../../docs/codebase_map.json
   - `Invariant/CallReplyRecv.lean` — call/replyRecv preservation proofs.
   - `Invariant/NotificationPreservation.lean` — notification preservation proofs.
   - `Invariant/EndpointRingPreservation.lean` — endpoint operations keep the wait rings; endpoint bounded wait (WS-WQ).
-  - `Invariant/Structural.lean` — structural invariants, `ipcInvariantFull` composition (12 conjuncts — `IPC/Invariant/Defs.lean`).
+  - `Invariant/Structural.lean` — structural invariants, `ipcInvariantFull` composition (11 conjuncts — `IPC/Invariant/Defs.lean`).
 - `SeLe4n/Kernel/IPC/WaitRing.lean` (re-export hub) — the wait ring every endpoint and notification queue is (WS-WQ): the ring and its leader walk (`Ring`, `Leaders`), the list model and its insert, remove and pop specifications (`Model`), the per-priority bounded wait (`BoundedWait`), the object-store instance (`Store`, `StoreWaits`, `Commute`) and the link labels (`Labels`).
   - `Operations/CapTransfer.lean` — IPC capability transfer (WS-M3).
-  - `Operations/Timeout.lean` — budget-driven IPC timeout unblocking (WS-Z6).
   - `Operations/Donation.lean` — SchedContext donation wrappers + preservation (WS-Z7). `applyCallDonation`/`applyReplyDonation` return `Except KernelError SystemState` with error propagation (AH2-A/B). Note: `cleanupPreReceiveDonation` moved to `Endpoint.lean` (AI4-A) to break import cycle.
   - `DualQueue/WithCaps.lean` — DualQueue with capability transfer.
 - `SeLe4n/Kernel/SchedContext/` — scheduling context subsystem (WS-Z, v0.23.0–v0.23.20):

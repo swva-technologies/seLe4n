@@ -268,7 +268,7 @@ unbound after the transition is a caller whose context the reply returned. -/
 still core `c`'s current thread and now holds no context is taken off the core,
 not re-enqueued (`removeRunnableOnCore`, which raises the core's reschedule
 flag).  Every other state passes through unchanged. -/
-def dropReturnedContextCaller (returnable : Bool) (caller? : Option SeLe4n.ThreadId)
+noncomputable def dropReturnedContextCaller (returnable : Bool) (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (c : CoreId) : SystemState :=
   if returnable then
     match caller? with

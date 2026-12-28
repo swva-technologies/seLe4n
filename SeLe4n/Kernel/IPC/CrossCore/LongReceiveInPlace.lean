@@ -550,8 +550,9 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
       ((ipcBufferReadsAgree_storeReceiveCallReady st endpointId d0 receiver rid).trans hAP.symm))
     unfold performReceiveCallDeliveredLong
     exact (deliverLongSendFrame_eq _ _ receiver d0 SeLe4n.arm64DefaultLayout sTcb.registerContext
-      mi.length _ _ 0 hAX.words hSz
-      (by omega)).symm
+      mi.length _ _ 0 hAX.words hSz (by omega)
+      (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+        (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 rt hRTo hRS)).forall).symm
 
 /-! ## A receive taking a blocked caller within the inline words -/
 
@@ -598,9 +599,7 @@ noncomputable def performReceiveCallDelivered (st : SystemState) (endpointId : S
         s receiver ⟨0⟩ core core false)
   writeDeliveredFrameIfReady Y receiver
     (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout rf len badgeWord badged)
-    (fun _ => Y.mapTcbInPlace receiver (holdMessage
-      { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout rf len,
-        badge := SeLe4n.Badge.opt badgeWord badged }))
+    (fun _ => Y)
 
 /-- A caller blocked by a routed capability-free call within the inline
 words holds a short frame of its declared length. -/
@@ -706,7 +705,7 @@ theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
   have hG' := receiveCallTakesReplyInPlace_of_inPlace hG
   simp only [receiveCallTakesReplyInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSG, hRRes⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, hRT⟩, _⟩, _⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSG, hRRes⟩, hRSne⟩, _⟩, _⟩, _⟩, _⟩, _⟩, hRT⟩, _⟩, _⟩ := hG'
   have hSG' := hSG
   simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hSG'
   obtain ⟨⟨hSRes, _⟩, hFE⟩ := hSG'
@@ -757,6 +756,8 @@ theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDelivered
     rw [receiveCallMidW_false_noLend, Architecture.regMessageFrameW_eq]
+    exact writeDeliveredFrameIfReady_of_ready _ _ _
+      (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid s rt hRTo hRSne).forall
 
 /-- **The linked take that succeeds, delivered**: as
 `receiveCallTake_delivered`, asking only the caller's shape and that the
@@ -843,6 +844,9 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDelivered
     rw [Architecture.regMessageFrameW_eq]
+    exact writeDeliveredFrameIfReady_of_ready _ _ _
+      (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+        (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 rt hRTo hRS)).forall
 
 /-! ## A receive taking a caller it links to no reply -/
 
@@ -1145,10 +1149,10 @@ theorem receiveTakeLong_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.
     have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
     rw [hSz] at hGt
     rw [hS4, hMsg, TCB.ipcBadgeView_eq_opt,
-      deliverLongSendFrameWords_eq _ _ SeLe4n.arm64DefaultLayout sTcb.registerContext _ _ _ _ 0 _ hZr
-        (by simp only [receiverReady, TCB.ipcState_setIpcState])]
+      deliverLongSendFrameWords_eq _ _ SeLe4n.arm64DefaultLayout sTcb.registerContext _ _ _ _ 0]
     exact (deliverLongSendFrame_eq _ _ receiver d0 SeLe4n.arm64DefaultLayout sTcb.registerContext
-      mi.length _ _ 0 hAY.words hSz (by omega)).symm
+      mi.length _ _ 0 hAY.words hSz (by omega) (fun t h => by
+        rw [hZr] at h; cases h; simp only [receiverReady, TCB.ipcState_setIpcState])).symm
 
 /-! ## A receive taking a long caller it links to no reply -/
 
@@ -1281,10 +1285,10 @@ theorem receiveCallNoLinkTakeLong_delivered_ok (st S1 : SystemState)
     have hAY : ipcBufferReadsAgree (X.updateTcb receiver receiverReady) P :=
       (ipcBufferReadsAgree_updateTcb _ receiver receiverReady (fun _ => ⟨rfl, rfl⟩)).trans hAX
     rw [hS4, hMsg, TCB.ipcBadgeView_eq_opt,
-      deliverLongSendFrameWords_eq _ _ SeLe4n.arm64DefaultLayout sTcb.registerContext _ _ _ _ 0 _ hYr
-        (by simp only [receiverReady, TCB.ipcState_setIpcState])]
+      deliverLongSendFrameWords_eq _ _ SeLe4n.arm64DefaultLayout sTcb.registerContext _ _ _ _ 0]
     exact (deliverLongSendFrame_eq _ _ receiver d0 SeLe4n.arm64DefaultLayout sTcb.registerContext
-      mi.length _ _ 0 hAY.words hSz (by omega)).symm
+      mi.length _ _ 0 hAY.words hSz (by omega) (fun t h => by
+        rw [hYr] at h; cases h; simp only [receiverReady, TCB.ipcState_setIpcState])).symm
 
 /-! ## A receive taking a queued fault it links to no reply -/
 

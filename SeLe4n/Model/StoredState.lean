@@ -33,4 +33,16 @@ theorem storedState_tcb_eq_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} 
   simp only [hO, Option.isSome_some, ↓reduceIte, storeKeepsKind, KernelObject.objectType,
     beq_self_eq_true]
 
+/-- A store over a scheduling context's own record is that context's rewrite
+in place, as `storedState_tcb_eq_updateTcb` is a thread's. -/
+theorem storedState_schedContext_eq_updateSchedContext {st : SystemState}
+    {scId : SeLe4n.SchedContextId} {sc : SchedContext} (h : st.getSchedContext? scId = some sc)
+    (f : SchedContext → SchedContext) :
+    storedState scId.toObjId (.schedContext (f sc)) st = st.updateSchedContext scId f := by
+  have hO := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp h
+  rw [SystemState.updateSchedContext_eq_of_some h]
+  unfold storedState storeObject
+  simp only [hO, Option.isSome_some, ↓reduceIte, storeKeepsKind, KernelObject.objectType,
+    beq_self_eq_true]
+
 end SeLe4n.Kernel

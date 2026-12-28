@@ -337,7 +337,7 @@ theorem applyCallDonation_preserves_donationOwnerValid
             ((getTcb?_eq_some_iff st' callerVtid.val tcb').mpr (hTidC ▸ hTcb'))
           exact (Option.some.inj hx).symm
         rw [hEq] at hBind'
-        simp only [TCB.schedContextBinding, 
+        simp only [TCB.schedContextBinding,
         SchedContextBinding.ofCodes_zero] at hBind'
         cases hBind'
       · -- An untouched donation.
@@ -557,13 +557,13 @@ structure donationReadAgreement (st st' : SystemState) : Prop where
   tcbBwd : ∀ (oid : SeLe4n.ObjId) (tx : TCB), st'.objects[oid]? = some (.tcb tx) →
     ∃ ty, st.objects[oid]? = some (.tcb ty) ∧
       tx.ipcState = ty.ipcState ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
-      tx.timeoutBudget = ty.timeoutBudget ∧ tx.replyObject = ty.replyObject ∧
+      tx.replyObject = ty.replyObject ∧
       tx.pendingReceiveReply = ty.pendingReceiveReply
   /-- and conversely -/
   tcbFwd : ∀ (oid : SeLe4n.ObjId) (ty : TCB), st.objects[oid]? = some (.tcb ty) →
     ∃ tx, st'.objects[oid]? = some (.tcb tx) ∧
       tx.ipcState = ty.ipcState ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
-      tx.timeoutBudget = ty.timeoutBudget ∧ tx.replyObject = ty.replyObject ∧
+      tx.replyObject = ty.replyObject ∧
       tx.pendingReceiveReply = ty.pendingReceiveReply
   /-- endpoints, notifications, CNodes and untypeds are identical -/
   otherKind : ∀ (oid : SeLe4n.ObjId) (k : KernelObject),
@@ -598,8 +598,8 @@ namespace donationReadAgreement
 
 /-- Reflexivity — a state agrees with itself. -/
 theorem refl (st : SystemState) : donationReadAgreement st st :=
-  ⟨fun _ tx h => ⟨tx, h, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩,
-   fun _ ty h => ⟨ty, h, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩,
+  ⟨fun _ tx h => ⟨tx, h, rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩,
+   fun _ ty h => ⟨ty, h, rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩,
    fun _ _ _ _ _ => Iff.rfl,
    fun _ _ => Iff.rfl,
    fun _ _ => Iff.rfl,
@@ -612,16 +612,16 @@ theorem trans {st st' st'' : SystemState}
     donationReadAgreement st st'' where
   tcbBwd := by
     intro oid tx hx
-    obtain ⟨ty, hy, e1, e2, e3, e4, e5⟩ := h2.tcbBwd oid tx hx
-    obtain ⟨tz, hz, f1, f2, f3, f4, f5⟩ := h1.tcbBwd oid ty hy
+    obtain ⟨ty, hy, e1, e2, e3, e4⟩ := h2.tcbBwd oid tx hx
+    obtain ⟨tz, hz, f1, f2, f3, f4⟩ := h1.tcbBwd oid ty hy
     exact ⟨tz, hz, e1.trans f1, pendingMessageReadAgrees_trans e2 f2 f1, e3.trans f3,
-      e4.trans f4, e5.trans f5⟩
+      e4.trans f4⟩
   tcbFwd := by
     intro oid ty hy
-    obtain ⟨tx, hx, e1, e2, e3, e4, e5⟩ := h1.tcbFwd oid ty hy
-    obtain ⟨tz, hz, f1, f2, f3, f4, f5⟩ := h2.tcbFwd oid tx hx
+    obtain ⟨tx, hx, e1, e2, e3, e4⟩ := h1.tcbFwd oid ty hy
+    obtain ⟨tz, hz, f1, f2, f3, f4⟩ := h2.tcbFwd oid tx hx
     exact ⟨tz, hz, f1.trans e1, pendingMessageReadAgrees_trans f2 e2 e1, f3.trans e3,
-      f4.trans e4, f5.trans e5⟩
+      f4.trans e4⟩
   otherKind := fun oid k hk hsc hr =>
     (h2.otherKind oid k hk hsc hr).trans (h1.otherKind oid k hk hsc hr)
   replyCallerAgree := fun rid c =>
@@ -653,12 +653,12 @@ theorem donationReadAgreement_of_schedContextStore
     by_cases hEq : oid = scKey
     · rw [hEq, hAt] at hx; cases hx
     · rw [hNe oid hEq] at hx
-      exact ⟨tx, hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+      exact ⟨tx, hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · intro oid ty hy
     by_cases hEq : oid = scKey
     · rw [hEq, hPre] at hy; cases hy
     · exact ⟨ty, by rw [hNe oid hEq]; exact hy, rfl, pendingMessageReadAgrees_refl _, rfl,
-        rfl, rfl⟩
+        rfl⟩
   · intro oid k _ hsc _
     by_cases hEq : oid = scKey
     · subst hEq
@@ -701,7 +701,6 @@ theorem donationReadAgreement_of_tcbFieldUpdateAgree
     (hFrame : ∀ (oid : SeLe4n.ObjId), oid ≠ key → st'.objects[oid]? = st.objects[oid]?)
     (hIpc : newTcb.ipcState = oldTcb.ipcState)
     (hMsg : pendingMessageReadAgrees oldTcb.ipcState newTcb.pendingMessage oldTcb.pendingMessage)
-    (hBudget : newTcb.timeoutBudget = oldTcb.timeoutBudget)
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
@@ -712,19 +711,19 @@ theorem donationReadAgreement_of_tcbFieldUpdateAgree
     · rw [hEq, hAt] at hx
       obtain rfl : newTcb = tx := by
         simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hx
-      exact ⟨oldTcb, by rw [hEq]; exact hPre, hIpc, hMsg, hBudget,
+      exact ⟨oldTcb, by rw [hEq]; exact hPre, hIpc, hMsg,
         hReply, hStash⟩
     · rw [hFrame oid hEq] at hx
-      exact ⟨tx, hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+      exact ⟨tx, hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · intro oid ty hy
     by_cases hEq : oid = key
     · rw [hEq, hPre] at hy
       obtain rfl : oldTcb = ty := by
         simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hy
-      exact ⟨newTcb, by rw [hEq]; exact hAt, hIpc, hMsg, hBudget,
+      exact ⟨newTcb, by rw [hEq]; exact hAt, hIpc, hMsg,
         hReply, hStash⟩
     · exact ⟨ty, by rw [hFrame oid hEq]; exact hy, rfl, pendingMessageReadAgrees_refl _, rfl,
-        rfl, rfl⟩
+        rfl⟩
   · intro oid k hk _ _
     by_cases hEq : oid = key
     · subst hEq
@@ -765,13 +764,12 @@ theorem donationReadAgreement_of_tcbFieldUpdate
     (hFrame : ∀ (oid : SeLe4n.ObjId), oid ≠ key → st'.objects[oid]? = st.objects[oid]?)
     (hIpc : newTcb.ipcState = oldTcb.ipcState)
     (hMsg : newTcb.pendingMessage = oldTcb.pendingMessage)
-    (hBudget : newTcb.timeoutBudget = oldTcb.timeoutBudget)
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
     donationReadAgreement st st' :=
   donationReadAgreement_of_tcbFieldUpdateAgree st st' key oldTcb newTcb hPre hAt hFrame hIpc
-    (pendingMessageReadAgrees_of_eq hMsg) hBudget hReply hStash hBnc
+    (pendingMessageReadAgrees_of_eq hMsg) hReply hStash hBnc
 
 /-- WS-RR RR2.5: a `storeObject` replacing one TCB with another that differs
 **only** in `schedContextBinding` establishes the read agreement. -/
@@ -811,10 +809,10 @@ theorem donationReadAgreement_of_headClear
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun oid tx hx =>
       ⟨tx, storeDonationHeadClear_tcb_backward hObjInv h oid tx hx,
-        rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+        rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · exact fun oid ty hy =>
       ⟨ty, storeDonationHeadClear_tcb_eq hObjInv h oid ty hy,
-        rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+        rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · intro oid k _ _ hr
     rcases storeDonationHeadClear_cases h with rfl | ⟨rid, r, _, hRead, hS⟩
     · exact Iff.rfl
@@ -857,10 +855,10 @@ theorem donationReadAgreement_of_reHead
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun oid tx hx =>
       ⟨tx, storeReplyReHead_tcb_backward hObjInv h oid tx hx,
-        rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+        rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · exact fun oid ty hy =>
       ⟨ty, storeReplyReHead_tcb_eq hObjInv h oid ty hy,
-        rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+        rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · intro oid k _ _ hr
     rcases storeReplyReHead_cases h with rfl | ⟨rid, r, _, hRead, hS⟩
     · exact Iff.rfl
@@ -922,10 +920,10 @@ theorem donationReadAgreement_of_replyStackStore
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun oid tx hx =>
       ⟨tx, (storeObject_replyAt_objects_tcb_iff st st' rid r _ hPre hObjInv hS oid tx).mp hx,
-        rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+        rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · exact fun oid ty hy =>
       ⟨ty, (storeObject_replyAt_objects_tcb_iff st st' rid r _ hPre hObjInv hS oid ty).mpr hy,
-        rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
+        rfl, pendingMessageReadAgrees_refl _, rfl, rfl⟩
   · intro oid k _ _ hr
     by_cases hEq : oid = rid.toObjId
     · rw [hEq, storeObject_objects_eq st st' rid.toObjId _ hObjInv hS, hRaw]
@@ -1089,15 +1087,15 @@ theorem ipcInvariantFull_of_donationReadAgreement_of_except
   -- The core driver reads a strictly narrower agreement than the one above.
   have hCore : ipcInvariantCore st' := by
     refine ipcInvariantCore_of_nonBindingAgreements st st'
-      (ipcInvariantCoreNonDonation_of_exceptDonationOwner hInv) hNT hSC
+      (ipcInvariantCoreNonDonation_of_exceptDonationOwner hInv) hNT
       (fun s tx h => ?_) hAcyclic hOwnerValid hBudgetTransfer
-    obtain ⟨ty, h1, e1, e2, e3, _, _⟩ := hBwd s tx h
-    exact ⟨ty, h1, e1, e2, e3⟩
+    obtain ⟨ty, h1, e1, e2, _⟩ := hBwd s tx h
+    exact ⟨ty, h1, e1, e2⟩
   refine ipcInvariantFull_of_core_replyCallerLinkage hCore ⟨⟨?_, ?_⟩, ?_⟩ ⟨?_, ?_, ?_⟩ hOwnerUnique
     (.of_codes hCodes hInv.notificationBindingReciprocal)
   -- 16a. replyCallerLinkageReciprocal, TCB → Reply.
   · intro tid tcb rid hTcb hReplyObj
-    obtain ⟨ty, hTy, _, _, _, hRO, _⟩ := hBwd tid.toObjId tcb hTcb
+    obtain ⟨ty, hTy, _, _, hRO, _⟩ := hBwd tid.toObjId tcb hTcb
     obtain ⟨r, hR, hCaller⟩ :=
       hInv.replyCallerLinkage.1.1 tid ty rid hTy (hRO ▸ hReplyObj)
     exact (hRC rid (some tid)).mpr ⟨r, hR, hCaller⟩
@@ -1106,17 +1104,17 @@ theorem ipcInvariantFull_of_donationReadAgreement_of_except
     obtain ⟨r0, hRPre, hCaller0⟩ := (hRC rid (some tid)).mp ⟨r, hR, hCaller⟩
     obtain ⟨ty, hTy, hRO, ep, hIpc⟩ :=
       hInv.replyCallerLinkage.1.2 rid r0 tid hRPre hCaller0
-    obtain ⟨tx, hTx, hIS, _, _, hROeq, _⟩ := hFwd tid.toObjId ty hTy
+    obtain ⟨tx, hTx, hIS, _, hROeq, _⟩ := hFwd tid.toObjId ty hTy
     exact ⟨tx, hTx, hROeq ▸ hRO, ep, hIS ▸ hIpc⟩
   -- 16c. blockedOnReplyHasReplyObject.
   · intro tid tcb ep hTcb hIpc
-    obtain ⟨ty, hTy, hIS, _, _, hRO, _⟩ := hBwd tid.toObjId tcb hTcb
+    obtain ⟨ty, hTy, hIS, _, hRO, _⟩ := hBwd tid.toObjId tcb hTcb
     obtain ⟨rid, hRid⟩ := hInv.replyCallerLinkage.2 tid ty ep hTy (hIS ▸ hIpc)
     exact ⟨rid, hRO ▸ hRid⟩
   -- 17a. pendingReceiveReplyWellFormed, the stash is well-formed.
   · intro tid tcb rid hTcb hStash
     rw [getTcb?_eq_some_iff] at hTcb
-    obtain ⟨ty, hTy, hIS, _, _, _, hPRR⟩ := hBwd tid.toObjId tcb hTcb
+    obtain ⟨ty, hTy, hIS, _, _, hPRR⟩ := hBwd tid.toObjId tcb hTcb
     obtain ⟨⟨ep, hEp⟩, r, hR, hCaller⟩ := hInv.pendingReceiveReplyWellFormed.1 tid ty rid
       ((getTcb?_eq_some_iff st tid ty).mpr hTy) (hPRR ▸ hStash)
     rw [getReply?_eq_some_iff] at hR
@@ -1125,15 +1123,15 @@ theorem ipcInvariantFull_of_donationReadAgreement_of_except
   -- 17b. pendingReceiveReplyWellFormed, the stash is injective.
   · intro tid₁ tid₂ tcb₁ tcb₂ rid hTcb₁ hTcb₂ hS₁ hS₂
     rw [getTcb?_eq_some_iff] at hTcb₁ hTcb₂
-    obtain ⟨ty₁, hTy₁, _, _, _, _, hPRR₁⟩ := hBwd tid₁.toObjId tcb₁ hTcb₁
-    obtain ⟨ty₂, hTy₂, _, _, _, _, hPRR₂⟩ := hBwd tid₂.toObjId tcb₂ hTcb₂
+    obtain ⟨ty₁, hTy₁, _, _, _, hPRR₁⟩ := hBwd tid₁.toObjId tcb₁ hTcb₁
+    obtain ⟨ty₂, hTy₂, _, _, _, hPRR₂⟩ := hBwd tid₂.toObjId tcb₂ hTcb₂
     exact hInv.pendingReceiveReplyWellFormed.2.1 tid₁ tid₂ ty₁ ty₂ rid
       ((getTcb?_eq_some_iff st tid₁ ty₁).mpr hTy₁)
       ((getTcb?_eq_some_iff st tid₂ ty₂).mpr hTy₂) (hPRR₁ ▸ hS₁) (hPRR₂ ▸ hS₂)
   -- 17c. pendingReceiveReplyWellFormed, every stash is recorded on its Reply.
   · intro tid tcb rid hTcb hStash
     rw [getTcb?_eq_some_iff] at hTcb
-    obtain ⟨ty, hTy, _, _, _, _, hPRR⟩ := hBwd tid.toObjId tcb hTcb
+    obtain ⟨ty, hTy, _, _, _, hPRR⟩ := hBwd tid.toObjId tcb hTcb
     obtain ⟨r, hR, hRec⟩ := hInv.pendingReceiveReplyWellFormed.2.2 tid ty rid
       ((getTcb?_eq_some_iff st tid ty).mpr hTy) (hPRR ▸ hStash)
     rw [getReply?_eq_some_iff] at hR
@@ -1168,14 +1166,13 @@ theorem ipcInvariantFull_of_tcbFieldUpdateAgree
     (hFrame : ∀ (oid : SeLe4n.ObjId), oid ≠ key → st'.objects[oid]? = st.objects[oid]?)
     (hIpc : newTcb.ipcState = oldTcb.ipcState)
     (hMsg : pendingMessageReadAgrees oldTcb.ipcState newTcb.pendingMessage oldTcb.pendingMessage)
-    (hBudget : newTcb.timeoutBudget = oldTcb.timeoutBudget)
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
     (hBind : newTcb.schedContextBinding = oldTcb.schedContextBinding)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
     ipcInvariantFull st' := by
   have hAgree := donationReadAgreement_of_tcbFieldUpdateAgree st st' key oldTcb newTcb hPre hAt
-    hFrame hIpc hMsg hBudget hReply hStash hBnc
+    hFrame hIpc hMsg hReply hStash hBnc
   -- Backward transport of a post-state TCB, *with* its binding.
   have hBwd : ∀ (oid : SeLe4n.ObjId) (tx : TCB), st'.objects[oid]? = some (.tcb tx) →
       ∃ ty, st.objects[oid]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
@@ -1237,14 +1234,13 @@ theorem ipcInvariantFull_of_tcbFieldUpdate
     (hFrame : ∀ (oid : SeLe4n.ObjId), oid ≠ key → st'.objects[oid]? = st.objects[oid]?)
     (hIpc : newTcb.ipcState = oldTcb.ipcState)
     (hMsg : newTcb.pendingMessage = oldTcb.pendingMessage)
-    (hBudget : newTcb.timeoutBudget = oldTcb.timeoutBudget)
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
     (hBind : newTcb.schedContextBinding = oldTcb.schedContextBinding)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
     ipcInvariantFull st' :=
   ipcInvariantFull_of_tcbFieldUpdateAgree st st' key oldTcb newTcb hInv hPre hAt hFrame hIpc
-    (pendingMessageReadAgrees_of_eq hMsg) hBudget hReply hStash hBind hBnc
+    (pendingMessageReadAgrees_of_eq hMsg) hReply hStash hBind hBnc
 
 /-- WS-WQ: one link-only write of a ring member's record (`WaitRing.writeTcb`)
 preserves the whole bundle: no conjunct reads the ring links. -/
@@ -1256,7 +1252,7 @@ theorem writeTcbLinks_preserves_ipcInvariantFull (st : SystemState) (o : ObjectS
   · obtain ⟨hk0, t, ht⟩ := hk
     obtain ⟨np, nn, lp, ln, hEq⟩ := hg t
     refine ipcInvariantFull_of_tcbFieldUpdate _ _ (WaitRing.keyOf k) t (g t) hInv ht ?_ ?_
-      (by rw [hEq]) (by rw [hEq]) (by rw [hEq]) (by rw [hEq]; try rfl) (by rw [hEq]; try rfl)
+      (by rw [hEq]) (by rw [hEq]) (by rw [hEq]; try rfl) (by rw [hEq]; try rfl)
       (by rw [hEq]; try rfl) (by rw [hEq])
     · show (WaitRing.writeTcb o k g)[WaitRing.keyOf k]? = _
       rw [WaitRing.writeTcb_get, ite_eq_left ⟨hk0, rfl⟩, ht]; rfl
@@ -1324,15 +1320,14 @@ theorem notificationWait_preserves_ipcInvariantFull
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.objects[waiter.toObjId]? = some (.tcb tcb) →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hStep : notificationWait notificationId waiter st = .ok (result, st')) :
     ipcInvariantFull st' := by
   rcases notificationWait_ok_cases hStep with ⟨b, _, hP⟩ | ⟨_, stP, hP, hL⟩
   · exact notificationWaitPark_preserves_ipcInvariantFull st st' notificationId waiter _ hInv
-      hObjInv hWaiterNotRecv hWaiterNotReply hAllBudgetsNone hP
+      hObjInv hWaiterNotRecv hWaiterNotReply hP
   · exact linkNtfnWaiter_preserves_ipcInvariantFull
       (notificationWaitPark_preserves_ipcInvariantFull st stP notificationId waiter _ hInv
-        hObjInv hWaiterNotRecv hWaiterNotReply hAllBudgetsNone hP) hL
+        hObjInv hWaiterNotRecv hWaiterNotReply hP) hL
 /-- WS-RR RR2.6: `donateSchedContext` preserves the object store's extended
 invariant — its three stores are `storeObject`s, which do.  The mirror
 `returnDonatedSchedContext_preserves_objects_invExt` was already in the tree; the

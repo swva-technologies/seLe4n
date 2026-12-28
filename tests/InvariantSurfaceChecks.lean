@@ -297,7 +297,6 @@ open SeLe4n.Kernel.Concurrency
 #check @LendersStage.of_linksShrink
 #check @contextStackViewsAgree_insert
 #check @LendersFrame.rewriteObject_schedContext
-#check @LendersFrame.timeoutThread
 #check @LendersStep.schedContextBindPerform
 #check @LendersStep.sendSignalOnCore
 #check @chainObjectsKept.receiveTransferCaps
@@ -2159,7 +2158,6 @@ section PerCoreSchedulerState
 #check @SeLe4n.Model.SchedulerState.activeDomainOnCore
 #check @SeLe4n.Model.SchedulerState.domainTimeRemainingOnCore
 #check @SeLe4n.Model.SchedulerState.domainScheduleIndexOnCore
-#check @SeLe4n.Model.SchedulerState.lastTimeoutErrorsOnCore
 -- SM4.B.phase-2 — the seven per-core setters (path-a write API).
 #check @SeLe4n.Model.SchedulerState.setCurrentOnCore
 #check @SeLe4n.Model.SchedulerState.setRunQueueOnCore
@@ -2167,7 +2165,6 @@ section PerCoreSchedulerState
 #check @SeLe4n.Model.SchedulerState.setActiveDomainOnCore
 #check @SeLe4n.Model.SchedulerState.setDomainTimeRemainingOnCore
 #check @SeLe4n.Model.SchedulerState.setDomainScheduleIndexOnCore
-#check @SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore
 -- SM4.B.phase-2 — store/load algebra: 7 read-after-write _self lemmas +
 -- representative cross-field and system-wide frame lemmas.
 #check @SeLe4n.Model.SchedulerState.setCurrentOnCore_currentOnCore_self
@@ -2176,7 +2173,6 @@ section PerCoreSchedulerState
 #check @SeLe4n.Model.SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self
 #check @SeLe4n.Model.SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self
 #check @SeLe4n.Model.SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self
-#check @SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self
 #check @SeLe4n.Model.SchedulerState.setRunQueueOnCore_currentOnCore
 #check @SeLe4n.Model.SchedulerState.setRunQueueOnCore_domainSchedule
 -- SM4.B.phase-2 — per-core independence: the seven same-field cross-core (_ne) frames.
@@ -2186,7 +2182,6 @@ section PerCoreSchedulerState
 #check @SeLe4n.Model.SchedulerState.setActiveDomainOnCore_activeDomainOnCore_ne
 #check @SeLe4n.Model.SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_ne
 #check @SeLe4n.Model.SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_ne
-#check @SeLe4n.Model.SchedulerState.setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_ne
 -- SM4.B.9 — default-state per-core initialisation.
 #check @SeLe4n.Model.default_state_perCoreInitialized
 -- SM4.B.10 — per-core extensionality.
@@ -2258,7 +2253,6 @@ open SeLe4n.Kernel
 #check @schedulerInvariant_perCore_independent_of_setReplenishQueueOnCore
 #check @schedulerInvariant_perCore_independent_of_setActiveDomainOnCore
 #check @schedulerInvariant_perCore_independent_of_setDomainScheduleIndexOnCore
-#check @schedulerInvariant_perCore_independent_of_setLastTimeoutErrorsOnCore
 #check @schedulerInvariant_perCore_pairwise
 #check @schedulerInvariant_smp_of_bootCore_and_idle_frame
 -- SM4.C plan §5.6 missing predicate.
@@ -2914,7 +2908,6 @@ open SeLe4n.Kernel
 #check @saveOutgoingContextOnCore
 #check @switchDomainOnCore
 #check @scheduleDomainOnCore
-#check @tcbBlockingInfo
 -- SM5.D.3 lock-set + replenish-queue lock domain.
 #check @Concurrency.LockKey.replenishQueue
 #check @Concurrency.LockKind.replenishQueue
@@ -2953,8 +2946,6 @@ open SeLe4n.Kernel
 #check @timerTickBudgetOnCore_unbound_not_preempted
 #check @timerTickBudgetOnCore_unbound_preempts
 #check @timerTickBudgetOnCore_preserves_objects_invExt
-#check @timeoutThread_preserves_objects_invExt
-#check @timeoutBlockedThreads_preserves_objects_invExt
 #check @scheduleEffectiveOnCore_preserves_objects_invExt
 -- SM5.D.2 headlines + preservation.
 #check @timerTickOnCore_eq_prepared
@@ -2966,7 +2957,6 @@ open SeLe4n.Kernel
 #check @timerTickOnCore_idle_local_wake_reschedules
 #check @timerTickOnCore_cannot_dispatch_vacated_core
 #check @timerTickOnCore_advances_per_core
-#check @timerTickOnCore_clears_lastTimeoutErrors
 #check @timerTickOnCore_preempts_local
 #check @timerTickOnCore_preserves_objects_invExt
 -- SM5.D.6 audit-pass-2 capstone: the budget-only tick preserves currentThreadInActiveDomain.
@@ -3328,7 +3318,6 @@ open SeLe4n.Kernel
 #check @setThreadCpuAffinityWithMigrationLockSet_pairwise_le
 #check @setThreadCpuAffinityWithMigration_rejects_running_off_home
 -- SM5.H.2 (A2/A4, §14) the live-tick CBS bridge.
-#check @timeoutBlockedThreads_replenishQueueOnCore
 #check @timerTickBudgetOnCore_bound_exhausted_replenish_eq
 #check @timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
 -- SM5.H.4 (C10, the migration cross-core memory-model HB).
@@ -3367,7 +3356,6 @@ open SeLe4n.Kernel
 -- the machine-timer chain (the tick reads but never advances the global timer).
 #check @timerTickOnCore_machine_timer_eq
 #check @timerTickBudgetOnCore_machine
-#check @timeoutBlockedThreads_machine
 #check @scheduleEffectiveOnCore_machine_timer
 -- the supporting replenish-queue + pipeline frames.
 #check @processReplenishmentsDueOnCore_preserves_replenishQueueValidOnCore
@@ -3393,9 +3381,6 @@ open SeLe4n.Kernel
 #check @timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore
 #check @scheduleEffectiveOnCore_preserves_replenishQueueAffinityConsistentOnCore
 -- the budget phase: every write keeps homes and bound threads; the one new entry is homed.
-#check @abortPendingIpcOnEndpoint_homeBindFrame
-#check @timeoutThread_homeBindFrame
-#check @timeoutBlockedThreads_homeBindFrame
 #check @budgetExhaustOnCore_preserves_replenishQueueAffinityConsistentOnCore
 #check @timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
 -- the requeue is on the link core of the context itself.
@@ -3450,18 +3435,13 @@ open SeLe4n.Kernel
 #check @crossSubsystemInvariant_smp_dominates_structural
 -- SM5.I.8 / SM5.F budget-tick closure: the qcc-free run-queue safety sub-bundle
 -- preserved through timerTickBudgetOnCore (incl. the bound-budget-exhausted
--- timeoutBlockedThreads path) + the FULLY CLOSED per-core timer-tick capstone.
+-- path) + the FULLY CLOSED per-core timer-tick capstone.
 #check @runQueueSafetyOnCore
 #check @schedulerInvariantStructuralRegNodup_perCore_to_runQueueSafety
 #check @ensureRunnable_preserves_runQueueSafetyOnCore
 -- PR #880 round 8: the timeout wake is the cross-core wake — run-queue
 -- safety through the target-core enqueue (every core, unconditional), and the
 -- every-core current frames.
-#check @enqueueRunnableOnCore_preserves_runQueueSafetyOnCore
-#check @wakeThread_preserves_runQueueSafetyOnCore
-#check @timeoutThread_currentOnCore_eq
-#check @timeoutThread_preserves_runQueueSafetyOnCore
-#check @timeoutBlockedThreads_preserves_runQueueSafetyOnCore
 #check @replenishOnCore_preserves_runQueueSafetyOnCore
 #check @timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
 #check @timerTickOnCorePrepared_preserves_runQueueSafetyOnCore
@@ -3481,9 +3461,6 @@ open SeLe4n.Kernel
 #check @default_allThreadsTimeSlicePositive
 #check @enqueueRunnableOnCore_preserves_allThreadsTimeSlicePositive
 #check @wakeThread_preserves_allThreadsTimeSlicePositive
-#check @endpointQueueRemove_preserves_allThreadsTimeSlicePositive
-#check @timeoutThread_preserves_allThreadsTimeSlicePositive
-#check @timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive
 -- the Strong SMP invariant (RegNodup + global slice → 8 of 11 conjuncts).
 #check @schedulerInvariantStrong_smp
 #check @schedulerInvariantStrong_smp_to_timeSlicePositive

@@ -895,7 +895,7 @@ ReplyRecv composite, so the compiled receive take decides it too. -/
 donates**: `receiveCallTakesInPlace` with the receiver asked only to be a
 thread, so a take whose rendezvous then donates the caller's SchedContext is
 asked the same of its slots (`receiveCallTake_inPlace_facts`). -/
-@[inline] def receiveCallTakesReplyInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[inline] noncomputable def receiveCallTakesReplyInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Bool :=
   sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
@@ -1365,7 +1365,7 @@ blocked on a call, and the link refused -- the cap grants neither `Grant` nor
 `GrantReply`, or the receive supplies no reply object (`suppliesReply`).  seL4
 then delivers the message and leaves the caller `Inactive`; no reply object and no
 SchedContext is written, and nobody is woken. -/
-@[inline] def receiveCallNoLinkTakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[inline] noncomputable def receiveCallNoLinkTakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (suppliesReply : Bool) : Bool :=
   sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&

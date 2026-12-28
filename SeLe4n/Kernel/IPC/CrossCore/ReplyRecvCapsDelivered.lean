@@ -57,14 +57,15 @@ theorem returnFrameOfMessage_regMessageBody_capsOpt (layout : SeLe4n.SyscallRegi
     Architecture.regMessageBody_size, Architecture.regMessageBody_word, Nat.add_zero]
 
 /-- **The reply-receive's last write, with the transfer's report**: the frame
-written into the ready caller's saved registers, the message held where the
-caller is, unexpectedly, not ready.  The report comes first, so it is read
+written into the ready caller's saved registers; a caller that is not ready is
+left as it is, the delivery being only called on one made ready.  The report
+comes first, so it is read
 before the state is handed over. -/
 @[noinline] def deliverReplyRecvCapsFrame (capInfo : Nat) (Y : SystemState) (c : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) : SystemState :=
   writeDeliveredFrameIfReady Y c (regMessageFrameCapsOpt layout rf len badge capInfo)
-    (fun _ => holdReplyRecvBody Y c layout rf len badge)
+    (fun _ => Y)
 
 /-! ### The request a routed reply-receive makes -/
 

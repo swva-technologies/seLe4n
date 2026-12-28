@@ -59,7 +59,8 @@ The kernel's transitions follow seL4. Its ABI does not, in seven places.
 - **The thread state model has no Restart, and timeouts unblock blocked IPC.**
   - A cancelled IPC returns `ipcCancelled`.
   - A blocked thread whose budget expires is taken off its queue with
-    `ipcTimeout` (`timeoutThread`, `SeLe4n/Kernel/IPC/Operations/Timeout.lean:511`).
+    `ipcTimeout` (`timeoutThread`).  Removed at `v0.37.219`: the pass could
+    not fire in a reachable state, and the `ipcTimeout` error code stays.
   - seL4 restarts the syscall (`ThreadState_Restart`) and raises a timeout
     fault to the thread's timeout handler (`SetTimeoutEndpoint`). Neither
     exists here, and neither does `SetSchedParams`.
@@ -1565,7 +1566,7 @@ A different answer changes only the rows that cite it.
   `FROZEN_EXECUTE_PHASE_PLAN.md`), and the linked images' survivors pinned
   shrink-only from `llvm-nm` on both ELFs. The rest becomes a new
   workstream, **WS-KI, "the kernel image holds only kernel code"**
-  ([`KERNEL_IMAGE_PLAN.md`](KERNEL_IMAGE_PLAN.md)), scheduled right after WS-SX
+  ([`KERNEL_IMAGE_PLAN.md`](../dev_history/planning/KERNEL_IMAGE_PLAN.md)), scheduled right after WS-SX
   (the queue: WS-SX, WS-KI, WS-PK, WS-CK, WS-CB, WS-FZ, the owner's placement of 2026-11-29). Its rows: the
   archive compiles only modules the image's roots reach; no `deriving
   Repr`/`ToString` on kernel types; tactic syntax and `_auto` constants out
@@ -2135,7 +2136,7 @@ Carried from SX53.3 part 2 (2026-12-06): nothing writes `Running` yet, so a thre
 
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
-| SX69.1 | A running thread's budget overrun raises `seL4_Fault_Timeout` (MCS tag 5, with the context's badge and consumed time) only when its context is not round-robin and its timeout handler is valid, as seL4's `endTimeslice` (`can_timeout_fault && !isRoundRobin(sc) && validTimeoutHandler(thread)`, `src/kernel/thread.c`); otherwise the round-robin append or the postpone runs. A blocked IPC is no longer timed out: `timeoutThread` and `ipcTimeout` retire, and the discriminant is reserved. Consumes SX68.1's slot. | The budget and CBS theorems; the donation-chain (WS-OD, WS-HP) theorems that cited `timeoutThread`; `faultLabel_ne_timeout` retires into the timeout fault's label theorem. | `fault_handling_4core.expected`; `smp_4core_scheduler.expected` |
+| SX69.1 | A running thread's budget overrun raises `seL4_Fault_Timeout` (MCS tag 5, with the context's badge and consumed time) only when its context is not round-robin and its timeout handler is valid, as seL4's `endTimeslice` (`can_timeout_fault && !isRoundRobin(sc) && validTimeoutHandler(thread)`, `src/kernel/thread.c`); otherwise the round-robin append or the postpone runs. The fault is the only change: the budget-expiry pass that timed out a blocked IPC was removed at `v0.37.219`, and the `ipcTimeout` error code (42) stays in the ABI. Consumes SX68.1's slot. | The budget and CBS theorems; `faultLabel_ne_timeout` retires into the timeout fault's label theorem. | `fault_handling_4core.expected`; `smp_4core_scheduler.expected` |
 
 **Acceptance:** `timeout-fault-delivered`, `round-robin-overrun-not-faulted`,
 `blocked-call-not-timed-out`.

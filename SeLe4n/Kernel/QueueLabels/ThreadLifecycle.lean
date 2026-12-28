@@ -76,6 +76,21 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
              (currentReadyOn_of_dequeued hD7 _) hH)))
         | (rw [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.1]; exact S7)
 
+/-- **The restart's cancel** (seL4-MCS's `cancelIPC`): the suspend's cancel,
+then the pending-state clear and the `.Inactive` mark. -/
+theorem restartCancel {st : SystemState} {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hT : st.getTcb? vtid.val = some tcb) :
+    QueueLabelsFrame st (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+  have S2 := cancelIpcKeepingContexts st vtid.val tcb hInv hRings
+    (cancelVictimWaits.of_getTcb hT)
+  have S4 := S2.trans (show QueueLabelsFrame _
+      (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
+    unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+    exact updateTcb _ _ S2.invExt fun _ => TcbWaitsKept.of_ipc rfl)
+  exact S4.trans (updateTcb _ vtid.val S4.invExt
+    (f := fun t => { t with threadState := .Inactive }) fun _ => TcbWaitsKept.of_ipc rfl)
+
 /-- The resume's ready mark: the restore, then the thread state. -/
 theorem resumeReadyMidState (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (Lifecycle.Suspend.resumeReadyMidState st t) := by

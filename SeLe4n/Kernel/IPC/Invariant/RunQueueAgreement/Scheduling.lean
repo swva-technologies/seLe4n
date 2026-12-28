@@ -821,8 +821,7 @@ theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
   · exact (hS3.1.trans (descheduleAt_runQueueStage _ vtid.val _).1).trans
       ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
         (f := fun tcb => { tcb with
-          pendingMessage := none
-          timeoutBudget := none })
+          pendingMessage := none })
         (fun _ _ => rfl)).trans
         (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
           (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -836,8 +835,7 @@ theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
   have key : ∀ (M : SystemState) p, p = placedCoreOf? M vtid.val → M.runnable vtid.val →
       SystemState.RunQueueEntryStage M
         (((descheduleAt M vtid.val p).updateTcb vtid.val fun tcb => { tcb with
-            pendingMessage := none
-            timeoutBudget := none }).updateTcb vtid.val
+            pendingMessage := none }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) := by
     intro M p hp hRun
     subst hp
@@ -869,6 +867,59 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
     case isFalse hA =>
       exact (suspendThreadOnCore_cancelled_runQueueEntryStage hNI hRings hT hA).trans
         (suspendRescheduleOnCore_runQueueEntryStage hStep)
+
+/-- Between scheduling points a thread blocked in an IPC is placed on no core:
+every queued thread and every current one is runnable, so ready in IPC. -/
+theorem placedCoreOf?_eq_none_of_blocked {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
+    (hD : st.currentDequeuedUnique) (hT : st.getTcb? tid = some tcb)
+    (hB : tcb.ipcState ≠ .ready) : placedCoreOf? st tid = none := by
+  have hNR : ¬ st.runnable tid := fun ⟨x, hx, hr⟩ => by
+    rw [hT] at hx; cases hx; exact hB hr.1
+  unfold placedCoreOf?
+  refine List.find?_eq_none.mpr fun c _ => ?_
+  simp only [Bool.or_eq_true, beq_iff_eq, not_or]
+  refine ⟨fun hq => hNR (hD.queuedRunnable c tid hq), fun hc => ?_⟩
+  rcases (hD.current c tid hc).2.2 with h | h
+  · cases h
+  · exact hNR h
+
+/-- WS-SX SX4: **the restart's cancel** (seL4-MCS's `cancelIPC`): the suspend's
+cancel, then the pending-state clear and the `Inactive` store on a thread that,
+blocked in an IPC, no core holds — so nothing is taken off a run queue. -/
+theorem restartCancel_runQueueEntryStage {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    (hNI : isIdleThreadId vtid.val = false) (hRings : waitRingsConsistent st)
+    (hT : st.getTcb? vtid.val = some tcb) (hA : tcb.threadState ≠ .Inactive)
+    (hB : tcb.ipcState ≠ .ready) :
+    SystemState.RunQueueEntryStage st (restartCancel st vtid tcb) := by
+  have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
+    (cancelVictimWaits.of_getTcb hT)
+  unfold restartCancel clearPendingStateValid clearPendingState
+  refine SystemState.RunQueueEntryStage.of_inv ?_ fun hInv hR hD => ?_
+  · exact hS1.1.trans
+      ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
+        (f := fun tcb => { tcb with
+          pendingMessage := none })
+        (fun _ _ => rfl)).trans
+        (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
+          (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
+  have hP : placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val = none :=
+    (cancelIpcKeepingContexts_placedCoreOf? _ _ _ hInv _).trans
+      (placedCoreOf?_eq_none_of_blocked hD hT hB)
+  have hRun := cancelIpcKeepingContexts_victim_runnable st _ tcb hInv
+    (ValidThreadId.isReserved_false vtid) hT hA
+  refine hS1.entry.trans ?_
+  have h := descheduleAtPlacedThenOffWrites_runQueueEntryStage
+    (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
+    (f := fun tcb => { tcb with
+      pendingMessage := none })
+    (g := fun t => { t with threadState := .Inactive })
+    (fun _ x hx => by
+      obtain ⟨y, hy, hr⟩ := hRun
+      rw [hx] at hy; cases hy; exact hr.1)
+    hNI (fun _ _ => rfl) (fun _ _ => rfl) (fun _ h => h)
+  rw [hP] at h
+  exact h
 
 /-- The resume's fault retirement: one TCB rewrite of the restart frame. -/
 theorem retirePendingFaultForResume_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId) :
@@ -2133,62 +2184,13 @@ theorem chargeBudget_tick_releaseKey (sc : SchedContext) (start now : UInt64)
 the context its binding names is bound and linked on `c`'s release queue or on
 none — what a charge's postpone needs, as seL4-MCS's `postpone` of the current
 scheduling context goes on the current core's release queue.  The context names
-the thread as its bound one and the thread is `.ready` (WS-WQ WQ3.3): the
-exhausting charge's timeout pass visits only the context's bound thread, so it
-finds nothing blocked to time out (`spendBudgetOnCore_timeoutPassQuiet`).  The
-binding pair, the placement invariants and the current threads' readiness give
+the thread as its bound one.  The binding pair and the placement invariants give
 it (`timerTickOnCorePrepared_currentContextPlaceableOnCore`). -/
 def _root_.SeLe4n.Model.SystemState.currentContextPlaceableOnCore (st : SystemState)
     (c : Concurrency.CoreId) : Prop :=
   ∀ tid tcb scId sc, st.scheduler.currentOnCore c = some tid → st.getTcb? tid = some tcb →
     tcb.schedContextBinding.scId? = some scId → st.getSchedContext? scId = some sc →
-    sc.boundThread = some tid ∧ tcb.ipcState = .ready ∧ st.releaseFreeFor c scId = true
-
-/-- **The timeout pass is quiet on a context whose bound thread is `.ready`**:
-the pass visits the context's one bound thread and times it out only when it is
-blocked in IPC (`tcbBlockingInfo`). -/
-theorem timeoutPassQuiet_of_boundReady {S : SystemState} {scId : SeLe4n.SchedContextId}
-    {tid : SeLe4n.ThreadId}
-    (hB : (S.getSchedContext? scId).map (·.boundThread) = some (some tid))
-    (hR : ∀ t, S.getTcb? tid = some t → t.ipcState = .ready) :
-    timeoutPassQuiet S scId = true := by
-  unfold timeoutPassQuiet
-  cases e : S.getSchedContext? scId with
-  | none => simp [e] at hB
-  | some sc =>
-    simp only [e, Option.map_some, Option.some.injEq] at hB
-    simp only [hB]
-    cases e2 : S.getTcb? tid with
-    | none => rfl
-    | some t => simp only [tcbBlockingInfo, hR t e2, Option.isNone_none]
-
-/-- WS-WQ WQ3.3: **the exhausting charge's timeout pass is quiet** when the
-charged context names the charged thread as its bound one and that thread is
-`.ready` — as it is on every core's current thread
-(`SystemState.currentContextPlaceableOnCore`): the spend writes the context's
-refills and the thread's run-queue links, neither its binding nor its IPC
-state.  So the pass aborts nothing and wakes nothing. -/
-theorem spendBudgetOnCore_timeoutPassQuiet (st : SystemState) (c : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) (preKey : SeLe4n.Priority × SeLe4n.DomainId)
-    (scId : SeLe4n.SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64)
-    (hInv : st.objects.invExt) (hB : sc.boundThread = some tid)
-    (hR : ∀ t, st.getTcb? tid = some t → t.ipcState = .ready) :
-    timeoutPassQuiet (markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc start ticks)
-      tid preKey) scId = true := by
-  refine timeoutPassQuiet_of_boundReady (tid := tid) ?_ ?_
-  · rw [markKeyChangeFor_getSchedContext?]
-    unfold spendBudgetOnCore; dsimp only
-    rw [(SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _).getSchedContext?,
-      replenishOnCore_boundThread,
-      SystemState.rewriteObject_schedContext_getSchedContext?_self _ _ _ _ hInv, Option.map_some,
-      chargeBudget_boundThread, hB]
-  · intro t ht
-    rw [markKeyChangeFor_getTcb?] at ht
-    unfold spendBudgetOnCore at ht; dsimp only at ht
-    obtain ⟨t0, h0, e⟩ := (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _).getTcb?_some' ht
-    rw [replenishOnCore_getTcb?, SystemState.rewriteObject_schedContext_getTcb? _ _ _ _ hInv] at h0
-    exact (congrArg TCB.ipcState e).trans (hR t0 h0)
+    sc.boundThread = some tid ∧ st.releaseFreeFor c scId = true
 
 /-- An unbound thread's slice end: a slice reset and the guarded enqueue.  The
 thread is core `c`'s current one, so the enqueue opens `c`'s scheduling point. -/
@@ -2226,34 +2228,18 @@ theorem spendBudgetOnCore_runQueueWindowStage (st : SystemState) (c : Concurrenc
         rw [SystemState.releaseCoreOf_rewriteObject_schedContext _ _ _ _ hSc hI h2]
         exact hP.2))
 
-/-- The tick's exhausted bound arm: the spend, the timeouts and the diagnostic. -/
+/-- The tick's exhausted bound arm: the spend and the key-change mark. -/
 theorem budgetExhaustOnCore_runQueueWindowStage (st : SystemState) (c : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (preKey : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext)
     (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
     (hCur : st.scheduler.currentOnCore c = some tid)
-    (hP : sc.boundThread = some tid ∧ (∀ t, st.getTcb? tid = some t → t.ipcState = .ready) ∧
-      st.releaseFreeFor c scId = true) :
+    (hP : sc.boundThread = some tid ∧ st.releaseFreeFor c scId = true) :
     SystemState.RunQueueWindowStage (.preempt c) st
       (budgetExhaustOnCore st c tid preKey scId sc hSc ticks) :=
-  SystemState.RunQueueWindowStage.of_invExt fun hInv =>
-  (((spendBudgetOnCore_runQueueWindowStage st c tid scId sc hSc _ ticks hCur
-      ⟨by rw [hP.1]; rfl, hP.2.2⟩).trans
-    ((markKeyChangeFor_runQueueStage _ tid preKey).window (.preempt c))).trans
-    (by
-      rw [timeoutBlockedThreads_of_quiet (spendBudgetOnCore_timeoutPassQuiet st c tid preKey scId
-        sc hSc _ ticks hInv hP.1 hP.2.1) c]
-      exact SystemState.RunQueueWindowStage.refl _ _)).trans
-    ((RunQueueStage.of_frame
-      (st := (timeoutBlockedThreads (markKeyChangeFor
-        (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks)
-        tid preKey) scId c).1)
-      (st' := (budgetExhaustOnCore st c tid preKey scId sc hSc ticks)) rfl
-      (by show (markRescheduleTargets _ _).runQueue = _; rw [markRescheduleTargets_eq]; rfl)
-      (by show (markRescheduleTargets _ _).runQueueEnds = _; rw [markRescheduleTargets_eq]; rfl)
-      (by show (markRescheduleTargets _ _).currentCode = _; rw [markRescheduleTargets_eq]; rfl)
-      (by show (markRescheduleTargets _ _).releaseSlots = _; rw [markRescheduleTargets_eq]; rfl)).window
-      (.preempt c))
+  (spendBudgetOnCore_runQueueWindowStage st c tid scId sc hSc _ ticks hCur
+      ⟨by rw [hP.1]; rfl, hP.2⟩).trans
+    ((markKeyChangeFor_runQueueStage _ tid preKey).window (.preempt c))
 
 /-- The tick's charge of core `c`'s current thread: a slice or budget step, and
 on its end the requeue that opens `c`'s scheduling point. -/
@@ -2278,8 +2264,7 @@ theorem timerTickBudgetOnCore_runQueueWindowStage {st : SystemState} {c : Concur
       dsimp only
       split
       · have hP := hH tid tcb _ sc hCur hTcb (by rw [hBd]; rfl) hSc
-        exact budgetExhaustOnCore_runQueueWindowStage st c tid _ _ sc hSc 1 hCur
-          ⟨hP.1, fun t ht => by rw [hTcb] at ht; cases ht; exact hP.2.1, hP.2.2⟩
+        exact budgetExhaustOnCore_runQueueWindowStage st c tid _ _ sc hSc 1 hCur hP
       · rename_i hEx
         exact (RunQueueStage.rewriteObject_schedContext_keyless hSc
           (SystemState.rewriteAdmissible_schedContext hSc _)
@@ -2339,7 +2324,7 @@ theorem yieldChargeOnCore_runQueueWindowStage {st st' : SystemState} {c : Concur
         rw [Except.ok.injEq] at h; subst h
         have hP := hH tid tcb _ sc hCur hTcb (by rw [hBd]; rfl) hSc
         exact (spendBudgetOnCore_runQueueWindowStage st c tid _ sc hSc _ _ hCur
-          ⟨by rw [hP.1]; rfl, hP.2.2⟩).trans
+          ⟨by rw [hP.1]; rfl, hP.2⟩).trans
           ((markKeyChangeFor_runQueueStage _ _ _).window (.preempt c))
       · cases h
 
@@ -2437,19 +2422,14 @@ theorem processReplenishmentsDueOnCore_runQueueStage (st : SystemState) (c : Con
     (fun s x h h0 hx => h.trans (drainPass_runQueueStage s c x now h0 hx)) _ st
     (RunQueueStage.refl st)
 
-/-- The per-core timer tick: the diagnostic clear, the replenishment drain, the
-charge, and the reschedule or the local reschedule decision.  A charge that
+/-- The per-core timer tick: the replenishment drain, the charge, and the reschedule or the local reschedule decision.  A charge that
 preempts opens core `c`'s scheduling point and the reschedule closes it, so the
 tick is a kernel entry. -/
 theorem timerTickOnCore_runQueueEntryStage (st : SystemState) (c : Concurrency.CoreId)
     (hH : (timerTickOnCorePrepared st c).currentContextPlaceableOnCore c) :
     SystemState.RunQueueEntryStage st (timerTickOnCore st c) := by
   have hP : RunQueueStage st (timerTickOnCorePrepared st c) :=
-    (RunQueueStage.of_frame (st := st)
-      (st' := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] })
-      rfl rfl rfl).trans
-      (processReplenishmentsDueOnCore_runQueueStage
-      { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } c st.machine.timer)
+    processReplenishmentsDueOnCore_runQueueStage st c st.machine.timer
   have hR : ∀ s, RunQueueStage st s →
       SystemState.RunQueueEntryStage st (rescheduleIfPendingOnCore s c) := fun s hs => by
     unfold rescheduleIfPendingOnCore
@@ -2751,5 +2731,84 @@ theorem yieldToLinkPrefix_links (st : SystemState) (c : Concurrency.CoreId)
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks _ c caller pC))).trans
     (SystemState.StateMono.of_agreeOffRunLinks
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks _ c t pT)))
+
+/-- The fault retire keeps the thread a TCB in the state it was in. -/
+theorem retirePendingFaultForResume_getTcb?_threadState {st : SystemState}
+    {t : SeLe4n.ThreadId} {x : TCB} (hInv : st.objects.invExt) (hT : st.getTcb? t = some x) :
+    ∃ y, (retirePendingFaultForResume st t).getTcb? t = some y ∧
+      y.threadState = x.threadState := by
+  unfold retirePendingFaultForResume
+  rw [hT]
+  dsimp only
+  split
+  · split
+    · unfold discardPendingFault
+      rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv, hT]
+      exact ⟨_, rfl, rfl⟩
+    · unfold applyFaultRestart
+      rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv, hT]
+      exact ⟨_, rfl, rfl⟩
+  · exact ⟨x, hT, rfl⟩
+
+/-- **The resume of an `Inactive` thread is never refused**: it checks only
+that the target is an `Inactive` TCB, and its inline reschedule never refuses
+(`handleRescheduleSgiOnCore_eq_state`). -/
+theorem resumeThreadOnCore_ok_of_inactive {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {e : Concurrency.CoreId} {t : TCB} (hT : st.getTcb? vtid.val = some t) (hI : t.threadState = .Inactive) :
+    ∃ r, resumeThreadOnCore st vtid e = .ok r := by
+  unfold resumeThreadOnCore
+  dsimp only
+  rw [hT]
+  simp only [hI, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  split
+  · split
+    · rw [handleRescheduleSgiOnCore_eq_state]; exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
+/-- **The restart's cancel leaves a thread the resume admits** (seL4-MCS's
+`restart`: `cancelIPC`, then `setThreadState(Restart)` and the resume, which
+cannot fail): the cancel keeps a blocked, non-`Inactive` thread a TCB
+(`cancelIpcKeepingContexts_victim_runnable`), marks it `Inactive`, and the
+fault retire keeps that state, so the resume after them is never refused.  The
+restart's fallback for a declined resume is therefore unreachable on every
+state the store invariant holds in. -/
+theorem restartCancel_resume_ok {st : SystemState} {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    {e : Concurrency.CoreId} (hInv : st.objects.invExt) (hT : st.getTcb? vtid.val = some tcb)
+    (hA : tcb.threadState ≠ .Inactive) :
+    ∃ r, resumeThreadOnCore (retirePendingFaultForResume (restartCancel st vtid tcb) vtid.val)
+      vtid e = .ok r := by
+  obtain ⟨x, hx, -⟩ := cancelIpcKeepingContexts_victim_runnable st vtid.val tcb hInv
+    (ValidThreadId.isReserved_false vtid) hT hA
+  have h1Inv := cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv
+  have hC : (restartCancel st vtid tcb).getTcb? vtid.val =
+      some { ({ x with pendingMessage := none } : TCB) with
+        threadState := .Inactive } := by
+    unfold restartCancel clearPendingStateValid clearPendingState
+    dsimp only
+    rw [SystemState.updateTcb_getTcb?_self _ _ _
+        (SystemState.updateTcb_preserves_objects_invExt _ _ _ h1Inv),
+      SystemState.updateTcb_getTcb?_self _ _ _ h1Inv, hx]
+    rfl
+  obtain ⟨y, hy, hyS⟩ := retirePendingFaultForResume_getTcb?_threadState
+    (restartCancel_preserves_objects_invExt st vtid tcb hInv) hC
+  exact resumeThreadOnCore_ok_of_inactive hy hyS
+
+/-- **The restart of a blocked thread is its cancel, its fault retire and its
+resume**: the fallback for a declined resume is never taken. -/
+theorem restartThreadOnCore_blocked_resumes {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {e : Concurrency.CoreId} {sgi : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    {tcb : TCB} (hInv : st.objects.invExt) (hT : st.getTcb? vtid.val = some tcb)
+    (hA : tcb.threadState ≠ .Inactive) (hB : tcb.ipcState ≠ .ready)
+    (h : restartThreadOnCore st vtid e = .ok (st', sgi)) :
+    resumeThreadOnCore (retirePendingFaultForResume (restartCancel st vtid tcb) vtid.val)
+      vtid e = .ok (st', sgi) := by
+  obtain ⟨r, hr⟩ := restartCancel_resume_ok (e := e) hInv hT hA
+  unfold restartThreadOnCore at h
+  rw [hT] at h
+  simp only [show (tcb.threadState == .Inactive) = false from beq_eq_false_iff_ne.mpr hA,
+    show (tcb.ipcState != .ready) = true from bne_iff_ne.mpr hB, Bool.false_eq_true,
+    ↓reduceIte, hr] at h
+  rw [hr]; exact h
 
 end SeLe4n.Kernel

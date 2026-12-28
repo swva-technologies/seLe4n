@@ -355,9 +355,11 @@ for driver in drivers:
         # so the four ring links take two words: 1856 bytes (was 1872).
         # WS-WQ WQ3.3: the run queue links through the wait pair, so the two
         # run link words go: 1840 bytes (was 1856).
+        # WS-SX: the deleted timeout pass's budget and timed-out flag leave the
+        # thread: 1832 bytes (was 1840).
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1840), "sched-context/9": (3, 312), "cnode/2": (6, 728),
+            "tcb/0": (8, 1832), "sched-context/9": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),

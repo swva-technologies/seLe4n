@@ -88,4 +88,24 @@ meta def compileTimeHelper (n : Nat) : Nat := n + 11
 @[export sele4n_compiled_reach_witness_compile_time]
 def compileTimeCaller (n : Nat) : Nat := compileTimeHelper n
 
+/-- A witness boot-state type: the boot-builder rule's witness names it as the
+one boot-state type. -/
+structure BootWitnessState where
+  /-- a word -/
+  word : Nat
+  /-- another, so the structure is no single-field wrapper -/
+  tag : Nat
+
+/-- A boot builder: its type names the boot-state type. -/
+@[noinline] def buildBootWitness (n : Nat) : BootWitnessState := ⟨n + 13, n⟩
+
+/-- A boot entry (its symbol starts `lean_kernel_main`): it may reach a boot
+builder. -/
+@[export lean_kernel_main_compiled_reach_witness]
+def bootEntryWitness (n : Nat) : Nat := (buildBootWitness n).word
+
+/-- A post-boot root routed through a boot builder: the rule refuses it. -/
+@[export sele4n_compiled_reach_witness_post_boot]
+def postBootWitness (n : Nat) : Nat := (buildBootWitness n).tag + 1
+
 end SeLe4n.Testing.CompiledReachWitnesses

@@ -199,7 +199,6 @@ set_option maxRecDepth 8192
 #check @onCore_setDomainScheduleIndexOnCore_ne
 #check @onCore_setRegsOnCore_ne
 #check @onCore_setReplenishQueueOnCore
-#check @onCore_setLastTimeoutErrorsOnCore
 #check @onCore_machineTimer
 #check @onCore_perCoreTlb
 #check @onCore_perCoreICache

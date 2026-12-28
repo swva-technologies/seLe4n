@@ -35,7 +35,6 @@ name only "blocked on this notification".
   (`WaitRing.removeLinks`), the notification given the ring's new first waiter —
   and makes it `.ready`.
   The unbind writes the thread's binding and the notification's.
-* **The timeout budgets**: no step writes a budget.
 -/
 
 namespace SeLe4n.Kernel
@@ -93,40 +92,6 @@ theorem waitRing.modifyObject_nonTcb {s : SystemState} {oid k : SeLe4n.ObjId} {h
   refine hq.transfer rfl (fun x _ ty hy => ⟨ty, (hTcb _ ty (.inr hy)).trans hy, rfl,
     WaitRing.SameRingFields.refl ty⟩) (fun x tx hx hb => ⟨tx, (hTcb _ tx (.inl hx)).symm.trans hx, hb⟩)
 
-/-- A thread rewritten keeping its timeout budget frames every budget. -/
-theorem timeoutBudgetFrame_updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
-    (hInv : st.objects.invExt) (hf : ∀ x, (f x).timeoutBudget = x.timeoutBudget) :
-    timeoutBudgetFrame st (st.updateTcb t f) := by
-  intro tid tcb' h
-  by_cases e : t.toObjId = tid.toObjId
-  · cases hG : st.getTcb? t with
-    | none => rw [SystemState.updateTcb_eq_self_of_none hG] at h; exact ⟨tcb', h, rfl⟩
-    | some x =>
-      have hT := (SystemState.getTcb?_eq_some_iff st t x).mp hG
-      rw [← e, updateTcb_objects_self_of_tcb f hInv hT] at h
-      cases h
-      exact ⟨x, e ▸ hT, (hf x).symm⟩
-  · rw [SystemState.updateTcb_objects_ne _ _ _ _ e hInv] at h
-    exact ⟨tcb', h, rfl⟩
-
-/-- An object rewritten in its slot by an update that writes no thread, over
-an object that is no thread, frames every budget. -/
-theorem timeoutBudgetFrame_modifyObject_nonTcb (st : SystemState) (k : SeLe4n.ObjId)
-    {f : KernelObject → KernelObject} (hInv : st.objects.invExt)
-    (hf : ∀ o, (∀ t, o ≠ .tcb t) → ∀ t, f o ≠ .tcb t)
-    (hk : ∀ t, st.objects[k]? ≠ some (.tcb t)) :
-    timeoutBudgetFrame st (st.modifyObject k f) := by
-  intro tid tcb' h
-  rw [modifyObject_objects_getElem hInv] at h
-  split at h
-  · next e =>
-    cases hG : st.objects[k]? with
-    | none => rw [hG] at h; cases h
-    | some o =>
-      rw [hG] at h
-      exact absurd (Option.some.inj h) (hf o (fun t ht => hk t (by rw [hG, ht])) tcb')
-  · exact ⟨tcb', h, rfl⟩
-
 -- ============================================================================
 -- §2  An endpoint waiter's cancel
 -- ============================================================================
@@ -136,26 +101,6 @@ theorem popEndpoint_ringBlind (w : UInt64) : WaitRing.RingBlind (popEndpoint w) 
   refine ⟨fun _ => rfl, fun o ho t h => ?_, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
     fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl⟩
   cases o <;> simp_all [popEndpoint]
-
-/-- A rewrite of ring links alone frames every budget. -/
-theorem timeoutBudgetFrame_of_linkRewrite {st : SystemState} {o' : ObjectStore}
-    (hR : WaitRing.LinkRewrite st.objects o') : timeoutBudgetFrame st { st with objects := o' } := by
-  intro tid tcb' h
-  change o'[tid.toObjId]? = _ at h
-  rcases hR.2.2 tid.toObjId with e | ⟨t, t', h0, h1, np, nn, lp, ln, rfl⟩
-  · exact ⟨tcb', e.symm.trans h, rfl⟩
-  · rw [h1] at h; cases h; exact ⟨t, h0, rfl⟩
-
-/-- **The endpoint ring's in-place removal frames every budget**: an endpoint
-rewritten, then ring links. -/
-theorem timeoutBudgetFrame_storeQueueRemoveWords {st : SystemState} {e : SeLe4n.ObjId}
-    {ep : Endpoint} (t : SeLe4n.ThreadId) (h c : UInt64) (hInv : st.objects.invExt)
-    (hE : st.objects[e]? = some (.endpoint ep)) :
-    timeoutBudgetFrame st (storeQueueRemoveWords st e t h c) := by
-  unfold storeQueueRemoveWords
-  have h1 := timeoutBudgetFrame_modifyObject_nonTcb st e (f := popEndpoint c) hInv
-    (fun o ho t' => by cases o <;> simp_all [popEndpoint]) (fun t' h' => by rw [hE] at h'; cases h')
-  exact h1.trans (timeoutBudgetFrame_of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _))
 
 /-- The removed waiter is still a thread after the endpoint ring's in-place
 removal. -/
@@ -248,15 +193,14 @@ theorem faultedEndpointWaiterTcb_ended (x : TCB) :
 
 /-- **What an endpoint waiter's cancel keeps of the reachable state**: the
 rings, the first waiter taken off its endpoint's ring
-(`waitRingsConsistent_endpointRemoveEnded`), and every timeout budget. -/
+(`waitRingsConsistent_endpointRemoveEnded`). -/
 theorem storeEndpointWaiterCancelled_preserves_reachableParts (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (t : SeLe4n.ThreadId) (tcb : TCB)
     (hInv : st.objects.invExt) (hE : st.getEndpoint? endpointId = some ep)
     (hH : ep.waitHead = some t) (hT : st.getTcb? t = some tcb)
     (hC : endpointWaiterCancellable st endpointId t tcb = true)
     (hN : waitRingsConsistent st) (hR : st.runQueueRefined) (faulted : Bool) :
-    waitRingsConsistent (storeEndpointWaiterCancelled st endpointId t faulted) ∧
-      timeoutBudgetFrame st (storeEndpointWaiterCancelled st endpointId t faulted) := by
+    waitRingsConsistent (storeEndpointWaiterCancelled st endpointId t faulted) := by
   have hEo := (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
   obtain ⟨hne, hCode⟩ : ep.waitHeadCode ≠ 0 ∧ ep.waitHeadCode = t.word := by
@@ -277,8 +221,6 @@ theorem storeEndpointWaiterCancelled_preserves_reachableParts (st : SystemState)
       (WaitRing.removeHead st.objects ep.waitHeadCode t.word)).objects.invExt := by
     unfold storeQueueRemoveWords
     exact (WaitRing.LinkRewrite.removeLinks _ _ _).1 (modifyObject_preserves_objects_invExt hInv)
-  have hB1 := timeoutBudgetFrame_storeQueueRemoveWords t ep.waitHeadCode
-    (WaitRing.removeHead st.objects ep.waitHeadCode t.word) hInv hEo
   obtain ⟨t1, hT1⟩ := storeQueueRemoveWords_tcb (t := t) ep.waitHeadCode
     (WaitRing.removeHead st.objects ep.waitHeadCode t.word) hInv hEo hTo
   have hN2 := waitRingsConsistent_endpointRemoveEnded cancelledEndpointWaiterTcb hInv hN hEo hTo hW
@@ -290,24 +232,21 @@ theorem storeEndpointWaiterCancelled_preserves_reachableParts (st : SystemState)
     wakeCancelledWaiter
   rw [hPop]
   split
-  · exact ⟨waitRingsConsistent_endpointRemoveEnded faultedEndpointWaiterTcb hInv hN hEo hTo hW
-      faultedEndpointWaiterTcb_ended,
-      hB1.trans (timeoutBudgetFrame_updateTcb _ t (f := faultedEndpointWaiterTcb) hI1 (fun _ => rfl))⟩
+  · exact waitRingsConsistent_endpointRemoveEnded faultedEndpointWaiterTcb hInv hN hEo hTo hW
+      faultedEndpointWaiterTcb_ended
   generalize storeQueueRemoveWords st endpointId t ep.waitHeadCode
-    (WaitRing.removeHead st.objects ep.waitHeadCode t.word) = s1 at hI1 hB1 hT1 hN2 hRq ⊢
+    (WaitRing.removeHead st.objects ep.waitHeadCode t.word) = s1 at hI1 hT1 hN2 hRq ⊢
   have hS2 := updateTcb_objects_self_of_tcb cancelledEndpointWaiterTcb hI1 hT1
   have hI2 := SystemState.updateTcb_preserves_objects_invExt s1 t cancelledEndpointWaiterTcb hI1
   have hReady : (cancelledEndpointWaiterTcb t1).ipcState = .ready :=
     TCB.ipcState_setIpcState _ .ready
-  have hB2 := timeoutBudgetFrame_updateTcb s1 t (f := cancelledEndpointWaiterTcb) hI1 (fun _ => rfl)
   have hG2 : (s1.updateTcb t cancelledEndpointWaiterTcb).getTcb? t =
       some (cancelledEndpointWaiterTcb t1) :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS2
   have hAg := enqueueRunnableOnCore_objectsAgreeOffRunLinks_of_ready _
     (determineTargetCore (s1.updateTcb t cancelledEndpointWaiterTcb) t) t _ hG2 hReady hI2
-  exact ⟨waitRingsConsistent_of_objectsAgreeOffRunLinks hAg
-      (enqueueRunnableOnCore_objectsRunStep_of_ready _ _ t _ hG2 hReady (hRq _)) hN2,
-    (hB1.trans hB2).trans (timeoutBudgetFrame.of_objectsAgreeOffRunLinks hAg)⟩
+  exact waitRingsConsistent_of_objectsAgreeOffRunLinks hAg
+      (enqueueRunnableOnCore_objectsRunStep_of_ready _ _ t _ hG2 hReady (hRq _)) hN2
 
 /-- **What a thread's endpoint cancel keeps of the reachable state**: the
 thread, blocked sending, calling or receiving on the side the cancel names, is
@@ -318,9 +257,8 @@ theorem storeEndpointBlockedCancelled_preserves_reachableParts (st : SystemState
     (hInv : st.objects.invExt) (hT : st.getTcb? t = some tcb) (hE : st.getEndpoint? e = some ep)
     (hC : endpointBlockedCancellable st e q t ep tcb = true)
     (hN : waitRingsConsistent st) :
-    waitRingsConsistent (storeEndpointBlockedCancelled st e q t ep) ∧
-      timeoutBudgetFrame st (storeEndpointBlockedCancelled st e q t ep) := by
-  obtain ⟨hSide, -, -⟩ := endpointBlockedCancellable_parts hC
+    waitRingsConsistent (storeEndpointBlockedCancelled st e q t ep) := by
+  obtain ⟨hSide, -⟩ := endpointBlockedCancellable_parts hC
   have hEo := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
   have hS := blockedOnQueueSide_ipcState hSide
@@ -340,14 +278,8 @@ theorem storeEndpointBlockedCancelled_preserves_reachableParts (st : SystemState
     simp [Endpoint.headCodeOf, hSideW]
   unfold storeEndpointBlockedCancelled
   rw [storeQueueRemove_eq_words, hHC]
-  have hI1 : (storeQueueRemoveWords st e t ep.waitHeadCode
-      (WaitRing.removeHead st.objects ep.waitHeadCode t.word)).objects.invExt := by
-    unfold storeQueueRemoveWords
-    exact (WaitRing.LinkRewrite.removeLinks _ _ _).1 (modifyObject_preserves_objects_invExt hInv)
-  exact ⟨waitRingsConsistent_endpointRemoveEnded cancelledEndpointWaiterTcb hInv hN hEo hTo hW
-      cancelledEndpointWaiterTcb_ended,
-    (timeoutBudgetFrame_storeQueueRemoveWords t _ _ hInv hEo).trans
-      (timeoutBudgetFrame_updateTcb _ t (f := cancelledEndpointWaiterTcb) hI1 (fun _ => rfl))⟩
+  exact waitRingsConsistent_endpointRemoveEnded cancelledEndpointWaiterTcb hInv hN hEo hTo hW
+    cancelledEndpointWaiterTcb_ended
 
 -- ============================================================================
 -- §3  A notification waiter's cancel
@@ -412,44 +344,21 @@ theorem storeNotificationBlockedCancelled_preserves_waitRingsConsistent
     have e := h1.symm.trans h2
     cases e; exact TCB.RunPairStep.refl _
 
-/-- A notification queue's unlink frames every budget: it rewrites a
-notification and threads' notification links. -/
-theorem timeoutBudgetFrame_of_ntfnUnlinkReach {st s : SystemState} (h : ntfnUnlinkReach st s) :
-    timeoutBudgetFrame st s := by
-  intro tid tcb' hT
-  rcases h.2 tid.toObjId with e | ⟨_, _, _, e, _⟩ | ⟨t0, t1, h0, h1, hR⟩
-  · exact ⟨tcb', e.symm.trans hT, rfl⟩
-  · rw [hT] at e; cases e
-  · rw [hT] at h1; cases h1
-    obtain ⟨np, nn, lp, ln, hEq⟩ := hR
-    exact ⟨t0, h0, by rw [hEq]⟩
-
 /-- **What a notification waiter's cancel keeps of the reachable state**,
 before any wake, wherever the waiter waits in the queue: the queue it leaves,
 one ring removal
-(`storeNotificationBlockedCancelled_preserves_waitRingsConsistent`),
-and every timeout budget. -/
+(`storeNotificationBlockedCancelled_preserves_waitRingsConsistent`). -/
 theorem notificationCancel_preserves_reachableParts (st : SystemState)
     (notificationId : SeLe4n.ObjId) (ntfn : Notification) (t : SeLe4n.ThreadId) (tcb : TCB)
     (hInv : st.objects.invExt) (hN : st.getNotification? notificationId = some ntfn)
     (hT : st.getTcb? t = some tcb)
     (hB : tcb.ipcState = .blockedOnNotification notificationId)
     (hNC : waitRingsConsistent st) :
-    waitRingsConsistent (Lifecycle.Suspend.cancelIpcBlocking st t tcb) ∧
-      timeoutBudgetFrame st (Lifecycle.Suspend.cancelIpcBlocking st t tcb)  := by
+    waitRingsConsistent (Lifecycle.Suspend.cancelIpcBlocking st t tcb) := by
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
   have hNo := (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mp hN
-  refine ⟨?_, ?_⟩
-  · rw [cancelIpcBlocking_notification_inPlace hN hT hB]
-    exact storeNotificationBlockedCancelled_preserves_waitRingsConsistent hInv hNC hNo
-      hTo hB
-  · have hEq : Lifecycle.Suspend.cancelIpcBlocking st t tcb =
-        Lifecycle.Suspend.restoreToReadyCancelled (removeFromNotificationWaitQueue st t) t := by
-      unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
-    have hReach := removeFromNotificationWaitQueue_reach st t hInv
-    rw [hEq]
-    exact (timeoutBudgetFrame_of_ntfnUnlinkReach hReach).trans
-      (timeoutBudgetFrame_updateTcb _ t hReach.1 (fun _ => rfl))
+  rw [cancelIpcBlocking_notification_inPlace hN hT hB]
+  exact storeNotificationBlockedCancelled_preserves_waitRingsConsistent hInv hNC hNo hTo hB
 
 /-- **What a notification waiter's cancel keeps of the reachable state**: the
 cancel's (`notificationCancel_preserves_reachableParts`), then the wake of the
@@ -461,14 +370,12 @@ theorem notificationWaiterCancel_preserves_reachableParts (st : SystemState)
     (hC : notificationWaiterCancellable st notificationId t tcb = true)
     (hNC : waitRingsConsistent st) (hR : st.runQueueRefined) :
     waitRingsConsistent
-        (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking st t tcb) t) ∧
-      timeoutBudgetFrame st
-        (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking st t tcb) t)  := by
+        (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking st t tcb) t) := by
   obtain ⟨hNotRes, hB, -⟩ := notificationWaiterCancellable_parts hC
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
   have hLookup : lookupTcb st t = some tcb :=
     lookupTcb_of_objects_of_not_reserved st t tcb hTo hNotRes
-  obtain ⟨hNC1, hB1⟩ :=
+  have hNC1 :=
     notificationCancel_preserves_reachableParts st notificationId ntfn t tcb hInv hN hT hB hNC
   have hFr := FinaliseFrame.notificationCancel st t tcb notificationId hInv hB
   have hI1 := hFr.invExt
@@ -487,10 +394,9 @@ theorem notificationWaiterCancel_preserves_reachableParts (st : SystemState)
   have hRq := ((cancelIpcBlocking_runQueueStage st t tcb hNC (cancelVictimWaits.of_getTcb hT)
     (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hB])).1.links hInv hR).2
   unfold wakeCancelledWaiter
-  refine ⟨waitRingsConsistent_of_objectsAgreeOffRunLinks hAg
+  exact waitRingsConsistent_of_objectsAgreeOffRunLinks hAg
     (enqueueRunnableOnCore_objectsRunStep_of_ready _ _ t x
-      ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hX) hXr (hRq _)) hNC1,
-    hB1.trans (timeoutBudgetFrame.of_objectsAgreeOffRunLinks hAg)⟩
+      ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hX) hXr (hRq _)) hNC1
 
 -- ============================================================================
 -- §4  The unbind
@@ -503,16 +409,13 @@ theorem storeUnbindNotification_preserves_reachableParts (st : SystemState)
     (notificationId : SeLe4n.ObjId) (ntfn : Notification) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) (hN : st.getNotification? notificationId = some ntfn)
     (hNC : waitRingsConsistent st) :
-    waitRingsConsistent (storeUnbindNotification st t notificationId) ∧
-      timeoutBudgetFrame st (storeUnbindNotification st t notificationId)  := by
+    waitRingsConsistent (storeUnbindNotification st t notificationId) := by
   have hNo := (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mp hN
   have hN1 := waitRingsConsistent_updateTcb_keeping (t := t)
     (f := fun x => { x with boundNotificationCode := 0 }) hInv hNC
     (fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt st t
     (fun x => { x with boundNotificationCode := 0 }) hInv
-  have hB1 := timeoutBudgetFrame_updateTcb st t
-    (f := fun x => { x with boundNotificationCode := 0 }) hInv (fun _ => rfl)
   have hK1 : (st.updateTcb t (fun x => { x with boundNotificationCode := 0 })).objects[notificationId]? =
       some (.notification ntfn) := by
     by_cases e : t.toObjId = notificationId
@@ -524,35 +427,26 @@ theorem storeUnbindNotification_preserves_reachableParts (st : SystemState)
     · rw [SystemState.updateTcb_objects_ne _ _ _ _ e hInv]; exact hNo
   unfold storeUnbindNotification
   generalize st.updateTcb t (fun x => { x with boundNotificationCode := 0 }) = s1
-    at hN1 hI1 hB1 hK1
+    at hN1 hI1 hK1
   have hG := modifyObject_objects_getElem
     (f := mapNotificationObject fun n => { n with boundTCBCode := 0 }) (k := notificationId) hI1
-  refine ⟨waitRingsConsistent_of_queueEnds_write hN1 hK1
+  exact waitRingsConsistent_of_queueEnds_write hN1 hK1
     (n' := { ntfn with boundTCBCode := 0 }) (by rw [hG, ite_eq_left rfl, hK1]; rfl) rfl
-    (fun x hx => by rw [hG, ite_eq_right (Ne.symm hx)]), ?_⟩
-  · refine hB1.trans (timeoutBudgetFrame_modifyObject_nonTcb s1 notificationId hI1 ?_ ?_)
-    · intro o ho u
-      cases o with
-      | notification m => exact fun h => KernelObject.noConfusion h
-      | _ => exact ho u
-    · intro u h; rw [hK1] at h; cases h
+    (fun x hx => by rw [hG, ite_eq_right (Ne.symm hx)])
 
 -- ============================================================================
 -- §4a  A step that writes only fields the reachable parts do not read
 -- ============================================================================
 
-/-- **What the notification rings, and the budgets read of a
-thread**, kept by a step: its IPC state, its four ring links up to a run write
-(`TCB.RingLinksStep`: WS-WQ WQ3.3, the run queue shares the wait pair), its
-priority (the ring's order) and its timeout budget. -/
+/-- **What the notification rings read of a thread**, kept by a step: its IPC
+state, its four ring links up to a run write (`TCB.RingLinksStep`: WS-WQ WQ3.3,
+the run queue shares the wait pair) and its priority (the ring's order). -/
 def tcbReachFieldsKept (tx ty : TCB) : Prop :=
-  tx.ipcState = ty.ipcState ∧ tx.RingLinksStep ty ∧ tx.priority = ty.priority ∧
-    tx.timeoutBudget = ty.timeoutBudget
+  tx.ipcState = ty.ipcState ∧ tx.RingLinksStep ty ∧ tx.priority = ty.priority
 
 theorem tcbReachFieldsKept.trans {x y z : TCB} (h₂ : tcbReachFieldsKept x y)
     (h₁ : tcbReachFieldsKept y z) : tcbReachFieldsKept x z :=
-  ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1 (by rw [h₁.1]), h₂.2.2.1.trans h₁.2.2.1,
-    h₂.2.2.2.trans h₁.2.2.2⟩
+  ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1 (by rw [h₁.1]), h₂.2.2.trans h₁.2.2⟩
 
 /-- Two objects neither of which holds a ring stand alike against one that
 does. -/
@@ -576,8 +470,8 @@ namespace ReachFieldFrame
 
 theorem of_objects_eq {st st' : SystemState} (h : st'.objects = st.objects) :
     ReachFieldFrame st st' :=
-  ⟨fun _ _ _ => by rw [h], fun _ ty hy => ⟨ty, by rw [h]; exact hy, rfl, .refl _, rfl, rfl⟩,
-    fun _ tx hx => ⟨tx, by rw [← h]; exact hx, rfl, .refl _, rfl, rfl⟩⟩
+  ⟨fun _ _ _ => by rw [h], fun _ ty hy => ⟨ty, by rw [h]; exact hy, rfl, .refl _, rfl⟩,
+    fun _ tx hx => ⟨tx, by rw [← h]; exact hx, rfl, .refl _, rfl⟩⟩
 
 theorem trans {a b c : SystemState} (h₁ : ReachFieldFrame a b) (h₂ : ReachFieldFrame b c) :
     ReachFieldFrame a c := by
@@ -607,10 +501,10 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
       · rw [hO k e]
     · by_cases e : t.toObjId = k
       · subst e; rw [hT] at hy; cases hy; exact ⟨f x, hS, hf x⟩
-      · exact ⟨ty, by rw [hO k e]; exact hy, rfl, .refl _, rfl, rfl⟩
+      · exact ⟨ty, by rw [hO k e]; exact hy, rfl, .refl _, rfl⟩
     · by_cases e : t.toObjId = k
       · subst e; rw [hS] at hx; cases hx; exact ⟨x, hT, hf x⟩
-      · exact ⟨tx, by rw [← hO k e]; exact hx, rfl, .refl _, rfl, rfl⟩
+      · exact ⟨tx, by rw [← hO k e]; exact hx, rfl, .refl _, rfl⟩
 
 /-- A scheduling context rewritten in its slot. -/
 theorem updateSchedContext (st : SystemState) (s : SeLe4n.SchedContextId)
@@ -634,11 +528,11 @@ theorem updateSchedContext (st : SystemState) (s : SeLe4n.SchedContextId)
     · show ∃ tx, (st.objects.insert s.toObjId _)[k]? = _ ∧ _
       by_cases e : s.toObjId = k
       · subst e; rw [hT] at hy; cases hy
-      · exact ⟨ty, by rw [hO k e]; exact hy, rfl, .refl _, rfl, rfl⟩
+      · exact ⟨ty, by rw [hO k e]; exact hy, rfl, .refl _, rfl⟩
     · change (st.objects.insert s.toObjId _)[k]? = _ at hx
       by_cases e : s.toObjId = k
       · subst e; rw [hS] at hx; cases hx
-      · exact ⟨tx, by rw [← hO k e]; exact hx, rfl, .refl _, rfl, rfl⟩
+      · exact ⟨tx, by rw [← hO k e]; exact hx, rfl, .refl _, rfl⟩
 
 /-- WS-ZA ZA6.6: a thread's yield link cancelled. -/
 theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
@@ -649,7 +543,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
     · exact of_objects_eq rfl
     · exact (updateSchedContext st _ _ hInv).trans (updateTcb _ t
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)
-        (fun _ => ⟨rfl, .refl _, rfl, rfl⟩))
+        (fun _ => ⟨rfl, .refl _, rfl⟩))
   · exact of_objects_eq rfl
 
 /-- WS-ZA ZA6.6: a context's consumed time handed to a thread's registers. -/
@@ -659,7 +553,7 @@ theorem setConsumed (st : SystemState) (s : SeLe4n.SchedContextId) (t : SeLe4n.T
   split
   · exact (updateSchedContext st s _ hInv).trans (updateTcb _ t
       (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)
-      (by intro; exact ⟨rfl, .refl _, rfl, rfl⟩))
+      (by intro; exact ⟨rfl, .refl _, rfl⟩))
   · exact of_objects_eq rfl
 
 /-- WS-ZA ZA6.6: a context's yield link cancelled. -/
@@ -671,7 +565,7 @@ theorem cancelYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
     · exact of_objects_eq rfl
     · exact (updateSchedContext st s _ hInv).trans (updateTcb _ _
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)
-        (by intro; exact ⟨rfl, .refl _, rfl, rfl⟩))
+        (by intro; exact ⟨rfl, .refl _, rfl⟩))
   · exact of_objects_eq rfl
 
 /-- WS-ZA ZA6.6: the completion of a context's recorded yield. -/
@@ -685,23 +579,21 @@ theorem completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
         (cancelYieldFrom _ s (SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv))
   · exact of_objects_eq rfl
 
-/-- **The reachable parts a frame keeps**: the notification queues, every
-budget. -/
+/-- **The reachable parts a frame keeps**: the notification queues. -/
 theorem parts {st st' : SystemState} (h : ReachFieldFrame st st')
     (hC : waitRingsConsistent st) :
-    waitRingsConsistent st' ∧ timeoutBudgetFrame st st' := by
-  refine ⟨waitRingsConsistent_of_ringStepFrame hC (fun k o hk hH => (h.holder k o hH).mp hk)
+    waitRingsConsistent st' := by
+  refine waitRingsConsistent_of_ringStepFrame hC (fun k o hk hH => (h.holder k o hH).mp hk)
     (fun k o hk hH => (h.holder k o hH).mpr hk)
-    (fun k ty hy => ?_) (fun k tx hx => ?_), fun tid tcb' hx => ?_⟩
+    (fun k ty hy => ?_) (fun k tx hx => ?_)
   · obtain ⟨tx, hx, r⟩ := h.fwd k ty hy
-    exact ⟨tx, hx, .of_eq r.1, r.2.1, r.2.2.1⟩
+    exact ⟨tx, hx, .of_eq r.1, r.2.1, r.2.2⟩
   · obtain ⟨ty, hy, r⟩ := h.bwd k tx hx
     exact ⟨ty, hy, .of_eq r.1, r.2.1⟩
-  · obtain ⟨ty, hy, r⟩ := h.bwd _ tcb' hx; exact ⟨ty, hy, r.2.2.2.symm⟩
 
 /-- **A step that changes only run-queue links**, as a run write
 (`objectsRunStep`), keeps what the reachable parts read: the run-queue fields
-are no IPC state and no budget, and a run write leaves a waiter's pair. -/
+are no IPC state, and a run write leaves a waiter's pair. -/
 theorem of_agreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st)
     (hS : st'.objectsRunStep st) : ReachFieldFrame st st' := by
   have hKept : ∀ (k : SeLe4n.ObjId) (tx ty : TCB), st'.objects[k]? = some (.tcb tx) →
@@ -710,8 +602,7 @@ theorem of_agreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLi
     ⟨TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState e,
       .of_runPairStep (hS k tx ty hx hy) (TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevWord e)
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextWord e),
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.priority e,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget e⟩
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.priority e⟩
   refine ⟨fun k o hH => ⟨fun hk => ?_, fun hk => ?_⟩, fun k ty hy => ?_, fun k tx hx => ?_⟩
   · exact KernelObject.map_withoutRunLinks_of_not_tcb (h k).symm hk hH.ne_tcb
   · exact KernelObject.map_withoutRunLinks_of_not_tcb (h k) hk hH.ne_tcb
@@ -727,9 +618,9 @@ theorem of_agreeOffReleaseLinks {st st' : SystemState} (h : st'.objectsAgreeOffR
   ⟨fun _ _ hH => ⟨fun hk => h.symm.get_of_not_sc (fun _ e => by subst e; exact hH) hk,
       fun hk => h.get_of_not_sc (fun _ e => by subst e; exact hH) hk⟩,
     fun _ ty hy => ⟨ty, h.get_of_not_sc (fun _ e => KernelObject.noConfusion e) hy,
-      rfl, .refl _, rfl, rfl⟩,
+      rfl, .refl _, rfl⟩,
     fun _ tx hx => ⟨tx, h.symm.get_of_not_sc (fun _ e => KernelObject.noConfusion e) hx,
-      rfl, .refl _, rfl, rfl⟩⟩
+      rfl, .refl _, rfl⟩⟩
 
 /-- The deschedule at a thread's placement: it rewrites run-queue links alone,
 as a run write. -/
@@ -755,7 +646,7 @@ theorem cancelBoundDonationOnCore_reachFieldFrame {st st' : SystemState} {t : Se
       (FinaliseFrame.updateSchedContext st scId g hInv (fun _ => rfl)).invExt
     have h2 := h1.trans (ReachFieldFrame.updateTcb (st.updateSchedContext scId g) t
       (f := fun tcb' => { tcb' with scBindingScCode := 0, scBindingOwnerCode := 0 }) hI1
-      (fun _ => ⟨rfl, .refl _, rfl, rfl⟩))
+      (fun _ => ⟨rfl, .refl _, rfl⟩))
     exact h2.trans (ReachFieldFrame.of_agreeOffReleaseLinks
       (cancelBoundDonationOnCore_objects st st' t tcb scId hBind hInv h))
   | _ => unfold cancelBoundDonationOnCore at h; rw [hBind] at h; cases h
@@ -779,32 +670,30 @@ theorem storeReplyOver {st st' : SystemState} {k : SeLe4n.ObjId} {o o' : Reply}
     · rw [hNe j e]
   · by_cases e : j = k
     · subst e; rw [hPre] at hy; cases hy
-    · exact ⟨ty, by rw [hNe j e]; exact hy, rfl, .refl _, rfl, rfl⟩
+    · exact ⟨ty, by rw [hNe j e]; exact hy, rfl, .refl _, rfl⟩
   · by_cases e : j = k
     · subst e; rw [hAt] at hx; cases hx
-    · exact ⟨tx, by rw [← hNe j e]; exact hx, rfl, .refl _, rfl, rfl⟩
+    · exact ⟨tx, by rw [← hNe j e]; exact hx, rfl, .refl _, rfl⟩
 
 end ReachFieldFrame
 
-/-- **What the wait rings and the budgets read of a thread**, kept by a step:
-the same IPC state while it waits on a ring, its four ring links, its priority
-and the timeout budget.  Weaker than `tcbReachFieldsKept`: a reply-blocked caller
+/-- **What the wait rings read of a thread**, kept by a step: the same IPC
+state while it waits on a ring, its four ring links and its priority.  Weaker than `tcbReachFieldsKept`: a reply-blocked caller
 made `.ready` keeps it, since no ring names either state. -/
 def tcbNtfnFieldsKept (tx ty : TCB) : Prop :=
   ringStateAgree tx.ipcState ty.ipcState ∧
-    tx.RingLinksStep ty ∧ tx.priority = ty.priority ∧ tx.timeoutBudget = ty.timeoutBudget
+    tx.RingLinksStep ty ∧ tx.priority = ty.priority
 
 namespace tcbNtfnFieldsKept
 
-theorem refl (t : TCB) : tcbNtfnFieldsKept t t := ⟨.refl _, .refl _, rfl, rfl⟩
+theorem refl (t : TCB) : tcbNtfnFieldsKept t t := ⟨.refl _, .refl _, rfl⟩
 
 theorem trans {a b c : TCB} (h₁ : tcbNtfnFieldsKept a b) (h₂ : tcbNtfnFieldsKept b c) :
     tcbNtfnFieldsKept a c :=
-  ⟨h₁.1.trans h₂.1, h₁.2.1.trans h₂.2.1 h₂.1.ringWait?, h₁.2.2.1.trans h₂.2.2.1,
-    h₁.2.2.2.trans h₂.2.2.2⟩
+  ⟨h₁.1.trans h₂.1, h₁.2.1.trans h₂.2.1 h₂.1.ringWait?, h₁.2.2.trans h₂.2.2⟩
 
 theorem of_reach {tx ty : TCB} (h : tcbReachFieldsKept tx ty) : tcbNtfnFieldsKept tx ty :=
-  ⟨.of_eq h.1, h.2.1, h.2.2.1, h.2.2.2⟩
+  ⟨.of_eq h.1, h.2.1, h.2.2⟩
 
 end tcbNtfnFieldsKept
 
@@ -871,14 +760,13 @@ theorem storeTcbOver {st st' : SystemState} {k : SeLe4n.ObjId} {t t' : TCB}
     · subst e; rw [hAt] at hx; cases hx; exact ⟨t, hPre, hK⟩
     · exact ⟨tx, by rw [← hNe j e]; exact hx, .refl tx⟩
 
-/-- **The parts a frame keeps**: the notification queues and every budget. -/
+/-- **The parts a frame keeps**: the notification queues. -/
 theorem parts {st st' : SystemState} (h : NtfnFrame st st') (hC : waitRingsConsistent st) :
-    waitRingsConsistent st' ∧ timeoutBudgetFrame st st' :=
-  ⟨waitRingsConsistent_of_ringStepFrame hC (fun k o hk hH => (h.holder k o hH).mp hk)
+    waitRingsConsistent st' :=
+  waitRingsConsistent_of_ringStepFrame hC (fun k o hk hH => (h.holder k o hH).mp hk)
     (fun k o hk hH => (h.holder k o hH).mpr hk)
-    (fun k ty hy => let ⟨tx, hx, r⟩ := h.fwd k ty hy; ⟨tx, hx, r.1, r.2.1, r.2.2.1⟩)
-    (fun k tx hx => let ⟨ty, hy, r⟩ := h.bwd k tx hx; ⟨ty, hy, r.1, r.2.1⟩),
-    fun _ tcb' hx => let ⟨ty, hy, r⟩ := h.bwd _ tcb' hx; ⟨ty, hy, r.2.2.2.symm⟩⟩
+    (fun k ty hy => let ⟨tx, hx, r⟩ := h.fwd k ty hy; ⟨tx, hx, r.1, r.2.1, r.2.2⟩)
+    (fun k tx hx => let ⟨ty, hy, r⟩ := h.bwd k tx hx; ⟨ty, hy, r.1, r.2.1⟩)
 
 end NtfnFrame
 
@@ -915,7 +803,7 @@ theorem restoreToReadyStaging (st : SystemState) (v : SeLe4n.ThreadId)
   have hV := lookupTcb_some_objects st v tcbV hLookup
   have hGet : st.getTcb? v = some tcbV := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hV
   have hK : tcbNtfnFieldsKept (restoredTcb tcbV restart) tcbV := by
-    refine ⟨.inr ⟨by rw [restoredTcb_ipcState]; rfl, hNotN⟩, ⟨.of_kept ?_ ?_ ?_, ?_, ?_⟩, ?_, ?_⟩ <;>
+    refine ⟨.inr ⟨by rw [restoredTcb_ipcState]; rfl, hNotN⟩, ⟨.of_kept ?_ ?_ ?_, ?_, ?_⟩, ?_⟩ <;>
       (unfold restoredTcb; cases restart <;> rfl)
   refine ⟨fun k o hH => restoreToReadyStaging_nonTcb st v restart tcbV hInv hV k o hH.ne_tcb,
     fun k ty hy => ?_, fun k tx hx => ?_⟩
@@ -953,7 +841,7 @@ theorem consumeCallerReply {st st' : SystemState} {c : SeLe4n.ThreadId} {rid : S
     | some tcb =>
       rw [hT] at h
       exact f1.1.trans (storeTcbOver f1.2 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) h
-        ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)
+        ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)
 
 theorem consumeReplyLink (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : st.objects.invExt) :
@@ -1266,7 +1154,7 @@ theorem schedContextUnbindReply_preserves_donationChainWellFormed {s : SystemSta
 theorem tcbNtfnFieldsKept.of_bindingRewrite {tx ty : TCB} (h : tcbBindingRewrite tx ty) :
     tcbNtfnFieldsKept tx ty := by
   obtain ⟨_, _, rfl⟩ := h
-  exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩
+  exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩
 
 /-- **A pop frame** — the donation return or the held pop — keeps every ring
 holder and rewrites thread bindings only. -/
@@ -1301,16 +1189,15 @@ theorem returnDonationToCancelledCaller_preserves_donationChainWellFormed (st : 
     (fun _ _ _ _ _ hK => keepDonatedSchedContext_preserves_donationChainWellFormed hInv hChain hK)
 
 /-- **A reply's pop off a context no thread holds, and its settle, keep the wait
-rings and frame every budget**: the pop rewrites one thread's binding, which the
+rings**: the pop rewrites one thread's binding, which the
 notification queues do not read, and the settle writes release fields and queues
 alone; the sever writes no thread. -/
 theorem finaliseReplyUnheldPop_rings {s : SystemState} {r : Reply} {c : SeLe4n.ThreadId}
     (hInv : s.objects.invExt) (hR : waitRingsConsistent s) :
-    waitRingsConsistent (finaliseReplyUnheldPop s r c) ∧
-      timeoutBudgetFrame s (finaliseReplyUnheldPop s r c) := by
+    waitRingsConsistent (finaliseReplyUnheldPop s r c) := by
   rcases finaliseReplyUnheldPop_cases s r c with e | ⟨sId, _, st', -, -, hPop, e⟩ |
       ⟨_, _, st', -, -, -, hPop, e⟩
-  · rw [e]; exact ⟨hR, fun _ tcb' hx => ⟨tcb', hx, rfl⟩⟩
+  · rw [e]; exact hR
   rotate_left
   · rw [e]
     obtain ⟨-, -, -, -, -, -, tBwd, tFwd, -, -⟩ := severUnheldSchedContext_objects hInv hPop
@@ -1326,20 +1213,19 @@ theorem finaliseReplyUnheldPop_rings {s : SystemState} {r : Reply} {c : SeLe4n.T
         fun k tx hx => let ⟨ty, hy, hRw⟩ := tB k tx hx; ⟨ty, hy, .of_bindingRewrite hRw⟩⟩
     have q1 := N.parts hR
     have q2 := (ReachFieldFrame.of_agreeOffReleaseLinks
-      (SchedContextOps.settleReturnedContext_agree st' (determineTargetCore st' c) sId)).parts q1.1
-    exact ⟨q2.1, q1.2.trans q2.2⟩
+      (SchedContextOps.settleReturnedContext_agree st' (determineTargetCore st' c) sId)).parts q1
+    exact q2
 
-/-- **The notification unbind read from a context's end keeps the wait rings and
-frames every budget**: the context's write is a reach-field frame, and the
+/-- **The notification unbind read from a context's end keeps the wait rings**:
+the context's write is a reach-field frame, and the
 notification's keeps its queue ends and is no thread. -/
 theorem unbindSchedContextNotification_rings {s : SystemState} (c : SeLe4n.SchedContextId)
     (hInv : s.objects.invExt) (hR : waitRingsConsistent s) :
-    waitRingsConsistent (unbindSchedContextNotification s c) ∧
-      timeoutBudgetFrame s (unbindSchedContextNotification s c) := by
+    waitRingsConsistent (unbindSchedContextNotification s c) := by
   have q := (ReachFieldFrame.updateSchedContext s c
     (fun c => { c with notificationCode := 0 }) hInv).parts hR
   rcases unbindSchedContextNotification_shape s c hInv with e | ⟨sc, -, e | ⟨n, ntfn, h1, e⟩⟩
-  · rw [e]; exact ⟨hR, fun _ tcb' hx => ⟨tcb', hx, rfl⟩⟩
+  · rw [e]; exact hR
   · rw [e]; exact q
   · rw [e]
     have hInv1 := SystemState.updateSchedContext_preserves_objects_invExt s c
@@ -1351,11 +1237,7 @@ theorem unbindSchedContextNotification_rings {s : SystemState} (c : SeLe4n.Sched
     have hNe : ∀ x, x ≠ n →
         (s1.objects.insert n (.notification { ntfn with schedContextCode := 0 }))[x]? = s1.objects[x]? :=
       fun x hx => ObjectStore.getElem?_insert_ne _ _ hx hInv1
-    refine ⟨waitRingsConsistent_of_queueEnds_write q.1 h1 hSelf rfl hNe,
-      fun tid tcb' hx => ?_⟩
-    by_cases hk : tid.toObjId = n
-    · rw [hk, hSelf] at hx; cases hx
-    · rw [hNe _ hk] at hx; exact q.2 tid tcb' hx
+    exact waitRingsConsistent_of_queueEnds_write q h1 hSelf rfl hNe
 
 /-- **What each step of a finalisation carries**: the IPC bundle, the object
 table's well-formedness, the notification queues, the
@@ -1370,7 +1252,7 @@ namespace finaliseStepInvariant
 
 theorem of_ipcReachable {st : SystemState} (h : ipcReachable st)
     (hW : lentContextHeadsLenderFrame st) : finaliseStepInvariant st :=
-  ⟨h.1, h.2.1, h.2.2.2.1, h.2.2.2.2.1, hW, h.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, hW, h.2.2.2.2⟩
 
 /-- The lent-context fact it carries. -/
 theorem lent {s : SystemState} (h : finaliseStepInvariant s) : lentContextHeadsLenderFrame s :=
@@ -1404,96 +1286,90 @@ theorem loan_of_frame {s s' : SystemState} (h : finaliseStepInvariant s) (F : Fi
     lentContextHeadsLenderFrame s' :=
   h.lent.of_loanWrite F.loan
 
-/-- An endpoint waiter's cancel carries it, and frames every budget. -/
+/-- An endpoint waiter's cancel carries it. -/
 theorem endpointCancel {s : SystemState} {e : SeLe4n.ObjId} {ep : Endpoint}
     {t : SeLe4n.ThreadId} {tcb : TCB} (h : finaliseStepInvariant s)
     (hE : s.getEndpoint? e = some ep) (hH : ep.waitHead = some t)
     (hT : s.getTcb? t = some tcb) (hC : endpointWaiterCancellable s e t tcb = true) :
-    finaliseStepInvariant (storeEndpointWaiterCancelled s e t tcb.pendingFault.isSome) ∧
-      timeoutBudgetFrame s (storeEndpointWaiterCancelled s e t tcb.pendingFault.isSome) :=
+    finaliseStepInvariant (storeEndpointWaiterCancelled s e t tcb.pendingFault.isSome) :=
   have r := storeEndpointWaiterCancelled_preserves_reachableParts s e ep t tcb h.2.1
     hE hH hT hC h.2.2.1 h.refined _
   have F := FinaliseFrame.storeEndpointWaiterCancelled s e t _ h.2.1
-  ⟨⟨storeEndpointWaiterCancelled_preserves_ipcInvariantFull s e ep t tcb h.2.1 h.1 hE hT hC _,
-    F.invExt, r.1, h.chain_of_frame F, h.loan_of_frame F,
+  ⟨storeEndpointWaiterCancelled_preserves_ipcInvariantFull s e ep t tcb h.2.1 h.1 hE hT hC _,
+    F.invExt, r, h.chain_of_frame F, h.loan_of_frame F,
     h.refined_of_entry (storeEndpointWaiterCancelled_runQueueEntryStage s e ep t tcb hE hH hT hC
-      h.2.2.1 _)⟩, r.2⟩
+      h.2.2.1 _)⟩
 
-/-- A notification waiter's cancel carries it, and frames every budget. -/
+/-- A notification waiter's cancel carries it. -/
 theorem notificationCancel {s : SystemState} {n : SeLe4n.ObjId} {ntfn : Notification}
     {t : SeLe4n.ThreadId} {tcb : TCB} (h : finaliseStepInvariant s)
     (hN : s.getNotification? n = some ntfn)
     (hT : s.getTcb? t = some tcb) (hC : notificationWaiterCancellable s n t tcb = true) :
-    finaliseStepInvariant (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking s t tcb) t) ∧
-      timeoutBudgetFrame s (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking s t tcb) t) :=
+    finaliseStepInvariant (wakeCancelledWaiter (Lifecycle.Suspend.cancelIpcBlocking s t tcb) t) :=
   have r := notificationWaiterCancel_preserves_reachableParts s n ntfn t tcb h.2.1 hN hT hC
     h.2.2.1 h.refined
   have hF := FinaliseFrame.notificationCancel s t tcb n h.2.1
     (notificationWaiterCancellable_blocked hC)
   have F := hF.trans (FinaliseFrame.wakeCancelledWaiter _ t hF.invExt)
-  ⟨⟨notificationWaiterCancel_preserves_ipcInvariantFull s n t tcb h.2.1 h.1 hT hC,
-    F.invExt, r.1, h.chain_of_frame F, h.loan_of_frame F,
-    h.refined_of_stage (notificationWaiterCancel_runQueueStage s n t tcb hT hC h.2.2.1)⟩, r.2⟩
+  ⟨notificationWaiterCancel_preserves_ipcInvariantFull s n t tcb h.2.1 h.1 hT hC,
+    F.invExt, r, h.chain_of_frame F, h.loan_of_frame F,
+    h.refined_of_stage (notificationWaiterCancel_runQueueStage s n t tcb hT hC h.2.2.1)⟩
 
-/-- The unbind carries it, and frames every budget. -/
+/-- The unbind carries it. -/
 theorem unbind {s : SystemState} {n : SeLe4n.ObjId} {ntfn : Notification} {t : SeLe4n.ThreadId}
     (h : finaliseStepInvariant s) (hN : s.getNotification? n = some ntfn)
     (hBt : ntfn.boundTCB = some t)
     (hCode : boundNotificationCodeOf s t = n.word) (hIn : unbindNotificationInPlace s t = true) :
-    finaliseStepInvariant (storeUnbindNotification s t n) ∧
-      timeoutBudgetFrame s (storeUnbindNotification s t n) :=
+    finaliseStepInvariant (storeUnbindNotification s t n) :=
   have r := storeUnbindNotification_preserves_reachableParts s n ntfn t h.2.1 hN h.2.2.1
   have F := FinaliseFrame.storeUnbindNotification s t n h.2.1
-  ⟨⟨storeUnbindNotification_preserves_ipcInvariantFull s n t h.2.1 h.1 hCode hIn,
-    F.invExt, r.1, h.chain_of_frame F, h.loan_of_frame F,
+  ⟨storeUnbindNotification_preserves_ipcInvariantFull s n t h.2.1 h.1 hCode hIn,
+    F.invExt, r, h.chain_of_frame F, h.loan_of_frame F,
     h.refined_of_entry (finaliseUnbindStep_runQueueEntryStage s n s ntfn t (entryRefl s) hN hBt
-      hCode hIn)⟩, r.2⟩
+      hCode hIn)⟩
 
 /-- A context's release of its holder — the thread's own unbind among them —
-carries it, and frames every budget. -/
+carries it. -/
 theorem release {s s' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {sc : SchedContext}
     {x : SeLe4n.ObjId} (h : finaliseStepInvariant s) (hT : s.getTcb? t = some tcb)
     (hS : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.word⟩ = true)
     (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true)
     (hOk : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s') :
-    finaliseStepInvariant s' ∧ timeoutBudgetFrame s s' :=
+    finaliseStepInvariant s' :=
   have hI := finaliseScReleaseStep_keepsIpcInvariantFull s s' t tcb sc x ⟨h.1, h.2.1⟩ hT hS
     hSc hB hOk
   have r := (cancelBoundDonationOnCore_reachFieldFrame h.2.1 hOk).parts h.2.2.1
-  ⟨⟨hI.1, hI.2, r.1, h.chain_of_frame (FinaliseFrame.cancelBoundDonationOnCore h.2.1 hOk),
+  ⟨hI.1, hI.2, r, h.chain_of_frame (FinaliseFrame.cancelBoundDonationOnCore h.2.1 hOk),
     h.loan_of_frame (FinaliseFrame.cancelBoundDonationOnCore h.2.1 hOk),
-    h.refined_of_stage (cancelBoundDonationOnCore_runQueueStage hOk)⟩, r.2⟩
+    h.refined_of_stage (cancelBoundDonationOnCore_runQueueStage hOk)⟩
 
-/-- A context's deschedule of its holder carries it, and frames every budget:
+/-- A context's deschedule of its holder carries it:
 the dequeue wherever the holder is placed. -/
 theorem deschedule {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     (h : finaliseStepInvariant s) (hT : s.getTcb? t = some tcb) (hS : tcb.ipcStateCode = 0)
     (hId : isIdleThreadId t = false) :
-    finaliseStepInvariant (descheduleAtPlacement s t) ∧
-      timeoutBudgetFrame s (descheduleAtPlacement s t) :=
+    finaliseStepInvariant (descheduleAtPlacement s t) :=
   have hF := finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hId
   have r := (ReachFieldFrame.descheduleAtPlacement s t h.refined).parts h.2.2.1
-  ⟨⟨hF.1, hF.2, r.1, h.chain_of_frame (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) h.2.1),
+  ⟨hF.1, hF.2, r, h.chain_of_frame (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) h.2.1),
     h.loan_of_frame (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) h.2.1),
-    h.refined_of_stage (descheduleAt_runQueueStage s t _)⟩, r.2⟩
+    h.refined_of_stage (descheduleAt_runQueueStage s t _)⟩
 
-/-- A thread's notification cancel, before any wake, carries it, and frames
-every budget. -/
+/-- A thread's notification cancel, before any wake, carries it. -/
 theorem cancel {s : SystemState} {n : SeLe4n.ObjId} {t : SeLe4n.ThreadId} {tcb : TCB}
     {ntfn : Notification} (h : finaliseStepInvariant s) (hT : s.getTcb? t = some tcb)
     (hI : tcb.ipcState = .blockedOnNotification n) (hN : s.getNotification? n = some ntfn)
     (hC : notificationWaiterCancellable s n t tcb = true) :
-    finaliseStepInvariant (Lifecycle.Suspend.cancelIpcBlocking s t tcb) ∧
-      timeoutBudgetFrame s (Lifecycle.Suspend.cancelIpcBlocking s t tcb) :=
+    finaliseStepInvariant (Lifecycle.Suspend.cancelIpcBlocking s t tcb) :=
   have hF := finaliseNotificationCancelStep_keepsIpcInvariantFull s n t tcb ntfn ⟨h.1, h.2.1⟩
     hT hI hN hC
   have r := notificationCancel_preserves_reachableParts s n ntfn t tcb h.2.1 hN hT hI
     h.2.2.1
-  ⟨⟨hF.1, hF.2, r.1, h.chain_of_frame (FinaliseFrame.notificationCancel s t tcb n h.2.1 hI),
+  ⟨hF.1, hF.2, r, h.chain_of_frame (FinaliseFrame.notificationCancel s t tcb n h.2.1 hI),
     h.loan_of_frame (FinaliseFrame.notificationCancel s t tcb n h.2.1 hI),
     h.refined_of_entry (finaliseNotificationCancelStep_runQueueEntryStage s s n t tcb (entryRefl s)
-      h.2.2.1 hT hI)⟩, r.2⟩
+      h.2.2.1 hT hI)⟩
 
 /-- A thread's endpoint cancel, before any wake, carries it, and frames every
 budget. -/
@@ -1501,47 +1377,44 @@ theorem endpointBlockedCancel {s : SystemState} {e : SeLe4n.ObjId} {q : Bool}
     {t : SeLe4n.ThreadId} {ep : Endpoint} {tcb : TCB} (h : finaliseStepInvariant s)
     (hT : s.getTcb? t = some tcb) (hE : s.getEndpoint? e = some ep)
     (hC : endpointBlockedCancellable s e q t ep tcb = true) :
-    finaliseStepInvariant (storeEndpointBlockedCancelled s e q t ep) ∧
-      timeoutBudgetFrame s (storeEndpointBlockedCancelled s e q t ep) :=
+    finaliseStepInvariant (storeEndpointBlockedCancelled s e q t ep) :=
   have hF := finaliseEndpointCancelStep_keepsIpcInvariantFull s e q t ep tcb ⟨h.1, h.2.1⟩ hT hE hC
   have r := storeEndpointBlockedCancelled_preserves_reachableParts s e q t ep tcb h.2.1 hT hE hC
     h.2.2.1
   have F := FinaliseFrame.storeEndpointBlockedCancelled s e q t ep h.2.1
-  ⟨⟨hF.1, hF.2, r.1, h.chain_of_frame F, h.loan_of_frame F,
+  ⟨hF.1, hF.2, r, h.chain_of_frame F, h.loan_of_frame F,
     h.refined_of_entry (finaliseEndpointCancelStep_runQueueEntryStage s s e q t ep tcb (entryRefl s)
-      h.2.2.1 hT hE hC)⟩, r.2⟩
+      h.2.2.1 hT hE hC)⟩
 
-/-- A finalised thread's suspend carries it, and frames every budget: the
+/-- A finalised thread's suspend carries it: the
 deschedule wherever it is placed, then the inactive mark. -/
 theorem suspend {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     (h : finaliseStepInvariant s) (hT : s.getTcb? t = some tcb) (hS : tcb.ipcStateCode = 0)
     (hI : tcb.threadState ≠ .Inactive ∨ tcb.pendingMessage.isSome = true)
     (hId : isIdleThreadId t = false) :
-    finaliseStepInvariant ((descheduleAtPlacement s t).updateTcb t finalisedSuspendMark) ∧
-      timeoutBudgetFrame s ((descheduleAtPlacement s t).updateTcb t finalisedSuspendMark) :=
+    finaliseStepInvariant ((descheduleAtPlacement s t).updateTcb t finalisedSuspendMark) :=
   have hF := finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hI hId
   have hD := (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) h.2.1).invExt
   have r := ((ReachFieldFrame.descheduleAtPlacement s t h.refined).trans
     (ReachFieldFrame.updateTcb (descheduleAtPlacement s t) t
       (f := finalisedSuspendMark) hD
-      (fun _ => ⟨rfl, .refl _, rfl, rfl⟩))).parts h.2.2.1
-  ⟨⟨hF.1, hF.2, r.1, h.chain_of_frame (FinaliseFrame.suspend s t h.2.1),
+      (fun _ => ⟨rfl, .refl _, rfl⟩))).parts h.2.2.1
+  ⟨hF.1, hF.2, r, h.chain_of_frame (FinaliseFrame.suspend s t h.2.1),
     h.loan_of_frame (FinaliseFrame.suspend s t h.2.1),
-    h.refined_of_entry (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId)⟩, r.2⟩
+    h.refined_of_entry (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId)⟩
 
 /-- The release of every core's hold on a thread carries it, and frames every
 budget: it writes no object. -/
 theorem releaseCores {s : SystemState} (t : SeLe4n.ThreadId) (h : finaliseStepInvariant s) :
-    finaliseStepInvariant (finaliseThreadReleaseCores s t) ∧
-      timeoutBudgetFrame s (finaliseThreadReleaseCores s t) :=
+    finaliseStepInvariant (finaliseThreadReleaseCores s t) :=
   have hF := finaliseReleaseStep_keepsIpcInvariantFull s t ⟨h.1, h.2.1⟩
   have r := (ReachFieldFrame.of_objects_eq (st := s) (st' := finaliseThreadReleaseCores s t)
     (finaliseThreadReleaseCores_objects s t)).parts h.2.2.1
-  ⟨⟨hF.1, hF.2, r.1, h.chain_of_frame (FinaliseFrame.releaseCores s t h.2.1),
+  ⟨hF.1, hF.2, r, h.chain_of_frame (FinaliseFrame.releaseCores s t h.2.1),
     h.loan_of_frame (FinaliseFrame.releaseCores s t h.2.1),
-    h.refined_of_entry (finaliseReleaseStep_runQueueEntryStage s s t (entryRefl s))⟩, r.2⟩
+    h.refined_of_entry (finaliseReleaseStep_runQueueEntryStage s s t (entryRefl s))⟩
 
-/-- A context's reply-stack unlink carries it, and frames every budget: a reply
+/-- A context's reply-stack unlink carries it: a reply
 and a context rewritten, neither read by the queues or the budgets; the chains
 by `finaliseUnstack_preserves_donationChainWellFormed`. -/
 theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId} {sc : SchedContext}
@@ -1551,19 +1424,18 @@ theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId} {sc : SchedContext}
     (hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1))
     {s₀ : SystemState} (h₀ : finaliseStepInvariant s₀) (hA : schedContextFinaliseAdmitted s₀ x = true)
     (hS₀ : s = finaliseSchedContextUnbind (finaliseSchedContextDeschedule s₀ x) x) :
-    finaliseStepInvariant (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) ∧
-      timeoutBudgetFrame s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) :=
+    finaliseStepInvariant (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) :=
   have hI := finaliseUnstackStep_keepsIpcInvariantFull s s1 x sc rid r ⟨h.1, h.2.1⟩ hSc hRep hR hN
     hS s₀ ⟨h₀.1, h₀.2.1⟩ hA hS₀
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2.1 hS
   have q := ((ReachFieldFrame.storeReplyOver h.2.1
     ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) hS).trans
     (ReachFieldFrame.updateSchedContext s1 ⟨x.word⟩ _ hI1)).parts h.2.2.1
-  ⟨⟨hI.1, hI.2, q.1, finaliseUnstack_preserves_donationChainWellFormed h.2.1 h.2.2.2.1 hSc hR hN hS,
+  ⟨hI.1, hI.2, q, finaliseUnstack_preserves_donationChainWellFormed h.2.1 h.2.2.2.1 hSc hR hN hS,
     finaliseUnstack_keepsLentContextHeads h.2.1 h.1.donationOwnerValid h.lent hSc
       (finaliseSchedContextUnbind_released h₀.2.1 hA (hS₀ ▸ hSc)) hR hN hS,
     h.refined_of_stage ((storeObject_replyOver_runQueueStage hR hS).trans
-      (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _))⟩, q.2⟩
+      (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _))⟩
 
 /-- WS-WQ WQ3.3: **a reply cancel's deschedule of the holder it unbound is a run
 write**: from a state whose run queues are refined, the deschedule rewrites the
@@ -1586,7 +1458,7 @@ theorem _root_.SeLe4n.Kernel.NtfnFrame.cancelIpcBlockingReclaimed_of_finalisable
     (hRings : waitRingsConsistent s) (hR : s.runQueueRefined)
     (hT : s.getTcb? c = some t) (hF : replyCallerFinalisable s x r c t = true) :
     NtfnFrame s (cancelIpcBlockingReclaimed c t s) := by
-  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, -, -, -⟩ := replyCallerFinalisable_parts hF
   have hTo := (SystemState.getTcb?_eq_some_iff s c t).mp hT
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
   have g0 := FinaliseFrameAny.returnDonationToCancelledCaller s c t hInv
@@ -1619,8 +1491,7 @@ theorem _root_.SeLe4n.Kernel.NtfnFrame.cancelIpcBlockingReclaimed_of_finalisable
         ((cancelIpcBlockingMigrated_runQueueStage s c t hRings
           (cancelVictimWaits.of_getTcb hT)).1.links hInv hR).2))
 
-/-- A reply's caller cancel carries it, and frames
-every budget.  A head reply's cancel first hands the caller's reservation back
+/-- A reply's caller cancel carries it.  A head reply's cancel first hands the caller's reservation back
 (seL4 MCS's `reply_pop`): a context, the stack's replies and two threads'
 binding codes written (`NtfnFrame.returnDonationToCancelledCaller`), the chains
 kept (`returnDonationToCancelledCaller_preserves_donationChainWellFormed`) and
@@ -1635,11 +1506,9 @@ theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Threa
     (hC : SeLe4n.ThreadId.linkIs r.callerCode c = true) (hT : s.getTcb? c = some t)
     (hF : replyCallerFinalisable s x r c t = true) :
     finaliseStepInvariant
-        (cancelIpcBlockingReclaimed c t s) ∧
-      timeoutBudgetFrame s
         (cancelIpcBlockingReclaimed c t s) := by
   have hI := finaliseReplyStep_keepsIpcInvariantFull s x r c t ⟨h.1, h.2.1, h.lent⟩ hX hC hT hF
-  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, hRO, -, -⟩ := replyCallerFinalisable_parts hF
   have hTo := (SystemState.getTcb?_eq_some_iff s c t).mp hT
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
   have q := (NtfnFrame.cancelIpcBlockingReclaimed_of_finalisable h.2.1 h.2.2.1 h.refined hT
@@ -1729,25 +1598,25 @@ theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Threa
     donationChainWellFormed_of_frame (finaliseWrite.donationChainFrame (.of_agreeOffRunLinks hAgM))
       (donationChainWellFormed_of_frame (finaliseWrite.donationChainFrame
         (.of_agreeOffReleaseLinks (cancelIpcBlockingMigrated_agree c t s))) hC4)
-  exact ⟨⟨hI.1, hI.2.1, q.1, hCM, hI.2.2,
-    h.refined_of_entry (finaliseReplyStep_runQueueEntryStage s s c t (entryRefl s) h.2.2.1 hT)⟩, q.2⟩
+  exact ⟨hI.1, hI.2.1, q, hCM, hI.2.2,
+    h.refined_of_entry (finaliseReplyStep_runQueueEntryStage s s c t (entryRefl s) h.2.2.1 hT)⟩
 
-/-- A stashed reply's unlink carries it, and frames every budget: the
+/-- A stashed reply's unlink carries it: the
 receiver's stash, a field neither the queues nor the budgets read, rewritten in
 its slot. -/
 theorem unstash {s s1 : SystemState} {tid : SeLe4n.ThreadId} {t : TCB} (x : SeLe4n.ObjId)
     (h : finaliseStepInvariant s) (hT : s.getTcb? tid = some t)
     (hC : SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.word⟩ = true)
     (e : s1 = s.updateTcb tid TCB.stashCleared) :
-    finaliseStepInvariant s1 ∧ timeoutBudgetFrame s s1 := by
+    finaliseStepInvariant s1 := by
   subst e
   have hI := finaliseUnstashStep_keepsIpcInvariantFull s _ x tid t ⟨h.1, h.2.1⟩ hT hC rfl
   have q := (ReachFieldFrame.updateTcb s tid (f := TCB.stashCleared) h.2.1
-    (fun _ => ⟨rfl, .refl _, rfl, rfl⟩)).parts h.2.2.1
-  exact ⟨⟨hI.1, hI.2, q.1, h.chain_of_frame (FinaliseFrame.updateTcb s tid _ h.2.1),
+    (fun _ => ⟨rfl, .refl _, rfl⟩)).parts h.2.2.1
+  exact ⟨hI.1, hI.2, q, h.chain_of_frame (FinaliseFrame.updateTcb s tid _ h.2.1),
     h.loan_of_frame (FinaliseFrame.updateTcb s tid _ h.2.1),
     h.refined_of_stage (SystemState.RunQueueStage.updateTcb s tid (f := TCB.stashCleared)
-      (fun _ _ => rfl))⟩, q.2⟩
+      (fun _ _ => rfl))⟩
 
 /-- **A reply's pop off a context no thread holds, and its settle, carry it**
 (WS-ZA ZA6.34): the bundle and the lent-context fact by the loan bundle's step
@@ -1762,19 +1631,17 @@ theorem unheld {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Thre
     (h : finaliseStepInvariant s) (hL : schedContextLinkInvariant s)
     (hX : s.getObject? x = some (.reply r)) (hT : s.getTcb? c = some t)
     (hA : replyUnheldPopAdmitted s x r c t = true) :
-    finaliseStepInvariant (finaliseReplyUnheldPop s r c) ∧
-      timeoutBudgetFrame s (finaliseReplyUnheldPop s r c) := by
+    finaliseStepInvariant (finaliseReplyUnheldPop s r c) := by
   have hB := finaliseUnheldStep_keepsFinaliseLoanBundle s x r c t ⟨h.1, h.2.1, h.lent⟩ hL hX hT hA
   have q := finaliseReplyUnheldPop_rings (r := r) (c := c) h.2.1 h.2.2.1
   have hRq := h.refined_of_stage (finaliseReplyUnheldPop_runQueueStage s r c)
   rcases finaliseReplyUnheldPop_cases s r c with e | ⟨sId, _, st', -, -, hPop, e⟩ |
       ⟨_, _, st', -, -, -, hPop, e⟩
-  · rw [e]; exact ⟨h, fun _ tcb' hx => ⟨tcb', hx, rfl⟩⟩
+  · rw [e]; exact h
   rotate_left
   · rw [e] at hB q hRq ⊢
-    exact ⟨⟨hB.1, hB.2.1, q.1,
-      severUnheldSchedContext_preserves_donationChainWellFormed h.2.1 h.2.2.2.1 hPop, hB.2.2, hRq⟩,
-      q.2⟩
+    exact ⟨hB.1, hB.2.1, q,
+      severUnheldSchedContext_preserves_donationChainWellFormed h.2.1 h.2.2.2.1 hPop, hB.2.2, hRq⟩
   · rw [e] at hB q hRq ⊢
     have hInv1 := (FinaliseFrameAny.returnUnheldSchedContext h.2.1 hPop).invExt
     have hCh1 := returnUnheldSchedContext_preserves_donationChainWellFormed h.2.1 h.2.2.2.1 hPop
@@ -1782,9 +1649,9 @@ theorem unheld {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Thre
       (SchedContextOps.settleReturnedContext_releaseOnlyWrite st' (determineTargetCore st' c) sId)
       (SchedContextOps.settleReturnedContext_agree _ _ _)
       (SchedContextOps.settleReturnedContext_objects_invExt _ _ _ hInv1)
-    exact ⟨⟨hB.1, hB.2.1, q.1,
+    exact ⟨hB.1, hB.2.1, q,
       donationChainWellFormed_of_frame (finaliseWrite.donationChainFrame F.write) hCh1, hB.2.2,
-      hRq⟩, q.2⟩
+      hRq⟩
 
 /-- **The thread-side cut keeps what the reachable parts read of every thread**
 (WS-ZA ZA6.34): the reply stored over itself, the context's head, a
@@ -1806,18 +1673,17 @@ theorem _root_.SeLe4n.Kernel.ReachFieldFrame.cutCancelledCallerHead (s : SystemS
       ⟨by rw [markKeyChangeFrom_objects]; exact hI1,
         (h0.2.trans (ReachFieldFrame.updateTcb s0 holder
           (f := fun t => { t with scBindingOwnerCode := 0 }) h0.1
-          (fun _ => ⟨rfl, .refl _, rfl, rfl⟩))).trans
+          (fun _ => ⟨rfl, .refl _, rfl⟩))).trans
           (ReachFieldFrame.of_objects_eq (markKeyChangeFrom_objects _ _ _))⟩)
     s t ⟨hInv, ReachFieldFrame.of_objects_eq rfl⟩).2
 
-/-- **The thread-side cut carries it, and frames every budget** (WS-ZA ZA6.34):
+/-- **The thread-side cut carries it** (WS-ZA ZA6.34):
 the bundle and the lent-context fact by the loan bundle's cut
 (`cutCancelledCallerHead_preserves_finaliseLoanBundle`), the notification
 queues and the budgets by its reach frame, and the
 chains by the head cut's (`cutHeadFrameKeepingContext_preserves_donationChainWellFormed`). -/
 theorem cut {s : SystemState} (t : TCB) (h : finaliseStepInvariant s) :
-    finaliseStepInvariant (Lifecycle.Suspend.cutCancelledCallerHead s t) ∧
-      timeoutBudgetFrame s (Lifecycle.Suspend.cutCancelledCallerHead s t) :=
+    finaliseStepInvariant (Lifecycle.Suspend.cutCancelledCallerHead s t) :=
   have B := cutCancelledCallerHead_preserves_finaliseLoanBundle s t ⟨h.1, h.2.1, h.lent⟩
   have q := (ReachFieldFrame.cutCancelledCallerHead s t h.2.1).parts h.2.2.1
   have hCh : donationChainWellFormed (Lifecycle.Suspend.cutCancelledCallerHead s t) := by
@@ -1828,42 +1694,29 @@ theorem cut {s : SystemState} (t : TCB) (h : finaliseStepInvariant s) :
       · exact h.2.2.2.1
       · exact cutHeadFrameKeepingContext_preserves_donationChainWellFormed _ _ h.2.1 h.2.2.2.1
     · exact h.2.2.2.1
-  ⟨⟨B.1, B.2.1, q.1, hCh, B.2.2, h.refined_of_stage (cutCancelledCallerHead_runQueueStage s t)⟩,
-    q.2⟩
+  ⟨B.1, B.2.1, q, hCh, B.2.2, h.refined_of_stage (cutCancelledCallerHead_runQueueStage s t)⟩
 
-/-- WS-ZA ZA6.6: a yield step carries it, and frames every budget: the yield
+/-- WS-ZA ZA6.6: a yield step carries it: the yield
 codes, a context's consumed count and a yielder's three return registers. -/
 theorem yieldStep {s s' : SystemState} (h : finaliseStepInvariant s)
     (hI : ipcInvariantFull s') (R : ReachFieldFrame s s') (F : FinaliseFrame s s')
     (S : SystemState.RunQueueStage s s') :
-    finaliseStepInvariant s' ∧ timeoutBudgetFrame s s' :=
+    finaliseStepInvariant s' :=
   have q := R.parts h.2.2.1
-  ⟨⟨hI, F.invExt, q.1, h.chain_of_frame F, h.loan_of_frame F, h.refined_of_stage S⟩, q.2⟩
+  ⟨hI, F.invExt, q, h.chain_of_frame F, h.loan_of_frame F, h.refined_of_stage S⟩
 
-/-- The notification unbind read from a context's end carries it, and frames
-every budget: the context's write is a reach-field frame, and the
+/-- The notification unbind read from a context's end carries it: the context's write is a reach-field frame, and the
 notification's keeps its queue ends and is no thread. -/
 theorem notificationLink {s : SystemState} (h : finaliseStepInvariant s)
     (c : SeLe4n.SchedContextId) :
-    finaliseStepInvariant (unbindSchedContextNotification s c) ∧
-      timeoutBudgetFrame s (unbindSchedContextNotification s c) :=
+    finaliseStepInvariant (unbindSchedContextNotification s c) :=
   have F := FinaliseFrame.unbindSchedContextNotification s c h.2.1
   have hP := unbindSchedContextNotification_rings c h.2.1 h.2.2.1
-  ⟨⟨unbindSchedContextNotification_preserves_ipcInvariantFull s c h.2.1 h.1, F.invExt, hP.1,
+  ⟨unbindSchedContextNotification_preserves_ipcInvariantFull s c h.2.1 h.1, F.invExt, hP,
     h.chain_of_frame F, h.loan_of_frame F,
-    h.refined_of_stage (unbindSchedContextNotification_runQueueStage s c)⟩, hP.2⟩
+    h.refined_of_stage (unbindSchedContextNotification_runQueueStage s c)⟩
 
 end finaliseStepInvariant
-
-/-- **The finalisation's timeout-budget checks refuse no reachable thread**: no
-reachable thread holds a timeout budget (`allTimeoutBudgetsNone`, a conjunct of
-`ipcReachable`, since no transition writes one), so the clause of
-`threadFinaliseAdmitted` and of `endpointBlockedCancellable` that reads it holds
-of every thread a reachable state stores. -/
-theorem timeoutBudget_isNone_of_ipcReachable {st : SystemState} (h : ipcReachable st)
-    {tid : SeLe4n.ThreadId} {t : TCB} (hT : st.getTcb? tid = some t) :
-    t.timeoutBudget.isNone = true := by
-  rw [h.2.2.1 tid t ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)]; rfl
 
 /-- WS-WQ WQ3.3: the wait rings and the run-queue stage from `st`, carried
 together through a finalisation's walk. -/
@@ -1900,68 +1753,68 @@ theorem finaliseRingsStage_cases (st : SystemState) (hInv : st.objects.invExt)
     fun _ h => (h.1.links hInv hR).2
   exact ⟨(fun e s ep t tcb h hE hH hT hC =>
       ⟨(storeEndpointWaiterCancelled_preserves_reachableParts s e ep t tcb (inv s h.2) hE hH hT
-          hC h.1 (rq s h.2) _).1,
+          hC h.1 (rq s h.2) _),
         h.2.trans (storeEndpointWaiterCancelled_runQueueEntryStage s e ep t tcb hE hH hT hC h.1 _)⟩),
     (fun n s ntfn t tcb h hN _ hT hC =>
       ⟨(notificationWaiterCancel_preserves_reachableParts s n ntfn t tcb (inv s h.2) hN hT hC
-          h.1 (rq s h.2)).1,
+          h.1 (rq s h.2)),
         h.2.trans (notificationWaiterCancel_runQueueStage s n t tcb hT hC h.1).entry⟩),
     (fun n s ntfn t h hN hBt hCode hIn =>
-      ⟨(storeUnbindNotification_preserves_reachableParts s n ntfn t (inv s h.2) hN h.1).1,
+      ⟨(storeUnbindNotification_preserves_reachableParts s n ntfn t (inv s h.2) hN h.1),
         finaliseUnbindStep_runQueueEntryStage st n s ntfn t h.2 hN hBt hCode hIn⟩),
     (fun s t _ h _ _ _ =>
-      ⟨((ReachFieldFrame.descheduleAtPlacement s t (rq s h.2)).parts h.1).1,
+      ⟨((ReachFieldFrame.descheduleAtPlacement s t (rq s h.2)).parts h.1),
         h.2.trans (descheduleAt_runQueueStage s t _).entry⟩),
     (fun s s' t tcb sc x h hT hS hSc hB hOk =>
-      ⟨((cancelBoundDonationOnCore_reachFieldFrame (inv s h.2) hOk).parts h.1).1,
+      ⟨((cancelBoundDonationOnCore_reachFieldFrame (inv s h.2) hOk).parts h.1),
         finaliseScReleaseStep_runQueueEntryStage st s s' t tcb sc x h.2 hT hS hSc hB hOk⟩),
     (fun s n t tcb ntfn h hT hI hN _ =>
-      ⟨(notificationCancel_preserves_reachableParts s n ntfn t tcb (inv s h.2) hN hT hI h.1).1,
+      ⟨(notificationCancel_preserves_reachableParts s n ntfn t tcb (inv s h.2) hN hT hI h.1),
         finaliseNotificationCancelStep_runQueueEntryStage st s n t tcb h.2 h.1 hT hI⟩),
     (fun s e q t ep tcb h hT hE hC =>
       ⟨(storeEndpointBlockedCancelled_preserves_reachableParts s e q t ep tcb (inv s h.2) hT hE hC
-          h.1).1,
+          h.1),
         finaliseEndpointCancelStep_runQueueEntryStage st s e q t ep tcb h.2 h.1 hT hE hC⟩),
     (fun s t tcb h hT hS hI hId =>
       ⟨(((ReachFieldFrame.descheduleAtPlacement s t (rq s h.2)).trans
           (ReachFieldFrame.updateTcb (descheduleAtPlacement s t) t (f := finalisedSuspendMark)
             (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) (inv s h.2)).invExt
-            (fun _ => ⟨rfl, .refl _, rfl, rfl⟩))).parts h.1).1,
+            (fun _ => ⟨rfl, .refl _, rfl⟩))).parts h.1),
         finaliseSuspendStep_runQueueEntryStage st s t tcb h.2 hT hS hI hId⟩),
     (fun s t h =>
       ⟨((ReachFieldFrame.of_objects_eq (st := s) (st' := finaliseThreadReleaseCores s t)
-          (finaliseThreadReleaseCores_objects s t)).parts h.1).1,
+          (finaliseThreadReleaseCores_objects s t)).parts h.1),
         finaliseReleaseStep_runQueueEntryStage st s t h.2⟩),
     (fun s s1 x _ _ _ h _ _ hR' _ hS _ _ _ _ =>
       ⟨(((ReachFieldFrame.storeReplyOver (inv s h.2)
           ((SystemState.getReply?_eq_some_iff _ _ _).mp hR') hS).trans
           (ReachFieldFrame.updateSchedContext s1 ⟨x.word⟩ _
-            (storeObject_preserves_objects_invExt s s1 _ _ (inv s h.2) hS))).parts h.1).1,
+            (storeObject_preserves_objects_invExt s s1 _ _ (inv s h.2) hS))).parts h.1),
         h.2.trans ((storeObject_replyOver_runQueueStage hR' hS).trans
           (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)).entry⟩),
     (fun s _ _ c t h _ _ hT hF =>
       ⟨((NtfnFrame.cancelIpcBlockingReclaimed_of_finalisable (inv s h.2) h.1 (rq s h.2) hT
-          hF).parts h.1).1,
+          hF).parts h.1),
         finaliseReplyStep_runQueueEntryStage st s c t h.2 h.1 hT⟩),
     (fun s _ _ tid _ h _ _ e => e ▸
       ⟨((ReachFieldFrame.updateTcb s tid (f := TCB.stashCleared) (inv s h.2)
-          (fun _ => ⟨rfl, .refl _, rfl, rfl⟩)).parts h.1).1,
+          (fun _ => ⟨rfl, .refl _, rfl⟩)).parts h.1),
         h.2.trans (SystemState.RunQueueStage.updateTcb s tid (f := TCB.stashCleared)
           (fun _ _ => rfl)).entry⟩),
     ⟨fun s t h =>
-      ⟨((ReachFieldFrame.cancelYieldTo s t (inv s h.2)).parts h.1).1,
+      ⟨((ReachFieldFrame.cancelYieldTo s t (inv s h.2)).parts h.1),
         h.2.trans (SystemState.cancelYieldTo_runQueueStage s t).entry⟩,
      fun s c h =>
-      ⟨((ReachFieldFrame.completeYieldFrom s c (inv s h.2)).parts h.1).1,
+      ⟨((ReachFieldFrame.completeYieldFrom s c (inv s h.2)).parts h.1),
         h.2.trans (SystemState.completeYieldFrom_runQueueStage s c).entry⟩⟩,
     (fun s _ r c _ h _ _ _ _ =>
-      ⟨(finaliseReplyUnheldPop_rings (r := r) (c := c) (inv s h.2) h.1).1,
+      ⟨(finaliseReplyUnheldPop_rings (r := r) (c := c) (inv s h.2) h.1),
         h.2.trans (finaliseReplyUnheldPop_runQueueStage s r c).entry⟩),
     (fun s _ _ _ t h _ _ _ _ =>
-      ⟨((ReachFieldFrame.cutCancelledCallerHead s t (inv s h.2)).parts h.1).1,
+      ⟨((ReachFieldFrame.cutCancelledCallerHead s t (inv s h.2)).parts h.1),
         h.2.trans (cutCancelledCallerHead_runQueueStage s t).entry⟩),
     (fun s c h =>
-      ⟨(unbindSchedContextNotification_rings c (inv s h.2) h.1).1,
+      ⟨(unbindSchedContextNotification_rings c (inv s h.2) h.1),
         h.2.trans (unbindSchedContextNotification_runQueueStage s c).entry⟩)⟩
 
 /-- **The finalisation is a kernel entry's worth of run-queue steps, and keeps the
@@ -2007,66 +1860,49 @@ theorem finaliseFinalObject_preserves_ipcReachable (target : UInt64) {st : Syste
     (h : ipcReachable st) (hW : lentContextHeadsLenderFrame st)
     (hL : schedContextLinkInvariant st) :
     ipcReachable (finaliseFinalObject target st) := by
-  obtain ⟨⟨⟨hFull', hInv', hNC', hCh', -⟩, hB'⟩, -, -⟩ := finaliseFinalObject_closed_linked
-    (fun s => finaliseStepInvariant s ∧ timeoutBudgetFrame st s)
+  obtain ⟨⟨hFull', hInv', hNC', hCh', -⟩, -, -⟩ := finaliseFinalObject_closed_linked
+    (fun s => finaliseStepInvariant s)
     (fun _ _ _ _ _ h hE hH hT hC =>
-      have r := h.1.endpointCancel hE hH hT hC
-      ⟨r.1, h.2.trans r.2⟩)
+      h.endpointCancel hE hH hT hC)
     (fun _ _ _ _ _ h hN _ hT hC =>
-      have r := h.1.notificationCancel hN hT hC
-      ⟨r.1, h.2.trans r.2⟩)
+      h.notificationCancel hN hT hC)
     (fun _ _ _ _ h hN hBt hCode hIn =>
-      have r := h.1.unbind hN hBt hCode hIn
-      ⟨r.1, h.2.trans r.2⟩)
+      h.unbind hN hBt hCode hIn)
     (fun _ _ _ h hT hS hId =>
-      have r := h.1.deschedule hT hS hId
-      ⟨r.1, h.2.trans r.2⟩)
+      h.deschedule hT hS hId)
     (fun _ _ _ _ _ _ h hT hS hSc hB hOk =>
-      have r := h.1.release hT hS hSc hB hOk
-      ⟨r.1, h.2.trans r.2⟩)
+      h.release hT hS hSc hB hOk)
     (fun _ _ _ _ _ h hT hI hN hC =>
-      have r := h.1.cancel hT hI hN hC
-      ⟨r.1, h.2.trans r.2⟩)
+      h.cancel hT hI hN hC)
     (fun _ _ _ _ _ _ h hT hE hC =>
-      have r := h.1.endpointBlockedCancel hT hE hC
-      ⟨r.1, h.2.trans r.2⟩)
+      h.endpointBlockedCancel hT hE hC)
     (fun _ _ _ h hT hS hI hId =>
-      have r := h.1.suspend hT hS hI hId
-      ⟨r.1, h.2.trans r.2⟩)
+      h.suspend hT hS hI hId)
     (fun _ t h =>
-      have r := h.1.releaseCores t
-      ⟨r.1, h.2.trans r.2⟩)
+      h.releaseCores t)
     (fun _ _ _ _ _ _ h hSc hRep hR hN hS _ h₀ hA hS₀ =>
-      have r := h.1.unstack hSc hRep hR hN hS h₀.1 hA hS₀
-      ⟨r.1, h.2.trans r.2⟩)
+      h.unstack hSc hRep hR hN hS h₀ hA hS₀)
     (fun _ _ _ _ _ h hX hC hT hF =>
-      have r := h.1.reply hX hC hT hF
-      ⟨r.1, h.2.trans r.2⟩)
+      h.reply hX hC hT hF)
     (fun _ _ x _ _ h hT hC hS =>
-      have r := h.1.unstash x hT hC hS
-      ⟨r.1, h.2.trans r.2⟩)
+      h.unstash x hT hC hS)
     ⟨fun s t h =>
-      have r := h.1.yieldStep (cancelYieldTo_preserves_ipcInvariantFull s t h.1.2.1 h.1.1)
-        (ReachFieldFrame.cancelYieldTo s t h.1.2.1) (FinaliseFrame.cancelYieldTo s t h.1.2.1)
-        (SystemState.cancelYieldTo_runQueueStage s t)
-      ⟨r.1, h.2.trans r.2⟩,
+      h.yieldStep (cancelYieldTo_preserves_ipcInvariantFull s t h.2.1 h.1)
+        (ReachFieldFrame.cancelYieldTo s t h.2.1) (FinaliseFrame.cancelYieldTo s t h.2.1)
+        (SystemState.cancelYieldTo_runQueueStage s t),
      fun s c h =>
-      have r := h.1.yieldStep (completeYieldFrom_preserves_ipcInvariantFull s c h.1.2.1 h.1.1)
-        (ReachFieldFrame.completeYieldFrom s c h.1.2.1) (FinaliseFrame.completeYieldFrom s c h.1.2.1)
-        (SystemState.completeYieldFrom_runQueueStage s c)
-      ⟨r.1, h.2.trans r.2⟩⟩
+      h.yieldStep (completeYieldFrom_preserves_ipcInvariantFull s c h.2.1 h.1)
+        (ReachFieldFrame.completeYieldFrom s c h.2.1) (FinaliseFrame.completeYieldFrom s c h.2.1)
+        (SystemState.completeYieldFrom_runQueueStage s c)⟩
     (fun _ _ _ _ _ h _ hLk hX _ hT hA =>
-      have r := h.1.unheld hLk hX hT hA
-      ⟨r.1, h.2.trans r.2⟩)
+      h.unheld hLk hX hT hA)
     (fun _ _ _ _ t h _ _ _ _ =>
-      have r := h.1.cut t
-      ⟨r.1, h.2.trans r.2⟩)
+      h.cut t)
     (fun _ c h =>
-      have r := h.1.notificationLink c
-      ⟨r.1, h.2.trans r.2⟩)
-    target st ⟨.of_ipcReachable h hW, .refl st⟩ h.2.1 hL
-  exact ⟨hFull', hInv', allTimeoutBudgetsNone_of_frame hB' h.2.2.1, hNC', hCh',
-    ((finaliseFinalObject_runQueueEntryStage target st h.2.2.2.1).1 h.2.1 h.2.2.2.2.2).2⟩
+      h.notificationLink c)
+    target st (.of_ipcReachable h hW) h.2.1 hL
+  exact ⟨hFull', hInv', hNC', hCh',
+    ((finaliseFinalObject_runQueueEntryStage target st h.2.2.1).1 h.2.1 h.2.2.2.2).2⟩
 
 /-- WS-ZA ZA6.32: **a line's state change keeps the reachable state**: it writes
 the tree's issued lines and the mask, no object and no scheduler state. -/
@@ -2076,7 +1912,7 @@ theorem setIrqLineSignal_preserves_ipcReachable (st : SystemState) (line : Nat)
   have hO : (Architecture.setIrqLineSignal st line signal).objects = st.objects :=
     Architecture.setIrqLineSignal_objects st _ _
   exact ⟨ipcInvariantFull_of_getElem_eq (fun o => by rw [hO]) h.ipcInvariantFull,
-    by rw [hO]; exact h.objects_invExt, h.allTimeoutBudgetsNone,
+    by rw [hO]; exact h.objects_invExt,
     waitRingsConsistent_of_objects_eq hO h.waitRingsConsistent,
     donationChainWellFormed_of_frame ⟨fun o => by rw [hO], fun o => by rw [hO],
       fun o r' hr hc => ⟨r', by rw [← hO]; exact hr, hc⟩⟩ h.donationChainWellFormed,

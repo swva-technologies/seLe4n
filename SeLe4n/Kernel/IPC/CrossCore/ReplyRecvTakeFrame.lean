@@ -426,9 +426,11 @@ theorem deliverReplyRecvCapsFrame_getTcb?_ne (capInfo : Nat) (Y : SystemState)
     (c t : SeLe4n.ThreadId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badge : Option SeLe4n.Badge) (hNe : c.toObjId ≠ t.toObjId) :
     (deliverReplyRecvCapsFrame capInfo Y c layout rf len badge).getTcb? t = Y.getTcb? t := by
-  unfold deliverReplyRecvCapsFrame writeDeliveredFrameIfReady holdReplyRecvBody
+  unfold deliverReplyRecvCapsFrame writeDeliveredFrameIfReady
   split
-  · split <;> exact SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hNe
+  · split
+    · exact SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hNe
+    · rfl
   · rfl
 
 theorem SenderWordsKept.ipcBadgeView {t' t : TCB} (h : SenderWordsKept t' t) :
@@ -507,9 +509,7 @@ theorem deliverLongReplyRecvFrame_mapTcbInPlace (X : SystemState) (r s t : SeLe4
     · rw [overflowSlotsFrom_congr hA r 0 (overflowWordsOf len),
         SystemState.mapTcbInPlace_swap _ g _ (fun e => absurd e hNe),
         overflowCopyStore_mapTcbInPlace r s t g hg]
-    · unfold holdLongSendMessage longSendMessage
-      rw [hA.overflowRegsFrom s 0 (len - 4),
-        SystemState.mapTcbInPlace_swap _ g _ (fun e => absurd e hNe)]
+    · rfl
 
 end SeLe4n.Kernel
 
