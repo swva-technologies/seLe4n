@@ -986,7 +986,8 @@ theorem untypedRetypeFromCap_stepCovers (e : CoreId) {tid : SeLe4n.ThreadId}
       (fun {s} _ ut fi _ hP => (capabilityKeyFrame_of_objects_scheduler_eq
         (st' := untypedResetClear ut fi s) hP.1 rfl rfl).stepCovers rfl (banksKeptOffCore_of_eq rfl))
       (fun {s} src _ _ _ _ idx _ _ _ _ _ hP => (setCapFreeIndex_keyFrame s src idx hP.1).stepCovers
-        (by rw [setCapFreeIndex_machine]) (banksKeptOffCore_of_eq (by rw [setCapFreeIndex_machine])))
+        (by rw [setCapFreeIndex_machine]) (banksKeptOffCore_of_eq (by rw [setCapFreeIndex_machine]))
+        (hFp := by rw [setCapFreeIndex_machine]))
       hKeep
       (fun hP hF hC => (untypedRetypeObject_stepCovers e hP.1 hP.2.1 hP.2.2 hF hC).1)
       (fun {s} _ _ => { stepCovers_refl e s with }) hP0,
