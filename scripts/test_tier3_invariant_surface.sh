@@ -4902,7 +4902,7 @@ run_check "INVARIANT" rg -n '^theorem schedLockSet_cspaceRevokeCdtFinalising_cov
 # cancelAllSignals is substituted by it.
 run_check "INVARIANT" rg -n '^theorem cancelIpcBlocking_notification_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n 'cancelIpcBlocking_notificationHead_inPlace|storeNotificationWaiterCancelled|cancelPoppedObject' SeLe4n
-run_check "INVARIANT" rg -n -U '@\[csimp\] theorem cancelAllSignals_eq_impl :\n    @cancelAllSignals = @cancelAllSignalsImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '@\[csimp\] theorem cancelAllSignals_eq_impl : @cancelAllSignals = @cancelAllSignalsImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^theorem cancelNotificationQueueW_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # A carved endpoint or notification is rebuilt into its own cells, by a call
 # the compiler may not hoist into a shared constant.

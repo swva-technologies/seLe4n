@@ -3350,7 +3350,7 @@ says it cannot happen, so this is defence in depth on the same reading as
 would be the strictly worse failure, since the pop would then leave a Reply
 naming a context that no longer names it, which is the stale-link shape the
 whole chain design exists to refuse. -/
-def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
     (sc : SchedContext) : Except KernelError (Option StackFrame) :=
   match sc.scReply with
   | none => .ok none

@@ -401,7 +401,7 @@ budget left) is a candidacy gain the chooser reads, so it flags `tid`'s queued
 cores too (`markCandidacyGainFor`).  The binding writers (donation, its
 return, the donation cancels) end in this, once per thread whose binding they
 moved. -/
-def markKeyChangeFrom (pre post : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+@[inline] def markKeyChangeFrom (pre post : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match pre.getTcb? tid with
   | some tcb => markKeyChangeFor (markCandidacyGainFor post tid (hasSufficientBudget pre tcb)) tid
       tcb.schedKey

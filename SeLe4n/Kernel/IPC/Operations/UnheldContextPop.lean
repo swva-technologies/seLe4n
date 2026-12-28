@@ -213,7 +213,7 @@ below (`sc->scReply = prev`), the popped head's links are cleared and the frame
 below re-headed (`storeDonationHeadPop`) — and binds the context to no one.
 Refused, before any write, on a context bound to a thread and a head that does
 not name the context back. -/
-def severUnheldSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def severUnheldSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
     (_newOwner? : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
   match h : st.getSchedContext? scId with
   | some sc =>
