@@ -1017,22 +1017,24 @@ refusal is read where it is, never rebuilt. -/
   -- notification and send right, the line's node and the node slot's delete
   -- (a plain one, or the final delete of a notification capability) before any
   -- write, then empties the node slot and copies the capability into it in
-  -- place (`irqHandlerSetNotificationBindAt`).
+  -- place (`irqHandlerSetNotificationBindAtOfNode`).
   | .irqHandlerSetNotification =>
     match cap.target with
     | .irqHandler lineW =>
-        let line := lineW.toNat
+        -- The line's node, by word: no number is made of the line
+        -- (`irqHandlerSetNotificationAdmitted_eq_ofNode`, `irqNodeIdW_eq`).
+        let node := irqNodeIdW lineW
       -- WS-SX SX6.4: the notification is extra capability 0, read in
       -- continuation form, so no `Option` is built.
       callerExtraCapAddrK st tid xc 0 (fun _ => .error (.truncatedMessage, st)) fun ntfnCPtr =>
         resolveCallerCapSlotK tid ntfnCPtr (some .write) st
           (KernelError.argumentCapRefusal irqHandlerNotificationCapNumber (fun e => .error (e, st)))
           (fun srcCnode srcSlot ncap _ =>
-            RefusalCarrying.ofCheckedRefusing (irqHandlerSetNotificationAdmitted st line srcCnode ncap)
-              (fun st => irqHandlerSetNotificationBindAt executingCore line srcCnode srcSlot ncap.isNotNull st)
+            RefusalCarrying.ofCheckedRefusing (irqHandlerSetNotificationAdmittedOfNode st node srcCnode ncap)
+              (fun st => irqHandlerSetNotificationBindAtOfNode executingCore node srcCnode srcSlot ncap.isNotNull st)
               -- A state neither admitted nor refused is never reached: the
               -- checks are exact (`irqHandlerSetNotificationAdmitted_of_refusalAt_none`).
-              (fun st => irqHandlerSetNotificationRefusalAt st line srcCnode ncap) st)
+              (fun st => irqHandlerSetNotificationRefusalAtOfNode st node srcCnode ncap) st)
     | _ => .error (.invalidCapability 0, st)
   -- WS-ZA ZA6.32: the clear reads the line's node, then empties its slot by
   -- the zombie delete every slot delete is (`zombieDeleteRun`).
@@ -1870,6 +1872,8 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
     cases hTgt : cap.target
     case irqHandler line =>
       dsimp only
+      simp only [irqNodeIdW_eq, ← irqHandlerSetNotificationAdmitted_eq_ofNode,
+        ← irqHandlerSetNotificationBindAt_eq_ofNode, ← irqHandlerSetNotificationRefusalAt_eq_ofNode]
       rw [callerExtraCapAddrK_eq]
       cases hX : callerExtraCapAddr? st tid xc 0 with
       | none =>
