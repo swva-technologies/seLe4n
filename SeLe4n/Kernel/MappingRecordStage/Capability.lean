@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.MappingRecordStage.Basic
+import SeLe4n.Kernel.MappingRecordStage.DeletePageSteps
 import SeLe4n.Kernel.Capability.Invariant.Preservation.SetSpaceMappingRecords
 import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping
 import SeLe4n.Kernel.KernelRecords.Frame
@@ -30,6 +30,8 @@ arm (`MappingArmPremises.updateTcb`, `MappingArmPremises.of_tables_eq`).
 -/
 
 namespace SeLe4n.Kernel
+
+variable {H : Prop}
 
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
@@ -66,7 +68,7 @@ theorem of_tables_eq (P : MappingArmPremises st) (hO : st'.objects = st.objects)
     (hG : SystemState.ghostsKept st' st := by ghosts_kept) : MappingArmPremises st' :=
   ⟨capabilityInvariantBundle_of_objects_and_cdt_eq P.caps hO hC,
     teardownWellFormed_of_tables_eq hO hA P.teardown,
-    ((SystemState.MappingStage.of_objects_eq hO hG) P.objInv).2.2 P.bookkeeping,
+    P.bookkeeping.of_kept (.of_objects_eq hO hG.index hG.indexSet hG.types hG.pools),
     P.width.of_eq hW⟩
 
 /-- One thread's record rewritten, its space slots kept: a register write. -/
@@ -111,35 +113,39 @@ end MappingArmPremises
 
 theorem cspaceCopy_mappingStage {src dst : CSpaceAddr} {mask : AccessRightSet} {st st' : SystemState}
     (hC : capabilityInvariantBundle st) (h : cspaceCopy src dst mask st = .ok ((), st')) :
-    MappingStage st st' :=
+    MappingStage H st st' :=
   MappingStage.of_preserves (fun _ => objects_invExt_of_capabilityInvariantBundle _
       (cspaceCopy_preserves_capabilityInvariantBundle st st' src dst mask hC h))
     (fun hI hL => cspaceCopy_preserves_liveMappingsRecorded hI hL h)
-    fun hI hB => cspaceCopy_preserves_bookkeepingAgrees hI hB h
+    (fun hI hB => cspaceCopy_preserves_bookkeepingAgrees hI hB h)
+    fun hI => SystemState.PageStep.cspaceCopy hI h
 
 theorem cspaceMintWithCdt_mappingStage {src dst : CSpaceAddr} {rights : AccessRightSet}
     {badge : Option SeLe4n.Badge} {st st' : SystemState} (hC : capabilityInvariantBundle st)
-    (h : cspaceMintWithCdt src dst rights badge st = .ok ((), st')) : MappingStage st st' :=
+    (h : cspaceMintWithCdt src dst rights badge st = .ok ((), st')) : MappingStage H st st' :=
   MappingStage.of_preserves (fun _ => objects_invExt_of_capabilityInvariantBundle _
       (cspaceMintWithCdt_preserves_capabilityInvariantBundle st st' src dst rights badge hC h))
     (fun hI hL => cspaceMintWithCdt_preserves_liveMappingsRecorded hI hL h)
-    fun hI hB => cspaceMintWithCdt_preserves_bookkeepingAgrees hI hB h
+    (fun hI hB => cspaceMintWithCdt_preserves_bookkeepingAgrees hI hB h)
+    fun hI => SystemState.PageStep.cspaceMintWithCdt hI h
 
 theorem cspaceMove_mappingStage {src dst : CSpaceAddr} {st st' : SystemState}
     (hC : capabilityInvariantBundle st) (h : cspaceMove src dst st = .ok ((), st')) :
-    MappingStage st st' :=
+    MappingStage H st st' :=
   MappingStage.of_preserves (fun _ => objects_invExt_of_capabilityInvariantBundle _
       (cspaceMove_preserves_capabilityInvariantBundle st st' src dst hC h))
     (fun hI hL => cspaceMove_preserves_liveMappingsRecorded hI hL h)
-    fun hI hB => cspaceMove_preserves_bookkeepingAgrees hI hB h
+    (fun hI hB => cspaceMove_preserves_bookkeepingAgrees hI hB h)
+    fun hI => SystemState.PageStep.cspaceMove hI h
 
 theorem mintReplyCapWithCdt_mappingStage {src dst : CSpaceAddr} {st st' : SystemState}
     (hC : capabilityInvariantBundle st) (h : mintReplyCapWithCdt src dst st = .ok ((), st')) :
-    MappingStage st st' :=
+    MappingStage H st st' :=
   MappingStage.of_preserves (fun _ => objects_invExt_of_capabilityInvariantBundle _
       (mintReplyCapWithCdt_preserves_capabilityInvariantBundle st st' src dst hC h))
     (fun hI hL => mintReplyCapWithCdt_preserves_liveMappingsRecorded hI hL h)
-    fun hI hB => mintReplyCapWithCdt_preserves_bookkeepingAgrees hI hB h
+    (fun hI hB => mintReplyCapWithCdt_preserves_bookkeepingAgrees hI hB h)
+    fun hI => SystemState.PageStep.mintReplyCapWithCdt hI h
 
 /-! ### The VSpace and page-table arms -/
 
@@ -300,26 +306,55 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_bookkeepingAgre
   exact hB.of_vspaceObjectOnlyWrite hW
     (e ▸ unmapPageState_ghostsKept ec asid vaddr st)
 
+/-- **The map: its page step**: the page it maps is its frame's, which the
+state owns; the tag and the capability's record keep every page. -/
+theorem vspaceMapFromFrameCap_pageStep {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
+    {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
+    (hI : st.objects.invExt) (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
+    SystemState.PageStep H st st' := by
+  obtain ⟨_, _, frame, st1, hRes, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+    vspaceMapFromFrameCap_ok tid ec args st st' h
+  obtain ⟨_, fid, _, _, _, hF, _, _⟩ := resolveVSpaceMapFrame_ok_authorised _ _ _ _ _ _ hRes
+  have hFo := (SystemState.getFrame?_eq_some_iff st fid frame).mp hF
+  obtain ⟨stB, hB, hO⟩ := vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_objects _ _ _ _ _
+    st st1 hMap
+  obtain ⟨stB', hB', hW⟩ := vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_pending _ _ _ _ _
+    st st1 hMap
+  rw [hB] at hB'
+  simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hB'
+  subst hB'
+  have hI1 := (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame _ _ _ _ _ st st1 hI
+    hMap).1
+  have hI2 := (tagFrameMapping_ok_frame _ _ _ st1 st2 epoch hI1 hT).1
+  exact ((SystemState.PageStep.vspaceMapPage hI ⟨fid, _, hFo, rfl⟩ hB).trans
+    (SystemState.PageStep.of_objects_eq hO hW)).trans
+    ((SystemState.PageStep.tagFrameMapping hI1 hT).trans
+      (SystemState.PageStep.cspaceRecordFrameMapping hI2 hRec))
+
 theorem vspaceMapFromFrameCap_mappingStage {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (hW : teardownWellFormed st) (hPA : st.physicalAddressWidthWithinBound)
     (hReady : Architecture.asidTranslationReady st args.asid args.vaddr = true)
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
-    MappingStage st st' :=
+    MappingStage H st st' :=
   MappingStage.of_preserves (fun hI => vspaceMapFromFrameCap_objects_invExt hI h)
     (fun _ hL => vspaceMapFromFrameCap_preserves_liveMappingsRecorded tid ec args st st' hW hPA hL hReady h)
-    fun hI hB => vspaceMapFromFrameCap_preserves_bookkeepingAgrees hI hB h
+    (fun hI hB => vspaceMapFromFrameCap_preserves_bookkeepingAgrees hI hB h)
+    fun hI => vspaceMapFromFrameCap_pageStep hI h
 
 theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_mappingStage {ec : Concurrency.CoreId}
     {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {st st' : SystemState}
     (hW : teardownWellFormed st)
     (h : Architecture.vspaceUnmapPageWithShootdownAndIcacheBroadcast ec asid vaddr st
-      = .ok ((), st')) : MappingStage st st' :=
+      = .ok ((), st')) : MappingStage H st st' :=
   MappingStage.of_preserves
     (fun hI => (vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_frame ec asid vaddr st st' hI h).1)
     (fun _ hL => vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_liveMappingsRecorded
       ec asid vaddr st st' hW hL h)
-    fun hI hB => vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_bookkeepingAgrees hI hB h
+    (fun hI hB => vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_bookkeepingAgrees hI hB h)
+    fun hI => by
+      obtain ⟨-, -, -, -, e⟩ := vspaceUnmap_ok_unmapPageState h
+      subst e; exact SystemState.PageStep.unmapPageState hI
 
 /-- **`Page_Unmap` keeps the agreement**: the teardown writes roots as roots and
 no ghost, and the record clear stores a CNode where a CNode stood. -/
@@ -339,10 +374,17 @@ theorem vspaceUnmapFrameCap_preserves_bookkeepingAgrees {ec : Concurrency.CoreId
 /-- **The live `.vspaceUnmap` arm (`Page_Unmap`) keeps the mappings recorded.** -/
 theorem vspaceUnmapFrameCap_mappingStage {ec : Concurrency.CoreId} {addr : CSpaceAddr}
     {st st' : SystemState} (hW : teardownWellFormed st)
-    (h : vspaceUnmapFrameCap ec addr st = .ok ((), st')) : MappingStage st st' :=
+    (h : vspaceUnmapFrameCap ec addr st = .ok ((), st')) : MappingStage H st st' :=
   MappingStage.of_preserves (fun hI => vspaceUnmapFrameCap_objects_invExt hI h)
     (fun _ hL => vspaceUnmapFrameCap_preserves_liveMappingsRecorded ec addr st st' hW hL h)
-    fun hI hB => vspaceUnmapFrameCap_preserves_bookkeepingAgrees hI hB h
+    (fun hI hB => vspaceUnmapFrameCap_preserves_bookkeepingAgrees hI hB h)
+    fun hI => by
+      obtain ⟨st1, hU, hC⟩ := vspaceUnmapFrameCap_cases h
+      have hI1 := (unmapLivePages_ok_frame ec _ st st1 hI hU).1
+      rw [unmapLivePages_eq_ok_state] at hU
+      cases hU
+      exact (SystemState.PageStep.unmapLivePagesState _ hI).trans
+        (SystemState.PageStep.cspaceClearFrameMapping hI1 hC)
 
 /-- **The live `.vspaceMap` arm, map or remap, keeps the mappings recorded**: a
 remap is the unmap of the address the frame capability records, which keeps the
@@ -351,15 +393,17 @@ theorem vspaceMapOrRemapFromFrameCap_mappingStage {tid : SeLe4n.ThreadId}
     {ec : Concurrency.CoreId} {args : Architecture.SyscallArgDecode.VSpaceMapArgs}
     {st st' : SystemState} (hW : teardownWellFormed st) (hPA : st.physicalAddressWidthWithinBound)
     (h : vspaceMapOrRemapFromFrameCap tid ec args st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   have hReady := vspaceMapOrRemapFromFrameCap_ok_ready h
   rcases vspaceMapOrRemapFromFrameCap_cases h with hM | ⟨st0, hU, hM⟩
   · exact vspaceMapFromFrameCap_mappingStage hW hPA hReady hM
   · obtain ⟨-, -, -, -, e⟩ := vspaceUnmap_ok_unmapPageState hU
     intro hI
-    obtain ⟨hI0, hL0, hB0⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_mappingStage hW hU hI
+    obtain ⟨hI0, hL0, hB0, hP0⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_mappingStage
+      (H := H) hW hU hI
     refine ⟨vspaceMapFromFrameCap_objects_invExt hI0 hM, fun hL => ?_,
-      fun hB => vspaceMapFromFrameCap_preserves_bookkeepingAgrees hI0 (hB0 hB) hM⟩
+      fun hB => vspaceMapFromFrameCap_preserves_bookkeepingAgrees hI0 (hB0 hB) hM,
+      hP0.trans (vspaceMapFromFrameCap_pageStep hI0 hM)⟩
     exact vspaceMapFromFrameCap_preserves_liveMappingsRecorded tid ec args st0 st'
       (vspaceUnmap_preserves_teardownWellFormed hW hU)
       (hPA.of_eq (by rw [e, unmapPageState_machine])) (hL0 hL)
@@ -367,9 +411,10 @@ theorem vspaceMapOrRemapFromFrameCap_mappingStage {tid : SeLe4n.ThreadId}
 
 theorem vspaceUnifyInstructionPage_mappingStage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    MappingStage st st' :=
-  MappingStage.of_objects_eq (Architecture.vspaceUnifyInstructionPage_frame h).1
+    MappingStage H st st' :=
+  MappingStage.of_objects_eq_page (Architecture.vspaceUnifyInstructionPage_frame h).1
     (Architecture.vspaceUnifyInstructionPage_ghostsKept h)
+    (SystemState.PageStep.vspaceUnifyInstructionPage h)
 
 /-- The page-table install stores the table, then writes its one entry. -/
 theorem pageTableMap_objects_invExt {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
@@ -417,19 +462,20 @@ theorem pageTableUnmap_objects_invExt {tableId : SeLe4n.ObjId} {st st' : SystemS
 
 theorem pageTableMap_mappingStage {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
-    MappingStage st st' :=
+    MappingStage H st st' :=
   fun hI => by
     refine ⟨pageTableMap_objects_invExt hI h,
-      fun hL => pageTableMap_preserves_liveMappingsRecorded hI hL h, fun hB => ?_⟩
+      fun hL => pageTableMap_preserves_liveMappingsRecorded hI hL h, fun hB => ?_,
+      SystemState.PageStep.pageTableMap hI h⟩
     obtain ⟨table, root, level, st1, hT, -, -, -, -, -, hS1, hW⟩ :=
       Architecture.pageTableMap_ok tableId rootId vaddr st st' h
     have hTo := (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT
     have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hI hS1
     have hB1 := storeObject_preserves_bookkeepingAgrees_of_some hB hI hS1 hTo
-    have hB2 := (MappingStage.of_objects_eq (st := st1)
+    have hB2 := (MappingStage.of_objects_eq_page (H := False) (st := st1)
       (st' := Architecture.recordPhysicalWrites st1 (Architecture.slotStore? st1 rootId level
         (PageTableSlot.indexOf level vaddr) (Architecture.tableDescriptorValue table.base)).toList)
-      (Architecture.recordPhysicalWrites_objects _ _)).bookkeeping hI1 hB1
+      (Architecture.recordPhysicalWrites_objects _ _) (by ghosts_kept) (fun h => h.elim)).bookkeeping hI1 hB1
     exact writeSlotEntry_preserves_bookkeepingAgrees
       (by rw [Architecture.recordPhysicalWrites_objects]; exact hI1) hB2 hW
 
@@ -439,7 +485,7 @@ ASID; an unnamed root holds no mapping epoch (`asidBindingsConsistent`, read off
 the teardown premises), so the store adds no live mapping. -/
 theorem asidPoolAssign_mappingStage {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId}
     {st st' : SystemState} (hW : teardownWellFormed st)
-    (h : Architecture.asidPoolAssign pool rootId st = .ok ((), st')) : MappingStage st st' := by
+    (h : Architecture.asidPoolAssign pool rootId st = .ok ((), st')) : MappingStage H st st' := by
   obtain ⟨root, a, hC, hS⟩ := Architecture.asidPoolAssign_ok h
   obtain ⟨hR, hV, -, -⟩ := Architecture.asidPoolAssignChecks_ok hC
   have hEp := (hW.2.2.2.1.2.2 rootId root hR hV).2
@@ -464,7 +510,12 @@ theorem asidPoolAssign_mappingStage {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId
       hEp hA hL,
     fun hB => storeObject_preserves_bookkeepingAgrees_of_some
       (st := Architecture.withAsidBound st a rootId)
-      (hB.of_kept (withAsidEntry_bookkeepingKept st a _)) hI0 hS hR0⟩
+      (hB.of_kept (withAsidEntry_bookkeepingKept st a _)) hI0 hS hR0,
+    SystemState.PageStep.withAsidEntry.trans
+      (SystemState.PageStep.storeObject_pages hI0 hS hR0
+        (fun _ => by simp only [KernelObject.slotCap]) (fun _ e => by cases e)
+        fun p hp => ⟨rootId, _, hR0, by
+          simpa only [KernelObject.ownsPage, VSpaceRoot.tableBase, VSpaceRoot.lookup] using hp⟩)⟩
 
 /-- **A stage of roots and tables**: the object table stays well formed, the
 step only falls, and the bookkeeping is kept. -/
@@ -480,8 +531,8 @@ theorem VSpaceStage.trans {s1 s2 s3 : SystemState} (h₁ : VSpaceStage s1 s2)
 
 theorem VSpaceStage.of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (hG : SystemState.ghostsKept st' st) : VSpaceStage st st' := fun hI =>
-  let m := MappingStage.of_objects_eq hO hG hI
-  ⟨m.1, .of_objects_eq hO hG.asidPools, m.2.2⟩
+  let m := MappingStage.of_objects_eq_page (H := False) hO hG (fun h => h.elim) hI
+  ⟨m.1, .of_objects_eq hO hG.asidPools, m.2.2.1⟩
 
 /-- WS-SX SX42.1: **the page-table unmap only falls**: it stores the table
 uninstalled, its entries cleared (seL4's `unmapPageTable` zeroes the table),
@@ -563,44 +614,48 @@ falls (`pageTableUnmap_vspaceStage`) and keeps every slot's table recorded
 (`pageTableUnmap_preserves_tableRefsRecorded`). -/
 theorem pageTableUnmap_mappingStage {tableId : SeLe4n.ObjId} {st st' : SystemState}
     (hW : teardownWellFormed st)
-    (h : Architecture.pageTableUnmap tableId st = .ok ((), st')) : MappingStage st st' := fun hI =>
+    (h : Architecture.pageTableUnmap tableId st = .ok ((), st')) : MappingStage H st st' := fun hI =>
   let ⟨hI', hF, hB⟩ := pageTableUnmap_vspaceStage hW h hI
   ⟨hI', fun hL => hF.live
-    (fun hT => Architecture.pageTableUnmap_preserves_tableRefsRecorded hI hT h) hL, hB⟩
+    (fun hT => Architecture.pageTableUnmap_preserves_tableRefsRecorded hI hT h) hL, hB,
+    SystemState.PageStep.pageTableUnmap hI h⟩
 
 /-! ### The delete chains and the thread-space set -/
 
 theorem cspaceRevokeCdtFinalising_mappingStage {ec : Concurrency.CoreId} {addr : CSpaceAddr}
     {st st' : SystemState} (P : MappingArmPremises st)
-    (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : MappingStage st st' :=
+    (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : MappingStage H st st' :=
   MappingStage.of_preserves (fun _ => objects_invExt_of_capabilityInvariantBundle _
       (cspaceRevokeCdtFinalising_preserves_capabilityInvariantBundle ec addr st st' P.caps h))
     (fun _ hL => cspaceRevokeCdtFinalising_preserves_liveMappingsRecorded ec addr st st' P.caps
       P.teardown hL (deleteKeepsTableRefs ec) h)
-    fun hI hB => cspaceRevokeCdtFinalising_preserves_bookkeepingAgrees ec hI hB h
+    (fun hI hB => cspaceRevokeCdtFinalising_preserves_bookkeepingAgrees ec hI hB h)
+    fun hI => SystemState.PageStep.cspaceRevokeCdtFinalising hI h
 
 theorem cspaceDeleteSlotZombie_mappingStage {ec : Concurrency.CoreId} {addr : CSpaceAddr}
     {st st' : SystemState} (P : MappingArmPremises st)
-    (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : MappingStage st st' :=
+    (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : MappingStage H st st' :=
   MappingStage.of_preserves (fun _ => objects_invExt_of_capabilityInvariantBundle _
       (cspaceDeleteSlotZombie_preserves_capabilityInvariantBundle ec addr st st' P.caps h))
     (fun _ hL => cspaceDeleteSlotZombie_preserves_liveMappingsRecorded ec addr st st' P.caps
       P.teardown hL (deleteKeepsTableRefs ec) h)
-    fun hI hB => cspaceDeleteSlotZombie_preserves_bookkeepingAgrees ec hI hB h
+    (fun hI hB => cspaceDeleteSlotZombie_preserves_bookkeepingAgrees ec hI hB h)
+    fun hI => SystemState.PageStep.cspaceDeleteSlotZombie hI h
 
 theorem copyThreadSpacesZombie_mappingStage {ec : Concurrency.CoreId} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr} (P : MappingArmPremises st)
-    (h : copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') : MappingStage st st' :=
+    (h : copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') : MappingStage H st st' :=
   MappingStage.of_preserves (fun _ => objects_invExt_of_capabilityInvariantBundle _
       (copyThreadSpacesZombie_preserves_capabilityInvariantBundle ec P.caps h))
     (fun _ hL => copyThreadSpacesZombie_preserves_liveMappingsRecorded ec (deleteKeepsTableRefs ec) P.caps P.teardown hL h)
-    fun hI hB => copyThreadSpacesZombie_preserves_bookkeepingAgrees ec hI hB h
+    (fun hI hB => copyThreadSpacesZombie_preserves_bookkeepingAgrees ec hI hB h)
+    fun hI => SystemState.PageStep.copyThreadSpacesZombie hI h
 
 /-- A buffer-address write is a mapping stage: a thread rewritten in a field
 the records do not read, its space slots kept. -/
 theorem updateTcb_ipcBuffer_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (addr : SeLe4n.VAddr) :
-    MappingStage st (st.updateTcb tid (fun t => { t with ipcBuffer := addr })) := by
+    MappingStage H st (st.updateTcb tid (fun t => { t with ipcBuffer := addr })) := by
   cases hT : st.getTcb? tid with
   | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact MappingStage.refl _
   | some t =>
@@ -614,7 +669,7 @@ theorem setIPCBufferOp_mappingStage {ec : Concurrency.CoreId} {st st' : SystemSt
     {vtid : SeLe4n.ValidThreadId} {callerTid : SeLe4n.ThreadId} {bufferCap? : Option SeLe4n.CPtr}
     {addr : SeLe4n.VAddr} (P : MappingArmPremises st)
     (h : Architecture.IpcBufferValidation.setIPCBufferOp ec st vtid callerTid bufferCap? addr
-      = .ok st') : MappingStage st st' := by
+      = .ok st') : MappingStage H st st' := by
   obtain ⟨c, s, t, hT, hA, rfl⟩ := Architecture.IpcBufferValidation.setIPCBufferOp_ok_perform h
   unfold Architecture.IpcBufferValidation.setIPCBufferPerform
   refine MappingStage.trans ?_ (updateTcb_ipcBuffer_mappingStage _ _ _)
@@ -625,5 +680,7 @@ theorem setIPCBufferOp_mappingStage {ec : Concurrency.CoreId} {st st' : SystemSt
         (fun _ _ _ _ _ _ h0 => absurd rfl h0)))
     (fun _ hL => threadSlotSet_preserves_liveMappingsRecorded ec P.caps hT (by decide) _ _ _ _ hL)
     (fun hI hB => (threadSlotSet_preserves_bookkeepingAgrees ec hI hT _ _ _ _ _ hB).2)
+    fun hI => SystemState.PageStep.threadSlotSet hI hT
+      (Architecture.IpcBufferValidation.setIPCBufferSource_notUntyped hT hA)
 
 end SeLe4n.Kernel

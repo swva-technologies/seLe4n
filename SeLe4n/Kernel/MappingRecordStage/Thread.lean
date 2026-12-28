@@ -22,12 +22,14 @@ the mapping records do not read (`SystemState.mappingFactsKept`).
 
 namespace SeLe4n.Kernel
 
+variable {H : Prop}
+
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
 
 theorem bindNotification_mappingStage {st st' : SystemState} {nid : SeLe4n.ObjId}
     {tcbId : SeLe4n.ThreadId} (h : bindNotification nid tcbId st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold bindNotification at h
   split at h
   · rename_i ntfn hN
@@ -59,7 +61,7 @@ theorem bindNotification_mappingStage {st st' : SystemState} {nid : SeLe4n.ObjId
   · split at h <;> cases h
 
 theorem unbindNotification_mappingStage {st st' : SystemState} {tcbId : SeLe4n.ThreadId}
-    (h : unbindNotification tcbId st = .ok ((), st')) : MappingStage st st' := by
+    (h : unbindNotification tcbId st = .ok ((), st')) : MappingStage H st st' := by
   unfold unbindNotification at h
   split at h
   · cases h
@@ -70,7 +72,7 @@ theorem unbindNotification_mappingStage {st st' : SystemState} {tcbId : SeLe4n.T
       split at h
       · cases h
       · rename_i st1 hStore1
-        have s1 : MappingStage st st1 := MappingStage.storeObject hStore1
+        have s1 : MappingStage H st st1 := MappingStage.storeObject hStore1
           (lookupTcb_some_objects st tcbId tcb hT) rfl (by simp [KernelObject.objectType])
         split at h
         · rename_i ntfn hN1
@@ -84,7 +86,7 @@ theorem unbindNotification_mappingStage {st st' : SystemState} {tcbId : SeLe4n.T
         · cases h; exact s1
 
 theorem retirePendingFaultForResume_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
-    MappingStage st (retirePendingFaultForResume st tid) := by
+    MappingStage H st (retirePendingFaultForResume st tid) := by
   unfold retirePendingFaultForResume
   split
   · split

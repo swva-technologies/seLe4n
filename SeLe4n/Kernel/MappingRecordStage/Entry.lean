@@ -33,6 +33,8 @@ entry reaches those arms, so the others read no premise.
 -/
 
 namespace SeLe4n.Kernel
+
+variable {H : Prop}
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
 open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
@@ -42,8 +44,8 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 /-- The outgoing thread's re-enqueue at a domain boundary: the context save,
 then the admitted enqueue of core `c`'s current thread. -/
 theorem requeueOutgoingOnCore_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (requeueOutgoingOnCore st c) := by
-  have hS := saveOutgoingContextOnCore_mappingStage st c
+    MappingStage H st (requeueOutgoingOnCore st c) := by
+  have hS : MappingStage H _ _ := saveOutgoingContextOnCore_mappingStage st c
   unfold requeueOutgoingOnCore; dsimp only
   split
   · exact hS
@@ -55,7 +57,7 @@ theorem requeueOutgoingOnCore_mappingStage (st : SystemState) (c : CoreId) :
 
 /-- The domain switch: the re-enqueue, then scheduler writes alone. -/
 theorem switchDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
-    (h : switchDomainOnCore st c = .ok st') : MappingStage st st' := by
+    (h : switchDomainOnCore st c = .ok st') : MappingStage H st st' := by
   unfold switchDomainOnCore at h
   split at h
   · cases h; exact MappingStage.refl _
@@ -66,7 +68,7 @@ theorem switchDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
       exact (requeueOutgoingOnCore_mappingStage st c).trans (MappingStage.of_objects_eq rfl)
 
 theorem scheduleDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
-    (h : scheduleDomainOnCore st c = .ok st') : MappingStage st st' := by
+    (h : scheduleDomainOnCore st c = .ok st') : MappingStage H st st' := by
   unfold scheduleDomainOnCore at h
   split at h
   · cases h; exact MappingStage.refl _
@@ -81,10 +83,10 @@ theorem scheduleDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
 /-- The per-core timer step: the boot core's clock, the tick, the domain
 accounting. -/
 theorem perCoreTimerTickStep_mappingStage (st : SystemState) (coreId : UInt64) :
-    MappingStage st (perCoreTimerTickStep st coreId).1 := by
+    MappingStage H st (perCoreTimerTickStep st coreId).1 := by
   by_cases hc : coreId.toNat < Concurrency.numCores
   · rw [perCoreTimerTickStep_valid_core st coreId hc]
-    have hClk : MappingStage st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
+    have hClk : MappingStage H st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
       MappingStage.of_objects_eq (tickClockedState_objects _ _)
         (by unfold tickClockedState; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
     exact (hClk.trans (timerTickOnCore_mappingStage _ _)).trans
@@ -94,7 +96,7 @@ theorem perCoreTimerTickStep_mappingStage (st : SystemState) (coreId : UInt64) :
 
 /-- The reschedule interrupt's step. -/
 theorem perCoreRescheduleStep_mappingStage (st : SystemState) (coreId : UInt64) :
-    MappingStage st (perCoreRescheduleStep st coreId) := by
+    MappingStage H st (perCoreRescheduleStep st coreId) := by
   unfold perCoreRescheduleStep
   split
   · split
@@ -105,14 +107,14 @@ theorem perCoreRescheduleStep_mappingStage (st : SystemState) (coreId : UInt64) 
 /-- WS-ZA ZA6.32: the interrupt step: seL4's `sendSignal` (the bound signal, the
 stash clear and the donation), then the mask, which writes no object. -/
 theorem interruptEntryStep_mappingStage (st : SystemState) (coreId intId : UInt64) :
-    MappingStage st (interruptEntryStep st coreId intId) :=
-  interruptEntryStep_of (P := MappingStage st) st coreId intId (.refl st) fun c _ _ =>
-    handleInterruptOnCore_of (P := MappingStage st) st c _
-      (fun _ h => h.trans (.of_objects_eq rfl)) (.refl st)
-      (fun ntfn _ _ => sendSignalOnCore_mappingStage)
+    MappingStage H st (interruptEntryStep st coreId intId) :=
+  interruptEntryStep_of (P := MappingStage H st) st coreId intId (.refl st) fun c _ _ =>
+    handleInterruptOnCore_of (P := MappingStage H st) st c _
+      (fun _ h => h.trans (setInterruptLineMask_mappingStage _ _ _)) (.refl st)
+      (fun _ _ _ => sendSignalOnCore_mappingStage)
 
 theorem dispatchVacatedCore_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (CoreDispatch.dispatchVacatedCore st c) := by
+    MappingStage H st (CoreDispatch.dispatchVacatedCore st c) := by
   unfold CoreDispatch.dispatchVacatedCore
   split
   · exact MappingStage.refl _
@@ -123,7 +125,7 @@ theorem dispatchVacatedCore_mappingStage (st : SystemState) (c : CoreId) :
 /-- The executing core's scheduling point after a committed step. -/
 theorem scheduleLocalSuccessorFrom_mappingStage (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (c : CoreId) :
-    MappingStage post (CoreDispatch.scheduleLocalSuccessorFrom caller? post c) := by
+    MappingStage H post (CoreDispatch.scheduleLocalSuccessorFrom caller? post c) := by
   unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
@@ -134,11 +136,11 @@ theorem scheduleLocalSuccessorFrom_mappingStage (caller? : Option SeLe4n.ThreadI
 /-- A thread resident on another core is not resumed here: core `c` switches
 to its idle thread, or drops its current slot. -/
 theorem deferResidentElsewhere_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (CoreDispatch.deferResidentElsewhere st c) := by
+    MappingStage H st (CoreDispatch.deferResidentElsewhere st c) := by
   unfold CoreDispatch.deferResidentElsewhere
   split
   · rename_i tid _
-    have hR := restoreIncomingContextOnCore_mappingStage st c tid
+    have hR : MappingStage H _ _ := restoreIncomingContextOnCore_mappingStage st c tid
     split
     · dsimp only
       split
@@ -151,13 +153,13 @@ theorem deferResidentElsewhere_mappingStage (st : SystemState) (c : CoreId) :
 /-- Residency settlement: the vacated core's dispatch, the deferral of a thread
 resident elsewhere, and the machine's residency record. -/
 theorem settleResidencyOnCore_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (CoreDispatch.settleResidencyOnCore st c) := by
+    MappingStage H st (CoreDispatch.settleResidencyOnCore st c) := by
   have key : ∀ (X : SystemState) (o n : UInt64),
-      MappingStage X (CoreDispatch.pokeReleasedResident X c o n) := fun X o n =>
+      MappingStage H X (CoreDispatch.pokeReleasedResident X c o n) := fun X o n =>
     MappingStage.of_objects_eq (CoreDispatch.pokeReleasedResident_objects _ _ _ _)
       (by rcases CoreDispatch.pokeReleasedResident_cases X c o n with h | ⟨_, -, h⟩ <;>
             rw [h] <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
-  have h1 : MappingStage st (CoreDispatch.deferResidentElsewhere
+  have h1 : MappingStage H st (CoreDispatch.deferResidentElsewhere
       (CoreDispatch.dispatchVacatedCore st c) c) :=
     (dispatchVacatedCore_mappingStage st c).trans (deferResidentElsewhere_mappingStage _ c)
   revert h1
@@ -170,7 +172,7 @@ theorem settleResidencyOnCore_mappingStage (st : SystemState) (c : CoreId) :
   exact MappingStage.of_objects_eq rfl
 
 theorem settleResidencyAt_mappingStage (st : SystemState) (coreId : UInt64) :
-    MappingStage st (CoreDispatch.settleResidencyAt st coreId) := by
+    MappingStage H st (CoreDispatch.settleResidencyAt st coreId) := by
   unfold CoreDispatch.settleResidencyAt
   split
   · exact settleResidencyOnCore_mappingStage st _
@@ -178,7 +180,7 @@ theorem settleResidencyAt_mappingStage (st : SystemState) (coreId : UInt64) :
 
 /-- WS-ZA ZA6.7: the yield completion rewrites a context and a thread in place. -/
 theorem completeYieldTo_mappingStage (st : SystemState) (y : SeLe4n.ThreadId) :
-    MappingStage st (completeYieldTo st y) := by
+    MappingStage H st (completeYieldTo st y) := by
   unfold completeYieldTo
   split
   · split
@@ -189,7 +191,7 @@ theorem completeYieldTo_mappingStage (st : SystemState) (y : SeLe4n.ThreadId) :
 /-- WS-ZA ZA6.7: **the activation keeps the mappings recorded**: the yield
 completion, and the core's bank, which holds no mapping. -/
 theorem activateThreadOnCore_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (activateThreadOnCore st c) := by
+    MappingStage H st (activateThreadOnCore st c) := by
   rcases activateThreadOnCore_cases st c with h | ⟨tid, _, _, -, -, -, h⟩ <;> rw [h]
   · exact MappingStage.refl _
   · unfold completeCurrentYield
@@ -198,7 +200,7 @@ theorem activateThreadOnCore_mappingStage (st : SystemState) (c : CoreId) :
     · exact completeYieldTo_mappingStage st tid
 
 theorem activateThreadAt_mappingStage (st : SystemState) (coreId : UInt64) :
-    MappingStage st (activateThreadAt st coreId) := by
+    MappingStage H st (activateThreadAt st coreId) := by
   unfold activateThreadAt
   split
   · exact activateThreadOnCore_mappingStage st _
@@ -207,7 +209,7 @@ theorem activateThreadAt_mappingStage (st : SystemState) (coreId : UInt64) :
 /-! ### The trap-frame saves and the ledger drains -/
 
 theorem saveTrapFrameOnCore_mappingStage (st : SystemState) (c : CoreId)
-    (rf : SeLe4n.RegisterFile) : MappingStage st (Architecture.saveTrapFrameOnCore st c rf) := by
+    (rf : SeLe4n.RegisterFile) : MappingStage H st (Architecture.saveTrapFrameOnCore st c rf) := by
   unfold Architecture.saveTrapFrameOnCore
   split
   · split
@@ -220,7 +222,7 @@ theorem saveTrapFrameOnCore_mappingStage (st : SystemState) (c : CoreId)
 
 theorem saveVacatedFrameOnCore_mappingStage (st : SystemState) (c : CoreId)
     (rf saved : SeLe4n.RegisterFile) :
-    MappingStage st (Architecture.saveVacatedFrameOnCore st c rf saved) := by
+    MappingStage H st (Architecture.saveVacatedFrameOnCore st c rf saved) := by
   unfold Architecture.saveVacatedFrameOnCore
   split
   · split
@@ -232,7 +234,7 @@ theorem saveVacatedFrameOnCore_mappingStage (st : SystemState) (c : CoreId)
 
 theorem saveCapturedTrapFrame_mappingStage (st : SystemState) (c : CoreId)
     (frame : Option Architecture.InFlightContext) :
-    MappingStage st (Architecture.saveCapturedTrapFrame st c frame) := by
+    MappingStage H st (Architecture.saveCapturedTrapFrame st c frame) := by
   cases frame with
   | none => exact MappingStage.refl _
   | some ic =>
@@ -241,7 +243,7 @@ theorem saveCapturedTrapFrame_mappingStage (st : SystemState) (c : CoreId)
 
 theorem saveCapturedSyscallFrame_mappingStage (st : SystemState) (c : CoreId)
     (frame : Option Architecture.InFlightContext) :
-    MappingStage st (Architecture.saveCapturedSyscallFrame st c frame) := by
+    MappingStage H st (Architecture.saveCapturedSyscallFrame st c frame) := by
   cases frame with
   | none => exact MappingStage.refl _
   | some ic =>
@@ -250,7 +252,7 @@ theorem saveCapturedSyscallFrame_mappingStage (st : SystemState) (c : CoreId)
 
 theorem saveCapturedTrapFrameAt_mappingStage (st : SystemState) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) :
-    MappingStage st (Concurrency.saveCapturedTrapFrameAt st coreId frame) := by
+    MappingStage H st (Concurrency.saveCapturedTrapFrameAt st coreId frame) := by
   unfold Concurrency.saveCapturedTrapFrameAt
   split
   · exact saveCapturedTrapFrame_mappingStage st _ frame
@@ -258,7 +260,7 @@ theorem saveCapturedTrapFrameAt_mappingStage (st : SystemState) (coreId : UInt64
 
 theorem saveCapturedSyscallFrameAt_mappingStage (st : SystemState) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) :
-    MappingStage st (Concurrency.saveCapturedSyscallFrameAt st coreId frame) := by
+    MappingStage H st (Concurrency.saveCapturedSyscallFrameAt st coreId frame) := by
   unfold Concurrency.saveCapturedSyscallFrameAt
   split
   · exact saveCapturedSyscallFrame_mappingStage st _ frame
@@ -294,14 +296,17 @@ theorem saveCapturedSyscallFrame_mappingArmPremises {st : SystemState} (c : Core
   | none => exact P
   | some ic => exact hV _ _ _ (hT _ _ P)
 
-/-- The two ledger drains every committing entry ends with. -/
+/-- The two ledger drains every committing entry ends with.  A drain hands the
+owed writes to the hardware, so it owes the cleared bytes nothing as a stage:
+the hardware run applies them (`HwRunStep`), and the page step of an entry is
+stated over the state before its drain. -/
 theorem clearLedgers_mappingStage (st : SystemState) :
-    MappingStage st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites st)) :=
-  MappingStage.of_objects_eq rfl
+    MappingStage False st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites st)) :=
+  MappingStage.of_objects_eq_page rfl (by ghosts_kept) .ofFalse
 
 theorem clearLedgers_mappingStage' (st : SystemState) :
-    MappingStage st (Architecture.clearPhysicalWrites (Architecture.clearIcacheMaintenance st)) :=
-  MappingStage.of_objects_eq rfl
+    MappingStage False st (Architecture.clearPhysicalWrites (Architecture.clearIcacheMaintenance st)) :=
+  MappingStage.of_objects_eq_page rfl (by ghosts_kept) .ofFalse
 
 /-! ### The syscall entry -/
 
@@ -310,9 +315,9 @@ and the decode read, the IPC-buffer fill writes one core's TLB, and the
 dispatch is a stage from the premises the fill keeps. -/
 theorem syscallEntryChecked_mappingStage {ctx : LabelingContext}
     {layout : SeLe4n.SyscallRegisterLayout} {e : CoreId} {regCount : Nat}
-    {st st' : SystemState} (P : MappingArmPremises st)
+    {st st' : SystemState} (P : MappingArmPremises st) (hH : H → retypePagePremises st)
     (h : syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
-    MappingStage st st' := by
+    MappingStage H st st' := by
   unfold syscallEntryChecked at h
   split at h
   · cases h
@@ -327,16 +332,16 @@ theorem syscallEntryChecked_mappingStage {ctx : LabelingContext}
   rename_i decoded hDec
   exact (MappingStage.of_objects_eq (st := st) (st' := st) rfl
     ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩).trans
-    (dispatchSyscallChecked_mappingStage ctx decoded tid e _ st' (P.of_tables_eq rfl rfl rfl rfl) h)
+    (dispatchSyscallChecked_mappingStage ctx decoded tid e _ st' (P.of_tables_eq rfl rfl rfl rfl) hH h)
 
 /-- **A refused reply-receive keeps the mappings recorded** (WS-SX SX34): every
 leg it ran before it stopped does. -/
 theorem replyRecvTransferStoppedState_mappingStage {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
     {grant : Bool} {core : CoreId} {st : SystemState} :
-    MappingStage st
+    MappingStage H st
       (replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st) := fun hInv =>
-  replyRecvTransferStoppedState_induct MappingStage (fun s _ => MappingStage.refl s)
+  replyRecvTransferStoppedState_induct (MappingStage H) (fun s _ => MappingStage.refl s)
     (fun _ _ _ _ h1 h2 => h1.trans h2)
     (fun _ _ _ _ _ _ => endpointReplyOnCore_mappingStage)
     (fun _ _ _ _ _ _ h => replyRecvPopDonation_mappingStage h)
@@ -350,18 +355,19 @@ theorem replyRecvTransferStoppedState_mappingStage {epId : SeLe4n.ObjId} {tid : 
 (`cancelReceiveBusyReply`) keeps the mappings recorded: the state itself, its
 busy reply's holder cancelled, or a reply-receive's stopped state. -/
 theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
-    (st : SystemState) : MappingStage st (cancelReceiveBusyReply ctx e st) := by
+    (st : SystemState) : MappingStage H st (cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_holder ctx e st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact MappingStage.refl _
   · rw [h]; exact cancelReplyHolder_mappingStage _ _
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
-    exact replyRecvEntryRefusalTaint_induct (fun x => MappingStage st x)
+    exact replyRecvEntryRefusalTaint_induct (fun x => MappingStage H st x)
       (fun _ _ _ h => h.trans (MappingStage.of_objectsAgreeOffTaint applySyscallTaint_invExt
-        (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)))
+        (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)
+        ((congrArg SystemState.pendingPhysicalWrites (applySyscallTaint_frame _ _ _)).trans rfl)))
       replyRecvTransferStoppedState_mappingStage
   · -- WS-SX SX36.1: a reply-receive whose receive was refused after its reply
-    exact fun hInv => hB.induct MappingStage (fun s _ => MappingStage.refl s)
+    exact fun hInv => hB.induct (MappingStage H) (fun s _ => MappingStage.refl s)
       (fun _ _ _ _ h1 h2 => h1.trans h2)
       (fun _ _ _ _ _ _ => endpointReplyOnCore_mappingStage)
       (fun _ _ _ _ _ _ h => replyRecvPopDonation_mappingStage h)
@@ -371,7 +377,8 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
       (fun s t _ => descheduleAtPlacement_mappingStage s t)
       (fun _ _ _ _ _ _ _ _ _ _ hT => replyTransferOnCoreChecked_mappingStage hT)
       (fun _ _ _ _ h => h.trans (MappingStage.of_objectsAgreeOffTaint applySyscallTaint_invExt
-        (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)))
+        (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)
+        ((congrArg SystemState.pendingPhysicalWrites (applySyscallTaint_frame _ _ _)).trans rfl)))
       hInv hInv
 
 /-- **The ABI dispatch keeps the mappings recorded**: the argument spill (a
@@ -382,14 +389,14 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (P : MappingArmPremises st)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
-    MappingStage st st' := by
+    MappingStage False st st' := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
   split at h
   · cases h; exact MappingStage.refl _
   rename_i tid hCur
   split at h
   · cases h; exact MappingStage.refl _
-  have hW : MappingStage st
+  have hW : MappingStage False st
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact updateTcb_mappingStage _ _ _
@@ -399,19 +406,20 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
     exact P.updateTcb _ _
   -- the refusal's reported state: the spill, or its busy reply's holder
   -- cancelled on it
-  have hC : MappingStage st (cancelReceiveBusyReply ctx e
+  have hC : MappingStage False st (cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) :=
     hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)
   have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
-      MappingStage s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
-    MappingStage.of_objects_eq
+      MappingStage False s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
+    MappingStage.of_objects_eq_page
       (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
       (by unfold Platform.FFI.recordSyscallRefusal; split
           · exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
           · split <;> (try split) <;>
               exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+      .ofFalse
   have hDrop : ∀ (s : SystemState) (op : UInt32) (f : Fault),
-      MappingStage s (Platform.FFI.recordDroppedFault ctx e op tid x0 f s) := fun s op f => by
+      MappingStage False s (Platform.FFI.recordDroppedFault ctx e op tid x0 f s) := fun s op f => by
     cases f with
     | capFault a r lf => rw [Platform.FFI.recordDroppedFault_capFault]; exact hRec _ _ _
     | _ => exact MappingStage.refl _
@@ -430,22 +438,23 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
     · split at h
       · cases h
         have hOv : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (k : KernelError),
-            MappingStage s (Architecture.recordErrorOverflow s t k) := fun s t k =>
-          MappingStage.of_objects_eq (Architecture.recordErrorOverflow_objects s t k)
+            MappingStage False s (Architecture.recordErrorOverflow s t k) := fun s t k =>
+          MappingStage.of_objects_eq_page (Architecture.recordErrorOverflow_objects s t k)
             (by unfold Architecture.recordErrorOverflow; split <;>
                   exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+            .ofFalse
         exact (hC.trans (hOv _ _ _)).trans (hRec _ _ _)
       · cases h
         exact hC.trans (hRec _ _ _)
   · rename_i hE
     cases h
-    exact hW.trans (syscallEntryChecked_mappingStage P1 hE)
+    exact hW.trans (syscallEntryChecked_mappingStage P1 False.elim hE)
 
 /-- The caller's return staging writes its TCB's return frame and, when it is
 still current, the core's registers. -/
 theorem stageCallerReturnFor_mappingStage (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (c : CoreId) (o : Architecture.SyscallOutcome) :
-    MappingStage post (Architecture.stageCallerReturnFor caller? post c o) := by
+    MappingStage H post (Architecture.stageCallerReturnFor caller? post c o) := by
   cases o with
   | returns f =>
     cases caller? with
@@ -473,8 +482,8 @@ theorem stageCallerReturnFor_mappingStage (caller? : Option SeLe4n.ThreadId)
 (WS-SX SX36.2) is a run-queue removal on the executing core. -/
 theorem dropReturnedContextCaller_mappingStage (returnable : Bool)
     (caller? : Option SeLe4n.ThreadId) (post : SystemState) (c : CoreId) :
-    MappingStage post (dropReturnedContextCaller returnable caller? post c) :=
-  dropReturnedContextCaller_induct (fun a b => MappingStage a b) returnable caller? post c
+    MappingStage H post (dropReturnedContextCaller returnable caller? post c) :=
+  dropReturnedContextCaller_induct (fun a b => MappingStage H a b) returnable caller? post c
     (MappingStage.refl post) (fun t => removeRunnableOnCore_mappingStage post t c)
 
 /-- **The syscall step keeps the mappings recorded**: the ABI dispatch, the
@@ -483,7 +492,7 @@ and the ledger drains. -/
 theorem syscallDispatchCrossCoreStep_mappingStage {ctx : LabelingContext} {e : CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState} (P : MappingArmPremises st) :
-    MappingStage st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+    MappingStage False st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).2 := by
   obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
@@ -503,13 +512,14 @@ theorem syscallDispatchEntryState_mappingStage (ctx : LabelingContext) (e : Core
     (trapped : Architecture.InFlightContext)
     (frame : Option Architecture.InFlightContext) (bytes : ByteArray) (n : Nat)
     (st : SystemState) (P : MappingArmPremises st) :
-    MappingStage st (Architecture.IpcBufferRead.clearUserWords
+    MappingStage False st (Architecture.IpcBufferRead.clearUserWords
       (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
         (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2) := by
-  have hS := (saveCapturedSyscallFrame_mappingStage st e frame).trans
+  have hS : MappingStage False _ _ := (saveCapturedSyscallFrame_mappingStage st e frame).trans
     (MappingStage.of_objects_eq (Architecture.IpcBufferRead.syncUserWords_objects _ bytes n)
-      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩))
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl))
   have P1 : MappingArmPremises (Architecture.IpcBufferRead.syncUserWords
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n) :=
     (saveCapturedSyscallFrame_mappingArmPremises e frame P).of_tables_eq
@@ -547,7 +557,7 @@ trap-frame save, the tick, the residency settlement, the activation and the
 ledger drains. -/
 theorem perCoreTimerTickEntryState_mappingStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
-    MappingStage st (Architecture.clearIcacheMaintenance
+    MappingStage False st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
@@ -560,7 +570,7 @@ theorem perCoreTimerTickEntryState_mappingStage (coreId : UInt64)
 secondary core's first entry is this one). -/
 theorem perCoreRescheduleEntryState_mappingStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
-    MappingStage st (Architecture.clearIcacheMaintenance
+    MappingStage False st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
@@ -573,7 +583,7 @@ theorem perCoreRescheduleEntryState_mappingStage (coreId : UInt64)
 recorded**. -/
 theorem interruptEntryState_mappingStage (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
-    MappingStage st (Architecture.clearIcacheMaintenance
+    MappingStage False st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) :=
@@ -586,7 +596,7 @@ theorem interruptEntryState_mappingStage (coreId intId : UInt64)
 theorem faultDeliveredState_mappingStage (lctx : LabelingContext) (st : SystemState)
     (f : Fault) (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
     (tid : SeLe4n.ThreadId) :
-    MappingStage st (faultDeliveredState lctx st f ectx w c tid) :=
+    MappingStage H st (faultDeliveredState lctx st f ectx w c tid) :=
   (writeFaultRegistersToTcb_mappingStage st tid w).trans
     (faultDeliverOnCoreChecked_mappingStage lctx _ tid f _ c)
 
@@ -594,7 +604,7 @@ theorem faultDeliveredState_mappingStage (lctx : LabelingContext) (st : SystemSt
 the delivery and the core's own scheduling point. -/
 theorem faultEntryDeliver_mappingStage (lctx : LabelingContext) (st : SystemState)
     (f : Fault) (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (c : CoreId) :
-    MappingStage st (faultEntryDeliver lctx st f ectx w c).2 := by
+    MappingStage H st (faultEntryDeliver lctx st f ectx w c).2 := by
   unfold faultEntryDeliver
   split
   · exact dispatchVacatedCore_mappingStage st c
@@ -606,7 +616,7 @@ theorem faultEntryDeliver_mappingStage (lctx : LabelingContext) (st : SystemStat
 
 theorem faultEntryStep_mappingStage (lctx : LabelingContext) (st : SystemState)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64) :
-    MappingStage st (faultEntryStep lctx st ectx w coreId).2 := by
+    MappingStage H st (faultEntryStep lctx st ectx w coreId).2 := by
   unfold faultEntryStep
   split
   · split
@@ -618,7 +628,7 @@ theorem faultEntryStep_mappingStage (lctx : LabelingContext) (st : SystemState)
 
 theorem unknownSyscallEntryStep_mappingStage (lctx : LabelingContext) (st : SystemState)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64) :
-    MappingStage st (unknownSyscallEntryStep lctx st ectx w coreId).2 := by
+    MappingStage H st (unknownSyscallEntryStep lctx st ectx w coreId).2 := by
   unfold unknownSyscallEntryStep
   split
   · split
@@ -630,7 +640,7 @@ theorem unknownSyscallEntryStep_mappingStage (lctx : LabelingContext) (st : Syst
 theorem faultEntryState_mappingStage (lctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) :
-    MappingStage st (Architecture.clearIcacheMaintenance
+    MappingStage False st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))) :=
@@ -643,7 +653,7 @@ theorem faultEntryState_mappingStage (lctx : LabelingContext) (coreId : UInt64)
 theorem unknownSyscallEntryState_mappingStage (lctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) :
-    MappingStage st (Architecture.clearIcacheMaintenance
+    MappingStage False st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
@@ -657,13 +667,13 @@ theorem unknownSyscallEntryState_mappingStage (lctx : LabelingContext) (coreId :
 core's owner slot. -/
 theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId)
     (live : Option FpContext) :
-    MappingStage st (Architecture.fpAccessOnCore st c live).2 := by
+    MappingStage H st (Architecture.fpAccessOnCore st c live).2 := by
   have hW : ∀ (s : SystemState) (o : SeLe4n.ThreadId) (ctx : FpContext),
-      MappingStage s (Architecture.writeFpContextToTcb s o ctx) := fun s o _ => by
+      MappingStage H s (Architecture.writeFpContextToTcb s o ctx) := fun s o _ => by
     unfold Architecture.writeFpContextToTcb
     exact updateTcb_mappingStage _ _ _
-  have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), MappingStage st s →
-      MappingStage st (Architecture.setFpOwner s c t?) := fun s _ h =>
+  have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), MappingStage H st s →
+      MappingStage H st (Architecture.setFpOwner s c t?) := fun s _ h =>
     h.trans (MappingStage.of_objects_eq (st := s) rfl)
   unfold Architecture.fpAccessOnCore
   split
@@ -684,7 +694,7 @@ theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId)
 theorem fpAccessEntryState_mappingStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) :
-    MappingStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
+    MappingStage False st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_mappingStage st coreId frame).trans ?_
   refine MappingStage.trans ?_ (activateThreadAt_mappingStage _ coreId)

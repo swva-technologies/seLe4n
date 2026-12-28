@@ -411,15 +411,23 @@ def retypeHandOutRequiredAtSourceOnly (st : SystemState) (src : CSpaceAddr) : Pr
         u.regionBase.toNat + c.freeIndex ≤ a.toNat →
         a.toNat < u.regionBase.toNat + u.regionSize → r = src
 
-/-- **A carve's page step**: it requires no byte its start did not, it records
-only a zeroing, and the page it hands out is required zero by nothing after it
-— its source's index moved past the page, and by R2 nothing else covered it. -/
-theorem untypedRetypeObject_pageStep {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
+/-- **A carve's page step, from what it needs**: the source's index does not
+move down (`hGrow`), and the object it hands out owns no page or, by R2, the
+bytes it hands out were required zero through its source alone.  It requires no
+byte its start did not, it records only a zeroing, and the page it hands out is
+required zero by nothing after it. -/
+theorem untypedRetypeObject_pageStep_of {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState}
     (hB : capabilityInvariantBundle st) (hF : carveIdFresh st childId)
     (hStep : untypedRetypeObject src childId dst req st = .ok ((), st'))
-    (hFit : untypedRegionsFit st) (hS : untypedRetypeStartsAtIndex st src)
-    (hR2 : retypeHandOutRequiredAtSourceOnly st src) :
+    (hFit : untypedRegionsFit st)
+    (hMode : ((∀ p ut idx, ¬ (req.object childId ut idx).ownsPage p) ∧
+        (∀ ut idx u, req.object childId ut idx ≠ .untyped u) ∧
+        ∀ (c : Capability) (utId : SeLe4n.ObjId) (ut : UntypedObject),
+          SystemState.lookupSlotCap st src = some c → c.target = .object utId →
+          st.objects[utId]? = some (.untyped ut) →
+          ut.regionSize ≤ req.carveIndex ut (retypeFreeIndex st src c) + req.size) ∨
+      (untypedRetypeStartsAtIndex st src ∧ retypeHandOutRequiredAtSourceOnly st src)) :
     requiredFrom st st' ∧ ClearedStage st st' ∧
       (pagesBelowFreeIndex st → pagesBelowFreeIndex st') := by
   have hInv : st.objects.invExt := hB.2.2.2.2.1
@@ -434,12 +442,22 @@ theorem untypedRetypeObject_pageStep {src dst : CSpaceAddr} {childId : SeLe4n.Ob
   have hNW := hFit U ut hU
   have hrfi : retypeFreeIndex st src utCap ≤ req.carveIndex ut (retypeFreeIndex st src utCap) :=
     le_alignedCarveIndex _ _ _ _
-  have hi : utCap.freeIndex ≤ req.carveIndex ut (retypeFreeIndex st src utCap) :=
-    Nat.le_trans (hS utCap hL) hrfi
+  have hi : utCap.freeIndex ≤ req.carveIndex ut (retypeFreeIndex st src utCap) + req.size ∨
+      ut.regionSize ≤ req.carveIndex ut (retypeFreeIndex st src utCap) + req.size := by
+    rcases hMode with ⟨-, -, hG⟩ | ⟨hS, -⟩
+    · exact .inr (hG utCap U ut hL hT hU)
+    · exact .inl (Nat.le_trans (Nat.le_trans (hS utCap hL) hrfi) (Nat.le_add_right _ _))
+  have hiU : (∃ u, req.object childId ut (req.carveIndex ut (retypeFreeIndex st src utCap)) =
+      .untyped u) → utCap.freeIndex ≤ req.carveIndex ut (retypeFreeIndex st src utCap) := by
+    rintro ⟨u, hu⟩
+    rcases hMode with ⟨-, hNU, -⟩ | ⟨hS, -⟩
+    · exact absurd hu (hNU _ _ _)
+    · exact Nat.le_trans (hS utCap hL) hrfi
   have hA : req.carveIndex ut (retypeFreeIndex st src utCap) + req.size ≤ ut.regionSize := by
     unfold UntypedObject.canAllocate at hAlloc
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hAlloc; exact hAlloc.2
-  generalize hIdx : req.carveIndex ut (retypeFreeIndex st src utCap) = idx at hrfi hi hA hObj hCaps hSrc'
+  generalize hIdx : req.carveIndex ut (retypeFreeIndex st src utCap) = idx
+    at hrfi hi hiU hA hObj hCaps hSrc'
   obtain ⟨cnA, hObjA, hLkA⟩ := SystemState.lookupSlotCap_cnode hL
   have hSlotA : st.slotCapAt src = some utCap := by
     rw [SystemState.slotCapAt_of_object hObjA]; exact hLkA
@@ -465,6 +483,7 @@ theorem untypedRetypeObject_pageStep {src dst : CSpaceAddr} {childId : SeLe4n.Ob
         have hA' : idx + 2 ^ b ≤ ut.regionSize := by
           have hSz : req.size = 2 ^ b := by rw [hReqB]; rfl
           rw [← hSz]; exact hA
+        have hi0 := hiU ⟨_, hE.symm⟩
         obtain ⟨hBase, hSize⟩ := untypedNextChild_placed hNW hA'
         rw [hBase] at h1; rw [hBase, hSize] at h2
         exact ⟨src, utCap, U, ut, hSlotA, hT, hU, hD, by omega, by omega⟩
@@ -475,7 +494,7 @@ theorem untypedRetypeObject_pageStep {src dst : CSpaceAddr} {childId : SeLe4n.Ob
       · rw [hE, hF.1] at hU; cases hU
       rw [hU] at hPre; cases hPre
       rw [hSrcFi] at h1
-      exact ⟨src, utCap, U, ut, hSlotA, hT, hU, hD, by omega, h2⟩
+      exact ⟨src, utCap, U, ut, hSlotA, hT, hU, hD, by rcases hi with hi | hi <;> omega, h2⟩
     · rcases hObjU _ u hUo with ⟨rfl, -⟩ | hPre'
       · exact absurd hF.1 (hBk.slotCapAt hPre hTc)
       · exact ⟨r, c, oid, u, hPre, hTc, hPre', hD, h1, h2⟩
@@ -488,6 +507,8 @@ theorem untypedRetypeObject_pageStep {src dst : CSpaceAddr} {childId : SeLe4n.Ob
     rcases hObj oid o ho hNC hNT with ⟨hk, rfl⟩ | hOld
     · -- the page the carve hands out
       subst oid
+      rcases hMode with ⟨hNP, -⟩ | ⟨-, hR2⟩
+      · exact hNP p ut idx hp
       obtain ⟨rfl, hPgSz⟩ := CarveRequest.object_ownsPage hp
       have hPN : (SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)).toNat =
           ut.regionBase.toNat + idx := by
@@ -526,6 +547,20 @@ theorem untypedRetypeObject_pageStep {src dst : CSpaceAddr} {childId : SeLe4n.Ob
     · exact hPg a ⟨oid, o, p, hOld, hp, hw⟩ (hReq a ⟨r, c, oid', u, hR, hTc, hUo, hD, h1, h2⟩)
 
 /-! ## Carrying R2 and the pages along the retype -/
+
+
+/-- **A carve's page step**: it requires no byte its start did not, it records
+only a zeroing, and the page it hands out is required zero by nothing after it
+— its source's index moved past the page, and by R2 nothing else covered it. -/
+theorem untypedRetypeObject_pageStep {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
+    {req : CarveRequest} {st st' : SystemState}
+    (hB : capabilityInvariantBundle st) (hF : carveIdFresh st childId)
+    (hStep : untypedRetypeObject src childId dst req st = .ok ((), st'))
+    (hFit : untypedRegionsFit st) (hS : untypedRetypeStartsAtIndex st src)
+    (hR2 : retypeHandOutRequiredAtSourceOnly st src) :
+    requiredFrom st st' ∧ ClearedStage st st' ∧
+      (pagesBelowFreeIndex st → pagesBelowFreeIndex st') :=
+  untypedRetypeObject_pageStep_of hB hF hStep hFit (.inr ⟨hS, hR2⟩)
 
 /-- **R2 reads the slots, the objects and the slot's derivation child alone.** -/
 theorem retypeHandOutRequiredAtSourceOnly_of_objects_eq {s s' : SystemState} {src : CSpaceAddr}
@@ -659,14 +694,14 @@ theorem untypedRetypeObject_preserves_requiredAtSourceOnly {src dst : CSpaceAddr
 and owes the cleared bytes nothing**, from a state where the first carve starts
 at or past its capability's index and R2 holds: each carve keeps both, and
 leaves the next starting at its capability's index. -/
-theorem RetypeCarveChain.pageStep {src : CSpaceAddr} {st st' : SystemState}
-    (h : RetypeCarveChain src st st') :
+theorem RetypeCarveChain.pageStep {src : CSpaceAddr} {req : CarveRequest} {st st' : SystemState}
+    (h : RetypeCarveChain src req st st') :
     capabilityInvariantBundle st → untypedRegionsFit st → untypedRetypeStartsAtIndex st src →
       retypeHandOutRequiredAtSourceOnly st src →
       (pagesBelowFreeIndex st → pagesBelowFreeIndex st') ∧ ClearedStage st st' := by
   induction h with
   | done _ => exact fun _ _ _ _ => ⟨id, ClearedStage.of_pending_eq rfl (requiredFrom.refl _)⟩
-  | carve dst childId req hF hDst hStep _ ih =>
+  | carve dst childId hF hDst hStep _ ih =>
     intro hB hFit hS hR2
     obtain ⟨-, hC1, hP1⟩ := untypedRetypeObject_pageStep hB hF hStep hFit hS hR2
     obtain ⟨hP2, hC2⟩ :=
@@ -674,6 +709,51 @@ theorem RetypeCarveChain.pageStep {src : CSpaceAddr} {st st' : SystemState}
         (untypedRetypeObject_preserves_untypedRegionsFit hB.2.2.2.2.1 hF hStep hFit)
         (untypedRetypeObject_startsAtIndex hB.2.2.2.2.1 hF hStep hDst)
         (untypedRetypeObject_preserves_requiredAtSourceOnly hB hF hStep hDst hFit hR2)
+    exact ⟨hP2 ∘ hP1, hC1.trans hC2⟩
+
+/-- **A carve chain whose request owns no page and is no untyped, from an
+untyped no larger than one object**: each carve fills its source's whole region
+(the request's size is at least the region's), so the source's index moves to
+the region's end and nothing it handed out stays required. -/
+theorem RetypeCarveChain.pageStep_filling {src : CSpaceAddr} {req : CarveRequest}
+    {st st' : SystemState} (h : RetypeCarveChain src req st st')
+    (hNP : ∀ childId p ut idx, ¬ (req.object childId ut idx).ownsPage p)
+    (hNU : ∀ childId ut idx u, req.object childId ut idx ≠ .untyped u) :
+    capabilityInvariantBundle st → untypedRegionsFit st →
+      (∀ (c : Capability) (utId : SeLe4n.ObjId) (ut : UntypedObject),
+        st.slotCapAt src = some c → c.target = .object utId →
+        st.objects[utId]? = some (.untyped ut) → ut.regionSize ≤ req.size) →
+      (pagesBelowFreeIndex st → pagesBelowFreeIndex st') ∧ ClearedStage st st' := by
+  induction h with
+  | done _ => exact fun _ _ _ => ⟨id, ClearedStage.of_pending_eq rfl (requiredFrom.refl _)⟩
+  | carve dst childId hF hDst hStep _ ih =>
+    intro hB hFit hFill
+    have hInv : _ := hB.2.2.2.2.1
+    obtain ⟨-, hC1, hP1⟩ := untypedRetypeObject_pageStep_of hB hF hStep hFit
+      (.inl ⟨hNP childId, hNU childId, fun c U ut hc hT hU => by
+        obtain ⟨cn, hO, hLk⟩ := SystemState.lookupSlotCap_cnode hc
+        exact Nat.le_trans
+          (hFill c U ut (by rw [SystemState.slotCapAt_of_object hO]; exact hLk) hT hU)
+          (Nat.le_add_left _ _)⟩)
+    obtain ⟨utCap, U, ut, hL, hT, hU, -, -, hObj, -, -⟩ := untypedRetypeObject_anatomy hInv hF hStep
+    obtain ⟨utCap', U', ut', hL', hT', hU', hSrc'⟩ := untypedRetypeObject_slotCapAt_src hInv hF hStep
+    have e1 : utCap' = utCap := Option.some.inj (hL'.symm.trans hL)
+    subst utCap'
+    rw [hT] at hT'; cases hT'
+    rw [hU] at hU'; cases hU'
+    obtain ⟨cn, hO, hLk⟩ := SystemState.lookupSlotCap_cnode hL
+    have hSlot := (SystemState.slotCapAt_of_object hO).trans hLk
+    obtain ⟨hP2, hC2⟩ :=
+      ih (untypedRetypeObject_preserves_capabilityInvariantBundle _ _ _ _ _ _ hB hF hStep)
+        (untypedRetypeObject_preserves_untypedRegionsFit hInv hF hStep hFit)
+        (fun c U2 u hc hT2 hU2 => by
+          rw [hSrc'] at hc; cases hc
+          rw [Capability.withFreeIndex_target, hT] at hT2; cases hT2
+          rcases hObj _ _ hU2 (fun _ e => by cases e) (fun _ e => by cases e) with
+            ⟨-, hE⟩ | hPre
+          · exact absurd hE.symm (hNU _ _ _ _)
+          · rw [hU] at hPre; cases hPre
+            exact hFill utCap U ut hSlot hT hU)
     exact ⟨hP2 ∘ hP1, hC1.trans hC2⟩
 
 /-- **WS-UC UC8: a retype invocation keeps the pages below every free index and
@@ -718,5 +798,13 @@ theorem untypedRetypeInvoke_pageStep {src dst : CSpaceAddr} {req : CarveRequest}
   obtain ⟨hP2, hC2⟩ :=
     hChain.pageStep hB1 hFit1 (untypedRetypeStartsAtIndex_of_not_pending hPend) hR2'
   exact ⟨fun hp => hP2 (hRes.1 hp), hRes.2.trans hC2⟩
+
+/-- **What the retype's page step rests on, of the state an entry starts the
+retype from**: the capability bundle, every region inside the address space,
+and R1 and R2 for every slot.  WS-PK's carry: each `MappingStage` statement
+read with `H := False` asks none of it. -/
+def retypePagePremises (st : SystemState) : Prop :=
+  capabilityInvariantBundle st ∧ untypedRegionsFit st ∧
+    ∀ src, retypeHandOutOwnsNoPage st src ∧ retypeHandOutRequiredAtSourceOnly st src
 
 end SeLe4n.Kernel
