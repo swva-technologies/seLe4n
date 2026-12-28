@@ -1927,6 +1927,10 @@ def architectureGuarantees : List Name := [
   -- (WS-UC UC8).
   ``SeLe4n.Kernel.HardwareRunWitness.carvePlacement_and_requiredAtSourceOnly,
   ``SeLe4n.Kernel.HardwareRunWitness.objectPage_and_retypeFreeIndex_below_end,
+  -- The placement says something where an untyped records a child: a frame
+  -- carved from its first page lies in its record, below the free index.
+  ``SeLe4n.Kernel.HardwareRunWitness.w_carvePlacement,
+  ``SeLe4n.Kernel.HardwareRunWitness.w_placement_nonvacuous,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwRunStart,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_hwCleared,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_mappedWritablePagesBelowFreeIndex,

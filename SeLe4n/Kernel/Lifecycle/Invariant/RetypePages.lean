@@ -373,11 +373,14 @@ theorem CarveRequest.object_ownsPage {childId : SeLe4n.ObjId} {ut : UntypedObjec
 
 /-! ## The two facts the retype rests on
 
-WS-UC UC8: carried by no kernel-wide proof yet, so each is a named premise of
-the retype's page step alone (the WS-PK carry inventory lists them beside B1 to
-B4).  Both speak of the bytes a retype through `src` hands out: from the index
-its carve starts from (`retypeFreeIndex`, `0` when the slot has no derivation
-child and the reset gives the region back) to the region's end. -/
+WS-UC UC8: both speak of the bytes a retype through `src` hands out: from the
+index its carve starts from (`retypeFreeIndex`, `0` when the slot has no
+derivation child and the reset gives the region back) to the region's end.  R2
+is carried by no kernel-wide proof yet, so it is a named premise of the
+retype's page step alone (the WS-PK carry inventory lists it beside B1 to B4);
+R1 follows from the capability bundle, the bookkeeping and the carve placement
+(`retypeHandOutOwnsNoPage_of_carvePlacement`, `CarvePlacement.lean`), which is
+the premise in its place. -/
 
 /-- **R1: the bytes a retype through `src` hands out hold no owned page**, while
 no object of the untyped's id range has outlived its last capability (the reset's

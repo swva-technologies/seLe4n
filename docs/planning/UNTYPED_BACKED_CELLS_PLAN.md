@@ -387,7 +387,8 @@ either order; each consumes only UC8.1.
   below every covering free index, and **R2**, the bytes a retype hands out are
   required zero through its source alone), named premises WS-PK carries beside
   B1, B2 and B4; boot proves them and the page invariant, and the witness run
-  satisfies the placement and R2 non-vacuously.  **R1**, the bytes a retype
+  satisfies the placement and R2 non-vacuously, a carved frame's page lying
+  in its record below the free index.  **R1**, the bytes a retype
   hands out hold no owned page, was a premise until `v0.37.UC8R1` and is now a
   theorem of the bundle, the bookkeeping and the placement
   (`retypeHandOutOwnsNoPage_of_carvePlacement`).

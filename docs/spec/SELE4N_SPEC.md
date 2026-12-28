@@ -8495,7 +8495,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `bootFromPlatformCheckedStartedFor_carvePlacement`,
   `bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex`), and the witness run
   satisfies the placement and R2 at every state with a page owned and bytes to
-  hand out.
+  hand out; a second witness state, with a frame carved from the untyped's
+  first page and recorded as its child, places the frame's page in the record
+  below the capability's free index (`w_carvePlacement`,
+  `w_placement_nonvacuous`).
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
