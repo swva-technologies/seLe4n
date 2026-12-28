@@ -508,7 +508,12 @@ fn reservations_are_excluded_and_never_overlap(first: usize, first_len: usize) {
     let guard = enter_context(range, 9).expect("the last granule begins");
     drop(guard);
     assert_eq!(kernel_live_count(range), Ok(0));
-    assert_eq!(admit_page_zero(covered + 2 * PAGE, PAGE), Ok(()));
+    // An untyped reset's chunk can start and end anywhere in a page.  One
+    // that meets no recorded range retires nothing; one ending inside the
+    // granule's range retires it.
+    assert_eq!(admit_page_zero(covered + 2 * PAGE + 24, GRANULE), Ok(()));
+    assert_eq!(kernel_live_count(range), Ok(0), "a chunk beside it");
+    assert_eq!(admit_page_zero(range - 40, 48), Ok(()));
     assert_eq!(kernel_live_count(range), Err(RegionFault::NotRegion));
     assert_eq!(
         enter_context(map_base, 9).err(),

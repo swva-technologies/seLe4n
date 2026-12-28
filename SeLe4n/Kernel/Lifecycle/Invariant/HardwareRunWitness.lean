@@ -8,7 +8,7 @@
 -/
 import SeLe4n.Kernel.Lifecycle.Invariant.HardwareRun
 import SeLe4n.Platform.Boot.UntypedsFull
-import SeLe4n.Kernel.Lifecycle.Invariant.RetypePages
+import SeLe4n.Kernel.Lifecycle.Invariant.CarvePlacement
 
 /-!
 # A run that meets the run theorem's hypotheses
@@ -499,16 +499,27 @@ theorem Shape.objectPage {X : SystemState} {R : VSpaceRoot} {i : UInt64} (h : Sh
   · subst h4; rw [hC] at ho; cases ho; exact hp.elim
   · rw [hN _ h1 h2 h3 h4] at ho; cases ho
 
-/-- **R1 at every slot of a state of the shape**: the one owned page lies below
-the untyped's region. -/
-theorem Shape.retypeHandOutOwnsNoPage {X : SystemState} {R : VSpaceRoot} {i : UInt64}
+/-- **The carve placement at a state of the shape with no carve records**: the
+one owned page lies below the untyped's region, and no record exists to lie
+above an index. -/
+theorem Shape.carvePlacement {X : SystemState} {R : VSpaceRoot} {i : UInt64}
     (h : Shape X R i) (hR : ∀ v p pm, R.lookup v = some (p, pm) → p = ppage)
-    (hT : R.tableBase = none) (src : CSpaceAddr) : retypeHandOutOwnsNoPage X src := by
-  intro c u U hS hTg hU _ _ a h1 _ hA
-  obtain ⟨-, -, rfl⟩ := h.slotCapAt hS
-  rw [cap_target] at hTg; cases hTg
-  rw [h.2.2.2.1] at hU; cases hU
+    (hT : R.tableBase = none) (hK : ∀ u, X.cdt.carves.kids u = []) :
+    SeLe4n.Kernel.carvePlacement X := by
+  refine ⟨fun u U a hU _ h1 _ hA => ?_, fun _ _ u _ _ _ _ => by rw [hK u]; intro _ hc; cases hc⟩
   have hw := h.objectPage hR hT hA
+  have hUt : U = ut := by
+    obtain ⟨-, hRt, hP, hU', ⟨cn', hC, -⟩, hN, -⟩ := h
+    by_cases h1 : u = rootId
+    · subst h1; rw [hRt] at hU; cases hU
+    by_cases h2 : u = poolId
+    · subst h2; rw [hP] at hU; cases hU
+    by_cases h3 : u = utId
+    · subst h3; rw [hU'] at hU; cases hU; rfl
+    by_cases h4 : u = cnId
+    · subst h4; rw [hC] at hU; cases hU
+    · rw [hN _ h1 h2 h3 h4] at hU; cases hU
+  subst hUt
   have hb : ut.regionBase.toNat = 0x40000000 := rfl
   have hp : ppage.word.toNat = 0x10000 := rfl
   have ha : a.word.toNat = a.toNat := rfl
@@ -527,9 +538,53 @@ theorem Shape.retypeHandOutRequiredAtSourceOnly {X : SystemState} {R : VSpaceRoo
   obtain ⟨h3, h4, -⟩ := h.slotCapAt hRc
   cases r; cases src; simp_all
 
-/-- **R1 and R2 hold at every state of the run, at every slot.** -/
-theorem retypeHandOutOwnsNoPage_and_requiredAtSourceOnly (X : SystemState) (hX : Inv X) (src : CSpaceAddr) :
-    retypeHandOutOwnsNoPage X src ∧ retypeHandOutRequiredAtSourceOnly X src := by
+/-- A store keeps the derivation tree. -/
+theorem withObjectStored_cdt (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject) :
+    (st.withObjectStored id obj).cdt = st.cdt := by
+  have h := SystemState.storeObject_eq_withObjectStored st id obj
+  generalize st.withObjectStored id obj = st' at h ⊢
+  unfold storeObject at h; cases h; rfl
+
+/-- The reset loop keeps the derivation tree. -/
+theorem untypedResetLoop_cdt (src : CSpaceAddr) (ut : UntypedObject) (units fi : UInt64)
+    (st : SystemState) : (untypedResetLoop src ut units fi st).cdt = st.cdt := by
+  induction units, fi, st using untypedResetLoop.induct src ut with
+  | case1 units st => rw [untypedResetLoop]; simp only [↓reduceDIte]
+  | case2 units fi st hz hP =>
+    rw [untypedResetLoop]; simp only [hz, ↓reduceDIte, hP, ↓reduceIte]
+  | case3 units fi st hz hP ih =>
+    rw [untypedResetLoop]
+    simp only [hz, ↓reduceDIte, hP, Bool.false_eq_true, ↓reduceIte]
+    refine ih.trans ?_
+    unfold untypedResetChunk
+    rw [setCapFreeIndexWord_eq, SeLe4n.Platform.Boot.setCapFreeIndex_fields]; rfl
+
+/-- **No state of the run records a carve.** -/
+theorem kids_nil (X : SystemState) (hX : Inv X) (u : SeLe4n.ObjId) : X.cdt.carves.kids u = [] := by
+  have h0 : s0.cdt.carves.kids u = [] := by
+    have e : s0.cdt = (default : SystemState).cdt := by
+      unfold s0; simp only [withObjectStored_cdt]
+    rw [e]
+    show CapDerivationTree.empty.carves.kids u = []
+    rw [CapDerivationTree.empty_carves]; rfl
+  have hc : ∀ Y : SystemState, (clearPhysicalWrites Y).cdt = Y.cdt := fun _ => rfl
+  have hr : ∀ (Y : SystemState) ws, (recordPhysicalWrites Y ws).cdt = Y.cdt := fun _ _ => rfl
+  have h1 : t1.cdt = s0.cdt := by
+    unfold t1 r1; rw [hc, untypedResetLoop_cdt]
+  have h2 : t2.cdt = s0.cdt := by
+    unfold t2 m2; rw [hc, withObjectStored_cdt, h1]
+  have h3 : t3.cdt = s0.cdt := by
+    unfold t3 i3; rw [hc, hr, h2]
+  rcases hX with rfl | rfl | rfl | rfl
+  · exact h0
+  · rw [h1]; exact h0
+  · rw [h2]; exact h0
+  · rw [h3]; exact h0
+
+/-- **The page premises' carve placement and R2 hold at every state of the run,
+at every slot.** -/
+theorem carvePlacement_and_requiredAtSourceOnly (X : SystemState) (hX : Inv X) :
+    SeLe4n.Kernel.carvePlacement X ∧ ∀ src, retypeHandOutRequiredAtSourceOnly X src := by
   have h0 : ∀ v p pm, root0.lookup v = some (p, pm) → p = ppage := fun v p pm h => by
     rw [root0_lookup] at h; cases h
   have h1 : ∀ v p pm, root1.lookup v = some (p, pm) → p = ppage := fun v p pm h => by
@@ -538,16 +593,16 @@ theorem retypeHandOutOwnsNoPage_and_requiredAtSourceOnly (X : SystemState) (hX :
     · cases h
   have hT0 : root0.tableBase = none := rfl
   have hT1 : root1.tableBase = none := rfl
+  have hK := kids_nil X hX
   rcases hX with rfl | rfl | rfl | rfl
-  · exact ⟨s0_shape.retypeHandOutOwnsNoPage h0 hT0 src, s0_shape.retypeHandOutRequiredAtSourceOnly src⟩
-  · exact ⟨t1_shape.retypeHandOutOwnsNoPage h0 hT0 src, t1_shape.retypeHandOutRequiredAtSourceOnly src⟩
-  · exact ⟨m2_shape.clear.retypeHandOutOwnsNoPage h1 hT1 src,
-      m2_shape.clear.retypeHandOutRequiredAtSourceOnly src⟩
-  · exact ⟨t3_shape.retypeHandOutOwnsNoPage h1 hT1 src, t3_shape.retypeHandOutRequiredAtSourceOnly src⟩
+  · exact ⟨s0_shape.carvePlacement h0 hT0 hK, s0_shape.retypeHandOutRequiredAtSourceOnly⟩
+  · exact ⟨t1_shape.carvePlacement h0 hT0 hK, t1_shape.retypeHandOutRequiredAtSourceOnly⟩
+  · exact ⟨m2_shape.clear.carvePlacement h1 hT1 hK, m2_shape.clear.retypeHandOutRequiredAtSourceOnly⟩
+  · exact ⟨t3_shape.carvePlacement h1 hT1 hK, t3_shape.retypeHandOutRequiredAtSourceOnly⟩
 
-/-- **R1 says something on the run**: after the map the root owns a page, and a
-retype through the capability hands out bytes, from its free index to its
-region's end. -/
+/-- **The placement says something on the run**: after the map the root owns a
+page, and a retype through the capability hands out bytes, from its free index
+to its region's end. -/
 theorem objectPage_and_retypeFreeIndex_below_end :
     t3.objectPage ppage ∧ ∃ c, t3.slotCapAt src = some c ∧
       ut.regionBase.toNat + retypeFreeIndex t3 src c < ut.regionBase.toNat + ut.regionSize := by
@@ -561,6 +616,137 @@ theorem objectPage_and_retypeFreeIndex_below_end :
   have := idx_lt
   have hs : ut.regionSize = 8192 := rfl
   omega
+
+/-! ## A carved untyped: the placement with a record
+
+The run above records no carve, so the placement's first half holds there with
+nothing to say.  The state below holds a frame carved from the untyped's first
+page, recorded as its child, and the capability's free index past it: the
+frame's page lies inside the untyped's region, and the placement places it in
+the record, below the index. -/
+
+/-- The carved frame. -/
+noncomputable def frId : SeLe4n.ObjId := ⟨14⟩
+/-- The frame, at the untyped's base. -/
+noncomputable def fr : FrameObject := { base := SeLe4n.PAddr.ofWord 0x40000000 }
+/-- The capability with its free index past the frame. -/
+noncomputable def capW : Capability := cap.withFreeIndexWord 4096
+/-- The CNode holding that capability. -/
+noncomputable def cnW : CNode := CNode.ofSlots 1 [(slot0, capW)]
+/-- The frame's record: offset 0, one page. -/
+noncomputable def frChild : UntypedChild := ⟨frId, 0, 4096⟩
+
+/-- **The carved state**: the CNode, the untyped and the frame, with the
+frame recorded as the untyped's child. -/
+noncomputable def w : SystemState :=
+  ((((default : SystemState).withObjectStored cnId (.cnode cnW)).withObjectStored utId
+    (.untyped ut)).withObjectStored frId (.frame fr)).recordCarve utId frChild
+
+theorem w_objects (k : SeLe4n.ObjId) :
+    w.objects[k]? =
+      if frId == k then some (.frame fr)
+      else if utId == k then some (.untyped ut)
+      else if cnId == k then some (.cnode cnW) else none := by
+  show ((((default : SystemState).withObjectStored cnId (.cnode cnW)).withObjectStored utId
+      (.untyped ut)).withObjectStored frId (.frame fr)).objects[k]? = _
+  simp only [SystemState.withObjectStored_objects, ObjectStore.getElem?_insert',
+    SystemState.default_objects_getElem?]
+
+theorem w_kids (u : SeLe4n.ObjId) : w.cdt.carves.kids u = if u = utId then [frChild] else [] := by
+  have e : w.cdt.carves = ((((default : SystemState).withObjectStored cnId (.cnode cnW)).withObjectStored
+      utId (.untyped ut)).withObjectStored frId (.frame fr)).cdt.carves.record utId frChild := by
+    show (CapDerivationTree.withCarves _ _).carves = _
+    rw [CapDerivationTree.withCarves_carves]
+  rw [e, withObjectStored_cdt, withObjectStored_cdt, withObjectStored_cdt]
+  show (CapDerivationTree.empty.carves.record utId frChild).kids u = _
+  rw [CapDerivationTree.empty_carves]
+  unfold CarveRecords.record CarveRecords.empty
+  by_cases h : u = utId <;> simp [h]
+
+theorem cnW_lookup (s : SeLe4n.Slot) : cnW.lookup s = if s = slot0 then some capW else none := by
+  show (CNode.ofSlots 1 [(slot0, capW)]).slots.get? s = _
+  rw [CNode.slots_ofSlots]
+  by_cases h : s = slot0
+  · subst h; simp [slotListGet, slot0, cnodeRadixFor, SeLe4n.Slot.toNat]
+  · simp only [h, ite_false, slotListGet, List.foldl_cons, List.foldl_nil]
+    split <;> simp_all [eq_comm]
+
+/-- The carved state's one capability. -/
+theorem w_slotCapAt {r : SlotRef} {c : Capability} (hc : w.slotCapAt r = some c) : c = capW := by
+  have hk := w_objects r.cnode
+  by_cases h1 : frId = r.cnode
+  · rw [SystemState.slotCapAt_of_object (o := .frame fr) (by rw [hk]; simp [h1])] at hc; cases hc
+  by_cases h2 : utId = r.cnode
+  · rw [SystemState.slotCapAt_of_object (o := .untyped ut) (by rw [hk]; simp [h1, h2])] at hc
+    cases hc
+  by_cases h3 : cnId = r.cnode
+  · rw [SystemState.slotCapAt_of_object (o := .cnode cnW) (by rw [hk]; simp [h1, h2, h3])] at hc
+    change cnW.lookup r.slot = some c at hc
+    rw [cnW_lookup] at hc; split at hc
+    · cases hc; rfl
+    · cases hc
+  · unfold SystemState.slotCapAt SystemState.getObject? at hc
+    rw [hk] at hc; simp [h1, h2, h3] at hc
+
+/-- **The placement holds at the carved state**: the frame's page is the
+untyped's first page, inside its record, and the record ends at the
+capability's free index. -/
+theorem w_carvePlacement : SeLe4n.Kernel.carvePlacement w := by
+  refine ⟨fun u U a hU _ h1 h2 hA => ?_, fun r c u U hc hT hU => ?_⟩
+  · have hu : u = utId := by
+      rw [w_objects] at hU
+      by_cases e1 : frId = u
+      · simp [e1] at hU
+      by_cases e2 : utId = u
+      · exact e2.symm
+      · simp [e1, e2] at hU
+    subst hu
+    have hUt : U = ut := by rw [w_objects] at hU; simp [show frId ≠ utId by decide] at hU; exact hU.symm
+    subst hUt
+    refine ⟨frChild, by rw [w_kids]; simp, ?_⟩
+    obtain ⟨oid, o, p, ho, hp, hw⟩ := hA
+    rw [w_objects] at ho
+    by_cases e1 : frId = oid
+    · simp only [e1, beq_self_eq_true, ite_true, Option.some.injEq] at ho
+      subst ho
+      change p = fr.base at hp
+      subst hp
+      have hb : ut.regionBase.toNat = 0x40000000 := rfl
+      have hp : fr.base.word.toNat = 0x40000000 := rfl
+      have ha : a.word.toNat = a.toNat := rfl
+      have hE : a.word = (a.word - fr.base.word) + fr.base.word := (UInt64.sub_add_cancel _ _).symm
+      have hN := congrArg UInt64.toNat hE
+      have hpg : SeLe4n.pageBytes = 4096 := rfl
+      have hlt : a.toNat < 2 ^ 64 := a.word.toNat_lt
+      rw [UInt64.toNat_add] at hN
+      show _ + 0 ≤ _ ∧ _ < _ + 0 + 4096
+      omega
+    · by_cases e2 : utId = oid
+      · simp [e1, e2] at ho; subst ho; exact hp.elim
+      by_cases e3 : cnId = oid
+      · simp [e1, e2, e3] at ho; subst ho; exact hp.elim
+      · simp [e1, e2, e3] at ho
+  · rw [w_slotCapAt hc]
+    rw [w_kids]; split
+    · intro ch hch
+      simp only [List.mem_singleton] at hch; subst hch
+      show 0 + 4096 ≤ capW.freeIndex
+      rw [capW, Capability.withFreeIndexWord_freeIndex]; decide
+    · intro ch hch; cases hch
+
+/-- **The placement says something at the carved state**: the untyped records
+a child, an owned page lies inside its region, and the capability's free index
+lies below the region's end, so a retype through it hands out bytes. -/
+theorem w_placement_nonvacuous :
+    w.cdt.carves.kids utId ≠ [] ∧
+      w.objectPage fr.base ∧ ut.regionBase.toNat ≤ fr.base.toNat ∧
+      fr.base.toNat < ut.regionBase.toNat + ut.regionSize ∧
+      ∃ r c, w.slotCapAt r = some c ∧ c.target = .object utId ∧ c.freeIndex < ut.regionSize := by
+  refine ⟨by rw [w_kids]; simp, ⟨frId, .frame fr, fr.base, by rw [w_objects]; simp, rfl,
+    by decide⟩, by decide, by decide, ⟨cnId, slot0⟩, capW, ?_, cap_target _, ?_⟩
+  · rw [SystemState.slotCapAt_of_object (o := .cnode cnW) (by rw [w_objects]; simp [frId, utId, cnId])]
+    exact (cnW_lookup slot0).trans (by simp)
+  · rw [capW, Capability.withFreeIndexWord_freeIndex]; decide
 
 /-- **WS-UC UC8.2: the run theorem's hypotheses can be met together, on a run
 where they say something.**  The run holds a reset, a map, a kernel store into

@@ -1,3 +1,67 @@
+## v0.37.229 — R1 derived from the carve records: the retype rests on the carve placement (WS-UC UC8.2, last part)
+
+**R1 is a theorem.**  The retype's page step assumed R1, that the bytes a
+retype hands out hold no owned page.  It now rests on the **carve placement**
+instead (`carvePlacement`, new file
+`SeLe4n/Kernel/Lifecycle/Invariant/CarvePlacement.lean`): a byte of a RAM
+untyped's region that an owned page covers lies in one of the untyped's carve
+records (`ownedPagesInRecords`), and every record lies below the free index of
+every capability naming the untyped (`untypedChildrenBoundsInvariant`).  R1
+follows (`retypeHandOutOwnsNoPage_of_carvePlacement`): a slot with a
+derivation child hands out bytes above every record, and a slot without one,
+the reset, belongs to an untyped with no records (`kids_nil_of_reset`).
+`retypePagePremises` is now the capability bundle, `untypedRegionsFit`, the
+placement and R2; the retype leaf reads R1 off it with the bookkeeping the
+retype's readiness carries (`retypePagePremises.handOutOwnsNoPage`).
+
+**Boot and a witness.**  Boot establishes the placement
+(`bootFromPlatformCheckedStartedFor_carvePlacement`; the boot untypeds hold no
+records).  A witness state with a carved frame satisfies it with a record
+covering the frame's page (`HardwareRunWitness.w_carvePlacement`,
+`w_placement_nonvacuous`), so the premise is not vacuous; the witness state is
+listed among the non-executed transitions.
+
+**Left to WS-PK.**  Carrying the placement across every other kernel entry is
+listed beside B1–B4 in WS-PK's inventory, in place of R1.  It needs each
+object's pages inside one record, overlapping records related by derivation,
+untyped regions disjoint, and every mapped page a live frame's page or outside
+every untyped.
+
+## v0.37.228 — A syscall's page zeroing and context staging, cheaper in the HAL and the runtime
+
+Measured by counting every instruction QEMU virt executes inside `dispatch_svc`
+over the allocation gate's 10,665 syscalls (a TCG plugin, symbolized against the
+exerciser image), at v0.37.224 and on this tree: **1,044,083,925 → 611,625,263
+instructions (−41%)**, about 97,900 → 57,300 a syscall; the whole run
+1,909,966,752 → 1,469,779,192.  A zeroed page went from about 3,500
+instructions to about 900.
+
+**Zeroing with `DC ZVA`.**  `apply_physical_write` zeroed a page through
+`write_bytes`, which reached compiler_builtins' word loop: 1,527 instructions a
+page, 29% of the syscalls' instructions.  `cache::zero_normal_memory` clears
+whole `DCZID_EL0` blocks with `DC ZVA`, four to a step, stores the unaligned
+head and tail an untyped reset's chunk may have, and falls back to stores when
+`DZP` is set or the block size is reserved.  About 220 instructions a page.
+
+**The region backstop walks a page once.**  `admit_page_zero` walked every
+512-byte granule of the page three times (its live check, `retire_meeting`'s,
+then the unrecord): 24 `range_of` calls and about 1,060 instructions a page.
+One walk (`Region::for_each_range`) now notes whether any recorded range meets
+the page, `retire_meeting` runs only when one does, and `for_each_meeting`
+reads granules directly inside the bounds it clamped to.  Refusals and what is
+written are unchanged; a test covers an unaligned sub-page chunk beside and
+over a recorded range.
+
+**A constructor's scalar word is one aligned access.**  The target requires
+strict alignment, so the runtime's `ctor_get_u64` / `ctor_set_u64`
+(`read_unaligned` / `write_unaligned`) were eight byte loads or stores and
+seven merges a word.  Staging a thread's 35-word context at every exit
+(`ffi_restore_stage_context`) spent about 835 instructions; it now spends about
+100.  Objects are 8-aligned, as `ctor_get` / `ctor_set` already rely on, and
+every offset is a multiple of eight (debug-asserted).
+
+Most of what remains per zeroed page is the Lean physical-write ledger's push
+and apply (about 450 and 290 instructions), which the ledger-bound work owns.
 ## v0.37.227 — No owned page above a free index, through every kernel entry (WS-UC UC8.2, second part)
 
 **The page invariant rides every arm.**  The mapping stage each kernel step
