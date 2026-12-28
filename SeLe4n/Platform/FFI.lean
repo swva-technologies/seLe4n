@@ -3308,58 +3308,168 @@ noncomputable def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st 
         | .ok _ => replyFault
   | _ => none
 
-/-- The capability fault a failed lookup's words `t a b c` raise at `addr`.  Out
-of line: the one place the fault classifier builds a fault. -/
-@[noinline] def capFaultOfLookupWords (addr : SeLe4n.CPtr) (inRecv : Bool) (t a b c : UInt64) :
-    Option Fault :=
-  some (.capFault addr.word inRecv (LookupFault.ofWords t a b c))
+/-- `receiveReplyFaultsW` for the caller's own TCB: the reply operand resolved
+from `tcb`'s CSpace root where the walk reads it (`lookupSlotK`), so the root
+capability is never built into a gate (`receiveReplyFaultsTcbW_eq`). -/
+@[inline] def receiveReplyFaultsTcbW {α : Type} (tcb : TCB) (decoded : SyscallDecodeResult)
+    (st : SystemState) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (miss : α) : α :=
+  if d == (KernelError.failedLookup false .invalidRoot).toDiscriminant && w0 == 0 then
+    match receiveReplyAddr? decoded with
+    | none => miss
+    | some replyAddr =>
+      lookupSlotK tcb replyAddr st
+        (fun t a b c =>
+          if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then hit replyAddr t a b c
+          else miss)
+        (fun cnode slot =>
+          if replySlotUsable st cnode slot then miss
+          else
+            if KernelError.lookupRefusalMatches ((LookupFault.missingCapability 0).word 0)
+                ((LookupFault.missingCapability 0).word 1) ((LookupFault.missingCapability 0).word 2)
+                ((LookupFault.missingCapability 0).word 3) d w0 w1 w2 w3 w4 then
+              hit replyAddr ((LookupFault.missingCapability 0).word 0)
+                ((LookupFault.missingCapability 0).word 1) ((LookupFault.missingCapability 0).word 2)
+                ((LookupFault.missingCapability 0).word 3)
+            else miss)
+  else miss
 
-theorem capFaultOfLookupWords_word (addr : SeLe4n.CPtr) (inRecv : Bool) (f : LookupFault) :
-    capFaultOfLookupWords addr inRecv (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
-      some (.capFault addr.word inRecv f) := by
-  rw [capFaultOfLookupWords, LookupFault.ofWords_word]
+/-- The TCB form is the gate form for a gate carrying that TCB's root. -/
+theorem receiveReplyFaultsTcbW_eq {α : Type} (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (capAddr : SeLe4n.CPtr) (rr : Option AccessRight) (decoded : SyscallDecodeResult)
+    (st : SystemState) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (miss : α) :
+    receiveReplyFaultsTcbW tcb decoded st d w0 w1 w2 w3 w4 hit miss =
+      receiveReplyFaultsW ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ decoded st d w0 w1 w2 w3 w4
+        hit miss := by
+  unfold receiveReplyFaultsTcbW receiveReplyFaultsW lookupReplyCapK SyscallGate.lookupSlotK
+    lookupSlotK lookupSlotFromK
+  rfl
 
-/-- `syscallCapFaultOf` for a refusal handed on as its discriminant and payload
-words, compared on the words (`KernelError.lookupRefusalMatches`), so only the
-fault it raises is built (`capFaultOfLookupWords`).  It reads the decode's
-inline head (`decodeSyscallHead`): the fault depends on no message word, so no
-IPC-buffer word is read (`mergeOverflowWords_head`). -/
-def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : Option Fault :=
+/-- **`syscallCapFaultOf` for a refusal handed on as its discriminant and payload
+words**, answered through `hit` (the fault's address and whether it is raised in
+the receive phase) or `miss`: compared on the words
+(`KernelError.lookupRefusalMatches`), so neither the refusal nor the fault is
+built, and its lookup fault is always the refusal's own
+(`KernelError.capFaultLookup`, `syscallCapFaultOf_eq_with`).  It reads the
+decode's inline head (`decodeSyscallHead`): the fault depends on no message
+word, so no IPC-buffer word is read (`mergeOverflowWords_head`). -/
+@[inline] def syscallCapFaultWith {α : Type} (layout : SeLe4n.SyscallRegisterLayout)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : UInt64 → Bool → α) (miss : α) : α :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>
     match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallHead
         (threadOperationCode st tid layout tcb.registerContext)
         layout tcb.registerContext 32 with
-    | .error _ => none
+    | .error _ => miss
     | .ok decoded =>
       match capFaultReceivePhase? decoded.syscallId with
-      | none => none
+      | none => miss
       | some inRecv =>
-        let gate : SyscallGate :=
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
-        let replyFault : Option Fault :=
-          receiveReplyFaultsW gate decoded st d w0 w1 w2 w3 w4
-            (fun addr t a b c => capFaultOfLookupWords addr true t a b c) none
+        let replyFault : α :=
+          receiveReplyFaultsTcbW tcb decoded st d w0 w1 w2 w3 w4
+            (fun addr _ _ _ _ => hit addr.word true) miss
         syscallOperandLookupK decoded.syscallId tid tcb decoded.capAddr
           (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st
           (fun addr t a b c =>
             if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then
-              capFaultOfLookupWords addr inRecv t a b c
+              hit addr.word inRecv
             else replyFault)
           (fun _ =>
             if (KernelError.invalidCapability 0).matchesWords d w0 w1 w2 w3 w4 then
-              capFaultOfLookupWords decoded.capAddr inRecv 2 0 0 0
+              hit decoded.capAddr.word inRecv
             else replyFault)
           (fun _ => replyFault)
-  | _ => none
+  | _ => miss
 
-theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
+/-- `receiveReplyFaultsTcbW` commutes with any function of its answer. -/
+theorem receiveReplyFaultsTcbW_map {α β : Type} (f : α → β) (tcb : TCB)
+    (decoded : SyscallDecodeResult) (st : SystemState) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (miss : α) :
+    f (receiveReplyFaultsTcbW tcb decoded st d w0 w1 w2 w3 w4 hit miss) =
+      receiveReplyFaultsTcbW tcb decoded st d w0 w1 w2 w3 w4
+        (fun a t b c e => f (hit a t b c e)) (f miss) := by
+  unfold receiveReplyFaultsTcbW
+  split
+  · cases receiveReplyAddr? decoded with
+    | none => rfl
+    | some replyAddr =>
+      dsimp only
+      rw [lookupSlotK_eq, lookupSlotK_eq]
+      cases lookupSlot tcb replyAddr st with
+      | error lf => dsimp only; split <;> rfl
+      | ok ref => dsimp only; split <;> (try split) <;> rfl
+  · rfl
+
+/-- `syscallOperandLookupK` commutes with any function of its answer. -/
+theorem syscallOperandLookupK_map {α β : Type} (f : α → β) (sid : SyscallId)
+    (tid : SeLe4n.ThreadId) (tcb : TCB) (capAddr : SeLe4n.CPtr) (xc : Nat) (st : SystemState)
+    (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (onGate onOk : Unit → α) :
+    f (syscallOperandLookupK sid tid tcb capAddr xc st onFail onGate onOk) =
+      syscallOperandLookupK sid tid tcb capAddr xc st (fun a t b c e => f (onFail a t b c e))
+        (fun u => f (onGate u)) (fun u => f (onOk u)) := by
+  unfold syscallOperandLookupK
+  rw [lookupSlotK_eq, lookupSlotK_eq]
+  cases lookupSlot tcb capAddr st with
+  | error _ => rfl
+  | ok ref =>
+    dsimp only
+    rw [extraCapsLookupK_eq, extraCapsLookupK_eq]
+    cases lookupExtraCaps st tcb xc with
+    | error p => rfl
+    | ok _ => exact apply_ite f _ _ _
+
+/-- `syscallCapFaultWith` commutes with any function of its answer. -/
+theorem syscallCapFaultWith_map {α β : Type} (f : α → β) (layout : SeLe4n.SyscallRegisterLayout)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : UInt64 → Bool → α) (miss : α) :
+    f (syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 hit miss) =
+      syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 (fun a r => f (hit a r)) (f miss) := by
+  unfold syscallCapFaultWith
+  split
+  · split
+    · rfl
+    · split
+      · rfl
+      · dsimp only
+        rw [syscallOperandLookupK_map f]
+        congr 1
+        · funext a t b c e
+          split
+          · rfl
+          · exact receiveReplyFaultsTcbW_map f _ _ _ _ _ _ _ _ _ _ _
+        · funext u
+          split
+          · rfl
+          · exact receiveReplyFaultsTcbW_map f _ _ _ _ _ _ _ _ _ _ _
+        · funext u
+          exact receiveReplyFaultsTcbW_map f _ _ _ _ _ _ _ _ _ _ _
+  · rfl
+
+/-- `syscallCapFaultWith` reads off its answer as a pair: any `hit`/`miss` is a
+match on the answer with `some (a, r)` / `none`. -/
+theorem syscallCapFaultWith_eq_match {α : Type} (layout : SeLe4n.SyscallRegisterLayout)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : UInt64 → Bool → α) (miss : α) :
+    syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 hit miss =
+      match syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 (fun a r => some (a, r)) none with
+      | some (a, r) => hit a r
+      | none => miss :=
+  (syscallCapFaultWith_map (fun (x : Option (UInt64 × Bool)) =>
+    match x with | some (a, r) => hit a r | none => miss) layout st tid d w0 w1 w2 w3 w4
+    (fun a r => some (a, r)) none).symm
+
+/-- **The refusal's capability fault, on the words**: `syscallCapFaultOf` is
+`syscallCapFaultWith` raising the refusal's own lookup fault at the address and
+in the phase it answers. -/
+theorem syscallCapFaultOf_eq_with (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     (tid : SeLe4n.ThreadId) (ke : KernelError) :
-    syscallCapFaultOfW layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
-        (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) =
-      syscallCapFaultOf layout st tid ke := by
-  unfold syscallCapFaultOfW syscallCapFaultOf
+    syscallCapFaultOf layout st tid ke =
+      syscallCapFaultWith layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+        (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4)
+        (fun a r => some (.capFault a r ke.capFaultLookup)) none := by
+  unfold syscallCapFaultWith syscallCapFaultOf
   cases hObj : st.getObject? tid.toObjId with
   | none => rfl
   | some o =>
@@ -3367,7 +3477,7 @@ theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : Syst
     rename_i tcb
     have hRoot : callerCspaceRoot st tid = tcb.cspaceRootCap := by
       simp only [callerCspaceRoot, hObj]
-    simp only [receiveReplyFaultsW_eq, capFaultOfLookupWords_word, hRoot]
+    simp only [hRoot]
     rw [SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_eq_impl,
       SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromStateImpl_eq_head]
     cases SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallHead
@@ -3391,24 +3501,96 @@ theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : Syst
       split
       · rfl
       · next inRecv _ =>
+        have hReply : ∀ g,
+            (match receiveReplyFaults g decoded st ke with
+              | some (replyAddr, lf) => some (Fault.capFault replyAddr.word true lf)
+              | none => none) =
+            receiveReplyFaultsW g decoded st ke.toDiscriminant (ke.payloadWord 0)
+              (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4)
+              (fun addr _ _ _ _ => some (Fault.capFault addr.word true ke.capFaultLookup))
+              none := by
+          intro g
+          rw [receiveReplyFaultsW_eq]
+          rcases hF : receiveReplyFaults g decoded st ke with _ | ⟨replyAddr, lf⟩
+          · rfl
+          · obtain rfl := receiveReplyFaults_capFaultLookup hF
+            rfl
         let replyFault := fun (_ : Unit) =>
           match receiveReplyFaults ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
               syscallRequiredRight decoded.syscallId⟩ decoded st ke with
           | some (replyAddr, lf) => some (Fault.capFault replyAddr.word true lf)
           | none => none
-        refine syscallOperandLookupK_eq decoded.syscallId tid tcb decoded.capAddr
+        rw [receiveReplyFaultsTcbW_eq tid tcb decoded.capAddr (syscallRequiredRight decoded.syscallId),
+          ← hReply]
+        refine (syscallOperandLookupK_eq decoded.syscallId tid tcb decoded.capAddr
           (syscallRequiredRight decoded.syscallId) _ st _ _ _
           (fun r => match r with
             | .error (a, e) =>
                 if e = ke then some (Fault.capFault a.word inRecv e.capFaultLookup)
                 else replyFault ()
-            | .ok _ => replyFault ()) hObj ?_ ?_ ?_
+            | .ok _ => replyFault ()) hObj ?_ ?_ ?_).symm
         · intro a f
           simp only [KernelError.lookupRefusalMatches_eq, KernelError.matchesWords_iff,
-            capFaultOfLookupWords_word, KernelError.capFaultLookup]
-          rfl
-        · simp only [KernelError.matchesWords_iff]; rfl
+            KernelError.capFaultLookup]
+          split <;> rename_i h <;> (try simp only [h]) <;> first | rfl | (subst h; rfl)
+        · simp only [KernelError.matchesWords_iff]
+          split <;> rename_i h <;> (try simp only [h]) <;> first | rfl | (subst h; rfl)
         · rfl
+
+/-- What `syscallCapFaultSelW` reports of a capability fault it finds: the address
+when `wantAddr`, else the phase (`2` in the receive phase, `1` outside it).  A
+named function rather than a lambda, so the classifier's continuations inline it
+at every use instead of applying a closure. -/
+@[inline] def capFaultSelect (wantAddr : Bool) (addr : UInt64) (inRecv : Bool) : UInt64 :=
+  if wantAddr then addr else if inRecv then 2 else 1
+
+/-- **The refusal's capability fault, one scalar at a time**, on its words: its
+address when `wantAddr`, else its phase code; `0` when the refusal raises none.
+Out of line and scalar, and one copy of the classifier's lookup walk serves both
+questions: the entry asks it twice and builds no fault (`syscallCapFaultOf_match`). -/
+@[noinline] def syscallCapFaultSelW (wantAddr : Bool) (layout : SeLe4n.SyscallRegisterLayout)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : UInt64 :=
+  syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 (capFaultSelect wantAddr) 0
+
+/-- **Whether the refusal raises a capability fault, and in which phase**, on its
+words: `0` none, `1` a fault outside the receive phase, `2` one inside it. -/
+@[inline] def syscallCapFaultCodeW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
+    (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : UInt64 :=
+  syscallCapFaultSelW false layout st tid d w0 w1 w2 w3 w4
+
+/-- **The address the refusal's capability fault is raised at**, on its words;
+asked only where `syscallCapFaultCodeW` reports a fault. -/
+@[inline] def syscallCapFaultAddrW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
+    (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : UInt64 :=
+  syscallCapFaultSelW true layout st tid d w0 w1 w2 w3 w4
+
+/-- **A refusal's fault branch, on the words**: matching `syscallCapFaultOf` is
+asking `syscallCapFaultCodeW` and then `syscallCapFaultAddrW`, the fault raised
+being the refusal's own lookup fault at that address and in that phase. -/
+theorem syscallCapFaultOf_match {β : Type} (layout : SeLe4n.SyscallRegisterLayout)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (g : Fault → β) (onNone : β) :
+    (match syscallCapFaultOf layout st tid ke with
+      | some fault => g fault
+      | none => onNone) =
+      if syscallCapFaultCodeW layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) = 0 then onNone
+      else g (.capFault (syscallCapFaultAddrW layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4))
+        (syscallCapFaultCodeW layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) != 1) ke.capFaultLookup) := by
+  rw [syscallCapFaultOf_eq_with]
+  unfold syscallCapFaultCodeW syscallCapFaultAddrW syscallCapFaultSelW
+  rw [syscallCapFaultWith_eq_match layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) (capFaultSelect false) 0,
+    syscallCapFaultWith_eq_match layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) (capFaultSelect true) 0,
+    syscallCapFaultWith_eq_match layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4)
+      (fun a r => some (Fault.capFault a r ke.capFaultLookup)) none]
+  rcases syscallCapFaultWith layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) (fun a r => some (a, r)) none with _ | ⟨a, r⟩
+  · rfl
+  · cases r <;> rfl
 
 /-- An operand lookup refuses only with a failed lookup or an invalid
 capability, never an internal code. -/
@@ -4622,15 +4804,17 @@ them (`abiEntryRoutedWith_eq`). -/
     (fun st' => (returnOutcomeWords syscallId opCode st' tid, st'))
     (fun st' => (returnOutcomeWords syscallId opCode st' tid, st'))
     (fun d w0 w1 w2 w3 w4 s =>
-      match syscallCapFaultOfW SeLe4n.arm64DefaultLayout s tid d w0 w1 w2 w3 w4 with
-      | some fault =>
-          if syscallDropsFault syscallId fault then
-            (Architecture.SyscallOutcome.resumes.words,
-              recordDroppedFault ctx executingCore opCode tid x0 fault s) else
-          (Architecture.SyscallOutcome.faulted.words,
-          deliverSyscallCapFault ctx executingCore s tid fault
-            (syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr)
-      | none => errorRefusalWordsW ctx executingCore syscallId opCode tid x0 d w0 w1 w2 w3 w4 s)
+      if syscallCapFaultCodeW SeLe4n.arm64DefaultLayout s tid d w0 w1 w2 w3 w4 = 0 then
+        errorRefusalWordsW ctx executingCore syscallId opCode tid x0 d w0 w1 w2 w3 w4 s
+      else
+        let inRecv := syscallCapFaultCodeW SeLe4n.arm64DefaultLayout s tid d w0 w1 w2 w3 w4 != 1
+        if syscallDropsCapFault syscallId inRecv then
+          (Architecture.SyscallOutcome.resumes.words,
+            recordDroppedLookupW ctx executingCore opCode tid x0 d w1 w2 w3 w4 s) else
+        (Architecture.SyscallOutcome.faulted.words,
+        deliverSyscallLookupFault ctx executingCore s tid
+          (syscallCapFaultAddrW SeLe4n.arm64DefaultLayout s tid d w0 w1 w2 w3 w4) inRecv
+          d w1 w2 w3 w4 syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr))
     (fun d w0 w1 w2 w3 w4 s => errorRefusalWordsW ctx executingCore syscallId opCode tid x0 d w0 w1 w2 w3 w4 s)
     (fun d w0 w1 w2 w3 w4 s =>
       match capFaultReceivePhase? sid with
@@ -4698,8 +4882,10 @@ theorem abiEntryRoutedWith_eq (ctx : LabelingContext)
     unfold abiEntryFinishW
     rw [SeLe4n.Kernel.entryReportOutcomeW_general]
     rcases r with ⟨e, s⟩ | ⟨⟨⟩, s⟩
-    · simp only [SeLe4n.Kernel.reportCleared, SeLe4n.Kernel.liftReport, syscallRefusalOutcome,
-        syscallCapFaultOfW_eq, errorRefusalWordsW_eq]
+    · simp only [SeLe4n.Kernel.reportCleared, SeLe4n.Kernel.liftReport, syscallRefusalOutcome, errorRefusalWordsW_eq]
+      rw [syscallCapFaultOf_match]
+      simp only [syscallDropsFault, recordDroppedFault_capFault, recordDroppedLookupW_eq,
+        deliverSyscallLookupFault_eq]
     · rfl
   · intro sid w r
     unfold abiEntryFinishW

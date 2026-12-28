@@ -95,6 +95,13 @@ def bounds : List (Bound × List String) := [
   (.turns ``maxReplenishments, [
     "SeLe4n.Kernel.SchedContext.mergeOverlappingW",
     "SeLe4n.Kernel.SchedContext.releaseReadyHeadW"]),
+  -- at least one address bit a turn (the compiler names the walk's
+  -- specialisations after the first module that instantiates it)
+  (.turns ``Model.maxCSpaceDepth, [
+    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Model.operationCodeOfWordsImpl.spec_0._redArg",
+    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Model.operationCodeOfWordsImpl.spec_1._redArg",
+    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Model.operationCodeOfWordsImpl.spec_2._redArg",
+    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Model.operationCodeOfWordsImpl.spec_3._redArg"]),
   -- one unit a turn; the untyped reset clears one chunk a turn under the same
   -- preemption check (`deletePreemptAfter`)
   (.turns ``deleteWorkUnitLimit, [
@@ -103,12 +110,6 @@ def bounds : List (Bound × List String) := [
   -- one slot down a turn
   (.turns ``deleteDescentLimit, [
     "SeLe4n.Kernel.deleteUnitAt"]),
-  -- at least one address bit a turn
-  (.turns ``Model.maxCSpaceDepth, [
-    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_0._redArg",
-    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_1._redArg",
-    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_2._redArg",
-    "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_3._redArg"]),
   -- one turn an object of the window
   (.turns ``Concurrency.retypeFanOutLimit, [
     "SeLe4n.Kernel.retypeWindowAddressRefusalW",
