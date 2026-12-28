@@ -124,6 +124,35 @@ theorem performDetachWrites (st : SystemState) (root : VSpaceRoot) (inst : PageT
     · split at hw <;> simp at hw; subst hw; trivial
     · trivial
 
+/-- A table's record cleared over its zeroed page appends that zeroing. -/
+theorem storeObjectOverZeroPage {id : SeLe4n.ObjId} {obj : KernelObject} {base : SeLe4n.PAddr}
+    {st st' : SystemState}
+    (h : storeObject id obj (Architecture.recordPhysicalWrites st [.zeroPage base]) = .ok ((), st'))
+    (hP : ∀ w, w.teardownShape → P w) : WritesStage P 1 st st' :=
+  ⟨[.zeroPage base], by rw [storeObject_pendingPhysicalWrites_eq _ _ _ _ h,
+    Architecture.recordPhysicalWrites_pending], by simp, by simpa using hP (.zeroPage base) trivial⟩
+
+/-- **A table's unmap appends its detach's three writes at most**: the parent's
+entry cleared, the ASID invalidated and the table's page zeroed; a stale record,
+or one whose root is gone, appends the zeroing alone. -/
+theorem pageTableUnmap {tableId : SeLe4n.ObjId} {st st' : SystemState}
+    (h : Architecture.pageTableUnmap tableId st = .ok ((), st'))
+    (hP : ∀ w, w.teardownShape → P w) : WritesStage P 3 st st' := by
+  unfold Architecture.pageTableUnmap at h
+  repeat' split at h
+  all_goals first | (cases h; done) | skip
+  · cases h; exact refl P 3 st
+  · exact (storeObjectOverZeroPage h hP).mono (by omega)
+  · rename_i inst _ _ root _ _ _ st1 hS1 _ st2 hS2
+    rw [writeSlotEntry_eq_state] at h
+    cases h
+    refine (((of_pending_eq (k := 0) (storeObject_pendingPhysicalWrites_eq _ _ _ _ hS1)).trans
+      (performDetachWrites st1 root inst tableId hP)).trans (of_pending_eq (k := 0) ?_)).mono
+      (by omega)
+    rw [writeSlotEntryState_pending]
+    exact storeObject_pendingPhysicalWrites_eq _ _ _ _ hS2
+  · exact (storeObjectOverZeroPage h hP).mono (by omega)
+
 /-- **The table pass appends at most three writes a table.** -/
 theorem detachPageTablesState (hP : ∀ w, w.teardownShape → P w) :
     ∀ (os : List (SeLe4n.ObjId × PageTableInstall)) (st : SystemState),

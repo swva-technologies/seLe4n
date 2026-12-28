@@ -312,6 +312,41 @@ theorem asidPoolAssignLabelGate {ctx : LabelingContext} {xc : Nat} {tid : SeLe4n
     WritesStage P n st st' :=
   hK v st' (asidPoolAssignLabelGate_ok h)
 
+/-- **A table's map appends at most its parent's table descriptor store**: the
+table's install record and the parent entry written in place record nothing. -/
+theorem pageTableMap {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
+    {st st' : SystemState} (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st'))
+    (hP : ∀ a d, P (.storeTableDescriptor a d)) : WritesStage P 1 st st' := by
+  unfold Architecture.pageTableMap at h
+  dsimp only at h
+  repeat' split at h
+  all_goals first | cases h | skip
+  rename_i st1 hS
+  rw [writeSlotEntry_eq_state] at h
+  cases h
+  refine ⟨_, by rw [writeSlotEntryState_pending, Architecture.recordPhysicalWrites_pending,
+    storeObject_pendingPhysicalWrites_eq _ _ _ _ hS], ?_, fun w hw => ?_⟩
+  · cases slotStore? _ _ _ _ _ <;> simp
+  · unfold slotStore? at hw
+    simp only [Option.mem_toList, Option.map_eq_some_iff] at hw
+    obtain ⟨_, -, rfl⟩ := hw
+    exact hP _ _
+
+/-- **Unifying an instruction page appends its one `unifyPage` write**: the
+instruction-cache broadcast records nothing. -/
+theorem vspaceUnifyInstructionPage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
+    {st st' : SystemState}
+    (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st'))
+    (hP : ∀ p, P (.unifyPage p)) : WritesStage P 1 st st' := by
+  unfold Architecture.vspaceUnifyInstructionPage at h
+  repeat' split at h
+  all_goals first | cases h | skip
+  rename_i paddr _ _
+  have e : (icInvalidateBroadcast st icBroadcastReach (.unifyPage paddr)).pendingPhysicalWrites =
+      st.pendingPhysicalWrites := LedgerKept.pending_of_fields (by ledger_close) (by ledger_close)
+  exact ⟨[.unifyPage paddr], by rw [Architecture.recordPhysicalWrites_pending, e], by simp,
+    by simpa using hP paddr⟩
+
 end WritesStage
 
 end SeLe4n.Kernel
