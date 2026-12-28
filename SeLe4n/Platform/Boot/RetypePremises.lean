@@ -7,24 +7,27 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import SeLe4n.Platform.Boot.HardwareMemory
-import SeLe4n.Kernel.Lifecycle.Invariant.RetypePages
+import SeLe4n.Kernel.Lifecycle.Invariant.CarvePlacement
 import SeLe4n.Kernel.MappingRecordStage.PageSteps
 
 /-!
 # The boot establishes the retype's page premises
 
-WS-UC UC8.  A retype's page step rests on two named premises
-(`retypePagePremises`): the bytes it hands out lie in no page an object owns
-(R1, `retypeHandOutOwnsNoPage`), and they are required zero through its source
-alone (R2, `retypeHandOutRequiredAtSourceOnly`).  The started boot establishes
-both.
+WS-UC UC8.  A retype's page step rests on two facts of the state it starts
+from (`retypePagePremises`): the bytes it hands out lie in no page an object
+owns (R1, `retypeHandOutOwnsNoPage`), which follows from the carve placement
+(`carvePlacement`: owned pages lie in the carve records, the records below every
+free index), and they are required zero through its source alone (R2,
+`retypeHandOutRequiredAtSourceOnly`).  The started boot establishes the
+placement and R2.
 
-* **R1.**  Every page an object of the started boot owns is clear of every
+* **The placement.**  Every page an object of the started boot owns is clear of every
   configured untyped (`bootPageClear`): a configured root's table page, a page
   the kernel's boot root maps and the root server's four pages are each placed
   so by a boot check, and no later boot stage gives an object a page of its own
   but the root server's (`bootFromPlatformCheckedStartedFor_ownedPagesClear`).
-  Every untyped the started boot holds is a configured one.
+  Every untyped the started boot holds is a configured one, and none records a
+  child.
 * **R2.**  Every untyped capability the boot hands out is full
   (`bootFromPlatformCheckedStartedFor_untypedCapsFull`), so no byte of any
   region lies above a capability's free index.
@@ -227,13 +230,14 @@ theorem bootFromPlatformCheckedStartedFor_untyped_of_config
     cores config base hBase oid ut ((SystemState.getUntyped?_eq_some_iff _ _ _).mp hU')
   exact ⟨e, he, hE⟩
 
-/-- **WS-UC UC8: R1 holds at boot** — no byte of any untyped the started boot
-holds lies in a page an object owns, whatever the retype's free index. -/
-theorem bootFromPlatformCheckedStartedFor_retypeHandOutOwnsNoPage
+/-- **WS-UC UC8: the carve placement holds at boot** — no page an object owns
+meets any untyped the started boot holds, and no untyped records a child. -/
+theorem bootFromPlatformCheckedStartedFor_carvePlacement
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
-    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist)
-    (src : CSpaceAddr) : retypeHandOutOwnsNoPage ist.state src := by
-  intro _ utId ut _ _ hu _ _ a ha1 ha2 ⟨oid, o, p, hO, hp, hw⟩
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    carvePlacement ist.state := by
+  refine ⟨fun utId ut a hu _ ha1 ha2 ⟨oid, o, p, hO, hp, hw⟩ => ?_,
+    (bootFromPlatformCheckedStartedFor_untypedMemoryInvariant cores config ist h).2.1⟩
   obtain ⟨e, he, hE⟩ := bootFromPlatformCheckedStartedFor_untyped_of_config cores config ist h
     utId ut hu
   obtain ⟨hEnd, hCl⟩ := bootFromPlatformCheckedStartedFor_ownedPagesClear cores config ist h
@@ -269,15 +273,15 @@ theorem bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly
 
 /-- **WS-UC UC8: the started boot establishes the retype's page premises**
 (`retypePagePremises`): the capability bundle, every region inside the address
-space, and R1 and R2 through every slot. -/
+space, the carve placement, and R2 through every slot. -/
 theorem bootFromPlatformCheckedStartedFor_retypePagePremises
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (hNodup : cores.Nodup) (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
     retypePagePremises ist.state :=
   ⟨(bootFromPlatformCheckedStartedFor_proofLayerInvariantBundle cores hNodup config ist h).2.1,
     bootFromPlatformCheckedStartedFor_untypedRegionsFit cores config ist h,
-    fun src => ⟨bootFromPlatformCheckedStartedFor_retypeHandOutOwnsNoPage cores config ist h src,
-      bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly cores config ist h src⟩⟩
+    bootFromPlatformCheckedStartedFor_carvePlacement cores config ist h,
+    bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly cores config ist h⟩
 
 /-- **...and so does the state a run starts from**, the boot's with its ledger
 drained (`bootFromPlatformCheckedStartedFor_hwRunStart`): the drain touches no

@@ -11,7 +11,7 @@ import SeLe4n.Kernel.MappingRecordStage.Basic
 import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping
 import SeLe4n.Kernel.TableEntryDetach
 import SeLe4n.Kernel.TableRecordLifecycle
-import SeLe4n.Kernel.Lifecycle.Invariant.RetypePages
+import SeLe4n.Kernel.Lifecycle.Invariant.CarvePlacement
 
 /-! # The carve keeps the mappings recorded
 
@@ -438,8 +438,9 @@ theorem untypedRetypeFromCap_mappingStage {tid : SeLe4n.ThreadId}
     intro hInv
     obtain ⟨h1, h2, h3, -⟩ := hM0 hInv
     refine ⟨h1, h2, h3, fun hh hp => ?_⟩
-    obtain ⟨hB, hFit, hRs⟩ := hH hh
-    obtain ⟨hP, hC⟩ := untypedRetypeInvoke_pageStep hB hReady hFit (hRs src).1 (hRs src).2 hI
+    have hP0 := hH hh
+    obtain ⟨hP, hC⟩ := untypedRetypeInvoke_pageStep hP0.1 hReady hP0.2.1
+      (hP0.handOutOwnsNoPage hReady.bookkeeping src) (hP0.2.2.2 src) hI
     exact ⟨hP hp, hC⟩
   obtain ⟨mid, hS, hRm, hR, hE⟩ := untypedRetypeInvoke_mid hReady hI
   have hM : MappingStage False st mid :=

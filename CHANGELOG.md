@@ -1,3 +1,32 @@
+## v0.37.229 — R1 derived from the carve records: the retype rests on the carve placement (WS-UC UC8.2, last part)
+
+**R1 is a theorem.**  The retype's page step assumed R1, that the bytes a
+retype hands out hold no owned page.  It now rests on the **carve placement**
+instead (`carvePlacement`, new file
+`SeLe4n/Kernel/Lifecycle/Invariant/CarvePlacement.lean`): a byte of a RAM
+untyped's region that an owned page covers lies in one of the untyped's carve
+records (`ownedPagesInRecords`), and every record lies below the free index of
+every capability naming the untyped (`untypedChildrenBoundsInvariant`).  R1
+follows (`retypeHandOutOwnsNoPage_of_carvePlacement`): a slot with a
+derivation child hands out bytes above every record, and a slot without one,
+the reset, belongs to an untyped with no records (`kids_nil_of_reset`).
+`retypePagePremises` is now the capability bundle, `untypedRegionsFit`, the
+placement and R2; the retype leaf reads R1 off it with the bookkeeping the
+retype's readiness carries (`retypePagePremises.handOutOwnsNoPage`).
+
+**Boot and a witness.**  Boot establishes the placement
+(`bootFromPlatformCheckedStartedFor_carvePlacement`; the boot untypeds hold no
+records).  A witness state with a carved frame satisfies it with a record
+covering the frame's page (`HardwareRunWitness.w_carvePlacement`,
+`w_placement_nonvacuous`), so the premise is not vacuous; the witness state is
+listed among the non-executed transitions.
+
+**Left to WS-PK.**  Carrying the placement across every other kernel entry is
+listed beside B1–B4 in WS-PK's inventory, in place of R1.  It needs each
+object's pages inside one record, overlapping records related by derivation,
+untyped regions disjoint, and every mapped page a live frame's page or outside
+every untyped.
+
 ## v0.37.228 — A syscall's page zeroing and context staging, cheaper in the HAL and the runtime
 
 Measured by counting every instruction QEMU virt executes inside `dispatch_svc`

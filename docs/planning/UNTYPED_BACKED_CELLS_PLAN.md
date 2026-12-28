@@ -382,15 +382,16 @@ either order; each consumes only UC8.1.
   bytes (`ClearedStage`). It yields (B)'s mapping fact
   (`mappedWritablePagesBelowFreeIndex`). The syscall entry, which can retype,
   takes the retype's page premises (`retypePagePremises`: the capability
-  bundle, the regions fit, and **R1**, the bytes a retype hands out hold no
-  owned page, and **R2**, they are required zero through its source alone),
-  named premises WS-PK carries beside B1, B2 and B4; boot proves them and the
-  page invariant, and the witness run satisfies R1 and R2 non-vacuously.
-  **Next:** R1 derived from a primitive invariant
-  (an owned page lies in a RAM untyped's region only if its object is carved
-  from it), proved at boot and through the retype, with the witness run
-  extended by a reset after a revoke and a retype from a copied capability's
-  source.
+  bundle, the regions fit, the **carve placement**, an owned page's bytes in a
+  RAM untyped's region lie in one of its carve records and the records lie
+  below every covering free index, and **R2**, the bytes a retype hands out are
+  required zero through its source alone), named premises WS-PK carries beside
+  B1, B2 and B4; boot proves them and the page invariant, and the witness run
+  satisfies the placement and R2 non-vacuously, a carved frame's page lying
+  in its record below the free index.  **R1**, the bytes a retype
+  hands out hold no owned page, was a premise until `v0.37.229` and is now a
+  theorem of the bundle, the bookkeeping and the placement
+  (`retypeHandOutOwnsNoPage_of_carvePlacement`).
 - **Moved to WS-PK** (coordinator, 2026-12-27): removing the carve's zeroing,
   and the `unifyPage`-only frame creation and MakePool's own zeroing with it.
   It waits for the TLB invariant, shootdown quiescence and the retype's
