@@ -1492,7 +1492,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "let sc. := donationReturnSchedContext 
 # donating a different context, is a refusal rather than an empty stack.  Treating
 # it as empty would leave a Reply naming a context that no longer names it, which
 # is the stale-link shape the chain design exists to refuse.
-run_check "INVARIANT" rg -n '^def donationHeadOf\?' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def donationHeadOf\?' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "if r\.next != some \(\.head scId\) then \.error \(\.invalidArgument 0\)" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # NEGATIVE: the guard present but its verdict inverted into an empty stack — the
 # mutation keeps every token and breaks the relation.
@@ -4476,7 +4476,8 @@ run_check "INVARIANT" rg -n '^    finaliseThreadSuspend \(cancelHeadReplyCaller 
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem callWakesInPlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCallInPlace.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem callTakesReplyInPlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCallInPlace.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem receiveCallTakesInPlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultReceiveInPlace.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem cancelEndpointQueue_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem cancelAllIpc_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^theorem cancelEndpointQueueW_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # seL4's `restart_thread_if_no_fault`: the compiled endpoint walk passes the
 # waiter's fault, asked of its kind code (no decoded record), to the cancel, and
 # a faulted waiter is popped and left `Inactive` with no wake.
@@ -4899,13 +4900,13 @@ run_check "INVARIANT" rg -n '^theorem cspaceDeleteSlotFinalising_framed_of_cores
 run_check "INVARIANT" rg -n '^theorem retireFinalisedObject_framed_of_quiet($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/MemoryArms.lean
 run_check "INVARIANT" rg -n '^theorem schedLockSet_cspaceDeleteSlotZombie_coversWrites($|[ ({:\[\]])' SeLe4n/Kernel/SyscallSchedContainment.lean
 run_check "INVARIANT" rg -n '^theorem schedLockSet_cspaceRevokeCdtFinalising_coversWrites($|[ ({:\[\]])' SeLe4n/Kernel/SyscallSchedContainment.lean
-# The notification step is compiled as its in-place writes, and the walk that
-# cancelAllSignals runs is defined AFTER the substitution, so the compiler takes
-# it (a definition compiled before a @[csimp] keeps the specification's body).
+# The notification step is compiled as its in-place writes: the compiled walk
+# (`cancelNotificationQueueW`, bounded by a word) takes the in-place step, and
+# cancelAllSignals is substituted by it.
 run_check "INVARIANT" rg -n '^theorem cancelIpcBlocking_notification_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n 'cancelIpcBlocking_notificationHead_inPlace|storeNotificationWaiterCancelled|cancelPoppedObject' SeLe4n
-run_check "INVARIANT" rg -n -U '@\[csimp\] theorem cancelNotificationQueue_eq_impl :\n    @cancelNotificationQueue = @cancelNotificationQueueImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n -U '@\[csimp\] theorem cancelNotificationQueue_eq_impl :(\n[^\n]*){0,40}\ndef cancelAllSignals ' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '@\[csimp\] theorem cancelAllSignals_eq_impl : @cancelAllSignals = @cancelAllSignalsImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^theorem cancelNotificationQueueW_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # A carved endpoint or notification is rebuilt into its own cells, by a call
 # the compiler may not hoist into a shared constant.
 run_check "INVARIANT" rg -n -U '@\[csimp\] theorem CarveRequest\.object_eq_impl :\n    @CarveRequest\.object = @CarveRequest\.objectImpl' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
@@ -5071,9 +5072,10 @@ run_check "INVARIANT" rg -n -U '^theorem deleteMeasureLt_wellFounded :\n    Well
 run_check "INVARIANT" rg -n -U '^theorem deleteLoopK_progress [^\n]*(\n[^\n]*){0,10}\n    deleteLoopK \(fun _ => True\) \(fun s => deleteMeasureLt s0 s\) \(fun _ => True\) ec src srcSlot\n      revoking units st := by$' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
 run_check "INVARIANT" rg -n -U '^theorem zombieDeleteRunR_preempted_lower [^\n]*(\n[^\n]*){0,1}\n    \(h : zombieDeleteRunR ec cnode slot st = \.error \(\.preempted, s.\)\) :\n    deleteMeasureLt st s. :=' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
 run_check "INVARIANT" rg -n -U '^theorem cspaceRevokeRunR_preempted_lower [^\n]*(\n[^\n]*){0,1}\n    \(h : cspaceRevokeRunR ec cnode slot st = \.error \(\.preempted, s.\)\) :\n    deleteMeasureLt st s. :=' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
-# WS-SX SX53.3 part 2 (D99): the delete loop's exits pushed onto the report word and popped in
-# the arm, joined to the specification by csimp; a preemption point at the goal finishes.
-run_check "INVARIANT" rg -n -U '^@\[inline\] def deleteExitReported \(code : Nat\) \(s : SystemState\) : SystemState :=\n  s\.pushEntryReport code 0 0 0 0 0$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+# WS-SX SX53.3 part 2 (D99): the delete loop returns its state alone and its exit is read off
+# that state by the loop's own tests, joined to the specification by csimp; a preemption point
+# at the goal finishes.
+run_check "INVARIANT" rg -n -U '^  if revoking && zc\.word == 0 then done s\n  else if \(s\.slotCapAt ⟨zc, zs⟩\)\.isNone then \(if revoking then illegal s else done s\)\n  else stopped s$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^noncomputable def deleteWorkUnitLimit : UInt64 := 100$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^  decidable_of_iff \(100 ≤ units\) \(by rw \[deleteWorkUnitLimit_eq\]\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(512 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq\]; omega\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
@@ -5087,7 +5089,7 @@ run_check "INVARIANT" rg -n -U '^    Architecture\.ledgerCapacity < st\.physical
 run_negative_check "INVARIANT" rg -n '(deleteLedgerCapacity|ledgerInitialEntries)' SeLe4n
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem cspaceRevokeRunR_eq_reported : @cspaceRevokeRunR = @cspaceRevokeRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem zombieDeleteRunR_eq_reported : @zombieDeleteRunR = @zombieDeleteRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n '^theorem deleteRunOfReport_preempted($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^theorem deleteLoopK_eq_exit($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '^  else if \(st\.slotCapAt ⟨zc, zs⟩\)\.isNone then \(if revoking then illegal st else done st\)\n  else if _hU : units ≠ 0 ∧ deletePreemptAfter units st = true then stopped st\n  else deleteLoopK done stopped illegal ec src srcSlot revoking \(units \+ 1\) \(deleteUnit ec zc zs st\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Capability\.Invariant\.Preservation\.DeleteProgress$' SeLe4n/Platform/Staged.lean
 run_negative_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Capability\.Invariant\.Preservation\.DeleteProgress$' SeLe4n.lean
@@ -10076,7 +10078,7 @@ run_negative_check "INVARIANT" rg -n '\|\s*_\s*=>' SeLe4n/Kernel/InformationFlow
 
 # SM9.B.9: the write itself, and the three security theorems.
 run_check "INVARIANT" rg -n '^noncomputable def recordSyscallRefusal($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U 'recordSyscallRefusal ctx executingCore \(seamOperationCode stRegs tid\) tid ke x0\n\s*\(Architecture\.recordErrorOverflow stR tid ke\.abi\)\)' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n -U 'recordSyscallRefusal ctx executingCore \(seamOperationCode stRegs tid\) tid ke x0\n\s*\(Architecture\.recordErrorOverflow stC tid ke\.abi\)\)' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem refusalWrite_declassificationAuditLog_eq($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem refusalWrite_cannot_exhaust_trail($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem refusalLedger_write_is_caller_invisible($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
@@ -15088,7 +15090,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def endpoin
 # the head comes off the context, the context is bound to no one, and nothing is
 # handed back.  Both the specification pop and the finalise pop route on the
 # recipient's acceptability, and each compiled form keeps the sever arm.
-run_check "INVARIANT" rg -n '^def severUnheldSchedContext \(st : SystemState\)' SeLe4n/Kernel/IPC/Operations/UnheldContextPop.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def severUnheldSchedContext \(st : SystemState\)' SeLe4n/Kernel/IPC/Operations/UnheldContextPop.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def donationSeverSchedContext ' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def popUnheldReplyHead \(st[^\n]*(\n([ \t][^\n]*)?)*    if donationRecipientAcceptable st target then\n(([ \t][^\n]*)?\n)*    else severUnheldSchedContextResolved st scId" SeLe4n/Kernel/IPC/Operations/UnheldContextPop.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def popUnheldReplyHeadImpl[^\n]*(\n([ \t][^\n]*)?)*    else severUnheldSchedContextResolved st scId" SeLe4n/Kernel/IPC/Operations/UnheldContextPopInPlace.lean'

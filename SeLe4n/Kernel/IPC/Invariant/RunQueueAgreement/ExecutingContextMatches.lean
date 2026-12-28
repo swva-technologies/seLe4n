@@ -179,15 +179,22 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
       at h hMR cW iR
+    -- the entry clears the report slot, which writes no object, no queue and
+    -- no register
+    replace hMR := (contextMatchesCurrentOnCore_frame (st := stR) (st' := stR.popEntryReport)
+      rfl rfl rfl).mpr hMR
+    replace cW := stepCovers_trans cW (capabilityKeyFrame.stepCovers
+      (capabilityKeyFrame_of_objects_scheduler_eq (st' := stR.popEntryReport) iR rfl rfl))
+    replace iR : stR.popEntryReport.objects.invExt := iR
     split at h
     · rename_i fault _
       split at h
       · -- a dropped fault: the refusal's state and its ledger record
         cases h
         refine contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv ?_
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 fault stR
+        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 fault stR.popEntryReport
         rw [hL]
-        exact (contextMatchesCurrentOnCore_frame (st := stR) rfl rfl rfl).mpr hMR
+        exact (contextMatchesCurrentOnCore_frame (st := stR.popEntryReport) rfl rfl rfl).mpr hMR
       · cases h
         refine contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv ?_
         have hF := writeFaultRegistersToTcb_keyFrame _ tid
@@ -195,7 +202,7 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
         have hO := stepCovers_trans (stepCovers_trans (e := otherCore e) cW
           hF.stepCovers) (faultDeliverOnCoreChecked_stepCovers (otherCore e) (lctx := ctx)
             (tid := tid) (f := fault) (c := e) (ctx := Architecture.faultContextOfThread
-              (writeFaultRegistersToTcb stR tid (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3
+              (writeFaultRegistersToTcb stR.popEntryReport tid (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3
                 x4 x5 x6 spEl0 x30)) tid (Platform.FFI.svcFaultIP elr) spsr) hF.2.2).1
         unfold Platform.FFI.deliverSyscallCapFault
         dsimp only
@@ -257,7 +264,7 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
     split at hNot
     · obtain ⟨x, hx, hr⟩ := hDU.runnable hCurT
       obtain ⟨f, hf⟩ := Platform.FFI.syscallSuccessOutcome_returns_of_runnable
-        syscallId _ st' tid x hx ((Architecture.isRunnable_eq_true_iff x).mpr hr)
+        syscallId _ _ tid x hx ((Architecture.isRunnable_eq_true_iff x).mpr hr)
       exact hNot f hf
     · next c heq =>
       rw [heq] at hNotR

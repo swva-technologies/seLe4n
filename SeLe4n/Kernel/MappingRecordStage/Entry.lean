@@ -397,10 +397,13 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact P.updateTcb _ _
   -- the refusal's reported state: the spill, or its busy reply's holder
-  -- cancelled on it
+  -- cancelled on it, its report slot cleared (a write to no object)
+  have hPop : ∀ s : SystemState, MappingStage s s.popEntryReport := fun s =>
+    MappingStage.of_objects_eq (SystemState.popEntryReport_objects s)
+      ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
   have hC : MappingStage st (cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) :=
-    hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
+    (hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)).trans (hPop _)
   have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
       MappingStage s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
     MappingStage.of_objects_eq
@@ -438,7 +441,7 @@ theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
         exact hC.trans (hRec _ _ _)
   · rename_i hE
     cases h
-    exact hW.trans (syscallEntryChecked_mappingStage P1 hE)
+    exact (hW.trans (syscallEntryChecked_mappingStage P1 hE)).trans (hPop _)
 
 /-- The caller's return staging writes its TCB's return frame and, when it is
 still current, the core's registers. -/

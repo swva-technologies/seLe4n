@@ -423,22 +423,26 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
             (hR1 e tid hCur1) hR hPop hX).1
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR at h hS hFF
+    -- the entry clears the report slot, which writes no object
+    have hSP := hS.trans (RecordsStage.of_frameK (st' := stR.popEntryReport) fun hI =>
+      RecordsFrame.of_objects_eq hI rfl rfl rfl)
     split at h
     · split at h
       · -- a dropped fault: the refusal's state and its ledger record
         cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR
+        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
         rw [hL]
-        exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI =>
+        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI =>
           RecordsFrame.of_objects_eq hI rfl rfl rfl)
       · rename_i fault hF _
-        have hQR := hFF fault hF
+        have hQR : queueHeadBlockedConsistent stR.popEntryReport :=
+          queueHeadBlockedConsistent_of_readViewAgreement (.of_getElem_eq (fun _ => rfl)) (hFF fault hF)
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        exact (hW.trans hS).trans (RecordsStage.faultDeliverAfterSpill ctx _ _ _ _ e tid hQR)
+        exact (hW.trans hSP).trans (RecordsStage.faultDeliverAfterSpill ctx _ _ _ _ e tid hQR)
     · split at h
       · cases h
-        exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
+        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
           ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
             (Architecture.recordErrorOverflow_objects _ _ _))
           (by
@@ -447,13 +451,15 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
             split <;> rfl)
           (by rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine]))
       · cases h
-        exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
+        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
           (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
           (Platform.FFI.recordSyscallRefusal_asidPools _ _ _ _ _ _ _)
           (by rw [Platform.FFI.recordSyscallRefusal_machine_eq]))
   · rename_i hE
     cases h
-    exact hW.trans (syscallEntryChecked_recordsStage P1 hR1 hE)
+    exact (hW.trans (syscallEntryChecked_recordsStage P1 hR1 hE)).trans
+      (RecordsStage.of_frameK (st' := SystemState.popEntryReport _) fun hI =>
+        RecordsFrame.of_objects_eq hI rfl rfl rfl)
 
 /-- **The syscall step keeps the records**: the ABI dispatch, the caller's
 return staging, the local scheduling point, the residency settlement, the

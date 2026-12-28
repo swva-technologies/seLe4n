@@ -306,7 +306,9 @@ private theorem finish_replyRecvRoutedK {β : Type} (finish : SyscallId → UInt
 
 /-- **The routed entry is the continued entry**, for every `finish` that hands
 each report to its continuation: the routed dispatch with its reports handed on
-is the continued entry into those continuations. -/
+is the continued entry's body into those continuations
+(`syscallEntryCheckedKBy`; `syscallEntryCheckedK` is that body with every
+result's report slot cleared, as `finish` clears it). -/
 theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (finish : SyscallId → UInt64 → SystemState → β)
@@ -318,9 +320,9 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
     (hRL : ∀ sid w rw lf s, finish sid w (entryReportLookupAt rw lf s) =
       kLook sid (SeLe4n.CPtr.ofWord rw) (.failedLookup false lf) s) :
     syscallEntryRoutedWith ctx executingCore st finish =
-      syscallEntryCheckedK ctx executingCore st kGen kRes kLook := by
+      syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook := by
   symm
-  unfold syscallEntryRoutedWith syscallEntryCheckedK
+  unfold syscallEntryRoutedWith syscallEntryCheckedKBy
   by_cases hI : isInsecureDefaultContext ctx = true
   · simp only [hI, ite_true, hG]
   simp only [hI, Bool.false_eq_true, ite_false]
@@ -478,7 +480,7 @@ compiled form `syscallEntryCheckedK` runs as. -/
     @syscallEntryCheckedK = @syscallEntryRoutedK := by
   funext β ctx executingCore st kGen kRes kLook
   unfold syscallEntryRoutedK
-  exact (syscallEntryRoutedWith_eq ctx executingCore st _ kGen kRes kLook
+  exact (syscallEntryRoutedWith_eq ctx executingCore st _ _ _ _
     (fun _ _ r => entryReportOutcome_general _ _ _ _ r)
     (fun _ _ r => entryReportOutcome_resolved _ _ _ _ r)
     (fun _ _ e s => entryReportOutcome_lookup _ _ _ _ e s)

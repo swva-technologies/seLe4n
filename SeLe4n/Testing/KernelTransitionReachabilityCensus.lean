@@ -1221,6 +1221,11 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.entryReportResolved
   , `SeLe4n.Kernel.entryReportLookupFor
   , `SeLe4n.Kernel.entryReportLookupAt
+  -- A result with its report slot cleared, as the continued entry's
+  -- specification hands every result on (`syscallEntryCheckedK`); the compiled
+  -- entry pops the slot itself (`SystemState.popEntryReport`), joined to it by
+  -- `syscallEntryCheckedK_eq_routed`.
+  , `SeLe4n.Kernel.reportCleared
   -- The long call's, reply's and reply-receive's and the capability-carrying
   -- send's and call's route specifications, which the compiled entry runs as
   -- the routed arms proven equal to them (`dispatchCallLongCheckedR_eq`,

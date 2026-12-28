@@ -1,3 +1,43 @@
+## v0.37.224 — Donation, sever and configure read before they write; the cancel walks bounded by words; the entry's report one slot
+
+**Pre-state reads taken before the first write.**  The donation returns
+(`returnDonatedSchedContextWord`, `returnUnheldSchedContextWord`), the unheld
+sever and the bound configure each read the pre-state after their first
+write: the popped frame was held as an `Option StackFrame` across the
+context store, and the key hooks read the thread's key and budget off the
+pre-state at the end, so each write copied the state.  Every such read is now
+taken as words and handed to an out-of-line writer
+(`storeDonationHeadPopWords`, `markKeyChangeRead`, `returnDonatedWrites`,
+`returnUnheldWrites`, `severUnheldWrites`, `schedContextConfigureBoundWrites`),
+each proven equal to its specification.  `donationHeadOf?` and
+`severUnheldSchedContext` are now specifications only (noncomputable).
+
+**The cancel walks and the reschedule core on words.**  `cancelAllIpc` and
+`cancelAllSignals` walk their ring with a word fuel (`cancelWalkFuel`, more
+turns than a ring of 32-bit codes can hold waiters) instead of the object
+table's capacity as a `Nat` (`cancelEndpointQueueW_eq`,
+`cancelNotificationQueueW_eq`).  `perCoreRescheduleStepImpl` compares the core
+id on its word (`coreOfWordLt`).
+
+**The entry's report is one slot.**  The routed entry's report was a stack (a
+code over a radix "below" stack, each payload word over its own), so a push
+followed by its pop was the identity, and the below stack had to be a `Nat`.
+It is now one slot, as seL4 returns a result in registers: a code and five
+`UInt64` payload words; a push overwrites it and a pop clears it.
+`syscallDispatchFromAbi` and `syscallEntryCheckedK` are restated to commit the
+arm's state with the slot cleared (`reportCleared`, `popEntryReport_eq`); the
+capability-fault classifier reads no report word
+(`syscallCapFaultOf_popEntryReport`).  No hypothesis was added; one premise
+field nothing constructs (`SyscallAbiLendPremises.capFault`) names the cleared
+state.  The delete loop reports nothing: its exit is read off the state it
+stops in (`deleteExitK`, `deleteLoopK_eq_exit`), and the pushed-exit machinery
+(`deleteLoopReported`, `deleteReportK`, `zombieDeleteReported`,
+`copyThreadSpacesZombieReported`, …) is deleted.
+
+**Measured.**  Allocation pin rows 70 → 60, bignum sites 132 → 113, no new
+row; state holds 83 → 58; both compiled-reach lists stay empty; the QEMU heap
+gate reads 0 on every entry.
+
 ## v0.37.223 — The HAL and the user-space wrappers slimmed: a console without `core::fmt`, the unreached code and the undeployed reader-writer lock deleted
 
 Rust outside the Lean kernel only: the HAL, its exercisers and the

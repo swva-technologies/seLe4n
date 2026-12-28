@@ -980,6 +980,9 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
       at h w1 iR hFF
+    -- the entry clears the report slot, which writes no object
+    replace w1 := w1.trans (.of_kept (W := fun _ => False)
+      (.of_objects_eq (post := stR.popEntryReport) rfl) fun _ h => h.elim)
     split at h
     · split at h
       · -- a dropped fault: the refusal's state and its ledger record
@@ -993,17 +996,18 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         refine savedRegsWrittenFree.census (base := st) ?_ hC.currentKept hC.residentKept
         unfold Platform.FFI.deliverSyscallCapFault
         dsimp only
-        have hW2 : savedRegsKeptExcept (· = tid) stR (writeFaultRegistersToTcb stR tid
+        have hW2 : savedRegsKeptExcept (· = tid) stR.popEntryReport
+              (writeFaultRegistersToTcb stR.popEntryReport tid
               (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)) := by
           unfold writeFaultRegistersToTcb; exact .updateTcb_written _ _ _ iR rfl
-        have iW2 : (writeFaultRegistersToTcb stR tid
+        have iW2 : (writeFaultRegistersToTcb stR.popEntryReport tid
             (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
             ).objects.invExt := by
           unfold writeFaultRegistersToTcb; exact SystemState.updateTcb_preserves_objects_invExt _ _ _ iR
         refine (w1.trans (.of_kept hW2 fun _ e => e ▸ hFr)).trans
           (faultDeliverOnCoreChecked_savedRegsWrittenFree iW2 fun ep t ht => ?_)
         unfold writeFaultRegistersToTcb at ht
-        rw [updateTcb_getEndpoint? iR] at ht
+        rw [updateTcb_getEndpoint? (show stR.popEntryReport.objects.invExt from iR)] at ht
         exact hHR _ _ ht
     · split at h
       · cases h
@@ -1035,6 +1039,10 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
       rw [hEq]; exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
     have E1 := E.of_ipcFrame hS (by rw [hEq]; exact IpcFrame.updateTcb _ _ fun _ => rfl)
     have hC2 := (syscallEntryChecked_stepCovers iW hB' hPl (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hAwayW hE).1
+    -- the entry clears the report slot, which writes no object and no slot
+    have hPopK : ∀ s : SystemState, savedRegsKeptOffCore e s s.popEntryReport := fun _ =>
+      savedRegsKeptOffCore_of_savedRegs_eq fun _ => rfl
+    refine savedRegsKeptOffCore_trans ?_ (hPopK _) (fun _ _ _ h => h) (fun _ _ _ h => h)
     refine savedRegsKeptOffCore_trans_stepCovers
       (writeFfiRegistersToTcb_savedRegsKeptOffCore syscallId x0 x1 x2 x3 x4 x5 x6 hInv hCur hU hN)
       (syscallEntryChecked_savedRegsKeptOffCore E1

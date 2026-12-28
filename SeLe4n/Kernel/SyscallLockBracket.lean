@@ -158,12 +158,12 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
                        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
                      tid x0 fault
                      (cancelReceiveBusyReply ctx executingCore
-                       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)))
+                       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
                  else
                  .ok (.faulted,
                       Platform.FFI.deliverSyscallCapFault ctx executingCore
                         (cancelReceiveBusyReply ctx executingCore
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                         tid fault
                         (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5
                           x6 spEl0 x30) elr spsr)
@@ -171,7 +171,7 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
                  if syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true then
                  .ok (Architecture.SyscallOutcome.ofRefusal ke (.returns (Architecture.errorFrameFor
                         (cancelReceiveBusyReply ctx executingCore
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                         tid ke.abi)),
                       Platform.FFI.recordSyscallRefusal ctx executingCore
                         (Platform.FFI.seamOperationCode
@@ -179,7 +179,7 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
                         tid ke x0
                         (Architecture.recordErrorOverflow
                           (cancelReceiveBusyReply ctx executingCore
-                            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+                            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                           tid ke.abi))
                  else
                  .ok (Architecture.SyscallOutcome.ofRefusal ke .resumes,
@@ -188,13 +188,13 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
                           (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
                         tid ke x0
                         (cancelReceiveBusyReply ctx executingCore
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)))
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
          | .ok ((), st') =>
              .ok (Platform.FFI.syscallOkOutcome syscallId
                (Platform.FFI.seamOperationCode
                  (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
-               st' tid (Platform.FFI.syscallEntryInternalCode ctx executingCore
-                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)), st')) := by
+               st'.popEntryReport tid (Platform.FFI.syscallEntryInternalCode ctx executingCore
+                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)), st'.popEntryReport)) := by
   unfold abiEntryPlan at h
   unfold Platform.FFI.syscallDispatchFromAbi
   by_cases hCtx : isInsecureDefaultContext ctx

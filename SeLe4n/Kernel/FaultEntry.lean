@@ -1161,7 +1161,8 @@ theorem syscallDispatchFromAbi_capFault_not_dispatchable
     hDelivered] at hCommit
   have hSt : st' = Platform.FFI.deliverSyscallCapFault ctx executingCore
       (cancelReceiveBusyReply ctx executingCore
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid fault
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+      tid fault
       (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
       elr spsr := by
     have := Except.ok.inj hCommit

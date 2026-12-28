@@ -650,7 +650,12 @@ theorem perCoreRescheduleStep_lowEquivalent (st : SystemState) (coreId : UInt64)
   unfold perCoreRescheduleStepImpl
   split
   · rename_i hc
-    exact handleRescheduleOnCoreState_lowEquivalent st _ (h hc)
+    have hc' : coreId.toNat < Concurrency.numCores := by
+      have := UInt64.lt_iff_toNat_lt.mp hc
+      unfold Concurrency.numCores; simpa using this
+    have e : coreOfWordLt coreId hc = ⟨coreId.toNat, hc'⟩ := Fin.ext (coreOfWordLt_val coreId hc)
+    rw [e]
+    exact handleRescheduleOnCoreState_lowEquivalent st _ (h hc')
   · exact lowEquivalent_smp_refl st
 
 /-- **The domain switch's save and re-enqueue of a hidden current thread** is
