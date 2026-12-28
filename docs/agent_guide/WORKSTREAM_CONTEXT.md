@@ -136,7 +136,7 @@ UC8.2's second part landed at `v0.37.227`: every arm's stage carries the page
 invariant `pagesBelowFreeIndex` (`MappingStage H`, `PageStep H`), and each
 entry's claim gives it on the committed state; the syscall entry takes the
 retype's page premises (the carve placement and R2), named for WS-PK; R1
-follows from them since `v0.37.UC8R1`. New code that creates an
+follows from them since `v0.37.229`. New code that creates an
 object owning a page, maps a page or records a store must give its arm's
 `PageStep`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
