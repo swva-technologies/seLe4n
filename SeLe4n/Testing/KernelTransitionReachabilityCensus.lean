@@ -1237,6 +1237,10 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.replyRecvLongRendezvousR
   , `SeLe4n.Kernel.replyRecvTransferOnCoreS
   , `SeLe4n.Kernel.endpointReplyRecvAnsweringBodyS
+  -- The after-reply route's written run, which its continuation form is proven
+  -- equal to under `liftReport` (`replyRecvAfterReplyRunK_eq`); the compiled
+  -- route runs the continuation form, so no lookup refusal is built.
+  , `SeLe4n.Kernel.replyRecvAfterReplyRunW
   -- WS-SX SX53.3: the send, call and capability-carrying arms' general forms,
   -- which the compiled arms, written in place for every shape, are proven
   -- equal to (`endpointSendCheckedArmR_eq_general`,

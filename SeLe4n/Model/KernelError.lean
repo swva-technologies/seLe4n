@@ -426,16 +426,6 @@ reports the refusal takes its words apart and builds nothing. -/
       .failedLookup wasSource f := by
   rw [KernelError.failedLookupOfWords, LookupFault.ofWords_word]
 
-/-- `failedLookupOfWords` built out of line, for a compiled resolver that hands
-its refusal on as a value (`failedLookupBuilt_eq`): one place builds it. -/
-@[noinline] def KernelError.failedLookupBuilt (wasSource : Bool) (t w1 w2 w3 : UInt64) :
-    KernelError :=
-  KernelError.failedLookupOfWords wasSource t w1 w2 w3
-
-@[simp] theorem KernelError.failedLookupBuilt_eq (wasSource : Bool) (t w1 w2 w3 : UInt64) :
-    KernelError.failedLookupBuilt wasSource t w1 w2 w3 =
-      KernelError.failedLookupOfWords wasSource t w1 w2 w3 := rfl
-
 /-- **The refusal of a lookup on an invoked capability** (seL4's `lookup_fault`
 under `wasSource = 0`), from its four words. -/
 @[inline] def KernelError.lookupRefused (t w1 w2 w3 : UInt64) : KernelError :=

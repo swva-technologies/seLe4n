@@ -9131,8 +9131,8 @@ taken through words captured as scalars -- the server's before the reply
 (`wT`), the receive leg's bound notification and sender on the state the
 receive capability is read on (`wN`, `wS`) -- so the step reads no taint map
 (`replyRecvAfterReplyRunR_eq`).  The specification's form of the after-reply
-route: the compiled route runs its written form (`replyRecvAfterReplyRunW`),
-which runs no specification step. -/
+route: the compiled route runs its written form (`replyRecvAfterReplyRunW`) in
+continuation form (`replyRecvAfterReplyRunK`), which runs no specification step. -/
 @[inline] noncomputable def replyRecvAfterReplyRunWith
     (leg : SeLe4n.ObjId → SeLe4n.ThreadId → SeLe4n.ReplyId → Concurrency.CoreId →
       Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) → RefusalCarrying Unit)
@@ -9210,7 +9210,8 @@ which runs no specification step. -/
 /-- The after-reply route over the staged receive leg
 (`replyRecvAnsweringReceiveLegS`), as the specification runs it.  The compiled
 route runs its written form (`replyRecvAfterReplyRunW`, by
-`replyRecvAfterReplyRunW_eq`), which takes no specification step. -/
+`replyRecvAfterReplyRunW_eq`) in continuation form (`replyRecvAfterReplyRunK_eq`),
+which takes no specification step. -/
 @[inline] noncomputable def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
