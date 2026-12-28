@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "timeout-pass-removal",
-      "commit_sha": "57a814b13e338f54ec7a61e11f4caeb8cd54f149",
-      "tree_sha": "f89372db671260660738dd069aea80cf5edcf7f7",
-      "committed_at_utc": "2026-12-28T00:09:43+00:00"
+      "commit_sha": "0e70b3472df297df11fed49bd4eb06a9a95fc75d",
+      "tree_sha": "d4f3f669bc0f8403a53460f3bf8a15354e51e540",
+      "committed_at_utc": "2026-12-28T03:12:04+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "dbe11a7f0053cec489d4269322c66a5f2ab71f247e3155c0652ffbfe479724ae"
+    "source_digest": "c3e0fe20a7f5d071a4c0b993ad0592f5bf86bc10e28799cb8b0fac3d3a3f0d35"
   },
   "summary": {
     "module_count": 850,
