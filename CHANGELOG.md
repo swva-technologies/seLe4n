@@ -1,3 +1,46 @@
+## v0.37.232 — Reply unlink, the IRQ handler bind, reply-receive's message and the configure's core build nothing
+
+The allocation pin goes from 48 rows (94 heap-number sites) to 34 (88), with no
+row added and the state holds unchanged at 58: the reply unlink and the IRQ
+handler bind work on words keyed by the node, the reply-receive paths build no
+message array, the configure reads its core by word, and the ASID-pool refusal
+and the present-object store build nothing.  Details are in the PR description.
+
+## v0.37.231 — Plan the kernel's ownership of an Arm SMMU (WS-VZ VZ8, documents only)
+
+**A new phase of WS-VZ.**  `docs/planning/HYPERVISOR_SUPPORT_PLAN.md` gains
+VZ8, *Device memory access confined by an SMMU*: twenty rows by which the
+kernel takes an Arm SMMUv3, so that its isolation theorems cover devices that
+read and write memory by themselves, and a revoke cuts a device off before the
+bytes are used again.  The owner's cards of 2026-12-28 are its decisions
+D13–D17: a phase right after VZ7, planned now so the two share one interface;
+device spaces of single 4 KiB or 2 MiB frames in stage-2 tables that share
+VZ3's code; odo-drive's Lean model of the SMMU as a pinned dependency (D12
+amended for that one library); memory held, never the kernel halted, while
+the SMMU has not confirmed a flush; and guests owning devices from the first
+version.  For the last, the plan binds a guest's device to the guest space's
+own stage-2 tables, with a VMID from a pool of the SMMU's own and explicit
+invalidation, and records the alternatives it rejected.  The Raspberry Pi 5
+has no SMMU, so the phase serves other boards and is tested on QEMU's `virt`.
+
+**One interface for VZ7 and VZ8.**  New row VZ2.4 designs device spaces,
+`deviceControl` and `deviceGroup` capabilities as types; VZ7.2 and VZ7.3 are
+restated over it, so a driver sees the same calls whether a board confines
+devices with PCIe windows or with an SMMU.  Old VZ8 and VZ9 become VZ9 and
+VZ10; 128 rows in ten phases.
+
+**Facts checked.**  F16–F21 were read at `v0.37.227`, at odo-drive `8a55946`
+(0.1.19) and in Arm's standard, IHI 0070 issue H.a: among them, that an SMMU
+reporting translation off still finishes what it took in (6.3.9.6), what a
+completed `CMD_SYNC` guarantees (3.21.1, 3.21.3), and the registers that may
+be written only while their enable is off.  The first row, VZ8.1, compares
+every fact the proofs will rest on with the standard before any proof does.
+
+**Registers.**  `docs/REGISTERED_DEBT.md`: the WS-VZ index entry, and a new
+row for what a kernel-owned SMMU leaves off (MSI, fault queue, stall, ATS,
+a virtual SMMU for guests).  `docs/agent_guide/WORKSTREAM_CONTEXT.md`: the
+WS-VZ section.  No code changes.
+
 ## v0.37.230 — Every kernel entry's physical writes are bounded (ledger bound, step 2)
 
 **A bound per entry.**  From a drained start, each kernel entry hands the HAL

@@ -1232,6 +1232,9 @@ def nonExecutedTransitionsPlain : List Name :=
   -- entry pops the slot itself (`SystemState.popEntryReport`), joined to it by
   -- `syscallEntryCheckedK_eq_routed`.
   , `SeLe4n.Kernel.reportCleared
+  -- The IRQ handler bind keyed by its line, which the live arm runs keyed by
+  -- the line's node (`irqHandlerSetNotificationBindAt_eq_ofNode`).
+  , `SeLe4n.Kernel.irqHandlerSetNotificationBindAt
   -- The long call's, reply's and reply-receive's and the capability-carrying
   -- send's and call's route specifications, which the compiled entry runs as
   -- the routed arms proven equal to them (`dispatchCallLongCheckedR_eq`,

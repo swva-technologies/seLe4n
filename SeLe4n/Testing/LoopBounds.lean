@@ -71,10 +71,8 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.captureOverflowRuns",
     "SeLe4n.Kernel.faultOverflowStore",
     "SeLe4n.Kernel.overflowCopyLoop",
-    "SeLe4n.Kernel.overflowRegsFrom",
     "SeLe4n.Kernel.overflowSlotsCount",
-    "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0",
-    "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.replyRecvAfterReplyRouteOn.spec_1"]),
+    "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0"]),
   -- one turn a recorded physical write
   (.turns ``Architecture.ledgerCapacity, [
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",

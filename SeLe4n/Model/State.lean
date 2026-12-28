@@ -3309,20 +3309,26 @@ theorem isSome_of_not_storeIsFresh {st : SystemState} {id : SeLe4n.ObjId}
     (h : (st.objects[id]?).isSome = true) : storeObjectPresent id obj st h = storeObject id obj st :=
   rfl
 
-/-- WS-UC UC6: `storeObjectPresent` as compiled: the object table written in
-place (`withObjectWritten`), and, when the store changes the id's kind, the
-type table's ghost record (`withKindRecorded`); the index and index set already
-hold the id.  Out of line, as `storeObjectImpl` was, so a caller that hands
-the result on reuses its cell rather than building one of its own. -/
-@[noinline] def storeObjectPresentImpl (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+/-- WS-UC UC6: `storeObjectPresent`'s state as compiled: the object table
+written in place (`withObjectWritten`), and, when the store changes the id's
+kind, the type table's ghost record (`withKindRecorded`); the index and index
+set already hold the id.  Out of line, and a state rather than a result, so no
+caller builds the result's cells (`storeObjectPresentImpl`). -/
+@[noinline] def storeObjectPresentState (id : SeLe4n.ObjId) (obj : KernelObject)
+    (st : SystemState) : SystemState :=
+  if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
+  else withKindRecorded (withObjectWritten st id obj)
+    (storeKeepsKind st id obj.objectType) id obj.objectType
+
+/-- `storeObjectPresent` as compiled: a success over the written state, inline,
+so a caller that matches on it reads the state and builds no result. -/
+@[inline] def storeObjectPresentImpl (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
     (_h : (st.objects[id]?).isSome = true) : Except KernelError (Unit × SystemState) :=
-  .ok ((), if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
-    else withKindRecorded (withObjectWritten st id obj)
-      (storeKeepsKind st id obj.objectType) id obj.objectType)
+  .ok ((), storeObjectPresentState id obj st)
 
 @[csimp] theorem storeObjectPresent_eq_impl : @storeObjectPresent = @storeObjectPresentImpl := by
   funext id obj st h
-  unfold storeObjectPresent storeObjectPresentImpl
+  unfold storeObjectPresent storeObjectPresentImpl storeObjectPresentState
   rw [storeObject_eq_impl]
   unfold storeObjectImpl
   have hF : storeIsFresh st id = false := by
