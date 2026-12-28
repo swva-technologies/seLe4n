@@ -8462,6 +8462,33 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   (`HardwareRunWitness.hwRun_hypotheses_satisfiable`).  The carve keeps
   zeroing until (A) and (B) are proved unconditionally; (B)'s TLB, quiescence
   and retype-premise carries across every entry are WS-PK's.
+- **No owned page above a free index, across every entry** (`v0.37.UC8B`,
+  WS-UC UC8.2, second part).  `pagesBelowFreeIndex st` says no byte of a page
+  an object owns (a frame's page, a root's table page and every page it maps,
+  a page table's page; `KernelObject.ownsPage`) is required zero by a RAM
+  untyped capability.  It is the fourth conjunct of each arm's stage
+  (`MappingStage H st st'`: `PageStep H`), carried with `ClearedStage` (the
+  writes the step records keep the hardware's cleared bytes, or zero what they
+  newly require).  Each kernel entry's committed state is a ledger drain of a
+  state that holds it, and from a drained start the entry owes exactly
+  `HwStepKeepsCleared` (`syscallDispatchCrossCoreBracketedStepWords_pagesBelowFreeIndex`
+  and its six siblings for the timer, reschedule, interrupt, fault,
+  unknown-syscall and FP/SIMD entries).  It yields
+  `mappedWritablePagesBelowFreeIndex`.  The retype is the only arm that hands
+  memory out, and its step rests on `retypePagePremises`: the capability
+  bundle, every region inside the address space, **R1**
+  (`retypeHandOutOwnsNoPage`: the bytes a retype through a slot hands out hold
+  no owned page) and **R2** (`retypeHandOutRequiredAtSourceOnly`: they are
+  required zero through that slot alone).  These are named premises, taken
+  only by the syscall entry's claim; every `MappingStage False` statement
+  takes none.  Boot establishes them and the page invariant
+  (`bootFromPlatformCheckedStartedFor_retypePagePremises`,
+  `bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex`), and the witness run
+  satisfies R1 and R2 at every state with a page owned and bytes to hand out.
+  **Boot refusal**: `untypedPlacementRespected` refuses an untyped, RAM or
+  device, over a page the kernel's boot root maps (`untypedClearOfBootRoot`,
+  each boot root's `window` of mapped pages); no shipped configuration has
+  one.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is

@@ -242,6 +242,21 @@ theorem bootFromPlatformCheckedStartedFor_retypeHandOutOwnsNoPage
   have hB := page_bounds_of_offset hw hEnd
   omega
 
+/-- **WS-UC UC8: the page invariant holds at boot** — no page an object owns
+meets any untyped the started boot holds, so none lies above a free index. -/
+theorem bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    pagesBelowFreeIndex ist.state := by
+  rintro a ⟨oid, o, p, hO, hp, hw⟩ ⟨_, _, utId, ut, _, _, hu, _, ha1, ha2⟩
+  obtain ⟨e, he, hE⟩ := bootFromPlatformCheckedStartedFor_untyped_of_config cores config ist h
+    utId ut hu
+  obtain ⟨hEnd, hCl⟩ := bootFromPlatformCheckedStartedFor_ownedPagesClear cores config ist h
+    oid o p hO hp
+  have hc := hCl e he ut hE
+  have hB := page_bounds_of_offset hw hEnd
+  omega
+
 /-- **WS-UC UC8: R2 holds at boot** — every untyped capability the boot hands
 out is full, so no byte lies above any capability's free index. -/
 theorem bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly

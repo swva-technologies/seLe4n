@@ -1961,6 +1961,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypeHandOutRequiredAtSourceOnly,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_retypePagePremises_drained,
+  ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex,
   -- The page invariant through every kernel entry (WS-UC UC8): the committed
   -- state is a drain of a state where no owned page lies above a covering
   -- capability's free index, and the entry's writes keep the hardware's
