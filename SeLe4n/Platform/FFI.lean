@@ -3537,29 +3537,32 @@ theorem syscallCapFaultOf_eq_with (layout : SeLe4n.SyscallRegisterLayout) (st : 
           split <;> rename_i h <;> (try simp only [h]) <;> first | rfl | (subst h; rfl)
         · rfl
 
-/-- A capability fault's phase as `syscallCapFaultCodeW` reports it: `2` in the
-receive phase, `1` outside it.  A named function rather than a lambda, so the
-classifier's continuations inline it at every use instead of applying a closure. -/
-@[inline] def capFaultPhaseCode (_ : UInt64) (inRecv : Bool) : UInt8 :=
-  if inRecv then 2 else 1
+/-- What `syscallCapFaultSelW` reports of a capability fault it finds: the address
+when `wantAddr`, else the phase (`2` in the receive phase, `1` outside it).  A
+named function rather than a lambda, so the classifier's continuations inline it
+at every use instead of applying a closure. -/
+@[inline] def capFaultSelect (wantAddr : Bool) (addr : UInt64) (inRecv : Bool) : UInt64 :=
+  if wantAddr then addr else if inRecv then 2 else 1
 
-/-- A capability fault's address, as `syscallCapFaultAddrW` reports it. -/
-@[inline] def capFaultAddress (addr : UInt64) (_ : Bool) : UInt64 := addr
+/-- **The refusal's capability fault, one scalar at a time**, on its words: its
+address when `wantAddr`, else its phase code; `0` when the refusal raises none.
+Out of line and scalar, and one copy of the classifier's lookup walk serves both
+questions: the entry asks it twice and builds no fault (`syscallCapFaultOf_match`). -/
+@[noinline] def syscallCapFaultSelW (wantAddr : Bool) (layout : SeLe4n.SyscallRegisterLayout)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : UInt64 :=
+  syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 (capFaultSelect wantAddr) 0
 
 /-- **Whether the refusal raises a capability fault, and in which phase**, on its
-words: `0` none, `1` a fault outside the receive phase, `2` one inside it.  Out of
-line and scalar: the entry asks it, and builds no fault
-(`syscallCapFaultCodeW_eq`). -/
-@[noinline] def syscallCapFaultCodeW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : UInt8 :=
-  syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 capFaultPhaseCode 0
-
-/-- **The address the refusal's capability fault is raised at**, on its words
-(`syscallCapFaultAddrW_eq`); asked only where `syscallCapFaultCodeW` reports a
-fault. -/
-@[noinline] def syscallCapFaultAddrW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
+words: `0` none, `1` a fault outside the receive phase, `2` one inside it. -/
+@[inline] def syscallCapFaultCodeW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : UInt64 :=
-  syscallCapFaultWith layout st tid d w0 w1 w2 w3 w4 capFaultAddress 0
+  syscallCapFaultSelW false layout st tid d w0 w1 w2 w3 w4
+
+/-- **The address the refusal's capability fault is raised at**, on its words;
+asked only where `syscallCapFaultCodeW` reports a fault. -/
+@[inline] def syscallCapFaultAddrW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
+    (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : UInt64 :=
+  syscallCapFaultSelW true layout st tid d w0 w1 w2 w3 w4
 
 /-- **A refusal's fault branch, on the words**: matching `syscallCapFaultOf` is
 asking `syscallCapFaultCodeW` and then `syscallCapFaultAddrW`, the fault raised
@@ -3576,11 +3579,11 @@ theorem syscallCapFaultOf_match {β : Type} (layout : SeLe4n.SyscallRegisterLayo
         (syscallCapFaultCodeW layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
       (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) != 1) ke.capFaultLookup) := by
   rw [syscallCapFaultOf_eq_with]
-  unfold syscallCapFaultCodeW syscallCapFaultAddrW
+  unfold syscallCapFaultCodeW syscallCapFaultAddrW syscallCapFaultSelW
   rw [syscallCapFaultWith_eq_match layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
-      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) capFaultPhaseCode 0,
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) (capFaultSelect false) 0,
     syscallCapFaultWith_eq_match layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
-      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) capFaultAddress 0,
+      (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) (capFaultSelect true) 0,
     syscallCapFaultWith_eq_match layout st tid ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
       (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4)
       (fun a r => some (Fault.capFault a r ke.capFaultLookup)) none]
