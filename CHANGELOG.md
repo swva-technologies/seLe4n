@@ -1,3 +1,30 @@
+## v0.37.220 — The domain schedule is words and an array, read by index as seL4's `ksDomSchedule` (WS-SX)
+
+Against v0.37.219: allocation pin rows 77 → 74, pinned sites 232 → 228; state
+holds unchanged; both compiled-reach lists stay empty and no pin gains a row.
+
+**Per-core domain time and schedule index are words.**  `domainTimeRemaining`
+and `domainScheduleIndex` are word vectors, and a schedule entry's `length` is a
+`UInt64` (`DomainScheduleEntry.ticks` is the proofs' number view).  The in-domain
+decrement is a word decrement; its theorem takes the positive time the tick
+already checks.
+
+**The schedule is an array fixed at boot.**  `DomainSchedule` holds an
+`Array DomainScheduleEntry` of fewer than `2 ^ 32` entries, so an index in range
+is read at machine size (`entryAt`, `Array.uget`) with no number built.  The
+switch steps the index by seL4's `nextDomain` rule (`nextIndex`: one word step,
+back to 0 past the last entry) and loads the entry through
+`loadDomainEntryOnCore`, so no index/entry pair is built.
+`DomainSchedule.next_eq` proves the array step equal to `domainScheduleNext`,
+now the proofs' reading only.  The length bound lives in the type
+(`DomainSchedule.length_le_two_pow_64`), so the cyclic theorems take no extra
+hypothesis.  `List.dropWord` and its boot loop-bound row retire.
+
+Retired allocation rows: the timer tick's Nat add/mod and fresh schedule lookup
+(`perCoreTimerTickPost` bignum 2 and fresh 1), and the decrement's Nat
+subtraction (`decrementDomainTimeOnCore` bignum 1).  Suites build schedules
+with `DomainSchedule.ofList` and state slot values as words.
+
 ## v0.37.219 — The budget-expiry IPC timeout pass, which never fires, is deleted; call, signal and donation-pop arms in place (WS-SX)
 
 Against v0.37.218: allocation pin rows 94 → 77, state holds 90 → 83; both
