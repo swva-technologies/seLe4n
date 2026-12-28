@@ -172,6 +172,81 @@ theorem dispatchCapabilityOnly {decoded : SyscallDecodeResult} {cap : Capability
   split at hk <;> (try cases hk) <;> (revert h; cases cap.target <;> intro h) <;>
     dsimp only at h <;> (repeat' split at h) <;> (try dsimp only at h) <;> arm_leaf h
 
+set_option maxHeartbeats 4000000 in
+/-- Every arm the checked dispatch runs on a resolved capability appends at most
+`armWriteBound` writes. -/
+theorem dispatchWithCapChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate} {cap : Capability}
+    {st st' : SystemState} {u : Unit}
+    (h : Kernel.dispatchWithCapChecked ctx decoded tid c gate cap st = .ok (u, st')) :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Kernel.dispatchWithCapChecked at h
+  cases hk : Kernel.dispatchCapabilityOnly decoded cap tid c with
+  | some k =>
+    rw [hk] at h
+    exact dispatchCapabilityOnlyChecked
+      (fun {s'} {v} hk' => dispatchCapabilityOnly hk hk')
+      (fun {pool s'} {v} hA => asidPoolAssignLabelGate
+        (fun v' s'' hk' => dispatchCapabilityOnly hk hk') hA) h
+  | none =>
+    rw [hk] at h
+    dsimp only at h
+    revert h; cases decoded.syscallId <;> intro h <;> dsimp only at h <;>
+      (try (revert h; cases cap.target <;> intro h)) <;> (try dsimp only at h) <;>
+      (repeat' split at h) <;> (try dsimp only at h) <;> first
+      | arm_leaf h
+      | (simp only [Except.ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl⟩ := h
+         first
+         | exact ((((of_pair (by assumption) (endpointSendCrossCoreDispatchChecked badgeAny)).trans
+              (of_ledger_eq (k := 0) (LedgerKept.clearWokenReceiverStash_physicalWrites (by assumption))
+                (LedgerKept.clearWokenReceiverStash_physicalWritesDrained (by assumption)))).trans
+              (stageWokenDelivery _ _ _ stageAny)).mono (by decide))
+         | exact (((of_pair (by assumption) (endpointCallCrossCoreDispatchChecked badgeAny)).trans
+              (stageWokenDelivery _ _ _ stageAny)).mono (by decide))
+         | exact (((replyRecvTransferOnCore badgeAny stageAny (by assumption)).trans
+              (WritesStage.stageDeliveredMessage _ _ _ (fun _ _ _ _ _ _ => trivial))).mono (by decide))
+         | exact ((of_pair (by assumption) notificationSignalBoundCrossCoreDispatchChecked).mono
+              (by decide))
+         | exact ((of_pair (by assumption) notificationSignalDeclassifiedCrossCoreDispatch).mono
+              (by decide)))
+      | exact (((of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).trans
+          (receiveResolvedArm badgeAny stageAny h))).mono (by decide)
+      | exact (replyRecvCompletesSignalArm badgeAny stageAny h).mono (by decide)
+      | exact (replyTransferOnCoreChecked badgeAny stageAny h).mono (by decide)
+
+/-- The checked arm a syscall runs, replyRecv's reply-first order included. -/
+theorem dispatchSyscallArmChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate}
+    {xf : Option (SeLe4n.CPtr × LookupFault)} {st st' : SystemState} {u : Unit}
+    (h : Kernel.dispatchSyscallArmChecked ctx decoded tid c gate xf st = .ok (u, st')) :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Kernel.dispatchSyscallArmChecked at h
+  split at h
+  · exact (dispatchReplyRecvAfterReply badgeAny stageAny
+      (fun hD => dispatchWithCapChecked hD) h).mono (by decide)
+  · exact syscallInvokeTyped (fun hD => dispatchWithCapChecked hD) h
+
+/-- **The checked dispatch appends at most `armWriteBound` physical writes.** -/
+theorem dispatchSyscallChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {st st' : SystemState} {u : Unit}
+    (h : Kernel.dispatchSyscallChecked ctx decoded tid c st = .ok (u, st')) :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Kernel.dispatchSyscallChecked at h
+  split at h
+  · cases h
+  split at h
+  · exact of_ledger_eq (LedgerKept.dispatchYield_physicalWrites h)
+      (LedgerKept.dispatchYield_physicalWritesDrained h)
+  split at h
+  · dsimp only at h
+    split at h
+    · cases h
+    · rename_i stPost hArm
+      simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h
+      exact (dispatchSyscallArmChecked hArm).trans (k' := 0) checkedArmTaint
+  all_goals cases h
+
 end WritesStage
 
 end SeLe4n.Kernel
