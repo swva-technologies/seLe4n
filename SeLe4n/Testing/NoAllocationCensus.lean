@@ -28,10 +28,14 @@ the compiled IR reaches (`NoAllocationAnalysis`) is a row of
 `NoAllocationPins.pins`, counted by class and declaration, and every row still
 holds with its count: the pin only shrinks.  Copy-if-shared sites are counted
 and reported; they do not fail.  A callee the analysis cannot classify fails.
+A `ByteArray.copySlice` is growth unless its declaration is a bounded overwrite
+(`NoAllocationAnalysis.boundedOverwrites`), read off the compiled body and the
+Lean type, whose bound argument keeps the copy inside its destination.
 
 **The relation is tested, not the token**: each witness of
 `NoAllocationWitnesses` is walked on its own and must show exactly the failing
-classes its name states, and `reconcile` must refuse a planted row that is
+classes its name states (a direct `copySlice`, and the overwrite's body under a
+weaker or an optional bound, stay growth), and `reconcile` must refuse a planted row that is
 missing, miscounted, stale or doubled.
 -/
 
@@ -41,8 +45,9 @@ open Lean Elab Command
 open SeLe4n.Testing.CompiledReachAnalysis SeLe4n.Testing.NoAllocationAnalysis
 
 /-- The failing classes a walk from `root` alone finds, each once, sorted. -/
-def classesFrom (all : Std.HashMap Name IR.Decl) (root : Name) : List String :=
-  let (_, s) := walk all #[root]
+def classesFrom (all : Std.HashMap Name IR.Decl) (overwrites : Std.HashSet Name)
+    (root : Name) : List String :=
+  let (_, s) := walk all #[root] overwrites
   ((s.sites.filter (·.cls.fails)).toList.map (·.cls.label)).eraseDups.mergeSort (· ≤ ·)
 
 /-- Each witness and the failing classes it must show. -/
@@ -53,18 +58,28 @@ def witnessClasses : List (Name × List String) :=
    (w ++ `bignumWitness, ["bignum"]), (w ++ `applyWitness, ["indirect"]),
    (w ++ `closureWitness, ["closure", "indirect"]),
    (w ++ `bigSubtractWitness, ["bignum"]), (w ++ `cachedPredicateWitness, ["indirect"]),
-   (w ++ `listReadWitness, ["fresh"]), (w ++ `lastWitness, ["bignum", "fresh"])]
+   (w ++ `listReadWitness, ["fresh"]), (w ++ `lastWitness, ["bignum", "fresh"]),
+   (w ++ `boundedOverwriteWitness, []), (w ++ `directCopySliceWitness, ["arrayGrowth"]),
+   (w ++ `weakBoundOverwriteWitness, ["arrayGrowth"]),
+   (w ++ `optionalBoundOverwriteWitness, ["arrayGrowth"])]
 
 run_cmd Command.liftTermElabM do
   let env ← getEnv
   let all := allIRDecls env
+  -- the bounded overwrite's type, elaborated, so the shape is read off the code
+  let expected ← instantiateMVars (← Term.elabTerm
+    (← `(∀ (src dst : ByteArray) (off : Nat), off + src.size ≤ dst.size → ByteArray)) none)
+  let overwrites := boundedOverwrites env all expected
   let mut failures : Array String := #[]
   -- the witnesses: each class found where it is and nowhere else
   for (w, want) in witnessClasses do
     unless all.contains w do
       throwError "no-allocation census: witness `{w}` has no IR; the census would assert nothing"
-    let got := classesFrom all w
+    let got := classesFrom all overwrites w
     if got != want then failures := failures.push s!"witness {w}: found {got}, expected {want}"
+  let (_, bs) := walk all #[`SeLe4n.Testing.NoAllocationWitnesses.boundedOverwriteWitness] overwrites
+  unless bs.sites.any (fun x => x.cls == .copyIfShared && x.detail == "ByteArray.copySlice") do
+    failures := failures.push "witness boundedOverwriteWitness: its copy was not found as copy-if-shared"
   let (_, rs) := walk all #[`SeLe4n.Testing.NoAllocationWitnesses.reuseWitness]
   unless rs.sites.any (·.cls == .copyIfShared) do
     failures := failures.push "witness reuseWitness: its reuse was not found as copy-if-shared"
@@ -79,7 +94,7 @@ run_cmd Command.liftTermElabM do
   let roots := kernelEntries env
   if roots.isEmpty then
     throwError "no-allocation census: no kernel entry was derived; a failed derivation is not an empty one"
-  let (seen, s) := walk all roots
+  let (seen, s) := walk all roots overwrites
   for c in s.unclassified.toList.eraseDups do
     failures := failures.push s!"`{c}` has no IR body and `leafClass` does not classify it"
   failures := failures ++ reconcile (tally s.sites) NoAllocationPins.pins
