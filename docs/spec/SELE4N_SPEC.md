@@ -977,14 +977,17 @@ The kernel is one bare-metal binary, `sele4n-kernel`
   ELF entry.  The image is not position-independent, so `_start` compares its
   PC-relative address with its link-time address before writing anything and
   parks the PE (`.L_load_address_mismatch`) if a loader placed it elsewhere.
-- **A panic halts the system.**  The binary's `#[panic_handler]` is
-  `gic::halt_all`, the barrier every boot-fatal refusal in the HAL uses.  It
-  prints nothing, because the UART writer takes a lock the panicking core may
-  hold.
+- **A panic reports where it failed and halts the system.**  The binary's
+  `#[panic_handler]` prints the panic's `file:line:column`
+  (`uart::report_panic`) through the console's unlocked writer, since the
+  panicking core may hold the console lock, and then calls `gic::halt_all`,
+  the barrier every boot-fatal refusal in the HAL uses.  It prints no message:
+  rendering one is `core::fmt`'s work, which the console does not use (below).
 - **Checked as an image.**  `scripts/check_kernel_image.py`, the cross lane's
   step [7/7], checks five things of the release image.  It is an AArch64
   executable entered at `_start` at `link.ld`'s `ORIGIN` and `.text.boot`'s
-  first byte.  It leaves no symbol undefined, weak ones included.  Every
+  first byte.  It leaves no symbol undefined, weak ones included, and links
+  no `core::fmt` trait implementation for a HAL type.  Every
   allocated section is one `link.ld` names, in its order and of its kind: a
   `NOLOAD` section holds no file bytes and lies at or after `__bss_start`, and
   every other section lies inside `[_start, __image_load_end)`.
@@ -1313,10 +1316,18 @@ Two console rules came out of its first run:
   of an invalid PSCI context id.  With translation off the console cannot take
   its ticket lock and writes unlocked, which is sound only while no other PE
   prints; a secondary's banner there tore against the others' characters.
-- **A line is one lock acquisition.**  `kprintln!` writes its body and newline
-  under a single `with_boot_uart`, as `kprintln_core!` already did;
+- **A line is one lock acquisition.**  Every console macro is one call of
+  `uart::print_values`, which writes the line's values and its newline under a
+  single `with_boot_uart`;
   `uart::tests::a_printed_line_takes_the_console_lock_once` counts the lock's
   tickets per line.
+- **The console formats without `core::fmt`.**  `kprintln!` and its siblings
+  take a comma-separated list of `uart::ConsoleWrite` values, not a format
+  string: a string as is, an integer in decimal, `uart::hex` / `hex_pad` /
+  `bin` in their base, and each error type its own variant names.  The
+  format-string form, `kprintln_fmt!`, exists only in the exerciser and host
+  test builds.  `core::fmt`'s formatter and every `Debug` it pulled in were
+  about 14 KB of the image, and the per-message lock code another 8 KB.
 
 **The Tier-4 gates execute on the test images (BP8.4, v0.36.28; on
 `raspi5b` first since WS-RB, §6.2.18a).**  The

@@ -646,9 +646,11 @@ pub extern "C" fn ffi_fatal_halt_all() -> ! {
 pub extern "C" fn ffi_extend_boot_ram_map(base: u64, size: u64) -> crate::lean_runtime::Obj {
     if let Err(refusal) = crate::mmu::extend_boot_ram_map(base, size) {
         crate::kprintln!(
-            "[boot] FATAL: the boot map refuses RAM [{:#x}, +{:#x}): {:?}",
-            base,
-            size,
+            "[boot] FATAL: the boot map refuses RAM [",
+            crate::uart::hex(base),
+            ", +",
+            crate::uart::hex(size),
+            "): ",
             refusal
         );
         crate::gic::halt_all();
@@ -694,10 +696,13 @@ pub extern "C" fn ffi_reserve_region_map(
     };
     if let Err(fault) = reserved {
         crate::kprintln!(
-            "[boot] FATAL: the region map refuses RAM [{:#x}, +{:#x}) with its map at {:#x}: {:?}",
-            covered_base,
-            covered_size,
-            map_base,
+            "[boot] FATAL: the region map refuses RAM [",
+            crate::uart::hex(covered_base),
+            ", +",
+            crate::uart::hex(covered_size),
+            ") with its map at ",
+            crate::uart::hex(map_base),
+            ": ",
             fault
         );
         crate::gic::halt_all();
@@ -1133,9 +1138,9 @@ pub extern "C" fn ffi_stall_if_changed(
         }
         if outcome == crate::remote_stall::StallOutcome::TimedOut {
             crate::kprintln!(
-                "[FATAL] remote stall: core {} did not leave user mode after its thread \
-                 was taken off it; halting fail-closed",
-                core_id
+                "[FATAL] remote stall: core ",
+                core_id,
+                " did not leave user mode after its thread was taken off it; halting fail-closed"
             );
             crate::gic::halt_all()
         }

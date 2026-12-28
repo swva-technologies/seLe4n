@@ -583,12 +583,7 @@ unsafe fn lean_syscall_dispatch_cross_core() -> u64 {
 /// lane `fatal_halt` panics, which the readiness integration tests observe
 /// through `catch_unwind`.
 pub(crate) fn halt_syscall_before_lean_ready(core: usize, syscall_word: u64) -> ! {
-    crate::kprintln!(
-        "[core {}] SVC (x7=0x{:x}) before the Lean runtime is initialized on this core; \
-         halting fail-closed (a returned frame would never be preempted)",
-        core,
-        syscall_word
-    );
+    crate::kprintln!("[core ", core, "] SVC (x7=0x", crate::uart::hex_pad(syscall_word, 1), ") before the Lean runtime is initialized on this core; halting fail-closed (a returned frame would never be preempted)");
     crate::cpu::fatal_halt()
 }
 

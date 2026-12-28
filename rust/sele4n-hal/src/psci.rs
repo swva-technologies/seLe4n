@@ -149,6 +149,19 @@ pub enum PsciResult {
     Unknown = -999,
 }
 
+crate::console_variant_names!(PsciResult {
+    Success,
+    NotSupported,
+    InvalidParameters,
+    Denied,
+    AlreadyOn,
+    OnPending,
+    InternalFailure,
+    NotPresent,
+    Disabled,
+    Unknown,
+});
+
 impl PsciResult {
     /// Decode a raw 32-bit PSCI return value into the canonical enum
     /// variant.  Unknown values are mapped to `Unknown` rather than
@@ -207,6 +220,8 @@ pub enum Conduit {
     /// `smc #0` — PSCI served by the EL3 firmware.
     Smc,
 }
+
+crate::console_variant_names!(Conduit { Hvc, Smc });
 
 /// `CurrentEL` as `boot.S`'s `.L_enter_el1` reports it for an EL1 entry.
 pub const CURRENT_EL_EL1: u64 = 0x4;

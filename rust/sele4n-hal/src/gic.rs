@@ -484,9 +484,7 @@ pub fn init_cpu_interface_secondary(core_id: u64) {
     // but accessed via shared MMIO base).
     init_cpu_interface(GICC_BASE);
 
-    crate::kprintln!(
-        "[smp] core {core_id}: GIC-400 CPU interface initialized (IGROUPR0=0, IPRIORITYR0..7=0xA0, ICPENDR0=0xFFFFFFFF, ISENABLER0=0xFFFFFFFF, PMR=0xFF, BPR=0, CTLR=1)"
-    );
+    crate::kprintln!("[smp] core ", core_id, ": GIC-400 CPU interface initialized (IGROUPR0=0, IPRIORITYR0..7=0xA0, ICPENDR0=0xFFFFFFFF, ISENABLER0=0xFFFFFFFF, PMR=0xFF, BPR=0, CTLR=1)");
 }
 
 /// The interrupt lines a distributor implements, from its `GICD_TYPER`:
@@ -523,10 +521,13 @@ fn check_interrupt_lines(base: usize) {
         #[cfg(all(target_arch = "aarch64", not(test)))]
         {
             crate::kprintln!(
-                "[gic] FATAL: the distributor implements {} interrupt lines (GICD_TYPER {:#x}); {} needs {}",
+                "[gic] FATAL: the distributor implements ",
                 implemented_interrupt_lines(typer),
-                typer,
+                " interrupt lines (GICD_TYPER ",
+                crate::uart::hex(typer),
+                "); ",
                 crate::board::BOARD.name,
+                " needs ",
                 MAX_INTID
             );
             crate::cpu::fatal_halt();
@@ -1102,7 +1103,7 @@ pub(crate) fn dispatch_sgi_in(handlers: &[Option<SgiHandler>], intid: u8, source
             // diagnostic line catches misconfigured boot paths that
             // failed to register a handler, without panicking the
             // kernel on every spurious SGI from a buggy peer.
-            crate::kprintln!("[gic] no handler for SGI {} from cpu {}", intid, source_cpu);
+            crate::kprintln!("[gic] no handler for SGI ", intid, " from cpu ", source_cpu);
         }
     }
 }

@@ -432,8 +432,9 @@ pub fn bring_up_secondaries_inner(
                 // The kernel continues with however many secondaries
                 // came up successfully.
                 crate::kprintln!(
-                    "[SMP] PSCI CPU_ON rejected for MPIDR {:#x}: {:?}",
-                    mpidr,
+                    "[SMP] PSCI CPU_ON rejected for MPIDR ",
+                    crate::uart::hex(mpidr),
+                    ": ",
                     other
                 );
             }
@@ -648,7 +649,11 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     let core_idx = match validate_secondary_context_id(context_id) {
         Some(idx) => idx,
         None => {
-            crate::kprintln!("[smp] core {core_id}: FATAL: invalid PSCI context_id; halting");
+            crate::kprintln!(
+                "[smp] core ",
+                core_id,
+                ": FATAL: invalid PSCI context_id; halting"
+            );
             loop {
                 crate::cpu::wfe();
             }
@@ -694,8 +699,12 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     // secondary's one pre-translation print is the fatal refusal above.
     // -----------------------------------------------------------------
     crate::mmu::init_mmu_secondary(core_id);
-    crate::kprintln!("[smp] core {core_id}: entering per-core init");
-    crate::kprintln!("[smp] core {core_id}: MMU enabled (WXN, SA, SA0, EIS, EOS)");
+    crate::kprintln!("[smp] core ", core_id, ": entering per-core init");
+    crate::kprintln!(
+        "[smp] core ",
+        core_id,
+        ": MMU enabled (WXN, SA, SA0, EIS, EOS)"
+    );
     // The v0.36.2 audit: this PE's `CTR_EL0` admits the cache-maintenance
     // stride, or this PE parks and the boot core's Phase-7 wait counts it
     // short.
@@ -710,7 +719,7 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     // (dsb_sy + isb) identical between primary and secondary.
     // -----------------------------------------------------------------
     crate::boot::install_exception_vectors();
-    crate::kprintln!("[smp] core {core_id}: VBAR_EL1 installed");
+    crate::kprintln!("[smp] core ", core_id, ": VBAR_EL1 installed");
     // The v0.36.2 audit: an SError on this PE is reported and halts from here
     // on (`trap::handle_serror`), as on the boot core.
     crate::interrupts::enable_serror();
@@ -737,7 +746,13 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     // their timers continue running.
     // -----------------------------------------------------------------
     if let Err(e) = crate::timer::init_timer_secondary(crate::timer::DEFAULT_TICK_HZ) {
-        crate::kprintln!("[smp] core {core_id}: FATAL: timer init failed: {e}; halting this core");
+        crate::kprintln!(
+            "[smp] core ",
+            core_id,
+            ": FATAL: timer init failed: ",
+            e,
+            "; halting this core"
+        );
         // Cannot recover from a timer init failure — the per-core
         // scheduler depends on tick interrupts.  Halt this core in
         // a low-power WFE loop; primary + other secondaries remain
@@ -747,8 +762,11 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
         }
     }
     crate::kprintln!(
-        "[smp] core {core_id}: timer armed at {} Hz",
-        crate::timer::DEFAULT_TICK_HZ
+        "[smp] core ",
+        core_id,
+        ": timer armed at ",
+        crate::timer::DEFAULT_TICK_HZ,
+        " Hz"
     );
 
     // -----------------------------------------------------------------
@@ -791,7 +809,7 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     // (INTID 0..4 per SM0.H), and SPIs to this PE.
     // -----------------------------------------------------------------
     crate::interrupts::enable_irq();
-    crate::kprintln!("[smp] core {core_id}: IRQ delivery enabled");
+    crate::kprintln!("[smp] core ", core_id, ": IRQ delivery enabled");
 
     // WS-SM SM7.B (PR #839 review P1): publish IRQ-serviceable *after*
     // `enable_irq` — this is the point past which core `core_id` can
@@ -803,9 +821,13 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     if core_idx < CORE_IRQ_READY.len() {
         CORE_IRQ_READY[core_idx].store(true, Ordering::Release);
     }
-    crate::kprintln!("[smp] core {core_id}: IRQ-serviceable (shootdown-eligible)");
+    crate::kprintln!(
+        "[smp] core ",
+        core_id,
+        ": IRQ-serviceable (shootdown-eligible)"
+    );
 
-    crate::kprintln!("[smp] core {core_id}: ready, entering kernel");
+    crate::kprintln!("[smp] core ", core_id, ": ready, entering kernel");
 
     // -----------------------------------------------------------------
     // Step 7 — Interrupt-driven idle.
@@ -938,25 +960,35 @@ pub(crate) fn first_reschedule(core_idx: usize, halt: fn() -> !) {
                 lean_secondary_kernel_main(core_id)
             });
             #[cfg(feature = "smp_exercisers")]
-            match (before, crate::lean_heap::kernel_allocations_on(core_idx).ok()) {
+            match (
+                before,
+                crate::lean_heap::kernel_allocations_on(core_idx).ok(),
+            ) {
                 (Some(before), Some(after)) if after >= before => {
                     crate::kprintln!(
-                        "[smp-test] heap-allocations-per-syscall: secondary-entry: core {core_id} (first call): \
-                         entered {}",
+                        "[smp-test] heap-allocations-per-syscall: secondary-entry: core ",
+                        core_id,
+                        " (first call): entered ",
                         crate::kernel_entry::entered_sites::Entered(
                             sites_before,
                             crate::kernel_entry::entered_sites::snapshot(core_idx)
                         )
                     );
                     crate::kprintln!(
-                        "[smp-test] heap-allocations-per-syscall: secondary-entry: core {core_id} (first call): \
-                         before={before} after={after} delta={}",
+                        "[smp-test] heap-allocations-per-syscall: secondary-entry: core ",
+                        core_id,
+                        " (first call): before=",
+                        before,
+                        " after=",
+                        after,
+                        " delta=",
                         after - before
                     )
                 }
                 _ => crate::kprintln!(
-                    "[smp-test] FAIL: heap-allocations-per-syscall: secondary-entry: core {core_id}: \
-                     the heap counter could not be read"
+                    "[smp-test] FAIL: heap-allocations-per-syscall: secondary-entry: core ",
+                    core_id,
+                    ": the heap counter could not be read"
                 ),
             }
             // The export returns its `BaseIO Unit` value, `lean_box(0)`,
@@ -967,11 +999,15 @@ pub(crate) fn first_reschedule(core_idx: usize, halt: fn() -> !) {
             // a heap object this caller owns its one reference.
             unsafe { crate::lean_runtime::discharge_base_io(res, "lean_secondary_kernel_main") };
             crate::kprintln!(
-                "[smp] core {core_id}: kernel bring-up entry complete (first reschedule)"
+                "[smp] core ",
+                core_id,
+                ": kernel bring-up entry complete (first reschedule)"
             );
         } else {
             crate::kprintln!(
-                "[smp] core {core_id}: FATAL: not ready after marking itself; halting"
+                "[smp] core ",
+                core_id,
+                ": FATAL: not ready after marking itself; halting"
             );
             halt();
         }
@@ -979,7 +1015,11 @@ pub(crate) fn first_reschedule(core_idx: usize, halt: fn() -> !) {
     #[cfg(not(feature = "hw_target"))]
     {
         let _ = halt;
-        crate::kprintln!("[smp] core {core_id}: kernel bring-up entry complete (first reschedule)");
+        crate::kprintln!(
+            "[smp] core ",
+            core_id,
+            ": kernel bring-up entry complete (first reschedule)"
+        );
     }
 }
 

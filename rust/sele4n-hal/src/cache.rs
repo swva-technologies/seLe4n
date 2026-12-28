@@ -63,9 +63,15 @@ pub fn verify_cache_line_stride_or_halt(halt: fn() -> !) {
         if !line_size_admits_stride(ctr) {
             let (dcache, icache) = line_sizes_of_ctr(ctr);
             crate::kprintln!(
-                "[cache] FATAL: CTR_EL0 = {ctr:#x}: D-cache line {dcache} B, I-cache line \
-                 {icache} B, smaller than the {CACHE_LINE_SIZE} B stride the maintenance \
-                 loops assume"
+                "[cache] FATAL: CTR_EL0 = ",
+                crate::uart::hex(ctr),
+                ": D-cache line ",
+                dcache,
+                " B, I-cache line ",
+                icache,
+                " B, smaller than the ",
+                CACHE_LINE_SIZE,
+                " B stride the maintenance loops assume"
             );
             halt();
         }

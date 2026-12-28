@@ -6998,11 +6998,11 @@ run_negative_check "INVARIANT" rg -n '\b(rpi5RootTaskRamUntypeds|rpi5RootTaskRam
 run_check "INVARIANT" rg -n '^theorem rpi5RootTaskCNodeFor_slotsAddressable($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
 run_negative_check "INVARIANT" rg -n '\brpi5InitialObjects\b|\brpi5RootTaskCNode\b' SeLe4n tests
 # WS-BP BP5.1: the kernel image is one bare-metal binary, gated behind its own
-# feature so no ordinary build links it; its panic handler halts the SYSTEM
-# (never this PE alone); and `link.ld` reaches that binary's link, on a
+# feature so no ordinary build links it; its panic handler reports where it
+# failed and halts the SYSTEM (never this PE alone); and `link.ld` reaches that binary's link, on a
 # bare-metal target only.
 run_check "INVARIANT" rg -U -n '^\[\[bin\]\]\nname = "sele4n-kernel"\npath = "src/bin/sele4n_kernel\.rs"\nrequired-features = \["kernel_image"\]$' rust/sele4n-hal/Cargo.toml
-run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(_info: &core::panic::PanicInfo<._>\) -> ! \{\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
+run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(info: &core::panic::PanicInfo<._>\) -> ! \{\n    sele4n_hal::uart::report_panic\(info\.location\(\)\);\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
 run_check "INVARIANT" rg -U -n '^    if std::env::var\("CARGO_CFG_TARGET_OS"\)\.as_deref\(\) == Ok\("none"\) \{[^\n]*(\n([ \t][^\n]*)?)*?        println!\("cargo:rustc-link-arg-bin=sele4n-kernel=-T\{board_script\}"\);$' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n '^    let board_script = board_link_script\(&manifest_dir\);$' rust/sele4n-hal/build.rs
 # WS-BP BP5.2: with `hw_target` the image links the Lean archive AND the roots
@@ -9563,7 +9563,7 @@ run_check "INVARIANT" rg -n -U '^        if kind == RESTORE_KIND_IDLE \{\n      
 run_check "INVARIANT" rg -n -F -- '    first_reschedule(core_idx, crate::cpu::fatal_halt);' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n -U '^pub\(crate\) fn first_reschedule\(core_idx: usize, halt: fn\(\) -> !\) \{$' rust/sele4n-hal/src/smp.rs
 # The boot log says the topology check passed, and the lane requires it.
-run_check "INVARIANT" rg -n -F -- '"[boot] Phase 7: all {} declared PE(s) serve the kernel",' rust/sele4n-hal/src/boot.rs
+run_check "INVARIANT" rg -n -U '"\[boot\] Phase 7: all ",\n\s+running_cores,\n\s+" declared PE\(s\) serve the kernel"' rust/sele4n-hal/src/boot.rs
 run_check "INVARIANT" rg -n -F -- 'TOPOLOGY         | [boot] Phase 7: all 4 declared PE(s) serve the kernel' tests/fixtures/qemu_lean_boot_expected.txt
 # The lane: the Lean-linked image, four PEs, the clock counted in instructions,
 # until the fourth first idle dispatch; and the archive lane runs it, requiring
@@ -9610,11 +9610,14 @@ run_check "INVARIANT" rg -n -F -- 'secondary | [smp] core {N}: ready, entering k
 run_check "INVARIANT" rg -n -F -- 'boot | [boot] Phase 6: 3 secondary core(s) online (max requested: 4)' tests/fixtures/qemu_smp_bringup_expected.txt
 # A PE prints nothing before its own MMU is on: nothing stands between a
 # secondary's release wait and its MMU enable, and its first banner follows it.
-run_check "INVARIANT" rg -n -U '^    \}\n([ ]*\n)*    crate::mmu::init_mmu_secondary\(core_id\);\n    crate::kprintln!\("\[smp\] core \{core_id\}: entering per-core init"\);$' rust/sele4n-hal/src/smp.rs
-# A console line is one lock acquisition, and the retired two-`kprint!` body
-# must not come back.
+run_check "INVARIANT" rg -n -U '^    \}\n([ ]*\n)*    crate::mmu::init_mmu_secondary\(core_id\);\n    crate::kprintln!\("\[smp\] core ", core_id, ": entering per-core init"\);$' rust/sele4n-hal/src/smp.rs
+# A console line is one lock acquisition: every console macro is one call of
+# `print_values`, whose values and newline are written under one
+# `with_boot_uart`; and the retired two-`kprint!` body must not come back.
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -U '^        \$crate::uart::with_boot_uart\(\|uart\| \{\n            let _ = uart\.write_fmt\(format_args!\(\$\(\$arg\)\*\)\);\n            let _ = uart\.write_str\("\\n"\);\n        \}\);' rust/sele4n-hal/src/uart.rs
+run_check "INVARIANT" rg -n -U '^    with_boot_uart\(\|uart\| \{\n(        [^\n]*\n|            [^\n]*\n)*        for value in values \{\n            value\.write_to\(uart\);\n        \}\n        if newline \{\n            uart\.puts\(b"\\n"\);\n        \}\n    \}\);$' rust/sele4n-hal/src/uart.rs
+# shellcheck disable=SC2016
+run_check "INVARIANT" rg -n -U '^macro_rules! kprintln \{\n    \(\$\(\$arg:expr\),\* \$\(,\)\?\) => \{\n        \$crate::uart::print_values\(&\[\$\(&\$arg as &dyn \$crate::uart::ConsoleWrite\),\*\], false, true\)\n    \};$' rust/sele4n-hal/src/uart.rs
 # shellcheck disable=SC2016
 run_negative_check "INVARIANT" rg -n -U '\$crate::kprint!\(\$\(\$arg\)\*\);\n[ ]*\$crate::kprint!\("\\n"\);' rust/sele4n-hal/src/uart.rs
 run_check "INVARIANT" rg -n '^    fn a_printed_line_takes_the_console_lock_once\(\) \{$' rust/sele4n-hal/src/uart.rs
@@ -9676,7 +9679,7 @@ run_check "INVARIANT" rg -n '^pub const AGENT_SGI_INTID: u8 = 15;$' rust/sele4n-
 # stale probe, and a torn line a failure.
 run_check "INVARIANT" rg -n -F -- 'crate::kprintln!("[smp-test] SGI round-trip complete");' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -F -- 'crate::kprintln!("[smp-test] tlb-shootdown: stale translation removed");' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -F -- 'crate::kprintln!("[smp-test] kprintln-stress: every core printed {STRESS_LINES} lines");' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -F -- 'crate::kprintln_fmt!("[smp-test] kprintln-stress: every core printed {STRESS_LINES} lines");' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^pub const STRESS_LINES: u64 = 32;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -F -- 'if re.search(r".\[(smp|boot|sched|tick|smp-test|gic|kernel-entry|core \d)\] ", line):' scripts/qemu_exerciser_lib.sh
 run_check "INVARIANT" rg -n -F -- 'if acked < generation:' scripts/qemu_exerciser_lib.sh
@@ -9874,7 +9877,7 @@ run_check "INVARIANT" rg -n -U '^qemu_gate_boards "\$\{LEAN_KERNEL\}"\nfor board
 # log to the relations: the install allocated (more live allocations after it
 # than before), the heap's invariants hold at both points, and the install
 # precedes the release, which precedes every secondary's first line.
-run_check "INVARIANT" rg -n -U 'crate::lean_entry::report_heap_census\("the library initializer"\);\n\s+let permit = crate::lean_entry::enter_lean_kernel\(initialised, dtb_ptr\);\n\s+crate::kprintln!\("\[boot\] Phase 5: kernel state installed"\);\n\s+crate::kprintln!\(\n\s+"\[boot\] Phase 5: \{\} owed boot physical write\(s\) performed",\n\s+crate::ffi::boot_physical_writes\(\)\n\s+\);\n\s+crate::lean_entry::report_heap_census\("the install"\);' rust/sele4n-hal/src/boot.rs
+run_check "INVARIANT" rg -n -U 'crate::lean_entry::report_heap_census\("the library initializer"\);\n\s+let permit = crate::lean_entry::enter_lean_kernel\(initialised, dtb_ptr\);\n\s+crate::kprintln!\("\[boot\] Phase 5: kernel state installed"\);\n\s+crate::kprintln!\(\n\s+"\[boot\] Phase 5: ",\n\s+crate::ffi::boot_physical_writes\(\),\n\s+" owed boot physical write\(s\) performed"\n\s+\);\n\s+crate::lean_entry::report_heap_census\("the install"\);' rust/sele4n-hal/src/boot.rs
 run_check "INVARIANT" rg -n -F -- 'heap.check_invariants().map_err(|_| HeapFault::Corrupt)?;' rust/sele4n-hal/src/lean_heap.rs
 run_check "INVARIANT" rg -n -U 'let crate::lean_entry::SecondaryReleasePermit \{ \.\. \} = permit;\n\s+if !enabled\.load\(Ordering::Acquire\) \{\n\s+return 0;\n\s+\}\n(\s+//[^\n]*\n)*\s+crate::kprintln!\("\[smp\] releasing the secondaries under the install permit"\);' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n -F -- 'RELEASE          | [smp] releasing the secondaries under the install permit' tests/fixtures/qemu_lean_boot_expected.txt

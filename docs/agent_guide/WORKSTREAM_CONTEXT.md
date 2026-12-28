@@ -1416,10 +1416,11 @@ tree's only final binary** (`rust/sele4n-hal/src/bin/sele4n_kernel.rs`,
 requires the `kernel_image` feature, and the HAL's build script passes
 `-T link.ld` to that binary's link alone and only when `target_os = "none"`.
 A new binary target gets its own `[[bin]]`, since declaring one disables
-auto-discovery.  (2) **A panic halts the system**: the `#[panic_handler]` is
-`gic::halt_all`, not the per-PE `cpu::fatal_halt`, and prints nothing because
-the UART writer takes a lock the panicking core may hold.  A Tier 3 anchor pins
-that body.  (3) **The image is checked as an image**, not as objects:
+auto-discovery.  (2) **A panic halts the system**: the `#[panic_handler]`
+prints the panic's `file:line:column` through the console's unlocked writer
+(the panicking core may hold the console lock) and then calls
+`gic::halt_all`, not the per-PE `cpu::fatal_halt`.  A Tier 3 anchor pins that
+body.  (3) **The image is checked as an image**, not as objects:
 `scripts/check_kernel_image.py` (the cross lane's step [7/7], required by
 `check_aarch64_cross_target.py`) refuses an entry other than `_start` at
 `link.ld`'s `ORIGIN`, any undefined symbol (weak ones too, which a static link

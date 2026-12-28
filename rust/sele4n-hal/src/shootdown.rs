@@ -598,12 +598,7 @@ pub fn allocate_round_generation_in(seq: &AtomicU64) -> u64 {
         // Diagnostic first, best-effort, then the halt -- the same split
         // the Lean `haltFailClosed` uses: the message is worth emitting,
         // but it is not what stops anything.
-        crate::kprintln!(
-            "WS-SM SM7.F.3: shootdown round generation counter wrapped; \
-             halting fail-closed system-wide (a wrapped generation would \
-             let stale acknowledgments satisfy every later round -- the \
-             SMP-C4 stale-TLB hazard)"
-        );
+        crate::kprintln!("WS-SM SM7.F.3: shootdown round generation counter wrapped; halting fail-closed system-wide (a wrapped generation would let stale acknowledgments satisfy every later round -- the SMP-C4 stale-TLB hazard)");
         crate::gic::halt_all()
     }
     generation

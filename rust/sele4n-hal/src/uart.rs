@@ -197,6 +197,7 @@ impl Uart {
     }
 
     /// Transmit a byte slice.
+    #[inline(never)]
     pub fn puts(&self, s: &[u8]) {
         for &c in s {
             if c == b'\n' {
@@ -564,6 +565,31 @@ pub fn with_boot_uart_unlocked_for_fatal<R, F: FnOnce(&mut Uart) -> R>(f: F) -> 
     with_uart_under(&UART_LOCK, false, f)
 }
 
+/// Report a panic's source location on the boot UART, through the
+/// **unlocked** writer, for the image's panic handler, which then halts the
+/// system.  The panicking core may hold the console lock (a bounds check
+/// inside a `kprintln!` argument, say), and waiting for it would hang the
+/// halt rather than report; interleaved characters from another PE are the
+/// price, as for [`with_boot_uart_unlocked_for_fatal`]'s other caller.  The
+/// message is not printed: rendering it is `core::fmt`'s work, which the
+/// image does not carry, and `file:line:column` is what finds the check that
+/// failed.
+pub fn report_panic(location: Option<&core::panic::Location<'_>>) {
+    with_boot_uart_unlocked_for_fatal(|uart| match location {
+        Some(at) => crate::kwrite!(
+            uart,
+            "FATAL: panic at ",
+            at.file(),
+            ":",
+            at.line(),
+            ":",
+            at.column(),
+            "\n"
+        ),
+        None => uart.puts(b"FATAL: panic at an unknown location\n"),
+    });
+}
+
 /// Initialize the global boot UART.
 ///
 /// Must be called exactly once from the boot path, before any other
@@ -580,81 +606,291 @@ pub fn boot_puts(s: &[u8]) {
     with_boot_uart(|u| u.puts(s));
 }
 
-/// Print formatted output to the boot UART.
+// ============================================================================
+// The console without `core::fmt`
+// ============================================================================
+//
+// `core::fmt`'s machinery (`fmt::write`, `Formatter`, padding, the integer
+// renderers, every `Debug` it pulls in) was about 14 KB of the kernel image,
+// for a console that prints banners, numbers and the odd name.  The kernel's
+// console macros take a comma-separated list of [`ConsoleWrite`] values
+// instead of a format string, each written straight to the UART: a string
+// as is, an integer in decimal, [`Hex`] / [`HexPad`] / [`Bin`] in the base
+// they name.  Nothing in the shipped image formats through `core::fmt`;
+// `kprintln_fmt!` keeps the format-string form for the boot exercisers and
+// host tests, and exists only in those builds.
+
+/// A value the kernel console writes without `core::fmt`.
+pub trait ConsoleWrite {
+    /// Write the value to `uart`.
+    fn write_to(&self, uart: &Uart);
+}
+
+impl ConsoleWrite for str {
+    fn write_to(&self, uart: &Uart) {
+        uart.puts(self.as_bytes());
+    }
+}
+
+impl<T: ConsoleWrite + ?Sized> ConsoleWrite for &T {
+    fn write_to(&self, uart: &Uart) {
+        (**self).write_to(uart);
+    }
+}
+
+impl ConsoleWrite for bool {
+    fn write_to(&self, uart: &Uart) {
+        uart.puts(if *self { b"true" } else { b"false" });
+    }
+}
+
+/// Write `value` in decimal.
+#[inline(never)]
+pub fn put_decimal(uart: &Uart, value: u64) {
+    let mut digits = [0u8; 20];
+    let mut at = digits.len();
+    let mut rest = value;
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    uart.puts(&digits[at..]);
+}
+
+/// Write `value` in base `1 << shift` (1 binary, 4 hex), lower case, with at
+/// least `min_digits` digits.
+#[inline(never)]
+fn put_radix(uart: &Uart, value: u64, shift: u32, min_digits: usize) {
+    let mut digits = [0u8; 64];
+    let mut at = digits.len();
+    let mut rest = value;
+    let mask = (1u64 << shift) - 1;
+    while rest != 0 || digits.len() - at < min_digits.clamp(1, 64) {
+        at -= 1;
+        digits[at] = b"0123456789abcdef"[(rest & mask) as usize];
+        rest >>= shift;
+    }
+    uart.puts(&digits[at..]);
+}
+
+macro_rules! console_unsigned {
+    ($($t:ty),*) => {$(
+        impl ConsoleWrite for $t {
+            fn write_to(&self, uart: &Uart) {
+                put_decimal(uart, *self as u64);
+            }
+        }
+    )*};
+}
+console_unsigned!(u8, u16, u32, u64, usize);
+
+macro_rules! console_signed {
+    ($($t:ty),*) => {$(
+        impl ConsoleWrite for $t {
+            fn write_to(&self, uart: &Uart) {
+                if *self < 0 {
+                    uart.puts(b"-");
+                }
+                put_decimal(uart, (*self as i64).unsigned_abs());
+            }
+        }
+    )*};
+}
+console_signed!(i8, i16, i32, i64, isize);
+
+/// An unsigned integer the radix wrappers take, widened to a word.
+pub trait ConsoleWord: Copy {
+    /// The value as a `u64`.
+    fn word(self) -> u64;
+}
+
+macro_rules! console_word {
+    ($($t:ty),*) => {$(
+        impl ConsoleWord for $t {
+            fn word(self) -> u64 {
+                self as u64
+            }
+        }
+    )*};
+}
+console_word!(u8, u16, u32, u64, usize);
+
+/// `{:#x}`: [`Hex`] of any unsigned integer.
+pub fn hex<T: ConsoleWord>(value: T) -> Hex {
+    Hex(value.word())
+}
+
+/// `{:0Nx}`: [`HexPad`] of any unsigned integer, `digits` wide.
+pub fn hex_pad<T: ConsoleWord>(value: T, digits: usize) -> HexPad {
+    HexPad(value.word(), digits)
+}
+
+/// `{:#0Nb}`: [`Bin`] of any unsigned integer, `digits` wide.
+pub fn bin<T: ConsoleWord>(value: T, digits: usize) -> Bin {
+    Bin(value.word(), digits)
+}
+
+/// A word in hexadecimal with a `0x` prefix and no padding (`{:#x}`).
+#[derive(Clone, Copy)]
+pub struct Hex(pub u64);
+
+impl ConsoleWrite for Hex {
+    fn write_to(&self, uart: &Uart) {
+        uart.puts(b"0x");
+        put_radix(uart, self.0, 4, 1);
+    }
+}
+
+/// A word in hexadecimal, no prefix, zero-padded to `.1` digits (`{:016x}`
+/// is `HexPad(v, 16)`, `{:x}` is `HexPad(v, 1)`).
+#[derive(Clone, Copy)]
+pub struct HexPad(pub u64, pub usize);
+
+impl ConsoleWrite for HexPad {
+    fn write_to(&self, uart: &Uart) {
+        put_radix(uart, self.0, 4, self.1);
+    }
+}
+
+/// A word in binary with a `0b` prefix, zero-padded to `.1` digits
+/// (`{:#06b}` is `Bin(v, 4)`).
+#[derive(Clone, Copy)]
+pub struct Bin(pub u64, pub usize);
+
+impl ConsoleWrite for Bin {
+    fn write_to(&self, uart: &Uart) {
+        uart.puts(b"0b");
+        put_radix(uart, self.0, 1, self.1);
+    }
+}
+
+/// Words in hexadecimal, `[0x…, 0x…]` (`{:#x?}` of a slice, on one line).
+#[derive(Clone, Copy)]
+pub struct HexWords<'a>(pub &'a [u64]);
+
+impl ConsoleWrite for HexWords<'_> {
+    fn write_to(&self, uart: &Uart) {
+        uart.puts(b"[");
+        for (i, word) in self.0.iter().enumerate() {
+            if i != 0 {
+                uart.puts(b", ");
+            }
+            Hex(*word).write_to(uart);
+        }
+        uart.puts(b"]");
+    }
+}
+
+/// `None` or `Some(…)`, as `{:?}` writes an option.
+impl<T: ConsoleWrite> ConsoleWrite for Option<T> {
+    fn write_to(&self, uart: &Uart) {
+        match self {
+            None => uart.puts(b"None"),
+            Some(value) => {
+                uart.puts(b"Some(");
+                value.write_to(uart);
+                uart.puts(b")");
+            }
+        }
+    }
+}
+
+/// `(a, b)`, as `{:?}` writes a pair.
+impl<A: ConsoleWrite, B: ConsoleWrite> ConsoleWrite for (A, B) {
+    fn write_to(&self, uart: &Uart) {
+        uart.puts(b"(");
+        self.0.write_to(uart);
+        uart.puts(b", ");
+        self.1.write_to(uart);
+        uart.puts(b")");
+    }
+}
+
+/// Implement [`ConsoleWrite`] for a fieldless enum by writing the variant's
+/// name, as `{:?}` did.  The match is exhaustive, so a new variant must be
+/// named here before the crate builds.
+#[macro_export]
+macro_rules! console_variant_names {
+    ($ty:ty { $($variant:ident),+ $(,)? }) => {
+        impl $crate::uart::ConsoleWrite for $ty {
+            fn write_to(&self, uart: &$crate::uart::Uart) {
+                uart.puts(match self {
+                    $(Self::$variant => stringify!($variant).as_bytes(),)+
+                });
+            }
+        }
+    };
+}
+
+/// Write values to a UART already in hand, with no lock and no newline: the
+/// body of a [`ConsoleWrite`] implementation.
+#[macro_export]
+macro_rules! kwrite {
+    ($uart:expr $(, $arg:expr)* $(,)?) => {{
+        let uart: &$crate::uart::Uart = $uart;
+        $( $crate::uart::ConsoleWrite::write_to(&$arg, uart); )*
+    }};
+}
+
+/// Write one console line's values under one lock acquisition: the one body
+/// every console macro expands to a call of.  `core` puts `[core N] ` in front
+/// (the calling core's id), `newline` ends the line.
+///
+/// Out of line, and taking the values as trait objects, so a call site costs
+/// an array of pointers and one call: the lock, the interrupt mask and each
+/// value's writer exist once in the image rather than once per message.
+#[inline(never)]
+pub fn print_values(values: &[&dyn ConsoleWrite], core: bool, newline: bool) {
+    let core_id = if core {
+        crate::per_cpu::current_core_id_from_tpidr()
+    } else {
+        0
+    };
+    with_boot_uart(|uart| {
+        if core {
+            uart.puts(b"[core ");
+            put_decimal(uart, core_id);
+            uart.puts(b"] ");
+        }
+        for value in values {
+            value.write_to(uart);
+        }
+        if newline {
+            uart.puts(b"\n");
+        }
+    });
+}
+
+/// Print values to the boot UART: `kprint!("x = ", x)`.
 #[macro_export]
 macro_rules! kprint {
-    ($($arg:tt)*) => {{
-        use core::fmt::Write;
-        $crate::uart::with_boot_uart(|uart| {
-            let _ = write!(uart, $($arg)*);
-        });
-    }};
+    ($($arg:expr),* $(,)?) => {
+        $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], false, false)
+    };
 }
 
-/// Print formatted output with newline to the boot UART.
+/// Print values and a newline to the boot UART, as one line:
+/// `kprintln!("[boot] Entered at EL", el, ", running at EL1")`.
+///
+/// WS-BP BP8.2: the body and its newline under ONE lock acquisition
+/// ([`print_values`]), so on four PEs another core's line cannot land between
+/// a body and its newline (`test_qemu_smp_bringup.sh` requires every banner
+/// to be a whole line).
 #[macro_export]
 macro_rules! kprintln {
-    () => { $crate::kprint!("\n") };
-    ($($arg:tt)*) => {{
-        // WS-BP BP8.2: the body and its newline under ONE lock acquisition.
-        // Two `kprint!`s took the lock twice, so on four PEs another core's
-        // line landed between a body and its newline — the defect
-        // `kprintln_core!` fixed at SM1.G audit-pass-1 and nothing swept onto
-        // this macro.  The first four-core boot (`test_qemu_smp_bringup.sh`,
-        // which requires every banner to be a whole line) showed it.
-        use core::fmt::Write;
-        $crate::uart::with_boot_uart(|uart| {
-            let _ = uart.write_fmt(format_args!($($arg)*));
-            let _ = uart.write_str("\n");
-        });
-    }};
+    ($($arg:expr),* $(,)?) => {
+        $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], false, true)
+    };
 }
 
-// ============================================================================
-// WS-SM SM1.G.4 — Per-core kprintln macro (audit-pass-1: per-line atomic)
-// ============================================================================
-//
-// `kprintln_core!` prefixes every line with the calling core's id
-// (read from TPIDR_EL1 via per_cpu::current_core_id_from_tpidr).
-// Useful for SMP boot tracing and post-mortem log analysis where
-// per-core attribution matters.
-//
-// **Per-line atomicity** (audit-pass-1 fix): the macro acquires the
-// boot UART lock ONCE for the entire `[core N] <body>\n` sequence
-// via a single `with_boot_uart` invocation containing a `writeln!`.
-// This guarantees that no other writer (another core, an IRQ
-// handler) can interleave between the `[core N]` prefix and the
-// message body or trailing newline.
-//
-// The pre-audit form expanded to `kprintln!("[core {}] {}", ...)`
-// which internally calls `kprint!` TWICE (body, then `"\n"`), each
-// acquiring/releasing the lock.  Under SMP an IRQ between the two
-// calls could insert its own line, producing torn output like:
-//
-//     [core 0] starting boot phase 5[core 1] timer IRQ
-//                                                       <-- "\n" lands here
-//
-// The audit-pass-1 form prevents this by holding the lock for the
-// entire formatted line including its terminating newline.
-//
-// **Multi-line atomicity** is NOT provided.  Two consecutive
-// `kprintln_core!` calls can be interleaved with other writers.
-// Callers needing multi-line atomic output should mask interrupts
-// AND group calls into a single `with_boot_uart` closure (see
-// `interrupts::with_interrupts_disabled` + `with_boot_uart`).
-
-/// **WS-SM SM1.G.4**: Print formatted output with a per-core id prefix
-/// and a trailing newline.  **Per-line atomic** under SMP.
-///
-/// Equivalent semantically to `kprintln!("[core {}] {}", core_id,
-/// format_args!(...))`, but holds the UART lock for the entire
-/// `[core N] <body>\n` sequence so no other writer can interleave.
-/// `core_id` is read from `TPIDR_EL1` via
-/// `per_cpu::current_core_id_from_tpidr`.
-///
-/// On host (non-aarch64) the core id reads as `0` deterministically.
-///
-/// # Example
+/// **WS-SM SM1.G.4**: [`kprintln!`] with the calling core's id in front,
+/// `[core N] <values>\n`, the whole line under one lock acquisition so no
+/// other writer (another core, an IRQ handler) can tear it.  Multi-line
+/// atomicity is not provided.  On host the core id reads as `0`.
 ///
 /// ```
 /// use sele4n_hal::kprintln_core;
@@ -663,50 +899,30 @@ macro_rules! kprintln {
 /// ```
 #[macro_export]
 macro_rules! kprintln_core {
-    () => {{
-        // Audit-pass-1: hold the lock for the entire `[core N]\n`
-        // sequence so an IRQ between prefix and newline cannot tear
-        // the line.
-        use core::fmt::Write;
-        let core_id = $crate::per_cpu::current_core_id_from_tpidr();
-        $crate::uart::with_boot_uart(|uart| {
-            // `writeln!` writes the format string plus a trailing
-            // newline as part of the same `Write::write_str` /
-            // `Write::write_fmt` invocation chain, all under the
-            // single lock acquisition.
-            let _ = writeln!(uart, "[core {}]", core_id);
-        });
-    }};
-    ($($arg:tt)*) => {{
-        // Audit-pass-1: same single-lock pattern for the formatted
-        // variant.  `writeln!` includes the trailing `\n` atomically
-        // with the formatted body.
-        use core::fmt::Write;
-        let core_id = $crate::per_cpu::current_core_id_from_tpidr();
-        $crate::uart::with_boot_uart(|uart| {
-            let _ = writeln!(uart, "[core {}] {}", core_id, format_args!($($arg)*));
-        });
-    }};
+    ($($arg:expr),* $(,)?) => {
+        $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], true, true)
+    };
 }
 
-/// **WS-SM SM1.G.4**: Print formatted output with a per-core id prefix
-/// (no trailing newline).  **Per-call atomic** under SMP — the entire
-/// `[core N] <body>` (without newline) is produced under a single
-/// lock acquisition.
-///
-/// Companion to [`kprintln_core!`] for partial-line printing.  Note
-/// that two consecutive `kprint_core!` calls can interleave with
-/// other writers — multi-call atomicity is not provided.
+/// **WS-SM SM1.G.4**: [`kprintln_core!`] without the trailing newline; the
+/// whole `[core N] <values>` under one lock acquisition.
 #[macro_export]
 macro_rules! kprint_core {
+    ($($arg:expr),* $(,)?) => {
+        $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], true, false)
+    };
+}
+
+/// The format-string console, for the boot exercisers and host tests only:
+/// it links `core::fmt`, which the shipped image does not.
+#[cfg(any(test, feature = "smp_exercisers"))]
+#[macro_export]
+macro_rules! kprintln_fmt {
     ($($arg:tt)*) => {{
-        // Audit-pass-1: single-lock acquisition for the entire
-        // prefixed write.  Matches kprintln_core!'s contract minus
-        // the trailing newline.
         use core::fmt::Write;
-        let core_id = $crate::per_cpu::current_core_id_from_tpidr();
         $crate::uart::with_boot_uart(|uart| {
-            let _ = write!(uart, "[core {}] {}", core_id, format_args!($($arg)*));
+            let _ = uart.write_fmt(format_args!($($arg)*));
+            let _ = uart.write_str("\n");
         });
     }};
 }
@@ -1002,8 +1218,8 @@ mod tests {
         // prints `[core 0] <msg>` to the boot UART.  On host the UART
         // write is a no-op via the MMIO host stub.  Verify no panic.
         crate::kprintln_core!("SM1.G.4 host smoke: macro expands cleanly");
-        crate::kprintln_core!("SM1.G.4 with arg: {}", 42);
-        crate::kprintln_core!("SM1.G.4 with multiple args: {} {} {}", 1, 2, 3);
+        crate::kprintln_core!("SM1.G.4 with arg: ", 42);
+        crate::kprintln_core!("SM1.G.4 with multiple args: ", 1, " ", 2, " ", 3);
     }
 
     #[test]
@@ -1060,7 +1276,7 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         for i in 0..16 {
-            crate::kprintln_core!("SM1.G.4 iteration {}", i);
+            crate::kprintln_core!("SM1.G.4 iteration ", i);
             crate::uart::with_boot_uart(|_uart| {
                 // Re-acquire proves the iteration's macro call
                 // released.  A regression that leaked the lock on
@@ -1116,9 +1332,9 @@ mod tests {
                 .min()
                 .expect("sixteen samples")
         };
-        assert_eq!(tickets(&|| crate::kprintln!("BP8.2 whole line {}", 1)), 1);
+        assert_eq!(tickets(&|| crate::kprintln!("BP8.2 whole line ", 1)), 1);
         assert_eq!(
-            tickets(&|| crate::kprintln_core!("BP8.2 whole line {}", 2)),
+            tickets(&|| crate::kprintln_core!("BP8.2 whole line ", 2)),
             1
         );
     }
@@ -1272,7 +1488,7 @@ mod tests {
                     // atomicity contract from SM1.G.4 audit-pass-1).
                     // On host, UART writes are mmio no-ops so the
                     // test output stream isn't polluted.
-                    crate::kprintln_core!("stress {} {}", tid, i);
+                    crate::kprintln_core!("stress ", tid, " ", i);
                     // Also exercise `with_boot_uart` directly to
                     // catch any divergence between the two acquire
                     // paths.

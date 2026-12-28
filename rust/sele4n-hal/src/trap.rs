@@ -451,7 +451,7 @@ pub fn take_first_idle_report_in(flags: &FirstIdleFlags, core: usize) -> bool {
 pub fn report_first_idle_dispatch() {
     let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
     if take_first_idle_report_in(&FIRST_IDLE, core) {
-        crate::kprintln!("[sched] core {core}: first idle dispatch");
+        crate::kprintln!("[sched] core ", core, ": first idle dispatch");
     }
 }
 
@@ -828,12 +828,16 @@ fn exception_taken_from_el0(spsr: u64) -> bool {
 fn halt_if_kernel_origin(frame: &TrapFrame, esr: u64) {
     if !exception_taken_from_el0(frame.spsr_el1) {
         crate::kprintln!(
-            "kernel-origin synchronous exception: EC=0x{:02x} ESR=0x{:016x} ELR=0x{:016x} FAR=0x{:016x} SPSR=0x{:016x}",
-            esr_ec(esr),
-            esr,
-            frame.elr_el1,
-            frame.far_el1,
-            frame.spsr_el1
+            "kernel-origin synchronous exception: EC=0x",
+            crate::uart::hex_pad(esr_ec(esr), 2),
+            " ESR=0x",
+            crate::uart::hex_pad(esr, 16),
+            " ELR=0x",
+            crate::uart::hex_pad(frame.elr_el1, 16),
+            " FAR=0x",
+            crate::uart::hex_pad(frame.far_el1, 16),
+            " SPSR=0x",
+            crate::uart::hex_pad(frame.spsr_el1, 16)
         );
         crate::cpu::fatal_halt();
     }
@@ -847,11 +851,14 @@ fn halt_if_kernel_origin(frame: &TrapFrame, esr: u64) {
 #[inline(always)]
 fn halt_on_kernel_abort(frame: &TrapFrame, esr: u64) -> ! {
     crate::kprintln!(
-        "kernel abort: EC=0x{:02x} ESR=0x{:016x} ELR=0x{:016x} FAR=0x{:016x}",
-        esr_ec(esr),
-        esr,
-        frame.elr_el1,
-        frame.far_el1
+        "kernel abort: EC=0x",
+        crate::uart::hex_pad(esr_ec(esr), 2),
+        " ESR=0x",
+        crate::uart::hex_pad(esr, 16),
+        " ELR=0x",
+        crate::uart::hex_pad(frame.elr_el1, 16),
+        " FAR=0x",
+        crate::uart::hex_pad(frame.far_el1, 16)
     );
     crate::cpu::fatal_halt()
 }
@@ -1071,10 +1078,13 @@ fn deliver_fault(frame: &mut TrapFrame, fallback_discriminant: u32) {
                 return;
             }
             crate::kprintln!(
-                "[core {}] fault delivered and no context restored; halting (ESR=0x{:016x} ELR=0x{:016x})",
+                "[core ",
                 core_id,
-                esr,
-                frame.elr_el1
+                "] fault delivered and no context restored; halting (ESR=0x",
+                crate::uart::hex_pad(esr, 16),
+                " ELR=0x",
+                crate::uart::hex_pad(frame.elr_el1, 16),
+                ")"
             );
             crate::cpu::fatal_halt();
         }
@@ -1148,9 +1158,11 @@ fn deliver_fp_access(frame: &mut TrapFrame) {
                 return;
             }
             crate::kprintln!(
-                "[core {}] FP/SIMD access switched and no context restored; halting (ELR=0x{:016x})",
+                "[core ",
                 core_id,
-                frame.elr_el1
+                "] FP/SIMD access switched and no context restored; halting (ELR=0x",
+                crate::uart::hex_pad(frame.elr_el1, 16),
+                ")"
             );
             crate::cpu::fatal_halt();
         }
@@ -1185,9 +1197,11 @@ fn deliver_fp_access(frame: &mut TrapFrame) {
 /// panics, and by `scan_trap_rs_faulted_outcome_halts` in `build.rs`.
 fn halt_after_delivered_syscall_fault(frame: &TrapFrame) -> ! {
     crate::kprintln!(
-        "syscall fault delivered and no context restored; halting (x7=0x{:x} ELR=0x{:016x})",
-        frame.x7(),
-        frame.elr_el1
+        "syscall fault delivered and no context restored; halting (x7=0x",
+        crate::uart::hex_pad(frame.x7(), 1),
+        " ELR=0x",
+        crate::uart::hex_pad(frame.elr_el1, 16),
+        ")"
     );
     crate::cpu::fatal_halt()
 }
@@ -1198,9 +1212,11 @@ fn halt_after_delivered_syscall_fault(frame: &TrapFrame) -> ! {
 /// unblocking delivery is what resumes it, so the core stops instead.
 fn halt_after_unrestored_block(frame: &TrapFrame) -> ! {
     crate::kprintln!(
-        "syscall left its caller blocked and no context restored; halting (x7=0x{:x} ELR=0x{:016x})",
-        frame.x7(),
-        frame.elr_el1
+        "syscall left its caller blocked and no context restored; halting (x7=0x",
+        crate::uart::hex_pad(frame.x7(), 1),
+        " ELR=0x",
+        crate::uart::hex_pad(frame.elr_el1, 16),
+        ")"
     );
     crate::cpu::fatal_halt()
 }
@@ -1208,10 +1224,13 @@ fn halt_after_unrestored_block(frame: &TrapFrame) -> ! {
 #[cfg_attr(not(feature = "hw_target"), allow(dead_code))]
 fn halt_abort_before_lean_ready(core_id: u64, esr: u64, elr: u64) -> ! {
     crate::kprintln!(
-        "[core {}] EL0 abort before the Lean runtime is ready; halting (ESR=0x{:016x} ELR=0x{:016x})",
+        "[core ",
         core_id,
-        esr,
-        elr
+        "] EL0 abort before the Lean runtime is ready; halting (ESR=0x",
+        crate::uart::hex_pad(esr, 16),
+        " ELR=0x",
+        crate::uart::hex_pad(elr, 16),
+        ")"
     );
     crate::cpu::fatal_halt()
 }
@@ -1293,10 +1312,13 @@ fn deliver_unknown_syscall(frame: &mut TrapFrame) {
                 return;
             }
             crate::kprintln!(
-                "[core {}] unknown syscall delivered and no context restored; halting (x7=0x{:x} ELR=0x{:016x})",
+                "[core ",
                 core_id,
-                frame.gprs[7],
-                frame.elr_el1
+                "] unknown syscall delivered and no context restored; halting (x7=0x",
+                crate::uart::hex_pad(frame.gprs[7], 1),
+                " ELR=0x",
+                crate::uart::hex_pad(frame.elr_el1, 16),
+                ")"
             );
             crate::cpu::fatal_halt();
         }
@@ -1510,9 +1532,10 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
             // WS-SM SM1.I.4: per-core user-exception attribution.
             let _ = crate::per_cpu_stats::record_user_exception();
             crate::kprintln!(
-                "unhandled exception class: EC=0x{:02x} ESR=0x{:016x}",
-                esr_ec(esr),
-                esr
+                "unhandled exception class: EC=0x",
+                crate::uart::hex_pad(esr_ec(esr), 2),
+                " ESR=0x",
+                crate::uart::hex_pad(esr, 16)
             );
             deliver_fault(frame, error_code::USER_EXCEPTION);
         }
@@ -1661,12 +1684,12 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
             // Audit-pass-4: per-line atomicity via `kprintln_core!`
             // (see SGI branch above for rationale).
             crate::gic::set_interrupt_line_masked(intid, true);
-            crate::kprintln_core!("IRQ: PPI {} masked (no handler)", intid);
+            crate::kprintln_core!("IRQ: PPI ", intid, " masked (no handler)");
         } else {
             // Past the lines this board's distributor implements: never
             // enabled, so never raised; logged if a distributor erratum
             // delivers one.
-            crate::kprintln_core!("IRQ: unhandled INTID {}", intid);
+            crate::kprintln_core!("IRQ: unhandled INTID ", intid);
         }
     });
     // WS-BP BP8.1: the dispatch's kernel-entry bracket is released here.
@@ -1727,7 +1750,13 @@ pub(crate) fn device_interrupt(intid: u32) {
         }
     }
     crate::gic::set_interrupt_line_masked(intid, true);
-    crate::kprintln_core!("IRQ: INTID {} masked (core {} not ready)", intid, core_id);
+    crate::kprintln_core!(
+        "IRQ: INTID ",
+        intid,
+        " masked (core ",
+        core_id,
+        " not ready)"
+    );
 }
 
 /// **WS-SM SM0.H / SM5.C.5**: the `.reschedule` SGI INTID, matching
@@ -1895,10 +1924,7 @@ pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
         crate::shootdown::self_service_round,
     );
     if waited == crate::remote_stall::SaveWait::TimedOut {
-        crate::kprintln!(
-            "[FATAL] remote stall: a core this core's commit took a thread off \
-             completed no kernel entry to save it; halting fail-closed"
-        );
+        crate::kprintln!("[FATAL] remote stall: a core this core's commit took a thread off completed no kernel entry to save it; halting fail-closed");
         crate::gic::halt_all()
     }
     while frame.spsr_el1 & SPSR_MODE_MASK == 0 && !crate::remote_stall::enter_user(core as usize) {
@@ -1934,12 +1960,16 @@ pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
 /// because they are what a wrong board constant leaves behind.
 #[no_mangle]
 pub extern "C" fn handle_serror(frame: &mut TrapFrame) -> ! {
-    use core::fmt::Write;
+    use crate::uart::hex;
     let (esr, elr) = (frame.esr_el1, frame.elr_el1);
     crate::uart::with_boot_uart_unlocked_for_fatal(|uart| {
-        let _ = writeln!(
+        crate::kwrite!(
             uart,
-            "FATAL: SError exception (ESR_EL1 = {esr:#x}, ELR_EL1 = {elr:#x})"
+            "FATAL: SError exception (ESR_EL1 = ",
+            hex(esr),
+            ", ELR_EL1 = ",
+            hex(elr),
+            ")\n"
         );
     });
     loop {

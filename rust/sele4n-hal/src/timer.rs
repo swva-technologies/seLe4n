@@ -40,13 +40,28 @@ pub enum TimerError {
     CntfrqNotProgrammed,
 }
 
+impl TimerError {
+    /// What the error means, as the console and `Display` both write it.
+    #[must_use]
+    pub const fn message(self) -> &'static str {
+        match self {
+            TimerError::ZeroTickHz => "tick_hz must be > 0 to avoid division by zero",
+            TimerError::CntfrqNotProgrammed => {
+                "CNTFRQ_EL0 read as 0 — firmware must program the timer frequency before kernel entry"
+            }
+        }
+    }
+}
+
 impl core::fmt::Display for TimerError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            TimerError::ZeroTickHz => write!(f, "tick_hz must be > 0 to avoid division by zero"),
-            TimerError::CntfrqNotProgrammed => write!(f,
-                "CNTFRQ_EL0 read as 0 — firmware must program the timer frequency before kernel entry"),
-        }
+        f.write_str(self.message())
+    }
+}
+
+impl crate::uart::ConsoleWrite for TimerError {
+    fn write_to(&self, uart: &crate::uart::Uart) {
+        uart.puts(self.message().as_bytes());
     }
 }
 

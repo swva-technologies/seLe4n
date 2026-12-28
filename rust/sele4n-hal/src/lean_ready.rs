@@ -165,6 +165,38 @@ pub enum CoreRuntimeRefused {
     HeapUnreachable,
 }
 
+impl crate::uart::ConsoleWrite for CoreRuntimeRefused {
+    fn write_to(&self, uart: &crate::uart::Uart) {
+        use crate::uart::hex;
+        match *self {
+            Self::OutOfRange => uart.puts(b"OutOfRange"),
+            Self::NotTheExecutingCore { core, executing } => crate::kwrite!(
+                uart,
+                "NotTheExecutingCore { core: ",
+                core,
+                ", executing: ",
+                executing,
+                " }"
+            ),
+            Self::AlreadyInitialised => uart.puts(b"AlreadyInitialised"),
+            Self::KernelNotInstalled => uart.puts(b"KernelNotInstalled"),
+            Self::TranslationDisabled => uart.puts(b"TranslationDisabled"),
+            Self::StackNotOwnSlot {
+                stack_pointer,
+                own_stack,
+            } => crate::kwrite!(
+                uart,
+                "StackNotOwnSlot { stack_pointer: ",
+                hex(stack_pointer),
+                ", own_stack: ",
+                own_stack.map(|(low, high)| (hex(low), hex(high))),
+                " }"
+            ),
+            Self::HeapUnreachable => uart.puts(b"HeapUnreachable"),
+        }
+    }
+}
+
 /// Proof that the per-PE half of the Lean runtime handshake succeeded on
 /// `core`, on `core` itself.
 ///
@@ -358,8 +390,9 @@ pub fn become_ready_or_halt(core_id: usize, halt: fn() -> !) {
         Ok(ready) => mark_lean_ready(ready),
         Err(why) => {
             crate::kprintln!(
-                "[ready] core {}: FATAL: per-core Lean runtime refused: {:?}",
+                "[ready] core ",
                 core_id,
+                ": FATAL: per-core Lean runtime refused: ",
                 why
             );
             halt()
