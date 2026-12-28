@@ -593,6 +593,89 @@ pub unsafe fn clean_pagetable_range(addr: usize, len: usize) {
     barriers::dsb_ish();
 }
 
+/// How [`zero_normal_memory`] covers `[base, base + len)` given `DCZID_EL0`:
+/// `(head, blocks, block)`, where the first `head` bytes and everything past
+/// `head + blocks` are stored, and the `blocks` bytes between are cleared one
+/// `block`-byte `DC ZVA` at a time.  `blocks` is 0 when `DCZID_EL0.DZP` is set
+/// (the instruction is prohibited) or no whole aligned block fits.
+#[must_use]
+pub const fn zva_plan(base: usize, len: usize, dczid: u64) -> (usize, usize, usize) {
+    // DCZID_EL0.BS (bits 3:0) is log2 of the block size in words; DZP is bit 4.
+    // A block size past 2 KiB is reserved (ARM ARM D19.2.33); stay with stores.
+    let bs = (dczid & 0xf) as u32;
+    if dczid & 0x10 != 0 || bs > 9 {
+        return (len, 0, 0);
+    }
+    let block = 4usize << bs;
+    let head = base.wrapping_neg() & (block - 1);
+    if head >= len {
+        return (len, 0, block);
+    }
+    (head, (len - head) & !(block - 1), block)
+}
+
+/// Zero `[base, base + len)` with `DC ZVA` where the block size allows and
+/// plain stores elsewhere.  `DC ZVA` writes a whole zeroed block into the cache
+/// hierarchy as a store does (ARM ARM C6.2.83), so the caller's `DSB ISH` that
+/// follows orders it for every observer exactly as it orders stores.  A
+/// Cortex-A76 block is 64 bytes, so a page takes 64 of them, four to a loop step,
+/// where the word loop took about 1,500 instructions.
+///
+/// # Safety
+///
+/// `[base, base + len)` is Normal memory the kernel's identity map covers and
+/// no Rust reference aliases (`DC ZVA` to Device memory is an alignment
+/// fault).  `HCR_EL2.TDZ` is clear: the boot sets `HCR_EL2` to `RW` alone.
+pub unsafe fn zero_normal_memory(base: usize, len: usize) {
+    let (head, blocks, block) = zva_plan(base, len, crate::read_sysreg!("dczid_el0"));
+    // SAFETY: the caller's contract covers every byte of the range.
+    unsafe { core::ptr::write_bytes(base as *mut u8, 0, head) };
+    let mut at = base + head;
+    let end = at + blocks;
+    // Four blocks a step while four fit: a page is 16 steps rather than 64.
+    while end - at >= 4 * block {
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: four `block`-aligned blocks of the caller's Normal range,
+        // each wholly inside it (`zva_plan`).
+        unsafe {
+            core::arch::asm!(
+                "dc zva, {0}",
+                "dc zva, {1}",
+                "dc zva, {2}",
+                "dc zva, {3}",
+                in(reg) at,
+                in(reg) at + block,
+                in(reg) at + 2 * block,
+                in(reg) at + 3 * block,
+                options(nostack, preserves_flags)
+            );
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        // SAFETY: as for the head.
+        unsafe {
+            core::ptr::write_bytes(at as *mut u8, 0, 4 * block);
+        }
+        at += 4 * block;
+    }
+    while at < end {
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: `at` is a `block`-aligned address of the caller's Normal
+        // range, and the whole block lies inside it (`zva_plan`).
+        unsafe {
+            core::arch::asm!("dc zva, {0}", in(reg) at, options(nostack, preserves_flags));
+        }
+        // The host has no `DC ZVA`; it stores the block.
+        #[cfg(not(target_arch = "aarch64"))]
+        // SAFETY: as for the head.
+        unsafe {
+            core::ptr::write_bytes(at as *mut u8, 0, block);
+        }
+        at += block;
+    }
+    // SAFETY: as for the head.
+    unsafe { core::ptr::write_bytes(end as *mut u8, 0, len - head - blocks) };
+}
+
 // ===========================================================================
 // Tests
 // ===========================================================================
@@ -1076,6 +1159,37 @@ mod identity_map_operand_tests {
         assert!(!icache_operand_within_identity_map(
             boot_image_icache_operand((ABOVE_RAM, PAGE_SIZE))
         ));
+    }
+
+    #[test]
+    fn zero_by_block_covers_the_range_exactly() {
+        const A76: u64 = 4; // 16 words: 64-byte blocks, DZP clear.
+        assert_eq!(super::zva_plan(0x1000, 0x1000, A76), (0, 0x1000, 64));
+        assert_eq!(super::zva_plan(0x1008, 0x100, A76), (56, 192, 64));
+        assert_eq!(super::zva_plan(0x1008, 40, A76), (40, 0, 64));
+        assert_eq!(super::zva_plan(0x1000, 0x1000, A76 | 0x10), (0x1000, 0, 0));
+        assert_eq!(super::zva_plan(0x1000, 0x1000, 10), (0x1000, 0, 0));
+        // Every split adds back to the range, and the blocks start aligned.
+        for base in [0usize, 8, 63, 64, 65, 0x1ff8] {
+            for len in [0usize, 1, 64, 127, 128, 0x1000] {
+                let (head, blocks, block) = super::zva_plan(base, len, A76);
+                assert!(head + blocks <= len);
+                assert_eq!(blocks % 64, 0);
+                if blocks > 0 {
+                    assert_eq!((base + head) % block, 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn zero_normal_memory_clears_every_byte_on_the_host() {
+        let mut buf = [0xa5u8; 300];
+        let base = buf.as_mut_ptr() as usize;
+        // SAFETY: `buf` is ours for the call.
+        unsafe { super::zero_normal_memory(base + 3, 290) };
+        assert!(buf[3..293].iter().all(|&b| b == 0));
+        assert!(buf[..3].iter().chain(&buf[293..]).all(|&b| b == 0xa5));
     }
 
     #[test]
