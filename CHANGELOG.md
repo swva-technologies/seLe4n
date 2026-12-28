@@ -1,3 +1,33 @@
+## v0.37.221 — The FP access trap captures nothing: an owner-free core is an invariant, and an owner at the trap retries (WS-SX)
+
+Against v0.37.220: allocation pin rows 74 → 73, pinned sites 228 → 226; state
+holds unchanged; both compiled-reach lists stay empty and no pin gains a row.
+
+**The FP access entry captures nothing.**  `fpAccessOnCore` no longer takes the
+live registers: with no owner on the core it loads the thread's saved FP/SIMD
+state and lifts the trap; with an owner present it returns `.retry` and changes
+no state.  `captureOwnedFp`, `ffiFpCapture` and the HAL's `ffi_fp_capture` are
+deleted, retiring the capture's fresh row (2 sites).
+
+**Why an owner is never there.**  `FpTrapSoundness.lean` states the exit
+invariant `FpExitSound`: a core leaving the kernel to user code either has no
+FP owner, or its owner is the resumed thread with the trap lifted.  Boot
+establishes it; every entry's shared release tail keeps it
+(`fpExitSound_release`), including a remote step between commit and release;
+an own exit lifts the trap exactly when the resumed thread is the owner
+(`fpExit_lifted_iff_owner`); and a remote delete's cleared owner leaves the trap
+armed at the next exit (`restoreCommitKindOnCore_ne_lifted_of_ownerFree`).  So
+the trap only fires on an owner-free core (`fpOwner_none_of_trapArmed`).  No
+entry makes a thread another core's owner: `stepCovers` gains a seventh field,
+`fpOwnerKept`, discharged by the `fp_owner_frame` tactic.  The module is rooted
+in the staged closure, not the image.
+
+**Hardware cases.**  Two QEMU exerciser cases join the expected set: two
+threads in different domains alternating FP use across traps
+(`fp-domains-*`), and a thread whose owner core-1 state is deleted from core 0,
+after which the next thread on core 1 traps and reads zeroed state
+(`fp-remote-delete`).
+
 ## v0.37.220 — The domain schedule is words and an array, read by index as seL4's `ksDomSchedule` (WS-SX)
 
 Against v0.37.219: allocation pin rows 77 → 74, pinned sites 232 → 228; state
