@@ -20,7 +20,6 @@ namespace SeLe4n.Testing.NoAllocationPins
 
 /-- (class, declaration, sites). -/
 def pins : Array (String × String × Nat) := #[
-  ("arrayGrowth", "SeLe4n.Model.TableEntries.zeroPageAt", 1),
   ("arrayGrowth", "SeLe4n.WordArray.pushZeros", 1),
   ("bignum", "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord", 1),
   ("bignum", "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.pushWords._redArg", 27),
@@ -82,7 +81,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.syscallDispatchCrossCoreEntry", 2),
   ("fresh", "SeLe4n.Kernel.untypedNextPageTable", 1),
   ("fresh", "SeLe4n.Kernel.untypedNextVSpaceRoot", 1),
-  ("fresh", "SeLe4n.Kernel.untypedRetypeWindowCode", 1),
   ("fresh", "SeLe4n.Model.KernelError.failedLookupBuilt", 7),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.storeReplyWithImpl._at_.SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlaceImpl.spec_0.spec_0.spec_1.spec_5.spec_9", 4),
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeCold", 1),
