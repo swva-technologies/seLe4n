@@ -14,17 +14,19 @@
 > kernel entry, was placed before this workstream on 2026-12-24, so every
 > entry this plan adds meets that bound from its first dispatch.
 > **Baseline**: `v0.37.75` (`e7aa16e`). Every `file:line` below was re-read
-> against it.
+> against it, except those of VZ2.4, VZ7.2, VZ7.3 and VZ8 (the SMMU phase,
+> added at `v0.37.228`), which were read at `v0.37.227` (`4680693b`), F16–F21.
 > **Source**: Odo's WS-VM plan, `docs/planning/ODO_VMM_WORKSTREAM_PLAN.md` in
 > `swva-technologies/odo`: its phases VM5–VM9, its kernel rows VM19.2–VM19.4, its
 > needs X1, X2, X3 and X6, its facts F1–F4, F7, F8, its decisions and its
 > theorems T1 and T2. §7 maps every row here to the Odo row it implements.
-> **Rows**: VZ1.1–VZ9.4, 107 rows in nine phases, numbered in the order they
+> **Rows**: VZ1.1–VZ10.4, 128 rows in ten phases, numbered in the order they
 > are implemented. A row consumes only lower-numbered rows; its *Needs* cell
 > names those it consumes beyond the row above it. No two rows run in
-> parallel, with one stated exception (VZ1.1, §4).
+> parallel, with stated exceptions (VZ1.1, VZ8.1, VZ8.2; §4).
 > **Decisions**: D1–D12 are the owner's (2026-11-30; D5 amended by the owner on
-> 2026-12-23) and are not reopened by any row. P1–P6 are this plan's choices inside them; each says what an
+> 2026-12-23), D13–D17 the owner's for the SMMU phase (2026-12-28), and none is
+> reopened by any row. P1–P11 are this plan's choices inside them; each says what an
 > overrule would move.
 > **Axioms and `sorry`**: none. Hardware behaviour a proof rests on is a
 > named field of a platform boundary contract, never an `axiom`.
@@ -158,6 +160,111 @@ Odo's plan, the tree is right and the difference is named.
   every other object takes, so all guests together stay below that. A guest
   with 1 GiB of RAM would need 262,144 frames; at 2 MiB it needs 512.
 
+The facts below, F16–F21, were read for VZ8 (the SMMU phase) and VZ2.4
+against `v0.37.227` (`4680693b`), odo-drive `8a55946` and Arm's standard
+IHI 0070 issue H.a (dated 2026-03-06, the issue served on 2026-12-28).
+
+- **F16. The model has no DMA.** `CoherentAgent` has one constructor, `core`
+  (`SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean:977`), and
+  `modeledCoherentAgents_no_dma_master` (`:995`) is a tripwire whose own
+  docstring asks that the agent and its buffer protocol be modelled in the
+  cut that adds a device. The proof-layer bundle has 22 conjuncts at
+  `v0.37.227` (`SeLe4n/Kernel/Architecture/Invariant.lean:214`; F11 counted
+  23 at the baseline).
+- **F17. The boot withholds what the kernel drives.**
+  `MachineConfig.kernelDevices` (`SeLe4n/Machine.lean:2708`) with
+  `untypedClearOfKernelDevices` (`SeLe4n/Platform/Boot.lean:1305`) hands out
+  no untyped over a device the kernel drives. `qemuVirtMmioRegions`
+  (`SeLe4n/Platform/QemuVirt/Board.lean:126`) lists the UART and the GIC's two
+  windows, and no SMMU; the board's list is `mmioRegions`
+  (`SeLe4n/Platform/RPi5/Board.lean:358`). The device tree reader is
+  `SeLe4n/Platform/DeviceTree.lean`; it reads no `iommu-map` or `iommus`
+  property.
+- **F18. Patterns VZ8 reuses.** The shootdown's acknowledgement by
+  generation (`SeLe4n/Kernel/Architecture/TlbShootdownWait.lean`;
+  `ack_round`, `wait_all_acked_bounded`,
+  `rust/sele4n-hal/src/shootdown.rs:344`, `:1019`), whose timeout halts the
+  kernel; the preemptible invocations (`invocationPreemptible`,
+  `SeLe4n/Kernel/RefusalCarryingInvocation.lean:1333`) and WS-ET's ET4
+  contract; the physical-write ledger (`PhysicalWrite`,
+  `PhysicalWriteLedger`, `SeLe4n/Kernel/Architecture/PhysicalWrite.lean:60`,
+  `:311`), which the ledger-bound work in flight at `v0.37.227` gives a fixed
+  1,024-entry buffer; mapping records (`liveMappingsRecorded`,
+  `SeLe4n/Model/MappingRecords.lean:125`); the covert-channel registry, CC-1
+  to CC-9 (`acceptedCovertChannelsPerCore`,
+  `SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean:697`, count pinned
+  at `:716`); lock levels 0–11 (`LockKind`,
+  `SeLe4n/Kernel/Concurrency/Locks/Kind.lean:78`).
+- **F19. odo-drive** (`swva-technologies/odo-drive`, MIT, Lean 4.37.1) at
+  `8a559465801dc295912d753208685929b7e30a4e`, version 0.1.19, still the head
+  of its `main` on 2026-12-28. The library `OdoDrive` imports only Lean core
+  and itself. Its SMMU model is two files: `Hardware/Bus/Spec.lean` (195
+  lines: spans, traces, `Hardware`, what a device can touch) and
+  `Hardware/Smmu/Spec.lean` (267 lines: registers, `Settled`, `Hasty`,
+  `Held`, `Streams`, `Walk`, `Off`, `Reaches`). It is stated over a **trace**
+  of a driver's register and memory actions, not over a machine state, and it
+  describes a linear stream table, stage 2 only, a command queue of four
+  places and three commands (`CMD_CFGI_ALL`, `CMD_TLBI_NSNH_ALL`,
+  `CMD_SYNC`); any other command or setting makes every place reachable
+  (`Strange`, `Walk.order`). `close` (`Smmu/Closing/Spec.lean`) sets
+  `GBPA.ABORT` through `GBPA.Update`, then `CR0` to 0, then `IRQ_CTRL` to 0,
+  each only once the previous change is acknowledged, and brings no memory
+  back. The driver maps each device's two ranges to themselves (device
+  address = physical address), serves 16 devices one request at a time, and
+  polls with a clock. seLe4n has no Lake package (`lake-manifest.json`,
+  `"packages": []`) and WS-VZ's D12 adds none.
+- **F20. What Arm's standard says** (IHI 0070 H.a; section numbers are that
+  issue's):
+  - *Off is not over* (6.3.9.6): completing `SMMUEN` 1→0 makes **new**
+    transactions bypass or abort by `GBPA`; it invalidates no cache, marks
+    stalled transactions for termination without waiting for them
+    ("software must wait … in an IMPLEMENTATION DEFINED manner"), and
+    transactions buffered in the interconnect are outside the SMMU's control.
+    With `SMMUEN` 0 and `CMDQEN` 1 the command queue still runs, and a
+    maintenance command completed then guarantees its entries are gone, since
+    nothing is inserted while `SMMUEN` is 0 (6.3.9.6, 3.11).
+  - *What a completed sync says* (3.21.1, 3.21.3): a TLB or configuration
+    invalidation, completed by a later `CMD_SYNC`, completes only when **no
+    access can become visible to its shareability domain using addresses or
+    attributes the configuration observed after the invalidation does not
+    describe**; client transactions that used the invalidated entries are
+    globally visible by then.
+  - *The valid bit is not ordered* (3.21.3.1): fill a structure with `V` 0,
+    `DSB`, `CMD_CFGI_*`, `CMD_SYNC`; then set `V`, `DSB`, `CMD_CFGI_*`,
+    `CMD_SYNC`.
+  - *One change at a time* (6.3.9, 6.3.17): a `CR0` or `IRQ_CTRL` field must
+    not be changed again before `CR0ACK` or `IRQ_CTRLACK` shows the last
+    change. The other handshakes: `GBPA` (and `GMPAM`, `GBPMPAM`) through
+    their `Update` bit; `CR0.VMW` must not change while a VMID invalidation
+    may be in progress (6.3.9.1). *Guarded* registers (`STRTAB_BASE`,
+    `STRTAB_BASE_CFG`, `CR1`'s attributes; the queue bases behind their
+    enables) are written only while their enable is 0: up to SMMUv3.1 a write
+    while enabled is CONSTRAINED UNPREDICTABLE and may make the SMMU fetch
+    stream table entries from an UNPREDICTABLE address; from SMMUv3.2 it is
+    ignored.
+  - *Private VMIDs* (`CR2.PTM`, under `IDR0.BTM`): with `PTM` 1 the SMMU is
+    **not required** to honour broadcast TLB maintenance; it may still do so.
+    So a private pool never relies on a processor's invalidation, and a
+    processor's invalidation may still evict SMMU entries: harmless to
+    isolation, a timing channel.
+  - The SMMU's tables must be wholly in Normal memory (3.21.3). When
+    `S_IDR1.SECURE_IMPL` is 1, Secure streams are governed by the Secure
+    interface, which the Non-secure kernel cannot reach (6.3.9.6).
+  - Invalidating every Non-secure TLB entry takes `CMD_TLBI_EL2_ALL` **and**
+    `CMD_TLBI_NSNH_ALL` (3.11); odo-drive's flush issues the second only. That
+    is enough only if what firmware left in the `EL2` stream worlds cannot be
+    used once `CMD_CFGI_ALL` has completed: VZ8.1 settles it.
+  - odo-drive cites "sections 3.11 and 6.3.9.6" for *off is not over* in its
+    `docs/SOURCES.md` and "3.21 and 6.3.9.6" in `Hardware/Smmu/Spec.lean:22`.
+    The rule is in 6.3.9.6; 3.11 (reset and enable) and 3.21 (structure
+    access) each hold part of the context. VZ8.1 corrects the citation.
+- **F21. QEMU.** `virt` places the SMMU at `0x0905_0000` (`hw/arm/virt.c`,
+  QEMU `master` on 2026-12-28) with PCIe behind it when started with
+  `iommu=smmuv3`; its SMMU reports `IDR0.COHACC` 1 and no broadcast TLB
+  maintenance, so the non-coherent and `PTM` paths can be tested only
+  against a stand-in (VZ8.19). The Raspberry Pi 5 has no SMMU in front of PCIe
+  or RP1 (F14, Odo F5): VZ8 gives the first hardware target nothing.
+
 ## 3. Decisions
 
 ### 3.1 The owner's (2026-11-30)
@@ -225,7 +332,8 @@ it.
 - **D11. Speculation.** Branch-predictor hardening on every switch between
   VCPUs of different domains; the SMCCC architecture-workaround calls answered
   in the kernel.
-- **D12. Dependencies.** None added: no crate, no tool.
+- **D12. Dependencies.** None added: no crate, no tool. *Amended by the owner
+  (2026-12-28, D15):* the Lean library `OdoDrive`, pinned, for the SMMU phase.
 
 ### 3.2 This plan's choices
 
@@ -259,12 +367,103 @@ names.
   constant whose bounded-work theorem is stated over the constant; raising one
   is a row of its own. *Moves:* VZ2.1, VZ5.5, VZ6.2, VZ6.11.
 
+### 3.3 The owner's, for the SMMU phase (2026-12-28)
+
+Put to the owner on cards after F16–F21 were checked. They govern VZ2.4,
+VZ7.2–VZ7.3 as restated, and VZ8.
+
+- **D13. Place.** Kernel ownership of an Arm SMMUv3 is phase VZ8 of this
+  workstream, right after VZ7, planned now so that VZ7, still unbuilt, and
+  VZ8 share one interface (VZ2.4). It does not jump the queue: the board has
+  no SMMU (F21). Until VZ8 lands, a small user program separate from every
+  device driver holds the SMMU with odo-drive's driver; VZ8.20 retires it.
+- **D14. A device space holds frames mapped one by one,** in stage-2 tables
+  that share VZ3.1's descriptor code and VZ3.2's walk, in the format of a
+  guest space (D5: 39 bits, three levels, one root table). Each map or unmap
+  is a short kernel entry, and a revoke cuts off only the frames it reaches.
+  Refined by the owner the same day:
+  1. Frames of 4 KiB and 2 MiB (VZ3.17, VZ3.18); a block is never split.
+  2. One frame capability owns one device mapping, as for a processor
+     mapping, so delete and revoke find it through its mapping record; a
+     driver that also maps the frame in its own address space uses a copied
+     capability, as in seL4.
+  3. The space is an object apart from the streams, with its own VMID (P9)
+     (a guest space bound to a group is the exception, §VZ8);
+     several groups may bind to one space. It is never the driver's own
+     address space either, so a hostile device cannot overwrite its driver's
+     code or stack.
+  4. A live entry is never changed in place: a map writes only an empty
+     entry, and an unmap clears, then flushes; a change of rights is an unmap
+     and a map. A map needs no TLB invalidation, since the SMMU caches valid
+     translations only (3.21.1). Stream table entries are cached valid or not
+     (3.21.3), so a bind still takes F20's two-step order, and with `COHACC`
+     0 every table write is cleaned before a device may use it.
+  5. One confirmed flush generation covers every unmap recorded before it: a
+     completed `CMD_SYNC` covers every command consumed before it, so a large
+     revoke pays for few syncs. Each unmap still queues its invalidation (or
+     the space takes one `CMD_TLBI_S12_VMALL`), and the queue's size bounds a
+     batch before its preemption point.
+  6. A frame a device may write is never executable in a native space: a
+     device-writable mapping counts as a write mapping in the frame's sticky
+     write-or-execute mode (F5, WS-SX SX43).
+  7. Each mapping is read-only or read-write, of RAM only (never a device
+     frame, so there is no peer-to-peer access through a device space), and
+     never of kernel memory. Rules 6 and 7 are a device space's; a guest
+     space follows D4 and D17.
+- **D15. odo-drive's model is a pinned Lean dependency.** seLe4n requires the
+  `OdoDrive` library alone (no Rust crate) at one commit, which Odo pins too,
+  for the hardware model (F19), the closing and whatever else of it fits
+  (VZ8.3 says which). This amends D12 for this one library. What the kernel
+  needs added to the model is added in odo-drive first (VZ8.2), so both
+  owners of an SMMU rest on one model.
+- **D16. No confirmation is never success.** While no invalidation of a
+  translation is confirmed, the memory behind it stays held, for good if need
+  be; the SMMU is given no new memory, and the call answers an error.
+  Translation is switched off only as F20's handshake rules allow, and never
+  counts as the confirmation. The kernel does not halt.
+- **D17. Guests own devices from the first version.** A group may be bound
+  to a guest space as well as to a device space, and every theorem is stated
+  for any device address. The owner left the design to this plan ("the most
+  optimal implementation of my choices", 2026-12-28); it is VZ8's
+  *Guest-owned devices*, with the alternatives it rejected.
+
+### 3.4 This plan's choices for the SMMU phase
+
+- **P7. An SMMU that will not shut stops the boot.** If the kernel owns an
+  SMMU and firmware's last change is never acknowledged, or the closing flush
+  is never confirmed, no memory from firmware's time counts as free, so the
+  boot halts with a diagnostic before the first user program. No domain
+  exists yet, so this halts nothing D16 protects. *Moves:* VZ8.6.
+- **P8. The SMMU's optional machinery stays off.** No stall (a fault
+  terminates), no event queue, no page requests, no substreams, no
+  stage 1, no ATS (`STE.EATS` 0, and `CR0.ATSCHK` set wherever `IDR0.ATS` is
+  1), no MSI (`IRQ_CTRL` stays 0; completion is read from `CMDQ_CONS`). Each
+  is one debt row (`docs/REGISTERED_DEBT.md`, table C), not a gap.
+  *Moves:* VZ8.7, VZ8.17.
+- **P9. VMIDs of device spaces are a pool of their own,** apart from guest
+  spaces' (VZ3.3), with `CR2.PTM` 1 where `IDR0.BTM` is 1. No proof relies on
+  a processor's broadcast invalidation reaching the SMMU, and the eviction it
+  may still cause is a registered channel (F20). Device spaces take no ASID,
+  so the ASID pools and their delete (WS-SX SX53.4, not on `main` at
+  `v0.37.227`) are untouched. *Moves:* VZ8.4, VZ8.14.
+- **P10. Lock kinds.** `deviceSpace` after `guestSpace` (P5), and the SMMU's
+  command queue as the finest kind, after `replenishQueue`, since every
+  operation that writes a device space then issues commands. *Moves:* VZ8.4.
+- **P11. Stream groups are boot data.** The kernel does no PCI discovery. The
+  deployment states which streams the board cannot tell apart (behind one
+  bridge without Access Control Services, or able to reach each other below
+  the SMMU) as one group; a group is issued whole and bound to one device
+  space. That the stated groups are closed under peer-to-peer reach is a
+  named contract field. *Moves:* VZ8.5.
+
 ## 4. Schedule, dependencies and what it needs from outside
 
 Phases run in order, rows in order within a phase. The one stated exception:
 **VZ1.1 may land at any time before the workstream opens**, because Odo's
 VM2.3 needs it early and it changes no kernel behaviour; its acceptance is
-the kernel image's own pins unchanged.
+the kernel image's own pins unchanged. **VZ8.1 and VZ8.2 may also land at any
+time**: they change only odo-drive, which the user program of D13 uses
+today, so an early comparison with Arm's standard serves it too.
 
 | Need | From | Consumed by | State at baseline |
 |------|------|-------------|-------------------|
@@ -273,7 +472,8 @@ the kernel image's own pins unchanged.
 | Odo X3: SMP closure, for guests on more than one core | WS-SM | VZ4.10, VZ6.20 | in flight |
 | Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | landed at `v0.37.195`: the crate `sele4n-lean-runtime` (F9) |
 | rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | not started |
-| Odo's benchmark profile (Odo VM19.1) | Odo | VZ9.1–VZ9.3 | not started |
+| odo-drive's SMMU model, compared with Arm's standard and extended (D15) | odo-drive | VZ8.3 | 0.1.19 at `8a55946` (F19); VZ8.1 and VZ8.2 not started |
+| Odo's benchmark profile (Odo VM19.1) | Odo | VZ10.1–VZ10.3 | not started |
 
 What Odo needs from the kernel beyond this plan's rows (Odo's §7; the owner's
 list of 2026-12-26). Each is one row, which names the Odo item back:
@@ -326,8 +526,12 @@ only after the rows that prove it (P2, P3).
 | Every hypervisor invariant a conjunct of `proofLayerInvariantBundle`, established by boot, preserved by every step (Odo T1); every step non-interfering (Odo T2) | `hypervisorBundle_preserved`, `hypervisorNonInterference` | VZ6.16 |
 | A merge of buddy untypeds never deletes a live object | `reclaimIfEmpty_refuses_live`, `reclaimIfEmpty_resets` | VZ3.22 |
 | Every register a guest can reach is switched, trapped or constant | the register-set gate | VZ4.5 |
-| A device behind a programmed window reaches only its holder's memory, and the window is cleared before the memory is reused | `dmaWindowWithinHolderMemory`, `dmaWindowExcludesKernelMemory`, `dmaWindowCleared_before_reuse` | VZ7.2, VZ7.3 |
-| A partitioned domain runs only on its cores, and its core-private state depends only on its own steps | `domainRunsOnlyOnItsCores`, `partitionedCorePrivateState_isolated` | VZ8.1, VZ8.2 |
+| A device reaches only memory its device space maps, mapped with capabilities still live; no kernel object, table or queue is reachable by any device; a requester reaches only its own group's space | `deviceSpaceWithinHolderMemory`, `deviceSpaceExcludesKernelMemory`, `deviceGroupReachesOnlyItsSpace` | VZ7.2 (windows), VZ8.11 (SMMU) |
+| On every path that takes memory back, the translation unit has confirmed the cut before the bytes can be reused; an SMMU's report that it is off is never enough | `deviceCutOff_before_reuse`, one theorem per path; `smmuFlushPending_holdsMemory` | VZ7.3 (windows), VZ8.8, VZ8.9 (SMMU) |
+| The SMMU's registers are withheld from every untyped once the kernel owns it, and the boot shuts it with a confirmed flush before any user program runs | `smmuRegistersWithheld`, `bootSmmuShut` | VZ8.5, VZ8.6 |
+| The device step, confined under the SMMU contract, with its non-interference theorem; the DMA tripwire replaced by them | `deviceStep_confined`, `deviceStep_nonInterference` | VZ8.12, VZ8.13 |
+| Every hardware fact the SMMU proofs rest on matches Arm's standard, section by section | the table of VZ8.1 | VZ8.1 |
+| A partitioned domain runs only on its cores, and its core-private state depends only on its own steps | `domainRunsOnlyOnItsCores`, `partitionedCorePrivateState_isolated` | VZ9.1, VZ9.2 |
 
 ## 6. The rows
 
@@ -363,6 +567,7 @@ lock.
 | VZ2.1 | Every operation as a `SyscallId` constructor with its label (after the last label when the row lands, 66 at baseline, F4), its invoked capability, its required right, its arguments and its extra capabilities; the two object type tags (`guestSpace`, `vcpu`), the guest space's creation-time debugged flag (D10 as revised, Odo X12), and the capability target of a virtual interrupt line; the capacities of P6; all mirrored in `sele4n-abi` / `sele4n-types`. The starting design is §6.1 below | VZ1 | the definitions build; `label?` stays injective by `decide`; the Lean and Rust encodings agree by the existing boundary test | M |
 | VZ2.2 | Exit and reply messages (D7, P1). One exit layout: syndrome, guest physical address (0 where the exit has none), the value of the register the syndrome names (0 where it names none); an `HVC` or `SMC` exit carries `X0`–`X3` in place of that value (D7 as revised, Odo item 10 of 2026-12-26). Tags: guest-memory exit 10, guest-instruction exit 11, maintenance exit 12, virtual private-interrupt event 13. An `HVC` or `SMC` names no register, so its exit carries the arguments instead and its reply may write `X0`, the result of a power call; no second kernel call per argument. The reply: at most the named register's value (`X0` for an `HVC` or `SMC`) and a program-counter advance of 0 or 1. Each layout is one definition the model and `sele4n-abi` both read | VZ2.1 | encode and decode round-trip in Lean and in Rust, and agree with each other | M |
 | VZ2.3 | The comparison table, each operation and tag against seL4's nearest (`seL4_ARM_VCPU_*`, `seL4_ARM_VSpace`/`Page_Map` on a stage-2 root, `VGICMaintenance`, `VCPUFault`, `VPPIEvent`) with why it differs; the conformance table records every new label as seLe4n's own (F3) and seL4's hypervisor labels stay absent | VZ2.2 | the owner has reviewed the table; the conformance suite passes | S |
+| VZ2.4 | Device spaces, shared by VZ7 and VZ8 (D13), types only. A **translation unit** is a root complex's inbound windows (VZ7) or an SMMU (VZ8). The object type tag `deviceSpace`: what the devices bound to it may reach, frames at device addresses (D14, D17). Two capability targets: `deviceControl`, minted once per translation unit at boot and held by the root task, as `IRQControl` is; and `deviceGroup`, naming one unit and one group of requesters the unit cannot tell apart (P11). Operations, each a `SyscallId` with its label after the last: issue a group (on `deviceControl`, into an empty slot); bind and unbind a group (on a device space or a guest space, with the group capability); map and unmap a frame (on the frame, with the device space). What a unit can express is the unit's property, so a map the unit cannot express is refused (an SMMU takes any 4 KiB frame; a window takes what VZ7.1 measures). Nothing here reads VZ7.1's result | VZ2.3 | the definitions build; `label?` stays injective by `decide`; the Lean and Rust encodings agree by the existing boundary test | S |
 
 #### 6.1 The interface's starting design (VZ2.1 refines it)
 
@@ -505,13 +710,127 @@ VM they serve.
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
 | VZ7.1 | Decide from Odo VM4.9's result on the board: whether an inbound window narrower than DRAM confines every RP1 master, the windows' count, size and alignment, and whether the root complex can bind a window to one requester (bus/device/function), so one RP1 master cannot use another's window. If they do not confine, the phase closes here with the reason recorded and Odo's D12 stands | VZ6, Odo VM4.9 | a recorded decision, with the board measurement it rests on | S |
-| VZ7.2 | Model: the inbound windows as kernel state and a DMA window capability naming one root complex, one window and the untyped-derived memory behind it; the root complex's registers withheld from every device untyped the boot hands out; the hardware's confinement a named field of the platform boundary contract, never an `axiom` | VZ7.1 | `dmaWindowWithinHolderMemory`: every programmed window covers only memory the window capability's holder holds; `dmaWindowExcludesKernelMemory`. Which master may use which window follows VZ7.1: where the root complex binds a window to a requester, the capability names that requester and `dmaRequesterUsesOnlyItsWindow` holds; where it cannot, one capability covers every window of the root complex, so a single holder (one driver or one broker) owns all its masters and no window can be selected by another holder's device (`dmaRootComplexSingleHolder`) | M |
-| VZ7.3 | Operations: program and clear a window, each capability-checked and refused before the first write; teardown: deleting the capability, revoking or resetting the memory behind it, clears the window before the bytes can be reused | VZ7.2 | `dmaWindowCleared_before_reuse`; each refusal is checked before the first write | M |
+| VZ7.2 | Model: the inbound windows as the translation unit behind VZ2.4's interface: a `deviceGroup` capability names one root complex and, where VZ7.1 found the root complex binds a window to a requester, that requester; where it cannot, the group is every requester of the root complex, so one holder (one driver or one broker) owns all its masters. A device space bound to the group is carried out by the windows; a map is refused unless the windows can express the space with it. The root complex's registers withheld from every device untyped the boot hands out (F17); the hardware's confinement a named field of the platform boundary contract, never an `axiom` | VZ7.1 | over windows: `deviceSpaceWithinHolderMemory`, every programmed window covers only memory the space's frames name and the frames' capabilities are live; `deviceSpaceExcludesKernelMemory`; `deviceGroupReachesOnlyItsSpace`, no requester reaches through a window programmed for another group's space. The statements are VZ8's, stated over the unit | M |
+| VZ7.3 | Operations: bind, unbind, map and unmap carried out by programming and clearing windows, each capability-checked and refused before the first write; teardown: deleting a capability, revoking or resetting the memory behind a frame, deleting the space, each clears the window before the bytes can be reused | VZ7.2 | `deviceCutOff_before_reuse` over windows, one theorem per path; each refusal is checked before the first write | M |
 | VZ7.4 | Information flow and the bundle: a window carries its holder's label; non-interference for program, clear and teardown; the window invariants become conjuncts (P2) | VZ7.3 | one constructor per step, each proved; the bundle's count pins move with rationale; `test_full.sh` passes | M |
 | VZ7.5 | Live: labels, decode, conformance rows, the HAL's root-complex register writes, and a gate: on the board, a device programmed through a window cannot reach memory outside it, nor through another holder's window while both are enabled (on QEMU, as far as rpi5_machine models RP1, Odo X4) | VZ7.4 | the gate passes; the heap gate reads 0 on every new entry | M |
 | VZ7.6 | `sele4n-sys` wrappers; specification, threat model and claim index name the confinement and the contract field it rests on | VZ7.5 | the documentation rules' list is satisfied | S |
 
-### VZ8 — Domains on their own cores
+### VZ8 — Device memory access confined by an SMMU
+
+Whoever programs an SMMU decides which memory every device behind it
+reaches, the kernel's own included, so its holder is trusted as much as the
+kernel. And only the kernel knows when memory changes hands. This phase
+gives the kernel an Arm SMMUv3 (D13), so a revoke cuts a device off before
+the bytes are used again without any user program getting that order right,
+and the isolation theorems cover devices that read and write memory by
+themselves. The board has no SMMU (F21): the phase is for other boards, and
+until one is in hand it is tested on QEMU's `virt` and against a stand-in.
+Finding devices on PCI, choosing who gets which device, and every device
+driver stay outside the kernel.
+
+seL4 has an SMMUv2 driver in the kernel (`src/arch/arm/object/smmu.c`), with
+capabilities for streams and context banks, and no verified configuration
+supports it (seL4 `CAVEATS.md`); its `smmu_tlb_sync` gives up after a fixed
+number of polls and reports nothing, which D16 forbids. pKVM on Arm keeps the
+SMMU's stream table and command queue in the hypervisor for the same reason
+this phase keeps them in the kernel.
+
+**What Odo sees** (VZ2.4's interface, the same on every board): the root task
+holds one `deviceControl` per translation unit and issues `deviceGroup`
+capabilities from it to drivers; a driver retypes a device space from an
+untyped, binds its group to it, and maps and unmaps its own frames into it at
+device addresses of its choosing; or Odo binds a group to a guest space, and
+the guest's device sees the guest's memory as the guest does. An unmap, a delete or a revoke may take more
+than one call (VZ8.8): it answers that it was preempted, and the repeated call
+finishes once the SMMU has confirmed the invalidation, or answers an error
+while the memory stays held (D16).
+
+**How a deployment moves from the user program to the kernel.** One field of
+the board's machine configuration says whether the kernel owns the board's
+SMMU. Unset, the boot hands the SMMU's registers out as a device untyped and
+the user program of D13 drives them; set, the registers are in
+`kernelDevices` (F17), so no untyped covers them, and the boot shuts the
+SMMU before any user program runs (VZ8.6). The owner changes only across a
+reboot, so there are never two: `untypedClearOfKernelDevices` refuses every
+untyped over the registers once the field is set (VZ8.5's theorem).
+
+**Guest-owned devices** (D17). Chosen: a group bound to a guest space
+uses **that guest space's own stage-2 tables**. Rejected: a separate device
+space at guest physical addresses, which Odo would keep equal to the guest's
+map. With shared tables RAM is mapped once, the device sees the guest's
+addresses exactly as its VCPUs do, and one unmap or revoke cuts off both; a
+second copy is a second pipeline that can disagree with the first, and a
+frame mapped in one and not the other is exactly the stale translation this
+phase exists to rule out. What follows from the choice:
+
+- *VMIDs and invalidation.* The stream entries carry a VMID from the device
+  pool (P9), not the guest's processor VMID, and every removal of a guest
+  translation while a group is bound issues the SMMU's own `CMD_TLBI_S2_IPA`
+  (or `CMD_TLBI_S12_VMALL`) and `CMD_SYNC` beside VZ3.8–VZ3.9's processor
+  invalidation; the bytes are reusable only when both have completed (VZ8.8).
+  Rejected: one VMID shared with the processor and broadcast maintenance
+  (`CR2.PTM` 0), which would let a processor `TLBI … IS` reach the SMMU. It
+  needs `IDR0.BTM`, which is optional; and its completion is the processor's
+  `DSB` waiting on the SMMU's sync (3.21.1), so an SMMU that never answers
+  would hang a core inside the kernel where D16 needs a refusal.
+- *What the device reaches in the guest space.* Exactly what the space maps:
+  guest RAM (which the guest's VCPUs may execute, P4; a device's write there is
+  the guest's own, as a guest write is), frames shared through a
+  shared-region capability (which the guest may already write), and device
+  frames the guest space maps, all held by the space's holder. Doorbell
+  ranges (D8) and emulated device regions are unmapped, so a device's access
+  there faults and never reaches Odo. Nothing the guest could not reach
+  itself is reachable, and no kernel memory ever is (VZ3.6's
+  `guestSpaceExcludesKernelMemory`). Every guest descriptor is written with
+  its access flag set, since the SMMU updates no flags (P8).
+- *Teardown.* Deleting a guest space with groups bound unbinds each first,
+  through VZ8.9, preemptibly; a delete never refuses. A space holds at most
+  `maxGroupsPerSpace` groups, a model constant (P6's rule), so the loop is in
+  the census under it.
+- *Interrupts.* A guest-owned device's wired line is hardware-linked to its
+  guest (D9, VZ6.9), as any passthrough line is. MSI stays off (P8): with a
+  GICv3 ITS a guest's device would write the ITS doorbell through the guest's
+  stage 2, which needs that page mapped and the device's identifiers checked
+  by the ITS; the board's GIC-400 has no ITS. A debt row.
+- *Nested stage 1.* A guest sees no virtual SMMU, so its own SMMU driver has
+  nothing to drive; its devices use guest physical addresses directly. A
+  virtual SMMU (the guest's stage 1 nested over its stage 2, the guest's
+  commands trapped and checked) is a debt row.
+- *A device between owners.* Unbinding returns the group's streams to
+  refused (VZ8.9), so the device reaches neither owner's memory afterwards.
+  What the device itself still holds (its buffers, queues, configuration) is
+  not memory the kernel maps: whoever holds `deviceControl` resets the device
+  (a PCIe function-level reset, through the configuration space the kernel
+  does not touch) before issuing its group again, a duty the threat model
+  names. The kernel's guarantee is the memory's.
+- *Odo's D12* keeps bus-mastering devices from guests today; that stays
+  Odo's decision, which this phase lets Odo revisit.
+
+| Row | Work | Needs | Done when | Size |
+|-----|------|-------|-----------|------|
+| VZ8.1 | **The standard first.** Every hardware fact this phase relies on, compared with IHI 0070 H.a itself, before any proof rests on it: each item of F20, the stream table entry and stage-2 descriptor fields of odo-drive's `Plain` and `Walk`, `CMD_SYNC`'s completion, the handshakes and guarded registers, the stage-2 attributes, ATS checking, and the questions F20 leaves open: whether `CMD_TLBI_NSNH_ALL` with `CMD_CFGI_ALL` removes everything firmware's `EL2` stream worlds left, what bounds a stalled or interconnect-buffered transaction when stall is never enabled (P8), and the shareability under which the kernel's reuse of a frame observes a device's last write. Done in odo-drive's `Hardware/Smmu/Spec.lean` and `docs/SOURCES.md` (the citation of F20 corrected), as an odo-drive pull request | — (§4) | odo-drive's main carries a table from every fact the model states to its section of the issue; every disagreement found is fixed in the model and its proofs, or reported to the owner first if a proof does not survive; a second reader has checked the table | M |
+| VZ8.2 | **The model extended, in odo-drive** (D15): the commands the kernel issues, `CMD_CFGI_STE`, `CMD_TLBI_S2_IPA` and `CMD_TLBI_S12_VMALL` (and `CMD_TLBI_EL2_ALL` if VZ8.1 needs it), each with what it lets the SMMU forget; guarded-register writes and the `GBPA` handshake as `Strange` settings; the stream table's size from `STRTAB_BASE_CFG.LOG2SIZE` up to `IDR1.SIDSIZE`; device addresses that need not map to themselves (D17). Each new command is held to VZ8.1's table | VZ8.1 | odo-drive's proofs are re-proved over the extended model; a lemma says a confirmed `CMD_TLBI_S2_IPA` of one address leaves no stream reaching through it (`Reaches`); a `Strange`-free example of each command; the pin of VZ8.3 names the merged commit | M |
+| VZ8.3 | **The dependency and the contract.** `lakefile.toml` requires `OdoDrive` at VZ8.2's commit (D15), and Odo pins the same; no Rust crate. The kernel's SMMU actions, register writes and reads and the ledger's table writes (F18), read as an odo-drive trace (`smmuTraceOf`); a named field of the platform boundary contract (F10), `smmuFollowsModel`, says the SMMU follows `OdoDrive.Smmu.hardware` over that trace, beside four more fields: what a completed `CMD_SYNC` says of writes already on their way (`smmuSyncDrains`, 3.21.1 as VZ8.1 records it), Secure streams are firmware's (F20), stated groups are closed under peer-to-peer reach (P11), and a device writes only where `Reaches` lets it. `modeledCoherentAgents_no_dma_master` stays until VZ8.12 replaces it. Which odo-drive parts the kernel uses is recorded here: the hardware model, `close`, the table and descriptor lemmas that fit D14; not the request machine (F19) | VZ8.2 | the library builds against the pinned commit; `lake-manifest.json` names one package; `#print axioms` of every theorem shows only `propext`, `Classical.choice`, `Quot.sound`; a planted trace that breaks `Hasty` falsifies the contract; `THIRD_PARTY_LICENSES.md` carries odo-drive's MIT notice if any of its code is compiled into the image | M |
+| VZ8.4 | Model: the kernel's SMMU state, in kernel memory no device space can name (the stream table, the command queue, the last issued and the last confirmed flush generation); the device space object (D14) with its root table, its VMID from the device pool (P9) and its mapping records; `deviceGroup` and `deviceControl` per VZ2.4; lock kinds per P10; the carve size | VZ8.3 | the retype model builds a device space; the native and guest walks' theorems hold unchanged; the lock order's theorems are re-derived | M |
+| VZ8.5 | Boot model: the SMMU and the map from devices to streams read from the device tree (`compatible = "arm,smmu-v3"`, `reg`, `iommu-map`, `iommus`) and checked (one SMMU per register block, every stream below `2^SIDSIZE`, groups disjoint, P11); the registers added to `kernelDevices` when the owner field is set; `IDR0`–`IDR5` read as boot facts (stage 2, 16-bit VMIDs, output size, `COHACC`, `ATS`, `BTM`, `SIDSIZE`); an SMMU without stage 2 or 4 KiB granules is refused | VZ8.4 | `smmuRegistersWithheld`: with the field set, no untyped the boot hands out covers the SMMU's registers, tables or queue; a device tree whose groups overlap is refused | M |
+| VZ8.6 | Boot shutdown (P7), when the kernel owns an SMMU, also when no driver will use it: `close` (F19), waiting for firmware's last change to be acknowledged before each write; every stream refused; then a confirmed flush with `SMMUEN` 0 and `CMDQEN` 1 before any memory counts as free; translation then enabled over a stream table that refuses every stream, as 3.11's order says | VZ8.5 | `bootSmmuShut`: if the boot hands out an untyped, the SMMU's last flush is confirmed, every stream is refused, and no `CR0` or `IRQ_CTRL` field was written before its previous change was acknowledged; otherwise the boot halted before the first user program | M |
+| VZ8.7 | Operations, not dispatched: bind a group to a device space (each stream's entry written while invalid, flushed, then made valid, F20); unbind and move a group (cut off first, VZ8.8); map and unmap a frame (VZ3.1's and VZ3.18's descriptors, 4 KiB or 2 MiB, D14's seven rules: an empty entry only, a mapping record per capability, read-only or read-write RAM, the frame's sticky mode set to write by a writable mapping); when `COHACC` is 0, each table write cleaned to the point of coherency before its invalidation (WS-SX SX77.1's primitive); P8's settings in every entry | VZ8.4 | each is total; every refusal is checked before the first write; the commands each emits are VZ8.2's | M |
+| VZ8.8 | **The flush protocol.** A step that removes a translation issues its invalidation and a `CMD_SYNC` and records the flush generation on the space; the bytes behind it stay held until the confirmed generation reaches it. No kernel entry spins on the SMMU with a lock held: an entry that finds the sync unfinished stops at a preemption point (ET4's contract, `invocationPreemptible`, F18), and the repeated call goes on once `CMDQ_CONS` shows it. An SMMU that never confirms leaves the memory held and the call answering an error (D16) | VZ8.7 | `smmuFlushPending_holdsMemory`: no byte behind an unconfirmed invalidation is reusable; the loop census names each new loop under a constant; the time of one call is under WS-ET's bound | M |
+| VZ8.9 | Teardown through VZ8.8 on every path: unmap, delete of the frame capability, revoke, untyped reset (before its clearing, WS-UC UC8: a device's late write must not land after the zeroes), delete of the device space (its VMID returned only after the confirmed `CMD_TLBI_S12_VMALL`), unbind, and moving a group to another space | VZ8.8 | `deviceCutOff_before_reuse`, one theorem per path: the SMMU has confirmed an invalidation covering the translation before the bytes can be reused; that the SMMU reports it is off is never a premise | M |
+| VZ8.10 | **Guest-owned devices** (D17): binding a group to a guest space, its stream entries pointing at the guest space's root table and carrying a device-pool VMID; the guest space's stage-2 format checked against the SMMU's boot facts (output size, start level, granule) before the first bind, and every guest descriptor written with its access flag set (the SMMU updates no flags); each guest-translation removal (VZ3.4, VZ3.5, VZ3.7, VZ3.18) runs VZ8.8 while a group is bound; deleting a guest space with groups bound unbinds each through VZ8.9 first; `maxGroupsPerSpace` bounds the groups per space (§VZ8, *Guest-owned devices*) | VZ8.9 | `deviceCutOff_before_reuse` on each guest path; `guestDeviceReachesOnlyGuestSpace`: a group bound to a guest space reaches exactly what that space maps; the native guest-space theorems of VZ3 hold unchanged with no group bound | M |
+| VZ8.11 | Invariants with preservation by VZ8.7–VZ8.10 and every existing kernel step: `deviceSpaceWellFormed`; `deviceSpaceExcludesKernelMemory` (no kernel object, table or queue reachable by any device); `deviceSpaceWithinHolderMemory` (what a device reaches was mapped with capabilities still live, or is held by VZ8.8); `smmuTablesAgree` (the kernel's view equals what the trace wrote); `unissuedStreamsRefused`; device VMIDs unique | VZ8.9 | each invariant has a preservation theorem for every step that can touch it | M |
+| VZ8.12 | **The device step.** A device acts at any time: it may change any memory its space maps writable and nothing else, under VZ8.3's contract fields, never an `axiom`; VZ5.10's guest step is the pattern. `CoherentAgent` gains devices, and the tripwire (F16) is replaced by the statements it asked for: a device's writes reach memory as the contract says, and a non-coherent device (`COHACC` 0) touches only memory mapped as WS-UR allows. Retiring the tripwire is its designed end, recorded in the change | VZ8.11 | `deviceStep_confined`; every bundle conjunct is preserved by the device step | M |
+| VZ8.13 | Information flow: a device space and a group carry their holder's label and are erased by projection for other observers; a device acts for the domain that holds it, a guest-owned device for its guest's domain (VZ5.11's guest step is the pattern) | VZ8.12 | one `NonInterferenceStep` constructor for bind, unbind, map, unmap, the flush's restart, each teardown path, and the device step, each proved; `deviceStep_nonInterference` | M |
+| VZ8.14 | Covert channels: the shared command queue (one domain's sync delays another's), the SMMU's TLB and walk caches, and the eviction a processor's broadcast invalidation may cause (P9) registered after CC-9 with their bounds | VZ8.13 | the registry's count pin moves with rationale; each channel names the theorem that bounds it or says it is unbounded | S |
+| VZ8.15 | The bundle (P2): VZ8.11's invariants become conjuncts, established by boot (no device space; every stream refused, VZ8.6) and framed by every existing step | VZ8.14 | the bundle's count pins move with rationale; `test_full.sh` passes | M |
+| VZ8.16 | Decode and dispatch go live: the retype accepts `deviceSpace`; VZ2.4's labels; issuing groups from `deviceControl`; conformance rows (seLe4n's own; seL4's SMMUv2 labels stay absent); enforcement-boundary pins; refusals before the first write | VZ8.15 | the negative-state suite refuses every inadmissible bind and map; the enforcement-boundary count moves with rationale; the heap gate reads 0 on every new entry and the carve reads its object's cells | M |
+| VZ8.17 | HAL: the SMMU's registers, the command queue and stream table writes through the ledger, the `CR0` and `IRQ_CTRL` handshakes (never a second change before the acknowledgement, never `0` written to answer a start that timed out), `CR0.ATSCHK` and `CR2.PTM` per P8 and P9, cache cleaning when `COHACC` is 0, completion read from `CMDQ_CONS` and `GERROR` | VZ8.16 | the cross-build gate passes; the HAL's action sequences match the model's by a derived check, failing when one is reordered | M |
+| VZ8.18 | QEMU gate on `virt,iommu=smmuv3` with `-global arm-smmuv3.stage=2`, beside today's lanes: a real bus master (QEMU's NVMe disk) is told to write outside its space, to write after a revoke, and into another device's memory, and the gate **reads the memory**, never the device's answer (PCIe writes are not acknowledged); a stream nobody was issued stays refused; a disk owned by an exerciser guest writes only the guest's memory, and stops at the guest's unmap | VZ8.17 | the gate passes; the heap gate reads 0 on every new entry | M |
+| VZ8.19 | Host tests against a stand-in SMMU: one that never confirms (the memory stays held, D16), one that acknowledges off and then finishes an old write, one that acknowledges a start only after the timeout, one with `COHACC` 0 and one with broadcast maintenance. Planted faults, one per gate: a missing sync, memory freed when the SMMU says it is off, `CR0` changed again too early, a flush in the wrong order, `ATSCHK` left off, a stream left open at boot | VZ8.18 | every stand-in test passes and every planted fault fails its gate | M |
+| VZ8.20 | `sele4n-sys` wrappers with typed handles; the hand-over of §VZ8 (the owner field, the boot's refusal); specification, threat model, claim index, deployment guide, and Odo's pointer from its SMMU program to this interface | VZ8.19 | host and cross tests pass; the documentation rules' list is satisfied | S |
+
+### VZ9 — Domains on their own cores
 
 No seL4 configuration gives a timing-channel guarantee, and its time-protection
 research says complete time protection is not possible on present hardware.
@@ -525,21 +844,21 @@ interconnect stay a documented channel.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ8.1 | Model: a boot-installed partition, as data beside the label tables: for each partitioned domain, its set of cores; domains outside it share the remaining cores as today. The affinity operation refuses a core outside its thread's domain's set, and boot places no thread of a domain off its cores. Cross-core kernel work follows the partition: a TLB or I-cache shootdown for an address space of a partitioned domain targets only that domain's cores, and one for any other address space targets no partitioned core (today `shootdownTargets`, `TlbShootdownProtocol.lean:445`, sends every round to every other online core) | VZ6 | `domainRunsOnlyOnItsCores`, preserved by every kernel step; `shootdownTargetsWithinPartition` | M |
-| VZ8.2 | Information flow: a named contract field says a core's private state (L1, L2, branch predictors, TLB) is observable only by code running on that core; a theorem says what a partitioned domain observes of that state depends only on its own domain's steps, counting every piece of kernel work run on its cores, interrupts and inter-core requests included, so another domain's step that makes a partitioned core run kernel code breaks the theorem unless the registry names it. The covert-channel registry narrows CC-1 and CC-5 for partitioned domains and names what remains (the shared L3, DRAM, the interconnect, and lock contention across cores) | VZ8.1 | `partitionedCorePrivateState_isolated`; the registry and its count pins move with rationale | M |
-| VZ8.3 | Live: the boot reads the partition from its configuration, and a QEMU gate refuses an affinity change across the partition and runs each partitioned domain on its cores only | VZ8.2 | the gate passes on `raspi5b`; the heap gate reads 0 | S |
-| VZ8.4 | Documentation: specification, threat model, claim index, and Odo's D14 pointer | VZ8.3 | the documentation rules' list is satisfied | S |
+| VZ9.1 | Model: a boot-installed partition, as data beside the label tables: for each partitioned domain, its set of cores; domains outside it share the remaining cores as today. The affinity operation refuses a core outside its thread's domain's set, and boot places no thread of a domain off its cores. Cross-core kernel work follows the partition: a TLB or I-cache shootdown for an address space of a partitioned domain targets only that domain's cores, and one for any other address space targets no partitioned core (today `shootdownTargets`, `TlbShootdownProtocol.lean:445`, sends every round to every other online core) | VZ6 | `domainRunsOnlyOnItsCores`, preserved by every kernel step; `shootdownTargetsWithinPartition` | M |
+| VZ9.2 | Information flow: a named contract field says a core's private state (L1, L2, branch predictors, TLB) is observable only by code running on that core; a theorem says what a partitioned domain observes of that state depends only on its own domain's steps, counting every piece of kernel work run on its cores, interrupts and inter-core requests included, so another domain's step that makes a partitioned core run kernel code breaks the theorem unless the registry names it. The covert-channel registry narrows CC-1 and CC-5 for partitioned domains and names what remains (the shared L3, DRAM, the interconnect, and lock contention across cores) | VZ9.1 | `partitionedCorePrivateState_isolated`; the registry and its count pins move with rationale | M |
+| VZ9.3 | Live: the boot reads the partition from its configuration, and a QEMU gate refuses an affinity change across the partition and runs each partitioned domain on its cores only | VZ9.2 | the gate passes on `raspi5b`; the heap gate reads 0 | S |
+| VZ9.4 | Documentation: specification, threat model, claim index, and Odo's D14 pointer | VZ9.3 | the documentation rules' list is satisfied | S |
 
-### VZ9 — Performance (after Odo's benchmark profile, Odo VM19.1)
+### VZ10 — Performance (after Odo's benchmark profile, Odo VM19.1)
 
 Each row names the measurement that justifies it; none starts on a guess.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ9.1 | 1 GiB stage-2 blocks on VZ3.17's model: size, carve, descriptor, proofs, then dispatch, HAL and QEMU gate | VZ3.21, VZ6, Odo VM19.1 | VZ3.17–VZ3.21's acceptance at 1 GiB; stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
-| VZ9.2 | The world switch trimmed to what the profile shows is hot, each trim with its `worldSwitch_restores` proof | Odo VM19.1 | the switch meets its budget; the heap gate reads 0 | M |
-| VZ9.3 | Exit delivery and reply on the composed in-place path end to end | Odo VM19.1 | one exit round trip meets its instruction budget | M |
-| VZ9.4 | Closure: the plan's status flips to closed; every open row is closed or re-homed; the plan moves to `docs/dev_history/planning/` | VZ9.3 | the registers name no open WS-VZ row without a new owner | S |
+| VZ10.1 | 1 GiB stage-2 blocks on VZ3.17's model: size, carve, descriptor, proofs, then dispatch, HAL and QEMU gate | VZ3.21, VZ6, Odo VM19.1 | VZ3.17–VZ3.21's acceptance at 1 GiB; stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
+| VZ10.2 | The world switch trimmed to what the profile shows is hot, each trim with its `worldSwitch_restores` proof | Odo VM19.1 | the switch meets its budget; the heap gate reads 0 | M |
+| VZ10.3 | Exit delivery and reply on the composed in-place path end to end | Odo VM19.1 | one exit round trip meets its instruction budget | M |
+| VZ10.4 | Closure: the plan's status flips to closed; every open row is closed or re-homed; the plan moves to `docs/dev_history/planning/` | VZ10.3 | the registers name no open WS-VZ row without a new owner | S |
 
 ## 7. The rows beside Odo's
 
@@ -575,27 +894,28 @@ lands; read the right column to find what an HV row implements.
 | VM7.3 | VZ4.4 | VM9.9 | VZ6.13 |
 | VM7.4 | VZ4.6 | VM9.10 | VZ6.14, VZ6.15 |
 | VM7.5 | VZ4.7 | VM9.11 | VZ3.12, VZ4.15, VZ5.12, VZ6.16 |
-| VM19.2 | VZ9.1 | VM9.12 | VZ6.17, VZ6.18, VZ6.19 |
-| VM19.3 | VZ9.2 | VM9.13 | VZ6.20 |
-| VM19.4 | VZ9.3 | VM9.14 | VZ6.21 |
-| — (closure) | VZ9.4 | VM6.11 | VZ3.17, VZ3.18, VZ3.19 |
+| VM19.2 | VZ10.1 | VM9.12 | VZ6.17, VZ6.18, VZ6.19 |
+| VM19.3 | VZ10.2 | VM9.13 | VZ6.20 |
+| VM19.4 | VZ10.3 | VM9.14 | VZ6.21 |
+| — (closure) | VZ10.4 | VM6.11 | VZ3.17, VZ3.18, VZ3.19 |
 | VM6.12 | VZ3.20 | VM6.13 | VZ3.21 |
 | MM6.1 (Odo memory plan) | VZ3.22, VZ3.23 | MM2.5 (Odo memory plan) | VZ3.24 |
 | VM7.3 (register coverage) | VZ4.5 | VM4.9, VM17 | VZ7.1–VZ7.6 |
-| VM9.9 (D14) | VZ8.1–VZ8.4 | | |
+| VM9.9 (Odo D14) | VZ9.1–VZ9.4 | — (Odo's SMMU program, D13) | VZ2.4, VZ8.1–VZ8.20 |
 
 | Phase | Rows | Odo phase |
 |-------|------|-----------|
 | VZ1 The kernel resident at EL2 | 11 | VM5.1–VM5.9, VM4.8's pin, X6 |
-| VZ2 The interface | 3 | VM5.10 |
+| VZ2 The interface | 4 | VM5.10, and VZ2.4 for VZ7 and VZ8 |
 | VZ3 Guest address spaces | 24 | VM6, Odo MM2.5 and MM6.1 |
 | VZ4 The VCPU and the world switch | 19 | VM7 |
 | VZ5 Guest exits, the doorbell, the guest step | 16 | VM8 |
 | VZ6 Virtual interrupts and time, closure | 21 | VM9 |
 | VZ7 Device memory access confined without an SMMU | 6 | VM4.9, VM17 |
-| VZ8 Domains on their own cores | 4 | VM9.9 (D14) |
-| VZ9 Performance | 4 | VM19.2–VM19.4 |
-| **Total** | **107** | Odo counts 57 kernel rows in VM5–VM9 plus 3 in VM19 |
+| VZ8 Device memory access confined by an SMMU | 20 | — (D13; VZ2.4 is counted in VZ2) |
+| VZ9 Domains on their own cores | 4 | VM9.9 (Odo D14) |
+| VZ10 Performance | 4 | VM19.2–VM19.4 |
+| **Total** | **128** | Odo counts 57 kernel rows in VM5–VM9 plus 3 in VM19 |
 
 ## 8. Where this plan departs from Odo's, and why
 
@@ -634,5 +954,12 @@ lands; read the right column to find what an HV row implements.
     (2026-12-24)**: reclaim-if-empty for the grant core's merges (VZ3.22,
     VZ3.23), the object-capacity measurement (VZ3.24), register-set
     completeness (VZ4.5), device memory access confined without an SMMU (VZ7)
-    and domains on their own cores (VZ8). VZ3.20 now takes seL4's clearing
+    and domains on their own cores (VZ9). VZ3.20 now takes seL4's clearing
     at reset instead of weighing it.
+15. **The SMMU phase is not in Odo's plan** (D13). Odo holds the SMMU in a
+    user program with odo-drive's driver until VZ8 lands; VZ8 moves that
+    authority into the kernel, shares VZ7's interface through VZ2.4, and
+    lets guests own devices through their own stage-2 tables (D17), and
+    takes odo-drive's hardware model and closing as a pinned dependency
+    (D15), not its request machine, which lends two ranges per device and
+    serves one request at a time (F19). Old VZ8 and VZ9 became VZ9 and VZ10.
