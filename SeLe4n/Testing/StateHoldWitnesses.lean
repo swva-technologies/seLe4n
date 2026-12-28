@@ -17,8 +17,10 @@ closure application nothing decides, one with no mono body, and one its types
 decide; a callee's returned alias written while the original stays live (the
 argument itself, and a projection of it); a field written while its parent
 stays live, of a type other than the state; and a field its unique parent gave
-up to be written back, which is no hold.  The gate fails unless every witness
-is reported as planted.
+up to be written back, which is no hold; and, over the kernel's state cell,
+each way a body breaks the reference-cell discipline, a store of a value still
+live or of global storage, and a clean take and put that is no hold.  The gate
+fails unless every witness is reported as planted.
 -/
 
 namespace SeLe4n.Testing.StateHoldWitnesses
@@ -680,6 +682,123 @@ def expect (out : Array String × Array String) (what : String) (ok : Bool) : Ar
 def holdKeys (r : Report) : List (String × String × String × Nat) :=
   (tally r.holds).toList.map fun h => (h.kind, h.caller, h.callee, h.count)
 
+/-! ## The reference-cell discipline's witnesses
+
+Each plants one way a body breaks the discipline `refDiscipline` enforces on a
+cell that holds the state, or one store `siteHolds` must report, over the
+kernel's own state cell (`kernelStateRef`), so the cell is classified exactly as
+the gate classifies it over the kernel.  A cell read is `x := kernelStateRef`,
+the primitives take `σ` and `α` erased, the cell, then (for a store) the
+value, and the world last. -/
+
+/-- The kernel's state cell, by name: the cell the gate holds to the discipline. -/
+def stateCell : Name := `SeLe4n.Platform.FFI.kernelStateRef
+
+/-- `ref x := kernelStateRef; k`. -/
+private def cellRead (x : Nat) (k : FnBody) : FnBody := .vdecl (v x) .object (.fap stateCell #[]) k
+/-- A reference primitive on cell variable `r`, with the world `w` last. -/
+private def refPrim (x : Nat) (c : Name) (r : Nat) (args : Array Nat) (w : Nat) (k : FnBody) : FnBody :=
+  .vdecl (v x) .object
+    (.fap c (#[.erased, .erased, .var (v r)] ++ args.map (fun i => .var (v i)) ++ #[.var (v w)])) k
+/-- A witness over the state cell: parameter 1 is the world. -/
+private def cellWitness (n : Name) (b : FnBody) : Decl := fd n #[p 1] b
+
+/-- `get`: reads the state cell without taking it. -/
+def cellGetter : Decl := cellWitness `cellGetter <|
+  cellRead 2 <| refPrim 3 refGet 2 #[] 1 <| .ret (.var (v 3))
+
+/-- Takes the state cell twice on one path. -/
+def cellTwiceTaken : Decl := cellWitness `cellTwiceTaken <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| refPrim 4 refTake 2 #[] 1 <|
+  refPrim 5 refPut 2 #[3] 1 <| .ret (.var (v 5))
+
+/-- Puts into the state cell on a path that did not take it. -/
+def cellPutUntaken : Decl := cellWitness `cellPutUntaken <|
+  .vdecl (v 3) .object (.ctor stateCtor #[.erased]) <|
+  cellRead 2 <| refPrim 4 refPut 2 #[3] 1 <| .ret (.var (v 4))
+
+/-- Takes the state cell and returns without putting it back. -/
+def cellNeverPut : Decl := cellWitness `cellNeverPut <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| .ret (.var (v 3))
+
+/-- Takes the state cell, updates the value in place and puts it back: the
+discipline holds, and the store is the cell's only reference. -/
+def cellRoundTrip : Decl := cellWitness `cellRoundTrip <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <|
+  .vdecl (v 4) .object (fap `consume #[3]) <|
+  refPrim 5 refPut 2 #[4] 1 <| .ret (.var (v 5))
+
+/-- Calls `cellRoundTrip`, which uses the state cell, while it holds it taken. -/
+def cellTakenAcrossUse : Decl := cellWitness `cellTakenAcrossUse <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <|
+  .vdecl (v 4) .object (fap `cellRoundTrip #[1]) <|
+  refPrim 5 refPut 2 #[3] 1 <| .ret (.var (v 5))
+
+/-- Swaps into the state cell while it is taken. -/
+def cellSwappedTaken : Decl := cellWitness `cellSwappedTaken <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| refPrim 4 refSwap 2 #[3] 1 <|
+  refPrim 5 refPut 2 #[4] 1 <| .ret (.var (v 5))
+
+/-- Puts the taken value back while keeping it live: the cell is not its only
+reference, so the next take's in-place write would copy it. -/
+def cellPutStillLive : Decl := cellWitness `cellPutStillLive <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| .inc (v 3) 1 true false <|
+  refPrim 4 refPut 2 #[3] 1 <|
+  .vdecl (v 5) .object (.ctor pairCtor #[.var (v 3), .var (v 4)]) <| .ret (.var (v 5))
+
+/-- A closed state, the image's static data: global storage. -/
+def cellGlobal : Decl := fd `cellGlobal #[] (.vdecl (v 2) .object (.ctor stateCtor #[.erased]) (.ret (.var (v 2))))
+
+/-- Takes the state cell and puts back a closed state: global storage shares it. -/
+def cellPutGlobal : Decl := cellWitness `cellPutGlobal <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <|
+  .vdecl (v 4) .object (fap `cellGlobal #[]) <|
+  refPrim 5 refPut 2 #[4] 1 <| .ret (.var (v 5))
+
+/-- Whether the discipline over `decls` fails, and with a message containing `m`. -/
+def disciplineFails (decls : Array Decl) (m : String) : CoreM Bool := do
+  let (_, fails) ← refDiscipline decls
+  return fails.any fun f => (f.splitOn m).length > 1
+
+/-- The reference-cell witnesses: each rule broken once, its relation kept
+otherwise, and the clean round trip passing. -/
+def runCellWitnesses (out0 : Array String × Array String) : CoreM (Array String × Array String) := do
+  let mut out := out0
+  -- the primitives' own declarations, as the gate's closure over the kernel
+  -- carries them: their positions are the runtime's (`refPrimRow`)
+  let env ← getEnv
+  let prims : Array Decl := #[refTake, refPut, refSwap, refGet].filterMap (IR.findEnvDecl env ·)
+  out := expect out "the reference primitives' declarations are found" (prims.size == 4)
+  let (linear, fails) ← refDiscipline #[consume, cellRoundTrip]
+  out := expect out "a take, an in-place update and a put keep the discipline, over the state cell"
+    (fails.isEmpty && linear.contains stateCell)
+  let r ← analyseDecls (prims ++ #[consume, cellRoundTrip]) {W ++ `cellRoundTrip} (fun _ => pure none)
+    (linearRefs := linear)
+  out := expect out "a value taken from a linear cell and put back after an update is no hold" r.holds.isEmpty
+  out := expect out "a get on the state cell fails the discipline"
+    (← disciplineFails #[cellGetter] "read it by taking it")
+  out := expect out "a second take on one path fails the discipline"
+    (← disciplineFails #[cellTwiceTaken] "a second time")
+  out := expect out "a put on a path that did not take fails the discipline"
+    (← disciplineFails #[cellPutUntaken] "did not take it")
+  out := expect out "a path that returns with the cell taken fails the discipline"
+    (← disciplineFails #[cellNeverPut] "no put on this path")
+  out := expect out "a call that uses the cell while it is taken fails the discipline"
+    (← disciplineFails #[consume, cellRoundTrip, cellTakenAcrossUse] "while it is taken")
+  out := expect out "a swap while the cell is taken fails the discipline"
+    (← disciplineFails #[cellSwappedTaken] "while it is taken")
+  let (linear, fails) ← refDiscipline #[cellPutStillLive]
+  let r ← analyseDecls (prims ++ #[cellPutStillLive]) {W ++ `cellPutStillLive} (fun _ => pure none)
+    (linearRefs := linear)
+  out := expect out "a put of a value still live is a hold"
+    (fails.isEmpty && !r.holds.isEmpty && r.holds.all (·.g == refPut))
+  let (linear, fails) ← refDiscipline #[cellGlobal, cellPutGlobal]
+  let r ← analyseDecls (prims ++ #[cellGlobal, cellPutGlobal]) {W ++ `cellPutGlobal} (fun _ => pure none)
+    (linearRefs := linear)
+  out := expect out "a put of global storage is a hold"
+    (fails.isEmpty && r.holds.any (·.detail == "alias (shares global storage)"))
+  return out
+
 /-- Every planted witness, run through the gate's own analysis: the failures,
 and the witnesses run. -/
 def runWitnesses : CoreM (Array String × Array String) := do
@@ -945,7 +1064,7 @@ def runWitnesses : CoreM (Array String × Array String) := do
   let sp := Name.mkStr (W ++ `holder ++ `_at_ ++ W ++ `caller) "spec_0"
   let r ← run #[consume, .fdecl sp #[p 1] .object (.vdecl (v 2) .object (fap `consume #[1]) (keep 1 2)) witnessInfo] [sp]
   out := expect out "a specialisation is read like any declaration" (holdKeys r == [("state", toString sp, k `consume, 1)])
-  return out
+  runCellWitnesses out
 
 /-- The type analysis's witnesses, run in an environment without the kernel
 (the gate passes one that imports only `Init`): one answer per question,
