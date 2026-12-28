@@ -29,7 +29,7 @@ open Architecture.RegisterDecode
 
 /-- The long reply's message: the replier's inline words, then its overflow
 words, with the badge of the capability it replies on. -/
-abbrev longReplyMessage (st : SystemState) (replier : SeLe4n.ThreadId)
+noncomputable abbrev longReplyMessage (st : SystemState) (replier : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     IpcMessage :=
   longSendMessage SeLe4n.arm64DefaultLayout rf st replier len (SeLe4n.Badge.opt badgeWord badged)

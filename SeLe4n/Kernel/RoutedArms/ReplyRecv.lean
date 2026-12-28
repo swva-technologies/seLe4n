@@ -127,7 +127,7 @@ theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurren
           (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
           (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
           false
-              length extraCaps label rid c g st)
+              length label rid c g st)
         tcb ?hK rfl hT rfl
         (fun cap hRes hG => replyRecvOperandArmThenTaintR_gateRefused ctx _ _ _ _ _ _ _ cap st
           hRes hG)
