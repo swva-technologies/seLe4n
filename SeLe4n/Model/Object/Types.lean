@@ -3040,6 +3040,10 @@ the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/
   simp only [UInt64.toNat_ofNat', UInt64.toNat_add, h0]
   omega
 
+/-- A line word's node is the node of the line's number. -/
+theorem irqNodeIdW_eq (line : UInt64) : irqNodeIdW line = irqNodeId line.toNat := by
+  rw [irqNodeId_eq_impl]; unfold irqNodeIdW irqNodeIdImpl; rw [UInt64.ofNat_toNat]
+
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- `isIrqNodeObjId` as it runs: the id's word against the base, then its

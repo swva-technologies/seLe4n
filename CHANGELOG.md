@@ -1,3 +1,66 @@
+## v0.37.226 — The entry report's tag a byte; core ids, walk shifts, line words and the Page_Map index on words; configure written once
+
+**The report tag is a byte.**  The one-slot entry report kept its code as a
+`Nat` that packed the continuation and the refusal's discriminant, so every
+push and read did `Nat` arithmetic.  The slot now holds a byte tag
+(`MachineState.entryReportTag`: the continuation, plus 4 on a refusal) and
+the discriminant apart (`entryReportDiscriminant`); `entryReportCode`,
+`entryReportOk` and `entryReportError` are retired, and the report lemmas keep
+their statements.
+
+**Words where a number was built.**  The timer tick compares and narrows its
+core id on the word (`wordLtNat`, `wordToNatSmall`).  A page-table walk's
+level shift is a word (`PageTableSlot.shiftWord`, `shiftWord_eq`; `shift` is a
+specification only).  The granted extra-capability count is read on a byte
+(`grantedExtraCaps_eq_impl`), the remap's address bound by a shift
+(`vspaceRemapRefusal_eq_impl`), the IRQ acknowledge's line on its word
+(`deviceInterruptLineWord`), the IRQ handler clear's node by word
+(`irqNodeAddrW`, `irqNodeIdW_eq`), and the Page_Map permission index on a byte
+(`pageMapPermissionIndex_eq_byte`).
+
+**Configure writes the kept context once.**  `configuredSchedContextKept`
+built its result in a join point after its branches, so the record was always
+fresh.  It now computes the scalars and hands them to one branch-free
+out-of-line writer (`configuredKeptWrite`), proven equal to the
+specification; `updateHeadAmount` and `updateHeadAt` borrow the context.
+
+**Measured.**  Against v0.37.225: allocation pin rows 52 → 48, bignum sites
+112 → 94, no new row; state holds 58, unchanged; both compiled-reach lists
+stay empty; the QEMU heap gate reads 0 on every entry.
+
+## v0.37.225 — Refusals handed on inline: the capability-fault classifier, the MakePool walk and ReplyRecv's endpoint read build nothing
+
+**The capability-fault classifier returns scalars.**  Every fault the
+classifier raises carries the lookup fault the refusal already names, so it
+needs only three facts: whether it fires, whether it is in the receive phase,
+and the address.  `syscallCapFaultOfW` and `capFaultOfLookupWords` are deleted;
+the entry asks one out-of-line walk (`syscallCapFaultSelW`) for a code (0 none,
+1 send phase, 2 receive phase) or the address, chosen by a `Bool` argument so
+the walk is compiled once, and delivers through the existing
+`deliverSyscallLookupFault` / `recordDroppedLookupW`.  `receiveReplyAddr?` is
+inlined, and the reply check reads the thread's root through `lookupSlotK`
+(`receiveReplyFaultsTcbW`), so neither the decode record nor a capability is
+built.  The proofs go through `syscallCapFaultW_branch`.
+
+**The MakePool walk and the CNode-operation lookup.**  ASID control's MakePool
+walk matches the root first and builds its refusal at the one site that
+returns it (`asidControlMakePoolHeadRefusal`); `lookupSlotForCNodeOpImpl`,
+which only tests called, is deleted.
+
+**ReplyRecv's endpoint read.**  After the reply leg, the route reads the
+receive endpoint through continuations (`replyRecvAfterReplyRunK`,
+`replyRecvReceiveEndpointK`) that hand the refusal straight to the entry's
+report, proved equal to the recorded form (`replyRecvAfterReplyRunK_eq`).
+`failedLookupBuilt`, the out-of-line refusal it used, is deleted, and the
+recorded form is a specification only (listed as a non-executed transition).
+
+**Measured.**  Allocation pin rows 60 → 52 (fresh 79 → 55 sites, boxed words
+4 → 2, bignum 113 → 112), no new row.  The out-of-line refusal code is gone
+without growing the walks: measured on v0.37.219, the change took the kernel's
+`.text` from 0x3cca8c to 0x3cba8c (one page smaller); on this tree it is
+3,877,516 bytes.  The QEMU heap gate reads 0 on every entry, and both
+compiled-reach lists stay empty.  No statement changed.
+
 ## v0.37.224 — Donation, sever and configure read before they write; the cancel walks bounded by words; the entry's report one slot
 
 **Pre-state reads taken before the first write.**  The donation returns

@@ -484,21 +484,58 @@ reuse and allocates the context and its object on every configure. -/
       releasePrevCode := 0 }
   base.refillNew budget timer
 
-/-- `configuredSchedContext`'s kept-head branch (`refill_update`), out of line. -/
+/-- **The kept-head configure's one record write**: every field the configure
+and its `refill_update` give the context, each computed by the caller, written
+over the context in one update.  Out of line and without a branch, so the
+update reuses the context's cell when it holds the only reference; built at
+the end of the caller's branches, the record sat in a join point that drops the
+reuse and allocated a fresh context on every configure. -/
+@[noinline] def configuredKeptWrite (sc : SchedContext) (budget period badge : UInt64)
+    (sporadic : Bool) (refillMax remaining start : UInt64) (active present : Bool)
+    (headAmount headAt slotAmount slotAt tailCount : UInt64) : SchedContext :=
+  { sc with
+    budget := ⟨budget⟩
+    period := ⟨period⟩
+    badge := badge
+    sporadic := sporadic
+    refillMax := refillMax
+    releaseNextCode := 0
+    releaseCoreCode := noReleaseCoreWord
+    releaseAt := 0
+    releasePrevCode := 0
+    budgetRemaining := ⟨remaining⟩
+    periodStart := start
+    isActive := active
+    refillHeadPresent := present
+    refillHeadAmount := headAmount
+    refillHeadEligibleAt := headAt
+    refillSlot1Amount := slotAmount
+    refillSlot1EligibleAt := slotAt
+    refillTailCount := tailCount }
+
+/-- `configuredSchedContext`'s kept-head branch (`refill_update`), out of line.
+The head it starts from is read off the context it was handed
+(`SchedContext.updateHeadAmount`, `SchedContext.updateHeadAt`, which read only
+the refill fields the configure leaves alone), and so are the pending refills
+it keeps, so no configured copy is built to be read: the configure and the
+refill write one record, in place (`configuredKeptWrite`). -/
 @[noinline] def configuredSchedContextKept (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (sc : SchedContext) : SchedContext :=
-  let base : SchedContext :=
-    { sc with
-      budget := ⟨budget⟩
-      period := ⟨period⟩
-      badge := badge
-      sporadic := sporadicOfFlags flags
-      refillMax := configuredRefillMax budget period extraRefills
-      releaseNextCode := 0
-      releaseCoreCode := noReleaseCoreWord
-      releaseAt := 0
-      releasePrevCode := 0 }
-  base.refillUpdate budget period timer
+  let ha := sc.updateHeadAmount budget
+  let ht := sc.updateHeadAt timer
+  let ready := decide (ht ≤ timer)
+  let k := updatePending ha ht budget timer
+  let kept := timeMin ha budget
+  let rest := timeSub budget ha
+  let restAt := timeAdd (wordChoose ready timer ht) period
+  let two := decide (k = 2)
+  configuredKeptWrite sc budget period badge (sporadicOfFlags flags)
+    (configuredRefillMax budget period extraRefills) (wordChoose ready kept 0)
+    (wordChoose ready timer ht) (decide (0 < wordChoose ready kept 0)) (decide (k ≠ 0))
+    (wordChoose ready (wordChoose (decide (k = 0)) sc.refillHeadAmount rest) kept)
+    (wordChoose ready (wordChoose (decide (k = 0)) sc.refillHeadEligibleAt restAt) ht)
+    (wordChoose two rest sc.refillSlot1Amount) (wordChoose two restAt sc.refillSlot1EligibleAt)
+    (wordChoose two 1 0)
 
 /-- The compiled `configuredSchedContext`: the branch on `keep` first, each
 branch's updates out of line. -/
@@ -512,8 +549,10 @@ branch's updates out of line. -/
     @configuredSchedContext = @configuredSchedContextImpl := by
   funext budget period extraRefills badge flags timer keep sc
   unfold configuredSchedContext configuredSchedContextImpl configuredSchedContextKept
-    configuredSchedContextFresh
-  cases keep <;> rfl
+    configuredSchedContextFresh configuredKeptWrite
+  cases keep
+  · rfl
+  · simp only [SchedContext.refillUpdate_eq_impl, ↓reduceIte]; rfl
 
 /-- WS-ZA ZA6.6: the configure keeps the context's end of the yield link. -/
 @[simp] theorem configuredSchedContext_yieldFromCode (budget period : UInt64)

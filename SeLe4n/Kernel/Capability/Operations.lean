@@ -977,28 +977,6 @@ theorem lookupSlotForCNodeOpInRangeK_guarded {α : Type} (isSource : Bool) (root
   · rfl
   · next hd => exact lookupSlotForCNodeOpInRangeK_eq _ _ _ _ _ _ _ hd
 
-/-- `lookupSlotForCNodeOp` as compiled: the continuation form's walk, its
-refusal built out of line (`KernelError.failedLookupBuilt`) and its answer at
-the end. -/
-def lookupSlotForCNodeOpImpl (isSource : Bool) (root : Capability) (cptr : SeLe4n.CPtr)
-    (depth : Nat) (st : SystemState) : Except KernelError SlotRef :=
-  if !isCNodeCap st root then .error (.failedLookupBuilt isSource 1 0 0 0)
-  else if depth < 1 ∨ 64 < depth then .error (.rangeError 1 64)
-  else
-    resolveAddressBitsK root cptr depth.toUInt8 st
-      (fun t a b c => .error (.failedLookupBuilt isSource t a b c))
-      (fun cnode slot rem =>
-        if rem = 0 then .ok { cnode, slot }
-        else .error (.failedLookupBuilt isSource 3 rem.toUInt64 0 0))
-
-@[csimp] theorem lookupSlotForCNodeOp_eq_impl :
-    @lookupSlotForCNodeOp = @lookupSlotForCNodeOpImpl := by
-  funext isSource root cptr depth st
-  show _ = lookupSlotForCNodeOpK isSource root cptr depth st Except.error
-    (fun cnode slot => Except.ok (⟨cnode, slot⟩ : SlotRef))
-  rw [lookupSlotForCNodeOpK_eq]
-  cases lookupSlotForCNodeOp isSource root cptr depth st <;> rfl
-
 /-- A CNode operation's slot reads only CNodes. -/
 theorem lookupSlotForCNodeOp_congr_getCNode?
     (st₁ st₂ : SystemState) (hCNode : ∀ id, st₁.getCNode? id = st₂.getCNode? id)

@@ -980,13 +980,14 @@ refusal is read where it is, never rebuilt. -/
     | _ => .error (.invalidCapability 0, st)
   -- WS-ZA ZA6.32: the acknowledge refuses only a line that is no device line
   -- of this board (`deviceInterruptLine`, the board's line count), read
-  -- before the write, so the mask is written in place.
+  -- before the write, so the mask is written in place.  The line is checked
+  -- on the capability's word (`deviceInterruptLineWord`) and read as a number
+  -- only once admitted, below the model's line count.
   | .irqHandlerAck =>
     match cap.target with
     | .irqHandler lineW =>
-        let line := lineW.toNat
-        RefusalCarrying.ofCheckedExact (Architecture.deviceInterruptLine st line)
-          (fun st => Architecture.setInterruptLineMask st line false)
+        RefusalCarrying.ofCheckedExact (Architecture.deviceInterruptLineWord st lineW)
+          (fun st => Architecture.setInterruptLineMask st (wordToNatSmall lineW) false)
           (fun _ => .invalidIrq) st
     | _ => .error (.invalidCapability 0, st)
   -- WS-ZA ZA6.32: the issue reads the decode, the line checks and the two
@@ -1038,9 +1039,8 @@ refusal is read where it is, never rebuilt. -/
   | .irqHandlerClear =>
     match cap.target with
     | .irqHandler lineW =>
-        let line := lineW.toNat
-        RefusalCarrying.ofCheckedRunRefusing (cnodeInvoked (irqNodeAddr line).cnode st)
-          (fun st => zombieDeleteRunR executingCore (irqNodeAddr line).cnode (irqNodeAddr line).slot st)
+        RefusalCarrying.ofCheckedRunRefusing (cnodeInvoked (irqNodeAddrW lineW).cnode st)
+          (fun st => zombieDeleteRunR executingCore (irqNodeAddrW lineW).cnode (irqNodeAddrW lineW).slot st)
           (fun _ => .objectNotFound) st
     | _ => .error (.invalidCapability 0, st)
   | .tcbBindNotification =>
@@ -1824,8 +1824,11 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       dsimp only
       apply RefusalCarrying.ofCheckedExact_eq
       · intro hA
+        rw [Architecture.wordToNatSmall_of_deviceInterruptLineWord hA]
+        rw [Architecture.deviceInterruptLineWord_eq] at hA
         simp only [dispatchInvocationBy, hTgt, Architecture.irqHandlerAck, hA, ↓reduceIte]
       · intro hA
+        rw [Architecture.deviceInterruptLineWord_eq] at hA
         simp only [dispatchInvocationBy, hTgt, irqHandlerAck_of_refused hA]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqControlGet =>
@@ -2359,6 +2362,7 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
     cases hTgt : cap.target
     case irqHandler lineW =>
       dsimp only
+      simp only [irqNodeAddrW_eq]
       apply RefusalCarrying.ofCheckedRunRefusing_agrees
       · intro hA
         have hF : cspaceDeleteFinalisingAdmitted (irqNodeAddr lineW.toNat) st = true :=

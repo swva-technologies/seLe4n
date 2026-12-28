@@ -90,11 +90,15 @@ flags (`reschedulePendingSnapshot`, a call the compiler does not sink), runs the
 tick and the domain accounting over the state in place, and reads the clock flag
 off the pre-state before the tick (`tickMovesClock`) instead of comparing two
 states.
+The core's number is tested and read on the word (`wordLtNat`,
+`wordToNatSmall`), so no number is built from the full-width word.
 Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
 @[inline] def perCoreTimerTickStepWithClockAdvanceImpl (st : SystemState) (coreId : UInt64) :
     (PerCoreFlags × Bool) × SystemState :=
-  if hc : coreId.toNat < numCores then
-    let c : CoreId := ⟨coreId.toNat, hc⟩
+  if hc : wordLtNat coreId numCores = true then
+    let c : CoreId := ⟨wordToNatSmall coreId, by
+      have := (wordLtNat_iff _ _).mp hc
+      rw [wordToNatSmall_eq (by unfold numCores at this; omega)]; exact this⟩
     let pending0 := reschedulePendingSnapshot st
     let moves := tickMovesClock st c
     let st' := perCoreTimerTickPost st c
@@ -106,14 +110,19 @@ Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
   funext st coreId
   unfold perCoreTimerTickStepWithClockAdvance perCoreTimerTickStepWithClockAdvanceImpl
   by_cases hc : coreId.toNat < numCores
-  · rw [dite_eq_left hc, perCoreTimerTickStep_valid_core st coreId hc]
+  · have hw : wordLtNat coreId numCores = true := (wordLtNat_iff _ _).mpr hc
+    have hs : wordToNatSmall coreId = coreId.toNat :=
+      wordToNatSmall_eq (by unfold numCores at hc; omega)
+    rw [dite_eq_left hw, perCoreTimerTickStep_valid_core st coreId hc]
+    simp only [hs]
     simp only [perCoreTimerTickPost_machine_timer, reschedulePendingSnapshot,
       tickMovesClock]
     by_cases hb : (⟨coreId.toNat, hc⟩ : CoreId) = bootCoreId
     · have hMax := timeAdd_one_bne st.machine.timer
       simp [hb, hMax]
     · simp [hb]
-  · rw [dite_eq_right hc, perCoreTimerTickStep_invalid_core st coreId hc]
+  · rw [dite_eq_right (fun h => hc ((wordLtNat_iff _ _).mp h)),
+      perCoreTimerTickStep_invalid_core st coreId hc]
     simp
 
 end SeLe4n.Kernel

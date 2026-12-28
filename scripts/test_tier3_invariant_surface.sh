@@ -5922,7 +5922,8 @@ run_check "INVARIANT" rg -n -U '^@\[inline\] def receiveGateRefuses \(sid : Sysc
 run_check "INVARIANT" rg -n -U '^  match lookupReplyCap \{ gate with capAddr := decoded\.replyCPtr \} st with\n  \| \.error lf => \.error \(\.failedLookup false lf\)$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^  \| \.notificationWait, \.object id => notificationBoundElsewhere st id tid$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^    if names && !w then\n      match lookupReplyCap \(replyCapGate tid \(callerCspaceRoot s tid\) replyAddr\) s with\n      \| \.error lf. => if lf. = lf then onReply lf s else kArm' SeLe4n/Kernel/RefusalCarryingEntry.lean
-run_check "INVARIANT" rg -n '^          receiveReplyFaultsW gate decoded st d w0 w1 w2 w3 w4$' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^          receiveReplyFaultsTcbW tcb decoded st d w0 w1 w2 w3 w4$' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsTcbW_eq($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsW_eq($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_negative_check "INVARIANT" rg -n 'match syscallLookupCap gate st with' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '\(faultDeliverOnCoreChecked ctx stW tid fault fctx executingCore\)\.1' SeLe4n/Platform/FFI.lean
@@ -19641,7 +19642,7 @@ run_check "INVARIANT" rg -n 'unsafe \{ crate::lean_runtime::discharge_base_io\(r
 run_check "INVARIANT" rg -n '^  \| \.irqHandlerAck =>$' SeLe4n/Kernel/API.lean
 # The acknowledge's refusal-carrying arm writes the mask in place.
 run_check "INVARIANT" rg -n '^  \| \.irqHandlerAck =>$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n '^        RefusalCarrying\.ofCheckedExact \(Architecture\.deviceInterruptLine st line\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
+run_check "INVARIANT" rg -n '^        RefusalCarrying\.ofCheckedExact \(Architecture\.deviceInterruptLineWord st lineW\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 # WS-SX SX39 (D51, D68) — the state-hold gate, sound by construction.  It runs
 # in Tier 2 over the IR call graph of the census's own committing exports,
 # fails on every closure application it cannot decide and on a declaration
