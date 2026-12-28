@@ -1897,6 +1897,7 @@ def architectureGuarantees : List Name := [
   -- before (no stale data between domains); and
   -- a retype through a capability with a child is the window alone.
   ``SeLe4n.Kernel.untypedResetLength_le,
+  ``SeLe4n.Kernel.untypedResetOffset_withinPage,
   ``SeLe4n.Kernel.untypedResetLoopIndex_lt,
   ``SeLe4n.Kernel.untypedResetLoop_stopped,
   ``SeLe4n.Kernel.untypedResetLoop_memory_outside,

@@ -1292,6 +1292,33 @@ private def carveCalls (child : Nat) : Nat → Nat → SystemState → Option (N
     | .error (.preempted, st') => carveCalls child fuel (calls + 1) st'
     | .error _ => none
 
+/-- The clears a reset makes, from free index `fi` down to `0`: each clear's
+offset into the region and its length. -/
+private def resetClears (ut : UntypedObject) : Nat → UInt64 → List (Nat × Nat)
+  | 0, _ => []
+  | n + 1, fi =>
+    if fi == 0 then []
+    else ((untypedResetOffset ut fi).toNat, (untypedResetLength ut fi).toNat) ::
+      resetClears ut n (untypedResetOffset ut fi)
+
+/-- **A reset's clears follow physical pages** (WS-UC UC8): a region whose base
+is not page-aligned is cleared page by page of physical memory, so no clear
+crosses a page, which the HAL's zero-range entry would refuse and halt on. -/
+private def runResetPageGeometryChecks : IO Unit := do
+  IO.println "-- §5e a reset clears an unaligned region page by physical page (WS-UC UC8)"
+  let odd : UntypedObject := { regionBase := SeLe4n.PAddr.ofNat 0x43000040, regionSizeWord := 8192 }
+  assertBool "an unaligned region clears to its first page's end, then a page, then the head"
+    (resetClears odd 8 8192 == [(8128, 64), (4032, 4096), (0, 4032)])
+  let crossesNone := (resetClears odd 8 8192).all fun (o, n) =>
+    (0x43000040 + o) / 4096 == (0x43000040 + o + n - 1) / 4096
+  assertBool "no clear of the unaligned region crosses a physical page" crossesNone
+  let aligned : UntypedObject := { regionBase := SeLe4n.PAddr.ofNat 0x43000000, regionSizeWord := 8192 }
+  assertBool "an aligned region clears a page at a time, as before"
+    (resetClears aligned 8 8192 == [(4096, 4096), (0, 4096)])
+  let small : UntypedObject := { regionBase := SeLe4n.PAddr.ofNat 0x43000ff0, regionSizeWord := 32 }
+  assertBool "a region across a page boundary clears each side apart"
+    (resetClears small 8 32 == [(16, 16), (0, 16)])
+
 /-- WS-UC UC8: **a frame carved from a region another domain used holds none of
 its data.**  The untyped capability starts full, as the boot hands it out
 (seL4's `MAX_FREE_INDEX`), and a thread of another domain left a word at the
@@ -3910,6 +3937,7 @@ def runVSpaceCapabilityBindingChecks : IO Unit := do
   runRevokeThenCarveChecks
   runRetypeResetChecks
   runStaleDataChecks
+  runResetPageGeometryChecks
   runChildUntypedChecks
   runCarvedRootChecks
   runSetSpaceChecks
