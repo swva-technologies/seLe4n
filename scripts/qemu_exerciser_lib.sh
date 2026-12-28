@@ -482,6 +482,12 @@ for driver in drivers:
             "held-cap-fault-delivered-to-reply-recv-long", "held-fault-root-reply-recv-long",
             "cap-fault-to-handler-without-reply", "irq-wakes-handler-without-reply",
             "failed-lookup-missing-source", "fp-access", "fp-access-partner", "fp-owner-blocks",
+            # Two threads of different labels alternating on the FP/SIMD
+            # registers: each access loads its own thread's values.
+            "fp-domains-root-access", "fp-domains-root-yields",
+            "fp-domains-upper-access", "fp-domains-upper-yields",
+            "fp-domains-root-access-again", "fp-domains-root-yields-again",
+            "fp-domains-upper-access-again", "fp-domains-upper-yields-again",
             "fp-owner-wakes-root", "frame-copy-delete", "frame-copy-for-revoke",
             "frame-copy-mapped", "frame-delete", "frame-revoke", "frame-multi-revoke-copy-1",
             "frame-multi-revoke-map-1", "frame-multi-revoke-copy-2", "frame-multi-revoke-map-2",

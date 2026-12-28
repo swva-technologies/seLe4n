@@ -68,6 +68,9 @@ theorem of_noResidents {st : SystemState} (h : ∀ d, st.machine.residentOnCore 
 theorem default_residentCode :
     (default : SystemState).machine.residentCode = SeLe4n.WordVec.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
 
+theorem default_fpOwnerCode :
+    (default : SystemState).machine.fpOwnerCode = SeLe4n.WordVec.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
+
 /-- A machine whose residency codes are the default's holds no resident. -/
 theorem of_defaultCodes {st : SystemState}
     (h : st.machine.residentCode = (default : SystemState).machine.residentCode) :
@@ -430,29 +433,28 @@ theorem unknownSyscallEntryState_preserves_currentNotResidentElsewhere (lctx : L
     exact ⟨saveCapturedSyscallFrameAt_scheduler st coreId (some frame),
       saveCapturedSyscallFrameAt_residentCode st coreId (some frame)⟩
 
-theorem fpAccessOnCore_residentCode (st : SystemState) (c : CoreId) (live : Option FpContext) :
-    (Architecture.fpAccessOnCore st c live).2.machine.residentCode = st.machine.residentCode := by
+theorem fpAccessOnCore_residentCode (st : SystemState) (c : CoreId) :
+    (Architecture.fpAccessOnCore st c).2.machine.residentCode = st.machine.residentCode := by
   unfold Architecture.fpAccessOnCore
-  (repeat' split) <;> simp [Architecture.setFpOwner, Architecture.writeFpContextToTcb,
-    SystemState.updateTcb_machine]
+  (repeat' split) <;> simp [Architecture.setFpOwner]
 
 /-- **The FP/SIMD entry keeps a core's current thread resident on no other
 core.** -/
 theorem fpAccessEntryState_preserves_currentNotResidentElsewhere (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hC : st.currentNotResidentElsewhere) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId)
         coreId).currentNotResidentElsewhere := by
-  have St := fpAccessEntryState_runQueueEntryStage coreId frame live st
+  have St := fpAccessEntryState_runQueueEntryStage coreId frame st
   have hU := currentsUnique_of_dequeuedUnique (St.2 hInv0 hR0 (St.1.links hInv0 hR0).2 hD0)
   have hSv := (saveCapturedTrapFrameAt_runQueueStage st coreId frame).1.links hInv0 hR0
   have hFp : ∀ c, (Architecture.fpAccessOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) c live).2.objects.invExt := fun c =>
-    ((fpAccessOnCore_runQueueStage _ c live).1.links hSv.1 hSv.2).1
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) c).2.objects.invExt := fun c =>
+    ((fpAccessOnCore_runQueueStage _ c).1.links hSv.1 hSv.2).1
   have hInvM : (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame)
-      coreId live).2.objects.invExt := by
+      coreId).2.objects.invExt := by
     unfold fpAccessEntryStep
     split
     · exact hSv.1

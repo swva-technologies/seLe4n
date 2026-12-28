@@ -5735,6 +5735,13 @@ theorem bootFromPlatform_machine_residentCode (config : PlatformConfig) :
   simp [applyMachineConfig, foldObjects_machine,
     bootInitial_state_eq]
 
+theorem bootFromPlatform_machine_fpOwnerCode (config : PlatformConfig) :
+    (bootFromPlatform config).state.machine.fpOwnerCode =
+      (default : SystemState).machine.fpOwnerCode := by
+  unfold bootFromPlatform
+  simp [applyMachineConfig, foldObjects_machine,
+    bootInitial_state_eq]
+
 /-- ...and so does the checked boot: the boot root's install is one object
     store, the interrupt enable one machine flag. -/
 theorem bootFromPlatformChecked_ok_residentCode (config : PlatformConfig)
@@ -5747,6 +5754,17 @@ theorem bootFromPlatformChecked_ok_residentCode (config : PlatformConfig)
     cases hOk
     simp [bootEnableInterruptsOp, enableInterrupts, installBootVSpaceRoot,
       bootFromPlatform_machine_residentCode]
+
+theorem bootFromPlatformChecked_ok_fpOwnerCode (config : PlatformConfig)
+    (ist : IntermediateState) (hOk : bootFromPlatformChecked config = .ok ist) :
+    ist.state.machine.fpOwnerCode = (default : SystemState).machine.fpOwnerCode := by
+  unfold bootFromPlatformChecked at hOk
+  repeat' split at hOk
+  all_goals first | (cases hOk; done) | skip
+  all_goals
+    cases hOk
+    simp [bootEnableInterruptsOp, enableInterrupts, installBootVSpaceRoot,
+      bootFromPlatform_machine_fpOwnerCode]
 
 /-- ...and so does the idle store on every core. -/
 theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_residentCode
@@ -5764,6 +5782,24 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_residentCode
       · cases h
         rw [foldl_storeIdleThread_machine]
         exact bootFromPlatformChecked_ok_residentCode config base hB
+      · cases h
+    · cases h
+
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_fpOwnerCode
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist) :
+    ist.state.machine.fpOwnerCode = (default : SystemState).machine.fpOwnerCode := by
+  unfold bootFromPlatformCheckedWithIdleThreadsFor at h
+  cases hB : bootFromPlatformChecked config with
+  | error e => rw [hB] at h; cases h
+  | ok base =>
+    rw [hB] at h
+    simp only [Except.bind] at h
+    split at h
+    · split at h
+      · cases h
+        rw [foldl_storeIdleThread_machine]
+        exact bootFromPlatformChecked_ok_fpOwnerCode config base hB
       · cases h
     · cases h
 

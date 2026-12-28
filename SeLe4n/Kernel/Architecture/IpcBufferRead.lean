@@ -819,6 +819,9 @@ def _root_.SeLe4n.Model.SystemState.withKernelHeapFreeBytes (st : SystemState) (
 @[simp] theorem withKernelHeapFreeBytes_residentCode (st : SystemState) (free : Nat) :
     (st.withKernelHeapFreeBytes free).machine.residentCode = st.machine.residentCode := rfl
 
+@[simp] theorem withKernelHeapFreeBytes_fpOwnerCode (st : SystemState) (free : Nat) :
+    (st.withKernelHeapFreeBytes free).machine.fpOwnerCode = st.machine.fpOwnerCode := rfl
+
 /-- The refresh and the words' sync write disjoint fields, so either order
 commits the same state: an entry-state theorem stated over
 `syncUserWords st bytes n` covers the entry's refreshed state at

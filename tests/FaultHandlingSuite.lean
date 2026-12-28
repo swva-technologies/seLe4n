@@ -2376,8 +2376,8 @@ private def fpLiveOf : RestoreTarget → Option Bool
 private def runLazyFpChecks : IO Unit := do
   IO.println "--- §4c the lazy FP/SIMD switch (WS-BP BP7.9) ---"
   -- 1. The faulter's first FP/SIMD use on core 0: nothing owns the registers,
-  --    so nothing is captured, and the load is its own (fresh, zero) context.
-  let (o1, st1) := fpAccessOnCore stRunning c0 none
+  --    and the load is its own (fresh, zero) context.
+  let (o1, st1) := fpAccessOnCore stRunning c0
   let fpEctx : ExceptionContext :=
     { esr := UInt64.ofNat (0x07 <<< 26), elr := 0, spsr := 0, far := 0 }
   assertBool "EC 0x07 classifies to the switch, never to a fault"
@@ -2403,29 +2403,42 @@ private def runLazyFpChecks : IO Unit := do
   assertBool "and leaves the core owning nothing" (fpOwnerOf st2 c0 == none)
   -- 3. The information-flow witness: the thread that runs next and uses FP
   --    loads ITS OWN context, never the values the registers last held.
-  let (o3, st3) := fpAccessOnCore st2 c0 none
+  let (o3, st3) := fpAccessOnCore st2 c0
   assertBool "the next thread loads its own context" (isLoad o3 default)
   assertBool "never the previous owner's" (!isLoad o3 ctxA)
   assertBool "and becomes the owner" (fpOwnerOf st3 c0 == some grantReplyFaulter)
-  -- 4. The same, without a release in between: the trap-time capture saves the
-  --    live values into the recorded owner before the load — the path a core
-  --    whose owner was never switched out (it trapped itself) takes.
-  let (o4, st4) := fpAccessOnCore stSw c0 (some ctxA)
-  assertBool "the trap-time capture saves into the recorded owner"
-    (fpCtxOf st4 faulter == some ctxA)
-  assertBool "and the trapping thread still loads its own"
-    (isLoad o4 default && !isLoad o4 ctxA)
-  assertBool "an owner with no capture retries rather than dropping its values"
-    (decide ((fpAccessOnCore stSw c0 none).1 = .retry))
+  -- 4. A trap with an owner recorded (no reachable state has one: every exit
+  --    leaves the core's owner nobody or the thread it resumes with the trap
+  --    lifted) captures nothing: it retries and commits nothing, and the
+  --    entry's release saves the owner's live values before anyone loads.
+  let (o4, st4) := fpAccessOnCore stSw c0
+  assertBool "an owner present at the trap retries" (decide (o4 = .retry))
+  assertBool "and the switch commits nothing: the owner, the slot and the context stay"
+    (fpOwnerOf st4 c0 == fpOwnerOf stSw c0
+      && st4.scheduler.currentOnCore c0 == stSw.scheduler.currentOnCore c0
+      && fpCtxOf st4 grantReplyFaulter == fpCtxOf stSw grantReplyFaulter)
+  assertBool "the owner's saved context is untouched until its release"
+    (fpCtxOf st4 faulter == some default)
+  let (o4r, st4r) := fpAccessOnCore (fpReleaseOnCore st4 c0 ctxA) c0
+  assertBool "the release then saves the live values into the owner"
+    (fpCtxOf st4r faulter == some ctxA)
+  assertBool "and the retried access loads the trapping thread's own context"
+    (isLoad o4r default && !isLoad o4r ctxA)
+  -- An owner that is the core's own current thread is kept by the release and
+  -- resumed with the trap lifted, so its retry does not trap again.
+  assertBool "the current owner is not released"
+    (fpReleaseNeeded st1 c0 == none)
+  assertBool "the current owner retries" (decide ((fpAccessOnCore st1 c0).1 = .retry))
+  assertBool "and is resumed with the trap lifted"
+    (fpLiveOf (restoreTargetOnCore (fpAccessOnCore st1 c0).2 c0) == some true)
   -- WS-ZA ZA6.31: the entry runs the switch as its tag, its loaded context
   -- and its state; on each arm above the tagged outcome is the switch's.
-  let tagged (st : SystemState) (live : Option SeLe4n.FpContext) : FpAccessOutcome :=
-    FpAccessOutcome.ofTag (fpAccessTagOnCore st c0 live)
-      (fpLoadedContext (fpAccessStateOnCore st c0 live) c0)
+  let tagged (st : SystemState) : FpAccessOutcome :=
+    FpAccessOutcome.ofTag (fpAccessTagOnCore st c0)
+      (fpLoadedContext (fpAccessStateOnCore st c0) c0)
   assertBool "the tagged outcome is the switch's on every arm"
-    (decide (tagged stRunning none = o1) && decide (tagged st2 none = o3)
-      && decide (tagged stSw (some ctxA) = o4)
-      && decide (tagged stSw none = .retry))
+    (decide (tagged stRunning = o1) && decide (tagged st2 = o3)
+      && decide (tagged stSw = o4) && decide (tagged st1 = .retry))
   assertBool "the compiled owner and release reads are the specification's"
     (fpReleaseNeeded stSw c0 == some faulter && !fpOwnedElsewhere st1 c0 faulter)
   -- 5. The migration race: the faulter's live values are still in core 0's
@@ -2433,8 +2446,8 @@ private def runLazyFpChecks : IO Unit := do
   let stMig : SystemState :=
     { st1 with scheduler := st1.scheduler.setCurrentOnCore c1 (some faulter) }
   assertBool "a thread owned on another core retries"
-    (decide ((fpAccessOnCore stMig c1 none).1 = .retry))
-  assertBool "and commits nothing" ((fpAccessOnCore stMig c1 none).2.machine.fpOwnerOnCore c1 ==
+    (decide ((fpAccessOnCore stMig c1).1 = .retry))
+  assertBool "and commits nothing" ((fpAccessOnCore stMig c1).2.machine.fpOwnerOnCore c1 ==
     stMig.machine.fpOwnerOnCore c1)
   -- 6. The fault entry is inert on EC 0x07: the switch owns it.
   assertBool "the fault entry commits nothing for an FP/SIMD access"
@@ -2511,7 +2524,7 @@ private def runVacatedCoreChecks : IO Unit := do
   let (_, stU) := SeLe4n.Testing.unknownSyscallEntryStepCompiled permissiveCtx stVacated svcCtx trapWindow 0
   assertBool "an unknown syscall on a vacated core dispatches the same successor"
     (stU.scheduler.currentOnCore c0 == some grantReplyFaulter)
-  let (oP, stP) := fpAccessEntryStep stVacated 0 none
+  let (oP, stP) := fpAccessEntryStep stVacated 0
   assertBool "an FP/SIMD trap on a vacated core loads nothing"
     (match oP with | .inert => true | _ => false)
   assertBool "and dispatches the same successor"
@@ -2519,7 +2532,7 @@ private def runVacatedCoreChecks : IO Unit := do
   assertBool "which the core resumes" (resumesUser (Architecture.restoreTargetOnCore stP c0))
   -- CONTROL: on a core that runs a thread the FP/SIMD step schedules nothing.
   assertBool "CONTROL: on a running core the FP/SIMD step leaves the slot alone"
-    ((fpAccessEntryStep stRunning 0 none).2.scheduler.currentOnCore c0 == some faulter)
+    ((fpAccessEntryStep stRunning 0).2.scheduler.currentOnCore c0 == some faulter)
 
 /-- **PR #904 review (`v0.36.41`): a remotely vacated core's frame reaches the
 thread it belongs to, and a thread resident elsewhere is not resumed here.**

@@ -652,15 +652,9 @@ theorem unknownSyscallEntryState_mappingStage (lctx : LabelingContext) (coreId :
     (((settleResidencyAt_mappingStage _ coreId).trans (activateThreadAt_mappingStage _ coreId)).trans
       (clearLedgers_mappingStage _))
 
-/-- The lazy FP/SIMD switch writes the previous owner's saved FP context and the
-core's owner slot. -/
-theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId)
-    (live : Option FpContext) :
-    MappingStage st (Architecture.fpAccessOnCore st c live).2 := by
-  have hW : ∀ (s : SystemState) (o : SeLe4n.ThreadId) (ctx : FpContext),
-      MappingStage s (Architecture.writeFpContextToTcb s o ctx) := fun s o _ => by
-    unfold Architecture.writeFpContextToTcb
-    exact updateTcb_mappingStage _ _ _
+/-- The lazy FP/SIMD switch writes the core's owner slot and nothing else. -/
+theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId) :
+    MappingStage st (Architecture.fpAccessOnCore st c).2 := by
   have hSet : ∀ (s : SystemState) (t? : Option SeLe4n.ThreadId), MappingStage st s →
       MappingStage st (Architecture.setFpOwner s c t?) := fun s _ h =>
     h.trans (MappingStage.of_objects_eq (st := s) rfl)
@@ -673,25 +667,20 @@ theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId)
       · exact MappingStage.refl _
       · split
         · exact MappingStage.refl _
-        · dsimp only
-          apply hSet
-          split
-          · exact hW _ _ _
-          · exact MappingStage.refl _
+        · exact hSet _ _ (MappingStage.refl _)
 
 /-- **The FP/SIMD entry's committed state keeps the mappings recorded.** -/
 theorem fpAccessEntryState_mappingStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) :
     MappingStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_mappingStage st coreId frame).trans ?_
   refine MappingStage.trans ?_ (activateThreadAt_mappingStage _ coreId)
   refine MappingStage.trans ?_ (settleResidencyAt_mappingStage _ coreId)
   unfold fpAccessEntryStep
   split
   · exact MappingStage.refl _
-  · exact (fpAccessOnCore_mappingStage _ _ live).trans (dispatchVacatedCore_mappingStage _ _)
+  · exact (fpAccessOnCore_mappingStage _ _).trans (dispatchVacatedCore_mappingStage _ _)
 
 /-! ### The bookkeeping, through every kernel entry
 
@@ -777,12 +766,11 @@ theorem unknownSyscallEntryState_preserves_bookkeepingAgrees (lctx : LabelingCon
 
 /-- **The FP/SIMD entry keeps the bookkeeping in agreement with the objects.** -/
 theorem fpAccessEntryState_preserves_bookkeepingAgrees (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (st : SystemState) (hB : Architecture.proofLayerInvariantBundle st) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (hB : Architecture.proofLayerInvariantBundle st) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId)
       coreId).bookkeepingAgrees :=
-  (fpAccessEntryState_mappingStage coreId frame live st).bookkeeping
+  (fpAccessEntryState_mappingStage coreId frame st).bookkeeping
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1) hB.bookkeepingAgrees
 
 end SeLe4n.Kernel

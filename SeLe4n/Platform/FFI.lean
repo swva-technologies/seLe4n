@@ -5247,22 +5247,14 @@ theorem restoreTrapFrameParts_onCore (st : SystemState) (c : Concurrency.CoreId)
 -- WS-BP BP7.9 — the lazy FP/SIMD switch
 -- ============================================================================
 
-/-- **WS-BP BP7.9: save the executing PE's live FP/SIMD registers and hand them
-    over** — the whole context (`FpContext`, `fpContextWordCount` words) in one
-    call, where the seam used to issue one call per word.  The save
-    (`fp_context.S`'s `sele4n_fp_save_context`) leaves the FP/SIMD trap
-    **armed**: a capture is taken exactly when the values are about to stop
-    being the running thread's.
-
-    Rust: `ffi_fp_capture` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_fp_capture"]
-opaque ffiFpCapture : BaseIO SeLe4n.FpContext
-
-/-- **WS-ZA ZA6.31**: `ffiFpCapture` into a context handed over — the
-switched-out owner's own saved context, taken out of its TCB
-(`Kernel.Concurrency.fpTakeOwnerCell`).  Rewritten in place when the reference
-is the only one, so a release allocates nothing; the answer holds the live
-values either way.
+/-- **WS-BP BP7.9 / WS-ZA ZA6.31: save the executing PE's live FP/SIMD
+registers into a context handed over** — the whole context (`FpContext`,
+`fpContextWordCount` words) in one call: the switched-out owner's own saved
+context, taken out of its TCB (`Kernel.Concurrency.fpTakeOwnerCell`).  Rewritten
+in place when the reference is the only one, so a release allocates nothing; the
+answer holds the live values either way.  The save (`fp_context.S`'s
+`sele4n_fp_save_context`) leaves the FP/SIMD trap **armed**: a capture is taken
+exactly when the values are about to stop being the running thread's.
 
     Rust: `ffi_fp_capture_into` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_fp_capture_into"]
@@ -5284,11 +5276,6 @@ opaque ffiFpStageContext : (@& SeLe4n.FpContext) → BaseIO Unit
     Rust: `ffi_fp_load_commit` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_fp_load_commit"]
 opaque ffiFpLoadCommit : BaseIO Unit
-
-/-- **WS-BP BP7.9: the live FP/SIMD values in the executing PE's registers** —
-    one extern call. -/
-def captureLiveFp : BaseIO SeLe4n.FpContext :=
-  ffiFpCapture
 
 /-- **WS-BP BP7.9: load a thread's FP/SIMD context** into the executing PE —
     staged in one call, then the commit; the restore commit lifts the trap. -/

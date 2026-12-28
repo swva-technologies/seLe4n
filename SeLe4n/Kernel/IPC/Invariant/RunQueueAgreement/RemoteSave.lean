@@ -239,9 +239,9 @@ theorem unknownSyscallEntryState_holdsOnlyCurrentOn (lctx : LabelingContext) (co
 /-- **The FP/SIMD entry leaves its core holding only its current thread.** -/
 theorem fpAccessEntryState_holdsOnlyCurrentOn (coreId : UInt64) (c : CoreId)
     (hc : Concurrency.coreIdOfUInt64? coreId = some c)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState) :
+    (frame : Option Architecture.InFlightContext) (st : SystemState) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId)
         coreId).holdsOnlyCurrentOn c :=
   entryTailAt_holdsOnlyCurrentOn _ coreId c hc
 

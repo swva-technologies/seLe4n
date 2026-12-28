@@ -4617,7 +4617,7 @@ run_check "INVARIANT" rg -n -U '^def residentTcbKeptOffCore \(e : CoreId\) \(pre
 run_check "INVARIANT" rg -n '^  residentTcbKept : residentTcbKeptOffCore e pre post$' SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean
 run_check "INVARIANT" rg -n -U '^def tcbsKept \(pre post : SystemState\) : Prop :=\n  ∀ t, \(pre\.getTcb\? t\)\.isSome → \(post\.getTcb\? t\)\.isSome$' SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean
 run_check "INVARIANT" rg -n -U '^    \(st : SystemState\) \(hObjInv : st\.objects\.invExt\) :\n    residentTcbKeptOffCore e st \(retireFinalObject ec target finalWord st\) :=' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
-run_check "INVARIANT" rg -n '^    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv⟩,$' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
+run_check "INVARIANT" rg -n '^    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv,$' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem of_tail($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
 run_check "INVARIANT" rg -n '^theorem settleThenActivateOnCore_residentsHaveTcbs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
 run_check "INVARIANT" rg -n '^theorem settleThenActivateAt_residentsHaveTcbs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
@@ -9207,7 +9207,7 @@ run_check "INVARIANT" rg -n '^  fpContext : SeLe4n\.FpContext := default$' SeLe4
 run_check "INVARIANT" rg -n '^                       fpContext := default,$' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n '^  fpOwnerCode : WordVec numCores :=$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_load_eq_own_context($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
-run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_saves_owner($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
+run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_retry_of_owner($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
 # PR #904 (v0.36.41): a remotely vacated core's frame reaches its resident
 # thread, and every state-committing entry settles what the core resumes.  The
 # positives name the relation (the save keyed on the resident record; the settle
@@ -9998,7 +9998,7 @@ run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_currentN
 run_check "INVARIANT" rg -n -U '^        let pending := post\.scheduler\.reschedulePending\n        let post := activateThreadOnCore \(CoreDispatch\.settleResidencyOnCore post c\) c\n        \(\(raisedAndFlag\.1\.union \(pending\.raised post\.scheduler\.reschedulePending\),$' SeLe4n/Kernel/PerCoreTimerEntry.lean
 run_check "INVARIANT" rg -n -U '^        let post := activateThreadOnCore \(CoreDispatch\.settleResidencyOnCore mid c\) c\n        \(\(rescheduleEntryPokes pending post\.scheduler\.reschedulePending c, ' SeLe4n/Kernel/PerCoreRescheduleEntry.lean
 run_check "INVARIANT" rg -n -U '^          let pending := mid\.scheduler\.reschedulePending\n          let post := activateThreadOnCore \(CoreDispatch\.settleResidencyOnCore mid c\) c\n          \(\(\(pending0\.raised pending\)\.union \(pending\.raised post\.scheduler\.reschedulePending\),$' SeLe4n/Kernel/FaultEntry.lean
-run_check "INVARIANT" rg -n -U '^        let tag := Architecture\.fpAccessTagOnCore st c live\n        let switched := Architecture\.fpAccessStateOnCore st c live\n        let ctx := Architecture\.fpLoadedContext switched c$' SeLe4n/Kernel/FaultEntry.lean
+run_check "INVARIANT" rg -n -U '^        let tag := Architecture\.fpAccessTagOnCore st c\n        let switched := Architecture\.fpAccessStateOnCore st c\n        let ctx := Architecture\.fpLoadedContext switched c$' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n -U '^    applyFpAccessTag tag ctx\n    Concurrency\.fireRaisedReschedules raised$' SeLe4n/Kernel/FaultEntry.lean
 # WS-ZA ZA6.31: the fault, unknown-syscall and FP/SIMD access entries take
 # ZA3.1's form: the raw core id decoded once, the restore target's parts, the
