@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 83 holds in 72 entries. -/
+/-- 58 holds in 55 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.ofFn.go._redArg",
       callee := "Array.push", count := 1 }
@@ -66,20 +66,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
       callee := "SeLe4n.Kernel.interruptEntryStepImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
-      callee := "SeLe4n.Kernel.markCandidacyGainFor", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
-      callee := "SeLe4n.Kernel.markKeyChangeParts", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
-      callee := "SeLe4n.Kernel.markQueuedOrCurrent", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
-      callee := "SeLe4n.Model.SystemState.releasePlaceImpl", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
-      callee := "SeLe4n.Model.SystemState.updateSchedContextImpl._at_.SeLe4n.Kernel.overflowOneRoutedArm.spec_0", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.overflowedRoutedArm",
-      callee := "SeLe4n.Model.SystemState.releasePlaceImpl", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.overflowedRoutedArm",
-      callee := "SeLe4n.Model.SystemState.updateSchedContextImpl._at_.SeLe4n.Kernel.overflowOneRoutedArm.spec_0", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
@@ -92,18 +78,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Kernel.perCoreTimerTickPost", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
-      callee := "SeLe4n.Kernel.markKeyChangeFrom", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
-      callee := "SeLe4n.Kernel.storeDonationHeadPopImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
-      callee := "SeLe4n.Kernel.storeTcbBindingWords", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.returnUnheldSchedContextWord",
-      callee := "SeLe4n.Kernel.markKeyChangeFrom", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.returnUnheldSchedContextWord",
-      callee := "SeLe4n.Kernel.storeDonationHeadPopImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.returnUnheldSchedContextWord",
-      callee := "SeLe4n.Kernel.storeTcbBindingWords", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedSyscallFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
@@ -154,10 +128,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.invocationRoutedArm",
       callee := "SeLe4n.Kernel.unmapPageStateInPlace", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
-      callee := "SeLe4n.Model.SystemState.releaseRemoveAnywhere", count := 2 }
-  , { kind := "state", caller := "SeLe4n.Kernel.overflowedRoutedArm",
-      callee := "SeLe4n.Model.SystemState.releaseRemoveAnywhere", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
       callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
@@ -168,10 +138,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.replyArmWritten", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.requeueOutgoingOnCore",
       callee := "SeLe4n.Kernel.saveOutgoingContextOnCoreImpl", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
-      callee := "SeLe4n.Kernel.storeReturnedContextWords", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.returnUnheldSchedContextWord",
-      callee := "SeLe4n.Kernel.storeReturnedContextWords", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.startInitialThreadOnCore",
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.startInitialThreadOnCore.spec_0", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",

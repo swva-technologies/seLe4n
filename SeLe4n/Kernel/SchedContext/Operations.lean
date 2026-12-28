@@ -830,6 +830,43 @@ and the resume tail. -/
           (configuredSchedContext budget period extraRefills badge flags st.machine.timer keep sc)
       | none => stStored
 
+/-- A context rewritten in its slot leaves every TCB lookup as it was, with no
+premise on the table: the slot held a context, and holds one after. -/
+theorem updateSchedContext_getTcb?_any (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (f : SchedContext → SchedContext) (tid : SeLe4n.ThreadId) :
+    (st.updateSchedContext scId f).getTcb? tid = st.getTcb? tid := by
+  unfold SystemState.updateSchedContext
+  split
+  · next sc h _ =>
+    have hO := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp h
+    unfold SystemState.rewriteObject SystemState.getTcb?
+    dsimp only
+    rw [ObjectStore.getElem?_insert']
+    by_cases hk : scId.toObjId = tid.toObjId
+    · rw [ite_eq_left (beq_iff_eq.mpr hk), ← hk, hO]
+    · rw [ite_eq_right (fun e => hk (beq_iff_eq.mp e))]
+  · rfl
+
+/-- The configure's writes for a context with a bound thread, with what they
+read of the pre-state handed in: whether the context keeps its head, the
+thread's home core, the clock and the thread's budget eligibility before the
+reset (`markCandidacyGainFor`'s pre-state read).  Out of line, so those are
+read before the first write and the pre-state is not held across the writes. -/
+@[noinline] def schedContextConfigureBoundWrites (st : SystemState) (vScId : ValidObjId)
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (sc : SchedContext)
+    (boundTid : SeLe4n.ThreadId) (keep : Bool) (home : Concurrency.CoreId) (timer : UInt64)
+    (preBudget : Bool) : SystemState :=
+  let scIdTyped : SchedContextId := ⟨vScId.val.word⟩
+  let stStored := ((purgeReplenishment st scIdTyped).updateSchedContext
+    (SchedContextId.ofObjId vScId.val)
+    (configuredSchedContext budget period extraRefills badge flags timer keep)).releasePlace
+      home scIdTyped
+  match stStored.getTcb? boundTid with
+  | some _ =>
+    configureResumeBound (markCandidacyGainFor stStored boundTid preBudget) boundTid
+      (configuredSchedContext budget period extraRefills badge flags timer keep sc)
+  | none => stStored
+
 /-- **WS-ZA ZA5.2**: the compiled `schedContextConfigurePerform`.  The bound
 thread is cased on before the store, so a context with no bound thread is
 rewritten with nothing else holding the entry's state or the context: the
@@ -849,18 +886,9 @@ across it). -/
         (SchedContextId.ofObjId vScId.val)
         (configuredSchedContext budget period extraRefills badge flags timer false)
     | some boundTid =>
-      let keep := configureKeepsHead st sc budget period
-      let home := determineTargetCore st boundTid
-      let stCleaned := purgeReplenishment st scIdTyped
-      let stStored0 := stCleaned.updateSchedContext (SchedContextId.ofObjId vScId.val)
-        (configuredSchedContext budget period extraRefills badge flags st.machine.timer keep)
-      let stStored := stStored0.releasePlace home scIdTyped
-      match stStored.getTcb? boundTid with
-      | some boundTcb =>
-        configureResumeBound (markCandidacyGainFor stStored boundTid
-            (hasSufficientBudget st boundTcb)) boundTid
-          (configuredSchedContext budget period extraRefills badge flags st.machine.timer keep sc)
-      | none => stStored
+      schedContextConfigureBoundWrites st vScId budget period extraRefills badge flags sc
+        boundTid (configureKeepsHead st sc budget period) (determineTargetCore st boundTid)
+        st.machine.timer (keyReadBudget st boundTid)
 
 @[csimp] theorem schedContextConfigurePerform_eq_impl :
     @schedContextConfigurePerform = @schedContextConfigurePerformImpl := by
@@ -877,6 +905,11 @@ across it). -/
       rw [hK]
     | some b =>
       dsimp only
+      unfold schedContextConfigureBoundWrites keyReadBudget
+      dsimp only
+      rw [SystemState.releasePlace_getTcb?, updateSchedContext_getTcb?_any,
+        purgeReplenishment_getTcb?]
+      cases st.getTcb? b <;> rfl
 
 /-- **WS-ZA ZA5.2**: an admitted configure succeeds, and its state is the
 perform's. -/

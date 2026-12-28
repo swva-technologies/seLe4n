@@ -85,6 +85,34 @@ noncomputable def returnUnheldSchedContextResolved (st : SystemState) (scId : Se
   | .error e => .error e
   | .ok newOwner? => returnUnheldSchedContext st scId owner newOwner?
 
+/-- The unheld pop's binding write and key hook, the pre-write key handed in
+as words.  Out of line, so each arm of the pop runs one copy. -/
+@[noinline] def returnUnheldBinding (st2 : SystemState) (scId : SeLe4n.SchedContextId)
+    (owner : SeLe4n.ThreadId) (outer : UInt64)
+    (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId) :
+    Except KernelError SystemState :=
+  match storeTcbBindingWords st2 owner scId.word outer with
+  | .error e => .error e
+  | .ok st3 => .ok (markKeyChangeRead st3 owner oPresent oBudget oPrio oDom)
+
+/-- The unheld pop's writes, with everything they read of the pre-state handed
+in as words: the popped frame (`storeDonationHeadPopWords`) and the owner's
+pre-write key (`markKeyChangeRead`).  Out of line, so those words are read
+before the first write and the pre-state is not held across the writes. -/
+@[noinline] def returnUnheldWrites (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (owner : SeLe4n.ThreadId) (outer : UInt64)
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64)
+    (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId) :
+    Except KernelError SystemState :=
+  match storeReturnedContextWords st scId owner.word pc with
+  | .error e => .error e
+  | .ok st1 =>
+    if !present then returnUnheldBinding st1 scId owner outer oPresent oBudget oPrio oDom
+    else
+    match storeDonationHeadPopWords scId true rid pc st1 with
+    | .error e => .error e
+    | .ok st2 => returnUnheldBinding st2 scId owner outer oPresent oBudget oPrio oDom
+
 /-- `returnUnheldSchedContext` with the outer caller as its word (`0`: none), so
 no `Option` of it is built. -/
 def returnUnheldSchedContextWord (st : SystemState) (scId : SeLe4n.SchedContextId)
@@ -103,15 +131,10 @@ def returnUnheldSchedContextWord (st : SystemState) (scId : SeLe4n.SchedContextI
     match donationHeadOf? st scId sc with
     | .error e => .error e
     | .ok head? =>
-      match storeReturnedContextWords st scId owner.word (donationHeadPrevCode head?) with
-      | .error e => .error e
-      | .ok st1 =>
-        match storeDonationHeadPop scId head? st1 with
-        | .error e => .error e
-        | .ok st2 =>
-          match storeTcbBindingWords st2 owner scId.word outer with
-          | .error e => .error e
-          | .ok st3 => .ok (markKeyChangeFrom st st3 owner)
+      returnUnheldWrites st scId owner outer
+        (donationHeadPresent head?) (donationHeadId head?) (donationHeadPrevCode head?)
+        (st.getTcb? owner).isSome (keyReadBudget st owner)
+        (keyReadPriority st owner) (keyReadDomain st owner)
   | none => .error .objectNotFound
 
 theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
@@ -132,15 +155,31 @@ theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedC
     cases donationHeadOf? st scId sc with
     | error e => rfl
     | ok head? =>
-      simp only [storeReturnedContextWords_eq, hS]
+      simp only [returnUnheldWrites, storeReturnedContextWords_eq, hS,
+        storeDonationHeadPop_eq_words, markKeyChangeFrom_eq_read]
       generalize storeObject scId.toObjId _ st = r1
       rcases r1 with e | ⟨⟨⟩, st1⟩
       · rfl
       simp only
-      generalize storeDonationHeadPop scId head? st1 = r2
+      have hPop : (match storeDonationHeadPopWords scId (donationHeadPresent head?)
+            (donationHeadId head?) (donationHeadPrevCode head?) st1 with
+          | .error e => .error e
+          | .ok st2 => returnUnheldBinding st2 scId owner outer (st.getTcb? owner).isSome
+              (keyReadBudget st owner) (keyReadPriority st owner) (keyReadDomain st owner)) =
+          (if !donationHeadPresent head? then returnUnheldBinding st1 scId owner outer
+              (st.getTcb? owner).isSome (keyReadBudget st owner) (keyReadPriority st owner)
+              (keyReadDomain st owner)
+           else match storeDonationHeadPopWords scId true (donationHeadId head?)
+               (donationHeadPrevCode head?) st1 with
+             | .error e => .error e
+             | .ok st2 => returnUnheldBinding st2 scId owner outer (st.getTcb? owner).isSome
+                 (keyReadBudget st owner) (keyReadPriority st owner) (keyReadDomain st owner)) := by
+        cases donationHeadPresent head? <;> rfl
+      rw [← hPop]
+      generalize storeDonationHeadPopWords scId _ _ _ st1 = r2
       rcases r2 with e | st2
       · rfl
-      simp only
+      simp only [returnUnheldBinding]
       simp only [storeTcbBindingWords_eq]
       cases lookupTcb st2 owner with
       | none => rfl
@@ -211,6 +250,82 @@ theorem severUnheldSchedContext_eq_store (st : SystemState) (scId : SeLe4n.Sched
   split
   · next sc h => simp only [h, storeObjectPresent_eq]
   · next h => simp only [h]
+
+/-- The sever's writes, the popped frame handed in as words
+(`storeDonationHeadPopWords`).  Out of line, so the frame is read before the
+first write and not held across it. -/
+@[noinline] def severUnheldWrites (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64) : Except KernelError SystemState :=
+  match h : st.getSchedContext? scId with
+  | some sc =>
+    match storeObjectPresent scId.toObjId (.schedContext { sc with scReplyCode := pc })
+        st (SystemState.isSome_of_getSchedContext? h) with
+    | .error e => .error e
+    | .ok ((), st1) =>
+      if !present then .ok st1
+      else storeDonationHeadPopWords scId true rid pc st1
+  | none => .error .objectNotFound
+
+/-- The sever's writes written as the store they are (`storeObjectPresent_eq`). -/
+theorem severUnheldWrites_eq_store (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64) :
+    severUnheldWrites st scId present rid pc =
+      match st.getSchedContext? scId with
+      | some sc =>
+        match storeObject scId.toObjId (.schedContext { sc with scReplyCode := pc }) st with
+        | .error e => .error e
+        | .ok ((), st1) =>
+          if !present then .ok st1
+          else storeDonationHeadPopWords scId true rid pc st1
+      | none => .error .objectNotFound := by
+  unfold severUnheldWrites
+  split
+  · next sc h => simp only [h, storeObjectPresent_eq]
+  · next h => simp only [h]
+
+/-- `severUnheldSchedContext` as compiled: the popped frame read as words before
+the sever's first write (`severUnheldSchedContext_eq_impl`). -/
+def severUnheldSchedContextImpl (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (_newOwner? : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThreadCode != 0 then .error .illegalState
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => .error e
+    | .ok head? =>
+      severUnheldWrites st scId (donationHeadPresent head?) (donationHeadId head?)
+        (donationHeadPrevCode head?)
+  | none => .error .objectNotFound
+
+@[csimp] theorem severUnheldSchedContext_eq_impl :
+    @severUnheldSchedContext = @severUnheldSchedContextImpl := by
+  funext st scId newOwner?
+  rw [severUnheldSchedContext_eq_store]
+  unfold severUnheldSchedContextImpl
+  cases h : st.getSchedContext? scId with
+  | none => rfl
+  | some sc =>
+    dsimp only
+    split; · rfl
+    cases donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok head? =>
+      dsimp only
+      rw [severUnheldWrites_eq_store, h]
+      simp only [storeDonationHeadPop_eq_words]
+      have hS : donationSeverSchedContext sc (head?.bind (fun p => p.2.prev)) =
+          { sc with scReplyCode := donationHeadPrevCode head? } := by
+        unfold donationSeverSchedContext donationHeadPrevCode
+        rcases head? with _ | ⟨rid, r⟩
+        · rfl
+        · simp only [Option.bind_some, Reply.prev, SeLe4n.ReplyId.linkCode_ofLinkCode]
+      rw [hS]
+      generalize storeObject _ _ st = r1
+      rcases r1 with e | ⟨⟨⟩, st1⟩
+      · rfl
+      · dsimp only
+        cases donationHeadPresent head? <;> rfl
 
 /-- **The sever, its outer caller resolved off the reply stack**
 (`replyStackOuterCaller?`), as the donation pop resolves it. -/
