@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "pins-final",
-      "commit_sha": "3dc60a234fbf56e85fd6c7fb5f818f2e9dd2d520",
-      "tree_sha": "4fac5b72e737b1f02e6ccfc445dd8d8755b7cac5",
-      "committed_at_utc": "2026-12-28T21:34:51+00:00"
+      "branch": "claude/project-thread-1iciw6",
+      "commit_sha": "6d4fcb58e177934c0d31d98ce940366a219006c6",
+      "tree_sha": "104b8b800fb9ec766f12d22d49412a4b495c1e85",
+      "committed_at_utc": "2026-12-28T21:33:06+00:00"
     }
   },
   "source_sync": {
@@ -24,7 +24,7 @@
     "declaration_count": 42335
   },
   "readme_sync": {
-    "version": "0.37.232",
+    "version": "0.37.233",
     "lean_toolchain": "v4.37.1",
     "production_files": 828,
     "production_loc": 694731,
