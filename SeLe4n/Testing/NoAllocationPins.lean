@@ -42,7 +42,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Platform.FFI.applyLedgerFrom", 26),
   ("bignum", "SeLe4n.WordVec.zero._redArg", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords", 1),
-  ("fresh", "SeLe4n.Kernel.Architecture.asidControlMakePoolRefusalAt", 2),
   ("fresh", "SeLe4n.Kernel.CarveRequest.objectW", 15),
   ("fresh", "SeLe4n.Kernel.Reply.empty", 1),
   ("fresh", "SeLe4n.Kernel.SchedContext.empty", 1),

@@ -632,7 +632,7 @@ def asidControlMakePoolPerformCode (parentCnode : SeLe4n.ObjId) (parentSlot : Se
       (.asidPool (asidControlPoolSlot st)) 1 st)]
 
 /-- `asidControlMakePoolRefusal` on the slots' words. -/
-def asidControlMakePoolRefusalAt (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe4n.Slot)
+@[inline] def asidControlMakePoolRefusalAt (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (st : SystemState) : KernelError :=
   asidControlMakePoolRefusal ⟨parentCnode, parentSlot⟩ ⟨dstCnode, dstSlot⟩ st
 
@@ -686,9 +686,10 @@ answers when it refuses, and `illegalState` when it admits.  seL4's checks run
 in its order: the table, the untyped capability and its derivations first, then
 the destination walk (`asidControlDstSlotK`), whose refusal is handed on where
 it is made; a destination that resolves is answered by the admission and the
-refusal read off words (`asidControlMakePoolAdmittedAt`,
-`asidControlMakePoolRefusalAt`, out of line), so no request and no refusal value
-is built (`asidControlMakePoolChecksRefusal_eq`). -/
+refusal read off words (`asidControlMakePoolAdmittedAt` out of line,
+`asidControlMakePoolRefusalAt` inline, so its refusal reaches the report as
+words, as the retype window's does), so no request and no refusal value is
+built (`asidControlMakePoolChecksRefusal_eq`). -/
 @[inline] def asidControlMakePoolChecksRefusal (parent : CSpaceAddr)
     (rootCap? : Option Capability) (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) :
     KernelError :=
