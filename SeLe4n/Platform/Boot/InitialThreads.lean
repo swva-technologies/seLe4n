@@ -785,9 +785,10 @@ theorem bootIdPool_holds (st : SystemState) {r : Nat × Nat} (hR : r.1 + r.2 ≤
   rw [bootIdPool_base hR, bootIdPool_size hR]
 
 /-- The boot's pools are the pools of its ranges, in order. -/
-theorem bootIdPools_toList (ranges : List (Nat × Nat)) (st : SystemState) :
-    (bootIdPools ranges st).toList = ranges.map (bootIdPool st) := by
-  rw [bootIdPools, bootIdPoolsInto_eq]; simp
+theorem bootIdPools_toList (ranges : List (Nat × Nat)) (st : SystemState)
+    (h : ranges.length < 2 ^ 32) :
+    (bootIdPools ranges st).toArray.toList = ranges.map (bootIdPool st) := by
+  rw [bootIdPools_toArray ranges st h]
 
 /-- **Every object the checked boot holds is a configured object or the boot
 VSpace root.** -/
@@ -933,7 +934,7 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
       (installRootServer config (installIrqNodes (irqNodeLineCount config) started)).state.objectIndex := by
     rw [linkBootCapabilities_fields]
   unfold SystemState.idPoolsCounted idPoolsFreeCount
-  rw [hPools, bootIdPools_toList]
+  rw [hPools, bootIdPools_toList _ _ (objIdRangesPlaced_length hPl)]
   by_cases hE : config.objIdRanges = []
   · rw [hE]; simpa using hLen
   rw [hIdx]
@@ -1113,7 +1114,8 @@ theorem bootFromPlatformCheckedStartedFor_untypedsPooled
     (installIrqNodes (irqNodeLineCount config) started)).state rp.1, ?_, ?_⟩
   · rw [linkBootCapabilities_state]
     show (bootIdPools config.objIdRanges _)[k]? = _
-    rw [bootIdPools_getElem?, hk]; rfl
+    rw [bootIdPools_getElem? _ _ (objIdRangesPlaced_length (config.wellFormed_objIdRangesPlaced
+      (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase))), hk]; rfl
   · have hPl := config.wellFormed_objIdRangesPlaced
       (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase)
     unfold objIdRangesPlaced at hPl

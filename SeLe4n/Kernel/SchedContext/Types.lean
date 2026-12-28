@@ -59,7 +59,7 @@ theorem word_eq_zero_iff (b : Budget) : b.word = 0 ↔ b.val = 0 := by
 
 end Budget
 
-instance : BEq Budget where
+noncomputable instance : BEq Budget where
   beq a b := a.word == b.word
 
 -- ============================================================================
@@ -99,7 +99,7 @@ theorem timeNat :
     fun _ _ => UInt64.toNat_inj.symm, timeAdd_toNat, timeSub_toNat, timeMin_toNat,
     fun _ => rfl, fun _ => rfl⟩
 
-instance : BEq Period where
+noncomputable instance : BEq Period where
   beq a b := a.word == b.word
 
 /-- **The least budget, and least period, a configure admits**, in ticks:
@@ -193,7 +193,7 @@ namespace ReplenishmentEntry
 
 end ReplenishmentEntry
 
-instance : BEq ReplenishmentEntry where
+noncomputable instance : BEq ReplenishmentEntry where
   beq a b := a.amount == b.amount && a.eligibleAt == b.eligibleAt
 
 -- ============================================================================
@@ -218,7 +218,16 @@ inductive ReplyStackLink where
   | frame (above : SeLe4n.ReplyId)
   /-- This frame **heads** the stack of the named scheduling context. -/
   | head (sc : SeLe4n.SchedContextId)
-deriving DecidableEq
+/-- Equality of reply-stack links, decided on the id each carries: inlined at
+each use, so no comparison is compiled on its own. -/
+@[inline] instance instDecidableEqReplyStackLink : DecidableEq ReplyStackLink := fun a b =>
+  match a, b with
+  | .frame x, .frame y =>
+    if h : x = y then isTrue (h ▸ rfl) else isFalse (fun e => h (by cases e; rfl))
+  | .head x, .head y =>
+    if h : x = y then isTrue (h ▸ rfl) else isFalse (fun e => h (by cases e; rfl))
+  | .frame _, .head _ => isFalse (fun e => by cases e)
+  | .head _, .frame _ => isFalse (fun e => by cases e)
 
 namespace ReplyStackLink
 
@@ -1266,7 +1275,7 @@ instance : BEq SchedContextBinding where
 
 /-- Manual BEq for SchedContext — field-wise comparison.
 Non-lawful due to List comparison semantics. -/
-instance : BEq SchedContext where
+noncomputable instance : BEq SchedContext where
   beq a b :=
     a.scId == b.scId && a.budget == b.budget && a.period == b.period &&
     a.badge == b.badge && a.sporadic == b.sporadic &&

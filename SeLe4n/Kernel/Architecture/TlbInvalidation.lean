@@ -71,7 +71,26 @@ inductive TlbInvalidation where
   | aside1 (asid : UInt16)
   /-- TLBI VALE1{IS,OS} — invalidate last-level only by VA + ASID. -/
   | vale1 (asid : UInt16) (vaddr : UInt64)
-  deriving DecidableEq
+
+/-- `TlbInvalidation`'s equality, for proofs only: the kernel compares no
+invalidations (the shootdown lanes hold their words), so it does not compile;
+the suites compare slot words (WS-KI KI4). -/
+noncomputable instance : DecidableEq TlbInvalidation := fun a b =>
+  match a, b with
+  | .vmalle1, .vmalle1 => isTrue rfl
+  | .vae1 x v, .vae1 x' v' =>
+    if h : x = x' ∧ v = v' then isTrue (by rw [h.1, h.2])
+    else isFalse (fun e => by cases e; exact h ⟨rfl, rfl⟩)
+  | .aside1 x, .aside1 x' =>
+    if h : x = x' then isTrue (by rw [h]) else isFalse (fun e => by cases e; exact h rfl)
+  | .vale1 x v, .vale1 x' v' =>
+    if h : x = x' ∧ v = v' then isTrue (by rw [h.1, h.2])
+    else isFalse (fun e => by cases e; exact h ⟨rfl, rfl⟩)
+  | .vmalle1, .vae1 .. | .vmalle1, .aside1 .. | .vmalle1, .vale1 ..
+  | .vae1 .., .vmalle1 | .vae1 .., .aside1 .. | .vae1 .., .vale1 ..
+  | .aside1 .., .vmalle1 | .aside1 .., .vae1 .. | .aside1 .., .vale1 ..
+  | .vale1 .., .vmalle1 | .vale1 .., .vae1 .. | .vale1 .., .aside1 .. =>
+    isFalse (fun e => by cases e)
 
 /-- `TlbInvalidation`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/

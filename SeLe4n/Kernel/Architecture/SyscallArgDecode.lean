@@ -217,7 +217,14 @@ structure CNodeOpArgs where
   destDepth : Nat
   srcIndex  : CPtr
   srcDepth  : Nat
-  deriving DecidableEq
+
+/-- Equality of `CNodeOpArgs`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqCNodeOpArgs : DecidableEq CNodeOpArgs := fun x y =>
+  decidable_of_iff (x.destIndex = y.destIndex ∧ x.destDepth = y.destDepth ∧
+      x.srcIndex = y.srcIndex ∧ x.srcDepth = y.srcDepth) (by
+    cases x; cases y; simp)
 
 /-- Per-syscall argument structure for `cspaceCopy`: the two slots and the
 rights mask, seL4's `seL4_CNode_Copy` `rights` (the copy's rights are the
@@ -225,7 +232,13 @@ source's masked by it, `maskCapRights`).
     Register mapping: as `CNodeOpArgs`, then overflow slot 0 = the rights. -/
 structure CSpaceCopyArgs extends CNodeOpArgs where
   rights : AccessRightSet
-  deriving DecidableEq
+
+/-- Equality of `CSpaceCopyArgs`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqCSpaceCopyArgs : DecidableEq CSpaceCopyArgs := fun x y =>
+  decidable_of_iff (x.toCNodeOpArgs = y.toCNodeOpArgs ∧ x.rights = y.rights) (by
+    cases x; cases y; simp)
 
 /-- Per-syscall argument structure for `cspaceMove`: the two slots.  seL4's
 `seL4_CNode_Move` takes no rights. -/
@@ -236,7 +249,13 @@ badge, seL4's `seL4_CNode_Mint` `badge` (its `capData`, `updateCapData`).
     Register mapping: as `CSpaceCopyArgs`, then overflow slot 1 = the badge. -/
 structure CSpaceMintArgs extends CSpaceCopyArgs where
   badge : Badge
-  deriving DecidableEq
+
+/-- Equality of `CSpaceMintArgs`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqCSpaceMintArgs : DecidableEq CSpaceMintArgs := fun x y =>
+  decidable_of_iff (x.toCSpaceCopyArgs = y.toCSpaceCopyArgs ∧ x.badge = y.badge) (by
+    cases x; cases y; simp)
 
 /-- Per-syscall argument structure for `mintReplyCap`: two slots of the invoked
 CNode, the reply object's capability and the empty slot the reply capability
@@ -2091,6 +2110,23 @@ words, the last two the caller's overflow slots 0 and 1 (at the entry). -/
            nodeOffset := windowWordOf r4
            numObjects := windowWordOf r5 }
   | none => .error .invalidTypeTag
+
+/-- **A decoded retype's window offset and object count are at most the window
+bound** (`windowWordOf`), so each is its own 64-bit word. -/
+theorem decodeUntypedRetypeArgsBy_window_le {get : MsgRegReader} {args : UntypedRetypeArgs}
+    (h : decodeUntypedRetypeArgsBy get = .ok args) :
+    args.nodeOffset ≤ windowWordBound ∧ args.numObjects ≤ windowWordBound := by
+  have hW : ∀ w, windowWordOf w ≤ windowWordBound := by
+    intro w; unfold windowWordOf; split
+    · next hl => exact Nat.le_of_lt ((wordLtNat_iff w windowWordBound).mp hl)
+    · exact Nat.le_refl _
+  unfold decodeUntypedRetypeArgsBy at h
+  simp only [bind, Except.bind] at h
+  repeat (split at h; · cases h)
+  split at h
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    rw [← h]; exact ⟨hW _, hW _⟩
+  · cases h
 
 theorem decodeUntypedRetypeArgs_eq_by (layout : SyscallRegisterLayout)
     (regs : RegisterFile) (w0 w1 : UInt64) (decoded : SyscallDecodeResult)

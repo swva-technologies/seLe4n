@@ -1766,8 +1766,9 @@ def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
     config.bootVSpaceRoot.all (fun v => decide (0 < v.id.toNat ∧ v.id.toNat < maxObjects))
 
 /-- **WS-SX SX53.1 (D87): the sixteenth `wellFormed` conjunct — the id ranges
-    are placed.**  No two ranges meet; the ranges, the idle threads, the
-    interrupt nodes and the boot VSpace root fit the object table
+    are placed.**  They number fewer than `2 ^ 32`, the count an id pools
+    value holds (`IdPools.size_lt`); no two ranges meet; the ranges, the idle
+    threads, the interrupt nodes and the boot VSpace root fit the object table
     (`maxObjects`), so the boot's objects and free ids do
     (`bootFromPlatformCheckedStartedFor_idPoolsCounted`); no range holds the
     sentinel, an idle thread's id, an interrupt node's or the boot VSpace
@@ -1777,7 +1778,8 @@ def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
     the boot gives a label lies in one of them.  A configuration with no range
     admits no retype, so its objects need none. -/
 def objIdRangesPlaced (config : PlatformConfig) : Bool :=
-  extentsPairwiseDisjoint config.objIdRanges &&
+  decide (config.objIdRanges.length < 2 ^ 32) &&
+    extentsPairwiseDisjoint config.objIdRanges &&
     decide (extentsTotalSize config.objIdRanges + SeLe4n.Kernel.Concurrency.numCores +
       InterruptLineSet.capacity + 1 ≤ maxObjects) &&
     config.objIdRanges.all (fun r =>
@@ -1791,6 +1793,14 @@ def objIdRangesPlaced (config : PlatformConfig) : Bool :=
     (config.objIdRanges.isEmpty ||
       (labelledBootObjIds config).all fun x => config.objIdRanges.any fun r => objIdInRange r x) &&
     bootObjIdsIndexed config
+
+/-- A placed configuration names fewer than `2 ^ 32` ranges, the count an id
+pools value holds (`IdPools.size_lt`). -/
+theorem objIdRangesPlaced_length {config : PlatformConfig}
+    (h : objIdRangesPlaced config = true) : config.objIdRanges.length < 2 ^ 32 := by
+  unfold objIdRangesPlaced at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.1.1.1.1.1
 
 /-- The sixteenth conjunct's diagnostic. -/
 def objIdRangePlacementBootError : String :=
@@ -5647,7 +5657,7 @@ theorem bootFromPlatformWithIdleThreads_currentThreadInActiveDomain (config : Pl
     unfold bootFromPlatformWithIdleThreads
     rw [foldl_installIdleThread_activeDomainOnCore, bootFromPlatform_scheduler_eq]
     exact (default_state_perCoreInitialized SeLe4n.Kernel.Concurrency.bootCoreId).2.2.2.1
-  simp only [SeLe4n.Kernel.currentThreadInActiveDomain, hCur.1, hCur.2, hAD]
+  simp only [SeLe4n.Kernel.currentThreadInActiveDomain, SystemState.getTcb?, hCur.1, hCur.2, hAD]
   rfl
 
 /-- **WS-SM SM4.G**: the idle-thread boot state satisfies the **full** scheduler
@@ -5692,7 +5702,7 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundleFull (config : P
     rw [hNil] at hMem
     exact (List.not_mem_nil hMem).elim
   · -- currentTimeSlicePositive (idle TCB timeSlice = 5 > 0)
-    simp only [SeLe4n.Kernel.currentTimeSlicePositive, hCur.1, hCur.2]
+    simp only [SeLe4n.Kernel.currentTimeSlicePositive, SystemState.getTcb?, hCur.1, hCur.2]
     decide
   · -- contextMatchesCurrent (machine.regs = default = idle.registerContext)
     exact SeLe4n.Kernel.contextMatchesCurrent_of_regs_eq hCur.1 hCur.2 (hRegs.trans rfl)
@@ -6213,7 +6223,7 @@ production boot are its two instances.
     trail.  Boot writes none of them: it installs objects,
     registers ASIDs, stores the idle threads, starts the initial threads and
     links the capabilities, and each of those is framed here. -/
-def bootQuiescentFieldsOffCdt (st : SystemState) : Prop :=
+noncomputable def bootQuiescentFieldsOffCdt (st : SystemState) : Prop :=
   st.tlb = (default : SystemState).tlb ∧
   st.tlbShootdown = (default : SystemState).tlbShootdown ∧
   st.perCoreTlb = (default : SystemState).perCoreTlb ∧
@@ -6222,7 +6232,7 @@ def bootQuiescentFieldsOffCdt (st : SystemState) : Prop :=
 
 /-- ...and, until `linkBootCapabilities` links the capabilities, the
     capability derivation tree. -/
-def bootQuiescentFields (st : SystemState) : Prop :=
+noncomputable def bootQuiescentFields (st : SystemState) : Prop :=
   st.cdt = (default : SystemState).cdt ∧ bootQuiescentFieldsOffCdt st
 
 /-- **WS-ZA ZA5.4**: what the proof-layer bundle reads of a booted state's
@@ -8910,7 +8920,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero
     is read off it directly: its capabilities are not yet in the derivation
     tree, which the bundle requires (`CapTreeShape`), so the bundle is read
     off the linked shape it is taken to (`linkBootCapabilities_bootLinkedShape`). -/
-def bootStartShape (ist : IntermediateState) : Prop :=
+noncomputable def bootStartShape (ist : IntermediateState) : Prop :=
   (∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
     ist.state.objects[oid]? = some obj → bootObjectShape obj) ∧
   bootQuiescentFields ist.state ∧
@@ -8930,7 +8940,7 @@ def bootStartShape (ist : IntermediateState) : Prop :=
     the objects read off their derivation links and the empty tree replaced by
     a sound one (`bootDerivationTreeSound`): the shape `linkBootCapabilities`
     takes a boot-shaped state to. -/
-def bootLinkedShape (ist : IntermediateState) : Prop :=
+noncomputable def bootLinkedShape (ist : IntermediateState) : Prop :=
   (∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
     ist.state.objects[oid]? = some obj → bootObjectShapeOffLinks obj) ∧
   bootQuiescentFieldsOffCdt ist.state ∧
@@ -8970,7 +8980,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     · unfold currentThreadValid; rw [hCur]; trivial
     · intro tid hMem
       obtain ⟨t, hObj, hPos, _⟩ := hRunnableTcb tid hMem
-      simp only [hObj]
+      simp only [SystemState.getTcb?, hObj]
       exact hPos
     · unfold currentTimeSlicePositive; rw [hCur]; trivial
     · unfold contextMatchesCurrent; rw [hCur]; trivial
@@ -8979,7 +8989,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       exact ⟨t, hObj⟩
     · intro tid hMem
       obtain ⟨t, hObj, _, hPrio⟩ := hQueue tid hMem
-      simp only [hObj]
+      simp only [SystemState.getTcb?, hObj]
       rw [hPrio]
     · unfold domainTimeRemainingPositive
       rw [hSch]
@@ -9027,7 +9037,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     exact ⟨empty_sorted, empty_sizeConsistent⟩
   · intro tid hMem
     obtain ⟨t, hObj, _, hPrio⟩ := hQueue tid hMem
-    simp only [hObj]
+    simp only [SystemState.getTcb?, hObj]
     exact hPrio
 
 -- ============================================================================
@@ -9122,7 +9132,7 @@ theorem emptyBoot_bootLinkedShape :
 theorem emptyBoot_proofLayerInvariantBundle :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
       (bootFromPlatform { initialObjects := [] }).state :=
-  have hP : (bootFromPlatform { initialObjects := [] }).state.idPools = #[] := rfl
+  have hP : (bootFromPlatform { initialObjects := [] }).state.idPools = IdPools.empty := rfl
   proofLayerInvariantBundle_of_bootLinkedShape _ emptyBoot_bootLinkedShape
     (fun _ _ hp => by rw [hP] at hp; simp at hp)
     ⟨fun _ _ _ _ hp => by rw [hP] at hp; simp at hp, fun _ _ hp => by rw [hP] at hp; simp at hp,
@@ -9132,7 +9142,7 @@ theorem emptyBoot_proofLayerInvariantBundle :
       rw [hP]
       have := bootFromPlatform_objectIndex_length_le ({ initialObjects := [] } : PlatformConfig)
       simp only [List.length_nil] at this
-      simp only [List.map_nil, List.sum_nil]
+      simp only [IdPools.empty_toArray, Array.toList_empty, List.map_nil, List.sum_nil]
       unfold maxObjects; omega)
     (fun x hx => by
       have hO := ((bootFromPlatform { initialObjects := [] }).hLifecycleConsistent.index x).mp hx

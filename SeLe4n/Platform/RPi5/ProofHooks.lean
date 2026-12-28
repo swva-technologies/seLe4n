@@ -130,7 +130,7 @@ private theorem registerContextStable_writeRegister_contextMatch
     contextMatchesCurrent (writeRegisterState reg value st) := by
   -- registerContextStableCheck examines post-state; writeRegisterState only changes regs
   -- When check passes for some tid / .tcb tcb case, the && chain has regs == ctx as first conjunct
-  unfold contextMatchesCurrent; simp only [writeRegisterState]
+  unfold contextMatchesCurrent SystemState.getTcb?; simp only [writeRegisterState]
   match hCurr : (st.scheduler.currentOnCore bootCoreId) with
   | none => simp
   | some tid =>

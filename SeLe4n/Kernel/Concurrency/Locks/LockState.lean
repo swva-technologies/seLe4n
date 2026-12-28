@@ -49,7 +49,7 @@ this table.
 * The refinement lift, `LockState.applySeq_unheld_key_refines`, lives in
   `Locks/Refinement.lean` with the bridges it lifts (that file is staged with
   them; nothing here depends on it): the trace a bracket applies to one key is
-  an `RwLockOp` list, and `queuedRwLock_refines_rwLockSpec` already covers
+  an `RwLockOp` list, and `RwLockState.refined_by_queuedRwLock` already covers
   every such list, so the deployed `QueuedRwLock` refines the ghost key by key
   with no change to that file.
 
@@ -76,12 +76,12 @@ def LockState : Type := LockKey → RwLockState
 namespace LockState
 
 /-- Every lock free: the state every entry starts in and ends in. -/
-def unheld : LockState := fun _ => RwLockState.unheld
+noncomputable def unheld : LockState := fun _ => RwLockState.unheld
 
 @[simp] theorem unheld_apply (k : LockKey) : unheld k = RwLockState.unheld := rfl
 
 /-- Point update. -/
-def update (L : LockState) (k : LockKey) (f : RwLockState → RwLockState) : LockState :=
+noncomputable def update (L : LockState) (k : LockKey) (f : RwLockState → RwLockState) : LockState :=
   fun k' => if k' = k then f (L k) else L k'
 
 @[simp] theorem update_self (L : LockState) (k : LockKey) (f : RwLockState → RwLockState) :
@@ -93,7 +93,7 @@ def update (L : LockState) (k : LockKey) (f : RwLockState → RwLockState) : Loc
   unfold update; rw [ite_eq_right h]
 
 /-- Advance one key by one `RwLockOp` — the ghost's only primitive. -/
-def applyOp (L : LockState) (k : LockKey) (op : RwLockOp) : LockState :=
+noncomputable def applyOp (L : LockState) (k : LockKey) (op : RwLockOp) : LockState :=
   L.update k (·.applyOp op)
 
 @[simp] theorem applyOp_self (L : LockState) (k : LockKey) (op : RwLockOp) :
@@ -103,15 +103,15 @@ def applyOp (L : LockState) (k : LockKey) (op : RwLockOp) : LockState :=
     L.applyOp k op k' = L k' := update_ne L _ h
 
 /-- Acquire key `k` in mode `m` on behalf of core `c`. -/
-def acquire (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : LockState :=
+noncomputable def acquire (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : LockState :=
   L.applyOp k (m.toAcquireOp c)
 
 /-- Release it. -/
-def release (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : LockState :=
+noncomputable def release (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : LockState :=
   L.applyOp k (m.toReleaseOp c)
 
 /-- Withdraw a queued request for it. -/
-def cancel (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : LockState :=
+noncomputable def cancel (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : LockState :=
   L.applyOp k (m.toCancelOp c)
 
 /-- Core `c` holds key `k` in mode `m`. -/
@@ -170,21 +170,21 @@ noncomputable def cancelOps (c : CoreId) (pairs : List (LockKey × AccessMode)) 
 
 /-- The 2PL growing phase: acquire in input order (the caller passes
 `lockAcquireSequence`). -/
-def acquireAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
+noncomputable def acquireAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
   pairs.foldl (fun L p => L.acquire c p.fst p.snd) L
 
 /-- The release half of the shrinking phase (the caller passes the sequence
 reversed). -/
-def releaseAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
+noncomputable def releaseAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
   pairs.foldl (fun L p => L.release c p.fst p.snd) L
 
 /-- The withdrawal half. -/
-def cancelAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
+noncomputable def cancelAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
   pairs.foldl (fun L p => L.cancel c p.fst p.snd) L
 
 /-- The shrinking phase: withdraw, then release, so a withdrawal lands before
 any promotion a release triggers can see the withdrawn request. -/
-def unwindAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
+noncomputable def unwindAll (c : CoreId) (pairs : List (LockKey × AccessMode)) (L : LockState) : LockState :=
   releaseAll c pairs (cancelAll c pairs L)
 
 @[simp] theorem acquireAll_nil (c : CoreId) (L : LockState) : acquireAll c [] L = L := rfl

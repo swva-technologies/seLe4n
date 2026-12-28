@@ -364,7 +364,7 @@ has one word to box, not one per branch. -/
     **Read-only:** structural — return type contains no `SystemState`, so
     Lean's type system forbids state modification. See
     `ipcBufferReadMr_reads_only_caller_tcb` for the NI witness. -/
-def ipcBufferReadMr (st : SystemState) (tid : ThreadId) (idx : Nat)
+noncomputable def ipcBufferReadMr (st : SystemState) (tid : ThreadId) (idx : Nat)
     : Except IpcBufferReadError UInt64 :=
   if idx ≥ maxOverflowSlots then
     .error .overflowIndexOutOfRange

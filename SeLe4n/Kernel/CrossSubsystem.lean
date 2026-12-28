@@ -546,7 +546,12 @@ inductive StateField where
   | physicalWritesDrained
   | declassificationAudit
   | declassificationRefusals
-  deriving DecidableEq
+
+/-- Equality of `StateField`s, decided on constructor indices, for proofs only: no
+kernel code compares two, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqStateField : DecidableEq StateField := fun x y =>
+  decidable_of_iff (x.ctorIdx = y.ctorIdx) (by cases x <;> cases y <;> simp [StateField.ctorIdx])
 
 /-- V6-A2 + Z9-E: Field read-sets for each cross-subsystem predicate.
     Each entry maps a predicate to the fields it inspects.
@@ -826,8 +831,7 @@ theorem SystemState.eq_of_fieldEq_all (st st' : SystemState)
     h .scheduler, h .lifecycle,
     h .idPools, h .asidPools, h .globalVSpaceRoot,
     h .cdt,
-    h .tlb, h .tlbShootdown, Subsingleton.elim _ _, Subsingleton.elim _ _,
-    Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _,
+    h .tlb, h .tlbShootdown,
     h .perCoreTlb, h .perCoreICache, congrArg (·.code) (h .pendingIcacheMaintenance),
     congrArg (·.page) (h .pendingIcacheMaintenance), h .physicalWrites,
     h .physicalWritesDrained,

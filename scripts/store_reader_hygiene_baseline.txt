@@ -8,26 +8,26 @@
 
 ## Reader-side raw patterns (should-drop)
 
-raw_match_tcb            = 6
+raw_match_tcb            = 0
 raw_match_schedcontext   = 0
 raw_match_endpoint       = 0
 raw_match_notification   = 0
 raw_match_untyped        = 0
 raw_match_cnode          = 0
 raw_match_vspaceroot     = 0
-raw_match_total          = 6
+raw_match_total          = 0
 raw_match_unclassified   = 4
-store_read_spec          = 8576 (diagnostic)
+store_read_spec          = 8569 (diagnostic)
 store_write_spec         = 512 (diagnostic)
 
 ## Typed-helper adoption (should-grow)
 
-gettcb_adoption          = 4924
-getschedctx_adoption     = 1484
+gettcb_adoption          = 4933
+getschedctx_adoption     = 1485
 getendpoint_adoption     = 456
 getnotification_adoption = 315
 getuntyped_adoption      = 158
-getcnode_adoption        = 221
+getcnode_adoption        = 222
 getvspaceroot_adoption   = 211
 
 ## Writer-side wrapper adoption (should-grow)
@@ -69,12 +69,7 @@ store_write_code         = 0
 ## recorded but not enforced.
 ## The scalars below are derived from these rows.
 
-RAW_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|contextMatchesCurrent|tcb|1
-RAW_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|currentThreadInActiveDomain|tcb|1
-RAW_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|currentTimeSlicePositive|tcb|1
-RAW_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|effectiveParamsMatchRunQueue|tcb|1
-RAW_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|schedulerPriorityMatch|tcb|1
-RAW_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|timeSlicePositive|tcb|1
+
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/API.lean|receiveCompletesSignal_eq_views|4
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/API.lean|receiveCompletesSignal_lowEquivalent|9
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/API.lean|sendDropsMessage_eq_view|2
@@ -2808,19 +2803,13 @@ STORE_READ_SPEC_SITE=SeLe4n/Kernel/SchedContext/YieldLinkInvariant.lean|zero|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/CoreDispatch.lean|crossCoreSgiBody_remote_deboost_current|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/CoreDispatch.lean|crossCoreSgiBody_remote_deschedule|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/CoreDispatch.lean|mem_objectRuleSgis|1
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|contextMatchesCurrent|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|contextMatchesCurrent_of_regs_eq|1
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|currentThreadInActiveDomain|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|currentThreadValid|1
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|currentTimeSlicePositive|1
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|effectiveParamsMatchRunQueue|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|retypeTargetUnpaired|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|runnableThreadsAreTCBs|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|schedContextBindingConsistent|4
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|schedContextBindingRetypeReady|4
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|schedulerPriorityMatch|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|storeObject_establishes_schedContextBindingConsistent|3
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant.lean|timeSlicePositive|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant/PerCore.lean|budgetPositiveOnCore_bootCore_iff|3
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant/PerCore.lean|contextMatchesCurrentOnCore_bootCore_iff|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Invariant/PerCore.lean|currentBudgetPositiveOnCore_bootCore_iff|3
@@ -2884,7 +2873,7 @@ STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerTick.lean|ti
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerTick.lean|timerTickBudgetOnCore_notPreempted_getTcb?_tid_reg|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/PerCoreWake.lean|enqueueRunnableOnCore_objectsAgreeOffRunLinks_of_ready|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/PerCoreWake.lean|handleRescheduleSgiOnCore_notification_backward|2
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/Preservation.lean|contextMatchesCurrent_frame|3
+STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/Preservation.lean|contextMatchesCurrent_frame|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/Preservation.lean|refillSchedContext_noop|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/Preservation.lean|saveOutgoingContext_preserves_lookup_of_ne|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/Scheduler/Operations/Preservation.lean|saveOutgoingContext_preserves_schedContext_lookup|2
@@ -3728,25 +3717,25 @@ STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/SchedContext/ReleaseLinks.lean|releaseSet
 STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean|mapTcbAtCodeObjects|param|write|1
 STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean|spliceLinkObjects|param|write|1
 
-RAW_MATCH_TCB=6
+RAW_MATCH_TCB=0
 RAW_MATCH_SCHEDCONTEXT=0
 RAW_MATCH_ENDPOINT=0
 RAW_MATCH_NOTIFICATION=0
 RAW_MATCH_UNTYPED=0
 RAW_MATCH_CNODE=0
 RAW_MATCH_VSPACEROOT=0
-RAW_MATCH_TOTAL=6
+RAW_MATCH_TOTAL=0
 RAW_MATCH_UNCLASSIFIED=4
 STORE_READ_CODE=0
-STORE_READ_SPEC=8576
+STORE_READ_SPEC=8569
 STORE_WRITE_CODE=0
 STORE_WRITE_SPEC=512
-GETTCB_ADOPTION=4924
-GETSCHEDCTX_ADOPTION=1484
+GETTCB_ADOPTION=4933
+GETSCHEDCTX_ADOPTION=1485
 GETENDPOINT_ADOPTION=456
 GETNOTIFICATION_ADOPTION=315
 GETUNTYPED_ADOPTION=158
-GETCNODE_ADOPTION=221
+GETCNODE_ADOPTION=222
 GETVSPACEROOT_ADOPTION=211
 STOREOBJECTCHECKED_ADOPTION=20
 SENTINEL_CHECK_DISPATCH=75

@@ -198,7 +198,14 @@ structure SyscallReturnFrame where
   x3 : UInt64 := 0
   x4 : UInt64 := 0
   x5 : UInt64 := 0
-  deriving DecidableEq
+
+/-- Equality of `SyscallReturnFrame`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqSyscallReturnFrame : DecidableEq SyscallReturnFrame := fun x y =>
+  decidable_of_iff (x.x0 = y.x0 ∧ x.x1 = y.x1 ∧ x.x2 = y.x2 ∧ x.x3 = y.x3 ∧ x.x4 = y.x4 ∧
+      x.x5 = y.x5) (by
+    cases x; cases y; simp)
 
 /-- `SyscallReturnFrame`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -473,7 +480,7 @@ theorem _root_.SeLe4n.RegisterFile.stageReturnFrame_reads_back
 /-- Stage a return frame into a TCB's saved register context — the single
 record update every staging site goes through (`registerContext` moves,
 all 25 other TCB fields definitionally unchanged). -/
-def _root_.SeLe4n.Model.TCB.withReturnFrame (tcb : TCB) (f : SyscallReturnFrame) : TCB :=
+@[inline] def _root_.SeLe4n.Model.TCB.withReturnFrame (tcb : TCB) (f : SyscallReturnFrame) : TCB :=
   { tcb with registerContext := tcb.registerContext.stageReturnFrame f }
 
 /-- The fields the IPC and scheduler invariants read, pinned unchanged.
@@ -582,13 +589,13 @@ the witnessed lookup around `rewriteObject`, whose bookkeeping-neutrality is a
 theorem, so the staging cannot register, unregister or re-kind anything — and
 the identity where the thread resolves to no TCB, which is the totality
 posture stated above (`writeReturnFrameToTcb_id_when_not_tcb`). -/
-def writeReturnFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def writeReturnFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
     (frame : SyscallReturnFrame) : SystemState :=
   st.updateTcb tid (·.withReturnFrame frame)
 
 /-- **WS-ZA ZA4.7**: the delivery write — `writeReturnFrameToTcb` that also
 drops the delivered message (`TCB.withDeliveredFrame`), one `updateTcb`. -/
-def writeDeliveredFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def writeDeliveredFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
     (frame : SyscallReturnFrame) : SystemState :=
   st.updateTcb tid (·.withDeliveredFrame frame)
 
@@ -1836,7 +1843,14 @@ structure FaultRestartFrame where
   x5 : UInt64 := 0
   x6 : UInt64 := 0
   x7 : UInt64 := 0
-  deriving DecidableEq
+
+/-- Equality of `FaultRestartFrame`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqFaultRestartFrame : DecidableEq FaultRestartFrame := fun x y =>
+  decidable_of_iff (x.pc = y.pc ∧ x.sp = y.sp ∧ x.lr = y.lr ∧ x.x0 = y.x0 ∧ x.x1 = y.x1 ∧
+      x.x2 = y.x2 ∧ x.x3 = y.x3 ∧ x.x4 = y.x4 ∧ x.x5 = y.x5 ∧ x.x6 = y.x6 ∧ x.x7 = y.x7) (by
+    cases x; cases y; simp)
 
 namespace FaultRestartFrame
 

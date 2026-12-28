@@ -889,7 +889,7 @@ private def runCSpaceWalkFootprintChecks : IO Unit := do
       (SeLe4n.Kernel.Concurrency.lockSet_untypedRetype ⟨3⟩ rootId rootId
         (SeLe4n.ObjId.ofNat 12) (fun _ => epKey) rootId .cnode 1).pairs))
   -- 2. The declaration is REFUSED above the ceiling (PR #892 review round 4).
-  --    `maxLockSetSize` is the premise `boundedWait_under_2pl` and the WCRT
+  --    `maxLockSetSize` is the premise `KernelExecution.boundedWait_under_2pl` and the WCRT
   --    surface are stated at, and a walk reads one key per level, so a CSpace
   --    deeper than the ladder carries declares `none` -- the bracket's fallback
   --    runs exactly as before the footprint existed -- rather than a footprint
@@ -1035,13 +1035,16 @@ private def runSchedLockDomainChecks : IO Unit := do
   -- 8. On a valid core the proven bracket advances the ghost table by the
   --    declared footprint and hands it back.
   let outGood := (SeLe4n.Kernel.rescheduleBracket 1).run st
-  let ghost := (SeLe4n.Kernel.rescheduleBracket 1).runGhost c1
-    ⟨st, SeLe4n.Kernel.Concurrency.LockState.unheld⟩
+  -- The proven bracket's lock half is the declared footprint's trace
+  -- (`BracketSpec.runGhost_locks`), its kernel half the executed step
+  -- (`BracketSpec.runGhost_kernel`, `rfl`); the footprint is proof-only, so
+  -- the trace is run here from the declared lock set itself.
+  let ghostLocks := SeLe4n.Kernel.Concurrency.LockState.bracketDeclared c1
+    (SeLe4n.Kernel.declaredLockSetForReschedule 1 st)
+    SeLe4n.Kernel.Concurrency.LockState.unheld
   assertBool "the proven bracket hands the ghost table back all-free"
     (SeLe4n.Kernel.Concurrency.allCores.all (fun c =>
-      decide (ghost.2.locks (.runQueue c) = SeLe4n.Kernel.Concurrency.RwLockState.unheld)))
-  assertBool "the proven bracket's kernel half is the executed one's"
-    (decide (ghost.2.kernel.scheduler.currentOnCore c1 = outGood.2.scheduler.currentOnCore c1))
+      decide (ghostLocks (.runQueue c) = SeLe4n.Kernel.Concurrency.RwLockState.unheld)))
   -- 9. The bracket's committed state is the step's — bracketing changes the
   --    ghost table, never the transition.
   assertBool "the bracketed reschedule commits the verified step's scheduler state"

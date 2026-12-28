@@ -118,7 +118,7 @@ import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 -- WS-SM SM2.D: TicketLock refinement bridge between the Lean abstract
 -- state and the Rust two-u64 concrete representation.  Defines
 -- `ticketLockSim` and exports the F-01 anchor theorem
--- `rust_ticketLock_refines_lean` for the SM2.D.7 lockPrimitives
+-- `TicketLockState.refined_by_rust_ticketLock` for the SM2.D.7 lockPrimitives
 -- aggregator.
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.Refinement
@@ -153,11 +153,11 @@ import SeLe4n.Kernel.Concurrency.PhaseTheoremManifest
 -- (`lockSet_acquired_in_order`, `lockSet_released_in_reverse`,
 -- `lockSet_atomic_under_2pl`, `withLockSet_invariant_preserved`) + SM3.C.11
 -- dynamic chain-walk machinery + 51-theorem SM3.C inventory + SM3.D
--- deadlock-freedom (`deadlockFreedom_under_2pl_and_ordering`,
--- `waitGraph_acyclic_under_2pl`, `boundedWait_under_2pl`) + 66-theorem
--- SM3.D inventory + SM3.E serializability (`serializability_under_2pl`
--- Theorem 2.1.10, `conflictGraph_acyclic`, `strictly_2pl_preserved`,
--- the SM3.E.5 commutativity lemmas, `singleCore_proof_preservation`
+-- deadlock-freedom (`KernelExecution.deadlockFreedom_under_2pl_and_ordering`,
+-- `waitGraph_acyclic_under_2pl`, `KernelExecution.boundedWait_under_2pl`) + 66-theorem
+-- SM3.D inventory + SM3.E serializability (`KernelTransitionInstance.serializability_under_2pl`
+-- Theorem 2.1.10, `conflictPrecedes_acyclic`, `KernelTransitionInstance.ofWithLockSet_followsStrict2PL`,
+-- the SM3.E.5 commutativity lemmas, `withLockSet_singleCore_proof_preservation`
 -- Corollary 2.1.11) + 111-theorem SM3.E inventory.
 -- Staged at SM3.C/D/E; SM5+ per-core scheduler integration is the first
 -- runtime exerciser.  Reachability: every `@[export]` body in the
@@ -167,7 +167,7 @@ import SeLe4n.Kernel.Concurrency.PhaseTheoremManifest
 import SeLe4n.Kernel.Concurrency.LockSet
 -- WS-RR RR7.18: size bounds for the STATE-RESOLVED lock footprints — the sets
 -- RR7.12's bracket actually acquires, as opposed to the argument-taking bases
--- `lockSetTransitions_within_bound` covers.  Staged rather than stated beside
+-- `maxLockSetSize_bounds_ipcLockSets` covers.  Staged rather than stated beside
 -- each footprint because the bounds cite `Locks/Deadlock.lean`, whose WCRT and
 -- deadlock models no kernel image links.
 import SeLe4n.Kernel.Concurrency.Locks.ResolvedFootprintBounds

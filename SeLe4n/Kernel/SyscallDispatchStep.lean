@@ -58,19 +58,20 @@ against a base that already carries them describe the state the action saw.
 
 Inlined into the entry (WS-ZA ZA3.2), so the entry reads each component of the
 result where it is computed and the nested tuple is never built. -/
-@[inline] def syscallDispatchCrossCoreStep (ctx : LabelingContext) (execCore : CoreId)
+@[inline] noncomputable def syscallDispatchCrossCoreStep (ctx : LabelingContext) (execCore : CoreId)
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
     (x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
-    (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
+    (Architecture.SyscallOutcome × PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   -- KSC-1: everything the commit reads of the pre-state is captured here, before
-  -- the dispatch consumes `st` — the caller, the reschedule flags (`numCores`
-  -- bits) and the shootdown record — so `st` is dead once the dispatch starts.
+  -- the dispatch consumes `st` — the caller and the reschedule flags (`numCores`
+  -- bits) — so `st` is dead once the dispatch starts.  The shootdown rounds the
+  -- commit posts are not part of the result: they sit in the executing core's
+  -- own lanes, which only its own commits write, and the entry reads them there
+  -- after the commit (`completeShootdownRounds`).
   let caller? := st.scheduler.currentOnCore execCore
   let pending0 := reschedulePendingSnapshot st
-  let gen0 := st.tlbShootdown.roundGeneration
   -- WS-SX SX36.2: whether the reply step may return the caller's lent context
   -- (a ReplyRecv by a caller on loan), read before the dispatch consumes `st`.
   let returnable := contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st caller?
@@ -93,10 +94,6 @@ result where it is computed and the nested tuple is never built. -/
       -- (`syscallDispatchCrossCoreStep_sgis_cover_diff`: the flags cover the old
       -- whole-index diff, which stays as the specification).
       ((outcome, pending0.raised st''.scheduler.reschedulePending,
-        Architecture.shootdownPostedTargetsFrom gen0 st'',
-        Architecture.shootdownPostedOpsOf (Architecture.shootdownPostedTargetsFrom gen0 st'')
-          gen0 st'',
-        Architecture.shootdownRoundWindowFrom gen0 st'',
         st''.pendingIcacheMaintenance,
         st''.drainedPhysicalWrites,
         Architecture.restoreTargetOnCore st'' execCore,
@@ -109,7 +106,7 @@ result where it is computed and the nested tuple is never built. -/
         x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st e)
 
 /-- **The step, on the dispatch's result**: the committed state and the result
-tuple, every pre-state read being one of the three captures. -/
+tuple, every pre-state read being one of the two captures. -/
 theorem syscallDispatchCrossCoreStep_of_ok {ctx : LabelingContext} {execCore : CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
@@ -127,11 +124,6 @@ theorem syscallDispatchCrossCoreStep_of_ok {ctx : LabelingContext} {execCore : C
               outcome) execCore) execCore) execCore) execCore
       ((outcome,
         st.scheduler.reschedulePending.raised st''.scheduler.reschedulePending,
-        Architecture.shootdownPostedTargetsFrom st.tlbShootdown.roundGeneration st'',
-        Architecture.shootdownPostedOpsOf
-          (Architecture.shootdownPostedTargetsFrom st.tlbShootdown.roundGeneration st'')
-          st.tlbShootdown.roundGeneration st'',
-        Architecture.shootdownRoundWindowFrom st.tlbShootdown.roundGeneration st'',
         st''.pendingIcacheMaintenance,
         st''.drainedPhysicalWrites,
         Architecture.restoreTargetOnCore st'' execCore,
@@ -186,7 +178,7 @@ theorem syscallDispatchCrossCoreStep_drains_physicalWrites (ctx : LabelingContex
       (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).2.pendingPhysicalWrites = [] ∧
       (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
-          x6 elr spsr spEl0 x30 st).1.2.2.2.2.2.2.1.toList =
+          x6 elr spsr spEl0 x30 st).1.2.2.2.1.toList =
         (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
           (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore execCore)
             (dropReturnedContextCaller
@@ -211,7 +203,7 @@ theorem syscallDispatchCrossCoreStep_restoreTarget (ctx : LabelingContext)
     (execCore : CoreId) (syscallId : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
-        x6 elr spsr spEl0 x30 st).1.2.2.2.2.2.2.2.1 =
+        x6 elr spsr spEl0 x30 st).1.2.2.2.2.1 =
       Architecture.restoreTargetOnCore
         (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).2 execCore := by
@@ -226,13 +218,11 @@ theorem syscallDispatchCrossCoreStep_restoreTarget (ctx : LabelingContext)
 (`SeLe4n.ThreadId.linkCode`), the form the words step hands the entry: a scalar
 crosses the entry's effects where an optional thread would be a cell. -/
 @[inline] def currentAsCode :
-    (PerCoreFlags × List CoreId × List Architecture.TlbInvalidation × (Nat × Nat) ×
-      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
+    (PerCoreFlags × Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) →
-    (PerCoreFlags × List CoreId × List Architecture.TlbInvalidation × (Nat × Nat) ×
-      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
+    (PerCoreFlags × Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64)
-  | (a, b, c, d, e, f, g, h) => (a, b, c, d, e, f, g, SeLe4n.ThreadId.linkCode h)
+  | (a, e, f, g, h) => (a, e, f, g, SeLe4n.ThreadId.linkCode h)
 
 /-- **The local successor on the caller's code** (0 for none), as the compiled
 step reads it: the caller's presence tested on its code, so the step builds no
@@ -263,37 +253,23 @@ value-returning syscall builds neither its outcome nor its frame. -/
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
     (x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
-      PerCoreFlags × List CoreId ×
-      List Architecture.TlbInvalidation × (Nat × Nat) ×
+      PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   let callerCode := st.scheduler.currentCode.get execCore
   let pending0 := reschedulePendingSnapshot st
-  -- WS-ZA ZA5.4: the generation alone, not the shootdown record or its queues,
-  -- so the dispatch updates the record, its queues and its acknowledgment
-  -- vector in place.
-  let gen0 := st.tlbShootdown.roundGeneration
   let returnable := contextReturnableAtEntryOfCode (syscallNumberIsReplyRecv syscallId) st
     callerCode
   match Platform.FFI.syscallDispatchFromAbiWords ctx execCore syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st with
   | ((tag, w0, w1, w2, w3, w4, w5), st') =>
       let stR := Architecture.stageCallerReturnWords callerCode st' execCore tag w0 w1 w2 w3 w4 w5
-      let st1 := activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+      let st'' := activateThreadOnCore (CoreDispatch.settleResidencyOnCore
         (scheduleLocalSuccessorFromCode callerCode
           (dropReturnedContextCallerOfCode returnable callerCode stR execCore)
           execCore) execCore) execCore
-      -- The operand list is written over the cell the last round's catch-up
-      -- kept (`shootdownPostedOpsTaking`); every read below is of the state
-      -- that no longer holds it.
-      let rOps := Architecture.shootdownPostedOpsTaking
-        (Architecture.shootdownPostedTargetsOne gen0 st1 execCore) gen0 st1
-      let st'' := rOps.2
       ((tag, w0, w1, w2, w3, w4, w5,
         pending0.raised st''.scheduler.reschedulePending,
-        Architecture.shootdownPostedTargetsOne gen0 st'' execCore,
-        rOps.1,
-        (gen0, st''.tlbShootdown.roundGeneration),
         st''.pendingIcacheMaintenance,
         st''.drainedPhysicalWrites,
         Architecture.restoreTargetOnCore st'' execCore,
@@ -319,9 +295,7 @@ theorem syscallDispatchCrossCoreStepWords_eq (ctx : LabelingContext)
   simp only [dropReturnedContextCallerOfCode_eq, contextReturnableAtEntryOfCode_eq,
     scheduleLocalSuccessorFromCode_eq,
     Architecture.stageCallerReturnFor_eq_words, SchedulerState.currentOnCore,
-    currentAsCode, SeLe4n.ThreadId.linkCode_ofLinkCode,
-    Architecture.shootdownPostedOpsTaking_eq, Architecture.shootdownPostedOpsOfOne_eq,
-    Architecture.shootdownPostedTargetsOne_eq]
-  simp only [reschedulePendingSnapshot, Architecture.shootdownRoundWindowFrom]
+    currentAsCode, SeLe4n.ThreadId.linkCode_ofLinkCode]
+  simp only [reschedulePendingSnapshot]
 
 end SeLe4n.Kernel

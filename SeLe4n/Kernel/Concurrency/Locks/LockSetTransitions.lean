@@ -1985,7 +1985,7 @@ theorem lockSet_vspaceMap_stateLevel_mem (callerTid : ThreadId)
 capability operations share `stateLevelLock` with the capability operation
 holding it for write, so no two-phase-locking consumer may run them
 concurrently. -/
-theorem vspaceMap_capabilityOps_share_serialization (callerA callerB : ThreadId)
+theorem stateLevelLock_shared_by_vspaceMap_and_capabilityOps (callerA callerB : ThreadId)
     (cnRoot vRoot frameCn frame leaf src dst : ObjId) :
     (∃ m, (stateLevelLock, m) ∈ (lockSet_vspaceMap callerA cnRoot vRoot frameCn frame leaf).pairs) ∧
     (stateLevelLock, AccessMode.write) ∈ (lockSet_cspaceMint callerB src dst).pairs ∧
@@ -2019,7 +2019,7 @@ rewriting the one derivation tree; a two-phase-locking consumer is entitled to
 run disjoint footprints concurrently, so the later commit would lose the
 earlier one's edge.  With the member declared, no two of them are ever
 disjoint, so no consumer may. -/
-theorem capabilityOps_footprints_share_serialization
+theorem stateLevelLock_written_by_capabilityOps
     (callerA callerB : ThreadId) (srcA dstA srcB dstB : ObjId) :
     ((stateLevelLock, AccessMode.write)
         ∈ (lockSet_cspaceMint callerA srcA dstA).pairs ∧
@@ -3497,14 +3497,14 @@ theorem lockSet_replyRecv_senderRoot_mem (callerTid : ThreadId)
 /-- **WS-RR RR7.11, the capstone: no two capability-installing IPC arms are
 ever disjoint.**
 
-`capabilityOps_footprints_share_serialization` one subsystem over, and the
+`stateLevelLock_written_by_capabilityOps` one subsystem over, and the
 statement the receive side was missing.  The four arms that can reach
 `ipcTransferSingleCap` — a send, a call, a receive and a `replyRecv` — all
 declare the same state-level write, so a 2PL consumer can never hold two of
 their footprints at once.  Before this the sending pair did and the receiving
 pair did not, which is worse than neither: the two halves of one rendezvous
 disagreed about whether the derivation map they both write is shared state. -/
-theorem capsCarryingIpcArms_footprints_share_serialization
+theorem stateLevelLock_written_by_capsCarryingIpcArms
     (sender receiver : ThreadId) (cnRootA cnRootB epA epB destRoot : ObjId)
     (receiverTid : Option ThreadId) (senderTid : Option ThreadId)
     (replyIdA replyIdB : Option ReplyId)

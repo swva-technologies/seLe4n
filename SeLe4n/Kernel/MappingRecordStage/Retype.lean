@@ -240,7 +240,7 @@ theorem untypedRetypeWindowCarves_absent {st : SystemState} {src dst : CSpaceAdd
         rwa [show j + (m + 1) = j + 1 + m by omega] at this
 
 /-- **An id a window draws lies in its untyped's range.** -/
-theorem windowObjId_poolIndex {pools : Array ObjIdPool} (hPl : idPoolsPlaced pools)
+theorem windowObjId_poolIndex {pools : IdPools} (hPl : idPoolsPlaced pools)
     {U : SeLe4n.ObjId} {m : Nat} (h : m < drawableObjIds pools U) :
     ∃ k, poolIndexOf? pools U = some k ∧
       poolIndexOf? pools (windowObjId pools U m) = some k := by
@@ -259,8 +259,9 @@ theorem windowObjId_poolIndex {pools : Array ObjIdPool} (hPl : idPoolsPlaced poo
       rw [Array.findIdx?_eq_some_iff_getElem]
       refine ⟨hlt, by rw [hpk]; simp only [ObjIdPool.holds, Bool.and_eq_true, decide_eq_true_eq]; omega,
         fun j hj => ?_⟩
-      have hjl : j < pools.size := by omega
-      have hD := hPl.disjoint j k _ p (Array.getElem?_eq_getElem hjl) hp (by omega)
+      have hjl : j < pools.toArray.size := by omega
+      have hD := hPl.disjoint j k _ p (IdPools.getElem?_eq_getElem pools hjl) hp (by omega)
+      simp only [IdPools.getElem_toArray] at hD
       simp only [ObjIdPool.holds, Bool.not_eq_true, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       omega
 
@@ -269,7 +270,7 @@ ranges**: each records an object of its untyped's range, not lost. -/
 theorem untypedRetypeWindowCarves_carvesPooled {st : SystemState} {src dst : CSpaceAddr}
     {ids : Nat → SeLe4n.ObjId} {U : SeLe4n.ObjId} {req : CarveRequest} {count : Nat}
     {ut0 : UntypedObject} {a0 : Nat} (C : RetypeWindowChecks st ids U req count ut0 a0)
-    {P : Array ObjIdPool} {q : SeLe4n.ObjId → Prop}
+    {P : IdPools} {q : SeLe4n.ObjId → Prop}
     (hIds : ∀ m, m < count → ∃ k, poolIndexOf? P U = some k ∧ poolIndexOf? P (ids m) = some k) :
     ∀ (k j : Nat) (s : SystemState) (cap : Capability), j + k = count →
       RetypeWindowFrame st src dst ids U req count ut0 a0 j s cap →

@@ -70,7 +70,7 @@ footprint segment exists because the transition moves those cores' slots.
 The length bound is `numCores` rather than the supplied list's length
 (`schedCoreSegment_length_le`), which is what makes a segment resolved from a
 *walk* — a reply stack — bounded without a separate argument. -/
-def schedCoreSegment (f : CoreId → LockKey) (cs : List CoreId) :
+@[inline] def schedCoreSegment (f : CoreId → LockKey) (cs : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   (Concurrency.canonicalCores cs).map (fun c => (f c, .write))
 
@@ -233,7 +233,7 @@ and `schedLockSet_endpointSendOnCore` are each `schedFootprintOfCores` of a core
 list the non-interference surface already owns.  A footprint and a confinement
 claim that name different cores is the failure that arrangement makes
 unstateable. -/
-def schedFootprintOfCores (runCores replenishCores : List CoreId) :
+@[inline] def schedFootprintOfCores (runCores replenishCores : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   (LockKey.objStore, .write) ::
     (schedCoreSegment (fun c => LockKey.runQueue c) runCores

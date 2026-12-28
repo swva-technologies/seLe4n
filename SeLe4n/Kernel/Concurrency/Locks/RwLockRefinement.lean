@@ -420,7 +420,7 @@ CAS parameters always match the current state).  We make the
 consistency explicit in the bisim theorem rather than baking it into
 `opCorresponds` (avoiding a breaking refactor of the existing
 inductive). -/
-def blockBisim (abs : RwLockState) (conc : UInt64)
+noncomputable def blockBisim (abs : RwLockState) (conc : UInt64)
     (abs_op : RwLockOp) (conc_block : List ConcreteRwLockOp) : Prop :=
   rwLockSim (abs.applyOp abs_op) (concreteFoldBlock conc conc_block).toNat
 
@@ -1274,7 +1274,7 @@ inductive honestBlock :
   queue in which the request was ever recorded.
 
   Without this constructor no trace containing a `cancel` would have an
-  honest block at all, and `rust_rwLock_refines_lean_honest` would cover
+  honest block at all, and `RwLockState.refined_by_rust_rwLock_honest` would cover
   only cancel-free traces — silently, since the theorem would still
   elaborate.  That is the vacuity WS-RR RR6 removed everywhere else, so
   it is not reintroduced here.
@@ -1615,7 +1615,7 @@ The assumed form is kept (it is a true statement, and a caller with a
 block-by-block obligation from some other source may still use it), but
 it is no longer what the refinement rests on, and the SM2.D.7 inventory
 registers this one. -/
-theorem rust_rwLock_refines_lean_honest
+theorem RwLockState.refined_by_rust_rwLock_honest
     {initial_abs : RwLockState} {initial_conc : UInt64}
     (h_sim_init : rwLockSim initial_abs initial_conc.toNat)
     (h_wf : initial_abs.wf)
@@ -1652,7 +1652,7 @@ theorem rust_rwLock_refines_lean_via_rustImplementsRwLock_honest
   obtain ⟨blocks, hFlatten, hChain⟩ := h_honest
   refine ⟨⟨blocks, hFlatten, listHonestBlocks_listCorresponds hChain⟩, ?_⟩
   rw [← hFlatten]
-  exact rust_rwLock_refines_lean_honest h_sim_init h_wf abs_ops blocks hChain
+  exact RwLockState.refined_by_rust_rwLock_honest h_sim_init h_wf abs_ops blocks hChain
 
 /-- **WS-RR RR6.19 (the end-to-end statement)**: from the
 implementations' initial states — `RwLock::new` and
@@ -1665,7 +1665,7 @@ theorem rust_rwLock_refines_lean_from_unheld
     rwLockSim
       (abs_ops.foldl RwLockState.applyOp RwLockState.unheld)
       (concreteFoldBlock 0 conc_blocks.flatten).toNat :=
-  rust_rwLock_refines_lean_honest
+  RwLockState.refined_by_rust_rwLock_honest
     (by show (0 : UInt64).toNat = _; exact rwLockSim_unheld)
     RwLockState.unheld_wf abs_ops conc_blocks h_honest
 

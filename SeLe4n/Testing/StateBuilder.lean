@@ -1038,9 +1038,10 @@ it here.  An id an object holds is never free (the store's bookkeeping,
 checking its ids), so seeding one leaves the range with no free id.  A state with
 a stranded object keeps it: the seeded range is marked as the old ones were. -/
 def withNextObjId (st : SystemState) (id : Nat) (bound : Nat := 0x1_0000) : SystemState :=
-  { st with idPools := #[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x1000_0000) (by omega)
+  { st with idPools := ⟨#[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x1000_0000) (by omega)
       (SeLe4n.WordVec.fits_of_le (by omega)) (fun x =>
-      x.toNat != id || (st.getObject? x).isSome) with stranded := st.idPools.any (·.stranded) }] }
+      x.toNat != id || (st.getObject? x).isSome) with
+        stranded := st.idPools.toArray.any (·.stranded) }], by simp⟩ }
 
 /-- Queue `entries` on core `c`, in order, through the kernel's own enqueue
 (`runEnqueueOnCore`): each thread's TCB carries the run-queue links the kernel

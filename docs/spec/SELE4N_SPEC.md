@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.210` (`lakefile.toml`) |
+| **Package version** | `0.37.219` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 677,113 across 783 Lean files |
-| **Test LoC** | 85,490 across 66 Lean test suites |
-| **Proved declarations** | 26,874 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 677,710 across 784 Lean files |
+| **Test LoC** | 84,853 across 66 Lean test suites |
+| **Proved declarations** | 26,919 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -621,14 +621,14 @@ sees neither
 
 **The make-pool (`seL4_ARM_ASIDControl_MakePool`, since v0.37.110).**
 `SyscallId` 50, label 53, invoked on the ASID-control capability with the write
-right, a 4 KiB untyped as extra capability 0 and a CNode root as extra
+right, an 8 KiB untyped as extra capability 0 and a CNode root as extra
 capability 1, the destination's index and depth in MR0 and MR1
 (`asidControlMakePoolFromCap`, `Architecture.asidControlMakePool`).  Another
 label on the control capability is `illegalOperation`; fewer than two words or
 a missing extra capability is `truncatedMessage`.  Then seL4's checks, in its
 order (`asidControlMakePoolChecks`): a table with no free slot is
 `targetSlotOccupied` (seL4's `DeleteFirst`); a capability that is not a
-non-device untyped of exactly 4 KiB is `invalidCapability 1`; an untyped slot
+non-device untyped of exactly 8 KiB is `invalidCapability 1`; an untyped slot
 with a derivation child is `revocationRequired` (seL4's `RevokeFirst`,
 `ensureNoChildren`); the destination's lookup refuses as `lookupTargetSlot`
 does (`failedLookup`), and an occupied destination is `targetSlotOccupied`.
@@ -1668,7 +1668,12 @@ internal; nothing a thread writes names one.
     a module initializer is neither. The linked images carry no symbol
     outside the roots' call graph (`scripts/check_kernel_image_survivors.py`,
     since WS-KI KI1), compile-time code a root reaches fails the gate, and an image that leaves a reference undefined is
-    refused. WS-KI empties the compiled-reach pins.
+    refused. Both compiled-reach pin lists are empty (WS-KI KI4). No boot
+    builder is reachable after boot (WS-KI KI5): from every kernel-image
+    `@[export]` but the `lean_kernel_main*` boot entries, the gate reaches
+    no declaration whose type names `IntermediateState` or `PlatformConfig`
+    (through type definitions and structure fields), and refuses a reached
+    declaration it cannot type.
   - A Call that links no reply delivers its message and leaves the caller
     `Inactive` (`sendIPC`, `receiveIPC`). This happens when no reply object
     waits, or when the sender holds neither Grant nor GrantReply. It runs in
@@ -2269,7 +2274,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    queue head while `fetch_and(READER_MASK)` leaves the concrete
    word at `0`), closed by extending the block contract so a
    release block carries the promoted waiters' re-acquisition
-   (`casPromoteOps`).  `rust_rwLock_refines_lean_honest` and
+   (`casPromoteOps`).  `RwLockState.refined_by_rust_rwLock_honest` and
    `rust_rwLock_refines_lean_via_rustImplementsRwLock_honest`
    therefore carry **no** `ListBlockBisim` premise.
 
@@ -2282,8 +2287,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    against the half-open ticket interval
    `[now_serving, next_ticket)`, in order, under a ghost ledger
    pinned to the machine words by `QueuedTicketWf`.  The capstones
-   are `queuedRwLock_refines_rwLockSpec` and
-   `queuedRwLock_admits_in_spec_order`; they were proved **before**
+   are `RwLockState.refined_by_queuedRwLock` and
+   `RwLockState.waiters_hold_queuedRwLock_tickets_in_order`; they were proved **before**
    the pool was repointed, so no released version carried an
    unrefined core lock.
 
@@ -2437,7 +2442,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    (`ticketLockSim_unheld` initial-state correspondence;
    `ticketLockSim_preserved_by_tryAcquire` /
    `_release` / `_observeServing`).  The F-01 aggregator theorem
-   `rust_ticketLock_refines_lean` packages all four witnesses.
+   `TicketLockState.refined_by_rust_ticketLock` packages all four witnesses.
    Mirrors the `Locks/RwLockRefinement.lean` structure.
 
    **WS-RR RR6.12–RR6.14 (v0.34.50)** raised F-01 to the RwLock
@@ -2494,7 +2499,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    ledger (`promoteFrom` / `readerAdmitFrom`) rather than
    computed from the served ticket, because the old form gave
    promoted readers consecutive tickets and a mid-queue
-   withdrawal falsifies that.  `queuedRwLock_admits_in_spec_order`
+   withdrawal falsifies that.  `RwLockState.waiters_hold_queuedRwLock_tickets_in_order`
    is restated over live entries: the `i`-th waiter is the `i`-th
    live entry, which is what FIFO is about.
 
@@ -2741,7 +2746,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      and `crate::ffi::tests` (was: distinct mutex instances
      racing on shared pool slots).
    - **HIGH (refinement-theorem aliasing)**: implemented
-     the missing F-01 `rust_ticketLock_refines_lean` theorem
+     the missing F-01 `TicketLockState.refined_by_rust_ticketLock` theorem
      in NEW MODULE `Locks/TicketLockRefinement.lean` (per
      the implement-the-improvement rule); removed the
      LockPrimitives alias.
@@ -4718,17 +4723,17 @@ alongside the latent inventory (closing SMP-H3).
    the existential collapses to a decidable per-pair `mutualBlocked`
    test (no unbounded search over the infinite `LockId` type).
 
-   **SM3.D.3 — `lockOrder_strict`**: the `LockId` strict order is
+   **SM3.D.3 — `LockKey.lt_strict`**: the `LockId` strict order is
    irreflexive ∧ transitive, bundling the new `Kind.lean` helpers
    `LockId.lt_irrefl` / `LockId.lt_trans` / `LockId.lt_asymm`.
    (`Irreflexive` / `Transitive` are mathlib typeclasses unavailable
    in the core-only toolchain, so stated with explicit `∀`.)
 
-   **SM3.D.4 — `deadlockFreedom_under_2pl_and_ordering` (Theorem
+   **SM3.D.4 — `KernelExecution.deadlockFreedom_under_2pl_and_ordering` (Theorem
    2.1.9)**: no execution satisfying `executionFollows2PL` AND
    `executionAcquiresInLockIdOrder` reaches a two-core deadlock.  The
    proof factors through the **ladder invariant**
-   `ladder_of_2pl_and_order`: every lock a blocked core holds is
+   `KernelExecution.ladder_of_2pl_and_order`: every lock a blocked core holds is
    *strictly* below the lock it waits for.  This is the exact point
    where the two hypotheses combine — ordering gives `held ≤ wanted`;
    2PL (a core never blocks on a lock it already holds, `wanted ∉
@@ -4745,7 +4750,7 @@ alongside the latent inventory (closing SMP-H3).
    two-core SM3.D.4 from the N-core SM3.D.5 (a 2-cycle is a closed
    walk c₁ → c₂ → c₁).
 
-   **SM3.D.6 — `boundedWait_under_2pl`** (full form): under the 2PL +
+   **SM3.D.6 — `KernelExecution.boundedWait_under_2pl`** (full form): under the 2PL +
    ordering hypotheses, an execution is deadlock-free AND every kernel
    operation's worst-case response time is bounded —
    `noDeadlock e ∧ WCRT e c op tCs ≤ maxLockSetSize · (numCores − 1) ·
@@ -4753,7 +4758,7 @@ alongside the latent inventory (closing SMP-H3).
    operation's footprint, `contendersAhead e c` counts the cores
    actually holding it (`≤ numCores − 1`).  `KernelOperation` carries a
    `LockSet` footprint plus a `sizeWithinBound` proof, and
-   `lockSetTransitions_within_bound` discharges that proof for all 25
+   `maxLockSetSize_bounds_ipcLockSets` discharges that proof for all 25
    SM3.B `lockSet_<τ>` declarations (size `≤ maxLockSetSize`) — so the
    bound is never vacuous.  **WS-RR RR7.11 (v0.34.64) moved
    `maxLockSetSize` from 8 to 9**, and moved the constant itself to
@@ -4818,7 +4823,7 @@ alongside the latent inventory (closing SMP-H3).
    groups**: `lockSet_endpointReplyRecvOnCore_size_le_sharp` bounds
    every state at eighteen with no hypothesis at all.  Twenty-one is
    what the *definition* can produce over all argument values, which is
-   what `boundedWait_under_2pl` and the WCRT surface must consume.
+   what `KernelExecution.boundedWait_under_2pl` and the WCRT surface must consume.
 
    WS-HP HP6.2 (`v0.35.44`) retired the sharper `…_size_le_seventeen`
    and made the eighteen above unconditional, which is the whole of what
@@ -4852,7 +4857,7 @@ alongside the latent inventory (closing SMP-H3).
 
    **SM3.D.5b — mode-aware deadlock-freedom**: the plan-signature
    `noDeadlock` / `waitGraph_acyclic_under_2pl` use bare `LockId`,
-   which over-approximates blocking.  `conflictWaitGraph_acyclic_under_2pl`
+   which over-approximates blocking.  `KernelExecution.conflictWaitsFor_acyclic_under_2pl`
    refines this — an edge fires only on a genuine
    `AccessMode.conflicts` (two readers never block) — and is proved
    acyclic via `Acyclic_mono` (it is a subgraph of the plain wait
@@ -4907,15 +4912,15 @@ alongside the latent inventory (closing SMP-H3).
      produce the same final state.  Under strict 2PL each transition
      commits atomically (SM3.C.7), so `applySequential` on the commit
      order computes the interleaved net effect.
-   - **SM3.E.3 — `serializability_under_2pl` (Theorem 2.1.10)**: every
+   - **SM3.E.3 — `KernelTransitionInstance.serializability_under_2pl` (Theorem 2.1.10)**: every
      strict-2PL execution is serial-equivalent to the commit-sorted
      serial order (a permutation, commit-ascending = topological sort).
-     Reduces to `conflictGraph_acyclic` (the acyclic conflict graph,
+     Reduces to `conflictPrecedes_acyclic` (the acyclic conflict graph,
      proved like SM3.D's wait-graph via strict-`<`-along-edges over
      commit times) plus the commuting-transposition reordering
      (`commitSort_commutingReorder` under the strict-2PL
      `outOfOrderCommute` hypothesis).
-   - **SM3.E.4 — `strictly_2pl_preserved`**: every `withLockSet`-built
+   - **SM3.E.4 — `KernelTransitionInstance.ofWithLockSet_followsStrict2PL`**: every `withLockSet`-built
      transition holds all its locks until commit
      (`conflictOrder_commit_le` forces conflict resolution in commit
      order).
@@ -4925,7 +4930,7 @@ alongside the latent inventory (closing SMP-H3).
      objects (the store's array growth is insertion-order-dependent,
      and conflict-serializability is an observational
      property, so this is faithful).
-   - **SM3.E.6 — `singleCore_proof_preservation` (Corollary 2.1.11)**:
+   - **SM3.E.6 — `withLockSet_singleCore_proof_preservation` (Corollary 2.1.11)**:
      the pre→post meta-theorem lifting single-core theorems to SMP,
      reusing SM3.C.8's `withLockSet_invariant_preserved`.  Over the pair
      since WS-LS LS2.1 and hypothesis-free: the single-core argument's
@@ -4941,7 +4946,7 @@ alongside the latent inventory (closing SMP-H3).
      `applySequentialWithLockSet_observation` connect the bare-action
      `applySequential` model back to SM3.C.7's `withLockSet` atomicity,
      so the headline theorem reasons about real 2PL-wrapped transitions.
-     (b) `serializability_under_2pl_obs` proves serial-equivalence up to
+     (b) `KernelTransitionInstance.serializability_under_2pl_obs` proves serial-equivalence up to
      `objStoreEquiv` for write/write-to-distinct-object schedules (the
      structural headline reorders via `Eq`, which write/write pairs do
      not satisfy), threading `invExt` through the `commitSort` reorder;
@@ -4970,7 +4975,7 @@ alongside the latent inventory (closing SMP-H3).
      witnesses + 27 runtime assertions) + 8 major-theorem `#check`
      anchors in `tests/SmpSurfaceAnchors.lean`.  Tier 2 + Tier 3 wired.
 
-   **Non-vacuity**: `serializability_of_readOnly_schedule` proves a
+   **Non-vacuity**: `KernelTransitionInstance.serializability_of_readOnly_schedule` proves a
    hypothesis-free family (read-only schedules) is serial-equivalent to
    its commit sort.  **Axiom budget for SM3.E**: 0 Lean axioms, 0
    sorries.  **SM3 CLOSED** — all five sub-phases LANDED (SM3.A–SM3.E);
@@ -5482,8 +5487,20 @@ refused (`v0.36.125`).
   `Nat` statement is the proof-only specification (`v0.37.173`): the kernel
   places a carve with `alignedCarveIndexAt` and decides its fit with
   `carveFits` on 64-bit words, proven equal to `canAllocate` (`carveFits_eq`),
-  and runs `untypedRetypeObjectCode` / `untypedRetypeWindowCompiled` through
-  `@[csimp]`. A capability's free index is a `UInt64`.
+  and runs `untypedRetypeObjectCode` through `@[csimp]`; the routed retype
+  arm runs the window's refusal and carves at the count's word. A
+  capability's free index is a `UInt64`.
+- **Honest sizes** (`v0.37.216`, WS-UC UC7) -- each kind is charged the
+  smallest power of two, at least 512 B, that holds its cells and its region
+  header (`objectTypeAllocSize`, `CarveRequest.sizeW`): an endpoint, a
+  notification, a reply and the smallest scheduling context 512 B, a TCB
+  2 KiB, a CNode slot 256 B (`cnodeSlotBits` 8), a page table and a VSpace
+  root 16 KiB, an ASID pool 8 KiB. `sele4n-abi`'s `object_size` is held to
+  the compiled decode and `CarveRequest.size` by a boundary probe
+  (`sele4n_probe_carve_size`). The window's loops, its range check and a
+  carve's size are 64-bit words (`untypedRetypeWindowRefusalCodeW`,
+  `retypeWindowRefusal`, `CarveRequest.sizeWordW`), each proven equal to its
+  `Nat` statement for the counts the decode admits.
 - **Theorems**: `carveBaseAligned_alignedCarveIndex` (the rounded index is on
   the boundary), `le_alignedCarveIndex` (it never moves backwards),
   `untypedStage_ok_aligned`, `untypedStage_ok_pageAligned` and
@@ -6463,7 +6480,11 @@ seL4's `seL4_Untyped_Retype`, the call reads six words and names no object
 id.  Each label owns a fixed range of object ids, configured by the platform
 binding (`PlatformBinding.objIdRanges`, `PlatformConfig.objIdRanges`), and the
 state keeps each range's free ids as a stack in a fixed-size array
-(`SystemState.idPools`, `ObjIdPool`, `Model/ObjIdPool.lean`).  The last boot
+(`SystemState.idPools`, `ObjIdPool`, `Model/ObjIdPool.lean`).  The pools are an
+`IdPools`, which carries in its type that there are fewer than `2 ^ 32` of
+them, so the walk that finds a range's pool counts in a 32-bit word
+(`poolIndexWord`, `v0.37.216`); the boot's range check holds the configured
+ranges to that count (`objIdRangesPlaced`).  The last boot
 stage builds the pools once every boot object is stored (`bootIdPools`,
 `linkBootCapabilities`).  Object `i` of a window takes entry `i` below the top
 of the pool whose range holds the untyped's own id (`windowObjId`), read from
@@ -9874,7 +9895,7 @@ reach a slot in a CNode the operation does not name, so the links' lock subject
 is the derivation tree's, `stateLevelLock`: every link writer holds it for write,
 and the one CNode writer that relinks nothing, `.vspaceMap`, holds it for read,
 so it meets every link writer on one key
-(`vspaceMap_capabilityOps_share_serialization`).
+(`stateLevelLock_shared_by_vspaceMap_and_capabilityOps`).
 
 **Delete and revoke check, then perform** (`v0.36.107`, WS-ZA ZA5.3 part 4;
 every delete since `v0.36.110`, every revoke since `v0.36.111`).  A destroying
@@ -10981,7 +11002,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
 
   **And the first eight arms' footprints are proved not to be false** (WS-RR
   RR8.12 Cut C6a, `v0.35.174`).  A footprint that omits a slot the transition
-  writes is false, and the 2PL serialisation results, `boundedWait_under_2pl` and
+  writes is false, and the 2PL serialisation results, `KernelExecution.boundedWait_under_2pl` and
   the CC-5 bound are then *silent* about that slot rather than conservative;
   `UncoveredLockDomain.syscallSeamSchedulerDomain` was the register entry saying
   the scheduler domain had not met that standard at the syscall seam (retired at

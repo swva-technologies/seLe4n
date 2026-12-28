@@ -59,7 +59,13 @@ many ticks that domain runs before the scheduler advances to the next entry. -/
 structure DomainScheduleEntry where
   domain : SeLe4n.DomainId
   length : Nat
-  deriving DecidableEq
+
+/-- Equality of `DomainScheduleEntry`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqDomainScheduleEntry : DecidableEq DomainScheduleEntry := fun x y =>
+  decidable_of_iff (x.domain = y.domain ∧ x.length = y.length) (by
+    cases x; cases y; simp)
 
 /-- One flag per core packed into a word: bit `c` is core `c`'s flag.  A flag
 set is a scalar, so copying it (an entry's snapshot of the flags before its
@@ -1179,7 +1185,7 @@ noncomputable abbrev SchedulerState.runnable (s : SchedulerState) : List SeLe4n.
 /-- X2-B/H-2: Check that all domain schedule entries have positive length.
 This is a runtime-checkable predicate for validating domain schedule
 configurations before they are installed. -/
-def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
+noncomputable def SchedulerState.domainScheduleAllPositive (schedule : List DomainScheduleEntry) : Bool :=
   schedule.all (fun e => e.length > 0)
 
 -- `SlotRef` and its `Hashable` instance live in `Model/Object/Types.lean`,
@@ -1250,7 +1256,11 @@ structure TlbEntry where
   vaddr : SeLe4n.VAddr
   paddr : SeLe4n.PAddr
   perms : PagePermissions
-  deriving BEq
+
+/-- Entry equality, field by field.  Only proofs and tests compare TLB
+entries; the kernel invalidates by ASID and address, so none is compiled. -/
+noncomputable instance instBEqTlbEntry : BEq TlbEntry where
+  beq a b := a.asid == b.asid && a.vaddr == b.vaddr && a.paddr == b.paddr && a.perms == b.perms
 
 /-- R7-A.1/M-17: Abstract TLB state: a collection of cached translation entries.
 
@@ -1439,7 +1449,7 @@ structure SystemState where
       from the pool whose range holds its untyped's id (`drawnObjId?`), never
       from the caller.  Empty by default: a state with no range has no id to
       give, and its retypes are refused with `objectStoreCapacityExceeded`. -/
-  idPools : Array ObjIdPool := #[]
+  idPools : IdPools := IdPools.empty
   /-- WS-SX SX53.2 (D84): **the kernel's ASID pool table**, seL4's
       `armKSASIDTable`: slot `k` holds the pool of the ASIDs
       `k * asidPoolSize` to `(k + 1) * asidPoolSize - 1`, as its binding
@@ -1505,44 +1515,6 @@ structure SystemState where
       projection together with the transitions that consume it. -/
   tlbShootdown : SeLe4n.Kernel.Architecture.TlbShootdownState :=
     SeLe4n.Kernel.Architecture.TlbShootdownState.initial
-  /-- WS-ZA ZA5.4: **the descriptor cells the last shootdown drain retired** —
-      the drained queue, its list cell, its descriptor and the descriptor's
-      operand, held so that the next round a page unmap posts writes its
-      descriptor over them in place (a hardware mailbox reused round after
-      round).  Logically one value (`Squash`), so no theorem reads it
-      (`SystemState.with_shootdownDescriptorSpare`): only the compiled kernel
-      sees the cells. -/
-  shootdownDescriptorSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- WS-ZA ZA5.4: **the list cell the last shootdown round's operands were
-      handed to the round in** — kept by the round's catch-up so that the next
-      commit's seam hands its operand over in that cell.  Logically one value
-      (`SystemState.with_shootdownOpsSpare`), read by no theorem. -/
-  shootdownOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
-  /-- WS-UC UC1: **the descriptor cells the last ASID round's drain retired** —
-      `shootdownDescriptorSpare`'s counterpart for an ASID round (`.aside1`,
-      the round a VSpace root's final delete posts), held apart because a page
-      descriptor's operand cell cannot hold an ASID operand nor the reverse.
-      Logically one value (`SystemState.with_shootdownAsidDescriptorSpare`). -/
-  shootdownAsidDescriptorSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- WS-UC UC1: `shootdownOpsSpare`'s counterpart for an ASID round's operand
-      list.  Logically one value (`SystemState.with_shootdownAsidOpsSpare`). -/
-  shootdownAsidOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
-  /-- **The collapse descriptors**: one cell and descriptor per core, provisioned
-      at boot with the full invalidate as its operand, that a full queue's
-      collapse writes its initiator and generation into, so a collapse builds
-      nothing and loses no page descriptor's operand.  Logically one value
-      (`SystemState.with_shootdownCollapseSpare`). -/
-  shootdownCollapseSpare : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor) :=
-    Squash.mk []
-  /-- **The collapse operand cell**: the list cell, provisioned at boot, that a
-      commit's posted full invalidate is handed over in.  Logically one value
-      (`SystemState.with_shootdownCollapseOpsSpare`). -/
-  shootdownCollapseOpsSpare : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation) :=
-    Squash.mk []
   /-- WS-SM SM7.C.1: per-core TLB model — every core's independently
       cached address-translation view.
 
@@ -1842,11 +1814,11 @@ place. -/
     (o : SeLe4n.Kernel.Architecture.IcacheOwed) :
     (st.withIcacheOwed o).pendingIcacheMaintenance = o := rfl
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -2038,6 +2010,18 @@ theorem SystemState.withFreshPhysicalWrites_eq (st : SystemState) :
   simp only [SystemState.withFreshPhysicalWrites,
     SeLe4n.Kernel.Architecture.PhysicalWriteLedger.fresh_eq]
 
+/-- **The shootdown lanes prepared at boot**: the installed state's lane table
+gets words of its own (`WordVec.unshare`), so the first round posted after boot
+writes them in place rather than copying the boot value every state shares.
+The state itself (`withFreshShootdownLanes_eq`). -/
+def SystemState.withFreshShootdownLanes (st : SystemState) : SystemState :=
+  { st with tlbShootdown := { st.tlbShootdown with
+      lanes := ⟨st.tlbShootdown.lanes.words.unshare⟩ } }
+
+theorem SystemState.withFreshShootdownLanes_eq (st : SystemState) :
+    st.withFreshShootdownLanes = st := by
+  simp only [SystemState.withFreshShootdownLanes, SeLe4n.WordVec.unshare_eq]
+
 /-- WS-ZA ZA6.32: **the issued-line set prepared at boot** — the installed
 state's derivation tree gets an issued-line set of its own
 (`CapDerivationTree.withFreshIrqLines`), so the first `seL4_IRQControl_Get`
@@ -2151,7 +2135,7 @@ theorem bootTableCapacity_eq_pow : bootTableCapacity = 2 ^ 17 := rfl
 /-- WS-UC UC3: the boot-sized capacity is at least 4, the floor every table keeps. -/
 theorem four_le_bootTableCapacity : 4 ≤ bootTableCapacity := by decide
 
-instance : Inhabited SystemState where
+@[inline] instance : Inhabited SystemState where
   default := {
     machine := default
     objects := {}
@@ -2173,12 +2157,6 @@ instance : Inhabited SystemState where
     -- theorems (SM7.A) can discharge by `rfl` / the initial-state
     -- theorems.
     tlbShootdown := SeLe4n.Kernel.Architecture.TlbShootdownState.initial
-    shootdownDescriptorSpare := Squash.mk []
-    shootdownOpsSpare := Squash.mk []
-    shootdownAsidDescriptorSpare := Squash.mk []
-    shootdownAsidOpsSpare := Squash.mk []
-    shootdownCollapseSpare := Squash.mk []
-    shootdownCollapseOpsSpare := Squash.mk []
     -- WS-SM SM7.C.1: every core's TLB view starts empty (no stale
     -- translations at boot).  Explicit listing pins the default-state
     -- invariant so `default_perCoreTlb` discharges via
@@ -2323,8 +2301,7 @@ capacity invariant (empty queues are trivially within
 theorem default_tlbShootdown_pendingBounded :
     SeLe4n.Kernel.Architecture.pendingBounded
       (default : SystemState).tlbShootdown :=
-  SeLe4n.Kernel.Architecture.pendingBounded_of_shootdownQuiescent
-    default_tlbShootdown_quiescent
+  default_tlbShootdown_initial ▸ SeLe4n.Kernel.Architecture.initial_pendingBounded
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: the default SystemState is
 ack-bounded — no core has acknowledged a round that has not been opened
@@ -2344,60 +2321,6 @@ per-core-consistency boot witness and to the Boot general bridge
 theorem default_perCoreTlb (c : CoreId) :
     (default : SystemState).perCoreTlb.get c = TlbState.empty :=
   SeLe4n.GhostVector.replicate_get _ _ c
-
-/-- WS-ZA ZA5.4: a state's shootdown descriptor spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownDescriptorSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownDescriptorSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA5.4: a state's shootdown operand spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-UC UC1: a state's ASID-round descriptor spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownAsidDescriptorSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownAsidDescriptorSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-UC UC1: a state's ASID-round operand spare is logically one value —
-replacing it leaves the state as it is. -/
-theorem SystemState.with_shootdownAsidOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownAsidOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- A state's collapse descriptors are logically one value — replacing them
-leaves the state as it is. -/
-theorem SystemState.with_shootdownCollapseSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbShootdownDescriptor)) :
-    { st with shootdownCollapseSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- A state's collapse operand cell is logically one value — replacing it
-leaves the state as it is. -/
-theorem SystemState.with_shootdownCollapseOpsSpare (st : SystemState)
-    (v : Squash (List SeLe4n.Kernel.Architecture.TlbInvalidation)) :
-    { st with shootdownCollapseOpsSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
 
 /-- WS-SM SM7.D.1: at boot every core's instruction cache is cold — the
 instruction-side twin of `default_perCoreTlb`.  Discharged the same way
@@ -4625,7 +4548,7 @@ scalars before the arm (`InformationFlow.applySyscallTaint`).
 projection erases them on every kind (`projectKernelObject_eraseTaint`) — and
 no syscall exports them.  What a monitor sees is the per-event snapshot
 `DeclassificationEvent.predecessorTags`. -/
-@[inline] def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
+@[inline] noncomputable def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
   fun k => (st.taintWordsAt k).decode
 
 /-- WS-ZA ZA5.12: the taint words at an id, read off the stored object. -/
@@ -7015,7 +6938,7 @@ structure SystemState.bookkeepingAgreesUnbounded (st : SystemState) : Prop where
 
 /-- The agreement reads no id pool. -/
 theorem SystemState.bookkeepingAgreesUnbounded.withIdPools {st : SystemState}
-    (h : st.bookkeepingAgreesUnbounded) (pools : Array ObjIdPool) :
+    (h : st.bookkeepingAgreesUnbounded) (pools : IdPools) :
     ({ st with idPools := pools } : SystemState).bookkeepingAgreesUnbounded :=
   ⟨h.index, h.nodup, h.indexSet, h.types, ⟨h.presized.objectsBootSized⟩⟩
 
@@ -7026,7 +6949,7 @@ every id a retype draws is an index of the object store.  It reads the
 ranges alone, which a draw and a return keep (`drawObjIds_extent`,
 `returnObjId_extent`); the boot checks it of the configured ranges
 (`objIdRangesPlaced`). -/
-structure idPoolsPlaced (pools : Array ObjIdPool) : Prop where
+structure idPoolsPlaced (pools : IdPools) : Prop where
   disjoint : ∀ (k l : Nat) (p q : ObjIdPool), pools[k]? = some p → pools[l]? = some q → k ≠ l →
     p.base + p.size ≤ q.base ∨ q.base + q.size ≤ p.base
   clear : ∀ (k : Nat) (p : ObjIdPool), pools[k]? = some p → 0 < p.base ∧
@@ -7035,7 +6958,7 @@ structure idPoolsPlaced (pools : Array ObjIdPool) : Prop where
   dense : ∀ (k : Nat) (p : ObjIdPool), pools[k]? = some p → p.base + p.size ≤ maxObjects
 
 /-- Pools with the ranges of placed pools are placed. -/
-theorem idPoolsPlaced.of_extent {pools pools' : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.of_extent {pools pools' : IdPools} (h : idPoolsPlaced pools)
     (hE : ∀ k : Nat, (pools'[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent) :
     idPoolsPlaced pools' := by
   have get : ∀ (k : Nat) (p' : ObjIdPool), pools'[k]? = some p' →
@@ -7059,18 +6982,19 @@ theorem idPoolsPlaced.of_extent {pools pools' : Array ObjIdPool} (h : idPoolsPla
     rw [hb, hs]; exact h.dense k p hpOld
 
 /-- Pools with one another's ranges place an id alike. -/
-theorem poolIndexOf?_of_extent {pools pools' : Array ObjIdPool}
+theorem poolIndexOf?_of_extent {pools pools' : IdPools}
     (hE : ∀ k : Nat, (pools'[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent)
     (id : SeLe4n.ObjId) : poolIndexOf? pools' id = poolIndexOf? pools id := by
-  have h : pools'.toList.map ObjIdPool.extent = pools.toList.map ObjIdPool.extent :=
+  have h : pools'.toArray.toList.map ObjIdPool.extent =
+      pools.toArray.toList.map ObjIdPool.extent :=
     List.ext_getElem? fun k => by
-      simpa only [List.getElem?_map, Array.getElem?_toList] using hE k
-  have key : ∀ q : Array ObjIdPool, poolIndexOf? q id =
-      (q.toList.map ObjIdPool.extent).findIdx?
+      simpa only [List.getElem?_map, Array.getElem?_toList, IdPools.getElem?_toArray] using hE k
+  have key : ∀ q : IdPools, poolIndexOf? q id =
+      (q.toArray.toList.map ObjIdPool.extent).findIdx?
         fun e => decide (e.1 ≤ id.toNat ∧ id.toNat < e.1 + e.2) := by
     intro q
     unfold poolIndexOf?
-    cases q
+    rcases q with ⟨⟨l⟩, _⟩
     rw [List.findIdx?_toArray, List.findIdx?_map]
     congr 1 <;> funext p <;> simp [ObjIdPool.holds, ObjIdPool.extent]
   rw [key, key, h]
@@ -7081,7 +7005,7 @@ untyped's; and a recorded object that is lost lies in a range marked stranded
 (`ObjIdPool.stranded`), unless `p` excuses it: the object a delete under way has
 marked and not yet retired.  So an untyped of a range with no stranded object
 records only named objects, which is what a reset asks. -/
-structure carvesPooled (R : CarveRecords) (pools : Array ObjIdPool)
+structure carvesPooled (R : CarveRecords) (pools : IdPools)
     (p : SeLe4n.ObjId → Prop) : Prop where
   pooled : ∀ u x, R.recordsChild u x →
     ∃ k, poolIndexOf? pools u = some k ∧ poolIndexOf? pools x = some k
@@ -7089,7 +7013,7 @@ structure carvesPooled (R : CarveRecords) (pools : Array ObjIdPool)
 
 namespace carvesPooled
 
-variable {R : CarveRecords} {pools pools' : Array ObjIdPool} {p : SeLe4n.ObjId → Prop}
+variable {R : CarveRecords} {pools pools' : IdPools} {p : SeLe4n.ObjId → Prop}
 
 /-- No record says nothing of the pools. -/
 theorem of_empty : carvesPooled CarveRecords.empty pools p :=
@@ -7159,7 +7083,7 @@ theorem strand {x : SeLe4n.ObjId} (h : carvesPooled R pools (· = x)) :
   | none =>
     unfold poolIndexOf? at hk
     obtain ⟨hlt, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp hk
-    rw [Array.getElem?_eq_getElem hlt] at hp; cases hp
+    rw [IdPools.getElem?_eq_getElem pools hlt] at hp; cases hp
   | some q =>
     rw [hp] at hs
     simp only [Option.map_some]
@@ -7180,7 +7104,7 @@ theorem not_lost (h : carvesPooled R pools fun _ => False) {u x : SeLe4n.ObjId}
 end carvesPooled
 
 /-- A draw keeps every stranded range so. -/
-theorem strandedAt_drawObjIds (pools : Array ObjIdPool) (u : SeLe4n.ObjId) (n : Nat)
+theorem strandedAt_drawObjIds (pools : IdPools) (u : SeLe4n.ObjId) (n : Nat)
     (x : SeLe4n.ObjId) : strandedAt (drawObjIds pools u n) x = strandedAt pools x := by
   unfold strandedAt
   rw [poolIndexOf?_of_extent (drawObjIds_extent pools u n)]
@@ -7193,7 +7117,7 @@ theorem strandedAt_drawObjIds (pools : Array ObjIdPool) (u : SeLe4n.ObjId) (n : 
     | some p => simp only [Option.map_some]; split <;> simp
 
 /-- A return keeps every stranded range so. -/
-theorem strandedAt_returnObjId (pools : Array ObjIdPool) (y x : SeLe4n.ObjId) :
+theorem strandedAt_returnObjId (pools : IdPools) (y x : SeLe4n.ObjId) :
     strandedAt (returnObjId pools y) x = strandedAt pools x := by
   unfold strandedAt
   rw [poolIndexOf?_of_extent (returnObjId_extent pools y)]
@@ -7209,7 +7133,7 @@ theorem strandedAt_returnObjId (pools : Array ObjIdPool) (y x : SeLe4n.ObjId) :
 draw is a free id of a pool, inside its range, which ends at or below the
 bound (`idPoolsPlaced.dense`); past the pool's free ids the window reads the
 sentinel, id 0. -/
-theorem idPoolsPlaced.windowObjId_lt {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.windowObjId_lt {pools : IdPools} (h : idPoolsPlaced pools)
     (untypedId : SeLe4n.ObjId) (i : Nat) :
     (windowObjId pools untypedId i).toNat < maxObjects := by
   unfold windowObjId drawnObjId?
@@ -7231,7 +7155,7 @@ theorem idPoolsPlaced.windowObjId_lt {pools : Array ObjIdPool} (h : idPoolsPlace
 /-- **A window's draw is no reserved id**: the pools' ranges start above `0`
 (`idPoolsPlaced.clear`), so every id a window draws below the pool's free count
 is nonzero, as seL4's objects never sit at the null pointer. -/
-theorem idPoolsPlaced.windowObjId_pos {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+theorem idPoolsPlaced.windowObjId_pos {pools : IdPools} (h : idPoolsPlaced pools)
     {untypedId : SeLe4n.ObjId} {i : Nat} (hi : i < drawableObjIds pools untypedId) :
     0 < (windowObjId pools untypedId i).toNat := by
   have hd := drawnObjId?_eq_windowObjId hi
@@ -7360,15 +7284,15 @@ theorem SystemState.bootEmpty_bookkeepingAgrees :
     rw [h₁, h₂]; rfl
   presized := SystemState.bootEmpty_tablesPresized
   poolsFresh _ _ hp := by
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     rw [this] at hp; simp at hp
   poolsPlaced := by
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     refine ⟨fun _ _ _ _ hp _ _ => ?_, fun _ _ hp => ?_, fun _ _ hp => ?_⟩ <;> rw [this] at hp <;>
       simp at hp
   poolsCounted := by
     have hI : (SystemState.bootEmpty ()).objectIndex = [] := default_objectIndex
-    have : (SystemState.bootEmpty ()).idPools = #[] := rfl
+    have : (SystemState.bootEmpty ()).idPools = IdPools.empty := rfl
     unfold SystemState.idPoolsCounted idPoolsFreeCount
     rw [hI, this]; decide
   carvesPooled := by

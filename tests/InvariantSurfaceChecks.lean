@@ -1213,7 +1213,7 @@ section RwLockRefinement
 #check @SeLe4n.Kernel.Concurrency.opCorresponds.cancel_promoting
 #check @SeLe4n.Kernel.Concurrency.casPromoteOps_admissionSequence
 -- The premise-free restatements (no ListBlockBisim hypothesis).
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_honest
+#check @SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest
 #check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_via_rustImplementsRwLock_honest
 #check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_from_unheld
 -- The writer bounded-wait statement over DISTINCT
@@ -1417,7 +1417,7 @@ section TicketLockRefinement
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_preserved_by_tryAcquire
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_preserved_by_release
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_preserved_by_observeServing
-#check @SeLe4n.Kernel.Concurrency.rust_ticketLock_refines_lean
+#check @SeLe4n.Kernel.Concurrency.TicketLockState.refined_by_rust_ticketLock
 -- The ticket lock bridge raised to the RwLock standard: an operational
 -- concrete step function, a state-indexed block relation with a stutter
 -- prefix for the unbounded now_serving spin, trace composition that does not
@@ -1691,8 +1691,8 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
     (h₁ : c ∉ conc.heldRead) (h₂ : c ∉ conc.heldWrite) (h₃ : ∀ t, (c, t) ∉ conc.requests) :
     SeLe4n.Kernel.Concurrency.queuedBlock abs conc (.cancel c) [.heldLoad c, .requestLoad c] :=
   .cancel_noRequest abs conc c h₁ h₂ h₃
-#check @SeLe4n.Kernel.Concurrency.queuedRwLock_refines_rwLockSpec
-#check @SeLe4n.Kernel.Concurrency.queuedRwLock_admits_in_spec_order
+#check @SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock
+#check @SeLe4n.Kernel.Concurrency.RwLockState.waiters_hold_queuedRwLock_tickets_in_order
 end QueuedRwLockRefinement
 
 /-! ## `FfiDeclarations` -/
@@ -1914,9 +1914,9 @@ section DeadlockInventory
 #check @SeLe4n.Kernel.Concurrency.coreAcquiresInOrder
 #check @SeLe4n.Kernel.Concurrency.executionFollows2PL
 #check @SeLe4n.Kernel.Concurrency.executionAcquiresInLockKeyOrder
-#check @SeLe4n.Kernel.Concurrency.ladder_of_2pl_and_order
--- SM3.D.3: lockOrder_strict, over LockKey since the lock-state separation.
-#check @SeLe4n.Kernel.Concurrency.lockOrder_strict
+#check @SeLe4n.Kernel.Concurrency.KernelExecution.ladder_of_2pl_and_order
+-- SM3.D.3: LockKey.lt_strict, over LockKey since the lock-state separation.
+#check @SeLe4n.Kernel.Concurrency.LockKey.lt_strict
 #check @SeLe4n.Kernel.Concurrency.LockKey.lt_irrefl
 #check @SeLe4n.Kernel.Concurrency.LockKey.lt_trans
 #check @SeLe4n.Kernel.Concurrency.LockKey.lt_asymm
@@ -1926,7 +1926,7 @@ section DeadlockInventory
 #check @SeLe4n.Kernel.Concurrency.noDeadlockDec
 #check @SeLe4n.Kernel.Concurrency.noDeadlock_iff_dec
 #check @SeLe4n.Kernel.Concurrency.noDeadlock_definition_decidable
-#check @SeLe4n.Kernel.Concurrency.deadlockFreedom_under_2pl_and_ordering
+#check @SeLe4n.Kernel.Concurrency.KernelExecution.deadlockFreedom_under_2pl_and_ordering
 -- SM3.D.5: wait-graph acyclicity.
 #check @SeLe4n.Kernel.Concurrency.waitsForCore
 #check @SeLe4n.Kernel.Concurrency.blockedWaitsFor
@@ -1940,13 +1940,13 @@ section DeadlockInventory
 -- SM3.D.3 audit-pass: Irreflexive / Transitive (plan form).
 #check @SeLe4n.Kernel.Concurrency.Irreflexive
 #check @SeLe4n.Kernel.Concurrency.Transitive
-#check @SeLe4n.Kernel.Concurrency.lockOrder_strict_classes
+#check @SeLe4n.Kernel.Concurrency.LockKey.lt_strict_classes
 -- SM3.D.5b audit-pass: mode-aware (conflict) wait graph.
 #check @SeLe4n.Kernel.Concurrency.ReachesPlus_mono
 #check @SeLe4n.Kernel.Concurrency.Acyclic_mono
 #check @SeLe4n.Kernel.Concurrency.conflictWaitsFor
 #check @SeLe4n.Kernel.Concurrency.conflictWaitsFor_sub_blockedWaitsFor
-#check @SeLe4n.Kernel.Concurrency.conflictWaitGraph_acyclic_under_2pl
+#check @SeLe4n.Kernel.Concurrency.KernelExecution.conflictWaitsFor_acyclic_under_2pl
 -- SM3.D.6b audit-pass: static lock-set size bounds.
 #check @SeLe4n.Kernel.Concurrency.insertOrMerge_size_le
 #check @SeLe4n.Kernel.Concurrency.lockSetOfList_size_le
@@ -1955,7 +1955,7 @@ section DeadlockInventory
 #check @SeLe4n.Kernel.Concurrency.size_le_2
 #check @SeLe4n.Kernel.Concurrency.size_le_3
 #check @SeLe4n.Kernel.Concurrency.size_le_4
-#check @SeLe4n.Kernel.Concurrency.lockSetTransitions_within_bound
+#check @SeLe4n.Kernel.Concurrency.maxLockSetSize_bounds_ipcLockSets
 -- SM3.D.6: bounded wait + KernelOperation + contention-sensitive WCRT.
 #check @SeLe4n.Kernel.Concurrency.maxLockSetSize
 #check @SeLe4n.Kernel.Concurrency.perLockWaitCost
@@ -1974,7 +1974,7 @@ section DeadlockInventory
 #check @SeLe4n.Kernel.Concurrency.sum_le_length_mul
 #check @SeLe4n.Kernel.Concurrency.sum_map_le_sum_map
 #check @SeLe4n.Kernel.Concurrency.WCRT
-#check @SeLe4n.Kernel.Concurrency.boundedWait_under_2pl
+#check @SeLe4n.Kernel.Concurrency.KernelExecution.boundedWait_under_2pl
 #check @SeLe4n.Kernel.Concurrency.WCRT_le_totalWaitCost
 -- SM3.D §7: grounding bridge.
 #check @SeLe4n.Kernel.Concurrency.acquireOrder_nodup
@@ -2025,7 +2025,7 @@ section SerializabilityInventory
 #check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.followsStrict2PL
 #check @SeLe4n.Kernel.Concurrency.scheduleFollowsStrict2PL
 #check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet
-#check @SeLe4n.Kernel.Concurrency.strictly_2pl_preserved
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.ofWithLockSet_followsStrict2PL
 #check @SeLe4n.Kernel.Concurrency.scheduleFollowsStrict2PL_of_ofWithLockSet
 #check @SeLe4n.Kernel.Concurrency.conflictOrder_commit_le
 -- SM3.E.5: commutativity lemmas.
@@ -2042,7 +2042,7 @@ section SerializabilityInventory
 #check @SeLe4n.Kernel.Concurrency.readOnlyInstance_actionsCommute
 #check @SeLe4n.Kernel.Concurrency.readOnlyInstance_actionsCommute_readOnly
 #check @SeLe4n.Kernel.Concurrency.setSchedulerAction
-#check @SeLe4n.Kernel.Concurrency.disjointField_actionsCommute
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.actionsCommute_of_disjointField
 #check @SeLe4n.Kernel.Concurrency.objStoreEquiv
 #check @SeLe4n.Kernel.Concurrency.objStoreEquiv_refl
 #check @SeLe4n.Kernel.Concurrency.objStoreEquiv_symm
@@ -2057,7 +2057,7 @@ section SerializabilityInventory
 #check @SeLe4n.Kernel.Concurrency.ConflictReaches
 #check @SeLe4n.Kernel.Concurrency.conflictReaches_commitTime_lt
 #check @SeLe4n.Kernel.Concurrency.ConflictAcyclic
-#check @SeLe4n.Kernel.Concurrency.conflictGraph_acyclic
+#check @SeLe4n.Kernel.Concurrency.conflictPrecedes_acyclic
 #check @SeLe4n.Kernel.Concurrency.conflictPrecedes_total_of_distinct_commit
 #check @SeLe4n.Kernel.Concurrency.conflictPrecedes_strict_total_of_distinct_commit
 -- SM3.E.2/E.3: commit-sort serialization order + main theorem.
@@ -2074,18 +2074,18 @@ section SerializabilityInventory
 #check @SeLe4n.Kernel.Concurrency.commitSort_commutingReorder
 #check @SeLe4n.Kernel.Concurrency.serialEquivalent
 #check @SeLe4n.Kernel.Concurrency.serialEquivalent_refl
-#check @SeLe4n.Kernel.Concurrency.serializability_under_2pl
-#check @SeLe4n.Kernel.Concurrency.serializability_under_2pl_exists
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_exists
 #check @SeLe4n.Kernel.Concurrency.outOfOrderCommute_of_forall_action_id
-#check @SeLe4n.Kernel.Concurrency.serializability_of_readOnly_schedule
-#check @SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictPrecedes
-#check @SeLe4n.Kernel.Concurrency.commitSorted_respects_conflictOrder
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_of_readOnly_schedule
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.commitSorted_respects_conflictPrecedes
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.commitSorted_respects_conflictOrder
 #check @SeLe4n.Kernel.Concurrency.conflictsCommitOrdered
 #check @SeLe4n.Kernel.Concurrency.outOfOrderCommute_of_conflictsCommitOrdered
-#check @SeLe4n.Kernel.Concurrency.serializability_under_2pl_of_conflicts_ordered
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_of_conflicts_ordered
 -- SM3.E.6: single-core proof preservation (Corollary 2.1.11).
 #check @SeLe4n.Kernel.Concurrency.withLockSet_invariant_preserved
-#check @SeLe4n.Kernel.Concurrency.singleCore_proof_preservation
+#check @SeLe4n.Kernel.Concurrency.withLockSet_singleCore_proof_preservation
 -- The atomicity bridge of the ghost-bracket cut: over the pair, hypothesis-free, and
 -- as a kernel-state equality (`applySequentialWithLockSet_kernel`).
 #check @SeLe4n.Kernel.Concurrency.withLockSet_observation_eq_action
@@ -2108,7 +2108,7 @@ section SerializabilityInventory
 #check @SeLe4n.Kernel.Concurrency.outOfOrderCommuteObs
 #check @SeLe4n.Kernel.Concurrency.insertByCommitTime_obs
 #check @SeLe4n.Kernel.Concurrency.commitSort_obs
-#check @SeLe4n.Kernel.Concurrency.serializability_under_2pl_obs
+#check @SeLe4n.Kernel.Concurrency.KernelTransitionInstance.serializability_under_2pl_obs
 #check @SeLe4n.Kernel.Concurrency.objStoreWriteInstance
 #check @SeLe4n.Kernel.Concurrency.objStoreWriteInstance_wellBehavedObs
 #check @SeLe4n.Kernel.Concurrency.objStoreWriteInstance_actionsCommuteObs

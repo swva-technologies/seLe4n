@@ -13,6 +13,7 @@ import SeLe4n.Kernel.Architecture.VSpace
 import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.InvariantChecks
+import SeLe4n.Testing.HardwareCaches
 import SeLe4n.Platform.Boot
 import SeLe4n.Testing.SpecCopies
 
@@ -726,6 +727,9 @@ private def carveDevUt   : SeLe4n.ObjId    := ⟨944⟩
 private def carveAsid    : SeLe4n.ASID     := SeLe4n.ASID.ofNat 6
 private def carveUtBase  : Nat := 0x200000
 private def carveDevBase : Nat := 0x300000
+/-- The bytes a carve charges a VSpace root and a page table (WS-UC UC7). -/
+private def rootBytes : Nat := SeLe4n.Kernel.objectTypeAllocSize .vspaceRoot
+private def tableBytes : Nat := SeLe4n.Kernel.objectTypeAllocSize .pageTable
 
 /-- The owner's CSpace slots. -/
 private def slotUtRetype  : Nat := 0   -- the untyped, with `.retype`
@@ -738,16 +742,17 @@ private def slotVspRetype : Nat := 6   -- a `.retype`-bearing capability to a NO
 private def slotOwnCnGrant : Nat := 7  -- a grant-bearing capability to the CSpace root (§5e copies)
 private def slotCarved    : Nat := 8   -- where each carve installs its frame capability
 
-/-- The carve scenario, with one non-zero byte at each untyped's base so the
-scrub — and its absence on a device page — is observable. -/
-private def carveScenario : SystemState :=
+/-- The carve scenario with an untyped of `utBytes` and a device untyped of
+`devBytes`, with one non-zero byte at each untyped's base so the scrub — and
+its absence on a device page — is observable. -/
+private def carveScenarioSized (utBytes devBytes : UInt64) : SystemState :=
   let st :=
     (BootstrapBuilder.empty
       |>.withMappableRoot carveVsp carveAsid (SeLe4n.PAddr.ofNat 0x7D000)
       |>.withObject carveUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat carveUtBase, regionSizeWord := 0x3000 })
+          { regionBase := SeLe4n.PAddr.ofNat carveUtBase, regionSizeWord := utBytes })
       |>.withObject carveDevUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat carveDevBase, regionSizeWord := 0x1000,
+          { regionBase := SeLe4n.PAddr.ofNat carveDevBase, regionSizeWord := devBytes,
             isDevice := true })
       |>.withObject carveCn (.cnode
           (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat slotUtRetype, frameCapTo carveUt [.read, .write, .retype]),
@@ -772,6 +777,14 @@ private def carveScenario : SystemState :=
   -- carved root, which holds no ASID, is given one by `.assign`.
   SeLe4n.Testing.BootstrapBuilder.withAsidPoolSlots
     { st with machine := SeLe4n.writeMem m1 (SeLe4n.PAddr.ofNat carveDevBase) 0xCD } [0]
+
+/-- The frame-carve scenario: three pages of RAM and one device page. -/
+private def carveScenario : SystemState := carveScenarioSized 0x3000 0x1000
+
+/-- The table-carve scenario: room for several 16 KiB roots and tables (WS-UC
+UC7), and a device untyped one table wide, so a device refusal is the only
+refusal a table or root carve through it meets. -/
+private def roomyCarveScenario : SystemState := carveScenarioSized 0x40000 0x4000
 
 /-- An invocation, and for a carve the id its untyped's range is seeded to
 draw next (`withNextObjId`): the fixture names each child's id. -/
@@ -1421,11 +1434,11 @@ private def rootAt (st : SystemState) (oid : Nat) : Option VSpaceRoot :=
 
 private def runCarvedRootChecks : IO Unit := do
   IO.println "-- §5i `.untypedRetype` carves a VSpace root, and its final delete retires it (WS-BP BP7.1)"
-  let st := carveScenario
+  let st := roomyCarveScenario
   let isErr (e : KernelError) (r : Except KernelError (Unit × SystemState)) : Bool :=
     match r with | .error e' => e' == e | .ok _ => false
   let one := SeLe4n.ASID.ofNat 1
-  assertBool "a VSpace root with a non-zero size is refused (invalidArgument) — a root is one page"
+  assertBool "a VSpace root with a non-zero size is refused (invalidArgument) — a root has one size"
     (isErr (.invalidArgument 0) (dispatchSyscallAsCurrent
       (decodeCarve slotUtRetype (vspaceRootTag + 256) 980 12) carveOwner Concurrency.bootCoreId st))
   assertBool "a device untyped cannot back a VSpace root (untypedDeviceRestriction) — a table is RAM"
@@ -1485,7 +1498,7 @@ private def runCarvedRootChecks : IO Unit := do
          (stLive.objects[SeLe4n.ObjId.ofNat 981]?).isNone &&
          (stLive.objects[SeLe4n.ObjId.ofNat 982]?).isNone &&
          stLive.asidLookup one == none && stLive.asidLookup (SeLe4n.ASID.ofNat 2) == none &&
-         (Architecture.shootdownPostedOps st1 stLive).contains (Architecture.encodeAsidInvalidation one))
+         (SeLe4n.Testing.owedBy stLive Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))
       -- Nothing carved survives, so the next carve through the childless
       -- capability resets it (seL4 resets inside Retype).
       match runAll stLive [decodeCarve slotUtRetype vspaceRootTag 980 12, .assign 980] with
@@ -1735,7 +1748,7 @@ its slot would read as the final capability to the owner's own roots (part
 20's `capIsFinal` reads the slot's links), and its replace would retire them
 (part 22). -/
 private def spaceScenario : SystemState :=
-  let st := carveScenario
+  let st := roomyCarveScenario
   let worker : TCB :=
     { tid := spaceWorker, priority := ⟨10⟩, domain := ⟨0⟩,
       ipcBuffer := SeLe4n.VAddr.ofNat 4096 }
@@ -1887,13 +1900,7 @@ private def pageTableTag : Nat := 9
 a frame and a child untyped — and a 32-slot CSpace root to hold their
 capabilities (slots 16..20 would be refused by a 16-slot root's radix). -/
 private def tableScenario : SystemState :=
-  let st := carveScenario
-  let st1 := match st.getUntyped? carveUt with
-    | some ut =>
-      match storeObject carveUt (.untyped { ut with regionSizeWord := 0x10000 }) st with
-      | .ok ((), s) => s
-      | .error _ => st
-    | none => st
+  let st1 := roomyCarveScenario
   match st1.getCNode? carveCn with
   | some cn =>
     -- WS-ZA ZA5.3: a wider radix needs a wider slot array, so the root is
@@ -2050,7 +2057,7 @@ private def runPageTableChecks : IO Unit := do
       | .ok st3 => do
         assertBool "the third table is at level 3, and the frame maps"
           (slotsOf st3 980 == some [(1, 983), (2, 984), (3, 985)] &&
-           mappedPaddr st3 one (SeLe4n.Testing.fixtureUserVAddr va) == some (carveUtBase + SeLe4n.pageBytes))
+           mappedPaddr st3 one (SeLe4n.Testing.fixtureUserVAddr va) == some (carveUtBase + rootBytes))
         assertBool "a complete walk has no room for a fourth table (targetSlotOccupied, seL4 DeleteFirst)"
           (isErr .targetSlotOccupied (tableMap 18 12 va st3))
         -- WS-BP BP7.2: the user window.  Level-0 entry 0 of every user root
@@ -2108,7 +2115,7 @@ private def runPageTableChecks : IO Unit := do
         | .ok sCopy =>
           assertBool "a table another capability still names stays installed, with everything beneath it"
             (slotsOf sCopy 980 == slotsOf st3 980 &&
-             mappedPaddr sCopy one (SeLe4n.Testing.fixtureUserVAddr va) == some (carveUtBase + SeLe4n.pageBytes))
+             mappedPaddr sCopy one (SeLe4n.Testing.fixtureUserVAddr va) == some (carveUtBase + rootBytes))
         -- Finality is read off the slot's derivation links (`capIsFinal`, seL4's
         -- `isFinalCapability`): the copy is the original's first child, so
         -- neither is final while both live, and the one left is final again.
@@ -2125,7 +2132,7 @@ private def runPageTableChecks : IO Unit := do
             assertBool "deleting the original while its copy lives leaves the table installed, and the copy final"
               (slotsOf sOrig 980 == slotsOf st3 980 &&
                mappedPaddr sOrig one (SeLe4n.Testing.fixtureUserVAddr va) ==
-                 some (carveUtBase + SeLe4n.pageBytes) &&
+                 some (carveUtBase + rootBytes) &&
                sOrig.capIsFinal carveCn (SeLe4n.Slot.ofNat 21))
         match dispatchSyscallAsCurrent (decodeDelete 15) carveOwner Concurrency.bootCoreId st3 with
         | .error e => assertBool s!"deleting the level-1 table's only capability succeeds (got {repr e})" false
@@ -2138,7 +2145,7 @@ private def runPageTableChecks : IO Unit := do
           assertBool "RETIRED: the bare delete — no finalisation — left all three tables and the mapping in place"
             (match cspaceDeleteSlot at15 st3 with
              | .ok ((), r) => slotsOf r 980 == slotsOf st3 980 &&
-                 mappedPaddr r one (SeLe4n.Testing.fixtureUserVAddr va) == some (carveUtBase + SeLe4n.pageBytes)
+                 mappedPaddr r one (SeLe4n.Testing.fixtureUserVAddr va) == some (carveUtBase + rootBytes)
              | .error _ => false)
           -- WS-SX SX53.3 part 1: as seL4's `capPTIsMapped`, a table left
           -- with a stale record is refused by the map until its own unmap
@@ -2174,7 +2181,7 @@ private def runPageTableChecks : IO Unit := do
           -- root: revoking the child's capability destroys the table's last
           -- capability, so the table leaves the root and the child resets alone.
           match (runAll st4
-              [decodeCarve slotUtRetype (untypedTagOfSize 12) 990 19,
+              [decodeCarve slotUtRetype (untypedTagOfSize 14) 990 19,
                decodeCarve 19 pageTableTag 991 20]).bind
               (tableMapSt 20 12 (2 ^ 39)) with
           | .error e => assertBool s!"carving a child untyped and a table from it, and installing it, succeeds (got {repr e})" false
@@ -2420,9 +2427,9 @@ private def makeBigUt  : SeLe4n.ObjId    := ⟨1512⟩
 private def makeVs     : SeLe4n.ObjId    := ⟨1513⟩
 private def makeCaller : SeLe4n.ThreadId := ⟨1514⟩
 
-/-- The caller's CSpace: slot 0 the ASID-control capability, slot 1 a 4 KiB
-untyped's, slot 2 the CNode's own (the destination root), slot 3 an 8 KiB
-untyped's; slot 5 is empty.  Pool-table slots 0 and 1 are taken, so a
+/-- The caller's CSpace: slot 0 the ASID-control capability, slot 1 an 8 KiB
+untyped's (one pool's size), slot 2 the CNode's own (the destination root),
+slot 3 a 16 KiB untyped's; slot 5 is empty.  Pool-table slots 0 and 1 are taken, so a
 make-pool takes slot 2, the table's first free slot. -/
 private def makeScenario : SystemState :=
   let capTo (t : CapTarget) (rs : List AccessRight) : Capability :=
@@ -2430,9 +2437,9 @@ private def makeScenario : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject makeUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSizeWord := (4096 : UInt64) })
+          { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSizeWord := (8192 : UInt64) })
       |>.withObject makeBigUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x210000, regionSizeWord := 2 * (4096 : UInt64) })
+          { regionBase := SeLe4n.PAddr.ofNat 0x210000, regionSizeWord := 2 * (8192 : UInt64) })
       |>.withMappableRoot makeVs (SeLe4n.ASID.ofNat 7)
       |>.withObject makeCn (.cnode
           (CNode.ofList 4
@@ -2489,7 +2496,7 @@ private def runAsidControlMakePoolChecks : IO Unit := do
        | some oid => capAt st' 5 == some (Capability.asidPoolOf oid)
        | none => false)
     assertBool "the untyped is used up (its free index its region's size)"
-      ((capAt st' 1).map (·.freeIndexWord) == some (4096 : UInt64))
+      ((capAt st' 1).map (·.freeIndexWord) == some (8192 : UInt64))
     assertBool "NEGATIVE: the untyped, now with a derivation child, is refused (revocationRequired)"
       (isErr .revocationRequired (makePoolAs (decodeMakePool 6) 1 st'))
     -- The pool's binding array uses none of the untyped's memory, so once its
@@ -2510,7 +2517,7 @@ private def runAsidControlMakePoolChecks : IO Unit := do
       | .ok ((), stAgain) =>
         assertBool "a second pool made from the same untyped takes the next free slot"
           (taken stAgain 3 && !taken stAgain 4)
-  assertBool "NEGATIVE: an 8 KiB untyped is refused (invalidCapability 1)"
+  assertBool "NEGATIVE: a 16 KiB untyped is refused (invalidCapability 1)"
     (isErr (.invalidCapability 1) (makePoolAs (decodeMakePool 5) 3 st))
   assertBool "NEGATIVE: a capability that names no untyped is refused (invalidCapability 1)"
     (isErr (.invalidCapability 1) (makePoolAs (decodeMakePool 5) 2 st))
@@ -2539,14 +2546,14 @@ private def runPhysicalWriteChecks : IO Unit := do
   IO.println "-- §5l the physical writes a transition records (WS-BP BP7.2)"
   let st := tableScenario
   let va : Nat := 0x70000
-  -- Carve order fixes each page: the root at the untyped's base, then the
-  -- frame, then the four tables, one page each.
+  -- Carve order fixes each place: the root at the untyped's base, then the
+  -- frame, then the four tables, each table the size the kernel charges one.
   let root := carveUtBase
-  let frame := carveUtBase + SeLe4n.pageBytes
-  let l1 := carveUtBase + 2 * SeLe4n.pageBytes
-  let l2 := carveUtBase + 3 * SeLe4n.pageBytes
-  let l3 := carveUtBase + 4 * SeLe4n.pageBytes
-  let spare := carveUtBase + 5 * SeLe4n.pageBytes
+  let frame := carveUtBase + rootBytes
+  let l1 := frame + SeLe4n.pageBytes
+  let l2 := l1 + tableBytes
+  let l3 := l2 + tableBytes
+  let spare := l3 + tableBytes
   assertBool "the scenario starts with nothing owed"
     (SeLe4n.Testing.pendingWrites st == [])
   match runAll st
@@ -2715,7 +2722,7 @@ private def runFinalDeleteRetireChecks : IO Unit := do
             | .error _ => false)
   -- A carved address space: its last capability's delete retires it and
   -- releases its ASID.
-  match runAll carveScenario [decodeCarve slotUtRetype vspaceRootTag 980 12, .assign 980] with
+  match runAll roomyCarveScenario [decodeCarve slotUtRetype vspaceRootTag 980 12, .assign 980] with
   | .error e => assertBool s!"the root carve and assign succeed (got {repr e})" false
   | .ok st => do
     let one := SeLe4n.ASID.ofNat 1
@@ -2727,12 +2734,12 @@ private def runFinalDeleteRetireChecks : IO Unit := do
       assertBool "the root is retired, its ASID released and unrecorded"
         ((rootAt st1 980).isNone && st1.asidLookup one == none && !recordsChildAt st1 carveUt 980)
       assertBool "and its ASID gets an acknowledged .aside1 round"
-        ((Architecture.shootdownPostedOps st st1).contains (Architecture.encodeAsidInvalidation one))
+        ((SeLe4n.Testing.owedBy st1 Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))
   -- An unassigned root (carved, never given an ASID): its last capability's
   -- delete retires it and releases nothing, so the ledger owes no ASID
   -- invalidation (seL4's `deleteASID` runs only for a mapped root; the HAL
   -- refuses an invalidation of the kernel's ASID 0).
-  match runAll carveScenario [decodeCarve slotUtRetype vspaceRootTag 980 12] with
+  match runAll roomyCarveScenario [decodeCarve slotUtRetype vspaceRootTag 980 12] with
   | .error e => assertBool s!"the unassigned root's carve succeeds (got {repr e})" false
   | .ok st => do
     assertBool "setup: the carved root holds no ASID"
@@ -2773,7 +2780,7 @@ private def runFinalDeleteRetireChecks : IO Unit := do
     assertBool "a childless untyped is retired with its last capability"
       ((st.getUntyped? (SeLe4n.ObjId.ofNat 970)).isNone && !recordsChildAt st carveUt 970)
   -- A page table installed nowhere goes with its last capability.
-  match runAll carveScenario
+  match runAll roomyCarveScenario
       [decodeCarve slotUtRetype pageTableTag 990 12, decodeDelete 12] with
   | .error e => assertBool s!"the table carve and delete succeed (got {repr e})" false
   | .ok st =>
@@ -2892,9 +2899,9 @@ private def runPassiveRetireChecks : IO Unit := do
 -- ============================================================================
 
 private def tcbTag : Nat := 0
-/-- A scheduling context of `2 ^ 7` bytes, the least the carve takes
+/-- A scheduling context of `2 ^ 9` bytes, the least the carve takes
 (`minSchedContextSizeBits`). -/
-private def schedContextTag : Nat := 6 + 7 * 256
+private def schedContextTag : Nat := 6 + 9 * 256
 
 /-- `.schedContextBind` on the scheduling-context capability at `scSlot`; the
 thread's capability address is extra capability 0 (WS-SX SX6.4), named in the

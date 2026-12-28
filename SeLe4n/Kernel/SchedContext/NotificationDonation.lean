@@ -110,7 +110,7 @@ theorem maybeDonateSchedContext_induct (P : SystemState → SystemState → Prop
 bound to a context, the context to no thread, and the receiver to no context
 (`schedContextDonateAdmitted`).  The lock sets of the arms that donate name the
 context and its receiver's home core exactly when this holds. -/
-def signalDonationGuard (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) : Bool :=
+noncomputable def signalDonationGuard (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) : Bool :=
   match st.getNotification? n with
   | none => false
   | some ntfn =>
@@ -210,7 +210,7 @@ theorem signalDonationGuard_congr {st st' : SystemState} {n : SeLe4n.ObjId}
 
 /-- **The cores a donation writes**: the receiver's home core where seL4's
 guard holds, and none where it does not. -/
-def signalDonationCores (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
+noncomputable def signalDonationCores (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
     List Concurrency.CoreId :=
   if signalDonationGuard st n tid then [determineTargetCore st tid] else []
 
@@ -463,7 +463,7 @@ notification is returned too, its reply stack left as it is) — and the context
 naming the thread back.  The back link is what seL4's pointer equality states of
 a holder pair; under `schedContextBindingBidirectional` it follows from the first
 conjunct, so this is seL4's guard on every reachable state. -/
-@[inline] def schedContextReturnAdmitted (st : SystemState) (vS : SeLe4n.ValidObjId)
+@[inline] noncomputable def schedContextReturnAdmitted (st : SystemState) (vS : SeLe4n.ValidObjId)
     (vT : SeLe4n.ValidThreadId) : Bool :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vS.val) with
   | none => false

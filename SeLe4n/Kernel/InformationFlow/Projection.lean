@@ -933,7 +933,7 @@ def idPoolsLabelled (ctx : LabelingContext) (st : SystemState) : Prop :=
     ctx.objectLabelOf x = ctx.objectLabelOf (SeLe4n.ObjId.ofNat p.base)
 
 /-- **The pool `poolIndexOf?` names holds the id.** -/
-theorem poolIndexOf?_holds {pools : Array ObjIdPool} {id : SeLe4n.ObjId} {k : Nat}
+theorem poolIndexOf?_holds {pools : IdPools} {id : SeLe4n.ObjId} {k : Nat}
     (h : poolIndexOf? pools id = some k) : ∃ p, pools[k]? = some p ∧ p.holds id = true := by
   unfold poolIndexOf? at h; rw [Array.findIdx?_eq_some_iff_getElem] at h
   obtain ⟨hk, hp, -⟩ := h; exact ⟨_, Array.getElem?_eq_getElem hk, hp⟩
@@ -1023,14 +1023,14 @@ theorem projectFreeIds_strandObjId {ctx : LabelingContext} {observer : IfObserve
 /-- **Pools `P` in place of `st`'s that are labelled and show the observer
 `st`'s free ids.** -/
 def freeIdsKept (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (P : Array ObjIdPool) : Prop :=
+    (P : IdPools) : Prop :=
   idPoolsLabelled ctx { st with idPools := P } ∧
     projectFreeIds ctx observer { st with idPools := P } = projectFreeIds ctx observer st
 
 /-- **Returning a hidden id keeps `freeIdsKept`.** -/
 theorem freeIdsKept_returnObjId {ctx : LabelingContext} {observer : IfObserver}
     {st : SystemState} {x : SeLe4n.ObjId} (hx : objectObservable ctx observer x = false)
-    {P : Array ObjIdPool} (h : freeIdsKept ctx observer st P) :
+    {P : IdPools} (h : freeIdsKept ctx observer st P) :
     freeIdsKept ctx observer st (returnObjId P x) :=
   ⟨idPoolsLabelled_of_extent h.1 (fun k => returnObjId_extent P x k),
     (projectFreeIds_returnObjId (st := { st with idPools := P }) h.1 hx rfl).trans h.2⟩
@@ -1038,7 +1038,7 @@ theorem freeIdsKept_returnObjId {ctx : LabelingContext} {observer : IfObserver}
 /-- **Marking a hidden object's range keeps `freeIdsKept`.** -/
 theorem freeIdsKept_strandObjId {ctx : LabelingContext} {observer : IfObserver}
     {st : SystemState} {x : SeLe4n.ObjId} (hx : objectObservable ctx observer x = false)
-    {P : Array ObjIdPool} (h : freeIdsKept ctx observer st P) :
+    {P : IdPools} (h : freeIdsKept ctx observer st P) :
     freeIdsKept ctx observer st (strandObjId P x) :=
   ⟨idPoolsLabelled_of_extent h.1 (fun k => strandObjId_extent P x k),
     (projectFreeIds_strandObjId (st := { st with idPools := P }) h.1 hx rfl).trans h.2⟩
@@ -1440,7 +1440,7 @@ theorem endpointAdmissionRefusesMixedLabels
 /-- **New pools that show the observer the same free ids leave the whole view
 as it was**: the free ids are the one component that reads the pools. -/
 theorem projectState_setIdPools (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (P : Array ObjIdPool)
+    (st : SystemState) (P : IdPools)
     (h : projectFreeIds ctx observer { st with idPools := P } = projectFreeIds ctx observer st) :
     projectState ctx observer { st with idPools := P } = projectState ctx observer st := by
   unfold projectState; rw [h]; rfl

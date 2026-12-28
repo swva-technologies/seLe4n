@@ -17,6 +17,11 @@ build = "build.rs"
 [build-dependencies]
 cc = "1.2"
 
+# The ABI table the carve-size test holds to the compiled Lean.  `sele4n-abi`
+# carries no Lean runtime, so it adds no second definition of a runtime symbol.
+[dev-dependencies]
+sele4n-abi = { path = "../sele4n-abi" }
+
 # The tests are `tests/`; the library carries none of its own, so no
 # harness is linked for it.
 [lib]
