@@ -4185,6 +4185,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
                 ROOT_IPC_BUFFER,
             )
         },
+        // The timer is masked from the resume to the suspend: with the
+        // partner resumed beside the root task at one priority, a tick between
+        // the steps can end the root task's timeslice and make the partner
+        // current, and the set-space step then runs as the partner, whose IPC
+        // buffer names no extra capability (`truncatedMessage`).  Where the
+        // tick falls depends on how many instructions the run has taken, so
+        // an unrelated change to the image's size moved it onto this step.
+        kernel_step("set-space-running-mask-ticks", MASK_TICKS_STEP),
         invocation("tcb-resume", TCB_RESUME, PARTNER_TCB_CAP, [0; 4]),
         RoundTrip {
             returns: refused(ILLEGAL_STATE),
@@ -4197,6 +4205,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             )
         },
         invocation("tcb-suspend", TCB_SUSPEND, PARTNER_TCB_CAP, [0; 4]),
+        kernel_step("set-space-running-unmask-ticks", UNMASK_TICKS_STEP),
     ],
     // WS-ZA ZA5.4 part 24: a carved thread's last capability deleted while it
     // is inactive, and while it is bound to the boot notification; a carved
