@@ -1256,15 +1256,22 @@ structure MachineState where
       arm hands its caller what the arm decided, beside the state it returns.
       Each arm of the routed entry is its own function, called with machine
       words and the state passed owned, and returns the state alone, so it
-      writes its result's code here (`SystemState.pushEntryReport`) and the
+      writes its result's tag here (`SystemState.pushEntryReport`) and the
       entry reads it back and clears the slot (`SystemState.popEntryReport`).
-      Every committed state holds an empty slot: `0` from boot, and the entry
-      commits the arm's state cleared. -/
-  entryReport : Nat := 0
-  /-- **The report's payload words**, beside the code: a refusal's five
+      The tag names the continuation of the continued entry the result is for
+      (`0`–`3`), plus `4` when the arm refused.  A byte, so no tag is ever
+      computed with `Nat` arithmetic.  Every committed state holds an empty
+      slot: `0` from boot, and the entry commits the arm's state cleared. -/
+  entryReportTag : UInt8 := 0
+  /-- **A refusal's discriminant** (`KernelError.toDiscriminant`), beside the
+      tag; `0` for a committed result.  Stored as it is handed on, never
+      combined with the tag: the entry hands it to its refusal continuation
+      untouched.  Written and cleared with the tag. -/
+  entryReportDiscriminant : Nat := 0
+  /-- **The report's payload words**, beside the tag: a refusal's five
       payload words (`KernelError.payloadWord`, seL4's message-register
       order), so that a refusal carrying data hands it on as scalars rather
-      than as a built error (D2b).  Written and cleared with the code
+      than as a built error (D2b).  Written and cleared with the tag
       (`SystemState.pushEntryReport`).  A `UInt64`, never a `Nat`: a `Nat` at
       or above `2^63` is a heap cell, and a payload word is a full machine word
       (a `rangeError`'s maximum `0xFFFF_FFFF_FFFF_FFFF`).  A committed result
