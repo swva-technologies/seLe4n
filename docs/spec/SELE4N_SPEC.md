@@ -1663,6 +1663,9 @@ internal; nothing a thread writes names one.
     shrink, and each pinned entry must still have its holds behind it. A
     closure application is decided by the argument types the compiler records,
     by flow, or at a worst callee that makes no hold; any other fails the gate.
+    The gate covers only values whose type may hold the state: a state-free
+    part of a live state (the object store, a per-core table) written in place
+    while the state stays live is not checked, though that write copies it.
   - **The compiled-reach gate.** Specifications never compile: Tier 2's
     `scripts/check_compiled_reach.py` walks the IR of every module the kernel
     archive compiles from its roots, the kernel image's `@[export]` and

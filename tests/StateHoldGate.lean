@@ -20,6 +20,10 @@ the committing exports; compares the holds with `StateHoldPins.pinnedHolds`
 both ways; fails on any closure application it cannot decide; and fails unless
 every planted witness (`StateHoldWitnesses`) is reported.
 
+It checks only values whose type may hold the state.  A state-free part of a
+live state, such as the object store, written in place while the state stays
+live is not checked: the copy that write makes is outside the gate's claim.
+
 It links only Lean and the analysis: the kernel's environment is loaded at run
 time from the reachability census's `.olean` (built in Tier 1), whose own
 `committingExports` gives the roots, so the roots and the census are one answer.

@@ -1550,7 +1550,12 @@ Each value the call passes at a destructive position, whose type may hold the
 state, is counted once: `capture` where the call builds a closure over it;
 `state` where it is itself live; otherwise `field` or `alias` where another
 live value whose type may hold the state reaches an atom of one class with
-it (only a value that may hold the state has atoms, so every class may). -/
+it (only a value that may hold the state has atoms, so every class may).
+
+Scope: only a value whose type may hold the state is checked.  A state-free
+part of a live state (the object store, a per-core table) passed at a
+destructive position while its parent stays live is not counted, though the
+write copies it; such a copy is outside this gate's claim. -/
 partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u : UF) (outside : Nat → UF)
     (free borrowed bound : Std.HashSet Nat) (jb : Std.HashMap Nat FnBody) (b : FnBody) (acc : Array Hit) : Array Hit :=
   match b with
