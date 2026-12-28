@@ -86,23 +86,22 @@ theorem requeueOutgoingOnCore_runQueueWindowStage (st : SystemState) (c : CoreId
 scheduling point, and emptying `c`'s current slot closes it. -/
 theorem switchDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId}
     (h : switchDomainOnCore st c = .ok st') : SystemState.RunQueueEntryStage st st' := by
-  unfold switchDomainOnCore at h
-  split at h
-  · cases h; exact (RunQueueStage.refl _).entry
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      refine (requeueOutgoingOnCore_runQueueWindowStage st c).dispatch
-        (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_)
-      show _ = if c' = c then _ else _
-      by_cases hc : c' = c
-      · subst hc; simp
-      · rw [ite_eq_right hc]
-        simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
-          SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
-          SchedulerState.setActiveDomainOnCore_currentOnCore]
-        exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact (RunQueueStage.refl _).entry
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    refine (requeueOutgoingOnCore_runQueueWindowStage st c).dispatch
+      (vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_)
+    show _ = if c' = c then _ else _
+    by_cases hc : c' = c
+    · subst hc; simp
+    · rw [ite_eq_right hc]
+      simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
+        SchedulerState.setActiveDomainOnCore_currentOnCore]
+      exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
 
 theorem scheduleDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId}
     (h : scheduleDomainOnCore st c = .ok st') : SystemState.RunQueueEntryStage st st' := by

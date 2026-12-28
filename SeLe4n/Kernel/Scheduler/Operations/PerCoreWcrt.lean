@@ -617,8 +617,8 @@ theorem thread_eventually_scheduled_onCore
     (hyp : Liveness.WCRTHypothesesOnCore st tid c)
     (hValid : Liveness.ValidTrace st trace)
     (hDomainActiveRunnable : ∃ k₁, k₁ ≤ Liveness.domainRotationBound
-        st.scheduler.domainSchedule.length
-        (Liveness.maxDomainLength st.scheduler.domainSchedule) ∧
+        st.scheduler.domainSchedule.toList.length
+        (Liveness.maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match Liveness.traceStateAt trace k₁ with
       | some st₁ => (st₁.scheduler.activeDomainOnCore c) = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore c).contains tid = true
@@ -630,8 +630,8 @@ theorem thread_eventually_scheduled_onCore
       ∃ k₂, k₂ ≤ Liveness.bandExhaustionBound hyp.N hyp.B hyp.P ∧
         Liveness.selectedAtOnCore trace (k₁ + k₂) tid c) :
     ∃ k, k ≤ Liveness.wcrtBound
-              st.scheduler.domainSchedule.length
-              (Liveness.maxDomainLength st.scheduler.domainSchedule)
+              st.scheduler.domainSchedule.toList.length
+              (Liveness.maxDomainLength st.scheduler.domainSchedule.toList)
               hyp.N hyp.B hyp.P ∧
       Liveness.selectedAtOnCore trace k tid c :=
   Liveness.bounded_scheduling_latency_exists_onCore st tid c trace hyp hValid
@@ -648,8 +648,8 @@ theorem thread_eventually_scheduled_within_smp_bound
     (hyp : Liveness.WCRTHypothesesOnCore st tid c)
     (hValid : Liveness.ValidTrace st trace)
     (hDomainActiveRunnable : ∃ k₁, k₁ ≤ Liveness.domainRotationBound
-        st.scheduler.domainSchedule.length
-        (Liveness.maxDomainLength st.scheduler.domainSchedule) ∧
+        st.scheduler.domainSchedule.toList.length
+        (Liveness.maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match Liveness.traceStateAt trace k₁ with
       | some st₁ => (st₁.scheduler.activeDomainOnCore c) = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore c).contains tid = true
@@ -660,8 +660,8 @@ theorem thread_eventually_scheduled_within_smp_bound
       (st₁.scheduler.runQueueOnCore c).contains tid = true →
       ∃ k₂, k₂ ≤ Liveness.bandExhaustionBound hyp.N hyp.B hyp.P ∧
         Liveness.selectedAtOnCore trace (k₁ + k₂) tid c) :
-    ∃ k, k ≤ WCRT_smp st.scheduler.domainSchedule.length
-              (Liveness.maxDomainLength st.scheduler.domainSchedule)
+    ∃ k, k ≤ WCRT_smp st.scheduler.domainSchedule.toList.length
+              (Liveness.maxDomainLength st.scheduler.domainSchedule.toList)
               hyp.N hyp.B hyp.P lockSet tCs ∧
       Liveness.selectedAtOnCore trace k tid c := by
   obtain ⟨k, hk, hSel⟩ := thread_eventually_scheduled_onCore st tid c trace hyp hValid
@@ -691,8 +691,8 @@ theorem no_starvation_under_smp (st : SystemState)
     (hIdle : ∀ c, idleDispatchableOnCore st c = true)
     (hValid : Liveness.ValidTrace st trace)
     (hDomainActiveRunnable : ∃ k₁, k₁ ≤ Liveness.domainRotationBound
-        st.scheduler.domainSchedule.length
-        (Liveness.maxDomainLength st.scheduler.domainSchedule) ∧
+        st.scheduler.domainSchedule.toList.length
+        (Liveness.maxDomainLength st.scheduler.domainSchedule.toList) ∧
       match Liveness.traceStateAt trace k₁ with
       | some st₁ => (st₁.scheduler.activeDomainOnCore c) = hyp.targetDomain ∧
                      (st₁.scheduler.runQueueOnCore c).contains tid = true
@@ -709,8 +709,8 @@ theorem no_starvation_under_smp (st : SystemState)
     (∀ (c' : CoreId) (st' : SystemState), scheduleEffectiveOnCore st c' = .ok st' →
       (st'.scheduler.currentOnCore c').isSome) ∧
     -- (2) the runnable thread `tid` is genuinely selected on core `c` within the bound:
-    (∃ k, k ≤ Liveness.wcrtBound st.scheduler.domainSchedule.length
-              (Liveness.maxDomainLength st.scheduler.domainSchedule) hyp.N hyp.B hyp.P ∧
+    (∃ k, k ≤ Liveness.wcrtBound st.scheduler.domainSchedule.toList.length
+              (Liveness.maxDomainLength st.scheduler.domainSchedule.toList) hyp.N hyp.B hyp.P ∧
       Liveness.selectedAtOnCore trace k tid c) ∧
     -- (3) no unbounded lock-contention inversion:
     (∀ c' : CoreId, Concurrency.noDeadlock e ∧

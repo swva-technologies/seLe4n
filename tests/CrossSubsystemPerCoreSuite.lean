@@ -387,13 +387,13 @@ private def runCrossCoreIndependenceChecks : IO Unit := do
     (decide (projectActiveDomainOnCore defaultLabelingContext probeObserver st2 c1 = ⟨3⟩))
   -- The frame lemma confirms (theorem-level) core 0's projection is framed
   -- by a write that only touches core 1's domainTimeRemaining slot; the
-  -- per-core-slot-equality hypothesis is discharged by `decide` (both
-  -- sides evaluate to 5 through the `Vector` get/set).
+  -- per-core-slot-equality hypothesis is the setter's other-core frame lemma.
   assertBool "projectDomainTimeRemainingOnCore_frame applies under cross-core write"
     (have _h : projectDomainTimeRemainingOnCore defaultLabelingContext probeObserver st1 c0 =
         projectDomainTimeRemainingOnCore defaultLabelingContext probeObserver
           (default : SystemState) c0 :=
-      projectDomainTimeRemainingOnCore_frame defaultLabelingContext probeObserver (by decide)
+      projectDomainTimeRemainingOnCore_frame defaultLabelingContext probeObserver
+        (SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_ne _ _ _ _ (by decide))
      true)
   -- lowEquivalentOnCore is reflexive (the per-core NI substrate is an
   -- equivalence); exercised at every core.

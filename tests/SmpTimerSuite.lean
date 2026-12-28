@@ -201,9 +201,8 @@ example (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB) (st3
 (via `switchDomainOnCore`), NOT the tick — so a running thread never outlives its
 domain.  `switchDomainOnCore_rotates` is the rotation witness. -/
 example (st : SystemState) (c : CoreId) (entry : DomainScheduleEntry) (st' : SystemState)
-    (hLookup : st.scheduler.domainSchedule[((st.scheduler.domainScheduleIndexOnCore c) + 1) %
-        st.scheduler.domainSchedule.length]? = some entry)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hLookup : st.scheduler.domainSchedule.toList[st.scheduler.domainScheduleNextIndexOnCore c]? = some entry)
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hStep : switchDomainOnCore st c = .ok st') :
     st'.scheduler.activeDomainOnCore c = DomainScheduleEntry.domain entry :=
   switchDomainOnCore_rotates st c st' entry hLookup hSched hStep
@@ -242,7 +241,7 @@ example (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
 current thread on core `c`. -/
 example (st : SystemState) (c : CoreId) (st' : SystemState)
     (hStep : switchDomainOnCore st c = .ok st')
-    (hSched : st.scheduler.domainSchedule ≠ []) :
+    (hSched : st.scheduler.domainSchedule.toList ≠ []) :
     st'.scheduler.currentOnCore c = none :=
   switchDomainOnCore_sets_currentOnCore_none st c st' hStep hSched
 
@@ -275,7 +274,7 @@ two-entry domain schedule, so `switchDomainOnCore` rotates to `dom1`. -/
 private def stDomain : SystemState :=
   let st := BootstrapBuilder.empty.build
   { st with scheduler :=
-      ({ st.scheduler with domainSchedule := [dom0, dom1] }).setDomainTimeRemainingOnCore bootCoreId 1 }
+      ({ st.scheduler with domainSchedule := .ofList [dom0, dom1] }).setDomainTimeRemainingOnCore bootCoreId 1 }
 
 /-- A state holding one unbound thread `300` whose time-slice is `ts`, **stored**, so
 the witnessed lookup the budget tick consumes can find it: since the raw-write
@@ -480,7 +479,7 @@ private def runRunLoopStepChecks : IO Unit := do
   -- boundary, a committed step decrements the ticked core's domain time
   -- remaining — pinned on a state whose remaining time is safely above the
   -- boundary.  (Single-domain mode is inert — pinned below.)
-  let schedTwoDomains := { st.scheduler with domainSchedule := [dom0, dom1] }
+  let schedTwoDomains := { st.scheduler with domainSchedule := .ofList [dom0, dom1] }
   let stMidDomain : SystemState :=
     { st with scheduler := schedTwoDomains.setDomainTimeRemainingOnCore bootCoreId 10 }
   assertBool "step runs the domain transition (in-domain decrement 10 -> 9, non-empty schedule)"
@@ -498,7 +497,7 @@ private def runRunLoopStepChecks : IO Unit := do
 /-- A single-domain (empty schedule) idle state, for the SM5.D.6 no-op witness. -/
 private def stSingleDomain : SystemState :=
   let st := BootstrapBuilder.empty.build
-  { st with scheduler := { st.scheduler with domainSchedule := [] } }
+  { st with scheduler := { st.scheduler with domainSchedule := .empty } }
 
 /-- §3.9 SM5.D.6: the full per-core domain re-dispatch (switchDomainOnCore /
 scheduleDomainOnCore). -/
@@ -560,7 +559,7 @@ perpetual boundary) — and the composed live step preserves all three. -/
 private def runEmptyBoundaryRequeueChecks : IO Unit := do
   IO.println "--- §3.10 single-domain mode is inert ---"
   assertBool "fixture: single-domain mode (empty schedule)"
-    (stBoundaryBusy.scheduler.domainSchedule.isEmpty)
+    (!stBoundaryBusy.scheduler.domainSchedule.nonEmpty)
   assertBool "fixture: countdown at the old boundary value (1)"
     (stBoundaryBusy.scheduler.domainTimeRemainingOnCore bootCoreId == 1)
   assertBool "fixture: high-priority thread current, low-priority thread queued"

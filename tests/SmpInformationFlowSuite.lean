@@ -3638,10 +3638,10 @@ private def runSchedulingTransparencyChecks : IO Unit := do
   -- would count fewer behaviours than an observer can distinguish.
   let schedA : SystemState :=
     { probeState with
-      scheduler := { probeState.scheduler with domainSchedule := [⟨⟨7⟩, 5⟩, ⟨⟨8⟩, 5⟩] } }
+      scheduler := { probeState.scheduler with domainSchedule := .ofList [⟨⟨7⟩, 5⟩, ⟨⟨8⟩, 5⟩] } }
   let schedB : SystemState :=
     { probeState with
-      scheduler := { probeState.scheduler with domainSchedule := [⟨⟨9⟩, 5⟩, ⟨⟨8⟩, 5⟩] } }
+      scheduler := { probeState.scheduler with domainSchedule := .ofList [⟨⟨9⟩, 5⟩, ⟨⟨8⟩, 5⟩] } }
   assertBool "two same-length schedules give the SAME index/countdown code"
     (decide (schedulingObservationCodeByLinks 8 probeLabeling c0 lowLabel schedA
       = schedulingObservationCodeByLinks 8 probeLabeling c0 lowLabel schedB))
@@ -3649,7 +3649,7 @@ private def runSchedulingTransparencyChecks : IO Unit := do
     (!decide ((ObservableState.onCoreByLinks probeLabeling c0 lowLabel schedA).domainSchedule
       = (ObservableState.onCoreByLinks probeLabeling c0 lowLabel schedB).domainSchedule))
   assertBool "NEGATIVE: so a two-state run over both is NOT one schedule (the required clause fails)"
-    (!decide (schedA.scheduler.domainSchedule = schedB.scheduler.domainSchedule))
+    (!decide (schedA.scheduler.domainSchedule.entries = schedB.scheduler.domainSchedule.entries))
   assertBool "the run preconditions hold trivially for a one-state run"
     (have _h := @SeLe4n.Kernel.schedulingCapacityRun_singleton
      have _t := @SeLe4n.Kernel.schedulingChannel_trace_determines_observations
@@ -5667,13 +5667,13 @@ private def runSchedulingChannelBoundChecks : IO Unit := do
   let schedState : SystemState :=
     { niState with
         scheduler := { niState.scheduler with
-          domainSchedule := [⟨⟨0⟩, 10⟩, ⟨⟨1⟩, 10⟩, ⟨⟨0⟩, 10⟩] } }
+          domainSchedule := .ofList [⟨⟨0⟩, 10⟩, ⟨⟨1⟩, 10⟩, ⟨⟨0⟩, 10⟩] } }
   assertBool "the observed schedule index is below the schedule length"
     (decide ((ObservableState.onCoreByLinks niLabeling c1 lowLabel schedState).domainScheduleIndex
         < (ObservableState.onCoreByLinks niLabeling c1 lowLabel schedState).domainSchedule.length))
   assertBool "the observed schedule IS the system-wide one (shared, not per-core)"
     (decide ((ObservableState.onCoreByLinks niLabeling c1 lowLabel schedState).domainSchedule
-        = schedState.scheduler.domainSchedule))
+        = schedState.scheduler.domainSchedule.toList))
   -- The unbounded half, and the point of the correction: two states differing
   -- only in `domainTimeRemaining` are observationally distinct, with the SAME
   -- three-entry schedule.  So `log2 3` bounds nothing here.
@@ -5689,7 +5689,7 @@ private def runSchedulingChannelBoundChecks : IO Unit := do
      decide ((ObservableState.onCoreByLinks niLabeling c1 lowLabel quantumA).domainSchedule
         = (ObservableState.onCoreByLinks niLabeling c1 lowLabel quantumB).domainSchedule))
   assertBool "the distinguishing value is well outside a 3-entry alphabet"
-    (decide (4242 > (schedState.scheduler.domainSchedule.length)))
+    (decide (4242 > (schedState.scheduler.domainSchedule.toList.length)))
 
 /-- A current-thread write off the boot core leaves the global projection,
 which reads the boot core.  Stated over any state, for the reason given at
