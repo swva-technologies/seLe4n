@@ -639,29 +639,27 @@ and serializability.
 
 **Each lock is refined to the Rust the kernel runs, and each bridge derives
 its trace correspondence rather than assuming it** (WS-RR RR6, v0.34.50).
-Three bridges, one per lock kind:
+Two bridges, one per deployed lock kind:
 
 | Lock | Bridge | Relation | Capstone |
 |------|--------|----------|----------|
 | `TicketLock` | `Locks/TicketLockRefinement.lean` | `ticketLockSim` | `ticketTrace_preserves_ticketLockSim` |
-| CAS-retry `RwLock` | `Locks/RwLockRefinement.lean` | `rwLockSim` (writer bit + reader count) | `RwLockState.refined_by_rust_rwLock_honest` |
-| **deployed** `QueuedRwLock` | `Locks/QueuedRwLockRefinement.lean` | `queuedSim` (adds waiters ↔ ticket interval) | `RwLockState.refined_by_queuedRwLock` |
+| **deployed** `QueuedRwLock` | `Locks/QueuedRwLockRefinement.lean` | `queuedSim` (holder word, waiters ↔ ticket interval) | `RwLockState.refined_by_queuedRwLock` |
 
 Two things the table is making precise. The **deployed** reader-writer lock is
 the ticket-FIFO `QueuedRwLock` — `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`,
 pinned by `build.rs` — so the lock the kernel runs is the one the Lean FIFO
 spec describes, and its refinement was proved *before* the pool was repointed.
-And no capstone takes its own conclusion as a hypothesis: the CAS-retry
-bridge's `_honest` forms carry no `ListBlockBisim` premise (`honestBlock`, the
-load-then-CAS trace-shape predicate, derives it), the ticket bridge's fourth
+And no capstone takes its own conclusion as a hypothesis: the queued bridge's
+capstone takes `ListQueuedBlocks`, a property of the trace's shape, the ticket
+bridge's fourth
 conjunct is a real "a pure load leaves both states unchanged" statement rather
 than a tautology, and `ticketLockSim_not_universal` exhibits a pair the
 relation does **not** relate. And no bridge claims a no-op the code does not
 perform: the ticket bridge has no block for a re-acquisition by a queued or
 holding core or a release by a non-holder (`TicketLockState.callerContract`
 states what it covers, `ticketBlock_respects_contract` that every shape is
-inside it — PR #890 review round 4, the sweep round 2's CAS-retry fix owed its
-sibling), while the deployed `QueuedRwLock` alone turns those spec no-ops into
+inside it — PR #890 review round 4), while the deployed `QueuedRwLock` alone turns those spec no-ops into
 branches, because the unwind relies on them there.
 
 A queued core may **withdraw** its request. The operation exists at every
@@ -705,9 +703,7 @@ per-core branch hypothesis of `queuedBlock` is now stated on the words the
 implementation reads, with the spec's branch derived from the relations inside
 `queuedBlock_preserves_queuedSim` — so a queued core's second acquisition is a
 derived no-op block too (`acquireRead_queued`), and a relation that pinned a
-word to the wrong fact would fail the proof. The CAS-retry bridge makes the
-opposite honest choice for the undeployed lock: no no-op block at all, and a
-stated caller contract.
+word to the wrong fact would fail the proof.
 
 Round 5 of the same review found the interval the bridge folds away: after a
 writer's release the head waiter is *served* but not yet *completed*, the spec

@@ -674,7 +674,6 @@ deriving instance Repr for SeLe4n.Kernel.Concurrency.RwLockState
 
 deriving instance Repr for SeLe4n.Kernel.Concurrency.RwLockOp
 
-deriving instance Repr for SeLe4n.Kernel.Concurrency.ConcreteRwLockOp
 
 deriving instance Repr for SeLe4n.Kernel.Concurrency.LockKind
 

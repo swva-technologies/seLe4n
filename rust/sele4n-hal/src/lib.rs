@@ -304,17 +304,6 @@ pub mod kernel_entry;
 // user and request flags, the initiator's wait and the exit gate's check; see
 // the module docstring for the ordering and deadlock argument.
 pub mod remote_stall;
-// WS-SM SM2.C.19: Rust RwLock implementation refining the Lean
-// operational spec at SeLe4n/Kernel/Concurrency/Locks/RwLock.lean.
-// Reader-writer lock with bit-packed atomic state (bit 63 = writer-held,
-// bits 0..62 = reader count), cache-line aligned.  Provides `RwLock::new`
-// (const fn), `acquire_read` / `release_read` / `acquire_write` /
-// `release_write`, `with_read` / `with_write` RAII combinators, and
-// `RwLockReadGuard` / `RwLockWriteGuard` for explicit-lifetime usage.
-// See the module docstring in `rw_lock.rs` for the operational mapping
-// to the Lean spec, ARM ARM citations, and the FIFO-divergence
-// documentation (SM2.C.20 refinement bridge).
-pub mod rw_lock;
 // WS-SM SM2.C-defer D-5: MCS-style FIFO-preserving queued RwLock.
 // Refines the Lean spec WITH the additional FIFO admission property
 // (`rwLock_fifo_admission_temporal`).  Uses per-core fixed slots; no

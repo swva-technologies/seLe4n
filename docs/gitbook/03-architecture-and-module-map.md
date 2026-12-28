@@ -53,8 +53,8 @@ inventory was written:
   `TicketLock` and `RwLock`, with the RwLock state types alone in
   `RwLockState.lean` so the object model need not import the lock proofs,
   plus a refinement bridge per lock kind —
-  `TicketLockRefinement.lean`, `RwLockRefinement.lean` for the CAS-retry
-  lock, and `QueuedRwLockRefinement.lean` for the **deployed** ticket-FIFO
+  `TicketLockRefinement.lean`, and `QueuedRwLockRefinement.lean` for the
+  **deployed** ticket-FIFO
   `QueuedRwLock`; `Kind.lean` lock hierarchy levels
   0–9, `LockSet` two-phase locking, `Deadlock.lean`/`Serializability.lean`
   with their inventories), `Sgi.lean`, `Runtime.lean` (live entry seams),

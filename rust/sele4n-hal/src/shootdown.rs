@@ -1306,7 +1306,7 @@ pub(crate) static GLOBAL_ROUND_LOCK_TEST_MUTEX: std::sync::Mutex<()> = std::sync
 #[cfg(test)]
 mod tests {
     // The crate is `no_std`; tests may use std (threads for the SM7.B.7
-    // mutex stress) — same pattern as the gic.rs / rw_lock.rs test mods.
+    // mutex stress) — same pattern as the gic.rs test mods.
     extern crate std;
 
     use super::*;

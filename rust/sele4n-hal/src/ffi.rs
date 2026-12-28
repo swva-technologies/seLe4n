@@ -3373,7 +3373,7 @@ mod tests {
         ffi_rw_lock_acquire_read(h);
         let snap = ffi_rw_lock_snapshot(h);
         let writer = (snap >> 63) & 1;
-        let count = snap & crate::rw_lock::READER_MASK;
+        let count = snap & crate::queued_rw_lock::READER_MASK;
         assert_eq!(writer, 0, "writer bit must be clear during a read-hold");
         assert!(
             count >= 1,

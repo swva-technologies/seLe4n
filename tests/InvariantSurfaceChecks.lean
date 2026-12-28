@@ -63,7 +63,6 @@ import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
-import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.LockBridge
 import SeLe4n.Kernel.Concurrency.LockPrimitives
 import SeLe4n.Kernel.Concurrency.PhaseTheoremManifest
@@ -1106,14 +1105,8 @@ section RwLock
 #check @SeLe4n.Kernel.Concurrency.rwLock_reader_count_no_overflow_under_numCores
 end RwLock
 
-/-! ## `RwLockRefinement` -/
-section RwLockRefinement
-#check @SeLe4n.Kernel.Concurrency.rwLockSim
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_unheld
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_writer_only
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_readers_only
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_writer_bit_iff
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_reader_count_iff
+/-! ## `RwLockExecution` -/
+section RwLockExecution
 
 -- WS-SM SM2.C-defer D-1..D-4 deferred-completion surface anchors.
 #check @SeLe4n.Kernel.Concurrency.RwLockKernelStep
@@ -1142,16 +1135,7 @@ section RwLockRefinement
 #check @SeLe4n.Kernel.Concurrency.MAX_RELEASE_DELAY
 #check @SeLe4n.Kernel.Concurrency.writer_at_head_promoted
 #check @SeLe4n.Kernel.Concurrency.reader_at_head_promoted
-#check @SeLe4n.Kernel.Concurrency.ConcreteRwLockOp
-#check @SeLe4n.Kernel.Concurrency.concreteApplyOp
-#check @SeLe4n.Kernel.Concurrency.opCorresponds
 #check @SeLe4n.Kernel.Concurrency.encodeRwLock_at_least_one_when_reader
-#check @SeLe4n.Kernel.Concurrency.ListCorresponds
-#check @SeLe4n.Kernel.Concurrency.rustImplementsRwLock
-#check @SeLe4n.Kernel.Concurrency.concreteApplyOp_fetch_sub_no_underflow
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_preserved_by_direct_acquire_read
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_preserved_by_direct_acquire_write
-#check @SeLe4n.Kernel.Concurrency.rwLockSim_preserved_by_noop_chain
 -- D-3.6 strict-FIFO foundations and bound (NEW)
 #check @SeLe4n.Kernel.Concurrency.writerWaitDepth_non_increase_step_queued
 #check @SeLe4n.Kernel.Concurrency.writerWaitDepth_monotone_under_effective_release
@@ -1176,56 +1160,14 @@ section RwLockRefinement
 #check @SeLe4n.Kernel.Concurrency.fairTraceBoundedProp
 #check @SeLe4n.Kernel.Concurrency.fairTrace_iff_bounded
 #check @SeLe4n.Kernel.Concurrency.RwLockExecution.stateAt_of_ge_length
--- D-4.9 FULL bisim main theorem + per-block discharge lemmas (NEW)
-#check @SeLe4n.Kernel.Concurrency.concreteFoldBlock
-#check @SeLe4n.Kernel.Concurrency.blockBisim
-#check @SeLe4n.Kernel.Concurrency.ListBlockBisim
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_via_rustImplementsRwLock
-#check @SeLe4n.Kernel.Concurrency.blockBisim_of_noop
-#check @SeLe4n.Kernel.Concurrency.blockBisim_tryRead_success
-#check @SeLe4n.Kernel.Concurrency.blockBisim_tryRead_cas_fail_chain
-#check @SeLe4n.Kernel.Concurrency.blockBisim_tryRead_park_retry_chain
-#check @SeLe4n.Kernel.Concurrency.blockBisim_tryWrite_success
-#check @SeLe4n.Kernel.Concurrency.blockBisim_releaseRead_no_promote
-#check @SeLe4n.Kernel.Concurrency.blockBisim_releaseRead_no_promote_with_sev
-#check @SeLe4n.Kernel.Concurrency.blockBisim_releaseWrite_no_sev_empty_queue
-#check @SeLe4n.Kernel.Concurrency.blockBisim_releaseWrite_with_sev_empty_queue
--- The trace-shape predicate of the CAS-retry bridge, which DERIVES
--- ListBlockBisim, so the main theorem no longer takes its own conclusion.
-#check @SeLe4n.Kernel.Concurrency.honestBlock
-#check @SeLe4n.Kernel.Concurrency.honestBlock_opCorresponds
-#check @SeLe4n.Kernel.Concurrency.honestBlock_blockBisim
-#check @SeLe4n.Kernel.Concurrency.ListHonestBlocks
-#check @SeLe4n.Kernel.Concurrency.listHonestBlocks_listBlockBisim
-#check @SeLe4n.Kernel.Concurrency.listHonestBlocks_listCorresponds
-#check @SeLe4n.Kernel.Concurrency.concreteFoldBlock_append
--- The promoting release: a release block carries the promoted
--- waiters re-acquisition, so the promoting discharges close.
-#check @SeLe4n.Kernel.Concurrency.casPromoteReaderOps
-#check @SeLe4n.Kernel.Concurrency.casPromoteOps
-#check @SeLe4n.Kernel.Concurrency.casPromotePost
-#check @SeLe4n.Kernel.Concurrency.casPromotePost_toNat
-#check @SeLe4n.Kernel.Concurrency.casPromoteOps_preserves_rwLockSim
--- PR #890 review round 5: the CAS-retry bridge carries the reader run a
--- withdrawn head uncovers as a promoting release does, with readers holding.
-#check @SeLe4n.Kernel.Concurrency.casPromoteReaderRun_preserves_rwLockSim
-#check @SeLe4n.Kernel.Concurrency.honestBlock.cancel_promoting
-#check @SeLe4n.Kernel.Concurrency.opCorresponds.cancel_promoting
-#check @SeLe4n.Kernel.Concurrency.casPromoteOps_admissionSequence
--- The premise-free restatements (no ListBlockBisim hypothesis).
-#check @SeLe4n.Kernel.Concurrency.RwLockState.refined_by_rust_rwLock_honest
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_via_rustImplementsRwLock_honest
-#check @SeLe4n.Kernel.Concurrency.rust_rwLock_refines_lean_from_unheld
 -- The writer bounded-wait statement over DISTINCT
 -- admission steps, and the release-budget form a deployment can act on.
-#check @SeLe4n.Kernel.Concurrency.AdmissionSequence
 #check @SeLe4n.Kernel.Concurrency.RwLockExecution.countEffectiveReleases_self
 #check @SeLe4n.Kernel.Concurrency.RwLockExecution.countEffectiveReleases_succ
 #check @SeLe4n.Kernel.Concurrency.writerWaitDepth_release_count_bound_offset
 #check @SeLe4n.Kernel.Concurrency.rwLock_bounded_wait_write_distinct
 #check @SeLe4n.Kernel.Concurrency.rwLock_writer_admitted_within_release_budget
--- Shared helpers (used by both the honest and the queued bridge).
+-- Shared helpers (used by the queued bridge).
 #check @SeLe4n.Kernel.Concurrency.RwLockState.applyOp_preserves_wf
 -- The withdrawal operation: the fifth RwLockOp constructor, its frame
 -- facts, its invariant preservation, and the window predicate the
@@ -1278,7 +1220,7 @@ section RwLockRefinement
 #check @SeLe4n.Kernel.Concurrency.rwLock_cancel_not_effective_release
 #check @SeLe4n.Kernel.Concurrency.promoteWaitersIfReadersEmpty_noop
 #check @SeLe4n.Kernel.Concurrency.promoteIfReadersEmpty_eq_onWriterRelease
-end RwLockRefinement
+end RwLockExecution
 
 /-! ## `LockBridge` -/
 section LockBridge
@@ -1639,8 +1581,7 @@ example (abs : SeLe4n.Kernel.Concurrency.RwLockState)
 -- PR #890 review round 5: the withdrawal ops are the three loads, the request
 -- clear, the publish, the stutter and the skip loop, in that order; the
 -- promotion the withdrawal hands on is the reader-run admission exactly when
--- the spec promotes, and nothing otherwise; the queued bridge folds it and the
--- CAS-retry bridge carries the run as a promoting release does.
+-- the spec promotes, and nothing otherwise; the queued bridge folds it.
 example (c : SeLe4n.Kernel.Concurrency.CoreId) (t : Nat)
     (spin : List SeLe4n.Kernel.Concurrency.QueuedRwLockOp)
     (conc : SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete) :

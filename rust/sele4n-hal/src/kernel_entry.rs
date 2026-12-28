@@ -406,7 +406,7 @@ where
 mod tests {
     // The crate is `no_std`; tests may use std (threads for the SM5.I
     // contention witnesses) — same pattern as the shootdown.rs /
-    // gic.rs / rw_lock.rs test mods.
+    // gic.rs test mods.
     extern crate std;
 
     use super::*;

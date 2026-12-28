@@ -13830,8 +13830,9 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 # Its Lean surface is the section `RwLock` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
-# WS-SM SM2.C.20 — RwLock refinement bridge surface anchors.
-# Its Lean surface is the section `RwLockRefinement` of tests/InvariantSurfaceChecks.lean,
+# WS-SM SM2.C-defer — the RwLock specification's execution, FIFO and
+# liveness surface.
+# Its Lean surface is the section `RwLockExecution` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
 # WS-SM SM2.D — LockBridge typed FFI wrapper + RAII combinator surface
@@ -13867,9 +13868,9 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 
 # The refinement bridge of the DEPLOYED queued lock.
 # `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`, so this covers the lock the
-# kernel actually runs.  `rwLockSim` relates only the writer bit and the
-# reader count; `queuedSim` adds what the FIFO spec is about — the abstract
-# `waiters` list against the half-open ticket interval, in order.
+# kernel actually runs.  `queuedSim` relates the holder words and what the
+# FIFO spec is about — the abstract `waiters` list against the half-open
+# ticket interval, in order.
 # Its Lean surface is the section `QueuedRwLockRefinement` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 

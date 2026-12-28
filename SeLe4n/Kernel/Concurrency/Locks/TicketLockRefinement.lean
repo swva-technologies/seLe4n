@@ -17,7 +17,6 @@ import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 /-!
 # WS-SM SM2.D — TicketLock refinement bridge (Lean ↔ Rust)
 
-Mirrors `Locks/RwLockRefinement.lean` for the TicketLock primitive.
 Defines the operational simulation φ between the Lean abstract
 `TicketLockState` and the Rust two-u64 concrete representation
 (`next_ticket: AtomicU64`, `serving: AtomicU64`).
@@ -50,9 +49,8 @@ counters via `.toNat`:
 
 ## FIFO refinement
 
-Unlike the CAS-retry RwLock (`rw_lock.rs`, whose FIFO divergence is
-documented at `RwLockRefinement.lean` — and which WS-RR RR6.10 retired
-from the deployed pool for exactly that reason), the TicketLock Rust
+Unlike the CAS-retry RwLock that WS-RR RR6.10 retired from the deployed
+pool for its FIFO divergence (since deleted), the TicketLock Rust
 impl DOES satisfy the abstract spec's FIFO property structurally:
 `next_ticket.fetch_add(1, Acquire)` produces
 strictly monotone tickets, and `serving.fetch_add(1, Release)`
@@ -90,10 +88,9 @@ plus that composition (RR6.14).  Both conjuncts can fail:
 `ticketBlock_release_moves_serving` exhibits a block that moves the
 concrete counter, so neither half is vacuous.
 
-Unlike the CAS-retry RwLock's `opCorresponds` — whose `tryRead_success`
-constructor takes arbitrary CAS operands, and so admits a block whose
-concrete CAS fails (the defect WS-RR RR6.15 removes) — no
-`ConcreteTicketLockOp` carries an operand at all.  `fetch_add(1)` has
+No `ConcreteTicketLockOp` carries an operand at all (the retired CAS-retry
+RwLock's bridge once took arbitrary CAS operands, and so admitted a block
+whose concrete CAS fails: the defect WS-RR RR6.15 removed).  `fetch_add(1)` has
 nothing to get wrong, so `ticketBlock` needs no concrete-state index to
 pin one.
 
@@ -109,8 +106,8 @@ and `release` advances `serving` for whoever calls it, admitting the next
 waiter under the real holder, guarded by a `debug_assert` that vanishes in
 release builds.  Those two constructors described a stutter no code path
 performs — the fiction PR #890 review round 2 removed from the CAS-retry
-bridge (`honestBlock`'s `_noop` constructors), and this bridge is the
-sweep that fix owed its sibling.  They are gone: the relation has **no
+bridge (since deleted), and this bridge is the sweep that fix owed its
+sibling.  They are gone: the relation has **no
 shape** for either call, `TicketLockState.callerContract` states which
 operations it covers, and `ticketBlock_respects_contract` /
 `ListTicketBlocks_contractTrace` say that every block, and every trace,
@@ -285,7 +282,7 @@ contribute the two remaining loads.
 No constructor carries an operand.  `fetch_add(1)` on a dedicated
 counter has no `expected` to mismatch and no `new` to compute, which is
 why this alphabet cannot express the CAS-operand defect that WS-RR
-RR6.15 removes from the CAS-retry RwLock's `opCorresponds`. -/
+RR6.15 removed from the retired CAS-retry RwLock's bridge. -/
 inductive ConcreteTicketLockOp where
   /-- `next_ticket.fetch_add(1, Acquire)` — capture a ticket. -/
   | nextTicketFetchAdd (core : CoreId)
