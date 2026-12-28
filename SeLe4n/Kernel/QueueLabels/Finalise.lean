@@ -250,7 +250,7 @@ theorem storeEndpointBlockedCancelled (s : SystemState) (e : SeLe4n.ObjId) (q : 
     (hRings : waitRingsConsistent s) (hT : s.getTcb? t = some tcb)
     (hE : s.getEndpoint? e = some ep) (hC : endpointBlockedCancellable s e q t ep tcb = true) :
     QueueLabelsFrame s (SeLe4n.Kernel.storeEndpointBlockedCancelled s e q t ep) := by
-  obtain ⟨hSide, -, -⟩ := endpointBlockedCancellable_parts hC
+  obtain ⟨hSide, -⟩ := endpointBlockedCancellable_parts hC
   have hS := blockedOnQueueSide_ipcState hSide
   have hW : tcb.ipcState.ringWait? = some e := by
     cases q

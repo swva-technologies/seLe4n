@@ -330,21 +330,20 @@ def hasSufficientBudget_zero : IO Bool := do
   return SeLe4n.Kernel.hasSufficientBudget st tcb == false
 
 /-- AN10-D.11 — `clearPendingState` (post-migration via `getTcb?`)
-clears the pending message and the timeout budget on a populated TCB, and
+clears the pending message on a populated TCB, and
 leaves its wait links to the ring removal before it (WS-WQ). -/
 def clearPendingState_populated : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 56
   let tcb : TCB :=
     { mkTcb 56 with
         pendingMessage := some { registers := #[(⟨42⟩ : SeLe4n.RegValue)], badge := default }
-        timeoutBudget := some (SeLe4n.SchedContextId.ofNat 9)
         waitPrevWord := ((ThreadId.ofNat 100).word).toUInt32
         waitNextWord := ((ThreadId.ofNat 200).word).toUInt32 }
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert tid.toObjId (.tcb tcb) }
   let st' := SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState st tid
   match st'.getTcb? tid with
-  | some t => return t.pendingMessage.isNone && t.timeoutBudget.isNone
+  | some t => return t.pendingMessage.isNone
       && t.waitPrev == some (ThreadId.ofNat 100) && t.waitNext == some (ThreadId.ofNat 200)
   | none   => return false
 

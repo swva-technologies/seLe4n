@@ -21,10 +21,7 @@ bound context the store does not hold is charged nothing.  So the compiled step
 `perCoreTimerTickStepWithClockAdvance_eq_impl`) keeps no pre-state: it reads the
 reschedule flags before the tick, writes the state in place, and reads the clock
 flag off the pre-state before the tick (`tickMovesClock`).  The tick's own compiled
-forms — the charge (`timerTickBudgetOnCore_eq_impl`), the exhausting charge
-(`budgetExhaustOnCore_eq_impl`) and the drain
-(`processReplenishmentsDueOnCore_eq_impl`, `processOneReplenishmentOnCore_eq_impl`)
-— are registered in `Core.lean` ahead of `timerTickOnCore`, since a `@[csimp]`
+form, the drain's (`processReplenishmentsDueOnCore_eq_impl`), is registered in `Core.lean` ahead of `timerTickOnCore`, since a `@[csimp]`
 reaches only code compiled after it.
 -/
 
@@ -100,7 +97,7 @@ Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
     let c : CoreId := ⟨coreId.toNat, hc⟩
     let pending0 := reschedulePendingSnapshot st
     let moves := tickMovesClock st c
-    let st' := scheduleDomainOnCoreState (timerTickOnCore (tickClockedState st c) c) c
+    let st' := perCoreTimerTickPost st c
     ((pending0.raised st'.scheduler.reschedulePending, moves), st')
   else ((PerCoreFlags.none, false), st)
 

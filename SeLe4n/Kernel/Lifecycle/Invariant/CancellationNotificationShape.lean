@@ -228,18 +228,6 @@ theorem purgedAndRestored_sameSchedContextBindings
   · exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
       by rw [restoredTcb_eq]⟩
 
-theorem purgedAndRestored_timeoutBudgetFrame
-    (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV) :
-    timeoutBudgetFrame st (purgedAndRestored st v restart) := by
-  intro tid tcb' hTcb'
-  rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
-  · exact ⟨t0, h0, rfl⟩
-  · exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
-      by rw [restoredTcb_eq]⟩
-
 theorem purgedAndRestored_donationOwnerFrame
     (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) (tcbV : TCB)
@@ -469,11 +457,6 @@ theorem purgedAndRestored_replyCallerLinkage
 purge-then-restore composite preserves the whole of `ipcInvariantFull`, from the
 bundle alone.
 
-The operation makes a thread `.ready`, which would falsify
-`blockedThreadTimeoutConsistent` for a thread with a timeout budget; a thread
-blocked on a notification carries none (the conjunct's own blocked states omit
-`.blockedOnNotification`), so the conjunct carries from the pre-state
-(`blockedThreadTimeoutConsistent_of_rewrites`) with no budget premise.
 `hNotReply` — which the reply-linkage and donation-owner frames need — is
 *derived* from the blocking state, not taken. -/
 theorem purgedAndRestored_preserves_ipcInvariantFull
@@ -483,40 +466,17 @@ theorem purgedAndRestored_preserves_ipcInvariantFull
     (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
     (hBundle : ipcInvariantFull st) :
     ipcInvariantFull (purgedAndRestored st v restart) := by
-  obtain ⟨hIpc, hBnd, hBadge, hBlkMsg, hTimeout, hDonAcyc, hDonOwner, hDonBudget, hReplyLink,
+  obtain ⟨hIpc, hBnd, hBadge, hBlkMsg, hDonAcyc, hDonOwner, hDonBudget, hReplyLink,
     hStash, hDonUnique, hNBR⟩ := hBundle
   have hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep := by
     intro ep hEq
     rw [hBlocked] at hEq
     cases hEq
   have hBind := purgedAndRestored_sameSchedContextBindings st v restart tcbV hInv hLookup
-  -- The victim carries no budget: it is blocked on a notification, a state the
-  -- timeout conjunct does not admit a budget in.
-  have hVBudget : tcbV.timeoutBudget = none := by
-    cases hb : tcbV.timeoutBudget with
-    | none => rfl
-    | some sc =>
-      have hBlk := (hTimeout v tcbV sc (lookupTcb_some_objects st v tcbV hLookup) hb).2
-      simp [hBlocked] at hBlk
-  have hTimeout' : blockedThreadTimeoutConsistent (purgedAndRestored st v restart) := by
-    refine blockedThreadTimeoutConsistent_of_rewrites hTimeout ?_ ?_
-    · intro t tcb' scId hT hB
-      rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup t.toObjId tcb' hT with
-        ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, ⟨np, nn, lp, ln, rfl⟩, rfl⟩
-      · exact ⟨t0, h0, hB, rfl⟩
-      · have e : tcbV.timeoutBudget =
-            (restoredTcb { tcbV with waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } restart).timeoutBudget := by
-          rw [restoredTcb_eq]
-        rw [← e, hVBudget] at hB
-        cases hB
-    · intro o sc hO
-      exact ⟨sc, (purgedAndRestored_nonNotification st v restart tcbV hInv hLookup o _
-        (by simp) (by simp)).mpr hO⟩
   exact ⟨purgedAndRestored_ipcInvariant st v restart tcbV hInv hLookup hIpc,
     purgedAndRestored_allPendingMessagesBounded st v restart tcbV hInv hLookup hBnd,
     purgedAndRestored_badgeWellFormed st v restart tcbV hInv hLookup hBadge,
     purgedAndRestored_blockedThreadsPendingMessageConsistent st v restart tcbV hInv hLookup hBlkMsg,
-    hTimeout',
     purgedAndRestored_donationChainAcyclic st v restart tcbV hInv hLookup hDonAcyc,
     donationOwnerValid_of_frames hBind
       (purgedAndRestored_donationOwnerFrame st v restart tcbV hInv hLookup hNotReply) hDonOwner,

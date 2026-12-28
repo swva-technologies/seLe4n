@@ -605,7 +605,7 @@ theorem storeEndpointWaiterReadied_runQueueStage (st : SystemState)
     (hC : endpointWaiterCancellable st endpointId t tcb = true)
     (hRings : waitRingsConsistent st) :
     RunQueueStage st ((storePopHead st endpointId t).updateTcb t cancelledEndpointWaiterTcb) := by
-  obtain ⟨-, -, hG⟩ := endpointWaiterCancellable_parts hC
+  obtain ⟨-, hG⟩ := endpointWaiterCancellable_parts hC
   have hH' : ep.headOf ep.receiversWait = some t := (Endpoint.headOf_of_code rfl).trans hH
   obtain ⟨hPop, -⟩ := popHead_inPlace st endpointId ep.receiversWait ep t tcb
     ((SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE) hH'
@@ -631,7 +631,7 @@ theorem storeEndpointWaiterRestarted_runQueueStage (st : SystemState)
     (hRings : waitRingsConsistent st) :
     RunQueueStage st (storeEndpointWaiterRestarted st endpointId t) := by
   refine RunQueueStage.of_invExt fun hInv => ?_
-  obtain ⟨hW, -, hG⟩ := endpointWaiterCancellable_parts hC
+  obtain ⟨hW, hG⟩ := endpointWaiterCancellable_parts hC
   simp only [cancelledWaiterWakeable, Bool.and_eq_true, decide_eq_true_eq,
     Bool.not_eq_true'] at hW
   have hEo := (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE
@@ -668,7 +668,7 @@ theorem storePopHead_runQueueStage_of_cancellable (st : SystemState)
     (hC : endpointWaiterCancellable st endpointId t tcb = true)
     (hRings : waitRingsConsistent st) :
     RunQueueStage st (storePopHead st endpointId t) := by
-  obtain ⟨-, -, hG⟩ := endpointWaiterCancellable_parts hC
+  obtain ⟨-, hG⟩ := endpointWaiterCancellable_parts hC
   have hH' : ep.headOf ep.receiversWait = some t := (Endpoint.headOf_of_code rfl).trans hH
   exact endpointQueuePopHead_runQueueStage (popHead_inPlace st endpointId ep.receiversWait ep t tcb
     ((SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE) hH'
@@ -688,7 +688,7 @@ theorem storeEndpointWaiterFaulted_runQueueEntryStage (st : SystemState)
     (hC : endpointWaiterCancellable st endpointId t tcb = true)
     (hRings : waitRingsConsistent st) :
     SystemState.RunQueueEntryStage st (storeEndpointWaiterFaulted st endpointId t) := by
-  obtain ⟨hW, -, hG⟩ := endpointWaiterCancellable_parts hC
+  obtain ⟨hW, hG⟩ := endpointWaiterCancellable_parts hC
   have hBlk := endpointWaiterCancellable_blocked hC
   simp only [cancelledWaiterWakeable, Bool.and_eq_true, decide_eq_true_eq,
     Bool.not_eq_true'] at hW
@@ -784,7 +784,7 @@ theorem storeEndpointBlockedCancelled_runQueueStage (st : SystemState) (e : SeLe
     (hC : endpointBlockedCancellable st e q t ep tcb = true)
     (hRings : waitRingsConsistent st) :
     RunQueueStage st (storeEndpointBlockedCancelled st e q t ep) := by
-  obtain ⟨hSide, -, hG⟩ := endpointBlockedCancellable_parts hC
+  obtain ⟨hSide, hG⟩ := endpointBlockedCancellable_parts hC
   obtain ⟨hRem, -⟩ := queueRemove_inPlace st e q t ep tcb
     ((SystemState.getEndpoint?_eq_some_iff st e ep).mp hE)
     ((SystemState.getTcb?_eq_some_iff st t tcb).mp hT) hG

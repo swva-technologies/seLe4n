@@ -2166,8 +2166,7 @@ theorem removeCallerReplyFrameState_head_preserves_donationChainWellFormedExcept
 /-! ### Why this step gets its own bundle theorem
 
 The reply arm is four steps, and three of them already carry `ipcInvariantFull`:
-the reclaim's abort (`abortPendingIpcOnEndpoint_preserves_ipcInvariantFull`), its
-pop (`returnDonatedSchedContext_establishes_ipcInvariantFull_of_except`), the
+the reclaim's pop (`returnDonatedSchedContext_establishes_ipcInvariantFull_of_except`), the
 frame cut (`cutReplyFrameOut_preserves_ipcInvariantFull`) and the reply-link
 teardown (`consumeCallerReply_preserves_ipcInvariantFull`, which WS-RR RR8.5 gave
 it when it collapsed the two spellings).  The unblock-and-stage rewrite was the
@@ -2204,18 +2203,6 @@ theorem restoreToReadyStaging_tcb_forward (st : SystemState) (v : SeLe4n.ThreadI
     (h : st.objects[k]? = some (.tcb t0)) :
     (Lifecycle.Suspend.restoreToReadyStaging st v restart).objects[k]? = some (.tcb t0) := by
   rw [restoreToReadyStaging_objects_ne st v restart k hInv hk]; exact h
-
-/-- The restore frames the timeout budget: it writes no `timeoutBudget`. -/
-theorem restoreToReadyStaging_timeoutBudgetFrame (st : SystemState) (v : SeLe4n.ThreadId)
-    (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV) :
-    timeoutBudgetFrame st (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  intro tid tcb' hTcb'
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup)
-    tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨hk, rfl⟩
-  · exact ⟨tcb', h0, rfl⟩
-  · exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
-      by rw [restoredTcb_eq]⟩
 
 theorem restoreToReadyStaging_allPendingMessagesBounded (st : SystemState)
     (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
@@ -2391,41 +2378,13 @@ theorem restoreToReadyStaging_replyCallerLinkageExcept (st : SystemState)
     · rw [restoredTcb_ipcState] at hBlk
       cases hBlk
 
-/-- **The restore keeps the timeout-budget discipline** of a victim that holds no
-timeout budget: every other thread keeps its TCB, the victim's budget stays
-`none` (`restoreToReadyStaging_timeoutBudgetFrame`), and no scheduling context
-moves (`restoreToReadyStaging_nonTcb`).  This is the per-victim form of
-`blockedThreadTimeoutConsistent_of_frame` under `allTimeoutBudgetsNone`, so the
-restore's bundle carriage asks nothing of any *other* thread's budget. -/
-theorem restoreToReadyStaging_blockedThreadTimeoutConsistent (st : SystemState)
-    (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hVBudget : tcbV.timeoutBudget = none) (h : blockedThreadTimeoutConsistent st) :
-    blockedThreadTimeoutConsistent (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
-  refine blockedThreadTimeoutConsistent_of_rewrites h (fun t tcb' scId hT hB => ?_)
-    (fun o sc hO => ⟨sc, (restoreToReadyStaging_nonTcb st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) o _
-      (fun _ e => by cases e)).mpr hO⟩)
-  rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv (lookupTcb_some_objects st v tcbV hLookup) t.toObjId tcb' hT with
-    ⟨_, h0⟩ | ⟨hk, -⟩
-  · exact ⟨tcb', h0, hB, rfl⟩
-  · obtain ⟨tcb0, h0, hEq⟩ := restoreToReadyStaging_timeoutBudgetFrame st v restart tcbV hInv
-      hLookup t tcb' hT
-    rw [hk, lookupTcb_some_objects st v tcbV hLookup] at h0
-    cases h0
-    rw [← hEq, hVBudget] at hB
-    cases hB
-
 /-- **WS-RR RR8.7 — the restore's keystone**: the unblock-and-stage rewrite
 establishes `ipcInvariantFull` with the reply linkage relaxed at the thread it
 wakes.
 
-Two hypotheses beyond the bundle, and each is a fact about a different way the
-step could break a conjunct.  `hVBudget` — the woken thread holds no timeout
-budget — is the timeout conjunct's: it says a budget-carrying thread is blocked,
-and this step makes one `.ready`; only the woken thread's budget is asked for, so
-a caller holding the system-wide `allTimeoutBudgetsNone` reads it off at the
-victim.  `hNotOwner` is what the reclaim establishes.  A reply-blocked thread
-waits on no ring (WS-WQ), so the step touches no wait queue.
+One hypothesis beyond the bundle: `hNotOwner`, which the reclaim establishes.
+A reply-blocked thread waits on no ring (WS-WQ), so the step touches no wait
+queue.
 
 The one conjunct it cannot carry is the sixteenth, which is why the conclusion is
 the relaxed bundle: see `ipcInvariantFullExceptReplyLinkage`. -/
@@ -2434,12 +2393,11 @@ theorem restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage
     (restart : Bool) (tcbV : TCB)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
     (hBundle : ipcInvariantFull st)
-    (hVBudget : tcbV.timeoutBudget = none)
     (hNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.schedContextBinding ≠ .donated scId v) :
     ipcInvariantFullExceptReplyLinkage
       (Lifecycle.Suspend.restoreToReadyStaging st v restart) v := by
-  obtain ⟨hIpc, hBnd, hBadge, hBlkMsg, hTimeout, hDonAcyc, hDonOwner, hDonBudget, hReplyLink,
+  obtain ⟨hIpc, hBnd, hBadge, hBlkMsg, hDonAcyc, hDonOwner, hDonBudget, hReplyLink,
     hStash, hDonUnique, hNBR⟩ := hBundle
   have hBind := restoreToReadyStaging_sameSchedContextBindings st v restart hInv
   exact ⟨Lifecycle.Suspend.restoreToReadyStaging_preserves_ipcInvariant st v restart hInv hIpc,
@@ -2447,8 +2405,6 @@ theorem restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage
     restoreToReadyStaging_badgeWellFormed st v restart tcbV hInv hLookup hBadge,
     restoreToReadyStaging_blockedThreadsPendingMessageConsistent st v restart tcbV hInv
       hLookup hBlkMsg,
-    restoreToReadyStaging_blockedThreadTimeoutConsistent st v restart tcbV hInv hLookup hVBudget
-      hTimeout,
     restoreToReadyStaging_donationChainAcyclic st v restart hInv hDonAcyc,
     restoreToReadyStaging_donationOwnerValid st v restart tcbV hInv hLookup hNotOwner hDonOwner,
     donationBudgetTransfer_of_sameSchedContextBindings hBind hDonBudget,
@@ -2536,7 +2492,6 @@ theorem restoredAndConsumed_preserves_ipcInvariantFull (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (restart : Bool)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
     (hBundle : ipcInvariantFull st)
-    (hVBudget : tcbV.timeoutBudget = none)
     (hNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.schedContextBinding ≠ .donated scId v) :
     ipcInvariantFull (restoredAndConsumed st v tcbV restart) := by
@@ -2549,7 +2504,7 @@ theorem restoredAndConsumed_preserves_ipcInvariantFull (st : SystemState)
     (restoredTcb_replyObject tcbV restart)
     (fun ep => by rw [restoredTcb_ipcState]; intro hc; cases hc)
     (restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage st v restart tcbV
-      hInv hLookup hBundle hVBudget hNotOwner)
+      hInv hLookup hBundle hNotOwner)
 
 -- ============================================================================
 -- WS-RR RR8.7 — §12  The reclaim's bundle carriage
@@ -2758,7 +2713,6 @@ theorem cancelIpcBlocking_replyArm_preserves_ipcInvariantFull
     (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hBundle : ipcInvariantFull st)
     (hResolves : cancelDonationResolves st v tcbV)
-    (hBud : tcbV.timeoutBudget = none)
     (hOwed : ∀ rid, tcbV.replyObject = some rid → replyFrameHeadHolderDonation st rid v)
     (hHolder : donatedContextIsOwnerFrameHead st v)
     (hStack : cancelDonationStackValid st v tcbV) :
@@ -2794,6 +2748,6 @@ theorem cancelIpcBlocking_replyArm_preserves_ipcInvariantFull
   rw [cancelIpcBlocking_reply_arm_eq st v tcbV epV hBlocked,
     restoredAndConsumed_congr _ v tcbV tcbR _ (by rw [hEqR])]
   exact restoredAndConsumed_preserves_ipcInvariantFull _ v tcbR _ hInvS hLkS hBundleS
-    (by rw [hEqR]; exact hBud) hNotOwnerS
+    hNotOwnerS
 
 end SeLe4n.Kernel

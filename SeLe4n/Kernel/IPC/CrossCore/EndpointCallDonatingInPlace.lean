@@ -269,7 +269,7 @@ link in its slot whatever the cores. -/
 /-- The donating call's state: the rendezvous, the donation, then the
 replenishment migration from the donor's home core to the server's
 (`donorHome`, `doneeHome`, read off the pre-state), each write in its slot. -/
-@[noinline] def performCallDonating (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def performCallDonating (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
@@ -290,34 +290,19 @@ saved registers. -/
       (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r rid core)
         caller r scId) scId donorHome doneeHome)
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
+    (fun _ => X)
 
-/-- A donating call carrying more than four words: held and staged as the
-specification does, out of line. -/
-@[noinline] def callDonatingStaged (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badge : Option SeLe4n.Badge)
-    (core : Concurrency.CoreId) : SystemState :=
-  Architecture.stageWokenDelivery
-    (performCallDonating st endpointId caller r rid scId donorHome
-      doneeHome { registers := Architecture.regMessageBody layout rf len, badge := badge } core)
-    (some r) 0
-
-/-- The checked call arm's donating rendezvous: delivered for a message of at
-most four words, staged otherwise. -/
+/-- The checked call arm's donating rendezvous, delivered: the message, at most
+four words in the layout's message registers, written into the server's
+registers.  A longer call is routed to the long linking call before this arm. -/
 @[inline] def callRendezvousDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
-  if Architecture.regMessageLength layout len ≤ 4 then
-    performCallDonatingDelivered st endpointId caller r rid scId donorHome doneeHome layout
-      rf len badgeWord badged core
-  else callDonatingStaged st endpointId caller r rid scId donorHome doneeHome layout rf
-    len (SeLe4n.Badge.opt badgeWord badged) core
+  performCallDonatingDelivered st endpointId caller r rid scId donorHome doneeHome layout
+    rf len badgeWord badged core
 
 /-- **The staged donating call is the delivered one** for a message of at most
 four words. -/
@@ -327,7 +312,10 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) (hNe : caller ≠ r)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4)
+    (hR : ∀ t, (migrateSchedContextReplenishment
+      (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r rid core)
+        caller r scId) scId donorHome doneeHome).getTcb? r = some t → t.ipcState = .ready) :
     Architecture.stageWokenDelivery
         (performCallDonating st endpointId caller r rid scId donorHome doneeHome
           { registers := Architecture.regMessageBody layout rf len,
@@ -342,7 +330,7 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
+  exact writeDeliveredFrameIfReady_of_ready _ _ _ hR
 
 /-- **The in-place donation keeps the chain**: on the states whose checks pass
 it is `donateSchedContext`'s state (`donateSchedContext_eq_inPlace`), so it

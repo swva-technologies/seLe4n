@@ -71,8 +71,7 @@ inductive PerCoreCbsCategory where
       the two migration footprints, and the composite footprint) + ordering witnesses. -/
   | lockSet
   /-- SM5.H.2 (A2/A4) the live-tick CBS bridge — the replenish-queue frame chain
-      (`ensureRunnable` / `timeoutThread` /
-      `timeoutBlockedThreads`), the `replenishOnCore` characterisation of the live
+      (`ensureRunnable`), the `replenishOnCore` characterisation of the live
       tick, and the tick's replenish-queue-validity preservation. -/
   | liveTick
   /-- SM5.H.4 (C10) the migration's cross-core memory-model happens-before. -/
@@ -328,10 +327,6 @@ def perCoreCbsTheorems : List PerCoreCbsTheorem :=
     -- ── SM5.H.2 (A2/A4, §14) the live-tick CBS bridge (.liveTick) ──
     pccbst! "ensureRunnable_replenishQueueOnCore: making a thread runnable frames every replenish queue"
       ensureRunnable_replenishQueueOnCore .liveTick,
-    pccbst! "timeoutThread_replenishQueueOnCore: timing out one IPC-blocked thread frames every replenish queue"
-      timeoutThread_replenishQueueOnCore .liveTick,
-    pccbst! "timeoutBlockedThreads_replenishQueueOnCore: timing out all of an SC's blocked threads frames every replenish queue"
-      timeoutBlockedThreads_replenishQueueOnCore .liveTick,
     pccbst! "timerTickBudgetOnCore_bound_exhausted_replenish_eq: A2 — the live bound-exhausted tick's replenish write IS replenishOnCore's"
       timerTickBudgetOnCore_bound_exhausted_replenish_eq .liveTick,
     pccbst! "timerTickBudgetOnCore_donated_exhausted_replenish_eq: A2 — the donated-exhausted tick's replenish write IS replenishOnCore's"
@@ -369,8 +364,9 @@ witness at the Tier-3 surface check.  Three left when the migration's
 happens-before pair and the affinity write's read-back, copies of
 `wakeOrdering_synchronizesWith`, `wakeOrdering_happensBefore` and
 `setThreadCpuAffinity_sets_affinity`, were deleted: the wake's inventory
-registers them. -/
-theorem perCoreCbsTheorems_count : perCoreCbsTheorems.length = 109 := by decide
+registers them.  Two more left with the budget tick's timeout pass
+(`timeoutThread`, `timeoutBlockedThreads`). -/
+theorem perCoreCbsTheorems_count : perCoreCbsTheorems.length = 107 := by decide
 
 /-- WS-SM SM5.H: 6 entries in the `predicate` category. -/
 theorem perCoreCbsTheorems_predicate_count :
@@ -404,9 +400,9 @@ theorem perCoreCbsTheorems_budget_count :
 theorem perCoreCbsTheorems_lockSet_count :
     (perCoreCbsTheorems.filter (fun t => t.category == .lockSet)).length = 20 := by decide
 
-/-- WS-SM SM5.H: 6 entries in the `liveTick` category. -/
+/-- WS-SM SM5.H: 4 entries in the `liveTick` category. -/
 theorem perCoreCbsTheorems_liveTick_count :
-    (perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 6 := by decide
+    (perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 4 := by decide
 
 /-- WS-SM SM5.H: 1 entry in the `memoryModel` category. -/
 theorem perCoreCbsTheorems_memoryModel_count :

@@ -463,18 +463,14 @@ theorem scheduleDomainOnCore_stateMono {st st' : SystemState} {c : CoreId}
     · cases h
       exact (SystemState.RunQueueStage.of_frame rfl rfl rfl).2.2 hInv hR
 
-/-- **The per-core tick blocks no thread**: the drain, the charge (whose budget
-exhaustion times out IPC waiters, which makes them ready) and the reschedule. -/
+/-- **The per-core tick blocks no thread**: the drain, the charge and the
+reschedule. -/
 theorem timerTickOnCore_stateMono (st : SystemState) (c : CoreId)
     (hH : (timerTickOnCorePrepared st c).currentContextPlaceableOnCore c)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) :
     SystemState.StateMono st (timerTickOnCore st c) := by
   have hP : SystemState.RunQueueStage st (timerTickOnCorePrepared st c) :=
-    (SystemState.RunQueueStage.of_frame (st := st)
-      (st' := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] })
-      rfl rfl rfl).trans
-      (processReplenishmentsDueOnCore_runQueueStage
-      { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } c st.machine.timer)
+    processReplenishmentsDueOnCore_runQueueStage st c st.machine.timer
   have hRr : ∀ s, SystemState.RunQueueStage st s →
       SystemState.StateMono st (rescheduleIfPendingOnCore s c) := fun s hs => by
     unfold rescheduleIfPendingOnCore

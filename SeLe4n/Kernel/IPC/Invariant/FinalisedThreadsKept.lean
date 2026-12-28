@@ -219,7 +219,7 @@ theorem quiescentThreadsKept.of_yieldWrites {s s' : SystemState}
   | some t' =>
     rw [hb] at e
     simp only [Option.map_some, Option.some.injEq] at e
-    have hq0 : t.yieldToCode = 0 := (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2.2
+    have hq0 : t.yieldToCode = 0 := (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2
     have h0 : t'.yieldToCode = 0 := by
       have hk := hU.zero (k := y.toObjId) (fun h => h) (by
         rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp ht]; exact hq0)
@@ -497,7 +497,7 @@ theorem quiescentKeptOff.storeQueueRemove (s : SystemState) (e : SeLe4n.ObjId) (
     (hT : s.getTcb? t = some tcb) (hC : endpointBlockedCancellable s e q t ep tcb = true) :
     quiescentKeptOff (fun y => ∃ u, s.getTcb? y = some u ∧ u.ipcState.ringWait? = some e) s
       (SeLe4n.Kernel.storeQueueRemove s e q t ep) := by
-  obtain ⟨hB, -, hIP⟩ := endpointBlockedCancellable_parts hC
+  obtain ⟨hB, hIP⟩ := endpointBlockedCancellable_parts hC
   obtain ⟨r, hr⟩ := hW.2.2.2.1 e ep hE
   have htq := hr.mem_of_waits ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
     (ringWait?_of_blockedOnQueueSide hB)
@@ -916,9 +916,9 @@ theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64)
     (hView _ (fun _ => rfl) (fun _ => rfl))
   refine (of_off (k1.trans k2)).trans
     (mapTcbInPlace_mono _ t TCB.detachRun (fun v qv => ⟨?_, rfl⟩))
-  obtain ⟨qa, qb, qc, -, -, -, qg, qh, qi, qj, qk, ql, qm⟩ := threadLinksQuiescent_codes qv
+  obtain ⟨qa, qb, qc, -, -, -, qg, qh, qi, qj, qk, ql⟩ := threadLinksQuiescent_codes qv
   simp [threadLinksQuiescent, TCB.detachRun, TCB.waitNextCode, TCB.waitPrevCode, qa, qb, qc,
-    qg, qh, qi, qj, qk, ql, qm]
+    qg, qh, qi, qj, qk, ql]
 
 /-- **The deschedule keeps every quiescent thread**, whichever thread it takes
 off: it writes queued neighbours' run links, which are not quiescent, and
@@ -967,7 +967,7 @@ theorem quiescentThreadsKept.replyStep (s : SystemState) (x : SeLe4n.ObjId) (r :
   have h4 : 5 ≤ t.ipcStateCode := by
     unfold replyCallerFinalisable at hAdm
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hAdm
-    exact hAdm.1.1.1.1.2
+    exact hAdm.1.1.1.2
   obtain ⟨e, hIpc⟩ := TCB.ipcState_of_five_le h4
   have hInv := hR.objects_invExt
   have i1 := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s c t hInv
@@ -985,8 +985,9 @@ theorem quiescentThreadsKept.replyStep (s : SystemState) (x : SeLe4n.ObjId) (r :
     unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
     split
     · exact .refl _
-    · exact .descheduleAtPlacement _ _ ((cancelIpcBlockingMigrated_runQueueStage s c t hR.2.2.2.1
-        (cancelVictimWaits.of_getTcb hT)).1.links hInv hR.2.2.2.2.2).2
+    · exact .descheduleAtPlacement _ _ ((cancelIpcBlockingMigrated_runQueueStage s c t
+        hR.waitRingsConsistent (cancelVictimWaits.of_getTcb hT)).1.links hInv
+        hR.runQueueRefined).2
   exact k1.trans (k2.trans k3)
 
 -- ============================================================================
@@ -1047,7 +1048,7 @@ def finaliseKeptCarrier (st s : SystemState) : Prop :=
 /-- The reachable state, read off the carried parts. -/
 theorem finaliseKeptCarrier.reachable {st s : SystemState} (hInv : st.objects.invExt)
     (hRQ : st.runQueueRefined) (h : finaliseKeptCarrier st s) : ipcReachable s :=
-  ⟨h.1.1.1, h.2.1, h.2.2.budgets, h.1.1.2.2.1, h.1.1.2.2.2.1, (h.1.2.1.1.links hInv hRQ).2⟩
+  ⟨h.1.1.1, h.2.1, h.1.1.2.2.1, h.1.1.2.2.2.1, (h.1.2.1.1.links hInv hRQ).2⟩
 
 /-- **A thread's finalisation keeps every quiescent thread quiescent, under its
 own id, and takes no new hold on a core**: derived per step from the ten step
@@ -1060,52 +1061,52 @@ theorem finaliseThread_keepsFinalised (x : SeLe4n.ObjId) (st : SystemState) (h :
   have hRQ := h.runQueueRefined
   have k := finaliseThread_closed (finaliseKeptCarrier st)
     (fun n s nt t h hN hB hCode hIn =>
-      ⟨⟨(h.1.1.unbind hN hB hCode hIn).1,
+      ⟨⟨(h.1.1.unbind hN hB hCode hIn),
         finaliseUnbindStep_runQueueEntryStage st n s nt t h.1.2.1 hN hB hCode hIn,
         h.1.2.2.1.trans (quiescentThreadsKept.unbindStep s n t h.2.1 hIn),
         h.1.2.2.2.trans (threadHoldsShrink.unbindStep s n t)⟩,
        (FinaliseFrame.storeUnbindNotification s t n h.2.1).invExt,
        (SchedLinkFrame.storeUnbindNotification s t n h.2.1).preserves h.2.2⟩)
     (fun s s' t tcb sc x h hT hS hSc hB hOk =>
-      ⟨⟨(h.1.1.release hT hS hSc hB hOk).1,
+      ⟨⟨(h.1.1.release hT hS hSc hB hOk),
         finaliseScReleaseStep_runQueueEntryStage st s s' t tcb sc x h.1.2.1 hT hS hSc hB hOk,
         h.1.2.2.1.trans (quiescentThreadsKept.scReleaseStep s s' t tcb x h.2.1 hT hS hOk),
         h.1.2.2.2.trans (threadHoldsShrink.scReleaseStep s s' t _ hOk)⟩,
        (FinaliseFrame.cancelBoundDonationOnCore h.2.1 hOk).invExt,
        finaliseScRelease_preserves_schedContextLinkInvariant h.2.1 h.2.2 hT hS hSc hB hOk⟩)
     (fun s n t tcb nt h hT hI hN hC =>
-      ⟨⟨(h.1.1.cancel hT hI hN hC).1,
+      ⟨⟨(h.1.1.cancel hT hI hN hC),
         finaliseNotificationCancelStep_runQueueEntryStage st s n t tcb h.1.2.1
-          (h.reachable hInv hRQ).2.2.2.1 hT hI,
+          (h.reachable hInv hRQ).waitRingsConsistent hT hI,
         h.1.2.2.1.trans (quiescentThreadsKept.notificationCancelStep s n t tcb
           (h.reachable hInv hRQ) hT hI),
         h.1.2.2.2.trans (threadHoldsShrink.cancelIpcBlocking s t tcb)⟩,
        (FinaliseFrame.notificationCancel s t tcb n h.2.1 hI).invExt,
        (SchedLinkFrame.notificationCancel s t tcb n h.2.1 hI).preserves h.2.2⟩)
     (fun s e q t ep tcb h hT hE hC =>
-      ⟨⟨(h.1.1.endpointBlockedCancel hT hE hC).1,
+      ⟨⟨(h.1.1.endpointBlockedCancel hT hE hC),
         finaliseEndpointCancelStep_runQueueEntryStage st s e q t ep tcb h.1.2.1
-          (h.reachable hInv hRQ).2.2.2.1 hT hE hC,
+          (h.reachable hInv hRQ).waitRingsConsistent hT hE hC,
         h.1.2.2.1.trans (quiescentThreadsKept.endpointCancelStep s e q t ep tcb
           (h.reachable hInv hRQ) ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hT hC),
         h.1.2.2.2.trans (threadHoldsShrink.endpointCancelStep s e q t ep)⟩,
        (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep h.2.1).invExt,
        (SchedLinkFrame.storeEndpointBlockedCancelled s e q t ep h.2.1).preserves h.2.2⟩)
     (fun s t tcb h hT hS hI hId =>
-      ⟨⟨(h.1.1.suspend hT hS hI hId).1,
+      ⟨⟨(h.1.1.suspend hT hS hI hId),
         finaliseSuspendStep_runQueueEntryStage st s t tcb h.1.2.1 hT hS hI hId,
         h.1.2.2.1.trans (quiescentThreadsKept.suspendStep s t tcb h.2.1 hT hI
           (h.reachable hInv hRQ).runQueueRefined),
         h.1.2.2.2.trans (threadHoldsShrink.suspendStep s t)⟩,
        (FinaliseFrame.suspend s t h.2.1).invExt, (SchedLinkFrame.suspend s t h.2.1).preserves h.2.2⟩)
     (fun s t h =>
-      ⟨⟨(h.1.1.releaseCores t).1, finaliseReleaseStep_runQueueEntryStage st s t h.1.2.1,
+      ⟨⟨(h.1.1.releaseCores t), finaliseReleaseStep_runQueueEntryStage st s t h.1.2.1,
         h.1.2.2.1.trans (quiescentThreadsKept.releaseCores s t),
         h.1.2.2.2.trans (threadHoldsShrink.releaseCores s t)⟩,
        (FinaliseFrame.releaseCores s t h.2.1).invExt, (SchedLinkFrame.releaseCores s t).preserves h.2.2⟩)
     (fun s x r c t h hX hC hT hF =>
-      ⟨⟨(h.1.1.reply hX hC hT hF).1,
-        finaliseReplyStep_runQueueEntryStage st s c t h.1.2.1 (h.reachable hInv hRQ).2.2.2.1 hT,
+      ⟨⟨(h.1.1.reply hX hC hT hF),
+        finaliseReplyStep_runQueueEntryStage st s c t h.1.2.1 (h.reachable hInv hRQ).waitRingsConsistent hT,
         h.1.2.2.1.trans (quiescentThreadsKept.replyStep s x r c t (h.reachable hInv hRQ)
           h.2.2.binding hT hF),
         h.1.2.2.2.trans (threadHoldsShrink.replyStep s c t)⟩,
@@ -1115,7 +1116,7 @@ theorem finaliseThread_keepsFinalised (x : SeLe4n.ObjId) (st : SystemState) (h :
     ⟨fun s t h =>
       ⟨⟨(h.1.1.yieldStep (cancelYieldTo_preserves_ipcInvariantFull s t h.2.1 h.1.1.1)
           (ReachFieldFrame.cancelYieldTo s t h.2.1) (FinaliseFrame.cancelYieldTo s t h.2.1)
-          (SystemState.cancelYieldTo_runQueueStage s t)).1,
+          (SystemState.cancelYieldTo_runQueueStage s t)),
         h.1.2.1.trans (SystemState.cancelYieldTo_runQueueStage s t).entry,
         h.1.2.2.1.trans (quiescentThreadsKept.cancelYieldTo s t h.2.1),
         h.1.2.2.2.trans (threadHoldsShrink.cancelYieldTo s t)⟩,
@@ -1125,7 +1126,7 @@ theorem finaliseThread_keepsFinalised (x : SeLe4n.ObjId) (st : SystemState) (h :
      fun s c h =>
       ⟨⟨(h.1.1.yieldStep (completeYieldFrom_preserves_ipcInvariantFull s c h.2.1 h.1.1.1)
           (ReachFieldFrame.completeYieldFrom s c h.2.1) (FinaliseFrame.completeYieldFrom s c h.2.1)
-          (SystemState.completeYieldFrom_runQueueStage s c)).1,
+          (SystemState.completeYieldFrom_runQueueStage s c)),
         h.1.2.1.trans (SystemState.completeYieldFrom_runQueueStage s c).entry,
         h.1.2.2.1.trans (quiescentThreadsKept.completeYieldFrom s c h.2.1),
         h.1.2.2.2.trans (threadHoldsShrink.completeYieldFrom s c)⟩,
@@ -1134,7 +1135,7 @@ theorem finaliseThread_keepsFinalised (x : SeLe4n.ObjId) (st : SystemState) (h :
          (SystemState.completeYieldFrom_objectsAgreeOffYield s c h.2.1)
          (SystemState.completeYieldFrom_scheduler s c)).preserves h.2.2⟩⟩
     (fun s x r c t h hX hC hT hA =>
-      ⟨⟨(h.1.1.cut t).1, h.1.2.1.trans (cutCancelledCallerHead_runQueueStage s t).entry,
+      ⟨⟨(h.1.1.cut t), h.1.2.1.trans (cutCancelledCallerHead_runQueueStage s t).entry,
         h.1.2.2.1.trans (quiescentThreadsKept.cutStep s t h.2.1),
         h.1.2.2.2.trans (threadHoldsShrink.cutStep s t)⟩,
        (FinaliseFrameAny.cutStep s s x r c t (.refl h.2.1) hX hC hT hA).invExt,

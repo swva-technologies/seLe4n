@@ -255,7 +255,6 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -270,7 +269,7 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull
   · rw [hPre]; exact hInv
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
       (endpointSendDual_preserves_ipcInvariantFull st r1 endpointId sender payload hInv hObjInv hRings
-        hAllBudgetsNone
+        
         hSenderNotRecv
         (fun tcb hRaw => hSenderNotReply tcb ((getTcb?_eq_some_iff st sender tcb).mpr hRaw))
         hStep1)
@@ -283,7 +282,6 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull_perCore
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -295,7 +293,7 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull_perCore
       (endpointSendDualOnCore endpointId sender payload executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (endpointSendDualOnCore_preserves_ipcInvariantFull endpointId sender payload executingCore st
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hAllBudgetsNone
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings
       hSenderNotRecv hSenderNotReply hSenderNotUnbound)
 
 -- ============================================================================
@@ -319,7 +317,6 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -331,7 +328,7 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
         executingCore st).1 := by
   have hBare := endpointSendDualOnCore_preserves_ipcInvariantFull endpointId sender
     payload executingCore st hInv
-    hObjInv hRings hAllBudgetsNone hSenderNotRecv
+    hObjInv hRings hSenderNotRecv
     hSenderNotReply hSenderNotUnbound
   have hBareInv := endpointSendDualOnCore_preserves_objects_invExt endpointId sender
     payload executingCore st hObjInv
@@ -368,7 +365,6 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -382,7 +378,7 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
   ipcInvariantFull_perCore_of_full
     (endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull endpointId sender payload
       executingCore st
-      (ipcInvariantFull_of_smp hInv) hObjInv hRings hAllBudgetsNone
+      (ipcInvariantFull_of_smp hInv) hObjInv hRings
       hSenderNotRecv hSenderNotReply hSenderNotUnbound)
 
 end SeLe4n.Kernel

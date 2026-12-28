@@ -335,7 +335,7 @@ theorem start (hI : finaliseStepInvariant st) (hB : runCodeBounded st y) :
 
 theorem unbindStep : FinaliseUnbindStep (finaliseCarried st y) :=
   fun n s ntfn t ⟨hI, hR, hF, hB⟩ hN hBt hCode hIn =>
-    ⟨(finaliseStepInvariant.unbind hI hN hBt hCode hIn).1,
+    ⟨(finaliseStepInvariant.unbind hI hN hBt hCode hIn),
       finaliseUnbindStep_runQueueEntryStage st n s ntfn t hR hN hBt hCode hIn,
       FinaliseFrameAny.unbindStep st n s ntfn t hF hN hBt hCode hIn,
       runCodeBounded.of_runCoresAgree
@@ -343,14 +343,14 @@ theorem unbindStep : FinaliseUnbindStep (finaliseCarried st y) :=
 
 theorem notificationCancelStep : FinaliseNotificationCancelStep (finaliseCarried st y) :=
   fun s n t tcb ntfn ⟨hI, hR, hF, hB⟩ hT hIpc hN hC =>
-    ⟨(finaliseStepInvariant.cancel hI hT hIpc hN hC).1,
+    ⟨(finaliseStepInvariant.cancel hI hT hIpc hN hC),
       finaliseNotificationCancelStep_runQueueEntryStage st s n t tcb hR hI.2.2.1 hT hIpc,
       FinaliseFrameAny.notificationCancelStep st s n t tcb ntfn hF hT hIpc hN hC,
       runCodeBounded.of_runCoresAgree (cancelIpcBlocking_runCoresAgree s t tcb hI.2.1) hB⟩
 
 theorem endpointCancelStep : FinaliseEndpointCancelStep (finaliseCarried st y) :=
   fun s e q t ep tcb ⟨hI, hR, hF, hB⟩ hT hE hC =>
-    ⟨(finaliseStepInvariant.endpointBlockedCancel hI hT hE hC).1,
+    ⟨(finaliseStepInvariant.endpointBlockedCancel hI hT hE hC),
       finaliseEndpointCancelStep_runQueueEntryStage st s e q t ep tcb hR hI.2.2.1 hT hE hC,
       FinaliseFrameAny.endpointCancelStep st s e q t ep tcb hF hT hE hC,
       runCodeBounded.of_runCoresAgree
@@ -359,7 +359,7 @@ theorem endpointCancelStep : FinaliseEndpointCancelStep (finaliseCarried st y) :
 
 theorem suspendStep : FinaliseSuspendStep (finaliseCarried st y) :=
   fun s t tcb ⟨hI, hR, hF, hB⟩ hT hS hIn hId =>
-    ⟨(finaliseStepInvariant.suspend hI hT hS hIn hId).1,
+    ⟨(finaliseStepInvariant.suspend hI hT hS hIn hId),
       finaliseSuspendStep_runQueueEntryStage st s t tcb hR hT hS hIn hId,
       FinaliseFrameAny.suspendStep st s t tcb hF hT hS hIn hId,
       runCodeBounded.of_runCoresAgree
@@ -368,7 +368,7 @@ theorem suspendStep : FinaliseSuspendStep (finaliseCarried st y) :=
 
 theorem releaseStep : FinaliseReleaseStep (finaliseCarried st y) :=
   fun s t ⟨hI, hR, hF, hB⟩ =>
-    ⟨(finaliseStepInvariant.releaseCores t hI).1,
+    ⟨(finaliseStepInvariant.releaseCores t hI),
       finaliseReleaseStep_runQueueEntryStage st s t hR,
       FinaliseFrameAny.releaseStep st s t hF,
       runCodeBounded.of_runCoresAgree
@@ -376,7 +376,7 @@ theorem releaseStep : FinaliseReleaseStep (finaliseCarried st y) :=
 
 theorem scReleaseStep : FinaliseScReleaseStep (finaliseCarried st y) :=
   fun s s' t tcb sc x ⟨hI, hR, hF, hB⟩ hT hS hSc hBd hOk =>
-    ⟨(finaliseStepInvariant.release hI hT hS hSc hBd hOk).1,
+    ⟨(finaliseStepInvariant.release hI hT hS hSc hBd hOk),
       finaliseScReleaseStep_runQueueEntryStage st s s' t tcb sc x hR hT hS hSc hBd hOk,
       FinaliseFrameAny.scReleaseStep st s s' t tcb sc x hF hT hS hSc hBd hOk,
       runCodeBounded.of_runCoresAgree (cancelBoundDonationOnCore_runCoresAgree hI.2.1 hOk) hB⟩
@@ -388,7 +388,7 @@ theorem yieldStep : FinaliseYieldStep (finaliseCarried st y) :=
   ⟨fun s t ⟨hI, hR, hF, hB⟩ =>
     ⟨(hI.yieldStep (cancelYieldTo_preserves_ipcInvariantFull s t hI.2.1 hI.1)
         (ReachFieldFrame.cancelYieldTo s t hI.2.1) (FinaliseFrame.cancelYieldTo s t hI.2.1)
-        (SystemState.cancelYieldTo_runQueueStage s t)).1,
+        (SystemState.cancelYieldTo_runQueueStage s t)),
       hR.trans (SystemState.cancelYieldTo_runQueueStage s t).entry,
       (FinaliseFrameAny.yieldStep st).cancel s t hF,
       runCodeBounded.of_runCoresAgree
@@ -397,7 +397,7 @@ theorem yieldStep : FinaliseYieldStep (finaliseCarried st y) :=
     ⟨(hI.yieldStep (completeYieldFrom_preserves_ipcInvariantFull s c hI.2.1 hI.1)
         (ReachFieldFrame.completeYieldFrom s c hI.2.1)
         (FinaliseFrame.completeYieldFrom s c hI.2.1)
-        (SystemState.completeYieldFrom_runQueueStage s c)).1,
+        (SystemState.completeYieldFrom_runQueueStage s c)),
       hR.trans (SystemState.completeYieldFrom_runQueueStage s c).entry,
       (FinaliseFrameAny.yieldStep st).complete s c hF,
       runCodeBounded.of_runCoresAgree
@@ -405,7 +405,7 @@ theorem yieldStep : FinaliseYieldStep (finaliseCarried st y) :=
 
 theorem replyStep : FinaliseReplyStep (finaliseCarried st y) := by
   intro s x r c t ⟨hI, hR, hF, hB⟩ hX hC hT hG
-  refine ⟨(hI.reply hX hC hT hG).1, finaliseReplyStep_runQueueEntryStage st s c t hR hI.2.2.1 hT,
+  refine ⟨(hI.reply hX hC hT hG), finaliseReplyStep_runQueueEntryStage st s c t hR hI.2.2.1 hT,
     FinaliseFrameAny.replyStep st s x r c t hF hX hC hT hG, ?_⟩
   have hM : runCodeBounded (cancelIpcBlockingMigrated c t s) y :=
     runCodeBounded.of_runCoresAgree (SystemState.RunCoresAgree.trans
@@ -428,7 +428,7 @@ the invariant (`finaliseStepInvariant.cut`), is a run-queue stage, a finalisatio
 frame, and writes no thread's run-core code (it clears an owner code alone). -/
 theorem cutStep : FinaliseCutStep (finaliseCarried st y) :=
   fun s x r c t ⟨hI, hR, hF, hB⟩ hX hC hT hG =>
-    ⟨(hI.cut t).1, hR.trans (cutCancelledCallerHead_runQueueStage s t).entry,
+    ⟨(hI.cut t), hR.trans (cutCancelledCallerHead_runQueueStage s t).entry,
       FinaliseFrameAny.cutStep st s x r c t hF hX hC hT hG,
       runCodeBounded.of_runCoresAgree
         (cutCancelledCallerHead_getTcb?_map s t TCB.runCoreCode (fun _ => rfl) hI.2.1) hB⟩
@@ -774,18 +774,17 @@ theorem finaliseThreadSuspend_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t4
 
 /-- **A ready thread nothing waits on holds no link the invariant ties to a
 blocked state**: linked into no wait ring
-(`waitRingsConsistent`), holding no reply link (`replyCallerLinkage`), no
-stashed reply (`pendingReceiveReplyWellFormed`) and no timeout budget
-(`blockedThreadTimeoutConsistent`). -/
+(`waitRingsConsistent`), holding no reply link (`replyCallerLinkage`) and no
+stashed reply (`pendingReceiveReplyWellFormed`). -/
 theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     (h : finaliseStepInvariant s) (hX : s.getTcb? x = some t) (hS : t.ipcStateCode = 0)
     (hU : SeLe4n.Kernel.Concurrency.numCores ≤ t.runCoreCode) :
     t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.replyObjectCode = 0 ∧
-      t.pendingReceiveReplyCode = 0 ∧ t.timeoutBudget = none := by
+      t.pendingReceiveReplyCode = 0 := by
   have hR : t.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr hS
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hX
   obtain ⟨hFull, -, hNtfn, -, -, -⟩ := h
-  obtain ⟨-, -, -, -, hTB, -, -, -, hLink, hPend, -, -⟩ := hFull
+  obtain ⟨-, -, -, -, -, -, -, hLink, hPend, -, -⟩ := hFull
   have hN := hNtfn.offRing hTo (by rw [hR]; rfl) hU
   have hRO : t.replyObjectCode = 0 := by
     refine Classical.byContradiction fun hc => ?_
@@ -800,13 +799,7 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
       unfold TCB.pendingReceiveReply; simp [SeLe4n.ReplyId.ofLinkCode, hc]
     obtain ⟨⟨ep, hB⟩, -⟩ := hPend.1 x t _ hX hp
     rw [hR] at hB; cases hB
-  have hT : t.timeoutBudget = none := by
-    cases hb : t.timeoutBudget with
-    | none => rfl
-    | some sc =>
-      have := (hTB x t sc hTo hb).2
-      rw [hR] at this; exact this.elim
-  exact ⟨hN.2, hN.1, hRO, hPR, hT⟩
+  exact ⟨hN.2, hN.1, hRO, hPR⟩
 
 -- ============================================================================
 -- The context unbind clears the binding

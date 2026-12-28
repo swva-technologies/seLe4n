@@ -169,9 +169,8 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
         writeDeliveredFrameIfReady
           (arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
             (determineTargetCore st c)) c (Architecture.regMessageFrame layout rf len badge)
-          (fun _ => holdReplyRecvBody
-            (arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
-              (determineTargetCore st c)) c layout rf len badge)) := by
+          (fun _ => arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
+            (determineTargetCore st c))) := by
   have hSz4' : (Architecture.regMessageBody layout rf len).size ≤ 4 := by
     rw [Architecture.regMessageBody_size]; exact hSz4
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
@@ -213,7 +212,11 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
   rw [ReplyRecvArm.pop_leg_hold arm st c tid rid _]
   rw [stageDeliveredMessage_holdMessage _ _ _ hSz4',
     Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
+  exact congrArg (fun S => (.ok (arm.returned ⟨replyHeadContextCode st rid⟩ tid, S) :
+      ReplyStepResult))
+    (writeDeliveredFrameIfReady_of_ready _ _ _
+      (arm.pop_callerReady st c tid rid _ _ ct hT (fun e => by
+        rw [e, hT] at hRp; cases hRp)).forall)
 
 /-- The gate a reply-receive's receive capability is resolved through, from the
 caller's CSpace root `root?` and the operand's address. -/
@@ -362,14 +365,14 @@ theorem syscallOperandLookup_rootOfWords (sid : SyscallId) (tid : SeLe4n.ThreadI
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
-/-- **The receive's endpoint read on a state, its refusal built where it is
+/-- **The receive's endpoint read on a state, its refusal made where it is
 returned** (`replyRecvReceiveEndpoint` on `replyRecvOperandGate`,
 `replyRecvReceiveEndpointR_eq`): no gate and no capability is built. -/
 @[inline] def replyRecvReceiveEndpointR (ctx : LabelingContext)
     (root? : Option Capability) (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (s : SystemState) :
     Except KernelError SeLe4n.ObjId :=
   replyRecvSlotK root? capAddr s
-    (fun t a b c => .error (.failedLookupBuilt false t a b c))
+    (fun t a b c => .error (.lookupRefused t a b c))
     (fun _ => .error (.invalidCapability 0))
     fun cap =>
       if !syscallTargetAccepted .replyRecv s cap then .error .invalidCapabilityZero
@@ -395,7 +398,7 @@ theorem replyRecvReceiveEndpointR_eq (ctx : LabelingContext) (root? : Option Cap
     dsimp only
     rw [lookupSlotFromK_eq]
     cases lookupSlotFrom root capAddr s with
-    | error f => simp only [KernelError.failedLookupBuilt_eq, KernelError.failedLookupOfWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok ref =>
       dsimp only
       cases SystemState.lookupSlotCap s ref with
@@ -714,8 +717,9 @@ admitted the reply step's checks on the entry state and its writes
 (`replyRecvReplyStepK` over `replyRecvReplyWritten`, or
 `replyRecvReplyWrittenLong` where `long`), the receive leg at the code of what
 the pop returns (`replyRecvReceiveLegCode`).  It is `replyRecvAfterReplyRunR`
-on the route's decode (`replyRecvAfterReplyRunW_eq`). -/
-@[inline] def replyRecvAfterReplyRunW (ctx : LabelingContext)
+on the route's decode (`replyRecvAfterReplyRunW_eq`); the compiled route runs it
+in continuation form (`replyRecvAfterReplyRunK`), so this is the proofs' reading. -/
+noncomputable def replyRecvAfterReplyRunW (ctx : LabelingContext)
     (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (capAddr : SeLe4n.CPtr)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
@@ -794,6 +798,149 @@ on the route's decode (`replyRecvAfterReplyRunW_eq`). -/
   else
     .error (.invalidArgument 0, replyRecvRefusalTaintStep prevCaller
       ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+
+/-- A function of the reply step's answer is the reply step into that function
+of each continuation. -/
+theorem replyRecvReplyStepK_comp {β γ : Type} (f : β → γ) (c : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (st : SystemState) (write : SystemState → SystemState)
+    (kErr : KernelError → β) (kOk : UInt64 → SystemState → β) :
+    f (replyRecvReplyStepK c rid st write kErr kOk) =
+      replyRecvReplyStepK c rid st write (fun e => f (kErr e)) (fun x s => f (kOk x s)) := by
+  unfold replyRecvReplyStepK
+  repeat' split
+  all_goals rfl
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- **The written run in continuation form** (`replyRecvAfterReplyRunW` under
+`liftReport`, `replyRecvAfterReplyRunK_eq`): its result handed to `kOk`, and each
+refusal to `kErr` as its discriminant and payload words.  The receive's endpoint
+read hands its refusal on through `replyRecvReceiveEndpointK`, so no lookup
+refusal is built. -/
+@[inline] def replyRecvAfterReplyRunK {β : Type} (ctx : LabelingContext)
+    (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (capAddr : SeLe4n.CPtr)
+    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
+    (replyGrant : Bool) (rf : SeLe4n.RegisterFile) (long : Bool) (kOk : SystemState → β)
+    (kErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
+    (st : SystemState) : β :=
+  withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
+  if receiveCompletesSignal ctx st tid then
+    let len := decoded.msgInfo.length
+    let label := decoded.msgInfo.label
+    let code := cond long
+      (replyArmLongRefusalCode ctx rf len label tid executingCore rid SeLe4n.Badge.zero false replyGrant true st)
+      (replyArmRefusalCode ctx SeLe4n.arm64DefaultLayout rf len label tid executingCore rid SeLe4n.Badge.zero false
+        replyGrant true st)
+    if code != 0 then
+      let e := replyArmErrorOf code
+      kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
+        (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
+          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+    else
+      let st1 := cond long
+        (replyArmLongWritten ctx rf len label tid executingCore rid SeLe4n.Badge.zero false replyGrant true st)
+        (replyArmWritten ctx SeLe4n.arm64DefaultLayout rf len label tid executingCore rid SeLe4n.Badge.zero false
+          replyGrant true st)
+      replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid st1
+        (fun d w0 w1 w2 w3 w4 => kErr d w0 w1 w2 w3 w4 (replyRecvRefusalTaintStep prevCaller
+          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1))
+        fun epId =>
+        let sc := boundSignalTaintCode st1 tid
+        let so := receiveLegSourceCode st1 epId
+        withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
+        withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+          match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
+          | .ok ((), s) =>
+            kOk (joinTaintAt
+              (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
+                ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+          | .error e =>
+            kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
+              (e.payloadWord 3) (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
+                ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
+        else
+          kOk (joinTaintAt
+            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
+              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+  else if replyRecvPopAdmits st rid prevCaller then
+    replyRecvReplyStepK prevCaller rid st
+      (fun s => cond long
+        (replyRecvReplyWrittenLong s tid prevCaller rid replyGrant rf decoded.msgInfo.length
+          decoded.msgInfo.label SeLe4n.Badge.zero false
+          executingCore)
+        (replyRecvReplyWritten s tid prevCaller rid replyGrant SeLe4n.arm64DefaultLayout rf
+          decoded.msgInfo.length decoded.msgInfo.label SeLe4n.Badge.zero
+          false executingCore))
+      (fun e => kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
+        (e.payloadWord 3) (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
+          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st))
+      fun code stA =>
+      replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid stA
+        (fun d w0 w1 w2 w3 w4 => kErr d w0 w1 w2 w3 w4 (replyRecvRefusalTaintStep prevCaller
+          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+          (replyRecvNothingReceivedCode executingCore code stA)))
+        fun epId =>
+        let sc := boundSignalTaintCode stA tid
+        let so := receiveLegSourceCode stA epId
+        let aw := senderAwaitsReceiveOfCode stA so
+        withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
+        withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+        match replyRecvReceiveLegCode epId tid rid executingCore code stA with
+        | .error (e, s) =>
+          kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
+            (e.payloadWord 3) (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
+              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+              (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
+        | .ok ((), s) =>
+          kOk (joinTaintAt
+            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
+              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId
+              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+  else
+    let e := KernelError.invalidArgument 0
+    kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
+      (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
+        ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+
+/-- The continuation form is the written run, its result taken apart
+(`liftReport`). -/
+theorem replyRecvAfterReplyRunK_eq {β : Type} (ctx : LabelingContext)
+    (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (capAddr : SeLe4n.CPtr)
+    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
+    (replyGrant : Bool) (rf : SeLe4n.RegisterFile) (long : Bool) (kOk : SystemState → β)
+    (kErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
+    (st : SystemState) :
+    replyRecvAfterReplyRunK ctx rh rn rg rz capAddr decoded tid executingCore rid prevCaller
+        replyGrant rf long kOk kErr st =
+      liftReport kOk kErr (replyRecvAfterReplyRunW ctx rh rn rg rz capAddr decoded tid
+        executingCore rid prevCaller replyGrant rf long st) := by
+  unfold replyRecvAfterReplyRunK replyRecvAfterReplyRunW
+  simp only [withTaintWordsAt_eq, replyRecvReceiveEndpointK_eq, replyRecvReceiveEndpointR_eq]
+  split
+  · split
+    · rfl
+    · generalize replyRecvReceiveEndpoint ctx _ tid _ = r
+      cases r with
+      | error e => rfl
+      | ok epId =>
+        dsimp only
+        split
+        · split <;> rfl
+        · rfl
+  · split
+    · rw [replyRecvReplyStepK_comp (liftReport kOk kErr)]
+      congr 1
+      · funext code stA
+        generalize replyRecvReceiveEndpoint ctx _ tid stA = r
+        cases r with
+        | error e => rfl
+        | ok epId =>
+          dsimp only
+          split <;> rfl
+    · rfl
 
 /-- **The written run is the specification's** on the route's decode: a reply
 of at most four words in the registers from a replier whose frame asks for the
@@ -999,7 +1146,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     let X := arm.pop (storeReplyLegReady st c rid) c tid scId home
     let stA := writeDeliveredFrameIfReady X c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len none)
-      (fun _ => holdReplyRecvBody X c SeLe4n.arm64DefaultLayout rf len none)
+      (fun _ => X)
     replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid stA
       (fun d w0 w1 w2 w3 w4 =>
         replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk d w0 w1 w2 w3 w4
@@ -1024,12 +1171,11 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
               ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) c.toObjId
               ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else
-    liftReport (entryReportPushOk 1)
+    replyRecvAfterReplyRunK ctx rh rn rg rz capAddr
+      (replyRecvAfterReplyDecode capAddr tid rf long len extraCaps label st) tid executingCore rid
+      c grant rf long (entryReportPushOk 1)
       (fun d w0 w1 w2 w3 w4 s =>
-        replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk d w0 w1 w2 w3 w4 s)
-      (replyRecvAfterReplyRunW ctx rh rn rg rz capAddr
-        (replyRecvAfterReplyDecode capAddr tid rf long len extraCaps label st) tid executingCore rid
-        c grant rf long st)
+        replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk d w0 w1 w2 w3 w4 s) st
 
 /-- **The after-reply route** (`replyRecvAfterReplyRouteOn`), what it reads of
 the entry state after its first write -- the operand's lookup there, the
@@ -1090,10 +1236,9 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
         (storeReplyLegReady st c rid)
         c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len none)
-      (fun _ => holdReplyRecvBody
-        ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
-          (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
-        SeLe4n.arm64DefaultLayout rf len none) = stA at hLeg ⊢
+      (fun _ => (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
+        (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
+        (determineTargetCore st c)) = stA at hLeg ⊢
     unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAfterReplyDecode replyRecvRoutedDecode
     rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
     dsimp only [Bool.cond_false]
@@ -1125,7 +1270,8 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
           (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).donates tid stA with
       | error es => obtain ⟨e, s⟩ := es; rfl
       | ok r => obtain ⟨u, s⟩ := r; rfl
-  · rw [ite_eq_right hG, replyRecvAfterReplyRunW_eq ctx rh rn rg rz _ _ tid executingCore rid c grant rf long len
+  · rw [ite_eq_right hG, replyRecvAfterReplyRunK_eq,
+      replyRecvAfterReplyRunW_eq ctx rh rn rg rz _ _ tid executingCore rid c grant rf long len
       extraCaps label st hShort hLong hLongW hAns hFlow]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.

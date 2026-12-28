@@ -205,71 +205,6 @@ theorem bindingLinksAgree.of_agreeOffRunLinks {st st' : SystemState}
     (h : st'.objectsAgreeOffRunLinks st) : bindingLinksAgree st st' :=
   fun o => proj_eq_of_map_eq _ _ schedBindingLinksOf_withoutRunLinks (h o)
 
-theorem preemptCurrentOnCore_bindingLinksAgree (st : SystemState) (c : CoreId)
-    (incoming : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    bindingLinksAgree st (preemptCurrentOnCore st c incoming) := by
-  unfold preemptCurrentOnCore
-  split
-  · exact fun _ => rfl
-  · split
-    · exact fun _ => rfl
-    · split
-      · rename_i prevTcb h _
-        have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp h
-        refine bindingLinksAgree.trans (fun o => ?_)
-          (bindingLinksAgree.of_agreeOffRunLinks
-            (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c _ _))
-        rw [SystemState.rewriteObject_objects]
-        exact proj_insert_eq _ hInv (by rw [hO]; rfl) o
-      · exact fun _ => rfl
-
-theorem switchToThreadOnCore_bindingLinksAgree {st st' : SystemState} {c : CoreId}
-    {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt) (h : switchToThreadOnCore st c tid = .ok st') :
-    bindingLinksAgree st st' := fun o => by
-  rw [switchToThreadOnCore_ok_objects st st' c tid h]
-  exact ((preemptCurrentOnCore_bindingLinksAgree st c tid hInv).trans
-    (bindingLinksAgree.of_agreeOffRunLinks
-      (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ c tid))) o
-
-theorem parkUnfundedHeadOnCore_bindingLinksAgree (st : SystemState) (c : CoreId) :
-    bindingLinksAgree st (parkUnfundedHeadOnCore st c) :=
-  bindingLinksAgree.of_agreeOffRunLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c)
-
-theorem handleRescheduleSgiOnCore_bindingLinksAgree {st st' : SystemState} {c : CoreId}
-    (hInv : st.objects.invExt) (h : handleRescheduleSgiOnCore st c = .ok st') :
-    bindingLinksAgree st st' := by
-  have hDrop : bindingLinksAgree st (dropCurrentOnCore st c) :=
-    fun o => preemptCurrentOnCore_bindingLinksAgree st c (idleThreadId c) hInv o
-  unfold handleRescheduleSgiOnCore at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-      exact hDrop.trans (parkUnfundedHeadOnCore_bindingLinksAgree _ c)
-    · cases h; exact parkUnfundedHeadOnCore_bindingLinksAgree st c
-  · split at h
-    · split at h
-      · cases h
-        rename_i st₁ hSw
-        exact fun o => switchToThreadOnCore_bindingLinksAgree hInv hSw o
-      · split at h
-        · cases h
-          exact hDrop.trans (parkUnfundedHeadOnCore_bindingLinksAgree _ c)
-        · cases h; exact parkUnfundedHeadOnCore_bindingLinksAgree st c
-    · cases h; exact fun _ => rfl
-
-theorem suspendRescheduleOnCore_bindingLinksAgree {st st' : SystemState}
-    {runningCore executingCore : CoreId} {wasCurrent : Bool}
-    {sgi? : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent = .ok (st', sgi?)) : bindingLinksAgree st st' := by
-  unfold Lifecycle.Suspend.suspendRescheduleOnCore at h
-  repeat' split at h
-  all_goals first
-    | (cases h; done)
-    | (rename_i hH; rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1];
-        exact handleRescheduleSgiOnCore_bindingLinksAgree hInv hH)
-    | (rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact fun _ => rfl)
-
 -- ============================================================================
 -- The IPC cancel
 -- ============================================================================
@@ -369,67 +304,24 @@ theorem bindingLinksAgree.updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f 
     obtain ⟨h1, h2⟩ := hf x
     exact proj_insert_eq _ hInv (by rw [hPre]; simp [schedBindingLinksOf, h1, h2])
 
-/-- The suspend's tail after its two writes to the victim: the release removal,
-the yield-link cancel and the scheduling point write no binding. -/
-private theorem suspendTail_holdersNameTheirContexts {a b : SystemState} {t : SeLe4n.ThreadId}
-    {f : TCB → TCB} {r e : CoreId} {w : Bool} {g : Option (CoreId × Concurrency.SgiKind)}
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore
-      (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread (a.updateTcb t f) t) t) r e w
-        = .ok (b, g))
-    (P : a.objects.invExt ∧ holdersNameTheirContexts a)
-    (hf : ∀ x, (f x).scBindingScCode = x.scBindingScCode ∧
-      (f x).scBindingOwnerCode = x.scBindingOwnerCode) :
-    holdersNameTheirContexts b := by
-  have I5 := SystemState.updateTcb_preserves_objects_invExt a t f P.1
-  have H5 := holdersNameTheirContexts.of_binding
-    (bindingLinksAgree.updateTcb a t f P.1 hf) P.2
-  have I6 := Lifecycle.Suspend.releaseRemoveThread_objects_invExt _ t I5
-  have H6 := holdersNameTheirContexts.of_binding (fun o => proj_eq_of_map_eq _ _
-    (fun x => by cases x <;> rfl) (Lifecycle.Suspend.releaseRemoveThread_agree _ t o)) H5
-  have I7 := SystemState.cancelYieldTo_preserves_objects_invExt _ t I6
-  have H7 := holdersNameTheirContexts.of_binding (SchedLinkFrame.of_objectsAgreeOffYield
-    (SystemState.cancelYieldTo_objectsAgreeOffYield _ t I6)
-    (SystemState.cancelYieldTo_scheduler _ t)).binding H6
-  exact holdersNameTheirContexts.of_binding (suspendRescheduleOnCore_bindingLinksAgree I7 h) H7
-
-/-- **A suspend keeps every context named by its holder**: the head cut and the
-IPC cancel keep it (`cutCancelledCallerHead_holdersNameTheirContexts`,
-`cancelIpcBlocking_holdersNameTheirContexts`), and every later step writes no
-binding code and no context's holder. -/
-theorem suspendThreadOnCore_holdersNameTheirContexts {st st' : SystemState}
-    {vtid : SeLe4n.ValidThreadId} {c : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st)
-    (hStep : Lifecycle.Suspend.suspendThreadOnCore st vtid c = .ok (st', sgi?)) :
-    holdersNameTheirContexts st' := by
-  simp only [Lifecycle.Suspend.suspendThreadOnCore] at hStep
-  split at hStep
-  case h_2 => exact absurd hStep (by simp)
-  case h_1 tcb hT =>
-    split at hStep
-    case isTrue => cases hStep; exact hH
-    case isFalse hA =>
-      have hI0 := Lifecycle.Suspend.cutCancelledCallerHead_preserves_objects_invExt st tcb hInv
-      have S1 : (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).objects.invExt ∧
-          holdersNameTheirContexts (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) :=
-        ⟨Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv,
-          cancelIpcBlocking_holdersNameTheirContexts _ vtid.val tcb hI0
-            (cutCancelledCallerHead_holdersNameTheirContexts st tcb hInv hH)⟩
-      have S3 : (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)).objects.invExt ∧
-          holdersNameTheirContexts (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) :=
-        ⟨by
-          unfold descheduleAt
-          cases placedCoreOf? st vtid.val with
-          | none => exact S1.1
-          | some k => exact removeRunnableOnCore_objects_invExt _ _ k S1.1,
-        holdersNameTheirContexts.of_binding (SchedLinkFrame.descheduleAt _ _ _).binding S1.2⟩
-      have S4 : (Lifecycle.Suspend.clearPendingStateValid
-            (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt ∧
-          holdersNameTheirContexts (Lifecycle.Suspend.clearPendingStateValid
-            (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) vtid) := by
-        unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
-        refine ⟨SystemState.updateTcb_preserves_objects_invExt _ _ _ S3.1,
-          holdersNameTheirContexts.of_binding (bindingLinksAgree.updateTcb _ _ _ S3.1 ?_) S3.2⟩
-        intro x; exact ⟨rfl, rfl⟩
-      exact suspendTail_holdersNameTheirContexts hStep S4 fun _ => ⟨rfl, rfl⟩
+/-- WS-SX SX4: the restart's cancel keeps every context's holder naming it:
+the suspend's cancel, then two writes that move no binding. -/
+theorem restartCancel_holdersNameTheirContexts {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st) :
+    holdersNameTheirContexts (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+  have hI0 := Lifecycle.Suspend.cutCancelledCallerHead_preserves_objects_invExt st tcb hInv
+  have hI1 := Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv
+  have hH1 : holdersNameTheirContexts (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) :=
+    cancelIpcBlocking_holdersNameTheirContexts _ vtid.val tcb hI0
+      (cutCancelledCallerHead_holdersNameTheirContexts st tcb hInv hH)
+  unfold Lifecycle.Suspend.restartCancel Lifecycle.Suspend.clearPendingStateValid
+    Lifecycle.Suspend.clearPendingState
+  have hI2 := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
+    (fun tcb => { tcb with pendingMessage := none }) hI1
+  exact holdersNameTheirContexts.of_binding
+    (bindingLinksAgree.updateTcb _ _ _ hI2 (fun _ => ⟨rfl, rfl⟩))
+    (holdersNameTheirContexts.of_binding (bindingLinksAgree.updateTcb _ _ _ hI1 (fun _ => ⟨rfl, rfl⟩))
+      hH1)
 
 end SeLe4n.Kernel

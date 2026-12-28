@@ -764,6 +764,11 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
         len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
     dsimp -failIfUnchanged only at hK
     rw [hK, hA.frameCapRequestOf, hA.capTargetOf, hTY]
+    rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _)
+      (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+        (ipcStateHolds.of_carriesThreads
+          (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl _) hTY)
+          (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid s rt hRT hRS))).forall]
     rfl
 
 /-- **A transfer keeps what a thread's binding and home read**: a state that
@@ -899,6 +904,11 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
       sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
   dsimp -failIfUnchanged only at hKk
   rw [hKk, hA.frameCapRequestOf, hA.capTargetOf, hTY]
+  rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _)
+    (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+      (ipcStateHolds.of_carriesThreads
+        (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl _) hTY)
+        (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid s rt hRT hRS))).forall]
   rfl
 
 /-- **The take of a blocked capability-carrying send of more than four words
@@ -1010,17 +1020,12 @@ theorem receiveTakeCapsTransferLong_delivered (st : SystemState) (endpointId : S
           receiver SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length s
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged := by
       unfold finishTakeCapsLong deliverLongCapsFrame
-      cases hZ : Y1.getTcb? receiver with
-      | none =>
-        unfold deliverLongSendFrameWords deliverLongSendFrame
-        rw [hZ]
-      | some t =>
-        have hZ' := hZ
-        exact deliverLongSendFrameWords_eq _ receiver SeLe4n.arm64DefaultLayout
-          sTcb.registerContext _ s _ _ _ t hZ (ready_of_keepsBindings_receiverReady hKY hZ')
+      exact deliverLongSendFrameWords_eq _ receiver SeLe4n.arm64DefaultLayout
+        sTcb.registerContext _ s _ _ _
     rw [hMsg, TCB.ipcBadgeView_eq_opt,
       ← deliverLongCapsFrame_eq _ P receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
-        mi.length _ _ summary.capInfo hAZ hSz (by omega), ← hFin]
+        mi.length _ _ summary.capInfo hAZ hSz (by omega)
+        (fun _ h => ready_of_keepsBindings_receiverReady hKY h), ← hFin]
     unfold performTakeCapsDeliveredLong
     have hK := capTransferK_eq
       ((wakeThread ((storePopHead st endpointId s).updateTcb s receiverReady) s core).1.updateTcb
@@ -1179,7 +1184,11 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
     rw [receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS, hMsg, TCB.ipcBadgeView_eq_opt,
       ← deliverLongCapsFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
         mi.length _ _ summary.capInfo hAZ hSz
-        (by omega)]
+        (by omega)
+        (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+          (ipcStateHolds.of_carriesThreads
+            (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl _) hTY)
+            (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid s rt hRT hRS))).forall]
     unfold performCallTakeCapsLendingLong
     have hK := capTransferK_eq (storeReceiveCallReady st endpointId s receiver rid)
       endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
@@ -1310,7 +1319,11 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
   rw [receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS, hMsg, TCB.ipcBadgeView_eq_opt,
     ← deliverLongCapsFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
       mi.length _ _ summary'.capInfo hAZ hSz
-      (by omega)]
+      (by omega)
+        (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
+          (ipcStateHolds.of_carriesThreads
+            (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl _) hTY)
+            (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid s rt hRT hRS))).forall]
   unfold performCallTakeCapsLendingLong
   have hKk := capTransferK_eq (storeReceiveCallReady st endpointId s receiver rid)
     endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
@@ -1554,17 +1567,12 @@ theorem receiveCallNoLinkTakeCapsTransferLong_delivered (st : SystemState)
           receiver SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length s
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged := by
       unfold finishTakeCapsLong deliverLongCapsFrame
-      cases hZ : Y1.getTcb? receiver with
-      | none =>
-        unfold deliverLongSendFrameWords deliverLongSendFrame
-        rw [hZ]
-      | some t =>
-        have hZ' := hZ
-        exact deliverLongSendFrameWords_eq _ receiver SeLe4n.arm64DefaultLayout
-          sTcb.registerContext _ s _ _ _ t hZ (ready_of_keepsBindings_receiverReady hKY hZ')
+      exact deliverLongSendFrameWords_eq _ receiver SeLe4n.arm64DefaultLayout
+        sTcb.registerContext _ s _ _ _
     rw [hMsg, TCB.ipcBadgeView_eq_opt,
       ← deliverLongCapsFrame_eq _ P receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
-        mi.length _ _ summary.capInfo hAZ hSz (by omega), ← hFin]
+        mi.length _ _ summary.capInfo hAZ hSz (by omega)
+        (fun _ h => ready_of_keepsBindings_receiverReady hKY h), ← hFin]
     unfold performCallNoLinkTakeCapsDeliveredLong
     have hK := capTransferK_eq
       ((((storePopHead st endpointId s).updateTcb s receiverReady).updateTcb s
@@ -1597,7 +1605,21 @@ theorem sendRendezvous_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjI
         (some r) 0 =
       performSendDelivered st endpointId r layout rf len badgeWord badged
         core := by
-  unfold performSendDelivered storeSendRendezvousReady
+  have hFb : performSendDelivered st endpointId r layout rf len badgeWord badged core =
+      writeDeliveredFrameIfReady (wakeThread (storeSendRendezvousReady st endpointId r) r core).1 r
+        (Architecture.regMessageFrameW layout rf len badgeWord badged)
+        (fun _ => (wakeThread (storeSendRendezvousReady st endpointId r) r core).1.mapTcbInPlace r
+          (holdMessage { registers := Architecture.regMessageBody layout rf len,
+                         badge := SeLe4n.Badge.opt badgeWord badged })) := by
+    unfold performSendDelivered
+    exact writeDeliveredFrameIfReady_of_ready _ _ _ (wakeThread_keepsReady _ r core (fun t h => by
+      unfold storeSendRendezvousReady storeSendRendezvousWith at h
+      rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+        SystemState.mapTcbInPlace_getTcb?_self] at h
+      obtain ⟨t0, -, rfl⟩ := Option.map_eq_some_iff.mp h
+      simp only [receiveReadyTcb, TCB.ipcState_setIpcState]))
+  rw [hFb]
+  unfold storeSendRendezvousReady
   rw [Architecture.regMessageFrameW_eq]
   rw [storeSendRendezvous_eq_with, receiveCompleteTcb_eq_slots, receiveReadyTcb_eq_slots,
     storeSendRendezvousWith_comp _ _ _ _ _, storeSendRendezvousWith_comp _ _ _ _ _]
@@ -1613,7 +1635,6 @@ theorem sendRendezvous_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjI
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
 
 /-- WS-ZA ZA6.35: **the staged send rendezvous is the delivered one** for a
 message of more than four words, its inline words read in the sender's
@@ -1634,7 +1655,13 @@ theorem sendRendezvous_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n.
         badgeWord badged core := by
   unfold performSendDeliveredLong
   rw [deliverLongSendFrame_eq _ st r sender layout rf len badgeWord badged 0
-    (ipcBufferReadsAgree_sendWoken st endpointId r core).words hSize hLen]
+    (ipcBufferReadsAgree_sendWoken st endpointId r core).words hSize hLen
+    (wakeThread_keepsReady _ r core (fun t h => by
+      unfold storeSendRendezvousReady storeSendRendezvousWith at h
+      rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+        SystemState.mapTcbInPlace_getTcb?_self] at h
+      obtain ⟨t0, -, rfl⟩ := Option.map_eq_some_iff.mp h
+      simp only [receiveReadyTcb, TCB.ipcState_setIpcState]))]
   unfold storeSendRendezvousReady
   rw [storeSendRendezvous_eq_with, receiveCompleteTcb_eq_slots, receiveReadyTcb_eq_slots,
     storeSendRendezvousWith_comp _ _ _ _ _, storeSendRendezvousWith_comp _ _ _ _ _]
@@ -2250,7 +2277,7 @@ theorem endpointCallCheckedArmR_eq_general (ctx : LabelingContext)
               obtain ⟨hNe, hRR, hCR, hS⟩ := callDispatchLinkRefusal?_none hRef.symm
               obtain ⟨rfl, rfl, -⟩ := endpointCallCrossCoreDispatch_link_ok hE hH hT hRid hLk hReq' hD
               rw [hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply) hS,
-                callLinkDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ hT hRR hCR hNe]
+                callLinkDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ hT hRR hCR hNe hSz]
               rfl
       | none =>
         simp only

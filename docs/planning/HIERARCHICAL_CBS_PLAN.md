@@ -281,11 +281,11 @@ This workstream delivers, in order:
   thread's SchedContext one tick (`timerTickBudgetOnCore`,
   `Operations/Core.lean:2237`): on exhaustion (`budgetExhaustOnCore`) it
   spends the head, places the context again on the release queue
-  (`releasePlace`, seL4's `postpone`), re-enqueues the thread, times out the
-  threads the SchedContext bounds (`timeoutBlockedThreads`) and preempts.  The
+  (`releasePlace`, seL4's `postpone`), re-enqueues the thread and preempts
+  (the budget-expiry IPC timeout pass it once ran was removed at `v0.37.219`;
+  seL4's timeout fault is WS-SX SX69).  The
   tick is total since WS-ZA ZA6.2 and reports through the reschedule flags:
-  every core whose decision it staled is flagged (`markRescheduleTargets`,
-  `markCandidacyGainFor`, `markRefillKeyChange`), the ticking core takes its
+  every core whose decision it staled is flagged (`markCandidacyGainFor`, `markRefillKeyChange`), the ticking core takes its
   own decision before the tick ends (`rescheduleIfPendingOnCore`,
   `Operations/Core.lean:2361`), and its SGIs are the raised flags; there is
   no separate local-wake bit.  An exhausted thread stays queued and is
@@ -1031,7 +1031,7 @@ chargeSchedPath st c path now : SystemState × Bool          -- CB4.1
 
 timerTickBudgetOnCore, bound arm                              -- CB4.3
   (st', exhausted) := chargeSchedPath st c (leaf :: ancestors) now
-  if leaf exhausted: timeoutBlockedThreads st' leafId c      -- leaf only (D4)
+  if leaf exhausted: timeout fault for leafId (WS-SX SX69)    -- leaf only (D4)
   if exhausted: re-enqueue tid; preempt                      -- as today
 ```
 

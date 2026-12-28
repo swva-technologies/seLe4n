@@ -241,7 +241,7 @@ returned unchanged. -/
 theorem cancelIpcBlocking_preserves_ipcInvariantFull
     (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
     (hObjInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBundle : ipcInvariantFull st) (hAllBudgetsNone : allTimeoutBudgetsNone st)
+    (hBundle : ipcInvariantFull st)
     (hArms : cancelIpcBlockingArmPremises st v tcbV) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st v tcbV) := by
   cases hIp : tcbV.ipcState with
@@ -251,20 +251,20 @@ theorem cancelIpcBlocking_preserves_ipcInvariantFull
     exact hBundle
   | blockedOnSend ep =>
     exact cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
-      (Or.inl hIp) hBundle hAllBudgetsNone
+      (Or.inl hIp) hBundle
   | blockedOnReceive ep =>
     exact cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
-      (Or.inr (Or.inl hIp)) hBundle hAllBudgetsNone
+      (Or.inr (Or.inl hIp)) hBundle
   | blockedOnCall ep =>
     exact cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
-      (Or.inr (Or.inr hIp)) hBundle hAllBudgetsNone
+      (Or.inr (Or.inr hIp)) hBundle
   | blockedOnNotification nId =>
     exact cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull st v tcbV nId hObjInv
       hLookup hIp hBundle
   | blockedOnReply ep =>
     have hR := hArms.replyArm ep hIp
     exact cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
-      hIp hBundle hR.resolves (hAllBudgetsNone v tcbV (lookupTcb_some_objects st v tcbV hLookup))
+      hIp hBundle hR.resolves
       hR.owed hR.holder hR.stack
 
 -- ============================================================================
@@ -285,13 +285,13 @@ argument. -/
 theorem cancelIpcBlockingOnCore_preserves_ipcInvariantFull
     (victim : SeLe4n.ThreadId) (tcb : TCB) (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
-    (hBundle : ipcInvariantFull st) (hAllBudgetsNone : allTimeoutBudgetsNone st)
+    (hBundle : ipcInvariantFull st)
     (hArms : cancelIpcBlockingArmPremises st victim tcb) :
     ipcInvariantFull (cancelIpcBlockingOnCore victim tcb executingCore st).1 :=
   ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
     (cancelIpcBlockingOnCore_objectsAgreeOffSchedulerLinks victim tcb executingCore st)
     (cancelIpcBlocking_preserves_ipcInvariantFull st victim tcb hObjInv hLookup
-      hBundle hAllBudgetsNone hArms)
+      hBundle hArms)
 
 -- ============================================================================
 -- §4  WS-RR RR8.11 — the composite establishes the SM5.H replenish-affinity

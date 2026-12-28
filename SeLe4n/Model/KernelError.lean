@@ -63,7 +63,6 @@ inductive LookupFault where
   | missingCapability (bitsLeft : UInt8)
   | depthMismatch (bitsLeft bitsFound : UInt8)
   | guardMismatch (bitsLeft : UInt8) (guardFound : UInt64) (bitsFound : UInt8)
-  deriving DecidableEq
 
 namespace LookupFault
 
@@ -110,6 +109,26 @@ constructor is fixed where the words are made (`ofWords_word`). -/
 @[simp] theorem ofWords_word (f : LookupFault) :
     ofWords (f.word 0) (f.word 1) (f.word 2) (f.word 3) = f := by
   cases f <;> simp [ofWords, word, typeWord]
+
+/-- Equality of lookup failures, decided on their four words: the words
+determine the failure (`ofWords_word`), so this compares scalars and builds
+nothing, where the derived equality is proof-only. -/
+@[inline] def eqWords (f g : LookupFault) : Bool :=
+  f.word 0 == g.word 0 && f.word 1 == g.word 1 && f.word 2 == g.word 2 &&
+    f.word 3 == g.word 3
+
+theorem eqWords_iff (f g : LookupFault) : f.eqWords g = true ↔ f = g := by
+  constructor
+  · intro h
+    simp only [eqWords, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := h
+    rw [← ofWords_word f, ← ofWords_word g, h0, h1, h2, h3]
+  · rintro rfl; simp [eqWords]
+
+/-- Equality of lookup failures is `eqWords`, inlined at each use, so no
+comparison is compiled on its own. -/
+@[inline] instance _root_.SeLe4n.Model.instDecidableEqLookupFault : DecidableEq LookupFault := fun a b =>
+  decidable_of_iff _ (eqWords_iff a b)
 
 /-- Word `i` of `ofWords t w1 w2 w3`, computed on the words (`word_ofWords`),
 so a resolver's failure words are put in their canonical form with no fault
@@ -407,16 +426,6 @@ reports the refusal takes its words apart and builds nothing. -/
       .failedLookup wasSource f := by
   rw [KernelError.failedLookupOfWords, LookupFault.ofWords_word]
 
-/-- `failedLookupOfWords` built out of line, for a compiled resolver that hands
-its refusal on as a value (`failedLookupBuilt_eq`): one place builds it. -/
-@[noinline] def KernelError.failedLookupBuilt (wasSource : Bool) (t w1 w2 w3 : UInt64) :
-    KernelError :=
-  KernelError.failedLookupOfWords wasSource t w1 w2 w3
-
-@[simp] theorem KernelError.failedLookupBuilt_eq (wasSource : Bool) (t w1 w2 w3 : UInt64) :
-    KernelError.failedLookupBuilt wasSource t w1 w2 w3 =
-      KernelError.failedLookupOfWords wasSource t w1 w2 w3 := rfl
-
 /-- **The refusal of a lookup on an invoked capability** (seL4's `lookup_fault`
 under `wasSource = 0`), from its four words. -/
 @[inline] def KernelError.lookupRefused (t w1 w2 w3 : UInt64) : KernelError :=
@@ -458,16 +467,16 @@ scalars (`eqWords_iff`), and is the instance. -/
   | .invalidArgument n, .invalidArgument m => n == m
   | .rangeError a b, .rangeError c d => a == c && b == d
   | .untypedRegionExhausted n, .untypedRegionExhausted m => n == m
-  | .failedLookup w f, .failedLookup v g => w == v && f == g
+  | .failedLookup w f, .failedLookup v g => w == v && f.eqWords g
   | a, b => a.ctorIdx == b.ctorIdx
 
 theorem KernelError.eqWords_iff (a b : KernelError) : a.eqWords b = true ↔ a = b := by
-  cases a <;> cases b <;> simp [KernelError.eqWords, KernelError.ctorIdx]
+  cases a <;> cases b <;> simp [KernelError.eqWords, KernelError.ctorIdx, LookupFault.eqWords_iff]
 
 /-- **`DecidableEq KernelError` is `eqWords`**, not derived: the derived
 instance compares through a closure it builds on every comparison of two errors
 of one constructor. -/
-instance : DecidableEq KernelError := fun a b =>
+noncomputable instance : DecidableEq KernelError := fun a b =>
   decidable_of_iff _ (KernelError.eqWords_iff a b)
 
 end SeLe4n.Model

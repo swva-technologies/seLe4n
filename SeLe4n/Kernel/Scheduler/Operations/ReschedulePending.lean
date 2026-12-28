@@ -673,13 +673,6 @@ theorem rescheduleSgisFromFlags_nil_of_eq (v : PerCoreFlags) :
   markKeyChangeFor_extract_frame (fun s => s.scheduler.domainScheduleIndexOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markKeyChangeFor_lastTimeoutErrorsOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
-    (markKeyChangeFor st tid k).scheduler.lastTimeoutErrorsOnCore c
-      = st.scheduler.lastTimeoutErrorsOnCore c :=
-  markKeyChangeFor_extract_frame (fun s => s.scheduler.lastTimeoutErrorsOnCore c) st tid k
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markKeyChangeFor_domainSchedule (st : SystemState) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).scheduler.domainSchedule = st.scheduler.domainSchedule :=
@@ -873,12 +866,6 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
   markKeyChangeFrom_extract_frame (fun s => s.scheduler.domainScheduleIndexOnCore c) pre st tid
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markKeyChangeFrom_lastTimeoutErrorsOnCore (pre st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId) :
-    (markKeyChangeFrom pre st tid).scheduler.lastTimeoutErrorsOnCore c
-      = st.scheduler.lastTimeoutErrorsOnCore c :=
-  markKeyChangeFrom_extract_frame (fun s => s.scheduler.lastTimeoutErrorsOnCore c) pre st tid
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markKeyChangeFrom_domainSchedule (pre st : SystemState) (tid : SeLe4n.ThreadId) :
     (markKeyChangeFrom pre st tid).scheduler.domainSchedule = st.scheduler.domainSchedule :=
   markKeyChangeFrom_extract_frame (fun s => s.scheduler.domainSchedule) pre st tid
@@ -1028,12 +1015,6 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
     (markCandidacyGainFor st tid b).scheduler.domainScheduleIndexOnCore c
       = st.scheduler.domainScheduleIndexOnCore c :=
   markCandidacyGainFor_extract_frame (fun s => s.scheduler.domainScheduleIndexOnCore c) st tid b
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markCandidacyGainFor_lastTimeoutErrorsOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) (c : CoreId) :
-    (markCandidacyGainFor st tid b).scheduler.lastTimeoutErrorsOnCore c
-      = st.scheduler.lastTimeoutErrorsOnCore c :=
-  markCandidacyGainFor_extract_frame (fun s => s.scheduler.lastTimeoutErrorsOnCore c) st tid b
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markCandidacyGainFor_domainSchedule (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :

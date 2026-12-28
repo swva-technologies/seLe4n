@@ -305,28 +305,6 @@ theorem ofTcb {old : Option KernelObject} {t t' : TCB} (hOld : old = some (.tcb 
       fun _ _ hk _ => (by simp [objBindingWords, h, SeLe4n.SchedContextId.linkIs] at hk)⟩
   · exact of_eq (by simp only [objBindingWords, h1, h2])
 
-/-- **A thread record written keeping its binding** (`TCB.schedContextBinding`):
-the context word is the binding's, and the owner word is read back from it
-wherever the context word names a context. -/
-theorem ofTcbBinding {old : Option KernelObject} {t t' : TCB} (hOld : old = some (.tcb t))
-    (h : t'.schedContextBinding = t.schedContextBinding) :
-    objBindingShrink old (some (.tcb t')) := by
-  subst hOld
-  have hc : t'.scBindingScCode = t.scBindingScCode := by
-    have := congrArg SchedContextBinding.scCode h
-    simpa only [TCB.schedContextBinding, SchedContextBinding.scCode_ofCodes] using this
-  refine ⟨fun _ hk => (by simp only [objBindingWords, hc] at hk ⊢; exact hk),
-    fun _ hk => (by simp [objBindingWords, SeLe4n.ThreadId.linkIs] at hk),
-    fun _ hk => (by simp [objBindingWords, SeLe4n.SchedContextId.linkIs] at hk), fun k o hk ho => ?_⟩
-  simp only [objBindingWords] at hk ho ⊢
-  have hk' : SeLe4n.SchedContextId.linkIs t.scBindingScCode k = true := hc ▸ hk
-  have hnz : t'.scBindingScCode ≠ 0 := ((SeLe4n.SchedContextId.linkIs_iff _ _).1 hk).2
-  have := congrArg SchedContextBinding.ownerCode h
-  simp only [TCB.schedContextBinding,
-    SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ hnz,
-    SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ (hc ▸ hnz)] at this
-  exact ⟨hk', this ▸ ho⟩
-
 /-- **A thread record written keeping its context word and clearing its owner
 word** (a holder whose lender has gone). -/
 theorem ofTcbOwnerCleared {old : Option KernelObject} {t t' : TCB} (hOld : old = some (.tcb t))
