@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "ledger-bounds",
-      "commit_sha": "2ad8942514c1fb3c05a200648b5f3ab54e1d52c0",
-      "tree_sha": "980ae77cd12e95757dd0673874c2da212ce91e9f",
-      "committed_at_utc": "2026-12-28T20:09:03+00:00"
+      "commit_sha": "09dae59ef7b6c41235a902df0179bb1ad6850601",
+      "tree_sha": "347d6975e8b8762e582b8d321840edad61a1a235",
+      "committed_at_utc": "2026-12-28T20:56:44+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "cf09ec8db1ed75341f82868735f2d9fde1467b8cf1961803c3b461e332dfc455"
+    "source_digest": "4a3da7be32facb5478c4271734819ab1b47dbfa3015975d9d333ce1e65c9de5c"
   },
   "summary": {
     "module_count": 894,
@@ -502407,8 +502407,8 @@
         },
         {
           "kind": "theorem",
-          "name": "dispatchReplyRecvAfterReply",
-          "full_name": "SeLe4n.Kernel.WritesStage.dispatchReplyRecvAfterReply",
+          "name": "dispatchReplyRecvAfterReply_writes",
+          "full_name": "SeLe4n.Kernel.WritesStage.dispatchReplyRecvAfterReply_writes",
           "line": 482,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots",
@@ -503679,7 +503679,7 @@
             "SeLe4n.Kernel.WritesStage.anyWrite",
             "SeLe4n.Kernel.WritesStage.armWriteBound",
             "SeLe4n.Kernel.WritesStage.badgeAny",
-            "SeLe4n.Kernel.WritesStage.dispatchReplyRecvAfterReply",
+            "SeLe4n.Kernel.WritesStage.dispatchReplyRecvAfterReply_writes",
             "SeLe4n.Kernel.WritesStage.dispatchWithCapChecked",
             "SeLe4n.Kernel.WritesStage.stageAny",
             "SeLe4n.Kernel.WritesStage.syscallInvokeTyped",
