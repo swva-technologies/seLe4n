@@ -43,8 +43,8 @@ bytes); the command-line reader has no string-slicing panic path; the decimal
 printer is not unrolled; the kernel heap takes its arena into service in one
 cold function rather than in each of six entry points.  Against v0.37.222's
 HAL linked with the same Lean archive, the Raspberry Pi 5 `kernel8.img` goes
-3,965,944 → 3,921,528 bytes (−44,416) and the image's instructions 973,210 →
-965,551.
+3,965,944 → 3,921,528 bytes (−44,416) and the image's instructions 973,198 →
+965,539.
 
 **An exerciser made deterministic.**  The running-thread set-space scenario
 masks ticks from the partner's resume to its suspend, as the other
