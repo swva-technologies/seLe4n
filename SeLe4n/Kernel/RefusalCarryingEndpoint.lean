@@ -3528,6 +3528,26 @@ the sender's words read from the state across the state's last use. -/
   (((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3) *
     grant.toUInt64).toNat
 
+/-- The count read through a byte (`routedExtraCapsImpl`): two bits never leave
+the scalar range, and the byte's `toNat` cannot build a big number where the
+word's could. -/
+@[inline] def grantedExtraCapsImpl (grant : Bool) (rf : SeLe4n.RegisterFile) : Nat :=
+  (((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3) *
+    grant.toUInt64).toUInt8.toNat
+
+@[csimp] theorem grantedExtraCaps_eq_impl : @grantedExtraCaps = @grantedExtraCapsImpl := by
+  funext grant rf
+  unfold grantedExtraCaps grantedExtraCapsImpl
+  rw [UInt64.toNat_toUInt8]
+  have h : ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3).toNat < 4 := by
+    rw [UInt64.toNat_and]
+    exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+  cases grant
+  · show (_ * (0 : UInt64)).toNat = (_ * (0 : UInt64)).toNat % 256
+    rw [UInt64.mul_zero]; rfl
+  · show (_ * (1 : UInt64)).toNat = (_ * (1 : UInt64)).toNat % 256
+    rw [UInt64.mul_one]; omega
+
 theorem grantedExtraCaps_eq (grant : Bool) (rf : SeLe4n.RegisterFile) :
     grantedExtraCaps grant rf = if grant then routedExtraCaps rf else 0 := by
   unfold grantedExtraCaps routedExtraCaps

@@ -19,34 +19,36 @@ keeps the thread's space slots, so each is a `MappingStage`.
 
 namespace SeLe4n.Kernel
 
+variable {H : Prop}
+
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 theorem faultSuspendOnCore_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId) :
-    MappingStage st (faultSuspendOnCore st tid c) :=
+    MappingStage H st (faultSuspendOnCore st tid c) :=
   (removeRunnableOnCore_mappingStage st tid c).trans (updateTcb_mappingStage _ _ _)
 
 theorem recordPendingFault_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tf : ThreadFault) : MappingStage st (recordPendingFault st tid tf) :=
+    (tf : ThreadFault) : MappingStage H st (recordPendingFault st tid tf) :=
   updateTcb_mappingStage _ _ _
 
 theorem writeFaultRegistersToTcb_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : FaultRegisterWindow) : MappingStage st (writeFaultRegistersToTcb st tid w) :=
+    (w : FaultRegisterWindow) : MappingStage H st (writeFaultRegistersToTcb st tid w) :=
   updateTcb_mappingStage _ _ _
 
 /-- **The fault delivery keeps the mappings recorded**: the handler call, or
 the fail-closed suspend; then the woken handler's frame and the fault record. -/
 theorem faultDeliverOnCore_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : Fault) (fctx : FaultContext) (c : CoreId) :
-    MappingStage st (faultDeliverOnCore st tid f fctx c).1 := by
-  have sus := (faultSuspendOnCore_mappingStage st tid c).trans
+    MappingStage H st (faultDeliverOnCore st tid f fctx c).1 := by
+  have sus : MappingStage H _ _ := (faultSuspendOnCore_mappingStage st tid c).trans
     (recordPendingFault_mappingStage _ tid { fault := f, context := fctx })
   unfold faultDeliverOnCore
   split
   · exact sus
   · rename_i tgt _
-    have s0 : MappingStage st (endpointCallCrossCoreDispatch tgt.endpoint tid
+    have s0 : MappingStage H st (endpointCallCrossCoreDispatch tgt.endpoint tid
         (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st).1 :=
       endpointCallCrossCoreDispatch_mappingStage
     generalize endpointCallCrossCoreDispatch tgt.endpoint tid
@@ -62,8 +64,8 @@ theorem faultDeliverOnCore_mappingStage (st : SystemState) (tid : SeLe4n.ThreadI
 takes. -/
 theorem faultDeliverOnCoreChecked_mappingStage (ctx : LabelingContext) (st : SystemState)
     (tid : SeLe4n.ThreadId) (f : Fault) (fctx : FaultContext) (c : CoreId) :
-    MappingStage st (faultDeliverOnCoreChecked ctx st tid f fctx c).1 := by
-  have sus := (faultSuspendOnCore_mappingStage st tid c).trans
+    MappingStage H st (faultDeliverOnCoreChecked ctx st tid f fctx c).1 := by
+  have sus : MappingStage H _ _ := (faultSuspendOnCore_mappingStage st tid c).trans
     (recordPendingFault_mappingStage _ tid { fault := f, context := fctx })
   unfold faultDeliverOnCoreChecked
   split

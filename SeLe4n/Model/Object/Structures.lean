@@ -161,27 +161,41 @@ namespace PageTableSlot
 /-- **The virtual-address shift that selects a level-ℓ table**: 39, 30 and 21 for
 levels 1, 2 and 3 — the bits above that level's 9-bit index field in a 48-bit,
 4 KiB-granule walk (`48 - 9ℓ`). -/
-def shift (level : Nat) : Nat := 48 - 9 * level
+noncomputable def shift (level : Nat) : Nat := 48 - 9 * level
 
 /-- The index of the level-ℓ table a virtual address passes through. -/
 noncomputable def indexOf (level : Nat) (vaddr : SeLe4n.VAddr) : Nat := vaddr.toNat >>> shift level
 
+/-- **The shift as a machine word**, computed on words: a `Nat` subtraction
+and multiplication are each a bignum-capable site
+(`SeLe4n.Testing.NoAllocationCensus`), and the walk's level is never above `4`,
+so the word form is exact (`shiftWord_eq`). -/
+@[inline] def shiftWord (level : Nat) : UInt64 :=
+  if level ≤ 5 then 48 - 9 * level.toUInt64 else 0
+
+theorem shiftWord_eq : ∀ level : Nat, shiftWord level = (shift level).toUInt64
+  | 0 => rfl | 1 => rfl | 2 => rfl | 3 => rfl | 4 => rfl | 5 => rfl
+  | n + 6 => by
+    unfold shiftWord shift
+    simp only [show ¬ (n + 6 ≤ 5) by omega, ↓reduceIte]
+    rw [Nat.sub_eq_zero_of_le (by omega)]; rfl
+
 /-- The index read on the address's word: one shift of the word, then the
 index. -/
 def indexOfImpl (level : Nat) (vaddr : SeLe4n.VAddr) : Nat :=
-  (vaddr.word >>> (shift level).toUInt64).toNat
+  (vaddr.word >>> shiftWord level).toNat
 
 @[csimp] theorem indexOf_eq_impl : @indexOf = @indexOfImpl := by
   funext level vaddr
   have hs : shift level < 64 := by unfold shift; omega
-  simp only [indexOf, indexOfImpl, UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val,
+  simp only [indexOf, indexOfImpl, shiftWord_eq, UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val,
     Nat.toUInt64_eq]
   rw [UInt64.toNat_ofNat_of_lt' (by omega : shift level < 2 ^ 64), Nat.mod_eq_of_lt hs]
 
 /-- The index of the level-ℓ table a virtual address passes through, as a
 machine word: the address's word shifted. -/
 @[inline] def indexOfW (level : Nat) (vaddr : SeLe4n.VAddr) : UInt64 :=
-  vaddr.word >>> (shift level).toUInt64
+  vaddr.word >>> shiftWord level
 
 theorem toNat_indexOfW (level : Nat) (vaddr : SeLe4n.VAddr) :
     (indexOfW level vaddr).toNat = indexOf level vaddr := by

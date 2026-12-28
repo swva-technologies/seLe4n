@@ -8,6 +8,7 @@
 -/
 import SeLe4n.Kernel.Lifecycle.Invariant.HardwareRun
 import SeLe4n.Platform.Boot.UntypedsFull
+import SeLe4n.Kernel.Lifecycle.Invariant.RetypePages
 
 /-!
 # A run that meets the run theorem's hypotheses
@@ -468,6 +469,98 @@ theorem idx_lt : idx.toNat < 8192 := by
       deleteUnitLedgerMargin_eq, PhysicalWriteLedger.baseCount]
     decide
   exact untypedResetLoopIndex_lt src ut 0 cap.freeIndexWord s0 (by decide) hGo
+
+/-! ### The retype's page premises R1 and R2 hold along the run
+
+The run's reset is the retype's first half: the retype's page step rests on R1
+(the bytes a retype through a slot hands out hold no owned page) and R2 (they
+are required zero through that slot alone).  Both hold at every state of the
+run, and neither vacuously: the reset leaves the capability with no derivation
+child below its region's end, so a retype hands out bytes, and once the map has
+run the root owns a page. -/
+
+/-- In a state of the shape whose root maps only `ppage` and owns no table page,
+the one owned page is `ppage`. -/
+theorem Shape.objectPage {X : SystemState} {R : VSpaceRoot} {i : UInt64} (h : Shape X R i)
+    (hR : ∀ v p pm, R.lookup v = some (p, pm) → p = ppage) (hT : R.tableBase = none)
+    {a : SeLe4n.PAddr} (hA : X.objectPage a) : (a.word - ppage.word).toNat < SeLe4n.pageBytes := by
+  obtain ⟨-, hRt, hP, hU, ⟨cn', hC, -⟩, hN, -⟩ := h
+  obtain ⟨oid, o, p, ho, hp, hw⟩ := hA
+  by_cases h1 : oid = rootId
+  · subst h1; rw [hRt] at ho; cases ho
+    rcases hp with hp | ⟨v, pm, hl⟩
+    · rw [hT] at hp; cases hp
+    · rw [hR v p pm hl] at hw; exact hw
+  by_cases h2 : oid = poolId
+  · subst h2; rw [hP] at ho; cases ho; exact hp.elim
+  by_cases h3 : oid = utId
+  · subst h3; rw [hU] at ho; cases ho; exact hp.elim
+  by_cases h4 : oid = cnId
+  · subst h4; rw [hC] at ho; cases ho; exact hp.elim
+  · rw [hN _ h1 h2 h3 h4] at ho; cases ho
+
+/-- **R1 at every slot of a state of the shape**: the one owned page lies below
+the untyped's region. -/
+theorem Shape.retypeHandOutOwnsNoPage {X : SystemState} {R : VSpaceRoot} {i : UInt64}
+    (h : Shape X R i) (hR : ∀ v p pm, R.lookup v = some (p, pm) → p = ppage)
+    (hT : R.tableBase = none) (src : CSpaceAddr) : retypeHandOutOwnsNoPage X src := by
+  intro c u U hS hTg hU _ _ a h1 _ hA
+  obtain ⟨-, -, rfl⟩ := h.slotCapAt hS
+  rw [cap_target] at hTg; cases hTg
+  rw [h.2.2.2.1] at hU; cases hU
+  have hw := h.objectPage hR hT hA
+  have hb : ut.regionBase.toNat = 0x40000000 := rfl
+  have hp : ppage.word.toNat = 0x10000 := rfl
+  have ha : a.word.toNat = a.toNat := rfl
+  have hE : a.word = (a.word - ppage.word) + ppage.word := (UInt64.sub_add_cancel _ _).symm
+  have hN := congrArg UInt64.toNat hE
+  have hpg : SeLe4n.pageBytes = 4096 := rfl
+  have hlt : a.toNat < 2 ^ 64 := a.word.toNat_lt
+  rw [UInt64.toNat_add] at hN
+  omega
+
+/-- **R2 at every slot of a state of the shape**: one slot holds a capability. -/
+theorem Shape.retypeHandOutRequiredAtSourceOnly {X : SystemState} {R : VSpaceRoot} {i : UInt64}
+    (h : Shape X R i) (src : CSpaceAddr) : retypeHandOutRequiredAtSourceOnly X src := by
+  intro c u U hS _ _ _ _ _ r _ _ _ hRc _ _ _ _ _
+  obtain ⟨h1, h2, -⟩ := h.slotCapAt hS
+  obtain ⟨h3, h4, -⟩ := h.slotCapAt hRc
+  cases r; cases src; simp_all
+
+/-- **R1 and R2 hold at every state of the run, at every slot.** -/
+theorem retypeHandOutOwnsNoPage_and_requiredAtSourceOnly (X : SystemState) (hX : Inv X) (src : CSpaceAddr) :
+    retypeHandOutOwnsNoPage X src ∧ retypeHandOutRequiredAtSourceOnly X src := by
+  have h0 : ∀ v p pm, root0.lookup v = some (p, pm) → p = ppage := fun v p pm h => by
+    rw [root0_lookup] at h; cases h
+  have h1 : ∀ v p pm, root1.lookup v = some (p, pm) → p = ppage := fun v p pm h => by
+    rw [root1_lookup] at h; split at h
+    · cases h; rfl
+    · cases h
+  have hT0 : root0.tableBase = none := rfl
+  have hT1 : root1.tableBase = none := rfl
+  rcases hX with rfl | rfl | rfl | rfl
+  · exact ⟨s0_shape.retypeHandOutOwnsNoPage h0 hT0 src, s0_shape.retypeHandOutRequiredAtSourceOnly src⟩
+  · exact ⟨t1_shape.retypeHandOutOwnsNoPage h0 hT0 src, t1_shape.retypeHandOutRequiredAtSourceOnly src⟩
+  · exact ⟨m2_shape.clear.retypeHandOutOwnsNoPage h1 hT1 src,
+      m2_shape.clear.retypeHandOutRequiredAtSourceOnly src⟩
+  · exact ⟨t3_shape.retypeHandOutOwnsNoPage h1 hT1 src, t3_shape.retypeHandOutRequiredAtSourceOnly src⟩
+
+/-- **R1 says something on the run**: after the map the root owns a page, and a
+retype through the capability hands out bytes, from its free index to its
+region's end. -/
+theorem objectPage_and_retypeFreeIndex_below_end :
+    t3.objectPage ppage ∧ ∃ c, t3.slotCapAt src = some c ∧
+      ut.regionBase.toNat + retypeFreeIndex t3 src c < ut.regionBase.toNat + ut.regionSize := by
+  obtain ⟨-, hRt, -, -, ⟨cn', hC, hL, -⟩, -⟩ := t3_shape
+  refine ⟨⟨rootId, _, ppage, hRt, .inr ⟨vpage, permsW, by rw [root1_lookup]; rfl⟩, by decide⟩,
+    cap.withFreeIndexWord idx, (SystemState.slotCapAt_of_object (r := src) hC).trans hL, ?_⟩
+  have hle : retypeFreeIndex t3 src (cap.withFreeIndexWord idx) ≤ idx.toNat := by
+    rw [retypeFreeIndex_eq_ite]; split
+    · exact Nat.le_of_eq (Capability.withFreeIndexWord_freeIndex _ _)
+    · exact Nat.zero_le _
+  have := idx_lt
+  have hs : ut.regionSize = 8192 := rfl
+  omega
 
 /-- **WS-UC UC8.2: the run theorem's hypotheses can be met together, on a run
 where they say something.**  The run holds a reset, a map, a kernel store into

@@ -1,3 +1,63 @@
+## v0.37.227 — No owned page above a free index, through every kernel entry (WS-UC UC8.2, second part)
+
+**The page invariant rides every arm.**  The mapping stage each kernel step
+proves (`MappingStage H st st'`) gains a fourth part, the page step: given the
+premises `H`, a step that starts with no owned page above the free index of a
+RAM untyped capability covering it (`pagesBelowFreeIndex`) ends with none,
+and every write it records keeps the hardware's cleared bytes
+(`ClearedStage`).  Every arm carries it; `H` is asked only at the retype leaf,
+and every existing consumer instantiates it with `False`, so no claim gains a
+hypothesis.  Each entry's claim (`<entry>_pagesBelowFreeIndex`, seven entries)
+concludes the page invariant, the user-level mapping facts and the hardware
+half of the entry's obligation.
+
+**The retype's premises are named.**  At the retype leaf `H` is
+`retypePagePremises`: the capability bundle, every untyped region inside the
+address space, R1 (the bytes a retype hands out hold no owned page) and R2
+(they are required zero through the source alone).  Boot establishes them and
+the page invariant (`bootFromPlatformCheckedStartedFor_retypePagePremises`,
+`bootFromPlatformCheckedStartedFor_pagesBelowFreeIndex`), a witness run
+satisfies R1 and R2 non-vacuously, and the carry across the other entries is
+listed beside B1–B4 in WS-PK's inventory.  The carve still zeroes; removing
+that belongs to WS-PK.
+
+**The ledger family's kept half.**  A step that records no physical write
+leaves the owed writes as they were; the page invariant reads that through
+`SeLe4n/Kernel/WritesStage/` (`Basic`, `SchedulingPoint`, `Kept`, `IpcKept`,
+`SchedulingKept`, `FinaliseKept`), the files the ledger-bound work shares,
+pruned to what this release uses.  The counted bounds stay with that work.
+Their tactic macros have machinery rows.
+
+## v0.37.226 — The entry report's tag a byte; core ids, walk shifts, line words and the Page_Map index on words; configure written once
+
+**The report tag is a byte.**  The one-slot entry report kept its code as a
+`Nat` that packed the continuation and the refusal's discriminant, so every
+push and read did `Nat` arithmetic.  The slot now holds a byte tag
+(`MachineState.entryReportTag`: the continuation, plus 4 on a refusal) and
+the discriminant apart (`entryReportDiscriminant`); `entryReportCode`,
+`entryReportOk` and `entryReportError` are retired, and the report lemmas keep
+their statements.
+
+**Words where a number was built.**  The timer tick compares and narrows its
+core id on the word (`wordLtNat`, `wordToNatSmall`).  A page-table walk's
+level shift is a word (`PageTableSlot.shiftWord`, `shiftWord_eq`; `shift` is a
+specification only).  The granted extra-capability count is read on a byte
+(`grantedExtraCaps_eq_impl`), the remap's address bound by a shift
+(`vspaceRemapRefusal_eq_impl`), the IRQ acknowledge's line on its word
+(`deviceInterruptLineWord`), the IRQ handler clear's node by word
+(`irqNodeAddrW`, `irqNodeIdW_eq`), and the Page_Map permission index on a byte
+(`pageMapPermissionIndex_eq_byte`).
+
+**Configure writes the kept context once.**  `configuredSchedContextKept`
+built its result in a join point after its branches, so the record was always
+fresh.  It now computes the scalars and hands them to one branch-free
+out-of-line writer (`configuredKeptWrite`), proven equal to the
+specification; `updateHeadAmount` and `updateHeadAt` borrow the context.
+
+**Measured.**  Against v0.37.225: allocation pin rows 52 → 48, bignum sites
+112 → 94, no new row; state holds 58, unchanged; both compiled-reach lists
+stay empty; the QEMU heap gate reads 0 on every entry.
+
 ## v0.37.225 — Refusals handed on inline: the capability-fault classifier, the MakePool walk and ReplyRecv's endpoint read build nothing
 
 **The capability-fault classifier returns scalars.**  Every fault the
@@ -25,8 +85,11 @@ report, proved equal to the recorded form (`replyRecvAfterReplyRunK_eq`).
 recorded form is a specification only (listed as a non-executed transition).
 
 **Measured.**  Allocation pin rows 60 → 52 (fresh 79 → 55 sites, boxed words
-4 → 2, bignum 113 → 112), no new row; the image's `.text` is a page smaller
-than before the change.  No statement changed.
+4 → 2, bignum 113 → 112), no new row.  The out-of-line refusal code is gone
+without growing the walks: measured on v0.37.219, the change took the kernel's
+`.text` from 0x3cca8c to 0x3cba8c (one page smaller); on this tree it is
+3,877,516 bytes.  The QEMU heap gate reads 0 on every entry, and both
+compiled-reach lists stay empty.  No statement changed.
 
 ## v0.37.224 — Donation, sever and configure read before they write; the cancel walks bounded by words; the entry's report one slot
 
