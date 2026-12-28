@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.WritesStage.IpcKept
+import SeLe4n.Kernel.IPC.CrossCore.CapTransferInPlace
 
 /-! # The IPC buffer writers outside the message delivery
 
