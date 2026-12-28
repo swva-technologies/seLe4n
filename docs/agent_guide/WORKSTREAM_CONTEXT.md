@@ -661,8 +661,14 @@ one-register reply, the doorbell and the guest step; VZ6 virtual
 interrupts and time, the interrupt line capability, hardware-linked
 interrupts, speculation hardening and the bundle's closure; VZ7 device
 memory access confined through the PCIe inbound windows, if Odo's VM4.9 shows
-they confine; VZ8 domains on their own cores; VZ9 the performance rows Odo's
-profile justifies. VZ3 also carries reclaim-if-empty for the merges of Odo's
+they confine; VZ8 device memory access confined by a kernel-owned Arm
+SMMUv3 (owner's cards, 2026-12-28: a phase right after VZ7 sharing its
+device-space interface, VZ2.4; frames mapped one by one; odo-drive's Lean
+model as a pinned dependency; memory held, never halted, while the SMMU has
+not confirmed a flush; guests may own devices, through their own stage-2
+tables), for boards other than the Pi 5,
+which has no SMMU; VZ9 domains on their own cores; VZ10 the performance rows
+Odo's profile justifies. VZ3 also carries reclaim-if-empty for the merges of Odo's
 grant core and the object-capacity measurement, and VZ4 a register-set
 completeness gate. Each phase joins its invariants to
 `proofLayerInvariantBundle` before it dispatches. Plan:
