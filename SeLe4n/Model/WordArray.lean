@@ -627,6 +627,27 @@ theorem zeroBlock_eq : zeroBlock = ⟨Array.replicate 4096 0⟩ := by
     rw [pushZerosN_eq]; simp only [ByteArray.emptyWithCapacity]; simp; rfl
   exact h 4096
 
+/-- **`src` written over `dst` from `off`, inside `dst`**: the whole of `src`,
+and the bound `off + src.size ≤ dst.size` is an argument, so the copy never
+lengthens `dst`.  The runtime then writes into `dst` itself when it is not
+shared and copies it, at its own size, when it is; it never grows it.  The
+no-allocation census reads this shape off the compiled code
+(`NoAllocationAnalysis.isBoundedOverwrite`) and counts the copy as
+copy-if-shared; any other `copySlice` is growth. -/
+@[noinline] def overwriteWithin (src dst : ByteArray) (off : Nat)
+    (_hfit : off + src.size ≤ dst.size) : ByteArray :=
+  src.copySlice 0 dst off src.size
+
+/-- The overwrite keeps `dst`'s size. -/
+theorem overwriteWithin_size (src dst : ByteArray) (off : Nat) (h : off + src.size ≤ dst.size) :
+    (overwriteWithin src dst off h).size = dst.size := by
+  have hs : src.size = src.data.size := rfl
+  have hd : dst.size = dst.data.size := rfl
+  simp only [overwriteWithin, ByteArray.copySlice, ByteArray.size, Array.size_append,
+    Array.size_extract]
+  rw [hs, hd] at h
+  omega
+
 /-- Copying `m` of `n` zero bytes after `b` appends `m` zeros. -/
 theorem copySlice_zeros (b : ByteArray) {m n : Nat} (h : m ≤ n) (exact : Bool) :
     (ByteArray.mk (Array.replicate n 0)).copySlice 0 b b.size m exact =

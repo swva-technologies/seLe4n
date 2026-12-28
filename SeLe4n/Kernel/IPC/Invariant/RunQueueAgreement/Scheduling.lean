@@ -2453,7 +2453,10 @@ theorem untypedRetypeFromCap_runQueueStage {tid : SeLe4n.ThreadId}
     (h : untypedRetypeFromCap tid ec srcAddr root? args? st = .ok ((), st')) :
     RunQueueStage st st' :=
   (untypedRetypeFromCap_chain hReady h).rel (P := fun _ => True) RunQueueStage.refl
-    (fun h1 h2 => h1.trans h2) (fun _ _ _ => trivial)
+    (fun h1 h2 => h1.trans h2) (fun _ => ⟨fun _ _ _ => trivial, fun _ _ _ _ _ _ _ _ _ _ _ => trivial⟩)
+    (fun _ _ _ _ _ => RunQueueStage.of_frame rfl rfl rfl)
+    (fun _ _ _ _ _ idx _ _ _ _ _ _ => setCapFreeIndex_runQueueStage _ _ idx)
+    (fun _ _ _ => trivial)
     (fun _ hF hC => untypedRetypeObject_runQueueStage hF hC)
     (fun _ _ => RunQueueStage.of_frame rfl rfl rfl) trivial
 

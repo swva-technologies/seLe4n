@@ -72,4 +72,27 @@ specialises the search to the predicate and the closure disappears.) -/
 index is the size less one, a `Nat` subtraction. -/
 @[noinline] def lastWitness (xs : Array Nat) : Nat := xs.back!
 
+/-- The bounded overwrite's shape: the whole of `src` over `dst` from `off`,
+the bound an explicit argument, so the copy keeps `dst`'s size and is
+copy-if-shared. -/
+@[noinline] def boundedOverwriteWitness (src dst : ByteArray) (off : Nat)
+    (_hfit : off + src.size ≤ dst.size) : ByteArray :=
+  src.copySlice 0 dst off src.size
+
+/-- A `copySlice` from reached code with no bound: growth. -/
+@[noinline] def directCopySliceWitness (src dst : ByteArray) (off : Nat) : ByteArray :=
+  src.copySlice 0 dst off src.size
+
+/-- The overwrite's body under a weaker bound, one that lets the copy run past
+`dst`'s end: growth. -/
+@[noinline] def weakBoundOverwriteWitness (src dst : ByteArray) (off : Nat)
+    (_hoff : off ≤ dst.size) : ByteArray :=
+  src.copySlice 0 dst off src.size
+
+/-- The overwrite's body with the bound an `autoParam`, which a caller can
+leave to a tactic that the type does not make it supply: growth. -/
+@[noinline] def optionalBoundOverwriteWitness (src dst : ByteArray) (off : Nat)
+    (_hfit : off + src.size ≤ dst.size := by omega) : ByteArray :=
+  src.copySlice 0 dst off src.size
+
 end SeLe4n.Testing.NoAllocationWitnesses

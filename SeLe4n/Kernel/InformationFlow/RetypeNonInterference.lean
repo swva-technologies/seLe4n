@@ -330,15 +330,84 @@ theorem asidControlMakePool_preserves_projection {st st' : SystemState}
   rw [hA]
   rfl
 
+/-- **The reset's writes keep a window's writes hidden**: a chunk's clearing
+writes no object, and a free-index write keeps the capability's target and
+every untyped record. -/
+theorem RetypeResetKeeps.windowHidden (src dst : CSpaceAddr) :
+    RetypeResetKeeps src (fun s => s.objects.invExt ∧ untypedRetypeWindowHidden ctx observer s src dst) :=
+  ⟨fun _ _ hP => hP, fun cn cap _ _ idx hO hL _ _ _ hP => by
+    obtain ⟨hInv, hS, hD, hUt⟩ := hP
+    refine ⟨setCapFreeIndex_preserves_objects_invExt hInv, hS, hD, fun c U ut hc hT hU => ?_⟩
+    rw [lookupSlotCap_setCapFreeIndex_self hInv hO hL] at hc
+    cases hc
+    rw [getUntyped?_setCapFreeIndex hInv hO] at hU
+    refine hUt cap U ut ?_ (by rw [← Capability.withFreeIndex_target cap idx]; exact hT) hU
+    unfold SystemState.lookupSlotCap SystemState.lookupCNode; rw [hO]; exact hL⟩
+
+/-- **A reset is invisible** when what the window through `src` writes is
+hidden: each chunk it clears lies below the capability's free index inside the
+untyped's region (`ResetClearAt`), whose bytes are hidden, and each free-index
+write is to the source CNode, which is hidden. -/
+theorem RetypeResetSteps.preserves_projection {src dst : CSpaceAddr} {st st' : SystemState}
+    (h : RetypeResetSteps src st st') (hInv : st.objects.invExt)
+    (hHidden : untypedRetypeWindowHidden ctx observer st src dst) :
+    projectState ctx observer st' = projectState ctx observer st :=
+  h.rel (P := fun s => s.objects.invExt ∧ untypedRetypeWindowHidden ctx observer s src dst)
+    (R := fun a b => projectState ctx observer b = projectState ctx observer a)
+    (fun _ => rfl) (fun h1 h2 => h2.trans h1) (RetypeResetKeeps.windowHidden src dst)
+    (fun {s} ut fi hA hP => by
+      obtain ⟨cn, cap, utId, hO, hL, hT, hU, hz, hfi⟩ := hA
+      have hL0 : SystemState.lookupSlotCap s src = some cap := by
+        unfold SystemState.lookupSlotCap SystemState.lookupCNode; rw [hO]; exact hL
+      obtain ⟨-, hEnd, hM⟩ := hP.2.2.2 cap utId ut hL0 hT
+        ((SystemState.getUntyped?_eq_some_iff s utId ut).mpr hU)
+      have hOff := untypedResetOffset_lt ut hz
+      have hLen := untypedResetLength_toNat ut hz
+      have hBase : (SeLe4n.PAddr.ofWord (ut.regionBase.word + untypedResetOffset ut fi)).toNat =
+          ut.regionBase.toNat + (untypedResetOffset ut fi).toNat := by
+        simp only [SeLe4n.PAddr.toNat, SeLe4n.PAddr.val_ofWord, UInt64.toNat_add]
+        exact Nat.mod_eq_of_lt (by
+          show ut.regionBase.word.toNat + _ < 2 ^ 64
+          have : ut.regionBase.word.toNat = ut.regionBase.toNat := rfl
+          omega)
+      exact zeroMemoryRange_preserves_projection (s := s) fun a h1 h2 =>
+        hM a (by omega) (by omega))
+    (fun {s} _ _ _ _ idx hO _ _ _ _ hP => by
+      have := setCapFreeIndex_preserves_projection ctx observer s src idx hP.2.1 hP.1
+      exact this)
+    ⟨hInv, hHidden⟩
+
+/-- **An admitted retype is invisible** when what its window writes is hidden:
+the reset (`RetypeResetSteps.preserves_projection`), then, unless it stopped,
+the window from the state it leaves, whose writes stay hidden there
+(`RetypeResetKeeps.windowHidden`) and whose ids are drawn from the same pools
+(`untypedRetypeWindow_preserves_projection`). -/
+theorem untypedRetypeInvoke_preserves_projection {src dst : CSpaceAddr} {req : CarveRequest}
+    {count : Nat} {st st' : SystemState} (hReady : st.retypeReady)
+    (hLabelled : idPoolsLabelled ctx st)
+    (hHidden : untypedRetypeWindowHidden ctx observer st src dst)
+    (h : untypedRetypeInvoke src dst req count st = .ok ((), st')) :
+    projectState ctx observer st' = projectState ctx observer st := by
+  obtain ⟨mid, hS, hRm, hR, hE⟩ := untypedRetypeInvoke_mid hReady h
+  have hP := hS.preserves_projection hReady.objectsInv hHidden
+  rcases hE with rfl | rfl
+  · exact hP
+  have hH := (hS.preserves (RetypeResetKeeps.windowHidden src dst) ⟨hReady.objectsInv, hHidden⟩).2
+  have hL : idPoolsLabelled ctx mid := idPoolsLabelled_of_idPools_eq hLabelled hS.idPools
+  have hW : untypedRetypeWindow src dst req count mid =
+      .ok ((), untypedRetypeWindowResult src dst req count mid) := by
+    unfold untypedRetypeWindow; rw [hR]
+  exact (untypedRetypeWindow_preserves_projection hRm.objectsInv hRm.bookkeeping hL hH hW).trans hP
+
 /-- **The `.untypedRetype` arm's operation (`untypedRetypeFromCap`) is
 invisible** when the window it resolves writes only hidden state
 (`untypedRetypeWindowHidden`): every decode and slot check refuses in the state
-it was handed, and an admitted window is
-`untypedRetypeWindow_preserves_projection`. -/
+it was handed, and an admitted retype is
+`untypedRetypeInvoke_preserves_projection`. -/
 theorem untypedRetypeFromCap_preserves_projection {tid : SeLe4n.ThreadId} {ec : CoreId}
     {srcAddr : SeLe4n.CPtr} {root? : Option SeLe4n.CPtr}
     {args? : Except KernelError Architecture.SyscallArgDecode.UntypedRetypeArgs} {st st' : SystemState}
-    (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees)
+    (hReady : st.retypeReady)
     (hLabelled : idPoolsLabelled ctx st)
     (hHidden : ∀ rootAddr args src dst, root? = some rootAddr → args? = .ok args →
       resolveRetypeSlots tid srcAddr rootAddr args.nodeIndex args.nodeDepth args.nodeOffset
@@ -368,7 +437,7 @@ theorem untypedRetypeFromCap_preserves_projection {tid : SeLe4n.ThreadId} {ec : 
           obtain ⟨src, dst⟩ := pr
           rw [hS] at h
           simp only at h
-          exact untypedRetypeWindow_preserves_projection hInv hB hLabelled
+          exact untypedRetypeInvoke_preserves_projection hReady hLabelled
             (hHidden rootAddr args src dst hRoot hArgs hS) h
 
 end RetypeProjection

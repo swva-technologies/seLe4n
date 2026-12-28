@@ -458,6 +458,12 @@ theorem untypedRetypeFromCap_crossCoreNonInterference
       (R := fun a b => observableSlotsConfinedToCores a b [])
       (fun s => observableSlotsConfinedToCores_refl s [])
       (fun h1 h2 => observableSlotsConfinedToCores.append h1 h2)
+      (fun _ => RetypeResetKeeps.objects_invExt _)
+      (fun {s} _ _ _ _ _ => { observableSlotsConfinedToCores_refl s [] with })
+      (fun {s} src _ _ _ _ idx _ _ _ _ _ _ =>
+        ⟨fun _ _ => by rw [setCapFreeIndex_scheduler], fun _ _ => by rw [setCapFreeIndex_scheduler],
+         fun _ _ => by rw [setCapFreeIndex_scheduler], fun _ _ => by rw [setCapFreeIndex_scheduler],
+         fun _ _ => by rw [setCapFreeIndex_scheduler], fun _ _ => by rw [setCapFreeIndex_machine]⟩)
       (fun hP hF hC => untypedRetypeObject_preserves_objects_invExt hP hF hC)
       (fun hP hF hC => untypedRetypeObject_confinedToCores _ _ _ _ _ _ hP hF hC)
       (fun {s} _ _ => { observableSlotsConfinedToCores_refl s [] with }) hInv

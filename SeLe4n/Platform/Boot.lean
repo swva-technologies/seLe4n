@@ -1281,6 +1281,14 @@ def untypedWithinDeclaredRegion (mc : MachineConfig) (ut : UntypedObject) : Bool
       decide (r.base.toNat ≤ ut.regionBase.toNat) &&
       decide (ut.regionBase.toNat + ut.regionSize ≤ r.endAddr))
 
+/-- **WS-UC UC8: the untyped's region ends inside the physical address
+    space**: its base plus its size is at most `2 ^ 64`, so the reset that
+    clears it never wraps round to low addresses (`untypedRegionsFit`).  A
+    declared region's own end is not bounded by the word, so containment in
+    one does not imply this. -/
+def untypedEndsInAddressSpace (ut : UntypedObject) : Bool :=
+  decide (ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
+
 /-- **WS-BP BP3.2**: the untyped overlaps nothing the kernel keeps for
     itself (`MachineConfig.kernelReserved`). -/
 def untypedClearOfKernel (mc : MachineConfig) (ut : UntypedObject) : Bool :=
@@ -1298,6 +1306,21 @@ def untypedClearOfKernelDevices (mc : MachineConfig) (ut : UntypedObject) : Bool
   mc.kernelDevices.all (fun d =>
     decide (ut.regionBase.toNat + ut.regionSize ≤ d.base.toNat) ||
       decide (d.endAddr ≤ ut.regionBase.toNat))
+
+/-- **WS-UC UC8: the untyped overlaps no page the kernel's boot root maps**
+    (`BootVSpaceRootEntry.window`) — its text, data and stack and the registers
+    of the devices it drives — as seL4 hands out no untyped over the kernel's
+    own memory.  Either kind of untyped is refused there.  An object owns every
+    page its translations map (`KernelObject.ownsPage`), so an untyped over one
+    would, once reset, require zero a page the kernel's root maps, and the
+    retype's premise that the bytes it hands out lie in no owned page
+    (`retypeHandOutOwnsNoPage`) would fail at boot. -/
+def untypedClearOfBootRoot (config : PlatformConfig) (ut : UntypedObject) : Bool :=
+  match config.bootVSpaceRoot with
+  | none => true
+  | some entry => entry.window.all (fun p =>
+      decide (p.toNat + SeLe4n.pageBytes ≤ ut.regionBase.toNat) ||
+        decide (ut.regionBase.toNat + ut.regionSize ≤ p.toNat))
 
 /-- **WS-BP BP3.2**: two entries do not describe overlapping untyped memory —
     vacuous unless both are untypeds, and for one entry compared with
@@ -1322,7 +1345,7 @@ def untypedEntriesDisjoint (e₁ e₂ : ObjectEntry) : Bool :=
     route to memory the kernel never meant to give out.  seL4's boot derives
     the root task's untypeds from free memory with the kernel image removed;
     this kernel takes them from the integrator's configuration, so it refuses
-    the configurations seL4's derivation cannot produce.  Four conditions:
+    the configurations seL4's derivation cannot produce.  Six conditions:
 
     * **inside one declared region of its own kind** — a normal untyped in
       `.ram`, a device untyped in `.device` (`untypedWithinDeclaredRegion`);
@@ -1331,6 +1354,10 @@ def untypedEntriesDisjoint (e₁ e₂ : ObjectEntry) : Bool :=
     * **clear of every device the kernel itself drives**
       (`untypedClearOfKernelDevices`, over `kernelDevices`), as seL4's boot
       excludes the kernel's devices from the device untypeds it hands out;
+    * **clear of every page the kernel's boot root maps**
+      (`untypedClearOfBootRoot`, WS-UC UC8);
+    * **ending inside the physical address space** (`untypedEndsInAddressSpace`),
+      so a reset of it never wraps;
     * **disjoint from every other boot untyped** (`untypedEntriesDisjoint`) —
       the runtime check of the config-level `untypedRegionsDisjoint` the proof
       bridge takes as a hypothesis, which nothing on the live path decided
@@ -1346,7 +1373,9 @@ def untypedPlacementRespected (config : PlatformConfig) : Bool :=
     | .untyped ut =>
         untypedWithinDeclaredRegion config.machineConfig ut &&
           untypedClearOfKernel config.machineConfig ut &&
-          untypedClearOfKernelDevices config.machineConfig ut
+          untypedClearOfKernelDevices config.machineConfig ut &&
+          untypedClearOfBootRoot config ut &&
+          untypedEndsInAddressSpace ut
     | _ => true) &&
   -- Pairwise over the untypeds alone: `untypedEntriesDisjoint` holds of every
   -- pair with another object in it, and over every entry the check was
@@ -1358,8 +1387,9 @@ def untypedPlacementRespected (config : PlatformConfig) : Bool :=
 /-- The sixth conjunct's diagnostic. -/
 def untypedPlacementBootError : String :=
   "boot: an untyped lies outside every declared region of its kind, overlaps the " ++
-    "kernel's reserved extent or a device the kernel drives, or overlaps another " ++
-    "boot untyped (WS-BP BP3.2)"
+    "kernel's reserved extent, a device the kernel drives or a page the kernel's boot " ++
+    "root maps, ends past the address " ++
+    "space, or overlaps another boot untyped (WS-BP BP3.2, WS-UC UC8)"
 
 /-- **WS-BP BP3.2**: the runtime conjunct decides the config-level
     disjointness the proof bridge takes as a hypothesis — strictly more, since
@@ -1377,6 +1407,18 @@ theorem untypedPlacementRespected_untypedRegionsDisjoint (config : PlatformConfi
   · exact absurd hId hNe
   · exact Or.inl hLe
   · exact Or.inr hLe
+
+/-- **WS-UC UC8: every configured untyped ends inside the address space.** -/
+theorem untypedPlacementRespected_untypedsFit (config : PlatformConfig)
+    (h : untypedPlacementRespected config = true) :
+    ∀ e ∈ config.initialObjects, ∀ ut, e.obj = .untyped ut →
+      ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64 := by
+  intro e he ut hO
+  simp only [untypedPlacementRespected, Bool.and_eq_true, List.all_eq_true] at h
+  have hE := h.1 e he
+  rw [hO] at hE
+  simp only [untypedEndsInAddressSpace, Bool.and_eq_true, decide_eq_true_eq] at hE
+  exact hE.2
 
 /-- **WS-BP BP7.1**: the top-level table pages of the address spaces a
     configuration declares — one per configured `.vspaceRoot`, `none` for a root
@@ -1561,6 +1603,57 @@ def bootCapabilitiesHaveCNodeGeometry (config : PlatformConfig) : Bool :=
 def bootCapabilityGeometryBootError : String :=
   "boot: a CNode capability's guard exceeds its width, or its guard and the CNode's radix " ++
     "exceed the 64-bit word"
+
+/-- Whether a configured object is a frame of RAM, as an IPC buffer is. -/
+@[inline] def bootFrameOfRam : KernelObject → Bool
+  | .frame f => !f.isDevice
+  | _ => false
+
+/-- **WS-UC UC8: whether a capability configured in a thread's space slot `s`
+    names what that slot holds**, as the kernel's own configuration paths
+    admit it: the CSpace root slot a CNode (`cspaceRootSourceAdmitted`), the
+    VSpace root slot an address space (`vspaceRootSourceAdmitted`), the IPC
+    buffer slot a frame of RAM (`ipcBufferSourceAdmitted`, seL4's
+    `checkValidIPCBuffer`), and the fault-handler slot an endpoint with the
+    rights a handler needs (`faultHandlerSourceAdmitted`, seL4-MCS's
+    `validFaultHandler`).  A configured address space is an entry of the
+    configuration or its boot root, which no entry shares the id of. -/
+@[inline] def bootThreadSlotCapAdmitted (config : PlatformConfig) (s : Nat) (c : Capability) :
+    Bool :=
+  match c.target with
+  | .object o =>
+    match s with
+    | 0 => config.initialObjects.any fun e => decide (e.id = o) && e.obj.objectType == .cnode
+    | 1 =>
+      config.initialObjects.any (fun e => decide (e.id = o) && e.obj.objectType == .vspaceRoot) ||
+        (config.bootVSpaceRoot.any (fun v => decide (v.id = o)) &&
+          !config.initialObjects.any (fun e => decide (e.id = o)))
+    | 2 => config.initialObjects.any fun e => decide (e.id = o) && bootFrameOfRam e.obj
+    | _ => faultHandlerCapAuthorized c &&
+        config.initialObjects.any fun e => decide (e.id = o) && e.obj.objectType == .endpoint
+  | _ => false
+
+/-- **WS-UC UC8: every capability a configured thread holds in a space slot
+    names what that slot holds** (`bootThreadSlotCapAdmitted`).  seL4 refuses
+    any other kind when a thread's slots are configured (`TCB_Configure`,
+    `TCB_SetSpace`, `TCB_SetIPCBuffer`), and the boot installs the
+    configuration's threads as given, so it refuses it here.  In particular
+    no thread slot names an untyped, so every capability to a boot untyped
+    sits in a CNode, where the boot hands it out fully used.  Not
+    attacker-reachable — the configuration is the integrator's. -/
+def bootThreadSlotsHoldTheirKinds (config : PlatformConfig) : Bool :=
+  config.initialObjects.all fun e =>
+    match e.obj with
+    | .tcb t =>
+      (t.spaceCells[0]).all (bootThreadSlotCapAdmitted config 0) &&
+        (t.spaceCells[1]).all (bootThreadSlotCapAdmitted config 1) &&
+        (t.spaceCells[2]).all (bootThreadSlotCapAdmitted config 2) &&
+        (t.spaceCells[3]).all (bootThreadSlotCapAdmitted config 3)
+    | _ => true
+
+/-- The thread-slot conjunct's diagnostic. -/
+def bootThreadSlotKindBootError : String :=
+  "boot: a thread's space slot holds a capability of a kind that slot does not hold"
 
 /-- The kind conjunct's diagnostic. -/
 def bootCapabilityKindBootError : String :=
@@ -1975,7 +2068,14 @@ def PlatformConfig.wellFormed (config : PlatformConfig) : Bool :=
     bootNotificationBindingsReciprocal config &&
     irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&
     rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&
-    bootAsidsPooled config && bootRootsAsidLabelled config
+    bootAsidsPooled config && bootRootsAsidLabelled config &&
+    bootThreadSlotsHoldTheirKinds config
+
+/-- **WS-UC UC8**: a well-formed config's threads hold in each space slot what
+    that slot holds. -/
+theorem PlatformConfig.wellFormed_bootThreadSlotsHoldTheirKinds (config : PlatformConfig)
+    (h : config.wellFormed = true) : bootThreadSlotsHoldTheirKinds config = true := by
+  simp_all only [PlatformConfig.wellFormed, Bool.and_eq_true]
 
 /-- **WS-ZA ZA6.32**: a well-formed config names only interrupt lines the
     board has. -/
@@ -2182,7 +2282,8 @@ def wellFormedConjuncts (config : PlatformConfig) : List (Bool × String) :=
    (objIdRangesPlaced config, objIdRangePlacementBootError),
    (bootUntypedsLabelled config, bootUntypedLabelBootError),
    (bootAsidsPooled config, bootAsidPoolBootError),
-   (bootRootsAsidLabelled config, bootRootAsidLabelBootError)]
+   (bootRootsAsidLabelled config, bootRootAsidLabelBootError),
+   (bootThreadSlotsHoldTheirKinds config, bootThreadSlotKindBootError)]
 
 /-- The first conjunct `config` fails, reported in its own words. -/
 def wellFormedDiagnostic (config : PlatformConfig) : String :=
@@ -4599,6 +4700,29 @@ theorem bootCapabilitiesHaveCNodeGeometry_withoutExtents (c : PlatformConfig) :
   simp only [List.flatMap_map, bootEntryCapabilities_withoutUntypedExtent, List.all_map,
     Function.comp_def, hF]
 
+theorem bootThreadSlotsHoldTheirKinds_withoutExtents (c : PlatformConfig) :
+    bootThreadSlotsHoldTheirKinds c.withoutExtents = bootThreadSlotsHoldTheirKinds c := by
+  have hT : ∀ o : KernelObject, (objectWithoutUntypedExtent o).objectType = o.objectType := by
+    intro o; cases o <;> rfl
+  have hF : ∀ o : KernelObject, bootFrameOfRam (objectWithoutUntypedExtent o) = bootFrameOfRam o := by
+    intro o; cases o <;> rfl
+  have hAdm : ∀ s cap, bootThreadSlotCapAdmitted c.withoutExtents s cap =
+      bootThreadSlotCapAdmitted c s cap := by
+    intro s cap
+    unfold bootThreadSlotCapAdmitted PlatformConfig.withoutExtents
+    simp only [List.any_map, Function.comp_def, ObjectEntry.withoutUntypedExtent_id,
+      ObjectEntry.withoutUntypedExtent_obj, hT, hF]
+    rfl
+  have hObjs : c.withoutExtents.initialObjects =
+      c.initialObjects.map ObjectEntry.withoutUntypedExtent := rfl
+  unfold bootThreadSlotsHoldTheirKinds
+  rw [hObjs, List.all_map]
+  simp only [Function.comp_def, ObjectEntry.withoutUntypedExtent_obj]
+  congr 1; funext e
+  have hA : bootThreadSlotCapAdmitted c.withoutExtents = bootThreadSlotCapAdmitted c :=
+    funext fun s => funext (hAdm s)
+  cases e.obj <;> simp only [objectWithoutUntypedExtent, hA]
+
 theorem bootIssuesNoInterruptHandler_withoutExtents (c : PlatformConfig) :
     bootIssuesNoInterruptHandler c.withoutExtents = bootIssuesNoInterruptHandler c := by
   unfold bootIssuesNoInterruptHandler PlatformConfig.withoutExtents
@@ -4839,7 +4963,7 @@ theorem PlatformConfig.wellFormed_of_withoutExtents (c c' : PlatformConfig)
     rootServerPlaced_of_withoutExtents c c' hEq (by
       unfold PlatformConfig.wellFormed at hWf
       simp only [Bool.and_eq_true] at hWf
-      exact hWf.1.1.1.1.2) hRootMem
+      exact hWf.1.1.1.1.1.2) hRootMem
   have hRanges := objIdRangesPlaced_withoutExtents c
   rw [hEq, objIdRangesPlaced_withoutExtents] at hRanges
   have h7 := bootRootTablesPlaced_withoutExtents c
@@ -4874,12 +4998,14 @@ theorem PlatformConfig.wellFormed_of_withoutExtents (c c' : PlatformConfig)
   rw [hEq, bootAsidsPooled_withoutExtents] at hAsids
   have hBind := bootRootsAsidLabelled_withoutExtents c
   rw [hEq, bootRootsAsidLabelled_withoutExtents] at hBind
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨w2, w3⟩, w4⟩, w5⟩, w6⟩, _⟩, w7⟩, w8⟩, wLines⟩, w9⟩, wKinds⟩, wRecip⟩,
-    wNodes⟩, wGeo⟩, _⟩, wRanges⟩, _⟩, wAsids⟩, wBind⟩ := hWf
-  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h2 ▸ w2, h3 ▸ w3⟩, h4 ▸ w4⟩, h5 ▸ w5⟩, h6 ▸ w6⟩, hPlace⟩, h7 ▸ w7⟩,
+  have hThreads := bootThreadSlotsHoldTheirKinds_withoutExtents c
+  rw [hEq, bootThreadSlotsHoldTheirKinds_withoutExtents] at hThreads
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨w2, w3⟩, w4⟩, w5⟩, w6⟩, _⟩, w7⟩, w8⟩, wLines⟩, w9⟩, wKinds⟩, wRecip⟩,
+    wNodes⟩, wGeo⟩, _⟩, wRanges⟩, _⟩, wAsids⟩, wBind⟩, wThreads⟩ := hWf
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h2 ▸ w2, h3 ▸ w3⟩, h4 ▸ w4⟩, h5 ▸ w5⟩, h6 ▸ w6⟩, hPlace⟩, h7 ▸ w7⟩,
     h8 ▸ w8⟩, hLines ▸ wLines⟩, h9 ▸ w9⟩, hKinds ▸ wKinds⟩, hRecip ▸ wRecip⟩,
     hNodes ▸ wNodes⟩, hGeo ▸ wGeo⟩, hRoot⟩, hRanges ▸ wRanges⟩, hLabels⟩, hAsids ▸ wAsids⟩,
-    hBind ▸ wBind⟩
+    hBind ▸ wBind⟩, hThreads ▸ wThreads⟩
 
 /-- PR #889 review round 3: the idle store over a **declared** core list — the
     cores a platform binding says exist (`PlatformBinding.declaredCores`), rather than
@@ -8625,6 +8751,95 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untyped_of_config
         (bootFromPlatformChecked_ok_untyped config base hChecked oid ut hB)
     · cases hc
 
+/-- **WS-UC UC8: no thread of the idle-storing boot holds an untyped in a
+    space slot**: a configured thread's slots hold what each slot holds
+    (`bootThreadSlotsHoldTheirKinds`, a `wellFormed` conjunct) — a CNode, an
+    address space, a frame or an endpoint — and an idle thread's hold nothing. -/
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_threadSlotsNameNoUntyped
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist) :
+    ∀ (oid : SeLe4n.ObjId) (t : TCB) (s : SeLe4n.Slot) (c : Capability) (u : SeLe4n.ObjId),
+      ist.state.objects[oid]? = some (.tcb t) → t.spaceSlotCap s = some c →
+      c.target = .object u → ist.state.getUntyped? u = none := by
+  intro oid t s c u hO hc hT
+  obtain ⟨e, he, -, hObj⟩ := bootFromPlatformCheckedWithIdleThreadsFor_ok_capObject_of_config
+    cores config ist h oid (.tcb t) hO s (by
+      show t.spaceSlotCap s ≠ none
+      rw [hc]; exact Option.some_ne_none _)
+  have hWf : config.wellFormed = true := by
+    cases hChecked : bootFromPlatformChecked config with
+    | error err =>
+      rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config err hChecked] at h
+      cases h
+    | ok base => exact (bootFromPlatformChecked_ok_shape config base hChecked).1
+  have hChk := config.wellFormed_bootThreadSlotsHoldTheirKinds hWf
+  unfold bootThreadSlotsHoldTheirKinds at hChk
+  have hE := List.all_eq_true.mp hChk e he
+  rw [hObj] at hE
+  simp only at hE
+  have hs : s.toNat < 4 := by
+    unfold TCB.spaceSlotCap at hc
+    split at hc
+    · assumption
+    · cases hc
+  have hGet : t.spaceCells[s.toNat]'hs = some c := by
+    unfold TCB.spaceSlotCap at hc; simpa [hs] using hc
+  have hA : bootThreadSlotCapAdmitted config s.toNat c = true := by
+    simp only [Bool.and_eq_true] at hE
+    obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hE
+    rcases (by omega : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3) with e | e | e | e <;>
+      simp only [e] at hGet ⊢ <;>
+      first
+        | (rw [hGet] at h0; simpa using h0)
+        | (rw [hGet] at h1; simpa using h1)
+        | (rw [hGet] at h2; simpa using h2)
+        | (rw [hGet] at h3; simpa using h3)
+  unfold bootThreadSlotCapAdmitted at hA
+  rw [hT] at hA
+  -- an untyped at `u` is a configured entry at `u`
+  cases hU : ist.state.getUntyped? u with
+  | none => rfl
+  | some ut =>
+    exfalso
+    have hUo := (SeLe4n.Model.SystemState.getUntyped?_eq_some_iff ist.state u ut).mp hU
+    obtain ⟨eu, heu, hId, hUe⟩ :=
+      bootFromPlatformCheckedWithIdleThreadsFor_ok_untyped_of_config cores config ist h u ut hUo
+    -- every entry at `u` is that untyped
+    have hAt : ∀ (e' : ObjectEntry), e' ∈ config.initialObjects → e'.id = u →
+        e'.obj = .untyped ut := by
+      intro e' he' hId'
+      have h1 := bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem cores config ist h e' he'
+      rw [hId', hUo] at h1
+      exact (Option.some.inj h1).symm
+    have hNotKind : ∀ k : KernelObjectType, k ≠ .untyped →
+        (config.initialObjects.any fun e => decide (e.id = u) && e.obj.objectType == k) = false := by
+      intro k hk
+      rw [List.any_eq_false]
+      intro e' he' hE'
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hE'
+      rw [hAt e' he' hE'.1] at hE'
+      exact hk (hE'.2.symm.trans rfl)
+    have hNotRam : (config.initialObjects.any fun e => decide (e.id = u) && bootFrameOfRam e.obj) =
+        false := by
+      rw [List.any_eq_false]
+      intro e' he' hE'
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hE'
+      rw [hAt e' he' hE'.1] at hE'
+      exact absurd hE'.2 (by simp [bootFrameOfRam])
+    have hSome : (config.initialObjects.any fun e => decide (e.id = u)) = true :=
+      List.any_eq_true.mpr ⟨eu, heu, by simp [hId]⟩
+    match hsn : s.toNat, hA with
+    | 0, hA => simp only at hA; rw [hNotKind .cnode (by decide)] at hA; cases hA
+    | 1, hA =>
+      simp only at hA
+      rw [hNotKind .vspaceRoot (by decide), hSome] at hA
+      simp at hA
+    | 2, hA => simp only at hA; rw [hNotRam] at hA; cases hA
+    | _ + 3, hA =>
+      simp only at hA
+      rw [hNotKind .endpoint (by decide)] at hA
+      simp at hA
+
 /-- **Every CNode the idle-storing boot holds is a configured CNode at its id**
     — the binding's root and the idle threads are not CNodes. -/
 theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_cnode_of_config
@@ -8787,6 +9002,19 @@ private theorem bootEntryCapabilities_cells {e : ObjectEntry} :
     · rename_i hl; simpa [hl] using hs
     · cases hs
   | _ => exact ⟨[], rfl, fun s c hs => by simp [KernelObject.slotCap] at hs⟩
+
+/-- **WS-UC UC8: every untyped the boot holds ends inside the address space**
+    (`untypedEndsInAddressSpace`, checked of every configured untyped). -/
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedRegionsFit
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist) :
+    untypedRegionsFit ist.state := by
+  intro oid ut hO
+  obtain ⟨e, he, -, hE⟩ := bootFromPlatformCheckedWithIdleThreadsFor_ok_untyped_of_config
+    cores config ist h oid ut hO
+  exact untypedPlacementRespected_untypedsFit config
+    (config.wellFormed_untypedPlacementRespected
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_checks cores config ist h).1) e he ut hE
 
 /-- **WS-ZA ZA5.4 part 19**: **the idle-storing boot names each untyped from one
     slot at most** — the capability invariant's untyped-chain conjuncts at boot.

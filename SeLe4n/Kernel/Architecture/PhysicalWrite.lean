@@ -109,6 +109,14 @@ inductive PhysicalWrite where
       invalidations (`SystemState.icacheOwedCode`), whose merge into `IC
       IALLUIS` cannot discharge a clean to the Point of Unification. -/
   | unifyPage (page : SeLe4n.PAddr)
+  /-- Zero the `bytes` bytes at `base`, all inside one 4 KiB page — one chunk of
+      an untyped's reset (WS-UC UC8, seL4's `resetUntypedCap`, which clears its
+      region a chunk at a time with a preemption point between).  A data-side
+      store only: the region it clears holds no object and no frame until a
+      later carve, and a frame's carve owes the instruction-side maintenance
+      itself (`unifyPage`).  The model performs the same write on
+      `MachineState.memory` (`zeroMemoryRange`). -/
+  | zeroRange (base : SeLe4n.PAddr) (bytes : UInt64)
 
 namespace PhysicalWrite
 
@@ -121,6 +129,7 @@ namespace PhysicalWrite
   | .storeTableDescriptor _ _ => 4
   | .setInterruptMask _ _ => 5
   | .unifyPage _ => 6
+  | .zeroRange _ _ => 7
 
 /-- The FFI address operand. -/
 @[inline] def addr : PhysicalWrite → UInt64
@@ -131,6 +140,7 @@ namespace PhysicalWrite
   | .storeTableDescriptor entry _ => entry.word
   | .setInterruptMask line _ => line.toUInt64
   | .unifyPage page => page.word
+  | .zeroRange base _ => base.word
 
 /-- The FFI value operand. -/
 @[inline] def value : PhysicalWrite → UInt64
@@ -141,9 +151,10 @@ namespace PhysicalWrite
   | .storeTableDescriptor _ v => v
   | .setInterruptMask _ masked => if masked then 1 else 0
   | .unifyPage _ => 0
+  | .zeroRange _ bytes => bytes
 
-/-- Every tag is one of the seven the HAL decodes. -/
-theorem tag_le_six (w : PhysicalWrite) : w.tag ≤ 6 := by
+/-- Every tag is one of the eight the HAL decodes. -/
+theorem tag_le_seven (w : PhysicalWrite) : w.tag ≤ 7 := by
   cases w <;> simp [tag]
 
 /-- **WS-BP post-landing audit (`v0.36.32`): the instruction-cache maintenance a
@@ -178,6 +189,7 @@ noncomputable def icacheMaintenance : PhysicalWrite → Option ICacheInvalidatio
   | .storeTableDescriptor _ _ => none
   | .setInterruptMask _ _ => none
   | .unifyPage page => some (.unifyPage page)
+  | .zeroRange _ _ => none
 
 /-- **WS-BP post-landing audit (`v0.36.32`)**: a zeroing owes the clean of exactly
 the page it zeroes, then the domain-wide invalidate. -/

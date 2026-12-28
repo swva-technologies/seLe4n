@@ -358,7 +358,8 @@ theorem bootFromPlatformCheckedStartedFor_fpOwnerFree
     fpOwnerOf ist.state c = none := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   unfold fpOwnerOf MachineState.fpOwnerOnCore
-  rw [linkBootCapabilities_machine, installRootServer_machine, installIrqNodes_machine,
+  rw [linkBootCapabilities_machine, markBootUntypedsFull_machine, installRootServer_machine,
+    installIrqNodes_machine,
     startInitialThreads_machine _ _ _ hStart,
     bootFromPlatformCheckedWithIdleThreadsFor_ok_fpOwnerCode cores config base hBase,
     CurrentNotResidentElsewhere.default_fpOwnerCode]
