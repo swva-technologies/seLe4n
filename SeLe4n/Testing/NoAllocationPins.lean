@@ -118,7 +118,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.replyRecvLongRendezvousW", 5),
   ("fresh", "SeLe4n.Kernel.replyRecvRendezvousW", 5),
   ("fresh", "SeLe4n.Kernel.replyRecvRoutedDecode", 2),
-  ("fresh", "SeLe4n.Kernel.retypeWindowRefusal", 4),
   ("fresh", "SeLe4n.Kernel.storeDonationHeadPopImpl", 1),
   ("fresh", "SeLe4n.Kernel.syscallDispatchCrossCoreEntry", 2),
   ("fresh", "SeLe4n.Kernel.tcbBlockingInfo", 4),

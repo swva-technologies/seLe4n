@@ -3852,7 +3852,7 @@ noncomputable def retypeWindowRefusalNat (size offset count : Nat) : Option Kern
 the word `1 <<< radix`, below `2 ^ 58` since a CNode's radix is at most 57
 (`CNode.radixWidth_le`), and the offset and count are words, so no check makes
 a heap number (`retypeWindowRefusal_eq`). -/
-def retypeWindowRefusal (radix : Nat) (offset count : UInt64) : Option KernelError :=
+@[inline] def retypeWindowRefusal (radix : Nat) (offset count : UInt64) : Option KernelError :=
   let size : UInt64 := 1 <<< UInt64.ofNat radix
   if size - 1 < offset then some (.rangeError 0 (size - 1))
   else if count < 1 ∨ UInt64.ofNat Concurrency.retypeFanOutLimit < count then
