@@ -262,6 +262,105 @@ theorem tcbBindNotificationArm {bind : SeLe4n.ObjId → SeLe4n.ThreadId → Kern
     · exact hb h
   · cases h
 
+/-- A fold of ledger-keeping steps keeps the ledger. -/
+theorem foldl_kept {α : Type} (f : SystemState → α → SystemState)
+    (hf : ∀ s a, (f s a).physicalWrites = s.physicalWrites ∧
+      (f s a).physicalWritesDrained = s.physicalWritesDrained) :
+    ∀ (l : List α) (s : SystemState), (l.foldl f s).physicalWrites = s.physicalWrites ∧
+      (l.foldl f s).physicalWritesDrained = s.physicalWritesDrained
+  | [], _ => ⟨rfl, rfl⟩
+  | a :: l, s => by
+    obtain ⟨h1, h2⟩ := foldl_kept f hf l (f s a)
+    exact ⟨h1.trans (hf s a).1, h2.trans (hf s a).2⟩
+
+/-- A taint join writes an object's taint words alone. -/
+theorem joinTaintAt_kept (s : SystemState) (k : SeLe4n.ObjId) (w : TaintWords) :
+    (Kernel.joinTaintAt s k w).physicalWrites = s.physicalWrites ∧
+      (Kernel.joinTaintAt s k w).physicalWritesDrained = s.physicalWritesDrained := by
+  unfold Kernel.joinTaintAt; split <;> exact ⟨by ledger_close, by ledger_close⟩
+
+/-- A taint clear writes an object's taint words alone. -/
+theorem clearTaintAt_kept (s : SystemState) (k : SeLe4n.ObjId) :
+    (Kernel.clearTaintAt s k).physicalWrites = s.physicalWrites ∧
+      (Kernel.clearTaintAt s k).physicalWritesDrained = s.physicalWritesDrained := by
+  unfold Kernel.clearTaintAt; split <;> exact ⟨by ledger_close, by ledger_close⟩
+
+/-- A taint step writes taint words alone: its ledger is the arm's. -/
+theorem applySyscallTaint {plan : TaintPlan} {pre post : SystemState} :
+    WritesStage P 0 post (Kernel.applySyscallTaint plan pre post) := by
+  unfold Kernel.applySyscallTaint Kernel.applyTaintStep
+  dsimp only
+  refine of_ledger_eq ?_ ?_ <;>
+  · first
+    | exact (foldl_kept _ (fun s p => joinTaintAt_kept s _ _) _ _).1.trans
+        ((foldl_kept _ (fun s k => clearTaintAt_kept s k) _ _).1.trans
+          (foldl_kept _ (fun s e => joinTaintAt_kept s _ _) _ _).1)
+    | exact (foldl_kept _ (fun s p => joinTaintAt_kept s _ _) _ _).2.trans
+        ((foldl_kept _ (fun s k => clearTaintAt_kept s k) _ _).2.trans
+          (foldl_kept _ (fun s e => joinTaintAt_kept s _ _) _ _).2)
+
+/-- ReplyRecv's two-leg taint writes taint words alone. -/
+theorem replyRecvAfterReplyTaint {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate} {rid : SeLe4n.ReplyId}
+    {prevCaller : SeLe4n.ThreadId} {replyBadge : Option SeLe4n.Badge} {replyGrant : Bool}
+    {st stPost : SystemState} :
+    WritesStage P 0 stPost (Kernel.replyRecvAfterReplyTaint ctx decoded tid c gate rid prevCaller
+      replyBadge replyGrant st stPost) := by
+  unfold Kernel.replyRecvAfterReplyTaint
+  refine WritesStage.trans (k := 0) (k' := 0) ?_ applySyscallTaint |>.mono (by omega)
+  split
+  · split
+    · exact applySyscallTaint
+    · exact refl P 0 stPost
+  · exact refl P 0 stPost
+
+/-- The checked arm's taint writes taint words alone. -/
+theorem checkedArmTaint {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate}
+    {st stPost : SystemState} :
+    WritesStage P 0 stPost (Kernel.checkedArmTaint ctx decoded tid c gate st stPost) := by
+  unfold Kernel.checkedArmTaint
+  split
+  · split
+    · split
+      · exact replyRecvAfterReplyTaint
+      · exact applySyscallTaint
+    · exact applySyscallTaint
+  · exact applySyscallTaint
+
+/-- The receive arm on a resolved endpoint: a signal completion, a failed
+non-blocking receive, or the rendezvous followed by the delivered message's
+staging. -/
+theorem receiveResolvedArm {ctx : LabelingContext} {decoded : SyscallDecodeResult}
+    {gate : SyscallGate} {tid : SeLe4n.ThreadId} {epId : SeLe4n.ObjId} {c : Concurrency.CoreId}
+    {st st' : SystemState} {u : Unit}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.receiveResolvedArm ctx decoded gate tid epId c st = .ok (u, st')) :
+    WritesStage P (maxExtraCaps + maxOverflowSlots) st st' := by
+  unfold Kernel.receiveResolvedArm at h
+  split at h
+  · cases h
+  split at h
+  · exact of_ledger_eq (LedgerKept.completeSignalArm_physicalWrites h)
+      (LedgerKept.completeSignalArm_physicalWritesDrained h)
+  split at h
+  · cases h; writes_kept
+  split at h
+  · rename_i st1 _ _ _ hRecv
+    split at h
+    · cases h
+    rename_i stDon hDon
+    cases h
+    have a : WritesStage P 0 st (Kernel.receiveReturnSchedContext
+        (Syscall.wordReceiveBlocks (Kernel.callerSyscallWord st tid)) st tid) :=
+      of_ledger_eq (by ledger_close) (by ledger_close)
+    have b := of_pair hRecv (endpointReceiveDualWithCapsOnCore (P := P) (endpointId := epId)
+      (receiver := tid) (c := c) hBadge)
+    have d : WritesStage P 0 st1 stDon := of_ledger_eq (by ledger_close) (by ledger_close)
+    exact ((((a.trans b).trans d).trans (hStage _ _ _))).mono (by omega)
+  · cases h
+
 end WritesStage
 
 end SeLe4n.Kernel
