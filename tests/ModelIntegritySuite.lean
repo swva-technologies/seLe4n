@@ -1625,8 +1625,6 @@ def ipc_invariant_full_named_projection_signatures : IO Unit := do
     @ipcInvariantFull.badgeWellFormed
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> blockedThreadsPendingMessageConsistent st :=
     @ipcInvariantFull.blockedThreadsPendingMessageConsistent
-  let _ : ∀ {st : SystemState}, ipcInvariantFull st -> blockedThreadTimeoutConsistent st :=
-    @ipcInvariantFull.blockedThreadTimeoutConsistent
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> donationChainAcyclic st :=
     @ipcInvariantFull.donationChainAcyclic
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> donationOwnerValid st :=

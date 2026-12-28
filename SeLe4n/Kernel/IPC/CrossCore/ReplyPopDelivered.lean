@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 import SeLe4n.Kernel.IPC.CrossCore.ReplyPopWritten
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyHeldInPlace
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyUnheldInPlace
+import SeLe4n.Kernel.IPC.CrossCore.ReplyUnheldPopFrame
 
 /-!
 # A reply on every reply-stack shape, delivered in place
@@ -283,6 +284,135 @@ theorem replyRecvPopWritten_msg (st : SystemState) (rid : SeLe4n.ReplyId) (c : S
 
 end PopWrittenMsg
 
+/-! ## The written pops keep every thread's IPC state -/
+
+/-- **The reply leg leaves the answered caller ready**: it is made ready and
+woken, and the frame cut, the reply's consumption and the release of its reply
+object move no thread's IPC state. -/
+theorem storeReplyLegReady_callerReady (st : SystemState) (c : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) :
+    ∀ t, (storeReplyLegReady st c rid).getTcb? c = some t → t.ipcState = .ready := by
+  intro t h
+  unfold storeReplyLegReady at h
+  dsimp only at h
+  rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self] at h
+  obtain ⟨t4, h4, rfl⟩ := Option.map_eq_some_iff.mp h
+  show t4.ipcState = .ready
+  rw [getTcb?_modifyObject_eq _ _ _ _ (fun _ => rfl) (fun o t h => by
+    cases o with
+    | tcb t' => exact h
+    | reply _ => cases h
+    | _ => exact h)] at h4
+  have hS2 := enqueueRunnableOnCore_keepsReady (st.updateTcb c receiverReady)
+    (determineTargetCore (st.updateTcb c receiverReady) c) c (by
+      rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
+      exact mapTcbInPlace_makesReady _ _ _ (fun t => by
+        simp only [receiverReady, TCB.ipcState_setIpcState]))
+  generalize enqueueRunnableOnCore (st.updateTcb c receiverReady)
+    (determineTargetCore (st.updateTcb c receiverReady) c) c = S2 at hS2 h4
+  have h4' := (SystemState.getTcb?_eq_some_iff _ _ _).mp h4
+  by_cases hRp : ∃ r, S2.objects[c.toObjId]? = some (.reply r)
+  · obtain ⟨r, hr⟩ := cutReplyFrameOutOrSelfInPlace_replyAt hRp rid
+    rw [hr] at h4'; cases h4'
+  · rw [cutReplyFrameOutOrSelfInPlace_objects_of_not_reply
+      (fun r e => hRp ⟨r, e⟩) rid] at h4'
+    exact hS2 t4 ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h4')
+
+/-- Off what a pop writes, every thread's IPC state is the one it was. -/
+theorem objectsAgreeOffPop.keepsReady {s' s : SystemState} {r : SeLe4n.ThreadId}
+    (h : objectsAgreeOffPop s' s) (hR : ∀ t, s.getTcb? r = some t → t.ipcState = .ready) :
+    ∀ t, s'.getTcb? r = some t → t.ipcState = .ready := fun t ht => by
+  have e := h r.toObjId
+  rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp ht] at e
+  cases ho : s.objects[r.toObjId]? with
+  | none => rw [ho] at e; cases e
+  | some o =>
+    rw [ho] at e
+    cases o <;> simp only [Option.map_some, Option.some.injEq, popFieldsView,
+      KernelObject.tcb.injEq, reduceCtorEq] at e
+    rename_i x
+    have hI : t.ipcState = x.ipcState := by
+      have h' := congrArg TCB.ipcState e
+      simp only [TCB.withoutRunLinks] at h'
+      exact h'
+    rw [hI]
+    exact hR x ((SystemState.getTcb?_eq_some_iff _ _ _).mpr ho)
+
+theorem objectsAgreeOffPop.of_runLinks {s' s : SystemState}
+    (h : s'.objectsAgreeOffRunLinks s) : objectsAgreeOffPop s' s := fun x =>
+  popAgreeAt_of_runLinks (h x)
+
+theorem severUnheldSchedContextInPlace_agreeOffPop (st : SystemState)
+    (scId : SeLe4n.SchedContextId) :
+    objectsAgreeOffPop (severUnheldSchedContextInPlace st scId) st := by
+  unfold severUnheldSchedContextInPlace
+  repeat' (first | split | (dsimp only; split))
+  all_goals first
+    | exact .refl _
+    | exact ((popFrame_modifyObject _ _ _ (fun o => by cases o <;> rfl)).trans
+        (popFrame_updateSchedContext _ _ _)).2.2.2
+    | exact ((popFrame_modifyObject _ _ _ (fun o => by cases o <;> rfl)).trans
+        ((popFrame_modifyObject _ _ _ (fun o => by cases o <;> rfl)).trans
+        (popFrame_updateSchedContext _ _ _))).2.2.2
+
+theorem returnUnheldSettled_agreeOffPop (st : SystemState) (c : SeLe4n.ThreadId)
+    (home : Concurrency.CoreId) (scId : SeLe4n.SchedContextId) :
+    objectsAgreeOffPop
+      (SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace st c scId) home scId)
+      st :=
+  ((settleReturnedContext_popFrame _ _ _).trans
+    (returnUnheldSchedContextInPlace_popFrame _ _ _)).2.2.2
+
+theorem keepDonatedSchedContextInPlace_agreeOffPop (st : SystemState)
+    (holder : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
+    objectsAgreeOffPop (keepDonatedSchedContextInPlace st holder scId) st :=
+  (keepDonatedSchedContextInPlace_popFrame _ _ _).2.2.2
+
+theorem popDonationSettledInPlace_agreeOffPop (st : SystemState) (c holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (home : Concurrency.CoreId) :
+    objectsAgreeOffPop (popDonationSettledInPlace st c holder scId home) st := by
+  unfold popDonationSettledInPlace
+  exact ((settleReturnedContext_popFrame _ home scId).trans
+    (returnDonatedSchedContextInPlace_popFrame st holder c scId)).2.2.2
+
+theorem replyDonationPopInPlace_agreeOffPop (st : SystemState) (c holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (home : Concurrency.CoreId)
+    (keep : Bool := false) (core : Concurrency.CoreId := Concurrency.bootCoreId) :
+    objectsAgreeOffPop (replyDonationPopInPlace st c holder scId home keep core) st := by
+  have hP := popDonationSettledInPlace_agreeOffPop st c holder scId home
+  unfold replyDonationPopInPlace
+  refine descheduleReturnedHolder_induct (fun _ b => objectsAgreeOffPop b st) keep core _ holder
+    hP ?_
+  unfold descheduleAtPlacement descheduleAt
+  split
+  · exact (objectsAgreeOffPop.of_runLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)).trans
+      hP
+  · exact hP
+
+theorem replyPopWritten_agreeOffPop (st : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) (home : Concurrency.CoreId) (keep : Bool) (core : Concurrency.CoreId) :
+    objectsAgreeOffPop (replyPopWritten st rid c home keep core) st := by
+  unfold replyPopWritten
+  repeat' (first | split | (dsimp only; split))
+  all_goals first
+    | with_reducible exact .refl _
+    | with_reducible exact returnUnheldSettled_agreeOffPop _ _ _ _
+    | with_reducible exact severUnheldSchedContextInPlace_agreeOffPop _ _
+    | with_reducible exact replyDonationPopInPlace_agreeOffPop _ _ _ _ _ _ _
+    | with_reducible exact keepDonatedSchedContextInPlace_agreeOffPop _ _ _
+
+theorem replyRecvPopWritten_agreeOffPop (st : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) (home : Concurrency.CoreId) :
+    objectsAgreeOffPop (replyRecvPopWritten st rid c home) st := by
+  unfold replyRecvPopWritten
+  repeat' (first | split | (dsimp only; split))
+  all_goals first
+    | with_reducible exact returnUnheldSettled_agreeOffPop _ _ _ _
+    | with_reducible exact severUnheldSchedContextInPlace_agreeOffPop _ _
+    | with_reducible exact popDonationSettledInPlace_agreeOffPop _ _ _ _ _
+    | with_reducible exact keepDonatedSchedContextInPlace_agreeOffPop _ _ _
+    | with_reducible exact .refl _
+
 section ReplyPopDelivered
 
 /-- **A reply, delivered**: the reply leg with the caller woken holding no
@@ -296,7 +426,7 @@ message, the written pop (`replyPopWritten`, or `replyRecvPopWritten` when
   let X := bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
     else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
+    (fun _ => X)
 
 /-- The entry facts a written reply needs, from the caller's TCB and the pop's
 refusal code reading nothing. -/
@@ -358,7 +488,8 @@ theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemStat
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz4),
     Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
+  rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _)
+    ((replyPopWritten_agreeOffPop _ _ _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _))]
 
 end ReplyPopDelivered
 

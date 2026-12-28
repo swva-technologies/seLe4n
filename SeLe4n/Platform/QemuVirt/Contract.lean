@@ -21,11 +21,11 @@ else: four Cortex-A76 PEs in one inner-shareable cluster, the confined
 two-domain labeling at the same boundary and witnesses, and a kernel boot root
 that identity-maps this board's kernel image and devices.
 
-Two pieces are **shared** with the RPi5 binding rather than copied, because
-neither reads a board constant: the runtime contract
-(`RPi5.rpi5RuntimeContract`, whose memory predicate reads the *installed*
-map, `st.machine.memoryMap`) and the kernel boot root's builder and checks
-(`RPi5.VSpaceBoot.insertIdentity`, `bootSafeVSpaceRootCheck`).  The boot and
+The kernel boot root's builder and checks
+(`RPi5.VSpaceBoot.insertIdentity`, `bootSafeVSpaceRootCheck`) are **shared**
+with the RPi5 binding rather than copied, because they read no board constant;
+so is the runtime contract (`RPi5.rpi5RuntimeContract`, whose memory predicate
+reads the *installed* map, `st.machine.memoryMap`), which no binding carries.  The boot and
 interrupt contracts are this board's, because they read its SPI count.
 -/
 
@@ -184,7 +184,6 @@ def qemuVirtRootServerAt (frameSlot : Nat) : Option SeLe4n.Platform.RootServerRe
 instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatform where
   name := "QEMU virt (GICv2 / Cortex-A76 / ARM64)"
   machineConfig := qemuVirtMachineConfig
-  runtimeContract := SeLe4n.Platform.RPi5.rpi5RuntimeContract
   bootContract := qemuVirtBootContract
   interruptContract := qemuVirtInterruptContract
   bootVSpaceRoot := some qemuVirtBootVSpaceRootEntry

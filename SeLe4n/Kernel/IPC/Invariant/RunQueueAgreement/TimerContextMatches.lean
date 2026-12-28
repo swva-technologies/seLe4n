@@ -8,11 +8,9 @@ import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.OffCoreContextMatches
 # Every other core's bank matches its current thread after the timer entry
 
 WS-ZA ZA6.28.  The timer entry's tick writes the saved registers of no thread
-current on another core: the clock advance and the diagnostic clear write no
-object, the replenishment drain writes scheduling contexts, release links and
-run-queue links, the charge rewrites the ticking core's current thread with its
-registers, and the timeout pass writes only the thread the exhausted context is
-bound to, which is the ticking core's current thread itself; the scheduling
+current on another core: the clock advance writes no object, the replenishment
+drain writes scheduling contexts, release links and run-queue links, the charge
+rewrites the ticking core's current thread with its registers; the scheduling
 point and the domain step save only the ticking core's outgoing thread.  With
 the banks' cross-core frame (`stepCovers`), every other core's bank keeps
 matching its current thread (`perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore`).
@@ -70,90 +68,7 @@ theorem timerTickOnCorePrepared_savedRegs (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     (timerTickOnCorePrepared st c).savedRegs t = st.savedRegs t := by
   unfold timerTickOnCorePrepared
-  exact processReplenishmentsDueOnCore_savedRegs
-    { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } c _ hInv t
-
-/-! ## The timeout pass -/
-
-namespace savedRegsKeptExcept
-
-variable {W : SeLe4n.ThreadId → Prop}
-
-/-- A store of any object over a thread in `W`. -/
-theorem storeObject_written {st st' : SystemState} {w : SeLe4n.ThreadId} {obj : KernelObject}
-    (hInv : st.objects.invExt) (hW : W w) (h : storeObject w.toObjId obj st = .ok ((), st')) :
-    savedRegsKeptExcept W st st' := fun t ht => by
-  have hne : t.toObjId ≠ w.toObjId := fun e => ht (SeLe4n.ThreadId.toObjId_injective _ _ e ▸ hW)
-  unfold SystemState.savedRegs SystemState.getTcb?
-  rw [storeObject_objects_ne st st' w.toObjId t.toObjId obj hne hInv h]
-
-end savedRegsKeptExcept
-
-/-- **A thread's timeout writes that thread alone**: the queue removal writes
-links, the abort stores the thread itself, and the wake
-writes links. -/
-theorem timeoutThread_savedRegsKeptExcept {epId : SeLe4n.ObjId} {isRecvQ : Bool}
-    {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
-    {r : SystemState × Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
-    (h : timeoutThread epId isRecvQ tid ec st = .ok r) :
-    savedRegsKeptExcept (· = tid) st r.1 := by
-  unfold timeoutThread at h
-  split at h
-  · cases h
-  · rename_i st2 hAbort
-    have hI2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    have hA : savedRegsKeptExcept (· = tid) st st2 := by
-      obtain ⟨st1, tcb1, hR, -, hS⟩ := abortPendingIpcOnEndpoint_shape hAbort
-      exact (savedRegsKeptExcept.of_map (endpointQueueRemove_map_frame TCB.registerContext
-        (fun _ _ _ _ _ => rfl) hInv hR)).trans
-        (.storeObject_written (endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hR) rfl hS)
-    have hW : savedRegsKeptExcept (· = tid) st2 (wakeThread st2 tid ec).1 :=
-      (savedRegsUnwritten.of_wakeThread st2 tid ec hI2).kept
-    cases h
-    exact hA.trans hW
-
-/-- **The timeout pass writes the context's bound thread alone.** -/
-theorem timeoutBlockedThreads_savedRegsKeptExcept (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (ec : CoreId) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept (fun t => ∃ sc, st.getSchedContext? scId = some sc ∧ sc.boundThread = some t)
-      st (timeoutBlockedThreads st scId ec).1 := by
-  unfold timeoutBlockedThreads
-  split
-  · rename_i sc hS
-    split
-    · rename_i t hB
-      unfold timeoutBlockedThreadStep
-      dsimp only
-      split
-      · split
-        · split
-          · rename_i r hT
-            exact (timeoutThread_savedRegsKeptExcept hInv hT).mono fun x (hx : x = t) => ⟨sc, hS, hx ▸ hB⟩
-          · exact .refl _
-        · exact .refl _
-      · exact .refl _
-    · exact .refl _
-  · exact .refl _
-
-/-- The timeout pass moves no core's current thread. -/
-theorem timeoutBlockedThreads_currentOnCore (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (ec d : CoreId) :
-    (timeoutBlockedThreads st scId ec).1.scheduler.currentOnCore d = st.scheduler.currentOnCore d := by
-  unfold timeoutBlockedThreads
-  split
-  · split
-    · unfold timeoutBlockedThreadStep
-      dsimp only
-      split
-      · split
-        · split
-          · rename_i r hT
-            exact timeoutThread_currentOnCore_eq _ _ _ _ _ r d hT
-          · rfl
-        · rfl
-      · rfl
-    · rfl
-  · rfl
+  exact processReplenishmentsDueOnCore_savedRegs st c _ hInv t
 
 /-! ## The charge -/
 
@@ -172,71 +87,23 @@ theorem spendBudgetOnCore_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st
     rw [(SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc] at hx; cases hx)
     (fun x hx => by cases hx)
 
-/-- The spend keeps the charged context's bound thread. -/
-theorem spendBudgetOnCore_boundThread (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : UInt64) (hInv : st.objects.invExt) :
-    ∃ sc', (spendBudgetOnCore st c tid scId sc hSc start ticks).getSchedContext? scId = some sc' ∧
-      sc'.boundThread = sc.boundThread := by
-  unfold spendBudgetOnCore
-  dsimp only
-  have h1 := SystemState.rewriteObject_schedContext_getSchedContext?_self st scId
-    ((sc.chargeBudget start ticks st.machine.timer))
-    (SystemState.rewriteAdmissible_schedContext hSc _) hInv
-  have h2 := replenishOnCore_boundThread (st.rewriteObject scId.toObjId
-    (.schedContext ((sc.chargeBudget start ticks st.machine.timer))) (SystemState.rewriteAdmissible_schedContext hSc _)) c scId scId
-  rw [h1] at h2
-  generalize hR : replenishOnCore _ c scId = R at h2
-  cases e : R.getSchedContext? scId with
-  | none => rw [e] at h2; cases h2
-  | some sc2 =>
-    rw [e] at h2
-    refine ⟨sc2, ?_, (Option.some.inj h2).trans (chargeBudget_boundThread sc _ _ _)⟩
-    exact (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
-      ((SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks R c tid _).get_of_not_tcb
-        (fun _ e => KernelObject.noConfusion e) ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp e))
-
-/-- **The exhausting charge writes the charged thread alone**: the spend writes
-no saved register, and the timeout pass visits the charged context's bound
-thread, which the binding pair has the charged thread be. -/
-theorem budgetExhaustOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (preKey : SeLe4n.Priority × SeLe4n.DomainId)
+/-- **The exhausting charge writes no saved register**: the spend writes none,
+and the key-change mark writes the scheduler alone. -/
+theorem budgetExhaustOnCore_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : SystemState)
+    (c : CoreId) (tid : SeLe4n.ThreadId) (preKey : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (ticks : UInt64) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
-    (hBindId : tcb.schedContextBinding.scId? = some scId) :
-    savedRegsKeptExcept (· = tid) st (budgetExhaustOnCore st c tid preKey scId sc hSc ticks) := by
-  have hBound : sc.boundThread = some tid := by
-    obtain ⟨sc0, hS0, hB0⟩ := hBi tid tcb scId ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb)
-      hBindId
-    have h0 := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hS0
-    rw [hSc] at h0; cases h0; exact hB0
-  have hSp := spendBudgetOnCore_savedRegsKeptExcept (W := (· = tid)) st c tid scId sc hSc
-    (timeSub st.machine.timer ticks) ticks hInv
-  have hSpI := spendBudgetOnCore_objects_invExt st c tid _ sc hSc (timeSub st.machine.timer ticks) ticks hInv
-  obtain ⟨sc', hs', hb'⟩ := spendBudgetOnCore_boundThread st c tid scId sc hSc
-    (timeSub st.machine.timer ticks) ticks hInv
-  unfold budgetExhaustOnCore
-  dsimp only
-  generalize spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks = S at hSp hSpI hs'
-  refine (hSp.trans (.of_objects_eq (markKeyChangeFor_objects S tid preKey))).trans ?_
-  refine savedRegsKeptExcept.trans ?_ (.of_objects_eq rfl)
-  refine (timeoutBlockedThreads_savedRegsKeptExcept _ scId c
-    (by rw [markKeyChangeFor_objects]; exact hSpI)).mono ?_
-  rintro t ⟨x, hx, hxb⟩
-  have hG : (markKeyChangeFor S tid preKey).getSchedContext? scId = S.getSchedContext? scId := by
-    unfold SystemState.getSchedContext?; rw [markKeyChangeFor_objects]
-  rw [hG, hs'] at hx
-  cases hx
-  rw [hb', hBound] at hxb
-  exact (Option.some.inj hxb).symm
+    (ticks : UInt64) (hInv : st.objects.invExt) :
+    savedRegsKeptExcept W st (budgetExhaustOnCore st c tid preKey scId sc hSc ticks) :=
+  (spendBudgetOnCore_savedRegsKeptExcept st c tid scId sc hSc
+    (timeSub st.machine.timer ticks) ticks hInv).trans
+    (.of_objects_eq (markKeyChangeFor_objects _ tid preKey))
 
 /-- **The charge writes the charged thread alone**: the unbound arms rewrite
 its time slice, the bound arm that leaves budget rewrites its context, and the
-exhausting arm writes it alone (`budgetExhaustOnCore_savedRegsKeptExcept`). -/
+exhausting arm writes no saved register (`budgetExhaustOnCore_savedRegsKeptExcept`). -/
 theorem timerTickBudgetOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
+    (hInv : st.objects.invExt) :
     savedRegsKeptExcept (· = tid) st (timerTickBudgetOnCore st c tid tcb hTcb).1 := by
   have hO := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
   unfold timerTickBudgetOnCore
@@ -249,13 +116,11 @@ theorem timerTickBudgetOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId
       exact savedRegsKeptExcept.rewriteObject_tcb (SystemState.rewriteAdmissible_tcb hTcb _) hInv hO rfl
     · exact .rewriteObject_tcb (SystemState.rewriteAdmissible_tcb hTcb _) hInv hO rfl
   all_goals
-    rename_i hBind
     split
     · rename_i sc hSc _
       dsimp only
       split
-      · exact budgetExhaustOnCore_savedRegsKeptExcept st c tid tcb hTcb _ _ sc hSc 1 hInv hBi
-          (by rw [hBind]; rfl)
+      · exact budgetExhaustOnCore_savedRegsKeptExcept st c tid _ _ sc hSc 1 hInv
       · exact .rewriteObject_notTcb (SystemState.rewriteAdmissible_schedContext hSc _) hInv
           (fun x hx => by
             rw [(SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc] at hx; cases hx)
@@ -277,8 +142,7 @@ theorem timerTickBudgetOnCore_currentOnCore (st : SystemState) (c : CoreId)
     · dsimp only
       split
       · unfold budgetExhaustOnCore
-        simp only [markRescheduleTargets_currentOnCore, SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore,
-          timeoutBlockedThreads_currentOnCore, markKeyChangeFor_currentOnCore]
+        simp only [markKeyChangeFor_currentOnCore]
         simp [spendBudgetOnCore, replenishOnCore_currentOnCore, SystemState.rewriteObject_scheduler]
       · simp [SystemState.rewriteObject_scheduler]
     · rfl
@@ -301,16 +165,14 @@ private theorem rescheduleIfPendingOnCore_savedRegsKeptExcept {st s : SystemStat
 writes no saved register, the charge writes the charged thread, current on the
 ticking core, and the scheduling point saves that same thread. -/
 theorem timerTickOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
-    (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
+    (hInv : st.objects.invExt) :
     savedRegsKeptExcept (fun t => st.scheduler.currentOnCore c = some t) st (timerTickOnCore st c) := by
   have hP := timerTickOnCorePrepared_savedRegs st c hInv
   have hPInv := timerTickOnCorePrepared_objects_invExt st c hInv
-  have hPBi := (timerTickOnCorePrepared_stepCovers st c hInv hBi).2
   have hPcur : (timerTickOnCorePrepared st c).scheduler.currentOnCore c =
       st.scheduler.currentOnCore c := by
     unfold timerTickOnCorePrepared
     rw [processReplenishmentsDueOnCore_currentOnCore_eq]
-    simp
   have hPK : savedRegsKeptExcept (fun t => st.scheduler.currentOnCore c = some t) st
       (timerTickOnCorePrepared st c) := .of_eq hP
   have hCharge : ∀ tid tcb (hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb) st3 b,
@@ -319,7 +181,7 @@ theorem timerTickOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
       savedRegsKeptExcept (fun t => st.scheduler.currentOnCore c = some t) st st3 ∧
         st3.objects.invExt ∧ st3.scheduler.currentOnCore c = st.scheduler.currentOnCore c := by
     intro tid tcb hTcb st3 b hCur hb
-    have hK := timerTickBudgetOnCore_savedRegsKeptExcept _ c tid tcb hTcb hPInv hPBi
+    have hK := timerTickBudgetOnCore_savedRegsKeptExcept _ c tid tcb hTcb hPInv
     have hC := timerTickBudgetOnCore_currentOnCore _ c tid tcb hTcb c
     rw [hb] at hK hC
     refine ⟨hPK.trans (hK.mono fun t (ht : t = tid) => by rw [← hPcur, ht]; exact hCur),
@@ -342,16 +204,14 @@ theorem switchDomainOnCoreState_savedRegsKeptExcept (st : SystemState) (c : Core
         (switchDomainOnCoreState st c) ∧
       ∀ t, (switchDomainOnCoreState st c).scheduler.currentOnCore c = some t →
         st.scheduler.currentOnCore c = some t := by
-  unfold switchDomainOnCoreState
-  split
-  · exact ⟨.refl _, fun _ h => h⟩
-  · dsimp only
-    split
-    · exact ⟨.refl _, fun _ h => h⟩
-    · refine ⟨((saveOutgoingContextOnCore_savedRegsKeptExcept st c hInv).trans
-        (.of_runLinks (requeueOutgoingOnCore_objectsAgreeOffRunLinks st c))).trans
-        (.of_objects_eq rfl), fun t h => ?_⟩
-      simp at h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact ⟨.refl _, fun _ h => h⟩
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    refine ⟨((saveOutgoingContextOnCore_savedRegsKeptExcept st c hInv).trans
+      (.of_runLinks (requeueOutgoingOnCore_objectsAgreeOffRunLinks st c))).trans
+      (.of_objects_eq rfl), fun t h => ?_⟩
+    simp at h
 
 /-- **The domain step writes the outgoing thread alone**: the boundary's switch
 saves it, and the scheduling point after it saves the thread current then,
@@ -406,7 +266,7 @@ theorem perCoreTimerTickPost_currentSavedRegsKeptOffCore (S : SystemState) (c : 
     currentSavedRegsKeptOffCore_of_eq fun t => by
       unfold SystemState.savedRegs SystemState.getTcb?; rw [tickClockedState_objects]
   have h1 := currentSavedRegsKeptOffCore_of_current
-    (timerTickOnCore_savedRegsKeptExcept _ c hKInv hKBi) (currentsUnique_of_dequeuedUnique hKD)
+    (timerTickOnCore_savedRegsKeptExcept _ c hKInv) (currentsUnique_of_dequeuedUnique hKD)
     hCovT.currentKept
   have h2 := currentSavedRegsKeptOffCore_of_current
     (scheduleDomainOnCoreState_savedRegsKeptExcept _ c hTInv) hUT hCovD.currentKept

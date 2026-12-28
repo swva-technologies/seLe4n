@@ -34,7 +34,7 @@ collections:
 | VSpace mappings | `List PageTableEntry` | `VSpaceRoot.mappings` |
 | Endpoint queues | intrusive queue boundaries + TCB links | `Endpoint.queue/sendQ/receiveQ` + `TCB.queuePrev/queueNext` |
 | Service dependencies | `List ServiceId` | `ServiceGraphEntry.dependencies` (removed with the service graph at `v0.36.145`) |
-| Domain schedule | `List DomainScheduleEntry` | `SchedulerState.domainSchedule` |
+| Domain schedule | `List DomainScheduleEntry` (an array of fewer than 2^32 entries, read by word index as seL4's `ksDomSchedule`, since v0.37.220) | `SchedulerState.domainSchedule` |
 
 Operations that scan these lists — `chooseBestRunnable`, `filterByDomain`,
 `resolveAsidRoot`, capability revocation — are O(n) in the number of elements.

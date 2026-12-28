@@ -43,6 +43,17 @@ derivation writes for an enumeration type (`T.ofNat`, recognised by the theorem
 the derivation compiles it and no code calls it, since the decision procedure
 compares indices.
 
+No boot builder is reachable after boot.  The gate walks the IR call graph a
+second time from the post-boot roots alone, every kernel-image `@[export]`
+other than the `lean_kernel_main*` boot entries (`envPostBootRoots`: the
+secondary-core start, the syscall, fault and interrupt entries, the timer
+tick, the reschedule and the cross-core call), and fails on every boot builder
+it reaches.  A boot builder is derived from its type, not listed: a compiled
+declaration whose type names a boot-state type (`bootStateTypes`:
+`IntermediateState` and `PlatformConfig`, which only boot builds and reads),
+through type definitions and structure fields (`bootBuildersIn`).  A reached
+declaration the environment cannot type fails the gate too.
+
 A test executable can run kernel code without calling it: the compiler inlines
 a small definition, a decision instance or a closed constant into the suite, and
 the suite's compiled code no longer names it.  The driver therefore runs the
@@ -105,7 +116,8 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   let src ← compiledSource env (envModuleRoots env i) c.imageReach inl (· == W)
   ran := ran + 1
   let listedNames := src.decls.map (·.name)
-  let want := #[`witnessRoot, `reachedHelper, `applyTwice, `inlined, `weightAdd, `compileTimeCaller, `compileTimeHelper].map (W ++ ·)
+  let want := #[`witnessRoot, `reachedHelper, `applyTwice, `inlined, `weightAdd, `compileTimeCaller,
+    `compileTimeHelper, `buildBootWitness, `bootEntryWitness, `postBootWitness].map (W ++ ·)
   unless src.failures.isEmpty && listedNames.size == want.size && want.all listedNames.contains &&
       src.decls.all (fun d => d.module == W && 0 < d.startLine && d.startLine ≤ d.endLine &&
         d.inlined == (#[`inlined, `weightAdd].map (W ++ ·)).contains d.name) &&
@@ -116,6 +128,15 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   unless c.compileTimeReached.contains (W ++ `compileTimeHelper) && c.compileTimeReached.size == 1 do
     out := out.push s!"witness compileTimeHelper: compile-time code reached from a root was not refused \
       ({c.compileTimeReached})"
+  -- the boot-builder rule: the boot entry is no post-boot root, the post-boot
+  -- root routed through a boot builder is refused, and the builder alone
+  ran := ran + 1
+  let post := envPostBootRoots env i
+  let (hits, untyped) := bootBuildersIn env #[W ++ `BootWitnessState]
+    (irReach (allIRDecls env) {} post)
+  unless !post.contains (W ++ `bootEntryWitness) && post.contains (W ++ `postBootWitness) &&
+      !hits.isEmpty && hits.all (·.2 == W ++ `buildBootWitness) && untyped.isEmpty do
+    out := out.push s!"witness boot builder: post-boot roots {post}, builders {hits}, untyped {untyped}"
   -- the pins both ways: a found constant not pinned, a pin no longer found
   let r := reconcile "w" #[`a, `b] #["b", "c"]
   ran := ran + 1
@@ -131,6 +152,11 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
 
 def argsAfter (args : List String) (flag : String) : List String :=
   ((args.dropWhile (· != flag)).drop 1).takeWhile (!·.startsWith "--")
+
+/-- The boot-state types: what boot builds and reads, and nothing after boot.
+A compiled declaration whose type names one is a boot builder (`bootBuildersIn`),
+and no post-boot root may reach it. -/
+def bootStateTypes : Array Name := #[`SeLe4n.Model.IntermediateState, `SeLe4n.Platform.Boot.PlatformConfig]
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
@@ -179,10 +205,13 @@ unsafe def main (args : List String) : IO UInt32 := do
   let image := (moduleClosure env #[`SeLe4n]).filter (·.getRoot == `SeLe4n)
   let names := env.header.moduleNames
   let mut imageRoots : Array Name := #[]
+  let mut postBootRoots : Array Name := #[]
   let mut libRoots : Array (Name × Nat) := #[]
   for i in [0:names.size] do
     let m := names[i]!
-    if image.contains m then imageRoots := imageRoots ++ envModuleRoots env i
+    if image.contains m then
+      imageRoots := imageRoots ++ envModuleRoots env i
+      postBootRoots := postBootRoots ++ envPostBootRoots env i
     else if m.getRoot == `SeLe4n && m != witnessModule then
       others := others.push ({}, envModuleRoots env i)
       libRoots := libRoots ++ (envModuleRoots env i).map (·, i)
@@ -201,6 +230,18 @@ unsafe def main (args : List String) : IO UInt32 := do
   failures := failures ++ wf
   IO.println s!"witnesses: {ran} run, {wf.size} failed"
   IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.compileTime.size} compile-time, {c.eliminators.size} generated eliminators, {c.externAdapters.size} foreign-function adapters, {c.enumDecoders.size} enumeration decoders, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
+  -- no boot builder reachable after boot
+  if postBootRoots.isEmpty then failures := failures.push "no post-boot root derived"
+  for t in bootStateTypes do
+    unless env.contains t do failures := failures.push s!"boot-state type {t} is not in the environment"
+  let postReach := irReach (allIRDecls env) {} postBootRoots
+  let (builders, untyped) := bootBuildersIn env bootStateTypes postReach
+  IO.println s!"after boot: {postBootRoots.size} roots reach {postReach.size} IR declarations, \
+    {builders.size} boot builders, {untyped.size} untyped"
+  for (n, b) in builders do
+    failures := failures.push s!"boot builder reached after boot: {n} (the type of `{b}` names boot state)"
+  for n in untyped do
+    failures := failures.push s!"reached after boot and not typed: {n} (refused: it may build boot state)"
   for n in c.compileTimeReached do
     failures := failures.push s!"compile-time code reached from a kernel-image root: {n} (Lean marks \
       `{baseOf env n}` meta: the elaborator runs it, the kernel must not)"

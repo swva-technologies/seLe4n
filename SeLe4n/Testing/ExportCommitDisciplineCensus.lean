@@ -341,10 +341,10 @@ than one level deep), and one that commits nothing. -/
 
 /-- Commits inside a bracket record (WS-LS LS2.2's executed form). -/
 private def censusWitnessSpec : SeLe4n.Kernel.Concurrency.BracketSpec Unit where
-  declared := fun _ => none
+  declared := SeLe4n.GhostFn.ofFn fun _ => none
   step := fun s => ((), s)
   inv := fun _ => True
-  covers := fun _ _ _ h => nomatch h
+  covers := fun _ _ _ h => by simp only [SeLe4n.GhostFn.read_ofFn] at h; cases h
 
 private def censusWitnessBracketedSpec : BaseIO Unit := do
   let _ ← SeLe4n.Platform.FFI.modifyGetKernelState (fun st =>
@@ -355,7 +355,7 @@ private def censusWitnessBracketedSpec : BaseIO Unit := do
 /-- **The ghost commit this gate refuses** (WS-LS LS2.2): a state-committing
 body that runs the proven bracket, writing a lock trace the kernel has no
 words for.  Held against `ghostForms` whatever discipline is recorded. -/
-private def censusWitnessGhostCommit : BaseIO Unit := do
+private noncomputable def censusWitnessGhostCommit : BaseIO Unit := do
   let _ ← SeLe4n.Platform.FFI.modifyGetKernelState (fun st =>
     let (v, s') := censusWitnessSpec.runGhost SeLe4n.Kernel.Concurrency.bootCoreId
       ⟨st, SeLe4n.Kernel.Concurrency.LockState.unheld⟩

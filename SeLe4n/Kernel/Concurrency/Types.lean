@@ -211,7 +211,7 @@ same question at two arities and a third arity was about to be needed.
 The filter runs over the enumeration rather than over `cs`, so the result is
 independent of how `cs` was built: two resolvers that discover the same set in
 different orders declare the same footprint. -/
-def canonicalCores (cs : List CoreId) : List CoreId :=
+@[inline] def canonicalCores (cs : List CoreId) : List CoreId :=
   allCores.filter (fun c => cs.contains c)
 
 /-- **WS-RR RR8.12**: membership is membership in the supplied list — the

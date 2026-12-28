@@ -52,15 +52,14 @@ theorem requeueOutgoingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects
 /-- The domain switch: the re-enqueue, then scheduler writes alone. -/
 theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : RecordsCoreFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.switchDomainOnCore at h
-  split at h
-  · cases h; exact refl hInv
-  · dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      have F := requeueOutgoingOnCore st c hInv
-      exact F.trans (RecordsFrame.core (RecordsFrame.of_objects_eq F.invExt rfl rfl))
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact refl hInv
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    have F := requeueOutgoingOnCore st c hInv
+    exact F.trans (RecordsFrame.core (RecordsFrame.of_objects_eq F.invExt rfl rfl))
 
 theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.scheduleDomainOnCore st c = .ok st') : RecordsCoreFrame st st' := by

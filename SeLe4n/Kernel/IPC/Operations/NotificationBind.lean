@@ -131,7 +131,7 @@ left as it is. -/
 
 /-- WS-ZA ZA5.2: the bind's two writes, each in its slot: the notification's
 bound-thread code, then the thread's bound-notification code. -/
-@[inline] def storeBindNotification (st : SystemState) (notificationId : SeLe4n.ObjId)
+@[inline] noncomputable def storeBindNotification (st : SystemState) (notificationId : SeLe4n.ObjId)
     (tcbId : SeLe4n.ThreadId) : SystemState :=
   (st.modifyObject notificationId
       (mapNotificationObject fun n => { n with boundTCBCode := tcbId.word })).updateTcb

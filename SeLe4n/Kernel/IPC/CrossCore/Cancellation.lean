@@ -2607,7 +2607,7 @@ The member is a **list**, not a pair of cores, because that is the shape
 passes `cancelIpcBlockingReplenishCores st victim tcb`, which is empty on every
 arm but a reply arm whose caller had donated, and
 `cancelIpcBlockingOnCoreLockSet_covers_settle` is the relation. -/
-def cancelIpcBlockingOnCoreLockSet (placed holderPlaced : Option CoreId)
+noncomputable def cancelIpcBlockingOnCoreLockSet (placed holderPlaced : Option CoreId)
     (reclaimReplenish : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (placed.toList ++ holderPlaced.toList) reclaimReplenish
@@ -3003,24 +3003,6 @@ noncomputable def suspendRescheduleOnCore (st : SystemState) (runningCore execut
   else
     .ok (st, none)
 
-/-- `suspendRescheduleOnCore` as compiled: the local reschedule never refuses
-(`handleRescheduleSgiOnCore_eq_state`), so the state and the interrupt are each
-chosen once and the answer is built once. -/
-def suspendRescheduleOnCoreImpl (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent : Bool)
-    : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
-  let remote := wasCurrent && !(runningCore == executingCore)
-  let st' := if wasCurrent && !remote then
-      handleRescheduleOnCoreState st executingCore else st
-  .ok (st', if remote then some (runningCore, SgiKind.reschedule) else none)
-
-@[csimp] theorem suspendRescheduleOnCore_eq_impl :
-    @suspendRescheduleOnCore = @suspendRescheduleOnCoreImpl := by
-  funext st runningCore executingCore wasCurrent
-  unfold suspendRescheduleOnCore suspendRescheduleOnCoreImpl
-  rw [handleRescheduleSgiOnCore_eq_state]
-  cases wasCurrent <;> cases runningCore == executingCore <;> rfl
-
 /-- WS-SM SM6.E (SGI discipline, G7-dispatch level): every SGI the dispatch
 surfaces is a `.reschedule` targeting the running core, and only when that core
 is remote. -/
@@ -3112,7 +3094,7 @@ decided before any write; an already-`.Inactive` thread is suspended with
 nothing written and no SGI, as seL4's `suspend` leaves it.
 No later step refuses (`suspendThreadOnCore_total`): seL4's `suspend` never
 fails. -/
-def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let tid : SeLe4n.ThreadId := vtid.val
@@ -3719,19 +3701,6 @@ theorem suspendThreadOnCore_ipcInvariantStage
             ((releaseRemoveThread_ipcInvariantStage _ vtid.val).trans
               (cancelYieldTo_ipcInvariantStage _ vtid.val))
   exact hChain
-
-/-- **WS-RR RR2.17: the live `.tcbSuspend` arm preserves the object-store
-invariant.**  The extended-object invariant is the half of the stage relation
-every later stage consumes to state its own preservation; exposing it is what
-lets a caller compose `suspendThreadOnCore` with anything that needs
-`invExt` of the post-state. -/
-theorem suspendThreadOnCore_preserves_objects_invExt
-    (st st' : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCore : CoreId)
-    (sgi? : Option (CoreId × SgiKind))
-    (hObjInv : st.objects.invExt)
-    (hStep : suspendThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
-    st'.objects.invExt :=
-  (suspendThreadOnCore_ipcInvariantStage st st' vtid executingCore sgi? hStep).invExt hObjInv
 
 /-- **WS-RR RR2.17: the operation the live `.tcbSuspend` arm runs preserves
 `ipcInvariant`.**  This is the theorem the pre-SM10 audit found missing: SM6.E's

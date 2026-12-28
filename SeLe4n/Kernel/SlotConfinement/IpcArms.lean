@@ -1432,6 +1432,28 @@ theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
       simpa only [List.append_nil, List.mem_append, or_assoc, List.not_mem_nil, false_or]
         using hc
 
+/-- WS-SX SX4: the restart's cancel (seL4-MCS's `cancelIPC`) writes no per-core
+slot: the suspend's cancel, the pending-state clear and the `Inactive` store. -/
+theorem restartCancel_confinedToCores (s : SystemState) (vtid : SeLe4n.ValidThreadId) (tcb : TCB) :
+    observableSlotsConfinedToCores s (Lifecycle.Suspend.restartCancel s vtid tcb) [] := by
+  unfold Lifecycle.Suspend.restartCancel Lifecycle.Suspend.clearPendingStateValid
+  simpa only [List.nil_append] using observableSlotsConfinedToCores.append
+    (observableSlotsConfinedToCores.append (cancelIpcKeepingContexts_confinedToCores s vtid.val tcb)
+      (clearPendingState_confinedToCores _ vtid.val))
+    (suspendInactiveStore_confinedToCores _ vtid.val)
+
+/-- The restart's cancel writes no replenish queue. -/
+theorem restartCancel_replenishQueueOnCore (s : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (tcb : TCB) (c : CoreId) :
+    (Lifecycle.Suspend.restartCancel s vtid tcb).scheduler.replenishQueueOnCore c =
+      s.scheduler.replenishQueueOnCore c := by
+  unfold Lifecycle.Suspend.restartCancel Lifecycle.Suspend.cancelIpcKeepingContexts
+  rw [SystemState.updateTcb_scheduler, Lifecycle.Suspend.clearPendingStateValid_eq,
+    Lifecycle.Suspend.clearPendingState_scheduler_eq,
+    ← Lifecycle.Suspend.cutCancelledCallerHead_replenishQueueOnCore s tcb c,
+    Lifecycle.Suspend.cancelIpcBlocking_scheduler_eq]
+  rfl
+
 -- ============================================================================
 -- §5f The live `.tcbResume` arm
 -- ============================================================================

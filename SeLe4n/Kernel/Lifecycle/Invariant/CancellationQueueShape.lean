@@ -144,7 +144,7 @@ theorem restoreToReadyStaging_preserves_ipcInvariantFull (s : SystemState)
     (v : SeLe4n.ThreadId) (restart : Bool) (t1 : TCB) (hInv : s.objects.invExt)
     (hT : s.objects[v.toObjId]? = some (.tcb t1))
     (hNotReply : ∀ ep, t1.ipcState ≠ .blockedOnReply ep)
-    (hBudgets : allTimeoutBudgetsNone s) (h : ipcInvariantFull s) :
+ (h : ipcInvariantFull s) :
     ipcInvariantFull (Lifecycle.Suspend.restoreToReadyStaging s v restart) := by
   have hPull := restoreToReadyStaging_tcb_pullback s v restart t1 hInv hT
   have hOther := restoreToReadyStaging_nonTcb s v restart t1 hInv hT
@@ -155,16 +155,16 @@ theorem restoreToReadyStaging_preserves_ipcInvariantFull (s : SystemState)
       (Lifecycle.Suspend.restoreToReadyStaging s v restart).objects[tid.toObjId]? =
         some (.tcb tA) →
       ∃ t0, s.objects[tid.toObjId]? = some (.tcb t0) ∧
-        t0.schedContextBinding = tA.schedContextBinding ∧ t0.timeoutBudget = tA.timeoutBudget ∧
+        t0.schedContextBinding = tA.schedContextBinding ∧
         t0.replyObject = tA.replyObject ∧ t0.pendingMessage = tA.pendingMessage ∧
         t0.spaceCells = tA.spaceCells ∧ t0.boundNotificationCode = tA.boundNotificationCode ∧
         (tA = t0 ∨ (tA.ipcState = .ready ∧ tA.pendingReceiveReply = none)) := by
     intro tid tA hA
     rcases hPull tid.toObjId tA hA with ⟨_, h0⟩ | ⟨hk, rfl⟩
-    · exact ⟨tA, h0, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+    · exact ⟨tA, h0, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
     · refine ⟨t1, hk ▸ hT, ?_⟩
       unfold restoredTcb; cases restart <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩
   have hFwd : ∀ (tid : SeLe4n.ThreadId) (t0 : TCB), tid.toObjId ≠ v.toObjId →
       s.objects[tid.toObjId]? = some (.tcb t0) →
       (Lifecycle.Suspend.restoreToReadyStaging s v restart).objects[tid.toObjId]? =
@@ -188,11 +188,11 @@ theorem restoreToReadyStaging_preserves_ipcInvariantFull (s : SystemState)
       exact hNotReply ep hb
     exact ⟨ownerTcb, hFwd owner ownerTcb hne hO, hUnbound, hBlocked⟩
   refine ⟨fun oid n hN => h.ipcInvariant oid n ((hOther _ _ (by simp)).mp hN), ?_, ?_, ?_,
-    ?_, ?_, donationOwnerValid_of_frames hBind hOwner h.donationOwnerValid,
+    ?_, donationOwnerValid_of_frames hBind hOwner h.donationOwnerValid,
     donationBudgetTransfer_of_sameSchedContextBindings hBind h.donationBudgetTransfer, ?_, ?_,
     donationOwnerUnique_of_sameSchedContextBindings hBind h.donationOwnerUnique, ?_⟩
   · intro tid tA msg hA hMsg
-    obtain ⟨t0, h0, -, -, -, e, -⟩ := hBack tid tA hA
+    obtain ⟨t0, h0, -, -, e, -⟩ := hBack tid tA hA
     exact h.allPendingMessagesBounded tid t0 msg h0 (e.trans hMsg)
   · refine ⟨fun oid n badge hN hB => h.badgeWellFormed.1 oid n badge
       ((hOther _ _ (by simp)).mp hN) hB, ?_⟩
@@ -212,15 +212,11 @@ theorem restoreToReadyStaging_preserves_ipcInvariantFull (s : SystemState)
     · exact h.blockedThreadsPendingMessageConsistent tid tA h0
     · rw [restoredTcb_eq]
       simp only [TCB.ipcState_setIpcState]
-  · exact blockedThreadTimeoutConsistent_of_frame
-      (fun tid tA hA => by
-        obtain ⟨t0, h0, -, e, -⟩ := hBack tid tA hA
-        exact ⟨t0, h0, e⟩) hBudgets
   · exact donationOwnerValid_implies_donationChainAcyclic _
       (donationOwnerValid_of_frames hBind hOwner h.donationOwnerValid)
   · refine ⟨⟨?_, ?_⟩, ?_⟩
     · intro tid tA rid hA hRO
-      obtain ⟨t0, h0, -, -, e, -⟩ := hBack tid tA hA
+      obtain ⟨t0, h0, -, e, -⟩ := hBack tid tA hA
       obtain ⟨r, hr, hrc⟩ := h.replyCallerLinkage.1.1 tid t0 rid h0 (e.trans hRO)
       exact ⟨r, (hOther _ _ (by simp)).mpr hr, hrc⟩
     · intro rid r tid hr hrc
@@ -355,18 +351,14 @@ theorem cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
     (hBlocked : tcbV.ipcState = .blockedOnSend epId ∨ tcbV.ipcState = .blockedOnReceive epId ∨
       tcbV.ipcState = .blockedOnCall epId)
-    (hBundle : ipcInvariantFull st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+    (hBundle : ipcInvariantFull st) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st v tcbV) := by
   rw [cancelIpcBlocking_endpoint_arm_eq st v tcbV epId hBlocked]
   have hR := removeFromBlockingEndpoint_reach st v epId hInv
   obtain ⟨t1, hT1, np, nn, lp, ln, rfl⟩ := hR.tcb_forward (lookupTcb_some_objects st v tcbV hLookup)
-  refine restoreToReadyStaging_preserves_ipcInvariantFull _ v true _ hR.1 hT1 ?_ ?_
+  refine restoreToReadyStaging_preserves_ipcInvariantFull _ v true _ hR.1 hT1 ?_
     (removeFromBlockingEndpoint_preserves_ipcInvariantFull st v epId hInv hBundle)
-  · intro ep hEq
-    rcases hBlocked with h | h | h <;> rw [h] at hEq <;> cases hEq
-  · intro tid t hT
-    obtain ⟨t0, h0, _, _, _, _, rfl⟩ := hR.tcb_backward hT
-    exact hAllBudgetsNone tid t0 h0
+  intro ep hEq
+  rcases hBlocked with h | h | h <;> rw [h] at hEq <;> cases hEq
 
 end SeLe4n.Kernel

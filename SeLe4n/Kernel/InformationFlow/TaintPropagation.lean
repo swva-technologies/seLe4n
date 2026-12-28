@@ -346,7 +346,13 @@ structure TaintFlowEdge where
   sink : SeLe4n.ObjId
   /-- The object the content came from. -/
   source : SeLe4n.ObjId
-  deriving DecidableEq
+
+/-- Equality of `TaintFlowEdge`s, decided field by field, for proofs only: no kernel
+code compares two whole, so none is compiled (the suites run generated
+copies). -/
+noncomputable instance instDecidableEqTaintFlowEdge : DecidableEq TaintFlowEdge := fun x y =>
+  decidable_of_iff (x.sink = y.sink ∧ x.source = y.source) (by
+    cases x; cases y; simp)
 
 /-- WS-SM SM9.D.7: **what one syscall does to the taint table** — the edges it
 declares and the objects whose provenance it destroys.
@@ -1522,7 +1528,7 @@ theorem taintHolderAt_false_no_content {st : SystemState} {k : SeLe4n.ObjId}
 
 /-- WS-ZA ZA5.11: the origination tags the final pass applies — those landing
 on a holder, past the cleared and bypassed keys (`applySyscallTaint`). -/
-@[inline] def liveOriginationTags (plan : TaintPlan) (post : SystemState)
+@[inline] noncomputable def liveOriginationTags (plan : TaintPlan) (post : SystemState)
     (origins : List (SeLe4n.ObjId × Nat)) : List (SeLe4n.ObjId × Nat) :=
   origins.filter (fun p => taintHolderAt post p.1 && !(plan.cleared ++ plan.bypassed).contains p.1)
 

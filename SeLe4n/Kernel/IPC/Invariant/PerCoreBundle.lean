@@ -115,18 +115,6 @@ def blockedThreadsPendingMessageConsistent_perCore (st : SystemState) (c : CoreI
     | .blockedOnCall _ => tcb.pendingMessage = none
     | _ => True
 
-/-- SM6.D: per-core form of `blockedThreadTimeoutConsistent` (Z6-J).  The
-referenced SchedContext lookup routes through the typed
-`getSchedContext?`. -/
-def blockedThreadTimeoutConsistent_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
-    st.getTcb? tid = some tcb → threadHomeCore tcb = c →
-    tcb.timeoutBudget = some scId →
-    (∃ sc, st.getSchedContext? scId = some sc) ∧
-    (match tcb.ipcState with
-     | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ | .blockedOnReply _ => True
-     | _ => False)
-
 /-- SM6.D: per-core form of `donationChainAcyclic` (Z7-F).  Restricted on
 the first thread of the 2-cycle; the ∀-core aggregate recovers the global
 form at that thread's home core. -/
@@ -241,13 +229,6 @@ theorem blockedThreadsPendingMessageConsistent_perCore_of_global {st : SystemSta
     blockedThreadsPendingMessageConsistent_perCore st c :=
   fun tid tcb hTcb _ => h tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb)
 
-theorem blockedThreadTimeoutConsistent_perCore_of_global {st : SystemState}
-    (h : blockedThreadTimeoutConsistent st) (c : CoreId) :
-    blockedThreadTimeoutConsistent_perCore st c := by
-  intro tid tcb scId hTcb _ hBudget
-  obtain ⟨⟨sc, hSc⟩, hBlk⟩ := h tid tcb scId ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb) hBudget
-  exact ⟨⟨sc, (SystemState.getSchedContext?_eq_some_iff st scId sc).mpr hSc⟩, hBlk⟩
-
 theorem donationChainAcyclic_perCore_of_global {st : SystemState}
     (h : donationChainAcyclic st) (c : CoreId) :
     donationChainAcyclic_perCore st c :=
@@ -323,14 +304,6 @@ theorem blockedThreadsPendingMessageConsistent_of_forall_perCore {st : SystemSta
     blockedThreadsPendingMessageConsistent st :=
   fun tid tcb hRaw =>
     h (threadHomeCore tcb) tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRaw) rfl
-
-theorem blockedThreadTimeoutConsistent_of_forall_perCore {st : SystemState}
-    (h : ∀ c, blockedThreadTimeoutConsistent_perCore st c) :
-    blockedThreadTimeoutConsistent st := by
-  intro tid tcb scId hRaw hBudget
-  obtain ⟨⟨sc, hSc⟩, hBlk⟩ :=
-    h (threadHomeCore tcb) tid tcb scId ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRaw) rfl hBudget
-  exact ⟨⟨sc, (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hSc⟩, hBlk⟩
 
 theorem donationChainAcyclic_of_forall_perCore {st : SystemState}
     (h : ∀ c, donationChainAcyclic_perCore st c) :
@@ -428,7 +401,6 @@ structure ipcInvariantFull_perCore (st : SystemState) (c : CoreId) : Prop where
   allPendingMessagesBounded : allPendingMessagesBounded_perCore st c
   badgeWellFormed : badgeWellFormed st
   blockedThreadsPendingMessageConsistent : blockedThreadsPendingMessageConsistent_perCore st c
-  blockedThreadTimeoutConsistent : blockedThreadTimeoutConsistent_perCore st c
   donationChainAcyclic : donationChainAcyclic_perCore st c
   donationOwnerValid : donationOwnerValid_perCore st c
   donationBudgetTransfer : donationBudgetTransfer_perCore st c
@@ -455,8 +427,6 @@ theorem ipcInvariantFull_perCore_of_full {st : SystemState} {c : CoreId}
   badgeWellFormed := h.badgeWellFormed
   blockedThreadsPendingMessageConsistent :=
     blockedThreadsPendingMessageConsistent_perCore_of_global h.blockedThreadsPendingMessageConsistent c
-  blockedThreadTimeoutConsistent :=
-    blockedThreadTimeoutConsistent_perCore_of_global h.blockedThreadTimeoutConsistent c
   donationChainAcyclic := donationChainAcyclic_perCore_of_global h.donationChainAcyclic c
   donationOwnerValid := donationOwnerValid_perCore_of_global h.donationOwnerValid c
   donationBudgetTransfer := donationBudgetTransfer_perCore_of_global h.donationBudgetTransfer c
@@ -475,8 +445,7 @@ theorem ipcInvariantFull_of_smp {st : SystemState}
    (h bootCoreId).badgeWellFormed,
    blockedThreadsPendingMessageConsistent_of_forall_perCore
      (fun c => (h c).blockedThreadsPendingMessageConsistent),
-   blockedThreadTimeoutConsistent_of_forall_perCore
-     (fun c => (h c).blockedThreadTimeoutConsistent),
+
    donationChainAcyclic_of_forall_perCore (fun c => (h c).donationChainAcyclic),
    donationOwnerValid_of_forall_perCore (fun c => (h c).donationOwnerValid),
    donationBudgetTransfer_of_forall_perCore (fun c => (h c).donationBudgetTransfer),
@@ -522,7 +491,6 @@ theorem default_ipcInvariantFull_perCore (c : CoreId) :
     ⟨fun oid ntfn badge h _ => (by rw [SystemState.default_objects_getElem?] at h; cases h),
      fun oid cn slot cap badge h _ _ => (by rw [SystemState.default_objects_getElem?] at h; cases h)⟩
   blockedThreadsPendingMessageConsistent := fun tid tcb hTcb _ => absurd hTcb default_no_tcb
-  blockedThreadTimeoutConsistent := fun tid tcb scId hTcb _ _ => absurd hTcb default_no_tcb
   donationChainAcyclic := fun tid1 tid2 tcb1 tcb2 scId1 scId2 h1 _ _ _ _ =>
     default_no_tcb h1
   donationOwnerValid := fun tid tcb scId owner hTcb _ _ => absurd hTcb default_no_tcb

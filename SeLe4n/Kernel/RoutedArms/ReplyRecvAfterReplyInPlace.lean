@@ -169,9 +169,8 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
         writeDeliveredFrameIfReady
           (arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
             (determineTargetCore st c)) c (Architecture.regMessageFrame layout rf len badge)
-          (fun _ => holdReplyRecvBody
-            (arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
-              (determineTargetCore st c)) c layout rf len badge)) := by
+          (fun _ => arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
+            (determineTargetCore st c))) := by
   have hSz4' : (Architecture.regMessageBody layout rf len).size ≤ 4 := by
     rw [Architecture.regMessageBody_size]; exact hSz4
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
@@ -213,7 +212,11 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
   rw [ReplyRecvArm.pop_leg_hold arm st c tid rid _]
   rw [stageDeliveredMessage_holdMessage _ _ _ hSz4',
     Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
+  exact congrArg (fun S => (.ok (arm.returned ⟨replyHeadContextCode st rid⟩ tid, S) :
+      ReplyStepResult))
+    (writeDeliveredFrameIfReady_of_ready _ _ _
+      (arm.pop_callerReady st c tid rid _ _ ct hT (fun e => by
+        rw [e, hT] at hRp; cases hRp)).forall)
 
 /-- The gate a reply-receive's receive capability is resolved through, from the
 caller's CSpace root `root?` and the operand's address. -/
@@ -999,7 +1002,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     let X := arm.pop (storeReplyLegReady st c rid) c tid scId home
     let stA := writeDeliveredFrameIfReady X c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len none)
-      (fun _ => holdReplyRecvBody X c SeLe4n.arm64DefaultLayout rf len none)
+      (fun _ => X)
     replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid stA
       (fun d w0 w1 w2 w3 w4 =>
         replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk d w0 w1 w2 w3 w4
@@ -1090,10 +1093,9 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
         (storeReplyLegReady st c rid)
         c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len none)
-      (fun _ => holdReplyRecvBody
-        ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
-          (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
-        SeLe4n.arm64DefaultLayout rf len none) = stA at hLeg ⊢
+      (fun _ => (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
+        (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
+        (determineTargetCore st c)) = stA at hLeg ⊢
     unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAfterReplyDecode replyRecvRoutedDecode
     rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
     dsimp only [Bool.cond_false]

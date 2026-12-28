@@ -970,12 +970,11 @@ theorem ipcInvariantFullExceptDonationOwner_of_objectsAgreeOffSchedulerLinks {s1
     (h : ipcInvariantFullExceptDonationOwner s1 woken) :
     ipcInvariantFullExceptDonationOwner s2 woken := by
   have hView : ipcReadViewAgreement s1 s2 := .of_objectsAgreeOffSchedulerLinks hA
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, hPend, hUniq, hBind⟩ := h
+  obtain ⟨h1, h2, h3, h4, h6, h7, h8, h9, hPend, hUniq, hBind⟩ := h
   exact ⟨ipcInvariant_of_readViewAgreement hView h1,
    allPendingMessagesBounded_of_readViewAgreement hView h2,
    badgeWellFormed_of_objectsAgreeOffSchedulerLinks hA h3,
    blockedThreadsPendingMessageConsistent_of_readViewAgreement hView h4,
-   blockedThreadTimeoutConsistent_of_readViewAgreement hView h5,
    donationChainAcyclic_of_readViewAgreement hView h6,
    donationOwnerValidExcept_of_readViewAgreement hView h7,
    donationBudgetTransfer_of_readViewAgreement hView h8,

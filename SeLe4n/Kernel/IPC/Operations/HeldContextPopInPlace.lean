@@ -431,7 +431,7 @@ def keptPopCommitsImpl (st : SystemState) (holder : SeLe4n.ThreadId)
 admits it, every check read as a code before the first write; otherwise the
 held pop with the outer caller as the word the reply stack holds
 (`keepDonatedSchedContextResolvedWord`). -/
-def keepDonatedSchedContextResolvedImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+@[inline] def keepDonatedSchedContextResolvedImpl (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
   if keptPopsInPlace st holder scId then .ok (keepDonatedSchedContextInPlace st holder scId)
   else keepDonatedSchedContextResolvedWord st holder scId
@@ -448,7 +448,7 @@ theorem keepDonatedSchedContextResolved_eq_impl :
 /-- **The held-head pop, as compiled**: the router as specified, its held arm
 `keepDonatedSchedContextResolvedImpl`, so it is the held pop in
 place where `keptPopsInPlace` admits it. -/
-def popHeldReplyHeadImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+@[inline] def popHeldReplyHeadImpl (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) :
     Except KernelError SystemState :=
   if donationRecipientAcceptable st recipient then

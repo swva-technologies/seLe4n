@@ -2246,7 +2246,7 @@ idle object, `capHeldNone`), the resolution `syscallResolveCap` fails with
 `.invalidCapability`, so a refusal with that error is the resolution's, handed
 to `onLookup`; any other result is the arm's, handed to `kArm`.  The arm runs
 once, on the slot's contents, as `dispatchOperandCheckedR` runs it. -/
-@[inline] def noCapRefusal {β : Type} (noCap : Bool)
+@[inline] noncomputable def noCapRefusal {β : Type} (noCap : Bool)
     (kArm : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (onLookup : KernelError → SystemState → β)
     (r : Except (KernelError × SystemState) (Unit × SystemState)) : β :=
@@ -2324,7 +2324,7 @@ arm's result on a capability the operand resolved to is handed to `kArm`
 (`dispatchOperandCheckedK_spec`).  The entry delivers a lookup failure as a
 capability fault from the words it already has, the address and the error, so
 each lookup runs once. -/
-@[inline] def dispatchOperandCheckedK {β : Type} (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchOperandCheckedK {β : Type} (sid : SyscallId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre kArm : Except (KernelError × SystemState) (Unit × SystemState) → β)

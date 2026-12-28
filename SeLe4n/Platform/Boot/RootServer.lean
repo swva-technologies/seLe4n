@@ -1008,8 +1008,8 @@ theorem rootServerCNode_bootCNodeShape {r : RootServerReservation} {asid : SeLe4
     capability. -/
 theorem rootServerThread_bootTcbShape {r : RootServerReservation} {t : TCB} (h : bootTcbShape t) :
     bootTcbShape (rootServerThread r t) := by
-  obtain ⟨t1, t2, t3, t4, t5, t6, t7, ⟨c1, c2, c3⟩, t17, t18⟩ := h
-  refine ⟨t1, t2, t3, t4, t5, t6, t7,
+  obtain ⟨t1, t2, t3, t4, t5, t6, ⟨c1, c2, c3⟩, t17, t18⟩ := h
+  refine ⟨t1, t2, t3, t4, t5, t6,
     ⟨fun s cap b hc hb => ?_, fun s cap rid hc ht => ?_, fun s cap hc => ?_⟩, t17, t18⟩
   · rw [rootServerThread_spaceSlotCap] at hc
     split at hc

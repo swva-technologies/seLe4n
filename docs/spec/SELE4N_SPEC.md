@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.216` (`lakefile.toml`) |
+| **Package version** | `0.37.220` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 687,642 across 795 Lean files |
-| **Test LoC** | 84,985 across 66 Lean test suites |
-| **Proved declarations** | 27,354 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 677,961 across 784 Lean files |
+| **Test LoC** | 84,852 across 66 Lean test suites |
+| **Proved declarations** | 26,942 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -1668,7 +1668,12 @@ internal; nothing a thread writes names one.
     a module initializer is neither. The linked images carry no symbol
     outside the roots' call graph (`scripts/check_kernel_image_survivors.py`,
     since WS-KI KI1), compile-time code a root reaches fails the gate, and an image that leaves a reference undefined is
-    refused. WS-KI empties the compiled-reach pins.
+    refused. Both compiled-reach pin lists are empty (WS-KI KI4). No boot
+    builder is reachable after boot (WS-KI KI5): from every kernel-image
+    `@[export]` but the `lean_kernel_main*` boot entries, the gate reaches
+    no declaration whose type names `IntermediateState` or `PlatformConfig`
+    (through type definitions and structure fields), and refuses a reached
+    declaration it cannot type.
   - A Call that links no reply delivers its message and leaves the caller
     `Inactive` (`sendIPC`, `receiveIPC`). This happens when no reply object
     waits, or when the sender holds neither Grant nor GrantReply. It runs in
@@ -3727,8 +3732,7 @@ invoked or an argument capability builds no result on the heap.
 
 **WS-RR RR7.14 (v0.34.67), restated by WS-SX SX4 (v0.37.27) — what a forcibly
 unblocked thread resumes with.**  A thread taken out of a blocking IPC has no
-value to receive.  A timed-out thread (`timeoutThread`) is staged
-`Architecture.timeoutFrame` (`.ipcTimeout`).  A cancelled one is set to restart,
+value to receive.  A cancelled one is set to restart,
 as seL4 sets it `ThreadState_Restart`: `cancelIpcBlocking`'s four blocked arms
 (`restoreToReadyCancelled`, `TCB.restoredToRestart`) and `cancelAllIPC`'s
 waiters (`cancelledEndpointWaiterTcb`) write `ThreadState.Restart` and move the
@@ -3776,6 +3780,29 @@ the state it was handed, so that entry allocates nothing either.
 Restarting a blocked thread cancels its IPC and resumes it at its `SVC`
 (`TCB.restoredToRestart`, `restartThreadOnCore`); `tests/SuspendResumeSuite.lean`
 drives both through the boot-core entries.
+
+`TCB_Resume` is seL4-MCS's `restart` (`src/object/tcb.c` and
+`src/kernel/thread.c`): a thread that is not stopped is left as it is; a thread
+blocked on a send, a receive, a call, a reply or a notification has its IPC
+cancelled as `cancelIPC` does (`restartCancel`: the IPC teardown, the
+pending-state clear and the `Inactive` mark), then it is resumed; an
+`Inactive` thread is resumed directly.  The cancel does no deschedule, release removal,
+yield-link cancel or scheduling point, as seL4's `restart` does none: a
+blocked thread is placed on no core (`placedCoreOf?_eq_none_of_blocked`) and
+current on none, so the suspend's deschedule and scheduling point were no-ops
+on it, and the resume's own context step settles the context's release state.
+seLe4n retires a pending fault after the cancel where seL4-MCS's `cancelIPC`
+clears `tcbFault` first; the cancel reads no fault, so the order is not
+observable.  The cancel leaves the thread an `Inactive` TCB, which the
+resume admits and never refuses, so the restart's fallback for a declined
+resume is never taken (`restartThreadOnCore_blocked_resumes`, from the store
+invariant alone); were it taken, the thread would be left `Inactive` with its
+IPC cancelled and its fault retired, on no queue.  The compiled arm
+(`restartPerform`) is refused only when the target is no thread, and the preservation, scheduler-containment and
+non-interference theorems hold over it with the premises they had before.
+`compiledRestartFromEachState` in `tests/SuspendResumeSuite.lean` drives the
+compiled arm from each blocked state, from `Inactive` and from a thread that
+is not stopped, and checks each against the specification.
 
 **WS-RR RR4 (v0.34.44) — a fault is delivered, never returned.**  Before RR4
 the abort and alignment arms of the Rust trap handler wrote an *error frame*
@@ -5021,7 +5048,7 @@ alongside the latent inventory (closing SMP-H3).
    **SM4.B — `SchedulerState` path-a `Vector` replacement (v0.31.12).**
    The seven singular per-core `SchedulerState` fields (`runQueue`,
    `current`, `replenishQueue`, `activeDomain`, `domainTimeRemaining`,
-   `domainScheduleIndex`, `lastTimeoutErrors`) flip from scalars to
+   `domainScheduleIndex`, and the since-retired `lastTimeoutErrors`) flip from scalars to
    `Vector α Concurrency.numCores` indexed by `CoreId`, with
    `Vector.replicate numCores <neutral>` defaults; `domainSchedule` and
    `configDefaultTimeSlice` stay system-wide. The seven `…OnCore`
@@ -5493,37 +5520,25 @@ second TCB each land on their own boundary, and a `2^14`-byte child untyped
 after an endpoint lands on a multiple of `2^14`). See
 `SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean`.
 
-### 8.5 IPC Timeout Semantics
-seLe4n implements budget-driven timeout for IPC blocking operations (Z6),
-extending seL4 MCS timeout semantics. When a thread's SchedContext budget
-expires while blocked on send/receive/call/reply, the thread is unblocked
-with the explicit `timedOut := true` TCB field set and re-enqueued in the
-RunQueue.
+### 8.5 Budget expiry and blocked IPC
+A budget is charged only to the thread running on it, as in seL4 MCS.  When the
+timer tick exhausts the current thread's SchedContext (`timerTickBudgetOnCore`,
+`spendBudgetOnCore`), the thread is preempted and the context waits in its
+core's release queue for its refill; no IPC wait is bounded by a budget, and
+an exhausted context never unblocks a thread waiting on an endpoint or a
+notification.
 
-- **`timeoutThread`** (`Timeout.lean`): Removes thread from endpoint queue
-  via `endpointQueueRemove`, resets IPC state to `.ready`, sets
-  `timedOut := true`, re-enqueues via `ensureRunnable`.
-- **`timeoutBlockedThreads`** (`Core.lean`): Reads the exhausted
-  SchedContext's one bound thread (`sc.boundThread`, a word field, as seL4's
-  `sc->scTcb`) and applies the timeout step (`timeoutBlockedThreadStep`,
-  which calls `timeoutThread`) to it.
-- **`timeoutAwareReceive`** (`Timeout.lean`): Wrapper that detects prior
-  timeout via `tcb.timedOut` field; clears the flag on detection. Returns
-  `.error .endpointQueueEmpty` if `pendingMessage = none` (AH2-G, v0.27.3),
-  surfacing protocol violations instead of silently returning empty messages.
-- **`blockedThreadTimeoutConsistent`** invariant: Threads with
-  `timeoutBudget = some scId` must reference a valid SchedContext and be
-  in a blocking IPC state.
-
-**AG8-A migration note** (v0.26.9): Prior to AG8-A, timeout was signaled via
-a sentinel value `0xFFFFFFFF` in GPR x0 combined with an `ipcState = .ready`
-dual-condition check. This was fragile and could collide with legitimate IPC
-data. AG8-A replaced the sentinel with an explicit `timedOut : Bool` TCB field,
-eliminating the collision risk entirely.
-
-The timeout lookup is triggered in `timerTickBudgetOnCore` on budget exhaustion,
-reading the context's bound thread directly.  The per-context thread index
-(`scThreadIndex`) that duplicated it is retired at `v0.36.98` (WS-ZA ZA5.2).
+Through `v0.37.218` the tick also ran a budget-expiry timeout pass that aborted
+the IPC of the exhausted context's bound thread and staged `.ipcTimeout` for
+it.  The pass could not fire: the exhausted context's bound thread is the
+running thread and is `.ready` (`currentContextPlaceableOnCore`, established at
+the tick by `timerTickOnCorePrepared_currentContextPlaceableOnCore`, in every
+reachable state), and a donation rebinds the context to the server it runs.
+seL4 MCS has no such pass.  `v0.37.219` deleted it with the per-thread timeout
+budget, the `timedOut` flag and the `blockedThreadTimeoutConsistent` conjunct
+of `ipcInvariantFull`.  The `.ipcTimeout` error (discriminant 42) stays in the
+ABI.  What seL4 MCS does on an overrun, raising `seL4_Fault_Timeout` to the
+context's timeout handler, is the WS-SX SX69 row.
 
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to
@@ -5985,8 +6000,7 @@ the pre-state before any write (`threadFinaliseAdmitted`,
 `schedContextFinaliseAdmitted`) and each step re-reads its guard.  A thread
 blocked on a reply or holding a reply link, a receive stash or a reply-waiter
 link (each names a reply object, the busy reply's removal, part 25), a donated
-binding and occupied space slots (part 26) are refused; the timeout-budget
-check refuses no reachable thread (`timeoutBudget_isNone_of_ipcReachable`), and
+binding and occupied space slots (part 26) are refused, and
 a message delivered to the thread and not yet read is dropped by the suspend's
 mark (`finalisedSuspendMark`), as the suspend syscall's `clearPendingState`
 drops it.  A scheduling context's refusals are narrowed by part 25 below.  A
@@ -7446,9 +7460,9 @@ Every kernel object has a decidable well-formedness predicate:
     and its five siblings), through the coverage relation's new
     `stepCovers.residentTcbKept` (the final retire admits only a thread held
     on no core, `retireFinalObject_residentTcbKept`); since `v0.36.185`
-    (ZA6.22) every cancellation restore and the budget-timeout abort retire
-    the thread's fault record (`TCB.restoredToReady`,
-    `abortPendingIpcOnEndpoint`, as seL4's `cancelIPC` resets `tcbFault`),
+    (ZA6.22) every cancellation restore retires
+    the thread's fault record (`TCB.restoredToReady`, as seL4's `cancelIPC`
+    resets `tcbFault`),
     so no reply answers a later ordinary Call through the fault branch
     (`threadHasPendingFault_restoreToReadyStaging`,
     `threadHasPendingFault_eq_false_of_faultRecordParked`), and the
@@ -8964,12 +8978,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   (`switchToThreadOnCore_delivers_readReturnFrame`, over the one reading
   `Architecture.RestoreTarget.deliveredFrame?`), since the switch's only object
   write is the outgoing thread's context save; composed with the restart (WS-SX
-  SX4), a cancelled thread resumes at its `SVC` with its own arguments, and a
-  timed-out one reads `.ipcTimeout`
-  (`restoreToReadyCancelled_then_switch_resumes_at_restartPc`,
-  `abortPendingIpcOnEndpoint_then_switch_delivers_timeoutFrame`).  Witnesses:
-  `tests/SmpCancellationSuite.lean` §3.19b and `tests/SmpTimerSuite.lean` §3.15b,
-  each with a switch-before-unblock control.
+  SX4), a cancelled thread resumes at its `SVC` with its own arguments
+  (`restoreToReadyCancelled_then_switch_resumes_at_restartPc`).  Witness:
+  `tests/SmpCancellationSuite.lean` §3.19b, with a switch-before-unblock
+  control.
 - **The context restore, live** (`v0.36.19`, WS-BP BP7.6).  The gate is deleted
   rather than flipped: `contextRestoreSeamLive`, `scheduleLocalSuccessorLive`,
   the `…Live` / `…EnqueueOnly` resume and priority-preemption pairs and
@@ -10460,8 +10472,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   a scheduler-only write otherwise, so `cancelIpcBlockingOnCore_objects_eq` and
   the `CancellationNI` surface hold verbatim and the cross-core poke comes from
   the committed diff's `currentSlotChangeSgis` rule.  The holder is left
-  `.ready`, `.unbound` and on no slot, with the `.ipcTimeout` frame the abort
-  staged still in its register context, for its own manager to resume or to bind
+  `.ready`, `.unbound` and on no slot, for its own manager to resume or to bind
   a reservation to.  The declared footprint names the holder's **placed** core
   (`cancelIpcBlockingOnCoreSchedLockSet`'s `holderPlaced`, resolved by
   `cancelUnboundHolderCore?` through the same `placedCoreOf?` the step reads;

@@ -55,12 +55,13 @@ This design preserves all existing IPC invariant proofs unchanged - the core
 IPC functions are not modified. Donation is applied after the core operation
 completes, modifying only `schedContextBinding` fields and RunQueue membership.
 
-## Cross-cutting: Timeout + Donation
+## Cross-cutting: budget expiry + donation
 
-When a client's SchedContext is donated to a server and the budget expires:
-- The server is preempted (budget exhaustion via `timerTickBudgetOnCore`)
-- The client is timed out (budget-bounded IPC via `timeoutBlockedThreads`)
-- The SchedContext returns to the client via timeout cleanup, not reply
+When a client's SchedContext is donated to a server and the budget expires,
+the server is preempted (budget exhaustion via `timerTickBudgetOnCore`) and
+the context stays with it; the client keeps waiting for the reply, which
+returns the context.  seL4 MCS also raises a timeout fault to the server's
+timeout handler here; that fault is a separate seL4-fidelity row.
 -/
 
 namespace SeLe4n.Kernel

@@ -311,9 +311,9 @@ def test_dispatchCapabilityOnly_projection_invariant : IO Bool := do
   let secretHidden : Bool := secretProbeA.isNone && secretProbeB.isNone
   return publicAgree && secretHidden
 
-/-- AK6-G (NI-M01): `projectKernelObject` strips `pendingMessage` and
-`timedOut` from a projected TCB so a low observer cannot read either
-field's value across domain boundaries. -/
+/-- AK6-G (NI-M01): `projectKernelObject` strips `pendingMessage` from a
+projected TCB so a low observer cannot read its value across domain
+boundaries. -/
 def test_projectKernelObject_strips_tcb_signals : IO Bool := do
   let testMsg : SeLe4n.Model.IpcMessage :=
     { registers := #[], badge := none }
@@ -323,15 +323,14 @@ def test_projectKernelObject_strips_tcb_signals : IO Bool := do
       domain := ⟨0⟩
       spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0))
       ipcBuffer := (SeLe4n.VAddr.ofNat 0)
-      pendingMessage := some testMsg
-      timedOut := true }
+      pendingMessage := some testMsg }
   let projected :=
     SeLe4n.Kernel.projectKernelObject
       SeLe4n.Kernel.defaultLabelingContext
       reviewer (.tcb tcb)
   match projected with
   | .tcb projTcb =>
-      return (projTcb.pendingMessage = none) && (projTcb.timedOut = false)
+      return (projTcb.pendingMessage = none)
   | _ => return false
 
 /-- AK6-H (NI-M02): `defaultLabelingContext` (which assigns `publicLabel`
@@ -1212,7 +1211,7 @@ def runEnforcementBridgeChecks : IO Unit := do
   let timingState :=
     { (BootstrapBuilder.empty.buildChecked) with
         scheduler := { ((BootstrapBuilder.empty.buildChecked).scheduler.setDomainTimeRemainingOnCore bootCoreId 42).setDomainScheduleIndexOnCore bootCoreId 1 with
-          domainSchedule := [{ domain := ⟨0⟩, length := 10 }, { domain := ⟨1⟩, length := 5 }] } }
+          domainSchedule := .ofList [{ domain := ⟨0⟩, length := 10 }, { domain := ⟨1⟩, length := 5 }] } }
 
   let projection := SeLe4n.Kernel.projectStateByLinks sameDomainNtfnCtx
     { clearance := publicLabel } timingState
@@ -1559,11 +1558,11 @@ def runEnforcementBridgeChecks : IO Unit := do
     IO.println "NI-symmetric missing-receiver behaviour verified for send/call"
 
   -- ======================================================================
-  -- AK6-G (NI-M01): projectKernelObject strips pendingMessage + timedOut
+  -- AK6-G (NI-M01): projectKernelObject strips pendingMessage
   -- ======================================================================
   do
-    -- Build a TCB with pendingMessage and timedOut fields set to observable
-    -- values. projectKernelObject must ERASE them (to prevent covert channels).
+    -- Build a TCB with its pendingMessage field set to an observable
+    -- value. projectKernelObject must ERASE it (to prevent covert channels).
     let testMsg : SeLe4n.Model.IpcMessage :=
       { registers := #[], badge := none }
     let tcbWithSignals : SeLe4n.Model.TCB :=
@@ -1572,8 +1571,7 @@ def runEnforcementBridgeChecks : IO Unit := do
         domain := ⟨0⟩,
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0)),
         ipcBuffer := (SeLe4n.VAddr.ofNat 0),
-        pendingMessage := some testMsg,
-        timedOut := true }
+        pendingMessage := some testMsg }
     let projected :=
       SeLe4n.Kernel.projectKernelObject
         SeLe4n.Kernel.defaultLabelingContext
@@ -1583,8 +1581,6 @@ def runEnforcementBridgeChecks : IO Unit := do
     | .tcb projTcb =>
         expect "projectKernelObject erases pendingMessage"
           (projTcb.pendingMessage = none)
-        expect "projectKernelObject erases timedOut"
-          (projTcb.timedOut = false)
     | _ => expect "projection preserves TCB tag" false
     IO.println "projectKernelObject TCB-field stripping verified"
 

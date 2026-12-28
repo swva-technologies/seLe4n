@@ -486,14 +486,14 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target finalWord
       have hN : objectNamesSchedContext (.tcb x) ⟨sc.toObjId.word⟩ = true := by
         have hc := SchedContextBinding.scCode_of_scId? hsc
         rw [SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes] at hc
-        simp only [objectNamesSchedContext, Bool.or_eq_true]
+        simp only [objectNamesSchedContext]
         have h0 : x.scBindingScCode ≠ 0 := fun e => by
           unfold TCB.schedContextBinding at hsc
           rw [e] at hsc
           simp [SchedContextBinding.ofCodes, SchedContextBinding.scId?] at hsc
-        exact .inl ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc, h0⟩)
+        exact (SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc, h0⟩
       rw [retireFinalObject_schedContext ec target finalWord st hObjInv hS
-        (schedContextRetirable_false_of_tcbNamed hL.binding hI.donationOwnerValid hL.budgets
+        (schedContextRetirable_false_of_tcbNamed hL.binding hI.donationOwnerValid
           hk hN)]
     | _ =>
       cases hP : (retireFinalObject ec target finalWord st).objects[sc.toObjId]? with
@@ -626,11 +626,11 @@ theorem copyThreadSpaces_stepCovers (e ec : CoreId) (st st' : SystemState)
     (hStep : copyThreadSpaces ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
     stepCovers e st st' ∧ st'.objects.invExt := by
   obtain ⟨tcb, t1, t2, hT, -, -, -, hT1, hI1, hT2, hI2, rfl⟩ := copyThreadSpaces_ok_steps hObjInv hStep
-  have I1 := (threadSlotSet_preserves_ipcInvariantFull ec hObjInv hI hL.budgets hT
+  have I1 := (threadSlotSet_preserves_ipcInvariantFull ec hObjInv hI hT
     TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData).1
   have L1 := threadSlotSet_preserves_schedContextLinkInvariant ec hObjInv hL hT
     TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
-  have I2 := (threadSlotSet_preserves_ipcInvariantFull ec hI1 I1 L1.budgets hT1
+  have I2 := (threadSlotSet_preserves_ipcInvariantFull ec hI1 I1 hT1
     TCB.vspaceRootSlot vrSrc.cnode vrSrc.slot TCB.vspaceRootRights 0).1
   have L2 := threadSlotSet_preserves_schedContextLinkInvariant ec hI1 L1 hT1
     TCB.vspaceRootSlot vrSrc.cnode vrSrc.slot TCB.vspaceRootRights 0
@@ -1561,10 +1561,17 @@ theorem restartThreadOnCore_stepCovers {st st' : SystemState} {vtid : SeLe4n.Val
     {e : CoreId} {sgi : Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
     (hU : Lifecycle.Suspend.restartThreadOnCore st vtid e = .ok (st', sgi)) :
     stepCovers e st st' ∧ st'.objects.invExt := by
-  rcases Lifecycle.Suspend.restartThreadOnCore_cases hU with h | ⟨st1, _, hS, h⟩ | ⟨rfl, _⟩
+  rcases Lifecycle.Suspend.restartThreadOnCore_cases hU with
+    h | ⟨tcb, -, -, -, h | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
   · exact retiredResume_stepCovers hInv h
-  · have h1 := suspendThreadOnCore_stepCovers _ _ _ _ _ hInv hS
+  · have h1 := restartCancel_stepCovers e st vtid tcb hInv
     exact stepCoversInv_trans h1.1 (retiredResume_stepCovers h1.2 h)
+  · have h1 := restartCancel_stepCovers e st vtid tcb hInv
+    exact stepCoversInv_trans h1.1
+      ⟨(retirePendingFaultForResume_keyFrame _ vtid.val h1.2).stepCovers
+        (hRes := by rw [retirePendingFaultForResume_machine])
+        (hBank := banksKeptOffCore_of_eq (by rw [retirePendingFaultForResume_machine])),
+      (retirePendingFaultForResume_keyFrame _ vtid.val h1.2).2.2⟩
   · exact ⟨stepCovers_refl e _, hInv⟩
 
 /-- **Every arm `dispatchCapabilityOnly` routes covers**, on the executing core,

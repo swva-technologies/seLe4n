@@ -13,7 +13,7 @@ import Lean
 # Compiled copies of specifications, for the test executables
 
 A specification the kernel image never runs is `noncomputable`, so the
-compiled library carries only kernel code (WS-KI, `KERNEL_IMAGE_PLAN.md`).
+compiled library carries only kernel code (WS-KI).
 The suites and the harness still evaluate specifications. `test_copy f`
 compiles a copy of `f` here, outside the kernel image, and registers
 `@[csimp] f = TestCopy.f`, proved by `rfl`: code compiled in a module that
@@ -37,11 +37,11 @@ open Lean Meta Elab Command
 /-- The namespace the copies live in. -/
 def copyPrefix : Name := `SeLe4n.Testing.TestCopy
 
-/-- The copy of `n`. -/
-def copyName (n : Name) : Name := copyPrefix ++ n
+/-- The copy of `n`, in the namespace `pfx`. -/
+def copyName (pfx n : Name) : Name := pfx ++ n
 
-/-- The unsafe implementation behind the copy of `n`. -/
-def implName (n : Name) : Name := copyPrefix ++ n ++ `_impl
+/-- The unsafe implementation behind the copy of `n`, in the namespace `pfx`. -/
+def implName (pfx n : Name) : Name := pfx ++ n ++ `_impl
 
 /-- `n`'s body as a function, read from its unfolding equation. -/
 def unfoldBody (n : Name) : MetaM Expr := do
@@ -81,9 +81,9 @@ def blockOf (env : Environment) (n : Name) : List Name :=
 
 mutual
 /-- Copy `n`'s block, after every noncomputable definition its bodies name. -/
-partial def copyBlock (wanted : NameSet) (n : Name) : CoreM Unit := do
+partial def copyBlock (pfx : Name) (wanted : NameSet) (n : Name) : CoreM Unit := do
   let env ← getEnv
-  if env.contains (copyName n) then return
+  if env.contains (copyName pfx n) then return
   let block := blockOf env n
   let bodies ← block.mapM fun m => do
     let b ← (unfoldBody m).run'
@@ -91,13 +91,13 @@ partial def copyBlock (wanted : NameSet) (n : Name) : CoreM Unit := do
   -- the definitions the bodies name, copied first
   for (_, b) in bodies do
     for c in b.getUsedConstants do
-      if !block.contains c && needsCopy (← getEnv) c && !(← getEnv).contains (copyName c) then
+      if !block.contains c && needsCopy (← getEnv) c && !(← getEnv).contains (copyName pfx c) then
         -- a callee whose copy does not compile reads ghost state, which the
         -- compiler erases from its callers as it always did: drop the copy
         let env ← getEnv
         let msgs := (← get).messages
-        let ok ← try copyBlock wanted c; pure true catch _ => pure false
-        let compiled := (IR.findEnvDecl (← getEnv) (implName c)).isSome
+        let ok ← try copyBlock pfx wanted c; pure true catch _ => pure false
+        let compiled := (IR.findEnvDecl (← getEnv) (implName pfx c)).isSome
         if !ok || !compiled || ((← get).messages.hasErrors && !msgs.hasErrors) then
           setEnv env
           modify fun st => { st with messages := msgs }
@@ -105,27 +105,27 @@ partial def copyBlock (wanted : NameSet) (n : Name) : CoreM Unit := do
     let some (.defnInfo d) := (← getEnv).find? m | throwError "test_copy: {m} is no definition"
     let us := d.levelParams.map Level.param
     let b := b.replace fun e => match e with
-      | .const c _ => if block.contains c then some (.const (implName c) us) else none
+      | .const c _ => if block.contains c then some (.const (implName pfx c) us) else none
       | _ => none
-    return ({ name := implName m, levelParams := d.levelParams, type := d.type, value := b,
+    return ({ name := implName pfx m, levelParams := d.levelParams, type := d.type, value := b,
               hints := .opaque, safety := .unsafe } : DefinitionVal)
   addAndCompile (if decls.length == 1 then .defnDecl decls.head! else .mutualDefnDecl decls)
-  for m in block do copyOne m
+  for m in block do copyOne pfx m
 
 /-- The safe copy of `m`, its implementation and its `@[csimp]` equation. -/
-partial def copyOne (m : Name) : CoreM Unit := do
+partial def copyOne (pfx : Name) (m : Name) : CoreM Unit := do
   let some (.defnInfo d) := (← getEnv).find? m | throwError "test_copy: {m} is no definition"
   let us := d.levelParams.map Level.param
   let decl : Declaration := .defnDecl
-    { name := copyName m, levelParams := d.levelParams, type := d.type, value := .const m us,
+    { name := copyName pfx m, levelParams := d.levelParams, type := d.type, value := .const m us,
       hints := .abbrev, safety := .safe }
   addDecl decl
-  match Compiler.implementedByAttr.setParam (← getEnv) (copyName m) (implName m) with
+  match Compiler.implementedByAttr.setParam (← getEnv) (copyName pfx m) (implName pfx m) with
   | .ok env => setEnv env
   | .error e => throwError "test_copy: {m}: {e}"
   compileDecl decl
-  let thm := copyName m ++ `eq
-  let ty ← (mkEq (.const m us) (.const (copyName m) us)).run'
+  let thm := copyName pfx m ++ `eq
+  let ty ← (mkEq (.const m us) (.const (copyName pfx m) us)).run'
   let pf ← (mkEqRefl (.const m us)).run'
   addDecl <| .thmDecl { name := thm, levelParams := d.levelParams, type := ty, value := pf }
   Compiler.CSimp.add thm .global
@@ -133,12 +133,12 @@ end
 
 /-- Copy `n` if its copy compiles; leave nothing behind if it does not (a
 ghost read, or a definition built on one, has nothing to run). -/
-def tryCopy (n : Name) : CoreM Unit := do
-  if (← getEnv).contains (copyName n) then return
+def tryCopy (pfx : Name) (n : Name) : CoreM Unit := do
+  if (← getEnv).contains (copyName pfx n) then return
   let env ← getEnv
   let msgs := (← get).messages
-  let ok ← try copyBlock {} n; pure true catch _ => pure false
-  let compiled := (IR.findEnvDecl (← getEnv) (implName n)).isSome
+  let ok ← try copyBlock pfx {} n; pure true catch _ => pure false
+  let compiled := (IR.findEnvDecl (← getEnv) (implName pfx n)).isSome
   if !ok || !compiled || ((← get).messages.hasErrors && !msgs.hasErrors) then
     setEnv env
     modify fun st => { st with messages := msgs }
@@ -155,6 +155,22 @@ elab "test_copy_all" : command => do
     if needsCopy env n && !n.isInternal then
       unless ← liftTermElabM (Meta.isProp ci.type) do ns := ns.push n
   ns := ns.qsort Name.lt
-  for n in ns do liftCoreM <| tryCopy n
+  for n in ns do liftCoreM <| tryCopy copyPrefix n
 
+/-- The namespace of the copies `test_copy` makes: apart from `copyPrefix`, so a
+module that imports both kinds holds each copy once. -/
+def probeCopyPrefix : Name := `SeLe4n.Testing.ProbeCopy
+
+/-- `test_copy f g …`: the copies of the named definitions alone, for a
+library that cannot link `SeLe4n.Testing.SpecCopies` (the boundary probes,
+whose archive holds only their own modules beside the kernel's).  A name with
+nothing to copy is refused, so the list cannot go stale. -/
+elab "test_copy " ns:ident+ : command => do
+  for n in ns do
+    let c ← liftCoreM <| realizeGlobalConstNoOverload n
+    unless needsCopy (← getEnv) c do
+      throwErrorAt n "test_copy: {c} has a compiled form, so it needs no copy"
+    liftCoreM <| tryCopy probeCopyPrefix c
+    unless (← getEnv).contains (copyName probeCopyPrefix c) do
+      throwErrorAt n "test_copy: no copy of {c} compiles"
 end SeLe4n.Testing.SpecCopy

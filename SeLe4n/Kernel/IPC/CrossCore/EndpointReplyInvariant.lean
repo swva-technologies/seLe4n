@@ -296,8 +296,7 @@ theorem endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
     (st : SystemState)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+    (hObjInv : st.objects.invExt) :
     ipcInvariantFullExceptDonationOwner
       (endpointReplyOnCore replier target msg executingCore st).1 target := by
   rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hObjInv with
@@ -305,7 +304,7 @@ theorem endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner
   · rw [hPre]; exact ipcInvariantFullExceptDonationOwner_of_full target hInv
   · exact ipcInvariantFullExceptDonationOwner_of_objectsAgreeOffSchedulerLinks hAgree.objects
       (endpointReply_preserves_ipcInvariantFullExceptDonationOwner st r1 _ target msg
-        hInv hObjInv hAllBudgetsNone hStep1)
+        hInv hObjInv hStep1)
 
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D (SM6.C closure) / WS-RR RR3.12: the cross-core reply preserves the
@@ -323,15 +322,14 @@ theorem endpointReplyOnCore_preserves_ipcInvariantFull
     (hNoDonationOwnedBy : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB)
       (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.schedContextBinding ≠ .donated scId target)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+      tcb.schedContextBinding ≠ .donated scId target) :
     ipcInvariantFull (endpointReplyOnCore replier target msg executingCore st).1 := by
   rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hObjInv with
     hPre | ⟨r1, hStep1, hAgree⟩
   · rw [hPre]; exact hInv
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
       (endpointReply_preserves_ipcInvariantFull st r1 _ target msg hInv hObjInv
-        hAllBudgetsNone hNoDonationOwnedBy hStep1)
+        hNoDonationOwnedBy hStep1)
 
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D flagship (cross-core reply): `endpointReplyOnCore` preserves
@@ -347,12 +345,11 @@ theorem endpointReplyOnCore_preserves_ipcInvariantFull_perCore
       (scId : SeLe4n.SchedContextId),
       st.objects[tid.toObjId]? = some (.tcb tcb) →
       tcb.schedContextBinding ≠ .donated scId target)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (c : CoreId) :
     ipcInvariantFull_perCore (endpointReplyOnCore replier target msg executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (endpointReplyOnCore_preserves_ipcInvariantFull replier target msg executingCore st
-      (ipcInvariantFull_of_smp hInv) hObjInv hNoDonationOwnedBy hAllBudgetsNone)
+      (ipcInvariantFull_of_smp hInv) hObjInv hNoDonationOwnedBy)
 
 -- ============================================================================
 -- §7  SM6.D: the receive leg's pre-return migration frame
@@ -708,7 +705,6 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -722,7 +718,7 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
       (endpointReceiveDual_preserves_ipcInvariantFull endpointId receiver sender replyId st r1
         hInv hObjInv hRings hStackValid
-        hAllBudgetsNone
+        
       hReplyIdValid hReceiverNotRecv
         (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))
         hStep1)
@@ -740,7 +736,6 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -752,7 +747,7 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
   ipcInvariantFull_perCore_of_full
     (endpointReceiveDualOnCore_preserves_ipcInvariantFull endpointId receiver replyId
       executingCore st (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid
-      hAllBudgetsNone hReplyIdValid hReceiverNotRecv
+      hReplyIdValid hReceiverNotRecv
       hReceiverReady)
 
 -- ============================================================================
@@ -779,8 +774,8 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D transport helper: a post-`consumeCallerReply` TCB lookup pulls back
-to a pre-state TCB agreeing on `ipcState`, `pendingMessage`,
-`pendingReceiveReply`, and `timeoutBudget` (the consume's only TCB write is
+to a pre-state TCB agreeing on `ipcState`, `pendingMessage` and
+`pendingReceiveReply` (the consume's only TCB write is
 the caller's `replyObject := none`). -/
 theorem consumeCallerReply_tcb_fields_backward
     (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
@@ -789,8 +784,7 @@ theorem consumeCallerReply_tcb_fields_backward
     ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.pendingReceiveReply = ty.pendingReceiveReply ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.pendingReceiveReply = ty.pendingReceiveReply := by
   intro s tx hObj
   unfold SystemState.consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
@@ -802,26 +796,25 @@ theorem consumeCallerReply_tcb_fields_backward
       consumeReply_preserves_objects_invExt st st1 rid hObjInv hCons
     have hLeg2 : ∃ t1, st1.objects[s]? = some (.tcb t1) ∧
         tx.ipcState = t1.ipcState ∧ tx.pendingMessage = t1.pendingMessage ∧
-        tx.pendingReceiveReply = t1.pendingReceiveReply ∧
-        tx.timeoutBudget = t1.timeoutBudget := by
+        tx.pendingReceiveReply = t1.pendingReceiveReply := by
       cases hT : st1.getTcb? caller with
       | none =>
         simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
         rw [hStep]
-        exact ⟨tx, hObj, rfl, rfl, rfl, rfl⟩
+        exact ⟨tx, hObj, rfl, rfl, rfl⟩
       | some tcb =>
         simp only [hT] at hStep
         by_cases hs : s = caller.toObjId
         · subst hs
           rw [storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep] at hObj
           obtain rfl := KernelObject.tcb.inj (Option.some.inj hObj)
-          exact ⟨tcb, (getTcb?_eq_some_iff st1 caller tcb).mp hT, rfl, rfl, rfl, rfl⟩
+          exact ⟨tcb, (getTcb?_eq_some_iff st1 caller tcb).mp hT, rfl, rfl, rfl⟩
         · rw [storeObject_objects_ne st1 st' caller.toObjId s _ hs hObjInv1 hStep] at hObj
-          exact ⟨tx, hObj, rfl, rfl, rfl, rfl⟩
-    obtain ⟨t1, hT1, hEq1, hEq2, hEq3, hEq4⟩ := hLeg2
+          exact ⟨tx, hObj, rfl, rfl, rfl⟩
+    obtain ⟨t1, hT1, hEq1, hEq2, hEq3⟩ := hLeg2
     unfold consumeReply at hCons
     cases hGet : st.getReply? rid with
-    | none => rw [hGet] at hCons; cases hCons; exact ⟨t1, hT1, hEq1, hEq2, hEq3, hEq4⟩
+    | none => rw [hGet] at hCons; cases hCons; exact ⟨t1, hT1, hEq1, hEq2, hEq3⟩
     | some r =>
       rw [hGet] at hCons
       by_cases hs : s = rid.toObjId
@@ -829,7 +822,7 @@ theorem consumeCallerReply_tcb_fields_backward
         rw [storeObject_objects_eq st st1 rid.toObjId _ hObjInv hCons] at hT1
         cases hT1
       · rw [storeObject_objects_ne st st1 rid.toObjId s _ hs hObjInv hCons] at hT1
-        exact ⟨t1, hT1, hEq1, hEq2, hEq3, hEq4⟩
+        exact ⟨t1, hT1, hEq1, hEq2, hEq3⟩
 
 open SeLe4n.Model.SystemState in
 /-- **WS-RM (`v0.35.6`)**: the removal's pullback — the splice writes no TCB at
@@ -841,21 +834,19 @@ theorem removeCallerReplyFrame_tcb_fields_backward
     ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.pendingReceiveReply = ty.pendingReceiveReply ∧
-        tx.timeoutBudget = ty.timeoutBudget := by
+        tx.pendingReceiveReply = ty.pendingReceiveReply := by
   intro s tx hObj
   rw [removeCallerReplyFrame_eq] at hStep
-  obtain ⟨ty, hTy, h1, h2, h3, h4⟩ := consumeCallerReply_tcb_fields_backward _ st' caller rid
+  obtain ⟨ty, hTy, h1, h2, h3⟩ := consumeCallerReply_tcb_fields_backward _ st' caller rid
     (cutReplyFrameOutOrSelf_preserves_objects_invExt st rid hObjInv) hStep s tx hObj
-  exact ⟨ty, cutReplyFrameOutOrSelf_tcb_backward st rid hObjInv s ty hTy, h1, h2, h3, h4⟩
+  exact ⟨ty, cutReplyFrameOutOrSelf_tcb_backward st rid hObjInv s ty hTy, h1, h2, h3⟩
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D transport (T1): every TCB observable after `endpointReplyOnCore`
-pulls back to a pre-state TCB agreeing on `pendingReceiveReply` and
-`timeoutBudget`, and is either woken `.ready` or agrees on
+pulls back to a pre-state TCB agreeing on `pendingReceiveReply`, and is either woken `.ready` or agrees on
 `ipcState`/`pendingMessage` too.  This is the lever that carries the receive
 leg's thread-shaped pre-state facts (`hReceiverReady`, `hReceiverNotRecv`,
-`allTimeoutBudgetsNone`, `blockedThreadsPendingMessageConsistent`, the stash
+`blockedThreadsPendingMessageConsistent`, the stash
 clause of `replyIdEstablishFresh`) across the reply leg. -/
 theorem endpointReplyOnCore_tcb_backward
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
@@ -864,14 +855,13 @@ theorem endpointReplyOnCore_tcb_backward
       (endpointReplyOnCore replier target msg executingCore st).1.getTcb? tid = some tcb' →
       ∃ tcb, st.getTcb? tid = some tcb ∧
         tcb'.pendingReceiveReply = tcb.pendingReceiveReply ∧
-        tcb'.timeoutBudget = tcb.timeoutBudget ∧
         (tcb'.ipcState = .ready ∨
           (tcb'.ipcState = tcb.ipcState ∧ tcb'.pendingMessage = tcb.pendingMessage)) := by
   intro tid tcb' hTcb'
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
     hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq] at hTcb'
-    exact ⟨tcb', hTcb', rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩
+    exact ⟨tcb', hTcb', rfl, Or.inr ⟨rfl, rfl⟩⟩
   · rw [hPost] at hTcb'
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
@@ -885,27 +875,25 @@ theorem endpointReplyOnCore_tcb_backward
     · rw [hPostEq] at hTcb'
       have hRaw' := (getTcb?_eq_some_iff _ tid tcb').mp hTcb'
       obtain ⟨tw, hRaw, hE⟩ := hWA.get_tcb' hRaw'
-      obtain ⟨ty, hty, hStash, hBudget, hDisj⟩ :=
+      obtain ⟨ty, hty, hStash, hDisj⟩ :=
         storeTcbIpcStateAndMessage_tcb_backward_fields st st' target .ready (some msg)
           hObjInv hStore' tid.toObjId tw hRaw
       refine ⟨ty, (getTcb?_eq_some_iff st tid ty).mpr hty,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply hE).trans hStash,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget hE).trans hBudget, ?_⟩
+        (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply hE).trans hStash, ?_⟩
       rcases hDisj with rfl | hReady
       · exact Or.inr ⟨TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE, TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage hE⟩
       · exact Or.inl ((TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE).trans hReady)
     · have hInvWake : (wakeThread st' target executingCore).1.objects.invExt :=
         wakeThread_preserves_objects_invExt st' target executingCore hObjInv1
       have hRaw' := (getTcb?_eq_some_iff _ tid tcb').mp hTcb'
-      obtain ⟨t1, hT1, hIpc1, hPend1, hStash1, hBudget1⟩ :=
+      obtain ⟨t1, hT1, hIpc1, hPend1, hStash1⟩ :=
         removeCallerReplyFrame_tcb_fields_backward _ _ target rid hInvWake hCons tid.toObjId tcb' hRaw'
       obtain ⟨tw, hTw, hE⟩ := hWA.get_tcb' hT1
-      obtain ⟨ty, hty, hStash, hBudget, hDisj⟩ :=
+      obtain ⟨ty, hty, hStash, hDisj⟩ :=
         storeTcbIpcStateAndMessage_tcb_backward_fields st st' target .ready (some msg)
           hObjInv hStore' tid.toObjId tw hTw
       refine ⟨ty, (getTcb?_eq_some_iff st tid ty).mpr hty,
-        hStash1.trans ((TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply hE).trans hStash),
-        hBudget1.trans ((TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget hE).trans hBudget), ?_⟩
+        hStash1.trans ((TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply hE).trans hStash), ?_⟩
       rcases hDisj with rfl | hReady
       · exact Or.inr ⟨hIpc1.trans (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE), hPend1.trans (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage hE)⟩
       · exact Or.inl (hIpc1.trans ((TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE).trans hReady))
@@ -1018,7 +1006,7 @@ theorem endpointReplyOnCore_reuse_freshens
   have hStashClause : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB), st1.getTcb? tid = some tcb →
       tcb.pendingReceiveReply ≠ some rid := by
     intro tid t hT hS
-    obtain ⟨ty, hty, hStash, _, _⟩ := endpointReplyOnCore_tcb_backward replier target msg
+    obtain ⟨ty, hty, hStash, _⟩ := endpointReplyOnCore_tcb_backward replier target msg
       executingCore st hObjInv tid t (hPost1 ▸ hT)
     exact hUnstashed tid ty hty (hStash.symm.trans hS)
   refine ⟨?_, hStashClause⟩
@@ -1123,7 +1111,6 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -1132,7 +1119,7 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
     ipcInvariantFull
       (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
   have hBare := endpointReceiveDualOnCore_preserves_ipcInvariantFull endpointId receiver replyId
-    executingCore st hInv hObjInv hRings hStackValid hAllBudgetsNone
+    executingCore st hInv hObjInv hRings hStackValid
       hReplyIdValid hReceiverNotRecv hReceiverReady
   have hBareInv := endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId
     executingCore st hObjInv
@@ -1172,7 +1159,6 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -1183,7 +1169,7 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
       (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull endpointId receiver replyId executingCore st (ipcInvariantFull_of_smp hInv)
-      hObjInv hRings hStackValid hAllBudgetsNone hReplyIdValid
+      hObjInv hRings hStackValid hReplyIdValid
       hReceiverNotRecv hReceiverReady)
 
 -- ============================================================================

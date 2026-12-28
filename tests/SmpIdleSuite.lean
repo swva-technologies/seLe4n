@@ -304,7 +304,7 @@ example (st : SystemState) (c : CoreId) (hR : st.runQueueRefinedOnCore c)
 -- own re-dispatch fallback.)
 example (st stMid st'' : SystemState) (c : CoreId)
     (hBoundary : st.scheduler.domainTimeRemainingOnCore c ≤ 1)
-    (hSched : st.scheduler.domainSchedule ≠ [])
+    (hSched : st.scheduler.domainSchedule.toList ≠ [])
     (hSwitch : switchDomainOnCore st c = .ok stMid)
     (hChoose : chooseThreadEffectiveOnCore stMid c = .ok none)
     (hDisp : idleDispatchableOnCore (saveOutgoingContextOnCore stMid c) c = true)
@@ -315,7 +315,7 @@ example (st stMid st'' : SystemState) (c : CoreId)
 -- PR #880 round 4: single-domain mode is inert — the domain tick provably
 -- cannot perturb scheduling on the RPi5 v1.0.0 default configuration.
 example (st : SystemState) (c : CoreId)
-    (hSched : st.scheduler.domainSchedule = []) :
+    (hSched : st.scheduler.domainSchedule.toList = []) :
     scheduleDomainOnCore st c = .ok st :=
   scheduleDomainOnCore_singleDomain_inert st c hSched
 

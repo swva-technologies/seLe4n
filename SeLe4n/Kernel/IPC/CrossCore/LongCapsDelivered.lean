@@ -244,13 +244,12 @@ write before the delivery changes holds no reference to it across that write. -/
 
 theorem deliverLongCapsFrameWords_eq (capInfo : Nat) (Y : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (t : TCB)
-    (hT : Y.getTcb? r = some t) (hR : t.ipcState = .ready) :
+    (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     deliverLongCapsFrameWords capInfo Y r len s badgeWord badged
         (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
         (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3) =
       deliverLongCapsFrame capInfo Y r layout rf len s badgeWord badged :=
-  deliverLongSendFrameWords_eq Y r layout rf len s badgeWord badged capInfo t hT hR
+  deliverLongSendFrameWords_eq Y r layout rf len s badgeWord badged capInfo
 
 /-- **The in-place long delivery with a report is the specification's stage**
 of the long message with that report, its overflow words read in a state `Y`
@@ -258,11 +257,12 @@ that reads every buffer's words as the delivery's own does. -/
 theorem deliverLongCapsFrame_eq (Z Y : SystemState) (r s : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (capInfo : Nat)
-    (hA : ipcWordReadsAgree Z Y) (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
+    (hA : ipcWordReadsAgree Z Y) (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
+    (hR : ∀ t, Z.getTcb? r = some t → t.ipcState = .ready) :
     deliverLongCapsFrame capInfo Z r layout rf len s badgeWord badged =
       Architecture.stageDeliveredMessage (Z.mapTcbInPlace r (holdMessage
         (longSendMessage layout rf Y s len (SeLe4n.Badge.opt badgeWord badged)))) r capInfo :=
-  deliverLongSendFrame_eq Z Y r s layout rf len badgeWord badged capInfo hA hSize hLen
+  deliverLongSendFrame_eq Z Y r s layout rf len badgeWord badged capInfo hA hSize hLen hR
 
 /-! ## The send -/
 
@@ -328,8 +328,14 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
   simp only [receiveCompleteSlots, clearMessageSlots]
   rw [wakeThread_msg _ _ _ _ _ _ _, wakeThread_msg _ _ _ _ _ _ _]
   dsimp only
+  have hY0 := wakeThread_keepsReady (storeSendRendezvousWith st endpointId r ipcReadyTcb) r core
+    (by
+      unfold storeSendRendezvousWith
+      rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
+      exact mapTcbInPlace_makesReady _ _ _ (fun t => by
+        simp only [ipcReadyTcb, TCB.ipcState_setIpcState]))
   generalize (wakeThread (storeSendRendezvousWith st endpointId r ipcReadyTcb) r core).1 = Y0
-    at hAY0
+    at hAY0 hY0
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0,
     receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st stcb count) (some endpointId)
@@ -349,7 +355,9 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     rf len badgeWord badged s.capInfo
     ((ipcBufferReadsAgree_mapTcbInPlace Y1 r (TCB.withMessageSlots id (fun _ => none) fun _ => 0)
       (fun _ => ⟨rfl, rfl⟩)).words.trans hAY1)
-    hSize hLen).symm
+    hSize hLen (mapTcbInPlace_keepsReady _ _ _ (fun _ => rfl)
+      ((receiveTransferCaps_keepsBindings _ _ _ (KeepsBindings.refl Y0) hT).keepsReady
+        hY0))).symm
 
 /-! ## The call -/
 
@@ -410,7 +418,7 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
-    (hNe : caller ≠ r)
+    (hNe : caller ≠ r) (hRT : st.getTcb? r = some rt)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
@@ -437,8 +445,9 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
   dsimp -failIfUnchanged only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ hNe]
+  have hX := storeCallRendezvousReady_ready_of_tcb st endpointId caller r rt rid core hRT hNe
   generalize storeCallRendezvousReady st endpointId caller r rid core = X
-    at hA
+    at hA hX
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) X
@@ -450,7 +459,8 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
   exact (deliverLongCapsFrame_eq Y1 st r
     caller layout rf len badgeWord badged s.capInfo
     (hAY1)
-    hSize hLen).symm
+    hSize hLen (ipcStateHolds.of_carriesThreads
+      (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl X) hT) hX).forall).symm
 
 /-- **The long call that links no reply and transfers capabilities,
 delivered**: the receiver woken without the message and the caller descheduled
@@ -513,17 +523,14 @@ theorem callNoReplyCaps_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n
     (some endpointId) (capTargetOf st rt) X
   have hAY1 : ipcWordReadsAgree Y1 st :=
     (ipcWordReadsAgree_receiveTransferCaps _ _ _ hT).trans hA.words
-  obtain ⟨t0, hT0, hR0⟩ := hReady
-  obtain ⟨t1, hT1, hS1⟩ := (receiveTransferCaps_carriesThreads _ _ _
-    (CarriesThreads.refl X) hT) r t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT0)
-  have hR1 : t1.ipcState = .ready := (congrArg TCB.ipcState hS1).trans hR0
+  have hR1 := (ipcStateHolds.of_carriesThreads (P := (· = .ready))
+    (receiveTransferCaps_carriesThreads _ _ _ (CarriesThreads.refl X) hT) hReady).forall
   rw [hT]
   simp only [mapStepState]
-  rw [deliverLongCapsFrameWords_eq _ Y1 r layout rf len caller badgeWord badged t1
-      ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1) hR1,
+  rw [deliverLongCapsFrameWords_eq _ Y1 r layout rf len caller badgeWord badged,
     Architecture.stageWokenDelivery_some]
   exact (deliverLongCapsFrame_eq Y1 st r caller layout rf len badgeWord badged s.capInfo
-    hAY1 hSize hLen).symm
+    hAY1 hSize hLen hR1).symm
 
 /-! ## The take of a blocked long sender -/
 

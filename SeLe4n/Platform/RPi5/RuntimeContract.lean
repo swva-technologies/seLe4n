@@ -89,7 +89,7 @@ Device and reserved regions require explicit MMIO adapter calls.
     so the per-core form `registerContextStableCheckOnCore`
     (`RuntimeContractPerCore.lean`) can re-express the contract body against an
     arbitrary `CoreId`.  Pure proof-side `Bool` helper — no runtime/TCB impact. -/
-def budgetSufficientCheck (st' : SystemState) (tcb : TCB) : Bool :=
+@[inline] def budgetSufficientCheck (st' : SystemState) (tcb : TCB) : Bool :=
   match tcb.schedContextBinding with
   | .unbound => true
   | .bound scId | .donated scId _ =>
@@ -109,7 +109,7 @@ def budgetSufficientCheck (st' : SystemState) (tcb : TCB) : Bool :=
     LOW-05 / Y2-B: The pre-state parameter `_st` is retained for signature
     compatibility with the `RuntimeBoundaryContract.registerContextStable` field
     but is not inspected. All checks examine the post-state only. -/
-def registerContextStableCheck (_st st' : SystemState) : Bool :=
+@[inline] def registerContextStableCheck (_st st' : SystemState) : Bool :=
   match (st'.scheduler.currentOnCore bootCoreId) with
   | none => true
   | some tid =>
@@ -130,13 +130,13 @@ def registerContextStableCheck (_st st' : SystemState) : Bool :=
     | none => false
 
 /-- U6-C: Prop-level register context stability predicate. -/
-def registerContextStablePred (st st' : SystemState) : Prop :=
+noncomputable def registerContextStablePred (st st' : SystemState) : Prop :=
   registerContextStableCheck st st' = true
 
 /-- U6-C: Decidability of the strengthened register context stability predicate. -/
-instance registerContextStablePred_decidable (st st' : SystemState) :
+noncomputable instance registerContextStablePred_decidable (st st' : SystemState) :
     Decidable (registerContextStablePred st st') :=
-  inferInstanceAs (Decidable (_ = true))
+  instDecidableEqBool (registerContextStableCheck st st') true
 
 /-- **PR #892 review round 9**: may this state's memory be read at `addr`?
 
@@ -153,15 +153,16 @@ is how it came to be corrected in neither: the production contract and the
 restrictive one are supposed to differ in `registerContextStable` alone, and
 stating their shared field once makes that structural rather than a convention
 to remember. -/
-def rpi5MemoryAccessAllowed (st : SystemState) (addr : SeLe4n.PAddr) : Prop :=
+noncomputable def rpi5MemoryAccessAllowed (st : SystemState) (addr : SeLe4n.PAddr) : Prop :=
   (st.machine.memoryMap.any fun region =>
     region.kind == .ram && region.contains addr) = true
 
-instance rpi5MemoryAccessAllowed_decidable (st : SystemState) (addr : SeLe4n.PAddr) :
+noncomputable instance rpi5MemoryAccessAllowed_decidable (st : SystemState) (addr : SeLe4n.PAddr) :
     Decidable (rpi5MemoryAccessAllowed st addr) :=
-  inferInstanceAs (Decidable (_ = true))
+  instDecidableEqBool
+    (st.machine.memoryMap.any fun region => region.kind == .ram && region.contains addr) true
 
-def rpi5RuntimeContract : RuntimeBoundaryContract :=
+noncomputable def rpi5RuntimeContract : RuntimeBoundaryContract :=
   {
     timerMonotonic := fun st st' => st.machine.timer ≤ st'.machine.timer
     registerContextStable := registerContextStablePred

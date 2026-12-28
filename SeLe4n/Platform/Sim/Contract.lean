@@ -33,8 +33,7 @@ import SeLe4n.Model.Object.Structures
 
 Composed `PlatformBinding` instance for the simulation target. This is the
 platform used by trace harnesses, negative-state suites, and development
-testing. It bundles permissive runtime contracts with trivially-true boot
-and interrupt contracts.
+testing. It bundles trivially-true boot and interrupt contracts.
 
 ## Machine configuration
 
@@ -201,7 +200,6 @@ noncomputable def simSingleCoreMachineConfig : SeLe4n.MachineConfig :=
 noncomputable instance simPlatformBinding : SeLe4n.Platform.PlatformBinding SimPlatform where
   name := "Simulation (permissive)"
   machineConfig := simMachineConfig
-  runtimeContract := simRuntimeContractPermissive
   bootContract := simBootContract
   interruptContract := simInterruptContract
   bootVSpaceRoot := some simBootVSpaceRootEntry
@@ -249,12 +247,10 @@ noncomputable instance simRestrictivePlatformBinding :
     SeLe4n.Platform.PlatformBinding SimRestrictivePlatform where
   name := "Simulation (substantive-restrictive)"
   machineConfig := simMachineConfig
-  runtimeContract := simRuntimeContractSubstantive
   bootContract := simBootContract
   interruptContract := simInterruptContract
   -- WS-RC R3 (DEEP-BOOT-01): same boot VSpaceRoot as the permissive
-  -- sim binding — the boot pipeline doesn't depend on which sim
-  -- runtime contract is in effect.
+  -- sim binding — the boot pipeline reads no runtime contract.
   bootVSpaceRoot := some simBootVSpaceRootEntry
   -- WS-SM SM0.G: same 4-core topology as the permissive sim binding.
   coreCount := 4
@@ -303,7 +299,6 @@ noncomputable instance simSingleCorePlatformBinding :
   -- binding's — a one-PE binding must install a one-PE machine, or the live
   -- affinity path would admit cores the platform does not have.
   machineConfig := simSingleCoreMachineConfig
-  runtimeContract := simRuntimeContractPermissive
   bootContract := simBootContract
   interruptContract := simInterruptContract
   bootVSpaceRoot := some simBootVSpaceRootEntry

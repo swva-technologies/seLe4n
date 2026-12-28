@@ -454,7 +454,7 @@ the full Inactive→Ready transition:
 
 `resumeThreadOnCore st vtid bootCoreId` with an unbound thread (home = `bootCoreId`)
 resumes and reschedules inline on the boot core, with no SGI. -/
-def resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCore : CoreId)
+noncomputable def resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCore : CoreId)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let tid : SeLe4n.ThreadId := vtid.val
   -- AK7-clean: read through the typed `getTcb?` accessor — it returns `none` for
@@ -1056,7 +1056,7 @@ slot alone holds it when the cancel writes it.  Inline: no such record is ever
 built. -/
 @[inline] def waitWords (state object reply : UInt64) : TCB :=
   { tid := ⟨0⟩, priority := ⟨0⟩, domain := ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-    ipcStateCode := state, ipcObjectCode := object, 
+    ipcStateCode := state, ipcObjectCode := object,
     replyObjectCode := reply }
 
 /-- **`cancelIpcBlocking` on the waiting thread's words**: the reply arm reads
@@ -1561,7 +1561,7 @@ theorem cancelledCallerDonation?_cutCancelledCallerHead (st : SystemState)
 the frames above and below, the restore and `reply_unlink` — `cancelIpcBlocking`'s reply arm with nothing
 handed back. -/
 theorem cancelIpcKeepingContexts_reply_arm (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (ep : SeLe4n.ObjId) 
+    (tcb : TCB) (ep : SeLe4n.ObjId)
     (h : tcb.ipcState = .blockedOnReply ep) (hInv : st.objects.invExt) :
     cancelIpcKeepingContexts st tid tcb =
       (consumeReplyLink
@@ -1669,13 +1669,11 @@ theorem releaseRemoveThread_replenishQueueOnCore_ne (st : SystemState) (tid : Se
 -- ============================================================================
 
 /-- D1-F: Clear transient state on a TCB being suspended. Zeroes out the
-pending message and the timeout budget, so the thread is clean when it is
-Inactive.  Its wait links are already `0`: the cancel before it took the
+pending message, so the thread is clean when it is Inactive.  Its wait links are already `0`: the cancel before it took the
 thread off its ring (`WaitRing.removeLinks`). -/
 def clearPendingState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   st.updateTcb tid fun tcb => { tcb with
-    pendingMessage := none
-    timeoutBudget := none }
+    pendingMessage := none }
 
 -- ============================================================================
 -- AN10 residual closure (H1–H4): typed entry-points for lifecycle handlers

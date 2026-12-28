@@ -1163,8 +1163,9 @@ theorem irqHandlerClear {ec : CoreId} {line : Nat} {st st' : SystemState}
   · cases hStep
   exact cspaceDeleteSlotZombie hB hStep
 
-/-- **The thread restart** (seL4 `restart`): a resume, or a suspend then a
-resume, each after the fault retire; or nothing. -/
+/-- **The thread restart** (seL4-MCS `restart`): a resume after the fault
+retire; or `cancelIPC`, the fault retire and a resume that may decline; or
+nothing. -/
 theorem restartThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {executingCore : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
@@ -1172,22 +1173,25 @@ theorem restartThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     (hNI : isIdleThreadId vtid.val = false)
     (h : Lifecycle.Suspend.restartThreadOnCore st vtid executingCore = .ok (st', sgi?)) :
     QueueLabelsFrame st st' := by
-  rcases Lifecycle.Suspend.restartThreadOnCore_cases h with hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
+  rcases Lifecycle.Suspend.restartThreadOnCore_cases h with
+    hRes | ⟨tcb, hT, hA, hB, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
   · have S := retirePendingFaultForResume_runQueueStage st vtid.val
     have hR1 := (S.1.links hInv hRQ).2
     exact (retirePendingFaultForResume st vtid.val hInv).andThen fun h' =>
       resumeThreadOnCore h' hR1 (hHd.retirePendingFaultForResume _ hInv)
         (S.2.1 none hInv hRQ hR1 hD) hRes
-  · have S1 := suspendThreadOnCore_runQueueEntryStage hNI hRings hSus
-    have F1 := suspendThreadOnCore hInv hRings hRQ hD hNI hSus
+  · have S1 := restartCancel_runQueueEntryStage hNI hRings hT hA hB
+    have F1 := restartCancel hInv hRings hT
     have hR1 := (S1.1.links hInv hRQ).2
     have hD1 := S1.2 hInv hRQ hR1 hD
-    have hH1 := suspendThreadOnCore_holdersNameTheirContexts hInv hHd hSus
-    have S2 := retirePendingFaultForResume_runQueueStage st1 vtid.val
+    have hH1 := restartCancel_holdersNameTheirContexts (vtid := vtid) (tcb := tcb) hInv hHd
+    have S2 := retirePendingFaultForResume_runQueueStage (Lifecycle.Suspend.restartCancel st vtid tcb) vtid.val
     have hR2 := (S2.1.links F1.invExt hR1).2
-    exact (F1.andThen fun h' => retirePendingFaultForResume st1 vtid.val h').andThen fun h' =>
+    exact (F1.andThen fun h' => retirePendingFaultForResume _ vtid.val h').andThen fun h' =>
       resumeThreadOnCore h' hR2 (hH1.retirePendingFaultForResume _ F1.invExt)
         (S2.2.1 none F1.invExt hR1 hR2 hD1) hRes
+  · have F1 := restartCancel hInv hRings hT
+    exact F1.andThen fun h' => retirePendingFaultForResume _ vtid.val h'
   · exact refl hInv
 
 end QueueLabelsFrame

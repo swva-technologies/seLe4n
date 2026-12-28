@@ -491,10 +491,6 @@ private theorem default_blockedThreadsPendingMessageConsistent :
     blockedThreadsPendingMessageConsistent (default : SystemState) := by
   intro tid tcb hObj; exact default_objects_absurd hObj
 
-private theorem default_blockedThreadTimeoutConsistent :
-    blockedThreadTimeoutConsistent (default : SystemState) := by
-  intro tid tcb scId hObj; exact default_objects_absurd hObj
-
 private theorem default_donationChainAcyclic :
     donationChainAcyclic (default : SystemState) := by
   intro _ _ _ _ _ _ h; exact default_objects_absurd h
@@ -543,7 +539,6 @@ theorem default_ipcInvariantFull :
     ipcInvariantFull (default : SystemState) :=
   ⟨default_ipcInvariant, default_allPendingMessagesBounded,
    default_badgeWellFormed, default_blockedThreadsPendingMessageConsistent,
-   default_blockedThreadTimeoutConsistent,
    default_donationChainAcyclic, default_donationOwnerValid, default_donationBudgetTransfer,
    default_replyCallerLinkage,
    default_pendingReceiveReplyWellFormed, default_donationOwnerUnique,

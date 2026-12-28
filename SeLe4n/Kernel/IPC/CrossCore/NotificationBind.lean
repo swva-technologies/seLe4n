@@ -39,7 +39,7 @@ bound-delivery path the bound TCB is dequeued from its endpoint
 (`endpointQueueRemoveStep`), delivered the badge, and woken cross-core
 (`wakeThread`, surfacing the optional `.reschedule` SGI); otherwise the unchanged
 cross-core `notificationSignalOnCore` runs. -/
-@[inline] def notificationSignalBoundOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
+@[inline] noncomputable def notificationSignalBoundOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match boundDeliveryTarget? st notificationId with
@@ -196,8 +196,8 @@ preserves the whole IPC bundle.
 
 The bound delivery is `remove; receive-complete; wake`.  The removal is a ring
 write, which keeps every conjunct (`EndpointRingWrite.ipcInvariantFull`); the
-receive-completing store keeps them for a thread with no timeout budget that is
-not blocked on a reply (the delivered thread is blocked receiving); and the wake
+receive-completing store keeps them for a thread that is not blocked on a
+reply (the delivered thread is blocked receiving); and the wake
 of an already-`.ready` thread is object-lookup-invisible.  Every hypothesis is
 the fall-through path's. -/
 theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
@@ -205,15 +205,14 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
     (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt)
-    (hNWC : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
+    (hNWC : waitRingsConsistent st) :
     ipcInvariantFull (notificationSignalBoundOnCore notificationId badge executingCore st).1 := by
   unfold notificationSignalBoundOnCore
   cases hTarget : boundDeliveryTarget? st notificationId with
   | none =>
     simp only
     exact notificationSignalOnCore_preserves_ipcInvariantFull notificationId badge executingCore
-      st hInv hObjInv hNWC hAllBudgetsNone
+      st hInv hObjInv hNWC
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only
@@ -225,12 +224,6 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
       have hW := endpointQueueRemoveStep_ringWrite hRemove
       have hObj1 := (hW.objects hObjInv).1
       have hFull1 := hW.ipcInvariantFull hObjInv hInv
-      have hNoBudget1 : ∀ (tcb : TCB), p.2.objects[t.toObjId]? = some (.tcb tcb) →
-          tcb.timeoutBudget = none := by
-        intro tcb hTcb
-        obtain ⟨t0, h0, e⟩ := hW.tcb_field_backward hObjInv TCB.timeoutBudget
-          (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl) hTcb
-        exact e ▸ hAllBudgetsNone t t0 h0
       have hNotReply1 : ∀ (tcb : TCB), p.2.objects[t.toObjId]? = some (.tcb tcb) →
           ∀ ep, tcb.ipcState ≠ .blockedOnReply ep := by
         intro tcb hTcb ep hEq
@@ -245,7 +238,7 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
       | ok st2 =>
         simp only
         have hFull2 : ipcInvariantFull st2 :=
-          storeTcbSignalBoundWoken_preserves_ipcInvariantFull p.2 st2 t _ hObj1 hNoBudget1
+          storeTcbSignalBoundWoken_preserves_ipcInvariantFull p.2 st2 t _ hObj1
             hNotReply1 hFull1 hStore
         have hObj2 := storeTcbSignalBoundWoken_preserves_objects_invExt p.2 st2 t _ hObj1 hStore
         obtain ⟨tr, hTrGet, hTrReady⟩ :=
@@ -266,13 +259,12 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull_perCore
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt)
     (hNWC : waitRingsConsistent st)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (c : CoreId) :
     ipcInvariantFull_perCore
       (notificationSignalBoundOnCore notificationId badge executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (notificationSignalBoundOnCore_preserves_ipcInvariantFull notificationId badge executingCore
-      st (ipcInvariantFull_of_smp hInv) hObjInv hNWC hAllBudgetsNone)
+      st (ipcInvariantFull_of_smp hInv) hObjInv hNWC)
 
 -- ============================================================================
 -- §5  Bind / unbind invariant preservation
@@ -517,7 +509,7 @@ branch on one fact.
 Relocated for the reason `notificationSignalWriteSet`'s docstring gives: the
 scheduler-domain footprint below is production and the staged
 `InformationFlow/NonInterferenceCrossCore.lean` is not reachable from it. -/
-def notificationSignalBoundWriteSet (st : SystemState) (notificationId : SeLe4n.ObjId) :
+noncomputable def notificationSignalBoundWriteSet (st : SystemState) (notificationId : SeLe4n.ObjId) :
     List CoreId :=
   match boundDeliveryTarget? st notificationId with
   | some (t, _) => [determineTargetCore st t]
@@ -538,7 +530,7 @@ signal is handed: the woken thread's home core where seL4's guard holds
 The wake moves none of the links the guard reads nor the woken thread's home
 core (`notificationSignalBoundOnCore_signalDonationCores_eq`), so the entry state
 names the donation's cores exactly. -/
-def signalWakeDonationCores (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
+noncomputable def signalWakeDonationCores (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
   match signalWokenThread? st n with
   | some t => signalDonationCores st n t
   | none => []

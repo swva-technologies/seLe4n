@@ -489,16 +489,14 @@ end LendInPlace
 section ReceiverFrame
 
 /-- The receiver's frame: the taken caller's inline words, read from its saved
-registers `sRf`, written into the receiver's; its message held where the
-receiver is, unexpectedly, not ready. -/
+registers `sRf`, written into the receiver's.  The receiver has just been made
+ready, so the write's fallback leaves the state as it is. -/
 @[noinline] def writeReceiverMessageFrame (X : SystemState) (receiver : SeLe4n.ThreadId)
     (sRf : SeLe4n.RegisterFile) (sLen : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     SystemState :=
   writeDeliveredFrameIfReady X receiver
     (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sRf sLen badgeWord badged)
-    (fun _ => X.mapTcbInPlace receiver (holdMessage
-      { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout sRf sLen,
-        badge := SeLe4n.Badge.opt badgeWord badged }))
+    (fun _ => X)
 
 end ReceiverFrame
 

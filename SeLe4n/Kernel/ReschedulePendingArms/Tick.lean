@@ -265,84 +265,6 @@ theorem processReplenishmentsDueOnCore_stepCovers (st : SystemState) (c : CoreId
 
 /-! ### The charge's timeout pass -/
 
-/-- The abort of a timed-out thread's IPC moves no key input and no scheduler
-slot: it unlinks the thread from the endpoint queue and rewrites its TCB's IPC
-state, message, timeout budget and return registers. -/
-theorem abortPendingIpcOnEndpoint_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} {isRecvQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : abortPendingIpcOnEndpoint epId isRecvQ tid st = .ok st') : stepCovers e st st' := by
-  refine stepCovers_of_keys_sched ?_ (abortPendingIpcOnEndpoint_scheduler_eq _ _ _ _ _ h)
-    (hRes := congrArg MachineState.residentCode (abortPendingIpcOnEndpoint_machine _ _ _ _ _ h))
-    (hBank := banksKeptOffCore_of_eq (congrArg MachineState.coreRegs (abortPendingIpcOnEndpoint_machine _ _ _ _ _ h)))
-  unfold abortPendingIpcOnEndpoint at h
-  split at h
-  · cases h
-  · rename_i st1 hEQR
-    have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hEQR
-    split at h
-    · cases h
-    · rename_i tcb hLook
-      dsimp only at h
-      split at h
-      · cases h
-      · rename_i hS
-        cases h
-        exact keyInputsEq_trans (endpointQueueRemove_keyInputsEq hInv hEQR)
-          (keyInputsEq_storeObject hInv1 hS (by rw [lookupTcb_some_objects _ _ _ hLook]; rfl))
-
-/-- **A thread's timeout covers**: the abort is object-only, the wake flags the
-core it places on, and the waiter unlink writes no key. -/
-theorem timeoutThread_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} {isRecvQ : Bool}
-    {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
-    {r : SystemState × Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
-    (h : timeoutThread epId isRecvQ tid ec st = .ok r) : stepCovers e st r.1 := by
-  unfold timeoutThread at h
-  split at h
-  · cases h
-  · rename_i st2 hAbort
-    have hA := abortPendingIpcOnEndpoint_stepCovers e hInv hAbort
-    have hI2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    have hW := (wakeThread_stepCovers e st2 tid ec hI2).1
-    cases h
-    exact stepCovers_trans hA hW
-
-/-- **The timeout pass covers**: a fold of thread timeouts, each covering under
-the store invariant, which each keeps. -/
-theorem timeoutBlockedThreads_stepCovers (e : CoreId) (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (ec : CoreId) (hInv : st.objects.invExt) :
-    stepCovers e st (timeoutBlockedThreads st scId ec).1 := by
-  rw [timeoutBlockedThreads_eq_fold]
-  generalize (schedContextTimeoutThreads st scId) = tids
-  suffices H : ∀ (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
-      stepCovers e st acc.1 → acc.1.objects.invExt →
-      stepCovers e st (tids.foldl (timeoutBlockedThreadStep ec) acc).1 from
-    H _ (stepCovers_refl e st) hInv
-  induction tids with
-  | nil => intro acc h _; exact h
-  | cons hd tl ih =>
-    intro acc hC hA
-    rw [List.foldl_cons]
-    obtain ⟨s, errs, sgis⟩ := acc
-    apply ih
-    · simp only [timeoutBlockedThreadStep]
-      split
-      · split
-        · split
-          · rename_i r hT
-            exact stepCovers_trans hC (timeoutThread_stepCovers e hA hT)
-          · exact hC
-        · exact hC
-      · exact hC
-    · simp only [timeoutBlockedThreadStep]
-      split
-      · split
-        · split
-          · rename_i r hT
-            exact timeoutThread_preserves_objects_invExt _ _ _ _ _ _ hA hT
-          · exact hA
-        · exact hA
-      · exact hA
-
 /-! ### The tick -/
 
 /-- A step that keeps the store, every remote `current` slot and every remote
@@ -359,12 +281,6 @@ theorem stepCovers_of_objects_eq {e : CoreId} {pre post : SystemState}
     (budgetEligibleView_eq_of_keyInputsEq hKeys)
     (fun c _ t ht => (hKeys.runCoresAgree.queuedOn c t) ▸ ht) hCur hMono hRes hBank
 
-/-- Writing a core's timeout-error diagnostic covers. -/
-theorem setLastTimeoutErrorsOnCore_stepCovers (e : CoreId) (st : SystemState) (c : CoreId)
-    (v : List TimeoutError) :
-    stepCovers e st { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c v } :=
-  stepCovers_of_objects_eq rfl (fun _ _ => by simp) (fun _ _ h => by simpa using h)
-
 /-- The drain keeps the binding pair. -/
 theorem processReplenishmentsDueOnCore_preserves_bidirectional (st : SystemState) (c : CoreId)
     (now : UInt64) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
@@ -379,19 +295,18 @@ theorem processReplenishmentsDueOnCore_preserves_bidirectional (st : SystemState
         (SystemState.releasePlace_agree s c scId) h.2⟩)
     _ st ⟨hInv, hBi⟩).2
 
-/-- **The prepared state covers**: the diagnostic clear frames every view, slot
-and flag, and the drain covers; the binding pair survives both. -/
+/-- **The prepared state covers**: the drain covers, and the binding pair
+survives it. -/
 theorem timerTickOnCorePrepared_stepCovers (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
     stepCovers c st (timerTickOnCorePrepared st c) ∧
       schedContextBindingBidirectional (timerTickOnCorePrepared st c) := by
   unfold timerTickOnCorePrepared
-  exact ⟨stepCovers_trans (setLastTimeoutErrorsOnCore_stepCovers c st c [])
-      (processReplenishmentsDueOnCore_stepCovers _ c _ hInv hBi),
+  exact ⟨processReplenishmentsDueOnCore_stepCovers _ c _ hInv hBi,
     processReplenishmentsDueOnCore_preserves_bidirectional _ c _ hInv hBi⟩
 
 /-- **The prepared tick state carries `currentBoundHomedOnCore`** (WS-ZA ZA6.3):
-the diagnostic clear and the drain keep core `c`'s current thread, every thread's
+the drain keeps core `c`'s current thread, every thread's
 home and the binding pair, so the thread current on `c` before the tick, homed on
 `c` by the placement invariant (`currentHome`), is homed on `c` after it, and the
 context its binding names names it.  The budget phase's affinity precondition,
@@ -401,8 +316,6 @@ theorem timerTickOnCorePrepared_currentBoundHomedOnCore (st : SystemState) (c : 
     (hBi : schedContextBindingBidirectional st) :
     currentBoundHomedOnCore (timerTickOnCorePrepared st c) c := by
   intro tid tcb hCur hTcb
-  have hInv0 : ({ st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] } :
-      SystemState).objects.invExt := hInv
   have hCur0 : st.scheduler.currentOnCore c = some tid := by
     unfold timerTickOnCorePrepared at hCur
     rw [processReplenishmentsDueOnCore_currentOnCore_eq] at hCur
@@ -410,7 +323,7 @@ theorem timerTickOnCorePrepared_currentBoundHomedOnCore (st : SystemState) (c : 
   obtain ⟨x, hx, -⟩ := hD.currentActive c tid hCur0
   refine ⟨?_, fun scId sc hb hSc => ?_⟩
   · unfold timerTickOnCorePrepared
-    rw [processReplenishmentsDueOnCore_determineTargetCore _ c _ hInv0]
+    rw [processReplenishmentsDueOnCore_determineTargetCore _ c _ hInv]
     exact determineTargetCore_eq_of_homedOn hx (hD.currentHome c tid hCur0)
   · obtain ⟨sc0, hS0, hB0⟩ := (timerTickOnCorePrepared_stepCovers st c hInv hBi).2 tid tcb scId
       ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb) hb
@@ -451,9 +364,7 @@ theorem yieldCharge_requeue_releaseFreeFor {st : SystemState} {c : CoreId}
   spendBudget_requeue_releaseFreeFor _ _ hInv hRef hAff
     (currentBoundHomedOnCore_of_placement st c hD hBi) hc hT hb hSc
 
-/-- **The exhausting charge covers**: the spend and its key hook cover, the
-timeout pass covers, and the diagnostic write and the timeout wakes' flags
-frame every view and slot and only raise flags. -/
+/-- **The exhausting charge covers**: the spend and its key hook cover. -/
 theorem budgetExhaustOnCore_stepCovers (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
@@ -462,12 +373,8 @@ theorem budgetExhaustOnCore_stepCovers (st : SystemState) (c : CoreId)
     (hAway : ∀ c', c' ≠ c → st.scheduler.reschedulePendingOnCore c' = false →
       st.queuedOn c' tid = false) :
     stepCovers c st (budgetExhaustOnCore st c tid tcb.schedKey scId sc hSc ticks) := by
-  obtain ⟨hS, hI⟩ := spendBudgetKeyHook_stepCovers st c tid tcb hTcb scId sc hSc _ ticks hInv hBi
-    hBindId hAway
-  refine stepCovers_trans (stepCovers_trans hS (timeoutBlockedThreads_stepCovers c _ scId c hI)) ?_
-  unfold budgetExhaustOnCore
-  exact stepCovers_of_objects_eq rfl (fun _ _ => by simp)
-    (fun _ _ h => markRescheduleTargets_reschedulePendingOnCore_mono _ _ _ (by simpa using h))
+  exact (spendBudgetKeyHook_stepCovers st c tid tcb hTcb scId sc hSc _ ticks hInv hBi
+    hBindId hAway).1
 
 /-- **The charge covers.**  The unbound decrement writes `timeSlice`, no key
 input; the slice expiry covers; the bound charge that leaves budget keeps the
@@ -551,19 +458,17 @@ theorem scheduleDomainOnCoreState_stepCovers (e : CoreId) (st : SystemState)
   · split
     · have hSw : stepCovers e st (switchDomainOnCoreState st e) ∧
           (switchDomainOnCoreState st e).objects.invExt := by
-        unfold switchDomainOnCoreState
-        split
-        · exact ⟨stepCovers_refl e st, hInv⟩
-        · dsimp only
-          split
-          · exact ⟨stepCovers_refl e st, hInv⟩
-          · refine ⟨stepCovers_trans (requeueOutgoingOnCore_stepCovers e st hInv)
-              (stepCovers_of_objects_eq rfl (fun c hc => ?_) (fun c hc hp => ?_)),
-              requeueOutgoingOnCore_objects_invExt st e hInv⟩
-            · have hne : e ≠ c := Ne.symm hc
-              simp [hne]
-            · have hne : e ≠ c := Ne.symm hc
-              simpa [hne] using hp
+        cases hcase : st.scheduler.domainSchedule.toList with
+        | nil => rw [switchDomainOnCoreState_nil st e hcase]; exact ⟨stepCovers_refl e st, hInv⟩
+        | cons hd tl =>
+          rw [switchDomainOnCoreState_cons st e hd tl hcase]
+          refine ⟨stepCovers_trans (requeueOutgoingOnCore_stepCovers e st hInv)
+            (stepCovers_of_objects_eq rfl (fun c hc => ?_) (fun c hc hp => ?_)),
+            requeueOutgoingOnCore_objects_invExt st e hInv⟩
+          · have hne : e ≠ c := Ne.symm hc
+            simp [hne]
+          · have hne : e ≠ c := Ne.symm hc
+            simpa [hne] using hp
       exact stepCovers_trans hSw.1 (scheduleEffectiveOnCore_stepCovers e _ _ hSw.2
         (scheduleEffectiveOnCore_eq_state _ e))
     · unfold decrementDomainTimeOnCore

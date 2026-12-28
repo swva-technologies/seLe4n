@@ -400,7 +400,7 @@ theorem storeIpcOffRing {st st' : SystemState} {tid : SeLe4n.ThreadId}
     (hIpc : ipc.ringWait? = none) : NtfnFrame st st' := by
   unfold storeTcbIpcStateAndMessage at hS
   obtain ⟨t0, -, hT0, hT1, hO⟩ := modifyTcb_objects hInv hS
-  refine ofTcbWrite hT0 hT1 hO ⟨.inr ⟨?_, hPre t0 hT0⟩, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩
+  refine ofTcbWrite hT0 hT1 hO ⟨.inr ⟨?_, hPre t0 hT0⟩, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩
   rw [TCB.ipcState_setIpcState]; exact hIpc
 
 /-- The pre-receive donation cleanup: a pop frame. -/
@@ -445,7 +445,7 @@ theorem linkCallerReply {st st' : SystemState} {c : SeLe4n.ThreadId} {rid : SeLe
       rw [hT] at h; simp only at h
       split at h
       · exact f1.1.trans (storeTcbOver f1.2 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) h
-          ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)
+          ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)
       · cases h
 
 /-- A thread waiting on no ring before a frame waits on none after it. -/
@@ -602,7 +602,7 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
                       rw [hS4] at hStep; simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
                       obtain ⟨-, rfl⟩ := hStep
                       exact ((F3.trans (NtfnFrame.storeIpcOffRing hI3 hS4 (F3.offRing hOff2) rfl)).parts
-                        hC2).1
+                        hC2)
             · rw [ite_eq_right hGr] at hStep
               cases hS2 : storeTcbIpcStateAndMessage s1 sender .ready none with
               | error => rw [hS2] at hStep; simp at hStep
@@ -612,7 +612,7 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
                 have hI2 := storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ hI1 hS2
                 have hOff2 := offRing_of_storeIpc hI1 hS2 rfl hOff1
                 have F3 := NtfnFrame.updateTcbKeeping (tid := sender) (f := TCB.inactiveAfterCall true)
-                  hI2 (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)
+                  hI2 (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)
                 have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 sender
                   (TCB.inactiveAfterCall true) hI2
                 cases hS4 : storeTcbIpcStateAndMessage (s2.updateTcb sender (TCB.inactiveAfterCall true))
@@ -622,7 +622,7 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
                   rw [hS4] at hStep; simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
                   obtain ⟨-, rfl⟩ := hStep
                   exact ((F3.trans (NtfnFrame.storeIpcOffRing hI3 hS4 (F3.offRing hOff2) rfl)).parts
-                    hC2).1
+                    hC2)
           · rw [ite_eq_right Bool.false_ne_true] at hStep
             cases hS2 : storeTcbIpcStateAndMessage s1 sender .ready none with
             | error => rw [hS2] at hStep; simp at hStep
@@ -645,7 +645,7 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
                 rw [hS4] at hStep; simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
                 obtain ⟨-, rfl⟩ := hStep
                 exact ((F3.trans (NtfnFrame.storeIpcOffRing hI3 hS4 (F3.offRing hOff2) rfl)).parts
-                  hC2).1
+                  hC2)
       | none =>
         rw [hSH] at hStep
         cases hCl : cleanupPreReceiveDonationChecked st receiver with
@@ -656,7 +656,7 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
           have hIC : sC.objects.invExt := by
             rw [← cleanupPreReceiveDonationChecked_ok_eq_cleanup st sC receiver hCl]
             exact cleanupPreReceiveDonation_preserves_objects_invExt st receiver hObjInv
-          have hCC := (FC.parts hRings).1
+          have hCC := (FC.parts hRings)
           cases hE : endpointQueueEnqueue endpointId true receiver sC with
           | error => rw [hE] at hStep; simp at hStep
           | ok s1 =>
@@ -702,7 +702,7 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
                         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hG)
                     refine waitRingsConsistent_removeRunnable_of_waiting (oid := endpointId)
                       ((FR.trans (NtfnFrame.storeTcbOver hIR hTR hSt
-                        ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)).parts hC2).1
+                        ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)).parts hC2)
                       fun x hx => ?_
                     rw [SystemState.getTcb?_eq_some_iff,
                       storeObject_objects_eq _ _ _ _ hIR hSt] at hx
@@ -735,7 +735,7 @@ theorem NtfnFrame.linkServerStashedReply {st st' : SystemState} {c srv : SeLe4n.
       | some sTcb =>
         simp only [hT] at h
         exact F1.trans (NtfnFrame.storeTcbOver hI1 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) h
-          ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)
+          ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)
 
 /-- **WS-WQ WQ2.1: a call keeps the wait rings.**  Meeting a waiting receiver
 pops it off the endpoint's ring and leaves it ready, and the running caller,
@@ -801,7 +801,7 @@ theorem endpointCall_preserves_waitRingsConsistent
                   have R5 := ((linkServerStashedReply_runQueueStage hL).1.links hI4
                     fun c => storeTcbIpcStateAndMessage_runQueueRefinedOnCore hI3 hS4 (R3 c)).2
                   exact waitRingsConsistent_removeRunnable _
-                    (((F3.trans F4).trans (NtfnFrame.linkServerStashedReply hI4 hL)).parts hC2).1
+                    (((F3.trans F4).trans (NtfnFrame.linkServerStashedReply hI4 hL)).parts hC2)
                     (R5 _)
         · cases hPop : endpointQueuePopHead endpointId true st with
           | error => rw [hPop] at hStep; simp at hStep
@@ -833,8 +833,8 @@ theorem endpointCall_preserves_waitRingsConsistent
                   (ensureRunnable_objects_invExt s2 receiver hI2)
                 exact ((NtfnFrame.updateTcbKeeping (tid := caller)
                   (f := TCB.inactiveAfterCall payload.rewindsCaller) hI3
-                  (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)).parts
-                  hC3).1
+                  (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)).parts
+                  hC3)
       | none =>
         rw [hR] at hStep
         cases hE : endpointQueueEnqueue endpointId false caller st with
@@ -1077,10 +1077,8 @@ theorem NtfnFrame.receiveTransferCaps
     have hI : t'.ipcState = t.ipcState := by have := congrArg TCB.ipcState e; exact this
     have hP : t'.ringLinks = t.ringLinks := by have := congrArg TCB.ringLinks e; exact this
     have hN : t'.priority = t.priority := by have := congrArg TCB.priority e; exact this
-    have hB : t'.timeoutBudget = t.timeoutBudget := by
-      have := congrArg TCB.timeoutBudget e; exact this
     have hC : t'.runCoreCode = t.runCoreCode := by have := congrArg TCB.runCoreCode e; exact this
-    exact ⟨.of_eq hI, .of_ringLinks hP hC, hN, hB⟩
+    exact ⟨.of_eq hI, .of_ringLinks hP hC, hN⟩
   refine ⟨fun k o hH => ?_, fun k ty hy => ?_, fun k tx hx => ?_⟩
   · rcases hC k with (e | ⟨cn, cn', h1, h2, -⟩ | ⟨t, t', h1, h2, -⟩) | ⟨-, -, -, ⟨cn, h1⟩, cn', h2⟩
     · rw [e]
@@ -1118,7 +1116,7 @@ theorem endpointSendDualWithCaps_preserves_waitRingsConsistent
     split at hStep
     · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.2]; exact hC1
     · split at hStep
-      · exact ((NtfnFrame.receiveTransferCaps hI1 hStep).parts hC1).1
+      · exact ((NtfnFrame.receiveTransferCaps hI1 hStep).parts hC1)
       · cases hStep
 
 /-- **WS-WQ WQ2.1**: the capability-transferring call keeps the wait rings. -/
@@ -1143,7 +1141,7 @@ theorem endpointCallWithCaps_preserves_waitRingsConsistent
     split at hStep
     · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.2]; exact hC1
     · split at hStep
-      · exact ((NtfnFrame.receiveTransferCaps hI1 hStep).parts hC1).1
+      · exact ((NtfnFrame.receiveTransferCaps hI1 hStep).parts hC1)
       · cases hStep
 
 /-- **WS-WQ WQ2.1**: the capability-transferring receive keeps the wait rings. -/
@@ -1176,7 +1174,7 @@ theorem endpointReceiveDualWithCaps_preserves_waitRingsConsistent
         obtain ⟨sm, s2⟩ := q
         rw [hT] at hStep; simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
         rw [← hStep.2]
-        exact ((NtfnFrame.receiveTransferCaps hI1 hT).parts hC1).1
+        exact ((NtfnFrame.receiveTransferCaps hI1 hT).parts hC1)
 
 /-- WS-WQ WQ3.3: **the wake of a ready thread is a run write**, from a state
 whose run queues are refined. -/
@@ -1365,7 +1363,7 @@ theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
                     split
                     · rename_i s4 hS4
                       exact ((F3.trans (NtfnFrame.storeIpcOffRing hI3 hS4 (F3.offRing hOff2) rfl)).parts
-                        hC2).1
+                        hC2)
                     · exact hRings
           · cases hS2 : storeTcbIpcStateAndMessage s1 sender .ready none with
             | error => exact hRings
@@ -1375,13 +1373,13 @@ theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
               have hI2 := storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ hI1 hS2
               have hOff2 := offRing_of_storeIpc hI1 hS2 rfl hOff1
               have F3 := NtfnFrame.updateTcbKeeping (tid := sender) (f := TCB.inactiveAfterCall true)
-                hI2 (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)
+                hI2 (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)
               have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 sender
                 (TCB.inactiveAfterCall true) hI2
               split
               · rename_i s4 hS4
                 exact ((F3.trans (NtfnFrame.storeIpcOffRing hI3 hS4 (F3.offRing hOff2) rfl)).parts
-                  hC2).1
+                  hC2)
               · exact hRings
         · simp only [Bool.false_eq_true, ↓reduceIte]
           cases hS2 : storeTcbIpcStateAndMessage s1 sender .ready none with
@@ -1398,7 +1396,7 @@ theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
             split
             · rename_i s4 hS4
               exact ((F3.trans (NtfnFrame.storeIpcOffRing hI3 hS4 (F3.offRing hOff2) rfl)).parts
-                hC2).1
+                hC2)
             · exact hRings
     | none =>
       simp only
@@ -1453,7 +1451,7 @@ theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
                     exact hG
                   refine waitRingsConsistent_removeRunnableOnCore_of_waiting (oid := endpointId) _
                     ((FR.trans (NtfnFrame.storeTcbOver hIR hTR hSt
-                      ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)).parts hC2).1
+                      ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)).parts hC2)
                     fun x hx => ?_
                   rw [SystemState.getTcb?_eq_some_iff,
                     storeObject_objects_eq _ _ _ _ hIR hSt] at hx
@@ -1534,7 +1532,7 @@ theorem endpointCallOnCore_preserves_waitRingsConsistent
                 have R5 := ((linkServerStashedReply_runQueueStage hL).1.links hI4
                   fun c => storeTcbIpcStateAndMessage_runQueueRefinedOnCore hI3 hS4 (R3 c)).2
                 exact waitRingsConsistent_removeRunnableOnCore _ _
-                  (((F3.trans F4).trans (NtfnFrame.linkServerStashedReply hI4 hL)).parts hC2).1
+                  (((F3.trans F4).trans (NtfnFrame.linkServerStashedReply hI4 hL)).parts hC2)
                   (R5 _)
       · cases hPop : endpointQueuePopHead endpointId true st with
         | error => exact hRings
@@ -1570,8 +1568,8 @@ theorem endpointCallOnCore_preserves_waitRingsConsistent
                 (wakeThread_preserves_objects_invExt s2 receiver executingCore hI2)
               exact ((NtfnFrame.updateTcbKeeping (tid := caller)
                 (f := TCB.inactiveAfterCall payload.rewindsCaller) hI3
-                (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)).parts
-                hC3).1
+                (fun x => by unfold TCB.inactiveAfterCall; exact ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)).parts
+                hC3)
 
 /-! ## The reply step of a reply-receive
 
@@ -1682,7 +1680,7 @@ theorem NtfnFrame.ofDeliveredFrame (S : SystemState) (p : SeLe4n.ThreadId)
     (fr : Architecture.SyscallReturnFrame) (ws : List Architecture.PhysicalWrite) (hInv : S.objects.invExt) :
     NtfnFrame S (Architecture.recordPhysicalWrites (Architecture.writeDeliveredFrameToTcb S p fr) ws) :=
   (updateTcbKeeping (tid := p) (f := (·.withDeliveredFrame fr)) hInv
-    (fun _ => ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)).trans (ofObjectsEq rfl)
+    (fun _ => ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)).trans (ofObjectsEq rfl)
 
 /-- **The reply-receive's donation pop** (seL4-MCS's `reply_pop`): a pop frame,
 with the returned context settled, or the pop at an unheld head. -/
@@ -1724,14 +1722,14 @@ theorem NtfnFrame.ofAnswerCaller (answer : Option Architecture.FaultReplyOutcome
   | some o =>
     cases o with
     | restart frame =>
-      exact NtfnFrame.updateTcbKeeping (tid := p) hInv (fun _ => ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩)
+      exact NtfnFrame.updateTcbKeeping (tid := p) hInv (fun _ => ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩)
     | abandon =>
       show NtfnFrame S (faultAbandonOnCore S p (faultAbandonCore S p))
       unfold faultAbandonOnCore
       exact (NtfnFrame.of_agreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)
         (SystemState.runDescheduleOnCore_objectsRunStep p (hR _))).trans
         (NtfnFrame.updateTcbKeeping (tid := p)
-          (removeRunnableOnCore_objects_invExt S p _ hInv) (fun _ => ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl, rfl⟩))
+          (removeRunnableOnCore_objects_invExt S p _ hInv) (fun _ => ⟨.refl _, ⟨.of_kept rfl rfl rfl, rfl, rfl⟩, rfl⟩))
 
 /-- **WS-WQ WQ2.1: the receive leg of a reply-receive reads the rings of the
 entry.**  The reply leg, the donation pop, the reply's capability transfer and the
@@ -1754,7 +1752,7 @@ theorem replyRecvAnswerState_waitRingsConsistent
   have F2 := NtfnFrame.receiveTransferCaps hI1 hX'
   have hI2 := replyRecvReplyTransfer_objects_invExt hI1 hX
   exact ⟨(((F1.trans F2).trans (NtfnFrame.ofAnswerCaller answer st1p target xs.capInfo hI2 hR)).parts
-      hRings).1,
+      hRings),
     replyRecvAnswerCaller_preserves_objects_invExt answer st1p target xs.capInfo hI2⟩
 
 /-- **WS-WQ WQ2.1: endpoint bounded wait.**  A thread waiting on an endpoint is
@@ -1879,7 +1877,7 @@ theorem cancelIpcBlocking_preserves_waitRingsConsistent (st : SystemState)
     have n2 := NtfnFrame.restoreToReadyStaging s1 c true tx hI1 hL1 (by rw [hk.1.ringWait?, hW0])
     have n3 := NtfnFrame.consumeReplyLink (Lifecycle.Suspend.restoreToReadyStaging s1 c true) c tcb
       (Lifecycle.Suspend.restoreToReadyStaging_invExt _ c true hI1)
-    exact (((n0.trans n1).trans n2).trans n3).parts hC |>.1
+    exact (((n0.trans n1).trans n2).trans n3).parts hC
 
 -- ============================================================================
 -- WS-WQ WQ3.3: the reply transfer and the after-reply stop keep the rings
@@ -1944,7 +1942,7 @@ theorem endpointReplyCrossCoreDispatch_preserves_waitRingsConsistent
   all_goals first
     | exact hC
     | exact hR1
-    | exact ((NtfnFrame.ofApplyReplyDonationOnCore hI1 hRf1 (by assumption)).parts hR1).1
+    | exact ((NtfnFrame.ofApplyReplyDonationOnCore hI1 hRf1 (by assumption)).parts hR1)
 
 /-- ...and so does its checked spelling. -/
 theorem endpointReplyCrossCoreDispatchChecked_preserves_waitRingsConsistent
@@ -1981,7 +1979,7 @@ theorem faultReplyOnCore_preserves_waitRingsConsistent (replier faulted : SeLe4n
   · exact hC
   · rename_i stR sgi hR
     rw [hR] at hR1 hI1 hRf1
-    exact ((NtfnFrame.ofAnswerCaller (some _) stR faulted 0 hI1 hRf1).parts hR1).1
+    exact ((NtfnFrame.ofAnswerCaller (some _) stR faulted 0 hI1 hRf1).parts hR1)
 
 /-- WS-WQ WQ3.3: **the checked reply transfer keeps the rings**, on both of its
 branches: the fault reply, or the reply dispatch, the capability transfer and
@@ -2027,7 +2025,7 @@ theorem replyTransferOnCoreChecked_preserves_waitRingsConsistent {ctx : Labeling
           have S2 := receiveTransferCaps_runQueueStage hX
           obtain ⟨hI2, hRf2⟩ := S2.1.links hI1 hRf1
           exact ((F2.trans (NtfnFrame.ofAnswerCaller none sX callerTid summary.capInfo hI2
-            hRf2)).parts hE).1
+            hRf2)).parts hE)
 
 /-- WS-WQ WQ3.3: the nothing-received tail keeps the rings: the returned
 context's holder descheduled where it is placed, or kept current. -/
@@ -2042,6 +2040,6 @@ theorem replyRecvNothingReceived_preserves_waitRingsConsistent (c : Concurrency.
     obtain ⟨_, holder⟩ := p
     exact ((descheduleKeepingCurrentOnCore_induct (fun a b => a.runQueueRefined → NtfnFrame a b)
       s holder c (fun _ => .refl _)
-      (fun hR => .of_reach (ReachFieldFrame.descheduleAtPlacement _ _ hR)) hRf).parts hC).1
+      (fun hR => .of_reach (ReachFieldFrame.descheduleAtPlacement _ _ hR)) hRf).parts hC)
 
 end SeLe4n.Kernel

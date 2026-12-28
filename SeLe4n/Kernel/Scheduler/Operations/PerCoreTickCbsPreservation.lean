@@ -240,7 +240,7 @@ theorem timerTickOnCorePrepared_preserves_replenishQueueValidOnCore (st : System
   apply processReplenishmentsDueOnCore_preserves_replenishQueueValidOnCore
   intro c'
   unfold replenishQueueValidOnCore at hValid ⊢
-  simpa only [SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore] using hValid c'
+  simpa only [] using hValid c'
 
 /-- WS-SM SM5.I (item 4, headline): the **live per-core timer tick** preserves
 replenish-queue validity on every core.  The prepared phase preserves it, the SM5.H
@@ -295,72 +295,8 @@ theorem restoreIncomingContext_machine_timer (st : SystemState) (tid : SeLe4n.Th
     (restoreIncomingContext st tid).machine.timer = st.machine.timer := by
   unfold restoreIncomingContext SystemState.getTcb?; split <;> rfl
 
--- WS-OD OD1.4: `endpointQueueRemove_machine` moved to
--- `SeLe4n/Kernel/IPC/DualQueue/Core.lean` and `abortPendingIpcOnEndpoint_machine`
--- to `SeLe4n/Kernel/IPC/Operations/Timeout.lean`, each beside the operation it
--- is about and beside that operation's `_scheduler_eq` sibling.  The cancellation reclaim needs the abort's machine frame and does
--- not import this scheduler module; one home per question is the fix, not a
--- second proof.
-
-/-- WS-SM SM5.I: `timeoutThread` leaves the machine unchanged — every step
-(`endpointQueueRemove`, `storeObject`, `ensureRunnable`) writes only the object store / run queues.  Mirrors
-`timeoutThread_replenishQueueOnCore`. -/
-theorem timeoutThread_machine (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (execCore : CoreId) (st : SystemState)
-    (r : SystemState × Option (CoreId × SgiKind))
-    (h : timeoutThread epId isReceiveQ tid execCore st = .ok r) :
-    r.1.machine = st.machine := by
-  -- WS-OD OD1.2: the removal and the TCB store are the abort's; compose its
-  -- own machine frame rather than re-deriving the case analysis.
-  unfold timeoutThread at h
-  split at h
-  · simp at h
-  · rename_i st2 hAbort
-    have hMach2 : st2.machine = st.machine :=
-      abortPendingIpcOnEndpoint_machine epId isReceiveQ tid st st2 hAbort
-    simp only [Except.ok.injEq] at h
-    subst h
-    rw [wakeThread_state_eq_enqueue, enqueueRunnableOnCore_machineEq]
-    show st2.machine = st.machine
-    rw [hMach2]
-
-/-- WS-SM SM5.I: timing out **all** of a SchedContext's IPC-blocked threads leaves the
-machine unchanged (each step is a `timeoutThread`).  Mirrors
-`timeoutBlockedThreads_replenishQueueOnCore`. -/
-theorem timeoutBlockedThreads_machine (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (execCore : CoreId) :
-    (timeoutBlockedThreads st scId execCore).1.machine = st.machine := by
-  rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
-  suffices hFold : ∀ (tids : List SeLe4n.ThreadId)
-      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
-      (tids.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
-        match acc.1.getTcb? tid with
-        | some tcb =>
-          match tcbBlockingInfo tcb with
-          | some ⟨epId, isReceiveQ⟩ =>
-            match timeoutThread epId isReceiveQ tid execCore acc.1 with
-            | .ok r => (r.1, acc.2.1, acc.2.2 ++ r.2.toList)
-            | .error e => (acc.1, acc.2.1 ++ [⟨tid, e⟩], acc.2.2)
-          | none => (acc.1, acc.2.1, acc.2.2)
-        | none => (acc.1, acc.2.1, acc.2.2)) acc).1.machine = acc.1.machine by
-    exact hFold _ (st, [], [])
-  intro tids
-  induction tids with
-  | nil => intro acc; rfl
-  | cons hd tail ih =>
-    intro acc
-    rw [List.foldl_cons, ih]
-    split
-    · split
-      · split
-        · next r heqTo => exact timeoutThread_machine _ _ hd execCore acc.1 r heqTo
-        · rfl
-      · rfl
-    · rfl
-
 /-- WS-SM SM5.I: the per-core budget tick leaves the machine unchanged — every
-branch writes only the object store / scheduler slots (the bound-exhausted branch's
-`timeoutBlockedThreads` is machine-framed). -/
+branch writes only the object store / scheduler slots. -/
 theorem timerTickBudgetOnCore_machine (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (st' : SystemState) (b : Bool)
     {hW : st.getTcb? tid = some tcb}
@@ -377,10 +313,10 @@ theorem timerTickBudgetOnCore_machine (st : SystemState) (c : CoreId) (tid : SeL
     -- bound and donated: identical structure (getSchedContext? then the budget `if`)
     split at hStep
     · split at hStep
-      · -- budget exhausted (the `timeoutBlockedThreads` machine-frame closes it)
+      · -- budget exhausted
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨hst, _⟩ := hStep; subst hst
-        simp [timeoutBlockedThreads_machine, replenishOnCore]
+        simp [replenishOnCore]
       · -- budget > 1
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨hst, _⟩ := hStep; subst hst; rfl
@@ -543,7 +479,7 @@ theorem scheduleEffectiveOnCore_preserves_replenishmentPipelineOrderOnCore
   rw [scheduleEffectiveOnCore_machine_timer st c st' hStep]
   exact hPipe pair hMem
 
-/-- WS-SM SM5.I: the prepared (clear + replenishment) phase preserves pipeline-order. -/
+/-- WS-SM SM5.I: the prepared (replenishment) phase preserves pipeline-order. -/
 theorem timerTickOnCorePrepared_preserves_replenishmentPipelineOrderOnCore
     (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
     (hPipe : ∀ c', replenishmentPipelineOrderOnCore st c') :
@@ -552,7 +488,6 @@ theorem timerTickOnCorePrepared_preserves_replenishmentPipelineOrderOnCore
   refine processReplenishmentsDueOnCore_preserves_replenishmentPipelineOrderOnCore _ c _ hInv
     (Nat.le_refl _) ?_
   intro c' pair hMem
-  simp only [SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore] at hMem
   exact hPipe c' pair hMem
 
 
@@ -870,35 +805,31 @@ domain scheduler slots. -/
 theorem switchDomainOnCore_replenishQueueOnCore (st : SystemState) (c : CoreId)
     (st' : SystemState) (c' : CoreId) (h : switchDomainOnCore st c = .ok st') :
     st'.scheduler.replenishQueueOnCore c' = st.scheduler.replenishQueueOnCore c' := by
-  unfold switchDomainOnCore at h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => rw [hcase] at h; simp only [Except.ok.injEq] at h; subst h; rfl
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]
   | cons hd tl =>
-    rw [hcase] at h; dsimp only at h
-    split at h
-    · simp at h
-    · simp only [Except.ok.injEq] at h; subst h
-      simp only [SchedulerState.setDomainScheduleIndexOnCore_replenishQueueOnCore,
-        SchedulerState.setDomainTimeRemainingOnCore_replenishQueueOnCore,
-        SchedulerState.setActiveDomainOnCore_replenishQueueOnCore,
-        SchedulerState.setCurrentOnCore_replenishQueueOnCore]
-      obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler st c
-      rw [hE]; simp
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    simp only [SchedulerState.setDomainScheduleIndexOnCore_replenishQueueOnCore,
+      SchedulerState.setDomainTimeRemainingOnCore_replenishQueueOnCore,
+      SchedulerState.setActiveDomainOnCore_replenishQueueOnCore,
+      SchedulerState.setCurrentOnCore_replenishQueueOnCore]
+    obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler st c
+    rw [hE]; simp
 
 /-- WS-SM (PR #880 round 4): `switchDomainOnCore` leaves the machine (and so
 the shared clock) unchanged — its only object write is the context save. -/
 theorem switchDomainOnCore_machine (st : SystemState) (c : CoreId)
     (st' : SystemState) (h : switchDomainOnCore st c = .ok st') :
     st'.machine = st.machine := by
-  unfold switchDomainOnCore at h
-  cases hcase : st.scheduler.domainSchedule with
-  | nil => rw [hcase] at h; simp only [Except.ok.injEq] at h; subst h; rfl
+  rw [switchDomainOnCore_eq_state] at h
+  cases h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil _ _ hcase]
   | cons hd tl =>
-    rw [hcase] at h; dsimp only at h
-    split at h
-    · simp at h
-    · simp only [Except.ok.injEq] at h; subst h
-      exact (requeueOutgoingOnCore_machine st c).trans (saveOutgoingContextOnCore_machine st c)
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    exact (requeueOutgoingOnCore_machine st c).trans (saveOutgoingContextOnCore_machine st c)
 
 /-- **WS-RR RR7.39 (frame)**: the domain tick never touches any core's replenish
 queue.
@@ -968,13 +899,8 @@ theorem timerTickOnCore_establishes_replenishmentPipelineOrderOnCore_self
   have hPrepSelf : replenishmentPipelineOrderOnCore (timerTickOnCorePrepared st c) c := by
     intro pair hMem
     rw [timerTickOnCorePrepared_machine_eq]
-    let st0 : SystemState := { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c [] }
-    have hA : SystemState.releaseStateAgree st0 st := .of_objects_eq rfl rfl
-    have hQ : st0.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c :=
-      hA.replenishQueueOnCore c
-    refine drainDueOnCore_establishes c st.machine.timer _ st0 (hA.refined hRef) hInv
-      (by unfold replenishQueueValidOnCore; rw [hQ]; exact hValid) ?_ pair hMem
-    rw [((hA.refined hRef) c).count]
+    refine drainDueOnCore_establishes c st.machine.timer _ st hRef hInv hValid ?_ pair hMem
+    rw [(hRef c).count]
     exact List.length_filter_le _ _
   have hInvP : (timerTickOnCorePrepared st c).objects.invExt :=
     processReplenishmentsDueOnCore_preserves_objects_invExt _ c _ hInv

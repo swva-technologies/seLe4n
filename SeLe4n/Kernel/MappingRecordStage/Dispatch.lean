@@ -526,12 +526,14 @@ theorem dispatchCapabilityOnly_mappingStage
               simp only [hRes] at hStep
               cases hStep
               rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
-                hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
+                hRes | ⟨tcb, -, -, -, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
               · exact (retirePendingFaultForResume_mappingStage st vtid.val).trans
                   (resumeThreadOnCore_mappingStage hRes)
-              · exact (suspendThreadOnCore_mappingStage hSus).trans
-                  ((retirePendingFaultForResume_mappingStage st1 vtid.val).trans
+              · exact (restartCancel_mappingStage st vtid tcb).trans
+                  ((retirePendingFaultForResume_mappingStage _ vtid.val).trans
                     (resumeThreadOnCore_mappingStage hRes))
+              · exact (restartCancel_mappingStage st vtid tcb).trans
+                  (retirePendingFaultForResume_mappingStage _ vtid.val)
               · exact MappingStage.refl _
     all_goals try cases hStep
   case tcbSetPriority =>
