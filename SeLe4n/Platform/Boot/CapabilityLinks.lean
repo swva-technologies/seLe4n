@@ -522,7 +522,7 @@ theorem tabledRange_of_le {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) : tabl
   ite_eq_left h
 
 /-- The pool of the range `r`, which ends below `2 ^ 32` (`bootIdPool`). -/
-def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32)
+noncomputable def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32)
     (hw : 8 * r.2 < USize.size) : ObjIdPool :=
   ObjIdPool.ofRangeWith r.1 r.2 hF hw (bootIdTaken st)
     (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2))
@@ -539,6 +539,87 @@ def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32)
         rw [show d = (ByteArray.mk d).data from rfl, h]
         show #[] ++ _ = _
         exact Array.empty_append)
+
+/-- The free ids of `[base, base + i)` written onto the stack `v` from entry
+`k` up, highest first, with the count of entries written so far: the stack
+`bootFreeIdsInto` builds, written in place word by word, so no id is boxed and
+no list is built (`bootFreeStackInto_eq`). -/
+def bootFreeStackInto (st : SystemState) (base : Nat) {n : Nat} :
+    Nat → Nat → WordVec n → WordVec n × Nat
+  | 0, k, v => (v, k)
+  | i + 1, k, v =>
+    if bootIdTaken st (SeLe4n.ObjId.ofNat (base + i)) then bootFreeStackInto st base i k v
+    else bootFreeStackInto st base i (k + 1) (v.setD k (SeLe4n.ObjId.ofNat (base + i)).word)
+
+/-- Pushing an id onto the ids a stack is built from writes its word at the
+next entry. -/
+theorem stackOf_push {n : Nat} (h : 8 * n < USize.size) (acc : Array SeLe4n.ObjId)
+    (x : SeLe4n.ObjId) :
+    (SeLe4n.Model.stackOf n h acc).setD acc.size x.word = SeLe4n.Model.stackOf n h (acc.push x) := by
+  apply WordVec.ext
+  intro j
+  rw [WordVec.get_setD]
+  unfold SeLe4n.Model.stackOf
+  rw [WordVec.get_ofFn, WordVec.get_ofFn]
+  by_cases hj : acc.size = j.val
+  · rw [ite_eq_left hj]; simp [Array.getD, ← hj]
+  · rw [ite_eq_right hj]
+    by_cases hl : j.val < acc.size
+    · simp [Array.getD, hl, Array.getElem_push_lt hl, Nat.lt_succ_of_lt hl]
+    · have : ¬ j.val < acc.size + 1 := by omega
+      simp [Array.getD, hl, this]
+
+theorem stackOf_empty {n : Nat} (h : 8 * n < USize.size) :
+    SeLe4n.Model.stackOf n h #[] = WordVec.zero n h := by
+  apply WordVec.ext
+  intro j
+  unfold SeLe4n.Model.stackOf
+  rw [WordVec.get_ofFn, WordVec.get_zero]
+  rfl
+
+theorem bootFreeStackInto_eq (st : SystemState) (base : Nat) {n : Nat}
+    (h : 8 * n < USize.size) :
+    ∀ (i : Nat) (acc : Array SeLe4n.ObjId),
+      bootFreeStackInto st base i acc.size (SeLe4n.Model.stackOf n h acc) =
+        (SeLe4n.Model.stackOf n h (bootFreeIdsInto st base i acc),
+          (bootFreeIdsInto st base i acc).size)
+  | 0, acc => by simp [bootFreeStackInto, bootFreeIdsInto]
+  | i + 1, acc => by
+    unfold bootFreeStackInto bootFreeIdsInto
+    by_cases hT : bootIdTaken st (SeLe4n.ObjId.ofNat (base + i)) = true
+    · rw [ite_eq_left hT, ite_eq_left hT]; exact bootFreeStackInto_eq st base h i acc
+    · rw [ite_eq_right hT, ite_eq_right hT, stackOf_push,
+        show acc.size + 1 = (acc.push (SeLe4n.ObjId.ofNat (base + i))).size by simp]
+      exact bootFreeStackInto_eq st base h i _
+
+/-- **The compiled `bootRangePool`**: the stack and its count come from one loop
+over the range writing words in place (`bootFreeStackInto`), where the
+specification builds an array of boxed ids and copies it into the stack through
+a list of indices (`SeLe4n.Model.stackOf`): about two allocations per id. -/
+def bootRangePoolImpl (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32)
+    (hw : 8 * r.2 < USize.size) : ObjIdPool :=
+  let p := bootFreeStackInto st r.1 (min r.2 (2 ^ 64 - r.1)) 0 (WordVec.zero r.2 hw)
+  have hp : p = (SeLe4n.Model.stackOf r.2 hw
+      (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)),
+      (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)).size) := by
+    rw [← bootFreeStackInto_eq st r.1 hw, Array.mkEmpty_eq, stackOf_empty]; rfl
+  { base := r.1
+    size := r.2
+    fits := hF
+    countW := p.2.toUInt32
+    stack := p.1
+    member := bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2)
+    inRange := by rw [hp]; exact (bootRangePool st r hF hw).inRange
+    nodup := by rw [hp]; exact (bootRangePool st r hF hw).nodup
+    memberSize := (bootRangePool st r hF hw).memberSize
+    memberAgrees := by rw [hp]; exact (bootRangePool st r hF hw).memberAgrees }
+
+@[csimp] theorem bootRangePool_eq_impl : @bootRangePool = @bootRangePoolImpl := by
+  funext st r hF hw
+  have hp := bootFreeStackInto_eq st r.1 hw (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)
+  rw [Array.mkEmpty_eq, stackOf_empty, Array.size_empty] at hp
+  unfold bootRangePool ObjIdPool.ofRangeWith bootRangePoolImpl
+  simp only [Array.mkEmpty_eq, hp]
 
 /-- **The boot's pool of the range `r`**: its free ids those no boot object or
 reserved id takes (`bootIdTaken`), the lowest on top, and a byte per id of the
