@@ -998,7 +998,9 @@ theorem untypedRetypeFromCap {tid : SeLe4n.ThreadId} {ec : CoreId}
     QueueLabelsFrame st st' :=
   (untypedRetypeFromCap_chain hReady h).rel (P := fun s => s.objects.invExt)
     (R := fun a b => a.objects.invExt → QueueLabelsFrame a b) (fun _ => refl)
-    (fun h1 h2 hI => (h1 hI).andThen h2)
+    (fun h1 h2 hI => (h1 hI).andThen h2) (fun _ => RetypeResetKeeps.objects_invExt _)
+    (fun _ _ _ _ _ hI => of_frame (RecordsFrame.of_objects_eq hI rfl rfl))
+    (fun {s} src _ _ _ _ idx _ _ _ _ _ _ hI => of_frame (RecordsFrame.setCapFreeIndex s src idx hI))
     (fun hP hF hC => untypedRetypeObject_preserves_objects_invExt hP hF hC)
     (fun hP hF hC _ => untypedRetypeObject hP hF hC)
     (fun {s} _ _ hI => { (refl hI : QueueLabelsFrame s s) with }) hInv hInv

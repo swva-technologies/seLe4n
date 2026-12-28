@@ -708,14 +708,14 @@ def unknownSyscallEntry (coreId esr far : UInt64) : BaseIO Unit :=
 
 /-- **WS-BP BP7.9**: the step the FP/SIMD access entry commits — the lazy switch
 on the core the raw id names, inert for an id that names none. -/
-noncomputable def fpAccessEntryStep (st : SystemState) (coreId : UInt64) (live : Option FpContext) :
+noncomputable def fpAccessEntryStep (st : SystemState) (coreId : UInt64) :
     Architecture.FpAccessOutcome × SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | none => (.inert, st)
   | some c =>
       -- `v0.36.40`: a core another core vacated has no thread to switch FP/SIMD
       -- state for, and dispatches a successor instead of resuming nothing.
-      let res := Architecture.fpAccessOnCore st c live
+      let res := Architecture.fpAccessOnCore st c
       (res.1, CoreDispatch.dispatchVacatedCore res.2 c)
 
 /-- **WS-BP BP7.9**: what the HAL does with the switch's outcome — load the
@@ -746,11 +746,11 @@ theorem applyFpAccessOutcome_ofTag (tag : UInt8) (ctx : FpContext) :
 state** on the core the raw id names (`Architecture.fpAccessOnCore_eq_tagged`):
 what the entry crosses the commit with is the specification's outcome. -/
 theorem fpAccessEntryStep_eq_tagged (st : SystemState) (coreId : UInt64) (c : CoreId)
-    (live : Option FpContext) (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
-    fpAccessEntryStep st coreId live =
-      (Architecture.FpAccessOutcome.ofTag (Architecture.fpAccessTagOnCore st c live)
-          (Architecture.fpLoadedContext (Architecture.fpAccessStateOnCore st c live) c),
-        CoreDispatch.dispatchVacatedCore (Architecture.fpAccessStateOnCore st c live) c) := by
+    (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
+    fpAccessEntryStep st coreId =
+      (Architecture.FpAccessOutcome.ofTag (Architecture.fpAccessTagOnCore st c)
+          (Architecture.fpLoadedContext (Architecture.fpAccessStateOnCore st c) c),
+        CoreDispatch.dispatchVacatedCore (Architecture.fpAccessStateOnCore st c) c) := by
   unfold fpAccessEntryStep
   rw [hc]
   dsimp only
@@ -761,8 +761,9 @@ while its core's trap was armed.
 
 `trap.rs` routes the `fpAccess` class here, inside `with_kernel_entry` and
 behind the per-core readiness gate, having halted on an EL1-origin exception
-first.  It saves the trap frame like every other entry, captures the core's
-registers when they hold a recorded owner's live values, commits the lazy switch,
+first.  It saves the trap frame like every other entry, commits the lazy switch
+(the core has no owner when the trap fires, `Architecture.fpOwner_none_of_trapArmed`,
+so there are no live values to capture),
 loads the context it answers (`.load`) and lifts the trap, and restores what the
 core resumes — the faulting thread, whose `ELR_EL1` still names the FP/SIMD
 instruction, so it re-executes with its own FP state.  On `.retry` nothing is
@@ -793,12 +794,11 @@ def fpAccessEntry (coreId : UInt64) : BaseIO Unit :=
   | none => pure ()
   | some c => do
     let frame ← Platform.FFI.ffiTrapContext
-    let live ← Concurrency.captureOwnedFp coreId
     let (tag, ctx, raised, kind, context, tableBase, asid, code) ←
       Platform.FFI.modifyGetKernelState (fun st0 =>
         let st := Architecture.saveCapturedTrapFrame st0 c frame
-        let tag := Architecture.fpAccessTagOnCore st c live
-        let switched := Architecture.fpAccessStateOnCore st c live
+        let tag := Architecture.fpAccessTagOnCore st c
+        let switched := Architecture.fpAccessStateOnCore st c
         let ctx := Architecture.fpLoadedContext switched c
         let mid := CoreDispatch.dispatchVacatedCore switched c
         let pending := mid.scheduler.reschedulePending
@@ -824,12 +824,11 @@ theorem fpAccessEntry_def (coreId : UInt64) :
         | none => pure ()
         | some c => do
           let frame ← Platform.FFI.ffiTrapContext
-          let live ← Concurrency.captureOwnedFp coreId
           let (tag, ctx, raised, kind, context, tableBase, asid, code) ←
             Platform.FFI.modifyGetKernelState (fun st0 =>
               let st := Architecture.saveCapturedTrapFrame st0 c frame
-              let tag := Architecture.fpAccessTagOnCore st c live
-              let switched := Architecture.fpAccessStateOnCore st c live
+              let tag := Architecture.fpAccessTagOnCore st c
+              let switched := Architecture.fpAccessStateOnCore st c
               let ctx := Architecture.fpLoadedContext switched c
               let mid := CoreDispatch.dispatchVacatedCore switched c
               let pending := mid.scheduler.reschedulePending
@@ -849,30 +848,29 @@ its carries are stated over** — the entry decodes the raw core id once and run
 the per-core forms, which on the core the id names are the raw-id composition
 (`fpAccessEntryState_runQueueEntryStage` and its siblings). -/
 theorem fpAccessEntryCommitted_eq (st0 : SystemState) (coreId : UInt64) (c : CoreId)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext)
-    (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
+    (frame : Option Architecture.InFlightContext) (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
     activateThreadOnCore (CoreDispatch.settleResidencyOnCore
       (CoreDispatch.dispatchVacatedCore (Architecture.fpAccessStateOnCore
-        (Architecture.saveCapturedTrapFrame st0 c frame) c live) c) c) c =
+        (Architecture.saveCapturedTrapFrame st0 c frame) c) c) c) c =
     activateThreadAt (CoreDispatch.settleResidencyAt
-      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st0 coreId frame) coreId live).2
+      (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st0 coreId frame) coreId).2
         coreId) coreId := by
   simp only [Concurrency.saveCapturedTrapFrameAt, CoreDispatch.settleResidencyAt,
-    activateThreadAt, hc, fpAccessEntryStep_eq_tagged _ coreId c live hc]
+    activateThreadAt, hc, fpAccessEntryStep_eq_tagged _ coreId c hc]
 
 /-- **WS-BP BP7.9**: on a core that runs a thread, the FP/SIMD access schedules
 nothing — the step commits no scheduler change, so the core resumes the thread
 that trapped.  (Until `v0.36.40` this was stated for every core, and held only
 because a vacated core was left resuming nothing — see the next theorem.) -/
 theorem fpAccessEntryStep_scheduler (st : SystemState) (coreId : UInt64)
-    (live : Option FpContext) (c : CoreId) (tid : SeLe4n.ThreadId)
+    (c : CoreId) (tid : SeLe4n.ThreadId)
     (hC : Concurrency.coreIdOfUInt64? coreId = some c)
     (hCur : st.scheduler.currentOnCore c = some tid) :
-    (fpAccessEntryStep st coreId live).2.scheduler = st.scheduler := by
+    (fpAccessEntryStep st coreId).2.scheduler = st.scheduler := by
   unfold fpAccessEntryStep
   rw [hC]
   dsimp only
-  have hS := Architecture.fpAccessOnCore_scheduler st c live
+  have hS := Architecture.fpAccessOnCore_scheduler st c
   rw [CoreDispatch.dispatchVacatedCore_of_current _ c tid
     (by rw [hS]; exact hCur)]
   exact hS
@@ -882,15 +880,15 @@ dispatches the core's reschedule — the committed state is the reschedule's, so
 the restore installs a successor rather than nothing, and the trap layer does not
 halt the core. -/
 theorem fpAccessEntryStep_vacated (st st' : SystemState) (coreId : UInt64)
-    (live : Option FpContext) (c : CoreId)
+    (c : CoreId)
     (hC : Concurrency.coreIdOfUInt64? coreId = some c)
     (hVac : st.scheduler.currentOnCore c = none)
     (hR : handleRescheduleSgiOnCore st c = .ok st') :
-    (fpAccessEntryStep st coreId live).2 = st' := by
+    (fpAccessEntryStep st coreId).2 = st' := by
   unfold fpAccessEntryStep
   rw [hC]
   dsimp only
-  have hInert : Architecture.fpAccessOnCore st c live = (.inert, st) := by
+  have hInert : Architecture.fpAccessOnCore st c = (.inert, st) := by
     simp [Architecture.fpAccessOnCore, hVac]
   rw [hInert]
   exact CoreDispatch.dispatchVacatedCore_of_vacated st st' c hVac hR

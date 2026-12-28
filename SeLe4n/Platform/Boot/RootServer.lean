@@ -1776,17 +1776,6 @@ theorem installRootServer_untypedCapAt (config : PlatformConfig) (ist : Intermed
   · rw [ho] at ht; cases ht
     rw [SystemState.getUntyped?_eq_bind, h0] at hu; exact absurd rfl hu
 
-/-- Every capability the stage makes has a zero free index: none is an
-    untyped's. -/
-theorem installRootServer_freeIndexZero (config : PlatformConfig) (ist : IntermediateState)
-    (h : ∀ r c, ist.state.slotCapAt r = some c → c.freeIndex = 0) :
-    ∀ r c, (installRootServer config ist).state.slotCapAt r = some c → c.freeIndex = 0 := by
-  intro r c hc
-  rcases installRootServer_slotCapAt_cases config ist r with e | ⟨-, -, r', c', -, hc', hcap⟩
-  · rw [e] at hc; exact h r c hc
-  · rw [hc] at hc'; cases hc'
-    rcases hcap with ⟨asid, rfl⟩ | rfl | ⟨l, -, -, rfl⟩ <;> rfl
-
 /-- **The stage keeps what the linking reads of the slots**, with its own slots
     listed after the configuration's (`bootLinkOrder`): every slot's
     capability is listed, names a present object, and an untyped's capability

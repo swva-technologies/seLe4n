@@ -193,12 +193,10 @@ theorem tcbsKept_saveCapturedSyscallFrameAt (st : SystemState) (coreId : UInt64)
   · exact tcbsKept_saveCapturedSyscallFrame st _ frame hInv
   · exact tcbsKept.refl st
 
-theorem tcbsKept_fpAccessOnCore (st : SystemState) (c : CoreId) (live : Option FpContext)
-    (hInv : st.objects.invExt) : tcbsKept st (Architecture.fpAccessOnCore st c live).2 := by
+theorem tcbsKept_fpAccessOnCore (st : SystemState) (c : CoreId) :
+    tcbsKept st (Architecture.fpAccessOnCore st c).2 := by
   unfold Architecture.fpAccessOnCore
-  (repeat' split) <;> first
-    | exact tcbsKept.refl st
-    | exact tcbsKept.updateTcb st _ _ hInv
+  (repeat' split) <;> exact tcbsKept.refl st
 
 /-- The residency records and TCBs an entry's save and step keep, off the
 executing core. -/
@@ -390,21 +388,21 @@ theorem unknownSyscallEntryState_preserves_residentsHaveTcbs (lctx : LabelingCon
 
 /-- **The FP/SIMD entry gives every core's resident a TCB.** -/
 theorem fpAccessEntryState_preserves_residentsHaveTcbs (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hT : st.residentsHaveTcbs) :
     (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).2 coreId)
         coreId).residentsHaveTcbs := by
-  have St := fpAccessEntryState_runQueueEntryStage coreId frame live st
+  have St := fpAccessEntryState_runQueueEntryStage coreId frame st
   have hD := St.2 hInv0 hR0 (St.1.links hInv0 hR0).2 hD0
   obtain ⟨hInvS, hRS⟩ := (saveCapturedTrapFrameAt_runQueueStage st coreId frame).1.links hInv0 hR0
   have hSv := tcbsKept_saveCapturedTrapFrameAt st coreId frame hInv0
   have hFp : ∀ c, (Architecture.fpAccessOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) c live).2.objects.invExt := fun c =>
-    ((fpAccessOnCore_runQueueStage _ c live).1.links hInvS hRS).1
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) c).2.objects.invExt := fun c =>
+    ((fpAccessOnCore_runQueueStage _ c).1.links hInvS hRS).1
   have hInvM : (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame)
-      coreId live).2.objects.invExt := by
+      coreId).2.objects.invExt := by
     unfold fpAccessEntryStep
     split
     · exact hInvS
@@ -415,7 +413,7 @@ theorem fpAccessEntryState_preserves_residentsHaveTcbs (coreId : UInt64)
     rw [hc]
     exact residentTcbKeptOffCore_of_save_stepCovers
       (by rw [fpAccessOnCore_residentCode, saveCapturedTrapFrameAt_residentCode])
-      (hSv.trans (tcbsKept_fpAccessOnCore _ c live hInvS))
+      (hSv.trans (tcbsKept_fpAccessOnCore _ c))
       (dispatchVacatedCore_stepCovers c _ (hFp c))
   · intro hc
     unfold fpAccessEntryStep
@@ -535,7 +533,7 @@ theorem bootFromPlatformCheckedStartedFor_residentsHaveTcbs
     ist.state.residentsHaveTcbs := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   refine ResidentsHaveTcbs.of_defaultCodes ?_
-  rw [linkBootCapabilities_machine, installRootServer_machine, installIrqNodes_machine, startInitialThreads_machine _ _ _ hStart]
+  rw [linkBootCapabilities_machine, markBootUntypedsFull_machine, installRootServer_machine, installIrqNodes_machine, startInitialThreads_machine _ _ _ hStart]
   exact bootFromPlatformCheckedWithIdleThreadsFor_ok_residentCode cores config base hBase
 
 end SeLe4n.Platform.Boot

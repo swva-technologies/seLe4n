@@ -1132,7 +1132,11 @@ theorem untypedRetypeFromCap {tid : SeLe4n.ThreadId} {ec : CoreId}
     LendersFrame st st' :=
   (untypedRetypeFromCap_chain hReady h).rel (P := fun s => s.objects.invExt)
     (R := fun a b => a.objects.invExt → LendersFrame a b) (fun _ => refl)
-    (fun h1 h2 hI => (h1 hI).andThen h2)
+    (fun h1 h2 hI => (h1 hI).andThen h2) (fun _ => RetypeResetKeeps.objects_invExt _)
+    (fun _ _ _ _ _ hI => .of_views (contextStackViewsAgree_of_objects (fun _ => rfl) (fun _ => rfl)
+      (fun _ => rfl)) hI)
+    (fun {s} src _ _ _ _ idx _ _ _ _ _ _ hI => .of_kept (chainObjectsKept.storeCNodeWith s _ _ hI)
+      (RecordsFrame.setCapFreeIndex s src idx hI))
     (fun hP hF hC => untypedRetypeObject_preserves_objects_invExt hP hF hC)
     (fun hP hF hC _ => ⟨untypedRetypeObject_linksShrink hP hF hC,
       untypedRetypeObject_preserves_objects_invExt hP hF hC⟩)

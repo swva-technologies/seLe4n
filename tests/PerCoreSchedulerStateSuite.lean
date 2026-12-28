@@ -131,11 +131,11 @@ example (c : CoreId) (q : SeLe4n.Kernel.ReplenishQueue) :
 example (c : CoreId) (d : SeLe4n.DomainId) :
     ((default : SchedulerState).setActiveDomainOnCore c d).activeDomainOnCore c = d :=
   SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self _ c _
-example (c : CoreId) (n : Nat) :
-    ((default : SchedulerState).setDomainTimeRemainingOnCore c n).domainTimeRemainingOnCore c = n :=
+example (c : CoreId) (n : UInt64) :
+    ((default : SchedulerState).setDomainTimeRemainingOnCore c n).domainTimeRemainingOnCore c = n.toNat :=
   SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self _ c _
-example (c : CoreId) (n : Nat) :
-    ((default : SchedulerState).setDomainScheduleIndexOnCore c n).domainScheduleIndexOnCore c = n :=
+example (c : CoreId) (n : UInt64) :
+    ((default : SchedulerState).setDomainScheduleIndexOnCore c n).domainScheduleIndexOnCore c = n.toNat :=
   SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self _ c _
 
 -- SM4.B.phase-2: cross-field frame — writing `current` leaves `runQueue`
@@ -168,10 +168,10 @@ example (s : SchedulerState) (c c' : CoreId) (h : c ≠ c') (v : SeLe4n.DomainId
 -- (the `_self` lemmas) AND frames the untouched fields (the cross-field
 -- lemmas), all through real `@[simp]`-driven reduction of a 3-setter chain.
 example (s : SchedulerState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (d : SeLe4n.DomainId) (n : Nat) (h0 : tid ≠ ⟨0⟩) :
+    (d : SeLe4n.DomainId) (n : UInt64) (h0 : tid ≠ ⟨0⟩) :
     let s' := ((s.setCurrentOnCore c (some tid)).setActiveDomainOnCore c d).setDomainTimeRemainingOnCore c n
     s'.currentOnCore c = some tid ∧ s'.activeDomainOnCore c = d
-      ∧ s'.domainTimeRemainingOnCore c = n
+      ∧ s'.domainTimeRemainingOnCore c = n.toNat
       -- the three untouched per-core fields are framed back to `s`:
       ∧ s'.runQueueOnCore c = s.runQueueOnCore c
       ∧ s'.replenishQueueOnCore c = s.replenishQueueOnCore c

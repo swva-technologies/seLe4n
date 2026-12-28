@@ -246,7 +246,9 @@ private def tph015j_sentinelBootVSpaceObjIdRejected : IO Unit := do
     id := SeLe4n.ObjId.sentinel
     root := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot
     hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant
-    hTranslations := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.hTranslations }
+    hTranslations := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.hTranslations
+    window := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.window
+    hWindow := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.hWindow }
   let cfg : PlatformConfig :=
     { initialObjects := [],
       machineConfig := SeLe4n.defaultMachineConfig
@@ -308,7 +310,13 @@ private def tph015s_kernelRootTableRefused : IO Unit := do
             hTranslations := by
               show SeLe4n.Platform.bootRootTranslationsSafe root
               unfold SeLe4n.Platform.bootRootTranslationsSafe VSpaceRoot.mappings
-              rw [hM]; exact SeLe4n.Platform.Sim.simBootVSpaceRoot_translationsSafe } }
+              rw [hM]; exact SeLe4n.Platform.Sim.simBootVSpaceRoot_translationsSafe
+            window := SeLe4n.Platform.Sim.simBootVSpaceRootEntry.window
+            hWindow := by
+              intro v p perms h
+              unfold VSpaceRoot.mappings at h
+              rw [hM] at h
+              exact SeLe4n.Platform.Sim.simBootVSpaceRootEntry.hWindow v p perms h } }
   expect "TPH-015s the boot refuses a kernel root with a table page, by the boot-safety gate"
     (match bootFromPlatformChecked (cfgOf tabled rfl rfl) with
       | .error e => e == bootVSpaceRootUnsafeBootError
@@ -383,7 +391,9 @@ private def tph015o_asidCollisionRefused : IO Unit := do
               asid := SeLe4n.ASID.ofNat 1 },
             hEpochs := rootWithAsid_epochsVacant (SeLe4n.ASID.ofNat 1)
               SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant
-            hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_translationsSafe } })
+            hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_translationsSafe
+            window := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages
+            hWindow := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_window } })
 
 /-- TPH-015p (WS-BP BP3.2): a configured root on the kernel's ASID is refused
     by the user-root check.  A configured root carrying a mapping cannot be

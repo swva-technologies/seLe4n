@@ -204,16 +204,14 @@ theorem switchDomainOnCoreState_savedRegsKeptExcept (st : SystemState) (c : Core
         (switchDomainOnCoreState st c) ∧
       ∀ t, (switchDomainOnCoreState st c).scheduler.currentOnCore c = some t →
         st.scheduler.currentOnCore c = some t := by
-  unfold switchDomainOnCoreState
-  split
-  · exact ⟨.refl _, fun _ h => h⟩
-  · dsimp only
-    split
-    · exact ⟨.refl _, fun _ h => h⟩
-    · refine ⟨((saveOutgoingContextOnCore_savedRegsKeptExcept st c hInv).trans
-        (.of_runLinks (requeueOutgoingOnCore_objectsAgreeOffRunLinks st c))).trans
-        (.of_objects_eq rfl), fun t h => ?_⟩
-      simp at h
+  cases hcase : st.scheduler.domainSchedule.toList with
+  | nil => rw [switchDomainOnCoreState_nil st c hcase]; exact ⟨.refl _, fun _ h => h⟩
+  | cons hd tl =>
+    rw [switchDomainOnCoreState_cons st c hd tl hcase]
+    refine ⟨((saveOutgoingContextOnCore_savedRegsKeptExcept st c hInv).trans
+      (.of_runLinks (requeueOutgoingOnCore_objectsAgreeOffRunLinks st c))).trans
+      (.of_objects_eq rfl), fun t h => ?_⟩
+    simp at h
 
 /-- **The domain step writes the outgoing thread alone**: the boundary's switch
 saves it, and the scheduling point after it saves the thread current then,

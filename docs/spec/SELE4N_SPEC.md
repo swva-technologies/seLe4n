@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.219` (`lakefile.toml`) |
+| **Package version** | `0.37.222` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 677,710 across 784 Lean files |
-| **Test LoC** | 84,853 across 66 Lean test suites |
-| **Proved declarations** | 26,919 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 683,798 across 794 Lean files |
+| **Test LoC** | 85,083 across 66 Lean test suites |
+| **Proved declarations** | 27,213 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -7647,7 +7647,7 @@ Every kernel object has a decidable well-formedness predicate:
   fifth word, a refused message-info word and an unnamed syscall number each
   take a routed arm that refuses in the state it was handed
   (`RegisterRoutedSyscall.overflowed`, `.shortArgs`, `.refused`;
-  `dispatchOverflowedCheckedR_eq`, `dispatchShortArgsCheckedR_eq`), not the
+  `dispatchOverflowedCheckedR_agrees`, `dispatchShortArgsCheckedR_eq`), not the
   decoded arm, whose `RefusalCarrying.ofKernel` keeps the pre-state alive
   and so copies each table the dispatch writes.  A long form's overflow
   slots lie on slot 0's page and at most the next (`firstPageSlots`); both
@@ -8423,6 +8423,73 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   reads the derivation tree's shape for the reset case
   (`untypedOthersFull_of_childless`, shared with the reset), and the capability
   bundle's preservation reads `untypedStage_authority_noUntypedBelow`.
+- **The reset clears the region, preemptibly** (`v0.37.222`, WS-UC UC8.1):
+  seL4's `resetUntypedCap`.  Before a carve from 0, a retype through a
+  childless RAM capability with a nonzero free index clears the region downward
+  from the free index a chunk at a time, each chunk the part of one physical page
+  below the free index (`untypedResetOffset_withinPage`: no chunk crosses a page,
+  whatever the region's alignment), each
+  chunk one `PhysicalWrite.zeroRange` ledger entry over `[chunk start, free
+  index)`, and stores its progress in the capability's free index
+  (`untypedRetypeReset`, `UntypedRegionReset.lean`).  After
+  `deletePreemptAfter` chunks the call answers `.preempted` with the state the
+  reset reached (`retypeResetPreempted`); the re-issued call resumes from the
+  saved index and carves once it reaches 0.  The boot hands every untyped
+  capability out with its free index at the region's size
+  (`markBootUntypedsFull`, as seL4's `create_untypeds`), so each untyped's
+  first retype clears it; the boot also refuses an untyped whose region ends
+  past `2^64` (`untypedEndsInAddressSpace`) and thread slots holding the wrong
+  kind (`bootThreadSlotsHoldTheirKinds`).  `untypedRegionsCleared` (every RAM
+  untyped region reads zero from each capability's free index up) holds at boot
+  and is kept by the retype, a preempted reset included
+  (`untypedRetypeInvoke_preserves_untypedRegionsCleared`), and every frame a
+  retype makes reads zero (`untypedRetypeInvoke_newFramesZeroed`).  The carve
+  still zeroes each frame, page table and VSpace root it makes until WS-UC
+  UC8.2 proves that every store lands below the free index of each untyped
+  capability covering it and carries the cleared fact across every entry.
+- **The hardware memory and the user store** (`v0.37.222`, WS-UC UC8.2, first
+  part).  The model's own memory sees only the scrub's and the reset's writes;
+  the hardware sees every entry's ledger as well.  The proof-only hardware
+  memory `hwView M st` applies the ledger to `M` in hardware order
+  (`SeLe4n/Kernel/Lifecycle/Invariant/HardwareMemory.lean`), and `hwCleared`
+  says every byte from a covering RAM capability's free index up reads zero
+  there.  The retype keeps it, a preempted reset included
+  (`untypedRetypeInvoke_preserves_hwCleared`), and every frame a retype makes
+  reads zero in it from the cleared fact alone, not from the carve's zeroing
+  (`untypedRetypeInvoke_newFramesZeroedInHardware`).  A user store is a model
+  step (`userStore`, `HardwareRun.lean`): a write through a TLB entry for a
+  writable page.  With the TLB invariant and a quiescent shootdown state its
+  translation is the page tables' (`userStoreTranslation_consistent`, which
+  covers a thread holding a stale entry), so it lands in a mapped writable page
+  and, when no writable mapping covers a required byte
+  (`mappedWritablePagesBelowFreeIndex`), keeps `hwCleared`
+  (`userStore_preserves_hwCleared`).  After boot, with its ledger drained, all
+  of those facts hold (`bootFromPlatformCheckedStartedFor_hwRunStart`).
+  `hwCleared_run` carries `hwCleared` across any run of kernel entries and user
+  stores, and it is **conditional** on two hypotheses, which are not yet
+  proved: **(A)** every entry other than the retype keeps `hwCleared` across
+  the writes it records (no kernel store lands on a required byte, and no entry
+  but the reset newly requires a byte to read zero, `HwEntryObligation`); and
+  **(B)** every entry keeps, at its exit, the TLB invariant, quiescence,
+  `mappedWritablePagesBelowFreeIndex` and the retype's own premises
+  (`HwUserLevel` and the entry's invariant).  A concrete run (a reset, a mapping
+  store, an IPC buffer store and a user store) meets every hypothesis with a
+  byte still required at its end, so the theorem is not vacuous
+  (`HardwareRunWitness.hwRun_hypotheses_satisfiable`).  The carve keeps
+  zeroing until (A) and (B) are proved unconditionally; (B)'s TLB, quiescence
+  and retype-premise carries across every entry are WS-PK's.
+- **No boot untyped over a boot-root page; IPC buffers on their alignment**
+  (`v0.37.222`).  Each boot VSpace root the platform supplies names the
+  window of physical pages it maps (`BootVSpaceRootEntry.window`, every
+  mapping inside it), and `untypedPlacementRespected` refuses an untyped, RAM
+  or device memory alike, that overlaps a page of that window
+  (`untypedClearOfBootRoot`), so no reset or carve can clear or hand out a page
+  the kernel's boot root translates.  The RPi5, QEMU virt and simulator
+  configurations pass the check.  The IPC buffer lookup answers only at its
+  1024-byte alignment (`bufferFrameBase?`), so every buffer word lies inside
+  the buffer's frame.  A page table's clear overwrites its words in place
+  through a bounded copy (`WordArray.overwriteWithin`), which the allocation
+  census accepts by its shape.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
@@ -8986,7 +9053,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   core's registers hold.  The context crosses the Lean boundary **whole, in
   one FFI call each way** (the FFI slice after PR #912): `FpContext` is a
   structure of 66 `UInt64` fields — the 64 vector doublewords, `FPCR`,
-  `FPSR` — handed over by `ffiFpCapture` and staged by `ffiFpStageContext`
+  `FPSR` — handed over by `ffiFpCaptureInto` and staged by `ffiFpStageContext`
   before `ffiFpLoadCommit`, so a capture is one extern call where it was 67
   and a load two where it was 67; the encode/decode round trip is proved
   (`FpContext.ofWords_word`, `FpContext.word_ofWords`,
@@ -8997,10 +9064,26 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `fp_context_of_lean` at the constructor's 536 bytes, halting every PE on
   anything else — one owner for both contexts' shape, `scalar_words_of_lean`),
   and the same cross-language layout test executes it for all 66 words.  EC `0x07` from EL0 is `fpAccessOnCore` (entry
-  `lean_handle_fp_access`): the registers' live values are saved into the
-  recorded owner and the trapping thread's **own** context is loaded
-  (`fpAccessOnCore_load_eq_own_context`); a thread whose live values are on
-  another core retries (`fpAccessOnCore_retry_of_owned_elsewhere`).  Every
+  `lean_handle_fp_access`): it captures nothing.  The trapping thread's **own**
+  context is loaded when the core owns nobody's registers
+  (`fpAccessOnCore_load_eq_own_context`, `fpAccessOnCore_load_ownerFree`); an
+  owner present makes it retry with the state unchanged
+  (`fpAccessOnCore_retry_of_owner`), and so does a thread whose live values are
+  on another core (`fpAccessOnCore_retry_of_owned_elsewhere`).  The owner
+  branch is unreachable, and proved so (`Kernel/Architecture/FpTrapSoundness.lean`):
+  every exit leaves the trap armed only on a core that owns nobody's registers
+  and lifted only on one that owns nobody's or its current thread's
+  (`FpExitSound`; `fpExitSound_release` for the shared tail of every entry,
+  preempted, refused and idle exits included;
+  `bootFromPlatformCheckedStartedFor_fpExitSound` at boot), no other core makes a
+  thread this core's owner (`stepCovers.fpOwnerKept`,
+  `fpOwnerKeptOffCore_fpAccessOnCore`, `fpOwnerKeptOffCore_fpReleaseOnCore`), so
+  the owner is nobody when the trap fires (`fpOwner_none_of_trapArmed`).  At a
+  core's own exit the trap is lifted if and only if the resumed thread owns the
+  registers (`fpReleaseOnCore_owner_iff_lifted`); "owner nobody, trap lifted" arises only
+  from another core's final delete of a thread this core still runs, and the
+  core's next exit arms the trap before any other thread runs there
+  (`restoreCommitKindOnCore_ne_lifted_of_ownerFree`).  Every
   restoring entry releases a switched-out owner between its commit and its
   restore (`fpReleaseOnCore`, `Concurrency.releaseSwitchedFpOwnerOnCore`), and the
   restore lifts the trap exactly while a core resumes its owner
@@ -9009,7 +9092,11 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   this kernel's placement is not fixed by affinity.  The destroy path refuses a
   thread a core's registers still hold (`threadHeldOnSomeCore`).  `FPEN` alone is
   lifted, so SVE and SME stay trapped.  Witness: `tests/FaultHandlingSuite.lean`
-  §4c.
+  §4c, and the heap gate's `fp-domains-*` readings, where the root task and an
+  upper-domain thread alternate on the registers across traps and each access
+  finds its own thread's value in `d0`, never the other's; and `fp-remote-delete`, where a thread that
+  set `d0` on core 1 is deleted from core 0 and the next thread on core 1 traps
+  on its first FP/SIMD access and loads its own fresh context.
 - **The boot starts both initial threads, one per domain** (`v0.36.23`, WS-BP
   BP7.11).  Every configured thread is installed `.Inactive`; the stage after
   the idle enqueue (`bootFromPlatformCheckedStartedFor`,
@@ -13270,6 +13357,26 @@ kernel.  And the observation the bound is about is keyed to the acquisition that
 made it: a core meeting the same lock twice has its second wait reported rather
 than swallowed, which is what distinguishes the enqueue-relative admission step
 from the execution's first one.
+
+#### 11.2.6 Memory the projection does not see: IPC buffer stores
+
+The projection's memory component (`projectMemory`,
+`SeLe4n/Kernel/InformationFlow/Projection.lean`) reads `machine.memory`, and
+the kernel's stores into a thread's IPC buffer never reach that function.
+They are recorded on the physical-write ledger as `PhysicalWrite.storeUserWord`
+(the message words past the registers, `overflowDeliveryWrites`; the badge of a
+transferred capability, `CapTransfer.lean` and `CapTransferInPlace.lean`; an
+error's overflow word, `recordErrorOverflow`), the hardware performs them at
+commit, and the ledger is outside every view (`onCore_pendingPhysicalWrites`,
+`pendingPhysicalWrites_write_preserves_projection`).  So **no non-interference
+theorem today covers a flow through an IPC buffer**: the theorems hold over a
+memory in which those bytes never change.  The flows the arms make are the ones
+their policy gate admits, so no channel is known; what is missing is the proof
+that the bytes a store writes are the bytes the gate admitted, at the address
+the gate admitted.  The proof-only hardware memory of WS-UC UC8.2
+(`hwView`, `SeLe4n/Kernel/Lifecycle/Invariant/HardwareMemory.lean`), which
+applies each entry's ledger in hardware order, is the memory such a proof
+would project.  It is an open proof item of WS-PK (`docs/REGISTERED_DEBT.md`).
 
 ## 12. Licensing and Third-Party Attribution
 

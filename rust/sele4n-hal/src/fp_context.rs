@@ -152,7 +152,7 @@ fn core_index() -> usize {
 
 /// **WS-BP BP7.9**: save the executing PE's live FP/SIMD registers into its
 /// capture buffer, arming the trap, and hand the buffer's words over — the
-/// whole context in one call (`Platform.FFI.ffiFpCapture`).  On the host there
+/// whole context in one call (`Platform.FFI.ffiFpCaptureInto`).  On the host there
 /// are no registers to save, so the answer is the buffer as it stands.
 #[must_use]
 pub fn capture() -> FpContextWords {
