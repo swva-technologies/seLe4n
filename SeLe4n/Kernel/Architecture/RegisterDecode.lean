@@ -1351,15 +1351,10 @@ theorem msgLengthWord_le (w : UInt64) : (msgLengthWord w).toNat ≤ 120 := by
   · rename_i h; exact UInt64.le_iff_toNat_le.mp h
   · decide
 
-/-- A non-zero length word less one is its number less one, below `2 ^ 62`. -/
-theorem msgLengthWord_pred_toNat (lw : UInt64) (h0 : lw ≠ 0) : (lw - 1).toNat = lw.toNat - 1 := by
-  have h0' : lw.toNat ≠ 0 := fun h => h0 (UInt64.toNat_inj.mp (by simpa using h))
-  rw [UInt64.toNat_sub_of_le lw 1 (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
-  simp
-
+/-- A non-zero length word less one is below `2 ^ 62`. -/
 theorem msgLengthWord_pred_lt (lw : UInt64) (hlw : lw.toNat ≤ 120) (h0 : lw ≠ 0) :
     (lw - 1).toNat < 2 ^ 62 := by
-  rw [msgLengthWord_pred_toNat lw h0]; omega
+  rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one h0]; omega
 
 /-- `routedLongTail` with its five-word test read off the length word: one
 word past the inline registers is the word less one, converted
@@ -1389,7 +1384,7 @@ theorem routedLongTailW_eq (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 12
     · by_cases h0 : lw = 0
       · subst h0
         simp
-      · simp only [h0, dite_false, wordToNatBounded_eq, msgLengthWord_pred_toNat lw h0]
+      · simp only [h0, dite_false, wordToNatBounded_eq, SeLe4n.Model.SlotOccupancy.toNat_sub_one h0]
         have h0' : lw.toNat ≠ 0 := fun h => h0 (UInt64.toNat_inj.mp (by simpa using h))
         have e : (lw.toNat - 1 = size) ↔ (lw.toNat = size + 1) := by omega
         simp only [e]

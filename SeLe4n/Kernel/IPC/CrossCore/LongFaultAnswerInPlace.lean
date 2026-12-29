@@ -41,7 +41,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 replier `s`'s message, its inline register below four and its IPC-buffer
 overflow slot past them, read in `X`.  Out of line, reading `X` borrowed, so it
 returns a bare machine word and the state is not held across the restart. -/
-@[noinline] def faultReplyWordLong (X : @& SystemState) (s : SeLe4n.ThreadId)
+@[noinline] noncomputable def faultReplyWordLong (X : @& SystemState) (s : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len i : Nat) (fallback : UInt64) : UInt64 :=
   if i < len then
     (if i < 4 then Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf i

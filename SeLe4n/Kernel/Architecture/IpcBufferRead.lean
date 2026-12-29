@@ -92,7 +92,7 @@ def ipcBufferOverflowBaseWord : Nat := 1 + 4
 `i`-th extra capability (seL4's `getExtraCPtr`, read by `lookupExtraCaps`);
 on a delivery, where the kernel writes the badge of the `i`-th extra
 capability it unwrapped (seL4's `setExtraBadge`). -/
-def ipcBufferCapsOrBadgesWord (i : Nat) : Nat := maxOverflowSlots + 1 + i
+@[inline] def ipcBufferCapsOrBadgesWord (i : Nat) : Nat := maxOverflowSlots + 1 + i
 
 /-- The `receiveCNode` word: the CNode capability, in the receiver's CSpace,
 its receive slot is addressed in. -/

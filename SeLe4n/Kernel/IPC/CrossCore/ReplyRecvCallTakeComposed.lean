@@ -1401,7 +1401,7 @@ theorem performFaultAnswerW_eq (X : SystemState) (c : SeLe4n.ThreadId) (kind lab
 
 /-- Reply word `i` of a long fault reply, its inline words given as the four
 `m0`..`m3` (`faultReplyWordLong` with the replier's registers read once). -/
-@[noinline] def faultReplyWordLongW (X : @& SystemState) (s : SeLe4n.ThreadId) (len i : Nat)
+@[noinline] noncomputable def faultReplyWordLongW (X : @& SystemState) (s : SeLe4n.ThreadId) (len i : Nat)
     (fallback m0 m1 m2 m3 : UInt64) : UInt64 :=
   if i < len then (if i < 4 then replyInlineWord m0 m1 m2 m3 i else overflowWordAt X s (i - 4))
   else fallback
