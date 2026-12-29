@@ -1912,6 +1912,23 @@ const TCB_BIND_NOTIFICATION: u64 = 26;
 const TCB_UNBIND_NOTIFICATION: u64 = 27;
 #[cfg(feature = "hw_target")]
 const VSPACE_UNIFY_INSTRUCTION: u64 = 29;
+/// WS-SX SX77.1's cache maintenance operations (`sele4n_types::SyscallId`).
+#[cfg(feature = "hw_target")]
+const VSPACE_CLEAN_DATA: u64 = 51;
+#[cfg(feature = "hw_target")]
+const VSPACE_INVALIDATE_DATA: u64 = 52;
+#[cfg(feature = "hw_target")]
+const VSPACE_CLEAN_INVALIDATE_DATA: u64 = 53;
+#[cfg(feature = "hw_target")]
+const PAGE_CLEAN_DATA: u64 = 54;
+#[cfg(feature = "hw_target")]
+const PAGE_INVALIDATE_DATA: u64 = 55;
+#[cfg(feature = "hw_target")]
+const PAGE_CLEAN_INVALIDATE_DATA: u64 = 56;
+#[cfg(feature = "hw_target")]
+const PAGE_UNIFY_INSTRUCTION: u64 = 57;
+#[cfg(feature = "hw_target")]
+const PAGE_GET_ADDRESS: u64 = 58;
 #[cfg(feature = "hw_target")]
 const CSPACE_REVOKE: u64 = 35;
 #[cfg(feature = "hw_target")]
@@ -4753,6 +4770,50 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             VSPACE_CAP,
             [FRAME_VADDR + (1 << 21), FRAME_VADDR + (1 << 21) + 64, 0, 0],
         ),
+        // WS-SX SX77.1: seL4's three data maintenance operations of the
+        // VSpace root on the same range, the mapping writable, so the
+        // invalidates are admitted as well (seL4 refuses them only on a
+        // mapping without the write right).
+        invocation(
+            "vspace-clean-data",
+            VSPACE_CLEAN_DATA,
+            VSPACE_CAP,
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
+        ),
+        invocation(
+            "vspace-invalidate-data",
+            VSPACE_INVALIDATE_DATA,
+            VSPACE_CAP,
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
+        ),
+        invocation(
+            "vspace-clean-invalidate-data",
+            VSPACE_CLEAN_INVALIDATE_DATA,
+            VSPACE_CAP,
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
+        ),
+        // The frame's own four, on offsets `[start, end)` into the mapped
+        // frame (seL4's `decodeARMFrameInvocation`), and its address.
+        invocation("page-clean-data", PAGE_CLEAN_DATA, FRAME_CAP, [0, 64, 0, 0]),
+        invocation(
+            "page-invalidate-data",
+            PAGE_INVALIDATE_DATA,
+            FRAME_CAP,
+            [0, 64, 0, 0],
+        ),
+        invocation(
+            "page-clean-invalidate-data",
+            PAGE_CLEAN_INVALIDATE_DATA,
+            FRAME_CAP,
+            [0, 64, 0, 0],
+        ),
+        invocation(
+            "page-unify-instruction",
+            PAGE_UNIFY_INSTRUCTION,
+            FRAME_CAP,
+            [0, 64, 0, 0],
+        ),
+        invocation("page-get-address", PAGE_GET_ADDRESS, FRAME_CAP, [0; 4]),
         // WS-SX SX44: Page_Map masks the mapping's rights by the frame
         // capability's, as seL4's `maskVMRights` does, and refuses none: a
         // read-only copy asked for a writable mapping maps the page read-only,
@@ -5224,6 +5285,13 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             VSPACE_CAP,
             1,
         ),
+        truncated("vspace-clean-data-short", VSPACE_CLEAN_DATA, VSPACE_CAP, 1),
+        truncated("vspace-invalidate-data-short", VSPACE_INVALIDATE_DATA, VSPACE_CAP, 1),
+        truncated("vspace-clean-invalidate-data-short", VSPACE_CLEAN_INVALIDATE_DATA, VSPACE_CAP, 1),
+        truncated("page-clean-data-short", PAGE_CLEAN_DATA, FRAME_CAP, 1),
+        truncated("page-invalidate-data-short", PAGE_INVALIDATE_DATA, FRAME_CAP, 1),
+        truncated("page-clean-invalidate-data-short", PAGE_CLEAN_INVALIDATE_DATA, FRAME_CAP, 1),
+        truncated("page-unify-instruction-short", PAGE_UNIFY_INSTRUCTION, FRAME_CAP, 1),
         truncated(
             "page-table-map-short",
             PAGE_TABLE_MAP,
