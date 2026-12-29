@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-1iciw6",
-      "commit_sha": "6d4fcb58e177934c0d31d98ce940366a219006c6",
-      "tree_sha": "104b8b800fb9ec766f12d22d49412a4b495c1e85",
-      "committed_at_utc": "2026-12-28T21:33:06+00:00"
+      "branch": "claude/project-thread-mheg1k",
+      "commit_sha": "7dba66ff2117f05ad22fe1a59fa9659022cd6b9d",
+      "tree_sha": "78691f61721238c6c876379416b09c69e0986751",
+      "committed_at_utc": "2026-12-29T02:24:52+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "ad89abeb4ae849e287d9a1d1d9dc47e1c6015efb834c2881e5020685b990758d"
+    "source_digest": "293d66e6d7a065bad8310b92650930072685b16cc1658945a3a64bf7b7351853"
   },
   "summary": {
-    "module_count": 894,
-    "declaration_count": 42335
+    "module_count": 896,
+    "declaration_count": 42363
   },
   "readme_sync": {
     "version": "0.37.234",
     "lean_toolchain": "v4.37.1",
-    "production_files": 828,
-    "production_loc": 694731,
+    "production_files": 830,
+    "production_loc": 695097,
     "test_files": 66,
     "test_loc": 84865,
-    "proved_theorem_lemma_decls": 28207,
+    "proved_theorem_lemma_decls": 28213,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -31909,6 +31909,318 @@
             "SeLe4n.SyscallRegisterLayout",
             "SeLe4n.ThreadId",
             "SeLe4n.arm64DefaultLayout"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "SeLe4n.Kernel.Architecture.Stage2Descriptor.Spec",
+      "path": "SeLe4n/Kernel/Architecture/Stage2Descriptor/Spec.lean",
+      "declaration_count": 20,
+      "declarations": [
+        {
+          "kind": "inductive",
+          "name": "Stage2Access",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2Access",
+          "line": 46,
+          "called": []
+        },
+        {
+          "kind": "inductive",
+          "name": "Stage2Cacheability",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2Cacheability",
+          "line": 58,
+          "called": []
+        },
+        {
+          "kind": "inductive",
+          "name": "Stage2DeviceType",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2DeviceType",
+          "line": 68,
+          "called": []
+        },
+        {
+          "kind": "inductive",
+          "name": "Stage2MemoryType",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2MemoryType",
+          "line": 79,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Cacheability",
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2DeviceType"
+          ]
+        },
+        {
+          "kind": "structure",
+          "name": "Stage2Attributes",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2Attributes",
+          "line": 86,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Shareability",
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Access",
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2MemoryType"
+          ]
+        },
+        {
+          "kind": "inductive",
+          "name": "Stage2Descriptor",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor",
+          "line": 102,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Attributes",
+            "SeLe4n.PAddr"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "encodeStage2Access",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Access",
+          "line": 113,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Access"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "encodeStage2Cacheability",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Cacheability",
+          "line": 120,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Cacheability"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "encodeStage2DeviceType",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.encodeStage2DeviceType",
+          "line": 127,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2DeviceType"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "encodeStage2MemoryType",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.encodeStage2MemoryType",
+          "line": 135,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2MemoryType",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Cacheability",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2DeviceType"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "encodeStage2Attributes",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Attributes",
+          "line": 141,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Access",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2MemoryType",
+            "SeLe4n.Kernel.Architecture.encodeShareability"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "stage2AttributeMask",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.stage2AttributeMask",
+          "line": 150,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "stage2DescriptorToUInt64",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.stage2DescriptorToUInt64",
+          "line": 154,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Attributes",
+            "SeLe4n.Kernel.Architecture.outputAddrMask",
+            "SeLe4n.Kernel.Architecture.tableAddrMask"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "decodeStage2Access",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.decodeStage2Access",
+          "line": 161,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Access"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "decodeStage2Cacheability",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.decodeStage2Cacheability",
+          "line": 170,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Cacheability"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "decodeStage2DeviceType",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.decodeStage2DeviceType",
+          "line": 178,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2DeviceType"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "decodeStage2MemoryType",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.decodeStage2MemoryType",
+          "line": 189,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2MemoryType",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2Cacheability",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2DeviceType"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "decodeStage2AttributeBits",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.decodeStage2AttributeBits",
+          "line": 197,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2Access",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2MemoryType",
+            "SeLe4n.Kernel.Architecture.decodeShareability"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "decodeStage2Attributes",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.decodeStage2Attributes",
+          "line": 208,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2AttributeBits",
+            "SeLe4n.Kernel.Architecture.Stage2.stage2AttributeMask"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "uint64ToStage2Descriptor",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.uint64ToStage2Descriptor",
+          "line": 217,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PageTableLevel",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2Attributes",
+            "SeLe4n.Kernel.Architecture.outputAddrMask",
+            "SeLe4n.Kernel.Architecture.tableAddrMask",
+            "SeLe4n.PAddr.ofNat"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems",
+      "path": "SeLe4n/Kernel/Architecture/Stage2Descriptor/Theorems.lean",
+      "declaration_count": 8,
+      "declarations": [
+        {
+          "kind": "def",
+          "name": "Stage2Descriptor.addressesFit",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor.addressesFit",
+          "line": 28,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor",
+            "SeLe4n.Kernel.Architecture.outputAddrMask",
+            "SeLe4n.Kernel.Architecture.tableAddrMask"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "Stage2Descriptor.fitsLevel",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor.fitsLevel",
+          "line": 36,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PageTableLevel",
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "and_or_distrib",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.and_or_distrib",
+          "line": 42,
+          "called": [],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "encodeStage2Attributes_facts",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Attributes_facts",
+          "line": 48,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2AttributeBits",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.stage2AttributeMask",
+            "SeLe4n.Kernel.Architecture.outputAddrMask"
+          ],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "addressWord_facts",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.addressWord_facts",
+          "line": 62,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.stage2AttributeMask",
+            "SeLe4n.Kernel.Architecture.outputAddrMask"
+          ],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "paddr_ofNat_word",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.paddr_ofNat_word",
+          "line": 69,
+          "called": [
+            "SeLe4n.PAddr",
+            "SeLe4n.PAddr.ofNat",
+            "SeLe4n.PAddr.ofNat_toNat"
+          ],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "leafWord_fields",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.leafWord_fields",
+          "line": 75,
+          "called": [
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.decodeStage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.stage2AttributeMask",
+            "SeLe4n.Kernel.Architecture.outputAddrMask",
+            "_private.SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems.0.SeLe4n.Kernel.Architecture.Stage2.addressWord_facts",
+            "_private.SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems.0.SeLe4n.Kernel.Architecture.Stage2.and_or_distrib",
+            "_private.SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems.0.SeLe4n.Kernel.Architecture.Stage2.encodeStage2Attributes_facts"
+          ],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "stage2Descriptor_roundTrip",
+          "full_name": "SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip",
+          "line": 93,
+          "called": [
+            "SeLe4n.Kernel.Architecture.PageTableLevel",
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor",
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor.addressesFit",
+            "SeLe4n.Kernel.Architecture.Stage2.Stage2Descriptor.fitsLevel",
+            "SeLe4n.Kernel.Architecture.Stage2.encodeStage2Attributes",
+            "SeLe4n.Kernel.Architecture.Stage2.stage2DescriptorToUInt64",
+            "SeLe4n.Kernel.Architecture.Stage2.uint64ToStage2Descriptor",
+            "SeLe4n.Kernel.Architecture.outputAddrMask",
+            "SeLe4n.Kernel.Architecture.tableAddrMask",
+            "_private.SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems.0.SeLe4n.Kernel.Architecture.Stage2.and_or_distrib",
+            "_private.SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems.0.SeLe4n.Kernel.Architecture.Stage2.leafWord_fields",
+            "_private.SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems.0.SeLe4n.Kernel.Architecture.Stage2.paddr_ofNat_word"
           ]
         }
       ]
@@ -605887,7 +606199,7 @@
           "kind": "def",
           "name": "capabilityGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
-          "line": 2394,
+          "line": 2395,
           "called": [
             "SeLe4n.Kernel.CNode.remove_radixWidth_eq",
             "SeLe4n.Kernel.CNode.remove_slots_sub",
@@ -606021,7 +606333,7 @@
           "kind": "def",
           "name": "lifecycleGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.lifecycleGuarantees",
-          "line": 2523,
+          "line": 2524,
           "called": [
             "SeLe4n.Kernel.CarveRequest.heapAdmittedW_words",
             "SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_local_no_sgi",
@@ -606135,7 +606447,7 @@
           "kind": "def",
           "name": "dispatchGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.dispatchGuarantees",
-          "line": 2632,
+          "line": 2633,
           "called": [
             "SeLe4n.Kernel.Architecture.clearPhysicalWrites_drains",
             "SeLe4n.Kernel.Architecture.fpAccessStateOnCore_pending",
@@ -606255,7 +606567,7 @@
           "kind": "def",
           "name": "recordsGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.recordsGuarantees",
-          "line": 2747,
+          "line": 2748,
           "called": [
             "SeLe4n.Kernel.NoFaultAt.frame",
             "SeLe4n.Kernel.RecordsCoreFrame.perCoreRescheduleStep",
@@ -606311,7 +606623,7 @@
           "kind": "def",
           "name": "platformGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.platformGuarantees",
-          "line": 2798,
+          "line": 2799,
           "called": [
             "SeLe4n.Platform.Boot.PlatformConfig.fromDeviceTree_deployment",
             "SeLe4n.Platform.Boot.PlatformConfig.wellFormed_bootIssuesNoInterruptHandler",
@@ -606563,7 +606875,7 @@
           "kind": "def",
           "name": "modelGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.modelGuarantees",
-          "line": 3071,
+          "line": 3072,
           "called": [
             "SeLe4n.ASID.ext",
             "SeLe4n.ASID.ofNat_injective",
@@ -607060,7 +607372,7 @@
           "kind": "def",
           "name": "otherGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.otherGuarantees",
-          "line": 3563,
+          "line": 3564,
           "called": [
             "SeLe4n.Kernel.footprintCoversWrites_of_table",
             "SeLe4n.Kernel.interruptBracket_run",
@@ -607072,7 +607384,7 @@
           "kind": "def",
           "name": "refusalGuarantees",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.refusalGuarantees",
-          "line": 3571,
+          "line": 3572,
           "called": [
             "SeLe4n.Kernel.bindNotification_of_refusalAt",
             "SeLe4n.Kernel.copyThreadSpaces_of_refused",
@@ -607101,7 +607413,7 @@
           "kind": "def",
           "name": "guaranteeTheorems",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
-          "line": 3595,
+          "line": 3596,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.architectureGuarantees",
             "SeLe4n.Testing.KernelGuaranteeCensus.capabilityGuarantees",
@@ -607121,7 +607433,7 @@
           "kind": "def",
           "name": "permittedAxioms",
           "full_name": "SeLe4n.Testing.KernelGuaranteeCensus.permittedAxioms",
-          "line": 3610,
+          "line": 3611,
           "called": [
             "SeLe4n.Testing.KernelGuaranteeCensus.guaranteeTheorems",
             "SeLe4n.Testing.TheoremLiveness.axiomsReachedFromAny",
