@@ -1229,12 +1229,14 @@ def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
     regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice }
 
-/-- `untypedNextPageTable` at the index's word. -/
-@[inline] def untypedNextPageTableW (ut : UntypedObject) (idx : UInt64) : PageTableObject :=
+/-- `untypedNextPageTable` at the index's word, built out of line so the carve's
+per-kind builders stay one declaration each. -/
+@[noinline] def untypedNextPageTableW (ut : UntypedObject) (idx : UInt64) : PageTableObject :=
   { base := (untypedNextFrameW ut idx).base }
 
-/-- `untypedNextVSpaceRoot` at the index's word. -/
-@[inline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
+/-- `untypedNextVSpaceRoot` at the index's word, built out of line as
+`untypedNextPageTableW` is. -/
+@[noinline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
   { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrameW ut idx).base.word, tableBased := true }
 
 private theorem toNat_toUInt64_word (idx : UInt64) : idx.toNat.toUInt64 = idx := by
