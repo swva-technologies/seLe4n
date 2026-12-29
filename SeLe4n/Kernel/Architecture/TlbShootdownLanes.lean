@@ -245,6 +245,21 @@ theorem slotAddr_lt {i : Nat} (hi : i < laneSlots) : 2 + 2 * i < laneWords := by
   TlbInvalidation.ofWords (L.word t c (1 + 2 * i.val) (slotHead_lt i.isLt))
     (L.word t c (2 + 2 * i.val) (slotAddr_lt i.isLt))
 
+/-- **Whether a core servicing `op` must leave the address space of ASID `a`**:
+an `.aside1` retires its own ASID, and a full flush retires every one, because a
+lane that owes more than `laneSlots` invalidations collapses to one full flush
+in place of the `.aside1` operands it held (`pushOwed`).  A per-address
+invalidation retires none.  A round's `.aside1` names an address space whose
+root goes back to its untyped, so a core still running under it must leave it
+before it acknowledges; the HAL's round handler evicts `TTBR0_EL1` by exactly
+this rule (`op_retires_translation`). -/
+def _root_.SeLe4n.Kernel.Architecture.TlbInvalidation.retiresTranslation :
+    TlbInvalidation → UInt16 → Prop
+  | .vmalle1, _ => True
+  | .aside1 b, a => b = a
+  | .vae1 _ _, _ => False
+  | .vale1 _ _, _ => False
+
 /-- **What a lane owes**: the invalidations initiator `c` has posted to target
 `t` and not yet seen completed, in posting order.  The proof view of the lane. -/
 noncomputable def view (L : ShootdownLanes) (t c : CoreId) : List TlbInvalidation :=
@@ -510,6 +525,36 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
         ite_false, ite_true]
       exact TlbInvalidation.ofWords_encode _
   · rename_i h; exact view_congr (word_enqueue_of_ne L op h)
+
+/-- **A lane's posting never drops a retirement**: an ASID that an invalidation
+the lane owed retires, or that the posted one retires, is still retired by an
+invalidation the lane owes afterwards, the collapse to a full flush included. -/
+theorem pushOwed_retirement_covered (l : List TlbInvalidation) (op : TlbInvalidation)
+    (a : UInt16) (h : (∃ o ∈ l, o.retiresTranslation a) ∨ op.retiresTranslation a) :
+    ∃ o ∈ pushOwed l op, o.retiresTranslation a := by
+  unfold pushOwed
+  split
+  · rcases h with ⟨o, ho, hr⟩ | hr
+    · exact ⟨o, List.mem_append_left _ ho, hr⟩
+    · exact ⟨op, List.mem_append_right _ (List.mem_singleton_self _), hr⟩
+  · exact ⟨.vmalle1, List.mem_singleton_self _, trivial⟩
+
+/-- **A posting keeps every retirement a lane owes**: after `enqueue` into the
+lane from `c` to `t`, the lane from `c` to any `t'` still owes an invalidation
+retiring each ASID it owed one for, and the lane posted to owes one retiring the
+ASID the posted invalidation retires, also when it collapsed to a full flush. -/
+theorem view_enqueue_retirement_covered (L : ShootdownLanes) (t c t' : CoreId)
+    (op : TlbInvalidation) (a : UInt16)
+    (h : (∃ o ∈ L.view t' c, o.retiresTranslation a) ∨ (t' = t ∧ op.retiresTranslation a)) :
+    ∃ o ∈ (L.enqueue t c op).view t' c, o.retiresTranslation a := by
+  rw [view_enqueue]
+  by_cases ht : t' = t
+  · subst ht; simp only [and_self, ↓reduceIte]
+    exact pushOwed_retirement_covered _ op a (h.imp id And.right)
+  · simp only [ht, false_and, ↓reduceIte]
+    rcases h with h | h
+    · exact h
+    · exact absurd h.1 ht
 
 /-- **Empty every lane of target `t`**: the target serviced everything
 queued for it. -/

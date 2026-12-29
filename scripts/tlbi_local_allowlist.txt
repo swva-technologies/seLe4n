@@ -32,7 +32,7 @@ rust/sele4n-hal/src/mmu.rs::enable_mmu
 # `boot.S::.L_secondary_spin` with empty TLBs.
 
 # --- Shootdown protocol: the receive side --------------------------------
-rust/sele4n-hal/src/shootdown.rs::retire_round_ops_in
+rust/sele4n-hal/src/shootdown.rs::retire_round_in
 # The `.tlbShootdownReq` handler retiring the round's operands on the
 # interrupted core.  Broadcasting here would re-invalidate every other
 # PE once per receiver, turning one round into N.
