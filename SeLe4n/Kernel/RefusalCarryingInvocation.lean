@@ -1238,16 +1238,15 @@ refusal is read where it is, never rebuilt. -/
       -- dropped where it lies (`vspaceUnmapFrameCap_eq_teardownAt`).  Admitted
       -- (`vspaceUnmapFrameCapAdmittedAt`), the clear's questions are answered
       -- before the teardown, so the state is not held for a refusal and both
-      -- writes land in place (`vspaceUnmapFrameCap_eq_performAt`).
+      -- writes land in place (`vspaceUnmapFrameCap_eq_performAt`); refused,
+      -- the clear's answer is read on the pre-state, since the teardown then
+      -- leaves the slot's object no CNode or the slot empty
+      -- (`vspaceUnmapFrameCap_eq_refusedAt`).
       resolveCallerCapSlotK tid capAddr (syscallRequiredRight .vspaceUnmap) st
         (fun e => .error (e, st)) fun cnode slot _ _ =>
           if vspaceUnmapFrameCapAdmittedAt cnode slot st then
             .ok ((), vspaceUnmapFrameCapPerformAt executingCore cnode slot st)
-          else
-            match cspaceClearFrameMappingImpl ⟨cnode, slot⟩
-                (vspaceUnmapFrameCapTeardownAt executingCore cnode slot st) with
-            | .error e => .error (e, st)
-            | .ok r => .ok r
+          else .error (vspaceUnmapFrameCapRefusalAt cnode st, st)
     | _ => .error (.invalidCapability 0, st)
   | .vspaceUnifyInstruction =>
     match cap.target with
@@ -2181,8 +2180,9 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           vspaceUnmapFrameCap_eq_teardownAt]
         split
         · next hA => rw [vspaceUnmapFrameCap_eq_performAt executingCore cnode slot st hA]
-        · cases cspaceClearFrameMappingImpl { cnode := cnode, slot := slot }
-            (vspaceUnmapFrameCapTeardownAt executingCore cnode slot st) <;> rfl
+        · next hA =>
+          rw [vspaceUnmapFrameCap_eq_refusedAt executingCore cnode slot st
+            (Bool.eq_false_iff.2 hA)]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case vspaceUnifyInstruction =>
     cases hTgt : cap.target

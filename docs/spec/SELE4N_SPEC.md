@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.9` (`lakefile.toml`) |
+| **Package version** | `0.38.10` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -8199,10 +8199,10 @@ Every kernel object has a decidable well-formedness predicate:
   only child ids the array holds a slot for (`ObjectStore.fits`), every other
   store rewrites an id the table already holds (`storeObjectPresent`, whose
   compiled form has no new-id arm, and `rewriteObject`, compiled to
-  `insertNoResize`), and the store's object count is a ghost
-  (`ObjectStore.countGhost`).
-  `invExt` keeps its name as the store's well-formedness (its count is the
-  number of stored objects).  The Robin Hood table remained only as the per-root
+  `insertNoResize`), and the store keeps no object count: `ObjectStore.count`
+  is the number of stored objects, a noncomputable view over the slots.
+  `invExt` keeps its name as the store's well-formedness, and every store
+  satisfies it by definition (`ObjectStore.invExt_holds`).  The Robin Hood table remained only as the per-root
   mapping maps, which 3.8 retired; the library itself (`SeLe4n/Kernel/RobinHood/`,
   its list bridge and its suite) is deleted at `v0.37.198`, no kernel state
   holding one.
