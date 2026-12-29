@@ -928,8 +928,12 @@ private def runUnifyInstructionChecks : IO Unit := do
     (match pageFlushRun .clean udVsp (Capability.of (.object udVsp) (AccessRightSet.ofList [.read]))
         0 64 st0 with
       | .error .illegalState => true | _ => false)
-  assertBool "GetAddress of an object that is no frame is InvalidCapability 0"
+  assertBool "GetAddress on a core with no current thread has no caller (IllegalState)"
     (match getAddressRun udCn bootCoreId st0 with
+      | .error .illegalState => true | _ => false)
+  assertBool "GetAddress of an object that is no frame is InvalidCapability 0"
+    (match getAddressRun udCn bootCoreId
+        (SeLe4n.Testing.withCurrentOnCore st0 bootCoreId udCaller) with
       | .error (.invalidCapability 0) => true | _ => false)
   -- The live dispatch: any capability to the root will do; none is refused.
   let vspCap : Capability :=

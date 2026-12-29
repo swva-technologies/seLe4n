@@ -431,14 +431,14 @@ private def runUnifyBindingChecks : IO Unit := do
       (match r with
         | .error _ => st.pendingIcacheMaintenance.code == 0
         | .ok ((), st') => st'.pendingIcacheMaintenance.code == 0 &&
-            !(SeLe4n.Testing.pendingWrites st').any fun w => w matches .unifyPage _)
+            !(SeLe4n.Testing.pendingWrites st').any (fun w => w matches .unifyPage _))
   match scenario ownRootCap with
   | none => assertBool "the wrong-root scenario builds" false
   | some st =>
     assertBool "a cap to the caller's OWN root unifies nothing of the victim's"
       (match dispatchSyscallAsCurrent d attacker Concurrency.bootCoreId st with
         | .ok ((), st') =>
-          !(SeLe4n.Testing.pendingWrites st').any fun w => w matches .unifyPage _
+          !(SeLe4n.Testing.pendingWrites st').any (fun w => w matches .unifyPage _)
         | .error _ => false)
   match scenario victimRootCap with
   | none => assertBool "the empty-range scenario builds" false

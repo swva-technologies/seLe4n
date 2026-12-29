@@ -13146,6 +13146,17 @@ def syscallDelegates : SyscallId → Prop
                   executingCore st with
            | .ok st' => .ok ((), st')
            | .error e => .error e)
+  -- WS-SX SX77.1: the GetAddress arm IS GetAddress of the frame the capability
+  -- names, on the executing core.
+  | .pageGetAddress =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (frameId : SeLe4n.ObjId) (st : SystemState),
+        decoded.syscallId = .pageGetAddress →
+        cap.target = .object frameId →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Architecture.pageGetAddressOnCore frameId executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
   -- WS-ZA ZA6.29: the yieldTo arm IS the yieldTo invocation of the context the
   -- capability names, on the executing core.
   | .schedContextYieldTo =>
@@ -13234,6 +13245,11 @@ theorem syscallDelegates_yield : syscallDelegates .yield := by
 theorem syscallDelegates_schedContextConsumed : syscallDelegates .schedContextConsumed := by
   intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hValid
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hValid]
+
+/-- WS-SX SX77.1: the `.pageGetAddress` obligation, discharged. -/
+theorem syscallDelegates_pageGetAddress : syscallDelegates .pageGetAddress := by
+  intro ctx decoded tid executingCore gate cap frameId st hSyscall hTarget
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
 
 /-- WS-ZA ZA6.29: the `.schedContextYieldTo` obligation, discharged. -/
 theorem syscallDelegates_schedContextYieldTo : syscallDelegates .schedContextYieldTo := by

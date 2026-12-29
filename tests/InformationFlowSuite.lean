@@ -1321,8 +1321,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- (the bind now runs the two-way label gate before any write).
   -- WS-SX SX53.2 part 3: 36 → 37, `asidPoolAssignFromCap`.
   -- WS-SX SX53.2 part 6: 37 → 38, `asidControlMakePoolFromCap`.
-  expect "enforcement boundary has 38 capability-only"
-    (coCount = 38)
+  expect "enforcement boundary has 40 capability-only"
+    (coCount = 40)
   expect "enforcement boundary has 2 read-only"
     (roCount = 2)
   expect "enforcement boundary total is 55"

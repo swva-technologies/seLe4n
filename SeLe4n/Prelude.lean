@@ -1506,9 +1506,6 @@ def canonicalBound : Nat := 2^48
     Non-canonical addresses would fault on ARM64 hardware. -/
 @[inline] def isCanonical (addr : VAddr) : Bool := addr.word < 0x1000000000000
 
-theorem isCanonical_eq (addr : VAddr) : addr.isCanonical = decide (addr.val < canonicalBound) := by
-  simp only [isCanonical, canonicalBound, val, UInt64.lt_iff_toNat_lt]; rfl
-
 /-- **WS-BP BP7.2**: the lowest virtual address a thread's address space may
     map.  A thread's translation root is installed in `TTBR0_EL1` beside the
     kernel's own window: level-0 entry 0 of every user root is the kernel's
