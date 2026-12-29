@@ -24,7 +24,7 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf", 1),
   ("bignum", "SeLe4n.Kernel.carvedCNodeImpl", 3),
   ("bignum", "SeLe4n.Kernel.overflowedRoutedArm", 5),
-  ("bignum", "SeLe4n.Kernel.syscallDispatchCrossCoreEntry", 3),
+  ("bignum", "SeLe4n.Kernel.syscallDispatchCrossCoreEntry", 2),
   ("bignum", "SeLe4n.Kernel.untypedRetypePerformCode._redArg", 1),
   ("bignum", "SeLe4n.Kernel.untypedRetypeWindowCode", 4),
   ("bignum", "SeLe4n.Model.ObjectStore.slotIndex", 1),

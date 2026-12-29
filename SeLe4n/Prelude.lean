@@ -970,6 +970,32 @@ theorem wordToNatSmall_eq {w : UInt64} (h : w.toNat < 2 ^ 32) : wordToNatSmall w
   unfold wordToNatSmall
   rw [UInt64.toNat_toUInt32]; exact Nat.mod_eq_of_lt h
 
+/-- A word whose number its caller proves below `2 ^ 62`, as that number.  A
+`Nat` below `2 ^ 63` is a scalar on the 64-bit target, so the conversion builds
+no heap number.  The allocation census accepts this one declaration's
+`UInt64.toNat`, read off its compiled body and this exact type
+(`NoAllocationAnalysis.boundedConversions`); every other `UInt64.toNat` stays a
+`bignum` site.  Out of line so the census can see it. -/
+@[noinline] def wordToNatBounded (w : UInt64) (_hlt : w.toNat < 2 ^ 62) : Nat := w.toNat
+
+@[simp] theorem wordToNatBounded_eq (w : UInt64) (h : w.toNat < 2 ^ 62) :
+    wordToNatBounded w h = w.toNat := rfl
+
+/-- A word shifted right by `k ≥ 2` bits is below `2 ^ 62`, the bound
+`wordToNatBounded` takes. -/
+theorem shiftRight_toNat_lt_bounded (w : UInt64) (k : UInt64) (hk : 2 ≤ k.toNat) (hk64 : k.toNat < 64) :
+    (w >>> k).toNat < 2 ^ 62 := by
+  rw [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt hk64]
+  have hw := w.toNat_lt
+  have h4 : 4 ≤ 2 ^ k.toNat := by
+    calc 4 = 2 ^ 2 := rfl
+      _ ≤ 2 ^ k.toNat := Nat.pow_le_pow_right (by decide) hk
+  apply Nat.div_lt_of_lt_mul
+  rw [Nat.mul_comm]
+  calc w.toNat < 2 ^ 64 := hw
+    _ = 2 ^ 62 * 4 := by decide
+    _ ≤ 2 ^ 62 * 2 ^ k.toNat := Nat.mul_le_mul_left _ h4
+
 /-- A masked word read through `wordToNatSmall` is its value, the mask being
 below `2 ^ 32`. -/
 theorem wordToNatSmall_and (w m : UInt64) (h : m.toNat < 2 ^ 32) :

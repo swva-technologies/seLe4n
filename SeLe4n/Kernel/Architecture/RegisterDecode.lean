@@ -126,7 +126,9 @@ reads convert a full-width word. -/
 @[inline] def decodeMsgInfoWordImpl (w : UInt64) : Except KernelError MessageInfo :=
   .ok { length := wordToNatSmall (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120),
         extraCaps := wordToNatSmall ((w >>> 7) &&& 3),
-        label := (w >>> 12).toNat, capsUnwrapped := wordToNatSmall ((w >>> 9) &&& 7) }
+        label := wordToNatBounded (w >>> 12)
+          (shiftRight_toNat_lt_bounded w 12 (by decide) (by decide)),
+        capsUnwrapped := wordToNatSmall ((w >>> 9) &&& 7) }
 
 @[csimp] theorem decodeMsgInfoWord_eq_impl : @decodeMsgInfoWord = @decodeMsgInfoWordImpl := by
   funext w
@@ -137,7 +139,7 @@ reads convert a full-width word. -/
     split
     · exact wordToNatSmall_and _ _ (by decide)
     · rfl
-  rw [hS]
+  rw [hS, wordToNatBounded_eq]
 
 /-- `decodeMsgInfo` as compiled: read off the register's word
 (`decodeMsgInfoWord`), so no heap number is built (WS-SX SX1.3). -/
