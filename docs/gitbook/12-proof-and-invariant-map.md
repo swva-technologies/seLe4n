@@ -642,7 +642,7 @@ and serializability.
 and the queued reader-writer lock design's.  The design has no
 implementation: no kernel takes a reader-writer lock, and the Rust lock the
 model was written against, never linked into an image, was deleted at
-v0.38.7.  The model is kept while per-object locking is undecided, and
+v0.38.8.  The model is kept while per-object locking is undecided, and
 "the lock" below, for the queued bridge, means the modelled lock.  The ticket
 lock is also checked executably: `scripts/test_ticket_lock_oracle.sh` drives
 the real `TicketLock` and the Lean model over the same traces.

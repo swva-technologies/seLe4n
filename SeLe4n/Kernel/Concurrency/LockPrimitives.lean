@@ -56,7 +56,7 @@ CAS-retry lock took its refinement entry with it (30).
   `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` say that the
   queued lock design satisfies the specification, FIFO admission included.
   The design has no implementation: its Rust lock, which no kernel image
-  linked, was deleted (v0.38.7), and the kernel's one lock is the ticket
+  linked, was deleted (v0.38.8), and the kernel's one lock is the ticket
   lock.  The two entries are kept as the design model's results while
   per-object locking is undecided.
 

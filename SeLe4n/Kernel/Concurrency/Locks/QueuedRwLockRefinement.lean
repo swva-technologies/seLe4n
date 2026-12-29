@@ -23,7 +23,7 @@ word by word.
 
 No kernel runs this lock.  It was written against a Rust lock in the HAL
 (`queued_rw_lock.rs`) that no kernel image ever linked, and that Rust lock
-was deleted in v0.38.7; the kernel's one lock is the ticket lock
+was deleted in v0.38.8; the kernel's one lock is the ticket lock
 (`Locks/TicketLockRefinement.lean`), which the ticket-lock oracle drives
 against its Lean model.  The model and its proofs are kept as the design
 of a per-object lock, which is undecided; nothing here is a claim about
