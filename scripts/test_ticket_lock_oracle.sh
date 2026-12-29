@@ -40,8 +40,10 @@ for tool in lake cargo; do
 done
 
 lake build ticket_lock_oracle 2>&1 | tail -1
-cargo build --manifest-path rust/Cargo.toml -p sele4n-hal --bin ticket_lock_oracle \
-    --features host_tools --release 2>&1 | tail -1
+# From rust/, so rustup applies rust/rust-toolchain.toml (a --manifest-path
+# build from the root uses the default toolchain instead).
+(cd "$REPO_ROOT/rust" && cargo build -p sele4n-hal --bin ticket_lock_oracle \
+    --features host_tools --release 2>&1 | tail -1)
 LEAN_ORACLE="$REPO_ROOT/.lake/build/bin/ticket_lock_oracle"
 RUST_ORACLE="$REPO_ROOT/rust/target/release/ticket_lock_oracle"
 for bin in "$LEAN_ORACLE" "$RUST_ORACLE"; do
