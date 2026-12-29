@@ -5318,7 +5318,12 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   v0.37.207 a carve is admitted only for a child id the table holds a slot for
   (`ObjectStore.fits`, part of `CarveRequest.heapAdmitted`), so its store is
   the in-place write (`storedState_eq_room`) and the heap model carries no
-  growth term.
+  growth term.  Since v0.38.13 the compiled check, the window's and the carve's
+  index arithmetic run on 64-bit words: `MachineState.kernelHeapFreeBytes` is
+  a `UInt64`, the specification compares its `.toNat`, and the compiled forms
+  (`heapAdmittedW` over `windowHeapFitsW`, `CarveRequest.objectW` over the
+  `untypedNext*W` builders) are joined to it by `CarveRequest.windowHeapFitsW_eq`
+  and `CarveRequest.objectW_eq`, with no premise.
   The ASID pool table is a fixed-size vector, so it never resizes (since
   v0.37.108, when it replaced the ASID Robin Hood table).  Only the boot's
   own state holds a boot-sized table: the boot starts from
