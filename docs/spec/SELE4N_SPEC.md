@@ -8984,13 +8984,29 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   modelled view as well as the scalar one, so the retire keeps every core's
   cached translations admissible
   (`retireMemoryObject_preserves_tlbInvalidationConsistent_perCore`).  From `v0.36.37` to
-  `v0.36.148` the reset posted these rounds for the roots it retired.  A PE servicing an `.aside1` round, on the precise path and on the
-  self-service path, installs the kernel's boot tables in `TTBR0_EL1` when that
-  register still carries the retired ASID
-  (`shootdown::evict_retired_translation`, `translation_retired_by`) before it
-  acknowledges, and the initiator's wait completes inside the kernel-entry
-  bracket — so no later carve can hand the retired root's table page out while a
-  PE still walks it.  Witness: §5i.
+  `v0.36.148` the reset posted these rounds for the roots it retired.  A PE servicing a round, on the precise path and on the
+  self-service path, installs the kernel's boot tables in `TTBR0_EL1` before it
+  acknowledges whenever an operand retires the ASID that register carries
+  (`shootdown::op_retires_translation`, `evict_translation_for`), and the
+  initiator's wait completes inside the kernel-entry bracket, so no later carve
+  can hand the retired root's table page out while a PE still walks it.  Since
+  `v0.38.2` a full flush retires every ASID, as do the fallbacks for an
+  unreadable round: a lane owing more than four invalidations to one target
+  collapses to one full flush and no longer names the `.aside1` operands it
+  replaced (a pool's delete posts one per bound ASID).  The model states the
+  rule (`TlbInvalidation.retiresTranslation`) and that a lane keeps every
+  retirement through its collapse (`ShootdownLanes.view_enqueue_retirement_covered`,
+  `asidReleaseRound_retiresTranslation`).  A full flush evicts a live thread's
+  address space too, so a PE that left one in the round's SGI handler enters the
+  reschedule entry once it has acknowledged, whose restore installs its current
+  thread's root, or the global address space for a root no ASID binds back
+  (`trap::reschedule_after_translation_eviction`).  Which root each PE holds is
+  not modelled: the HAL's eviction carries it (registered debt, WS-PK).
+  From `v0.36.37` to `v0.38.1` a call retiring five or more assigned roots (a
+  revoke, a CNode's delete) left a remote core under a retired root.  Witness:
+  §5i; the QEMU heap scenarios `cnode-delete-remote-core` (six roots in one
+  CNode's delete) and `delete-empty-asid-pool-remote-core` (129 in a pool's),
+  each with core 1 under one of the retired ASIDs.
 - **The whole trap frame, saved at every entry** (`v0.36.16`, WS-BP BP7.3).
   `RegisterFile` carries `pstate` (`SPSR_EL1`).  The HAL publishes the in-flight
   trap frame for a handler's duration (`trap::InFlightFrame`), and every
