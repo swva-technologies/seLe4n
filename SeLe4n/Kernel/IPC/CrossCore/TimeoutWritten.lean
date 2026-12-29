@@ -298,6 +298,86 @@ theorem timeoutFaultDeliverOnCore_written (st : SystemState) (tid : SeLe4n.Threa
         rw [recordSendCapWords_eq]
         rfl
 
+
+-- ============================================================================
+-- A scheduling-context write reads alike for the Call
+-- ============================================================================
+
+/-- An object rewrite that every projection `p` reads alike leaves `p`'s reading
+of every key, with no invariant on the store. -/
+theorem objects_bind_modifyObject_keep {α : Type} (X : SystemState) (k : SeLe4n.ObjId)
+    (g : KernelObject → KernelObject) (p : KernelObject → Option α)
+    (hp : ∀ o, p (g o) = p o) (x : SeLe4n.ObjId) :
+    ((X.modifyObject k g).objects[x]?).bind p = (X.objects[x]?).bind p := by
+  unfold SystemState.modifyObject
+  cases h : X.objects[k]? with
+  | none => simp only [ObjectStore.modify_of_getElem?_none h]
+  | some o =>
+    simp only [ObjectStore.modify_of_getElem? h]
+    have hF := ObjectStore.findsKey_of_getElem? h
+    by_cases e : k = x
+    · subst e
+      simp only [ObjectStore.getElem?_insert_self_of_findsKey _ hF, h, Option.bind_some, hp]
+    · simp only [ObjectStore.getElem?_insert_ne_of_findsKey _ _ hF e]
+
+/-- The thread reader keeps across a scheduling-context write. -/
+theorem getTcb?_modifyObject_mapSc (X : SystemState) (k : SeLe4n.ObjId)
+    (g : SchedContext → SchedContext) (t : SeLe4n.ThreadId) :
+    (X.modifyObject k (SystemState.mapSchedContextObject g)).getTcb? t = X.getTcb? t := by
+  have h := objects_bind_modifyObject_keep X k (SystemState.mapSchedContextObject g)
+    (fun o => match o with | .tcb t => some t | _ => none)
+    (fun o => by cases o <;> rfl) t.toObjId
+  unfold SystemState.getTcb?
+  revert h
+  cases (X.modifyObject k (SystemState.mapSchedContextObject g)).objects[t.toObjId]? <;>
+    cases X.objects[t.toObjId]? <;> simp only [Option.bind_none, Option.bind_some] <;>
+    intro h <;> (try split) <;> (try split) <;> simp_all
+
+/-- The endpoint reader keeps across a scheduling-context write. -/
+theorem getEndpoint?_modifyObject_mapSc (X : SystemState) (k : SeLe4n.ObjId)
+    (g : SchedContext → SchedContext) (e : SeLe4n.ObjId) :
+    (X.modifyObject k (SystemState.mapSchedContextObject g)).getEndpoint? e = X.getEndpoint? e := by
+  have h := objects_bind_modifyObject_keep X k (SystemState.mapSchedContextObject g)
+    (fun o => match o with | .endpoint ep => some ep | _ => none)
+    (fun o => by cases o <;> rfl) e
+  unfold SystemState.getEndpoint?
+  revert h
+  cases (X.modifyObject k (SystemState.mapSchedContextObject g)).objects[e]? <;>
+    cases X.objects[e]? <;> simp only [Option.bind_none, Option.bind_some] <;>
+    intro h <;> (try split) <;> (try split) <;> simp_all
+
+/-- The reply reader keeps across a scheduling-context write. -/
+theorem getReply?_modifyObject_mapSc (X : SystemState) (k : SeLe4n.ObjId)
+    (g : SchedContext → SchedContext) (r : SeLe4n.ReplyId) :
+    (X.modifyObject k (SystemState.mapSchedContextObject g)).getReply? r = X.getReply? r := by
+  have h := objects_bind_modifyObject_keep X k (SystemState.mapSchedContextObject g)
+    (fun o => match o with | .reply rp => some rp | _ => none)
+    (fun o => by cases o <;> rfl) r.toObjId
+  unfold SystemState.getReply?
+  revert h
+  cases (X.modifyObject k (SystemState.mapSchedContextObject g)).objects[r.toObjId]? <;>
+    cases X.objects[r.toObjId]? <;> simp only [Option.bind_none, Option.bind_some] <;>
+    intro h <;> (try split) <;> (try split) <;> simp_all
+
+/-- **Whether the timeout Call refuses does not move with a scheduling-context
+write**: it reads endpoints, threads and reply objects alone. -/
+theorem timeoutCallRefused_modifyObject_mapSc (X : SystemState) (k : SeLe4n.ObjId)
+    (g : SchedContext → SchedContext) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
+    (link : Bool) :
+    timeoutCallRefused (X.modifyObject k (SystemState.mapSchedContextObject g)) tid epId link =
+      timeoutCallRefused X tid epId link := by
+  unfold timeoutCallRefused callLinkRefusal? sendBlockWritable lookupTcb SystemState.replyLinkable
+  simp only [getEndpoint?_modifyObject_mapSc, getTcb?_modifyObject_mapSc,
+    getReply?_modifyObject_mapSc]
+
+/-- **The timeout handler resolves alike across a scheduling-context write.** -/
+theorem resolveTimeoutHandler_modifyObject_mapSc (X : SystemState) (k : SeLe4n.ObjId)
+    (g : SchedContext → SchedContext) (tid : SeLe4n.ThreadId) :
+    resolveTimeoutHandler (X.modifyObject k (SystemState.mapSchedContextObject g)) tid =
+      resolveTimeoutHandler X tid := by
+  unfold resolveTimeoutHandler
+  simp only [getEndpoint?_modifyObject_mapSc, getTcb?_modifyObject_mapSc]
+
 end
 
 end SeLe4n.Kernel

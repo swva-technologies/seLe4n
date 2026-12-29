@@ -75,9 +75,23 @@ noncomputable def timeoutTickDelivered? (st : SystemState) (c : CoreId)
         | some t => t.registerContext.pc
         | none => 0
       let fctx := Architecture.faultContextOfThread st2 tid pc 0
-      match timeoutFaultDeliverOnCore st2 tid (.timeout sc.badge sc.consumed) fctx c with
-      | (st3, { disposition := .delivered _, .. }) => some st3
-      | (_, { disposition := .suspended, .. }) => none
+      let r := timeoutFaultDeliverOnCore st2 tid (.timeout sc.badge sc.consumed) fctx c
+      match r.2.disposition with
+      | .delivered _ => some r.1
+      | .suspended => none
+
+/-- The tick after its drain: `timerTickOnCore`'s charge and scheduling point on
+the drained state (`timerTickOnCore_eq_afterDrain`). -/
+def timerTickAfterDrain (st1 : SystemState) (c : CoreId) : SystemState :=
+  match st1.scheduler.currentOnCore c with
+  | none => rescheduleIfPendingOnCore st1 c
+  | some tid =>
+      match timerTickChargeCurrentOnCore st1 c tid with
+      | (st2, true) => scheduleEffectiveOnCoreState st2 c
+      | (st2, false) => rescheduleIfPendingOnCore st2 c
+
+theorem timerTickOnCore_eq_afterDrain (st : SystemState) (c : CoreId) :
+    timerTickOnCore st c = timerTickAfterDrain (timerTickOnCorePrepared st c) c := rfl
 
 /-- WS-SX SX69.1: **core `c`'s timer tick with seL4-MCS's timeout fault**.  The
 drain runs first (`timerTickOnCorePrepared`); when the fault is due and the
@@ -92,14 +106,14 @@ noncomputable def timerTickTimeoutOnCore (ctx : LabelingContext) (st : SystemSta
   | some (tid, scId) =>
       match timeoutTickDelivered? st1 c tid scId with
       | some st2 => CoreDispatch.scheduleLocalSuccessorFrom (some tid) st2 c
-      | none => timerTickOnCore st c
-  | none => timerTickOnCore st c
+      | none => timerTickAfterDrain st1 c
+  | none => timerTickAfterDrain st1 c
 
 /-- With no fault due, the tick is `timerTickOnCore`'s. -/
 theorem timerTickTimeoutOnCore_of_notDue (ctx : LabelingContext) (st : SystemState) (c : CoreId)
     (h : timeoutFaultDueOnCore ctx (timerTickOnCorePrepared st c) c = none) :
     timerTickTimeoutOnCore ctx st c = timerTickOnCore st c := by
-  unfold timerTickTimeoutOnCore; simp only [h]
+  unfold timerTickTimeoutOnCore; simp only [h]; rfl
 
 /-- WS-SX SX69.1: the per-core timer step with the timeout fault: as
 `perCoreTimerTickStep`, with the tick `timerTickTimeoutOnCore`. -/
@@ -112,5 +126,12 @@ noncomputable def perCoreTimerTickTimeoutStep (ctx : LabelingContext) (st : Syst
       ⟨coreId.toNat, h⟩
     (st', pending0.raised st'.scheduler.reschedulePending)
   else (st, PerCoreFlags.none)
+
+/-- The step with its clock-advance flag, as the entry commits it: the
+flag is the clock's move, read off the two states. -/
+noncomputable def perCoreTimerTickTimeoutStepWithClockAdvance (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) : (PerCoreFlags × Bool) × SystemState :=
+  let result := perCoreTimerTickTimeoutStep ctx st coreId
+  ((result.2, result.1.machine.timer != st.machine.timer), result.1)
 
 end SeLe4n.Kernel

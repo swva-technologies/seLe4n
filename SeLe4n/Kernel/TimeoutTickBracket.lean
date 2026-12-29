@@ -5,7 +5,7 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
-import SeLe4n.Kernel.IPC.CrossCore.TimeoutTick
+import SeLe4n.Kernel.IPC.CrossCore.TimeoutTickWritten
 import SeLe4n.Kernel.SchedLockBracket
 
 /-!
@@ -33,14 +33,9 @@ theorem timeoutTickDelivered?_replenishQueueOnCore {st st' : SystemState} {c : C
   dsimp only at h
   split at h
   · cases h
-  · rename_i sc _
-    split at h
-    · rename_i st3 _ _ hD
-      cases h
-      have h1 := congrArg
-        (fun p : SystemState × FaultDeliveryResult => p.1.scheduler.replenishQueueOnCore d) hD
-      simp only [timeoutFaultDeliverOnCore_replenishQueueOnCore] at h1
-      exact h1.symm
+  · split at h
+    · cases h
+      exact timeoutFaultDeliverOnCore_replenishQueueOnCore _ _ _ _ _ d
     · cases h
 
 /-- The core's successor writes no release queue. -/
@@ -107,16 +102,10 @@ theorem perCoreTimerTickTimeoutStep_coversWrites (ctx : LabelingContext) (st : S
       exact hNot (List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_singleton.mpr rfl)))
     exact perCoreTimerTickTimeoutStep_replenishQueueOnCore_ne ctx st coreId d h hne
 
-/-- The step with its clock-advance flag, as the entry commits it. -/
-noncomputable def perCoreTimerTickTimeoutStepWithClockAdvance (ctx : LabelingContext)
-    (st : SystemState) (coreId : UInt64) : (PerCoreFlags × Bool) × SystemState :=
-  let result := perCoreTimerTickTimeoutStep ctx st coreId
-  ((result.2, result.1.machine.timer != st.machine.timer), result.1)
-
 /-- WS-SX SX69.1: **the timer entry's bracket**, the tick with seL4-MCS's
 timeout fault under the tick's footprint.  Inlined, with `BracketSpec.run`, as
 the bracket it replaces was. -/
-noncomputable def timerTickTimeoutBracket (ctx : LabelingContext) (coreId : UInt64) :
+@[inline] def timerTickTimeoutBracket (ctx : LabelingContext) (coreId : UInt64) :
     BracketSpec (PerCoreFlags × Bool) where
   declared := declaredLockSetForTimerTick coreId
   step := fun s => perCoreTimerTickTimeoutStepWithClockAdvance ctx s coreId
