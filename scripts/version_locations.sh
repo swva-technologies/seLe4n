@@ -111,27 +111,7 @@ _reg 'README.md' \
      '\*\*Version\*\* \| `@VER@`' \
      'README.md Version table row'
 
-# --- i18n README badges (all 11 locales carry the shields.io badge) ---------
-for _lang in ar de es fr hi ja ko pt-BR ru uk zh-CN; do
-  _reg "docs/i18n/${_lang}/README.md" \
-       's/(version-)[0-9]+[.][0-9]+[.][0-9]+(-blue)/\1@NEW@\2/' \
-       'version-@VER@-blue' \
-       "docs/i18n/${_lang}/README.md version badge"
-done
-unset _lang
-
-# --- i18n README Version table rows (all 11 locales carry the row; the
-# label is translated, so the pattern keys on the unique `** | `X.Y.Z``
-# row shape rather than the word "Version". Registered for all locales
-# since the v0.34.0 documentation audit found 9 unregistered rows
-# drifting at v0.25.5-era values beside gate-synced badges.) -----------------
-for _lang in ar de es fr hi ja ko pt-BR ru uk zh-CN; do
-  _reg "docs/i18n/${_lang}/README.md" \
-       's/(\*\* \| `)[0-9]+[.][0-9]+[.][0-9]+(`)/\1@NEW@\2/' \
-       '\*\* \| `@VER@`' \
-       "docs/i18n/${_lang}/README.md Version table row"
-done
-unset _lang
+# The translated READMEs carry no version: they point at the root README.
 
 # --- GitBook ----------------------------------------------------------------
 _reg 'docs/gitbook/README.md' \

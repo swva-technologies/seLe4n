@@ -24,7 +24,8 @@ to the root document itself.
   directly.
 - If a topic changes, update the canonical document first, then any chapter that
   summarises it, in the same PR.
-- `CHANGELOG.md` owns the per-version narrative and `docs/REGISTERED_DEBT.md`
+- The changelog (`CHANGELOG.md`, its index; entries under `docs/changelog/`)
+  owns the per-version record and `docs/REGISTERED_DEBT.md`
   owns workstream status; a plan under `docs/planning/` owns a phase's
   *schedule* (its sub-task table), not an account of what each cut changed —
   duplicating that account produces two records that drift.
@@ -57,7 +58,7 @@ to the root document itself.
 | Security advisories + deployment guidance | `docs/SECURITY_ADVISORY.md`, `docs/DEPLOYMENT_GUIDE.md` | — (linked from `docs/THREAT_MODEL.md` §8) | Root docs own advisory statuses and deployment obligations. |
 | Hardware testing + validation reports | `docs/HARDWARE_TESTING.md`, `docs/hardware_validation/` | `10-path-to-real-hardware-mobile-first.md` | Root docs own procedures and report data. |
 | Rust ABI audit notes | `docs/AUDIT_NOTES.md` | `15-rust-syscall-wrappers.md` | Root file owns per-finding notes. |
-| Translations | `docs/i18n/` (11 locales + `LANGUAGES.md`) | — | Mirror the root README/CONTRIBUTING/QUICKSTART; badges + Version rows are version-sites. The three metric rows are written by `scripts/sync_translated_metrics.py` — edit its `TARGETS` table, not the row, when a translation's wording or inflected noun changes. |
+| Translations | `docs/i18n/` (11 locales + `LANGUAGES.md`) | — | Mirror the root README/CONTRIBUTING/QUICKSTART. They carry no version and no code figures; each README points at the root README's current-state table, so no version bump or metrics sync touches them. |
 | Development workflow | `docs/DEVELOPMENT.md` | — (archived to dev_history) | Canonical workflow in root doc. |
 | Test tiers and CI contract | `docs/TESTING_FRAMEWORK_PLAN.md`, `docs/CI_POLICY.md` | `07-testing-and-ci.md` | Script/workflow changes require synchronized updates. |
 | Hardware-boundary contract policy | `docs/HARDWARE_BOUNDARY_CONTRACT_POLICY.md` | `10-path-to-real-hardware-mobile-first.md` | Normative constraints in policy doc; chapter links policy implications. |
@@ -121,12 +122,10 @@ For documentation/planning PRs:
 - **Metrics**: live values in `docs/codebase_map.json` → `readme_sync`
   (run `python3 scripts/report_current_state.py` for the live figures; a
   snapshot pinned here is drift by construction).
-  **The translated and GitBook figures are synced** (WS-RR RR7.35,
-  `v0.34.85`): `scripts/sync_translated_metrics.py` drives the eleven i18n
-  READMEs and the four GitBook surfaces that quote them; run it (or
-  `scripts/sync_documentation_metrics.sh`) after a metrics change, since no
-  gate checks the translations.  Three of those languages inflect the counted noun, so the
-  sync selects the form by CLDR plural category and **refuses to run** rather
-  than guess an inflection it has not been given.
+  **The GitBook figures are synced** (WS-RR RR7.35, `v0.34.85`):
+  `scripts/sync_gitbook_metrics.py` drives the four GitBook surfaces that
+  quote them; run it (or `scripts/sync_documentation_metrics.sh`) after a
+  metrics change.  The translated READMEs quote no figures; they point at
+  the root README (v0.37.233).
   **This file still pins no figure of its own**, and should not start: run
   `python3 scripts/report_current_state.py` for the live numbers.

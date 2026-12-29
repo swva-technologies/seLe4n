@@ -107,7 +107,8 @@ the ceiling.
 - Transitions must be deterministic (explicit success/failure).
 - Invariant/theorem updates paired with implementation changes.
 - Synchronize documentation in the same PR — README, SPEC, GitBook,
-  CHANGELOG, and `docs/codebase_map.json` if Lean sources changed.
+  the changelog entry file, and `docs/codebase_map.json` if Lean sources
+  changed.
 - No website-linked paths renamed/removed without updating
   `scripts/website_link_manifest.txt` (Tier 0 enforces this).
 - Zero `sorry` / `axiom` / `native_decide` introduced into `SeLe4n/` or

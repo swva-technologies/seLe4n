@@ -6,9 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
-  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.232-blue" alt="Version" />
+  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=CI" alt="CI" /></a>
+  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=Security&amp;nameFilter=Security%20Signal%20%2F%20Secret%20%2B%20Dependency%20%2B%20CodeQL" alt="Security" /></a>
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -144,17 +143,9 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 ## 現在の状態
 
-<!-- Metrics below are synced from docs/codebase_map.json → readme_sync section.
-     Regenerate with: ./scripts/generate_codebase_map.py --pretty
-     Source of truth: docs/codebase_map.json (readme_sync) -->
-
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.232` |
 | **Lean ツールチェーン** | `v4.37.1` |
-| **本番 Lean コード行数** | 831 ファイルにわたる 695,611 行 |
-| **テスト Lean コード行数** | 66 テストスイートにわたる 84,865 行 |
-| **証明済み宣言数** | 28,261 件の定理/補題宣言（sorry/axiom ゼロ） |
 | **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、`sele4n-lean-runtime`（カーネルとユーザープログラムがリンクする Lean ランタイム）、およびホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
@@ -162,10 +153,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 | **監査** | [`docs/audits/`](../../../docs/audits/README.md) — 現在の監査の成果物。以前の監査はアーカイブ済み |
 | **コードベースマップ** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 機械可読な宣言インベントリ |
 
-メトリクスは `./scripts/generate_codebase_map.py` がコードから導出し、
-[`docs/codebase_map.json`](../../../docs/codebase_map.json) の `readme_sync` キーに保存
-されます。ドキュメント全体は `./scripts/sync_documentation_metrics.sh`
-（検証のみ：`--check`）でまとめて更新してください。
+現在のバージョンとコードの数値は[英語版 README](../../../README.md#current-state)にあります。
 
 ## クイックスタート
 

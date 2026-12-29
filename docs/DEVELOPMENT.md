@@ -483,6 +483,17 @@ and cache it under the setup script's hash.  A console line is one lock acquisit
 before its own MMU is on.  The other QEMU scripts and the board need artefacts
 BP8.4 and BP8.5 produced and the board boot, BP8.6, produces.
 
+The board itself (WS-BP BP8.6) runs on a bench: the computer beside the
+Raspberry Pi 5 serves its boot files over TFTP, reads its debug UART and
+power-cycles it through a Shelly plug.  `scripts/rpi5_bench_host_setup.sh`
+prepares the computer once and `scripts/rpi5_bench_eeprom.sh`, run on the
+board, puts network boot first (each previews with `plan`, changes with
+`apply`, reverses with `undo`); `scripts/rpi5_bench.sh` stages an image,
+boots it and holds the log to `boot_log_check` (`scripts/boot_log_lib.sh`),
+the check `scripts/test_qemu.sh` holds the emulated boot to.  Its
+`self-test` runs in Tier 0 against a fake plug and UART.  Wiring and steps:
+`docs/HARDWARE_TESTING.md` §3.3–3.4.
+
 ---
 
 ## 5. Repository layout
@@ -647,8 +658,13 @@ list is `scripts/version_locations.sh`.
 ./scripts/check_version_sync.sh       # verify only (Tier 0 + pre-commit)
 ```
 
-Then add `## v<new-version> — <summary>` at the top of
-[`CHANGELOG.md`](../CHANGELOG.md); the bumper reminds you but does not write it.
+The bumper also writes the PR's changelog entry,
+`docs/changelog/entries/v<new-version>.md`, holding only its heading line.
+Replace the `<summary>` placeholder and add up to nine more lines: what
+changed, and what a reader or contributor must now do differently.  The
+detail stays in the PR.  [`CHANGELOG.md`](../CHANGELOG.md) is the index and
+says how entries are folded into the archive; `./scripts/changelog_entries.py
+--check` verifies them (Tier 0 and the pre-commit hook).
 
 ---
 
@@ -780,8 +796,8 @@ Copy the checklist in [`CLAUDE.md`](../CLAUDE.md) *PR checklist* into the PR bod
 - Tier 0–3 green; Tier 4 honest about what it could not run.
 - Every claim the change makes is cited in `CLAIM_EVIDENCE_INDEX.md`.
 - Every deferral it creates is a row in the debt register with an owner.
-- The CHANGELOG entry says what changed, what it found, and how it was
-  verified.
+- The changelog entry says in a few lines what changed; the PR body says
+  what it found and how it was verified.
 
 ---
 
