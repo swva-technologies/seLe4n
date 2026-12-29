@@ -17,10 +17,7 @@ by IR declaration name.  A **pin**, in the shape of
 list makes a change to it visible.  It may only shrink.  A hold not listed, or
 more of them than an entry counts, fails the gate; an entry with fewer holds
 behind it than it counts fails too, so a removed hold is unpinned in the same
-change.  The holds are the remaining classes of the refusal-checks-first
-workstream (defensive exits and their wrappers, decode after write, reads of
-the entry state after a write, fields held across a write, values written
-while a parent or the original of a returned alias stays live) and the boot.
+change.  No hold remains, so the list is empty and stays empty.
 Kinds: `state` (a value that may hold the state passed at a destructive
 position while it stays live), `field` (passed while another live value
 reaches the same storage by part-of steps alone: a parent, a field),
@@ -32,23 +29,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 8 holds in 8 entries. -/
-def pinnedHolds : Array PinnedHold := #[
-  { kind := "alias", caller := "Array.ofFn.go._redArg",
-      callee := "Array.push", count := 1 }
-  , { kind := "alias", caller := "List.foldl._at_.Array.appendList.spec_0._redArg",
-      callee := "Array.push", count := 1 }
-  , { kind := "alias", caller := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg",
-      callee := "Array.push", count := 1 }
-  , { kind := "alias", caller := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg",
-      callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 1 }
-  , { kind := "alias", caller := "_private.Init.Data.List.Impl.0.List.takeTR.go._redArg",
-      callee := "Array.push", count := 1 }
-  , { kind := "alias", caller := "_private.Init.Data.List.Impl.0.List.zipWithTR.go._redArg",
-      callee := "Array.push", count := 1 }
-  , { kind := "capture", caller := "Array.ofFn.go._redArg",
-      callee := "«a closure»", count := 1 }
-  , { kind := "capture", caller := "Fin.foldr.loop._at_.List.ofFn.spec_0._redArg",
-      callee := "«a closure»", count := 1 } ]
+/-- No holds remain. -/
+def pinnedHolds : Array PinnedHold := #[]
 
 end SeLe4n.Testing.StateHoldPins

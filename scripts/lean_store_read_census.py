@@ -137,6 +137,10 @@ _TABLE_OPS = {
     "fits": "other",
     "grownCapacity": "other",
     "grow": "other",
+    # `grow`'s free slots: the slot array with `none` cells appended, and its
+    # push loop.  Constructors over the slots, yielding no object.
+    "appendNones": "other",
+    "appendNonesImpl": "other",
     "invExt": "other",
     "invExtK": "other",
     "size": "other",

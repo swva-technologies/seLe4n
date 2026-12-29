@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.10` (`lakefile.toml`) |
+| **Package version** | `0.38.11` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -1691,7 +1691,16 @@ internal; nothing a thread writes names one.
     share with. Every closure built or kept over such a value at a
     destructive position counts too, however the application was decided. Each must be
     on the pinned list (`SeLe4n/Testing/StateHoldPins.lean`), which may only
-    shrink, and each pinned entry must still have its holds behind it. A
+    shrink, and each pinned entry must still have its holds behind it. The
+    list is empty and stays empty. The last library holds came from core's
+    list and array helpers growing an array accumulator or capturing a closure
+    per element; `SeLe4n/Builders.lean` replaces `List.finRange`,
+    `Array.ofFn`, `Vector.ofFn`, `List.take`, `List.zip`, `List.zipWith` and
+    `List.flatMap` by proved-equal `@[csimp]` forms that cons onto a list the
+    loop owns or push onto one array, specialised per call site. An
+    `@[inline]` body is compiled after its call site's `@[csimp]` pass, so an
+    inline definition names the builder itself (`WordVec.ofFn` takes
+    `finRangeR`). A
     closure application is decided by the argument types the compiler records,
     by flow, or at a worst callee that makes no hold; any other fails the gate.
     A value whose type cannot hold the state but that is a projection of one
