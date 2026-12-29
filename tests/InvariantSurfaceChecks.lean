@@ -1364,8 +1364,8 @@ section QueuedRwLockRefinement
 -- conclusion as a hypothesis (the defect the D-4 rows exist to remove).
 #check @SeLe4n.Kernel.Concurrency.ListQueuedBlocks
 #check @SeLe4n.Kernel.Concurrency.queuedTrace_preserves_queuedSim
--- The payoff: the deployed lock refines the Lean FIFO spec end to
--- end, and admits in the spec order.
+-- The payoff: the modelled lock (a design with no implementation)
+-- refines the Lean FIFO spec end to end, and admits in the spec order.
 -- The queued bridge carries the withdrawal: the tombstoned ledger, the live
 -- projection, the skip loop, and the withdrawal blocks.
 #check @SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.liveLedger

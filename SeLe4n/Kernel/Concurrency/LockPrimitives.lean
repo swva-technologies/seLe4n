@@ -49,13 +49,16 @@ CAS-retry lock took its refinement entry with it (30).
   proves it, and keeps the safety theorem registered under its own
   accurate description.
 * The undeployed CAS-retry lock's refinement entry went with that lock
-  (the Rust slimming PR): no kernel image linked it, and the deployed
+  (the Rust slimming PR): no kernel image linked it, and the
   lock's entries below never depended on it.
-* RR6.9 registers the **deployed** lock's refinement: `lock_bridge.rs`'s
-  pool holds `QueuedRwLock` since RR6.10, and
+* RR6.9 registered the queued reader-writer lock's refinement:
   `RwLockState.refined_by_queuedRwLock` plus
-  `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` are what say that lock satisfies
-  the specification, FIFO admission included.
+  `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` say that the
+  queued lock design satisfies the specification, FIFO admission included.
+  The design has no implementation: its Rust lock, which no kernel image
+  linked, was deleted (v0.38.6), and the kernel's one lock is the ticket
+  lock.  The two entries are kept as the design model's results while
+  per-object locking is undecided.
 
 The inventory serves two purposes:
 
@@ -220,16 +223,16 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "RwLock withdrawal fairness: a cancel never increases another core's wait depth",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_cancel_does_not_increase_wait_depth,
     category    := .rwLock },
-  -- Refinement (3) — one per deployed lock kind, plus the queued lock's
-  -- FIFO payoff.  See `Locks.TicketLockRefinement` and
+  -- Refinement (3) — the deployed ticket lock's, and the queued lock
+  -- design model's with its FIFO payoff (a model with no implementation).  See `Locks.TicketLockRefinement` and
   -- `Locks.QueuedRwLockRefinement`.
   { description := "TicketLock Rust impl refines Lean spec over traces (WS-RR RR6.14)",
     identifier  := `SeLe4n.Kernel.Concurrency.TicketLockState.refined_by_rust_ticketLock,
     category    := .refinement },
-  { description := "Deployed QueuedRwLock refines the Lean spec end to end, queue included (WS-RR RR6.9)",
+  { description := "Queued RwLock design model (no implementation) refines the Lean spec end to end, queue included (WS-RR RR6.9)",
     identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock,
     category    := .refinement },
-  { description := "Deployed QueuedRwLock admits waiters in the spec's queue order (WS-RR RR6.9)",
+  { description := "Queued RwLock design model (no implementation) admits waiters in the spec's queue order (WS-RR RR6.9)",
     identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.waiters_hold_queuedRwLock_tickets_in_order,
     category    := .refinement }
 ]
@@ -268,9 +271,9 @@ theorem lockPrimitives_rwLock_count :
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of refinement theorems.  Pins the
-    Lean ↔ Rust refinement bridge at 3: one per deployed lock kind
-    (TicketLock, QueuedRwLock) plus the queued lock's FIFO-admission
-    payoff (WS-RR RR6.9). -/
+    refinement entries at 3: the deployed ticket lock's, and the queued
+    reader-writer lock design model's (no implementation) with its
+    FIFO-admission payoff (WS-RR RR6.9). -/
 theorem lockPrimitives_refinement_count :
     (lockPrimitives.filter (·.category = .refinement)).length = 3 := by
   unfold lockPrimitives; decide

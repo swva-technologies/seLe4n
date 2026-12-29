@@ -71,29 +71,26 @@ That moves D.1 … D.3 rather than discharging them:
 * §5 (SM8.D.5) — the secure-information-flow witness for a 2PL-bracketed live
   syscall entry, including the sharpened fail-closed statement.
 
-## Which runtime lock §3's bound is about (WS-RR RR6.10)
+## Which lock §3's bound is about
 
 §3's contention bound is denominated in **lock operations** and rests on the
 SM2.C fairness assumption over `RwLockExecution`, i.e. over the *abstract*
-`RwLockState` and its strict-FIFO `applyOp`.  For that to bound a channel in
-the kernel that runs, the lock the kernel deploys has to be the one the spec
-describes.
+`RwLockState` and its strict-FIFO `applyOp`.  It bounds a channel in a
+kernel that takes per-object reader-writer locks, and today's kernel takes
+none: every entry runs under the one kernel-entry ticket lock.  The bound is
+therefore a result about the per-object locking design, which is undecided.
 
-Through v0.34.48 it was not.  `lock_bridge.rs`'s `STATIC_RW_LOCK_POOL` held
-`rw_lock::RwLock`, a CAS-retry implementation (since deleted, with its
-refinement bridge) whose refinement relation represented no queue at all: a
-reader arriving while a writer is
-queued may be admitted ahead of it, so a contending core's admission delay is
-not bounded by its position in any queue and §3's alphabet bound described a
-lock nothing ran.
-
-WS-RR RR6.10 points the pool at `queued_rw_lock::QueuedRwLock`, the ticket
-FIFO lock, whose refinement
-(`Concurrency/Locks/QueuedRwLockRefinement.lean`) relates the abstract
+The design's lock is the ticket-FIFO lock of
+`Concurrency/Locks/QueuedRwLockRefinement.lean`, which relates the abstract
 `waiters` queue to the half-open ticket interval `[now_serving, next_ticket)`
 **in order**, so admission order is the spec's queue order as a theorem
-(`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).  §3's bound is therefore about the
-deployed primitive.
+(`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).  That model has
+no implementation: the Rust lock it was written against was never linked
+into a kernel image and was deleted (v0.38.6).  A kernel that adopts the
+design must implement that lock and hold it to the model before §3's bound
+describes it.  (Before WS-RR RR6.10 the lock pool held a CAS-retry lock with
+no queue at all, so the bound described a lock nothing ran even as a design;
+it was deleted with its refinement.)
 
 Axiom-clean: every declaration depends only on the standard foundational
 axioms (`propext` / `Quot.sound` / `Classical.choice`), checked exhaustively

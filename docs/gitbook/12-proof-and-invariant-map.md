@@ -637,20 +637,22 @@ The memory model, the verified `TicketLock` and `RwLock` with mutex and
 fairness theorems, per-object lock sets, two-phase locking, deadlock-freedom
 and serializability.
 
-**Each lock is refined to the Rust the kernel runs, and each bridge derives
-its trace correspondence rather than assuming it** (WS-RR RR6, v0.34.50).
-Two bridges, one per deployed lock kind:
+**Each lock bridge derives its trace correspondence rather than assuming it**
+(WS-RR RR6, v0.34.50).  Two bridges: the deployed kernel-entry ticket lock's,
+and the queued reader-writer lock design's.  The design has no
+implementation: no kernel takes a reader-writer lock, and the Rust lock the
+model was written against, never linked into an image, was deleted at
+v0.38.6.  The model is kept while per-object locking is undecided, and
+"the lock" below, for the queued bridge, means the modelled lock.  The ticket
+lock is also checked executably: `scripts/test_ticket_lock_oracle.sh` drives
+the real `TicketLock` and the Lean model over the same traces.
 
 | Lock | Bridge | Relation | Capstone |
 |------|--------|----------|----------|
 | `TicketLock` | `Locks/TicketLockRefinement.lean` | `ticketLockSim` | `ticketTrace_preserves_ticketLockSim` |
-| **deployed** `QueuedRwLock` | `Locks/QueuedRwLockRefinement.lean` | `queuedSim` (holder word, waiters ↔ ticket interval) | `RwLockState.refined_by_queuedRwLock` |
+| `QueuedRwLock` (design model, no implementation) | `Locks/QueuedRwLockRefinement.lean` | `queuedSim` (holder word, waiters ↔ ticket interval) | `RwLockState.refined_by_queuedRwLock` |
 
-Two things the table is making precise. The **deployed** reader-writer lock is
-the ticket-FIFO `QueuedRwLock` — `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`,
-pinned by `build.rs` — so the lock the kernel runs is the one the Lean FIFO
-spec describes, and its refinement was proved *before* the pool was repointed.
-And no capstone takes its own conclusion as a hypothesis: the queued bridge's
+No capstone takes its own conclusion as a hypothesis: the queued bridge's
 capstone takes `ListQueuedBlocks`, a property of the trace's shape, the ticket
 bridge's fourth
 conjunct is a real "a pure load leaves both states unchanged" statement rather
@@ -659,13 +661,13 @@ relation does **not** relate. And no bridge claims a no-op the code does not
 perform: the ticket bridge has no block for a re-acquisition by a queued or
 holding core or a release by a non-holder (`TicketLockState.callerContract`
 states what it covers, `ticketBlock_respects_contract` that every shape is
-inside it — PR #890 review round 4), while the deployed `QueuedRwLock` alone turns those spec no-ops into
+inside it — PR #890 review round 4), while the modelled `QueuedRwLock` alone turns those spec no-ops into
 branches, because the unwind relies on them there.
 
 A queued core may **withdraw** its request. The operation exists at every
 level: `RwLockOp.cancel` in the spec (v0.34.51), a tombstoned ledger and
 skip-aware promotion in the ticket-FIFO refinement (v0.34.52), and
-`QueuedRwLock::cancel` in the deployed lock (v0.34.53). The deployed form
+`QueuedRwLock::cancel` in the modelled lock (v0.34.53). That form
 splits the acquisition — `enqueue`, spin on `is_served`, then exactly one of
 `complete_read`, `complete_write` or `cancel` — because the fused
 `acquire_read` / `acquire_write` never expose an abandonable ticket. The
@@ -688,7 +690,7 @@ no distinctness or resolvability condition on the footprint. The bracket stays
 invisible to every observer, so the golden trace is byte-identical.
 
 The identity that unwind relies on — a release by a non-holder changes nothing
-— is the deployed lock's own since PR #890 review round 2, not only the spec's:
+— is the modelled lock's own since PR #890 review round 2, not only the spec's:
 `QueuedRwLock` keeps a held word per core, every entry point — the withdrawal
 included, since round 3 — reads the caller's word first, and `queuedSim`'s
 fifth conjunct (`queuedHeldSim`) relates the
@@ -707,22 +709,20 @@ word to the wrong fact would fail the proof.
 
 Round 5 of the same review found the interval the bridge folds away: after a
 writer's release the head waiter is *served* but not yet *completed*, the spec
-had promoted it, and the deployed `cancel` there retired the served ticket —
+had promoted it, and the lock's `cancel` there retired the served ticket —
 one holder fewer than the spec. The spec was wrong in the same place: its
 `cancel` was the neutral filter while the lock's withdrawal of a served head
 passes the turn to the readers behind it, so whether a queued reader was a
 spec holder depended on how it had been queued. The spec moved: a withdrawal
 at the head now promotes the reader run it uncovers
 (`RwLockState.cancelPromotes`, `rwLock_cancel_admits_only_the_head_reader_run`),
-both bridges fold that promotion, and with it the deployed lock can decide on
+both bridges fold that promotion, and with it the lock can decide on
 its own words which withdrawals the spec has already admitted — a served
 writer with no reader, a reader with no live write request ahead of it, found
 through a fourth per-core word that records each request's **mode** — and
 realises the admission instead (`CancelOutcome::Holding`; the release that
 follows every withdrawal releases it). `queuedSim`'s seventh conjunct
-(`queuedRequestModesSim`) pins that mode word to the spec's queued mode, the
-Tier-5 oracle holds every withdrawal's verdict to the spec's and prints
-identities per step, and the loom models tally that both verdicts occur.
+(`queuedRequestModesSim`) pins that mode word to the spec's queued mode.
 
 And a delay bound now names its denominator. `RwLockExecution` carries a per-step
 cost (v0.34.55), so the admission and contention bounds have cycle-denominated

@@ -161,7 +161,7 @@ parameter.
 
 - **1124 tests** across 4 crates, zero failed, zero ignored (sele4n-abi:
   104 unit + 106 conformance + 1 doctest; sele4n-hal: 821 unit + 14
-  `rw_lock_oracle` + 7 doctests; sele4n-sys: 13 + 1 doctest;
+  oracle + 7 doctests; sele4n-sys: 13 + 1 doctest;
   sele4n-types: 56 + 1 doctest — counts as of WS-RA v0.33.37)
 - **93 conformance tests** (RUST-XVAL-001..019 + property tests + W1 ABI tests + AA1 SchedContext/IpcTimeout tests + D6 TCB/AlignmentError tests + AG2-A domain boundary tests + AG2-B wrapper export tests)
 - **4 Lean cross-validation vectors** (XVAL-001..004 in MainTraceHarness)

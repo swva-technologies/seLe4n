@@ -372,9 +372,8 @@ impl TicketLock {
 
     /// **WS-SM SM2.D.1**: peek at the lock's `next_ticket` counter.
     ///
-    /// Diagnostic-only accessor used by `lock_bridge::ticket_lock_peek_holder`
-    /// to expose the value to the Lean kernel via the SM2.D.1 FFI bridge.
-    /// The Acquire ordering matches the load used inside `acquire`'s spin
+    /// Diagnostic accessor: the UART's lock-held check and the ticket-lock
+    /// oracle read it.  The Acquire ordering matches the load used inside `acquire`'s spin
     /// loop; the returned value is a snapshot at the moment of the call
     /// and may not correspond to any single point in time under concurrent
     /// `acquire` / `release`.

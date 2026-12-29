@@ -39,7 +39,7 @@ this gate keeps it, because every way of losing it again is silent:
    source's only compile coverage without failing any build.
 
 5. **HOST LANE** -- ``scripts/test_rust.sh`` must run its tests with
-   ``host_tools``.  The feature exists because the Tier-5 oracle is a
+   ``host_tools``.  The feature exists because the ticket-lock oracle is a
    ``std`` binary that cannot build for the bare-metal target, and gating it
    has a cost on the other side: a ``required-features`` target that is not
    selected is not merely skipped from the build, its ``#[cfg(test)]``
@@ -168,7 +168,7 @@ TEST_IMAGE_FEATURES = (EXERCISER_FEATURE, PROBE_FEATURE)
 LEAN_ARCHIVE_COMPONENTS = ("llvm-tools",)
 HAL_CRATE = "rust/sele4n-hal"
 ORACLE_PKG = "sele4n-hal"
-ORACLE_BIN = "rw_lock_oracle"
+ORACLE_BIN = "ticket_lock_oracle"
 # Cargo flags that RESTRICT which target kinds a `cargo test` runs. Any
 # of them excludes a `[[bin]]` target unless the binary is re-selected
 # explicitly, so the oracle's `#[cfg(test)]` module does not execute.
@@ -681,7 +681,7 @@ def harness_runs_tests(harness: list[str]) -> bool:
 
 
 def selects_oracle(argv: list[str]) -> bool:
-    """Would this `cargo test` argv run `src/bin/rw_lock_oracle.rs`'s tests?
+    """Would this `cargo test` argv run `src/bin/ticket_lock_oracle.rs`'s tests?
 
     Enabling `host_tools` makes the target *buildable*; it does not make it
     *selected*.  Cargo runs a `[[bin]]`'s `#[cfg(test)]` module only when
@@ -2018,7 +2018,7 @@ def check_host_lane(root: str) -> list[str]:
     # Checking only that `host_tools` appears on some `cargo test` line is
     # a presence check standing in for that: `cargo test --doc -p
     # sele4n-hal --features host_tools` carries the feature and runs
-    # doctests only, so the 14 oracle tests still never execute and the
+    # doctests only, so the oracle's tests still never execute and the
     # step still reports a clean pass (PR #883 review round 3).
     if not any(selects_oracle(argv) for argv in featured):
         return [
@@ -3047,7 +3047,7 @@ def self_test() -> int:
          image_build, image_build.replace(f"--features {IMAGE_FEATURE}", "--all-features"),
          "preserving"),
         ("the image build names another binary",
-         image_build, image_build.replace('--bin "$IMAGE_BIN"', "--bin rw_lock_oracle"),
+         image_build, image_build.replace('--bin "$IMAGE_BIN"', "--bin ticket_lock_oracle"),
          "preserving"),
         ("the image is built for the host",
          image_build, image_build.replace('--target "$CROSS_TARGET" ', ""), "preserving"),

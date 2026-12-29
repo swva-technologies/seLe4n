@@ -122,11 +122,11 @@ example (abs : SeLe4n.Kernel.Concurrency.TicketLockState) (c : SeLe4n.Kernel.Con
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_not_universal
 
 -- ============================================================================
--- §6a-i — WS-RR RR6.4-RR6.9 — the DEPLOYED queued lock's refinement bridge
+-- §6a-i — WS-RR RR6.4-RR6.9 — the queued lock design model's refinement
 -- ============================================================================
 --
--- `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`, so this is the refinement that
--- covers the lock the kernel actually runs.  `queuedSim` relates the holder
+-- A design model with no implementation (the kernel's one lock is the ticket
+-- lock).  `queuedSim` relates the modelled holder
 -- words and what the FIFO spec is *about* — the abstract `waiters` list against
 -- the half-open ticket interval `[now_serving, next_ticket)`, in order.
 
@@ -153,7 +153,7 @@ example (abs : SeLe4n.Kernel.Concurrency.TicketLockState) (c : SeLe4n.Kernel.Con
 #check @SeLe4n.Kernel.Concurrency.ListQueuedBlocks
 #check @SeLe4n.Kernel.Concurrency.queuedTrace_preserves_queuedSim
 
--- The payoff: the deployed lock refines the Lean FIFO spec end to end, and
+-- The payoff: the modelled lock refines the Lean FIFO spec end to end, and
 -- admits in the spec's order.
 -- The queued bridge carries the withdrawal: the tombstoned ledger, the live
 -- projection, the skip loop, and the withdrawal blocks.

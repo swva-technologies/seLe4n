@@ -108,8 +108,9 @@ import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 -- first runtime exercisers.
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
 import SeLe4n.Kernel.Concurrency.Locks.ReleaseBudgetTiming
--- WS-RR RR6.4 … RR6.9: QueuedRwLock refinement bridge between the Lean
--- abstract state and the *deployed* ticket lock's four atomic words.
+-- WS-RR RR6.4 … RR6.9: QueuedRwLock refinement between the Lean abstract
+-- state and a modelled ticket-FIFO lock's words (a design model with no
+-- implementation).
 -- `queuedSim` represents the abstract `waiters` queue (as the half-open
 -- ticket interval), so FIFO admission is a theorem.
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
