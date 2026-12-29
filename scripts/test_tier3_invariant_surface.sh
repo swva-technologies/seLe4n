@@ -4923,15 +4923,25 @@ run_check "INVARIANT" rg -n '^    \(stD\.updateTcb tid \(·\.insertSpaceCap slot
 run_negative_check "INVARIANT" rg -n 'spaceCellOver|threadSpaceCell ' SeLe4n
 run_check "INVARIANT" rg -n -U '@\[noinline, never_extract\] def KernelObject\.unshareFresh \(o : KernelObject\) : KernelObject :=\n  o\.unshare' SeLe4n/Model/Object/Unshare.lean
 run_check "INVARIANT" rg -n -U 'def slotRetireTarget[^\n]*(\n([ \t][^\n]*)?){0,4}\n    \| \.object x => if retirableKind st x && st\.capIsFinal cnode slot then x\.word else 0' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U 'def retirableKind[^\n]*\n  match st\.getObjectType\? x with\n  \| some \.frame \| some \.pageTable \| some \.vspaceRoot => true\n  \| some \.endpoint \| some \.notification \| some \.reply \| some \.cnode => true\n  \| some \.tcb \| some \.schedContext => true\n  \| some \.untyped => true\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U 'def retirableKind[^\n]*\n  match st\.getObjectType\? x with\n  \| some \.frame \| some \.pageTable \| some \.vspaceRoot => true\n  \| some \.endpoint \| some \.notification \| some \.reply \| some \.cnode => true\n  \| some \.tcb \| some \.schedContext => true\n  \| some \.untyped => true\n  \| some \.asidPool => true\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
 # A final delete of an untyped with children splices it out of the carve
 # records, as seL4's derivation tree does: its recorder adopts its children, no
 # compiled code walks them, and an object that outlives its last capability is
 # marked on its untyped's id pool, which the reset reads.
 run_check "INVARIANT" rg -n '^inductive CarvedFrom \(R : CarveRecords\) : SeLe4n\.ObjId → SeLe4n\.ObjId → Prop$' SeLe4n/Model/Object/Structures.lean
 run_check "INVARIANT" rg -n '^theorem recordsChild_retire \{R : CarveRecords\} \{v x y : SeLe4n\.ObjId\}$' SeLe4n/Model/Object/Structures.lean
-run_check "INVARIANT" rg -n -U '@\[inline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  leaveFinalObject \(leavesAsidPool st named\) named st$' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U '@\[noinline\] def leaveFinalObject \(pool : Bool\) \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with\n    cdt := st\.cdt\.withCarves \(if pool then \(·\.retire ⟨named⟩\) else id\)\n    idPools := strandFinalPools \(if pool then 0 else named\) st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '@\[noinline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with idPools := strandFinalPools named st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_negative_check "INVARIANT" rg -n 'leaveFinalObject|leavesAsidPool|leftObjectCarves' SeLe4n tests
+# WS-SX SX53.4: the last capability to an ASID pool runs seL4's deleteASIDPool:
+# every ASID it binds released, the table slot freed while it names the pool,
+# the pool erased; one unit of the delete loop, inside the loop's margin.
+run_check "INVARIANT" rg -n -U '  \| none =>\n    match st\.asidPoolAt\? x with\n    \| some p => deleteAsidPoolAt executingCore x \(asidPoolSlotOf p\) st\n    \| none => retireCarvedObject st x$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '^  withObjectErased\n    \(if st\.asidPools\.poolWord slot == asidEntryWord id then\n      withAsidPoolCleared \(asidPoolRelease executingCore id slot st\) slot\n    else st\) id$' SeLe4n/Kernel/Capability/AsidPoolDelete.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem asidPoolRelease_eq_word : @asidPoolRelease = @asidPoolReleaseW :=' SeLe4n/Kernel/Capability/AsidPoolDelete.lean
+run_check "INVARIANT" rg -n '^theorem deleteAsidPoolAt_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n '^noncomputable def deleteUnitLedgerMargin : Nat := 520$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^    WritesStage P 1020 st \(Kernel\.deleteLoop ec src srcSlot revoking 0 st\) := by$' SeLe4n/Kernel/WritesStage/DeleteWrites.lean
+run_check "INVARIANT" rg -n '^def armWriteBound : Nat := 1024$' SeLe4n/Kernel/WritesStage/DispatchWrites.lean
 run_negative_check "INVARIANT" rg -n 'childListAdopt|childListErase|childListRebase|retireUnrecord|recorderFor ' SeLe4n tests
 # WS-SX SX43 (review): a released ASID's round retires the ASID on the
 # executing core's own view, in the specification and as compiled, and the
@@ -5078,7 +5088,7 @@ run_check "INVARIANT" rg -n -U '^theorem cspaceRevokeRunR_preempted_lower [^\n]*
 run_check "INVARIANT" rg -n -U '^  if revoking && zc\.word == 0 then done s\n  else if \(s\.slotCapAt ⟨zc, zs⟩\)\.isNone then \(if revoking then illegal s else done s\)\n  else stopped s$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^noncomputable def deleteWorkUnitLimit : UInt64 := 100$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^  decidable_of_iff \(100 ≤ units\) \(by rw \[deleteWorkUnitLimit_eq\]\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(512 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq, UInt64\.lt_iff_toNat_lt\]$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(504 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq, UInt64\.lt_iff_toNat_lt\]$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # WS-SX SX53.3 part 3.7.1: the ledger provisioned at boot with one capacity, which the delete
 # loop's preemption check reads; the loop's own capacity constant is retired.
 run_check "INVARIANT" rg -n '^noncomputable def ledgerCapacity : Nat := 1024$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean

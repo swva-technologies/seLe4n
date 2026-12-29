@@ -246,7 +246,7 @@ for driver in drivers:
             if m.group(1) in kinds:
                 failures.append(f"ledger-high-water: {m.group(1)} reported twice")
             kinds[m.group(1)] = (int(m.group(2)), int(m.group(3)))
-        expected = {"syscall": 512, "fault": 119, "unknown-syscall": 119, "interrupt": 1,
+        expected = {"syscall": 1024, "fault": 119, "unknown-syscall": 119, "interrupt": 1,
                     "timer-tick": 0, "reschedule": 0, "fp-access": 0, "probe": 0}
         if set(kinds) != set(expected):
             failures.append(f"ledger-high-water: kinds {sorted(kinds)}, expected {sorted(expected)}")
