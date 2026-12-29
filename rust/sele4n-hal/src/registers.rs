@@ -113,6 +113,24 @@ pub fn read_current_el() -> u64 {
     (val >> 2) & 0x3
 }
 
+/// **WS-VZ VZ1.4**: the `SPSR.M` value of the level the kernel runs at,
+/// with its own stack pointer — EL2h (`0b1001`) when `boot.S` stayed at EL2
+/// as the host, EL1h (`0b0101`) otherwise.  An `eret` that resumes kernel
+/// code (the idle loop) must name this level: under `HCR_EL2.TGE = 1` a
+/// return to EL1 is an illegal exception return (ARM ARM D1.11.5).  Read
+/// off `CurrentEL` rather than recorded, so it cannot disagree with the
+/// level the PE is at.  A host build reads `CurrentEL` as 0 and answers
+/// EL1h.
+#[inline(always)]
+#[must_use]
+pub fn kernel_handler_mode() -> u64 {
+    if read_current_el() == 2 {
+        0b1001
+    } else {
+        0b0101
+    }
+}
+
 // ============================================================================
 // AG7-B: Additional system register accessors
 // ============================================================================

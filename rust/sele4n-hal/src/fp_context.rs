@@ -198,7 +198,8 @@ pub fn load_commit() {
     #[cfg(all(feature = "hw_target", target_arch = "aarch64"))]
     // SAFETY: `buf` is this core's load buffer, fully staged by the Lean
     // kernel with the context of the thread this core resumes (the switch just
-    // made it the owner), and the kernel runs at EL1.
+    // made it the owner), and the kernel runs at EL1 or at EL2 with the host
+    // extensions, where the CPACR_EL1 name reaches CPTR_EL2 in its E2H layout.
     unsafe {
         sele4n_fp_load_context(buf.as_mut_ptr());
     }
@@ -215,7 +216,8 @@ pub fn load_commit() {
 /// (`RestoreTarget.user`'s `fpLive`), armed otherwise.
 pub fn set_trap_for_resume(owner_resumes: bool) {
     #[cfg(all(feature = "hw_target", target_arch = "aarch64"))]
-    // SAFETY: the kernel runs at EL1, and the lift is taken only when the Lean
+    // SAFETY: the kernel runs at EL1 or at EL2 with the host extensions, and
+    // the lift is taken only when the Lean
     // kernel's committed state records the resumed thread as this core's FP
     // owner, whose values the registers hold.
     unsafe {

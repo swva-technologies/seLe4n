@@ -74,8 +74,10 @@ const SECONDARY_READY_TIMEOUT_TICKS: u64 = crate::cpu::WFE_DEFAULT_TIMEOUT_TICKS
 /// Rust entry point called from assembly `_start` after BSS zeroing and
 /// stack setup. Receives the DTB pointer from the firmware in x0, and in x1
 /// the `CurrentEL` value the firmware entered `_start` at (`0x4` for EL1,
-/// `0x8` for EL2), which `boot.S`'s `.L_enter_el1` reports after dropping
-/// to EL1 (WS-BP BP5.5).  The entry level selects the PSCI conduit before
+/// `0x8` for EL2), which `boot.S`'s `.L_enter_el1` reports once it has chosen
+/// the level the kernel runs at: EL2 with the host extensions when the firmware
+/// entered at EL2 on a core that has them, EL1 otherwise (WS-BP BP5.5, WS-VZ
+/// VZ1.4).  The entry level selects the PSCI conduit before
 /// anything can make a PSCI call (`psci::select_conduit`).
 ///
 /// This function must never return. If the kernel main returns (which it

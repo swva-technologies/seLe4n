@@ -1150,24 +1150,43 @@ machine enters at EL1 unless `virtualization=on`.  Both boot entries
 (`_start`, `secondary_entry`) call `boot.S`'s `.L_enter_el1` as their first
 item, ahead of the FP-trap prologue — the `v0.36.2` audit reordered the two,
 because `HCR_EL2.E2H` is UNKNOWN at reset and with it set a `cpacr_el1` write
-at EL2 names `CPTR_EL2`, so the trap is written once the PE is at EL1.  With
+at EL2 names `CPTR_EL2`, so the trap is written once the routine has decided
+the kernel's level and E2H.  With
 no stack and preserving every register but
 `x9`, `x10` and `x30` — so the DTB pointer and the PSCI context id in `x0`
 survive — it masks DAIF and reads `CurrentEL`:
 
 - **EL1**: returns.
-- **EL2**: configures EL2 for a non-virtualised EL1 and `eret`s to the caller
-  at EL1h with DAIF masked.
-  - `HCR_EL2 = RW` alone: EL1 is AArch64, with no stage 2 and no interrupt or
-    `smc` routing to EL2.
-  - `CPTR_EL2 = 0x33FF`: `TFP = 0`, so FP/SIMD is not trapped to EL2 and the
-    `CPACR_EL1` trap the prologue sets after the drop is the one that fires.
-  - `CNTHCTL_EL2 = 0x3` and `CNTVOFF_EL2 = 0`: EL1 owns the physical timer.
+- **EL2**: first sets the registers both EL2 paths share:
+  - `CNTVOFF_EL2 = 0`.
   - `VPIDR_EL2` / `VMPIDR_EL2` = the real `MIDR_EL1` / `MPIDR_EL1`.  An EL1
     read returns these, their reset values are UNKNOWN, and every core-id
     computation reads MPIDR.
   - `MDCR_EL2` = `HPMN` alone, so there is no PMU or debug trap.
-  - `SCTLR_EL1` = a known MMU-off, little-endian value.
+
+  Then it reads `ID_AA64MMFR1_EL1.VH` (since `vEL2`, WS-VZ VZ1.4):
+  - **With the host extensions** the kernel stays at EL2, in the EL2&0
+    translation regime, and the routine returns by `ret`:
+    - `HCR_EL2 = RW, E2H, TGE`, then an `isb`, before any register whose
+      layout E2H decides.  With both bits set the EL1 register names the
+      kernel uses reach their EL2 registers, and the `*E1` TLB operations act
+      on the EL2&0 regime.
+    - `CPTR_EL2 = 0` and `CNTHCTL_EL2 = 0` in their E2H layouts: FP/SIMD is not
+      trapped by EL2 (the prologue's `CPACR_EL1` write, which now names
+      `CPTR_EL2`, sets the trap the kernel uses), and EL0 counter access is
+      left to the kernel's own settings.
+    - `SCTLR_EL2` = the same known MMU-off, little-endian value.
+    - The idle resume returns to EL2h (`trap.rs`'s `idle_spsr`): an `eret` to
+      EL1 under `TGE` is an illegal return.  The timer the kernel takes is
+      the EL2 physical timer, INTID 26 (§6.2.15a).
+  - **Without them** it configures EL2 for a non-virtualised EL1 and `eret`s to
+    the caller at EL1h with DAIF masked, as every EL2 entry did before:
+    - `HCR_EL2 = RW` alone: EL1 is AArch64, with no stage 2 and no interrupt
+      or `smc` routing to EL2.
+    - `CPTR_EL2 = 0x33FF`: `TFP = 0`, so FP/SIMD is not trapped to EL2 and the
+      `CPACR_EL1` trap the prologue sets after the drop is the one that fires.
+    - `CNTHCTL_EL2 = 0x3`: EL1 owns the physical timer.
+    - `SCTLR_EL1` = a known MMU-off, little-endian value.
 - **Any other level**: halts the PE.
 
 It returns the entry level, and `_start` hands it to `rust_boot_main` as
@@ -1188,7 +1207,30 @@ leaves `smc` to the EL3 firmware as the only conduit, and an EL1 entry keeps
 authority is the device tree's `/psci` `method` property, and reading it is
 registered debt.  `scripts/test_qemu.sh` executes the EL2 path under QEMU
 (`virtualization=on`) since BP8.1 (§6.2.18), with the HAL alone and with the
-Lean kernel linked.
+Lean kernel linked.  An EL2 entry uses `smc` on both EL2 paths: with the host
+extensions the kernel owns EL2 itself, so an `hvc` would reach its own vectors.
+The QEMU lanes cover both paths: `raspi5b`, both SD-card boots and `virt` with
+`virtualization=on` run at EL2, and a `virt` lane on the Cortex-A57, which has
+no host extensions, keeps the drop to EL1 running.
+
+### 6.2.15a The timer's interrupt line (WS-VZ VZ1.6, vEL2)
+
+The kernel takes the physical timer of the level it runs at: INTID 26 (the EL2
+physical timer, `CNTHP_*`, which the `CNTP_*` names reach under E2H) at EL2,
+INTID 30 at EL1.  The number has one owner, `ExceptionLevel.lean`'s
+`timerInterruptLine`, and one compiled copy, its export
+`timerInterruptLineOfField` (a word in, the `CurrentEL` level field, and a
+word out), which the HAL calls from `gic::timer_interrupt_line`.  The export is
+audited like the boot-table seam (`tests/BootTranslationAudit.lean`: words
+only, no constant, no allocation, no call outside its module), so it is
+callable before the library initializer.  The HAL's copy for builds without
+Lean (`timer_interrupt_line_without_lean`) is held to the export at every
+level field by `scripts/test_boot_table_oracle.sh`, which also refuses a
+planted wrong line.  `kernelLevelOf` states `boot.S`'s choice of level, and the
+model's reference dispatch reads `MachineState.kernelLevel`
+(`timerInterruptIdAt`).  The installed boot state records EL1 on every board
+until the next WS-VZ change records the hardware's level, so until then no
+theorem covers the timer line the compiled kernel takes on an EL2 board.
 
 ### 6.2.16 Per-core readiness (WS-BP BP6, v0.36.2)
 
@@ -4114,7 +4156,11 @@ acknowledge → dispatch → EOI sequence:
 
 - **Acknowledge**: Read GICC_IAR to get the INTID; spurious INTIDs (≥ 1020)
   are dropped
-- **Dispatch**: Timer PPI (INTID 30) → `timerTick`; mapped SPIs → endpoint
+- **Dispatch**: the kernel's own timer PPI → `timerTick` (INTID 26 at EL2 with
+  the host extensions, 30 at EL1: `timerInterruptIdAt`, owned by
+  `ExceptionLevel.lean`'s export `timerInterruptLineOfField`, since `vEL2`;
+  the installed boot state records EL1 on every board until the next WS-VZ
+  change records the hardware's level); mapped SPIs → endpoint
   `notificationSignal`; unmapped → error
 - **EOI**: Write GICC_EOIR to signal completion (no-op in abstract model)
 - **INTID space**: SGIs (0–15), PPIs (16–31), SPIs (32–319) for BCM2712

@@ -74,11 +74,14 @@
 //! [`select_conduit`] from the level `boot.S` was entered at
 //! (WS-BP BP5.5):
 //!
-//! - **Entered at EL2** (the Raspberry Pi 5): `boot.S`'s `.L_enter_el1`
-//!   drops to EL1 and installs nothing at EL2, so an `hvc` from EL1 would
-//!   be taken to an EL2 with no vector table.  The only firmware left is
-//!   at EL3, reached by `smc` (HCR_EL2.TSC = 0, so it is not trapped).
-//!   This is a fact about the drop, not about any one firmware.
+//! - **Entered at EL2** (the Raspberry Pi 5): the kernel owns EL2 either
+//!   way.  On a core with the host extensions `boot.S`'s `.L_enter_el1`
+//!   keeps the kernel at EL2 (WS-VZ VZ1.4), where an `hvc` would be taken
+//!   by the kernel's own vectors; on a core without them it drops to EL1
+//!   and installs nothing at EL2, so an `hvc` would be taken to an EL2
+//!   with no vector table.  The only firmware is at EL3, reached by `smc`
+//!   (HCR_EL2.TSC = 0, so it is not trapped).  This is a fact about who
+//!   owns EL2, not about any one firmware.
 //! - **Entered at EL1** (QEMU `virt` without `virtualization=on`): the
 //!   level above may be a hypervisor or the emulator's PSCI, which QEMU
 //!   services on `hvc` in that configuration; `hvc #0` is kept.
@@ -232,9 +235,10 @@ pub const CURRENT_EL_EL2: u64 = 0x8;
 /// The conduit an entry level implies, or `None` for a value `boot.S`
 /// never reports (it halts an entry at any other level).
 ///
-/// An EL2 entry is vacated by the drop, so nothing can service an `hvc`
-/// and `smc` to the EL3 firmware is the only conduit; an EL1 entry keeps
-/// `hvc`.  See the module docs.
+/// After an EL2 entry the kernel owns EL2 (it stays there with the host
+/// extensions, or leaves it empty when it drops), so no firmware services an
+/// `hvc` and `smc` to the EL3 firmware is the only conduit; an EL1 entry
+/// keeps `hvc`.  See the module docs.
 #[must_use]
 pub const fn conduit_for_entry_el(entry_el: u64) -> Option<Conduit> {
     match entry_el {

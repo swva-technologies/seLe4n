@@ -22395,7 +22395,7 @@ fn raise_and_take(core: u64, line: u32) {
         if intid == line {
             IRQ_LINE_TAKEN.store(true, Ordering::SeqCst);
             crate::trap::device_interrupt(intid);
-        } else if intid == crate::gic::TIMER_PPI_ID {
+        } else if intid == crate::gic::timer_interrupt_line() {
             crate::timer::per_core_timer_tick_isr(core);
         } else if intid < u32::from(crate::gic::MAX_SGI_INTID) {
             #[allow(clippy::cast_possible_truncation)]
@@ -27263,7 +27263,7 @@ const FP_UPPER_MARKER: u64 = 0x5a5a_0000_0000_00b2;
 /// would at EL0.  The kernel and this crate are built without FP/SIMD code, so
 /// `d0` holds what the last load left there and no kernel code reads it; the
 /// instruction is encoded by hand for the same reason (`fmov d0, x9`).  The
-/// driver runs at EL1 with the trap armed after every entry, so the trap is
+/// driver runs at the kernel's level with the trap armed after every entry, so the trap is
 /// lifted around the instruction and armed again after it.
 #[cfg(feature = "hw_target")]
 fn fp_write_d0(value: u64) {
