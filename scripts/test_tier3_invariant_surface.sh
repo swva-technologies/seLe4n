@@ -9394,9 +9394,9 @@ run_check "INVARIANT" rg -n -U '^            qemu_rpi5_card firmware\n          
 run_check "INVARIANT" rg -n -U '^    if tf_a:\n        config \+= f"armstub=\{TF_A_ARMSTUB\}\\n"$' scripts/rpi5_boot_files.py
 run_check "INVARIANT" rg -n -U '^"\$\{SOURCE_DIR\}/scripts/firmware" "\$\{MACHINE_ROOT\}/firmware" bl31\.bin bcm2712-rpi-5-b\.dtb >&2\ncp "\$\{SOURCE_DIR\}/scripts/rpi5-boot" "\$\{MACHINE_ROOT\}/rpi5-boot"\ncp "\$\{SOURCE_DIR\}/build/dtmerge" "\$\{MACHINE_ROOT\}/dtmerge"\n\ncp "\$\{SOURCE_DIR\}/build/qemu-system-aarch64" "\$\{MACHINE_BIN\}\.partial"$' scripts/setup_rpi5_machine.sh
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -F 'line=$(grep -n -F -m1 -- "${fragment}" < <(tail -n "+$((after + 1))" "${QEMU_LOG}") | cut -d: -f1) || line=""' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F 'line=$(grep -n -F -m1 -- "${fragment}" < <(tail -n "+$((after + 1))" "${log}") | cut -d: -f1) || line=""' scripts/boot_log_lib.sh
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -F 'sha256sum -c "$(basename "${FIXTURE}").sha256"' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F 'sha256sum -c "$(basename "${fixture}").sha256"' scripts/boot_log_lib.sh
 # shellcheck disable=SC2016
 run_check "INVARIANT" rg -n -F -- '--features "${IMAGE_FEATURES},${VIRT_FEATURE}" --bin "${IMAGE_BIN}"' scripts/test_aarch64_cross_build.sh
 # WS-BP BP8.1 slice 2 (v0.36.25): the Lean `virt` binding and its boot entry.
@@ -9826,11 +9826,14 @@ run_check "INVARIANT" rg -n -U 'crate::lean_entry::report_heap_census\("the libr
 run_check "INVARIANT" rg -n -F -- 'heap.check_invariants().map_err(|_| HeapFault::Corrupt)?;' rust/sele4n-hal/src/lean_heap.rs
 run_check "INVARIANT" rg -n -U 'let crate::lean_entry::SecondaryReleasePermit \{ \.\. \} = permit;\n\s+if !enabled\.load\(Ordering::Acquire\) \{\n\s+return 0;\n\s+\}\n(\s+//[^\n]*\n)*\s+crate::kprintln!\("\[smp\] releasing the secondaries under the install permit"\);' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n -F -- 'RELEASE          | [smp] releasing the secondaries under the install permit' tests/fixtures/qemu_lean_boot_expected.txt
-run_check "INVARIANT" rg -n -F -- 'if not release[0] < secondary[0]:' scripts/test_qemu.sh
-run_check "INVARIANT" rg -n -F -- 'if not install[0] < release[0]:' scripts/test_qemu.sh
-run_check "INVARIANT" rg -n -F -- 'if not 0 < live_init < live_boot:' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F -- 'if not release[0] < secondary[0]:' scripts/boot_log_lib.sh
+run_check "INVARIANT" rg -n -F -- 'if not install[0] < release[0]:' scripts/boot_log_lib.sh
+run_check "INVARIANT" rg -n -F -- 'if not 0 < live_init < live_boot:' scripts/boot_log_lib.sh
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -F -- 'lean_boot_relations "${label}"' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F -- 'lean_boot_relations "${label}" "${log}" || pass=1' scripts/boot_log_lib.sh
+# WS-BP BP8.6: the emulated boot and the board's are judged by one check.
+# shellcheck disable=SC2016
+run_check "INVARIANT" rg -n -F -- 'boot_log_check "${label}" "${QEMU_LOG}" "${FIXTURE}" "${LEAN_KERNEL}" "$@" || BOOT_PASS=false' scripts/test_qemu.sh
 
 # ============================================================================
 # WS-SM SM9.B — refusal auditing

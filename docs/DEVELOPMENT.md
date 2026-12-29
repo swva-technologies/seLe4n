@@ -483,6 +483,17 @@ and cache it under the setup script's hash.  A console line is one lock acquisit
 before its own MMU is on.  The other QEMU scripts and the board need artefacts
 BP8.4 and BP8.5 produced and the board boot, BP8.6, produces.
 
+The board itself (WS-BP BP8.6) runs on a bench: the computer beside the
+Raspberry Pi 5 serves its boot files over TFTP, reads its debug UART and
+power-cycles it through a Shelly plug.  `scripts/rpi5_bench_host_setup.sh`
+prepares the computer once and `scripts/rpi5_bench_eeprom.sh`, run on the
+board, puts network boot first (each previews with `plan`, changes with
+`apply`, reverses with `undo`); `scripts/rpi5_bench.sh` stages an image,
+boots it and holds the log to `boot_log_check` (`scripts/boot_log_lib.sh`),
+the check `scripts/test_qemu.sh` holds the emulated boot to.  Its
+`self-test` runs in Tier 0 against a fake plug and UART.  Wiring and steps:
+`docs/HARDWARE_TESTING.md` §3.3–3.4.
+
 ---
 
 ## 5. Repository layout

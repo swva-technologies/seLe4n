@@ -24,6 +24,9 @@
 #
 #   ./scripts/setup_rpi5_machine.sh            # build if need be; print the path
 #   ./scripts/setup_rpi5_machine.sh --print    # print the path a build would have
+#   ./scripts/setup_rpi5_machine.sh --commit   # print the pinned rpi5_machine commit
+#                                              # (the Raspberry Pi 5 bench fetches the
+#                                              # device tree through it, WS-BP BP8.6)
 #
 # The pin moves only by an edit here, in its own PR, so every boot reading a
 # PR reports was taken on the machine that PR names.
@@ -46,6 +49,9 @@ MACHINE_BIN="${MACHINE_ROOT}/qemu-system-aarch64"
 
 if [[ "${1:-}" == "--print" ]]; then
     echo "${MACHINE_BIN}"
+    exit 0
+elif [[ "${1:-}" == "--commit" ]]; then
+    echo "${RPI5_MACHINE_COMMIT}"
     exit 0
 elif [[ $# -gt 0 ]]; then
     echo "setup_rpi5_machine.sh: unknown argument: $1" >&2
