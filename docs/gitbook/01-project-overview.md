@@ -21,7 +21,7 @@ specification and implementation.
 
 Current state (as of v0.37.233): 694,731 lines of production Lean across 828 files, 84,865 lines across 66 Lean test suites,
 28,207 theorem/lemma declarations, zero unsound constructs.
-Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` key).
+Metrics source: `docs/codebase_map.json` (generated) (`readme_sync` key).
 
 ## 3. Architectural improvements over seL4
 

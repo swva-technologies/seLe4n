@@ -53,7 +53,8 @@ case "${1:-}" in
 esac
 
 MAP="docs/codebase_map.json"
-[[ -f "${MAP}" ]] || { echo "ERROR: ${MAP} not found; run generate_codebase_map.py first" >&2; exit 2; }
+# Generated, never committed: build it from the live tree when it is absent.
+[[ -f "${MAP}" ]] || python3 scripts/generate_codebase_map.py --pretty
 
 # Pull readme_sync values as safe key=value pairs. We do NOT use `eval`
 # because codebase_map.json content is not a trust boundary — a

@@ -37,6 +37,7 @@ import argparse
 import io
 import json
 import re
+import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -247,9 +248,10 @@ def load_metrics(root: Path) -> tuple[dict, str]:
     """
     map_path = root / "docs/codebase_map.json"
     if not map_path.is_file():
-        raise RowError(
-            f"{map_path} not found; run scripts/generate_codebase_map.py first"
-        )
+        # Generated, never committed: build it from the live tree.
+        subprocess.run([sys.executable, str(root / "scripts/generate_codebase_map.py"),
+                        "--pretty", "--output", str(map_path.relative_to(root))],
+                       cwd=root, check=True)
     sync = json.loads(map_path.read_text(encoding="utf-8"))["readme_sync"]
     fixture = root / "tests/fixtures/main_trace_smoke.expected"
     values = {

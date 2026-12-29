@@ -84,7 +84,7 @@ live version.
   (not `AGENTS.md`, which carries no version); the root `README.md` badge +
   `Version` row; the
   GitBook `README.md`, `navigation_manifest.json`, and
-  `05-specification-and-roadmap.md`; and `docs/codebase_map.json`.
+  `05-specification-and-roadmap.md`.
 - **Adding a site:** register it once in
   `scripts/version_locations.sh` — both the verifier and the bumper pick
   it up automatically.
@@ -273,9 +273,8 @@ these rules are what keeps them honest):
   comment or docstring; documentation is kept accurate by review.  Two
   exceptions read files under `docs/` as data, never as prose:
   `check_version_sync.sh` holds the version sites equal, and Tier 0
-  regenerates the generated `docs/codebase_map.json` and refuses a committed
-  copy that differs (its digest covers the raw Lean sources, comments
-  included).
+  generates `docs/codebase_map.json`, which is never committed (CI publishes
+  it as the `codebase-map` artifact on each push to `main`).
 - **Gates read code, prose reads prose.** No comment or docstring may decide
   whether a check passes. Source-scanning gates match against the code view
   (`scripts/lean_code_view.py --overlay`, `scripts/rust_code_view.py`);
@@ -350,7 +349,8 @@ same PR:
 5. `docs/CLAIM_EVIDENCE_INDEX.md` if claims change
 6. `docs/REGISTERED_DEBT.md` (and `docs/agent_guide/WORKSTREAM_CONTEXT.md`)
    if workstream status changes
-7. Regenerate `docs/codebase_map.json` if Lean sources changed
+7. Rerun `./scripts/sync_documentation_metrics.sh` if Lean sources changed
+   (it generates `docs/codebase_map.json`, which is never committed)
 
 **One canonical home per topic.** Root `docs/` files own policy/spec text;
 this file owns the contributor rules; `docs/DEVELOPMENT.md` owns the how-to.

@@ -161,7 +161,7 @@ folgenden Punkte verweisen darauf.
 | **Boot-Lanes** | Jede QEMU-Lane bootet zuerst das Raspberry-Pi-5-Image auf der Maschine `raspi5b` von [rpi5_machine](https://github.com/hatter6822/rpi5_machine), dann das `virt`-Image auf QEMUs `virt` |
 | **Workstreams** | Stand jedes offenen Workstreams: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md); Index und Schuldenregister: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **Audits** | [`docs/audits/`](../../../docs/audits/README.md) — die Artefakte des aktiven Audits; frühere Audits sind archiviert |
-| **Codebase-Karte** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — maschinenlesbares Deklarationsinventar |
+| **Codebase-Karte** | `docs/codebase_map.json` (generated) — maschinenlesbares Deklarationsinventar |
 
 Die aktuelle Version und die Kennzahlen des Codes stehen im [englischen README](../../../README.md#current-state).
 
@@ -187,7 +187,7 @@ in [`CLAUDE.md`](../../../CLAUDE.md).
 |---------------|--------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — Ablauf, Validierung, PR-Checkliste | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — Spezifikation und Meilensteine |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — vollständiges Handbuch | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — Referenzsemantik von seL4 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — maschinenlesbares Inventar | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — jeder aufgeschobene Punkt, mit Verantwortlichem |
+| `docs/codebase_map.json` (generated) — maschinenlesbares Inventar | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — jeder aufgeschobene Punkt, mit Verantwortlichem |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — Ablauf von Beiträgen | [`CHANGELOG.md`](../../../CHANGELOG.md) — Versionsgeschichte |
 
 ## Validierungsbefehle
@@ -290,7 +290,7 @@ Jedes Subsystem folgt der **Operations/Invariant-Trennung**: Übergänge in
 `apiInvariantBundle` fasst alle Subsystem-Invarianten zu einer einzigen
 Beweisverpflichtung zusammen. Die Subsystemkarte ist
 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5; das vollständige Inventar pro
-Datei steht in [`docs/codebase_map.json`](../../../docs/codebase_map.json).
+Datei steht in `docs/codebase_map.json` (generated).
 
 ## Vergleich mit seL4
 

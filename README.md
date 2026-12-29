@@ -164,10 +164,10 @@ pointers into it.
 | **Boot lanes** | Every QEMU lane boots the Raspberry Pi 5 image on [rpi5_machine](https://github.com/swva-technologies/rpi5_machine)'s `raspi5b` machine first, then the `virt` image on QEMU's `virt` |
 | **Workstreams** | Status of every open workstream: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](docs/agent_guide/WORKSTREAM_CONTEXT.md); index and debt register: [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md) |
 | **Audits** | [`docs/audits/`](docs/audits/README.md) — the active audit's artefacts; earlier audits are archived |
-| **Codebase map** | [`docs/codebase_map.json`](docs/codebase_map.json) — machine-readable declaration inventory |
+| **Codebase map** | `docs/codebase_map.json` (generated) — machine-readable declaration inventory |
 
 Metrics are derived from the codebase by `./scripts/generate_codebase_map.py`
-and stored in [`docs/codebase_map.json`](docs/codebase_map.json) under the
+and stored in `docs/codebase_map.json` (generated) under the
 `readme_sync` key. Update all documentation together with
 `./scripts/sync_documentation_metrics.sh` (verify-only: `--check`);
 `./scripts/report_current_state.py` remains a manual cross-check.
@@ -194,10 +194,10 @@ follows are in [`CLAUDE.md`](CLAUDE.md).
 |------------|------|
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — workflow, validation, PR checklist | [`docs/spec/SELE4N_SPEC.md`](docs/spec/SELE4N_SPEC.md) — specification and milestones |
 | [`docs/gitbook/README.md`](docs/gitbook/README.md) — full handbook | [`docs/spec/SEL4_SPEC.md`](docs/spec/SEL4_SPEC.md) — seL4 reference semantics |
-| [`docs/codebase_map.json`](docs/codebase_map.json) — machine-readable inventory | [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md) — every deferred item, with an owner |
+| `docs/codebase_map.json` (generated) — machine-readable inventory | [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md) — every deferred item, with an owner |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution mechanics | [`CHANGELOG.md`](CHANGELOG.md) — version history |
 
-[`docs/codebase_map.json`](docs/codebase_map.json) is the source of truth for
+`docs/codebase_map.json` (generated) is the source of truth for
 project metrics. It feeds [seLe4n.org](https://github.com/hatter6822/hatter6822.github.io)
 and is checked against the tree on every merge by CI. Regenerate with
 `./scripts/generate_codebase_map.py --pretty`.
@@ -303,7 +303,7 @@ Each subsystem follows the **Operations/Invariant split**: transitions in
 `Operations.lean`, proofs in `Invariant.lean`. The unified `apiInvariantBundle`
 aggregates all subsystem invariants into a single proof obligation. The
 subsystem map is [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) §5; for the full
-per-file inventory, see [`docs/codebase_map.json`](docs/codebase_map.json).
+per-file inventory, see `docs/codebase_map.json` (generated).
 
 ## Comparison with seL4
 

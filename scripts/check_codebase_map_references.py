@@ -391,8 +391,13 @@ def main() -> int:
                        stdout=subprocess.DEVNULL)
     by_module = gcm.build_declarations(sources, jobs=os.cpu_count() or 1, sites=True)
 
-    # The committed map must be what these sites produce: the gate checks the
-    # reader, and the map is its output.
+    # The map must be what these sites produce: the gate checks the reader, and
+    # the map is its output.  It is generated, never committed, so build it
+    # from the live tree when it is absent.
+    if not Path(args.map).is_file():
+        subprocess.run([sys.executable, str(ROOT / "scripts/generate_codebase_map.py"), "--pretty",
+                        "--output", str(Path(args.map).resolve().relative_to(ROOT))],
+                       cwd=ROOT, check=True)
     committed = json.loads(Path(args.map).read_text(encoding="utf-8"))
     called = {(m["module"], d["full_name"], d["line"]): set(d["called"])
               for m in committed["modules"] for d in m["declarations"] if d.get("full_name")}
