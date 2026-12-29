@@ -27554,7 +27554,7 @@ fn dispatch_round_trip_once(
         crate::interrupts::restore_interrupts(saved_daif);
         crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {}: {under_retired} TLB \
-             invalidation(s) issued while TTBR0_EL1 still named the address space they retire",
+             invalidation(s) issued while TTBR0_EL1 still named an address space they invalidate whole",
             trip.name
         );
         return (
