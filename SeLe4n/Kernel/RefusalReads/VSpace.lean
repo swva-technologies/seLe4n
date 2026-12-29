@@ -15,8 +15,7 @@ import SeLe4n.Kernel.RefusalReads.Thread
 A refused address-space invocation is answered with the refusal its
 specification would answer, read from the state before anything is written or
 built, so the compiled arm never runs the specification to learn it.  The
-unify's admitted predicate is exact, so its reader is total
-(`RefusalCarrying.ofCheckedExact`).  The page-table install and removal and the
+cache maintenance invocations' readers are in `Architecture.CacheFlush`.  The page-table install and removal and the
 fresh frame map read their refusals as an `Option`, `none` exactly where their
 checks pass (`…_of_refusalAt_none`), so a state neither admitted nor refused is
 never reached (`RefusalCarrying.ofCheckedRefusing`).
@@ -25,34 +24,6 @@ never reached (`RefusalCarrying.ofCheckedRefusing`).
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-
--- ============================================================================
--- The instruction-cache unify
--- ============================================================================
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- **The refusal a unify answers**: an ASID that resolves no root
-(`asidNotBound`), or an address its root does not map (`translationFault`). -/
-@[inline] def vspaceUnifyRefusalAt (st : SystemState) (asid : SeLe4n.ASID) : KernelError :=
-  match Architecture.resolveAsidRoot st asid with
-  | some _ => .translationFault
-  | none => .asidNotBound
-
-theorem vspaceUnifyInstructionPage_of_refused {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st : SystemState} (h : vspaceUnifyAdmittedAt st asid vaddr = false) :
-    Architecture.vspaceUnifyInstructionPage asid vaddr st =
-      .error (vspaceUnifyRefusalAt st asid) := by
-  unfold vspaceUnifyAdmittedAt at h
-  unfold Architecture.vspaceUnifyInstructionPage vspaceUnifyRefusalAt
-  cases hR : Architecture.resolveAsidRoot st asid with
-  | none => rfl
-  | some p =>
-    obtain ⟨rid, root⟩ := p
-    simp only [hR] at h ⊢
-    cases hL : Architecture.leafTranslationAt? st rid vaddr with
-    | none => rfl
-    | some q => simp [hL] at h
 
 -- ============================================================================
 -- The page-table install and removal

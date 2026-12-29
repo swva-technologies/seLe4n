@@ -1068,13 +1068,13 @@ fn kernel_error_variant_count() {
 /// untyped reset at 37; WS-SX SX8.3 added SchedContextUnbindObject at 48;
 /// WS-SX SX53.2 part 3 added AsidPoolAssign at 49 and part 6
 /// AsidControlMakePool at 50; the service registry's register, revoke and
-/// query retired at 11 to 13, leaving 45 variants under an encoding bound of
-/// 51).
+/// query retired at 11 to 13; WS-SX SX77.1 added seL4's cache maintenance and
+/// GetAddress at 51 to 58, leaving 53 variants under an encoding bound of 59).
 #[test]
 fn syscall_id_variant_count() {
-    const SYSCALL_COUNT: u64 = 45;
+    const SYSCALL_COUNT: u64 = 53;
     assert_eq!(SyscallId::COUNT, SYSCALL_COUNT as usize);
-    assert_eq!(SyscallId::ENCODING_BOUND, 51);
+    assert_eq!(SyscallId::ENCODING_BOUND, 59);
     for i in live_syscall_numbers() {
         assert!(
             SyscallId::from_u64(i).is_some(),
@@ -1245,7 +1245,7 @@ fn sched_context_boundary() {
 /// MintReplyCap).
 #[test]
 fn syscall_count_updated() {
-    assert_eq!(SyscallId::COUNT, 45);
+    assert_eq!(SyscallId::COUNT, 53);
 }
 
 /// AA1-B-6: SchedContext syscalls require Write access (API.lean:381-383).
@@ -1254,15 +1254,13 @@ fn sched_context_required_rights() {
     use sele4n_types::rights::AccessRight;
     assert_eq!(
         SyscallId::SchedContextConfigure.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
-    assert_eq!(
-        SyscallId::SchedContextBind.required_right(),
-        AccessRight::Write
-    );
+    // seL4's `SchedContext_Bind` asks no right of the capability.
+    assert_eq!(SyscallId::SchedContextBind.required_right(), None);
     assert_eq!(
         SyscallId::SchedContextUnbind.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
 }
 
@@ -1474,18 +1472,18 @@ fn cspace_revoke_roundtrip() {
     let sid = SyscallId::from_u64(35).expect("CspaceRevoke must exist");
     assert_eq!(sid, SyscallId::CspaceRevoke);
     assert_eq!(sid.to_u64(), 35);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-BP BP7.1: UntypedRetype roundtrip (discriminant 36) — the carve takes the
 /// retype right, as `lifecycleRetypeAuthority` checks it kernel-side.
 #[test]
 fn untyped_retype_roundtrip() {
-    use sele4n_types::rights::AccessRight;
     let sid = SyscallId::from_u64(36).expect("UntypedRetype must exist");
     assert_eq!(sid, SyscallId::UntypedRetype);
     assert_eq!(sid.to_u64(), 36);
-    assert_eq!(sid.required_right(), AccessRight::Retype);
+    // seL4 asks no right of an untyped capability.
+    assert_eq!(sid.required_right(), None);
 }
 
 /// WS-BP BP7.1: TcbSetSpace roundtrip (discriminant 38) — setting a thread's
@@ -1496,7 +1494,7 @@ fn tcb_set_space_roundtrip() {
     let sid = SyscallId::from_u64(38).expect("TcbSetSpace must exist");
     assert_eq!(sid, SyscallId::TcbSetSpace);
     assert_eq!(sid.to_u64(), 38);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-BP BP7.1: PageTableMap / PageTableUnmap roundtrip (discriminants 39, 40)
@@ -1507,10 +1505,10 @@ fn page_table_roundtrip() {
     use sele4n_types::rights::AccessRight;
     let map = SyscallId::from_u64(39).expect("PageTableMap must exist");
     assert_eq!(map, SyscallId::PageTableMap);
-    assert_eq!(map.required_right(), AccessRight::Write);
+    assert_eq!(map.required_right(), Some(AccessRight::Write));
     let unmap = SyscallId::from_u64(40).expect("PageTableUnmap must exist");
     assert_eq!(unmap, SyscallId::PageTableUnmap);
-    assert_eq!(unmap.required_right(), AccessRight::Write);
+    assert_eq!(unmap.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-SM SM6.B: TcbBindNotification roundtrip (discriminant 26).
@@ -1537,23 +1535,23 @@ fn mint_reply_cap_roundtrip() {
     assert_eq!(sid.to_u64(), 28);
     // Deriving a reply cap requires grant authority on the source object cap
     // (matches API.lean `syscallRequiredRight .mintReplyCap = .grant`).
-    assert_eq!(sid.required_right(), AccessRight::Grant);
+    assert_eq!(sid.required_right(), Some(AccessRight::Grant));
 }
 
 /// WS-SM SM7.D: VSpaceUnifyInstruction roundtrip (discriminant 29).
 ///
 /// seLe4n's `Page_Unify_Instruction`: publishes freshly written code by cleaning
 /// the page's stores to the Point of Unification and dropping the corresponding
-/// instruction lines across the shareability domain.  Requires the **write**
-/// right — the least-privilege reading of seL4's frame-cap authority, since the
-/// operation exists to publish the caller's *own* stores (matches API.lean
-/// `syscallRequiredRight .vspaceUnifyInstruction = .write`).
+/// instruction lines across the shareability domain.  WS-SX SX77.1 made it
+/// seL4's range form on the VSpace root, which asks no right (API.lean
+/// `syscallRequiredRight .vspaceUnifyInstruction = none`).
 #[test]
 fn vspace_unify_instruction_roundtrip() {
     let sid = SyscallId::from_u64(29).expect("VSpaceUnifyInstruction must exist");
     assert_eq!(sid, SyscallId::VSpaceUnifyInstruction);
     assert_eq!(sid.to_u64(), 29);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    // WS-SX SX77.1: seL4's cache maintenance asks no capability right.
+    assert_eq!(sid.required_right(), None);
 }
 
 /// WS-SM SM8.C.9: Declassify roundtrip (discriminant 30).
@@ -1569,7 +1567,7 @@ fn declassify_roundtrip() {
     let sid = SyscallId::from_u64(30).expect("Declassify must exist");
     assert_eq!(sid, SyscallId::Declassify);
     assert_eq!(sid.to_u64(), 30);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// D6-D5: Boundary — discriminant 50 is out of range for SyscallId
@@ -1583,15 +1581,15 @@ fn declassify_roundtrip() {
 /// AsidControlMakePool, moving it to 51).
 #[test]
 fn syscall_boundary() {
-    assert!(SyscallId::from_u64(50).is_some()); // Last valid
-    assert!(SyscallId::from_u64(51).is_none()); // First invalid
+    assert!(SyscallId::from_u64(58).is_some()); // Last valid
+    assert!(SyscallId::from_u64(59).is_none()); // First invalid
     assert!(SyscallId::from_u64(8).is_none()); // Retired (WS-ZA ZA5.4 part 14)
     assert!(SyscallId::from_u64(34).is_none()); // Retired (WS-SX SX6.5)
     assert!(SyscallId::from_u64(37).is_none()); // Retired (WS-SX SX7.1)
     for n in 11..=13 {
         assert!(SyscallId::from_u64(n).is_none()); // Retired (the service registry)
     }
-    assert_eq!(SyscallId::COUNT, 45);
+    assert_eq!(SyscallId::COUNT, 53);
 }
 
 /// WS-ZA ZA6.9: SchedContextConsumed roundtrip (discriminant 42).
@@ -1602,7 +1600,7 @@ fn sched_context_consumed_roundtrip() {
     let sid = SyscallId::from_u64(42).expect("SchedContextConsumed must exist");
     assert_eq!(sid, SyscallId::SchedContextConsumed);
     assert_eq!(sid.to_u64(), 42);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-ZA ZA6.29: SchedContextYieldTo roundtrip (discriminant 43).
@@ -1613,7 +1611,7 @@ fn sched_context_yield_to_roundtrip() {
     let sid = SyscallId::from_u64(43).expect("SchedContextYieldTo must exist");
     assert_eq!(sid, SyscallId::SchedContextYieldTo);
     assert_eq!(sid.to_u64(), 43);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-SX SX8.3: SchedContextUnbindObject roundtrip (discriminant 48).
@@ -1625,7 +1623,7 @@ fn sched_context_unbind_object_roundtrip() {
     let sid = SyscallId::from_u64(48).expect("SchedContextUnbindObject must exist");
     assert_eq!(sid, SyscallId::SchedContextUnbindObject);
     assert_eq!(sid.to_u64(), 48);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
     assert_eq!(sid.label(), Some(36));
 }
 
@@ -1637,7 +1635,7 @@ fn asid_pool_assign_roundtrip() {
     let sid = SyscallId::from_u64(49).expect("AsidPoolAssign must exist");
     assert_eq!(sid, SyscallId::AsidPoolAssign);
     assert_eq!(sid.to_u64(), 49);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
     assert_eq!(sid.label(), Some(54));
 }
 
@@ -1650,7 +1648,7 @@ fn asid_control_make_pool_roundtrip() {
     let sid = SyscallId::from_u64(50).expect("AsidControlMakePool must exist");
     assert_eq!(sid, SyscallId::AsidControlMakePool);
     assert_eq!(sid.to_u64(), 50);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
     assert_eq!(sid.label(), Some(53));
 }
 
@@ -1662,7 +1660,7 @@ fn irq_handler_ack_roundtrip() {
     let sid = SyscallId::from_u64(44).expect("IrqHandlerAck must exist");
     assert_eq!(sid, SyscallId::IrqHandlerAck);
     assert_eq!(sid.to_u64(), 44);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-ZA ZA6.32: the interrupt-control and interrupt-handler invocations'
@@ -1680,7 +1678,7 @@ fn irq_control_and_handler_roundtrips() {
         let sid = SyscallId::from_u64(n).expect("interrupt invocation must exist");
         assert_eq!(sid, expected);
         assert_eq!(sid.to_u64(), n);
-        assert_eq!(sid.required_right(), AccessRight::Write);
+        assert_eq!(sid.required_right(), Some(AccessRight::Write));
     }
 }
 
@@ -1707,7 +1705,7 @@ fn audit_read_roundtrip() {
     let sid = SyscallId::from_u64(31).expect("AuditRead must exist");
     assert_eq!(sid, SyscallId::AuditRead);
     assert_eq!(sid.to_u64(), 31);
-    assert_eq!(sid.required_right(), AccessRight::Read);
+    assert_eq!(sid.required_right(), Some(AccessRight::Read));
 }
 
 /// WS-SM SM9.A.6: AuditDrain roundtrip (discriminant 32).
@@ -1723,37 +1721,43 @@ fn audit_drain_roundtrip() {
     let sid = SyscallId::from_u64(32).expect("AuditDrain must exist");
     assert_eq!(sid, SyscallId::AuditDrain);
     assert_eq!(sid.to_u64(), 32);
-    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// D6-D6: All TCB operations require Write access (API.lean:387-392).
 #[test]
 fn tcb_ops_require_write() {
-    assert_eq!(SyscallId::TcbSuspend.required_right(), AccessRight::Write);
-    assert_eq!(SyscallId::TcbResume.required_right(), AccessRight::Write);
+    assert_eq!(
+        SyscallId::TcbSuspend.required_right(),
+        Some(AccessRight::Write)
+    );
+    assert_eq!(
+        SyscallId::TcbResume.required_right(),
+        Some(AccessRight::Write)
+    );
     assert_eq!(
         SyscallId::TcbSetPriority.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
     assert_eq!(
         SyscallId::TcbSetMCPriority.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
     assert_eq!(
         SyscallId::TcbSetIPCBuffer.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
     assert_eq!(
         SyscallId::TcbSetAffinity.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
     assert_eq!(
         SyscallId::TcbBindNotification.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
     assert_eq!(
         SyscallId::TcbUnbindNotification.required_right(),
-        AccessRight::Write
+        Some(AccessRight::Write)
     );
 }
 
@@ -1935,7 +1939,10 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         | SyscallId::Call
         | SyscallId::ReplyRecv
         | SyscallId::SchedContextConsumed
-        | SyscallId::SchedContextYieldTo => ReturnShape::Message,
+        | SyscallId::SchedContextYieldTo
+        // WS-SX SX77.1: GetAddress returns the frame's address in MR0, as
+        // seL4's `performPageGetAddress` does.
+        | SyscallId::PageGetAddress => ReturnShape::Message,
 
         // --- Badge: a full-width badge the *sender* chose. ---
         SyscallId::NotificationWait => ReturnShape::Badge,
@@ -1986,7 +1993,15 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         | SyscallId::TcbBindNotification
         | SyscallId::TcbUnbindNotification
         | SyscallId::MintReplyCap
+        // WS-SX SX77.1: seL4's cache maintenance returns nothing.
         | SyscallId::VSpaceUnifyInstruction
+        | SyscallId::VSpaceCleanData
+        | SyscallId::VSpaceInvalidateData
+        | SyscallId::VSpaceCleanInvalidateData
+        | SyscallId::PageCleanData
+        | SyscallId::PageInvalidateData
+        | SyscallId::PageCleanInvalidateData
+        | SyscallId::PageUnifyInstruction
         | SyscallId::Declassify
         // WS-SM SM9.C.8: a declassifying signal returns nothing, exactly like
         // the ordinary signal it wraps — the badge it moves goes to the
@@ -2033,9 +2048,10 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
             SyscallId::Call,
             SyscallId::ReplyRecv,
             SyscallId::SchedContextConsumed,
-            SyscallId::SchedContextYieldTo
+            SyscallId::SchedContextYieldTo,
+            SyscallId::PageGetAddress
         ],
-        "the message-shaped surface is the three rendezvous reads and the Consumed and yieldTo invocations"
+        "the message-shaped surface is the three rendezvous reads and the Consumed, yieldTo and GetAddress invocations"
     );
     assert_eq!(
         badge,
@@ -2051,8 +2067,8 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
     // variant: a new syscall cannot be absorbed without moving this number.
     assert_eq!(
         unit_count,
-        SyscallId::COUNT - 8,
-        "exactly eight syscalls are value-returning; the rest are Unit"
+        SyscallId::COUNT - 9,
+        "exactly nine syscalls are value-returning; the rest are Unit"
     );
 }
 
@@ -2355,6 +2371,7 @@ fn return_shape_value_returning_surface() {
             SyscallId::AuditDrain,
             SyscallId::SchedContextConsumed,
             SyscallId::SchedContextYieldTo,
+            SyscallId::PageGetAddress,
         ]
     );
 }
@@ -2628,12 +2645,33 @@ fn wrappers_name_their_syscalls() {
     assert_names("vspace_map", SyscallId::VSpaceMap);
     let _ = sele4n_sys::vspace::vspace_unmap(cap);
     assert_names("vspace_unmap", SyscallId::VSpaceUnmap);
-    let _ =
-        sele4n_sys::vspace::vspace_unify_instruction(cap, Asid::from(1u64), VAddr::from(0x1000u64));
+    let _ = sele4n_sys::vspace::vspace_unify_instruction(cap, 0x1000, 0x1040);
     assert_names(
         "vspace_unify_instruction",
         SyscallId::VSpaceUnifyInstruction,
     );
+    let _ = sele4n_sys::vspace::vspace_clean_data(cap, 0x1000, 0x1040);
+    assert_names("vspace_clean_data", SyscallId::VSpaceCleanData);
+    let _ = sele4n_sys::vspace::vspace_invalidate_data(cap, 0x1000, 0x1040);
+    assert_names("vspace_invalidate_data", SyscallId::VSpaceInvalidateData);
+    let _ = sele4n_sys::vspace::vspace_clean_invalidate_data(cap, 0x1000, 0x1040);
+    assert_names(
+        "vspace_clean_invalidate_data",
+        SyscallId::VSpaceCleanInvalidateData,
+    );
+    let _ = sele4n_sys::vspace::page_clean_data(cap, 0, 64);
+    assert_names("page_clean_data", SyscallId::PageCleanData);
+    let _ = sele4n_sys::vspace::page_invalidate_data(cap, 0, 64);
+    assert_names("page_invalidate_data", SyscallId::PageInvalidateData);
+    let _ = sele4n_sys::vspace::page_clean_invalidate_data(cap, 0, 64);
+    assert_names(
+        "page_clean_invalidate_data",
+        SyscallId::PageCleanInvalidateData,
+    );
+    let _ = sele4n_sys::vspace::page_unify_instruction(cap, 0, 64);
+    assert_names("page_unify_instruction", SyscallId::PageUnifyInstruction);
+    let _ = sele4n_sys::vspace::page_get_address(cap);
+    assert_names("page_get_address", SyscallId::PageGetAddress);
 
     let _ = sele4n_sys::sched_context::sched_context_configure(
         cap,

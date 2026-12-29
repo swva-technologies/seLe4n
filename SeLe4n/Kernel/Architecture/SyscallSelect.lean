@@ -74,7 +74,10 @@ def kindTakesLabel (sid : SyscallId) : KernelObjectType → Bool
   | .cnode => sid == .cspaceMint || sid == .cspaceCopy || sid == .cspaceMove ||
       sid == .cspaceDelete || sid == .cspaceRevoke || sid == .mintReplyCap
   | .untyped => sid == .untypedRetype
-  | .vspaceRoot => sid == .vspaceUnifyInstruction
+  -- WS-SX SX77.1: seL4's `decodeARMVSpaceRootInvocation` takes the three data
+  -- flushes and the unify on the root capability.
+  | .vspaceRoot => sid == .vspaceUnifyInstruction || sid == .vspaceCleanData ||
+      sid == .vspaceInvalidateData || sid == .vspaceCleanInvalidateData
   | .schedContext => sid == .schedContextBind || sid == .schedContextUnbind ||
       sid == .schedContextUnbindObject || sid == .schedContextConsumed ||
       sid == .schedContextYieldTo
@@ -84,7 +87,10 @@ def kindTakesLabel (sid : SyscallId) : KernelObjectType → Bool
   | .pageTable => sid == .pageTableMap || sid == .pageTableUnmap
   -- seL4's `seL4_ARM_Page_Map` and `seL4_ARM_Page_Unmap` are invoked on the
   -- frame capability (WS-SX SX6.3, `decodeARMFrameInvocation`).
-  | .frame => sid == .vspaceMap || sid == .vspaceUnmap
+  -- WS-SX SX77.1: and the frame's flushes and `GetAddress`.
+  | .frame => sid == .vspaceMap || sid == .vspaceUnmap || sid == .pageCleanData ||
+      sid == .pageInvalidateData || sid == .pageCleanInvalidateData ||
+      sid == .pageUnifyInstruction || sid == .pageGetAddress
   | .reply => false
   -- seL4: Send or Call on an endpoint is IPC and Send on a notification
   -- signals, whatever the label; the label is the receiver's data.  No label

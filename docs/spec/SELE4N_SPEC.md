@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.11` (`lakefile.toml`) |
+| **Package version** | `0.38.12` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -898,7 +898,12 @@ the boot path because its extent is the link's rather than the model's.
   `cleanRangeIallu` over its page (`zeroPage_discharges_obligation`),
   `carveZeroFrame_discharges_carveScrub_obligation` ties it to the carve, and
   the HAL's `user_translation::apply_physical_write` performs it as its last
-  step, after the store and its `DSB ISH`.
+  step. Before it, the zeroed page is cleaned to the Point of Coherency and
+  the clean ends in `DSB SY`, as seL4's `Arch_createObject` cleans a new frame
+  (`cleanCacheRange_RAM`): a zeroing left in the data cache would leave the
+  previous owner's bytes in RAM, where a non-coherent DMA master the new owner
+  programs with the address `GetAddress` returns could read them. `Clean_Data`
+  and the other range cleans end in the same `DSB SY`.
 - **The instruction-cache ledger.**  What an unmap owes is two
   words of kernel state, a code and a page (`IcacheOwed`): code 0 owes nothing,
   code 1 owes one page's `IC IVAU`, any other code owes `IC IALLUIS`.  A
@@ -911,7 +916,12 @@ the boot path because its extent is the link's rather than the model's.
   reused or remapped.  The page unify of `.vspaceUnifyInstruction` (`DC CVAU`,
   then `IC IVAU`) is a physical write, `PhysicalWrite.unifyPage` (tag 6): it
   stores nothing and its maintenance is the unify, which the HAL performs in
-  ledger order with the commit's other writes.
+  ledger order with the commit's other writes.  Since WS-SX SX77.1 the data
+  cache invocations record `PhysicalWrite.cleanDataRange` (tag 8, `DC CVAC`)
+  and `PhysicalWrite.cleanInvalidateDataRange` (tag 9, `DC CIVAC`), a range
+  inside one page of RAM; they store nothing either.  `Invalidate_Data` is
+  performed as a clean and invalidate, for the reasons
+  `SeLe4n/Kernel/Architecture/CacheFlush/Spec.lean` states.
 - **The marker.**  `kernelCodeWriteEmitted` is `true` at all three sites and
   `kernelCodeWriteSites_all_emitted` states it, replacing the partition marker
   `kernelCodeWriteSites_emission_pending`.  The clean executes on every PR since
@@ -1620,8 +1630,17 @@ internal; nothing a thread writes names one.
   (`vspaceUnmapFrameCapAdmittedAt`), and the teardown and the clear then write
   the state in place (`vspaceUnmapFrameCapPerformAt`,
   `vspaceUnmapFrameCap_eq_performAt`). Page_Map onto an entry in use answers
-  `seL4_DeleteFirst`, and `mappingConflict` is retired. Unify takes the
-  `(asid, vaddr)` decode that Unmap used to take.
+  `seL4_DeleteFirst`, and `mappingConflict` is retired.
+- **Cache maintenance and GetAddress as seL4 (WS-SX SX77.1).** The VSpace
+  root's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data` and
+  `Unify_Instruction` (labels 39–42) take a range `[start, end)` inside one
+  page of the invoked space; the frame's four (labels 48–51) take a range of
+  offsets inside the frame; `GetAddress` (label 52) answers the frame's
+  physical base in x2. Each checks in seL4 17.0.0's order with seL4's error at
+  each check (`vspaceFlush`, `pageFlush`, `pageGetAddressOnCore`), asks no
+  right of the capability, as seL4 asks none, and refuses a mapping that is
+  not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
+  window. The old right-gated `(asid, vaddr)` unify is retired.
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).
@@ -9579,7 +9598,9 @@ a null `excaprefs[0]`.
 | `cspaceDelete`, `cspaceRevoke` | 1 | `decodeCNodeInvocation`, `length < 2` |
 | `untypedRetype` | 6 | `decodeUntypedInvocation`, `length < 6` |
 | `vspaceMap` | 3 | `decodeARMFrameInvocation`, Map `length < 3` or no extra capability |
-| `vspaceUnmap`, `vspaceUnifyInstruction` | 2 | `decodeARMFrameInvocation`, Unify `length < 2` |
+| `vspaceUnmap` | 2 | `decodeARMFrameInvocation`, `length < 2` |
+| `vspaceCleanData`, `vspaceInvalidateData`, `vspaceCleanInvalidateData`, `vspaceUnifyInstruction` | 2 | `decodeARMVSpaceRootInvocation`, `length < 2` |
+| `pageCleanData`, `pageInvalidateData`, `pageCleanInvalidateData`, `pageUnifyInstruction` | 2 | `decodeARMFrameInvocation`, `length < 2` |
 | `pageTableMap` | 2 | `decodeARMPageTableInvocation`, `length < 2` or no extra capability |
 | `tcbSetPriority`, `tcbSetMCPriority`, `tcbSetIPCBuffer`, `tcbSetAffinity` | 1 | `decodeSetPriority` / `decodeSetMCPriority` / `decodeSetIPCBuffer`, `length < 1` |
 | `tcbSetSpace` | 2 | MCS `decodeSetSpace`, `length < 2` or fewer than three extra capabilities |
@@ -9719,7 +9740,8 @@ seLe4n extension: it sits after the type and before the length.
 | `cspaceMint`, `cspaceCopy`, `cspaceMove`, `cspaceDelete`, `cspaceRevoke`, `mintReplyCap` | `decodeCNodeInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `lifecycleRetypeAuthority` asks only that the capability name the untyped) | none |
 | `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`) before this kernel's W^X check | none |
-| `vspaceUnifyInstruction` | `decodeARMFrameInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
+| the four VSpace root flushes | `decodeARMVSpaceRootInvocation` | lookup, type, length (no right, as seL4) | none |
+| the four frame flushes, `pageGetAddress` | `decodeARMFrameInvocation` | lookup, type, length for a flush (no right, as seL4) | none |
 | `pageTableMap`, `pageTableUnmap` | `decodeARMPageTableInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `tcbSuspend`, `tcbResume`, `tcbSet*`, `tcbBindNotification`, `tcbUnbindNotification` | `decodeTCBInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `schedContextBind` | `decodeSchedContext_Bind` | lookup, type, length (no right, as seL4, of the context or of the thread or notification it binds) | none |

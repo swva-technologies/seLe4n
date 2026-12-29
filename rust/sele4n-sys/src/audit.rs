@@ -722,7 +722,13 @@ mod tests {
     #[test]
     fn read_and_drain_require_different_rights() {
         use sele4n_types::AccessRight;
-        assert_eq!(SyscallId::AuditRead.required_right(), AccessRight::Read);
-        assert_eq!(SyscallId::AuditDrain.required_right(), AccessRight::Write);
+        assert_eq!(
+            SyscallId::AuditRead.required_right(),
+            Some(AccessRight::Read)
+        );
+        assert_eq!(
+            SyscallId::AuditDrain.required_right(),
+            Some(AccessRight::Write)
+        );
     }
 }

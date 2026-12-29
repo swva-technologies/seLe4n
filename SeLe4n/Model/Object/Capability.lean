@@ -246,7 +246,7 @@ reachable by any thread holding any readable capability — which in practice is
 every thread, since its own TCB suffices.  That is exactly the confused deputy
 closed at v0.32.97, where a thread holding only a writable capability to its own
 TCB unmapped a page in a different address space; the fix there was
-`vspaceCapAuthorizesAsid`, and the fix here is the same shape and cheaper,
+binding the capability to the root its ASID resolves to, and the fix here is the same shape and cheaper,
 because the trail is a singleton with no operand to bind against
 (`API.extractAuditAuthority`).
 

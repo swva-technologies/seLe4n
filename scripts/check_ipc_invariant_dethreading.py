@@ -364,7 +364,7 @@ MACHINERY_PINS = {
     ("SeLe4n/Kernel/WritesStage/KernelKept/Part4.lean", "macro_rules"): 14,
     ("SeLe4n/Kernel/WritesStage/KernelKept/Part5.lean", "macro_rules"): 6,
     ("SeLe4n/Kernel/WritesStage/KernelKept/Part6.lean", "macro_rules"): 4,
-    ("SeLe4n/Kernel/WritesStage/KernelKept/Part7.lean", "macro_rules"): 4,
+    ("SeLe4n/Kernel/WritesStage/KernelKept/Part7.lean", "macro_rules"): 6,
     ("SeLe4n/Kernel/WritesStage/KernelKept/Part8.lean", "macro_rules"): 4,
     ("SeLe4n/Kernel/WritesStage/KernelKept/Tail1.lean", "macro_rules"): 4,
     ("SeLe4n/Kernel/WritesStage/KernelKept/Tail2.lean", "macro_rules"): 32,
