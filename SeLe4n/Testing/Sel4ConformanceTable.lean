@@ -9,6 +9,7 @@
 
 import SeLe4n.Testing.ObjectRepr
 import SeLe4n.Kernel.API
+import SeLe4n.Kernel.Hypervisor.Interface.Spec
 
 /-!
 # The seL4 conformance table
@@ -743,6 +744,95 @@ def sel4RightRows : List RightRow := [
 theorem sel4RightRows_agree :
     sel4RightRows.map (·.op) = SyscallId.all ∧
       sel4RightRows.all (fun r => SeLe4n.Kernel.syscallRequiredRight r.op == r.seLe4nRight) = true := by
+  decide
+
+-- ============================================================================
+-- WS-VZ VZ2.3: the hypervisor labels, seLe4n's own
+-- ============================================================================
+
+/-- **seL4's hypervisor and SMMU invocation labels**: the VCPU interface of
+`object-api-arch.xml`, generated only under `CONFIG_ARM_HYPERVISOR_SUPPORT`,
+and the SMMUv2 interface, only under `CONFIG_ARM_SMMU`.  The tree this table
+follows is configured with neither, so none is a row of the table and no
+seLe4n operation answers one: seLe4n's interface is its own (D2, D13). -/
+def sel4HypervisorLabelNames : List String :=
+  ["ARMVCPUSetTCB", "ARMVCPUInjectIRQ", "ARMVCPUReadReg", "ARMVCPUWriteReg", "ARMVCPUAckVPPI",
+    "ARMSIDControlGetSID", "ARMSIDBindCB", "ARMSIDUnbindCB", "ARMCBControlGetCB",
+    "ARMCBAssignVspace", "ARMCBUnassignVspace"]
+
+/-- **One hypervisor label**: seLe4n's own, past seL4's last, with the seL4
+invocation nearest to it (`none` where seL4 has none), as the comparison table
+of `docs/planning/HYPERVISOR_SUPPORT_PLAN.md` §6.1 lists it. -/
+structure HypervisorLabelRow where
+  op : SeLe4n.Kernel.Hypervisor.HypervisorOp
+  label : Nat
+  name : String
+  sel4Nearest : Option String
+
+/-- A hypervisor row. -/
+def hvRow (op : SeLe4n.Kernel.Hypervisor.HypervisorOp) (label : Nat) (name : String)
+    (nearest : Option String) : HypervisorLabelRow := { op, label, name, sel4Nearest := nearest }
+
+/-- **The hypervisor labels** (WS-VZ VZ2.1, VZ2.4), every one seLe4n's own. -/
+def hypervisorLabelRows : List HypervisorLabelRow := [
+  hvRow .guestTableMap 67 "GuestTableMap" (some "ARMPageTableMap"),
+  hvRow .guestTableUnmap 68 "GuestTableUnmap" (some "ARMPageTableUnmap"),
+  hvRow .guestFrameMap 69 "GuestFrameMap" (some "ARMPageMap"),
+  hvRow .guestUnmap 70 "GuestUnmap" (some "ARMPageUnmap"),
+  hvRow .doorbellRegister 71 "DoorbellRegister" none,
+  hvRow .doorbellUnregister 72 "DoorbellUnregister" none,
+  hvRow .interruptRouteSet 73 "InterruptRouteSet" none,
+  hvRow .interruptRouteClear 74 "InterruptRouteClear" none,
+  hvRow .vcpuBind 75 "VCPUBind" (some "ARMVCPUSetTCB"),
+  hvRow .vcpuUnbind 76 "VCPUUnbind" none,
+  hvRow .vcpuReadRegisters 77 "VCPUReadRegisters" (some "ARMVCPUReadReg"),
+  hvRow .vcpuWriteRegisters 78 "VCPUWriteRegisters" (some "ARMVCPUWriteReg"),
+  hvRow .vcpuInject 79 "VCPUInject" (some "ARMVCPUInjectIRQ"),
+  hvRow .vcpuLinkInterrupt 80 "VCPULinkInterrupt" none,
+  hvRow .vcpuUnlinkInterrupt 81 "VCPUUnlinkInterrupt" none,
+  hvRow .vcpuSetDeadline 82 "VCPUSetDeadline" none,
+  hvRow .vcpuAcknowledgeEvent 83 "VCPUAcknowledgeEvent" (some "ARMVCPUAckVPPI"),
+  hvRow .interruptLineMint 84 "InterruptLineMint" none,
+  hvRow .interruptLineSet 85 "InterruptLineSet" none,
+  hvRow .deviceGroupIssue 86 "DeviceGroupIssue" (some "ARMSIDControlGetSID"),
+  hvRow .deviceGroupBind 87 "DeviceGroupBind" (some "ARMSIDBindCB"),
+  hvRow .deviceGroupUnbind 88 "DeviceGroupUnbind" (some "ARMSIDUnbindCB"),
+  hvRow .deviceFrameMap 89 "DeviceFrameMap" (some "ARMPageMap"),
+  hvRow .deviceFrameUnmap 90 "DeviceFrameUnmap" (some "ARMPageUnmap") ]
+
+/-- Every capability type the kernel selects on today. -/
+def capTypesAll : List CapType :=
+  [.object none, .object (some .tcb), .object (some .endpoint), .object (some .notification),
+    .object (some .cnode), .object (some .vspaceRoot), .object (some .untyped),
+    .object (some .schedContext), .object (some .reply), .object (some .frame),
+    .object (some .pageTable), .object (some .asidPool), .replyCap, .auditTrail,
+    .schedControl, .irqControl, .irqHandler, .asidControl, .asidPool]
+
+/-- **A hypervisor row agrees with the interface and with the kernel**: its
+label is its operation's and reads back to it; it is past every row of seL4's
+and the model's; no kernel operation takes it; and, nothing being dispatched, it selects
+nothing on any capability type, so the entry refuses it as an unknown label
+until its phase goes live. On an endpoint, a notification or a reply
+capability the label is message data, as in seL4: there the label selects
+nothing either, and the operation is the one label 0 selects. -/
+def hypervisorLabelRowAgrees (r : HypervisorLabelRow) : Bool :=
+  r.op.label == r.label &&
+    (match SeLe4n.Kernel.Hypervisor.HypervisorOp.ofLabel? r.label with
+      | some o => o.label == r.label
+      | none => false) &&
+    sel4LabelRows.all (fun s => s.label < r.label) && SyscallId.ofLabel? r.label == none &&
+    capTypesAll.all (fun t =>
+      [Syscall.call, Syscall.send].all (fun s =>
+        s.selectOperation (some t) r.label == none ||
+          s.selectOperation (some t) r.label == s.selectOperation (some t) 0))
+
+/-- **The hypervisor rows agree**, cover every operation in label order, and
+seL4's hypervisor labels are absent from the table. -/
+theorem hypervisorLabelRows_agree :
+    hypervisorLabelRows.all hypervisorLabelRowAgrees = true ∧
+      hypervisorLabelRows.map (·.label) =
+        SeLe4n.Kernel.Hypervisor.HypervisorOp.all.map SeLe4n.Kernel.Hypervisor.HypervisorOp.label ∧
+      sel4LabelRows.all (fun r => !sel4HypervisorLabelNames.contains r.name) = true := by
   decide
 
 end SeLe4n.Testing.Sel4Conformance

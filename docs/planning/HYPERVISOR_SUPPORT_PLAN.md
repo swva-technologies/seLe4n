@@ -604,25 +604,63 @@ lock.
 | VZ2.3 | The comparison table, each operation and tag against seL4's nearest (`seL4_ARM_VCPU_*`, `seL4_ARM_VSpace`/`Page_Map` on a stage-2 root, `VGICMaintenance`, `VCPUFault`, `VPPIEvent`) with why it differs; the conformance table records every new label as seLe4n's own (F3) and seL4's hypervisor labels stay absent | VZ2.2 | the owner has reviewed the table; the conformance suite passes | S |
 | VZ2.4 | Device spaces, shared by VZ7 and VZ8 (D13), types only. A **translation unit** is a root complex's inbound windows (VZ7) or an SMMU (VZ8). The object type tag `deviceSpace`: what the devices bound to it may reach, frames at device addresses (D14, D17). Two capability targets: `deviceControl`, minted once per translation unit at boot and held by the root task, as `IRQControl` is; and `deviceGroup`, naming one unit and one group of requesters the unit cannot tell apart (P11). Operations, each a `SyscallId` with its label after the last: issue a group (on `deviceControl`, into an empty slot); bind and unbind a group (on a device space or a guest space, with the group capability); map and unmap a frame (on the frame, with the device space). What a unit can express is the unit's property, so a map the unit cannot express is refused (an SMMU takes any 4 KiB frame; a window takes what VZ7.1 measures). Nothing here reads VZ7.1's result | VZ2.3 | the definitions build; `label?` stays injective by `decide`; the Lean and Rust encodings agree by the existing boundary test | S |
 
-#### 6.1 The interface's starting design (VZ2.1 refines it)
+#### 6.1 The interface, and how it compares with seL4's (VZ2)
 
-| Operation | Invoked on | Extra capabilities | What it does | seL4's nearest |
-|-----------|------------|--------------------|--------------|----------------|
-| Guest table map / unmap | page table | guest space | installs or removes a stage-2 intermediate table at a guest address | `ARMPageTableMap` on a stage-2 VSpace |
-| Guest frame map | frame | guest space | maps a 4 KiB frame at a guest address with stage-2 rights and attributes (D4, P4) | `ARMPageMap` on a stage-2 VSpace |
-| Guest unmap | guest space | — | removes the mapping at a guest address | `ARMPageUnmap` |
-| Doorbell register / unregister | guest space | notification (send right) | binds or frees a guest address range to a notification and badge (D8) | none |
-| Interrupt route set | guest space | VCPU | records the VCPU a virtual interrupt line targets | none (the VGIC is in the kernel's VCPU only) |
-| VCPU bind / unbind | VCPU | thread, guest space | binds the three in one step | `ARMVCPUSetTCB` (and the TCB's VSpace) |
-| VCPU registers read / write | VCPU | — | a batch named by a mask, validated (VZ4.6) | `ARMVCPUReadReg` / `WriteRegs`, one register each |
-| VCPU inject | VCPU | — | places a virtual interrupt (identifier, priority, group) | `ARMVCPUInjectIRQ` (which names a list register) |
-| VCPU link interrupt | VCPU | IRQ handler | injects a physical line hardware-linked (D9) | none |
-| VCPU deadline set | VCPU | — | the one settable deadline of D6 | none |
-| VCPU event acknowledge | VCPU | — | re-arms a virtual private interrupt a monitor asked to see | `ARMVCPUAckVPPI` |
-| Interrupt line mint | VCPU | destination slot | mints a line capability for one virtual interrupt of the VCPU's VM (D8) | none |
-| Interrupt line set | interrupt line | — | raises or lowers its one interrupt | none |
+The interface is the units `SeLe4n/Kernel/Hypervisor/Interface/` (VZ2.1,
+VZ2.4) and `SeLe4n/Kernel/Hypervisor/ExitMessage/` (VZ2.2), mirrored by
+`rust/sele4n-types/src/hypervisor.rs` and `rust/sele4n-abi/src/exit.rs`; the
+two are held to one table, `tests/fixtures/hypervisor_interface.expected`.
+The operations are their own enumeration, `HypervisorOp`, beside `SyscallId`,
+and the kinds and targets likewise (`HypervisorObjectType`,
+`HypervisorCapTarget`): each joins the type beside it in the change that adds
+the object kinds after the 32-bit id window (§4), so the kernel's matches are
+edited once. Until then the theorems hold the numbering apart: every label is
+past `SyscallId.label?`'s last (`syscallLabel_lt_label`), every tag past
+`KernelObjectType`'s and `CapTarget`'s.
 
-The exit reply is the ordinary reply of a fault message; it takes no label.
+seL4's nearest is its aarch64 interface with `CONFIG_ARM_HYPERVISOR_SUPPORT`
+(the VCPU invocations, a VSpace whose root is a stage-2 table, the fault tags
+7 to 9) and, for device spaces, its SMMUv2 interface (`CONFIG_ARM_SMMU`). The
+conformance table records every label below as seLe4n's own
+(`hypervisorLabelRows`) and none of seL4's hypervisor or SMMU labels.
+
+| Label | Operation | Invoked on | Extra capabilities | Words | seL4's nearest | Why it differs |
+|-------|-----------|------------|--------------------|-------|----------------|----------------|
+| 67 | `guestTableMap` | page table | guest space | guest address | `ARMPageTableMap` into a stage-2 VSpace | A guest space is its own kind (D3), so the map names it; the native label keeps its meaning, and selection stays a function of the label and the capability type alone |
+| 68 | `guestTableUnmap` | page table | — | — | `ARMPageTableUnmap` | Same reason: each arm's footprint and proofs are the guest space's, not the native space's |
+| 69 | `guestFrameMap` | frame | guest space | guest address, rights, attributes | `ARMPageMap` into a stage-2 VSpace | Execute is a right of its own, since a guest mapping may be writable and executable (D4); no EL0/EL1 split (the guest's stage 1 makes it); the memory type follows the frame (device frames map only as device); the attributes word is 0, reserved for WS-UR |
+| 70 | `guestUnmap` | guest space | — | guest address | `ARMPageUnmap` (on the frame) | As seLe4n's native unmap, invoked on the space's root with the address |
+| 71, 72 | `doorbellRegister`, `doorbellUnregister` | guest space | notification (with its badge) / — | index, address, size / index | none | D8: a guest write to a registered range signals with no exit; seL4 sends every such write to the monitor. The caller names the entry, so nothing searches the table (P6: 32) |
+| 73, 74 | `interruptRouteSet`, `interruptRouteClear` | guest space | VCPU / — | index, interrupt / index | none | seL4 has no route: its monitor picks the VCPU for every shared interrupt. The route is what lets a line capability (D8) raise one without the monitor (P6: 64) |
+| 75 | `vcpuBind` | VCPU | thread, guest space | — | `ARMVCPUSetTCB` | The three are bound in one step, so no thread runs a VCPU against a space it was not bound with (`vcpuBindingSymmetric`); seL4 takes the space from the thread's VSpace |
+| 76 | `vcpuUnbind` | VCPU | — | — | none (seL4 unbinds by deletion or rebinding) | An explicit teardown path, with its own preservation theorem (VZ4.3) |
+| 77, 78 | `vcpuReadRegisters`, `vcpuWriteRegisters` | VCPU | — | mask (and values) | `ARMVCPUReadReg`, `ARMVCPUWriteReg` | A batch named by a mask in one call, not one register per call; the register numbers 0 to 23 are seL4's `seL4_VCPUReg`, then `PAR_EL1` and `CSSELR_EL1`, which a guest changes and seL4 does not switch; `ISR_EL1` is read only; a write is validated (VZ4.6) |
+| 79 | `vcpuInject` | VCPU | — | interrupt, priority, group | `ARMVCPUInjectIRQ` | seL4's caller names the list register and manages them; here the kernel places it, in a list register or the overflow set (D6, P6: 32), so the monitor never sees list-register occupancy |
+| 80, 81 | `vcpuLinkInterrupt`, `vcpuUnlinkInterrupt` | VCPU | IRQ handler | interrupt, priority / — | none | Hardware-linked list registers for passthrough (D9): the guest's end of interrupt reaches the physical line with no exit |
+| 82 | `vcpuSetDeadline` | VCPU | — | counter value | none | D6: a `WFI` blocks in the kernel until an interrupt is deliverable or this deadline passes |
+| 83 | `vcpuAcknowledgeEvent` | VCPU | — | interrupt | `ARMVCPUAckVPPI` | Same meaning |
+| 84, 85 | `interruptLineMint`, `interruptLineSet` | VCPU / line | CNode / — | interrupt, index, depth / level | none | D8: a capability that raises or lowers one interrupt of one VM and nothing else, minted only by the holder of the VM's VCPUs |
+| 86 | `deviceGroupIssue` | translation unit control | CNode | group, index, depth | `ARMSIDControlGetSID` | A group is the requesters the unit cannot tell apart, issued whole (P11), from boot data; the same interface serves inbound windows (VZ7) and an SMMU (VZ8) |
+| 87, 88 | `deviceGroupBind`, `deviceGroupUnbind` | device space or guest space | group | — | `ARMSIDBindCB`, `ARMSIDUnbindCB` (and `ARMCBAssignVspace`) | A device space is an object apart from every process's address space (D14.3), and a guest space may own devices (D17); no context-bank capability |
+| 89, 90 | `deviceFrameMap`, `deviceFrameUnmap` | frame | device space / — | device address, rights / — | `ARMPageMap`, `ARMPageUnmap` into the VSpace a context bank was assigned | The frame capability owns its one device mapping (D14.2), read-only or read-write, never executable, RAM only (D14.6, D14.7) |
+
+Every operation asks the write right of the capability it is invoked on, as
+every writing operation of the kernel does (`syscallRequiredRight`), except the
+register read, which asks read, and the four frame maps and unmaps, which ask
+none, as `Page_Map` and `Page_Unmap` ask none: the frame's rights mask the
+mapping's instead.
+
+| Exit or object | seLe4n | seL4's nearest | Why it differs |
+|----------------|--------|----------------|----------------|
+| Guest-memory exit | tag 10: syndrome, guest physical address, the named register's value | `VMFault` (6) from a VCPU's thread: address, instruction pointer, prefetch flag, status | One layout for every exit (D7); the monitor gets the value a store writes without a second call |
+| Guest-instruction exit | tag 11: syndrome, 0, the named register's value; for `HVC` and `SMC`, `X0`–`X3` in that place | `VCPUFault` (8): the syndrome alone | The arguments of a call come with it (D7 as revised); no call per register |
+| Maintenance exit | tag 12: the virtual interrupt the guest ended | `VGICMaintenance` (7): the list register's index | The list registers are the kernel's (D6), so the monitor is told the interrupt, not a slot |
+| Private interrupt event | tag 13: the interrupt | `VPPIEvent` (9): the interrupt | Same content; seL4's numbers 7 to 9 stay reserved with seL4's meaning (P1) |
+| Exit reply | flags (advance, write) and a value | a fault reply resumes; the monitor writes registers and the program counter with separate calls | One reply sets the named register (`X0` for a call) and advances by zero or one instruction (D7) |
+| Guest space | object tag 11; creation flags in the retype's size word, bit 0 debugged (D10 as revised) | a VSpace object in the stage-2 format | Its own kind with its own invariants and VMIDs (D3) |
+| VCPU | object tag 12 | `seL4_ARM_VCPUObject` | — |
+| Device space | object tag 13 | none (SMMUv2 reuses a VSpace) | D14.3 |
+| Line, unit control, group | capability target words 8, 9, 10 | none; SMMUv2's stream id and its control | D8, P11 |
 
 ### VZ3 — Guest address spaces
 

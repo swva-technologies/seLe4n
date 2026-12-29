@@ -1,0 +1,71 @@
+# The hypervisor interface: written by tests/HypervisorInterfaceSuite.lean,
+# read by rust/sele4n-abi/tests/hypervisor_interface.rs
+op guestTableMap label=67 on=pageTable right=write args=guestAddress trailing=no extras=guestSpace returns=unit
+op guestTableUnmap label=68 on=pageTable right=write args=- trailing=no extras=- returns=unit
+op guestFrameMap label=69 on=frame right=none args=guestAddress,mapRights,attributes trailing=no extras=guestSpace returns=unit
+op guestUnmap label=70 on=guestSpace right=none args=guestAddress trailing=no extras=- returns=unit
+op doorbellRegister label=71 on=guestSpace right=write args=doorbellIndex,guestAddress,rangeSize trailing=no extras=notification returns=unit
+op doorbellUnregister label=72 on=guestSpace right=write args=doorbellIndex trailing=no extras=- returns=unit
+op interruptRouteSet label=73 on=guestSpace right=write args=routeIndex,virtualInterrupt trailing=no extras=vcpu returns=unit
+op interruptRouteClear label=74 on=guestSpace right=write args=routeIndex trailing=no extras=- returns=unit
+op vcpuBind label=75 on=vcpu right=write args=- trailing=no extras=tcb,guestSpace returns=unit
+op vcpuUnbind label=76 on=vcpu right=write args=- trailing=no extras=- returns=unit
+op vcpuReadRegisters label=77 on=vcpu right=read args=registerMask trailing=no extras=- returns=message
+op vcpuWriteRegisters label=78 on=vcpu right=write args=registerMask trailing=yes extras=- returns=unit
+op vcpuInject label=79 on=vcpu right=write args=virtualInterrupt,priority,group trailing=no extras=- returns=unit
+op vcpuLinkInterrupt label=80 on=vcpu right=write args=virtualInterrupt,priority trailing=no extras=irqHandler returns=unit
+op vcpuUnlinkInterrupt label=81 on=vcpu right=write args=- trailing=no extras=irqHandler returns=unit
+op vcpuSetDeadline label=82 on=vcpu right=write args=deadline trailing=no extras=- returns=unit
+op vcpuAcknowledgeEvent label=83 on=vcpu right=write args=virtualInterrupt trailing=no extras=- returns=unit
+op interruptLineMint label=84 on=vcpu right=write args=virtualInterrupt,destIndex,destDepth trailing=no extras=cnode returns=unit
+op interruptLineSet label=85 on=interruptLine right=write args=level trailing=no extras=- returns=unit
+op deviceGroupIssue label=86 on=deviceControl right=write args=groupIndex,destIndex,destDepth trailing=no extras=cnode returns=unit
+op deviceGroupBind label=87 on=deviceSpace,guestSpace right=write args=- trailing=no extras=deviceGroup returns=unit
+op deviceGroupUnbind label=88 on=deviceSpace,guestSpace right=write args=- trailing=no extras=deviceGroup returns=unit
+op deviceFrameMap label=89 on=frame right=none args=deviceAddress,mapRights trailing=no extras=deviceSpace returns=unit
+op deviceFrameUnmap label=90 on=frame right=none args=- trailing=no extras=- returns=unit
+objectType guestSpace tag=11
+objectType vcpu tag=12
+objectType deviceSpace tag=13
+capTarget interruptLine tag=8 word=0x28deadbeef
+capTarget deviceControl tag=9 word=0x3
+capTarget deviceGroup tag=10 word=0x212345678
+capacity doorbells=32 routes=64 overflow=32
+register sctlr index=0 writable=yes
+register ttbr0 index=1 writable=yes
+register ttbr1 index=2 writable=yes
+register tcr index=3 writable=yes
+register mair index=4 writable=yes
+register amair index=5 writable=yes
+register contextidr index=6 writable=yes
+register actlr index=7 writable=yes
+register cpacr index=8 writable=yes
+register afsr0 index=9 writable=yes
+register afsr1 index=10 writable=yes
+register esr index=11 writable=yes
+register far index=12 writable=yes
+register isr index=13 writable=no
+register vbar index=14 writable=yes
+register tpidrEl1 index=15 writable=yes
+register vmpidr index=16 writable=yes
+register spEl1 index=17 writable=yes
+register elrEl1 index=18 writable=yes
+register spsrEl1 index=19 writable=yes
+register cntvCtl index=20 writable=yes
+register cntvCval index=21 writable=yes
+register cntvoff index=22 writable=yes
+register cntkctl index=23 writable=yes
+register par index=24 writable=yes
+register csselr index=25 writable=yes
+flags debugged=0x1 plain=0x0
+rights read=0x1 readWrite=0x3 all=0x7
+exit memory tag=10 words=0x91000000,0x40001000,0x7
+exit instruction tag=11 words=0x60000000,0x0,0xffffffffffffffff
+exit hvc tag=11 words=0x58000000,0x0,0x84000000,0x1,0x2,0x3
+exit smc tag=11 words=0x5c000000,0x0,0xffffffffffffffff,0x0,0x0,0x0
+exit maintenance tag=12 words=0x28
+exit privateInterrupt tag=13 words=0x1b
+reply advance=no write=none words=0x0,0x0
+reply advance=yes write=none words=0x1,0x0
+reply advance=no write=0x0 words=0x2,0x0
+reply advance=yes write=0xffffffffffffffff words=0x3,0xffffffffffffffff
