@@ -660,11 +660,17 @@ def check_lean_primitive_routing(root: str) -> list[str]:
                             f"{rel}: `{LEAN_DISPATCHER}` issues `{line.strip()}` "
                             f"without `{LEAN_LEAVE_RETIRED}` ahead of it on the same line."
                         )
+                    # A barrier completes only the maintenance issued before
+                    # it, so the DSB must follow the TLBI and the ISB must
+                    # follow the DSB: the order is the relation, not the
+                    # presence of the two tokens.
                     barrier = "dsbOsh" if issued.group(1).endswith("os") else "dsbIsh"
-                    if not (re.search(rf"\b{barrier}\b", line) and re.search(r"\bisb\b", line)):
+                    dsb = re.compile(rf"\b{barrier}\b").search(line, issued.end())
+                    isb = re.compile(r"\bisb\b").search(line, dsb.end()) if dsb else None
+                    if not isb:
                         problems.append(
                             f"{rel}: `{LEAN_DISPATCHER}` issues `{line.strip()}` "
-                            f"without `{barrier}` and `isb` on the same line."
+                            f"without `{barrier}` and then `isb` after it on the same line."
                         )
     if dispatcher_bodies != 1:
         problems.append(f"expected one `{LEAN_DISPATCHER}` definition, found {dispatcher_bodies}")
@@ -2399,6 +2405,17 @@ def self_test_cases() -> int:
     no_barrier = fixture()
     no_barrier["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace("; perform dsbIsh; perform isb", "; perform isb")
     cases.append(Case("the dispatcher issues a TLBI without its DSB", no_barrier, True, check="lean_primitive_routing", mutation="preserving"))
+
+    barriers_first = fixture()
+    barriers_first["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
+        "perform (tlbiVae1is (vaddr >>> 12)); perform dsbIsh; perform isb",
+        "perform dsbIsh; perform isb; perform (tlbiVae1is (vaddr >>> 12))")
+    cases.append(Case("the dispatcher's barriers come before the TLBI", barriers_first, True, check="lean_primitive_routing", mutation="preserving"))
+
+    isb_first = fixture()
+    isb_first["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
+        "perform dsbIsh; perform isb", "perform isb; perform dsbIsh")
+    cases.append(Case("the dispatcher's ISB comes before its DSB", isb_first, True, check="lean_primitive_routing", mutation="preserving"))
 
     leave_after = fixture()
     leave_after["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
