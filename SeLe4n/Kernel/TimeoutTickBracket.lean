@@ -59,14 +59,13 @@ theorem timerTickTimeoutOnCore_replenishQueueOnCore_ne (ctx : LabelingContext)
     (timerTickTimeoutOnCore ctx st c).scheduler.replenishQueueOnCore c' =
       st.scheduler.replenishQueueOnCore c' := by
   unfold timerTickTimeoutOnCore
-  dsimp only
   split
   · split
     · rename_i st2 h2
-      rw [scheduleLocalSuccessorFrom_replenishQueueOnCore,
-        timeoutTickDelivered?_replenishQueueOnCore c' h2]
+      rw [scheduleLocalSuccessorFrom_replenishQueueOnCore]
       simp only [timerTickOnCorePrepared]
-      exact processReplenishmentsDueOnCore_replenishQueueOnCore_ne _ c _ c' hne
+      rw [processReplenishmentsDueOnCore_replenishQueueOnCore_ne _ c _ c' hne,
+        timeoutTickDelivered?_replenishQueueOnCore c' h2]
     · exact timerTickOnCore_replenishQueueOnCore_ne st c c' hne
   · exact timerTickOnCore_replenishQueueOnCore_ne st c c' hne
 

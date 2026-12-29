@@ -18,9 +18,10 @@ thread takes a timeout fault if the context is not round robin and the thread
 has a valid timeout handler; otherwise its context waits for its refill.  The
 tick's other arms are `timerTickOnCore`'s, unchanged.
 
-The fault arm charges the tick (`tickChargedObject`) and nothing more: the
-context does not go on the release queue and the thread is not re-enqueued,
-because the thread blocks on the handler's endpoint.  Its refill is checked
+The fault arm runs before the release queue's drain, as seL4's budget check
+runs before `awaken`.  It charges the tick and nothing more: the context does
+not go on the release queue and the thread is not re-enqueued, because the
+thread blocks on the handler's endpoint.  Its refill is checked
 when the handler replies (seL4's `doReplyTransfer` tail).  The message is the
 context's badge and the time it has consumed, and the read restarts the count
 (`SchedContext.updateConsumed`, seL4's `schedContext_updateConsumed`).
@@ -88,40 +89,83 @@ noncomputable def timeoutTickDelivered? (st : SystemState) (c : CoreId)
       | .delivered _ => some r.1
       | .suspended => none
 
-/-- The tick after its drain: `timerTickOnCore`'s charge and scheduling point on
-the drained state (`timerTickOnCore_eq_afterDrain`). -/
-def timerTickAfterDrain (st1 : SystemState) (c : CoreId) : SystemState :=
-  match st1.scheduler.currentOnCore c with
-  | none => rescheduleIfPendingOnCore st1 c
-  | some tid =>
-      match timerTickChargeCurrentOnCore st1 c tid with
-      | (st2, true) => scheduleEffectiveOnCoreState st2 c
-      | (st2, false) => rescheduleIfPendingOnCore st2 c
+/-- **What a delivered timeout fault is**: on the charged state the timeout
+handler resolves, the Call that lends nothing succeeds, and the state is that
+Call's, with the woken handler's frame staged and the fault recorded. -/
+theorem timeoutTickDelivered?_some {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
+    {scId : SchedContextId} {st2 : SystemState}
+    (h : timeoutTickDelivered? st c tid scId = some st2) :
+    ∃ f fctx tgt st' summary sgi?,
+      resolveTimeoutHandler (timeoutChargeState st scId) tid = .ok tgt ∧
+      endpointCallWithCapsOnCore tgt.endpoint tid
+        (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c (timeoutChargeState st scId) =
+          (st', .ok (summary, sgi?)) ∧
+      st2 = recordPendingFault (Architecture.stageWokenDelivery st'
+        (((timeoutChargeState st scId).getEndpoint? tgt.endpoint).bind (·.recvHead))
+        summary.capInfo) tid { fault := f, context := fctx } := by
+  unfold timeoutTickDelivered? at h
+  split at h
+  · cases h
+  · dsimp only at h
+    generalize Fault.timeout _ _ = f at h
+    generalize Architecture.faultContextOfThread _ tid _ 0 = fctx at h
+    unfold timeoutFaultDeliverOnCore at h
+    dsimp only at h
+    cases hR : resolveTimeoutHandler (timeoutChargeState st scId) tid with
+    | error e => simp only [hR] at h; cases h
+    | ok tgt =>
+      simp only [hR] at h
+      cases hC : endpointCallWithCapsOnCore tgt.endpoint tid
+          (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c (timeoutChargeState st scId) with
+      | mk st' r =>
+        cases r with
+        | error e => simp only [hC] at h; cases h
+        | ok p =>
+          obtain ⟨summary, sgi?⟩ := p
+          simp only [hC, Option.some.injEq] at h
+          exact ⟨f, fctx, tgt, st', summary, sgi?, rfl, hC, h.symm⟩
 
-theorem timerTickOnCore_eq_afterDrain (st : SystemState) (c : CoreId) :
-    timerTickOnCore st c = timerTickAfterDrain (timerTickOnCorePrepared st c) c := rfl
-
-/-- WS-SX SX69.1: **core `c`'s timer tick with seL4-MCS's timeout fault**.  The
-drain runs first (`timerTickOnCorePrepared`); when the fault is due and the
-handler takes it, the fault arm runs and the core picks its successor, as the
-fault entry does (`CoreDispatch.scheduleLocalSuccessorFrom`); otherwise the
-tick is `timerTickOnCore`'s: the context waits for its refill, seL4's other
-branch of `endTimeslice`. -/
+/-- WS-SX SX69.1: **core `c`'s timer tick with seL4-MCS's timeout fault**.  In
+seL4's order: the budget check and `endTimeslice` run at kernel entry, before
+the release queue is drained (`awaken`, inside `schedule`).  So the fault test
+reads the clocked state; when the fault is due and the handler takes it, the
+fault arm runs, then the drain (`timerTickOnCorePrepared`), and the core picks
+its successor, as the fault entry does
+(`CoreDispatch.scheduleLocalSuccessorFrom`).  Otherwise the tick is
+`timerTickOnCore`'s: the context waits for its refill, seL4's other branch of
+`endTimeslice`. -/
 noncomputable def timerTickTimeoutOnCore (ctx : LabelingContext) (st : SystemState) (c : CoreId) :
     SystemState :=
-  let st1 := timerTickOnCorePrepared st c
-  match timeoutFaultDueOnCore ctx st1 c with
+  match timeoutFaultDueOnCore ctx st c with
   | some (tid, scId) =>
-      match timeoutTickDelivered? st1 c tid scId with
-      | some st2 => CoreDispatch.scheduleLocalSuccessorFrom (some tid) st2 c
-      | none => timerTickAfterDrain st1 c
-  | none => timerTickAfterDrain st1 c
+      match timeoutTickDelivered? st c tid scId with
+      | some st2 =>
+          CoreDispatch.scheduleLocalSuccessorFrom (some tid) (timerTickOnCorePrepared st2 c) c
+      | none => timerTickOnCore st c
+  | none => timerTickOnCore st c
 
 /-- With no fault due, the tick is `timerTickOnCore`'s. -/
 theorem timerTickTimeoutOnCore_of_notDue (ctx : LabelingContext) (st : SystemState) (c : CoreId)
-    (h : timeoutFaultDueOnCore ctx (timerTickOnCorePrepared st c) c = none) :
+    (h : timeoutFaultDueOnCore ctx st c = none) :
     timerTickTimeoutOnCore ctx st c = timerTickOnCore st c := by
-  unfold timerTickTimeoutOnCore; simp only [h]; rfl
+  unfold timerTickTimeoutOnCore; simp only [h]
+
+/-- **The tick's two shapes**: `timerTickOnCore`'s, or the fault arm, its
+drain and the successor. -/
+theorem timerTickTimeoutOnCore_cases (ctx : LabelingContext) (st : SystemState) (c : CoreId) :
+    timerTickTimeoutOnCore ctx st c = timerTickOnCore st c ∨
+      ∃ tid scId st2, timeoutFaultDueOnCore ctx st c = some (tid, scId) ∧
+        timeoutTickDelivered? st c tid scId = some st2 ∧
+        timerTickTimeoutOnCore ctx st c =
+          CoreDispatch.scheduleLocalSuccessorFrom (some tid) (timerTickOnCorePrepared st2 c) c := by
+  unfold timerTickTimeoutOnCore
+  cases hD : timeoutFaultDueOnCore ctx st c with
+  | none => exact Or.inl rfl
+  | some p =>
+    obtain ⟨tid, scId⟩ := p
+    cases hT : timeoutTickDelivered? st c tid scId with
+    | none => left; simp only [hT]
+    | some st2 => exact Or.inr ⟨tid, scId, st2, rfl, hT, by simp only [hT]⟩
 
 /-- WS-SX SX69.1: the per-core timer step with the timeout fault: as
 `perCoreTimerTickStep`, with the tick `timerTickTimeoutOnCore`. -/

@@ -13,7 +13,7 @@ import SeLe4n.Kernel.IPC.CrossCore.TimeoutWritten
 
 `timerTickTimeoutOnCore` as the kernel runs it (`timerTickTimeoutOnCoreImpl`,
 `timerTickTimeoutOnCore_eq_impl`).  Whether the fault is due, and whether the
-handler's Call would refuse, are read off the drained state before anything is
+handler's Call would refuse, are read off the clocked state before anything is
 written (`timeoutDueK`, `timeoutCallRefused`); the charge and the consumed
 time's restart are then written in the context's slot, and the Call is the
 in-place delivery that lends nothing (`timeoutDeliverHandledWords`).  A
@@ -123,18 +123,18 @@ the Call that lends nothing handed the fault's words. -/
           timeoutDeliverHandledWords st2 tid c epId cap.badgeWord cap.badged cap.canLinkReply
             5 false badge consumed 0 0 0 0 0 0 0 0 0 0 0 0 0
 
-/-- **The compiled tick with the timeout fault.**  The drain, then the fault's
-condition and the Call's refusal read before any write; a due fault the Call
-takes is written in place and the core picks its successor, anything else is
-the tick after its drain. -/
+/-- **The compiled tick with the timeout fault.**  The fault's condition and the
+Call's refusal read before any write; a due fault the Call takes is written in
+place, the release queue drained and the core picks its successor; anything
+else is the plain tick. -/
 @[inline] def timerTickTimeoutOnCoreImpl (ctx : LabelingContext) (st : SystemState)
     (c : CoreId) : SystemState :=
-  let st1 := processReplenishmentsDueOnCore st c st.machine.timer
-  timeoutDueK ctx st1 c (fun _ => timerTickAfterDrain st1 c) fun tid scId epId cap =>
-    if timeoutCallRefused st1 tid epId cap.canLinkReply then timerTickAfterDrain st1 c
+  timeoutDueK ctx st c (fun _ => timerTickOnCore st c) fun tid scId epId cap =>
+    if timeoutCallRefused st tid epId cap.canLinkReply then timerTickOnCore st c
     else
+      let st2 := timeoutTickDeliveredWords st c tid scId epId cap
       CoreDispatch.scheduleLocalSuccessorFrom (some tid)
-        (timeoutTickDeliveredWords st1 c tid scId epId cap) c
+        (processReplenishmentsDueOnCore st2 c st2.machine.timer) c
 
 /-- A due fault's handler is admitted. -/
 theorem timeoutFaultDueOnCore_admitted {ctx : LabelingContext} {st : SystemState} {c : CoreId}
@@ -258,22 +258,19 @@ theorem timeoutTickDelivered?_eq_words (st : SystemState) (c : CoreId)
   funext ctx st c
   unfold timerTickTimeoutOnCore timerTickTimeoutOnCoreImpl
   simp only [timeoutDueK_eq]
-  generalize hS1 : timerTickOnCorePrepared st c = st1
-  have hS1' : processReplenishmentsDueOnCore st c st.machine.timer = st1 := hS1
-  rw [hS1']
-  cases hD : timeoutFaultDueOnCore ctx st1 c with
+  cases hD : timeoutFaultDueOnCore ctx st c with
   | none => rfl
   | some p =>
     obtain ⟨tid, scId⟩ := p
     simp only
     obtain ⟨hAdm, hS⟩ := timeoutFaultDueOnCore_admitted hD
     unfold timeoutHandlerAdmitted at hAdm
-    cases hR : resolveTimeoutHandler st1 tid with
+    cases hR : resolveTimeoutHandler st tid with
     | error e => rw [hR] at hAdm; cases hAdm
     | ok tgt =>
       simp only
-      rw [timeoutTickDelivered?_eq_words st1 c tid scId tgt hS hR]
-      cases timeoutCallRefused st1 tid tgt.endpoint tgt.cap.canLinkReply <;> rfl
+      rw [timeoutTickDelivered?_eq_words st c tid scId tgt hS hR]
+      cases timeoutCallRefused st tid tgt.endpoint tgt.cap.canLinkReply <;> rfl
 
 end
 
