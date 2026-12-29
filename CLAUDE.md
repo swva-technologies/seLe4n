@@ -11,7 +11,7 @@
 seLe4n is a production-oriented microkernel written in Lean 4 with machine-checked
 proofs, improving on seL4 architecture. Every kernel transition is an executable
 pure function with zero `sorry`/`axiom`. First hardware target: Raspberry Pi 5.
-Lean 4.37.1 toolchain, Lake build system, version 0.37.232.
+Lean 4.37.1 toolchain, Lake build system, version 0.37.237.
 
 > The version line above is one of the version sites that
 > `scripts/check_version_sync.sh` (a Tier 0 gate, also run by the
@@ -32,7 +32,9 @@ workstreams.  Workstream content goes in its canonical home instead:
 
 - [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md) — the workstream index,
   open obligations and the single debt register.
-- [`CHANGELOG.md`](CHANGELOG.md) — the per-version narrative, one entry per PR.
+- [`CHANGELOG.md`](CHANGELOG.md) — the index of the per-version entries, one
+  short entry per PR in `docs/changelog/entries/`, older ones archived under
+  `docs/changelog/`.
 - `docs/planning/*.md` — per-workstream and per-phase plans.
 - [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](docs/agent_guide/WORKSTREAM_CONTEXT.md)
   — live workstream status and the standing constraints new code must assume
@@ -56,9 +58,18 @@ live version.
   other site must equal it.
 - **Bump in one step:** run `./scripts/bump_version.sh <new-version>`
   (e.g. `./scripts/bump_version.sh 0.31.11`). It rewrites every site
-  listed in `scripts/version_locations.sh`, then self-verifies. Add a
-  matching `## v<new-version> — <summary>` entry at the top of
-  `CHANGELOG.md` by hand (the bumper reminds you).
+  listed in `scripts/version_locations.sh`, then self-verifies, and writes
+  the PR's changelog entry file, `docs/changelog/entries/v<new-version>.md`,
+  with its `## v<new-version> — <summary>` heading. Replace the
+  placeholder by hand.
+- **Changelog entries are short and one file each.** An entry has at most
+  ten lines, heading included: what changed, and what a reader or
+  contributor must now do differently. Measurements, proof details and
+  review history stay in the PR and its commits. A PR never edits
+  `CHANGELOG.md` itself, so PRs in flight never conflict over it; when the
+  minor version moves on, the bumper folds the closed series' entries into
+  one archive file and regenerates the index. `scripts/changelog_entries.py
+  --check` (Tier 0 and the pre-commit hook) enforces all of this.
 - **Enforcement (sync gate):** `scripts/check_version_sync.sh` verifies
   that all sites equal `lakefile.toml`. It runs as a Tier 0 hygiene gate
   (CI, on every PR and push) and from the pre-commit hook (whenever a
@@ -71,15 +82,15 @@ live version.
   crates in `rust/Cargo.toml` / `rust/Cargo.lock`; `KERNEL_VERSION` in
   `rust/sele4n-hal/src/boot.rs`; `docs/spec/SELE4N_SPEC.md`; `CLAUDE.md`
   (not `AGENTS.md`, which carries no version); the root `README.md` badge +
-  `Version` row; the eleven
-  `docs/i18n/*/README.md` badges and `Version` rows (all 11 locales); the
+  `Version` row; the
   GitBook `README.md`, `navigation_manifest.json`, and
   `05-specification-and-roadmap.md`; and `docs/codebase_map.json`.
 - **Adding a site:** register it once in
   `scripts/version_locations.sh` — both the verifier and the bumper pick
   it up automatically.
 - **Not version sites (never auto-bumped):** historical prose such as
-  `CHANGELOG.md` headers, "LANDED at vX.Y.Z" / "Version bumped A → B"
+  changelog entry headers; the translated READMEs, which carry no version
+  and no figures and point at the root README, "LANDED at vX.Y.Z" / "Version bumped A → B"
   notes, the Lean toolchain version (`4.37.1`), and audit-document
   filenames (`AUDIT_v0.30.6_*`).
 
@@ -444,7 +455,7 @@ Full text: [`docs/agent_guide/RULES_DETAIL.md`](docs/agent_guide/RULES_DETAIL.md
 - [ ] Documentation synchronized (see "Documentation rules")
 - [ ] Patch version bumped and all version locations synced
       (`./scripts/bump_version.sh <version>`; verified by
-      `scripts/check_version_sync.sh`) + `CHANGELOG.md` entry added
+      `scripts/check_version_sync.sh`) + changelog entry file written
       (see "Versioning policy")
 - [ ] No website-linked paths renamed or removed (see
       `scripts/website_link_manifest.txt`)

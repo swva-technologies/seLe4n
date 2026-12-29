@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 18 holds in 18 entries. -/
+/-- 17 holds in 17 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.ofFn.go._redArg",
       callee := "Array.push", count := 1 }
@@ -67,7 +67,5 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.replyArmWritten", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.requeueOutgoingOnCore",
-      callee := "SeLe4n.Kernel.saveOutgoingContextOnCoreImpl", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.startInitialThreadOnCore",
-      callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.startInitialThreadOnCore.spec_0", count := 1 } ]
+      callee := "SeLe4n.Kernel.saveOutgoingContextOnCoreImpl", count := 1 } ]
 end SeLe4n.Testing.StateHoldPins

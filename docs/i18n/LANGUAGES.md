@@ -57,6 +57,6 @@ All translations are community-maintained. If you find errors or sections that
 need updating, please open a PR or issue.
 
 Last synchronized with English sources: the README translations at v0.36.42 (each re-aligned section by
-section with the English README); the CONTRIBUTING and QUICKSTART translations at v0.34.0. Badges and
-Version rows are gate-synced by scripts/check_version_sync.sh, and the README metric rows by
-scripts/sync_translated_metrics.py.
+section with the English README); the CONTRIBUTING and QUICKSTART translations at v0.34.0. The
+translations carry no version number or code figures: each README points at the English README's
+current-state table for both.
