@@ -11,16 +11,17 @@
 # Usage:  ./scripts/bump_version.sh <new-version>      # e.g. 0.31.10
 #
 # Per CLAUDE.md, every PR bumps the patch version and updates ALL version
-# locations (README.md, GitBook, i18n badges, the Rust crates, the spec,
+# locations (README.md, GitBook, the Rust crates, the spec,
 # codebase_map.json, …).  Doing that by hand across ~26 sites is exactly the
 # error this script prevents: it rewrites each site from the shared manifest
 # (scripts/version_locations.sh) and then runs the sync verifier to prove the
 # result is consistent.
 #
 # Each site is rewritten to the NEW version regardless of its current value,
-# so this also repairs any pre-existing drift.  CHANGELOG.md is deliberately
-# NOT touched — its version headers are historical prose; add a new
-# `## v<new> — <summary>` entry by hand (this script reminds you).
+# so this also repairs any pre-existing drift.  It then writes the PR's
+# changelog entry file, `docs/changelog/entries/v<new>.md`, holding only its
+# `## v<new> — <summary>` heading (folding the closed series first when <new>
+# opens a minor series); replace the placeholder by hand.
 
 set -euo pipefail
 
@@ -82,12 +83,16 @@ else
 fi
 
 echo ""
+echo "Writing the changelog entry file ..."
+python3 "${SCRIPT_DIR}/changelog_entries.py" --stub "${NEW}"
+
+echo ""
 echo "Verifying with check_version_sync.sh ..."
 echo "---"
 if "${SCRIPT_DIR}/check_version_sync.sh"; then
   echo "---"
   echo "Version bump to ${NEW} complete and verified."
-  echo "REMINDER: add a '## v${NEW} — <summary>' entry at the top of CHANGELOG.md."
+  echo "REMINDER: replace <summary> in docs/changelog/entries/v${NEW}.md (at most ten lines; details go in the PR)."
 else
   echo "---"
   echo "ERROR: post-bump verification FAILED — inspect the mismatches above." >&2

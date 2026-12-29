@@ -12,6 +12,12 @@ Nothing here drives active development, planning, or execution.
 | `M7_CLOSEOUT_PACKET.md` | M7 remediation closeout (WS-A1..WS-A8, completed 2026-02-17) |
 | `IF_M1_BASELINE_PACKAGE.md` | IF-M1 information-flow baseline deliverable (WS-B7, completed) |
 
+### Registered debt history
+
+| File | Description |
+|---|---|
+| `REGISTERED_DEBT_HISTORY.md` | Closed rows of `docs/REGISTERED_DEBT.md`'s tables A–C, the WS-OD, WS-IN and WS-AP sections, and the registry's long version cells, moved unchanged at v0.37.233 |
+
 ### Historical audits (`audits/`)
 
 | File | Description |

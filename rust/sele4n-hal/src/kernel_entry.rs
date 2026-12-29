@@ -457,17 +457,22 @@ pub mod ledger_high_water {
     static HIGH: [AtomicU32; LedgerEntry::ALL.len()] =
         [const { AtomicU32::new(0) }; LedgerEntry::ALL.len()];
 
-    /// Open `core`'s bracket: nothing written yet.
-    pub(super) fn open(core: usize) {
-        if let Some(c) = OPEN.get(core) {
-            c.store(0, Ordering::Relaxed);
-        }
-    }
-
-    /// Close `core`'s bracket for `entry`, keeping the highest count.
-    pub(super) fn close(core: usize, entry: LedgerEntry) {
-        if let Some(c) = OPEN.get(core) {
-            HIGH[entry as usize].fetch_max(c.load(Ordering::Relaxed), Ordering::Relaxed);
+    /// `f`, counting the physical writes it performs on `core` and keeping
+    /// `entry`'s highest count.  Run inside the bracket, so the count is one
+    /// commit's.
+    pub(super) fn counted<F, R>(core: usize, entry: LedgerEntry, f: F) -> impl FnOnce() -> R
+    where
+        F: FnOnce() -> R,
+    {
+        move || {
+            if let Some(c) = OPEN.get(core) {
+                c.store(0, Ordering::Relaxed);
+            }
+            let out = f();
+            if let Some(c) = OPEN.get(core) {
+                HIGH[entry as usize].fetch_max(c.load(Ordering::Relaxed), Ordering::Relaxed);
+            }
+            out
         }
     }
 
@@ -502,17 +507,16 @@ where
     // The tally is this core's own relaxed counter, so it needs no lock.
     #[cfg(feature = "smp_exercisers")]
     entered_sites::note(core_id, core::panic::Location::caller());
+    // The exerciser image counts the physical writes `f`'s commit performs.
+    #[cfg(feature = "smp_exercisers")]
+    let f = ledger_high_water::counted(core_id, entry, f);
+    #[cfg(not(feature = "smp_exercisers"))]
+    let _ = entry;
     let _ticket = acquire_kernel_entry(core_id);
     // The entry decides on the committed state, so a remote commit's stall
     // request against this core is met by this decision.
     crate::remote_stall::clear_stall_request(core_id);
-    #[cfg(feature = "smp_exercisers")]
-    ledger_high_water::open(core_id);
     let out = f();
-    #[cfg(feature = "smp_exercisers")]
-    ledger_high_water::close(core_id, entry);
-    #[cfg(not(feature = "smp_exercisers"))]
-    let _ = entry;
     // The entry has committed, and its commit's first stage saved the frame
     // this core trapped with: a remote stall waiting on this core's save
     // (`remote_stall::await_remote_saves_in`) may now proceed.  Inside the

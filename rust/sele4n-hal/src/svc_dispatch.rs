@@ -419,6 +419,7 @@ pub fn dispatch_svc(syscall_word: u64) -> Result<SvcOutcome, DispatchError> {
             return Err(DispatchError::InvalidSyscallId);
         }
 
+        let entry = crate::kernel_entry::LedgerEntry::Syscall;
         // AN9-F.2: forward to the Lean-emitted dispatcher.
         //
         // WS-SM SM5.I: serialise kernel entry.  The Lean side commits its
@@ -438,27 +439,23 @@ pub fn dispatch_svc(syscall_word: u64) -> Result<SvcOutcome, DispatchError> {
         //
         // WS-RA: the mailbox read happens INSIDE the critical section, so the
         // frame this call returns is the frame this call's commit published.
-        crate::kernel_entry::with_kernel_entry(
-            core,
-            crate::kernel_entry::LedgerEntry::Syscall,
-            || {
-                // SAFETY: this core's own entry, inside its critical section, so
-                // nothing else touches its entry-word buffer.  The entry's
-                // captures then count from pair 0.
-                unsafe { crate::user_translation::entry_word_buffers().begin_entry(core) };
-                // SAFETY: `lean_syscall_dispatch_cross_core` is a Lean-emitted
-                // extern "C" symbol resolved at link time.  It takes no argument:
-                // the Lean side reads the syscall number (`x7`) and every argument
-                // from the in-flight frame, in one call, the frame it saves into
-                // the caller's context (WS-ZA ZA6.27), so no word passed here can
-                // disagree with that frame.  `sid` above is this layer's own
-                // prefilter, decoded from the same `x7`.
-                // Calling it is sound from EL1 kernel context once this core's Lean
-                // runtime is initialized — which the gate above just established.
-                let tag = unsafe { lean_syscall_dispatch_cross_core() };
-                (tag, return_frame_read_in(&RETURN_FRAMES, core))
-            },
-        )
+        crate::kernel_entry::with_kernel_entry(core, entry, || {
+            // SAFETY: this core's own entry, inside its critical section, so
+            // nothing else touches its entry-word buffer.  The entry's
+            // captures then count from pair 0.
+            unsafe { crate::user_translation::entry_word_buffers().begin_entry(core) };
+            // SAFETY: `lean_syscall_dispatch_cross_core` is a Lean-emitted
+            // extern "C" symbol resolved at link time.  It takes no argument:
+            // the Lean side reads the syscall number (`x7`) and every argument
+            // from the in-flight frame, in one call, the frame it saves into
+            // the caller's context (WS-ZA ZA6.27), so no word passed here can
+            // disagree with that frame.  `sid` above is this layer's own
+            // prefilter, decoded from the same `x7`.
+            // Calling it is sound from EL1 kernel context once this core's Lean
+            // runtime is initialized — which the gate above just established.
+            let tag = unsafe { lean_syscall_dispatch_cross_core() };
+            (tag, return_frame_read_in(&RETURN_FRAMES, core))
+        })
     } else {
         halt_syscall_before_lean_ready(core, syscall_word)
     };

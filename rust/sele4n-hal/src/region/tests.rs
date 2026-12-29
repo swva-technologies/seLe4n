@@ -117,6 +117,43 @@ fn the_map_records_whole_ranges_and_refuses_overlaps() {
     assert_eq!(met, [inside]);
 }
 
+/// `for_each_meeting` against a reference reading of the map: for every
+/// window `[lo, hi)` (unaligned edges and windows past either end of the map
+/// included), the ranges it visits are exactly the recorded ranges that meet
+/// the window, once each, in address order.
+#[test]
+fn the_meeting_walk_visits_exactly_the_ranges_meeting_a_window() {
+    let ram = Ram::new(16 * PAGE);
+    let map = ram.map();
+    let b = ram.base;
+    let recorded = [
+        Range::new(b, 9).unwrap(),
+        Range::new(b + 1024, 10).unwrap(),
+        Range::new(b + 2 * PAGE, 13).unwrap(),
+        Range::new(b + 5 * PAGE + 512, 9).unwrap(),
+        Range::new(b + 8 * PAGE, 15).unwrap(),
+    ];
+    for r in recorded {
+        assert_eq!(map.record(r), Ok(()));
+    }
+    let edges = (0..=34)
+        .map(|k| b + k * 2048 - 1024)
+        .chain([b + 16 * PAGE + 700, b + 37]);
+    let edges: Vec<usize> = edges.collect();
+    for &lo in &edges {
+        for &hi in &edges {
+            let mut met = Vec::new();
+            map.for_each_meeting(lo, hi, |r| met.push(r));
+            let expected: Vec<Range> = recorded
+                .iter()
+                .copied()
+                .filter(|r| lo < hi && r.base < hi && lo < r.end())
+                .collect();
+            assert_eq!(met, expected, "window [{lo:#x}, {hi:#x})");
+        }
+    }
+}
+
 #[test]
 fn a_cell_is_bumped_sized_by_the_next_start_and_freed_once() {
     let ram = Ram::new(16 * PAGE);
