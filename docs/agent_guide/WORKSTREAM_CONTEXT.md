@@ -649,7 +649,7 @@ works on, as the delete loop does.
 
 ### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
 
-Since `vEL2` the kernel stays at EL2 with the host extensions on a core that
+Since `v0.38.18` the kernel stays at EL2 with the host extensions on a core that
 has them (VZ1.4, VZ1.6, VZ1.8; an EL1 entry or a core without them keeps the
 drop to EL1), and its timer line has one owner in Lean; the installed boot
 state still records EL1, which VZ1.3's second half corrects before the entry

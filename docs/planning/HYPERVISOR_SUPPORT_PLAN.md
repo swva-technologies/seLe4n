@@ -470,7 +470,7 @@ Phases run in order, rows in order within a phase.
 
 **Placement beside the other work (the owner's card, 2026-12-29).** VZ2 and
 VZ3.1 are types and a model with no kernel-wide edit, and start at once.
-VZ1.3's model half, VZ1.4, VZ1.6 and VZ1.8 landed together at `vEL2`, after
+VZ1.3's model half, VZ1.4, VZ1.6 and VZ1.8 landed together at `v0.38.18`, after
 the hardware layer's primitive step; VZ1.3's second half (the hardware's level
 and host-extension bit recorded in the installed boot state, with the
 deployment install theorems restated) lands next, before the entry-and-exit

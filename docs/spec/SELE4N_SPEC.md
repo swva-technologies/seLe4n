@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.17` (`lakefile.toml`) |
+| **Package version** | `0.38.18` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -1174,7 +1174,7 @@ survive — it masks DAIF and reads `CurrentEL`:
     computation reads MPIDR.
   - `MDCR_EL2` = `HPMN` alone, so there is no PMU or debug trap.
 
-  Then it reads `ID_AA64MMFR1_EL1.VH` (since `vEL2`, WS-VZ VZ1.4):
+  Then it reads `ID_AA64MMFR1_EL1.VH` (since `v0.38.18`, WS-VZ VZ1.4):
   - **With the host extensions** the kernel stays at EL2, in the EL2&0
     translation regime, and the routine returns by `ret`:
     - `HCR_EL2 = RW, E2H, TGE`, then an `isb`, before any register whose
@@ -1223,7 +1223,7 @@ The QEMU lanes cover both paths: `raspi5b`, both SD-card boots and `virt` with
 `virtualization=on` run at EL2, and a `virt` lane on the Cortex-A57, which has
 no host extensions, keeps the drop to EL1 running.
 
-### 6.2.15a The timer's interrupt line (WS-VZ VZ1.6, vEL2)
+### 6.2.15a The timer's interrupt line (WS-VZ VZ1.6, v0.38.18)
 
 The kernel takes the physical timer of the level it runs at: INTID 26 (the EL2
 physical timer, `CNTHP_*`, which the `CNTP_*` names reach under E2H) at EL2,
@@ -4209,7 +4209,7 @@ acknowledge → dispatch → EOI sequence:
   are dropped
 - **Dispatch**: the kernel's own timer PPI → `timerTick` (INTID 26 at EL2 with
   the host extensions, 30 at EL1: `timerInterruptIdAt`, owned by
-  `ExceptionLevel.lean`'s export `timerInterruptLineOfField`, since `vEL2`;
+  `ExceptionLevel.lean`'s export `timerInterruptLineOfField`, since `v0.38.18`;
   the installed boot state records EL1 on every board until the next WS-VZ
   change records the hardware's level); mapped SPIs → endpoint
   `notificationSignal`; unmapped → error
