@@ -27,7 +27,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.syscallDispatchCrossCoreEntry", 3),
   ("bignum", "SeLe4n.Kernel.untypedRetypePerformCode._redArg", 1),
   ("bignum", "SeLe4n.Kernel.untypedRetypeWindowCode", 4),
-  ("bignum", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.timerTickOnCore.spec_1.spec_2.spec_4.spec_7", 1),
   ("bignum", "SeLe4n.Model.ObjectStore.slotIndex", 1),
   ("bignum", "SeLe4n.WordVec.zero._redArg", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords", 1),

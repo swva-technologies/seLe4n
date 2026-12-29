@@ -452,8 +452,9 @@ structure SchedulerState where
   /-- V5-L (L-SCH-1): Configurable default time-slice quantum (ticks per
       scheduling round). Defaults to 5, matching seL4's default. Used by
       `timerTick` to reset time-slices on preemption. Thread-level time
-      slices are deferred to a future MCS scheduling extension. -/
-  configDefaultTimeSlice : Nat := 5
+      slices are deferred to a future MCS scheduling extension.  A machine
+      word, as the thread's `timeSlice` it resets. -/
+  configDefaultTimeSlice : UInt64 := 5
   /-- Z4-A: each core's CBS release queue, as a sorted list of the contexts
       whose refill is pending and when each is released.  WS-ZA ZA6.3: ghost
       state, read by proofs only; the kernel reads the contexts' release links

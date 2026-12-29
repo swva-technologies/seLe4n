@@ -34,15 +34,15 @@ theorem chargeBudget_tick_refillTotal (sc : SchedContext) (start now : UInt64)
 for unbound threads. This is the per-thread preemption interval bound. -/
 noncomputable def maxPreemptionInterval (tcb : TCB) (sc? : Option SchedContext) : Nat :=
   match tcb.schedContextBinding, sc? with
-  | .unbound, _ => tcb.timeSlice
+  | .unbound, _ => tcb.timeSlice.toNat
   | .bound _, some sc | .donated _ _, some sc =>
-    Nat.min tcb.timeSlice sc.budgetRemaining.val
-  | _, none => tcb.timeSlice
+    Nat.min tcb.timeSlice.toNat sc.budgetRemaining.val
+  | _, none => tcb.timeSlice.toNat
 
 /-- D5-F: `maxPreemptionInterval` for unbound threads equals `timeSlice`. -/
 theorem maxPreemptionInterval_unbound (tcb : TCB) (sc? : Option SchedContext)
     (h : tcb.schedContextBinding = .unbound) :
-    maxPreemptionInterval tcb sc? = tcb.timeSlice := by
+    maxPreemptionInterval tcb sc? = tcb.timeSlice.toNat := by
   simp [maxPreemptionInterval, h]
 
 /-- D5-F: `maxPreemptionInterval` for bound threads with known SchedContext
@@ -51,7 +51,7 @@ theorem maxPreemptionInterval_bound (tcb : TCB) (sc : SchedContext)
     (scId : SchedContextId)
     (h : tcb.schedContextBinding = .bound scId) :
     maxPreemptionInterval tcb (some sc) =
-    Nat.min tcb.timeSlice sc.budgetRemaining.val := by
+    Nat.min tcb.timeSlice.toNat sc.budgetRemaining.val := by
   simp [maxPreemptionInterval, h]
 
 /-- D5-F: `maxPreemptionInterval` is positive when both timeSlice and budget
@@ -60,6 +60,7 @@ theorem maxPreemptionInterval_pos (tcb : TCB) (sc? : Option SchedContext)
     (hTs : tcb.timeSlice > 0)
     (hBudget : ∀ sc, sc? = some sc → sc.budgetRemaining.val > 0) :
     maxPreemptionInterval tcb sc? > 0 := by
+  have hTs : tcb.timeSlice.toNat > 0 := UInt64.lt_iff_toNat_lt.mp hTs
   simp only [maxPreemptionInterval]
   match h : tcb.schedContextBinding, sc? with
   | .unbound, _ => exact hTs
