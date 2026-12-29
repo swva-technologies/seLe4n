@@ -250,7 +250,10 @@ mod tests {
     #[test]
     fn set_timeout_endpoint_roundtrip() {
         let args = SetTimeoutEndpointArgs;
-        assert_eq!(SetTimeoutEndpointArgs::decode(&args.encode()).unwrap(), args);
+        assert_eq!(
+            SetTimeoutEndpointArgs::decode(&args.encode()).unwrap(),
+            args
+        );
         assert_eq!(SetTimeoutEndpointArgs::TIMEOUT_EP_EXTRA_CAP, 0);
         assert_eq!(SetTimeoutEndpointArgs::EXTRA_CAPS, 1);
     }

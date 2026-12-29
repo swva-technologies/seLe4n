@@ -1786,6 +1786,7 @@ const fn op_encoding(op: u64) -> Option<(crate::svc_dispatch::Syscall, u64)> {
         48 => 36,
         49 => 54,
         50 => 53,
+        51 => 9,
         _ => return None,
     };
     Some((Syscall::Call, label))
@@ -1829,7 +1830,7 @@ const fn frame_words(trip: &RoundTrip) -> (u64, u64) {
 /// `invalidSyscallNumber`).  Held to `sele4n_types::SyscallId::ENCODING_BOUND`
 /// by `no_operation_is_the_encoding_bound`.
 #[cfg(any(feature = "hw_target", test))]
-const NO_OPERATION: u64 = 51;
+const NO_OPERATION: u64 = 52;
 
 /// `trip`, trapping as `syscall` ([`RoundTrip::issued`]).
 #[cfg(feature = "hw_target")]
@@ -1910,6 +1911,9 @@ const CSPACE_REVOKE: u64 = 35;
 const UNTYPED_RETYPE: u64 = 36;
 #[cfg(feature = "hw_target")]
 const TCB_SET_SPACE: u64 = 38;
+/// `TCB_SetTimeoutEndpoint` (`SyscallId` 51, WS-SX SX68.1).
+#[cfg(feature = "hw_target")]
+const TCB_SET_TIMEOUT_ENDPOINT: u64 = 51;
 #[cfg(feature = "hw_target")]
 const PAGE_TABLE_MAP: u64 = 39;
 #[cfg(feature = "hw_target")]
@@ -4224,6 +4228,43 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
                 ROOT_IPC_BUFFER,
             )
         },
+        // WS-SX SX68.1: seL4-MCS's `TCB_SetTimeoutEndpoint` installs extra
+        // capability 0 in the thread's timeout-handler slot: an endpoint
+        // that can send and grant is installed; a capability that is not an
+        // endpoint is refused `InvalidCapability` naming capability 1
+        // (`decodeSetTimeoutEndpoint`'s `validFaultHandler`); a message
+        // naming no capability is `TruncatedMessage`; an empty slot clears
+        // the handler, which the run leaves cleared.
+        cap_argument(
+            "tcb-set-timeout-endpoint",
+            TCB_SET_TIMEOUT_ENDPOINT,
+            PARTNER_TCB_CAP,
+            ENDPOINT_CAP,
+            ROOT_IPC_BUFFER,
+        ),
+        RoundTrip {
+            returns: refused_with(INVALID_CAPABILITY, 1, [Some(1), None, None, None]),
+            ..cap_argument(
+                "tcb-set-timeout-endpoint-not-endpoint",
+                TCB_SET_TIMEOUT_ENDPOINT,
+                PARTNER_TCB_CAP,
+                NOTIFICATION_CAP,
+                ROOT_IPC_BUFFER,
+            )
+        },
+        truncated(
+            "tcb-set-timeout-endpoint-no-cap",
+            TCB_SET_TIMEOUT_ENDPOINT,
+            PARTNER_TCB_CAP,
+            0,
+        ),
+        cap_argument(
+            "tcb-set-timeout-endpoint-cleared",
+            TCB_SET_TIMEOUT_ENDPOINT,
+            PARTNER_TCB_CAP,
+            NO_FAULT_HANDLER,
+            ROOT_IPC_BUFFER,
+        ),
         cap_argument(
             "tcb-bind-notification",
             TCB_BIND_NOTIFICATION,
