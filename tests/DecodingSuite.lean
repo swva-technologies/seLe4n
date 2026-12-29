@@ -108,7 +108,7 @@ private def rd001_decodeSyscallCodeValid : IO Unit := do
 
 /-- RD-002: decodeSyscallCode — invalid values. -/
 private def rd002_decodeSyscallCodeInvalid : IO Unit := do
-  -- First invalid: 59 (WS-SX SX77.1 added the cache maintenance at 51 to 57 and
+  -- First invalid: 60 (WS-SX SX68.1 added tcbSetTimeoutEndpoint at 59; WS-SX SX77.1 added the cache maintenance at 51 to 57 and
   -- GetAddress at 58; WS-SX SX53.2 part 6 added asidControlMakePool at 50, part 3 asidPoolAssign at 49, WS-SX SX8.3 added schedContextUnbindObject at 48, WS-ZA ZA6.32 added irqHandlerAck at 44 and
   -- irqControlGet, irqHandlerSetNotification and irqHandlerClear at 45 to 47, ZA6.29
   -- schedContextYieldTo at 43, ZA6.9
@@ -120,14 +120,14 @@ private def rd002_decodeSyscallCodeInvalid : IO Unit := do
   -- declassifySignal at 33, SM9.A's auditRead at 31 and auditDrain at 32,
   -- SM8.C's declassify at 30, SM7.D's vspaceUnifyInstruction at 29 and
   -- PR #822 Phase H's mintReplyCap at 28)
-  let r59 := decodeSyscallCode 59
-  expect "invalid=59" (isErrEq r59 .invalidSyscallNumber)
+  let r60 := decodeSyscallCode 60
+  expect "invalid=60" (isErrEq r60 .invalidSyscallNumber)
   -- Large value
   let rLarge := decodeSyscallCode 999999
   expect "invalid=999999" (isErrEq rLarge .invalidSyscallNumber)
 
-/-- RD-003: decodeSyscallCode — boundary edge 58/59 (WS-SX SX77.1:
-pageGetAddress=58 is the last valid). -/
+/-- RD-003: decodeSyscallCode — boundary edge 59/60 (WS-SX SX68.1:
+tcbSetTimeoutEndpoint=59 is the last valid). -/
 private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   let r38 := decodeSyscallCode 38
   let r39 := decodeSyscallCode 39
@@ -145,6 +145,7 @@ private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   let r51 := decodeSyscallCode 51
   let r58 := decodeSyscallCode 58
   let r59 := decodeSyscallCode 59
+  let r60 := decodeSyscallCode 60
   expect "tcbSetSpace=38" (isOkEq r38 .tcbSetSpace)
   expect "pageTableMap=39" (isOkEq r39 .pageTableMap)
   expect "pageTableUnmap=40" (isOkEq r40 .pageTableUnmap)
@@ -160,7 +161,8 @@ private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   expect "boundary=50 ok (asidControlMakePool)" (isOkEq r50 .asidControlMakePool)
   expect "vspaceCleanData=51" (isOkEq r51 .vspaceCleanData)
   expect "boundary=58 ok (pageGetAddress)" (isOkEq r58 .pageGetAddress)
-  expect "boundary=59 err" (!r59.isOk)
+  expect "boundary=59 ok (tcbSetTimeoutEndpoint)" (isOkEq r59 .tcbSetTimeoutEndpoint)
+  expect "boundary=60 err" (!r60.isOk)
 
 /-- RD-004: decodeMsgInfo — valid round-trip. -/
 private def rd004_decodeMsgInfoValid : IO Unit := do

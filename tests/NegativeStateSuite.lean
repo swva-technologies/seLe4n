@@ -2218,8 +2218,10 @@ def runWSJ1DecodeChecks : IO Unit := do
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 50)
   let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (58 = pageGetAddress)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 58)
-  expectErr "J1 decodeSyscallCode invalid (59)"
+  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (59 = tcbSetTimeoutEndpoint)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 59)
+  expectErr "J1 decodeSyscallCode invalid (60)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 60)
     .invalidSyscallNumber
 
   -- J1-NEG-05: decodeSyscallCode with large invalid number → invalidSyscallNumber

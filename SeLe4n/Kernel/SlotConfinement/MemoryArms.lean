@@ -631,6 +631,16 @@ theorem setIPCBufferOp_confinedToCores (ec : CoreId) (st st' : SystemState)
   exact observableSlotsConfinedToCores_nil_of_framed
     ⟨(SystemState.updateTcb_scheduler _ _ _).trans hs, (SystemState.updateTcb_machine _ _ _).trans hm⟩
 
+/-- WS-SX SX68.1: **the live `.tcbSetTimeoutEndpoint` arm writes no core.**
+It is one slot set (`threadSlotSet_framed`). -/
+theorem setTimeoutEndpoint_confinedToCores (ec : CoreId) (st st' : SystemState)
+    (vtid : SeLe4n.ValidThreadId) (src : CSpaceAddr)
+    (hStep : setTimeoutEndpoint ec st vtid src = .ok st') :
+    observableSlotsConfinedToCores st st' [] := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact observableSlotsConfinedToCores_nil_of_framed
+    (threadSlotSet_framed ec hT TCB.timeoutHandlerSlot src.cnode src.slot TCB.faultHandlerRights 0)
+
 -- ============================================================================
 -- §5k The live `.untypedRetype` arm, and the destroy path's cleanup
 -- ============================================================================

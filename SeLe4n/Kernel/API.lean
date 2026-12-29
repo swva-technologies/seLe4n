@@ -1541,6 +1541,9 @@ def syscallRequiredRight : SyscallId → Option AccessRight
   -- **WS-BP BP7.1 (`v0.36.11`)**: setting a thread's roots is configuring the
   -- thread — the write right on its TCB, like every thread-configuration arm.
   | .tcbSetSpace           => some .write
+  -- **WS-SX SX68.1**: installing a timeout handler configures the thread, as
+  -- the space change does — the write right on its TCB.
+  | .tcbSetTimeoutEndpoint => some .write
   -- **WS-BP BP7.1 (`v0.36.12`)**: installing or removing a page table changes
   -- the table object — the write right on the table capability.
   | .pageTableMap          => some .write
@@ -1609,7 +1612,7 @@ def syscallObjectKind? : SyscallId → Option KernelObjectType
   | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo => some .schedContext
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
-  | .tcbSetAffinity | .tcbSetSpace | .tcbBindNotification
+  | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .tcbBindNotification
   | .tcbUnbindNotification => some .tcb
   | .pageTableMap | .pageTableUnmap => some .pageTable
   | .declassify | .declassifySignal | .reply | .auditRead | .auditDrain | .schedContextConfigure
@@ -1690,7 +1693,7 @@ def syscallMissingRightError : SyscallId → KernelError
   | .declassify | .declassifySignal | .auditRead | .auditDrain
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
-  | .tcbSetAffinity | .tcbSetSpace | .pageTableMap
+  | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .pageTableMap
   | .pageTableUnmap | .yield | .schedContextConsumed | .schedContextYieldTo
   | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbBindNotification | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign
@@ -1753,7 +1756,7 @@ reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
   | .notificationSignal
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .tcbSuspend
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
-  | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield
+  | .tcbSetSpace | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap | .yield
   | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck | .irqControlGet
   | .irqHandlerSetNotification | .irqHandlerClear | .tcbBindNotification
   | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool
@@ -2062,7 +2065,7 @@ noncomputable def syscallNamesReply : SyscallId → Bool
   | .notificationSignal
   | .notificationWait | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
-  | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap
+  | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .yield | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck | .irqControlGet
   | .irqHandlerSetNotification | .irqHandlerClear | .tcbBindNotification
   | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool
@@ -3219,6 +3222,27 @@ noncomputable def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
       callerExtraCapAddr? st callerTid xc 2 with
   | some fhAddr, some cnAddr, some vrAddr => resolveSetSpaceAt callerTid cnAddr vrAddr fhAddr args st
   | _, _, _ => .error .truncatedMessage
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- **WS-SX SX68.1: the `.tcbSetTimeoutEndpoint` operand from the message** —
+the timeout endpoint is extra capability 0 (seL4-MCS's
+`decodeSetTimeoutEndpoint` reads `current_extra_caps.excaprefs[0]`), and a
+message naming none is `.truncatedMessage`, as seL4 refuses a null
+`excaprefs[0]`.  The address resolves to a slot through the *caller's* CSpace;
+whether the slot holds a valid handler is the operation's check
+(`setTimeoutEndpointAdmitted`), read before anything is written. -/
+noncomputable def resolveSetTimeoutEndpoint (callerTid : SeLe4n.ThreadId) (xc : Nat)
+    (st : SystemState) : Except KernelError CSpaceAddr :=
+  match callerExtraCapAddr? st callerTid xc 0 with
+  | none => .error .truncatedMessage
+  | some thAddr =>
+    match st.getTcb? callerTid with
+    | none => .error .objectNotFound
+    | some callerTcb =>
+      match lookupSlot callerTcb thAddr st with
+      | .error f => .error (.failedLookup false f)
+      | .ok thSrc => .ok thSrc
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -6295,6 +6319,24 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
                 | .ok st' => .ok ((), st')
                 | .error e => .error e
     | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX68.1**: seL4-MCS's `TCB_SetTimeoutEndpoint` — the target from
+  -- the invoked TCB capability (with the write right); the timeout endpoint is
+  -- extra capability 0, resolved through the *caller's* CSpace
+  -- (`resolveSetTimeoutEndpoint`).  No message word is read and no thread
+  -- state is asked: the operation checks the handler and sets the slot.
+  | .tcbSetTimeoutEndpoint =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | .error e => .error e
+      | .ok vtid =>
+          match resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | .error e => .error e
+          | .ok thSrc =>
+              match setTimeoutEndpoint executingCore st vtid thSrc with
+              | .ok st' => .ok ((), st')
+              | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
   -- **WS-BP BP7.1 (`v0.36.12`)**: `seL4_ARM_PageTable_Map` — the table from the
   -- invoked capability (with the write right), the address from MR0 (MR1 is
   -- the attributes word).  **WS-SX SX6.3**: the address space is extra
@@ -6881,6 +6923,26 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
                       cases hStep
                       exact setThreadCpuAffinityOnCore_preserves_ipcInvariantFull st st'
                         vtid affinity _ sgiU hObjInv hInv hSet
+    all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  exact setTimeoutEndpoint_preserves_ipcInvariantFull executingCore st st' vtid th
+                    hObjInv hInv hSet
     all_goals try cases hStep
   case tcbSetSpace =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -10671,7 +10733,7 @@ theorem dispatchWithCapChecked_wildcard_unreachable (sid : SyscallId) :
             .schedContextUnbindObject, .asidPoolAssign, .asidControlMakePool,
             .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData,
             .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData,
-            .pageUnifyInstruction, .pageGetAddress] : List SyscallId) := by
+            .pageUnifyInstruction, .pageGetAddress, .tcbSetTimeoutEndpoint] : List SyscallId) := by
   cases sid <;> simp [List.mem_cons]
 
 -- ============================================================================
@@ -12712,6 +12774,24 @@ theorem dispatchWithCapChecked_tcbSetSpace_delegates
        | .error e => .error e) := by
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hDecode, hValid, hResolve]
 
+/-- WS-SX SX68.1: **the live `.tcbSetTimeoutEndpoint` arm is the
+timeout-endpoint change** at the invoking thread's executing core, on the
+thread the capability names and the slot resolved through the caller's CSpace
+(`resolveSetTimeoutEndpoint`). -/
+theorem dispatchWithCapChecked_tcbSetTimeoutEndpoint_delegates
+    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
+    (thSrc : CSpaceAddr) (st : SystemState)
+    (hSyscall : decoded.syscallId = .tcbSetTimeoutEndpoint)
+    (hTarget : cap.target = .object objId)
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid)
+    (hResolve : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st = .ok thSrc) :
+    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+      (match setTimeoutEndpoint executingCore st vtid thSrc with
+       | .ok st' => .ok ((), st')
+       | .error e => .error e) := by
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hValid, hResolve]
+
 /-- WS-SX SX6.6: **the live `.tcbSetIPCBuffer` arm routes to `setIPCBufferOp`**
 with the buffer's frame capability as extra capability 0. -/
 theorem dispatchWithCapChecked_tcbSetIPCBuffer_delegates
@@ -13206,6 +13286,20 @@ def syscallDelegates : SyscallId → Prop
               (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) args.bufferAddr with
            | .ok st' => .ok ((), st')
            | .error e => .error e)
+  -- WS-SX SX68.1: the timeout-endpoint change, which replaces the thread's
+  -- timeout-handler slot and retires what its old capability took with it.
+  | .tcbSetTimeoutEndpoint =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
+        (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
+        (thSrc : CSpaceAddr) (st : SystemState),
+        decoded.syscallId = .tcbSetTimeoutEndpoint →
+        cap.target = .object objId →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
+        resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st = .ok thSrc →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match setTimeoutEndpoint executingCore st vtid thSrc with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
   -- WS-ZA ZA4.3: the capability-free yield.  The dispatcher runs it from the
   -- guard ahead of the caller's CSpace lookup, so the obligation is stated
   -- over the dispatcher itself: once the caller is current on the executing
@@ -13460,6 +13554,12 @@ theorem syscallDelegates_tcbSetIPCBuffer : syscallDelegates .tcbSetIPCBuffer := 
   intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hDecode hValid
   exact dispatchWithCapChecked_tcbSetIPCBuffer_delegates ctx decoded tid executingCore gate cap objId args vtid
     st hSyscall hTarget hDecode hValid
+
+/-- WS-SX SX68.1: the `.tcbSetTimeoutEndpoint` obligation, discharged. -/
+theorem syscallDelegates_tcbSetTimeoutEndpoint : syscallDelegates .tcbSetTimeoutEndpoint := by
+  intro ctx decoded tid executingCore gate cap objId vtid thSrc st hSyscall hTarget hValid hResolve
+  exact dispatchWithCapChecked_tcbSetTimeoutEndpoint_delegates ctx decoded tid executingCore gate cap
+    objId vtid thSrc st hSyscall hTarget hValid hResolve
 
 /-- The `.send` obligation, discharged. -/
 theorem syscallDelegates_send : syscallDelegates .send := by

@@ -748,7 +748,7 @@ private def authRootCap : Capability :=
 
 private def authTcb (tid : Nat) (mcp : Nat) (spaces : Bool := true) : TCB :=
   { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩, maxControlledPriority := .ofNat mcp,
-    spaceCaps := .ofVector (if spaces then #v[some authRootCap, none, none, none] else #v[none, none, none, none]),
+    spaceCaps := .ofVector (if spaces then #v[some authRootCap, none, none, none, none] else #v[none, none, none, none, none]),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- CNode 10's slots: 1 the caller's own thread, 2 a second thread, 3 an

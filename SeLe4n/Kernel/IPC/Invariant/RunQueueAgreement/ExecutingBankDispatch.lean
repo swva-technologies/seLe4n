@@ -351,6 +351,8 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
             (setThreadCpuAffinityWithMigration_stepCovers _ _ _ _ e' _ _ hInv hS)
         | exact hO (setIPCBufferOp_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hS).1
             (setIPCBufferOp_savedRegsKeptOffCore hB.1.2.1 hS)
+        | exact hO (setTimeoutEndpoint_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hS).1
+            (setTimeoutEndpoint_savedRegsKeptOffCore hB.1.2.1 hS)
         | exact hO (copyThreadSpacesZombie_stepCovers _ _ _ _ _ _ _ _ _ hB hS).1
             (copyThreadSpacesZombie_savedRegsKeptOffCore B hB hS))
 

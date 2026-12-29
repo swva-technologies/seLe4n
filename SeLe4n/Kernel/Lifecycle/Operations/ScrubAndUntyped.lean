@@ -2577,7 +2577,7 @@ theorem untypedRetypeObject_ok_tcb
       tcb.domain = dom ∧ tcb.cpuAffinity = some core ∧
       tcb.schedContextBinding = .unbound ∧ tcb.boundNotification = none ∧
       tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧ tcb.pendingMessage = none ∧
-      tcb.spaceCells = Vector.replicate 4 none := by
+      tcb.spaceCells = Vector.replicate 5 none := by
   obtain ⟨_, _, _, _, _, _, _, _, hW, -⟩ :=
     untypedRetypeObject_ok_carved src dst childId (.tcb dom core) st st' hObjInv hIdFresh hStep
   cases hO : st'.objects[childId]? with
@@ -2599,7 +2599,7 @@ theorem untypedRetypeObject_ok_tcb
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.runCoreCode) hW
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.pendingMessage) hW
     · exact (TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.spaceCells) hW).trans
-        (Vector.toArray_inj.mp (CapArray.view_empty 4 _))
+        (Vector.toArray_inj.mp (CapArray.view_empty 5 _))
 
 /-- A carved thread is queued on no core. -/
 theorem untypedRetypeObject_ok_tcb_notQueued

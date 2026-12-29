@@ -742,12 +742,12 @@ noncomputable def mapIdx (a : CapArray n) (g : Nat → Option Capability → Opt
     (g : Nat → Option Capability → Option Capability) : (a.mapIdx g).view = a.view.mapIdx g :=
   view_ofCells _ _ _
 
-/-- The four slots holding what a vector's entries do: a thread's space slots
-(`TCB.spaceCaps`), whose 256 bytes fit every machine. -/
-def ofVector (v : Vector (Option Capability) 4) : CapArray 4 :=
+/-- The five slots holding what a vector's entries do: a thread's space slots
+(`TCB.spaceCaps`), whose 320 bytes fit every machine. -/
+def ofVector (v : Vector (Option Capability) 5) : CapArray 5 :=
   ofCells v.toArray v.size_toArray (WordArray.fits_of_lt (by decide))
 
-@[simp] theorem view_ofVector (v : Vector (Option Capability) 4) :
+@[simp] theorem view_ofVector (v : Vector (Option Capability) 5) :
     (ofVector v).view = v.toArray :=
   view_ofCells _ _ _
 

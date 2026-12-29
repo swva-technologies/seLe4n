@@ -785,16 +785,16 @@ noncomputable instance : Inhabited WordArray := ⟨⟨ByteArray.empty, by
   simp only [ByteArray.size, ByteArray.empty, ByteArray.emptyWithCapacity]
   exact USize.size_pos⟩⟩
 
-/-- 256 bytes fit the address space. -/
-theorem fits_256 : (256 : UInt64).toNat < USize.size := fits_of_lt (by decide)
+/-- 320 bytes fit the address space. -/
+theorem fits_320 : (320 : UInt64).toNat < USize.size := fits_of_lt (by decide)
 
 /-- A thread's default link words read zero. -/
-@[simp] theorem allZero_zerosW_spaceLinks : (zerosW 256 256 fits_256).allZero = true := by
-  rw [zerosW_eq 256 (n := 32) fits_256 (by decide)]; exact allZero_zeros _ _
+@[simp] theorem allZero_zerosW_spaceLinks : (zerosW 320 320 fits_320).allZero = true := by
+  rw [zerosW_eq 320 (n := 40) fits_320 (by decide)]; exact allZero_zeros _ _
 
-/-- The size of a thread's default link words (four slots of eight words). -/
-theorem zerosW_spaceLinks_size : (zerosW 256 256 fits_256).bytes.size = 256 := by
-  rw [zerosW_eq (n := 32) _ fits_256 (by decide), bytes_size_zeros]
+/-- The size of a thread's default link words (five slots of eight words). -/
+theorem zerosW_spaceLinks_size : (zerosW 320 320 fits_320).bytes.size = 320 := by
+  rw [zerosW_eq (n := 40) _ fits_320 (by decide), bytes_size_zeros]
 
 /-- The words, in bytes the caller owns: a write of byte 0 over itself, which
 copies the bytes when they are shared (a carve's default words are one static
