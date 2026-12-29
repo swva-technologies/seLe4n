@@ -25,15 +25,23 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId numCores LockKey LockSet BracketSpec)
 
 /-- The fault arm's state writes no release queue. -/
-theorem timeoutTickDeliveredState_replenishQueueOnCore (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (scId : SchedContextId) (d : CoreId) :
-    (timeoutTickDeliveredState st c tid scId).scheduler.replenishQueueOnCore d =
-      st.scheduler.replenishQueueOnCore d := by
-  unfold timeoutTickDeliveredState
-  dsimp only
-  split
-  · rfl
-  · exact timeoutFaultDeliverOnCore_replenishQueueOnCore _ _ _ _ _ d
+theorem timeoutTickDelivered?_replenishQueueOnCore {st st' : SystemState} {c : CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId} (d : CoreId)
+    (h : timeoutTickDelivered? st c tid scId = some st') :
+    st'.scheduler.replenishQueueOnCore d = st.scheduler.replenishQueueOnCore d := by
+  unfold timeoutTickDelivered? at h
+  dsimp only at h
+  split at h
+  · cases h
+  · rename_i sc _
+    split at h
+    · rename_i st3 _ _ hD
+      cases h
+      have h1 := congrArg
+        (fun p : SystemState × FaultDeliveryResult => p.1.scheduler.replenishQueueOnCore d) hD
+      simp only [timeoutFaultDeliverOnCore_replenishQueueOnCore] at h1
+      exact h1.symm
+    · cases h
 
 /-- The core's successor writes no release queue. -/
 theorem scheduleLocalSuccessorFrom_replenishQueueOnCore (caller? : Option SeLe4n.ThreadId)
@@ -56,10 +64,13 @@ theorem timerTickTimeoutOnCore_replenishQueueOnCore_ne (ctx : LabelingContext)
   unfold timerTickTimeoutOnCore
   dsimp only
   split
-  · rw [scheduleLocalSuccessorFrom_replenishQueueOnCore,
-      timeoutTickDeliveredState_replenishQueueOnCore]
-    simp only [timerTickOnCorePrepared]
-    exact processReplenishmentsDueOnCore_replenishQueueOnCore_ne _ c _ c' hne
+  · split
+    · rename_i st2 h2
+      rw [scheduleLocalSuccessorFrom_replenishQueueOnCore,
+        timeoutTickDelivered?_replenishQueueOnCore c' h2]
+      simp only [timerTickOnCorePrepared]
+      exact processReplenishmentsDueOnCore_replenishQueueOnCore_ne _ c _ c' hne
+    · exact timerTickOnCore_replenishQueueOnCore_ne st c c' hne
   · exact timerTickOnCore_replenishQueueOnCore_ne st c c' hne
 
 /-- The run-loop step with the timeout fault writes no release queue but its

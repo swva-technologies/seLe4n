@@ -60,12 +60,14 @@ noncomputable def timeoutFaultDueOnCore (ctx : LabelingContext) (st : SystemStat
 chosen: the tick charged to the context, the consumed time read into the
 message and restarted, and the fault sent to the timeout handler without
 lending the context (`timeoutFaultDeliverOnCore`).  The restart address is the
-thread's saved program counter: the tick interrupted it there. -/
-noncomputable def timeoutTickDeliveredState (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (scId : SchedContextId) : SystemState :=
+thread's saved program counter: the tick interrupted it there.  `none` when the
+Call is refused: seL4's `sendFaultIPC` to a valid handler always sends, and
+here a refused send counts as no handler (`timerTickTimeoutOnCore`). -/
+noncomputable def timeoutTickDelivered? (st : SystemState) (c : CoreId)
+    (tid : SeLe4n.ThreadId) (scId : SchedContextId) : Option SystemState :=
   let st1 := st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)
   match st1.getSchedContext? scId with
-  | none => st1
+  | none => none
   | some sc =>
       let st2 := st1.modifyObject scId.toObjId
         (SystemState.mapSchedContextObject SchedContext.updateConsumed)
@@ -73,19 +75,24 @@ noncomputable def timeoutTickDeliveredState (st : SystemState) (c : CoreId)
         | some t => t.registerContext.pc
         | none => 0
       let fctx := Architecture.faultContextOfThread st2 tid pc 0
-      (timeoutFaultDeliverOnCore st2 tid (.timeout sc.badge sc.consumed) fctx c).1
+      match timeoutFaultDeliverOnCore st2 tid (.timeout sc.badge sc.consumed) fctx c with
+      | (st3, { disposition := .delivered _, .. }) => some st3
+      | (_, { disposition := .suspended, .. }) => none
 
 /-- WS-SX SX69.1: **core `c`'s timer tick with seL4-MCS's timeout fault**.  The
-drain runs first (`timerTickOnCorePrepared`); when the fault is due, the fault
-arm runs and the core picks its successor, as the fault entry does
-(`CoreDispatch.scheduleLocalSuccessorFrom`); otherwise the tick is
-`timerTickOnCore`'s. -/
+drain runs first (`timerTickOnCorePrepared`); when the fault is due and the
+handler takes it, the fault arm runs and the core picks its successor, as the
+fault entry does (`CoreDispatch.scheduleLocalSuccessorFrom`); otherwise the
+tick is `timerTickOnCore`'s: the context waits for its refill, seL4's other
+branch of `endTimeslice`. -/
 noncomputable def timerTickTimeoutOnCore (ctx : LabelingContext) (st : SystemState) (c : CoreId) :
     SystemState :=
   let st1 := timerTickOnCorePrepared st c
   match timeoutFaultDueOnCore ctx st1 c with
   | some (tid, scId) =>
-      CoreDispatch.scheduleLocalSuccessorFrom (some tid) (timeoutTickDeliveredState st1 c tid scId) c
+      match timeoutTickDelivered? st1 c tid scId with
+      | some st2 => CoreDispatch.scheduleLocalSuccessorFrom (some tid) st2 c
+      | none => timerTickOnCore st c
   | none => timerTickOnCore st c
 
 /-- With no fault due, the tick is `timerTickOnCore`'s. -/
