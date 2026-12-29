@@ -1271,9 +1271,10 @@ private def resetClearedPage (before after : SystemState) (page : Nat) : Bool :=
 
 /-- The owner's frame carve into `slotCarved` through the compiled entry, each
 refusal with the state it reports. -/
-private def carveRefusing (child : Nat) (st : SystemState) :
+private def carveRefusing (child : Nat) (st : SystemState) (tag : Nat := frameTag)
+    (slot : Nat := slotCarved) :
     Except (KernelError × SystemState) (Unit × SystemState) :=
-  let c := decodeCarve slotUtRetype frameTag child slotCarved
+  let c := decodeCarve slotUtRetype tag child slot
   SeLe4n.Testing.syscallEntryCompiledRefusing SeLe4n.Kernel.harnessLabelingContext
     Concurrency.bootCoreId
     (SeLe4n.Testing.withDecodedRegisters
@@ -1289,6 +1290,18 @@ private def carveCalls (child : Nat) : Nat → Nat → SystemState → Option (N
     match carveRefusing child st with
     | .ok ((), st') => some (calls + 1, st')
     | .error (.preempted, st') => carveCalls child fuel (calls + 1) st'
+    | .error _ => none
+
+/-- `carveCalls` for an object of kind `tag` into `slot`: a carve over a range a
+reset clears restarts once the reset completes (WS-UC UC9), and the thread
+re-issues it. -/
+private def carveCallsOf (tag child slot : Nat) :
+    Nat → Nat → SystemState → Option (Nat × SystemState)
+  | 0, _, _ => none
+  | fuel + 1, calls, st =>
+    match carveRefusing child st tag slot with
+    | .ok ((), st') => some (calls + 1, st')
+    | .error (.preempted, st') => carveCallsOf tag child slot fuel (calls + 1) st'
     | .error _ => none
 
 /-- The clears a reset makes, from free index `fi` down to `0`: each clear's
@@ -2979,8 +2992,8 @@ private def runPassiveRetireChecks : IO Unit := do
             (match cspaceDeleteSlot { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 } st1 with
               | .ok ((), stOld) => storedAt stOld 960 && !recordsChildAt stOld carveUt 960
               | .error _ => false)
-          assertBool s!"the retired {name}'s id carves again"
-            ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)
+          assertBool s!"the retired {name}'s id carves again, re-issued after its reset"
+            ((carveCallsOf tag 960 12 4 0 st2).isSome)
   -- A notification bound to a thread is finalised before it is retired: its
   -- last capability's delete unbinds the thread (seL4's
   -- `unbindMaybeNotification`, `finaliseFinalObject`), and the then quiescent

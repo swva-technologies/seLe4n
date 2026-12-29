@@ -154,14 +154,30 @@ commit is what was owed before the syscall. -/
 theorem syscallDispatchFromAbi_retype_region {ctx : LabelingContext} {e : Concurrency.CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' sE : SystemState} {outcome : Architecture.SyscallOutcome} {tid : SeLe4n.ThreadId}
+    {regs : RegisterFile} {decoded : SyscallDecodeResult}
+    {args : SyscallArgDecode.UntypedRetypeArgs} {rootAddr : SeLe4n.CPtr} {req : CarveRequest}
+    {src dst : CSpaceAddr}
     (hCur : st.scheduler.currentOnCore e = some tid)
+    (hCurS : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore e = some tid)
+    (hRegs : ∃ x, lookupThreadRegisterContext tid (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = .ok (regs, x))
+    (hDec : Architecture.RegisterDecode.decodeSyscallArgsFromState
+      (threadOperationCode (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid SeLe4n.arm64DefaultLayout regs)
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid SeLe4n.arm64DefaultLayout regs 32 = .ok decoded)
+    (hId : decoded.syscallId = .untypedRetype)
+    (hRoot : callerExtraCapAddr? (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid decoded.msgInfo.extraCaps 0 = some rootAddr)
+    (hArgs : Architecture.SyscallArgDecode.decodeUntypedRetypeArgs decoded = .ok args)
+    (hReq : carveRequestOf? (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) e args.newType args.sizeBits = .ok req)
+    (hSlots : resolveRetypeSlots tid decoded.capAddr rootAddr args.nodeIndex args.nodeDepth
+      args.nodeOffset args.numObjects (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = .ok (src, dst))
+    (hK : carvesIntoRange req.kindWord = true)
+    (hNS : untypedRetypeStops src req (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = false)
     (hE : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = .ok ((), sE))
-    (hRegion : sE.pendingPhysicalWrites =
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).pendingPhysicalWrites)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
+  have hRegion := syscallEntryChecked_retype_region hCurS hRegs hDec hId hRoot
+    hArgs hReq hSlots hK hNS hE
   have hWr : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5
       x6).pendingPhysicalWrites = st.pendingPhysicalWrites :=
     WritesStage.pending_eq_of_false (k := 0) (WritesStage.of_ledger_eq
@@ -187,11 +203,25 @@ theorem syscallDispatchCrossCoreStep_retype_region {ctx : LabelingContext} {e : 
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' sE : SystemState} {outcome : Architecture.SyscallOutcome} {tid : SeLe4n.ThreadId}
     (hD : st.pendingPhysicalWrites = [])
+    {regs : RegisterFile} {decoded : SyscallDecodeResult}
+    {args : SyscallArgDecode.UntypedRetypeArgs} {rootAddr : SeLe4n.CPtr} {req : CarveRequest}
+    {src dst : CSpaceAddr}
     (hCur : st.scheduler.currentOnCore e = some tid)
+    (hCurS : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore e = some tid)
+    (hRegs : ∃ x, lookupThreadRegisterContext tid (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = .ok (regs, x))
+    (hDec : Architecture.RegisterDecode.decodeSyscallArgsFromState
+      (threadOperationCode (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid SeLe4n.arm64DefaultLayout regs)
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid SeLe4n.arm64DefaultLayout regs 32 = .ok decoded)
+    (hId : decoded.syscallId = .untypedRetype)
+    (hRoot : callerExtraCapAddr? (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid decoded.msgInfo.extraCaps 0 = some rootAddr)
+    (hArgs : Architecture.SyscallArgDecode.decodeUntypedRetypeArgs decoded = .ok args)
+    (hReq : carveRequestOf? (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) e args.newType args.sizeBits = .ok req)
+    (hSlots : resolveRetypeSlots tid decoded.capAddr rootAddr args.nodeIndex args.nodeDepth
+      args.nodeOffset args.numObjects (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = .ok (src, dst))
+    (hK : carvesIntoRange req.kindWord = true)
+    (hNS : untypedRetypeStops src req (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = false)
     (hE : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = .ok ((), sE))
-    (hRegion : sE.pendingPhysicalWrites =
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).pendingPhysicalWrites)
     (hA : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
@@ -199,7 +229,8 @@ theorem syscallDispatchCrossCoreStep_retype_region {ctx : LabelingContext} {e : 
   rw [syscallDispatchCrossCoreStep_of_ok hA]
   dsimp only
   rw [SystemState.toList_drainedPhysicalWrites]
-  have hS := syscallDispatchFromAbi_retype_region hCur hE hRegion hA
+  have hS := syscallDispatchFromAbi_retype_region hCur hCurS hRegs hDec hId hRoot hArgs hReq
+    hSlots hK hNS hE hA
   have hK : WritesStage (fun _ => False) 0 st' (activateThreadOnCore
       (CoreDispatch.settleResidencyOnCore
         (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
