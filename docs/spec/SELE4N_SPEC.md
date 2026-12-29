@@ -1641,6 +1641,25 @@ internal; nothing a thread writes names one.
   right of the capability, as seL4 asks none, and refuses a mapping that is
   not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
   window. The old right-gated `(asid, vaddr)` unify is retired.
+- **TCB register access as seL4 (WS-SX SX74.1).** `TCB_ReadRegisters`,
+  `TCB_WriteRegisters` and `TCB_CopyRegisters` (operations 60–62) follow
+  seL4 17.0.0's `tcb.c`: the suspend-source flag, the resume-target flag, the
+  frame and integer register groups in seL4's AArch64 order, a count above the
+  frame's words answering `seL4_RangeError`, a write shorter than its count
+  answering `seL4_TruncatedMessage`, and a copy into the caller written to its
+  core's bank as well as its TCB (`readRegistersOnCore`,
+  `writeRegistersOnCore`, `copyRegistersOnCore`; compiled forms in
+  `Lifecycle/TcbRegisters/Impl`, joined by `@[csimp]`). A target another core
+  runs is stalled in the call, as seL4's SMP `remoteTCBStall`: the executing
+  core saves the stalled core's captured frame into the target's TCB, vacates
+  its slot and clears the resident record, so no other core's bank is written
+  (`saveStalledFrames`, `saveStalledFrames_eq_impl`). A target core spinning
+  on the kernel lock has already published its frame, so the stall captures it
+  without a poke. A thread's user PC is its `faultIp` (seL4's FaultIP, the
+  trapping instruction): suspend copies the next PC into it for a thread
+  running or ready (`updateRestartPC`, `TCB.suspended`), unless another core
+  holds its registers, and the fault reply's restart sets it with the PC
+  (`stageRestartFrame`).
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).
