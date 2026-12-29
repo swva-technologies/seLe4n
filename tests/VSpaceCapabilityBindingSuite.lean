@@ -1271,9 +1271,10 @@ private def resetClearedPage (before after : SystemState) (page : Nat) : Bool :=
 
 /-- The owner's frame carve into `slotCarved` through the compiled entry, each
 refusal with the state it reports. -/
-private def carveRefusing (child : Nat) (st : SystemState) :
+private def carveRefusing (child : Nat) (st : SystemState) (tag : Nat := frameTag)
+    (slot : Nat := slotCarved) :
     Except (KernelError × SystemState) (Unit × SystemState) :=
-  let c := decodeCarve slotUtRetype frameTag child slotCarved
+  let c := decodeCarve slotUtRetype tag child slot
   SeLe4n.Testing.syscallEntryCompiledRefusing SeLe4n.Kernel.harnessLabelingContext
     Concurrency.bootCoreId
     (SeLe4n.Testing.withDecodedRegisters
@@ -1289,6 +1290,18 @@ private def carveCalls (child : Nat) : Nat → Nat → SystemState → Option (N
     match carveRefusing child st with
     | .ok ((), st') => some (calls + 1, st')
     | .error (.preempted, st') => carveCalls child fuel (calls + 1) st'
+    | .error _ => none
+
+/-- `carveCalls` for an object of kind `tag` into `slot`: a carve over a range a
+reset clears restarts once the reset completes (WS-UC UC9), and the thread
+re-issues it. -/
+private def carveCallsOf (tag child slot : Nat) :
+    Nat → Nat → SystemState → Option (Nat × SystemState)
+  | 0, _, _ => none
+  | fuel + 1, calls, st =>
+    match carveRefusing child st tag slot with
+    | .ok ((), st') => some (calls + 1, st')
+    | .error (.preempted, st') => carveCallsOf tag child slot fuel (calls + 1) st'
     | .error _ => none
 
 /-- The clears a reset makes, from free index `fi` down to `0`: each clear's
@@ -2979,8 +2992,8 @@ private def runPassiveRetireChecks : IO Unit := do
             (match cspaceDeleteSlot { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 } st1 with
               | .ok ((), stOld) => storedAt stOld 960 && !recordsChildAt stOld carveUt 960
               | .error _ => false)
-          assertBool s!"the retired {name}'s id carves again"
-            ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)
+          assertBool s!"the retired {name}'s id carves again, re-issued after its reset"
+            ((carveCallsOf tag 960 12 4 0 st2).isSome)
   -- A notification bound to a thread is finalised before it is retired: its
   -- last capability's delete unbinds the thread (seL4's
   -- `unbindMaybeNotification`, `finaliseFinalObject`), and the then quiescent
@@ -3081,8 +3094,8 @@ private def runThreadFinaliseChecks : IO Unit := do
         | .ok st2 => do
           assertBool s!"deleting the {name}'s last capability finalises it and retires it, and nothing below the untyped's capability names it"
             (!storedAt st2 960 && !recordsChildAt st2 carveUt 960 && (st2.getUntyped? carveUt).isSome)
-          assertBool s!"the finalised {name}'s id carves again"
-            ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)
+          assertBool s!"the finalised {name}'s id carves again, re-issued after its reset"
+            ((carveCallsOf tag 960 12 4 0 st2).isSome)
   -- A thread bound to a notification is unbound from it (seL4's
   -- `unbindNotification`) before it is retired; the notification stays.
   match runAll carveScenario
@@ -3902,9 +3915,9 @@ private def runZombieDeleteChecks : IO Unit := do
       do
         assertBool "the next carve resets the emptied untyped"
           (carveResets stR slotUtRetype)
-        match runAll stR [decodeCarve slotUtRetype notificationTag 971 12] with
-        | .error e => assertBool s!"carving the notification's id again after the reset succeeds (got {repr e})" false
-        | .ok st2 =>
+        match carveCallsOf notificationTag 971 12 4 0 stR with
+        | none => assertBool "carving the notification's id again, re-issued after the reset, succeeds" false
+        | some (_, st2) =>
           assertBool "a notification carved at the retired id inherits no tag"
             (storedAt st2 971 && !(st2.declassificationTaint ep).contains 3)
   -- A carved thread holding the last capability to a carved CNode, its CSpace

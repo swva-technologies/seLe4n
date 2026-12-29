@@ -28886,7 +28886,9 @@ fn revoke_mapped_then_carve(which: &str) -> bool {
     let Some(page) = root_user_page(FRAME_VADDR) else {
         return revoke_mapped_failed("the copy has no translation");
     };
-    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, ROOT_ASID) else {
+    /// The root task's ASID, the one boot assigns its address space.
+    const ROOT_TASK_ASID: u64 = 1;
+    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, ROOT_TASK_ASID) else {
         return revoke_mapped_failed("core 1 did not enter its hold");
     };
     let posted_before = current_generation_in(&SHOOTDOWN_OPS);

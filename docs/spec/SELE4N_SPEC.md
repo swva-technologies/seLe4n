@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.15` (`lakefile.toml`) |
+| **Package version** | `0.38.16` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -2048,7 +2048,11 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    instruction, its `DSB` and the `ISB` as AArch64 primitives
    (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`, bodies in
    `aarch64_primitives.h`), with no Rust between; the Rust dispatcher
-   serves only the HAL's own exercisers.
+   serves only the HAL's own exercisers.  The compiled-reach gate holds
+   this over the compiled IR, not the source: only the dispatcher's
+   compiled code calls an extern that issues a TLBI, and each path through
+   it leaves a retired address space, issues the TLBI, then the `DSB` over
+   its domain and the `ISB`, in that order.
 
    **The four OS-variants are FEAT_TLBIOS and Cortex-A76 is not**
    (WS-RR RR1.4, `v0.34.41`).  `TLBI VMALLE1OS / VAE1OS / ASIDE1OS /
@@ -8690,7 +8694,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   first page and recorded as its child, places the frame's page in the record
   below the capability's free index (`w_carvePlacement`,
   `w_placement_nonvacuous`).
-- **The kernel kinds are built in their range** (`vUC9`, WS-UC UC9).  A
+- **The kernel kinds are built in their range** (`v0.38.16`, WS-UC UC9).  A
   carve of a thread, an endpoint, a notification, a reply, a CNode or a
   scheduling context (`carvesIntoRange`) no longer takes its cells from the
   kernel heap: the carve's store (`CarveRequest.storedW`) calls
