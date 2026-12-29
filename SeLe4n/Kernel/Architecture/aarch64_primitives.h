@@ -42,6 +42,13 @@ static inline uint64_t sele4n_prim_current_core_index(void) {
   return index;
 }
 
+/* CurrentEL: the level the core runs at now, in bits [3:2]. */
+static inline uint64_t sele4n_prim_read_current_level(void) {
+  uint64_t value;
+  __asm__ volatile("mrs %0, CurrentEL" : "=r"(value) :: "memory");
+  return value;
+}
+
 static inline uint64_t sele4n_prim_read_instruction_set_attributes0(void) {
   uint64_t value;
   __asm__ volatile("mrs %0, id_aa64isar0_el1" : "=r"(value) :: "memory");
@@ -79,6 +86,7 @@ static inline uint8_t sele4n_prim_tlbi_vale1os(uint64_t op) {
 #else
 
 static inline uint64_t sele4n_prim_current_core_index(void) { __builtin_trap(); }
+static inline uint64_t sele4n_prim_read_current_level(void) { __builtin_trap(); }
 static inline uint64_t sele4n_prim_read_instruction_set_attributes0(void) { __builtin_trap(); }
 static inline uint8_t sele4n_prim_dsb_ish(void) { __builtin_trap(); }
 static inline uint8_t sele4n_prim_dsb_osh(void) { __builtin_trap(); }

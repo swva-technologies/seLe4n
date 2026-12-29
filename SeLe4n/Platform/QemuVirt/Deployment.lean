@@ -643,9 +643,12 @@ theorem bootAndInitialiseQemuVirt_qemuVirtPlatformConfigFor (board : SeLe4n.Mach
     bootAndInitialiseQemuVirt (qemuVirtPlatformConfigFor board) =
       (do
         completePhysicalWrites qemuVirtDeploymentBootState.state.drainedPhysicalWrites
-        initialiseKernelState (drainBootPhysicalWrites qemuVirtDeploymentBootState).state
+        let level ← SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
+        initialiseKernelState (((drainBootPhysicalWrites qemuVirtDeploymentBootState).state).withKernelLevel
+          (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level))
         initialiseKernelLabelingContext (PlatformBinding.labeling (platform := QemuVirtPlatform))
-        pure (Except.ok (drainBootPhysicalWrites qemuVirtDeploymentBootState).state)) := by
+        pure (Except.ok (((drainBootPhysicalWrites qemuVirtDeploymentBootState).state).withKernelLevel
+          (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level)))) := by
   rw [bootAndInitialiseQemuVirt_eq, bootAndInitialisePlatform_eq_checked_boot]
   show (match bootFromPlatformCheckedStartedFor _
       (bindPlatformConfig QemuVirtPlatform (qemuVirtPlatformConfigFor board)) with
@@ -659,12 +662,16 @@ theorem bootAndInitialiseQemuVirtOrHalt_qemuVirtPlatformConfigFor (board : SeLe4
     bootAndInitialiseQemuVirtOrHalt (qemuVirtPlatformConfigFor board) =
       (do
         completePhysicalWrites qemuVirtDeploymentBootState.state.drainedPhysicalWrites
-        initialiseKernelState (drainBootPhysicalWrites qemuVirtDeploymentBootState).state
+        let level ← SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
+        initialiseKernelState (((drainBootPhysicalWrites qemuVirtDeploymentBootState).state).withKernelLevel
+          (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level))
         initialiseKernelLabelingContext (PlatformBinding.labeling (platform := QemuVirtPlatform))) := by
   exact bootAndInitialiseQemuVirtOrHalt_of_ok (bootAndInitialiseQemuVirt_qemuVirtPlatformConfigFor board)
 
-/-- The installed state — the boot's, its physical-write ledger drained
-    (WS-SX SX5.3, D15) — satisfies the proof-layer invariant bundle. -/
+/-- The boot's state, its physical-write ledger drained (WS-SX SX5.3, D15),
+    satisfies the proof-layer invariant bundle; so does the state the entry
+    installs, which records the level the kernel runs at on top of it (WS-VZ
+    VZ1.3, `Architecture.proofLayerInvariantBundle_withKernelLevel`). -/
 theorem qemuVirtDeploymentBootState_invariantBridge :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
       (drainBootPhysicalWrites qemuVirtDeploymentBootState).state :=

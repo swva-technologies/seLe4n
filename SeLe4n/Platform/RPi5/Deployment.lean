@@ -1625,10 +1625,12 @@ theorem bootAndInitialiseRPi5_rpi5PlatformConfigFor (board : SeLe4n.MachineConfi
     bootAndInitialiseRPi5 (rpi5PlatformConfigFor board) =
       (do
         completePhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board)).state.drainedPhysicalWrites
-        initialiseKernelState (drainBootPhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board))).state
+        let level ← SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
+        initialiseKernelState (((drainBootPhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board))).state).withKernelLevel
+          (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level))
         initialiseKernelLabelingContext (PlatformBinding.labeling (platform := RPi5Platform))
-        pure (Except.ok
-          (drainBootPhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board))).state)) := by
+        pure (Except.ok (((drainBootPhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board))).state).withKernelLevel
+          (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level)))) := by
   have hv := rpi5VariantFor_admissible board
   rw [bootAndInitialiseRPi5_eq, bootAndInitialisePlatform_eq_checked_boot]
   show (match bootFromPlatformCheckedStartedFor _
@@ -1645,7 +1647,9 @@ theorem bootAndInitialiseRPi5OrHalt_rpi5PlatformConfigFor (board : SeLe4n.Machin
     bootAndInitialiseRPi5OrHalt (rpi5PlatformConfigFor board) =
       (do
         completePhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board)).state.drainedPhysicalWrites
-        initialiseKernelState (drainBootPhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board))).state
+        let level ← SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
+        initialiseKernelState (((drainBootPhysicalWrites (rpi5DeploymentBootStateAt (rpi5VariantFor board))).state).withKernelLevel
+          (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level))
         initialiseKernelLabelingContext (PlatformBinding.labeling (platform := RPi5Platform))) := by
   exact bootAndInitialiseRPi5OrHalt_of_ok (bootAndInitialiseRPi5_rpi5PlatformConfigFor board)
 

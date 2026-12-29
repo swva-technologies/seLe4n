@@ -388,8 +388,8 @@ states `boot.S`'s choice of the kernel's level: EL2 when the firmware entered
 at EL2 on a core with the host extensions, EL1 otherwise (WS-VZ VZ1.4), and
 `MachineState.kernelLevel` records it. `timerInterruptLine` names the timer
 interrupt the kernel's level owns, and its export `timerInterruptLineOfField`
-is the one copy the HAL calls. The installed boot state still records EL1 on
-every board; recording the hardware's level there is the next WS-VZ change.
+is the one copy the HAL calls. The hardware boot records the level it reads off
+`CurrentEL` in the state it installs (`SystemState.withKernelLevel`).
 
 ### AG6-A/B: ARMv8 Page Table Model (`PageTable.lean`)
 
