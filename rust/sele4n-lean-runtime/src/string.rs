@@ -23,7 +23,7 @@ unsafe fn string<'a>(o: Obj) -> &'a mut StringObject {
     unsafe { &mut *o.cast::<StringObject>() }
 }
 
-fn data(o: Obj) -> *mut u8 {
+pub(crate) fn data(o: Obj) -> *mut u8 {
     o.cast::<u8>().wrapping_add(STRING_BYTES)
 }
 
