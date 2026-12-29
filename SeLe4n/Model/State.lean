@@ -3316,9 +3316,11 @@ set already hold the id.  Out of line, and a state rather than a result, so no
 caller builds the result's cells (`storeObjectPresentImpl`). -/
 @[noinline] def storeObjectPresentState (id : SeLe4n.ObjId) (obj : KernelObject)
     (st : SystemState) : SystemState :=
-  if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
-  else withKindRecorded (withObjectWritten st id obj)
-    (storeKeepsKind st id obj.objectType) id obj.objectType
+  -- the kind check reads the object table, so it runs before the write: a read
+  -- after it would keep the old table live and the write would copy it
+  let keeps := storeKeepsKind st id obj.objectType
+  if keeps && obj.objectType != .vspaceRoot then withObjectWritten st id obj
+  else withKindRecorded (withObjectWritten st id obj) keeps id obj.objectType
 
 /-- `storeObjectPresent` as compiled: a success over the written state, inline,
 so a caller that matches on it reads the state and builds no result. -/
@@ -3333,6 +3335,10 @@ so a caller that matches on it reads the state and builds no result. -/
   unfold storeObjectImpl
   have hF : storeIsFresh st id = false := by
     simpa [storeIsFresh, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h
+  have hC : (storeKeepsKind st id obj.objectType && obj.objectType != .vspaceRoot) =
+      storeLeavesIndexAndTypes st id obj.objectType := by
+    unfold storeLeavesIndexAndTypes; exact Bool.and_comm _ _
+  simp only [hC]
   by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
   · simp only [h1, ↓reduceIte, withObjectWritten]
   · simp only [h1, hF, h, Bool.false_eq_true, ↓reduceIte, withObjectWritten, withKindRecorded]
