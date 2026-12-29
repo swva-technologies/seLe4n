@@ -113,138 +113,24 @@ pub extern "C" fn ffi_timer_advance_tick_count() -> crate::lean_runtime::Obj {
     crate::lean_runtime::base_io_unit()
 }
 
-// ============================================================================
-// WS-SM SM1.E.4 — Sharing-domain-routed TLBI FFI exports
-// ============================================================================
-//
-// The Lean kernel calls these FFI exports through the typed
-// `Architecture.tlbiForSharing` wrapper, which encodes the
-// (SharingDomain, TlbInvalidation) pair as a tag + operand pair
-// suitable for C-callable transmission.
-//
-// Discriminant encoding (matches `SeLe4n.Kernel.Architecture` Lean
-// wrapper; pinned by `tests/SmpFoundationsSuite.lean` runtime checks):
-//
-//   domain_tag : 0 = Inner, 1 = Outer
-//   op_tag     : 0 = Vmalle1, 1 = Vae1, 2 = Aside1, 3 = Vale1
-//   asid       : 16-bit ASID (RES0 for Vmalle1)
-//   vaddr      : page-aligned VA (RES0 for Vmalle1, Aside1)
-//
-// **Fail-closed contract**: unknown tags PANIC rather than silently
-// falling back.  Audit-pass-1 reasoning: the FFI is a security
-// boundary; silent fallbacks (e.g., "unknown op → no-op") create
-// silent correctness violations because the caller assumed the TLB
-// was invalidated.  Per the project's `panic = "abort"` release
-// profile, the panic halts the kernel — the correct response to a
-// corrupted FFI ABI call.  A well-formed Lean caller using
-// `Architecture.tlbiForSharing` cannot reach the panic arm because
-// the tag-encoding theorems (`SharingDomain.toTag_in_range`,
-// `TlbInvalidation.toOpTag_in_range`) prove every emitted tag is
-// in-range at the Lean type level.
-//
-// The decoder helpers below are factored out as `Option`-returning
-// pure functions so unit tests can verify their behaviour (including
-// the failure paths) without crossing the FFI boundary, which Rust
-// edition 2021 treats as `non-unwinding panic. aborting.` even
-// under the test profile.
-
-/// **WS-SM SM1.E.4 audit-pass-1**: Decode an FFI `domain_tag` into a
-/// typed `SharingDomain`, returning `None` on out-of-range input.
+/// Leave an address space a TLB flush retires, before the flush is issued.
 ///
-/// This is the testable inner form of the FFI dispatcher's first
-/// stage.  Calling `ffi_tlbi_for_sharing(2, _, _, _)` would panic
-/// (the FFI wrapper does `match decode_sharing_domain_tag(tag) {
-/// Some => use, None => panic! }`); calling
-/// `decode_sharing_domain_tag(2)` directly returns `None` cleanly
-/// so tests can exercise the rejection path without crashing the
-/// test runner (panic-across-`extern "C"` is `non-unwinding panic.
-/// aborting.` under Rust edition 2021).
-#[inline]
-const fn decode_sharing_domain_tag(tag: u32) -> Option<crate::tlb::SharingDomain> {
-    match tag {
-        0 => Some(crate::tlb::SharingDomain::Inner),
-        1 => Some(crate::tlb::SharingDomain::Outer),
-        _ => None,
-    }
-}
-
-/// **WS-SM SM1.E.4 audit-pass-1**: Decode an FFI `(op_tag, asid, vaddr)`
-/// triple into a typed `TlbInvalidation`, returning `None` on
-/// out-of-range `op_tag`.
+/// The Lean dispatcher `SeLe4n.Platform.FFI.ffiTlbiForSharing` issues every
+/// TLBI in place and calls this first with the flush's operation tag and ASID:
+/// the initiating core installs the kernel translation when the operand
+/// retires the address space `TTBR0_EL1` names, by the same rule the remote
+/// cores follow on acknowledging (`shootdown::leave_retired_translation`), and
+/// the in-image exercisers count a flush issued while it was still held
+/// (`shootdown::note_flush`).
 ///
-/// Testable inner form of the FFI dispatcher's second stage.  See
-/// `decode_sharing_domain_tag` for the rationale.
-///
-/// The unused operands for each variant are simply ignored: the
-/// resulting `TlbInvalidation::Vmalle1` (op_tag=0) discards both
-/// `asid` and `vaddr`; `Aside1` discards `vaddr`.  This matches the
-/// Lean-side `TlbInvalidation.toAsid` / `toVaddr` semantics which
-/// return `0` for unused fields.
-#[inline]
-const fn decode_tlb_invalidation_tag(
-    op_tag: u32,
-    asid: u16,
-    vaddr: u64,
-) -> Option<crate::tlb::TlbInvalidation> {
-    // WS-SM SM7.B: single source of truth shared with the per-descriptor
-    // handler retire path (`shootdown.rs`), so the FFI dispatcher and the
-    // handler decode operands identically.
-    crate::tlb::decode_tlb_invalidation(op_tag, asid, vaddr)
-}
-
-/// **WS-SM SM1.E.4**: Sharing-domain-routed TLBI dispatcher FFI export.
-///
-/// Routes the Lean-side `Architecture.tlbiForSharing` call to one of
-/// the eight IS/OS TLBI variants based on `domain_tag` and `op_tag`.
-/// See the module-level comment above for the discriminant encoding.
-///
-/// `asid` and `vaddr` are consumed only by the variants that need them;
-/// `Vmalle1` ignores both, `Aside1` ignores `vaddr`.  The Lean caller
-/// passes `0` for unused fields.
-///
-/// # Panics
-///
-/// Panics (which under `panic = "abort"` aborts the kernel) if either
-/// `domain_tag >= 2` or `op_tag >= 4`.  Both bounds are structurally
-/// guaranteed by the Lean-side typed `Architecture.tlbiForSharing`
-/// wrapper via `SharingDomain.toTag_in_range` and
-/// `TlbInvalidation.toOpTag_in_range`, so a well-formed Lean caller
-/// never trips them — the panics are defense-in-depth against FFI
-/// ABI corruption.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTlbiForSharing`
+/// Lean binding: `SeLe4n.Platform.FFI.ffiLeaveRetiredTranslation`
 #[no_mangle]
-pub extern "C" fn ffi_tlbi_for_sharing(
-    domain_tag: u32,
+pub extern "C" fn ffi_leave_retired_translation(
     op_tag: u32,
     asid: u16,
-    vaddr: u64,
 ) -> crate::lean_runtime::Obj {
-    // Audit-pass-1: fail-closed on unknown tags.  Silent fallback
-    // (the pre-audit behaviour) violated the kernel's correctness
-    // contract — the caller assumed the TLB was invalidated.
-    let domain = match decode_sharing_domain_tag(domain_tag) {
-        Some(d) => d,
-        None => panic!(
-            "WS-SM SM1.E.4: ffi_tlbi_for_sharing: domain_tag must be \
-             0 (Inner) or 1 (Outer), got {}",
-            domain_tag
-        ),
-    };
-    let op = match decode_tlb_invalidation_tag(op_tag, asid, vaddr) {
-        Some(o) => o,
-        None => panic!(
-            "WS-SM SM1.E.4: ffi_tlbi_for_sharing: op_tag must be 0..=3 \
-             (Vmalle1=0, Vae1=1, Aside1=2, Vale1=3), got {}",
-            op_tag
-        ),
-    };
-    // The initiator leaves an address space the flush retires first, by the
-    // rule every flush follows (`shootdown::leave_retired_translation`): a
-    // collapsed lane's full flush retires every ASID.
     crate::shootdown::leave_retired_translation(op_tag, asid);
     crate::shootdown::note_flush(op_tag, asid);
-    crate::tlb::tlbi_for_sharing(domain, op);
     crate::lean_runtime::base_io_unit()
 }
 
@@ -624,7 +510,7 @@ pub extern "C" fn ffi_syscall_return_frame(
     // validated logical index (`core_id < coreCount`, checked at boot by
     // `check_per_cpu_invariants`) and is the SAME space as the
     // `executingCore : Fin numCores` the Lean dispatch identifies the
-    // caller by (`ffi_current_core_id` below reads it), so writer,
+    // caller by (Lean's `currentCoreIndex` primitive reads TPIDR_EL1 too), so writer,
     // reader, and the kernel's own caller identification agree by
     // construction.
     let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
@@ -634,35 +520,6 @@ pub extern "C" fn ffi_syscall_return_frame(
         [x0, x1, x2, x3, x4, x5],
     );
     crate::lean_runtime::base_io_unit()
-}
-
-// ============================================================================
-// WS-SM SM1.B.5 (closes SMP-M4): per-CPU core-id FFI export
-// ============================================================================
-
-/// **WS-SM SM1.B.5**: return the calling core's id, read from
-/// `TPIDR_EL1` on aarch64.
-///
-/// Routes through `per_cpu::current_core_id_from_tpidr` so the
-/// Lean kernel can identify which core it is running on without
-/// reading MPIDR + masking.  The Lean side wraps the raw `u64`
-/// return in a typed `CoreId = Fin numCores` via the
-/// `Concurrency.currentCoreId : BaseIO CoreId` definition; that
-/// wrapper performs the `core_id < numCores` range check (which
-/// always succeeds under the post-boot invariants enforced by
-/// `check_per_cpu_invariants`).
-///
-/// **Range invariant**: the returned value satisfies
-/// `result < PlatformBinding.coreCount`.  On aarch64 this is enforced
-/// by `check_per_cpu_invariants()` (verifying every slot's `core_id`
-/// matches its array index, where the index is itself
-/// `< MAX_SECONDARY_CORES + 1 = coreCount`).  On host the function
-/// returns 0 deterministically.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiCurrentCoreId`.
-#[no_mangle]
-pub extern "C" fn ffi_current_core_id() -> u64 {
-    crate::per_cpu::current_core_id_from_tpidr()
 }
 
 // ============================================================================
@@ -902,8 +759,8 @@ pub extern "C" fn ffi_stall_if_changed(
 //   size   : range length in bytes (tag 3 only; RES0 otherwise)
 //
 // **Fail-closed contract**: an unknown tag PANICs rather than silently
-// skipping the maintenance, for the same reason `ffi_tlbi_for_sharing`
-// does — a caller that believes a cache was invalidated when it was not
+// skipping the maintenance, for the same reason Lean's `ffiTlbiForSharing`
+// halts on an Outer request without TLBIOS — a caller that believes a cache was invalidated when it was not
 // has a silent correctness violation it cannot detect.  A well-formed
 // Lean caller cannot reach the panic arm: `ICacheInvalidation.toOpTag_in_range`
 // proves every emitted tag is in [0, 4).
@@ -2031,259 +1888,6 @@ mod tests {
         let _ = unsafe {
             ffi_fp_stage_context_in(&buffers, crate::svc_dispatch::RETURN_FRAME_CORES, context)
         };
-    }
-
-    // ========================================================================
-    // WS-SM SM1.B.5 — ffi_current_core_id export tests
-    // ========================================================================
-
-    #[test]
-    fn ffi_current_core_id_returns_zero_on_host() {
-        // SM1.B.5: on host the FFI export returns 0 because
-        // `current_core_id_from_tpidr` reads from
-        // `PER_CPU_DATA[0].core_id` = 0.  Asserting equality (not
-        // just `<`) makes the host stub's behaviour explicit so a
-        // future regression that breaks the stub surfaces here.
-        assert_eq!(ffi_current_core_id(), 0);
-    }
-
-    #[test]
-    fn ffi_current_core_id_in_range() {
-        // SM1.B.5: the returned core_id must satisfy
-        // `core_id < PlatformBinding.coreCount`.  The Lean wrapper
-        // (`Concurrency.currentCoreId`) re-checks this to recover
-        // a typed `Fin numCores`; a regression that returned an
-        // out-of-range value would panic at the Lean side, but we
-        // double-check on the Rust side too.
-        let id = ffi_current_core_id();
-        assert!(
-            (id as usize) < crate::per_cpu::PER_CPU_DATA.len(),
-            "ffi_current_core_id() = {} ≥ coreCount = {}",
-            id,
-            crate::per_cpu::PER_CPU_DATA.len()
-        );
-    }
-
-    #[test]
-    fn ffi_current_core_id_matches_per_cpu_accessor() {
-        // SM1.B.5: the FFI export must agree with the underlying
-        // `current_core_id_from_tpidr` accessor.  This catches a
-        // future regression where one is updated but not the other.
-        assert_eq!(
-            ffi_current_core_id(),
-            crate::per_cpu::current_core_id_from_tpidr()
-        );
-    }
-
-    // ========================================================================
-    // WS-SM SM1.E.4 — `ffi_tlbi_for_sharing` dispatcher tests
-    //
-    // The dispatcher routes the (domain_tag, op_tag, asid, vaddr) tuple
-    // to one of the eight underlying IS/OS TLBI variants.  Tests
-    // exercise every combination + the defensive fallback for
-    // unrecognised tags.
-    // ========================================================================
-
-    #[test]
-    fn ffi_tlbi_for_sharing_inner_vmalle1_no_panic() {
-        // (Inner, Vmalle1) → tlbi_vmalle1is via the dispatcher.
-        ffi_tlbi_for_sharing(0, 0, 0, 0);
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_outer_vmalle1_no_panic() {
-        // (Outer, Vmalle1) → tlbi_vmalle1os via the dispatcher.
-        ffi_tlbi_for_sharing(1, 0, 0, 0);
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_inner_vae1_no_panic() {
-        ffi_tlbi_for_sharing(0, 1, 42, 0x1000);
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_outer_vae1_no_panic() {
-        ffi_tlbi_for_sharing(1, 1, 42, 0x1000);
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_inner_aside1_no_panic() {
-        ffi_tlbi_for_sharing(0, 2, 7, 0);
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_outer_aside1_no_panic() {
-        ffi_tlbi_for_sharing(1, 2, 7, 0);
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_inner_vale1_no_panic() {
-        ffi_tlbi_for_sharing(0, 3, 3, 0x4000);
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_outer_vale1_no_panic() {
-        ffi_tlbi_for_sharing(1, 3, 3, 0x4000);
-    }
-
-    // ----------------------------------------------------------------
-    // SM1.E.4 audit-pass-1: fail-closed contract for unknown tags.
-    //
-    // The pre-audit `ffi_tlbi_for_sharing` had silent fallbacks for
-    // unknown domain_tag (→ Inner) and op_tag (→ no-op).  Both were
-    // unsafe: the caller assumed the TLB was invalidated, but the
-    // fallbacks silently changed the broadcast scope (Inner on a
-    // multi-cluster topology leaves stale translations on other
-    // clusters) or skipped the invalidation entirely.
-    //
-    // The post-audit dispatcher panics on out-of-range tags (fails
-    // closed under `panic = "abort"`).  The panic itself cannot be
-    // exercised here because Rust edition 2021 treats panic-across-
-    // `extern "C"` as `non-unwinding panic. aborting.` — the test
-    // process would abort with SIGABRT.
-    //
-    // Instead we test the FACTORED-OUT decoder helpers
-    // (`decode_sharing_domain_tag`, `decode_tlb_invalidation_tag`)
-    // which return `Option` and can be exercised cleanly.  The FFI
-    // wrapper's `match ... { Some => use, None => panic!() }`
-    // pattern means decoder coverage is a faithful proxy for FFI
-    // coverage.
-
-    #[test]
-    fn decode_sharing_domain_tag_accepts_0_and_1() {
-        // Audit-pass-1: the only valid tags are 0 (Inner) and 1 (Outer).
-        assert_eq!(
-            decode_sharing_domain_tag(0),
-            Some(crate::tlb::SharingDomain::Inner)
-        );
-        assert_eq!(
-            decode_sharing_domain_tag(1),
-            Some(crate::tlb::SharingDomain::Outer)
-        );
-    }
-
-    #[test]
-    fn decode_sharing_domain_tag_rejects_out_of_range() {
-        // Audit-pass-1: every other value rejects via None.  The FFI
-        // wrapper translates None into a panic that aborts the kernel.
-        assert_eq!(decode_sharing_domain_tag(2), None);
-        assert_eq!(decode_sharing_domain_tag(3), None);
-        assert_eq!(decode_sharing_domain_tag(99), None);
-        assert_eq!(decode_sharing_domain_tag(u32::MAX), None);
-    }
-
-    #[test]
-    fn decode_sharing_domain_tag_const_callable() {
-        // Audit-pass-1: decoder is `const fn` so call sites with
-        // literal arguments evaluate at compile time.
-        const D0: Option<crate::tlb::SharingDomain> = decode_sharing_domain_tag(0);
-        const D2: Option<crate::tlb::SharingDomain> = decode_sharing_domain_tag(2);
-        assert_eq!(D0, Some(crate::tlb::SharingDomain::Inner));
-        assert_eq!(D2, None);
-    }
-
-    #[test]
-    fn decode_tlb_invalidation_tag_accepts_0_to_3() {
-        // Audit-pass-1: the four valid op_tags map to typed variants.
-        assert_eq!(
-            decode_tlb_invalidation_tag(0, 0, 0),
-            Some(crate::tlb::TlbInvalidation::Vmalle1)
-        );
-        assert_eq!(
-            decode_tlb_invalidation_tag(1, 42, 0x1000),
-            Some(crate::tlb::TlbInvalidation::Vae1 {
-                asid: 42,
-                vaddr: 0x1000
-            })
-        );
-        assert_eq!(
-            decode_tlb_invalidation_tag(2, 7, 0),
-            Some(crate::tlb::TlbInvalidation::Aside1 { asid: 7 })
-        );
-        assert_eq!(
-            decode_tlb_invalidation_tag(3, 3, 0x4000),
-            Some(crate::tlb::TlbInvalidation::Vale1 {
-                asid: 3,
-                vaddr: 0x4000
-            })
-        );
-    }
-
-    #[test]
-    fn decode_tlb_invalidation_tag_rejects_out_of_range() {
-        // Audit-pass-1: any tag >= 4 returns None.  The FFI wrapper
-        // translates None into a panic.
-        assert_eq!(decode_tlb_invalidation_tag(4, 0, 0), None);
-        assert_eq!(decode_tlb_invalidation_tag(5, 0, 0), None);
-        assert_eq!(decode_tlb_invalidation_tag(99, 0, 0), None);
-        assert_eq!(decode_tlb_invalidation_tag(u32::MAX, 0, 0), None);
-    }
-
-    #[test]
-    fn decode_tlb_invalidation_tag_const_callable() {
-        // Audit-pass-1: decoder is `const fn`.
-        const OP_VMALLE1: Option<crate::tlb::TlbInvalidation> =
-            decode_tlb_invalidation_tag(0, 0, 0);
-        const OP_BAD: Option<crate::tlb::TlbInvalidation> = decode_tlb_invalidation_tag(4, 0, 0);
-        assert_eq!(OP_VMALLE1, Some(crate::tlb::TlbInvalidation::Vmalle1));
-        assert_eq!(OP_BAD, None);
-    }
-
-    #[test]
-    fn decode_tlb_invalidation_tag_vmalle1_discards_operands() {
-        // Audit-pass-1: Vmalle1 (op_tag=0) ignores asid and vaddr.
-        // Verify the variant is identical regardless of operand inputs.
-        let with_zeros = decode_tlb_invalidation_tag(0, 0, 0);
-        let with_data = decode_tlb_invalidation_tag(0, 0xFFFF, 0xDEAD_BEEF);
-        assert_eq!(with_zeros, Some(crate::tlb::TlbInvalidation::Vmalle1));
-        assert_eq!(with_data, Some(crate::tlb::TlbInvalidation::Vmalle1));
-        assert_eq!(with_zeros, with_data);
-    }
-
-    #[test]
-    fn decode_tlb_invalidation_tag_aside1_discards_vaddr() {
-        // Audit-pass-1: Aside1 (op_tag=2) carries asid but ignores vaddr.
-        let with_zero = decode_tlb_invalidation_tag(2, 5, 0);
-        let with_data = decode_tlb_invalidation_tag(2, 5, 0xDEAD_BEEF);
-        assert_eq!(
-            with_zero,
-            Some(crate::tlb::TlbInvalidation::Aside1 { asid: 5 })
-        );
-        assert_eq!(
-            with_data,
-            Some(crate::tlb::TlbInvalidation::Aside1 { asid: 5 })
-        );
-        assert_eq!(with_zero, with_data);
-    }
-
-    #[test]
-    fn decode_signature_pins() {
-        // Audit-pass-1: pin decoder signatures so a future refactor
-        // (e.g., changing Option to Result) breaks compilation here.
-        let _: fn(u32) -> Option<crate::tlb::SharingDomain> = decode_sharing_domain_tag;
-        let _: fn(u32, u16, u64) -> Option<crate::tlb::TlbInvalidation> =
-            decode_tlb_invalidation_tag;
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_signature_pin() {
-        // Pin the FFI signature.  A future ABI change would break
-        // every Lean caller — pinning here surfaces the regression
-        // at compile time.
-        let _: extern "C" fn(u32, u32, u16, u64) -> crate::lean_runtime::Obj = ffi_tlbi_for_sharing;
-    }
-
-    #[test]
-    fn ffi_tlbi_for_sharing_combinatorial_coverage() {
-        // SM1.E.4: cover every valid (domain, op) combination in one
-        // tight loop.  This is the structural witness that the
-        // dispatcher's match expression is exhaustive over the
-        // documented tag range.
-        for domain_tag in [0u32, 1] {
-            for op_tag in [0u32, 1, 2, 3] {
-                ffi_tlbi_for_sharing(domain_tag, op_tag, 1, 0x1000);
-            }
-        }
     }
 
     // ========================================================================

@@ -1861,6 +1861,8 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_privExecuteNever,
   ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_bootLeafSafe,
   ``SeLe4n.Kernel.Architecture.BootTranslation.pageDescriptor_bootLeafSafe,
+  -- the TLB maintenance operand names the ASID it invalidates (AArch64 primitives)
+  ``SeLe4n.Kernel.Architecture.AArch64.vaAsidOperand_asid,
   -- Odo's need X21: the release kernel window leaves the console's page out.
   ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole,
   ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
