@@ -1973,6 +1973,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.unknownSyscallEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.fpAccessEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_of_reset_done,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_retireUnnamed,
