@@ -130,9 +130,21 @@ def main(argv):
                     print(f"FAIL: {m}: test-executable names not read ({r.stderr.strip()})", file=sys.stderr)
                     return 1
                 out.write(r.stdout)
+        # What each primitives-header function emits, read from the header by
+        # the TLBI gate's reader, for the compiled-code routing rule.
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from check_tlbi_broadcast_discipline import header_function_kinds
+        kinds, kind_problems = header_function_kinds(ROOT)
+        for p in kind_problems:
+            print(f"FAIL: {p}", file=sys.stderr)
+        if kind_problems:
+            return 1
+        header_kinds = os.path.join(tmp, "header_kinds.txt")
+        with open(header_kinds, "w") as out:
+            out.writelines(f"{fn} {k}\n" for fn, k in sorted(kinds.items()))
         gate = ["lake", "env", ".lake/build/bin/compiled_reach_gate",
                 "--exe", *exes, "--lib", *libs, "--pins", PINS, *argv, "--symbols", symbols,
-                "--exe-named-file", exe_named]
+                "--exe-named-file", exe_named, "--tlbi-header-kinds", header_kinds]
         rc = subprocess.run(gate, cwd=ROOT, check=False).returncode
         failures, needed = rust_needs_failures(symbols)
     for f in failures:

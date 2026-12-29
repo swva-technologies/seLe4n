@@ -2029,7 +2029,11 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    instruction, its `DSB` and the `ISB` as AArch64 primitives
    (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`, bodies in
    `aarch64_primitives.h`), with no Rust between; the Rust dispatcher
-   serves only the HAL's own exercisers.
+   serves only the HAL's own exercisers.  The compiled-reach gate holds
+   this over the compiled IR, not the source: only the dispatcher's
+   compiled code calls an extern that issues a TLBI, and each path through
+   it leaves a retired address space, issues the TLBI, then the `DSB` over
+   its domain and the `ISB`, in that order.
 
    **The four OS-variants are FEAT_TLBIOS and Cortex-A76 is not**
    (WS-RR RR1.4, `v0.34.41`).  `TLBI VMALLE1OS / VAE1OS / ASIDE1OS /
