@@ -2387,6 +2387,20 @@ const LEAN_READY_GATED_SEAMS: &[(&str, &str, &str)] = &[
 /// the existing debt entry and passed.  Now it is a count mismatch, and the
 /// entry's count has to change in the same diff as the call.
 const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
+    // The boot table seam: the boot core fills its translation tables from the
+    // Lean specification before translation is on and before Lean is
+    // initialized, which only a function of words alone can serve.
+    (
+        "src/mmu.rs",
+        "fill_from_lean",
+        "lean_boot_table_word",
+        1,
+        "the boot translation tables are built before translation is enabled and \
+         before Lean's library initialization, so no PE is ready yet; the export is \
+         words in and a word out and reaches no initializer-set constant, no \
+         allocation and no kernel state, which `tests/BootTranslationAudit.lean` \
+         reads off its compiled code and refuses otherwise",
+    ),
     (
         "src/lean_entry.rs",
         "enter_lean_kernel",
@@ -2491,6 +2505,15 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
 /// context, IRQs unmasked, outside the bracket, and a tick preempting it
 /// inside the heap lock wedged the kernel-entry lock on every core.
 const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = &[
+    (
+        "src/mmu.rs",
+        "fill_from_lean",
+        "lean_boot_table_word",
+        1,
+        "the boot table seam: boot Phase 2 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
     (
         "src/lean_entry.rs",
         "enter_lean_kernel",

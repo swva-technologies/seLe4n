@@ -465,6 +465,24 @@ no size.
   `[IMAGE_ORIGIN, BOOT_TABLE_POOL_BASE)` (since BP3.2, §6.2.8, and from the
   image origin since v0.36.36; before BP3.2, anywhere in the first gigabyte)
   and outside `[_start, __lean_heap_end)`; otherwise the boot is refused.
+- **The words are Lean's (since v0.38.8).**  The Lean-linked image
+  fills every entry of every boot table from
+  `SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord`, called through
+  the `lean_boot_table_word` export once per entry in boot Phase 2.  That is
+  before translation is enabled and before Lean's initializers run, so the
+  function takes and returns machine words only.  Building
+  `tests/BootTranslationAudit.lean` fails unless the compiled code the export
+  reaches is word arithmetic alone, with no allocation, closure, boxed value,
+  reference count or initializer-set constant; planted cases of each must be
+  refused first.  Every board fact and the image's layout are arguments, the
+  secondary stacks a base, a stride and a count, so the function holds no
+  board and no core count.  `bootTableWord_safe` proves that every word is a
+  table descriptor or a leaf that EL0 cannot execute and that is never both
+  writable and executable at EL1; `blockDescriptor_privExecuteNever` and
+  `kindOf_text` prove that only the text is executable at EL1.  The Rust
+  builder remains for the HAL-only image, which links no Lean, and as the
+  boot-table oracle's other half (`scripts/test_boot_table_oracle.sh`), which
+  holds the two equal word for word on both boards.
 - **Cache maintenance.**  `is_boot_cacheable_range` is `[IMAGE_ORIGIN, KERNEL_RESERVED_END)`
   together with the RAM BP4.6 maps after the verified parse (§6.2.12).  An
   operand outside that union fails closed.
