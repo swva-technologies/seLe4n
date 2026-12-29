@@ -17,9 +17,11 @@ detach (its parent entry, its ASID's invalidation and its own page's zeroing,
 `Architecture.detachWrites`), a released ASID's invalidation and an interrupt
 line's mask (`PhysicalWrite.teardownShape`).  One unit of the delete loop
 deletes one slot, so it tears down at most one table and one page and retires
-one object: at most five writes (`deleteUnit`).  The loop runs at most
-`deleteWorkUnitLimit` units a call, so a delete or a revocation appends at most
-`500` (`deleteLoop`), below the ledger margin the loop keeps free.
+one object; retiring an ASID pool is seL4's `deleteASIDPool`, one invalidation
+per entry, so a unit appends at most `516` writes (`deleteUnit`).  The loop
+runs a unit only while the ledger keeps `deleteUnitLedgerMargin` (520) free,
+so a delete or a revocation started with room for one unit appends at most
+`1020` (`deleteLoop`).
 -/
 
 namespace SeLe4n.Kernel.LedgerKept
@@ -380,8 +382,8 @@ theorem cspaceDeletePerformAt {k : Nat} (cnode : SeLe4n.ObjId) (slot : SeLe4n.Sl
     (st : SystemState) : WritesStage P k st (Kernel.cspaceDeletePerformAt cnode slot st) :=
   of_pending_eq (cspaceDeletePerformAt_pending cnode slot st)
 
-/-- **A delete's teardown appends at most five writes**: one table's detach,
-one page's unmap and one retire. -/
+/-- **A delete's teardown appends at most 516 writes**: one table's detach,
+one page's unmap and one retire, an ASID pool's at most `asidPoolSize`. -/
 theorem cspaceDeleteTeardownAt (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
     (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (st : SystemState) :
     WritesStage P 516 st (Kernel.cspaceDeleteTeardownAt ec cnode slot st) := by
@@ -393,7 +395,7 @@ theorem cspaceDeleteTeardownAt (ec : Concurrency.CoreId) (hP : ∀ w, w.teardown
     (finaliseDestroyedCapabilitiesState ec _ _ hP _)).trans
     (retireFinalisedObject ec hP _ _ _)).mono (by have hA : asidPoolSize = 512 := rfl; omega)
 
-/-- **A finalising delete appends at most five writes.** -/
+/-- **A finalising delete appends at most 516 writes.** -/
 theorem cspaceDeleteFinalisingPerformAt (ec : Concurrency.CoreId)
     (hP : ∀ w, w.teardownShape → P w) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot)
     (st : SystemState) :
@@ -403,7 +405,7 @@ theorem cspaceDeleteFinalisingPerformAt (ec : Concurrency.CoreId)
   · exact cspaceDeletePerformAt cnode slot st
   · exact cspaceDeleteTeardownAt ec hP cnode slot st
 
-/-- **One finalising delete of a slot appends at most five writes.** -/
+/-- **One finalising delete of a slot appends at most 516 writes.** -/
 theorem zombieDeleteSlot (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
     (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (st : SystemState) :
     WritesStage P 516 st (Kernel.zombieDeleteSlot ec cnode slot st) := by
@@ -412,7 +414,7 @@ theorem zombieDeleteSlot (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape 
   · exact cspaceDeleteFinalisingPerformAt ec hP cnode slot st
   · exact refl P 516 st
 
-/-- **A thread's finalisation unit appends at most five writes**: the
+/-- **A thread's finalisation unit appends at most 516 writes**: the
 finalisation records nothing, then at most one finalising delete. -/
 theorem zombieFinaliseSlot (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
     (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (st : SystemState) :
@@ -436,7 +438,7 @@ theorem exchangeSlots_pending (st : SystemState) (a b : SlotRef) :
         (by simp [SystemState.cdtExchange, SystemState.slotFilled])
         (by simp [SystemState.cdtExchange, SystemState.slotFilled])
 
-/-- **One unit of the delete loop, gone down to any depth, appends at most five
+/-- **One unit of the delete loop, gone down to any depth, appends at most 516
 writes.** -/
 theorem deleteUnitAt (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w) :
     ∀ (depth : UInt64) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (cls : ZombieClass)
@@ -463,7 +465,7 @@ theorem deleteUnitAt (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → 
     · contradiction
     · dsimp only; split <;> first | contradiction | exact ih
 
-/-- **A unit of the delete loop appends at most five writes**: a plain delete
+/-- **A unit of the delete loop appends at most 516 writes**: a plain delete
 appends none, any other unit at most one finalising delete. -/
 theorem deleteUnit (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
     (zc : SeLe4n.ObjId) (zs : SeLe4n.Slot) (st : SystemState) :
@@ -602,7 +604,7 @@ theorem cspaceDeleteThenFinalise (ec : Concurrency.CoreId) (hP : ∀ w, w.teardo
       ((finaliseDestroyedCapabilitiesState ec named pages hP st1).trans
         (retireFinalisedObject ec hP _ _ _))).mono (by omega)
 
-/-- **A finalising delete appends at most five writes.** -/
+/-- **A finalising delete appends at most 516 writes.** -/
 theorem cspaceDeleteSlotFinalising (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
     {addr : CSpaceAddr} {st st' : SystemState}
     (h : Kernel.cspaceDeleteSlotFinalising ec addr st = .ok ((), st')) :

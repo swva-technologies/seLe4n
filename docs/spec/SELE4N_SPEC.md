@@ -529,14 +529,20 @@ root CNode holds the ASID-control capability at slot `17` and pool 0's at slot
 `qemuVirtBootAsidPoolId`).  A pool capability selects
 `seL4_ARM_ASIDPool_Assign` (since v0.37.107, below) and the control capability
 `seL4_ARM_ASIDControl_MakePool` (since v0.37.110, below); the plan's SX53.2
-row orders the deletes.  Until SX53.4 wires `deleteASIDPool`, a pool object
-is no retirable kind (`retirableKind`), so deleting the last capability to it
-leaves the pool and its bindings in the ASID table.  Its untyped's memory is
-recovered (since v0.37.183): the binding array lives in the pool object and
-nothing reads the page it was carved from, so the delete takes the pool out of
-the carve records (`strandFinalObject`) and the untyped can be reset.  Only the
-ASID-control holder makes pools, and it is confined to the trusted
-initialiser.
+row orders the deletes.
+
+**The pool delete (since v0.37.240).**  Deleting the last capability to a pool
+is seL4's `deleteASIDPool` (`deleteAsidPoolAt`): for each of the pool's 512
+entries, re-read at each step, an entry that names a root has its ASID's
+invalidation recorded and its shootdown round posted; then, while the table's
+slot still names the pool, the slot is cleared; then the pool object is
+erased, which takes it out of its untyped's carve records, so the untyped can
+be reset.  No root is written, so the pool's roots are stale (below).  The
+delete keeps every core's cached translations admissible
+(`deleteAsidPoolAt_preserves_tlbInvalidationConsistent_perCore`).  It is one
+unit of the delete loop with no preemption point inside it, as in seL4, so a
+unit records at most 516 physical writes, under the loop's margin (below).
+Deleting the ASID-control capability does nothing to the table.
 
 **The pool shape (since v0.37.108).**  Every bound ASID lies in the pool
 object of a taken high slot, and ASID 0 is bound to nothing.  Both hold by the
@@ -571,9 +577,9 @@ roots' mappings.  A stale root is unusable
 and restored on no core (`threadTranslationOperands_staleRoot`,
 `restoreTargetOnCore_staleRoot`), and every TLB entry tagged with its ASID
 agrees with the root the ASID names now or is covered by a pending shootdown
-(`tlbInvalidationConsistent_perCore.staleRoot`).  The pool delete itself lands
-with SX53.4 part 1, behind SX53.3's bounded delete, after SX53.2 part 8 makes a pool an object (v0.37.112) and part 9
-moves the pool capability onto it (v0.37.113).
+(`tlbInvalidationConsistent_perCore.staleRoot`).  The pool delete (above) is
+what makes roots stale; a pool made again in the freed slot binds nothing
+there, so the root stays stale until the ASID is assigned to another root.
 
 **The pools' labels (since v0.37.106).**  Every ASID carries its pool's label
 as l4v's `pasASIDAbs` labels it.  Since v0.37.112 a pool's label is its
@@ -5759,8 +5765,8 @@ A kernel object (a CNode, a TCB, an endpoint) may have no capability left yet
 still live, and the untyped's memory must not be carved again while it does: the
 delete that leaves it so marks its id range (`strandFinalObject`,
 `ObjIdPool.stranded`), and the reset refuses an untyped of a marked range
-(`retypeResetAdmitted`).  An ASID pool, which uses none of that memory, leaves the
-carve records instead of marking the range.  The mark is one flag, so neither the delete nor the
+(`retypeResetAdmitted`).  An ASID pool is retired by its last capability's
+delete (`deleteAsidPoolAt`, since v0.37.240), so no pool is left so.  The mark is one flag, so neither the delete nor the
 carve searches for the object; kernel kinds are finalised from
 `v0.36.133` on (below), and the restriction is lifted once every kind is
 (`docs/dev_history/planning/UNTYPED_RESET_PLAN.md` row 26).  The capability bundle is preserved
@@ -7968,12 +7974,13 @@ Every kernel object has a decidable well-formedness predicate:
   Every kernel step has its stage lemma: the steps that record nothing keep
   both ledger fields (`KernelKept`, `IpcKept`, `SchedulingKept`,
   `FinaliseKept`), the IPC writers append their exact badge, error-word and
-  overflow stores (`IpcWrites`), the delete and reset loops append at most
-  three writes a unit (`DeleteWrites`), and the VSpace, table and retype
+  overflow stores (`IpcWrites`), a unit of the delete loop appends at most
+  516 writes, a pool's retire at most `asidPoolSize` of them, and a delete or
+  revocation call at most 1,020 (`DeleteWrites`), and the VSpace, table and retype
   writers append their entries (`VSpaceWrites`, `RetypeWrites`, `IrqWrites`).
-  The checked dispatch appends at most `armWriteBound` = 512 writes
-  (`DispatchWrites.dispatchSyscallChecked`), and from a drained start each
-  entry hands the HAL at most: a syscall 512
+  The checked dispatch appends at most `armWriteBound` = 1024 writes
+  (`DispatchWrites.dispatchSyscallChecked`; 512 until `v0.37.240`), and from a
+  drained start each entry hands the HAL at most: a syscall 1024
   (`syscallDispatchCrossCoreBracketedStepWords_ledger`; at `v0.37.230` its
   statement left out the kernel-heap reading the seam wraps around the frame
   save and the IPC-buffer sync, and assumed a well-formed object table, so it
@@ -8023,8 +8030,9 @@ Every kernel object has a decidable well-formedness predicate:
   lies, which neither grows nor reallocates it (the buffer's size is part of
   its type since `v0.37.236`).  The delete
   loop's preemption check reads the same capacity: it stops before a unit
-  when fewer than `deleteUnitLedgerMargin` = 512 entries remain
-  (`deletePreemptAfter`, `deletePreemptAfter_false_room`).  The QEMU heap gate
+  when fewer than `deleteUnitLedgerMargin` = 520 entries remain
+  (`deletePreemptAfter`, `deletePreemptAfter_false_room`): one unit's 516
+  and four more, as the check reads the base count as a word.  The QEMU heap gate
   drives the largest single unit a delete runs, a level-1 table's final delete
   with its subtree installed and a page live beneath
   (`populated-table-delete-1`), the same with four pages beneath
