@@ -446,8 +446,11 @@ pub const fn icache_maintenance(write: PhysicalWrite) -> Option<crate::cache::IC
 /// it owes ([`icache_maintenance`]).
 ///
 /// Zeroing and descriptor stores go through the kernel's identity map — every
-/// admissible page is Normal write-back RAM the boot map covers — and end in
-/// `DSB ISH`, after which the store is visible to every PE's table walker (the
+/// admissible page is Normal write-back RAM the boot map covers.  A page
+/// zeroing is then cleaned to the Point of Coherency and ends in `DSB SY`, so
+/// no agent in the system, DMA masters included, reads the page's previous
+/// bytes; a descriptor store ends in
+/// `DSB ISH`.  After either the store is visible to every PE's table walker (the
 /// walk is coherent with the data cache under `TCR_EL1`'s write-back
 /// `IRGN`/`ORGN`, inner shareable).  The ASID invalidation is the broadcast
 /// `TLBI ASIDE1IS` with its own barriers.  The host performs nothing: it has
@@ -474,7 +477,14 @@ pub fn apply_physical_write(write: PhysicalWrite) {
             }
             #[cfg(not(target_arch = "aarch64"))]
             let _ = page;
-            crate::barriers::dsb_ish();
+            // The zeroes go out to the Point of Coherency before the frame is
+            // anyone's, as seL4's `Arch_createObject` cleans a new frame
+            // (`cleanCacheRange_RAM`): a zeroing left in the write-back cache
+            // leaves the previous owner's bytes in RAM, where a non-coherent
+            // DMA master the new owner programs (with the address `GetAddress`
+            // returns) reads them.  The clean ends in `DSB SY`, which also
+            // orders the stores for every PE's table walker.
+            crate::cache::clean_data_range_poc(page, PAGE_BYTES);
         }
         PhysicalWrite::StoreDescriptor { entry, value }
         | PhysicalWrite::StoreTableDescriptor { entry, value } => {
