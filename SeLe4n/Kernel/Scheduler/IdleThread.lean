@@ -223,11 +223,6 @@ theorem isIdleObjId_false_of_window {oid : SeLe4n.ObjId}
     (h : isIdleWindowObjId oid = false) : isIdleObjId oid = false :=
   isIdleThreadId_false_of_window h
 
-/-- Every idle slot lies in the idle window. -/
-theorem isIdleWindowObjId_of_isIdleObjId {oid : SeLe4n.ObjId}
-    (h : isIdleObjId oid = true) : isIdleWindowObjId oid = true :=
-  isIdleWindowThreadId_of_isIdleThreadId h
-
 /-- `isIdleThreadId` over the id's word (two word comparisons; no number is
 built). -/
 def isIdleThreadIdImpl (tid : SeLe4n.ThreadId) : Bool :=

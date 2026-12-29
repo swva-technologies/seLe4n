@@ -834,13 +834,6 @@ theorem insertSchedControlCaps_cons (r : RootServerReservation)
     insertSchedControlCaps r (c :: rest) cn =
       insertSchedControlCaps r rest (cn.insert (r.schedSlotAt c.val) (schedControlCapOf c)) := rfl
 
-theorem insertSchedControlCaps_slotCount (r : RootServerReservation)
-    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (cn : CNode) :
-    (insertSchedControlCaps r cores cn).slotCount = cn.slotCount := by
-  induction cores generalizing cn with
-  | nil => rfl
-  | cons c rest ih => rw [insertSchedControlCaps_cons, ih, CNode.insert_slotCount]
-
 @[simp] theorem insertSchedControlCaps_radixWidth (r : RootServerReservation)
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (cn : CNode) :
     (insertSchedControlCaps r cores cn).radixWidth = cn.radixWidth := by
