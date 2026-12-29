@@ -600,6 +600,11 @@ with zipfile.ZipFile(sys.argv[1], "w") as good, zipfile.ZipFile(sys.argv[2], "w"
     echo "EXTRA=1" >> "${RPI5_BENCH_CONFIG}"
     self_check "an unknown setting is refused" fail "${bench}" config
     write_config "127.0.0.1:9" "${work}/tree.dtb"
+    mkdir -p "${work}/elsewhere"
+    cp "${work}/image/${BOOT_KERNEL}" "${work}/elsewhere/"
+    sed "s/^kernel=.*/kernel=missing.img/" "${work}/image/${BOOT_CONFIG}" > "${work}/elsewhere/${BOOT_CONFIG}"
+    self_check "a config.txt naming a kernel file the bench does not stage is refused" fail \
+        "${bench}" stage "${work}/elsewhere"
     echo "start_x=1" >> "${work}/image/${BOOT_CONFIG}"
     self_check "a config.txt with a key the image build never writes is refused" fail \
         "${bench}" stage "${work}/image"
