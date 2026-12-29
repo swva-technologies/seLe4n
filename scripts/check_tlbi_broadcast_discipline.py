@@ -608,7 +608,55 @@ def lean_tlbi_primitives(root: str) -> tuple[set[str], list[str]]:
             problems.append(f"{PRIMITIVES_MODULE}: `{name}` calls `{function}`, which {PRIMITIVES_HEADER} does not define")
     for function in sorted(emitting - set(bound)):
         problems.append(f"{PRIMITIVES_HEADER}: `{function}` emits a `tlbi` but no Lean primitive binds it")
+    problems += tlbi_function_name_containment(root, emitting)
     return {bound[f] for f in emitting if f in bound}, problems
+
+
+def tlbi_function_name_containment(root: str, emitting: set[str]) -> list[str]:
+    """A header function that emits a `tlbi` is named in two places only: its
+    definition in the header and one `@[extern c inline]` binding in the
+    primitives module.
+
+    The routing check follows the Lean names those bindings give, so a second
+    binding anywhere else (another `opaque` whose extern text calls the same
+    function, a plain `@[extern "…"]`, a C file that includes the header and
+    calls it) would be a TLBI the routing check never sees.  Rather than
+    discover every such form, any other mention of the function's name in
+    the scanned Rust, assembly, C and Lean sources is refused: an
+    over-approximation that fails closed."""
+    if not emitting:
+        return []
+    problems: list[str] = []
+    name = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(emitting)) + r")(?![A-Za-z0-9_])")
+    sources: list[tuple[str, str]] = []
+    for rel in walk(root, RUST_SRC, (".rs", ".S")):
+        text = read(root, rel)
+        sources.append((rel, strip_rust(text) if rel.endswith(".rs") else strip_asm(text)))
+    for base in C_SOURCE_ROOTS:
+        for rel in walk(root, base, (".h", ".c")):
+            if rel != PRIMITIVES_HEADER:
+                sources.append((rel, strip_asm(read(root, rel))))
+    for base in LEAN_SOURCE_ROOTS:
+        for rel in walk(root, base, (".lean",)):
+            sources.append((rel, lean_code_view.strip(read(root, rel))))
+    for rel, code in sources:
+        allowed: dict[str, int] = {}
+        if rel == PRIMITIVES_MODULE:
+            for binding in _LEAN_PRIMITIVE_RE.finditer(code):
+                allowed[binding.group(1)] = allowed.get(binding.group(1), 0) + 1
+        seen: dict[str, int] = {}
+        for match in name.finditer(code):
+            seen[match.group(1)] = seen.get(match.group(1), 0) + 1
+        for function, count in sorted(seen.items()):
+            permitted = min(allowed.get(function, 0), 1)
+            if count > permitted:
+                problems.append(
+                    f"{rel}: names `{function}` {count} time(s); only one "
+                    f"`@[extern c inline]` binding in {PRIMITIVES_MODULE} may "
+                    f"name a header function that emits a `tlbi`, so that the "
+                    f"routing check sees every way to reach it."
+                )
+    return problems
 
 
 def check_lean_primitive_routing(root: str) -> list[str]:
@@ -2415,6 +2463,28 @@ def self_test_cases() -> int:
         "\nend SeLe4n.Kernel.Architecture.AArch64",
         "\ndef uncheckedFlush (v : UInt64) : BaseIO UInt8 := tlbiVae1is v\n\nend SeLe4n.Kernel.Architecture.AArch64")
     cases.append(Case("a helper beside the primitives reaches a TLBI primitive", primitive_helper, True, check="lean_primitive_routing", mutation="preserving"))
+
+    alternate_binding = fixture()
+    alternate_binding["SeLe4n/Kernel/Unmap.lean"] = (
+        '@[extern c inline "sele4n_prim_tlbi_vae1is(#1)"]\n'
+        "opaque uncheckedFlush (operand : UInt64) : BaseIO UInt8\n\n"
+        "def unmapOne (v : UInt64) : BaseIO Unit := do\n"
+        "  let _ ← uncheckedFlush v\n"
+    )
+    cases.append(Case("a second extern binding to a TLBI header function", alternate_binding, True, check="lean_primitive_routing", mutation="preserving"))
+
+    second_binding_in_module = fixture()
+    second_binding_in_module[PRIMITIVES_MODULE] = PRIMITIVES_MODULE_TEXT.replace(
+        "\nend SeLe4n.Kernel.Architecture.AArch64",
+        '\n@[extern c inline "sele4n_prim_tlbi_vae1is(#1)"]\nopaque uncheckedFlush (operand : UInt64) : BaseIO UInt8\n\nend SeLe4n.Kernel.Architecture.AArch64')
+    cases.append(Case("two bindings to one TLBI header function in the primitives module", second_binding_in_module, True, check="lean_primitive_routing", mutation="preserving"))
+
+    c_caller = fixture()
+    c_caller["SeLe4n/Kernel/stray_flush.c"] = (
+        '#include "Architecture/aarch64_primitives.h"\n'
+        "void stray_flush(unsigned long v) { sele4n_prim_tlbi_vae1is(v); }\n"
+    )
+    cases.append(Case("a C file calling a TLBI header function", c_caller, True, check="lean_primitive_routing", mutation="preserving"))
 
     barriers_first = fixture()
     barriers_first["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
