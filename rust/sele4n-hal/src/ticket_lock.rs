@@ -122,6 +122,20 @@ impl TicketLock {
         }
     }
 
+    /// A free lock whose two counters both start at `start`, as if
+    /// `start` acquire/release pairs had already run (modulo 2^64).  For
+    /// the host-side ticket-lock oracle only, which uses it to drive the
+    /// counters across their wraparound; the kernel builds every lock
+    /// with [`Self::new`].
+    #[cfg(any(test, feature = "host_tools"))]
+    #[must_use]
+    pub const fn starting_at(start: u64) -> Self {
+        Self {
+            next_ticket: AtomicU64::new(start),
+            serving: AtomicU64::new(start),
+        }
+    }
+
     /// **WS-SM SM2.B.16**: acquire the lock, returning the captured ticket.
     ///
     /// Refines the Lean operation
@@ -306,9 +320,17 @@ impl TicketLock {
         // against concurrent acquires (which could have advanced it),
         // but the new_serving > observed_next case catches the most
         // common static-bug pattern (release without any prior
-        // acquire on the lock).
+        // acquire on the lock).  Both counters wrap at 2^64, so the
+        // check is on the wrapping distance, not on `<`: the outstanding
+        // tickets before the increment number at least one, and a release
+        // past `next_ticket` would make the distance wrap to nearly 2^64.
         debug_assert!(
-            prev_serving < self.next_ticket.load(Ordering::Acquire),
+            (1..=u64::MAX / 2).contains(
+                &self
+                    .next_ticket
+                    .load(Ordering::Acquire)
+                    .wrapping_sub(prev_serving)
+            ),
             "TicketLock::release called without a matching acquire \
              (serving was {} before increment, but next_ticket has not \
              advanced past it)",
@@ -932,6 +954,20 @@ mod tests {
     /// NOT simulate the wrap (it would require manually writing
     /// u64::MAX-1 to both counters); it just records the fact via
     /// constant evaluation.
+    /// Both counters cross 2^64 under a held lock and a queued waiter, and
+    /// the debug check in `release` reads the wrapping distance, not `<`:
+    /// it once panicked on the first release after `serving` wrapped.
+    #[test]
+    fn acquire_and_release_across_the_counter_wraparound() {
+        let lock = TicketLock::starting_at(u64::MAX);
+        assert_eq!(lock.acquire(), u64::MAX);
+        assert_eq!(lock.take_ticket(), 0);
+        lock.release();
+        assert_eq!(lock.peek_serving(), 0);
+        lock.release();
+        assert_eq!((lock.peek_next_ticket(), lock.peek_serving()), (1, 1));
+    }
+
     #[test]
     fn u64_wrap_documentation() {
         // After u64::MAX increments, the next fetch_add returns u64::MAX

@@ -221,6 +221,14 @@ root = "tests.RwLockSuite"
 name = "rw_lock_oracle"
 root = "tests.Tier5.RwLockOracle"
 
+# The Lean half of the ticket-lock oracle: folds `TicketLockState` over a
+# trace on stdin and prints one identity line per state, for
+# `scripts/test_ticket_lock_oracle.sh` to compare with the deployed Rust
+# `TicketLock` driven over the same trace.
+[[lean_exe]]
+name = "ticket_lock_oracle"
+root = "tests.TicketLockOracle"
+
 # WS-SM SM2.C-defer D-1..D-4: deferred-completion test suite.
 # Surface anchors + decidable examples + runtime assertions for the
 # Execution / Reachable infrastructure, writerWaitDepth, append/drop
