@@ -4,15 +4,20 @@
 > needs). Not WS-HV: the identifier-naming gate derives its families from the
 > workstream registry, and an `HV` family would claim the proof hypotheses
 > named `hv0` and `hv1` in seven existing modules.
-> **Status**: **PLANNED** — registered at `v0.37.77`, docs only. Nothing in
-> this plan has landed.
-> **Queue**: last in the queue (the owner's request, 2026-11-30), so the
-> queue is WS-SX, WS-PK, WS-CB, WS-UR, WS-ET, WS-VZ; WS-KI closed at `v0.37.217` (WS-CK and WS-FZ merged
-> into WS-PK, 2026-12-26). Odo's plan
-> suggests opening right after WS-SX instead; the owner chose the end of the
-> queue over it on a card (2026-12-01). WS-ET, the proved time bound on every
-> kernel entry, was placed before this workstream on 2026-12-24, so every
-> entry this plan adds meets that bound from its first dispatch.
+> **Status**: **IN PROGRESS** — registered at `v0.37.77`. VZ1.1 landed at
+> `v0.37.195`; VZ1.2's pin is met (F12).
+> **Queue**: a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET (the
+> owner's card, 2026-12-29), replacing the end of the queue (2026-11-30, a
+> card of 2026-12-01). Three consequences, decided on that card: VZ1 lands
+> inside the kernel's hardware layer rewrite, the Lean layer that replaces
+> the Rust HAL behind architecture, interrupt-controller, timer and board
+> interfaces (§4); WS-ET's time bound covers the entries this plan adds in
+> its own pass rather than before their first dispatch; and the labels of
+> VZ2 are appended before WS-SX closes. The kernel-wide windows (32-bit
+> object ids, then the core count, then the hardware interfaces, then the
+> unit file layout) run in that order and this plan's rows keep clear of
+> them (§4). WS-SX SX74.1, SX77.1 and SX77.2 (Odo X13, X16, X17) move to the
+> front of WS-SX, since Odo's initialiser needs them before any guest.
 > **Baseline**: `v0.37.75` (`e7aa16e`). Every `file:line` below was re-read
 > against it, except those of VZ2.4, VZ7.2, VZ7.3 and VZ8 (the SMMU phase,
 > added at `v0.37.228`), which were read at `v0.37.227` (`4680693b`), F16–F21.
@@ -140,9 +145,12 @@ Odo's plan, the tree is right and the difference is named.
   `heap-allocations-per-syscall` (`scripts/qemu_exerciser_lib.sh:37`), with
   each carve's cell pin in `carve_cells` (`:287`). The QEMU lanes already boot
   `virt` at EL1 and at EL2 (`scripts/test_qemu.sh:305`,
-  `scripts/qemu_boot_lib.sh:74`). seLe4n pins rpi5_machine at `88494fd`
-  (`scripts/setup_rpi5_machine.sh:39`); Odo's baseline `7128b02` is
-  rpi5_machine's head, not seLe4n's pin.
+  `scripts/qemu_boot_lib.sh:74`). seLe4n pins rpi5_machine at `6c97138`
+  (`scripts/setup_rpi5_machine.sh:39`, moved at `v0.37.216`), which carries
+  the EL2 suite of Odo VM4.1–VM4.6 (`tests/guest/suite/stage2.c`, `vgic.c`,
+  `traps.c`, `vhe.c`, `timer.c`) and the virtual-interface fix of `1d0ec36`.
+  `vhe.c` runs code written for EL1 at EL2 under the host extensions by
+  EL1's register names, `tlbi vmalle1` included: the property §4 builds on.
 - **F13. User programs.** The eight Tier-4 gates that need a user program
   close with SM10's root task, "a user-level driver program the image links"
   (`docs/REGISTERED_DEBT.md:180`). Nothing loads separately built programs,
@@ -382,7 +390,7 @@ VZ7.2–VZ7.3 as restated, and VZ8.
   guest space (D5: 39 bits, three levels, one root table). Each map or unmap
   is a short kernel entry, and a revoke cuts off only the frames it reaches.
   Refined by the owner the same day:
-  1. Frames of 4 KiB and 2 MiB (VZ3.17, VZ3.18); a block is never split.
+  1. Frames of 4 KiB and 2 MiB (VZ5.17, VZ5.18); a block is never split.
   2. One frame capability owns one device mapping, as for a processor
      mapping, so delete and revoke find it through its mapping record; a
      driver that also maps the frame in its own address space uses a copied
@@ -458,7 +466,34 @@ VZ7.2–VZ7.3 as restated, and VZ8.
 
 ## 4. Schedule, dependencies and what it needs from outside
 
-Phases run in order, rows in order within a phase. The one stated exception:
+Phases run in order, rows in order within a phase.
+
+**Placement beside the other work (the owner's card, 2026-12-29).** VZ2 and
+VZ3.1 are types and a model with no kernel-wide edit, and start at once.
+VZ1.3, VZ1.6 and VZ1.8 land in the hardware layer's interface step, VZ1.7 in
+its primitive step, VZ1.4 just before its entry-and-exit step, and VZ1.5 and
+VZ1.9 in that step, so the one entry is written and tested at EL2 once;
+VZ1.10 follows it (Odo M1). Under the host extensions every native register
+name the kernel uses reaches the EL2 register unchanged, so the layer has no
+build-time level: the level is VZ1.3's boot fact, read by the boot sequence,
+the timer's interrupt number, the PSCI conduit and the retype of a guest
+space or VCPU. The interfaces name from the start, and later rows build: a
+priority drop separate from deactivation (D9), a virtual half of the
+interrupt-controller interface (VZ6), a stage-2 walk start level and
+descriptor form (VZ3), VMID-carrying invalidation and a translation context
+on the cross-core invalidation (VZ3.9), the guest entry with `_EL12`,
+`HCR_EL2` and `VTTBR_EL2` primitives (VZ4.17, VZ5.14), and a per-core word
+naming the loaded VCPU. Each later row named "HAL" is written as primitives
+and drivers of that layer. VZ3.2 and VZ4.1's object kinds, with VZ2.4's
+`deviceSpace`, are added in one change after the 32-bit id window, so the
+kernel's matches over object kinds are edited once. VZ3.9 follows the layer's
+cross-core invalidation step, VZ4.10 the core-count window. Every new unit is
+written in the Spec, Impl, Refinement and Theorems layout. The 2 MiB frames,
+reclaim-if-empty and the capacity measurement are VZ5.17–VZ5.24, after the
+first guest exit (Odo M2) and before VZ6, which Odo's first Linux guest also
+needs (Odo X8).
+
+The stated exceptions to phase order:
 **VZ1.1 may land at any time before the workstream opens**, because Odo's
 VM2.3 needs it early and it changes no kernel behaviour; its acceptance is
 the kernel image's own pins unchanged. **VZ8.1 and VZ8.2 may also land at any
@@ -471,7 +506,7 @@ today, so an early comparison with Arm's standard serves it too.
 | Odo X2: a root task that starts separately built user programs | SM10 | Odo VM10.8; no HV row | absent (F13); registered as table B debt |
 | Odo X3: SMP closure, for guests on more than one core | WS-SM | VZ4.10, VZ6.20 | in flight |
 | Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | landed at `v0.37.195`: the crate `sele4n-lean-runtime` (F9) |
-| rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | not started |
+| rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | VM4.1–VM4.6 met at the pin `6c97138` (its suite's stage-2, VMID, trap, virtual GIC and host-extension tests, and `1d0ec36`'s virtual-interface fix); VM4.7 needs the board; VM4.1 on `virt` open (Odo's debt register) |
 | odo-drive's SMMU model, compared with Arm's standard and extended (D15) | odo-drive | VZ8.3 | 0.1.19 at `8a55946` (F19); VZ8.1 and VZ8.2 not started |
 | Odo's benchmark profile (Odo VM19.1) | Odo | VZ10.1–VZ10.3 | not started |
 
@@ -505,8 +540,8 @@ only after the rows that prove it (P2, P3).
 |------------|---------|-----|
 | VMID uniqueness | `vmidUnique` | VZ3.3 |
 | Guest space well-formed; guest memory exclusive (D4, P4); no kernel memory reachable through a guest space | `guestSpaceWellFormed`, `guestMemoryExclusive`, `guestSpaceExcludesKernelMemory` | VZ3.6 |
-| Stage-2 descriptor round trip, table, page and block forms | `stage2Descriptor_roundTrip` | VZ3.1, VZ3.18 |
-| No capability to a frame that is not wholly cleared | `frameCleared_before_capability` | VZ3.20 |
+| Stage-2 descriptor round trip, table, page and block forms | `stage2Descriptor_roundTrip` | VZ3.1, VZ5.18 |
+| No capability to a frame that is not wholly cleared | `frameCleared_before_capability` | VZ5.20 |
 | TLB coherence with VMID-tagged entries; one guest address and one VMID invalidated across cores | `tlbConsistent` restated; `guestAddressShootdown_coherent`, `vmidShootdown_coherent` | VZ3.8, VZ3.9 |
 | VCPU, thread and guest space binding symmetry | `vcpuBindingSymmetric` | VZ4.2 |
 | Fixed trap configuration | `guestTrapConfigurationFixed` | VZ4.4 |
@@ -521,10 +556,10 @@ only after the rows that prove it (P2, P3).
 | A blocked VCPU with a deliverable interrupt is runnable | `waitingVcpu_wakes` | VZ6.7 |
 | The hardware link between an IRQ node and its list register | `hardwareLinkAgrees` | VZ6.9 |
 | The interrupt line capability changes only its own interrupt in its own VM | `interruptLine_confined` | VZ6.12 |
-| Every teardown path (delete, revoke, untyped reset, unbind, suspend) leaves no stale mapping record, binding, doorbell or interrupt link | one preservation theorem per path and record | VZ3.7, VZ3.17, VZ4.3, VZ5.8, VZ6.10 |
-| A non-interference theorem for every new step; VCPU and guest-space state carry their domain's label and are erased by projection for other observers | one `NonInterferenceStep` constructor per step | VZ3.10, VZ3.11, VZ3.19, VZ4.13, VZ4.14, VZ5.9, VZ5.11, VZ6.14, VZ6.15 |
+| Every teardown path (delete, revoke, untyped reset, unbind, suspend) leaves no stale mapping record, binding, doorbell or interrupt link | one preservation theorem per path and record | VZ3.7, VZ5.17, VZ4.3, VZ5.8, VZ6.10 |
+| A non-interference theorem for every new step; VCPU and guest-space state carry their domain's label and are erased by projection for other observers | one `NonInterferenceStep` constructor per step | VZ3.10, VZ3.11, VZ5.19, VZ4.13, VZ4.14, VZ5.9, VZ5.11, VZ6.14, VZ6.15 |
 | Every hypervisor invariant a conjunct of `proofLayerInvariantBundle`, established by boot, preserved by every step (Odo T1); every step non-interfering (Odo T2) | `hypervisorBundle_preserved`, `hypervisorNonInterference` | VZ6.16 |
-| A merge of buddy untypeds never deletes a live object | `reclaimIfEmpty_refuses_live`, `reclaimIfEmpty_resets` | VZ3.22 |
+| A merge of buddy untypeds never deletes a live object | `reclaimIfEmpty_refuses_live`, `reclaimIfEmpty_resets` | VZ5.22 |
 | Every register a guest can reach is switched, trapped or constant | the register-set gate | VZ4.5 |
 | A device reaches only memory its device space maps, mapped with capabilities still live; no kernel object, table or queue is reachable by any device; a requester reaches only its own group's space | `deviceSpaceWithinHolderMemory`, `deviceSpaceExcludesKernelMemory`, `deviceGroupReachesOnlyItsSpace` | VZ7.2 (windows), VZ8.11 (SMMU) |
 | On every path that takes memory back, the translation unit has confirmed the cut before the bytes can be reused; an SMMU's report that it is off is never enough | `deviceCutOff_before_reuse`, one theorem per path; `smmuFlushPending_holdsMemory` | VZ7.3 (windows), VZ8.7, VZ8.9 (SMMU) |
@@ -549,7 +584,7 @@ lock.
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
 | VZ1.1 | The Lean runtime (`rust/sele4n-hal/src/lean_runtime/`, F9) becomes a workspace crate the HAL depends on; the allocator and the panic path stay the linking program's, supplied through the crate's interface. Crate name describes what it is (no row ID). May land before the workstream opens (§4). **Landed at `v0.37.195`**: the crate `sele4n-lean-runtime`; its `Platform` trait names the allocator, the diagnostic line and the halt, installed once by `lean_runtime_platform!` (the kernel's in `rust/sele4n-hal/src/lean_platform.rs`); its C entry points compile under its `exports` feature, which `hw_target` turns on | — | the kernel image's survivor and reach pins are unchanged; the cross-build and heap gates read as before; a host test links the crate without the HAL; `THIRD_PARTY_LICENSES.md` unchanged (no dependency) | M |
-| VZ1.2 | Move seLe4n's rpi5_machine pin (`scripts/setup_rpi5_machine.sh:39`) to the commit carrying Odo VM4.1–VM4.7 | Odo VM4.1–VM4.7 | every QEMU lane passes on the new pin | S |
+| VZ1.2 | Move seLe4n's rpi5_machine pin (`scripts/setup_rpi5_machine.sh:39`) to the commit carrying Odo VM4.1–VM4.7. **Met for VM4.1–VM4.6** by the pin `6c97138` (F12); the pin moves again only if VM4.7, read on the board, changes the model | Odo VM4.1–VM4.7 | every QEMU lane passes on the new pin | S |
 | VZ1.3 | Model: `ExceptionLevel` gains `el2`, and the trap entry classifies the level an exception came from (F2); the boot contract records the entry level and whether the host extensions are present; the stale audit note naming a deleted function (`InterruptDispatch.lean:442`) is rewritten to the new model | VZ1.2 | every theorem over the exception model is restated and proved; the trace fixture is unchanged | M |
 | VZ1.4 | Boot: entered at EL2 on a core with the host extensions (`ID_AA64MMFR1_EL1.VH`), stay: `HCR_EL2 = RW, E2H, TGE`; `CPTR_EL2` and `CNTHCTL_EL2` in their host-extension layouts; `VBAR_EL2`, `SCTLR_EL2`; secondaries the same. Entered at EL1, or at EL2 without the extensions, the path is today's. `scan_el1_entry` (F1) pins both sequences and still refuses an EL2 write elsewhere, tested by breaking the relation | VZ1.3 | `raspi5b` and `virt,virtualization=on` report EL2 on all four cores; `virt` at EL1 is unchanged | M |
 | VZ1.5 | Vectors and trap decode at EL2: the syndrome classes of native EL0 exceptions under `TGE`; the user-resume status mask (F2) lands at EL0t AArch64 in the EL2&0 regime; each redirected register name the HAL uses is a table row with the register it reaches | VZ1.4 | the table is a HAL constant the cross-build gate checks against the disassembly, failing when a row is broken | M |
@@ -596,7 +631,7 @@ the existing `pageTable` object (D3).
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ3.1 | Model: the stage-2 descriptor (`S2AP`, execute-never, `MemAttr`, shareability, access flag; table and page forms), its encoding and decoding beside the native model (F5) | VZ2 | `stage2Descriptor_roundTrip` | M |
+| VZ3.1 | Model: the stage-2 descriptor (`S2AP`, execute-never, `MemAttr`, shareability, access flag; table and page forms), its encoding and decoding beside the native model (F5). **Landed at `v0.38.3`** as the unit `SeLe4n/Kernel/Architecture/Stage2Descriptor/` (`Spec`, `Theorems`), with the block form as well, so the decoder reads every word the hardware accepts; VZ5.18 keeps the block's mappings, alignment and invariants | VZ2 | `stage2Descriptor_roundTrip` | M |
 | VZ3.2 | Model: the guest space object (D3): its root table (one 4 KiB level-1 table, D5), its VMID as a word, its mapping records, its doorbell and route tables (empty until VZ5, VZ6); the `guestSpace` kind and type tag; its lock kind (P5); its carve size; the walk shared with the native one by taking the start level as an argument | VZ3.1 | the retype model builds one from an untyped; the native walk's theorems hold at start level 0 unchanged | M |
 | VZ3.3 | VMIDs: a fixed pool sized from `ID_AA64MMFR1_EL1.VMIDBits` as a boot fact (65,535 usable on the board, F14; 0 reserved for no guest), taken when a guest space is carved and returned when it is retired; an empty pool refuses the carve; no rollover | VZ3.2 | `vmidUnique` | M |
 | VZ3.4 | Operations (not dispatched): map and unmap a stage-2 intermediate table, total, refusals in seL4's error terms | VZ3.3 | each is a total function; every refusal is checked before the first write | M |
@@ -612,14 +647,6 @@ the existing `pageTable` object (D3).
 | VZ3.14 | HAL: `VTCR_EL2` for D5 (`T0SZ = 25`, start level 1, 4 KiB granule, 40-bit output, 16-bit VMID); stage-2 table writes through the physical-write ledger; the invalidation sequences of VZ3.8–VZ3.9 | VZ3.13 | the cross-build gate passes; the sequences match the model's by a derived check | M |
 | VZ3.15 | QEMU gate: an exerciser builds a guest space, maps tables and frames, reads the translations back with the processor's address-translation instruction, and deletes it | VZ3.14 | passes on `raspi5b` and `virt` (EL2); refused on `virt` at EL1; the heap gate reads 0 on every new entry; the carve reads its object's cells | M |
 | VZ3.16 | `sele4n-sys` wrappers with typed handles; specification, claim index, workstream context | VZ3.15 | host and cross tests pass; the documentation rules' list is satisfied | S |
-| VZ3.17 | Model: a frame's size (D5, F15), 4 KiB or 2 MiB, a field of the frame object; the 2 MiB carve, aligned to its own size; byte accounting, W^X mode and teardown over both sizes; not reachable from decode | VZ3.7 | every existing frame theorem holds at both sizes; the retype refuses a misaligned 2 MiB carve | M |
-| VZ3.18 | Model: the block descriptor in the second stage and in native spaces, where it is never executable (a monitor maps its guest's RAM too); map and unmap of a 2 MiB frame (not dispatched); the invariants of VZ3.6 and the invalidations of VZ3.8–VZ3.9 over blocks | VZ3.9, VZ3.17 | `stage2Descriptor_roundTrip` over the block form; each VZ3.6 invariant is preserved at both sizes; a block and a table never claim one entry | M |
-| VZ3.19 | Non-interference for the 2 MiB carve, map, unmap and teardown; the bundle's conjuncts restated over both sizes (P2) | VZ3.12, VZ3.18 | each step has its constructor, proved; the bundle's pins move with rationale; `test_full.sh` passes | M |
-| VZ3.20 | **Done ahead in WS-UC UC8** (moved 2026-12-26, since the untyped-backed cells need cleared ranges first); this row checks that the 2 MiB frames of VZ3 are cleared by it. What UC8 took: clearing as seL4 does it: an untyped reset clears the part below its free index in fixed chunks with a preemption point after each (seL4 `resetUntypedCap`, `src/object/untyped.c`); the boot hands out untypeds marked fully used, so their first retype clears them (seL4 `src/kernel/boot.c`); a carve no longer zeroes a frame, page table or VSpace root (`CarveRequest.scrubAt`, `SeLe4n/Kernel/Lifecycle/Operations/RetypePerform.lean:38`), and a frame's creation only cleans the cache, as seL4's does. The preemption follows WS-ET's contract | VZ3.19 | `frameCleared_before_capability`: every byte a new object or frame covers is zero; the longest stretch with interrupts masked is one chunk, under WS-ET's bound | M |
-| VZ3.21 | 2 MiB frames go live: decode, dispatch, conformance rows, HAL, wrappers, and a QEMU gate that maps 1 GiB into one guest space | VZ3.16, VZ3.20 | passes on `raspi5b` and `virt` (EL2) with 512 frames; the heap gate reads 0 outside the carve, and the carve reads its object's cells | M |
-| VZ3.22 | Reclaim-if-empty: an untyped operation that refuses unless every descendant of the untyped is a child untyped with no descendant of its own, and otherwise deletes those children and resets the untyped, as one bounded step. It is the merge of two buddy blocks that Odo's grant core (the block tree of [Cada](https://github.com/swva-technologies/cada), Odo MM6) needs: a grant core whose tree is stale gets a refusal instead of revoking a running VM's objects. seL4 has only revoke, which deletes every descendant. Model, preservation and non-interference; not dispatched | VZ3.21 | `reclaimIfEmpty_refuses_live`: the operation refuses whenever any descendant is not an empty child untyped, and then changes nothing; `reclaimIfEmpty_resets`: otherwise the untyped's free index is 0 and no capability to its bytes survives; one `NonInterferenceStep` constructor, proved | M |
-| VZ3.23 | Reclaim-if-empty goes live: its label (seLe4n's own, after the last), decode, conformance row, `sele4n-sys` wrapper and a QEMU scenario that splits an untyped into two children, carves into one and is refused, deletes the object and then merges | VZ3.22 | the scenario passes on `raspi5b` and `virt`; the refusal changes nothing; the heap gate reads 0 | S |
-| VZ3.24 | Object capacity, measured: Odo's demand for its reference manifest (Odo MM2.5) against `maxObjects` (`SeLe4n/Model/State.lean:2695`). If the demand exceeds it, the object table's size becomes a boot fact computed from the RAM the untypeds cover, so the object count follows memory as in seL4, and every theorem citing the constant is restated over the boot fact (WS-UC's D4 is revisited with the owner first) | VZ3.21, Odo MM2.5 | a recorded measurement; if the limit moved, the boot sizes the table on QEMU's 1 GiB and the board's 16 GiB configurations and every bound over `maxObjects` holds over the boot fact | M |
 
 ### VZ4 — The VCPU and the world switch
 
@@ -648,7 +675,11 @@ word or a fixed array of words.
 | VZ4.18 | QEMU gate: an exerciser loads a VCPU's state on each core, switches it out and in, migrates it, and reads it back | VZ4.17 | passes on `raspi5b` and `virt` (EL2); the heap gate reads 0 on a switch in each direction; the carve reads its cells | M |
 | VZ4.19 | `sele4n-sys` wrappers; documentation | VZ4.18 | host and cross tests pass; the documentation rules' list is satisfied | S |
 
-### VZ5 — Guest exits, the reply, the doorbell and the guest step
+### VZ5 — Guest exits, the reply, the doorbell and the guest step; then 2 MiB frames and reclaim-if-empty
+
+VZ5.1–VZ5.16 reach the first guest exit (Odo M2). VZ5.17–VZ5.24, numbered
+VZ3.17–VZ3.24 until 2026-12-29, follow it so that M2 does not wait on them;
+they consume VZ3 and VZ5.16 only.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
@@ -668,6 +699,14 @@ word or a fixed array of words.
 | VZ5.14 | HAL: entry to a guest (`HCR_EL2` to the guest value, `TGE` cleared, `VTTBR_EL2`, `eret` to EL1) and back; the exception vector tells a guest exception from a native one by the state the core has loaded; the doorbell in place | VZ5.13 | the cross-build gate passes | M |
 | VZ5.15 | QEMU gate: an exerciser guest issues `HVC` and touches an unmapped address; an exerciser handler receives each exit and replies, and the guest observes the reply; a guest write to a doorbell wakes a waiting thread without the handler running | VZ5.14 | Odo milestone M2 on `raspi5b` and `virt` (EL2); the heap gate reads 0 on every new entry | M |
 | VZ5.16 | `sele4n-sys` types for exits and replies; conformance rows; documentation | VZ5.15 | host and cross tests pass; the documentation rules' list is satisfied | S |
+| VZ5.17 | Model: a frame's size (D5, F15), 4 KiB or 2 MiB, a field of the frame object; the 2 MiB carve, aligned to its own size; byte accounting, W^X mode and teardown over both sizes; not reachable from decode | VZ3.7 | every existing frame theorem holds at both sizes; the retype refuses a misaligned 2 MiB carve | M |
+| VZ5.18 | Model: the block descriptor in the second stage and in native spaces, where it is never executable (a monitor maps its guest's RAM too); map and unmap of a 2 MiB frame (not dispatched); the invariants of VZ3.6 and the invalidations of VZ3.8–VZ3.9 over blocks | VZ3.9, VZ5.17 | `stage2Descriptor_roundTrip` over the block form; each VZ3.6 invariant is preserved at both sizes; a block and a table never claim one entry | M |
+| VZ5.19 | Non-interference for the 2 MiB carve, map, unmap and teardown; the bundle's conjuncts restated over both sizes (P2) | VZ3.12, VZ5.18 | each step has its constructor, proved; the bundle's pins move with rationale; `test_full.sh` passes | M |
+| VZ5.20 | **Done ahead in WS-UC UC8** (moved 2026-12-26, since the untyped-backed cells need cleared ranges first); this row checks that the 2 MiB frames of VZ3 are cleared by it. What UC8 took: clearing as seL4 does it: an untyped reset clears the part below its free index in fixed chunks with a preemption point after each (seL4 `resetUntypedCap`, `src/object/untyped.c`); the boot hands out untypeds marked fully used, so their first retype clears them (seL4 `src/kernel/boot.c`); a carve no longer zeroes a frame, page table or VSpace root (`CarveRequest.scrubAt`, `SeLe4n/Kernel/Lifecycle/Operations/RetypePerform.lean:38`), and a frame's creation only cleans the cache, as seL4's does. The preemption follows WS-ET's contract | VZ5.19 | `frameCleared_before_capability`: every byte a new object or frame covers is zero; the longest stretch with interrupts masked is one chunk, under WS-ET's bound | M |
+| VZ5.21 | 2 MiB frames go live: decode, dispatch, conformance rows, HAL, wrappers, and a QEMU gate that maps 1 GiB into one guest space | VZ3.16, VZ5.20 | passes on `raspi5b` and `virt` (EL2) with 512 frames; the heap gate reads 0 outside the carve, and the carve reads its object's cells | M |
+| VZ5.22 | Reclaim-if-empty: an untyped operation that refuses unless every descendant of the untyped is a child untyped with no descendant of its own, and otherwise deletes those children and resets the untyped, as one bounded step. It is the merge of two buddy blocks that Odo's grant core (the block tree of [Cada](https://github.com/swva-technologies/cada), Odo MM6) needs: a grant core whose tree is stale gets a refusal instead of revoking a running VM's objects. seL4 has only revoke, which deletes every descendant. Model, preservation and non-interference; not dispatched | VZ5.21 | `reclaimIfEmpty_refuses_live`: the operation refuses whenever any descendant is not an empty child untyped, and then changes nothing; `reclaimIfEmpty_resets`: otherwise the untyped's free index is 0 and no capability to its bytes survives; one `NonInterferenceStep` constructor, proved | M |
+| VZ5.23 | Reclaim-if-empty goes live: its label (seLe4n's own, after the last), decode, conformance row, `sele4n-sys` wrapper and a QEMU scenario that splits an untyped into two children, carves into one and is refused, deletes the object and then merges | VZ5.22 | the scenario passes on `raspi5b` and `virt`; the refusal changes nothing; the heap gate reads 0 | S |
+| VZ5.24 | Object capacity, measured: Odo's demand for its reference manifest (Odo MM2.5) against `maxObjects` (`SeLe4n/Model/State.lean:2695`). If the demand exceeds it, the object table's size becomes a boot fact computed from the RAM the untypeds cover, so the object count follows memory as in seL4, and every theorem citing the constant is restated over the boot fact (WS-UC's D4 is revisited with the owner first) | VZ5.21, Odo MM2.5 | a recorded measurement; if the limit moved, the boot sizes the table on QEMU's 1 GiB and the board's 16 GiB configurations and every bound over `maxObjects` holds over the boot fact | M |
 
 ### VZ6 — Virtual interrupts and time, the line capability, speculation, closure
 
@@ -816,9 +855,9 @@ phase exists to rule out. What follows from the choice:
 | VZ8.5 | Boot model: the SMMU and the map from devices to streams read from the device tree (`compatible = "arm,smmu-v3"`, `reg`, `iommu-map`, `iommus`) and checked (one SMMU per register block, every stream below `2^SIDSIZE`, groups disjoint, P11); the registers added to `kernelDevices` when the owner field is set; `IDR0`–`IDR5` read as boot facts (stage 2, 16-bit VMIDs, output size, `COHACC`, `ATS`, `BTM`, `SIDSIZE`); an SMMU without stage 2 or 4 KiB granules is refused | VZ8.4 | `smmuRegistersWithheld`: with the field set, no untyped the boot hands out covers the SMMU's registers, tables or queue; a device tree whose groups overlap is refused | M |
 | VZ8.6 | Boot shutdown (P7), when the kernel owns an SMMU, also when no driver will use it: `close` (F19), waiting for firmware's last change to be acknowledged before each write; every stream refused; then a confirmed flush with `SMMUEN` 0 and `CMDQEN` 1 before any memory counts as free; translation then enabled over a stream table that refuses every stream, as 3.11's order says | VZ8.5 | `bootSmmuShut`: if the boot hands out an untyped, the SMMU's last flush is confirmed, every stream is refused, and no `CR0` or `IRQ_CTRL` field was written before its previous change was acknowledged; otherwise the boot halted before the first user program | M |
 | VZ8.7 | **The flush protocol.** A step that removes a translation issues its invalidation and a `CMD_SYNC` and records the flush generation on the space; the bytes behind it stay held until the confirmed generation reaches it. No kernel entry spins on the SMMU with a lock held: an entry that finds the sync unfinished stops at a preemption point (ET4's contract, `invocationPreemptible`, F18), and the repeated call goes on once `CMDQ_CONS` shows it. An SMMU that never confirms leaves the memory held and the call answering an error (D16) | VZ8.6 | `smmuFlushPending_holdsMemory`: no byte behind an unconfirmed invalidation is reusable; the loop census names each new loop under a constant; the time of one call is under WS-ET's bound | M |
-| VZ8.8 | Operations, not dispatched: bind a group to a device space (each stream's entry written while invalid, flushed, then made valid, F20); unbind and move a group (cut off first, VZ8.7); map and unmap a frame (VZ3.1's and VZ3.18's descriptors, 4 KiB or 2 MiB, D14's seven rules: an empty entry only, a mapping record per capability, read-only or read-write RAM, the frame's sticky mode set to write by a writable mapping); when `COHACC` is 0, each table write cleaned to the point of coherency before its invalidation (WS-SX SX77.1's primitive); P8's settings in every entry | VZ8.7 | each is total; every refusal is checked before the first write; the commands each emits are VZ8.2's | M |
+| VZ8.8 | Operations, not dispatched: bind a group to a device space (each stream's entry written while invalid, flushed, then made valid, F20); unbind and move a group (cut off first, VZ8.7); map and unmap a frame (VZ3.1's and VZ5.18's descriptors, 4 KiB or 2 MiB, D14's seven rules: an empty entry only, a mapping record per capability, read-only or read-write RAM, the frame's sticky mode set to write by a writable mapping); when `COHACC` is 0, each table write cleaned to the point of coherency before its invalidation (WS-SX SX77.1's primitive); P8's settings in every entry | VZ8.7 | each is total; every refusal is checked before the first write; the commands each emits are VZ8.2's | M |
 | VZ8.9 | Teardown through VZ8.7 on every path: unmap, delete of the frame capability, revoke, untyped reset (before its clearing, WS-UC UC8: a device's late write must not land after the zeroes), delete of the device space (its VMID returned only after the confirmed `CMD_TLBI_S12_VMALL`), unbind, and moving a group to another space | VZ8.7 | `deviceCutOff_before_reuse`, one theorem per path: the SMMU has confirmed an invalidation covering the translation before the bytes can be reused; that the SMMU reports it is off is never a premise | M |
-| VZ8.10 | **Guest-owned devices** (D17): binding a group to a guest space, its stream entries pointing at the guest space's root table and carrying a device-pool VMID; the guest space's stage-2 format checked against the SMMU's boot facts (output size, start level, granule) before the first bind, and every guest descriptor written with its access flag set (the SMMU updates no flags); each guest-translation removal (VZ3.4, VZ3.5, VZ3.7, VZ3.18) runs VZ8.7 while a group is bound; deleting a guest space with groups bound unbinds each through VZ8.9 first; `maxGroupsPerSpace` bounds the groups per space (§VZ8, *Guest-owned devices*) | VZ8.9 | `deviceCutOff_before_reuse` on each guest path; `guestDeviceReachesOnlyGuestSpace`: a group bound to a guest space reaches exactly what that space maps; the native guest-space theorems of VZ3 hold unchanged with no group bound | M |
+| VZ8.10 | **Guest-owned devices** (D17): binding a group to a guest space, its stream entries pointing at the guest space's root table and carrying a device-pool VMID; the guest space's stage-2 format checked against the SMMU's boot facts (output size, start level, granule) before the first bind, and every guest descriptor written with its access flag set (the SMMU updates no flags); each guest-translation removal (VZ3.4, VZ3.5, VZ3.7, VZ5.18) runs VZ8.7 while a group is bound; deleting a guest space with groups bound unbinds each through VZ8.9 first; `maxGroupsPerSpace` bounds the groups per space (§VZ8, *Guest-owned devices*) | VZ8.9 | `deviceCutOff_before_reuse` on each guest path; `guestDeviceReachesOnlyGuestSpace`: a group bound to a guest space reaches exactly what that space maps; the native guest-space theorems of VZ3 hold unchanged with no group bound | M |
 | VZ8.11 | Invariants with preservation by VZ8.7–VZ8.10 and every existing kernel step: `deviceSpaceWellFormed`; `deviceSpaceExcludesKernelMemory` (no kernel object, table or queue reachable by any device); `deviceSpaceWithinHolderMemory` (what a device reaches was mapped with capabilities still live, or is held by VZ8.7); `smmuTablesAgree` (the kernel's view equals what the trace wrote); `unissuedStreamsRefused`; device VMIDs unique | VZ8.9 | each invariant has a preservation theorem for every step that can touch it | M |
 | VZ8.12 | **The device step.** A device acts at any time: it may change any memory its space maps writable and nothing else, under VZ8.3's contract fields, never an `axiom`; VZ5.10's guest step is the pattern. `CoherentAgent` gains devices, and the tripwire (F16) is replaced by the statements it asked for: a device's writes reach memory as the contract says, and a non-coherent device (`COHACC` 0) touches only memory mapped as WS-UR allows. Retiring the tripwire is its designed end, recorded in the change | VZ8.11 | `deviceStep_confined`; every bundle conjunct is preserved by the device step | M |
 | VZ8.13 | Information flow: a device space and a group carry their holder's label and are erased by projection for other observers; a device acts for the domain that holds it, a guest-owned device for its guest's domain (VZ5.11's guest step is the pattern) | VZ8.12 | one `NonInterferenceStep` constructor for bind, unbind, map, unmap, the flush's restart, each teardown path, and the device step, each proved; `deviceStep_nonInterference` | M |
@@ -855,7 +894,7 @@ Each row names the measurement that justifies it; none starts on a guess.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ10.1 | 1 GiB stage-2 blocks on VZ3.17's model: size, carve, descriptor, proofs, then dispatch, HAL and QEMU gate | VZ3.21, VZ6, Odo VM19.1 | VZ3.17–VZ3.21's acceptance at 1 GiB; stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
+| VZ10.1 | 1 GiB stage-2 blocks on VZ5.17's model: size, carve, descriptor, proofs, then dispatch, HAL and QEMU gate | VZ5.21, VZ6, Odo VM19.1 | VZ5.17–VZ5.21's acceptance at 1 GiB; stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
 | VZ10.2 | The world switch trimmed to what the profile shows is hot, each trim with its `worldSwitch_restores` proof | Odo VM19.1 | the switch meets its budget; the heap gate reads 0 | M |
 | VZ10.3 | Exit delivery and reply on the composed in-place path end to end | Odo VM19.1 | one exit round trip meets its instruction budget | M |
 | VZ10.4 | Closure: the plan's status flips to closed; every open row is closed or re-homed; the plan moves to `docs/dev_history/planning/` | VZ10.3 | the registers name no open WS-VZ row without a new owner | S |
@@ -897,9 +936,9 @@ lands; read the right column to find what an HV row implements.
 | VM19.2 | VZ10.1 | VM9.12 | VZ6.17, VZ6.18, VZ6.19 |
 | VM19.3 | VZ10.2 | VM9.13 | VZ6.20 |
 | VM19.4 | VZ10.3 | VM9.14 | VZ6.21 |
-| — (closure) | VZ10.4 | VM6.11 | VZ3.17, VZ3.18, VZ3.19 |
-| VM6.12 | VZ3.20 | VM6.13 | VZ3.21 |
-| MM6.1 (Odo memory plan) | VZ3.22, VZ3.23 | MM2.5 (Odo memory plan) | VZ3.24 |
+| — (closure) | VZ10.4 | VM6.11 | VZ5.17, VZ5.18, VZ5.19 |
+| VM6.12 | VZ5.20 | VM6.13 | VZ5.21 |
+| MM6.1 (Odo memory plan) | VZ5.22, VZ5.23 | MM2.5 (Odo memory plan) | VZ5.24 |
 | VM7.3 (register coverage) | VZ4.5 | VM4.9, VM17 | VZ7.1–VZ7.6 |
 | VM9.9 (Odo D14) | VZ9.1–VZ9.4 | — (Odo's SMMU program, D13) | VZ2.4, VZ8.1–VZ8.20 |
 
@@ -907,9 +946,9 @@ lands; read the right column to find what an HV row implements.
 |-------|------|-----------|
 | VZ1 The kernel resident at EL2 | 11 | VM5.1–VM5.9, VM4.8's pin, X6 |
 | VZ2 The interface | 4 | VM5.10, and VZ2.4 for VZ7 and VZ8 |
-| VZ3 Guest address spaces | 24 | VM6, Odo MM2.5 and MM6.1 |
+| VZ3 Guest address spaces | 16 | VM6.1–VM6.10 |
 | VZ4 The VCPU and the world switch | 19 | VM7 |
-| VZ5 Guest exits, the doorbell, the guest step | 16 | VM8 |
+| VZ5 Guest exits, the doorbell, the guest step; 2 MiB frames, reclaim-if-empty | 24 | VM8, VM6.11–VM6.13, Odo MM2.5 and MM6.1 |
 | VZ6 Virtual interrupts and time, closure | 21 | VM9 |
 | VZ7 Device memory access confined without an SMMU | 6 | VM4.9, VM17 |
 | VZ8 Device memory access confined by an SMMU | 20 | — (D13; VZ2.4 is counted in VZ2) |
@@ -921,7 +960,7 @@ lands; read the right column to find what an HV row implements.
 
 1. **Facts.** `exceptionLevelFromSpsr` no longer exists and `ExceptionLevel`
    has no reader (F2); seLe4n's next label is 67, not 57 (F4); seLe4n pins
-   rpi5_machine at `88494fd`, not `7128b02` (F12).
+   rpi5_machine at `6c97138`, past Odo's baseline `7128b02` (F12).
 2. **The PSCI conduit row stays open** (F7). Odo's VM5.6 closes it, but its
    remainder is the EL1 entry, which WS-BP BP8 owns; VZ1.8 makes the EL2
    conduit a boot fact.
@@ -937,9 +976,10 @@ lands; read the right column to find what an HV row implements.
    VM9.2), so the injection is written once over the bounded set.
 8. **No row larger than a week.** Odo's L rows are split (the owner's rule),
    which is why the kernel side has more rows than Odo's 60.
-9. **2 MiB frames come before the first guest** (VZ3.17–VZ3.21), in five rows
-   to Odo's three (VM6.11–VM6.13), after the 4 KiB path is live so that each
-   row changes one thing.
+9. **2 MiB frames come before the first Linux guest** (VZ5.17–VZ5.21), in five
+   rows to Odo's three (VM6.11–VM6.13), after the first guest exit (Odo M2) so
+   that M2 does not wait on them and each row changes one thing; Odo's first
+   Linux guest also needs VZ6, which follows them (Odo X8).
 10. **Guest memory is a frame mode** (P4), reusing per-frame W^X's sticky
     mode rather than a new record.
 11. **X6 is a row, X2 is debt.** VZ1.1 builds the runtime crate and may land
@@ -951,10 +991,10 @@ lands; read the right column to find what an HV row implements.
     per-VCPU deadline and the bounded, priority-ordered overflow set; the
     prompt wins (Odo's own VM9.6 and VM9.3 already have both).
 14. **Rows beyond Odo's plan, from the ranking of seL4's known limitations
-    (2026-12-24)**: reclaim-if-empty for the grant core's merges (VZ3.22,
-    VZ3.23), the object-capacity measurement (VZ3.24), register-set
+    (2026-12-24)**: reclaim-if-empty for the grant core's merges (VZ5.22,
+    VZ5.23), the object-capacity measurement (VZ5.24), register-set
     completeness (VZ4.5), device memory access confined without an SMMU (VZ7)
-    and domains on their own cores (VZ9). VZ3.20 now takes seL4's clearing
+    and domains on their own cores (VZ9). VZ5.20 now takes seL4's clearing
     at reset instead of weighing it.
 15. **The SMMU phase is not in Odo's plan** (D13). Odo holds the SMMU in a
     user program with odo-drive's driver until VZ8 lands; VZ8 moves that
