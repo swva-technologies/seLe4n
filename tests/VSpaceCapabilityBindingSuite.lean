@@ -3094,8 +3094,8 @@ private def runThreadFinaliseChecks : IO Unit := do
         | .ok st2 => do
           assertBool s!"deleting the {name}'s last capability finalises it and retires it, and nothing below the untyped's capability names it"
             (!storedAt st2 960 && !recordsChildAt st2 carveUt 960 && (st2.getUntyped? carveUt).isSome)
-          assertBool s!"the finalised {name}'s id carves again"
-            ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)
+          assertBool s!"the finalised {name}'s id carves again, re-issued after its reset"
+            ((carveCallsOf tag 960 12 4 0 st2).isSome)
   -- A thread bound to a notification is unbound from it (seL4's
   -- `unbindNotification`) before it is retired; the notification stays.
   match runAll carveScenario
@@ -3915,9 +3915,9 @@ private def runZombieDeleteChecks : IO Unit := do
       do
         assertBool "the next carve resets the emptied untyped"
           (carveResets stR slotUtRetype)
-        match runAll stR [decodeCarve slotUtRetype notificationTag 971 12] with
-        | .error e => assertBool s!"carving the notification's id again after the reset succeeds (got {repr e})" false
-        | .ok st2 =>
+        match carveCallsOf notificationTag 971 12 4 0 stR with
+        | none => assertBool "carving the notification's id again, re-issued after the reset, succeeds" false
+        | some (_, st2) =>
           assertBool "a notification carved at the retired id inherits no tag"
             (storedAt st2 971 && !(st2.declassificationTaint ep).contains 3)
   -- A carved thread holding the last capability to a carved CNode, its CSpace
