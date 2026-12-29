@@ -41,6 +41,8 @@
 #   LOG_DIR         where each run's serial log is kept (default ~/.local/state/sele4n/rpi5-bench)
 
 set -euo pipefail
+# A failure inside $(...) fails the command that reads it.
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Read by `scripts/boot_log_lib.sh`, which this script sources.
@@ -166,17 +168,19 @@ bench_tree() {
         echo "${RPI5_BENCH_TREE}"
         return
     fi
-    local commit cache script
+    local commit cache file
     commit=$("${SCRIPT_DIR}/setup_rpi5_machine.sh" --commit)
     cache="${XDG_CACHE_HOME:-${HOME}/.cache}/sele4n/rpi5-bench/rpi5_machine-${commit}"
     if [[ ! -s "${cache}/firmware/${BOOT_TREE}" ]]; then
-        mkdir -p "${cache}/scripts"
-        script="${cache}/scripts/firmware"
         echo "rpi5_bench.sh: fetching the device tree through rpi5_machine ${commit}'s scripts/firmware" >&2
-        curl --fail --silent --show-error --location --retry 3 -o "${script}.partial" \
-            "https://raw.githubusercontent.com/swva-technologies/rpi5_machine/${commit}/scripts/firmware"
-        mv "${script}.partial" "${script}"
-        bash "${script}" "${cache}/firmware" "${BOOT_TREE}" >&2
+        # The builder and the one file it reads beside it, at the pinned commit.
+        for file in scripts/firmware tests/guest/linux/mainline.config; do
+            mkdir -p "$(dirname "${cache}/${file}")"
+            curl --fail --silent --show-error --location --retry 3 -o "${cache}/${file}.partial" \
+                "https://raw.githubusercontent.com/swva-technologies/rpi5_machine/${commit}/${file}"
+            mv -f "${cache}/${file}.partial" "${cache}/${file}"
+        done
+        bash "${cache}/scripts/firmware" "${cache}/firmware" "${BOOT_TREE}" >&2
     fi
     echo "${cache}/firmware/${BOOT_TREE}"
 }
