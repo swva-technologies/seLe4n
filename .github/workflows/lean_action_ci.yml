@@ -274,6 +274,19 @@ jobs:
       - name: Run Tier 2 negative-state checks
         run: ./scripts/ci_capture_timing.sh smoke-negative ./scripts/test_tier2_negative.sh
 
+      # The ticket-lock and boot-table oracles build Rust, so this lane needs
+      # the same pinned Rust toolchain as the Rust job.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.94.1
+
+      - name: Run the ticket-lock oracle (deployed Rust lock against the Lean specification)
+        run: ./scripts/ci_capture_timing.sh smoke-ticket-lock ./scripts/test_ticket_lock_oracle.sh
+
+      - name: Run the boot-table oracle (Rust builder against the Lean boot tables, both boards)
+        run: ./scripts/ci_capture_timing.sh smoke-boot-tables ./scripts/test_boot_table_oracle.sh
+
       - name: Upload trace fixture diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -376,30 +389,18 @@ jobs:
         run: ./scripts/test_rust.sh
 
   test-loom-concurrency-model:
-    name: Loom Concurrency Model (deployed RwLock)
+    name: Loom Concurrency Model (remote stall)
     runs-on: ubuntu-24.04
 
-    # WS-RR RR6.20: the plan's D-5 acceptance gate lists "`cfg(loom)`
-    # exhaustive-interleaving runs pass on op-sequences of length <= 4",
-    # and until this job existed nothing ran it.  A `loom`
-    # dev-dependency on its own explores nothing — loom instruments its
-    # own atomic types, and `queued_rw_lock.rs` imported
-    # `core::sync::atomic` directly — so the gate was satisfiable by a
-    # manifest entry.
+    # The remote stall's exhaustive-interleaving models (WS-ZA ZA6.11),
+    # run over the deployed protocol: `remote_stall.rs` selects loom's
+    # atomics under `--cfg loom`.
     #
     # Separate job rather than a step inside `test-rust`: it builds the
     # crate with `RUSTFLAGS='--cfg loom'`, which resolves a different
     # dependency graph and would poison that job's cache.  A failure
-    # here reads as "an interleaving breaks the lock", which is not a
+    # here reads as "an interleaving breaks the protocol", which is not a
     # host test failure.
-    #
-    # Affordable for a per-PR lane: the scenario models are two or three
-    # threads with one waiting thread each; the enumeration is every
-    # unordered pair of the lock's single-lifecycle units (fourteen units,
-    # 105 models, no preemption bound) plus every chained unit against every
-    # unit (48 models, under a stated preemption bound of 3); the whole run
-    # is about seven minutes after the loom compile (re-measured at
-    # PR #890 review round 5).
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -425,7 +426,7 @@ jobs:
             ${{ runner.os }}-cargo-loom-
 
       - name: Run the loom exhaustive-interleaving gate
-        run: ./scripts/test_loom_queued_rw_lock.sh
+        run: ./scripts/test_loom_remote_stall.sh
 
   test-aarch64-cross:
     name: aarch64 Cross Build

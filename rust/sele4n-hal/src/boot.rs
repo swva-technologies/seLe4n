@@ -25,7 +25,7 @@
 //!          bounded window, or the system halts (WS-BP BP6.3)
 
 /// Kernel version string — matches Lean lakefile.toml version.
-const KERNEL_VERSION: &str = "0.38.7";
+const KERNEL_VERSION: &str = "0.38.8";
 
 /// **PR #889 review round 21**: how many PEs the linked Lean kernel declares.
 ///
@@ -506,6 +506,12 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // online by default once the kernel state is installed; an operator opts
     // out with `smp_enabled=false`.
     // -----------------------------------------------------------------------
+    // The Lean-linked image reads no command line: its two options could
+    // only halt the boot at the Phase-7 topology refusal below, and Lean
+    // parses the device tree itself.  It brings up every PE.
+    #[cfg(feature = "hw_target")]
+    let cmdline_cfg = crate::cmdline::CmdlineConfig::default();
+    #[cfg(not(feature = "hw_target"))]
     let cmdline_cfg = crate::cmdline::parse_cmdline_from_dtb(dtb_ptr);
     crate::kprintln!(
         "[boot] cmdline parsed: smp_enabled=",
@@ -870,7 +876,7 @@ mod tests {
         // update this test in lockstep with `lakefile.toml`.
         // `scripts/check_version_sync.sh` (Tier 0) provides the
         // canonical drift check; this test is the local pin.
-        assert_eq!(KERNEL_VERSION, "0.38.7");
+        assert_eq!(KERNEL_VERSION, "0.38.8");
     }
 
     /// PR #889 review round 21: the declared PE count this handoff enforces is

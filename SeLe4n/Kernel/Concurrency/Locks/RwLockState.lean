@@ -72,12 +72,12 @@ lock at the operational-semantics level:
 * `waiters` — the FIFO queue of cores blocked waiting for the lock,
   each tagged with their requested access mode.  Used for FIFO
   admission ordering (`rwLock_fifo_admission`) and writer-starvation
-  freedom (`rwLock_no_writer_starvation`).  The **deployed** Rust lock
-  represents this queue: `queued_rw_lock::QueuedRwLock` is a ticket
-  protocol, and `queuedSim` (WS-RR RR6.6) relates `waiters` to the
-  half-open ticket interval `[now_serving, next_ticket)` in order, so
-  FIFO admission is a theorem of the implementation
-  (`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).
+  freedom (`rwLock_no_writer_starvation`).  The queued lock design
+  represents this queue as a ticket protocol, and `queuedSim` (WS-RR
+  RR6.6) relates `waiters` to the half-open ticket interval
+  `[now_serving, next_ticket)` in order, so FIFO admission is a theorem
+  of that design (`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).
+  The design has no implementation; the kernel takes no reader-writer lock.
 
 `Inhabited` is derived (every field has `Inhabited` — `Option` via
 `none`, `List` via `[]`).  Per WS-SM SM3.A audit-pass-5, the

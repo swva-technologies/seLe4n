@@ -333,18 +333,6 @@ pub fn all_acked_for_round_in_slice(
 // Production accessors over the global SHOOTDOWN_ACK array
 // ============================================================================
 
-/// **WS-SM SM7.F.3**: acknowledge round generation `gen` for the given
-/// core in [`SHOOTDOWN_ACK`].
-///
-/// Called by a target core's `.tlbShootdownReq` SGI handler (SM7.B.3)
-/// only *after* the invalidations for `gen` have retired locally — the
-/// release edge of the SM7.B.4 release-acquire pairing.  Panics on
-/// out-of-range `core_id` (fail-closed; see [`ack_round_in_slice`]).
-#[inline]
-pub fn ack_round(core_id: usize, gen: u64) {
-    ack_round_in_slice(&SHOOTDOWN_ACK, core_id, gen);
-}
-
 /// **WS-SM SM7.F.3**: acquire-load the highest round generation the
 /// given core has acknowledged.  Panics on out-of-range `core_id`
 /// (fail-closed).

@@ -4540,7 +4540,7 @@ run_check "INVARIANT" rg -n -U 'pub fn note_locked_entry_in\(epochs: &CoreEpochs
 run_check "INVARIANT" rg -n -U 'StallOutcome::NotAtUser \| crate::remote_stall::StallOutcome::Left\n        \) \{\n            crate::remote_stall::record_pending_save\(executing as usize, core_id as usize\);' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n    let waited = crate::remote_stall::await_remote_saves_in\(\n        &crate::remote_stall::SAVE_EPOCH,\n        &crate::remote_stall::PENDING_SAVES,\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -U '    loop \{\n([ \t]*(//[^\n]*)?\n)*        if requested\n            \.get\(core\)\n            \.is_some_and\(\|r\| r\.load\(Ordering::SeqCst\)\)\n        \{\n            serve_request\(core\);\n        \}\n        if saves_met\(epochs, row\) \{' rust/sele4n-hal/src/remote_stall.rs
-run_check "INVARIANT" rg -n 'cargo test -p sele4n-hal --lib remote_stall::loom_model -- --test-threads=1' scripts/test_loom_queued_rw_lock.sh
+run_check "INVARIANT" rg -n 'cargo test -p sele4n-hal --lib remote_stall::loom_model -- --test-threads=1' scripts/test_loom_remote_stall.sh
 run_check "INVARIANT" rg -n '^noncomputable def stallsOn \(decided : SeLe4n\.WordVec numCores\) \(e : CoreId\)' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem stallsOn_of_taken($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^structure RemoteSaveObligation \(e d : CoreId\)' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/RemoteSave.lean
@@ -5637,19 +5637,11 @@ run_negative_check "INVARIANT" rg -n '^RETURN_TYPE_OVERRIDES' scripts/check_kern
 # calls returns what the compiler declared -- a `BaseIO Unit` binding returns
 # `lean_box(0)` -- and the gate checks the HAL-PROVIDED direction too.
 run_check "INVARIANT" rg -n '^pub fn base_io_unit\(\) -> Obj \{$' rust/sele4n-lean-runtime/src/lib.rs
-run_check "INVARIANT" rg -U -n '^pub extern "C" fn cache_ic_iallu\(\) -> crate::lean_runtime::Obj \{\n    crate::cache::ic_iallu\(\);\n    crate::lean_runtime::base_io_unit\(\)\n\}$' rust/sele4n-hal/src/ffi.rs
+run_check "INVARIANT" rg -U -n '^pub extern "C" fn ffi_timer_advance_tick_count\(\) -> crate::lean_runtime::Obj \{\n    let _ = crate::timer::increment_tick_count\(\);\n    crate::lean_runtime::base_io_unit\(\)\n\}$' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^    provided_mismatches = provided_signature_violations\(hal_definitions, extern_prototypes\)$' scripts/check_kernel_entry_exports.py
 run_check "INVARIANT" rg -n '^def exportResultViolation \(n : Name\) \(ty : Expr\) : MetaM \(Option String\) :=$' SeLe4n/Testing/ExportCommitDisciplineCensus.lean
 run_check "INVARIANT" rg -n 'for n in \[..exportResultWitnessBoxed, ..exportResultWitnessPureBoxed, ..exportResultWitnessIO\] do' SeLe4n/Testing/ExportCommitDisciplineCensus.lean
 run_check "INVARIANT" rg -n '^    signature_mismatches = signature_violations\(hal_functions, prototypes, exports\)$' scripts/check_kernel_entry_exports.py
-# PR #892 review round 2: the FIFO stress test's round count rounds UP, so an
-# acquisition override below the thread count cannot make every worker loop
-# run zero times and the test pass on the lock's initial state.
-run_check "INVARIANT" rg -n 'fn fifo_rounds\(acquisitions: usize, threads: usize\) -> usize \{' rust/sele4n-hal/src/queued_rw_lock.rs
-run_check "INVARIANT" rg -n 'acquisitions\.div_ceil\(threads\)' rust/sele4n-hal/src/queued_rw_lock.rs
-run_check "INVARIANT" rg -n 'let rounds = fifo_rounds\(fifo_acquisitions\(\), THREADS\);' rust/sele4n-hal/src/queued_rw_lock.rs
-# NEGATIVE: the truncating division the finding named.
-run_negative_check "INVARIANT" rg -n 'let rounds = fifo_acquisitions\(\) / THREADS;' rust/sele4n-hal/src/queued_rw_lock.rs
 # The neighbour clauses are the half an under-stated hypothesis would drop, so
 # the label predicate must quantify over the removed thread's own queue links
 # rather than over the endpoint and the thread alone.
@@ -6492,10 +6484,7 @@ run_check "INVARIANT" bash -c "test -x scripts/test_qemu_smp_shootdown.sh"
 run_check "INVARIANT" rg -n 'test_qemu_smp_shootdown\.sh' scripts/test_tier4_smp_bootcheck.sh
 run_check "INVARIANT" rg -n '^theorem shootdownRoundFor_restores_quiescent($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^private def runLaneChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
-run_check "INVARIANT" rg -n '^pub extern "C" fn ffi_shootdown_ack_round' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^pub extern "C" fn ffi_shootdown_self_service_round' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n 'extern "ffi_shootdown_ack_round"' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n '^(noncomputable )?def shootdownAckRound($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem shootdownAck_ffi_core_in_range($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 # WS-SM SM7.B debt-closure cut — per-descriptor handler operand mailbox
 # (debt (1)): the Rust seqlock mailbox + publish/snapshot/retire primitives,
@@ -7135,13 +7124,11 @@ run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdownAndIcacheBroad
 run_check "INVARIANT" rg -n 'vspaceUnmapPageWithShootdownAndIcacheBroadcast' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 # SM7.D FFI + Rust HAL realisation (broadcast primitives + fail-closed decode).
-run_check "INVARIANT" rg -n '^opaque ffiIcIalluIs($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^noncomputable def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^pub fn ic_ivau' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub fn ic_invalidate_all_inner_shareable' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub const fn decode_icache_invalidation' rust/sele4n-hal/src/cache.rs
-run_check "INVARIANT" rg -n '^pub extern "C" fn cache_ic_ialluis' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -U -n '^pub extern "C" fn cache_ic_maintenance\(\n    op_tag: u32,\n    addr: u64,\n    size: u64,\n\) -> crate::lean_runtime::Obj \{$' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance : UInt32 → UInt64 → UInt64 → BaseIO Unit' SeLe4n/Platform/FFI.lean
 # SM7.D suite registration (Tier-2 runner + lakefile executable).
@@ -13449,43 +13436,11 @@ run_check "INVARIANT" rg -n '^theorem embeddedIdentitiesMatchSlots_iff ' SeLe4n/
 run_check "INVARIANT" rg -n '\(d\) CONTROL: a SchedContext at the sentinel id fails the predicate at the slot' tests/SmpIpcSuite.lean
 
 # ---------------------------------------------------------------------------
-# WS-RR RR8.15 (`v0.35.186`): the Tier 5 gate's central comparison DECIDES.
+# WS-RR RR8.15 (`v0.35.186`): a `grep -c ... || <default>` count is two lines
+# on a clean run (`grep -c` prints `0` *and exits 1*), so an integer comparison
+# on it dies and the gate takes whichever arm the failing `[` picks.  The
+# Tier 5 lock-oracle gate where it was found is gone with the queued lock.
 #
-# It read its mismatch count as `grep -c ... || <default>`, and on a CLEAN run
-# `grep -c` prints `0` *and exits 1* -- so the fallback fired, the variable held
-# two lines, the integer comparison died with `integer expression expected`, and
-# the gate took the else arm and printed PASS.  The one comparison the whole
-# gate exists for agreed with the truth by accident of which arm the failing
-# `[` takes, and an UNREADABLE log answered exactly as a clean one.
-#
-# Found by RUNNING the gate for the RR8.15 hand-off check rather than by reading
-# it: the shell's own error line was the only evidence, and it sat above a PASS.
-# ---------------------------------------------------------------------------
-
-# `grep`'s status is captured rather than discarded...
-# The patterns below are single-quoted on purpose: they must match the literal
-# `$grep_rc` / `$EXCLUDED_LOG` / `$MISMATCH_LOG` the gate's source spells, not
-# this shell's expansion of them.
-# shellcheck disable=SC2016
-run_check "INVARIANT" rg -F -n ') || grep_rc=$?' scripts/test_tier5_cross_language.sh
-# ...and a status above 1 -- an I/O failure rather than "no matches" -- is a
-# named gate failure.  "Could not read" and "read and clean" must never produce
-# the same verdict.  Mutation: widen the test to `-gt 0`, or drop the branch.
-# shellcheck disable=SC2016
-run_check "INVARIANT" rg -F -n 'if [ "$grep_rc" -gt 1 ]; then' scripts/test_tier5_cross_language.sh
-# The same rule at the exclusion count: an unreadable log is refused, never read
-# as "nothing was excluded".  Mutation: restore the defaulting read below.
-# shellcheck disable=SC2016
-run_check "INVARIANT" rg -F -n 'if [ ! -r "$EXCLUDED_LOG" ]; then' scripts/test_tier5_cross_language.sh
-# NEGATIVE: and neither defaulting read may come back.  Scoped to the retired
-# EXPRESSION rather than to the `|| echo 0` idiom, because the comment above the
-# fix quotes that idiom in order to explain it and a `.sh` file is read raw --
-# contorting the prose to satisfy the scanner is what this project forbids.
-# Mutation: restore either assignment.
-# shellcheck disable=SC2016
-run_negative_check "INVARIANT" rg -F -n '"$MISMATCH_LOG" 2>/dev/null || echo 0)' scripts/test_tier5_cross_language.sh
-# shellcheck disable=SC2016
-run_negative_check "INVARIANT" rg -F -n 'excluded=$(wc -l < "$EXCLUDED_LOG" 2>/dev/null || echo 0)' scripts/test_tier5_cross_language.sh
 # NEGATIVE, tree-wide: and no FIFTH asker of the idiom.  `grep -c` prints its
 # count on the failing path too, so ANY `|| <something that prints>` appends a
 # second line -- the sweep off the Tier 5 gate found three more sites
@@ -13807,14 +13762,6 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 # Its Lean surface is the section `RwLockExecution` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
-# WS-SM SM2.D — LockBridge typed FFI wrapper + RAII combinator surface
-# anchors.  Covers every public symbol exported by
-# `Kernel.Concurrency.LockBridge` so a regression on the typed handle
-# carriers, FFI pass-through wrappers, RAII combinators, or marker
-# theorems fails the surface check.
-# Its Lean surface is the section `LockBridge` of tests/InvariantSurfaceChecks.lean,
-# which this tier builds at its start.
-
 # WS-SM SM2.D.7 — Lock-primitive theorem aggregator surface anchors.
 # Covers the 22-theorem inventory + per-category counts + Nodup
 # witnesses.
@@ -13838,11 +13785,11 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 # Its Lean surface is the section `TicketLockRefinement` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
-# The refinement bridge of the DEPLOYED queued lock.
-# `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`, so this covers the lock the
-# kernel actually runs.  `queuedSim` relates the holder words and what the
-# FIFO spec is about — the abstract `waiters` list against the half-open
-# ticket interval, in order.
+# The refinement bridge of the queued reader-writer lock DESIGN MODEL (no
+# implementation: the kernel's one lock is the ticket lock above).
+# `queuedSim` relates the modelled holder words and what the FIFO spec is
+# about — the abstract `waiters` list against the half-open ticket
+# interval, in order.
 # Its Lean surface is the section `QueuedRwLockRefinement` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 

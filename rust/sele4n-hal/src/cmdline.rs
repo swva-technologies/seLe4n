@@ -18,15 +18,17 @@
 //! | `smp_enabled`   | bool   | `true`  | Enable SMP secondary-core bring-up.      |
 //! | `smp_max_cores` | usize  | 4       | Upper bound on cores to bring up [0..4]. |
 //!
-//! **On the Lean-linked image both options can only halt the boot** (the
-//! v0.36.2 audit): since WS-BP BP6 the boot core's Phase 7 refuses the
-//! topology unless every PE the linked kernel declares — four on the RPi5
-//! (`boot::LEAN_DECLARED_CORE_COUNT`) — serves the kernel within the bounded
-//! window, so `smp_enabled=false` or `smp_max_cores` below four halts the
-//! system rather than booting fewer PEs.  A narrower machine is a binding with
-//! a smaller `coreCount`, never a command line.  The two options remain a
-//! partial bring-up on the HAL-only image, which links no Lean kernel and
-//! never reaches that refusal.
+//! **The Lean-linked image reads no command line** (since v0.38.8).  There
+//! both options could only halt the boot (the v0.36.2 audit): the boot core's
+//! Phase 7 refuses the topology unless every PE the linked kernel declares
+//! serves the kernel within the bounded window, so `smp_enabled=false` or a
+//! low `smp_max_cores` halted the system rather than booting fewer PEs.  So
+//! that image takes [`CmdlineConfig::default`] and links neither this parser
+//! nor the structure-block walker; it keeps only the header check behind
+//! [`dtb_blob_from_ptr`].  The two options remain a partial bring-up on the
+//! HAL-only image, which links no Lean kernel and never reaches that refusal,
+//! and the Lean initialization refusal probe reads its mode from the command
+//! line.
 //!
 //! `smp_enabled` defaults to `true`: SM5.I serialised kernel entry at
 //! v0.32.142, which is the condition maintainer decision #7 attaches to
@@ -149,11 +151,16 @@ pub const MAX_DTB_SIZE: usize = 2 * 1024 * 1024;
 /// that don't pass a DTB).
 const FDT_MAGIC: u32 = 0xD00D_FEED;
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-SM SM1.D.1**: FDT structure block tokens (Devicetree Spec v0.4 §5.4.1).
 const FDT_BEGIN_NODE: u32 = 0x0000_0001;
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 const FDT_END_NODE: u32 = 0x0000_0002;
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 const FDT_PROP: u32 = 0x0000_0003;
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 const FDT_NOP: u32 = 0x0000_0004;
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 const FDT_END: u32 = 0x0000_0009;
 
 /// **WS-SM SM1.D.1**: Header size in bytes per Devicetree Spec v0.4 §5.2.
@@ -171,6 +178,7 @@ const FDT_HEADER_SIZE: usize = 40;
 /// answer one question.
 const FDT_MINIMUM_VERSION: u32 = 17;
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-BP BP0.1**: the longest node or property name, in bytes and not
 /// counting its terminator, that this parser reads.
 ///
@@ -190,6 +198,7 @@ const FDT_MAX_NAME_LEN: usize = 255;
 // cannot run out before the block does.  A fixed figure could only ever refuse
 // a large, well-formed device tree.
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-SM SM1.D.1**: Maximum nesting depth for DTB nodes.
 ///
 /// Production DTBs don't nest beyond ~6 levels.  This bound prevents
@@ -318,6 +327,7 @@ impl Default for CmdlineConfig {
 /// - Empty value (`smp_enabled=`) → keeps default.
 ///
 /// The parser never panics on user input.
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 pub fn parse_cmdline(s: &str) -> CmdlineConfig {
     let mut cfg = CmdlineConfig::default();
     for token in s.split_ascii_whitespace() {
@@ -338,6 +348,7 @@ pub fn parse_cmdline(s: &str) -> CmdlineConfig {
 /// future "stream parser" (reading bootargs lazily from the DTB) can
 /// reuse the per-token discipline.  Side effect only — returns nothing
 /// and silently ignores unrecognised tokens.
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 fn parse_token_into(token: &str, cfg: &mut CmdlineConfig) {
     // `split_once` rather than indexing at `find`'s offset: it cannot panic,
     // so the image carries no string-slicing failure path (and with it none
@@ -381,6 +392,7 @@ fn parse_token_into(token: &str, cfg: &mut CmdlineConfig) {
 /// The kernel command line is a one-line bootloader-provided string
 /// without escape semantics; if escape support is ever needed, this
 /// function is the place to add it.
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 fn trim_matching_quotes(s: &str) -> &str {
     // A lone quote is not a quoted value: `"` strips to nothing at the front
     // and then has no closing quote, so it is returned whole.
@@ -399,6 +411,7 @@ fn trim_matching_quotes(s: &str) -> &str {
 ///
 /// Returns `None` on any unrecognised value (the caller falls back to
 /// the default).
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 fn parse_bool(s: &str) -> Option<bool> {
     match s {
         "true" | "1" | "yes" | "on" => Some(true),
@@ -620,6 +633,7 @@ fn validate_fdt_header(hdr: &FdtHeader) -> bool {
     true
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-SM SM1.D.1**: Look up a string in the FDT strings block by
 /// its offset.
 ///
@@ -653,6 +667,7 @@ fn lookup_fdt_string(
     Some(&slice[..null_idx])
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-SM SM1.D.1**: Read a null-terminated string from the DTB
 /// structure block at the given offset, returning the byte slice and
 /// the offset past the terminator (padded to 4 bytes per Spec §5.4).
@@ -682,6 +697,7 @@ fn read_node_name(blob: &[u8], offset: usize) -> Option<(&[u8], usize)> {
     Some((name, next_offset))
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-BP BP0.1**: a blob whose header validates and whose declared blocks
 /// lie inside it — the Rust counterpart of the Lean parser's `FdtBlob.of?`.
 ///
@@ -696,6 +712,7 @@ struct FdtLayout {
     strings_size: usize,
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 fn fdt_layout(blob: &[u8]) -> Option<FdtLayout> {
     let hdr = parse_fdt_header(blob)?;
     if !validate_fdt_header(&hdr) {
@@ -720,6 +737,7 @@ fn fdt_layout(blob: &[u8]) -> Option<FdtLayout> {
     })
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-BP BP0.1**: how many tokens a walk of the declared structure block can
 /// take.  Every token is at least four bytes and every step advances the
 /// offset, so this bound is never reached by a walk that is still inside the
@@ -730,6 +748,7 @@ fn fdt_token_bound(layout: &FdtLayout) -> usize {
     (layout.struct_end - layout.struct_start) / 4 + 1
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// The token at `offset`, refused unless it lies wholly inside the block.
 fn fdt_struct_token(blob: &[u8], layout: &FdtLayout, offset: usize) -> Option<u32> {
     if offset < layout.struct_start || offset.checked_add(4)? > layout.struct_end {
@@ -738,6 +757,7 @@ fn fdt_struct_token(blob: &[u8], layout: &FdtLayout, offset: usize) -> Option<u3
     read_be_u32(blob, offset)
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// A node name at `offset` (just past its `FDT_BEGIN_NODE`), with the offset of
 /// the next token: refused when the name is longer than [`FDT_MAX_NAME_LEN`] or
 /// its padded end leaves the structure block.
@@ -753,6 +773,7 @@ fn fdt_struct_node_name<'a>(
     Some((name, next))
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// The property at `offset` (its `FDT_PROP` token): its name and the offset of
 /// the next token.  Refused when the value leaves the structure block, or the
 /// name is not a terminated string of at most [`FDT_MAX_NAME_LEN`] bytes inside
@@ -777,6 +798,7 @@ fn fdt_struct_property<'a>(
     Some((name, value_start.checked_add(padded)?))
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// The offset just past the `FDT_END_NODE` that closes the node whose
 /// `FDT_BEGIN_NODE` is at `offset`.  Only called over a prefix
 /// [`fdt_structure_check`] has already walked, so every token is known good;
@@ -806,6 +828,7 @@ fn fdt_node_end(blob: &[u8], layout: &FdtLayout, offset: usize) -> Option<usize>
     None
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// Does a sibling that begins in `[start, stop)` carry `name`?  Between one
 /// child and the next a node holds only siblings and `FDT_NOP`s, since a
 /// property after a child is refused before a later sibling is reached.
@@ -835,6 +858,7 @@ fn fdt_sibling_named(
     None
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// Does a property that begins in `[start, stop)` carry `name`?  A node's
 /// properties are contiguous up to its first child, NOPs aside.
 fn fdt_property_named(
@@ -864,6 +888,7 @@ fn fdt_property_named(
     None
 }
 
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 /// **WS-BP BP0.1**: is the structure block one the Lean parser
 /// (`parseFdtNodes` then `fdtRoot?`) would read whole?  `Some(())` if so.
 ///
@@ -987,6 +1012,7 @@ fn fdt_structure_check(blob: &[u8], layout: &FdtLayout) -> Option<()> {
 /// every blob the Lean parser refuses.  **It runs with translation on**: Phase 5
 /// is after `mmu::init_mmu`, which checked that the reader's window
 /// (`mmu::dtb_window`) lies in the RAM the boot map covers (WS-BP BP2.6).
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 fn find_bootargs_in_dtb(blob: &[u8]) -> Option<&[u8]> {
     let layout = fdt_layout(blob)?;
     fdt_structure_check(blob, &layout)?;
@@ -1146,6 +1172,7 @@ fn find_bootargs_in_dtb(blob: &[u8]) -> Option<&[u8]> {
 /// (cargo test) implementation handles `dtb_ptr == 0` directly and
 /// returns empty for any non-null pointer (we cannot synthesise a
 /// safe DTB pointer on host).
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 pub fn extract_bootargs_into(dtb_ptr: u64, buffer: &mut [u8]) -> &str {
     #[cfg(target_arch = "aarch64")]
     let result = {
@@ -1242,6 +1269,7 @@ pub(crate) unsafe fn dtb_blob_from_ptr<'a>(dtb_ptr: u64) -> Option<&'a [u8]> {
 ///
 /// Returns `""` on any failure (no DTB, no bootargs, malformed bytes,
 /// buffer too small).
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 fn bootargs_to_buffer<'b>(blob: &[u8], buffer: &'b mut [u8]) -> &'b str {
     let value = match find_bootargs_in_dtb(blob) {
         Some(v) => v,
@@ -1279,6 +1307,7 @@ fn bootargs_to_buffer<'b>(blob: &[u8], buffer: &'b mut [u8]) -> &'b str {
 ///
 /// This is the function `rust_boot_main` Phase 5 calls; it hides the
 /// buffer-management discipline from the caller.
+#[cfg(any(not(feature = "hw_target"), feature = "lean_init_refusal_probe", test))]
 pub fn parse_cmdline_from_dtb(dtb_ptr: u64) -> CmdlineConfig {
     let mut buffer = [0u8; MAX_BOOTARGS_LEN];
     let bootargs = extract_bootargs_into(dtb_ptr, &mut buffer);

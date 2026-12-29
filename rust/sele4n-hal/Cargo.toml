@@ -32,8 +32,8 @@ sele4n-abi = { path = "../sele4n-abi" }
 
 # WS-RR RR6.20: `loom` is a **cfg-conditional** dependency, not a plain
 # dev-dependency.  It is pulled in only when the crate is compiled with
-# `RUSTFLAGS='--cfg loom'`, which is how `scripts/test_loom_queued_rw_lock.sh`
-# runs the exhaustive-interleaving model over `queued_rw_lock.rs`.  A
+# `RUSTFLAGS='--cfg loom'`, which is how `scripts/test_loom_remote_stall.sh`
+# runs the exhaustive-interleaving model over `remote_stall.rs`.  A
 # normal `cargo build`, `cargo test`, `cargo clippy` or the bare-metal
 # cross build resolves no `loom` at all, so the kernel's trusted
 # computing base is unchanged and `Cargo.lock`'s runtime graph does not
@@ -48,9 +48,9 @@ loom = "0.7"
 default = []
 hw_target = ["sele4n-lean-runtime/exports"]
 # WS-RR RR1.3: gate for the host-side developer tools that live in this
-# crate but are not kernel code.  `src/bin/rw_lock_oracle.rs` is the
-# Tier-5 cross-language correspondence oracle: it reads an op sequence
-# on stdin and prints the post-state on stdout, so it needs `std` by
+# crate but are not kernel code.  `src/bin/ticket_lock_oracle.rs` is the
+# ticket-lock correspondence oracle: it reads a trace on stdin and
+# prints the lock's state after each op on stdout, so it needs `std` by
 # construction and can never build for `aarch64-unknown-none-softfloat`.
 #
 # Without this gate, `cargo build --target aarch64-unknown-none-softfloat -p
@@ -100,7 +100,7 @@ lean_init_refusal_probe = []
 # `required-features` is the reason this section exists: the bare-metal
 # gate (`--features hw_target`) does not enable `host_tools`, so the
 # oracle is simply not a target of that build.  The host lanes that do
-# need it name it: `scripts/test_tier5_cross_language.sh` passes
+# need it name it: `scripts/test_ticket_lock_oracle.sh` passes
 # `--features host_tools`, and `cargo clippy --all-targets
 # --all-features` in `scripts/test_rust.sh` enables every feature, so
 # the oracle stays linted and cannot rot behind the gate.
@@ -109,8 +109,16 @@ lean_init_refusal_probe = []
 # aarch64 build with `--all-features`.  That would enable `host_tools`
 # and pull a `std` binary into a `no_std` target.
 [[bin]]
-name = "rw_lock_oracle"
-path = "src/bin/rw_lock_oracle.rs"
+name = "ticket_lock_oracle"
+path = "src/bin/ticket_lock_oracle.rs"
+required-features = ["host_tools"]
+
+# The boot-table oracle: the Rust boot-table builder's words for each layout on
+# stdin, which `tests/BootTableOracle.lean` holds to the Lean specification
+# (`scripts/test_boot_table_oracle.sh`).
+[[bin]]
+name = "boot_table_oracle"
+path = "src/bin/boot_table_oracle.rs"
 required-features = ["host_tools"]
 
 # WS-BP BP5.1: the kernel image.  `no_std` / `no_main` on a bare-metal target,

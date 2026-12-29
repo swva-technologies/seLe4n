@@ -191,12 +191,12 @@ third-party MMIO crate, to minimize the runtime attack surface.
 `loom` is declared under `[target.'cfg(loom)'.dependencies]` in
 `rust/sele4n-hal/Cargo.toml`, so Cargo resolves it **only** when the crate is
 compiled with `RUSTFLAGS='--cfg loom'`.  That configuration is set by
-`scripts/test_loom_queued_rw_lock.sh` and by nothing else: a plain
+`scripts/test_loom_remote_stall.sh` and by nothing else: a plain
 `cargo build`, `cargo test`, `cargo clippy`, the `aarch64-unknown-none-softfloat` cross
 build and every kernel image resolve no `loom` at all.  It is therefore
 neither a runtime dependency nor a build-script dependency — it is a
 verification tool that replaces `core::sync::atomic` with its own instrumented
-atomics so the deployed lock's interleavings can be explored exhaustively.
+atomics so the remote stall's interleavings can be explored exhaustively.
 
 It is recorded here anyway, because attribution should not depend on a reader
 knowing which `cfg` a table is keyed on.
@@ -208,7 +208,7 @@ knowing which `cfg` a table is keyed on.
 - **Upstream repository:** <https://github.com/tokio-rs/loom>
 - **Homepage:** <https://github.com/tokio-rs/loom>
 - **Role in seLe4n:** exhaustive bounded-interleaving model checking of
-  `rust/sele4n-hal/src/queued_rw_lock.rs`, the deployed reader-writer lock.
+  `rust/sele4n-hal/src/remote_stall.rs`, the remote-core stall protocol.
 
 **MIT license text (verbatim from the upstream `LICENSE`):**
 

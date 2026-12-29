@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.38.7"
+version = "0.38.8"
 defaultTargets = ["sele4n"]
 
 # Every Lean warning is an error, in every library, test and executable target:
@@ -208,18 +208,26 @@ root = "tests.TicketLockSuite"
 name = "rw_lock_suite"
 root = "tests.RwLockSuite"
 
-# WS-SM SM2.C-defer D-6: Lean-side oracle binary for the Tier-5
-# cross-language correspondence harness.  Reads an op-sequence on stdin
-# (textual wire format), folds `RwLockState.applyOp` over `unheld`, and
-# prints one identity line per state — the writer's core, the sorted
-# reader cores, the queue in order with modes (PR #890 review round 5).
-# Pure Lean; no FFI; the Rust oracle (`cargo run --bin rw_lock_oracle`)
-# is a separate binary that drives both deployed locks in process memory
-# and prints the same lines, read back out of the ticket lock's words.
-# See WS-SM SM2.C-defer §5.6.
+# The Lean half of the ticket-lock oracle: folds `TicketLockState` over a
+# trace on stdin and prints one identity line per state, for
+# `scripts/test_ticket_lock_oracle.sh` to compare with the deployed Rust
+# `TicketLock` driven over the same trace.
 [[lean_exe]]
-name = "rw_lock_oracle"
-root = "tests.Tier5.RwLockOracle"
+name = "ticket_lock_oracle"
+root = "tests.TicketLockOracle"
+
+# The boot-table oracle's Lean half: holds the Rust boot-table builder's words,
+# read on stdin, to `BootTranslation.bootTableWord` (scripts/test_boot_table_oracle.sh).
+[[lean_exe]]
+name = "boot_table_oracle"
+root = "tests.BootTableOracle"
+
+# The boot table seam audit: building it fails unless the code
+# `lean_boot_table_word` reaches is words alone (no allocation, no constant an
+# initializer sets), the seam the HAL calls before Lean is initialized.
+[[lean_exe]]
+name = "boot_translation_audit"
+root = "tests.BootTranslationAudit"
 
 # WS-SM SM2.C-defer D-1..D-4: deferred-completion test suite.
 # Surface anchors + decidable examples + runtime assertions for the
@@ -231,22 +239,12 @@ root = "tests.RwLockDeferredSuite"
 
 # WS-SM SM2.D.6 — Verified-lock-primitive surface anchor suite.
 # Surface anchors + decidable examples + runtime structural
-# assertions for every public symbol exported by `LockBridge`
-# (typed handles, FFI wrappers, RAII combinators) and
-# `LockPrimitives` (22-theorem aggregator + per-category counts).
+# assertions for `LockPrimitives` (theorem aggregator + per-category
+# counts).
 # Tier-3 wired.
 [[lean_exe]]
 name = "smp_surface_anchors"
 root = "tests.SmpSurfaceAnchors"
-
-# WS-SM SM2.D.3 — LockBridge RAII combinator suite.  Focuses on the
-# RAII pattern (acquire-action-release sequencing) plus the smart-
-# constructor round-trips and the peek decoder algebra.  Decidable
-# examples + runtime structural assertions; complements the broader
-# SmpSurfaceAnchors suite by exercising RAII unfolding witnesses.
-[[lean_exe]]
-name = "lock_bridge_suite"
-root = "tests.LockBridgeSuite"
 
 # WS-SM SM3.B — LockSet regression suite.
 # Surface anchors + decidable examples + runtime structural assertions

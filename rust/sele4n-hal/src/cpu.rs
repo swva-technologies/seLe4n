@@ -288,52 +288,6 @@ pub fn sev() {
     }
 }
 
-/// **WS-SM SM1.I.3** (per-core IDLE thread Rust stub): park the calling
-/// core on `wfe` waiting for an event or interrupt.
-///
-/// Lean callers invoke this from a per-core idle TCB context after
-/// completing their scheduling round with no runnable work.  The PE
-/// enters a low-power state and resumes when:
-///
-/// - Another core issues `sev` (e.g., scheduler reschedule SGI fallback,
-///   lock release).
-/// - An IRQ arrives at this PE (timer tick, cross-core SGI, device SPI).
-/// - An asynchronous debug exception or SError fires.
-///
-/// Equivalent to [`wfe`] without a timeout.  Use [`idle_wait_bounded`]
-/// for a bounded variant that returns elapsed counter ticks so a
-/// hand-rolled scheduler can implement a busy-poll fallback should
-/// `wfe` block on a stale wake signal.
-///
-/// # SM5 transition
-///
-/// At SM1.I the Lean kernel does not yet emit calls to this primitive
-/// (per-core idle TCB state is SM5+ work).  Once SM5 lands the
-/// per-core scheduler, the idle TCB body will call this through the
-/// `ffi_idle_wait` FFI export ([`crate::ffi::ffi_idle_wait`]).
-///
-/// # Host (non-aarch64) behaviour
-///
-/// Calls `core::hint::spin_loop` (same as [`wfe`]'s host stub).
-#[inline(always)]
-pub fn idle_wait() {
-    wfe();
-}
-
-/// **WS-SM SM1.I.3** (bounded variant): park the calling core on `wfe`
-/// for at most `max_ticks` counter ticks.
-///
-/// Wrapper around [`wfe_bounded`] with documentation tailored to the
-/// per-core idle path.  Returns the elapsed `CNTPCT_EL0` ticks so a
-/// caller's "did we time out" check can drive a retry or busy-poll
-/// fallback.
-///
-/// On host the stub returns 0.
-#[inline(always)]
-pub fn idle_wait_bounded(max_ticks: u64) -> u64 {
-    wfe_bounded(max_ticks)
-}
-
 /// Wait For Interrupt — hint instruction that places the PE in a low-power
 /// state until an interrupt or debug event occurs.
 ///
@@ -668,37 +622,6 @@ mod tests {
     //   3. Function-pointer coercion succeeds — a future regression that
     //      changed the signature would fail to compile.
     // ========================================================================
-
-    #[test]
-    fn idle_wait_no_panic_on_host() {
-        // Host stub: single spin_loop iteration, returns.
-        idle_wait();
-    }
-
-    #[test]
-    fn idle_wait_bounded_no_panic_on_host() {
-        // Same range of tick budgets as wfe_bounded's tests.
-        let _ = idle_wait_bounded(0);
-        let _ = idle_wait_bounded(1);
-        let _ = idle_wait_bounded(WFE_DEFAULT_TIMEOUT_TICKS);
-    }
-
-    #[test]
-    fn idle_wait_bounded_returns_zero_on_host() {
-        // Host stub returns 0 elapsed ticks deterministically.  This is
-        // the same contract as `wfe_bounded`, so a caller using
-        // `elapsed >= max_ticks` to detect a missed wake sees a
-        // consistent "did not time out" result unless `max_ticks == 0`.
-        assert_eq!(idle_wait_bounded(WFE_DEFAULT_TIMEOUT_TICKS), 0);
-    }
-
-    #[test]
-    fn idle_wait_signatures_pinned() {
-        // ABI pin: a future regression that changed the signatures
-        // (e.g., to `fn idle_wait() -> bool`) would fail to coerce here.
-        let _: fn() = idle_wait;
-        let _: fn(u64) -> u64 = idle_wait_bounded;
-    }
 
     // ========================================================================
     // WS-SM SM1.I.5 — SEV / WFE coordination tests

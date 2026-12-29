@@ -7,12 +7,15 @@
 //!
 //! ## Function groups
 //!
-//! - **Timer** (AG7-A-i): Counter read, timer reprogram
-//! - **GIC** (AG7-A-i): IRQ acknowledge, end-of-interrupt
-//! - **TLB** (AG7-A-ii): Full flush, per-ASID flush, per-VAddr flush
-//! - **MMIO** (AG7-A-ii): 32-bit volatile read/write
-//! - **UART** (AG7-A-ii): Debug character output
-//! - **Interrupts** (AG7-A-ii): Enable/disable interrupt delivery
+//! Only the symbols the compiled Lean kernel links are exported; each is
+//! named in a `@[extern]` declaration that the image's archive references.
+//! They fall into: the commit-coupled tick shadow, sharing-domain TLB and
+//! instruction-cache maintenance, the boot console, the SGI send, the
+//! shootdown round seam, the fatal halt, the boot RAM and region maps, the
+//! syscall return frame, the core id and per-core statistics, the
+//! context-switch record and remote stall, the entry word buffers and user
+//! word capture, the physical-write apply, the translation install, and the
+//! context and FP staging and restore.
 //!
 //! ## Safety
 //!
@@ -75,47 +78,8 @@ compile_error!(
 );
 
 // ============================================================================
-// AG7-A-i: Timer + GIC FFI exports
+// AG7-A-i: Timer FFI export
 // ============================================================================
-
-/// Read the ARM Generic Timer physical counter (CNTPCT_EL0).
-///
-/// Returns the current 64-bit counter value (54 MHz on RPi5).
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTimerReadCounter`
-#[no_mangle]
-pub extern "C" fn ffi_timer_read_counter() -> u64 {
-    crate::timer::read_counter()
-}
-
-/// Reprogram the timer comparator for the next tick interval — re-arm only.
-///
-/// Sets CNTP_CVAL_EL0 = current counter + stored interval.
-///
-/// AI1-C/M-26: global tick accounting is single-path, and its one site is
-/// [`ffi_timer_advance_tick_count`] (below), driven by the Lean entry's
-/// committed clock advance.  This export originally carried the increment
-/// for a Lean-driven accounting flow that never gained a caller; it is
-/// re-arm-only so a second incrementer cannot reappear (the M-26
-/// double-count shape).  It remains exported for a manual re-arm from Lean
-/// should one ever be needed; calling it cannot perturb the tick count.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTimerReprogram`
-#[no_mangle]
-pub extern "C" fn ffi_timer_reprogram() -> crate::lean_runtime::Obj {
-    crate::timer::reprogram_timer();
-    crate::lean_runtime::base_io_unit()
-}
-
-/// Get the current tick count from the timer driver.
-///
-/// Returns the number of committed model-clock advances since boot (see
-/// [`ffi_timer_advance_tick_count`] — the counter shadows the Lean model's
-/// `machine.timer` exactly).
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTimerGetTickCount`
-#[no_mangle]
-pub extern "C" fn ffi_timer_get_tick_count() -> u64 {
-    crate::timer::get_tick_count()
-}
 
 /// Advance the global tick counter by one — the commit-coupled shadow
 /// advance (PR #880 follow-up).
@@ -134,7 +98,7 @@ pub extern "C" fn ffi_timer_get_tick_count() -> u64 {
 ///
 /// This is the sole live-path incrementer of `TICK_COUNT` (AI1-C/M-26
 /// single path, owner relocated from the boot-core ISR invocation);
-/// [`ffi_timer_reprogram`] stays re-arm-only, and
+/// the timer re-arm stays re-arm-only, and
 /// `timer::per_core_timer_tick_isr` no longer touches the counter.
 /// Lock-free (one atomic fetch-add), so calling it from Lean while the
 /// kernel-entry lock is held violates no lock-ordering rule.
@@ -146,64 +110,6 @@ pub extern "C" fn ffi_timer_get_tick_count() -> u64 {
 #[no_mangle]
 pub extern "C" fn ffi_timer_advance_tick_count() -> crate::lean_runtime::Obj {
     let _ = crate::timer::increment_tick_count();
-    crate::lean_runtime::base_io_unit()
-}
-
-/// Acknowledge a pending GIC interrupt (read GICC_IAR).
-///
-/// Returns the INTID (bits [9:0]). The caller must check for spurious
-/// interrupts (INTID >= 1020) before dispatching.
-/// Lean binding: `SeLe4n.Platform.FFI.ffiGicAcknowledge`
-#[no_mangle]
-pub extern "C" fn ffi_gic_acknowledge() -> u32 {
-    crate::gic::acknowledge_irq(crate::gic::GICC_BASE)
-}
-
-/// Signal end-of-interrupt to the GIC (write GICC_EOIR).
-///
-/// Transitions the interrupt from active → inactive, allowing it to
-/// fire again.
-/// Lean binding: `SeLe4n.Platform.FFI.ffiGicEoi`
-#[no_mangle]
-pub extern "C" fn ffi_gic_eoi(intid: u32) -> crate::lean_runtime::Obj {
-    crate::gic::end_of_interrupt(crate::gic::GICC_BASE, intid);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// Check if an interrupt ID is spurious (INTID >= 1020).
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiGicIsSpurious`
-#[no_mangle]
-pub extern "C" fn ffi_gic_is_spurious(intid: u32) -> bool {
-    crate::gic::is_spurious(intid)
-}
-
-// ============================================================================
-// AG7-A-ii: TLB + MMIO + UART + Interrupts FFI exports
-// ============================================================================
-
-/// Flush TLB entries by ASID at EL1 (TLBI ASIDE1 + DSB ISH + ISB).
-///
-/// **Local (non-broadcast) variant**.  Production kernel code under SMP
-/// must use [`ffi_tlbi_for_sharing`] to route through the IS or OS
-/// variant per the platform's `SharingDomain`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTlbiByAsid`
-#[no_mangle]
-pub extern "C" fn ffi_tlbi_by_asid(asid: u16) -> crate::lean_runtime::Obj {
-    crate::tlb::tlbi_aside1(asid);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// Flush TLB entries by virtual address + ASID at EL1 (TLBI VAE1 + DSB ISH + ISB).
-///
-/// **Local (non-broadcast) variant**.  See [`ffi_tlbi_by_asid`] for
-/// SMP usage notes.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTlbiByVaddr`
-#[no_mangle]
-pub extern "C" fn ffi_tlbi_by_vaddr(asid: u16, vaddr: u64) -> crate::lean_runtime::Obj {
-    crate::tlb::tlbi_vae1(asid, vaddr);
     crate::lean_runtime::base_io_unit()
 }
 
@@ -342,50 +248,6 @@ pub extern "C" fn ffi_tlbi_for_sharing(
     crate::lean_runtime::base_io_unit()
 }
 
-/// Read a 32-bit value from an MMIO address using volatile semantics.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiMmioRead32`
-#[no_mangle]
-pub extern "C" fn ffi_mmio_read32(addr: u64) -> u32 {
-    crate::mmio::mmio_read32(addr as usize)
-}
-
-/// Write a 32-bit value to an MMIO address using volatile semantics.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiMmioWrite32`
-#[no_mangle]
-pub extern "C" fn ffi_mmio_write32(addr: u64, val: u32) -> crate::lean_runtime::Obj {
-    crate::mmio::mmio_write32(addr as usize, val);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// Read a 64-bit value from an MMIO address using volatile semantics.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiMmioRead64`
-#[no_mangle]
-pub extern "C" fn ffi_mmio_read64(addr: u64) -> u64 {
-    crate::mmio::mmio_read64(addr as usize)
-}
-
-/// Write a 64-bit value to an MMIO address using volatile semantics.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiMmioWrite64`
-#[no_mangle]
-pub extern "C" fn ffi_mmio_write64(addr: u64, val: u64) -> crate::lean_runtime::Obj {
-    crate::mmio::mmio_write64(addr as usize, val);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// Transmit a single character on the debug UART (PL011).
-///
-/// Blocks until the TX FIFO has space. Used for kernel debug output.
-/// Lean binding: `SeLe4n.Platform.FFI.ffiUartPutc`
-#[no_mangle]
-pub extern "C" fn ffi_uart_putc(c: u8) -> crate::lean_runtime::Obj {
-    crate::uart::boot_puts(&[c]);
-    crate::lean_runtime::base_io_unit()
-}
-
 /// Transmit the bytes of a Lean string on the debug UART (PL011).
 ///
 /// The fail-closed halt's message.  The string is borrowed (`@& String`): it
@@ -404,39 +266,12 @@ pub extern "C" fn ffi_uart_puts(s: crate::lean_runtime::Obj) -> crate::lean_runt
     crate::lean_runtime::base_io_unit()
 }
 
-/// Disable all maskable interrupts (set PSTATE.DAIF = 0b1111).
-///
-/// Returns the previous DAIF value for later restoration.
-/// Lean binding: `SeLe4n.Platform.FFI.ffiDisableInterrupts`
-#[no_mangle]
-pub extern "C" fn ffi_disable_interrupts() -> u64 {
-    crate::interrupts::disable_interrupts()
-}
-
-/// Restore interrupt state from a previously saved DAIF value.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRestoreInterrupts`
-#[no_mangle]
-pub extern "C" fn ffi_restore_interrupts(saved_daif: u64) -> crate::lean_runtime::Obj {
-    crate::interrupts::restore_interrupts(saved_daif);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// Enable IRQ delivery (clear PSTATE.I).
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiEnableInterrupts`
-#[no_mangle]
-pub extern "C" fn ffi_enable_interrupts() -> crate::lean_runtime::Obj {
-    crate::interrupts::enable_irq();
-    crate::lean_runtime::base_io_unit()
-}
-
 // ============================================================================
 // WS-SM SM1.F.6 — SGI primitive FFI exports
 // ============================================================================
 //
-// Three send-SGI variants exposed to Lean.  Each forwards directly to
-// the corresponding `gic::send_sgi*` primitive.  All three emit
+// The send-SGI export Lean calls.  It forwards directly to
+// `gic::send_sgi`, which emits
 // `dsb ish` BEFORE the GICD_SGIR write per SM1.F.8 / ARM ARM B2.7.5,
 // so prior kernel-state writes are observable on every IS-domain PE
 // before the SGI fires on the receiver.
@@ -457,28 +292,6 @@ pub extern "C" fn ffi_enable_interrupts() -> crate::lean_runtime::Obj {
 #[no_mangle]
 pub extern "C" fn ffi_send_sgi(target_mask: u8, intid: u8) -> crate::lean_runtime::Obj {
     crate::gic::send_sgi(target_mask, intid);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM1.F.6**: Send an SGI to the calling core only.
-///
-/// `intid` — SGI INTID (`0..15`).
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiSendSgiToSelf`
-#[no_mangle]
-pub extern "C" fn ffi_send_sgi_to_self(intid: u8) -> crate::lean_runtime::Obj {
-    crate::gic::send_sgi_to_self(intid);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM1.F.6**: Send an SGI to all cores except the caller.
-///
-/// `intid` — SGI INTID (`0..15`).
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiSendSgiToAllButSelf`
-#[no_mangle]
-pub extern "C" fn ffi_send_sgi_to_all_but_self(intid: u8) -> crate::lean_runtime::Obj {
-    crate::gic::send_sgi_to_all_but_self(intid);
     crate::lean_runtime::base_io_unit()
 }
 
@@ -532,22 +345,6 @@ fn shootdown_core_id_checked(core_id: u64, caller: &str) -> usize {
         core_id
     );
     core_id as usize
-}
-
-/// **WS-SM SM7.F.3**: Acknowledge round generation `gen` for the given
-/// core (plan §3.2 step 4c — the target's SGI handler calls this only
-/// after the round's TLBIs have retired locally).  Monotone
-/// (`fetch_max`), so a stale handler can never lower a core's recorded
-/// generation.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiShootdownAckRound`
-#[no_mangle]
-pub extern "C" fn ffi_shootdown_ack_round(core_id: u64, gen: u64) -> crate::lean_runtime::Obj {
-    crate::shootdown::ack_round(
-        shootdown_core_id_checked(core_id, "ffi_shootdown_ack_round"),
-        gen,
-    );
-    crate::lean_runtime::base_io_unit()
 }
 
 /// **WS-SM SM7.B.7 + SM7.F.3**: The cooperative round-lock acquire's
@@ -880,60 +677,6 @@ pub extern "C" fn ffi_current_core_id() -> u64 {
 }
 
 // ============================================================================
-// WS-SM SM1.I.3 — Per-core IDLE thread FFI exports
-// ============================================================================
-//
-// The Lean kernel's per-core idle TCB (SM5+) parks its core via these
-// FFI entry points after completing a scheduling round with no
-// runnable work.  Two variants are exposed:
-//
-//   * `ffi_idle_wait` — unbounded `wfe`.  Returns when any event or
-//     interrupt arrives.
-//   * `ffi_idle_wait_bounded` — bounded `wfe` with a counter-tick
-//     budget.  Returns elapsed ticks so a hand-rolled scheduler can
-//     detect a lost wake (`elapsed >= max_ticks` indicates the timeout
-//     fired without an event).
-//
-// Both wrap the corresponding `cpu::*` primitives.  At SM1.I.3 no Lean
-// caller exists; SM5 wires the per-core idle TCB to these symbols.
-
-/// **WS-SM SM1.I.3**: park the calling core on `wfe` waiting for an
-/// event or interrupt.
-///
-/// Lean callers invoke this from a per-core idle TCB context after
-/// completing their scheduling round with no runnable work.  Returns
-/// when any of:
-///
-/// - Another core issues `sev` (cross-core wake hint).
-/// - An IRQ arrives at this PE (timer tick, cross-core SGI, device SPI).
-/// - An asynchronous debug exception or SError fires.
-///
-/// On host the stub spins once and returns.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiIdleWait`.
-#[no_mangle]
-pub extern "C" fn ffi_idle_wait() -> crate::lean_runtime::Obj {
-    crate::cpu::idle_wait();
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM1.I.3**: bounded variant of [`ffi_idle_wait`].
-///
-/// `max_ticks` — informational budget (see [`crate::cpu::wfe_bounded`]
-/// for the bounded-WFE contract).  Returns elapsed `CNTPCT_EL0` ticks
-/// since the call began, so the caller can detect "did we time out
-/// without seeing an event" via `elapsed >= max_ticks`.
-///
-/// On host the stub returns 0 deterministically (matching the host
-/// behaviour of [`crate::cpu::wfe_bounded`]).
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiIdleWaitBounded`.
-#[no_mangle]
-pub extern "C" fn ffi_idle_wait_bounded(max_ticks: u64) -> u64 {
-    crate::cpu::idle_wait_bounded(max_ticks)
-}
-
-// ============================================================================
 // WS-SM SM1.I.4 — Per-core stats FFI exports
 // ============================================================================
 //
@@ -1018,7 +761,7 @@ pub extern "C" fn ffi_per_core_syscall_count(core_id: u64) -> u64 {
 // the HAL must record which thread each core is now running so the
 // trap-return path and the SM5.C cross-core dispatch loop can resume it.
 // `ffi_switch_to_thread(tid, core_id)` records the per-core current-thread id
-// into `PER_CPU_CURRENT_THREAD[core_id]`; `ffi_per_core_current_thread` reads
+// into `PER_CPU_CURRENT_THREAD[core_id]`; `per_core_current_thread` reads
 // it back.  At SM5.B no Lean caller is wired yet (the per-core scheduler
 // runtime is SM5.C+); the slot + accessors are the seam SM5.C consumes, and
 // the Rust unit tests exercise them directly.
@@ -1039,7 +782,7 @@ pub const NO_CURRENT_THREAD: u64 = u64::MAX;
 /// **Why a separate `AtomicU64` array, not a field in [`crate::per_cpu::PerCpuData`].**
 /// `PerCpuData` is the *owner-accessed* per-CPU block reached via `TPIDR_EL1`:
 /// a core reads/writes only its own slot, non-atomically.  This pointer is
-/// instead **cross-core readable** — `ffi_per_core_current_thread(core_id)`
+/// instead **cross-core readable** — `per_core_current_thread(core_id)`
 /// (and SM5.C's dispatch loop) read *other* cores' current-thread slots, which
 /// would race with the owning core's writes.  A dedicated `AtomicU64` array is
 /// the right structure for cross-core reads; `PerCpuData`'s non-atomic
@@ -1091,9 +834,9 @@ pub extern "C" fn ffi_switch_to_thread(tid: u64, core_id: u64) -> u64 {
 /// that has not had a switch recorded yet.  Same `u64` defense-in-depth bound
 /// check as `ffi_switch_to_thread`.
 ///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiPerCoreCurrentThread`.
-#[no_mangle]
-pub extern "C" fn ffi_per_core_current_thread(core_id: u64) -> u64 {
+/// The register-preservation exerciser reads it to tell which thread a
+/// return resumed; the Lean kernel reads the committed state instead.
+pub fn per_core_current_thread(core_id: u64) -> u64 {
     if core_id >= PER_CPU_CURRENT_THREAD.len() as u64 {
         return NO_CURRENT_THREAD;
     }
@@ -1123,7 +866,7 @@ pub extern "C" fn ffi_stall_if_changed(
 ) -> crate::lean_runtime::Obj {
     let executing = crate::per_cpu::current_core_id_from_tpidr();
     if core_id != executing && core_id < PER_CPU_CURRENT_THREAD.len() as u64 {
-        let decided = crate::remote_stall::recorded_code(ffi_per_core_current_thread(core_id));
+        let decided = crate::remote_stall::recorded_code(per_core_current_thread(core_id));
         let outcome = crate::remote_stall::stall_if_changed_in(
             &crate::remote_stall::AT_USER,
             &crate::remote_stall::STALL_REQUESTED,
@@ -1150,322 +893,6 @@ pub extern "C" fn ffi_stall_if_changed(
             crate::gic::halt_all()
         }
     }
-    crate::lean_runtime::base_io_unit()
-}
-
-// ============================================================================
-// WS-SM SM2.D — Verified-lock FFI exports
-// ============================================================================
-//
-// The Lean kernel reaches the verified TicketLock and RwLock implementations
-// through these FFI symbols.  Each forwards to a helper in `lock_bridge.rs`
-// that decodes the `u64` handle into a static-pool index, performs the
-// underlying lock operation, and updates the SM2.D.4 Relaxed trace counter.
-//
-// Fail-closed contract: every helper panics on a malformed handle.  Under
-// the workspace's `panic = "abort"` setting this halts the kernel cleanly
-// rather than corrupting state — the correct response to a Lean caller that
-// somehow forged a handle (which the typed `TicketLockHandle` / `RwLockHandle`
-// wrappers in `SeLe4n.Kernel.Concurrency.LockBridge` make impossible by
-// construction).
-//
-// The FFI surface intentionally takes raw `u64` handles rather than typed
-// Rust newtypes — the C ABI requires primitive types at the boundary, and
-// the Lean side wraps each value in a typed structure inside the kernel.
-//
-// **Linker-time symmetry** (SM2.D.5): every symbol declared here must have
-// a corresponding `@[extern]` declaration in `SeLe4n/Platform/FFI.lean`.
-// The cross-language check `scripts/check_lock_ffi_symmetry.sh` verifies
-// both sides agree on the symbol list.  A mismatched declaration would
-// produce a link error at the verified-kernel hardware build.
-
-/// **WS-SM SM2.D.1**: get a handle to a static `TicketLock` by pool index.
-///
-/// Returns a `u64` opaque handle.  Panics if `idx >= 4`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTicketLockStaticHandle`.
-#[no_mangle]
-pub extern "C" fn ffi_ticket_lock_static_handle(idx: u64) -> u64 {
-    crate::lock_bridge::ticket_lock_static_handle(idx)
-}
-
-/// **WS-SM SM2.D.1**: acquire the `TicketLock` identified by `handle`.
-///
-/// Returns the captured ticket.  Panics on malformed handle.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTicketLockAcquire`.
-#[no_mangle]
-pub extern "C" fn ffi_ticket_lock_acquire(handle: u64) -> u64 {
-    crate::lock_bridge::ticket_lock_acquire(handle)
-}
-
-/// **WS-SM SM2.D.1**: release the `TicketLock` identified by `handle`.
-///
-/// Panics on malformed handle.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTicketLockRelease`.
-#[no_mangle]
-pub extern "C" fn ffi_ticket_lock_release(handle: u64) -> crate::lean_runtime::Obj {
-    crate::lock_bridge::ticket_lock_release(handle);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM2.D.1**: peek at the `TicketLock`'s holder state.
-///
-/// Returns a packed `u64` with `(next_ticket_low32 << 32) | serving_low32`.
-/// Panics on malformed handle.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTicketLockPeekHolder`.
-#[no_mangle]
-pub extern "C" fn ffi_ticket_lock_peek_holder(handle: u64) -> u64 {
-    crate::lock_bridge::ticket_lock_peek_holder(handle)
-}
-
-/// **WS-SM SM2.D.4**: read the per-slot TicketLock acquire counter.
-///
-/// Panics on malformed handle.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTicketLockAcquireCount`.
-#[no_mangle]
-pub extern "C" fn ffi_ticket_lock_acquire_count(handle: u64) -> u64 {
-    crate::lock_bridge::ticket_lock_acquire_count(handle)
-}
-
-/// **WS-SM SM2.D.4**: read the per-slot TicketLock release counter.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiTicketLockReleaseCount`.
-#[no_mangle]
-pub extern "C" fn ffi_ticket_lock_release_count(handle: u64) -> u64 {
-    crate::lock_bridge::ticket_lock_release_count(handle)
-}
-
-/// **WS-SM SM2.D.2**: get a handle to a static `RwLock` by pool index.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockStaticHandle`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_static_handle(idx: u64) -> u64 {
-    crate::lock_bridge::rw_lock_static_handle(idx)
-}
-
-/// **WS-SM SM2.D.2**: acquire a read lock on the `RwLock` identified by `handle`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockAcquireRead`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_acquire_read(handle: u64) -> crate::lean_runtime::Obj {
-    crate::lock_bridge::rw_lock_acquire_read(handle);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM2.D.2**: release a read lock on the `RwLock` identified by `handle`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockReleaseRead`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_release_read(handle: u64) -> crate::lean_runtime::Obj {
-    crate::lock_bridge::rw_lock_release_read(handle);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-LC LC3.7**: begin a cancellable acquisition on `handle`, in
-/// `mode` (`0` read, `1` write; PR #890 review round 5).
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockEnqueue`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_enqueue(handle: u64, mode: u64) -> u64 {
-    crate::lock_bridge::rw_lock_enqueue(handle, mode)
-}
-
-/// **WS-LC LC3.7**: whether `ticket` is the one `handle` is serving.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockIsServed`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_is_served(handle: u64, ticket: u64) -> u64 {
-    u64::from(crate::lock_bridge::rw_lock_is_served(handle, ticket))
-}
-
-/// **WS-LC LC3.7**: complete a read acquisition begun with
-/// `ffi_rw_lock_enqueue`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockCompleteRead`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_complete_read(handle: u64, ticket: u64) -> crate::lean_runtime::Obj {
-    crate::lock_bridge::rw_lock_complete_read(handle, ticket);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-LC LC3.7**: complete a write acquisition begun with
-/// `ffi_rw_lock_enqueue`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockCompleteWrite`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_complete_write(handle: u64, ticket: u64) -> crate::lean_runtime::Obj {
-    crate::lock_bridge::rw_lock_complete_write(handle, ticket);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-LC LC3.7**: withdraw a request begun with `ffi_rw_lock_enqueue`,
-/// or realise the admission the spec already made of it (PR #890 review
-/// round 5): returns `0` when withdrawn, `1` when the core holds and owes
-/// a release.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockCancel`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_cancel(handle: u64, ticket: u64) -> u64 {
-    crate::lock_bridge::rw_lock_cancel(handle, ticket)
-}
-
-/// **WS-LC LC3.7**: how many withdrawals `handle` has seen.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockCancelCount`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_cancel_count(handle: u64) -> u64 {
-    crate::lock_bridge::rw_lock_cancel_count(handle)
-}
-
-/// **WS-SM SM2.D.2**: acquire a write lock on the `RwLock` identified by `handle`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockAcquireWrite`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_acquire_write(handle: u64) -> crate::lean_runtime::Obj {
-    crate::lock_bridge::rw_lock_acquire_write(handle);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM2.D.2**: release a write lock on the `RwLock` identified by `handle`.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockReleaseWrite`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_release_write(handle: u64) -> crate::lean_runtime::Obj {
-    crate::lock_bridge::rw_lock_release_write(handle);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM2.D.2**: snapshot of the `RwLock` state.
-///
-/// Returns packed `(writer_bit << 63) | reader_count`.  Bit layout
-/// matches the Lean spec's `encodeRwLock` (SM2.C.16).
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockSnapshot`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_snapshot(handle: u64) -> u64 {
-    crate::lock_bridge::rw_lock_snapshot(handle)
-}
-
-/// **WS-SM SM2.D.4**: read the per-slot RwLock acquire-read counter.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockAcquireReadCount`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_acquire_read_count(handle: u64) -> u64 {
-    crate::lock_bridge::rw_lock_acquire_read_count(handle)
-}
-
-/// **WS-SM SM2.D.4**: read the per-slot RwLock release-read counter.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockReleaseReadCount`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_release_read_count(handle: u64) -> u64 {
-    crate::lock_bridge::rw_lock_release_read_count(handle)
-}
-
-/// **WS-SM SM2.D.4**: read the per-slot RwLock acquire-write counter.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockAcquireWriteCount`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_acquire_write_count(handle: u64) -> u64 {
-    crate::lock_bridge::rw_lock_acquire_write_count(handle)
-}
-
-/// **WS-SM SM2.D.4**: read the per-slot RwLock release-write counter.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRwLockReleaseWriteCount`.
-#[no_mangle]
-pub extern "C" fn ffi_rw_lock_release_write_count(handle: u64) -> u64 {
-    crate::lock_bridge::rw_lock_release_write_count(handle)
-}
-
-// ============================================================================
-// AN9-A (DEF-A-M04): Cache + TLB composition FFI witnesses
-// ============================================================================
-
-/// AN9-A.1: Clean a page-table-page range to PoC + emit DSB ISH.
-///
-/// Wraps `cache::clean_pagetable_range`.  The Lean kernel calls this
-/// after writing a page-table descriptor to ensure the hardware
-/// walker sees the new descriptor before any subsequent translation
-/// is attempted.
-///
-/// SAFETY: caller must guarantee `addr..addr+len` is mapped and
-/// inside RAM (cleanable).  The Lean side discharges this via the
-/// `pageTableUpdate_full_coherency` theorem in
-/// `Architecture/TlbCacheComposition.lean`.
-///
-/// **WS-RR RR7.2**: that obligation is now *enforced* rather than asserted.
-/// `DC CVAC` takes a virtual address, the kernel passes a physical one, and the
-/// two coincide only inside the boot identity map — the same relation
-/// [`crate::cache::apply_icache_invalidation`] fails closed on.  An
-/// out-of-window range halts the PE rather than cleaning an address the kernel
-/// did not mean, or faulting at EL1 inside a kernel that has no handler for it.
-/// The boot path's own use of the primitive (cleaning the boot tables before
-/// the MMU is on) goes through `cache::clean_pagetable_range` directly and is
-/// unaffected: at that point there is no identity map to be inside of.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiCacheCleanPagetableRange`
-#[no_mangle]
-pub extern "C" fn cache_clean_pagetable_range(addr: u64, len: u64) -> crate::lean_runtime::Obj {
-    clean_pagetable_range_within_identity_map(addr, len);
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-RR RR7.2**: the plain-Rust body of [`cache_clean_pagetable_range`].
-///
-/// Separate from the `extern "C"` wrapper because `cpu::fatal_halt` panics on
-/// the host, and a panic crossing an `extern "C"` boundary aborts the test
-/// process instead of unwinding into `#[should_panic]`.  The witnesses drive
-/// this function; the wrapper is one call, so nothing is left untested by the
-/// split.
-pub(crate) fn clean_pagetable_range_within_identity_map(addr: u64, len: u64) {
-    if !crate::mmu::is_boot_cacheable_range(addr, len) {
-        crate::cpu::fatal_halt();
-    }
-    // SAFETY: Lean caller proves the range is valid via
-    // `pageTableUpdate_full_coherency`, and the check above refuses any range
-    // the boot identity map does not cover.  We forward to the existing
-    // unsafe primitive.
-    unsafe { crate::cache::clean_pagetable_range(addr as usize, len as usize) }
-}
-
-/// AN9-A.1: Invalidate all I-cache to PoU.
-///
-/// Wraps `cache::ic_iallu`.
-///
-/// **Local (non-broadcast) variant** — it invalidates only the executing PE's
-/// instruction cache.  WS-SM SM7.D.1: production kernel code under SMP must
-/// use [`cache_ic_maintenance`] (which routes to the Inner Shareable broadcast
-/// variants `IC IALLUIS` / `IC IVAU`); leaving a remote core's instruction
-/// cache un-invalidated after retiring an executable mapping is the
-/// instruction-side twin of the SMP-C4 stale-TLB hazard.  This export is kept
-/// for the single-PE boot path, symmetric with [`ffi_tlbi_by_asid`].
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiIcIallu`
-#[no_mangle]
-pub extern "C" fn cache_ic_iallu() -> crate::lean_runtime::Obj {
-    crate::cache::ic_iallu();
-    crate::lean_runtime::base_io_unit()
-}
-
-/// **WS-SM SM7.D.1**: Invalidate all instruction caches across the Inner
-/// Shareable domain (IC IALLUIS + DSB ISH + ISB).
-///
-/// The broadcast counterpart of [`cache_ic_iallu`].  Every PE of the
-/// shareability domain drops its instruction-cache lines, which is what the
-/// kernel needs after re-purposing memory (object re-type) — the physical
-/// mappings that alias the affected frame are not enumerable from the abstract
-/// state, so the sound
-/// choice is the full invalidate.
-///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiIcIalluIs`
-#[no_mangle]
-pub extern "C" fn cache_ic_ialluis() -> crate::lean_runtime::Obj {
-    crate::cache::ic_invalidate_all_inner_shareable();
     crate::lean_runtime::base_io_unit()
 }
 
@@ -2617,56 +2044,6 @@ mod tests {
         };
     }
 
-    #[test]
-    fn ffi_timer_read_counter_no_panic() {
-        let _ = ffi_timer_read_counter();
-    }
-
-    #[test]
-    fn ffi_timer_get_tick_count_no_panic() {
-        let _ = ffi_timer_get_tick_count();
-    }
-
-    #[test]
-    fn ffi_gic_is_spurious_matches_gic() {
-        assert!(!ffi_gic_is_spurious(0));
-        assert!(!ffi_gic_is_spurious(30));
-        assert!(ffi_gic_is_spurious(1020));
-        assert!(ffi_gic_is_spurious(1023));
-    }
-
-    #[test]
-    fn ffi_tlbi_by_asid_no_panic() {
-        ffi_tlbi_by_asid(42);
-    }
-
-    #[test]
-    fn ffi_tlbi_by_vaddr_no_panic() {
-        ffi_tlbi_by_vaddr(42, 0x1000);
-    }
-
-    #[test]
-    fn ffi_mmio_no_panic() {
-        // On non-aarch64, MMIO ops are no-ops or return 0
-        let _ = ffi_mmio_read32(0x1000);
-        ffi_mmio_write32(0x1000, 42);
-        let _ = ffi_mmio_read64(0x1000);
-        ffi_mmio_write64(0x1000, 42);
-    }
-
-    #[test]
-    #[cfg(target_arch = "aarch64")]
-    fn ffi_uart_putc_no_panic() {
-        ffi_uart_putc(b'A');
-    }
-
-    #[test]
-    fn ffi_interrupts_no_panic() {
-        let saved = ffi_disable_interrupts();
-        ffi_restore_interrupts(saved);
-        ffi_enable_interrupts();
-    }
-
     // ========================================================================
     // WS-SM SM1.B.5 — ffi_current_core_id export tests
     // ========================================================================
@@ -2932,16 +2309,6 @@ mod tests {
         ffi_send_sgi(0x01, 4); // INTID 4 (haltAll) to CPU 0 only
     }
 
-    #[test]
-    fn ffi_send_sgi_to_self_no_panic_on_host() {
-        ffi_send_sgi_to_self(1); // INTID 1 (tlbShootdownReq)
-    }
-
-    #[test]
-    fn ffi_send_sgi_to_all_but_self_no_panic_on_host() {
-        ffi_send_sgi_to_all_but_self(2); // INTID 2 (tlbShootdownAck)
-    }
-
     // ----------------------------------------------------------------
     // SM1.F.6: out-of-range INTID rejection.
     //
@@ -2962,8 +2329,6 @@ mod tests {
     fn ffi_send_sgi_signature_pin() {
         // Pin every FFI export's signature.
         let _: extern "C" fn(u8, u8) -> crate::lean_runtime::Obj = ffi_send_sgi;
-        let _: extern "C" fn(u8) -> crate::lean_runtime::Obj = ffi_send_sgi_to_self;
-        let _: extern "C" fn(u8) -> crate::lean_runtime::Obj = ffi_send_sgi_to_all_but_self;
     }
 
     #[test]
@@ -2972,48 +2337,7 @@ mod tests {
         // Verify every reserved INTID is callable through the FFI.
         for intid in 0..5u8 {
             ffi_send_sgi(0x0F, intid);
-            ffi_send_sgi_to_self(intid);
-            ffi_send_sgi_to_all_but_self(intid);
         }
-    }
-
-    // ========================================================================
-    // WS-SM SM1.I.3 — idle-wait FFI export tests
-    // ========================================================================
-
-    #[test]
-    fn ffi_idle_wait_no_panic_on_host() {
-        // Host stub: cpu::idle_wait → cpu::wfe → spin_loop.  Returns
-        // immediately; no inter-test state corruption.
-        ffi_idle_wait();
-    }
-
-    #[test]
-    fn ffi_idle_wait_bounded_returns_zero_on_host() {
-        // Host stub: cpu::idle_wait_bounded → cpu::wfe_bounded which
-        // returns 0 elapsed ticks deterministically on host.
-        assert_eq!(
-            ffi_idle_wait_bounded(crate::cpu::WFE_DEFAULT_TIMEOUT_TICKS),
-            0
-        );
-    }
-
-    #[test]
-    fn ffi_idle_wait_bounded_accepts_zero_budget() {
-        // Edge case: max_ticks = 0 must not panic.  Caller's
-        // "did we time out" check (`elapsed >= max_ticks`) trivially
-        // succeeds on this input.  Host stub returns 0; verify
-        // explicit value rather than `elapsed >= 0` (which clippy's
-        // `absurd_extreme_comparisons` flags as a tautology because
-        // u64 is unsigned).
-        assert_eq!(ffi_idle_wait_bounded(0), 0);
-    }
-
-    #[test]
-    fn ffi_idle_wait_signatures_pinned() {
-        // Pin the FFI export signatures.
-        let _: extern "C" fn() -> crate::lean_runtime::Obj = ffi_idle_wait;
-        let _: extern "C" fn(u64) -> u64 = ffi_idle_wait_bounded;
     }
 
     // ========================================================================
@@ -3143,7 +2467,7 @@ mod tests {
         }
         for core_id in 0..4u64 {
             assert_eq!(
-                ffi_per_core_current_thread(core_id),
+                per_core_current_thread(core_id),
                 0x100 + core_id,
                 "core {core_id} must read back its own recorded tid"
             );
@@ -3167,14 +2491,14 @@ mod tests {
         // core 0's slot must be untouched (the out-of-range path stores nothing).
         assert_eq!(ffi_switch_to_thread(0xABC, 0), 0);
         assert_eq!(ffi_switch_to_thread(0xDEF, 4), 1);
-        assert_eq!(ffi_per_core_current_thread(0), 0xABC);
+        assert_eq!(per_core_current_thread(0), 0xABC);
     }
 
     #[test]
-    fn ffi_per_core_current_thread_out_of_range_returns_sentinel() {
-        assert_eq!(ffi_per_core_current_thread(4), NO_CURRENT_THREAD);
-        assert_eq!(ffi_per_core_current_thread(100), NO_CURRENT_THREAD);
-        assert_eq!(ffi_per_core_current_thread(u64::MAX), NO_CURRENT_THREAD);
+    fn per_core_current_thread_out_of_range_returns_sentinel() {
+        assert_eq!(per_core_current_thread(4), NO_CURRENT_THREAD);
+        assert_eq!(per_core_current_thread(100), NO_CURRENT_THREAD);
+        assert_eq!(per_core_current_thread(u64::MAX), NO_CURRENT_THREAD);
     }
 
     #[test]
@@ -3185,12 +2509,9 @@ mod tests {
         // returns the sentinel.
         assert_eq!(ffi_switch_to_thread(9, 0x1_0000_0001), 1);
         assert_eq!(ffi_switch_to_thread(9, 0xFFFF_FFFF_0000_0000), 1);
+        assert_eq!(per_core_current_thread(0x1_0000_0001), NO_CURRENT_THREAD);
         assert_eq!(
-            ffi_per_core_current_thread(0x1_0000_0001),
-            NO_CURRENT_THREAD
-        );
-        assert_eq!(
-            ffi_per_core_current_thread(0xFFFF_FFFF_0000_0000),
+            per_core_current_thread(0xFFFF_FFFF_0000_0000),
             NO_CURRENT_THREAD
         );
     }
@@ -3200,181 +2521,9 @@ mod tests {
         // Pin the SM5.B.7 FFI export signatures; an ABI change breaking the
         // Lean `@[extern]` callers would surface here.
         let _: extern "C" fn(u64, u64) -> u64 = ffi_switch_to_thread;
-        let _: extern "C" fn(u64) -> u64 = ffi_per_core_current_thread;
+        let _: fn(u64) -> u64 = per_core_current_thread;
     }
 
-    // ========================================================================
-    // WS-SM SM2.D — Verified-lock FFI export tests
-    //
-    // The FFI exports themselves are tested via two paths:
-    //   * Forwarding correctness: each FFI export must invoke the
-    //     corresponding `lock_bridge` helper.  We verify this by
-    //     calling the FFI export and observing the bridge-side trace
-    //     counter advances (the bridge increments the counter
-    //     unconditionally).
-    //   * Signature pinning: every `pub extern "C"` declaration
-    //     must keep its signature stable so the Lean side's
-    //     `@[extern]` resolution doesn't break.  A `fn`-pointer
-    //     binding test pins the signature at compile time.
-    // ========================================================================
-
-    // **WS-SM SM2.D audit-pass**: the shared serialisation mutex
-    // for SM2.D counter-observation tests lives in
-    // `crate::lock_bridge::LOCK_TRACE_TEST_MUTEX`.  This re-export
-    // makes `LOCK_TRACE_TEST_MUTEX` resolve from the test bodies
-    // below WITHOUT a fully-qualified path, and — critically —
-    // ties FFI-side observations to the SAME mutex instance that
-    // `lock_bridge::runtime_tests` uses.  Without the shared
-    // instance the two test modules would race on the same pool
-    // slots (0..2) and break counter-delta assertions.
-    use crate::lock_bridge::LOCK_TRACE_TEST_MUTEX;
-
-    /// **SM2.D.5 test**: every SM2.D FFI export's signature is pinned.
-    ///
-    /// A future refactor that changed a signature would fail to bind
-    /// here, surfacing the regression at compile time rather than at
-    /// link time on the verified-kernel hardware build.  We use
-    /// `extern "C" fn` pointers (not the plain Rust `fn` pointers) to
-    /// pin both the ABI tag and the signature shape — a regression
-    /// that accidentally dropped the `extern "C"` qualifier would
-    /// fail to bind here.
-    #[test]
-    fn ffi_signatures_pinned() {
-        let _t_handle: extern "C" fn(u64) -> u64 = ffi_ticket_lock_static_handle;
-        let _t_acq: extern "C" fn(u64) -> u64 = ffi_ticket_lock_acquire;
-        let _t_rel: extern "C" fn(u64) -> crate::lean_runtime::Obj = ffi_ticket_lock_release;
-        let _t_peek: extern "C" fn(u64) -> u64 = ffi_ticket_lock_peek_holder;
-        let _t_ac: extern "C" fn(u64) -> u64 = ffi_ticket_lock_acquire_count;
-        let _t_rc: extern "C" fn(u64) -> u64 = ffi_ticket_lock_release_count;
-
-        let _r_handle: extern "C" fn(u64) -> u64 = ffi_rw_lock_static_handle;
-        let _r_ar: extern "C" fn(u64) -> crate::lean_runtime::Obj = ffi_rw_lock_acquire_read;
-        let _r_rr: extern "C" fn(u64) -> crate::lean_runtime::Obj = ffi_rw_lock_release_read;
-        let _r_aw: extern "C" fn(u64) -> crate::lean_runtime::Obj = ffi_rw_lock_acquire_write;
-        let _r_rw: extern "C" fn(u64) -> crate::lean_runtime::Obj = ffi_rw_lock_release_write;
-        let _r_snap: extern "C" fn(u64) -> u64 = ffi_rw_lock_snapshot;
-        let _r_arc: extern "C" fn(u64) -> u64 = ffi_rw_lock_acquire_read_count;
-        let _r_rrc: extern "C" fn(u64) -> u64 = ffi_rw_lock_release_read_count;
-        let _r_awc: extern "C" fn(u64) -> u64 = ffi_rw_lock_acquire_write_count;
-        let _r_rwc: extern "C" fn(u64) -> u64 = ffi_rw_lock_release_write_count;
-    }
-
-    /// **SM2.D.1 test**: `ffi_ticket_lock_static_handle(0..3)` returns
-    /// the pool index unchanged.
-    ///
-    /// Out-of-range coverage is in `lock_bridge::tests::ticket_lock_static_handle_out_of_range_panics`,
-    /// which targets the inner helper directly so the panic is caught
-    /// by `#[should_panic]` rather than becoming a non-unwinding
-    /// abort when it crosses the `extern "C"` FFI boundary (which
-    /// Rust edition 2021 converts to a process abort via SIGABRT).
-    #[test]
-    fn ffi_ticket_lock_static_handle_returns_index() {
-        for idx in 0..crate::lock_bridge::STATIC_TICKET_LOCK_POOL_SIZE as u64 {
-            assert_eq!(ffi_ticket_lock_static_handle(idx), idx);
-        }
-    }
-
-    /// **SM2.D.1 test**: `ffi_ticket_lock_acquire` followed by
-    /// `ffi_ticket_lock_release` increments both counters by 1.
-    #[test]
-    fn ffi_ticket_lock_acquire_release_increments_counters() {
-        let _guard = LOCK_TRACE_TEST_MUTEX
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let h = ffi_ticket_lock_static_handle(0);
-        let pre_a = ffi_ticket_lock_acquire_count(h);
-        let pre_r = ffi_ticket_lock_release_count(h);
-        let _t = ffi_ticket_lock_acquire(h);
-        ffi_ticket_lock_release(h);
-        assert_eq!(ffi_ticket_lock_acquire_count(h), pre_a + 1);
-        assert_eq!(ffi_ticket_lock_release_count(h), pre_r + 1);
-    }
-
-    /// **SM2.D.1 test**: `ffi_ticket_lock_peek_holder` packs
-    /// `next_ticket` and `serving` into the same u64.
-    #[test]
-    fn ffi_ticket_lock_peek_holder_packs_state() {
-        let _guard = LOCK_TRACE_TEST_MUTEX
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let h = ffi_ticket_lock_static_handle(1);
-        let pre = ffi_ticket_lock_peek_holder(h);
-        let pre_next = pre >> 32;
-        let pre_srv = pre & 0xFFFF_FFFF;
-        assert!(pre_srv <= pre_next, "wf: serving <= next_ticket");
-        // Acquire+release; both halves advance.
-        let _t = ffi_ticket_lock_acquire(h);
-        ffi_ticket_lock_release(h);
-        let post = ffi_ticket_lock_peek_holder(h);
-        assert_eq!(post >> 32, pre_next + 1);
-        assert_eq!(post & 0xFFFF_FFFF, pre_srv + 1);
-    }
-
-    /// **SM2.D.2 test**: `ffi_rw_lock_static_handle(0..3)` returns
-    /// the pool index unchanged.
-    ///
-    /// Out-of-range coverage is in `lock_bridge::tests::rw_lock_static_handle_out_of_range_panics`
-    /// for the same reason as `ffi_ticket_lock_static_handle_returns_index`.
-    #[test]
-    fn ffi_rw_lock_static_handle_returns_index() {
-        for idx in 0..crate::lock_bridge::STATIC_RW_LOCK_POOL_SIZE as u64 {
-            assert_eq!(ffi_rw_lock_static_handle(idx), idx);
-        }
-    }
-
-    /// **SM2.D.2 test**: read-acquire/release cycle increments both
-    /// counters.
-    #[test]
-    fn ffi_rw_lock_read_cycle_increments_counters() {
-        let _guard = LOCK_TRACE_TEST_MUTEX
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let h = ffi_rw_lock_static_handle(0);
-        let pre_a = ffi_rw_lock_acquire_read_count(h);
-        let pre_r = ffi_rw_lock_release_read_count(h);
-        ffi_rw_lock_acquire_read(h);
-        ffi_rw_lock_release_read(h);
-        assert_eq!(ffi_rw_lock_acquire_read_count(h), pre_a + 1);
-        assert_eq!(ffi_rw_lock_release_read_count(h), pre_r + 1);
-    }
-
-    /// **SM2.D.2 test**: write-acquire/release cycle increments both
-    /// counters.
-    #[test]
-    fn ffi_rw_lock_write_cycle_increments_counters() {
-        let _guard = LOCK_TRACE_TEST_MUTEX
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let h = ffi_rw_lock_static_handle(1);
-        let pre_a = ffi_rw_lock_acquire_write_count(h);
-        let pre_r = ffi_rw_lock_release_write_count(h);
-        ffi_rw_lock_acquire_write(h);
-        ffi_rw_lock_release_write(h);
-        assert_eq!(ffi_rw_lock_acquire_write_count(h), pre_a + 1);
-        assert_eq!(ffi_rw_lock_release_write_count(h), pre_r + 1);
-    }
-
-    /// **SM2.D.2 test**: snapshot of an unheld lock has both fields
-    /// zero (assuming the slot is in the unheld baseline state); a
-    /// snapshot during a read-hold has bit 63 clear and at least
-    /// one reader bit set.
-    #[test]
-    fn ffi_rw_lock_snapshot_distinguishes_held() {
-        let _guard = LOCK_TRACE_TEST_MUTEX
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let h = ffi_rw_lock_static_handle(2);
-        ffi_rw_lock_acquire_read(h);
-        let snap = ffi_rw_lock_snapshot(h);
-        let writer = (snap >> 63) & 1;
-        let count = snap & crate::queued_rw_lock::READER_MASK;
-        assert_eq!(writer, 0, "writer bit must be clear during a read-hold");
-        assert!(
-            count >= 1,
-            "reader count must be at least 1 during read-hold"
-        );
-        ffi_rw_lock_release_read(h);
-    }
     // ----------------------------------------------------------------
     // WS-SM SM7.A.3 / SM7.F.3 — shootdown acknowledgment FFI exports.
     //
@@ -3388,15 +2537,17 @@ mod tests {
     // ----------------------------------------------------------------
 
     #[test]
-    #[should_panic(expected = "ffi_shootdown_ack_round: core_id 4 out of range")]
+    #[should_panic(expected = "ffi_shootdown_self_service_round: core_id 4 out of range")]
     fn shootdown_core_id_checked_panics_out_of_range() {
-        let _ = shootdown_core_id_checked(4, "ffi_shootdown_ack_round");
+        let _ = shootdown_core_id_checked(4, "ffi_shootdown_self_service_round");
     }
 
     #[test]
-    #[should_panic(expected = "ffi_shootdown_ack_round: core_id 18446744073709551615 out of range")]
+    #[should_panic(
+        expected = "ffi_shootdown_self_service_round: core_id 18446744073709551615 out of range"
+    )]
     fn shootdown_core_id_checked_panics_at_u64_max() {
-        let _ = shootdown_core_id_checked(u64::MAX, "ffi_shootdown_ack_round");
+        let _ = shootdown_core_id_checked(u64::MAX, "ffi_shootdown_self_service_round");
     }
 
     #[test]
@@ -3423,7 +2574,6 @@ mod tests {
     fn ffi_shootdown_signatures_pinned() {
         // Pin every shootdown FFI export signature; an ABI change
         // that broke the Lean @[extern] bindings would surface here.
-        let _: extern "C" fn(u64, u64) -> crate::lean_runtime::Obj = ffi_shootdown_ack_round;
         let _: extern "C" fn(u64) -> u64 = ffi_shootdown_self_service_round;
         // PR #854 review: the wait carries the round's own online mask
         // (gen, initiator, online_mask, timeout_ticks) rather than
@@ -3439,40 +2589,5 @@ mod tests {
     #[test]
     fn ffi_fatal_halt_signatures_are_never_returning() {
         let _: extern "C" fn() -> ! = ffi_fatal_halt_all;
-    }
-
-    // =====================================================================
-    // WS-RR RR7.2: the page-table clean seam's identity-map bound
-    // =====================================================================
-
-    #[test]
-    fn cleaning_a_pagetable_range_inside_the_identity_map_returns() {
-        // The complementary case, so the refusal witness below is not
-        // satisfied by a seam that halts unconditionally.
-        clean_pagetable_range_within_identity_map(
-            crate::mmu::KERNEL_RESERVED_BASE + 0x0010_0000,
-            0x1000,
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "fail-closed halt reached")]
-    fn cleaning_a_pagetable_range_outside_the_identity_map_halts() {
-        // The mutation that keeps the operand and breaks the relation: a
-        // perfectly well-formed, page-aligned range, in the peripheral window
-        // rather than in RAM.  `DC CVAC` there cleans an address the kernel
-        // did not mean.
-        clean_pagetable_range_within_identity_map(
-            crate::mmu::DEVICE_WINDOW_BASE + 0x0100_1000,
-            0x1000,
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "fail-closed halt reached")]
-    fn cleaning_a_pagetable_range_that_runs_past_the_ram_top_halts() {
-        // The base is a good RAM frame and the range is not — the relation a
-        // base-address check would miss.
-        clean_pagetable_range_within_identity_map(crate::mmu::KERNEL_RESERVED_END - 0x1000, 0x2000);
     }
 }

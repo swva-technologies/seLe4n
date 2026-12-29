@@ -180,8 +180,8 @@ if ! grep -q '^clippy' < <(rustup component list --installed 2> /dev/null); then
 fi
 # WS-BP BP5.1: `--lib --bins` with the image's feature lints the kernel image
 # binary too -- its `#[panic_handler]` exists only on the bare-metal target, so
-# the host lane never sees it.  `rw_lock_oracle` needs `host_tools` and stays
-# out.
+# the host lane never sees it.  `ticket_lock_oracle` needs `host_tools` and
+# stays out.
 #
 # WS-VZ VZ1.1: the Lean runtime is a crate of its own, and clippy lints only the
 # packages it is given, so it is named beside the HAL; `hw_target` turns on its

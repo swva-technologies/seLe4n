@@ -128,7 +128,7 @@ minimum `test_smoke.sh` before any PR.
 | `./scripts/test_fast.sh` | 0–1 | hygiene gates + full build (every library, suite and gate) | iterating locally |
 | `./scripts/test_smoke.sh` | 0–2 | + trace, determinism, negative state, Rust | **minimum before any PR** |
 | `./scripts/test_full.sh` | 0–3 | + invariant surface anchors | changing theorems, invariants or Tier 3 anchors |
-| `NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh` | 0–4 | + nightly candidates, Tier-5 cross-language | before a release cut |
+| `NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh` | 0–4 | + nightly candidates | before a release cut |
 
 What each tier is for:
 
@@ -136,30 +136,29 @@ What each tier is for:
 |------|--------|---------------------|
 | 0 | `test_tier0_hygiene.sh` | Is the tree well-formed? (code gates: naming, versions, website links, staging partition, axioms, TLBI discipline, cross-target config, de-threading) |
 | 1 | `test_tier1_build.sh` | Does everything compile, including staged modules? — and, through `test_lean_boundary_layout.sh`, does the compiled Lean place every word of the boundary contexts where the HAL reads it? |
-| 2 | `test_tier2_trace.sh`, `_determinism.sh`, `_negative.sh` | Does the kernel produce the fixture trace, deterministically, and reject bad states? |
+| 2 | `test_tier2_trace.sh`, `_determinism.sh`, `_negative.sh`, `test_ticket_lock_oracle.sh`, `test_boot_table_oracle.sh` | Does the kernel produce the fixture trace, deterministically, and reject bad states? Does the deployed ticket lock agree with its Lean model? Do the Rust boot-table builder and the Lean boot tables agree word for word? |
 | 3 | `test_tier3_invariant_surface.sh` | Do the named theorems, invariants and code shapes still exist? |
 | 4 | `test_tier4_smp_bootcheck.sh`, `_nightly_candidates.sh` | SMP acceptance under QEMU — the bring-up and the in-image exercisers execute on both images, on rpi5_machine's `raspi5b` and then on `virt` (WS-BP BP8.4, WS-RB RB2–RB3), and so does the PE-withheld boot (RB5), the per-core counter check on the Lean-linked one alone (BP8.5); the eight gates that need a user program report NOT RUN until SM10's root task |
-| 5 | `test_tier5_cross_language.sh` | Do the Rust lock primitives agree with their Lean specs? |
 
-The Tier-5 oracle **drives** both real reader-writer locks — a
-`rw_lock::RwLock` and the deployed `queued_rw_lock::QueuedRwLock` — through
-every generated operation and checks three relations after each one: that the
-two implementations agree, that the queued lock's `[now_serving, next_ticket)`
-interval matches the abstract waiter queue, and that the state word is
-`encodeRwLock` of the abstract state.  It does not model them; the state it
-renders is read back from the lock's own words.  Since v0.34.53 the driver
-holds a **real ticket** for every queued waiter and the alphabet carries a
-fifth letter, the withdrawal — so the interval check is derived from the
-tombstoned invariant (outstanding tickets are the live waiters *plus* the
-not-yet-passed tombstones) rather than from the writer bit alone.  Since PR
-#890 review round 5 both oracles print one **identity** line per state — the
-initial state, then one after each op — `W=<core|->;R=<sorted reader
-cores>;Q=<core:r|w,...>`, read back out of the ticket lock's per-core held,
-request and mode words on the Rust side; the flag, count and length they used
-to print let a wrong-waiter promotion, a reordered queue or a changed mode
-agree on every number.  The harness compares the whole of both outputs and
-captures both exit statuses, so a divergence in the middle of a trace is a
-mismatch too.
+The boot-table oracle (`test_boot_table_oracle.sh`, run by `test_smoke.sh` and
+in CI's smoke lane) builds the boot translation tables with the Rust builder
+for each layout, on both boards, and holds every entry of every table to
+`BootTranslation.bootTableWord`, the Lean function the Lean-linked image fills
+its tables from before translation is on.  It runs fixed and pseudo-random
+layouts, and the layout of each linked kernel ELF named in
+`SELE4N_BOOT_TABLE_ELFS`; an altered word and a dropped word must both fail.
+Building `boot_translation_audit` fails unless the code that Lean export
+reaches is words alone: no allocation and no constant an initializer sets.
+
+The ticket-lock oracle (`test_ticket_lock_oracle.sh`, run by `test_smoke.sh`
+and in CI's smoke lane) **drives** the deployed `TicketLock` (the kernel-entry
+lock) and a Lean fold of `TicketLockState` over the same traces, one op per
+line (`start <u64>`, `acquire <core>`, `release <core>`, `force-release
+<core>`), and requires both to print the same counters, holder and queue
+after every op.  It runs fixed contended shapes and 400 random traces, from 0
+and from just below 2^64 so the counters wrap, and a planted wrong trace that
+must diverge.  The trace format belongs to neither implementation, so a lock
+that replaces `ticket_lock.rs` is held to the same model by the same traces.
 
 ### Rust, and the cross target
 
@@ -365,33 +364,22 @@ for `fp_context.S`'s four pinned routines. A user FP/SIMD instruction traps and
 is the lazy switch: the thread's own context is loaded and the trap lifted for
 it (WS-BP BP7.9, `v0.36.22`).
 
-### Concurrency model checking and miri
+### Concurrency model checking
 
-The deployed reader-writer lock is exercised by two tools the host test lane
+The remote stall's protocol is exercised by a tool the host test lane
 cannot substitute for:
 
 ```bash
-./scripts/test_loom_queued_rw_lock.sh   # exhaustive-interleaving model checking (about seven minutes)
-./scripts/test_miri_queued_rw_lock.sh   # UB / strict-provenance checking
+./scripts/test_loom_remote_stall.sh   # exhaustive-interleaving model checking
 ```
 
-`loom` explores the lock's interleavings exhaustively — every schedule of each
-two-thread model, with no preemption bound (the first cut capped it at three
-preemptions and still called the run exhaustive; PR #890 review) — which is what
-catches an ordering bug a stress test only makes *unlikely*.  Setting
-`LOOM_MAX_PREEMPTIONS=n` bounds the run for a quick local pass, and that pass is
-not the gate.  It
-needs the lock compiled against its own instrumented atomics, so
-`queued_rw_lock.rs` aliases `core::sync::atomic` under `cfg(loom)` and its
-models live in a `#[cfg(loom)] mod loom_model`; a `loom` entry in the manifest
-alone explores nothing.  The gate runs in CI as the
-`test-loom-concurrency-model` job.
-
-`miri` runs the lock's own suite under `-Zmiri-strict-provenance` and is wired
-into `test_nightly.sh` behind `NIGHTLY_ENABLE_EXPERIMENTAL=1`.  The stress and
-FIFO iteration counts scale down under `cfg(miri)` (`STRESS_ITER`,
-`FIFO_ACQUISITIONS`) so the interpreter finishes, without weakening the
-native-speed thresholds.
+`loom` explores the protocol's interleavings exhaustively (the three-core ring
+under a stated preemption bound), which is what catches an ordering bug a
+stress test only makes *unlikely*.  Setting `LOOM_MAX_PREEMPTIONS=n` bounds the
+run for a quick local pass, and that pass is not the gate.  It needs the code
+compiled against loom's instrumented atomics, so `remote_stall.rs` selects
+them under `cfg(loom)` and its models live in a `#[cfg(loom)] mod loom_model`.
+The gate runs in CI as the `test-loom-concurrency-model` job.
 
 Both gates were verified decisive by a **relation-breaking** mutation rather
 than by deleting a token: removing `await_turn` from `acquire_read` — which
@@ -843,7 +831,7 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh   # tiers 0-4
 ./scripts/test_rust.sh                       # host Rust
 ./scripts/test_aarch64_cross_build.sh        # cross target (after any rust/ change)
 ./scripts/test_lean_aarch64_archive.sh       # the kernel's Lean for the cross target
-./scripts/test_tier5_cross_language.sh       # Lean <-> Rust lock oracle
+./scripts/test_ticket_lock_oracle.sh        # deployed ticket lock against its Lean model
 SELE4N_REQUIRE_GATES=1 ./scripts/test_tier4_smp_bootcheck.sh   # gate honesty
 
 # --- gates you can run alone -------------------------------------------
