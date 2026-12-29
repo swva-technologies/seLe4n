@@ -324,27 +324,6 @@ theorem canonicalCores_length_le (cs : List CoreId) :
   have := List.length_filter_le (fun c => cs.contains c) allCores
   simpa [canonicalCores, allCores_length] using this
 
-/-- A duplicate-free list of cores inside another is no longer than it. -/
-theorem length_le_of_nodup_subset_cores :
-    ∀ (L cs : List CoreId), L.Nodup → (∀ c ∈ L, c ∈ cs) → L.length ≤ cs.length
-  | [], _, _, _ => Nat.zero_le _
-  | a :: L, cs, hnd, hsub => by
-    rw [List.nodup_cons] at hnd
-    have ha : a ∈ cs := hsub a (List.mem_cons_self ..)
-    have ih := length_le_of_nodup_subset_cores L (cs.erase a) hnd.2 (fun c hc => by
-      have hne : c ≠ a := fun e => hnd.1 (e ▸ hc)
-      exact (List.mem_erase_of_ne hne).mpr (hsub c (List.mem_cons_of_mem _ hc)))
-    rw [List.length_erase_of_mem ha] at ih
-    have : 0 < cs.length := List.length_pos_of_mem ha
-    simp only [List.length_cons]
-    omega
-
-/-- The canonical form is no longer than the list it came from. -/
-theorem canonicalCores_length_le_list (cs : List CoreId) :
-    (canonicalCores cs).length ≤ cs.length :=
-  length_le_of_nodup_subset_cores _ _ (List.Pairwise.filter _ allCores_nodup)
-    (fun c hc => (mem_canonicalCores cs c).mp hc)
-
 /-- **WS-RR RR8.12**: no cores, no segment — the arm of a footprint resolver
 that declares nothing. -/
 @[simp] theorem canonicalCores_nil : canonicalCores [] = [] := by

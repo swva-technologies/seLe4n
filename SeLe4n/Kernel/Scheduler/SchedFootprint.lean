@@ -140,13 +140,6 @@ theorem schedCoreSegment_length_le (f : CoreId → LockKey) (cs : List CoreId) :
   rw [List.length_map]
   exact Concurrency.canonicalCores_length_le cs
 
-/-- A segment is no longer than the list of cores it was built from. -/
-theorem schedCoreSegment_length_le_list (f : CoreId → LockKey) (cs : List CoreId) :
-    (schedCoreSegment f cs).length ≤ cs.length := by
-  unfold schedCoreSegment
-  rw [List.length_map]
-  exact Concurrency.canonicalCores_length_le_list cs
-
 /-- **WS-RR RR8.12**: no cores, no segment. -/
 @[simp] theorem schedCoreSegment_nil (f : CoreId → LockKey) :
     schedCoreSegment f [] = [] := by

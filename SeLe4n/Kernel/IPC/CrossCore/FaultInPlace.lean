@@ -270,7 +270,7 @@ theorem stageWokenDelivery_performCallRendezvous_held (st : SystemState)
 /-- The message-info word a delivered fault's frame carries, `overflow` words
 written past the frame.  Out of line, as `regMessageInfoWord`, so the
 `MessageInfo` it encodes is never built. -/
-@[noinline] def faultInfoWord (k : Nat) (lk : UInt64) (overflow : Nat) : UInt64 :=
+@[noinline] noncomputable def faultInfoWord (k : Nat) (lk : UInt64) (overflow : Nat) : UInt64 :=
   (({ length := min (min (faultLengthOfKind k lk) (4 + overflow)) maxMessageRegisters
       extraCaps := 0 % 4
       label := min (faultLabelOfKind k) (errorLabelBase - 1)
@@ -697,7 +697,7 @@ past its type word (none to three). -/
 /-- Overflow word `i` of a fault of kind `k` (`encodeFault`'s `MR4` on): a
 capability fault's lookup-failure fields, an unknown syscall's `x4`-`x7`,
 restart PC, `SP`, `LR`, `SPSR` and number, a user exception's code. -/
-@[noinline] def faultOverflowWord (k i : Nat) (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
+@[noinline] noncomputable def faultOverflowWord (k i : Nat) (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
     UInt64 :=
   if k == 2 then LookupFault.storedMessageWord lk w1 (i + 1)
   else if k == 3 then
@@ -723,7 +723,7 @@ theorem faultOverflowRegs_length (k : Nat) (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 :
 /-- **The fault's words past the fourth, written in place**: each recorded as a
 user-word store at its slot's address, word by word, up to the first slot that
 does not resolve (`faultOverflowStore_eq`). -/
-def faultOverflowStore (S : SystemState) (r : SeLe4n.ThreadId) (k : Nat)
+noncomputable def faultOverflowStore (S : SystemState) (r : SeLe4n.ThreadId) (k : Nat)
     (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) : Nat → Nat → SystemState
   | _, 0 => S
   | i, n + 1 =>
