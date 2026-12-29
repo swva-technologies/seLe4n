@@ -2485,6 +2485,18 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
         1,
         "the exerciser archive's closed terms, under the same ordering",
     ),
+    // WS-UC UC9: the carve's builder, called back from the Lean extern the
+    // carve itself calls, so it is inside Lean already.
+    (
+        "src/carve.rs",
+        "sele4n_build_carved_object",
+        "sele4n_carved_region_object",
+        1,
+        "the carve's object builder: the enclosing function is the Lean extern \
+         `buildCarvedObject`, which only Lean code calls, from a retype inside a \
+         kernel entry that already passed this core's readiness gate; it wraps \
+         the builder in the untyped's allocation context and nothing else",
+    ),
     // WS-RR RR5.6/RR5.7 shrank this table from three entries to one: the SVC
     // dispatch seam and the cross-core suspend seam (retired since) consulted
     // the gate and moved to `LEAN_READY_GATED_SEAMS`.  What remained was the boot
@@ -2573,6 +2585,16 @@ const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = 
         "lean_force_once_cells_exerciser",
         1,
         "an exerciser image's closed terms, under the same ordering",
+    ),
+    (
+        "src/carve.rs",
+        "sele4n_build_carved_object",
+        "sele4n_carved_region_object",
+        1,
+        "the carve's object builder, called back from the Lean extern \
+         `buildCarvedObject`: only Lean code calls it, from a retype inside a \
+         kernel entry, so the entry lock is already held by this core; the \
+         region context it takes masks IRQs for the builder's duration",
     ),
     (
         "src/trap.rs",

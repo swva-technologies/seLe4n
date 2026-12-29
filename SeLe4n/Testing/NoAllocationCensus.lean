@@ -35,12 +35,22 @@ Lean type, whose bound argument keeps the copy inside its destination.  A
 (`NoAllocationAnalysis.boundedConversions`), read the same way, whose bound
 argument keeps the word below `2 ^ 62` and so the number a scalar.
 
+**Region cells** (WS-UC UC9, D8): a call to a region extern
+(`NoAllocationAnalysis.regionExterns`) builds its object in the carve's untyped
+range, through the `@[export]`ed builder its Lean body names.  That builder is
+no kernel entry; it is walked on its own and its sites are reported as region
+cells, which do not fail, only while no kernel entry reaches it other than
+through its extern: a builder reached any other way fails the census.
+
 **The relation is tested, not the token**: each witness of
 `NoAllocationWitnesses` is walked on its own and must show exactly the failing
 classes its name states (a direct `copySlice`, and the overwrite's body under a
 weaker or an optional bound, stay growth; the conversion outside its wrapper,
-or under a bound past the limit, an optional one or none, stays `bignum`), and `reconcile` must refuse a planted row that is
-missing, miscounted, stale or doubled.
+or under a bound past the limit, an optional one or none, stays `bignum`; the
+region builder called directly keeps its failing sites, through its extern it
+has none), a plain definition is never read as a region extern, and
+`reconcile` must refuse a planted row that is missing, miscounted, stale or
+doubled.
 -/
 
 namespace SeLe4n.Testing.NoAllocationCensus
@@ -70,7 +80,8 @@ def witnessClasses : List (Name × List String) :=
    (w ++ `unwrappedConversionWitness, ["bignum"]),
    (w ++ `largeBoundConversionWitness, ["bignum"]),
    (w ++ `unboundedConversionWitness, ["bignum"]),
-   (w ++ `optionalBoundConversionWitness, ["bignum"])]
+   (w ++ `optionalBoundConversionWitness, ["bignum"]),
+   (w ++ `regionBuilderCalledWitness, ["arrayGrowth", "bignum", "fresh"]), (w ++ `regionExternCalledWitness, [])]
 
 run_cmd Command.liftTermElabM do
   let env ← getEnv
@@ -101,6 +112,11 @@ run_cmd Command.liftTermElabM do
   let (_, rs) := walk all #[`SeLe4n.Testing.NoAllocationWitnesses.reuseWitness]
   unless rs.sites.any (·.cls == .copyIfShared) do
     failures := failures.push "witness reuseWitness: its reuse was not found as copy-if-shared"
+  -- the region builder is read off the extern's body, and only off an extern's
+  unless regionBuilderOf env `SeLe4n.Kernel.buildCarvedObject == some `SeLe4n.Kernel.carvedRegionObject do
+    failures := failures.push "region extern `buildCarvedObject`: its builder was not read as `carvedRegionObject`"
+  unless (regionBuilderOf env `SeLe4n.Testing.NoAllocationWitnesses.regionNotExternWitness).isNone do
+    failures := failures.push "witness regionNotExternWitness: a plain definition was read as a region extern"
   -- the reconciliation, on planted rows
   let r := reconcile #[("fresh", "a", 1), ("fresh", "b", 2)] #[("fresh", "b", 3), ("fresh", "c", 1)]
   unless r.size == 3 && r.any (·.startsWith "not pinned: fresh a") &&
@@ -116,6 +132,20 @@ run_cmd Command.liftTermElabM do
   for c in s.unclassified.toList.eraseDups do
     failures := failures.push s!"`{c}` has no IR body and `leafClass` does not classify it"
   failures := failures ++ reconcile (tally s.sites) NoAllocationPins.pins
+  -- the region builders: each extern's builder is found, reached by no kernel
+  -- entry except through its extern, and its sites are region cells
+  let builders := regionBuilders env
+  for e in regionExterns do
+    if (regionBuilderOf env e).isNone then
+      failures := failures.push s!"region extern `{e}`: its body is not an application of an `@[export]`ed builder, or it is no extern"
+  let mut regionSites := 0
+  for b in builders do
+    if seen.contains b then
+      failures := failures.push s!"region builder `{b}` is reached from a kernel entry other than through its extern"
+    let (_, rb) := walk all #[b] overwrites conversions
+    for c in rb.unclassified.toList.eraseDups do
+      failures := failures.push s!"`{c}` (under region builder `{b}`) has no IR body and `leafClass` does not classify it"
+    regionSites := regionSites + (rb.sites.filter (·.cls.fails)).size
   unless failures.isEmpty do
     throwError m!"no-allocation census: {failures.size} failure(s):\n" ++
       MessageData.joinSep (failures.toList.map toMessageData) "\n"
@@ -123,6 +153,7 @@ run_cmd Command.liftTermElabM do
   let failing := SiteClass.all.filter (·.fails)
   logInfo m!"no-allocation census: {roots.size} kernel entries reach {seen.size} IR declarations; \
     pinned sites {", ".intercalate (failing.map fun c => s!"{c.label} {count c}")}; \
-    copy-if-shared sites (reported) {count .copyIfShared}"
+    copy-if-shared sites (reported) {count .copyIfShared}; region-cell sites (reported) \
+    {count .regionCell} extern calls, {regionSites} in {builders.size} builder(s)"
 
 end SeLe4n.Testing.NoAllocationCensus
