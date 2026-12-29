@@ -130,4 +130,24 @@ theorem timeoutFaultDeliverOnCore_delivered_eq (st : SystemState)
   rw [hRes]
   simp only [hCall]
 
+/-- The timeout delivery writes no release queue: the Call's capability half
+writes none, and the staging and the fault record are no scheduler writes. -/
+theorem timeoutFaultDeliverOnCore_replenishQueueOnCore (st : SystemState)
+    (tid : SeLe4n.ThreadId) (f : Fault) (fctx : FaultContext) (c d : CoreId) :
+    (timeoutFaultDeliverOnCore st tid f fctx c).1.scheduler.replenishQueueOnCore d =
+      st.scheduler.replenishQueueOnCore d := by
+  unfold timeoutFaultDeliverOnCore
+  split
+  · rfl
+  · rename_i tgt _
+    have hR := endpointCallWithCapsOnCore_replenishQueueOnCore tgt.endpoint tid
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c st d
+    split
+    · rename_i st' _ hCall
+      rw [hCall] at hR; exact hR
+    · rename_i st' _ hCall
+      rw [hCall] at hR
+      simp only [recordPendingFault_scheduler_eq, Architecture.stageWokenDelivery_scheduler_eq]
+      exact hR
+
 end SeLe4n.Kernel
