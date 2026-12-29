@@ -5,8 +5,14 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.38.14"
+version = "0.38.15"
 defaultTargets = ["sele4n"]
+
+# The AArch64 primitives' bodies (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`
+# declares them `@[extern c inline]`), forced in front of every C file Lean
+# generates.  On a host build each one stops the program; the kernel archive
+# forces the same header in (`scripts/build_lean_aarch64_archive.py`).
+moreLeancArgs = ["-include", "SeLe4n/Kernel/Architecture/aarch64_primitives.h"]
 
 # Every Lean warning is an error, in every library, test and executable target:
 # a linter's finding (an unused `simp` argument, an unused variable, a

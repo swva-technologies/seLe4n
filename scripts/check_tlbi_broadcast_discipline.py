@@ -23,11 +23,14 @@ or mapped for a different address space.  That is the stale-mapping hazard
 the entire SM7 shootdown protocol exists to close, and re-opening it takes
 one direct call.
 
-Three invariants are checked:
+Four invariants are checked:
 
 1. **CONTAINMENT** -- a ``tlbi`` mnemonic may be emitted only from
-   ``rust/sele4n-hal/src/tlb.rs``.  Every other emission site, in Rust
-   ``asm!`` or in a ``.S`` source, bypasses the wrappers' mandatory
+   ``rust/sele4n-hal/src/tlb.rs`` and from the Lean kernel's primitives
+   header, ``SeLe4n/Kernel/Architecture/aarch64_primitives.h``, which may
+   emit only broadcast operations.  Every other emission site, in Rust
+   ``asm!``, a ``.S`` source, any C source or header, or a Lean
+   ``@[extern c inline]`` string, bypasses the wrappers' mandatory
    ``DSB``/``ISB`` bracket as well as the broadcast choice.
 
 2. **ALLOWLIST** -- outside ``tlb.rs``, the local (non-broadcast) wrappers
@@ -45,6 +48,12 @@ Three invariants are checked:
    occurrence -- the binder line under an ``@[extern "ffi_tlbi_*"]``
    attribute -- never per file, so a module that declares one binding
    still has its other references checked.
+
+4. **LEAN PRIMITIVES** -- the Lean primitives that issue a header ``tlbi``
+   (derived: the header functions that emit one, and the ``opaque`` whose
+   ``extern c inline`` text calls each) may be referenced only from
+   ``ffiTlbiForSharing``, and every line there that issues one also issues
+   the ``DSB`` over its domain and the ``ISB``.
 
 The allowlist is checked in both directions: an unregistered call site
 fails, and so does a registered site that no longer exists, so the file
@@ -85,6 +94,16 @@ ALLOWLIST = "scripts/tlbi_local_allowlist.txt"
 TLB_MODULE = "rust/sele4n-hal/src/tlb.rs"
 RUST_SRC = "rust/sele4n-hal/src"
 LEAN_ROOT = "SeLe4n"
+# The second sanctioned emitter: the bodies of the Lean kernel's AArch64
+# primitives, issued in place by the compiled kernel.  It may emit only the
+# broadcast operations.  Which compiled code may reach them, and that the
+# dispatcher completes each with a DSB and an ISB, is decided over the
+# compiled IR by `tests/CompiledReachGate.lean` (`header_function_kinds` hands
+# it what each header function emits).
+PRIMITIVES_HEADER = "SeLe4n/Kernel/Architecture/aarch64_primitives.h"
+# Where C and Lean sources may live: every one is scanned for a `tlbi`.
+C_SOURCE_ROOTS = ("SeLe4n", "rust", "tests")
+LEAN_SOURCE_ROOTS = ("SeLe4n", "tests")
 
 # The local, non-broadcast wrappers.  `tlbi_local` dispatches to them, so it
 # carries the same obligation as a direct call.
@@ -131,7 +150,12 @@ LOCAL_WRAPPER_RE = re.compile(r"\b(" + "|".join(LOCAL_WRAPPERS) + r")\b")
 # A `tlbi` mnemonic at the head of an assembly statement.  Anchored on a
 # statement boundary (start of the template, or after a `;` or a newline)
 # so an identifier such as `tlbi_vae1` inside a template cannot match.
-TLBI_MNEMONIC_RE = re.compile(r'(?:^|[\s;"])tlbi\s+[a-z]', re.IGNORECASE)
+# A mnemonic starts a line of the assembler's input: after whitespace, a `;`
+# or a quote, or after a `\n` / `\t` escape inside a C string literal
+# (`".arch_extension tlb-rmi\n\ttlbi vmalle1os"`), which the assembler reads
+# as the separator it encodes.
+_MNEMONIC_START = r'(?:^|[\s;"]|\\[nt])'
+TLBI_MNEMONIC_RE = re.compile(_MNEMONIC_START + r'tlbi\s+[a-z]', re.IGNORECASE)
 
 # **WS-RR RR7.16**: the broadcast dispatcher and the enum carrying its
 # routing decision.  Neither the variant set nor the primitive each variant
@@ -499,8 +523,15 @@ def read(root: str, rel: str) -> str:
 
 
 def check_containment(root: str) -> list[str]:
-    """Only `tlb.rs` may emit a `tlbi` instruction."""
+    """Only `tlb.rs` and the primitives header may emit a `tlbi` instruction.
+
+    Rust and assembly under the HAL, every C source and header in the tree,
+    and every Lean source (whose `@[extern c inline]` strings are C the
+    compiled kernel issues in place) are scanned.  The header itself may emit
+    only broadcast operations (`is`/`os`): the choice of a local one is the
+    allowlist's to register, and the header has no allowlist."""
     problems: list[str] = []
+    sources: list[tuple[str, str]] = []
     for rel in walk(root, RUST_SRC, (".rs", ".S")):
         if rel == TLB_MODULE:
             continue
@@ -509,16 +540,105 @@ def check_containment(root: str) -> list[str]:
         if rel.endswith(".rs"):
             code, concat_problems = resolve_template_macros(code)
             problems += [f"{rel}:{note}" for note in concat_problems]
+        sources.append((rel, code))
+    for base in C_SOURCE_ROOTS:
+        for rel in walk(root, base, (".h", ".c")):
+            if rel == PRIMITIVES_HEADER:
+                continue
+            sources.append((rel, strip_asm(read(root, rel))))
+    for base in LEAN_SOURCE_ROOTS:
+        for rel in walk(root, base, (".lean",)):
+            sources.append((rel, lean_code_view.strip(read(root, rel))))
+    for rel, code in sources:
         for match in TLBI_MNEMONIC_RE.finditer(code):
             lineno = code.count("\n", 0, match.start()) + 1
             problems.append(
                 f"{rel}:{lineno}: emits a `tlbi` instruction outside "
-                f"`{TLB_MODULE}`. Every TLBI must go through a `tlb.rs` "
-                f"wrapper, which chooses the broadcast scope and emits the "
-                f"mandatory DSB/ISB bracket (ARM ARM D8.11); a bare "
-                f"instruction has neither."
+                f"`{TLB_MODULE}` and `{PRIMITIVES_HEADER}`. Every TLBI must "
+                f"go through a wrapper that chooses the broadcast scope and "
+                f"emits the mandatory DSB/ISB bracket (ARM ARM D8.11); a "
+                f"bare instruction has neither."
             )
+    if os.path.isfile(os.path.join(root, PRIMITIVES_HEADER)):
+        header = strip_asm(read(root, PRIMITIVES_HEADER))
+        for match in TLBI_OPERATION_RE.finditer(header):
+            operation = match.group(1).lower()
+            if not operation.endswith(("is", "os")):
+                lineno = header.count("\n", 0, match.start()) + 1
+                problems.append(
+                    f"{PRIMITIVES_HEADER}:{lineno}: emits the local "
+                    f"`tlbi {operation}`. The primitives header may emit only "
+                    f"broadcast operations; a local invalidation is a "
+                    f"`tlb.rs` wrapper registered in `{ALLOWLIST}`."
+                )
     return problems
+
+
+_C_FUNCTION_RE = re.compile(
+    r"static\s+inline\s+\w+\s+(sele4n_prim_[a-z0-9_]+)\s*\([^)]*\)\s*\{(?P<body>[^}]*)\}"
+)
+_DSB_RE = re.compile(_MNEMONIC_START + r'dsb\s+([a-z]+)', re.IGNORECASE)
+_ISB_RE = re.compile(_MNEMONIC_START + r'isb\b', re.IGNORECASE)
+
+
+def header_function_kinds(root: str) -> tuple[dict[str, str], list[str]]:
+    """What each primitives-header function emits, for the compiled-code
+    routing rule (`tests/CompiledReachGate.lean`, `--tlbi-header-kinds`).
+
+    `tlbi-is` / `tlbi-os` (a broadcast TLBI and its domain), `dsb-ish` /
+    `dsb-osh`, `isb`, or `other`.  A function is defined once per target
+    branch; the host branch only traps, so the aarch64 body decides.  A body
+    that emits more than one maintenance instruction, or bodies that disagree,
+    cannot be classified and are refused."""
+    problems: list[str] = []
+    header = strip_asm(read(root, PRIMITIVES_HEADER))
+    kinds: dict[str, str] = {}
+    # Outside the function bodies the header may emit nothing: a macro or a
+    # constant carrying a mnemonic would let a body that names no mnemonic
+    # issue one and read as `other`.
+    outside = list(header)
+    for m in _C_FUNCTION_RE.finditer(header):
+        for i in [*range(m.start("body"), m.end("body")), *range(m.start(1), m.end(1))]:
+            outside[i] = " "
+    outside_text = "".join(outside)
+    # ... and names no primitive except where it defines one: a macro naming
+    # one would carry a call into a body that names none.
+    for hit in re.finditer(r"(?<![A-Za-z0-9_])sele4n_prim_[a-z0-9_]+", outside_text):
+        lineno = outside_text.count("\n", 0, hit.start()) + 1
+        problems.append(f"{PRIMITIVES_HEADER}:{lineno}: names `{hit.group(0)}` outside its definition")
+    for regex in (TLBI_MNEMONIC_RE, _DSB_RE, _ISB_RE):
+        for hit in regex.finditer(outside_text):
+            lineno = outside_text.count("\n", 0, hit.start()) + 1
+            problems.append(f"{PRIMITIVES_HEADER}:{lineno}: emits a maintenance instruction outside a primitive's body")
+    for m in _C_FUNCTION_RE.finditer(header):
+        body = m.group("body")
+        # A body calls no other primitive: a helper that calls a TLBI
+        # function names no mnemonic itself and would read as `other`.
+        for other in re.finditer(r"(?<![A-Za-z0-9_])sele4n_prim_[a-z0-9_]+", body):
+            problems.append(
+                f"{PRIMITIVES_HEADER}: `{m.group(1)}` calls `{other.group(0)}`; a primitive "
+                f"emits its own instruction and calls no other primitive")
+        found = []
+        for op in TLBI_OPERATION_RE.finditer(body):
+            o = op.group(1).lower()
+            found.append("tlbi-os" if o.endswith("os") else "tlbi-is" if o.endswith("is") else "tlbi-local")
+        found += [f"dsb-{d.group(1).lower()}" for d in _DSB_RE.finditer(body)]
+        found += ["isb" for _ in _ISB_RE.finditer(body)]
+        if len(found) > 1:
+            problems.append(f"{PRIMITIVES_HEADER}: `{m.group(1)}` emits {found}; one maintenance instruction per function")
+            continue
+        kind = found[0] if found else "other"
+        if kind not in ("tlbi-is", "tlbi-os", "dsb-ish", "dsb-osh", "isb", "other"):
+            problems.append(f"{PRIMITIVES_HEADER}: `{m.group(1)}` emits `{kind}`, which the routing rule cannot classify")
+            continue
+        prior = kinds.get(m.group(1))
+        if prior is not None and "other" not in (prior, kind) and prior != kind:
+            problems.append(f"{PRIMITIVES_HEADER}: `{m.group(1)}`'s branches emit {prior} and {kind}")
+        if prior is None or prior == "other":
+            kinds[m.group(1)] = kind
+    if not kinds:
+        problems.append(f"{PRIMITIVES_HEADER}: no function read")
+    return kinds, problems
 
 
 def strip_asm(text: str) -> str:
@@ -568,7 +688,7 @@ def strip_asm(text: str) -> str:
 # (inner shareable) or `os` (outer shareable); everything else invalidates
 # only the calling PE.
 TLBI_OPERATION_RE = re.compile(
-    r'(?:^|[\s;"])tlbi\s+([a-z0-9]+)', re.IGNORECASE
+    _MNEMONIC_START + r'tlbi\s+([a-z0-9]+)', re.IGNORECASE
 )
 
 
@@ -1042,6 +1162,32 @@ def _lean_binding_name(export: str) -> str:
     return head + "".join(part.capitalize() for part in rest)
 
 
+def check_primitive_confinement(root: str) -> list[str]:
+    """No C, Rust or assembly source but the primitives header names a
+    `sele4n_prim_` function.
+
+    The compiled-code routing rule classifies a Lean extern by the header
+    functions its C text calls; a C helper elsewhere that called a TLBI
+    primitive would give a Lean extern a TLBI under a name the rule reads as
+    `other`.  Lean's own bindings are the rule's to judge, so Lean sources are
+    not scanned here."""
+    problems: list[str] = []
+    name = re.compile(r"(?<![A-Za-z0-9_])sele4n_prim_[a-z0-9_]+")
+    sources: list[tuple[str, str]] = []
+    for rel in walk(root, RUST_SRC, (".rs", ".S")):
+        text = read(root, rel)
+        sources.append((rel, strip_rust(text) if rel.endswith(".rs") else strip_asm(text)))
+    for base in C_SOURCE_ROOTS:
+        for rel in walk(root, base, (".h", ".c", ".S", ".s")):
+            if rel != PRIMITIVES_HEADER:
+                sources.append((rel, strip_asm(read(root, rel))))
+    for rel, code in sources:
+        for hit in name.finditer(code):
+            lineno = code.count("\n", 0, hit.start()) + 1
+            problems.append(f"{rel}:{lineno}: names `{hit.group(0)}`; only {PRIMITIVES_HEADER} may")
+    return problems
+
+
 def check_lean_binding_inventory(root: str) -> list[str]:
     """Every local `ffi_tlbi_*` export has its Lean binding registered."""
     expected = {_lean_binding_name(e) for e in local_ffi_exports(root)}
@@ -1185,11 +1331,14 @@ def run_checks(root: str) -> list[str]:
     problems += check_emitter_naming(root)
     problems += check_sharing_dispatcher_routing(root)
     problems += check_lean_binding_inventory(root)
+    problems += check_primitive_confinement(root)
     rust_problems, rust_used = check_rust_allowlist(root, allowed)
     problems += rust_problems
     lean_problems, lean_used = check_lean_allowlist(root, allowed)
     problems += lean_problems
     problems += check_stale_entries(allowed, rust_used | lean_used)
+    if os.path.isfile(os.path.join(root, PRIMITIVES_HEADER)):
+        problems += header_function_kinds(root)[1]
     return problems
 
 
@@ -1288,8 +1437,6 @@ BASE_LEAN_BLOCK_TEMPLATE = BASE_LEAN + LEAN_BLOCK_SENTINEL
 BASE_FFI_LEAN = """
 @[extern "ffi_tlbi_by_asid"]
 opaque ffiTlbiByAsid : BaseIO Unit
-@[extern "ffi_tlbi_for_sharing"]
-opaque ffiTlbiForSharing : UInt32 → UInt32 → BaseIO Unit
 """
 
 BASE_ALLOWLIST = """# fixture allowlist
@@ -1312,8 +1459,21 @@ pub extern "C" fn ffi_tlbi_for_sharing(domain: u32, op: u32) {
 """
 
 
+PRIMITIVES_HEADER_TEXT = """#pragma once
+#if defined(__aarch64__)
+static inline void sele4n_prim_dsb_ish(void) { __asm__ volatile("dsb ish" ::: "memory"); }
+static inline void sele4n_prim_isb(void) { __asm__ volatile("isb" ::: "memory"); }
+static inline void sele4n_prim_tlbi_vae1is(uint64_t op) { __asm__ volatile("tlbi vae1is, %0" :: "r"(op) : "memory"); }
+#else
+static inline void sele4n_prim_dsb_ish(void) { __builtin_trap(); }
+static inline void sele4n_prim_isb(void) { __builtin_trap(); }
+static inline void sele4n_prim_tlbi_vae1is(uint64_t op) { (void)op; __builtin_trap(); }
+#endif
+"""
+
 def fixture() -> dict[str, str]:
     return {
+        PRIMITIVES_HEADER: PRIMITIVES_HEADER_TEXT,
         TLB_MODULE: BASE_TLB_RS,
         FFI_MODULE: BASE_FFI_RS,
         f"{RUST_SRC}/mmu.rs": BASE_MMU_RS,
@@ -1344,6 +1504,8 @@ CHECKS = (
     "rust_allowlist",
     "lean_allowlist",
     "stale_entries",
+    "header_kinds",
+    "primitive_confinement",
 )
 
 
@@ -2181,6 +2343,61 @@ def self_test_cases() -> int:
     no_allowlist = fixture()
     del no_allowlist[ALLOWLIST]
     cases.append(Case("allowlist file missing", no_allowlist, True, check="stale_entries"))
+
+    lean_inline_local = fixture()
+    lean_inline_local["SeLe4n/Kernel/Stray.lean"] = (
+        '@[extern c inline "({ __asm__ volatile(\\"tlbi vmalle1\\"); lean_box(0); })"]\n'
+        "opaque strayFlush : BaseIO Unit\n"
+    )
+    cases.append(Case("raw `tlbi` in a Lean `extern c inline` string", lean_inline_local, True, check="containment"))
+
+    c_stray = fixture()
+    c_stray["rust/sele4n-hal/lean_include/stray.h"] = (
+        'static inline void stray(void) { __asm__ volatile("tlbi vae1is, %0" :: "r"(0)); }\n'
+    )
+    cases.append(Case("raw `tlbi` in a C header outside the primitives header", c_stray, True, check="containment"))
+
+    escaped_local = fixture()
+    escaped_local[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        '"tlbi vae1is, %0"', '".arch_extension tlb-rmi\\n\\ttlbi vae1, %0"')
+    cases.append(Case("the primitives header emits a local operation after a `\\t` escape", escaped_local, True, check="containment", mutation="preserving"))
+
+    escaped_stray = fixture()
+    escaped_stray["rust/sele4n-hal/lean_include/stray.h"] = (
+        'static inline void stray(void) { __asm__ volatile("nop\\n\\ttlbi vmalle1"); }\n'
+    )
+    cases.append(Case("raw `tlbi` after a `\\t` escape in a C header", escaped_stray, True, check="containment"))
+
+    two_kinds = fixture()
+    two_kinds[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        '"tlbi vae1is, %0"', '"tlbi vae1is, %0\\n\\tdsb ish"')
+    cases.append(Case("a header function emits two maintenance instructions", two_kinds, True, check="header_kinds", mutation="preserving"))
+
+    header_helper = fixture()
+    header_helper[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        "#else", "static inline void sele4n_prim_unchecked(uint64_t op) { sele4n_prim_tlbi_vae1is(op); }\n#else")
+    cases.append(Case("a header helper calls a TLBI primitive", header_helper, True, check="header_kinds", mutation="preserving"))
+
+    header_macro = fixture()
+    header_macro[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        "#if defined(__aarch64__)", '#define SELE4N_FLUSH "tlbi vae1is, %0"\n#if defined(__aarch64__)')
+    cases.append(Case("a header macro carries a TLBI mnemonic", header_macro, True, check="header_kinds", mutation="preserving"))
+
+    header_alias = fixture()
+    header_alias[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        "#if defined(__aarch64__)", "#define SELE4N_FLUSH_FN sele4n_prim_tlbi_vae1is\n#if defined(__aarch64__)")
+    cases.append(Case("a header macro names a TLBI primitive", header_alias, True, check="header_kinds", mutation="preserving"))
+
+    c_helper = fixture()
+    c_helper["SeLe4n/Kernel/stray_flush.h"] = (
+        '#include "Architecture/aarch64_primitives.h"\n'
+        "static inline void stray_flush(unsigned long v) { sele4n_prim_tlbi_vae1is(v); }\n"
+    )
+    cases.append(Case("a C helper outside the header calls a TLBI primitive", c_helper, True, check="primitive_confinement", mutation="preserving"))
+
+    header_local = fixture()
+    header_local[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace("tlbi vae1is, %0", "tlbi vae1, %0")
+    cases.append(Case("the primitives header emits a local operation", header_local, True, check="containment", mutation="preserving"))
 
     # A case expected to be CAUGHT must actually differ from the clean
     # fixture.  A mutation that silently no-ops reads as coverage while

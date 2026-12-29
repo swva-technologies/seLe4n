@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.14` (`lakefile.toml`) |
+| **Package version** | `0.38.15` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -1955,8 +1955,9 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `migrate_info_type`).  WS-SM Phase SM1.B (closes SMP-M4) populates
    the per-CPU data block (`PerCpuData` in
    `rust/sele4n-hal/src/per_cpu.rs`) and exposes
-   `current_core_id_from_tpidr()` via the new
-   `ffi_current_core_id` FFI export; the Lean side wraps it as
+   `current_core_id_from_tpidr()` for the HAL; the Lean kernel reads the
+   same word in place through the AArch64 primitive
+   `Architecture.AArch64.currentCoreIndex` (since v0.38.15), and wraps it as
    `Concurrency.currentCoreId : BaseIO CoreId` in
    `SeLe4n/Kernel/Concurrency/Runtime.lean`, where the typed `CoreId
    = Fin numCores` return value is range-checked against `numCores`.
@@ -2022,7 +2023,17 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `SharingDomain` and `TlbInvalidation` enums; the dispatcher is
    surfaced to Lean via the typed wrapper
    `SeLe4n.Kernel.Architecture.tlbiForSharing` (in
-   `TlbiForSharing.lean`) backed by `ffiTlbiForSharing` FFI export.
+   `TlbiForSharing.lean`).  Since v0.38.15 the kernel's dispatcher is
+   Lean's own: `Platform.FFI.ffiTlbiForSharing` decodes the tags, reads
+   `ID_AA64ISAR0_EL1` before an outer-shareable form, and issues the
+   instruction, its `DSB` and the `ISB` as AArch64 primitives
+   (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`, bodies in
+   `aarch64_primitives.h`), with no Rust between; the Rust dispatcher
+   serves only the HAL's own exercisers.  The compiled-reach gate holds
+   this over the compiled IR, not the source: only the dispatcher's
+   compiled code calls an extern that issues a TLBI, and each path through
+   it leaves a retired address space, issues the TLBI, then the `DSB` over
+   its domain and the `ISB`, in that order.
 
    **The four OS-variants are FEAT_TLBIOS and Cortex-A76 is not**
    (WS-RR RR1.4, `v0.34.41`).  `TLBI VMALLE1OS / VAE1OS / ASIDE1OS /
