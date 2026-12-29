@@ -118,9 +118,12 @@ commit it was meant to prevent (PR #854 review; the process even exits
 fail-*open*: the round-lock acquire returned as though it held the lock,
 and the acknowledgment timeout fell through to the catch-up commit.
 
-So the two roles are split.  `panic!` still emits the message, because
-it is the only thing here that produces one.  `Concurrency.fatalHaltAll`
-(Rust `ffi_fatal_halt_all`, `-> !`) is the stop.  The trailing recursion
+So the stop is `Concurrency.fatalHaltAll` (Rust `ffi_fatal_halt_all`,
+`-> !`), and the reason is a word, `code` (a `Platform.FFI.FatalCode`), which
+the HAL writes into the fatal record the next boot reads.  The kernel prints
+nothing: a release build has handed the console to a user program, so no path
+after the hand-over may write there, and the debug build prints the word from
+the HAL.  The trailing recursion
 is unreachable — it exists so that this function is non-returning in
 *Lean's* semantics rather than only by the FFI's promise, which is the
 distinction the barriers got wrong in the first place.
@@ -134,10 +137,9 @@ the barrier exists to stop.  `fatalHaltAll` broadcasts the SM0.H
 `haltAll` SGI (INTID 4) before parking; that INTID had been reserved
 and documented since SM0.H with **no handler registered**, so this is
 also where that declaration finally becomes functional. -/
-partial def haltFailClosed (msg : String) : BaseIO Unit := do
-  Platform.FFI.ffiUartPuts msg
-  Concurrency.fatalHaltAll
-  haltFailClosed msg
+partial def haltFailClosed (code : UInt64) : BaseIO Unit := do
+  Concurrency.fatalHaltAll code
+  haltFailClosed code
 
 /-- **WS-SM SM7.B.7**: the cooperative round-lock acquire's retry
 budget.  Covers > 10⁵ round-lengths of retries (a round completes in
@@ -173,9 +175,9 @@ def acquireShootdownRoundLockServicingSelf
     (execCore : Concurrency.CoreId) : BaseIO Unit := do
   -- The fuel is counted on a word, so a turn subtracts no number.
   let rec go (fuel : UInt64) : BaseIO Unit :=
-    if hz : fuel = 0 then haltFailClosed "WS-SM SM7.B.7: shootdown round-lock acquire \
-        exhausted its fuel — the in-flight round's holder is wedged; \
-        halting fail-closed"
+    -- WS-SM SM7.B.7: the fuel ran out, so the in-flight round's holder is
+    -- wedged; halt fail-closed.
+    if hz : fuel = 0 then haltFailClosed Platform.FFI.FatalCode.shootdownRoundLockWedged
     else do
         if (← Concurrency.shootdownRoundLockTryAcquire) then
           pure ()
@@ -476,9 +478,9 @@ def completeShootdownRounds (execCore : Concurrency.CoreId) : BaseIO Unit := do
       -- waited on it stop too.  Releasing first — as this did until the PR
       -- #854 review — let the rest of the machine run on with the stale
       -- translation the barrier exists to prevent.
-      haltFailClosed "WS-SM SM7.B.6: TLB shootdown round timed out — a \
-        target core is hung or deaf; halting fail-closed (a silently \
-        skipped invalidation would be the SMP-C4 stale-TLB hazard)"
+      -- WS-SM SM7.B.6: a target core is hung or deaf; a silently skipped
+      -- invalidation would be the SMP-C4 stale-TLB hazard.
+      haltFailClosed Platform.FFI.FatalCode.shootdownRoundTimedOut
     -- WS-SM SM7.C + SM7.F.3: the model catch-up drains each *non-initiator*
     -- target's descriptors **this core posted** onto that core's per-core
     -- `perCoreTlb` view (`handleTlbShootdownReqOnCorePerCoreFrom`), retires the

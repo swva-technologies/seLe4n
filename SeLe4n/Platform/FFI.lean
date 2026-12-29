@@ -15,6 +15,7 @@ import SeLe4n.Platform.Boot
 import SeLe4n.Platform.Boot.InitialThreads
 import SeLe4n.Platform.Boot.RegionMapReservation
 import SeLe4n.Platform.RPi5.Contract
+import SeLe4n.Platform.Console
 import SeLe4n.Kernel.Architecture.TrapFrameSave
 import SeLe4n.Kernel.Architecture.ContextRestore
 import SeLe4n.Kernel.IPC.CrossCore.FaultInPlace
@@ -325,6 +326,28 @@ opaque ffiShootdownAllocateRoundGeneration : BaseIO UInt64
 @[extern "ffi_shootdown_round_lock_release"]
 opaque ffiShootdownRoundLockRelease : BaseIO Unit
 
+/-! ### Why the kernel stopped
+
+The word `ffiFatalHaltAll` records.  One per way the Lean kernel can stop, so
+the fatal record names the cause without any text: the console is not the
+kernel's to write in a release build. -/
+namespace FatalCode
+/-- The firmware's device tree did not parse, or described another board. -/
+@[inline] def deviceTreeRefused : UInt64 := 1
+/-- The checked boot refused the deployment. -/
+@[inline] def bootRefused : UInt64 := 2
+/-- The TLB shootdown round lock could not be taken within its bound. -/
+@[inline] def shootdownRoundLockWedged : UInt64 := 3
+/-- A TLB shootdown round was not acknowledged within its bound. -/
+@[inline] def shootdownRoundTimedOut : UInt64 := 4
+/-- The executing core's id is outside the model's cores. -/
+@[inline] def coreIdOutOfRange : UInt64 := 5
+/-- The boot entry was handed a console word that is neither
+`Platform.consoleWordHandedOver` nor `Platform.consoleWordKept`, or a setting
+this image does not boot (an exerciser image boots only the debug one). -/
+@[inline] def consoleModeRefused : UInt64 := 6
+end FatalCode
+
 /-- **WS-SM SM0.H + SM7.B.6/B.7 (PR #854 review)**: broadcast the
     `haltAll` SGI (INTID 4) to every other PE, then park this one.
     **Never returns.**
@@ -337,9 +360,16 @@ opaque ffiShootdownRoundLockRelease : BaseIO Unit
     and documented as "halt all cores" with no handler behind it; the
     Rust side now registers one at boot.
 
+    **The reason is a word, never text.**  The HAL writes it into the fatal
+    record (`sele4n-hal/src/fatal.rs`), which the next boot reads, and prints
+    it only in the debug build that keeps the console: a release build has
+    given the console to a user program and writes nothing there, so a stop
+    must be told by a record and not by a message.  The words are
+    `FatalCode`'s.
+
     Rust: `ffi_fatal_halt_all` in `sele4n-hal/src/ffi.rs` -/
 @[extern "ffi_fatal_halt_all"]
-opaque ffiFatalHaltAll : BaseIO Unit
+opaque ffiFatalHaltAll : (code : UInt64) → BaseIO Unit
 
 /-- **WS-BP BP4.6**: extend the boot identity map over `[base, base + size)` as
     Normal RAM — writable, never executable — and widen the HAL's cacheable
@@ -443,17 +473,6 @@ opaque ffiShootdownPublishCommit : (len : UInt64) → (gen : UInt64) → BaseIO 
 @[extern "ffi_syscall_return_frame"]
 opaque ffiSyscallReturnFrame :
     (x0 x1 x2 x3 x4 x5 : UInt64) → BaseIO Unit := fun _ _ _ _ _ _ => pure ()
-
--- ============================================================================
--- AG7-A-iii: UART FFI declarations
--- ============================================================================
-
-/-- Write the bytes of `s` to the debug UART: the fail-closed halt's message.
-`panic!` reached the runtime's message path through the `Inhabited` default
-of `BaseIO Unit`, a closure applied indirectly.
-    Rust: `ffi_uart_puts` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_uart_puts"]
-opaque ffiUartPuts : @& String → BaseIO Unit
 
 -- ============================================================================
 -- WS-SM SM1.B.5 (closes SMP-M4): per-CPU core-id FFI declaration
@@ -1344,7 +1363,7 @@ expressions failed to answer. -/
 def bootAndInitialiseRPi5OrHalt (config : PlatformConfig) : BaseIO Unit := do
   match ← bootAndInitialiseRPi5 config with
   | .ok _ => pure ()
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 /-- **A boot that commits and returns `.ok` never halts**: the halting boot is
     its commit.  Stated over the commit's three steps as variables, so a
@@ -1355,6 +1374,24 @@ theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a b c : Bas
   unfold bootAndInitialiseRPi5OrHalt
   rw [h]
   rfl
+
+/-- **The debug build's hardware boot entry**: `bootAndInitialisePlatform` at
+the binding that keeps the console (`ConsoleKept RPi5Platform`), whose
+`kernelDevices` hold the console's page and whose boot root maps it.  A debug
+image reaches it, and only a debug image: the boot entry selects it by the
+word the HAL's `kernel_console` feature passes
+(`bootAndInitialiseRPi5FromDtbOrHalt`). -/
+@[inline] def bootAndInitialiseRPi5ConsoleKept (config : PlatformConfig) :
+    BaseIO (Except String SystemState) :=
+  bootAndInitialisePlatform (ConsoleKept SeLe4n.Platform.RPi5.RPi5Platform)
+    (some completePhysicalWrites) config
+
+/-- The debug build's hardware boot entry with its failure handled, as
+`bootAndInitialiseRPi5OrHalt` is the shipped one's. -/
+def bootAndInitialiseRPi5ConsoleKeptOrHalt (config : PlatformConfig) : BaseIO Unit := do
+  match ← bootAndInitialiseRPi5ConsoleKept config with
+  | .ok _ => pure ()
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 -- ============================================================================
 -- WS-RR RR7.27 — the DTB-driven hardware boot
@@ -1486,45 +1523,108 @@ same variant.
 **WS-BP BP4.7**: and the objects it boots are that variant's
 (`rpi5PlatformConfigFromDtb`'s `initialObjectsFor`), so the RAM the HAL maps
 and the untypeds that describe it are read off one configuration. -/
-def bootAndInitialiseRPi5FromDtbOrHalt (blob : ByteArray)
+def bootAndInitialiseRPi5HandedOverFromDtbOrHalt (blob : ByteArray)
     (initialObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) : BaseIO Unit :=
   match rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot with
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
   | .ok config => do
       extendBootRamMap (SeLe4n.Platform.RPi5.rpi5BootRamExtensionsFor config.machineConfig)
       bootAndInitialiseRPi5OrHalt config
 
-/-- **WS-RR RR7.27**: an unparseable blob boots nothing — it parks the PE
-rather than falling through to a boot on a default configuration. -/
-theorem bootAndInitialiseRPi5FromDtbOrHalt_unparseable (blob : ByteArray)
+/-- **The debug build's device-tree boot**: the shipped one
+(`bootAndInitialiseRPi5HandedOverFromDtbOrHalt`) at the binding that keeps the
+console.  The board check is the same — a debug image is for the same board —
+and the boot installs the debug binding's machine configuration and boot root. -/
+def bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt (blob : ByteArray)
     (initialObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) : BaseIO Unit :=
+  match rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot with
+  | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
+  | .ok config => do
+      extendBootRamMap (SeLe4n.Platform.RPi5.rpi5BootRamExtensionsFor config.machineConfig)
+      bootAndInitialiseRPi5ConsoleKeptOrHalt config
+
+/-- **The hardware boot entry's only correct call, with the console setting.**
+
+The HAL passes one word beside the blob: `consoleWordHandedOver` from a shipped
+image, `consoleWordKept` from an image built with `kernel_console`
+(`lean_entry::CONSOLE_KEPT`).  The same feature decides whether the image
+carries any console code, so this word is the other half of one setting: the
+shipped word boots the shipped binding, whose `kernelDevices` leave the console
+out and whose deployment hands its page to the root task
+(`initialObjectsFor false`); the debug word boots `ConsoleKept RPi5Platform`,
+which keeps it (`initialObjectsFor true`, with no untyped over it).  Any other
+word halts every PE before anything is parsed (`FatalCode.consoleModeRefused`):
+a word the HAL never writes says the two halves disagree about the image, and
+neither reading is safe to guess. -/
+def bootAndInitialiseRPi5FromDtbOrHalt (blob : ByteArray) (console : UInt8)
+    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) : BaseIO Unit :=
+  if console = consoleWordHandedOver then
+    bootAndInitialiseRPi5HandedOverFromDtbOrHalt blob (initialObjectsFor false) bootVSpaceRoot
+  else if console = consoleWordKept then
+    bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob (initialObjectsFor true) bootVSpaceRoot
+  else
+    ffiFatalHaltAll FatalCode.consoleModeRefused
+
+/-- **A word the HAL never writes boots nothing.** -/
+theorem bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused (blob : ByteArray) (console : UInt8)
+    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
+    (h₀ : console ≠ consoleWordHandedOver) (h₁ : console ≠ consoleWordKept) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob console initialObjectsFor bootVSpaceRoot
+      = ffiFatalHaltAll FatalCode.consoleModeRefused := by
+  unfold bootAndInitialiseRPi5FromDtbOrHalt
+  rw [ite_eq_right h₀, ite_eq_right h₁]
+
+/-- **The debug word boots the binding that keeps the console**, on the debug
+deployment's objects. -/
+theorem bootAndInitialiseRPi5FromDtbOrHalt_kept (blob : ByteArray)
+    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordKept initialObjectsFor bootVSpaceRoot
+      = bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob (initialObjectsFor true)
+          bootVSpaceRoot := by
+  unfold bootAndInitialiseRPi5FromDtbOrHalt
+  rw [ite_eq_right (by decide), ite_eq_left rfl]
+
+/-- **WS-RR RR7.27**: an unparseable blob boots nothing — it parks the PE
+rather than falling through to a boot on a default configuration (the shipped
+word's path). -/
+theorem bootAndInitialiseRPi5FromDtbOrHalt_unparseable (blob : ByteArray)
+    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
     (e : DeviceTreeBootRefusal)
-    (h : rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot = .error e) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob initialObjectsFor bootVSpaceRoot
-      = ffiFatalHaltAll := by
-  unfold bootAndInitialiseRPi5FromDtbOrHalt
-  rw [h]
+    (h : rpi5PlatformConfigFromDtb blob (initialObjectsFor false) bootVSpaceRoot = .error e) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver initialObjectsFor bootVSpaceRoot
+      = ffiFatalHaltAll FatalCode.deviceTreeRefused := by
+  unfold bootAndInitialiseRPi5FromDtbOrHalt bootAndInitialiseRPi5HandedOverFromDtbOrHalt
+  rw [ite_eq_left rfl, h]
 
 /-- **WS-RR RR7.27**: an accepted board boots through the checked entry and
 nothing else — the property that makes this wrapper safe to name from the boot
 entry contract.  **WS-BP BP4.6**: preceded by mapping that board's RAM outside
-the kernel's reserved extent (WS-BP BP7.10), and by nothing else. -/
+the kernel's reserved extent (WS-BP BP7.10), and by nothing else.  Stated for
+the shipped word, whose binding is `RPi5Platform`. -/
 theorem bootAndInitialiseRPi5FromDtbOrHalt_accepted (blob : ByteArray)
-    (initialObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
+    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
     (config : SeLe4n.Platform.Boot.PlatformConfig)
-    (h : rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot = .ok config) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob initialObjectsFor bootVSpaceRoot
+    (h : rpi5PlatformConfigFromDtb blob (initialObjectsFor false) bootVSpaceRoot = .ok config) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver initialObjectsFor bootVSpaceRoot
       = (do
           extendBootRamMap (SeLe4n.Platform.RPi5.rpi5BootRamExtensionsFor config.machineConfig)
           bootAndInitialiseRPi5OrHalt config) := by
-  unfold bootAndInitialiseRPi5FromDtbOrHalt
-  rw [h]
+  unfold bootAndInitialiseRPi5FromDtbOrHalt bootAndInitialiseRPi5HandedOverFromDtbOrHalt
+  rw [ite_eq_left rfl, h]
 
 /-- **WS-RR RR7.27**: a board the device tree does not describe as covering the
 binding's declared RAM and MMIO is refused, whatever else the blob says. -/

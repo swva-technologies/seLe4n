@@ -37,7 +37,13 @@ table.  Table `1` reaches table `2` for the gigabyte holding the kernel's
 reserved extent and table `3` for the device window's gigabyte.  Tables `2` and
 `3` describe their gigabytes in 2 MiB blocks, except a block an image boundary
 falls strictly inside, which table `4 + s` describes in 4 KiB pages, `s`
-counting such blocks in boundary order.  The walk starts at level 0 and every
+counting such blocks in boundary order.  Table `holeTable`, after those, is
+the console hole's: when the boot hands the board's console to a user program
+(`hole`, its page, is nonzero), table `3` reaches it for the 2 MiB block
+holding the console, and it describes that block in pages with the console's
+page left without a descriptor, so the kernel window, which every thread's
+root shares, cannot reach the device the kernel gave away.  With `hole = 0`
+the table holds nothing and nothing reaches it.  The walk starts at level 0 and every
 leaf is a stage-1 descriptor; a later start level or a stage-2 encoding is a
 new table layout and a new encoder, with this one unchanged.
 -/
@@ -206,10 +212,24 @@ decreasing_by
 
 /-! ## The tables -/
 
+/-- The console hole's page table: after the upper four and the image's. -/
+@[inline] def holeTable (secondaryCount : UInt64) : UInt64 := 4 + boundaryCount secondaryCount
+
+/-- The 2 MiB block holding the console hole. -/
+@[inline] def holeBlock (hole : UInt64) : UInt64 := hole - hole % blockSize
+
+/-- The hole's entry in its page table. -/
+@[inline] def holeEntry (hole : UInt64) : UInt64 := (hole % blockSize) / pageSize
+
+/-- Whether the boot leaves a hole: a console page given away, inside the
+device window. -/
+@[inline] def holeIn (deviceBase deviceTop hole : UInt64) : Bool :=
+  hole ≠ 0 && deviceBase ≤ hole && hole < deviceTop
+
 /-- The word entry `entry` of table `table` holds.  A table or an entry past
 the layout holds 0. -/
 @[inline] def bootTableWord (ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd
-    rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table entry :
+    rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table entry :
     UInt64) : UInt64 :=
   let kind := kindOf imageOrigin reservedEnd deviceBase deviceTop textStart textEnd rodataEnd
     bootGuard secondaryBottom secondaryStride secondaryCount
@@ -229,7 +249,16 @@ the layout holds 0. -/
     else tableDescriptor tablesBase (4 + slot)
   else if table = 3 then
     let base := (deviceBase / gigabyte) * gigabyte + entry * blockSize
-    blockDescriptor base (kind base)
+    if holeIn deviceBase deviceTop hole && base = holeBlock hole then
+      tableDescriptor tablesBase (holeTable secondaryCount)
+    else blockDescriptor base (kind base)
+  else if table = holeTable secondaryCount then
+    if holeIn deviceBase deviceTop hole then
+      if entry = holeEntry hole then 0
+      else
+        let page := holeBlock hole + entry * pageSize
+        pageDescriptor page (kind page)
+    else 0
   else if table - 4 < boundaryCount secondaryCount then
     let block := slotWalk imageOrigin textStart textEnd rodataEnd bootGuard secondaryBottom
       secondaryStride secondaryCount false (table - 4) 0 0 none
@@ -340,14 +369,14 @@ theorem kindOf_text {imageOrigin reservedEnd deviceBase deviceTop textStart text
 boot table, for every board and every layout, is a table descriptor or a safe
 leaf. -/
 theorem bootTableWord_safe (ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd
-    rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table entry :
+    rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table entry :
     UInt64) :
     (∃ t, bootTableWord ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd
-        rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table entry =
-        tableDescriptor tablesBase t) ∨
+        rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table
+        entry = tableDescriptor tablesBase t) ∨
       bootLeafSafe (bootTableWord ramBase reservedEnd imageOrigin deviceBase deviceTop textStart
-        textEnd rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table
-        entry) := by
+        textEnd rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase
+        table entry) := by
   unfold bootTableWord
   dsimp only
   repeat' split
@@ -357,25 +386,78 @@ theorem bootTableWord_safe (ramBase reservedEnd imageOrigin deviceBase deviceTop
     | exact Or.inr (blockDescriptor_bootLeafSafe _ _)
     | exact Or.inr (pageDescriptor_bootLeafSafe _ _)
 
+/-- The hole's page table sits past the upper four tables, for any core count
+a board can have. -/
+theorem holeTable_toNat {secondaryCount : UInt64} (h : secondaryCount < 0x10000) :
+    (holeTable secondaryCount).toNat = 10 + 2 * secondaryCount.toNat := by
+  unfold holeTable boundaryCount
+  rw [UInt64.lt_iff_toNat_lt] at h
+  have h1 : (0x10000 : UInt64).toNat = 65536 := rfl
+  rw [h1] at h
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat]
+  omega
+
+/-- **The console hole: the kernel window does not reach a console the boot
+gave away.**  When the boot leaves a hole, table `3`'s entry for the block
+holding it reaches the hole's page table rather than mapping the block, and
+that table's entry for the hole's page is no descriptor at all.  With
+`bootTableWord_safe`, which says every other word is a table descriptor or a
+safe leaf, the walk for the console's page ends in a translation fault: no
+kernel access, under any thread's root, reaches the device. -/
+theorem bootTableWord_hole (ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd
+    rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase entry :
+    UInt64)
+    (hCount : secondaryCount < 0x10000)
+    (hHole : holeIn deviceBase deviceTop hole = true)
+    (hEntry : entry < tableEntries)
+    (hBlock : (deviceBase / gigabyte) * gigabyte + entry * blockSize = holeBlock hole) :
+    bootTableWord ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd rodataEnd
+        bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase 3 entry =
+      tableDescriptor tablesBase (holeTable secondaryCount) ∧
+    bootTableWord ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd rodataEnd
+        bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase
+        (holeTable secondaryCount) (holeEntry hole) = 0 := by
+  have hT := holeTable_toNat hCount
+  have hne : ∀ k : UInt64, k.toNat < 4 → holeTable secondaryCount ≠ k := by
+    intro k hk heq; rw [heq] at hT; omega
+  have hle : ¬ tableEntries ≤ entry := by
+    rw [UInt64.le_iff_toNat_le]; rw [UInt64.lt_iff_toNat_lt] at hEntry; omega
+  have hHoleEntry : ¬ tableEntries ≤ holeEntry hole := by
+    unfold holeEntry tableEntries blockSize pageSize
+    rw [UInt64.le_iff_toNat_le, UInt64.toNat_div, UInt64.toNat_mod]
+    have : hole.toNat % (0x200000 : UInt64).toNat < 0x200000 := Nat.mod_lt _ (by decide)
+    have h2 : (0x200000 : UInt64).toNat = 0x200000 := rfl
+    have h3 : (0x1000 : UInt64).toNat = 0x1000 := rfl
+    have h4 : (512 : UInt64).toNat = 512 := rfl
+    rw [h2] at this; rw [h2, h3, h4]; omega
+  constructor
+  · unfold bootTableWord
+    simp only [hle, ite_false, hHole, hBlock, Bool.true_and, decide_true, ite_true]
+    rfl
+  · unfold bootTableWord
+    simp only [hHoleEntry, ite_false, hne 0 (by decide), hne 1 (by decide), hne 2 (by decide),
+      hne 3 (by decide), ite_true, hHole]
+
 /-- **The boot table seam**: `bootTableWord` for the HAL, which calls it for
 every entry of every boot table before translation is enabled and before Lean's
 initializers run (`mmu::build_identity_tables`).  Machine words in, a machine
 word out; it reads no kernel state. -/
 @[export lean_boot_table_word]
 def bootTableWordExport (ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd
-    rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table entry :
+    rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table entry :
     UInt64) : UInt64 :=
   bootTableWord ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd rodataEnd
-    bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table entry
+    bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table entry
 
 /-- The seam is the specification, so `bootTableWord_safe` is about what the
 HAL writes. -/
 theorem bootTableWordExport_eq (ramBase reservedEnd imageOrigin deviceBase deviceTop textStart
-    textEnd rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table
+    textEnd rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table
     entry : UInt64) :
     bootTableWordExport ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd
-      rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table entry =
+      rodataEnd bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table
+      entry =
     bootTableWord ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd rodataEnd
-      bootGuard secondaryBottom secondaryStride secondaryCount tablesBase table entry := rfl
+      bootGuard secondaryBottom secondaryStride secondaryCount hole tablesBase table entry := rfl
 
 end SeLe4n.Kernel.Architecture.BootTranslation

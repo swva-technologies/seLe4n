@@ -428,7 +428,13 @@ lake env lean --run tests/NegativeStateSuite.lean
 ### QEMU and hardware
 
 `scripts/test_qemu*.sh` cover SMP bring-up, IPC, scheduler, timer, SGI
-round-trip, TLB shootdown, deadlock and kprintln stress.
+round-trip, TLB shootdown, deadlock and kprintln stress.  Every image they boot
+is a debug image (`kernel_console`, Odo's need X21) except in
+`scripts/test_qemu_release_console.sh`, which builds the shipped Lean-linked
+image (`QEMU_CONSOLE=handed-over` in `scripts/qemu_boot_lib.sh`) for both
+boards, boots it on four PEs and reads it through QEMU's monitor: an empty
+serial log, an empty fatal record (`sele4n_fatal_record`) and interrupts on
+every PE.  The archive lane runs it after the refusal probe.
 `scripts/test_hw_full.sh` and `docs/HARDWARE_TESTING.md` cover the RPi5 path.
 `scripts/test_qemu.sh` is live: with no argument it boots the HAL-only
 Raspberry Pi 5 image on rpi5_machine's `raspi5b` at EL2 (WS-RB), then the same

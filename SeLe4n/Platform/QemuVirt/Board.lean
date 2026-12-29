@@ -128,6 +128,27 @@ def qemuVirtMmioRegions : List SeLe4n.MemoryRegion :=
   , { base := qemuVirtGicDistributorBase,  size := 0x1000, kind := .device }
   , { base := qemuVirtGicCpuInterfaceBase, size := 0x2000, kind := .device } ]
 
+/-- **The console's page**: the PL011's 4 KiB register page, which the
+    shipped boot hands to the root task as a device untyped and a debug build
+    keeps as a kernel device (`Platform.ConsoleBinding`). -/
+def qemuVirtConsolePage : SeLe4n.MemoryRegion :=
+  { base := qemuVirtUartBase, size := 0x1000, kind := .device }
+
+/-- The console's interrupt: `virt`'s PL011 is SPI 1, INTID 33. -/
+def qemuVirtConsoleInterrupt : Nat := 33
+
+/-- **The devices the shipped kernel drives**: the GIC's distributor and CPU
+    interface.  Not the console, which the shipped boot hands out
+    (`qemuVirtConsolePage`). -/
+def qemuVirtKernelDevices : List SeLe4n.MemoryRegion :=
+  [ { base := qemuVirtGicDistributorBase,  size := 0x1000, kind := .device }
+  , { base := qemuVirtGicCpuInterfaceBase, size := 0x2000, kind := .device } ]
+
+/-- The console's page and the shipped kernel's devices are the MMIO windows
+    the device tree must declare. -/
+theorem qemuVirtMmioRegions_eq : qemuVirtMmioRegions = qemuVirtConsolePage :: qemuVirtKernelDevices :=
+  rfl
+
 /-- The `virt` machine configuration.  The PE is QEMU's `cortex-a76`, whose
     `ID_AA64MMFR0_EL1.PARange` is `0b0010` — 40 bits, as on the BCM2712 — and
     `-smp 4` gives it the RPi5's four PEs, so the model's width is this
@@ -141,7 +162,7 @@ def qemuVirtMachineConfig : SeLe4n.MachineConfig :=
     memoryMap := qemuVirtMemoryMap
     declaredCoreCount := 4
     kernelReserved := qemuVirtKernelReserved
-    kernelDevices := qemuVirtMmioRegions
+    kernelDevices := qemuVirtKernelDevices
     bootTablePool := qemuVirtBootTablePool
     -- WS-ZA ZA6.32: the distributor's lines, the 32 private ones and
     -- `virt`'s SPIs (`qemuVirtGicSpiCount`): the bound the interrupt entry

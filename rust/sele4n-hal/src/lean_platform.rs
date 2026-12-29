@@ -56,7 +56,10 @@ impl sele4n_lean_runtime::Platform for KernelLeanPlatform {
             // parking this PE alone left them running EL0 threads until each
             // wedged on the kernel-entry lock this PE still holds and halted
             // with the lock's diagnostic rather than this one's.
-            let _ = reason;
+            let _ = crate::fatal::record(
+                crate::fatal::FatalReason::LeanRuntime,
+                [reason.as_ptr() as u64, reason.len() as u64, 0, 0],
+            );
             crate::gic::halt_all()
         }
     }

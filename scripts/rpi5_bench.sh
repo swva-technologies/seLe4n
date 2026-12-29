@@ -25,7 +25,7 @@
 # Usage:
 #   scripts/rpi5_bench.sh config                 # the settings in force
 #   scripts/rpi5_bench.sh power on|off|cycle|status
-#   scripts/rpi5_bench.sh fetch COMMIT DIR       # CI's `rpi5-kernel-image` for COMMIT (gh)
+#   scripts/rpi5_bench.sh fetch COMMIT DIR       # CI's `rpi5-kernel-image-debug` for COMMIT (gh)
 #   scripts/rpi5_bench.sh stage DIR              # DIR holds kernel8.img and config.txt
 #   scripts/rpi5_bench.sh boot [--timeout S] [--leave-on] [--log FILE]
 #   scripts/rpi5_bench.sh release
@@ -233,14 +233,17 @@ release() {
     echo "released: the board boots its own SD card from its next power-up"
 }
 
-# The files the image job uploads (`.github/workflows/lean_action_ci.yml`).
-# upload-artifact roots the archive at the paths' common ancestor, so the
-# entries carry these paths, or a tail of them when some file was missing.
+# The bench boots the debug image (`kernel_console`), the one that prints: the
+# image a board ships hands its console to a program and prints nothing (Odo's
+# need X21), so there would be no log to hold.  The files the image job uploads
+# as that artifact (`.github/workflows/lean_action_ci.yml`).  upload-artifact
+# roots the archive at the paths' common ancestor, so the entries carry these
+# paths, or a tail of them when some file was missing.
+ARTIFACT_NAME="rpi5-kernel-image-debug"
 ARTIFACT_FILES=(
-    "rust/target/aarch64-unknown-none-softfloat/release/sele4n-kernel"
-    ".lake/build/rpi5-image/kernel8.img"
-    ".lake/build/rpi5-image/config.txt"
-    ".lake/build/rpi5-image/kernel-image-report.json"
+    "rust/target/console-kept/aarch64-unknown-none-softfloat/release/sele4n-kernel"
+    ".lake/build/rpi5-image-debug/kernel8.img"
+    ".lake/build/rpi5-image-debug/config.txt"
 )
 
 # artifact_file ENTRY: the file name ENTRY is unpacked as, if ENTRY is one of
@@ -261,7 +264,7 @@ artifact_file() {
     return 1
 }
 
-# fetch COMMIT DIR: CI's `rpi5-kernel-image` artifact built at COMMIT, unpacked
+# fetch COMMIT DIR: CI's debug image artifact (ARTIFACT_NAME) built at COMMIT, unpacked
 # into the new directory DIR as the flat package `stage` takes.  Needs `gh`,
 # signed in.  The archive is untrusted input: every entry must be one of the
 # files the image job uploads, and each is written under its own file name,
@@ -276,16 +279,16 @@ fetch() {
     local page=1 listing count
     id=""
     while [[ -z "${id}" ]]; do
-        listing=$(gh api "repos/swva-technologies/seLe4n/actions/artifacts?name=rpi5-kernel-image&per_page=100&page=${page}" \
+        listing=$(gh api "repos/swva-technologies/seLe4n/actions/artifacts?name=${ARTIFACT_NAME}&per_page=100&page=${page}" \
             --jq "(.artifacts | length), (.artifacts[] | select(.workflow_run.head_sha == \"${commit}\" and (.expired | not)) | .id)") \
-            || die "could not list the rpi5-kernel-image artifacts"
+            || die "could not list the ${ARTIFACT_NAME} artifacts"
         count=$(head -n 1 <<< "${listing}")
         id=$(sed -n 2p <<< "${listing}")
         [[ "${count}" =~ ^[0-9]+$ ]] || die "the artifact listing did not parse"
         (( count > 0 && page < 100 )) || break
         page=$((page + 1))
     done
-    [[ -n "${id}" ]] || die "no unexpired rpi5-kernel-image artifact for ${commit}"
+    [[ -n "${id}" ]] || die "no unexpired ${ARTIFACT_NAME} artifact for ${commit}"
     archive=$(mktemp)
     gh api "repos/swva-technologies/seLe4n/actions/artifacts/${id}/zip" > "${archive}"
     while IFS= read -r entry; do
@@ -304,7 +307,7 @@ fetch() {
             || { rm -f "${archive}"; die "could not unpack ${wanted[${name}]}"; }
     done
     rm -f "${archive}"
-    echo "fetched rpi5-kernel-image for ${commit} into ${dir}:"
+    echo "fetched ${ARTIFACT_NAME} for ${commit} into ${dir}:"
     find "${dir}" -mindepth 1 -maxdepth 1 -printf '  %f\n'
 }
 

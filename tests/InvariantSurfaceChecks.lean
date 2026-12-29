@@ -60,6 +60,8 @@ import SeLe4n.Kernel.Architecture.Assumptions
 import SeLe4n.Kernel.Architecture.TlbiForSharing
 import SeLe4n.Platform.FFI
 import SeLe4n.Platform.RPi5.Contract
+import SeLe4n.Platform.RPi5.KernelMain
+import SeLe4n.Platform.QemuVirt.KernelMain
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
@@ -3352,3 +3354,29 @@ open SeLe4n.Kernel
 #check @dispatchSyscallChecked_queueLabelsStage
 #check @dispatchCapabilityOnly_queueLabelsFrame
 end QueueLabelsEntry
+
+/-! ## `ConsoleHandover` (Odo's need X21): the console setting, its bindings and
+its boot entry -/
+section ConsoleHandover
+#check @SeLe4n.Platform.keepConsole_wellFormed
+#check @SeLe4n.Platform.keepConsole_interruptLineCount
+#check @SeLe4n.Platform.keepConsole_declaredCoreCount
+#check @SeLe4n.Platform.console_mem_keepConsole
+#check @SeLe4n.Platform.consoleKept_console_mem
+#check @SeLe4n.Platform.consoleKeptBinding
+#check @SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole
+#check @SeLe4n.Kernel.Architecture.BootTranslation.holeTable_toNat
+#check @SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused
+#check @SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_kept
+#check @SeLe4n.Platform.QemuVirt.bootAndInitialiseQemuVirtFromDtbOrHalt_consoleRefused
+#check @SeLe4n.Platform.RPi5.kernelMain_consoleRefused
+#check @SeLe4n.Platform.RPi5.kernelMain_kept
+#check @SeLe4n.Platform.QemuVirt.kernelMain_consoleRefused
+#check @SeLe4n.Platform.RPi5.rpi5KernelDevices_sub_mmioRegions
+#check @SeLe4n.Platform.RPi5.rpi5MemoryMapForConfig_ram_below_kernelDevices
+#check @SeLe4n.Platform.RPi5.rpi5MemoryMapForConfig_ram_below_console
+#check @SeLe4n.Platform.RPi5.rpi5ConsoleKeptInitialObjectsFor_clear_of_console
+#check @SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_bootSafeCheck
+#check @SeLe4n.Platform.QemuVirt.qemuVirtConsoleKeptBootVSpaceRoot_bootSafeCheck
+#check @SeLe4n.Platform.QemuVirt.qemuVirtMmioRegions_eq
+end ConsoleHandover

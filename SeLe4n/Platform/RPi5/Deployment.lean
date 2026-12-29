@@ -162,6 +162,30 @@ theorem rpi5LabelledUntypedId_of_not_lt {n i : Nat} (h : ¬ i < n) :
     every untyped, and hands them out at user level. -/
 def rpi5UpperUntypedSlot : Nat := 16
 
+/-- **The console's device untyped**: the id of the device untyped the shipped
+    boot gives the root task over the console's page (`rpi5ConsolePage`), the
+    first above the boot domain's RAM untypeds (`rpi5RootTaskUntypedId`, at
+    most two from `6`) and the root server's pages (`rpi5RootServerFirstObjId`,
+    four from `8`), in the boot domain's id range.  The root task holds it
+    as it holds every untyped, and hands it on at user level: on Odo, to its
+    console driver. -/
+def rpi5ConsoleUntypedId : SeLe4n.ObjId := ⟨12⟩
+
+/-- The root task's slot of the console's device untyped. -/
+def rpi5ConsoleUntypedSlot : Nat := 19
+
+/-- **The device untyped over the console's page**, whole: the PL011's
+    registers and its identity block at `0xFE0`–`0xFEC` share it, and a mapping
+    is a page.  A device untyped is never scrubbed: its frames are mapped as
+    they are (`carveZeroFrame_device`). -/
+def rpi5ConsoleUntyped : UntypedObject :=
+  { regionBase := rpi5ConsolePage.base, regionSizeWord := 0x1000, isDevice := true }
+
+@[simp] theorem rpi5ConsoleUntyped_base :
+    rpi5ConsoleUntyped.regionBase.toNat = 0x107D001000 := rfl
+
+@[simp] theorem rpi5ConsoleUntyped_size : rpi5ConsoleUntyped.regionSize = 0x1000 := rfl
+
 /-- The root task's ASID — the first user ASID; the kernel's is 0. -/
 def rpi5RootTaskAsid : SeLe4n.ASID := SeLe4n.ASID.ofNat 1
 /-- The untrusted initial thread's ASID: the first of the untrusted label's
@@ -332,7 +356,7 @@ theorem rpi5BootRamExtensions_length (v : BCM2712Config) (hv : v.Admissible) :
     from `rpi5SchedControlSlotBase`, and (WS-SX SX53.2) the ASID control and
     pool `0` at `rpi5AsidControlSlot` and `rpi5AsidPoolSlot`.  A function of the count, because a
     capability names an object and not its extent. -/
-def rpi5RootTaskCNodeSlotsOfCount (n : Nat) : List (SeLe4n.Slot × Capability) :=
+def rpi5RootTaskCNodeSlotsKeptOfCount (n : Nat) : List (SeLe4n.Slot × Capability) :=
   [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap rpi5RootTaskTcbId [.read, .write, .grant, .grantReply])
   , (SeLe4n.Slot.ofNat 2, rpi5InitialCap rpi5RootTaskCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 59))
@@ -347,10 +371,23 @@ def rpi5RootTaskCNodeSlotsOfCount (n : Nat) : List (SeLe4n.Slot × Capability) :
    (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId)] ++
   schedControlBootSlots rpi5SchedControlSlotBase
 
+/-- **The shipped root task's CNode slots for `n` untypeds**: the debug
+    build's (`rpi5RootTaskCNodeSlotsKeptOfCount`), and the console's device
+    untyped at `rpi5ConsoleUntypedSlot`, which the shipped boot hands out. -/
+def rpi5RootTaskCNodeSlotsOfCount (n : Nat) : List (SeLe4n.Slot × Capability) :=
+  rpi5RootTaskCNodeSlotsKeptOfCount n ++
+    [(SeLe4n.Slot.ofNat rpi5ConsoleUntypedSlot,
+      rpi5InitialCap rpi5ConsoleUntypedId [.read, .write, .retype])]
+
 /-- The root task's CNode slots on a board bound to `v` — one untyped
-    capability per extension. -/
+    capability per extension, and the console's. -/
 def rpi5RootTaskCNodeSlots (v : BCM2712Config) : List (SeLe4n.Slot × Capability) :=
   rpi5RootTaskCNodeSlotsOfCount (rpi5BootRamExtensions v).length
+
+/-- The debug build's root task CNode slots on a board bound to `v`: no
+    console untyped, since the debug build keeps the console. -/
+def rpi5ConsoleKeptRootTaskCNodeSlots (v : BCM2712Config) : List (SeLe4n.Slot × Capability) :=
+  rpi5RootTaskCNodeSlotsKeptOfCount (rpi5BootRamExtensions v).length
 
 /-- The root task's CNode on a board bound to `v`, over
     `rpi5RootTaskCNodeSlots v`: thirty-two slots (WS-SX SX53.1, room for the
@@ -359,6 +396,10 @@ def rpi5RootTaskCNodeSlots (v : BCM2712Config) : List (SeLe4n.Slot × Capability
     one level still resolves a whole 64-bit CPtr. -/
 def rpi5RootTaskCNodeFor (v : BCM2712Config) : CNode :=
   CNode.ofSlots 5 (rpi5RootTaskCNodeSlots v)
+
+/-- The debug build's root task CNode on a board bound to `v`. -/
+def rpi5ConsoleKeptRootTaskCNodeFor (v : BCM2712Config) : CNode :=
+  CNode.ofSlots 5 (rpi5ConsoleKeptRootTaskCNodeSlots v)
 
 /-- **WS-BP BP4.7**: every capability the root task's CNode is configured with
     sits at a slot the CNode's radix can address, on every admissible
@@ -440,7 +481,24 @@ def rpi5ConfiguredObjectsFor (v : BCM2712Config) : List ObjectEntry :=
   , tcbEntry rpi5UntrustedTcbId rpi5UntrustedThread
   , cnodeEntry rpi5UntrustedCNodeId rpi5UntrustedCNode
   , vspaceEntry rpi5UntrustedVSpaceId rpi5UntrustedAsid 1 ] ++
-  (rpi5RootTaskUntypeds v).map fun u => untypedEntry u.1 u.2
+  (rpi5RootTaskUntypeds v).map (fun u => untypedEntry u.1 u.2) ++
+  [untypedEntry rpi5ConsoleUntypedId rpi5ConsoleUntyped]
+
+/-- **The debug build's initial objects on a board bound to `v`**: the
+    shipped deployment's without the console's device untyped or its
+    capability, since the debug build keeps the console as a kernel device and
+    the boot refuses any untyped over one (`Boot.untypedClearOfKernelDevices`). -/
+def rpi5ConsoleKeptConfiguredObjectsFor (v : BCM2712Config) : List ObjectEntry :=
+  [ tcbEntry rpi5RootTaskTcbId
+      (rpi5InitialThread rpi5RootTaskTcbId rpi5RootTaskCNodeId rpi5RootTaskVSpaceId
+      (guardSize := 59))
+  , cnodeEntry rpi5RootTaskCNodeId (rpi5ConsoleKeptRootTaskCNodeFor v)
+  , vspaceEntry rpi5RootTaskVSpaceId rpi5RootTaskAsid 0
+  , notificationEntry rpi5InterruptNotificationId
+  , tcbEntry rpi5UntrustedTcbId rpi5UntrustedThread
+  , cnodeEntry rpi5UntrustedCNodeId rpi5UntrustedCNode
+  , vspaceEntry rpi5UntrustedVSpaceId rpi5UntrustedAsid 1 ] ++
+  (rpi5RootTaskUntypeds v).map (fun u => untypedEntry u.1 u.2)
 
 /-- **WS-SX SX53.2 (D84), part 8: the deployment's boot ASID pool objects**,
     `(slot, id)`: each label's first pool, which binds that label's boot
@@ -455,6 +513,17 @@ def rpi5BootAsidPools : List (Nat × SeLe4n.ObjId) :=
     (`withBootAsidPools`). -/
 def rpi5InitialObjectsFor (v : BCM2712Config) : List ObjectEntry :=
   withBootAsidPools (rpi5ConfiguredObjectsFor v) rpi5BootAsidPools
+
+/-- The debug build's initial objects on variant `v`. -/
+def rpi5ConsoleKeptInitialObjectsFor (v : BCM2712Config) : List ObjectEntry :=
+  withBootAsidPools (rpi5ConsoleKeptConfiguredObjectsFor v) rpi5BootAsidPools
+
+/-- **The deployment's objects for the console setting the image was built
+    with**: the shipped ones when the boot hands the console out, the debug
+    build's when it keeps it.  What the boot entry passes for the word it is
+    handed (`Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt`). -/
+def rpi5InitialObjectsForConsole (kept : Bool) (v : BCM2712Config) : List ObjectEntry :=
+  if kept then rpi5ConsoleKeptInitialObjectsFor v else rpi5InitialObjectsFor v
 
 /-- **WS-BP BP3.1 / BP4.4**: the RPi5 deployment's configuration on a board
     account — the caller's half.  `bindPlatformConfig` supplies the binding's
@@ -476,7 +545,8 @@ noncomputable def rpi5BoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := RPi5Platform)
     initialThreads := PlatformBinding.initialThreads (platform := RPi5Platform)
     objIdRanges := PlatformBinding.objIdRanges (platform := RPi5Platform)
-    memoryPartitions := confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v))
+    memoryPartitions := withConsolePartition rpi5ConsolePage
+      (confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v)))
     rootServer := rpi5RootServerAt v }
 
 /-- **WS-BP BP4.4**: binding a board account is choosing a variant — the bound
@@ -496,8 +566,8 @@ theorem bindPlatformConfig_rpi5PlatformConfigFor (board : SeLe4n.MachineConfig) 
 private theorem rpi5ConfiguredObjectsFor_noPool (v : BCM2712Config) :
     (rpi5ConfiguredObjectsFor v).all (fun e => (bootEntryPool? e).isNone) = true := by
   unfold rpi5ConfiguredObjectsFor
-  rw [List.all_append, List.all_map, Bool.and_eq_true]
-  exact ⟨rfl, List.all_eq_true.mpr fun _ _ => rfl⟩
+  rw [List.all_append, List.all_append, List.all_map, Bool.and_eq_true, Bool.and_eq_true]
+  exact ⟨⟨rfl, List.all_eq_true.mpr fun _ _ => rfl⟩, rfl⟩
 
 /-- WS-SX SX53.2 part 8: each boot pool binds exactly the configured address
     spaces of its slot, by construction (`bootPoolsBound_withBootAsidPools`). -/
@@ -595,7 +665,7 @@ theorem rpi5BoundPlatformConfigAt_withoutExtents (v : BCM2712Config) (hv : v.Adm
   have hCfg : (rpi5ConfiguredObjectsFor v).map ObjectEntry.withoutUntypedExtent =
       (rpi5ConfiguredObjectsFor v.uncut).map ObjectEntry.withoutUntypedExtent := by
     unfold rpi5ConfiguredObjectsFor
-    rw [List.map_append, List.map_append, hUnt, hSlots]
+    simp only [List.map_append, hUnt, hSlots]
   unfold PlatformConfig.withoutExtents rpi5BoundPlatformConfigAt rpi5InitialObjectsFor
   rw [withBootAsidPools_withoutExtents, withBootAsidPools_withoutExtents, hCfg, hRS]
   dsimp only
@@ -603,19 +673,27 @@ theorem rpi5BoundPlatformConfigAt_withoutExtents (v : BCM2712Config) (hv : v.Adm
 
 /-- **WS-BP BP7.10, WS-SX SX53.1**: an entry of the deployment that is an
     untyped is the `i`-th root-task untyped, over the `i`-th of the two
-    domains' extents (`labelledExtentsOf`) — none of the fixed seven
-    objects is an untyped. -/
+    domains' extents (`labelledExtentsOf`), or the console's device untyped —
+    none of the fixed seven objects is an untyped. -/
 private theorem untyped_of_mem (v : BCM2712Config) (e : ObjectEntry) (ut : UntypedObject)
     (he : e ∈ rpi5InitialObjectsFor v) (hObj : e.obj = .untyped ut) :
-    ∃ (i : Nat) (h : i < (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v))).length),
+    (∃ (i : Nat) (h : i < (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v))).length),
       e.id = rpi5LabelledUntypedId (untypedExtentsOf (rpi5BootRamExtensions v)).length i ∧
         ut = rpi5InitialUntyped (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)))[i].1
-          (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)))[i].2 := by
+          (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)))[i].2) ∨
+      (e.id = rpi5ConsoleUntypedId ∧ ut = rpi5ConsoleUntyped) := by
   unfold rpi5InitialObjectsFor withBootAsidPools rpi5ConfiguredObjectsFor at he
   rcases List.mem_append.mp he with he | hPool
   case inr =>
     obtain ⟨p, -, rfl⟩ := List.mem_map.mp hPool
     cases hObj
+  rcases List.mem_append.mp he with he | hConsole
+  case inr =>
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hConsole
+    subst hConsole
+    cases hObj
+    exact Or.inr ⟨rfl, rfl⟩
+  refine Or.inl ?_
   rcases List.mem_append.mp he with hFixed | hUnt
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hFixed
     rcases hFixed with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hObj
@@ -716,17 +794,51 @@ private theorem extension_clear_of_page (mc : SeLe4n.MachineConfig)
 private theorem rpi5BootRootPages_placed (p : SeLe4n.PAddr)
     (hp : p ∈ SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages) :
     p.toNat + SeLe4n.pageBytes ≤ rpi5KernelReservedEnd ∨
-      ∃ d ∈ mmioRegions, d.base.toNat ≤ p.toNat := by
+      ∃ d ∈ rpi5KernelDevices, d.base.toNat ≤ p.toNat := by
   simp only [SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages, List.mem_cons,
     List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hp with rfl | rfl | rfl | rfl | rfl
   · exact Or.inl (by decide)
   · exact Or.inl (by decide)
   · exact Or.inl (by decide)
   · exact Or.inr ⟨_, List.mem_cons_self .., Nat.le_refl _⟩
   · exact Or.inr ⟨_, List.mem_cons_of_mem _ (List.mem_cons_self ..), Nat.le_refl _⟩
-  · exact Or.inr ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)),
-      Nat.le_refl _⟩
+
+/-- **The console's device untyped is placed**: inside the board's SoC device
+    window, a `.device` region of every variant's map; far above the kernel's
+    reserved extent; below the interrupt controller, the only devices the
+    shipped kernel drives, and below every page its boot root maps above the
+    kernel's extent; and inside the address space. -/
+private theorem consoleUntyped_placed (v : BCM2712Config) :
+    (untypedWithinDeclaredRegion (rpi5MachineConfigForVariant v) rpi5ConsoleUntyped &&
+      untypedClearOfKernel (rpi5MachineConfigForVariant v) rpi5ConsoleUntyped &&
+      untypedClearOfKernelDevices (rpi5MachineConfigForVariant v) rpi5ConsoleUntyped &&
+      untypedEndsInAddressSpace rpi5ConsoleUntyped) = true := by
+  simp only [Bool.and_eq_true]
+  refine ⟨⟨⟨?_, ?_⟩, ?_⟩, by decide⟩
+  rotate_left
+  · have h : (rpi5MachineConfigForVariant v).kernelReserved = rpi5KernelReserved := rfl
+    unfold untypedClearOfKernel; rw [h]; decide
+  · have h : (rpi5MachineConfigForVariant v).kernelDevices = rpi5KernelDevices := rfl
+    unfold untypedClearOfKernelDevices; rw [h]; decide
+  unfold untypedWithinDeclaredRegion
+  let soc : SeLe4n.MemoryRegion :=
+    { base := socPeripheralBase, size := socPeripheralSize, kind := .device }
+  have hmem : soc ∈ (rpi5MachineConfigForVariant v).memoryMap := by
+    simp [soc, rpi5MachineConfigForVariant, rpi5MemoryMapForConfig]
+  exact List.any_eq_true.mpr ⟨soc, hmem, by decide⟩
+
+/-- The console's device untyped keeps off every page the shipped boot root
+    maps: the kernel's own pages lie in its reserved extent, the interrupt
+    controller's above the console's page. -/
+private theorem consoleUntyped_clear_of_bootRoot (p : SeLe4n.PAddr)
+    (hp : p ∈ SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages) :
+    (decide (p.toNat + SeLe4n.pageBytes ≤ rpi5ConsoleUntyped.regionBase.toNat) ||
+      decide (rpi5ConsoleUntyped.regionBase.toNat + rpi5ConsoleUntyped.regionSize ≤ p.toNat)) =
+      true := by
+  simp only [SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages, List.mem_cons,
+    List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl <;> decide
 
 /-- Every extension of an admissible configuration ends below `2^64`: it ends
     at a RAM region's end, which lies below the UART's base, a 64-bit word. -/
@@ -747,6 +859,17 @@ private theorem extents_disjoint_untyped (a b : Nat × Nat) (ha : a.1 < 2 ^ 64)
       (rpi5InitialUntyped b.1 b.2).regionBase.val := by
   have h₁ := rpi5InitialUntyped_base a.1 a.2
   have h₂ := rpi5InitialUntyped_base b.1 b.2
+  simp only [SeLe4n.PAddr.toNat, rpi5InitialUntyped_size] at h₁ h₂ ⊢
+  omega
+
+/-- An untyped over an extent that ends below the console's page ends below
+    the console's untyped, when the extent begins below `2^64`. -/
+private theorem extent_below_console_untyped (a : Nat × Nat) (ha : a.1 < 2 ^ 64)
+    (h : a.1 + a.2 ≤ 0x107D001000) :
+    (rpi5InitialUntyped a.1 a.2).regionBase.val + (rpi5InitialUntyped a.1 a.2).regionSize ≤
+      rpi5ConsoleUntyped.regionBase.val := by
+  have h₁ := rpi5InitialUntyped_base a.1 a.2
+  have h₂ := rpi5ConsoleUntyped_base
   simp only [SeLe4n.PAddr.toNat, rpi5InitialUntyped_size] at h₁ h₂ ⊢
   omega
 
@@ -865,6 +988,20 @@ private theorem labelled_clear_of_last (E : List (Nat × Nat)) (e : Nat × Nat) 
     · left; omega
     · right; omega
 
+/-- Every RAM untyped of an admissible configuration ends below the console's
+    page, which lies below every other device of the board. -/
+private theorem labelled_below_console (v : BCM2712Config) (hv : v.Admissible) (i : Nat)
+    (hi : i < (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v))).length) :
+    (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)))[i].1 +
+        (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)))[i].2 ≤
+      0x107D001000 := by
+  obtain ⟨k, hk, -, hhi⟩ := labelled_inside_extension _ i hi
+  obtain ⟨r, hr, hkind, -, hend, -, -⟩ := mem_bootRamExtensionsOf _ _ (List.getElem_mem hk)
+  have hC := rpi5MemoryMapForConfig_ram_below_console v hv r hr hkind
+  have hc : rpi5ConsolePage.base.toNat = 0x107D001000 := rfl
+  rw [hc] at hC
+  omega
+
 /-- **WS-BP BP7.10**: the one gate the projection forgets, decided over the
     structure rather than by evaluation — every untyped is its extension, which
     lies inside a RAM region of the bound map (`mem_bootRamExtensionsOf`) and
@@ -878,19 +1015,25 @@ theorem rpi5BoundPlatformConfigAt_placement (v : BCM2712Config) (hv : v.Admissib
   · intro e he
     cases hObj : e.obj with
     | untyped ut =>
-        obtain ⟨i, hi, _, rfl⟩ := untyped_of_mem v e ut he hObj
-        obtain ⟨k, hk, hlo, hhi⟩ := labelled_inside_extension _ i hi
-        have hP := extension_placed (rpi5MachineConfigForVariant v) rfl
-          (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
-          (extension_end_lt v hv _ (List.getElem_mem hk))
-        simp only [Bool.and_eq_true] at hP ⊢
-        obtain ⟨⟨⟨hA, hB⟩, hC⟩, hD⟩ := hP
-        refine ⟨⟨⟨⟨hA, hB⟩, hC⟩, ?_⟩, hD⟩
-        unfold untypedClearOfBootRoot
-        refine List.all_eq_true.mpr fun p hp => ?_
-        exact extension_clear_of_page (rpi5MachineConfigForVariant v)
-          (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
-          (extension_end_lt v hv _ (List.getElem_mem hk)) p (rpi5BootRootPages_placed p hp)
+        rcases untyped_of_mem v e ut he hObj with ⟨i, hi, _, rfl⟩ | ⟨_, rfl⟩
+        · obtain ⟨k, hk, hlo, hhi⟩ := labelled_inside_extension _ i hi
+          have hP := extension_placed (rpi5MachineConfigForVariant v) rfl
+            (rpi5MemoryMapForConfig_ram_below_kernelDevices v hv) _ (List.getElem_mem hk) _ _ hlo
+            hhi (extension_end_lt v hv _ (List.getElem_mem hk))
+          simp only [Bool.and_eq_true] at hP ⊢
+          obtain ⟨⟨⟨hA, hB⟩, hC⟩, hD⟩ := hP
+          refine ⟨⟨⟨⟨hA, hB⟩, hC⟩, ?_⟩, hD⟩
+          unfold untypedClearOfBootRoot
+          refine List.all_eq_true.mpr fun p hp => ?_
+          exact extension_clear_of_page (rpi5MachineConfigForVariant v)
+            (rpi5MemoryMapForConfig_ram_below_kernelDevices v hv) _ (List.getElem_mem hk) _ _ hlo
+            hhi (extension_end_lt v hv _ (List.getElem_mem hk)) p (rpi5BootRootPages_placed p hp)
+        · have hP := consoleUntyped_placed v
+          simp only [Bool.and_eq_true] at hP ⊢
+          obtain ⟨⟨⟨hA, hB⟩, hC⟩, hD⟩ := hP
+          refine ⟨⟨⟨⟨hA, hB⟩, hC⟩, ?_⟩, hD⟩
+          unfold untypedClearOfBootRoot
+          exact List.all_eq_true.mpr fun p hp => consoleUntyped_clear_of_bootRoot p hp
     | _ => rfl
   · intro e₁ he₁ e₂ he₂
     replace he₁ := (List.mem_filter.mp he₁).1
@@ -900,20 +1043,27 @@ theorem rpi5BoundPlatformConfigAt_placement (v : BCM2712Config) (hv : v.Admissib
     | untyped u₁ =>
         cases hO₂ : e₂.obj with
         | untyped u₂ =>
-            obtain ⟨i, hi, hId₁, rfl⟩ := untyped_of_mem v e₁ u₁ he₁ hO₁
-            obtain ⟨j, hj, hId₂, rfl⟩ := untyped_of_mem v e₂ u₂ he₂ hO₂
             simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-            by_cases hij : i = j
-            · subst hij; exact Or.inl (Or.inl (hId₁.trans hId₂.symm))
-            · have hP := List.pairwise_iff_getElem.mp (labelled_pairwise_disjoint v hv)
-              have hB := labelled_base_lt v hv
-              rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
-              · rcases hP i j hi hj hlt with h | h
-                · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ (hB i hi) (hB j hj) h))
-                · exact Or.inr (extents_disjoint_untyped _ _ (hB j hj) (hB i hi) h)
-              · rcases hP j i hj hi hgt with h | h
-                · exact Or.inr (extents_disjoint_untyped _ _ (hB j hj) (hB i hi) h)
-                · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ (hB i hi) (hB j hj) h))
+            rcases untyped_of_mem v e₁ u₁ he₁ hO₁ with ⟨i, hi, hId₁, rfl⟩ | ⟨hId₁, rfl⟩ <;>
+              rcases untyped_of_mem v e₂ u₂ he₂ hO₂ with ⟨j, hj, hId₂, rfl⟩ | ⟨hId₂, rfl⟩
+            · by_cases hij : i = j
+              · subst hij; exact Or.inl (Or.inl (hId₁.trans hId₂.symm))
+              · have hP := List.pairwise_iff_getElem.mp (labelled_pairwise_disjoint v hv)
+                have hB := labelled_base_lt v hv
+                rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
+                · rcases hP i j hi hj hlt with h | h
+                  · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ (hB i hi) (hB j hj) h))
+                  · exact Or.inr (extents_disjoint_untyped _ _ (hB j hj) (hB i hi) h)
+                · rcases hP j i hj hi hgt with h | h
+                  · exact Or.inr (extents_disjoint_untyped _ _ (hB j hj) (hB i hi) h)
+                  · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ (hB i hi) (hB j hj) h))
+            · -- a RAM untyped below the console's page
+              exact Or.inl (Or.inr (extent_below_console_untyped _ (labelled_base_lt v hv i hi)
+                (labelled_below_console v hv i hi)))
+            · -- the console's page above a RAM untyped
+              exact Or.inr (extent_below_console_untyped _ (labelled_base_lt v hv j hj)
+                (labelled_below_console v hv j hj))
+            · exact Or.inl (Or.inl (hId₁.trans hId₂.symm))
         | _ => rfl
     | _ => rfl
 
@@ -945,7 +1095,7 @@ private theorem lastExtension_facts (v : BCM2712Config) (hv : v.Admissible) (e :
 private theorem rootServerMemoryPlaced_over (v : BCM2712Config) (hv : v.Admissible)
     (c : PlatformConfig) (hMap : c.machineConfig.memoryMap = rpi5MemoryMapForConfig v)
     (hRes : c.machineConfig.kernelReserved = rpi5KernelReserved)
-    (hDevs : c.machineConfig.kernelDevices = mmioRegions)
+    (hDevs : c.machineConfig.kernelDevices = rpi5KernelDevices)
     (hObjs : c.initialObjects = rpi5InitialObjectsFor v) (rs : RootServerReservation) (e : Nat × Nat)
     (hL : (rpi5BootRamExtensions v).getLast? = some e)
     (hBase : rs.base.toNat = rootServerBaseOf e) (hExts : rs.ramExtensions = rpi5BootRamExtensions v) :
@@ -954,7 +1104,8 @@ private theorem rootServerMemoryPlaced_over (v : BCM2712Config) (hv : v.Admissib
     obtain ⟨hU0, hUb, hRm, hTop⟩ := rootServer_tiles e hFit
     have hPg := regionMapReserveBytes_pages e.2
     obtain ⟨r, hr, hk, hlo, hend, hkre, _⟩ := mem_bootRamExtensionsOf _ _ hMem
-    have hDev := rpi5MemoryMapForConfig_ram_below_devices v hv r hr hk
+    have hDev := rpi5MemoryMapForConfig_ram_below_kernelDevices v hv r hr hk
+    have hCon := rpi5MemoryMapForConfig_ram_below_console v hv r hr hk
     have hRB : rootServerReserveBytes = 16384 := rfl
     have hRmB : regionMapBaseOf e ≥ e.1 := by unfold regionMapBaseOf; omega
     have hP := List.pairwise_iff_getElem.mp (extensions_pairwise_disjoint v hv)
@@ -984,14 +1135,19 @@ private theorem rootServerMemoryPlaced_over (v : BCM2712Config) (hv : v.Admissib
       cases hObj : ent.obj with
       | untyped ut =>
         simp only [Bool.or_eq_true, decide_eq_true_eq]
-        obtain ⟨i, hi, _, rfl⟩ := untyped_of_mem v ent ut hent hObj
-        -- `rw`, not `simp`: the two are `rfl` lemmas, and a `simp` by them is
-        -- checked by the kernel unfolding the extensions' closed form.
-        rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size,
-          Nat.mod_eq_of_lt (labelled_base_lt v hv i hi)]
-        rcases labelled_clear_of_last _ e n hn hn1 hEn hOther i hi with h | h
-        · right; omega
-        · left; omega
+        rcases untyped_of_mem v ent ut hent hObj with ⟨i, hi, _, rfl⟩ | ⟨_, rfl⟩
+        · -- `rw`, not `simp`: the two are `rfl` lemmas, and a `simp` by them is
+          -- checked by the kernel unfolding the extensions' closed form.
+          rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size,
+            Nat.mod_eq_of_lt (labelled_base_lt v hv i hi)]
+          rcases labelled_clear_of_last _ e n hn hn1 hEn hOther i hi with h | h
+          · right; omega
+          · left; omega
+        · -- the console's page lies above all RAM
+          rw [rpi5ConsoleUntyped_base, rpi5ConsoleUntyped_size]
+          have hc : rpi5ConsolePage.base.toNat = 0x107D001000 := rfl
+          rw [hc] at hCon
+          left; omega
       | _ => rfl
     · -- clear of the kernel's reserved extent
       intro k hk'
@@ -1041,18 +1197,6 @@ theorem rpi5BoundPlatformConfigAt_rootServerMemoryPlaced (v : BCM2712Config) (hv
       exact rootServerMemoryPlaced_over v hv _ rfl rfl rfl rfl rs e hL
         (by rw [← h', PAddr.toNat_ofNat _ hRs]) (by rw [← h'])
 
-/-- **WS-SX SX53.1**: both domains' memory partitions over any untyped extents
-    whose labelled extents are pairwise disjoint share no point (stated over the
-    list, as above). -/
-private theorem confinedMemoryPartitions_disjoint (U : List (Nat × Nat))
-    (hP : (labelledExtentsOf U).Pairwise (fun a b => a.1 + a.2 ≤ b.1 ∨ b.1 + b.2 ≤ a.1)) :
-    partitionsDisjoint (confinedMemoryPartitions U) = true := by
-  unfold labelledExtentsOf at hP
-  obtain ⟨-, -, hX⟩ := List.pairwise_append.mp hP
-  simp only [partitionsDisjoint, confinedMemoryPartitions, List.all_cons, List.all_nil,
-    Bool.and_true, List.all_eq_true, extentsDisjoint, Bool.or_eq_true, decide_eq_true_eq]
-  exact fun a ha b hb => hX a ha b hb
-
 /-- **WS-SX SX53.1**: the `i`-th root-task untyped over any untyped extents —
     at most two of them — lies in its domain's id range and its region in its
     domain's memory: the boot domain's `rpi5RootTaskUntypedId i` over the
@@ -1061,18 +1205,19 @@ private theorem confinedMemoryPartitions_disjoint (U : List (Nat × Nat))
 private theorem labelledUntyped_inPartition (U : List (Nat × Nat)) (hU : U.length ≤ 2) (i : Nat)
     (hi : i < (labelledExtentsOf U).length) :
     ((confinedObjIdRanges rpi5LowerWitnessIndex rpi5UpperDomainBase).zip
-        (confinedMemoryPartitions U)).any (fun rp =>
+        (withConsolePartition rpi5ConsolePage (confinedMemoryPartitions U))).any (fun rp =>
       objIdInRange rp.1 (rpi5LabelledUntypedId U.length i).toNat &&
         rp.2.any fun e => decide (e.1 ≤ (labelledExtentsOf U)[i].1) &&
           decide ((labelledExtentsOf U)[i].1 + (labelledExtentsOf U)[i].2 ≤ e.1 + e.2)) = true := by
-  simp only [confinedObjIdRanges, confinedMemoryPartitions, List.zip_cons_cons,
-    List.zip_nil_right, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
-    Bool.and_eq_true, List.any_eq_true, objIdInRange, decide_eq_true_eq]
+  simp only [confinedObjIdRanges, withConsolePartition, confinedMemoryPartitions,
+    List.zip_cons_cons, List.zip_nil_right, List.any_append, List.any_cons, List.any_nil,
+    Bool.or_false, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true, objIdInRange,
+    decide_eq_true_eq]
   by_cases hin : i < U.length
   · rw [rpi5LabelledUntypedId_of_lt hin]
     left
-    refine ⟨⟨?_, ?_⟩, _, labelledExtentsOf_getElem_lower U i hi hin, Nat.le_refl _,
-      Nat.le_refl _⟩
+    refine ⟨⟨?_, ?_⟩, Or.inl ⟨_, labelledExtentsOf_getElem_lower U i hi hin, Nat.le_refl _,
+      Nat.le_refl _⟩⟩
     · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
         UInt64.toNat_ofNat', rpi5LowerWitnessIndex]; omega
     · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
@@ -1088,6 +1233,48 @@ private theorem labelledUntyped_inPartition (U : List (Nat × Nat)) (hU : U.leng
         UInt64.toNat_ofNat', rpi5UpperDomainBase,
         confinedObjIdRangeSize]; omega
 
+/-- **The console's device untyped is labelled**: its id is the boot domain's
+    and its page is in the boot domain's memory, where the boot hands it over
+    (`withConsolePartition`). -/
+private theorem consoleUntyped_inPartition (U : List (Nat × Nat)) :
+    ((confinedObjIdRanges rpi5LowerWitnessIndex rpi5UpperDomainBase).zip
+        (withConsolePartition rpi5ConsolePage (confinedMemoryPartitions U))).any (fun rp =>
+      objIdInRange rp.1 rpi5ConsoleUntypedId.toNat &&
+        rp.2.any fun e => decide (e.1 ≤ rpi5ConsoleUntyped.regionBase.toNat) &&
+          decide (rpi5ConsoleUntyped.regionBase.toNat + rpi5ConsoleUntyped.regionSize ≤
+            e.1 + e.2)) = true := by
+  simp only [confinedObjIdRanges, withConsolePartition, confinedMemoryPartitions,
+    List.zip_cons_cons, List.zip_nil_right, List.any_append, List.any_cons, List.any_nil,
+    Bool.or_false, Bool.or_eq_true, Bool.and_eq_true]
+  left
+  exact ⟨by decide, Or.inr (by decide)⟩
+
+/-- **The memory partitions with the console's page do not meet**: the two
+    domains' RAM does not (`labelledExtentsOf_pairwise_disjoint`), and the
+    console's page lies above all of it. -/
+private theorem consolePartitions_disjoint (v : BCM2712Config) (hv : v.Admissible) :
+    partitionsDisjoint (withConsolePartition rpi5ConsolePage
+      (confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v)))) = true := by
+  have hP := labelled_pairwise_disjoint v hv
+  have hBelow : ∀ x ∈ labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)),
+      x.1 + x.2 ≤ 0x107D001000 := by
+    intro x hx
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
+    exact labelled_below_console v hv i hi
+  unfold labelledExtentsOf at hP hBelow
+  obtain ⟨-, -, hX⟩ := List.pairwise_append.mp hP
+  have hc : rpi5ConsolePage.base.toNat = 0x107D001000 := rfl
+  simp only [partitionsDisjoint, withConsolePartition, confinedMemoryPartitions, List.all_cons,
+    List.all_nil, Bool.and_true, List.all_eq_true, List.mem_append, List.mem_cons,
+    List.not_mem_nil, or_false, extentsDisjoint, Bool.or_eq_true, decide_eq_true_eq]
+  intro a ha b hb
+  rcases ha with ha | rfl
+  · exact hX a ha b hb
+  · right
+    have h1 := hBelow b (List.mem_append_right _ hb)
+    dsimp only
+    omega
+
 /-- **WS-SX SX53.1 (D87): the boot untypeds are labelled** on every admissible
     configuration, over the structure: the two domains' memory does not meet
     (`labelledExtentsOf_pairwise_disjoint`), and each untyped's id lies in its
@@ -1102,15 +1289,19 @@ theorem rpi5BoundPlatformConfigAt_untypedsLabelled (v : BCM2712Config) (hv : v.A
     split at this <;> omega
   unfold bootUntypedsLabelled
   simp only [Bool.and_eq_true, Bool.or_eq_true]
-  refine ⟨confinedMemoryPartitions_disjoint _ (labelled_pairwise_disjoint v hv), Or.inr ?_⟩
+  refine ⟨consolePartitions_disjoint v hv, Or.inr ?_⟩
   refine List.all_eq_true.mpr fun e he => ?_
   split
   · rename_i ut hObj
-    obtain ⟨i, hi, hId, rfl⟩ := untyped_of_mem v e ut he hObj
-    unfold untypedLabelled
-    rw [hId, rpi5InitialUntyped_base, rpi5InitialUntyped_size,
-      Nat.mod_eq_of_lt (labelled_base_lt v hv i hi), Nat.mod_eq_of_lt (labelled_size_lt v hv i hi)]
-    exact labelledUntyped_inPartition _ hLen i hi
+    rcases untyped_of_mem v e ut he hObj with ⟨i, hi, hId, rfl⟩ | ⟨hId, rfl⟩
+    · unfold untypedLabelled
+      rw [hId, rpi5InitialUntyped_base, rpi5InitialUntyped_size,
+        Nat.mod_eq_of_lt (labelled_base_lt v hv i hi),
+        Nat.mod_eq_of_lt (labelled_size_lt v hv i hi)]
+      exact labelledUntyped_inPartition _ hLen i hi
+    · unfold untypedLabelled
+      rw [hId]
+      exact consoleUntyped_inPartition _
   · rfl
 
 /-- **WS-BP BP3.3, BP7.10**: the bound configuration is well-formed on every
@@ -1274,6 +1465,21 @@ private theorem rpi5Deployment_tcb_idle (v : BCM2712Config) (hv : v.Admissible)
     (rpi5BoundPlatformConfigAt_idleBoot v hv) _ hMem
   exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr h
 
+/-- The root task's TCB is the first of the initial objects. -/
+private theorem rpi5RootTaskTcb_mem (v : BCM2712Config) :
+    tcbEntry rpi5RootTaskTcbId
+      (rpi5InitialThread rpi5RootTaskTcbId rpi5RootTaskCNodeId rpi5RootTaskVSpaceId
+        (guardSize := 59)) ∈ rpi5InitialObjectsFor v :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+    (List.mem_cons.mpr (Or.inl rfl))))
+
+/-- The untrusted thread's TCB is the fifth of the initial objects. -/
+private theorem rpi5UntrustedTcb_mem (v : BCM2712Config) :
+    tcbEntry rpi5UntrustedTcbId rpi5UntrustedThread ∈ rpi5InitialObjectsFor v :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+    (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+      (List.mem_cons_of_mem _ (List.mem_cons.mpr (Or.inl rfl))))))))
+
 /-- **WS-BP BP7.11**: the binding's initial threads are the root task and the
     untrusted thread, in that order — its labeling's lower and upper witness. -/
 theorem rpi5_initialThreads :
@@ -1299,7 +1505,7 @@ private theorem rpi5Deployment_rootTask_startable (v : BCM2712Config) (hv : v.Ad
   have hT := rpi5Deployment_tcb_idle v hv rpi5RootTaskTcbId
     (rpi5InitialThread rpi5RootTaskTcbId rpi5RootTaskCNodeId rpi5RootTaskVSpaceId
       (guardSize := 59))
-    (List.mem_append_left _ (by simp [rpi5ConfiguredObjectsFor]))
+    (rpi5RootTaskTcb_mem v)
   exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
     (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _ hT
     rpi5_initialThreads_not_idle.1 (by decide) (by decide)
@@ -1309,7 +1515,7 @@ private theorem rpi5Deployment_untrusted_startable (v : BCM2712Config) (hv : v.A
     Kernel.initialThreadStartable (rpi5DeploymentIdleStateAt v).state
       ⟨rpi5UntrustedTcbId.word⟩ = true := by
   have hT := rpi5Deployment_tcb_idle v hv rpi5UntrustedTcbId rpi5UntrustedThread
-    (List.mem_append_left _ (by simp [rpi5ConfiguredObjectsFor]))
+    (rpi5UntrustedTcb_mem v)
   exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
     (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _ hT
     rpi5_initialThreads_not_idle.2 (by decide) (by decide)
@@ -1365,9 +1571,9 @@ private theorem rpi5DeploymentIdleStateAt_witnessesInstalled (v : BCM2712Config)
   have h1 := rpi5Deployment_tcb_idle v hv rpi5RootTaskTcbId
     (rpi5InitialThread rpi5RootTaskTcbId rpi5RootTaskCNodeId rpi5RootTaskVSpaceId
       (guardSize := 59))
-    (List.mem_append_left _ (by simp [rpi5ConfiguredObjectsFor]))
+    (rpi5RootTaskTcb_mem v)
   have h2 := rpi5Deployment_tcb_idle v hv rpi5UntrustedTcbId rpi5UntrustedThread
-    (List.mem_append_left _ (by simp [rpi5ConfiguredObjectsFor]))
+    (rpi5UntrustedTcb_mem v)
   exact ⟨Option.isSome_iff_exists.mpr ⟨_, h1⟩, Option.isSome_iff_exists.mpr ⟨_, h2⟩⟩
 
 /-- **WS-BP BP3.4**: ...and on the started state the boot installs, so the boot's
@@ -1394,7 +1600,7 @@ private theorem rpi5InitialObjectsFor_notificationInert (v : BCM2712Config) :
   rcases List.mem_append.mp he with he | he
   · simp only [rpi5ConfiguredObjectsFor, List.mem_cons, List.mem_append, List.mem_map,
       List.not_mem_nil, or_false] at he
-    rcases he with (rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨u, -, rfl⟩ <;> rfl
+    rcases he with ((rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨u, -, rfl⟩) | rfl <;> rfl
   · obtain ⟨p, -, rfl⟩ := List.mem_map.mp he
     rfl
 
@@ -1565,8 +1771,8 @@ theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config) (hv : v.Admissible)
   refine ⟨untypedEntry
       (rpi5LabelledUntypedId (untypedExtentsOf (rpi5BootRamExtensions v)).length j)
       (rpi5InitialUntyped x.1 x.2), ?_, _, rfl, rfl, ?_, ?_⟩
-  · refine List.mem_append_left _ (List.mem_append_right _
-      (List.mem_map.mpr ⟨(_, rpi5InitialUntyped x.1 x.2), ?_, rfl⟩))
+  · refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_map.mpr ⟨(_, rpi5InitialUntyped x.1 x.2), ?_, rfl⟩)))
     unfold rpi5RootTaskUntypeds
     exact List.mem_mapIdx.mpr ⟨j, hj, by rw [hjx]⟩
   · have hB := labelled_base_lt v hv j hj
@@ -1660,10 +1866,48 @@ theorem rpi5DeploymentBootStateAt_untypedInstalled (v : BCM2712Config)
     (rpi5Deployment_startInitialThreads v hv) _ _ (fun _ h => by cases h)
     (bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem _ _ _
       (rpi5BoundPlatformConfigAt_idleBoot v hv) (untypedEntry u.1 u.2)
-      (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨u, hu, rfl⟩))))
+      (List.mem_append_left _ (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_map.mpr ⟨u, hu, rfl⟩)))))
 
 /- **Tombstone (WS-BP BP7.10)**: `rpi5DeploymentBootStateAt_ramUntypedInstalled`
 is `rpi5DeploymentBootStateAt_untypedInstalled` above, over every root-task
 untyped rather than those above the gigabyte. -/
+
+/-- **In the debug build no untyped covers the console's page**: none of its
+    objects is an untyped over any byte of it.  Its untypeds are RAM's, which
+    lies below every device of the board. -/
+theorem rpi5ConsoleKeptInitialObjectsFor_clear_of_console (v : BCM2712Config)
+    (hv : v.Admissible) (e : ObjectEntry) (he : e ∈ rpi5ConsoleKeptInitialObjectsFor v)
+    (ut : UntypedObject) (hObj : e.obj = .untyped ut) :
+    ut.regionBase.toNat + ut.regionSize ≤ rpi5ConsolePage.base.toNat := by
+  unfold rpi5ConsoleKeptInitialObjectsFor withBootAsidPools rpi5ConsoleKeptConfiguredObjectsFor
+    at he
+  rcases List.mem_append.mp he with he | hPool
+  case inr =>
+    obtain ⟨p, -, rfl⟩ := List.mem_map.mp hPool
+    cases hObj
+  rcases List.mem_append.mp he with hFixed | hUnt
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hFixed
+    rcases hFixed with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hObj
+  · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hUnt
+    have : (untypedEntry u.1 u.2).obj = .untyped u.2 := rfl
+    rw [this] at hObj
+    cases hObj
+    unfold rpi5RootTaskUntypeds at hu
+    obtain ⟨i, hi, rfl⟩ := List.mem_mapIdx.mp hu
+    obtain ⟨k, hk, hlo, hhi⟩ := labelled_inside_extension _ i hi
+    obtain ⟨r, hr, hkind, -, hend, -, -⟩ :=
+      mem_bootRamExtensionsOf _ _ (List.getElem_mem hk)
+    have hC := rpi5MemoryMapForConfig_ram_below_console v hv r hr hkind
+    have hB := labelled_base_lt v hv i hi
+    have hS := labelled_size_lt v hv i hi
+    show (rpi5InitialUntyped _ _).regionBase.toNat + (rpi5InitialUntyped _ _).regionSize ≤ _
+    rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size, Nat.mod_eq_of_lt hB,
+      Nat.mod_eq_of_lt hS]
+    have hc : rpi5ConsolePage.base.toNat = 0x107D001000 := rfl
+    rw [hc] at hC
+    rw [hc]
+    omega
+
 
 end SeLe4n.Platform.RPi5

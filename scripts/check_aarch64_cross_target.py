@@ -116,6 +116,11 @@ IMAGE_BIN = "sele4n-kernel"
 IMAGE_FEATURE = "kernel_image"
 IMAGE_PATH = f"target/{CROSS_TARGET}/release/{IMAGE_BIN}"
 IMAGE_CHECK_SCRIPT = "scripts/check_kernel_image.py"
+# Odo's need X21: the release image hands the console over, so its check names
+# that setting and refuses any console code in it (`check_kernel_image.py`
+# item 9).
+IMAGE_CONSOLE_FLAG = "--console"
+IMAGE_CONSOLE_HANDED_OVER = "handed-over"
 # Toolchain components the gate needs: clippy for the cross lint lane,
 # llvm-tools for the pinned llvm-objdump the FP/SIMD check disassembles with.
 REQUIRED_COMPONENTS = ("clippy", "llvm-tools")
@@ -164,7 +169,13 @@ VIRT_FEATURE = "board_qemu_virt"
 # release image may carry it.
 PROBE_FEATURE = "lean_init_refusal_probe"
 PROBE_SCRIPT = "scripts/test_qemu_lean_init_refusal.sh"
-TEST_IMAGE_FEATURES = (EXERCISER_FEATURE, PROBE_FEATURE)
+# Odo's need X21: the console is a debug image's.  The image CI uploads for a
+# board hands the console over, so it may not keep it.
+CONSOLE_FEATURE = "kernel_console"
+# And the lane that boots the image as it ships, with the console handed over:
+# silent from the first instruction, no fatal record, every PE running.
+RELEASE_CONSOLE_SCRIPT = "scripts/test_qemu_release_console.sh"
+TEST_IMAGE_FEATURES = (EXERCISER_FEATURE, PROBE_FEATURE, CONSOLE_FEATURE)
 LEAN_ARCHIVE_COMPONENTS = ("llvm-tools",)
 HAL_CRATE = "rust/sele4n-hal"
 ORACLE_PKG = "sele4n-hal"
@@ -1099,12 +1110,15 @@ def check_gate_script(root: str) -> list[str]:
     # image and disassembled.  Executed, and over exactly the RELEASE image of
     # THIS target: a debug image is not what is deployed.
     image_runs = gate_runs(IMAGE_CHECK_SCRIPT)
-    if not any(args == [IMAGE_PATH] for args in image_runs):
+    if not any(args == [IMAGE_CONSOLE_FLAG, IMAGE_CONSOLE_HANDED_OVER, IMAGE_PATH]
+               for args in image_runs):
         problems.append(
-            f"{GATE_SCRIPT}: no executed `{IMAGE_CHECK_SCRIPT}` over "
+            f"{GATE_SCRIPT}: no executed `{IMAGE_CHECK_SCRIPT} {IMAGE_CONSOLE_FLAG} "
+            f"{IMAGE_CONSOLE_HANDED_OVER}` over "
             f"{IMAGE_PATH}; found {image_runs or 'no invocation'}. It is what "
             f"proves the image is entered at `_start`, leaves nothing "
-            f"undefined, and holds only the sections `link.ld` names."
+            f"undefined, holds only the sections `link.ld` names, and carries "
+            f"no console code."
         )
     if not any(IMAGE_PATH in args for args in fp_runs):
         problems.append(
@@ -1373,6 +1387,7 @@ def check_lean_archive_lane(root: str) -> list[str]:
     bringups: dict[bool, list[int]] = {False: [], True: []}
     exercisers: dict[bool, list[int]] = {False: [], True: []}
     probes: list[int] = []
+    releases: list[int] = []
     for position, (command, operator) in enumerate(shell_command_list(code)):
         argv = executed_argv(command, wrappers)
         raw = argv_of(command)
@@ -1390,6 +1405,16 @@ def check_lean_archive_lane(root: str) -> list[str]:
         if (argv and argv[0].endswith(BRINGUP_SCRIPT.split("/")[-1])
                 and QEMU_REQUIRED in assignments):
             bringups[QEMU_LEAN_FLAG in argv[1:]].append(position)
+            if operator in ERREXIT_EXEMPTING_OPERATORS:
+                problems.append(
+                    f"{LEAN_ARCHIVE_LANE}: `{command}` is followed by `{operator}`, "
+                    f"which exempts it from `set -e`: it runs and its failure is "
+                    f"discarded."
+                )
+            continue
+        if (argv and argv[0].endswith(RELEASE_CONSOLE_SCRIPT.split("/")[-1])
+                and QEMU_REQUIRED in assignments):
+            releases.append(position)
             if operator in ERREXIT_EXEMPTING_OPERATORS:
                 problems.append(
                     f"{LEAN_ARCHIVE_LANE}: `{command}` is followed by `{operator}`, "
@@ -1426,6 +1451,26 @@ def check_lean_archive_lane(root: str) -> list[str]:
             and {"hw_target", IMAGE_FEATURE} <= features
             and "--all-features" not in argv
         )
+        if image_build and option_values(argv, "target-dir"):
+            # Odo's need X21: the debug twin of the release image, built into
+            # a target directory of its own (so never IMAGE_PATH, never the
+            # image this lane checks and CI uploads), for the bench that holds
+            # a board's log.  It may keep the console, and nothing else of a
+            # test image's.
+            for test_feature in TEST_IMAGE_FEATURES:
+                if test_feature != CONSOLE_FEATURE and test_feature in features:
+                    problems.append(
+                        f"{LEAN_ARCHIVE_LANE}: the debug image build `{command}` names "
+                        f"`{test_feature}`, a test image's feature: the bench boots "
+                        f"the release image with the console kept, nothing else."
+                    )
+            if operator in ERREXIT_EXEMPTING_OPERATORS:
+                problems.append(
+                    f"{LEAN_ARCHIVE_LANE}: `{command}` is followed by `{operator}`, "
+                    f"which exempts it from `set -e`: it runs and its failure is "
+                    f"discarded."
+                )
+            continue
         if image_build:
             images.append(position)
             # WS-BP BP8.4: this is the image CI uploads for the board.  The
@@ -1463,9 +1508,11 @@ def check_lean_archive_lane(root: str) -> list[str]:
             reconciles.append(position)
         roots = option_values(argv, LEAN_KERNEL_FLAG.lstrip("-"))
         excluded = option_values(argv, IMAGE_EXCLUDES_FLAG.lstrip("-"))
+        console = option_values(argv, IMAGE_CONSOLE_FLAG.lstrip("-"))
         if (image_gate and argv[-1:] == [IMAGE_PATH] and len(roots) == 1
                 and roots[0].endswith(LEAN_ROOTS_TAIL) and len(excluded) == 1
-                and excluded[0].endswith(EXERCISER_ARCHIVE_TAIL)):
+                and excluded[0].endswith(EXERCISER_ARCHIVE_TAIL)
+                and console == [IMAGE_CONSOLE_HANDED_OVER]):
             image_checks.append(position)
         if fp_gate and argv[1:] == [IMAGE_PATH]:
             image_fp.append(position)
@@ -1505,8 +1552,10 @@ def check_lean_archive_lane(root: str) -> list[str]:
         problems.append(
             f"{LEAN_ARCHIVE_LANE}: no executed `{IMAGE_CHECK_SCRIPT} {LEAN_KERNEL_FLAG} "
             f"<...{LEAN_ROOTS_TAIL}> {IMAGE_EXCLUDES_FLAG} <...{EXERCISER_ARCHIVE_TAIL}> "
+            f"{IMAGE_CONSOLE_FLAG} {IMAGE_CONSOLE_HANDED_OVER} "
             f"{IMAGE_PATH}`. It is what proves every root of the link is the image's "
-            f"text, and that the image carries nothing of the exerciser's archive."
+            f"text, that the image carries nothing of the exerciser's archive, and "
+            f"that it carries no console code."
         )
     if not image_fp:
         problems.append(
@@ -1572,6 +1621,16 @@ def check_lean_archive_lane(root: str) -> list[str]:
         problems.append(
             f"{LEAN_ARCHIVE_LANE}: the refusal probe runs before the archive is built."
         )
+    if not releases:
+        problems.append(
+            f"{LEAN_ARCHIVE_LANE}: no executed `{QEMU_REQUIRED} {RELEASE_CONSOLE_SCRIPT}`. "
+            f"It boots the image as it ships, the console handed over (Odo's need "
+            f"X21): every other QEMU lane boots a debug image."
+        )
+    elif builds and min(releases) < max(builds):
+        problems.append(
+            f"{LEAN_ARCHIVE_LANE}: the release console lane runs before the archive is built."
+        )
     if images and any(p < min(images) for p in image_checks + image_fp + boot_files):
         problems.append(
             f"{LEAN_ARCHIVE_LANE}: the image is checked before it is linked, so the "
@@ -1589,7 +1648,8 @@ def _lean_image_lane_mutations(lane: str, builder_line: str) -> list[tuple[str, 
              f"--features hw_target,{IMAGE_FEATURE} --bin {IMAGE_BIN}\n")
     check = (f'python3 "${{PROJECT_ROOT}}/{IMAGE_CHECK_SCRIPT}" {LEAN_KERNEL_FLAG} '
              f'"${{ARCHIVE_DIR}}/libsele4n.roots.ld" {IMAGE_EXCLUDES_FLAG} '
-             f'"${{ARCHIVE_DIR}}/libsele4n_exerciser.a" {IMAGE_PATH}\n')
+             f'"${{ARCHIVE_DIR}}/libsele4n_exerciser.a" '
+             f'{IMAGE_CONSOLE_FLAG} {IMAGE_CONSOLE_HANDED_OVER} {IMAGE_PATH}\n')
     fp = f'python3 "${{PROJECT_ROOT}}/{FP_CHECK_SCRIPT}" {IMAGE_PATH}\n'
     pack = (f'"${{PROJECT_ROOT}}/{BOOT_FILES_SCRIPT}" {IMAGE_PATH} '
             f'"${{PROJECT_ROOT}}/.lake/build/rpi5-image"\n')
@@ -1599,7 +1659,8 @@ def _lean_image_lane_mutations(lane: str, builder_line: str) -> list[tuple[str, 
     exercisers_hal = f'{QEMU_REQUIRED} "${{PROJECT_ROOT}}/{EXERCISERS_SCRIPT}"\n'
     exercisers_lean = f'{QEMU_REQUIRED} "${{PROJECT_ROOT}}/{EXERCISERS_SCRIPT}" {QEMU_LEAN_FLAG}\n'
     probe = f'{QEMU_REQUIRED} "${{PROJECT_ROOT}}/{PROBE_SCRIPT}"\n'
-    assert probe in lane
+    release = f'{QEMU_REQUIRED} "${{PROJECT_ROOT}}/{RELEASE_CONSOLE_SCRIPT}"\n'
+    assert probe in lane and release in lane
     assert build in lane and check in lane and fp in lane and pack in lane and qemu in lane
     assert bringup_hal in lane and bringup_lean in lane
     assert exercisers_hal in lane and exercisers_lean in lane
@@ -1613,6 +1674,11 @@ def _lean_image_lane_mutations(lane: str, builder_line: str) -> list[tuple[str, 
          lane.replace(check, check.replace(f"{LEAN_KERNEL_FLAG} ", "--roots "))),
         ("lane checks the image without the exerciser's exclusion",
          lane.replace(check, check.replace(f"{IMAGE_EXCLUDES_FLAG} ", "--includes "))),
+        ("lane checks the image as one that keeps the console",
+         lane.replace(check, check.replace(f" {IMAGE_CONSOLE_HANDED_OVER} ", " kept "))),
+        ("lane links a release image that keeps the console",
+         lane.replace(build, build.replace(f"{IMAGE_FEATURE} ",
+                                           f"{IMAGE_FEATURE},{CONSOLE_FEATURE} "))),
         ("lane excludes another archive than the exerciser's",
          lane.replace(check, check.replace("libsele4n_exerciser.a", "libsele4n.a"))),
         ("lane checks the image against another roots file",
@@ -1663,6 +1729,13 @@ def _lean_image_lane_mutations(lane: str, builder_line: str) -> list[tuple[str, 
          lane.replace(build, build.replace("hw_target,", f"hw_target,{EXERCISER_FEATURE},"))),
         # v0.36.31: the refusal probe, and the release image without it.
         ("lane echoes the refusal probe", lane.replace(probe, "echo " + probe)),
+        ("lane echoes the release console lane", lane.replace(release, "echo " + release)),
+        ("lane lets an absent QEMU skip the release console lane",
+         lane.replace(release, release.replace(QEMU_REQUIRED, "REQUIRE_QEMU=0"))),
+        ("lane runs the release console lane before it builds the archive",
+         lane.replace(release, "").replace(builder_line, release + builder_line)),
+        ("lane discards the release console lane's failure",
+         lane.replace(release, release.rstrip("\n") + " || true\n")),
         ("lane lets an absent QEMU skip the refusal probe",
          lane.replace(probe, probe.replace(QEMU_REQUIRED, "REQUIRE_QEMU=0"))),
         ("lane runs the refusal probe before it builds the archive",
@@ -2089,7 +2162,7 @@ python3 "${{PROJECT_ROOT}}/{LINK_CHECK_SCRIPT}" \\
     target/"${{CROSS_TARGET}}"/release/build/sele4n-hal-*/out/libsele4n_hal_asm.a
 IMAGE_BIN="{IMAGE_BIN}"
 cargo build --release --target "$CROSS_TARGET" -p sele4n-hal --features {IMAGE_FEATURE} --bin "$IMAGE_BIN"
-python3 "${{PROJECT_ROOT}}/{IMAGE_CHECK_SCRIPT}" \\
+python3 "${{PROJECT_ROOT}}/{IMAGE_CHECK_SCRIPT}" {IMAGE_CONSOLE_FLAG} {IMAGE_CONSOLE_HANDED_OVER} \\
     target/"${{CROSS_TARGET}}"/release/"${{IMAGE_BIN}}"
 python3 "${{PROJECT_ROOT}}/{FP_CHECK_SCRIPT}" \\
     target/"${{CROSS_TARGET}}"/release/"${{IMAGE_BIN}}"
@@ -2131,7 +2204,7 @@ lake build SeLe4n:static SeLe4nExerciser:static
 python3 "${{SCRIPT_DIR}}/{LEAN_ARCHIVE_BUILDER.split('/')[-1]}"
 python3 "${{SCRIPT_DIR}}/{ENTRY_GATE.split('/')[-1]}" {ENTRY_GATE_CROSS_FLAG}
 cargo build --release --target {CROSS_TARGET} -p sele4n-hal --features hw_target,{IMAGE_FEATURE} --bin {IMAGE_BIN}
-python3 "${{PROJECT_ROOT}}/{IMAGE_CHECK_SCRIPT}" {LEAN_KERNEL_FLAG} "${{ARCHIVE_DIR}}/libsele4n.roots.ld" {IMAGE_EXCLUDES_FLAG} "${{ARCHIVE_DIR}}/libsele4n_exerciser.a" {IMAGE_PATH}
+python3 "${{PROJECT_ROOT}}/{IMAGE_CHECK_SCRIPT}" {LEAN_KERNEL_FLAG} "${{ARCHIVE_DIR}}/libsele4n.roots.ld" {IMAGE_EXCLUDES_FLAG} "${{ARCHIVE_DIR}}/libsele4n_exerciser.a" {IMAGE_CONSOLE_FLAG} {IMAGE_CONSOLE_HANDED_OVER} {IMAGE_PATH}
 python3 "${{PROJECT_ROOT}}/{FP_CHECK_SCRIPT}" {IMAGE_PATH}
 "${{PROJECT_ROOT}}/{BOOT_FILES_SCRIPT}" {IMAGE_PATH} "${{PROJECT_ROOT}}/.lake/build/rpi5-image"
 {QEMU_REQUIRED} "${{PROJECT_ROOT}}/{QEMU_LANE_SCRIPT}" {QEMU_LEAN_FLAG}
@@ -2140,6 +2213,7 @@ python3 "${{PROJECT_ROOT}}/{FP_CHECK_SCRIPT}" {IMAGE_PATH}
 {QEMU_REQUIRED} "${{PROJECT_ROOT}}/{EXERCISERS_SCRIPT}"
 {QEMU_REQUIRED} "${{PROJECT_ROOT}}/{EXERCISERS_SCRIPT}" {QEMU_LEAN_FLAG}
 {QEMU_REQUIRED} "${{PROJECT_ROOT}}/{PROBE_SCRIPT}"
+{QEMU_REQUIRED} "${{PROJECT_ROOT}}/{RELEASE_CONSOLE_SCRIPT}"
 """
 
 GOOD_HOST_LANE = """#!/usr/bin/env bash
@@ -3031,7 +3105,8 @@ def self_test() -> int:
     # --- WS-BP BP5.1: the kernel image.  Each keeps the image's tokens. ---
     image_build = (f'cargo build --release --target "$CROSS_TARGET" -p sele4n-hal '
                    f'--features {IMAGE_FEATURE} --bin "$IMAGE_BIN"\n')
-    image_check = (f'python3 "${{PROJECT_ROOT}}/{IMAGE_CHECK_SCRIPT}" \\\n'
+    image_check = (f'python3 "${{PROJECT_ROOT}}/{IMAGE_CHECK_SCRIPT}" {IMAGE_CONSOLE_FLAG} '
+                   f'{IMAGE_CONSOLE_HANDED_OVER} \\\n'
                    f'    target/"${{CROSS_TARGET}}"/release/"${{IMAGE_BIN}}"\n')
     image_fp = (f'python3 "${{PROJECT_ROOT}}/{FP_CHECK_SCRIPT}" \\\n'
                 f'    target/"${{CROSS_TARGET}}"/release/"${{IMAGE_BIN}}"\n')
@@ -3059,6 +3134,12 @@ def self_test() -> int:
          image_build,
          image_build.replace(f"--features {IMAGE_FEATURE}", f"--features {IMAGE_FEATURE},{PROBE_FEATURE}"),
          "preserving"),
+        ("the RPi5 image keeps the console",
+         image_build,
+         image_build.replace(f"--features {IMAGE_FEATURE}", f"--features {IMAGE_FEATURE},{CONSOLE_FEATURE}"),
+         "preserving"),
+        ("the image check reads the image as one that keeps the console",
+         image_check, image_check.replace(f" {IMAGE_CONSOLE_HANDED_OVER} ", " kept "), "preserving"),
         ("the image check is echoed, not run", image_check, "echo " + image_check, "preserving"),
         ("the image check reads the debug image",
          image_check, image_check.replace("/release/", "/debug/"), "preserving"),
