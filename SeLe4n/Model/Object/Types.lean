@@ -1251,6 +1251,48 @@ past its `SVC`, and the suspend leaves its program counter alone. -/
 theorem TCB.inactiveAfterCall_false (t : TCB) :
     t.inactiveAfterCall false = { t with threadState := .Inactive } := rfl
 
+/-- WS-SX SX74.1: **seL4's `updateRestartPC` on a context of a thread in state
+`s`** — on a `Running` thread (seL4's `ThreadState_Running`, which this model
+splits into `.Running` and `.Ready`) the restart PC (`faultIp`) becomes the
+program counter, so a later restart resumes the thread where it was rather than
+re-issuing the system call it last made; any other context is kept, and so is
+a context another core holds (`held`): that core's live frame is the thread's
+registers, and its next entry saves it (`Architecture.saveVacatedFrameOnCore`)
+with `faultIp` the program counter of the interrupt that took it, or rewound
+to the `SVC` it was waiting to run, which seL4's stall makes `Restart`.  Out
+of line, so the record it updates is its own and is written in place. -/
+@[noinline] def RegisterFile.restartPcAtSuspend (held : Bool) (s : ThreadState)
+    (rf : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
+  if held then rf else
+  match s with
+  | .Running | .Ready => { rf with faultIp := rf.pc }
+  | _ => rf
+
+/-- WS-SX SX74.1: **the record `suspend` leaves** — seL4's `suspend` after its
+`cancelIPC`: `updateRestartPC` when the thread is running
+(`RegisterFile.restartPcAtSuspend`), then `setThreadState(Inactive)`.  The
+cancel before it leaves a blocked thread blocked or `.Restart`, never running,
+so the state read here is the one seL4's `suspend` tests.  `held` says another
+core holds the thread's registers, whose save then writes them. -/
+@[inline] def TCB.suspended (held : Bool) (t : TCB) : TCB :=
+  { t with registerContext := RegisterFile.restartPcAtSuspend held t.threadState t.registerContext,
+           threadState := .Inactive }
+
+/-- A suspended thread is `Inactive`. -/
+@[simp] theorem TCB.suspended_threadState (held : Bool) (t : TCB) :
+    (t.suspended held).threadState = .Inactive := rfl
+
+/-- Suspending a thread that is not running keeps its saved context. -/
+theorem TCB.suspended_of_not_running (held : Bool) (t : TCB) (hR : t.threadState ≠ .Running)
+    (hD : t.threadState ≠ .Ready) :
+    t.suspended held = { t with threadState := .Inactive } := by
+  unfold TCB.suspended RegisterFile.restartPcAtSuspend
+  cases held <;> cases h : t.threadState <;> simp_all
+
+/-- Suspending a thread another core holds keeps its saved context. -/
+theorem TCB.suspended_held (t : TCB) :
+    t.suspended true = { t with threadState := .Inactive } := rfl
+
 /-- AK7-G (F-M05 / MEDIUM): Sanctioned extensionality lemma for `TCB`.
 
 Use this lemma instead of `==` in any proof that requires propositional

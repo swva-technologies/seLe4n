@@ -285,6 +285,7 @@ theorem suspendThreadOnCore_waitRingsConsistent {st st' : SystemState}
     split at hStep
     case isTrue => cases hStep; exact hRings
     case isFalse hA =>
+      revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
       have S1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
         (cancelVictimWaits.of_getTcb hT)
       obtain ⟨hI1, hR1⟩ := S1.1.links hInv hRQ
@@ -303,16 +304,16 @@ theorem suspendThreadOnCore_waitRingsConsistent {st st' : SystemState}
         unfold clearPendingStateValid clearPendingState
         exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hI2
       have W4 := waitRingsConsistent_updateTcb_keeping (t := vtid.val)
-        (f := fun t => { t with threadState := .Inactive }) hI3 W3
+        (f := (TCB.suspended keep)) hI3 W3
         fun _ => ⟨rfl, WaitRing.SameRingFields.refl _, rfl⟩
       have hI4 := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-        (fun t => { t with threadState := .Inactive }) hI3
+        (TCB.suspended keep) hI3
       have W5 := waitRingsConsistent_of_objectsAgreeOffReleaseLinks
         (releaseRemoveThread_agree _ vtid.val) W4
       have hI5 := releaseRemoveThread_objects_invExt _ vtid.val hI4
       have W6 := waitRingsConsistent_of_objectsAgreeOffYield
         (SystemState.cancelYieldTo_objectsAgreeOffYield _ vtid.val hI5) W5
-      have hS7 := suspendThreadOnCore_cancelled_runQueueEntryStage hNI hRings hT hA
+      have hS7 := suspendThreadOnCore_cancelled_runQueueEntryStage keep hNI hRings hT hA
       obtain ⟨hI7, hR7⟩ := hS7.1.links hInv hRQ
       have hD7 := hS7.2 hInv hRQ hR7 hD
       unfold suspendRescheduleOnCore at hStep
@@ -411,6 +412,7 @@ theorem suspendThreadOnCore_holdersNameTheirContexts {st st' : SystemState}
     split at hStep
     case isTrue => cases hStep; exact hH
     case isFalse hA =>
+      revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
       have hI0 := cutCancelledCallerHead_preserves_objects_invExt st tcb hInv
       have hI1 := cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv
       have H1 : holdersNameTheirContexts (cancelIpcKeepingContexts st vtid.val tcb) :=
@@ -437,13 +439,13 @@ theorem suspendThreadOnCore_holdersNameTheirContexts {st st' : SystemState}
         unfold clearPendingStateValid clearPendingState
         exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hI2
       have A4 := bindingLinksAgree.updateTcb _ vtid.val
-        (fun t => { t with threadState := .Inactive }) hI3 fun _ => ⟨rfl, rfl⟩
+        (TCB.suspended keep) hI3 fun _ => ⟨rfl, rfl⟩
       have hI4 := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-        (fun t => { t with threadState := .Inactive }) hI3
+        (TCB.suspended keep) hI3
       have A5 := bindingLinksAgree.of_agreeOffReleaseLinks (releaseRemoveThread_agree
         ((clearPendingStateValid (descheduleAt (cancelIpcKeepingContexts st vtid.val tcb)
           vtid.val (placedCoreOf? st vtid.val)) vtid).updateTcb vtid.val
-            fun t => { t with threadState := .Inactive }) vtid.val)
+            (TCB.suspended keep)) vtid.val)
       have hI5 := releaseRemoveThread_objects_invExt _ vtid.val hI4
       have A6 := bindingLinksAgree.of_agreeOffYield
         (SystemState.cancelYieldTo_objectsAgreeOffYield _ vtid.val hI5)

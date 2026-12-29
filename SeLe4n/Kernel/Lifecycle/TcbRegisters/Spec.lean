@@ -44,22 +44,6 @@ open SeLe4n.Kernel.Architecture.UserContext
 open SeLe4n.Kernel.Architecture.SyscallArgDecode
 open SeLe4n.Kernel.Concurrency (CoreId)
 
-/-- Whether a core of `cores` other than `c` holds thread `tid`: it is current
-there, or that core's bank still holds it.  Read off the cores' thread codes,
-so nothing is built. -/
-def heldElsewhereOver (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
-    List CoreId → Bool
-  | [] => false
-  | d :: ds =>
-    (d != c && (SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get d) tid ||
-      SeLe4n.ThreadId.linkIs (st.machine.residentCode.get d) tid)) ||
-    heldElsewhereOver st c tid ds
-
-/-- **Whether a core other than `c` holds `tid`'s registers**: the thread is
-current on it, or its bank still holds the thread. -/
-@[inline] def heldElsewhere (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) : Bool :=
-  heldElsewhereOver st c tid Concurrency.allCores
-
 /-- **A thread's saved registers** (the default file for a key that holds no
 thread, which no caller passes: each operation checks its threads first). -/
 def contextOf (st : SystemState) (tid : SeLe4n.ThreadId) : SeLe4n.RegisterFile :=

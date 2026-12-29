@@ -1884,11 +1884,17 @@ end FaultRestartFrame
 is written by the syscall-return stager and this adds only what a restart
 reaches beyond it (`x6`, `x7`, `x30`, `pc`, `sp`).  One mechanism, so a
 change to how a frame lands in a register file cannot apply to syscall
-returns and miss fault restarts. -/
+returns and miss fault restarts.
+
+WS-SX SX74.1: the restart PC is written to `FaultIP` as well as to the program
+counter: seL4's `copyMRsFaultReply` writes the reply's `FaultIP` register and
+the `Restart` state's `activateThread` then sets `NextIP` from it
+(`setNextPC(getRestartPC)`), so the thread resumes there and a later
+`ReadRegisters` reports it. -/
 @[inline] def _root_.SeLe4n.RegisterFile.stageRestartFrame
     (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) : SeLe4n.RegisterFile :=
   { rf.stageReturnFrame f.returnWindow with
-    x6 := f.x6, x7 := f.x7, x30 := f.lr, pc := f.pc, sp := f.sp }
+    x6 := f.x6, x7 := f.x7, x30 := f.lr, pc := f.pc, sp := f.sp, faultIp := f.pc }
 
 /-- WS-RR RR4.16: the restart PC lands in the register file's `pc` — the
 word that decides where the thread resumes, and therefore the whole point of
@@ -1896,6 +1902,11 @@ a restart (`faultRestart_moves_pc` lifts this to the state). -/
 @[simp] theorem _root_.SeLe4n.RegisterFile.stageRestartFrame_pc
     (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) :
     (rf.stageRestartFrame f).pc = f.pc := rfl
+
+/-- ...and in its restart PC (`faultIp`), seL4's `FaultIP`. -/
+@[simp] theorem _root_.SeLe4n.RegisterFile.stageRestartFrame_faultIp
+    (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) :
+    (rf.stageRestartFrame f).faultIp = f.pc := rfl
 
 @[simp] theorem _root_.SeLe4n.RegisterFile.stageRestartFrame_sp
     (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) :

@@ -647,7 +647,8 @@ core's slot, writes not that core's bank, and ends in no scheduling point or in
 the core's reschedule.  The census (`SchedPointPrefix.writtenFree`) and the
 executing core's bank agreement both read it. -/
 structure SchedPointPrefix (e : CoreId) (base st s st' : SystemState) : Prop where
-  writes : ∀ e', savedRegsWrittenFree e' base st s
+  writes : savedRegsWrittenFree e base st s
+  keptCurrent : ∀ t, s.scheduler.currentOnCore e = some t → s.savedRegs t = st.savedRegs t
   current : currentKeptOnCore e st s
   bank : s.machine.regsOnCore e = st.machine.regsOnCore e
   inv : s.objects.invExt
@@ -658,7 +659,7 @@ theorem SchedPointPrefix.of_kept {e : CoreId} {base st s st' : SystemState}
     (k : savedRegsKeptExcept (fun _ => False) st s) (hK : currentKeptOnCore e st s)
     (hB : s.machine.regsOnCore e = st.machine.regsOnCore e) (hI : s.objects.invExt)
     (hP : st' = s ∨ handleRescheduleSgiOnCore s e = .ok st') : SchedPointPrefix e base st s st' :=
-  ⟨fun _ => .of_kept k fun _ h => h.elim, hK, hB, hI, hP⟩
+  ⟨.of_kept k fun _ h => h.elim, fun t _ => k t id, hK, hB, hI, hP⟩
 
 /-- A step that writes no saved register, the executing core's slot or its bank,
 ahead of a prefix. -/
@@ -666,8 +667,9 @@ theorem SchedPointPrefix.cons {e : CoreId} {base st₀ st s st' : SystemState}
     (k : savedRegsKeptExcept (fun _ => False) st₀ st) (hK : currentKeptOnCore e st₀ st)
     (hB : st.machine.regsOnCore e = st₀.machine.regsOnCore e) (P : SchedPointPrefix e base st s st') :
     SchedPointPrefix e base st₀ s st' :=
-  ⟨fun e' => (savedRegsWrittenFree.of_kept k fun _ h => h.elim).trans (P.writes e'),
-    hK.trans P.current, P.bank.trans hB, P.inv, P.point⟩
+  ⟨(savedRegsWrittenFree.of_kept k fun _ h => h.elim).trans P.writes,
+    fun t ht => (P.keptCurrent t ht).trans (k t id), hK.trans P.current, P.bank.trans hB,
+    P.inv, P.point⟩
 
 /-- **The census of a scheduling arm**: the prefix's, then the scheduling point's
 save of the core's current thread, which the prefix found there. -/
@@ -675,7 +677,7 @@ theorem SchedPointPrefix.writtenFree {e : CoreId} {base st s st' : SystemState}
     (P : SchedPointPrefix e base st s st')
     (hFree : ∀ t, st.scheduler.currentOnCore e = some t → offCoreFree e base t) :
     savedRegsWrittenFree e base st st' :=
-  savedRegsWrittenFree_schedPoint (P.writes e) P.inv P.current hFree P.point
+  savedRegsWrittenFree_schedPoint P.writes P.inv P.current hFree P.point
 
 /-- **The census of a scheduling arm whose core's current thread is free at
 `base` or matched by the bank.** -/
@@ -683,9 +685,9 @@ theorem SchedPointPrefix.writtenFree_of_freeOrMatched {e : CoreId} {base st s st
     (P : SchedPointPrefix e base st s st') (hQ : currentFreeOrMatched e base st) :
     savedRegsWrittenFree e base st st' := by
   rcases P.point with rfl | h
-  · exact P.writes e
-  · exact (P.writes e).trans (handleRescheduleSgiOnCore_savedRegsWrittenFree_of_freeOrMatched
-      P.inv (hQ.of_frame P.current P.bank (P.writes e)) h)
+  · exact P.writes
+  · exact P.writes.trans (handleRescheduleSgiOnCore_savedRegsWrittenFree_of_freeOrMatched
+      P.inv (hQ.of_frame P.current P.bank P.writes) h)
 
 /-- **`SchedContext_Unbind` writes no saved register**: the thread unbind (the
 current thread's context is refused, so no scheduling point runs), then the
@@ -1178,6 +1180,35 @@ theorem cancelIpcKeepingContexts_savedRegsWrittenFree {e : CoreId} {st : SystemS
         (Lifecycle.Suspend.cutCancelledCallerHead_preserves_objects_invExt st tcb hInv)))
       (fun _ ht => ht ▸ offCoreFree_of_blocked hB hBN hT hS)
 
+/-- A thread no other core holds (the register operations' `heldElsewhere`
+check) is free off the executing core. -/
+theorem offCoreFree_of_heldElsewhere_false {st : SystemState} {e : CoreId} {t : SeLe4n.ThreadId}
+    (h : Lifecycle.TcbRegisters.heldElsewhere st e t = false) : offCoreFree e st t := by
+  intro d hd
+  have key : ∀ cs : List CoreId, d ∈ cs →
+      Lifecycle.TcbRegisters.heldElsewhereOver st e t cs = false →
+      SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get d) t = false ∧
+      SeLe4n.ThreadId.linkIs (st.machine.residentCode.get d) t = false := by
+    intro cs
+    induction cs with
+    | nil => intro hm; cases hm
+    | cons x xs ih =>
+      intro hm hh
+      simp only [Lifecycle.TcbRegisters.heldElsewhereOver, Bool.or_eq_false_iff] at hh
+      rcases List.mem_cons.mp hm with rfl | hm
+      · have hne : (d != e) = true := by simpa [bne_iff_ne] using hd
+        simp only [hne, Bool.true_and, Bool.or_eq_false_iff] at hh
+        exact hh.1
+      · exact ih hm hh.2
+  obtain ⟨h1, h2⟩ := key _ (Concurrency.mem_allCores d) h
+  refine ⟨fun hc => ?_, fun hr => ?_⟩
+  · unfold SchedulerState.currentOnCore at hc
+    rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at hc
+    rw [hc] at h1; cases h1
+  · unfold MachineState.residentOnCore at hr
+    rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at hr
+    rw [hr] at h2; cases h2
+
 /-- WS-ZA ZA6.28: **the suspend's prefix writes no saved register but a blocked
 victim's, and not the executing core's slot or bank.**  The IPC cancel writes the
 victim only when it was blocked (`cancelIpcKeepingContexts_savedRegsWrittenFree`);
@@ -1211,15 +1242,19 @@ theorem suspendThreadOnCore_schedPointPrefix {e : CoreId} {st st' : SystemState}
     have h5Inv : (Lifecycle.Suspend.clearPendingStateValid
         (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt :=
       SystemState.updateTcb_preserves_objects_invExt _ _ _ h4Inv
+    generalize hKeep : Lifecycle.TcbRegisters.suspendKeepsRestartPc
+        (Lifecycle.TcbRegisters.heldElsewhere st e vtid.val)
+        (Lifecycle.Suspend.clearPendingStateValid
+          (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid) e vtid.val = keep at h
     have h6Inv := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-      (fun t => { t with threadState := .Inactive }) h5Inv
+      (TCB.suspended keep) h5Inv
     generalize hS6 : (Lifecycle.Suspend.clearPendingStateValid
         (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).updateTcb vtid.val
-        (fun t => { t with threadState := .Inactive }) = s6 at h h6Inv
+        (TCB.suspended keep) = s6 at h h6Inv
     have hR := releaseRemoveThread_stepCovers (otherCore e) s6 vtid.val h6Inv
     have h6rInv := hR.2
     have h6bInv := SystemState.cancelYieldTo_preserves_objects_invExt _ vtid.val h6rInv
-    have k6 : savedRegsKeptExcept (fun _ => False) s2 s6 := by
+    have k6 : savedRegsKeptExcept (fun t => keep = false ∧ t = vtid.val) s2 s6 := by
       rw [← hS6]
       exact ((savedRegsKeptExcept.of_runLinks (by
         unfold descheduleAt
@@ -1230,8 +1265,11 @@ theorem suspendThreadOnCore_schedPointPrefix {e : CoreId} {st st' : SystemState}
           (Lifecycle.Suspend.clearPendingStateValid
             (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid) from
           .updateTcb _ vtid.val _ h4Inv (fun _ => rfl))).trans
-        (.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h5Inv (fun _ => rfl))
-    have k : savedRegsKeptExcept (fun _ => False) s2
+        (by
+          cases keep
+          · exact .updateTcb_written _ vtid.val _ h5Inv ⟨rfl, rfl⟩
+          · exact .updateTcb _ vtid.val _ h5Inv (fun _ => rfl))
+    have k : savedRegsKeptExcept (fun t => keep = false ∧ t = vtid.val) s2
         (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val) vtid.val) :=
       (k6.trans (.of_releaseLinks (Lifecycle.Suspend.releaseRemoveThread_agree s6 vtid.val))).trans
         (cancelYieldTo_savedRegsKeptExcept _ vtid.val h6rInv)
@@ -1259,8 +1297,36 @@ theorem suspendThreadOnCore_schedPointPrefix {e : CoreId} {st st' : SystemState}
         vtid.val).machine.regsOnCore e = st.machine.regsOnCore e := by
       rw [SystemState.cancelYieldTo_machine]
       exact ((hR.1.banksKept e (ne_otherCore e)).trans hB6).trans hB1
-    exact ⟨_, fun e' => (hW1 e').trans (.of_kept k (fun _ h => h.elim)), hK, hBk, h6bInv,
-      (@Lifecycle.Suspend.suspendRescheduleOnCore_state_dichotomy _ _ _ _ _ _) h⟩
+    -- The restart-PC write happens only for a victim no other core held at the
+    -- entry and the executing core no longer has current once it is descheduled.
+    have hK56 : currentKeptOnCore e (Lifecycle.Suspend.clearPendingStateValid
+        (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid)
+        (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val) vtid.val) :=
+      ((currentKeptOnCore.of_eq (by rw [← hS6, SystemState.updateTcb_scheduler])).trans
+        (.of_stepCovers fun e' => (releaseRemoveThread_stepCovers e' s6 vtid.val h6Inv).1)).trans
+        (.of_eq (by rw [SystemState.cancelYieldTo_scheduler]))
+    have hKeepF : keep = false →
+        Lifecycle.TcbRegisters.heldElsewhere st e vtid.val = false ∧
+        (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val)
+          vtid.val).scheduler.currentOnCore e ≠ some vtid.val := by
+      intro hk
+      rw [← hKeep] at hk
+      simp only [Lifecycle.TcbRegisters.suspendKeepsRestartPc, Bool.or_eq_false_iff] at hk
+      obtain ⟨hk1, hk2⟩ := hk
+      refine ⟨hk1, fun hc => ?_⟩
+      have hc5 := hK56 _ hc
+      unfold SchedulerState.currentOnCore at hc5
+      rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at hc5
+      rw [hc5] at hk2; cases hk2
+    refine ⟨_, ⟨(hW1 e).trans (.of_kept k fun t ⟨hk, ht⟩ => by
+        subst ht; exact offCoreFree_of_heldElsewhere_false (hKeepF hk).1),
+      fun t ht => ?_, hK, hBk, h6bInv,
+      (@Lifecycle.Suspend.suspendRescheduleOnCore_state_dichotomy _ _ _ _ _ _) h⟩⟩
+    have hct := hK t ht
+    rw [k t (fun ⟨hk, hte⟩ => (hKeepF hk).2 (by subst hte; exact ht))]
+    rcases hW1 (otherCore e) t with k1 | hF
+    · exact k1
+    · exact absurd hct ((hF e (ne_otherCore e)).1)
   · cases h
 
 /-- WS-ZA ZA6.25: **the suspend writes no saved register but a blocked victim's
@@ -1374,35 +1440,6 @@ theorem tcbRestart_savedRegsKeptOffCore {e : CoreId} {st st' : SystemState}
         exact savedRegsKeptOffCore_refl e st
 
 /-! ### The register operations (WS-SX SX74.1) -/
-
-/-- A thread no other core holds (the register operations' `heldElsewhere`
-check) is free off the executing core. -/
-theorem offCoreFree_of_heldElsewhere_false {st : SystemState} {e : CoreId} {t : SeLe4n.ThreadId}
-    (h : Lifecycle.TcbRegisters.heldElsewhere st e t = false) : offCoreFree e st t := by
-  intro d hd
-  have key : ∀ cs : List CoreId, d ∈ cs →
-      Lifecycle.TcbRegisters.heldElsewhereOver st e t cs = false →
-      SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get d) t = false ∧
-      SeLe4n.ThreadId.linkIs (st.machine.residentCode.get d) t = false := by
-    intro cs
-    induction cs with
-    | nil => intro hm; cases hm
-    | cons x xs ih =>
-      intro hm hh
-      simp only [Lifecycle.TcbRegisters.heldElsewhereOver, Bool.or_eq_false_iff] at hh
-      rcases List.mem_cons.mp hm with rfl | hm
-      · have hne : (d != e) = true := by simpa [bne_iff_ne] using hd
-        simp only [hne, Bool.true_and, Bool.or_eq_false_iff] at hh
-        exact hh.1
-      · exact ih hm hh.2
-  obtain ⟨h1, h2⟩ := key _ (Concurrency.mem_allCores d) h
-  refine ⟨fun hc => ?_, fun hr => ?_⟩
-  · unfold SchedulerState.currentOnCore at hc
-    rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at hc
-    rw [hc] at h1; cases h1
-  · unfold MachineState.residentOnCore at hr
-    rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at hr
-    rw [hr] at h2; cases h2
 
 /-- **The restart's cancel writes its target alone** (with no premise on why). -/
 theorem restartCancel_savedRegsKeptExcept {st : SystemState} {vtid : SeLe4n.ValidThreadId}
@@ -1561,7 +1598,7 @@ theorem suspendIf_savedRegsWrittenFree (b : Bool) {e : CoreId} {st : SystemState
       dsimp only
       obtain ⟨s, P⟩ := suspendThreadOnCore_schedPointPrefix hInv hB hBN hSus
       refine ⟨P.writtenFree (offCoreFree_of_currentOn hU hN), ?_⟩
-      have Qs := hQ0.of_frame P.current P.bank (P.writes e)
+      have Qs := hQ0.of_frame P.current P.bank P.writes
       rcases P.point with rfl | hP
       · exact Qs
       · exact handleRescheduleSgiOnCore_currentFreeOrMatched P.inv Qs hP

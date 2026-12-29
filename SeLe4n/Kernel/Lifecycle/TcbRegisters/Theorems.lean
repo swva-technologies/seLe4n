@@ -350,6 +350,7 @@ theorem suspendThreadOnCore_objects_invExt {st st' : SystemState} {vtid : SeLe4n
     split at h
     case isTrue => cases h; exact hInv
     case isFalse =>
+      revert h; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro h
       have h1 := Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv
       have h2 : (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val
           (placedCoreOf? st vtid.val)).objects.invExt := by
@@ -358,7 +359,7 @@ theorem suspendThreadOnCore_objects_invExt {st st' : SystemState} {vtid : SeLe4n
         · exact h1
       have h3 := Lifecycle.Suspend.clearPendingState_preserves_objects_invExt _ vtid.val h2
       have h4 := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-        (fun t => { t with threadState := .Inactive }) h3
+        (TCB.suspended keep) h3
       have h5 := Lifecycle.Suspend.releaseRemoveThread_objects_invExt _ vtid.val h4
       have h6 := SystemState.cancelYieldTo_preserves_objects_invExt _ vtid.val h5
       exact Lifecycle.Suspend.suspendRescheduleOnCore_preserves_objects_invExt _ _ _ _ _ _ h6 h

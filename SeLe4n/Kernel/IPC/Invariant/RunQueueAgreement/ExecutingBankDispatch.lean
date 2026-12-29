@@ -189,7 +189,7 @@ theorem tcbResume_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sys
       (retirePendingFaultForResume_savedRegsKeptOffCore hInv hCur)
   obtain ⟨_, Q⟩ := resumeThreadOnCore_schedPointPrefix
     (base := retirePendingFaultForResume st vtid.val) hInv1 h
-  exact Q.bankAgree (.refl _) (F.bankAgree hA)
+  exact Q.bankAgree (F.bankAgree hA)
 
 /-- **The restart keeps the agreement**: a stopped thread's resume as above; an
 IPC-blocked thread's `cancelIPC` writes only that thread, which no core runs,
@@ -242,7 +242,7 @@ theorem suspendIf_bankAgree {e : CoreId} {c0 : SeLe4n.ThreadId} {st : SystemStat
     bankAgree e c0 (Lifecycle.TcbRegisters.suspendIf b st vtid e) :=
   Lifecycle.TcbRegisters.suspendIf_induct (bankAgree e c0) hA fun _ _ hS =>
     let ⟨_, Q⟩ := suspendThreadOnCore_schedPointPrefix hInv hB hBN hS
-    Q.bankAgree (.refl _) hA
+    Q.bankAgree hA
 
 /-- **`ReadRegisters` keeps the agreement**: the optional suspend, then the
 reply, which records the overflow words and writes the caller's return window
@@ -446,7 +446,7 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
       stepCovers e' st s ∧ s.objects.invExt → bankAgree ec tid s := fun k hC =>
     (bankFrame.of_kept hne hC.1 k).bankAgree hA
   have hP : ∀ {s' : SystemState}, (∃ s, SchedPointPrefix ec st st s s') → bankAgree ec tid s' :=
-    fun ⟨_, Q⟩ => Q.bankAgree (.refl _) hA
+    fun ⟨_, Q⟩ => Q.bankAgree hA
   have hSN : ∀ {line : Nat} {src : CSpaceAddr},
       irqHandlerSetNotification ec line src st = .ok ((), st') → bankAgree ec tid st' :=
     fun hN =>
