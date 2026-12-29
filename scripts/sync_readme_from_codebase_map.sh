@@ -13,9 +13,10 @@
 #   - README.md                 "Current state" table rows
 #   - docs/spec/SELE4N_SPEC.md  "Current State Snapshot" table rows
 #
-# This script does NOT regenerate codebase_map.json itself; run
-# `scripts/generate_codebase_map.py --pretty` first (or call
-# `scripts/sync_documentation_metrics.sh` which orchestrates both).
+# The map is generated, never committed.  With `--map PATH` the script reads
+# that map as given (`scripts/sync_documentation_metrics.sh` passes the one it
+# has just generated); without it, it generates one from the live tree, since
+# an ignored copy left by an earlier run describes an earlier checkout.
 #
 # Fields synced (identical in both files, formatting differs slightly):
 #   production_loc  → Production [Lean] LoC
@@ -30,6 +31,7 @@
 # Usage:
 #   scripts/sync_readme_from_codebase_map.sh            # write-through
 #   scripts/sync_readme_from_codebase_map.sh --check    # diff-only, exit 1 on drift
+#   ... [--check] --map PATH                            # read PATH as given
 #
 # Exit codes:
 #   0  targets in sync (or successfully rewritten)
@@ -43,17 +45,28 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
 CHECK_MODE=0
-case "${1:-}" in
-  --check) CHECK_MODE=1 ;;
-  "")      ;;
-  -h|--help)
-    sed -n '9,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-    exit 0 ;;
-  *) echo "unknown option: $1" >&2; exit 2 ;;
-esac
+MAP=""
+while (( $# )); do
+  case "$1" in
+    --check) CHECK_MODE=1 ;;
+    --map)
+      [[ $# -ge 2 ]] || { echo "--map needs a path" >&2; exit 2; }
+      MAP="$2"; shift ;;
+    -h|--help)
+      sed -n '9,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      exit 0 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
-MAP="docs/codebase_map.json"
-[[ -f "${MAP}" ]] || { echo "ERROR: ${MAP} not found; run generate_codebase_map.py first" >&2; exit 2; }
+if [[ -z "${MAP}" ]]; then
+  MAP_DIR="$(mktemp -d)"
+  trap 'rm -rf "${MAP_DIR}"' EXIT
+  MAP="${MAP_DIR}/codebase_map.json"
+  python3 scripts/generate_codebase_map.py --pretty --output "${MAP}"
+fi
+[[ -f "${MAP}" ]] || { echo "ERROR: ${MAP} not found" >&2; exit 2; }
 
 # Pull readme_sync values as safe key=value pairs. We do NOT use `eval`
 # because codebase_map.json content is not a trust boundary — a
