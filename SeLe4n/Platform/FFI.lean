@@ -4763,7 +4763,7 @@ answer builds no error (`errorRefusalWordsW_eq`). -/
       (Architecture.recordErrorOverflowWord s tid len w4)
     if d = KernelError.preempted.toDiscriminant then ((4, 0, 0, 0, 0, 0, 0), s')
     else
-      ((0, 0, (Architecture.errorLabelBase + da).toUInt64 <<< 12 ||| msgLen.toUInt64, w0, w1, w2, w3),
+      ((0, 0, (Architecture.errorLabelBase.toUInt64 + da.toUInt64) <<< 12 ||| msgLen.toUInt64, w0, w1, w2, w3),
         s')
   else
     let s' := recordSyscallRefusalW ctx executingCore opCode tid d w0 w1 w2 w3 w4 x0 s
@@ -4805,7 +4805,7 @@ theorem errorRefusalWordsW_eq (ctx : LabelingContext)
     rw [← Architecture.errorOverflowWritten_eq]
     unfold KernelError.messageLength
     by_cases h : ke.abi.payloadLength ≤ 4 <;> simp [h]
-  rw [hLen, hP 0, hP 1, hP 2, hP 3]
+  rw [hLen, hP 0, hP 1, hP 2, hP 3, ← UInt64.ofNat_add]
   by_cases hd : ke.toDiscriminant = KernelError.preempted.toDiscriminant <;>
     simp only [hd, ↓reduceIte] <;> rfl
 
