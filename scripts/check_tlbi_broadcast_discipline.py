@@ -573,8 +573,8 @@ def check_containment(root: str) -> list[str]:
 # A primitive's body: the `sele4n_prim_*` function its `@[extern c inline]`
 # text calls, and the Lean name it binds.
 _LEAN_PRIMITIVE_RE = re.compile(
-    r'@\[\s*extern\s+c\s+inline\s+"[^"]*?\b(sele4n_prim_[a-z0-9_]+)\s*\([^"]*"\s*\]'
-    r'\s*opaque\s+([A-Za-z_][A-Za-z0-9_]*)'
+    r'@\[\s*extern\s+c\s+inline\s+"[^"]*?(?<!\w)(sele4n_prim_[a-z0-9_]+)\s*\([^"]*"\s*\]'
+    r'\s*opaque\s+(\w+)'
 )
 _C_TLBI_FUNCTION_RE = re.compile(
     r"static\s+inline\s+\w+\s+(sele4n_prim_[a-z0-9_]+)\s*\([^)]*\)\s*\{(?P<body>[^}]*)\}"
