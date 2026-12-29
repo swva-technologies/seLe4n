@@ -191,15 +191,21 @@ pub enum SyscallId {
     /// capability 0, a CNode root as extra capability 1, and the destination
     /// slot's index and depth in message registers 0 and 1.  Returns no value.
     AsidControlMakePool = 50,
+    /// WS-SX SX68.1: set a thread's timeout-fault endpoint — seL4-MCS's
+    /// `seL4_TCB_SetTimeoutEndpoint`.  Invoked on the thread capability
+    /// (`Write` right) with the endpoint capability as extra capability 0 (an
+    /// empty slot removes the handler) and no message registers.  Returns no
+    /// value.
+    TcbSetTimeoutEndpoint = 51,
 }
 
 impl SyscallId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 45;
+    pub const COUNT: usize = 46;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
-    pub const ENCODING_BOUND: u64 = 51;
+    pub const ENCODING_BOUND: u64 = 52;
 
     /// Retired syscall numbers, reserved and never reassigned.  `8` was the
     /// in-place `lifecycleRetype`; since WS-ZA ZA5.4 part 14 every object is
@@ -261,6 +267,7 @@ impl SyscallId {
             48 => Some(Self::SchedContextUnbindObject),
             49 => Some(Self::AsidPoolAssign),
             50 => Some(Self::AsidControlMakePool),
+            51 => Some(Self::TcbSetTimeoutEndpoint),
             _ => None,
         }
     }
@@ -281,6 +288,7 @@ impl SyscallId {
             Self::UntypedRetype => Some(1),
             Self::TcbSetPriority => Some(6),
             Self::TcbSetMCPriority => Some(7),
+            Self::TcbSetTimeoutEndpoint => Some(9),
             Self::TcbSetIPCBuffer => Some(10),
             Self::TcbSetSpace => Some(11),
             Self::TcbSuspend => Some(12),
@@ -423,6 +431,9 @@ impl SyscallId {
             // WS-SX SX53.2 part 6: the MakePool writes the ASID table, the
             // write right the ASID-control capability carries.
             Self::AsidControlMakePool => AccessRight::Write,
+            // WS-SX SX68.1: installing a timeout handler configures the
+            // thread, the write right `TcbSetSpace` carries.
+            Self::TcbSetTimeoutEndpoint => AccessRight::Write,
         }
     }
 }
@@ -765,9 +776,19 @@ mod tests {
             AccessRight::Write
         );
         assert_eq!(SyscallId::AsidControlMakePool.label(), Some(53));
-        assert_eq!(SyscallId::from_u64(51), None);
-        assert_eq!(SyscallId::COUNT, 45);
-        assert_eq!(SyscallId::ENCODING_BOUND, 51);
+        // WS-SX SX68.1: the timeout-endpoint invocation, appended the same way.
+        assert_eq!(
+            SyscallId::from_u64(51),
+            Some(SyscallId::TcbSetTimeoutEndpoint)
+        );
+        assert_eq!(
+            SyscallId::TcbSetTimeoutEndpoint.required_right(),
+            AccessRight::Write
+        );
+        assert_eq!(SyscallId::TcbSetTimeoutEndpoint.label(), Some(9));
+        assert_eq!(SyscallId::from_u64(52), None);
+        assert_eq!(SyscallId::COUNT, 46);
+        assert_eq!(SyscallId::ENCODING_BOUND, 52);
     }
 
     #[test]

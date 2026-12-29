@@ -1067,14 +1067,14 @@ fn kernel_error_variant_count() {
 /// 47; WS-SX SX6.5 retired TcbSetFaultHandler at 34 and WS-SX SX7.1 the
 /// untyped reset at 37; WS-SX SX8.3 added SchedContextUnbindObject at 48;
 /// WS-SX SX53.2 part 3 added AsidPoolAssign at 49 and part 6
-/// AsidControlMakePool at 50; the service registry's register, revoke and
-/// query retired at 11 to 13, leaving 45 variants under an encoding bound of
-/// 51).
+/// AsidControlMakePool at 50; WS-SX SX68.1 added TcbSetTimeoutEndpoint at
+/// 51; the service registry's register, revoke and query retired at 11 to 13,
+/// leaving 46 variants under an encoding bound of 52).
 #[test]
 fn syscall_id_variant_count() {
-    const SYSCALL_COUNT: u64 = 45;
+    const SYSCALL_COUNT: u64 = 46;
     assert_eq!(SyscallId::COUNT, SYSCALL_COUNT as usize);
-    assert_eq!(SyscallId::ENCODING_BOUND, 51);
+    assert_eq!(SyscallId::ENCODING_BOUND, 52);
     for i in live_syscall_numbers() {
         assert!(
             SyscallId::from_u64(i).is_some(),
@@ -1227,7 +1227,8 @@ fn sched_context_boundary() {
     assert_eq!(SyscallId::from_u64(20).unwrap(), SyscallId::TcbSuspend);
 }
 
-/// AA1-B-5: COUNT is 48 (WS-SX SX53.2 part 6 added AsidControlMakePool at 50,
+/// AA1-B-5: COUNT is 48 (WS-SX SX68.1 added TcbSetTimeoutEndpoint at 51,
+/// after WS-SX SX53.2 part 6 added AsidControlMakePool at 50,
 /// after part 3 added AsidPoolAssign at 49,
 /// after WS-SX SX8.3 added SchedContextUnbindObject at 48, after WS-ZA ZA6.32 added IrqHandlerAck at 44 and
 /// IrqControlGet, IrqHandlerSetNotification and IrqHandlerClear at 45 to 47, after
@@ -1245,7 +1246,7 @@ fn sched_context_boundary() {
 /// MintReplyCap).
 #[test]
 fn syscall_count_updated() {
-    assert_eq!(SyscallId::COUNT, 45);
+    assert_eq!(SyscallId::COUNT, 46);
 }
 
 /// AA1-B-6: SchedContext syscalls require Write access (API.lean:381-383).
@@ -1580,18 +1581,19 @@ fn declassify_roundtrip() {
 /// IrqControlGet, IrqHandlerSetNotification and IrqHandlerClear, moving it to
 /// 48; WS-SX SX8.3 added SchedContextUnbindObject, moving it to 49; WS-SX
 /// SX53.2 part 3 added AsidPoolAssign, moving it to 50, and part 6
-/// AsidControlMakePool, moving it to 51).
+/// AsidControlMakePool, moving it to 51; WS-SX SX68.1 added
+/// TcbSetTimeoutEndpoint, moving it to 52).
 #[test]
 fn syscall_boundary() {
-    assert!(SyscallId::from_u64(50).is_some()); // Last valid
-    assert!(SyscallId::from_u64(51).is_none()); // First invalid
+    assert!(SyscallId::from_u64(51).is_some()); // Last valid
+    assert!(SyscallId::from_u64(52).is_none()); // First invalid
     assert!(SyscallId::from_u64(8).is_none()); // Retired (WS-ZA ZA5.4 part 14)
     assert!(SyscallId::from_u64(34).is_none()); // Retired (WS-SX SX6.5)
     assert!(SyscallId::from_u64(37).is_none()); // Retired (WS-SX SX7.1)
     for n in 11..=13 {
         assert!(SyscallId::from_u64(n).is_none()); // Retired (the service registry)
     }
-    assert_eq!(SyscallId::COUNT, 45);
+    assert_eq!(SyscallId::COUNT, 46);
 }
 
 /// WS-ZA ZA6.9: SchedContextConsumed roundtrip (discriminant 42).
@@ -1652,6 +1654,18 @@ fn asid_control_make_pool_roundtrip() {
     assert_eq!(sid.to_u64(), 50);
     assert_eq!(sid.required_right(), AccessRight::Write);
     assert_eq!(sid.label(), Some(53));
+}
+
+/// WS-SX SX68.1: TcbSetTimeoutEndpoint roundtrip (discriminant 51).
+/// `seL4_TCB_SetTimeoutEndpoint`: the thread capability with the write right,
+/// the endpoint as extra capability 0, label 9; returns nothing.
+#[test]
+fn tcb_set_timeout_endpoint_roundtrip() {
+    let sid = SyscallId::from_u64(51).expect("TcbSetTimeoutEndpoint must exist");
+    assert_eq!(sid, SyscallId::TcbSetTimeoutEndpoint);
+    assert_eq!(sid.to_u64(), 51);
+    assert_eq!(sid.required_right(), AccessRight::Write);
+    assert_eq!(sid.label(), Some(9));
 }
 
 /// WS-ZA ZA6.32: IrqHandlerAck roundtrip (discriminant 44).
@@ -1961,6 +1975,7 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         | SyscallId::UntypedRetype
         // WS-BP BP7.1: a space change returns nothing.
         | SyscallId::TcbSetSpace
+        | SyscallId::TcbSetTimeoutEndpoint
         // WS-BP BP7.1: installing or removing a page table returns nothing.
         | SyscallId::PageTableMap
         | SyscallId::PageTableUnmap
@@ -2672,6 +2687,8 @@ fn wrappers_name_their_syscalls() {
     assert_names("tcb_bind_notification", SyscallId::TcbBindNotification);
     let _ = sele4n_sys::tcb::tcb_unbind_notification(cap);
     assert_names("tcb_unbind_notification", SyscallId::TcbUnbindNotification);
+    let _ = sele4n_sys::tcb::tcb_set_timeout_endpoint(cap, cap, &mut buf);
+    assert_names("tcb_set_timeout_endpoint", SyscallId::TcbSetTimeoutEndpoint);
 
     let _ = sele4n_sys::cspace::mint_reply_cap(cap, Slot::from(0u64), Slot::from(1u64));
     assert_names("mint_reply_cap", SyscallId::MintReplyCap);

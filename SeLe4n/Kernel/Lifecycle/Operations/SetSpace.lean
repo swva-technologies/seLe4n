@@ -590,7 +590,7 @@ theorem threadSlotCopied_asidPoolAt? (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- **A slot copy from a filled source fills the thread's slot.** -/
 theorem threadSlotCopied_slotFilled {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) {slot : SeLe4n.Slot}
-    (hs : slot.toNat < 4) {srcCNode : SeLe4n.ObjId} {srcSlot : SeLe4n.Slot}
+    (hs : slot.toNat < 5) {srcCNode : SeLe4n.ObjId} {srcSlot : SeLe4n.Slot}
     (rights : AccessRightSet) (data : UInt64) {cap : Capability}
     (hL : SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } = some cap) :
     ∃ t', (threadSlotCopied st tid slot srcCNode srcSlot rights data).getTcb? tid = some t' ∧
@@ -607,7 +607,7 @@ the source held in the pre-state, or nothing; every other slot holds what it
 held. -/
 theorem threadSlotCopied_slotCapAt {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) {slot : SeLe4n.Slot}
-    (hs : slot.toNat < 4) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    (hs : slot.toNat < 5) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (rights : AccessRightSet) (data : UInt64) (r : SlotRef) :
     (threadSlotCopied st tid slot srcCNode srcSlot rights data).slotCapAt r =
       if r.cnode = tid.toObjId ∧ r.slot = slot then
@@ -763,7 +763,7 @@ theorem threadSlotSet_objects_invExt (ec : Concurrency.CoreId) {st : SystemState
 filled.** -/
 theorem threadSlotSet_filled (ec : Concurrency.CoreId) {st : SystemState}
     {tid : SeLe4n.ThreadId} {t : TCB} (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t)
-    {slot : SeLe4n.Slot} (hs : slot.toNat < 4) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    {slot : SeLe4n.Slot} (hs : slot.toNat < 5) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (rights : AccessRightSet) (data : UInt64) {cap : Capability}
     (hL : SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } = some cap) :
     ∃ t', (threadSlotSet ec st tid slot srcCNode srcSlot rights data).getTcb? tid = some t' ∧
@@ -778,7 +778,7 @@ theorem threadSlotSet_filled (ec : Concurrency.CoreId) {st : SystemState}
 filled**, and that slot filled. -/
 theorem threadSlotSet_keepsFilled (ec : Concurrency.CoreId) {st : SystemState}
     {tid : SeLe4n.ThreadId} {t : TCB} (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t)
-    {slot s : SeLe4n.Slot} (hs : slot.toNat < 4) (hne : s ≠ slot)
+    {slot s : SeLe4n.Slot} (hs : slot.toNat < 5) (hne : s ≠ slot)
     (hF : (t.spaceSlotCap s).isSome = true) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (rights : AccessRightSet) (data : UInt64) :
     ∃ t', (threadSlotSet ec st tid slot srcCNode srcSlot rights data).getTcb? tid = some t' ∧

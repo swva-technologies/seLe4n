@@ -14,26 +14,28 @@ structure TCB where
   tid : SeLe4n.ThreadId
   priority : SeLe4n.Priority
   domain : SeLe4n.DomainId
-  /-- The thread's four capability slots, seL4's `tcbCTable`, `tcbVTable`,
-      `tcbBuffer` and MCS's `tcbFaultHandler`: slot 0 holds the capability to
-      its CSpace root, slot 1 the capability to its VSpace root
-      (`TCB.cspaceRootSlot`, `TCB.vspaceRootSlot`), read through
-      `TCB.cspaceRoot` and `TCB.vspaceRoot`, slot 2 the capability to the
-      frame of its IPC buffer (`TCB.ipcBufferSlot`), and slot 3 the capability
+  /-- The thread's five capability slots, seL4-MCS's `tcbCTable`,
+      `tcbVTable`, `tcbBuffer`, `tcbFaultHandler` and `tcbTimeoutHandler`:
+      slot 0 holds the capability to its CSpace root, slot 1 the capability to
+      its VSpace root (`TCB.cspaceRootSlot`, `TCB.vspaceRootSlot`), read
+      through `TCB.cspaceRoot` and `TCB.vspaceRoot`, slot 2 the capability to
+      the frame of its IPC buffer (`TCB.ipcBufferSlot`), slot 3 the capability
       to the endpoint its faults are sent to (`TCB.faultHandlerSlot`), which
-      `TCB_SetSpace` copies in, and which fault delivery reads.  Held as a
-      CNode's slots are (`CNode.caps`): four slots of eight machine words, read
-      through the `TCB.spaceCells` view and written in place, so filling,
-      emptying or copying a slot builds nothing.  An empty root slot reads as
-      the sentinel root, an empty fault-handler slot as no handler. -/
-  spaceCaps : CapArray 4 := CapArray.empty 4 (SeLe4n.WordArray.fits_of_lt (by decide))
-  /-- The derivation links of the four slots, `slotLinkWords` words per slot in
+      `TCB_SetSpace` copies in, and which fault delivery reads, and slot 4 the
+      capability to the endpoint its timeout faults are sent to
+      (`TCB.timeoutHandlerSlot`), which `TCB_SetTimeoutEndpoint` copies in.
+      Held as a CNode's slots are (`CNode.caps`): five slots of eight machine
+      words, read through the `TCB.spaceCells` view and written in place, so
+      filling, emptying or copying a slot builds nothing.  An empty root slot
+      reads as the sentinel root, an empty handler slot as no handler. -/
+  spaceCaps : CapArray 5 := CapArray.empty 5 (SeLe4n.WordArray.fits_of_lt (by decide))
+  /-- The derivation links of the five slots, `slotLinkWords` words per slot in
       the layout of a CNode's `links` (parent, first child, next and previous
       sibling, each an object word and a slot word, a word of 0 meaning no
       link), unboxed (`WordArray`).  The default is made at its full size by
       the carve's zero fill (`WordArray.zerosW`). -/
-  spaceLinks : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)} :=
-    ⟨WordArray.zerosW 256 256 SeLe4n.WordArray.fits_256, WordArray.zerosW_spaceLinks_size⟩
+  spaceLinks : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)} :=
+    ⟨WordArray.zerosW 320 320 SeLe4n.WordArray.fits_320, WordArray.zerosW_spaceLinks_size⟩
   ipcBuffer : SeLe4n.VAddr
   /-- WS-ZA ZA4.7: the object word of the thread's IPC state, read with
       `ipcStateCode` through `TCB.ipcState` and written with it through
@@ -437,12 +439,13 @@ macro "yield_code_kept" : tactic =>
     | (simp_all; done)
     | (intro _; simp_all; done))
 
-/-! ### A thread's slots (seL4's `tcbCTable`, `tcbVTable`, `tcbBuffer` and `tcbFaultHandler`)
+/-! ### A thread's slots (seL4's `tcbCTable`, `tcbVTable`, `tcbBuffer`, `tcbFaultHandler` and `tcbTimeoutHandler`)
 
 A thread holds its CSpace and VSpace roots as capabilities in two slots of its
 own (`TCB.spaceCells`), slot 0 the CSpace root and slot 1 the VSpace root, in
-slot 2 the capability to its IPC buffer's frame, and in slot 3 the capability
-to its fault-handler endpoint (seL4-MCS's `tcbFaultHandler`).  The roots are
+slot 2 the capability to its IPC buffer's frame, in slot 3 the capability
+to its fault-handler endpoint (seL4-MCS's `tcbFaultHandler`) and in slot 4 the
+capability to its timeout-handler endpoint (seL4-MCS's `tcbTimeoutHandler`).  The roots are
 reads of those slots: the object the capability names, or the sentinel when the
 slot is empty (an unconfigured thread). -/
 
@@ -462,6 +465,14 @@ seL4-MCS's `tcbFaultHandler`: `TCB_SetSpace` copies the endpoint capability
 in (`invokeTCB_ThreadControlCaps`), and fault delivery sends to the endpoint it
 names (`handleFault`, `sendFaultIPC`).  Empty on a thread with no handler. -/
 @[inline] def TCB.faultHandlerSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 3
+
+/-- The slot index of the capability to a thread's timeout-handler endpoint,
+seL4-MCS's `tcbTimeoutHandler`: `TCB_SetTimeoutEndpoint` copies the endpoint
+capability in (`decodeSetTimeoutEndpoint`, `installTCBCap`), and a budget
+overrun or a reply to a thread with no budget left sends a timeout fault to the
+endpoint it names (`endTimeslice`, `handleTimeout`).  Empty on a thread with no
+timeout handler. -/
+@[inline] def TCB.timeoutHandlerSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 4
 
 /-- The rights of the slot a fault-handler capability is copied into: every
 right, so the copy keeps the rights of the capability it is derived from, as
@@ -526,26 +537,27 @@ is a zero guard of `64 - radix` bits, so a one-level root resolves a whole
   · simp only [h, Bool.false_eq_true, ite_false, Capability.withCNodeGuard_target,
       Capability.of_target]
 
-/-- The four slots of a thread whose CSpace root is CNode `c`, named with
+/-- The five slots of a thread whose CSpace root is CNode `c`, named with
 the root guard `guard` of `guardSize` bits (`cspaceCellOf`), and whose VSpace
-root is `v`, its buffer and fault-handler slots empty. -/
+root is `v`, its buffer and handler slots empty. -/
 @[inline] def TCB.spaceCellsOfRoot (c : SeLe4n.ObjId) (guard : UInt64) (guardSize : UInt8)
-    (v : SeLe4n.ObjId) : Vector (Option Capability) 4 :=
-  #v[TCB.cspaceCellOf c guard guardSize, TCB.spaceCellOf v TCB.vspaceRootRights, none, none]
+    (v : SeLe4n.ObjId) : Vector (Option Capability) 5 :=
+  #v[TCB.cspaceCellOf c guard guardSize, TCB.spaceCellOf v TCB.vspaceRootRights, none, none, none]
 
-/-- The four slots of a thread whose CSpace root is `c` and VSpace root
+/-- The five slots of a thread whose CSpace root is `c` and VSpace root
 `v`, each root slot the capability the root implies (`spaceCellOf`), its buffer
-and fault-handler slots empty. -/
-@[inline] def TCB.spaceCellsOf (c v : SeLe4n.ObjId) : Vector (Option Capability) 4 :=
-  #v[TCB.spaceCellOf c TCB.cspaceRootRights, TCB.spaceCellOf v TCB.vspaceRootRights, none, none]
+and handler slots empty. -/
+@[inline] def TCB.spaceCellsOf (c v : SeLe4n.ObjId) : Vector (Option Capability) 5 :=
+  #v[TCB.spaceCellOf c TCB.cspaceRootRights, TCB.spaceCellOf v TCB.vspaceRootRights, none, none,
+    none]
 
-/-- **What the thread's four slots hold**, the view of their words. -/
-@[reducible] noncomputable def TCB.spaceCells (t : TCB) : Vector (Option Capability) 4 :=
+/-- **What the thread's five slots hold**, the view of their words. -/
+@[reducible] noncomputable def TCB.spaceCells (t : TCB) : Vector (Option Capability) 5 :=
   ⟨t.spaceCaps.view, CapArray.size_view _⟩
 
 /-- `TCB.spaceCells` as compiled, for the host suites; the kernel reads one slot
 at a time (`TCB.cspaceRootCap` and its siblings, `TCB.spaceSlotCap`). -/
-def TCB.spaceCellsImpl (t : TCB) : Vector (Option Capability) 4 :=
+def TCB.spaceCellsImpl (t : TCB) : Vector (Option Capability) 5 :=
   ⟨t.spaceCaps.viewImpl, by rw [← CapArray.view_eq_impl]; exact CapArray.size_view _⟩
 
 @[csimp] theorem TCB.spaceCells_eq_impl : @TCB.spaceCells = @TCB.spaceCellsImpl := by
@@ -553,7 +565,7 @@ def TCB.spaceCellsImpl (t : TCB) : Vector (Option Capability) 4 :=
 
 /-- Slot `s` of a thread, decoded from its words: inlined, so a caller that
 matches it builds neither the `some` nor the capability. -/
-theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 4) :
+theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 5) :
     capAtSlot t.spaceCaps.words s = t.spaceCells[s.toNat] := by
   rw [capAtSlot_eq]; exact (CapArray.getElem_view t.spaceCaps s.toNat (by simpa using h)).symm
 
@@ -700,6 +712,21 @@ set_option compiler.extract_closed false in
 
 @[csimp] theorem TCB.faultHandlerCap_eq_w : @TCB.faultHandlerCap = @TCB.faultHandlerCapW :=
   funext fun t => (t.capAtSlot_spaceCaps TCB.faultHandlerSlot (by decide)).symm
+
+/-- **The thread's timeout-handler capability**, the one its timeout-handler
+slot holds (`TCB.timeoutHandlerSlot`, seL4-MCS's `tcbTimeoutHandler`), `none`
+when the slot is empty. -/
+@[reducible] noncomputable def TCB.timeoutHandlerCap (t : TCB) : Option Capability :=
+  t.spaceCells[4]
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `TCB.timeoutHandlerCap` as compiled: the slot's words decoded. -/
+@[inline] def TCB.timeoutHandlerCapW (t : TCB) : Option Capability :=
+  capAtSlot t.spaceCaps.words TCB.timeoutHandlerSlot
+
+@[csimp] theorem TCB.timeoutHandlerCap_eq_w : @TCB.timeoutHandlerCap = @TCB.timeoutHandlerCapW :=
+  funext fun t => (t.capAtSlot_spaceCaps TCB.timeoutHandlerSlot (by decide)).symm
 
 /-- WS-ZA ZA5.2: the bound notification, read from its code.  Reducible, so a
 record update that leaves the code alone reads the old value by `rfl`.  Written

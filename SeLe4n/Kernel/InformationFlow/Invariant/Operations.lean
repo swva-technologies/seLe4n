@@ -4012,7 +4012,7 @@ other slot of the thread. -/
 theorem threadSlotSet_keepsHidden (ctx : LabelingContext) (observer : IfObserver)
     (ec : Concurrency.CoreId) {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) {slot b : SeLe4n.Slot}
-    (hs : slot.toNat < 4) (hne : b ≠ slot)
+    (hs : slot.toNat < 5) (hne : b ≠ slot)
     (hHidB : threadSlotHidden ctx observer st tid b)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     threadSlotHidden ctx observer (threadSlotSet ec st tid slot srcCNode srcSlot rights data) tid b := by
@@ -4030,7 +4030,7 @@ root it leaves (`threadSlotSet_vspaceRoot_back`). -/
 theorem threadSlotSet_keepsRootPoolHidden (ctx : LabelingContext) (observer : IfObserver)
     (ec : Concurrency.CoreId) {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) {slot b : SeLe4n.Slot}
-    (hs : slot.toNat < 4) (hne : b ≠ slot)
+    (hs : slot.toNat < 5) (hne : b ≠ slot)
     (hB : threadSlotRootPoolHidden ctx observer st tid b)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     threadSlotRootPoolHidden ctx observer
