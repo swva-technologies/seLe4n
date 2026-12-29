@@ -146,8 +146,7 @@ pub static PENDING_SAVES: PendingSaves =
     [const { [const { AtomicU64::new(0) }; STALL_CORES] }; STALL_CORES];
 
 // The loom build's globals: loom's atomics are not `const`-constructible, so
-// the statics above do not compile under `--cfg loom` (`lock_bridge.rs`'s pool
-// is the same).  The loom models use their own arrays; these only keep the
+// the statics above do not compile under `--cfg loom`.  The loom models use their own arrays; these only keep the
 // crate's other users of the globals compiling.
 #[cfg(loom)]
 loom::lazy_static! {

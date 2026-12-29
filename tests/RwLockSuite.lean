@@ -341,7 +341,7 @@ example : decodeRwLock 5 = (false, 5) := by decide
 /-! ## §2.17 — Reader multiplicity witness -/
 
 example : ∃ s : RwLockState, s.wf ∧ s.readers.length ≥ 2 :=
-  rwLock_reader_multiplicity
+  rwLock_reader_multiplicity (by decide)
 
 -- ============================================================================
 -- §3 — Runtime assertions: every above example also runs in `main`

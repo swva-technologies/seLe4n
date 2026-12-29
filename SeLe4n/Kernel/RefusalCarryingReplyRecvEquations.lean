@@ -998,26 +998,26 @@ theorem replyWordOr_regMessageRegs_body (layout : SeLe4n.SyscallRegisterLayout)
     rw [ite_eq_right hLt, ite_eq_right hLt']
 
 /-- The signal arm's second leg, in place, is the specification's: the gated
-wait on the state the reply left, its refusal reported in the state the arm was
-handed. -/
+wait on the state the reply left, run only where it refuses nothing
+(`completeSignalAdmits`), so no refusal follows the reply. -/
 theorem replyRecvSignalLeg_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (st st1 : SystemState) :
-    (if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
-        match notificationWaitGatedR ctx tid (receiverBoundNotification st1 tid) executingCore
-            st1 with
-        | .ok r => .ok r
-        | .error (e, _) => .error (e, st)
+    (if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid then
+        notificationWaitGatedR ctx tid (receiverBoundNotification st1 tid) executingCore st1
       else .ok ((), st1) : Except (KernelError × SystemState) (Unit × SystemState)) =
-      match (if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+      match (if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1
         else .ok ((), st1) : Except KernelError (Unit × SystemState)) with
       | .ok r => .ok r
       | .error e => .error (e, st) := by
   split
-  · rw [notificationWaitGatedR_eq]
-    unfold RefusalCarrying.ofKernel
-    rcases completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
-      _ | _ <;> rfl
+  · next hC =>
+    simp only [Bool.and_eq_true] at hC
+    obtain ⟨st', h⟩ := notificationWaitGatedR_ok_of_admits (executingCore := executingCore)
+      hC.1.1 hC.2
+    rw [h, completeSignalArm_of_notificationWaitGatedR_ok h]
   · rfl
 
 theorem replyRecvSignalArmR_eq (ctx : LabelingContext)

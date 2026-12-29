@@ -125,9 +125,24 @@ ASSERTION_WITNESSES = (
         "an arena that is not page-aligned",
         (
             ("    .lean_heap (NOLOAD) : ALIGN(4096) {", "    .lean_heap (NOLOAD) : ALIGN(16) {"),
-            ("        __fault_stacks_top = .;", "        __fault_stacks_top = .;\n        . += 16;"),
+            ("        __fatal_record_end = .;", "        __fatal_record_end = .;\n        . += 16;"),
         ),
         "must be 4 KiB aligned",
+    ),
+    # Odo's need X21: the fatal record, a page of its own the release build's
+    # halts write instead of the console.
+    (
+        "a fatal record larger than a page",
+        (("        . = __fatal_record_start + 4096;", "        . = __fatal_record_start + 8192;"),),
+        "the fatal record must be one 4 KiB page",
+    ),
+    (
+        "a fatal record off its page",
+        (
+            ("    .fatal_record (NOLOAD) : ALIGN(4096) {", "    .fatal_record (NOLOAD) : ALIGN(16) {"),
+            ("        __fault_stacks_top = .;", "        __fault_stacks_top = .;\n        . += 16;"),
+        ),
+        "the fatal record must start on a 4 KiB page",
     ),
     # PR #904 (`v0.36.41`): the kernel stacks' guard pages and the per-PE
     # fault stacks the EL1 fault vectors switch to.

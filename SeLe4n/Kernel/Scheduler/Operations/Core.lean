@@ -233,8 +233,8 @@ def refillSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
 -- `machine.timer` would over-count it `numCores`× per real tick.  Each per-core
 -- tick therefore *reads* `now := machine.timer` (the current global time, the
 -- same value every core sees in a round) for CBS replenishment scheduling but
--- never mutates it; the boot core's global tick (or the FFI `ffi_timer_reprogram`)
--- owns the advance.
+-- never mutates it; the boot core's global tick (the HAL shadow follows it through
+-- `ffi_timer_advance_tick_count`) owns the advance.
 
 /-- WS-SM SM5.D.6 (plan §3.4 / §3.7): per-core domain-time decrement + rotation.
 
@@ -1642,7 +1642,7 @@ current has its registers saved and goes back on core `c`'s queue through its
 TCB run-queue links.  Admission (`runEnqueueAdmits`) is read before the save,
 which writes only the register file and so cannot change it; a current thread
 queued on another core is left where it is, as `runEnqueueOnCore` leaves it. -/
-def requeueOutgoingOnCore (st : SystemState) (c : CoreId) : SystemState :=
+noncomputable def requeueOutgoingOnCore (st : SystemState) (c : CoreId) : SystemState :=
   let stSaved := saveOutgoingContextOnCore st c
   match st.scheduler.currentOnCore c with
   | none => stSaved
@@ -1653,6 +1653,31 @@ def requeueOutgoingOnCore (st : SystemState) (c : CoreId) : SystemState :=
             stSaved.runEnqueueAdmitted c tid tcb.priority
           else stSaved
       | none => stSaved
+
+/-- The re-enqueue's writes, with the outgoing thread and its priority read
+before them: the save, then the enqueue.  Out of line, so the pre-state is
+handed to the save as its last use and is not held across the writes. -/
+@[noinline] def requeueOutgoingAdmitted (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
+    (p : SeLe4n.Priority) : SystemState :=
+  (saveOutgoingContextOnCore st c).runEnqueueAdmitted c tid p
+
+/-- **`requeueOutgoingOnCore` as compiled**: every read of the pre-state (the
+outgoing thread, its admission and its priority) before the first write. -/
+def requeueOutgoingOnCoreImpl (st : SystemState) (c : CoreId) : SystemState :=
+  match st.scheduler.currentOnCore c with
+  | none => saveOutgoingContextOnCore st c
+  | some tid =>
+      match st.getTcb? tid with
+      | some tcb =>
+          if st.runEnqueueAdmits c tid then requeueOutgoingAdmitted st c tid tcb.priority
+          else saveOutgoingContextOnCore st c
+      | none => saveOutgoingContextOnCore st c
+
+@[csimp] theorem requeueOutgoingOnCore_eq_impl :
+    @requeueOutgoingOnCore = @requeueOutgoingOnCoreImpl := by
+  funext st c
+  unfold requeueOutgoingOnCore requeueOutgoingOnCoreImpl requeueOutgoingAdmitted
+  rfl
 
 /-- The re-enqueue touches the object store only in run-queue links past the
 context save. -/
@@ -3226,26 +3251,39 @@ theorem setThreadCpuAffinityOp_eq_onCore_state (st : SystemState)
 -- WS-ZA ZA5.2: the affinity write in its slot
 -- ============================================================================
 
-/-- WS-ZA ZA5.2: the `v`-th entry of a list of cores already wrapped in `some`,
-returned as the list's own cell (`none` past the end), so a decoded affinity is
-never built.  The cores are four, so the entry is picked by its index's value
-rather than by walking the list, and no index is decremented. -/
-def nthCoreSome : Nat → List (Option CoreId) → Option CoreId
-  | 0, o :: _ => o
-  | 1, _ :: o :: _ => o
-  | 2, _ :: _ :: o :: _ => o
-  | 3, _ :: _ :: _ :: o :: _ => o
-  | _, _ => none
+/-- WS-ZA ZA5.2: the entry of a list of cores already wrapped in `some` whose
+core is `v`, returned as the list's own cell (`none` if no entry is), so a
+decoded affinity is never built.  Each entry's core is compared with `v`, so the
+walk decrements no index and holds for any number of cores. -/
+def nthCoreSome (v : Nat) : List (Option CoreId) → Option CoreId
+  | [] => none
+  | o :: os =>
+    match o with
+    | some c => if c.val = v then o else nthCoreSome v os
+    | none => nthCoreSome v os
 
 theorem nthCoreSome_allCoresSome (v : Nat) (h : v < SeLe4n.Kernel.Concurrency.numCores) :
     nthCoreSome v allCoresSome = some ⟨v, h⟩ := by
-  have h4 : SeLe4n.Kernel.Concurrency.numCores = 4 := rfl
-  rcases v with _ | _ | _ | _ | v
-  · rfl
-  · rfl
-  · rfl
-  · rfl
-  · exact absurd h (by rw [h4]; omega)
+  have key : ∀ (L : List CoreId) (c : CoreId), c ∈ L →
+      nthCoreSome c.val (L.map some) = some c := by
+    intro L c
+    induction L with
+    | nil => intro hc; simp at hc
+    | cons a L ih =>
+      intro hc
+      by_cases ha : a.val = c.val
+      · have : a = c := Fin.ext ha
+        subst this
+        simp [nthCoreSome]
+      · have hne : c ≠ a := fun e => ha (by rw [e])
+        have hL : c ∈ L := by
+          rcases List.mem_cons.mp hc with e | e
+          · exact absurd e hne
+          · exact e
+        simp only [List.map_cons, nthCoreSome, ha, ite_false]
+        exact ih hL
+  unfold allCoresSome
+  exact key _ ⟨v, h⟩ (SeLe4n.Kernel.Concurrency.mem_allCores _)
 
 /-- WS-ZA ZA5.2: `decodeAffinity` in continuation form: the decoded affinity is
 handed to `k` (the bound core drawn from `allCoresSome`), a refusal to `err`, so
@@ -3266,7 +3304,7 @@ theorem decodeAffinityK_eq {α : Type} (v : UInt64) (k : Option CoreId → α)
   by_cases h : wordLtNat v SeLe4n.Kernel.Concurrency.numCores = true
   · have hv := (wordLtNat_iff v _).mp h
     have hs : wordToNatSmall v = v.toNat := wordToNatSmall_eq (by
-      have : SeLe4n.Kernel.Concurrency.numCores = 4 := rfl
+      have := SeLe4n.Kernel.Concurrency.numCores_lt_word32
       omega)
     simp only [h, dite_eq_left, ite_eq_left, hs, nthCoreSome_allCoresSome v.toNat hv]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]

@@ -57,6 +57,13 @@ open SeLe4n.Kernel.Architecture
 -- SM0.E — Typed core identifier and enumeration
 -- ============================================================================
 
+/-- The largest core count the kernel's state is laid out for: the TLB
+shootdown lane table holds `numCores * numCores * 9` words in one word vector
+(`laneTableWords_le`).  Proofs about the cores use `numCores_le_max` and
+`numCores_pos` rather than the value of `numCores`, so they hold at every count
+up to this one. -/
+def maxCoreCount : Nat := 4096
+
 /-- WS-SM SM0.E: the **model's** core width — the number of PEs the kernel
 state is shaped for.  Statically `4`, matching RPi5 BCM2712.
 
@@ -101,6 +108,32 @@ PEs the runtime masks rather than the model narrowing: `shootdownTargets` is
 lacks. -/
 def numCores : Nat := 4
 
+/-- The core count is within the kernel's limit. -/
+theorem numCores_le_max : numCores ≤ maxCoreCount := by decide
+
+/-- The core count as a word, which a core index read from hardware is
+compared with. -/
+@[inline] def coreCountWord (_ : Unit := ()) : UInt64 := numCores.toUInt64
+
+theorem coreCountWord_toNat : (coreCountWord ()).toNat = numCores := by
+  have h := numCores_le_max
+  unfold maxCoreCount at h
+  unfold coreCountWord
+  exact UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
+
+/-- A word below the core-count word names a core. -/
+theorem lt_coreCountWord_iff (w : UInt64) : w < coreCountWord () ↔ w.toNat < numCores := by
+  rw [UInt64.lt_iff_toNat_lt, coreCountWord_toNat]
+
+/-- A per-core word vector fits the word-vector bound (`WordVec.fits_of_le`). -/
+theorem numCores_le_wordVec : numCores ≤ 2 ^ 28 :=
+  Nat.le_trans numCores_le_max (by decide)
+
+/-- The core count fits a 32-bit word, so a core index or the one-past-the-end
+"no core" code is a word. -/
+theorem numCores_lt_word32 : numCores < 2 ^ 32 :=
+  Nat.lt_of_le_of_lt numCores_le_max (by decide)
+
 /-- WS-SM SM0.E: typed core identifier.  `Fin numCores` makes every
 `CoreId` valid by construction; out-of-bounds access is a Lean type
 error, not a runtime check.
@@ -112,8 +145,19 @@ abbrev CoreId : Type := Fin numCores
 
 /-- WS-SM SM0.E: `numCores > 0`.  Witnesses the foundational
 non-degeneracy precondition: at least one core exists, so a `bootCoreId`
-inhabits `CoreId`.  Discharged by `decide` on the literal `4`. -/
+inhabits `CoreId`.  Discharged by `decide`. -/
 theorem numCores_pos : numCores > 0 := by decide
+
+set_option hygiene false in
+/-- Linear arithmetic over the core count and the bounds it sets: the count's
+range facts, the lock-set ceiling unfolded where it is in scope, then `omega`. -/
+macro "cores_omega" : tactic =>
+  `(tactic| (have := SeLe4n.Kernel.Concurrency.numCores_pos
+             have := SeLe4n.Kernel.Concurrency.numCores_le_max
+             unfold SeLe4n.Kernel.Concurrency.maxCoreCount at *
+             (try simp only [SeLe4n.Kernel.Concurrency.maxLockSetSize] at *)
+             omega))
+
 
 /-- WS-SM SM0.E: the boot core.  Always core `0` in practice;
 PlatformBinding-supplied at v1.0.0 so multi-platform builds that boot
@@ -193,6 +237,46 @@ form rather than merely a duplicate-free one. -/
 theorem allCores_pairwise_le :
     List.Pairwise (fun a b : CoreId => a.val ≤ b.val) allCores :=
   pairwise_finRange_le numCores
+
+/-- A sum of pointwise sums over a list of cores splits. -/
+theorem sum_map_add_cores (L : List CoreId) (f g : CoreId → Nat) :
+    (L.map (fun c => f c + g c)).sum = (L.map f).sum + (L.map g).sum := by
+  induction L with
+  | nil => simp
+  | cons a L ih => simp only [List.map_cons, List.sum_cons, ih]; omega
+
+/-- A sum of zeros over a list of cores is zero. -/
+theorem sum_map_zero_cores (L : List CoreId) : (L.map (fun _ => 0)).sum = 0 := by
+  induction L with
+  | nil => simp
+  | cons a L ih => simp only [List.map_cons, List.sum_cons, ih]
+
+/-- Summing over the cores a per-core indicator of one core counts it once. -/
+theorem sum_map_allCores_ite (i : CoreId) :
+    (allCores.map (fun c => if c = i then 1 else 0)).sum = 1 := by
+  have key : ∀ (L : List CoreId), L.Nodup →
+      (L.map (fun c => if c = i then 1 else 0)).sum = if i ∈ L then 1 else 0 := by
+    intro L hL
+    induction L with
+    | nil => simp
+    | cons a L ih =>
+      rw [List.nodup_cons] at hL
+      simp only [List.map_cons, List.sum_cons, ih hL.2, List.mem_cons]
+      by_cases ha : a = i
+      · subst ha; simp [hL.1]
+      · simp [ha, Ne.symm ha]
+  rw [key allCores allCores_nodup]; simp
+
+/-- A sum over the cores of values each at most `b` is at most `numCores * b`. -/
+theorem sum_map_allCores_le (f : CoreId → Nat) (b : Nat) (h : ∀ c, f c ≤ b) :
+    (allCores.map f).sum ≤ numCores * b := by
+  have key : ∀ (L : List CoreId), (L.map f).sum ≤ L.length * b := by
+    intro L
+    induction L with
+    | nil => simp
+    | cons a L ih => simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]; have := h a; omega
+  have := key allCores
+  rwa [allCores_length] at this
 
 /-- **WS-RR RR8.12**: the canonical form of a set of cores — ascending and
 duplicate-free, whatever order and multiplicity the caller supplied.

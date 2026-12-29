@@ -7447,6 +7447,19 @@ take a notification's word ask one transition. -/
     | (st', .ok none) => .ok ((), maybeReturnSchedContext st' notifId tid)
     | (_, .error e) => .error e
 
+/-- **The receive's completion refuses nothing**: the receiver's bound
+notification is bound to no other thread (`notificationBoundElsewhere`) and its
+consumption writes the notification and the receiver each in its slot
+(`waitConsumesInPlace`).  These are the two refusals the completion has left once
+the receive's test holds (`receiveCompletesSignal`: a notification holding a word,
+its flow admitted).  seL4's `completeSignal` has no failure, and neither has
+this one in any state whose bindings are reciprocal: a thread's bound
+notification names it back (`notificationBindingReciprocal`,
+`completeSignalAdmits_of_reciprocal`). -/
+@[inline] def completeSignalAdmits (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+  !notificationBoundElsewhere st (receiverBoundNotification st tid) tid &&
+    waitConsumesInPlace st (receiverBoundNotification st tid) tid
+
 /-- A wait that consumed a badge moved no scheduler state: the consumption is a
 notification store and the waiter's IPC state, nothing on any core. -/
 theorem notificationWaitOnCore_consumed_scheduler_eq {notifId : SeLe4n.ObjId}
@@ -7826,7 +7839,13 @@ does, for the replier it leaves running (`receiverIpcReady`): the arm chose
 this path on the entry state, and the reply writes no notification, not the
 replier's binding and not its IPC state, so the tests agree
 (`replyRecvCompletesSignalArm_completes`) and the last branch, which returns
-with the reply made and nothing received, is never taken.
+with the reply made and nothing received, is never taken.  The completion runs
+only where it refuses nothing (`completeSignalAdmits`), as seL4's
+`completeSignal` never fails: every state whose notification bindings are
+reciprocal admits it (`completeSignalAdmits_of_reciprocal`), so the branch that
+keeps the reply and receives nothing is unreachable in every state the IPC
+invariant holds (`replyRecvCompletesSignalArm_completes`); outside those states
+the arm keeps the reply rather than rolling a committed reply back.
 
 No receive leg runs, so the reply object is not re-linked.  The reply runs with
 the keep flag (`keepCurrent = true`): a passive server whose context the reply
@@ -7843,7 +7862,8 @@ noncomputable def replyRecvCompletesSignalArm (ctx : LabelingContext) (tid prevC
         msg.registers msg grant executingCore st true with
     | .error e => .error e
     | .ok ((), st1) =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1
         else .ok ((), st1)
 
@@ -7869,10 +7889,11 @@ theorem replyRecvCompletesSignalArm_split {ctx : LabelingContext}
     obtain ⟨⟨⟩, st1⟩ := v
     refine ⟨st1, rfl, ?_⟩
     dsimp only at h
-    by_cases hSig : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+    by_cases hSig : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
     · rw [ite_eq_left hSig] at h
       simp only [Bool.and_eq_true] at hSig
-      exact .inr ⟨hSig.1, (receiverIpcReady_iff st1 tid).mp hSig.2, h⟩
+      exact .inr ⟨hSig.1.1, (receiverIpcReady_iff st1 tid).mp hSig.1.2, h⟩
     · rw [ite_eq_right hSig] at h
       cases h
       exact .inl rfl
@@ -8519,7 +8540,8 @@ noncomputable def replyRecvCompletesSignalArmThen (ctx : LabelingContext)
         match recvEp st1 with
         | .error e => .error e
         | .ok _ =>
-          if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+          if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+              completeSignalAdmits st1 tid then
             completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1
           else .ok ((), st1)
 
@@ -8818,7 +8840,8 @@ noncomputable def replyRecvCompletesSignalArmThenR (ctx : LabelingContext)
       match recvEp st1 with
       | .error e => .error (e, st1)
       | .ok _ =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok r => .ok r
           | .error e => .error (e, st1)
@@ -8842,7 +8865,8 @@ theorem replyRecvCompletesSignalArmThenR_eq (ctx : LabelingContext)
     | error e => rfl
     | ok epId =>
       dsimp only
-      by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+      by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
       · rw [ite_eq_left hC, ite_eq_left hC]
         cases completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 <;>
           rfl
@@ -9269,7 +9293,8 @@ continuation form (`replyRecvAfterReplyRunK`), which runs no specification step.
         let so := receiveLegSourceCode st1 epId
         withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok ((), s) =>
             .ok ((), joinTaintAt
@@ -9469,7 +9494,8 @@ theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
       · next e hE => simp only [hE]
       · next epId hE =>
         simp only [hE]
-        by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+        by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
         · simp only [hC, ↓reduceIte]
           split
           · next s hS => simp only [hS]
@@ -11384,6 +11410,63 @@ theorem dispatchArm_replyRecv_matches_returnShape
   · exact Architecture.blockedReturn_staged_in_waiter_frame stB tid tcb msg
       summary.capInfo hTcb hReady hMsg hObjInv
 
+/-- **A completion that went through was admitted** (`completeSignalAdmits`): the
+wait refused neither for a notification bound to another thread nor for a store
+it could not make in place, since the thread it made ready was an unreserved
+thread in the store. -/
+theorem completeSignalAdmits_of_wait_ok {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {c : Concurrency.CoreId} {st st2 : SystemState} {r : Option SeLe4n.Badge}
+    (hSig : receiveCompletesSignal ctx st tid = true)
+    (hW : notificationWaitCrossCoreDispatchChecked ctx (receiverBoundNotification st tid) tid c
+      st = (st2, .ok r)) :
+    completeSignalAdmits st tid = true := by
+  unfold receiveCompletesSignal at hSig
+  unfold completeSignalAdmits
+  unfold receiverBoundNotification at hW ⊢
+  cases hT : st.getTcb? tid with
+  | none => rw [hT] at hSig; cases hSig
+  | some t =>
+    rw [hT] at hSig hW
+    dsimp only at hSig hW ⊢
+    simp only [Bool.and_eq_true] at hSig
+    obtain ⟨⟨-, hN⟩, hF⟩ := hSig
+    cases hn : st.getNotification? ⟨t.boundNotificationCode⟩ with
+    | none => rw [hn] at hN; cases hN
+    | some ntfn =>
+      rw [hn] at hN
+      dsimp only at hN
+      cases hb : ntfn.pendingBadge with
+      | none => rw [hb] at hN; cases hN
+      | some badge =>
+        unfold notificationWaitCrossCoreDispatchChecked at hW
+        simp only [hF, ↓reduceIte] at hW
+        cases hB : notificationBoundElsewhere st ⟨t.boundNotificationCode⟩ tid with
+        | true => simp only [hB, ↓reduceIte] at hW; cases hW
+        | false =>
+          simp only [hB, Bool.false_eq_true, ↓reduceIte] at hW
+          have hR : tid.isReserved = false := by
+            unfold notificationWaitOnCore at hW
+            simp only [hn, hb] at hW
+            split at hW
+            · cases hW
+            · split at hW
+              · cases hW
+              · next st'' hS =>
+                unfold storeTcbIpcState at hS
+                obtain ⟨t', hL⟩ := modifyTcb_ok_lookup hS
+                unfold lookupTcb at hL
+                cases hr : tid.isReserved
+                · rfl
+                · simp [hr] at hL
+          have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hn
+          have hLN : storeLeavesIndexAndTypes st ⟨t.boundNotificationCode⟩ .notification = true := by
+            unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hO]; rfl
+          show waitConsumesInPlace st ⟨t.boundNotificationCode⟩ tid = true
+          unfold waitConsumesInPlace
+          rw [hR, hLN, ObjectStore.findsKey_of_getElem? hO, storeLeavesIndexAndTypes_of_getTcb? hT,
+            hT]
+          rfl
+
 /-- RA.B.8, `.replyRecv` whose receive **completes the bound notification**
 (seL4-MCS `receiveIPC`'s `completeSignal`): the reply leg answers the caller, and
 the receive stages exactly the consumed badge in the badge register
@@ -11429,9 +11512,10 @@ theorem dispatchArm_replyRecv_signal_matches_returnShape
         replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok hReply]
     simp only [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget, hFlow,
       Bool.not_true, Bool.false_eq_true, ↓reduceIte, hXc, hResolve, hAns, hSig]
+    have hAdm := completeSignalAdmits_of_wait_ok hSig1 hWait
     unfold replyRecvCompletesSignalArm
     rw [hReply]
-    simp only [hSig1, hReady1, Bool.and_self, ↓reduceIte, completeSignalArm, hWait]
+    simp only [hSig1, hReady1, hAdm, Bool.and_self, ↓reduceIte, completeSignalArm, hWait]
   · rw [readReturnFrame_maybeDonateSchedContext _ _ _ _
       (writeReturnFrameToTcb_preserves_objects_invExt _ _ _ hObjInv)]
     exact Architecture.readReturnFrame_writeReturnFrame st2 tid _ tcb hTcb hObjInv

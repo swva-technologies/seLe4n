@@ -21529,6 +21529,42 @@ fn trapped_upper(trip: &RoundTrip) -> [u64; 25] {
     upper
 }
 
+/// The translation the last round trip's restore installed (`TTBR0_EL1` as
+/// the restore left it), with the core and the thread it resumed: what that
+/// thread runs under when it next enters the kernel from EL0.
+#[cfg(feature = "hw_target")]
+static EL0_TRANSLATION: [AtomicU64; 3] = [const { AtomicU64::new(u64::MAX) }; 3];
+
+/// Record the translation the restore installed for `thread` on `core`
+/// ([`EL0_TRANSLATION`]), before the round trip puts the boot tables back.
+#[cfg(feature = "hw_target")]
+fn note_el0_translation(core: usize, thread: u64) {
+    #[cfg(target_arch = "aarch64")]
+    EL0_TRANSLATION[2].store(crate::registers::read_ttbr0_el1(), Ordering::Relaxed);
+    EL0_TRANSLATION[0].store(core as u64, Ordering::Relaxed);
+    EL0_TRANSLATION[1].store(thread, Ordering::Relaxed);
+}
+
+/// **Enter as a syscall from EL0 does** (`v0.38.7`): under the translation the
+/// issuing thread runs under, which the last restore that resumed it installed
+/// ([`EL0_TRANSLATION`]), not under the boot tables the bring-up runs on.  A
+/// thread that retires its own address space issues the syscall's TLB
+/// invalidations with `TTBR0_EL1` still naming it unless the HAL leaves it
+/// first (`shootdown::leave_retired_translation`); the boot tables would hide
+/// exactly that.  A caller no round trip resumed keeps the boot tables.
+#[cfg(feature = "hw_target")]
+fn enter_as_from_el0(core: usize, caller: u64) {
+    if EL0_TRANSLATION[0].load(Ordering::Relaxed) == core as u64
+        && EL0_TRANSLATION[1].load(Ordering::Relaxed) == caller
+    {
+        #[cfg(target_arch = "aarch64")]
+        {
+            crate::registers::write_ttbr0_el1(EL0_TRANSLATION[2].load(Ordering::Relaxed));
+            crate::barriers::isb();
+        }
+    }
+}
+
 /// The `x6`–`x30` of the context the last round trip's restore resumed.
 #[cfg(feature = "hw_target")]
 static LAST_RESUMED_UPPER: [AtomicU64; 25] = [const { AtomicU64::new(0) }; 25];
@@ -27460,7 +27496,7 @@ fn dispatch_round_trip_once(
     let trapped = trapped_upper(trip);
     frame.gprs[6..31].copy_from_slice(&trapped);
     // The thread that issues the trip: the one this core runs now.
-    let caller = crate::ffi::ffi_per_core_current_thread(core as u64);
+    let caller = crate::ffi::per_core_current_thread(core as u64);
     if let Some((buffer, words)) = trip.caps_or_badges.map(|(b, w, _)| (b, w)) {
         // The extra capabilities' addresses: written here, before every
         // dispatch of the round trip, so a setup step's CNode operation names
@@ -27501,6 +27537,8 @@ fn dispatch_round_trip_once(
         }
     }
     let saved_daif = crate::interrupts::disable_interrupts();
+    enter_as_from_el0(core, caller);
+    let stale_flushes = crate::shootdown::FLUSHES_UNDER_RETIRED.load(Ordering::Relaxed);
     let before = own_heap_allocations(core);
     let (dispatched, restored) = {
         let _in_flight = crate::trap::InFlightFrame::publish(&mut frame);
@@ -27514,6 +27552,29 @@ fn dispatch_round_trip_once(
         (dispatched, crate::trap::take_restored())
     };
     let after = own_heap_allocations(core);
+    // Every TLBI the syscall issued, on this PE's own behalf or broadcast, ran
+    // after the PE left the address space it retires
+    // (`shootdown::leave_retired_translation`): read off `TTBR0_EL1` at each
+    // flush (`shootdown::note_flush`).
+    let under_retired =
+        crate::shootdown::FLUSHES_UNDER_RETIRED.load(Ordering::Relaxed) - stale_flushes;
+    if under_retired != 0 {
+        crate::interrupts::restore_interrupts(saved_daif);
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {}: {under_retired} TLB \
+             invalidation(s) issued while TTBR0_EL1 still named an address space they invalidate whole",
+            trip.name
+        );
+        return (
+            Dispatched::Failed,
+            before,
+            after,
+            Resumed {
+                regs: [0; 6],
+                pc: 0,
+            },
+        );
+    }
     if let Some((buffer, words)) = trip.overflow {
         // The words the entry loaded are the words written: the kernel reads
         // memory only through the words the entry captured at the addresses
@@ -27547,10 +27608,11 @@ fn dispatch_round_trip_once(
         pc: frame.elr_el1,
     };
     resumed.regs.copy_from_slice(&frame.gprs[..6]);
-    let resumed_thread = crate::ffi::ffi_per_core_current_thread(core as u64);
+    let resumed_thread = crate::ffi::per_core_current_thread(core as u64);
     for (slot, word) in LAST_RESUMED_UPPER.iter().zip(frame.gprs[6..31].iter()) {
         slot.store(*word, Ordering::Relaxed);
     }
+    note_el0_translation(core, resumed_thread);
     crate::interrupts::restore_interrupts(saved_daif);
     // The restore installed the resumed thread's translation and set the
     // FP/SIMD trap for it.  This core goes on with its bring-up, so both go

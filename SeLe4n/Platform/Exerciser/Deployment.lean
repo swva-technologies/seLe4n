@@ -74,7 +74,7 @@ its scenarios need, and in nothing else.
 | scheduling context (unconfigured, unbound) | `10` |
 | the root task's IPC buffer frame and the three tables that reach it, which the boot builds (`rootServer`) | `11` to `14` |
 | one untyped per further extension (boards past their first gigabyte) | `0x7000`, … |
-| untrusted initial TCB (the upper witness, pinned to core 1) | `0x7200` |
+| untrusted initial TCB (the upper witness, pinned to core 1) | `0x8200` |
 | its CNode | `0x10_0001` |
 | its VSpace (ASID 32768, pool 64, page 1) | `0x10_0002` |
 | the root task's untrusted-domain untyped: the rest of the first extension's untyped part (`upperLabelPartOf`) | `0x10_0003` |
@@ -104,8 +104,7 @@ namespace SeLe4n.Platform.Exerciser
 open SeLe4n.Model
 open SeLe4n.Platform.Boot
 open SeLe4n.Platform.FFI
-open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi5InitialUntyped
-  schedControlBootSlots)
+open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi5InitialUntyped)
 
 -- ============================================================================
 -- The labeling
@@ -113,7 +112,7 @@ open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi
 
 /-- The index the untrusted domain begins at: the boundary both boards' shipped
     deployments draw (`rpi5UpperDomainBase`, `qemuVirtUpperDomainBase`). -/
-def upperDomainBase : Nat := 0x7200
+def upperDomainBase : Nat := 0x8200
 
 /-- The lower separation witness, the root task's TCB: the shipped one on both
     boards (`rpi5LowerWitnessIndex`, `qemuVirtLowerWitnessIndex`). -/
@@ -243,7 +242,8 @@ def rootTaskCNodeGuard : UInt64 := 2 ^ 57
 def rootTaskCNodeGuardSize : UInt8 := 58
 
 /-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
-    `c`'s at `16 + c`. -/
+    `c`'s at `16 + c`, which the root-server stage fills, one capability per
+    core (seL4-MCS's `create_sched_control_caps`). -/
 def schedControlSlotBase : Nat := 16
 
 /-- **WS-ZA ZA6.32**: the root task's interrupt-control slot, above the
@@ -369,9 +369,8 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat emptyAsidPoolSlot, Capability.asidPoolOf emptyBootAsidPoolId)
   , (SeLe4n.Slot.ofNat asidControlSlot, Capability.asidControl)
   , (SeLe4n.Slot.ofNat upperUntypedSlot,
-      rpi5InitialCap upperUntypedId [.read, .write, .retype]) ] ++
-  schedControlBootSlots schedControlSlotBase ++
-  [ (auditSlot, Capability.auditTrailManage) ] ++
+      rpi5InitialCap upperUntypedId [.read, .write, .retype]),
+    (auditSlot, Capability.auditTrailManage) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
       rpi5InitialCap (.ofNat (extraUntypedIdBase + i)) [.read, .write, .retype])
@@ -430,7 +429,7 @@ def extraUntypeds (extensions : List (Nat × Nat)) : List (SeLe4n.ObjId × Untyp
     binding returns as its `rootServerFor`. -/
 def rootServer (extensions : List (Nat × Nat)) : Option RootServerReservation :=
   rootServerReservationOf extensions (.ofNat lowerWitnessIndex) (SeLe4n.VAddr.ofNat rootIpcBufferVAddr)
-    rootServerFirstObjId (SeLe4n.Slot.ofNat rootServerFrameSlot)
+    rootServerFirstObjId (SeLe4n.Slot.ofNat rootServerFrameSlot) (SeLe4n.Slot.ofNat schedControlSlotBase)
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
   { id := id, obj := .tcb tcb
@@ -603,6 +602,6 @@ def bootAndInitialiseOrHalt (P : Type) [PlatformBinding P] (config : PlatformCon
     BaseIO Unit := do
   match ← bootAndInitialisePlatform P (some completePhysicalWrites) config with
   | .ok _ => pure ()
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 end SeLe4n.Platform.Exerciser

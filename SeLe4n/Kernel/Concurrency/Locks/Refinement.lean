@@ -59,8 +59,9 @@ simulation it concludes.
 block for an operation the implementation performs atomically is a fiction, and
 it was one: the ticket lock's two claimed no-op blocks for calls that really do
 touch memory, and they were deleted (PR #890 review rounds 2 and 4) rather than
-kept as harmless.  The deployed `QueuedRwLock` is the only lock whose no-ops are
-real, because it carries a per-core `held` word and branches on it; the ticket
+kept as harmless.  The modelled `QueuedRwLock` (a design with no implementation)
+is the only lock whose no-ops are real, because it carries a per-core `held`
+word and branches on it; the ticket
 lock states its caller contract instead (`TicketLockState.callerContract`).
 -/
 
@@ -149,8 +150,8 @@ theorem ticketFoldBlock_eq_foldBlock (conc : TicketLockConcrete)
     ticketFoldBlock conc blk = foldBlock TicketLockConcrete.applyOp conc blk := rfl
 
 open SeLe4n.Kernel.Concurrency in
-/-- WS-RR RR7.24: the deployed ticket-FIFO lock's block fold is the generic
-one. -/
+/-- WS-RR RR7.24: the modelled ticket-FIFO reader-writer lock's block fold is
+the generic one. -/
 theorem queuedFoldBlock_eq_foldBlock (conc : QueuedRwLockConcrete)
     (blk : List QueuedRwLockOp) :
     queuedFoldBlock conc blk
@@ -164,8 +165,8 @@ namespace SeLe4n.Kernel.Concurrency.LockState
 -- §4  The ghost lock state is refined key by key (WS-LS LS1.1, obligation O5)
 -- ============================================================================
 
-/-- **WS-LS LS1.1 (obligation O5)**: the deployed lock refines the ghost, key
-by key.
+/-- **WS-LS LS1.1 (obligation O5)**: the queued lock design refines the ghost,
+key by key (a model with no implementation).
 
 `RwLockState.refined_by_queuedRwLock` relates any `RwLockOp` list run from
 `RwLockState.unheld` to the `QueuedRwLock` block sequence that implements it.

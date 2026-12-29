@@ -423,6 +423,21 @@ pub fn device_tree_blob(blob: Option<&[u8]>) -> Obj {
     lean_runtime::array::byte_array_of(blob.unwrap_or(&[]))
 }
 
+/// The build's console setting, as the one word the Lean boot entry reads:
+/// `1` when the kernel keeps the board's console (the debug build, Cargo
+/// feature `kernel_console`), `0` when the boot hands it out (the release
+/// build).  The same `cfg` decides whether the image carries any console code
+/// at all (`uart.rs`), so the printing and the boot's `kernelDevices` cannot
+/// disagree: the Lean boot keeps the console page as a kernel device exactly
+/// when this word is `1`, and otherwise hands the page out as a device
+/// untyped and leaves it out of the kernel window
+/// (`SeLe4n.Platform.Console`).  Any other word halts the boot.
+#[cfg(feature = "kernel_console")]
+pub const CONSOLE_KEPT: u8 = 1;
+/// The release build's word: the console is handed out (see above).
+#[cfg(not(feature = "kernel_console"))]
+pub const CONSOLE_KEPT: u8 = 0;
+
 /// Enter the Lean kernel.  Consumes the proof that it was initialized, and
 /// returns the licence to release the secondaries.
 ///
@@ -456,9 +471,10 @@ pub fn enter_lean_kernel(
         /// that runs *outside* the readiness gate.  It must run exactly once,
         /// on the boot core, after the library initializer, before any other
         /// Lean upcall on any PE and before any secondary is released.  `dtb`
-        /// must be a live `ByteArray` whose one reference the callee takes.
+        /// must be a live `ByteArray` whose one reference the callee takes,
+        /// and `console` is [`CONSOLE_KEPT`].
         #[cfg(not(any(feature = "board_qemu_virt", feature = "smp_exercisers")))]
-        fn lean_kernel_main(dtb: Obj) -> lean_runtime::LeanBaseIoUnit;
+        fn lean_kernel_main(dtb: Obj, console: u8) -> lean_runtime::LeanBaseIoUnit;
         /// # Safety
         ///
         /// WS-RB RB3: `lean_kernel_main` on the Raspberry Pi 5 test image that
@@ -468,7 +484,7 @@ pub fn enter_lean_kernel(
         /// monitor so the allocation exerciser can measure the declassification
         /// and audit calls; the shipped image keeps the deny-all labeling.
         #[cfg(all(not(feature = "board_qemu_virt"), feature = "smp_exercisers"))]
-        fn lean_kernel_main_rpi5_exerciser(dtb: Obj) -> lean_runtime::LeanBaseIoUnit;
+        fn lean_kernel_main_rpi5_exerciser(dtb: Obj, console: u8) -> lean_runtime::LeanBaseIoUnit;
         /// # Safety
         ///
         /// WS-BP BP8.1: `lean_kernel_main` on the QEMU `virt` board
@@ -477,7 +493,7 @@ pub fn enter_lean_kernel(
         /// other Lean upcall and before any secondary is released, handed the
         /// one reference of a live `ByteArray`.
         #[cfg(all(feature = "board_qemu_virt", not(feature = "smp_exercisers")))]
-        fn lean_kernel_main_qemu_virt(dtb: Obj) -> lean_runtime::LeanBaseIoUnit;
+        fn lean_kernel_main_qemu_virt(dtb: Obj, console: u8) -> lean_runtime::LeanBaseIoUnit;
         /// # Safety
         ///
         /// WS-ZA ZA5.13: `lean_kernel_main_qemu_virt` on the QEMU `virt` test
@@ -488,7 +504,10 @@ pub fn enter_lean_kernel(
         /// exerciser can measure the declassification and audit calls; the
         /// shipped `virt` image keeps the deny-all labeling.
         #[cfg(all(feature = "board_qemu_virt", feature = "smp_exercisers"))]
-        fn lean_kernel_main_qemu_virt_exerciser(dtb: Obj) -> lean_runtime::LeanBaseIoUnit;
+        fn lean_kernel_main_qemu_virt_exerciser(
+            dtb: Obj,
+            console: u8,
+        ) -> lean_runtime::LeanBaseIoUnit;
     }
     // SAFETY: `init_mmu` admitted `mmu::dtb_window(dtb_ptr)` — `MAX_DTB_SIZE`
     // bytes from the pointer, inside the kernel's reserved extent the boot map covers and
@@ -511,18 +530,18 @@ pub fn enter_lean_kernel(
     // board entries are in the kernel's archive, and the image calls the one
     // its board names; the exerciser's are only in the exerciser image's.
     #[cfg(not(any(feature = "board_qemu_virt", feature = "smp_exercisers")))]
-    let res = unsafe { lean_kernel_main(dtb) };
+    let res = unsafe { lean_kernel_main(dtb, CONSOLE_KEPT) };
     // SAFETY: as above — the Raspberry Pi 5 exerciser image's entry under the
     // same contract (WS-RB RB3).
     #[cfg(all(not(feature = "board_qemu_virt"), feature = "smp_exercisers"))]
-    let res = unsafe { lean_kernel_main_rpi5_exerciser(dtb) };
+    let res = unsafe { lean_kernel_main_rpi5_exerciser(dtb, CONSOLE_KEPT) };
     // SAFETY: as above — the `virt` board's entry under the same contract.
     #[cfg(all(feature = "board_qemu_virt", not(feature = "smp_exercisers")))]
-    let res = unsafe { lean_kernel_main_qemu_virt(dtb) };
+    let res = unsafe { lean_kernel_main_qemu_virt(dtb, CONSOLE_KEPT) };
     // SAFETY: as above — the `virt` exerciser image's entry under the same
     // contract (WS-ZA ZA5.13).
     #[cfg(all(feature = "board_qemu_virt", feature = "smp_exercisers"))]
-    let res = unsafe { lean_kernel_main_qemu_virt_exerciser(dtb) };
+    let res = unsafe { lean_kernel_main_qemu_virt_exerciser(dtb, CONSOLE_KEPT) };
     // SAFETY: `res` is the `BaseIO Unit` value `lean_kernel_main` just
     // returned (`lean_box(0)`); if it is a heap object this caller owns its one
     // reference.

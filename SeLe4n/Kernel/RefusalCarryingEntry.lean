@@ -1166,7 +1166,8 @@ theorem replyRecvAnsweringThenR_stoppedState_cases (ctx : LabelingContext)
       | error _ => exact Or.inr (Or.inl ⟨st1, rfl, rfl⟩)
       | ok _ =>
         dsimp only
-        by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+        by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
         · rw [ite_eq_left hC]
           cases completeSignalArm ctx tid (receiverBoundNotification st1 tid) core st1 with
           | error _ => exact Or.inr (Or.inl ⟨st1, rfl, rfl⟩)
@@ -1471,7 +1472,8 @@ theorem replyRecvCompletesSignalArmThenR_stoppedState_induct {ctx : LabelingCont
     | error e => exact h1
     | ok epId =>
       dsimp only
-      by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+      by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
       · rw [ite_eq_left hC]
         cases completeSignalArm ctx tid (receiverBoundNotification st1 tid) core st1 with
         | ok r => exact hRefl st hInv

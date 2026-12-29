@@ -38,8 +38,8 @@ Three invariants are checked:
    call: an aliasing ``use`` or a function-pointer binding reaches the
    same instruction while naming it nowhere at the call site.
 
-3. **LEAN** -- the Lean bindings for the local FFI exports
-   (``ffiTlbiByAsid`` / ``ffiTlbiByVaddr``) may be
+3. **LEAN** -- the Lean bindings for the local FFI exports (none
+   today: the kernel invalidates only through the broadcast) may be
    referenced only from registered production modules.  Everything else
    uses ``ffiTlbiForSharing``.  The declaration sites are exempt per
    occurrence -- the binder line under an ``@[extern "ffi_tlbi_*"]``
@@ -102,8 +102,8 @@ LOCAL_WRAPPERS = (
 # `check_lean_binding_inventory` fails when a binding of a local export is
 # missing here.  An enumeration cannot see an export that does not exist
 # yet -- the same hole a hand-written `LOCAL_WRAPPERS` had (PR #883 review
-# round 4), one layer up.
-LEAN_LOCAL_BINDINGS = ("ffiTlbiByAsid", "ffiTlbiByVaddr")
+# round 4), one layer up.  Empty: no local export is bound in Lean.
+LEAN_LOCAL_BINDINGS: tuple[str, ...] = ()
 FFI_MODULE = "rust/sele4n-hal/src/ffi.rs"
 # The boundaries come from `rust_code_view.keyword`, not from Python's `\b`:
 # `\b` is defined against `\w`, which is a Unicode-*table* question, so it
@@ -1126,6 +1126,11 @@ def check_lean_allowlist(root: str, allowed: set[str]) -> tuple[list[str], set[s
     """Lean references to the local FFI bindings must be registered."""
     problems: list[str] = []
     used: set[str] = set()
+    if not LEAN_LOCAL_BINDINGS:
+        # No local export has a Lean binding, so no Lean reference can
+        # reach a local TLBI; `check_lean_binding_inventory` fails if one
+        # appears without being registered above.
+        return problems, used
     binding_re = re.compile(r"\b(" + "|".join(LEAN_LOCAL_BINDINGS) + r")\b")
     for rel in walk(root, LEAN_ROOT, (".lean",)):
         code = lean_code_view.strip(read(root, rel))
@@ -1380,7 +1385,23 @@ class Case:
         self.mutation = mutation
 
 
+#: The Lean bindings the self-test fixtures declare.  The tree itself binds
+#: no local export today (`LEAN_LOCAL_BINDINGS` is empty), but the fixtures
+#: keep one so every check on the Lean side is still exercised.
+FIXTURE_LEAN_LOCAL_BINDINGS = ("ffiTlbiByAsid", "ffiTlbiByVaddr")
+
+
 def self_test() -> int:
+    global LEAN_LOCAL_BINDINGS
+    saved = LEAN_LOCAL_BINDINGS
+    LEAN_LOCAL_BINDINGS = FIXTURE_LEAN_LOCAL_BINDINGS
+    try:
+        return self_test_cases()
+    finally:
+        LEAN_LOCAL_BINDINGS = saved
+
+
+def self_test_cases() -> int:
     cases: list[Case] = []
 
     cases.append(Case("clean baseline", fixture(), False, mutation="none"))

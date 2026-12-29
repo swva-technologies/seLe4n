@@ -938,6 +938,52 @@ theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId
       split <;> rfl
   · simp only [hFlow, Bool.false_eq_true, ↓reduceIte]
 
+/-- **A gated wait that goes through is the completion's answer**: the two
+agree wherever the wait succeeds (`notificationWaitGatedR_eq`). -/
+theorem completeSignalArm_of_notificationWaitGatedR_ok {ctx : LabelingContext}
+    {tid : SeLe4n.ThreadId} {notifId : SeLe4n.ObjId} {executingCore : Concurrency.CoreId}
+    {st : SystemState} {r : Unit × SystemState}
+    (h : notificationWaitGatedR ctx tid notifId executingCore st = .ok r) :
+    completeSignalArm ctx tid notifId executingCore st = .ok r := by
+  rw [notificationWaitGatedR_eq] at h
+  unfold RefusalCarrying.ofKernel at h
+  revert h
+  cases completeSignalArm ctx tid notifId executingCore st with
+  | ok r' => intro h; cases h; rfl
+  | error e => intro h; cases h
+
+/-- **The receive's completion refuses nothing where it is admitted**: when the
+receive's test holds (`receiveCompletesSignal`: the bound notification holds a
+word and its flow is admitted) and the completion is admitted
+(`completeSignalAdmits`), the gated wait consumes the word in place. -/
+theorem notificationWaitGatedR_ok_of_admits {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {executingCore : Concurrency.CoreId} {st : SystemState}
+    (hSig : receiveCompletesSignal ctx st tid = true) (hA : completeSignalAdmits st tid = true) :
+    ∃ st', notificationWaitGatedR ctx tid (receiverBoundNotification st tid) executingCore st =
+      .ok ((), st') := by
+  unfold receiveCompletesSignal at hSig
+  unfold completeSignalAdmits receiverBoundNotification at hA
+  unfold receiverBoundNotification
+  cases hT : st.getTcb? tid with
+  | none => rw [hT] at hSig; cases hSig
+  | some t =>
+    rw [hT] at hSig hA
+    dsimp only at hSig hA ⊢
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hSig hA
+    obtain ⟨⟨-, hN⟩, hF⟩ := hSig
+    obtain ⟨hB, hG⟩ := hA
+    cases hn : st.getNotification? ⟨t.boundNotificationCode⟩ with
+    | none => rw [hn] at hN; cases hN
+    | some ntfn =>
+      rw [hn] at hN
+      dsimp only at hN
+      cases hb : ntfn.pendingBadge with
+      | none => rw [hb] at hN; cases hN
+      | some badge =>
+        unfold notificationWaitGatedR
+        simp only [hF, hB, hn, hb, hG, ↓reduceIte, Bool.false_eq_true]
+        exact ⟨_, rfl⟩
+
 /-- `completeSignalArm` as compiled: the gated wait in place
 (`notificationWaitGatedR`), its refusal's state dropped
 (`completeSignalArm_eq_impl`), so no compiled path runs the specification's

@@ -13,6 +13,16 @@
 //! and the divisor was computed for a clock five times the real one.
 //!
 //! Register offsets per ARM PrimeCell UART (PL011) Technical Reference Manual.
+//!
+//! **Only the debug build has a console** (feature `kernel_console`).  Without
+//! it nothing that writes the console is compiled: no `Uart` is constructed,
+//! the lock, the writers and the panic report are absent, and every print
+//! macro expands to an argument check that runs nothing.  The value writers
+//! ([`ConsoleWrite`] and its wrappers) stay, so a print's arguments still
+//! type-check in a release build; nothing calls them there, and
+//! `scripts/check_kernel_image.py` refuses a release image that carries any of
+//! this module's code.
+#![cfg_attr(not(any(test, feature = "kernel_console")), allow(dead_code))]
 
 // AN8-A.3 audit: `std::panic::catch_unwind` is needed by the unwinding-path
 // `UartGuard` Drop tests below. Declared once at the top of the module so
@@ -91,6 +101,7 @@ impl Uart {
     ///
     /// The base address must point to a valid PL011 UART peripheral in device
     /// memory. The caller must ensure exclusive access.
+    #[cfg(any(test, feature = "kernel_console"))]
     pub const fn new(base: usize) -> Self {
         Self { base }
     }
@@ -275,7 +286,9 @@ impl fmt::Write for Uart {
 // the mask is why.
 // ============================================================================
 
+#[cfg(any(test, feature = "kernel_console"))]
 use core::cell::UnsafeCell;
+#[cfg(any(test, feature = "kernel_console"))]
 use core::sync::atomic::{AtomicU64, Ordering};
 
 /// AJ5-B/M-21: Wrapper providing `Sync` for `UnsafeCell<Uart>`.
@@ -283,14 +296,17 @@ use core::sync::atomic::{AtomicU64, Ordering};
 /// `static mut` is deprecated in future Rust editions and technically unsound
 /// under aliasing rules. This wrapper uses `UnsafeCell` instead, with `Sync`
 /// safety guaranteed by the `UART_LOCK` spinlock that mediates all access.
+#[cfg(any(test, feature = "kernel_console"))]
 struct UartInner(UnsafeCell<Uart>);
 
 // SAFETY: All access to `UartInner.0` is mediated by `UART_LOCK.with()`,
 // which provides mutual exclusion via atomic acquire/release with interrupt
 // masking on a single-core system.
+#[cfg(any(test, feature = "kernel_console"))]
 unsafe impl Sync for UartInner {}
 
 /// Module-private mutable UART instance. Accessed only through `UART_LOCK`.
+#[cfg(any(test, feature = "kernel_console"))]
 static BOOT_UART_INNER: UartInner = UartInner(UnsafeCell::new(Uart::new(UART0_BASE)));
 
 /// IRQ-safe FIFO lock guarding boot UART access.
@@ -309,6 +325,7 @@ static BOOT_UART_INNER: UartInner = UartInner(UnsafeCell::new(Uart::new(UART0_BA
 /// On non-aarch64 (test hosts), interrupt disable/restore are no-ops, so the
 /// lock is the ticket lock alone — correct for single-threaded and
 /// multi-threaded test execution alike.
+#[cfg(any(test, feature = "kernel_console"))]
 struct UartLock {
     /// **WS-RR RR7.16**: the verified FIFO lock, replacing the AtomicBool CAS
     /// loop SM1.G.1 deferred to SM2.
@@ -319,6 +336,7 @@ struct UartLock {
     saved_daif: AtomicU64,
 }
 
+#[cfg(any(test, feature = "kernel_console"))]
 impl UartLock {
     const fn new() -> Self {
         Self {
@@ -439,11 +457,13 @@ impl UartLock {
 /// internally. Keeping the struct private prevents any accidental
 /// external construction (which would be UB-prone without the lock's
 /// invariants).
+#[cfg(any(test, feature = "kernel_console"))]
 struct UartGuard<'a> {
     inner: &'a mut Uart,
     lock: &'a UartLock,
 }
 
+#[cfg(any(test, feature = "kernel_console"))]
 impl Drop for UartGuard<'_> {
     #[inline(always)]
     fn drop(&mut self) {
@@ -452,8 +472,10 @@ impl Drop for UartGuard<'_> {
 }
 
 // SAFETY: UartLock uses AtomicBool for synchronization — safe to share.
+#[cfg(any(test, feature = "kernel_console"))]
 unsafe impl Sync for UartLock {}
 
+#[cfg(any(test, feature = "kernel_console"))]
 static UART_LOCK: UartLock = UartLock::new();
 
 /// Obtain exclusive access to the global UART and call `f`.
@@ -482,6 +504,7 @@ static UART_LOCK: UartLock = UartLock::new();
 /// compiles as an external crate, so it is the regression gate on this.
 #[doc(hidden)]
 #[inline(always)]
+#[cfg(any(test, feature = "kernel_console"))]
 pub fn with_boot_uart<R, F: FnOnce(&mut Uart) -> R>(f: F) -> R {
     with_uart_under(&UART_LOCK, ticket_lock_usable(), f)
 }
@@ -504,6 +527,7 @@ pub fn with_boot_uart<R, F: FnOnce(&mut Uart) -> R>(f: F) -> R {
 /// translation and no exclusive monitor to lose, so there the lock is always
 /// taken and the unlocked path is reached only through [`with_uart_under`].
 #[inline(always)]
+#[cfg(any(test, feature = "kernel_console"))]
 fn ticket_lock_usable() -> bool {
     #[cfg(target_arch = "aarch64")]
     {
@@ -529,6 +553,7 @@ fn ticket_lock_usable() -> bool {
 /// `Uart` is a base address and every write is a volatile MMIO store — but it
 /// cannot corrupt the lock, which the unlocked path never reads or writes.
 #[inline(always)]
+#[cfg(any(test, feature = "kernel_console"))]
 fn with_uart_under<R, F: FnOnce(&mut Uart) -> R>(lock: &UartLock, lock_usable: bool, f: F) -> R {
     if lock_usable {
         let guard = lock.with_guard();
@@ -561,6 +586,7 @@ fn with_uart_under<R, F: FnOnce(&mut Uart) -> R>(lock: &UartLock, lock_usable: b
 /// Interrupts are masked for the write, as on the locked path.
 #[doc(hidden)]
 #[inline(always)]
+#[cfg(any(test, feature = "kernel_console"))]
 pub fn with_boot_uart_unlocked_for_fatal<R, F: FnOnce(&mut Uart) -> R>(f: F) -> R {
     with_uart_under(&UART_LOCK, false, f)
 }
@@ -574,6 +600,7 @@ pub fn with_boot_uart_unlocked_for_fatal<R, F: FnOnce(&mut Uart) -> R>(f: F) -> 
 /// message is not printed: rendering it is `core::fmt`'s work, which the
 /// image does not carry, and `file:line:column` is what finds the check that
 /// failed.
+#[cfg(any(test, feature = "kernel_console"))]
 pub fn report_panic(location: Option<&core::panic::Location<'_>>) {
     with_boot_uart_unlocked_for_fatal(|uart| match location {
         Some(at) => crate::kwrite!(
@@ -597,11 +624,13 @@ pub fn report_panic(location: Option<&core::panic::Location<'_>>) {
 /// translation off, so it takes [`with_boot_uart`]'s unlocked path; `Uart`
 /// carries no state but its base address, so initialising through a fresh
 /// handle initialises the one UART.
+#[cfg(any(test, feature = "kernel_console"))]
 pub fn init_boot_uart() {
     with_boot_uart(|u| u.init());
 }
 
 /// Print a byte slice to the boot UART.
+#[cfg(any(test, feature = "kernel_console"))]
 pub fn boot_puts(s: &[u8]) {
     with_boot_uart(|u| u.puts(s));
 }
@@ -850,6 +879,7 @@ macro_rules! kwrite {
 /// an array of pointers and one call: the lock, the interrupt mask and each
 /// value's writer exist once in the image rather than once per message.
 #[inline(never)]
+#[cfg(any(test, feature = "kernel_console"))]
 pub fn print_values(values: &[&dyn ConsoleWrite], core: bool, newline: bool) {
     let core_id = if core {
         crate::per_cpu::current_core_id_from_tpidr()
@@ -915,11 +945,25 @@ macro_rules! console_arguments_are_values {
 }
 
 /// Print values to the boot UART: `kprint!("x = ", x)`.
+#[cfg(any(test, feature = "kernel_console"))]
 #[macro_export]
 macro_rules! kprint {
     ($($arg:expr),* $(,)?) => {{
         $crate::console_arguments_are_values!($($arg),*);
         $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], false, false)
+    }};
+}
+
+/// The release build's `kprint!`: the arguments are checked and never
+/// evaluated, and nothing is written (`kernel_console`).
+#[cfg(not(any(test, feature = "kernel_console")))]
+#[macro_export]
+macro_rules! kprint {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
+        if false {
+            $( let _ = &$arg as &dyn $crate::uart::ConsoleWrite; )*
+        }
     }};
 }
 
@@ -930,11 +974,25 @@ macro_rules! kprint {
 /// ([`print_values`]), so on four PEs another core's line cannot land between
 /// a body and its newline (`test_qemu_smp_bringup.sh` requires every banner
 /// to be a whole line).
+#[cfg(any(test, feature = "kernel_console"))]
 #[macro_export]
 macro_rules! kprintln {
     ($($arg:expr),* $(,)?) => {{
         $crate::console_arguments_are_values!($($arg),*);
         $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], false, true)
+    }};
+}
+
+/// The release build's `kprintln!`: the arguments are checked and never
+/// evaluated, and nothing is written (`kernel_console`).
+#[cfg(not(any(test, feature = "kernel_console")))]
+#[macro_export]
+macro_rules! kprintln {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
+        if false {
+            $( let _ = &$arg as &dyn $crate::uart::ConsoleWrite; )*
+        }
     }};
 }
 
@@ -948,6 +1006,7 @@ macro_rules! kprintln {
 /// kprintln_core!("ready, entering kernel");
 /// // Output (on core 1): [core 1] ready, entering kernel
 /// ```
+#[cfg(any(test, feature = "kernel_console"))]
 #[macro_export]
 macro_rules! kprintln_core {
     ($($arg:expr),* $(,)?) => {{
@@ -956,13 +1015,40 @@ macro_rules! kprintln_core {
     }};
 }
 
+/// The release build's `kprintln_core!`: the arguments are checked and never
+/// evaluated, and nothing is written (`kernel_console`).
+#[cfg(not(any(test, feature = "kernel_console")))]
+#[macro_export]
+macro_rules! kprintln_core {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
+        if false {
+            $( let _ = &$arg as &dyn $crate::uart::ConsoleWrite; )*
+        }
+    }};
+}
+
 /// **WS-SM SM1.G.4**: [`kprintln_core!`] without the trailing newline; the
 /// whole `[core N] <values>` under one lock acquisition.
+#[cfg(any(test, feature = "kernel_console"))]
 #[macro_export]
 macro_rules! kprint_core {
     ($($arg:expr),* $(,)?) => {{
         $crate::console_arguments_are_values!($($arg),*);
         $crate::uart::print_values(&[$(&$arg as &dyn $crate::uart::ConsoleWrite),*], true, false)
+    }};
+}
+
+/// The release build's `kprint_core!`: the arguments are checked and never
+/// evaluated, and nothing is written (`kernel_console`).
+#[cfg(not(any(test, feature = "kernel_console")))]
+#[macro_export]
+macro_rules! kprint_core {
+    ($($arg:expr),* $(,)?) => {{
+        $crate::console_arguments_are_values!($($arg),*);
+        if false {
+            $( let _ = &$arg as &dyn $crate::uart::ConsoleWrite; )*
+        }
     }};
 }
 

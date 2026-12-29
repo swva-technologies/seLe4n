@@ -82,24 +82,6 @@ pub fn verify_cache_line_stride_or_halt(halt: fn() -> !) {
     }
 }
 
-/// Invalidate all instruction caches to Point of Unification (IC IALLU).
-///
-/// Invalidates all instruction cache entries. Required after code
-/// modification to ensure the I-cache refetches from the D-cache/memory.
-///
-/// ARM ARM C6.2.88: IC IALLU
-#[inline(always)]
-pub fn ic_iallu() {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: IC IALLU invalidates instruction caches. No data loss —
-        // I-cache is read-only. (ARM ARM C6.2.88)
-        unsafe {
-            core::arch::asm!("ic iallu", options(nostack, preserves_flags));
-        }
-    }
-}
-
 /// Invalidate all instruction caches to PoU, Inner Shareable (IC IALLUIS).
 ///
 /// Like IC IALLU but broadcasts to all cores in the Inner Shareable domain.
@@ -801,11 +783,6 @@ mod tests {
     fn test_cache_line_size() {
         // Cortex-A76 cache line is 64 bytes
         assert_eq!(CACHE_LINE_SIZE, 64);
-    }
-
-    #[test]
-    fn test_ic_iallu_compiles() {
-        ic_iallu();
     }
 
     #[test]

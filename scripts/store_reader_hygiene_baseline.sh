@@ -596,7 +596,7 @@ STOREOBJECTCHECKED_ADOPTION=$(count_adoption "storeObjectKindChecked")
 # The `|| echo 0` this replaces also APPENDED — `grep -c` prints `0` on its
 # failing path too, so the variable held two lines and every later integer
 # comparison on it died with `integer expression expected`.
-# (`v0.35.186`: found in `test_tier5_cross_language.sh`, where the same idiom
+# (`v0.35.186`: found in the Tier 5 lock-oracle gate, where the same idiom
 # stopped the gate's central comparison deciding, and swept here.)
 count_lines_matching() {
   local pattern="$1" file="$2" n rc=0

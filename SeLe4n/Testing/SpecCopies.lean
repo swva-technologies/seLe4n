@@ -93,7 +93,6 @@ import SeLe4n.Kernel.Capability.IrqControl
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Kernel.Concurrency.Anchors
 import SeLe4n.Kernel.Concurrency.Assumptions
-import SeLe4n.Kernel.Concurrency.LockBridge
 import SeLe4n.Kernel.Concurrency.LockPrimitives
 import SeLe4n.Kernel.Concurrency.LockSet
 import SeLe4n.Kernel.Concurrency.Locks

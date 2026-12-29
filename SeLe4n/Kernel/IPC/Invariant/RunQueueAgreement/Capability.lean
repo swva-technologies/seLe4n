@@ -1160,6 +1160,9 @@ theorem tlbInvalidateAsidBroadcast_runQueueStage (st : SystemState) (asid : SeLe
   RunQueueStage.of_frame (Architecture.tlbInvalidateAsidBroadcast_objects _ _)
     (by rw [Architecture.tlbInvalidateAsidBroadcast_scheduler])
     (by rw [Architecture.tlbInvalidateAsidBroadcast_scheduler])
+    (by rw [Architecture.tlbInvalidateAsidBroadcast_scheduler])
+    (by rw [Architecture.tlbInvalidateAsidBroadcast_scheduler])
+    (by rw [Architecture.tlbInvalidateAsidBroadcast_machine])
 
 theorem pageTableMap_runQueueStage {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :

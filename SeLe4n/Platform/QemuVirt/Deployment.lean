@@ -30,8 +30,9 @@ but the root server's four pages and the region map at its top.
 | exerciser endpoint | `8` | boot |
 | exerciser reply object | `9` | boot |
 | exerciser scheduling context (unconfigured, unbound) | `10` | boot |
+| the console's device untyped over the PL011's page (the shipped build only; root CNode slot `25`) | `15` | boot |
 | root server (WS-SX SX5.1): the root task's IPC-buffer frame at `0x7FE7_C000` and its three page tables, built by the boot; the mapped frame capability at root CNode slot `10`, a derived copy in the TCB's buffer slot | `11`–`14` | boot |
-| untrusted initial TCB (the upper witness, pinned to core 1) | `0x7200` | untrusted |
+| untrusted initial TCB (the upper witness, pinned to core 1) | `0x8200` | untrusted |
 | its CNode | `0x10_0001` | untrusted |
 | its VSpace (ASID 32768, pool 64, page 1) | `0x10_0002` | untrusted |
 
@@ -81,6 +82,10 @@ def qemuVirtExerciserReplyId : SeLe4n.ObjId := ⟨9⟩
     the root task cannot make one (the untyped carve makes memory objects
     only). -/
 def qemuVirtExerciserSchedContextId : SeLe4n.ObjId := ⟨10⟩
+/-- **The console's device untyped**: the shipped boot hands the PL011's page
+    to the root task (`qemuVirtConsoleUntyped`); the debug build keeps it as a
+    kernel device and configures no such object. -/
+def qemuVirtConsoleUntypedId : SeLe4n.ObjId := ⟨15⟩
 /-- The untrusted domain's initial TCB — the upper separation witness. -/
 def qemuVirtUntrustedTcbId : SeLe4n.ObjId := (.ofNat qemuVirtUpperDomainBase)
 /-- Its CNode. -/
@@ -125,6 +130,12 @@ def qemuVirtRootTaskUntyped : UntypedObject :=
 def qemuVirtUpperUntyped : UntypedObject :=
   rpi5InitialUntyped (upperLabelPartOf qemuVirtUntypedExtent).1
     (upperLabelPartOf qemuVirtUntypedExtent).2
+
+/-- **The console's device untyped** over the PL011's page. -/
+def qemuVirtConsoleUntyped : UntypedObject :=
+  { regionBase := qemuVirtConsolePage.base
+    regionSizeWord := 0x1000
+    isDevice := true }
 
 /-- The two untypeds' regions are exactly the two labels' memory
     (`confinedMemoryPartitions` over `untypedExtentsOf`), the boot domain's then
@@ -178,10 +189,6 @@ def qemuVirtRootTaskCNodeGuardSize : UInt8 := 59
 def qemuVirtRootCNodeOf (slots : List (SeLe4n.Slot × Capability)) : CNode :=
   CNode.ofSlots 5 slots
 
-/-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
-    `c`'s at `16 + c`. -/
-def qemuVirtSchedControlSlotBase : Nat := 16
-
 /-- **WS-ZA ZA6.32**: the root task's interrupt-control slot, above the
     scheduling controls — seL4's boot info `seL4_CapIRQControl`. -/
 def qemuVirtIrqControlSlot : Nat := 20
@@ -200,6 +207,10 @@ def qemuVirtAsidControlSlot : Nat := 23
     `0` — seL4's boot info `seL4_CapInitThreadASIDPool`. -/
 def qemuVirtAsidPoolSlot : Nat := 24
 
+/-- The root task's slot of the console's device untyped, in the shipped
+    build. -/
+def qemuVirtConsoleUntypedSlot : Nat := 25
+
 /-- **WS-SX SX53.2 part 9**: the object id of pool `0`, the root task's own
     ASID's pool, at the top of the trusted label's id range
     (`confinedBootAsidPoolId`); the capability in `qemuVirtAsidPoolSlot` names
@@ -211,12 +222,11 @@ def qemuVirtBootAsidPoolId : SeLe4n.ObjId := confinedBootAsidPoolId qemuVirtLowe
     partner thread, endpoint and reply object, and in slot 0 the exerciser's
     scheduling context (slot 9 is left free for the reply capability the
     exerciser mints from slot 8, and slots 10 to 15 for the objects it copies
-    and carves), (WS-ZA ZA6.4) each core's scheduling control from
-    `qemuVirtSchedControlSlotBase`, (WS-ZA ZA6.32) the interrupt control
+    and carves), (WS-ZA ZA6.32) the interrupt control
     at `qemuVirtIrqControlSlot`, and (WS-SX SX53.1) the untrusted domain's
     untyped at `qemuVirtUpperUntypedSlot`, and (WS-SX SX53.2) the ASID control
     and pool `0` at `qemuVirtAsidControlSlot` and `qemuVirtAsidPoolSlot`. -/
-def qemuVirtRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
+def qemuVirtConsoleKeptRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
   [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap qemuVirtRootTaskTcbId [.read, .write, .grant, .grantReply])
   , (SeLe4n.Slot.ofNat 2, rpi5InitialCap qemuVirtRootTaskCNodeId [.read, .write, .grant, .grantReply]
       qemuVirtRootTaskCNodeGuard qemuVirtRootTaskCNodeGuardSize)
@@ -231,13 +241,24 @@ def qemuVirtRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat qemuVirtUpperUntypedSlot,
       rpi5InitialCap qemuVirtUpperUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat qemuVirtAsidControlSlot, Capability.asidControl)
-  , (SeLe4n.Slot.ofNat qemuVirtAsidPoolSlot, Capability.asidPoolOf qemuVirtBootAsidPoolId) ] ++
-  SeLe4n.Platform.RPi5.schedControlBootSlots qemuVirtSchedControlSlotBase
+  , (SeLe4n.Slot.ofNat qemuVirtAsidPoolSlot, Capability.asidPoolOf qemuVirtBootAsidPoolId) ]
+
+/-- **The shipped root task's boot capabilities**: the debug build's
+    (`qemuVirtConsoleKeptRootTaskCNodeSlots`) and the console's device untyped
+    at `qemuVirtConsoleUntypedSlot`. -/
+def qemuVirtRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
+  qemuVirtConsoleKeptRootTaskCNodeSlots ++
+    [(SeLe4n.Slot.ofNat qemuVirtConsoleUntypedSlot,
+      rpi5InitialCap qemuVirtConsoleUntypedId [.read, .write, .retype])]
 
 /-- The root task's CNode: its boot capabilities (`qemuVirtRootTaskCNodeSlots`)
     in the root CNode's geometry (`qemuVirtRootCNodeOf`). -/
 def qemuVirtRootTaskCNode : CNode :=
   qemuVirtRootCNodeOf qemuVirtRootTaskCNodeSlots
+
+/-- The debug build's root task CNode. -/
+def qemuVirtConsoleKeptRootTaskCNode : CNode :=
+  qemuVirtRootCNodeOf qemuVirtConsoleKeptRootTaskCNodeSlots
 
 /-- The untrusted thread's CNode: its own objects and nothing of the boot
     domain's. -/
@@ -311,6 +332,28 @@ def qemuVirtConfiguredObjects : List ObjectEntry :=
   , tcbEntry qemuVirtUntrustedTcbId qemuVirtUntrustedThread
   , cnodeEntry qemuVirtUntrustedCNodeId qemuVirtUntrustedCNode
   , vspaceEntry qemuVirtUntrustedVSpaceId SeLe4n.Platform.confinedUpperBootAsid 1
+  , untypedEntry qemuVirtUpperUntypedId qemuVirtUpperUntyped
+  , untypedEntry qemuVirtConsoleUntypedId qemuVirtConsoleUntyped ]
+
+/-- The debug build's objects beside its boot ASID pools: the shipped
+    deployment's without the console's device untyped. -/
+def qemuVirtConsoleKeptConfiguredObjects : List ObjectEntry :=
+  [ tcbEntry qemuVirtRootTaskTcbId
+      (rpi5InitialThread qemuVirtRootTaskTcbId qemuVirtRootTaskCNodeId qemuVirtRootTaskVSpaceId
+        qemuVirtRootTaskCNodeGuard qemuVirtRootTaskCNodeGuardSize)
+  , cnodeEntry qemuVirtRootTaskCNodeId qemuVirtConsoleKeptRootTaskCNode
+  , vspaceEntry qemuVirtRootTaskVSpaceId (SeLe4n.ASID.ofNat 1) 0
+  , notificationEntry qemuVirtInterruptNotificationId
+  , untypedEntry qemuVirtRootTaskUntypedId qemuVirtRootTaskUntyped
+  , tcbEntry qemuVirtPartnerTcbId
+      (rpi5InitialThread qemuVirtPartnerTcbId qemuVirtRootTaskCNodeId qemuVirtRootTaskVSpaceId
+        qemuVirtRootTaskCNodeGuard qemuVirtRootTaskCNodeGuardSize)
+  , endpointEntry qemuVirtExerciserEndpointId
+  , replyEntry qemuVirtExerciserReplyId
+  , schedContextEntry qemuVirtExerciserSchedContextId
+  , tcbEntry qemuVirtUntrustedTcbId qemuVirtUntrustedThread
+  , cnodeEntry qemuVirtUntrustedCNodeId qemuVirtUntrustedCNode
+  , vspaceEntry qemuVirtUntrustedVSpaceId SeLe4n.Platform.confinedUpperBootAsid 1
   , untypedEntry qemuVirtUpperUntypedId qemuVirtUpperUntyped ]
 
 /-- **WS-SX SX53.2 (D84), part 8: the deployment's boot ASID pool objects**,
@@ -325,6 +368,15 @@ def qemuVirtBootAsidPools : List (Nat × SeLe4n.ObjId) :=
     each binding the address spaces of its slot (`withBootAsidPools`). -/
 def qemuVirtInitialObjects : List ObjectEntry :=
   withBootAsidPools qemuVirtConfiguredObjects qemuVirtBootAsidPools
+
+/-- The debug build's initial objects. -/
+def qemuVirtConsoleKeptInitialObjects : List ObjectEntry :=
+  withBootAsidPools qemuVirtConsoleKeptConfiguredObjects qemuVirtBootAsidPools
+
+/-- The deployment's objects for the console setting the image was built
+    with (`QemuVirt.kernelMain`). -/
+def qemuVirtInitialObjectsForConsole (kept : Bool) : List ObjectEntry :=
+  if kept then qemuVirtConsoleKeptInitialObjects else qemuVirtInitialObjects
 
 /-- The deployment's configuration on a board account — the caller's half.
     `bindPlatformConfig` supplies the binding's machine configuration and boot
@@ -560,7 +612,8 @@ private theorem qemuVirtInitialObjects_notificationInert :
   unfold qemuVirtInitialObjects withBootAsidPools at he
   rcases List.mem_append.mp he with he | he
   · simp only [qemuVirtConfiguredObjects, List.mem_cons, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      rfl
   · obtain ⟨p, -, rfl⟩ := List.mem_map.mp he
     rfl
 

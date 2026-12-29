@@ -280,8 +280,9 @@ pub const REFUSAL_RING_SIZE: u64 = 32;
 pub const MAX_REFUSAL_COUNT: u64 = 65535;
 
 /// WS-SM SM9.B.10: the slot width of each bounded tag in a ring record's packed
-/// word.  Mirrors Lean's `refusalTagSlots`.
-pub const REFUSAL_TAG_SLOTS: u64 = 256;
+/// word: sixteen bits each, so a core id fits whatever the core count.  Mirrors
+/// Lean's `refusalTagSlots`.
+pub const REFUSAL_TAG_SLOTS: u64 = 65536;
 
 /// WS-SM SM9.B.10: decode a `RefusalStatus` word into `(next_slot, version)`.
 ///
@@ -614,10 +615,16 @@ mod tests {
         let counters = 5 + 3 * (MAX_REFUSAL_COUNT + 1);
         assert_eq!(refusal_counters_decode(counters), (5, 3));
         assert!(counters < (1u64 << 32));
-        // Tags: three byte-wide fields, so the word is below 2^24.
+        // Tags: three 16-bit fields, so the word is below 2^48.
         let tags = 2 + REFUSAL_TAG_SLOTS * (30 + REFUSAL_TAG_SLOTS * 14);
         assert_eq!(refusal_slot_tags_decode(tags), (2, 30, 14));
-        assert!(tags < (1u64 << 24));
+        assert!(tags < (1u64 << 48));
+        // The word the kernel itself writes for a declassification refused on
+        // core 1 (syscall 30, `declassificationDenied` = 14), as a literal:
+        // tests/SmpInformationFlowSuite.lean asserts the kernel's monitor read
+        // returns exactly this word, so a stride that drifts on either side
+        // fails one of the two tests.
+        assert_eq!(refusal_slot_tags_decode(60_131_508_225), (1, 30, 14));
         // The saturating counter reads "at least MAX_REFUSAL_COUNT" rather than
         // wrapping: the maximal attempt count still decodes to itself, and it
         // still separates cleanly from a nonzero drop count in the high field.
