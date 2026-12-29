@@ -96,12 +96,11 @@ RUST_SRC = "rust/sele4n-hal/src"
 LEAN_ROOT = "SeLe4n"
 # The second sanctioned emitter: the bodies of the Lean kernel's AArch64
 # primitives, issued in place by the compiled kernel.  It may emit only the
-# broadcast operations, and only the Lean sharing dispatcher may reach them
-# (`check_lean_primitive_routing`).
+# broadcast operations.  Which compiled code may reach them, and that the
+# dispatcher completes each with a DSB and an ISB, is decided over the
+# compiled IR by `tests/CompiledReachGate.lean` (`header_function_kinds` hands
+# it what each header function emits).
 PRIMITIVES_HEADER = "SeLe4n/Kernel/Architecture/aarch64_primitives.h"
-PRIMITIVES_MODULE = "SeLe4n/Kernel/Architecture/AArch64Primitives.lean"
-LEAN_DISPATCHER = "ffiTlbiForSharing"
-LEAN_LEAVE_RETIRED = "ffiLeaveRetiredTranslation"
 # Where C and Lean sources may live: every one is scanned for a `tlbi`.
 C_SOURCE_ROOTS = ("SeLe4n", "rust", "tests")
 LEAN_SOURCE_ROOTS = ("SeLe4n", "tests")
@@ -151,7 +150,12 @@ LOCAL_WRAPPER_RE = re.compile(r"\b(" + "|".join(LOCAL_WRAPPERS) + r")\b")
 # A `tlbi` mnemonic at the head of an assembly statement.  Anchored on a
 # statement boundary (start of the template, or after a `;` or a newline)
 # so an identifier such as `tlbi_vae1` inside a template cannot match.
-TLBI_MNEMONIC_RE = re.compile(r'(?:^|[\s;"])tlbi\s+[a-z]', re.IGNORECASE)
+# A mnemonic starts a line of the assembler's input: after whitespace, a `;`
+# or a quote, or after a `\n` / `\t` escape inside a C string literal
+# (`".arch_extension tlb-rmi\n\ttlbi vmalle1os"`), which the assembler reads
+# as the separator it encodes.
+_MNEMONIC_START = r'(?:^|[\s;"]|\\[nt])'
+TLBI_MNEMONIC_RE = re.compile(_MNEMONIC_START + r'tlbi\s+[a-z]', re.IGNORECASE)
 
 # **WS-RR RR7.16**: the broadcast dispatcher and the enum carrying its
 # routing decision.  Neither the variant set nor the primitive each variant
@@ -570,163 +574,48 @@ def check_containment(root: str) -> list[str]:
     return problems
 
 
-# A primitive's body: the `sele4n_prim_*` function its `@[extern c inline]`
-# text calls, and the Lean name it binds.
-_LEAN_PRIMITIVE_RE = re.compile(
-    r'@\[\s*extern\s+c\s+inline\s+"[^"]*?(?<!\w)(sele4n_prim_[a-z0-9_]+)\s*\([^"]*"\s*\]'
-    r'\s*opaque\s+(\w+)'
-)
-_C_TLBI_FUNCTION_RE = re.compile(
+_C_FUNCTION_RE = re.compile(
     r"static\s+inline\s+\w+\s+(sele4n_prim_[a-z0-9_]+)\s*\([^)]*\)\s*\{(?P<body>[^}]*)\}"
 )
+_DSB_RE = re.compile(_MNEMONIC_START + r'dsb\s+([a-z]+)', re.IGNORECASE)
+_ISB_RE = re.compile(_MNEMONIC_START + r'isb\b', re.IGNORECASE)
 
 
-def lean_tlbi_primitives(root: str) -> tuple[set[str], list[str]]:
-    """Lean names of the primitives whose header body emits a `tlbi`.
+def header_function_kinds(root: str) -> tuple[dict[str, str], list[str]]:
+    """What each primitives-header function emits, for the compiled-code
+    routing rule (`tests/CompiledReachGate.lean`, `--tlbi-header-kinds`).
 
-    Derived from the two files, never enumerated: a header function that
-    emits `tlbi` (in its aarch64 branch) and the `opaque` whose extern text
-    calls it.  A `tlbi` function no Lean primitive binds, or a Lean
-    primitive calling a function the header does not define, is refused."""
+    `tlbi-is` / `tlbi-os` (a broadcast TLBI and its domain), `dsb-ish` /
+    `dsb-osh`, `isb`, or `other`.  A function is defined once per target
+    branch; the host branch only traps, so the aarch64 body decides.  A body
+    that emits more than one maintenance instruction, or bodies that disagree,
+    cannot be classified and are refused."""
     problems: list[str] = []
-    header_path = os.path.join(root, PRIMITIVES_HEADER)
-    module_path = os.path.join(root, PRIMITIVES_MODULE)
-    if not os.path.isfile(header_path) and not os.path.isfile(module_path):
-        return set(), problems
-    if not (os.path.isfile(header_path) and os.path.isfile(module_path)):
-        return set(), [f"{PRIMITIVES_HEADER} and {PRIMITIVES_MODULE} exist only together"]
     header = strip_asm(read(root, PRIMITIVES_HEADER))
-    emitting = {
-        m.group(1) for m in _C_TLBI_FUNCTION_RE.finditer(header)
-        if TLBI_MNEMONIC_RE.search(m.group("body"))
-    }
-    defined = {m.group(1) for m in _C_TLBI_FUNCTION_RE.finditer(header)}
-    module = lean_code_view.strip(read(root, PRIMITIVES_MODULE))
-    bound: dict[str, str] = {m.group(1): m.group(2) for m in _LEAN_PRIMITIVE_RE.finditer(module)}
-    for function, name in bound.items():
-        if function not in defined:
-            problems.append(f"{PRIMITIVES_MODULE}: `{name}` calls `{function}`, which {PRIMITIVES_HEADER} does not define")
-    for function in sorted(emitting - set(bound)):
-        problems.append(f"{PRIMITIVES_HEADER}: `{function}` emits a `tlbi` but no Lean primitive binds it")
-    problems += tlbi_function_name_containment(root, emitting)
-    return {bound[f] for f in emitting if f in bound}, problems
-
-
-def tlbi_function_name_containment(root: str, emitting: set[str]) -> list[str]:
-    """A header function that emits a `tlbi` is named in two places only: its
-    definition in the header and one `@[extern c inline]` binding in the
-    primitives module.
-
-    The routing check follows the Lean names those bindings give, so a second
-    binding anywhere else (another `opaque` whose extern text calls the same
-    function, a plain `@[extern "…"]`, a C file that includes the header and
-    calls it) would be a TLBI the routing check never sees.  Rather than
-    discover every such form, any other mention of the function's name in
-    the scanned Rust, assembly, C and Lean sources is refused: an
-    over-approximation that fails closed."""
-    if not emitting:
-        return []
-    problems: list[str] = []
-    name = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(emitting)) + r")(?![A-Za-z0-9_])")
-    sources: list[tuple[str, str]] = []
-    for rel in walk(root, RUST_SRC, (".rs", ".S")):
-        text = read(root, rel)
-        sources.append((rel, strip_rust(text) if rel.endswith(".rs") else strip_asm(text)))
-    for base in C_SOURCE_ROOTS:
-        for rel in walk(root, base, (".h", ".c")):
-            if rel != PRIMITIVES_HEADER:
-                sources.append((rel, strip_asm(read(root, rel))))
-    for base in LEAN_SOURCE_ROOTS:
-        for rel in walk(root, base, (".lean",)):
-            sources.append((rel, lean_code_view.strip(read(root, rel))))
-    for rel, code in sources:
-        allowed: dict[str, int] = {}
-        if rel == PRIMITIVES_MODULE:
-            for binding in _LEAN_PRIMITIVE_RE.finditer(code):
-                allowed[binding.group(1)] = allowed.get(binding.group(1), 0) + 1
-        seen: dict[str, int] = {}
-        for match in name.finditer(code):
-            seen[match.group(1)] = seen.get(match.group(1), 0) + 1
-        for function, count in sorted(seen.items()):
-            permitted = min(allowed.get(function, 0), 1)
-            if count > permitted:
-                problems.append(
-                    f"{rel}: names `{function}` {count} time(s); only one "
-                    f"`@[extern c inline]` binding in {PRIMITIVES_MODULE} may "
-                    f"name a header function that emits a `tlbi`, so that the "
-                    f"routing check sees every way to reach it."
-                )
-    return problems
-
-
-def check_lean_primitive_routing(root: str) -> list[str]:
-    """Only the Lean sharing dispatcher reaches a TLBI primitive, and its body
-    completes each with a DSB and an ISB.
-
-    A reference, not a call, is what counts, as on the Rust side: a binding
-    that renames the primitive reaches the same instruction."""
-    names, problems = lean_tlbi_primitives(root)
-    if not names:
-        return problems
-    # A quoted name (`` `SeLe4n.….tlbiVae1is ``, as a census lists its
-    # callees) names the primitive without reaching it, so a backtick before
-    # the qualified name is not a reference.
-    reference = re.compile(r"(?<![A-Za-z0-9_.'`])(?:[A-Za-z0-9_]+\.)*(" + "|".join(sorted(names)) + r")(?![A-Za-z0-9_'])")
-    dispatcher_bodies = 0
-    for base in LEAN_SOURCE_ROOTS:
-        for rel in walk(root, base, (".lean",)):
-            code = lean_code_view.strip(read(root, rel))
-            for match in reference.finditer(code):
-                owner = enclosing_lean_decl(code, match.start())
-                # The primitives module is scanned like any other: only a
-                # primitive's own declaration of its name is exempt there,
-                # so a helper beside the primitives that calls one is caught
-                # rather than hidden by a whole-module exemption.
-                if rel == PRIMITIVES_MODULE and owner == match.group(1):
-                    continue
-                if owner != LEAN_DISPATCHER:
-                    lineno = code.count("\n", 0, match.start()) + 1
-                    problems.append(
-                        f"{rel}:{lineno}: `{match.group(1)}` is referenced from "
-                        f"`{owner}`. Only `{LEAN_DISPATCHER}` may reach a TLBI "
-                        f"primitive: it chooses the domain and completes the "
-                        f"instruction with a DSB over that domain and an ISB."
-                    )
-            for name, start in lean_declaration_boundaries(code):
-                if name != LEAN_DISPATCHER:
-                    continue
-                dispatcher_bodies += 1
-                following = [o for _, o in lean_declaration_boundaries(code) if o > start]
-                body = code[start:following[0] if following else len(code)]
-                for line in body.splitlines():
-                    issued = reference.search(line)
-                    if not issued:
-                        continue
-                    # The initiating core leaves an address space the flush
-                    # retires before the flush is issued (the HAL's
-                    # `shootdown::leave_retired_translation`, one rule for the
-                    # local and the remote paths), on the same line ahead of
-                    # the instruction.
-                    if not re.search(rf"\b{LEAN_LEAVE_RETIRED}\b", line[: issued.start()]):
-                        problems.append(
-                            f"{rel}: `{LEAN_DISPATCHER}` issues `{line.strip()}` "
-                            f"without `{LEAN_LEAVE_RETIRED}` ahead of it on the same line."
-                        )
-                    # A barrier completes only the maintenance issued before
-                    # it, so the DSB must follow the TLBI and the ISB must
-                    # follow the DSB: the order is the relation, not the
-                    # presence of the two tokens.
-                    barrier = "dsbOsh" if issued.group(1).endswith("os") else "dsbIsh"
-                    dsb = re.compile(rf"\b{barrier}\b").search(line, issued.end())
-                    isb = re.compile(r"\bisb\b").search(line, dsb.end()) if dsb else None
-                    if not isb:
-                        problems.append(
-                            f"{rel}: `{LEAN_DISPATCHER}` issues `{line.strip()}` "
-                            f"without `{barrier}` and then `isb` after it on the same line."
-                        )
-    if dispatcher_bodies != 1:
-        problems.append(f"expected one `{LEAN_DISPATCHER}` definition, found {dispatcher_bodies}")
-    return problems
+    kinds: dict[str, str] = {}
+    for m in _C_FUNCTION_RE.finditer(header):
+        body = m.group("body")
+        found = []
+        for op in TLBI_OPERATION_RE.finditer(body):
+            o = op.group(1).lower()
+            found.append("tlbi-os" if o.endswith("os") else "tlbi-is" if o.endswith("is") else "tlbi-local")
+        found += [f"dsb-{d.group(1).lower()}" for d in _DSB_RE.finditer(body)]
+        found += ["isb" for _ in _ISB_RE.finditer(body)]
+        if len(found) > 1:
+            problems.append(f"{PRIMITIVES_HEADER}: `{m.group(1)}` emits {found}; one maintenance instruction per function")
+            continue
+        kind = found[0] if found else "other"
+        if kind not in ("tlbi-is", "tlbi-os", "dsb-ish", "dsb-osh", "isb", "other"):
+            problems.append(f"{PRIMITIVES_HEADER}: `{m.group(1)}` emits `{kind}`, which the routing rule cannot classify")
+            continue
+        prior = kinds.get(m.group(1))
+        if prior is not None and "other" not in (prior, kind) and prior != kind:
+            problems.append(f"{PRIMITIVES_HEADER}: `{m.group(1)}`'s branches emit {prior} and {kind}")
+        if prior is None or prior == "other":
+            kinds[m.group(1)] = kind
+    if not kinds:
+        problems.append(f"{PRIMITIVES_HEADER}: no function read")
+    return kinds, problems
 
 
 def strip_asm(text: str) -> str:
@@ -776,7 +665,7 @@ def strip_asm(text: str) -> str:
 # (inner shareable) or `os` (outer shareable); everything else invalidates
 # only the calling PE.
 TLBI_OPERATION_RE = re.compile(
-    r'(?:^|[\s;"])tlbi\s+([a-z0-9]+)', re.IGNORECASE
+    _MNEMONIC_START + r'tlbi\s+([a-z0-9]+)', re.IGNORECASE
 )
 
 
@@ -1398,7 +1287,8 @@ def run_checks(root: str) -> list[str]:
     lean_problems, lean_used = check_lean_allowlist(root, allowed)
     problems += lean_problems
     problems += check_stale_entries(allowed, rust_used | lean_used)
-    problems += check_lean_primitive_routing(root)
+    if os.path.isfile(os.path.join(root, PRIMITIVES_HEADER)):
+        problems += header_function_kinds(root)[1]
     return problems
 
 
@@ -1531,35 +1421,9 @@ static inline void sele4n_prim_tlbi_vae1is(uint64_t op) { (void)op; __builtin_tr
 #endif
 """
 
-PRIMITIVES_MODULE_TEXT = """namespace SeLe4n.Kernel.Architecture.AArch64
-
-@[extern c inline "sele4n_prim_dsb_ish()"]
-opaque dsbIsh : BaseIO UInt8
-
-@[extern c inline "sele4n_prim_isb()"]
-opaque isb : BaseIO UInt8
-
-@[extern c inline "sele4n_prim_tlbi_vae1is(#1)"]
-opaque tlbiVae1is (operand : UInt64) : BaseIO UInt8
-
-end SeLe4n.Kernel.Architecture.AArch64
-"""
-
-DISPATCHER_LEAN = """
-open Architecture.AArch64 in
-def ffiTlbiForSharing (domainTag opTag : UInt32) (asid : UInt16) (vaddr : UInt64) :
-    BaseIO Unit :=
-  if domainTag = 0 then do
-    ffiLeaveRetiredTranslation opTag asid; perform (tlbiVae1is (vaddr >>> 12)); perform dsbIsh; perform isb
-  else pure ()
-"""
-
-
 def fixture() -> dict[str, str]:
     return {
         PRIMITIVES_HEADER: PRIMITIVES_HEADER_TEXT,
-        PRIMITIVES_MODULE: PRIMITIVES_MODULE_TEXT,
-        "SeLe4n/Platform/Dispatcher.lean": DISPATCHER_LEAN,
         TLB_MODULE: BASE_TLB_RS,
         FFI_MODULE: BASE_FFI_RS,
         f"{RUST_SRC}/mmu.rs": BASE_MMU_RS,
@@ -1590,7 +1454,7 @@ CHECKS = (
     "rust_allowlist",
     "lean_allowlist",
     "stale_entries",
-    "lean_primitive_routing",
+    "header_kinds",
 )
 
 
@@ -2442,70 +2306,25 @@ def self_test_cases() -> int:
     )
     cases.append(Case("raw `tlbi` in a C header outside the primitives header", c_stray, True, check="containment"))
 
+    escaped_local = fixture()
+    escaped_local[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        '"tlbi vae1is, %0"', '".arch_extension tlb-rmi\\n\\ttlbi vae1, %0"')
+    cases.append(Case("the primitives header emits a local operation after a `\\t` escape", escaped_local, True, check="containment", mutation="preserving"))
+
+    escaped_stray = fixture()
+    escaped_stray["rust/sele4n-hal/lean_include/stray.h"] = (
+        'static inline void stray(void) { __asm__ volatile("nop\\n\\ttlbi vmalle1"); }\n'
+    )
+    cases.append(Case("raw `tlbi` after a `\\t` escape in a C header", escaped_stray, True, check="containment"))
+
+    two_kinds = fixture()
+    two_kinds[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        '"tlbi vae1is, %0"', '"tlbi vae1is, %0\\n\\tdsb ish"')
+    cases.append(Case("a header function emits two maintenance instructions", two_kinds, True, check="header_kinds", mutation="preserving"))
+
     header_local = fixture()
     header_local[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace("tlbi vae1is, %0", "tlbi vae1, %0")
     cases.append(Case("the primitives header emits a local operation", header_local, True, check="containment", mutation="preserving"))
-
-    stray_reference = fixture()
-    stray_reference["SeLe4n/Kernel/Unmap.lean"] = (
-        "open SeLe4n.Kernel.Architecture.AArch64 in\n"
-        "def unmapOne (v : UInt64) : BaseIO Unit := do\n"
-        "  perform (tlbiVae1is v); perform dsbIsh; perform isb\n"
-    )
-    cases.append(Case("a TLBI primitive reached outside the dispatcher", stray_reference, True, check="lean_primitive_routing", mutation="preserving"))
-
-    no_barrier = fixture()
-    no_barrier["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace("; perform dsbIsh; perform isb", "; perform isb")
-    cases.append(Case("the dispatcher issues a TLBI without its DSB", no_barrier, True, check="lean_primitive_routing", mutation="preserving"))
-
-    primitive_helper = fixture()
-    primitive_helper[PRIMITIVES_MODULE] = PRIMITIVES_MODULE_TEXT.replace(
-        "\nend SeLe4n.Kernel.Architecture.AArch64",
-        "\ndef uncheckedFlush (v : UInt64) : BaseIO UInt8 := tlbiVae1is v\n\nend SeLe4n.Kernel.Architecture.AArch64")
-    cases.append(Case("a helper beside the primitives reaches a TLBI primitive", primitive_helper, True, check="lean_primitive_routing", mutation="preserving"))
-
-    alternate_binding = fixture()
-    alternate_binding["SeLe4n/Kernel/Unmap.lean"] = (
-        '@[extern c inline "sele4n_prim_tlbi_vae1is(#1)"]\n'
-        "opaque uncheckedFlush (operand : UInt64) : BaseIO UInt8\n\n"
-        "def unmapOne (v : UInt64) : BaseIO Unit := do\n"
-        "  let _ ← uncheckedFlush v\n"
-    )
-    cases.append(Case("a second extern binding to a TLBI header function", alternate_binding, True, check="lean_primitive_routing", mutation="preserving"))
-
-    second_binding_in_module = fixture()
-    second_binding_in_module[PRIMITIVES_MODULE] = PRIMITIVES_MODULE_TEXT.replace(
-        "\nend SeLe4n.Kernel.Architecture.AArch64",
-        '\n@[extern c inline "sele4n_prim_tlbi_vae1is(#1)"]\nopaque uncheckedFlush (operand : UInt64) : BaseIO UInt8\n\nend SeLe4n.Kernel.Architecture.AArch64')
-    cases.append(Case("two bindings to one TLBI header function in the primitives module", second_binding_in_module, True, check="lean_primitive_routing", mutation="preserving"))
-
-    c_caller = fixture()
-    c_caller["SeLe4n/Kernel/stray_flush.c"] = (
-        '#include "Architecture/aarch64_primitives.h"\n'
-        "void stray_flush(unsigned long v) { sele4n_prim_tlbi_vae1is(v); }\n"
-    )
-    cases.append(Case("a C file calling a TLBI header function", c_caller, True, check="lean_primitive_routing", mutation="preserving"))
-
-    barriers_first = fixture()
-    barriers_first["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
-        "perform (tlbiVae1is (vaddr >>> 12)); perform dsbIsh; perform isb",
-        "perform dsbIsh; perform isb; perform (tlbiVae1is (vaddr >>> 12))")
-    cases.append(Case("the dispatcher's barriers come before the TLBI", barriers_first, True, check="lean_primitive_routing", mutation="preserving"))
-
-    isb_first = fixture()
-    isb_first["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
-        "perform dsbIsh; perform isb", "perform isb; perform dsbIsh")
-    cases.append(Case("the dispatcher's ISB comes before its DSB", isb_first, True, check="lean_primitive_routing", mutation="preserving"))
-
-    leave_after = fixture()
-    leave_after["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
-        "ffiLeaveRetiredTranslation opTag asid; perform (tlbiVae1is (vaddr >>> 12));",
-        "perform (tlbiVae1is (vaddr >>> 12)); ffiLeaveRetiredTranslation opTag asid;")
-    cases.append(Case("the dispatcher leaves a retired address space after the TLBI", leave_after, True, check="lean_primitive_routing", mutation="preserving"))
-
-    unbound = fixture()
-    unbound[PRIMITIVES_MODULE] = PRIMITIVES_MODULE_TEXT.replace("sele4n_prim_tlbi_vae1is(#1)", "sele4n_prim_dsb_ish()")
-    cases.append(Case("a header TLBI function no Lean primitive binds", unbound, True, check="lean_primitive_routing"))
 
     # A case expected to be CAUGHT must actually differ from the clean
     # fixture.  A mutation that silently no-ops reads as coverage while
