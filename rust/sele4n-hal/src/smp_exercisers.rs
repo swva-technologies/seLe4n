@@ -1134,9 +1134,10 @@ fn shootdown_stress() -> bool {
     pass
 }
 
-/// How many drivers this image runs: the four of BP8.4 on every image, and
-/// the per-core counter check on the image that links the kernel (BP8.5).
-const DRIVER_COUNT: u32 = if cfg!(feature = "hw_target") { 7 } else { 5 };
+/// How many drivers this image runs: the four of BP8.4 and the remote stall
+/// on every image, and on the image that links the kernel the per-core
+/// counter check (BP8.5), the allocation gate and the state cell's check.
+const DRIVER_COUNT: u32 = if cfg!(feature = "hw_target") { 8 } else { 5 };
 
 /// How long the boot core waits for every PE to become IRQ-serviceable: one
 /// second of the counter.
@@ -1206,6 +1207,10 @@ pub fn run_on_boot_core(smp_enabled: bool) {
     // The remote-core stall's protocol between the boot core and each
     // secondary, last, so its extra SGIs reach no counter a driver above reads.
     tally("remote-stall", remote_stall());
+    // Last: every entry the drivers above made, on every core, has been read.
+    if let Some(ok) = state_exclusive() {
+        tally("state-exclusive", ok);
+    }
     crate::kprintln_fmt!("[smp-test] exercisers: {passed} passed, {failed} failed");
 }
 
@@ -29091,6 +29096,41 @@ const fn charged_bytes(tag: u64, size_bits: u64) -> u64 {
         (6, 9..=47) => 1 << size_bits,
         _ => 0,
     }
+}
+
+/// The kernel state's cell is the state's only holder at every kernel entry
+/// (`kernel_entry::state_exclusive`): each core's readings, before each entry
+/// takes the state and after it puts it back.  The driver passes when the boot
+/// core and at least one secondary were read and no reading found the value
+/// shared; the host-side gate holds the printed counts to the same.
+#[cfg(feature = "hw_target")]
+fn state_exclusive() -> Option<bool> {
+    let mut ok = true;
+    let mut secondaries = 0usize;
+    for core in 0..crate::kernel_entry::state_exclusive::CORES {
+        let (checked, shared) = crate::kernel_entry::state_exclusive::counts(core);
+        crate::kprintln!(
+            "[smp-test] state-exclusive: core ",
+            core,
+            ": checked=",
+            checked,
+            " shared=",
+            shared
+        );
+        if shared != 0 || (core == 0 && checked == 0) {
+            ok = false;
+        }
+        if core != 0 && checked != 0 {
+            secondaries += 1;
+        }
+    }
+    Some(ok && secondaries != 0)
+}
+
+#[cfg(not(feature = "hw_target"))]
+fn state_exclusive() -> Option<bool> {
+    crate::kprintln!("[smp-test] state-exclusive: not run (no Lean kernel linked)");
+    None
 }
 
 /// The bytes an ASID-control make-pool charges its untyped: the whole untyped,

@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.3` (`lakefile.toml`) |
+| **Package version** | `0.38.4` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -1669,6 +1669,12 @@ internal; nothing a thread writes names one.
     shrink, and each pinned entry must still have its holds behind it. A
     closure application is decided by the argument types the compiler records,
     by flow, or at a worst callee that makes no hold; any other fails the gate.
+    A value whose type cannot hold the state but that is a projection of one
+    that may (the object store, a per-core table) counts too, where a callee
+    may write it while it or its parent stays live. Not covered: a part that
+    shares a closed constant or a value an extern keeps; boot copies such
+    tables before they enter the state (`withFresh…`), and the QEMU heap gate
+    measures each entry's first write.
   - **The compiled-reach gate.** Specifications never compile: Tier 2's
     `scripts/check_compiled_reach.py` walks the IR of every module the kernel
     archive compiles from its roots, the kernel image's `@[export]` and

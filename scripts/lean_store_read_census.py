@@ -1699,6 +1699,8 @@ WRITE_PRIMITIVE_BODIES = {
         "the object-store write: the insert plus its bookkeeping",
     ("SeLe4n/Model/State.lean", "storeObjectImpl"):
         "`storeObject`'s compiled form (`@[csimp]`): the insert, and the index and type rows only when they change",
+    ("SeLe4n/Model/State.lean", "storeObjectRekinded"):
+        "`storeObjectImpl`'s kind-changing arm, out of line and handed the presence and kind reads so the store is read before it is written",
     ("SeLe4n/Model/State.lean", "modifyObject"):
         "the in-place object update (`ObjectStore.modify`) the compiled `updateTcb` and in-place stores run through",
     ("SeLe4n/Model/State.lean", "rewriteObject"):

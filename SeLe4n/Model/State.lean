@@ -3290,6 +3290,26 @@ writes the object table; the index, index set and type table are ghosts
     SystemState :=
   withFreshBookkeeping (withObjectInserted st id obj) id obj.objectType
 
+/-- The state a store over a held id that changes the id's kind (or stores a
+root) leaves, given what the old table said: whether the id was held
+(`present`) and whether the kind is kept (`keeps`).  Out of line and handed
+both reads, so they run before the write: a read after it would keep the old
+table live, and the write would copy it. -/
+@[noinline] def storeObjectRekinded (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject)
+    (present keeps : Bool) : SystemState :=
+  { st with
+      objects := st.objects.insertNoResize id obj
+      objectIndexGhost :=
+        if present then st.objectIndexGhost
+        else SeLe4n.Erased.mk (id :: st.objectIndex)
+      objectIndexSetGhost :=
+        if present then st.objectIndexSetGhost
+        else SeLe4n.Erased.mk (st.objectIndexSet.insert id)
+      lifecycle :=
+        if keeps then st.lifecycle
+        else { objectTypesGhost :=
+          SeLe4n.Erased.mk (st.lifecycle.objectTypes.insert id obj.objectType) } }
+
 /-- WS-ZA ZA1.4: the compiled `storeObject`.  When the store changes only
 `objects` (`storeLeavesIndexAndTypes`), only `objects` is written: one record
 update over an exclusively owned state, so the object table is written in place.
@@ -3305,24 +3325,12 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
       .ok ((), { st with objects := st.objects.insertNoResize id obj })
     else if storeIsFresh st id then .ok ((), storeFresh st id obj)
     else
-    .ok ((), {
-      st with
-        objects := st.objects.insertNoResize id obj
-        objectIndexGhost :=
-          if (st.objects[id]?).isSome then st.objectIndexGhost
-          else SeLe4n.Erased.mk (id :: st.objectIndex)
-        objectIndexSetGhost :=
-          if (st.objects[id]?).isSome then st.objectIndexSetGhost
-          else SeLe4n.Erased.mk (st.objectIndexSet.insert id)
-        lifecycle :=
-          if storeKeepsKind st id obj.objectType then st.lifecycle
-          else { objectTypesGhost :=
-            SeLe4n.Erased.mk (st.lifecycle.objectTypes.insert id obj.objectType) }
-    })
+    .ok ((), storeObjectRekinded st id obj (st.objects[id]?).isSome
+      (storeKeepsKind st id obj.objectType))
 
 @[csimp] theorem storeObject_eq_impl : @storeObject = @storeObjectImpl := by
   funext id obj st
-  unfold storeObject storeObjectImpl
+  unfold storeObject storeObjectImpl storeObjectRekinded
   by_cases h : storeLeavesIndexAndTypes st id obj.objectType = true
   · rw [ite_eq_left h]
     simp only [storeLeavesIndexAndTypes, Bool.and_eq_true] at h
@@ -3373,9 +3381,11 @@ set already hold the id.  Out of line, and a state rather than a result, so no
 caller builds the result's cells (`storeObjectPresentImpl`). -/
 @[noinline] def storeObjectPresentState (id : SeLe4n.ObjId) (obj : KernelObject)
     (st : SystemState) : SystemState :=
-  if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
-  else withKindRecorded (withObjectWritten st id obj)
-    (storeKeepsKind st id obj.objectType) id obj.objectType
+  -- the kind check reads the object table, so it runs before the write: a read
+  -- after it would keep the old table live and the write would copy it
+  let keeps := storeKeepsKind st id obj.objectType
+  if keeps && obj.objectType != .vspaceRoot then withObjectWritten st id obj
+  else withKindRecorded (withObjectWritten st id obj) keeps id obj.objectType
 
 /-- `storeObjectPresent` as compiled: a success over the written state, inline,
 so a caller that matches on it reads the state and builds no result. -/
@@ -3387,9 +3397,13 @@ so a caller that matches on it reads the state and builds no result. -/
   funext id obj st h
   unfold storeObjectPresent storeObjectPresentImpl storeObjectPresentState
   rw [storeObject_eq_impl]
-  unfold storeObjectImpl
+  unfold storeObjectImpl storeObjectRekinded
   have hF : storeIsFresh st id = false := by
     simpa [storeIsFresh, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h
+  have hC : (storeKeepsKind st id obj.objectType && obj.objectType != .vspaceRoot) =
+      storeLeavesIndexAndTypes st id obj.objectType := by
+    unfold storeLeavesIndexAndTypes; exact Bool.and_comm _ _
+  simp only [hC]
   by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
   · simp only [h1, ↓reduceIte, withObjectWritten]
   · simp only [h1, hF, h, Bool.false_eq_true, ↓reduceIte, withObjectWritten, withKindRecorded]
@@ -8576,7 +8590,7 @@ theorem storeObject_cnode_eq_storeCNodeWith {st : SystemState} {id : SeLe4n.ObjI
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.cnode (f cn)).objectType = .cnode from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -8660,7 +8674,7 @@ theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.tcb (f t)).objectType = .tcb from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -8696,7 +8710,7 @@ theorem storeObject_reply_eq_storeReplyWith {st : SystemState} {id : SeLe4n.ObjI
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.reply (f r)).objectType = .reply from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -9090,7 +9104,7 @@ theorem storeObject_frame_eq_storeFrameWith {st : SystemState} {id : SeLe4n.ObjI
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.frame (f fr)).objectType = .frame from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -9136,7 +9150,7 @@ theorem storeObject_pageTable_eq_storePageTableWith {st : SystemState} {id : SeL
   rw [h]
   dsimp only
   rw [storeObject_eq_impl]
-  unfold storeObjectImpl modifyObject
+  unfold storeObjectImpl storeObjectRekinded modifyObject
   rw [show (KernelObject.pageTable (f t)).objectType = .pageTable from rfl, ite_eq_left hL,
     ObjectStore.modify_of_getElem? h,
     ObjectStore.insert_eq_insertNoResize_of_getElem? h]

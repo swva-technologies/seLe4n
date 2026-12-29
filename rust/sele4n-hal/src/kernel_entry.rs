@@ -281,6 +281,66 @@ pub fn release_kernel_entry() {
     release_kernel_entry_in(&KERNEL_ENTRY_LOCK);
 }
 
+/// The kernel state's reference cell is its only holder at every kernel
+/// entry: the state-hold gate reads a take from it as a value with no
+/// other reference (`StateHoldAnalysis`, the section on reference cells),
+/// and every in-place write the compiled kernel makes depends on it
+/// (`lean_is_exclusive`, a count of exactly one).  The runtime's
+/// `st_ref_take` / `st_ref_put` move the reference and mark nothing
+/// persistent or multi-threaded; this counts, on each core, the entries
+/// that found the cell's value otherwise, before the entry takes it and
+/// after it puts it back.
+///
+/// Only the Lean-linked exerciser image carries it.
+#[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+pub mod state_exclusive {
+    use core::sync::atomic::{AtomicU32, Ordering};
+
+    use crate::lean_runtime::Obj;
+
+    unsafe extern "C" {
+        /// The Lean global `SeLe4n.Platform.FFI.kernelStateRef`: the cell an
+        /// initializer made, set once the library is initialised.
+        static lp_seLe4n_SeLe4n_Platform_FFI_kernelStateRef: Obj;
+    }
+
+    /// The cores counted: every core the heap counts.
+    pub const CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
+
+    static CHECKED: [AtomicU32; CORES] = [const { AtomicU32::new(0) }; CORES];
+    static SHARED: [AtomicU32; CORES] = [const { AtomicU32::new(0) }; CORES];
+
+    /// Read the cell on `core`, inside the kernel-entry lock: count one
+    /// reading, and one more if the value is a heap object with any count
+    /// but one, or the cell is empty.
+    pub(super) fn check(core: usize) {
+        // SAFETY: the global is written once by the library initializer,
+        // which every kernel entry follows; the cell is live from then on,
+        // and the kernel-entry lock keeps every other Lean caller out.
+        let shared = unsafe {
+            let v = crate::lean_runtime::object::st_ref_peek(
+                lp_seLe4n_SeLe4n_Platform_FFI_kernelStateRef,
+            );
+            v.is_null()
+                || (!crate::lean_runtime::is_scalar(v) && !crate::lean_runtime::is_exclusive(v))
+        };
+        if let (Some(c), Some(s)) = (CHECKED.get(core), SHARED.get(core)) {
+            c.fetch_add(1, Ordering::Relaxed);
+            if shared {
+                s.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// `core`'s readings so far and how many found the value shared.
+    pub fn counts(core: usize) -> (u32, u32) {
+        match (CHECKED.get(core), SHARED.get(core)) {
+            (Some(c), Some(s)) => (c.load(Ordering::Relaxed), s.load(Ordering::Relaxed)),
+            _ => (0, 0),
+        }
+    }
+}
+
 /// **The kernel-entry sites each core entered**, for the allocation
 /// exerciser: a tally per core of the entries taken through each bracket site
 /// (`KERNEL_ENTRY_SITES`, every `crate::kernel_entry::with_kernel_entry(` call
@@ -516,7 +576,11 @@ where
     // The entry decides on the committed state, so a remote commit's stall
     // request against this core is met by this decision.
     crate::remote_stall::clear_stall_request(core_id);
+    #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+    state_exclusive::check(core_id);
     let out = f();
+    #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+    state_exclusive::check(core_id);
     // The entry has committed, and its commit's first stage saved the frame
     // this core trapped with: a remote stall waiting on this core's save
     // (`remote_stall::await_remote_saves_in`) may now proceed.  Inside the
