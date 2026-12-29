@@ -1072,9 +1072,9 @@ fn kernel_error_variant_count() {
 /// GetAddress at 51 to 58, leaving 53 variants under an encoding bound of 59).
 #[test]
 fn syscall_id_variant_count() {
-    const SYSCALL_COUNT: u64 = 53;
+    const SYSCALL_COUNT: u64 = 56;
     assert_eq!(SyscallId::COUNT, SYSCALL_COUNT as usize);
-    assert_eq!(SyscallId::ENCODING_BOUND, 59);
+    assert_eq!(SyscallId::ENCODING_BOUND, 62);
     for i in live_syscall_numbers() {
         assert!(
             SyscallId::from_u64(i).is_some(),
@@ -1245,7 +1245,7 @@ fn sched_context_boundary() {
 /// MintReplyCap).
 #[test]
 fn syscall_count_updated() {
-    assert_eq!(SyscallId::COUNT, 53);
+    assert_eq!(SyscallId::COUNT, 56);
 }
 
 /// AA1-B-6: SchedContext syscalls require Write access (API.lean:381-383).
@@ -1942,7 +1942,11 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         | SyscallId::SchedContextYieldTo
         // WS-SX SX77.1: GetAddress returns the frame's address in MR0, as
         // seL4's `performPageGetAddress` does.
-        | SyscallId::PageGetAddress => ReturnShape::Message,
+        | SyscallId::PageGetAddress
+        // WS-SX SX74.1: ReadRegisters returns the registers as a message,
+        // the first four in MR0-MR3 and the rest in the IPC buffer, as seL4's
+        // `invokeTCB_ReadRegisters` does.
+        | SyscallId::TcbReadRegisters => ReturnShape::Message,
 
         // --- Badge: a full-width badge the *sender* chose. ---
         SyscallId::NotificationWait => ReturnShape::Badge,
@@ -1992,6 +1996,9 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         | SyscallId::TcbSetAffinity
         | SyscallId::TcbBindNotification
         | SyscallId::TcbUnbindNotification
+        // WS-SX SX74.1: a register write or copy returns nothing.
+        | SyscallId::TcbWriteRegisters
+        | SyscallId::TcbCopyRegisters
         | SyscallId::MintReplyCap
         // WS-SX SX77.1: seL4's cache maintenance returns nothing.
         | SyscallId::VSpaceUnifyInstruction
@@ -2049,9 +2056,10 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
             SyscallId::ReplyRecv,
             SyscallId::SchedContextConsumed,
             SyscallId::SchedContextYieldTo,
-            SyscallId::PageGetAddress
+            SyscallId::PageGetAddress,
+            SyscallId::TcbReadRegisters
         ],
-        "the message-shaped surface is the three rendezvous reads and the Consumed, yieldTo and GetAddress invocations"
+        "the message-shaped surface is the three rendezvous reads and the Consumed, yieldTo, GetAddress and ReadRegisters invocations"
     );
     assert_eq!(
         badge,
@@ -2067,8 +2075,8 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
     // variant: a new syscall cannot be absorbed without moving this number.
     assert_eq!(
         unit_count,
-        SyscallId::COUNT - 9,
-        "exactly nine syscalls are value-returning; the rest are Unit"
+        SyscallId::COUNT - 10,
+        "exactly ten syscalls are value-returning; the rest are Unit"
     );
 }
 
@@ -2372,6 +2380,7 @@ fn return_shape_value_returning_surface() {
             SyscallId::SchedContextConsumed,
             SyscallId::SchedContextYieldTo,
             SyscallId::PageGetAddress,
+            SyscallId::TcbReadRegisters,
         ]
     );
 }
@@ -2710,6 +2719,18 @@ fn wrappers_name_their_syscalls() {
     assert_names("tcb_bind_notification", SyscallId::TcbBindNotification);
     let _ = sele4n_sys::tcb::tcb_unbind_notification(cap);
     assert_names("tcb_unbind_notification", SyscallId::TcbUnbindNotification);
+    let mut ctx = sele4n_abi::args::tcb::UserContext::zeroed();
+    let _ = sele4n_sys::tcb::tcb_read_registers(cap, false, 36, &mut buf, &mut ctx);
+    assert_names("tcb_read_registers", SyscallId::TcbReadRegisters);
+    let _ = sele4n_sys::tcb::tcb_write_registers(cap, false, 36, &ctx, &mut buf);
+    assert_names("tcb_write_registers", SyscallId::TcbWriteRegisters);
+    let _ = sele4n_sys::tcb::tcb_copy_registers(
+        cap,
+        cap,
+        sele4n_abi::args::tcb::CopyRegistersArgs::decode(&[0xF]).unwrap(),
+        &mut buf,
+    );
+    assert_names("tcb_copy_registers", SyscallId::TcbCopyRegisters);
 
     let _ = sele4n_sys::cspace::mint_reply_cap(cap, Slot::from(0u64), Slot::from(1u64));
     assert_names("mint_reply_cap", SyscallId::MintReplyCap);

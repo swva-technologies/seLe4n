@@ -337,12 +337,14 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     the ASID control's MakePool, capability-only.  The read-only `lookupObject` left
     with the definition, which nothing called.  WS-SX SX77.1 replaced the page
     unify with seL4's cache maintenance: `vspaceFlush`, `pageFlush` and
-    `pageGetAddressOnCore`, all capability-only.
+    `pageGetAddressOnCore`, all capability-only.  WS-SX SX74.1 added the TCB
+    register access, `readRegistersOnCore`, `writeRegistersOnCore` and
+    `copyRegistersOnCore`, all capability-only.
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 55 := by rfl
+    enforcementBoundaryExtended.length = 58 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding

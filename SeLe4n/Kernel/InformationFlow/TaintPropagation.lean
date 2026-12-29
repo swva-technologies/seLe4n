@@ -187,6 +187,11 @@ noncomputable def contentFlowClass : SyscallId → ContentFlowClass
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData => .inert
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData => .inert
   | .pageUnifyInstruction | .pageGetAddress => .inert
+  -- WS-SX SX74.1: a thread's registers are not tracked content
+  -- (`contentTrackedFields`), on the scope ground `.cspaceMint` rests on: the
+  -- reads and writes move registers between thread contexts and the reply
+  -- into the caller's registers and IPC buffer, none a tracked field.
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => .inert
   -- Scheduling attributes and thread lifecycle.
   | .tcbSuspend => .inert
   | .tcbResume => .inert
@@ -277,6 +282,7 @@ noncomputable def syscallRecordsDeclassification : SyscallId → Bool
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
   | .pageGetAddress => false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
   | .untypedRetype => false
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority => false
   | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield => false
@@ -871,7 +877,7 @@ noncomputable def contentFlowEdges (st : SystemState) (tid : SeLe4n.ThreadId)
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
     | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
     | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-    | .pageGetAddress
+    | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
     | .declassify | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.10: **the notification a signal empties**, if any.
@@ -1057,7 +1063,7 @@ noncomputable def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.Thr
   | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress
+  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
   | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.13a (PR #873 round 7): every arm but `.declassify` bypasses
@@ -1101,7 +1107,7 @@ noncomputable def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
     | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
     | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-    | .pageGetAddress
+    | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
     | .declassify | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.8 (**content-derived transport**): the transport objects a
@@ -1182,7 +1188,7 @@ noncomputable def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
     | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
     | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-    | .pageGetAddress
+    | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
     | .declassify | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.7: **the plan a syscall runs**, from its classification. -/

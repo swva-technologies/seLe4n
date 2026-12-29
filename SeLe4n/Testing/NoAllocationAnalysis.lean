@@ -73,8 +73,8 @@ structure Site where
 
 /-- The hardware layer's bindings the kernel reaches, each classified by what
 its Rust definition does: a binding returning a word or unit allocates nothing;
-`ffiEntryWordBuffer` and `ffiTrapContext` hand back the core's persistent
-objects;
+`ffiEntryWordBuffer`, `ffiTrapContext` and `ffiStalledContext` hand back
+persistent objects;
 `ffiFpCaptureInto` rewrites the context it is handed in place and builds a
 fresh one only when that context is shared (`scalar_words_into_lean`).  A
 binding not listed is not classified, so a new one cannot inherit a contract
@@ -96,6 +96,7 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiShootdownRoundLockRelease
   | `SeLe4n.Platform.FFI.ffiShootdownRoundLockTryAcquire
   | `SeLe4n.Platform.FFI.ffiShootdownSelfServiceRound | `SeLe4n.Platform.FFI.ffiShootdownWaitAllAcked
+  | `SeLe4n.Platform.FFI.ffiStallAndCapture | `SeLe4n.Platform.FFI.ffiStalledContext
   | `SeLe4n.Platform.FFI.ffiStallIfChanged | `SeLe4n.Platform.FFI.ffiSwitchToThread
   | `SeLe4n.Platform.FFI.ffiSyscallReturnFrame | `SeLe4n.Platform.FFI.ffiTimerAdvanceTickCount
   | `SeLe4n.Platform.FFI.ffiTlbiForSharing => some []

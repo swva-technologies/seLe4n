@@ -22792,6 +22792,8 @@ fn heap_allocations_kernel_entry(entry: &KernelEntry, which: &str) -> Option<boo
         esr_el1: 0,
         far_el1: 0,
         tpidr_el0: 0,
+        fault_ip: 0,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let saved_daif = crate::interrupts::disable_interrupts();
@@ -23734,6 +23736,8 @@ fn heap_allocations_trap(trip: &TrapTrip, which: &str) -> Option<bool> {
         esr_el1: trip.esr,
         far_el1: trip.far,
         tpidr_el0: 0,
+        fault_ip: 0,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let (x7, x1) = trap_trip_words(trip);
@@ -23801,6 +23805,8 @@ fn unmeasured_trap(trip: &TrapTrip) {
         esr_el1: trip.esr,
         far_el1: trip.far,
         tpidr_el0: 0,
+        fault_ip: 0,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let (x7, x1) = trap_trip_words(trip);
@@ -27482,6 +27488,8 @@ fn dispatch_round_trip_once(
         esr_el1: ROUND_TRIP_ESR,
         far_el1: 0,
         tpidr_el0: 0,
+        fault_ip: 0,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let (syscall_word, msg_info) = frame_words(trip);

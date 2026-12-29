@@ -386,10 +386,6 @@ noncomputable instance (r : MemoryRegion) (w : Nat) : Decidable (r.wellFormed w)
 
 end MemoryRegion
 
-/-- The number of words a thread's context occupies: `x0`–`x30`, `SP_EL0`,
-`ELR_EL1`, `SPSR_EL1` and `TPIDR_EL0`, the order of the HAL's trap frame. -/
-def Kernel.Architecture.trapFrameWordCount : Nat := 35
-
 /-- The index of `SP_EL0` in the context's word layout. -/
 noncomputable def Kernel.Architecture.trapFrameSpWord : Nat := 31
 
@@ -399,15 +395,29 @@ noncomputable def Kernel.Architecture.trapFrameSpWord : Nat := 31
 /-- The index of `TPIDR_EL0` (the thread pointer the thread resumes with). -/
 @[inline] def Kernel.Architecture.trapFrameTpidrWord : Nat := 34
 
-/-- **A thread's register context**: the thirty-five 64-bit words the HAL saves
-on a trap and restores on return, in the trap frame's order — `x0`–`x30`, then
-`SP_EL0`, `ELR_EL1`, `SPSR_EL1` and `TPIDR_EL0`.
+/-- **The number of words a thread's saved context holds**, in the HAL trap
+frame's order: `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`, then
+the two seL4 keeps beside them in its user context (`registerset.h`):
+`FaultIP` (word 35), the restart PC the HAL writes at every entry, and
+`TPIDRRO_EL0` (word 36), the thread pointer EL0 reads and cannot write. -/
+def Kernel.Architecture.contextWordCount : Nat := 37
+
+/-- The index of seL4's `FaultIP`, the restart PC (WS-SX SX74.1). -/
+@[inline] def Kernel.Architecture.contextFaultIpWord : Nat := 35
+
+/-- The index of `TPIDRRO_EL0` (WS-SX SX74.1). -/
+@[inline] def Kernel.Architecture.contextTpidrroWord : Nat := 36
+
+/-- **A thread's register context**: the thirty-seven 64-bit words the HAL
+saves on a trap and restores on return, in the trap frame's order — `x0`–`x30`,
+then `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`, seL4's `FaultIP` and
+`TPIDRRO_EL0` (`contextWordCount`).
 
 The registers are machine words, so the file holds exactly what the hardware
 holds: no value outside `[0, 2^64)` exists to be narrowed at the boundary, and
 the file is a value with lawful decidable equality.  A structure whose fields
 are all `UInt64` compiles to one constructor object with no object fields and
-`8 · 35` scalar bytes, field `i` at byte offset `8 · i` — the layout the HAL's
+`8 · 37` scalar bytes, field `i` at byte offset `8 · i` — the layout the HAL's
 trap frame has, so a saved context is the trap frame's words, stored by value.
 
 `x31` names the zero register: `gpr` reads it as `0` and `writeReg` ignores a
@@ -491,6 +501,18 @@ structure RegisterFile where
   restore it hands one thread's value to the next — a 64-bit storage channel
   between any two threads that share a core.  seL4 carries it as `TLS_BASE`. -/
   tpidr : UInt64 := 0
+  /-- **seL4's `FaultIP`, the restart PC** (word 35; WS-SX SX74.1).  Not a
+  hardware register: the kernel writes it at every entry from EL0 as seL4's
+  `traps.S` does, `ELR_EL1 - 4` for an `SVC` (the `SVC` itself) and `ELR_EL1`
+  for an interrupt or an exception, and a restart resumes the thread there
+  (seL4's `getRestartPC`).  `ReadRegisters` reports it in place of the program
+  counter, and `WriteRegisters` sets both from it. -/
+  faultIp : UInt64 := 0
+  /-- `TPIDRRO_EL0` (word 36; WS-SX SX74.1), the thread pointer EL0 reads with
+  no trap and cannot write.  Thread state, as seL4 keeps it: a switch restores
+  it with the rest of the context, and only `WriteRegisters` and
+  `CopyRegisters` set it. -/
+  tpidrro : UInt64 := 0
   deriving DecidableEq, Inhabited
 
 /- The board contract compares register files; its comparison is inlined there,
@@ -506,7 +528,7 @@ noncomputable def registerFileGPRCount : Nat := RegName.arm64GPRCount
 
 namespace RegisterFile
 
-open Kernel.Architecture (trapFrameWordCount)
+open Kernel.Architecture (contextWordCount)
 
 /-- Word `b` of the layout, indexed by a byte — the form the compiler lowers to
 a jump table (a `match` on `UInt8` literals compiles to `uint8_t` compares the C
@@ -548,15 +570,17 @@ def wordOfByte (rf : RegisterFile) : UInt8 → UInt64
   | 32 => rf.pc
   | 33 => rf.pstate
   | 34 => rf.tpidr
+  | 35 => rf.faultIp
+  | 36 => rf.tpidrro
   | _ => 0
 
 /-- Word `i` of the layout; `0` past it.  One bound test on the `Nat`, then
 `wordOfByte` on the index narrowed to a byte (exact below the bound). -/
 def word (rf : RegisterFile) (i : Nat) : UInt64 :=
-  if i < trapFrameWordCount then rf.wordOfByte i.toUInt8 else 0
+  if i < contextWordCount then rf.wordOfByte i.toUInt8 else 0
 
 /-- A word past the layout reads as `0`. -/
-theorem word_of_ge (rf : RegisterFile) (i : Nat) (h : ¬ i < trapFrameWordCount) :
+theorem word_of_ge (rf : RegisterFile) (i : Nat) (h : ¬ i < contextWordCount) :
     rf.word i = 0 := by
   simp [word, h]
 
@@ -569,7 +593,7 @@ field by *name*) proves that declared position `i` is layout word `i`.  A field
 reordered or inserted without the same change here and in `wordOfByte` fails
 to elaborate. -/
 @[inline] def ofWords (w : Nat → UInt64) : RegisterFile :=
-  ⟨w 0, w 1, w 2, w 3, w 4, w 5, w 6, w 7, w 8, w 9, w 10, w 11, w 12, w 13, w 14, w 15, w 16, w 17, w 18, w 19, w 20, w 21, w 22, w 23, w 24, w 25, w 26, w 27, w 28, w 29, w 30, w 31, w 32, w 33, w 34⟩
+  ⟨w 0, w 1, w 2, w 3, w 4, w 5, w 6, w 7, w 8, w 9, w 10, w 11, w 12, w 13, w 14, w 15, w 16, w 17, w 18, w 19, w 20, w 21, w 22, w 23, w 24, w 25, w 26, w 27, w 28, w 29, w 30, w 31, w 32, w 33, w 34, w 35, w 36⟩
 
 /-- **Encoding a register file's words and decoding them is the identity.** -/
 @[simp] theorem ofWords_word (rf : RegisterFile) : ofWords rf.word = rf := by
@@ -577,13 +601,13 @@ to elaborate. -/
 
 /-- Two word functions that agree on the layout's words build the same file. -/
 theorem ofWords_congr (w w' : Nat → UInt64)
-    (h : ∀ i, i < trapFrameWordCount → w i = w' i) : ofWords w = ofWords w' := by
+    (h : ∀ i, i < contextWordCount → w i = w' i) : ofWords w = ofWords w' := by
   simp only [ofWords]
   congr 1 <;> exact h _ (by decide)
 
 /-- **Decoding then encoding is the identity on the layout's words.** -/
 @[simp] theorem word_ofWords (w : Nat → UInt64) :
-    ∀ i, i < trapFrameWordCount → (ofWords w).word i = w i
+    ∀ i, i < contextWordCount → (ofWords w).word i = w i
   | 0, _ => rfl
   | 1, _ => rfl
   | 2, _ => rfl
@@ -619,11 +643,13 @@ theorem ofWords_congr (w w' : Nat → UInt64)
   | 32, _ => rfl
   | 33, _ => rfl
   | 34, _ => rfl
-  | n + 35, h => absurd h (by unfold trapFrameWordCount; omega)
+  | 35, _ => rfl
+  | 36, _ => rfl
+  | n + 37, h => absurd h (by unfold contextWordCount; omega)
 
 /-- Two register files with the same words are equal — the layout reads every
 field. -/
-theorem ext_word {a b : RegisterFile} (h : ∀ i, i < trapFrameWordCount → a.word i = b.word i) :
+theorem ext_word {a b : RegisterFile} (h : ∀ i, i < contextWordCount → a.word i = b.word i) :
     a = b := by
   rw [← ofWords_word a, ← ofWords_word b]
   exact ofWords_congr _ _ h
@@ -634,16 +660,18 @@ theorem ext_word {a b : RegisterFile} (h : ∀ i, i < trapFrameWordCount → a.w
   if r.val < 31 then ⟨rf.word r.val⟩ else ⟨0⟩
 
 /-- A register file from its `pc`, `sp` and a function giving each of the
-thirty-one general-purpose registers by index; `pstate` and `tpidr` are `0`. -/
+thirty-one general-purpose registers by index; `pstate`, `tpidr`, `faultIp` and
+`tpidrro` are `0`. -/
 @[inline] def withGprs (pc sp : UInt64) (g : Nat → UInt64) : RegisterFile :=
   { ofWords (fun i => if i < 31 then g i else 0) with pc, sp }
 
 /-- **Two register files are equal when their `pc`, `sp`, general-purpose
-registers, `pstate` and `tpidr` agree.**  `x0`–`x30` are recovered from `gpr`,
-since a word is determined by its `toNat`. -/
+registers, `pstate`, `tpidr`, `faultIp` and `tpidrro` agree.**  `x0`–`x30`
+are recovered from `gpr`, since a word is determined by its `toNat`. -/
 theorem ext {a b : RegisterFile}
     (hpc : a.pc = b.pc) (hsp : a.sp = b.sp) (hgpr : ∀ r, a.gpr r = b.gpr r)
-    (hps : a.pstate = b.pstate) (htp : a.tpidr = b.tpidr) :
+    (hps : a.pstate = b.pstate) (htp : a.tpidr = b.tpidr)
+    (hfip : a.faultIp = b.faultIp) (htro : a.tpidrro = b.tpidrro) :
     a = b := by
   apply ext_word
   intro i hi
@@ -651,13 +679,15 @@ theorem ext {a b : RegisterFile}
   · have h := hgpr ⟨i⟩
     simp only [gpr, hg, ite_true, RegValue.mk.injEq] at h
     exact h
-  · have : i = 31 ∨ i = 32 ∨ i = 33 ∨ i = 34 := by
-      unfold trapFrameWordCount at hi; omega
-    rcases this with rfl | rfl | rfl | rfl
+  · have : i = 31 ∨ i = 32 ∨ i = 33 ∨ i = 34 ∨ i = 35 ∨ i = 36 := by
+      unfold contextWordCount at hi; omega
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl
     · exact hsp
     · exact hpc
     · exact hps
     · exact htp
+    · exact hfip
+    · exact htro
 
 /-- `BEq` is decidable equality's, so it is lawful: `==` on register files is
 propositional equality. -/
@@ -1652,7 +1682,9 @@ def RegisterFile.overwriteWith (src : @& RegisterFile) (rf : RegisterFile) : Reg
   let s_pc := src.pc
   let s_pstate := src.pstate
   let s_tpidr := src.tpidr
-  { rf with x0 := pickWord rf.x0 s_x0, x1 := pickWord rf.x1 s_x1, x2 := pickWord rf.x2 s_x2, x3 := pickWord rf.x3 s_x3, x4 := pickWord rf.x4 s_x4, x5 := pickWord rf.x5 s_x5, x6 := pickWord rf.x6 s_x6, x7 := pickWord rf.x7 s_x7, x8 := pickWord rf.x8 s_x8, x9 := pickWord rf.x9 s_x9, x10 := pickWord rf.x10 s_x10, x11 := pickWord rf.x11 s_x11, x12 := pickWord rf.x12 s_x12, x13 := pickWord rf.x13 s_x13, x14 := pickWord rf.x14 s_x14, x15 := pickWord rf.x15 s_x15, x16 := pickWord rf.x16 s_x16, x17 := pickWord rf.x17 s_x17, x18 := pickWord rf.x18 s_x18, x19 := pickWord rf.x19 s_x19, x20 := pickWord rf.x20 s_x20, x21 := pickWord rf.x21 s_x21, x22 := pickWord rf.x22 s_x22, x23 := pickWord rf.x23 s_x23, x24 := pickWord rf.x24 s_x24, x25 := pickWord rf.x25 s_x25, x26 := pickWord rf.x26 s_x26, x27 := pickWord rf.x27 s_x27, x28 := pickWord rf.x28 s_x28, x29 := pickWord rf.x29 s_x29, x30 := pickWord rf.x30 s_x30, sp := pickWord rf.sp s_sp, pc := pickWord rf.pc s_pc, pstate := pickWord rf.pstate s_pstate, tpidr := pickWord rf.tpidr s_tpidr }
+  let s_faultIp := src.faultIp
+  let s_tpidrro := src.tpidrro
+  { rf with x0 := pickWord rf.x0 s_x0, x1 := pickWord rf.x1 s_x1, x2 := pickWord rf.x2 s_x2, x3 := pickWord rf.x3 s_x3, x4 := pickWord rf.x4 s_x4, x5 := pickWord rf.x5 s_x5, x6 := pickWord rf.x6 s_x6, x7 := pickWord rf.x7 s_x7, x8 := pickWord rf.x8 s_x8, x9 := pickWord rf.x9 s_x9, x10 := pickWord rf.x10 s_x10, x11 := pickWord rf.x11 s_x11, x12 := pickWord rf.x12 s_x12, x13 := pickWord rf.x13 s_x13, x14 := pickWord rf.x14 s_x14, x15 := pickWord rf.x15 s_x15, x16 := pickWord rf.x16 s_x16, x17 := pickWord rf.x17 s_x17, x18 := pickWord rf.x18 s_x18, x19 := pickWord rf.x19 s_x19, x20 := pickWord rf.x20 s_x20, x21 := pickWord rf.x21 s_x21, x22 := pickWord rf.x22 s_x22, x23 := pickWord rf.x23 s_x23, x24 := pickWord rf.x24 s_x24, x25 := pickWord rf.x25 s_x25, x26 := pickWord rf.x26 s_x26, x27 := pickWord rf.x27 s_x27, x28 := pickWord rf.x28 s_x28, x29 := pickWord rf.x29 s_x29, x30 := pickWord rf.x30 s_x30, sp := pickWord rf.sp s_sp, pc := pickWord rf.pc s_pc, pstate := pickWord rf.pstate s_pstate, tpidr := pickWord rf.tpidr s_tpidr, faultIp := pickWord rf.faultIp s_faultIp, tpidrro := pickWord rf.tpidrro s_tpidrro }
 
 theorem RegisterFile.overwriteWith_eq (src rf : RegisterFile) :
     RegisterFile.overwriteWith src rf = src := by
@@ -2205,10 +2237,10 @@ theorem writeReg_eq_ofWords (rf : RegisterFile) (r : RegName) (v : UInt64) :
 theorem word_writeReg (rf : RegisterFile) (r : RegName) (v : UInt64) (i : Nat) :
     (writeReg rf r v).word i = if i = r.val ∧ r.val < 31 then v else rf.word i := by
   rw [writeReg_eq_ofWords]
-  by_cases hi : i < Kernel.Architecture.trapFrameWordCount
+  by_cases hi : i < Kernel.Architecture.contextWordCount
   · exact RegisterFile.word_ofWords _ i hi
   · have hr : ¬ (i = r.val ∧ r.val < 31) := by
-      unfold Kernel.Architecture.trapFrameWordCount at hi; omega
+      unfold Kernel.Architecture.contextWordCount at hi; omega
     rw [RegisterFile.word_of_ge _ i hi, ite_eq_right hr, RegisterFile.word_of_ge _ i hi]
 
 /-- Writing a register the value it already holds is the identity (WS-ZA). -/

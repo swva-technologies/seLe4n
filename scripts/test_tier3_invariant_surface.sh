@@ -4547,7 +4547,7 @@ run_check "INVARIANT" rg -n -U 'let _ticket = acquire_kernel_entry\(core_id\);\n
 run_check "INVARIANT" rg -n -U '    let out = f\(\);\n(    #\[cfg\(all\(feature = "smp_exercisers", feature = "hw_target"\)\)\]\n    state_exclusive::check\(core_id\);\n)?([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::note_locked_entry\(core_id\);\n    release_kernel_entry\(\);\n    out\n\}' rust/sele4n-hal/src/kernel_entry.rs
 run_check "INVARIANT" rg -n -U 'pub fn note_locked_entry_in\(epochs: &CoreEpochs, core: usize\) \{\n    if let Some\(epoch\) = epochs\.get\(core\) \{\n        epoch\.fetch_add\(1, Ordering::Release\);' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n -U 'StallOutcome::NotAtUser \| crate::remote_stall::StallOutcome::Left\n        \) \{\n            crate::remote_stall::record_pending_save\(executing as usize, core_id as usize\);' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n    let waited = crate::remote_stall::await_remote_saves_in\(\n        &crate::remote_stall::SAVE_EPOCH,\n        &crate::remote_stall::PENDING_SAVES,\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_RESTORED\);\n([ \t]*\n)*    let _gate_frame = InFlightFrame::publish_in\(in_flight_frames\(\), core as usize, frame\);\n([ \t]*\n)*    let waited = crate::remote_stall::await_remote_saves_in\(\n        &crate::remote_stall::SAVE_EPOCH,\n        &crate::remote_stall::PENDING_SAVES,\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -U '    loop \{\n([ \t]*(//[^\n]*)?\n)*        if requested\n            \.get\(core\)\n            \.is_some_and\(\|r\| r\.load\(Ordering::SeqCst\)\)\n        \{\n            serve_request\(core\);\n        \}\n        if saves_met\(epochs, row\) \{' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n 'cargo test -p sele4n-hal --lib remote_stall::loom_model -- --test-threads=1' scripts/test_loom_remote_stall.sh
 run_check "INVARIANT" rg -n '^noncomputable def stallsOn \(decided : SeLe4n\.WordVec numCores\) \(e : CoreId\)' SeLe4n/Kernel/Concurrency/Runtime.lean
@@ -5519,8 +5519,8 @@ run_check "INVARIANT" rg -n '^          \(Architecture\.saveCapturedTrapFrame st
 run_check "INVARIANT" rg -n '^theorem saveTrapFrameOnCore_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TrapFrameSaveInvariant.lean
 run_check "INVARIANT" rg -n '^theorem saveTrapFrameOnCore_contextMatchesCurrentOnCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TrapFrameSaveInvariant.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Architecture\.TrapFrameSaveInvariant$' SeLe4n.lean
-run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);\n    let esr = frame\.esr_el1;\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);$' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_irq_per_core\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);$' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    let esr = frame\.esr_el1;\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(if \(esr >> 26\) & 0x3f == ESR_EC_SVC64 \{\n        crate::remote_stall::FRAME_KIND_SYSCALL\n    \} else \{\n        crate::remote_stall::FRAME_KIND_EXCEPTION\n    \}\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_irq_per_core\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_EXCEPTION\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n 'switching away then saves every register the thread trapped with' tests/SmpSwitchToThreadSuite.lean
 # WS-BP BP7.4 (v0.36.17): the caller's result is staged where a switch saves
 # from, before the local reschedule (WS-SX SX36.2: after the drop of a caller
@@ -5974,7 +5974,7 @@ run_check "INVARIANT" rg -n '^  let frame ← Platform\.FFI\.ffiTrapContext$' Se
 # way and the in-flight object's type keeps it out of the state.
 run_check "INVARIANT" rg -n '^opaque ffiTrapContext : BaseIO \(Option Kernel\.Architecture\.InFlightContext\)$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^opaque ffiRestoreStageContext : \(@& SeLe4n\.RegisterFile\) → BaseIO Unit$' SeLe4n/Platform/FFI.lean
-run_negative_check "INVARIANT" rg -n 'for i in \[0:SeLe4n\.Kernel\.Architecture\.trapFrameWordCount\]' SeLe4n/Platform/FFI.lean
+run_negative_check "INVARIANT" rg -n 'for i in \[0:SeLe4n\.Kernel\.Architecture\.contextWordCount\]' SeLe4n/Platform/FFI.lean
 # PR #887 review round 3, the review of the round-2 head.  (5) A not-ready
 # core that takes an EL0 abort halts — a frame would be `eret`ed back into the
 # abort — and the fallback frame is host-only; the relation is pinned in
@@ -9797,18 +9797,32 @@ run_negative_check "INVARIANT" rg -n '^gate test_qemu_smp_per_core_stats\.sh$' s
 # the register's name.
 run_check "INVARIANT" rg -n -U 'mrs\s+x0, tpidr_el0\n\s+str\s+x0, \[sp, #288\]' rust/sele4n-hal/src/trap.S
 run_check "INVARIANT" rg -n -U 'ldr\s+x0, \[sp, #288\]\n\s+msr\s+tpidr_el0, x0' rust/sele4n-hal/src/trap.S
-run_check "INVARIANT" rg -n 'sub\s+sp, sp, #304$' rust/sele4n-hal/src/trap.S
-run_check "INVARIANT" rg -n 'add\s+sp, sp, #304$' rust/sele4n-hal/src/trap.S
-run_negative_check "INVARIANT" rg -n '(sub|add)\s+sp, sp, #288$' rust/sele4n-hal/src/trap.S
+run_check "INVARIANT" rg -n 'sub\s+sp, sp, #320$' rust/sele4n-hal/src/trap.S
+run_check "INVARIANT" rg -n 'add\s+sp, sp, #320$' rust/sele4n-hal/src/trap.S
+run_negative_check "INVARIANT" rg -n '(sub|add)\s+sp, sp, #(288|304)$' rust/sele4n-hal/src/trap.S
+# WS-SX SX74.1: TPIDRRO_EL0 is word 36, saved and restored at the frame slot
+# 304; FaultIP is word 35, the frame slot 296 the entry writes from ELR_EL1 and
+# the SVC arm rewinds to the SVC itself.
+run_check "INVARIANT" rg -n -U 'mrs\s+x0, tpidrro_el0\n\s+str\s+x0, \[sp, #304\]' rust/sele4n-hal/src/trap.S
+run_check "INVARIANT" rg -n -U 'ldr\s+x0, \[sp, #304\]\n\s+msr\s+tpidrro_el0, x0' rust/sele4n-hal/src/trap.S
+run_check "INVARIANT" rg -n -U 'mrs\s+x0, elr_el1\n\s+str\s+x0, \[sp, #256\]\n\s+str\s+x0, \[sp, #296\]' rust/sele4n-hal/src/trap.S
+run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, fault_ip) == 296);' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidrro_el0) == 304);' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -F -- 'words[35] = frame.fault_ip;' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -F -- 'words[36] = frame.tpidrro_el0;' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -F -- 'frame.fault_ip = frame.elr_el1.wrapping_sub(4);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidr_el0) == 288);' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n -F -- 'pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 35;' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -F -- 'pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 37;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[34] = frame.tpidr_el0;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'frame.tpidr_el0 = word(34);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'frame.tpidr_el0 = 0;' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n '^def Kernel\.Architecture\.trapFrameWordCount : Nat := 35$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^def Kernel\.Architecture\.contextWordCount : Nat := 37$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def Kernel\.Architecture\.trapFrameTpidrWord : Nat := 34$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^  \| 34 => rf\.tpidr$' SeLe4n/Machine.lean
-run_check "INVARIANT" rg -n -U '^  tpidr : UInt64 := 0\n  deriving DecidableEq, Inhabited$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  tpidr : UInt64 := 0$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n -U '^  tpidrro : UInt64 := 0\n  deriving DecidableEq, Inhabited$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  \| 35 => rf\.faultIp$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  \| 36 => rf\.tpidrro$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n -F -- 'the incoming thread resumes with its own thread pointer, not the outgoing thread' tests/SmpSwitchToThreadSuite.lean
 #
 # The four controls EL0 could reach with no save and no trap — the preemption

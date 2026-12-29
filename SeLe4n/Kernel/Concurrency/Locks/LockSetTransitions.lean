@@ -4283,6 +4283,11 @@ noncomputable def permittedKinds (sid : SyscallId) : List LockKind :=
   -- GetAddress reads the frame and writes the caller.
   | .pageGetAddress =>
       [.tcb, .cnode, .page]
+  -- WS-SX SX74.1: the register operations write the target thread (or the
+  -- bank of the core holding it), the caller's reply registers and IPC
+  -- buffer, and, through the optional suspend and restart, what those write.
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters =>
+      [.tcb, .cnode, .page, .endpoint, .notification, .schedContext, .reply, .objStore]
   -- `Page_Unmap` reads the frame its capability names and clears that
   -- capability's mapping record.
   | .vspaceUnmap =>
@@ -4465,6 +4470,12 @@ noncomputable def declaresStaticLockFootprint : SyscallId → Bool
   -- declared (`schedLockSetForSyscall`), and that footprint holds the
   -- object-store write lock, which covers every object it writes.
   | .yield => false
+  -- **WS-SX SX74.1**: the register operations run seL4's `suspend` and
+  -- `restart` as their flags ask, whose footprints are resolved on the state
+  -- each runs on (the suspend's on the pre-state, the restart's after it), and
+  -- they write the bank of whichever core holds the target.  No static
+  -- footprint names that set; the kernel lock serialises them.
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
   | .send | .receive | .call | .reply | .replyRecv
   | .notificationSignal | .notificationWait
   | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .mintReplyCap
@@ -4480,15 +4491,18 @@ noncomputable def declaresStaticLockFootprint : SyscallId → Bool
   | .tcbBindNotification | .tcbUnbindNotification | .asidPoolAssign | .asidControlMakePool
   | .declassify | .declassifySignal | .auditRead | .auditDrain => true
 
-/-- **The exemption is exactly two arms**, each an unbounded state-discovered
-walk — `.cspaceRevoke`'s derivation tree and `.yield`'s timeouts with the
-inheritance chains they release — so a third undeclared syscall is a decision
-somebody has to write down rather than a number that quietly moves.  The untyped
+/-- **The exemption is exactly five arms**: two unbounded state-discovered
+walks — `.cspaceRevoke`'s derivation tree and `.yield`'s timeouts with the
+inheritance chains they release — and the three register operations (WS-SX
+SX74.1), whose suspend and restart resolve their footprints on states the
+operation itself produces.  A sixth undeclared syscall is a decision somebody
+has to write down rather than a number that quietly moves.  The untyped
 reset left the exemption in WS-ZA ZA5.4, when it became seL4's one free-index
 write, and the model in WS-SX SX7.1, when the carve took it over. -/
 theorem declaresStaticLockFootprint_false_iff (sid : SyscallId) :
     declaresStaticLockFootprint sid = false ↔
-      sid = .cspaceRevoke ∨ sid = .yield := by
+      sid = .cspaceRevoke ∨ sid = .yield ∨ sid = .tcbReadRegisters ∨
+        sid = .tcbWriteRegisters ∨ sid = .tcbCopyRegisters := by
   cases sid <;> simp [declaresStaticLockFootprint]
 
 /-- WS-SM SM3.B.4 (PR #873 round 6): **the kind inventory admits any target.**

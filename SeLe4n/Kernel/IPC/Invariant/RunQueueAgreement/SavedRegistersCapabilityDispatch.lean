@@ -1373,6 +1373,321 @@ theorem tcbRestart_savedRegsKeptOffCore {e : CoreId} {st st' : SystemState}
       · cases h
         exact savedRegsKeptOffCore_refl e st
 
+/-! ### The register operations (WS-SX SX74.1) -/
+
+/-- A thread no other core holds (the register operations' `heldElsewhere`
+check) is free off the executing core. -/
+theorem offCoreFree_of_heldElsewhere_false {st : SystemState} {e : CoreId} {t : SeLe4n.ThreadId}
+    (h : Lifecycle.TcbRegisters.heldElsewhere st e t = false) : offCoreFree e st t := by
+  intro d hd
+  have key : ∀ cs : List CoreId, d ∈ cs →
+      Lifecycle.TcbRegisters.heldElsewhereOver st e t cs = false →
+      SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get d) t = false ∧
+      SeLe4n.ThreadId.linkIs (st.machine.residentCode.get d) t = false := by
+    intro cs
+    induction cs with
+    | nil => intro hm; cases hm
+    | cons x xs ih =>
+      intro hm hh
+      simp only [Lifecycle.TcbRegisters.heldElsewhereOver, Bool.or_eq_false_iff] at hh
+      rcases List.mem_cons.mp hm with rfl | hm
+      · have hne : (d != e) = true := by simpa [bne_iff_ne] using hd
+        simp only [hne, Bool.true_and, Bool.or_eq_false_iff] at hh
+        exact hh.1
+      · exact ih hm hh.2
+  obtain ⟨h1, h2⟩ := key _ (Concurrency.mem_allCores d) h
+  refine ⟨fun hc => ?_, fun hr => ?_⟩
+  · unfold SchedulerState.currentOnCore at hc
+    rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at hc
+    rw [hc] at h1; cases h1
+  · unfold MachineState.residentOnCore at hr
+    rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at hr
+    rw [hr] at h2; cases h2
+
+/-- **The restart's cancel writes its target alone** (with no premise on why). -/
+theorem restartCancel_savedRegsKeptExcept {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {tcb : TCB} (hInv : st.objects.invExt) :
+    savedRegsKeptExcept (· = vtid.val) st (Lifecycle.Suspend.restartCancel st vtid tcb) := by
+  have hK1 : savedRegsKeptExcept (· = vtid.val) st
+      (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+    by_cases hS : tcb.ipcState = .ready
+    · refine savedRegsKeptExcept.of_objects_eq ?_
+      simp only [Lifecycle.Suspend.cancelIpcKeepingContexts, Lifecycle.Suspend.cutCancelledCallerHead,
+        Lifecycle.Suspend.cancelIpcBlocking, hS]
+    · exact (savedRegsKeptExcept.of_map
+        (cutCancelledCallerHead_getTcb?_map st tcb TCB.registerContext (fun _ => rfl) hInv)).trans
+        (cancelIpcBlocking_savedRegsKeptExcept _ vtid.val tcb
+          (Lifecycle.Suspend.cutCancelledCallerHead_preserves_objects_invExt st tcb hInv))
+  have h1Inv := (cancelIpcKeepingContexts_stepCovers (otherCore (⟨0, by decide⟩ : CoreId)) st
+    vtid.val tcb hInv).2
+  unfold Lifecycle.Suspend.restartCancel
+  generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at hK1 h1Inv ⊢
+  have h5Inv : (Lifecycle.Suspend.clearPendingStateValid s2 vtid).objects.invExt :=
+    SystemState.updateTcb_preserves_objects_invExt _ _ _ h1Inv
+  exact hK1.trans ((show savedRegsKeptExcept _ s2 (Lifecycle.Suspend.clearPendingStateValid s2 vtid) from
+      .updateTcb _ vtid.val _ h1Inv (fun _ => rfl)).trans
+      (.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h5Inv (fun _ => rfl)))
+
+/-- **A scheduling point keeps the core's current thread free at `base` or
+matched by the bank**: a match is kept; off a match, the point keeps the
+current thread (free, being unmatched), clears it, or switches to a thread
+whose context it restores. -/
+theorem handleRescheduleSgiOnCore_currentFreeOrMatched {e : CoreId} {base s s' : SystemState}
+    (hInv : s.objects.invExt) (hQ : currentFreeOrMatched e base s)
+    (h : handleRescheduleSgiOnCore s e = .ok s') : currentFreeOrMatched e base s' := by
+  by_cases hM : contextMatchesCurrentOnCore s e
+  · exact fun _ _ => .inr (handleRescheduleSgiOnCore_preserves_contextMatchesCurrentOnCore s e s'
+      hInv hM h)
+  have hF := hQ.free_of_not_match hM
+  intro t ht
+  suffices H : s.scheduler.currentOnCore e = some t ∨ contextMatchesCurrentOnCore s' e by
+    rcases H with H | H
+    · exact .inl (hF t H)
+    · exact .inr H
+  unfold handleRescheduleSgiOnCore at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+      simp [parkUnfundedHeadOnCore_currentOnCore, dropCurrentOnCore_currentOnCore_self] at ht
+    · cases h
+      left; simpa [parkUnfundedHeadOnCore_currentOnCore] using ht
+  · rename_i tid _
+    split at h
+    · split at h
+      · rename_i sSw hSw
+        cases h
+        simp only [SystemState.clearReschedulePendingOnCore, SchedulerState.clearReschedulePendingOnCore_currentOnCore] at ht
+        have hc := switchToThreadOnCore_sets_current_norm s e tid sSw hSw
+        rcases SeLe4n.ThreadId.linkNorm_some_cases tid with n | n <;> rw [n] at hc
+        · rw [hc] at ht; cases ht
+        rw [hc] at ht; cases ht
+        by_cases hself : s.scheduler.currentOnCore e = some t
+        · exact .inl hself
+        · right
+          have hPre : ∃ tidTcb, s.getTcb? t = some tidTcb := by
+            cases hTcb : s.getTcb? t with
+            | none => simp [switchToThreadOnCore, hTcb] at hSw
+            | some x => exact ⟨x, rfl⟩
+          obtain ⟨tidTcb, hTcb⟩ := hPre
+          obtain ⟨t', hgt, hE⟩ := switchToThreadOnCore_getTcb?_incoming s e t sSw tidTcb hTcb hInv hSw
+          have hR := switchToThreadOnCore_machine_regsOnCore_self s e t sSw tidTcb hTcb hInv hself hSw
+          unfold contextMatchesCurrentOnCore
+          simp only [SystemState.clearReschedulePendingOnCore, SchedulerState.clearReschedulePendingOnCore_currentOnCore, hc]
+          show (match (sSw.clearReschedulePendingOnCore e).getTcb? t with
+            | some tcb => ((sSw.clearReschedulePendingOnCore e).machine.regsOnCore e == tcb.registerContext) = true
+            | none => True)
+          have : (sSw.clearReschedulePendingOnCore e).getTcb? t = sSw.getTcb? t := rfl
+          rw [this, hgt]
+          show (sSw.machine.regsOnCore e == t'.registerContext) = true
+          rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hE, hR]
+          exact RegisterFile.beq_self _
+      · split at h
+        · cases h
+          simp [parkUnfundedHeadOnCore_currentOnCore, dropCurrentOnCore_currentOnCore_self] at ht
+        · cases h
+          left; simpa [parkUnfundedHeadOnCore_currentOnCore] using ht
+    · cases h
+      left; simpa [SystemState.clearReschedulePendingOnCore] using ht
+
+/-- **The restart writes only threads free at `base`**, given its target is
+and the core's current thread is free there or matched by the bank: the cancel
+and the fault retire write the target, and the resume's scheduling point the
+core's current thread. -/
+theorem restartThreadOnCore_savedRegsWrittenFree {e : CoreId} {base st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    (hInv : st.objects.invExt) (hV : offCoreFree e base vtid.val)
+    (hQ : currentFreeOrMatched e base st)
+    (h : Lifecycle.Suspend.restartThreadOnCore st vtid e = .ok (st', sgi?)) :
+    savedRegsWrittenFree e base st st' := by
+  have retire : ∀ s : SystemState, s.objects.invExt → currentFreeOrMatched e base s →
+      savedRegsWrittenFree e base s (retirePendingFaultForResume s vtid.val) ∧
+      currentFreeOrMatched e base (retirePendingFaultForResume s vtid.val) := fun s hs hQs => by
+    have W : savedRegsWrittenFree e base s (retirePendingFaultForResume s vtid.val) := fun t => by
+      by_cases hNe : t = vtid.val
+      · rw [hNe]; exact .inr hV
+      · exact .inl (retirePendingFaultForResume_savedRegs_ne hs hNe)
+    have hSch := retirePendingFaultForResume_scheduler_eq s vtid.val
+    have hMach := retirePendingFaultForResume_machine s vtid.val
+    exact ⟨W, hQs.of_frame (fun t ht => by rw [hSch] at ht; exact ht) (by rw [hMach]) W⟩
+  unfold Lifecycle.Suspend.restartThreadOnCore at h
+  split at h
+  · cases h
+  · rename_i tcb hT
+    split at h
+    · obtain ⟨W2, Q2⟩ := retire st hInv hQ
+      have hInv2 := retirePendingFaultForResume_preserves_objects_invExt st vtid.val hInv
+      obtain ⟨_, P2⟩ := resumeThreadOnCore_schedPointPrefix (base := base) hInv2 h
+      exact W2.trans (P2.writtenFree_of_freeOrMatched Q2)
+    · split at h
+      · dsimp only [] at h
+        have C1 := restartCancel_stepCovers e st vtid tcb hInv
+        have W1 : savedRegsWrittenFree e base st (Lifecycle.Suspend.restartCancel st vtid tcb) :=
+          .of_kept (restartCancel_savedRegsKeptExcept hInv) (fun _ ht => ht ▸ hV)
+        have hK1 : currentKeptOnCore e st (Lifecycle.Suspend.restartCancel st vtid tcb) :=
+          .of_stepCovers fun e' => (restartCancel_stepCovers e' st vtid tcb hInv).1
+        have hB1 : (Lifecycle.Suspend.restartCancel st vtid tcb).machine.regsOnCore e =
+            st.machine.regsOnCore e :=
+          (restartCancel_stepCovers (otherCore e) st vtid tcb hInv).1.banksKept e (ne_otherCore e)
+        have Q1 := hQ.of_frame hK1 hB1 W1
+        generalize Lifecycle.Suspend.restartCancel st vtid tcb = st1 at h C1 W1 Q1
+        obtain ⟨W2, Q2⟩ := retire st1 C1.2 Q1
+        have hInv2 := retirePendingFaultForResume_preserves_objects_invExt st1 vtid.val C1.2
+        split at h
+        · rename_i r hRes
+          cases h
+          obtain ⟨_, P2⟩ := resumeThreadOnCore_schedPointPrefix (base := base) hInv2 hRes
+          exact W1.trans (W2.trans (P2.writtenFree_of_freeOrMatched Q2))
+        · cases h
+          exact W1.trans W2
+      · cases h
+        exact .refl _
+
+/-- The optional suspend of a register operation writes only threads free at
+the entry's start, and leaves the core's current thread free there or matched. -/
+theorem suspendIf_savedRegsWrittenFree (b : Bool) {e : CoreId} {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} (hInv : st.objects.invExt) (hU : currentsUnique st)
+    (hN : st.currentNotResidentElsewhere) (hB : blockedCurrentNowhere st)
+    (hBN : st.blockedNotResident) :
+    savedRegsWrittenFree e st st (Lifecycle.TcbRegisters.suspendIf b st vtid e) ∧
+    currentFreeOrMatched e st (Lifecycle.TcbRegisters.suspendIf b st vtid e) := by
+  have hQ0 : currentFreeOrMatched e st st := fun t ht => .inl (offCoreFree_of_currentOn hU hN t ht)
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid e with
+    | error _ => exact ⟨.refl _, hQ0⟩
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      dsimp only
+      obtain ⟨s, P⟩ := suspendThreadOnCore_schedPointPrefix hInv hB hBN hSus
+      refine ⟨P.writtenFree (offCoreFree_of_currentOn hU hN), ?_⟩
+      have Qs := hQ0.of_frame P.current P.bank (P.writes e)
+      rcases P.point with rfl | hP
+      · exact Qs
+      · exact handleRescheduleSgiOnCore_currentFreeOrMatched P.inv Qs hP
+  · exact ⟨.refl _, hQ0⟩
+
+/-- ...and so does the optional restart, of a target free at `base`. -/
+theorem restartIf_savedRegsWrittenFree (b : Bool) {e : CoreId} {base st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} (hInv : st.objects.invExt) (hV : offCoreFree e base vtid.val)
+    (hQ : currentFreeOrMatched e base st) :
+    savedRegsWrittenFree e base st (Lifecycle.TcbRegisters.restartIf b st vtid e) := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid e with
+    | error _ => exact .refl _
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact restartThreadOnCore_savedRegsWrittenFree hInv hV hQ hRes
+  · exact .refl _
+
+/-- A saved-register write of a thread free at `base`. -/
+theorem writeContext_savedRegsWrittenFree {e : CoreId} {base st : SystemState}
+    {tid : SeLe4n.ThreadId} (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
+    (hInv : st.objects.invExt) (hV : offCoreFree e base tid) :
+    savedRegsWrittenFree e base st (Lifecycle.TcbRegisters.writeContext st tid f) :=
+  .of_kept (W := (· = tid)) (.updateTcb_written _ tid _ hInv rfl) (fun _ ht => ht ▸ hV)
+
+/-- **The three register operations write only threads free at the entry's
+start**: the caller's reply, a target no other core holds (`heldElsewhere`), and
+the threads their suspend and restart write. -/
+theorem readRegistersOnCore_savedRegsWrittenFree {vtid : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.ReadRegistersArgs} {e : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hU : currentsUnique st) (hN : st.currentNotResidentElsewhere)
+    (hB : blockedCurrentNowhere st) (hBN : st.blockedNotResident)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args e st = .ok st') :
+    savedRegsWrittenFree e st st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  rename_i caller hCur
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  have W1 := (suspendIf_savedRegsWrittenFree args.suspendSource (vtid := vtid) (e := e) hInv hU hN
+    hB hBN).1
+  have hI1 := Lifecycle.TcbRegisters.suspendIf_objects_invExt args.suspendSource st vtid e hInv
+  refine W1.trans (.of_kept (W := (· = caller)) ?_
+    (fun _ ht => ht ▸ offCoreFree_of_currentOn hU hN caller hCur))
+  generalize Lifecycle.TcbRegisters.suspendIf args.suspendSource st vtid e = s at hI1 ⊢
+  generalize Lifecycle.TcbRegisters.contextOf s vtid.val = src
+  rcases Lifecycle.TcbRegisters.readRegistersReply_cases_writes s caller src args.count.toNat with
+    r | ⟨t, g, -, r⟩
+  · rw [r]; exact .refl _
+  · rw [r]
+    exact (savedRegsKeptExcept.of_objects_eq (Architecture.recordPhysicalWrites_objects _ _)).trans
+      (.updateTcb_written _ caller _
+        (by rw [Architecture.recordPhysicalWrites_objects]; exact hI1) rfl)
+
+theorem writeRegistersOnCore_savedRegsWrittenFree {vtid : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.WriteRegistersArgs} {e : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hU : currentsUnique st) (hN : st.currentNotResidentElsewhere)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args e st = .ok st') :
+    savedRegsWrittenFree e st st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  rename_i hHeld
+  cases h
+  have hV := offCoreFree_of_heldElsewhere_false (by simpa using hHeld)
+  have hQ0 : currentFreeOrMatched e st st := fun t ht => .inl (offCoreFree_of_currentOn hU hN t ht)
+  rename_i _ caller _ _ _ _ _
+  have W1 := writeContext_savedRegsWrittenFree (e := e) (base := st) (tid := vtid.val)
+    (fun rf => Architecture.UserContext.writeUserRegisters rf args.count.toNat
+      fun i => Lifecycle.TcbRegisters.messageWordOf st caller (i + 2)) hInv hV
+  exact W1.trans (restartIf_savedRegsWrittenFree _
+    (Lifecycle.TcbRegisters.writeContext_objects_invExt _ _ _ hInv) hV
+    (currentFreeOrMatched.of_frame (s0 := st)
+      (fun _ ht => by
+        unfold Lifecycle.TcbRegisters.writeContext at ht
+        rwa [SystemState.updateTcb_scheduler] at ht)
+      (by unfold Lifecycle.TcbRegisters.writeContext; rw [SystemState.updateTcb_machine]) W1 hQ0))
+
+theorem copyRegistersOnCore_savedRegsWrittenFree {dest src : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.CopyRegistersArgs} {e : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hU : currentsUnique st) (hN : st.currentNotResidentElsewhere)
+    (hB : blockedCurrentNowhere st) (hBN : st.blockedNotResident)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args e st = .ok st') :
+    savedRegsWrittenFree e st st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  rename_i hHeld
+  cases h
+  have hHeld' : Lifecycle.TcbRegisters.heldElsewhere st e src.val = false ∧
+      Lifecycle.TcbRegisters.heldElsewhere st e dest.val = false := by
+    simpa [Bool.or_eq_false_iff] using hHeld
+  have hVd := offCoreFree_of_heldElsewhere_false hHeld'.2
+  obtain ⟨W1, Q1⟩ := suspendIf_savedRegsWrittenFree args.suspendSource (vtid := src) (e := e)
+    hInv hU hN hB hBN
+  have hI1 := Lifecycle.TcbRegisters.suspendIf_objects_invExt args.suspendSource st src e hInv
+  generalize Lifecycle.TcbRegisters.suspendIf args.suspendSource st src e = s1 at W1 Q1 hI1
+  have W2 := restartIf_savedRegsWrittenFree args.resumeTarget (vtid := dest) hI1 hVd Q1
+  have hI2 := Lifecycle.TcbRegisters.restartIf_objects_invExt args.resumeTarget s1 dest e hI1
+  generalize Lifecycle.TcbRegisters.restartIf args.resumeTarget s1 dest e = s2 at W2 hI2
+  have WB : savedRegsWrittenFree e st s2 (Lifecycle.TcbRegisters.writeRunningBank s2 e dest.val
+      fun rf => Architecture.UserContext.copyUserRegisters
+        (Lifecycle.TcbRegisters.contextOf s2 src.val) rf args.transferFrame args.transferInteger) :=
+    .of_kept (W := fun _ => False)
+      (savedRegsKeptExcept.of_objects_eq (Lifecycle.TcbRegisters.writeRunningBank_objects _ _ _ _))
+      (fun _ h => h.elim)
+  have hI3 : (Lifecycle.TcbRegisters.writeRunningBank s2 e dest.val
+      fun rf => Architecture.UserContext.copyUserRegisters
+        (Lifecycle.TcbRegisters.contextOf s2 src.val) rf args.transferFrame
+          args.transferInteger).objects.invExt := by
+    rw [Lifecycle.TcbRegisters.writeRunningBank_objects]; exact hI2
+  have W3 := writeContext_savedRegsWrittenFree (tid := dest.val) (e := e) (base := st)
+    (fun rf => Architecture.UserContext.copyUserRegisters
+      (Lifecycle.TcbRegisters.contextOf s2 src.val) rf args.transferFrame args.transferInteger)
+    hI3 hVd
+  refine (W1.trans W2).trans (WB.trans (W3.trans ?_))
+  split
+  · exact .of_kept (W := fun _ => False) (savedRegsKeptExcept.of_objects_eq rfl) (fun _ h => h.elim)
+  · exact .refl _
+
 /-! ### The space change -/
 
 /-- The thread-slot store keeps the scheduler. -/
@@ -1721,4 +2036,9 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
         | exact hW (setMCPriorityOnCore_savedRegsWrittenFree hInv hU hN hS)
         | exact hX (setThreadCpuAffinityWithMigration_savedRegsKeptExcept hInv hS)
         | exact setIPCBufferOp_savedRegsKeptOffCore hInv hS
-        | exact copyThreadSpacesZombie_savedRegsKeptOffCore B hB hS)
+        | exact copyThreadSpacesZombie_savedRegsKeptOffCore B hB hS
+        | exact hW (readRegistersOnCore_savedRegsWrittenFree hInv hU hN P.toEntryPremises.blocked
+            hBNR hS)
+        | exact hW (writeRegistersOnCore_savedRegsWrittenFree hInv hU hN hS)
+        | exact hW (copyRegistersOnCore_savedRegsWrittenFree hInv hU hN P.toEntryPremises.blocked
+            hBNR hS))

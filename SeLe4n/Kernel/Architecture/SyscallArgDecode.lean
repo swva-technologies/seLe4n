@@ -100,6 +100,14 @@ counterparts, and their checks:
   the root, `pageCleanData`, `pageInvalidateData`, `pageCleanInvalidateData`,
   `pageUnifyInstruction` on the frame (`decodeCacheFlushArgs`);
   `pageGetAddress` reads no word;
+* the register operations (WS-SX SX74.1, `decodeTCBInvocation`):
+  `tcbReadRegisters` 2 (`decodeReadRegisters`, `length < 2`: the flags and the
+  count, the count refused `.rangeError 1 36` outside `[1, 36]`),
+  `tcbWriteRegisters` 2 (`decodeWriteRegisters`, `length < 2`: the flags and
+  the count, refused `.truncatedMessage` when fewer than the count follow),
+  `tcbCopyRegisters` 1 (`decodeCopyRegisters`, `length < 1`: the flags; the
+  source thread is extra capability 0, a missing one refused
+  `.truncatedMessage` in the same check);
 * `pageTableMap` 2 (`decodeARMPageTableInvocation`, `length < 2`: the address
   and the attributes word; the address space is extra capability 0, a missing
   one refused `.truncatedMessage` in the same check);
@@ -141,7 +149,8 @@ def truncationMinimum : SyscallId → Nat
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction => 2
-  | .cspaceDelete | .cspaceRevoke
+  | .tcbReadRegisters | .tcbWriteRegisters => 2
+  | .cspaceDelete | .cspaceRevoke | .tcbCopyRegisters
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
   | .auditDrain => 1
   | .schedContextConfigure | .cspaceCopy => 5
@@ -479,6 +488,32 @@ structure CacheFlushArgs where
   start : UInt64
   stop  : UInt64
 
+/-- WS-SX SX74.1: `seL4_TCB_ReadRegisters`'s arguments — MR0 the flags (bit 0
+    suspends the source first), MR1 the number of registers read. -/
+structure ReadRegistersArgs where
+  suspendSource : Bool
+  count : UInt8
+
+/-- WS-SX SX74.1: `seL4_TCB_WriteRegisters`'s arguments — MR0 the flags (bit 0
+    resumes the target after), MR1 the number of registers written, clamped
+    to the 36 there are; the values are the message words after them, read by
+    the arm. -/
+structure WriteRegistersArgs where
+  resumeTarget : Bool
+  count : UInt8
+
+/-- WS-SX SX74.1: `seL4_TCB_CopyRegisters`'s flags (MR0): bit 0 suspends the
+    source, bit 1 resumes the target, bit 2 copies the frame registers, bit 3
+    the general-purpose ones.  The source is extra capability 0. -/
+structure CopyRegistersArgs where
+  suspendSource : Bool
+  resumeTarget : Bool
+  transferFrame : Bool
+  transferInteger : Bool
+
+/-- The flag bit `b` of a word. -/
+@[inline] def flagBit (w : UInt64) (b : UInt64) : Bool := (w >>> b) &&& 1 == 1
+
 -- ============================================================================
 -- CSpace decode functions
 -- ============================================================================
@@ -610,6 +645,46 @@ noncomputable def decodeCacheFlushArgs (decoded : SyscallDecodeResult)
   let r0 ← requireMsgReg decoded.msgRegs 0
   let r1 ← requireMsgReg decoded.msgRegs 1
   pure { start := r0.word, stop := r1.word }
+
+/-- **WS-SX SX74.1**: decode `ReadRegisters`'s flags and count
+    (`decodeReadRegisters`): a count outside `[1, n_frameRegisters +
+    n_gpRegisters]` is `.rangeError 1 36`. -/
+noncomputable def decodeReadRegistersArgs (decoded : SyscallDecodeResult)
+    : Except KernelError ReadRegistersArgs := do
+  requireMessageLength decoded (truncationMinimum .tcbReadRegisters)
+  let r0 ← requireMsgReg decoded.msgRegs 0
+  let r1 ← requireMsgReg decoded.msgRegs 1
+  if r1.word < 1 || 36 < r1.word then .error (.rangeError 1 36)
+  else pure { suspendSource := flagBit r0.word 0, count := r1.word.toUInt8 }
+
+/-- WS-SX SX74.1: a `WriteRegisters` count clamped to the 36 user registers,
+    as a byte. -/
+@[inline] def writeCountOf (w : UInt64) : UInt8 := if w ≤ 36 then w.toUInt8 else 36
+
+/-- **WS-SX SX74.1**: decode `WriteRegisters`'s flags and count
+    (`decodeWriteRegisters`): fewer message words after the two than the count
+    is `.truncatedMessage`, compared on words as seL4 does (`length - 2 < w`;
+    the length is at least the two words, which the message-length check
+    asks).  `msgLen` is the message's length as seL4's
+    `handleInvocation` reads it: clamped to the inline registers when the
+    caller has no IPC buffer (`Lifecycle.TcbRegisters.messageLengthOf`).  The
+    count is checked whole, then clamped to the registers there are, as seL4's
+    `invokeTCB_WriteRegisters` clamps it. -/
+noncomputable def decodeWriteRegistersArgs (decoded : SyscallDecodeResult) (msgLen : Nat)
+    : Except KernelError WriteRegistersArgs := do
+  requireMessageLength decoded (truncationMinimum .tcbWriteRegisters)
+  let r0 ← requireMsgReg decoded.msgRegs 0
+  let r1 ← requireMsgReg decoded.msgRegs 1
+  if msgLen.toUInt64 - 2 < r1.word then .error .truncatedMessage
+  else pure { resumeTarget := flagBit r0.word 0, count := writeCountOf r1.word }
+
+/-- **WS-SX SX74.1**: decode `CopyRegisters`'s flags (`decodeCopyRegisters`). -/
+noncomputable def decodeCopyRegistersArgs (decoded : SyscallDecodeResult)
+    : Except KernelError CopyRegistersArgs := do
+  requireMessageLength decoded (truncationMinimum .tcbCopyRegisters)
+  let r0 ← requireMsgReg decoded.msgRegs 0
+  pure { suspendSource := flagBit r0.word 0, resumeTarget := flagBit r0.word 1,
+         transferFrame := flagBit r0.word 2, transferInteger := flagBit r0.word 3 }
 
 -- ============================================================================
 -- V4-F/M-HW-5: MemoryKind cross-check for VSpace permissions
@@ -1847,6 +1922,30 @@ theorem decodePageMapArgs_eq_by (layout : SyscallRegisterLayout) (regs : Registe
   let r1 ← get 1
   pure { start := r0, stop := r1 }
 
+/-- WS-SX SX74.1: `decodeReadRegistersArgs` from a register reader. -/
+@[inline] def decodeReadRegistersArgsBy (get : MsgRegReader)
+    : Except KernelError ReadRegistersArgs := do
+  let r0 ← get 0
+  let r1 ← get 1
+  if r1 < 1 || 36 < r1 then .error (.rangeError 1 36)
+  else pure { suspendSource := flagBit r0 0, count := r1.toUInt8 }
+
+/-- WS-SX SX74.1: `decodeWriteRegistersArgs` from a register reader, the
+message's length `msgLen` given. -/
+@[inline] def decodeWriteRegistersArgsBy (get : MsgRegReader) (msgLen : Nat)
+    : Except KernelError WriteRegistersArgs := do
+  let r0 ← get 0
+  let r1 ← get 1
+  if msgLen.toUInt64 - 2 < r1 then .error .truncatedMessage
+  else pure { resumeTarget := flagBit r0 0, count := writeCountOf r1 }
+
+/-- WS-SX SX74.1: `decodeCopyRegistersArgs` from a register reader. -/
+@[inline] def decodeCopyRegistersArgsBy (get : MsgRegReader)
+    : Except KernelError CopyRegistersArgs := do
+  let r0 ← get 0
+  pure { suspendSource := flagBit r0 0, resumeTarget := flagBit r0 1,
+         transferFrame := flagBit r0 2, transferInteger := flagBit r0 3 }
+
 theorem decodeCacheFlushArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (decoded : SyscallDecodeResult)
     (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
@@ -1859,6 +1958,49 @@ theorem decodeCacheFlushArgs_eq_by (layout : SyscallRegisterLayout) (regs : Regi
   simp only [requireMsgReg_map_readReg]
   generalize msgRegOfFile layout regs = g
   cases g 0 <;> cases g 1 <;>
+    simp [Except.map, bind, Except.bind, pure, Except.pure]
+
+theorem decodeReadRegistersArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (decoded : SyscallDecodeResult)
+    (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
+    (hLen : truncationMinimum .tcbReadRegisters ≤ decoded.msgInfo.length) :
+    decodeReadRegistersArgs decoded = decodeReadRegistersArgsBy (msgRegOfFile layout regs) := by
+  unfold decodeReadRegistersArgs decodeReadRegistersArgsBy
+  rw [requireMessageLength_of_le hLen]
+  unfold MsgRegsAgreeBelow at h
+  simp (disch := decide) only [h]
+  simp only [requireMsgReg_map_readReg]
+  generalize msgRegOfFile layout regs = g
+  cases g 0 <;> cases g 1 <;>
+    simp [Except.map, bind, Except.bind, pure, Except.pure]
+
+theorem decodeWriteRegistersArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (decoded : SyscallDecodeResult) (msgLen : Nat)
+    (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
+    (hLen : truncationMinimum .tcbWriteRegisters ≤ decoded.msgInfo.length) :
+    decodeWriteRegistersArgs decoded msgLen =
+      decodeWriteRegistersArgsBy (msgRegOfFile layout regs) msgLen := by
+  unfold decodeWriteRegistersArgs decodeWriteRegistersArgsBy
+  rw [requireMessageLength_of_le hLen]
+  unfold MsgRegsAgreeBelow at h
+  simp (disch := decide) only [h]
+  simp only [requireMsgReg_map_readReg]
+  generalize msgRegOfFile layout regs = g
+  cases g 0 <;> cases g 1 <;>
+    simp [Except.map, bind, Except.bind, pure, Except.pure]
+
+theorem decodeCopyRegistersArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (decoded : SyscallDecodeResult)
+    (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
+    (hLen : truncationMinimum .tcbCopyRegisters ≤ decoded.msgInfo.length) :
+    decodeCopyRegistersArgs decoded = decodeCopyRegistersArgsBy (msgRegOfFile layout regs) := by
+  unfold decodeCopyRegistersArgs decodeCopyRegistersArgsBy
+  rw [requireMessageLength_of_le hLen]
+  unfold MsgRegsAgreeBelow at h
+  simp (disch := decide) only [h]
+  simp only [requireMsgReg_map_readReg]
+  generalize msgRegOfFile layout regs = g
+  cases g 0 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure]
 
 /-- WS-ZA ZA5.2: message register `i`'s word for a call whose one overflow word

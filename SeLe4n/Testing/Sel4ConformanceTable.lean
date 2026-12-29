@@ -287,11 +287,11 @@ def sel4LabelRowsCore : List LabelRow := [
     decode := src "decodeReadRegisters" "object/tcb.c" 1001, capType := obj .tcb,
     minLength := 2, extraCaps := 0, returns := .message,
     errors := [truncatedMessage, invalidArgument, rangeError, illegalOperation], blocks := false,
-    status := .absent "SX74.1" },
+    status := .implemented .tcbReadRegisters },
   unitRow 3 "TCBWriteRegisters" (src "decodeWriteRegisters" "object/tcb.c" 1046) (obj .tcb)
-    2 0 [truncatedMessage, invalidArgument, illegalOperation] (.absent "SX74.1"),
+    2 0 [truncatedMessage, invalidArgument, illegalOperation] (.implemented .tcbWriteRegisters),
   unitRow 4 "TCBCopyRegisters" (src "decodeCopyRegisters" "object/tcb.c" 958) (obj .tcb)
-    1 1 [truncatedMessage, invalidArgument, invalidCapability] (.absent "SX74.1"),
+    1 1 [truncatedMessage, invalidArgument, invalidCapability] (.implemented .tcbCopyRegisters),
   unitRow 5 "TCBConfigure" (src "decodeTCBConfigure" "object/tcb.c" 1101) (obj .tcb)
     3 3 [truncatedMessage, illegalOperation, invalidCapability, alignmentError] (.absent "SX75.1"),
   unitRow 6 "TCBSetPriority" (src "decodeSetPriority" "object/tcb.c" 1217) (obj .tcb)
@@ -733,7 +733,13 @@ def sel4RightRows : List RightRow := [
   { op := .pageUnifyInstruction, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1728, sel4 := none,
     status := .seL4 },
   { op := .pageGetAddress, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1813, sel4 := none,
-    status := .seL4 } ]
+    status := .seL4 },
+  { op := .tcbReadRegisters, source := src "decodeReadRegisters" "object/tcb.c" 1001, sel4 := none,
+    status := .hardening .read "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .tcbWriteRegisters, source := src "decodeWriteRegisters" "object/tcb.c" 1046, sel4 := none,
+    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .tcbCopyRegisters, source := src "decodeCopyRegisters" "object/tcb.c" 958, sel4 := none,
+    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" } ]
 
 /-- **The rights table agrees with the kernel**: every syscall has one row, in
 `SyscallId.all`'s order, and `SeLe4n.Kernel.syscallRequiredRight` asks the row's right. -/

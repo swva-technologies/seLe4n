@@ -201,23 +201,23 @@ writes nothing. -/
 theorem tcbRestart_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {sgi? : Option (CoreId × Concurrency.SgiKind)} (hne : e ≠ e')
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
-    (hB : blockedCurrentNowhere st) (hBN : st.blockedNotResident)
-    (hRings : waitRingsConsistent st)
+    (hB : blockedCurrentNowhere st) (hRings : waitRingsConsistent st)
     (hNI : isIdleThreadId vtid.val = false) (hA : bankAgree e c0 st)
     (h : Lifecycle.Suspend.restartThreadOnCore st vtid e = .ok (st', sgi?)) :
     bankAgree e c0 st' := by
   rcases Lifecycle.Suspend.restartThreadOnCore_cases h with
     hRes | ⟨tcb, hT, hIn, hBl, hRest⟩ | ⟨rfl, _⟩
   · exact tcbResume_bankAgree hne hInv hR hD hA hRes
-  · have C1 := restartCancel_stepCovers e st vtid tcb hInv
-    have hK : ∀ d, currentKeptOnCore d st (Lifecycle.Suspend.restartCancel st vtid tcb) :=
+  · have hK : ∀ d, currentKeptOnCore d st (Lifecycle.Suspend.restartCancel st vtid tcb) :=
       fun d => .of_stepCovers fun e'' => (restartCancel_stepCovers e'' st vtid tcb hInv).1
-    have P0 : SchedPointPrefix e st st (Lifecycle.Suspend.restartCancel st vtid tcb)
-        (Lifecycle.Suspend.restartCancel st vtid tcb) :=
-      ⟨fun _ => restartCancel_savedRegsWrittenFree hInv hB hBN hT, hK e,
-        (restartCancel_stepCovers (otherCore e) st vtid tcb hInv).1.banksKept e (ne_otherCore e),
-        C1.2, .inl rfl⟩
-    have hA1 := P0.bankAgree (.refl _) hA
+    -- the cancel writes the blocked thread alone, which no core runs
+    have F0 : bankFrame e c0 st (Lifecycle.Suspend.restartCancel st vtid tcb) :=
+      ⟨(restartCancel_stepCovers (otherCore e) st vtid tcb hInv).1.banksKept e (ne_otherCore e),
+        hK e, fun t ht => by
+          have hNe : t ≠ vtid.val := fun hE => by
+            subst hE; exact hB _ tcb hT hBl e (hK e _ ht)
+          rw [restartCancel_savedRegsKeptExcept hInv t hNe]⟩
+    have hA1 := F0.bankAgree hA
     have S := restartCancel_runQueueEntryStage hNI hRings hT hIn hBl
     obtain ⟨hI1, hR1⟩ := S.1.links hInv hR
     rcases hRest with hRes | ⟨rfl, -⟩
@@ -231,6 +231,192 @@ theorem tcbRestart_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sy
         (hFp := by rw [retirePendingFaultForResume_machine]))
         (retirePendingFaultForResume_savedRegsKeptOffCore hI1 hCur)).bankAgree hA1
   · exact hA
+
+/-! ### The register operations (WS-SX SX74.1) -/
+
+/-- **The optional suspend keeps the agreement**: a committed suspend is a
+prefix and a scheduling point. -/
+theorem suspendIf_bankAgree {e : CoreId} {c0 : SeLe4n.ThreadId} {st : SystemState} (b : Bool)
+    {vtid : SeLe4n.ValidThreadId} (hInv : st.objects.invExt) (hB : blockedCurrentNowhere st)
+    (hBN : st.blockedNotResident) (hA : bankAgree e c0 st) :
+    bankAgree e c0 (Lifecycle.TcbRegisters.suspendIf b st vtid e) :=
+  Lifecycle.TcbRegisters.suspendIf_induct (bankAgree e c0) hA fun _ _ hS =>
+    let ⟨_, Q⟩ := suspendThreadOnCore_schedPointPrefix hInv hB hBN hS
+    Q.bankAgree (.refl _) hA
+
+/-- **`ReadRegisters` keeps the agreement**: the optional suspend, then the
+reply, which records the overflow words and writes the caller's return window
+alone. -/
+theorem readRegistersOnCore_bankAgree {e : CoreId} {c0 : SeLe4n.ThreadId}
+    {vtid : SeLe4n.ValidThreadId} {args : Architecture.SyscallArgDecode.ReadRegistersArgs}
+    {st st' : SystemState} (hInv : st.objects.invExt) (hB : blockedCurrentNowhere st)
+    (hBN : st.blockedNotResident) (hCur : st.scheduler.currentOnCore e = some c0)
+    (hA : bankAgree e c0 st)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args e st = .ok st') :
+    bankAgree e c0 st' := by
+  obtain ⟨caller, hC, -, -, -, rfl⟩ := Lifecycle.TcbRegisters.readRegistersOnCore_ok h
+  rw [hCur] at hC; cases hC
+  have hA1 := suspendIf_bankAgree args.suspendSource (vtid := vtid) hInv hB hBN hA
+  have hI1 := Lifecycle.TcbRegisters.suspendIf_objects_invExt args.suspendSource st vtid e hInv
+  generalize Lifecycle.TcbRegisters.suspendIf args.suspendSource st vtid e = s1 at hA1 hI1 ⊢
+  generalize Lifecycle.TcbRegisters.contextOf s1 vtid.val = src
+  unfold Lifecycle.TcbRegisters.readRegistersReply
+  split
+  · exact hA1
+  rename_i t hT
+  split
+  · exact hA1
+  rw [Lifecycle.TcbRegisters.readOverflowStore_eq_writes c0 src s1 t _ 0 s1 fun j => by
+    simp only [overflowSlotOf, hT]]
+  dsimp only
+  generalize (if (Architecture.IpcBufferRead.lookupIPCBuffer true s1 t).isSome = true then
+    args.count.toNat else min args.count.toNat 4) = L
+  generalize args.count.toNat = n
+  refine ((bankFrame.recordPhysicalWrites _ _).trans (bankFrame.updateTcb_caller
+    (fun t' => { t' with registerContext := Lifecycle.TcbRegisters.readRegistersReplyFile t'.registerContext n L src })
+    ?_ fun _ => rfl)).bankAgree hA1
+  rw [Architecture.recordPhysicalWrites_objects]; exact hI1
+
+/-- **`WriteRegisters` keeps the agreement**: the target is no thread current
+on the core (it is not the caller), so its saved context is no part of the
+agreement; then the optional restart, from the run-queue invariants the write
+keeps. -/
+theorem writeRegistersOnCore_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId}
+    {vtid : SeLe4n.ValidThreadId} {args : Architecture.SyscallArgDecode.WriteRegistersArgs}
+    {st st' : SystemState} (hne : e ≠ e') (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) (hRings : waitRingsConsistent st)
+    (hNI : isIdleThreadId vtid.val = false) (hCur : st.scheduler.currentOnCore e = some c0)
+    (hA : bankAgree e c0 st)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args e st = .ok st') :
+    bankAgree e c0 st' := by
+  obtain ⟨caller, hC, hNe, -, -, rfl⟩ := Lifecycle.TcbRegisters.writeRegistersOnCore_ok h
+  rw [hCur] at hC; cases hC
+  generalize (fun rf => Architecture.UserContext.writeUserRegisters rf args.count.toNat
+    fun i => Lifecycle.TcbRegisters.messageWordOf st c0 (i + 2)) = F
+  have F1 : bankFrame e c0 st (Lifecycle.TcbRegisters.writeContext st vtid.val F) :=
+    ⟨by rw [Lifecycle.TcbRegisters.writeContext_machine],
+      .of_eq (by unfold Lifecycle.TcbRegisters.writeContext; rw [SystemState.updateTcb_scheduler]),
+      fun t ht => by
+        unfold Lifecycle.TcbRegisters.writeContext at ht ⊢
+        rw [SystemState.updateTcb_scheduler, hCur] at ht
+        cases ht
+        rw [savedRegs_updateTcb_ne hInv (Ne.symm hNe)]⟩
+  have hA1 := F1.bankAgree hA
+  have hI1 := Lifecycle.TcbRegisters.writeContext_objects_invExt st vtid.val F hInv
+  have S := (writeContext_runQueueStage st vtid.val F).entry
+  obtain ⟨-, hR1⟩ := S.1.links hInv hR
+  have hD1 := S.2 hInv hR hR1 hD
+  have hRg1 : waitRingsConsistent (Lifecycle.TcbRegisters.writeContext st vtid.val F) :=
+    waitRingsConsistent_updateTcb_keeping hInv hRings
+      fun _ => ⟨rfl, WaitRing.SameRingFields.refl _, rfl⟩
+  exact Lifecycle.TcbRegisters.restartIf_induct (bankAgree e c0) hA1 fun _ _ hS =>
+    tcbRestart_bankAgree hne hI1 hR1 hD1 (blockedCurrentNowhere_of_currentDequeuedUnique hD1) hRg1
+      hNI hA1 hS
+
+/-- A copy written into the saved context and, while the thread runs on `e`,
+into `e`'s bank keeps the agreement, when the copy keeps two files that agree
+off the caller's window agreeing so. -/
+theorem bankAgree_writeRunningBank_writeContext {e : CoreId} {c0 tid : SeLe4n.ThreadId}
+    {s : SystemState} (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
+    (hf : ∀ a b, maskRegs c0 tid a = maskRegs c0 tid b →
+      maskRegs c0 tid (f a) = maskRegs c0 tid (f b))
+    (hInv : s.objects.invExt) (hA : bankAgree e c0 s) :
+    bankAgree e c0 (Lifecycle.TcbRegisters.writeContext
+      (Lifecycle.TcbRegisters.writeRunningBank s e tid f) tid f) := by
+  intro t ht r hr
+  unfold Lifecycle.TcbRegisters.writeContext at ht hr ⊢
+  rw [SystemState.updateTcb_scheduler, Lifecycle.TcbRegisters.writeRunningBank_scheduler] at ht
+  rw [SystemState.updateTcb_machine]
+  have hI' : (Lifecycle.TcbRegisters.writeRunningBank s e tid f).objects.invExt := by
+    rw [Lifecycle.TcbRegisters.writeRunningBank_objects]; exact hInv
+  by_cases hT : t = tid
+  · subst hT
+    have hW : Lifecycle.TcbRegisters.writeRunningBank s e t f =
+        { s with machine := s.machine.modifyRegsOnCore e f } := by
+      unfold Lifecycle.TcbRegisters.writeRunningBank
+      rw [ite_eq_left ht]
+    unfold SystemState.savedRegs at hr
+    rw [SystemState.updateTcb_getTcb?_self _ _ _ hI', Lifecycle.TcbRegisters.writeRunningBank_getTcb?] at hr
+    cases hX : s.getTcb? t with
+    | none => rw [hX] at hr; cases hr
+    | some x =>
+      rw [hX] at hr
+      simp only [Option.map_some, Option.some.injEq] at hr
+      subst hr
+      rw [hW]
+      simp only [MachineState.modifyRegsOnCore_eq, MachineState.regsOnCore_setRegsOnCore_self]
+      exact hf _ _ (hA t ht x.registerContext (by unfold SystemState.savedRegs; rw [hX]; rfl))
+  · have hNoop : Lifecycle.TcbRegisters.writeRunningBank s e tid f = s := by
+      unfold Lifecycle.TcbRegisters.writeRunningBank
+      rw [ite_eq_right (by rw [ht]; intro h0; cases h0; exact hT rfl)]
+    rw [savedRegs_updateTcb_ne hI' hT, hNoop] at hr
+    rw [hNoop]
+    exact hA t ht r hr
+
+/-- The copy keeps two files that agree off the return window agreeing so: it
+writes each register from the source or keeps it, the same way in both. -/
+theorem copyUserRegisters_offFrame (s a : SeLe4n.RegisterFile) (frame integer : Bool) :
+    (Architecture.UserContext.copyUserRegisters s a frame integer).offFrame =
+      (Architecture.UserContext.copyUserRegisters s a.offFrame frame integer).offFrame := by
+  rw [Lifecycle.TcbRegisters.copyUserRegisters_eq_copiedFile,
+    Lifecycle.TcbRegisters.copyUserRegisters_eq_copiedFile]
+  cases frame <;> cases integer <;> rfl
+
+theorem copyUserRegisters_maskRegs {c0 t : SeLe4n.ThreadId} (s : SeLe4n.RegisterFile)
+    (frame integer : Bool) {a b : SeLe4n.RegisterFile} (h : maskRegs c0 t a = maskRegs c0 t b) :
+    maskRegs c0 t (Architecture.UserContext.copyUserRegisters s a frame integer) =
+      maskRegs c0 t (Architecture.UserContext.copyUserRegisters s b frame integer) := by
+  unfold maskRegs at h ⊢
+  split
+  · rename_i hT
+    rw [ite_eq_left hT, ite_eq_left hT] at h
+    rw [copyUserRegisters_offFrame, h, ← copyUserRegisters_offFrame]
+  · rename_i hT
+    rw [ite_eq_right hT, ite_eq_right hT] at h
+    rw [h]
+
+/-- **`CopyRegisters` keeps the agreement**: the optional suspend and restart as
+above, then the copy into the target's saved context and, while the target runs
+on the core, into the core's bank, the same copy of two files that agree; then
+the caller's core marked, which writes no bank, slot or context. -/
+theorem copyRegistersOnCore_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId}
+    {dest src : SeLe4n.ValidThreadId} {args : Architecture.SyscallArgDecode.CopyRegistersArgs}
+    {st st' : SystemState} (hne : e ≠ e') (hInv : st.objects.invExt)
+    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) (hBN : st.blockedNotResident)
+    (hRings : waitRingsConsistent st) (hH : holdersNameTheirContexts st)
+    (hNId : isIdleThreadId dest.val = false) (hNIs : isIdleThreadId src.val = false)
+    (hCur : st.scheduler.currentOnCore e = some c0) (hA : bankAgree e c0 st)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args e st = .ok st') :
+    bankAgree e c0 st' := by
+  obtain ⟨caller, hC, -, -, -, -, rfl⟩ := Lifecycle.TcbRegisters.copyRegistersOnCore_ok h
+  rw [hCur] at hC; cases hC
+  have hA1 := suspendIf_bankAgree args.suspendSource (vtid := src) hInv
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD) hBN hA
+  have S1 := suspendIf_runQueueEntryStage args.suspendSource (vtid := src) (c := e) hNIs hRings
+  have hR1 := (S1.1.links hInv hR).2
+  have hD1 := S1.2 hInv hR hR1 hD
+  obtain ⟨hI1, -, hRg1⟩ :=
+    suspendIf_restartFacts args.suspendSource (vtid := src) (c := e) hInv hR hD hNIs hH hRings
+  have hA2 : bankAgree e c0 (Lifecycle.TcbRegisters.restartIf args.resumeTarget
+      (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src e) dest e) :=
+    Lifecycle.TcbRegisters.restartIf_induct (bankAgree e c0) hA1 fun _ _ hS =>
+      tcbRestart_bankAgree hne hI1 hR1 hD1 (blockedCurrentNowhere_of_currentDequeuedUnique hD1)
+        hRg1 hNId hA1 hS
+  have hI2 := Lifecycle.TcbRegisters.restartIf_objects_invExt args.resumeTarget _ dest e hI1
+  generalize Lifecycle.TcbRegisters.restartIf args.resumeTarget
+    (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src e) dest e = s2 at hA2 hI2 ⊢
+  have hA3 := bankAgree_writeRunningBank_writeContext (e := e) (c0 := c0) (tid := dest.val)
+    (fun rf => Architecture.UserContext.copyUserRegisters (Lifecycle.TcbRegisters.contextOf s2 src.val)
+      rf args.transferFrame args.transferInteger)
+    (fun _ _ hab => copyUserRegisters_maskRegs _ _ _ hab) hI2 hA2
+  split
+  · refine (bankFrame.mk ?_ (.of_eq ?_) fun t _ => ?_).bankAgree hA3
+    · rw [SystemState.markReschedulePendingOnCore_machine]
+    · simp only [SystemState.markReschedulePendingOnCore_scheduler,
+        SchedulerState.markReschedulePendingOnCore_currentOnCore]
+    · unfold SystemState.savedRegs SystemState.getTcb?
+      rw [SystemState.markReschedulePendingOnCore_objects]
+  · exact hA3
 
 /-- WS-ZA ZA6.28: **every arm `dispatchCapabilityOnly` routes keeps the executing
 core's agreement**: the finalising deletes, the retype and every arm with no
@@ -343,8 +529,14 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
               (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hS]))
               (hFp := by rw [unbindNotification_machine_eq hS]))
         | exact hP (suspendThreadOnCore_schedPointPrefix hInv P.toEntryPremises.blocked hBNR hS)
-        | exact tcbRestart_bankAgree hne hInv P.refined P.dequeued P.toEntryPremises.blocked hBNR P.rings
+        | exact tcbRestart_bankAgree hne hInv P.refined P.dequeued P.toEntryPremises.blocked P.rings
             (validateThreadIdArg_ok_val_not_idle (by assumption)) hA hS
+        | exact readRegistersOnCore_bankAgree hInv P.toEntryPremises.blocked hBNR P.current hA hS
+        | exact writeRegistersOnCore_bankAgree hne hInv P.refined P.dequeued P.rings
+            (validateThreadIdArg_ok_val_not_idle (by assumption)) P.current hA hS
+        | exact copyRegistersOnCore_bankAgree hne hInv P.refined P.dequeued hBNR P.rings P.holders
+            (validateThreadIdArg_ok_val_not_idle (by assumption))
+            (validateThreadIdArg_ok_val_not_idle (by assumption)) P.current hA hS
         | exact hP (setPriorityOnCore_schedPointPrefix hInv hS)
         | exact hP (setMCPriorityOnCore_schedPointPrefix hInv hS)
         | exact hX (setThreadCpuAffinityWithMigration_savedRegsKeptExcept hInv hS)

@@ -501,9 +501,10 @@ opaque ffiCurrentCoreId : BaseIO UInt64
 -- ============================================================================
 
 /-- **WS-BP BP7.3: the whole context the executing PE trapped with**, handed
-over in one call — `some` the in-flight trap frame's thirty-five context words
+over in one call — `some` the in-flight trap frame's thirty-seven context words
 (`Kernel.Architecture.InFlightContext`, whose fields are the `TrapFrame`
-layout: `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`) when a trap
+layout: `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`, seL4's
+`FaultIP` and `TPIDRRO_EL0`) when a trap
 handler published its frame (`trap::InFlightFrame`), `none` otherwise (an
 entry called outside a trap handler).  Read once, before the atomic step, so
 the save and the transition see one frame.
@@ -519,6 +520,33 @@ the object, so the type keeps it out of the state: the save copies its words
 Rust: `ffi_trap_context` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_trap_context"]
 opaque ffiTrapContext : BaseIO (Option Kernel.Architecture.InFlightContext)
+
+/-- **WS-SX SX74.1: stall core `code - 1` and say what its frame is** (seL4's
+`remoteTCBStall`, run before the syscall step under the kernel-entry lock).
+`code` is a core code (`0` none, `core + 1`); the executing core and a code
+past the cores answer `0`.  Otherwise the core is asked to reschedule and, if
+it is at EL0, poked and waited on until it has entered the kernel, as
+`ffiStallIfChanged` does; every exception entry publishes its frame before it
+leaves user mode, so the core's in-flight frame then stays put until this core
+releases the lock.  The answer is what that frame is
+(`Architecture.StalledFrameSave.CaptureKind`): `1` taken by an exception other
+than a syscall, `2` taken by a syscall, `3` installed by the core's last
+restore and not yet resumed, `0` none published.  A core that never leaves user
+mode halts the system fail-closed.
+
+Rust: `ffi_stall_and_capture` in `sele4n-hal/src/ffi.rs`. -/
+@[extern "ffi_stall_and_capture"]
+opaque ffiStallAndCapture : (code : UInt64) → BaseIO UInt64
+
+/-- **WS-SX SX74.1: the frame of core `code - 1`, stalled by
+`ffiStallAndCapture`** — `some` its in-flight context, in that core's
+persistent objects (nothing is allocated, as `ffiTrapContext`), `none` for
+code `0`, the executing core, a code past the cores, or a core with no frame
+published.
+
+Rust: `ffi_stalled_context` in `sele4n-hal/src/ffi.rs`. -/
+@[extern "ffi_stalled_context"]
+opaque ffiStalledContext : (code : UInt64) → BaseIO (Option Kernel.Architecture.InFlightContext)
 
 -- ============================================================================
 -- WS-SM SM1.I.4 — Per-core stats FFI declarations
@@ -2911,6 +2939,7 @@ def capFaultReceivePhase? : SyscallId → Option Bool
   | .pageCleanInvalidateData => some false
   | .pageUnifyInstruction   => some false
   | .pageGetAddress         => some false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => some false
   | .declassify             => none
   | .auditRead              => some false
   | .auditDrain             => some false
@@ -4432,12 +4461,12 @@ theorem returnOutcomeWords_eq (syscallNum syscallId : UInt32) (st : SystemState)
         cases shape <;>
           simp [Architecture.frameForShape, Architecture.emptyReplyFrame,
             SeLe4n.RegisterFile.gpr, SeLe4n.RegisterFile.word, SeLe4n.RegisterFile.wordOfByte,
-            Architecture.trapFrameWordCount]
+            Architecture.contextWordCount]
       · cases shape <;>
           simp [hR, hT, Architecture.SyscallOutcome.words, Architecture.SyscallOutcome.tagWord,
             Architecture.SyscallOutcome.mailboxFrame, Architecture.readReturnFrame,
             SeLe4n.RegisterFile.gpr, SeLe4n.RegisterFile.word, SeLe4n.RegisterFile.wordOfByte,
-            Architecture.trapFrameWordCount]
+            Architecture.contextWordCount]
 
 /-- **A refusal's boundary words, as scalars**: tag `0` and the error frame's
 six words (`errorFrame`'s `x1` label and length, the payload's first four words
