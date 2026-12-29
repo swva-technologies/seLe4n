@@ -635,3 +635,17 @@ jobs:
             .lake/build/rpi5-image/config.txt
             .lake/build/rpi5-image/kernel-image-report.json
           if-no-files-found: warn
+
+      # Odo's need X21: the image above hands the console over and prints
+      # nothing; the Raspberry Pi 5 bench (`scripts/rpi5_bench.sh fetch`)
+      # boots this debug twin, which keeps it.
+      - name: Upload the debug kernel image and its boot files
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rpi5-kernel-image-debug
+          path: |
+            rust/target/console-kept/aarch64-unknown-none-softfloat/release/sele4n-kernel
+            .lake/build/rpi5-image-debug/kernel8.img
+            .lake/build/rpi5-image-debug/config.txt
+          if-no-files-found: warn

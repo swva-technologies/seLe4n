@@ -22,7 +22,10 @@
 # The layouts: fixed ones (the smallest image, an image filling the reserved
 # extent, boundaries on and off 2 MiB blocks), pseudo-random well-formed ones,
 # and the layout of every linked kernel ELF the caller names in
-# SELE4N_BOOT_TABLE_ELFS (space separated; each read with `nm`).  One planted
+# SELE4N_BOOT_TABLE_ELFS (space separated; each read with `nm`).  Every layout
+# runs twice: with the full device window (the debug build, which keeps the
+# console) and with the console's page left out (the release build's hole,
+# the board line's last word).  One planted
 # run alters a single word of the Rust output, and one drops a word; both MUST
 # fail, so a harness that compares nothing cannot pass.
 
@@ -124,7 +127,10 @@ for elf in ${SELE4N_BOOT_TABLE_ELFS:-}; do
     elf_layout "$elf" >> "$work/$board.layouts"
 done
 for board in rpi5 qemu_virt; do
-    "${RUST_ORACLE[$board]}" < "$work/$board.layouts" > "$work/$board.rust"
+    console="$(: | "${RUST_ORACLE[$board]}" | head -1 | awk '{ print $NF }')"
+    awk -v c="$console" '{ print $0 " 0x0"; print $0 " " c }' "$work/$board.layouts" \
+        > "$work/$board.holed"
+    "${RUST_ORACLE[$board]}" < "$work/$board.holed" > "$work/$board.rust"
     if ! "$LEAN_ORACLE" < "$work/$board.rust" > "$work/$board.verdict"; then
         echo "boot-table oracle: FAIL on $board — the Rust builder and the Lean specification disagree:"
         grep -v '^agree' "$work/$board.verdict" | head -40

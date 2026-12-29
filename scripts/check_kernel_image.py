@@ -52,14 +52,27 @@ same questions, and the ones only a real link can answer, of the image itself
      `--exclusion-only` asks that one question and no other, for an image
      linked under another board's script (the shipped `virt` image, which
      `scripts/qemu_boot_lib.sh` checks), where the RPi5 layout relations do
-     not apply.
+     not apply;
+  9. with `--console handed-over` (Odo's need X21), the image carries no
+     console code: no symbol of the HAL's console module (`sele4n_hal::uart`)
+     and none of its writers.  A shipped image gives the console's page to a
+     user program, so a path that could still write to it is refused by
+     reading the image rather than trusted to a review: the console macros
+     are empty in that build, and a print added anywhere that bypassed them
+     would link the module back in.  With `--console kept` the image must
+     carry the console's writer (`print_values`): the debug build's boot keeps
+     the console, and an image without its code would disagree with the word
+     it hands the Lean boot.  `--console-only` asks that one question and
+     no other, for the `virt` image, as `--exclusion-only` does.
 
 It reads the ELF header and section headers itself (a few `struct` fields,
 so there is no second tool to disagree with) and the symbol table with the
 toolchain-pinned `llvm-nm`.  An input it cannot read is refused.
 
-    check_kernel_image.py [--lean-kernel <libsele4n.roots.ld>] [--excludes <archive>] <sele4n-kernel ELF>
+    check_kernel_image.py [--lean-kernel <libsele4n.roots.ld>] [--excludes <archive>]
+                          [--console handed-over|kept] <sele4n-kernel ELF>
     check_kernel_image.py --exclusion-only --excludes <archive> <sele4n-kernel ELF>
+    check_kernel_image.py --console-only handed-over|kept <sele4n-kernel ELF>
     check_kernel_image.py --self-test
 """
 
@@ -220,10 +233,42 @@ def hal_fmt_impls(table: dict[str, int]) -> list[str]:
     return sorted(name for name in table if HAL_FMT_IMPL.search(name))
 
 
+# The HAL's console module in any of the three spellings a symbol carries it in:
+# legacy mangling (`_ZN10sele4n_hal4uart…`), v0 / generic-impl paths
+# (`sele4n_hal..uart..`) and demangled (`sele4n_hal::uart::`).
+CONSOLE_MODULE = re.compile(r"sele4n_hal(4uart|\.\.uart\.\.|::uart::)")
+# The console's one out-of-line writer every console macro calls
+# (`uart::print_values`): what a debug image must carry.
+CONSOLE_WRITER = re.compile(r"(4uart12print_values|uart(\.\.|::)print_values)")
+CONSOLE_SETTINGS = ("handed-over", "kept")
+
+
+def console_symbols(table: dict[str, int]) -> list[str]:
+    """The image's symbols of the HAL's console module."""
+    return sorted(name for name in table if CONSOLE_MODULE.search(name))
+
+
+def console_problems(table: dict[str, int], console: str) -> list[str]:
+    """Whether the image's console code agrees with the setting it was built
+    with: none of it when the console is handed over, its writer when kept."""
+    if console == "handed-over":
+        found = console_symbols(table)
+        if found:
+            return [f"the image hands the console over and still carries {len(found)} symbol(s) "
+                    f"of the console module: {', '.join(found[:4])}"]
+        return []
+    if not any(CONSOLE_WRITER.search(name) for name in table):
+        return ["the image keeps the console and carries no console writer "
+                "(`uart::print_values`)"]
+    return []
+
+
 def check_image(image: Image, script: Script, table: dict[str, int], undefined: list[str],
                 reserved: tuple[int, int], lean_roots: list[str] | None = None,
-                excluded: set[str] | None = None) -> list[str]:
+                excluded: set[str] | None = None, console: str | None = None) -> list[str]:
     problems: list[str] = []
+    if console is not None:
+        problems.extend(console_problems(table, console))
     carried = carried_symbols(table, excluded) if excluded is not None else []
     if carried:
         problems.append(f"the image defines {len(carried)} symbol(s) of an archive it must "
@@ -312,7 +357,7 @@ _SCRIPT = Script(0x80000, ((".text.boot", False), (".text.vectors", False),
                           (".text.sele4n_fp_context", False), (".text", False),
                           (".rodata", False), (".data", False), (".bss", True),
                           (".stack", True), (".smp_stacks", True), (".fault_stacks", True),
-                          (".lean_heap", True),
+                          (".fatal_record", True), (".lean_heap", True),
                           (".dtb_window", True), (".boot_table_pool", True)))
 _TABLE = {**_GOOD, "__exception_vectors": 0x80800, "rust_boot_main": 0x80900,
           "secondary_entry": 0x80100, "rust_secondary_main": 0x80a00}
@@ -327,6 +372,7 @@ _IMAGE = Image(ET_EXEC, EM_AARCH64, 0x80000, (
     Section(".stack", 0x83000, 0x11000, True, False),
     Section(".smp_stacks", 0x94000, 0x60000, True, False),
     Section(".fault_stacks", 0xF4000, 0x10000, True, False),
+    Section(".fatal_record", 0x103000, 0x1000, True, False),
     Section(".lean_heap", 0x104000, 0x400_0000, True, False),
     Section(".dtb_window", 0x4104000, 0x20_0000, True, False),
     Section(".boot_table_pool", 0xFFF_0000, 0x1_0000, True, False),
@@ -411,7 +457,29 @@ def self_test() -> int:
         ("an image that carries the excluded labeling's data",
          {**kernel, "l_exerciserLabeling": 0x82100}, excluded, "l_exerciserLabeling"),
     ]
+    # The console setting: a handed-over image with any console symbol fails,
+    # in each spelling; a kept image without the writer fails; and each
+    # setting passes on the image that matches it.
+    writer = "_ZN10sele4n_hal4uart12print_values17h0123456789abcdefE"
+    console_cases = [
+        ("a handed-over image with no console code", _TABLE, "handed-over", None),
+        ("a handed-over image carrying the console's writer", {**_TABLE, writer: 0x80a40},
+         "handed-over", "console module"),
+        ("a handed-over image carrying a console type's method, demangled",
+         {**_TABLE, "sele4n_hal::uart::Uart::puts": 0x80a40}, "handed-over", "console module"),
+        ("a handed-over image carrying a console generic, v0 path",
+         {**_TABLE, "<sele4n_hal..uart..Uart>::putc": 0x80a40}, "handed-over",
+         "console module"),
+        ("a kept image with its writer", {**_TABLE, writer: 0x80a40}, "kept", None),
+        ("a kept image with no console code", _TABLE, "kept", "no console writer"),
+    ]
     failures = 0
+    for name, table, setting, expect in console_cases:
+        problems = check_image(_IMAGE, _SCRIPT, table, [], reserved, console=setting)
+        ok = (not problems) if expect is None else (len(problems) == 1 and expect in problems[0])
+        if not ok:
+            failures += 1
+            print(f"  FAIL {name}: {problems}", file=sys.stderr)
     for name, table, exclude, expect in exclusion_cases:
         problems = check_image(_IMAGE, _SCRIPT, table, [], reserved, roots, exclude)
         ok = (not problems) if expect is None else (len(problems) == 1 and expect in problems[0])
@@ -460,7 +528,8 @@ def self_test() -> int:
         if got != expect:
             failures += 1
             print(f"  FAIL {name}: {got}", file=sys.stderr)
-    total = len(cases) + len(lean_cases) + len(exclusion_cases) + len(script_cases) + 1
+    total = (len(cases) + len(lean_cases) + len(exclusion_cases) + len(console_cases)
+             + len(script_cases) + 1)
     print(f"check_kernel_image self-test: {total - failures}/{total} passed")
     return 1 if failures else 0
 
@@ -483,19 +552,40 @@ def exclusion_only(archive: Path, path: Path) -> int:
     return 0
 
 
+def console_only(console: str, path: Path) -> int:
+    """The `--console` relation alone, for an image linked for a board whose
+    layout is not `link.ld`'s (QEMU `virt`): its console code agrees with the
+    setting it was built with."""
+    try:
+        problems = console_problems(symbols(path), console)
+    except (GateFailure, Unreadable, subprocess.CalledProcessError, OSError) as e:
+        print(f"check_kernel_image: FAIL — {e}", file=sys.stderr)
+        return 1
+    if problems:
+        print(f"check_kernel_image: FAIL — {'; '.join(problems)}", file=sys.stderr)
+        return 1
+    print(f"  {path.name}: console {console}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if argv[1:] == ["--self-test"]:
         return self_test()
     args = argv[1:]
     if len(args) == 4 and args[:2] == ["--exclusion-only", "--excludes"]:
         return exclusion_only(Path(args[2]), Path(args[3]))
+    if len(args) == 3 and args[0] == "--console-only" and args[1] in CONSOLE_SETTINGS:
+        return console_only(args[1], Path(args[2]))
     roots_path = None
     excludes_path = None
-    while len(args) >= 3 and args[0] in ("--lean-kernel", "--excludes"):
+    console = None
+    while len(args) >= 3 and args[0] in ("--lean-kernel", "--excludes", "--console"):
         if args[0] == "--lean-kernel" and roots_path is None:
             roots_path = Path(args[1])
         elif args[0] == "--excludes" and excludes_path is None:
             excludes_path = Path(args[1])
+        elif args[0] == "--console" and console is None and args[1] in CONSOLE_SETTINGS:
+            console = args[1]
         else:
             break
         args = args[2:]
@@ -511,7 +601,7 @@ def main(argv: list[str]) -> int:
         problems = check_image(image, parse_script(LINK_SCRIPT.read_text()), table,
                                undefined_symbols(path),
                                lean_reserved_extent(BOOT_MAP_FIXTURE.read_text()), roots,
-                               excluded)
+                               excluded, console)
         if problems:
             raise GateFailure("; ".join(problems))
     except (GateFailure, Refused, Unreadable, subprocess.CalledProcessError, OSError,
@@ -523,6 +613,8 @@ def main(argv: list[str]) -> int:
               else "; no Lean kernel checked")
     exclusion = (f"; none of {excludes_path.name}'s {len(excluded)} global symbols"
                  if excluded is not None else "")
+    if console is not None:
+        exclusion += f"; console {console}"
     print(f"  {path.name}: entered at _start {image.entry:#x}, {len(image.sections)} sections "
           f"in link.ld's order, {loaded:#x} loaded bytes, nothing undefined{kernel}{exclusion}")
     return 0

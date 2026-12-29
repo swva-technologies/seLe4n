@@ -111,7 +111,8 @@ def currentCoreId : BaseIO CoreId := do
     -- 0 which trivially satisfies the bound.  This arm is a totality
     -- witness against a corrupt `TPIDR_EL1`: it halts every core, fail
     -- closed, rather than run on as some other core.
-    do Platform.FFI.ffiFatalHaltAll; pure ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
+    do Platform.FFI.ffiFatalHaltAll Platform.FFI.FatalCode.coreIdOutOfRange
+       pure ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
 
 /-- **WS-SM SM1.B.5**: the typed core-id is always in range
 `[0, numCores)`.  Trivial from the `Fin numCores` representation —
@@ -1095,10 +1096,10 @@ def shootdownRoundLockRelease : BaseIO Unit :=
   Platform.FFI.ffiShootdownRoundLockRelease
 
 /-- **WS-SM SM0.H + SM7.B.6/B.7**: broadcast `haltAll` to every other
-    PE, then park this one.  **Never returns** — see
-    `Platform.FFI.ffiFatalHaltAll`. -/
-def fatalHaltAll : BaseIO Unit :=
-  Platform.FFI.ffiFatalHaltAll
+    PE, then park this one, recording `code` (a `Platform.FFI.FatalCode`).
+    **Never returns** — see `Platform.FFI.ffiFatalHaltAll`. -/
+def fatalHaltAll (code : UInt64) : BaseIO Unit :=
+  Platform.FFI.ffiFatalHaltAll code
 
 /-- **WS-SM SM7.B.5 + B.6 + SM7.F.3**: bounded acquire-poll for round
     generation `gen` acknowledged — the runtime wait loop

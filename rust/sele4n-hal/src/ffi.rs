@@ -248,24 +248,6 @@ pub extern "C" fn ffi_tlbi_for_sharing(
     crate::lean_runtime::base_io_unit()
 }
 
-/// Transmit the bytes of a Lean string on the debug UART (PL011).
-///
-/// The fail-closed halt's message.  The string is borrowed (`@& String`): it
-/// is read, never released.
-/// Lean binding: `SeLe4n.Platform.FFI.ffiUartPuts`.  It takes an object
-/// pointer but is not an `unsafe fn`, because the C ABI cannot express one and
-/// compiled Lean is its only caller; the contract is the binding's `@&` type,
-/// a live string borrowed for the call.
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn ffi_uart_puts(s: crate::lean_runtime::Obj) -> crate::lean_runtime::Obj {
-    // SAFETY: the Lean caller passes a live string object it keeps alive for
-    // the whole call (a borrowed `@& String` parameter).
-    let bytes = unsafe { crate::lean_runtime::string::bytes(s) };
-    crate::uart::boot_puts(bytes);
-    crate::lean_runtime::base_io_unit()
-}
-
 // ============================================================================
 // WS-SM SM1.F.6 — SGI primitive FFI exports
 // ============================================================================
@@ -423,9 +405,16 @@ pub extern "C" fn ffi_shootdown_round_lock_release() -> crate::lean_runtime::Obj
 /// has just declared it could not clean — the hazard the barrier exists
 /// to stop — so the halt has to be system-wide to be a barrier at all.
 ///
+/// **The fatal record**: `code` is the Lean kernel's reason
+/// (`SeLe4n.Platform.FFI.FatalCode`), recorded before the halt
+/// (`fatal::FatalReason::LeanKernel`); the Lean kernel prints nothing, so a
+/// debug build prints the code here.
+///
 /// Lean binding: `SeLe4n.Platform.FFI.ffiFatalHaltAll`
 #[no_mangle]
-pub extern "C" fn ffi_fatal_halt_all() -> ! {
+pub extern "C" fn ffi_fatal_halt_all(code: u64) -> ! {
+    let _ = crate::fatal::record(crate::fatal::FatalReason::LeanKernel, [code, 0, 0, 0]);
+    crate::kprintln!("[FATAL] the Lean kernel stopped: reason ", code);
     crate::gic::halt_all()
 }
 
@@ -1198,9 +1187,9 @@ pub unsafe fn ffi_restore_stage_context_in(
 /// refused stage, is a kernel defect, so it **halts every PE** rather than
 /// resuming a context that was not staged.
 ///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRestoreStageContext`.  This,
-/// `ffi_fp_stage_context` and `ffi_uart_puts` are the three Lean-called
-/// entries in this file that take an object pointer.  It is not an `unsafe fn` because the C ABI cannot
+/// Lean binding: `SeLe4n.Platform.FFI.ffiRestoreStageContext`.  This and
+/// `ffi_fp_stage_context` are the two Lean-called entries in this file that
+/// take an object pointer.  It is not an `unsafe fn` because the C ABI cannot
 /// express one and compiled Lean is its only caller; the contract is the
 /// binding's `@&` type — a live `RegisterFile`, borrowed for the call — and the
 /// dereference is gated by the heap's liveness record in
@@ -2588,6 +2577,6 @@ mod tests {
     /// it is ever softened.
     #[test]
     fn ffi_fatal_halt_signatures_are_never_returning() {
-        let _: extern "C" fn() -> ! = ffi_fatal_halt_all;
+        let _: extern "C" fn(u64) -> ! = ffi_fatal_halt_all;
     }
 }

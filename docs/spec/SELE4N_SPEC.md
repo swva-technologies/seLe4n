@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.8` (`lakefile.toml`) |
+| **Package version** | `0.38.9` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -729,13 +729,16 @@ Three boot rules changed to admit it:
   `PlatformConfig.wellFormed`'s seventh conjunct, requires every untyped inside
   a declared region of its own kind, clear of `MachineConfig.kernelReserved`,
   clear of every device the kernel itself drives (`untypedClearOfKernelDevices`
-  over `MachineConfig.kernelDevices`, since `v0.36.150`: the RPi5 binds its
-  MMIO windows `mmioRegions` — the console UART and the GIC distributor and
-  CPU interface — and the `virt` binding `qemuVirtMmioRegions`, so, as seL4's
-  boot, no device untyped is handed out over the kernel's own devices), and
-  disjoint from every other.  The deployment's RAM untypeds lie below every
-  such device (`rpi5MemoryMapForConfig_ram_below_devices`), so the clause
-  costs them nothing.  It decides the proof bridge's
+  over `MachineConfig.kernelDevices`, since `v0.36.150`, so, as seL4's boot,
+  no device untyped is handed out over the kernel's own devices), and
+  disjoint from every other.  Since v0.38.9 the shipped bindings' kernel
+  devices are the interrupt controller alone (`rpi5KernelDevices`,
+  `qemuVirtKernelDevices`): the console is handed out (§6.2.22), and only the
+  debug build's binding adds its whole page back.  The deployment's RAM
+  untypeds lie below every such device
+  (`rpi5MemoryMapForConfig_ram_below_kernelDevices`,
+  `rpi5MemoryMapForConfig_ram_below_console`), so the clause costs them
+  nothing.  It decides the proof bridge's
   `untypedRegionsDisjoint` (`PlatformConfig.wellFormed_untypedRegionsDisjoint`).
 - **The kernel's reserved extent is `[0, 0x1000_0000)` on the RPi5**, stated
   as `rpi5KernelReservedEnd`, `link.ld`'s `KERNEL_RESERVED_END` and
@@ -1004,11 +1007,12 @@ The kernel is one bare-metal binary, `sele4n-kernel`
   ELF entry.  The image is not position-independent, so `_start` compares its
   PC-relative address with its link-time address before writing anything and
   parks the PE (`.L_load_address_mismatch`) if a loader placed it elsewhere.
-- **A panic reports where it failed and halts the system.**  The binary's
-  `#[panic_handler]` prints the panic's `file:line:column`
-  (`uart::report_panic`) through the console's unlocked writer, since the
-  panicking core may hold the console lock, and then calls `gic::halt_all`,
-  the barrier every boot-fatal refusal in the HAL uses.  It prints no message:
+- **A panic records where it failed and halts the system.**  The binary's
+  `#[panic_handler]` writes the panic's `file:line:column` into the fatal
+  record (§6.2.22), prints it (`uart::report_panic`, through the console's
+  unlocked writer, since the panicking core may hold the console lock) only in
+  the debug build that keeps the console, and then calls `gic::halt_all`, the
+  barrier every boot-fatal refusal in the HAL uses.  It prints no message:
   rendering one is `core::fmt`'s work, which the console does not use (below).
 - **Checked as an image.**  `scripts/check_kernel_image.py`, the cross lane's
   step [7/7], checks five things of the release image.  It is an AArch64
@@ -1775,6 +1779,70 @@ internal; nothing a thread writes names one.
     pop site). The destroy of a thread holding a lent context unbinds it, as
     `schedContext_unbindTCB` does, and never refuses
     (`cancelDonationArmOnCore_ok`).
+
+### 6.2.22 The console is a program's (Odo's need X21, decision D35; v0.38.9)
+
+A shipped kernel gives the board's console to a user program, as seL4 does
+with printing configured out (`CONFIG_PRINTING`): Odo's console drives the
+Raspberry Pi 5's debug UART.  A debug build keeps the console in the kernel,
+as before.
+
+- **One setting.**  The HAL's Cargo feature `kernel_console` is the debug
+  build.  Without it the image carries no console code at all, boot included:
+  every console macro has a release form that type-checks its arguments and
+  emits nothing.  The HAL hands the same decision to the Lean boot entry as one
+  word, `lean_entry::CONSOLE_KEPT` (`Platform.consoleWordKept` = 1,
+  `consoleWordHandedOver` = 0), and the entry boots the shipped binding on the
+  handed-over word, `ConsoleKept` of it on the kept word, and halts every PE
+  on any other (`FatalCode.consoleModeRefused`;
+  `bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused`,
+  `kernelMain_consoleRefused` on both boards).  The printing, the kernel
+  devices, the boot root, the deployment and the boot tables therefore follow
+  one value.  The Tier-4 exercisers and the refusal probe imply the feature.
+- **Generic over the board** (`Platform/Console.lean`).  A shipped binding
+  leaves the console out of `kernelDevices` and out of its boot root, and its
+  deployment gives the root task a device untyped over the console's whole
+  4 KiB page; the console's interrupt is issued through the interrupt control
+  capability like any other line.  A board names what its debug build adds
+  back through `ConsoleBinding` (the console's page, whole pages; its
+  interrupt; the boot root that maps it), and `ConsoleKept` is that debug
+  binding for any board (`keepConsole`, `keepConsole_wellFormed`).  The
+  Raspberry Pi 5 names UART10's page `0x10_7D00_1000` and INTID 153; `virt`
+  names its PL011 and INTID 33.  The device tree still declares a `0x200`
+  window, which the bridge requires as before.
+- **The untyped.**  On the Raspberry Pi 5 it is object `12` in root CNode slot
+  19 (`rpi5ConsoleUntyped`); on `virt` object `15` in slot 25.  The debug
+  deployment leaves both out, and its boot refuses any untyped over the page
+  (`rpi5ConsoleKeptInitialObjectsFor_clear_of_console`).
+- **The kernel cannot reach it.**  The kernel window is the boot tables'
+  level-1 table, shared into every thread's root, and in a release image the
+  2 MiB block holding the console is a level-3 table whose console entry is 0
+  (`BootTranslation.bootTableWord` with its `hole` argument,
+  `bootTableWord_hole`; `mmu::CONSOLE_HOLE`).  The boot-table oracle compares
+  the two builders on both settings.  A write to the page after boot faults.
+- **Fatal errors go to a record.**  `rust/sele4n-hal/src/fatal.rs` keeps two
+  records, this boot's and the previous boot's, in the `NOLOAD`
+  `.fatal_record` page of the kernel's reserved extent (symbol
+  `sele4n_fatal_record`).  Every halt writes one before it parks: the reason,
+  the core, the source location and the reason's own words (an exception's
+  `ESR`/`ELR`/`FAR`/`SPSR`, the Lean kernel's `FatalCode`, a panic's
+  location).  The first core to record wins; a later one, or a core the
+  halt SGI parks, changes nothing and prints nothing.  The boot moves a whole record to the previous
+  slot before anything can fail.  The Lean kernel stops through
+  `ffiFatalHaltAll code` and holds no text (`ffiUartPuts` is deleted).  A debug
+  build also prints the diagnostic and the previous boot's record.
+- **Checked.**  `scripts/check_kernel_image.py --console handed-over` refuses
+  a release image carrying any symbol of the HAL's console module or its
+  writer, so a print added to any path, after the hand-over or before it,
+  fails the cross lane, the archive lane and the QEMU release lane; `--console
+  kept` refuses a debug image without the writer.
+  `scripts/check_aarch64_cross_target.py` holds the lanes to both runs and
+  refuses a released image built with `kernel_console`.
+  `scripts/test_qemu_release_console.sh` boots the release image on `raspi5b`
+  and `virt` on four PEs and reads it through QEMU's monitor: the serial log
+  is empty, the fatal record holds nothing, and every PE has taken interrupts.
+  Every other QEMU lane, and the Raspberry Pi 5 bench (CI artifact
+  `rpi5-kernel-image-debug`), boots the debug image.
 
 ### 6.3 Cache Coherency & Memory Ordering Assumptions
 The seLe4n model makes the following cache coherency and memory ordering

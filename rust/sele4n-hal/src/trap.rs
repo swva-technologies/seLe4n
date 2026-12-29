@@ -827,6 +827,10 @@ fn exception_taken_from_el0(spsr: u64) -> bool {
 #[inline(always)]
 fn halt_if_kernel_origin(frame: &TrapFrame, esr: u64) {
     if !exception_taken_from_el0(frame.spsr_el1) {
+        let _ = crate::fatal::record(
+            crate::fatal::FatalReason::KernelException,
+            [esr, frame.elr_el1, frame.far_el1, frame.spsr_el1],
+        );
         crate::kprintln!(
             "kernel-origin synchronous exception: EC=0x",
             crate::uart::hex_pad(esr_ec(esr), 2),
@@ -850,6 +854,10 @@ fn halt_if_kernel_origin(frame: &TrapFrame, esr: u64) {
 /// syndrome) is a contradiction the kernel must not interpret.
 #[inline(always)]
 fn halt_on_kernel_abort(frame: &TrapFrame, esr: u64) -> ! {
+    let _ = crate::fatal::record(
+        crate::fatal::FatalReason::KernelException,
+        [esr, frame.elr_el1, frame.far_el1, frame.spsr_el1],
+    );
     crate::kprintln!(
         "kernel abort: EC=0x",
         crate::uart::hex_pad(esr_ec(esr), 2),
@@ -1225,6 +1233,7 @@ fn halt_after_unrestored_block(frame: &TrapFrame) -> ! {
 
 #[cfg_attr(not(feature = "hw_target"), allow(dead_code))]
 fn halt_abort_before_lean_ready(core_id: u64, esr: u64, elr: u64) -> ! {
+    let _ = crate::fatal::record(crate::fatal::FatalReason::KernelException, [esr, elr, 0, 0]);
     crate::kprintln!(
         "[core ",
         core_id,
@@ -1976,9 +1985,14 @@ pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
 /// because they are what a wrong board constant leaves behind.
 #[no_mangle]
 pub extern "C" fn handle_serror(frame: &mut TrapFrame) -> ! {
-    use crate::uart::hex;
     let (esr, elr) = (frame.esr_el1, frame.elr_el1);
+    let _ = crate::fatal::record(
+        crate::fatal::FatalReason::KernelException,
+        [esr, elr, frame.far_el1, frame.spsr_el1],
+    );
+    #[cfg(any(test, feature = "kernel_console"))]
     crate::uart::with_boot_uart_unlocked_for_fatal(|uart| {
+        use crate::uart::hex;
         crate::kwrite!(
             uart,
             "FATAL: SError exception (ESR_EL1 = ",

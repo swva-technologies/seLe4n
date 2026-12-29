@@ -25,7 +25,7 @@
 //!          bounded window, or the system halts (WS-BP BP6.3)
 
 /// Kernel version string — matches Lean lakefile.toml version.
-const KERNEL_VERSION: &str = "0.38.8";
+const KERNEL_VERSION: &str = "0.38.9";
 
 /// **PR #889 review round 21**: how many PEs the linked Lean kernel declares.
 ///
@@ -89,6 +89,10 @@ const SECONDARY_READY_TIMEOUT_TICKS: u64 = crate::cpu::WFE_DEFAULT_TIMEOUT_TICKS
 /// fail with an unresolved-symbol error before any binary is produced.
 #[no_mangle]
 pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
+    // The fatal record first, before anything can fail: the previous boot's
+    // record moves to its `previous` slot and this boot's starts empty
+    // (`fatal::rotate_at_boot`).
+    let previous_fatal = crate::fatal::rotate_at_boot();
     // -----------------------------------------------------------------------
     // Phase 1: UART initialization, boot banner, per-CPU data verification
     //
@@ -107,6 +111,7 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     //   2. Lets Phase 6's `apply_cmdline_and_start_smp` rely on the
     //      invariant having been verified at boot start.
     // -----------------------------------------------------------------------
+    #[cfg(feature = "kernel_console")]
     crate::uart::init_boot_uart();
     crate::kprintln!();
     crate::kprintln!(
@@ -117,6 +122,11 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     );
     crate::kprintln!("  ARM64 / Cortex-A76");
     crate::kprintln!();
+    #[cfg(feature = "kernel_console")]
+    if let Some(record) = &previous_fatal {
+        crate::fatal::report_previous(record);
+    }
+    let _ = previous_fatal;
 
     // Report the level the firmware entered at and the level the kernel
     // runs at, then select the PSCI conduit the entry level implies.  An
@@ -876,7 +886,7 @@ mod tests {
         // update this test in lockstep with `lakefile.toml`.
         // `scripts/check_version_sync.sh` (Tier 0) provides the
         // canonical drift check; this test is the local pin.
-        assert_eq!(KERNEL_VERSION, "0.38.8");
+        assert_eq!(KERNEL_VERSION, "0.38.9");
     }
 
     /// PR #889 review round 21: the declared PE count this handoff enforces is

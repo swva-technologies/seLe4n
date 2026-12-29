@@ -217,6 +217,7 @@ pub mod board;
 pub mod boot;
 pub mod cache;
 pub mod cpu;
+pub mod fatal;
 pub mod ffi;
 pub mod gic;
 pub mod interrupts;

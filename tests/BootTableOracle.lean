@@ -47,11 +47,13 @@ differences, with the first few described. -/
 def checkLayout (board layout : List UInt64) (words : List (Nat × Nat × UInt64)) (count : Nat) :
     Nat × List String :=
   match board, layout with
-  | [ramBase, reservedEnd, imageOrigin, deviceBase, deviceTop, stride, secondaryCount, tables],
-    [textStart, textEnd, rodataEnd, bootGuard, secondaryBottom, tablesBase] => Id.run do
+  | [ramBase, reservedEnd, imageOrigin, deviceBase, deviceTop, stride, secondaryCount, tables,
+      _console],
+    [textStart, textEnd, rodataEnd, bootGuard, secondaryBottom, tablesBase, hole] => Id.run do
     let spec (t e : Nat) : UInt64 :=
       bootTableWord ramBase reservedEnd imageOrigin deviceBase deviceTop textStart textEnd
-        rodataEnd bootGuard secondaryBottom stride secondaryCount tablesBase t.toUInt64 e.toUInt64
+        rodataEnd bootGuard secondaryBottom stride secondaryCount hole tablesBase t.toUInt64
+        e.toUInt64
     let mut bad := 0
     let mut notes : List String := []
     let note (s : String) (ns : List String) := if ns.length < 8 then ns ++ [s] else ns
@@ -76,7 +78,7 @@ def checkLayout (board layout : List UInt64) (words : List (Nat × Nat × UInt64
         bad := bad + 1
         notes := note s!"table {tables} entry {e}: past the board's tables, Lean {spec tables.toNat e}" notes
     return (bad, notes)
-  | _, _ => (1, ["a board line carries eight words and a layout line six"])
+  | _, _ => (1, ["a board line carries nine words and a layout line seven"])
 
 /-- Read the whole output and check every layout. -/
 def run (input : String) : IO UInt32 := do

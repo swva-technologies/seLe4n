@@ -82,14 +82,24 @@ board_qemu_virt = []
 # carries it (`scripts/build_rpi5_image.sh` and the archive lane build without
 # it, and `scripts/check_aarch64_cross_target.py` holds every released image to
 # that), so nothing here exists in an image a board boots.  Enables nothing
-# else.
-smp_exercisers = []
+# else but the console the drivers report on (`kernel_console`).
+smp_exercisers = ["kernel_console"]
 # v0.36.31: the Lean initialization refusal probe (`lean_entry::refusal_probe`):
 # a TEST image (the Raspberry Pi 5's, booted on `raspi5b`, and `virt`'s) whose
 # library initialization refuses in the mode its command line names, so the refusal path executes on the target.  It never
 # boots the kernel, and no release image or board image may carry it
-# (`scripts/check_aarch64_cross_target.py`).
-lean_init_refusal_probe = []
+# (`scripts/check_aarch64_cross_target.py`).  It reports on the console.
+lean_init_refusal_probe = ["kernel_console"]
+# The debug build: the kernel keeps its board's console (the Raspberry Pi 5's
+# debug UART, `virt`'s PL011) and prints on it, as every test image does.
+# Without it the build is a release build: the image carries no console code at
+# all, its kernel window leaves the console's page unmapped, and the boot hands
+# that page and its interrupt to the root task (Odo's decision D35).  The HAL
+# passes this one setting to the Lean boot (`lean_entry::CONSOLE_KEPT`), so the
+# printing, the kernel's devices, its window and the untypeds the boot hands out
+# follow one value and cannot disagree.  A fatal error records itself in the
+# fatal record either way (`fatal`); only this build also prints it.
+kernel_console = []
 
 # Explicit target declaration so `required-features` can be attached.
 # Declaring one `[[bin]]` disables Cargo's auto-discovery of `src/bin/`

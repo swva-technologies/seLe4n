@@ -62,6 +62,7 @@ import SeLe4n.Kernel.Architecture.TrapFrameSaveInvariant
 -- holds, so the timeout and cancellation frames RR7.14 stages are delivered.
 import SeLe4n.Kernel.Scheduler.Operations.ResumeDelivery
 import SeLe4n.Platform.Contract
+import SeLe4n.Platform.Console
 import SeLe4n.Platform.Boot
 import SeLe4n.Platform.Boot.RootServerCoverage
 import SeLe4n.Platform.Boot.BootTableCoverage

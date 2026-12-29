@@ -3270,8 +3270,17 @@ run_negative_check "INVARIANT" rg -n '\b(rootInvoke|rootInvocation|rootIpcBuffer
 # conjunct, and each binding names the windows it programs.
 run_check "INVARIANT" rg -n '^def untypedClearOfKernelDevices\b' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '          untypedClearOfKernel config\.machineConfig ut &&\n          untypedClearOfKernelDevices config\.machineConfig ut &&$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^    kernelDevices := mmioRegions$' SeLe4n/Platform/RPi5/Board.lean
-run_check "INVARIANT" rg -n '^    kernelDevices := qemuVirtMmioRegions$' SeLe4n/Platform/QemuVirt/Board.lean
+run_check "INVARIANT" rg -n '^    kernelDevices := rpi5KernelDevices$' SeLe4n/Platform/RPi5/Board.lean
+run_check "INVARIANT" rg -n '^    kernelDevices := qemuVirtKernelDevices$' SeLe4n/Platform/QemuVirt/Board.lean
+# Odo's need X21: a shipped binding's kernel devices are the interrupt
+# controller alone; the console joins them only under `keepConsole`, the debug
+# build's binding, which the console word selects (`Platform/Console.lean`).
+run_check "INVARIANT" rg -n -U '^def rpi5KernelDevices : List SeLe4n\.MemoryRegion :=\n  \[ \{ base := gicDistributorBase, +size := 0x1000, kind := \.device \}\n  , \{ base := gicCpuInterfaceBase, +size := 0x2000, kind := \.device \} \]$' SeLe4n/Platform/RPi5/Board.lean
+run_check "INVARIANT" rg -n -U '^def qemuVirtKernelDevices : List SeLe4n\.MemoryRegion :=\n  \[ \{ base := qemuVirtGicDistributorBase, +size := 0x1000, kind := \.device \}\n  , \{ base := qemuVirtGicCpuInterfaceBase, +size := 0x2000, kind := \.device \} \]$' SeLe4n/Platform/QemuVirt/Board.lean
+run_check "INVARIANT" rg -n '^theorem keepConsole_wellFormed($|[ ({:\[\]])' SeLe4n/Platform/Console.lean
+run_check "INVARIANT" rg -n '^instance consoleKeptBinding\b' SeLe4n/Platform/Console.lean
+run_check "INVARIANT" rg -n '^instance rpi5ConsoleBinding\b' SeLe4n/Platform/RPi5/Contract.lean
+run_check "INVARIANT" rg -n '^instance qemuVirtConsoleBinding\b' SeLe4n/Platform/QemuVirt/Contract.lean
 run_check "INVARIANT" rg -n '^theorem rpi5MemoryMapForConfig_ram_below_devices($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Board.lean
 run_check "INVARIANT" rg -n '^def bootRefusesUntypedOverKernelDevice : IO Unit' tests
 # BP3.2 — the kernel's reserved extent, stated in three places and held equal.
@@ -5577,7 +5586,12 @@ run_negative_check "INVARIANT" rg -n 'def frameOfContext' tests/SmpCancellationS
 # expected-unresolved symbol left.
 run_check "INVARIANT" rg -n '^import SeLe4n\.Platform\.RPi5\.KernelMain$' SeLe4n.lean
 # WS-BP BP4.4: the entry is the device-tree boot on the blob it receives.
-run_check "INVARIANT" rg -U -n '^@\[export lean_kernel_main\]\ndef kernelMain \(dtb : ByteArray\) : BaseIO Unit :=\n  Platform\.FFI\.bootAndInitialiseRPi5FromDtbOrHalt dtb rpi5InitialObjectsFor none$' SeLe4n/Platform/RPi5/KernelMain.lean
+run_check "INVARIANT" rg -U -n '^@\[export lean_kernel_main\]\ndef kernelMain \(dtb : ByteArray\) \(console : UInt8\) : BaseIO Unit :=\n  Platform\.FFI\.bootAndInitialiseRPi5FromDtbOrHalt dtb console rpi5InitialObjectsFor\n    rpi5ConsoleKeptInitialObjectsFor none$' SeLe4n/Platform/RPi5/KernelMain.lean
+# Odo's need X21: the console word selects the deployment and the binding, and
+# any word but the two the HAL writes halts every PE.
+run_check "INVARIANT" rg -n '^theorem kernelMain_consoleRefused($|[ ({:\[\]])' SeLe4n/Platform/RPi5/KernelMain.lean
+run_check "INVARIANT" rg -n '^theorem kernelMain_consoleRefused($|[ ({:\[\]])' SeLe4n/Platform/QemuVirt/KernelMain.lean
+run_check "INVARIANT" rg -n '^    ffiFatalHaltAll FatalCode\.consoleModeRefused$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def approvedBootCall : Name := `SeLe4n\.Platform\.FFI\.bootAndInitialiseRPi5FromDtbOrHalt$' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -n '^        unless passed == blob do return none$' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -n '^ +..bootEntryWitnessEditedBlob, ..bootEntryWitnessRetiredCall,$' SeLe4n/Testing/BootEntryContract.lean
@@ -5588,10 +5602,10 @@ run_check "INVARIANT" rg -n '^ +..bootEntryWitnessRPi5ExerciserCompliant\] do$' 
 run_check "INVARIANT" rg -U -n '^  for witness in \[..bootEntryWitnessCompliant, ..bootEntryWitnessQemuVirtFixedBlob,\n +..bootEntryWitnessSideInstall, ..bootEntryWitnessQemuVirtExerciserCompliant\] do\n    if \(← bootEntryContractViolations qemuVirtBootEntry witness\)\.isEmpty then' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -U -n '^def bootEntries : List BootEntrySpec :=\n  \[rpi5BootEntry, qemuVirtBootEntry, qemuVirtExerciserBootEntry, rpi5ExerciserBootEntry\]$' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -n '^  `SeLe4n\.Platform\.QemuVirt\.bootAndInitialiseQemuVirtFromDtbOrHalt$' SeLe4n/Testing/BootEntryContract.lean
-run_check "INVARIANT" rg -n '^  \.forallE .dtb \(mkConst ..ByteArray\) \(mkApp \(mkConst ..BaseIO\) \(mkConst ..Unit\)\) \.default$' SeLe4n/Testing/BootEntryContract.lean
+run_check "INVARIANT" rg -n -U '^  \.forallE .dtb \(mkConst ..ByteArray\)\n    \(\.forallE .console \(mkConst ..UInt8\) \(mkApp \(mkConst ..BaseIO\) \(mkConst ..Unit\)\) \.default\)' SeLe4n/Testing/BootEntryContract.lean
 # WS-BP BP4.3: the HAL copies the firmware's blob into the `ByteArray` the entry
 # takes, and an unreadable pointer is handed over empty for Lean to refuse.
-run_check "INVARIANT" rg -n '^        fn lean_kernel_main\(dtb: Obj\) -> lean_runtime::LeanBaseIoUnit;$' rust/sele4n-hal/src/lean_entry.rs
+run_check "INVARIANT" rg -n '^        fn lean_kernel_main\(dtb: Obj, console: u8\) -> lean_runtime::LeanBaseIoUnit;$' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n '^    lean_runtime::array::byte_array_of\(blob\.unwrap_or\(&\[\]\)\)$' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n '^pub fn byte_array_of\(bytes: &\[u8\]\) -> Obj \{$' rust/sele4n-lean-runtime/src/array.rs
 run_check "INVARIANT" rg -U -n '^  for spec in bootEntries do\n    match bootEntryDeclarations env spec\.symbol with' SeLe4n/Testing/BootEntryContract.lean
@@ -6693,7 +6707,7 @@ run_check "INVARIANT" rg -n '^theorem bootImageIcacheOp_discharges_obligation($|
 # The HAL emits that operand over the image's loaded extent, and does so inside
 # `enter_lean_kernel` immediately before it mints the secondary-release permit:
 # the clean is ordered after the install and before any PE can dispatch.
-run_check "INVARIANT" rg -U -n '^    let dtb = device_tree_blob\(blob\);[^\n]*(\n([ \t][^\n]*)?)*?    let res = unsafe \{ lean_kernel_main\(dtb\) \};[^\n]*(\n([ \t][^\n]*)?)*?    crate::cache::clean_boot_image_to_pou\(\);\n([ \t]*\n|    //[^\n]*\n)*    crate::mmu::seal_boot_map\(\);\n([ \t]*\n|    //[^\n]*\n)*    crate::lean_ready::publish_kernel_installed\(\);\n    SecondaryReleasePermit \{ _private: \(\) \}\n\}' rust/sele4n-hal/src/lean_entry.rs
+run_check "INVARIANT" rg -U -n '^    let dtb = device_tree_blob\(blob\);[^\n]*(\n([ \t][^\n]*)?)*?    let res = unsafe \{ lean_kernel_main\(dtb, CONSOLE_KEPT\) \};[^\n]*(\n([ \t][^\n]*)?)*?    crate::cache::clean_boot_image_to_pou\(\);\n([ \t]*\n|    //[^\n]*\n)*    crate::mmu::seal_boot_map\(\);\n([ \t]*\n|    //[^\n]*\n)*    crate::lean_ready::publish_kernel_installed\(\);\n    SecondaryReleasePermit \{ _private: \(\) \}\n\}' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -U -n '^pub const fn boot_image_icache_operand\(extent: \(u64, u64\)\) -> ICacheInvalidation \{\n    ICacheInvalidation::CleanRangeIallu\(extent\.0, extent\.1\)\n\}' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -U -n '^pub fn clean_boot_image_to_pou\(\) \{\n    apply_icache_invalidation\(boot_image_icache_operand\(\n        crate::mmu::boot_image_loaded_extent\(\),' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -U -n '^pub fn boot_image_loaded_extent\(\) -> \(u64, u64\) \{[^\n]*(\n([ \t][^\n]*)?)*?            static __image_load_end: u8;' rust/sele4n-hal/src/mmu.rs
@@ -6952,7 +6966,7 @@ run_check "INVARIANT" rg -n '^def rpi5UntrustedAsid : SeLe4n\.ASID := SeLe4n\.Pl
 # WS-SX SX53.2 part 9: a pool capability names its pool object, so it is shown
 # where that object is.
 run_check "INVARIANT" rg -n '^  \| \.asidPool p => objectObservable ctx observer p$' SeLe4n/Kernel/InformationFlow/Projection.lean
-run_check "INVARIANT" rg -U -n '^def rpi5ConfiguredObjectsFor \(v : BCM2712Config\) : List ObjectEntry :=[^\n]*(\n([ \t][^\n]*)?)*?  \(rpi5RootTaskUntypeds v\)\.map fun u => untypedEntry u\.1 u\.2$' SeLe4n/Platform/RPi5/Deployment.lean
+run_check "INVARIANT" rg -U -n '^def rpi5ConfiguredObjectsFor \(v : BCM2712Config\) : List ObjectEntry :=[^\n]*(\n([ \t][^\n]*)?)*?  \(rpi5RootTaskUntypeds v\)\.map \(fun u => untypedEntry u\.1 u\.2\) \+\+\n  \[untypedEntry rpi5ConsoleUntypedId rpi5ConsoleUntyped\]$' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -U -n '^(noncomputable )?def rpi5PlatformConfigFor \(board : SeLe4n\.MachineConfig\) : PlatformConfig :=\n  \{ initialObjects := rpi5InitialObjectsFor \(rpi5VariantFor board\)$' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -n '^theorem rpi5RootTaskUntypeds_regions($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -n '^theorem rpi5InitialObjectsFor_covers_ram($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
@@ -6964,9 +6978,11 @@ run_negative_check "INVARIANT" rg -n '\brpi5InitialObjects\b|\brpi5RootTaskCNode
 # WS-BP BP5.1: the kernel image is one bare-metal binary, gated behind its own
 # feature so no ordinary build links it; its panic handler reports where it
 # failed and halts the SYSTEM (never this PE alone); and `link.ld` reaches that binary's link, on a
-# bare-metal target only.
+# bare-metal target only.  Since the console hand-over (Odo's need X21) the
+# handler records the panic's location in the fatal record first, and prints
+# it only in a debug build (`kernel_console`).
 run_check "INVARIANT" rg -U -n '^\[\[bin\]\]\nname = "sele4n-kernel"\npath = "src/bin/sele4n_kernel\.rs"\nrequired-features = \["kernel_image"\]$' rust/sele4n-hal/Cargo.toml
-run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(info: &core::panic::PanicInfo<._>\) -> ! \{\n    sele4n_hal::uart::report_panic\(info\.location\(\)\);\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
+run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(info: &core::panic::PanicInfo<._>\) -> ! \{\n    let _ = sele4n_hal::fatal::record_at\(\n        sele4n_hal::fatal::FatalReason::Panic,\n        info\.location\(\),\n        \[0; 4\],\n    \);\n    #\[cfg\(feature = "kernel_console"\)\]\n    sele4n_hal::uart::report_panic\(info\.location\(\)\);\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
 run_check "INVARIANT" rg -U -n '^    if std::env::var\("CARGO_CFG_TARGET_OS"\)\.as_deref\(\) == Ok\("none"\) \{[^\n]*(\n([ \t][^\n]*)?)*?        println!\("cargo:rustc-link-arg-bin=sele4n-kernel=-T\{board_script\}"\);$' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n '^    let board_script = board_link_script\(&manifest_dir\);$' rust/sele4n-hal/build.rs
 # WS-BP BP5.2: with `hw_target` the image links the Lean archive AND the roots
@@ -6982,7 +6998,7 @@ run_check "INVARIANT" rg -U -n '^    ROOTS_SCRIPT\.write_text\(render_roots_scri
 run_check "INVARIANT" rg -U -n '^    argv = \[lld, "-flavor", "gnu", "--gc-sections", "-e", roots\[0\],\n            "--unresolved-symbols=report-all", "--error-limit=0", "-o", os\.devnull, \*inputs\]$' scripts/build_lean_aarch64_archive.py
 # WS-ZA ZA5.13: and refuses an image that defines any symbol of the
 # allocation exerciser's archive.
-run_check "INVARIANT" rg -U -n 'check_kernel_image\.py" \\\n    --lean-kernel "\$\{ARCHIVE_DIR\}/libsele4n\.roots\.ld" \\\n    --excludes "\$\{ARCHIVE_DIR\}/libsele4n_exerciser\.a" \\\n    target/"\$\{CROSS_TARGET\}"/release/"\$\{IMAGE_BIN\}"$' scripts/test_lean_aarch64_archive.sh
+run_check "INVARIANT" rg -U -n 'check_kernel_image\.py" \\\n    --lean-kernel "\$\{ARCHIVE_DIR\}/libsele4n\.roots\.ld" \\\n    --excludes "\$\{ARCHIVE_DIR\}/libsele4n_exerciser\.a" \\\n    --console handed-over \\\n    target/"\$\{CROSS_TARGET\}"/release/"\$\{IMAGE_BIN\}"$' scripts/test_lean_aarch64_archive.sh
 # WS-BP BP5.3: `link.ld` places the device tree's window after the Lean heap
 # and inside the reserved extent; the boot files pin the firmware to exactly
 # that window and to the image's entry, refuse a firmware option they do not
@@ -9426,25 +9442,25 @@ run_check "INVARIANT" rg -n -F -- '--features "${IMAGE_FEATURES},${VIRT_FEATURE}
 # and compared against a live dump in the QEMU lane; and the Lean suite drives the
 # board check on QEMU's own device tree.
 run_check "INVARIANT" rg -n '^@\[export lean_kernel_main_qemu_virt\]$' SeLe4n/Platform/QemuVirt/KernelMain.lean
-run_check "INVARIANT" rg -n '^  bootAndInitialiseQemuVirtFromDtbOrHalt dtb qemuVirtInitialObjects none$' SeLe4n/Platform/QemuVirt/KernelMain.lean
+run_check "INVARIANT" rg -n '^  bootAndInitialiseQemuVirtFromDtbOrHalt dtb console qemuVirtInitialObjectsForConsole none$' SeLe4n/Platform/QemuVirt/KernelMain.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Platform\.QemuVirt\.KernelMain$' SeLe4n.lean
 run_check "INVARIANT" rg -n '^instance qemuVirtPlatformBinding\b' SeLe4n/Platform/QemuVirt/Contract.lean
 run_check "INVARIANT" rg -n '^def qemuVirtBootRamExtensions[ :]' SeLe4n/Platform/QemuVirt/Board.lean
 run_check "INVARIANT" rg -n -F -- '#[cfg(all(feature = "board_qemu_virt", not(feature = "smp_exercisers")))]' rust/sele4n-hal/src/lean_entry.rs
-run_check "INVARIANT" rg -n -F -- 'let res = unsafe { lean_kernel_main_qemu_virt(dtb) };' rust/sele4n-hal/src/lean_entry.rs
+run_check "INVARIANT" rg -n -F -- 'let res = unsafe { lean_kernel_main_qemu_virt(dtb, CONSOLE_KEPT) };' rust/sele4n-hal/src/lean_entry.rs
 # WS-ZA ZA5.13: the exerciser image (`board_qemu_virt` with `smp_exercisers`)
 # boots its own entry, the exerciser's labeling; the shipped `virt` image keeps
 # `lean_kernel_main_qemu_virt` and the confined deny-all labeling.
 run_check "INVARIANT" rg -n -F -- '#[cfg(all(feature = "board_qemu_virt", feature = "smp_exercisers"))]' rust/sele4n-hal/src/lean_entry.rs
-run_check "INVARIANT" rg -n -F -- 'let res = unsafe { lean_kernel_main_qemu_virt_exerciser(dtb) };' rust/sele4n-hal/src/lean_entry.rs
+run_check "INVARIANT" rg -n -F -- 'let res = unsafe { lean_kernel_main_qemu_virt_exerciser(dtb, CONSOLE_KEPT) };' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n '^@\[export lean_kernel_main_qemu_virt_exerciser\]$' SeLe4n/Platform/QemuVirt/Exerciser.lean
 # WS-RB RB3: the Raspberry Pi 5 exerciser image (`smp_exercisers` without
 # `board_qemu_virt`) boots its own entry; the shipped image keeps
 # `lean_kernel_main` and the confined deny-all labeling.
 run_check "INVARIANT" rg -n -F -- '#[cfg(all(not(feature = "board_qemu_virt"), feature = "smp_exercisers"))]' rust/sele4n-hal/src/lean_entry.rs
-run_check "INVARIANT" rg -n -F -- 'let res = unsafe { lean_kernel_main_rpi5_exerciser(dtb) };' rust/sele4n-hal/src/lean_entry.rs
+run_check "INVARIANT" rg -n -F -- 'let res = unsafe { lean_kernel_main_rpi5_exerciser(dtb, CONSOLE_KEPT) };' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n '^@\[export lean_kernel_main_rpi5_exerciser\]$' SeLe4n/Platform/RPi5/Exerciser.lean
-run_check "INVARIANT" rg -n '^  bootAndInitialiseRPi5ExerciserFromDtbOrHalt dtb rpi5ExerciserInitialObjectsFor none$' SeLe4n/Platform/RPi5/Exerciser.lean
+run_check "INVARIANT" rg -n '^  bootAndInitialiseRPi5ExerciserFromDtbOrHalt dtb console rpi5ExerciserInitialObjectsFor none$' SeLe4n/Platform/RPi5/Exerciser.lean
 run_check "INVARIANT" rg -n '^theorem rpi5ExerciserMeasured_checked\b' SeLe4n/Platform/RPi5/Exerciser.lean
 run_check "INVARIANT" rg -n '^def qemuVirtExerciserInitialObjects : List ObjectEntry :=$' SeLe4n/Platform/QemuVirt/Exerciser.lean
 run_check "INVARIANT" rg -n '^  Exerciser\.initialObjects qemuVirtBootTablePage qemuVirtBootRamExtensions$' SeLe4n/Platform/QemuVirt/Exerciser.lean
@@ -9596,7 +9612,7 @@ run_check "INVARIANT" rg -n '^    fn a_printed_line_takes_the_console_lock_once\
 # the COMMANDS, since a shell script is read raw and each lane's header names
 # the feature in prose to say exactly this.
 run_check "INVARIANT" rg -n -U '^#\[cfg\(feature = "smp_exercisers"\)\]\npub mod smp_exercisers;$' rust/sele4n-hal/src/lib.rs
-run_check "INVARIANT" rg -n '^smp_exercisers = \[\]$' rust/sele4n-hal/Cargo.toml
+run_check "INVARIANT" rg -n '^smp_exercisers = \["kernel_console"\]$' rust/sele4n-hal/Cargo.toml
 run_check "INVARIANT" rg -n -U '^        features="\$\{features\},\$\{EXERCISER_FEATURE\}"\n        target_dir="\$\{target_dir\}-exercisers"$' scripts/qemu_boot_lib.sh
 run_check "INVARIANT" rg -n '^EXERCISER_FEATURE="smp_exercisers"$' scripts/qemu_boot_lib.sh
 run_negative_check "INVARIANT" rg -n -U '^cargo build[^\n]*\\\n[^\n]*smp_exercisers' scripts/test_lean_aarch64_archive.sh
@@ -9820,8 +9836,18 @@ run_check "INVARIANT" rg -n -F -- 'ProbeMode::Malformed => unsafe { initialise_o
 run_check "INVARIANT" rg -n -U 'ProbeMode::Twice => \{\n\s+let first = initialise_lean_library\(\);' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n -U '#\[cfg\(feature = "lean_init_refusal_probe"\)\]\n\s+let initialised = crate::lean_entry::refusal_probe::initialise_refusing\(dtb_ptr\);' rust/sele4n-hal/src/boot.rs
 run_check "INVARIANT" rg -n -U '#\[cfg\(not\(feature = "lean_init_refusal_probe"\)\)\]\n\s+let initialised = crate::lean_entry::initialise_lean_library\(\);' rust/sele4n-hal/src/boot.rs
-run_check "INVARIANT" rg -n '^lean_init_refusal_probe = \[\]$' rust/sele4n-hal/Cargo.toml
-run_check "INVARIANT" rg -n '^TEST_IMAGE_FEATURES = \(EXERCISER_FEATURE, PROBE_FEATURE\)$' scripts/check_aarch64_cross_target.py
+run_check "INVARIANT" rg -n '^lean_init_refusal_probe = \["kernel_console"\]$' rust/sele4n-hal/Cargo.toml
+run_check "INVARIANT" rg -n '^TEST_IMAGE_FEATURES = \(EXERCISER_FEATURE, PROBE_FEATURE, CONSOLE_FEATURE\)$' scripts/check_aarch64_cross_target.py
+# Odo's need X21: the shipped image carries no console code (the image check's
+# `--console handed-over`, run by the cross and archive lanes and by the QEMU
+# release lane, which boots it silent), and the debug image keeps it.
+run_check "INVARIANT" rg -n '^kernel_console = \[\]$' rust/sele4n-hal/Cargo.toml
+run_check "INVARIANT" rg -n '^REQUIRE_QEMU=1 "\$\{PROJECT_ROOT\}/scripts/test_qemu_release_console\.sh"$' scripts/test_lean_aarch64_archive.sh
+# shellcheck disable=SC2016
+run_check "INVARIANT" rg -n -F -- 'qemu_run "${label}" "${log}" "${machine}" "${CORES}" "$((WINDOW + 30))" "" 0' scripts/test_qemu_release_console.sh
+run_check "INVARIANT" rg -n '^QEMU_CONSOLE="handed-over"$' scripts/test_qemu_release_console.sh
+# shellcheck disable=SC2016,SC1003
+run_check "INVARIANT" rg -n -F -- 'python3 "${PROJECT_ROOT}/scripts/check_kernel_image.py" --console handed-over \' scripts/test_aarch64_cross_build.sh
 run_check "INVARIANT" rg -n '^REQUIRE_QEMU=1 "\$\{PROJECT_ROOT\}/scripts/test_qemu_lean_init_refusal\.sh"$' scripts/test_lean_aarch64_archive.sh
 run_check "INVARIANT" rg -n -F -- 'if lines[-1] != refusal:' scripts/test_qemu_lean_init_refusal.sh
 # shellcheck disable=SC2016

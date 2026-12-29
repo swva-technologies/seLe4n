@@ -848,7 +848,7 @@ pub const HALT_ALL_INTID: u8 = 4;
 /// system unsafe for. It does not return; [`crate::cpu::fatal_halt`]
 /// masks interrupts and parks in a WFE loop.
 fn halt_all_handler(_intid: u8, _source_cpu: u8) {
-    crate::cpu::fatal_halt()
+    crate::cpu::park()
 }
 
 /// **WS-SM SM0.H**: register the `haltAll` handler.
@@ -877,9 +877,16 @@ pub unsafe fn register_halt_all_handler() {
 /// replaces, and the shootdown caller pairs it with *not* releasing the
 /// round lock, so a core that reaches the round before servicing the SGI
 /// blocks instead of proceeding.
+///
+/// **The fatal record**: it records the caller's source location first
+/// (`fatal::FatalReason::Halt`, unless a more specific record or another
+/// core's holds this boot's record), and the cores it stops park through
+/// [`crate::cpu::park`], which neither records nor prints.
+#[track_caller]
 pub fn halt_all() -> ! {
+    let _ = crate::fatal::record(crate::fatal::FatalReason::Halt, [0; 4]);
     send_sgi_to_all_but_self(HALT_ALL_INTID);
-    crate::cpu::fatal_halt()
+    crate::cpu::park()
 }
 
 // ============================================================================

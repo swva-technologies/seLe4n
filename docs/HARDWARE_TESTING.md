@@ -9,7 +9,10 @@ before the binding can be called validated.
 `./scripts/test_lean_aarch64_archive.sh` builds `sele4n-kernel` with the Lean
 kernel linked in and `./scripts/build_rpi5_image.sh` cuts `kernel8.img` +
 `config.txt` to `.lake/build/rpi5-image/`; CI publishes them as the
-`rpi5-kernel-image` artifact.  Since WS-RB (v0.37.30) every PR boots that
+`rpi5-kernel-image` artifact.  That image hands the console to a user program
+and prints nothing; the same lane cuts its debug twin (`kernel_console`) to
+`.lake/build/rpi5-image-debug/`, published as `rpi5-kernel-image-debug`, which
+the bench boots because it reads the board's log.  Since WS-RB (v0.37.30) every PR boots that
 image on rpi5_machine's `raspi5b`, an emulated BCM2712, to every core's first
 idle dispatch (`scripts/test_qemu.sh --lean-kernel`).  What the emulator
 cannot show is the silicon — the real firmware's device tree and RAM account,
@@ -120,7 +123,9 @@ and skips any tool that is already installed.
 
 - **Board**: Raspberry Pi 5 (BCM2712, Cortex-A76 ×4, 4 GiB+ RAM), on wired
   Ethernet.
-- **Console**: the kernel's console is the BCM2712's own PL011 debug UART at
+- **Console**: the debug build's console (`kernel_console`; a shipped image
+  hands the port to a user program and prints nothing, `SELE4N_SPEC.md`
+  §6.2.22) is the BCM2712's own PL011 debug UART at
   `0x10_7D00_1000` (`BoardMap::RPI5.uart_base`, `rust/sele4n-hal/src/board.rs`),
   which the Pi 5 brings out on the **3-pin JST-SH connector marked UART,
   between the two micro-HDMI ports** — not GPIO14/15, which are RP1's UART
@@ -166,7 +171,7 @@ what it would change before it changes anything:
 ./scripts/rpi5_bench_eeprom.sh undo
 
 # Each run, on the computer:
-./scripts/rpi5_bench.sh fetch COMMIT DIR   # CI's rpi5-kernel-image for COMMIT (needs gh)
+./scripts/rpi5_bench.sh fetch COMMIT DIR   # CI's rpi5-kernel-image-debug for COMMIT (needs gh)
 ./scripts/rpi5_bench.sh stage DIR          # kernel8.img, config.txt, the device tree
 ./scripts/rpi5_bench.sh boot               # power-cycle, capture, judge the log
 ./scripts/rpi5_bench.sh release            # the board boots its own SD card again

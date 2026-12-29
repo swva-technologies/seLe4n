@@ -11,12 +11,17 @@
 //! Lean half needs no board of its own:
 //!
 //! `board <ram_base> <reserved_end> <image_origin> <device_base> <device_top>
-//! <secondary_stride> <secondary_count> <tables>`
+//! <secondary_stride> <secondary_count> <tables> <console>`
+//!
+//! `console` is the board's console page, the hole a release build leaves.
 //!
 //! Each input line is a layout, blank lines ignored, every value hexadecimal:
 //!
 //! `layout <text_start> <text_end> <rodata_end> <boot_guard>
-//! <secondary_bottom> <tables_base>`
+//! <secondary_bottom> <tables_base> <hole>`
+//!
+//! `hole` is the console page the release build leaves out of the kernel
+//! window, or 0 for the debug build's full window (`mmu::CONSOLE_HOLE`).
 //!
 //! For each, the oracle echoes the line, prints `word <table> <entry>
 //! <value>` for every nonzero entry in table order, and ends with `end
@@ -44,7 +49,7 @@ fn main() {
         std::process::exit(2);
     }
     println!(
-        "board {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x}",
+        "board {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x}",
         KERNEL_RESERVED_BASE,
         KERNEL_RESERVED_END,
         IMAGE_ORIGIN,
@@ -52,7 +57,8 @@ fn main() {
         DEVICE_WINDOW_TOP,
         SECONDARY_STACK_STRIDE,
         STACK_GUARD_COUNT - 1,
-        BOOT_TABLE_COUNT
+        BOOT_TABLE_COUNT,
+        (sele4n_hal::board::BOARD.uart_base as u64) & !0xFFF
     );
     for line in input.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -61,9 +67,10 @@ fn main() {
             eprintln!("boot-table oracle: unreadable line `{line}`");
             std::process::exit(2);
         };
-        let [text_start, text_end, rodata_end, boot_guard, secondary_bottom, tables_base] = v[..]
+        let [text_start, text_end, rodata_end, boot_guard, secondary_bottom, tables_base, hole] =
+            v[..]
         else {
-            eprintln!("boot-table oracle: a layout carries six values: `{line}`");
+            eprintln!("boot-table oracle: a layout carries seven values: `{line}`");
             std::process::exit(2);
         };
         let layout = ImageLayout {
@@ -72,7 +79,7 @@ fn main() {
             rodata_end,
             stack_guards: stack_guards_for(boot_guard, secondary_bottom),
         };
-        let tables = rust_boot_tables_for(&layout, tables_base);
+        let tables = rust_boot_tables_for(&layout, tables_base, hole);
         println!("{line}");
         let mut count = 0usize;
         for table in 0..BOOT_TABLE_COUNT {

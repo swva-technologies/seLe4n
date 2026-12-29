@@ -326,7 +326,23 @@ pub fn wfi() {
 /// core that has already declared its view untrustworthy, and the PE is
 /// left in WFE rather than powered off so a debugger can still read the
 /// state that produced the fault.
+///
+/// **The fatal record**: before parking it records the caller's source
+/// location (`fatal::FatalReason::Halt`), unless a more specific record — an
+/// exception's syndrome, the Lean kernel's reason — or another core's already
+/// holds this boot's record ([`crate::fatal`]).  So every halt leaves a record,
+/// in a release build that prints nothing as in a debug build.
+#[track_caller]
 pub fn fatal_halt() -> ! {
+    let _ = crate::fatal::record(crate::fatal::FatalReason::Halt, [0; 4]);
+    park()
+}
+
+/// Park this PE permanently with its interrupts masked, recording and
+/// printing nothing: the halt SGI's handler on a core another core stopped
+/// (`gic::halt_all`), whose record that core already wrote, and
+/// [`fatal_halt`]'s tail.
+pub fn park() -> ! {
     #[cfg(target_arch = "aarch64")]
     {
         // SAFETY: DAIFSet masks D/A/I/F at EL1 — always permitted, and
