@@ -50,7 +50,7 @@ def physicalWriteOfWords : UInt64 × UInt64 × UInt64 → Option Kernel.Architec
 
 /-- The writes a ledger holds, read off its buffer as the HAL reads them. -/
 def ledgerWrites (l : Kernel.Architecture.PhysicalWriteLedger) : List Kernel.Architecture.PhysicalWrite :=
-  (Kernel.Architecture.decodeLedger l.bytes l.count).filterMap physicalWriteOfWords
+  (Kernel.Architecture.decodeLedger l.bytes l.count.toNat).filterMap physicalWriteOfWords
 
 /-- The writes a state owes, read off its ledger. -/
 def pendingWrites (st : SystemState) : List Kernel.Architecture.PhysicalWrite :=
