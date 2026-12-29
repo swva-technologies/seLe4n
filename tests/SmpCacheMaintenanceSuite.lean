@@ -284,7 +284,6 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Kernel.OffSchedulerAgrees.perCoreICache
 #check @SeLe4n.Platform.Boot.bootFromPlatform_perCoreICache_eq
 #check @SeLe4n.Kernel.perCoreICache_write_preserves_projection
-#check @SeLe4n.Platform.FFI.ffiIcIalluIs
 #check @SeLe4n.Platform.FFI.ffiIcMaintenance
 #check @SeLe4n.Platform.FFI.icMaintenanceBroadcast
 #check @SeLe4n.Platform.FFI.icMaintenanceBroadcast_iallu_encoding

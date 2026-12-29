@@ -24,7 +24,9 @@
 //!   with an SGI and then this one with its interrupts masked.  Halting only
 //!   this PE would leave the others running on state the panicking core may
 //!   have left half-written — the shape `shootdown.rs` records for its round
-//!   generation wrap.  Before it halts, the handler prints the panic's
+//!   generation wrap.  Before it halts, the handler records the panic's
+//!   location in the fatal record (`sele4n_hal::fatal`), and a debug build
+//!   (`kernel_console`) also prints the panic's
 //!   `file:line:column` ([`sele4n_hal::uart::report_panic`]) through the
 //!   console's unlocked writer, since the panicking core may already hold the
 //!   console lock.  It prints no message: rendering one is `core::fmt`'s
@@ -58,6 +60,12 @@ use sele4n_hal as _;
 #[cfg(target_os = "none")]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
+    let _ = sele4n_hal::fatal::record_at(
+        sele4n_hal::fatal::FatalReason::Panic,
+        info.location(),
+        [0; 4],
+    );
+    #[cfg(feature = "kernel_console")]
     sele4n_hal::uart::report_panic(info.location());
     sele4n_hal::gic::halt_all()
 }

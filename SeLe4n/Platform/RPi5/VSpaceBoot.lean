@@ -175,11 +175,25 @@ theorem emptyBootRoot_mappingsVacant : emptyBootRoot.mappings.vacant := fun v =>
 
 /-- **AN7-D.2.1**: the canonical Raspberry Pi 5 boot VSpaceRoot.  Mirrors the
     identity-mapped L1 table constructed by the Rust HAL's
-    `mmu.rs::BOOT_L1_TABLE` and populates ASID 0 (kernel).  Contains six
+    `mmu.rs::BOOT_L1_TABLE` and populates ASID 0 (kernel).  Contains five
     identity mappings (kernel text RX, kernel data RW, kernel stack RW,
-    UART0 RW non-executable, GIC-400 distributor RW non-executable, GIC-400
-    CPU-interface RW non-executable). -/
+    GIC-400 distributor RW non-executable, GIC-400 CPU-interface RW
+    non-executable).  **Not the console**: the shipped boot hands the console
+    to a user program as a device untyped (`Platform.consoleWordHandedOver`),
+    so the kernel's root does not map it; the debug build's root, which keeps
+    the console, is `rpi5ConsoleKeptBootVSpaceRoot`. -/
 def rpi5BootVSpaceRoot : VSpaceRoot :=
+  emptyBootRoot
+    |> (insertIdentity · kernelTextBase permsTextRX)
+    |> (insertIdentity · kernelDataBase permsDataRW)
+    |> (insertIdentity · kernelStackBase permsDataRW)
+    |> (insertIdentity · gicDistributorBase permsMmioRW)
+    |> (insertIdentity · gicCpuInterfaceBase permsMmioRW)
+
+/-- **The debug build's boot root**: the shipped one, and the console's page,
+    which the debug build keeps as a kernel device
+    (`Platform.consoleWordKept`). -/
+def rpi5ConsoleKeptBootVSpaceRoot : VSpaceRoot :=
   emptyBootRoot
     |> (insertIdentity · kernelTextBase permsTextRX)
     |> (insertIdentity · kernelDataBase permsDataRW)
@@ -187,6 +201,10 @@ def rpi5BootVSpaceRoot : VSpaceRoot :=
     |> (insertIdentity · uart0Base permsMmioRW)
     |> (insertIdentity · gicDistributorBase permsMmioRW)
     |> (insertIdentity · gicCpuInterfaceBase permsMmioRW)
+
+/-- The debug build's boot root is in ASID 0 too. -/
+theorem rpi5ConsoleKeptBootVSpaceRoot_asid : rpi5ConsoleKeptBootVSpaceRoot.asid = ASID.ofNat 0 :=
+  rfl
 
 /-- AN7-D.2.1: The boot root is in ASID 0 (kernel address space). -/
 theorem rpi5BootVSpaceRoot_asid : rpi5BootVSpaceRoot.asid = ASID.ofNat 0 := rfl
@@ -209,10 +227,10 @@ theorem bootRootPaddrBound_eq_physicalAddressWidth :
 /-- **AN7-D.2.3 / AN7-D.2.2 / WS-RC R3**: the canonical RPi5 boot root's
     translations are what a boot root's must be
     (`Platform.bootRootTranslationsSafe`): it maps something, and each of its
-    six translations is W^X-compliant (one of the three permission constants,
+    five translations is W^X-compliant (one of the three permission constants,
     each `wxCompliant` by `decide` above), below the 40-bit physical address
     space and at a canonical, page-aligned address (`insertIdentity` maps each
-    base to itself).  Each lookup is unfolded through the six inserts. -/
+    base to itself).  Each lookup is unfolded through the five inserts. -/
 theorem rpi5BootVSpaceRoot_translationsSafe :
     SeLe4n.Platform.bootRootTranslationsSafe rpi5BootVSpaceRoot := by
   refine ⟨⟨VAddr.ofNat gicCpuInterfaceBase.toNat, ?_⟩, ?_⟩
@@ -225,13 +243,50 @@ theorem rpi5BootVSpaceRoot_translationsSafe :
       | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
       | (cases h)
 
+/-- The debug build's boot root's translations are a boot root's, as the
+    shipped root's are. -/
+theorem rpi5ConsoleKeptBootVSpaceRoot_translationsSafe :
+    SeLe4n.Platform.bootRootTranslationsSafe rpi5ConsoleKeptBootVSpaceRoot := by
+  refine ⟨⟨VAddr.ofNat gicCpuInterfaceBase.toNat, ?_⟩, ?_⟩
+  · simp [rpi5ConsoleKeptBootVSpaceRoot, insertIdentity]
+  · intro v p perms h
+    simp only [rpi5ConsoleKeptBootVSpaceRoot, insertIdentity, VSpaceRoot.mappings_withMappings,
+      GhostMap.get?_insert, emptyBootRoot_mappingsVacant v] at h
+    repeat' split at h
+    all_goals first
+      | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
+      | (cases h)
+
 /-- **WS-UC UC8: the pages the canonical RPi5 boot root maps** — the kernel's
-    text, data and stack pages, the console's and the interrupt controller's
-    two register pages.  The boot refuses an untyped over any of them
+    text, data and stack pages and the interrupt controller's two register
+    pages.  The boot refuses an untyped over any of them
     (`Platform.Boot.untypedClearOfBootRoot`). -/
 def rpi5BootRootPages : List PAddr :=
+  [kernelTextBase, kernelDataBase, kernelStackBase, gicDistributorBase, gicCpuInterfaceBase]
+
+/-- The pages the debug build's boot root maps: the shipped root's and the
+    console's. -/
+def rpi5ConsoleKeptBootRootPages : List PAddr :=
   [kernelTextBase, kernelDataBase, kernelStackBase, uart0Base, gicDistributorBase,
     gicCpuInterfaceBase]
+
+/-- Every page the debug build's boot root maps is listed in
+    `rpi5ConsoleKeptBootRootPages`. -/
+theorem rpi5ConsoleKeptBootVSpaceRoot_window (v : VAddr) (p : PAddr) (perms : PagePermissions)
+    (h : rpi5ConsoleKeptBootVSpaceRoot.mappings.get? v = some (p, perms)) :
+    p ∈ rpi5ConsoleKeptBootRootPages := by
+  simp only [rpi5ConsoleKeptBootVSpaceRoot, insertIdentity, VSpaceRoot.mappings_withMappings,
+    GhostMap.get?_insert, emptyBootRoot_mappingsVacant v] at h
+  repeat' split at h
+  all_goals first
+    | (simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h
+       simp [rpi5ConsoleKeptBootRootPages])
+    | (cases h)
+
+/-- The debug build's boot root carries no epoch either. -/
+theorem rpi5ConsoleKeptBootVSpaceRoot_epochsVacant :
+    rpi5ConsoleKeptBootVSpaceRoot.mappingEpochs.vacant :=
+  emptyBootRoot_epochsVacant
 
 /-- **WS-UC UC8**: every page the canonical RPi5 boot root maps is listed in
     `rpi5BootRootPages`. -/
@@ -320,6 +375,13 @@ theorem bootSafeVSpaceRootCheck_topClear {root : VSpaceRoot}
 theorem rpi5BootVSpaceRoot_bootSafeCheck :
     bootSafeVSpaceRootCheck rpi5BootVSpaceRoot = true :=
   (bootSafeVSpaceRootCheck_iff rpi5BootVSpaceRoot).mpr rpi5BootVSpaceRoot_bootSafe
+
+/-- The debug build's boot root passes the same check. -/
+theorem rpi5ConsoleKeptBootVSpaceRoot_bootSafeCheck :
+    bootSafeVSpaceRootCheck rpi5ConsoleKeptBootVSpaceRoot = true :=
+  (bootSafeVSpaceRootCheck_iff rpi5ConsoleKeptBootVSpaceRoot).mpr
+    ⟨by rw [rpi5ConsoleKeptBootVSpaceRoot_asid]; exact Nat.zero_le _, rfl,
+      TableEntries.fresh_entryIs ()⟩
 
 -- ============================================================================
 -- WS-BP BP3.2 — a configured (user) VSpace root at boot

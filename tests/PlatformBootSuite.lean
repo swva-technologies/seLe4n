@@ -408,12 +408,15 @@ example : RPi5.VSpaceBoot.permsTextRX.wxCompliant = true ∧
     canonical BCM2712 device regions.  A regression that drops (e.g.) the
     GIC CPU interface mapping breaks kernel boot on real silicon.  WS-SX words
     row: the translation view is proof-only, so the coverage is checked when
-    this module compiles. -/
-example : RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get? (VAddr.ofNat uart0Base.toNat) =
-    some (uart0Base, RPi5.VSpaceBoot.permsMmioRW) := by
-  simp only [RPi5.VSpaceBoot.rpi5BootVSpaceRoot, RPi5.VSpaceBoot.insertIdentity,
+    this module compiles.  Odo X21: the console is a kernel device only in the
+    debug build, so its page is in the debug build's root (the shipped
+    root's window leaving it out is checked below, with the boot entry). -/
+example : RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot.mappings.get?
+    (VAddr.ofNat uart0Base.toNat) = some (uart0Base, RPi5.VSpaceBoot.permsMmioRW) := by
+  simp only [RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot, RPi5.VSpaceBoot.insertIdentity,
     VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert]
   decide
+
 
 example : (RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get?
     (VAddr.ofNat gicDistributorBase.toNat)).isSome := by
@@ -1275,6 +1278,20 @@ private def kernelEntryBoot? (blob : ByteArray) : Option (PlatformConfig × Inte
       | .error _ => none
       | .ok ist => some (config, ist)
 
+/-- Odo's need X21: the debug build's entry, `kernelEntryBoot?` for the console
+word that keeps the console — the debug deployment, bound by `ConsoleKept
+RPi5Platform`, whose kernel devices and boot root keep the console. -/
+private def kernelEntryBootKept? (blob : ByteArray) :
+    Option (PlatformConfig × IntermediateState) :=
+  match rpi5PlatformConfigFromDtb blob rpi5ConsoleKeptInitialObjectsFor none with
+  | .error _ => none
+  | .ok config =>
+      match bootFromPlatformCheckedWithIdleThreadsFor
+          (PlatformBinding.declaredCores (platform := SeLe4n.Platform.ConsoleKept RPi5Platform))
+          (bindPlatformConfig (SeLe4n.Platform.ConsoleKept RPi5Platform) config) with
+      | .error _ => none
+      | .ok ist => some (config, ist)
+
 /-- WS-RR RR7.27: the fixture blob parses — the precondition every case below
 rests on, asserted separately so a broken fixture is distinguishable from a
 broken check. -/
@@ -1741,8 +1758,8 @@ def bootRefusesUntypedOverKernelDevice : IO Unit := do
       hMappings := fun _ h => nomatch h }
   let config (base : PAddr) : SeLe4n.Platform.Boot.PlatformConfig :=
     { machineConfig := rpi5MachineConfig, initialObjects := [entry base] }
-  expect "the RPi5 configuration names its MMIO windows as the kernel's devices"
-    (decide (rpi5MachineConfig.kernelDevices = mmioRegions))
+  expect "the RPi5 configuration names the interrupt controller as the kernel's devices"
+    (decide (rpi5MachineConfig.kernelDevices = rpi5KernelDevices))
   expect "CONTROL a device untyped in the SoC window clear of the kernel's devices is well-formed"
     ((config socPeripheralBase).wellFormed == true)
   expect "NEGATIVE a device untyped over the GIC distributor is refused by the placement check"
@@ -1754,8 +1771,15 @@ def bootRefusesUntypedOverKernelDevice : IO Unit := do
     ((config gicDistributorBase).wellFormed == false &&
       SeLe4n.Platform.Boot.wellFormedDiagnostic (config gicDistributorBase) ==
         SeLe4n.Platform.Boot.untypedPlacementBootError)
-  expect "NEGATIVE a device untyped over the console UART is refused too"
-    (SeLe4n.Platform.Boot.untypedPlacementRespected (config uart0Base) == false)
+  -- Odo's need X21: the shipped configuration hands the console's page out,
+  -- and only the debug build's (`keepConsole`) keeps it as a kernel device.
+  expect "the shipped configuration places a device untyped over the console's page"
+    (SeLe4n.Platform.Boot.untypedPlacementRespected (config uart0Base) == true)
+  let kept : SeLe4n.Platform.Boot.PlatformConfig :=
+    { config uart0Base with
+      machineConfig := SeLe4n.Platform.keepConsole rpi5ConsolePage rpi5MachineConfig }
+  expect "NEGATIVE the debug build refuses a device untyped over the console's page"
+    (SeLe4n.Platform.Boot.untypedPlacementRespected kept == false)
   expect "NEGATIVE the checked boot refuses the GIC-distributor untyped"
     ((SeLe4n.Platform.Boot.bootFromPlatformChecked (config gicDistributorBase)).isOk == false)
 
@@ -1784,13 +1808,19 @@ def bootRefusesUntypedOverBootRootPage : IO Unit := do
       hMappings := fun _ h => nomatch h }
   let config (base : PAddr) (dev : Bool) : SeLe4n.Platform.Boot.PlatformConfig :=
     { machineConfig := mc, initialObjects := [entry base dev]
-      bootVSpaceRoot := some SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry }
+      bootVSpaceRoot := some SeLe4n.Platform.RPi5.rpi5ConsoleKeptBootVSpaceRootEntry }
   let ramPage := SeLe4n.Platform.RPi5.VSpaceBoot.kernelTextBase
   let ramClear := PAddr.ofNat 0x400000
   let devClear := PAddr.ofNat (uart0Base.toNat + 0x4000)
-  expect "UC8 the boot root maps the kernel's text page and the console's page"
+  -- The debug build's root, which keeps the console mapped: the shipped root
+  -- maps no page of it (Odo's need X21), and the shipped deployment's console
+  -- untyped is placed over it.
+  expect "UC8 the debug build's boot root maps the kernel's text page and the console's page"
+    (SeLe4n.Platform.RPi5.rpi5ConsoleKeptBootVSpaceRootEntry.window.contains ramPage &&
+      SeLe4n.Platform.RPi5.rpi5ConsoleKeptBootVSpaceRootEntry.window.contains uart0Base)
+  expect "X21 the shipped boot root maps the kernel's text page and not the console's page"
     (SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.window.contains ramPage &&
-      SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.window.contains uart0Base)
+      !SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.window.contains uart0Base)
   expect "UC8 CONTROL a RAM untyped clear of the boot root's pages boots"
     ((config ramClear false).wellFormed == true)
   expect "NEGATIVE UC8 a RAM untyped over the kernel's text page is refused by the clearance"
@@ -2745,13 +2775,27 @@ def rpi5_board_check_on_rpi5_machines_device_tree : IO Unit := do
     | .error e => throw <| IO.userError s!"rpi5_machine_dtb.hex: {e}"
   match kernelEntryBoot? blob with
   | none => throw <| IO.userError "the RPi5 entry refused rpi5_machine's device tree"
-  | some (config, _) =>
+  | some (config, ist) =>
       let variant := rpi5VariantFor config.machineConfig
       unless variant.ramSize == 1 * 1024 * 1024 * 1024 do
         throw <| IO.userError s!"the RPi5 entry bound the {variant.ramSize}-byte variant, not 1 GiB"
       unless rpi5LowRamTopFor config.machineConfig == 0x3FC0_0000 do
         throw <| IO.userError s!"the first gigabyte's top is {rpi5LowRamTopFor config.machineConfig}, not 0x3FC00000"
       IO.println "  PASS: the RPi5 entry accepts raspi5b's tree and boots its 1 GiB variant"
+      -- Odo's need X21: the shipped boot hands the console's whole page out
+      -- as a device untyped.
+      match (ist.state.objects[rpi5ConsoleUntypedId]? : Option KernelObject) with
+      | some (.untyped ut) =>
+          unless ut.regionBase == uart0Base && ut.regionSize == 0x1000 && ut.isDevice do
+            throw <| IO.userError s!"the console's untyped is {ut.regionBase.toNat}+{ut.regionSize}, not the console's device page"
+          IO.println "  PASS: the shipped boot hands the console's page out as a device untyped"
+      | _ => throw <| IO.userError "the shipped boot installed no console untyped"
+  match kernelEntryBootKept? blob with
+  | none => throw <| IO.userError "the debug build's entry refused rpi5_machine's device tree"
+  | some (_, ist) =>
+      match (ist.state.objects[rpi5ConsoleUntypedId]? : Option KernelObject) with
+      | none => IO.println "  PASS: the debug build boots raspi5b's tree and hands no console untyped out"
+      | some _ => throw <| IO.userError "the debug build installed an object at the console untyped's id"
   match qemuVirtPlatformConfigFromDtb blob [] none with
   | .error .boardDoesNotMatchBinding =>
       IO.println "  PASS: the virt bridge refuses raspi5b's tree as a foreign board"

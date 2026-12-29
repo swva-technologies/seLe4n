@@ -2006,7 +2006,10 @@ round installs the kernel's boot tables in `TTBR0_EL1` if it still runs under
 that ASID (`shootdown::evict_translation_for`) before it acknowledges; since
 `v0.38.2` a full flush evicts any thread's address space (a lane of more than
 four owed invalidations collapses to one and drops the `.aside1` operands), and
-the PE then takes its own root back through the reschedule entry.  The
+the PE then takes its own root back through the reschedule entry.  Since
+`v0.38.7` the initiating PE leaves a retired root by the same rule, in the
+same function (`shootdown::leave_retired_translation`), before its own
+invalidation and its broadcast lane flushes.  The
 ledger's broadcast `TLBI ASIDE1IS` empties TLBs and leaves every `TTBR0_EL1`
 alone, so a PE lagging behind a remote deschedule kept the retired root's table
 page — which the next carve may hand out as a frame — as its walk base.  Every
@@ -6914,7 +6917,17 @@ code may assume:
   and that one *is* the contract: `halt_if_kernel_origin` (an EL1-origin
   frame) and the `KERNEL_ABORT` arm (a current-EL abort syndrome) are
   fail-closed by design, not SM10.1 placeholders.
-- **The deployed reader-writer lock is the ticket-FIFO one, and each lock has
+- **Since v0.38.8 no kernel has a reader-writer lock; this item and the WS-LC
+  items after it describe a design model.**  The Rust `QueuedRwLock`, its pool
+  (`lock_bridge.rs`), the lock FFI, the Tier 5 oracle, its loom models and the
+  miri lane were deleted: no kernel image linked them.  The kernel's one lock
+  is `KERNEL_ENTRY_LOCK`, a `TicketLock`, held to `TicketLockState` by
+  `scripts/test_ticket_lock_oracle.sh` (Tier 2, CI smoke lane).  The Lean
+  queued-lock model (`QueuedRwLockRefinement`) and `FineLockFlow` stay while
+  per-object locking is undecided; read every "deployed" below as "modelled",
+  and every Rust name, script and `build.rs` scanner below as gone.  New code
+  must not cite the queued lock as something the kernel runs.
+- **(Historical) The deployed reader-writer lock is the ticket-FIFO one, and each lock has
   its own refinement bridge** (WS-RR RR6, v0.34.50).  `STATIC_RW_LOCK_POOL` is
   `[QueuedRwLock; 4]` — `build.rs` pins the element type — and the four
   `rw_lock_*` helpers pass the executing PE's id, which the ticket protocol

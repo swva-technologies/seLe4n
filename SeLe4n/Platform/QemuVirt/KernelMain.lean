@@ -13,7 +13,7 @@ import SeLe4n.Platform.QemuVirt.Deployment
 # QEMU `virt` — the hardware boot entry (WS-BP BP8.1)
 
 `rust_boot_main` on an image built with `board_qemu_virt` calls
-`lean_kernel_main_qemu_virt(dtb)` once, on the boot core, after the library
+`lean_kernel_main_qemu_virt(dtb, console)` once, on the boot core, after the library
 initializer — where the RPi5 image calls `lean_kernel_main`
 (`rust/sele4n-hal/src/lean_entry.rs` selects the one its board names, by
 `cfg`).  Both entries are in every archive, because both modules are in the
@@ -27,17 +27,26 @@ holds `lean_kernel_main` to the RPi5's.
 
 namespace SeLe4n.Platform.QemuVirt
 
-/-- The `virt` hardware boot entry: `lean_kernel_main_qemu_virt`. -/
+/-- The `virt` hardware boot entry: `lean_kernel_main_qemu_virt`.  `console`
+    is the image's console setting (`lean_entry::CONSOLE_KEPT`). -/
 @[export lean_kernel_main_qemu_virt]
-def kernelMain (dtb : ByteArray) : BaseIO Unit :=
-  bootAndInitialiseQemuVirtFromDtbOrHalt dtb qemuVirtInitialObjects none
+def kernelMain (dtb : ByteArray) (console : UInt8) : BaseIO Unit :=
+  bootAndInitialiseQemuVirtFromDtbOrHalt dtb console qemuVirtInitialObjectsForConsole none
+
+/-- A console word the HAL never writes boots nothing. -/
+theorem kernelMain_consoleRefused (dtb : ByteArray) (console : UInt8)
+    (h₀ : console ≠ consoleWordHandedOver) (h₁ : console ≠ consoleWordKept) :
+    kernelMain dtb console =
+      Platform.FFI.ffiFatalHaltAll Platform.FFI.FatalCode.consoleModeRefused :=
+  bootAndInitialiseQemuVirtFromDtbOrHalt_consoleRefused _ _ _ _ h₀ h₁
 
 /-- A device tree the bridge refuses boots nothing: every PE halts. -/
 theorem kernelMain_refuses (dtb : ByteArray) (e : Platform.FFI.DeviceTreeBootRefusal)
     (h : qemuVirtPlatformConfigFromDtb dtb qemuVirtInitialObjects none =
       .error e) :
-    kernelMain dtb = Platform.FFI.ffiFatalHaltAll :=
-  bootAndInitialiseQemuVirtFromDtbOrHalt_refused _ _ _ e h
+    kernelMain dtb consoleWordHandedOver =
+      Platform.FFI.ffiFatalHaltAll Platform.FFI.FatalCode.deviceTreeRefused :=
+  bootAndInitialiseQemuVirtFromDtbOrHalt_refused dtb qemuVirtInitialObjectsForConsole none e h
 
 /-- A device tree the bridge accepts maps the board's RAM outside the kernel's
     extent, then installs the deployment's boot state and the binding's
@@ -46,7 +55,7 @@ theorem kernelMain_refuses (dtb : ByteArray) (e : Platform.FFI.DeviceTreeBootRef
 theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformConfig)
     (h : qemuVirtPlatformConfigFromDtb dtb qemuVirtInitialObjects none =
       .ok config) :
-    kernelMain dtb =
+    kernelMain dtb consoleWordHandedOver =
       (do
         Platform.FFI.extendBootRamMap qemuVirtBootRamExtensions
         Platform.FFI.completePhysicalWrites
@@ -56,7 +65,8 @@ theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformCo
         Platform.FFI.initialiseKernelLabelingContext
           (PlatformBinding.labeling (platform := QemuVirtPlatform))) := by
   unfold kernelMain
-  rw [bootAndInitialiseQemuVirtFromDtbOrHalt_accepted _ _ _ config h,
+  rw [bootAndInitialiseQemuVirtFromDtbOrHalt_accepted dtb qemuVirtInitialObjectsForConsole none
+      config h,
     qemuVirtPlatformConfigFromDtb_deployment_ok dtb config h,
     bootAndInitialiseQemuVirtOrHalt_qemuVirtPlatformConfigFor]
 

@@ -49,7 +49,7 @@ counters via `.toNat`:
 
 ## FIFO refinement
 
-Unlike the CAS-retry RwLock that WS-RR RR6.10 retired from the deployed
+Unlike the CAS-retry RwLock that WS-RR RR6.10 retired from the lock
 pool for its FIFO divergence (since deleted), the TicketLock Rust
 impl DOES satisfy the abstract spec's FIFO property structurally:
 `next_ticket.fetch_add(1, Acquire)` produces
@@ -113,7 +113,8 @@ operations it covers, and `ticketBlock_respects_contract` /
 `ListTicketBlocks_contractTrace` say that every block, and every trace,
 is inside that contract.
 
-The deployed `QueuedRwLock` makes the opposite choice for the same spec
+The queued reader-writer lock design (`QueuedRwLockRefinement`, a model
+with no implementation) makes the opposite choice for the same spec
 no-ops — its per-core words turn them into branches — because the
 two-phase-locking unwind relies on them there.  Nothing relies on them
 here: the kernel-entry consumers treat a re-entry as a fault to halt on

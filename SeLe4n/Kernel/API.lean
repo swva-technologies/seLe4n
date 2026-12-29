@@ -7827,8 +7827,10 @@ replier's binding and not its IPC state, so the tests agree
 with the reply made and nothing received, is never taken.  The completion runs
 only where it refuses nothing (`completeSignalAdmits`), as seL4's
 `completeSignal` never fails: every state whose notification bindings are
-reciprocal admits it (`completeSignalAdmits_of_reciprocal`), and elsewhere the
-arm keeps the reply rather than rolling a committed reply back.
+reciprocal admits it (`completeSignalAdmits_of_reciprocal`), so the branch that
+keeps the reply and receives nothing is unreachable in every state the IPC
+invariant holds (`replyRecvCompletesSignalArm_completes`); outside those states
+the arm keeps the reply rather than rolling a committed reply back.
 
 No receive leg runs, so the reply object is not re-linked.  The reply runs with
 the keep flag (`keepCurrent = true`): a passive server whose context the reply
