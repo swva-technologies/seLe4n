@@ -114,7 +114,7 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
         exact hS x hT hF (H x hT)
     · rw [SystemState.updateTcb_getTcb?_ne _ _ _ hInv _ hk] at hU
       exact H tcb' hU hF
-  have hP := SystemState.updateTcb_asidPoolAt? st t f hInv
+  have hP := SystemState.updateTcb_asidPoolAt? st t f
   cases hT : st.getTcb? t with
   | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact refl hInv
   | some x =>

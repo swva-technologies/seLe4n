@@ -461,7 +461,7 @@ hands on to its operation. -/
 theorem syscallInvokeTyped {α : Type} {sid : SyscallId} {gate : SyscallGate}
     {xf : Option (SeLe4n.CPtr × LookupFault)} {op : Capability → Kernel α} {n : Nat}
     {st st' : SystemState} {v : α}
-    (hop : ∀ {cap s s'} {w : α}, op cap s = .ok (w, s') → WritesStage P n s s')
+    (hop : ∀ {cap s'} {w : α}, op cap st = .ok (w, s') → WritesStage P n st s')
     (h : Kernel.syscallInvokeTyped sid gate xf op st = .ok (v, st')) :
     WritesStage P n st st' := by
   unfold Kernel.syscallInvokeTyped at h
@@ -484,8 +484,8 @@ theorem dispatchReplyRecvAfterReply_writes {ctx : LabelingContext} {decoded : Sy
     {st st' : SystemState} {u : Unit}
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
     (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
-    (hDisp : ∀ {cap s s'} {v : Unit},
-      Kernel.dispatchWithCapChecked ctx decoded tid c gate cap s = .ok (v, s') → WritesStage P n s s')
+    (hDisp : ∀ {cap s'} {v : Unit},
+      Kernel.dispatchWithCapChecked ctx decoded tid c gate cap st = .ok (v, s') → WritesStage P n st s')
     (h : Kernel.dispatchReplyRecvAfterReply ctx decoded tid c gate st = .ok (u, st')) :
     WritesStage P (max n (maxExtraCaps + maxOverflowSlots + maxExtraCaps + maxOverflowSlots))
       st st' := by

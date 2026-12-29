@@ -56,6 +56,24 @@ def asidReleaseRound (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
 -- WS-SM SM7.F.4(b)(iii): what the round writes
 -- ----------------------------------------------------------------------------
 
+/-- **An ASID's release round retires it on every remote core** (`v0.38.2`): after
+`asidReleaseRound c a`, the lane from `c` to each target owes an invalidation
+that retires `a` (`TlbInvalidation.retiresTranslation`), however many rounds the
+call already posted: a lane past `laneSlots` holds a full flush, which retires
+every ASID.  A pool's delete posts one round per bound ASID, so its lanes
+collapse; a target that services its lane by this rule leaves every address
+space the call returned to an untyped before it acknowledges. -/
+theorem asidReleaseRound_retiresTranslation (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
+    (a : SeLe4n.ASID) (s : SystemState) (ha : a ≠ SeLe4n.ASID.invalid)
+    (t : SeLe4n.Kernel.Concurrency.CoreId) (ht : t ∈ Architecture.shootdownTargets executingCore) :
+    ∃ o ∈ (asidReleaseRound executingCore a s).tlbShootdown.lanes.view t executingCore,
+      o.retiresTranslation (UInt16.ofNat a.toNat) := by
+  unfold asidReleaseRound
+  simp only [ha, ↓reduceIte]
+  exact Architecture.postShootdownRoundCoalescing_retirement _ _ _
+    (Architecture.encodeAsidInvalidation a) _
+    (show UInt16.ofNat a.toNat = UInt16.ofNat a.toNat from rfl) t ht
+
 /-- **The round writes the scalar TLB, the per-core views and the shootdown
 state, and nothing else** — in both of its forms (the identity at
 `ASID.invalid`). -/

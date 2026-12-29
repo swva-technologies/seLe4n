@@ -1174,17 +1174,27 @@ theorem linkReach.asidPools {st₀ st : SystemState} (hR : linkReach st₀ st) :
 /-- WS-SX SX53.2 part 8: **a write of derivation links keeps every pool
 object**: it rewrites CNodes and threads alone. -/
 theorem linkReach.asidPoolAt? {st₀ st : SystemState} (hR : linkReach st₀ st)
-    (hInv : st₀.objects.invExt) (oid : SeLe4n.ObjId) : st.asidPoolAt? oid = st₀.asidPoolAt? oid := by
-  unfold SystemState.asidPoolAt?
-  rcases hR.agree hInv oid with e | ⟨cn, cn', h1, h2, -⟩ | ⟨t, t', h1, h2, -⟩
-  · rw [e]
-  · rw [h1, h2]
-  · rw [h1, h2]
+    (oid : SeLe4n.ObjId) : st.asidPoolAt? oid = st₀.asidPoolAt? oid := by
+  induction hR with
+  | refl => rfl
+  | step _ o s f c w ih =>
+    rw [← ih]
+    unfold setSlotLinkWords getObject? modifyObject
+    split
+    · next cn h =>
+      rw [ObjectStore.modify_of_getElem? h]
+      exact SystemState.asidPoolAt?_insert_of_not_pool _ _ _ (fun p hp => by rw [h] at hp; cases hp)
+        (fun p hp => by cases hp) oid
+    · next t h =>
+      rw [ObjectStore.modify_of_getElem? h]
+      exact SystemState.asidPoolAt?_insert_of_not_pool _ _ _ (fun p hp => by rw [h] at hp; cases hp)
+        (fun p hp => by cases hp) oid
+    · rfl
 
 /-- **A write of derivation links keeps the pool view.** -/
-theorem linkReach.asidPoolView {st₀ st : SystemState} (hR : linkReach st₀ st)
-    (hInv : st₀.objects.invExt) : st.asidPoolView = st₀.asidPoolView :=
-  SystemState.asidPoolView_congr hR.asidPools (hR.asidPoolAt? hInv)
+theorem linkReach.asidPoolView {st₀ st : SystemState} (hR : linkReach st₀ st) :
+    st.asidPoolView = st₀.asidPoolView :=
+  SystemState.asidPoolView_congr hR.asidPools (hR.asidPoolAt?)
 
 /-- A link write keeps the object store's `invExtK`: it inserts at a key the
 store holds, or writes nothing. -/

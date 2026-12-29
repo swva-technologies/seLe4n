@@ -516,7 +516,7 @@ macro_rules
   | `(tactic| asid_view_kept) =>
     `(tactic| first
       | exact SeLe4n.Model.SystemState.asidPoolView_congr (by asid_pools_kept)
-          (SeLe4n.Model.SystemState.updateTcb_asidPoolAt? _ _ _ (by assumption))
+          (SeLe4n.Model.SystemState.updateTcb_asidPoolAt? _ _ _)
       | exact SeLe4n.Model.SystemState.asidPoolView_congr (by asid_pools_kept)
           (SeLe4n.Model.SystemState.mapTcbInPlace_asidPoolAt? _ _ _))
 
