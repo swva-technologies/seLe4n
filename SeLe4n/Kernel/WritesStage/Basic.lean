@@ -68,6 +68,12 @@ theorem mono (h : WritesStage P k st st') (hk : k ≤ k') : WritesStage P k' st 
   obtain ⟨ws, e, l, p⟩ := h
   exact ⟨ws, e, Nat.le_trans l hk, p⟩
 
+/-- A stage whose writes satisfy `P` is a stage for anything `P` implies. -/
+theorem weaken {Q : PhysicalWrite → Prop} (h : WritesStage P k st st') (hPQ : ∀ w, P w → Q w) :
+    WritesStage Q k st st' := by
+  obtain ⟨ws, e, l, p⟩ := h
+  exact ⟨ws, e, l, fun w hw => hPQ w (p w hw)⟩
+
 /-- **The frame**: a step that keeps the ledger and its drained flag appends
 nothing. -/
 theorem of_ledger_eq (hL : st'.physicalWrites = st.physicalWrites)

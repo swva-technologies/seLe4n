@@ -21,11 +21,12 @@ does not fails to link.
 
 namespace SeLe4n.Testing.CarveRegionHost
 
-/-- `buildCarvedObject` on the host: `carvedRegionObject`, whatever the range. -/
+/-- `buildCarvedObject` on the host: `carvedRegionObject` at the range's base,
+whatever its size and declared page. -/
 @[export sele4n_build_carved_object]
-def hostBuildCarvedObject (_base : UInt64) (_log2 : UInt8) (childId : SeLe4n.ObjId) (k n : Nat)
-    (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
+def hostBuildCarvedObject (base : UInt64) (_log2 : UInt8) (childId : SeLe4n.ObjId) (k n : Nat)
+    (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) (_page : UInt64) :
     Option SeLe4n.Model.KernelObject :=
-  SeLe4n.Kernel.carvedRegionObject childId k n dom core
+  SeLe4n.Kernel.carvedRegionObject childId base k n dom core
 
 end SeLe4n.Testing.CarveRegionHost
