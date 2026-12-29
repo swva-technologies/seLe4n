@@ -825,8 +825,7 @@ links alone, so the table and every pool object are kept. -/
 theorem linkBootCapabilities_asidLookup (config : PlatformConfig) (ist : IntermediateState) :
     (linkBootCapabilities config ist).state.asidLookup = ist.state.asidLookup :=
   SystemState.asidLookup_congr
-    ((linkBootSlots_reach ist.state (bootLinkOrder config ist.state)).asidPoolView
-      ist.hAllTables.objects.1)
+    (linkBootSlots_reach ist.state (bootLinkOrder config ist.state)).asidPoolView
 
 theorem linkBootCapabilities_scheduler (config : PlatformConfig) (ist : IntermediateState) :
     (linkBootCapabilities config ist).state.scheduler = ist.state.scheduler := by

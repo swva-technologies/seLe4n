@@ -276,6 +276,96 @@ written past the frame.  Out of line, as `regMessageInfoWord`, so the
       label := min (faultLabelOfKind k) (errorLabelBase - 1)
       capsUnwrapped := 0 / 4 % 8 } : MessageInfo).encode).toUInt64
 
+/-- `LookupFault.storedWordCount` as a word. -/
+@[inline] def storedWordCountW (lk : UInt64) : UInt64 :=
+  if LookupFault.storedType lk = 2 then 2 else if LookupFault.storedType lk = 3 then 3
+  else if LookupFault.storedType lk = 4 then 4 else 1
+
+/-- `faultLengthOfKind` as a word. -/
+@[inline] def faultLengthOfKindW (k : Nat) (lk : UInt64) : UInt64 :=
+  match k with
+  | 1 => 4
+  | 2 => 3 + storedWordCountW lk
+  | 3 => 13
+  | _ => 5
+
+/-- `faultLabelOfKind` as a word. -/
+@[inline] def faultLabelOfKindW : Nat → UInt64
+  | 1 => 6
+  | 2 => 1
+  | 3 => 2
+  | _ => 3
+
+/-- `faultInfoWord` on words (`faultInfoWord_eq_word`). -/
+@[noinline] def faultInfoWordW (k : Nat) (lk : UInt64) (overflow : Nat) : UInt64 :=
+  (if overflow < 9 then min (faultLengthOfKindW k lk) (UInt64.ofNat overflow + 4)
+   else faultLengthOfKindW k lk) ||| (faultLabelOfKindW k <<< 12)
+
+theorem faultInfoEncode_eq (len lab : Nat) (h : len < 128) (hl : lab < 8) :
+    (({ length := len, extraCaps := 0 % 4, label := lab,
+        capsUnwrapped := 0 / 4 % 8 } : MessageInfo).encode).toUInt64 =
+      UInt64.ofNat len ||| (UInt64.ofNat lab <<< 12) := by
+  apply UInt64.toNat_inj.mp
+  simp only [MessageInfo.encode, Nat.zero_mod, Nat.zero_div, Nat.zero_shiftLeft, Nat.or_zero,
+    UInt64.toNat_or, UInt64.toNat_shiftLeft, UInt64.toNat_ofNat', Nat.toUInt64_eq,
+    UInt64.reduceToNat, Nat.reduceMod]
+  have e0 : len % 2 ^ 64 = len := Nat.mod_eq_of_lt (by omega)
+  have e1 : lab % 2 ^ 64 = lab := Nat.mod_eq_of_lt (by omega)
+  have e2 : (lab <<< 12) % 2 ^ 64 = lab <<< 12 := Nat.mod_eq_of_lt (by
+    rw [Nat.shiftLeft_eq]; omega)
+  have hT : (len ||| lab <<< 12) < 2 ^ 64 := by
+    apply Nat.or_lt_two_pow
+    · omega
+    · rw [Nat.shiftLeft_eq]; omega
+  rw [e0, e1, e2, Nat.mod_eq_of_lt hT]
+
+theorem faultLengthOfKindW_eq (k : Nat) (lk : UInt64) :
+    faultLengthOfKindW k lk = UInt64.ofNat (faultLengthOfKind k lk) ∧
+      faultLengthOfKind k lk ≤ 13 := by
+  unfold faultLengthOfKindW faultLengthOfKind storedWordCountW
+    LookupFault.storedWordCount
+  match k with
+  | 0 | 1 | 3 | _ + 4 => exact ⟨rfl, by simp⟩
+  | 2 =>
+    simp only
+    by_cases h2 : LookupFault.storedType lk = 2 <;> by_cases h3 : LookupFault.storedType lk = 3 <;>
+      by_cases h4 : LookupFault.storedType lk = 4 <;> simp [h2, h3, h4] <;> rfl
+
+theorem faultLabelOfKindW_eq (k : Nat) :
+    faultLabelOfKindW k = UInt64.ofNat (min (faultLabelOfKind k) (errorLabelBase - 1)) ∧
+      min (faultLabelOfKind k) (errorLabelBase - 1) < 8 := by
+  match k with
+  | 0 | 1 | 2 | 3 | _ + 4 => exact ⟨rfl, Nat.lt_of_le_of_lt (Nat.min_le_left _ _)
+      (by simp [faultLabelOfKind, FaultLabel.vmFault, FaultLabel.capFault,
+        FaultLabel.unknownSyscall, FaultLabel.userException])⟩
+
+@[csimp] theorem faultInfoWord_eq_word : @faultInfoWord = @faultInfoWordW := by
+  funext k lk o
+  obtain ⟨hLW, hL⟩ := faultLengthOfKindW_eq k lk
+  obtain ⟨hBW, hB⟩ := faultLabelOfKindW_eq k
+  unfold faultInfoWord faultInfoWordW
+  rw [faultInfoEncode_eq _ _ (by unfold Model.maxMessageRegisters; omega) hB, hLW, hBW]
+  congr 1
+  generalize faultLengthOfKind k lk = L at hL ⊢
+  apply UInt64.toNat_inj.mp
+  have hM : Model.maxMessageRegisters = 120 := rfl
+  have hOL : ∀ n : Nat, n < 2 ^ 64 → (UInt64.ofNat n).toNat = n := fun n hn => by
+    rw [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt hn
+  split
+  · rename_i h1
+    have hS : (UInt64.ofNat o + 4).toNat = o + 4 := by
+      rw [UInt64.toNat_add, hOL o (by omega)]; simp; omega
+    rw [UInt64.min_def]
+    split
+    · rename_i hc
+      rw [UInt64.le_iff_toNat_le, hS, hOL L (by omega)] at hc
+      rw [hOL _ (by rw [hM]; omega), hOL L (by omega), hM]; omega
+    · rename_i hc
+      rw [UInt64.le_iff_toNat_le, hS, hOL L (by omega)] at hc
+      rw [hOL _ (by rw [hM]; omega), hS, hM]; omega
+  · rename_i h1
+    rw [hOL _ (by rw [hM]; omega), hOL L (by omega), hM]; omega
+
 /-- The frame's `MR0` for a fault of kind `k`.  Each register word is chosen
 out of line, so the frame is a straight run of words and never built. -/
 @[noinline] def faultFrameMR0 (k : Nat) (ip x0 : UInt64) : UInt64 :=
@@ -643,6 +733,188 @@ def faultOverflowStore (S : SystemState) (r : SeLe4n.ThreadId) (k : Nat)
           (faultOverflowWord k i w0 w1 lk ip sp lr spsr x4 x5 x6 x7)))
         r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 (i + 1) n
     | none => S
+
+/-- `LookupFault.storedMessageWord lk g (i + 1)`, the word index on a machine word. -/
+@[inline] def storedMessageWordNextW (lk g : UInt64) (i : UInt64) : UInt64 :=
+  if i == 0 then LookupFault.storedMessageWord lk g 1
+  else if i == 1 then LookupFault.storedMessageWord lk g 2
+  else if i == 2 then LookupFault.storedMessageWord lk g 3 else 0
+
+/-- `faultOverflowWord` with its word index on a machine word
+(`faultOverflowWordW_eq`). -/
+@[noinline] def faultOverflowWordW (k : Nat) (i : UInt64) (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
+    UInt64 :=
+  if k == 2 then storedMessageWordNextW lk w1 i
+  else if k == 3 then
+    if i == 0 then x4 else if i == 1 then x5 else if i == 2 then x6 else if i == 3 then x7
+    else if i == 4 then ip else if i == 5 then sp else if i == 6 then lr
+    else if i == 7 then spsr else w0
+  else w1
+
+theorem faultOverflowWordW_eq (k : Nat) (i : Nat) (hi : i < 2 ^ 64)
+    (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
+    faultOverflowWordW k (UInt64.ofNat i) w0 w1 lk ip sp lr spsr x4 x5 x6 x7 =
+      faultOverflowWord k i w0 w1 lk ip sp lr spsr x4 x5 x6 x7 := by
+  have hE : ∀ m : Nat, m < 2 ^ 64 → (UInt64.ofNat i == UInt64.ofNat m) = (i == m) := by
+    intro m hm
+    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, ← UInt64.toNat_inj, UInt64.toNat_ofNat',
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hm]
+  unfold faultOverflowWordW faultOverflowWord storedMessageWordNextW
+  have h0 := hE 0 (by decide); have h1 := hE 1 (by decide); have h2 := hE 2 (by decide)
+  have h3 := hE 3 (by decide); have h4 := hE 4 (by decide); have h5 := hE 5 (by decide)
+  have h6 := hE 6 (by decide); have h7 := hE 7 (by decide)
+  simp only [UInt64.reduceOfNat] at h0 h1 h2 h3 h4 h5 h6 h7
+  rw [h0, h1, h2, h3, h4, h5, h6, h7]
+  match i with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => rfl
+  | n + 8 => simp [LookupFault.storedMessageWord]
+
+/-- `overflowSlotOf` with the slot index on a machine word (`overflowSlotOfW_eq`):
+the slot's bound and its address are word arithmetic. -/
+@[inline] def overflowSlotOfW (S : SystemState) (r : SeLe4n.ThreadId) (i : UInt64) :
+    Option PAddr :=
+  match S.getTcb? r with
+  | some t =>
+    if i < IpcBufferRead.maxOverflowSlots.toUInt64 then
+      match IpcBufferRead.lookupIPCBuffer true S t with
+      | some base =>
+        let pa := PAddr.ofWord (base.word + (IpcBufferRead.ipcBufferOverflowBaseWord.toUInt64 + i) * 8)
+        if IpcBufferRead.bufferWordAligned pa then some pa else none
+      | none => none
+    else none
+  | none => none
+
+theorem overflowSlotOfW_eq (S : SystemState) (r : SeLe4n.ThreadId) (i : Nat) (hi : i < 2 ^ 64) :
+    overflowSlotOfW S r (UInt64.ofNat i) = overflowSlotOf S r i := by
+  unfold overflowSlotOfW overflowSlotOf IpcBufferRead.ipcBufferSlotPAddr?
+    IpcBufferRead.ipcBufferWordPAddrIn? IpcBufferRead.ipcBufferWordIn?
+    IpcBufferRead.ipcBufferWordAt
+  have hM : IpcBufferRead.maxOverflowSlots = 116 := by decide
+  have hW : IpcBufferRead.ipcBufferWords = 123 := by decide
+  have hL : (UInt64.ofNat i < IpcBufferRead.maxOverflowSlots.toUInt64) ↔ i < IpcBufferRead.maxOverflowSlots := by
+    rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hi, hM]; exact Iff.rfl
+  cases S.getTcb? r with
+  | none => rfl
+  | some t =>
+    dsimp only
+    by_cases h : i < IpcBufferRead.maxOverflowSlots
+    · rw [ite_eq_left (hL.mpr h), ite_eq_left h]
+      cases IpcBufferRead.lookupIPCBuffer true S t with
+      | none => rfl
+      | some base =>
+        dsimp only
+        have hw : i < IpcBufferRead.ipcBufferWords := by rw [hW]; rw [hM] at h; omega
+        simp only [hw, ite_true]
+    · rw [ite_eq_right (fun h' => h (hL.mp h')), ite_eq_right h]
+
+/-- `faultOverflowStore` on machine words: the slot index and the count are
+words, so a step adds and subtracts no number (`faultOverflowStore_eq_word`). -/
+def faultOverflowStoreLoop (S : SystemState) (r : SeLe4n.ThreadId) (k : Nat)
+    (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) (i n : UInt64) : SystemState :=
+  if n = 0 then S
+  else
+    match overflowSlotOfW S r i with
+    | some pa => faultOverflowStoreLoop
+        (S.recordPhysicalWrite (.storeUserWord pa
+          (faultOverflowWordW k i w0 w1 lk ip sp lr spsr x4 x5 x6 x7)))
+        r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 (i + 1) (n - 1)
+    | none => S
+  termination_by n.toNat
+  decreasing_by
+    have h0 : n.toNat ≠ 0 := fun h => ‹¬ n = 0› (UInt64.toNat_inj.mp (by simp [h]))
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+    simp; omega
+
+theorem faultOverflowStoreLoop_eq (r : SeLe4n.ThreadId) (k : Nat)
+    (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
+    ∀ (n i : Nat) (S : SystemState), i + n < 2 ^ 64 →
+      faultOverflowStoreLoop S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7
+          (UInt64.ofNat i) (UInt64.ofNat n) =
+        faultOverflowStore S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 i n
+  | 0, i, S, _ => by
+    unfold faultOverflowStoreLoop faultOverflowStore; rfl
+  | n + 1, i, S, h => by
+    unfold faultOverflowStoreLoop
+    have hn : ¬ UInt64.ofNat (n + 1) = 0 := by
+      intro h0; have := congrArg UInt64.toNat h0
+      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)] at this; simp at this
+    rw [ite_eq_right hn, overflowSlotOfW_eq S r i (by omega)]
+    unfold faultOverflowStore
+    cases overflowSlotOf S r i with
+    | none => rfl
+    | some pa =>
+      dsimp only
+      have hi1 : UInt64.ofNat i + 1 = UInt64.ofNat (i + 1) := by
+        apply UInt64.toNat_inj.mp; simp <;> omega
+      have hn1 : UInt64.ofNat (n + 1) - 1 = UInt64.ofNat n := by
+        apply UInt64.toNat_inj.mp
+        rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+        simp; omega
+      rw [hi1, hn1, faultOverflowWordW_eq k i (by omega)]
+      exact faultOverflowStoreLoop_eq r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 n (i + 1) _ (by omega)
+
+/-- Past the overflow slots no slot resolves, so the store stops there. -/
+theorem faultOverflowStore_past (S : SystemState) (r : SeLe4n.ThreadId) (k : Nat)
+    (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) (i n : Nat)
+    (hi : IpcBufferRead.maxOverflowSlots ≤ i) :
+    faultOverflowStore S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 i n = S := by
+  cases n with
+  | zero => rfl
+  | succ n =>
+    unfold faultOverflowStore
+    have : overflowSlotOf S r i = none := by
+      unfold overflowSlotOf IpcBufferRead.ipcBufferSlotPAddr?
+      split
+      · rw [ite_eq_right (by omega)]
+      · rfl
+    rw [this]
+
+/-- The store runs at most to the last overflow slot, so a count past the slots
+left stops where that count does. -/
+theorem faultOverflowStore_clip (r : SeLe4n.ThreadId) (k : Nat)
+    (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
+    ∀ (n i : Nat) (S : SystemState), i ≤ IpcBufferRead.maxOverflowSlots →
+      faultOverflowStore S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 i n =
+        faultOverflowStore S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 i
+          (min n (IpcBufferRead.maxOverflowSlots - i))
+  | 0, i, S, _ => by simp only [Nat.zero_min]
+  | n + 1, i, S, hi => by
+    by_cases he : i = IpcBufferRead.maxOverflowSlots
+    · rw [faultOverflowStore_past (hi := Nat.le_of_eq he.symm),
+        faultOverflowStore_past (hi := Nat.le_of_eq he.symm)]
+    · have hm : min (n + 1) (IpcBufferRead.maxOverflowSlots - i) =
+          min n (IpcBufferRead.maxOverflowSlots - (i + 1)) + 1 := by omega
+      rw [hm]
+      unfold faultOverflowStore
+      cases overflowSlotOf S r i with
+      | none => rfl
+      | some pa =>
+        dsimp only
+        exact faultOverflowStore_clip r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 n (i + 1) _ (by omega)
+
+/-- `faultOverflowStore` as compiled: from a slot below the last, the count
+clipped to the slot count, on words (`faultOverflowStoreLoop`). -/
+@[inline] def faultOverflowStoreW (S : SystemState) (r : SeLe4n.ThreadId) (k : Nat)
+    (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) (i n : Nat) : SystemState :=
+  if i < IpcBufferRead.maxOverflowSlots then
+    faultOverflowStoreLoop S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 (UInt64.ofNat i)
+      (UInt64.ofNat (min n IpcBufferRead.maxOverflowSlots))
+  else S
+
+@[csimp] theorem faultOverflowStore_eq_word : @faultOverflowStore = @faultOverflowStoreW := by
+  funext S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 i n
+  unfold faultOverflowStoreW
+  have hM : IpcBufferRead.maxOverflowSlots = 116 := by decide
+  split
+  · rename_i hi
+    rw [faultOverflowStoreLoop_eq r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7
+        (min n IpcBufferRead.maxOverflowSlots) i S (by rw [hM] at hi ⊢; omega),
+      faultOverflowStore_clip r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7
+        (min n IpcBufferRead.maxOverflowSlots) i S (by omega),
+      faultOverflowStore_clip r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 n i S (by omega)]
+    congr 1; omega
+  · rename_i hi
+    exact faultOverflowStore_past S r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 i n (by omega)
 
 theorem overflowSlotsFrom_eq (S : SystemState) (r : SeLe4n.ThreadId) (X : SystemState) (t : TCB)
     (hS : ∀ j, overflowSlotOf S r j = Architecture.IpcBufferRead.ipcBufferSlotPAddr? X t j true)
@@ -1114,13 +1386,12 @@ theorem storeFaultReplyLeg_eq (st : SystemState) (c : SeLe4n.ThreadId)
       storeReplyLeg st c rid IpcMessage.empty := rfl
 
 /-- Reply word `i` of a fault reply, or the faulted thread's own `fallback` past
-the `n` words the reply supplied (`replyWordOr`): word `i + off` of the layout's
-message registers (`off` is `1` on a reply-receive, whose MR0 names the reply
-capability).  Out of line, so it returns a bare machine word and a restart frame
+the `n` words the reply supplied (`replyWordOr`): word `i` of the layout's
+message registers.  Out of line, so it returns a bare machine word and a restart frame
 built from such words is built after every branch. -/
 @[noinline] def faultReplyWord (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (n off i : Nat) (fallback : UInt64) : UInt64 :=
-  if i < n then Architecture.regLayoutWord layout rf (i + off) else fallback
+    (rf : SeLe4n.RegisterFile) (n i : Nat) (fallback : UInt64) : UInt64 :=
+  if i < n then Architecture.regLayoutWord layout rf i else fallback
 
 /-- **The fault answer, in place** — the one both the `.reply` arm and the
 `.replyRecv` arm apply to a faulted caller once their legs have run on `X`:
@@ -1128,14 +1399,14 @@ built from such words is built after every branch. -/
 (`faultReplyApplyOnCore_decode_eq_performFaultAnswer`), read from words alone.
 The fault's kind and saved context are the caller's fault words (`kind`, `ip`
 … `x7`), read off the pre-state by the arm; the reply is its `label` and the
-first `n` words of the layout's message registers from `off` on, read from the
+first `n` words of the layout's message registers, read from the
 register file.  A VM or capability fault restarts from its saved context; an
 unknown syscall or user exception abandons on a nonzero label and otherwise
 restarts with the reply's words over the context's (`faultReplyWord`).  No
 fault record, message, outcome or frame record is built. -/
 @[noinline] def performFaultAnswer (X : SystemState) (c : SeLe4n.ThreadId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (n off : Nat) : SystemState :=
+    (rf : SeLe4n.RegisterFile) (n : Nat) : SystemState :=
   if kind == 1 || kind == 2 then
     applyFaultRestart X c
       { pc := ip, sp := sp, lr := lr, x0 := x0, x1 := x1, x2 := x2, x3 := x3,
@@ -1143,33 +1414,32 @@ fault record, message, outcome or frame record is built. -/
   else if label != 0 then faultAbandonOnCore X c (faultAbandonCore X c)
   else if kind == 3 then
     applyFaultRestart X c
-      { pc := faultReplyWord layout rf n off 8 ip, sp := faultReplyWord layout rf n off 9 sp,
-        lr := faultReplyWord layout rf n off 10 lr,
-        x0 := faultReplyWord layout rf n off 0 x0, x1 := faultReplyWord layout rf n off 1 x1,
-        x2 := faultReplyWord layout rf n off 2 x2, x3 := faultReplyWord layout rf n off 3 x3,
-        x4 := faultReplyWord layout rf n off 4 x4, x5 := faultReplyWord layout rf n off 5 x5,
-        x6 := faultReplyWord layout rf n off 6 x6, x7 := faultReplyWord layout rf n off 7 x7 }
+      { pc := faultReplyWord layout rf n 8 ip, sp := faultReplyWord layout rf n 9 sp,
+        lr := faultReplyWord layout rf n 10 lr,
+        x0 := faultReplyWord layout rf n 0 x0, x1 := faultReplyWord layout rf n 1 x1,
+        x2 := faultReplyWord layout rf n 2 x2, x3 := faultReplyWord layout rf n 3 x3,
+        x4 := faultReplyWord layout rf n 4 x4, x5 := faultReplyWord layout rf n 5 x5,
+        x6 := faultReplyWord layout rf n 6 x6, x7 := faultReplyWord layout rf n 7 x7 }
   else
     applyFaultRestart X c
-      { pc := faultReplyWord layout rf n off 0 ip, sp := faultReplyWord layout rf n off 1 sp,
+      { pc := faultReplyWord layout rf n 0 ip, sp := faultReplyWord layout rf n 1 sp,
         lr := lr, x0 := x0, x1 := x1, x2 := x2, x3 := x3,
         x4 := x4, x5 := x5, x6 := x6, x7 := x7 }
 
 /-- **The fault answer read from words is the decoded one**: for a caller `ct`
-carrying fault `tf`, and a reply whose first `n` supplied words are the layout's
-from `off` on, applying the decoded outcome is `performFaultAnswer` of the
+carrying fault `tf`, and a reply whose first `n` supplied words are the layout's, applying the decoded outcome is `performFaultAnswer` of the
 caller's fault words, the reply's label and those words. -/
 theorem faultReplyApplyOnCore_decode_eq_performFaultAnswer (X : SystemState)
     (c : SeLe4n.ThreadId) (ct : TCB) (tf : ThreadFault) (hPF : ct.pendingFault = some tf)
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (n off : Nat)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (n : Nat)
     (hn : min mi.length regs.size = n)
-    (hw : ∀ i, i < n → wordAt regs i = Architecture.regLayoutWord layout rf (i + off)) :
+    (hw : ∀ i, i < n → wordAt regs i = Architecture.regLayoutWord layout rf i) :
     faultReplyApplyOnCore X c (decodeFaultReply tf.fault tf.context mi regs) =
       performFaultAnswer X c ct.faultKind mi.label ct.faultIp ct.faultSp ct.faultLr
         ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
-        ct.faultX7 layout rf n off := by
-  have hR : ∀ i fb, replyWordOr mi regs i fb = faultReplyWord layout rf n off i fb := by
+        ct.faultX7 layout rf n := by
+  have hR : ∀ i fb, replyWordOr mi regs i fb = faultReplyWord layout rf n i fb := by
     intro i fb
     unfold replyWordOr faultReplyWord
     rw [hn]

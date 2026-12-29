@@ -14,7 +14,8 @@ For pull requests into `main`, branch protection should require all of the follo
 
 These checks are produced by `.github/workflows/lean_action_ci.yml`. Each CI job runs only its incremental tier; earlier tiers are gated by job dependencies:
 
-- `test-hygiene`: `./scripts/test_tier0_hygiene.sh` (Tier 0). It builds nothing, so it runs beside the build rather than in front of it.
+- `test-hygiene`: `./scripts/test_tier0_hygiene.sh` (Tier 0). It builds nothing, so it runs beside the build rather than in front of it.  On a push to `main` (or a dispatch) it then generates `docs/codebase_map.json`, which is never committed, checks that the map names the run's commit, and uploads it as the `codebase-map` artifact (kept 90 days).
+  **Contract with the website's sync** (`hatter6822.github.io`, `scripts/sync-upstream.mjs`): the sync finds this job by its display name `Tiered Tests / Hygiene (Tier 0)` and reads `codebase_map.json` from its `codebase-map` artifact, requiring the map's `repository.head.commit_sha` to equal the run's head SHA. Renaming the job, the artifact or the file breaks the site's sync until the site changes too, so say so in the PR that does it. The `rpi5-kernel-image` artifact of `Lean aarch64 Archive` is read the same way.
 - `test-fast`: `./scripts/test_tier1_build.sh` (Tier 1). Tier 1 builds every target a later tier runs: the kernel, the host archives, the censuses, every `lean_exe` (suites and gates) and every `lean_lib` (the Tier 3 snippet library), in one `lake build`, with the executables' C held to the suite C-function budget before clang compiles it. The later lanes restore this build and elaborate nothing.
 - `test-smoke` (after test-fast): `python3 scripts/scenario_catalog.py validate` + `./scripts/test_tier2_trace.sh` + `./scripts/test_tier2_determinism.sh` + `./scripts/test_tier2_negative.sh`
 - `test-full` (after test-fast, beside test-smoke): `./scripts/test_tier3_invariant_surface.sh`

@@ -503,6 +503,19 @@ pub unsafe fn st_ref_get(r: Obj) -> Obj {
     v
 }
 
+/// The value a reference cell holds, with no new reference to it: null while
+/// the value is taken.  A reading for a check that the cell is the value's
+/// only holder (`is_exclusive` on the result), never a way to use the value.
+///
+/// # Safety
+///
+/// `r` must be a live reference cell.
+#[must_use]
+pub unsafe fn st_ref_peek(r: Obj) -> Obj {
+    // SAFETY: forwarded from the caller.
+    unsafe { ref_cell(r).value }
+}
+
 /// `lean_st_ref_take(ref)`: the value, leaving the cell empty.
 ///
 /// # Safety

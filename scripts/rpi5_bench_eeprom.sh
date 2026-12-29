@@ -77,7 +77,7 @@ fi
 # The new configuration: the current one with the five settings replaced (or
 # added), each once.  A file with a conditional section other than [all] is
 # refused rather than guessed at.
-if grep -Eq '^\[' "${work}/current.conf" && grep -E '^\[' "${work}/current.conf" | grep -vqx '\[all\]'; then
+if grep -E '^\[' "${work}/current.conf" | grep -vx '\[all\]' > /dev/null; then
     die "the current configuration has conditional sections; edit it by hand (sudo rpi-eeprom-config --edit)"
 fi
 order=$(sed -n 's/^BOOT_ORDER=//p' "${work}/current.conf" | tail -n 1)

@@ -576,6 +576,62 @@ names no address in either direction that this function did not. -/
   | some base => ipcBufferWordIn? base idx
   | none => none
 
+/-- Word `i` of a buffer's `caps_or_badges`, on machine words
+(`capsWordIn?_eq`): `ipcBufferWordIn?` of `ipcBufferCapsOrBadgesWord i`, its
+bound and its address word arithmetic, so no number is added. -/
+@[inline] def capsWordIn? (base : PAddr) (i : Nat) : Option PAddr :=
+  if i < 6 then
+    let pa := PAddr.ofWord (base.word + (122 + i.toUInt64) * 8)
+    if bufferWordAligned pa then some pa else none
+  else none
+
+/-- The three `caps_or_badges` words are the buffer's last words but two, and
+the first is word `122` (`capsWordIn?`'s constants). -/
+theorem capsOrBadgesWord_bounds (i : Nat) :
+    (ipcBufferCapsOrBadgesWord i < ipcBufferWords ↔ i < 6) ∧
+      ipcBufferOverflowBaseWord + ipcBufferCapsOrBadgesWord i = 122 + i := by
+  unfold ipcBufferCapsOrBadgesWord ipcBufferWords maxOverflowSlots ipcBufferOverflowBaseWord
+  constructor
+  · show 117 + i < 123 ↔ i < 6; omega
+  · show 5 + (117 + i) = 122 + i; omega
+
+/-- A `caps_or_badges` word's address, on words. -/
+theorem ipcBufferWordAt_capsOrBadges (base : PAddr) (i : Nat) :
+    ipcBufferWordAt base (ipcBufferCapsOrBadgesWord i) =
+      PAddr.ofWord (base.word + (122 + i.toUInt64) * 8) := by
+  obtain ⟨_, hA⟩ := capsOrBadgesWord_bounds i
+  unfold ipcBufferWordAt
+  congr 2
+  apply UInt64.toNat_inj.mp
+  have h5 : ipcBufferOverflowBaseWord = 5 := rfl
+  rw [h5] at hA
+  simp only [UInt64.toNat_mul, UInt64.toNat_add, Nat.toUInt64_eq, UInt64.toNat_ofNat', h5]
+  rw [show (122 : UInt64).toNat = 122 from rfl, show (8 : UInt64).toNat = 8 from rfl]
+  omega
+
+theorem capsWordIn?_eq (base : PAddr) (i : Nat) :
+    ipcBufferWordIn? base (ipcBufferCapsOrBadgesWord i) = capsWordIn? base i := by
+  unfold ipcBufferWordIn? capsWordIn?
+  obtain ⟨hB, hA⟩ := capsOrBadgesWord_bounds i
+  by_cases h : i < 6
+  · simp only [hB.mpr h, h, ite_true]
+    simp only [ipcBufferWordAt_capsOrBadges]
+  · simp only [show ¬ ipcBufferCapsOrBadgesWord i < ipcBufferWords from fun h' => h (hB.mp h'),
+      h, ite_false]
+
+/-- `ipcBufferWordPAddrIn?` of a `caps_or_badges` word, on machine words. -/
+@[inline] def capsWordPAddrIn? (base? : Option PAddr) (i : Nat) : Option PAddr :=
+  match base? with
+  | some base => capsWordIn? base i
+  | none => none
+
+theorem capsWordPAddrIn?_eq (base? : Option PAddr) (i : Nat) :
+    ipcBufferWordPAddrIn? base? (ipcBufferCapsOrBadgesWord i) = capsWordPAddrIn? base? i := by
+  unfold ipcBufferWordPAddrIn? capsWordPAddrIn?
+  cases base? with
+  | none => rfl
+  | some base => exact capsWordIn?_eq base i
+
 /-- **Every byte a buffer word names lies inside the buffer's frame.**  The
 word the kernel stores at (or reads from) answered for slot `idx` of a buffer
 the lookup found is a word of one non-device frame the buffer's capability

@@ -194,6 +194,19 @@ kernel may read the buffer; `none` where the buffer does not resolve. -/
     (Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord i)).map
     fun pa => SeLe4n.CPtr.ofWord (Architecture.IpcBufferRead.userWordAt st.machine pa)
 
+/-- `senderExtraCapAddr?` as compiled: the word's index and address on machine
+words (`capsWordPAddrIn?`). -/
+@[inline] def senderExtraCapAddrImpl (st : SystemState) (tcb : TCB) (i : Nat) :
+    Option SeLe4n.CPtr :=
+  (Architecture.IpcBufferRead.capsWordPAddrIn?
+    (Architecture.IpcBufferRead.lookupIPCBuffer false st tcb) i).map
+    fun pa => SeLe4n.CPtr.ofWord (Architecture.IpcBufferRead.userWordAt st.machine pa)
+
+@[csimp] theorem senderExtraCapAddr?_eq_impl : @senderExtraCapAddr? = @senderExtraCapAddrImpl := by
+  funext st tcb i
+  unfold senderExtraCapAddr? senderExtraCapAddrImpl
+  rw [Architecture.IpcBufferRead.capsWordPAddrIn?_eq]
+
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- **The extra capability addresses a sender names** (seL4's

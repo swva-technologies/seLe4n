@@ -446,12 +446,12 @@ classified into the fault's words (`faultKindOfEsr`, `faultOfExceptionContext_wo
 and the delivery handed them, so no fault, context or window record is built. -/
 @[inline] def faultEntryStepStateImpl (lctx : LabelingContext) (st : SystemState)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64) : SystemState :=
-  if h : coreId.toNat < numCores then
+  if h : wordLtNat coreId numCores = true then
     if ectx.takenFromEl0 then
       if faultKindOfEsr ectx.esr = 0 then st
       else faultEntryDeliverWords lctx st (faultKindOfEsr ectx.esr) (faultFlagOfEsr ectx.esr)
         (faultWord0OfEsr ectx.esr ectx.far) ectx.esr 0 ectx.elr ectx.spsr w
-        ⟨coreId.toNat, h⟩
+        (Concurrency.coreOfWord coreId h)
     else st
   else st
 
@@ -459,8 +459,10 @@ and the delivery handed them, so no fault, context or window record is built. -/
     @faultEntryStepState = @faultEntryStepStateImpl := by
   funext lctx st ectx w coreId
   unfold faultEntryStepState faultEntryStepStateImpl
-  split
-  · split
+  by_cases h : coreId.toNat < numCores
+  · have hW := (wordLtNat_iff coreId numCores).mpr h
+    rw [dite_eq_left h, dite_eq_left hW, Concurrency.coreOfWord_eq]
+    split
     · cases hF : faultOfExceptionContext ectx with
       | none =>
         rw [ite_eq_left ((faultOfExceptionContext_none_iff_kind ectx).mp hF)]
@@ -472,17 +474,18 @@ and the delivery handed them, so no fault, context or window record is built. -/
         rw [h1, h2, h3, h4, h5] at hE
         rw [ite_eq_right hK, hE]
     · rfl
-  · rfl
+  · have hW : ¬ wordLtNat coreId numCores = true := fun hW => h ((wordLtNat_iff _ _).mp hW)
+    rw [dite_eq_right h, dite_eq_right hW]
 
 /-- WS-ZA ZA6.31: **the compiled `unknownSyscallEntryStepState`** — the
 unknown-syscall fault handed on as its words (kind `3`, the number in the
 window's `x7`). -/
 @[inline] def unknownSyscallEntryStepStateImpl (lctx : LabelingContext) (st : SystemState)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64) : SystemState :=
-  if h : coreId.toNat < numCores then
+  if h : wordLtNat coreId numCores = true then
     if ectx.takenFromEl0 then
       faultEntryDeliverWords lctx st 3 false w.x7 0 0
-        (Platform.FFI.svcFaultIP ectx.elr) ectx.spsr w ⟨coreId.toNat, h⟩
+        (Platform.FFI.svcFaultIP ectx.elr) ectx.spsr w (Concurrency.coreOfWord coreId h)
     else st
   else st
 
@@ -490,12 +493,15 @@ window's `x7`). -/
     @unknownSyscallEntryStepState = @unknownSyscallEntryStepStateImpl := by
   funext lctx st ectx w coreId
   unfold unknownSyscallEntryStepState unknownSyscallEntryStepStateImpl
-  split
-  · split
+  by_cases h : coreId.toNat < numCores
+  · have hW := (wordLtNat_iff coreId numCores).mpr h
+    rw [dite_eq_left h, dite_eq_left hW, Concurrency.coreOfWord_eq]
+    split
     · exact (faultEntryDeliverWords_eq lctx st (.unknownSyscall (w.gprAt 7))
         (unknownSyscallContext ectx) w _).symm
     · rfl
-  · rfl
+  · have hW : ¬ wordLtNat coreId numCores = true := fun hW => h ((wordLtNat_iff _ _).mp hW)
+    rw [dite_eq_right h, dite_eq_right hW]
 
 /-- **`v0.36.40`: a trap on a core another core vacated hands the core a
 successor.**  The shared delivery body, on a core whose committed slot is

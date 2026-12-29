@@ -11,8 +11,7 @@
 # Usage:  ./scripts/bump_version.sh <new-version>      # e.g. 0.31.10
 #
 # Per CLAUDE.md, every PR bumps the patch version and updates ALL version
-# locations (README.md, GitBook, the Rust crates, the spec,
-# codebase_map.json, …).  Doing that by hand across ~26 sites is exactly the
+# locations (README.md, GitBook, the Rust crates, the spec, …).  Doing that by hand across ~26 sites is exactly the
 # error this script prevents: it rewrites each site from the shared manifest
 # (scripts/version_locations.sh) and then runs the sync verifier to prove the
 # result is consistent.

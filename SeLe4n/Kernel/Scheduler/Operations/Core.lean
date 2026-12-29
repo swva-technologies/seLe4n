@@ -3226,34 +3226,39 @@ theorem setThreadCpuAffinityOp_eq_onCore_state (st : SystemState)
 -- WS-ZA ZA5.2: the affinity write in its slot
 -- ============================================================================
 
-/-- WS-ZA ZA5.2: the `v`-th entry of a list of cores already wrapped in `some`,
-returned as the list's own cell (`none` past the end), so a decoded affinity is
-never built.  The cores are four, so the entry is picked by its index's value
-rather than by walking the list, and no index is decremented. -/
-def nthCoreSome : Nat → List (Option CoreId) → Option CoreId
-  | 0, o :: _ => o
-  | k + 1, _ :: os => nthCoreSome k os
-  | _, [] => none
+/-- WS-ZA ZA5.2: the entry of a list of cores already wrapped in `some` whose
+core is `v`, returned as the list's own cell (`none` if no entry is), so a
+decoded affinity is never built.  Each entry's core is compared with `v`, so the
+walk decrements no index and holds for any number of cores. -/
+def nthCoreSome (v : Nat) : List (Option CoreId) → Option CoreId
+  | [] => none
+  | o :: os =>
+    match o with
+    | some c => if c.val = v then o else nthCoreSome v os
+    | none => nthCoreSome v os
 
 theorem nthCoreSome_allCoresSome (v : Nat) (h : v < SeLe4n.Kernel.Concurrency.numCores) :
     nthCoreSome v allCoresSome = some ⟨v, h⟩ := by
-  have key : ∀ (L : List CoreId) (v : Nat) (hv : v < L.length),
-      nthCoreSome v (L.map some) = some L[v] := by
-    intro L
+  have key : ∀ (L : List CoreId) (c : CoreId), c ∈ L →
+      nthCoreSome c.val (L.map some) = some c := by
+    intro L c
     induction L with
-    | nil => intro v hv; simp at hv
+    | nil => intro hc; simp at hc
     | cons a L ih =>
-      intro v hv
-      cases v with
-      | zero => rfl
-      | succ k => exact ih k (by simp at hv; omega)
-  have hl : v < SeLe4n.Kernel.Concurrency.allCores.length := by
-    rw [SeLe4n.Kernel.Concurrency.allCores_length]; exact h
+      intro hc
+      by_cases ha : a.val = c.val
+      · have : a = c := Fin.ext ha
+        subst this
+        simp [nthCoreSome]
+      · have hne : c ≠ a := fun e => ha (by rw [e])
+        have hL : c ∈ L := by
+          rcases List.mem_cons.mp hc with e | e
+          · exact absurd e hne
+          · exact e
+        simp only [List.map_cons, nthCoreSome, ha, ite_false]
+        exact ih hL
   unfold allCoresSome
-  rw [key _ v hl]
-  congr 1
-  apply Fin.ext
-  simp [SeLe4n.Kernel.Concurrency.allCores]
+  exact key _ ⟨v, h⟩ (SeLe4n.Kernel.Concurrency.mem_allCores _)
 
 /-- WS-ZA ZA5.2: `decodeAffinity` in continuation form: the decoded affinity is
 handed to `k` (the bound core drawn from `allCoresSome`), a refusal to `err`, so

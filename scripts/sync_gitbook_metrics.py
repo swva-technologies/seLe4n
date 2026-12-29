@@ -37,6 +37,7 @@ import argparse
 import io
 import json
 import re
+import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -236,7 +237,7 @@ def count_lines(path: Path) -> int:
         return sum(1 for _ in handle)
 
 
-def load_metrics(root: Path) -> tuple[dict, str]:
+def load_metrics(root: Path, map_path: Path) -> tuple[dict, str]:
     """The five `readme_sync` figures plus the trace-fixture line count.
 
     The fixture count is read from the fixture rather than from
@@ -245,11 +246,6 @@ def load_metrics(root: Path) -> tuple[dict, str]:
     knows nothing about `tests/fixtures/`.  Adding it to the map would put
     one answer in two places.
     """
-    map_path = root / "docs/codebase_map.json"
-    if not map_path.is_file():
-        raise RowError(
-            f"{map_path} not found; run scripts/generate_codebase_map.py first"
-        )
     sync = json.loads(map_path.read_text(encoding="utf-8"))["readme_sync"]
     fixture = root / "tests/fixtures/main_trace_smoke.expected"
     values = {
@@ -267,8 +263,8 @@ def load_metrics(root: Path) -> tuple[dict, str]:
     return values, version
 
 
-def run(root: Path, check_only: bool) -> int:
-    values, version = load_metrics(root)
+def run(root: Path, check_only: bool, map_path: Path) -> int:
+    values, version = load_metrics(root, map_path)
     drift = 0
     for target in TARGETS:
         path = root / target.path
@@ -399,9 +395,10 @@ def self_test() -> int:
         try:
             TARGETS[:] = [_proved_target("docs/stale.md")]
             with redirect_stdout(sink), redirect_stderr(sink):
-                drifted = run(root, check_only=True)
-                wrote = run(root, check_only=False)
-                settled = run(root, check_only=True)
+                fixture_map = root / "docs/codebase_map.json"
+                drifted = run(root, check_only=True, map_path=fixture_map)
+                wrote = run(root, check_only=False, map_path=fixture_map)
+                settled = run(root, check_only=True, map_path=fixture_map)
             if drifted != 1:
                 failures.append("end to end: --check did not report drift")
             if wrote != 0:
@@ -427,11 +424,22 @@ def main() -> int:
                         help="verify only; exit 1 on drift")
     parser.add_argument("--self-test", action="store_true",
                         help="run the witness suite and exit")
+    parser.add_argument("--map", type=Path, default=None,
+                        help="a map generated from this tree (default: generate one now)")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
     try:
-        return run(REPO_ROOT, check_only=args.check)
+        if args.map is not None:
+            return run(REPO_ROOT, check_only=args.check, map_path=args.map)
+        # The map is generated, never committed, and an ignored copy left by an
+        # earlier run describes whatever tree was checked out then: unless one
+        # is named, generate it from the live tree.
+        with tempfile.TemporaryDirectory(prefix="codebase-map-") as tmp:
+            fresh = Path(tmp) / "codebase_map.json"
+            subprocess.run([sys.executable, str(REPO_ROOT / "scripts/generate_codebase_map.py"),
+                            "--pretty", "--output", str(fresh)], cwd=REPO_ROOT, check=True)
+            return run(REPO_ROOT, check_only=args.check, map_path=fresh)
     except RowError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

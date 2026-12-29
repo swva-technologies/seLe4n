@@ -897,6 +897,22 @@ theorem projectAsidPools_eq_of_asidPools_eq (ctx : LabelingContext) (observer : 
     projectAsidPools ctx observer st' = projectAsidPools ctx observer st := by
   unfold projectAsidPools; rw [asidPoolObservable_congr ctx observer hA, hA]
 
+/-- WS-SX SX53.4: **a hidden pool's slot freed is invisible**: an observer
+that cannot see the pool slot `k` names sees nothing of slot `k` before or
+after (`AsidPoolTable.poolAt?_clearSlot`), and every other slot reads as it
+did. -/
+theorem projectAsidPools_clearSlot_hidden (ctx : LabelingContext) (observer : IfObserver)
+    {st st' : SystemState} {k : Nat} {oid : SeLe4n.ObjId}
+    (hk : st.asidPools.poolAt? k = some oid) (hO : objectObservable ctx observer oid = false)
+    (hA : st'.asidPools = st.asidPools.clearSlot k) :
+    projectAsidPools ctx observer st' = projectAsidPools ctx observer st := by
+  funext j
+  unfold projectAsidPools asidPoolObservable
+  rw [hA, AsidPoolTable.poolAt?_clearSlot]
+  by_cases h : k = j
+  · subst h; simp [hk, hO]
+  · simp [h]
+
 /-- WS-SX SX53.2 part 6, part 8: **a hidden pool made in a free slot is
 invisible**: the MakePool's table write names its new pool object `oid` in slot
 `k` alone (`AsidPoolTable.poolAt?_makePool`), an observer that cannot see `oid`

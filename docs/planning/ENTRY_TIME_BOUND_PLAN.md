@@ -43,7 +43,7 @@ missing today:
   does not count time spent inside the kernel. ET makes that time a constant.
 - Guest interrupt latency is bounded by the longest stretch between
   preemption points, which ET7 states.
-- 2 MiB frame clearing (WS-VZ VZ3.20) and resumable VM destroy (Odo MM6.1)
+- 2 MiB frame clearing (WS-VZ VZ5.20) and resumable VM destroy (Odo MM6.1)
   rest on the preemption contract of ET4.
 
 ## 3. Facts the rows rest on (at the baseline)

@@ -568,6 +568,20 @@ built from a full-width word. -/
     exact congrArg some (Fin.ext (wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)).symm)
   · rfl
 
+/-- The core a word below `numCores` names, its number read through the word's
+low half (`wordToNatSmall`), so no number is built from a full-width word
+(`coreOfWord_eq`). -/
+@[inline] def coreOfWord (coreId : UInt64) (h : wordLtNat coreId numCores = true) : CoreId :=
+  ⟨wordToNatSmall coreId, by
+    have := (wordLtNat_iff _ _).mp h
+    rw [wordToNatSmall_eq (by unfold numCores at this; omega)]; exact this⟩
+
+/-- `coreOfWord` is the core the word's number names. -/
+theorem coreOfWord_eq (coreId : UInt64) (h : wordLtNat coreId numCores = true) :
+    coreOfWord coreId h = ⟨coreId.toNat, (wordLtNat_iff _ _).mp h⟩ := by
+  have := (wordLtNat_iff _ _).mp h
+  exact Fin.ext (wordToNatSmall_eq (by unfold numCores at this; omega))
+
 /-- **WS-RR RR7.26**: `coreIdOfUInt64?` accepts exactly the ids the model has a
 core for, and the core it yields is the one the verified step used. -/
 @[simp] theorem coreIdOfUInt64?_eq_some (coreId : UInt64) (h : coreId.toNat < numCores) :
@@ -664,10 +678,9 @@ says whether the owner still runs, and the registers cannot be read inside the
 pure step; the entry lock is what keeps the two one critical section.  A raw id
 naming no core, and a core with nothing to release, cost one state read. -/
 def releaseSwitchedFpOwnerOnCore (c : CoreId) : BaseIO Unit := do
-  let st ← Platform.FFI.getKernelState
-  match Architecture.fpReleaseNeeded st c with
-  | none => pure ()
-  | some _ =>
+  let needed ← Platform.FFI.modifyGetKernelState fun st =>
+    ((Architecture.fpReleaseNeeded st c).isSome, st)
+  if !needed then pure () else do
     -- WS-ZA ZA6.31: the owner's saved context is taken out of its TCB first
     -- (`fpTakeOwnerCell`), so the capture is handed the one reference to it and
     -- rewrites it in place; the release then writes it back
