@@ -3412,7 +3412,7 @@ run_check "INVARIANT" rg -n -U '^              if !heapOk then\n                
 # conjunction, so the compiled dispatch never performs a carve the heap cannot
 # hold; which refusal answers is the refusal's order, where the heap is last.
 run_check "INVARIANT" rg -n -U '^@\[inline\] noncomputable def untypedRetypeAdmittedAt [^\n]*\n[^\n]*\n  req\.heapAdmitted st childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^noncomputable def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes ≤ st\.machine\.kernelHeapFreeBytes\) && st\.objects\.fits childId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^noncomputable def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes ≤ st\.machine\.kernelHeapFreeBytes\.toNat\) && st\.objects\.fits childId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 # The routed retype arm answers every refusal of the window from the checks'
 # words (`untypedRetypeWindowRefusalCodeW`) before any write, then resets the
 # untyped (`untypedRetypeResetK`, answering `preempted` through the
@@ -5958,7 +5958,7 @@ run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsW_eq($|[ ({:\[\]])' SeLe
 run_negative_check "INVARIANT" rg -n 'match syscallLookupCap gate st with' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '\(faultDeliverOnCoreChecked ctx stW tid fault fctx executingCore\)\.1' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'faultDeliverOnCore ctx stW' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\.toNat\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The kernel heap's free bytes are read as a word before the atomic step, from
 # the HAL's export, which the exerciser image alone may cap.
 run_check "INVARIANT" rg -n -U '^  let wordBytes ← Platform\.FFI\.ffiEntryWordBuffer\n([ \t]*(--[^\n]*)?\n)*  let heapFree ← Platform\.FFI\.ffiKernelHeapFreeBytes$' SeLe4n/Kernel/SyscallDispatchEntry.lean
